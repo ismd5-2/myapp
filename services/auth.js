@@ -291,12 +291,37 @@ function createTwoFactorChallenge(user) {
   );
 }
 
+function recoveryCode() {
+  return crypto.randomBytes(6).toString("hex").toUpperCase().match(/.{1,4}/g).join("-");
+}
+
+function normalizeRecoveryCode(value) {
+  return String(value || "").replace(/[^a-f0-9]/gi, "").toUpperCase();
+}
+
 async function completeTwoFactorLogin(challenge, code, req) {
   const decoded = jwt.verify(challenge, process.env.JWT_SECRET);
   if (decoded.type !== "2fa_challenge") return null;
-  const user = await User.findById(decoded.userId).select("+settings.f2a.secret");
+  const user = await User.findById(decoded.userId)
+    .select("+settings.f2a.secret +settings.f2a.recoveryCodeHashes");
   if (!user || !user.settings?.f2a?.active || !user.settings?.f2a?.secret) return null;
-  if (!totp.verify(user.settings.f2a.secret, code)) return null;
+
+  const secret = secretCrypto.decrypt(user.settings.f2a.secret);
+  let valid = totp.verify(secret, code);
+
+  if (!valid) {
+    const candidateHash = hash(normalizeRecoveryCode(code));
+    const hashes = user.settings.f2a.recoveryCodeHashes || [];
+    const index = hashes.findIndex(value => value === candidateHash);
+    if (index >= 0) {
+      hashes.splice(index, 1);
+      user.settings.f2a.recoveryCodeHashes = hashes;
+      await user.save();
+      valid = true;
+    }
+  }
+
+  if (!valid) return null;
   return { user, ...(await createSession(user, req)) };
 }
 
@@ -304,40 +329,61 @@ async function beginTwoFactorSetup(userId) {
   const secret = totp.generateSecret();
   const user = await User.findByIdAndUpdate(
     userId,
-    { $set: { "settings.f2a.pendingSecret": secret } },
+    { $set: { "settings.f2a.pendingSecret": secretCrypto.encrypt(secret) } },
     { new: true }
   );
   if (!user) return null;
+
   const uri = totp.keyUri({ secret, account: user.email, issuer: "QuangIT" });
   let qrCode = null;
-  try {
-    qrCode = await require("qrcode").toDataURL(uri);
-  } catch (_) {
-    // Secret + otpauth URI remain usable if QR generation is unavailable.
-  }
+  try { qrCode = await require("qrcode").toDataURL(uri); } catch (_) {}
   return { secret, uri, qrCode };
 }
 
 async function confirmTwoFactorSetup(userId, code, keepSessionId = null) {
-  const user = await User.findById(userId).select("+settings.f2a.pendingSecret +settings.f2a.secret");
-  const secret = user?.settings?.f2a?.pendingSecret;
-  if (!secret || !totp.verify(secret, code)) return false;
-  user.settings.f2a.secret = secret;
+  const user = await User.findById(userId)
+    .select("+settings.f2a.pendingSecret +settings.f2a.secret +settings.f2a.recoveryCodeHashes");
+  if (!user?.settings?.f2a?.pendingSecret) return null;
+
+  const secret = secretCrypto.decrypt(user.settings.f2a.pendingSecret);
+  if (!totp.verify(secret, code)) return null;
+
+  const recoveryCodes = Array.from({ length: 8 }, recoveryCode);
+  user.settings.f2a.secret = secretCrypto.encrypt(secret);
   user.settings.f2a.pendingSecret = "";
+  user.settings.f2a.recoveryCodeHashes = recoveryCodes.map(value => hash(normalizeRecoveryCode(value)));
   user.settings.f2a.active = true;
   await user.save();
   userService.set(user);
-  return true;
+
+  await AuthSession.updateMany(
+    { user: user._id, revokedAt: null, ...(keepSessionId ? { _id: { $ne: keepSessionId } } : {}) },
+    { $set: { revokedAt: new Date() } }
+  );
+
+  return { recoveryCodes };
 }
 
 async function disableTwoFactor(userId, code, keepSessionId = null) {
-  const user = await User.findById(userId).select("+settings.f2a.secret");
-  if (!user?.settings?.f2a?.active || !totp.verify(user.settings.f2a.secret, code)) return false;
+  const user = await User.findById(userId)
+    .select("+settings.f2a.secret +settings.f2a.recoveryCodeHashes");
+  if (!user?.settings?.f2a?.active || !user.settings.f2a.secret) return false;
+
+  const secret = secretCrypto.decrypt(user.settings.f2a.secret);
+  if (!totp.verify(secret, code)) return false;
+
   user.settings.f2a.active = false;
   user.settings.f2a.secret = "";
   user.settings.f2a.pendingSecret = "";
+  user.settings.f2a.recoveryCodeHashes = [];
   await user.save();
   userService.set(user);
+
+  await AuthSession.updateMany(
+    { user: user._id, revokedAt: null, ...(keepSessionId ? { _id: { $ne: keepSessionId } } : {}) },
+    { $set: { revokedAt: new Date() } }
+  );
+
   return true;
 }
 
