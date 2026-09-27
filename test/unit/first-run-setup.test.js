@@ -29,3 +29,21 @@ test("fresh install has a locked first-run setup flow", () => {
   assert.match(page, /data-setup-form/);
   assert.match(page, /appName/);
 });
+
+test("application runtime contains no hard-coded legacy brand", () => {
+  const roots = ["app.js", "server.js", "docker-compose.yml", "services", "routers", "middleware", "models", "views", "locales", "public/js"];
+  const extensions = new Set([".js", ".ejs", ".json", ".yml", ".yaml"]);
+  const files = [];
+  const walk = target => {
+    const full = path.join(root, target);
+    const stat = fs.statSync(full);
+    if (stat.isFile()) { files.push(full); return; }
+    for (const entry of fs.readdirSync(full)) walk(path.join(target, entry));
+  };
+  roots.forEach(walk);
+  const offenders = files
+    .filter(file => extensions.has(path.extname(file)) || ["app.js", "server.js", "docker-compose.yml"].includes(path.basename(file)))
+    .filter(file => /quangit/i.test(fs.readFileSync(file, "utf8")))
+    .map(file => path.relative(root, file));
+  assert.deepEqual(offenders, []);
+});
