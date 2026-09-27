@@ -29,6 +29,7 @@
   }
   async function loadPage(url, push = true) {
     const response = await fetch(url, { headers: { "X-Requested-Page": "ajax" }, credentials: "same-origin" });
+    if (!response.ok) { location.href = url; return; }
     const html = await response.text();
     const target = document.querySelector("#kt_app_content_container");
     if (!target) { location.href = url; return; }
