@@ -321,7 +321,7 @@
         const vw = node("div", "", "table-responsive");
         const vt = node("table", "", "table table-sm table-row-dashed align-middle");
         const vth = node("thead"), vthr = node("tr", "", "text-muted fs-7 text-uppercase");
-        [words.time, "URL", vi ? "Ở lại" : "Duration", "HTTP", vi ? "Nguồn" : "Referrer"].forEach(x => vthr.append(node("th", x)));
+        [words.time, "URL", vi ? "Ở lại" : "Duration", "HTTP", vi ? "Nguồn" : "Referrer", words.actions].forEach(x => vthr.append(node("th", x)));
         vth.append(vthr); vt.append(vth);
         const vtb = node("tbody");
         for (const visit of visits) {
@@ -331,6 +331,45 @@
           cell(tr, durationText(visit.durationMs));
           cell(tr, visit.statusCode || "—");
           cell(tr, visit.referer || "Direct");
+          cell(tr, button(vi ? "Xem" : "View", () => {
+            const existing = tr.nextElementSibling?.dataset?.visitDetail === String(visit._id);
+            if (existing) {
+              tr.nextElementSibling.remove();
+              return;
+            }
+            const detailRow = node("tr");
+            detailRow.dataset.visitDetail = String(visit._id);
+            const detailCell = node("td");
+            detailCell.colSpan = 6;
+            const payload = {
+              ip: visit.ip,
+              host: visit.host,
+              protocol: visit.protocol,
+              path: visit.path,
+              pageTitle: visit.pageTitle,
+              referer: visit.referer,
+              statusCode: visit.statusCode,
+              browser: visit.browser,
+              browserVersion: visit.browserVersion,
+              os: visit.os,
+              osVersion: visit.osVersion,
+              device: visit.device,
+              language: visit.language,
+              isBot: visit.isBot,
+              userAgent: visit.userAgent,
+              headers: visit.headers,
+              client: visit.client,
+              createdAt: visit.createdAt,
+              lastActivityAt: visit.lastActivityAt,
+              endedAt: visit.endedAt,
+              durationMs: visit.durationMs
+            };
+            const pre = node("pre", JSON.stringify(payload, null, 2), "bg-light p-4 rounded fs-8 mb-0");
+            pre.style.whiteSpace = "pre-wrap";
+            detailCell.append(pre);
+            detailRow.append(detailCell);
+            tr.after(detailRow);
+          }, "btn btn-sm btn-light-info"));
           vtb.append(tr);
         }
         empty(vtb); vt.append(vtb); vw.append(vt); db.append(vw);
