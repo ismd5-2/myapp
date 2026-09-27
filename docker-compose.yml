@@ -15,7 +15,8 @@ services:
       MONGO_URI: mongodb://mongodb:27017/quangit
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set in .env}
       TOTP_ENCRYPTION_KEY: ${TOTP_ENCRYPTION_KEY:?TOTP_ENCRYPTION_KEY must be set in .env}
-      APP_URL: ${APP_URL:-https://quangit.pro}
+      APP_NAME: ${APP_NAME:-Application}
+      APP_URL: ${APP_URL:-http://localhost:3000}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_WEBHOOK_SECRET: ${TELEGRAM_WEBHOOK_SECRET:-}
       TMPROXY_API_KEY: ${TMPROXY_API_KEY:-}
