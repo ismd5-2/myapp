@@ -218,7 +218,8 @@
     "site_announcement_invalid": "Thông báo website không hợp lệ hoặc vượt quá giới hạn cho phép.",
     "custom_code_type_invalid": "Loại custom code không hợp lệ.",
     "custom_code_too_large": "Custom code vượt quá 256 KB.",
-    "custom_code_invalid": "Custom code có lỗi cú pháp và không thể định dạng."
+    "custom_code_invalid": "Custom code có lỗi cú pháp và không thể định dạng.",
+    "analytics": "Thống kê"
   },
   "email_messages": {
     "verify_subject": "Xác minh email {{appName}}",
