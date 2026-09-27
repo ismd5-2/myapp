@@ -196,12 +196,33 @@ document.addEventListener("submit", async (event) => {
   if (!isLogin && !isRegister && !isPassword) return;
   event.preventDefault();
   const data = Object.fromEntries(new FormData(form).entries());
+  const twoFactorMode = isLogin && new URLSearchParams(location.search).get("2fa") === "1";
+  if (twoFactorMode) {
+    form.querySelector("[data-2fa-login]")?.classList.remove("d-none");
+    for (const input of form.querySelectorAll('input[name="username"], input[name="password"]')) {
+      input.closest(".fv-row")?.classList.add("d-none");
+    }
+  }
   const button = form.querySelector('[type="submit"]');
   if (button) button.disabled = true;
   try {
     if (isLogin) {
+      if (twoFactorMode) {
+        const challenge = sessionStorage.getItem("auth_2fa_challenge");
+        if (!challenge) { location.href = "/auth/login"; return; }
+        await App.request("/api/auth/login/2fa", { method: "POST", body: { challenge, code: data.twoFactorCode } });
+        sessionStorage.removeItem("auth_2fa_challenge");
+        location.href = sessionStorage.getItem("auth_2fa_redirect") || "/";
+        sessionStorage.removeItem("auth_2fa_redirect");
+        return;
+      }
       const result = await App.request("/api/auth/login", { method: "POST", body: { identifier: data.username, password: data.password } });
-      if (result?.data?.requiresTwoFactor) { sessionStorage.setItem("auth_2fa_challenge", result.data.challenge); location.href = "/auth/login?2fa=1"; return; }
+      if (result?.data?.requiresTwoFactor) {
+        sessionStorage.setItem("auth_2fa_challenge", result.data.challenge);
+        sessionStorage.setItem("auth_2fa_redirect", new URLSearchParams(location.search).get("redirect") || "/");
+        location.href = "/auth/login?2fa=1";
+        return;
+      }
       location.href = new URLSearchParams(location.search).get("redirect") || "/";
     } else if (isRegister) {
       await App.request("/api/auth/register", { method: "POST", body: { name: data.username, username: data.username, email: data.email, password: data.password, confirmPassword: data["confirm-password"] } });
@@ -218,6 +239,15 @@ document.addEventListener("submit", async (event) => {
     if (box) { box.textContent = error.message; box.classList.remove("hidden"); }
   } finally { if (button) button.disabled = false; }
 });
+
+// Reveal the 2FA challenge UI before submit when returning from the password step.
+if (location.pathname === "/auth/login" && new URLSearchParams(location.search).get("2fa") === "1") {
+  const form = document.querySelector("#kt_sign_in_form");
+  form?.querySelector("[data-2fa-login]")?.classList.remove("d-none");
+  for (const input of form?.querySelectorAll('input[name="username"], input[name="password"]') || []) {
+    input.closest(".fv-row")?.classList.add("d-none");
+  }
+}
 
 // Realtime notifications: Socket.IO when available, polling fallback otherwise.
 (() => {
