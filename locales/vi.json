@@ -290,7 +290,9 @@
     "start": "Xin chào! Đây là bot của {{appName}}. Dùng /help để xem lệnh.",
     "help": "Các lệnh: /start, /help, /website, /play",
     "website": "Website: {{website}}",
-    "play": "🎲 Chúc bạn may mắn!"
+    "play": "🎲 Chúc bạn may mắn!",
+    "website_button": "🌐 Truy cập website",
+    "dice_result": "🎲 Bạn vừa đổ xúc xắc. Kết quả: {{value}} điểm."
   },
   "tmproxy": {
     "not_configured": "TMProxy chưa được cấu hình",
