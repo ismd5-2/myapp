@@ -5,6 +5,7 @@ const bcrypt = require("bcrypt");
 const createApp = require("../../app");
 const User = require("../../models/User");
 const fs = require("fs/promises");
+const path = require("path");
 const backupService = require("../../services/backup");
 const CronRun = require("../../models/CronRun");
 
@@ -14,6 +15,7 @@ const isolated = /^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/.test(uri);
 test("Mongo-backed admin login, CSRF, config CRUD and logout", { skip: !isolated && "requires the disposable app_ci MongoDB" }, async () => {
   await mongoose.connect(uri, { serverSelectionTimeoutMS: 15000 });
   const server = createApp().listen(0, "127.0.0.1");
+  let uploadedAvatarFile = null;
   try {
     await new Promise(resolve => server.once("listening", resolve));
     const base = "http://127.0.0.1:" + server.address().port;
@@ -56,6 +58,29 @@ test("Mongo-backed admin login, CSRF, config CRUD and logout", { skip: !isolated
     const profileSection = await fetch(base + "/api/fragments/section/settings/profile", { headers: authorized });
     assert.equal(profileSection.status, 200);
     assert.match((await profileSection.json()).data.html, /pages\.profile|Hồ sơ|Profile/);
+
+    const profileUpdated = await fetch(base + "/api/auth/profile", {
+      method: "PATCH", headers: authorized,
+      body: JSON.stringify({ name: "CI Admin Updated" })
+    });
+    assert.equal(profileUpdated.status, 200);
+    assert.equal((await profileUpdated.json()).data.user.name, "CI Admin Updated");
+
+    const tinyPng = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2J1AAAAAASUVORK5CYII=";
+    const avatarUpdated = await fetch(base + "/api/auth/avatar", {
+      method: "POST", headers: authorized,
+      body: JSON.stringify({ data: tinyPng })
+    });
+    assert.equal(avatarUpdated.status, 200);
+    const avatarPath = (await avatarUpdated.json()).data.user.avatar;
+    assert.match(avatarPath, /^\/uploads\/avatars\//);
+    uploadedAvatarFile = path.join(__dirname, "../..", "public", avatarPath.replace(/^\//, ""));
+    const avatarAsset = await fetch(base + avatarPath);
+    assert.equal(avatarAsset.status, 200);
+
+    const legacySettings = await fetch(base + "/settings", { headers: authorized, redirect: "manual" });
+    assert.equal(legacySettings.status, 302);
+    assert.equal(legacySettings.headers.get("location"), "/profile?tab=security");
 
     const rejected = await fetch(base + "/api/admin/configs", {
       method: "POST", headers: { cookie: authorized.cookie, "content-type": "application/json" },
@@ -201,12 +226,25 @@ test("Mongo-backed admin login, CSRF, config CRUD and logout", { skip: !isolated
     const tmproxyRemoved = await fetch(base + "/api/admin/cron/" + tmproxyJob._id, { method: "DELETE", headers: authorized });
     assert.equal(tmproxyRemoved.status, 200);
 
+    const passwordChanged = await fetch(base + "/api/auth/password/change", {
+      method: "POST", headers: authorized,
+      body: JSON.stringify({
+        currentPassword: "test-admin-password",
+        newPassword: "test-admin-password-new",
+        confirmPassword: "test-admin-password-new"
+      })
+    });
+    assert.equal(passwordChanged.status, 200);
+    const meAfterPassword = await fetch(base + "/api/auth/me", { headers: authorized });
+    assert.equal(meAfterPassword.status, 200);
+
     const logout = await fetch(base + "/api/auth/logout", { method: "POST", headers: authorized });
     assert.equal(logout.status, 200);
     const denied = await fetch(base + "/api/admin", { headers: authorized });
     assert.equal(denied.status, 401);
   } finally {
     await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    if (uploadedAvatarFile) await fs.rm(uploadedAvatarFile, { force: true }).catch(() => {});
     await mongoose.connection.dropDatabase();
     await mongoose.disconnect();
     delete globalThis.configs;
