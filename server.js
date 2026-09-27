@@ -1,0 +1,70 @@
+const http = require("http");
+const mongoose = require("mongoose");
+const createApp = require("./app");
+const services = require("./services");
+const logger = require("./services/logger");
+const env = require("./services/env");
+
+const PORT = Number(process.env.PORT || 3000);
+const HOST = process.env.HOST || "0.0.0.0";
+const MONGO_URI = process.env.MONGO_URI;
+let server;
+let shuttingDown = false;
+
+async function bootstrap() {
+  env.validate();
+  await mongoose.connect(MONGO_URI);
+  logger.info("database.connected");
+
+  await services.config.load();
+  await services.cron.init();
+
+  const app = createApp();
+  server = http.createServer(app);
+  services.realtime.init(server);
+
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(PORT, HOST, resolve);
+  });
+  logger.info("server.started", { host: HOST, port: PORT, env: process.env.NODE_ENV || "development" });
+}
+
+async function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  logger.info("server.shutdown_started", { signal });
+
+  const forceTimer = setTimeout(() => {
+    logger.error("server.shutdown_timeout");
+    process.exit(1);
+  }, 10000);
+  forceTimer.unref();
+
+  try {
+    services.cron.stop?.();
+    services.realtime.close?.();
+    if (server?.listening) await new Promise(resolve => server.close(resolve));
+    await mongoose.disconnect();
+    logger.info("server.shutdown_complete");
+    clearTimeout(forceTimer);
+    process.exit(0);
+  } catch (error) {
+    logger.error("server.shutdown_failed", { error });
+    process.exit(1);
+  }
+}
+
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("SIGINT", () => shutdown("SIGINT"));
+process.on("unhandledRejection", error => logger.error("process.unhandled_rejection", { error }));
+process.on("uncaughtException", error => { logger.error("process.uncaught_exception", { error }); shutdown("uncaughtException"); });
+
+if (require.main === module) {
+  bootstrap().catch(error => {
+    logger.error("server.startup_failed", { error });
+    process.exit(1);
+  });
+}
+
+module.exports = { bootstrap, shutdown };

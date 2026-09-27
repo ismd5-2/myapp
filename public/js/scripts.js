@@ -1,0 +1,109 @@
+"use strict";
+(() => {
+  const meta = () => document.querySelector('meta[name="csrf-token"]')?.content || "";
+  const parse = async (response) => {
+    const type = response.headers.get("content-type") || "";
+    const body = type.includes("application/json") ? await response.json() : await response.text();
+    if (!response.ok) {
+      const error = new Error(body?.message || `HTTP ${response.status}`);
+      error.status = response.status; error.data = body; throw error;
+    }
+    return body;
+  };
+  async function request(url, options = {}) {
+    const headers = new Headers(options.headers || {});
+    headers.set("Accept", options.accept || "application/json");
+    const method = String(options.method || "GET").toUpperCase();
+    if (!["GET", "HEAD", "OPTIONS"].includes(method) && !headers.has("Authorization")) {
+      const token = meta(); if (token) headers.set("X-CSRF-Token", token);
+    }
+    let body = options.body;
+    if (body && !(body instanceof FormData) && typeof body !== "string") {
+      headers.set("Content-Type", "application/json"); body = JSON.stringify(body);
+    }
+    return parse(await fetch(url, { ...options, method, headers, body, credentials: "same-origin" }));
+  }
+  async function changeLanguage(lang) {
+    await request("/change-language", { method: "POST", body: { lang } });
+    location.reload();
+  }
+  async function loadPage(url, push = true) {
+    const response = await fetch(url, { headers: { "X-Requested-Page": "ajax" }, credentials: "same-origin" });
+    const html = await response.text();
+    const target = document.querySelector("#kt_app_content_container");
+    if (!target) { location.href = url; return; }
+    target.innerHTML = html;
+    if (push) history.pushState({ url }, "", url);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+  document.addEventListener("click", (event) => {
+    const link = event.target.closest("a[href]");
+    if (!link || link.classList.contains("disable-smooth") || link.target || event.metaKey || event.ctrlKey) return;
+    const url = new URL(link.href, location.href);
+    if (url.origin !== location.origin || url.pathname.startsWith("/api/")) return;
+    event.preventDefault(); loadPage(url.pathname + url.search).catch(() => { location.href = url.href; });
+  });
+  window.addEventListener("popstate", () => loadPage(location.pathname + location.search, false).catch(() => location.reload()));
+  window.App = Object.assign(window.App || {}, {
+    request, fetch: request, changeLanguage, loadPage,
+    getData: (url) => request(url),
+    postData: (url, body) => request(url, { method: "POST", body }),
+    loadHtml: loadPage,
+    loadModal: async (name) => request(`/api/fragments/modal/${encodeURIComponent(name)}`)
+  });
+})();
+
+// Legacy Metronic form IDs -> current backend APIs.
+document.addEventListener("submit", async (event) => {
+  const form = event.target;
+  if (!(form instanceof HTMLFormElement)) return;
+  const path = location.pathname;
+  const isLogin = form.id === "kt_sign_in_form" && path === "/login";
+  const isRegister = form.id === "kt_sign_up_form" && path === "/register";
+  const isPassword = form.id === "kt_sign_in_form" && (path === "/forgot-password" || path === "/reset-password");
+  if (!isLogin && !isRegister && !isPassword) return;
+  event.preventDefault();
+  const data = Object.fromEntries(new FormData(form).entries());
+  const button = form.querySelector('[type="submit"]');
+  if (button) button.disabled = true;
+  try {
+    if (isLogin) {
+      const result = await App.request("/api/auth/login", { method: "POST", body: { identifier: data.username, password: data.password } });
+      if (result?.data?.requiresTwoFactor) { sessionStorage.setItem("auth_2fa_challenge", result.data.challenge); location.href = "/login?2fa=1"; return; }
+      location.href = new URLSearchParams(location.search).get("redirect") || "/";
+    } else if (isRegister) {
+      await App.request("/api/auth/register", { method: "POST", body: { name: data.username, username: data.username, email: data.email, password: data.password, confirmPassword: data["confirm-password"] } });
+      location.href = "/login";
+    } else if (path === "/forgot-password") {
+      await App.request("/api/auth/password/forgot", { method: "POST", body: { identifier: data.username } });
+      form.querySelector(".alert")?.classList.remove("hidden");
+    } else {
+      await App.request("/api/auth/password/reset", { method: "POST", body: { token: new URLSearchParams(location.search).get("token"), password: data.password } });
+      location.href = "/login";
+    }
+  } catch (error) {
+    const box = form.querySelector(".alert");
+    if (box) { box.textContent = error.message; box.classList.remove("hidden"); }
+  } finally { if (button) button.disabled = false; }
+});
+
+// Realtime notifications: Socket.IO when available, polling fallback otherwise.
+(() => {
+  let poller = null;
+  const refresh = async () => {
+    try {
+      const result = await App.request("/api/notifications?limit=20");
+      window.dispatchEvent(new CustomEvent("notifications:refresh", { detail: result?.data || result }));
+    } catch (_) {}
+  };
+  const startPolling = () => { if (!poller) poller = setInterval(refresh, 30000); };
+  const stopPolling = () => { if (poller) { clearInterval(poller); poller = null; } };
+  if (typeof window.io === "function") {
+    const socket = window.io();
+    socket.on("connect", stopPolling);
+    socket.on("connect_error", startPolling);
+    socket.on("disconnect", startPolling);
+    socket.on("notification:new", (item) => window.dispatchEvent(new CustomEvent("notification:new", { detail: item })));
+  } else startPolling();
+  refresh();
+})();

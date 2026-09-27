@@ -1,0 +1,40 @@
+const express = require("express");
+const configService = require("../services/config");
+const i18n = require("../services/i18n");
+const health = require("../services/health");
+
+const router = express.Router();
+
+router.get("/health", (req, res) => res.status(200).json(health.live()));
+router.get("/ready", (req, res) => { const data = health.ready(); return res.status(data.ready ? 200 : 503).json(data); });
+
+router.get("/csrf-token", (req, res) => {
+  return res.apiSuccess({ csrfToken: req.csrfToken() });
+});
+
+router.get("/config", async (req, res) => {
+  const configs = await configService.getPublic();
+  const data = {};
+  for (const item of configs) data[item.key] = item.value;
+  return res.apiSuccess(data);
+});
+
+router.post("/language", (req, res) => {
+  const rawLang = String(req.body?.lang || "").trim();
+  const lang = i18n.normalize(rawLang, null);
+  if (!lang) {
+    return res.apiError(400, "system.unsupported_language");
+  }
+
+  res.cookie("lang", lang, {
+    httpOnly: false,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    maxAge: 365 * 24 * 60 * 60 * 1000,
+    path: "/"
+  });
+
+  return res.apiSuccess({ lang });
+});
+
+module.exports = router;

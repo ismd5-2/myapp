@@ -1,0 +1,12 @@
+const mongoose = require("mongoose");
+const schema = new mongoose.Schema({
+  user: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
+  type: { type: String, default: "info", maxlength: 50 },
+  titleKey: { type: String, required: true, maxlength: 200 },
+  messageKey: { type: String, required: true, maxlength: 200 },
+  params: { type: mongoose.Schema.Types.Mixed, default: {} },
+  data: { type: mongoose.Schema.Types.Mixed, default: {} },
+  readAt: { type: Date, default: null, index: true }
+}, { timestamps: true, versionKey: false });
+schema.index({ user: 1, createdAt: -1 });
+module.exports = mongoose.model("Notification", schema);

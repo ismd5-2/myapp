@@ -1,0 +1,23 @@
+{
+  "release": "1.1.0",
+  "source": "first_app.zip",
+  "source_layout": "views/themes/default/container.ejs",
+  "strategy": "Legacy Metronic visual shell on current Node/Mongo backend",
+  "migrated": [
+    "Metronic global plugins bundle and fonts",
+    "Metronic style bundle and custom stylesheet",
+    "container/header/sidebar/footer visual structure",
+    "responsive drawer/sidebar/theme behavior",
+    "language switcher integrated with current i18n",
+    "notification dropdown integrated with current realtime module",
+    "login and register pages restyled with legacy Metronic components"
+  ],
+  "intentionally_not_migrated": [
+    "banking pages and banking navigation",
+    "Metronic demo-only navigation and pages",
+    "legacy RSA/AES request encryption",
+    "legacy auth/session/localStorage token logic",
+    "legacy backend, MySQL and Sequelize"
+  ],
+  "i18n": "Current vi/en dictionaries remain authoritative; migrated user-facing strings use t() keys."
+}

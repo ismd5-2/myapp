@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+	<!--begin::Head-->
+	<head>
+		<title>403 - <%=systemData.dynamicConfig.site_name%></title>
+		<meta charset="utf-8" />
+		<meta name="description" content="<%=systemData.dynamicConfig.site_description%>" />
+		<meta name="keywords" content="<%=systemData.dynamicConfig.site_keywords%>" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta property="og:locale" content="<%=systemData.dynamicConfig.site_og_locale%>" />
+		<meta property="og:type" content="article" />
+		<meta property="og:title" content="<%=systemData.dynamicConfig.site_title%>" />
+		<meta property="og:url" content="<%=systemData.dynamicConfig.site_url%>" />
+		<meta property="og:site_name" content="<%=systemData.dynamicConfig.site_name%>" />
+		<link rel="canonical" href="<%=systemData.dynamicConfig.site_canonical%>" />
+		<link rel="shortcut icon" href="<%=systemData.dynamicConfig.site_shortcut_icon%>" />
+		<!--begin::Fonts-->
+		<link rel="stylesheet" href="<%=systemData.dynamicConfig.site_font%>" />
+		<!--end::Fonts-->
+		<!--begin::Global Stylesheets Bundle(used by all pages)-->
+		<link href="<%=systemData.dynamicConfig.site_url%>/plugins/global/plugins.bundle.css" rel="stylesheet" type="text/css" />
+		<link href="<%=systemData.dynamicConfig.site_url%>/css/style.bundle.css" rel="stylesheet" type="text/css" />
+		<!--end::Global Stylesheets Bundle-->
+	</head>
+	<!--end::Head-->
+	<!--begin::Body-->
+	<body id="kt_body" class="auth-bg">
+		<!--begin::Main-->
+		<!--begin::Root-->
+		<div class="d-flex flex-column flex-root">
+			<!--begin::Authentication - 403 Page-->
+			<div class="d-flex flex-column flex-center flex-column-fluid p-10">
+				<!--begin::Illustration-->
+				<img src="<%=systemData.dynamicConfig.site_url%>/media/illustrations/dozzy-1/4-dark.png" alt="" class="mw-100 mb-10 h-lg-450px" />
+				<!--end::Illustration-->
+				<!--begin::Message-->
+				<h1 class="fw-bold mb-10" style="color: #00001b">401 - Authentication</h1>
+				<!--end::Message-->
+				<!--begin::Link-->
+				<a href="/auth/login" class="btn btn-primary">Login</a>
+				<!--end::Link-->
+			</div>
+			<!--end::Authentication - 403 Page-->
+		</div>
+		<!--end::Root-->
+		<!--end::Main-->
+		<!--begin::Javascript-->
+		<script>
+            var hostUrl = "<%=systemData.dynamicConfig.site_url%>/";
+        </script>
+		<!--begin::Global Javascript Bundle(used by all pages)-->
+		<script src="<%=systemData.dynamicConfig.site_url%>/plugins/global/plugins.bundle.js"></script>
+		<script src="<%=systemData.dynamicConfig.site_url%>/js/scripts.bundle.js"></script>
+		<!--end::Global Javascript Bundle-->
+		<!--end::Javascript-->
+	</body>
+	<!--end::Body-->
+</html>

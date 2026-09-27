@@ -1,0 +1,29 @@
+const mongoose = require("mongoose");
+const AppError = require("./appError");
+
+function text(value, { min = 0, max = 1000, trim = true } = {}) {
+  if (typeof value !== "string") return null;
+  const result = trim ? value.trim() : value;
+  if (result.length < min || result.length > max) return null;
+  return result;
+}
+
+function integer(value, { min = Number.MIN_SAFE_INTEGER, max = Number.MAX_SAFE_INTEGER, fallback = null } = {}) {
+  const n = Number(value);
+  return Number.isInteger(n) && n >= min && n <= max ? n : fallback;
+}
+
+function objectId(value) {
+  if (!mongoose.isObjectIdOrHexString(value)) throw new AppError(400, "errors.invalid_id");
+  return value;
+}
+
+function enumValue(value, allowed) {
+  return allowed.includes(value) ? value : null;
+}
+
+function escapeRegex(value = "") {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+module.exports = { text, integer, objectId, enumValue, escapeRegex };

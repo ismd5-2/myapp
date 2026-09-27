@@ -1,0 +1,126 @@
+const mongoose = require("mongoose");
+
+const userSchema = new mongoose.Schema(
+  {
+    name: {
+      type: String,
+      required: true,
+      trim: true,
+      maxlength: 200
+    },
+    username: {
+      type: String,
+      trim: true,
+      lowercase: true,
+      minlength: 3,
+      maxlength: 100,
+      sparse: true,
+      unique: true,
+      index: true
+    },
+    email: {
+      type: String,
+      required: true,
+      unique: true,
+      lowercase: true,
+      trim: true,
+      maxlength: 200,
+      index: true
+    },
+    passwordHash: {
+      type: String,
+      required: true,
+      select: false
+    },
+    firstName: {
+      type: String,
+      default: "",
+      trim: true,
+      maxlength: 100
+    },
+    lastName: {
+      type: String,
+      default: "",
+      trim: true,
+      maxlength: 100
+    },
+    role: {
+      type: String,
+      enum: ["admin", "user"],
+      default: "user",
+      index: true
+    },
+    status: {
+      type: String,
+      enum: ["active", "disabled", "banned"],
+      default: "active",
+      index: true
+    },
+    active: {
+      type: Boolean,
+      default: true
+    },
+    permissions: {
+      login: {
+        type: Boolean,
+        default: true
+      }
+    },
+    settings: {
+      notification: {
+        type: Boolean,
+        default: true
+      },
+      privateMessage: {
+        type: Boolean,
+        default: true
+      },
+      f2a: {
+        active: {
+          type: Boolean,
+          default: false
+        },
+        secret: {
+          type: String,
+          default: "",
+          select: false
+        },
+        pendingSecret: {
+          type: String,
+          default: "",
+          select: false
+        }
+      }
+    },
+    emailVerification: {
+      verified: {
+        type: Boolean,
+        default: false
+      },
+      verifiedAt: {
+        type: Date,
+        default: null
+      }
+    },
+    lastLoginAt: {
+      type: Date,
+      default: null
+    }
+  },
+  {
+    timestamps: true,
+    versionKey: false
+  }
+);
+
+userSchema.set("toJSON", {
+  transform(doc, ret) {
+    delete ret.passwordHash;
+    if (ret.settings?.f2a) {
+      delete ret.settings.f2a.secret;
+    }
+    return ret;
+  }
+});
+
+module.exports = mongoose.model("User", userSchema);

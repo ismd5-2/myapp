@@ -1,0 +1,361 @@
+const AppError = require("./appError");
+const crypto = require("crypto");
+const bcrypt = require("bcrypt");
+const jwt = require("jsonwebtoken");
+const User = require("../models/User");
+const AuthSession = require("../models/AuthSession");
+const ApiKey = require("../models/ApiKey");
+const AuthToken = require("../models/AuthToken");
+const emailService = require("./email");
+const totp = require("./totp");
+const userService = require("./user");
+
+const TOKEN_TTL_SECONDS = 7 * 24 * 60 * 60;
+
+function hash(value) {
+  return crypto
+    .createHash("sha256")
+    .update(value)
+    .digest("hex");
+}
+
+function normalize(value) {
+  return String(value || "")
+    .trim()
+    .toLowerCase();
+}
+
+function publicUser(user) {
+  return userService.createSafeUser(user);
+}
+
+async function register({ name, username, email, password }) {
+  const normalizedEmail = normalize(email);
+  const normalizedUsername = normalize(username);
+
+  const conditions = [{ email: normalizedEmail }];
+  if (normalizedUsername) {
+    conditions.push({ username: normalizedUsername });
+  }
+
+  const existing = await User.findOne({ $or: conditions })
+    .select("_id email username")
+    .lean();
+
+  if (existing) {
+    throw new AppError(409, existing.email === normalizedEmail ? "auth.email_exists" : "auth.username_exists");
+  }
+
+  const passwordHash = await bcrypt.hash(password, 12);
+
+  const user = await User.create({
+    name: String(name || normalizedUsername || normalizedEmail).trim(),
+    username: normalizedUsername || undefined,
+    email: normalizedEmail,
+    passwordHash,
+    role: "user",
+    permissions: { login: true }
+  });
+
+  return publicUser(user);
+}
+
+async function authenticate(identifier, password) {
+  const value = normalize(identifier);
+
+  const user = await User.findOne({
+    $or: [
+      { email: value },
+      { username: value }
+    ]
+  }).select("+passwordHash");
+
+  if (!user) return null;
+
+  const valid = await bcrypt.compare(
+    password,
+    user.passwordHash
+  );
+
+  if (!valid) return null;
+
+  if (
+    user.active === false ||
+    user.status === "disabled" ||
+    user.status === "banned" ||
+    user.permissions?.login === false
+  ) {
+    throw new AppError(403, "auth.login_disabled");
+  }
+
+  return user;
+}
+
+async function createSession(user, req) {
+  const token = jwt.sign(
+    {
+      userId: String(user._id),
+      type: "auth"
+    },
+    process.env.JWT_SECRET,
+    { expiresIn: TOKEN_TTL_SECONDS }
+  );
+
+  const expiresAt = new Date(
+    Date.now() + TOKEN_TTL_SECONDS * 1000
+  );
+
+  await AuthSession.create({
+    user: user._id,
+    tokenHash: hash(token),
+    userAgent: req.get("user-agent") || "",
+    ip: req.ip || "",
+    expiresAt
+  });
+
+  user.lastLoginAt = new Date();
+  await user.save();
+  userService.set(user);
+
+  return { token, expiresAt };
+}
+
+async function verifySession(token) {
+  const decoded = jwt.verify(
+    token,
+    process.env.JWT_SECRET
+  );
+
+  if (decoded.type !== "auth") {
+    throw new AppError(401, "errors.invalid_token");
+  }
+
+  const session = await AuthSession.findOne({
+    tokenHash: hash(token),
+    revokedAt: null,
+    expiresAt: { $gt: new Date() }
+  }).select("_id user lastUsedAt");
+
+  if (!session) {
+    throw new AppError(401, "errors.invalid_token");
+  }
+
+  session.lastUsedAt = new Date();
+  await session.save();
+
+  return {
+    userId: decoded.userId,
+    sessionId: session._id
+  };
+}
+
+async function revokeSession(token) {
+  if (!token) return;
+
+  await AuthSession.updateOne(
+    {
+      tokenHash: hash(token),
+      revokedAt: null
+    },
+    {
+      $set: { revokedAt: new Date() }
+    }
+  );
+}
+
+async function createApiKey(userId, name = "Default API Key") {
+  const secret = crypto.randomBytes(32).toString("hex");
+  const prefix = secret.slice(0, 10);
+  const rawKey = `qit_${prefix}_${secret}`;
+
+  const apiKey = await ApiKey.create({
+    user: userId,
+    name,
+    prefix,
+    keyHash: hash(rawKey)
+  });
+
+  return {
+    id: apiKey._id,
+    name: apiKey.name,
+    prefix,
+    key: rawKey,
+    createdAt: apiKey.createdAt
+  };
+}
+
+async function authenticateApiKey(rawKey) {
+  if (!rawKey) return null;
+
+  const apiKey = await ApiKey.findOne({
+    keyHash: hash(rawKey),
+    active: true,
+    $or: [
+      { expiresAt: null },
+      { expiresAt: { $gt: new Date() } }
+    ]
+  });
+
+  if (!apiKey) return null;
+
+  apiKey.lastUsedAt = new Date();
+  await apiKey.save();
+
+  return userService.getById(apiKey.user);
+}
+
+async function issueOneTimeToken(userId, type, ttlMinutes) {
+  await AuthToken.deleteMany({ user: userId, type, usedAt: null });
+  const rawToken = crypto.randomBytes(32).toString("hex");
+  await AuthToken.create({
+    user: userId,
+    type,
+    tokenHash: hash(rawToken),
+    expiresAt: new Date(Date.now() + ttlMinutes * 60 * 1000)
+  });
+  return rawToken;
+}
+
+async function consumeOneTimeToken(rawToken, type) {
+  const token = await AuthToken.findOne({
+    type,
+    tokenHash: hash(rawToken),
+    usedAt: null,
+    expiresAt: { $gt: new Date() }
+  });
+  if (!token) return null;
+  token.usedAt = new Date();
+  await token.save();
+  return token;
+}
+
+function siteUrl() {
+  return String(globalThis.configs?.site_url || process.env.SITE_URL || "https://quangit.pro").replace(/\/$/, "");
+}
+
+async function sendVerificationEmail(user) {
+  const token = await issueOneTimeToken(user._id, "email_verify", 24 * 60);
+  const url = `${siteUrl()}/verify-email?token=${encodeURIComponent(token)}`;
+  await emailService.send({
+    to: user.email,
+    subject: "Xác minh email QuangIT",
+    text: `Xác minh email của bạn: ${url}`,
+    html: `<p>Xin chào ${String(user.name || user.username || "").replace(/[<>]/g, "")},</p><p>Nhấn vào liên kết sau để xác minh email:</p><p><a href="${url}">${url}</a></p><p>Liên kết có hiệu lực trong 24 giờ.</p>`
+  });
+}
+
+async function verifyEmail(rawToken) {
+  const token = await consumeOneTimeToken(rawToken, "email_verify");
+  if (!token) return false;
+  await User.updateOne(
+    { _id: token.user },
+    { $set: { "emailVerification.verified": true, "emailVerification.verifiedAt": new Date() } }
+  );
+  userService.remove?.(String(token.user));
+  return true;
+}
+
+async function requestPasswordReset(identifier) {
+  const value = normalize(identifier);
+  const user = await User.findOne({ $or: [{ email: value }, { username: value }] });
+  if (!user) return;
+  const token = await issueOneTimeToken(user._id, "password_reset", 30);
+  const url = `${siteUrl()}/reset-password?token=${encodeURIComponent(token)}`;
+  await emailService.send({
+    to: user.email,
+    subject: "Đặt lại mật khẩu QuangIT",
+    text: `Đặt lại mật khẩu: ${url}`,
+    html: `<p>Bạn vừa yêu cầu đặt lại mật khẩu.</p><p><a href="${url}">${url}</a></p><p>Liên kết có hiệu lực trong 30 phút. Nếu không phải bạn yêu cầu, hãy bỏ qua email này.</p>`
+  });
+}
+
+async function resetPassword(rawToken, password) {
+  const token = await consumeOneTimeToken(rawToken, "password_reset");
+  if (!token) return false;
+  const passwordHash = await bcrypt.hash(password, 12);
+  await User.updateOne({ _id: token.user }, { $set: { passwordHash } });
+  await AuthSession.updateMany(
+    { user: token.user, revokedAt: null },
+    { $set: { revokedAt: new Date() } }
+  );
+  userService.remove?.(String(token.user));
+  return true;
+}
+
+function createTwoFactorChallenge(user) {
+  return jwt.sign(
+    { userId: String(user._id), type: "2fa_challenge" },
+    process.env.JWT_SECRET,
+    { expiresIn: "5m" }
+  );
+}
+
+async function completeTwoFactorLogin(challenge, code, req) {
+  const decoded = jwt.verify(challenge, process.env.JWT_SECRET);
+  if (decoded.type !== "2fa_challenge") return null;
+  const user = await User.findById(decoded.userId).select("+settings.f2a.secret");
+  if (!user || !user.settings?.f2a?.active || !user.settings?.f2a?.secret) return null;
+  if (!totp.verify(user.settings.f2a.secret, code)) return null;
+  return { user, ...(await createSession(user, req)) };
+}
+
+async function beginTwoFactorSetup(userId) {
+  const secret = totp.generateSecret();
+  const user = await User.findByIdAndUpdate(
+    userId,
+    { $set: { "settings.f2a.pendingSecret": secret } },
+    { new: true }
+  );
+  if (!user) return null;
+  const uri = totp.keyUri({ secret, account: user.email, issuer: "QuangIT" });
+  let qrCode = null;
+  try {
+    qrCode = await require("qrcode").toDataURL(uri);
+  } catch (_) {
+    // Secret + otpauth URI remain usable if QR generation is unavailable.
+  }
+  return { secret, uri, qrCode };
+}
+
+async function confirmTwoFactorSetup(userId, code) {
+  const user = await User.findById(userId).select("+settings.f2a.pendingSecret +settings.f2a.secret");
+  const secret = user?.settings?.f2a?.pendingSecret;
+  if (!secret || !totp.verify(secret, code)) return false;
+  user.settings.f2a.secret = secret;
+  user.settings.f2a.pendingSecret = "";
+  user.settings.f2a.active = true;
+  await user.save();
+  userService.set(user);
+  return true;
+}
+
+async function disableTwoFactor(userId, code) {
+  const user = await User.findById(userId).select("+settings.f2a.secret");
+  if (!user?.settings?.f2a?.active || !totp.verify(user.settings.f2a.secret, code)) return false;
+  user.settings.f2a.active = false;
+  user.settings.f2a.secret = "";
+  user.settings.f2a.pendingSecret = "";
+  await user.save();
+  userService.set(user);
+  return true;
+}
+
+module.exports = {
+  register,
+  authenticate,
+  createSession,
+  verifySession,
+  revokeSession,
+  createApiKey,
+  authenticateApiKey,
+  publicUser,
+  sendVerificationEmail,
+  verifyEmail,
+  requestPasswordReset,
+  resetPassword,
+  createTwoFactorChallenge,
+  completeTwoFactorLogin,
+  beginTwoFactorSetup,
+  confirmTwoFactorSetup,
+  disableTwoFactor
+};

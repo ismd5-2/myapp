@@ -1,0 +1,168 @@
+const fs = require("fs/promises");
+const path = require("path");
+const { spawn } = require("child_process");
+const fsSync = require("fs");
+const readline = require("readline");
+const mongoose = require("mongoose");
+const { EJSON } = require("bson");
+const logger = require("./logger");
+const { FORMAT_VERSION, safeBackupId, confirmationFor, validateManifest } = require("./backupFormat");
+
+const ROOT = path.resolve(__dirname, "..");
+const BACKUP_ROOT = path.join(ROOT, "backups");
+const DEFAULT_RETENTION = 14;
+
+function stamp(date = new Date()) { return date.toISOString().replace(/:/g, "-").replace(".", "-"); }
+async function ensureDir(dir) { await fs.mkdir(dir, { recursive: true }); }
+
+async function exportCollection(collection, output) {
+  const handle = await fs.open(output, "w");
+  let count = 0;
+  const codec = EJSON
+  try {
+    for await (const doc of collection.find({})) {
+      await handle.write(`${codec.stringify(doc, { relaxed: false })}\n`);
+      count += 1;
+    }
+  } finally { await handle.close(); }
+  return count;
+}
+
+async function exportMongo(target) {
+  await ensureDir(target);
+  const collections = await mongoose.connection.db.listCollections().toArray();
+  const manifest = { formatVersion: FORMAT_VERSION, encoding: "mongodb-ejson", database: mongoose.connection.name, createdAt: new Date().toISOString(), collections: [] };
+  for (const item of collections) {
+    const documents = await exportCollection(mongoose.connection.db.collection(item.name), path.join(target, `${item.name}.ndjson`));
+    manifest.collections.push({ name: item.name, documents });
+  }
+  await fs.writeFile(path.join(target, "manifest.json"), JSON.stringify(manifest, null, 2));
+  return manifest;
+}
+
+function tarSource(output) {
+  return new Promise((resolve, reject) => {
+    const args = ["-czf", output, "--exclude=backups", "--exclude=node_modules", "--exclude=.git", "--exclude=.env", "."];
+    const child = spawn("tar", args, { cwd: ROOT, stdio: ["ignore", "ignore", "pipe"] });
+    let error = "";
+    child.stderr.on("data", chunk => { error += chunk.toString(); });
+    child.on("error", reject);
+    child.on("close", code => code === 0 ? resolve() : reject(new Error(error || `tar exited ${code}`)));
+  });
+}
+
+async function list() {
+  await ensureDir(BACKUP_ROOT);
+  const entries = await fs.readdir(BACKUP_ROOT, { withFileTypes: true });
+  const result = [];
+  for (const entry of entries.filter(x => x.isDirectory())) {
+    try { result.push(JSON.parse(await fs.readFile(path.join(BACKUP_ROOT, entry.name, "backup.json"), "utf8"))); }
+    catch { result.push({ id: entry.name }); }
+  }
+  return result.sort((a, b) => String(b.id).localeCompare(String(a.id)));
+}
+
+async function prune(keep = Number(process.env.BACKUP_RETENTION_COUNT || DEFAULT_RETENTION)) {
+  const items = await list();
+  const safeKeep = Number.isInteger(keep) && keep >= 1 ? keep : DEFAULT_RETENTION;
+  const removed = [];
+  for (const item of items.slice(safeKeep)) {
+    const id = safeBackupId(item.id);
+    if (!id) continue;
+    await fs.rm(path.join(BACKUP_ROOT, id), { recursive: true, force: true });
+    removed.push(id);
+  }
+  if (removed.length) logger.info("backup.pruned", { count: removed.length });
+  return removed;
+}
+
+async function create({ pruneAfter = true, reason = "manual" } = {}) {
+  const id = stamp();
+  const dir = path.join(BACKUP_ROOT, id);
+  await ensureDir(dir);
+  try {
+    const database = await exportMongo(path.join(dir, "mongodb"));
+    await tarSource(path.join(dir, "source.tar.gz"));
+    const info = { id, createdAt: new Date().toISOString(), reason, database };
+    await fs.writeFile(path.join(dir, "backup.json"), JSON.stringify(info, null, 2));
+    if (pruneAfter) await prune();
+    return info;
+  } catch (error) {
+    await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
+    throw error;
+  }
+}
+
+async function inspect(value) {
+  const id = safeBackupId(value);
+  if (!id) return { exists: false, restorable: false, reason: "invalid_id" };
+  const dir = path.join(BACKUP_ROOT, id);
+  try {
+    const info = JSON.parse(await fs.readFile(path.join(dir, "backup.json"), "utf8"));
+    let manifest = info.database;
+    if (!manifest?.collections) manifest = JSON.parse(await fs.readFile(path.join(dir, "mongodb", "manifest.json"), "utf8"));
+    const validation = validateManifest(manifest);
+    return { exists: true, id, createdAt: info.createdAt, database: manifest.database, collections: manifest.collections || [], ...validation, confirmation: validation.restorable ? confirmationFor(id) : null };
+  } catch (error) {
+    if (error.code === "ENOENT") return { exists: false, id, restorable: false, reason: "not_found" };
+    return { exists: true, id, restorable: false, reason: "invalid_backup" };
+  }
+}
+
+async function restoreCollection(collection, file, expected) {
+  await collection.deleteMany({});
+  const input = fsSync.createReadStream(file, { encoding: "utf8" });
+  const lines = readline.createInterface({ input, crlfDelay: Infinity });
+  let batch = [];
+  let count = 0;
+  for await (const line of lines) {
+    if (!line.trim()) continue;
+    batch.push(EJSON.parse(line, { relaxed: false }));
+    count += 1;
+    if (batch.length >= 500) { await collection.insertMany(batch, { ordered: true }); batch = []; }
+  }
+  if (batch.length) await collection.insertMany(batch, { ordered: true });
+  if (count !== expected) throw Object.assign(new Error(`Backup document count mismatch: ${collection.collectionName}`), { code: "BACKUP_COUNT_MISMATCH" });
+}
+
+async function applyBackup(id) {
+  const check = await inspect(id);
+  if (!check.restorable) throw Object.assign(new Error(`Backup is not restorable: ${check.reason}`), { code: "BACKUP_NOT_RESTORABLE" });
+  const dir = path.join(BACKUP_ROOT, id, "mongodb");
+  const targetNames = new Set(check.collections.map(item => item.name));
+  const current = await mongoose.connection.db.listCollections().toArray();
+  for (const item of current) {
+    if (!targetNames.has(item.name)) await mongoose.connection.db.collection(item.name).deleteMany({});
+  }
+  for (const item of check.collections) {
+    await restoreCollection(mongoose.connection.db.collection(item.name), path.join(dir, `${item.name}.ndjson`), item.documents);
+  }
+  return check;
+}
+
+async function restore(value, confirmation) {
+  const id = safeBackupId(value);
+  if (!id || confirmation !== confirmationFor(id)) throw Object.assign(new Error("Restore confirmation mismatch"), { code: "BACKUP_CONFIRMATION_MISMATCH" });
+  const target = await inspect(id);
+  if (!target.restorable) throw Object.assign(new Error(`Backup is not restorable: ${target.reason}`), { code: "BACKUP_NOT_RESTORABLE" });
+
+  // Always create a full safety checkpoint before destructive writes. Never prune it here.
+  const rollback = await create({ pruneAfter: false, reason: `pre-restore:${id}` });
+  try {
+    await applyBackup(id);
+    logger.warn("backup.restore_completed", { backupId: id, rollbackId: rollback.id });
+    return { restored: id, rollbackId: rollback.id };
+  } catch (error) {
+    logger.error("backup.restore_failed", { backupId: id, rollbackId: rollback.id, error: error.message });
+    try {
+      await applyBackup(rollback.id);
+      logger.warn("backup.rollback_completed", { rollbackId: rollback.id });
+    } catch (rollbackError) {
+      logger.error("backup.rollback_failed", { rollbackId: rollback.id, error: rollbackError.message });
+      error.rollbackFailed = true;
+    }
+    throw error;
+  }
+}
+
+module.exports = { create, list, prune, inspect, restore, BACKUP_ROOT };

@@ -1,0 +1,122 @@
+const express =
+  require("express");
+
+const {
+  renderPage
+} = require("../services/view");
+
+
+const router =
+  express.Router();
+
+
+// ================================
+// HOME
+// ================================
+
+router.get(
+  "/",
+  async (req, res, next) => {
+
+    try {
+
+      const html =
+        await renderPage(
+          "home",
+          {
+            title:
+              "QuangIT",
+
+            user:
+              req.user
+          }
+        );
+
+      return res.send(
+        html
+      );
+
+    } catch (error) {
+
+      next(error);
+
+    }
+
+  }
+);
+
+
+// ================================
+// PROFILE
+// ================================
+
+router.get(
+  "/profile",
+  async (req, res, next) => {
+
+    try {
+
+      const html =
+        await renderPage(
+          "profile",
+          {
+            title:
+              "Profile - QuangIT",
+
+            user:
+              req.user
+          }
+        );
+
+      return res.send(
+        html
+      );
+
+    } catch (error) {
+
+      next(error);
+
+    }
+
+  }
+);
+
+
+// ================================
+// SETTINGS
+// ================================
+
+router.get(
+  "/settings",
+  async (req, res, next) => {
+
+    try {
+
+      const html =
+        await renderPage(
+          "settings",
+          {
+            title:
+              "Settings - QuangIT",
+
+            user:
+              req.user
+          }
+        );
+
+      return res.send(
+        html
+      );
+
+    } catch (error) {
+
+      next(error);
+
+    }
+
+  }
+);
+
+
+module.exports =
+  router;

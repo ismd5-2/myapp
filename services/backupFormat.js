@@ -1,0 +1,22 @@
+const path = require("path");
+
+const FORMAT_VERSION = 2;
+
+function safeBackupId(value) {
+  const id = String(value || "");
+  if (!/^[0-9T.Z-]{10,64}$/.test(id) || path.basename(id) !== id) return null;
+  return id;
+}
+
+function confirmationFor(id) { return `RESTORE ${id}`; }
+
+function validateManifest(manifest) {
+  if (!manifest || typeof manifest !== "object") return { restorable: false, reason: "missing_manifest" };
+  const version = Number(manifest.formatVersion || 1);
+  if (version < FORMAT_VERSION || manifest.encoding !== "mongodb-ejson") return { restorable: false, reason: "legacy_format", version };
+  if (!Array.isArray(manifest.collections)) return { restorable: false, reason: "invalid_manifest", version };
+  const bad = manifest.collections.some(x => !x || !/^[A-Za-z0-9_.-]{1,120}$/.test(String(x.name || "")) || !Number.isInteger(x.documents) || x.documents < 0);
+  return bad ? { restorable: false, reason: "invalid_manifest", version } : { restorable: true, reason: null, version };
+}
+
+module.exports = { FORMAT_VERSION, safeBackupId, confirmationFor, validateManifest };

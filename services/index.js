@@ -1,0 +1,35 @@
+const user = require("./user");
+const auth = require("./auth");
+const config = require("./config");
+const view = require("./view");
+const fragments = require("./fragments");
+const email = require("./email");
+const totp = require("./totp");
+const backup = require("./backup");
+const cron = require("./cron");
+const realtime = require("./realtime");
+const notification = require("./notification");
+const telegram = require("./telegram");
+const tmproxy = require("./tmproxy");
+const logger = require("./logger");
+const audit = require("./audit");
+const maintenancePolicy = require("./maintenancePolicy");
+
+module.exports = {
+  user,
+  auth,
+  config,
+  view,
+  fragments,
+  email,
+  totp,
+  backup,
+  cron,
+  realtime,
+  notification,
+  telegram,
+  tmproxy,
+  logger,
+  audit,
+  maintenancePolicy
+};

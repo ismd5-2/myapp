@@ -1,0 +1,123 @@
+const AppError = require("./appError");
+const path = require("path");
+const fs = require("fs");
+const crypto = require("crypto");
+const ejs = require("ejs");
+
+const ROOT = path.join(__dirname, "..", "views");
+const THEME = path.join(ROOT, "themes", "default");
+
+function safeName(value) {
+  return typeof value === "string" && /^[a-zA-Z0-9/_-]+$/.test(value) && !value.includes("..") && !value.startsWith("/");
+}
+function viewPath(group, name) {
+  if (!safeName(name)) return null;
+  const base = path.join(ROOT, group);
+  const file = path.resolve(base, `${name}.ejs`);
+  return file.startsWith(path.resolve(base) + path.sep) ? file : null;
+}
+function exists(group, name) { const file = viewPath(group, name); return Boolean(file && fs.existsSync(file)); }
+function siteConfig() {
+  const c = globalThis.configs || {};
+  const url = c.site_url || process.env.APP_URL || "";
+  return {
+    site_url: url === "/" ? "" : String(url).replace(/\/$/, ""),
+    site_name: c.site_name || c.name_app || "QuangIT",
+    site_title: c.site_title || c.site_name || c.name_app || "QuangIT",
+    site_description: c.site_description || "QuangIT",
+    site_keywords: c.site_keywords || "QuangIT",
+    site_logo: c.site_logo || "/media/logos/logo-2.svg",
+    site_shortcut_icon: c.site_shortcut_icon || "/media/logos/favicon.ico",
+    site_canonical: c.site_canonical || url || "/",
+    site_font: c.site_font || "https://fonts.googleapis.com/css?family=Inter:300,400,500,600,700",
+    site_og_locale: c.site_og_locale || "vi_VN",
+    site_copyright: c.site_copyright || "QuangIT"
+  };
+}
+function legacyData(req, data = {}, renderContent = "home/content") {
+  const t = req?.t || ((key) => key);
+  const user = req?.user || null;
+  return {
+    ...data,
+    user,
+    configs: globalThis.configs || {},
+    lang: req?.lang || "vi",
+    t,
+    csrfToken: req?.csrfToken ? req.csrfToken() : "",
+    i18n: { language: req?.lang || "vi", t },
+    systemData: {
+      dynamicConfig: siteConfig(),
+      systemConfig: {
+        app: { lang: req?.lang || "vi" },
+        langFlags: { vi: "vietnam", en: "united-states" },
+        pusher: { key: "", cluster: "" }
+      },
+      loggedin: Boolean(user),
+      dataUser: user || {},
+      render_content: renderContent
+    }
+  };
+}
+function commonData(req, data = {}) { return legacyData(req, data); }
+async function render(group, name, data = {}) {
+  const file = viewPath(group, name);
+  if (!file || !fs.existsSync(file)) throw new AppError(404, "errors.view_not_found");
+  return ejs.renderFile(file, data);
+}
+const PAGE_MAP = {
+  home: "home/content",
+  profile: "account/content",
+  settings: "account/settings",
+  admin: "users/content",
+  "404": "error/404",
+  "500": "error/500",
+  maintenance: "error/maintenance"
+};
+const AUTH_MAP = {
+  login: "auth/login",
+  register: "auth/regsiter",
+  "forgot-password": "auth/password-reset",
+  "reset-password": "auth/password-reset",
+  "verify-email": "emails/verify"
+};
+async function renderLegacyFile(name, data) {
+  const file = path.resolve(THEME, `${name}.ejs`);
+  if (!file.startsWith(THEME + path.sep) || !fs.existsSync(file)) throw new AppError(404, "errors.view_not_found");
+  return ejs.renderFile(file, data, { root: THEME, views: [THEME] });
+}
+async function renderPage(page, data = {}) { return renderLegacyFile(PAGE_MAP[page] || page, data); }
+async function renderSection(section, data = {}) {
+  const map = { "account/profile": "account/info", "account/security": "account/settings" };
+  return renderLegacyFile(map[section] || section, data);
+}
+async function renderModal(modal, data = {}) {
+  const legacy = path.join(THEME, "modals", `${modal}.ejs`);
+  return fs.existsSync(legacy) ? ejs.renderFile(legacy, data, { views: [THEME] }) : renderLegacyFile("modals/default", data);
+}
+async function renderLayout(body, data = {}) { return ejs.renderFile(path.join(THEME, "container.ejs"), { ...data, body }, { views: [THEME] }); }
+async function renderPageFull(page, data = {}) {
+  if (AUTH_MAP[page]) return renderLegacyFile(AUTH_MAP[page], data);
+  const mapped = PAGE_MAP[page] || page;
+  const legacy = { ...data, systemData: { ...data.systemData, render_content: mapped } };
+  return ejs.renderFile(path.join(THEME, "container.ejs"), legacy, { views: [THEME] });
+}
+function page(pageName, title, options = {}) {
+  return async (req, res, next) => {
+    try {
+      const resolvedTitle = typeof title === "function" ? await title(req) : title;
+      let customData = typeof options === "function" ? await options(req) : options;
+      if (customData && typeof customData === "object") {
+        const resolved = {};
+        for (const [key, value] of Object.entries(customData)) resolved[key] = typeof value === "function" ? await value(req) : value;
+        customData = resolved;
+      }
+      const mapped = PAGE_MAP[pageName] || AUTH_MAP[pageName] || pageName;
+      const data = legacyData(req, { ...customData, title: resolvedTitle }, mapped);
+      const ajax = req.get("X-Requested-Page") === "ajax";
+      const html = ajax && !AUTH_MAP[pageName] ? await renderPage(pageName, data) : await renderPageFull(pageName, data);
+      return res.send(html);
+    } catch (error) { next(error); }
+  };
+}
+function fragmentId(prefix = "fragment") { return `${prefix}_${crypto.randomBytes(8).toString("hex")}`; }
+module.exports = { exists, commonData, renderPage, renderSection, renderModal, renderLayout, renderPageFull, fragmentId, page };

@@ -1,0 +1,151 @@
+const express = require("express");
+const User = require("../models/User");
+const CronJob = require("../models/CronJob");
+const auth = require("../middleware/auth");
+const admin = require("../middleware/admin");
+const services = require("../services");
+const validation = require("../services/validation");
+const AppError = require("../services/appError");
+const AuditLog = require("../models/AuditLog");
+
+const router = express.Router();
+router.use(auth, admin);
+
+router.get("/", async (req, res) => {
+  const [users, admins, cronJobs, backups] = await Promise.all([
+    User.countDocuments(), User.countDocuments({ role: "admin" }), CronJob.countDocuments(), services.backup.list()
+  ]);
+  return res.apiSuccess({ users, admins, cronJobs, backups: backups.length, user: req.user });
+});
+
+router.get("/users", async (req, res) => {
+  const page = validation.integer(req.query.page, { min: 1, fallback: 1 });
+  const limit = validation.integer(req.query.limit, { min: 1, max: 100, fallback: 25 });
+  const q = validation.text(req.query.q, { max: 100 }) || "";
+  const safe = validation.escapeRegex(q);
+  const filter = q ? { $or: ["name", "username", "email"].map(field => ({ [field]: new RegExp(safe, "i") })) } : {};
+  const [items, total] = await Promise.all([
+    User.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+    User.countDocuments(filter)
+  ]);
+  return res.apiSuccess({ items, page, limit, total });
+});
+
+router.patch("/users/:id", async (req, res) => {
+  validation.objectId(req.params.id);
+  const user = await User.findById(req.params.id);
+  if (!user) throw new AppError(404, "errors.user_not_found");
+
+  if (req.body.name !== undefined) {
+    const name = validation.text(req.body.name, { min: 1, max: 200 });
+    if (!name) throw new AppError(400, "errors.validation");
+    user.name = name;
+  }
+  if (req.body.role !== undefined) {
+    const role = validation.enumValue(req.body.role, ["admin", "user"]);
+    if (!role) throw new AppError(400, "errors.validation");
+    user.role = role;
+  }
+  if (req.body.status !== undefined) {
+    const status = validation.enumValue(req.body.status, ["active", "disabled", "banned"]);
+    if (!status) throw new AppError(400, "errors.validation");
+    user.status = status;
+  }
+  if (req.body.active !== undefined) user.active = req.body.active === true;
+  if (req.body.permissions?.login !== undefined) user.permissions.login = req.body.permissions.login === true;
+
+  if (String(user._id) === String(req.user._id) && (user.role !== "admin" || !user.active || user.status !== "active" || !user.permissions.login)) {
+    throw new AppError(400, "admin.self_admin_protected");
+  }
+  await user.save();
+  services.user.remove?.(user._id);
+  await services.audit.record(req, { action: "user.update", resource: "user", target: user._id, metadata: { name: user.name, role: user.role, status: user.status, active: user.active, permissions: user.permissions } });
+  return res.apiSuccess(user);
+});
+
+router.get("/backups", async (req, res) => res.apiSuccess(await services.backup.list()));
+router.get("/backups/:id/inspect", async (req, res) => {
+  const result = await services.backup.inspect(req.params.id);
+  if (!result.exists) throw new AppError(404, "admin.backup_not_found");
+  return res.apiSuccess(result);
+});
+router.post("/backups/:id/restore", async (req, res) => {
+  if (!services.maintenancePolicy.enabled()) throw new AppError(409, "admin.restore_requires_maintenance");
+  const result = await services.backup.restore(req.params.id, req.body.confirmation);
+  // Keep the application isolated after restore until an admin explicitly disables maintenance.
+  await services.config.set("maintenance", true, "boolean", "Maintenance mode", false);
+  await services.audit.record(req, { action: "backup.restore", resource: "backup", target: result.restored, metadata: { rollbackId: result.rollbackId } });
+  return res.apiSuccess(result, 200, "admin.restore_completed");
+});
+router.post("/backups", async (req, res) => {
+  const backup = await services.backup.create();
+  await services.audit.record(req, { action: "backup.create", resource: "backup", target: backup?.id || backup?.name || "", metadata: { id: backup?.id, createdAt: backup?.createdAt } });
+  return res.apiSuccess(backup, 201, "admin.backup_completed");
+});
+router.post("/backups/prune", async (req, res) => {
+  const keep = validation.integer(req.body.keep, { min: 1, max: 365, fallback: null });
+  if (!keep) throw new AppError(400, "errors.validation");
+  const removed = await services.backup.prune(keep);
+  await services.audit.record(req, { action: "backup.prune", resource: "backup", metadata: { keep, removed } });
+  return res.apiSuccess({ removed });
+});
+
+router.get("/cron", async (req, res) => res.apiSuccess(await CronJob.find({}).sort({ name: 1 }).lean()));
+router.post("/cron", async (req, res) => {
+  const name = validation.text(req.body.name, { min: 1, max: 120 });
+  if (!name) throw new AppError(400, "errors.validation");
+  const job = await CronJob.create({ name, task: "backup", enabled: req.body.enabled !== false, schedule: req.body.schedule || { type: "daily", time: "03:00" } });
+  job.nextRunAt = job.enabled ? services.cron.nextRun(job) : null;
+  await job.save();
+  await services.audit.record(req, { action: "cron.create", resource: "cron", target: job._id, metadata: job.toObject() });
+  return res.apiSuccess(job, 201);
+});
+router.patch("/cron/:id", async (req, res) => {
+  validation.objectId(req.params.id);
+  const job = await CronJob.findById(req.params.id);
+  if (!job) throw new AppError(404, "admin.cron_not_found");
+  if (req.body.name !== undefined) {
+    const name = validation.text(req.body.name, { min: 1, max: 120 });
+    if (!name) throw new AppError(400, "errors.validation");
+    job.name = name;
+  }
+  if (req.body.enabled !== undefined) job.enabled = req.body.enabled === true;
+  if (req.body.schedule) job.schedule = { ...job.schedule.toObject(), ...req.body.schedule };
+  job.nextRunAt = job.enabled ? services.cron.nextRun(job) : null;
+  await job.save();
+  await services.audit.record(req, { action: "cron.update", resource: "cron", target: job._id, metadata: job.toObject() });
+  return res.apiSuccess(job);
+});
+router.post("/cron/:id/run", async (req, res) => {
+  validation.objectId(req.params.id);
+  const job = await CronJob.findById(req.params.id);
+  if (!job) throw new AppError(404, "admin.cron_not_found");
+  await services.cron.execute(job);
+  await services.audit.record(req, { action: "cron.run", resource: "cron", target: job._id, metadata: { name: job.name, lastStatus: job.lastStatus } });
+  return res.apiSuccess(job);
+});
+router.delete("/cron/:id", async (req, res) => {
+  validation.objectId(req.params.id);
+  const job = await CronJob.findByIdAndDelete(req.params.id);
+  if (!job) throw new AppError(404, "admin.cron_not_found");
+  await services.audit.record(req, { action: "cron.delete", resource: "cron", target: job._id, metadata: { name: job.name } });
+  return res.apiSuccess(null);
+});
+
+router.get("/audit", async (req, res) => {
+  const limit = validation.integer(req.query.limit, { min: 1, max: 100, fallback: 25 });
+  const filter = {};
+  const action = validation.text(req.query.action, { max: 120 });
+  const resource = validation.text(req.query.resource, { max: 80 });
+  const actor = validation.text(req.query.actor, { max: 64 });
+  if (action) filter.action = action;
+  if (resource) filter.resource = resource;
+  if (actor) { validation.objectId(actor); filter.actor = actor; }
+  if (req.query.cursor) { validation.objectId(req.query.cursor); filter._id = { $lt: req.query.cursor }; }
+  const items = await AuditLog.find(filter).sort({ _id: -1 }).limit(limit + 1).populate("actor", "name email username").lean();
+  const hasMore = items.length > limit;
+  if (hasMore) items.pop();
+  return res.apiSuccess({ items, nextCursor: hasMore ? String(items[items.length - 1]._id) : null });
+});
+
+module.exports = router;

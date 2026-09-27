@@ -1,0 +1,21 @@
+<div class="modal fade" id="<%=modalData.id%>_modal" tabindex="-1" role="dialog" aria-labelledby="<%=modalData.id%>_modal" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><%=modalData.title%></h5>
+                <div class="btn btn-icon btn-sm btn-active-light-primary ms-2" data-bs-dismiss="modal" aria-label="Close">
+                    <span class="svg-icon svg-icon-2x"></span>
+                </div>
+            </div>
+
+            <div class="modal-body">
+                <p class="text-danger"><%=modalData.body%></p>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" class="btn btn-sm btn-primary">Save changes</button>
+                <button type="button" class="btn btn-sm btn-light" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,59 @@
+services:
+  app:
+    build: .
+    container_name: quangit-app
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 20s
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      MONGO_URI: mongodb://mongodb:27017/quangit
+      JWT_SECRET: 8d74c4838166125fcbbc4aeec1d376d6d4729c72860e024380dc6cb203816df5
+      APP_URL: ${APP_URL:-https://quangit.pro}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_WEBHOOK_SECRET: ${TELEGRAM_WEBHOOK_SECRET:-}
+      TMPROXY_API_KEY: ${TMPROXY_API_KEY:-}
+      PUSHER_APP_ID: ${PUSHER_APP_ID:-}
+      PUSHER_KEY: ${PUSHER_KEY:-}
+      PUSHER_SECRET: ${PUSHER_SECRET:-}
+      PUSHER_CLUSTER: ${PUSHER_CLUSTER:-ap1}
+      BACKUP_RETENTION_COUNT: ${BACKUP_RETENTION_COUNT:-14}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      JSON_BODY_LIMIT: ${JSON_BODY_LIMIT:-1mb}
+      FORM_BODY_LIMIT: ${FORM_BODY_LIMIT:-256kb}
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/system/ready').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    volumes:
+      - backups_data:/app/backups
+
+  mongodb:
+    image: mongo:8
+    container_name: quangit-mongodb
+    restart: unless-stopped
+    stop_grace_period: 30s
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    volumes:
+      - mongodb_data:/data/db
+
+volumes:
+  mongodb_data:
+  backups_data: 

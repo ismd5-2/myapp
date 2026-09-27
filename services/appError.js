@@ -1,0 +1,13 @@
+class AppError extends Error {
+  constructor(statusCode = 500, i18nKey = "errors.internal", vars = {}, options = {}) {
+    super(i18nKey);
+    this.name = "AppError";
+    this.statusCode = statusCode;
+    this.i18nKey = i18nKey;
+    this.vars = vars || {};
+    this.expose = options.expose !== false;
+    if (options.cause) this.cause = options.cause;
+  }
+}
+
+module.exports = AppError;

@@ -1,0 +1,17 @@
+<svg viewBox="-4.8 -4.8 57.60 57.60" id="b" xmlns="http://www.w3.org/2000/svg" fill="#f50000" stroke="#f50000" transform="matrix(1, 0, 0, 1, 0, 0)rotate(0)">
+  <g id="SVGRepo_bgCarrier" stroke-width="0"></g>
+  <g id="SVGRepo_tracerCarrier" stroke-linecap="round" stroke-linejoin="round"></g>
+  <g id="SVGRepo_iconCarrier">
+    <defs>
+      <style>
+        .c {
+          fill: red;
+          stroke: #ff0000;
+          stroke-linecap: round;
+          stroke-linejoin: round;
+        }
+      </style>
+    </defs>
+    <path class="c" d="m43.5,24.0206l-12.9855-12.6665-6.5158,6.3338,6.5158,6.333-6.5158,6.3321,6.5158,6.2927,12.9855-12.6252Zm-19.5007-6.333l-6.4709,6.333,6.4709,6.3321-6.4709,6.2927-13.0284-12.6246,13.0284-12.6665,6.4709,6.3338"></path>
+  </g>
+</svg>

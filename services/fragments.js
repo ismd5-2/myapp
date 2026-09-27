@@ -1,0 +1,74 @@
+const AppError = require("./appError");
+const view = require("./view");
+
+const sections = new Map();
+const modals = new Map();
+
+function key(type, action) {
+  return `${String(type || "").trim()}:${String(action || "").trim()}`;
+}
+
+function registerSection(type, action, definition) {
+  sections.set(key(type, action), definition);
+}
+
+function registerModal(type, action, definition) {
+  modals.set(key(type, action), definition);
+}
+
+async function resolveDefinition(registry, type, action, req) {
+  const definition = registry.get(key(type, action));
+  if (!definition) {
+    throw new AppError(404, "errors.fragment_not_found");
+  }
+  if (definition.auth && !req.user) {
+    throw new AppError(401, "errors.unauthorized");
+  }
+  const data = definition.data ? await definition.data(req) : {};
+  return { definition, data };
+}
+
+async function section(req, type, action) {
+  const { definition, data } = await resolveDefinition(sections, type, action, req);
+  return {
+    id: view.fragmentId("section"),
+    html: await view.renderSection(
+      definition.view,
+      view.commonData(req, { ...data, sectionData: req.body || {} })
+    )
+  };
+}
+
+async function modal(req, type, action) {
+  const { definition, data } = await resolveDefinition(modals, type, action, req);
+  const id = view.fragmentId("modal");
+  return {
+    id,
+    html: await view.renderModal(
+      definition.view,
+      view.commonData(req, { ...data, modalData: req.body || {}, modalId: id })
+    )
+  };
+}
+
+// Registry replaces the old dynamic EJS path concatenation.
+registerSection("settings", "profile", {
+  view: "account/profile",
+  auth: true
+});
+
+registerSection("settings", "security", {
+  view: "account/security",
+  auth: true
+});
+
+registerModal("home", "test", {
+  view: "test"
+});
+
+module.exports = {
+  registerSection,
+  registerModal,
+  section,
+  modal
+};

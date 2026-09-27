@@ -1,0 +1,27 @@
+const express = require("express");
+const cookieParser = require("cookie-parser");
+const path = require("path");
+const middleware = require("./middleware");
+const routers = require("./routers");
+const AppError = require("./services/appError");
+
+function createApp() {
+  const app = express();
+  app.disable("x-powered-by");
+  app.set("view engine", "ejs");
+  app.set("views", path.join(__dirname, "views"));
+  app.set("trust proxy", 1);
+
+  app.use(express.json({ limit: process.env.JSON_BODY_LIMIT || "1mb" }));
+  app.use(express.urlencoded({ extended: false, limit: process.env.FORM_BODY_LIMIT || "256kb" }));
+  app.use(express.static(path.join(__dirname, "public")));
+  app.use(cookieParser());
+
+  middleware(app);
+  routers(app);
+  app.use((req, res, next) => next(new AppError(404, "errors.page_not_found")));
+  middleware.errors(app);
+  return app;
+}
+
+module.exports = createApp;

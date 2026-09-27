@@ -1,0 +1,60 @@
+const authRoutes = require("./auth");
+const adminRoutes = require("./admin");
+const analyticsRoutes = require("./analytics");
+const configRoutes = require("./config");
+const pageRoutes = require("./pages");
+const systemRoutes = require("./system");
+const fragmentRoutes = require("./fragments");
+const notificationRoutes = require("./notifications");
+const integrationRoutes = require("./integrations");
+
+module.exports = (app) => {
+
+  // ================================
+  // API
+  // ================================
+
+  app.use(
+    "/api/auth",
+    authRoutes
+  );
+
+  app.use(
+    "/api/admin",
+    adminRoutes
+  );
+
+  app.use(
+    "/api/admin/analytics",
+    analyticsRoutes
+  );
+
+  app.use(
+    "/api/admin/configs",
+    configRoutes
+  );
+
+  app.use(
+    "/api/system",
+    systemRoutes
+  );
+
+  app.use(
+    "/api/fragments",
+    fragmentRoutes
+  );
+
+  app.use("/api/notifications", notificationRoutes);
+  app.use("/api/integrations", integrationRoutes);
+
+
+  // ================================
+  // WEBSITE PAGES
+  // ================================
+
+  app.use(
+    "/",
+    pageRoutes
+  );
+
+};

@@ -1,0 +1,21 @@
+<script>
+    let config = {
+        site: {
+            url: "<%=systemData.dynamicConfig.site_url%>",
+            name: "<%=systemData.dynamicConfig.site_name%>",
+            logo: "<%=systemData.dynamicConfig.site_logo%>",
+            title: "<%=systemData.dynamicConfig.site_title%>",
+            keywords: "<%=systemData.dynamicConfig.site_keywords%>",
+            description: "<%=systemData.dynamicConfig.site_description%>",
+            copyright: "<%=systemData.dynamicConfig.site_copyright%>",
+            theme: "light",
+            rtl: false
+        },
+        csrf_token: "<%=csrfToken%>",
+        pusher: {
+            key: "<%=systemData.systemConfig.pusher.key%>",
+            cluster: "<%=systemData.systemConfig.pusher.cluster%>"
+        },
+        lang: "<%=i18n.language || systemData.systemConfig.app.lang%>"
+    };
+</script>

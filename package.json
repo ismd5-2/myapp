@@ -1,0 +1,29 @@
+{
+  "name": "quangit-portfolio",
+  "version": "1.2.0",
+  "description": "QuangIT personal portfolio",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "check": "npm run check:static && npm run test:unit",
+    "test": "npm run test:unit && npm run test:integration",
+    "test:unit": "node --test test/unit/*.test.js",
+    "test:integration": "node --test test/integration/*.test.js",
+    "check:static": "node scripts/check-project.js",
+    "release:check": "npm run check && npm run test:e2e && node scripts/release-check.js",
+    "test:e2e": "node --test test/e2e/*.test.js"
+  },
+  "dependencies": {
+    "bcrypt": "^6.0.0",
+    "bson": "^6.10.4",
+    "cookie-parser": "^1.4.7",
+    "ejs": "^6.0.1",
+    "express": "^5.1.0",
+    "jsonwebtoken": "^9.0.3",
+    "mongoose": "^8.18.0",
+    "nodemailer": "^7.0.6",
+    "qrcode": "^1.5.4",
+    "socket.io": "^4.8.1"
+  }
+}

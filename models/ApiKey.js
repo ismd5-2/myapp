@@ -1,0 +1,50 @@
+const mongoose = require("mongoose");
+
+const apiKeySchema = new mongoose.Schema(
+  {
+    user: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+      index: true
+    },
+    name: {
+      type: String,
+      default: "Default API Key",
+      trim: true,
+      maxlength: 100
+    },
+    prefix: {
+      type: String,
+      required: true,
+      index: true
+    },
+    keyHash: {
+      type: String,
+      required: true,
+      unique: true,
+      index: true
+    },
+    active: {
+      type: Boolean,
+      default: true,
+      index: true
+    },
+    lastUsedAt: {
+      type: Date,
+      default: null
+    },
+    expiresAt: {
+      type: Date,
+      default: null
+    }
+  },
+  {
+    timestamps: true,
+    versionKey: false
+  }
+);
+
+apiKeySchema.index({ user: 1, active: 1 });
+
+module.exports = mongoose.model("ApiKey", apiKeySchema);
