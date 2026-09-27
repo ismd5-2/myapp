@@ -122,3 +122,16 @@ test("AJAX page navigation hydrates fragment scripts and reinitializes Metronic"
   assert.match(script, /KTMenu\?\.createInstances/);
   assert.match(script, /app:page-loaded/);
 });
+
+
+test("legacy load-modal buttons call the current modal adapter", () => {
+  const script = read("public/js/scripts.js");
+  const home = read("views/themes/default/home/content.ejs");
+  assert.match(home, /class="[^"]*load-modal/);
+  assert.match(home, /modal-url="home,test"/);
+  assert.match(script, /closest\("\.load-modal"\)/);
+  assert.match(script, /getAttribute\("modal-url"\)/);
+  assert.match(script, /getAttribute\("modal-data"\)/);
+  assert.match(script, /App\.loadModal\(type, action, data\)/);
+  assert.match(script, /split\("\|"\)/);
+});
