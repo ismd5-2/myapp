@@ -21,13 +21,23 @@ const jwtLine = compose.split(/\r?\n/).find(line => line.trim().startsWith("JWT_
 if (jwtLine && !jwtLine.includes("${JWT_SECRET")) fail("docker-compose.yml appears to contain a hard-coded JWT secret"); else ok("No hard-coded JWT secret in compose");
 
 const forbidden = ["techcombank", "vietcombank", "mbbank", "/api/v1/techcombank"];
-const scanDirs = ["models", "routers", "services", "middleware"];
-let source = "";
-for (const dir of scanDirs) {
-  for (const name of fs.readdirSync(path.join(root, dir))) if (name.endsWith(".js")) source += fs.readFileSync(path.join(root, dir, name), "utf8").toLowerCase();
+function collectText(dir, extensions) {
+  if (!fs.existsSync(dir)) return "";
+  let output = "";
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const target = path.join(dir, entry.name);
+    if (entry.isDirectory()) output += collectText(target, extensions);
+    else if (extensions.some(extension => entry.name.endsWith(extension))) {
+      output += "\n" + fs.readFileSync(target, "utf8").toLowerCase();
+    }
+  }
+  return output;
 }
-const found = forbidden.filter(x => source.includes(x));
-if (found.length) fail(`Excluded banking terms found: ${found.join(", ")}`); else ok("Excluded banking modules absent");
+const sourceDirs = ["models", "routers", "services", "middleware"];
+const source = sourceDirs.map(dir => collectText(path.join(root, dir), [".js"])).join("\n");
+const themeSource = collectText(path.join(root, "views", "themes"), [".ejs"]);
+const found = forbidden.filter(term => (source + "\n" + themeSource).includes(term));
+if (found.length) fail(`Excluded banking terms found: ${found.join(", ")}`); else ok("Excluded banking modules and theme views absent");
 
 if (!process.exitCode) ok("Project static checks passed");
 
