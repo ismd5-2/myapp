@@ -40,6 +40,7 @@ services:
       - backups_data:/app/backups
       - avatars_data:/app/public/uploads/avatars
       - site_uploads_data:/app/public/uploads/site
+      - custom_code_data:/app/public/custom
 
   mongodb:
     image: mongo:8
@@ -60,4 +61,5 @@ volumes:
   mongodb_data:
   backups_data:
   avatars_data:
-  site_uploads_data: 
+  site_uploads_data:
+  custom_code_data: 
