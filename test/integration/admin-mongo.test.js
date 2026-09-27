@@ -6,6 +6,7 @@ const createApp = require("../../app");
 const User = require("../../models/User");
 const fs = require("fs/promises");
 const backupService = require("../../services/backup");
+const CronRun = require("../../models/CronRun");
 
 const uri = process.env.MONGO_URI || "";
 const isolated = /^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/.test(uri);
@@ -153,10 +154,22 @@ test("Mongo-backed admin login, CSRF, config CRUD and logout", { skip: !isolated
       method: "POST", headers: authorized,
       body: JSON.stringify({ name: "CI webhook", task: "http", enabled: false,
         schedule: { type: "weekly", weekdays: [1], time: "08:30", timezone: "Asia/Ho_Chi_Minh" },
-        request: { url: "https://example.com/health", method: "POST", body: "{}", headers: { "Content-Type": "application/json" } } })
+        request: { url: "https://example.com/health", method: "POST", body: "{}", headers: { "Content-Type": "application/json" }, saveResponse: true } })
     });
     assert.equal(cronCreated.status, 201);
-    const cronId = (await cronCreated.json()).data._id;
+    const cronCreatedData = (await cronCreated.json()).data;
+    assert.equal(cronCreatedData.request.saveResponse, true);
+    const cronId = cronCreatedData._id;
+    await CronRun.create({
+      job: cronId, jobName: "CI webhook", task: "http", status: "success",
+      message: "HTTP 200", httpStatus: 200, durationMs: 12, response: "{\"ok\":true}",
+      startedAt: new Date(Date.now() - 12), finishedAt: new Date()
+    });
+    const cronHistory = await fetch(base + "/api/admin/cron/" + cronId + "/runs?limit=25", { headers: authorized });
+    assert.equal(cronHistory.status, 200);
+    const cronHistoryItems = (await cronHistory.json()).data;
+    assert.equal(cronHistoryItems.length, 1);
+    assert.equal(cronHistoryItems[0].response, "{\"ok\":true}");
     const cronEdited = await fetch(base + "/api/admin/cron/" + cronId, {
       method: "PATCH", headers: authorized,
       body: JSON.stringify({ schedule: { type: "monthly", monthDays: [1, 15], time: "09:00" },
@@ -174,6 +187,7 @@ test("Mongo-backed admin login, CSRF, config CRUD and logout", { skip: !isolated
     assert.equal(unsafeCron.status, 400);
     const cronRemoved = await fetch(base + "/api/admin/cron/" + cronId, { method: "DELETE", headers: authorized });
     assert.equal(cronRemoved.status, 200);
+    assert.equal(await CronRun.countDocuments({ job: cronId }), 0);
 
     const logout = await fetch(base + "/api/auth/logout", { method: "POST", headers: authorized });
     assert.equal(logout.status, 200);
