@@ -3,7 +3,11 @@
     <div class="card-body pt-9 pb-0">
       <div class="d-flex flex-wrap flex-sm-nowrap align-items-center">
         <div class="symbol symbol-100px me-7 mb-4">
-          <div class="symbol-label fs-1 fw-bold"><%=String(systemData.dataUser.name || systemData.dataUser.username || systemData.dataUser.email || "?").charAt(0).toUpperCase()%></div>
+          <% if (systemData.dataUser.avatar) { %>
+            <img src="<%=systemData.dataUser.avatar%>" alt="<%=systemData.dataUser.name || systemData.dataUser.username || ""%>" class="object-fit-cover">
+          <% } else { %>
+            <div class="symbol-label fs-1 fw-bold"><%=String(systemData.dataUser.name || systemData.dataUser.username || systemData.dataUser.email || "?").charAt(0).toUpperCase()%></div>
+          <% } %>
         </div>
         <div class="flex-grow-1">
           <div class="fs-2 fw-bold text-gray-900"><%=systemData.dataUser.name || systemData.dataUser.username || systemData.dataUser.email%></div>
