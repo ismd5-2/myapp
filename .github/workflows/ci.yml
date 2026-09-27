@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches-ignore:
+      - main
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package.json
+      - run: npm install --ignore-scripts
+      - name: Run checks
+        id: project-check
+        shell: bash
+        run: |
+          set -o pipefail
+          npm run check 2>&1 | tee check.log
+        env:
+          NODE_ENV: test
+          MONGO_URI: mongodb://mongodb:27017/app
+          JWT_SECRET: ci-only-long-random-secret-value-not-for-production
+          TOTP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+          APP_NAME: Test Application
+          APP_URL: http://localhost:3000
+      - name: Publish check output
+        if: always()
+        run: |
+          echo "## npm run check" >> "$GITHUB_STEP_SUMMARY"
+          echo '\`\`\`text' >> "$GITHUB_STEP_SUMMARY"
+          cat check.log >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+          echo '\`\`\`' >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload check output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: check-output
+          path: check.log
+          if-no-files-found: ignore

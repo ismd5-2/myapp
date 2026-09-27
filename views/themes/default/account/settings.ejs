@@ -36,7 +36,13 @@
       <div class="alert alert-warning d-none mt-6" data-2fa-recovery>
         <strong><%=t("security.recovery_codes_title")%></strong>
         <p class="mb-2"><%=t("security.recovery_codes_notice")%></p>
-        <pre class="mb-0 user-select-all" data-2fa-recovery-codes></pre>
+        <pre class="mb-3 user-select-all" data-2fa-recovery-codes></pre>
+        <div class="d-flex flex-wrap gap-2">
+          <button class="btn btn-sm btn-light-primary" type="button" data-2fa-copy-recovery><%=t("security.copy_recovery_codes")%></button>
+          <button class="btn btn-sm btn-light-primary" type="button" data-2fa-download-recovery><%=t("security.download_recovery_codes")%></button>
+          <button class="btn btn-sm btn-warning" type="button" data-2fa-recovery-saved><%=t("security.recovery_codes_saved")%></button>
+        </div>
+        <div class="text-muted fs-8 mt-2" data-2fa-copy-status></div>
       </div>
     <% } %>
   </div>
@@ -48,10 +54,24 @@
   if (!card || card.dataset.bound === "1") return;
   card.dataset.bound = "1";
   const errorBox = card.querySelector("[data-2fa-error]");
+  let errorTimer = null;
+  const hideError = () => {
+    if (!errorBox) return;
+    errorBox.classList.add("d-none");
+    errorBox.textContent = "";
+  };
   const showError = error => {
     if (!errorBox) return;
+    clearTimeout(errorTimer);
     errorBox.textContent = error?.message || <%-JSON.stringify(t("security.request_failed"))%>;
     errorBox.classList.remove("d-none");
+    errorTimer = setTimeout(hideError, 3000);
+  };
+  const retryAfterError = button => {
+    setTimeout(() => {
+      button.disabled = false;
+      card.querySelector("[data-2fa-confirm-code]")?.focus();
+    }, 3000);
   };
   card.querySelector("[data-2fa-setup]")?.addEventListener("click", async event => {
     event.currentTarget.disabled = true;
@@ -66,9 +86,12 @@
     finally { event.currentTarget.disabled = false; }
   });
   card.querySelector("[data-2fa-confirm]")?.addEventListener("click", async event => {
-    event.currentTarget.disabled = true;
+    const button = event.currentTarget;
+    button.disabled = true;
+    hideError();
     try {
-      const code = card.querySelector("[data-2fa-confirm-code]").value.trim();
+      const codeInput = card.querySelector("[data-2fa-confirm-code]");
+      const code = codeInput.value.trim();
       const response = await App.request("/api/auth/2fa/confirm", { method: "POST", body: { code } });
       const data = response?.data || response;
       const recovery = card.querySelector("[data-2fa-recovery]");
@@ -76,8 +99,36 @@
       recovery.classList.remove("d-none");
       card.querySelector("[data-2fa-setup-panel]").classList.add("d-none");
       card.querySelector("[data-2fa-setup]").classList.add("d-none");
+      button.disabled = false;
+    } catch (error) {
+      showError(error);
+      retryAfterError(button);
+    }
+  });
+  card.querySelector("[data-2fa-copy-recovery]")?.addEventListener("click", async () => {
+    const codes = card.querySelector("[data-2fa-recovery-codes]")?.textContent || "";
+    try {
+      await navigator.clipboard.writeText(codes);
+      const status = card.querySelector("[data-2fa-copy-status]");
+      if (status) status.textContent = <%-JSON.stringify(t("security.recovery_codes_copied"))%>;
     } catch (error) { showError(error); }
-    finally { event.currentTarget.disabled = false; }
+  });
+  card.querySelector("[data-2fa-download-recovery]")?.addEventListener("click", () => {
+    const codes = card.querySelector("[data-2fa-recovery-codes]")?.textContent || "";
+    const blob = new Blob([codes + "\n"], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "app-2fa-recovery-codes.txt";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  });
+  card.querySelector("[data-2fa-recovery-saved]")?.addEventListener("click", () => {
+    const codes = card.querySelector("[data-2fa-recovery-codes]");
+    if (codes) codes.textContent = "";
+    location.reload();
   });
   card.querySelector("[data-2fa-disable]")?.addEventListener("click", async event => {
     event.currentTarget.disabled = true;

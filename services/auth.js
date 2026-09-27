@@ -231,7 +231,7 @@ async function consumeOneTimeToken(rawToken, type) {
 }
 
 function siteUrl() {
-  return String(globalThis.configs?.site_url || process.env.SITE_URL || "https://quangit.pro").replace(/\/$/, "");
+  return String(process.env.APP_URL || globalThis.configs?.site_url || "").replace(/\/$/, "");
 }
 
 async function sendVerificationEmail(user) {
@@ -239,7 +239,7 @@ async function sendVerificationEmail(user) {
   const url = `${siteUrl()}/verify-email?token=${encodeURIComponent(token)}`;
   await emailService.send({
     to: user.email,
-    subject: "Xác minh email QuangIT",
+    subject: `Xác minh email ${process.env.APP_NAME || "Application"}`,
     text: `Xác minh email của bạn: ${url}`,
     html: `<p>Xin chào ${String(user.name || user.username || "").replace(/[<>]/g, "")},</p><p>Nhấn vào liên kết sau để xác minh email:</p><p><a href="${url}">${url}</a></p><p>Liên kết có hiệu lực trong 24 giờ.</p>`
   });
@@ -264,7 +264,7 @@ async function requestPasswordReset(identifier) {
   const url = `${siteUrl()}/reset-password?token=${encodeURIComponent(token)}`;
   await emailService.send({
     to: user.email,
-    subject: "Đặt lại mật khẩu QuangIT",
+    subject: `Đặt lại mật khẩu ${process.env.APP_NAME || "Application"}`,
     text: `Đặt lại mật khẩu: ${url}`,
     html: `<p>Bạn vừa yêu cầu đặt lại mật khẩu.</p><p><a href="${url}">${url}</a></p><p>Liên kết có hiệu lực trong 30 phút. Nếu không phải bạn yêu cầu, hãy bỏ qua email này.</p>`
   });
@@ -342,7 +342,7 @@ async function beginTwoFactorSetup(userId) {
   );
   if (!user) return null;
 
-  const uri = totp.keyUri({ secret, account: user.email, issuer: "QuangIT" });
+  const uri = totp.keyUri({ secret, account: user.email, issuer: process.env.APP_NAME || "Application" });
   let qrCode = null;
   try { qrCode = await require("qrcode").toDataURL(uri); } catch (_) {}
   return { secret, uri, qrCode };

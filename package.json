@@ -1,7 +1,7 @@
 {
-  "name": "quangit-portfolio",
+  "name": "node-web-app",
   "version": "1.2.1",
-  "description": "QuangIT personal portfolio",
+  "description": "Configurable Node.js web application",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
