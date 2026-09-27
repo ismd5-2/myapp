@@ -19,4 +19,4 @@ const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"))
 if (!/^\d+\.\d+\.\d+$/.test(pkg.version)) fail(`Invalid release version: ${pkg.version}`); else ok(`Release version is ${pkg.version}`);
 if (fs.existsSync(path.join(root, "public/admin"))) fail("Legacy public/admin frontend must not ship"); else ok("Legacy admin frontend removed");
 const envExample = fs.readFileSync(path.join(root, ".env.example"), "utf8");
-if (!/^MONGO_URI=mongodb:\/\/mongodb:27017\/quangit$/m.test(envExample)) fail(".env.example Mongo host must match compose service mongodb"); else ok("Example Mongo URI matches compose");
+if (!/^MONGO_URI=mongodb:\/\/mongodb:27017\/app$/m.test(envExample)) fail(".env.example Mongo host must match compose service mongodb"); else ok("Example Mongo URI matches compose");
