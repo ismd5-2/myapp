@@ -290,7 +290,9 @@
     "start": "Hello! This is the {{appName}} bot. Use /help to see commands.",
     "help": "Commands: /start, /help, /website, /play",
     "website": "Website: {{website}}",
-    "play": "🎲 Good luck!"
+    "play": "🎲 Good luck!",
+    "website_button": "🌐 Open website",
+    "dice_result": "🎲 You rolled the dice. Result: {{value}}."
   },
   "tmproxy": {
     "not_configured": "TMProxy is not configured",

@@ -9,11 +9,29 @@ async function call(method, payload = {}) {
   return data;
 }
 async function sendMessage(chatId, text, extra = {}) { return call("sendMessage", { chat_id: chatId, text, ...extra }); }
+async function sendDice(chatId) { return call("sendDice", { chat_id: chatId, emoji: "🎲" }); }
+function website() { return String(process.env.APP_URL || config.get("app_url", "") || "").trim(); }
 async function handleUpdate(update, lang = "vi") {
-  const message = update?.message; if (!message?.chat?.id || !message.text) return;
+  const message = update?.message;
+  if (!message?.chat?.id) return;
+  const chatId = message.chat.id;
+
+  if (message.dice?.emoji === "🎲") {
+    return sendMessage(chatId, i18n.translate(lang, "telegram.dice_result", { value: message.dice.value }));
+  }
+
+  if (!message.text) return;
   const command = message.text.trim().split(/\s+/)[0].split("@")[0].toLowerCase();
-  const keys = { "/start": "telegram.start", "/help": "telegram.help", "/website": "telegram.website", "/play": "telegram.play" };
+  if (command === "/play") return sendDice(chatId);
+  if (command === "/website") {
+    const url = website();
+    const extra = /^https?:\/\//i.test(url) ? {
+      reply_markup: { inline_keyboard: [[{ text: i18n.translate(lang, "telegram.website_button"), url }]] }
+    } : {};
+    return sendMessage(chatId, i18n.translate(lang, "telegram.website", { website: url }), extra);
+  }
+  const keys = { "/start": "telegram.start", "/help": "telegram.help" };
   const key = keys[command]; if (!key) return;
-  return sendMessage(message.chat.id, i18n.translate(lang, key, { website: process.env.APP_URL || config.get("app_url", "") }));
+  return sendMessage(chatId, i18n.translate(lang, key, { website: website() }));
 }
-module.exports = { call, sendMessage, handleUpdate };
+module.exports = { call, sendMessage, sendDice, handleUpdate };
