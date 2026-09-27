@@ -3,6 +3,7 @@ const cookieParser = require("cookie-parser");
 const path = require("path");
 const middleware = require("./middleware");
 const routers = require("./routers");
+const setupRoutes = require("./routers/setup");
 const AppError = require("./services/appError");
 
 function createApp() {
@@ -18,6 +19,7 @@ function createApp() {
   app.use(cookieParser());
 
   middleware(app);
+  app.use("/", setupRoutes);
   routers(app);
   app.use((req, res, next) => next(new AppError(404, "errors.page_not_found")));
   middleware.errors(app);
