@@ -38,6 +38,30 @@ test("Mongo-backed admin login, CSRF, config CRUD and logout", { skip: !isolated
       passwordHash: await bcrypt.hash("test-user-password", 8), role: "user"
     });
 
+    const guestPage = await fetch(base + "/", {
+      headers: {
+        "user-agent": "Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 Chrome/140.0 Mobile Safari/537.36",
+        "accept-language": "vi-VN,vi;q=0.9"
+      }
+    });
+    assert.equal(guestPage.status, 200);
+    const guestVisit = await Visit.findOne({ path: "/" }).sort({ createdAt: -1 });
+    assert.ok(guestVisit);
+    guestVisit.durationMs = 42000;
+    guestVisit.pageTitle = "CI Home";
+    guestVisit.client = {
+      screenWidth: 1080,
+      screenHeight: 2400,
+      viewportWidth: 412,
+      viewportHeight: 915,
+      pixelRatio: 2.625,
+      timezone: "Asia/Ho_Chi_Minh",
+      platform: "Android",
+      hardwareConcurrency: 8,
+      connection: { effectiveType: "4g", rtt: 50 }
+    };
+    await guestVisit.save();
+
     const csrfResult = await fetch(base + "/api/system/csrf-token");
     assert.equal(csrfResult.status, 200);
     const csrf = (await csrfResult.json()).data.csrfToken;
