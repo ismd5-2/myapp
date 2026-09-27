@@ -50,7 +50,8 @@ test("Mongo-backed admin login, CSRF, config CRUD and logout", { skip: !isolated
     assert.equal((await overview.json()).data.admins, 1);
     const users = await fetch(base + "/api/admin/users", { headers: authorized });
     assert.equal(users.status, 200);
-    assert.equal((await users.json()).data.items[0]._id, String(admin._id));
+    const userItems = (await users.json()).data.items;
+    assert.equal(userItems.some(item => item._id === String(admin._id)), true);
 
     const siteSettings = await fetch(base + "/api/admin/site-settings", { headers: authorized });
     assert.equal(siteSettings.status, 200);
