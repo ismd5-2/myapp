@@ -27,5 +27,5 @@ test("fresh install has a locked first-run setup flow", () => {
   assert.match(router, /post\("\/api\/setup"/);
   assert.match(guard, /redirect\(302, "\/setup"\)/);
   assert.match(page, /data-setup-form/);
-  assert.match(page, /APP_NAME/);
+  assert.match(page, /appName/);
 });
