@@ -25,6 +25,8 @@ test("2FA service encrypts stored secrets and hashes recovery codes", () => {
   assert.match(auth, /secretCrypto\.decrypt\(user\.settings\.f2a\.secret\)/);
   assert.match(auth, /recoveryCodeHashes/);
   assert.match(auth, /hash\(normalizeRecoveryCode\(value\)\)/);
+  assert.match(auth, /type: "2fa_challenge"/);
+  assert.match(auth, /usedAt: null/);
   assert.doesNotMatch(auth, /settings\.f2a\.secret = secret;/);
 });
 
