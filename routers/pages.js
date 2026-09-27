@@ -170,7 +170,10 @@ router.get(
 middleware.pageAuth,
 page(
 "profile",
-req => `${req.t("pages.profile_title")} - ${process.env.APP_NAME || "Application"}`
+req => `${req.t("pages.profile_title")} - ${process.env.APP_NAME || "Application"}`,
+{
+  initialAccountTab: req => req.query.tab === "security" ? "security" : "profile"
+}
 )
 );
 
