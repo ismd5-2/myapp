@@ -62,9 +62,15 @@ test("visitor announcement uses AJAX modal loading and 1 or 3 day snooze", () =>
   const scripts = read("public/js/scripts.js");
   const fragments = read("services/fragments.js");
   const modal = read("views/themes/default/modals/site-announcement.ejs");
+  const frontendConfig = read("views/themes/default/footer/config.ejs");
 
+  assert.match(frontendConfig, /announcement:\s*\{/);
+  assert.match(frontendConfig, /site_announcement_enabled/);
+  assert.match(frontendConfig, /site_announcement_version/);
   assert.match(scripts, /App\.loadModal\("site", "announcement"\)/);
   assert.match(scripts, /SITE_ANNOUNCEMENT_STORAGE/);
+  assert.match(scripts, /siteAnnouncementShownVersion/);
+  assert.match(scripts, /addEventListener\("app:page-loaded", showSiteAnnouncement\)/);
   assert.match(scripts, /\[1, 3\]/);
   assert.match(fragments, /registerModal\("site", "announcement"/);
   assert.match(modal, /data-announcement-snooze="1"/);

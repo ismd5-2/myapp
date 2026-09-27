@@ -9,6 +9,10 @@
             description: "<%=systemData.dynamicConfig.site_description%>",
             copyright: "<%=systemData.dynamicConfig.site_copyright%>",
             theme: "<%=systemData.dynamicConfig.site_theme%>",
+            announcement: {
+                enabled: <%=systemData.dynamicConfig.site_announcement_enabled ? "true" : "false"%>,
+                version: <%-JSON.stringify(systemData.dynamicConfig.site_announcement_version || 1)%>
+            },
             rtl: false
         },
         csrf_token: "<%=csrfToken%>",
