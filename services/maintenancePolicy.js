@@ -21,7 +21,7 @@ function requestPath(req) {
 function adminEntryRequested(req) {
   const path = requestPath(req);
   return req.method === "GET" &&
-    (path === "/login" || path === "/auth/login") &&
+    ["/login", "/auth/login", "/forgot-password", "/auth/forgot-password", "/reset-password", "/auth/reset-password"].includes(path) &&
     String(req.query?.admin || "") === "1";
 }
 
