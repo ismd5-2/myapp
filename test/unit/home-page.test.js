@@ -4,23 +4,52 @@ const fs = require("node:fs");
 const path = require("node:path");
 const ejs = require("ejs");
 
-const file = path.resolve(__dirname, "../../views/themes/default/home/content.ejs");
-const render = user => ejs.renderFile(file, {
-  configs: { siteDescription: "Giới thiệu về QuangIT" },
-  systemData: { loggedin: Boolean(user), dynamicConfig: {
-    site_title: "QuangIT", site_description: "Default", site_logo: "/logo.svg"
-  } },
-  t: key => key
+const root = path.resolve(__dirname, "../..");
+const file = path.join(root, "views/themes/default/home/content.ejs");
+
+const render = () => ejs.renderFile(file, {
+  systemData: {
+    dynamicConfig: {
+      site_url: "",
+      site_logo: "/media/logos/logo.svg"
+    }
+  }
 });
 
-test("home shows configured description and appropriate account actions", async () => {
-  const guest = await render(null);
-  assert.match(guest, /Giới thiệu về QuangIT/);
-  assert.match(guest, /href="\/auth\/login"/);
-  assert.match(guest, /href="\/auth\/register"/);
-  const signedIn = await render({ id: "user" });
-  assert.match(signedIn, /href="\/profile"/);
-  assert.doesNotMatch(signedIn, /href="\/auth\/login"/);
+test("home renders Quang portfolio identity and contact actions", async () => {
+  const html = await render();
+  assert.match(html, /Nguyễn Thành Quang/);
+  assert.match(html, /Full-Stack Developer/);
+  assert.match(html, /Available for work/);
+  assert.match(html, /sms:0336802211/);
+  assert.match(html, /https:\/\/zalo\.vn\/0336802211/);
+  assert.match(html, /https:\/\/facebook\.com\/Quang1005/);
+  assert.match(html, /mailto:thanhquang38ht15@gmail\.com/);
+  assert.match(html, /src="\/BIN13044\.jpg"/);
+});
+
+test("portfolio homepage uses isolated assets and avatar fallback", () => {
+  const source = fs.readFileSync(file, "utf8");
+  const css = fs.readFileSync(path.join(root, "public/css/home.css"), "utf8");
+  const script = fs.readFileSync(path.join(root, "public/js/home.js"), "utf8");
+
+  assert.match(source, /\/css\/home\.css/);
+  assert.match(source, /\/js\/home\.js/);
+  assert.match(source, /data-avatar-fallback/);
+  assert.match(css, /\.portfolio-home/);
+  assert.match(css, /\.portfolio-avatar-ring/);
+  assert.match(script, /IntersectionObserver/);
+  assert.match(script, /dataAvatarFallback|avatarFallback|dataset\.avatarFallback/);
+});
+
+test("portfolio homepage keeps its own footer and suppresses the shared app footer", () => {
+  const home = fs.readFileSync(file, "utf8");
+  const container = fs.readFileSync(path.join(root, "views/themes/default/container.ejs"), "utf8");
+
+  assert.match(home, /Made by/);
+  assert.match(home, /2021/);
+  assert.match(container, /systemData\.render_content !== "home\/content"/);
+  assert.match(container, /include\('footer\/content'\)/);
 });
 
 test("home has no fake email subscription or demo controls", () => {
