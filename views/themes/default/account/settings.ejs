@@ -8,33 +8,15 @@
     </div>
   </div>
   <div class="card-body pt-3">
-    <div class="d-flex flex-stack mb-7">
-      <div>
-        <div class="fw-bold fs-5"><%=t("profile.email")%></div>
-        <div class="text-muted"><%=systemData.dataUser.email || t("common.not_available")%></div>
-      </div>
-      <a href="/profile" class="btn btn-light-primary"><%=t("pages.profile")%></a>
+    <div class="row mb-6">
+      <div class="col-lg-4 fw-semibold text-muted"><%=t("profile.username")%></div>
+      <div class="col-lg-8 fw-bold"><%=systemData.dataUser.username || t("common.not_available")%></div>
+    </div>
+    <div class="row mb-6">
+      <div class="col-lg-4 fw-semibold text-muted"><%=t("profile.email")%></div>
+      <div class="col-lg-8 fw-bold"><%=systemData.dataUser.email || t("common.not_available")%></div>
     </div>
     <div class="separator separator-dashed my-6"></div>
-    <div id="security-section">
-      <div class="d-flex align-items-center">
-        <span class="spinner-border spinner-border-sm me-3" role="status"></span>
-        <span class="text-muted"><%=t("common.loading")%></span>
-      </div>
-    </div>
+    <a href="/profile" class="btn btn-light-primary"><%=t("pages.profile")%></a>
   </div>
 </div>
-<script>
-"use strict";
-(() => {
-  const host = document.querySelector("#security-section");
-  if (!host) return;
-  App.request("/api/fragments/section/settings/security")
-    .then(result => {
-      const payload = result?.data || result;
-      if (!payload?.html) throw new Error("Invalid security section response");
-      host.innerHTML = payload.html;
-    })
-    .catch(() => { host.textContent = "<%=t("legacy.feature_unavailable")%>"; });
-})();
-</script>
