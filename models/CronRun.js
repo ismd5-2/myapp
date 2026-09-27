@@ -3,7 +3,7 @@ const mongoose = require("mongoose");
 const cronRunSchema = new mongoose.Schema({
   job: { type: mongoose.Schema.Types.ObjectId, ref: "CronJob", required: true, index: true },
   jobName: { type: String, required: true, maxlength: 120 },
-  task: { type: String, enum: ["backup", "http"], required: true },
+  task: { type: String, enum: ["backup", "http", "tmproxy"], required: true },
   status: { type: String, enum: ["success", "failed"], required: true, index: true },
   message: { type: String, default: "", maxlength: 500 },
   httpStatus: { type: Number, default: null },
