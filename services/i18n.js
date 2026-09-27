@@ -66,7 +66,7 @@ function has(lang, key) { return resolve(lang, key) !== undefined; }
 
 function translate(lang, key, vars = {}) {
   const value = resolve(lang, key);
-  vars = { appName: process.env.APP_NAME || "Application", ...vars };
+  vars = { appName: String(globalThis.configs?.app_name || process.env.APP_NAME || "Application"), ...vars };
   if (value === undefined) {
     if (process.env.NODE_ENV !== "production") logger.warn("i18n.missing_key", { key, lang: normalize(lang) });
     return String(key);
@@ -76,6 +76,8 @@ function translate(lang, key, vars = {}) {
 
 function detect(req) {
   if (req.cookies?.lang) return normalize(req.cookies.lang);
+  const configured = normalize(globalThis.configs?.site_language, null);
+  if (configured) return configured;
   const header = req.get?.("accept-language") || "";
   for (const part of header.split(",")) {
     const candidate = normalize(part.split(";")[0], null);
