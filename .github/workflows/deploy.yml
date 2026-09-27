@@ -26,4 +26,6 @@ jobs:
           command_timeout: 15m
           script: |
             cd /www/wwwroot/quangit.pro
-            ./deploy.sh
+            git fetch origin main
+            git reset --hard origin/main
+            exec ./deploy.sh
