@@ -82,7 +82,7 @@
     "page_not_found": "Page not found",
     "invalid_id": "Invalid ID",
     "invalid_base32": "Invalid Base32 secret",
-    "rate_limited": "Too many requests. Please try again later."
+    "rate_limited": "Too many incorrect requests. Please try again in {{wait}}."
   },
   "auth": {
     "required_register_fields": "Name or username, email and password are required",
