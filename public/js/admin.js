@@ -6,7 +6,7 @@
     root.dataset.ready = "1";
     const vi = root.dataset.lang === "vi";
     const words = vi ? {
-      users: "Người dùng", admins: "Quản trị viên", configs: "Cấu hình", cron: "Tác vụ", backups: "Bản sao lưu",
+      users: "Người dùng", admins: "Quản trị viên", site: "Website", configs: "Cấu hình", cron: "Tác vụ", backups: "Bản sao lưu",
       key: "Khóa", value: "Giá trị", type: "Kiểu", description: "Mô tả", public: "Công khai",
       name: "Tên", role: "Vai trò", status: "Trạng thái", login: "Đăng nhập", actions: "Thao tác",
       save: "Lưu", create: "Tạo", edit: "Sửa", remove: "Xóa", run: "Chạy", inspect: "Kiểm tra",
@@ -18,7 +18,7 @@
       cancel: "Hủy", enable: "Bật", disable: "Tắt", next: "Lần chạy tiếp theo", history: "Lịch sử", response: "Phản hồi",
       active: "Hoạt động", inactive: "Tạm khóa", editUser: "Chỉnh sửa người dùng", access: "Quyền truy cập"
     } : {
-      users: "Users", admins: "Admins", configs: "Configs", cron: "Jobs", backups: "Backups",
+      users: "Users", admins: "Admins", site: "Website", configs: "Configs", cron: "Jobs", backups: "Backups",
       key: "Key", value: "Value", type: "Type", description: "Description", public: "Public",
       name: "Name", role: "Role", status: "Status", login: "Login", actions: "Actions",
       save: "Save", create: "Create", edit: "Edit", remove: "Delete", run: "Run", inspect: "Inspect",
@@ -570,6 +570,163 @@
       }
       empty(body);
     }
+    async function site() {
+      const label = (viText, enText) => vi ? viText : enText;
+      panel.replaceChildren();
+
+      const data = await request("/api/admin/site-settings");
+      const header = node("div", "", "d-flex flex-wrap align-items-start justify-content-between gap-3 mb-6");
+      const title = node("div");
+      title.append(
+        node("h2", label("Cài đặt website", "Site settings"), "fs-2 fw-bold mb-1"),
+        node("p", label("Quản lý các thông số cơ bản của website.", "Manage the basic site settings."), "text-muted mb-0")
+      );
+      header.append(title); panel.append(header);
+
+      const card = node("div", "", "card border border-gray-200 shadow-sm");
+      const body = node("div", "", "card-body p-6 p-lg-8");
+      const form = document.createElement("form");
+      const grid = node("div", "", "row g-6");
+
+      const addControl = (caption, control, cls = "col-md-6", hint = "") => {
+        const col = node("div", "", cls);
+        col.append(node("label", caption, "form-label fw-semibold"), control);
+        if (hint) col.append(node("div", hint, "form-text"));
+        grid.append(col);
+        return control;
+      };
+
+      const appName = input(data.appName || "");
+      appName.className = "form-control";
+      appName.maxLength = 120;
+      appName.required = true;
+      addControl(label("Tên ứng dụng", "Application name"), appName);
+
+      const language = select(["vi", "en"], data.language || "vi");
+      language.className = "form-select";
+      for (const option of language.options) option.textContent = option.value === "vi" ? "Tiếng Việt" : "English";
+      addControl(label("Ngôn ngữ mặc định", "Default language"), language);
+
+      const description = document.createElement("textarea");
+      description.className = "form-control";
+      description.rows = 4;
+      description.maxLength = 500;
+      description.value = data.description || "";
+      addControl(label("Mô tả website", "Site description"), description, "col-12");
+
+      const theme = select(["system", "light", "dark"], data.theme || "system");
+      theme.className = "form-select";
+      for (const option of theme.options) {
+        option.textContent = ({
+          system: label("Theo hệ thống", "System"),
+          light: label("Sáng", "Light"),
+          dark: label("Tối", "Dark")
+        })[option.value];
+      }
+      addControl(label("Giao diện mặc định", "Default theme"), theme);
+
+      const maintenanceCol = node("div", "", "col-md-6");
+      maintenanceCol.append(node("label", label("Chế độ bảo trì", "Maintenance mode"), "form-label fw-semibold d-block"));
+      const maintenanceWrap = node("label", "", "form-check form-switch form-check-custom form-check-solid mt-2");
+      const maintenance = document.createElement("input");
+      maintenance.type = "checkbox";
+      maintenance.className = "form-check-input";
+      maintenance.checked = data.maintenance === true;
+      maintenanceWrap.append(maintenance, node("span", label("Bật bảo trì", "Enable maintenance"), "form-check-label fw-semibold"));
+      maintenanceCol.append(
+        maintenanceWrap,
+        node("div", label(
+          "Khi bật, user/guest chỉ thấy trang bảo trì; admin đã đăng nhập vẫn hoạt động bình thường.",
+          "When enabled, users/guests only see maintenance; signed-in admins continue normally."
+        ), "form-text")
+      );
+      grid.append(maintenanceCol);
+
+      const logoCol = node("div", "", "col-12");
+      logoCol.append(node("label", "Logo", "form-label fw-semibold d-block"));
+      const logoBox = node("div", "", "d-flex flex-wrap align-items-center gap-5");
+      const logoPreviewWrap = node("div", "", "symbol symbol-100px bg-light rounded p-3");
+      const logoPreview = document.createElement("img");
+      logoPreview.src = data.logo || "/media/logos/logo-2.svg";
+      logoPreview.alt = "Logo";
+      logoPreview.className = "mw-100 mh-100px object-fit-contain";
+      logoPreviewWrap.append(logoPreview);
+      const logoActions = node("div", "", "d-flex flex-column gap-2");
+      const logoInput = document.createElement("input");
+      logoInput.type = "file";
+      logoInput.accept = "image/jpeg,image/png,image/webp";
+      logoInput.className = "d-none";
+      const chooseLogo = button(label("Chọn logo mới", "Choose new logo"), () => logoInput.click(), "btn btn-light-primary");
+      logoActions.append(
+        chooseLogo,
+        node("span", label("JPEG, PNG hoặc WebP · tối đa 2 MB", "JPEG, PNG or WebP · max 2 MB"), "text-muted fs-8")
+      );
+      logoBox.append(logoPreviewWrap, logoActions, logoInput);
+      logoCol.append(logoBox);
+      grid.append(logoCol);
+
+      const maintenanceNotice = node("div", "", "alert alert-warning d-flex align-items-center mt-6");
+      maintenanceNotice.classList.toggle("d-none", !maintenance.checked);
+      maintenanceNotice.append(
+        node("i", "", "ki-duotone ki-shield-tick fs-2x me-4"),
+        node("div", label(
+          "Lối đăng nhập quản trị khi bảo trì: /login?admin=1",
+          "Admin sign-in path during maintenance: /login?admin=1"
+        ), "fw-semibold")
+      );
+
+      maintenance.addEventListener("change", () => maintenanceNotice.classList.toggle("d-none", !maintenance.checked));
+
+      logoInput.addEventListener("change", () => {
+        const file = logoInput.files?.[0];
+        if (!file) return;
+        if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 2 * 1024 * 1024) {
+          note(label("Logo không hợp lệ hoặc vượt quá 2 MB.", "Invalid logo or file exceeds 2 MB."), true);
+          logoInput.value = "";
+          return;
+        }
+        const reader = new FileReader();
+        reader.addEventListener("load", async () => {
+          chooseLogo.disabled = true;
+          try {
+            const updated = await request("/api/admin/site-settings/logo", { method: "POST", body: { data: reader.result } });
+            logoPreview.src = updated.logo;
+            note(label("Đã cập nhật logo.", "Logo updated."));
+          } catch (error) {
+            note(error.message || words.failed, true);
+          } finally {
+            chooseLogo.disabled = false;
+            logoInput.value = "";
+          }
+        });
+        reader.readAsDataURL(file);
+      });
+
+      form.append(grid, maintenanceNotice);
+      const actions = node("div", "", "d-flex justify-content-end gap-3 mt-8");
+      const save = node("button", words.save, "btn btn-primary"); save.type = "submit";
+      actions.append(save); form.append(actions);
+      form.addEventListener("submit", event => {
+        event.preventDefault();
+        save.disabled = true;
+        perform(async () => {
+          await request("/api/admin/site-settings", {
+            method: "PUT",
+            body: {
+              appName: appName.value.trim(),
+              description: description.value.trim(),
+              theme: theme.value,
+              language: language.value,
+              maintenance: maintenance.checked
+            }
+          });
+          await site();
+        }, label("Đã lưu cài đặt website.", "Site settings saved.")).finally(() => { save.disabled = false; });
+      });
+
+      body.append(form); card.append(body); panel.append(card);
+    }
+
     async function backups() {
       panel.replaceChildren(); heading(words.backups);
       panel.append(button(words.backup, () => perform(async () => {
@@ -609,7 +766,7 @@
       auditCursor = result.nextCursor;
       if (auditCursor) { const more = button(words.more, () => audit(auditCursor).catch(error => note(error.message, true))); more.dataset.adminMore = "1"; panel.append(more); }
     }
-    const views = { users, configs, cron, backups, audit };
+    const views = { users, site, configs, cron, backups, audit };
     async function show(next) {
       tab = next; message.classList.add("d-none"); panel.replaceChildren();
       for (const button of root.querySelectorAll("[data-admin-tab]")) {
