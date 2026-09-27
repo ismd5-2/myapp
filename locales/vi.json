@@ -311,5 +311,27 @@
     "javascript_required": "Bạn cần bật JavaScript để sử dụng trang web này",
     "loading": "Đang tải...",
     "feature_unavailable": "Tính năng này không khả dụng."
+  },
+  "setup": {
+    "title": "Thiết lập ứng dụng",
+    "description": "Thiết lập {{appName}} cho lần chạy đầu tiên.",
+    "app_name": "Tên ứng dụng",
+    "app_url": "Địa chỉ website",
+    "env_notice": "Tên ứng dụng và địa chỉ website được đọc từ biến môi trường APP_NAME và APP_URL.",
+    "admin_account": "Tài khoản quản trị đầu tiên",
+    "name": "Tên hiển thị",
+    "username": "Tên đăng nhập",
+    "email": "Email",
+    "password": "Mật khẩu",
+    "password_hint": "Tối thiểu 12 ký tự.",
+    "site_settings": "Thông tin website",
+    "site_description": "Mô tả website",
+    "site_keywords": "Từ khóa website",
+    "install": "Hoàn tất cài đặt",
+    "failed": "Không thể hoàn tất cài đặt.",
+    "required": "Ứng dụng chưa được thiết lập.",
+    "already_completed": "Ứng dụng đã được thiết lập.",
+    "invalid_fields": "Thông tin thiết lập không hợp lệ.",
+    "completed": "Thiết lập ứng dụng thành công."
   }
 }
