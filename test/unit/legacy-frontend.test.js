@@ -67,7 +67,9 @@ test("auth pages bypass smooth AJAX navigation", () => {
 
 test("legacy modal adapter calls typed fragment endpoint and shows Bootstrap modal", () => {
   const script = read("public/js/scripts.js");
-  assert.match(script, /api\/fragments\/modal/);
+  assert.match(script, /request\("\/api\/fragments\/modal"/);
+  assert.match(script, /method: "POST"/);
+  assert.match(script, /body: \{ \.\.\.body, type, action \}/);
   assert.match(script, /\.app-modals/);
   assert.match(script, /bootstrap\?\.Modal/);
   assert.match(script, /modal\.show\(\)/);
@@ -102,4 +104,10 @@ test("production workflow executes latest deploy script without pre-resetting HE
   assert.match(workflow, /git show origin\/main:deploy\.sh/);
   assert.match(workflow, /mktemp \/tmp\/quangit-deploy/);
   assert.doesNotMatch(workflow, /git reset --hard origin\/main/);
+});
+
+
+test("modal service exposes request data and generated id to legacy EJS", () => {
+  const fragments = read("services/fragments.js");
+  assert.match(fragments, /modalData: \{ \.\.\.\(req\.body \|\| \{\}\), id \}/);
 });

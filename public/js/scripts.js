@@ -53,9 +53,13 @@
     getData: (url) => request(url),
     postData: (url, body) => request(url, { method: "POST", body }),
     loadHtml: loadPage,
-    loadModal: async (type, action) => {
+    loadModal: async (type, action, data = {}) => {
       if (!type || !action) throw new Error("Modal type and action are required");
-      const result = await request(`/api/fragments/modal/${encodeURIComponent(type)}/${encodeURIComponent(action)}`);
+      const body = data && typeof data === "object" ? data : {};
+      const result = await request("/api/fragments/modal", {
+        method: "POST",
+        body: { ...body, type, action }
+      });
       const payload = result?.data || result;
       if (!payload?.html) throw new Error("Invalid modal response");
       const host = document.querySelector(".app-modals");
