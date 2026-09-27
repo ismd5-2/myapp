@@ -39,3 +39,40 @@ test("maintenance page uses configured branding and localized text", () => {
   assert.match(page, /maintenance\.message/);
   assert.doesNotMatch(page, /We're Launching Soon/);
 });
+
+
+test("custom CSS and JS are editable, formatted and persisted separately", () => {
+  const service = read("services/customCode.js");
+  const admin = read("public/js/admin.js");
+  const container = read("views/themes/default/container.ejs");
+  const compose = read("docker-compose.yml");
+
+  assert.match(service, /prettier\.format/);
+  assert.match(service, /custom\.css/);
+  assert.match(service, /custom\.js/);
+  assert.match(admin, /\/api\/admin\/site-code/);
+  assert.match(admin, /Định dạng code|Format code/);
+  assert.match(container, /\/custom\/custom\.css\?v=/);
+  assert.match(container, /\/custom\/custom\.js\?v=/);
+  assert.match(container, /render_content !== "users\/content"/);
+  assert.match(compose, /custom_code_data:\/app\/public\/custom/);
+});
+
+test("visitor announcement uses AJAX modal loading and 1 or 3 day snooze", () => {
+  const scripts = read("public/js/scripts.js");
+  const fragments = read("services/fragments.js");
+  const modal = read("views/themes/default/modals/site-announcement.ejs");
+
+  assert.match(scripts, /App\.loadModal\("site", "announcement"\)/);
+  assert.match(scripts, /SITE_ANNOUNCEMENT_STORAGE/);
+  assert.match(scripts, /\[1, 3\]/);
+  assert.match(fragments, /registerModal\("site", "announcement"/);
+  assert.match(modal, /data-announcement-snooze="1"/);
+  assert.match(modal, /data-announcement-snooze="3"/);
+});
+
+test("main page content has spacing below the fixed header", () => {
+  const css = read("public/css/custom.css");
+  assert.match(css, /#kt_app_content\s*\{/);
+  assert.match(css, /padding-top:\s*1\.25rem/);
+});
