@@ -1,0 +1,17 @@
+const mongoose = require("mongoose");
+
+const cronRunSchema = new mongoose.Schema({
+  job: { type: mongoose.Schema.Types.ObjectId, ref: "CronJob", required: true, index: true },
+  jobName: { type: String, required: true, maxlength: 120 },
+  task: { type: String, enum: ["backup", "http"], required: true },
+  status: { type: String, enum: ["success", "failed"], required: true, index: true },
+  message: { type: String, default: "", maxlength: 500 },
+  httpStatus: { type: Number, default: null },
+  durationMs: { type: Number, default: null },
+  response: { type: String, default: "", maxlength: 16384 },
+  startedAt: { type: Date, required: true },
+  finishedAt: { type: Date, required: true }
+}, { timestamps: true, versionKey: false });
+
+cronRunSchema.index({ job: 1, createdAt: -1 });
+module.exports = mongoose.model("CronRun", cronRunSchema);

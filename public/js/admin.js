@@ -15,7 +15,7 @@
       saved: "Đã lưu", removed: "Đã xóa", created: "Đã tạo", failed: "Yêu cầu thất bại",
       confirm: "Xác nhận xóa?", maintenance: "Hãy bật chế độ bảo trì trước khi khôi phục.",
       prompt: "Nhập chính xác chuỗi xác nhận sau để khôi phục:", backup: "Sao lưu ngay",
-      cancel: "Hủy", enable: "Bật", disable: "Tắt", next: "Lần chạy tiếp theo"
+      cancel: "Hủy", enable: "Bật", disable: "Tắt", next: "Lần chạy tiếp theo", history: "Lịch sử", response: "Phản hồi"
     } : {
       users: "Users", admins: "Admins", configs: "Configs", cron: "Jobs", backups: "Backups",
       key: "Key", value: "Value", type: "Type", description: "Description", public: "Public",
@@ -26,7 +26,7 @@
       saved: "Saved", removed: "Deleted", created: "Created", failed: "Request failed",
       confirm: "Confirm deletion?", maintenance: "Enable maintenance mode before restoring.",
       prompt: "Type this exact confirmation to restore:", backup: "Back up now",
-      cancel: "Cancel", enable: "Enable", disable: "Disable", next: "Next run"
+      cancel: "Cancel", enable: "Enable", disable: "Disable", next: "Next run", history: "History", response: "Response"
     };
     const panel = root.querySelector("[data-admin-panel]");
     const message = root.querySelector("[data-admin-message]");
@@ -204,6 +204,9 @@
       control(timeoutCol, label("Giới hạn (giây)", "Timeout (seconds)"), timeout);
       const redirect = input(false, "checkbox"); redirect.className = "form-check-input";
       const redirectWrap = node("label", "", "form-check form-switch mt-md-9"); redirectWrap.append(redirect, node("span", label("Xem 3xx là thành công", "Treat 3xx as success"), "form-check-label")); redirectCol.append(redirectWrap);
+      const saveResponse = input(false, "checkbox"); saveResponse.className = "form-check-input";
+      const saveResponseCol = node("div", "", "col-12"); const saveResponseWrap = node("label", "", "form-check form-switch");
+      saveResponseWrap.append(saveResponse, node("span", label("Lưu phản hồi vào lịch sử (tối đa 16 KB)", "Save response in history (up to 16 KB)"), "form-check-label")); saveResponseCol.append(saveResponseWrap); advancedGrid.append(saveResponseCol);
       const headersCol = node("div", "", "col-md-6"), bodyCol = node("div", "", "col-md-6"); advancedGrid.append(headersCol, bodyCol);
       const headers = document.createElement("textarea"); headers.className = "form-control font-monospace"; headers.rows = 4; headers.placeholder = "Authorization: Bearer ...\nContent-Type: application/json";
       control(headersCol, label("Header (mỗi dòng: Tên: giá trị)", "Headers (one Name: value per line)"), headers);
@@ -272,7 +275,7 @@
       function resetForm() {
         editingId = null; form.reset(); name.value = ""; task.value = "http"; scheduleType.value = "daily";
         timezone.value = "Asia/Ho_Chi_Minh"; dailyTime.value = "03:00"; interval.value = "60"; expiry.value = "";
-        enabled.checked = true; weekdays.forEach((el, i) => { el.checked = i === 1; });
+        enabled.checked = true; redirect.checked = false; saveResponse.checked = false; weekdays.forEach((el, i) => { el.checked = i === 1; });
         monthDays.forEach((el, i) => { el.checked = i === 0; });
         formTitle.textContent = label("Tạo tác vụ", "Create job"); save.textContent = words.create;
         previewItems.textContent = label("Chọn lịch và xem trước", "Select a schedule to preview"); updateFields();
@@ -290,7 +293,7 @@
         weekdays.forEach((el, i) => { el.checked = (job.schedule?.weekdays || []).includes(i); });
         monthDays.forEach((el, i) => { el.checked = (job.schedule?.monthDays || []).includes(i + 1); });
         method.value = job.request?.method || "GET"; url.value = job.request?.url || "";
-        timeout.value = job.request?.timeoutSeconds || 10; redirect.checked = job.request?.redirectSuccess === true;
+        timeout.value = job.request?.timeoutSeconds || 10; redirect.checked = job.request?.redirectSuccess === true; saveResponse.checked = job.request?.saveResponse === true;
         headers.value = Object.entries(job.request?.headers || {}).map(([key, value]) => key + ": " + value).join("\n");
         bodyInput.value = job.request?.body || ""; advanced.open = Boolean(headers.value || bodyInput.value);
         formTitle.textContent = label("Chỉnh sửa tác vụ", "Edit job") + " · " + job.name; save.textContent = words.save;
@@ -312,7 +315,7 @@
             headerValues[key] = line.slice(at + 1).trim();
           }
           const payload = { name: name.value.trim(), task: task.value, enabled: enabled.checked, schedule: scheduleValue() };
-          if (task.value === "http") payload.request = { url: url.value.trim(), method: method.value, timeoutSeconds: Number(timeout.value), headers: headerValues, body: bodyInput.disabled ? "" : bodyInput.value, redirectSuccess: redirect.checked };
+          if (task.value === "http") payload.request = { url: url.value.trim(), method: method.value, timeoutSeconds: Number(timeout.value), headers: headerValues, body: bodyInput.disabled ? "" : bodyInput.value, redirectSuccess: redirect.checked, saveResponse: saveResponse.checked };
           await request("/api/admin/cron" + (editingId ? "/" + encodeURIComponent(editingId) : ""), { method: editingId ? "PATCH" : "POST", body: payload });
           await cron();
         }, editingId ? words.saved : words.created);
@@ -324,6 +327,34 @@
       const thead = node("thead"); const tr = node("tr", "", "fw-semibold text-muted text-uppercase fs-7");
       [words.name, label("Lịch", "Schedule"), words.next, words.status, words.actions].forEach(text => tr.append(node("th", text))); thead.append(tr); t.append(thead);
       const body = node("tbody"); t.append(body); wrap.append(t); listBody.append(wrap);
+      async function showHistory(job, row) {
+        const existing = row.nextElementSibling?.dataset?.cronHistory === String(job._id) ? row.nextElementSibling : null;
+        if (existing) { existing.remove(); return; }
+        const historyRow = document.createElement("tr"); historyRow.dataset.cronHistory = String(job._id);
+        const historyCell = document.createElement("td"); historyCell.colSpan = 5; historyRow.append(historyCell);
+        const card = node("div", "", "card bg-light border-0 my-2"); const cardBody = node("div", "", "card-body p-4");
+        cardBody.append(node("h4", words.history + " · " + job.name, "fw-bold mb-3")); card.append(cardBody); historyCell.append(card);
+        row.after(historyRow);
+        try {
+          const runs = await request("/api/admin/cron/" + encodeURIComponent(job._id) + "/runs?limit=25");
+          if (!runs.length) { cardBody.append(node("div", words.empty, "text-muted")); return; }
+          const wrap = node("div", "", "table-responsive"); const historyTable = node("table", "", "table table-sm table-row-dashed align-middle mb-0");
+          const head = node("thead"); const headerRow = node("tr", "", "text-muted fs-7 text-uppercase");
+          [words.time, words.status, "HTTP", label("Thời lượng", "Duration"), words.response].forEach(value => headerRow.append(node("th", value)));
+          head.append(headerRow); historyTable.append(head); const historyBody = node("tbody"); historyTable.append(historyBody); wrap.append(historyTable); cardBody.append(wrap);
+          for (const run of runs) {
+            const item = node("tr"); cell(item, formatted(run.finishedAt || run.createdAt));
+            const state = node("span", run.status === "success" ? label("Thành công", "Success") : label("Thất bại", "Failed"), "badge badge-light-" + (run.status === "success" ? "success" : "danger"));
+            cell(item, state); cell(item, run.httpStatus || "—"); cell(item, run.durationMs == null ? "—" : run.durationMs + " ms");
+            const details = node("div", "", "mw-400px");
+            if (run.message) details.append(node("div", run.message, run.status === "failed" ? "text-danger" : "text-muted"));
+            if (run.response) { const pre = node("pre", run.response, "bg-light-primary p-3 rounded mt-2 mb-0 text-wrap"); pre.style.maxHeight = "180px"; pre.style.overflow = "auto"; details.append(pre); }
+            cell(item, details); historyBody.append(item);
+          }
+        } catch (error) {
+          cardBody.append(node("div", error.message || words.failed, "text-danger"));
+        }
+      }
       const items = await request("/api/admin/cron");
       for (const job of items) {
         const row = node("tr"); const info = node("div");
@@ -346,6 +377,7 @@
           if (result.lastStatus === "failed") throw new Error(result.lastMessage || words.failed);
           await cron();
         })));
+        actions.append(button(words.history, () => showHistory(job, row), "btn btn-sm btn-light-info"));
         actions.append(button(words.remove, () => { if (confirm(words.confirm)) perform(async () => {
           await request("/api/admin/cron/" + job._id, { method: "DELETE" }); await cron();
         }, words.removed); }, "btn btn-sm btn-light-danger"));
