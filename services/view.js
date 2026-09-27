@@ -33,7 +33,10 @@ function siteConfig() {
     site_og_locale: c.site_og_locale || "vi_VN",
     site_copyright: c.site_copyright || String(c.app_name || process.env.APP_NAME || "Application").trim(),
     site_theme: ["light", "dark", "system"].includes(c.site_theme) ? c.site_theme : "system",
-    site_language: ["vi", "en"].includes(c.site_language) ? c.site_language : "vi"
+    site_language: ["vi", "en"].includes(c.site_language) ? c.site_language : "vi",
+    custom_code_version: Number(c.custom_code_version || 1) || 1,
+    site_announcement_enabled: c.site_announcement_enabled === true,
+    site_announcement_version: Number(c.site_announcement_version || 1) || 1
   };
 }
 function legacyData(req, data = {}, renderContent = "home/content") {

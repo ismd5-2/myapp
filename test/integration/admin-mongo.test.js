@@ -17,9 +17,15 @@ test("Mongo-backed admin login, CSRF, config CRUD and logout", { skip: !isolated
   const server = createApp().listen(0, "127.0.0.1");
   let uploadedAvatarFile = null;
   let uploadedSiteLogoFile = null;
+  const customCssFile = path.join(__dirname, "../..", "public/custom/custom.css");
+  const customJsFile = path.join(__dirname, "../..", "public/custom/custom.js");
+  let customCssOriginal = "";
+  let customJsOriginal = "";
   try {
     await new Promise(resolve => server.once("listening", resolve));
     const base = "http://127.0.0.1:" + server.address().port;
+    customCssOriginal = await fs.readFile(customCssFile, "utf8");
+    customJsOriginal = await fs.readFile(customJsFile, "utf8");
     await mongoose.connection.dropDatabase();
     globalThis.configs = Object.freeze({ setup_completed: true });
     const admin = await User.create({
@@ -62,7 +68,10 @@ test("Mongo-backed admin login, CSRF, config CRUD and logout", { skip: !isolated
         description: "CI site description",
         theme: "dark",
         language: "vi",
-        maintenance: false
+        maintenance: false,
+        announcementEnabled: true,
+        announcementTitle: "CI Announcement",
+        announcementContent: "Hello from CI"
       })
     });
     assert.equal(siteSaved.status, 200);
@@ -70,6 +79,43 @@ test("Mongo-backed admin login, CSRF, config CRUD and logout", { skip: !isolated
     assert.equal(siteSavedData.appName, "CI Application");
     assert.equal(siteSavedData.theme, "dark");
     assert.equal(siteSavedData.maintenance, false);
+    assert.equal(siteSavedData.announcement.enabled, true);
+    assert.equal(siteSavedData.announcement.title, "CI Announcement");
+
+    const announcementModal = await fetch(base + "/api/fragments/modal/site/announcement");
+    assert.equal(announcementModal.status, 200);
+    const announcementHtml = (await announcementModal.json()).data.html;
+    assert.match(announcementHtml, /CI Announcement/);
+    assert.match(announcementHtml, /data-announcement-snooze="1"/);
+    assert.match(announcementHtml, /data-announcement-snooze="3"/);
+
+    const customCode = await fetch(base + "/api/admin/site-code", { headers: authorized });
+    assert.equal(customCode.status, 200);
+    const customCodeData = (await customCode.json()).data;
+    assert.equal(typeof customCodeData.css, "string");
+    assert.equal(typeof customCodeData.js, "string");
+
+    const formattedCss = await fetch(base + "/api/admin/site-code/format", {
+      method: "POST", headers: authorized,
+      body: JSON.stringify({ type: "css", code: ".ci-test{color:red}" })
+    });
+    assert.equal(formattedCss.status, 200);
+    assert.match((await formattedCss.json()).data.code, /\.ci-test \{\n  color: red;/);
+
+    const savedCss = await fetch(base + "/api/admin/site-code/css", {
+      method: "PUT", headers: authorized,
+      body: JSON.stringify({ code: ".ci-test{color:red}" })
+    });
+    assert.equal(savedCss.status, 200);
+
+    const savedJs = await fetch(base + "/api/admin/site-code/js", {
+      method: "PUT", headers: authorized,
+      body: JSON.stringify({ code: "window.CITest=1" })
+    });
+    assert.equal(savedJs.status, 200);
+    const savedJsData = (await savedJs.json()).data;
+    assert.match(savedJsData.code, /window\.CITest = 1;/);
+    assert.equal((await fetch(base + "/custom/custom.js")).status, 200);
 
     const siteLogoUpdated = await fetch(base + "/api/admin/site-settings/logo", {
       method: "POST", headers: authorized,
@@ -313,6 +359,8 @@ test("Mongo-backed admin login, CSRF, config CRUD and logout", { skip: !isolated
     await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
     if (uploadedAvatarFile) await fs.rm(uploadedAvatarFile, { force: true }).catch(() => {});
     if (uploadedSiteLogoFile) await fs.rm(uploadedSiteLogoFile, { force: true }).catch(() => {});
+    if (customCssOriginal) await fs.writeFile(customCssFile, customCssOriginal, "utf8").catch(() => {});
+    if (customJsOriginal) await fs.writeFile(customJsFile, customJsOriginal, "utf8").catch(() => {});
     await mongoose.connection.dropDatabase();
     await mongoose.disconnect();
     delete globalThis.configs;

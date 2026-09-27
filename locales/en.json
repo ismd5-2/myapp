@@ -214,7 +214,11 @@
     "site_logo_invalid": "Invalid logo. Only JPEG, PNG or WebP are supported.",
     "site_logo_too_large": "Logo exceeds the 2 MB limit.",
     "site_settings_saved": "Site settings saved.",
-    "site_logo_saved": "Logo updated."
+    "site_logo_saved": "Logo updated.",
+    "site_announcement_invalid": "The website announcement is invalid or exceeds the allowed limit.",
+    "custom_code_type_invalid": "Invalid custom code type.",
+    "custom_code_too_large": "Custom code exceeds 256 KB.",
+    "custom_code_invalid": "Custom code has invalid syntax and cannot be formatted."
   },
   "email_messages": {
     "verify_subject": "Verify your {{appName}} email",
@@ -367,5 +371,12 @@
     "already_completed": "The application has already been set up.",
     "invalid_fields": "Invalid setup information.",
     "completed": "Application setup completed."
+  },
+  "site_announcement": {
+    "preview": "Preview",
+    "default_title": "Announcement",
+    "close": "Close",
+    "hide_1_day": "Hide for 1 day",
+    "hide_3_days": "Hide for 3 days"
   }
 }

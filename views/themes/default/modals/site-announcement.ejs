@@ -1,0 +1,29 @@
+<div class="modal fade" id="<%=modalData.id%>_modal" tabindex="-1" aria-hidden="true" data-site-announcement data-announcement-version="<%=announcement.version%>">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable mw-650px">
+    <div class="modal-content">
+      <div class="modal-header border-0 pb-0">
+        <div>
+          <% if (announcement.preview) { %>
+            <span class="badge badge-light-primary mb-3"><%=t("site_announcement.preview")%></span>
+          <% } %>
+          <h2 class="fw-bold mb-0"><%=announcement.title || t("site_announcement.default_title")%></h2>
+        </div>
+        <button type="button" class="btn btn-sm btn-icon btn-active-light-primary" data-bs-dismiss="modal" aria-label="<%=t("common.cancel")%>">
+          <i class="ki-duotone ki-cross fs-2"><span class="path1"></span><span class="path2"></span></i>
+        </button>
+      </div>
+      <div class="modal-body py-8">
+        <div class="fs-5 text-gray-700 lh-lg" style="white-space: pre-line"><%=announcement.content%></div>
+      </div>
+      <div class="modal-footer border-0 pt-0 d-flex flex-wrap justify-content-between gap-3">
+        <button type="button" class="btn btn-light" data-bs-dismiss="modal"><%=t("site_announcement.close")%></button>
+        <% if (!announcement.preview) { %>
+          <div class="d-flex flex-wrap gap-2">
+            <button type="button" class="btn btn-light-primary" data-announcement-snooze="1"><%=t("site_announcement.hide_1_day")%></button>
+            <button type="button" class="btn btn-primary" data-announcement-snooze="3"><%=t("site_announcement.hide_3_days")%></button>
+          </div>
+        <% } %>
+      </div>
+    </div>
+  </div>
+</div>

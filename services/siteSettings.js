@@ -28,20 +28,42 @@ function get() {
     logo: String(value("site_logo", "/media/logos/logo-2.svg") || "/media/logos/logo-2.svg"),
     theme: normalizeTheme(value("site_theme", "system")),
     language: normalizeLanguage(value("site_language", "vi")),
-    maintenance: value("maintenance", false) === true
+    maintenance: value("maintenance", false) === true,
+    announcement: {
+      enabled: value("site_announcement_enabled", false) === true,
+      title: String(value("site_announcement_title", "") || ""),
+      content: String(value("site_announcement_content", "") || ""),
+      version: Number(value("site_announcement_version", 1)) || 1
+    }
   };
 }
 
 async function update(input = {}) {
-  const appName = String(input.appName || "").trim();
+  const current = get();
+  const appName = String(input.appName ?? current.appName).trim();
   if (!appName || appName.length > 120) throw new AppError(400, "admin.site_settings_invalid");
 
-  const description = String(input.description || "").trim();
+  const description = String(input.description ?? current.description).trim();
   if (description.length > 500) throw new AppError(400, "admin.site_settings_invalid");
 
-  const theme = normalizeTheme(input.theme);
-  const language = normalizeLanguage(input.language);
-  const maintenance = input.maintenance === true;
+  const theme = normalizeTheme(input.theme ?? current.theme);
+  const language = normalizeLanguage(input.language ?? current.language);
+  const maintenance = input.maintenance === undefined ? current.maintenance : input.maintenance === true;
+
+  const announcementEnabled = input.announcementEnabled === undefined
+    ? current.announcement.enabled
+    : input.announcementEnabled === true;
+  const announcementTitle = String(input.announcementTitle ?? current.announcement.title).trim();
+  const announcementContent = String(input.announcementContent ?? current.announcement.content).trim();
+  if (announcementTitle.length > 160 || announcementContent.length > 5000) {
+    throw new AppError(400, "admin.site_announcement_invalid");
+  }
+
+  const announcementChanged =
+    announcementEnabled !== current.announcement.enabled ||
+    announcementTitle !== current.announcement.title ||
+    announcementContent !== current.announcement.content;
+  const announcementVersion = announcementChanged ? Date.now() : current.announcement.version;
 
   await config.setMany([
     { key: "app_name", value: appName, type: "string", description: "Application display name" },
@@ -49,7 +71,11 @@ async function update(input = {}) {
     { key: "siteDescription", value: description, type: "string", description: "Site description" },
     { key: "site_theme", value: theme, type: "string", description: "Default site theme" },
     { key: "site_language", value: language, type: "string", description: "Default site language" },
-    { key: "maintenance", value: maintenance, type: "boolean", description: "Maintenance mode" }
+    { key: "maintenance", value: maintenance, type: "boolean", description: "Maintenance mode" },
+    { key: "site_announcement_enabled", value: announcementEnabled, type: "boolean", description: "Visitor announcement enabled", public: true },
+    { key: "site_announcement_title", value: announcementTitle, type: "string", description: "Visitor announcement title", public: true },
+    { key: "site_announcement_content", value: announcementContent, type: "string", description: "Visitor announcement content", public: true },
+    { key: "site_announcement_version", value: announcementVersion, type: "number", description: "Visitor announcement version", public: true }
   ]);
 
   return get();
@@ -63,7 +89,7 @@ function imageExtension(buffer, mime) {
 }
 
 async function updateLogo(dataUrl) {
-  const match = /^data:(image\/(?:svg\+xml|jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl || ""));
+  const match = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl || ""));
   if (!match) throw new AppError(400, "admin.site_logo_invalid");
   const buffer = Buffer.from(match[2], "base64");
   if (!buffer.length || buffer.length > 2 * 1024 * 1024) throw new AppError(400, "admin.site_logo_too_large");

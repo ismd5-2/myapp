@@ -214,7 +214,11 @@
     "site_logo_invalid": "Logo không hợp lệ. Chỉ hỗ trợ JPEG, PNG hoặc WebP.",
     "site_logo_too_large": "Logo vượt quá 2 MB.",
     "site_settings_saved": "Đã lưu cài đặt website.",
-    "site_logo_saved": "Đã cập nhật logo."
+    "site_logo_saved": "Đã cập nhật logo.",
+    "site_announcement_invalid": "Thông báo website không hợp lệ hoặc vượt quá giới hạn cho phép.",
+    "custom_code_type_invalid": "Loại custom code không hợp lệ.",
+    "custom_code_too_large": "Custom code vượt quá 256 KB.",
+    "custom_code_invalid": "Custom code có lỗi cú pháp và không thể định dạng."
   },
   "email_messages": {
     "verify_subject": "Xác minh email {{appName}}",
@@ -367,5 +371,12 @@
     "already_completed": "Ứng dụng đã được thiết lập.",
     "invalid_fields": "Thông tin thiết lập không hợp lệ.",
     "completed": "Thiết lập ứng dụng thành công."
+  },
+  "site_announcement": {
+    "preview": "Xem thử",
+    "default_title": "Thông báo",
+    "close": "Đóng",
+    "hide_1_day": "Ẩn trong 1 ngày",
+    "hide_3_days": "Ẩn trong 3 ngày"
   }
 }

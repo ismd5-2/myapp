@@ -34,6 +34,9 @@
     <!--end::Global Stylesheets Bundle-->
     <!--begin::Custom Stylesheets Bundle-->
     <link href="<%=systemData.dynamicConfig.site_url%>/css/custom.css" rel="stylesheet" type="text/css" />
+    <% if (systemData.render_content !== "users/content") { %>
+    <link href="<%=systemData.dynamicConfig.site_url%>/custom/custom.css?v=<%=systemData.dynamicConfig.custom_code_version%>" rel="stylesheet" type="text/css" />
+    <% } %>
     <!--end::Custom Stylesheets Bundle-->
 </head>
 <!--end::Head-->
@@ -100,6 +103,9 @@
     <!--begin::Custom Javascript Bundle-->
     <script src="<%=systemData.dynamicConfig.site_url%>/socket.io/socket.io.js"></script>
     <script src="<%=systemData.dynamicConfig.site_url%>/js/scripts.js"></script>
+    <% if (systemData.render_content !== "users/content") { %>
+    <script src="<%=systemData.dynamicConfig.site_url%>/custom/custom.js?v=<%=systemData.dynamicConfig.custom_code_version%>"></script>
+    <% } %>
     <!--end::Global Custom Bundle-->
     <script>
     

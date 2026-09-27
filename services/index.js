@@ -15,6 +15,7 @@ const logger = require("./logger");
 const audit = require("./audit");
 const maintenancePolicy = require("./maintenancePolicy");
 const siteSettings = require("./siteSettings");
+const customCode = require("./customCode");
 
 module.exports = {
   user,
@@ -33,5 +34,6 @@ module.exports = {
   logger,
   audit,
   maintenancePolicy,
-  siteSettings
+  siteSettings,
+  customCode
 };
