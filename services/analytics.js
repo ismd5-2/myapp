@@ -105,7 +105,7 @@ function prunePresence() {
   }
 }
 
-function connectPresence({ socketId, visitorId, sessionId = "", userId = null }) {
+function connectPresence({ socketId, visitorId, sessionId = "", userId = null, ip = "", userAgent = "" }) {
   if (!visitorId || !socketId) return;
   prunePresence();
   const current = presence.get(visitorId) || {
@@ -117,18 +117,22 @@ function connectPresence({ socketId, visitorId, sessionId = "", userId = null })
     userId: null,
     path: "",
     pageTitle: "",
-    client: {}
+    client: {},
+    ip: "",
+    userAgent: ""
   };
   current.sockets.add(socketId);
   current.lastActivity = Date.now();
   current.sessionId = sessionId || current.sessionId;
   current.userId = userId || current.userId;
+  current.ip = cleanText(ip, 160) || current.ip;
+  current.userAgent = cleanText(userAgent, 1000) || current.userAgent;
   presence.set(visitorId, current);
 }
 
-function touchPresence({ socketId, visitorId, sessionId = "", userId = null, path = "", pageTitle = "", client = {} }) {
+function touchPresence({ socketId, visitorId, sessionId = "", userId = null, ip = "", userAgent = "", path = "", pageTitle = "", client = {} }) {
   if (!visitorId || !socketId) return;
-  connectPresence({ socketId, visitorId, sessionId, userId });
+  connectPresence({ socketId, visitorId, sessionId, userId, ip, userAgent });
   const current = presence.get(visitorId);
   if (!current) return;
   current.lastActivity = Date.now();
@@ -158,6 +162,8 @@ function onlineSnapshot() {
       connectedAt: new Date(item.firstConnectedAt),
       lastActivity: new Date(item.lastActivity),
       connections: item.sockets.size,
+      ip: item.ip,
+      userAgent: item.userAgent,
       client: item.client
     }));
   return {
