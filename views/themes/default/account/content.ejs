@@ -1,5 +1,5 @@
 <%
-  const accountInitialTab = initialAccountTab === "security" ? "security" : "profile";
+  const accountInitialTab = typeof initialAccountTab !== "undefined" && initialAccountTab === "security" ? "security" : "profile";
 %>
 <div data-account-tabs data-initial-account-tab="<%=accountInitialTab%>">
   <div class="card mb-5 mb-xl-10">
