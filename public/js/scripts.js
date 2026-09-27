@@ -170,6 +170,53 @@
   });
 })();
 
+const SITE_ANNOUNCEMENT_STORAGE = "site_announcement_snooze";
+
+function siteAnnouncementSuppressed(version) {
+  try {
+    const value = JSON.parse(localStorage.getItem(SITE_ANNOUNCEMENT_STORAGE) || "null");
+    return value && Number(value.version) === Number(version) && Number(value.until) > Date.now();
+  } catch {
+    return false;
+  }
+}
+
+async function showSiteAnnouncement() {
+  const announcement = typeof config !== "undefined" ? config?.site?.announcement : null;
+  if (!announcement?.enabled || siteAnnouncementSuppressed(announcement.version)) return;
+  if (location.pathname.startsWith("/admin") || location.pathname.startsWith("/auth/")) return;
+  if (!window.App?.loadModal) return;
+  try {
+    await App.loadModal("site", "announcement");
+  } catch (error) {
+    console.error("Unable to load site announcement", error);
+  }
+}
+
+document.addEventListener("click", event => {
+  const button = event.target.closest("[data-announcement-snooze]");
+  if (!button) return;
+  const modal = button.closest("[data-site-announcement]");
+  const days = Number(button.dataset.announcementSnooze);
+  const version = Number(modal?.dataset.announcementVersion || 0);
+  if (![1, 3].includes(days) || !version) return;
+  try {
+    localStorage.setItem(SITE_ANNOUNCEMENT_STORAGE, JSON.stringify({
+      version,
+      until: Date.now() + days * 24 * 60 * 60 * 1000
+    }));
+  } catch {}
+  if (modal && window.bootstrap?.Modal) {
+    window.bootstrap.Modal.getOrCreateInstance(modal).hide();
+  }
+});
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", showSiteAnnouncement, { once: true });
+} else {
+  window.setTimeout(showSiteAnnouncement, 0);
+}
+
 // Legacy .load-modal trigger -> current fragment modal API.
 function parseLegacyModalData(value) {
   if (!value) return {};
