@@ -25,9 +25,10 @@ async function complete({ name, username, email, password, siteDescription = "",
     throw error;
   }
 
-  try {\n  const normalizedUsername = String(username || "").trim().toLowerCase();
-  const normalizedEmail = String(email || "").trim().toLowerCase();
-  const displayName = String(name || "").trim();
+  try {
+    const normalizedUsername = String(username || "").trim().toLowerCase();
+    const normalizedEmail = String(email || "").trim().toLowerCase();
+    const displayName = String(name || "").trim();
 
   if (!displayName || normalizedUsername.length < 3 || !normalizedEmail || String(password || "").length < 12) {
     throw new AppError(400, "setup.invalid_fields");
