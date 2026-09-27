@@ -15,6 +15,11 @@
             },
             rtl: false
         },
+        analytics: {
+            visitorId: <%-JSON.stringify(systemData.analytics?.visitorId || "")%>,
+            sessionId: <%-JSON.stringify(systemData.analytics?.sessionId || "")%>,
+            visitId: <%-JSON.stringify(systemData.analytics?.visitId || "")%>
+        },
         csrf_token: "<%=csrfToken%>",
         pusher: {
             key: "<%=systemData.systemConfig.pusher.key%>",
