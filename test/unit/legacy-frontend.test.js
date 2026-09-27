@@ -150,3 +150,38 @@ test("protected pages redirect to canonical auth login URL", () => {
   assert.match(auth, /\/auth\/login\?redirect=/);
   // Reject /login?redirect= unless it is preceded by /auth.\n  assert.doesNotMatch(auth, /(?<!\\/auth)\\/login\\?redirect=/);
 });
+
+test("legacy theme views contain no retired demo routes, brands, or sample identities", () => {
+  const themeRoot = path.join(root, "views/themes/default");
+  const files = [];
+  const walk = dir => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.isFile() && entry.name.endsWith(".ejs")) files.push(full);
+    }
+  };
+  walk(themeRoot);
+  const source = files.map(file => fs.readFileSync(file, "utf8")).join("\n").toLowerCase();
+  for (const term of [
+    "../../demo1/dist",
+    "keenthemes.com",
+    "devs.keenthemes.com",
+    "max smith",
+    "max@kt.com",
+    "sf, bay area",
+    "/account/overview",
+    "/account/settings",
+    "/account/security",
+    "/account/billing",
+    "/account/statements",
+    "/account/referrals",
+    "/account/api-keys",
+    "/account/logs",
+    "runtimeconfig",
+    "encryptedaeskey",
+    "jsencrypt",
+    "cryptojs",
+    "/api/v1/"
+  ]) assert.equal(source.includes(term), false, term);
+});
