@@ -141,11 +141,11 @@ test("Mongo-backed admin login, CSRF, config CRUD and logout", { skip: !isolated
       body: JSON.stringify({ key: "ci_restore_probe", value: "before", type: "string" })
     });
     assert.equal(restoreProbe.status, 201);
-    const maintenance = await fetch(base + "/api/admin/configs", {
-      method: "POST", headers: authorized,
-      body: JSON.stringify({ key: "maintenance", value: true, type: "boolean" })
+    const maintenance = await fetch(base + "/api/admin/configs/maintenance", {
+      method: "PUT", headers: authorized,
+      body: JSON.stringify({ value: true, type: "boolean" })
     });
-    assert.equal(maintenance.status, 201);
+    assert.equal(maintenance.status, 200);
 
     const maintenancePage = await fetch(base + "/", { redirect: "manual" });
     assert.equal(maintenancePage.status, 503);
