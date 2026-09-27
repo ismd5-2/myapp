@@ -199,7 +199,22 @@
     "restorable": "Restorable",
     "legacy_backup": "Legacy backup: inspect only; create a new v2 backup before using restore.",
     "restore_warning": "Restore replaces database collections. A rollback backup will be created automatically.",
-    "restore_prompt": "Type the exact confirmation shown below to continue:"
+    "restore_prompt": "Type the exact confirmation shown below to continue:",
+    "site": "Website",
+    "site_settings": "Site settings",
+    "site_settings_description": "Manage application name, description, logo, default theme, language and maintenance mode.",
+    "app_name": "Application name",
+    "site_description": "Site description",
+    "site_logo": "Logo",
+    "default_theme": "Default theme",
+    "default_language": "Default language",
+    "maintenance_mode": "Maintenance mode",
+    "maintenance_hint": "When enabled, users and guests only see the maintenance page. Signed-in admins continue normally.",
+    "site_settings_invalid": "Invalid site settings.",
+    "site_logo_invalid": "Invalid logo. Only JPEG, PNG or WebP are supported.",
+    "site_logo_too_large": "Logo exceeds the 2 MB limit.",
+    "site_settings_saved": "Site settings saved.",
+    "site_logo_saved": "Logo updated."
   },
   "email_messages": {
     "verify_subject": "Verify your {{appName}} email",
@@ -319,7 +334,8 @@
   "maintenance": {
     "title": "Maintenance in progress",
     "message": "{{appName}} is temporarily unavailable while maintenance is in progress.",
-    "retry": "Please try again in a few minutes."
+    "retry": "Please try again in a few minutes.",
+    "admin_only": "Maintenance mode is enabled. This sign-in lane is for administrators only."
   },
   "ui": {
     "javascript_required": "You need to enable JavaScript to use this website.",
