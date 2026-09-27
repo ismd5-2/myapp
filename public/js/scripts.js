@@ -31,6 +31,7 @@
     const response = await fetch(url, { headers: { "X-Requested-Page": "ajax" }, credentials: "same-origin" });
     if (!response.ok) { location.href = url; return; }
     const html = await response.text();
+    if (/^\s*<!doctype html/i.test(html) || /^\s*<html[\s>]/i.test(html)) { location.href = url; return; }
     const target = document.querySelector("#kt_app_content_container");
     if (!target) { location.href = url; return; }
     target.innerHTML = html;
@@ -42,6 +43,8 @@
     if (!link || link.classList.contains("disable-smooth") || link.target || event.metaKey || event.ctrlKey) return;
     const url = new URL(link.href, location.href);
     if (url.origin !== location.origin || url.pathname.startsWith("/api/")) return;
+    const fullPageRoutes = new Set(["/login", "/register", "/forgot-password", "/reset-password", "/verify-email"]);
+    if (fullPageRoutes.has(url.pathname)) return;
     event.preventDefault(); loadPage(url.pathname + url.search).catch(() => { location.href = url.href; });
   });
   window.addEventListener("popstate", () => loadPage(location.pathname + location.search, false).catch(() => location.reload()));
@@ -50,7 +53,24 @@
     getData: (url) => request(url),
     postData: (url, body) => request(url, { method: "POST", body }),
     loadHtml: loadPage,
-    loadModal: async (name) => request(`/api/fragments/modal/${encodeURIComponent(name)}`)
+    loadModal: async (type, action) => {
+      if (!type || !action) throw new Error("Modal type and action are required");
+      const result = await request(`/api/fragments/modal/${encodeURIComponent(type)}/${encodeURIComponent(action)}`);
+      const payload = result?.data || result;
+      if (!payload?.html) throw new Error("Invalid modal response");
+      const host = document.querySelector(".app-modals");
+      if (!host) throw new Error("Modal host not found");
+      const wrapper = document.createElement("div");
+      wrapper.innerHTML = payload.html.trim();
+      const element = wrapper.firstElementChild;
+      if (!element) throw new Error("Modal HTML is empty");
+      host.appendChild(element);
+      if (!window.bootstrap?.Modal) { element.remove(); throw new Error("Bootstrap Modal is unavailable"); }
+      const modal = window.bootstrap.Modal.getOrCreateInstance(element);
+      element.addEventListener("hidden.bs.modal", () => { modal.dispose(); element.remove(); }, { once: true });
+      modal.show();
+      return { id: payload.id, element, modal };
+    }
   });
 })();
 
