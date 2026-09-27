@@ -236,6 +236,15 @@ async function dashboard(days = 7) {
     ])
   ]);
 
+  const dailyMap = new Map(daily.map(item => [item.date, item]));
+  const localStart = new Date(range.start.getTime() + 7 * 60 * 60 * 1000);
+  const dailySeries = Array.from({ length: range.days }, (_, index) => {
+    const date = new Date(localStart);
+    date.setUTCDate(localStart.getUTCDate() + index);
+    const key = date.toISOString().slice(0, 10);
+    return dailyMap.get(key) || { date: key, pageViews: 0, visitors: 0 };
+  });
+
   return {
     days: range.days,
     from: range.start,
@@ -254,7 +263,7 @@ async function dashboard(days = 7) {
     operatingSystems,
     recentVisits,
     recentVisitors,
-    daily
+    daily: dailySeries
   };
 }
 
