@@ -16,3 +16,12 @@ test("translation interpolates variables and missing variables remain visible", 
   assert.ok(!i18n.translate("en", key, { min: 8 }).includes("{{min}}"));
   assert.ok(i18n.translate("en", key).includes("{{min}}"));
 });
+
+
+test("site language is the default when no language cookie exists", () => {
+  globalThis.configs = Object.freeze({ site_language: "en", app_name: "Configured App" });
+  const req = { cookies: {}, get: () => "vi-VN,vi;q=0.9" };
+  assert.equal(i18n.detect(req), "en");
+  assert.equal(i18n.translate("en", "telegram.start").includes("Configured App"), true);
+  delete globalThis.configs;
+});

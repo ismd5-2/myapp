@@ -3,6 +3,7 @@ const authService = require("../services/auth");
 const middleware = require("../middleware");
 const { getAuthToken } = require("../middleware/token");
 const rateLimit = require("../middleware/rateLimit");
+const maintenancePolicy = require("../services/maintenancePolicy");
 
 const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 30, scope: "auth" });
 const sensitiveLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 10, scope: "auth-sensitive" });
@@ -80,6 +81,10 @@ router.post("/login", authLimiter, async (req, res, next) => {
       );
     }
 
+    if (maintenancePolicy.enabled() && maintenancePolicy.hasAdminLane(req) && user.role !== "admin") {
+      return res.apiError(403, "maintenance.admin_only");
+    }
+
     if (user.settings?.f2a?.active) {
       return res.apiSuccess({
         requiresTwoFactor: true,
@@ -96,6 +101,7 @@ router.post("/login", authLimiter, async (req, res, next) => {
       sameSite: "lax",
       expires: expiresAt
     });
+    if (user.role === "admin") maintenancePolicy.clearAdminLane(res);
 
     return res.apiSuccess({
       user: authService.publicUser(user)
@@ -181,12 +187,16 @@ router.post("/login/2fa", sensitiveLimiter, async (req, res, next) => {
     if (!challenge || !code) return res.apiError(400, "auth.two_factor_fields_required");
     const result = await authService.completeTwoFactorLogin(challenge, code, req);
     if (!result) return res.apiError(401, "auth.two_factor_invalid");
+    if (maintenancePolicy.enabled() && maintenancePolicy.hasAdminLane(req) && result.user.role !== "admin") {
+      return res.apiError(403, "maintenance.admin_only");
+    }
     res.cookie("auth_token", result.token, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
       sameSite: "lax",
       expires: result.expiresAt
     });
+    if (result.user.role === "admin") maintenancePolicy.clearAdminLane(res);
     return res.apiSuccess({ user: authService.publicUser(result.user) });
   } catch (error) {
     if (error.name === "JsonWebTokenError" || error.name === "TokenExpiredError") {
@@ -218,7 +228,7 @@ router.post("/password/forgot", sensitiveLimiter, async (req, res, next) => {
   try {
     const identifier = req.body.identifier || req.body.email || req.body.username;
     if (!identifier) return res.apiError(400, "auth.identifier_required");
-    await authService.requestPasswordReset(identifier);
+    await authService.requestPasswordReset(identifier, { adminAccess: maintenancePolicy.enabled() && maintenancePolicy.hasAdminLane(req) });
     return res.apiSuccess(null, 200, "auth.password_reset_sent");
   } catch (error) { return next(error); }
 });

@@ -39,6 +39,7 @@ services:
     volumes:
       - backups_data:/app/backups
       - avatars_data:/app/public/uploads/avatars
+      - site_uploads_data:/app/public/uploads/site
 
   mongodb:
     image: mongo:8
@@ -58,4 +59,5 @@ services:
 volumes:
   mongodb_data:
   backups_data:
-  avatars_data: 
+  avatars_data:
+  site_uploads_data: 

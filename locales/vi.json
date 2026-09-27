@@ -199,7 +199,22 @@
     "restorable": "Có thể khôi phục",
     "legacy_backup": "Backup định dạng cũ: chỉ được kiểm tra; hãy tạo backup v2 mới trước khi dùng chức năng khôi phục.",
     "restore_warning": "Khôi phục sẽ thay thế các collection trong cơ sở dữ liệu. Hệ thống sẽ tự tạo backup rollback trước khi thực hiện.",
-    "restore_prompt": "Nhập chính xác chuỗi xác nhận bên dưới để tiếp tục:"
+    "restore_prompt": "Nhập chính xác chuỗi xác nhận bên dưới để tiếp tục:",
+    "site": "Website",
+    "site_settings": "Cài đặt website",
+    "site_settings_description": "Quản lý tên ứng dụng, mô tả, logo, giao diện, ngôn ngữ mặc định và chế độ bảo trì.",
+    "app_name": "Tên ứng dụng",
+    "site_description": "Mô tả website",
+    "site_logo": "Logo",
+    "default_theme": "Giao diện mặc định",
+    "default_language": "Ngôn ngữ mặc định",
+    "maintenance_mode": "Chế độ bảo trì",
+    "maintenance_hint": "Khi bật, user và guest chỉ thấy trang bảo trì. Admin đã đăng nhập vẫn hoạt động bình thường.",
+    "site_settings_invalid": "Thông số website không hợp lệ.",
+    "site_logo_invalid": "Logo không hợp lệ. Chỉ hỗ trợ JPEG, PNG hoặc WebP.",
+    "site_logo_too_large": "Logo vượt quá 2 MB.",
+    "site_settings_saved": "Đã lưu cài đặt website.",
+    "site_logo_saved": "Đã cập nhật logo."
   },
   "email_messages": {
     "verify_subject": "Xác minh email {{appName}}",
@@ -319,7 +334,8 @@
   "maintenance": {
     "title": "Đang bảo trì",
     "message": "{{appName}} tạm thời không khả dụng trong thời gian bảo trì.",
-    "retry": "Vui lòng thử lại sau vài phút."
+    "retry": "Vui lòng thử lại sau vài phút.",
+    "admin_only": "Chế độ bảo trì đang bật. Lối đăng nhập này chỉ dành cho quản trị viên."
   },
   "ui": {
     "javascript_required": "Bạn cần bật JavaScript để sử dụng trang web này.",

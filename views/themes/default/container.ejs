@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html>
+<html lang="<%=i18n.language || systemData.systemConfig.app.lang%>">
 <!--begin::Head-->
 
-<head lang="<%=i18n.language || systemData.systemConfig.app.lang%>">
+<head>
     <base href="">
     <title><%=systemData.dynamicConfig.site_title%></title>
     <meta charset="utf-8" />
@@ -15,6 +15,14 @@
     <meta property="og:url" content="<%=systemData.dynamicConfig.site_url%>" />
     <meta property="og:site_name" content="<%=systemData.dynamicConfig.site_name%>" />
     <meta name="csrf-token" content="<%=csrfToken%>">
+    <script>
+      (() => {
+        const configured = <%-JSON.stringify(systemData.dynamicConfig.site_theme || "system")%>;
+        let mode = localStorage.getItem("data-bs-theme") || configured;
+        if (mode === "system") mode = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        document.documentElement.setAttribute("data-bs-theme", mode);
+      })();
+    </script>
     <link rel="canonical" href="" />
     <link rel="shortcut icon" href="<%=systemData.dynamicConfig.site_url%>/media/logos/favicon.ico" />
     <!--begin::Fonts-->

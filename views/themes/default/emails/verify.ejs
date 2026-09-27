@@ -4,6 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title><%=t("pages.verify_email")%> - <%=systemData.dynamicConfig.site_name%></title>
+  <script>
+    (() => {
+      const configured = <%-JSON.stringify(systemData.dynamicConfig.site_theme || "system")%>;
+      let mode = localStorage.getItem("data-bs-theme") || configured;
+      if (mode === "system") mode = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      document.documentElement.setAttribute("data-bs-theme", mode);
+    })();
+  </script>
   <link rel="shortcut icon" href="<%=systemData.dynamicConfig.site_shortcut_icon%>">
   <link href="<%=systemData.dynamicConfig.site_url%>/plugins/global/plugins.bundle.css" rel="stylesheet">
   <link href="<%=systemData.dynamicConfig.site_url%>/css/style.bundle.css" rel="stylesheet">

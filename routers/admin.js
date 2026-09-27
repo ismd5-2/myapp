@@ -14,6 +14,30 @@ const cronHttp = require("../services/cronHttp");
 const router = express.Router();
 router.use(auth, admin);
 
+router.get("/site-settings", (req, res) => {
+  return res.apiSuccess(services.siteSettings.get());
+});
+
+router.put("/site-settings", async (req, res) => {
+  const settings = await services.siteSettings.update(req.body || {});
+  await services.audit.record(req, {
+    action: "site-settings.update",
+    resource: "site-settings",
+    metadata: { appName: settings.appName, theme: settings.theme, language: settings.language, maintenance: settings.maintenance }
+  });
+  return res.apiSuccess(settings);
+});
+
+router.post("/site-settings/logo", async (req, res) => {
+  const settings = await services.siteSettings.updateLogo(req.body?.data);
+  await services.audit.record(req, {
+    action: "site-settings.logo",
+    resource: "site-settings",
+    metadata: { logo: settings.logo }
+  });
+  return res.apiSuccess(settings);
+});
+
 router.get("/", async (req, res) => {
   const [users, admins, cronJobs, backups] = await Promise.all([
     User.countDocuments(), User.countDocuments({ role: "admin" }), CronJob.countDocuments(), services.backup.list()

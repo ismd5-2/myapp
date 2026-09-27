@@ -4,6 +4,9 @@ require("express");
 const middleware =
 require("../middleware");
 
+const maintenancePolicy =
+require("../services/maintenancePolicy");
+
 const {
 page
 } = require("../services/view");
@@ -63,7 +66,7 @@ router.get(
 "/auth/login",
 (req, res, next) => {
 
-if (req.user) {
+if (req.user && !(maintenancePolicy.enabled() && maintenancePolicy.hasAdminLane(req) && req.user.role !== "admin")) {
   return res.redirect(
     "/"
   );
@@ -121,13 +124,13 @@ router.get(
 
 router.get(
   "/auth/forgot-password",
-  (req, res, next) => req.user ? res.redirect("/") : next(),
+  (req, res, next) => req.user && !(maintenancePolicy.enabled() && maintenancePolicy.hasAdminLane(req) && req.user.role !== "admin") ? res.redirect("/") : next(),
   page("forgot-password", req => `${req.t("pages.forgot_title")} - ${process.env.APP_NAME || "Application"}`, { mode: "forgot" })
 );
 
 router.get(
   "/auth/reset-password",
-  (req, res, next) => req.user ? res.redirect("/") : next(),
+  (req, res, next) => req.user && !(maintenancePolicy.enabled() && maintenancePolicy.hasAdminLane(req) && req.user.role !== "admin") ? res.redirect("/") : next(),
   page("reset-password", req => `${req.t("pages.reset_title")} - ${process.env.APP_NAME || "Application"}`, {
     mode: "reset",
     token: req => typeof req.query.token === "string" ? req.query.token : ""

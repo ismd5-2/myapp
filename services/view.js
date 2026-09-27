@@ -22,16 +22,18 @@ function siteConfig() {
   const url = c.site_url || process.env.APP_URL || "";
   return {
     site_url: url === "/" ? "" : String(url).replace(/\/$/, ""),
-    site_name: String(process.env.APP_NAME || "Application").trim(),
-    site_title: c.site_title || String(process.env.APP_NAME || "Application").trim(),
-    site_description: c.siteDescription || c.site_description || String(process.env.APP_NAME || "Application").trim(),
+    site_name: String(c.app_name || process.env.APP_NAME || "Application").trim(),
+    site_title: c.site_title || c.app_name || String(process.env.APP_NAME || "Application").trim(),
+    site_description: c.siteDescription || c.site_description || c.app_name || String(process.env.APP_NAME || "Application").trim(),
     site_keywords: c.site_keywords || String(process.env.APP_NAME || "Application").trim(),
     site_logo: c.site_logo || "/media/logos/logo-2.svg",
     site_shortcut_icon: c.site_shortcut_icon || "/media/logos/favicon.ico",
     site_canonical: c.site_canonical || url || "/",
     site_font: c.site_font || "https://fonts.googleapis.com/css?family=Inter:300,400,500,600,700",
     site_og_locale: c.site_og_locale || "vi_VN",
-    site_copyright: c.site_copyright || String(process.env.APP_NAME || "Application").trim()
+    site_copyright: c.site_copyright || String(c.app_name || process.env.APP_NAME || "Application").trim(),
+    site_theme: ["light", "dark", "system"].includes(c.site_theme) ? c.site_theme : "system",
+    site_language: ["vi", "en"].includes(c.site_language) ? c.site_language : "vi"
   };
 }
 function legacyData(req, data = {}, renderContent = "home/content") {
@@ -97,6 +99,7 @@ async function renderModal(modal, data = {}) {
 }
 async function renderLayout(body, data = {}) { return ejs.renderFile(path.join(THEME, "container.ejs"), { ...data, body }, { views: [THEME] }); }
 async function renderPageFull(page, data = {}) {
+  if (page === "maintenance") return renderLegacyFile("error/maintenance", data);
   if (AUTH_MAP[page]) return renderLegacyFile(AUTH_MAP[page], data);
   const mapped = PAGE_MAP[page] || page;
   const legacy = { ...data, systemData: { ...data.systemData, render_content: mapped } };

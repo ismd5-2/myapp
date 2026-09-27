@@ -14,6 +14,7 @@ const tmproxy = require("./tmproxy");
 const logger = require("./logger");
 const audit = require("./audit");
 const maintenancePolicy = require("./maintenancePolicy");
+const siteSettings = require("./siteSettings");
 
 module.exports = {
   user,
@@ -31,5 +32,6 @@ module.exports = {
   tmproxy,
   logger,
   audit,
-  maintenancePolicy
+  maintenancePolicy,
+  siteSettings
 };
