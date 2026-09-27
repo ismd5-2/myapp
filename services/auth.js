@@ -283,12 +283,8 @@ async function resetPassword(rawToken, password) {
   return true;
 }
 
-function createTwoFactorChallenge(user) {
-  return jwt.sign(
-    { userId: String(user._id), type: "2fa_challenge" },
-    process.env.JWT_SECRET,
-    { expiresIn: "5m" }
-  );
+async function createTwoFactorChallenge(user) {
+  return issueOneTimeToken(user._id, "2fa_challenge", 5);
 }
 
 function recoveryCode() {
@@ -300,9 +296,14 @@ function normalizeRecoveryCode(value) {
 }
 
 async function completeTwoFactorLogin(challenge, code, req) {
-  const decoded = jwt.verify(challenge, process.env.JWT_SECRET);
-  if (decoded.type !== "2fa_challenge") return null;
-  const user = await User.findById(decoded.userId)
+  const token = await AuthToken.findOne({
+    type: "2fa_challenge",
+    tokenHash: hash(challenge),
+    usedAt: null,
+    expiresAt: { $gt: new Date() }
+  });
+  if (!token) return null;
+  const user = await User.findById(token.user)
     .select("+settings.f2a.secret +settings.f2a.recoveryCodeHashes");
   if (!user || !user.settings?.f2a?.active || !user.settings?.f2a?.secret) return null;
 
@@ -322,6 +323,13 @@ async function completeTwoFactorLogin(challenge, code, req) {
   }
 
   if (!valid) return null;
+
+  const consumed = await AuthToken.updateOne(
+    { _id: token._id, usedAt: null },
+    { $set: { usedAt: new Date() } }
+  );
+  if (consumed.modifiedCount !== 1) return null;
+
   return { user, ...(await createSession(user, req)) };
 }
 
