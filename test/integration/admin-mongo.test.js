@@ -16,6 +16,7 @@ test("Mongo-backed admin login, CSRF, config CRUD and logout", { skip: !isolated
   await mongoose.connect(uri, { serverSelectionTimeoutMS: 15000 });
   const server = createApp().listen(0, "127.0.0.1");
   let uploadedAvatarFile = null;
+  let uploadedSiteLogoFile = null;
   try {
     await new Promise(resolve => server.once("listening", resolve));
     const base = "http://127.0.0.1:" + server.address().port;
@@ -24,6 +25,10 @@ test("Mongo-backed admin login, CSRF, config CRUD and logout", { skip: !isolated
     const admin = await User.create({
       name: "CI Admin", username: "ci_admin", email: "ci-admin@example.invalid",
       passwordHash: await bcrypt.hash("test-admin-password", 8), role: "admin"
+    });
+    await User.create({
+      name: "CI User", username: "ci_user", email: "ci-user@example.invalid",
+      passwordHash: await bcrypt.hash("test-user-password", 8), role: "user"
     });
 
     const csrfResult = await fetch(base + "/api/system/csrf-token");
@@ -46,6 +51,34 @@ test("Mongo-backed admin login, CSRF, config CRUD and logout", { skip: !isolated
     const users = await fetch(base + "/api/admin/users", { headers: authorized });
     assert.equal(users.status, 200);
     assert.equal((await users.json()).data.items[0]._id, String(admin._id));
+
+    const siteSettings = await fetch(base + "/api/admin/site-settings", { headers: authorized });
+    assert.equal(siteSettings.status, 200);
+    const siteSaved = await fetch(base + "/api/admin/site-settings", {
+      method: "PUT", headers: authorized,
+      body: JSON.stringify({
+        appName: "CI Application",
+        description: "CI site description",
+        theme: "dark",
+        language: "vi",
+        maintenance: false
+      })
+    });
+    assert.equal(siteSaved.status, 200);
+    const siteSavedData = (await siteSaved.json()).data;
+    assert.equal(siteSavedData.appName, "CI Application");
+    assert.equal(siteSavedData.theme, "dark");
+    assert.equal(siteSavedData.maintenance, false);
+
+    const siteLogoUpdated = await fetch(base + "/api/admin/site-settings/logo", {
+      method: "POST", headers: authorized,
+      body: JSON.stringify({ data: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2J1AAAAAASUVORK5CYII=" })
+    });
+    assert.equal(siteLogoUpdated.status, 200);
+    const siteLogoPath = (await siteLogoUpdated.json()).data.logo;
+    assert.match(siteLogoPath, /^\/uploads\/site\//);
+    uploadedSiteLogoFile = path.join(__dirname, "../..", "public", siteLogoPath.replace(/^\//, ""));
+    assert.equal((await fetch(base + siteLogoPath)).status, 200);
 
     const profilePage = await fetch(base + "/profile?tab=security", { headers: authorized });
     assert.equal(profilePage.status, 200);
@@ -113,6 +146,39 @@ test("Mongo-backed admin login, CSRF, config CRUD and logout", { skip: !isolated
       body: JSON.stringify({ key: "maintenance", value: true, type: "boolean" })
     });
     assert.equal(maintenance.status, 201);
+
+    const maintenancePage = await fetch(base + "/", { redirect: "manual" });
+    assert.equal(maintenancePage.status, 503);
+    assert.match(await maintenancePage.text(), /maintenance|bảo trì|Bảo trì/i);
+
+    const regularLoginPage = await fetch(base + "/login", { redirect: "manual" });
+    assert.equal(regularLoginPage.status, 503);
+
+    const adminEntry = await fetch(base + "/login?admin=1", { redirect: "manual" });
+    assert.equal(adminEntry.status, 308);
+    const maintenanceLane = adminEntry.headers.get("set-cookie")?.match(/maintenance_admin=1/)?.[0];
+    assert.ok(maintenanceLane, "admin=1 must issue the maintenance admin lane cookie");
+
+    const laneHeaders = {
+      "content-type": "application/json",
+      "x-csrf-token": csrf,
+      cookie: csrfCookie + "; " + maintenanceLane
+    };
+    const laneCannotUseAdminApi = await fetch(base + "/api/admin", { headers: laneHeaders });
+    assert.equal(laneCannotUseAdminApi.status, 503);
+
+    const normalUserLogin = await fetch(base + "/api/auth/login", {
+      method: "POST", headers: laneHeaders,
+      body: JSON.stringify({ identifier: "ci_user", password: "test-user-password" })
+    });
+    assert.equal(normalUserLogin.status, 403);
+
+    const maintenanceAdminLogin = await fetch(base + "/api/auth/login", {
+      method: "POST", headers: laneHeaders,
+      body: JSON.stringify({ identifier: "ci_admin", password: "test-admin-password" })
+    });
+    assert.equal(maintenanceAdminLogin.status, 200);
+    assert.match(maintenanceAdminLogin.headers.get("set-cookie") || "", /auth_token=/);
 
     const backupCreated = await fetch(base + "/api/admin/backups", { method: "POST", headers: authorized });
     assert.equal(backupCreated.status, 201);
@@ -245,6 +311,7 @@ test("Mongo-backed admin login, CSRF, config CRUD and logout", { skip: !isolated
   } finally {
     await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
     if (uploadedAvatarFile) await fs.rm(uploadedAvatarFile, { force: true }).catch(() => {});
+    if (uploadedSiteLogoFile) await fs.rm(uploadedSiteLogoFile, { force: true }).catch(() => {});
     await mongoose.connection.dropDatabase();
     await mongoose.disconnect();
     delete globalThis.configs;
