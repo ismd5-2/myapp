@@ -34,7 +34,7 @@ async function complete({ name, username, email, password, siteDescription = "",
     throw new AppError(400, "setup.invalid_fields");
   }
 
-  await config.set("site_description", String(siteDescription || "").trim(), "string", "", true);
+  await config.set("siteDescription", String(siteDescription || "").trim(), "string", "", true);
   await config.set("site_keywords", String(siteKeywords || "").trim(), "string", "", true);
 
   const passwordHash = await bcrypt.hash(password, 12);

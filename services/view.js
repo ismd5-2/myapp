@@ -24,7 +24,7 @@ function siteConfig() {
     site_url: url === "/" ? "" : String(url).replace(/\/$/, ""),
     site_name: String(process.env.APP_NAME || "Application").trim(),
     site_title: c.site_title || String(process.env.APP_NAME || "Application").trim(),
-    site_description: c.site_description || String(process.env.APP_NAME || "Application").trim(),
+    site_description: c.siteDescription || c.site_description || String(process.env.APP_NAME || "Application").trim(),
     site_keywords: c.site_keywords || String(process.env.APP_NAME || "Application").trim(),
     site_logo: c.site_logo || "/media/logos/logo-2.svg",
     site_shortcut_icon: c.site_shortcut_icon || "/media/logos/favicon.ico",
