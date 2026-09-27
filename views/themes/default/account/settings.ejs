@@ -162,6 +162,7 @@
     window.setTimeout(() => URL.revokeObjectURL(urlToRevoke), 1000);
   });
   card.querySelector("[data-2fa-recovery-saved]")?.addEventListener("click", () => {
+    expireRecoveryDownload();
     const codes = card.querySelector("[data-2fa-recovery-codes]");
     if (codes) codes.textContent = "";
     location.reload();
