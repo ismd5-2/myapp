@@ -135,6 +135,7 @@
     const loaderToken = schedulePageLoader();
     try {
       const response = await fetch(url, { headers: { "X-Requested-Page": "ajax" }, credentials: "same-origin" });
+      const analyticsVisitId = response.headers.get("x-analytics-visit-id") || "";
       if (loaderToken !== ajaxLoadToken) return;
       if (!response.ok) { location.href = url; return; }
       const html = await response.text();
@@ -145,6 +146,7 @@
       target.innerHTML = html;
       await hydratePage(target, url);
       if (loaderToken !== ajaxLoadToken) return;
+      window.App?.setAnalyticsVisitId?.(analyticsVisitId, url);
       if (push) history.pushState({ url }, "", url);
       window.scrollTo({ top: 0, behavior: "smooth" });
       await nextPaint();
@@ -382,26 +384,116 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
   if (title) title.textContent = title.dataset.loginTitle2fa || title.textContent;
 }
 
-// Realtime notifications: authenticated users only.
+// Shared Socket.IO connection: anonymous analytics presence + authenticated notifications.
 (() => {
   const isAuthenticated = document.body?.dataset.appAuthenticated === "true";
-  if (!isAuthenticated) return;
-
+  let activeVisitId = String(config?.analytics?.visitId || "");
+  let activePath = location.pathname + location.search;
+  let heartbeat = null;
   let poller = null;
-  const refresh = async () => {
+
+  const clientInfo = () => {
+    const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection || {};
+    return {
+      screenWidth: screen?.width,
+      screenHeight: screen?.height,
+      viewportWidth: window.innerWidth,
+      viewportHeight: window.innerHeight,
+      pixelRatio: window.devicePixelRatio,
+      colorDepth: screen?.colorDepth,
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "",
+      timezoneOffset: new Date().getTimezoneOffset(),
+      platform: navigator.userAgentData?.platform || navigator.platform || "",
+      vendor: navigator.vendor || "",
+      cookieEnabled: navigator.cookieEnabled === true,
+      online: navigator.onLine !== false,
+      touchPoints: navigator.maxTouchPoints || 0,
+      hardwareConcurrency: navigator.hardwareConcurrency || null,
+      deviceMemory: navigator.deviceMemory || null,
+      connection: {
+        effectiveType: connection.effectiveType || "",
+        downlink: connection.downlink ?? null,
+        rtt: connection.rtt ?? null,
+        saveData: connection.saveData === true
+      }
+    };
+  };
+
+  const analyticsPayload = () => ({
+    visitId: activeVisitId,
+    path: activePath,
+    pageTitle: document.title,
+    client: clientInfo()
+  });
+
+  const refreshNotifications = async () => {
+    if (!isAuthenticated) return;
     try {
       const result = await App.request("/api/notifications?limit=20");
       window.dispatchEvent(new CustomEvent("notifications:refresh", { detail: result?.data || result }));
     } catch (_) {}
   };
-  const startPolling = () => { if (!poller) poller = setInterval(refresh, 30000); };
-  const stopPolling = () => { if (poller) { clearInterval(poller); poller = null; } };
-  if (typeof window.io === "function") {
-    const socket = window.io();
-    socket.on("connect", stopPolling);
-    socket.on("connect_error", startPolling);
-    socket.on("disconnect", startPolling);
-    socket.on("notification:new", (item) => window.dispatchEvent(new CustomEvent("notification:new", { detail: item })));
-  } else startPolling();
-  refresh();
+
+  const startPolling = () => {
+    if (!isAuthenticated || poller) return;
+    poller = setInterval(refreshNotifications, 30000);
+  };
+  const stopPolling = () => {
+    if (poller) {
+      clearInterval(poller);
+      poller = null;
+    }
+  };
+
+  if (typeof window.io !== "function") {
+    startPolling();
+    refreshNotifications();
+    return;
+  }
+
+  const socket = window.io();
+  window.App.socket = socket;
+  window.App.setAnalyticsVisitId = (visitId, path = location.pathname + location.search) => {
+    activeVisitId = String(visitId || "");
+    activePath = String(path || location.pathname + location.search);
+    if (socket.connected) socket.emit("analytics:page", analyticsPayload());
+  };
+
+  socket.on("connect", () => {
+    stopPolling();
+    socket.emit("analytics:hello", analyticsPayload());
+    if (heartbeat) clearInterval(heartbeat);
+    heartbeat = setInterval(() => {
+      socket.emit("analytics:heartbeat", analyticsPayload());
+    }, 15000);
+  });
+
+  socket.on("connect_error", startPolling);
+  socket.on("disconnect", () => {
+    if (heartbeat) clearInterval(heartbeat);
+    heartbeat = null;
+    startPolling();
+  });
+
+  socket.on("notification:new", item => {
+    if (isAuthenticated) window.dispatchEvent(new CustomEvent("notification:new", { detail: item }));
+  });
+
+  socket.on("analytics:online", data => {
+    window.dispatchEvent(new CustomEvent("analytics:online", { detail: data }));
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (socket.connected && !document.hidden) socket.emit("analytics:heartbeat", analyticsPayload());
+  });
+
+  window.addEventListener("pagehide", () => {
+    if (socket.connected) socket.emit("analytics:leave", analyticsPayload());
+  });
+
+  window.addEventListener("resize", () => {
+    if (socket.connected) socket.emit("analytics:heartbeat", analyticsPayload());
+  });
+
+  refreshNotifications();
 })();
