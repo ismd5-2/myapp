@@ -98,7 +98,8 @@ async function createSession(user, req) {
   const token = jwt.sign(
     {
       userId: String(user._id),
-      type: "auth"
+      type: "auth",
+      jti: crypto.randomUUID()
     },
     process.env.JWT_SECRET,
     { expiresIn: TOKEN_TTL_SECONDS }
