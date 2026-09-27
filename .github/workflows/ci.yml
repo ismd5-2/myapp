@@ -9,6 +9,16 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
+    services:
+      mongodb:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping:1})'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -26,7 +36,7 @@ jobs:
           (npm run release:check && npm run test:integration) 2>&1 | tee check.log
         env:
           NODE_ENV: test
-          MONGO_URI: mongodb://mongodb:27017/app
+          MONGO_URI: mongodb://127.0.0.1:27017/app_ci
           JWT_SECRET: ci-only-long-random-secret-value-not-for-production
           TOTP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
           APP_NAME: Test Application
