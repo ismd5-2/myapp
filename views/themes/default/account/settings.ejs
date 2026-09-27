@@ -36,7 +36,13 @@
       <div class="alert alert-warning d-none mt-6" data-2fa-recovery>
         <strong><%=t("security.recovery_codes_title")%></strong>
         <p class="mb-2"><%=t("security.recovery_codes_notice")%></p>
-        <pre class="mb-0 user-select-all" data-2fa-recovery-codes></pre>
+        <pre class="mb-3 user-select-all" data-2fa-recovery-codes></pre>
+        <div class="d-flex flex-wrap gap-2">
+          <button class="btn btn-sm btn-light-primary" type="button" data-2fa-copy-recovery><%=t("security.copy_recovery_codes")%></button>
+          <button class="btn btn-sm btn-light-primary" type="button" data-2fa-download-recovery><%=t("security.download_recovery_codes")%></button>
+          <button class="btn btn-sm btn-warning" type="button" data-2fa-recovery-saved><%=t("security.recovery_codes_saved")%></button>
+        </div>
+        <div class="text-muted fs-8 mt-2" data-2fa-copy-status></div>
       </div>
     <% } %>
   </div>
@@ -98,6 +104,31 @@
       showError(error);
       retryAfterError(button);
     }
+  });
+  card.querySelector("[data-2fa-copy-recovery]")?.addEventListener("click", async () => {
+    const codes = card.querySelector("[data-2fa-recovery-codes]")?.textContent || "";
+    try {
+      await navigator.clipboard.writeText(codes);
+      const status = card.querySelector("[data-2fa-copy-status]");
+      if (status) status.textContent = <%-JSON.stringify(t("security.recovery_codes_copied"))%>;
+    } catch (error) { showError(error); }
+  });
+  card.querySelector("[data-2fa-download-recovery]")?.addEventListener("click", () => {
+    const codes = card.querySelector("[data-2fa-recovery-codes]")?.textContent || "";
+    const blob = new Blob([codes + "\n"], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "quangit-2fa-recovery-codes.txt";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  });
+  card.querySelector("[data-2fa-recovery-saved]")?.addEventListener("click", () => {
+    const codes = card.querySelector("[data-2fa-recovery-codes]");
+    if (codes) codes.textContent = "";
+    location.reload();
   });
   card.querySelector("[data-2fa-disable]")?.addEventListener("click", async event => {
     event.currentTarget.disabled = true;
