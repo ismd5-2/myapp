@@ -46,7 +46,11 @@ async function modal(req, type, action) {
     id,
     html: await view.renderModal(
       definition.view,
-      view.commonData(req, { ...data, modalData: req.body || {}, modalId: id })
+      view.commonData(req, {
+        ...data,
+        modalData: { ...(req.body || {}), id },
+        modalId: id
+      })
     )
   };
 }
