@@ -15,7 +15,6 @@
     </div>
     <div class="separator my-2"></div>
     <div class="menu-item px-5"><a href="/profile" class="menu-link px-5"><%=t("nav.profile")%></a></div>
-    <div class="menu-item px-5"><a href="/settings" class="menu-link px-5"><%=t("account_settings")%></a></div>
     <% if (systemData.dataUser.role === "admin") { %><div class="menu-item px-5"><a href="/admin" class="menu-link px-5"><%=t("nav.admin")%></a></div><% } %>
     <div class="separator my-2"></div>
     <div class="menu-item px-5"><a href="#" data-app-logout class="menu-link px-5 disable-smooth"><%=t("logout")%></a></div>
