@@ -14,6 +14,6 @@ async function handleUpdate(update, lang = "vi") {
   const command = message.text.trim().split(/\s+/)[0].split("@")[0].toLowerCase();
   const keys = { "/start": "telegram.start", "/help": "telegram.help", "/website": "telegram.website", "/play": "telegram.play" };
   const key = keys[command]; if (!key) return;
-  return sendMessage(message.chat.id, i18n.translate(lang, key, { website: config.get("app_url", "https://quangit.pro") }));
+  return sendMessage(message.chat.id, i18n.translate(lang, key, { website: process.env.APP_URL || config.get("app_url", "") }));
 }
 module.exports = { call, sendMessage, handleUpdate };
