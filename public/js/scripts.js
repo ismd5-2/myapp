@@ -27,6 +27,66 @@
     const target = `/change-language?lang=${encodeURIComponent(lang)}`;
     location.assign(target);
   }
+  const GLOBAL_SCRIPT_PATHS = [
+    "/plugins/global/plugins.bundle.js",
+    "/js/scripts.bundle.js",
+    "/socket.io/socket.io.js",
+    "/js/scripts.js"
+  ];
+
+  function isGlobalScript(script) {
+    if (!script.src) return false;
+    try {
+      const path = new URL(script.src, location.href).pathname;
+      return GLOBAL_SCRIPT_PATHS.includes(path);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  async function executePageScripts(target) {
+    const scripts = Array.from(target.querySelectorAll("script"));
+    for (const oldScript of scripts) {
+      if (isGlobalScript(oldScript)) {
+        oldScript.remove();
+        continue;
+      }
+      const script = document.createElement("script");
+      for (const { name, value } of Array.from(oldScript.attributes)) {
+        script.setAttribute(name, value);
+      }
+      if (oldScript.src) {
+        await new Promise((resolve, reject) => {
+          script.addEventListener("load", resolve, { once: true });
+          script.addEventListener("error", reject, { once: true });
+          oldScript.replaceWith(script);
+        });
+      } else {
+        script.textContent = oldScript.textContent;
+        oldScript.replaceWith(script);
+      }
+    }
+  }
+
+  function reinitializePageComponents() {
+    try { window.KTComponents?.init?.(); } catch (_) {}
+    try { window.KTMenu?.createInstances?.(); } catch (_) {}
+    try { window.KTDrawer?.createInstances?.(); } catch (_) {}
+    try { window.KTScroll?.createInstances?.(); } catch (_) {}
+    try { window.KTSticky?.createInstances?.(); } catch (_) {}
+    try { window.KTSwapper?.createInstances?.(); } catch (_) {}
+    try { window.KTToggle?.createInstances?.(); } catch (_) {}
+    try { window.KTApp?.init?.(); } catch (_) {}
+  }
+
+  async function hydratePage(target, url) {
+    await executePageScripts(target);
+    reinitializePageComponents();
+    window.dispatchEvent(new CustomEvent("app:page-loaded", {
+      detail: { url, container: target }
+    }));
+  }
+
   async function loadPage(url, push = true) {
     const response = await fetch(url, { headers: { "X-Requested-Page": "ajax" }, credentials: "same-origin" });
     if (!response.ok) { location.href = url; return; }
@@ -35,6 +95,7 @@
     const target = document.querySelector("#kt_app_content_container");
     if (!target) { location.href = url; return; }
     target.innerHTML = html;
+    await hydratePage(target, url);
     if (push) history.pushState({ url }, "", url);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
