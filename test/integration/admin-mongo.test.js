@@ -84,6 +84,31 @@ test("Mongo-backed admin login, CSRF, config CRUD and logout", { skip: !isolated
     const userItems = (await users.json()).data.items;
     assert.equal(userItems.some(item => item._id === String(admin._id)), true);
 
+    const analyticsDashboard = await fetch(base + "/api/admin/analytics/dashboard?days=1", { headers: authorized });
+    assert.equal(analyticsDashboard.status, 200);
+    const analyticsData = (await analyticsDashboard.json()).data;
+    assert.ok(analyticsData.stats.visitors >= 1);
+    assert.ok(analyticsData.stats.pageViews >= 1);
+    assert.ok(analyticsData.stats.averageDurationMs >= 42000);
+    assert.equal(analyticsData.topPages.some(item => item.path === "/"), true);
+
+    const analyticsVisitors = await fetch(base + "/api/admin/analytics/visitors?days=1&limit=25", { headers: authorized });
+    assert.equal(analyticsVisitors.status, 200);
+    const analyticsVisitorItems = (await analyticsVisitors.json()).data.items;
+    assert.ok(analyticsVisitorItems.length >= 1);
+    assert.equal(typeof analyticsVisitorItems[0].ip, "string");
+
+    const analyticsVisitorHistory = await fetch(
+      base + "/api/admin/analytics/visitors/" + encodeURIComponent(analyticsVisitorItems[0].visitorId) + "/visits?limit=10",
+      { headers: authorized }
+    );
+    assert.equal(analyticsVisitorHistory.status, 200);
+    assert.ok((await analyticsVisitorHistory.json()).data.length >= 1);
+
+    const analyticsOnline = await fetch(base + "/api/admin/analytics/online", { headers: authorized });
+    assert.equal(analyticsOnline.status, 200);
+    assert.equal(typeof (await analyticsOnline.json()).data.visitors, "number");
+
     const siteSettings = await fetch(base + "/api/admin/site-settings", { headers: authorized });
     assert.equal(siteSettings.status, 200);
     const siteSaved = await fetch(base + "/api/admin/site-settings", {
