@@ -16,7 +16,7 @@ Status legend: **DONE**, **PARTIAL**, **DEFERRED**, **EXCLUDED**.
 | EJS pages + AJAX navigation/history | DONE | Safe page resolver + frontend core |
 | Content/section/modal compatibility | DONE | Allowlisted fragment registry + compatibility aliases |
 | Maintenance mode | DONE | Dynamic config middleware; admins/health remain accessible |
-| Admin users/config/cron/backup | DONE | Admin v2 + audit trail |
+| Admin users/config/cron/backup | PARTIAL | Admin UI and APIs exist; browser verification of mutating flows and restore against a disposable database remains |
 | Backup creation/retention | DONE | Streaming Mongo EJSON v2 export + source archive |
 | Backup restore | DONE | v2-only inspect/confirmation + pre-restore checkpoint + automatic rollback attempt |
 | Generic non-banking cron | DONE | Persistent CronJob with overlap protection |
@@ -28,8 +28,8 @@ Status legend: **DONE**, **PARTIAL**, **DEFERRED**, **EXCLUDED**.
 | Analytics | DONE | Visit/visitor/session tracking + Admin API |
 | Banking modules/jobs/routes | EXCLUDED | Permanently outside migration scope |
 | Production deployment/rollback | DONE | aaPanel/Nginx/Docker runbook + persistent volume/rollback rules |
-| End-to-end release QA | DONE | Phase 13 release gates + critical-flow E2E structural tests |
+| End-to-end release QA | PARTIAL | CI checks HTTP health/auth pages/guards and structural flows; full database and browser journeys remain |
 
 ## Release status
 
-**v1.0.0 release candidate complete.** Run `npm install`, `npm run release:check`, `npm run test:integration`, and `docker compose config` on the deployment server before first production cutover.
+**Release validation in progress.** CI runs static, unit, structural and HTTP smoke checks. Before production cutover, verify Admin mutations, backup restore/rollback and authentication journeys against a disposable MongoDB instance in a browser, then run `docker compose config` on the deployment server.
