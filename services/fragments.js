@@ -70,6 +70,24 @@ registerModal("home", "test", {
   view: "test"
 });
 
+registerModal("site", "announcement", {
+  view: "site-announcement",
+  data: req => {
+    const configs = globalThis.configs || {};
+    const enabled = configs.site_announcement_enabled === true;
+    const preview = req.user?.role === "admin" && req.body?.preview === true;
+    if (!enabled && !preview) throw new AppError(404, "errors.fragment_not_found");
+    return {
+      announcement: {
+        title: String(configs.site_announcement_title || ""),
+        content: String(configs.site_announcement_content || ""),
+        version: Number(configs.site_announcement_version || 1) || 1,
+        preview
+      }
+    };
+  }
+});
+
 module.exports = {
   registerSection,
   registerModal,
