@@ -56,3 +56,34 @@
         padding-top: 1rem;
     }
 }
+
+/* Stable AJAX page loader: fully covers the current page without layout flicker. */
+.page-loader {
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 11000 !important;
+    display: none !important;
+    align-items: center;
+    justify-content: center;
+    background: var(--bs-body-bg, #fff);
+    opacity: 1 !important;
+    visibility: hidden;
+    pointer-events: none;
+}
+
+.page-loader.show {
+    display: flex !important;
+    visibility: visible;
+    pointer-events: auto;
+}
+
+.page-loader > img {
+    width: auto;
+    max-width: min(180px, 60vw);
+    max-height: 64px;
+    object-fit: contain;
+}
+
+body.page-loading {
+    overflow: hidden;
+}

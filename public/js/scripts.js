@@ -88,36 +88,68 @@
   }
 
   const pageLoader = () => document.querySelector(".page-loader");
+  let pageLoaderTimer = null;
+  let ajaxLoadToken = 0;
+
   function showPageLoader() {
+    if (pageLoaderTimer) {
+      clearTimeout(pageLoaderTimer);
+      pageLoaderTimer = null;
+    }
     const loader = pageLoader();
     if (!loader) return;
-    loader.classList.add("show");
     loader.style.display = "flex";
+    loader.classList.add("show");
+    loader.setAttribute("aria-hidden", "false");
     document.body.classList.add("page-loading");
   }
-  function hidePageLoader() {
+
+  function schedulePageLoader(delay = 120) {
+    const token = ++ajaxLoadToken;
+    if (pageLoaderTimer) clearTimeout(pageLoaderTimer);
+    pageLoaderTimer = window.setTimeout(() => {
+      pageLoaderTimer = null;
+      if (token === ajaxLoadToken) showPageLoader();
+    }, delay);
+    return token;
+  }
+
+  function hidePageLoader(token = null) {
+    if (token !== null && token !== ajaxLoadToken) return;
+    if (token !== null) ajaxLoadToken++;
+    if (pageLoaderTimer) {
+      clearTimeout(pageLoaderTimer);
+      pageLoaderTimer = null;
+    }
     const loader = pageLoader();
     if (!loader) return;
     loader.classList.remove("show");
     loader.style.display = "none";
+    loader.setAttribute("aria-hidden", "true");
     document.body.classList.remove("page-loading");
   }
 
+  const nextPaint = () => new Promise(resolve => requestAnimationFrame(() => resolve()));
+
   async function loadPage(url, push = true) {
-    showPageLoader();
+    const loaderToken = schedulePageLoader();
     try {
-    const response = await fetch(url, { headers: { "X-Requested-Page": "ajax" }, credentials: "same-origin" });
-    if (!response.ok) { location.href = url; return; }
-    const html = await response.text();
-    if (/^\s*<!doctype html/i.test(html) || /^\s*<html[\s>]/i.test(html)) { location.href = url; return; }
-    const target = document.querySelector("#kt_app_content_container");
-    if (!target) { location.href = url; return; }
-    target.innerHTML = html;
-    await hydratePage(target, url);
-    if (push) history.pushState({ url }, "", url);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+      const response = await fetch(url, { headers: { "X-Requested-Page": "ajax" }, credentials: "same-origin" });
+      if (loaderToken !== ajaxLoadToken) return;
+      if (!response.ok) { location.href = url; return; }
+      const html = await response.text();
+      if (loaderToken !== ajaxLoadToken) return;
+      if (/^\s*<!doctype html/i.test(html) || /^\s*<html[\s>]/i.test(html)) { location.href = url; return; }
+      const target = document.querySelector("#kt_app_content_container");
+      if (!target) { location.href = url; return; }
+      target.innerHTML = html;
+      await hydratePage(target, url);
+      if (loaderToken !== ajaxLoadToken) return;
+      if (push) history.pushState({ url }, "", url);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      await nextPaint();
     } finally {
-      hidePageLoader();
+      hidePageLoader(loaderToken);
     }
   }
 
