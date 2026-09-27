@@ -8,6 +8,7 @@ const fs = require("fs/promises");
 const path = require("path");
 const backupService = require("../../services/backup");
 const CronRun = require("../../models/CronRun");
+const Visit = require("../../models/Visit");
 
 const uri = process.env.MONGO_URI || "";
 const isolated = /^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/.test(uri);
