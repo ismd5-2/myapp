@@ -176,12 +176,9 @@ req => `${req.t("pages.profile_title")} - ${process.env.APP_NAME || "Application
 // ================================
 
 router.get(
-"/settings",
-middleware.pageAuth,
-page(
-"settings",
-req => `${req.t("pages.settings_title")} - ${process.env.APP_NAME || "Application"}`
-)
+  "/settings",
+  middleware.pageAuth,
+  (req, res) => res.redirect(302, "/profile?tab=security")
 );
 
 // ================================
