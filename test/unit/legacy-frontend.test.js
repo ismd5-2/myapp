@@ -40,3 +40,17 @@ test("legacy 404 is a standalone document and error handler renders it directly"
   assert.match(handler, /await renderPage\(pageName, data\)/);
   assert.doesNotMatch(handler, /renderPageFull/);
 });
+
+
+test("legacy language menu uses direct non-AJAX GET links", () => {
+  const menu = read("views/themes/default/header/language.ejs");
+  assert.match(menu, /href="\/change-language\?lang=vi"/);
+  assert.match(menu, /href="\/change-language\?lang=en"/);
+  assert.match(menu, /disable-smooth/);
+  assert.doesNotMatch(menu, /javascript:void\(0\)/);
+});
+
+test("AJAX navigation falls back to full page for HTTP errors", () => {
+  const script = read("public/js/scripts.js");
+  assert.match(script, /if \(!response\.ok\) \{ location\.href = url; return; \}/);
+});
