@@ -118,7 +118,9 @@
   let recoveryDownloadTimer = null;
   let recoveryDownloadRemaining = 0;
   const downloadButton = card.querySelector("[data-2fa-download-recovery]");
-  const downloadLabel = "Tải xuống";
+  const downloadLabel = <%-JSON.stringify(t("security.download_recovery_codes"))%>;
+  const downloadSecondsLabel = <%-JSON.stringify(t("security.download_seconds"))%>;
+  const downloadExpiredLabel = <%-JSON.stringify(t("security.download_expired"))%>;
   const expireRecoveryDownload = () => {
     if (recoveryDownloadTimer) clearInterval(recoveryDownloadTimer);
     recoveryDownloadTimer = null;
@@ -127,7 +129,7 @@
     recoveryDownloadRemaining = 0;
     if (downloadButton) {
       downloadButton.disabled = true;
-      downloadButton.textContent = "Đã hết thời gian tải";
+      downloadButton.textContent = downloadExpiredLabel;
     }
   };
   const prepareRecoveryDownload = codes => {
@@ -137,11 +139,11 @@
     recoveryDownloadUrl = URL.createObjectURL(blob);
     recoveryDownloadRemaining = 60;
     downloadButton.disabled = false;
-    downloadButton.textContent = downloadLabel + ": " + recoveryDownloadRemaining + " giây";
+    downloadButton.textContent = downloadLabel + ": " + recoveryDownloadRemaining + " " + downloadSecondsLabel;
     recoveryDownloadTimer = setInterval(() => {
       recoveryDownloadRemaining -= 1;
       if (recoveryDownloadRemaining <= 0) return expireRecoveryDownload();
-      downloadButton.textContent = downloadLabel + ": " + recoveryDownloadRemaining + " giây";
+      downloadButton.textContent = downloadLabel + ": " + recoveryDownloadRemaining + " " + downloadSecondsLabel;
     }, 1000);
   };
   downloadButton?.addEventListener("click", () => {
