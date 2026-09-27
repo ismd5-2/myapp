@@ -12,6 +12,41 @@ const router =
 express.Router();
 
 // ================================
+// LANGUAGE
+// ================================
+
+router.get("/change-language", (req, res) => {
+  const i18n = require("../services/i18n");
+  const rawLang = req.query.lang ?? req.query.locale;
+  const lang = i18n.normalize(typeof rawLang === "string" ? rawLang : "", null);
+
+  if (!lang) {
+    return res.redirect("/");
+  }
+
+  res.cookie("lang", lang, {
+    httpOnly: false,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    maxAge: 365 * 24 * 60 * 60 * 1000,
+    path: "/"
+  });
+
+  let redirect = "/";
+  const referer = req.get("referer");
+  if (referer) {
+    try {
+      const url = new URL(referer);
+      if (url.host === req.get("host") && url.protocol === req.protocol + ":") {
+        redirect = url.pathname + url.search + url.hash;
+      }
+    } catch {}
+  }
+
+  return res.redirect(redirect);
+});
+
+// ================================
 // HOME
 // ================================
 
