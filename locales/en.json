@@ -118,7 +118,8 @@
     "register_failed": "Registration failed",
     "confirm_password": "Confirm password",
     "already_account": "Already have an account?",
-    "two_factor_or_recovery": "Enter a 6-digit Authenticator code or a recovery code."
+    "two_factor_or_recovery": "Enter a 6-digit Authenticator code or a recovery code.",
+    "security_verification": "Security verification"
   },
   "api_key": {
     "required": "API key is required",

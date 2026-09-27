@@ -274,6 +274,11 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
   for (const input of form?.querySelectorAll('input[name="username"], input[name="password"]') || []) {
     input.closest(".fv-row")?.classList.add("d-none");
   }
+  for (const element of document.querySelectorAll("[data-hide-in-2fa]")) {
+    element.classList.add("d-none");
+  }
+  const title = form?.querySelector("[data-login-title]");
+  if (title) title.textContent = title.dataset.loginTitle2fa || title.textContent;
 }
 
 // Realtime notifications: authenticated users only.

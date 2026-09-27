@@ -118,7 +118,8 @@
     "register_failed": "Đăng ký thất bại",
     "confirm_password": "Xác nhận mật khẩu",
     "already_account": "Đã có tài khoản?",
-    "two_factor_or_recovery": "Nhập mã 6 số từ Authenticator hoặc một mã khôi phục."
+    "two_factor_or_recovery": "Nhập mã 6 số từ Authenticator hoặc một mã khôi phục.",
+    "security_verification": "Xác minh bảo mật"
   },
   "api_key": {
     "required": "API key là bắt buộc",
