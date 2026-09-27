@@ -268,7 +268,8 @@
     "error_500_title": "Đã xảy ra lỗi máy chủ",
     "error_500_description": "Máy chủ gặp sự cố khi xử lý yêu cầu. Vui lòng thử lại sau.",
     "email_or_username": "Email / Tên đăng nhập",
-    "register_title": "Đăng ký"
+    "register_title": "Đăng ký",
+    "reset_description": "Nhập mật khẩu mới cho tài khoản của bạn."
   },
   "security": {
     "title": "Bảo mật",

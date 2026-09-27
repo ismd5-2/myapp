@@ -268,7 +268,8 @@
     "error_500_title": "A server error occurred",
     "error_500_description": "The server could not process your request. Please try again later.",
     "email_or_username": "Email / Username",
-    "register_title": "Register"
+    "register_title": "Register",
+    "reset_description": "Enter a new password for your account."
   },
   "security": {
     "title": "Security",
