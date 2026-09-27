@@ -59,6 +59,11 @@ function legacyData(req, data = {}, renderContent = "home/content") {
       },
       loggedin: Boolean(user),
       dataUser: user || {},
+      analytics: {
+        visitorId: req?.analytics?.visitorId || "",
+        sessionId: req?.analytics?.sessionId || "",
+        visitId: req?.analytics?.visitId || ""
+      },
       render_content: renderContent
     }
   };

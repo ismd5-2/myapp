@@ -218,7 +218,8 @@
     "site_announcement_invalid": "The website announcement is invalid or exceeds the allowed limit.",
     "custom_code_type_invalid": "Invalid custom code type.",
     "custom_code_too_large": "Custom code exceeds 256 KB.",
-    "custom_code_invalid": "Custom code has invalid syntax and cannot be formatted."
+    "custom_code_invalid": "Custom code has invalid syntax and cannot be formatted.",
+    "analytics": "Analytics"
   },
   "email_messages": {
     "verify_subject": "Verify your {{appName}} email",

@@ -1,66 +1,49 @@
 const mongoose = require("mongoose");
 
-const visitSchema = new mongoose.Schema(
-  {
-    visitorId: {
-      type: String,
-      index: true
-    },
-
-    sessionId: {
-      type: String,
-      index: true
-    },
-
-    ip: {
-      type: String,
-      trim: true
-    },
-
-    referer: {
-      type: String,
-      trim: true
-    },
-
-    path: {
-      type: String,
-      trim: true
-    },
-
-    userAgent: {
-      type: String,
-      trim: true
-    },
-
-    browser: {
-      type: String,
-      default: "Other"
-    },
-
-    os: {
-      type: String,
-      default: "Other"
-    },
-
-    device: {
-      type: String,
-      enum: [
-        "Desktop",
-        "Mobile",
-        "Tablet",
-        "Other"
-      ],
-      default: "Other"
-    },
-
-    language: {
-      type: String,
-      trim: true
-    }
-  },
-  {
-    timestamps: true
+const clientSchema = new mongoose.Schema({
+  screenWidth: Number, screenHeight: Number, viewportWidth: Number, viewportHeight: Number,
+  pixelRatio: Number, colorDepth: Number, timezone: String, timezoneOffset: Number,
+  platform: String, vendor: String, cookieEnabled: Boolean, online: Boolean,
+  touchPoints: Number, hardwareConcurrency: Number, deviceMemory: Number,
+  connection: {
+    effectiveType: String, downlink: Number, rtt: Number, saveData: Boolean
   }
-);
+}, { _id: false });
+
+const visitSchema = new mongoose.Schema({
+  visitorId: { type: String, index: true },
+  sessionId: { type: String, index: true },
+  userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", index: true, default: null },
+  ip: { type: String, trim: true },
+  host: { type: String, trim: true },
+  protocol: { type: String, trim: true },
+  referer: { type: String, trim: true },
+  path: { type: String, trim: true, index: true },
+  method: { type: String, default: "GET" },
+  statusCode: Number,
+  userAgent: { type: String, trim: true },
+  browser: { type: String, default: "Other" },
+  browserVersion: { type: String, default: "" },
+  os: { type: String, default: "Other" },
+  osVersion: { type: String, default: "" },
+  device: { type: String, enum: ["Desktop", "Mobile", "Tablet", "Other"], default: "Other" },
+  isBot: { type: Boolean, default: false, index: true },
+  language: { type: String, trim: true },
+  headers: {
+    secChUa: String,
+    secChUaMobile: String,
+    secChUaPlatform: String,
+    dnt: String,
+    saveData: String
+  },
+  pageTitle: { type: String, trim: true },
+  client: { type: clientSchema, default: () => ({}) },
+  durationMs: { type: Number, default: 0 },
+  lastActivityAt: Date,
+  endedAt: Date
+}, { timestamps: true });
+
+visitSchema.index({ createdAt: -1 });
+visitSchema.index({ path: 1, createdAt: -1 });
 
 module.exports = mongoose.model("Visit", visitSchema);

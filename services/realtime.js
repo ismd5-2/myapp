@@ -1,6 +1,8 @@
 const crypto = require("crypto");
 const config = require("./config");
 const auth = require("./auth");
+const userService = require("./user");
+const analytics = require("./analytics");
 const logger = require("./logger");
 let io = null;
 
@@ -11,26 +13,122 @@ function cookieValue(header, name) {
   }
   return null;
 }
+
+function adminChannel() {
+  return "private-admins";
+}
+
+function broadcastOnline() {
+  if (!io) return;
+  io.to(adminChannel()).emit("analytics:online", analytics.onlineSnapshot());
+}
+
 function init(server) {
   try {
     const { Server } = require("socket.io");
     io = new Server(server, { cors: { origin: false }, serveClient: true });
+
     io.use(async (socket, next) => {
       try {
+        socket.data.visitorId = cookieValue(socket.handshake.headers.cookie, "visitor_id") || "";
+        socket.data.sessionId = cookieValue(socket.handshake.headers.cookie, "session_id") || "";
+        socket.data.userId = null;
+        socket.data.role = "guest";
+        socket.data.ip = String(socket.handshake.headers["x-forwarded-for"] || socket.handshake.address || "").split(",")[0].trim();
+        socket.data.userAgent = String(socket.handshake.headers["user-agent"] || "");
+
         const token = socket.handshake.auth?.token || cookieValue(socket.handshake.headers.cookie, "auth_token");
-        if (!token) return next(new Error("unauthorized"));
-        const verified = await auth.verifySession(token);
-        socket.data.userId = String(verified.userId);
-        socket.join(userChannel(verified.userId));
+        if (token) {
+          try {
+            const verified = await auth.verifySession(token);
+            const user = await userService.getById(verified.userId);
+            if (user) {
+              socket.data.userId = String(verified.userId);
+              socket.data.role = user.role || "user";
+              socket.join(userChannel(verified.userId));
+              if (user.role === "admin") socket.join(adminChannel());
+            }
+          } catch {
+            // A stale auth cookie must not prevent anonymous analytics/presence.
+          }
+        }
         return next();
-      } catch { return next(new Error("unauthorized")); }
+      } catch (error) {
+        logger.warn("realtime.handshake_failed", { error });
+        return next();
+      }
     });
+
+    io.on("connection", socket => {
+      const isAdmin = socket.data.role === "admin";
+      const base = () => ({
+        socketId: socket.id,
+        visitorId: socket.data.visitorId,
+        sessionId: socket.data.sessionId,
+        userId: socket.data.userId,
+        ip: socket.data.ip,
+        userAgent: socket.data.userAgent
+      });
+
+      if (!isAdmin && socket.data.visitorId) {
+        analytics.connectPresence(base());
+        broadcastOnline();
+      } else if (isAdmin) {
+        socket.emit("analytics:online", analytics.onlineSnapshot());
+      }
+
+      const handleActivity = async payload => {
+        if (isAdmin || !socket.data.visitorId) return;
+        const data = {
+          ...base(),
+          visitId: String(payload?.visitId || ""),
+          path: String(payload?.path || ""),
+          pageTitle: String(payload?.pageTitle || ""),
+          client: payload?.client || {}
+        };
+        analytics.touchPresence(data);
+        try {
+          await analytics.updateActivity(data);
+        } catch (error) {
+          logger.error("analytics.socket_activity_failed", { error });
+        }
+        broadcastOnline();
+      };
+
+      socket.on("analytics:hello", handleActivity);
+      socket.on("analytics:heartbeat", handleActivity);
+      socket.on("analytics:page", handleActivity);
+      socket.on("analytics:leave", async payload => {
+        if (isAdmin || !socket.data.visitorId) return;
+        const data = {
+          ...base(),
+          visitId: String(payload?.visitId || ""),
+          path: String(payload?.path || ""),
+          pageTitle: String(payload?.pageTitle || ""),
+          client: payload?.client || {}
+        };
+        try {
+          await analytics.endVisit(data);
+        } catch (error) {
+          logger.error("analytics.socket_leave_failed", { error });
+        }
+      });
+
+      socket.on("disconnect", () => {
+        if (!isAdmin && socket.data.visitorId) {
+          analytics.disconnectPresence(base());
+          broadcastOnline();
+        }
+      });
+    });
+
     logger.info("realtime.socket_enabled");
-  } catch {
-    logger.warn("realtime.socket_disabled", { reason: "socket.io unavailable" });
+  } catch (error) {
+    logger.warn("realtime.socket_disabled", { reason: error?.message || "socket.io unavailable" });
   }
   return io;
 }
+
 function credentials() {
   return {
     appId: config.get("pusher_app_id", process.env.PUSHER_APP_ID),
@@ -39,6 +137,7 @@ function credentials() {
     cluster: config.get("pusher_cluster", process.env.PUSHER_CLUSTER || "ap1")
   };
 }
+
 async function pusherTrigger(channel, event, data) {
   const { appId, key, secret, cluster } = credentials();
   if (!appId || !key || !secret) return false;
@@ -48,23 +147,48 @@ async function pusherTrigger(channel, event, data) {
   const path = `/apps/${appId}/events`;
   const query = `auth_key=${encodeURIComponent(key)}&auth_timestamp=${timestamp}&auth_version=1.0&body_md5=${bodyMd5}`;
   const signature = crypto.createHmac("sha256", secret).update(`POST\n${path}\n${query}`).digest("hex");
-  const response = await fetch(`https://api-${cluster}.pusher.com${path}?${query}&auth_signature=${signature}`, { method: "POST", headers: { "content-type": "application/json" }, body });
+  const response = await fetch(`https://api-${cluster}.pusher.com${path}?${query}&auth_signature=${signature}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body
+  });
   if (!response.ok) throw new Error(`Pusher HTTP ${response.status}`);
   return true;
 }
+
 function pusherAuth(socketId, channel) {
   const { key, secret } = credentials();
   if (!key || !secret) return null;
   const signature = crypto.createHmac("sha256", secret).update(`${socketId}:${channel}`).digest("hex");
   return { auth: `${key}:${signature}` };
 }
+
 async function emit(channel, event, data) {
   if (io) io.to(channel).emit(event, data);
-  try { await pusherTrigger(channel, event, data); } catch (error) { logger.error("realtime.pusher_failed", { error, channel, event }); }
+  try {
+    await pusherTrigger(channel, event, data);
+  } catch (error) {
+    logger.error("realtime.pusher_failed", { error, channel, event });
+  }
 }
-function userChannel(userId) { return `private-user-${userId}`; }
+
+function userChannel(userId) {
+  return `private-user-${userId}`;
+}
+
 function close() {
   if (io) io.close();
   io = null;
 }
-module.exports = { init, close, emit, userChannel, pusherTrigger, pusherAuth, get io() { return io; } };
+
+module.exports = {
+  init,
+  close,
+  emit,
+  userChannel,
+  adminChannel,
+  broadcastOnline,
+  pusherTrigger,
+  pusherAuth,
+  get io() { return io; }
+};
