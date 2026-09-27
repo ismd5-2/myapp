@@ -41,20 +41,24 @@ async function execute(job) {
   locked.nextRunAt = schedule.nextRun(locked, locked.lastRunAt);
   if (!locked.nextRunAt) locked.enabled = false;
   await locked.save();
-  await CronRun.create({
-    job: locked._id,
-    jobName: locked.name,
-    task: locked.task,
-    status: locked.lastStatus,
-    message: locked.lastMessage,
-    httpStatus: locked.lastHttpStatus,
-    durationMs: locked.lastDurationMs,
-    response: response.slice(0, 16384),
-    startedAt,
-    finishedAt: locked.lastRunAt
-  });
-  const stale = await CronRun.find({ job: locked._id }).sort({ createdAt: -1 }).skip(100).select("_id").lean();
-  if (stale.length) await CronRun.deleteMany({ _id: { $in: stale.map(item => item._id) } });
+  try {
+    await CronRun.create({
+      job: locked._id,
+      jobName: locked.name,
+      task: locked.task,
+      status: locked.lastStatus,
+      message: locked.lastMessage,
+      httpStatus: locked.lastHttpStatus,
+      durationMs: locked.lastDurationMs,
+      response: response.slice(0, 16384),
+      startedAt,
+      finishedAt: locked.lastRunAt
+    });
+    const stale = await CronRun.find({ job: locked._id }).sort({ createdAt: -1 }).skip(100).select("_id").lean();
+    if (stale.length) await CronRun.deleteMany({ _id: { $in: stale.map(item => item._id) } });
+  } catch (historyError) {
+    logger.error("cron.history_failed", { jobId: String(locked._id), error: historyError.message });
+  }
   return locked;
 }
 
