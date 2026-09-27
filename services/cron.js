@@ -2,6 +2,7 @@ const CronJob = require("../models/CronJob");
 const CronRun = require("../models/CronRun");
 const backup = require("./backup");
 const http = require("./cronHttp");
+const tmproxy = require("./tmproxy");
 const schedule = require("./cronSchedule");
 const logger = require("./logger");
 let timer = null;
@@ -26,9 +27,13 @@ async function execute(job) {
       const result = await http.runHttp(locked.request);
       locked.lastHttpStatus = result.statusCode;
       response = result.response || "";
+    } else if (locked.task === "tmproxy") {
+      await tmproxy.getNewProxy("random");
+      locked.lastHttpStatus = null;
     } else throw new Error("Unsupported cron task");
     locked.lastStatus = "success";
-    locked.lastMessage = locked.task === "http" ? "HTTP " + locked.lastHttpStatus : "Completed";
+    locked.lastMessage = locked.task === "http" ? "HTTP " + locked.lastHttpStatus :
+      locked.task === "tmproxy" ? "TMProxy refreshed" : "Completed";
   } catch (error) {
     locked.lastStatus = "failed";
     locked.lastHttpStatus = error.statusCode || null;
@@ -84,6 +89,11 @@ async function init() {
   await CronJob.findOneAndUpdate(
     { name: "Daily backup" },
     { $setOnInsert: { task: "backup", enabled: false, schedule: { type: "daily", time: "03:00", timezone: "UTC", intervalMinutes: 1440 } } },
+    { upsert: true, new: true }
+  );
+  await CronJob.findOneAndUpdate(
+    { name: "TMProxy refresh" },
+    { $setOnInsert: { task: "tmproxy", enabled: false, schedule: { type: "interval", time: "03:00", timezone: "UTC", intervalMinutes: 60 } } },
     { upsert: true, new: true }
   );
   if (!timer) { timer = setInterval(() => tick().catch(error => logger.error("cron.tick_failed", { error })), 60000); timer.unref?.(); }
