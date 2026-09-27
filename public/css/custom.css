@@ -45,3 +45,14 @@
 .hidden{
     display: none!important;
 }
+
+/* Keep page content visually separated from the fixed Metronic header. */
+#kt_app_content {
+    padding-top: 1.25rem;
+}
+
+@media (max-width: 991.98px) {
+    #kt_app_content {
+        padding-top: 1rem;
+    }
+}
