@@ -275,20 +275,79 @@ async function visitors({ days = 30, page = 1, limit = 25, query = "" } = {}) {
   const range = startDate(days);
   const safeQuery = cleanText(query, 120);
   const filter = { lastSeen: { $gte: range.start } };
+
   if (safeQuery) {
     const escaped = escapeRegex(safeQuery);
-    filter.$or = ["visitorId", "ip", "browser", "os", "device", "lastPath"].map(field => ({ [field]: new RegExp(escaped, "i") }));
+    filter.$or = ["visitorId", "ip", "browser", "os", "device", "lastPath"].map(field => ({
+      [field]: new RegExp(escaped, "i")
+    }));
   }
+
   const skip = (page - 1) * limit;
-  const [items, total] = await Promise.all([
-    Visitor.find(filter).sort({ lastSeen: -1 }).skip(skip).limit(limit).populate("userId", "name username email role").lean(),
-    Visitor.countDocuments(filter)
+  const [result] = await Visitor.aggregate([
+    { $match: filter },
+    { $sort: { lastSeen: -1 } },
+    {
+      $group: {
+        _id: {
+          $cond: [
+            { $gt: [{ $strLenCP: { $ifNull: ["$ip", ""] } }, 0] },
+            "$ip",
+            { $concat: ["visitor:", "$visitorId"] }
+          ]
+        },
+        ip: { $first: "$ip" },
+        visitorId: { $first: "$visitorId" },
+        visitorIds: { $addToSet: "$visitorId" },
+        userIds: { $addToSet: "$userId" },
+        browser: { $first: "$browser" },
+        browserVersion: { $first: "$browserVersion" },
+        os: { $first: "$os" },
+        osVersion: { $first: "$osVersion" },
+        device: { $first: "$device" },
+        isBot: { $max: "$isBot" },
+        language: { $first: "$language" },
+        lastPath: { $first: "$lastPath" },
+        userAgent: { $first: "$userAgent" },
+        client: { $first: "$client" },
+        firstSeen: { $min: "$firstSeen" },
+        lastSeen: { $max: "$lastSeen" }
+      }
+    },
+    {
+      $addFields: {
+        visitorCount: { $size: "$visitorIds" },
+        groupKey: "$_id"
+      }
+    },
+    { $sort: { lastSeen: -1 } },
+    {
+      $facet: {
+        items: [{ $skip: skip }, { $limit: limit }],
+        meta: [{ $count: "total" }]
+      }
+    }
   ]);
-  return { items, page, limit, total, days: range.days };
+
+  return {
+    items: result?.items || [],
+    page,
+    limit,
+    total: result?.meta?.[0]?.total || 0,
+    days: range.days
+  };
 }
 
 async function visitorVisits(visitorId, limit = 100) {
   return Visit.find({ visitorId: cleanText(visitorId, 100) })
+    .sort({ createdAt: -1 })
+    .limit(limit)
+    .populate("userId", "name username email role")
+    .lean();
+}
+
+async function visitorVisitsByIp(ip, limit = 200) {
+  return Visit.find({ ip: cleanText(ip, 160) })
     .sort({ createdAt: -1 })
     .limit(limit)
     .populate("userId", "name username email role")
@@ -307,5 +366,6 @@ module.exports = {
   dashboard,
   visitors,
   visitorVisits,
+  visitorVisitsByIp,
   startDate
 };

@@ -274,7 +274,7 @@
       const visitorTableWrap = node("div", "", "table-responsive");
       const visitorTable = node("table", "", "table table-row-dashed align-middle gy-4 mb-0");
       const vh = node("thead"), vhr = node("tr", "", "text-muted fs-7 text-uppercase");
-      [vi ? "Visitor / tài khoản" : "Visitor / account", "IP", vi ? "Trình duyệt" : "Browser", vi ? "Thiết bị" : "Device", vi ? "Lần cuối" : "Last seen", words.actions].forEach(x => vhr.append(node("th", x)));
+      [vi ? "IP / Visitor" : "IP / Visitor", vi ? "Trình duyệt" : "Browser", vi ? "Thiết bị" : "Device", vi ? "Lần cuối" : "Last seen", words.actions].forEach(x => vhr.append(node("th", x)));
       vh.append(vhr); visitorTable.append(vh);
       const visitorBody = node("tbody"); visitorTable.append(visitorBody); visitorTableWrap.append(visitorTable); visitorBodyWrap.append(visitorTableWrap);
       const moreHost = node("div", "", "p-4 pt-0");
@@ -286,20 +286,40 @@
       let visitorPage = 1;
       async function showVisitorDetail(visitor) {
         detailHost.replaceChildren();
+
+        const historyUrl = visitor.ip
+          ? "/api/admin/analytics/ips/" + encodeURIComponent(visitor.ip) + "/visits?limit=200"
+          : "/api/admin/analytics/visitors/" + encodeURIComponent(visitor.visitorId) + "/visits?limit=200";
+        const visits = await request(historyUrl);
+
         const detail = node("div", "", "card border border-primary border-dashed");
         const dh = node("div", "", "card-header border-0 pt-5");
-        const dt = node("div", "", "card-title");
-        dt.append(node("h3", vi ? "Thông tin visitor" : "Visitor information", "fw-bold mb-0"));
+        const dt = node("div", "", "card-title flex-column align-items-start");
+        dt.append(
+          node("h3", vi ? "Thông tin theo IP" : "IP visitor details", "fw-bold mb-1"),
+          node("span", visitor.ip || "—", "text-muted font-monospace fs-7")
+        );
         dh.append(dt, button(words.cancel, () => detailHost.replaceChildren(), "btn btn-sm btn-light"));
         const db = node("div", "", "card-body pt-2");
+
+        const accounts = [...new Set((visits || []).flatMap(item => {
+          const user = item.userId;
+          if (!user) return [];
+          return [user.email || user.username || user.name || String(user._id || "")];
+        }).filter(Boolean))];
+
+        const visitorIds = Array.isArray(visitor.visitorIds) && visitor.visitorIds.length
+          ? visitor.visitorIds
+          : [visitor.visitorId].filter(Boolean);
+
         const meta = node("div", "", "row g-4 mb-6");
         const pairs = [
-          ["Visitor ID", visitor.visitorId],
           ["IP", visitor.ip],
-          [vi ? "Tài khoản" : "Account", visitor.userId?.email || visitor.userId?.username || "Guest"],
-          [vi ? "Trình duyệt" : "Browser", (visitor.browser || "Other") + (visitor.browserVersion ? " " + visitor.browserVersion : "")],
+          [vi ? "Số Visitor ID" : "Visitor IDs", visitor.visitorCount || visitorIds.length || 1],
+          [vi ? "Tài khoản đã nhận diện" : "Known accounts", accounts.length ? accounts.join(", ") : "Guest"],
+          [vi ? "Trình duyệt gần nhất" : "Latest browser", (visitor.browser || "Other") + (visitor.browserVersion ? " " + visitor.browserVersion : "")],
           ["OS", (visitor.os || "Other") + (visitor.osVersion ? " " + visitor.osVersion : "")],
-          [vi ? "Thiết bị" : "Device", visitor.device],
+          [vi ? "Thiết bị gần nhất" : "Latest device", visitor.device],
           [vi ? "Ngôn ngữ" : "Language", visitor.language],
           [vi ? "URL cuối" : "Last URL", visitor.lastPath],
           [vi ? "Lần đầu" : "First seen", formatted(visitor.firstSeen)],
@@ -311,22 +331,36 @@
           meta.append(col);
         }
         db.append(meta);
-        db.append(node("div", "User-Agent", "text-muted fs-8 text-uppercase mb-1"), node("div", visitor.userAgent || "—", "font-monospace fs-8 text-break mb-5"));
-        db.append(node("div", vi ? "Thông tin client" : "Client information", "text-muted fs-8 text-uppercase mb-1"));
-        const clientPre = node("pre", JSON.stringify(visitor.client || {}, null, 2), "bg-light p-4 rounded fs-8 mb-6");
-        clientPre.style.whiteSpace = "pre-wrap"; db.append(clientPre);
 
-        const visits = await request("/api/admin/analytics/visitors/" + encodeURIComponent(visitor.visitorId) + "/visits?limit=100");
-        db.append(node("h4", vi ? "Lịch sử truy cập" : "Visit history", "fw-bold mb-4"));
+        const idsLabel = node("div", vi ? "Các Visitor ID thuộc IP này" : "Visitor IDs on this IP", "text-muted fs-8 text-uppercase mb-2");
+        const idsWrap = node("div", "", "d-flex flex-wrap gap-2 mb-5");
+        for (const id of visitorIds) {
+          const badge = node("span", id, "badge badge-light-primary font-monospace");
+          badge.title = id;
+          idsWrap.append(badge);
+        }
+        db.append(idsLabel, idsWrap);
+
+        db.append(node("div", vi ? "User-Agent gần nhất" : "Latest User-Agent", "text-muted fs-8 text-uppercase mb-1"), node("div", visitor.userAgent || "—", "font-monospace fs-8 text-break mb-5"));
+        db.append(node("div", vi ? "Thông tin client gần nhất" : "Latest client information", "text-muted fs-8 text-uppercase mb-1"));
+        const clientPre = node("pre", JSON.stringify(visitor.client || {}, null, 2), "bg-light p-4 rounded fs-8 mb-6");
+        clientPre.style.whiteSpace = "pre-wrap";
+        db.append(clientPre);
+
+        db.append(node("h4", vi ? "Lịch sử truy cập của IP" : "IP visit history", "fw-bold mb-4"));
         const vw = node("div", "", "table-responsive");
         const vt = node("table", "", "table table-sm table-row-dashed align-middle");
         const vth = node("thead"), vthr = node("tr", "", "text-muted fs-7 text-uppercase");
-        [words.time, "URL", vi ? "Ở lại" : "Duration", "HTTP", vi ? "Nguồn" : "Referrer", words.actions].forEach(x => vthr.append(node("th", x)));
+        [words.time, "Visitor ID", "URL", vi ? "Ở lại" : "Duration", "HTTP", vi ? "Nguồn" : "Referrer", words.actions].forEach(x => vthr.append(node("th", x)));
         vth.append(vthr); vt.append(vth);
         const vtb = node("tbody");
+
         for (const visit of visits) {
           const tr = node("tr");
           cell(tr, formatted(visit.createdAt));
+          const visitId = node("span", String(visit.visitorId || "—"), "badge badge-light-secondary font-monospace");
+          visitId.title = String(visit.visitorId || "");
+          cell(tr, visitId);
           cell(tr, visit.path || "/");
           cell(tr, durationText(visit.durationMs));
           cell(tr, visit.statusCode || "—");
@@ -340,8 +374,11 @@
             const detailRow = node("tr");
             detailRow.dataset.visitDetail = String(visit._id);
             const detailCell = node("td");
-            detailCell.colSpan = 6;
+            detailCell.colSpan = 7;
             const payload = {
+              visitorId: visit.visitorId,
+              sessionId: visit.sessionId,
+              user: visit.userId || null,
               ip: visit.ip,
               host: visit.host,
               protocol: visit.protocol,
@@ -372,8 +409,13 @@
           }, "btn btn-sm btn-light-info"));
           vtb.append(tr);
         }
-        empty(vtb); vt.append(vtb); vw.append(vt); db.append(vw);
-        detail.append(dh, db); detailHost.append(detail);
+
+        empty(vtb);
+        vt.append(vtb);
+        vw.append(vt);
+        db.append(vw);
+        detail.append(dh, db);
+        detailHost.append(detail);
         detail.scrollIntoView({ behavior: "smooth", block: "start" });
       }
 
@@ -381,21 +423,27 @@
         const q = visitorSearch.value.trim();
         const result = await request("/api/admin/analytics/visitors?days=" + days + "&page=" + page + "&limit=25&q=" + encodeURIComponent(q));
         if (page === 1) visitorBody.replaceChildren();
+
         for (const visitor of result.items || []) {
           const tr = node("tr");
-          const identity = node("div");
-          identity.append(
-            node("div", visitor.visitorId, "fw-semibold fs-7 text-gray-900"),
-            node("div", visitor.userId?.email || (visitor.isBot ? "Bot" : "Guest"), "text-muted fs-8")
-          );
+          const identity = node("div", "", "d-flex flex-column gap-1");
+          identity.append(node("div", visitor.ip || "—", "fw-bold text-gray-900 font-monospace text-nowrap"));
+          const badges = node("div", "", "d-flex flex-wrap gap-2");
+          badges.append(node(
+            "span",
+            (visitor.visitorCount || visitor.visitorIds?.length || 1) + " " + (vi ? "Visitor ID" : "Visitor IDs"),
+            "badge badge-light-primary"
+          ));
+          if (visitor.isBot) badges.append(node("span", "Bot", "badge badge-light-warning"));
+          identity.append(badges);
           cell(tr, identity);
-          cell(tr, visitor.ip || "—");
           cell(tr, (visitor.browser || "Other") + (visitor.browserVersion ? " " + visitor.browserVersion : ""));
           cell(tr, (visitor.device || "Other") + " · " + (visitor.os || "Other"));
           cell(tr, formatted(visitor.lastSeen));
           cell(tr, button(vi ? "Chi tiết" : "Details", () => showVisitorDetail(visitor).catch(error => note(error.message, true)), "btn btn-sm btn-light-primary"));
           visitorBody.append(tr);
         }
+
         empty(visitorBody);
         moreHost.replaceChildren();
         visitorPage = page;

@@ -37,6 +37,17 @@ router.get("/visitors", async (req, res, next) => {
   }
 });
 
+router.get("/ips/:ip/visits", async (req, res, next) => {
+  try {
+    const ip = validation.text(req.params.ip, { min: 1, max: 160 });
+    const limit = validation.integer(req.query.limit, { min: 1, max: 500, fallback: 200 });
+    if (!ip) return res.apiError(400, "errors.validation");
+    return res.apiSuccess(await analytics.visitorVisitsByIp(ip, limit));
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.get("/visitors/:visitorId/visits", async (req, res, next) => {
   try {
     const visitorId = validation.text(req.params.visitorId, { min: 1, max: 100 });

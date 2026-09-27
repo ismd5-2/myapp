@@ -9,6 +9,7 @@ const path = require("path");
 const backupService = require("../../services/backup");
 const CronRun = require("../../models/CronRun");
 const Visit = require("../../models/Visit");
+const Visitor = require("../../models/Visitor");
 
 const uri = process.env.MONGO_URI || "";
 const isolated = /^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/.test(uri);
@@ -62,6 +63,37 @@ test("Mongo-backed admin login, CSRF, config CRUD and logout", { skip: !isolated
     };
     await guestVisit.save();
 
+    await Visitor.create({
+      visitorId: "ci-second-visitor",
+      ip: guestVisit.ip,
+      userAgent: guestVisit.userAgent,
+      browser: "Chrome",
+      browserVersion: "140.0",
+      os: "Android",
+      osVersion: "16",
+      device: "Mobile",
+      language: "vi-VN",
+      lastPath: "/profile",
+      firstSeen: new Date(),
+      lastSeen: new Date()
+    });
+    await Visit.create({
+      visitorId: "ci-second-visitor",
+      sessionId: "ci-second-session",
+      ip: guestVisit.ip,
+      path: "/profile",
+      method: "GET",
+      userAgent: guestVisit.userAgent,
+      browser: "Chrome",
+      browserVersion: "140.0",
+      os: "Android",
+      osVersion: "16",
+      device: "Mobile",
+      language: "vi-VN",
+      durationMs: 42000,
+      lastActivityAt: new Date()
+    });
+
     const csrfResult = await fetch(base + "/api/system/csrf-token");
     assert.equal(csrfResult.status, 200);
     const csrf = (await csrfResult.json()).data.csrfToken;
@@ -95,15 +127,20 @@ test("Mongo-backed admin login, CSRF, config CRUD and logout", { skip: !isolated
     const analyticsVisitors = await fetch(base + "/api/admin/analytics/visitors?days=1&limit=25", { headers: authorized });
     assert.equal(analyticsVisitors.status, 200);
     const analyticsVisitorItems = (await analyticsVisitors.json()).data.items;
-    assert.ok(analyticsVisitorItems.length >= 1);
+    assert.equal(analyticsVisitorItems.length, 1);
     assert.equal(typeof analyticsVisitorItems[0].ip, "string");
+    assert.equal(analyticsVisitorItems[0].visitorCount, 2);
+    assert.equal(analyticsVisitorItems[0].visitorIds.length, 2);
+    assert.equal(analyticsVisitorItems[0].visitorIds.includes("ci-second-visitor"), true);
 
     const analyticsVisitorHistory = await fetch(
-      base + "/api/admin/analytics/visitors/" + encodeURIComponent(analyticsVisitorItems[0].visitorId) + "/visits?limit=10",
+      base + "/api/admin/analytics/ips/" + encodeURIComponent(analyticsVisitorItems[0].ip) + "/visits?limit=10",
       { headers: authorized }
     );
     assert.equal(analyticsVisitorHistory.status, 200);
-    assert.ok((await analyticsVisitorHistory.json()).data.length >= 1);
+    const groupedVisitorHistory = (await analyticsVisitorHistory.json()).data;
+    assert.equal(groupedVisitorHistory.length, 2);
+    assert.equal(groupedVisitorHistory.some(item => item.visitorId === "ci-second-visitor"), true);
 
     const analyticsOnline = await fetch(base + "/api/admin/analytics/online", { headers: authorized });
     assert.equal(analyticsOnline.status, 200);

@@ -63,3 +63,18 @@ test("Socket.IO and browser runtime wire realtime analytics without exposing adm
   assert.match(admin, /addEventListener\("analytics:online"/);
   assert.match(admin, /URL được truy cập nhiều nhất|Top pages/);
 });
+
+
+test("admin visitor list groups identities by IP and keeps grouped history available", () => {
+  const service = read("services/analytics.js");
+  const routes = read("routers/analytics.js");
+  const admin = read("public/js/admin.js");
+
+  assert.match(service, /\$group:\s*\{[\s\S]*\$ip/);
+  assert.match(service, /visitorIds:\s*\{ \$addToSet: "\$visitorId" \}/);
+  assert.match(service, /visitorCount:\s*\{ \$size: "\$visitorIds" \}/);
+  assert.match(service, /async function visitorVisitsByIp/);
+  assert.match(routes, /\/ips\/:ip\/visits/);
+  assert.match(admin, /Visitor ID/);
+  assert.match(admin, /analytics\/ips\//);
+});
