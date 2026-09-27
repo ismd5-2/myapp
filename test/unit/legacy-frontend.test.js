@@ -59,7 +59,7 @@ test("AJAX navigation falls back to full page for HTTP errors", () => {
 test("auth pages bypass smooth AJAX navigation", () => {
   const script = read("public/js/scripts.js");
   assert.match(script, /fullPageRoutes/);
-  for (const route of ["/login", "/register", "/forgot-password", "/reset-password", "/verify-email"]) {
+  for (const route of ["/auth/login", "/auth/register", "/auth/forgot-password", "/auth/reset-password", "/auth/verify-email"]) {
     assert.match(script, new RegExp(route.replace("/", "\\/")));
   }
   assert.match(script, /<!doctype html/i);
@@ -72,4 +72,34 @@ test("legacy modal adapter calls typed fragment endpoint and shows Bootstrap mod
   assert.match(script, /bootstrap\?\.Modal/);
   assert.match(script, /modal\.show\(\)/);
   assert.match(script, /hidden\.bs\.modal/);
+});
+
+
+test("browser auth URLs match legacy frontend contract with compatibility redirects", () => {
+  const pages = read("routers/pages.js");
+  const login = read("views/themes/default/auth/login.ejs");
+  const register = read("views/themes/default/auth/regsiter.ejs");
+  const guest = read("views/themes/default/header/guest-toolbar.ejs");
+  assert.match(pages, /"\/auth\/login"/);
+  assert.match(pages, /"\/auth\/register"/);
+  assert.match(pages, /redirectLegacyAuth\("\/auth\/login"\)/);
+  assert.match(pages, /redirectLegacyAuth\("\/auth\/register"\)/);
+  assert.match(guest, /\/auth\/login/);
+  assert.match(login, /\/auth\/register/);
+  assert.match(register, /\/auth\/login/);
+});
+
+test("logout uses the API adapter instead of a nonexistent browser GET route", () => {
+  const script = read("public/js/scripts.js");
+  const toolbar = read("views/themes/default/header/user-toolbar.ejs");
+  assert.match(toolbar, /data-app-logout/);
+  assert.doesNotMatch(toolbar, /href="[^"]*\/auth\/logout"/);
+  assert.match(script, /App\.request\("\/api\/auth\/logout", \{ method: "POST" \}\)/);
+});
+
+test("production workflow executes latest deploy script without pre-resetting HEAD", () => {
+  const workflow = read(".github/workflows/deploy.yml");
+  assert.match(workflow, /git show origin\/main:deploy\.sh/);
+  assert.match(workflow, /mktemp \/tmp\/quangit-deploy/);
+  assert.doesNotMatch(workflow, /git reset --hard origin\/main/);
 });

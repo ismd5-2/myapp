@@ -27,5 +27,8 @@ jobs:
           script: |
             cd /www/wwwroot/quangit.pro
             git fetch origin main
-            git reset --hard origin/main
-            exec ./deploy.sh
+            DEPLOY_SCRIPT="$(mktemp /tmp/quangit-deploy.XXXXXX)"
+            trap 'rm -f "$DEPLOY_SCRIPT"' EXIT
+            git show origin/main:deploy.sh > "$DEPLOY_SCRIPT"
+            chmod 700 "$DEPLOY_SCRIPT"
+            "$DEPLOY_SCRIPT"

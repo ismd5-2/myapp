@@ -60,7 +60,7 @@ router.get(
 // ================================
 
 router.get(
-"/login",
+"/auth/login",
 (req, res, next) => {
 
 if (req.user) {
@@ -110,7 +110,7 @@ req
 // ================================
 
 router.get(
-  "/register",
+  "/auth/register",
   (req, res, next) => req.user ? res.redirect("/") : next(),
   page("register", req => `${req.t("pages.register_title")} - QuangIT`)
 );
@@ -120,13 +120,13 @@ router.get(
 // ================================
 
 router.get(
-  "/forgot-password",
+  "/auth/forgot-password",
   (req, res, next) => req.user ? res.redirect("/") : next(),
   page("forgot-password", req => `${req.t("pages.forgot_title")} - QuangIT`)
 );
 
 router.get(
-  "/reset-password",
+  "/auth/reset-password",
   (req, res, next) => req.user ? res.redirect("/") : next(),
   page("reset-password", req => `${req.t("pages.reset_title")} - QuangIT`, {
     token: req => typeof req.query.token === "string" ? req.query.token : ""
@@ -134,11 +134,28 @@ router.get(
 );
 
 router.get(
-  "/verify-email",
+  "/auth/verify-email",
   page("verify-email", req => `${req.t("pages.verify_email")} - QuangIT`, {
     token: req => typeof req.query.token === "string" ? req.query.token : ""
   })
 );
+
+// ================================
+// LEGACY AUTH URL COMPATIBILITY
+// ================================
+
+const redirectLegacyAuth = target => (req, res) => {
+  const query = req.originalUrl.includes("?")
+    ? req.originalUrl.slice(req.originalUrl.indexOf("?"))
+    : "";
+  return res.redirect(308, target + query);
+};
+
+router.get("/login", redirectLegacyAuth("/auth/login"));
+router.get("/register", redirectLegacyAuth("/auth/register"));
+router.get("/forgot-password", redirectLegacyAuth("/auth/forgot-password"));
+router.get("/reset-password", redirectLegacyAuth("/auth/reset-password"));
+router.get("/verify-email", redirectLegacyAuth("/auth/verify-email"));
 
 // ================================
 // PROFILE

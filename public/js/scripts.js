@@ -43,7 +43,7 @@
     if (!link || link.classList.contains("disable-smooth") || link.target || event.metaKey || event.ctrlKey) return;
     const url = new URL(link.href, location.href);
     if (url.origin !== location.origin || url.pathname.startsWith("/api/")) return;
-    const fullPageRoutes = new Set(["/login", "/register", "/forgot-password", "/reset-password", "/verify-email"]);
+    const fullPageRoutes = new Set(["/auth/login", "/auth/register", "/auth/forgot-password", "/auth/reset-password", "/auth/verify-email"]);
     if (fullPageRoutes.has(url.pathname)) return;
     event.preventDefault(); loadPage(url.pathname + url.search).catch(() => { location.href = url.href; });
   });
@@ -75,13 +75,24 @@
 })();
 
 // Legacy Metronic form IDs -> current backend APIs.
+document.addEventListener("click", async (event) => {
+  const link = event.target.closest("[data-app-logout]");
+  if (!link) return;
+  event.preventDefault();
+  try {
+    await App.request("/api/auth/logout", { method: "POST" });
+  } finally {
+    location.href = "/auth/login";
+  }
+});
+
 document.addEventListener("submit", async (event) => {
   const form = event.target;
   if (!(form instanceof HTMLFormElement)) return;
   const path = location.pathname;
-  const isLogin = form.id === "kt_sign_in_form" && path === "/login";
-  const isRegister = form.id === "kt_sign_up_form" && path === "/register";
-  const isPassword = form.id === "kt_sign_in_form" && (path === "/forgot-password" || path === "/reset-password");
+  const isLogin = form.id === "kt_sign_in_form" && path === "/auth/login";
+  const isRegister = form.id === "kt_sign_up_form" && path === "/auth/register";
+  const isPassword = form.id === "kt_sign_in_form" && (path === "/auth/forgot-password" || path === "/auth/reset-password");
   if (!isLogin && !isRegister && !isPassword) return;
   event.preventDefault();
   const data = Object.fromEntries(new FormData(form).entries());
@@ -90,12 +101,12 @@ document.addEventListener("submit", async (event) => {
   try {
     if (isLogin) {
       const result = await App.request("/api/auth/login", { method: "POST", body: { identifier: data.username, password: data.password } });
-      if (result?.data?.requiresTwoFactor) { sessionStorage.setItem("auth_2fa_challenge", result.data.challenge); location.href = "/login?2fa=1"; return; }
+      if (result?.data?.requiresTwoFactor) { sessionStorage.setItem("auth_2fa_challenge", result.data.challenge); location.href = "/auth/login?2fa=1"; return; }
       location.href = new URLSearchParams(location.search).get("redirect") || "/";
     } else if (isRegister) {
       await App.request("/api/auth/register", { method: "POST", body: { name: data.username, username: data.username, email: data.email, password: data.password, confirmPassword: data["confirm-password"] } });
-      location.href = "/login";
-    } else if (path === "/forgot-password") {
+      location.href = "/auth/login";
+    } else if (path === "/auth/forgot-password") {
       await App.request("/api/auth/password/forgot", { method: "POST", body: { identifier: data.username } });
       form.querySelector(".alert")?.classList.remove("hidden");
     } else {
