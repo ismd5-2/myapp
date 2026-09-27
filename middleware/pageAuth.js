@@ -35,7 +35,7 @@ module.exports = (
         message: req.t("errors.unauthorized"),
         data: {
           redirect:
-            `/login?redirect=${redirect}`
+            `/auth/login?redirect=${redirect}`
         }
       });
 
@@ -53,7 +53,7 @@ module.exports = (
 
 
   return res.redirect(
-    `/login?redirect=${redirect}`
+    `/auth/login?redirect=${redirect}`
   );
 
 };
