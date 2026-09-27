@@ -262,7 +262,11 @@
     "manual_secret": "Manual setup key",
     "recovery_codes_title": "Recovery codes",
     "recovery_codes_notice": "Save these codes somewhere safe now. Each code can be used once and they will not be shown again.",
-    "request_failed": "Unable to process the 2FA request."
+    "request_failed": "Unable to process the 2FA request.",
+    "copy_recovery_codes": "Copy codes",
+    "download_recovery_codes": "Download recovery codes",
+    "recovery_codes_saved": "I've saved the codes",
+    "recovery_codes_copied": "Recovery codes copied."
   },
   "profile": {
     "username": "Username",
