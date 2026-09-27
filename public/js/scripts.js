@@ -139,6 +139,41 @@
   });
 })();
 
+// Legacy .load-modal trigger -> current fragment modal API.
+function parseLegacyModalData(value) {
+  if (!value) return {};
+  return String(value).split("|").reduce((data, pair) => {
+    const separator = pair.indexOf(":");
+    if (separator < 0) return data;
+    const key = pair.slice(0, separator).trim();
+    if (!key) return data;
+    data[key] = pair.slice(separator + 1).trim();
+    return data;
+  }, {});
+}
+
+document.addEventListener("click", async (event) => {
+  const trigger = event.target.closest(".load-modal");
+  if (!trigger) return;
+  event.preventDefault();
+
+  const [type, action] = String(trigger.getAttribute("modal-url") || "")
+    .split(",")
+    .map(value => value.trim());
+
+  if (!type || !action) return;
+
+  const data = parseLegacyModalData(trigger.getAttribute("modal-data"));
+  trigger.disabled = true;
+  try {
+    await App.loadModal(type, action, data);
+  } catch (error) {
+    console.error("Unable to load modal", error);
+  } finally {
+    trigger.disabled = false;
+  }
+});
+
 // Legacy Metronic form IDs -> current backend APIs.
 document.addEventListener("click", async (event) => {
   const link = event.target.closest("[data-app-logout]");
