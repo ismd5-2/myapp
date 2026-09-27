@@ -31,4 +31,10 @@ jobs:
           TOTP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
           APP_NAME: Test Application
           APP_URL: http://localhost:3000
-      - name: Publish check output\n        if: always()\n        run: |\n          echo "## npm run check" >> "$GITHUB_STEP_SUMMARY"\n          echo '```text' >> "$GITHUB_STEP_SUMMARY"\n          cat check.log >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true\n          echo '```' >> "$GITHUB_STEP_SUMMARY"\n
+      - name: Publish check output
+        if: always()
+        run: |
+          echo "## npm run check" >> "$GITHUB_STEP_SUMMARY"
+          echo '\`\`\`text' >> "$GITHUB_STEP_SUMMARY"
+          cat check.log >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+          echo '\`\`\`' >> "$GITHUB_STEP_SUMMARY"
