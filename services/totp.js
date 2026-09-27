@@ -75,7 +75,7 @@ function verify(secret, token, window = 1) {
   return false;
 }
 
-function keyUri({ secret, account, issuer = "QuangIT" }) {
+function keyUri({ secret, account, issuer = "Application" }) {
   const label = `${issuer}:${account}`;
   return `otpauth://totp/${encodeURIComponent(label)}?secret=${encodeURIComponent(secret)}&issuer=${encodeURIComponent(issuer)}&algorithm=SHA1&digits=6&period=30`;
 }
