@@ -166,29 +166,185 @@
       empty(body);
     }
     async function cron() {
-      panel.replaceChildren(); heading(words.cron);
-      const form = document.createElement("form");
-      const name = field(form, words.name, input()), time = field(form, words.next + " (HH:MM)", input("03:00", "time"));
-      name.required = true; time.required = true;
-      const submit = node("button", words.create, "btn btn-primary mb-5"); submit.type = "submit"; form.append(submit); panel.append(form);
-      form.addEventListener("submit", event => { event.preventDefault(); perform(async () => {
-        await request("/api/admin/cron", { method: "POST", body: { name: name.value, schedule: { type: "daily", time: time.value } } }); await cron();
-      }, words.created); });
-      const body = table([words.name, words.next, words.status, words.actions]);
+      const label = (v, e) => vi ? v : e;
+      const icon = (name, text) => { const el = node("span", "", "d-inline-flex align-items-center gap-2"); const i = node("i", "", "ki-duotone ki-" + name + " fs-4"); el.append(i, node("span", text)); return el; };
+      panel.replaceChildren();
+      const toolbar = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-6");
+      const title = node("div"); title.append(node("h2", words.cron, "fs-2 fw-bold mb-1"), node("p", label("Lên lịch sao lưu và gọi HTTPS tự động", "Schedule backups and HTTPS requests"), "text-muted mb-0"));
+      toolbar.append(title); panel.append(toolbar);
+      const formCard = node("div", "", "card border border-gray-200 shadow-sm mb-8");
+      const form = document.createElement("form"); form.className = "card-body p-5 p-lg-8"; formCard.append(form); panel.append(formCard);
+      const formTitle = node("h3", label("Tạo tác vụ", "Create job"), "fw-bold mb-6");
+      const top = node("div", "", "d-flex align-items-center justify-content-between gap-3 mb-5"); top.append(formTitle);
+      form.append(top);
+      const grid = node("div", "", "row g-5"); form.append(grid);
+      function column(size = "col-md-6") { const col = node("div", "", size); grid.append(col); return col; }
+      function control(parent, caption, el, hint) {
+        const wrap = node("div", "", "mb-2"); wrap.append(node("label", caption, "form-label fw-semibold fs-6"), el);
+        if (hint) wrap.append(node("div", hint, "form-text")); parent.append(wrap); return el;
+      }
+      const name = control(column(), words.name, input(), label("Tên dễ nhận biết trong danh sách", "A recognizable name")); name.required = true; name.maxLength = 120;
+      const task = select(["http", "backup"], "http");
+      for (const opt of task.options) opt.textContent = opt.value === "http" ? label("Gọi HTTPS", "HTTPS request") : label("Sao lưu dữ liệu", "Database backup");
+      control(column(), label("Loại tác vụ", "Job type"), task);
+      const httpSection = node("div", "", "card bg-light-primary border-0 my-7");
+      const httpBody = node("div", "", "card-body p-5"); httpSection.append(httpBody); form.append(httpSection);
+      httpBody.append(node("h4", label("Yêu cầu HTTP", "HTTP request"), "fw-bold mb-4"));
+      const httpGrid = node("div", "", "row g-4"); httpBody.append(httpGrid);
+      const methodCol = node("div", "", "col-md-3"), urlCol = node("div", "", "col-md-9"); httpGrid.append(methodCol, urlCol);
+      const method = select(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"], "GET");
+      control(methodCol, label("Phương thức", "Method"), method);
+      const url = input(); url.type = "url"; url.placeholder = "https://example.com/endpoint"; url.maxLength = 2048;
+      control(urlCol, "URL (HTTPS)", url, label("Chỉ hỗ trợ HTTPS công khai", "Public HTTPS addresses only"));
+      const advanced = document.createElement("details"); advanced.className = "mt-3";
+      advanced.append(node("summary", label("Cài đặt HTTP nâng cao", "Advanced HTTP options"), "fw-semibold text-primary cursor-pointer"));
+      const advancedGrid = node("div", "", "row g-4 mt-1"); advanced.append(advancedGrid); httpBody.append(advanced);
+      const timeoutCol = node("div", "", "col-md-4"), redirectCol = node("div", "", "col-md-8"); advancedGrid.append(timeoutCol, redirectCol);
+      const timeout = input(10, "number"); timeout.min = "1"; timeout.max = "30";
+      control(timeoutCol, label("Giới hạn (giây)", "Timeout (seconds)"), timeout);
+      const redirect = input(false, "checkbox"); redirect.className = "form-check-input";
+      const redirectWrap = node("label", "", "form-check form-switch mt-md-9"); redirectWrap.append(redirect, node("span", label("Xem 3xx là thành công", "Treat 3xx as success"), "form-check-label")); redirectCol.append(redirectWrap);
+      const headersCol = node("div", "", "col-md-6"), bodyCol = node("div", "", "col-md-6"); advancedGrid.append(headersCol, bodyCol);
+      const headers = document.createElement("textarea"); headers.className = "form-control font-monospace"; headers.rows = 4; headers.placeholder = "Authorization: Bearer ...\nContent-Type: application/json";
+      control(headersCol, label("Header (mỗi dòng: Tên: giá trị)", "Headers (one Name: value per line)"), headers);
+      const bodyInput = document.createElement("textarea"); bodyInput.className = "form-control font-monospace"; bodyInput.rows = 4; bodyInput.maxLength = 8192;
+      control(bodyCol, label("Nội dung gửi", "Request body"), bodyInput);
+
+      form.append(node("h4", label("Lịch chạy", "Schedule"), "fw-bold mb-4"));
+      const scheduleGrid = node("div", "", "row g-4"); form.append(scheduleGrid);
+      const scheduleCol = cls => { const col = node("div", "", cls); scheduleGrid.append(col); return col; };
+      const scheduleType = select(["interval", "daily", "weekly", "monthly"], "daily");
+      for (const opt of scheduleType.options) opt.textContent = ({ interval: label("Theo khoảng thời gian", "Interval"), daily: label("Hằng ngày", "Daily"), weekly: label("Hằng tuần", "Weekly"), monthly: label("Hằng tháng", "Monthly") })[opt.value];
+      control(scheduleCol("col-md-4"), label("Tần suất", "Frequency"), scheduleType);
+      const timezone = document.createElement("select"); timezone.className = "form-select form-select-sm";
+      const zones = ["UTC", "Asia/Ho_Chi_Minh", "Asia/Bangkok", "Asia/Singapore", "Asia/Tokyo", "Europe/London", "Europe/Berlin", "America/New_York", "America/Los_Angeles"];
+      for (const zone of [...new Set([...zones, ...(Intl.supportedValuesOf ? Intl.supportedValuesOf("timeZone") : [])])]) { const opt = node("option", zone); opt.value = zone; timezone.append(opt); }
+      timezone.value = "Asia/Ho_Chi_Minh";
+      const timezoneWrap = scheduleCol("col-md-4"); control(timezoneWrap, label("Múi giờ", "Time zone"), timezone);
+      const dailyTime = input("03:00", "time"); dailyTime.required = true;
+      const timeWrap = scheduleCol("col-md-4"); control(timeWrap, label("Giờ chạy", "Run at"), dailyTime);
+      const interval = input(60, "number"); interval.min = "1"; interval.max = "525600";
+      const intervalWrap = scheduleCol("col-md-4 d-none"); control(intervalWrap, label("Mỗi (phút)", "Every (minutes)"), interval);
+      const weekdaysWrap = scheduleCol("col-12 d-none"); weekdaysWrap.append(node("div", label("Ngày trong tuần", "Days of week"), "form-label fw-semibold"));
+      const weekdays = [label("CN", "Sun"), label("T2", "Mon"), label("T3", "Tue"), label("T4", "Wed"), label("T5", "Thu"), label("T6", "Fri")].map((day, index) => {
+        const item = node("label", "", "btn btn-sm btn-outline btn-outline-primary me-2 mb-2"); const check = input(index === 1, "checkbox"); check.className = "form-check-input me-2"; item.append(check, node("span", day)); weekdaysWrap.append(item); return check;
+      });
+      const monthWrap = scheduleCol("col-12 d-none"); monthWrap.append(node("div", label("Ngày trong tháng", "Days of month"), "form-label fw-semibold"));
+      const monthDays = Array.from({ length: 31 }, (_, index) => {
+        const item = node("label", "", "btn btn-sm btn-outline btn-outline-primary me-2 mb-2"); const check = input(index === 0, "checkbox"); check.className = "form-check-input me-2"; item.append(check, node("span", index + 1)); monthWrap.append(item); return check;
+      });
+      const expiry = input("", "datetime-local");
+      control(scheduleCol("col-md-6"), label("Dừng sau (tùy chọn)", "Stop after (optional)"), expiry);
+      const enabled = input(true, "checkbox"); enabled.className = "form-check-input";
+      const enabledCol = scheduleCol("col-md-6 d-flex align-items-end pb-3"); const enabledLabel = node("label", "", "form-check form-switch");
+      enabledLabel.append(enabled, node("span", label("Kích hoạt tác vụ", "Enable job"), "form-check-label fw-semibold")); enabledCol.append(enabledLabel);
+      const previewBox = node("div", "", "card bg-light-info border-0 mt-6"); const previewBody = node("div", "", "card-body p-5"); previewBox.append(previewBody);
+      const previewHeading = node("div", "", "d-flex align-items-center justify-content-between gap-3 mb-3");
+      previewHeading.append(icon("time", label("5 lần chạy sắp tới", "Next 5 runs")));
+      const previewButton = button(label("Xem lịch", "Preview"), () => refreshPreview(), "btn btn-sm btn-light-info"); previewHeading.append(previewButton);
+      const previewItems = node("div", label("Chọn lịch và xem trước", "Select a schedule to preview"), "text-muted small"); previewBody.append(previewHeading, previewItems); form.append(previewBox);
+      const actions = node("div", "", "d-flex flex-wrap gap-3 mt-7");
+      const save = node("button", words.create, "btn btn-primary"); save.type = "submit";
+      const cancel = button(words.cancel, () => resetForm(), "btn btn-light"); actions.append(save, cancel); form.append(actions);
+      let editingId = null;
+      function updateFields() {
+        httpSection.classList.toggle("d-none", task.value !== "http"); url.required = task.value === "http";
+        const isInterval = scheduleType.value === "interval";
+        intervalWrap.classList.toggle("d-none", !isInterval); timeWrap.classList.toggle("d-none", isInterval);
+        timezoneWrap.classList.toggle("d-none", isInterval); dailyTime.required = !isInterval;
+        weekdaysWrap.classList.toggle("d-none", scheduleType.value !== "weekly");
+        monthWrap.classList.toggle("d-none", scheduleType.value !== "monthly");
+        bodyInput.disabled = method.value === "GET" || method.value === "HEAD";
+      }
+      function scheduleValue() {
+        return { type: scheduleType.value, timezone: timezone.value, time: dailyTime.value || "03:00",
+          intervalMinutes: Number(interval.value), weekdays: weekdays.flatMap((el, i) => el.checked ? [i] : []),
+          monthDays: monthDays.flatMap((el, i) => el.checked ? [i + 1] : []), expiresAt: expiry.value ? new Date(expiry.value).toISOString() : null };
+      }
+      async function refreshPreview() {
+        try {
+          const data = await request("/api/admin/cron/preview", { method: "POST", body: { schedule: scheduleValue() } });
+          previewItems.replaceChildren();
+          if (!data.times.length) previewItems.append(node("span", label("Không có lần chạy trước hạn dừng", "No runs before expiration")));
+          for (const time of data.times) previewItems.append(node("span", formatted(time) + " · " + (scheduleType.value === "interval" ? label("theo khoảng", "interval") : timezone.value), "badge badge-light-primary me-2 mb-2 fs-7"));
+        } catch (error) { previewItems.textContent = error.message || words.failed; }
+      }
+      function resetForm() {
+        editingId = null; form.reset(); name.value = ""; task.value = "http"; scheduleType.value = "daily";
+        timezone.value = "Asia/Ho_Chi_Minh"; dailyTime.value = "03:00"; interval.value = "60"; expiry.value = "";
+        enabled.checked = true; weekdays.forEach((el, i) => { el.checked = i === 1; });
+        monthDays.forEach((el, i) => { el.checked = i === 0; });
+        formTitle.textContent = label("Tạo tác vụ", "Create job"); save.textContent = words.create;
+        previewItems.textContent = label("Chọn lịch và xem trước", "Select a schedule to preview"); updateFields();
+      }
+      function editJob(job) {
+        editingId = job._id; name.value = job.name; task.value = job.task; enabled.checked = job.enabled;
+        scheduleType.value = job.schedule?.type || "daily";
+        if (![...timezone.options].some(opt => opt.value === job.schedule?.timezone)) {
+          const opt = node("option", job.schedule?.timezone || "UTC"); opt.value = job.schedule?.timezone || "UTC"; timezone.append(opt);
+        }
+        timezone.value = job.schedule?.timezone || "UTC";
+        dailyTime.value = job.schedule?.time || "03:00"; interval.value = job.schedule?.intervalMinutes || 60;
+        const expiryDate = job.schedule?.expiresAt ? new Date(job.schedule.expiresAt) : null;
+        expiry.value = expiryDate && !Number.isNaN(expiryDate.getTime()) ? new Date(expiryDate.getTime() - expiryDate.getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "";
+        weekdays.forEach((el, i) => { el.checked = (job.schedule?.weekdays || []).includes(i); });
+        monthDays.forEach((el, i) => { el.checked = (job.schedule?.monthDays || []).includes(i + 1); });
+        method.value = job.request?.method || "GET"; url.value = job.request?.url || "";
+        timeout.value = job.request?.timeoutSeconds || 10; redirect.checked = job.request?.redirectSuccess === true;
+        headers.value = Object.entries(job.request?.headers || {}).map(([key, value]) => key + ": " + value).join("\n");
+        bodyInput.value = job.request?.body || ""; advanced.open = Boolean(headers.value || bodyInput.value);
+        formTitle.textContent = label("Chỉnh sửa tác vụ", "Edit job") + " · " + job.name; save.textContent = words.save;
+        updateFields(); refreshPreview(); formCard.scrollIntoView({ behavior: "smooth", block: "start" }); name.focus({ preventScroll: true });
+      }
+      task.addEventListener("change", updateFields); scheduleType.addEventListener("change", () => { updateFields(); refreshPreview(); });
+      method.addEventListener("change", updateFields);
+      for (const el of [timezone, dailyTime, interval, expiry, ...weekdays, ...monthDays]) el.addEventListener("change", refreshPreview);
+      resetForm();
+      form.addEventListener("submit", event => {
+        event.preventDefault();
+        perform(async () => {
+          const headerValues = {};
+          for (const line of headers.value.split("\n")) {
+            if (!line.trim()) continue;
+            const at = line.indexOf(":");
+            if (at < 1) throw new Error(label("Header phải có dạng Tên: giá trị", "Use Name: value for headers"));
+            const key = line.slice(0, at).trim(); if (Object.prototype.hasOwnProperty.call(headerValues, key)) throw new Error(label("Header bị trùng", "Duplicate header"));
+            headerValues[key] = line.slice(at + 1).trim();
+          }
+          const payload = { name: name.value.trim(), task: task.value, enabled: enabled.checked, schedule: scheduleValue() };
+          if (task.value === "http") payload.request = { url: url.value.trim(), method: method.value, timeoutSeconds: Number(timeout.value), headers: headerValues, body: bodyInput.disabled ? "" : bodyInput.value, redirectSuccess: redirect.checked };
+          await request("/api/admin/cron" + (editingId ? "/" + encodeURIComponent(editingId) : ""), { method: editingId ? "PATCH" : "POST", body: payload });
+          await cron();
+        }, editingId ? words.saved : words.created);
+      });
+      const listCard = node("div", "", "card border border-gray-200 shadow-sm");
+      const listHead = node("div", "", "card-header border-0 pt-6"); listHead.append(node("h3", label("Danh sách tác vụ", "Scheduled jobs"), "card-title fw-bold")); listCard.append(listHead);
+      const listBody = node("div", "", "card-body pt-0"); listCard.append(listBody); panel.append(listCard);
+      const wrap = node("div", "", "table-responsive"); const t = node("table", "", "table table-row-dashed align-middle gy-5");
+      const thead = node("thead"); const tr = node("tr", "", "fw-semibold text-muted text-uppercase fs-7");
+      [words.name, label("Lịch", "Schedule"), words.next, words.status, words.actions].forEach(text => tr.append(node("th", text))); thead.append(tr); t.append(thead);
+      const body = node("tbody"); t.append(body); wrap.append(t); listBody.append(wrap);
       const items = await request("/api/admin/cron");
       for (const job of items) {
-        const row = document.createElement("tr"); cell(row, job.name); cell(row, formatted(job.nextRunAt)); cell(row, job.lastStatus);
-        const actions = node("div", "", "d-flex gap-2");
+        const row = node("tr"); const info = node("div");
+        info.append(node("div", job.name, "fw-bold text-gray-900"), node("span", job.task === "http" ? "HTTPS · " + (job.request?.method || "GET") : label("Sao lưu dữ liệu", "Backup"), "badge badge-light-primary mt-1"));
+        cell(row, info);
+        const scheduleName = ({ interval: label("Mỗi", "Every") + " " + job.schedule?.intervalMinutes + " " + label("phút", "min"), daily: label("Hằng ngày", "Daily"), weekly: label("Hằng tuần", "Weekly"), monthly: label("Hằng tháng", "Monthly") })[job.schedule?.type] || "";
+        const scheduleInfo = node("div"); scheduleInfo.append(node("div", scheduleName, "fw-semibold"), node("small", job.schedule?.type === "interval" ? "" : (job.schedule?.time || "") + " · " + (job.schedule?.timezone || "UTC"), "text-muted")); cell(row, scheduleInfo);
+        cell(row, job.enabled ? formatted(job.nextRunAt) : label("Đã tắt", "Disabled"));
+        const status = node("span", ({ idle: label("Chưa chạy", "Idle"), running: label("Đang chạy", "Running"), success: label("Thành công", "Success"), failed: label("Thất bại", "Failed") })[job.lastStatus] || job.lastStatus, "badge badge-light-" + ({ success: "success", failed: "danger", running: "warning", idle: "secondary" })[job.lastStatus]);
+        const statusBox = node("div"); statusBox.append(status);
+        if (job.lastRunAt) statusBox.append(node("div", formatted(job.lastRunAt) + (job.lastHttpStatus ? " · HTTP " + job.lastHttpStatus : ""), "text-muted fs-8 mt-1"));
+        if (job.lastMessage && job.lastStatus === "failed") statusBox.append(node("small", job.lastMessage, "text-danger d-block text-break")); cell(row, statusBox);
+        const actions = node("div", "", "d-flex flex-wrap gap-2");
+        actions.append(button(words.edit, () => editJob(job), "btn btn-sm btn-light-primary"));
         actions.append(button(job.enabled ? words.disable : words.enable, () => perform(async () => {
           await request("/api/admin/cron/" + job._id, { method: "PATCH", body: { enabled: !job.enabled } }); await cron();
         })));
-        actions.append(button(words.edit, () => {
-          const nextTime = prompt(words.next + " (HH:MM)", job.schedule?.time || "03:00");
-          if (nextTime === null) return;
-          perform(async () => { await request("/api/admin/cron/" + job._id, { method: "PATCH", body: { schedule: { type: "daily", time: nextTime } } }); await cron(); });
-        }));
         actions.append(button(words.run, () => perform(async () => {
-          await request("/api/admin/cron/" + job._id + "/run", { method: "POST" }); await cron();
+          const result = await request("/api/admin/cron/" + job._id + "/run", { method: "POST" });
+          if (result.lastStatus === "failed") throw new Error(result.lastMessage || words.failed);
+          await cron();
         })));
         actions.append(button(words.remove, () => { if (confirm(words.confirm)) perform(async () => {
           await request("/api/admin/cron/" + job._id, { method: "DELETE" }); await cron();
