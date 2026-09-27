@@ -200,7 +200,7 @@ async function dashboard(days = 7) {
         _id: "$path",
         pageViews: { $sum: 1 },
         visitorIds: { $addToSet: "$visitorId" },
-        averageDurationMs: { $avg: "$durationMs" },
+        averageDurationMs: { $avg: { $cond: [{ $gt: ["$durationMs", 0] }, "$durationMs", null] } },
         totalDurationMs: { $sum: "$durationMs" }
       } },
       { $project: {
