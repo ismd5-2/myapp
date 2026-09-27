@@ -148,5 +148,5 @@ test("profile no longer depends on removed legacy req/runtimeConfig globals", ()
 test("protected pages redirect to canonical auth login URL", () => {
   const auth = read("middleware/pageAuth.js");
   assert.match(auth, /\/auth\/login\?redirect=/);
-  assert.doesNotMatch(auth, /[^/]\/login\?redirect=/);
+  // Reject /login?redirect= unless it is preceded by /auth.\n  assert.doesNotMatch(auth, /(?<!\\/auth)\\/login\\?redirect=/);
 });
