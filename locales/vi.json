@@ -119,7 +119,10 @@
     "confirm_password": "Xác nhận mật khẩu",
     "already_account": "Đã có tài khoản?",
     "two_factor_or_recovery": "Nhập mã 6 số từ Authenticator hoặc một mã khôi phục.",
-    "security_verification": "Xác minh bảo mật"
+    "security_verification": "Xác minh bảo mật",
+    "current_password_invalid": "Mật khẩu hiện tại không chính xác",
+    "change_password_fields_required": "Vui lòng nhập mật khẩu hiện tại và mật khẩu mới",
+    "password_changed_current_session": "Đổi mật khẩu thành công. Các phiên đăng nhập khác đã được đăng xuất."
   },
   "api_key": {
     "required": "API key là bắt buộc",
@@ -274,7 +277,17 @@
   "profile": {
     "username": "Tên đăng nhập",
     "email": "Email",
-    "role": "Vai trò"
+    "role": "Vai trò",
+    "description": "Cập nhật thông tin hiển thị và ảnh đại diện.",
+    "display_name": "Tên hiển thị",
+    "change_avatar": "Đổi ảnh đại diện",
+    "avatar_hint": "JPEG, PNG hoặc WebP. Tối đa 2 MB.",
+    "updated": "Đã cập nhật hồ sơ.",
+    "avatar_invalid": "Ảnh đại diện không hợp lệ. Chỉ hỗ trợ JPEG, PNG hoặc WebP.",
+    "avatar_too_large": "Ảnh đại diện vượt quá 2 MB.",
+    "avatar_updated": "Đã cập nhật ảnh đại diện.",
+    "password_description": "Đổi mật khẩu đăng nhập. Các phiên đăng nhập khác sẽ bị thu hồi.",
+    "current_password": "Mật khẩu hiện tại"
   },
   "modal": {
     "test_body": "Trình tải modal đang hoạt động."
