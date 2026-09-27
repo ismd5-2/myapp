@@ -42,6 +42,18 @@ test("Mongo-backed admin login, CSRF, config CRUD and logout", { skip: !isolated
     assert.equal(users.status, 200);
     assert.equal((await users.json()).data.items[0]._id, String(admin._id));
 
+    const profilePage = await fetch(base + "/profile?tab=security", { headers: authorized });
+    assert.equal(profilePage.status, 200);
+    const profileHtml = await profilePage.text();
+    assert.match(profileHtml, /data-account-tab="security"/);
+    assert.match(profileHtml, /\/api\/fragments\/section\/settings\//);
+    const security = await fetch(base + "/api/fragments/section/settings/security", { headers: authorized });
+    assert.equal(security.status, 200);
+    assert.match((await security.json()).data.html, /id="two-factor-card"/);
+    const profileSection = await fetch(base + "/api/fragments/section/settings/profile", { headers: authorized });
+    assert.equal(profileSection.status, 200);
+    assert.match((await profileSection.json()).data.html, /pages\.profile|Hồ sơ|Profile/);
+
     const rejected = await fetch(base + "/api/admin/configs", {
       method: "POST", headers: { cookie: authorized.cookie, "content-type": "application/json" },
       body: JSON.stringify({ key: "ci_flag", value: "enabled" })

@@ -141,6 +141,10 @@
     getData: (url) => request(url),
     postData: (url, body) => request(url, { method: "POST", body }),
     loadHtml: loadPage,
+    hydrateFragment: async target => {
+      await executePageScripts(target);
+      reinitializePageComponents();
+    },
     loadModal: async (type, action, data = {}) => {
       if (!type || !action) throw new Error("Modal type and action are required");
       const body = data && typeof data === "object" ? data : {};

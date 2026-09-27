@@ -140,7 +140,9 @@ test("profile no longer depends on removed legacy req/runtimeConfig globals", ()
   const profile = read("views/themes/default/account/content.ejs");
   assert.doesNotMatch(profile, /req\.action/);
   assert.doesNotMatch(profile, /runtimeConfig\.encryptedAesKey/);
-  assert.match(profile, /\/api\/fragments\/section\/settings\/profile/);
+  assert.match(profile, /\/api\/fragments\/section\/settings\//);
+  assert.match(profile, /data-account-tab="security"/);
+  assert.match(profile, /App\.hydrateFragment\(host\)/);
   assert.match(profile, /App\.request/);
 });
 

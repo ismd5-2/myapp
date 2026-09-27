@@ -1,33 +1,75 @@
-<div class="card mb-5 mb-xl-10">
-  <div class="card-body pt-9 pb-0">
-    <div class="d-flex flex-wrap flex-sm-nowrap align-items-center">
-      <div class="symbol symbol-100px me-7 mb-4">
-        <div class="symbol-label fs-1 fw-bold"><%=String(systemData.dataUser.name || systemData.dataUser.username || systemData.dataUser.email || "?").charAt(0).toUpperCase()%></div>
+<div data-account-tabs>
+  <div class="card mb-5 mb-xl-10">
+    <div class="card-body pt-9 pb-0">
+      <div class="d-flex flex-wrap flex-sm-nowrap align-items-center">
+        <div class="symbol symbol-100px me-7 mb-4">
+          <div class="symbol-label fs-1 fw-bold"><%=String(systemData.dataUser.name || systemData.dataUser.username || systemData.dataUser.email || "?").charAt(0).toUpperCase()%></div>
+        </div>
+        <div class="flex-grow-1">
+          <div class="fs-2 fw-bold text-gray-900"><%=systemData.dataUser.name || systemData.dataUser.username || systemData.dataUser.email%></div>
+          <div class="text-muted fw-semibold"><%=systemData.dataUser.email || t("common.not_available")%></div>
+        </div>
       </div>
-      <div class="flex-grow-1">
-        <div class="fs-2 fw-bold text-gray-900"><%=systemData.dataUser.name || systemData.dataUser.username || systemData.dataUser.email%></div>
-        <div class="text-muted fw-semibold"><%=systemData.dataUser.email || t("common.not_available")%></div>
-      </div>
+      <nav class="nav nav-stretch nav-line-tabs nav-line-tabs-2x border-transparent fs-5 fw-bold mt-5" role="tablist" aria-label="<%=t("pages.profile")%>">
+        <a class="nav-link text-active-primary py-5" href="/profile" role="tab" aria-controls="account-section" data-account-tab="profile"><%=t("pages.profile")%></a>
+        <a class="nav-link text-active-primary py-5" href="/profile?tab=security" role="tab" aria-controls="account-section" data-account-tab="security"><%=t("pages.security")%></a>
+      </nav>
     </div>
-    <ul class="nav nav-stretch nav-line-tabs nav-line-tabs-2x border-transparent fs-5 fw-bold mt-5">
-      <li class="nav-item"><a class="nav-link text-active-primary py-5 active" href="/profile"><%=t("pages.profile")%></a></li>
-      <li class="nav-item"><a class="nav-link text-active-primary py-5" href="/settings"><%=t("pages.security")%></a></li>
-    </ul>
   </div>
+  <div id="account-section" class="content-account" role="tabpanel" aria-live="polite"></div>
 </div>
-<div class="content-account"></div>
 <script>
 "use strict";
 (() => {
-  const host = document.querySelector(".content-account");
-  if (!host) return;
-  App.request("/api/fragments/section/settings/profile")
-    .then(result => {
+  const root = document.querySelector("[data-account-tabs]");
+  if (!root) return;
+  const host = root.querySelector(".content-account");
+  const tabs = Array.from(root.querySelectorAll("[data-account-tab]"));
+  let requestId = 0;
+  let currentTab = null;
+  const section = action => "/api/fragments/section/settings/" + action;
+
+  async function showTab(action, updateHistory = false) {
+    if (!["profile", "security"].includes(action)) action = "profile";
+    const id = ++requestId;
+    host.setAttribute("aria-busy", "true");
+    try {
+      const result = await App.request(section(action));
       const payload = result?.data || result;
-      if (!payload?.html) throw new Error("Invalid profile section response");
+      if (typeof payload?.html !== "string" || !payload.html.trim()) throw new Error("Invalid account section response");
+      if (id !== requestId || !root.isConnected) return;
       host.innerHTML = payload.html;
-      window.dispatchEvent(new CustomEvent("app:section-loaded", { detail: { type: "settings", action: "profile", container: host } }));
-    })
-    .catch(error => console.error("Unable to load profile section", error));
+      await App.hydrateFragment(host);
+      if (id !== requestId || !root.isConnected) return;
+      currentTab = action;
+      for (const tab of tabs) {
+        const selected = tab.dataset.accountTab === action;
+        tab.classList.toggle("active", selected);
+        tab.setAttribute("aria-selected", String(selected));
+      }
+      if (updateHistory) history.pushState({ url: action === "security" ? "/profile?tab=security" : "/profile" }, "", action === "security" ? "/profile?tab=security" : "/profile");
+      window.dispatchEvent(new CustomEvent("app:section-loaded", { detail: { type: "settings", action, container: host } }));
+    } catch (error) {
+      if (id !== requestId || !root.isConnected) return;
+      host.querySelector("[data-account-error]")?.remove();
+      const alert = document.createElement("div");
+      alert.className = "alert alert-danger";
+      alert.dataset.accountError = "true";
+      alert.textContent = error.message || <%-JSON.stringify(t("admin.request_failed"))%>;
+      host.prepend(alert);
+    } finally {
+      if (id === requestId && root.isConnected) host.removeAttribute("aria-busy");
+    }
+  }
+
+  for (const tab of tabs) {
+    tab.addEventListener("click", event => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (tab.dataset.accountTab === currentTab) return;
+      showTab(tab.dataset.accountTab, true);
+    });
+  }
+  showTab(new URLSearchParams(location.search).get("tab") === "security" ? "security" : "profile");
 })();
 </script>
