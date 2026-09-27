@@ -66,6 +66,7 @@ function has(lang, key) { return resolve(lang, key) !== undefined; }
 
 function translate(lang, key, vars = {}) {
   const value = resolve(lang, key);
+  vars = { appName: process.env.APP_NAME || "Application", ...vars };
   if (value === undefined) {
     if (process.env.NODE_ENV !== "production") logger.warn("i18n.missing_key", { key, lang: normalize(lang) });
     return String(key);
