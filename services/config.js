@@ -83,6 +83,32 @@ async function set(key, value, type = "string", description = "", isPublic = fal
   return config;
 }
 
+async function setMany(entries = []) {
+  const normalized = [];
+  for (const item of entries) {
+    const key = normalizeKey(item.key);
+    if (!key) throw new AppError(400, "config.key_required");
+    const type = item.type || "string";
+    normalized.push({
+      key,
+      value: normalizeValue(item.value, type),
+      type,
+      description: item.description || "",
+      public: Boolean(item.public)
+    });
+  }
+  if (!normalized.length) return [];
+  await Config.bulkWrite(normalized.map(item => ({
+    updateOne: {
+      filter: { key: item.key },
+      update: { $set: { value: item.value, type: item.type, description: item.description, public: item.public } },
+      upsert: true
+    }
+  })));
+  await refresh();
+  return Config.find({ key: { $in: normalized.map(item => item.key) } }).lean();
+}
+
 async function remove(key) {
   const result = await Config.deleteOne({ key: normalizeKey(key) });
   await refresh();
@@ -96,6 +122,7 @@ module.exports = {
   get,
   getPublic,
   set,
+  setMany,
   remove,
   normalizeValue
 };
