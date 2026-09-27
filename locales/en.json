@@ -117,7 +117,8 @@
     "register": "Register",
     "register_failed": "Registration failed",
     "confirm_password": "Confirm password",
-    "already_account": "Already have an account?"
+    "already_account": "Already have an account?",
+    "two_factor_or_recovery": "Enter a 6-digit Authenticator code or a recovery code."
   },
   "api_key": {
     "required": "API key is required",
@@ -255,7 +256,13 @@
     "setup_instruction": "Enter this secret in Google Authenticator, Microsoft Authenticator, or another compatible TOTP app:",
     "authenticator_uri": "Authenticator app URI",
     "six_digit_code": "6-digit code",
-    "confirm": "Confirm"
+    "confirm": "Confirm",
+    "setup_description": "Protect your account with an Authenticator app.",
+    "qr_alt": "2FA setup QR code",
+    "manual_secret": "Manual setup key",
+    "recovery_codes_title": "Recovery codes",
+    "recovery_codes_notice": "Save these codes somewhere safe now. Each code can be used once and they will not be shown again.",
+    "request_failed": "Unable to process the 2FA request."
   },
   "profile": {
     "username": "Username",

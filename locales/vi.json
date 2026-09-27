@@ -117,7 +117,8 @@
     "register": "Đăng ký",
     "register_failed": "Đăng ký thất bại",
     "confirm_password": "Xác nhận mật khẩu",
-    "already_account": "Đã có tài khoản?"
+    "already_account": "Đã có tài khoản?",
+    "two_factor_or_recovery": "Nhập mã 6 số từ Authenticator hoặc một mã khôi phục."
   },
   "api_key": {
     "required": "API key là bắt buộc",
@@ -255,7 +256,13 @@
     "setup_instruction": "Nhập secret này vào Google Authenticator, Microsoft Authenticator hoặc ứng dụng TOTP tương thích:",
     "authenticator_uri": "URI dành cho ứng dụng Authenticator",
     "six_digit_code": "Mã 6 chữ số",
-    "confirm": "Xác nhận"
+    "confirm": "Xác nhận",
+    "setup_description": "Bảo vệ tài khoản bằng ứng dụng Authenticator.",
+    "qr_alt": "Mã QR thiết lập 2FA",
+    "manual_secret": "Khóa thiết lập thủ công",
+    "recovery_codes_title": "Mã khôi phục",
+    "recovery_codes_notice": "Lưu các mã này ở nơi an toàn ngay bây giờ. Mỗi mã chỉ sử dụng được một lần và sẽ không được hiển thị lại.",
+    "request_failed": "Không thể xử lý yêu cầu 2FA."
   },
   "profile": {
     "username": "Tên đăng nhập",

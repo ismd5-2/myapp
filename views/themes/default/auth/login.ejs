@@ -127,6 +127,11 @@
 									<!--end::Link-->
 								</div>
 								<!--end::Wrapper-->
+								<div class="fv-row mb-8 d-none" data-2fa-login>
+                  <label class="form-label"><%=i18n.t('auth.two_factor_prompt')%></label>
+                  <input type="text" name="twoFactorCode" inputmode="numeric" autocomplete="one-time-code" class="form-control bg-transparent" />
+                  <div class="form-text"><%=i18n.t('auth.two_factor_or_recovery')%></div>
+                </div>
 								<!--begin::Submit button-->
 								<div class="d-grid mb-10">
 									<button type="submit" id="kt_sign_in_submit" class="btn btn-primary">

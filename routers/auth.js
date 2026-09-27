@@ -83,7 +83,7 @@ router.post("/login", authLimiter, async (req, res, next) => {
     if (user.settings?.f2a?.active) {
       return res.apiSuccess({
         requiresTwoFactor: true,
-        challenge: authService.createTwoFactorChallenge(user)
+        challenge: await authService.createTwoFactorChallenge(user)
       });
     }
 
@@ -219,15 +219,15 @@ router.post("/2fa/setup", middleware.auth, async (req, res, next) => {
 
 router.post("/2fa/confirm", middleware.auth, async (req, res, next) => {
   try {
-    const ok = await authService.confirmTwoFactorSetup(req.user._id, req.body.code);
-    if (!ok) return res.apiError(400, "auth.two_factor_invalid");
-    return res.apiSuccess(null, 200, "auth.two_factor_enabled");
+    const result = await authService.confirmTwoFactorSetup(req.user._id, req.body.code, req.authSessionId);
+    if (!result) return res.apiError(400, "auth.two_factor_invalid");
+    return res.apiSuccess(result, 200, "auth.two_factor_enabled");
   } catch (error) { return next(error); }
 });
 
 router.post("/2fa/disable", middleware.auth, async (req, res, next) => {
   try {
-    const ok = await authService.disableTwoFactor(req.user._id, req.body.code);
+    const ok = await authService.disableTwoFactor(req.user._id, req.body.code, req.authSessionId);
     if (!ok) return res.apiError(400, "auth.two_factor_invalid");
     return res.apiSuccess(null, 200, "auth.two_factor_disabled");
   } catch (error) { return next(error); }
