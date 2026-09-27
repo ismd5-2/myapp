@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches-ignore:
+      - main
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package.json
+      - run: npm install --ignore-scripts
+      - run: npm run check
+        env:
+          NODE_ENV: test
+          MONGO_URI: mongodb://mongodb:27017/app
+          JWT_SECRET: ci-only-long-random-secret-value-not-for-production
+          TOTP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+          APP_NAME: Test Application
+          APP_URL: http://localhost:3000
