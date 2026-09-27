@@ -90,7 +90,7 @@ test("Mongo-backed admin login, CSRF, config CRUD and logout", { skip: !isolated
       osVersion: "16",
       device: "Mobile",
       language: "vi-VN",
-      durationMs: 12000,
+      durationMs: 42000,
       lastActivityAt: new Date()
     });
 
