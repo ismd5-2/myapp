@@ -49,7 +49,6 @@ function bypass(req) {
   if (req.user?.role === "admin") return true;
   const path = requestPath(req);
   if (path === "/api/system/health" || path === "/api/system/ready") return true;
-  if (path.startsWith("/api/admin")) return true;
   return hasAdminLane(req) && isAdminAuthPath(req);
 }
 
