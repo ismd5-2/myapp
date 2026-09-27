@@ -311,5 +311,27 @@
     "javascript_required": "JavaScript is required to use this website",
     "loading": "Loading...",
     "feature_unavailable": "This feature is unavailable."
+  },
+  "setup": {
+    "title": "Application setup",
+    "description": "Set up {{appName}} for its first run.",
+    "app_name": "Application name",
+    "app_url": "Website URL",
+    "env_notice": "The application name and website URL are read from APP_NAME and APP_URL environment variables.",
+    "admin_account": "First administrator account",
+    "name": "Display name",
+    "username": "Username",
+    "email": "Email",
+    "password": "Password",
+    "password_hint": "Use at least 12 characters.",
+    "site_settings": "Website information",
+    "site_description": "Website description",
+    "site_keywords": "Website keywords",
+    "install": "Complete setup",
+    "failed": "Unable to complete setup.",
+    "required": "The application has not been set up yet.",
+    "already_completed": "The application has already been set up.",
+    "invalid_fields": "Invalid setup information.",
+    "completed": "Application setup completed."
   }
 }
