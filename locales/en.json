@@ -266,7 +266,9 @@
     "copy_recovery_codes": "Copy codes",
     "download_recovery_codes": "Download recovery codes",
     "recovery_codes_saved": "I've saved the codes",
-    "recovery_codes_copied": "Recovery codes copied."
+    "recovery_codes_copied": "Recovery codes copied.",
+    "download_seconds": "seconds",
+    "download_expired": "Download expired"
   },
   "profile": {
     "username": "Username",
