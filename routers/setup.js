@@ -1,6 +1,9 @@
 const express = require("express");
 const setup = require("../services/setup");
 const view = require("../services/view");
+const rateLimit = require("../middleware/rateLimit");
+
+const setupRateLimit = rateLimit({ windowMs: 15 * 60_000, max: 10, scope: "setup" });
 
 const router = express.Router();
 
@@ -16,7 +19,7 @@ router.get("/setup", async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
-router.post("/api/setup", async (req, res, next) => {
+router.post("/api/setup", setupRateLimit, async (req, res, next) => {
   try {
     const result = await setup.complete({
       name: req.body.name,
