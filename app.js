@@ -14,7 +14,7 @@ function createApp() {
   app.set("views", path.join(__dirname, "views"));
   app.set("trust proxy", 1);
 
-  app.use(express.json({ limit: process.env.JSON_BODY_LIMIT || "1mb" }));
+  app.use(express.json({ limit: process.env.JSON_BODY_LIMIT || "4mb" }));
   app.use(express.urlencoded({ extended: false, limit: process.env.FORM_BODY_LIMIT || "256kb" }));
   app.use(express.static(path.join(__dirname, "public")));
   app.use(cookieParser());
