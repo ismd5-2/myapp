@@ -88,11 +88,17 @@ test("website settings tabs keep save actions and result alerts local to each ta
   const admin = read("public/js/admin.js");
 
   for (const tab of ["basic", "announcement", "css", "js"]) {
-    assert.match(admin, new RegExp('data\\.siteSettingsTab|siteSettingsTab|"'+tab+'"'));
-    assert.match(admin, new RegExp('siteSettingsAlert = "' + tab + '"|dataset\\.siteSettingsAlert = "' + tab + '"'));
-    assert.match(admin, new RegExp('siteSettingsSave = "' + tab + '"|dataset\\.siteSettingsSave = "' + tab + '"'));
+    assert.match(admin, new RegExp('addTab\\("' + tab + '"'));
   }
 
+  assert.match(admin, /basicAlert\.dataset\.siteSettingsAlert = "basic"/);
+  assert.match(admin, /saveBasic\.dataset\.siteSettingsSave = "basic"/);
+  assert.match(admin, /announcementAlert\.dataset\.siteSettingsAlert = "announcement"/);
+  assert.match(admin, /saveAnnouncement\.dataset\.siteSettingsSave = "announcement"/);
+  assert.match(admin, /codeAlert\.dataset\.siteSettingsAlert = type/);
+  assert.match(admin, /saveCode\.dataset\.siteSettingsSave = type/);
+  assert.match(admin, /buildCodePane\("css", cssPane\)/);
+  assert.match(admin, /buildCodePane\("js", jsPane\)/);
   assert.match(admin, /showLocal\(basicAlert/);
   assert.match(admin, /showLocal\(announcementAlert/);
   assert.match(admin, /showLocal\(codeAlert/);
