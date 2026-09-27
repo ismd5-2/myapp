@@ -38,3 +38,10 @@ jobs:
           echo '\`\`\`text' >> "$GITHUB_STEP_SUMMARY"
           cat check.log >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
           echo '\`\`\`' >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload check output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: check-output
+          path: check.log
+          if-no-files-found: ignore
