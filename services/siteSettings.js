@@ -1,0 +1,94 @@
+const fs = require("fs/promises");
+const path = require("path");
+const config = require("./config");
+const AppError = require("./appError");
+
+const THEMES = ["light", "dark", "system"];
+const LANGUAGES = ["vi", "en"];
+
+function value(key, fallback) {
+  return config.get(key, fallback);
+}
+
+function normalizeTheme(input) {
+  const theme = String(input || "").trim().toLowerCase();
+  return THEMES.includes(theme) ? theme : "system";
+}
+
+function normalizeLanguage(input) {
+  const lang = String(input || "").trim().toLowerCase();
+  return LANGUAGES.includes(lang) ? lang : "vi";
+}
+
+function get() {
+  const appName = String(value("app_name", process.env.APP_NAME || "Application") || "").trim() || "Application";
+  return {
+    appName,
+    description: String(value("siteDescription", value("site_description", appName)) || ""),
+    logo: String(value("site_logo", "/media/logos/logo-2.svg") || "/media/logos/logo-2.svg"),
+    theme: normalizeTheme(value("site_theme", "system")),
+    language: normalizeLanguage(value("site_language", "vi")),
+    maintenance: value("maintenance", false) === true
+  };
+}
+
+async function update(input = {}) {
+  const appName = String(input.appName || "").trim();
+  if (!appName || appName.length > 120) throw new AppError(400, "admin.site_settings_invalid");
+
+  const description = String(input.description || "").trim();
+  if (description.length > 500) throw new AppError(400, "admin.site_settings_invalid");
+
+  const theme = normalizeTheme(input.theme);
+  const language = normalizeLanguage(input.language);
+  const maintenance = input.maintenance === true;
+
+  await config.setMany([
+    { key: "app_name", value: appName, type: "string", description: "Application display name" },
+    { key: "site_title", value: appName, type: "string", description: "Site title" },
+    { key: "siteDescription", value: description, type: "string", description: "Site description" },
+    { key: "site_theme", value: theme, type: "string", description: "Default site theme" },
+    { key: "site_language", value: language, type: "string", description: "Default site language" },
+    { key: "maintenance", value: maintenance, type: "boolean", description: "Maintenance mode" }
+  ]);
+
+  return get();
+}
+
+function imageExtension(buffer, mime) {
+  if (mime === "image/svg+xml" && buffer.subarray(0, 512).toString("utf8").includes("<svg")) return "svg";
+  if (mime === "image/jpeg" && buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return "jpg";
+  if (mime === "image/png" && buffer.length >= 8 && buffer.subarray(0, 8).equals(Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]))) return "png";
+  if (mime === "image/webp" && buffer.length >= 12 && buffer.subarray(0, 4).toString("ascii") === "RIFF" && buffer.subarray(8, 12).toString("ascii") === "WEBP") return "webp";
+  return null;
+}
+
+async function updateLogo(dataUrl) {
+  const match = /^data:(image\/(?:svg\+xml|jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl || ""));
+  if (!match) throw new AppError(400, "admin.site_logo_invalid");
+  const buffer = Buffer.from(match[2], "base64");
+  if (!buffer.length || buffer.length > 2 * 1024 * 1024) throw new AppError(400, "admin.site_logo_too_large");
+  const extension = imageExtension(buffer, match[1]);
+  if (!extension) throw new AppError(400, "admin.site_logo_invalid");
+
+  const directory = path.join(__dirname, "..", "public", "uploads", "site");
+  await fs.mkdir(directory, { recursive: true });
+  const filename = "logo-" + Date.now() + "." + extension;
+  const target = path.join(directory, filename);
+  await fs.writeFile(target, buffer);
+
+  const oldLogo = String(config.get("site_logo", "") || "");
+  try {
+    await config.set("site_logo", "/uploads/site/" + filename, "string", "Site logo", true);
+  } catch (error) {
+    await fs.rm(target, { force: true }).catch(() => {});
+    throw error;
+  }
+
+  if (oldLogo.startsWith("/uploads/site/")) {
+    await fs.rm(path.join(directory, path.basename(oldLogo)), { force: true }).catch(() => {});
+  }
+  return get();
+}
+
+module.exports = { THEMES, LANGUAGES, get, update, updateLogo, normalizeTheme, normalizeLanguage };
