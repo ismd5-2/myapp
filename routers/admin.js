@@ -109,7 +109,7 @@ router.post("/cron/preview", (req, res) => {
 router.post("/cron", async (req, res) => {
   const name = validation.text(req.body.name, { min: 1, max: 120 });
   const task = req.body.task || "backup";
-  if (!name || !["backup", "http"].includes(task)) throw new AppError(400, "errors.validation");
+  if (!name || !["backup", "http", "tmproxy"].includes(task)) throw new AppError(400, "errors.validation");
   const schedule = cronSchedule.normalizeSchedule(req.body.schedule || { type: "daily", time: "03:00" });
   const request = task === "http" ? cronHttp.normalizeRequest(req.body.request) : undefined;
   const job = new CronJob({ name, task, enabled: req.body.enabled !== false, schedule, request });
@@ -130,7 +130,7 @@ router.patch("/cron/:id", async (req, res) => {
     job.name = name;
   }
   if (req.body.task !== undefined) {
-    if (!["backup", "http"].includes(req.body.task)) throw new AppError(400, "errors.validation");
+    if (!["backup", "http", "tmproxy"].includes(req.body.task)) throw new AppError(400, "errors.validation");
     job.task = req.body.task;
   }
   if (req.body.enabled !== undefined) job.enabled = req.body.enabled === true;
@@ -139,7 +139,7 @@ router.patch("/cron/:id", async (req, res) => {
   }
   if (job.task === "http") {
     job.request = cronHttp.normalizeRequest(req.body.request !== undefined ? req.body.request : job.toObject().request);
-  } else if (req.body.task === "backup") job.request = undefined;
+  } else if (req.body.task === "backup" || req.body.task === "tmproxy") job.request = undefined;
   job.nextRunAt = job.enabled ? cronSchedule.nextRun(job) : null;
   if (job.enabled && !job.nextRunAt) throw new AppError(400, "errors.validation");
   await job.save();

@@ -189,6 +189,18 @@ test("Mongo-backed admin login, CSRF, config CRUD and logout", { skip: !isolated
     assert.equal(cronRemoved.status, 200);
     assert.equal(await CronRun.countDocuments({ job: cronId }), 0);
 
+    const tmproxyCron = await fetch(base + "/api/admin/cron", {
+      method: "POST", headers: authorized,
+      body: JSON.stringify({ name: "CI TMProxy refresh", task: "tmproxy", enabled: false,
+        schedule: { type: "interval", intervalMinutes: 60 } })
+    });
+    assert.equal(tmproxyCron.status, 201);
+    const tmproxyJob = (await tmproxyCron.json()).data;
+    assert.equal(tmproxyJob.task, "tmproxy");
+    assert.equal(tmproxyJob.enabled, false);
+    const tmproxyRemoved = await fetch(base + "/api/admin/cron/" + tmproxyJob._id, { method: "DELETE", headers: authorized });
+    assert.equal(tmproxyRemoved.status, 200);
+
     const logout = await fetch(base + "/api/auth/logout", { method: "POST", headers: authorized });
     assert.equal(logout.status, 200);
     const denied = await fetch(base + "/api/admin", { headers: authorized });

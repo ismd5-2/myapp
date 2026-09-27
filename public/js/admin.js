@@ -184,8 +184,12 @@
         if (hint) wrap.append(node("div", hint, "form-text")); parent.append(wrap); return el;
       }
       const name = control(column(), words.name, input(), label("Tên dễ nhận biết trong danh sách", "A recognizable name")); name.required = true; name.maxLength = 120;
-      const task = select(["http", "backup"], "http");
-      for (const opt of task.options) opt.textContent = opt.value === "http" ? label("Gọi HTTPS", "HTTPS request") : label("Sao lưu dữ liệu", "Database backup");
+      const task = select(["http", "backup", "tmproxy"], "http");
+      for (const opt of task.options) opt.textContent = ({
+        http: label("Gọi HTTPS", "HTTPS request"),
+        backup: label("Sao lưu dữ liệu", "Database backup"),
+        tmproxy: label("Làm mới TMProxy", "Refresh TMProxy")
+      })[opt.value];
       control(column(), label("Loại tác vụ", "Job type"), task);
       const httpSection = node("div", "", "card bg-light-primary border-0 my-7");
       const httpBody = node("div", "", "card-body p-5"); httpSection.append(httpBody); form.append(httpSection);
@@ -358,7 +362,9 @@
       const items = await request("/api/admin/cron");
       for (const job of items) {
         const row = node("tr"); const info = node("div");
-        info.append(node("div", job.name, "fw-bold text-gray-900"), node("span", job.task === "http" ? "HTTPS · " + (job.request?.method || "GET") : label("Sao lưu dữ liệu", "Backup"), "badge badge-light-primary mt-1"));
+        const taskLabel = job.task === "http" ? "HTTPS · " + (job.request?.method || "GET") :
+          job.task === "tmproxy" ? label("Làm mới TMProxy", "TMProxy refresh") : label("Sao lưu dữ liệu", "Backup");
+        info.append(node("div", job.name, "fw-bold text-gray-900"), node("span", taskLabel, "badge badge-light-primary mt-1"));
         cell(row, info);
         const scheduleName = ({ interval: label("Mỗi", "Every") + " " + job.schedule?.intervalMinutes + " " + label("phút", "min"), daily: label("Hằng ngày", "Daily"), weekly: label("Hằng tuần", "Weekly"), monthly: label("Hằng tháng", "Monthly") })[job.schedule?.type] || "";
         const scheduleInfo = node("div"); scheduleInfo.append(node("div", scheduleName, "fw-semibold"), node("small", job.schedule?.type === "interval" ? "" : (job.schedule?.time || "") + " · " + (job.schedule?.timezone || "UTC"), "text-muted")); cell(row, scheduleInfo);
