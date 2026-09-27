@@ -83,7 +83,7 @@ router.post("/login", authLimiter, async (req, res, next) => {
     if (user.settings?.f2a?.active) {
       return res.apiSuccess({
         requiresTwoFactor: true,
-        challenge: authService.createTwoFactorChallenge(user)
+        challenge: await authService.createTwoFactorChallenge(user)
       });
     }
 
