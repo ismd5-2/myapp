@@ -71,7 +71,8 @@ const PAGE_MAP = {
   admin: "users/content",
   "404": "error/404",
   "500": "error/500",
-  maintenance: "error/maintenance"
+  maintenance: "error/maintenance",
+  setup: "setup/content"
 };
 const AUTH_MAP = {
   login: "auth/login",
