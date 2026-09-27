@@ -1,0 +1,65 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const root = path.resolve(__dirname, "../..");
+const read = file => fs.readFileSync(path.join(root, file), "utf8");
+const analytics = require("../../services/analytics");
+const analyticsMiddleware = require("../../middleware/analytics");
+
+test("analytics tracks frontend pages but excludes APIs and admin traffic", () => {
+  const request = (path, user = null) => ({ method: "GET", path, user });
+  assert.equal(analyticsMiddleware.shouldTrack(request("/")), true);
+  assert.equal(analyticsMiddleware.shouldTrack(request("/profile")), true);
+  assert.equal(analyticsMiddleware.shouldTrack(request("/auth/login")), true);
+  assert.equal(analyticsMiddleware.shouldTrack(request("/api/system/health")), false);
+  assert.equal(analyticsMiddleware.shouldTrack(request("/admin")), false);
+  assert.equal(analyticsMiddleware.shouldTrack(request("/", { role: "admin" })), false);
+});
+
+test("analytics client metadata is bounded and normalized", () => {
+  const value = analytics.normalizeClient({
+    screenWidth: 1080,
+    screenHeight: 2400,
+    viewportWidth: 412,
+    viewportHeight: 915,
+    pixelRatio: 2.625,
+    timezone: "Asia/Ho_Chi_Minh",
+    hardwareConcurrency: 8,
+    deviceMemory: 8,
+    connection: { effectiveType: "4g", downlink: 10, rtt: 50, saveData: false }
+  });
+  assert.equal(value.viewportWidth, 412);
+  assert.equal(value.timezone, "Asia/Ho_Chi_Minh");
+  assert.equal(value.connection.effectiveType, "4g");
+});
+
+test("presence counts unique visitors and removes disconnected sockets", () => {
+  analytics.connectPresence({ socketId: "socket-1", visitorId: "visitor-1", ip: "127.0.0.1" });
+  analytics.connectPresence({ socketId: "socket-2", visitorId: "visitor-1", ip: "127.0.0.1" });
+  analytics.touchPresence({ socketId: "socket-1", visitorId: "visitor-1", path: "/profile", client: { platform: "Android" } });
+  let snapshot = analytics.onlineSnapshot();
+  assert.equal(snapshot.visitors, 1);
+  assert.equal(snapshot.connections, 2);
+  assert.equal(snapshot.items[0].path, "/profile");
+  assert.equal(snapshot.items[0].ip, "127.0.0.1");
+  analytics.disconnectPresence({ socketId: "socket-1", visitorId: "visitor-1" });
+  analytics.disconnectPresence({ socketId: "socket-2", visitorId: "visitor-1" });
+  snapshot = analytics.onlineSnapshot();
+  assert.equal(snapshot.visitors, 0);
+});
+
+test("Socket.IO and browser runtime wire realtime analytics without exposing admin room to guests", () => {
+  const realtime = read("services/realtime.js");
+  const scripts = read("public/js/scripts.js");
+  const admin = read("public/js/admin.js");
+  assert.match(realtime, /private-admins/);
+  assert.match(realtime, /analytics:heartbeat/);
+  assert.match(realtime, /analytics:online/);
+  assert.match(realtime, /role === "admin"/);
+  assert.match(scripts, /setInterval\(\(\) => \{\s*socket\.emit\("analytics:heartbeat"/);
+  assert.match(scripts, /setAnalyticsVisitId/);
+  assert.match(admin, /addEventListener\("analytics:online"/);
+  assert.match(admin, /URL được truy cập nhiều nhất|Top pages/);
+});
