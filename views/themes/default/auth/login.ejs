@@ -14,6 +14,14 @@
 		<meta property="og:url" content="<%=systemData.dynamicConfig.site_url%>" />
 		<meta property="og:site_name" content="<%=systemData.dynamicConfig.site_name%>" />
 		<meta name="csrf-token" content="<%=csrfToken%>">
+		<script>
+			(() => {
+				const configured = <%-JSON.stringify(systemData.dynamicConfig.site_theme || "system")%>;
+				let mode = localStorage.getItem("data-bs-theme") || configured;
+				if (mode === "system") mode = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+				document.documentElement.setAttribute("data-bs-theme", mode);
+			})();
+		</script>
 		<link rel="canonical" href="<%=systemData.dynamicConfig.site_canonical%>" />
 		<link rel="shortcut icon" href="<%=systemData.dynamicConfig.site_shortcut_icon%>" />
 		<!--begin::Fonts-->
