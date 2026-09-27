@@ -203,6 +203,7 @@
 })();
 
 const SITE_ANNOUNCEMENT_STORAGE = "site_announcement_snooze";
+let siteAnnouncementShownVersion = 0;
 
 function siteAnnouncementSuppressed(version) {
   try {
@@ -215,12 +216,16 @@ function siteAnnouncementSuppressed(version) {
 
 async function showSiteAnnouncement() {
   const announcement = typeof config !== "undefined" ? config?.site?.announcement : null;
-  if (!announcement?.enabled || siteAnnouncementSuppressed(announcement.version)) return;
+  const version = Number(announcement?.version || 0);
+  if (!announcement?.enabled || !version || siteAnnouncementSuppressed(version)) return;
+  if (siteAnnouncementShownVersion === version) return;
   if (location.pathname.startsWith("/admin") || location.pathname.startsWith("/auth/")) return;
   if (!window.App?.loadModal) return;
+  siteAnnouncementShownVersion = version;
   try {
     await App.loadModal("site", "announcement");
   } catch (error) {
+    siteAnnouncementShownVersion = 0;
     console.error("Unable to load site announcement", error);
   }
 }
@@ -248,6 +253,7 @@ if (document.readyState === "loading") {
 } else {
   window.setTimeout(showSiteAnnouncement, 0);
 }
+window.addEventListener("app:page-loaded", showSiteAnnouncement);
 
 // Legacy .load-modal trigger -> current fragment modal API.
 function parseLegacyModalData(value) {
