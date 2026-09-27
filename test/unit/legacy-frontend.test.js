@@ -111,3 +111,14 @@ test("modal service exposes request data and generated id to legacy EJS", () => 
   const fragments = read("services/fragments.js");
   assert.match(fragments, /modalData: \{ \.\.\.\(req\.body \|\| \{\}\), id \}/);
 });
+
+
+test("AJAX page navigation hydrates fragment scripts and reinitializes Metronic", () => {
+  const script = read("public/js/scripts.js");
+  assert.match(script, /executePageScripts/);
+  assert.match(script, /await hydratePage\(target, url\)/);
+  assert.match(script, /GLOBAL_SCRIPT_PATHS/);
+  assert.match(script, /KTComponents\?\.init/);
+  assert.match(script, /KTMenu\?\.createInstances/);
+  assert.match(script, /app:page-loaded/);
+});
