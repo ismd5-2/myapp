@@ -74,7 +74,7 @@ next();
 },
 page(
 "login",
-req => `${req.t("pages.login_title")} - QuangIT`,
+req => `${req.t("pages.login_title")} - ${process.env.APP_NAME || "Application"}`,
 {
 redirect: (
 req
@@ -112,7 +112,7 @@ req
 router.get(
   "/auth/register",
   (req, res, next) => req.user ? res.redirect("/") : next(),
-  page("register", req => `${req.t("pages.register_title")} - QuangIT`)
+  page("register", req => `${req.t("pages.register_title")} - ${process.env.APP_NAME || "Application"}`)
 );
 
 // ================================
@@ -122,20 +122,20 @@ router.get(
 router.get(
   "/auth/forgot-password",
   (req, res, next) => req.user ? res.redirect("/") : next(),
-  page("forgot-password", req => `${req.t("pages.forgot_title")} - QuangIT`)
+  page("forgot-password", req => `${req.t("pages.forgot_title")} - ${process.env.APP_NAME || "Application"}`)
 );
 
 router.get(
   "/auth/reset-password",
   (req, res, next) => req.user ? res.redirect("/") : next(),
-  page("reset-password", req => `${req.t("pages.reset_title")} - QuangIT`, {
+  page("reset-password", req => `${req.t("pages.reset_title")} - ${process.env.APP_NAME || "Application"}`, {
     token: req => typeof req.query.token === "string" ? req.query.token : ""
   })
 );
 
 router.get(
   "/auth/verify-email",
-  page("verify-email", req => `${req.t("pages.verify_email")} - QuangIT`, {
+  page("verify-email", req => `${req.t("pages.verify_email")} - ${process.env.APP_NAME || "Application"}`, {
     token: req => typeof req.query.token === "string" ? req.query.token : ""
   })
 );
@@ -166,7 +166,7 @@ router.get(
 middleware.pageAuth,
 page(
 "profile",
-req => `${req.t("pages.profile_title")} - QuangIT`
+req => `${req.t("pages.profile_title")} - ${process.env.APP_NAME || "Application"}`
 )
 );
 
@@ -179,7 +179,7 @@ router.get(
 middleware.pageAuth,
 page(
 "settings",
-req => `${req.t("pages.settings_title")} - QuangIT`
+req => `${req.t("pages.settings_title")} - ${process.env.APP_NAME || "Application"}`
 )
 );
 
@@ -191,7 +191,7 @@ router.get(
   "/admin",
   middleware.pageAuth,
   middleware.admin,
-  page("admin", req => `${req.t("pages.admin_title")} - QuangIT`)
+  page("admin", req => `${req.t("pages.admin_title")} - ${process.env.APP_NAME || "Application"}`)
 );
 
 module.exports =
