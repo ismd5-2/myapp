@@ -10,7 +10,7 @@ const authTokenSchema = new mongoose.Schema(
     },
     type: {
       type: String,
-      enum: ["email_verify", "password_reset"],
+      enum: ["email_verify", "password_reset", "2fa_challenge"],
       required: true,
       index: true
     },
