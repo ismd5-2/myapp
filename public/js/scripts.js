@@ -213,6 +213,17 @@ document.addEventListener("click", async (event) => {
   }
 });
 
+function safeAuthRedirect(value) {
+  if (typeof value !== "string" || !value.startsWith("/") ||
+      value.startsWith("//") || /[\\\x00-\x1f\x7f]/.test(value)) return "/";
+  try {
+    const url = new URL(value, location.origin);
+    return url.origin === location.origin ? url.pathname + url.search + url.hash : "/";
+  } catch {
+    return "/";
+  }
+}
+
 document.addEventListener("submit", async (event) => {
   const form = event.target;
   if (!(form instanceof HTMLFormElement)) return;
@@ -239,18 +250,18 @@ document.addEventListener("submit", async (event) => {
         if (!challenge) { location.href = "/auth/login"; return; }
         await App.request("/api/auth/login/2fa", { method: "POST", body: { challenge, code: data.twoFactorCode } });
         sessionStorage.removeItem("auth_2fa_challenge");
-        location.href = sessionStorage.getItem("auth_2fa_redirect") || "/";
+        location.href = safeAuthRedirect(sessionStorage.getItem("auth_2fa_redirect"));
         sessionStorage.removeItem("auth_2fa_redirect");
         return;
       }
       const result = await App.request("/api/auth/login", { method: "POST", body: { identifier: data.username, password: data.password } });
       if (result?.data?.requiresTwoFactor) {
         sessionStorage.setItem("auth_2fa_challenge", result.data.challenge);
-        sessionStorage.setItem("auth_2fa_redirect", new URLSearchParams(location.search).get("redirect") || "/");
+        sessionStorage.setItem("auth_2fa_redirect", safeAuthRedirect(new URLSearchParams(location.search).get("redirect")));
         location.href = "/auth/login?2fa=1";
         return;
       }
-      location.href = new URLSearchParams(location.search).get("redirect") || "/";
+      location.href = safeAuthRedirect(new URLSearchParams(location.search).get("redirect"));
     } else if (isRegister) {
       await App.request("/api/auth/register", { method: "POST", body: { name: data.username, username: data.username, email: data.email, password: data.password, confirmPassword: data["confirm-password"] } });
       location.href = "/auth/login";
