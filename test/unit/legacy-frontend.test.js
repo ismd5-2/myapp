@@ -21,3 +21,22 @@ test("active legacy shell contains no banking or obsolete crypto references", ()
 test("legacy UI asset bundles are shipped",()=>{
   for(const p of ["public/plugins/global/plugins.bundle.css","public/plugins/global/plugins.bundle.js","public/css/style.bundle.css","public/css/custom.css"]) assert.equal(fs.existsSync(path.join(root,p)),true,p);
 });
+
+
+test("legacy language control matches the backend GET compatibility route", () => {
+  const script = read("public/js/scripts.js");
+  const pages = read("routers/pages.js");
+  assert.match(script, /\/change-language\?lang=\$\{encodeURIComponent\(lang\)\}/);
+  assert.match(pages, /router\.get\("\/change-language"/);
+  assert.doesNotMatch(script, /request\("\/change-language",\s*\{\s*method:\s*"POST"/);
+});
+
+test("legacy 404 is a standalone document and error handler renders it directly", () => {
+  const errorView = read("views/themes/default/error/404.ejs");
+  const handler = read("middleware/errorHandler.js");
+  assert.match(errorView, /<!DOCTYPE html>/i);
+  assert.match(errorView, /pages\.error_404_title/);
+  assert.match(errorView, /pages\.error_404_description/);
+  assert.match(handler, /await renderPage\(pageName, data\)/);
+  assert.doesNotMatch(handler, /renderPageFull/);
+});

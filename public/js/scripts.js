@@ -24,8 +24,8 @@
     return parse(await fetch(url, { ...options, method, headers, body, credentials: "same-origin" }));
   }
   async function changeLanguage(lang) {
-    await request("/change-language", { method: "POST", body: { lang } });
-    location.reload();
+    const target = `/change-language?lang=${encodeURIComponent(lang)}`;
+    location.assign(target);
   }
   async function loadPage(url, push = true) {
     const response = await fetch(url, { headers: { "X-Requested-Page": "ajax" }, credentials: "same-origin" });
