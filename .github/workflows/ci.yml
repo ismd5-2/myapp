@@ -18,7 +18,12 @@ jobs:
           cache: npm
           cache-dependency-path: package.json
       - run: npm install --ignore-scripts
-      - run: npm run check
+      - name: Run checks
+        id: project-check
+        shell: bash
+        run: |
+          set -o pipefail
+          npm run check 2>&1 | tee check.log
         env:
           NODE_ENV: test
           MONGO_URI: mongodb://mongodb:27017/app
@@ -26,3 +31,4 @@ jobs:
           TOTP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
           APP_NAME: Test Application
           APP_URL: http://localhost:3000
+      - name: Publish check output\n        if: always()\n        run: |\n          echo "## npm run check" >> "$GITHUB_STEP_SUMMARY"\n          echo '```text' >> "$GITHUB_STEP_SUMMARY"\n          cat check.log >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true\n          echo '```' >> "$GITHUB_STEP_SUMMARY"\n
