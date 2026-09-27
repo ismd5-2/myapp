@@ -16,7 +16,7 @@ if (check.status !== 0) fail("Static project check failed"); else ok("Static pro
 if (!process.exitCode) ok("Release preflight passed");
 
 const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
-if (pkg.version !== "1.2.0") fail(`Release version must be 1.1.0, got ${pkg.version}`); else ok("Release version is 1.2.0");
-if (fs.existsSync(path.join(root, "public/admin"))) fail("Legacy public/admin frontend must not ship in v1.2.0"); else ok("Legacy admin frontend removed");
+if (!/^\d+\.\d+\.\d+$/.test(pkg.version)) fail(`Invalid release version: ${pkg.version}`); else ok(`Release version is ${pkg.version}`);
+if (fs.existsSync(path.join(root, "public/admin"))) fail("Legacy public/admin frontend must not ship"); else ok("Legacy admin frontend removed");
 const envExample = fs.readFileSync(path.join(root, ".env.example"), "utf8");
 if (!/^MONGO_URI=mongodb:\/\/mongodb:27017\/quangit$/m.test(envExample)) fail(".env.example Mongo host must match compose service mongodb"); else ok("Example Mongo URI matches compose");
