@@ -1,22 +1,91 @@
-<div class="card mb-5 mb-xl-10">
+<div class="card mb-5 mb-xl-10" id="two-factor-card" data-active="<%=systemData.dataUser.settings?.f2a?.active ? "1" : "0"%>">
   <div class="card-header border-0 pt-5">
-    <div class="card-title">
-      <div>
-        <h3 class="fw-bold m-0"><%=t("security.title")%></h3>
-        <div class="text-muted fw-semibold fs-7 mt-1"><%=t("security.description")%></div>
-      </div>
-    </div>
+    <div class="card-title"><div>
+      <h3 class="fw-bold m-0"><%=t("security.title")%></h3>
+      <div class="text-muted fw-semibold fs-7 mt-1"><%=t("security.description")%></div>
+    </div></div>
   </div>
   <div class="card-body pt-3">
-    <div class="row mb-6">
-      <div class="col-lg-4 fw-semibold text-muted"><%=t("profile.username")%></div>
-      <div class="col-lg-8 fw-bold"><%=systemData.dataUser.username || t("common.not_available")%></div>
-    </div>
-    <div class="row mb-6">
-      <div class="col-lg-4 fw-semibold text-muted"><%=t("profile.email")%></div>
-      <div class="col-lg-8 fw-bold"><%=systemData.dataUser.email || t("common.not_available")%></div>
-    </div>
-    <div class="separator separator-dashed my-6"></div>
-    <a href="/profile" class="btn btn-light-primary"><%=t("pages.profile")%></a>
+    <div class="alert alert-danger d-none" data-2fa-error></div>
+
+    <% if (systemData.dataUser.settings?.f2a?.active) { %>
+      <div class="alert alert-success"><%=t("security.two_factor_on")%></div>
+      <div class="mb-4">
+        <label class="form-label"><%=t("security.current_code")%></label>
+        <input class="form-control" inputmode="numeric" autocomplete="one-time-code" data-2fa-disable-code>
+      </div>
+      <button class="btn btn-danger" type="button" data-2fa-disable><%=t("security.disable_2fa")%></button>
+    <% } else { %>
+      <p class="text-muted"><%=t("security.setup_description")%></p>
+      <button class="btn btn-primary" type="button" data-2fa-setup><%=t("security.setup_2fa")%></button>
+
+      <div class="d-none mt-6" data-2fa-setup-panel>
+        <p><%=t("security.setup_instruction")%></p>
+        <img class="mw-200px mb-4" alt="<%=t("security.qr_alt")%>" data-2fa-qr>
+        <div class="mb-4">
+          <label class="form-label"><%=t("security.manual_secret")%></label>
+          <input class="form-control font-monospace" readonly data-2fa-secret>
+        </div>
+        <div class="mb-4">
+          <label class="form-label"><%=t("security.six_digit_code")%></label>
+          <input class="form-control" inputmode="numeric" autocomplete="one-time-code" data-2fa-confirm-code>
+        </div>
+        <button class="btn btn-success" type="button" data-2fa-confirm><%=t("security.confirm")%></button>
+      </div>
+
+      <div class="alert alert-warning d-none mt-6" data-2fa-recovery>
+        <strong><%=t("security.recovery_codes_title")%></strong>
+        <p class="mb-2"><%=t("security.recovery_codes_notice")%></p>
+        <pre class="mb-0 user-select-all" data-2fa-recovery-codes></pre>
+      </div>
+    <% } %>
   </div>
 </div>
+
+<script>
+(() => {
+  const card = document.querySelector("#two-factor-card");
+  if (!card || card.dataset.bound === "1") return;
+  card.dataset.bound = "1";
+  const errorBox = card.querySelector("[data-2fa-error]");
+  const showError = error => {
+    if (!errorBox) return;
+    errorBox.textContent = error?.message || <%-JSON.stringify(t("security.request_failed"))%>;
+    errorBox.classList.remove("d-none");
+  };
+  card.querySelector("[data-2fa-setup]")?.addEventListener("click", async event => {
+    event.currentTarget.disabled = true;
+    try {
+      const response = await App.request("/api/auth/2fa/setup", { method: "POST" });
+      const data = response?.data || response;
+      card.querySelector("[data-2fa-secret]").value = data.secret || "";
+      const qr = card.querySelector("[data-2fa-qr]");
+      if (data.qrCode) qr.src = data.qrCode; else qr.classList.add("d-none");
+      card.querySelector("[data-2fa-setup-panel]").classList.remove("d-none");
+    } catch (error) { showError(error); }
+    finally { event.currentTarget.disabled = false; }
+  });
+  card.querySelector("[data-2fa-confirm]")?.addEventListener("click", async event => {
+    event.currentTarget.disabled = true;
+    try {
+      const code = card.querySelector("[data-2fa-confirm-code]").value.trim();
+      const response = await App.request("/api/auth/2fa/confirm", { method: "POST", body: { code } });
+      const data = response?.data || response;
+      const recovery = card.querySelector("[data-2fa-recovery]");
+      card.querySelector("[data-2fa-recovery-codes]").textContent = (data.recoveryCodes || []).join("\n");
+      recovery.classList.remove("d-none");
+      card.querySelector("[data-2fa-setup-panel]").classList.add("d-none");
+      card.querySelector("[data-2fa-setup]").classList.add("d-none");
+    } catch (error) { showError(error); }
+    finally { event.currentTarget.disabled = false; }
+  });
+  card.querySelector("[data-2fa-disable]")?.addEventListener("click", async event => {
+    event.currentTarget.disabled = true;
+    try {
+      const code = card.querySelector("[data-2fa-disable-code]").value.trim();
+      await App.request("/api/auth/2fa/disable", { method: "POST", body: { code } });
+      location.reload();
+    } catch (error) { showError(error); event.currentTarget.disabled = false; }
+  });
+})();
+</script>
