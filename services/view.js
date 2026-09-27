@@ -22,16 +22,16 @@ function siteConfig() {
   const url = c.site_url || process.env.APP_URL || "";
   return {
     site_url: url === "/" ? "" : String(url).replace(/\/$/, ""),
-    site_name: c.site_name || c.name_app || "QuangIT",
-    site_title: c.site_title || c.site_name || c.name_app || "QuangIT",
-    site_description: c.site_description || "QuangIT",
-    site_keywords: c.site_keywords || "QuangIT",
+    site_name: String(process.env.APP_NAME || "Application").trim(),
+    site_title: c.site_title || String(process.env.APP_NAME || "Application").trim(),
+    site_description: c.site_description || String(process.env.APP_NAME || "Application").trim(),
+    site_keywords: c.site_keywords || String(process.env.APP_NAME || "Application").trim(),
     site_logo: c.site_logo || "/media/logos/logo-2.svg",
     site_shortcut_icon: c.site_shortcut_icon || "/media/logos/favicon.ico",
     site_canonical: c.site_canonical || url || "/",
     site_font: c.site_font || "https://fonts.googleapis.com/css?family=Inter:300,400,500,600,700",
     site_og_locale: c.site_og_locale || "vi_VN",
-    site_copyright: c.site_copyright || "QuangIT"
+    site_copyright: c.site_copyright || String(process.env.APP_NAME || "Application").trim()
   };
 }
 function legacyData(req, data = {}, renderContent = "home/content") {
