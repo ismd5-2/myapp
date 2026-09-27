@@ -4,6 +4,8 @@ const mongoose = require("mongoose");
 const bcrypt = require("bcrypt");
 const createApp = require("../../app");
 const User = require("../../models/User");
+const fs = require("fs/promises");
+const backupService = require("../../services/backup");
 
 const uri = process.env.MONGO_URI || "";
 const isolated = /^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/.test(uri);
@@ -73,6 +75,73 @@ test("Mongo-backed admin login, CSRF, config CRUD and logout", { skip: !isolated
     assert.equal((await updated.json()).data.value, true);
     const removed = await fetch(base + "/api/admin/configs/ci_flag", { method: "DELETE", headers: authorized });
     assert.equal(removed.status, 200);
+
+    // Backup/restore/rollback smoke test against the disposable CI database.
+    const restoreProbe = await fetch(base + "/api/admin/configs", {
+      method: "POST", headers: authorized,
+      body: JSON.stringify({ key: "ci_restore_probe", value: "before", type: "string" })
+    });
+    assert.equal(restoreProbe.status, 201);
+    const maintenance = await fetch(base + "/api/admin/configs", {
+      method: "POST", headers: authorized,
+      body: JSON.stringify({ key: "maintenance", value: true, type: "boolean" })
+    });
+    assert.equal(maintenance.status, 201);
+
+    const backupCreated = await fetch(base + "/api/admin/backups", { method: "POST", headers: authorized });
+    assert.equal(backupCreated.status, 201);
+    const backupId = (await backupCreated.json()).data.id;
+
+    const probeChanged = await fetch(base + "/api/admin/configs/ci_restore_probe", {
+      method: "PUT", headers: authorized,
+      body: JSON.stringify({ value: "after", type: "string" })
+    });
+    assert.equal(probeChanged.status, 200);
+
+    const inspected = await fetch(base + "/api/admin/backups/" + encodeURIComponent(backupId) + "/inspect", { headers: authorized });
+    assert.equal(inspected.status, 200);
+    const inspectedData = (await inspected.json()).data;
+    assert.equal(inspectedData.restorable, true);
+    assert.ok(inspectedData.confirmation);
+
+    const restored = await fetch(base + "/api/admin/backups/" + encodeURIComponent(backupId) + "/restore", {
+      method: "POST", headers: authorized,
+      body: JSON.stringify({ confirmation: inspectedData.confirmation })
+    });
+    assert.equal(restored.status, 200);
+    const restoredData = (await restored.json()).data;
+    assert.ok(restoredData.rollbackId);
+
+    const probeAfterRestore = await fetch(base + "/api/admin/configs/ci_restore_probe", { headers: authorized });
+    assert.equal(probeAfterRestore.status, 200);
+    assert.equal((await probeAfterRestore.json()).data.value, "before");
+
+    const rollbackInspect = await fetch(base + "/api/admin/backups/" + encodeURIComponent(restoredData.rollbackId) + "/inspect", { headers: authorized });
+    assert.equal(rollbackInspect.status, 200);
+    const rollbackInfo = (await rollbackInspect.json()).data;
+    assert.equal(rollbackInfo.restorable, true);
+
+    const rollbackRestore = await fetch(base + "/api/admin/backups/" + encodeURIComponent(restoredData.rollbackId) + "/restore", {
+      method: "POST", headers: authorized,
+      body: JSON.stringify({ confirmation: rollbackInfo.confirmation })
+    });
+    assert.equal(rollbackRestore.status, 200);
+    const rollbackResult = (await rollbackRestore.json()).data;
+
+    const probeAfterRollback = await fetch(base + "/api/admin/configs/ci_restore_probe", { headers: authorized });
+    assert.equal(probeAfterRollback.status, 200);
+    assert.equal((await probeAfterRollback.json()).data.value, "after");
+
+    const maintenanceOff = await fetch(base + "/api/admin/configs/maintenance", {
+      method: "PUT", headers: authorized,
+      body: JSON.stringify({ value: false, type: "boolean" })
+    });
+    assert.equal(maintenanceOff.status, 200);
+    const probeRemoved = await fetch(base + "/api/admin/configs/ci_restore_probe", { method: "DELETE", headers: authorized });
+    assert.equal(probeRemoved.status, 200);
+    for (const id of [backupId, restoredData.rollbackId, rollbackResult.rollbackId]) {
+      if (id) await fs.rm(require("path").join(backupService.BACKUP_ROOT, id), { recursive: true, force: true });
+    }
 
     const preview = await fetch(base + "/api/admin/cron/preview", {
       method: "POST", headers: authorized,
