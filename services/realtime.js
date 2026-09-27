@@ -34,6 +34,8 @@ function init(server) {
         socket.data.sessionId = cookieValue(socket.handshake.headers.cookie, "session_id") || "";
         socket.data.userId = null;
         socket.data.role = "guest";
+        socket.data.ip = String(socket.handshake.headers["x-forwarded-for"] || socket.handshake.address || "").split(",")[0].trim();
+        socket.data.userAgent = String(socket.handshake.headers["user-agent"] || "");
 
         const token = socket.handshake.auth?.token || cookieValue(socket.handshake.headers.cookie, "auth_token");
         if (token) {
@@ -63,7 +65,9 @@ function init(server) {
         socketId: socket.id,
         visitorId: socket.data.visitorId,
         sessionId: socket.data.sessionId,
-        userId: socket.data.userId
+        userId: socket.data.userId,
+        ip: socket.data.ip,
+        userAgent: socket.data.userAgent
       });
 
       if (!isAdmin && socket.data.visitorId) {
