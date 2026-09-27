@@ -87,7 +87,25 @@
     }));
   }
 
+  const pageLoader = () => document.querySelector(".page-loader");
+  function showPageLoader() {
+    const loader = pageLoader();
+    if (!loader) return;
+    loader.classList.add("show");
+    loader.style.display = "flex";
+    document.body.classList.add("page-loading");
+  }
+  function hidePageLoader() {
+    const loader = pageLoader();
+    if (!loader) return;
+    loader.classList.remove("show");
+    loader.style.display = "none";
+    document.body.classList.remove("page-loading");
+  }
+
   async function loadPage(url, push = true) {
+    showPageLoader();
+    try {
     const response = await fetch(url, { headers: { "X-Requested-Page": "ajax" }, credentials: "same-origin" });
     if (!response.ok) { location.href = url; return; }
     const html = await response.text();
@@ -98,7 +116,16 @@
     await hydratePage(target, url);
     if (push) history.pushState({ url }, "", url);
     window.scrollTo({ top: 0, behavior: "smooth" });
+    } finally {
+      hidePageLoader();
+    }
   }
+
+  window.addEventListener("load", hidePageLoader, { once: true });
+  document.addEventListener("DOMContentLoaded", () => {
+    window.setTimeout(hidePageLoader, 0);
+  }, { once: true });
+
   document.addEventListener("click", (event) => {
     const link = event.target.closest("a[href]");
     if (!link || link.classList.contains("disable-smooth") || link.target || event.metaKey || event.ctrlKey) return;
@@ -110,7 +137,7 @@
   });
   window.addEventListener("popstate", () => loadPage(location.pathname + location.search, false).catch(() => location.reload()));
   window.App = Object.assign(window.App || {}, {
-    request, fetch: request, changeLanguage, loadPage,
+    request, fetch: request, changeLanguage, loadPage, showPageLoader, hidePageLoader,
     getData: (url) => request(url),
     postData: (url, body) => request(url, { method: "POST", body }),
     loadHtml: loadPage,
@@ -249,8 +276,11 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
   }
 }
 
-// Realtime notifications: Socket.IO when available, polling fallback otherwise.
+// Realtime notifications: authenticated users only.
 (() => {
+  const isAuthenticated = document.body?.dataset.appAuthenticated === "true";
+  if (!isAuthenticated) return;
+
   let poller = null;
   const refresh = async () => {
     try {

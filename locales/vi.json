@@ -266,7 +266,9 @@
     "copy_recovery_codes": "Sao chép mã",
     "download_recovery_codes": "Tải xuống mã khôi phục",
     "recovery_codes_saved": "Tôi đã lưu mã",
-    "recovery_codes_copied": "Đã sao chép mã khôi phục."
+    "recovery_codes_copied": "Đã sao chép mã khôi phục.",
+    "download_seconds": "giây",
+    "download_expired": "Đã hết thời gian tải"
   },
   "profile": {
     "username": "Tên đăng nhập",
