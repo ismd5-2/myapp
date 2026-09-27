@@ -82,6 +82,12 @@ test("Mongo-backed admin login, CSRF, config CRUD and logout", { skip: !isolated
     assert.equal(siteSavedData.announcement.enabled, true);
     assert.equal(siteSavedData.announcement.title, "CI Announcement");
 
+    const homeWithAnnouncement = await fetch(base + "/", { headers: authorized });
+    assert.equal(homeWithAnnouncement.status, 200);
+    const homeAnnouncementHtml = await homeWithAnnouncement.text();
+    assert.match(homeAnnouncementHtml, /announcement:\s*\{/);
+    assert.match(homeAnnouncementHtml, /enabled:\s*true/);
+
     const announcementModal = await fetch(base + "/api/fragments/modal/site/announcement");
     assert.equal(announcementModal.status, 200);
     const announcementHtml = (await announcementModal.json()).data.html;
@@ -131,6 +137,8 @@ test("Mongo-backed admin login, CSRF, config CRUD and logout", { skip: !isolated
     assert.equal(profilePage.status, 200);
     const profileHtml = await profilePage.text();
     assert.match(profileHtml, /data-account-tab="security"/);
+    assert.match(profileHtml, /data-initial-account-tab="security"/);
+    assert.match(profileHtml, /id="two-factor-card"/);
     assert.match(profileHtml, /\/api\/fragments\/section\/settings\//);
     const security = await fetch(base + "/api/fragments/section/settings/security", { headers: authorized });
     assert.equal(security.status, 200);
