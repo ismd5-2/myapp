@@ -21,9 +21,11 @@ test("duplicate settings navigation is hidden and legacy route redirects to secu
   const pages = read("routers/pages.js");
   const navbar = read("views/themes/default/header/navbar.ejs");
   const toolbar = read("views/themes/default/header/user-toolbar.ejs");
+  const sidebar = read("views/themes/default/header/sidebar.ejs");
   assert.match(pages, /res\.redirect\(302, "\/profile\?tab=security"\)/);
   assert.doesNotMatch(navbar, /href="\/settings"/);
   assert.doesNotMatch(toolbar, /href="\/settings"/);
+  assert.doesNotMatch(sidebar, /href="\/settings"/);
 });
 
 test("avatar uploads are persisted and JSON body limit supports base64 payloads", () => {
