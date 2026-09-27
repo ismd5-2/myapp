@@ -941,27 +941,80 @@
         request("/api/admin/site-code")
       ]);
 
-      const header = node("div", "", "d-flex flex-wrap align-items-start justify-content-between gap-3 mb-6");
-      const title = node("div");
-      title.append(
+      const header = node("div", "", "mb-6");
+      header.append(
         node("h2", label("Cài đặt website", "Site settings"), "fs-2 fw-bold mb-1"),
-        node("p", label("Quản lý website, thông báo khách truy cập và custom code.", "Manage the website, visitor announcement and custom code."), "text-muted mb-0")
+        node("p", label(
+          "Mỗi tab có nút lưu và thông báo kết quả riêng.",
+          "Each tab has its own save action and result alert."
+        ), "text-muted mb-0")
       );
-      header.append(title); panel.append(header);
+      panel.append(header);
 
-      const form = document.createElement("form");
+      const localAlert = () => node("div", "", "alert d-none mb-5");
+      const showLocal = (host, value, error = false) => {
+        host.textContent = value || (error ? words.failed : words.saved);
+        host.className = "alert " + (error ? "alert-danger" : "alert-success") + " mb-5";
+      };
+      const clearLocal = host => {
+        host.textContent = "";
+        host.className = "alert d-none mb-5";
+      };
 
-      const settingsCard = node("div", "", "card border border-gray-200 shadow-sm mb-6");
-      const settingsHead = node("div", "", "card-header border-0 pt-6");
-      settingsHead.append(node("h3", label("Thông tin website", "Website details"), "card-title fw-bold"));
-      const settingsBody = node("div", "", "card-body pt-2 p-6 p-lg-8");
-      const grid = node("div", "", "row g-6");
+      const nav = node("div", "", "card card-flush border border-gray-200 shadow-sm mb-6");
+      const navBody = node("div", "", "card-body py-4 px-5");
+      const navTabs = node("div", "", "nav nav-tabs nav-line-tabs nav-line-tabs-2x border-transparent fs-5 fw-semibold flex-nowrap overflow-auto");
+      navBody.append(navTabs);
+      nav.append(navBody);
+      panel.append(nav);
 
-      const addControl = (caption, control, cls = "col-md-6", hint = "") => {
+      const panes = node("div");
+      panel.append(panes);
+
+      const tabs = {};
+      const addTab = (key, titleText, icon) => {
+        const tabButton = button("", () => activateTab(key), "nav-link text-active-primary px-3 px-md-5 py-3");
+        tabButton.dataset.siteSettingsTab = key;
+        tabButton.append(
+          node("i", "", icon + " fs-4 me-2"),
+          document.createTextNode(titleText)
+        );
+        navTabs.append(tabButton);
+
+        const pane = node("div", "", "d-none");
+        pane.dataset.siteSettingsPane = key;
+        panes.append(pane);
+        tabs[key] = { button: tabButton, pane };
+        return pane;
+      };
+
+      const basicPane = addTab("basic", label("Cơ bản", "General"), "ki-duotone ki-setting-2");
+      const announcementPane = addTab("announcement", label("Thông báo", "Announcement"), "ki-duotone ki-notification-on");
+      const cssPane = addTab("css", "Custom CSS", "ki-duotone ki-code");
+      const jsPane = addTab("js", "Custom JS", "ki-duotone ki-code");
+
+      function activateTab(key) {
+        for (const [name, item] of Object.entries(tabs)) {
+          const active = name === key;
+          item.button.classList.toggle("active", active);
+          item.button.setAttribute("aria-selected", String(active));
+          item.pane.classList.toggle("d-none", !active);
+        }
+      }
+
+      // General settings tab.
+      const basicForm = document.createElement("form");
+      const basicCard = node("div", "", "card border border-gray-200 shadow-sm");
+      const basicHead = node("div", "", "card-header border-0 pt-6");
+      basicHead.append(node("h3", label("Thông tin website", "Website details"), "card-title fw-bold"));
+      const basicBody = node("div", "", "card-body pt-2 p-6 p-lg-8");
+      const basicGrid = node("div", "", "row g-6");
+
+      const addBasicControl = (caption, control, cls = "col-md-6", hint = "") => {
         const col = node("div", "", cls);
         col.append(node("label", caption, "form-label fw-semibold"), control);
         if (hint) col.append(node("div", hint, "form-text"));
-        grid.append(col);
+        basicGrid.append(col);
         return control;
       };
 
@@ -969,19 +1022,19 @@
       appName.className = "form-control";
       appName.maxLength = 120;
       appName.required = true;
-      addControl(label("Tên ứng dụng", "Application name"), appName);
+      addBasicControl(label("Tên ứng dụng", "Application name"), appName);
 
       const language = select(["vi", "en"], data.language || "vi");
       language.className = "form-select";
       for (const option of language.options) option.textContent = option.value === "vi" ? "Tiếng Việt" : "English";
-      addControl(label("Ngôn ngữ mặc định", "Default language"), language);
+      addBasicControl(label("Ngôn ngữ mặc định", "Default language"), language);
 
       const description = document.createElement("textarea");
       description.className = "form-control";
       description.rows = 4;
       description.maxLength = 500;
       description.value = data.description || "";
-      addControl(label("Mô tả website", "Site description"), description, "col-12");
+      addBasicControl(label("Mô tả website", "Site description"), description, "col-12");
 
       const theme = select(["system", "light", "dark"], data.theme || "system");
       theme.className = "form-select";
@@ -992,7 +1045,7 @@
           dark: label("Tối", "Dark")
         })[option.value];
       }
-      addControl(label("Giao diện mặc định", "Default theme"), theme);
+      addBasicControl(label("Giao diện mặc định", "Default theme"), theme);
 
       const maintenanceCol = node("div", "", "col-md-6");
       maintenanceCol.append(node("label", label("Chế độ bảo trì", "Maintenance mode"), "form-label fw-semibold d-block"));
@@ -1009,7 +1062,7 @@
           "When enabled, users/guests only see maintenance; signed-in admins continue normally."
         ), "form-text")
       );
-      grid.append(maintenanceCol);
+      basicGrid.append(maintenanceCol);
 
       const logoCol = node("div", "", "col-12");
       logoCol.append(node("label", "Logo", "form-label fw-semibold d-block"));
@@ -1032,7 +1085,7 @@
       );
       logoBox.append(logoPreviewWrap, logoActions, logoInput);
       logoCol.append(logoBox);
-      grid.append(logoCol);
+      basicGrid.append(logoCol);
 
       const maintenanceNotice = node("div", "", "alert alert-warning d-flex align-items-center mt-6");
       maintenanceNotice.classList.toggle("d-none", !maintenance.checked);
@@ -1045,11 +1098,15 @@
       );
       maintenance.addEventListener("change", () => maintenanceNotice.classList.toggle("d-none", !maintenance.checked));
 
+      const basicAlert = localAlert();
+      basicAlert.dataset.siteSettingsAlert = "basic";
+
       logoInput.addEventListener("change", () => {
         const file = logoInput.files?.[0];
         if (!file) return;
+        clearLocal(basicAlert);
         if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 2 * 1024 * 1024) {
-          note(label("Logo không hợp lệ hoặc vượt quá 2 MB.", "Invalid logo or file exceeds 2 MB."), true);
+          showLocal(basicAlert, label("Logo không hợp lệ hoặc vượt quá 2 MB.", "Invalid logo or file exceeds 2 MB."), true);
           logoInput.value = "";
           return;
         }
@@ -1059,9 +1116,9 @@
           try {
             const updated = await request("/api/admin/site-settings/logo", { method: "POST", body: { data: reader.result } });
             logoPreview.src = updated.logo;
-            note(label("Đã cập nhật logo.", "Logo updated."));
+            showLocal(basicAlert, label("Đã cập nhật logo.", "Logo updated."));
           } catch (error) {
-            note(error.message || words.failed, true);
+            showLocal(basicAlert, error.message || words.failed, true);
           } finally {
             chooseLogo.disabled = false;
             logoInput.value = "";
@@ -1070,16 +1127,51 @@
         reader.readAsDataURL(file);
       });
 
-      settingsBody.append(grid, maintenanceNotice);
-      settingsCard.append(settingsHead, settingsBody);
-      form.append(settingsCard);
+      const basicActions = node("div", "", "d-flex justify-content-end gap-3 mt-6");
+      const saveBasic = node("button", words.save, "btn btn-primary");
+      saveBasic.type = "submit";
+      saveBasic.dataset.siteSettingsSave = "basic";
+      basicActions.append(saveBasic);
 
-      const announcementCard = node("div", "", "card border border-gray-200 shadow-sm mb-6");
+      basicForm.addEventListener("submit", async event => {
+        event.preventDefault();
+        clearLocal(basicAlert);
+        saveBasic.disabled = true;
+        try {
+          await request("/api/admin/site-settings", {
+            method: "PUT",
+            body: {
+              appName: appName.value.trim(),
+              description: description.value.trim(),
+              theme: theme.value,
+              language: language.value,
+              maintenance: maintenance.checked
+            }
+          });
+          showLocal(basicAlert, label("Đã lưu cài đặt cơ bản.", "General settings saved."));
+        } catch (error) {
+          showLocal(basicAlert, error.message || words.failed, true);
+        } finally {
+          saveBasic.disabled = false;
+        }
+      });
+
+      basicBody.append(basicGrid, maintenanceNotice, basicAlert, basicActions);
+      basicCard.append(basicHead, basicBody);
+      basicForm.append(basicCard);
+      basicPane.append(basicForm);
+
+      // Visitor announcement tab.
+      const announcementForm = document.createElement("form");
+      const announcementCard = node("div", "", "card border border-gray-200 shadow-sm");
       const announcementHead = node("div", "", "card-header border-0 pt-6");
       const announcementTitleBox = node("div", "", "card-title flex-column align-items-start");
       announcementTitleBox.append(
         node("h3", label("Thông báo khách truy cập", "Visitor announcement"), "fw-bold mb-1"),
-        node("span", label("Hiển thị bằng modal AJAX và cho phép ẩn trong 1 hoặc 3 ngày.", "Loaded as an AJAX modal and can be hidden for 1 or 3 days."), "text-muted fs-7")
+        node("span", label(
+          "Hiển thị bằng modal AJAX và cho phép khách ẩn trong 1 hoặc 3 ngày.",
+          "Loaded as an AJAX modal and can be hidden for 1 or 3 days."
+        ), "text-muted fs-7")
       );
       announcementHead.append(announcementTitleBox);
       const announcementBody = node("div", "", "card-body pt-2 p-6 p-lg-8");
@@ -1111,12 +1203,19 @@
       contentCol.append(
         node("label", label("Nội dung", "Content"), "form-label fw-semibold"),
         announcementContent,
-        node("div", label("Nội dung được hiển thị dạng văn bản an toàn và giữ nguyên xuống dòng.", "Content is rendered as safe text and preserves line breaks."), "form-text")
+        node("div", label(
+          "Nội dung được hiển thị dạng văn bản an toàn và giữ nguyên xuống dòng.",
+          "Content is rendered as safe text and preserves line breaks."
+        ), "form-text")
       );
       announcementGrid.append(contentCol);
 
-      const announcementActions = node("div", "", "d-flex flex-wrap gap-3 mt-6");
-      announcementActions.append(button(label("Xem thử modal", "Preview modal"), async () => {
+      const announcementAlert = localAlert();
+      announcementAlert.dataset.siteSettingsAlert = "announcement";
+      const announcementActions = node("div", "", "d-flex flex-wrap justify-content-between gap-3 mt-6");
+      const previewAnnouncement = button(label("Xem thử modal", "Preview modal"), async () => {
+        clearLocal(announcementAlert);
+        previewAnnouncement.disabled = true;
         try {
           await App.loadModal("site", "announcement", {
             preview: true,
@@ -1124,120 +1223,130 @@
             content: announcementContent.value.trim()
           });
         } catch (error) {
-          note(error.message || words.failed, true);
+          showLocal(announcementAlert, error.message || words.failed, true);
+        } finally {
+          previewAnnouncement.disabled = false;
         }
-      }, "btn btn-light-primary"));
-      announcementBody.append(announcementGrid, announcementActions);
-      announcementCard.append(announcementHead, announcementBody);
-      form.append(announcementCard);
+      }, "btn btn-light-primary");
+      const saveAnnouncement = node("button", words.save, "btn btn-primary");
+      saveAnnouncement.type = "submit";
+      saveAnnouncement.dataset.siteSettingsSave = "announcement";
+      announcementActions.append(previewAnnouncement, saveAnnouncement);
 
-      const saveRow = node("div", "", "d-flex justify-content-end mb-8");
-      const save = node("button", words.save, "btn btn-primary"); save.type = "submit";
-      saveRow.append(save); form.append(saveRow);
-      form.addEventListener("submit", event => {
+      announcementForm.addEventListener("submit", async event => {
         event.preventDefault();
-        save.disabled = true;
-        perform(async () => {
+        clearLocal(announcementAlert);
+        saveAnnouncement.disabled = true;
+        try {
           await request("/api/admin/site-settings", {
             method: "PUT",
             body: {
-              appName: appName.value.trim(),
-              description: description.value.trim(),
-              theme: theme.value,
-              language: language.value,
-              maintenance: maintenance.checked,
               announcementEnabled: announcementEnabled.checked,
               announcementTitle: announcementTitle.value.trim(),
               announcementContent: announcementContent.value.trim()
             }
           });
-          await site();
-        }, label("Đã lưu cài đặt website.", "Site settings saved.")).finally(() => { save.disabled = false; });
+          showLocal(announcementAlert, label("Đã lưu thông báo website.", "Visitor announcement saved."));
+        } catch (error) {
+          showLocal(announcementAlert, error.message || words.failed, true);
+        } finally {
+          saveAnnouncement.disabled = false;
+        }
       });
-      panel.append(form);
 
-      const codeCard = node("div", "", "card border border-gray-200 shadow-sm");
-      const codeHead = node("div", "", "card-header border-0 pt-6");
-      const codeTitle = node("div", "", "card-title flex-column align-items-start");
-      codeTitle.append(
-        node("h3", label("Custom Code", "Custom Code"), "fw-bold mb-1"),
-        node("span", label("Chỉnh trực tiếp custom.css và custom.js. Code được Prettier định dạng chuẩn trước khi lưu.", "Edit custom.css and custom.js directly. Code is formatted by Prettier before saving."), "text-muted fs-7")
-      );
-      codeHead.append(codeTitle);
-      const codeBody = node("div", "", "card-body pt-2 p-6 p-lg-8");
-      const tabs = node("div", "", "nav nav-tabs nav-line-tabs nav-line-tabs-2x border-transparent fs-5 fw-semibold mb-5");
-      const cssTab = button("custom.css", () => switchCode("css"), "btn btn-sm btn-light-primary me-2");
-      const jsTab = button("custom.js", () => switchCode("js"), "btn btn-sm btn-light me-2");
-      tabs.append(cssTab, jsTab);
+      announcementBody.append(announcementGrid, announcementAlert, announcementActions);
+      announcementCard.append(announcementHead, announcementBody);
+      announcementForm.append(announcementCard);
+      announcementPane.append(announcementForm);
 
-      const codePath = node("div", "public/custom/custom.css", "badge badge-light-info mb-4");
-      const editor = document.createElement("textarea");
-      editor.className = "form-control font-monospace fs-7";
-      editor.rows = 20;
-      editor.spellcheck = false;
-      editor.wrap = "off";
-      editor.value = codeData.css || "";
-      editor.style.minHeight = "420px";
-      editor.style.tabSize = "2";
+      // Custom code tabs each keep their own editor, alert and save button.
+      const buildCodePane = (type, host) => {
+        const card = node("div", "", "card border border-gray-200 shadow-sm");
+        const head = node("div", "", "card-header border-0 pt-6");
+        const titleBox = node("div", "", "card-title flex-column align-items-start");
+        titleBox.append(
+          node("h3", "Custom " + type.toUpperCase(), "fw-bold mb-1"),
+          node("span", label(
+            "Code được Prettier định dạng chuẩn trước khi lưu.",
+            "Code is formatted by Prettier before saving."
+          ), "text-muted fs-7")
+        );
+        head.append(titleBox);
 
-      const codeHint = node("div", label(
-        "Custom code chỉ được nạp ở frontend thông thường; Admin/Auth/Maintenance được giữ an toàn để bạn luôn có thể quay lại sửa code lỗi.",
-        "Custom code loads only on normal frontend pages; Admin/Auth/Maintenance stay safe so broken code cannot lock you out."
-      ), "alert alert-light-primary mt-5 mb-5");
+        const body = node("div", "", "card-body pt-2 p-6 p-lg-8");
+        const codePath = node("div", "public/custom/custom." + type, "badge badge-light-info mb-4");
+        const editor = document.createElement("textarea");
+        editor.className = "form-control font-monospace fs-7";
+        editor.rows = 20;
+        editor.spellcheck = false;
+        editor.wrap = "off";
+        editor.value = codeData[type] || "";
+        editor.style.minHeight = "420px";
+        editor.style.tabSize = "2";
 
-      const codeActions = node("div", "", "d-flex flex-wrap justify-content-between gap-3");
-      const leftActions = node("div", "", "d-flex flex-wrap gap-2");
-      const formatButton = button(label("Định dạng code", "Format code"), async () => {
-        formatButton.disabled = true;
-        try {
-          const result = await request("/api/admin/site-code/format", { method: "POST", body: { type: codeType, code: editor.value } });
-          editor.value = result.code;
-          codeValues[codeType] = result.code;
-          note(label("Đã định dạng code.", "Code formatted."));
-        } catch (error) {
-          note(error.message || words.failed, true);
-        } finally {
-          formatButton.disabled = false;
-        }
-      }, "btn btn-light-primary");
-      const resetButton = button(label("Hoàn tác thay đổi chưa lưu", "Revert unsaved changes"), () => {
-        editor.value = codeValues[codeType] || "";
-      }, "btn btn-light");
-      leftActions.append(formatButton, resetButton);
-      const saveCode = button(label("Lưu file", "Save file"), async () => {
-        saveCode.disabled = true;
-        try {
-          const result = await request("/api/admin/site-code/" + encodeURIComponent(codeType), {
-            method: "PUT",
-            body: { code: editor.value }
-          });
-          editor.value = result.code;
-          codeValues[codeType] = result.code;
-          note(label("Đã lưu ", "Saved ") + "custom." + codeType);
-        } catch (error) {
-          note(error.message || words.failed, true);
-        } finally {
-          saveCode.disabled = false;
-        }
-      }, "btn btn-primary");
-      codeActions.append(leftActions, saveCode);
-      codeBody.append(tabs, codePath, editor, codeHint, codeActions);
-      codeCard.append(codeHead, codeBody);
-      panel.append(codeCard);
+        const hint = node("div", label(
+          "Custom code chỉ được nạp ở frontend thông thường; Admin/Auth/Maintenance vẫn an toàn nếu code bị lỗi.",
+          "Custom code loads only on normal frontend pages; Admin/Auth/Maintenance stay safe if code breaks."
+        ), "alert alert-light-primary mt-5 mb-5");
 
-      const codeValues = { css: codeData.css || "", js: codeData.js || "" };
-      let codeType = "css";
-      function switchCode(nextType) {
-        codeValues[codeType] = editor.value;
-        codeType = nextType;
-        editor.value = codeValues[codeType] || "";
-        codePath.textContent = "public/custom/custom." + codeType;
-        cssTab.classList.toggle("btn-light-primary", codeType === "css");
-        cssTab.classList.toggle("btn-light", codeType !== "css");
-        jsTab.classList.toggle("btn-light-primary", codeType === "js");
-        jsTab.classList.toggle("btn-light", codeType !== "js");
-        editor.focus();
-      }
+        let savedValue = editor.value;
+        const codeAlert = localAlert();
+        codeAlert.dataset.siteSettingsAlert = type;
+
+        const actions = node("div", "", "d-flex flex-wrap justify-content-between gap-3");
+        const left = node("div", "", "d-flex flex-wrap gap-2");
+
+        const formatButton = button(label("Định dạng code", "Format code"), async () => {
+          clearLocal(codeAlert);
+          formatButton.disabled = true;
+          try {
+            const result = await request("/api/admin/site-code/format", {
+              method: "POST",
+              body: { type, code: editor.value }
+            });
+            editor.value = result.code;
+            showLocal(codeAlert, label("Đã định dạng code.", "Code formatted."));
+          } catch (error) {
+            showLocal(codeAlert, error.message || words.failed, true);
+          } finally {
+            formatButton.disabled = false;
+          }
+        }, "btn btn-light-primary");
+
+        const resetButton = button(label("Hoàn tác thay đổi chưa lưu", "Revert unsaved changes"), () => {
+          editor.value = savedValue;
+          clearLocal(codeAlert);
+        }, "btn btn-light");
+
+        const saveCode = button(label("Lưu file", "Save file"), async () => {
+          clearLocal(codeAlert);
+          saveCode.disabled = true;
+          try {
+            const result = await request("/api/admin/site-code/" + encodeURIComponent(type), {
+              method: "PUT",
+              body: { code: editor.value }
+            });
+            editor.value = result.code;
+            savedValue = result.code;
+            showLocal(codeAlert, label("Đã lưu ", "Saved ") + "custom." + type);
+          } catch (error) {
+            showLocal(codeAlert, error.message || words.failed, true);
+          } finally {
+            saveCode.disabled = false;
+          }
+        }, "btn btn-primary");
+        saveCode.dataset.siteSettingsSave = type;
+
+        left.append(formatButton, resetButton);
+        actions.append(left, saveCode);
+        body.append(codePath, editor, hint, codeAlert, actions);
+        card.append(head, body);
+        host.append(card);
+      };
+
+      buildCodePane("css", cssPane);
+      buildCodePane("js", jsPane);
+      activateTab("basic");
     }
 
     async function backups() {
