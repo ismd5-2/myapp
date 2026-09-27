@@ -74,6 +74,38 @@ test("Mongo-backed admin login, CSRF, config CRUD and logout", { skip: !isolated
     const removed = await fetch(base + "/api/admin/configs/ci_flag", { method: "DELETE", headers: authorized });
     assert.equal(removed.status, 200);
 
+    const preview = await fetch(base + "/api/admin/cron/preview", {
+      method: "POST", headers: authorized,
+      body: JSON.stringify({ schedule: { type: "weekly", weekdays: [1, 5], time: "08:30", timezone: "Asia/Ho_Chi_Minh" } })
+    });
+    assert.equal(preview.status, 200);
+    assert.equal((await preview.json()).data.times.length, 5);
+    const cronCreated = await fetch(base + "/api/admin/cron", {
+      method: "POST", headers: authorized,
+      body: JSON.stringify({ name: "CI webhook", task: "http", enabled: false,
+        schedule: { type: "weekly", weekdays: [1], time: "08:30", timezone: "Asia/Ho_Chi_Minh" },
+        request: { url: "https://example.com/health", method: "POST", body: "{}", headers: { "Content-Type": "application/json" } } })
+    });
+    assert.equal(cronCreated.status, 201);
+    const cronId = (await cronCreated.json()).data._id;
+    const cronEdited = await fetch(base + "/api/admin/cron/" + cronId, {
+      method: "PATCH", headers: authorized,
+      body: JSON.stringify({ schedule: { type: "monthly", monthDays: [1, 15], time: "09:00" },
+        request: { url: "https://example.com/new", method: "GET", headers: {} } })
+    });
+    assert.equal(cronEdited.status, 200);
+    const editedJob = (await cronEdited.json()).data;
+    assert.deepEqual(editedJob.schedule.monthDays, [1, 15]);
+    assert.equal(editedJob.schedule.timezone, "Asia/Ho_Chi_Minh");
+    assert.equal(editedJob.request.url, "https://example.com/new");
+    const unsafeCron = await fetch(base + "/api/admin/cron", {
+      method: "POST", headers: authorized,
+      body: JSON.stringify({ name: "Unsafe", task: "http", request: { url: "https://127.0.0.1/" } })
+    });
+    assert.equal(unsafeCron.status, 400);
+    const cronRemoved = await fetch(base + "/api/admin/cron/" + cronId, { method: "DELETE", headers: authorized });
+    assert.equal(cronRemoved.status, 200);
+
     const logout = await fetch(base + "/api/auth/logout", { method: "POST", headers: authorized });
     assert.equal(logout.status, 200);
     const denied = await fetch(base + "/api/admin", { headers: authorized });

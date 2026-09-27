@@ -7,6 +7,8 @@ const services = require("../services");
 const validation = require("../services/validation");
 const AppError = require("../services/appError");
 const AuditLog = require("../models/AuditLog");
+const cronSchedule = require("../services/cronSchedule");
+const cronHttp = require("../services/cronHttp");
 
 const router = express.Router();
 router.use(auth, admin);
@@ -90,39 +92,61 @@ router.post("/backups/prune", async (req, res) => {
   return res.apiSuccess({ removed });
 });
 
+function auditCron(job) {
+  return { name: job.name, task: job.task, enabled: job.enabled, schedule: job.schedule };
+}
 router.get("/cron", async (req, res) => res.apiSuccess(await CronJob.find({}).sort({ name: 1 }).lean()));
+router.post("/cron/preview", (req, res) => {
+  return res.apiSuccess({ times: cronSchedule.preview(req.body.schedule) });
+});
 router.post("/cron", async (req, res) => {
   const name = validation.text(req.body.name, { min: 1, max: 120 });
-  if (!name) throw new AppError(400, "errors.validation");
-  const job = await CronJob.create({ name, task: "backup", enabled: req.body.enabled !== false, schedule: req.body.schedule || { type: "daily", time: "03:00" } });
-  job.nextRunAt = job.enabled ? services.cron.nextRun(job) : null;
+  const task = req.body.task || "backup";
+  if (!name || !["backup", "http"].includes(task)) throw new AppError(400, "errors.validation");
+  const schedule = cronSchedule.normalizeSchedule(req.body.schedule || { type: "daily", time: "03:00" });
+  const request = task === "http" ? cronHttp.normalizeRequest(req.body.request) : undefined;
+  const job = new CronJob({ name, task, enabled: req.body.enabled !== false, schedule, request });
+  job.nextRunAt = job.enabled ? cronSchedule.nextRun(job) : null;
+  if (job.enabled && !job.nextRunAt) throw new AppError(400, "errors.validation");
   await job.save();
-  await services.audit.record(req, { action: "cron.create", resource: "cron", target: job._id, metadata: job.toObject() });
+  await services.audit.record(req, { action: "cron.create", resource: "cron", target: job._id, metadata: auditCron(job) });
   return res.apiSuccess(job, 201);
 });
 router.patch("/cron/:id", async (req, res) => {
   validation.objectId(req.params.id);
   const job = await CronJob.findById(req.params.id);
   if (!job) throw new AppError(404, "admin.cron_not_found");
+  if (job.lastStatus === "running") throw new AppError(409, "errors.validation");
   if (req.body.name !== undefined) {
     const name = validation.text(req.body.name, { min: 1, max: 120 });
     if (!name) throw new AppError(400, "errors.validation");
     job.name = name;
   }
+  if (req.body.task !== undefined) {
+    if (!["backup", "http"].includes(req.body.task)) throw new AppError(400, "errors.validation");
+    job.task = req.body.task;
+  }
   if (req.body.enabled !== undefined) job.enabled = req.body.enabled === true;
-  if (req.body.schedule) job.schedule = { ...job.schedule.toObject(), ...req.body.schedule };
-  job.nextRunAt = job.enabled ? services.cron.nextRun(job) : null;
+  if (req.body.schedule !== undefined) {
+    job.schedule = cronSchedule.normalizeSchedule({ ...job.toObject().schedule, ...req.body.schedule });
+  }
+  if (job.task === "http") {
+    job.request = cronHttp.normalizeRequest(req.body.request !== undefined ? req.body.request : job.toObject().request);
+  } else if (req.body.task === "backup") job.request = undefined;
+  job.nextRunAt = job.enabled ? cronSchedule.nextRun(job) : null;
+  if (job.enabled && !job.nextRunAt) throw new AppError(400, "errors.validation");
   await job.save();
-  await services.audit.record(req, { action: "cron.update", resource: "cron", target: job._id, metadata: job.toObject() });
+  await services.audit.record(req, { action: "cron.update", resource: "cron", target: job._id, metadata: auditCron(job) });
   return res.apiSuccess(job);
 });
 router.post("/cron/:id/run", async (req, res) => {
   validation.objectId(req.params.id);
   const job = await CronJob.findById(req.params.id);
   if (!job) throw new AppError(404, "admin.cron_not_found");
-  await services.cron.execute(job);
-  await services.audit.record(req, { action: "cron.run", resource: "cron", target: job._id, metadata: { name: job.name, lastStatus: job.lastStatus } });
-  return res.apiSuccess(job);
+  const result = await services.cron.execute(job);
+  if (!result) throw new AppError(409, "errors.validation");
+  await services.audit.record(req, { action: "cron.run", resource: "cron", target: job._id, metadata: { name: job.name, lastStatus: result.lastStatus } });
+  return res.apiSuccess(result);
 });
 router.delete("/cron/:id", async (req, res) => {
   validation.objectId(req.params.id);
@@ -149,3 +173,4 @@ router.get("/audit", async (req, res) => {
 });
 
 module.exports = router;
+

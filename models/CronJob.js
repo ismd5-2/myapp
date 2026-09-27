@@ -1,18 +1,32 @@
 const mongoose = require("mongoose");
 
 const cronJobSchema = new mongoose.Schema({
-  name: { type: String, required: true, unique: true, trim: true },
-  task: { type: String, enum: ["backup"], required: true },
+  name: { type: String, required: true, unique: true, trim: true, maxlength: 120 },
+  task: { type: String, enum: ["backup", "http"], required: true },
   enabled: { type: Boolean, default: true, index: true },
   schedule: {
-    type: { type: String, enum: ["interval", "daily"], default: "daily" },
-    intervalMinutes: { type: Number, min: 1, default: 1440 },
-    time: { type: String, default: "03:00", validate: { validator: value => /^([01]\d|2[0-3]):[0-5]\d$/.test(value), message: "Invalid daily time" } }
+    type: { type: String, enum: ["interval", "daily", "weekly", "monthly"], default: "daily" },
+    timezone: { type: String, default: "UTC" },
+    intervalMinutes: { type: Number, min: 1, max: 525600, default: 1440 },
+    time: { type: String, default: "03:00", validate: { validator: value => /^([01]\d|2[0-3]):[0-5]\d$/.test(value), message: "Invalid daily time" } },
+    weekdays: { type: [Number], default: [] },
+    monthDays: { type: [Number], default: [] },
+    expiresAt: { type: Date, default: null }
+  },
+  request: {
+    url: { type: String, default: "" },
+    method: { type: String, enum: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"], default: "GET" },
+    headers: { type: Map, of: String, default: {} },
+    body: { type: String, default: "" },
+    timeoutSeconds: { type: Number, min: 1, max: 30, default: 10 },
+    redirectSuccess: { type: Boolean, default: false }
   },
   lastRunAt: { type: Date, default: null },
   nextRunAt: { type: Date, default: null, index: true },
   lastStatus: { type: String, enum: ["idle", "running", "success", "failed"], default: "idle" },
-  lastMessage: { type: String, default: "" }
+  lastMessage: { type: String, default: "" },
+  lastHttpStatus: { type: Number, default: null },
+  lastDurationMs: { type: Number, default: null }
 }, { timestamps: true, versionKey: false });
 
 cronJobSchema.index({ enabled: 1, nextRunAt: 1 });
