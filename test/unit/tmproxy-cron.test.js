@@ -1,0 +1,24 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const root = path.resolve(__dirname, "../..");
+const read = file => fs.readFileSync(path.join(root, file), "utf8");
+
+test("TMProxy is available as a first-class cron task without a second scheduler", () => {
+  const job = read("models/CronJob.js");
+  const run = read("models/CronRun.js");
+  const service = read("services/cron.js");
+  const router = read("routers/admin.js");
+  const frontend = read("public/js/admin.js");
+
+  assert.match(job, /"tmproxy"/);
+  assert.match(run, /"tmproxy"/);
+  assert.match(service, /tmproxy\.getNewProxy\("random"\)/);
+  assert.match(service, /name: "TMProxy refresh"/);
+  assert.match(service, /intervalMinutes: 60/);
+  assert.match(router, /\["backup", "http", "tmproxy"\]/);
+  assert.match(frontend, /select\(\["http", "backup", "tmproxy"\]/);
+  assert.match(frontend, /TMProxy refresh/);
+});
