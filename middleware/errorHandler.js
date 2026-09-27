@@ -1,4 +1,4 @@
-const { renderPageFull, renderPage, commonData } = require("../services/view");
+const { renderPage, commonData } = require("../services/view");
 const logger = require("../services/logger");
 
 function isApiRequest(req) { return req.path === "/api" || req.path.startsWith("/api/"); }
@@ -31,7 +31,7 @@ module.exports = async (error, req, res, next) => {
       statusCode,
       error: statusCode === 500 && process.env.NODE_ENV !== "production" ? error : null
     }, statusCode === 404 ? "error/404" : "error/500");
-    const html = isAjaxPage(req) ? await renderPage(pageName, data) : await renderPageFull(pageName, data);
+    const html = await renderPage(pageName, data);
     return res.status(statusCode).send(html);
   } catch (renderError) {
     log.error("request.error_page_render_failed", { error: renderError });
