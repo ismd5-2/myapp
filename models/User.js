@@ -44,6 +44,11 @@ const userSchema = new mongoose.Schema(
       trim: true,
       maxlength: 100
     },
+    avatar: {
+      type: String,
+      default: "",
+      maxlength: 500
+    },
     role: {
       type: String,
       enum: ["admin", "user"],
