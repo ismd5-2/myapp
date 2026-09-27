@@ -1,5 +1,7 @@
 const AppError = require("./appError");
 const crypto = require("crypto");
+const fs = require("fs/promises");
+const path = require("path");
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
@@ -283,6 +285,70 @@ async function resetPassword(rawToken, password) {
   return true;
 }
 
+async function updateProfile(userId, { name }) {
+  const value = String(name || "").trim();
+  if (!value || value.length > 200) throw new AppError(400, "errors.validation");
+  const user = await User.findById(userId);
+  if (!user) throw new AppError(404, "errors.user_not_found");
+  user.name = value;
+  await user.save();
+  userService.set(user);
+  return publicUser(user);
+}
+
+async function changePassword(userId, currentPassword, newPassword, keepSessionId = null) {
+  const user = await User.findById(userId).select("+passwordHash");
+  if (!user) throw new AppError(404, "errors.user_not_found");
+  if (!await bcrypt.compare(String(currentPassword || ""), user.passwordHash)) {
+    throw new AppError(400, "auth.current_password_invalid");
+  }
+  user.passwordHash = await bcrypt.hash(newPassword, 12);
+  await user.save();
+  userService.remove?.(String(user._id));
+  await AuthSession.updateMany(
+    { user: user._id, revokedAt: null, ...(keepSessionId ? { _id: { $ne: keepSessionId } } : {}) },
+    { $set: { revokedAt: new Date() } }
+  );
+  return true;
+}
+
+function avatarType(buffer, mime) {
+  if (mime === "image/jpeg" && buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return "jpg";
+  if (mime === "image/png" && buffer.length >= 8 && buffer.subarray(0, 8).equals(Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]))) return "png";
+  if (mime === "image/webp" && buffer.length >= 12 && buffer.subarray(0, 4).toString("ascii") === "RIFF" && buffer.subarray(8, 12).toString("ascii") === "WEBP") return "webp";
+  return null;
+}
+
+async function updateAvatar(userId, dataUrl) {
+  const match = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl || ""));
+  if (!match) throw new AppError(400, "profile.avatar_invalid");
+  const buffer = Buffer.from(match[2], "base64");
+  if (!buffer.length || buffer.length > 2 * 1024 * 1024) throw new AppError(400, "profile.avatar_too_large");
+  const extension = avatarType(buffer, match[1]);
+  if (!extension) throw new AppError(400, "profile.avatar_invalid");
+
+  const user = await User.findById(userId);
+  if (!user) throw new AppError(404, "errors.user_not_found");
+  const directory = path.join(__dirname, "..", "public", "uploads", "avatars");
+  await fs.mkdir(directory, { recursive: true });
+  const filename = String(user._id) + "-" + Date.now() + "." + extension;
+  const target = path.join(directory, filename);
+  await fs.writeFile(target, buffer);
+  const oldAvatar = user.avatar || "";
+  try {
+    user.avatar = "/uploads/avatars/" + filename;
+    await user.save();
+    userService.set(user);
+  } catch (error) {
+    await fs.rm(target, { force: true }).catch(() => {});
+    throw error;
+  }
+  if (oldAvatar.startsWith("/uploads/avatars/")) {
+    await fs.rm(path.join(directory, path.basename(oldAvatar)), { force: true }).catch(() => {});
+  }
+  return publicUser(user);
+}
+
 async function createTwoFactorChallenge(user) {
   return issueOneTimeToken(user._id, "2fa_challenge", 5);
 }
@@ -408,6 +474,9 @@ module.exports = {
   verifyEmail,
   requestPasswordReset,
   resetPassword,
+  updateProfile,
+  changePassword,
+  updateAvatar,
   createTwoFactorChallenge,
   completeTwoFactorLogin,
   beginTwoFactorSetup,
