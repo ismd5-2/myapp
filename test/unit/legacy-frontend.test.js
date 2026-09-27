@@ -54,3 +54,22 @@ test("AJAX navigation falls back to full page for HTTP errors", () => {
   const script = read("public/js/scripts.js");
   assert.match(script, /if \(!response\.ok\) \{ location\.href = url; return; \}/);
 });
+
+
+test("auth pages bypass smooth AJAX navigation", () => {
+  const script = read("public/js/scripts.js");
+  assert.match(script, /fullPageRoutes/);
+  for (const route of ["/login", "/register", "/forgot-password", "/reset-password", "/verify-email"]) {
+    assert.match(script, new RegExp(route.replace("/", "\\/")));
+  }
+  assert.match(script, /<!doctype html/i);
+});
+
+test("legacy modal adapter calls typed fragment endpoint and shows Bootstrap modal", () => {
+  const script = read("public/js/scripts.js");
+  assert.match(script, /api\/fragments\/modal/);
+  assert.match(script, /\.app-modals/);
+  assert.match(script, /bootstrap\?\.Modal/);
+  assert.match(script, /modal\.show\(\)/);
+  assert.match(script, /hidden\.bs\.modal/);
+});
