@@ -198,10 +198,10 @@
     "restore_prompt": "Nhập chính xác chuỗi xác nhận bên dưới để tiếp tục:"
   },
   "email_messages": {
-    "verify_subject": "Xác minh email QuangIT",
+    "verify_subject": "Xác minh email {{appName}}",
     "verify_text": "Xác minh email của bạn: {{url}}",
     "verify_html": "<p>Xin chào {{name}},</p><p>Nhấn vào liên kết sau để xác minh email:</p><p><a href=\"{{url}}\">{{url}}</a></p><p>Liên kết có hiệu lực trong 24 giờ.</p>",
-    "reset_subject": "Đặt lại mật khẩu QuangIT",
+    "reset_subject": "Đặt lại mật khẩu {{appName}}",
     "reset_text": "Đặt lại mật khẩu: {{url}}",
     "reset_html": "<p>Bạn vừa yêu cầu đặt lại mật khẩu.</p><p><a href=\"{{url}}\">{{url}}</a></p><p>Liên kết có hiệu lực trong 30 phút. Nếu không phải bạn yêu cầu, hãy bỏ qua email này.</p>"
   },
@@ -217,7 +217,7 @@
     "account": "Tài khoản"
   },
   "pages": {
-    "login_subtitle": "Đăng nhập vào tài khoản QuangIT",
+    "login_subtitle": "Đăng nhập vào tài khoản {{appName}}",
     "forgot_title": "Quên mật khẩu",
     "forgot_description": "Nhập email hoặc tên đăng nhập. Nếu tài khoản tồn tại, chúng tôi sẽ gửi liên kết đặt lại mật khẩu.",
     "send_link": "Gửi liên kết",
@@ -229,8 +229,8 @@
     "settings_description": "Quản lý hồ sơ và bảo mật tài khoản.",
     "profile": "Hồ sơ",
     "security": "Bảo mật",
-    "home_title": "Chào mừng đến với QuangIT",
-    "home_description": "Đây là trang chủ của QuangIT.",
+    "home_title": "Chào mừng đến với {{appName}}",
+    "home_description": "Đây là trang chủ của {{appName}}.",
     "login_title": "Đăng nhập",
     "back_home": "Về trang chủ",
     "invalid_verification_link": "Liên kết xác minh không hợp lệ.",
@@ -284,7 +284,7 @@
     "system_message": "Bạn có một thông báo mới."
   },
   "telegram": {
-    "start": "Xin chào! Đây là bot của QuangIT. Dùng /help để xem lệnh.",
+    "start": "Xin chào! Đây là bot của {{appName}}. Dùng /help để xem lệnh.",
     "help": "Các lệnh: /start, /help, /website, /play",
     "website": "Website: {{website}}",
     "play": "🎲 Chúc bạn may mắn!"
@@ -300,7 +300,7 @@
   },
   "maintenance": {
     "title": "Đang bảo trì",
-    "message": "QuangIT tạm thời không khả dụng trong thời gian bảo trì.",
+    "message": "{{appName}} tạm thời không khả dụng trong thời gian bảo trì.",
     "retry": "Vui lòng thử lại sau vài phút."
   },
   "ui": {
