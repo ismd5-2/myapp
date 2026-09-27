@@ -1,7 +1,7 @@
 services:
   app:
     build: .
-    container_name: quangit-app
+    container_name: app
     restart: unless-stopped
     init: true
     stop_grace_period: 20s
@@ -12,7 +12,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: 3000
-      MONGO_URI: mongodb://mongodb:27017/quangit
+      MONGO_URI: ${MONGO_URI:?MONGO_URI must be set in .env}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set in .env}
       TOTP_ENCRYPTION_KEY: ${TOTP_ENCRYPTION_KEY:?TOTP_ENCRYPTION_KEY must be set in .env}
       APP_NAME: ${APP_NAME:-Application}
@@ -42,7 +42,7 @@ services:
 
   mongodb:
     image: mongo:8
-    container_name: quangit-mongodb
+    container_name: app-mongodb
     restart: unless-stopped
     stop_grace_period: 30s
     security_opt:
