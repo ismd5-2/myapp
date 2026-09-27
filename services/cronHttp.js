@@ -49,13 +49,13 @@ function normalizeRequest(source = {}) {
         typeof value !== "string" || value.length > 2048 || /[\r\n]/.test(value)) throw new AppError(400, "errors.validation");
     safeHeaders[name] = value;
   }
-  return { url, method, body, headers: safeHeaders, timeoutSeconds, redirectSuccess: source.redirectSuccess === true };
+  return { url, method, body, headers: safeHeaders, timeoutSeconds, redirectSuccess: source.redirectSuccess === true, saveResponse: source.saveResponse === true };
 }
 async function runHttp(source) {
   const settings = normalizeRequest(source);
   const url = new URL(settings.url);
   const started = Date.now();
-  const statusCode = await new Promise((resolve, reject) => {
+  const result = await new Promise((resolve, reject) => {
     const request = https.request(url, {
       method: settings.method, headers: settings.headers, timeout: settings.timeoutSeconds * 1000,
       lookup(hostname, options, callback) {
@@ -70,11 +70,16 @@ async function runHttp(source) {
       }
     }, response => {
       let bytes = 0;
+      const chunks = [];
       response.on("data", chunk => {
         bytes += chunk.length;
-        if (bytes > 65536) request.destroy(new Error("HTTP response exceeded 64 KB"));
+        if (bytes > 65536) return request.destroy(new Error("HTTP response exceeded 64 KB"));
+        if (settings.saveResponse && chunks.reduce((sum, item) => sum + item.length, 0) < 16384) chunks.push(Buffer.from(chunk));
       });
-      response.on("end", () => resolve(response.statusCode || 0));
+      response.on("end", () => resolve({
+        statusCode: response.statusCode || 0,
+        response: settings.saveResponse ? Buffer.concat(chunks).subarray(0, 16384).toString("utf8") : ""
+      }));
       response.on("error", reject);
     });
     const deadline = setTimeout(() => request.destroy(new Error("HTTP request timed out")), settings.timeoutSeconds * 1000);
@@ -83,13 +88,14 @@ async function runHttp(source) {
     request.on("error", reject);
     request.end(settings.body || undefined);
   });
-  const success = statusCode >= 200 && statusCode < 300 ||
-    settings.redirectSuccess && statusCode >= 300 && statusCode < 400;
+  const success = result.statusCode >= 200 && result.statusCode < 300 ||
+    settings.redirectSuccess && result.statusCode >= 300 && result.statusCode < 400;
   if (!success) {
-    const error = new Error("HTTP " + statusCode);
-    error.statusCode = statusCode;
+    const error = new Error("HTTP " + result.statusCode);
+    error.statusCode = result.statusCode;
+    error.responseBody = result.response;
     throw error;
   }
-  return { statusCode, durationMs: Date.now() - started };
+  return { statusCode: result.statusCode, durationMs: Date.now() - started, response: result.response };
 }
 module.exports = { normalizeRequest, runHttp, isPublicAddress, validateUrl };
