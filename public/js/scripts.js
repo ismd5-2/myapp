@@ -388,7 +388,7 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
 (() => {
   const isAuthenticated = document.body?.dataset.appAuthenticated === "true";
   let activeVisitId = String(config?.analytics?.visitId || "");
-  let activePath = location.pathname + location.search;
+  let activePath = location.pathname;
   let heartbeat = null;
   let poller = null;
 
@@ -453,9 +453,14 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
 
   const socket = window.io();
   window.App.socket = socket;
-  window.App.setAnalyticsVisitId = (visitId, path = location.pathname + location.search) => {
+  window.App.setAnalyticsVisitId = (visitId, path = location.pathname) => {
+    if (socket.connected && activeVisitId) socket.emit("analytics:leave", analyticsPayload());
     activeVisitId = String(visitId || "");
-    activePath = String(path || location.pathname + location.search);
+    try {
+      activePath = new URL(String(path || location.pathname), location.origin).pathname;
+    } catch {
+      activePath = location.pathname;
+    }
     if (socket.connected) socket.emit("analytics:page", analyticsPayload());
   };
 
@@ -491,8 +496,12 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
     if (socket.connected) socket.emit("analytics:leave", analyticsPayload());
   });
 
+  let resizeTimer = null;
   window.addEventListener("resize", () => {
-    if (socket.connected) socket.emit("analytics:heartbeat", analyticsPayload());
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      if (socket.connected) socket.emit("analytics:heartbeat", analyticsPayload());
+    }, 500);
   });
 
   refreshNotifications();
