@@ -89,6 +89,11 @@ const userSchema = new mongoose.Schema(
           type: String,
           default: "",
           select: false
+        },
+        recoveryCodeHashes: {
+          type: [String],
+          default: [],
+          select: false
         }
       }
     },
@@ -118,6 +123,8 @@ userSchema.set("toJSON", {
     delete ret.passwordHash;
     if (ret.settings?.f2a) {
       delete ret.settings.f2a.secret;
+      delete ret.settings.f2a.pendingSecret;
+      delete ret.settings.f2a.recoveryCodeHashes;
     }
     return ret;
   }
