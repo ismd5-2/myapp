@@ -38,6 +38,8 @@ test("settings and login expose the complete 2FA browser flow", () => {
   assert.match(settings, /\/api\/auth\/2fa\/confirm/);
   assert.match(settings, /\/api\/auth\/2fa\/disable/);
   assert.match(settings, /recoveryCodes/);
+  assert.match(settings, /setTimeout\(hideError, 3000\)/);
+  assert.match(settings, /retryAfterError\(button\)/);
   assert.match(login, /data-2fa-login/);
   assert.match(scripts, /\/api\/auth\/login\/2fa/);
   assert.match(scripts, /auth_2fa_challenge/);
