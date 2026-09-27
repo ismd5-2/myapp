@@ -262,7 +262,11 @@
     "manual_secret": "Khóa thiết lập thủ công",
     "recovery_codes_title": "Mã khôi phục",
     "recovery_codes_notice": "Lưu các mã này ở nơi an toàn ngay bây giờ. Mỗi mã chỉ sử dụng được một lần và sẽ không được hiển thị lại.",
-    "request_failed": "Không thể xử lý yêu cầu 2FA."
+    "request_failed": "Không thể xử lý yêu cầu 2FA.",
+    "copy_recovery_codes": "Sao chép mã",
+    "download_recovery_codes": "Tải xuống mã khôi phục",
+    "recovery_codes_saved": "Tôi đã lưu mã",
+    "recovery_codes_copied": "Đã sao chép mã khôi phục."
   },
   "profile": {
     "username": "Tên đăng nhập",
