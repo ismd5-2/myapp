@@ -82,3 +82,21 @@ test("main page content has spacing below the fixed header", () => {
   assert.match(css, /#kt_app_content\s*\{/);
   assert.match(css, /padding-top:\s*1\.25rem/);
 });
+
+
+test("website settings tabs keep save actions and result alerts local to each tab", () => {
+  const admin = read("public/js/admin.js");
+
+  for (const tab of ["basic", "announcement", "css", "js"]) {
+    assert.match(admin, new RegExp('data\\.siteSettingsTab|siteSettingsTab|"'+tab+'"'));
+    assert.match(admin, new RegExp('siteSettingsAlert = "' + tab + '"|dataset\\.siteSettingsAlert = "' + tab + '"'));
+    assert.match(admin, new RegExp('siteSettingsSave = "' + tab + '"|dataset\\.siteSettingsSave = "' + tab + '"'));
+  }
+
+  assert.match(admin, /showLocal\(basicAlert/);
+  assert.match(admin, /showLocal\(announcementAlert/);
+  assert.match(admin, /showLocal\(codeAlert/);
+  assert.match(admin, /announcementEnabled/);
+  assert.match(admin, /appName/);
+  assert.doesNotMatch(admin, /form\.addEventListener\("submit"[\s\S]{0,1200}announcementEnabled/);
+});
