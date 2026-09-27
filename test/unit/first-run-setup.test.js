@@ -63,3 +63,11 @@ test("legacy page loader is reused for initial and AJAX navigation", () => {
   assert.match(scripts, /finally[\s\S]*hidePageLoader\(\)/);
   assert.match(scripts, /addEventListener\("load", hidePageLoader/);
 });
+
+test("guest pages do not start notification fetching", () => {
+  const container = read("views/themes/default/container.ejs");
+  const scripts = read("public/js/scripts.js");
+  assert.match(container, /data-app-authenticated=/);
+  assert.match(scripts, /dataset\.appAuthenticated === "true"/);
+  assert.match(scripts, /if \(!isAuthenticated\) return;/);
+});
