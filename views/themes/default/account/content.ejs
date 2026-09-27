@@ -318,32 +318,24 @@
     </div>
     <script>
       "use strict";
-      var Account = function() {
-        let page = "<%=req.action%>";
-        return {
-          init: function() {
-            while (runtimeConfig.encryptedAesKey) {
-              if (page) {
-                App.loadHtml({
-                  type: "settings",
-                  page,
-                  action: "loadSection"
-                }, [], ".content-account");
-              } else {
-                App.loadHtml({
-                  type: "settings",
-                  page: "overview",
-                  action: "loadSection"
-                }, [], ".content-account");
-              }
-            }
+      (() => {
+        const host = document.querySelector(".content-account");
+        if (!host) return;
 
+        const loadProfileSection = async () => {
+          try {
+            const result = await App.request("/api/fragments/section/settings/profile");
+            const payload = result?.data || result;
+            if (!payload?.html) throw new Error("Invalid profile section response");
+            host.innerHTML = payload.html;
+            window.dispatchEvent(new CustomEvent("app:section-loaded", {
+              detail: { type: "settings", action: "profile", container: host }
+            }));
+          } catch (error) {
+            console.error("Unable to load profile section", error);
           }
-        }
-      }();
-      window.jQuery ? $(document).ready(function() {
-        Account.init()
-      }) : window.onload = function() {
-        Account.init()
-      };
+        };
+
+        loadProfileSection();
+      })();
     </script>

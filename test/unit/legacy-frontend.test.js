@@ -135,3 +135,18 @@ test("legacy load-modal buttons call the current modal adapter", () => {
   assert.match(script, /App\.loadModal\(type, action, data\)/);
   assert.match(script, /split\("\|"\)/);
 });
+
+
+test("profile no longer depends on removed legacy req/runtimeConfig globals", () => {
+  const profile = read("views/themes/default/account/content.ejs");
+  assert.doesNotMatch(profile, /req\.action/);
+  assert.doesNotMatch(profile, /runtimeConfig\.encryptedAesKey/);
+  assert.match(profile, /\/api\/fragments\/section\/settings\/profile/);
+  assert.match(profile, /App\.request/);
+});
+
+test("protected pages redirect to canonical auth login URL", () => {
+  const auth = read("middleware/pageAuth.js");
+  assert.match(auth, /\/auth\/login\?redirect=/);
+  assert.doesNotMatch(auth, /[^/]\/login\?redirect=/);
+});
