@@ -1,6 +1,7 @@
 const express = require("express");
 const User = require("../models/User");
 const CronJob = require("../models/CronJob");
+const CronRun = require("../models/CronRun");
 const auth = require("../middleware/auth");
 const admin = require("../middleware/admin");
 const services = require("../services");
@@ -96,6 +97,12 @@ function auditCron(job) {
   return { name: job.name, task: job.task, enabled: job.enabled, schedule: job.schedule };
 }
 router.get("/cron", async (req, res) => res.apiSuccess(await CronJob.find({}).sort({ name: 1 }).lean()));
+router.get("/cron/:id/runs", async (req, res) => {
+  validation.objectId(req.params.id);
+  const limit = validation.integer(req.query.limit, { min: 1, max: 100, fallback: 25 });
+  if (!await CronJob.exists({ _id: req.params.id })) throw new AppError(404, "admin.cron_not_found");
+  return res.apiSuccess(await CronRun.find({ job: req.params.id }).sort({ createdAt: -1 }).limit(limit).lean());
+});
 router.post("/cron/preview", (req, res) => {
   return res.apiSuccess({ times: cronSchedule.preview(req.body.schedule) });
 });
@@ -152,6 +159,7 @@ router.delete("/cron/:id", async (req, res) => {
   validation.objectId(req.params.id);
   const job = await CronJob.findByIdAndDelete(req.params.id);
   if (!job) throw new AppError(404, "admin.cron_not_found");
+  await CronRun.deleteMany({ job: job._id });
   await services.audit.record(req, { action: "cron.delete", resource: "cron", target: job._id, metadata: { name: job.name } });
   return res.apiSuccess(null);
 });
