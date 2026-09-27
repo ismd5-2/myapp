@@ -25,7 +25,7 @@ services:
       PUSHER_CLUSTER: ${PUSHER_CLUSTER:-ap1}
       BACKUP_RETENTION_COUNT: ${BACKUP_RETENTION_COUNT:-14}
       LOG_LEVEL: ${LOG_LEVEL:-info}
-      JSON_BODY_LIMIT: ${JSON_BODY_LIMIT:-1mb}
+      JSON_BODY_LIMIT: ${JSON_BODY_LIMIT:-4mb}
       FORM_BODY_LIMIT: ${FORM_BODY_LIMIT:-256kb}
     depends_on:
       mongodb:
@@ -38,6 +38,7 @@ services:
       start_period: 20s
     volumes:
       - backups_data:/app/backups
+      - avatars_data:/app/public/uploads/avatars
 
   mongodb:
     image: mongo:8
@@ -56,4 +57,5 @@ services:
 
 volumes:
   mongodb_data:
-  backups_data: 
+  backups_data:
+  avatars_data: 

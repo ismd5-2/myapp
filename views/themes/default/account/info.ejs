@@ -1,29 +1,181 @@
-<div class="card mb-5 mb-xl-10">
-  <div class="card-header border-0 pt-5">
-    <div class="card-title"><h3 class="fw-bold m-0"><%=t("pages.profile")%></h3></div>
+<div data-profile-editor>
+  <div class="card mb-5 mb-xl-10">
+    <div class="card-header border-0 pt-6">
+      <div class="card-title">
+        <div>
+          <h3 class="fw-bold m-0"><%=t("pages.profile")%></h3>
+          <div class="text-muted fw-semibold fs-7 mt-1"><%=t("profile.description")%></div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body pt-3">
+      <div class="alert d-none" data-profile-message></div>
+
+      <div class="row g-8 align-items-start">
+        <div class="col-lg-4">
+          <div class="d-flex flex-column align-items-center align-items-lg-start">
+            <div class="symbol symbol-125px symbol-circle mb-4">
+              <% if (systemData.dataUser.avatar) { %>
+                <img src="<%=systemData.dataUser.avatar%>" alt="<%=systemData.dataUser.name || systemData.dataUser.username || ""%>" class="object-fit-cover" data-profile-avatar-preview>
+              <% } else { %>
+                <div class="symbol-label fs-1 fw-bold" data-profile-avatar-fallback><%=String(systemData.dataUser.name || systemData.dataUser.username || systemData.dataUser.email || "?").charAt(0).toUpperCase()%></div>
+                <img class="d-none object-fit-cover" alt="" data-profile-avatar-preview>
+              <% } %>
+            </div>
+            <input class="d-none" type="file" accept="image/jpeg,image/png,image/webp" data-profile-avatar-input>
+            <button class="btn btn-sm btn-light-primary" type="button" data-profile-avatar-button>
+              <i class="ki-duotone ki-picture fs-4 me-1"></i><%=t("profile.change_avatar")%>
+            </button>
+            <div class="text-muted fs-8 mt-2"><%=t("profile.avatar_hint")%></div>
+          </div>
+        </div>
+
+        <div class="col-lg-8">
+          <form data-profile-form>
+            <div class="mb-6">
+              <label class="form-label fw-semibold"><%=t("profile.display_name")%></label>
+              <input class="form-control form-control-solid" name="name" maxlength="200" required value="<%=systemData.dataUser.name || ""%>">
+            </div>
+            <div class="row g-5 mb-6">
+              <div class="col-md-6">
+                <label class="form-label fw-semibold"><%=t("profile.username")%></label>
+                <input class="form-control form-control-solid" readonly value="<%=systemData.dataUser.username || t("common.not_available")%>">
+              </div>
+              <div class="col-md-6">
+                <label class="form-label fw-semibold"><%=t("profile.email")%></label>
+                <input class="form-control form-control-solid" readonly value="<%=systemData.dataUser.email || t("common.not_available")%>">
+              </div>
+            </div>
+            <div class="d-flex justify-content-end">
+              <button class="btn btn-primary" type="submit">
+                <span class="indicator-label"><%=t("common.save")%></span>
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
   </div>
-  <div class="card-body pt-3">
-    <div class="d-flex align-items-center mb-7">
-      <div class="symbol symbol-75px me-5">
-        <div class="symbol-label fs-2 fw-bold"><%=String(systemData.dataUser.name || systemData.dataUser.username || systemData.dataUser.email || "?").charAt(0).toUpperCase()%></div>
+
+  <div class="card mb-5 mb-xl-10">
+    <div class="card-header border-0 pt-6">
+      <div class="card-title">
+        <div>
+          <h3 class="fw-bold m-0"><%=t("pages.change_password")%></h3>
+          <div class="text-muted fw-semibold fs-7 mt-1"><%=t("profile.password_description")%></div>
+        </div>
       </div>
-      <div class="d-flex flex-column">
-        <span class="text-gray-900 fs-2 fw-bold"><%=systemData.dataUser.name || systemData.dataUser.username || systemData.dataUser.email%></span>
-        <span class="text-muted fw-semibold"><%=systemData.dataUser.email || t("common.not_available")%></span>
-      </div>
     </div>
-    <div class="separator separator-dashed my-5"></div>
-    <div class="row mb-5">
-      <div class="col-lg-4 fw-semibold text-muted"><%=t("profile.username")%></div>
-      <div class="col-lg-8 fw-bold"><%=systemData.dataUser.username || t("common.not_available")%></div>
-    </div>
-    <div class="row mb-5">
-      <div class="col-lg-4 fw-semibold text-muted"><%=t("profile.email")%></div>
-      <div class="col-lg-8 fw-bold"><%=systemData.dataUser.email || t("common.not_available")%></div>
-    </div>
-    <div class="row">
-      <div class="col-lg-4 fw-semibold text-muted"><%=t("profile.role")%></div>
-      <div class="col-lg-8 fw-bold"><%=systemData.dataUser.role || t("common.not_available")%></div>
+    <div class="card-body pt-3">
+      <div class="alert d-none" data-password-message></div>
+      <form data-password-form>
+        <div class="row g-5">
+          <div class="col-lg-4">
+            <label class="form-label fw-semibold"><%=t("profile.current_password")%></label>
+            <input class="form-control" type="password" name="currentPassword" autocomplete="current-password" required>
+          </div>
+          <div class="col-lg-4">
+            <label class="form-label fw-semibold"><%=t("pages.new_password")%></label>
+            <input class="form-control" type="password" name="newPassword" minlength="8" autocomplete="new-password" required>
+          </div>
+          <div class="col-lg-4">
+            <label class="form-label fw-semibold"><%=t("pages.confirm_password")%></label>
+            <input class="form-control" type="password" name="confirmPassword" minlength="8" autocomplete="new-password" required>
+          </div>
+        </div>
+        <div class="d-flex justify-content-end mt-6">
+          <button class="btn btn-primary" type="submit"><%=t("pages.change_password")%></button>
+        </div>
+      </form>
     </div>
   </div>
 </div>
+
+<script>
+(() => {
+  const root = document.querySelector("[data-profile-editor]");
+  if (!root || root.dataset.bound === "1") return;
+  root.dataset.bound = "1";
+
+  const show = (target, message, error = false) => {
+    if (!target) return;
+    target.textContent = message;
+    target.className = "alert " + (error ? "alert-danger" : "alert-success");
+  };
+
+  const profileMessage = root.querySelector("[data-profile-message]");
+  const profileForm = root.querySelector("[data-profile-form]");
+  profileForm?.addEventListener("submit", async event => {
+    event.preventDefault();
+    const button = profileForm.querySelector('[type="submit"]');
+    button.disabled = true;
+    try {
+      const data = Object.fromEntries(new FormData(profileForm).entries());
+      await App.request("/api/auth/profile", { method: "PATCH", body: { name: data.name } });
+      show(profileMessage, <%-JSON.stringify(t("profile.updated"))%>);
+      window.setTimeout(() => location.reload(), 500);
+    } catch (error) {
+      show(profileMessage, error.message || <%-JSON.stringify(t("admin.request_failed"))%>, true);
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  const avatarInput = root.querySelector("[data-profile-avatar-input]");
+  const avatarButton = root.querySelector("[data-profile-avatar-button]");
+  const avatarPreview = root.querySelector("[data-profile-avatar-preview]");
+  const avatarFallback = root.querySelector("[data-profile-avatar-fallback]");
+  avatarButton?.addEventListener("click", () => avatarInput?.click());
+  avatarInput?.addEventListener("change", () => {
+    const file = avatarInput.files?.[0];
+    if (!file) return;
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 2 * 1024 * 1024) {
+      show(profileMessage, <%-JSON.stringify(t("profile.avatar_invalid"))%>, true);
+      avatarInput.value = "";
+      return;
+    }
+    const reader = new FileReader();
+    reader.addEventListener("load", async () => {
+      avatarButton.disabled = true;
+      try {
+        if (avatarPreview) {
+          avatarPreview.src = reader.result;
+          avatarPreview.classList.remove("d-none");
+          avatarFallback?.classList.add("d-none");
+        }
+        await App.request("/api/auth/avatar", { method: "POST", body: { data: reader.result } });
+        show(profileMessage, <%-JSON.stringify(t("profile.avatar_updated"))%>);
+        window.setTimeout(() => location.reload(), 500);
+      } catch (error) {
+        show(profileMessage, error.message || <%-JSON.stringify(t("admin.request_failed"))%>, true);
+      } finally {
+        avatarButton.disabled = false;
+        avatarInput.value = "";
+      }
+    });
+    reader.readAsDataURL(file);
+  });
+
+  const passwordForm = root.querySelector("[data-password-form]");
+  const passwordMessage = root.querySelector("[data-password-message]");
+  passwordForm?.addEventListener("submit", async event => {
+    event.preventDefault();
+    const button = passwordForm.querySelector('[type="submit"]');
+    const data = Object.fromEntries(new FormData(passwordForm).entries());
+    if (data.newPassword !== data.confirmPassword) {
+      show(passwordMessage, <%-JSON.stringify(t("auth.password_mismatch"))%>, true);
+      return;
+    }
+    button.disabled = true;
+    try {
+      await App.request("/api/auth/password/change", { method: "POST", body: data });
+      passwordForm.reset();
+      show(passwordMessage, <%-JSON.stringify(t("auth.password_changed_current_session"))%>);
+    } catch (error) {
+      show(passwordMessage, error.message || <%-JSON.stringify(t("admin.request_failed"))%>, true);
+    } finally {
+      button.disabled = false;
+    }
+  });
+})();
+</script>

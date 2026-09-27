@@ -119,7 +119,10 @@
     "confirm_password": "Confirm password",
     "already_account": "Already have an account?",
     "two_factor_or_recovery": "Enter a 6-digit Authenticator code or a recovery code.",
-    "security_verification": "Security verification"
+    "security_verification": "Security verification",
+    "current_password_invalid": "Current password is incorrect",
+    "change_password_fields_required": "Current password and new password are required",
+    "password_changed_current_session": "Password changed successfully. Other signed-in sessions were revoked."
   },
   "api_key": {
     "required": "API key is required",
@@ -274,7 +277,17 @@
   "profile": {
     "username": "Username",
     "email": "Email",
-    "role": "Role"
+    "role": "Role",
+    "description": "Update your display information and avatar.",
+    "display_name": "Display name",
+    "change_avatar": "Change avatar",
+    "avatar_hint": "JPEG, PNG or WebP. Maximum 2 MB.",
+    "updated": "Profile updated.",
+    "avatar_invalid": "Invalid avatar. Only JPEG, PNG or WebP are supported.",
+    "avatar_too_large": "Avatar exceeds the 2 MB limit.",
+    "avatar_updated": "Avatar updated.",
+    "password_description": "Change your sign-in password. Other signed-in sessions will be revoked.",
+    "current_password": "Current password"
   },
   "modal": {
     "test_body": "Modal loader is working."

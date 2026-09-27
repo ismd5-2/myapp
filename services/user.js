@@ -22,6 +22,7 @@ function createSafeUser(user) {
     name: source.name,
     username: source.username || null,
     email: source.email,
+    avatar: source.avatar || "",
     role: source.role,
     status: source.status || "active",
     active: source.active !== false,
@@ -90,7 +91,7 @@ async function getById(userId) {
 
   const user = await User.findById(userId)
     .select(
-      "_id name username email role status active permissions settings emailVerification"
+      "_id name username email avatar role status active permissions settings emailVerification"
     )
     .lean();
 

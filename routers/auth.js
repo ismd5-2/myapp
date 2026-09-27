@@ -126,6 +126,31 @@ router.get("/me", middleware.auth, (req, res) => {
   return res.apiSuccess({ user: req.user });
 });
 
+router.patch("/profile", middleware.auth, async (req, res, next) => {
+  try {
+    const user = await authService.updateProfile(req.user._id, { name: req.body.name });
+    return res.apiSuccess({ user }, 200, "profile.updated");
+  } catch (error) { return next(error); }
+});
+
+router.post("/avatar", middleware.auth, async (req, res, next) => {
+  try {
+    const user = await authService.updateAvatar(req.user._id, req.body.data);
+    return res.apiSuccess({ user }, 200, "profile.avatar_updated");
+  } catch (error) { return next(error); }
+});
+
+router.post("/password/change", middleware.auth, sensitiveLimiter, async (req, res, next) => {
+  try {
+    const { currentPassword, newPassword, confirmPassword } = req.body;
+    if (!currentPassword || !newPassword) return res.apiError(400, "auth.change_password_fields_required");
+    if (newPassword.length < 8) return res.apiError(400, "auth.password_min", { min: 8 });
+    if (confirmPassword !== undefined && newPassword !== confirmPassword) return res.apiError(400, "auth.password_mismatch");
+    await authService.changePassword(req.user._id, currentPassword, newPassword, req.authSessionId);
+    return res.apiSuccess(null, 200, "auth.password_changed_current_session");
+  } catch (error) { return next(error); }
+});
+
 router.post(
   "/api-keys",
   middleware.auth,

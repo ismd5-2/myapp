@@ -15,7 +15,8 @@
       saved: "Đã lưu", removed: "Đã xóa", created: "Đã tạo", failed: "Yêu cầu thất bại",
       confirm: "Xác nhận xóa?", maintenance: "Hãy bật chế độ bảo trì trước khi khôi phục.",
       prompt: "Nhập chính xác chuỗi xác nhận sau để khôi phục:", backup: "Sao lưu ngay",
-      cancel: "Hủy", enable: "Bật", disable: "Tắt", next: "Lần chạy tiếp theo", history: "Lịch sử", response: "Phản hồi"
+      cancel: "Hủy", enable: "Bật", disable: "Tắt", next: "Lần chạy tiếp theo", history: "Lịch sử", response: "Phản hồi",
+      active: "Hoạt động", inactive: "Tạm khóa", editUser: "Chỉnh sửa người dùng", access: "Quyền truy cập"
     } : {
       users: "Users", admins: "Admins", configs: "Configs", cron: "Jobs", backups: "Backups",
       key: "Key", value: "Value", type: "Type", description: "Description", public: "Public",
@@ -26,7 +27,8 @@
       saved: "Saved", removed: "Deleted", created: "Created", failed: "Request failed",
       confirm: "Confirm deletion?", maintenance: "Enable maintenance mode before restoring.",
       prompt: "Type this exact confirmation to restore:", backup: "Back up now",
-      cancel: "Cancel", enable: "Enable", disable: "Disable", next: "Next run", history: "History", response: "Response"
+      cancel: "Cancel", enable: "Enable", disable: "Disable", next: "Next run", history: "History", response: "Response",
+      active: "Active", inactive: "Inactive", editUser: "Edit user", access: "Access"
     };
     const panel = root.querySelector("[data-admin-panel]");
     const message = root.querySelector("[data-admin-message]");
@@ -97,74 +99,251 @@
       }
     }
     async function users(page = 1, query = "") {
-      if (page === 1) { panel.replaceChildren(); heading(words.users); }
-      let search = panel.querySelector("[data-admin-search]");
-      if (!search) {
-        search = input(query, "search"); search.placeholder = words.search; search.dataset.adminSearch = "1";
-        panel.append(search);
-        search.addEventListener("change", () => { userPage = 1; users(1, search.value).catch(error => note(error.message, true)); });
+      if (page === 1) {
+        panel.replaceChildren();
+        const toolbar = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-6");
+        toolbar.append(node("h2", words.users, "fs-2 fw-bold mb-0"));
+        const searchWrap = node("div", "", "position-relative w-100 w-md-300px");
+        const searchIcon = node("i", "", "ki-duotone ki-magnifier fs-3 position-absolute top-50 translate-middle-y ms-4");
+        const search = input(query, "search");
+        search.className = "form-control form-control-solid ps-12";
+        search.placeholder = words.search;
+        search.dataset.adminSearch = "1";
+        searchWrap.append(searchIcon, search);
+        toolbar.append(searchWrap);
+        panel.append(toolbar);
+
+        const editorHost = node("div", "", "mb-6");
+        editorHost.dataset.userEditorHost = "1";
+        panel.append(editorHost);
+
+        const card = node("div", "", "card border border-gray-200 shadow-sm");
+        const bodyWrap = node("div", "", "card-body p-0");
+        const responsive = node("div", "", "table-responsive");
+        const t = node("table", "", "table table-row-dashed align-middle gy-5 mb-0");
+        const thead = node("thead");
+        const header = node("tr", "", "fw-semibold text-muted text-uppercase fs-7");
+        [words.users, words.role, words.status, words.access, words.actions].forEach(value => header.append(node("th", value)));
+        thead.append(header); t.append(thead);
+        const tbody = node("tbody"); tbody.dataset.adminUsersBody = "1"; t.append(tbody);
+        responsive.append(t); bodyWrap.append(responsive); card.append(bodyWrap); panel.append(card);
+
+        const reload = () => { userPage = 1; users(1, search.value.trim()).catch(error => note(error.message, true)); };
+        search.addEventListener("change", reload);
+        search.addEventListener("search", reload);
       }
-      const result = await request("/api/admin/users?page=" + page + "&limit=25&q=" + encodeURIComponent(query));
-      let body = panel.querySelector("tbody");
-      if (!body) body = table([words.users, words.role, words.status, words.login, "Active", words.actions]);
+
+      const search = panel.querySelector("[data-admin-search]");
+      const editorHost = panel.querySelector("[data-user-editor-host]");
+      const body = panel.querySelector("[data-admin-users-body]");
+      if (!search || !editorHost || !body) return;
       if (page === 1) body.replaceChildren();
+
+      function showEditor(user) {
+        editorHost.replaceChildren();
+        const card = node("div", "", "card border border-primary border-dashed");
+        const head = node("div", "", "card-header border-0");
+        const title = node("div", "", "card-title");
+        title.append(node("h3", words.editUser, "fw-bold mb-0"));
+        head.append(title);
+        card.append(head);
+        const cardBody = node("div", "", "card-body pt-0");
+        const form = document.createElement("form");
+        const grid = node("div", "", "row g-5");
+
+        const addControl = (caption, control, cls = "col-md-6") => {
+          const col = node("div", "", cls);
+          col.append(node("label", caption, "form-label fw-semibold"), control);
+          grid.append(col);
+        };
+
+        const name = input(user.name || "");
+        name.className = "form-control";
+        name.maxLength = 200;
+        name.required = true;
+        const role = select(["user", "admin"], user.role || "user"); role.className = "form-select";
+        const status = select(["active", "disabled", "banned"], user.status || "active"); status.className = "form-select";
+        addControl(words.name, name);
+        addControl(words.role, role);
+        addControl(words.status, status);
+
+        const accessCol = node("div", "", "col-md-6");
+        accessCol.append(node("label", words.access, "form-label fw-semibold d-block"));
+        const switches = node("div", "", "d-flex flex-wrap gap-6 pt-2");
+        const makeSwitch = (caption, checked) => {
+          const wrap = node("label", "", "form-check form-switch form-check-custom form-check-solid");
+          const check = document.createElement("input"); check.type = "checkbox"; check.className = "form-check-input"; check.checked = checked;
+          wrap.append(check, node("span", caption, "form-check-label fw-semibold"));
+          switches.append(wrap); return check;
+        };
+        const active = makeSwitch(words.active, user.active !== false);
+        const login = makeSwitch(words.login, user.permissions?.login !== false);
+        accessCol.append(switches); grid.append(accessCol);
+
+        form.append(grid);
+        const actions = node("div", "", "d-flex justify-content-end gap-3 mt-6");
+        actions.append(button(words.cancel, () => editorHost.replaceChildren(), "btn btn-light"));
+        const save = node("button", words.save, "btn btn-primary"); save.type = "submit"; actions.append(save);
+        form.append(actions);
+        form.addEventListener("submit", event => {
+          event.preventDefault();
+          save.disabled = true;
+          perform(async () => {
+            await request("/api/admin/users/" + encodeURIComponent(user._id), {
+              method: "PATCH",
+              body: {
+                name: name.value.trim(),
+                role: role.value,
+                status: status.value,
+                active: active.checked,
+                permissions: { login: login.checked }
+              }
+            });
+            editorHost.replaceChildren();
+            await users(1, search.value.trim());
+          }, words.saved).finally(() => { save.disabled = false; });
+        });
+        cardBody.append(form); card.append(cardBody); editorHost.append(card);
+        card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+
+      const result = await request("/api/admin/users?page=" + page + "&limit=25&q=" + encodeURIComponent(query));
       for (const user of result.items) {
-        const row = document.createElement("tr"), who = node("div");
-        who.append(node("strong", user.name || user.username || user.email), node("div", user.email, "text-muted"));
-        cell(row, who);
-        const role = select(["user", "admin"], user.role), status = select(["active", "disabled", "banned"], user.status);
-        const login = input(user.permissions?.login !== false, "checkbox");
-        const active = input(user.active !== false, "checkbox");
-        cell(row, role); cell(row, status); cell(row, login); cell(row, active);
-        cell(row, button(words.save, () => perform(async () => {
-          await request("/api/admin/users/" + encodeURIComponent(user._id), {
-            method: "PATCH", body: { role: role.value, status: status.value, active: active.checked, permissions: { login: login.checked } }
-          }); await users(1, search.value);
-        })));
+        const row = node("tr");
+        const identity = node("div", "", "d-flex align-items-center");
+        const symbol = node("div", "", "symbol symbol-45px me-4");
+        if (user.avatar) {
+          const avatar = document.createElement("img"); avatar.src = user.avatar; avatar.alt = user.name || user.username || ""; avatar.className = "object-fit-cover"; symbol.append(avatar);
+        } else {
+          symbol.append(node("div", String(user.name || user.username || user.email || "?").charAt(0).toUpperCase(), "symbol-label fs-5 fw-bold"));
+        }
+        const meta = node("div");
+        meta.append(node("div", user.name || user.username || user.email, "fw-bold text-gray-900"), node("div", user.email || "", "text-muted fs-7"));
+        if (user.username) meta.append(node("div", "@" + user.username, "text-muted fs-8"));
+        identity.append(symbol, meta);
+        cell(row, identity);
+        cell(row, node("span", user.role || "user", "badge badge-light-" + (user.role === "admin" ? "primary" : "secondary")));
+        const statusText = ({ active: words.active, disabled: vi ? "Đã vô hiệu" : "Disabled", banned: vi ? "Đã cấm" : "Banned" })[user.status] || user.status;
+        cell(row, node("span", statusText, "badge badge-light-" + (user.status === "active" ? "success" : "danger")));
+        const access = node("div", "", "d-flex flex-column gap-1");
+        access.append(node("span", (user.active !== false ? words.active : words.inactive), "badge badge-light-" + (user.active !== false ? "success" : "warning")));
+        access.append(node("span", words.login + ": " + (user.permissions?.login !== false ? words.yes : words.no), "text-muted fs-8"));
+        cell(row, access);
+        cell(row, button(words.edit, () => showEditor(user), "btn btn-sm btn-light-primary"));
         body.append(row);
       }
       empty(body);
       panel.querySelector("[data-admin-more]")?.remove();
       if (page * 25 < result.total) {
-        const more = button(words.more, () => { userPage++; users(userPage, search.value).catch(error => note(error.message, true)); });
+        const more = button(words.more, () => { userPage++; users(userPage, search.value.trim()).catch(error => note(error.message, true)); }, "btn btn-light-primary mt-5");
         more.dataset.adminMore = "1"; panel.append(more);
       }
     }
+
     async function configs() {
-      editingKey = null; panel.replaceChildren(); heading(words.configs);
-      const form = document.createElement("form"); form.className = "row mb-5";
-      const key = field(form, words.key, input()), type = field(form, words.type, select(["string", "number", "boolean", "array", "object", "null"], "string"));
-      const value = field(form, words.value, document.createElement("textarea")); value.className = "form-control";
-      const description = field(form, words.description, input()), publicInput = field(form, words.public, input(false, "checkbox"));
-      form.append(button(words.cancel, () => { editingKey = null; form.reset(); key.disabled = false; }));
-      const submit = node("button", words.save, "btn btn-primary ms-2"); submit.type = "submit"; form.append(submit);
-      panel.append(form);
+      editingKey = null;
+      panel.replaceChildren();
+
+      const toolbar = node("div", "", "d-flex align-items-center justify-content-between mb-6");
+      toolbar.append(node("h2", words.configs, "fs-2 fw-bold mb-0"));
+      panel.append(toolbar);
+
+      const editorCard = node("div", "", "card border border-gray-200 shadow-sm mb-8");
+      const editorBody = node("div", "", "card-body p-6");
+      const form = document.createElement("form");
+      const grid = node("div", "", "row g-5");
+      const addControl = (caption, control, cls = "col-md-6") => {
+        const col = node("div", "", cls);
+        col.append(node("label", caption, "form-label fw-semibold"), control);
+        grid.append(col);
+      };
+
+      const key = input(); key.className = "form-control"; key.required = true;
+      const type = select(["string", "number", "boolean", "array", "object", "null"], "string"); type.className = "form-select";
+      const value = document.createElement("textarea"); value.className = "form-control font-monospace"; value.rows = 4;
+      const description = input(); description.className = "form-control";
+      addControl(words.key, key);
+      addControl(words.type, type);
+      addControl(words.value, value, "col-12");
+      addControl(words.description, description, "col-md-8");
+
+      const publicCol = node("div", "", "col-md-4");
+      publicCol.append(node("label", words.public, "form-label fw-semibold d-block"));
+      const publicWrap = node("label", "", "form-check form-switch form-check-custom form-check-solid mt-2");
+      const publicInput = document.createElement("input"); publicInput.type = "checkbox"; publicInput.className = "form-check-input";
+      publicWrap.append(publicInput, node("span", words.public, "form-check-label fw-semibold"));
+      publicCol.append(publicWrap); grid.append(publicCol);
+
+      form.append(grid);
+      const actions = node("div", "", "d-flex justify-content-end gap-3 mt-6");
+      const cancel = button(words.cancel, () => resetConfigForm(), "btn btn-light");
+      const submit = node("button", words.save, "btn btn-primary"); submit.type = "submit";
+      actions.append(cancel, submit); form.append(actions);
+      editorBody.append(form); editorCard.append(editorBody); panel.append(editorCard);
+
+      function resetConfigForm() {
+        editingKey = null;
+        form.reset();
+        key.disabled = false;
+        type.value = "string";
+        publicInput.checked = false;
+        submit.textContent = words.save;
+      }
+
       form.addEventListener("submit", event => {
         event.preventDefault();
+        submit.disabled = true;
         perform(async () => {
-          const payload = { value: parseValue(value.value, type.value), type: type.value, description: description.value, public: publicInput.checked };
+          const payload = {
+            value: parseValue(value.value, type.value),
+            type: type.value,
+            description: description.value.trim(),
+            public: publicInput.checked
+          };
           if (editingKey) await request("/api/admin/configs/" + encodeURIComponent(editingKey), { method: "PUT", body: payload });
           else await request("/api/admin/configs", { method: "POST", body: { key: key.value.trim(), ...payload } });
-          editingKey = null; await configs();
-        });
+          await configs();
+        }, editingKey ? words.saved : words.created).finally(() => { submit.disabled = false; });
       });
-      const body = table([words.key, words.value, words.type, words.public, words.actions]);
+
+      const listCard = node("div", "", "card border border-gray-200 shadow-sm");
+      const listBody = node("div", "", "card-body p-0");
+      const responsive = node("div", "", "table-responsive");
+      const t = node("table", "", "table table-row-dashed align-middle gy-5 mb-0");
+      const thead = node("thead"); const tr = node("tr", "", "fw-semibold text-muted text-uppercase fs-7");
+      [words.key, words.value, words.type, words.public, words.actions].forEach(label => tr.append(node("th", label)));
+      thead.append(tr); t.append(thead); const body = node("tbody"); t.append(body); responsive.append(t); listBody.append(responsive); listCard.append(listBody); panel.append(listCard);
+
       const items = await request("/api/admin/configs");
       for (const item of items) {
-        const row = document.createElement("tr");
-        cell(row, item.key); cell(row, valueText(item.value)); cell(row, item.type); cell(row, item.public ? words.yes : words.no);
-        const actions = node("div", "", "d-flex gap-2");
-        actions.append(button(words.edit, () => {
-          editingKey = item.key; key.value = item.key; key.disabled = true; type.value = item.type;
-          value.value = valueText(item.value); description.value = item.description || ""; publicInput.checked = item.public; key.focus();
-        }));
-        actions.append(button(words.remove, () => {
-          if (confirm(words.confirm)) perform(async () => { await request("/api/admin/configs/" + encodeURIComponent(item.key), { method: "DELETE" }); await configs(); }, words.removed);
+        const row = node("tr");
+        cell(row, node("span", item.key, "fw-bold text-gray-900"));
+        const valueCell = node("code", valueText(item.value), "text-gray-700"); cell(row, valueCell);
+        cell(row, node("span", item.type, "badge badge-light-secondary"));
+        cell(row, node("span", item.public ? words.yes : words.no, "badge badge-light-" + (item.public ? "success" : "secondary")));
+        const rowActions = node("div", "", "d-flex gap-2");
+        rowActions.append(button(words.edit, () => {
+          editingKey = item.key;
+          key.value = item.key; key.disabled = true;
+          type.value = item.type;
+          value.value = valueText(item.value);
+          description.value = item.description || "";
+          publicInput.checked = item.public === true;
+          submit.textContent = words.save;
+          editorCard.scrollIntoView({ behavior: "smooth", block: "start" });
+          value.focus({ preventScroll: true });
+        }, "btn btn-sm btn-light-primary"));
+        rowActions.append(button(words.remove, () => {
+          if (confirm(words.confirm)) perform(async () => {
+            await request("/api/admin/configs/" + encodeURIComponent(item.key), { method: "DELETE" });
+            await configs();
+          }, words.removed);
         }, "btn btn-sm btn-light-danger"));
-        cell(row, actions); body.append(row);
+        cell(row, rowActions); body.append(row);
       }
       empty(body);
     }
+
     async function cron() {
       const label = (v, e) => vi ? v : e;
       const icon = (name, text) => { const el = node("span", "", "d-inline-flex align-items-center gap-2"); const i = node("i", "", "ki-duotone ki-" + name + " fs-4"); el.append(i, node("span", text)); return el; };
