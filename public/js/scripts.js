@@ -276,8 +276,11 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
   }
 }
 
-// Realtime notifications: Socket.IO when available, polling fallback otherwise.
+// Realtime notifications: authenticated users only.
 (() => {
+  const isAuthenticated = document.body?.dataset.appAuthenticated === "true";
+  if (!isAuthenticated) return;
+
   let poller = null;
   const refresh = async () => {
     try {
