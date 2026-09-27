@@ -267,14 +267,15 @@ document.addEventListener("submit", async (event) => {
       location.href = "/auth/login";
     } else if (path === "/auth/forgot-password") {
       await App.request("/api/auth/password/forgot", { method: "POST", body: { identifier: data.username } });
-      form.querySelector(".alert")?.classList.remove("hidden");
+      const success = form.querySelector("[data-auth-success]");
+      if (success) { success.textContent = form.dataset.successMessage; success.classList.remove("d-none"); }
     } else {
-      await App.request("/api/auth/password/reset", { method: "POST", body: { token: new URLSearchParams(location.search).get("token"), password: data.password } });
-      location.href = "/login";
+      await App.request("/api/auth/password/reset", { method: "POST", body: { token: new URLSearchParams(location.search).get("token"), password: data.password, confirmPassword: data.confirmPassword } });
+      location.href = "/auth/login";
     }
   } catch (error) {
-    const box = form.querySelector(".alert");
-    if (box) { box.textContent = error.message; box.classList.remove("hidden"); }
+    const box = form.querySelector("[data-auth-error]") || form.querySelector(".alert");
+    if (box) { box.textContent = error.message; box.classList.remove("hidden", "d-none"); }
   } finally { if (button) button.disabled = false; }
 });
 

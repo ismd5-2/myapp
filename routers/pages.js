@@ -122,13 +122,14 @@ router.get(
 router.get(
   "/auth/forgot-password",
   (req, res, next) => req.user ? res.redirect("/") : next(),
-  page("forgot-password", req => `${req.t("pages.forgot_title")} - ${process.env.APP_NAME || "Application"}`)
+  page("forgot-password", req => `${req.t("pages.forgot_title")} - ${process.env.APP_NAME || "Application"}`, { mode: "forgot" })
 );
 
 router.get(
   "/auth/reset-password",
   (req, res, next) => req.user ? res.redirect("/") : next(),
   page("reset-password", req => `${req.t("pages.reset_title")} - ${process.env.APP_NAME || "Application"}`, {
+    mode: "reset",
     token: req => typeof req.query.token === "string" ? req.query.token : ""
   })
 );
