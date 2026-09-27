@@ -12,7 +12,6 @@
           <div class="menu-item"><a class="menu-link" href="/"><span class="menu-icon"><i class="ki-duotone ki-home fs-2"></i></span><span class="menu-title"><%=t("nav.home")%></span></a></div>
           <% if (systemData.loggedin) { %>
           <div class="menu-item"><a class="menu-link" href="/profile"><span class="menu-icon"><i class="ki-duotone ki-profile-circle fs-2"></i></span><span class="menu-title"><%=t("nav.profile")%></span></a></div>
-          <div class="menu-item"><a class="menu-link" href="/settings"><span class="menu-icon"><i class="ki-duotone ki-setting-2 fs-2"></i></span><span class="menu-title"><%=t("nav.settings")%></span></a></div>
           <% if (systemData.dataUser && systemData.dataUser.role === "admin") { %>
           <div class="menu-item"><a class="menu-link" href="/admin"><span class="menu-icon"><i class="ki-duotone ki-shield-tick fs-2"></i></span><span class="menu-title"><%=t("nav.admin")%></span></a></div>
           <% } %>
