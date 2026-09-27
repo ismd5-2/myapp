@@ -23,7 +23,7 @@ router.put("/site-settings", async (req, res) => {
   await services.audit.record(req, {
     action: "site-settings.update",
     resource: "site-settings",
-    metadata: { appName: settings.appName, theme: settings.theme, language: settings.language, maintenance: settings.maintenance }
+    metadata: { appName: settings.appName, theme: settings.theme, language: settings.language, maintenance: settings.maintenance, announcementEnabled: settings.announcement.enabled }
   });
   return res.apiSuccess(settings);
 });
@@ -36,6 +36,28 @@ router.post("/site-settings/logo", async (req, res) => {
     metadata: { logo: settings.logo }
   });
   return res.apiSuccess(settings);
+});
+
+router.get("/site-code", async (req, res) => {
+  return res.apiSuccess(await services.customCode.getAll());
+});
+
+router.post("/site-code/format", async (req, res) => {
+  const type = String(req.body?.type || "").toLowerCase();
+  const code = await services.customCode.format(type, req.body?.code);
+  return res.apiSuccess({ type, code });
+});
+
+router.put("/site-code/:type", async (req, res) => {
+  const type = String(req.params.type || "").toLowerCase();
+  const code = await services.customCode.save(type, req.body?.code);
+  await services.audit.record(req, {
+    action: "site-code.update",
+    resource: "site-code",
+    target: type,
+    metadata: { bytes: Buffer.byteLength(code, "utf8") }
+  });
+  return res.apiSuccess({ type, code, version: Number(services.config.get("custom_code_version", 1)) || 1 });
 });
 
 router.get("/", async (req, res) => {
