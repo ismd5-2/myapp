@@ -9,6 +9,7 @@ const AuthToken = require("../models/AuthToken");
 const emailService = require("./email");
 const totp = require("./totp");
 const userService = require("./user");
+const secretCrypto = require("./secretCrypto");
 
 const TOKEN_TTL_SECONDS = 7 * 24 * 60 * 60;
 
