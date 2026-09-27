@@ -13,7 +13,7 @@ services:
       NODE_ENV: production
       PORT: 3000
       MONGO_URI: mongodb://mongodb:27017/quangit
-      JWT_SECRET: 8d74c4838166125fcbbc4aeec1d376d6d4729c72860e024380dc6cb203816df5
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set in .env}
       APP_URL: ${APP_URL:-https://quangit.pro}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_WEBHOOK_SECRET: ${TELEGRAM_WEBHOOK_SECRET:-}
