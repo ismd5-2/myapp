@@ -47,3 +47,19 @@ test("application runtime contains no hard-coded legacy brand", () => {
     .map(file => path.relative(root, file));
   assert.deepEqual(offenders, []);
 });
+
+test("compose avoids globally hard-coded container names", () => {
+  const compose = read("docker-compose.yml");
+  assert.doesNotMatch(compose, /container_name\s*:/);
+});
+
+test("legacy page loader is reused for initial and AJAX navigation", () => {
+  const container = read("views/themes/default/container.ejs");
+  const scripts = read("public/js/scripts.js");
+  assert.match(container, /class="page-loader flex-column"/);
+  assert.match(scripts, /function showPageLoader\(\)/);
+  assert.match(scripts, /function hidePageLoader\(\)/);
+  assert.match(scripts, /async function loadPage[\s\S]*showPageLoader\(\)/);
+  assert.match(scripts, /finally[\s\S]*hidePageLoader\(\)/);
+  assert.match(scripts, /addEventListener\("load", hidePageLoader/);
+});
