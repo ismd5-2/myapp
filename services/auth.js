@@ -318,7 +318,7 @@ async function beginTwoFactorSetup(userId) {
   return { secret, uri, qrCode };
 }
 
-async function confirmTwoFactorSetup(userId, code) {
+async function confirmTwoFactorSetup(userId, code, keepSessionId = null) {
   const user = await User.findById(userId).select("+settings.f2a.pendingSecret +settings.f2a.secret");
   const secret = user?.settings?.f2a?.pendingSecret;
   if (!secret || !totp.verify(secret, code)) return false;
@@ -330,7 +330,7 @@ async function confirmTwoFactorSetup(userId, code) {
   return true;
 }
 
-async function disableTwoFactor(userId, code) {
+async function disableTwoFactor(userId, code, keepSessionId = null) {
   const user = await User.findById(userId).select("+settings.f2a.secret");
   if (!user?.settings?.f2a?.active || !totp.verify(user.settings.f2a.secret, code)) return false;
   user.settings.f2a.active = false;
