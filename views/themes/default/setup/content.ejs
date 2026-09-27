@@ -1,0 +1,51 @@
+<div class="container py-10" style="max-width:760px">
+  <div class="card shadow-sm">
+    <div class="card-body p-8 p-lg-10">
+      <h1 class="fw-bold mb-2"><%=t("setup.title")%></h1>
+      <p class="text-muted mb-8"><%=t("setup.description", { appName })%></p>
+
+      <div class="alert alert-light-primary mb-8">
+        <div><strong><%=t("setup.app_name")%>:</strong> <%=appName%></div>
+        <div><strong><%=t("setup.app_url")%>:</strong> <%=appUrl%></div>
+        <div class="fs-8 text-muted mt-2"><%=t("setup.env_notice")%></div>
+      </div>
+
+      <div class="alert alert-danger d-none" data-setup-error></div>
+      <form data-setup-form>
+        <h3 class="mb-5"><%=t("setup.admin_account")%></h3>
+        <div class="mb-4"><label class="form-label"><%=t("setup.name")%></label><input class="form-control" name="name" required maxlength="200"></div>
+        <div class="mb-4"><label class="form-label"><%=t("setup.username")%></label><input class="form-control" name="username" required minlength="3" maxlength="100" autocomplete="username"></div>
+        <div class="mb-4"><label class="form-label"><%=t("setup.email")%></label><input class="form-control" name="email" type="email" required maxlength="200" autocomplete="email"></div>
+        <div class="mb-8"><label class="form-label"><%=t("setup.password")%></label><input class="form-control" name="password" type="password" required minlength="12" autocomplete="new-password"><div class="form-text"><%=t("setup.password_hint")%></div></div>
+
+        <h3 class="mb-5"><%=t("setup.site_settings")%></h3>
+        <div class="mb-4"><label class="form-label"><%=t("setup.site_description")%></label><textarea class="form-control" name="siteDescription" rows="3"></textarea></div>
+        <div class="mb-8"><label class="form-label"><%=t("setup.site_keywords")%></label><input class="form-control" name="siteKeywords"></div>
+
+        <button class="btn btn-primary w-100" type="submit" data-setup-submit><%=t("setup.install")%></button>
+      </form>
+    </div>
+  </div>
+</div>
+<script>
+(() => {
+  const form = document.querySelector("[data-setup-form]");
+  if (!form) return;
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    const button = form.querySelector("[data-setup-submit]");
+    const errorBox = document.querySelector("[data-setup-error]");
+    button.disabled = true;
+    errorBox.classList.add("d-none");
+    try {
+      const values = Object.fromEntries(new FormData(form).entries());
+      await App.request("/api/setup", { method: "POST", body: values });
+      location.href = "/auth/login";
+    } catch (error) {
+      errorBox.textContent = error?.message || <%-JSON.stringify(t("setup.failed"))%>;
+      errorBox.classList.remove("d-none");
+      button.disabled = false;
+    }
+  });
+})();
+</script>
