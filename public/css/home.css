@@ -1,0 +1,218 @@
+.portfolio-home {
+    min-height: calc(100vh - 190px);
+    isolation: isolate;
+    padding: 2rem 0 1rem;
+}
+
+.portfolio-shell {
+    max-width: 1100px;
+    margin: 0 auto;
+    z-index: 2;
+}
+
+.portfolio-hero {
+    background: color-mix(in srgb, var(--bs-body-bg) 94%, transparent);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-radius: 1.5rem !important;
+}
+
+.portfolio-avatar-wrap {
+    position: relative;
+    width: 190px;
+    height: 190px;
+    display: grid;
+    place-items: center;
+}
+
+.portfolio-avatar-ring {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: conic-gradient(
+        from 180deg,
+        var(--bs-primary),
+        var(--bs-info),
+        var(--bs-success),
+        var(--bs-primary)
+    );
+    animation: portfolio-ring-spin 10s linear infinite;
+}
+
+.portfolio-avatar-ring::after {
+    content: "";
+    position: absolute;
+    inset: 5px;
+    border-radius: 50%;
+    background: var(--bs-body-bg);
+}
+
+.portfolio-avatar-inner {
+    position: relative;
+    z-index: 1;
+    width: 166px;
+    height: 166px;
+    padding: 4px;
+    border-radius: 50%;
+    background: var(--bs-body-bg);
+    overflow: hidden;
+    box-shadow: 0 1rem 2.5rem rgba(0, 0, 0, .12);
+}
+
+.portfolio-avatar-inner img {
+    width: 100%;
+    height: 100%;
+    display: block;
+    border-radius: 50%;
+    object-fit: cover;
+}
+
+.portfolio-status {
+    display: inline-flex;
+    align-items: center;
+    gap: .5rem;
+    border-radius: 999px;
+    padding: .7rem 1rem;
+    font-size: .85rem;
+}
+
+.portfolio-status-dot {
+    width: .55rem;
+    height: .55rem;
+    display: inline-block;
+    border-radius: 50%;
+    background: var(--bs-success);
+    box-shadow: 0 0 0 .25rem rgba(var(--bs-success-rgb), .15);
+}
+
+.portfolio-name {
+    font-size: clamp(2.25rem, 5vw, 4.25rem);
+    line-height: 1.05;
+    letter-spacing: -.04em;
+}
+
+.portfolio-title {
+    font-size: clamp(1.1rem, 2vw, 1.45rem);
+}
+
+.portfolio-bio {
+    max-width: 720px;
+}
+
+.portfolio-social-btn {
+    min-width: 118px;
+    justify-content: center;
+    border-radius: .85rem;
+    transition: transform .2s ease, box-shadow .2s ease;
+}
+
+.portfolio-social-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 .75rem 1.75rem rgba(0, 0, 0, .08);
+}
+
+.portfolio-footer {
+    padding: 2rem 1rem .5rem;
+}
+
+.portfolio-heart {
+    color: var(--bs-danger);
+    display: inline-block;
+    animation: portfolio-heartbeat 1.4s ease-in-out infinite;
+}
+
+.portfolio-blob {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(1px);
+    opacity: .14;
+    z-index: 0;
+    pointer-events: none;
+}
+
+.portfolio-blob-one {
+    width: 280px;
+    height: 280px;
+    top: -70px;
+    left: -90px;
+    background: var(--bs-primary);
+}
+
+.portfolio-blob-two {
+    width: 230px;
+    height: 230px;
+    right: -60px;
+    top: 18%;
+    background: var(--bs-info);
+}
+
+.portfolio-blob-three {
+    width: 180px;
+    height: 180px;
+    left: 38%;
+    bottom: -80px;
+    background: var(--bs-success);
+}
+
+.portfolio-home .reveal {
+    opacity: 0;
+    transform: translateY(18px);
+    transition: opacity .6s ease, transform .6s ease;
+}
+
+.portfolio-home .reveal.visible {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+@keyframes portfolio-ring-spin {
+    to { transform: rotate(360deg); }
+}
+
+@keyframes portfolio-heartbeat {
+    0%, 100% { transform: scale(1); }
+    45% { transform: scale(1.16); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .portfolio-avatar-ring,
+    .portfolio-heart {
+        animation: none;
+    }
+
+    .portfolio-home .reveal,
+    .portfolio-social-btn {
+        transition: none;
+    }
+}
+
+@media (max-width: 991.98px) {
+    .portfolio-home {
+        padding-top: 1rem;
+    }
+
+    .portfolio-avatar-wrap {
+        width: 160px;
+        height: 160px;
+    }
+
+    .portfolio-avatar-inner {
+        width: 140px;
+        height: 140px;
+    }
+}
+
+@media (max-width: 575.98px) {
+    .portfolio-hero {
+        border-radius: 1rem !important;
+    }
+
+    .portfolio-social-btn {
+        flex: 1 1 calc(50% - .75rem);
+        min-width: 0;
+    }
+
+    .portfolio-name {
+        word-break: normal;
+    }
+}

@@ -82,7 +82,9 @@
 							<!--end::Content-->
 					</div>
 					<!--end::Content wrapper-->
-					<%-include('footer/content')%>
+                    <% if (systemData.render_content !== "home/content") { %>
+                    <%-include('footer/content')%>
+                    <% } %>
                 </div>
 				<!--end:::Main-->
             </div>
