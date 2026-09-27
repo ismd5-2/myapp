@@ -124,11 +124,10 @@ test("AJAX page navigation hydrates fragment scripts and reinitializes Metronic"
 });
 
 
-test("legacy load-modal buttons call the current modal adapter", () => {
+test("modal adapter remains available without homepage demo controls", () => {
   const script = read("public/js/scripts.js");
   const home = read("views/themes/default/home/content.ejs");
-  assert.match(home, /class="[^"]*load-modal/);
-  assert.match(home, /modal-url="home,test"/);
+  assert.doesNotMatch(home, /modal-url="home,test"/);
   assert.match(script, /closest\("\.load-modal"\)/);
   assert.match(script, /getAttribute\("modal-url"\)/);
   assert.match(script, /getAttribute\("modal-data"\)/);

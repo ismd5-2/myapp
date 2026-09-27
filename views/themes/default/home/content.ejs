@@ -1,140 +1,16 @@
-<!--begin::Authentication - Coming Soon-->
-<div class="d-flex flex-column flex-column-fluid bgi-position-y-bottom position-x-center bgi-no-repeat bgi-size-contain bgi-attachment-fixed pt-20" style="background-image: url(<%=systemData.dynamicConfig.site_url%>/media/illustrations/sketchy-1/14.png)">
-  <!--begin::Content-->
-  <div class="d-flex flex-column flex-center p-10 p-lg-20">
-    <!--begin::Coming soon-->
-    <div class="d-flex flex-column flex-center">
-      <!--begin::Title-->
-      <h3 class="fw-bolder fs-2qx text-dark m-0 pb-10"><%=i18n.t("comming_soon")%></h3>
-      <!--end::Title-->
-      <!--begin::Counter-->
-      <div class="d-flex text-center mb-10 mb-lg-15">
-        <div class="w-65px rounded-3 bg-body shadow-sm py-4 px-5 mx-3">
-          <div class="fs-2 fw-bolder text-gray-800" id="kt_coming_soon_counter_days"></div>
-          <div class="fs-7 fw-bold text-muted"><%=i18n.t("days")%></div>
-        </div>
-        <div class="w-65px rounded-3 bg-body shadow-sm py-4 px-5 mx-3">
-          <div class="fs-2 fw-bolder text-gray-800" id="kt_coming_soon_counter_hours"></div>
-          <div class="fs-7 text-muted"><%=i18n.t("hours")%></div>
-        </div>
-        <div class="w-65px rounded-3 bg-body shadow-sm py-4 px-5 mx-3">
-          <div class="fs-2 fw-bolder text-gray-800" id="kt_coming_soon_counter_minutes"></div>
-          <div class="fs-7 text-muted"><%=i18n.t("minutes")%></div>
-        </div>
-        <div class="w-65px rounded-3 bg-body shadow-sm py-4 px-5 mx-3">
-          <div class="fs-2 fw-bolder text-gray-800" id="kt_coming_soon_counter_seconds"></div>
-          <div class="fs-7 text-muted"><%=i18n.t("seconds")%></div>
-        </div>
-      </div>
-      <!--end::Counter-->
-      <!--begin::Description-->
-      <div class="fw-bolder fs-2 text-muted mb-5"><%=i18n.t("get_notified_when_we_launch")%></div>
-      <!--end::Description-->
-      <!--begin::Form-->
-      <form class="form fv-row" id="kt_coming_soon_form">
-        <!--begin::Input group-->
-        <div class="d-flex flex-center">
-          <!--begin::Input-->
-          <input class="form-control form-control-lg form-control-solid w-md-250px m-2" type="text" name="email" placeholder="<%=i18n.t("email_address")%>" autocomplete="off" />
-          <!--end::Input-->
-          <!--begin::Action-->
-          <button type="button" id="kt_coming_soon_submit" class="btn btn-lg btn-primary fw-bolder m-2 text-nowrap">
-            <span class="indicator-label"><%=i18n.t("notify_me")%></span>
-            <span class="indicator-progress">Please wait...
-              <span class="spinner-border spinner-border-sm align-middle ms-2"></span></span>
-          </button>
-          <!--end::Action-->
-        </div>
-        <!--end::Input group-->
-      </form>
-
-      <ul class=&quot;px-5 py-0 m-0&quot;>
-        <li class=&quot;py-2&quot;>Add <code>data-kt-app-sidebar-minimize=&quot;on&quot;</code> attribute on the body element.</li>
-        <li class=&quot;py-2&quot;>Add <code>active</code> class on the toggle element.</li>
-        <li class=&quot;py-2&quot;>Set <code>data-kt-toggle-state=&quot;active&quot;</code> attribute on the toggle element.</li>
-        <li class=&quot;py-2&quot;></li>
-      </ul>
-      <div class="text-center">
-        <button class="btn btn-sm btn-success load-modal" modal-url="home,test" modal-data="name:1|age:2|value:3">Modal</button>
-        <a href="<%=systemData.dynamicConfig.site_url%>/test" class="btn btn-sm btn-success">TEST</a>
-      </div>
-      <!--end::Form-->
+<section class="card border-0 shadow-sm">
+  <div class="card-body py-15 px-8 px-lg-15 text-center">
+    <img src="<%=systemData.dynamicConfig.site_logo%>" alt="" class="h-65px mb-8">
+    <h1 class="fw-bold fs-2qx mb-5"><%=systemData.dynamicConfig.site_title%></h1>
+    <p class="fs-4 text-muted mx-auto mb-8" style="max-width: 720px"><%=configs.siteDescription || systemData.dynamicConfig.site_description%></p>
+    <div class="d-flex justify-content-center flex-wrap gap-3">
+      <% if (systemData.loggedin) { %>
+        <a href="/profile" class="btn btn-primary"><%=t("nav.profile")%></a>
+        <a href="/settings" class="btn btn-light-primary"><%=t("nav.settings")%></a>
+      <% } else { %>
+        <a href="/auth/login" class="btn btn-primary disable-smooth"><%=t("login")%></a>
+        <a href="/auth/register" class="btn btn-light-primary disable-smooth"><%=t("create_an_account")%></a>
+      <% } %>
     </div>
-    <!--end::Coming soon-->
   </div>
-  <!--end::Content-->
-</div>
-<!--end::Authentication - Coming Soon-->
-<!--begin::Custom Javascript(used by this page)-->
-<script>
-  "use strict";
-  var KTSignupComingSoon = function() {
-    var e, t, o, n, i, r, a;
-    return {
-      init: function() {
-        $("body").addClass("bg-body");
-        var s, u, l;
-        e = document.querySelector("#kt_coming_soon_form"), t = document.querySelector("#kt_coming_soon_submit"), n = document.querySelector("#kt_coming_soon_counter_days"), i = document.querySelector("#kt_coming_soon_counter_hours"), r = document.querySelector("#kt_coming_soon_counter_minutes"), a = document.querySelector("#kt_coming_soon_counter_seconds"), o = FormValidation.formValidation(e, {
-          fields: {
-            email: {
-              validators: {
-                notEmpty: {
-                  message: "Email address is required"
-                },
-                emailAddress: {
-                  message: "The value is not a valid email address"
-                }
-              }
-            }
-          },
-          plugins: {
-            trigger: new FormValidation.plugins.Trigger,
-            bootstrap: new FormValidation.plugins.Bootstrap5({
-              rowSelector: ".fv-row",
-              eleInvalidClass: "",
-              eleValidClass: ""
-            })
-          }
-        }), t.addEventListener("click", (function(n) {
-          n.preventDefault(), o.validate().then((function(o) {
-            "Valid" == o ? (t.setAttribute("data-kt-indicator", "on"), t.disabled = !0, setTimeout((function() {
-              t.removeAttribute("data-kt-indicator"), t.disabled = !1, Swal.fire({
-                text: "You have successfully subscribed !",
-                icon: "success",
-                buttonsStyling: !1,
-                confirmButtonText: "Ok, got it!",
-                customClass: {
-                  confirmButton: "btn btn-primary"
-                }
-              }).then((function(t) {
-                t.isConfirmed && (e.querySelector('[name="email"]').value = "")
-              }))
-            }), 2000)) : Swal.fire({
-              text: "Sorry, looks like there are some errors detected, please try again.",
-              icon: "error",
-              buttonsStyling: !1,
-              confirmButtonText: "Ok, got it!",
-              customClass: {
-                confirmButton: "btn btn-primary"
-              }
-            })
-          }))
-        })), s = new Date, u = new Date(s.getTime() + 30 * 86400000).getTime(), l = function() {
-          var e = (new Date).getTime(),
-            t = u - e,
-            o = Math.floor(t / 86400000), // o = Math.floor(t / (24 * 60 * 60 * 1000)), // Ngày
-            s = Math.floor(t % 86400000 / 3600000), // s = Math.floor(t % (24 * 60 * 60 * 1000) / (60 * 60 * 1000)), // Giờ
-            l = Math.floor(t % 3600000 / 60000), // l = Math.floor(t % (60 * 60 * 1000) / (60 * 1000)), // Phút
-            c = Math.floor(t % 60000 / 1000); // c = Math.floor(t % (60 * 1000) / 1000); // Giây
-          n.innerHTML = o, i.innerHTML = s, r.innerHTML = l, a.innerHTML = c
-        }, setInterval(l, 1000), l()
-      }
-    }
-  }();
-  window.jQuery ? $(document).ready(function() {
-    KTSignupComingSoon.init()
-  }) : window.onload = function() {
-    KTSignupComingSoon.init()
-  };
-</script>
-<!--end::Page Custom Javascript-->
+</section>
