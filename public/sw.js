@@ -1,0 +1,37 @@
+"use strict";
+const OFFLINE_CACHE = "app-offline-v1";
+const OFFLINE_URL = "/pwa/offline.html";
+
+self.addEventListener("install", event => {
+  event.waitUntil((async () => {
+    const response = await fetch(OFFLINE_URL, { cache: "reload", credentials: "omit" });
+    if (!response.ok || response.redirected || !response.headers.get("content-type")?.includes("text/html")) {
+      throw new Error("Offline page is unavailable");
+    }
+    const cache = await caches.open(OFFLINE_CACHE);
+    await cache.put(OFFLINE_URL, response);
+  })());
+});
+self.addEventListener("activate", event => {
+  event.waitUntil((async () => {
+    for (const key of await caches.keys()) {
+      if (key.startsWith("app-offline-") && key !== OFFLINE_CACHE) await caches.delete(key);
+    }
+    await self.clients.claim();
+  })());
+});
+self.addEventListener("fetch", event => {
+  const request = event.request;
+  // Never cache API, AJAX, account pages, credentials or personalized responses.
+  if (request.method !== "GET" || request.mode !== "navigate" ||
+      new URL(request.url).origin !== self.location.origin) return;
+  event.respondWith((async () => {
+    try {
+      return await fetch(request);
+    } catch {
+      const cache = await caches.open(OFFLINE_CACHE);
+      return await cache.match(OFFLINE_URL) ||
+        new Response("Offline", { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+    }
+  })());
+});

@@ -58,3 +58,5 @@ module.exports = (app) => {
   );
 
 };
+// Registered before session, setup and maintenance guards, like static assets.
+module.exports.public = app => app.use(require("./pwa"));
