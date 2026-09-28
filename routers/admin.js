@@ -39,7 +39,8 @@ router.post("/site-settings/logo", async (req, res) => {
 });
 
 router.get("/smtp", (req, res) => {
-  return res.apiSuccess(services.email.smtpSettings());
+  const { password, ...settings } = services.email.smtpSettings();
+  return res.apiSuccess({ ...settings, hasPassword: Boolean(password) });
 });
 
 router.put("/smtp", async (req, res) => {
@@ -55,7 +56,8 @@ router.put("/smtp", async (req, res) => {
       from: settings.from
     }
   });
-  return res.apiSuccess(settings);
+  const { password, ...safeSettings } = settings;
+  return res.apiSuccess({ ...safeSettings, hasPassword: Boolean(password) });
 });
 
 router.post("/smtp/test", async (req, res) => {
@@ -282,6 +284,30 @@ router.delete("/cron/:id", async (req, res) => {
   await CronRun.deleteMany({ job: job._id });
   await services.audit.record(req, { action: "cron.delete", resource: "cron", target: job._id, metadata: { name: job.name } });
   return res.apiSuccess(null);
+});
+
+router.get("/email-templates", (req, res) => {
+  return res.apiSuccess(Object.fromEntries(Object.keys(services.emailTemplates.DEFAULTS).map(kind => [kind, services.emailTemplates.get(kind)])));
+});
+router.put("/email-templates/:kind", async (req, res) => {
+  const template = await services.emailTemplates.update(req.params.kind, req.body || {});
+  await services.audit.record(req, { action: "email-template.update", resource: "email-template", target: req.params.kind });
+  return res.apiSuccess(template);
+});
+router.post("/email-templates/:kind/preview", (req, res) => {
+  const sample = {
+    name: "Nguyễn Văn A", appName: services.siteSettings.get().appName,
+    link: "https://example.com/confirm?token=preview", expiry: "30 phút",
+    time: new Date().toISOString(), message: "Ví dụ lỗi hệ thống"
+  };
+  return res.apiSuccess(services.emailTemplates.render(req.params.kind, sample, req.body));
+});
+router.get("/system/logs", (req, res) => res.apiSuccess(services.logger.recent(50)));
+router.get("/system/alerts", (req, res) => res.apiSuccess(services.systemAlerts.settings()));
+router.put("/system/alerts", async (req, res) => {
+  const settings = await services.systemAlerts.update(req.body || {});
+  await services.audit.record(req, { action: "system-alerts.update", resource: "system-alerts", metadata: { enabled: settings.enabled, recipient: settings.recipient } });
+  return res.apiSuccess(settings);
 });
 
 router.get("/audit", async (req, res) => {
