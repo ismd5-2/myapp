@@ -1,5 +1,6 @@
 const express = require("express");
 const User = require("../models/User");
+const browserInfo = require("../middleware/analytics").browserInfo;
 const CronJob = require("../models/CronJob");
 const CronRun = require("../models/CronRun");
 const auth = require("../middleware/auth");
@@ -111,7 +112,44 @@ router.get("/users", async (req, res) => {
     User.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
     User.countDocuments(filter)
   ]);
-  return res.apiSuccess({ items, page, limit, total });
+  return res.apiSuccess({ items: items.map(user => ({ ...user, presence: services.userPresence.snapshot(user._id) })), page, limit, total });
+});
+
+router.get("/users/:id/activity", async (req, res) => {
+  validation.objectId(req.params.id);
+  const user = await User.findById(req.params.id).select("+settings.f2a.secret");
+  if (!user) throw new AppError(404, "errors.user_not_found");
+  const safe = user.toJSON();
+  return res.apiSuccess({
+    presence: services.userPresence.snapshot(user._id),
+    lastLoginAt: safe.lastLoginAt,
+    lastLoginIp: safe.lastLoginIp,
+    lastLoginUserAgent: safe.lastLoginUserAgent,
+    browser: browserInfo(safe.lastLoginUserAgent || ""),
+    lastSeenAt: safe.lastSeenAt,
+    lastPath: safe.lastPath,
+    lastClient: safe.lastClient || {},
+    twoFactor: { active: safe.settings?.f2a?.active === true, enrolled: Boolean(user.settings?.f2a?.secret) }
+  });
+});
+
+router.post("/users/:id/password", async (req, res) => {
+  validation.objectId(req.params.id);
+  if (String(req.params.id) === String(req.user._id)) throw new AppError(400, "admin.self_admin_protected");
+  const password = validation.text(req.body?.password, { min: 8, max: 128, trim: false });
+  if (!password) throw new AppError(400, "errors.validation");
+  await services.auth.adminSetPassword(req.params.id, password);
+  await services.audit.record(req, { action: "user.password_reset", resource: "user", target: req.params.id });
+  return res.apiSuccess(null);
+});
+
+router.patch("/users/:id/2fa", async (req, res) => {
+  validation.objectId(req.params.id);
+  if (String(req.params.id) === String(req.user._id)) throw new AppError(400, "admin.self_admin_protected");
+  if (typeof req.body?.active !== "boolean") throw new AppError(400, "errors.validation");
+  const result = await services.auth.adminSetTwoFactor(req.params.id, req.body.active);
+  await services.audit.record(req, { action: "user.two_factor_toggle", resource: "user", target: req.params.id, metadata: { active: result.active } });
+  return res.apiSuccess(result);
 });
 
 router.patch("/users/:id", async (req, res) => {

@@ -427,6 +427,7 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
       pixelRatio: window.devicePixelRatio,
       colorDepth: screen?.colorDepth,
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "",
+      language: navigator.language || "",
       timezoneOffset: new Date().getTimezoneOffset(),
       platform: navigator.userAgentData?.platform || navigator.platform || "",
       vendor: navigator.vendor || "",
@@ -486,15 +487,18 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
     } catch {
       activePath = location.pathname;
     }
+    if (isAuthenticated && socket.connected) socket.emit("auth:activity", analyticsPayload());
     if (trackingEnabled && socket.connected) socket.emit("analytics:page", analyticsPayload());
   };
 
   socket.on("connect", () => {
     stopPolling();
+    if (isAuthenticated) socket.emit("auth:activity", analyticsPayload());
     if (trackingEnabled) socket.emit("analytics:hello", analyticsPayload());
     if (heartbeat) clearInterval(heartbeat);
-    if (trackingEnabled) heartbeat = setInterval(() => {
-      socket.emit("analytics:heartbeat", analyticsPayload());
+    if (isAuthenticated || trackingEnabled) heartbeat = setInterval(() => {
+      if (isAuthenticated) socket.emit("auth:activity", analyticsPayload());
+      if (trackingEnabled) socket.emit("analytics:heartbeat", analyticsPayload());
     }, 15000);
   });
 

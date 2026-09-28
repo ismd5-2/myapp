@@ -119,7 +119,10 @@ async function createSession(user, req) {
 
   try {
     // Atomic pointer: the last successful login wins even when logins overlap.
-    await User.updateOne({ _id: user._id }, { $set: { activeSessionId: session._id, lastLoginAt: new Date() } });
+    await User.updateOne({ _id: user._id }, { $set: { activeSessionId: session._id, lastLoginAt: new Date(),
+      lastLoginIp: String(req.ip || "").slice(0, 160),
+      lastLoginUserAgent: String(req.get("user-agent") || "").slice(0, 1000),
+      lastSeenAt: null, lastPath: "", lastClient: {} } });
   } catch (error) {
     await AuthSession.deleteOne({ _id: session._id });
     throw error;
@@ -471,6 +474,29 @@ async function disableTwoFactor(userId, code, keepSessionId = null) {
   return true;
 }
 
+async function adminSetPassword(userId, password) {
+  const passwordHash = await bcrypt.hash(password, 12);
+  const user = await User.findByIdAndUpdate(userId, { $set: { passwordHash, activeSessionId: null } });
+  if (!user) throw new AppError(404, "errors.user_not_found");
+  await AuthSession.updateMany({ user: userId, revokedAt: null }, { $set: { revokedAt: new Date() } });
+  userService.remove(userId);
+  require("./realtime").invalidateUserSessions(String(userId));
+}
+
+async function adminSetTwoFactor(userId, active) {
+  const user = await User.findById(userId).select("+settings.f2a.secret");
+  if (!user) throw new AppError(404, "errors.user_not_found");
+  if (active && !user.settings?.f2a?.secret) throw new AppError(409, "admin.two_factor_not_enrolled");
+  user.settings.f2a.active = active;
+  // Keep the encrypted secret and recovery codes, so reactivation uses the same authenticator.
+  await user.save();
+  await AuthSession.updateMany({ user: userId, revokedAt: null }, { $set: { revokedAt: new Date() } });
+  await User.updateOne({ _id: userId }, { $set: { activeSessionId: null } });
+  userService.remove(userId);
+  require("./realtime").invalidateUserSessions(String(userId));
+  return { active, enrolled: Boolean(user.settings.f2a.secret) };
+}
+
 module.exports = {
   register,
   authenticate,
@@ -491,5 +517,7 @@ module.exports = {
   completeTwoFactorLogin,
   beginTwoFactorSetup,
   confirmTwoFactorSetup,
-  disableTwoFactor
+  disableTwoFactor,
+  adminSetPassword,
+  adminSetTwoFactor
 };

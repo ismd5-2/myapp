@@ -2,7 +2,7 @@ const mongoose = require("mongoose");
 
 const clientSchema = new mongoose.Schema({
   screenWidth: Number, screenHeight: Number, viewportWidth: Number, viewportHeight: Number,
-  pixelRatio: Number, colorDepth: Number, timezone: String, timezoneOffset: Number,
+  pixelRatio: Number, colorDepth: Number, timezone: String, language: String, timezoneOffset: Number,
   platform: String, vendor: String, cookieEnabled: Boolean, online: Boolean,
   touchPoints: Number, hardwareConcurrency: Number, deviceMemory: Number,
   connection: {

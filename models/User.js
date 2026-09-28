@@ -117,10 +117,12 @@ const userSchema = new mongoose.Schema(
       default: null,
       select: false
     },
-    lastLoginAt: {
-      type: Date,
-      default: null
-    }
+    lastLoginAt: { type: Date, default: null },
+    lastLoginIp: { type: String, default: "" },
+    lastLoginUserAgent: { type: String, default: "" },
+    lastSeenAt: { type: Date, default: null },
+    lastPath: { type: String, default: "" },
+    lastClient: { type: mongoose.Schema.Types.Mixed, default: {} }
   },
   {
     timestamps: true,

@@ -12,6 +12,8 @@ const Visit = require("../../models/Visit");
 const Visitor = require("../../models/Visitor");
 const Session = require("../../models/Session");
 const AuditLog = require("../../models/AuditLog");
+const userPresence = require("../../services/userPresence");
+const secretCrypto = require("../../services/secretCrypto");
 
 const uri = process.env.MONGO_URI || "";
 const isolated = /^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/.test(uri);
@@ -676,6 +678,54 @@ test("Mongo-backed admin login, CSRF, config CRUD and logout", { skip: !isolated
     const secondCookie = secondLogin.headers.get("set-cookie")?.match(/auth_token=[^;]+/)?.[0];
     assert.ok(secondCookie);
     const secondHeaders = { ...headers, cookie: csrfCookie + "; " + secondCookie };
+    const managedUser = await User.findOne({ username: "ci_user" });
+    const userActivityUrl = base + "/api/admin/users/" + managedUser._id + "/activity";
+    assert.equal((await fetch(userActivityUrl)).status, 401);
+    const socket = { id: "ci-user-socket", data: {
+      userId: String(managedUser._id), ip: "192.0.2.10", userAgent: "CI browser"
+    } };
+    await userPresence.touch(socket, {
+      path: "/profile", client: { timezone: "Asia/Ho_Chi_Minh", language: "vi-VN", screenWidth: 400 }
+    });
+    const activityOnline = (await (await fetch(userActivityUrl, { headers: secondHeaders })).json()).data;
+    assert.equal(activityOnline.presence.online, true);
+    assert.equal(activityOnline.presence.path, "/profile");
+    assert.equal(activityOnline.presence.client.timezone, "Asia/Ho_Chi_Minh");
+    await userPresence.disconnect(socket);
+    const activityOffline = (await (await fetch(userActivityUrl, { headers: secondHeaders })).json()).data;
+    assert.equal(activityOffline.presence.online, false);
+    assert.equal(activityOffline.lastPath, "/profile");
+    assert.ok(activityOffline.lastSeenAt);
+
+    const encryptedSecret = secretCrypto.encrypt("JBSWY3DPEHPK3PXP");
+    await User.updateOne({ _id: managedUser._id }, {
+      $set: { "settings.f2a.secret": encryptedSecret, "settings.f2a.active": true }
+    });
+    const toggleUrl = base + "/api/admin/users/" + managedUser._id + "/2fa";
+    const pause = await fetch(toggleUrl, { method: "PATCH", headers: secondHeaders,
+      body: JSON.stringify({ active: false }) });
+    assert.equal(pause.status, 200);
+    assert.equal((await pause.json()).data.enrolled, true);
+    const savedSecret = await User.findById(managedUser._id).select("+settings.f2a.secret");
+    assert.equal(savedSecret.settings.f2a.secret, encryptedSecret);
+    assert.equal(savedSecret.settings.f2a.active, false);
+    const resume = await fetch(toggleUrl, { method: "PATCH", headers: secondHeaders,
+      body: JSON.stringify({ active: true }) });
+    assert.equal(resume.status, 200);
+    assert.equal((await User.findById(managedUser._id)).settings.f2a.active, true);
+
+    const passwordUrl = base + "/api/admin/users/" + managedUser._id + "/password";
+    assert.equal((await fetch(passwordUrl, { method: "POST", headers: secondHeaders,
+      body: JSON.stringify({ password: "short" }) })).status, 400);
+    const changed = await fetch(passwordUrl, { method: "POST", headers: secondHeaders,
+      body: JSON.stringify({ password: "ci-new-password-123" }) });
+    assert.equal(changed.status, 200);
+    const hashed = await User.findById(managedUser._id).select("+passwordHash");
+    assert.equal(await bcrypt.compare("ci-new-password-123", hashed.passwordHash), true);
+    assert.equal(await bcrypt.compare("test-user-password", hashed.passwordHash), false);
+    assert.equal((await fetch(base + "/api/admin/users/" + admin._id + "/password", {
+      method: "POST", headers: secondHeaders, body: JSON.stringify({ password: "new-admin-password" })
+    })).status, 400);
     assert.equal((await fetch(base + "/api/auth/me", { headers: authorized })).status, 401,
       "the original login is rejected after another successful login");
     const staleGuestPage = await fetch(base + "/auth/login", {

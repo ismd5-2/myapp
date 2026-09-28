@@ -58,7 +58,8 @@ test("Socket.IO and browser runtime wire realtime analytics without exposing adm
   assert.match(realtime, /analytics:heartbeat/);
   assert.match(realtime, /analytics:online/);
   assert.match(realtime, /role === "admin"/);
-  assert.match(scripts, /setInterval\(\(\) => \{\s*socket\.emit\("analytics:heartbeat"/);
+  assert.match(scripts, /setInterval\(\(\) => \{[\s\S]*?socket\.emit\("auth:activity"/);
+  assert.match(scripts, /setInterval\(\(\) => \{[\s\S]*?socket\.emit\("analytics:heartbeat"/);
   assert.match(scripts, /setAnalyticsVisitId/);
   assert.match(admin, /addEventListener\("analytics:online"/);
   assert.match(admin, /URL được truy cập nhiều nhất|Top pages/);

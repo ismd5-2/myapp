@@ -27,6 +27,7 @@ function normalizeClient(input = {}) {
     pixelRatio: cleanNumber(input.pixelRatio, 0, 20),
     colorDepth: cleanNumber(input.colorDepth, 0, 64),
     timezone: cleanText(input.timezone, 120),
+    language: cleanText(input.language, 80),
     timezoneOffset: cleanNumber(input.timezoneOffset, -1440, 1440),
     platform: cleanText(input.platform, 160),
     vendor: cleanText(input.vendor, 160),
