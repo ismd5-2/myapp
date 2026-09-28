@@ -472,6 +472,122 @@ test("Mongo-backed admin login, CSRF, config CRUD and logout", { skip: !isolated
     const tmproxyRemoved = await fetch(base + "/api/admin/cron/" + tmproxyJob._id, { method: "DELETE", headers: authorized });
     assert.equal(tmproxyRemoved.status, 200);
 
+    const oldDate = new Date(Date.now() - 120 * 24 * 60 * 60 * 1000);
+
+    const oldAudit = await AuditLog.create({ action: "ci.cleanup.old", resource: "ci", target: "old" });
+    await AuditLog.updateOne({ _id: oldAudit._id }, { $set: { createdAt: oldDate, updatedAt: oldDate } });
+    const freshAudit = await AuditLog.create({ action: "ci.cleanup.fresh", resource: "ci", target: "fresh" });
+
+    const auditCleanupCreated = await fetch(base + "/api/admin/cron", {
+      method: "POST", headers: authorized,
+      body: JSON.stringify({
+        name: "CI audit cleanup",
+        task: "audit_cleanup",
+        enabled: false,
+        cleanup: { retentionDays: 30 },
+        schedule: { type: "daily", time: "04:10", timezone: "Asia/Ho_Chi_Minh" }
+      })
+    });
+    assert.equal(auditCleanupCreated.status, 201);
+    const auditCleanupJob = (await auditCleanupCreated.json()).data;
+    assert.equal(auditCleanupJob.cleanup.retentionDays, 30);
+    const auditCleanupRun = await fetch(base + "/api/admin/cron/" + auditCleanupJob._id + "/run", {
+      method: "POST", headers: authorized
+    });
+    assert.equal(auditCleanupRun.status, 200);
+    assert.equal(await AuditLog.exists({ _id: oldAudit._id }), null);
+    assert.ok(await AuditLog.exists({ _id: freshAudit._id }));
+    await fetch(base + "/api/admin/cron/" + auditCleanupJob._id, { method: "DELETE", headers: authorized });
+
+    const oldVisitor = await Visitor.create({
+      visitorId: "ci-cleanup-old-visitor",
+      ip: "198.51.100.10",
+      userAgent: "CI old",
+      lastSeen: oldDate,
+      firstSeen: oldDate
+    });
+    const freshVisitor = await Visitor.create({
+      visitorId: "ci-cleanup-fresh-visitor",
+      ip: "198.51.100.11",
+      userAgent: "CI fresh",
+      lastSeen: new Date(),
+      firstSeen: new Date()
+    });
+    const oldSession = await Session.create({
+      sessionId: "ci-cleanup-old-session",
+      visitorId: oldVisitor.visitorId,
+      lastActivity: oldDate
+    });
+    const freshSession = await Session.create({
+      sessionId: "ci-cleanup-fresh-session",
+      visitorId: freshVisitor.visitorId,
+      lastActivity: new Date()
+    });
+    const oldVisit = await Visit.create({
+      visitorId: oldVisitor.visitorId,
+      sessionId: oldSession.sessionId,
+      path: "/ci-old"
+    });
+    await Visit.updateOne({ _id: oldVisit._id }, { $set: { createdAt: oldDate, updatedAt: oldDate } });
+    const freshVisit = await Visit.create({
+      visitorId: freshVisitor.visitorId,
+      sessionId: freshSession.sessionId,
+      path: "/ci-fresh"
+    });
+
+    const analyticsCleanupCreated = await fetch(base + "/api/admin/cron", {
+      method: "POST", headers: authorized,
+      body: JSON.stringify({
+        name: "CI analytics cleanup",
+        task: "analytics_cleanup",
+        enabled: false,
+        cleanup: { retentionDays: 30 },
+        schedule: { type: "daily", time: "04:20", timezone: "Asia/Ho_Chi_Minh" }
+      })
+    });
+    assert.equal(analyticsCleanupCreated.status, 201);
+    const analyticsCleanupJob = (await analyticsCleanupCreated.json()).data;
+    const analyticsCleanupRun = await fetch(base + "/api/admin/cron/" + analyticsCleanupJob._id + "/run", {
+      method: "POST", headers: authorized
+    });
+    assert.equal(analyticsCleanupRun.status, 200);
+    assert.equal(await Visit.exists({ _id: oldVisit._id }), null);
+    assert.equal(await Session.exists({ _id: oldSession._id }), null);
+    assert.equal(await Visitor.exists({ _id: oldVisitor._id }), null);
+    assert.ok(await Visit.exists({ _id: freshVisit._id }));
+    assert.ok(await Session.exists({ _id: freshSession._id }));
+    assert.ok(await Visitor.exists({ _id: freshVisitor._id }));
+    await fetch(base + "/api/admin/cron/" + analyticsCleanupJob._id, { method: "DELETE", headers: authorized });
+
+    const oldBackupId = "2025-01-01T00-00-00-000Z";
+    const oldBackupDir = path.join(backupService.BACKUP_ROOT, oldBackupId);
+    await fs.rm(oldBackupDir, { recursive: true, force: true });
+    await fs.mkdir(oldBackupDir, { recursive: true });
+    await fs.writeFile(path.join(oldBackupDir, "backup.json"), JSON.stringify({
+      id: oldBackupId,
+      createdAt: oldDate.toISOString(),
+      reason: "ci-old"
+    }));
+
+    const backupCleanupCreated = await fetch(base + "/api/admin/cron", {
+      method: "POST", headers: authorized,
+      body: JSON.stringify({
+        name: "CI backup cleanup",
+        task: "backup_cleanup",
+        enabled: false,
+        cleanup: { retentionDays: 30 },
+        schedule: { type: "daily", time: "04:30", timezone: "Asia/Ho_Chi_Minh" }
+      })
+    });
+    assert.equal(backupCleanupCreated.status, 201);
+    const backupCleanupJob = (await backupCleanupCreated.json()).data;
+    const backupCleanupRun = await fetch(base + "/api/admin/cron/" + backupCleanupJob._id + "/run", {
+      method: "POST", headers: authorized
+    });
+    assert.equal(backupCleanupRun.status, 200);
+    await assert.rejects(fs.access(oldBackupDir));
+    await fetch(base + "/api/admin/cron/" + backupCleanupJob._id, { method: "DELETE", headers: authorized });
+
     const passwordChanged = await fetch(base + "/api/auth/password/change", {
       method: "POST", headers: authorized,
       body: JSON.stringify({
