@@ -55,7 +55,7 @@ async function list() {
   await ensureDir(BACKUP_ROOT);
   const entries = await fs.readdir(BACKUP_ROOT, { withFileTypes: true });
   const result = [];
-  for (const entry of entries.filter(x => x.isDirectory())) {
+  for (const entry of entries.filter(x => x.isDirectory() && safeBackupId(x.name))) {
     try { result.push(JSON.parse(await fs.readFile(path.join(BACKUP_ROOT, entry.name, "backup.json"), "utf8"))); }
     catch { result.push({ id: entry.name }); }
   }
@@ -69,11 +69,59 @@ async function prune(keep = Number(process.env.BACKUP_RETENTION_COUNT || DEFAULT
   for (const item of items.slice(safeKeep)) {
     const id = safeBackupId(item.id);
     if (!id) continue;
-    await fs.rm(path.join(BACKUP_ROOT, id), { recursive: true, force: true });
+    await remove(id);
     removed.push(id);
   }
   if (removed.length) logger.info("backup.pruned", { count: removed.length });
   return removed;
+}
+
+async function remove(value) {
+  const id = safeBackupId(value);
+  if (!id) return false;
+  const dir = path.join(BACKUP_ROOT, id);
+  try {
+    await fs.access(dir);
+  } catch {
+    return false;
+  }
+  await fs.rm(dir, { recursive: true, force: true });
+  await fs.rm(path.join(BACKUP_ROOT, id + ".download.tar.gz"), { force: true }).catch(() => {});
+  logger.info("backup.deleted", { backupId: id });
+  return true;
+}
+
+async function removeOlderThan(days = 30) {
+  const safeDays = Number.isInteger(Number(days)) && Number(days) >= 1 && Number(days) <= 3650 ? Number(days) : 30;
+  const before = Date.now() - safeDays * 24 * 60 * 60 * 1000;
+  const items = await list();
+  const removed = [];
+  for (const item of items) {
+    const created = new Date(item.createdAt || 0).getTime();
+    if (!Number.isFinite(created) || created >= before) continue;
+    if (await remove(item.id)) removed.push(item.id);
+  }
+  return { deleted: removed.length, ids: removed, retentionDays: safeDays, before: new Date(before) };
+}
+
+function tarBackup(output, id) {
+  return new Promise((resolve, reject) => {
+    const child = spawn("tar", ["-czf", output, "-C", BACKUP_ROOT, id], { stdio: ["ignore", "ignore", "pipe"] });
+    let error = "";
+    child.stderr.on("data", chunk => { error += chunk.toString(); });
+    child.on("error", reject);
+    child.on("close", code => code === 0 ? resolve() : reject(new Error(error || `tar exited ${code}`)));
+  });
+}
+
+async function archive(value) {
+  const id = safeBackupId(value);
+  if (!id) return null;
+  const check = await inspect(id);
+  if (!check.exists) return null;
+  const output = path.join(BACKUP_ROOT, id + ".download.tar.gz");
+  await tarBackup(output, id);
+  return { id, path: output, filename: "backup-" + id + ".tar.gz" };
 }
 
 async function create({ pruneAfter = true, reason = "manual" } = {}) {
@@ -165,4 +213,4 @@ async function restore(value, confirmation) {
   }
 }
 
-module.exports = { create, list, prune, inspect, restore, BACKUP_ROOT };
+module.exports = { create, list, prune, remove, removeOlderThan, archive, inspect, restore, BACKUP_ROOT };
