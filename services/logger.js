@@ -1,30 +1,46 @@
 const LEVELS = { debug: 10, info: 20, warn: 30, error: 40 };
 const configured = String(process.env.LOG_LEVEL || (process.env.NODE_ENV === "production" ? "info" : "debug")).toLowerCase();
 const threshold = LEVELS[configured] || LEVELS.info;
-
-function serializeError(error) {
-  if (!error) return undefined;
-  return {
-    name: error.name,
-    message: error.message,
-    stack: process.env.NODE_ENV === "production" ? undefined : error.stack,
-    code: error.code
-  };
+const recent = [];
+let alertHandler = null;
+function clean(value, key = "", depth = 0) {
+  if (/pass(word)?|secret|token|authorization|cookie|api.?key|credential/i.test(key)) return "[redacted]";
+  if (value instanceof Error) return { name: value.name, message: clean(value.message), code: value.code };
+  if (typeof value === "string") return value.slice(0, 1000)
+    .replace(/(Bearer\s+)\S+/gi, "$1[redacted]")
+    .replace(/(\b(?:mongodb(?:\+srv)?|https?):\/\/)[^/@\s]+@/gi, "$1[redacted]@")
+    .replace(/\b(password|secret|token|api[_-]?key)\s*[:=]\s*[^\s,}]+/gi, "$1=[redacted]")
+    .replace(/([?&](?:token|key|secret|password|code)=)[^\s&#]+/gi, "$1[redacted]")
+    .replace(/[\r\n\u0000-\u001f]/g, " ");
+  if (depth > 3) return "[truncated]";
+  if (Array.isArray(value)) return value.slice(0, 20).map(item => clean(item, "", depth + 1));
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).slice(0, 30).map(([k, v]) => [k, clean(v, k, depth + 1)]));
+  return value;
 }
-
 function write(level, message, meta = {}) {
   if (LEVELS[level] < threshold) return;
-  const payload = { time: new Date().toISOString(), level, message, ...meta };
-  if (payload.error instanceof Error) payload.error = serializeError(payload.error);
-  const line = JSON.stringify(payload);
-  (level === "error" ? console.error : level === "warn" ? console.warn : console.log)(line);
+  const safeMeta = clean(meta);
+  const payload = { time: new Date().toISOString(), level, message: clean(message), ...safeMeta };
+  delete payload.alert;
+  (level === "error" ? console.error : level === "warn" ? console.warn : console.log)(JSON.stringify(payload));
+  if (level === "error" || level === "warn") {
+    recent.push(payload);
+    if (recent.length > 200) recent.shift();
+    try { require("./realtime").emitLocalAdmins("system:log", payload); } catch { /* The log must survive a socket failure. */ }
+  }
+  if (level === "error" && meta.alert === true && alertHandler) {
+    Promise.resolve().then(() => alertHandler(payload)).catch(error => {
+      console.warn(JSON.stringify({ time: new Date().toISOString(), level: "warn", message: "system.alert_failed", error: clean(error) }));
+    });
+  }
 }
-
 module.exports = {
   debug: (message, meta) => write("debug", message, meta),
   info: (message, meta) => write("info", message, meta),
   warn: (message, meta) => write("warn", message, meta),
   error: (message, meta) => write("error", message, meta),
+  recent: (limit = 50) => recent.slice(-Math.min(Math.max(Number(limit) || 50, 1), 200)).reverse(),
+  setAlertHandler(handler) { alertHandler = handler; },
   child(base = {}) {
     return {
       debug: (message, meta = {}) => write("debug", message, { ...base, ...meta }),
