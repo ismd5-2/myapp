@@ -1338,7 +1338,7 @@
       const smtpFrom = input(smtpData.from || "", "text");
       smtpFrom.className = "form-control";
       smtpFrom.required = true;
-      smtpFrom.placeholder = "QuangIT <noreply@example.com>";
+      smtpFrom.placeholder = (data.appName || "Website") + " <noreply@example.com>";
       smtpField(label("Người gửi (From)", "From"), smtpFrom, "col-12");
 
       const secureCol = node("div", "", "col-md-6 d-flex align-items-end pb-3");
