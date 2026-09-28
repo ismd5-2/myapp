@@ -21,7 +21,16 @@
     if (body && !(body instanceof FormData) && typeof body !== "string") {
       headers.set("Content-Type", "application/json"); body = JSON.stringify(body);
     }
-    return parse(await fetch(url, { ...options, method, headers, body, credentials: "same-origin" }));
+    try {
+      return await parse(await fetch(url, { ...options, method, headers, body, credentials: "same-origin" }));
+    } catch (error) {
+      if (error.status === 401 && document.body?.dataset.appAuthenticated === "true" &&
+          !String(url).startsWith("/api/auth/login")) {
+        sessionStorage.setItem("auth_session_replaced", "1");
+        location.replace("/auth/login");
+      }
+      throw error;
+    }
   }
   async function changeLanguage(lang) {
     const target = `/change-language?lang=${encodeURIComponent(lang)}`;
@@ -370,6 +379,21 @@ document.addEventListener("submit", async (event) => {
   } finally { if (button) button.disabled = false; }
 });
 
+// Show why a previously signed-in browser was returned to login.
+if (location.pathname === "/auth/login" && sessionStorage.getItem("auth_session_replaced") === "1") {
+  sessionStorage.removeItem("auth_session_replaced");
+  const form = document.querySelector("#kt_sign_in_form");
+  if (form) {
+    const alert = document.createElement("div");
+    alert.className = "alert alert-warning";
+    alert.setAttribute("role", "alert");
+    alert.textContent = document.documentElement.lang === "vi"
+      ? "Tài khoản đã đăng nhập ở nơi khác. Vui lòng đăng nhập lại."
+      : "Your account signed in elsewhere. Please sign in again.";
+    form.prepend(alert);
+  }
+}
+
 // Reveal the 2FA challenge UI before submit when returning from the password step.
 if (location.pathname === "/auth/login" && new URLSearchParams(location.search).get("2fa") === "1") {
   const form = document.querySelector("#kt_sign_in_form");
@@ -479,6 +503,11 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
     if (heartbeat) clearInterval(heartbeat);
     heartbeat = null;
     startPolling();
+  });
+
+  socket.on("auth:session-replaced", () => {
+    sessionStorage.setItem("auth_session_replaced", "1");
+    location.replace("/auth/login");
   });
 
   socket.on("notification:new", item => {
