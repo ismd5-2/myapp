@@ -14,6 +14,10 @@
  *   - words         bảng chữ song ngữ vi/en dùng cho nhãn giao diện.
  */
 (() => {
+  // AJAX navigation can execute this file again with a new Admin DOM.
+  // Dispose the previous instance first so timers/socket handlers never accumulate.
+  window.__adminPageCleanup?.();
+
   function init() {
     const root = document.querySelector("[data-admin-root]");
     if (!root || root.dataset.ready) return;
@@ -144,7 +148,9 @@
       analyticsChart = null;
     let logTimer = null,
       logSocketHandler = null,
-      logSession = 0;
+      logSession = 0,
+      adminPresenceHandler = null,
+      disposed = false;
 
     function stopSystemLogsLive() {
       logSession += 1;
@@ -157,6 +163,35 @@
         logSocketHandler = null;
       }
     }
+
+    function cleanupAdminPage() {
+      if (disposed) return;
+      disposed = true;
+      stopSystemLogsLive();
+      if (analyticsOnlineHandler) {
+        window.removeEventListener("analytics:online", analyticsOnlineHandler);
+        analyticsOnlineHandler = null;
+      }
+      if (analyticsChart) {
+        try {
+          analyticsChart.destroy();
+        } catch (_) {}
+        analyticsChart = null;
+      }
+      if (adminPresenceHandler) {
+        window.App?.socket?.off("admin:user-presence", adminPresenceHandler);
+        adminPresenceHandler = null;
+      }
+      window.removeEventListener("app:page-loaded", handleAdminPageLoaded);
+      if (window.__adminPageCleanup === cleanupAdminPage) window.__adminPageCleanup = null;
+    }
+
+    function handleAdminPageLoaded() {
+      if (!root.isConnected) cleanupAdminPage();
+    }
+
+    window.__adminPageCleanup = cleanupAdminPage;
+    window.addEventListener("app:page-loaded", handleAdminPageLoaded);
     const node = (tag, text = "", cls = "") => {
       const item = document.createElement(tag);
       item.textContent = text == null ? "" : String(text);
@@ -3273,7 +3308,7 @@
       logTimer = setInterval(refreshLogs, 5000);
     }
 
-    window.App?.socket?.on("admin:user-presence", event => {
+    adminPresenceHandler = event => {
       if (tab !== "users") return;
       for (const badge of panel.querySelectorAll("[data-presence-user-id]")) {
         if (badge.dataset.presenceUserId !== event.userId) continue;
@@ -3288,8 +3323,8 @@
         const path = panel.querySelector("[data-presence-path-user-id]");
         if (path) path.textContent = event.path || path.textContent;
       }
-    });
-
+    };
+    window.App?.socket?.on("admin:user-presence", adminPresenceHandler);
     async function notifications() {
       panel.replaceChildren();
       heading(vi ? "Gửi thông báo" : "Send notification");
