@@ -994,8 +994,8 @@
       };
 
       const nav = node("div", "", "mb-6 overflow-hidden");
-      const navTabs = node("div", "", "nav nav-pills bg-light rounded-3 p-1 flex-nowrap overflow-auto gap-1");
-      navTabs.style.scrollbarWidth = "thin";
+      const navTabs = node("div", "", "nav nav-pills bg-light rounded-3 p-1 flex-nowrap overflow-auto gap-1 admin-settings-tabs");
+
       nav.append(navTabs);
       panel.append(nav);
 
