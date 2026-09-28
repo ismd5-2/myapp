@@ -1,3 +1,6 @@
+/**
+ * Nhật ký kiểm toán các hành động quản trị (ai, làm gì, trên tài nguyên nào).
+ */
 const mongoose = require("mongoose");
 
 const auditLogSchema = new mongoose.Schema({

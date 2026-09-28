@@ -1,3 +1,9 @@
+/**
+ * Router tích hợp bên thứ ba: /api/integrations/*
+ *   - Telegram webhook (xác thực bằng secret trong URL, được miễn CSRF).
+ *   - Pusher auth cho kênh realtime riêng của từng người dùng.
+ *   - TMProxy (chỉ admin).
+ */
 const express=require("express");
 const middleware=require("../middleware");
 const telegram=require("../services/telegram");

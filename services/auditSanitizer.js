@@ -1,3 +1,6 @@
+/**
+ * Loại bỏ dữ liệu nhạy cảm khỏi metadata trước khi ghi vào nhật ký kiểm toán.
+ */
 const REDACTED = "[REDACTED]";
 const SENSITIVE = /(pass(word)?|token|secret|api[_-]?key|authorization|cookie|session|otp|private[_-]?key)/i;
 

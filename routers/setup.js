@@ -1,3 +1,7 @@
+/**
+ * Router cài đặt lần đầu: hiển thị form /setup và xử lý POST /api/setup
+ * để tạo tài khoản admin đầu tiên.
+ */
 const express = require("express");
 const setup = require("../services/setup");
 const view = require("../services/view");

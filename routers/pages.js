@@ -1,31 +1,68 @@
-const express =
-require("express");
+/**
+ * Router các TRANG web (SSR) — không phải API.
+ *
+ * Bản đồ đường dẫn:
+ *   /                        Trang chủ (công khai)
+ *   /change-language         Đổi ngôn ngữ rồi quay lại trang trước
+ *   /auth/login              Đăng nhập (đã đăng nhập thì chuyển về /)
+ *   /auth/register           Đăng ký
+ *   /auth/forgot-password    Quên mật khẩu
+ *   /auth/reset-password     Đặt lại mật khẩu (nhận ?token=)
+ *   /auth/verify-email       Xác minh email (nhận ?token=)
+ *   /login, /register, ...   Đường dẫn cũ -> redirect 308 sang /auth/*
+ *   /profile                 Hồ sơ cá nhân (cần đăng nhập), ?tab=security mở tab Bảo mật
+ *   /settings                Đường dẫn cũ -> /profile?tab=security
+ *   /admin                   Trang quản trị (cần đăng nhập + quyền admin)
+ *
+ * Ghi chú bảo mật: mọi giá trị redirect lấy từ query/referer đều phải là đường dẫn
+ * nội bộ (bắt đầu bằng "/" và không bắt đầu bằng "//") để chống open redirect.
+ */
+const express = require("express");
+const middleware = require("../middleware");
+const maintenancePolicy = require("../services/maintenancePolicy");
+const i18n = require("../services/i18n");
+const { page } = require("../services/view");
 
-const middleware =
-require("../middleware");
+const router = express.Router();
 
-const maintenancePolicy =
-require("../services/maintenancePolicy");
+const appName = () => process.env.APP_NAME || "Application";
+const title = (req, key) => `${req.t(key)} - ${appName()}`;
 
-const {
-page
-} = require("../services/view");
+/**
+ * Trong lúc bảo trì, người dùng thường (không phải admin) vẫn phải xem được trang
+ * đăng nhập để admin có thể đăng nhập; vì vậy không redirect họ về trang chủ.
+ */
+function shouldRedirectAuthenticated(req) {
+  if (!req.user) return false;
+  const maintenanceLaneForNonAdmin =
+    maintenancePolicy.enabled() &&
+    maintenancePolicy.hasAdminLane(req) &&
+    req.user.role !== "admin";
+  return !maintenanceLaneForNonAdmin;
+}
 
-const router =
-express.Router();
+/** Chỉ chấp nhận đường dẫn nội bộ; mọi giá trị khác trả về "/" (chống open redirect). */
+function safeInternalPath(value) {
+  if (typeof value !== "string") return "/";
+  if (!value.startsWith("/") || value.startsWith("//")) return "/";
+  return value;
+}
+
+/** Lấy token từ query string dưới dạng chuỗi an toàn cho view. */
+function queryToken(req) {
+  return typeof req.query.token === "string" ? req.query.token : "";
+}
 
 // ================================
-// LANGUAGE
+// NGÔN NGỮ
 // ================================
 
+// Lưu lựa chọn ngôn ngữ vào cookie rồi quay lại đúng trang người dùng đang xem.
 router.get("/change-language", (req, res) => {
-  const i18n = require("../services/i18n");
   const rawLang = req.query.lang ?? req.query.locale;
   const lang = i18n.normalize(typeof rawLang === "string" ? rawLang : "", null);
 
-  if (!lang) {
-    return res.redirect("/");
-  }
+  if (!lang) return res.redirect("/");
 
   res.cookie("lang", lang, {
     httpOnly: false,
@@ -35,123 +72,73 @@ router.get("/change-language", (req, res) => {
     path: "/"
   });
 
+  // Chỉ quay lại referer khi nó thuộc chính site này.
   let redirect = "/";
   const referer = req.get("referer");
   if (referer) {
     try {
       const url = new URL(referer);
-      if (url.host === req.get("host") && url.protocol === req.protocol + ":") {
+      if (url.host === req.get("host") && url.protocol === `${req.protocol}:`) {
         redirect = url.pathname + url.search + url.hash;
       }
-    } catch {}
+    } catch { /* referer không hợp lệ -> giữ mặc định "/" */ }
   }
 
   return res.redirect(redirect);
 });
 
 // ================================
-// HOME
+// TRANG CHỦ
+// ================================
+
+router.get("/", page("home", req => req.t("pages.home_title")));
+
+// ================================
+// TRANG XÁC THỰC
 // ================================
 
 router.get(
-  "/",
-  page("home", req => req.t("pages.home_title"))
+  "/auth/login",
+  (req, res, next) => (shouldRedirectAuthenticated(req) ? res.redirect("/") : next()),
+  page("login", req => title(req, "pages.login_title"), {
+    redirect: req => safeInternalPath(req.query.redirect)
+  })
 );
-
-// ================================
-// LOGIN
-// ================================
-
-router.get(
-"/auth/login",
-(req, res, next) => {
-
-if (req.user && !(maintenancePolicy.enabled() && maintenancePolicy.hasAdminLane(req) && req.user.role !== "admin")) {
-  return res.redirect(
-    "/"
-  );
-}
-
-next();
-
-},
-page(
-"login",
-req => `${req.t("pages.login_title")} - ${process.env.APP_NAME || "Application"}`,
-{
-redirect: (
-req
-) => {
-
-    const value =
-      req.query.redirect;
-
-    if (
-      typeof value !==
-      "string"
-    ) {
-      return "/";
-    }
-
-    if (
-      !value.startsWith("/") ||
-      value.startsWith("//")
-    ) {
-      return "/";
-    }
-
-    return value;
-  }
-}
-
-)
-);
-
-
-// ================================
-// REGISTER
-// ================================
 
 router.get(
   "/auth/register",
-  (req, res, next) => req.user ? res.redirect("/") : next(),
-  page("register", req => `${req.t("pages.register_title")} - ${process.env.APP_NAME || "Application"}`)
+  (req, res, next) => (req.user ? res.redirect("/") : next()),
+  page("register", req => title(req, "pages.register_title"))
 );
-
-// ================================
-// AUTH SUPPORT PAGES
-// ================================
 
 router.get(
   "/auth/forgot-password",
-  (req, res, next) => req.user && !(maintenancePolicy.enabled() && maintenancePolicy.hasAdminLane(req) && req.user.role !== "admin") ? res.redirect("/") : next(),
-  page("forgot-password", req => `${req.t("pages.forgot_title")} - ${process.env.APP_NAME || "Application"}`, { mode: "forgot" })
+  (req, res, next) => (shouldRedirectAuthenticated(req) ? res.redirect("/") : next()),
+  page("forgot-password", req => title(req, "pages.forgot_title"), { mode: "forgot" })
 );
 
 router.get(
   "/auth/reset-password",
-  (req, res, next) => req.user && !(maintenancePolicy.enabled() && maintenancePolicy.hasAdminLane(req) && req.user.role !== "admin") ? res.redirect("/") : next(),
-  page("reset-password", req => `${req.t("pages.reset_title")} - ${process.env.APP_NAME || "Application"}`, {
+  (req, res, next) => (shouldRedirectAuthenticated(req) ? res.redirect("/") : next()),
+  page("reset-password", req => title(req, "pages.reset_title"), {
     mode: "reset",
-    token: req => typeof req.query.token === "string" ? req.query.token : ""
+    token: queryToken
   })
 );
 
 router.get(
   "/auth/verify-email",
-  page("verify-email", req => `${req.t("pages.verify_email")} - ${process.env.APP_NAME || "Application"}`, {
-    token: req => typeof req.query.token === "string" ? req.query.token : ""
-  })
+  page("verify-email", req => title(req, "pages.verify_email"), { token: queryToken })
 );
 
 // ================================
-// LEGACY AUTH URL COMPATIBILITY
+// TƯƠNG THÍCH URL CŨ
 // ================================
 
+// Redirect 308 giữ nguyên method và query (ví dụ /reset-password?token=... vẫn hoạt động).
 const redirectLegacyAuth = target => (req, res) => {
-  const query = req.originalUrl.includes("?")
-    ? req.originalUrl.slice(req.originalUrl.indexOf("?"))
-    : "";
+  const queryIndex = req.originalUrl.indexOf("?");
+  const query = queryIndex >= 0 ? req.originalUrl.slice(queryIndex) : "";
   return res.redirect(308, target + query);
 };
 
@@ -162,41 +149,30 @@ router.get("/reset-password", redirectLegacyAuth("/auth/reset-password"));
 router.get("/verify-email", redirectLegacyAuth("/auth/verify-email"));
 
 // ================================
-// PROFILE
+// HỒ SƠ CÁ NHÂN
 // ================================
 
 router.get(
-"/profile",
-middleware.pageAuth,
-page(
-"profile",
-req => `${req.t("pages.profile_title")} - ${process.env.APP_NAME || "Application"}`,
-{
-  initialAccountTab: req => req.query.tab === "security" ? "security" : "profile"
-}
-)
-);
-
-// ================================
-// SETTINGS
-// ================================
-
-router.get(
-  "/settings",
+  "/profile",
   middleware.pageAuth,
-  (req, res) => res.redirect(302, "/profile?tab=security")
+  page("profile", req => title(req, "pages.profile_title"), {
+    // Tab ban đầu được render sẵn ở server; việc đổi tab sau đó dùng AJAX.
+    initialAccountTab: req => req.query.tab === "security" ? "security" : "profile"
+  })
 );
 
+// Đường dẫn /settings cũ nay là tab Bảo mật của trang hồ sơ.
+router.get("/settings", middleware.pageAuth, (req, res) => res.redirect(302, "/profile?tab=security"));
+
 // ================================
-// ADMIN
+// QUẢN TRỊ
 // ================================
 
 router.get(
   "/admin",
   middleware.pageAuth,
   middleware.admin,
-  page("admin", req => `${req.t("pages.admin_title")} - ${process.env.APP_NAME || "Application"}`)
+  page("admin", req => title(req, "pages.admin_title"))
 );
 
-module.exports =
-router;
+module.exports = router;

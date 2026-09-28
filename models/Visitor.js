@@ -1,3 +1,6 @@
+/**
+ * Khách truy cập duy nhất, tổng hợp theo visitor_id.
+ */
 const mongoose = require("mongoose");
 
 const clientSchema = new mongoose.Schema({

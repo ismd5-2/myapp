@@ -1,12 +1,27 @@
+# Image chạy production cho ứng dụng Node.
+#
+# Nguyên tắc:
+#   - `npm ci` (không phải `npm install`) để build tái lập được đúng package-lock.json.
+#   - Cài dependency ở layer riêng, trước khi COPY source, để tận dụng cache của Docker.
+#   - Chạy bằng user không phải root.
 FROM node:22-alpine
+
+ENV NODE_ENV=production
 
 WORKDIR /app
 
-COPY package*.json ./
+# Chỉ copy manifest trước -> layer cài đặt chỉ rebuild khi dependency thay đổi.
+COPY package.json package-lock.json ./
 
-RUN npm install --omit=dev
+RUN npm ci --omit=dev && npm cache clean --force
 
 COPY . .
+
+# Thư mục ghi runtime (ảnh đại diện, custom code, backup) phải thuộc về user chạy app.
+RUN mkdir -p public/uploads/avatars public/uploads/site public/custom backups \
+    && chown -R node:node /app
+
+USER node
 
 EXPOSE 3000
 

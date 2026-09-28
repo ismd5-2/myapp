@@ -126,3 +126,79 @@ body.page-loading {
     min-height: 34px;
     line-height: 1.2;
 }
+
+/* =========================================================================
+   1. KHẮC PHỤC TƯƠNG PHẢN CHỮ – biến thể "secondary"
+   -------------------------------------------------------------------------
+   Trong theme Metronic đang dùng, --bs-secondary và --bs-secondary-light có
+   CÙNG một giá trị (#F9F9F9 ở light mode, #363843 ở dark mode). Mọi thành phần
+   dạng .badge-light-secondary / .btn-light-secondary / .text-secondary vì thế
+   hiển thị chữ trùng màu nền -> không đọc được (ví dụ cột TYPE trong bảng
+   Cấu hình hệ thống của trang Admin).
+
+   Cách xử lý: ghi đè màu CHỮ sang tông xám đậm có sẵn của theme và giữ nguyên
+   nền. Đặt ở custom.css nên áp dụng cho MỌI trang, kể cả nội dung sinh động
+   bằng JavaScript (badge trạng thái, vai trò, log, cron, email...).
+   ========================================================================= */
+.badge.badge-light-secondary,
+.badge.badge-secondary {
+    color: var(--bs-gray-800);
+    background-color: var(--bs-gray-200);
+}
+
+.btn.btn-light-secondary,
+.btn.btn-secondary {
+    color: var(--bs-gray-800);
+    background-color: var(--bs-gray-200);
+}
+
+.btn.btn-light-secondary:hover,
+.btn.btn-light-secondary:focus,
+.btn.btn-secondary:hover,
+.btn.btn-secondary:focus {
+    color: var(--bs-gray-900);
+    background-color: var(--bs-gray-300);
+}
+
+.text-secondary {
+    color: var(--bs-gray-700) !important;
+}
+
+/* Bảo hiểm cuối: bất kỳ thành phần nào lỡ đặt nền và chữ cùng màu vẫn đọc được. */
+.badge[class*="badge-light-"] {
+    -webkit-text-fill-color: currentColor;
+}
+
+/* =========================================================================
+   2. NÚT BẤM TRÊN ĐIỆN THOẠI LUÔN Ở CỠ "SM"
+   -------------------------------------------------------------------------
+   Yêu cầu: dưới breakpoint md (<768px) mọi .btn đều hiển thị như .btn-sm.
+   Cách làm: ghi đè các biến CSS mà Bootstrap 5 dùng để tính kích thước nút,
+   nên không cần sửa từng class btn trong EJS/JS và không ảnh hưởng desktop.
+
+   Loại trừ: .btn-icon (nút vuông chỉ có icon) được xử lý riêng bên dưới để
+   không bị méo tỉ lệ, và .btn-lg-force nếu sau này cần một nút cố ý giữ cỡ lớn.
+   ========================================================================= */
+@media (max-width: 767.98px) {
+    .btn:not(.btn-lg-force) {
+        --bs-btn-padding-y: 0.55rem;
+        --bs-btn-padding-x: 1rem;
+        --bs-btn-font-size: 0.95rem;
+        --bs-btn-border-radius: 0.425rem;
+    }
+
+    .btn:not(.btn-outline):not(.btn-dashed):not(.btn-bordered):not(.border-hover):not(.border-active):not(.btn-flush):not(.btn-icon):not(.btn-hover-outline):not(.btn-lg-force) {
+        padding: calc(0.55rem + 1px) calc(1rem + 1px);
+    }
+
+    .btn.btn-icon:not(.btn-lg-force) {
+        height: calc(1.5em + 1.1rem + 2px);
+        width: calc(1.5em + 1.1rem + 2px);
+        padding: 0;
+    }
+
+    /* Nút trong bảng/thanh hành động dễ tràn dòng trên màn hình hẹp. */
+    .btn {
+        white-space: nowrap;
+    }
+}

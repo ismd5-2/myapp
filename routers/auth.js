@@ -1,3 +1,17 @@
+/**
+ * Router xác thực: /api/auth/*
+ *
+ * Nhóm chức năng:
+ *   - Đăng ký / đăng nhập / đăng xuất (cookie `auth_token` httpOnly chứa JWT).
+ *   - Đăng nhập hai bước (2FA TOTP) và quản lý thiết lập 2FA.
+ *   - Hồ sơ cá nhân: đổi tên hiển thị, đổi ảnh đại diện, đổi mật khẩu.
+ *   - Xác minh email và quên/đặt lại mật khẩu bằng one-time token.
+ *
+ * Quy ước chung của mọi handler:
+ *   - Mọi giá trị lấy từ req.body đều đi qua services/validation trước khi dùng,
+ *     để dữ liệu sai kiểu trả về lỗi 400 rõ ràng thay vì ném exception -> 500.
+ *   - Lỗi nghiệp vụ dùng AppError + khoá i18n; lỗi bất ngờ đẩy sang next(error).
+ */
 const express = require("express");
 const authService = require("../services/auth");
 const middleware = require("../middleware");
@@ -6,30 +20,52 @@ const rateLimit = require("../middleware/rateLimit");
 const maintenancePolicy = require("../services/maintenancePolicy");
 const emailTemplates = require("../services/emailTemplates");
 const logger = require("../services/logger");
+const validation = require("../services/validation");
 
+// Giới hạn theo IP: chống một máy spam nhiều tài khoản.
 const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 30, scope: "auth" });
 const sensitiveLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 10, scope: "auth-sensitive" });
 
+/** Lấy định danh đăng nhập (email hoặc username) từ body, đã chuẩn hoá. */
+function loginIdentifier(req) {
+  const raw = req.body?.identifier ?? req.body?.username ?? req.body?.email;
+  return typeof raw === "string" ? raw.trim().toLowerCase().slice(0, 320) : null;
+}
+
+// Giới hạn theo TÀI KHOẢN: chống dò mật khẩu phân tán qua nhiều IP (password spraying).
+// 10 lần thử sai/15 phút cho mỗi định danh, độc lập với quota theo IP ở trên.
+const accountLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  scope: "auth-account",
+  keyBy: loginIdentifier
+});
+
+/** Mật khẩu hợp lệ: chuỗi thật, 8..128 ký tự, không cắt khoảng trắng hai đầu. */
+function readPassword(value) {
+  return validation.text(value, { min: 8, max: 128, trim: false });
+}
+
 const router = express.Router();
 
+// POST /api/auth/register — tạo tài khoản mới (role "user").
 router.post("/register", authLimiter, async (req, res, next) => {
   try {
-    const {
-      name,
-      username,
-      email,
-      password,
-      confirmPassword
-    } = req.body;
+    const name = validation.text(req.body?.name, { max: 200 });
+    const username = validation.text(req.body?.username, { max: 100 });
+    const email = validation.text(req.body?.email, { min: 3, max: 320 });
+    const password = readPassword(req.body?.password);
+    const { confirmPassword } = req.body || {};
 
-    if (!email || !password || (!name && !username)) {
+    if (!email || !req.body?.password || (!name && !username)) {
       return res.apiError(
         400,
         "auth.required_register_fields"
       );
     }
 
-    if (password.length < 8) {
+    // Sai kiểu (số, object, mảng...) hoặc quá ngắn/dài đều rơi vào nhánh này.
+    if (!password) {
       return res.apiError(
         400,
         "auth.password_min", { min: 8 }
@@ -60,13 +96,12 @@ router.post("/register", authLimiter, async (req, res, next) => {
   }
 });
 
-router.post("/login", authLimiter, async (req, res, next) => {
+// POST /api/auth/login — đăng nhập bằng email/username + mật khẩu.
+// Nếu tài khoản bật 2FA, trả về { requiresTwoFactor: true, challenge } thay vì cấp cookie.
+router.post("/login", authLimiter, accountLimiter, async (req, res, next) => {
   try {
-    const identifier =
-      req.body.identifier ||
-      req.body.username ||
-      req.body.email;
-    const { password } = req.body;
+    const identifier = loginIdentifier(req);
+    const password = typeof req.body?.password === "string" ? req.body.password : "";
 
     if (!identifier || !password) {
       return res.apiError(
@@ -117,6 +152,7 @@ router.post("/login", authLimiter, async (req, res, next) => {
   }
 });
 
+// POST /api/auth/logout — thu hồi phiên hiện tại và xoá cookie.
 router.post("/logout", async (req, res, next) => {
   try {
     const token = getAuthToken(req);
@@ -134,10 +170,12 @@ router.post("/logout", async (req, res, next) => {
   }
 });
 
+// GET /api/auth/me — thông tin người dùng đang đăng nhập (đã lọc field nhạy cảm).
 router.get("/me", middleware.auth, (req, res) => {
   return res.apiSuccess({ user: req.user });
 });
 
+// PATCH /api/auth/profile — đổi tên hiển thị.
 router.patch("/profile", middleware.auth, async (req, res, next) => {
   try {
     const user = await authService.updateProfile(req.user._id, { name: req.body.name });
@@ -145,6 +183,7 @@ router.patch("/profile", middleware.auth, async (req, res, next) => {
   } catch (error) { return next(error); }
 });
 
+// POST /api/auth/avatar — tải ảnh đại diện dạng data URL (jpeg/png/webp, tối đa 2MB).
 router.post("/avatar", middleware.auth, async (req, res, next) => {
   try {
     const user = await authService.updateAvatar(req.user._id, req.body.data);
@@ -152,41 +191,56 @@ router.post("/avatar", middleware.auth, async (req, res, next) => {
   } catch (error) { return next(error); }
 });
 
+// POST /api/auth/password/change — đổi mật khẩu; mọi phiên khác sẽ bị thu hồi.
 router.post("/password/change", middleware.auth, sensitiveLimiter, async (req, res, next) => {
   try {
-    const { currentPassword, newPassword, confirmPassword } = req.body;
-    if (!currentPassword || !newPassword) return res.apiError(400, "auth.change_password_fields_required");
-    if (newPassword.length < 8) return res.apiError(400, "auth.password_min", { min: 8 });
+    const { confirmPassword } = req.body || {};
+    const currentPassword = typeof req.body?.currentPassword === "string" ? req.body.currentPassword : "";
+    const newPassword = readPassword(req.body?.newPassword);
+    if (!currentPassword || !req.body?.newPassword) return res.apiError(400, "auth.change_password_fields_required");
+    if (!newPassword) return res.apiError(400, "auth.password_min", { min: 8 });
     if (confirmPassword !== undefined && newPassword !== confirmPassword) return res.apiError(400, "auth.password_mismatch");
     await authService.changePassword(req.user._id, currentPassword, newPassword, req.authSessionId);
     return res.apiSuccess(null, 200, "auth.password_changed_current_session");
   } catch (error) { return next(error); }
 });
 
-router.post(
-  "/api-keys",
-  middleware.auth,
-  async (req, res, next) => {
-    try {
-      const result = await authService.createApiKey(
-        req.user._id,
-        req.body.name
-      );
-
-      return res.apiSuccess(
-        {
-          ...result,
-          notice: req.t("auth.api_key_notice")
-        },
-        201
-      );
-    } catch (error) {
-      return next(error);
-    }
+// GET /api/auth/api-keys — danh sách key của chính mình (chỉ prefix, không có giá trị thật).
+router.get("/api-keys", middleware.auth, async (req, res, next) => {
+  try {
+    return res.apiSuccess({ items: await authService.listApiKeys(req.user._id) });
+  } catch (error) {
+    return next(error);
   }
-);
+});
+
+// POST /api/auth/api-keys — phát hành API key mới (giá trị thô chỉ hiển thị đúng một lần).
+router.post("/api-keys", middleware.auth, sensitiveLimiter, async (req, res, next) => {
+  try {
+    const name = validation.text(req.body?.name, { max: 100 }) || undefined;
+    const result = await authService.createApiKey(req.user._id, name);
+
+    return res.apiSuccess({ ...result, notice: req.t("auth.api_key_notice") }, 201);
+  } catch (error) {
+    return next(error);
+  }
+});
+
+// DELETE /api/auth/api-keys/:id — thu hồi key. Bổ sung cho vòng đời vốn chỉ có "tạo":
+// trước đây một key bị lộ sẽ không thể vô hiệu hoá bằng bất kỳ endpoint nào.
+router.delete("/api-keys/:id", middleware.auth, sensitiveLimiter, async (req, res, next) => {
+  try {
+    validation.objectId(req.params.id);
+    const removed = await authService.revokeApiKey(req.user._id, req.params.id);
+    if (!removed) return res.apiError(404, "api_key.not_found");
+    return res.apiSuccess(null, 200, "api_key.revoked");
+  } catch (error) {
+    return next(error);
+  }
+});
 
 
+// POST /api/auth/login/2fa — hoàn tất đăng nhập bằng mã TOTP hoặc mã khôi phục.
 router.post("/login/2fa", sensitiveLimiter, async (req, res, next) => {
   try {
     const { challenge, code } = req.body;
@@ -230,20 +284,24 @@ router.post("/email/verification/confirm", async (req, res, next) => {
   } catch (error) { return next(error); }
 });
 
-router.post("/password/forgot", sensitiveLimiter, async (req, res, next) => {
+// POST /api/auth/password/forgot — luôn trả về thành công để không lộ email nào tồn tại.
+router.post("/password/forgot", sensitiveLimiter, accountLimiter, async (req, res, next) => {
   try {
-    const identifier = req.body.identifier || req.body.email || req.body.username;
+    const identifier = loginIdentifier(req);
     if (!identifier) return res.apiError(400, "auth.identifier_required");
     await authService.requestPasswordReset(identifier, { adminAccess: maintenancePolicy.enabled() && maintenancePolicy.hasAdminLane(req) });
     return res.apiSuccess(null, 200, "auth.password_reset_sent");
   } catch (error) { return next(error); }
 });
 
+// POST /api/auth/password/reset — đặt lại mật khẩu bằng token gửi qua email (hạn 30 phút).
 router.post("/password/reset", sensitiveLimiter, async (req, res, next) => {
   try {
-    const { token, password, confirmPassword } = req.body;
-    if (!token || !password) return res.apiError(400, "auth.reset_fields_required");
-    if (password.length < 8) return res.apiError(400, "auth.password_min", { min: 8 });
+    const { confirmPassword } = req.body || {};
+    const token = validation.text(req.body?.token, { min: 1, max: 200 });
+    const password = readPassword(req.body?.password);
+    if (!token || !req.body?.password) return res.apiError(400, "auth.reset_fields_required");
+    if (!password) return res.apiError(400, "auth.password_min", { min: 8 });
     if (confirmPassword !== undefined && password !== confirmPassword) return res.apiError(400, "auth.password_mismatch");
     const ok = await authService.resetPassword(token, password);
     if (!ok) return res.apiError(400, "auth.reset_token_invalid");
@@ -251,14 +309,16 @@ router.post("/password/reset", sensitiveLimiter, async (req, res, next) => {
   } catch (error) { return next(error); }
 });
 
-router.post("/2fa/setup", middleware.auth, async (req, res, next) => {
+// POST /api/auth/2fa/setup — sinh secret tạm + QR code để quét bằng app authenticator.
+router.post("/2fa/setup", middleware.auth, sensitiveLimiter, async (req, res, next) => {
   try {
     const result = await authService.beginTwoFactorSetup(req.user._id);
     return res.apiSuccess(result);
   } catch (error) { return next(error); }
 });
 
-router.post("/2fa/confirm", middleware.auth, async (req, res, next) => {
+// POST /api/auth/2fa/confirm — xác nhận mã 6 số, kích hoạt 2FA và trả về mã khôi phục (chỉ 1 lần).
+router.post("/2fa/confirm", middleware.auth, sensitiveLimiter, async (req, res, next) => {
   try {
     const result = await authService.confirmTwoFactorSetup(req.user._id, req.body.code, req.authSessionId);
     if (!result) return res.apiError(400, "auth.two_factor_invalid");
@@ -266,7 +326,8 @@ router.post("/2fa/confirm", middleware.auth, async (req, res, next) => {
   } catch (error) { return next(error); }
 });
 
-router.post("/2fa/disable", middleware.auth, async (req, res, next) => {
+// POST /api/auth/2fa/disable — tắt 2FA, yêu cầu nhập mã hiện tại để xác thực.
+router.post("/2fa/disable", middleware.auth, sensitiveLimiter, async (req, res, next) => {
   try {
     const ok = await authService.disableTwoFactor(req.user._id, req.body.code, req.authSessionId);
     if (!ok) return res.apiError(400, "auth.two_factor_invalid");

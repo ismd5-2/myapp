@@ -1,3 +1,6 @@
+/**
+ * Nghiệp vụ thống kê truy cập: tổng hợp số liệu, theo dõi người đang online.
+ */
 const Visit = require("../models/Visit");
 const Visitor = require("../models/Visitor");
 const Session = require("../models/Session");

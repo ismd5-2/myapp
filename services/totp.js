@@ -1,3 +1,6 @@
+/**
+ * Sinh secret, tạo URI otpauth và xác minh mã TOTP 6 số (RFC 6238).
+ */
 const AppError = require("./appError");
 const crypto = require("crypto");
 

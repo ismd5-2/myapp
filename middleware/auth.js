@@ -1,3 +1,8 @@
+/**
+ * Xác thực bắt buộc cho API: đọc JWT từ cookie `auth_token` hoặc header Bearer,
+ * kiểm tra phiên trong DB còn hiệu lực, nạp user vào req.user.
+ * Trả 401 khi token sai/hết hạn, 403 khi tài khoản bị vô hiệu hoá hoặc bị khoá.
+ */
 const authService = require("../services/auth");
 const userService = require("../services/user");
 const { getAuthToken } = require("./token");

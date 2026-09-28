@@ -1,3 +1,6 @@
+/**
+ * Trạng thái sống/sẵn sàng của tiến trình cho health check.
+ */
 const mongoose = require("mongoose");
 
 function live() {

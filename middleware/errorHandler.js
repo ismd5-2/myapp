@@ -1,3 +1,9 @@
+/**
+ * Bộ xử lý lỗi cuối cùng của Express (phải đăng ký sau tất cả route).
+ *   - Chuẩn hoá status code và khoá i18n cho mọi loại lỗi (AppError, lỗi Mongoose, lỗi lạ).
+ *   - Request tới /api/* nhận JSON; request trang nhận HTML 404/500 đã render.
+ *   - Lỗi 5xx được ghi log kèm cờ alert để gửi cảnh báo cho quản trị viên.
+ */
 const { renderPage, commonData } = require("../services/view");
 const logger = require("../services/logger");
 

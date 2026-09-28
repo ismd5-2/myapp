@@ -1,6 +1,6 @@
 {
   "name": "node-web-app",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Configurable Node.js web application",
   "main": "server.js",
   "scripts": {
@@ -22,10 +22,10 @@
     "express": "^5.1.0",
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^8.18.0",
-    "nodemailer": "^7.0.6",
+    "nodemailer": "^10.0.12",
+    "prettier": "^3.3.3",
     "qrcode": "^1.5.4",
     "socket.io": "^4.8.1",
-    "prettier": "^3.3.3",
     "web-push": "^3.6.7"
   }
 }

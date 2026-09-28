@@ -1,3 +1,6 @@
+/**
+ * Tính toán lịch chạy (theo phút/giờ/ngày/tuần/tháng hoặc khoảng lặp) và xem trước các mốc kế tiếp.
+ */
 const AppError = require("./appError");
 
 const TYPES = ["interval", "daily", "weekly", "monthly"];

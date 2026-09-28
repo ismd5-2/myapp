@@ -1,3 +1,6 @@
+/**
+ * Phiên duyệt web của khách (analytics), khác với phiên đăng nhập AuthSession.
+ */
 const mongoose = require("mongoose");
 
 const clientSchema = new mongoose.Schema({

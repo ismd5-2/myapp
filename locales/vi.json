@@ -126,7 +126,10 @@
   },
   "api_key": {
     "required": "API key là bắt buộc",
-    "invalid": "API key không hợp lệ"
+    "invalid": "API key không hợp lệ",
+    "limit_reached": "Bạn đã đạt số lượng API key tối đa",
+    "not_found": "Không tìm thấy API key",
+    "revoked": "Đã thu hồi API key"
   },
   "config": {
     "not_found": "Không tìm thấy cấu hình",
@@ -136,7 +139,8 @@
     "number_required": "Giá trị config phải là số hợp lệ",
     "boolean_required": "Giá trị config phải là boolean",
     "array_required": "Giá trị config phải là mảng",
-    "object_required": "Giá trị config phải là object"
+    "object_required": "Giá trị config phải là object",
+    "sensitive_not_public": "Không thể công khai cấu hình chứa thông tin bí mật"
   },
   "admin": {
     "emails": "Email đã gửi",

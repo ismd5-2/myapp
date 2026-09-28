@@ -1,3 +1,6 @@
+/**
+ * Log hệ thống mức warn/error được lưu lại để xem trong trang quản trị.
+ */
 const mongoose = require("mongoose");
 
 const systemLogSchema = new mongoose.Schema({

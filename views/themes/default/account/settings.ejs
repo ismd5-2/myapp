@@ -1,3 +1,91 @@
+<%#
+  Tab "Bảo mật" của trang /profile.
+
+  Thứ tự các thẻ trên trang (từ trên xuống):
+    1. Đổi mật khẩu   – form đổi mật khẩu của chính người dùng đang đăng nhập.
+    2. Xác thực 2 lớp – bật/tắt TOTP và quản lý mã khôi phục.
+
+  Fragment này được nạp bằng AJAX qua GET /api/fragments/section/settings/security,
+  vì vậy mỗi khối script đều tự bảo vệ bằng cờ data-bound để không gắn listener hai lần.
+%>
+<!-- ================= ĐỔI MẬT KHẨU ================= -->
+<div class="card mb-5 mb-xl-10" data-password-card>
+  <div class="card-header border-0 pt-5">
+    <div class="card-title">
+      <div>
+        <h3 class="fw-bold m-0"><%=t("pages.change_password")%></h3>
+        <div class="text-muted fw-semibold fs-7 mt-1"><%=t("profile.password_description")%></div>
+      </div>
+    </div>
+  </div>
+  <div class="card-body pt-3">
+    <div class="alert d-none" data-password-message role="status"></div>
+    <form data-password-form>
+      <div class="row g-5">
+        <div class="col-lg-4">
+          <label class="form-label fw-semibold"><%=t("profile.current_password")%></label>
+          <input class="form-control" type="password" name="currentPassword" autocomplete="current-password" required>
+        </div>
+        <div class="col-lg-4">
+          <label class="form-label fw-semibold"><%=t("pages.new_password")%></label>
+          <input class="form-control" type="password" name="newPassword" minlength="8" maxlength="128" autocomplete="new-password" required>
+        </div>
+        <div class="col-lg-4">
+          <label class="form-label fw-semibold"><%=t("pages.confirm_password")%></label>
+          <input class="form-control" type="password" name="confirmPassword" minlength="8" maxlength="128" autocomplete="new-password" required>
+        </div>
+      </div>
+      <div class="d-flex justify-content-end mt-6">
+        <button class="btn btn-primary" type="submit"><%=t("pages.change_password")%></button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* Xử lý form đổi mật khẩu: kiểm tra trùng khớp phía client rồi gọi API đổi mật khẩu.
+   Server sẽ thu hồi tất cả phiên khác nhưng giữ lại phiên hiện tại. */
+(() => {
+  const card = document.querySelector("[data-password-card]");
+  if (!card || card.dataset.bound === "1") return;
+  card.dataset.bound = "1";
+
+  const form = card.querySelector("[data-password-form]");
+  const message = card.querySelector("[data-password-message]");
+
+  /** Hiển thị thông báo thành công (xanh) hoặc lỗi (đỏ) trên đầu thẻ. */
+  const show = (text, isError = false) => {
+    if (!message) return;
+    message.textContent = text;
+    message.className = "alert " + (isError ? "alert-danger" : "alert-success");
+  };
+
+  form?.addEventListener("submit", async event => {
+    event.preventDefault();
+    const button = form.querySelector('[type="submit"]');
+    const data = Object.fromEntries(new FormData(form).entries());
+
+    if (data.newPassword !== data.confirmPassword) {
+      show(<%-JSON.stringify(t("auth.password_mismatch"))%>, true);
+      return;
+    }
+
+    button.disabled = true;
+    try {
+      await App.request("/api/auth/password/change", { method: "POST", body: data });
+      form.reset();
+      show(<%-JSON.stringify(t("auth.password_changed_current_session"))%>);
+    } catch (error) {
+      show(error.message || <%-JSON.stringify(t("admin.request_failed"))%>, true);
+    } finally {
+      button.disabled = false;
+    }
+  });
+})();
+</script>
+
+<!-- ================= XÁC THỰC HAI LỚP (2FA) ================= -->
 <div class="card mb-5 mb-xl-10" id="two-factor-card" data-active="<%=systemData.dataUser.settings?.f2a?.active ? "1" : "0"%>">
   <div class="card-header border-0 pt-5">
     <div class="card-title"><div>

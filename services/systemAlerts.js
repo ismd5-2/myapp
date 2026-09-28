@@ -1,3 +1,6 @@
+/**
+ * Gửi cảnh báo cho quản trị viên khi có lỗi nghiêm trọng.
+ */
 const logger = require("./logger");
 const emailTemplates = require("./emailTemplates");
 const email = require("./email");

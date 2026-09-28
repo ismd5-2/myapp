@@ -1,3 +1,6 @@
+/**
+ * Gắn ngôn ngữ hiện tại (req.lang) và hàm dịch (req.t) vào mỗi request.
+ */
 const i18n = require("../services/i18n");
 
 module.exports = (req, res, next) => {

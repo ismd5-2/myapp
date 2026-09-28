@@ -1,3 +1,6 @@
+/**
+ * Tích hợp dịch vụ proxy TMProxy.
+ */
 const config = require("./config");
 const AppError = require("./appError");
 function apiKey() { return config.get("tmproxy_api_key", process.env.TMPROXY_API_KEY); }

@@ -1,3 +1,7 @@
+/**
+ * Lớp render EJS: dựng dữ liệu chung cho view, map tên trang -> file template,
+ * và chỉ cho phép render file nằm trong thư mục theme (chống path traversal).
+ */
 const AppError = require("./appError");
 const path = require("path");
 const fs = require("fs");

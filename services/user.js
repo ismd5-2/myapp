@@ -1,3 +1,7 @@
+/**
+ * Cache người dùng trong bộ nhớ (LRU + TTL) và hàm createSafeUser lọc sạch field bí mật
+ * trước khi dữ liệu đi ra ngoài (API, view, socket).
+ */
 const User = require("../models/User");
 
 const CACHE_TTL = 5 * 60 * 1000;
@@ -11,10 +15,16 @@ function createSafeUser(user) {
     ? user.toObject()
     : user;
 
+  // Bản sao sâu để không chạm vào document gốc của Mongoose khi xoá field nhạy cảm.
   const settings = source.settings ? JSON.parse(JSON.stringify(source.settings)) : {};
   if (settings.f2a) {
+    // Ba field này đều là `select: false` trong schema, nhưng các luồng 2FA
+    // (confirmTwoFactorSetup / disableTwoFactor) chủ động `select("+...")` rồi gọi set(),
+    // nên phải xoá thủ công ở đây, nếu không chúng sẽ nằm trong cache và lọt ra
+    // qua GET /api/auth/me cũng như res.locals.user khi render view.
     delete settings.f2a.secret;
     delete settings.f2a.pendingSecret;
+    delete settings.f2a.recoveryCodeHashes;
   }
 
   return {

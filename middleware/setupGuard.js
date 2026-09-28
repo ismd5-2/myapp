@@ -1,3 +1,7 @@
+/**
+ * Ép chạy trình cài đặt lần đầu: khi hệ thống chưa có user nào, mọi request
+ * đều bị chuyển về /setup (API trả 503) trừ chính các endpoint cài đặt và health check.
+ */
 const setup = require("../services/setup");
 
 module.exports = async (req, res, next) => {

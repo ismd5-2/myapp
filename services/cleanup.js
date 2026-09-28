@@ -1,3 +1,6 @@
+/**
+ * Các tác vụ dọn dẹp dữ liệu cũ (log, email, analytics, backup).
+ */
 const AuditLog = require("../models/AuditLog");
 const EmailLog = require("../models/EmailLog");
 const SystemLog = require("../models/SystemLog");

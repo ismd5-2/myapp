@@ -1,3 +1,9 @@
+/**
+ * Tạo ngữ cảnh cho mỗi request phục vụ việc debug:
+ *   - req.id  : mã request (nhận từ header X-Request-ID nếu hợp lệ, không thì sinh UUID mới).
+ *   - req.log : logger đã gắn sẵn requestId/method/path -> mọi log của request đều truy vết được.
+ *   - Đo thời gian xử lý và ghi log khi response kết thúc.
+ */
 const crypto = require("crypto");
 const logger = require("../services/logger");
 

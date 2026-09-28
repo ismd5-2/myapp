@@ -1,3 +1,6 @@
+/**
+ * Gom các service thành một điểm import duy nhất.
+ */
 const user = require("./user");
 const userPresence = require("./userPresence");
 const auth = require("./auth");

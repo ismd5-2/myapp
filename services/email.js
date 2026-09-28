@@ -1,3 +1,6 @@
+/**
+ * Gửi email qua SMTP cấu hình được trong trang quản trị, kèm ghi lịch sử gửi.
+ */
 const AppError = require("./appError");
 const config = require("./config");
 const EmailLog = require("../models/EmailLog");

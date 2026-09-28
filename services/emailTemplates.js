@@ -1,3 +1,6 @@
+/**
+ * Mẫu email (chào mừng, xác minh, đặt lại mật khẩu, cảnh báo hệ thống) và hàm render.
+ */
 const config = require("./config");
 const email = require("./email");
 const AppError = require("./appError");

@@ -1,3 +1,6 @@
+/**
+ * Router thống kê truy cập: /api/admin/analytics/* (chỉ admin).
+ */
 const express = require("express");
 const Visit = require("../models/Visit");
 const Visitor = require("../models/Visitor");

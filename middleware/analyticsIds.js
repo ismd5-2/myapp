@@ -1,3 +1,6 @@
+/**
+ * Cấp và duy trì visitor_id / session_id (cookie) cho hệ thống thống kê truy cập.
+ */
 const crypto = require("crypto");
 
 function generateId() {

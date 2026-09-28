@@ -1,3 +1,8 @@
+/**
+ * Nhận diện người dùng nếu có đăng nhập, nhưng KHÔNG bắt buộc.
+ * Dùng cho trang công khai cần biết trạng thái đăng nhập (hiện menu, avatar...).
+ * Token hỏng/hết hạn thì coi như khách và xoá cookie để trình duyệt không gửi lại mãi.
+ */
 const authService = require("../services/auth");
 const userService = require("../services/user");
 const { getAuthToken } = require("./token");

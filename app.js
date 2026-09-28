@@ -1,3 +1,21 @@
+/**
+ * Khởi tạo Express app.
+ *
+ * THỨ TỰ MIDDLEWARE rất quan trọng, đọc từ trên xuống chính là đường đi của mỗi request:
+ *
+ *   1. requestContext   – gắn request id + logger riêng cho từng request (phục vụ debug).
+ *   2. securityHeaders  – gắn header bảo mật cho MỌI response, kể cả file tĩnh.
+ *   3. body parsers     – đọc JSON / form body.
+ *   4. cookieParser     – phải chạy trước csrf và optionalAuth vì cả hai đều đọc cookie.
+ *   5. routers.public   – manifest PWA và service worker: không cần đăng nhập, không bị
+ *                         chặn bởi setup/maintenance (trình duyệt gọi chúng rất sớm).
+ *   6. express.static   – file tĩnh của theme.
+ *   7. middleware(app)  – i18n, response helper, csrf, optionalAuth, maintenance, analytics.
+ *   8. rateLimit        – giới hạn chung cho phần động (file tĩnh không tính vào quota).
+ *   9. setupGuard       – ép chạy trình cài đặt lần đầu khi hệ thống chưa có user nào.
+ *  10. routers(app)     – toàn bộ API + trang web.
+ *  11. 404 + errorHandler.
+ */
 const express = require("express");
 const cookieParser = require("cookie-parser");
 const path = require("path");
@@ -7,25 +25,36 @@ const setupRoutes = require("./routers/setup");
 const setupGuard = require("./middleware/setupGuard");
 const AppError = require("./services/appError");
 const rateLimit = require("./middleware/rateLimit");
+const requestContext = require("./middleware/requestContext");
+const securityHeaders = require("./middleware/securityHeaders");
 
 function createApp() {
   const app = express();
   app.disable("x-powered-by");
   app.set("view engine", "ejs");
   app.set("views", path.join(__dirname, "views"));
+  // Chạy sau đúng 1 lớp reverse proxy (nginx) -> req.ip là IP thật của client.
   app.set("trust proxy", 1);
+
+  // Hai middleware này cố tình đứng trước express.static: trước đây file tĩnh,
+  // /sw.js và manifest được trả về mà KHÔNG có nosniff/X-Frame-Options/HSTS.
+  app.use(requestContext);
+  app.use(securityHeaders);
 
   app.use(express.json({ limit: process.env.JSON_BODY_LIMIT || "4mb" }));
   app.use(express.urlencoded({ extended: false, limit: process.env.FORM_BODY_LIMIT || "256kb" }));
+  app.use(cookieParser());
+
   routers.public(app);
   app.use(express.static(path.join(__dirname, "public"), { maxAge: "5m" }));
-  app.use(cookieParser());
 
   middleware(app);
   app.use(rateLimit({ windowMs: 60_000, max: 360, scope: "dynamic" }));
   app.use(setupGuard);
   app.use("/", setupRoutes);
   routers(app);
+
+  // Không route nào khớp -> chuyển sang error handler dưới dạng lỗi 404 chuẩn hoá.
   app.use((req, res, next) => next(new AppError(404, "errors.page_not_found")));
   middleware.errors(app);
   return app;

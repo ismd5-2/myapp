@@ -1,3 +1,6 @@
+/**
+ * Định nghĩa tác vụ định kỳ: loại tác vụ, lịch chạy, cấu hình HTTP/dọn dẹp.
+ */
 const mongoose = require("mongoose");
 
 const cronJobSchema = new mongoose.Schema({

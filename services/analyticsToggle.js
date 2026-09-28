@@ -1,3 +1,6 @@
+/**
+ * Bật/tắt toàn bộ hệ thống thu thập analytics.
+ */
 const config = require("./config");
 
 // Existing installations continue collecting until an admin explicitly disables tracking.

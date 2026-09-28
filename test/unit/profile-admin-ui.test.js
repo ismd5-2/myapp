@@ -6,15 +6,26 @@ const path = require("node:path");
 const root = path.resolve(__dirname, "../..");
 const read = file => fs.readFileSync(path.join(root, file), "utf8");
 
-test("profile UI exposes avatar and password change without role", () => {
+test("profile tab keeps avatar/name editing and no longer renders the password form", () => {
   const info = read("views/themes/default/account/info.ejs");
   const content = read("views/themes/default/account/content.ejs");
   assert.match(info, /\/api\/auth\/avatar/);
-  assert.match(info, /\/api\/auth\/password\/change/);
   assert.match(info, /data-profile-avatar-input/);
-  assert.match(info, /data-password-form/);
   assert.doesNotMatch(info, /profile\.role/);
   assert.match(content, /systemData\.dataUser\.avatar/);
+  // Đổi mật khẩu đã chuyển sang tab Bảo mật.
+  assert.doesNotMatch(info, /data-password-form/);
+  assert.doesNotMatch(info, /\/api\/auth\/password\/change/);
+});
+
+test("security tab renders the password form above the two-factor card", () => {
+  const security = read("views/themes/default/account/settings.ejs");
+  assert.match(security, /data-password-form/);
+  assert.match(security, /\/api\/auth\/password\/change/);
+  assert.ok(
+    security.indexOf("data-password-card") < security.indexOf("two-factor-card"),
+    "password card must be rendered before the two-factor card"
+  );
 });
 
 test("duplicate settings navigation is hidden and legacy route redirects to security tab", () => {

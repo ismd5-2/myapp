@@ -1,3 +1,6 @@
+/**
+ * Mã hoá/giải mã bí mật lưu trong DB bằng AES-256-GCM với khoá TOTP_ENCRYPTION_KEY.
+ */
 const crypto = require("crypto");
 
 function key() {

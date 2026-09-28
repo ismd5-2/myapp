@@ -1,3 +1,6 @@
+/**
+ * Hàng đợi ghi dữ liệu analytics để không chặn vòng đời request.
+ */
 const logger = require("./logger");
 const MAX_PENDING = 500;
 const MAX_ACTIVE = 6;

@@ -1,7 +1,37 @@
+/**
+ * Kho cấu hình động của hệ thống (collection `configs`).
+ *
+ * Toàn bộ cấu hình được nạp vào `globalThis.configs` (đóng băng) lúc khởi động và
+ * sau mỗi lần ghi, để phần còn lại của ứng dụng đọc đồng bộ mà không phải truy vấn DB.
+ *
+ * Cấu hình "public" (`public: true`) được phát ra ngoài qua GET /api/system/config
+ * cho khách chưa đăng nhập — vì vậy mọi key nhạy cảm đều bị chặn public (xem isSensitiveKey).
+ */
 const AppError = require("./appError");
 const Config = require("../models/Config");
 
 const ALLOWED_TYPES = ["string", "number", "boolean", "array", "object", "null"];
+
+/**
+ * Key chứa bí mật: không bao giờ được trả nguyên giá trị ra API quản trị,
+ * và không bao giờ được đánh dấu public.
+ * Ví dụ: smtp_password, telegram_bot_token, tmproxy_api_key, pusher_secret.
+ */
+const SENSITIVE_KEY_PATTERN = /(pass(word)?|secret|token|api[_-]?key|private[_-]?key|credential)/i;
+
+function isSensitiveKey(key) {
+  return SENSITIVE_KEY_PATTERN.test(String(key || ""));
+}
+
+/**
+ * Che giá trị bí mật trước khi trả về cho giao diện admin.
+ * Giao diện chỉ cần biết "đã có giá trị hay chưa" (`hasValue`), không cần giá trị thật.
+ */
+function maskConfig(item) {
+  if (!item || !isSensitiveKey(item.key)) return item;
+  const hasValue = item.value !== null && item.value !== undefined && String(item.value) !== "";
+  return { ...item, value: "", masked: true, hasValue };
+}
 
 function normalizeKey(key) {
   return String(key || "").trim();
@@ -60,17 +90,26 @@ function get(key, defaultValue = null) {
     : defaultValue;
 }
 
-function getPublic() {
-  return Config.find({ public: true })
+/**
+ * Danh sách cấu hình công khai. Lọc thêm một lần nữa theo tên key (defense in depth):
+ * kể cả khi một bản ghi nhạy cảm bị gắn nhầm public: true trong DB, nó vẫn không lọt ra ngoài.
+ */
+async function getPublic() {
+  const items = await Config.find({ public: true })
     .select("key value type description -_id")
     .sort({ key: 1 })
     .lean();
+  return items.filter(item => !isSensitiveKey(item.key));
 }
 
 async function set(key, value, type = "string", description = "", isPublic = false) {
   const normalizedKey = normalizeKey(key);
   if (!normalizedKey) {
     throw new AppError(400, "config.key_required");
+  }
+
+  if (isPublic && isSensitiveKey(normalizedKey)) {
+    throw new AppError(400, "config.sensitive_not_public");
   }
 
   const normalizedValue = normalizeValue(value, type);
@@ -89,6 +128,7 @@ async function setMany(entries = []) {
     const key = normalizeKey(item.key);
     if (!key) throw new AppError(400, "config.key_required");
     const type = item.type || "string";
+    if (item.public && isSensitiveKey(key)) throw new AppError(400, "config.sensitive_not_public");
     normalized.push({
       key,
       value: normalizeValue(item.value, type),
@@ -117,6 +157,9 @@ async function remove(key) {
 
 module.exports = {
   ALLOWED_TYPES,
+  SENSITIVE_KEY_PATTERN,
+  isSensitiveKey,
+  maskConfig,
   load,
   refresh,
   get,

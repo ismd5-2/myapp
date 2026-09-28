@@ -1,3 +1,6 @@
+/**
+ * Ghi nhật ký kiểm toán cho hành động quản trị.
+ */
 const AuditLog = require("../models/AuditLog");
 const logger = require("./logger");
 const { sanitize, normalizeIp, REDACTED } = require("./auditSanitizer");

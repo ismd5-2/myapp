@@ -126,7 +126,10 @@
   },
   "api_key": {
     "required": "API key is required",
-    "invalid": "Invalid API key"
+    "invalid": "Invalid API key",
+    "limit_reached": "You have reached the maximum number of API keys",
+    "not_found": "API key not found",
+    "revoked": "API key revoked"
   },
   "config": {
     "not_found": "Config not found",
@@ -136,7 +139,8 @@
     "number_required": "Config value must be a valid number",
     "boolean_required": "Config value must be a boolean",
     "array_required": "Config value must be an array",
-    "object_required": "Config value must be an object"
+    "object_required": "Config value must be an object",
+    "sensitive_not_public": "Configuration keys holding secrets cannot be made public"
   },
   "admin": {
     "emails": "Sent emails",

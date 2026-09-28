@@ -26,8 +26,9 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: package.json
-      - run: npm install --ignore-scripts
+          cache-dependency-path: package-lock.json
+      # npm ci: cài đúng phiên bản đã khoá trong package-lock.json (build tái lập được)
+      - run: npm ci --ignore-scripts
       - name: Run checks
         id: project-check
         shell: bash
