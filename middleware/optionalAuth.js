@@ -28,6 +28,13 @@ module.exports = async (req, res, next) => {
     res.locals.user = null;
     const expectedAuthFailure = error.statusCode === 401 || error.name === "JsonWebTokenError" || error.name === "TokenExpiredError";
     if (!expectedAuthFailure) return next(error);
+    if (req.cookies?.auth_token) {
+      res.clearCookie("auth_token", {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax"
+      });
+    }
   }
 
   return next();

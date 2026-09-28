@@ -506,6 +506,7 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
   });
 
   socket.on("auth:session-replaced", () => {
+    if (!isAuthenticated || location.pathname === "/auth/login") return;
     sessionStorage.setItem("auth_session_replaced", "1");
     location.replace("/auth/login");
   });
