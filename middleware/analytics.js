@@ -1,4 +1,6 @@
+const mongoose = require("mongoose");
 const Visit = require("../models/Visit");
+const writer = require("../services/analyticsWriter");
 const Visitor = require("../models/Visitor");
 const Session = require("../models/Session");
 const { getVisitorId, getSessionId } = require("./analyticsIds");
@@ -53,7 +55,7 @@ function shouldTrack(req) {
   return true;
 }
 
-module.exports = async (req, res, next) => {
+module.exports = (req, res, next) => {
   if (!shouldTrack(req)) return next();
 
   try {
@@ -68,81 +70,60 @@ module.exports = async (req, res, next) => {
     const userId = req.user?._id || null;
     const path = String(req.path || "/").slice(0, 500);
     const language = String(req.get("accept-language") || "").slice(0, 300);
-
-    await Promise.all([
-      Visitor.findOneAndUpdate(
-        { visitorId },
-        {
-          $set: {
-            userId,
-            ip: req.ip,
-            userAgent,
-            browser: browser.name,
-            browserVersion: browser.version,
-            os: os.name,
-            osVersion: os.version,
-            device,
-            isBot: bot,
-            language,
-            lastPath: path,
-            lastSeen: now
-          },
-          $setOnInsert: { firstSeen: now }
-        },
-        { upsert: true, new: true }
-      ),
-      Session.findOneAndUpdate(
-        { sessionId },
-        {
-          $set: {
-            visitorId,
-            userId,
-            ip: req.ip,
-            userAgent,
-            currentPath: path,
-            lastActivity: now
-          },
-          $setOnInsert: { startedAt: now }
-        },
-        { upsert: true, new: true }
-      )
-    ]);
-
-    const visit = await Visit.create({
-      visitorId,
-      sessionId,
-      userId,
-      ip: req.ip,
-      host: String(req.get("host") || "").slice(0, 300),
-      protocol: req.protocol,
-      referer: String(req.get("referer") || "").slice(0, 2000),
-      path,
-      method: req.method,
-      userAgent,
-      browser: browser.name,
-      browserVersion: browser.version,
-      os: os.name,
-      osVersion: os.version,
-      device,
-      isBot: bot,
-      language,
-      headers: {
-        secChUa: String(req.get("sec-ch-ua") || "").slice(0, 500),
-        secChUaMobile: String(req.get("sec-ch-ua-mobile") || "").slice(0, 50),
-        secChUaPlatform: String(req.get("sec-ch-ua-platform") || "").slice(0, 100),
-        dnt: String(req.get("dnt") || "").slice(0, 20),
-        saveData: String(req.get("save-data") || "").slice(0, 20)
-      },
-      lastActivityAt: now
-    });
-
-    req.analytics = { visitorId, sessionId, visitId: String(visit._id) };
-    res.set("X-Analytics-Visit-Id", String(visit._id));
-    res.on("finish", () => {
-      Visit.updateOne(
-        { _id: visit._id },
-        { $set: { statusCode: res.statusCode } }
-      ).catch(error => (req.log || console).error("analytics.status_failed", { error }));
+    const ip = req.ip;
+    const host = String(req.get("host") || "").slice(0, 300);
+    const protocol = req.protocol;
+    const referer = String(req.get("referer") || "").slice(0, 2000);
+    const headers = {
+      secChUa: String(req.get("sec-ch-ua") || "").slice(0, 500),
+      secChUaMobile: String(req.get("sec-ch-ua-mobile") || "").slice(0, 50),
+      secChUaPlatform: String(req.get("sec-ch-ua-platform") || "").slice(0, 100),
+      dnt: String(req.get("dnt") || "").slice(0, 20),
+      saveData: String(req.get("save-data") || "").slice(0, 20)
+    };
+    const visitId = new mongoose.Types.ObjectId();
+    req.analytics = { visitorId, sessionId, visitId: String(visitId) };
+    res.set("X-Analytics-Visit-Id", String(visitId));
+    res.once("finish", () => {
+      const statusCode = res.statusCode;
+      writer.enqueue(async () => {
+        await Promise.all([
+          Visitor.findOneAndUpdate(
+            { visitorId },
+            {
+              $set: {
+                userId, ip, userAgent,
+                browser: browser.name, browserVersion: browser.version,
+                os: os.name, osVersion: os.version,
+                device, isBot: bot, language, lastPath: path, lastSeen: now
+              },
+              $setOnInsert: { firstSeen: now }
+            },
+            { upsert: true }
+          ),
+          Session.findOneAndUpdate(
+            { sessionId },
+            {
+              $set: {
+                visitorId, userId, ip, userAgent,
+                currentPath: path, lastActivity: now
+              },
+              $setOnInsert: { startedAt: now }
+            },
+            { upsert: true }
+          ),
+          Visit.create({
+            _id: visitId, visitorId, sessionId, userId, ip,
+            host, protocol, referer,
+            path, method: req.method, userAgent,
+            browser: browser.name, browserVersion: browser.version,
+            os: os.name, osVersion: os.version,
+            device, isBot: bot, language,
+            headers,
+            lastActivityAt: now, statusCode
+          })
+        ]);
+      });
     });
   } catch (error) {
     (req.log || console).error("analytics.failed", { error });
