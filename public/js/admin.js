@@ -1736,8 +1736,7 @@
         timezone.value = job.schedule?.timezone || "UTC";
         dailyTime.value = job.schedule?.time || "03:00";
         interval.value = String(
-          job.schedule?.intervalSeconds ??
-            Math.max(5, Math.round(Number(job.schedule?.intervalMinutes || 1) * 60))
+          job.schedule?.intervalSeconds ?? Math.max(5, Math.round(Number(job.schedule?.intervalMinutes || 1) * 60))
         );
         const expiryDate = job.schedule?.expiresAt ? new Date(job.schedule.expiresAt) : null;
         expiry.value =
@@ -3181,9 +3180,7 @@
       const logsCard = node("div", "", "card border border-gray-200 shadow-sm");
       const logsHead = node("div", "", "card-header border-0 pt-5");
       const logsTitle = node("div", "", "card-title flex-column align-items-start");
-      logsTitle.append(
-        node("h3", vi ? "Lỗi và cảnh báo đã lưu" : "Stored errors and warnings", "fw-bold mb-1")
-      );
+      logsTitle.append(node("h3", vi ? "Lỗi và cảnh báo đã lưu" : "Stored errors and warnings", "fw-bold mb-1"));
       const logStatus = node("span", "", "text-muted fs-8");
       logsTitle.append(logStatus);
       logsHead.append(logsTitle);

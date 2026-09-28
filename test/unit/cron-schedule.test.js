@@ -24,11 +24,7 @@ test("cron interval supports five-second scheduling and legacy minutes", () => {
   const from = new Date("2026-09-27T00:00:00.000Z");
   assert.deepEqual(
     schedule.preview({ type: "interval", intervalSeconds: 5, expiresAt: "2026-09-27T00:00:16.000Z" }, from),
-    [
-      "2026-09-27T00:00:05.000Z",
-      "2026-09-27T00:00:10.000Z",
-      "2026-09-27T00:00:15.000Z"
-    ]
+    ["2026-09-27T00:00:05.000Z", "2026-09-27T00:00:10.000Z", "2026-09-27T00:00:15.000Z"]
   );
   assert.deepEqual(
     schedule.preview({ type: "interval", intervalMinutes: 5, expiresAt: "2026-09-27T00:11:00.000Z" }, from),

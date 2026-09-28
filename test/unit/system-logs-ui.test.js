@@ -16,7 +16,10 @@ test("system logs poll only records newer than the current cursor", () => {
   assert.match(admin, /system\/logs\?limit=100&after=/);
   assert.match(admin, /cursor = entries\[entries\.length - 1\]\._id \|\| cursor/);
   assert.doesNotMatch(
-    admin.slice(admin.indexOf("async function systemLogs()"), admin.indexOf('window.App?.socket?.on("admin:user-presence"')),
+    admin.slice(
+      admin.indexOf("async function systemLogs()"),
+      admin.indexOf('window.App?.socket?.on("admin:user-presence"')
+    ),
     /list\.replaceChildren\(\)/
   );
 });

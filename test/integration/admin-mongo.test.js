@@ -545,8 +545,14 @@ test(
       );
       assert.equal(incrementalLogs.status, 200);
       const incrementalItems = (await incrementalLogs.json()).data;
-      assert.equal(incrementalItems.some(item => String(item._id) === String(newerSystemLog._id)), true);
-      assert.equal(incrementalItems.some(item => String(item._id) === String(storedError._id)), false);
+      assert.equal(
+        incrementalItems.some(item => String(item._id) === String(newerSystemLog._id)),
+        true
+      );
+      assert.equal(
+        incrementalItems.some(item => String(item._id) === String(storedError._id)),
+        false
+      );
 
       const old = new Date(Date.now() - 100 * 86400000);
       await EmailLog.collection.updateMany({}, { $set: { createdAt: old } });

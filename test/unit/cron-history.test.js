@@ -28,7 +28,6 @@ test("cron execution, admin API and Metronic UI wire run history", () => {
   assert.match(frontend, /data\.cronHistory|cronHistory/);
 });
 
-
 test("cron response history is bounded at one megabyte end-to-end", () => {
   const http = read("services/cronHttp.js");
   const service = read("services/cron.js");
