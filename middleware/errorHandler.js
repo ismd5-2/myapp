@@ -6,8 +6,6 @@ function isAjaxPage(req) { return req.get("X-Requested-Page") === "ajax"; }
 
 module.exports = async (error, req, res, next) => {
   const log = req.log || logger;
-  log.error("request.failed", { error });
-
   let statusCode = error.statusCode || error.status || 500;
   if (!Number.isInteger(statusCode) || statusCode < 400 || statusCode > 599) statusCode = 500;
 
@@ -21,6 +19,8 @@ module.exports = async (error, req, res, next) => {
     vars = { fields: Object.keys(error.keyPattern || {}).join(", ") };
   }
   if (!key) key = statusCode === 404 ? "errors.page_not_found" : "errors.internal";
+  if (statusCode >= 500) log.error("request.failed", { error, statusCode, alert: true });
+  else if (statusCode !== 404 && statusCode !== 429) log.warn("request.rejected", { statusCode, key });
 
   if (isApiRequest(req)) return res.apiError(statusCode, key, vars);
 

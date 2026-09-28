@@ -18,6 +18,8 @@ const siteSettings = require("./siteSettings");
 const customCode = require("./customCode");
 const analytics = require("./analytics");
 const cleanup = require("./cleanup");
+const emailTemplates = require("./emailTemplates");
+const systemAlerts = require("./systemAlerts");
 
 module.exports = {
   user,
@@ -39,5 +41,7 @@ module.exports = {
   siteSettings,
   customCode,
   analytics,
-  cleanup
+  cleanup,
+  emailTemplates,
+  systemAlerts
 };

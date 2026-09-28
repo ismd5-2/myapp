@@ -243,7 +243,8 @@ test("Mongo-backed admin login, CSRF, config CRUD and logout", { skip: !isolated
     assert.equal(smtpRead.status, 200);
     const smtpReadData = (await smtpRead.json()).data;
     assert.equal(smtpReadData.username, "ci-mailer");
-    assert.equal(smtpReadData.password, "ci-mail-password");
+    assert.equal(smtpReadData.password, undefined);
+    assert.equal(smtpReadData.hasPassword, true);
     assert.equal(smtpReadData.from, "CI <noreply@example.invalid>");
 
     const profilePage = await fetch(base + "/profile?tab=security", { headers: authorized });
@@ -599,6 +600,36 @@ test("Mongo-backed admin login, CSRF, config CRUD and logout", { skip: !isolated
     assert.equal(passwordChanged.status, 200);
     const meAfterPassword = await fetch(base + "/api/auth/me", { headers: authorized });
     assert.equal(meAfterPassword.status, 200);
+
+    const emailList = await fetch(base + "/api/admin/email-templates", { headers: authorized });
+    assert.equal(emailList.status, 200);
+    assert.ok((await emailList.json()).data.reset.body.includes("{{link}}"));
+    const emailUpdated = await fetch(base + "/api/admin/email-templates/reset", {
+      method: "PUT", headers: authorized,
+      body: JSON.stringify({ subject: "Lấy lại mật khẩu {{appName}}", body: "Mở liên kết {{link}}" })
+    });
+    assert.equal(emailUpdated.status, 200);
+    const emailPreview = await fetch(base + "/api/admin/email-templates/reset/preview", {
+      method: "POST", headers: authorized,
+      body: JSON.stringify({ subject: "Demo", body: "Xin chào {{name}}: {{link}}" })
+    });
+    assert.equal(emailPreview.status, 200);
+    assert.match((await emailPreview.json()).data.html, /href=/);
+    const rejectedTemplate = await fetch(base + "/api/admin/email-templates/reset", {
+      method: "PUT", headers: authorized,
+      body: JSON.stringify({ subject: "No link", body: "No link" })
+    });
+    assert.equal(rejectedTemplate.status, 400);
+    const logs = await fetch(base + "/api/admin/system/logs", { headers: authorized });
+    assert.equal(logs.status, 200);
+    assert.ok(Array.isArray((await logs.json()).data));
+    const alertSettings = await fetch(base + "/api/admin/system/alerts", {
+      method: "PUT", headers: authorized,
+      body: JSON.stringify({ enabled: false, recipient: "ci-admin@example.invalid" })
+    });
+    assert.equal(alertSettings.status, 200);
+    const guestLogs = await fetch(base + "/api/admin/system/logs");
+    assert.equal(guestLogs.status, 401);
 
     const logout = await fetch(base + "/api/auth/logout", { method: "POST", headers: authorized });
     assert.equal(logout.status, 200);

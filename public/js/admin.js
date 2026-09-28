@@ -6,7 +6,7 @@
     root.dataset.ready = "1";
     const vi = root.dataset.lang === "vi";
     const words = vi ? {
-      analytics: "Thống kê", users: "Người dùng", admins: "Quản trị viên", site: "Website", configs: "Cấu hình", cron: "Tác vụ", backups: "Bản sao lưu",
+      analytics: "Thống kê", users: "Người dùng", admins: "Quản trị viên", site: "Website", configs: "Cấu hình", cron: "Tác vụ", backups: "Bản sao lưu", logs: "Nhật ký hệ thống",
       key: "Khóa", value: "Giá trị", type: "Kiểu", description: "Mô tả", public: "Công khai",
       name: "Tên", role: "Vai trò", status: "Trạng thái", login: "Đăng nhập", actions: "Thao tác",
       save: "Lưu", create: "Tạo", edit: "Sửa", remove: "Xóa", run: "Chạy", inspect: "Kiểm tra",
@@ -18,7 +18,7 @@
       cancel: "Hủy", enable: "Bật", disable: "Tắt", next: "Lần chạy tiếp theo", history: "Lịch sử", response: "Phản hồi",
       active: "Hoạt động", inactive: "Tạm khóa", editUser: "Chỉnh sửa người dùng", access: "Quyền truy cập"
     } : {
-      analytics: "Analytics", users: "Users", admins: "Admins", site: "Website", configs: "Configs", cron: "Jobs", backups: "Backups",
+      analytics: "Analytics", users: "Users", admins: "Admins", site: "Website", configs: "Configs", cron: "Jobs", backups: "Backups", logs: "System logs",
       key: "Key", value: "Value", type: "Type", description: "Description", public: "Public",
       name: "Name", role: "Role", status: "Status", login: "Login", actions: "Actions",
       save: "Save", create: "Create", edit: "Edit", remove: "Delete", run: "Run", inspect: "Inspect",
@@ -34,6 +34,7 @@
     const message = root.querySelector("[data-admin-message]");
     let tab = "analytics", userPage = 1, auditCursor = null, editingKey = null;
     let analyticsOnlineHandler = null, analyticsChart = null;
+    let logTimer = null, logSocketHandler = null;
     const node = (tag, text = "", cls = "") => {
       const item = document.createElement(tag);
       item.textContent = text == null ? "" : String(text);
@@ -110,6 +111,8 @@
     };
 
     async function analyticsDashboard(days = 7) {
+      if (logTimer) { clearInterval(logTimer); logTimer = null; }
+      if (logSocketHandler) { window.App?.socket?.off("system:log", logSocketHandler); logSocketHandler = null; }
       if (analyticsOnlineHandler) {
         window.removeEventListener("analytics:online", analyticsOnlineHandler);
         analyticsOnlineHandler = null;
@@ -753,9 +756,9 @@
       control(timeoutCol, label("Giới hạn (giây)", "Timeout (seconds)"), timeout);
       const redirect = input(false, "checkbox"); redirect.className = "form-check-input";
       const redirectWrap = node("label", "", "form-check form-switch mt-md-9"); redirectWrap.append(redirect, node("span", label("Xem 3xx là thành công", "Treat 3xx as success"), "form-check-label")); redirectCol.append(redirectWrap);
-      const saveResponse = input(false, "checkbox"); saveResponse.className = "form-check-input";
+      const saveResponse = input(true, "checkbox"); saveResponse.className = "form-check-input";
       const saveResponseCol = node("div", "", "col-12"); const saveResponseWrap = node("label", "", "form-check form-switch");
-      saveResponseWrap.append(saveResponse, node("span", label("Lưu phản hồi vào lịch sử (tối đa 16 KB)", "Save response in history (up to 16 KB)"), "form-check-label")); saveResponseCol.append(saveResponseWrap); advancedGrid.append(saveResponseCol);
+      saveResponseWrap.append(saveResponse, node("span", label("Lưu phản hồi vào lịch sử (tối đa 16 KB; có thể chứa dữ liệu nhạy cảm)", "Save response in history (up to 16 KB; may contain sensitive data)"), "form-check-label")); saveResponseCol.append(saveResponseWrap); advancedGrid.append(saveResponseCol);
       const headersCol = node("div", "", "col-md-6"), bodyCol = node("div", "", "col-md-6"); advancedGrid.append(headersCol, bodyCol);
       const headers = document.createElement("textarea"); headers.className = "form-control font-monospace"; headers.rows = 4; headers.placeholder = "Authorization: Bearer ...\nContent-Type: application/json";
       control(headersCol, label("Header (mỗi dòng: Tên: giá trị)", "Headers (one Name: value per line)"), headers);
@@ -844,7 +847,7 @@
       function resetForm() {
         editingId = null; form.reset(); name.value = ""; task.value = "http"; scheduleType.value = "daily";
         timezone.value = "Asia/Ho_Chi_Minh"; dailyTime.value = "03:00"; interval.value = "60"; expiry.value = "";
-        enabled.checked = true; redirect.checked = false; saveResponse.checked = false; cleanupDays.value = "30"; weekdays.forEach((el, i) => { el.checked = i === 1; });
+        enabled.checked = true; redirect.checked = false; saveResponse.checked = true; cleanupDays.value = "30"; weekdays.forEach((el, i) => { el.checked = i === 1; });
         monthDays.forEach((el, i) => { el.checked = i === 0; });
         formTitle.textContent = label("Tạo tác vụ", "Create job"); save.textContent = words.create;
         previewItems.textContent = label("Chọn lịch và xem trước", "Select a schedule to preview"); updateFields();
@@ -966,11 +969,12 @@
       const label = (viText, enText) => vi ? viText : enText;
       panel.replaceChildren();
 
-      const [data, codeData, smtpData, siteCronJobs] = await Promise.all([
+      const [data, codeData, smtpData, siteCronJobs, emailTemplates] = await Promise.all([
         request("/api/admin/site-settings"),
         request("/api/admin/site-code"),
         request("/api/admin/smtp"),
-        request("/api/admin/cron")
+        request("/api/admin/cron"),
+        request("/api/admin/email-templates")
       ]);
 
       const header = node("div", "", "mb-6");
@@ -1018,6 +1022,7 @@
       const basicPane = addTab("basic", label("Cơ bản", "General"));
       const announcementPane = addTab("announcement", label("Thông báo", "Announcement"));
       const smtpPane = addTab("smtp", "SMTP");
+      const emailPane = addTab("email", label("Mẫu email", "Email templates"));
       const automationPane = addTab("automation", label("Tự động", "Automation"));
       const cssPane = addTab("css", "CSS");
       const jsPane = addTab("js", "JS");
@@ -1330,7 +1335,8 @@
       smtpUsername.autocomplete = "username";
       smtpField(label("Tên đăng nhập", "Username"), smtpUsername);
 
-      const smtpPassword = input(smtpData.password || "", "password");
+      const smtpPassword = input("", "password");
+      smtpPassword.placeholder = smtpData.hasPassword ? label("Để trống để giữ mật khẩu hiện tại", "Leave blank to keep current password") : "";
       smtpPassword.className = "form-control";
       smtpPassword.autocomplete = "new-password";
       smtpField(label("Mật khẩu", "Password"), smtpPassword);
@@ -1379,7 +1385,7 @@
               host: smtpHost.value.trim(),
               port: Number(smtpPort.value),
               username: smtpUsername.value.trim(),
-              password: smtpPassword.value,
+              password: smtpPassword.value || undefined,
               secure: smtpSecure.checked,
               from: smtpFrom.value.trim()
             }
@@ -1412,7 +1418,7 @@
               host: smtpHost.value.trim(),
               port: Number(smtpPort.value),
               username: smtpUsername.value.trim(),
-              password: smtpPassword.value,
+              password: smtpPassword.value || undefined,
               secure: smtpSecure.checked,
               from: smtpFrom.value.trim()
             }
@@ -1429,6 +1435,68 @@
       smtpCard.append(smtpHead, smtpBody);
       smtpForm.append(smtpCard);
       smtpPane.append(smtpForm);
+
+
+      // Plain-text templates render inside a controlled email layout.
+      emailPane.append(node("div", label(
+        "Biến: {{name}}, {{appName}}, {{link}}, {{expiry}}, {{time}}, {{message}}.",
+        "Variables: {{name}}, {{appName}}, {{link}}, {{expiry}}, {{time}}, {{message}}."
+      ), "alert alert-light-primary mb-5"));
+      for (const [kind, titleText] of [
+        ["welcome", label("Chào mừng tài khoản", "Account welcome")],
+        ["verification", label("Xác minh email", "Email verification")],
+        ["reset", label("Quên mật khẩu", "Password recovery")],
+        ["critical", label("Sự cố nghiêm trọng", "Critical system error")]
+      ]) {
+        const template = emailTemplates[kind] || {};
+        const card = node("div", "", "card border border-gray-200 shadow-sm mb-5");
+        const head = node("div", "", "card-header border-0 pt-5");
+        head.append(node("h3", titleText, "card-title fw-bold"));
+        const body = node("div", "", "card-body pt-2 p-5");
+        const form = document.createElement("form");
+        const subject = input(template.subject || "");
+        subject.className = "form-control"; subject.maxLength = 200; subject.required = true;
+        const subjectField = node("div", "", "mb-4");
+        subjectField.append(node("label", label("Tiêu đề", "Subject"), "form-label fw-semibold"), subject);
+        const content = document.createElement("textarea");
+        content.className = "form-control"; content.rows = 6; content.maxLength = 12000;
+        content.required = true; content.value = template.body || "";
+        const contentField = node("div", "", "mb-4");
+        contentField.append(node("label", label("Nội dung", "Body"), "form-label fw-semibold"), content);
+        const alertBox = localAlert(); alertBox.dataset.siteSettingsAlert = "email-" + kind;
+        const previewFrame = document.createElement("iframe");
+        previewFrame.className = "w-100 border rounded d-none mt-4";
+        previewFrame.style.height = "250px";
+        previewFrame.setAttribute("sandbox", "");
+        previewFrame.title = label("Xem trước email", "Email preview");
+        const actionRow = node("div", "", "d-flex justify-content-end gap-2");
+        const previewBtn = button(label("Xem trước", "Preview"), async () => {
+          previewBtn.disabled = true; clearLocal(alertBox);
+          try {
+            const result = await request("/api/admin/email-templates/" + kind + "/preview", {
+              method: "POST", body: { subject: subject.value, body: content.value }
+            });
+            previewFrame.srcdoc = result.html;
+            previewFrame.classList.remove("d-none");
+          } catch (error) { showLocal(alertBox, error.message || words.failed, true); }
+          finally { previewBtn.disabled = false; }
+        }, "btn btn-light-primary");
+        const saveBtn = node("button", words.save, "btn btn-primary");
+        saveBtn.type = "submit"; saveBtn.dataset.siteSettingsSave = "email-" + kind;
+        actionRow.append(previewBtn, saveBtn);
+        form.append(subjectField, contentField, alertBox, actionRow, previewFrame);
+        form.addEventListener("submit", async event => {
+          event.preventDefault(); saveBtn.disabled = true; clearLocal(alertBox);
+          try {
+            await request("/api/admin/email-templates/" + kind, {
+              method: "PUT", body: { subject: subject.value, body: content.value }
+            });
+            showLocal(alertBox, label("Đã lưu mẫu email.", "Email template saved."));
+          } catch (error) { showLocal(alertBox, error.message || words.failed, true); }
+          finally { saveBtn.disabled = false; }
+        });
+        body.append(form); card.append(head, body); emailPane.append(card);
+      }
 
       // Automatic cleanup tab. These are native Cron jobs and still appear in the Cron manager.
       const automationCard = node("div", "", "card border border-gray-200 shadow-sm");
@@ -1688,7 +1756,84 @@
       auditCursor = result.nextCursor;
       if (auditCursor) { const more = button(words.more, () => audit(auditCursor).catch(error => note(error.message, true))); more.dataset.adminMore = "1"; panel.append(more); }
     }
-    const views = { analytics: analyticsDashboard, users, site, configs, cron, backups, audit };
+
+    async function systemLogs() {
+      panel.replaceChildren();
+      const title = node("div", "", "mb-6");
+      title.append(node("h2", vi ? "Nhật ký hệ thống" : "System logs", "fs-2 fw-bold mb-1"),
+        node("p", vi ? "Lỗi và cảnh báo mới được đẩy trực tiếp tới quản trị viên." : "New errors and warnings appear live for admins.", "text-muted mb-0"));
+      panel.append(title);
+      const settings = await request("/api/admin/system/alerts");
+      const card = node("div", "", "card border border-gray-200 shadow-sm mb-6");
+      const head = node("div", "", "card-header border-0 pt-5");
+      head.append(node("h3", vi ? "Email cảnh báo lỗi nghiêm trọng" : "Critical error email", "card-title fw-bold"));
+      const body = node("div", "", "card-body pt-2 p-5");
+      const form = document.createElement("form");
+      const row = node("div", "", "row g-4 align-items-end");
+      const recipientCol = node("div", "", "col-md-8");
+      const recipient = input(settings.recipient || "", "email"); recipient.className = "form-control";
+      recipient.placeholder = "admin@example.com";
+      recipientCol.append(node("label", vi ? "Email nhận cảnh báo" : "Alert recipient", "form-label fw-semibold"), recipient);
+      const enabledCol = node("div", "", "col-md-4 pb-3");
+      const toggle = node("label", "", "form-check form-switch");
+      const enabled = input(settings.enabled, "checkbox"); enabled.className = "form-check-input";
+      toggle.append(enabled, node("span", vi ? "Bật cảnh báo" : "Enable alerts", "form-check-label"));
+      enabledCol.append(toggle); row.append(recipientCol, enabledCol);
+      const hint = node("p", vi ? "Gửi khi có lỗi máy chủ hoặc sự cố tiến trình. Cùng một loại lỗi chỉ gửi tối đa một thư mỗi 15 phút; cần cấu hình SMTP." :
+        "Sent for server failures or process incidents. Similar errors are limited to one email per 15 minutes; SMTP must be configured.", "text-muted fs-7 mt-3");
+      const alertBox = node("div", "", "alert d-none mt-3");
+      const save = node("button", words.save, "btn btn-primary mt-4"); save.type = "submit";
+      form.append(row, hint, alertBox, save); body.append(form); card.append(head, body); panel.append(card);
+      form.addEventListener("submit", async event => {
+        event.preventDefault(); save.disabled = true;
+        try {
+          await request("/api/admin/system/alerts", { method: "PUT", body: { recipient: recipient.value.trim(), enabled: enabled.checked } });
+          alertBox.textContent = vi ? "Đã lưu cảnh báo." : "Alert settings saved.";
+          alertBox.className = "alert alert-success mt-3";
+        } catch (error) {
+          alertBox.textContent = error.message || words.failed; alertBox.className = "alert alert-danger mt-3";
+        } finally { save.disabled = false; }
+      });
+      const logsCard = node("div", "", "card border border-gray-200 shadow-sm");
+      const logsHead = node("div", "", "card-header border-0 pt-5");
+      logsHead.append(node("h3", vi ? "Lỗi gần đây (tối đa 200 trong bộ nhớ)" : "Recent errors (up to 200 in memory)", "card-title fw-bold"));
+      const logsBody = node("div", "", "card-body p-5");
+      const list = node("div", "", "d-flex flex-column gap-3");
+      logsBody.append(list); logsCard.append(logsHead, logsBody); panel.append(logsCard);
+      function appendLog(entry) {
+        const item = node("div", "", "border border-gray-200 rounded p-3");
+        const top = node("div", "", "d-flex flex-wrap gap-3 align-items-center mb-2");
+        top.append(node("span", entry.level, "badge badge-light-" + (entry.level === "error" ? "danger" : "warning")),
+          node("small", formatted(entry.time), "text-muted"),
+          node("strong", entry.message, "text-gray-900"));
+        item.append(top);
+        if (entry.requestId) item.append(node("div", "ID: " + entry.requestId, "text-muted fs-8"));
+        if (entry.error?.message) item.append(node("div", entry.error.message, "font-monospace fs-7 text-break"));
+        list.prepend(item);
+        while (list.childElementCount > 50) list.lastChild.remove();
+      }
+      async function refresh() {
+        if (tab !== "logs") return;
+        try {
+          const entries = await request("/api/admin/system/logs");
+          list.replaceChildren();
+          for (const entry of [...entries].reverse()) appendLog(entry);
+          if (!entries.length) list.append(node("div", words.empty, "text-muted"));
+        } catch (error) { list.replaceChildren(node("div", error.message || words.failed, "text-danger")); }
+      }
+      await refresh();
+      const socket = window.App?.socket;
+      if (socket) {
+        logSocketHandler = entry => {
+          if (tab !== "logs") return;
+          if (list.firstChild?.textContent === words.empty) list.replaceChildren();
+          appendLog(entry);
+        };
+        socket.on("system:log", logSocketHandler);
+      }
+      logTimer = setInterval(refresh, 5000);
+    }
+    const views = { analytics: analyticsDashboard, users, site, configs, cron, backups, audit, logs: systemLogs };
     async function show(next) {
       if (analyticsOnlineHandler) {
         window.removeEventListener("analytics:online", analyticsOnlineHandler);

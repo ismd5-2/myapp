@@ -4,6 +4,8 @@ const middleware = require("../middleware");
 const { getAuthToken } = require("../middleware/token");
 const rateLimit = require("../middleware/rateLimit");
 const maintenancePolicy = require("../services/maintenancePolicy");
+const emailTemplates = require("../services/emailTemplates");
+const logger = require("../services/logger");
 
 const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 30, scope: "auth" });
 const sensitiveLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 10, scope: "auth-sensitive" });
@@ -48,6 +50,10 @@ router.post("/register", authLimiter, async (req, res, next) => {
       password
     });
 
+    if (require("../services/email").smtpSettings().host) {
+      emailTemplates.send("welcome", user.email, { name: user.name || user.username || "" })
+        .catch(error => logger.warn("email.welcome_failed", { error }));
+    }
     return res.apiSuccess({ user }, 201);
   } catch (error) {
     return next(error);

@@ -49,7 +49,7 @@ function normalizeRequest(source = {}) {
         typeof value !== "string" || value.length > 2048 || /[\r\n]/.test(value)) throw new AppError(400, "errors.validation");
     safeHeaders[name] = value;
   }
-  return { url, method, body, headers: safeHeaders, timeoutSeconds, redirectSuccess: source.redirectSuccess === true, saveResponse: source.saveResponse === true };
+  return { url, method, body, headers: safeHeaders, timeoutSeconds, redirectSuccess: source.redirectSuccess === true, saveResponse: source.saveResponse !== false };
 }
 async function runHttp(source) {
   const settings = normalizeRequest(source);

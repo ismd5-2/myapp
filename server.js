@@ -17,6 +17,7 @@ async function bootstrap() {
   logger.info("database.connected");
 
   await services.config.load();
+  services.systemAlerts.start();
   await services.cron.init();
 
   const app = createApp();
@@ -36,7 +37,7 @@ async function shutdown(signal) {
   logger.info("server.shutdown_started", { signal });
 
   const forceTimer = setTimeout(() => {
-    logger.error("server.shutdown_timeout");
+    logger.error("server.shutdown_timeout", { alert: true });
     process.exit(1);
   }, 10000);
   forceTimer.unref();
@@ -50,19 +51,19 @@ async function shutdown(signal) {
     clearTimeout(forceTimer);
     process.exit(0);
   } catch (error) {
-    logger.error("server.shutdown_failed", { error });
+    logger.error("server.shutdown_failed", { error, alert: true });
     process.exit(1);
   }
 }
 
 process.on("SIGTERM", () => shutdown("SIGTERM"));
 process.on("SIGINT", () => shutdown("SIGINT"));
-process.on("unhandledRejection", error => logger.error("process.unhandled_rejection", { error }));
-process.on("uncaughtException", error => { logger.error("process.uncaught_exception", { error }); shutdown("uncaughtException"); });
+process.on("unhandledRejection", error => logger.error("process.unhandled_rejection", { error, alert: true }));
+process.on("uncaughtException", error => { logger.error("process.uncaught_exception", { error, alert: true }); shutdown("uncaughtException"); });
 
 if (require.main === module) {
   bootstrap().catch(error => {
-    logger.error("server.startup_failed", { error });
+    logger.error("server.startup_failed", { error, alert: true });
     process.exit(1);
   });
 }

@@ -166,6 +166,7 @@
     "name": "Tên",
     "request_failed": "Yêu cầu thất bại",
     "audit": "Nhật ký quản trị",
+    "logs": "Nhật ký hệ thống",
     "action": "Hành động",
     "resource": "Tài nguyên",
     "actor": "Người thực hiện",

@@ -26,7 +26,7 @@ function broadcastOnline() {
 function init(server) {
   try {
     const { Server } = require("socket.io");
-    io = new Server(server, { cors: { origin: false }, serveClient: true });
+    io = new Server(server, { cors: { origin: false }, serveClient: true, maxHttpBufferSize: 100_000 });
 
     io.use(async (socket, next) => {
       try {
@@ -42,7 +42,7 @@ function init(server) {
           try {
             const verified = await auth.verifySession(token);
             const user = await userService.getById(verified.userId);
-            if (user) {
+            if (user && user.active !== false && user.status !== "disabled" && user.status !== "banned" && user.permissions?.login !== false) {
               socket.data.userId = String(verified.userId);
               socket.data.role = user.role || "user";
               socket.join(userChannel(verified.userId));
@@ -176,6 +176,10 @@ function userChannel(userId) {
   return `private-user-${userId}`;
 }
 
+function emitLocalAdmins(event, data) {
+  if (io) io.to(adminChannel()).emit(event, data);
+}
+
 function close() {
   if (io) io.close();
   io = null;
@@ -188,6 +192,7 @@ module.exports = {
   userChannel,
   adminChannel,
   broadcastOnline,
+  emitLocalAdmins,
   pusherTrigger,
   pusherAuth,
   get io() { return io; }
