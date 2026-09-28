@@ -3,6 +3,7 @@ const config = require("./config");
 const auth = require("./auth");
 const userService = require("./user");
 const analytics = require("./analytics");
+const tracking = require("./analyticsToggle");
 const logger = require("./logger");
 let io = null;
 
@@ -70,7 +71,7 @@ function init(server) {
         userAgent: socket.data.userAgent
       });
 
-      if (!isAdmin && socket.data.visitorId) {
+      if (!isAdmin && socket.data.visitorId && tracking.enabled()) {
         analytics.connectPresence(base());
         broadcastOnline();
       } else if (isAdmin) {
@@ -78,7 +79,7 @@ function init(server) {
       }
 
       const handleActivity = async payload => {
-        if (isAdmin || !socket.data.visitorId) return;
+        if (isAdmin || !socket.data.visitorId || !tracking.enabled()) return;
         const data = {
           ...base(),
           visitId: String(payload?.visitId || ""),
@@ -115,7 +116,7 @@ function init(server) {
       });
 
       socket.on("disconnect", () => {
-        if (!isAdmin && socket.data.visitorId) {
+        if (!isAdmin && socket.data.visitorId && tracking.enabled()) {
           analytics.disconnectPresence(base());
           broadcastOnline();
         }
