@@ -783,7 +783,7 @@ test(
           name: "CI webhook",
           task: "http",
           enabled: false,
-          schedule: { type: "interval", intervalSeconds: 5 },
+          schedule: { type: "interval", intervalSeconds: 5, timezone: "Asia/Ho_Chi_Minh" },
           request: {
             url: "http://example.com/health",
             method: "POST",
