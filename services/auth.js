@@ -8,7 +8,7 @@ const User = require("../models/User");
 const AuthSession = require("../models/AuthSession");
 const ApiKey = require("../models/ApiKey");
 const AuthToken = require("../models/AuthToken");
-const emailService = require("./email");
+const emailTemplates = require("./emailTemplates");
 const totp = require("./totp");
 const userService = require("./user");
 const secretCrypto = require("./secretCrypto");
@@ -243,11 +243,8 @@ function appName() {
 async function sendVerificationEmail(user) {
   const token = await issueOneTimeToken(user._id, "email_verify", 24 * 60);
   const url = `${siteUrl()}/verify-email?token=${encodeURIComponent(token)}`;
-  await emailService.send({
-    to: user.email,
-    subject: `Xác minh email ${appName()}`,
-    text: `Xác minh email của bạn: ${url}`,
-    html: `<p>Xin chào ${String(user.name || user.username || "").replace(/[<>]/g, "")},</p><p>Nhấn vào liên kết sau để xác minh email:</p><p><a href="${url}">${url}</a></p><p>Liên kết có hiệu lực trong 24 giờ.</p>`
+  await emailTemplates.send("verification", user.email, {
+    name: user.name || user.username || "", link: url, expiry: "24 giờ"
   });
 }
 
@@ -268,11 +265,8 @@ async function requestPasswordReset(identifier, options = {}) {
   if (!user) return;
   const token = await issueOneTimeToken(user._id, "password_reset", 30);
   const url = `${siteUrl()}/reset-password?token=${encodeURIComponent(token)}${options.adminAccess ? "&admin=1" : ""}`;
-  await emailService.send({
-    to: user.email,
-    subject: `Đặt lại mật khẩu ${appName()}`,
-    text: `Đặt lại mật khẩu: ${url}`,
-    html: `<p>Bạn vừa yêu cầu đặt lại mật khẩu.</p><p><a href="${url}">${url}</a></p><p>Liên kết có hiệu lực trong 30 phút. Nếu không phải bạn yêu cầu, hãy bỏ qua email này.</p>`
+  await emailTemplates.send("reset", user.email, {
+    name: user.name || user.username || "", link: url, expiry: "30 phút"
   });
 }
 
