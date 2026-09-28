@@ -387,6 +387,7 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
 // Shared Socket.IO connection: anonymous analytics presence + authenticated notifications.
 (() => {
   const isAuthenticated = document.body?.dataset.appAuthenticated === "true";
+  const trackingEnabled = config?.analytics?.enabled !== false;
   let activeVisitId = String(config?.analytics?.visitId || "");
   let activePath = location.pathname;
   let heartbeat = null;
@@ -454,21 +455,21 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
   const socket = window.io();
   window.App.socket = socket;
   window.App.setAnalyticsVisitId = (visitId, path = location.pathname) => {
-    if (socket.connected && activeVisitId) socket.emit("analytics:leave", analyticsPayload());
+    if (trackingEnabled && socket.connected && activeVisitId) socket.emit("analytics:leave", analyticsPayload());
     activeVisitId = String(visitId || "");
     try {
       activePath = new URL(String(path || location.pathname), location.origin).pathname;
     } catch {
       activePath = location.pathname;
     }
-    if (socket.connected) socket.emit("analytics:page", analyticsPayload());
+    if (trackingEnabled && socket.connected) socket.emit("analytics:page", analyticsPayload());
   };
 
   socket.on("connect", () => {
     stopPolling();
-    socket.emit("analytics:hello", analyticsPayload());
+    if (trackingEnabled) socket.emit("analytics:hello", analyticsPayload());
     if (heartbeat) clearInterval(heartbeat);
-    heartbeat = setInterval(() => {
+    if (trackingEnabled) heartbeat = setInterval(() => {
       socket.emit("analytics:heartbeat", analyticsPayload());
     }, 15000);
   });
@@ -489,18 +490,18 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
   });
 
   document.addEventListener("visibilitychange", () => {
-    if (socket.connected && !document.hidden) socket.emit("analytics:heartbeat", analyticsPayload());
+    if (trackingEnabled && socket.connected && !document.hidden) socket.emit("analytics:heartbeat", analyticsPayload());
   });
 
   window.addEventListener("pagehide", () => {
-    if (socket.connected) socket.emit("analytics:leave", analyticsPayload());
+    if (trackingEnabled && socket.connected) socket.emit("analytics:leave", analyticsPayload());
   });
 
   let resizeTimer = null;
   window.addEventListener("resize", () => {
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => {
-      if (socket.connected) socket.emit("analytics:heartbeat", analyticsPayload());
+      if (trackingEnabled && socket.connected) socket.emit("analytics:heartbeat", analyticsPayload());
     }, 500);
   });
 
