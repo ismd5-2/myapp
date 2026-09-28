@@ -383,5 +383,8 @@
     "close": "Đóng",
     "hide_1_day": "Ẩn trong 1 ngày",
     "hide_3_days": "Ẩn trong 3 ngày"
+  },
+  "pwa": {
+    "install": "Cài ứng dụng"
   }
 }

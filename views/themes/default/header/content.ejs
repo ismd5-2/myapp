@@ -16,6 +16,7 @@
             <!--end::Menu wrapper-->
             <!--begin::Navbar-->
             <div class="app-navbar flex-shrink-0">
+                <div class="app-navbar-item ms-2"><button type="button" class="btn btn-sm btn-light-primary" data-pwa-install hidden><%=t("pwa.install")%></button></div>
                 
                 <% if(systemData.loggedin) { %>
                     <%- include('user-toolbar') %>

@@ -383,5 +383,8 @@
     "close": "Close",
     "hide_1_day": "Hide for 1 day",
     "hide_3_days": "Hide for 3 days"
+  },
+  "pwa": {
+    "install": "Install app"
   }
 }
