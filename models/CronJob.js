@@ -24,7 +24,8 @@ const cronJobSchema = new mongoose.Schema(
     schedule: {
       type: { type: String, enum: ["interval", "daily", "weekly", "monthly"], default: "daily" },
       timezone: { type: String, default: "UTC" },
-      intervalMinutes: { type: Number, min: 1, max: 525600, default: 1440 },
+      intervalMinutes: { type: Number, min: 5 / 60, max: 525600, default: 1440 },
+      intervalSeconds: { type: Number, min: 5, max: 31536000, default: undefined },
       time: {
         type: String,
         default: "03:00",
@@ -42,7 +43,7 @@ const cronJobSchema = new mongoose.Schema(
       method: { type: String, enum: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"], default: "GET" },
       headers: { type: Map, of: String, default: {} },
       body: { type: String, default: "" },
-      timeoutSeconds: { type: Number, min: 1, max: 30, default: 10 },
+      timeoutSeconds: { type: Number, min: 1, max: 300, default: 10 },
       redirectSuccess: { type: Boolean, default: false },
       saveResponse: { type: Boolean, default: true }
     },
