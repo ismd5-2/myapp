@@ -48,8 +48,14 @@ test("Mongo-backed admin login, CSRF, config CRUD and logout", { skip: !isolated
       }
     });
     assert.equal(guestPage.status, 200);
-    const guestVisit = await Visit.findOne({ path: "/" }).sort({ createdAt: -1 });
-    assert.ok(guestVisit);
+    const visitId = guestPage.headers.get("x-analytics-visit-id");
+    assert.ok(visitId, "visit ID is returned without waiting for Mongo writes");
+    let guestVisit = null;
+    for (let attempt = 0; attempt < 40 && !guestVisit; attempt++) {
+      guestVisit = await Visit.findById(visitId);
+      if (!guestVisit) await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    assert.ok(guestVisit, "analytics is persisted shortly after the response");
     guestVisit.durationMs = 42000;
     guestVisit.pageTitle = "CI Home";
     guestVisit.client = {
