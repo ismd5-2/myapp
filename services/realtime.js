@@ -3,6 +3,7 @@ const config = require("./config");
 const auth = require("./auth");
 const userService = require("./user");
 const analytics = require("./analytics");
+const userPresence = require("./userPresence");
 const tracking = require("./analyticsToggle");
 const logger = require("./logger");
 let io = null;
@@ -110,6 +111,14 @@ function init(server) {
         broadcastOnline();
       };
 
+      socket.on("auth:activity", async payload => {
+        if (!socket.data.userId) return;
+        await userPresence.touch(socket, payload);
+        io.to(adminChannel()).emit("admin:user-presence", {
+          userId: socket.data.userId, ...userPresence.snapshot(socket.data.userId)
+        });
+      });
+
       socket.on("analytics:hello", handleActivity);
       socket.on("analytics:heartbeat", handleActivity);
       socket.on("analytics:page", handleActivity);
@@ -129,7 +138,13 @@ function init(server) {
         }
       });
 
-      socket.on("disconnect", () => {
+      socket.on("disconnect", async () => {
+        if (socket.data.userId) {
+          await userPresence.disconnect(socket);
+          io.to(adminChannel()).emit("admin:user-presence", {
+            userId: socket.data.userId, ...userPresence.snapshot(socket.data.userId)
+          });
+        }
         if (!isAdmin && socket.data.visitorId && tracking.enabled()) {
           analytics.disconnectPresence(base());
           broadcastOnline();
@@ -188,7 +203,9 @@ async function emit(channel, event, data) {
 }
 
 function invalidateUserSessions(userId, keepSessionId = null) {
-  if (!io || !userId) return;
+  if (!userId) return;
+  userPresence.invalidate(userId);
+  if (!io) return;
   for (const socket of io.sockets.sockets.values()) {
     if (socket.data.userId !== String(userId) ||
         (keepSessionId && socket.data.authSessionId === String(keepSessionId))) continue;
