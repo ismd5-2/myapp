@@ -1626,15 +1626,25 @@
     }
 
     async function backups() {
-      panel.replaceChildren(); heading(words.backups);
-      panel.append(button(words.backup, () => perform(async () => {
-        await request("/api/admin/backups", { method: "POST" }); await backups();
-      }, words.created), "btn btn-primary mb-5"));
+      panel.replaceChildren();
+      const toolbar = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-5");
+      toolbar.append(
+        node("h2", words.backups, "fs-3 mb-0"),
+        button(words.backup, () => perform(async () => {
+          await request("/api/admin/backups", { method: "POST" });
+          await backups();
+        }, words.created), "btn btn-primary")
+      );
+      panel.append(toolbar);
+
       const body = table(["ID", words.time, words.actions]);
       const items = await request("/api/admin/backups");
       for (const item of items) {
-        const row = document.createElement("tr"); cell(row, item.id); cell(row, formatted(item.createdAt));
-        const actions = node("div", "", "d-flex gap-2");
+        const row = document.createElement("tr");
+        cell(row, item.id);
+        cell(row, formatted(item.createdAt));
+        const actions = node("div", "", "d-flex flex-wrap gap-2");
+
         actions.append(button(words.inspect, () => perform(async () => {
           const info = await request("/api/admin/backups/" + encodeURIComponent(item.id) + "/inspect");
           if (!info.restorable) throw new Error(info.reason || words.failed);
@@ -1643,8 +1653,22 @@
           if (confirmation !== info.confirmation) return;
           await request("/api/admin/backups/" + encodeURIComponent(item.id) + "/restore", { method: "POST", body: { confirmation } });
           await backups();
-        }, words.saved)));
-        cell(row, actions); body.append(row);
+        }, words.saved), "btn btn-sm btn-light-primary"));
+
+        actions.append(button(vi ? "Tải xuống" : "Download", () => {
+          window.location.assign("/api/admin/backups/" + encodeURIComponent(item.id) + "/download");
+        }, "btn btn-sm btn-light-info"));
+
+        actions.append(button(words.remove, () => {
+          if (!confirm((vi ? "Xóa bản sao lưu này?" : "Delete this backup?") + "\n" + item.id)) return;
+          perform(async () => {
+            await request("/api/admin/backups/" + encodeURIComponent(item.id), { method: "DELETE" });
+            await backups();
+          }, words.removed);
+        }, "btn btn-sm btn-light-danger"));
+
+        cell(row, actions);
+        body.append(row);
       }
       empty(body);
       panel.append(node("p", words.maintenance, "text-muted mt-3"));
