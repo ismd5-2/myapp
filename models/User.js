@@ -112,6 +112,11 @@ const userSchema = new mongoose.Schema(
         default: null
       }
     },
+    activeSessionId: {
+      type: mongoose.Schema.Types.ObjectId,
+      default: null,
+      select: false
+    },
     lastLoginAt: {
       type: Date,
       default: null
