@@ -475,7 +475,7 @@ test("Mongo-backed admin login, CSRF, config CRUD and logout", { skip: !isolated
     const oldDate = new Date(Date.now() - 120 * 24 * 60 * 60 * 1000);
 
     const oldAudit = await AuditLog.create({ action: "ci.cleanup.old", resource: "ci", target: "old" });
-    await AuditLog.updateOne({ _id: oldAudit._id }, { $set: { createdAt: oldDate, updatedAt: oldDate } });
+    await AuditLog.collection.updateOne({ _id: oldAudit._id }, { $set: { createdAt: oldDate, updatedAt: oldDate } });
     const freshAudit = await AuditLog.create({ action: "ci.cleanup.fresh", resource: "ci", target: "fresh" });
 
     const auditCleanupCreated = await fetch(base + "/api/admin/cron", {
@@ -528,7 +528,7 @@ test("Mongo-backed admin login, CSRF, config CRUD and logout", { skip: !isolated
       sessionId: oldSession.sessionId,
       path: "/ci-old"
     });
-    await Visit.updateOne({ _id: oldVisit._id }, { $set: { createdAt: oldDate, updatedAt: oldDate } });
+    await Visit.collection.updateOne({ _id: oldVisit._id }, { $set: { createdAt: oldDate, updatedAt: oldDate } });
     const freshVisit = await Visit.create({
       visitorId: freshVisitor.visitorId,
       sessionId: freshSession.sessionId,
