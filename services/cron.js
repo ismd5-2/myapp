@@ -1,3 +1,6 @@
+/**
+ * Bộ lập lịch: nạp cron job từ DB, chạy đúng giờ, ghi lại kết quả từng lần chạy.
+ */
 const CronJob = require("../models/CronJob");
 const CronRun = require("../models/CronRun");
 const backup = require("./backup");

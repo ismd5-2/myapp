@@ -12,9 +12,12 @@ const requestContext = require("./requestContext");
 const securityHeaders = require("./securityHeaders");
 const maintenance = require("./maintenance");
 
+/**
+ * Đăng ký các middleware dùng chung cho phần động của ứng dụng.
+ * Lưu ý: requestContext và securityHeaders được đăng ký sớm hơn trong app.js
+ * (trước express.static) nên KHÔNG lặp lại ở đây.
+ */
 function setup(app) {
-  app.use(requestContext);
-  app.use(securityHeaders);
   app.use(i18n);
   app.use(response);
   app.use(csrf);

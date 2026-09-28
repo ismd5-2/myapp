@@ -1,3 +1,7 @@
+/**
+ * Bộ kiểm tra dữ liệu đầu vào dùng chung: chuỗi, số nguyên, ObjectId, enum
+ * và escape regex (chống ReDoS/injection khi tìm kiếm).
+ */
 const mongoose = require("mongoose");
 const AppError = require("./appError");
 

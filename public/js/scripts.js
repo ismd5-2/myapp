@@ -1,4 +1,10 @@
 "use strict";
+/**
+ * Lõi JavaScript phía client dùng chung cho mọi trang.
+ *
+ * Cung cấp namespace `App` với các tiện ích: gọi API kèm CSRF token, điều hướng AJAX
+ * giữa các trang, nạp fragment (section/modal), hiển thị loader và xử lý phiên hết hạn.
+ */
 (() => {
   const meta = () => document.querySelector('meta[name="csrf-token"]')?.content || "";
   const parse = async (response) => {

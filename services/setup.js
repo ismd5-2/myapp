@@ -1,3 +1,7 @@
+/**
+ * Cài đặt lần đầu: kiểm tra hệ thống đã cài chưa và tạo tài khoản admin đầu tiên
+ * (dùng khoá chống chạy song song bằng unique index).
+ */
 const bcrypt = require("bcrypt");
 const User = require("../models/User");
 const config = require("./config");

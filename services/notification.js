@@ -1,3 +1,6 @@
+/**
+ * Tạo và truy vấn thông báo trong ứng dụng, đồng thời đẩy realtime + Web Push.
+ */
 const Notification = require("../models/Notification");
 const i18n = require("./i18n");
 const realtime = require("./realtime");

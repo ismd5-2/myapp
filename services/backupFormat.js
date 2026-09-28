@@ -1,3 +1,6 @@
+/**
+ * Định dạng bản sao lưu: kiểm tra id an toàn, manifest và chuỗi xác nhận khi restore.
+ */
 const path = require("path");
 
 const FORMAT_VERSION = 2;

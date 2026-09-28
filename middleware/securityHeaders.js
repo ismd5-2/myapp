@@ -1,3 +1,7 @@
+/**
+ * Gắn các HTTP header bảo mật cho mọi response (kể cả file tĩnh, vì middleware này
+ * được đăng ký trước express.static trong app.js). HSTS chỉ bật ở môi trường production.
+ */
 module.exports = (req, res, next) => {
   res.set({
     "X-Content-Type-Options": "nosniff",

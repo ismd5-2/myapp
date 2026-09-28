@@ -6,3 +6,12 @@ npm-debug.log
 !.env.example
 backups
 *.log
+# Không đưa tài liệu, test và artifact vào image production
+*.zip
+test
+docs
+MIGRATION_*.md
+RELEASE_MANIFEST.json
+CODE_REVIEW.md
+coverage
+.github

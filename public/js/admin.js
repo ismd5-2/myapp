@@ -1,4 +1,18 @@
 "use strict";
+/**
+ * Giao diện trang quản trị (/admin).
+ *
+ * Toàn bộ trang được dựng bằng JavaScript thuần (không framework): mỗi tab là một hàm
+ * async tự vẽ lại vùng [data-admin-panel] bằng các helper node()/cell()/button().
+ *
+ * Các tab: Thống kê, Người dùng, Website, Cấu hình, Tác vụ (cron), Sao lưu,
+ * Nhật ký hệ thống, Email đã gửi, Nhật ký kiểm toán.
+ *
+ * Quy ước:
+ *   - request(...)  gọi API qua App.request (tự đính kèm CSRF token).
+ *   - perform(...)  bọc một thao tác ghi: hiện thông báo thành công/thất bại.
+ *   - words         bảng chữ song ngữ vi/en dùng cho nhãn giao diện.
+ */
 (() => {
   function init() {
     const root = document.querySelector("[data-admin-root]");
@@ -16,7 +30,8 @@
       confirm: "Xác nhận xóa?", maintenance: "Hãy bật chế độ bảo trì trước khi khôi phục.",
       prompt: "Nhập chính xác chuỗi xác nhận sau để khôi phục:", backup: "Sao lưu ngay",
       cancel: "Hủy", enable: "Bật", disable: "Tắt", next: "Lần chạy tiếp theo", history: "Lịch sử", response: "Phản hồi",
-      active: "Hoạt động", inactive: "Tạm khóa", editUser: "Chỉnh sửa người dùng", access: "Quyền truy cập"
+      active: "Hoạt động", inactive: "Tạm khóa", editUser: "Chỉnh sửa người dùng", access: "Quyền truy cập",
+      secretSet: "Đã thiết lập (ẩn)", secretEmpty: "Chưa thiết lập", secretKeep: "Để trống nếu không muốn đổi"
     } : {
       analytics: "Analytics", users: "Users", admins: "Admins", site: "Website", configs: "Configs", cron: "Jobs", backups: "Backups", logs: "System logs", emails: "Sent emails",
       key: "Key", value: "Value", type: "Type", description: "Description", public: "Public",
@@ -28,7 +43,8 @@
       confirm: "Confirm deletion?", maintenance: "Enable maintenance mode before restoring.",
       prompt: "Type this exact confirmation to restore:", backup: "Back up now",
       cancel: "Cancel", enable: "Enable", disable: "Disable", next: "Next run", history: "History", response: "Response",
-      active: "Active", inactive: "Inactive", editUser: "Edit user", access: "Access"
+      active: "Active", inactive: "Inactive", editUser: "Edit user", access: "Access",
+      secretSet: "Set (hidden)", secretEmpty: "Not set", secretKeep: "Leave empty to keep the current value"
     };
     const panel = root.querySelector("[data-admin-panel]");
     const message = root.querySelector("[data-admin-message]");
@@ -784,15 +800,21 @@
       for (const item of items) {
         const row = node("tr");
         cell(row, node("span", item.key, "fw-bold text-gray-900"));
-        const valueCell = node("code", valueText(item.value), "text-gray-700"); cell(row, valueCell);
-        cell(row, node("span", item.type, "badge badge-light-secondary"));
+        // Cấu hình bí mật (mật khẩu/token/API key) được server che giá trị: chỉ báo "đã có giá trị".
+        const valueCell = item.masked
+          ? node("span", item.hasValue ? words.secretSet : words.secretEmpty, "badge badge-light-warning")
+          : node("code", valueText(item.value), "text-gray-700");
+        cell(row, valueCell);
+        cell(row, node("span", item.type, "badge badge-light-dark"));
         cell(row, node("span", item.public ? words.yes : words.no, "badge badge-light-" + (item.public ? "success" : "secondary")));
         const rowActions = node("div", "", "d-flex gap-2");
         rowActions.append(button(words.edit, () => {
           editingKey = item.key;
           key.value = item.key; key.disabled = true;
           type.value = item.type;
-          value.value = valueText(item.value);
+          value.value = item.masked ? "" : valueText(item.value);
+          // Với cấu hình bí mật: để trống nghĩa là giữ nguyên giá trị cũ (server không ghi đè).
+          value.placeholder = item.masked ? words.secretKeep : "";
           description.value = item.description || "";
           publicInput.checked = item.public === true;
           submit.textContent = words.save;

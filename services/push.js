@@ -1,3 +1,7 @@
+/**
+ * Web Push: quản lý khoá VAPID, kiểm tra và lưu subscription, gửi thông báo đẩy.
+ * Endpoint subscription bị giới hạn trong danh sách nhà cung cấp hợp lệ để không bị lợi dụng làm SSRF.
+ */
 const webpush = require("web-push");
 const PushConfig = require("../models/PushConfig");
 const Subscription = require("../models/PushSubscription");

@@ -1,3 +1,7 @@
+/**
+ * Router PWA công khai: manifest và service worker.
+ * Đăng ký trước các guard đăng nhập/bảo trì vì trình duyệt yêu cầu chúng rất sớm.
+ */
 const express = require("express");
 const path = require("path");
 const router = express.Router();

@@ -1,3 +1,7 @@
+/**
+ * Phiên đăng nhập. Chỉ lưu SHA-256 của JWT (tokenHash) nên rò rỉ DB không
+ * tái tạo được token. TTL index tự xoá phiên hết hạn.
+ */
 const mongoose = require("mongoose");
 
 const authSessionSchema = new mongoose.Schema(
@@ -8,11 +12,11 @@ const authSessionSchema = new mongoose.Schema(
       required: true,
       index: true
     },
+    // unique đã ngầm tạo index, không cần index: true.
     tokenHash: {
       type: String,
       required: true,
-      unique: true,
-      index: true
+      unique: true
     },
     userAgent: {
       type: String,
@@ -26,10 +30,10 @@ const authSessionSchema = new mongoose.Schema(
       type: Date,
       default: Date.now
     },
+    // Không khai báo index: true ở đây — TTL index bên dưới đã tạo index trên expiresAt.
     expiresAt: {
       type: Date,
-      required: true,
-      index: true
+      required: true
     },
     revokedAt: {
       type: Date,
@@ -42,6 +46,7 @@ const authSessionSchema = new mongoose.Schema(
   }
 );
 
+// MongoDB tự xoá phiên hết hạn.
 authSessionSchema.index(
   { expiresAt: 1 },
   { expireAfterSeconds: 0 }

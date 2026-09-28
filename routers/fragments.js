@@ -1,3 +1,8 @@
+/**
+ * Router trả về mảnh HTML (section/modal) cho giao diện AJAX.
+ * Tên view được tra trong registry cố định ở services/fragments.js thay vì nối chuỗi
+ * đường dẫn từ input người dùng -> không thể path traversal.
+ */
 const express = require("express");
 const fragments = require("../services/fragments");
 

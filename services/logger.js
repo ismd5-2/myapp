@@ -1,3 +1,9 @@
+/**
+ * Logger JSON có lọc bí mật.
+ * `clean()` che mật khẩu/token/cookie theo tên field, che credential trong URI, cắt ký tự
+ * xuống dòng (chống log injection). Log mức warn/error còn được lưu vào DB và đẩy realtime
+ * cho admin; lỗi kèm `alert: true` sẽ kích hoạt kênh cảnh báo.
+ */
 const mongoose = require("mongoose");
 const SystemLog = require("../models/SystemLog");
 const LEVELS = { debug: 10, info: 20, warn: 30, error: 40 };

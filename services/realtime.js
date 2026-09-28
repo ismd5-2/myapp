@@ -1,3 +1,7 @@
+/**
+ * Realtime qua Socket.IO (và Pusher nếu được cấu hình): kênh riêng theo người dùng,
+ * kênh admin, theo dõi online và thu hồi phiên bị thay thế.
+ */
 const crypto = require("crypto");
 const config = require("./config");
 const auth = require("./auth");

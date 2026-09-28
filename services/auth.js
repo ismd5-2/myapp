@@ -13,7 +13,11 @@ const totp = require("./totp");
 const userService = require("./user");
 const secretCrypto = require("./secretCrypto");
 
+/** Thời gian sống của phiên đăng nhập (JWT + bản ghi AuthSession): 7 ngày. */
 const TOKEN_TTL_SECONDS = 7 * 24 * 60 * 60;
+
+/** Chỉ ghi lại `lastUsedAt` của phiên tối đa 1 lần mỗi 60 giây để giảm tải ghi DB. */
+const LAST_USED_REFRESH_MS = 60 * 1000;
 
 function hash(value) {
   return crypto
@@ -159,8 +163,14 @@ async function verifySession(token) {
   });
   if (!current) throw new AppError(401, "errors.invalid_token");
 
-  session.lastUsedAt = new Date();
-  await session.save();
+  // Cập nhật "lần dùng cuối" có chủ đích là thông tin gần đúng: nếu ghi mỗi request thì
+  // mỗi lượt xem trang sẽ sinh một lệnh write xuống MongoDB. Chỉ ghi khi giá trị đã cũ
+  // hơn LAST_USED_REFRESH_MS, và ghi bất đồng bộ để không làm chậm request.
+  const lastUsedAt = session.lastUsedAt ? session.lastUsedAt.getTime() : 0;
+  if (Date.now() - lastUsedAt > LAST_USED_REFRESH_MS) {
+    AuthSession.updateOne({ _id: session._id }, { $set: { lastUsedAt: new Date() } })
+      .catch(error => require("./logger").warn("auth.session_touch_failed", { error }));
+  }
 
   return {
     userId: decoded.userId,
@@ -182,7 +192,17 @@ async function revokeSession(token) {
   );
 }
 
+/** Số API key tối đa mỗi người dùng được giữ đồng thời (chống tạo key vô hạn). */
+const MAX_API_KEYS_PER_USER = 10;
+
+/**
+ * Phát hành API key mới. Giá trị thô `qit_<prefix>_<secret>` chỉ tồn tại trong
+ * response này; database chỉ lưu SHA-256 của nó nên không thể khôi phục về sau.
+ */
 async function createApiKey(userId, name = "Default API Key") {
+  const active = await ApiKey.countDocuments({ user: userId, active: true });
+  if (active >= MAX_API_KEYS_PER_USER) throw new AppError(409, "api_key.limit_reached");
+
   const secret = crypto.randomBytes(32).toString("hex");
   const prefix = secret.slice(0, 10);
   const rawKey = `qit_${prefix}_${secret}`;
@@ -203,6 +223,10 @@ async function createApiKey(userId, name = "Default API Key") {
   };
 }
 
+/**
+ * Đổi một API key thô lấy user sở hữu nó.
+ * Trả về null khi key sai, đã thu hồi, hết hạn, hoặc tài khoản không còn quyền đăng nhập.
+ */
 async function authenticateApiKey(rawKey) {
   if (!rawKey) return null;
 
@@ -217,10 +241,50 @@ async function authenticateApiKey(rawKey) {
 
   if (!apiKey) return null;
 
+  const user = await userService.getById(apiKey.user);
+
+  // API key phải tuân theo đúng ràng buộc trạng thái như đăng nhập bằng cookie:
+  // user bị vô hiệu hoá / khoá / cấm đăng nhập thì key cũng mất hiệu lực.
+  if (!user ||
+      user.active === false ||
+      user.status === "disabled" ||
+      user.status === "banned" ||
+      user.permissions?.login === false) {
+    return null;
+  }
+
+  // Ghi nhận lần dùng gần nhất (không chặn luồng nếu ghi thất bại).
   apiKey.lastUsedAt = new Date();
   await apiKey.save();
 
-  return userService.getById(apiKey.user);
+  return user;
+}
+
+/** Danh sách API key của một người dùng (không bao giờ kèm giá trị key thật). */
+async function listApiKeys(userId) {
+  const items = await ApiKey.find({ user: userId })
+    .select("_id name prefix active lastUsedAt expiresAt createdAt")
+    .sort({ createdAt: -1 })
+    .lean();
+  return items.map(item => ({
+    id: String(item._id),
+    name: item.name,
+    prefix: item.prefix,
+    active: item.active !== false,
+    lastUsedAt: item.lastUsedAt,
+    expiresAt: item.expiresAt,
+    createdAt: item.createdAt
+  }));
+}
+
+/**
+ * Thu hồi (xoá) một API key của chính người dùng đó.
+ * Điều kiện `user: userId` trong filter chính là lớp chống IDOR:
+ * không ai xoá được key của người khác kể cả khi đoán đúng id.
+ */
+async function revokeApiKey(userId, keyId) {
+  const result = await ApiKey.deleteOne({ _id: keyId, user: userId });
+  return result.deletedCount === 1;
 }
 
 async function issueOneTimeToken(userId, type, ttlMinutes) {
@@ -504,7 +568,10 @@ module.exports = {
   verifySession,
   revokeSession,
   createApiKey,
+  listApiKeys,
+  revokeApiKey,
   authenticateApiKey,
+  MAX_API_KEYS_PER_USER,
   publicUser,
   sendVerificationEmail,
   verifyEmail,

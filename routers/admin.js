@@ -1,3 +1,10 @@
+/**
+ * Router quản trị: /api/admin/*
+ * Toàn bộ endpoint yêu cầu đăng nhập + quyền admin (router.use(auth, admin) ở đầu file).
+ * Nhóm chức năng: thống kê tổng quan, quản lý người dùng, cấu hình website, SMTP,
+ * custom code, backup/restore, cron job, email template, log hệ thống và nhật ký kiểm toán.
+ * Mọi hành động thay đổi dữ liệu đều ghi audit log qua services.audit.record.
+ */
 const express = require("express");
 const User = require("../models/User");
 const browserInfo = require("../middleware/analytics").browserInfo;

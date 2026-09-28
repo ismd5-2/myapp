@@ -1,5 +1,43 @@
 # Changelog
 
+## 1.2.2 - Security hardening, UX & readability
+
+### Bảo mật (sửa lỗi)
+- **CSRF chặn nhầm webhook**: `POST /api/integrations/telegram/webhook/:secret` trước đây luôn trả 403
+  khiến tích hợp Telegram không hoạt động. Thêm danh sách miễn trừ cho webhook server-to-server.
+- **Rò rỉ mã khôi phục 2FA**: `services/user.js#createSafeUser` không xoá `settings.f2a.recoveryCodeHashes`,
+  khiến các hash này nằm trong cache user và lọt ra qua `GET /api/auth/me` / `res.locals.user`.
+- **API key không tuân theo trạng thái tài khoản**: user bị khoá/ban/cấm đăng nhập vẫn dùng được key.
+- **API key trong query string**: bỏ hỗ trợ `?api_key=` (rò rỉ vào access log và header Referer).
+- **Secret trong trang quản trị**: `GET /api/admin/configs` từng trả plaintext `smtp_password`,
+  `telegram_bot_token`, `pusher_secret`… Nay các key nhạy cảm bị che, không thể đặt `public: true`,
+  và cũng bị lọc khỏi `GET /api/system/config`.
+- **Thiếu fail-fast cho `TOTP_ENCRYPTION_KEY`**: nay được kiểm tra ngay lúc khởi động.
+- **Header bảo mật thiếu trên file tĩnh**: `securityHeaders`/`requestContext` được đăng ký trước `express.static`.
+- **Chống dò mật khẩu**: thêm rate limit theo tài khoản (10 lần/15 phút) bên cạnh giới hạn theo IP.
+- **Ép kiểu đầu vào**: mọi field mật khẩu/định danh đi qua `services/validation` -> trả 400 thay vì 500.
+- **Chuỗi cung ứng**: commit `package-lock.json`, chuyển CI và Dockerfile sang `npm ci`,
+  nâng `nodemailer` lên ^10 (khắc phục nhóm CVE high), Docker chạy bằng user `node`.
+
+### Tính năng hoàn thiện
+- API key: bổ sung `GET /api/auth/api-keys` (danh sách) và `DELETE /api/auth/api-keys/:id` (thu hồi) —
+  trước đây chỉ tạo được key mà không thể xem hay vô hiệu hoá. Giới hạn 10 key đang hoạt động/người dùng.
+
+### Giao diện
+- Chuyển form **Đổi mật khẩu** từ tab Hồ sơ sang tab **Bảo mật**, đặt phía trên thẻ 2FA.
+- Mọi nút bấm tự thu về cỡ `sm` trên màn hình < 768px.
+- Sửa lỗi chữ trùng màu nền ở các biến thể `secondary` (badge/nút/text) — nguyên nhân là
+  `--bs-secondary` và `--bs-secondary-light` trùng giá trị trong theme; áp dụng toàn site qua `custom.css`.
+- Trang Cấu hình hiển thị "Đã thiết lập (ẩn)" cho giá trị bí mật; để trống khi lưu là giữ nguyên giá trị cũ.
+
+### Chất lượng mã
+- Thêm chú thích mô tả chức năng cho toàn bộ middleware, model, router, service và script frontend.
+- Viết lại `routers/pages.js`, `routers/config.js`, `middleware/pageAuth.js`, `middleware/admin.js` theo
+  một phong cách thống nhất, dễ đọc.
+- Giảm ghi DB: `lastUsedAt` của phiên chỉ cập nhật tối đa 1 lần/60 giây thay vì mỗi request.
+- Gỡ các khai báo index trùng lặp trong Mongoose (hết cảnh báo khi khởi động).
+- Thêm `test/unit/security-hardening.test.js` khoá lại toàn bộ lỗi nêu trên (123 unit test, tất cả xanh).
+
 ## 1.2.0 - Canonical Legacy Frontend
 - Mirrored the complete frontend path structure from `first_app.zip`.
 - Removed the separately-developed new frontend tree.

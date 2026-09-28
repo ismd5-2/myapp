@@ -1,3 +1,7 @@
+/**
+ * API key của người dùng. Chỉ lưu hash của key; `prefix` dùng để hiển thị
+ * cho người dùng nhận diện key nào là key nào.
+ */
 const mongoose = require("mongoose");
 
 const apiKeySchema = new mongoose.Schema(

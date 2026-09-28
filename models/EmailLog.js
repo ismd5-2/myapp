@@ -1,3 +1,6 @@
+/**
+ * Lịch sử email đã gửi (nội dung đã được lọc bỏ token nhạy cảm).
+ */
 const mongoose = require("mongoose");
 
 const emailLogSchema = new mongoose.Schema({

@@ -1,3 +1,6 @@
+/**
+ * Bảng định tuyến trung tâm: gắn toàn bộ router API và router trang vào app.
+ */
 const authRoutes = require("./auth");
 const adminRoutes = require("./admin");
 const analyticsRoutes = require("./analytics");

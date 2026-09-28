@@ -1,312 +1,153 @@
+/**
+ * Router quản trị cấu hình động: /api/admin/configs/*
+ *
+ * Mọi endpoint yêu cầu đăng nhập + quyền admin.
+ *
+ * Quy tắc bảo mật áp dụng cho toàn bộ router:
+ *   1. Giá trị của key nhạy cảm (mật khẩu, token, api key...) không bao giờ được trả về
+ *      dạng plaintext — chỉ trả `value: ""` kèm cờ `masked`/`hasValue`.
+ *   2. Key nhạy cảm không được phép đánh dấu `public: true`, vì cấu hình public
+ *      được phát ra ngoài qua GET /api/system/config cho cả khách chưa đăng nhập.
+ *   3. Khi cập nhật key nhạy cảm mà client gửi chuỗi rỗng (tức là gửi lại giá trị đã bị
+ *      che), giá trị cũ được giữ nguyên thay vì bị xoá trắng.
+ */
 const express = require("express");
 
 const Config = require("../models/Config");
 const configService = require("../services/config");
 const audit = require("../services/audit");
+const validation = require("../services/validation");
+const AppError = require("../services/appError");
 
-const authMiddleware =
-  require("../middleware/auth");
-
-const adminMiddleware =
-  require("../middleware/admin");
+const authMiddleware = require("../middleware/auth");
+const adminMiddleware = require("../middleware/admin");
 
 const router = express.Router();
+router.use(authMiddleware, adminMiddleware);
 
 const allowedTypes = configService.ALLOWED_TYPES;
 
+/** Đọc và kiểm tra tên key từ URL (chặn key rỗng / quá dài). */
+function readKeyParam(req) {
+  const key = validation.text(req.params.key, { min: 1, max: 200 });
+  if (!key) throw new AppError(400, "config.key_required");
+  return key;
+}
 
-// ========================================
-// GET ALL CONFIGS
-// ========================================
+/** Chặn việc công khai một cấu hình chứa bí mật. */
+function assertPublicAllowed(key, isPublic) {
+  if (isPublic && configService.isSensitiveKey(key)) {
+    throw new AppError(400, "config.sensitive_not_public");
+  }
+}
 
-router.get(
-  "/",
-  authMiddleware,
-  adminMiddleware,
-  async (req, res, next) => {
+// GET /api/admin/configs — danh sách toàn bộ cấu hình (bí mật đã được che).
+router.get("/", async (req, res, next) => {
+  try {
+    const configs = await Config.find({}).sort({ key: 1 }).lean();
+    return res.apiSuccess(configs.map(configService.maskConfig));
+  } catch (error) {
+    next(error);
+  }
+});
 
-    try {
+// GET /api/admin/configs/:key — chi tiết một cấu hình (bí mật đã được che).
+router.get("/:key", async (req, res, next) => {
+  try {
+    const config = await Config.findOne({ key: readKeyParam(req) }).lean();
+    if (!config) return res.apiError(404, "config.not_found");
+    return res.apiSuccess(configService.maskConfig(config));
+  } catch (error) {
+    next(error);
+  }
+});
 
-      const configs =
-        await Config
-          .find({})
-          .sort({ key: 1 })
-          .lean();
+// POST /api/admin/configs — tạo cấu hình mới.
+router.post("/", async (req, res, next) => {
+  try {
+    const { value, type = "string", description = "", public: isPublic = false } = req.body || {};
+    const key = validation.text(req.body?.key, { min: 1, max: 200 });
 
-      return res.apiSuccess(
-        configs
-      );
+    if (!key) return res.apiError(400, "config.key_required");
+    if (!allowedTypes.includes(type)) return res.apiError(400, "config.invalid_type");
+    assertPublicAllowed(key, isPublic === true);
 
-    } catch (error) {
+    if (await Config.exists({ key })) return res.apiError(409, "config.already_exists");
 
-      next(error);
+    const config = await configService.set(key, value, type, description, isPublic === true);
 
+    await audit.record(req, {
+      action: "config.create",
+      resource: "config",
+      target: config.key,
+      metadata: { type: config.type, public: config.public }
+    });
+
+    return res.apiSuccess(configService.maskConfig(config.toObject ? config.toObject() : config), 201);
+  } catch (error) {
+    next(error);
+  }
+});
+
+// PUT /api/admin/configs/:key — cập nhật giá trị / kiểu / mô tả / cờ public.
+router.put("/:key", async (req, res, next) => {
+  try {
+    const key = readKeyParam(req);
+    const { value, type, description, public: isPublic } = req.body || {};
+
+    const config = await Config.findOne({ key });
+    if (!config) return res.apiError(404, "config.not_found");
+
+    const nextType = type !== undefined ? type : config.type;
+    if (!allowedTypes.includes(nextType)) return res.apiError(400, "config.invalid_type");
+
+    const nextPublic = isPublic !== undefined ? Boolean(isPublic) : config.public;
+    assertPublicAllowed(key, nextPublic);
+
+    // Giao diện admin nhận về giá trị bí mật đã bị che (""), nên nếu người dùng không
+    // nhập gì mới thì phải giữ nguyên bí mật cũ thay vì ghi đè bằng chuỗi rỗng.
+    const keepExistingSecret = configService.isSensitiveKey(key) && value === "";
+
+    if ((value !== undefined || type !== undefined) && !keepExistingSecret) {
+      config.value = configService.normalizeValue(value !== undefined ? value : config.value, nextType);
+      config.type = nextType;
+    } else if (type !== undefined) {
+      config.type = nextType;
     }
 
+    if (description !== undefined) config.description = String(description).slice(0, 500);
+    if (isPublic !== undefined) config.public = nextPublic;
+
+    await config.save();
+    await configService.refresh();
+
+    await audit.record(req, {
+      action: "config.update",
+      resource: "config",
+      target: config.key,
+      metadata: { type: config.type, public: config.public }
+    });
+
+    return res.apiSuccess(configService.maskConfig(config.toObject()));
+  } catch (error) {
+    next(error);
   }
-);
+});
 
+// DELETE /api/admin/configs/:key — xoá cấu hình.
+router.delete("/:key", async (req, res, next) => {
+  try {
+    const key = readKeyParam(req);
+    const result = await Config.deleteOne({ key });
+    if (result.deletedCount === 0) return res.apiError(404, "config.not_found");
 
-// ========================================
-// GET ONE CONFIG
-// ========================================
+    await configService.refresh();
+    await audit.record(req, { action: "config.delete", resource: "config", target: key });
 
-router.get(
-  "/:key",
-  authMiddleware,
-  adminMiddleware,
-  async (req, res, next) => {
-
-    try {
-
-      const config =
-        await Config.findOne({
-          key: req.params.key
-        }).lean();
-
-
-      if (!config) {
-
-        return res.apiError(
-          404,
-          "config.not_found"
-        );
-
-      }
-
-
-      return res.apiSuccess(
-        config
-      );
-
-    } catch (error) {
-
-      next(error);
-
-    }
-
+    return res.apiSuccess(null, 200);
+  } catch (error) {
+    next(error);
   }
-);
-
-
-// ========================================
-// CREATE CONFIG
-// ========================================
-
-router.post(
-  "/",
-  authMiddleware,
-  adminMiddleware,
-  async (req, res, next) => {
-
-    try {
-
-      const {
-        key,
-        value,
-        type = "string",
-        description = "",
-        public: isPublic = false
-      } = req.body;
-
-
-      if (!key) {
-
-        return res.apiError(
-          400,
-          "config.key_required"
-        );
-
-      }
-
-
-      if (
-        !allowedTypes.includes(type)
-      ) {
-
-        return res.apiError(
-          400,
-          "config.invalid_type"
-        );
-
-      }
-
-
-      const exists =
-        await Config.findOne({
-          key
-        });
-
-
-      if (exists) {
-
-        return res.apiError(
-          409,
-          "config.already_exists"
-        );
-
-      }
-
-
-      const config =
-        await configService.set(
-          key,
-          value,
-          type,
-          description,
-          isPublic
-        );
-
-
-      await audit.record(req, { action: "config.create", resource: "config", target: config.key, metadata: { type: config.type, public: config.public } });
-
-      return res.apiSuccess(
-        config,
-        201
-      );
-
-    } catch (error) {
-
-      next(error);
-
-    }
-
-  }
-);
-
-
-// ========================================
-// UPDATE CONFIG
-// ========================================
-
-router.put(
-  "/:key",
-  authMiddleware,
-  adminMiddleware,
-  async (req, res, next) => {
-
-    try {
-
-      const {
-        value,
-        type,
-        description,
-        public: isPublic
-      } = req.body;
-
-
-      const config =
-        await Config.findOne({
-          key: req.params.key
-        });
-
-
-      if (!config) {
-
-        return res.apiError(
-          404,
-          "config.not_found"
-        );
-
-      }
-
-
-      const nextType =
-        type !== undefined
-          ? type
-          : config.type;
-
-      if (!allowedTypes.includes(nextType)) {
-        return res.apiError(400, "config.invalid_type");
-      }
-
-      if (value !== undefined || type !== undefined) {
-        config.value = configService.normalizeValue(
-          value !== undefined ? value : config.value,
-          nextType
-        );
-        config.type = nextType;
-      }
-
-      if (description !== undefined) {
-        config.description =
-          description;
-      }
-
-      if (isPublic !== undefined) {
-        config.public =
-          Boolean(isPublic);
-      }
-
-
-      await config.save();
-
-
-      await configService.refresh();
-      await audit.record(req, { action: "config.update", resource: "config", target: config.key, metadata: { type: config.type, public: config.public } });
-
-
-      return res.apiSuccess(
-        config
-      );
-
-    } catch (error) {
-
-      next(error);
-
-    }
-
-  }
-);
-
-
-// ========================================
-// DELETE CONFIG
-// ========================================
-
-router.delete(
-  "/:key",
-  authMiddleware,
-  adminMiddleware,
-  async (req, res, next) => {
-
-    try {
-
-      const result =
-        await Config.deleteOne({
-          key: req.params.key
-        });
-
-
-      if (
-        result.deletedCount === 0
-      ) {
-
-        return res.apiError(
-          404,
-          "config.not_found"
-        );
-
-      }
-
-
-      await configService.refresh();
-      await audit.record(req, { action: "config.delete", resource: "config", target: req.params.key });
-
-
-      return res.apiSuccess(
-        null,
-        200
-      );
-
-    } catch (error) {
-
-      next(error);
-
-    }
-
-  }
-);
-
+});
 
 module.exports = router;

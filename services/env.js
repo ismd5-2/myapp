@@ -1,8 +1,20 @@
+/**
+ * Kiểm tra biến môi trường bắt buộc NGAY khi khởi động (fail-fast).
+ *
+ * Mục tiêu: thà không boot còn hơn boot thành công rồi sập giữa chừng vì thiếu cấu hình
+ * (ví dụ thiếu TOTP_ENCRYPTION_KEY thì mọi thao tác 2FA sẽ 500 tại runtime).
+ */
 const crypto = require("crypto");
 
+/** Secret bị coi là yếu nếu quá ngắn hoặc còn dùng giá trị mẫu trong .env.example. */
 function isWeakSecret(value) {
   if (!value || value.length < 32) return true;
   return /replace|change|secret|password/i.test(value);
+}
+
+/** Khoá mã hoá TOTP phải là đúng 32 byte dạng hex (yêu cầu của AES-256-GCM). */
+function isValidTotpKey(value) {
+  return /^[a-f0-9]{64}$/i.test(String(value || "").trim());
 }
 
 function validate() {
@@ -11,6 +23,11 @@ function validate() {
   if (!String(process.env.APP_NAME || "").trim()) errors.push("APP_NAME is required");
   if (!String(process.env.APP_URL || "").trim()) errors.push("APP_URL is required");
   if (isWeakSecret(process.env.JWT_SECRET)) errors.push("JWT_SECRET must be at least 32 characters and must not use a placeholder value");
+  // services/secretCrypto.js ném lỗi khi khoá sai định dạng; bắt sớm tại đây để
+  // lỗi cấu hình không biến thành lỗi 500 lúc người dùng bật 2FA.
+  if (!isValidTotpKey(process.env.TOTP_ENCRYPTION_KEY)) {
+    errors.push("TOTP_ENCRYPTION_KEY must be exactly 64 hexadecimal characters (32 bytes)");
+  }
   if (errors.length) {
     const error = new Error(`Invalid environment configuration: ${errors.join("; ")}`);
     error.code = "ENV_INVALID";
@@ -18,8 +35,9 @@ function validate() {
   }
 }
 
+/** Tiện ích sinh secret ngẫu nhiên đủ mạnh (dùng cho tài liệu/hướng dẫn cài đặt). */
 function generateSecret(bytes = 48) {
   return crypto.randomBytes(bytes).toString("base64url");
 }
 
-module.exports = { validate, generateSecret };
+module.exports = { validate, generateSecret, isWeakSecret, isValidTotpKey };

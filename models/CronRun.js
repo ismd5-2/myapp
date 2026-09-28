@@ -1,3 +1,6 @@
+/**
+ * Lịch sử từng lần chạy của một cron job (trạng thái, thời lượng, lỗi).
+ */
 const mongoose = require("mongoose");
 
 const cronRunSchema = new mongoose.Schema({

@@ -1,4 +1,7 @@
 "use strict";
+/**
+ * Đăng ký service worker cho PWA và xử lý lời nhắc cài đặt ứng dụng.
+ */
 (() => {
   if (!window.isSecureContext) return;
   if ("serviceWorker" in navigator) {

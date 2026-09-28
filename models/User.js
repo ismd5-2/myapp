@@ -1,3 +1,9 @@
+/**
+ * Người dùng hệ thống.
+ * Các field bí mật (passwordHash, secret 2FA, mã khôi phục, activeSessionId) đều đặt
+ * `select: false` để không vô tình lọt ra ngoài, và được xoá thêm một lần nữa trong
+ * transform toJSON cũng như trong services/user.js#createSafeUser.
+ */
 const mongoose = require("mongoose");
 
 const userSchema = new mongoose.Schema(
@@ -15,8 +21,7 @@ const userSchema = new mongoose.Schema(
       minlength: 3,
       maxlength: 100,
       sparse: true,
-      unique: true,
-      index: true
+      unique: true
     },
     email: {
       type: String,
@@ -24,8 +29,7 @@ const userSchema = new mongoose.Schema(
       unique: true,
       lowercase: true,
       trim: true,
-      maxlength: 200,
-      index: true
+      maxlength: 200
     },
     passwordHash: {
       type: String,

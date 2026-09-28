@@ -1,3 +1,6 @@
+/**
+ * Đăng ký Web Push, gắn với một phiên đăng nhập cụ thể; hết hạn cùng phiên đó.
+ */
 const mongoose = require("mongoose");
 const schema = new mongoose.Schema({
   user: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },

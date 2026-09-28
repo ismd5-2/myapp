@@ -1,3 +1,7 @@
+/**
+ * Cấu hình động dạng key-value. `public: true` nghĩa là được phát ra qua
+ * GET /api/system/config cho cả khách chưa đăng nhập (xem services/config.js).
+ */
 const mongoose = require("mongoose");
 
 const configSchema = new mongoose.Schema(

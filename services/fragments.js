@@ -1,3 +1,6 @@
+/**
+ * Registry các mảnh giao diện (section/modal) được phép nạp động qua AJAX.
+ */
 const AppError = require("./appError");
 const view = require("./view");
 

@@ -1,5 +1,7 @@
 "use strict";
-
+/**
+ * Script riêng của trang chủ.
+ */
 (() => {
   const root = document.querySelector(".portfolio-home");
   if (!root || root.dataset.initialized === "1") return;

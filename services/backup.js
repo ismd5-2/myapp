@@ -1,3 +1,7 @@
+/**
+ * Sao lưu và phục hồi: xuất toàn bộ collection ra NDJSON + nén mã nguồn.
+ * Trước khi phục hồi luôn tạo một checkpoint để có đường lùi.
+ */
 const fs = require("fs/promises");
 const path = require("path");
 const { spawn } = require("child_process");

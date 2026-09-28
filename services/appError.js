@@ -1,3 +1,6 @@
+/**
+ * Lỗi nghiệp vụ có kèm HTTP status + khoá i18n, để errorHandler dịch và trả về đúng dạng.
+ */
 class AppError extends Error {
   constructor(statusCode = 500, i18nKey = "errors.internal", vars = {}, options = {}) {
     super(i18nKey);

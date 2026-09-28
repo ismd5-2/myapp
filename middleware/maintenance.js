@@ -1,3 +1,8 @@
+/**
+ * Chế độ bảo trì: chặn truy cập khi cấu hình `maintenance` được bật.
+ * Admin (hoặc người đi qua "admin lane" - xem services/maintenancePolicy.js) vẫn vào được
+ * để đăng nhập và tắt bảo trì. Health check luôn được bỏ qua.
+ */
 const policy = require("../services/maintenancePolicy");
 
 module.exports = (req, res, next) => {

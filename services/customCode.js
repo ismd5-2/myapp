@@ -1,3 +1,7 @@
+/**
+ * CSS/JS tuỳ chỉnh do admin nhập: định dạng bằng Prettier, giới hạn dung lượng
+ * và ghi ra file tĩnh kèm số phiên bản để bust cache.
+ */
 const fs = require("fs/promises");
 const path = require("path");
 const prettier = require("prettier");

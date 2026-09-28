@@ -1,3 +1,6 @@
+/**
+ * Thiết lập website (tên, logo, theme, ngôn ngữ, bảo trì, thông báo chung).
+ */
 const fs = require("fs/promises");
 const path = require("path");
 const config = require("./config");

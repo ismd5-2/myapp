@@ -1,3 +1,6 @@
+/**
+ * Bot Telegram: gọi Bot API và xử lý các lệnh cơ bản từ webhook.
+ */
 const config = require("./config");
 const i18n = require("./i18n");
 function token() { return config.get("telegram_bot_token", process.env.TELEGRAM_BOT_TOKEN); }

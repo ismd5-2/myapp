@@ -1,3 +1,6 @@
+/**
+ * Đa ngôn ngữ: nạp file locale, chuẩn hoá mã ngôn ngữ và dịch chuỗi có tham số.
+ */
 const fs = require("fs");
 const path = require("path");
 const logger = require("./logger");

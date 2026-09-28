@@ -1,3 +1,7 @@
+/**
+ * Router thông báo của người dùng đang đăng nhập: /api/notifications/*
+ * Gồm hộp thư trong ứng dụng và quản lý đăng ký Web Push theo từng phiên.
+ */
 const express = require("express");
 const middleware = require("../middleware");
 const notifications = require("../services/notification");

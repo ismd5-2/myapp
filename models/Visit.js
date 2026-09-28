@@ -1,3 +1,6 @@
+/**
+ * Một lượt xem trang (dữ liệu thô của hệ thống analytics).
+ */
 const mongoose = require("mongoose");
 
 const clientSchema = new mongoose.Schema({

@@ -1,3 +1,7 @@
+/**
+ * Router hệ thống công khai: /api/system/*
+ * health/ready cho load balancer, csrf-token cho frontend, config public và đổi ngôn ngữ.
+ */
 const express = require("express");
 const configService = require("../services/config");
 const i18n = require("../services/i18n");

@@ -1,4 +1,8 @@
 "use strict";
+/**
+ * Chuông thông báo trên thanh điều hướng: nạp hộp thư, đánh dấu đã đọc,
+ * nhận thông báo realtime và quản lý đăng ký Web Push của trình duyệt.
+ */
 (() => {
   const root = document.querySelector("[data-notification-center]");
   if (!root || root.dataset.ready || !window.App) return;

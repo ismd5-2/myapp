@@ -1,3 +1,6 @@
+/**
+ * Theo dõi trạng thái online/hoạt động của người dùng đã đăng nhập.
+ */
 const User = require("../models/User");
 const analytics = require("./analytics");
 const logger = require("./logger");
