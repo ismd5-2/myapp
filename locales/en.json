@@ -233,7 +233,7 @@
   },
   "email_service": {
     "smtp_not_configured": "SMTP is not configured",
-    "invalid_from": "From must be a full email address, such as noreply@quangit.pro"
+    "invalid_from": "From must be a full email address, such as noreply@example.com"
   },
   "nav": {
     "profile": "Profile",
