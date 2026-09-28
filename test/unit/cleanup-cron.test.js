@@ -1,0 +1,50 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const cleanup = require("../../services/cleanup");
+
+const root = path.resolve(__dirname, "../..");
+const read = file => fs.readFileSync(path.join(root, file), "utf8");
+
+test("cleanup retention is bounded", () => {
+  assert.equal(cleanup.retentionDays(1), 1);
+  assert.equal(cleanup.retentionDays(3650), 3650);
+  assert.equal(cleanup.retentionDays(0), 30);
+  assert.equal(cleanup.retentionDays(3651), 30);
+});
+
+test("cleanup tasks are native Cron jobs with seeded defaults", () => {
+  const job = read("models/CronJob.js");
+  const run = read("models/CronRun.js");
+  const service = read("services/cron.js");
+  const router = read("routers/admin.js");
+  const frontend = read("public/js/admin.js");
+
+  for (const task of ["backup_cleanup", "audit_cleanup", "analytics_cleanup"]) {
+    assert.match(job, new RegExp(task));
+    assert.match(run, new RegExp(task));
+    assert.match(service, new RegExp(task));
+    assert.match(router, new RegExp(task));
+    assert.match(frontend, new RegExp(task));
+  }
+  assert.match(service, /Cleanup old backups/);
+  assert.match(service, /Cleanup audit logs/);
+  assert.match(service, /Cleanup analytics logs/);
+  assert.match(router, /retentionDays/);
+  assert.match(frontend, /cleanupDays/);
+});
+
+test("backup admin surface supports archive download and deletion", () => {
+  const backup = read("services/backup.js");
+  const router = read("routers/admin.js");
+  const frontend = read("public/js/admin.js");
+
+  assert.match(backup, /async function archive/);
+  assert.match(backup, /async function removeOlderThan/);
+  assert.match(backup, /async function remove\(/);
+  assert.match(router, /\/backups\/:id\/download/);
+  assert.match(router, /router\.delete\("\/backups\/:id"/);
+  assert.match(frontend, /Tải xuống|Download/);
+  assert.match(frontend, /method: "DELETE"/);
+});
