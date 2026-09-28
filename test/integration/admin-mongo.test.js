@@ -531,6 +531,23 @@ test(
       const storedLogs = await fetch(base + "/api/admin/system/logs", { headers: authorized });
       const foundLog = (await storedLogs.json()).data.find(item => item.requestId === "ci-request");
       assert.match(foundLog.error.stack, /CI stack trace/);
+
+      const newerSystemLog = await SystemLog.create({
+        time: new Date(),
+        level: "warn",
+        message: "ci.incremental_log",
+        requestId: "ci-request-new",
+        details: { marker: "new-only" }
+      });
+      const incrementalLogs = await fetch(
+        base + "/api/admin/system/logs?after=" + encodeURIComponent(String(storedError._id)) + "&limit=100",
+        { headers: authorized }
+      );
+      assert.equal(incrementalLogs.status, 200);
+      const incrementalItems = (await incrementalLogs.json()).data;
+      assert.equal(incrementalItems.some(item => String(item._id) === String(newerSystemLog._id)), true);
+      assert.equal(incrementalItems.some(item => String(item._id) === String(storedError._id)), false);
+
       const old = new Date(Date.now() - 100 * 86400000);
       await EmailLog.collection.updateMany({}, { $set: { createdAt: old } });
       await SystemLog.updateOne({ _id: storedError._id }, { $set: { time: old } });
@@ -760,10 +777,11 @@ test(
           name: "CI webhook",
           task: "http",
           enabled: false,
-          schedule: { type: "weekly", weekdays: [1], time: "08:30", timezone: "Asia/Ho_Chi_Minh" },
+          schedule: { type: "interval", intervalSeconds: 5 },
           request: {
-            url: "https://example.com/health",
+            url: "http://example.com/health",
             method: "POST",
+            timeoutSeconds: 300,
             body: "{}",
             headers: { "Content-Type": "application/json" },
             saveResponse: true
@@ -773,6 +791,9 @@ test(
       assert.equal(cronCreated.status, 201);
       const cronCreatedData = (await cronCreated.json()).data;
       assert.equal(cronCreatedData.request.saveResponse, true);
+      assert.equal(cronCreatedData.request.timeoutSeconds, 300);
+      assert.equal(cronCreatedData.request.url, "http://example.com/health");
+      assert.equal(cronCreatedData.schedule.intervalSeconds, 5);
       const cronId = cronCreatedData._id;
       await CronRun.create({
         job: cronId,
