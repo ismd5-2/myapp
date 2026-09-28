@@ -222,6 +222,30 @@ test("Mongo-backed admin login, CSRF, config CRUD and logout", { skip: !isolated
     uploadedSiteLogoFile = path.join(__dirname, "../..", "public", siteLogoPath.replace(/^\//, ""));
     assert.equal((await fetch(base + siteLogoPath)).status, 200);
 
+    const smtpSaved = await fetch(base + "/api/admin/smtp", {
+      method: "PUT", headers: authorized,
+      body: JSON.stringify({
+        host: "smtp.example.invalid",
+        port: 465,
+        username: "ci-mailer",
+        password: "ci-mail-password",
+        secure: true,
+        from: "CI <noreply@example.invalid>"
+      })
+    });
+    assert.equal(smtpSaved.status, 200);
+    const smtpSavedData = (await smtpSaved.json()).data;
+    assert.equal(smtpSavedData.host, "smtp.example.invalid");
+    assert.equal(smtpSavedData.port, 465);
+    assert.equal(smtpSavedData.secure, true);
+
+    const smtpRead = await fetch(base + "/api/admin/smtp", { headers: authorized });
+    assert.equal(smtpRead.status, 200);
+    const smtpReadData = (await smtpRead.json()).data;
+    assert.equal(smtpReadData.username, "ci-mailer");
+    assert.equal(smtpReadData.password, "ci-mail-password");
+    assert.equal(smtpReadData.from, "CI <noreply@example.invalid>");
+
     const profilePage = await fetch(base + "/profile?tab=security", { headers: authorized });
     assert.equal(profilePage.status, 200);
     const profileHtml = await profilePage.text();
