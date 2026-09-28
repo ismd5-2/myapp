@@ -19,6 +19,14 @@ function adminChannel() {
   return "private-admins";
 }
 
+function notifyReplaced(socket) {
+  socket.leave(userChannel(socket.data.userId));
+  socket.leave(adminChannel());
+  socket.emit("auth:session-replaced");
+  // Give the event packet time to reach the browser before closing its transport.
+  setTimeout(() => socket.disconnect(true), 500).unref();
+}
+
 function broadcastOnline() {
   if (!io) return;
   io.to(adminChannel()).emit("analytics:online", analytics.onlineSnapshot());
@@ -64,8 +72,7 @@ function init(server) {
 
     io.on("connection", socket => {
       if (socket.data.sessionInvalid) {
-        socket.emit("auth:session-replaced");
-        socket.disconnect(true);
+        notifyReplaced(socket);
         return;
       }
       const isAdmin = socket.data.role === "admin";
@@ -185,8 +192,7 @@ function invalidateUserSessions(userId, keepSessionId = null) {
   for (const socket of io.sockets.sockets.values()) {
     if (socket.data.userId !== String(userId) ||
         (keepSessionId && socket.data.authSessionId === String(keepSessionId))) continue;
-    socket.emit("auth:session-replaced");
-    socket.disconnect(true);
+    notifyReplaced(socket);
   }
 }
 
