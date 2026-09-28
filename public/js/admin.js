@@ -1413,7 +1413,12 @@
       url.type = "url";
       url.placeholder = "https://example.com/endpoint";
       url.maxLength = 2048;
-      control(urlCol, "URL (HTTPS)", url, label("Chỉ hỗ trợ HTTPS công khai", "Public HTTPS addresses only"));
+      control(
+        urlCol,
+        "URL (HTTP/HTTPS)",
+        url,
+        label("Hỗ trợ HTTP và HTTPS tới địa chỉ công khai", "Supports public HTTP and HTTPS destinations")
+      );
       const advanced = document.createElement("details");
       advanced.className = "mt-3";
       advanced.append(
@@ -1431,7 +1436,7 @@
       advancedGrid.append(timeoutCol, redirectCol);
       const timeout = input(10, "number");
       timeout.min = "1";
-      timeout.max = "30";
+      timeout.max = "300";
       control(timeoutCol, label("Giới hạn (giây)", "Timeout (seconds)"), timeout);
       const redirect = input(false, "checkbox");
       redirect.className = "form-check-input";
@@ -1450,8 +1455,8 @@
         node(
           "span",
           label(
-            "Lưu phản hồi vào lịch sử (tối đa 16 KB; có thể chứa dữ liệu nhạy cảm)",
-            "Save response in history (up to 16 KB; may contain sensitive data)"
+            "Lưu phản hồi vào lịch sử (tối đa 1 MB; có thể chứa dữ liệu nhạy cảm)",
+            "Save response in history (up to 1 MB; may contain sensitive data)"
           ),
           "form-check-label"
         )
@@ -1540,10 +1545,11 @@
       const timeWrap = scheduleCol("col-md-4");
       control(timeWrap, label("Giờ chạy", "Run at"), dailyTime);
       const interval = input(60, "number");
-      interval.min = "1";
-      interval.max = "525600";
+      interval.min = "5";
+      interval.max = "31536000";
+      interval.step = "1";
       const intervalWrap = scheduleCol("col-md-4 d-none");
-      control(intervalWrap, label("Mỗi (phút)", "Every (minutes)"), interval);
+      control(intervalWrap, label("Mỗi (giây)", "Every (seconds)"), interval);
       const weekdaysWrap = scheduleCol("col-12 d-none");
       weekdaysWrap.append(node("div", label("Ngày trong tuần", "Days of week"), "form-label fw-semibold"));
       const weekdays = [
@@ -1621,7 +1627,7 @@
           type: scheduleType.value,
           timezone: timezone.value,
           time: dailyTime.value || "03:00",
-          intervalMinutes: Number(interval.value),
+          intervalSeconds: Number(interval.value),
           weekdays: weekdays.flatMap((el, i) => (el.checked ? [i] : [])),
           monthDays: monthDays.flatMap((el, i) => (el.checked ? [i + 1] : [])),
           expiresAt: expiry.value ? new Date(expiry.value).toISOString() : null
@@ -1688,7 +1694,10 @@
         }
         timezone.value = job.schedule?.timezone || "UTC";
         dailyTime.value = job.schedule?.time || "03:00";
-        interval.value = job.schedule?.intervalMinutes || 60;
+        interval.value = String(
+          job.schedule?.intervalSeconds ??
+            Math.max(5, Math.round(Number(job.schedule?.intervalMinutes || 1) * 60))
+        );
         const expiryDate = job.schedule?.expiresAt ? new Date(job.schedule.expiresAt) : null;
         expiry.value =
           expiryDate && !Number.isNaN(expiryDate.getTime())
@@ -1857,7 +1866,7 @@
         const info = node("div");
         const taskLabel =
           job.task === "http"
-            ? "HTTPS · " + (job.request?.method || "GET")
+            ? "HTTP(S) · " + (job.request?.method || "GET")
             : job.task === "tmproxy"
               ? label("Làm mới TMProxy", "TMProxy refresh")
               : job.task === "backup_cleanup"
@@ -1881,7 +1890,13 @@
         cell(row, info);
         const scheduleName =
           {
-            interval: label("Mỗi", "Every") + " " + job.schedule?.intervalMinutes + " " + label("phút", "min"),
+            interval:
+              label("Mỗi", "Every") +
+              " " +
+              (job.schedule?.intervalSeconds ??
+                Math.max(5, Math.round(Number(job.schedule?.intervalMinutes || 1) * 60))) +
+              " " +
+              label("giây", "sec"),
             daily: label("Hằng ngày", "Daily"),
             weekly: label("Hằng tuần", "Weekly"),
             monthly: label("Hằng tháng", "Monthly")
