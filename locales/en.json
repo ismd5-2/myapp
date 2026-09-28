@@ -227,7 +227,8 @@
     "custom_code_too_large": "Custom code exceeds 256 KB.",
     "custom_code_invalid": "Custom code has invalid syntax and cannot be formatted.",
     "analytics": "Analytics",
-    "notifications": "Notifications"
+    "notifications": "Notifications",
+    "addons": "Addon"
   },
   "email_messages": {
     "verify_subject": "Verify your {{appName}} email",
@@ -400,5 +401,21 @@
   },
   "pwa": {
     "install": "Install app"
+  },
+  "addons": {
+    "catalog": "My addons",
+    "invalid_package": "Invalid or incompatible addon package.",
+    "invalid_settings": "Invalid addon settings.",
+    "invalid_id": "Invalid addon ID.",
+    "busy": "Addon is busy. Please retry.",
+    "timeout": "Addon execution timed out.",
+    "not_found": "Addon unavailable or access denied.",
+    "backup_too_large": "Addon exceeds the automatic backup limit; an operational backup is required.",
+    "trust_required": "Preview and explicitly trust this exact addon package first.",
+    "newer_required": "Update requires a newer version. Use rollback to downgrade.",
+    "no_previous": "No previous version is available.",
+    "confirm_required": "Enter the exact addon ID to confirm uninstall.",
+    "disable_first": "Disable the addon before uninstalling.",
+    "execution_failed": "Addon execution failed. Administrators can inspect System logs."
   }
 }

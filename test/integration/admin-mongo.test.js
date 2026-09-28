@@ -1149,6 +1149,8 @@ test(
         "a previous token cannot regain access"
       );
 
+      await require("../helpers/addons-regressions")({ base, authorized: secondHeaders, actor: admin._id });
+
       const logout = await fetch(base + "/api/auth/logout", { method: "POST", headers: secondHeaders });
       assert.equal(logout.status, 200);
       const denied = await fetch(base + "/api/admin", { headers: secondHeaders });

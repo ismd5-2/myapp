@@ -1,0 +1,197 @@
+/** Read a bounded ZIP in memory. Nothing is executed or extracted during inspection. */
+const yauzl = require("yauzl");
+const semver = require("semver");
+const crypto = require("crypto");
+const AppError = require("../appError");
+const coreVersion = require("../../package.json").version;
+const MAX_ZIP = 2 * 1024 * 1024;
+const MAX_EXPANDED = 4 * 1024 * 1024;
+const PERMISSIONS = ["storage:own", "storage:shared", "notifications:own"];
+const fail = () => new AppError(400, "addons.invalid_package");
+function slug(value) {
+  return typeof value === "string" && /^[a-z][a-z0-9-]{2,49}$/.test(value);
+}
+function key(value) {
+  return (
+    typeof value === "string" &&
+    /^[a-zA-Z][a-zA-Z0-9_]{0,49}$/.test(value) &&
+    !["constructor", "prototype", "__proto__"].includes(value)
+  );
+}
+function filePath(value) {
+  return (
+    typeof value === "string" &&
+    value.length < 180 &&
+    /^[a-zA-Z0-9_./-]+$/.test(value) &&
+    !value.startsWith("/") &&
+    value.split("/").every(part => part && part !== "." && part !== ".." && part !== "node_modules")
+  );
+}
+function manifest(input) {
+  if (
+    !input ||
+    typeof input !== "object" ||
+    Array.isArray(input) ||
+    input.apiVersion !== 1 ||
+    !slug(input.id) ||
+    !semver.valid(input.version) ||
+    !semver.validRange(input.core) ||
+    !semver.satisfies(coreVersion, input.core) ||
+    typeof input.name !== "string" ||
+    !input.name.trim() ||
+    input.name.length > 100 ||
+    !filePath(input.entry) ||
+    !input.entry.endsWith(".js") ||
+    !filePath(input.ui) ||
+    !input.ui.endsWith(".js") ||
+    !["user", "admin"].includes(input.access) ||
+    !Array.isArray(input.permissions) ||
+    input.permissions.length > 3 ||
+    input.permissions.some(value => !PERMISSIONS.includes(value)) ||
+    new Set(input.permissions).size !== input.permissions.length
+  )
+    throw fail();
+  const fields = input.settings || [];
+  if (!Array.isArray(fields) || fields.length > 20) throw fail();
+  const names = new Set();
+  const settings = fields.map(field => {
+    if (
+      !field ||
+      !key(field.key) ||
+      names.has(field.key) ||
+      !["string", "boolean", "number"].includes(field.type) ||
+      typeof field.label !== "string" ||
+      !field.label ||
+      field.label.length > 100
+    )
+      throw fail();
+    names.add(field.key);
+    const clean = { key: field.key, type: field.type, label: field.label, default: field.default };
+    validateSetting(clean, field.default);
+    return clean;
+  });
+  return {
+    apiVersion: 1,
+    id: input.id,
+    name: input.name.trim(),
+    version: input.version,
+    core: input.core,
+    description: String(input.description || "").slice(0, 1000),
+    entry: input.entry,
+    ui: input.ui,
+    access: input.access,
+    permissions: input.permissions,
+    settings
+  };
+}
+function validateSetting(field, value) {
+  if (
+    typeof value !== field.type ||
+    (field.type === "string" && value.length > 2000) ||
+    (field.type === "number" && !Number.isFinite(value))
+  )
+    throw new AppError(400, "addons.invalid_settings");
+  return value;
+}
+function settings(definition, input = {}) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) throw new AppError(400, "addons.invalid_settings");
+  if (Object.keys(input).some(name => !definition.settings.some(field => field.key === name)))
+    throw new AppError(400, "addons.invalid_settings");
+  return Object.fromEntries(
+    definition.settings.map(field => [
+      field.key,
+      validateSetting(field, Object.hasOwn(input, field.key) ? input[field.key] : field.default)
+    ])
+  );
+}
+function decode(base64) {
+  if (
+    typeof base64 !== "string" ||
+    base64.length > Math.ceil(MAX_ZIP / 3) * 4 ||
+    !/^[A-Za-z0-9+/]+={0,2}$/.test(base64)
+  )
+    throw fail();
+  const data = Buffer.from(base64, "base64");
+  if (!data.length || data.length > MAX_ZIP || data.toString("base64") !== base64) throw fail();
+  return data;
+}
+async function inspect(buffer) {
+  if (!Buffer.isBuffer(buffer) || buffer.length > MAX_ZIP || !buffer.length) throw fail();
+  const files = new Map(),
+    names = new Set();
+  let total = 0,
+    count = 0;
+  await new Promise((resolve, reject) => {
+    yauzl.fromBuffer(buffer, { lazyEntries: true, strictFileNames: true, validateEntrySizes: true }, (error, zip) => {
+      if (error) return reject(fail());
+      let ended = false;
+      const rejectZip = () => {
+        if (ended) return;
+        ended = true;
+        zip.close();
+        reject(fail());
+      };
+      zip.on("error", rejectZip);
+      zip.on("end", () => {
+        if (!ended) {
+          ended = true;
+          resolve();
+        }
+      });
+      zip.on("entry", entry => {
+        const name = entry.fileName;
+        const mode = (entry.externalFileAttributes >>> 16) & 0xf000;
+        if (++count > 100 || entry.isEncrypted() || mode === 0xa000 || (mode && mode !== 0x8000 && mode !== 0x4000))
+          return rejectZip();
+        if (name.endsWith("/")) {
+          if (!filePath(name.slice(0, -1))) return rejectZip();
+          zip.readEntry();
+          return;
+        }
+        if (
+          !filePath(name) ||
+          names.has(name.toLowerCase()) ||
+          !/\.(js|json|css|md|txt)$/.test(name) ||
+          entry.uncompressedSize > 1024 * 1024 ||
+          total + entry.uncompressedSize > MAX_EXPANDED
+        )
+          return rejectZip();
+        names.add(name.toLowerCase());
+        total += entry.uncompressedSize;
+        zip.openReadStream(entry, (err, stream) => {
+          if (err) return rejectZip();
+          const chunks = [];
+          let bytes = 0;
+          stream.on("error", rejectZip);
+          stream.on("data", chunk => {
+            bytes += chunk.length;
+            if (bytes > entry.uncompressedSize || bytes > 1024 * 1024) {
+              stream.destroy();
+              rejectZip();
+            } else chunks.push(chunk);
+          });
+          stream.on("end", () => {
+            if (ended) return;
+            files.set(name, Buffer.concat(chunks));
+            zip.readEntry();
+          });
+        });
+      });
+      zip.readEntry();
+    });
+  });
+  let definition;
+  try {
+    definition = manifest(JSON.parse(files.get("addon.json")?.toString("utf8") || ""));
+  } catch (error) {
+    throw error.i18nKey ? error : fail();
+  }
+  if (!files.has(definition.entry) || !files.has(definition.ui) || files.has("package.json")) throw fail();
+  return {
+    manifest: definition,
+    files,
+    digest: crypto.createHash("sha256").update(buffer).digest("hex"),
+    bytes: buffer.length
+  };
+}
+module.exports = { MAX_ZIP, PERMISSIONS, slug, key, filePath, manifest, settings, decode, inspect };

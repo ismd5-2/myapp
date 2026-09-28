@@ -3404,6 +3404,7 @@
     }
 
     const views = {
+      addons: () => window.renderAddonManager(panel, vi),
       notifications,
       analytics: analyticsDashboard,
       users,

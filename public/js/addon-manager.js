@@ -1,0 +1,311 @@
+/** Admin addon manager. Each mount owns its DOM; no polling or global listeners survive tab changes. */
+(() => {
+  window.renderAddonManager = async (panel, vi) => {
+    const host = document.createElement("div");
+    panel.replaceChildren(host);
+    const text = (vn, en) => (vi ? vn : en);
+    const node = (tag, content = "", classes = "") => {
+      const element = document.createElement(tag);
+      element.textContent = content;
+      element.className = classes;
+      return element;
+    };
+    const request = async (url, body) =>
+      (await App.request("/api/admin/addons" + url, body === undefined ? {} : { method: "POST", body })).data;
+    const notice = node("div", "", "alert d-none");
+    notice.setAttribute("role", "status");
+    const show = (message, error = false) => {
+      notice.textContent = message;
+      notice.className = "alert " + (error ? "alert-danger" : "alert-success");
+    };
+    const button = (label, action, style = "light-primary") => {
+      const btn = node("button", label, "btn btn-sm btn-" + style);
+      btn.type = "button";
+      btn.addEventListener("click", async () => {
+        btn.disabled = true;
+        try {
+          await action();
+        } catch (error) {
+          show(error.message, true);
+        } finally {
+          btn.disabled = false;
+        }
+      });
+      return btn;
+    };
+    host.append(node("h2", text("Quản lý addon", "Addon manager"), "mb-4"), notice);
+    host.append(
+      node(
+        "p",
+        text(
+          "Chỉ cài mã từ nguồn bạn tin cậy. Addon có mã server và JavaScript giao diện; quyền khai báo không phải sandbox.",
+          "Install trusted code only. Addons include server and browser JavaScript; declared permissions are not a sandbox."
+        ),
+        "text-gray-700"
+      )
+    );
+    const links = node("div", "", "d-flex flex-wrap gap-3 mb-5");
+    for (const [label, url] of [
+      [text("Tải addon mẫu: Ghi chú", "Download example: Notes"), "/api/admin/addons/example.zip"],
+      [text("Mở danh sách addon", "Open addons"), "/addons"]
+    ]) {
+      const link = node("a", label, "btn btn-sm btn-light-primary disable-smooth");
+      link.href = url;
+      links.append(link);
+    }
+    host.append(links);
+    const installer = node("div", "", "border rounded p-5 mb-6");
+    installer.append(node("h3", text("Cài mới / cập nhật từ ZIP", "Install / update ZIP"), "fs-5"));
+    const file = node("input", "", "form-control form-control-sm mb-3");
+    file.type = "file";
+    file.accept = ".zip,application/zip";
+    file.setAttribute("aria-label", text("Gói addon ZIP, tối đa 2 MiB", "Addon ZIP, up to 2 MiB"));
+    const preview = node("div");
+    installer.append(
+      file,
+      node(
+        "p",
+        text(
+          "Tối đa 2 MiB. Gói mới được cài ở trạng thái tắt; cập nhật sẽ sao lưu trước.",
+          "Up to 2 MiB. New addons start disabled; updates create a backup first."
+        ),
+        "text-muted fs-7"
+      ),
+      preview
+    );
+    host.append(installer);
+    let generation = 0;
+    file.addEventListener("change", async () => {
+      const current = ++generation;
+      preview.replaceChildren();
+      const selected = file.files[0];
+      if (!selected) return;
+      try {
+        if (selected.size > 2 * 1024 * 1024) throw new Error(text("Gói vượt quá 2 MiB.", "Package exceeds 2 MiB."));
+        const archive = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result).split(",")[1]);
+          reader.onerror = reject;
+          reader.readAsDataURL(selected);
+        });
+        const info = await request("/inspect", { archive });
+        if (current !== generation || !host.isConnected) return;
+        preview.append(
+          node("h4", `${info.manifest.name} · ${info.manifest.version}`, "fs-5"),
+          node("p", info.manifest.description),
+          node("p", text("Quyền yêu cầu: ", "Requested permissions: ") + (info.manifest.permissions.join(", ") || "—")),
+          node("p", text("Phiên bản đang cài: ", "Installed version: ") + (info.installedVersion || "—")),
+          node("div", "SHA-256: " + info.digest, "font-monospace fs-8 text-break mb-3")
+        );
+        const label = node("label", "", "form-check mb-4");
+        const trust = node("input", "", "form-check-input");
+        trust.type = "checkbox";
+        label.append(
+          trust,
+          node(
+            "span",
+            text(
+              "Tôi tin cậy tác giả và cho phép chạy mã trong gói này.",
+              "I trust the author and approve running this package."
+            ),
+            "form-check-label"
+          )
+        );
+        preview.append(label);
+        const install = button(
+          text("Cài đặt / cập nhật", "Install / update"),
+          async () => {
+            if (!trust.checked) return;
+            await request("/install", { archive, digest: info.digest, trusted: true });
+            generation++;
+            file.value = "";
+            preview.replaceChildren();
+            show(text("Đã cài đặt. Bạn có thể bật addon bên dưới.", "Installed. You can enable the addon below."));
+            await refresh();
+          },
+          "primary"
+        );
+        install.disabled = true;
+        trust.addEventListener("change", () => {
+          install.disabled = !trust.checked;
+        });
+        preview.append(install);
+      } catch (error) {
+        show(error.message || text("Không đọc được gói ZIP.", "Cannot read ZIP package."), true);
+      }
+    });
+    const list = node("div", "", "d-flex flex-column gap-5");
+    host.append(list);
+    async function refresh() {
+      const items = await request("");
+      if (!host.isConnected) return;
+      list.replaceChildren();
+      if (!items.length)
+        list.append(
+          node(
+            "p",
+            text(
+              "Chưa có addon. Tải gói mẫu phía trên để bắt đầu.",
+              "No addons installed. Download the example above to begin."
+            ),
+            "text-muted"
+          )
+        );
+      for (const item of items) {
+        const card = node("article", "", "border rounded p-5");
+        const heading = node("div", "", "d-flex align-items-center flex-wrap gap-3 mb-3");
+        heading.append(
+          node("h3", `${item.manifest.name} · ${item.manifest.version}`, "fs-5 mb-0"),
+          node(
+            "span",
+            item.enabled ? text("Đang bật", "Enabled") : text("Đang tắt", "Disabled"),
+            "badge badge-light text-gray-800"
+          )
+        );
+        card.append(
+          heading,
+          node("p", item.manifest.description),
+          node("div", item._id + " · " + item.manifest.permissions.join(", "), "text-muted fs-7 mb-3")
+        );
+        if (item.lastError)
+          card.append(
+            node(
+              "p",
+              text(
+                "Lần chạy gần nhất có lỗi. Xem Nhật ký hệ thống, lọc theo mã addon: ",
+                "An execution failed. Check System logs for addon: "
+              ) + item._id,
+              "text-danger"
+            )
+          );
+        const actions = node("div", "", "d-flex flex-wrap gap-2 mb-4");
+        actions.append(
+          button(item.enabled ? text("Tắt", "Disable") : text("Bật", "Enable"), async () => {
+            await request(`/${item._id}/enabled`, { enabled: !item.enabled });
+            await refresh();
+          })
+        );
+        if (item.enabled) {
+          const open = node("a", text("Mở addon", "Open addon"), "btn btn-sm btn-light-primary");
+          open.href = "/addons/" + item._id;
+          actions.append(open);
+        }
+        if (item.history.length)
+          actions.append(
+            button(text("Quay lại bản trước", "Roll back"), async () => {
+              if (
+                !confirm(
+                  text(
+                    "Quay lại mã và cấu hình phiên bản trước? Dữ liệu hiện tại được giữ nguyên.",
+                    "Restore the previous code and settings? Current data will be kept."
+                  )
+                )
+              )
+                return;
+              await request(`/${item._id}/rollback`, {});
+              await refresh();
+            })
+          );
+        if (item.lastBackup) {
+          const link = node("a", text("Tải bản sao lưu", "Download backup"), "btn btn-sm btn-light disable-smooth");
+          link.href = "/api/admin/addons/backups/" + encodeURIComponent(item.lastBackup);
+          actions.append(link);
+        }
+        card.append(actions);
+        const form = node("form", "", "mb-4");
+        const controls = new Map();
+        for (const field of item.manifest.settings) {
+          const wrapper = node("div", "", "mb-3"),
+            label = node("label", field.label, "form-label");
+          const control = node(
+            "input",
+            "",
+            field.type === "boolean" ? "form-check-input ms-3" : "form-control form-control-sm"
+          );
+          control.type = field.type === "boolean" ? "checkbox" : field.type === "number" ? "number" : "text";
+          control.id = `addon-${item._id}-${field.key}`;
+          label.htmlFor = control.id;
+          if (field.type === "boolean") control.checked = item.settings[field.key];
+          else control.value = item.settings[field.key] ?? field.default;
+          if (field.type === "string") control.maxLength = 2000;
+          if (field.type === "number") {
+            control.step = "any";
+            control.required = true;
+          }
+          controls.set(field.key, control);
+          wrapper.append(label, control);
+          form.append(wrapper);
+        }
+        if (controls.size) {
+          const save = node("button", text("Lưu cấu hình", "Save settings"), "btn btn-sm btn-primary");
+          save.type = "submit";
+          form.append(save);
+          form.addEventListener("submit", async event => {
+            event.preventDefault();
+            save.disabled = true;
+            try {
+              const settings = Object.fromEntries(
+                item.manifest.settings.map(field => {
+                  const input = controls.get(field.key);
+                  return [
+                    field.key,
+                    field.type === "boolean"
+                      ? input.checked
+                      : field.type === "number"
+                        ? Number(input.value)
+                        : input.value
+                  ];
+                })
+              );
+              await request(`/${item._id}/settings`, { settings });
+              show(text("Đã lưu cấu hình.", "Settings saved."));
+            } catch (error) {
+              show(error.message, true);
+            } finally {
+              save.disabled = false;
+            }
+          });
+          card.append(form);
+        }
+        const remove = node("details");
+        remove.append(node("summary", text("Gỡ addon", "Uninstall addon"), "text-danger cursor-pointer"));
+        const choice = node("label", "", "form-check my-4"),
+          deleteData = node("input", "", "form-check-input");
+        deleteData.type = "checkbox";
+        choice.append(
+          deleteData,
+          node(
+            "span",
+            text("Xóa cả dữ liệu (mặc định giữ lại)", "Also delete data (kept by default)"),
+            "form-check-label"
+          )
+        );
+        remove.append(choice);
+        remove.append(
+          button(
+            text("Gỡ cài đặt", "Uninstall"),
+            async () => {
+              const confirmation = prompt(
+                text(
+                  "Tắt addon trước, sau đó nhập mã để gỡ: ",
+                  "Disable first, then enter the addon ID to uninstall: "
+                ) + item._id
+              );
+              if (confirmation !== item._id) return;
+              const result = await request(`/${item._id}/uninstall`, { confirmation, deleteData: deleteData.checked });
+              show(text("Đã gỡ addon. Bản sao lưu: ", "Uninstalled. Backup: ") + result.backup);
+              const download = node("a", text("Tải bản sao lưu", "Download backup"), "ms-3 disable-smooth");
+              download.href = "/api/admin/addons/backups/" + encodeURIComponent(result.backup);
+              notice.append(download);
+              await refresh();
+            },
+            "light-danger"
+          )
+        );
+        card.append(remove);
+        list.append(card);
+      }
+    }
+    await refresh();
+  };
+})();

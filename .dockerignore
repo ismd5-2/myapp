@@ -15,3 +15,5 @@ RELEASE_MANIFEST.json
 CODE_REVIEW.md
 coverage
 .github
+# Installed code and snapshots persist only in the dedicated Docker volume.
+addon-data
