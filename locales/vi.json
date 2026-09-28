@@ -139,6 +139,7 @@
     "object_required": "Giá trị config phải là object"
   },
   "admin": {
+    "emails": "Email đã gửi",
     "user_updated": "Đã cập nhật tài khoản",
     "self_admin_protected": "Bạn không thể tự xóa quyền admin hoặc vô hiệu hóa chính mình",
     "backup_completed": "Sao lưu hoàn tất",
@@ -231,7 +232,8 @@
     "reset_html": "<p>Bạn vừa yêu cầu đặt lại mật khẩu.</p><p><a href=\"{{url}}\">{{url}}</a></p><p>Liên kết có hiệu lực trong 30 phút. Nếu không phải bạn yêu cầu, hãy bỏ qua email này.</p>"
   },
   "email_service": {
-    "smtp_not_configured": "SMTP chưa được cấu hình"
+    "smtp_not_configured": "SMTP chưa được cấu hình",
+    "invalid_from": "Người gửi (From) phải là địa chỉ email đầy đủ, ví dụ noreply@quangit.pro"
   },
   "nav": {
     "profile": "Hồ sơ",
