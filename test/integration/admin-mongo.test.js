@@ -114,7 +114,7 @@ test("Mongo-backed admin login, CSRF, config CRUD and logout", { skip: !isolated
     assert.equal(login.status, 200);
     const authCookie = login.headers.get("set-cookie")?.match(/auth_token=[^;]+/)?.[0];
     assert.ok(authCookie, "login must issue an auth cookie");
-    const authorized = { ...headers, cookie: csrfCookie + "; " + authCookie };
+    let authorized = { ...headers, cookie: csrfCookie + "; " + authCookie };
 
     const overview = await fetch(base + "/api/admin", { headers: authorized });
     assert.equal(overview.status, 200);
@@ -380,7 +380,11 @@ test("Mongo-backed admin login, CSRF, config CRUD and logout", { skip: !isolated
       body: JSON.stringify({ identifier: "ci_admin", password: "test-admin-password" })
     });
     assert.equal(maintenanceAdminLogin.status, 200);
-    assert.match(maintenanceAdminLogin.headers.get("set-cookie") || "", /auth_token=/);
+    const maintenanceCookie = maintenanceAdminLogin.headers.get("set-cookie")?.match(/auth_token=[^;]+/)?.[0];
+    assert.ok(maintenanceCookie);
+    assert.equal((await fetch(base + "/api/admin", { headers: authorized })).status, 503,
+      "the earlier admin session no longer bypasses maintenance");
+    authorized = { ...headers, cookie: csrfCookie + "; " + maintenanceCookie };
 
     const backupCreated = await fetch(base + "/api/admin/backups", { method: "POST", headers: authorized });
     assert.equal(backupCreated.status, 201);
