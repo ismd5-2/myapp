@@ -1,0 +1,72 @@
+const config = require("./config");
+const email = require("./email");
+const AppError = require("./appError");
+
+const DEFAULTS = {
+  welcome: {
+    subject: "Chào mừng bạn đến với {{appName}}",
+    body: "Xin chào {{name}},\nTài khoản của bạn tại {{appName}} đã được tạo thành công."
+  },
+  verification: {
+    subject: "Xác minh email {{appName}}",
+    body: "Xin chào {{name}},\nMở liên kết để xác minh email: {{link}}\nLiên kết có hiệu lực trong {{expiry}}."
+  },
+  reset: {
+    subject: "Đặt lại mật khẩu {{appName}}",
+    body: "Bạn vừa yêu cầu đặt lại mật khẩu. Mở liên kết: {{link}}\nLiên kết có hiệu lực trong {{expiry}}. Nếu không phải bạn, hãy bỏ qua email này."
+  },
+  critical: {
+    subject: "[{{appName}}] Sự cố hệ thống",
+    body: "Hệ thống ghi nhận lỗi nghiêm trọng lúc {{time}}:\n{{message}}"
+  }
+};
+const ALLOWED = new Set(["name", "appName", "link", "expiry", "time", "message"]);
+const keyFor = kind => "email_template_" + kind;
+function validate(kind, source) {
+  if (!Object.hasOwn(DEFAULTS, kind) || !source || typeof source !== "object" || Array.isArray(source)) throw new AppError(400, "errors.validation");
+  const subject = String(source.subject || "").trim();
+  const body = String(source.body || "").trim();
+  if (!subject || subject.length > 200 || /[\r\n]/.test(subject) || !body || body.length > 12000) throw new AppError(400, "errors.validation");
+  for (const field of (subject + body).matchAll(/\{\{([^{}]+)\}\}/g)) {
+    if (!ALLOWED.has(field[1])) throw new AppError(400, "errors.validation");
+  }
+  if (["verification", "reset"].includes(kind) && !body.includes("{{link}}")) throw new AppError(400, "errors.validation");
+  return { subject, body };
+}
+function get(kind) {
+  if (!Object.hasOwn(DEFAULTS, kind)) throw new AppError(404, "errors.validation");
+  const stored = config.get(keyFor(kind));
+  try { return stored ? validate(kind, stored) : { ...DEFAULTS[kind] }; }
+  catch { return { ...DEFAULTS[kind] }; }
+}
+async function update(kind, source) {
+  const template = validate(kind, source);
+  await config.set(keyFor(kind), template, "object", "Email template: " + kind, false);
+  return template;
+}
+const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, char => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+})[char]);
+function render(kind, variables = {}, override = null) {
+  const template = override ? validate(kind, override) : get(kind);
+  const values = { appName: String(config.get("app_name", process.env.APP_NAME || "Application")), ...variables };
+  const replace = value => value.replace(/\{\{([a-zA-Z]+)\}\}/g, (_, field) => String(values[field] ?? ""));
+  const subject = replace(template.subject).replace(/[\r\n]/g, " ");
+  const text = replace(template.body);
+  const htmlBody = template.body.split(/(\{\{[a-zA-Z]+\}\})/g).map(part => {
+    const match = /^\{\{([a-zA-Z]+)\}\}$/.exec(part);
+    if (match?.[1] === "link") {
+      const link = String(values.link || "");
+      if (!/^https:\/\//i.test(link)) return escapeHtml(link);
+      return '<a href="' + escapeHtml(link) + '" style="color:#009ef7">' + escapeHtml(link) + "</a>";
+    }
+    return escapeHtml(replace(part));
+  }).join("").replace(/\n/g, "<br>");
+  const html = '<div style="background:#f5f8fa;padding:32px;font-family:Arial,sans-serif;color:#181c32"><div style="max-width:620px;margin:auto;background:#fff;border-radius:12px;padding:32px"><h2 style="color:#009ef7">' +
+    escapeHtml(values.appName) + '</h2><div style="line-height:1.7">' + htmlBody + "</div></div></div>";
+  return { subject, text, html };
+}
+async function send(kind, to, variables) {
+  return email.send({ to, ...render(kind, variables) });
+}
+module.exports = { DEFAULTS, get, update, render, send, validate };
