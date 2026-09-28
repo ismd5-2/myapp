@@ -94,6 +94,7 @@
     };
     async function summary() {
       const result = await request("/api/admin");
+      root.dataset.adminUserId = result.user?._id || "";
       const box = root.querySelector("[data-admin-summary]"); box.replaceChildren();
       for (const [key, value] of [["users", result.users], ["admins", result.admins], ["cron", result.cronJobs], ["backups", result.backups]]) {
         const col = node("div", "", "col-6 col-lg-3"), card = node("div", "", "card card-body");
