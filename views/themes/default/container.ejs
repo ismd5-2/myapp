@@ -112,6 +112,7 @@
     <% if (systemData.render_content !== "users/content") { %>
     <script src="<%=systemData.dynamicConfig.site_url%>/custom/custom.js?v=<%=systemData.dynamicConfig.custom_code_version%>" defer></script>
     <% } %>
+    <% if (systemData.loggedin) { %><script src="/js/notifications.js" defer></script><% } %>
     <!--end::Global Custom Bundle-->
     <script>
     

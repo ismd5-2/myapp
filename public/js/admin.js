@@ -2012,7 +2012,52 @@
         if (path) path.textContent = event.path || path.textContent;
       }
     });
-    const views = { analytics: analyticsDashboard, users, site, configs, cron, backups, audit, logs: systemLogs, emails };
+
+    async function notifications() {
+      panel.replaceChildren();
+      heading(vi ? "Gửi thông báo" : "Send notification");
+      panel.append(node("p", vi ? "Thông báo được lưu trong hộp thư của tài khoản. Thiết bị đã cho phép sẽ nhận thêm thông báo đẩy." :
+        "Notifications are saved to the user's inbox. Opted-in devices also receive a push alert.", "text-muted"));
+      const form = node("form");
+      const search = input(""); search.placeholder = vi ? "Tên, username hoặc email" : "Name, username or email";
+      field(form, words.search, search);
+      const recipients = node("select", "", "form-select"); recipients.required = true;
+      field(form, vi ? "Người nhận" : "Recipient", recipients);
+      async function findUsers() {
+        const result = await request("/api/admin/users?limit=100&q=" + encodeURIComponent(search.value.trim()));
+        recipients.replaceChildren();
+        const placeholder = node("option", vi ? "Chọn người nhận" : "Choose recipient"); placeholder.value = ""; recipients.append(placeholder);
+        for (const user of result.items) {
+          const option = node("option", (user.name || user.username) + " · " + user.email); option.value = user._id; recipients.append(option);
+        }
+      }
+      form.append(button(words.search, () => findUsers().catch(error => note(error.message, true)), "btn btn-light-primary mb-4"));
+      const title = input(""); title.maxLength = 160; title.required = true;
+      field(form, vi ? "Tiêu đề" : "Title", title);
+      const messageInput = node("textarea", "", "form-control"); messageInput.rows = 5; messageInput.maxLength = 2000; messageInput.required = true;
+      field(form, vi ? "Nội dung" : "Message", messageInput);
+      const url = input("/"); url.maxLength = 500; url.placeholder = "/profile";
+      field(form, vi ? "Đường dẫn trong website" : "Path within this website", url);
+      const send = node("button", vi ? "Gửi thông báo" : "Send notification", "btn btn-primary"); send.type = "submit"; form.append(send);
+      form.addEventListener("submit", async event => {
+        event.preventDefault();
+        if (!form.reportValidity()) return;
+        send.disabled = true;
+        try {
+          await request("/api/admin/notifications", { method: "POST", body: {
+            userId: recipients.value, title: title.value.trim(), message: messageInput.value.trim(), url: url.value.trim() || "/"
+          } });
+          note(vi ? "Đã lưu thông báo cho người nhận. Push được gửi nếu thiết bị đủ điều kiện." :
+            "Notification saved for the recipient. Push is sent to eligible devices.");
+          title.value = ""; messageInput.value = "";
+        } catch (error) { note(error.message, true); }
+        finally { send.disabled = false; }
+      });
+      panel.append(form);
+      await findUsers();
+    }
+
+    const views = { notifications, analytics: analyticsDashboard, users, site, configs, cron, backups, audit, logs: systemLogs, emails };
     async function show(next) {
       if (analyticsOnlineHandler) {
         window.removeEventListener("analytics:online", analyticsOnlineHandler);

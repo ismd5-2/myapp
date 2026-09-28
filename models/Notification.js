@@ -4,6 +4,8 @@ const schema = new mongoose.Schema({
   type: { type: String, default: "info", maxlength: 50 },
   titleKey: { type: String, required: true, maxlength: 200 },
   messageKey: { type: String, required: true, maxlength: 200 },
+  title: { type: String, default: "", maxlength: 160 },
+  message: { type: String, default: "", maxlength: 2000 },
   params: { type: mongoose.Schema.Types.Mixed, default: {} },
   data: { type: mongoose.Schema.Types.Mixed, default: {} },
   readAt: { type: Date, default: null, index: true }

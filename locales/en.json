@@ -221,7 +221,8 @@
     "custom_code_type_invalid": "Invalid custom code type.",
     "custom_code_too_large": "Custom code exceeds 256 KB.",
     "custom_code_invalid": "Custom code has invalid syntax and cannot be formatted.",
-    "analytics": "Analytics"
+    "analytics": "Analytics",
+    "notifications": "Notifications"
   },
   "email_messages": {
     "verify_subject": "Verify your {{appName}} email",
@@ -321,7 +322,15 @@
     "marked_read": "Notification marked as read",
     "all_read": "All notifications marked as read",
     "system_title": "System notification",
-    "system_message": "You have a new notification."
+    "system_message": "You have a new notification.",
+    "center": "Notifications",
+    "read_all": "Read all",
+    "more": "Load more",
+    "enable_push": "Enable push notifications",
+    "push_hint": "Push requires your permission and applies to the current login session.",
+    "push_setup_required": "Configure the HTTPS website address before enabling push notifications.",
+    "push_other_account": "This device is bound to another account. Disable and re-enable push notifications.",
+    "push_limit": "Push subscription limit reached for this session."
   },
   "telegram": {
     "start": "Hello! This is the {{appName}} bot. Use /help to see commands.",

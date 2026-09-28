@@ -35,3 +35,25 @@ self.addEventListener("fetch", event => {
     }
   })());
 });
+
+self.addEventListener("message", event => {
+  if (event.data?.type === "ACTIVATE_PUSH") event.waitUntil(self.skipWaiting());
+});
+self.addEventListener("push", event => {
+  let data = {};
+  try { data = event.data?.json() || {}; } catch {}
+  event.waitUntil(self.registration.showNotification(
+    typeof data.title === "string" ? data.title.slice(0, 100) : "Thông báo mới",
+    {
+      body: typeof data.body === "string" ? data.body.slice(0, 200) : "Mở ứng dụng để xem thông báo.",
+      icon: "/pwa/icon-192.png",
+      tag: "app-inbox",
+      data: { url: "/profile?notifications=1" }
+    }
+  ));
+});
+self.addEventListener("notificationclick", event => {
+  event.notification.close();
+  // Fixed same-origin destination: push payloads cannot navigate to arbitrary sites.
+  event.waitUntil(self.clients.openWindow(new URL("/profile?notifications=1", self.location.origin).href));
+});
