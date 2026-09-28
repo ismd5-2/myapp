@@ -1346,7 +1346,7 @@
         node("h2", words.cron, "fs-2 fw-bold mb-1"),
         node(
           "p",
-          label("Lên lịch sao lưu và gọi HTTPS tự động", "Schedule backups and HTTPS requests"),
+          label("Lên lịch sao lưu và gọi HTTP/HTTPS tự động", "Schedule backups and HTTP/HTTPS requests"),
           "text-muted mb-0"
         )
       );
@@ -1393,7 +1393,7 @@
       const task = select(["http", "backup", "tmproxy", ...cleanupTasks], "http");
       for (const opt of task.options)
         opt.textContent = {
-          http: label("Gọi HTTPS", "HTTPS request"),
+          http: label("Gọi HTTP/HTTPS", "HTTP/HTTPS request"),
           backup: label("Sao lưu dữ liệu", "Database backup"),
           tmproxy: label("Làm mới TMProxy", "Refresh TMProxy"),
           backup_cleanup: label("Xóa bản sao lưu cũ", "Delete old backups"),
@@ -1407,7 +1407,7 @@
       const httpBody = node("div", "", "card-body p-5");
       httpSection.append(httpBody);
       form.append(httpSection);
-      httpBody.append(node("h4", label("Yêu cầu HTTP", "HTTP request"), "fw-bold mb-4"));
+      httpBody.append(node("h4", label("Yêu cầu HTTP/HTTPS", "HTTP/HTTPS request"), "fw-bold mb-4"));
       const httpGrid = node("div", "", "row g-4");
       httpBody.append(httpGrid);
       const methodCol = node("div", "", "col-md-3"),
@@ -3238,6 +3238,7 @@
             if (entries.length) cursor = entries[entries.length - 1]._id || cursor;
           }
 
+          logStatus.className = "text-muted fs-8";
           logStatus.textContent = entries.length
             ? vi
               ? "Đã cập nhật " + entries.length + " bản ghi mới"
