@@ -45,12 +45,14 @@ function init(server) {
             const user = await userService.getById(verified.userId);
             if (user && user.active !== false && user.status !== "disabled" && user.status !== "banned" && user.permissions?.login !== false) {
               socket.data.userId = String(verified.userId);
+              socket.data.authSessionId = String(verified.sessionId);
               socket.data.role = user.role || "user";
               socket.join(userChannel(verified.userId));
               if (user.role === "admin") socket.join(adminChannel());
             }
           } catch {
-            // A stale auth cookie must not prevent anonymous analytics/presence.
+            // Never join authenticated rooms with an invalid or replaced cookie.
+            socket.data.sessionInvalid = true;
           }
         }
         return next();
@@ -61,6 +63,11 @@ function init(server) {
     });
 
     io.on("connection", socket => {
+      if (socket.data.sessionInvalid) {
+        socket.emit("auth:session-replaced");
+        socket.disconnect(true);
+        return;
+      }
       const isAdmin = socket.data.role === "admin";
       const base = () => ({
         socketId: socket.id,
@@ -173,6 +180,16 @@ async function emit(channel, event, data) {
   }
 }
 
+function invalidateUserSessions(userId, keepSessionId = null) {
+  if (!io || !userId) return;
+  for (const socket of io.sockets.sockets.values()) {
+    if (socket.data.userId !== String(userId) ||
+        (keepSessionId && socket.data.authSessionId === String(keepSessionId))) continue;
+    socket.emit("auth:session-replaced");
+    socket.disconnect(true);
+  }
+}
+
 function userChannel(userId) {
   return `private-user-${userId}`;
 }
@@ -194,6 +211,7 @@ module.exports = {
   adminChannel,
   broadcastOnline,
   emitLocalAdmins,
+  invalidateUserSessions,
   pusherTrigger,
   pusherAuth,
   get io() { return io; }
