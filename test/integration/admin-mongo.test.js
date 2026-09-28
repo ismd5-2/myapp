@@ -664,9 +664,24 @@ test("Mongo-backed admin login, CSRF, config CRUD and logout", { skip: !isolated
     const guestLogs = await fetch(base + "/api/admin/system/logs");
     assert.equal(guestLogs.status, 401);
 
-    const logout = await fetch(base + "/api/auth/logout", { method: "POST", headers: authorized });
+    const secondLogin = await fetch(base + "/api/auth/login", {
+      method: "POST", headers,
+      body: JSON.stringify({ identifier: "ci_admin", password: "test-admin-password-new" })
+    });
+    assert.equal(secondLogin.status, 200);
+    const secondCookie = secondLogin.headers.get("set-cookie")?.match(/auth_token=[^;]+/)?.[0];
+    assert.ok(secondCookie);
+    const secondHeaders = { ...headers, cookie: csrfCookie + "; " + secondCookie };
+    assert.equal((await fetch(base + "/api/auth/me", { headers: authorized })).status, 401,
+      "the original login is rejected after another successful login");
+    assert.equal((await fetch(base + "/api/admin", { headers: secondHeaders })).status, 200,
+      "the newest login remains valid");
+    assert.equal((await fetch(base + "/api/auth/me", { headers: authorized })).status, 401,
+      "a previous token cannot regain access");
+
+    const logout = await fetch(base + "/api/auth/logout", { method: "POST", headers: secondHeaders });
     assert.equal(logout.status, 200);
-    const denied = await fetch(base + "/api/admin", { headers: authorized });
+    const denied = await fetch(base + "/api/admin", { headers: secondHeaders });
     assert.equal(denied.status, 401);
   } finally {
     await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
