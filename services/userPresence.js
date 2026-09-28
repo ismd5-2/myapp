@@ -32,7 +32,7 @@ async function touch(socket, payload = {}) {
   const entry = active(key) || { sockets: new Set(), lastWrite: 0 };
   entry.sockets.add(socket.id);
   entry.path = cleanPath(data.path);
-  entry.client = analytics.normalizeClient(data.client);
+  entry.client = analytics.normalizeClient(data.client && typeof data.client === "object" ? data.client : {});
   entry.ip = String(socket.data.ip || "").slice(0, 160);
   entry.userAgent = String(socket.data.userAgent || "").slice(0, 1000);
   entry.seenAt = now;
