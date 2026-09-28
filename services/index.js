@@ -1,4 +1,5 @@
 const user = require("./user");
+const userPresence = require("./userPresence");
 const auth = require("./auth");
 const config = require("./config");
 const view = require("./view");
@@ -23,6 +24,7 @@ const systemAlerts = require("./systemAlerts");
 
 module.exports = {
   user,
+  userPresence,
   auth,
   config,
   view,
