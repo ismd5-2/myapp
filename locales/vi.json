@@ -233,7 +233,7 @@
   },
   "email_service": {
     "smtp_not_configured": "SMTP chưa được cấu hình",
-    "invalid_from": "Người gửi (From) phải là địa chỉ email đầy đủ, ví dụ noreply@quangit.pro"
+    "invalid_from": "Người gửi (From) phải là địa chỉ email đầy đủ, ví dụ noreply@example.com"
   },
   "nav": {
     "profile": "Hồ sơ",
