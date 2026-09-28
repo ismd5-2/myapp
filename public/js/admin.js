@@ -1258,6 +1258,253 @@
       announcementForm.append(announcementCard);
       announcementPane.append(announcementForm);
 
+      // SMTP tab.
+      const smtpForm = document.createElement("form");
+      const smtpCard = node("div", "", "card border border-gray-200 shadow-sm");
+      const smtpHead = node("div", "", "card-header border-0 pt-6");
+      const smtpTitle = node("div", "", "card-title flex-column align-items-start");
+      smtpTitle.append(
+        node("h3", "SMTP", "fw-bold mb-1"),
+        node("span", label(
+          "Cấu hình máy chủ gửi email cho xác minh tài khoản, quên mật khẩu và thông báo.",
+          "Configure the mail server used for verification, password recovery and notifications."
+        ), "text-muted fs-7")
+      );
+      smtpHead.append(smtpTitle);
+      const smtpBody = node("div", "", "card-body pt-2 p-6 p-lg-8");
+      const smtpGrid = node("div", "", "row g-5");
+
+      const smtpField = (caption, control, cls = "col-md-6", hint = "") => {
+        const col = node("div", "", cls);
+        col.append(node("label", caption, "form-label fw-semibold"), control);
+        if (hint) col.append(node("div", hint, "form-text"));
+        smtpGrid.append(col);
+        return control;
+      };
+
+      const smtpHost = input(smtpData.host || "");
+      smtpHost.className = "form-control";
+      smtpHost.required = true;
+      smtpHost.maxLength = 255;
+      smtpField("Host", smtpHost);
+
+      const smtpPort = input(smtpData.port || 587, "number");
+      smtpPort.className = "form-control";
+      smtpPort.min = "1";
+      smtpPort.max = "65535";
+      smtpPort.required = true;
+      smtpField("Port", smtpPort);
+
+      const smtpUsername = input(smtpData.username || "");
+      smtpUsername.className = "form-control";
+      smtpUsername.autocomplete = "username";
+      smtpField(label("Tên đăng nhập", "Username"), smtpUsername);
+
+      const smtpPassword = input(smtpData.password || "", "password");
+      smtpPassword.className = "form-control";
+      smtpPassword.autocomplete = "new-password";
+      smtpField(label("Mật khẩu", "Password"), smtpPassword);
+
+      const smtpFrom = input(smtpData.from || "", "text");
+      smtpFrom.className = "form-control";
+      smtpFrom.required = true;
+      smtpFrom.placeholder = "QuangIT <noreply@example.com>";
+      smtpField(label("Người gửi (From)", "From"), smtpFrom, "col-12");
+
+      const secureCol = node("div", "", "col-md-6 d-flex align-items-end pb-3");
+      const smtpSecureWrap = node("label", "", "form-check form-switch form-check-custom form-check-solid");
+      const smtpSecure = input(smtpData.secure === true, "checkbox");
+      smtpSecure.className = "form-check-input";
+      smtpSecureWrap.append(
+        smtpSecure,
+        node("span", label("SSL/TLS trực tiếp (thường port 465)", "Direct SSL/TLS (usually port 465)"), "form-check-label fw-semibold")
+      );
+      secureCol.append(smtpSecureWrap);
+      smtpGrid.append(secureCol);
+
+      const smtpTestTo = input("", "email");
+      smtpTestTo.className = "form-control";
+      smtpTestTo.placeholder = "you@example.com";
+      smtpField(
+        label("Email nhận thư thử", "Test recipient"),
+        smtpTestTo,
+        "col-md-6",
+        label("Nút Gửi thử sẽ lưu cấu hình hiện tại trước khi gửi.", "Test will save the current settings before sending.")
+      );
+
+      const smtpAlert = localAlert();
+      smtpAlert.dataset.siteSettingsAlert = "smtp";
+      const smtpActions = node("div", "", "d-flex flex-wrap justify-content-between gap-3 mt-6");
+      const testSmtp = button(label("Lưu & gửi thử", "Save & send test"), async () => {
+        clearLocal(smtpAlert);
+        if (!smtpTestTo.value.trim()) {
+          showLocal(smtpAlert, label("Hãy nhập email nhận thư thử.", "Enter a test recipient."), true);
+          return;
+        }
+        testSmtp.disabled = true;
+        try {
+          await request("/api/admin/smtp", {
+            method: "PUT",
+            body: {
+              host: smtpHost.value.trim(),
+              port: Number(smtpPort.value),
+              username: smtpUsername.value.trim(),
+              password: smtpPassword.value,
+              secure: smtpSecure.checked,
+              from: smtpFrom.value.trim()
+            }
+          });
+          await request("/api/admin/smtp/test", {
+            method: "POST",
+            body: { to: smtpTestTo.value.trim() }
+          });
+          showLocal(smtpAlert, label("Đã lưu SMTP và gửi thư thử thành công.", "SMTP saved and test email sent."));
+        } catch (error) {
+          showLocal(smtpAlert, error.message || words.failed, true);
+        } finally {
+          testSmtp.disabled = false;
+        }
+      }, "btn btn-light-primary");
+
+      const saveSmtp = node("button", words.save, "btn btn-primary");
+      saveSmtp.type = "submit";
+      saveSmtp.dataset.siteSettingsSave = "smtp";
+      smtpActions.append(testSmtp, saveSmtp);
+
+      smtpForm.addEventListener("submit", async event => {
+        event.preventDefault();
+        clearLocal(smtpAlert);
+        saveSmtp.disabled = true;
+        try {
+          await request("/api/admin/smtp", {
+            method: "PUT",
+            body: {
+              host: smtpHost.value.trim(),
+              port: Number(smtpPort.value),
+              username: smtpUsername.value.trim(),
+              password: smtpPassword.value,
+              secure: smtpSecure.checked,
+              from: smtpFrom.value.trim()
+            }
+          });
+          showLocal(smtpAlert, label("Đã lưu cấu hình SMTP.", "SMTP settings saved."));
+        } catch (error) {
+          showLocal(smtpAlert, error.message || words.failed, true);
+        } finally {
+          saveSmtp.disabled = false;
+        }
+      });
+
+      smtpBody.append(smtpGrid, smtpAlert, smtpActions);
+      smtpCard.append(smtpHead, smtpBody);
+      smtpForm.append(smtpCard);
+      smtpPane.append(smtpForm);
+
+      // Automatic cleanup tab. These are native Cron jobs and still appear in the Cron manager.
+      const automationCard = node("div", "", "card border border-gray-200 shadow-sm");
+      const automationHead = node("div", "", "card-header border-0 pt-6");
+      const automationTitle = node("div", "", "card-title flex-column align-items-start");
+      automationTitle.append(
+        node("h3", label("Tự động dọn dẹp", "Automatic cleanup"), "fw-bold mb-1"),
+        node("span", label(
+          "Các tác vụ này chạy bằng Cron scheduler chung của ứng dụng.",
+          "These jobs run through the application's shared Cron scheduler."
+        ), "text-muted fs-7")
+      );
+      automationHead.append(automationTitle);
+      const automationBody = node("div", "", "card-body pt-2 p-6 p-lg-8");
+      const cleanupList = node("div", "", "d-flex flex-column gap-5");
+      const automationAlert = localAlert();
+      automationAlert.dataset.siteSettingsAlert = "automation";
+
+      const cleanupSpecs = [
+        { task: "backup_cleanup", name: "Cleanup old backups", label: label("Xóa bản sao lưu cũ", "Delete old backups"), days: 30, time: "03:30" },
+        { task: "audit_cleanup", name: "Cleanup audit logs", label: label("Xóa nhật ký quản trị cũ", "Delete old admin logs"), days: 90, time: "03:40" },
+        { task: "analytics_cleanup", name: "Cleanup analytics logs", label: label("Xóa nhật ký thống kê truy cập cũ", "Delete old analytics logs"), days: 90, time: "03:50" }
+      ];
+      const cleanupControls = [];
+
+      for (const spec of cleanupSpecs) {
+        const job = siteCronJobs.find(item => item.task === spec.task) || null;
+        const box = node("div", "", "border border-gray-200 rounded-3 p-4 p-md-5");
+        const boxTop = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4");
+        const boxTitle = node("div");
+        boxTitle.append(
+          node("div", spec.label, "fw-bold text-gray-900"),
+          node("div", label("Dữ liệu cũ hơn số ngày lưu giữ sẽ bị xóa.", "Data older than the retention period will be deleted."), "text-muted fs-8")
+        );
+        const enabledWrap = node("label", "", "form-check form-switch form-check-custom form-check-solid");
+        const cleanupEnabled = input(job?.enabled === true, "checkbox");
+        cleanupEnabled.className = "form-check-input";
+        enabledWrap.append(cleanupEnabled, node("span", label("Bật", "Enabled"), "form-check-label fw-semibold"));
+        boxTop.append(boxTitle, enabledWrap);
+
+        const row = node("div", "", "row g-4");
+        const daysCol = node("div", "", "col-md-4");
+        const daysInput = input(job?.cleanup?.retentionDays || spec.days, "number");
+        daysInput.className = "form-control";
+        daysInput.min = "1";
+        daysInput.max = "3650";
+        daysCol.append(node("label", label("Lưu giữ (ngày)", "Retention days"), "form-label fw-semibold"), daysInput);
+
+        const timeCol = node("div", "", "col-md-4");
+        const timeInput = input(job?.schedule?.time || spec.time, "time");
+        timeInput.className = "form-control";
+        timeCol.append(node("label", label("Giờ chạy", "Run at"), "form-label fw-semibold"), timeInput);
+
+        const zoneCol = node("div", "", "col-md-4");
+        const zoneInput = select(["Asia/Ho_Chi_Minh", "UTC"], job?.schedule?.timezone || "Asia/Ho_Chi_Minh");
+        zoneInput.className = "form-select";
+        zoneCol.append(node("label", label("Múi giờ", "Time zone"), "form-label fw-semibold"), zoneInput);
+
+        row.append(daysCol, timeCol, zoneCol);
+        box.append(boxTop, row);
+        cleanupList.append(box);
+        cleanupControls.push({ spec, job, enabled: cleanupEnabled, days: daysInput, time: timeInput, timezone: zoneInput });
+      }
+
+      const automationActions = node("div", "", "d-flex justify-content-end mt-6");
+      const saveAutomation = node("button", words.save, "btn btn-primary");
+      saveAutomation.type = "button";
+      saveAutomation.dataset.siteSettingsSave = "automation";
+      automationActions.append(saveAutomation);
+
+      saveAutomation.addEventListener("click", async () => {
+        clearLocal(automationAlert);
+        saveAutomation.disabled = true;
+        try {
+          for (const item of cleanupControls) {
+            const payload = {
+              name: item.job?.name || item.spec.name,
+              task: item.spec.task,
+              enabled: item.enabled.checked,
+              cleanup: { retentionDays: Number(item.days.value) },
+              schedule: {
+                ...(item.job?.schedule || {}),
+                type: item.job?.schedule?.type || "daily",
+                time: item.time.value || item.spec.time,
+                timezone: item.timezone.value
+              }
+            };
+            if (item.job?._id) {
+              await request("/api/admin/cron/" + encodeURIComponent(item.job._id), { method: "PATCH", body: payload });
+            } else {
+              const created = await request("/api/admin/cron", { method: "POST", body: payload });
+              item.job = created;
+            }
+          }
+          showLocal(automationAlert, label("Đã lưu lịch tự động dọn dẹp.", "Cleanup schedules saved."));
+        } catch (error) {
+          showLocal(automationAlert, error.message || words.failed, true);
+        } finally {
+          saveAutomation.disabled = false;
+        }
+      });
+
+      automationBody.append(cleanupList, automationAlert, automationActions);
+      automationCard.append(automationHead, automationBody);
+      automationPane.append(automationCard);
+
       // Custom code tabs each keep their own editor, alert and save button.
       const buildCodePane = (type, host) => {
         const card = node("div", "", "card border border-gray-200 shadow-sm");
