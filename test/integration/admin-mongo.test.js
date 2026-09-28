@@ -10,6 +10,8 @@ const backupService = require("../../services/backup");
 const CronRun = require("../../models/CronRun");
 const Visit = require("../../models/Visit");
 const Visitor = require("../../models/Visitor");
+const Session = require("../../models/Session");
+const AuditLog = require("../../models/AuditLog");
 
 const uri = process.env.MONGO_URI || "";
 const isolated = /^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/.test(uri);
