@@ -53,9 +53,13 @@ function normalizeSchedule(source = {}) {
   }
   const time = String(source.time || "03:00");
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new AppError(400, "errors.validation");
-  const intervalMinutes = Number(source.intervalMinutes ?? 1440);
-  if (!Number.isInteger(intervalMinutes) || intervalMinutes < 1 || intervalMinutes > 525600)
+  const intervalSeconds =
+    source.intervalSeconds !== undefined
+      ? Number(source.intervalSeconds)
+      : Math.round(Number(source.intervalMinutes ?? 1440) * 60);
+  if (!Number.isInteger(intervalSeconds) || intervalSeconds < 5 || intervalSeconds > 31536000)
     throw new AppError(400, "errors.validation");
+  const intervalMinutes = intervalSeconds / 60;
   function days(value, min, max) {
     if (!Array.isArray(value) || !value.length || value.length > max - min + 1)
       throw new AppError(400, "errors.validation");
@@ -71,14 +75,18 @@ function normalizeSchedule(source = {}) {
     expiresAt = new Date(source.expiresAt);
     if (Number.isNaN(expiresAt.getTime())) throw new AppError(400, "errors.validation");
   }
-  return { type, timezone, time, intervalMinutes, weekdays, monthDays, expiresAt };
+  return { type, timezone, time, intervalSeconds, intervalMinutes, weekdays, monthDays, expiresAt };
 }
 function nextRun(job, from = new Date()) {
   const schedule = job.schedule;
   const type = schedule.type || "daily";
   const expiry = schedule.expiresAt ? new Date(schedule.expiresAt) : null;
   if (type === "interval") {
-    const result = new Date(from.getTime() + Number(schedule.intervalMinutes || 1) * 60000);
+    const seconds =
+      schedule.intervalSeconds !== undefined
+        ? Number(schedule.intervalSeconds)
+        : Math.round(Number(schedule.intervalMinutes || 1) * 60);
+    const result = new Date(from.getTime() + Math.max(5, seconds) * 1000);
     return expiry && result > expiry ? null : result;
   }
   const timezone = schedule.timezone || "UTC";
