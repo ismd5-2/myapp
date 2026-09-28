@@ -26,12 +26,13 @@ function snapshot(userId) {
 async function touch(socket, payload = {}) {
   const userId = socket.data.userId;
   if (!userId) return;
+  const data = payload && typeof payload === "object" ? payload : {};
   const key = String(userId);
   const now = Date.now();
   const entry = active(key) || { sockets: new Set(), lastWrite: 0 };
   entry.sockets.add(socket.id);
-  entry.path = cleanPath(payload.path);
-  entry.client = analytics.normalizeClient(payload.client);
+  entry.path = cleanPath(data.path);
+  entry.client = analytics.normalizeClient(data.client);
   entry.ip = String(socket.data.ip || "").slice(0, 160);
   entry.userAgent = String(socket.data.userAgent || "").slice(0, 1000);
   entry.seenAt = now;
