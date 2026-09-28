@@ -72,7 +72,7 @@ function commonData(req, data = {}) { return legacyData(req, data); }
 async function render(group, name, data = {}) {
   const file = viewPath(group, name);
   if (!file || !fs.existsSync(file)) throw new AppError(404, "errors.view_not_found");
-  return ejs.renderFile(file, data);
+  return ejs.renderFile(file, data, { cache: process.env.NODE_ENV === "production" });
 }
 const PAGE_MAP = {
   home: "home/content",
@@ -94,7 +94,7 @@ const AUTH_MAP = {
 async function renderLegacyFile(name, data) {
   const file = path.resolve(THEME, `${name}.ejs`);
   if (!file.startsWith(THEME + path.sep) || !fs.existsSync(file)) throw new AppError(404, "errors.view_not_found");
-  return ejs.renderFile(file, data, { root: THEME, views: [THEME] });
+  return ejs.renderFile(file, data, { root: THEME, views: [THEME], cache: process.env.NODE_ENV === "production" });
 }
 async function renderPage(page, data = {}) { return renderLegacyFile(PAGE_MAP[page] || page, data); }
 async function renderSection(section, data = {}) {
@@ -103,15 +103,15 @@ async function renderSection(section, data = {}) {
 }
 async function renderModal(modal, data = {}) {
   const legacy = path.join(THEME, "modals", `${modal}.ejs`);
-  return fs.existsSync(legacy) ? ejs.renderFile(legacy, data, { views: [THEME] }) : renderLegacyFile("modals/default", data);
+  return fs.existsSync(legacy) ? ejs.renderFile(legacy, data, { views: [THEME], cache: process.env.NODE_ENV === "production" }) : renderLegacyFile("modals/default", data);
 }
-async function renderLayout(body, data = {}) { return ejs.renderFile(path.join(THEME, "container.ejs"), { ...data, body }, { views: [THEME] }); }
+async function renderLayout(body, data = {}) { return ejs.renderFile(path.join(THEME, "container.ejs"), { ...data, body }, { views: [THEME], cache: process.env.NODE_ENV === "production" }); }
 async function renderPageFull(page, data = {}) {
   if (page === "maintenance") return renderLegacyFile("error/maintenance", data);
   if (AUTH_MAP[page]) return renderLegacyFile(AUTH_MAP[page], data);
   const mapped = PAGE_MAP[page] || page;
   const legacy = { ...data, systemData: { ...data.systemData, render_content: mapped } };
-  return ejs.renderFile(path.join(THEME, "container.ejs"), legacy, { views: [THEME] });
+  return ejs.renderFile(path.join(THEME, "container.ejs"), legacy, { views: [THEME], cache: process.env.NODE_ENV === "production" });
 }
 function page(pageName, title, options = {}) {
   return async (req, res, next) => {

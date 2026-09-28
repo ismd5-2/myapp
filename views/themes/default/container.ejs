@@ -26,7 +26,10 @@
     <link rel="canonical" href="" />
     <link rel="shortcut icon" href="<%=systemData.dynamicConfig.site_url%>/media/logos/favicon.ico" />
     <!--begin::Fonts-->
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,400,500,600,700" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,400,500,600,700" media="print" onload="this.media='all'" />
+    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,400,500,600,700" /></noscript>
     <!--end::Fonts-->
     <!--begin::Global Stylesheets Bundle-->
     <link href="<%=systemData.dynamicConfig.site_url%>/plugins/global/plugins.bundle.css" rel="stylesheet" type="text/css" />
@@ -99,14 +102,14 @@
     <!--begin::Javascript-->
     <%-include('footer/config')%>
     <!--begin::Global Javascript Bundle-->
-    <script src="<%=systemData.dynamicConfig.site_url%>/plugins/global/plugins.bundle.js"></script>
-    <script src="<%=systemData.dynamicConfig.site_url%>/js/scripts.bundle.js"></script>
+    <script src="<%=systemData.dynamicConfig.site_url%>/plugins/global/plugins.bundle.js" defer></script>
+    <script src="<%=systemData.dynamicConfig.site_url%>/js/scripts.bundle.js" defer></script>
     <!--end::Global Javascript Bundle-->
     <!--begin::Custom Javascript Bundle-->
-    <script src="<%=systemData.dynamicConfig.site_url%>/socket.io/socket.io.js"></script>
-    <script src="<%=systemData.dynamicConfig.site_url%>/js/scripts.js"></script>
+    <script src="<%=systemData.dynamicConfig.site_url%>/socket.io/socket.io.js" defer></script>
+    <script src="<%=systemData.dynamicConfig.site_url%>/js/scripts.js" defer></script>
     <% if (systemData.render_content !== "users/content") { %>
-    <script src="<%=systemData.dynamicConfig.site_url%>/custom/custom.js?v=<%=systemData.dynamicConfig.custom_code_version%>"></script>
+    <script src="<%=systemData.dynamicConfig.site_url%>/custom/custom.js?v=<%=systemData.dynamicConfig.custom_code_version%>" defer></script>
     <% } %>
     <!--end::Global Custom Bundle-->
     <script>
