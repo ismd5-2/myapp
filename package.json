@@ -25,6 +25,7 @@
     "nodemailer": "^7.0.6",
     "qrcode": "^1.5.4",
     "socket.io": "^4.8.1",
-    "prettier": "^3.3.3"
+    "prettier": "^3.3.3",
+    "web-push": "^3.6.7"
   }
 }

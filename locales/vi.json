@@ -221,7 +221,8 @@
     "custom_code_type_invalid": "Loại custom code không hợp lệ.",
     "custom_code_too_large": "Custom code vượt quá 256 KB.",
     "custom_code_invalid": "Custom code có lỗi cú pháp và không thể định dạng.",
-    "analytics": "Thống kê"
+    "analytics": "Thống kê",
+    "notifications": "Thông báo"
   },
   "email_messages": {
     "verify_subject": "Xác minh email {{appName}}",
@@ -321,7 +322,15 @@
     "marked_read": "Đã đánh dấu thông báo là đã đọc",
     "all_read": "Đã đánh dấu tất cả thông báo là đã đọc",
     "system_title": "Thông báo hệ thống",
-    "system_message": "Bạn có một thông báo mới."
+    "system_message": "Bạn có một thông báo mới.",
+    "center": "Thông báo",
+    "read_all": "Đọc tất cả",
+    "more": "Xem thêm",
+    "enable_push": "Bật thông báo đẩy",
+    "push_hint": "Thông báo đẩy chỉ bật khi bạn cho phép, áp dụng cho phiên đăng nhập hiện tại.",
+    "push_setup_required": "Cần cấu hình địa chỉ website HTTPS trước khi bật thông báo đẩy.",
+    "push_other_account": "Thiết bị đang gắn với tài khoản khác. Hãy tắt rồi bật lại thông báo đẩy.",
+    "push_limit": "Đã đạt giới hạn đăng ký thông báo cho phiên này."
   },
   "telegram": {
     "start": "Xin chào! Đây là bot của {{appName}}. Dùng /help để xem lệnh.",

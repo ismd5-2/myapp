@@ -124,6 +124,109 @@ test("Mongo-backed admin login, CSRF, config CRUD and logout", { skip: !isolated
     assert.ok(authCookie, "login must issue an auth cookie");
     let authorized = { ...headers, cookie: csrfCookie + "; " + authCookie };
 
+
+    // All delivery is mocked: CI must never contact push providers or real devices.
+    const webpush = require("web-push");
+    const pushService = require("../../services/push");
+    const notificationService = require("../../services/notification");
+    const PushSubscription = require("../../models/PushSubscription");
+    const PushConfig = require("../../models/PushConfig");
+    const currentAdmin = await User.findById(admin._id).select("+activeSessionId");
+    const normalUser = await User.findOne({ username: "ci_user" });
+    const originalSend = webpush.sendNotification;
+    const beforePushConfig = globalThis.configs;
+    const deliveries = [];
+    webpush.sendNotification = async (...args) => { deliveries.push(args); return { statusCode: 201 }; };
+    try {
+      globalThis.configs = Object.freeze({ ...beforePushConfig, site_url: "https://example.com" });
+      const keyResponse = await fetch(base + "/api/notifications/push/key", { method: "POST", headers: authorized });
+      assert.equal(keyResponse.status, 200);
+      const publicKey = (await keyResponse.json()).data.publicKey;
+      assert.equal(Buffer.from(publicKey, "base64url").length, 65);
+      const again = await fetch(base + "/api/notifications/push/key", { method: "POST", headers: authorized });
+      assert.equal((await again.json()).data.publicKey, publicKey);
+      const storedKeys = await PushConfig.findById("webpush").select("+privateKey");
+      assert.match(storedKeys.privateKey, /^v1\./, "VAPID private key is encrypted");
+      const crypto = require("node:crypto"), ecdh = crypto.createECDH("prime256v1"); ecdh.generateKeys();
+      const subscription = {
+        endpoint: "https://fcm.googleapis.com/fcm/send/ci-mocked-only",
+        keys: { p256dh: ecdh.getPublicKey().toString("base64url"), auth: crypto.randomBytes(16).toString("base64url") }
+      };
+      const deniedGuest = await fetch(base + "/api/notifications/inbox");
+      assert.equal(deniedGuest.status, 401);
+      const noCsrf = await fetch(base + "/api/notifications/push/subscribe", {
+        method: "POST", headers: { cookie: authorized.cookie, "content-type": "application/json" }, body: JSON.stringify(subscription)
+      });
+      assert.equal(noCsrf.status, 403);
+      const registered = await fetch(base + "/api/notifications/push/subscribe", {
+        method: "POST", headers: authorized, body: JSON.stringify(subscription)
+      });
+      assert.equal(registered.status, 200);
+      const active = await fetch(base + "/api/notifications/push/status", { headers: authorized });
+      assert.equal((await active.json()).data.subscribed, true);
+      const sent = await fetch(base + "/api/admin/notifications", {
+        method: "POST", headers: authorized,
+        body: JSON.stringify({ userId: String(admin._id), title: "<b>Private title</b>", message: "Secret detail", url: "/profile" })
+      });
+      assert.equal(sent.status, 201);
+      const sentItem = (await sent.json()).data;
+      assert.equal(deliveries.length, 1);
+      assert.doesNotMatch(deliveries[0][1], /Private title|Secret detail/);
+      assert.equal(deliveries[0][2].timeout, 5000);
+      const inbox = await fetch(base + "/api/notifications/inbox?limit=1", { headers: authorized });
+      const inboxData = (await inbox.json()).data;
+      assert.equal(inboxData.items[0].id, sentItem.id);
+      assert.equal(inboxData.items[0].message, "Secret detail");
+      assert.equal(inboxData.unread, 1);
+      const other = await notificationService.create({ userId: normalUser._id, title: "Other", message: "Other account" });
+      const forbiddenRead = await fetch(base + "/api/notifications/" + other.id + "/read", { method: "PATCH", headers: authorized });
+      assert.equal(forbiddenRead.status, 404);
+      const invalidRead = await fetch(base + "/api/notifications/not-an-id/read", { method: "PATCH", headers: authorized });
+      assert.equal(invalidRead.status, 400);
+      const invalidLink = await fetch(base + "/api/admin/notifications", {
+        method: "POST", headers: authorized, body: JSON.stringify({ userId: String(admin._id), title: "Test", message: "Test", url: "//example.org" })
+      });
+      assert.equal(invalidLink.status, 400);
+
+      const ordinaryLogin = await fetch(base + "/api/auth/login", {
+        method: "POST", headers, body: JSON.stringify({ identifier: "ci_user", password: "test-user-password" })
+      });
+      const ordinaryCookie = ordinaryLogin.headers.get("set-cookie").match(/auth_token=[^;]+/)[0];
+      const forbiddenSend = await fetch(base + "/api/admin/notifications", {
+        method: "POST", headers: { ...headers, cookie: csrfCookie + "; " + ordinaryCookie },
+        body: JSON.stringify({ userId: String(admin._id), title: "Test", message: "Test" })
+      });
+      assert.equal(forbiddenSend.status, 403);
+
+      await User.updateOne({ _id: admin._id }, { $set: { activeSessionId: new mongoose.Types.ObjectId() } });
+      await pushService.deliver(admin._id);
+      assert.equal(deliveries.length, 1, "replaced sessions cannot receive new push messages");
+      assert.equal(await PushSubscription.countDocuments({ user: admin._id }), 0);
+      await User.updateOne({ _id: admin._id }, { $set: { activeSessionId: currentAdmin.activeSessionId } });
+      await pushService.subscribe(admin._id, currentAdmin.activeSessionId, subscription, "vi");
+      webpush.sendNotification = async () => { throw Object.assign(new Error("expired"), { statusCode: 410 }); };
+      await pushService.deliver(admin._id);
+      assert.equal(await PushSubscription.countDocuments({ user: admin._id }), 0, "expired endpoints are removed");
+      await pushService.subscribe(admin._id, currentAdmin.activeSessionId, subscription, "vi");
+      webpush.sendNotification = async () => { throw Object.assign(new Error("provider unavailable"), { statusCode: 503 }); };
+      const durable = await notificationService.create({ userId: admin._id, title: "Saved", message: "Still available" });
+      assert.ok(durable.id, "push failure does not discard inbox messages");
+      const pageOne = await notificationService.inbox(admin._id, "vi", { limit: 1 });
+      assert.ok(pageOne.nextCursor);
+      const pageTwo = await notificationService.inbox(admin._id, "vi", { before: pageOne.nextCursor, limit: 1 });
+      assert.notEqual(String(pageOne.items[0].id), String(pageTwo.items[0].id));
+      const allRead = await fetch(base + "/api/notifications/read-all", { method: "POST", headers: authorized });
+      assert.equal(allRead.status, 200);
+      assert.equal((await notificationService.inbox(admin._id, "vi")).unread, 0);
+      const disabled = await fetch(base + "/api/notifications/push/subscribe", { method: "DELETE", headers: authorized });
+      assert.equal(disabled.status, 200);
+      assert.equal(await PushSubscription.countDocuments({ user: admin._id }), 0);
+    } finally {
+      webpush.sendNotification = originalSend;
+      globalThis.configs = beforePushConfig;
+      await User.updateOne({ _id: admin._id }, { $set: { activeSessionId: currentAdmin.activeSessionId } });
+    }
+
     const overview = await fetch(base + "/api/admin", { headers: authorized });
     assert.equal(overview.status, 200);
     assert.equal((await overview.json()).data.admins, 1);

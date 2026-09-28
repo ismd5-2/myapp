@@ -40,7 +40,9 @@
     "/plugins/global/plugins.bundle.js",
     "/js/scripts.bundle.js",
     "/socket.io/socket.io.js",
-    "/js/scripts.js"
+    "/js/scripts.js",
+    "/js/pwa.js",
+    "/js/notifications.js"
   ];
 
   function isGlobalScript(script) {
