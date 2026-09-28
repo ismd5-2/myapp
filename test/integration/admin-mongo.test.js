@@ -333,7 +333,7 @@ test("Mongo-backed admin login, CSRF, config CRUD and logout", { skip: !isolated
     const foundLog = (await storedLogs.json()).data.find(item => item.requestId === "ci-request");
     assert.match(foundLog.error.stack, /CI stack trace/);
     const old = new Date(Date.now() - 100 * 86400000);
-    await EmailLog.updateMany({}, { $set: { createdAt: old } });
+    await EmailLog.collection.updateMany({}, { $set: { createdAt: old } });
     await SystemLog.updateOne({ _id: storedError._id }, { $set: { time: old } });
     assert.equal((await cleanupService.emails(90)).deleted, 2);
     assert.ok((await cleanupService.systemLogs(90)).deleted >= 1);
