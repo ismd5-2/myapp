@@ -366,7 +366,6 @@ async function visitorVisitsByIp(ip, limit = 200) {
 module.exports = {
   ONLINE_TTL_MS,
   normalizeClient,
-  normalizeClient,
   updateActivity,
   endVisit,
   connectPresence,
