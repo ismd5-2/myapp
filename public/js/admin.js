@@ -512,7 +512,7 @@
         const t = node("table", "", "table table-row-dashed align-middle gy-5 mb-0");
         const thead = node("thead");
         const header = node("tr", "", "fw-semibold text-muted text-uppercase fs-7");
-        [words.users, words.role, words.status, words.access, words.actions].forEach(value => header.append(node("th", value)));
+        [words.users, vi ? "Hiện diện" : "Presence", words.role, words.status, words.access, words.actions].forEach(value => header.append(node("th", value)));
         thead.append(header); t.append(thead);
         const tbody = node("tbody"); tbody.dataset.adminUsersBody = "1"; t.append(tbody);
         responsive.append(t); bodyWrap.append(responsive); card.append(bodyWrap); panel.append(card);
@@ -528,7 +528,8 @@
       if (!search || !editorHost || !body) return;
       if (page === 1) body.replaceChildren();
 
-      function showEditor(user) {
+      async function showEditor(user) {
+        const activity = await request("/api/admin/users/" + encodeURIComponent(user._id) + "/activity");
         editorHost.replaceChildren();
         const card = node("div", "", "card border border-primary border-dashed");
         const head = node("div", "", "card-header border-0");
@@ -537,6 +538,28 @@
         head.append(title);
         card.append(head);
         const cardBody = node("div", "", "card-body pt-0");
+        const info = node("div", "", "row g-4 mb-7");
+        const detail = (caption, value) => {
+          const col = node("div", "", "col-md-6");
+          col.append(node("div", caption, "text-muted fs-8 text-uppercase"),
+            node("div", value || "—", "fw-semibold text-break"));
+          info.append(col);
+        };
+        const presence = activity.presence || {};
+        detail(vi ? "Trạng thái" : "Status", presence.online ? "Online" :
+          "Offline" + (activity.lastSeenAt ? " · " + durationText(Date.now() - new Date(activity.lastSeenAt)) : ""));
+        detail(vi ? "URL hiện tại / cuối cùng" : "Current / last URL",
+          presence.online ? presence.path : activity.lastPath);
+        detail(vi ? "Đăng nhập lần cuối" : "Last login", formatted(activity.lastLoginAt));
+        detail(vi ? "IP đăng nhập" : "Login IP", activity.lastLoginIp);
+        detail(vi ? "Trình duyệt" : "Browser", (activity.browser?.name || "") + " " + (activity.browser?.version || ""));
+        detail(vi ? "Vị trí theo múi giờ trình duyệt" : "Browser timezone", (presence.client || activity.lastClient)?.timezone);
+        detail("User-Agent", activity.lastLoginUserAgent);
+        const device = node("div", "", "col-12");
+        device.append(node("div", vi ? "Thông tin trình duyệt cung cấp" : "Browser-provided details", "text-muted fs-8 text-uppercase"),
+          node("pre", JSON.stringify(presence.client || activity.lastClient || {}, null, 2), "bg-light rounded p-4 text-break fs-8"));
+        info.append(device);
+        cardBody.append(info);
         const form = document.createElement("form");
         const grid = node("div", "", "row g-5");
 
@@ -592,7 +615,53 @@
             await users(1, search.value.trim());
           }, words.saved).finally(() => { save.disabled = false; });
         });
-        cardBody.append(form); card.append(cardBody); editorHost.append(card);
+        cardBody.append(form);
+        const security = node("div", "", "border-top pt-6 mt-6");
+        security.append(node("h4", vi ? "Bảo mật tài khoản" : "Account security", "fw-bold mb-4"));
+        const passwordForm = document.createElement("form");
+        passwordForm.className = "d-flex flex-wrap gap-3 align-items-end mb-5";
+        const passwordField = node("div", "", "flex-grow-1");
+        passwordField.append(node("label", vi ? "Mật khẩu mới (ít nhất 8 ký tự)" : "New password (8 characters minimum)", "form-label"));
+        const newPassword = input("", "password");
+        newPassword.className = "form-control"; newPassword.minLength = 8; newPassword.maxLength = 128;
+        newPassword.required = true; newPassword.autocomplete = "new-password";
+        passwordField.append(newPassword); passwordForm.append(passwordField);
+        const reset = node("button", vi ? "Đổi mật khẩu" : "Change password", "btn btn-light-warning");
+        reset.type = "submit"; reset.disabled = String(user._id) === String(root.dataset.adminUserId);
+        passwordForm.append(reset);
+        passwordForm.addEventListener("submit", event => {
+          event.preventDefault();
+          if (!window.confirm(vi ? "Đổi mật khẩu và đăng xuất user khỏi các thiết bị?" : "Change password and sign out this user?")) return;
+          reset.disabled = true;
+          perform(async () => {
+            await request("/api/admin/users/" + encodeURIComponent(user._id) + "/password", {
+              method: "POST", body: { password: newPassword.value }
+            });
+            newPassword.value = "";
+          }).finally(() => { reset.disabled = false; });
+        });
+        security.append(passwordForm);
+        const factor = activity.twoFactor || {};
+        const factorRow = node("div", "", "d-flex flex-wrap align-items-center gap-4");
+        factorRow.append(node("span", factor.enrolled ? (factor.active ? "2FA · " + (vi ? "Đang bật" : "Enabled") : "2FA · " + (vi ? "Tạm tắt" : "Paused")) :
+          (vi ? "User chưa đăng ký 2FA" : "User has not enrolled in 2FA"), "badge badge-light-info fs-7"));
+        if (factor.enrolled) {
+          const toggle = button(factor.active ? (vi ? "Tạm tắt 2FA" : "Pause 2FA") : (vi ? "Bật lại 2FA" : "Resume 2FA"), () => {
+            if (!window.confirm(vi ? "Đổi trạng thái 2FA và đăng xuất user? Mã xác thực đã đăng ký sẽ được giữ lại." :
+              "Change 2FA status and sign out this user? The enrolled authenticator will be kept.")) return;
+            toggle.disabled = true;
+            perform(async () => {
+              await request("/api/admin/users/" + encodeURIComponent(user._id) + "/2fa", {
+                method: "PATCH", body: { active: !factor.active }
+              });
+              await users(1, search.value.trim());
+            }).finally(() => { toggle.disabled = false; });
+          }, "btn btn-sm btn-light-primary");
+          toggle.disabled = String(user._id) === String(root.dataset.adminUserId);
+          factorRow.append(toggle);
+        }
+        security.append(factorRow);
+        cardBody.append(security); card.append(cardBody); editorHost.append(card);
         card.scrollIntoView({ behavior: "smooth", block: "nearest" });
       }
 
@@ -611,6 +680,10 @@
         if (user.username) meta.append(node("div", "@" + user.username, "text-muted fs-8"));
         identity.append(symbol, meta);
         cell(row, identity);
+        const presenceStatus = node("span", user.presence?.online ? "Online" : "Offline",
+          "badge badge-light-" + (user.presence?.online ? "success" : "secondary"));
+        presenceStatus.dataset.presenceUserId = user._id;
+        cell(row, presenceStatus);
         cell(row, node("span", user.role || "user", "badge badge-light-" + (user.role === "admin" ? "primary" : "secondary")));
         const statusText = ({ active: words.active, disabled: vi ? "Đã vô hiệu" : "Disabled", banned: vi ? "Đã cấm" : "Banned" })[user.status] || user.status;
         cell(row, node("span", statusText, "badge badge-light-" + (user.status === "active" ? "success" : "danger")));
@@ -618,7 +691,7 @@
         access.append(node("span", (user.active !== false ? words.active : words.inactive), "badge badge-light-" + (user.active !== false ? "success" : "warning")));
         access.append(node("span", words.login + ": " + (user.permissions?.login !== false ? words.yes : words.no), "text-muted fs-8"));
         cell(row, access);
-        cell(row, button(words.edit, () => showEditor(user), "btn btn-sm btn-light-primary"));
+        cell(row, button(words.edit, () => showEditor(user).catch(error => note(error.message, true)), "btn btn-sm btn-light-primary"));
         body.append(row);
       }
       empty(body);
@@ -1857,6 +1930,14 @@
       }
       logTimer = setInterval(refresh, 5000);
     }
+    window.App?.socket?.on("admin:user-presence", event => {
+      if (tab !== "users") return;
+      for (const badge of panel.querySelectorAll("[data-presence-user-id]")) {
+        if (badge.dataset.presenceUserId !== event.userId) continue;
+        badge.textContent = event.online ? "Online" : "Offline";
+        badge.className = "badge badge-light-" + (event.online ? "success" : "secondary");
+      }
+    });
     const views = { analytics: analyticsDashboard, users, site, configs, cron, backups, audit, logs: systemLogs };
     async function show(next) {
       if (analyticsOnlineHandler) {
