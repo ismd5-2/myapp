@@ -6,7 +6,7 @@
     root.dataset.ready = "1";
     const vi = root.dataset.lang === "vi";
     const words = vi ? {
-      analytics: "Thống kê", users: "Người dùng", admins: "Quản trị viên", site: "Website", configs: "Cấu hình", cron: "Tác vụ", backups: "Bản sao lưu", logs: "Nhật ký hệ thống",
+      analytics: "Thống kê", users: "Người dùng", admins: "Quản trị viên", site: "Website", configs: "Cấu hình", cron: "Tác vụ", backups: "Bản sao lưu", logs: "Nhật ký hệ thống", emails: "Email đã gửi",
       key: "Khóa", value: "Giá trị", type: "Kiểu", description: "Mô tả", public: "Công khai",
       name: "Tên", role: "Vai trò", status: "Trạng thái", login: "Đăng nhập", actions: "Thao tác",
       save: "Lưu", create: "Tạo", edit: "Sửa", remove: "Xóa", run: "Chạy", inspect: "Kiểm tra",
@@ -18,7 +18,7 @@
       cancel: "Hủy", enable: "Bật", disable: "Tắt", next: "Lần chạy tiếp theo", history: "Lịch sử", response: "Phản hồi",
       active: "Hoạt động", inactive: "Tạm khóa", editUser: "Chỉnh sửa người dùng", access: "Quyền truy cập"
     } : {
-      analytics: "Analytics", users: "Users", admins: "Admins", site: "Website", configs: "Configs", cron: "Jobs", backups: "Backups", logs: "System logs",
+      analytics: "Analytics", users: "Users", admins: "Admins", site: "Website", configs: "Configs", cron: "Jobs", backups: "Backups", logs: "System logs", emails: "Sent emails",
       key: "Key", value: "Value", type: "Type", description: "Description", public: "Public",
       name: "Name", role: "Role", status: "Status", login: "Login", actions: "Actions",
       save: "Save", create: "Create", edit: "Edit", remove: "Delete", run: "Run", inspect: "Inspect",
@@ -829,7 +829,7 @@
         if (hint) wrap.append(node("div", hint, "form-text")); parent.append(wrap); return el;
       }
       const name = control(column(), words.name, input(), label("Tên dễ nhận biết trong danh sách", "A recognizable name")); name.required = true; name.maxLength = 120;
-      const cleanupTasks = ["backup_cleanup", "audit_cleanup", "analytics_cleanup"];
+      const cleanupTasks = ["backup_cleanup", "audit_cleanup", "analytics_cleanup", "email_cleanup", "system_log_cleanup"];
       const task = select(["http", "backup", "tmproxy", ...cleanupTasks], "http");
       for (const opt of task.options) opt.textContent = ({
         http: label("Gọi HTTPS", "HTTPS request"),
@@ -837,7 +837,9 @@
         tmproxy: label("Làm mới TMProxy", "Refresh TMProxy"),
         backup_cleanup: label("Xóa bản sao lưu cũ", "Delete old backups"),
         audit_cleanup: label("Xóa nhật ký quản trị cũ", "Delete old audit logs"),
-        analytics_cleanup: label("Xóa nhật ký thống kê cũ", "Delete old analytics logs")
+        analytics_cleanup: label("Xóa nhật ký thống kê cũ", "Delete old analytics logs"),
+        email_cleanup: label("Xóa lịch sử email cũ", "Delete old email history"),
+        system_log_cleanup: label("Xóa log hệ thống cũ", "Delete old system logs")
       })[opt.value];
       control(column(), label("Loại tác vụ", "Job type"), task);
       const httpSection = node("div", "", "card bg-light-primary border-0 my-7");
@@ -1038,6 +1040,8 @@
           job.task === "backup_cleanup" ? label("Dọn backup", "Backup cleanup") + " · " + (job.cleanup?.retentionDays || 30) + "d" :
           job.task === "audit_cleanup" ? label("Dọn audit", "Audit cleanup") + " · " + (job.cleanup?.retentionDays || 90) + "d" :
           job.task === "analytics_cleanup" ? label("Dọn analytics", "Analytics cleanup") + " · " + (job.cleanup?.retentionDays || 90) + "d" :
+          job.task === "email_cleanup" ? label("Dọn email", "Email cleanup") + " · " + (job.cleanup?.retentionDays || 90) + "d" :
+          job.task === "system_log_cleanup" ? label("Dọn log hệ thống", "System log cleanup") + " · " + (job.cleanup?.retentionDays || 90) + "d" :
           label("Sao lưu dữ liệu", "Backup");
         info.append(node("div", job.name, "fw-bold text-gray-900"), node("span", taskLabel, "badge badge-light-primary mt-1"));
         cell(row, info);
@@ -1446,7 +1450,7 @@
       smtpFrom.className = "form-control";
       smtpFrom.required = true;
       smtpFrom.placeholder = (data.appName || "Website") + " <noreply@example.com>";
-      smtpField(label("Người gửi (From)", "From"), smtpFrom, "col-12");
+      smtpField(label("Người gửi (From)", "From"), smtpFrom, "col-12", label("Nhập email đầy đủ đã xác thực với nhà cung cấp SMTP, ví dụ noreply@quangit.pro.", "Use a complete sender email authorized by your SMTP provider."));
 
       const secureCol = node("div", "", "col-md-6 d-flex align-items-end pb-3");
       const smtpSecureWrap = node("label", "", "form-check form-switch form-check-custom form-check-solid");
@@ -1858,6 +1862,61 @@
       if (auditCursor) { const more = button(words.more, () => audit(auditCursor).catch(error => note(error.message, true))); more.dataset.adminMore = "1"; panel.append(more); }
     }
 
+    async function emails(cursor = null) {
+      if (!cursor) {
+        panel.replaceChildren();
+        panel.append(node("h2", words.emails, "fs-2 fw-bold mb-2"),
+          node("p", vi ? "Thư đã gửi và lần gửi thất bại. Nội dung và lỗi được lưu với token nhạy cảm đã che." :
+            "Sent and failed messages. Sensitive tokens are redacted from stored content.", "text-muted mb-6"));
+        const details = node("div", "", "mb-6"); details.dataset.emailDetails = "1"; panel.append(details);
+        const wrap = node("div", "", "card border border-gray-200 shadow-sm");
+        const responsive = node("div", "", "table-responsive");
+        const table = node("table", "", "table table-row-dashed align-middle gy-4 mb-0");
+        const head = node("tr", "", "fw-semibold text-muted text-uppercase fs-7");
+        [words.time, words.status, vi ? "Đến" : "To", vi ? "Tiêu đề" : "Subject", words.actions].forEach(label => head.append(node("th", label)));
+        const thead = node("thead"); thead.append(head); table.append(thead);
+        const body = node("tbody"); body.dataset.emailRows = "1"; table.append(body);
+        responsive.append(table); wrap.append(responsive); panel.append(wrap);
+      }
+      const body = panel.querySelector("[data-email-rows]");
+      const result = await request("/api/admin/emails?limit=50" + (cursor ? "&before=" + encodeURIComponent(cursor) : ""));
+      for (const item of result.items) {
+        const row = node("tr");
+        cell(row, formatted(item.createdAt));
+        cell(row, node("span", item.status === "sent" ? (vi ? "Đã gửi" : "Sent") : (vi ? "Thất bại" : "Failed"),
+          "badge badge-light-" + (item.status === "sent" ? "success" : "danger")));
+        cell(row, (item.to || []).join(", "));
+        cell(row, item.subject);
+        cell(row, button(words.inspect, async () => {
+          try {
+            const detail = await request("/api/admin/emails/" + encodeURIComponent(item._id));
+            const host = panel.querySelector("[data-email-details]");
+            host.replaceChildren();
+            const card = node("div", "", "card border border-primary border-dashed");
+            const content = node("div", "", "card-body");
+            content.append(node("h3", detail.subject || words.inspect, "fw-bold mb-4"));
+            for (const [caption, value] of [
+              ["ID", detail.messageId], [vi ? "Trạng thái" : "Status", detail.status],
+              ["From", detail.from], ["To", (detail.to || []).join(", ")],
+              [vi ? "Đã nhận" : "Accepted", (detail.accepted || []).join(", ")],
+              [vi ? "Từ chối" : "Rejected", (detail.rejected || []).join(", ")],
+              [vi ? "Phản hồi SMTP" : "SMTP response", detail.response]
+            ]) content.append(node("div", caption + ": " + (value || "—"), "text-break mb-2"));
+            if (detail.error) content.append(node("pre", JSON.stringify(detail.error, null, 2), "bg-light rounded p-4 overflow-auto"));
+            if (detail.text) content.append(node("pre", detail.text, "bg-light rounded p-4 overflow-auto"));
+            if (detail.html) content.append(node("pre", detail.html, "bg-light rounded p-4 overflow-auto"));
+            card.append(content); host.append(card); card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          } catch (error) { note(error.message, true); }
+        }, "btn btn-sm btn-light-primary"));
+        body.append(row);
+      }
+      empty(body);
+      panel.querySelector("[data-email-more]")?.remove();
+      if (result.nextCursor) {
+        const more = button(words.more, () => emails(result.nextCursor).catch(error => note(error.message, true)), "btn btn-light-primary mt-5");
+        more.dataset.emailMore = "1"; panel.append(more);
+      }
+    }
     async function systemLogs() {
       panel.replaceChildren();
       const title = node("div", "", "mb-6");
@@ -1897,7 +1956,7 @@
       });
       const logsCard = node("div", "", "card border border-gray-200 shadow-sm");
       const logsHead = node("div", "", "card-header border-0 pt-5");
-      logsHead.append(node("h3", vi ? "Lỗi gần đây (tối đa 200 trong bộ nhớ)" : "Recent errors (up to 200 in memory)", "card-title fw-bold"));
+      logsHead.append(node("h3", vi ? "Lỗi và cảnh báo đã lưu" : "Stored errors and warnings", "card-title fw-bold"));
       const logsBody = node("div", "", "card-body p-5");
       const list = node("div", "", "d-flex flex-column gap-3");
       logsBody.append(list); logsCard.append(logsHead, logsBody); panel.append(logsCard);
@@ -1910,6 +1969,11 @@
         item.append(top);
         if (entry.requestId) item.append(node("div", "ID: " + entry.requestId, "text-muted fs-8"));
         if (entry.error?.message) item.append(node("div", entry.error.message, "font-monospace fs-7 text-break"));
+        const details = node("details", "", "mt-2");
+        details.append(node("summary", vi ? "Xem chi tiết lỗi, stack trace và ngữ cảnh" : "Show error, stack and request context", "text-primary cursor-pointer"));
+        const raw = { ...entry }; delete raw._id; delete raw.__v;
+        details.append(node("pre", JSON.stringify(raw, null, 2), "bg-light rounded p-4 mt-3 text-break overflow-auto fs-8"));
+        item.append(details);
         list.prepend(item);
         while (list.childElementCount > 50) list.lastChild.remove();
       }
@@ -1948,7 +2012,7 @@
         if (path) path.textContent = event.path || path.textContent;
       }
     });
-    const views = { analytics: analyticsDashboard, users, site, configs, cron, backups, audit, logs: systemLogs };
+    const views = { analytics: analyticsDashboard, users, site, configs, cron, backups, audit, logs: systemLogs, emails };
     async function show(next) {
       if (analyticsOnlineHandler) {
         window.removeEventListener("analytics:online", analyticsOnlineHandler);
