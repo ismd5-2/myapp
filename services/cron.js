@@ -112,7 +112,12 @@ async function tick() {
   ticking = true;
   try {
     const now = new Date();
-    const jobs = await CronJob.find({ enabled: true, $or: [{ nextRunAt: { $lte: now } }, { nextRunAt: null }] });
+    const jobs = await CronJob.find({
+      enabled: true,
+      lastStatus: { $ne: "running" },
+      $or: [{ nextRunAt: { $lte: now } }, { nextRunAt: null }]
+    });
+
     for (const job of jobs) {
       if (!job.nextRunAt) {
         job.nextRunAt = schedule.nextRun(job, now);
@@ -120,7 +125,12 @@ async function tick() {
         await job.save();
         continue;
       }
-      await execute(job);
+
+      // Do not let one slow HTTP job block every other scheduled job.
+      // execute() still acquires an atomic DB lock, so the same job cannot overlap itself.
+      execute(job).catch(error =>
+        logger.error("cron.execute_failed", { jobId: String(job._id), task: job.task, error })
+      );
     }
   } finally {
     ticking = false;
