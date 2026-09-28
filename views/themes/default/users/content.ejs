@@ -6,7 +6,7 @@
   <div class="alert d-none" role="status" data-admin-message></div>
   <div class="row g-3 mb-5" data-admin-summary></div>
   <div class="d-flex flex-wrap gap-2 mb-5" role="tablist">
-    <% for (const tab of ["analytics","users","site","configs","cron","backups","audit"]) { %>
+    <% for (const tab of ["analytics","users","site","configs","cron","backups","audit","logs"]) { %>
       <button type="button" class="btn <%=tab === "analytics" ? "btn-primary" : "btn-light"%>" data-admin-tab="<%=tab%>"><%=t("admin." + tab)%></button>
     <% } %>
   </div>
