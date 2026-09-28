@@ -87,7 +87,7 @@ test("main page content has spacing below the fixed header", () => {
 test("website settings tabs keep save actions and result alerts local to each tab", () => {
   const admin = read("public/js/admin.js");
 
-  for (const tab of ["basic", "announcement", "css", "js"]) {
+  for (const tab of ["basic", "announcement", "smtp", "automation", "css", "js"]) {
     assert.match(admin, new RegExp('addTab\\("' + tab + '"'));
   }
 
@@ -95,6 +95,10 @@ test("website settings tabs keep save actions and result alerts local to each ta
   assert.match(admin, /saveBasic\.dataset\.siteSettingsSave = "basic"/);
   assert.match(admin, /announcementAlert\.dataset\.siteSettingsAlert = "announcement"/);
   assert.match(admin, /saveAnnouncement\.dataset\.siteSettingsSave = "announcement"/);
+  assert.match(admin, /smtpAlert\.dataset\.siteSettingsAlert = "smtp"/);
+  assert.match(admin, /saveSmtp\.dataset\.siteSettingsSave = "smtp"/);
+  assert.match(admin, /automationAlert\.dataset\.siteSettingsAlert = "automation"/);
+  assert.match(admin, /saveAutomation\.dataset\.siteSettingsSave = "automation"/);
   assert.match(admin, /codeAlert\.dataset\.siteSettingsAlert = type/);
   assert.match(admin, /saveCode\.dataset\.siteSettingsSave = type/);
   assert.match(admin, /buildCodePane\("css", cssPane\)/);
@@ -105,4 +109,23 @@ test("website settings tabs keep save actions and result alerts local to each ta
   assert.match(admin, /announcementEnabled/);
   assert.match(admin, /appName/);
   assert.doesNotMatch(admin, /form\.addEventListener\("submit"[\s\S]{0,1200}announcementEnabled/);
+});
+
+
+test("site settings use compact pills and expose SMTP plus cleanup automation", () => {
+  const admin = read("public/js/admin.js");
+  const router = read("routers/admin.js");
+  const email = read("services/email.js");
+
+  assert.match(admin, /nav nav-pills bg-light rounded-3 p-1 flex-nowrap overflow-auto/);
+  assert.match(admin, /request\("\/api\/admin\/smtp"\)/);
+  assert.match(admin, /\/api\/admin\/smtp\/test/);
+  assert.match(admin, /backup_cleanup/);
+  assert.match(admin, /audit_cleanup/);
+  assert.match(admin, /analytics_cleanup/);
+  assert.match(router, /router\.get\("\/smtp"/);
+  assert.match(router, /router\.put\("\/smtp"/);
+  assert.match(router, /router\.post\("\/smtp\/test"/);
+  assert.match(email, /updateSmtp/);
+  assert.match(email, /sendTest/);
 });
