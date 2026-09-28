@@ -16,6 +16,7 @@
             rtl: false
         },
         analytics: {
+            enabled: <%=systemData.analytics?.enabled ? "true" : "false"%>,
             visitorId: <%-JSON.stringify(systemData.analytics?.visitorId || "")%>,
             sessionId: <%-JSON.stringify(systemData.analytics?.sessionId || "")%>,
             visitId: <%-JSON.stringify(systemData.analytics?.visitId || "")%>
