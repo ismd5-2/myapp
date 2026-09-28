@@ -3,6 +3,8 @@ const User = require("../models/User");
 const browserInfo = require("../middleware/analytics").browserInfo;
 const CronJob = require("../models/CronJob");
 const CronRun = require("../models/CronRun");
+const EmailLog = require("../models/EmailLog");
+const SystemLog = require("../models/SystemLog");
 const auth = require("../middleware/auth");
 const admin = require("../middleware/admin");
 const services = require("../services");
@@ -231,8 +233,8 @@ router.post("/backups/prune", async (req, res) => {
   return res.apiSuccess({ removed });
 });
 
-const CRON_TASKS = ["backup", "http", "tmproxy", "backup_cleanup", "audit_cleanup", "analytics_cleanup"];
-const CLEANUP_TASKS = ["backup_cleanup", "audit_cleanup", "analytics_cleanup"];
+const CRON_TASKS = ["backup", "http", "tmproxy", "backup_cleanup", "audit_cleanup", "analytics_cleanup", "email_cleanup", "system_log_cleanup"];
+const CLEANUP_TASKS = ["backup_cleanup", "audit_cleanup", "analytics_cleanup", "email_cleanup", "system_log_cleanup"];
 
 function auditCron(job) {
   return {
@@ -340,7 +342,24 @@ router.post("/email-templates/:kind/preview", (req, res) => {
   };
   return res.apiSuccess(services.emailTemplates.render(req.params.kind, sample, req.body));
 });
-router.get("/system/logs", (req, res) => res.apiSuccess(services.logger.recent(50)));
+router.get("/system/logs", async (req, res) => {
+  const limit = validation.integer(req.query.limit, { min: 1, max: 100, fallback: 50 });
+  const items = await SystemLog.find({}).sort({ time: -1 }).limit(limit).lean();
+  return res.apiSuccess(items.map(({ details, ...item }) => ({ ...item, ...details })));
+});
+router.get("/emails", async (req, res) => {
+  const limit = validation.integer(req.query.limit, { min: 1, max: 100, fallback: 50 });
+  const before = req.query.before ? validation.objectId(req.query.before) : null;
+  const filter = before ? { _id: { $lt: before } } : {};
+  const items = await EmailLog.find(filter).sort({ _id: -1 }).limit(limit + 1).select("-text -html").lean();
+  return res.apiSuccess({ items: items.slice(0, limit), nextCursor: items.length > limit ? String(items[limit - 1]._id) : null });
+});
+router.get("/emails/:id", async (req, res) => {
+  validation.objectId(req.params.id);
+  const item = await EmailLog.findById(req.params.id).lean();
+  if (!item) throw new AppError(404, "errors.page_not_found");
+  return res.apiSuccess(item);
+});
 router.get("/system/alerts", (req, res) => res.apiSuccess(services.systemAlerts.settings()));
 router.put("/system/alerts", async (req, res) => {
   const settings = await services.systemAlerts.update(req.body || {});
