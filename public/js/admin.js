@@ -1450,7 +1450,7 @@
       smtpFrom.className = "form-control";
       smtpFrom.required = true;
       smtpFrom.placeholder = (data.appName || "Website") + " <noreply@example.com>";
-      smtpField(label("Người gửi (From)", "From"), smtpFrom, "col-12", label("Nhập email đầy đủ đã xác thực với nhà cung cấp SMTP, ví dụ noreply@quangit.pro.", "Use a complete sender email authorized by your SMTP provider."));
+      smtpField(label("Người gửi (From)", "From"), smtpFrom, "col-12", label("Nhập email đầy đủ đã xác thực với nhà cung cấp SMTP, ví dụ noreply@example.com.", "Use a complete sender email authorized by your SMTP provider."));
 
       const secureCol = node("div", "", "col-md-6 d-flex align-items-end pb-3");
       const smtpSecureWrap = node("label", "", "form-check form-switch form-check-custom form-check-solid");
