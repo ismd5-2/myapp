@@ -16,7 +16,7 @@ function clean(value, key = "", depth = 0) {
     response: clean(value.response, "response", depth + 1),
     cause: value.cause ? clean(value.cause, "cause", depth + 1) : undefined
   };
-  if (typeof value === "string") return value.slice(0, key === "stack" ? 12000 : 4000)
+  if (typeof value === "string") return value.slice(0, key === "stack" ? 12000 : key === "body" ? 20000 : 4000)
     .replace(/(Bearer\s+)\S+/gi, "$1[redacted]")
     .replace(/(\b(?:mongodb(?:\+srv)?|https?):\/\/)[^/@\s]+@/gi, "$1[redacted]@")
     .replace(/\b(password|secret|token|api[_-]?key)\s*[:=]\s*[^\s,}]+/gi, "$1=[redacted]")
