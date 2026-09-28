@@ -1,4 +1,6 @@
 const AuditLog = require("../models/AuditLog");
+const EmailLog = require("../models/EmailLog");
+const SystemLog = require("../models/SystemLog");
 const Visit = require("../models/Visit");
 const Visitor = require("../models/Visitor");
 const Session = require("../models/Session");
@@ -40,4 +42,14 @@ async function analytics(days = 90) {
   };
 }
 
-module.exports = { retentionDays, cutoff, backups, audit, analytics };
+async function emails(days = 90) {
+  const before = cutoff(days);
+  const result = await EmailLog.deleteMany({ createdAt: { $lt: before } });
+  return { deleted: result.deletedCount || 0, before };
+}
+async function systemLogs(days = 90) {
+  const before = cutoff(days);
+  const result = await SystemLog.deleteMany({ time: { $lt: before } });
+  return { deleted: result.deletedCount || 0, before };
+}
+module.exports = { retentionDays, cutoff, backups, audit, analytics, emails, systemLogs };

@@ -12,6 +12,12 @@ const Visit = require("../../models/Visit");
 const Visitor = require("../../models/Visitor");
 const Session = require("../../models/Session");
 const AuditLog = require("../../models/AuditLog");
+const EmailLog = require("../../models/EmailLog");
+const SystemLog = require("../../models/SystemLog");
+const emailService = require("../../services/email");
+const logger = require("../../services/logger");
+const nodemailer = require("nodemailer");
+const cleanupService = require("../../services/cleanup");
 const userPresence = require("../../services/userPresence");
 const secretCrypto = require("../../services/secretCrypto");
 
@@ -281,6 +287,56 @@ test("Mongo-backed admin login, CSRF, config CRUD and logout", { skip: !isolated
     assert.equal(smtpReadData.password, undefined);
     assert.equal(smtpReadData.hasPassword, true);
     assert.equal(smtpReadData.from, "CI <noreply@example.invalid>");
+
+    const invalidSender = await fetch(base + "/api/admin/smtp", {
+      method: "PUT", headers: authorized, body: JSON.stringify({ from: "noreply" })
+    });
+    assert.equal(invalidSender.status, 400, "a bare sender name is rejected before SMTP");
+    const originalCreateTransport = nodemailer.createTransport;
+    try {
+      nodemailer.createTransport = () => ({ sendMail: async () => ({
+        messageId: "<ci-message@example.invalid>", accepted: ["ci@example.invalid"],
+        rejected: [], response: "250 queued"
+      }) });
+      await emailService.send({
+        to: "ci@example.invalid", subject: "CI verification",
+        text: "https://example.invalid/confirm?token=private-value",
+        html: '<a href="https://example.invalid/confirm?token=private-value">Verify</a>'
+      });
+      nodemailer.createTransport = () => ({ sendMail: async () => {
+        const error = new Error("451 Invalid from"); error.code = "EENVELOPE"; throw error;
+      } });
+      await assert.rejects(emailService.send({ to: "ci@example.invalid", subject: "CI failed", text: "Test" }));
+    } finally { nodemailer.createTransport = originalCreateTransport; }
+    const mailList = await fetch(base + "/api/admin/emails", { headers: authorized });
+    assert.equal(mailList.status, 200);
+    const mailItems = (await mailList.json()).data.items;
+    assert.equal(mailItems.length, 2);
+    assert.equal(mailItems[0].status, "failed");
+    assert.equal(mailItems[1].status, "sent");
+    assert.equal(mailItems[1].html, undefined, "list omits message bodies");
+    const mailDetail = await fetch(base + "/api/admin/emails/" + mailItems[1]._id, { headers: authorized });
+    assert.equal(mailDetail.status, 200);
+    const mailBody = (await mailDetail.json()).data;
+    assert.match(mailBody.text, /\[redacted\]/);
+    assert.doesNotMatch(mailBody.html, /private-value/);
+    assert.equal((await fetch(base + "/api/admin/emails")).status, 401);
+    logger.error("ci.system_failure", { requestId: "ci-request", method: "POST",
+      path: "/api/admin/smtp/test", statusCode: 500, error: new Error("CI stack trace") });
+    let storedError = null;
+    for (let attempt = 0; attempt < 40 && !storedError; attempt++) {
+      storedError = await SystemLog.findOne({ requestId: "ci-request" });
+      if (!storedError) await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    assert.ok(storedError);
+    const storedLogs = await fetch(base + "/api/admin/system/logs", { headers: authorized });
+    const foundLog = (await storedLogs.json()).data.find(item => item.requestId === "ci-request");
+    assert.match(foundLog.error.stack, /CI stack trace/);
+    const old = new Date(Date.now() - 100 * 86400000);
+    await EmailLog.collection.updateMany({}, { $set: { createdAt: old } });
+    await SystemLog.updateOne({ _id: storedError._id }, { $set: { time: old } });
+    assert.equal((await cleanupService.emails(90)).deleted, 2);
+    assert.ok((await cleanupService.systemLogs(90)).deleted >= 1);
 
     const profilePage = await fetch(base + "/profile?tab=security", { headers: authorized });
     assert.equal(profilePage.status, 200);

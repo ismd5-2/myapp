@@ -1,0 +1,14 @@
+const mongoose = require("mongoose");
+
+const systemLogSchema = new mongoose.Schema({
+  time: { type: Date, default: Date.now, index: true },
+  level: { type: String, enum: ["warn", "error"], required: true },
+  message: { type: String, required: true },
+  requestId: String,
+  method: String,
+  path: String,
+  statusCode: Number,
+  details: { type: mongoose.Schema.Types.Mixed, default: {} }
+}, { timestamps: true, versionKey: false });
+
+module.exports = mongoose.model("SystemLog", systemLogSchema);

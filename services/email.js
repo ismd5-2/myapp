@@ -1,5 +1,7 @@
 const AppError = require("./appError");
 const config = require("./config");
+const EmailLog = require("../models/EmailLog");
+const logger = require("./logger");
 
 function smtpSettings() {
   return {
@@ -34,7 +36,9 @@ function validate(input) {
 
   if (!host || host.length > 255) throw new AppError(400, "errors.validation");
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new AppError(400, "errors.validation");
-  if (username.length > 320 || password.length > 1000 || !from || from.length > 320) throw new AppError(400, "errors.validation");
+  if (username.length > 320 || password.length > 1000 || from.length > 320) throw new AppError(400, "errors.validation");
+  const sender = from.match(/<([^<>]+)>$/)?.[1] || from;
+  if (!/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(sender)) throw new AppError(400, "email_service.invalid_from");
   return { host, port, username, password, secure, from };
 }
 
@@ -70,13 +74,35 @@ async function verify() {
 async function send({ to, subject, html, text }) {
   const settings = smtpSettings();
   if (!settings.host || !settings.from) throw new AppError(503, "email_service.smtp_not_configured");
-  return transport(settings).sendMail({ from: settings.from, to, subject, html, text });
+  const fields = {
+    from: settings.from,
+    to: Array.isArray(to) ? to.map(String) : [String(to || "")],
+    subject: String(subject || "").slice(0, 500),
+    // Links may contain reset or verification tokens. Never store the raw token in history.
+    text: logger.clean(String(text || ""), "body"),
+    html: logger.clean(String(html || ""), "body")
+  };
+  const record = async details => {
+    try { await EmailLog.create({ ...fields, ...details }); }
+    catch (error) { logger.warn("email.history_failed", { error }); }
+  };
+  try {
+    const info = await transport(settings).sendMail({ from: settings.from, to, subject, html, text });
+    await record({
+      status: "sent", messageId: String(info.messageId || "").slice(0, 500),
+      accepted: (info.accepted || []).map(String), rejected: (info.rejected || []).map(String),
+      response: String(info.response || "").slice(0, 2000)
+    });
+    return info;
+  } catch (error) {
+    await record({ status: "failed", error: logger.clean(error) });
+    throw error;
+  }
 }
 
 async function sendTest(to) {
   const recipient = String(to || "").trim();
   if (!recipient || recipient.length > 320 || !recipient.includes("@")) throw new AppError(400, "errors.validation");
-  await verify();
   return send({
     to: recipient,
     subject: "SMTP test",

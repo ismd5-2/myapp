@@ -1,3 +1,5 @@
+const mongoose = require("mongoose");
+const SystemLog = require("../models/SystemLog");
 const LEVELS = { debug: 10, info: 20, warn: 30, error: 40 };
 const configured = String(process.env.LOG_LEVEL || (process.env.NODE_ENV === "production" ? "info" : "debug")).toLowerCase();
 const threshold = LEVELS[configured] || LEVELS.info;
@@ -5,14 +7,21 @@ const recent = [];
 let alertHandler = null;
 function clean(value, key = "", depth = 0) {
   if (/pass(word)?|secret|token|authorization|cookie|api.?key|credential/i.test(key)) return "[redacted]";
-  if (value instanceof Error) return { name: value.name, message: clean(value.message), code: value.code };
-  if (typeof value === "string") return value.slice(0, 1000)
+  if (depth > 4) return "[truncated]";
+  if (value instanceof Error) return {
+    name: value.name, message: clean(value.message), code: value.code,
+    stack: clean(value.stack, "stack", depth + 1),
+    command: clean(value.command, "command", depth + 1),
+    responseCode: value.responseCode,
+    response: clean(value.response, "response", depth + 1),
+    cause: value.cause ? clean(value.cause, "cause", depth + 1) : undefined
+  };
+  if (typeof value === "string") return value.slice(0, key === "stack" ? 12000 : key === "body" ? 20000 : 4000)
     .replace(/(Bearer\s+)\S+/gi, "$1[redacted]")
     .replace(/(\b(?:mongodb(?:\+srv)?|https?):\/\/)[^/@\s]+@/gi, "$1[redacted]@")
     .replace(/\b(password|secret|token|api[_-]?key)\s*[:=]\s*[^\s,}]+/gi, "$1=[redacted]")
-    .replace(/([?&](?:token|key|secret|password|code)=)[^\s&#]+/gi, "$1[redacted]")
+    .replace(/((?:[?&]|&amp;)(?:token|key|secret|password|code)=)[^\s&#]+/gi, "$1[redacted]")
     .replace(/[\r\n\u0000-\u001f]/g, " ");
-  if (depth > 3) return "[truncated]";
   if (Array.isArray(value)) return value.slice(0, 20).map(item => clean(item, "", depth + 1));
   if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).slice(0, 30).map(([k, v]) => [k, clean(v, k, depth + 1)]));
   return value;
@@ -26,6 +35,18 @@ function write(level, message, meta = {}) {
   if (level === "error" || level === "warn") {
     recent.push(payload);
     if (recent.length > 200) recent.shift();
+    if (mongoose.connection.readyState === 1) {
+      SystemLog.create({
+        time: payload.time, level, message: payload.message,
+        requestId: payload.requestId, method: payload.method, path: payload.path,
+        statusCode: payload.statusCode,
+        details: Object.fromEntries(Object.entries(payload).filter(([key]) =>
+          !["time", "level", "message", "requestId", "method", "path", "statusCode"].includes(key)))
+      }).catch(error => console.warn(JSON.stringify({
+        time: new Date().toISOString(), level: "warn", message: "system.log_store_failed",
+        error: clean(error)
+      })));
+    }
     try { require("./realtime").emitLocalAdmins("system:log", payload); } catch { /* The log must survive a socket failure. */ }
   }
   if (level === "error" && meta.alert === true && alertHandler) {
@@ -39,6 +60,7 @@ module.exports = {
   info: (message, meta) => write("info", message, meta),
   warn: (message, meta) => write("warn", message, meta),
   error: (message, meta) => write("error", message, meta),
+  clean,
   recent: (limit = 50) => recent.slice(-Math.min(Math.max(Number(limit) || 50, 1), 200)).reverse(),
   setAlertHandler(handler) { alertHandler = handler; },
   child(base = {}) {

@@ -43,13 +43,23 @@ async function execute(job) {
       const result = await cleanup.analytics(locked.cleanup?.retentionDays || 90);
       locked.lastHttpStatus = null;
       response = JSON.stringify(result);
+    } else if (locked.task === "email_cleanup") {
+      const result = await cleanup.emails(locked.cleanup?.retentionDays || 90);
+      locked.lastHttpStatus = null;
+      response = JSON.stringify(result);
+    } else if (locked.task === "system_log_cleanup") {
+      const result = await cleanup.systemLogs(locked.cleanup?.retentionDays || 90);
+      locked.lastHttpStatus = null;
+      response = JSON.stringify(result);
     } else throw new Error("Unsupported cron task");
     locked.lastStatus = "success";
     locked.lastMessage = locked.task === "http" ? "HTTP " + locked.lastHttpStatus :
       locked.task === "tmproxy" ? "TMProxy refreshed" :
       locked.task === "backup_cleanup" ? "Old backups cleaned" :
       locked.task === "audit_cleanup" ? "Old audit logs cleaned" :
-      locked.task === "analytics_cleanup" ? "Old analytics logs cleaned" : "Completed";
+      locked.task === "analytics_cleanup" ? "Old analytics logs cleaned" :
+      locked.task === "email_cleanup" ? "Old email history cleaned" :
+      locked.task === "system_log_cleanup" ? "Old system logs cleaned" : "Completed";
   } catch (error) {
     locked.lastStatus = "failed";
     locked.lastHttpStatus = error.statusCode || null;
@@ -145,6 +155,15 @@ async function init() {
     } },
     { upsert: true, new: true }
   );
+  for (const [task, name, time] of [
+    ["email_cleanup", "Cleanup email history", "04:00"],
+    ["system_log_cleanup", "Cleanup system logs", "04:10"]
+  ]) {
+    await CronJob.findOneAndUpdate({ task }, { $setOnInsert: {
+      name, task, enabled: true, cleanup: { retentionDays: 90 },
+      schedule: { type: "daily", time, timezone: "Asia/Ho_Chi_Minh", intervalMinutes: 1440 }
+    } }, { upsert: true, new: true });
+  }
   if (!timer) { timer = setInterval(() => tick().catch(error => logger.error("cron.tick_failed", { error })), 60000); timer.unref?.(); }
   await tick();
 }
