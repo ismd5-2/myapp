@@ -14,6 +14,10 @@
  *   - words         bảng chữ song ngữ vi/en dùng cho nhãn giao diện.
  */
 (() => {
+  // AJAX navigation can execute this file again with a new Admin DOM.
+  // Dispose the previous instance first so timers/socket handlers never accumulate.
+  window.__adminPageCleanup?.();
+
   function init() {
     const root = document.querySelector("[data-admin-root]");
     if (!root || root.dataset.ready) return;
@@ -143,7 +147,51 @@
     let analyticsOnlineHandler = null,
       analyticsChart = null;
     let logTimer = null,
-      logSocketHandler = null;
+      logSocketHandler = null,
+      logSession = 0,
+      adminPresenceHandler = null,
+      disposed = false;
+
+    function stopSystemLogsLive() {
+      logSession += 1;
+      if (logTimer) {
+        clearInterval(logTimer);
+        logTimer = null;
+      }
+      if (logSocketHandler) {
+        window.App?.socket?.off("system:log", logSocketHandler);
+        logSocketHandler = null;
+      }
+    }
+
+    function cleanupAdminPage() {
+      if (disposed) return;
+      disposed = true;
+      stopSystemLogsLive();
+      if (analyticsOnlineHandler) {
+        window.removeEventListener("analytics:online", analyticsOnlineHandler);
+        analyticsOnlineHandler = null;
+      }
+      if (analyticsChart) {
+        try {
+          analyticsChart.destroy();
+        } catch (_) {}
+        analyticsChart = null;
+      }
+      if (adminPresenceHandler) {
+        window.App?.socket?.off("admin:user-presence", adminPresenceHandler);
+        adminPresenceHandler = null;
+      }
+      window.removeEventListener("app:page-loaded", handleAdminPageLoaded);
+      if (window.__adminPageCleanup === cleanupAdminPage) window.__adminPageCleanup = null;
+    }
+
+    function handleAdminPageLoaded() {
+      if (!root.isConnected) cleanupAdminPage();
+    }
+
+    window.__adminPageCleanup = cleanupAdminPage;
+    window.addEventListener("app:page-loaded", handleAdminPageLoaded);
     const node = (tag, text = "", cls = "") => {
       const item = document.createElement(tag);
       item.textContent = text == null ? "" : String(text);
@@ -273,14 +321,7 @@
     };
 
     async function analyticsDashboard(days = 7) {
-      if (logTimer) {
-        clearInterval(logTimer);
-        logTimer = null;
-      }
-      if (logSocketHandler) {
-        window.App?.socket?.off("system:log", logSocketHandler);
-        logSocketHandler = null;
-      }
+      stopSystemLogsLive();
       if (analyticsOnlineHandler) {
         window.removeEventListener("analytics:online", analyticsOnlineHandler);
         analyticsOnlineHandler = null;
@@ -1340,7 +1381,7 @@
         node("h2", words.cron, "fs-2 fw-bold mb-1"),
         node(
           "p",
-          label("Lên lịch sao lưu và gọi HTTPS tự động", "Schedule backups and HTTPS requests"),
+          label("Lên lịch sao lưu và gọi HTTP/HTTPS tự động", "Schedule backups and HTTP/HTTPS requests"),
           "text-muted mb-0"
         )
       );
@@ -1387,7 +1428,7 @@
       const task = select(["http", "backup", "tmproxy", ...cleanupTasks], "http");
       for (const opt of task.options)
         opt.textContent = {
-          http: label("Gọi HTTPS", "HTTPS request"),
+          http: label("Gọi HTTP/HTTPS", "HTTP/HTTPS request"),
           backup: label("Sao lưu dữ liệu", "Database backup"),
           tmproxy: label("Làm mới TMProxy", "Refresh TMProxy"),
           backup_cleanup: label("Xóa bản sao lưu cũ", "Delete old backups"),
@@ -1401,7 +1442,7 @@
       const httpBody = node("div", "", "card-body p-5");
       httpSection.append(httpBody);
       form.append(httpSection);
-      httpBody.append(node("h4", label("Yêu cầu HTTP", "HTTP request"), "fw-bold mb-4"));
+      httpBody.append(node("h4", label("Yêu cầu HTTP/HTTPS", "HTTP/HTTPS request"), "fw-bold mb-4"));
       const httpGrid = node("div", "", "row g-4");
       httpBody.append(httpGrid);
       const methodCol = node("div", "", "col-md-3"),
@@ -1413,7 +1454,12 @@
       url.type = "url";
       url.placeholder = "https://example.com/endpoint";
       url.maxLength = 2048;
-      control(urlCol, "URL (HTTPS)", url, label("Chỉ hỗ trợ HTTPS công khai", "Public HTTPS addresses only"));
+      control(
+        urlCol,
+        "URL (HTTP/HTTPS)",
+        url,
+        label("Hỗ trợ HTTP và HTTPS tới địa chỉ công khai", "Supports public HTTP and HTTPS destinations")
+      );
       const advanced = document.createElement("details");
       advanced.className = "mt-3";
       advanced.append(
@@ -1431,7 +1477,7 @@
       advancedGrid.append(timeoutCol, redirectCol);
       const timeout = input(10, "number");
       timeout.min = "1";
-      timeout.max = "30";
+      timeout.max = "300";
       control(timeoutCol, label("Giới hạn (giây)", "Timeout (seconds)"), timeout);
       const redirect = input(false, "checkbox");
       redirect.className = "form-check-input";
@@ -1450,8 +1496,8 @@
         node(
           "span",
           label(
-            "Lưu phản hồi vào lịch sử (tối đa 16 KB; có thể chứa dữ liệu nhạy cảm)",
-            "Save response in history (up to 16 KB; may contain sensitive data)"
+            "Lưu phản hồi vào lịch sử (tối đa 1 MB; có thể chứa dữ liệu nhạy cảm)",
+            "Save response in history (up to 1 MB; may contain sensitive data)"
           ),
           "form-check-label"
         )
@@ -1540,10 +1586,11 @@
       const timeWrap = scheduleCol("col-md-4");
       control(timeWrap, label("Giờ chạy", "Run at"), dailyTime);
       const interval = input(60, "number");
-      interval.min = "1";
-      interval.max = "525600";
+      interval.min = "5";
+      interval.max = "31536000";
+      interval.step = "1";
       const intervalWrap = scheduleCol("col-md-4 d-none");
-      control(intervalWrap, label("Mỗi (phút)", "Every (minutes)"), interval);
+      control(intervalWrap, label("Mỗi (giây)", "Every (seconds)"), interval);
       const weekdaysWrap = scheduleCol("col-12 d-none");
       weekdaysWrap.append(node("div", label("Ngày trong tuần", "Days of week"), "form-label fw-semibold"));
       const weekdays = [
@@ -1621,7 +1668,7 @@
           type: scheduleType.value,
           timezone: timezone.value,
           time: dailyTime.value || "03:00",
-          intervalMinutes: Number(interval.value),
+          intervalSeconds: Number(interval.value),
           weekdays: weekdays.flatMap((el, i) => (el.checked ? [i] : [])),
           monthDays: monthDays.flatMap((el, i) => (el.checked ? [i + 1] : [])),
           expiresAt: expiry.value ? new Date(expiry.value).toISOString() : null
@@ -1688,7 +1735,9 @@
         }
         timezone.value = job.schedule?.timezone || "UTC";
         dailyTime.value = job.schedule?.time || "03:00";
-        interval.value = job.schedule?.intervalMinutes || 60;
+        interval.value = String(
+          job.schedule?.intervalSeconds ?? Math.max(5, Math.round(Number(job.schedule?.intervalMinutes || 1) * 60))
+        );
         const expiryDate = job.schedule?.expiresAt ? new Date(job.schedule.expiresAt) : null;
         expiry.value =
           expiryDate && !Number.isNaN(expiryDate.getTime())
@@ -1857,7 +1906,7 @@
         const info = node("div");
         const taskLabel =
           job.task === "http"
-            ? "HTTPS · " + (job.request?.method || "GET")
+            ? "HTTP(S) · " + (job.request?.method || "GET")
             : job.task === "tmproxy"
               ? label("Làm mới TMProxy", "TMProxy refresh")
               : job.task === "backup_cleanup"
@@ -1881,7 +1930,13 @@
         cell(row, info);
         const scheduleName =
           {
-            interval: label("Mỗi", "Every") + " " + job.schedule?.intervalMinutes + " " + label("phút", "min"),
+            interval:
+              label("Mỗi", "Every") +
+              " " +
+              (job.schedule?.intervalSeconds ??
+                Math.max(5, Math.round(Number(job.schedule?.intervalMinutes || 1) * 60))) +
+              " " +
+              label("giây", "sec"),
             daily: label("Hằng ngày", "Daily"),
             weekly: label("Hằng tuần", "Weekly"),
             monthly: label("Hằng tháng", "Monthly")
@@ -3049,20 +3104,25 @@
       }
     }
     async function systemLogs() {
+      const session = ++logSession;
       panel.replaceChildren();
+
       const title = node("div", "", "mb-6");
       title.append(
         node("h2", vi ? "Nhật ký hệ thống" : "System logs", "fs-2 fw-bold mb-1"),
         node(
           "p",
           vi
-            ? "Lỗi và cảnh báo mới được đẩy trực tiếp tới quản trị viên."
-            : "New errors and warnings appear live for admins.",
+            ? "Lỗi và cảnh báo mới được thêm vào danh sách mà không làm mới nội dung đang xem."
+            : "New errors and warnings are appended without refreshing the content you are viewing.",
           "text-muted mb-0"
         )
       );
       panel.append(title);
+
       const settings = await request("/api/admin/system/alerts");
+      if (session !== logSession || tab !== "logs") return;
+
       const card = node("div", "", "card border border-gray-200 shadow-sm mb-6");
       const head = node("div", "", "card-header border-0 pt-5");
       head.append(node("h3", vi ? "Email cảnh báo lỗi nghiêm trọng" : "Critical error email", "card-title fw-bold"));
@@ -3098,6 +3158,7 @@
       body.append(form);
       card.append(head, body);
       panel.append(card);
+
       form.addEventListener("submit", async event => {
         event.preventDefault();
         save.disabled = true;
@@ -3115,16 +3176,42 @@
           save.disabled = false;
         }
       });
+
       const logsCard = node("div", "", "card border border-gray-200 shadow-sm");
       const logsHead = node("div", "", "card-header border-0 pt-5");
-      logsHead.append(node("h3", vi ? "Lỗi và cảnh báo đã lưu" : "Stored errors and warnings", "card-title fw-bold"));
+      const logsTitle = node("div", "", "card-title flex-column align-items-start");
+      logsTitle.append(node("h3", vi ? "Lỗi và cảnh báo đã lưu" : "Stored errors and warnings", "fw-bold mb-1"));
+      const logStatus = node("span", "", "text-muted fs-8");
+      logsTitle.append(logStatus);
+      logsHead.append(logsTitle);
+
       const logsBody = node("div", "", "card-body p-5");
       const list = node("div", "", "d-flex flex-column gap-3");
       logsBody.append(list);
       logsCard.append(logsHead, logsBody);
       panel.append(logsCard);
+
+      let cursor = null;
+      const seen = new Set();
+      const logKey = entry =>
+        [
+          entry.time || "",
+          entry.level || "",
+          entry.message || "",
+          entry.requestId || "",
+          entry.method || "",
+          entry.path || "",
+          entry.statusCode || ""
+        ].join("\u001f");
+
       function appendLog(entry) {
+        const key = logKey(entry);
+        if (seen.has(key)) return false;
+        seen.add(key);
+
+        list.querySelector("[data-log-empty]")?.remove();
         const item = node("div", "", "border border-gray-200 rounded p-3");
+        item.dataset.logKey = key;
         const top = node("div", "", "d-flex flex-wrap gap-3 align-items-center mb-2");
         top.append(
           node("span", entry.level, "badge badge-light-" + (entry.level === "error" ? "danger" : "warning")),
@@ -3134,6 +3221,7 @@
         item.append(top);
         if (entry.requestId) item.append(node("div", "ID: " + entry.requestId, "text-muted fs-8"));
         if (entry.error?.message) item.append(node("div", entry.error.message, "font-monospace fs-7 text-break"));
+
         const details = node("details", "", "mt-2");
         details.append(
           node(
@@ -3150,32 +3238,74 @@
         );
         item.append(details);
         list.prepend(item);
-        while (list.childElementCount > 50) list.lastChild.remove();
+
+        while (list.childElementCount > 50) {
+          const old = list.lastElementChild;
+          if (!old) break;
+          if (old.dataset.logKey) seen.delete(old.dataset.logKey);
+          old.remove();
+        }
+        return true;
       }
-      async function refresh() {
-        if (tab !== "logs") return;
+
+      async function refreshLogs() {
+        if (session !== logSession || tab !== "logs") return;
         try {
-          const entries = await request("/api/admin/system/logs");
-          list.replaceChildren();
-          for (const entry of [...entries].reverse()) appendLog(entry);
-          if (!entries.length) list.append(node("div", words.empty, "text-muted"));
+          const query = cursor
+            ? "/api/admin/system/logs?limit=100&after=" + encodeURIComponent(cursor)
+            : "/api/admin/system/logs?limit=50";
+          const entries = await request(query);
+          if (session !== logSession || tab !== "logs") return;
+
+          if (!cursor) {
+            for (const entry of [...entries].reverse()) appendLog(entry);
+            cursor = entries[0]?._id || null;
+            if (!entries.length) {
+              const emptyItem = node("div", words.empty, "text-muted");
+              emptyItem.dataset.logEmpty = "1";
+              list.append(emptyItem);
+            }
+          } else {
+            for (const entry of entries) appendLog(entry);
+            if (entries.length) cursor = entries[entries.length - 1]._id || cursor;
+          }
+
+          logStatus.className = "text-muted fs-8";
+          logStatus.textContent = entries.length
+            ? vi
+              ? "Đã cập nhật " + entries.length + " bản ghi mới"
+              : "Added " + entries.length + " new entries"
+            : vi
+              ? "Không có log mới"
+              : "No new logs";
         } catch (error) {
-          list.replaceChildren(node("div", error.message || words.failed, "text-danger"));
+          if (session !== logSession || tab !== "logs") return;
+          logStatus.textContent = error.message || words.failed;
+          logStatus.className = "text-danger fs-8";
         }
       }
-      await refresh();
+
+      await refreshLogs();
+      if (session !== logSession || tab !== "logs") return;
+
       const socket = window.App?.socket;
       if (socket) {
         logSocketHandler = entry => {
-          if (tab !== "logs") return;
-          if (list.firstChild?.textContent === words.empty) list.replaceChildren();
-          appendLog(entry);
+          if (session !== logSession || tab !== "logs") return;
+          if (appendLog(entry)) {
+            logStatus.className = "text-muted fs-8";
+            logStatus.textContent = vi ? "Vừa nhận log mới qua Socket.IO" : "New log received via Socket.IO";
+          }
         };
         socket.on("system:log", logSocketHandler);
       }
-      logTimer = setInterval(refresh, 5000);
+
+      // Keep a lightweight cursor poll as a fallback for missed Socket.IO events.
+      // It only requests records newer than the current cursor and never rebuilds the list.
+      logTimer = setInterval(refreshLogs, 5000);
     }
-    window.App?.socket?.on("admin:user-presence", event => {
+
+    adminPresenceHandler = event => {
       if (tab !== "users") return;
       for (const badge of panel.querySelectorAll("[data-presence-user-id]")) {
         if (badge.dataset.presenceUserId !== event.userId) continue;
@@ -3190,8 +3320,8 @@
         const path = panel.querySelector("[data-presence-path-user-id]");
         if (path) path.textContent = event.path || path.textContent;
       }
-    });
-
+    };
+    window.App?.socket?.on("admin:user-presence", adminPresenceHandler);
     async function notifications() {
       panel.replaceChildren();
       heading(vi ? "Gửi thông báo" : "Send notification");
@@ -3286,6 +3416,7 @@
       emails
     };
     async function show(next) {
+      stopSystemLogsLive();
       if (analyticsOnlineHandler) {
         window.removeEventListener("analytics:online", analyticsOnlineHandler);
         analyticsOnlineHandler = null;

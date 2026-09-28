@@ -473,7 +473,12 @@ router.post("/email-templates/:kind/preview", (req, res) => {
 });
 router.get("/system/logs", async (req, res) => {
   const limit = validation.integer(req.query.limit, { min: 1, max: 100, fallback: 50 });
-  const items = await SystemLog.find({}).sort({ time: -1 }).limit(limit).lean();
+  const after = req.query.after ? validation.objectId(req.query.after) : null;
+  const filter = after ? { _id: { $gt: after } } : {};
+  const items = await SystemLog.find(filter)
+    .sort(after ? { _id: 1 } : { _id: -1 })
+    .limit(limit)
+    .lean();
   return res.apiSuccess(items.map(({ details, ...item }) => ({ ...item, ...details })));
 });
 router.get("/emails", async (req, res) => {

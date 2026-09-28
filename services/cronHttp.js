@@ -1,7 +1,11 @@
+const http = require("node:http");
 const https = require("node:https");
 const dns = require("node:dns");
 const net = require("node:net");
 const AppError = require("./appError");
+
+const MAX_TIMEOUT_SECONDS = 300;
+const MAX_RESPONSE_BYTES = 1024 * 1024;
 
 function isPublicAddress(address) {
   if (net.isIP(address) === 4) {
@@ -25,6 +29,7 @@ function isPublicAddress(address) {
   }
   return false;
 }
+
 function validateUrl(raw) {
   if (typeof raw !== "string" || raw.length > 2048) throw new AppError(400, "errors.validation");
   let url;
@@ -34,11 +39,10 @@ function validateUrl(raw) {
     throw new AppError(400, "errors.validation");
   }
   if (
-    url.protocol !== "https:" ||
+    !["http:", "https:"].includes(url.protocol) ||
     url.username ||
     url.password ||
     url.hash ||
-    (url.port && url.port !== "443") ||
     net.isIP(url.hostname) ||
     !url.hostname.includes(".") ||
     /\.(localhost|local|internal|test|invalid)$/i.test(url.hostname)
@@ -47,21 +51,26 @@ function validateUrl(raw) {
   }
   return url;
 }
+
 function normalizeRequest(source = {}) {
   if (!source || typeof source !== "object" || Array.isArray(source)) throw new AppError(400, "errors.validation");
   const url = validateUrl(source.url).toString();
   const method = String(source.method || "GET").toUpperCase();
   if (!["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"].includes(method)) throw new AppError(400, "errors.validation");
+
   const timeoutSeconds = Number(source.timeoutSeconds ?? 10);
-  if (!Number.isInteger(timeoutSeconds) || timeoutSeconds < 1 || timeoutSeconds > 30)
+  if (!Number.isInteger(timeoutSeconds) || timeoutSeconds < 1 || timeoutSeconds > MAX_TIMEOUT_SECONDS)
     throw new AppError(400, "errors.validation");
+
   const body = String(source.body || "");
   if (body.length > 8192 || ((method === "GET" || method === "HEAD") && body))
     throw new AppError(400, "errors.validation");
+
   const supplied = source.headers || {};
   const headers = supplied instanceof Map ? Object.fromEntries(supplied) : supplied;
   if (!headers || typeof headers !== "object" || Array.isArray(headers) || Object.keys(headers).length > 20)
     throw new AppError(400, "errors.validation");
+
   const safeHeaders = {};
   const forbidden = new Set([
     "host",
@@ -78,10 +87,12 @@ function normalizeRequest(source = {}) {
       typeof value !== "string" ||
       value.length > 2048 ||
       /[\r\n]/.test(value)
-    )
+    ) {
       throw new AppError(400, "errors.validation");
+    }
     safeHeaders[name] = value;
   }
+
   return {
     url,
     method,
@@ -92,46 +103,71 @@ function normalizeRequest(source = {}) {
     saveResponse: source.saveResponse !== false
   };
 }
+
+function publicLookup(hostname, options, callback) {
+  const lookupOptions = typeof options === "number" ? { family: options } : options || {};
+  dns.lookup(hostname, { all: true, verbatim: true }, (error, addresses) => {
+    if (error) return callback(error);
+    if (!Array.isArray(addresses) || !addresses.length) {
+      return callback(new Error("HTTP cron destination could not be resolved"));
+    }
+    if (addresses.some(item => !item?.address || !isPublicAddress(item.address))) {
+      return callback(new Error("HTTP cron destination is not public"));
+    }
+
+    const eligible = lookupOptions.family
+      ? addresses.filter(item => Number(item.family) === Number(lookupOptions.family))
+      : addresses;
+    if (!eligible.length) return callback(new Error("HTTP cron destination has no compatible public address"));
+
+    // Node 20+ may request all addresses for Happy Eyeballs. Returning a single
+    // address in that mode causes ERR_INVALID_IP_ADDRESS / "Invalid IP address: undefined".
+    if (lookupOptions.all === true) return callback(null, eligible);
+    const chosen = eligible[0];
+    return callback(null, chosen.address, chosen.family);
+  });
+}
+
 async function runHttp(source) {
   const settings = normalizeRequest(source);
   const url = new URL(settings.url);
+  const client = url.protocol === "http:" ? http : https;
   const started = Date.now();
+
   const result = await new Promise((resolve, reject) => {
-    const request = https.request(
+    const request = client.request(
       url,
       {
         method: settings.method,
         headers: settings.headers,
         timeout: settings.timeoutSeconds * 1000,
-        lookup(hostname, options, callback) {
-          dns.lookup(hostname, { all: true }, (error, addresses) => {
-            if (error) return callback(error);
-            if (!addresses.length || addresses.some(item => !isPublicAddress(item.address))) {
-              return callback(new Error("HTTP cron destination is not public"));
-            }
-            const chosen = addresses.find(item => !options.family || item.family === options.family) || addresses[0];
-            callback(null, chosen.address, chosen.family);
-          });
-        }
+        lookup: publicLookup
       },
       response => {
         let bytes = 0;
         const chunks = [];
+
         response.on("data", chunk => {
           bytes += chunk.length;
-          if (bytes > 65536) return request.destroy(new Error("HTTP response exceeded 64 KB"));
-          if (settings.saveResponse && chunks.reduce((sum, item) => sum + item.length, 0) < 16384)
-            chunks.push(Buffer.from(chunk));
+          if (bytes > MAX_RESPONSE_BYTES) {
+            request.destroy(new Error("HTTP response exceeded 1 MB"));
+            return;
+          }
+          if (settings.saveResponse) chunks.push(Buffer.from(chunk));
         });
+
         response.on("end", () =>
           resolve({
             statusCode: response.statusCode || 0,
-            response: settings.saveResponse ? Buffer.concat(chunks).subarray(0, 16384).toString("utf8") : ""
+            response: settings.saveResponse
+              ? Buffer.concat(chunks).subarray(0, MAX_RESPONSE_BYTES).toString("utf8")
+              : ""
           })
         );
         response.on("error", reject);
       }
     );
+
     const deadline = setTimeout(
       () => request.destroy(new Error("HTTP request timed out")),
       settings.timeoutSeconds * 1000
@@ -141,15 +177,31 @@ async function runHttp(source) {
     request.on("error", reject);
     request.end(settings.body || undefined);
   });
+
   const success =
     (result.statusCode >= 200 && result.statusCode < 300) ||
     (settings.redirectSuccess && result.statusCode >= 300 && result.statusCode < 400);
+
   if (!success) {
     const error = new Error("HTTP " + result.statusCode);
     error.statusCode = result.statusCode;
     error.responseBody = result.response;
     throw error;
   }
-  return { statusCode: result.statusCode, durationMs: Date.now() - started, response: result.response };
+
+  return {
+    statusCode: result.statusCode,
+    durationMs: Date.now() - started,
+    response: result.response
+  };
 }
-module.exports = { normalizeRequest, runHttp, isPublicAddress, validateUrl };
+
+module.exports = {
+  MAX_TIMEOUT_SECONDS,
+  MAX_RESPONSE_BYTES,
+  normalizeRequest,
+  runHttp,
+  publicLookup,
+  isPublicAddress,
+  validateUrl
+};

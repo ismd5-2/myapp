@@ -78,7 +78,7 @@ async function execute(job) {
     locked.lastStatus = "failed";
     locked.lastHttpStatus = error.statusCode || null;
     locked.lastMessage = String(error.message || "Failed").slice(0, 500);
-    response = String(error.responseBody || "").slice(0, 16384);
+    response = String(error.responseBody || "").slice(0, 1048576);
     logger.error("cron.job_failed", { jobId: String(locked._id), task: locked.task, error: locked.lastMessage });
   }
   locked.lastDurationMs = Date.now() - started;
@@ -95,7 +95,7 @@ async function execute(job) {
       message: locked.lastMessage,
       httpStatus: locked.lastHttpStatus,
       durationMs: locked.lastDurationMs,
-      response: response.slice(0, 16384),
+      response: response.slice(0, 1048576),
       startedAt,
       finishedAt: locked.lastRunAt
     });
@@ -112,7 +112,12 @@ async function tick() {
   ticking = true;
   try {
     const now = new Date();
-    const jobs = await CronJob.find({ enabled: true, $or: [{ nextRunAt: { $lte: now } }, { nextRunAt: null }] });
+    const jobs = await CronJob.find({
+      enabled: true,
+      lastStatus: { $ne: "running" },
+      $or: [{ nextRunAt: { $lte: now } }, { nextRunAt: null }]
+    });
+
     for (const job of jobs) {
       if (!job.nextRunAt) {
         job.nextRunAt = schedule.nextRun(job, now);
@@ -120,7 +125,12 @@ async function tick() {
         await job.save();
         continue;
       }
-      await execute(job);
+
+      // Do not let one slow HTTP job block every other scheduled job.
+      // execute() still acquires an atomic DB lock, so the same job cannot overlap itself.
+      execute(job).catch(error =>
+        logger.error("cron.execute_failed", { jobId: String(job._id), task: job.task, error })
+      );
     }
   } finally {
     ticking = false;
@@ -208,7 +218,7 @@ async function init() {
     );
   }
   if (!timer) {
-    timer = setInterval(() => tick().catch(error => logger.error("cron.tick_failed", { error })), 60000);
+    timer = setInterval(() => tick().catch(error => logger.error("cron.tick_failed", { error })), 1000);
     timer.unref?.();
   }
   await tick();

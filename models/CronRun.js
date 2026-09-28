@@ -9,14 +9,23 @@ const cronRunSchema = new mongoose.Schema(
     jobName: { type: String, required: true, maxlength: 120 },
     task: {
       type: String,
-      enum: ["backup", "http", "tmproxy", "backup_cleanup", "audit_cleanup", "analytics_cleanup"],
+      enum: [
+        "backup",
+        "http",
+        "tmproxy",
+        "backup_cleanup",
+        "audit_cleanup",
+        "analytics_cleanup",
+        "email_cleanup",
+        "system_log_cleanup"
+      ],
       required: true
     },
     status: { type: String, enum: ["success", "failed"], required: true, index: true },
     message: { type: String, default: "", maxlength: 500 },
     httpStatus: { type: Number, default: null },
     durationMs: { type: Number, default: null },
-    response: { type: String, default: "", maxlength: 16384 },
+    response: { type: String, default: "", maxlength: 1048576 },
     startedAt: { type: Date, required: true },
     finishedAt: { type: Date, required: true }
   },
