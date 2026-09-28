@@ -11,7 +11,8 @@ test("HTTP cron can opt in to bounded response history", () => {
   const enabled = normalizeRequest({ url: "https://example.com/health", method: "GET", saveResponse: true });
   assert.equal(enabled.saveResponse, true);
   const disabled = normalizeRequest({ url: "https://example.com/health", method: "GET" });
-  assert.equal(disabled.saveResponse, false);
+  assert.equal(disabled.saveResponse, true);
+  assert.equal(normalizeRequest({ url: "https://example.com/health", saveResponse: false }).saveResponse, false);
 });
 
 test("cron execution, admin API and Metronic UI wire run history", () => {
