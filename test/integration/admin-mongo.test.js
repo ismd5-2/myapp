@@ -388,6 +388,18 @@ test("Mongo-backed admin login, CSRF, config CRUD and logout", { skip: !isolated
     assert.equal(rollbackRestore.status, 200);
     const rollbackResult = (await rollbackRestore.json()).data;
 
+    const backupDownload = await fetch(base + "/api/admin/backups/" + encodeURIComponent(backupId) + "/download", { headers: authorized });
+    assert.equal(backupDownload.status, 200);
+    assert.match(backupDownload.headers.get("content-disposition") || "", /attachment/i);
+    assert.ok((await backupDownload.arrayBuffer()).byteLength > 0);
+
+    const backupDeleted = await fetch(base + "/api/admin/backups/" + encodeURIComponent(backupId), {
+      method: "DELETE", headers: authorized
+    });
+    assert.equal(backupDeleted.status, 200);
+    const deletedBackupInspect = await fetch(base + "/api/admin/backups/" + encodeURIComponent(backupId) + "/inspect", { headers: authorized });
+    assert.equal(deletedBackupInspect.status, 404);
+
     const probeAfterRollback = await fetch(base + "/api/admin/configs/ci_restore_probe", { headers: authorized });
     assert.equal(probeAfterRollback.status, 200);
     assert.equal((await probeAfterRollback.json()).data.value, "after");
