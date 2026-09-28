@@ -725,11 +725,15 @@
         if (hint) wrap.append(node("div", hint, "form-text")); parent.append(wrap); return el;
       }
       const name = control(column(), words.name, input(), label("Tên dễ nhận biết trong danh sách", "A recognizable name")); name.required = true; name.maxLength = 120;
-      const task = select(["http", "backup", "tmproxy"], "http");
+      const cleanupTasks = ["backup_cleanup", "audit_cleanup", "analytics_cleanup"];
+      const task = select(["http", "backup", "tmproxy", ...cleanupTasks], "http");
       for (const opt of task.options) opt.textContent = ({
         http: label("Gọi HTTPS", "HTTPS request"),
         backup: label("Sao lưu dữ liệu", "Database backup"),
-        tmproxy: label("Làm mới TMProxy", "Refresh TMProxy")
+        tmproxy: label("Làm mới TMProxy", "Refresh TMProxy"),
+        backup_cleanup: label("Xóa bản sao lưu cũ", "Delete old backups"),
+        audit_cleanup: label("Xóa nhật ký quản trị cũ", "Delete old audit logs"),
+        analytics_cleanup: label("Xóa nhật ký thống kê cũ", "Delete old analytics logs")
       })[opt.value];
       control(column(), label("Loại tác vụ", "Job type"), task);
       const httpSection = node("div", "", "card bg-light-primary border-0 my-7");
@@ -757,6 +761,25 @@
       control(headersCol, label("Header (mỗi dòng: Tên: giá trị)", "Headers (one Name: value per line)"), headers);
       const bodyInput = document.createElement("textarea"); bodyInput.className = "form-control font-monospace"; bodyInput.rows = 4; bodyInput.maxLength = 8192;
       control(bodyCol, label("Nội dung gửi", "Request body"), bodyInput);
+
+      const cleanupSection = node("div", "", "card bg-light-warning border-0 my-7 d-none");
+      const cleanupBody = node("div", "", "card-body p-5");
+      cleanupBody.append(
+        node("h4", label("Chính sách lưu giữ", "Retention policy"), "fw-bold mb-4"),
+        node("div", label(
+          "Tác vụ chỉ xóa dữ liệu cũ hơn số ngày này.",
+          "Only data older than this number of days will be deleted."
+        ), "text-muted fs-7 mb-4")
+      );
+      const cleanupDays = input(30, "number");
+      cleanupDays.className = "form-control";
+      cleanupDays.min = "1";
+      cleanupDays.max = "3650";
+      const cleanupDaysWrap = node("div", "", "mw-300px");
+      control(cleanupDaysWrap, label("Lưu giữ (ngày)", "Retention days"), cleanupDays);
+      cleanupBody.append(cleanupDaysWrap);
+      cleanupSection.append(cleanupBody);
+      form.append(cleanupSection);
 
       form.append(node("h4", label("Lịch chạy", "Schedule"), "fw-bold mb-4"));
       const scheduleGrid = node("div", "", "row g-4"); form.append(scheduleGrid);
@@ -797,6 +820,7 @@
       let editingId = null;
       function updateFields() {
         httpSection.classList.toggle("d-none", task.value !== "http"); url.required = task.value === "http";
+        cleanupSection.classList.toggle("d-none", !cleanupTasks.includes(task.value));
         const isInterval = scheduleType.value === "interval";
         intervalWrap.classList.toggle("d-none", !isInterval); timeWrap.classList.toggle("d-none", isInterval);
         timezoneWrap.classList.toggle("d-none", isInterval); dailyTime.required = !isInterval;
@@ -820,7 +844,7 @@
       function resetForm() {
         editingId = null; form.reset(); name.value = ""; task.value = "http"; scheduleType.value = "daily";
         timezone.value = "Asia/Ho_Chi_Minh"; dailyTime.value = "03:00"; interval.value = "60"; expiry.value = "";
-        enabled.checked = true; redirect.checked = false; saveResponse.checked = false; weekdays.forEach((el, i) => { el.checked = i === 1; });
+        enabled.checked = true; redirect.checked = false; saveResponse.checked = false; cleanupDays.value = "30"; weekdays.forEach((el, i) => { el.checked = i === 1; });
         monthDays.forEach((el, i) => { el.checked = i === 0; });
         formTitle.textContent = label("Tạo tác vụ", "Create job"); save.textContent = words.create;
         previewItems.textContent = label("Chọn lịch và xem trước", "Select a schedule to preview"); updateFields();
@@ -841,6 +865,7 @@
         timeout.value = job.request?.timeoutSeconds || 10; redirect.checked = job.request?.redirectSuccess === true; saveResponse.checked = job.request?.saveResponse === true;
         headers.value = Object.entries(job.request?.headers || {}).map(([key, value]) => key + ": " + value).join("\n");
         bodyInput.value = job.request?.body || ""; advanced.open = Boolean(headers.value || bodyInput.value);
+        cleanupDays.value = String(job.cleanup?.retentionDays || (job.task === "backup_cleanup" ? 30 : 90));
         formTitle.textContent = label("Chỉnh sửa tác vụ", "Edit job") + " · " + job.name; save.textContent = words.save;
         updateFields(); refreshPreview(); formCard.scrollIntoView({ behavior: "smooth", block: "start" }); name.focus({ preventScroll: true });
       }
@@ -861,6 +886,7 @@
           }
           const payload = { name: name.value.trim(), task: task.value, enabled: enabled.checked, schedule: scheduleValue() };
           if (task.value === "http") payload.request = { url: url.value.trim(), method: method.value, timeoutSeconds: Number(timeout.value), headers: headerValues, body: bodyInput.disabled ? "" : bodyInput.value, redirectSuccess: redirect.checked, saveResponse: saveResponse.checked };
+          if (cleanupTasks.includes(task.value)) payload.cleanup = { retentionDays: Number(cleanupDays.value) };
           await request("/api/admin/cron" + (editingId ? "/" + encodeURIComponent(editingId) : ""), { method: editingId ? "PATCH" : "POST", body: payload });
           await cron();
         }, editingId ? words.saved : words.created);
@@ -904,7 +930,11 @@
       for (const job of items) {
         const row = node("tr"); const info = node("div");
         const taskLabel = job.task === "http" ? "HTTPS · " + (job.request?.method || "GET") :
-          job.task === "tmproxy" ? label("Làm mới TMProxy", "TMProxy refresh") : label("Sao lưu dữ liệu", "Backup");
+          job.task === "tmproxy" ? label("Làm mới TMProxy", "TMProxy refresh") :
+          job.task === "backup_cleanup" ? label("Dọn backup", "Backup cleanup") + " · " + (job.cleanup?.retentionDays || 30) + "d" :
+          job.task === "audit_cleanup" ? label("Dọn audit", "Audit cleanup") + " · " + (job.cleanup?.retentionDays || 90) + "d" :
+          job.task === "analytics_cleanup" ? label("Dọn analytics", "Analytics cleanup") + " · " + (job.cleanup?.retentionDays || 90) + "d" :
+          label("Sao lưu dữ liệu", "Backup");
         info.append(node("div", job.name, "fw-bold text-gray-900"), node("span", taskLabel, "badge badge-light-primary mt-1"));
         cell(row, info);
         const scheduleName = ({ interval: label("Mỗi", "Every") + " " + job.schedule?.intervalMinutes + " " + label("phút", "min"), daily: label("Hằng ngày", "Daily"), weekly: label("Hằng tuần", "Weekly"), monthly: label("Hằng tháng", "Monthly") })[job.schedule?.type] || "";
@@ -936,9 +966,11 @@
       const label = (viText, enText) => vi ? viText : enText;
       panel.replaceChildren();
 
-      const [data, codeData] = await Promise.all([
+      const [data, codeData, smtpData, siteCronJobs] = await Promise.all([
         request("/api/admin/site-settings"),
-        request("/api/admin/site-code")
+        request("/api/admin/site-code"),
+        request("/api/admin/smtp"),
+        request("/api/admin/cron")
       ]);
 
       const header = node("div", "", "mb-6");
@@ -961,24 +993,19 @@
         host.className = "alert d-none mb-5";
       };
 
-      const nav = node("div", "", "card card-flush border border-gray-200 shadow-sm mb-6");
-      const navBody = node("div", "", "card-body py-4 px-5");
-      const navTabs = node("div", "", "nav nav-tabs nav-line-tabs nav-line-tabs-2x border-transparent fs-5 fw-semibold flex-nowrap overflow-auto");
-      navBody.append(navTabs);
-      nav.append(navBody);
+      const nav = node("div", "", "mb-6 overflow-hidden");
+      const navTabs = node("div", "", "nav nav-pills bg-light rounded-3 p-1 flex-nowrap overflow-auto gap-1 admin-settings-tabs");
+
+      nav.append(navTabs);
       panel.append(nav);
 
       const panes = node("div");
       panel.append(panes);
 
       const tabs = {};
-      const addTab = (key, titleText, icon) => {
-        const tabButton = button("", () => activateTab(key), "nav-link text-active-primary px-3 px-md-5 py-3");
+      const addTab = (key, titleText) => {
+        const tabButton = button(titleText, () => activateTab(key), "nav-link btn btn-sm btn-color-gray-600 btn-active-primary px-3 py-2 text-nowrap");
         tabButton.dataset.siteSettingsTab = key;
-        tabButton.append(
-          node("i", "", icon + " fs-4 me-2"),
-          document.createTextNode(titleText)
-        );
         navTabs.append(tabButton);
 
         const pane = node("div", "", "d-none");
@@ -988,10 +1015,12 @@
         return pane;
       };
 
-      const basicPane = addTab("basic", label("Cơ bản", "General"), "ki-duotone ki-setting-2");
-      const announcementPane = addTab("announcement", label("Thông báo", "Announcement"), "ki-duotone ki-notification-on");
-      const cssPane = addTab("css", "Custom CSS", "ki-duotone ki-code");
-      const jsPane = addTab("js", "Custom JS", "ki-duotone ki-code");
+      const basicPane = addTab("basic", label("Cơ bản", "General"));
+      const announcementPane = addTab("announcement", label("Thông báo", "Announcement"));
+      const smtpPane = addTab("smtp", "SMTP");
+      const automationPane = addTab("automation", label("Tự động", "Automation"));
+      const cssPane = addTab("css", "CSS");
+      const jsPane = addTab("js", "JS");
 
       function activateTab(key) {
         for (const [name, item] of Object.entries(tabs)) {
@@ -1259,6 +1288,253 @@
       announcementForm.append(announcementCard);
       announcementPane.append(announcementForm);
 
+      // SMTP tab.
+      const smtpForm = document.createElement("form");
+      const smtpCard = node("div", "", "card border border-gray-200 shadow-sm");
+      const smtpHead = node("div", "", "card-header border-0 pt-6");
+      const smtpTitle = node("div", "", "card-title flex-column align-items-start");
+      smtpTitle.append(
+        node("h3", "SMTP", "fw-bold mb-1"),
+        node("span", label(
+          "Cấu hình máy chủ gửi email cho xác minh tài khoản, quên mật khẩu và thông báo.",
+          "Configure the mail server used for verification, password recovery and notifications."
+        ), "text-muted fs-7")
+      );
+      smtpHead.append(smtpTitle);
+      const smtpBody = node("div", "", "card-body pt-2 p-6 p-lg-8");
+      const smtpGrid = node("div", "", "row g-5");
+
+      const smtpField = (caption, control, cls = "col-md-6", hint = "") => {
+        const col = node("div", "", cls);
+        col.append(node("label", caption, "form-label fw-semibold"), control);
+        if (hint) col.append(node("div", hint, "form-text"));
+        smtpGrid.append(col);
+        return control;
+      };
+
+      const smtpHost = input(smtpData.host || "");
+      smtpHost.className = "form-control";
+      smtpHost.required = true;
+      smtpHost.maxLength = 255;
+      smtpField("Host", smtpHost);
+
+      const smtpPort = input(smtpData.port || 587, "number");
+      smtpPort.className = "form-control";
+      smtpPort.min = "1";
+      smtpPort.max = "65535";
+      smtpPort.required = true;
+      smtpField("Port", smtpPort);
+
+      const smtpUsername = input(smtpData.username || "");
+      smtpUsername.className = "form-control";
+      smtpUsername.autocomplete = "username";
+      smtpField(label("Tên đăng nhập", "Username"), smtpUsername);
+
+      const smtpPassword = input(smtpData.password || "", "password");
+      smtpPassword.className = "form-control";
+      smtpPassword.autocomplete = "new-password";
+      smtpField(label("Mật khẩu", "Password"), smtpPassword);
+
+      const smtpFrom = input(smtpData.from || "", "text");
+      smtpFrom.className = "form-control";
+      smtpFrom.required = true;
+      smtpFrom.placeholder = (data.appName || "Website") + " <noreply@example.com>";
+      smtpField(label("Người gửi (From)", "From"), smtpFrom, "col-12");
+
+      const secureCol = node("div", "", "col-md-6 d-flex align-items-end pb-3");
+      const smtpSecureWrap = node("label", "", "form-check form-switch form-check-custom form-check-solid");
+      const smtpSecure = input(smtpData.secure === true, "checkbox");
+      smtpSecure.className = "form-check-input";
+      smtpSecureWrap.append(
+        smtpSecure,
+        node("span", label("SSL/TLS trực tiếp (thường port 465)", "Direct SSL/TLS (usually port 465)"), "form-check-label fw-semibold")
+      );
+      secureCol.append(smtpSecureWrap);
+      smtpGrid.append(secureCol);
+
+      const smtpTestTo = input("", "email");
+      smtpTestTo.className = "form-control";
+      smtpTestTo.placeholder = "you@example.com";
+      smtpField(
+        label("Email nhận thư thử", "Test recipient"),
+        smtpTestTo,
+        "col-md-6",
+        label("Nút Gửi thử sẽ lưu cấu hình hiện tại trước khi gửi.", "Test will save the current settings before sending.")
+      );
+
+      const smtpAlert = localAlert();
+      smtpAlert.dataset.siteSettingsAlert = "smtp";
+      const smtpActions = node("div", "", "d-flex flex-wrap justify-content-between gap-3 mt-6");
+      const testSmtp = button(label("Lưu & gửi thử", "Save & send test"), async () => {
+        clearLocal(smtpAlert);
+        if (!smtpTestTo.value.trim()) {
+          showLocal(smtpAlert, label("Hãy nhập email nhận thư thử.", "Enter a test recipient."), true);
+          return;
+        }
+        testSmtp.disabled = true;
+        try {
+          await request("/api/admin/smtp", {
+            method: "PUT",
+            body: {
+              host: smtpHost.value.trim(),
+              port: Number(smtpPort.value),
+              username: smtpUsername.value.trim(),
+              password: smtpPassword.value,
+              secure: smtpSecure.checked,
+              from: smtpFrom.value.trim()
+            }
+          });
+          await request("/api/admin/smtp/test", {
+            method: "POST",
+            body: { to: smtpTestTo.value.trim() }
+          });
+          showLocal(smtpAlert, label("Đã lưu SMTP và gửi thư thử thành công.", "SMTP saved and test email sent."));
+        } catch (error) {
+          showLocal(smtpAlert, error.message || words.failed, true);
+        } finally {
+          testSmtp.disabled = false;
+        }
+      }, "btn btn-light-primary");
+
+      const saveSmtp = node("button", words.save, "btn btn-primary");
+      saveSmtp.type = "submit";
+      saveSmtp.dataset.siteSettingsSave = "smtp";
+      smtpActions.append(testSmtp, saveSmtp);
+
+      smtpForm.addEventListener("submit", async event => {
+        event.preventDefault();
+        clearLocal(smtpAlert);
+        saveSmtp.disabled = true;
+        try {
+          await request("/api/admin/smtp", {
+            method: "PUT",
+            body: {
+              host: smtpHost.value.trim(),
+              port: Number(smtpPort.value),
+              username: smtpUsername.value.trim(),
+              password: smtpPassword.value,
+              secure: smtpSecure.checked,
+              from: smtpFrom.value.trim()
+            }
+          });
+          showLocal(smtpAlert, label("Đã lưu cấu hình SMTP.", "SMTP settings saved."));
+        } catch (error) {
+          showLocal(smtpAlert, error.message || words.failed, true);
+        } finally {
+          saveSmtp.disabled = false;
+        }
+      });
+
+      smtpBody.append(smtpGrid, smtpAlert, smtpActions);
+      smtpCard.append(smtpHead, smtpBody);
+      smtpForm.append(smtpCard);
+      smtpPane.append(smtpForm);
+
+      // Automatic cleanup tab. These are native Cron jobs and still appear in the Cron manager.
+      const automationCard = node("div", "", "card border border-gray-200 shadow-sm");
+      const automationHead = node("div", "", "card-header border-0 pt-6");
+      const automationTitle = node("div", "", "card-title flex-column align-items-start");
+      automationTitle.append(
+        node("h3", label("Tự động dọn dẹp", "Automatic cleanup"), "fw-bold mb-1"),
+        node("span", label(
+          "Các tác vụ này chạy bằng Cron scheduler chung của ứng dụng.",
+          "These jobs run through the application's shared Cron scheduler."
+        ), "text-muted fs-7")
+      );
+      automationHead.append(automationTitle);
+      const automationBody = node("div", "", "card-body pt-2 p-6 p-lg-8");
+      const cleanupList = node("div", "", "d-flex flex-column gap-5");
+      const automationAlert = localAlert();
+      automationAlert.dataset.siteSettingsAlert = "automation";
+
+      const cleanupSpecs = [
+        { task: "backup_cleanup", name: "Cleanup old backups", label: label("Xóa bản sao lưu cũ", "Delete old backups"), days: 30, time: "03:30" },
+        { task: "audit_cleanup", name: "Cleanup audit logs", label: label("Xóa nhật ký quản trị cũ", "Delete old admin logs"), days: 90, time: "03:40" },
+        { task: "analytics_cleanup", name: "Cleanup analytics logs", label: label("Xóa nhật ký thống kê truy cập cũ", "Delete old analytics logs"), days: 90, time: "03:50" }
+      ];
+      const cleanupControls = [];
+
+      for (const spec of cleanupSpecs) {
+        const job = siteCronJobs.find(item => item.task === spec.task) || null;
+        const box = node("div", "", "border border-gray-200 rounded-3 p-4 p-md-5");
+        const boxTop = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4");
+        const boxTitle = node("div");
+        boxTitle.append(
+          node("div", spec.label, "fw-bold text-gray-900"),
+          node("div", label("Dữ liệu cũ hơn số ngày lưu giữ sẽ bị xóa.", "Data older than the retention period will be deleted."), "text-muted fs-8")
+        );
+        const enabledWrap = node("label", "", "form-check form-switch form-check-custom form-check-solid");
+        const cleanupEnabled = input(job?.enabled === true, "checkbox");
+        cleanupEnabled.className = "form-check-input";
+        enabledWrap.append(cleanupEnabled, node("span", label("Bật", "Enabled"), "form-check-label fw-semibold"));
+        boxTop.append(boxTitle, enabledWrap);
+
+        const row = node("div", "", "row g-4");
+        const daysCol = node("div", "", "col-md-4");
+        const daysInput = input(job?.cleanup?.retentionDays || spec.days, "number");
+        daysInput.className = "form-control";
+        daysInput.min = "1";
+        daysInput.max = "3650";
+        daysCol.append(node("label", label("Lưu giữ (ngày)", "Retention days"), "form-label fw-semibold"), daysInput);
+
+        const timeCol = node("div", "", "col-md-4");
+        const timeInput = input(job?.schedule?.time || spec.time, "time");
+        timeInput.className = "form-control";
+        timeCol.append(node("label", label("Giờ chạy", "Run at"), "form-label fw-semibold"), timeInput);
+
+        const zoneCol = node("div", "", "col-md-4");
+        const zoneInput = select(["Asia/Ho_Chi_Minh", "UTC"], job?.schedule?.timezone || "Asia/Ho_Chi_Minh");
+        zoneInput.className = "form-select";
+        zoneCol.append(node("label", label("Múi giờ", "Time zone"), "form-label fw-semibold"), zoneInput);
+
+        row.append(daysCol, timeCol, zoneCol);
+        box.append(boxTop, row);
+        cleanupList.append(box);
+        cleanupControls.push({ spec, job, enabled: cleanupEnabled, days: daysInput, time: timeInput, timezone: zoneInput });
+      }
+
+      const automationActions = node("div", "", "d-flex justify-content-end mt-6");
+      const saveAutomation = node("button", words.save, "btn btn-primary");
+      saveAutomation.type = "button";
+      saveAutomation.dataset.siteSettingsSave = "automation";
+      automationActions.append(saveAutomation);
+
+      saveAutomation.addEventListener("click", async () => {
+        clearLocal(automationAlert);
+        saveAutomation.disabled = true;
+        try {
+          for (const item of cleanupControls) {
+            const payload = {
+              name: item.job?.name || item.spec.name,
+              task: item.spec.task,
+              enabled: item.enabled.checked,
+              cleanup: { retentionDays: Number(item.days.value) },
+              schedule: {
+                ...(item.job?.schedule || {}),
+                type: item.job?.schedule?.type || "daily",
+                time: item.time.value || item.spec.time,
+                timezone: item.timezone.value
+              }
+            };
+            if (item.job?._id) {
+              await request("/api/admin/cron/" + encodeURIComponent(item.job._id), { method: "PATCH", body: payload });
+            } else {
+              const created = await request("/api/admin/cron", { method: "POST", body: payload });
+              item.job = created;
+            }
+          }
+          showLocal(automationAlert, label("Đã lưu lịch tự động dọn dẹp.", "Cleanup schedules saved."));
+        } catch (error) {
+          showLocal(automationAlert, error.message || words.failed, true);
+        } finally {
+          saveAutomation.disabled = false;
+        }
+      });
+
+      automationBody.append(cleanupList, automationAlert, automationActions);
+      automationCard.append(automationHead, automationBody);
+      automationPane.append(automationCard);
+
       // Custom code tabs each keep their own editor, alert and save button.
       const buildCodePane = (type, host) => {
         const card = node("div", "", "card border border-gray-200 shadow-sm");
@@ -1350,15 +1626,25 @@
     }
 
     async function backups() {
-      panel.replaceChildren(); heading(words.backups);
-      panel.append(button(words.backup, () => perform(async () => {
-        await request("/api/admin/backups", { method: "POST" }); await backups();
-      }, words.created), "btn btn-primary mb-5"));
+      panel.replaceChildren();
+      const toolbar = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-5");
+      toolbar.append(
+        node("h2", words.backups, "fs-3 mb-0"),
+        button(words.backup, () => perform(async () => {
+          await request("/api/admin/backups", { method: "POST" });
+          await backups();
+        }, words.created), "btn btn-primary")
+      );
+      panel.append(toolbar);
+
       const body = table(["ID", words.time, words.actions]);
       const items = await request("/api/admin/backups");
       for (const item of items) {
-        const row = document.createElement("tr"); cell(row, item.id); cell(row, formatted(item.createdAt));
-        const actions = node("div", "", "d-flex gap-2");
+        const row = document.createElement("tr");
+        cell(row, item.id);
+        cell(row, formatted(item.createdAt));
+        const actions = node("div", "", "d-flex flex-wrap gap-2");
+
         actions.append(button(words.inspect, () => perform(async () => {
           const info = await request("/api/admin/backups/" + encodeURIComponent(item.id) + "/inspect");
           if (!info.restorable) throw new Error(info.reason || words.failed);
@@ -1367,8 +1653,22 @@
           if (confirmation !== info.confirmation) return;
           await request("/api/admin/backups/" + encodeURIComponent(item.id) + "/restore", { method: "POST", body: { confirmation } });
           await backups();
-        }, words.saved)));
-        cell(row, actions); body.append(row);
+        }, words.saved), "btn btn-sm btn-light-primary"));
+
+        actions.append(button(vi ? "Tải xuống" : "Download", () => {
+          window.location.assign("/api/admin/backups/" + encodeURIComponent(item.id) + "/download");
+        }, "btn btn-sm btn-light-info"));
+
+        actions.append(button(words.remove, () => {
+          if (!confirm((vi ? "Xóa bản sao lưu này?" : "Delete this backup?") + "\n" + item.id)) return;
+          perform(async () => {
+            await request("/api/admin/backups/" + encodeURIComponent(item.id), { method: "DELETE" });
+            await backups();
+          }, words.removed);
+        }, "btn btn-sm btn-light-danger"));
+
+        cell(row, actions);
+        body.append(row);
       }
       empty(body);
       panel.append(node("p", words.maintenance, "text-muted mt-3"));

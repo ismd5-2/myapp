@@ -111,3 +111,18 @@ body.page-loading {
         max-height: 56px;
     }
 }
+
+/* Compact Website Settings tabs: swipe horizontally on mobile without a visible scrollbar. */
+.admin-settings-tabs {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+}
+
+.admin-settings-tabs::-webkit-scrollbar {
+    display: none;
+}
+
+.admin-settings-tabs .nav-link {
+    min-height: 34px;
+    line-height: 1.2;
+}

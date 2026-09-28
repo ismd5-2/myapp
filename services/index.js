@@ -17,6 +17,7 @@ const maintenancePolicy = require("./maintenancePolicy");
 const siteSettings = require("./siteSettings");
 const customCode = require("./customCode");
 const analytics = require("./analytics");
+const cleanup = require("./cleanup");
 
 module.exports = {
   user,
@@ -37,5 +38,6 @@ module.exports = {
   maintenancePolicy,
   siteSettings,
   customCode,
-  analytics
+  analytics,
+  cleanup
 };

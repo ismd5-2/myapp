@@ -38,6 +38,38 @@ router.post("/site-settings/logo", async (req, res) => {
   return res.apiSuccess(settings);
 });
 
+router.get("/smtp", (req, res) => {
+  return res.apiSuccess(services.email.smtpSettings());
+});
+
+router.put("/smtp", async (req, res) => {
+  const settings = await services.email.updateSmtp(req.body || {});
+  await services.audit.record(req, {
+    action: "smtp.update",
+    resource: "smtp",
+    metadata: {
+      host: settings.host,
+      port: settings.port,
+      username: settings.username,
+      secure: settings.secure,
+      from: settings.from
+    }
+  });
+  return res.apiSuccess(settings);
+});
+
+router.post("/smtp/test", async (req, res) => {
+  const to = validation.text(req.body?.to, { min: 3, max: 320 });
+  if (!to) throw new AppError(400, "errors.validation");
+  await services.email.sendTest(to);
+  await services.audit.record(req, {
+    action: "smtp.test",
+    resource: "smtp",
+    metadata: { to }
+  });
+  return res.apiSuccess({ to });
+});
+
 router.get("/site-code", async (req, res) => {
   return res.apiSuccess(await services.customCode.getAll());
 });
@@ -113,6 +145,26 @@ router.patch("/users/:id", async (req, res) => {
 });
 
 router.get("/backups", async (req, res) => res.apiSuccess(await services.backup.list()));
+router.get("/backups/:id/download", async (req, res) => {
+  const archive = await services.backup.archive(req.params.id);
+  if (!archive) throw new AppError(404, "admin.backup_not_found");
+  await services.audit.record(req, {
+    action: "backup.download",
+    resource: "backup",
+    target: archive.id
+  });
+  return res.download(archive.path, archive.filename);
+});
+router.delete("/backups/:id", async (req, res) => {
+  const removed = await services.backup.remove(req.params.id);
+  if (!removed) throw new AppError(404, "admin.backup_not_found");
+  await services.audit.record(req, {
+    action: "backup.delete",
+    resource: "backup",
+    target: req.params.id
+  });
+  return res.apiSuccess(null);
+});
 router.get("/backups/:id/inspect", async (req, res) => {
   const result = await services.backup.inspect(req.params.id);
   if (!result.exists) throw new AppError(404, "admin.backup_not_found");
@@ -139,8 +191,17 @@ router.post("/backups/prune", async (req, res) => {
   return res.apiSuccess({ removed });
 });
 
+const CRON_TASKS = ["backup", "http", "tmproxy", "backup_cleanup", "audit_cleanup", "analytics_cleanup"];
+const CLEANUP_TASKS = ["backup_cleanup", "audit_cleanup", "analytics_cleanup"];
+
 function auditCron(job) {
-  return { name: job.name, task: job.task, enabled: job.enabled, schedule: job.schedule };
+  return {
+    name: job.name,
+    task: job.task,
+    enabled: job.enabled,
+    schedule: job.schedule,
+    cleanup: job.cleanup
+  };
 }
 router.get("/cron", async (req, res) => res.apiSuccess(await CronJob.find({}).sort({ name: 1 }).lean()));
 router.get("/cron/:id/runs", async (req, res) => {
@@ -155,10 +216,13 @@ router.post("/cron/preview", (req, res) => {
 router.post("/cron", async (req, res) => {
   const name = validation.text(req.body.name, { min: 1, max: 120 });
   const task = req.body.task || "backup";
-  if (!name || !["backup", "http", "tmproxy"].includes(task)) throw new AppError(400, "errors.validation");
+  if (!name || !CRON_TASKS.includes(task)) throw new AppError(400, "errors.validation");
   const schedule = cronSchedule.normalizeSchedule(req.body.schedule || { type: "daily", time: "03:00" });
   const request = task === "http" ? cronHttp.normalizeRequest(req.body.request) : undefined;
-  const job = new CronJob({ name, task, enabled: req.body.enabled !== false, schedule, request });
+  const cleanup = CLEANUP_TASKS.includes(task)
+    ? { retentionDays: validation.integer(req.body.cleanup?.retentionDays, { min: 1, max: 3650, fallback: 30 }) }
+    : undefined;
+  const job = new CronJob({ name, task, enabled: req.body.enabled !== false, schedule, request, cleanup });
   job.nextRunAt = job.enabled ? cronSchedule.nextRun(job) : null;
   if (job.enabled && !job.nextRunAt) throw new AppError(400, "errors.validation");
   await job.save();
@@ -176,7 +240,7 @@ router.patch("/cron/:id", async (req, res) => {
     job.name = name;
   }
   if (req.body.task !== undefined) {
-    if (!["backup", "http", "tmproxy"].includes(req.body.task)) throw new AppError(400, "errors.validation");
+    if (!CRON_TASKS.includes(req.body.task)) throw new AppError(400, "errors.validation");
     job.task = req.body.task;
   }
   if (req.body.enabled !== undefined) job.enabled = req.body.enabled === true;
@@ -185,7 +249,17 @@ router.patch("/cron/:id", async (req, res) => {
   }
   if (job.task === "http") {
     job.request = cronHttp.normalizeRequest(req.body.request !== undefined ? req.body.request : job.toObject().request);
-  } else if (req.body.task === "backup" || req.body.task === "tmproxy") job.request = undefined;
+  } else {
+    job.request = undefined;
+  }
+  if (CLEANUP_TASKS.includes(job.task)) {
+    const currentDays = job.cleanup?.retentionDays || 30;
+    job.cleanup = {
+      retentionDays: validation.integer(req.body.cleanup?.retentionDays, { min: 1, max: 3650, fallback: currentDays })
+    };
+  } else {
+    job.cleanup = undefined;
+  }
   job.nextRunAt = job.enabled ? cronSchedule.nextRun(job) : null;
   if (job.enabled && !job.nextRunAt) throw new AppError(400, "errors.validation");
   await job.save();
