@@ -725,11 +725,15 @@
         if (hint) wrap.append(node("div", hint, "form-text")); parent.append(wrap); return el;
       }
       const name = control(column(), words.name, input(), label("Tên dễ nhận biết trong danh sách", "A recognizable name")); name.required = true; name.maxLength = 120;
-      const task = select(["http", "backup", "tmproxy"], "http");
+      const cleanupTasks = ["backup_cleanup", "audit_cleanup", "analytics_cleanup"];
+      const task = select(["http", "backup", "tmproxy", ...cleanupTasks], "http");
       for (const opt of task.options) opt.textContent = ({
         http: label("Gọi HTTPS", "HTTPS request"),
         backup: label("Sao lưu dữ liệu", "Database backup"),
-        tmproxy: label("Làm mới TMProxy", "Refresh TMProxy")
+        tmproxy: label("Làm mới TMProxy", "Refresh TMProxy"),
+        backup_cleanup: label("Xóa bản sao lưu cũ", "Delete old backups"),
+        audit_cleanup: label("Xóa nhật ký quản trị cũ", "Delete old audit logs"),
+        analytics_cleanup: label("Xóa nhật ký thống kê cũ", "Delete old analytics logs")
       })[opt.value];
       control(column(), label("Loại tác vụ", "Job type"), task);
       const httpSection = node("div", "", "card bg-light-primary border-0 my-7");
@@ -757,6 +761,25 @@
       control(headersCol, label("Header (mỗi dòng: Tên: giá trị)", "Headers (one Name: value per line)"), headers);
       const bodyInput = document.createElement("textarea"); bodyInput.className = "form-control font-monospace"; bodyInput.rows = 4; bodyInput.maxLength = 8192;
       control(bodyCol, label("Nội dung gửi", "Request body"), bodyInput);
+
+      const cleanupSection = node("div", "", "card bg-light-warning border-0 my-7 d-none");
+      const cleanupBody = node("div", "", "card-body p-5");
+      cleanupBody.append(
+        node("h4", label("Chính sách lưu giữ", "Retention policy"), "fw-bold mb-4"),
+        node("div", label(
+          "Tác vụ chỉ xóa dữ liệu cũ hơn số ngày này.",
+          "Only data older than this number of days will be deleted."
+        ), "text-muted fs-7 mb-4")
+      );
+      const cleanupDays = input(30, "number");
+      cleanupDays.className = "form-control";
+      cleanupDays.min = "1";
+      cleanupDays.max = "3650";
+      const cleanupDaysWrap = node("div", "", "mw-300px");
+      control(cleanupDaysWrap, label("Lưu giữ (ngày)", "Retention days"), cleanupDays);
+      cleanupBody.append(cleanupDaysWrap);
+      cleanupSection.append(cleanupBody);
+      form.append(cleanupSection);
 
       form.append(node("h4", label("Lịch chạy", "Schedule"), "fw-bold mb-4"));
       const scheduleGrid = node("div", "", "row g-4"); form.append(scheduleGrid);
@@ -797,6 +820,7 @@
       let editingId = null;
       function updateFields() {
         httpSection.classList.toggle("d-none", task.value !== "http"); url.required = task.value === "http";
+        cleanupSection.classList.toggle("d-none", !cleanupTasks.includes(task.value));
         const isInterval = scheduleType.value === "interval";
         intervalWrap.classList.toggle("d-none", !isInterval); timeWrap.classList.toggle("d-none", isInterval);
         timezoneWrap.classList.toggle("d-none", isInterval); dailyTime.required = !isInterval;
@@ -820,7 +844,7 @@
       function resetForm() {
         editingId = null; form.reset(); name.value = ""; task.value = "http"; scheduleType.value = "daily";
         timezone.value = "Asia/Ho_Chi_Minh"; dailyTime.value = "03:00"; interval.value = "60"; expiry.value = "";
-        enabled.checked = true; redirect.checked = false; saveResponse.checked = false; weekdays.forEach((el, i) => { el.checked = i === 1; });
+        enabled.checked = true; redirect.checked = false; saveResponse.checked = false; cleanupDays.value = "30"; weekdays.forEach((el, i) => { el.checked = i === 1; });
         monthDays.forEach((el, i) => { el.checked = i === 0; });
         formTitle.textContent = label("Tạo tác vụ", "Create job"); save.textContent = words.create;
         previewItems.textContent = label("Chọn lịch và xem trước", "Select a schedule to preview"); updateFields();
@@ -841,6 +865,7 @@
         timeout.value = job.request?.timeoutSeconds || 10; redirect.checked = job.request?.redirectSuccess === true; saveResponse.checked = job.request?.saveResponse === true;
         headers.value = Object.entries(job.request?.headers || {}).map(([key, value]) => key + ": " + value).join("\n");
         bodyInput.value = job.request?.body || ""; advanced.open = Boolean(headers.value || bodyInput.value);
+        cleanupDays.value = String(job.cleanup?.retentionDays || (job.task === "backup_cleanup" ? 30 : 90));
         formTitle.textContent = label("Chỉnh sửa tác vụ", "Edit job") + " · " + job.name; save.textContent = words.save;
         updateFields(); refreshPreview(); formCard.scrollIntoView({ behavior: "smooth", block: "start" }); name.focus({ preventScroll: true });
       }
@@ -861,6 +886,7 @@
           }
           const payload = { name: name.value.trim(), task: task.value, enabled: enabled.checked, schedule: scheduleValue() };
           if (task.value === "http") payload.request = { url: url.value.trim(), method: method.value, timeoutSeconds: Number(timeout.value), headers: headerValues, body: bodyInput.disabled ? "" : bodyInput.value, redirectSuccess: redirect.checked, saveResponse: saveResponse.checked };
+          if (cleanupTasks.includes(task.value)) payload.cleanup = { retentionDays: Number(cleanupDays.value) };
           await request("/api/admin/cron" + (editingId ? "/" + encodeURIComponent(editingId) : ""), { method: editingId ? "PATCH" : "POST", body: payload });
           await cron();
         }, editingId ? words.saved : words.created);
@@ -904,7 +930,11 @@
       for (const job of items) {
         const row = node("tr"); const info = node("div");
         const taskLabel = job.task === "http" ? "HTTPS · " + (job.request?.method || "GET") :
-          job.task === "tmproxy" ? label("Làm mới TMProxy", "TMProxy refresh") : label("Sao lưu dữ liệu", "Backup");
+          job.task === "tmproxy" ? label("Làm mới TMProxy", "TMProxy refresh") :
+          job.task === "backup_cleanup" ? label("Dọn backup", "Backup cleanup") + " · " + (job.cleanup?.retentionDays || 30) + "d" :
+          job.task === "audit_cleanup" ? label("Dọn audit", "Audit cleanup") + " · " + (job.cleanup?.retentionDays || 90) + "d" :
+          job.task === "analytics_cleanup" ? label("Dọn analytics", "Analytics cleanup") + " · " + (job.cleanup?.retentionDays || 90) + "d" :
+          label("Sao lưu dữ liệu", "Backup");
         info.append(node("div", job.name, "fw-bold text-gray-900"), node("span", taskLabel, "badge badge-light-primary mt-1"));
         cell(row, info);
         const scheduleName = ({ interval: label("Mỗi", "Every") + " " + job.schedule?.intervalMinutes + " " + label("phút", "min"), daily: label("Hằng ngày", "Daily"), weekly: label("Hằng tuần", "Weekly"), monthly: label("Hằng tháng", "Monthly") })[job.schedule?.type] || "";
