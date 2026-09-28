@@ -119,7 +119,9 @@ async function createSession(user, req) {
 
   try {
     // Atomic pointer: the last successful login wins even when logins overlap.
-    await User.updateOne({ _id: user._id }, { $set: { activeSessionId: session._id, lastLoginAt: new Date() } });
+    await User.updateOne({ _id: user._id }, { $set: { activeSessionId: session._id, lastLoginAt: new Date(),
+      lastLoginIp: String(req.ip || "").slice(0, 160),
+      lastLoginUserAgent: String(req.get("user-agent") || "").slice(0, 1000) } });
   } catch (error) {
     await AuthSession.deleteOne({ _id: session._id });
     throw error;
