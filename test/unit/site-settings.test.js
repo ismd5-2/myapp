@@ -40,7 +40,6 @@ test("maintenance page uses configured branding and localized text", () => {
   assert.doesNotMatch(page, /We're Launching Soon/);
 });
 
-
 test("custom CSS and JS are editable, formatted and persisted separately", () => {
   const service = read("services/customCode.js");
   const admin = read("public/js/admin.js");
@@ -83,7 +82,6 @@ test("main page content has spacing below the fixed header", () => {
   assert.match(css, /padding-top:\s*1\.25rem/);
 });
 
-
 test("website settings tabs keep save actions and result alerts local to each tab", () => {
   const admin = read("public/js/admin.js");
 
@@ -110,7 +108,6 @@ test("website settings tabs keep save actions and result alerts local to each ta
   assert.match(admin, /appName/);
   assert.doesNotMatch(admin, /form\.addEventListener\("submit"[\s\S]{0,1200}announcementEnabled/);
 });
-
 
 test("site settings use compact pills and expose SMTP plus cleanup automation", () => {
   const admin = read("public/js/admin.js");

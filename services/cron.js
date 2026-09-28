@@ -12,7 +12,9 @@ const logger = require("./logger");
 let timer = null;
 let ticking = false;
 
-function validTime(value) { return /^([01]\d|2[0-3]):[0-5]\d$/.test(String(value || "")); }
+function validTime(value) {
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(String(value || ""));
+}
 async function execute(job) {
   const locked = await CronJob.findOneAndUpdate(
     { _id: job._id, lastStatus: { $ne: "running" } },
@@ -56,13 +58,22 @@ async function execute(job) {
       response = JSON.stringify(result);
     } else throw new Error("Unsupported cron task");
     locked.lastStatus = "success";
-    locked.lastMessage = locked.task === "http" ? "HTTP " + locked.lastHttpStatus :
-      locked.task === "tmproxy" ? "TMProxy refreshed" :
-      locked.task === "backup_cleanup" ? "Old backups cleaned" :
-      locked.task === "audit_cleanup" ? "Old audit logs cleaned" :
-      locked.task === "analytics_cleanup" ? "Old analytics logs cleaned" :
-      locked.task === "email_cleanup" ? "Old email history cleaned" :
-      locked.task === "system_log_cleanup" ? "Old system logs cleaned" : "Completed";
+    locked.lastMessage =
+      locked.task === "http"
+        ? "HTTP " + locked.lastHttpStatus
+        : locked.task === "tmproxy"
+          ? "TMProxy refreshed"
+          : locked.task === "backup_cleanup"
+            ? "Old backups cleaned"
+            : locked.task === "audit_cleanup"
+              ? "Old audit logs cleaned"
+              : locked.task === "analytics_cleanup"
+                ? "Old analytics logs cleaned"
+                : locked.task === "email_cleanup"
+                  ? "Old email history cleaned"
+                  : locked.task === "system_log_cleanup"
+                    ? "Old system logs cleaned"
+                    : "Completed";
   } catch (error) {
     locked.lastStatus = "failed";
     locked.lastHttpStatus = error.statusCode || null;
@@ -111,65 +122,99 @@ async function tick() {
       }
       await execute(job);
     }
-  } finally { ticking = false; }
+  } finally {
+    ticking = false;
+  }
 }
 
 async function init() {
   await CronJob.findOneAndUpdate(
     { name: "Daily backup" },
-    { $setOnInsert: { task: "backup", enabled: false, schedule: { type: "daily", time: "03:00", timezone: "UTC", intervalMinutes: 1440 } } },
+    {
+      $setOnInsert: {
+        task: "backup",
+        enabled: false,
+        schedule: { type: "daily", time: "03:00", timezone: "UTC", intervalMinutes: 1440 }
+      }
+    },
     { upsert: true, new: true }
   );
   await CronJob.findOneAndUpdate(
     { name: "TMProxy refresh" },
-    { $setOnInsert: { task: "tmproxy", enabled: false, schedule: { type: "interval", time: "03:00", timezone: "UTC", intervalMinutes: 60 } } },
+    {
+      $setOnInsert: {
+        task: "tmproxy",
+        enabled: false,
+        schedule: { type: "interval", time: "03:00", timezone: "UTC", intervalMinutes: 60 }
+      }
+    },
     { upsert: true, new: true }
   );
   await CronJob.findOneAndUpdate(
     { task: "backup_cleanup" },
-    { $setOnInsert: {
-      name: "Cleanup old backups",
-      task: "backup_cleanup",
-      enabled: false,
-      cleanup: { retentionDays: 30 },
-      schedule: { type: "daily", time: "03:30", timezone: "Asia/Ho_Chi_Minh", intervalMinutes: 1440 }
-    } },
+    {
+      $setOnInsert: {
+        name: "Cleanup old backups",
+        task: "backup_cleanup",
+        enabled: false,
+        cleanup: { retentionDays: 30 },
+        schedule: { type: "daily", time: "03:30", timezone: "Asia/Ho_Chi_Minh", intervalMinutes: 1440 }
+      }
+    },
     { upsert: true, new: true }
   );
   await CronJob.findOneAndUpdate(
     { task: "audit_cleanup" },
-    { $setOnInsert: {
-      name: "Cleanup audit logs",
-      task: "audit_cleanup",
-      enabled: false,
-      cleanup: { retentionDays: 90 },
-      schedule: { type: "daily", time: "03:40", timezone: "Asia/Ho_Chi_Minh", intervalMinutes: 1440 }
-    } },
+    {
+      $setOnInsert: {
+        name: "Cleanup audit logs",
+        task: "audit_cleanup",
+        enabled: false,
+        cleanup: { retentionDays: 90 },
+        schedule: { type: "daily", time: "03:40", timezone: "Asia/Ho_Chi_Minh", intervalMinutes: 1440 }
+      }
+    },
     { upsert: true, new: true }
   );
   await CronJob.findOneAndUpdate(
     { task: "analytics_cleanup" },
-    { $setOnInsert: {
-      name: "Cleanup analytics logs",
-      task: "analytics_cleanup",
-      enabled: false,
-      cleanup: { retentionDays: 90 },
-      schedule: { type: "daily", time: "03:50", timezone: "Asia/Ho_Chi_Minh", intervalMinutes: 1440 }
-    } },
+    {
+      $setOnInsert: {
+        name: "Cleanup analytics logs",
+        task: "analytics_cleanup",
+        enabled: false,
+        cleanup: { retentionDays: 90 },
+        schedule: { type: "daily", time: "03:50", timezone: "Asia/Ho_Chi_Minh", intervalMinutes: 1440 }
+      }
+    },
     { upsert: true, new: true }
   );
   for (const [task, name, time] of [
     ["email_cleanup", "Cleanup email history", "04:00"],
     ["system_log_cleanup", "Cleanup system logs", "04:10"]
   ]) {
-    await CronJob.findOneAndUpdate({ task }, { $setOnInsert: {
-      name, task, enabled: true, cleanup: { retentionDays: 90 },
-      schedule: { type: "daily", time, timezone: "Asia/Ho_Chi_Minh", intervalMinutes: 1440 }
-    } }, { upsert: true, new: true });
+    await CronJob.findOneAndUpdate(
+      { task },
+      {
+        $setOnInsert: {
+          name,
+          task,
+          enabled: true,
+          cleanup: { retentionDays: 90 },
+          schedule: { type: "daily", time, timezone: "Asia/Ho_Chi_Minh", intervalMinutes: 1440 }
+        }
+      },
+      { upsert: true, new: true }
+    );
   }
-  if (!timer) { timer = setInterval(() => tick().catch(error => logger.error("cron.tick_failed", { error })), 60000); timer.unref?.(); }
+  if (!timer) {
+    timer = setInterval(() => tick().catch(error => logger.error("cron.tick_failed", { error })), 60000);
+    timer.unref?.();
+  }
   await tick();
 }
-function stop() { if (timer) clearInterval(timer); timer = null; }
+function stop() {
+  if (timer) clearInterval(timer);
+  timer = null;
+}
 module.exports = { init, stop, tick, execute, nextRun: schedule.nextRun, validTime };
-

@@ -54,7 +54,15 @@ function durationSince(createdAt) {
   return Math.max(0, Math.min(Date.now() - created, 12 * 60 * 60 * 1000));
 }
 
-async function updateActivity({ visitorId, sessionId, visitId, userId = null, path = "", pageTitle = "", client = {} }) {
+async function updateActivity({
+  visitorId,
+  sessionId,
+  visitId,
+  userId = null,
+  path = "",
+  pageTitle = "",
+  client = {}
+}) {
   if (!tracking.enabled()) return;
   const now = new Date();
   const normalizedClient = normalizeClient(client);
@@ -79,15 +87,19 @@ async function updateActivity({ visitorId, sessionId, visitId, userId = null, pa
   if (visitId) {
     const visit = await Visit.findById(visitId).select("_id createdAt visitorId");
     if (visit && (!visitorId || visit.visitorId === visitorId)) {
-      tasks.push(Visit.updateOne(
-        { _id: visit._id },
-        { $set: {
-          lastActivityAt: now,
-          durationMs: durationSince(visit.createdAt),
-          pageTitle: cleanText(pageTitle, 300),
-          client: normalizedClient
-        } }
-      ));
+      tasks.push(
+        Visit.updateOne(
+          { _id: visit._id },
+          {
+            $set: {
+              lastActivityAt: now,
+              durationMs: durationSince(visit.createdAt),
+              pageTitle: cleanText(pageTitle, 300),
+              client: normalizedClient
+            }
+          }
+        )
+      );
     }
   }
   await Promise.all(tasks);
@@ -105,7 +117,9 @@ async function endVisit({ visitorId, sessionId, visitId, userId = null, path = "
   );
 }
 
-function clearPresence() { presence.clear(); }
+function clearPresence() {
+  presence.clear();
+}
 
 function prunePresence() {
   const cutoff = Date.now() - ONLINE_TTL_MS;
@@ -140,7 +154,17 @@ function connectPresence({ socketId, visitorId, sessionId = "", userId = null, i
   presence.set(visitorId, current);
 }
 
-function touchPresence({ socketId, visitorId, sessionId = "", userId = null, ip = "", userAgent = "", path = "", pageTitle = "", client = {} }) {
+function touchPresence({
+  socketId,
+  visitorId,
+  sessionId = "",
+  userId = null,
+  ip = "",
+  userAgent = "",
+  path = "",
+  pageTitle = "",
+  client = {}
+}) {
   if (!tracking.enabled()) return;
   if (!visitorId || !socketId) return;
   connectPresence({ socketId, visitorId, sessionId, userId, ip, userAgent });
@@ -198,7 +222,19 @@ function startDate(days) {
 async function dashboard(days = 7) {
   const range = startDate(days);
   const match = { createdAt: { $gte: range.start } };
-  const [visitorIds, sessions, pageViews, duration, topPages, browsers, devices, operatingSystems, recentVisits, recentVisitors, daily] = await Promise.all([
+  const [
+    visitorIds,
+    sessions,
+    pageViews,
+    duration,
+    topPages,
+    browsers,
+    devices,
+    operatingSystems,
+    recentVisits,
+    recentVisitors,
+    daily
+  ] = await Promise.all([
     Visit.distinct("visitorId", { ...match, visitorId: { $nin: [null, ""] } }),
     Session.countDocuments({ lastActivity: { $gte: range.start } }),
     Visit.countDocuments(match),
@@ -208,42 +244,80 @@ async function dashboard(days = 7) {
     ]),
     Visit.aggregate([
       { $match: match },
-      { $group: {
-        _id: "$path",
-        pageViews: { $sum: 1 },
-        visitorIds: { $addToSet: "$visitorId" },
-        averageDurationMs: { $avg: { $cond: [{ $gt: ["$durationMs", 0] }, "$durationMs", null] } },
-        totalDurationMs: { $sum: "$durationMs" }
-      } },
-      { $project: {
-        _id: 0,
-        path: "$_id",
-        pageViews: 1,
-        uniqueVisitors: { $size: { $filter: { input: "$visitorIds", as: "id", cond: { $and: [{ $ne: ["$$id", null] }, { $ne: ["$$id", ""] }] } } } },
-        averageDurationMs: { $round: [{ $ifNull: ["$averageDurationMs", 0] }, 0] },
-        totalDurationMs: 1
-      } },
+      {
+        $group: {
+          _id: "$path",
+          pageViews: { $sum: 1 },
+          visitorIds: { $addToSet: "$visitorId" },
+          averageDurationMs: { $avg: { $cond: [{ $gt: ["$durationMs", 0] }, "$durationMs", null] } },
+          totalDurationMs: { $sum: "$durationMs" }
+        }
+      },
+      {
+        $project: {
+          _id: 0,
+          path: "$_id",
+          pageViews: 1,
+          uniqueVisitors: {
+            $size: {
+              $filter: {
+                input: "$visitorIds",
+                as: "id",
+                cond: { $and: [{ $ne: ["$$id", null] }, { $ne: ["$$id", ""] }] }
+              }
+            }
+          },
+          averageDurationMs: { $round: [{ $ifNull: ["$averageDurationMs", 0] }, 0] },
+          totalDurationMs: 1
+        }
+      },
       { $sort: { pageViews: -1 } },
       { $limit: 20 }
     ]),
-    Visit.aggregate([{ $match: match }, { $group: { _id: "$browser", count: { $sum: 1 } } }, { $sort: { count: -1 } }, { $limit: 10 }]),
-    Visit.aggregate([{ $match: match }, { $group: { _id: "$device", count: { $sum: 1 } } }, { $sort: { count: -1 } }]),
-    Visit.aggregate([{ $match: match }, { $group: { _id: "$os", count: { $sum: 1 } } }, { $sort: { count: -1 } }, { $limit: 10 }]),
-    Visit.find(match).sort({ createdAt: -1 }).limit(50).populate("userId", "name username email role").lean(),
-    Visitor.find({ lastSeen: { $gte: range.start } }).sort({ lastSeen: -1 }).limit(50).populate("userId", "name username email role").lean(),
     Visit.aggregate([
       { $match: match },
-      { $group: {
-        _id: { $dateToString: { format: "%Y-%m-%d", date: "$createdAt", timezone: "Asia/Ho_Chi_Minh" } },
-        pageViews: { $sum: 1 },
-        visitors: { $addToSet: "$visitorId" }
-      } },
-      { $project: {
-        _id: 0,
-        date: "$_id",
-        pageViews: 1,
-        visitors: { $size: { $filter: { input: "$visitors", as: "id", cond: { $and: [{ $ne: ["$$id", null] }, { $ne: ["$$id", ""] }] } } } }
-      } },
+      { $group: { _id: "$browser", count: { $sum: 1 } } },
+      { $sort: { count: -1 } },
+      { $limit: 10 }
+    ]),
+    Visit.aggregate([{ $match: match }, { $group: { _id: "$device", count: { $sum: 1 } } }, { $sort: { count: -1 } }]),
+    Visit.aggregate([
+      { $match: match },
+      { $group: { _id: "$os", count: { $sum: 1 } } },
+      { $sort: { count: -1 } },
+      { $limit: 10 }
+    ]),
+    Visit.find(match).sort({ createdAt: -1 }).limit(50).populate("userId", "name username email role").lean(),
+    Visitor.find({ lastSeen: { $gte: range.start } })
+      .sort({ lastSeen: -1 })
+      .limit(50)
+      .populate("userId", "name username email role")
+      .lean(),
+    Visit.aggregate([
+      { $match: match },
+      {
+        $group: {
+          _id: { $dateToString: { format: "%Y-%m-%d", date: "$createdAt", timezone: "Asia/Ho_Chi_Minh" } },
+          pageViews: { $sum: 1 },
+          visitors: { $addToSet: "$visitorId" }
+        }
+      },
+      {
+        $project: {
+          _id: 0,
+          date: "$_id",
+          pageViews: 1,
+          visitors: {
+            $size: {
+              $filter: {
+                input: "$visitors",
+                as: "id",
+                cond: { $and: [{ $ne: ["$$id", null] }, { $ne: ["$$id", ""] }] }
+              }
+            }
+          }
+        }
+      },
       { $sort: { date: 1 } }
     ])
   ]);
@@ -302,11 +376,7 @@ async function visitors({ days = 30, page = 1, limit = 25, query = "" } = {}) {
     {
       $group: {
         _id: {
-          $cond: [
-            { $gt: [{ $strLenCP: { $ifNull: ["$ip", ""] } }, 0] },
-            "$ip",
-            { $concat: ["visitor:", "$visitorId"] }
-          ]
+          $cond: [{ $gt: [{ $strLenCP: { $ifNull: ["$ip", ""] } }, 0] }, "$ip", { $concat: ["visitor:", "$visitorId"] }]
         },
         ip: { $first: "$ip" },
         visitorId: { $first: "$visitorId" },

@@ -17,7 +17,7 @@ test("legacy scripts path is adapted to current API security", () => {
   assert.match(source, /window\.app/);
   assert.match(source, /x-csrf-token/);
   assert.match(source, /\/api\/auth\/login/);
-  for (const term of ["jsencrypt", "cryptojs", "/api/v1/techcombank", "localstorage.setitem(\"authorization"]) {
+  for (const term of ["jsencrypt", "cryptojs", "/api/v1/techcombank", 'localstorage.setitem("authorization']) {
     assert.equal(source.includes(term), false, term);
   }
 });

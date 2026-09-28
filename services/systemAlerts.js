@@ -18,7 +18,10 @@ function settings() {
 async function update(input = {}) {
   const enabled = input.enabled === true;
   const recipient = String(input.recipient || "").trim();
-  if (recipient && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient) || recipient.length > 320) || enabled && !recipient) {
+  if (
+    (recipient && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient) || recipient.length > 320)) ||
+    (enabled && !recipient)
+  ) {
     throw new AppError(400, "errors.validation");
   }
   await config.setMany([
@@ -37,9 +40,13 @@ async function notify(entry) {
   if (cooldown.size > 100) for (const [name, last] of cooldown) if (now - last >= COOLDOWN_MS) cooldown.delete(name);
   await emailTemplates.send("critical", recipient, {
     time: entry.time,
-    message: entry.message + (entry.requestId ? " (" + entry.requestId + ")" : "") +
+    message:
+      entry.message +
+      (entry.requestId ? " (" + entry.requestId + ")" : "") +
       (entry.error?.message ? ": " + entry.error.message : "")
   });
 }
-function start() { logger.setAlertHandler(notify); }
+function start() {
+  logger.setAlertHandler(notify);
+}
 module.exports = { settings, update, notify, start };

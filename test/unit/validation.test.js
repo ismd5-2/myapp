@@ -1,7 +1,9 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 let validation;
-try { validation = require("../../services/validation"); } catch (error) {
+try {
+  validation = require("../../services/validation");
+} catch (error) {
   if (error.code !== "MODULE_NOT_FOUND") throw error;
 }
 const run = validation ? test : test.skip;

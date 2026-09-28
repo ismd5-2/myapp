@@ -12,7 +12,9 @@ const ROOT = path.join(__dirname, "..", "views");
 const THEME = path.join(ROOT, "themes", "default");
 
 function safeName(value) {
-  return typeof value === "string" && /^[a-zA-Z0-9/_-]+$/.test(value) && !value.includes("..") && !value.startsWith("/");
+  return (
+    typeof value === "string" && /^[a-zA-Z0-9/_-]+$/.test(value) && !value.includes("..") && !value.startsWith("/")
+  );
 }
 function viewPath(group, name) {
   if (!safeName(name)) return null;
@@ -20,7 +22,10 @@ function viewPath(group, name) {
   const file = path.resolve(base, `${name}.ejs`);
   return file.startsWith(path.resolve(base) + path.sep) ? file : null;
 }
-function exists(group, name) { const file = viewPath(group, name); return Boolean(file && fs.existsSync(file)); }
+function exists(group, name) {
+  const file = viewPath(group, name);
+  return Boolean(file && fs.existsSync(file));
+}
 function siteConfig() {
   const c = globalThis.configs || {};
   const url = c.site_url || process.env.APP_URL || "";
@@ -28,7 +33,8 @@ function siteConfig() {
     site_url: url === "/" ? "" : String(url).replace(/\/$/, ""),
     site_name: String(c.app_name || process.env.APP_NAME || "Application").trim(),
     site_title: c.site_title || c.app_name || String(process.env.APP_NAME || "Application").trim(),
-    site_description: c.siteDescription || c.site_description || c.app_name || String(process.env.APP_NAME || "Application").trim(),
+    site_description:
+      c.siteDescription || c.site_description || c.app_name || String(process.env.APP_NAME || "Application").trim(),
     site_keywords: c.site_keywords || String(process.env.APP_NAME || "Application").trim(),
     site_logo: c.site_logo || "/media/logos/logo-2.svg",
     site_shortcut_icon: c.site_shortcut_icon || "/media/logos/favicon.ico",
@@ -44,7 +50,7 @@ function siteConfig() {
   };
 }
 function legacyData(req, data = {}, renderContent = "home/content") {
-  const t = req?.t || ((key) => key);
+  const t = req?.t || (key => key);
   const user = req?.user || null;
   return {
     ...data,
@@ -73,7 +79,9 @@ function legacyData(req, data = {}, renderContent = "home/content") {
     }
   };
 }
-function commonData(req, data = {}) { return legacyData(req, data); }
+function commonData(req, data = {}) {
+  return legacyData(req, data);
+}
 async function render(group, name, data = {}) {
   const file = viewPath(group, name);
   if (!file || !fs.existsSync(file)) throw new AppError(404, "errors.view_not_found");
@@ -84,8 +92,8 @@ const PAGE_MAP = {
   profile: "account/content",
   settings: "account/settings",
   admin: "users/content",
-  "404": "error/404",
-  "500": "error/500",
+  404: "error/404",
+  500: "error/500",
   maintenance: "error/maintenance",
   setup: "setup/content"
 };
@@ -101,22 +109,35 @@ async function renderLegacyFile(name, data) {
   if (!file.startsWith(THEME + path.sep) || !fs.existsSync(file)) throw new AppError(404, "errors.view_not_found");
   return ejs.renderFile(file, data, { root: THEME, views: [THEME], cache: process.env.NODE_ENV === "production" });
 }
-async function renderPage(page, data = {}) { return renderLegacyFile(PAGE_MAP[page] || page, data); }
+async function renderPage(page, data = {}) {
+  return renderLegacyFile(PAGE_MAP[page] || page, data);
+}
 async function renderSection(section, data = {}) {
   const map = { "account/profile": "account/info", "account/security": "account/settings" };
   return renderLegacyFile(map[section] || section, data);
 }
 async function renderModal(modal, data = {}) {
   const legacy = path.join(THEME, "modals", `${modal}.ejs`);
-  return fs.existsSync(legacy) ? ejs.renderFile(legacy, data, { views: [THEME], cache: process.env.NODE_ENV === "production" }) : renderLegacyFile("modals/default", data);
+  return fs.existsSync(legacy)
+    ? ejs.renderFile(legacy, data, { views: [THEME], cache: process.env.NODE_ENV === "production" })
+    : renderLegacyFile("modals/default", data);
 }
-async function renderLayout(body, data = {}) { return ejs.renderFile(path.join(THEME, "container.ejs"), { ...data, body }, { views: [THEME], cache: process.env.NODE_ENV === "production" }); }
+async function renderLayout(body, data = {}) {
+  return ejs.renderFile(
+    path.join(THEME, "container.ejs"),
+    { ...data, body },
+    { views: [THEME], cache: process.env.NODE_ENV === "production" }
+  );
+}
 async function renderPageFull(page, data = {}) {
   if (page === "maintenance") return renderLegacyFile("error/maintenance", data);
   if (AUTH_MAP[page]) return renderLegacyFile(AUTH_MAP[page], data);
   const mapped = PAGE_MAP[page] || page;
   const legacy = { ...data, systemData: { ...data.systemData, render_content: mapped } };
-  return ejs.renderFile(path.join(THEME, "container.ejs"), legacy, { views: [THEME], cache: process.env.NODE_ENV === "production" });
+  return ejs.renderFile(path.join(THEME, "container.ejs"), legacy, {
+    views: [THEME],
+    cache: process.env.NODE_ENV === "production"
+  });
 }
 function page(pageName, title, options = {}) {
   return async (req, res, next) => {
@@ -125,16 +146,32 @@ function page(pageName, title, options = {}) {
       let customData = typeof options === "function" ? await options(req) : options;
       if (customData && typeof customData === "object") {
         const resolved = {};
-        for (const [key, value] of Object.entries(customData)) resolved[key] = typeof value === "function" ? await value(req) : value;
+        for (const [key, value] of Object.entries(customData))
+          resolved[key] = typeof value === "function" ? await value(req) : value;
         customData = resolved;
       }
       const mapped = PAGE_MAP[pageName] || AUTH_MAP[pageName] || pageName;
       const data = legacyData(req, { ...customData, title: resolvedTitle }, mapped);
       const ajax = req.get("X-Requested-Page") === "ajax";
-      const html = ajax && !AUTH_MAP[pageName] ? await renderPage(pageName, data) : await renderPageFull(pageName, data);
+      const html =
+        ajax && !AUTH_MAP[pageName] ? await renderPage(pageName, data) : await renderPageFull(pageName, data);
       return res.send(html);
-    } catch (error) { next(error); }
+    } catch (error) {
+      next(error);
+    }
   };
 }
-function fragmentId(prefix = "fragment") { return `${prefix}_${crypto.randomBytes(8).toString("hex")}`; }
-module.exports = { exists, commonData, renderPage, renderSection, renderModal, renderLayout, renderPageFull, fragmentId, page };
+function fragmentId(prefix = "fragment") {
+  return `${prefix}_${crypto.randomBytes(8).toString("hex")}`;
+}
+module.exports = {
+  exists,
+  commonData,
+  renderPage,
+  renderSection,
+  renderModal,
+  renderLayout,
+  renderPageFull,
+  fragmentId,
+  page
+};

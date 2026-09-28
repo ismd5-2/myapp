@@ -16,9 +16,20 @@ function context(req) {
 
 async function record(req, { action, resource, target = "", metadata = null }) {
   try {
-    return await AuditLog.create({ ...context(req), action, resource, target: String(target || "").slice(0, 240), metadata: sanitize(metadata) });
+    return await AuditLog.create({
+      ...context(req),
+      action,
+      resource,
+      target: String(target || "").slice(0, 240),
+      metadata: sanitize(metadata)
+    });
   } catch (error) {
-    logger.warn("audit.write_failed", { requestId: req?.id || req?.requestId, action, resource, error: error?.message });
+    logger.warn("audit.write_failed", {
+      requestId: req?.id || req?.requestId,
+      action,
+      resource,
+      error: error?.message
+    });
     return null;
   }
 }

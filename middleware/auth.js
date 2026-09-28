@@ -22,11 +22,7 @@ module.exports = async (req, res, next) => {
       return res.apiError(401, "errors.user_not_found");
     }
 
-    if (
-      user.active === false ||
-      user.status === "disabled" ||
-      user.status === "banned"
-    ) {
+    if (user.active === false || user.status === "disabled" || user.status === "banned") {
       return res.apiError(403, "errors.user_disabled");
     }
 

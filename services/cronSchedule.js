@@ -7,16 +7,28 @@ const TYPES = ["interval", "daily", "weekly", "monthly"];
 const formatterCache = new Map();
 function formatter(timezone) {
   if (!formatterCache.has(timezone)) {
-    formatterCache.set(timezone, new Intl.DateTimeFormat("en-US", {
-      timeZone: timezone, hourCycle: "h23", year: "numeric", month: "2-digit",
-      day: "2-digit", hour: "2-digit", minute: "2-digit"
-    }));
+    formatterCache.set(
+      timezone,
+      new Intl.DateTimeFormat("en-US", {
+        timeZone: timezone,
+        hourCycle: "h23",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit"
+      })
+    );
   }
   return formatterCache.get(timezone);
 }
 function parts(date, timezone) {
-  return Object.fromEntries(formatter(timezone).formatToParts(date)
-    .filter(part => part.type !== "literal").map(part => [part.type, Number(part.value)]));
+  return Object.fromEntries(
+    formatter(timezone)
+      .formatToParts(date)
+      .filter(part => part.type !== "literal")
+      .map(part => [part.type, Number(part.value)])
+  );
 }
 function wallTime(year, month, day, hour, minute, timezone) {
   const desired = Date.UTC(year, month - 1, day, hour, minute);
@@ -34,15 +46,22 @@ function normalizeSchedule(source = {}) {
   const type = source.type || "daily";
   if (!TYPES.includes(type)) throw new AppError(400, "errors.validation");
   const timezone = String(source.timezone || "UTC");
-  try { formatter(timezone); } catch { throw new AppError(400, "errors.validation"); }
+  try {
+    formatter(timezone);
+  } catch {
+    throw new AppError(400, "errors.validation");
+  }
   const time = String(source.time || "03:00");
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new AppError(400, "errors.validation");
   const intervalMinutes = Number(source.intervalMinutes ?? 1440);
-  if (!Number.isInteger(intervalMinutes) || intervalMinutes < 1 || intervalMinutes > 525600) throw new AppError(400, "errors.validation");
+  if (!Number.isInteger(intervalMinutes) || intervalMinutes < 1 || intervalMinutes > 525600)
+    throw new AppError(400, "errors.validation");
   function days(value, min, max) {
-    if (!Array.isArray(value) || !value.length || value.length > max - min + 1) throw new AppError(400, "errors.validation");
+    if (!Array.isArray(value) || !value.length || value.length > max - min + 1)
+      throw new AppError(400, "errors.validation");
     const unique = [...new Set(value.map(Number))];
-    if (unique.some(day => !Number.isInteger(day) || day < min || day > max)) throw new AppError(400, "errors.validation");
+    if (unique.some(day => !Number.isInteger(day) || day < min || day > max))
+      throw new AppError(400, "errors.validation");
     return unique.sort((a, b) => a - b);
   }
   const weekdays = type === "weekly" ? days(source.weekdays, 0, 6) : [];
@@ -89,4 +108,3 @@ function preview(schedule, from = new Date(), count = 5) {
   return results;
 }
 module.exports = { normalizeSchedule, nextRun, preview };
-

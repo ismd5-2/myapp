@@ -3,7 +3,12 @@ const assert = require("node:assert/strict");
 const audit = require("../../services/auditSanitizer");
 
 test("audit sanitizer redacts sensitive values recursively", () => {
-  const clean = audit.sanitize({ password: "x", profile: { token: "y", name: "Quang" }, api_key: "z", list: [{ secret: "a", safe: 1 }] });
+  const clean = audit.sanitize({
+    password: "x",
+    profile: { token: "y", name: "Quang" },
+    api_key: "z",
+    list: [{ secret: "a", safe: 1 }]
+  });
   assert.equal(clean.password, audit.REDACTED);
   assert.equal(clean.profile.token, audit.REDACTED);
   assert.equal(clean.profile.name, "Quang");

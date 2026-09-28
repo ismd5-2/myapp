@@ -35,9 +35,7 @@ const title = (req, key) => `${req.t(key)} - ${appName()}`;
 function shouldRedirectAuthenticated(req) {
   if (!req.user) return false;
   const maintenanceLaneForNonAdmin =
-    maintenancePolicy.enabled() &&
-    maintenancePolicy.hasAdminLane(req) &&
-    req.user.role !== "admin";
+    maintenancePolicy.enabled() && maintenancePolicy.hasAdminLane(req) && req.user.role !== "admin";
   return !maintenanceLaneForNonAdmin;
 }
 
@@ -81,7 +79,9 @@ router.get("/change-language", (req, res) => {
       if (url.host === req.get("host") && url.protocol === `${req.protocol}:`) {
         redirect = url.pathname + url.search + url.hash;
       }
-    } catch { /* referer không hợp lệ -> giữ mặc định "/" */ }
+    } catch {
+      /* referer không hợp lệ -> giữ mặc định "/" */
+    }
   }
 
   return res.redirect(redirect);
@@ -91,7 +91,10 @@ router.get("/change-language", (req, res) => {
 // TRANG CHỦ
 // ================================
 
-router.get("/", page("home", req => req.t("pages.home_title")));
+router.get(
+  "/",
+  page("home", req => req.t("pages.home_title"))
+);
 
 // ================================
 // TRANG XÁC THỰC
@@ -157,7 +160,7 @@ router.get(
   middleware.pageAuth,
   page("profile", req => title(req, "pages.profile_title"), {
     // Tab ban đầu được render sẵn ở server; việc đổi tab sau đó dùng AJAX.
-    initialAccountTab: req => req.query.tab === "security" ? "security" : "profile"
+    initialAccountTab: req => (req.query.tab === "security" ? "security" : "profile")
   })
 );
 

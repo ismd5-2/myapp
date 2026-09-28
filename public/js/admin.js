@@ -19,38 +19,131 @@
     if (!root || root.dataset.ready) return;
     root.dataset.ready = "1";
     const vi = root.dataset.lang === "vi";
-    const words = vi ? {
-      analytics: "Thống kê", users: "Người dùng", admins: "Quản trị viên", site: "Website", configs: "Cấu hình", cron: "Tác vụ", backups: "Bản sao lưu", logs: "Nhật ký hệ thống", emails: "Email đã gửi",
-      key: "Khóa", value: "Giá trị", type: "Kiểu", description: "Mô tả", public: "Công khai",
-      name: "Tên", role: "Vai trò", status: "Trạng thái", login: "Đăng nhập", actions: "Thao tác",
-      save: "Lưu", create: "Tạo", edit: "Sửa", remove: "Xóa", run: "Chạy", inspect: "Kiểm tra",
-      restore: "Khôi phục", time: "Thời gian", actor: "Người thực hiện", target: "Đối tượng",
-      search: "Tìm người dùng", more: "Tải thêm", empty: "Không có dữ liệu", yes: "Có", no: "Không",
-      saved: "Đã lưu", removed: "Đã xóa", created: "Đã tạo", failed: "Yêu cầu thất bại",
-      confirm: "Xác nhận xóa?", maintenance: "Hãy bật chế độ bảo trì trước khi khôi phục.",
-      prompt: "Nhập chính xác chuỗi xác nhận sau để khôi phục:", backup: "Sao lưu ngay",
-      cancel: "Hủy", enable: "Bật", disable: "Tắt", next: "Lần chạy tiếp theo", history: "Lịch sử", response: "Phản hồi",
-      active: "Hoạt động", inactive: "Tạm khóa", editUser: "Chỉnh sửa người dùng", access: "Quyền truy cập",
-      secretSet: "Đã thiết lập (ẩn)", secretEmpty: "Chưa thiết lập", secretKeep: "Để trống nếu không muốn đổi"
-    } : {
-      analytics: "Analytics", users: "Users", admins: "Admins", site: "Website", configs: "Configs", cron: "Jobs", backups: "Backups", logs: "System logs", emails: "Sent emails",
-      key: "Key", value: "Value", type: "Type", description: "Description", public: "Public",
-      name: "Name", role: "Role", status: "Status", login: "Login", actions: "Actions",
-      save: "Save", create: "Create", edit: "Edit", remove: "Delete", run: "Run", inspect: "Inspect",
-      restore: "Restore", time: "Time", actor: "Actor", target: "Target",
-      search: "Search users", more: "Load more", empty: "No data", yes: "Yes", no: "No",
-      saved: "Saved", removed: "Deleted", created: "Created", failed: "Request failed",
-      confirm: "Confirm deletion?", maintenance: "Enable maintenance mode before restoring.",
-      prompt: "Type this exact confirmation to restore:", backup: "Back up now",
-      cancel: "Cancel", enable: "Enable", disable: "Disable", next: "Next run", history: "History", response: "Response",
-      active: "Active", inactive: "Inactive", editUser: "Edit user", access: "Access",
-      secretSet: "Set (hidden)", secretEmpty: "Not set", secretKeep: "Leave empty to keep the current value"
-    };
+    const words = vi
+      ? {
+          analytics: "Thống kê",
+          users: "Người dùng",
+          admins: "Quản trị viên",
+          site: "Website",
+          configs: "Cấu hình",
+          cron: "Tác vụ",
+          backups: "Bản sao lưu",
+          logs: "Nhật ký hệ thống",
+          emails: "Email đã gửi",
+          key: "Khóa",
+          value: "Giá trị",
+          type: "Kiểu",
+          description: "Mô tả",
+          public: "Công khai",
+          name: "Tên",
+          role: "Vai trò",
+          status: "Trạng thái",
+          login: "Đăng nhập",
+          actions: "Thao tác",
+          save: "Lưu",
+          create: "Tạo",
+          edit: "Sửa",
+          remove: "Xóa",
+          run: "Chạy",
+          inspect: "Kiểm tra",
+          restore: "Khôi phục",
+          time: "Thời gian",
+          actor: "Người thực hiện",
+          target: "Đối tượng",
+          search: "Tìm người dùng",
+          more: "Tải thêm",
+          empty: "Không có dữ liệu",
+          yes: "Có",
+          no: "Không",
+          saved: "Đã lưu",
+          removed: "Đã xóa",
+          created: "Đã tạo",
+          failed: "Yêu cầu thất bại",
+          confirm: "Xác nhận xóa?",
+          maintenance: "Hãy bật chế độ bảo trì trước khi khôi phục.",
+          prompt: "Nhập chính xác chuỗi xác nhận sau để khôi phục:",
+          backup: "Sao lưu ngay",
+          cancel: "Hủy",
+          enable: "Bật",
+          disable: "Tắt",
+          next: "Lần chạy tiếp theo",
+          history: "Lịch sử",
+          response: "Phản hồi",
+          active: "Hoạt động",
+          inactive: "Tạm khóa",
+          editUser: "Chỉnh sửa người dùng",
+          access: "Quyền truy cập",
+          secretSet: "Đã thiết lập (ẩn)",
+          secretEmpty: "Chưa thiết lập",
+          secretKeep: "Để trống nếu không muốn đổi"
+        }
+      : {
+          analytics: "Analytics",
+          users: "Users",
+          admins: "Admins",
+          site: "Website",
+          configs: "Configs",
+          cron: "Jobs",
+          backups: "Backups",
+          logs: "System logs",
+          emails: "Sent emails",
+          key: "Key",
+          value: "Value",
+          type: "Type",
+          description: "Description",
+          public: "Public",
+          name: "Name",
+          role: "Role",
+          status: "Status",
+          login: "Login",
+          actions: "Actions",
+          save: "Save",
+          create: "Create",
+          edit: "Edit",
+          remove: "Delete",
+          run: "Run",
+          inspect: "Inspect",
+          restore: "Restore",
+          time: "Time",
+          actor: "Actor",
+          target: "Target",
+          search: "Search users",
+          more: "Load more",
+          empty: "No data",
+          yes: "Yes",
+          no: "No",
+          saved: "Saved",
+          removed: "Deleted",
+          created: "Created",
+          failed: "Request failed",
+          confirm: "Confirm deletion?",
+          maintenance: "Enable maintenance mode before restoring.",
+          prompt: "Type this exact confirmation to restore:",
+          backup: "Back up now",
+          cancel: "Cancel",
+          enable: "Enable",
+          disable: "Disable",
+          next: "Next run",
+          history: "History",
+          response: "Response",
+          active: "Active",
+          inactive: "Inactive",
+          editUser: "Edit user",
+          access: "Access",
+          secretSet: "Set (hidden)",
+          secretEmpty: "Not set",
+          secretKeep: "Leave empty to keep the current value"
+        };
     const panel = root.querySelector("[data-admin-panel]");
     const message = root.querySelector("[data-admin-message]");
-    let tab = "analytics", userPage = 1, auditCursor = null, editingKey = null;
-    let analyticsOnlineHandler = null, analyticsChart = null;
-    let logTimer = null, logSocketHandler = null;
+    let tab = "analytics",
+      userPage = 1,
+      auditCursor = null,
+      editingKey = null;
+    let analyticsOnlineHandler = null,
+      analyticsChart = null;
+    let logTimer = null,
+      logSocketHandler = null;
     const node = (tag, text = "", cls = "") => {
       const item = document.createElement(tag);
       item.textContent = text == null ? "" : String(text);
@@ -58,63 +151,115 @@
       return item;
     };
     const button = (label, action, cls = "btn btn-sm btn-light") => {
-      const item = node("button", label, cls); item.type = "button"; item.addEventListener("click", action); return item;
+      const item = node("button", label, cls);
+      item.type = "button";
+      item.addEventListener("click", action);
+      return item;
     };
     const input = (value = "", type = "text") => {
-      const item = document.createElement("input"); item.type = type; item.className = "form-control form-control-sm";
-      if (type === "checkbox") item.checked = Boolean(value); else item.value = value == null ? "" : String(value);
+      const item = document.createElement("input");
+      item.type = type;
+      item.className = "form-control form-control-sm";
+      if (type === "checkbox") item.checked = Boolean(value);
+      else item.value = value == null ? "" : String(value);
       return item;
     };
     const select = (values, current) => {
-      const item = document.createElement("select"); item.className = "form-select form-select-sm";
-      values.forEach(value => { const opt = node("option", value); opt.value = value; item.append(opt); });
-      item.value = current; return item;
+      const item = document.createElement("select");
+      item.className = "form-select form-select-sm";
+      values.forEach(value => {
+        const opt = node("option", value);
+        opt.value = value;
+        item.append(opt);
+      });
+      item.value = current;
+      return item;
     };
     const cell = (row, content) => {
       const td = document.createElement("td");
-      if (content instanceof Node) td.append(content); else td.textContent = content == null ? "" : String(content);
-      row.append(td); return td;
+      if (content instanceof Node) td.append(content);
+      else td.textContent = content == null ? "" : String(content);
+      row.append(td);
+      return td;
     };
     const table = labels => {
       const wrap = node("div", "", "table-responsive");
       const t = node("table", "", "table table-row-bordered align-middle");
-      const head = document.createElement("thead"), tr = document.createElement("tr");
-      labels.forEach(label => tr.append(node("th", label))); head.append(tr); t.append(head);
-      const body = document.createElement("tbody"); t.append(body); wrap.append(t); panel.append(wrap); return body;
+      const head = document.createElement("thead"),
+        tr = document.createElement("tr");
+      labels.forEach(label => tr.append(node("th", label)));
+      head.append(tr);
+      t.append(head);
+      const body = document.createElement("tbody");
+      t.append(body);
+      wrap.append(t);
+      panel.append(wrap);
+      return body;
     };
     const field = (form, label, control) => {
       const wrap = node("label", "", "d-block mb-3");
-      wrap.append(node("span", label, "form-label"), control); form.append(wrap); return control;
+      wrap.append(node("span", label, "form-label"), control);
+      form.append(wrap);
+      return control;
     };
     const request = async (url, options) => (await App.request(url, options)).data;
     const note = (value, error = false) => {
-      message.textContent = value; message.className = "alert " + (error ? "alert-danger" : "alert-success");
+      message.textContent = value;
+      message.className = "alert " + (error ? "alert-danger" : "alert-success");
     };
     async function perform(task, success) {
-      try { await task(); note(success || words.saved); await summary(); }
-      catch (error) { note(error.message || words.failed, true); }
+      try {
+        await task();
+        note(success || words.saved);
+        await summary();
+      } catch (error) {
+        note(error.message || words.failed, true);
+      }
     }
     const heading = title => panel.append(node("h2", title, "fs-3 mb-5"));
-    const empty = body => { if (!body.children.length) { const row = document.createElement("tr"); cell(row, words.empty); body.append(row); } };
-    const formatted = value => value == null ? "" : new Date(value).toLocaleString(vi ? "vi-VN" : "en-US");
-    const valueText = value => typeof value === "string" ? value : JSON.stringify(value);
+    const empty = body => {
+      if (!body.children.length) {
+        const row = document.createElement("tr");
+        cell(row, words.empty);
+        body.append(row);
+      }
+    };
+    const formatted = value => (value == null ? "" : new Date(value).toLocaleString(vi ? "vi-VN" : "en-US"));
+    const valueText = value => (typeof value === "string" ? value : JSON.stringify(value));
     const parseValue = (raw, type) => {
       if (type === "string") return raw;
       if (type === "null") return null;
-      if (type === "number") { const number = Number(raw); if (!raw.trim() || !Number.isFinite(number)) throw new Error("Invalid number"); return number; }
-      if (type === "boolean") { if (raw !== "true" && raw !== "false") throw new Error("Use true or false"); return raw === "true"; }
+      if (type === "number") {
+        const number = Number(raw);
+        if (!raw.trim() || !Number.isFinite(number)) throw new Error("Invalid number");
+        return number;
+      }
+      if (type === "boolean") {
+        if (raw !== "true" && raw !== "false") throw new Error("Use true or false");
+        return raw === "true";
+      }
       const parsed = JSON.parse(raw);
       if (type === "array" && !Array.isArray(parsed)) throw new Error("Expected array");
-      if (type === "object" && (parsed === null || Array.isArray(parsed) || typeof parsed !== "object")) throw new Error("Expected object");
+      if (type === "object" && (parsed === null || Array.isArray(parsed) || typeof parsed !== "object"))
+        throw new Error("Expected object");
       return parsed;
     };
     async function summary() {
       const result = await request("/api/admin");
       root.dataset.adminUserId = result.user?._id || "";
-      const box = root.querySelector("[data-admin-summary]"); box.replaceChildren();
-      for (const [key, value] of [["users", result.users], ["admins", result.admins], ["cron", result.cronJobs], ["backups", result.backups]]) {
-        const col = node("div", "", "col-6 col-lg-3"), card = node("div", "", "card card-body");
-        card.append(node("div", words[key], "text-muted"), node("strong", value, "fs-2")); col.append(card); box.append(col);
+      const box = root.querySelector("[data-admin-summary]");
+      box.replaceChildren();
+      for (const [key, value] of [
+        ["users", result.users],
+        ["admins", result.admins],
+        ["cron", result.cronJobs],
+        ["backups", result.backups]
+      ]) {
+        const col = node("div", "", "col-6 col-lg-3"),
+          card = node("div", "", "card card-body");
+        card.append(node("div", words[key], "text-muted"), node("strong", value, "fs-2"));
+        col.append(card);
+        box.append(col);
       }
     }
     const durationText = value => {
@@ -128,14 +273,22 @@
     };
 
     async function analyticsDashboard(days = 7) {
-      if (logTimer) { clearInterval(logTimer); logTimer = null; }
-      if (logSocketHandler) { window.App?.socket?.off("system:log", logSocketHandler); logSocketHandler = null; }
+      if (logTimer) {
+        clearInterval(logTimer);
+        logTimer = null;
+      }
+      if (logSocketHandler) {
+        window.App?.socket?.off("system:log", logSocketHandler);
+        logSocketHandler = null;
+      }
       if (analyticsOnlineHandler) {
         window.removeEventListener("analytics:online", analyticsOnlineHandler);
         analyticsOnlineHandler = null;
       }
       if (analyticsChart) {
-        try { analyticsChart.destroy(); } catch (_) {}
+        try {
+          analyticsChart.destroy();
+        } catch (_) {}
         analyticsChart = null;
       }
 
@@ -149,11 +302,28 @@
       const title = node("div");
       title.append(
         node("h2", vi ? "Thống kê truy cập" : "Traffic analytics", "fs-2 fw-bold mb-1"),
-        node("div", vi ? "Theo dõi người truy cập, URL, thời gian ở lại và người đang online." : "Track visitors, URLs, time on page and live presence.", "text-muted")
+        node(
+          "div",
+          vi
+            ? "Theo dõi người truy cập, URL, thời gian ở lại và người đang online."
+            : "Track visitors, URLs, time on page and live presence.",
+          "text-muted"
+        )
       );
       const ranges = node("div", "", "btn-group");
-      for (const item of [[1, vi ? "Hôm nay" : "Today"], [7, "7 " + (vi ? "ngày" : "days")], [15, "15 " + (vi ? "ngày" : "days")], [30, "30 " + (vi ? "ngày" : "days")]]) {
-        ranges.append(button(item[1], () => analyticsDashboard(item[0]).catch(error => note(error.message, true)), "btn btn-sm " + (days === item[0] ? "btn-primary" : "btn-light-primary")));
+      for (const item of [
+        [1, vi ? "Hôm nay" : "Today"],
+        [7, "7 " + (vi ? "ngày" : "days")],
+        [15, "15 " + (vi ? "ngày" : "days")],
+        [30, "30 " + (vi ? "ngày" : "days")]
+      ]) {
+        ranges.append(
+          button(
+            item[1],
+            () => analyticsDashboard(item[0]).catch(error => note(error.message, true)),
+            "btn btn-sm " + (days === item[0] ? "btn-primary" : "btn-light-primary")
+          )
+        );
       }
       const controls = node("div", "", "d-flex flex-wrap align-items-center gap-4");
       const switchWrap = node("label", "", "form-check form-switch form-check-custom form-check-solid");
@@ -167,17 +337,36 @@
         trackingSwitch.disabled = true;
         try {
           await request("/api/admin/analytics/tracking", { method: "PUT", body: { enabled: trackingSwitch.checked } });
-          note(trackingSwitch.checked ? (vi ? "Đã bật thống kê." : "Analytics enabled.") : (vi ? "Đã tắt thống kê." : "Analytics disabled."));
+          note(
+            trackingSwitch.checked
+              ? vi
+                ? "Đã bật thống kê."
+                : "Analytics enabled."
+              : vi
+                ? "Đã tắt thống kê."
+                : "Analytics disabled."
+          );
           await analyticsDashboard(days);
         } catch (error) {
           trackingSwitch.checked = !trackingSwitch.checked;
           note(error.message || words.failed, true);
-        } finally { trackingSwitch.disabled = false; }
+        } finally {
+          trackingSwitch.disabled = false;
+        }
       });
       controls.append(switchWrap, ranges);
       header.append(title, controls);
       panel.append(header);
-      if (!tracking.enabled) panel.append(node("div", vi ? "Đã tạm dừng thu thập lượt truy cập và người đang online. Dữ liệu cũ vẫn được giữ." : "Traffic and online collection are paused. Historical data is retained.", "alert alert-light-warning border border-warning mb-6"));
+      if (!tracking.enabled)
+        panel.append(
+          node(
+            "div",
+            vi
+              ? "Đã tạm dừng thu thập lượt truy cập và người đang online. Dữ liệu cũ vẫn được giữ."
+              : "Traffic and online collection are paused. Historical data is retained.",
+            "alert alert-light-warning border border-warning mb-6"
+          )
+        );
 
       const stats = node("div", "", "row g-4 mb-6");
       const cards = [
@@ -191,8 +380,13 @@
         const col = node("div", "", "col-6 col-xl");
         const card = node("div", "", "card border border-gray-200 h-100");
         const body = node("div", "", "card-body p-5");
-        body.append(node("div", label, "text-muted fw-semibold fs-7 mb-2"), node("div", value, "fs-2x fw-bold " + valueClass));
-        card.append(body); col.append(card); stats.append(col);
+        body.append(
+          node("div", label, "text-muted fw-semibold fs-7 mb-2"),
+          node("div", value, "fs-2x fw-bold " + valueClass)
+        );
+        card.append(body);
+        col.append(card);
+        stats.append(col);
       }
       panel.append(stats);
 
@@ -201,7 +395,9 @@
       chartHead.append(node("h3", vi ? "Lưu lượng truy cập" : "Traffic", "card-title fw-bold"));
       const chartBody = node("div", "", "card-body pt-2");
       const chartHost = node("div", "", "min-h-250px");
-      chartBody.append(chartHost); chartCard.append(chartHead, chartBody); panel.append(chartCard);
+      chartBody.append(chartHost);
+      chartCard.append(chartHead, chartBody);
+      panel.append(chartCard);
 
       if (window.ApexCharts && Array.isArray(data.daily) && data.daily.length) {
         analyticsChart = new window.ApexCharts(chartHost, {
@@ -219,7 +415,9 @@
       } else {
         const fallback = node("div", "", "d-flex flex-wrap gap-2");
         for (const item of data.daily || []) {
-          fallback.append(node("span", item.date + ": " + item.pageViews + " / " + item.visitors, "badge badge-light-primary"));
+          fallback.append(
+            node("span", item.date + ": " + item.pageViews + " / " + item.visitors, "badge badge-light-primary")
+          );
         }
         chartHost.append(fallback);
       }
@@ -232,9 +430,13 @@
       const pagesBody = node("div", "", "card-body pt-2 p-0");
       const pagesWrap = node("div", "", "table-responsive");
       const pagesTable = node("table", "", "table table-row-dashed align-middle gy-4 mb-0");
-      const ph = node("thead"), phr = node("tr", "", "text-muted fs-7 text-uppercase");
-      [vi ? "URL" : "URL", vi ? "Lượt xem" : "Views", vi ? "Người" : "Visitors", vi ? "Ở lại TB" : "Avg. time"].forEach(x => phr.append(node("th", x)));
-      ph.append(phr); pagesTable.append(ph);
+      const ph = node("thead"),
+        phr = node("tr", "", "text-muted fs-7 text-uppercase");
+      [vi ? "URL" : "URL", vi ? "Lượt xem" : "Views", vi ? "Người" : "Visitors", vi ? "Ở lại TB" : "Avg. time"].forEach(
+        x => phr.append(node("th", x))
+      );
+      ph.append(phr);
+      pagesTable.append(ph);
       const pb = node("tbody");
       for (const item of data.topPages || []) {
         const tr = node("tr");
@@ -244,7 +446,12 @@
         cell(tr, durationText(item.averageDurationMs));
         pb.append(tr);
       }
-      empty(pb); pagesTable.append(pb); pagesWrap.append(pagesTable); pagesBody.append(pagesWrap); pagesCard.append(pagesHead, pagesBody); pagesCol.append(pagesCard);
+      empty(pb);
+      pagesTable.append(pb);
+      pagesWrap.append(pagesTable);
+      pagesBody.append(pagesWrap);
+      pagesCard.append(pagesHead, pagesBody);
+      pagesCol.append(pagesCard);
       row.append(pagesCol);
 
       const breakdownCol = node("div", "", "col-xl-4");
@@ -262,7 +469,9 @@
       addBreakdown(vi ? "Trình duyệt" : "Browsers", data.browsers);
       addBreakdown(vi ? "Thiết bị" : "Devices", data.devices);
       addBreakdown(vi ? "Hệ điều hành" : "Operating systems", data.operatingSystems);
-      breakdownCard.append(breakdownBody); breakdownCol.append(breakdownCard); row.append(breakdownCol);
+      breakdownCard.append(breakdownBody);
+      breakdownCol.append(breakdownCard);
+      row.append(breakdownCol);
       panel.append(row);
 
       const onlineCard = node("div", "", "card border border-gray-200 mb-6");
@@ -274,10 +483,19 @@
       const onlineBodyWrap = node("div", "", "card-body pt-0 p-0");
       const onlineTableWrap = node("div", "", "table-responsive");
       const onlineTable = node("table", "", "table table-row-dashed align-middle gy-4 mb-0");
-      const oh = node("thead"), ohr = node("tr", "", "text-muted fs-7 text-uppercase");
-      [vi ? "Visitor / IP" : "Visitor / IP", "URL", vi ? "Thiết bị" : "Device", vi ? "Hoạt động" : "Activity"].forEach(x => ohr.append(node("th", x)));
-      oh.append(ohr); onlineTable.append(oh);
-      const onlineBody = node("tbody"); onlineTable.append(onlineBody); onlineTableWrap.append(onlineTable); onlineBodyWrap.append(onlineTableWrap); onlineCard.append(onlineHead, onlineBodyWrap); panel.append(onlineCard);
+      const oh = node("thead"),
+        ohr = node("tr", "", "text-muted fs-7 text-uppercase");
+      [vi ? "Visitor / IP" : "Visitor / IP", "URL", vi ? "Thiết bị" : "Device", vi ? "Hoạt động" : "Activity"].forEach(
+        x => ohr.append(node("th", x))
+      );
+      oh.append(ohr);
+      onlineTable.append(oh);
+      const onlineBody = node("tbody");
+      onlineTable.append(onlineBody);
+      onlineTableWrap.append(onlineTable);
+      onlineBodyWrap.append(onlineTableWrap);
+      onlineCard.append(onlineHead, onlineBodyWrap);
+      panel.append(onlineCard);
 
       const renderOnline = snapshot => {
         onlineBody.replaceChildren();
@@ -285,13 +503,22 @@
         for (const item of snapshot?.items || []) {
           const tr = node("tr");
           const who = node("div");
-          who.append(node("div", item.visitorId || "—", "fw-semibold fs-7 text-gray-900"), node("div", item.ip || "—", "text-muted fs-8"));
+          who.append(
+            node("div", item.visitorId || "—", "fw-semibold fs-7 text-gray-900"),
+            node("div", item.ip || "—", "text-muted fs-8")
+          );
           cell(tr, who);
           cell(tr, item.path || "/");
           const device = node("div");
           device.append(
             node("div", item.client?.platform || "—", "fw-semibold"),
-            node("div", [item.client?.viewportWidth, item.client?.viewportHeight].every(Boolean) ? item.client.viewportWidth + "×" + item.client.viewportHeight : "", "text-muted fs-8")
+            node(
+              "div",
+              [item.client?.viewportWidth, item.client?.viewportHeight].every(Boolean)
+                ? item.client.viewportWidth + "×" + item.client.viewportHeight
+                : "",
+              "text-muted fs-8"
+            )
           );
           cell(tr, device);
           cell(tr, formatted(item.lastActivity));
@@ -313,16 +540,30 @@
       const visitorSearch = input("", "search");
       visitorSearch.className = "form-control form-control-sm form-control-solid";
       visitorSearch.placeholder = vi ? "Tìm IP, Visitor ID, trình duyệt..." : "Search IP, Visitor ID, browser...";
-      visitorSearchWrap.append(visitorSearch); visitorHead.append(visitorTitle, visitorSearchWrap);
+      visitorSearchWrap.append(visitorSearch);
+      visitorHead.append(visitorTitle, visitorSearchWrap);
       const visitorBodyWrap = node("div", "", "card-body pt-0 p-0");
       const visitorTableWrap = node("div", "", "table-responsive");
       const visitorTable = node("table", "", "table table-row-dashed align-middle gy-4 mb-0");
-      const vh = node("thead"), vhr = node("tr", "", "text-muted fs-7 text-uppercase");
-      [vi ? "IP / Visitor" : "IP / Visitor", vi ? "Trình duyệt" : "Browser", vi ? "Thiết bị" : "Device", vi ? "Lần cuối" : "Last seen", words.actions].forEach(x => vhr.append(node("th", x)));
-      vh.append(vhr); visitorTable.append(vh);
-      const visitorBody = node("tbody"); visitorTable.append(visitorBody); visitorTableWrap.append(visitorTable); visitorBodyWrap.append(visitorTableWrap);
+      const vh = node("thead"),
+        vhr = node("tr", "", "text-muted fs-7 text-uppercase");
+      [
+        vi ? "IP / Visitor" : "IP / Visitor",
+        vi ? "Trình duyệt" : "Browser",
+        vi ? "Thiết bị" : "Device",
+        vi ? "Lần cuối" : "Last seen",
+        words.actions
+      ].forEach(x => vhr.append(node("th", x)));
+      vh.append(vhr);
+      visitorTable.append(vh);
+      const visitorBody = node("tbody");
+      visitorTable.append(visitorBody);
+      visitorTableWrap.append(visitorTable);
+      visitorBodyWrap.append(visitorTableWrap);
       const moreHost = node("div", "", "p-4 pt-0");
-      visitorBodyWrap.append(moreHost); visitorCard.append(visitorHead, visitorBodyWrap); panel.append(visitorCard);
+      visitorBodyWrap.append(moreHost);
+      visitorCard.append(visitorHead, visitorBodyWrap);
+      panel.append(visitorCard);
 
       const detailHost = node("div", "", "mb-6");
       panel.append(detailHost);
@@ -343,25 +584,38 @@
           node("h3", vi ? "Thông tin theo IP" : "IP visitor details", "fw-bold mb-1"),
           node("span", visitor.ip || "—", "text-muted font-monospace fs-7")
         );
-        dh.append(dt, button(words.cancel, () => detailHost.replaceChildren(), "btn btn-sm btn-light"));
+        dh.append(
+          dt,
+          button(words.cancel, () => detailHost.replaceChildren(), "btn btn-sm btn-light")
+        );
         const db = node("div", "", "card-body pt-2");
 
-        const accounts = [...new Set((visits || []).flatMap(item => {
-          const user = item.userId;
-          if (!user) return [];
-          return [user.email || user.username || user.name || String(user._id || "")];
-        }).filter(Boolean))];
+        const accounts = [
+          ...new Set(
+            (visits || [])
+              .flatMap(item => {
+                const user = item.userId;
+                if (!user) return [];
+                return [user.email || user.username || user.name || String(user._id || "")];
+              })
+              .filter(Boolean)
+          )
+        ];
 
-        const visitorIds = Array.isArray(visitor.visitorIds) && visitor.visitorIds.length
-          ? visitor.visitorIds
-          : [visitor.visitorId].filter(Boolean);
+        const visitorIds =
+          Array.isArray(visitor.visitorIds) && visitor.visitorIds.length
+            ? visitor.visitorIds
+            : [visitor.visitorId].filter(Boolean);
 
         const meta = node("div", "", "row g-4 mb-6");
         const pairs = [
           ["IP", visitor.ip],
           [vi ? "Số Visitor ID" : "Visitor IDs", visitor.visitorCount || visitorIds.length || 1],
           [vi ? "Tài khoản đã nhận diện" : "Known accounts", accounts.length ? accounts.join(", ") : "Guest"],
-          [vi ? "Trình duyệt gần nhất" : "Latest browser", (visitor.browser || "Other") + (visitor.browserVersion ? " " + visitor.browserVersion : "")],
+          [
+            vi ? "Trình duyệt gần nhất" : "Latest browser",
+            (visitor.browser || "Other") + (visitor.browserVersion ? " " + visitor.browserVersion : "")
+          ],
           ["OS", (visitor.os || "Other") + (visitor.osVersion ? " " + visitor.osVersion : "")],
           [vi ? "Thiết bị gần nhất" : "Latest device", visitor.device],
           [vi ? "Ngôn ngữ" : "Language", visitor.language],
@@ -371,12 +625,19 @@
         ];
         for (const [key, value] of pairs) {
           const col = node("div", "", "col-md-6");
-          col.append(node("div", key, "text-muted fs-8 text-uppercase"), node("div", value || "—", "fw-semibold text-break"));
+          col.append(
+            node("div", key, "text-muted fs-8 text-uppercase"),
+            node("div", value || "—", "fw-semibold text-break")
+          );
           meta.append(col);
         }
         db.append(meta);
 
-        const idsLabel = node("div", vi ? "Các Visitor ID thuộc IP này" : "Visitor IDs on this IP", "text-muted fs-8 text-uppercase mb-2");
+        const idsLabel = node(
+          "div",
+          vi ? "Các Visitor ID thuộc IP này" : "Visitor IDs on this IP",
+          "text-muted fs-8 text-uppercase mb-2"
+        );
         const idsWrap = node("div", "", "d-flex flex-wrap gap-2 mb-5");
         for (const id of visitorIds) {
           const badge = node("span", id, "badge badge-light-primary font-monospace");
@@ -385,8 +646,17 @@
         }
         db.append(idsLabel, idsWrap);
 
-        db.append(node("div", vi ? "User-Agent gần nhất" : "Latest User-Agent", "text-muted fs-8 text-uppercase mb-1"), node("div", visitor.userAgent || "—", "font-monospace fs-8 text-break mb-5"));
-        db.append(node("div", vi ? "Thông tin client gần nhất" : "Latest client information", "text-muted fs-8 text-uppercase mb-1"));
+        db.append(
+          node("div", vi ? "User-Agent gần nhất" : "Latest User-Agent", "text-muted fs-8 text-uppercase mb-1"),
+          node("div", visitor.userAgent || "—", "font-monospace fs-8 text-break mb-5")
+        );
+        db.append(
+          node(
+            "div",
+            vi ? "Thông tin client gần nhất" : "Latest client information",
+            "text-muted fs-8 text-uppercase mb-1"
+          )
+        );
         const clientPre = node("pre", JSON.stringify(visitor.client || {}, null, 2), "bg-light p-4 rounded fs-8 mb-6");
         clientPre.style.whiteSpace = "pre-wrap";
         db.append(clientPre);
@@ -394,9 +664,19 @@
         db.append(node("h4", vi ? "Lịch sử truy cập của IP" : "IP visit history", "fw-bold mb-4"));
         const vw = node("div", "", "table-responsive");
         const vt = node("table", "", "table table-sm table-row-dashed align-middle");
-        const vth = node("thead"), vthr = node("tr", "", "text-muted fs-7 text-uppercase");
-        [words.time, "Visitor ID", "URL", vi ? "Ở lại" : "Duration", "HTTP", vi ? "Nguồn" : "Referrer", words.actions].forEach(x => vthr.append(node("th", x)));
-        vth.append(vthr); vt.append(vth);
+        const vth = node("thead"),
+          vthr = node("tr", "", "text-muted fs-7 text-uppercase");
+        [
+          words.time,
+          "Visitor ID",
+          "URL",
+          vi ? "Ở lại" : "Duration",
+          "HTTP",
+          vi ? "Nguồn" : "Referrer",
+          words.actions
+        ].forEach(x => vthr.append(node("th", x)));
+        vth.append(vthr);
+        vt.append(vth);
         const vtb = node("tbody");
 
         for (const visit of visits) {
@@ -409,48 +689,55 @@
           cell(tr, durationText(visit.durationMs));
           cell(tr, visit.statusCode || "—");
           cell(tr, visit.referer || "Direct");
-          cell(tr, button(vi ? "Xem" : "View", () => {
-            const existing = tr.nextElementSibling?.dataset?.visitDetail === String(visit._id);
-            if (existing) {
-              tr.nextElementSibling.remove();
-              return;
-            }
-            const detailRow = node("tr");
-            detailRow.dataset.visitDetail = String(visit._id);
-            const detailCell = node("td");
-            detailCell.colSpan = 7;
-            const payload = {
-              visitorId: visit.visitorId,
-              sessionId: visit.sessionId,
-              user: visit.userId || null,
-              ip: visit.ip,
-              host: visit.host,
-              protocol: visit.protocol,
-              path: visit.path,
-              pageTitle: visit.pageTitle,
-              referer: visit.referer,
-              statusCode: visit.statusCode,
-              browser: visit.browser,
-              browserVersion: visit.browserVersion,
-              os: visit.os,
-              osVersion: visit.osVersion,
-              device: visit.device,
-              language: visit.language,
-              isBot: visit.isBot,
-              userAgent: visit.userAgent,
-              headers: visit.headers,
-              client: visit.client,
-              createdAt: visit.createdAt,
-              lastActivityAt: visit.lastActivityAt,
-              endedAt: visit.endedAt,
-              durationMs: visit.durationMs
-            };
-            const pre = node("pre", JSON.stringify(payload, null, 2), "bg-light p-4 rounded fs-8 mb-0");
-            pre.style.whiteSpace = "pre-wrap";
-            detailCell.append(pre);
-            detailRow.append(detailCell);
-            tr.after(detailRow);
-          }, "btn btn-sm btn-light-info"));
+          cell(
+            tr,
+            button(
+              vi ? "Xem" : "View",
+              () => {
+                const existing = tr.nextElementSibling?.dataset?.visitDetail === String(visit._id);
+                if (existing) {
+                  tr.nextElementSibling.remove();
+                  return;
+                }
+                const detailRow = node("tr");
+                detailRow.dataset.visitDetail = String(visit._id);
+                const detailCell = node("td");
+                detailCell.colSpan = 7;
+                const payload = {
+                  visitorId: visit.visitorId,
+                  sessionId: visit.sessionId,
+                  user: visit.userId || null,
+                  ip: visit.ip,
+                  host: visit.host,
+                  protocol: visit.protocol,
+                  path: visit.path,
+                  pageTitle: visit.pageTitle,
+                  referer: visit.referer,
+                  statusCode: visit.statusCode,
+                  browser: visit.browser,
+                  browserVersion: visit.browserVersion,
+                  os: visit.os,
+                  osVersion: visit.osVersion,
+                  device: visit.device,
+                  language: visit.language,
+                  isBot: visit.isBot,
+                  userAgent: visit.userAgent,
+                  headers: visit.headers,
+                  client: visit.client,
+                  createdAt: visit.createdAt,
+                  lastActivityAt: visit.lastActivityAt,
+                  endedAt: visit.endedAt,
+                  durationMs: visit.durationMs
+                };
+                const pre = node("pre", JSON.stringify(payload, null, 2), "bg-light p-4 rounded fs-8 mb-0");
+                pre.style.whiteSpace = "pre-wrap";
+                detailCell.append(pre);
+                detailRow.append(detailCell);
+                tr.after(detailRow);
+              },
+              "btn btn-sm btn-light-info"
+            )
+          );
           vtb.append(tr);
         }
 
@@ -465,7 +752,9 @@
 
       async function loadVisitors(page = 1) {
         const q = visitorSearch.value.trim();
-        const result = await request("/api/admin/analytics/visitors?days=" + days + "&page=" + page + "&limit=25&q=" + encodeURIComponent(q));
+        const result = await request(
+          "/api/admin/analytics/visitors?days=" + days + "&page=" + page + "&limit=25&q=" + encodeURIComponent(q)
+        );
         if (page === 1) visitorBody.replaceChildren();
 
         for (const visitor of result.items || []) {
@@ -473,18 +762,27 @@
           const identity = node("div", "", "d-flex flex-column gap-1");
           identity.append(node("div", visitor.ip || "—", "fw-bold text-gray-900 font-monospace text-nowrap"));
           const badges = node("div", "", "d-flex flex-wrap gap-2");
-          badges.append(node(
-            "span",
-            (visitor.visitorCount || visitor.visitorIds?.length || 1) + " " + (vi ? "Visitor ID" : "Visitor IDs"),
-            "badge badge-light-primary"
-          ));
+          badges.append(
+            node(
+              "span",
+              (visitor.visitorCount || visitor.visitorIds?.length || 1) + " " + (vi ? "Visitor ID" : "Visitor IDs"),
+              "badge badge-light-primary"
+            )
+          );
           if (visitor.isBot) badges.append(node("span", "Bot", "badge badge-light-warning"));
           identity.append(badges);
           cell(tr, identity);
           cell(tr, (visitor.browser || "Other") + (visitor.browserVersion ? " " + visitor.browserVersion : ""));
           cell(tr, (visitor.device || "Other") + " · " + (visitor.os || "Other"));
           cell(tr, formatted(visitor.lastSeen));
-          cell(tr, button(vi ? "Chi tiết" : "Details", () => showVisitorDetail(visitor).catch(error => note(error.message, true)), "btn btn-sm btn-light-primary"));
+          cell(
+            tr,
+            button(
+              vi ? "Chi tiết" : "Details",
+              () => showVisitorDetail(visitor).catch(error => note(error.message, true)),
+              "btn btn-sm btn-light-primary"
+            )
+          );
           visitorBody.append(tr);
         }
 
@@ -492,7 +790,13 @@
         moreHost.replaceChildren();
         visitorPage = page;
         if (page * result.limit < result.total) {
-          moreHost.append(button(words.more, () => loadVisitors(visitorPage + 1).catch(error => note(error.message, true)), "btn btn-sm btn-light-primary"));
+          moreHost.append(
+            button(
+              words.more,
+              () => loadVisitors(visitorPage + 1).catch(error => note(error.message, true)),
+              "btn btn-sm btn-light-primary"
+            )
+          );
         }
       }
 
@@ -510,7 +814,11 @@
         const toolbar = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-6");
         toolbar.append(node("h2", words.users, "fs-2 fw-bold mb-0"));
         const searchWrap = node("div", "", "position-relative w-100 w-md-300px");
-        const searchIcon = node("i", "", "ki-duotone ki-magnifier fs-3 position-absolute top-50 translate-middle-y ms-4");
+        const searchIcon = node(
+          "i",
+          "",
+          "ki-duotone ki-magnifier fs-3 position-absolute top-50 translate-middle-y ms-4"
+        );
         const search = input(query, "search");
         search.className = "form-control form-control-solid ps-12";
         search.placeholder = words.search;
@@ -529,12 +837,23 @@
         const t = node("table", "", "table table-row-dashed align-middle gy-5 mb-0");
         const thead = node("thead");
         const header = node("tr", "", "fw-semibold text-muted text-uppercase fs-7");
-        [words.users, vi ? "Hiện diện" : "Presence", words.role, words.status, words.access, words.actions].forEach(value => header.append(node("th", value)));
-        thead.append(header); t.append(thead);
-        const tbody = node("tbody"); tbody.dataset.adminUsersBody = "1"; t.append(tbody);
-        responsive.append(t); bodyWrap.append(responsive); card.append(bodyWrap); panel.append(card);
+        [words.users, vi ? "Hiện diện" : "Presence", words.role, words.status, words.access, words.actions].forEach(
+          value => header.append(node("th", value))
+        );
+        thead.append(header);
+        t.append(thead);
+        const tbody = node("tbody");
+        tbody.dataset.adminUsersBody = "1";
+        t.append(tbody);
+        responsive.append(t);
+        bodyWrap.append(responsive);
+        card.append(bodyWrap);
+        panel.append(card);
 
-        const reload = () => { userPage = 1; users(1, search.value.trim()).catch(error => note(error.message, true)); };
+        const reload = () => {
+          userPage = 1;
+          users(1, search.value.trim()).catch(error => note(error.message, true));
+        };
         search.addEventListener("change", reload);
         search.addEventListener("search", reload);
       }
@@ -564,20 +883,42 @@
           return result;
         };
         const presence = activity.presence || {};
-        const stateNode = detail(vi ? "Trạng thái" : "Status", presence.online ? "Online" :
-          "Offline" + (activity.lastSeenAt ? " · " + durationText(Date.now() - new Date(activity.lastSeenAt)) : ""));
-        const pathNode = detail(vi ? "URL hiện tại / cuối cùng" : "Current / last URL",
-          presence.online ? presence.path : activity.lastPath);
+        const stateNode = detail(
+          vi ? "Trạng thái" : "Status",
+          presence.online
+            ? "Online"
+            : "Offline" + (activity.lastSeenAt ? " · " + durationText(Date.now() - new Date(activity.lastSeenAt)) : "")
+        );
+        const pathNode = detail(
+          vi ? "URL hiện tại / cuối cùng" : "Current / last URL",
+          presence.online ? presence.path : activity.lastPath
+        );
         stateNode.dataset.presenceStateUserId = user._id;
         pathNode.dataset.presencePathUserId = user._id;
         detail(vi ? "Đăng nhập lần cuối" : "Last login", formatted(activity.lastLoginAt));
         detail(vi ? "IP đăng nhập" : "Login IP", activity.lastLoginIp);
-        detail(vi ? "Trình duyệt" : "Browser", (activity.browser?.name || "") + " " + (activity.browser?.version || ""));
-        detail(vi ? "Vị trí theo múi giờ trình duyệt" : "Browser timezone", (presence.client || activity.lastClient)?.timezone);
+        detail(
+          vi ? "Trình duyệt" : "Browser",
+          (activity.browser?.name || "") + " " + (activity.browser?.version || "")
+        );
+        detail(
+          vi ? "Vị trí theo múi giờ trình duyệt" : "Browser timezone",
+          (presence.client || activity.lastClient)?.timezone
+        );
         detail("User-Agent", activity.lastLoginUserAgent);
         const device = node("div", "", "col-12");
-        device.append(node("div", vi ? "Thông tin trình duyệt cung cấp" : "Browser-provided details", "text-muted fs-8 text-uppercase"),
-          node("pre", JSON.stringify(presence.client || activity.lastClient || {}, null, 2), "bg-light rounded p-4 text-break fs-8"));
+        device.append(
+          node(
+            "div",
+            vi ? "Thông tin trình duyệt cung cấp" : "Browser-provided details",
+            "text-muted fs-8 text-uppercase"
+          ),
+          node(
+            "pre",
+            JSON.stringify(presence.client || activity.lastClient || {}, null, 2),
+            "bg-light rounded p-4 text-break fs-8"
+          )
+        );
         info.append(device);
         cardBody.append(info);
         const form = document.createElement("form");
@@ -593,8 +934,10 @@
         name.className = "form-control";
         name.maxLength = 200;
         name.required = true;
-        const role = select(["user", "admin"], user.role || "user"); role.className = "form-select";
-        const status = select(["active", "disabled", "banned"], user.status || "active"); status.className = "form-select";
+        const role = select(["user", "admin"], user.role || "user");
+        role.className = "form-select";
+        const status = select(["active", "disabled", "banned"], user.status || "active");
+        status.className = "form-select";
         addControl(words.name, name);
         addControl(words.role, role);
         addControl(words.status, status);
@@ -604,18 +947,25 @@
         const switches = node("div", "", "d-flex flex-wrap gap-6 pt-2");
         const makeSwitch = (caption, checked) => {
           const wrap = node("label", "", "form-check form-switch form-check-custom form-check-solid");
-          const check = document.createElement("input"); check.type = "checkbox"; check.className = "form-check-input"; check.checked = checked;
+          const check = document.createElement("input");
+          check.type = "checkbox";
+          check.className = "form-check-input";
+          check.checked = checked;
           wrap.append(check, node("span", caption, "form-check-label fw-semibold"));
-          switches.append(wrap); return check;
+          switches.append(wrap);
+          return check;
         };
         const active = makeSwitch(words.active, user.active !== false);
         const login = makeSwitch(words.login, user.permissions?.login !== false);
-        accessCol.append(switches); grid.append(accessCol);
+        accessCol.append(switches);
+        grid.append(accessCol);
 
         form.append(grid);
         const actions = node("div", "", "d-flex justify-content-end gap-3 mt-6");
         actions.append(button(words.cancel, () => editorHost.replaceChildren(), "btn btn-light"));
-        const save = node("button", words.save, "btn btn-primary"); save.type = "submit"; actions.append(save);
+        const save = node("button", words.save, "btn btn-primary");
+        save.type = "submit";
+        actions.append(save);
         form.append(actions);
         form.addEventListener("submit", event => {
           event.preventDefault();
@@ -633,7 +983,9 @@
             });
             editorHost.replaceChildren();
             await users(1, search.value.trim());
-          }, words.saved).finally(() => { save.disabled = false; });
+          }, words.saved).finally(() => {
+            save.disabled = false;
+          });
         });
         cardBody.append(form);
         const security = node("div", "", "border-top pt-6 mt-6");
@@ -641,47 +993,88 @@
         const passwordForm = document.createElement("form");
         passwordForm.className = "d-flex flex-wrap gap-3 align-items-end mb-5";
         const passwordField = node("div", "", "flex-grow-1");
-        passwordField.append(node("label", vi ? "Mật khẩu mới (ít nhất 8 ký tự)" : "New password (8 characters minimum)", "form-label"));
+        passwordField.append(
+          node("label", vi ? "Mật khẩu mới (ít nhất 8 ký tự)" : "New password (8 characters minimum)", "form-label")
+        );
         const newPassword = input("", "password");
-        newPassword.className = "form-control"; newPassword.minLength = 8; newPassword.maxLength = 128;
-        newPassword.required = true; newPassword.autocomplete = "new-password";
-        passwordField.append(newPassword); passwordForm.append(passwordField);
+        newPassword.className = "form-control";
+        newPassword.minLength = 8;
+        newPassword.maxLength = 128;
+        newPassword.required = true;
+        newPassword.autocomplete = "new-password";
+        passwordField.append(newPassword);
+        passwordForm.append(passwordField);
         const reset = node("button", vi ? "Đổi mật khẩu" : "Change password", "btn btn-light-warning");
-        reset.type = "submit"; reset.disabled = String(user._id) === String(root.dataset.adminUserId);
+        reset.type = "submit";
+        reset.disabled = String(user._id) === String(root.dataset.adminUserId);
         passwordForm.append(reset);
         passwordForm.addEventListener("submit", event => {
           event.preventDefault();
-          if (!window.confirm(vi ? "Đổi mật khẩu và đăng xuất user khỏi các thiết bị?" : "Change password and sign out this user?")) return;
+          if (
+            !window.confirm(
+              vi ? "Đổi mật khẩu và đăng xuất user khỏi các thiết bị?" : "Change password and sign out this user?"
+            )
+          )
+            return;
           reset.disabled = true;
           perform(async () => {
             await request("/api/admin/users/" + encodeURIComponent(user._id) + "/password", {
-              method: "POST", body: { password: newPassword.value }
+              method: "POST",
+              body: { password: newPassword.value }
             });
             newPassword.value = "";
-          }).finally(() => { reset.disabled = false; });
+          }).finally(() => {
+            reset.disabled = false;
+          });
         });
         security.append(passwordForm);
         const factor = activity.twoFactor || {};
         const factorRow = node("div", "", "d-flex flex-wrap align-items-center gap-4");
-        factorRow.append(node("span", factor.enrolled ? (factor.active ? "2FA · " + (vi ? "Đang bật" : "Enabled") : "2FA · " + (vi ? "Tạm tắt" : "Paused")) :
-          (vi ? "User chưa đăng ký 2FA" : "User has not enrolled in 2FA"), "badge badge-light-info fs-7"));
+        factorRow.append(
+          node(
+            "span",
+            factor.enrolled
+              ? factor.active
+                ? "2FA · " + (vi ? "Đang bật" : "Enabled")
+                : "2FA · " + (vi ? "Tạm tắt" : "Paused")
+              : vi
+                ? "User chưa đăng ký 2FA"
+                : "User has not enrolled in 2FA",
+            "badge badge-light-info fs-7"
+          )
+        );
         if (factor.enrolled) {
-          const toggle = button(factor.active ? (vi ? "Tạm tắt 2FA" : "Pause 2FA") : (vi ? "Bật lại 2FA" : "Resume 2FA"), () => {
-            if (!window.confirm(vi ? "Đổi trạng thái 2FA và đăng xuất user? Mã xác thực đã đăng ký sẽ được giữ lại." :
-              "Change 2FA status and sign out this user? The enrolled authenticator will be kept.")) return;
-            toggle.disabled = true;
-            perform(async () => {
-              await request("/api/admin/users/" + encodeURIComponent(user._id) + "/2fa", {
-                method: "PATCH", body: { active: !factor.active }
+          const toggle = button(
+            factor.active ? (vi ? "Tạm tắt 2FA" : "Pause 2FA") : vi ? "Bật lại 2FA" : "Resume 2FA",
+            () => {
+              if (
+                !window.confirm(
+                  vi
+                    ? "Đổi trạng thái 2FA và đăng xuất user? Mã xác thực đã đăng ký sẽ được giữ lại."
+                    : "Change 2FA status and sign out this user? The enrolled authenticator will be kept."
+                )
+              )
+                return;
+              toggle.disabled = true;
+              perform(async () => {
+                await request("/api/admin/users/" + encodeURIComponent(user._id) + "/2fa", {
+                  method: "PATCH",
+                  body: { active: !factor.active }
+                });
+                await users(1, search.value.trim());
+              }).finally(() => {
+                toggle.disabled = false;
               });
-              await users(1, search.value.trim());
-            }).finally(() => { toggle.disabled = false; });
-          }, "btn btn-sm btn-light-primary");
+            },
+            "btn btn-sm btn-light-primary"
+          );
           toggle.disabled = String(user._id) === String(root.dataset.adminUserId);
           factorRow.append(toggle);
         }
         security.append(factorRow);
-        cardBody.append(security); card.append(cardBody); editorHost.append(card);
+        cardBody.append(security);
+        card.append(cardBody);
+        editorHost.append(card);
         card.scrollIntoView({ behavior: "smooth", block: "nearest" });
       }
 
@@ -691,34 +1084,85 @@
         const identity = node("div", "", "d-flex align-items-center");
         const symbol = node("div", "", "symbol symbol-45px me-4");
         if (user.avatar) {
-          const avatar = document.createElement("img"); avatar.src = user.avatar; avatar.alt = user.name || user.username || ""; avatar.className = "object-fit-cover"; symbol.append(avatar);
+          const avatar = document.createElement("img");
+          avatar.src = user.avatar;
+          avatar.alt = user.name || user.username || "";
+          avatar.className = "object-fit-cover";
+          symbol.append(avatar);
         } else {
-          symbol.append(node("div", String(user.name || user.username || user.email || "?").charAt(0).toUpperCase(), "symbol-label fs-5 fw-bold"));
+          symbol.append(
+            node(
+              "div",
+              String(user.name || user.username || user.email || "?")
+                .charAt(0)
+                .toUpperCase(),
+              "symbol-label fs-5 fw-bold"
+            )
+          );
         }
         const meta = node("div");
-        meta.append(node("div", user.name || user.username || user.email, "fw-bold text-gray-900"), node("div", user.email || "", "text-muted fs-7"));
+        meta.append(
+          node("div", user.name || user.username || user.email, "fw-bold text-gray-900"),
+          node("div", user.email || "", "text-muted fs-7")
+        );
         if (user.username) meta.append(node("div", "@" + user.username, "text-muted fs-8"));
         identity.append(symbol, meta);
         cell(row, identity);
-        const presenceStatus = node("span", user.presence?.online ? "Online" : "Offline",
-          "badge badge-light-" + (user.presence?.online ? "success" : "secondary"));
+        const presenceStatus = node(
+          "span",
+          user.presence?.online ? "Online" : "Offline",
+          "badge badge-light-" + (user.presence?.online ? "success" : "secondary")
+        );
         presenceStatus.dataset.presenceUserId = user._id;
         cell(row, presenceStatus);
-        cell(row, node("span", user.role || "user", "badge badge-light-" + (user.role === "admin" ? "primary" : "secondary")));
-        const statusText = ({ active: words.active, disabled: vi ? "Đã vô hiệu" : "Disabled", banned: vi ? "Đã cấm" : "Banned" })[user.status] || user.status;
+        cell(
+          row,
+          node("span", user.role || "user", "badge badge-light-" + (user.role === "admin" ? "primary" : "secondary"))
+        );
+        const statusText =
+          { active: words.active, disabled: vi ? "Đã vô hiệu" : "Disabled", banned: vi ? "Đã cấm" : "Banned" }[
+            user.status
+          ] || user.status;
         cell(row, node("span", statusText, "badge badge-light-" + (user.status === "active" ? "success" : "danger")));
         const access = node("div", "", "d-flex flex-column gap-1");
-        access.append(node("span", (user.active !== false ? words.active : words.inactive), "badge badge-light-" + (user.active !== false ? "success" : "warning")));
-        access.append(node("span", words.login + ": " + (user.permissions?.login !== false ? words.yes : words.no), "text-muted fs-8"));
+        access.append(
+          node(
+            "span",
+            user.active !== false ? words.active : words.inactive,
+            "badge badge-light-" + (user.active !== false ? "success" : "warning")
+          )
+        );
+        access.append(
+          node(
+            "span",
+            words.login + ": " + (user.permissions?.login !== false ? words.yes : words.no),
+            "text-muted fs-8"
+          )
+        );
         cell(row, access);
-        cell(row, button(words.edit, () => showEditor(user).catch(error => note(error.message, true)), "btn btn-sm btn-light-primary"));
+        cell(
+          row,
+          button(
+            words.edit,
+            () => showEditor(user).catch(error => note(error.message, true)),
+            "btn btn-sm btn-light-primary"
+          )
+        );
         body.append(row);
       }
       empty(body);
       panel.querySelector("[data-admin-more]")?.remove();
       if (page * 25 < result.total) {
-        const more = button(words.more, () => { userPage++; users(userPage, search.value.trim()).catch(error => note(error.message, true)); }, "btn btn-light-primary mt-5");
-        more.dataset.adminMore = "1"; panel.append(more);
+        const more = button(
+          words.more,
+          () => {
+            userPage++;
+            users(userPage, search.value.trim()).catch(error => note(error.message, true));
+          },
+          "btn btn-light-primary mt-5"
+        );
+        more.dataset.adminMore = "1";
+        panel.append(more);
       }
     }
 
@@ -740,10 +1184,16 @@
         grid.append(col);
       };
 
-      const key = input(); key.className = "form-control"; key.required = true;
-      const type = select(["string", "number", "boolean", "array", "object", "null"], "string"); type.className = "form-select";
-      const value = document.createElement("textarea"); value.className = "form-control font-monospace"; value.rows = 4;
-      const description = input(); description.className = "form-control";
+      const key = input();
+      key.className = "form-control";
+      key.required = true;
+      const type = select(["string", "number", "boolean", "array", "object", "null"], "string");
+      type.className = "form-select";
+      const value = document.createElement("textarea");
+      value.className = "form-control font-monospace";
+      value.rows = 4;
+      const description = input();
+      description.className = "form-control";
       addControl(words.key, key);
       addControl(words.type, type);
       addControl(words.value, value, "col-12");
@@ -752,16 +1202,23 @@
       const publicCol = node("div", "", "col-md-4");
       publicCol.append(node("label", words.public, "form-label fw-semibold d-block"));
       const publicWrap = node("label", "", "form-check form-switch form-check-custom form-check-solid mt-2");
-      const publicInput = document.createElement("input"); publicInput.type = "checkbox"; publicInput.className = "form-check-input";
+      const publicInput = document.createElement("input");
+      publicInput.type = "checkbox";
+      publicInput.className = "form-check-input";
       publicWrap.append(publicInput, node("span", words.public, "form-check-label fw-semibold"));
-      publicCol.append(publicWrap); grid.append(publicCol);
+      publicCol.append(publicWrap);
+      grid.append(publicCol);
 
       form.append(grid);
       const actions = node("div", "", "d-flex justify-content-end gap-3 mt-6");
       const cancel = button(words.cancel, () => resetConfigForm(), "btn btn-light");
-      const submit = node("button", words.save, "btn btn-primary"); submit.type = "submit";
-      actions.append(cancel, submit); form.append(actions);
-      editorBody.append(form); editorCard.append(editorBody); panel.append(editorCard);
+      const submit = node("button", words.save, "btn btn-primary");
+      submit.type = "submit";
+      actions.append(cancel, submit);
+      form.append(actions);
+      editorBody.append(form);
+      editorCard.append(editorBody);
+      panel.append(editorCard);
 
       function resetConfigForm() {
         editingKey = null;
@@ -775,26 +1232,40 @@
       form.addEventListener("submit", event => {
         event.preventDefault();
         submit.disabled = true;
-        perform(async () => {
-          const payload = {
-            value: parseValue(value.value, type.value),
-            type: type.value,
-            description: description.value.trim(),
-            public: publicInput.checked
-          };
-          if (editingKey) await request("/api/admin/configs/" + encodeURIComponent(editingKey), { method: "PUT", body: payload });
-          else await request("/api/admin/configs", { method: "POST", body: { key: key.value.trim(), ...payload } });
-          await configs();
-        }, editingKey ? words.saved : words.created).finally(() => { submit.disabled = false; });
+        perform(
+          async () => {
+            const payload = {
+              value: parseValue(value.value, type.value),
+              type: type.value,
+              description: description.value.trim(),
+              public: publicInput.checked
+            };
+            if (editingKey)
+              await request("/api/admin/configs/" + encodeURIComponent(editingKey), { method: "PUT", body: payload });
+            else await request("/api/admin/configs", { method: "POST", body: { key: key.value.trim(), ...payload } });
+            await configs();
+          },
+          editingKey ? words.saved : words.created
+        ).finally(() => {
+          submit.disabled = false;
+        });
       });
 
       const listCard = node("div", "", "card border border-gray-200 shadow-sm");
       const listBody = node("div", "", "card-body p-0");
       const responsive = node("div", "", "table-responsive");
       const t = node("table", "", "table table-row-dashed align-middle gy-5 mb-0");
-      const thead = node("thead"); const tr = node("tr", "", "fw-semibold text-muted text-uppercase fs-7");
+      const thead = node("thead");
+      const tr = node("tr", "", "fw-semibold text-muted text-uppercase fs-7");
       [words.key, words.value, words.type, words.public, words.actions].forEach(label => tr.append(node("th", label)));
-      thead.append(tr); t.append(thead); const body = node("tbody"); t.append(body); responsive.append(t); listBody.append(responsive); listCard.append(listBody); panel.append(listCard);
+      thead.append(tr);
+      t.append(thead);
+      const body = node("tbody");
+      t.append(body);
+      responsive.append(t);
+      listBody.append(responsive);
+      listCard.append(listBody);
+      panel.append(listCard);
 
       const items = await request("/api/admin/configs");
       for (const item of items) {
@@ -806,98 +1277,213 @@
           : node("code", valueText(item.value), "text-gray-700");
         cell(row, valueCell);
         cell(row, node("span", item.type, "badge badge-light-dark"));
-        cell(row, node("span", item.public ? words.yes : words.no, "badge badge-light-" + (item.public ? "success" : "secondary")));
+        cell(
+          row,
+          node(
+            "span",
+            item.public ? words.yes : words.no,
+            "badge badge-light-" + (item.public ? "success" : "secondary")
+          )
+        );
         const rowActions = node("div", "", "d-flex gap-2");
-        rowActions.append(button(words.edit, () => {
-          editingKey = item.key;
-          key.value = item.key; key.disabled = true;
-          type.value = item.type;
-          value.value = item.masked ? "" : valueText(item.value);
-          // Với cấu hình bí mật: để trống nghĩa là giữ nguyên giá trị cũ (server không ghi đè).
-          value.placeholder = item.masked ? words.secretKeep : "";
-          description.value = item.description || "";
-          publicInput.checked = item.public === true;
-          submit.textContent = words.save;
-          editorCard.scrollIntoView({ behavior: "smooth", block: "start" });
-          value.focus({ preventScroll: true });
-        }, "btn btn-sm btn-light-primary"));
-        rowActions.append(button(words.remove, () => {
-          if (confirm(words.confirm)) perform(async () => {
-            await request("/api/admin/configs/" + encodeURIComponent(item.key), { method: "DELETE" });
-            await configs();
-          }, words.removed);
-        }, "btn btn-sm btn-light-danger"));
-        cell(row, rowActions); body.append(row);
+        rowActions.append(
+          button(
+            words.edit,
+            () => {
+              editingKey = item.key;
+              key.value = item.key;
+              key.disabled = true;
+              type.value = item.type;
+              value.value = item.masked ? "" : valueText(item.value);
+              // Với cấu hình bí mật: để trống nghĩa là giữ nguyên giá trị cũ (server không ghi đè).
+              value.placeholder = item.masked ? words.secretKeep : "";
+              description.value = item.description || "";
+              publicInput.checked = item.public === true;
+              submit.textContent = words.save;
+              editorCard.scrollIntoView({ behavior: "smooth", block: "start" });
+              value.focus({ preventScroll: true });
+            },
+            "btn btn-sm btn-light-primary"
+          )
+        );
+        rowActions.append(
+          button(
+            words.remove,
+            () => {
+              if (confirm(words.confirm))
+                perform(async () => {
+                  await request("/api/admin/configs/" + encodeURIComponent(item.key), { method: "DELETE" });
+                  await configs();
+                }, words.removed);
+            },
+            "btn btn-sm btn-light-danger"
+          )
+        );
+        cell(row, rowActions);
+        body.append(row);
       }
       empty(body);
     }
 
     async function cron() {
-      const label = (v, e) => vi ? v : e;
-      const icon = (name, text) => { const el = node("span", "", "d-inline-flex align-items-center gap-2"); const i = node("i", "", "ki-duotone ki-" + name + " fs-4"); el.append(i, node("span", text)); return el; };
+      const label = (v, e) => (vi ? v : e);
+      const icon = (name, text) => {
+        const el = node("span", "", "d-inline-flex align-items-center gap-2");
+        const i = node("i", "", "ki-duotone ki-" + name + " fs-4");
+        el.append(i, node("span", text));
+        return el;
+      };
       panel.replaceChildren();
       const toolbar = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-6");
-      const title = node("div"); title.append(node("h2", words.cron, "fs-2 fw-bold mb-1"), node("p", label("Lên lịch sao lưu và gọi HTTPS tự động", "Schedule backups and HTTPS requests"), "text-muted mb-0"));
-      toolbar.append(title); panel.append(toolbar);
+      const title = node("div");
+      title.append(
+        node("h2", words.cron, "fs-2 fw-bold mb-1"),
+        node(
+          "p",
+          label("Lên lịch sao lưu và gọi HTTPS tự động", "Schedule backups and HTTPS requests"),
+          "text-muted mb-0"
+        )
+      );
+      toolbar.append(title);
+      panel.append(toolbar);
       const formCard = node("div", "", "card border border-gray-200 shadow-sm mb-8");
-      const form = document.createElement("form"); form.className = "card-body p-5 p-lg-8"; formCard.append(form); panel.append(formCard);
+      const form = document.createElement("form");
+      form.className = "card-body p-5 p-lg-8";
+      formCard.append(form);
+      panel.append(formCard);
       const formTitle = node("h3", label("Tạo tác vụ", "Create job"), "fw-bold mb-6");
-      const top = node("div", "", "d-flex align-items-center justify-content-between gap-3 mb-5"); top.append(formTitle);
+      const top = node("div", "", "d-flex align-items-center justify-content-between gap-3 mb-5");
+      top.append(formTitle);
       form.append(top);
-      const grid = node("div", "", "row g-5"); form.append(grid);
-      function column(size = "col-md-6") { const col = node("div", "", size); grid.append(col); return col; }
-      function control(parent, caption, el, hint) {
-        const wrap = node("div", "", "mb-2"); wrap.append(node("label", caption, "form-label fw-semibold fs-6"), el);
-        if (hint) wrap.append(node("div", hint, "form-text")); parent.append(wrap); return el;
+      const grid = node("div", "", "row g-5");
+      form.append(grid);
+      function column(size = "col-md-6") {
+        const col = node("div", "", size);
+        grid.append(col);
+        return col;
       }
-      const name = control(column(), words.name, input(), label("Tên dễ nhận biết trong danh sách", "A recognizable name")); name.required = true; name.maxLength = 120;
-      const cleanupTasks = ["backup_cleanup", "audit_cleanup", "analytics_cleanup", "email_cleanup", "system_log_cleanup"];
+      function control(parent, caption, el, hint) {
+        const wrap = node("div", "", "mb-2");
+        wrap.append(node("label", caption, "form-label fw-semibold fs-6"), el);
+        if (hint) wrap.append(node("div", hint, "form-text"));
+        parent.append(wrap);
+        return el;
+      }
+      const name = control(
+        column(),
+        words.name,
+        input(),
+        label("Tên dễ nhận biết trong danh sách", "A recognizable name")
+      );
+      name.required = true;
+      name.maxLength = 120;
+      const cleanupTasks = [
+        "backup_cleanup",
+        "audit_cleanup",
+        "analytics_cleanup",
+        "email_cleanup",
+        "system_log_cleanup"
+      ];
       const task = select(["http", "backup", "tmproxy", ...cleanupTasks], "http");
-      for (const opt of task.options) opt.textContent = ({
-        http: label("Gọi HTTPS", "HTTPS request"),
-        backup: label("Sao lưu dữ liệu", "Database backup"),
-        tmproxy: label("Làm mới TMProxy", "Refresh TMProxy"),
-        backup_cleanup: label("Xóa bản sao lưu cũ", "Delete old backups"),
-        audit_cleanup: label("Xóa nhật ký quản trị cũ", "Delete old audit logs"),
-        analytics_cleanup: label("Xóa nhật ký thống kê cũ", "Delete old analytics logs"),
-        email_cleanup: label("Xóa lịch sử email cũ", "Delete old email history"),
-        system_log_cleanup: label("Xóa log hệ thống cũ", "Delete old system logs")
-      })[opt.value];
+      for (const opt of task.options)
+        opt.textContent = {
+          http: label("Gọi HTTPS", "HTTPS request"),
+          backup: label("Sao lưu dữ liệu", "Database backup"),
+          tmproxy: label("Làm mới TMProxy", "Refresh TMProxy"),
+          backup_cleanup: label("Xóa bản sao lưu cũ", "Delete old backups"),
+          audit_cleanup: label("Xóa nhật ký quản trị cũ", "Delete old audit logs"),
+          analytics_cleanup: label("Xóa nhật ký thống kê cũ", "Delete old analytics logs"),
+          email_cleanup: label("Xóa lịch sử email cũ", "Delete old email history"),
+          system_log_cleanup: label("Xóa log hệ thống cũ", "Delete old system logs")
+        }[opt.value];
       control(column(), label("Loại tác vụ", "Job type"), task);
       const httpSection = node("div", "", "card bg-light-primary border-0 my-7");
-      const httpBody = node("div", "", "card-body p-5"); httpSection.append(httpBody); form.append(httpSection);
+      const httpBody = node("div", "", "card-body p-5");
+      httpSection.append(httpBody);
+      form.append(httpSection);
       httpBody.append(node("h4", label("Yêu cầu HTTP", "HTTP request"), "fw-bold mb-4"));
-      const httpGrid = node("div", "", "row g-4"); httpBody.append(httpGrid);
-      const methodCol = node("div", "", "col-md-3"), urlCol = node("div", "", "col-md-9"); httpGrid.append(methodCol, urlCol);
+      const httpGrid = node("div", "", "row g-4");
+      httpBody.append(httpGrid);
+      const methodCol = node("div", "", "col-md-3"),
+        urlCol = node("div", "", "col-md-9");
+      httpGrid.append(methodCol, urlCol);
       const method = select(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"], "GET");
       control(methodCol, label("Phương thức", "Method"), method);
-      const url = input(); url.type = "url"; url.placeholder = "https://example.com/endpoint"; url.maxLength = 2048;
+      const url = input();
+      url.type = "url";
+      url.placeholder = "https://example.com/endpoint";
+      url.maxLength = 2048;
       control(urlCol, "URL (HTTPS)", url, label("Chỉ hỗ trợ HTTPS công khai", "Public HTTPS addresses only"));
-      const advanced = document.createElement("details"); advanced.className = "mt-3";
-      advanced.append(node("summary", label("Cài đặt HTTP nâng cao", "Advanced HTTP options"), "fw-semibold text-primary cursor-pointer"));
-      const advancedGrid = node("div", "", "row g-4 mt-1"); advanced.append(advancedGrid); httpBody.append(advanced);
-      const timeoutCol = node("div", "", "col-md-4"), redirectCol = node("div", "", "col-md-8"); advancedGrid.append(timeoutCol, redirectCol);
-      const timeout = input(10, "number"); timeout.min = "1"; timeout.max = "30";
+      const advanced = document.createElement("details");
+      advanced.className = "mt-3";
+      advanced.append(
+        node(
+          "summary",
+          label("Cài đặt HTTP nâng cao", "Advanced HTTP options"),
+          "fw-semibold text-primary cursor-pointer"
+        )
+      );
+      const advancedGrid = node("div", "", "row g-4 mt-1");
+      advanced.append(advancedGrid);
+      httpBody.append(advanced);
+      const timeoutCol = node("div", "", "col-md-4"),
+        redirectCol = node("div", "", "col-md-8");
+      advancedGrid.append(timeoutCol, redirectCol);
+      const timeout = input(10, "number");
+      timeout.min = "1";
+      timeout.max = "30";
       control(timeoutCol, label("Giới hạn (giây)", "Timeout (seconds)"), timeout);
-      const redirect = input(false, "checkbox"); redirect.className = "form-check-input";
-      const redirectWrap = node("label", "", "form-check form-switch mt-md-9"); redirectWrap.append(redirect, node("span", label("Xem 3xx là thành công", "Treat 3xx as success"), "form-check-label")); redirectCol.append(redirectWrap);
-      const saveResponse = input(true, "checkbox"); saveResponse.className = "form-check-input";
-      const saveResponseCol = node("div", "", "col-12"); const saveResponseWrap = node("label", "", "form-check form-switch");
-      saveResponseWrap.append(saveResponse, node("span", label("Lưu phản hồi vào lịch sử (tối đa 16 KB; có thể chứa dữ liệu nhạy cảm)", "Save response in history (up to 16 KB; may contain sensitive data)"), "form-check-label")); saveResponseCol.append(saveResponseWrap); advancedGrid.append(saveResponseCol);
-      const headersCol = node("div", "", "col-md-6"), bodyCol = node("div", "", "col-md-6"); advancedGrid.append(headersCol, bodyCol);
-      const headers = document.createElement("textarea"); headers.className = "form-control font-monospace"; headers.rows = 4; headers.placeholder = "Authorization: Bearer ...\nContent-Type: application/json";
+      const redirect = input(false, "checkbox");
+      redirect.className = "form-check-input";
+      const redirectWrap = node("label", "", "form-check form-switch mt-md-9");
+      redirectWrap.append(
+        redirect,
+        node("span", label("Xem 3xx là thành công", "Treat 3xx as success"), "form-check-label")
+      );
+      redirectCol.append(redirectWrap);
+      const saveResponse = input(true, "checkbox");
+      saveResponse.className = "form-check-input";
+      const saveResponseCol = node("div", "", "col-12");
+      const saveResponseWrap = node("label", "", "form-check form-switch");
+      saveResponseWrap.append(
+        saveResponse,
+        node(
+          "span",
+          label(
+            "Lưu phản hồi vào lịch sử (tối đa 16 KB; có thể chứa dữ liệu nhạy cảm)",
+            "Save response in history (up to 16 KB; may contain sensitive data)"
+          ),
+          "form-check-label"
+        )
+      );
+      saveResponseCol.append(saveResponseWrap);
+      advancedGrid.append(saveResponseCol);
+      const headersCol = node("div", "", "col-md-6"),
+        bodyCol = node("div", "", "col-md-6");
+      advancedGrid.append(headersCol, bodyCol);
+      const headers = document.createElement("textarea");
+      headers.className = "form-control font-monospace";
+      headers.rows = 4;
+      headers.placeholder = "Authorization: Bearer ...\nContent-Type: application/json";
       control(headersCol, label("Header (mỗi dòng: Tên: giá trị)", "Headers (one Name: value per line)"), headers);
-      const bodyInput = document.createElement("textarea"); bodyInput.className = "form-control font-monospace"; bodyInput.rows = 4; bodyInput.maxLength = 8192;
+      const bodyInput = document.createElement("textarea");
+      bodyInput.className = "form-control font-monospace";
+      bodyInput.rows = 4;
+      bodyInput.maxLength = 8192;
       control(bodyCol, label("Nội dung gửi", "Request body"), bodyInput);
 
       const cleanupSection = node("div", "", "card bg-light-warning border-0 my-7 d-none");
       const cleanupBody = node("div", "", "card-body p-5");
       cleanupBody.append(
         node("h4", label("Chính sách lưu giữ", "Retention policy"), "fw-bold mb-4"),
-        node("div", label(
-          "Tác vụ chỉ xóa dữ liệu cũ hơn số ngày này.",
-          "Only data older than this number of days will be deleted."
-        ), "text-muted fs-7 mb-4")
+        node(
+          "div",
+          label(
+            "Tác vụ chỉ xóa dữ liệu cũ hơn số ngày này.",
+            "Only data older than this number of days will be deleted."
+          ),
+          "text-muted fs-7 mb-4"
+        )
       );
       const cleanupDays = input(30, "number");
       cleanupDays.className = "form-control";
@@ -910,145 +1496,356 @@
       form.append(cleanupSection);
 
       form.append(node("h4", label("Lịch chạy", "Schedule"), "fw-bold mb-4"));
-      const scheduleGrid = node("div", "", "row g-4"); form.append(scheduleGrid);
-      const scheduleCol = cls => { const col = node("div", "", cls); scheduleGrid.append(col); return col; };
+      const scheduleGrid = node("div", "", "row g-4");
+      form.append(scheduleGrid);
+      const scheduleCol = cls => {
+        const col = node("div", "", cls);
+        scheduleGrid.append(col);
+        return col;
+      };
       const scheduleType = select(["interval", "daily", "weekly", "monthly"], "daily");
-      for (const opt of scheduleType.options) opt.textContent = ({ interval: label("Theo khoảng thời gian", "Interval"), daily: label("Hằng ngày", "Daily"), weekly: label("Hằng tuần", "Weekly"), monthly: label("Hằng tháng", "Monthly") })[opt.value];
+      for (const opt of scheduleType.options)
+        opt.textContent = {
+          interval: label("Theo khoảng thời gian", "Interval"),
+          daily: label("Hằng ngày", "Daily"),
+          weekly: label("Hằng tuần", "Weekly"),
+          monthly: label("Hằng tháng", "Monthly")
+        }[opt.value];
       control(scheduleCol("col-md-4"), label("Tần suất", "Frequency"), scheduleType);
-      const timezone = document.createElement("select"); timezone.className = "form-select form-select-sm";
-      const zones = ["UTC", "Asia/Ho_Chi_Minh", "Asia/Bangkok", "Asia/Singapore", "Asia/Tokyo", "Europe/London", "Europe/Berlin", "America/New_York", "America/Los_Angeles"];
-      for (const zone of [...new Set([...zones, ...(Intl.supportedValuesOf ? Intl.supportedValuesOf("timeZone") : [])])]) { const opt = node("option", zone); opt.value = zone; timezone.append(opt); }
+      const timezone = document.createElement("select");
+      timezone.className = "form-select form-select-sm";
+      const zones = [
+        "UTC",
+        "Asia/Ho_Chi_Minh",
+        "Asia/Bangkok",
+        "Asia/Singapore",
+        "Asia/Tokyo",
+        "Europe/London",
+        "Europe/Berlin",
+        "America/New_York",
+        "America/Los_Angeles"
+      ];
+      for (const zone of [
+        ...new Set([...zones, ...(Intl.supportedValuesOf ? Intl.supportedValuesOf("timeZone") : [])])
+      ]) {
+        const opt = node("option", zone);
+        opt.value = zone;
+        timezone.append(opt);
+      }
       timezone.value = "Asia/Ho_Chi_Minh";
-      const timezoneWrap = scheduleCol("col-md-4"); control(timezoneWrap, label("Múi giờ", "Time zone"), timezone);
-      const dailyTime = input("03:00", "time"); dailyTime.required = true;
-      const timeWrap = scheduleCol("col-md-4"); control(timeWrap, label("Giờ chạy", "Run at"), dailyTime);
-      const interval = input(60, "number"); interval.min = "1"; interval.max = "525600";
-      const intervalWrap = scheduleCol("col-md-4 d-none"); control(intervalWrap, label("Mỗi (phút)", "Every (minutes)"), interval);
-      const weekdaysWrap = scheduleCol("col-12 d-none"); weekdaysWrap.append(node("div", label("Ngày trong tuần", "Days of week"), "form-label fw-semibold"));
-      const weekdays = [label("CN", "Sun"), label("T2", "Mon"), label("T3", "Tue"), label("T4", "Wed"), label("T5", "Thu"), label("T6", "Fri")].map((day, index) => {
-        const item = node("label", "", "btn btn-sm btn-outline btn-outline-primary me-2 mb-2"); const check = input(index === 1, "checkbox"); check.className = "form-check-input me-2"; item.append(check, node("span", day)); weekdaysWrap.append(item); return check;
+      const timezoneWrap = scheduleCol("col-md-4");
+      control(timezoneWrap, label("Múi giờ", "Time zone"), timezone);
+      const dailyTime = input("03:00", "time");
+      dailyTime.required = true;
+      const timeWrap = scheduleCol("col-md-4");
+      control(timeWrap, label("Giờ chạy", "Run at"), dailyTime);
+      const interval = input(60, "number");
+      interval.min = "1";
+      interval.max = "525600";
+      const intervalWrap = scheduleCol("col-md-4 d-none");
+      control(intervalWrap, label("Mỗi (phút)", "Every (minutes)"), interval);
+      const weekdaysWrap = scheduleCol("col-12 d-none");
+      weekdaysWrap.append(node("div", label("Ngày trong tuần", "Days of week"), "form-label fw-semibold"));
+      const weekdays = [
+        label("CN", "Sun"),
+        label("T2", "Mon"),
+        label("T3", "Tue"),
+        label("T4", "Wed"),
+        label("T5", "Thu"),
+        label("T6", "Fri")
+      ].map((day, index) => {
+        const item = node("label", "", "btn btn-sm btn-outline btn-outline-primary me-2 mb-2");
+        const check = input(index === 1, "checkbox");
+        check.className = "form-check-input me-2";
+        item.append(check, node("span", day));
+        weekdaysWrap.append(item);
+        return check;
       });
-      const monthWrap = scheduleCol("col-12 d-none"); monthWrap.append(node("div", label("Ngày trong tháng", "Days of month"), "form-label fw-semibold"));
+      const monthWrap = scheduleCol("col-12 d-none");
+      monthWrap.append(node("div", label("Ngày trong tháng", "Days of month"), "form-label fw-semibold"));
       const monthDays = Array.from({ length: 31 }, (_, index) => {
-        const item = node("label", "", "btn btn-sm btn-outline btn-outline-primary me-2 mb-2"); const check = input(index === 0, "checkbox"); check.className = "form-check-input me-2"; item.append(check, node("span", index + 1)); monthWrap.append(item); return check;
+        const item = node("label", "", "btn btn-sm btn-outline btn-outline-primary me-2 mb-2");
+        const check = input(index === 0, "checkbox");
+        check.className = "form-check-input me-2";
+        item.append(check, node("span", index + 1));
+        monthWrap.append(item);
+        return check;
       });
       const expiry = input("", "datetime-local");
       control(scheduleCol("col-md-6"), label("Dừng sau (tùy chọn)", "Stop after (optional)"), expiry);
-      const enabled = input(true, "checkbox"); enabled.className = "form-check-input";
-      const enabledCol = scheduleCol("col-md-6 d-flex align-items-end pb-3"); const enabledLabel = node("label", "", "form-check form-switch");
-      enabledLabel.append(enabled, node("span", label("Kích hoạt tác vụ", "Enable job"), "form-check-label fw-semibold")); enabledCol.append(enabledLabel);
-      const previewBox = node("div", "", "card bg-light-info border-0 mt-6"); const previewBody = node("div", "", "card-body p-5"); previewBox.append(previewBody);
+      const enabled = input(true, "checkbox");
+      enabled.className = "form-check-input";
+      const enabledCol = scheduleCol("col-md-6 d-flex align-items-end pb-3");
+      const enabledLabel = node("label", "", "form-check form-switch");
+      enabledLabel.append(
+        enabled,
+        node("span", label("Kích hoạt tác vụ", "Enable job"), "form-check-label fw-semibold")
+      );
+      enabledCol.append(enabledLabel);
+      const previewBox = node("div", "", "card bg-light-info border-0 mt-6");
+      const previewBody = node("div", "", "card-body p-5");
+      previewBox.append(previewBody);
       const previewHeading = node("div", "", "d-flex align-items-center justify-content-between gap-3 mb-3");
       previewHeading.append(icon("time", label("5 lần chạy sắp tới", "Next 5 runs")));
-      const previewButton = button(label("Xem lịch", "Preview"), () => refreshPreview(), "btn btn-sm btn-light-info"); previewHeading.append(previewButton);
-      const previewItems = node("div", label("Chọn lịch và xem trước", "Select a schedule to preview"), "text-muted small"); previewBody.append(previewHeading, previewItems); form.append(previewBox);
+      const previewButton = button(label("Xem lịch", "Preview"), () => refreshPreview(), "btn btn-sm btn-light-info");
+      previewHeading.append(previewButton);
+      const previewItems = node(
+        "div",
+        label("Chọn lịch và xem trước", "Select a schedule to preview"),
+        "text-muted small"
+      );
+      previewBody.append(previewHeading, previewItems);
+      form.append(previewBox);
       const actions = node("div", "", "d-flex flex-wrap gap-3 mt-7");
-      const save = node("button", words.create, "btn btn-primary"); save.type = "submit";
-      const cancel = button(words.cancel, () => resetForm(), "btn btn-light"); actions.append(save, cancel); form.append(actions);
+      const save = node("button", words.create, "btn btn-primary");
+      save.type = "submit";
+      const cancel = button(words.cancel, () => resetForm(), "btn btn-light");
+      actions.append(save, cancel);
+      form.append(actions);
       let editingId = null;
       function updateFields() {
-        httpSection.classList.toggle("d-none", task.value !== "http"); url.required = task.value === "http";
+        httpSection.classList.toggle("d-none", task.value !== "http");
+        url.required = task.value === "http";
         cleanupSection.classList.toggle("d-none", !cleanupTasks.includes(task.value));
         const isInterval = scheduleType.value === "interval";
-        intervalWrap.classList.toggle("d-none", !isInterval); timeWrap.classList.toggle("d-none", isInterval);
-        timezoneWrap.classList.toggle("d-none", isInterval); dailyTime.required = !isInterval;
+        intervalWrap.classList.toggle("d-none", !isInterval);
+        timeWrap.classList.toggle("d-none", isInterval);
+        timezoneWrap.classList.toggle("d-none", isInterval);
+        dailyTime.required = !isInterval;
         weekdaysWrap.classList.toggle("d-none", scheduleType.value !== "weekly");
         monthWrap.classList.toggle("d-none", scheduleType.value !== "monthly");
         bodyInput.disabled = method.value === "GET" || method.value === "HEAD";
       }
       function scheduleValue() {
-        return { type: scheduleType.value, timezone: timezone.value, time: dailyTime.value || "03:00",
-          intervalMinutes: Number(interval.value), weekdays: weekdays.flatMap((el, i) => el.checked ? [i] : []),
-          monthDays: monthDays.flatMap((el, i) => el.checked ? [i + 1] : []), expiresAt: expiry.value ? new Date(expiry.value).toISOString() : null };
+        return {
+          type: scheduleType.value,
+          timezone: timezone.value,
+          time: dailyTime.value || "03:00",
+          intervalMinutes: Number(interval.value),
+          weekdays: weekdays.flatMap((el, i) => (el.checked ? [i] : [])),
+          monthDays: monthDays.flatMap((el, i) => (el.checked ? [i + 1] : [])),
+          expiresAt: expiry.value ? new Date(expiry.value).toISOString() : null
+        };
       }
       async function refreshPreview() {
         try {
-          const data = await request("/api/admin/cron/preview", { method: "POST", body: { schedule: scheduleValue() } });
+          const data = await request("/api/admin/cron/preview", {
+            method: "POST",
+            body: { schedule: scheduleValue() }
+          });
           previewItems.replaceChildren();
-          if (!data.times.length) previewItems.append(node("span", label("Không có lần chạy trước hạn dừng", "No runs before expiration")));
-          for (const time of data.times) previewItems.append(node("span", formatted(time) + " · " + (scheduleType.value === "interval" ? label("theo khoảng", "interval") : timezone.value), "badge badge-light-primary me-2 mb-2 fs-7"));
-        } catch (error) { previewItems.textContent = error.message || words.failed; }
+          if (!data.times.length)
+            previewItems.append(node("span", label("Không có lần chạy trước hạn dừng", "No runs before expiration")));
+          for (const time of data.times)
+            previewItems.append(
+              node(
+                "span",
+                formatted(time) +
+                  " · " +
+                  (scheduleType.value === "interval" ? label("theo khoảng", "interval") : timezone.value),
+                "badge badge-light-primary me-2 mb-2 fs-7"
+              )
+            );
+        } catch (error) {
+          previewItems.textContent = error.message || words.failed;
+        }
       }
       function resetForm() {
-        editingId = null; form.reset(); name.value = ""; task.value = "http"; scheduleType.value = "daily";
-        timezone.value = "Asia/Ho_Chi_Minh"; dailyTime.value = "03:00"; interval.value = "60"; expiry.value = "";
-        enabled.checked = true; redirect.checked = false; saveResponse.checked = true; cleanupDays.value = "30"; weekdays.forEach((el, i) => { el.checked = i === 1; });
-        monthDays.forEach((el, i) => { el.checked = i === 0; });
-        formTitle.textContent = label("Tạo tác vụ", "Create job"); save.textContent = words.create;
-        previewItems.textContent = label("Chọn lịch và xem trước", "Select a schedule to preview"); updateFields();
+        editingId = null;
+        form.reset();
+        name.value = "";
+        task.value = "http";
+        scheduleType.value = "daily";
+        timezone.value = "Asia/Ho_Chi_Minh";
+        dailyTime.value = "03:00";
+        interval.value = "60";
+        expiry.value = "";
+        enabled.checked = true;
+        redirect.checked = false;
+        saveResponse.checked = true;
+        cleanupDays.value = "30";
+        weekdays.forEach((el, i) => {
+          el.checked = i === 1;
+        });
+        monthDays.forEach((el, i) => {
+          el.checked = i === 0;
+        });
+        formTitle.textContent = label("Tạo tác vụ", "Create job");
+        save.textContent = words.create;
+        previewItems.textContent = label("Chọn lịch và xem trước", "Select a schedule to preview");
+        updateFields();
       }
       function editJob(job) {
-        editingId = job._id; name.value = job.name; task.value = job.task; enabled.checked = job.enabled;
+        editingId = job._id;
+        name.value = job.name;
+        task.value = job.task;
+        enabled.checked = job.enabled;
         scheduleType.value = job.schedule?.type || "daily";
         if (![...timezone.options].some(opt => opt.value === job.schedule?.timezone)) {
-          const opt = node("option", job.schedule?.timezone || "UTC"); opt.value = job.schedule?.timezone || "UTC"; timezone.append(opt);
+          const opt = node("option", job.schedule?.timezone || "UTC");
+          opt.value = job.schedule?.timezone || "UTC";
+          timezone.append(opt);
         }
         timezone.value = job.schedule?.timezone || "UTC";
-        dailyTime.value = job.schedule?.time || "03:00"; interval.value = job.schedule?.intervalMinutes || 60;
+        dailyTime.value = job.schedule?.time || "03:00";
+        interval.value = job.schedule?.intervalMinutes || 60;
         const expiryDate = job.schedule?.expiresAt ? new Date(job.schedule.expiresAt) : null;
-        expiry.value = expiryDate && !Number.isNaN(expiryDate.getTime()) ? new Date(expiryDate.getTime() - expiryDate.getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "";
-        weekdays.forEach((el, i) => { el.checked = (job.schedule?.weekdays || []).includes(i); });
-        monthDays.forEach((el, i) => { el.checked = (job.schedule?.monthDays || []).includes(i + 1); });
-        method.value = job.request?.method || "GET"; url.value = job.request?.url || "";
-        timeout.value = job.request?.timeoutSeconds || 10; redirect.checked = job.request?.redirectSuccess === true; saveResponse.checked = job.request?.saveResponse === true;
-        headers.value = Object.entries(job.request?.headers || {}).map(([key, value]) => key + ": " + value).join("\n");
-        bodyInput.value = job.request?.body || ""; advanced.open = Boolean(headers.value || bodyInput.value);
+        expiry.value =
+          expiryDate && !Number.isNaN(expiryDate.getTime())
+            ? new Date(expiryDate.getTime() - expiryDate.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+            : "";
+        weekdays.forEach((el, i) => {
+          el.checked = (job.schedule?.weekdays || []).includes(i);
+        });
+        monthDays.forEach((el, i) => {
+          el.checked = (job.schedule?.monthDays || []).includes(i + 1);
+        });
+        method.value = job.request?.method || "GET";
+        url.value = job.request?.url || "";
+        timeout.value = job.request?.timeoutSeconds || 10;
+        redirect.checked = job.request?.redirectSuccess === true;
+        saveResponse.checked = job.request?.saveResponse === true;
+        headers.value = Object.entries(job.request?.headers || {})
+          .map(([key, value]) => key + ": " + value)
+          .join("\n");
+        bodyInput.value = job.request?.body || "";
+        advanced.open = Boolean(headers.value || bodyInput.value);
         cleanupDays.value = String(job.cleanup?.retentionDays || (job.task === "backup_cleanup" ? 30 : 90));
-        formTitle.textContent = label("Chỉnh sửa tác vụ", "Edit job") + " · " + job.name; save.textContent = words.save;
-        updateFields(); refreshPreview(); formCard.scrollIntoView({ behavior: "smooth", block: "start" }); name.focus({ preventScroll: true });
+        formTitle.textContent = label("Chỉnh sửa tác vụ", "Edit job") + " · " + job.name;
+        save.textContent = words.save;
+        updateFields();
+        refreshPreview();
+        formCard.scrollIntoView({ behavior: "smooth", block: "start" });
+        name.focus({ preventScroll: true });
       }
-      task.addEventListener("change", updateFields); scheduleType.addEventListener("change", () => { updateFields(); refreshPreview(); });
+      task.addEventListener("change", updateFields);
+      scheduleType.addEventListener("change", () => {
+        updateFields();
+        refreshPreview();
+      });
       method.addEventListener("change", updateFields);
-      for (const el of [timezone, dailyTime, interval, expiry, ...weekdays, ...monthDays]) el.addEventListener("change", refreshPreview);
+      for (const el of [timezone, dailyTime, interval, expiry, ...weekdays, ...monthDays])
+        el.addEventListener("change", refreshPreview);
       resetForm();
       form.addEventListener("submit", event => {
         event.preventDefault();
-        perform(async () => {
-          const headerValues = {};
-          for (const line of headers.value.split("\n")) {
-            if (!line.trim()) continue;
-            const at = line.indexOf(":");
-            if (at < 1) throw new Error(label("Header phải có dạng Tên: giá trị", "Use Name: value for headers"));
-            const key = line.slice(0, at).trim(); if (Object.prototype.hasOwnProperty.call(headerValues, key)) throw new Error(label("Header bị trùng", "Duplicate header"));
-            headerValues[key] = line.slice(at + 1).trim();
-          }
-          const payload = { name: name.value.trim(), task: task.value, enabled: enabled.checked, schedule: scheduleValue() };
-          if (task.value === "http") payload.request = { url: url.value.trim(), method: method.value, timeoutSeconds: Number(timeout.value), headers: headerValues, body: bodyInput.disabled ? "" : bodyInput.value, redirectSuccess: redirect.checked, saveResponse: saveResponse.checked };
-          if (cleanupTasks.includes(task.value)) payload.cleanup = { retentionDays: Number(cleanupDays.value) };
-          await request("/api/admin/cron" + (editingId ? "/" + encodeURIComponent(editingId) : ""), { method: editingId ? "PATCH" : "POST", body: payload });
-          await cron();
-        }, editingId ? words.saved : words.created);
+        perform(
+          async () => {
+            const headerValues = {};
+            for (const line of headers.value.split("\n")) {
+              if (!line.trim()) continue;
+              const at = line.indexOf(":");
+              if (at < 1) throw new Error(label("Header phải có dạng Tên: giá trị", "Use Name: value for headers"));
+              const key = line.slice(0, at).trim();
+              if (Object.prototype.hasOwnProperty.call(headerValues, key))
+                throw new Error(label("Header bị trùng", "Duplicate header"));
+              headerValues[key] = line.slice(at + 1).trim();
+            }
+            const payload = {
+              name: name.value.trim(),
+              task: task.value,
+              enabled: enabled.checked,
+              schedule: scheduleValue()
+            };
+            if (task.value === "http")
+              payload.request = {
+                url: url.value.trim(),
+                method: method.value,
+                timeoutSeconds: Number(timeout.value),
+                headers: headerValues,
+                body: bodyInput.disabled ? "" : bodyInput.value,
+                redirectSuccess: redirect.checked,
+                saveResponse: saveResponse.checked
+              };
+            if (cleanupTasks.includes(task.value)) payload.cleanup = { retentionDays: Number(cleanupDays.value) };
+            await request("/api/admin/cron" + (editingId ? "/" + encodeURIComponent(editingId) : ""), {
+              method: editingId ? "PATCH" : "POST",
+              body: payload
+            });
+            await cron();
+          },
+          editingId ? words.saved : words.created
+        );
       });
       const listCard = node("div", "", "card border border-gray-200 shadow-sm");
-      const listHead = node("div", "", "card-header border-0 pt-6"); listHead.append(node("h3", label("Danh sách tác vụ", "Scheduled jobs"), "card-title fw-bold")); listCard.append(listHead);
-      const listBody = node("div", "", "card-body pt-0"); listCard.append(listBody); panel.append(listCard);
-      const wrap = node("div", "", "table-responsive"); const t = node("table", "", "table table-row-dashed align-middle gy-5");
-      const thead = node("thead"); const tr = node("tr", "", "fw-semibold text-muted text-uppercase fs-7");
-      [words.name, label("Lịch", "Schedule"), words.next, words.status, words.actions].forEach(text => tr.append(node("th", text))); thead.append(tr); t.append(thead);
-      const body = node("tbody"); t.append(body); wrap.append(t); listBody.append(wrap);
+      const listHead = node("div", "", "card-header border-0 pt-6");
+      listHead.append(node("h3", label("Danh sách tác vụ", "Scheduled jobs"), "card-title fw-bold"));
+      listCard.append(listHead);
+      const listBody = node("div", "", "card-body pt-0");
+      listCard.append(listBody);
+      panel.append(listCard);
+      const wrap = node("div", "", "table-responsive");
+      const t = node("table", "", "table table-row-dashed align-middle gy-5");
+      const thead = node("thead");
+      const tr = node("tr", "", "fw-semibold text-muted text-uppercase fs-7");
+      [words.name, label("Lịch", "Schedule"), words.next, words.status, words.actions].forEach(text =>
+        tr.append(node("th", text))
+      );
+      thead.append(tr);
+      t.append(thead);
+      const body = node("tbody");
+      t.append(body);
+      wrap.append(t);
+      listBody.append(wrap);
       async function showHistory(job, row) {
-        const existing = row.nextElementSibling?.dataset?.cronHistory === String(job._id) ? row.nextElementSibling : null;
-        if (existing) { existing.remove(); return; }
-        const historyRow = document.createElement("tr"); historyRow.dataset.cronHistory = String(job._id);
-        const historyCell = document.createElement("td"); historyCell.colSpan = 5; historyRow.append(historyCell);
-        const card = node("div", "", "card bg-light border-0 my-2"); const cardBody = node("div", "", "card-body p-4");
-        cardBody.append(node("h4", words.history + " · " + job.name, "fw-bold mb-3")); card.append(cardBody); historyCell.append(card);
+        const existing =
+          row.nextElementSibling?.dataset?.cronHistory === String(job._id) ? row.nextElementSibling : null;
+        if (existing) {
+          existing.remove();
+          return;
+        }
+        const historyRow = document.createElement("tr");
+        historyRow.dataset.cronHistory = String(job._id);
+        const historyCell = document.createElement("td");
+        historyCell.colSpan = 5;
+        historyRow.append(historyCell);
+        const card = node("div", "", "card bg-light border-0 my-2");
+        const cardBody = node("div", "", "card-body p-4");
+        cardBody.append(node("h4", words.history + " · " + job.name, "fw-bold mb-3"));
+        card.append(cardBody);
+        historyCell.append(card);
         row.after(historyRow);
         try {
           const runs = await request("/api/admin/cron/" + encodeURIComponent(job._id) + "/runs?limit=25");
-          if (!runs.length) { cardBody.append(node("div", words.empty, "text-muted")); return; }
-          const wrap = node("div", "", "table-responsive"); const historyTable = node("table", "", "table table-sm table-row-dashed align-middle mb-0");
-          const head = node("thead"); const headerRow = node("tr", "", "text-muted fs-7 text-uppercase");
-          [words.time, words.status, "HTTP", label("Thời lượng", "Duration"), words.response].forEach(value => headerRow.append(node("th", value)));
-          head.append(headerRow); historyTable.append(head); const historyBody = node("tbody"); historyTable.append(historyBody); wrap.append(historyTable); cardBody.append(wrap);
+          if (!runs.length) {
+            cardBody.append(node("div", words.empty, "text-muted"));
+            return;
+          }
+          const wrap = node("div", "", "table-responsive");
+          const historyTable = node("table", "", "table table-sm table-row-dashed align-middle mb-0");
+          const head = node("thead");
+          const headerRow = node("tr", "", "text-muted fs-7 text-uppercase");
+          [words.time, words.status, "HTTP", label("Thời lượng", "Duration"), words.response].forEach(value =>
+            headerRow.append(node("th", value))
+          );
+          head.append(headerRow);
+          historyTable.append(head);
+          const historyBody = node("tbody");
+          historyTable.append(historyBody);
+          wrap.append(historyTable);
+          cardBody.append(wrap);
           for (const run of runs) {
-            const item = node("tr"); cell(item, formatted(run.finishedAt || run.createdAt));
-            const state = node("span", run.status === "success" ? label("Thành công", "Success") : label("Thất bại", "Failed"), "badge badge-light-" + (run.status === "success" ? "success" : "danger"));
-            cell(item, state); cell(item, run.httpStatus || "—"); cell(item, run.durationMs == null ? "—" : run.durationMs + " ms");
+            const item = node("tr");
+            cell(item, formatted(run.finishedAt || run.createdAt));
+            const state = node(
+              "span",
+              run.status === "success" ? label("Thành công", "Success") : label("Thất bại", "Failed"),
+              "badge badge-light-" + (run.status === "success" ? "success" : "danger")
+            );
+            cell(item, state);
+            cell(item, run.httpStatus || "—");
+            cell(item, run.durationMs == null ? "—" : run.durationMs + " ms");
             const details = node("div", "", "mw-400px");
-            if (run.message) details.append(node("div", run.message, run.status === "failed" ? "text-danger" : "text-muted"));
-            if (run.response) { const pre = node("pre", run.response, "bg-light-primary p-3 rounded mt-2 mb-0 text-wrap"); pre.style.maxHeight = "180px"; pre.style.overflow = "auto"; details.append(pre); }
-            cell(item, details); historyBody.append(item);
+            if (run.message)
+              details.append(node("div", run.message, run.status === "failed" ? "text-danger" : "text-muted"));
+            if (run.response) {
+              const pre = node("pre", run.response, "bg-light-primary p-3 rounded mt-2 mb-0 text-wrap");
+              pre.style.maxHeight = "180px";
+              pre.style.overflow = "auto";
+              details.append(pre);
+            }
+            cell(item, details);
+            historyBody.append(item);
           }
         } catch (error) {
           cardBody.append(node("div", error.message || words.failed, "text-danger"));
@@ -1056,44 +1853,116 @@
       }
       const items = await request("/api/admin/cron");
       for (const job of items) {
-        const row = node("tr"); const info = node("div");
-        const taskLabel = job.task === "http" ? "HTTPS · " + (job.request?.method || "GET") :
-          job.task === "tmproxy" ? label("Làm mới TMProxy", "TMProxy refresh") :
-          job.task === "backup_cleanup" ? label("Dọn backup", "Backup cleanup") + " · " + (job.cleanup?.retentionDays || 30) + "d" :
-          job.task === "audit_cleanup" ? label("Dọn audit", "Audit cleanup") + " · " + (job.cleanup?.retentionDays || 90) + "d" :
-          job.task === "analytics_cleanup" ? label("Dọn analytics", "Analytics cleanup") + " · " + (job.cleanup?.retentionDays || 90) + "d" :
-          job.task === "email_cleanup" ? label("Dọn email", "Email cleanup") + " · " + (job.cleanup?.retentionDays || 90) + "d" :
-          job.task === "system_log_cleanup" ? label("Dọn log hệ thống", "System log cleanup") + " · " + (job.cleanup?.retentionDays || 90) + "d" :
-          label("Sao lưu dữ liệu", "Backup");
-        info.append(node("div", job.name, "fw-bold text-gray-900"), node("span", taskLabel, "badge badge-light-primary mt-1"));
+        const row = node("tr");
+        const info = node("div");
+        const taskLabel =
+          job.task === "http"
+            ? "HTTPS · " + (job.request?.method || "GET")
+            : job.task === "tmproxy"
+              ? label("Làm mới TMProxy", "TMProxy refresh")
+              : job.task === "backup_cleanup"
+                ? label("Dọn backup", "Backup cleanup") + " · " + (job.cleanup?.retentionDays || 30) + "d"
+                : job.task === "audit_cleanup"
+                  ? label("Dọn audit", "Audit cleanup") + " · " + (job.cleanup?.retentionDays || 90) + "d"
+                  : job.task === "analytics_cleanup"
+                    ? label("Dọn analytics", "Analytics cleanup") + " · " + (job.cleanup?.retentionDays || 90) + "d"
+                    : job.task === "email_cleanup"
+                      ? label("Dọn email", "Email cleanup") + " · " + (job.cleanup?.retentionDays || 90) + "d"
+                      : job.task === "system_log_cleanup"
+                        ? label("Dọn log hệ thống", "System log cleanup") +
+                          " · " +
+                          (job.cleanup?.retentionDays || 90) +
+                          "d"
+                        : label("Sao lưu dữ liệu", "Backup");
+        info.append(
+          node("div", job.name, "fw-bold text-gray-900"),
+          node("span", taskLabel, "badge badge-light-primary mt-1")
+        );
         cell(row, info);
-        const scheduleName = ({ interval: label("Mỗi", "Every") + " " + job.schedule?.intervalMinutes + " " + label("phút", "min"), daily: label("Hằng ngày", "Daily"), weekly: label("Hằng tuần", "Weekly"), monthly: label("Hằng tháng", "Monthly") })[job.schedule?.type] || "";
-        const scheduleInfo = node("div"); scheduleInfo.append(node("div", scheduleName, "fw-semibold"), node("small", job.schedule?.type === "interval" ? "" : (job.schedule?.time || "") + " · " + (job.schedule?.timezone || "UTC"), "text-muted")); cell(row, scheduleInfo);
+        const scheduleName =
+          {
+            interval: label("Mỗi", "Every") + " " + job.schedule?.intervalMinutes + " " + label("phút", "min"),
+            daily: label("Hằng ngày", "Daily"),
+            weekly: label("Hằng tuần", "Weekly"),
+            monthly: label("Hằng tháng", "Monthly")
+          }[job.schedule?.type] || "";
+        const scheduleInfo = node("div");
+        scheduleInfo.append(
+          node("div", scheduleName, "fw-semibold"),
+          node(
+            "small",
+            job.schedule?.type === "interval"
+              ? ""
+              : (job.schedule?.time || "") + " · " + (job.schedule?.timezone || "UTC"),
+            "text-muted"
+          )
+        );
+        cell(row, scheduleInfo);
         cell(row, job.enabled ? formatted(job.nextRunAt) : label("Đã tắt", "Disabled"));
-        const status = node("span", ({ idle: label("Chưa chạy", "Idle"), running: label("Đang chạy", "Running"), success: label("Thành công", "Success"), failed: label("Thất bại", "Failed") })[job.lastStatus] || job.lastStatus, "badge badge-light-" + ({ success: "success", failed: "danger", running: "warning", idle: "secondary" })[job.lastStatus]);
-        const statusBox = node("div"); statusBox.append(status);
-        if (job.lastRunAt) statusBox.append(node("div", formatted(job.lastRunAt) + (job.lastHttpStatus ? " · HTTP " + job.lastHttpStatus : ""), "text-muted fs-8 mt-1"));
-        if (job.lastMessage && job.lastStatus === "failed") statusBox.append(node("small", job.lastMessage, "text-danger d-block text-break")); cell(row, statusBox);
+        const status = node(
+          "span",
+          {
+            idle: label("Chưa chạy", "Idle"),
+            running: label("Đang chạy", "Running"),
+            success: label("Thành công", "Success"),
+            failed: label("Thất bại", "Failed")
+          }[job.lastStatus] || job.lastStatus,
+          "badge badge-light-" +
+            { success: "success", failed: "danger", running: "warning", idle: "secondary" }[job.lastStatus]
+        );
+        const statusBox = node("div");
+        statusBox.append(status);
+        if (job.lastRunAt)
+          statusBox.append(
+            node(
+              "div",
+              formatted(job.lastRunAt) + (job.lastHttpStatus ? " · HTTP " + job.lastHttpStatus : ""),
+              "text-muted fs-8 mt-1"
+            )
+          );
+        if (job.lastMessage && job.lastStatus === "failed")
+          statusBox.append(node("small", job.lastMessage, "text-danger d-block text-break"));
+        cell(row, statusBox);
         const actions = node("div", "", "d-flex flex-wrap gap-2");
         actions.append(button(words.edit, () => editJob(job), "btn btn-sm btn-light-primary"));
-        actions.append(button(job.enabled ? words.disable : words.enable, () => perform(async () => {
-          await request("/api/admin/cron/" + job._id, { method: "PATCH", body: { enabled: !job.enabled } }); await cron();
-        })));
-        actions.append(button(words.run, () => perform(async () => {
-          const result = await request("/api/admin/cron/" + job._id + "/run", { method: "POST" });
-          if (result.lastStatus === "failed") throw new Error(result.lastMessage || words.failed);
-          await cron();
-        })));
+        actions.append(
+          button(job.enabled ? words.disable : words.enable, () =>
+            perform(async () => {
+              await request("/api/admin/cron/" + job._id, { method: "PATCH", body: { enabled: !job.enabled } });
+              await cron();
+            })
+          )
+        );
+        actions.append(
+          button(words.run, () =>
+            perform(async () => {
+              const result = await request("/api/admin/cron/" + job._id + "/run", { method: "POST" });
+              if (result.lastStatus === "failed") throw new Error(result.lastMessage || words.failed);
+              await cron();
+            })
+          )
+        );
         actions.append(button(words.history, () => showHistory(job, row), "btn btn-sm btn-light-info"));
-        actions.append(button(words.remove, () => { if (confirm(words.confirm)) perform(async () => {
-          await request("/api/admin/cron/" + job._id, { method: "DELETE" }); await cron();
-        }, words.removed); }, "btn btn-sm btn-light-danger"));
-        cell(row, actions); body.append(row);
+        actions.append(
+          button(
+            words.remove,
+            () => {
+              if (confirm(words.confirm))
+                perform(async () => {
+                  await request("/api/admin/cron/" + job._id, { method: "DELETE" });
+                  await cron();
+                }, words.removed);
+            },
+            "btn btn-sm btn-light-danger"
+          )
+        );
+        cell(row, actions);
+        body.append(row);
       }
       empty(body);
     }
     async function site() {
-      const label = (viText, enText) => vi ? viText : enText;
+      const label = (viText, enText) => (vi ? viText : enText);
       panel.replaceChildren();
 
       const [data, codeData, smtpData, siteCronJobs, emailTemplates] = await Promise.all([
@@ -1107,10 +1976,11 @@
       const header = node("div", "", "mb-6");
       header.append(
         node("h2", label("Cài đặt website", "Site settings"), "fs-2 fw-bold mb-1"),
-        node("p", label(
-          "Mỗi tab có nút lưu và thông báo kết quả riêng.",
-          "Each tab has its own save action and result alert."
-        ), "text-muted mb-0")
+        node(
+          "p",
+          label("Mỗi tab có nút lưu và thông báo kết quả riêng.", "Each tab has its own save action and result alert."),
+          "text-muted mb-0"
+        )
       );
       panel.append(header);
 
@@ -1125,7 +1995,11 @@
       };
 
       const nav = node("div", "", "mb-6 overflow-hidden");
-      const navTabs = node("div", "", "nav nav-pills bg-light rounded-3 p-1 flex-nowrap overflow-auto gap-1 admin-settings-tabs");
+      const navTabs = node(
+        "div",
+        "",
+        "nav nav-pills bg-light rounded-3 p-1 flex-nowrap overflow-auto gap-1 admin-settings-tabs"
+      );
 
       nav.append(navTabs);
       panel.append(nav);
@@ -1135,7 +2009,11 @@
 
       const tabs = {};
       const addTab = (key, titleText) => {
-        const tabButton = button(titleText, () => activateTab(key), "nav-link btn btn-sm btn-color-gray-600 btn-active-primary px-3 py-2 text-nowrap");
+        const tabButton = button(
+          titleText,
+          () => activateTab(key),
+          "nav-link btn btn-sm btn-color-gray-600 btn-active-primary px-3 py-2 text-nowrap"
+        );
         tabButton.dataset.siteSettingsTab = key;
         navTabs.append(tabButton);
 
@@ -1200,28 +2078,37 @@
       const theme = select(["system", "light", "dark"], data.theme || "system");
       theme.className = "form-select";
       for (const option of theme.options) {
-        option.textContent = ({
+        option.textContent = {
           system: label("Theo hệ thống", "System"),
           light: label("Sáng", "Light"),
           dark: label("Tối", "Dark")
-        })[option.value];
+        }[option.value];
       }
       addBasicControl(label("Giao diện mặc định", "Default theme"), theme);
 
       const maintenanceCol = node("div", "", "col-md-6");
-      maintenanceCol.append(node("label", label("Chế độ bảo trì", "Maintenance mode"), "form-label fw-semibold d-block"));
+      maintenanceCol.append(
+        node("label", label("Chế độ bảo trì", "Maintenance mode"), "form-label fw-semibold d-block")
+      );
       const maintenanceWrap = node("label", "", "form-check form-switch form-check-custom form-check-solid mt-2");
       const maintenance = document.createElement("input");
       maintenance.type = "checkbox";
       maintenance.className = "form-check-input";
       maintenance.checked = data.maintenance === true;
-      maintenanceWrap.append(maintenance, node("span", label("Bật bảo trì", "Enable maintenance"), "form-check-label fw-semibold"));
+      maintenanceWrap.append(
+        maintenance,
+        node("span", label("Bật bảo trì", "Enable maintenance"), "form-check-label fw-semibold")
+      );
       maintenanceCol.append(
         maintenanceWrap,
-        node("div", label(
-          "Khi bật, user/guest chỉ thấy trang bảo trì; admin đã đăng nhập vẫn hoạt động bình thường.",
-          "When enabled, users/guests only see maintenance; signed-in admins continue normally."
-        ), "form-text")
+        node(
+          "div",
+          label(
+            "Khi bật, user/guest chỉ thấy trang bảo trì; admin đã đăng nhập vẫn hoạt động bình thường.",
+            "When enabled, users/guests only see maintenance; signed-in admins continue normally."
+          ),
+          "form-text"
+        )
       );
       basicGrid.append(maintenanceCol);
 
@@ -1239,7 +2126,11 @@
       logoInput.type = "file";
       logoInput.accept = "image/jpeg,image/png,image/webp";
       logoInput.className = "d-none";
-      const chooseLogo = button(label("Chọn logo mới", "Choose new logo"), () => logoInput.click(), "btn btn-light-primary");
+      const chooseLogo = button(
+        label("Chọn logo mới", "Choose new logo"),
+        () => logoInput.click(),
+        "btn btn-light-primary"
+      );
       logoActions.append(
         chooseLogo,
         node("span", label("JPEG, PNG hoặc WebP · tối đa 2 MB", "JPEG, PNG or WebP · max 2 MB"), "text-muted fs-8")
@@ -1252,10 +2143,14 @@
       maintenanceNotice.classList.toggle("d-none", !maintenance.checked);
       maintenanceNotice.append(
         node("i", "", "ki-duotone ki-shield-tick fs-2x me-4"),
-        node("div", label(
-          "Lối đăng nhập quản trị khi bảo trì: /login?admin=1",
-          "Admin sign-in path during maintenance: /login?admin=1"
-        ), "fw-semibold")
+        node(
+          "div",
+          label(
+            "Lối đăng nhập quản trị khi bảo trì: /login?admin=1",
+            "Admin sign-in path during maintenance: /login?admin=1"
+          ),
+          "fw-semibold"
+        )
       );
       maintenance.addEventListener("change", () => maintenanceNotice.classList.toggle("d-none", !maintenance.checked));
 
@@ -1267,7 +2162,11 @@
         if (!file) return;
         clearLocal(basicAlert);
         if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 2 * 1024 * 1024) {
-          showLocal(basicAlert, label("Logo không hợp lệ hoặc vượt quá 2 MB.", "Invalid logo or file exceeds 2 MB."), true);
+          showLocal(
+            basicAlert,
+            label("Logo không hợp lệ hoặc vượt quá 2 MB.", "Invalid logo or file exceeds 2 MB."),
+            true
+          );
           logoInput.value = "";
           return;
         }
@@ -1275,7 +2174,10 @@
         reader.addEventListener("load", async () => {
           chooseLogo.disabled = true;
           try {
-            const updated = await request("/api/admin/site-settings/logo", { method: "POST", body: { data: reader.result } });
+            const updated = await request("/api/admin/site-settings/logo", {
+              method: "POST",
+              body: { data: reader.result }
+            });
             logoPreview.src = updated.logo;
             showLocal(basicAlert, label("Đã cập nhật logo.", "Logo updated."));
           } catch (error) {
@@ -1329,10 +2231,14 @@
       const announcementTitleBox = node("div", "", "card-title flex-column align-items-start");
       announcementTitleBox.append(
         node("h3", label("Thông báo khách truy cập", "Visitor announcement"), "fw-bold mb-1"),
-        node("span", label(
-          "Hiển thị bằng modal AJAX và cho phép khách ẩn trong 1 hoặc 3 ngày.",
-          "Loaded as an AJAX modal and can be hidden for 1 or 3 days."
-        ), "text-muted fs-7")
+        node(
+          "span",
+          label(
+            "Hiển thị bằng modal AJAX và cho phép khách ẩn trong 1 hoặc 3 ngày.",
+            "Loaded as an AJAX modal and can be hidden for 1 or 3 days."
+          ),
+          "text-muted fs-7"
+        )
       );
       announcementHead.append(announcementTitleBox);
       const announcementBody = node("div", "", "card-body pt-2 p-6 p-lg-8");
@@ -1343,7 +2249,10 @@
       announcementEnabled.className = "form-check-input";
       announcementEnabled.checked = data.announcement?.enabled === true;
       const announcementSwitch = node("label", "", "form-check form-switch form-check-custom form-check-solid");
-      announcementSwitch.append(announcementEnabled, node("span", label("Bật thông báo", "Enable announcement"), "form-check-label fw-semibold"));
+      announcementSwitch.append(
+        announcementEnabled,
+        node("span", label("Bật thông báo", "Enable announcement"), "form-check-label fw-semibold")
+      );
       const announcementSwitchCol = node("div", "", "col-12");
       announcementSwitchCol.append(announcementSwitch);
       announcementGrid.append(announcementSwitchCol);
@@ -1364,31 +2273,39 @@
       contentCol.append(
         node("label", label("Nội dung", "Content"), "form-label fw-semibold"),
         announcementContent,
-        node("div", label(
-          "Nội dung được hiển thị dạng văn bản an toàn và giữ nguyên xuống dòng.",
-          "Content is rendered as safe text and preserves line breaks."
-        ), "form-text")
+        node(
+          "div",
+          label(
+            "Nội dung được hiển thị dạng văn bản an toàn và giữ nguyên xuống dòng.",
+            "Content is rendered as safe text and preserves line breaks."
+          ),
+          "form-text"
+        )
       );
       announcementGrid.append(contentCol);
 
       const announcementAlert = localAlert();
       announcementAlert.dataset.siteSettingsAlert = "announcement";
       const announcementActions = node("div", "", "d-flex flex-wrap justify-content-between gap-3 mt-6");
-      const previewAnnouncement = button(label("Xem thử modal", "Preview modal"), async () => {
-        clearLocal(announcementAlert);
-        previewAnnouncement.disabled = true;
-        try {
-          await App.loadModal("site", "announcement", {
-            preview: true,
-            title: announcementTitle.value.trim(),
-            content: announcementContent.value.trim()
-          });
-        } catch (error) {
-          showLocal(announcementAlert, error.message || words.failed, true);
-        } finally {
-          previewAnnouncement.disabled = false;
-        }
-      }, "btn btn-light-primary");
+      const previewAnnouncement = button(
+        label("Xem thử modal", "Preview modal"),
+        async () => {
+          clearLocal(announcementAlert);
+          previewAnnouncement.disabled = true;
+          try {
+            await App.loadModal("site", "announcement", {
+              preview: true,
+              title: announcementTitle.value.trim(),
+              content: announcementContent.value.trim()
+            });
+          } catch (error) {
+            showLocal(announcementAlert, error.message || words.failed, true);
+          } finally {
+            previewAnnouncement.disabled = false;
+          }
+        },
+        "btn btn-light-primary"
+      );
       const saveAnnouncement = node("button", words.save, "btn btn-primary");
       saveAnnouncement.type = "submit";
       saveAnnouncement.dataset.siteSettingsSave = "announcement";
@@ -1427,10 +2344,14 @@
       const smtpTitle = node("div", "", "card-title flex-column align-items-start");
       smtpTitle.append(
         node("h3", "SMTP", "fw-bold mb-1"),
-        node("span", label(
-          "Cấu hình máy chủ gửi email cho xác minh tài khoản, quên mật khẩu và thông báo.",
-          "Configure the mail server used for verification, password recovery and notifications."
-        ), "text-muted fs-7")
+        node(
+          "span",
+          label(
+            "Cấu hình máy chủ gửi email cho xác minh tài khoản, quên mật khẩu và thông báo.",
+            "Configure the mail server used for verification, password recovery and notifications."
+          ),
+          "text-muted fs-7"
+        )
       );
       smtpHead.append(smtpTitle);
       const smtpBody = node("div", "", "card-body pt-2 p-6 p-lg-8");
@@ -1463,7 +2384,9 @@
       smtpField(label("Tên đăng nhập", "Username"), smtpUsername);
 
       const smtpPassword = input("", "password");
-      smtpPassword.placeholder = smtpData.hasPassword ? label("Để trống để giữ mật khẩu hiện tại", "Leave blank to keep current password") : "";
+      smtpPassword.placeholder = smtpData.hasPassword
+        ? label("Để trống để giữ mật khẩu hiện tại", "Leave blank to keep current password")
+        : "";
       smtpPassword.className = "form-control";
       smtpPassword.autocomplete = "new-password";
       smtpField(label("Mật khẩu", "Password"), smtpPassword);
@@ -1472,7 +2395,15 @@
       smtpFrom.className = "form-control";
       smtpFrom.required = true;
       smtpFrom.placeholder = (data.appName || "Website") + " <noreply@example.com>";
-      smtpField(label("Người gửi (From)", "From"), smtpFrom, "col-12", label("Nhập email đầy đủ đã xác thực với nhà cung cấp SMTP, ví dụ noreply@example.com.", "Use a complete sender email authorized by your SMTP provider."));
+      smtpField(
+        label("Người gửi (From)", "From"),
+        smtpFrom,
+        "col-12",
+        label(
+          "Nhập email đầy đủ đã xác thực với nhà cung cấp SMTP, ví dụ noreply@example.com.",
+          "Use a complete sender email authorized by your SMTP provider."
+        )
+      );
 
       const secureCol = node("div", "", "col-md-6 d-flex align-items-end pb-3");
       const smtpSecureWrap = node("label", "", "form-check form-switch form-check-custom form-check-solid");
@@ -1480,7 +2411,11 @@
       smtpSecure.className = "form-check-input";
       smtpSecureWrap.append(
         smtpSecure,
-        node("span", label("SSL/TLS trực tiếp (thường port 465)", "Direct SSL/TLS (usually port 465)"), "form-check-label fw-semibold")
+        node(
+          "span",
+          label("SSL/TLS trực tiếp (thường port 465)", "Direct SSL/TLS (usually port 465)"),
+          "form-check-label fw-semibold"
+        )
       );
       secureCol.append(smtpSecureWrap);
       smtpGrid.append(secureCol);
@@ -1492,42 +2427,49 @@
         label("Email nhận thư thử", "Test recipient"),
         smtpTestTo,
         "col-md-6",
-        label("Nút Gửi thử sẽ lưu cấu hình hiện tại trước khi gửi.", "Test will save the current settings before sending.")
+        label(
+          "Nút Gửi thử sẽ lưu cấu hình hiện tại trước khi gửi.",
+          "Test will save the current settings before sending."
+        )
       );
 
       const smtpAlert = localAlert();
       smtpAlert.dataset.siteSettingsAlert = "smtp";
       const smtpActions = node("div", "", "d-flex flex-wrap justify-content-between gap-3 mt-6");
-      const testSmtp = button(label("Lưu & gửi thử", "Save & send test"), async () => {
-        clearLocal(smtpAlert);
-        if (!smtpTestTo.value.trim()) {
-          showLocal(smtpAlert, label("Hãy nhập email nhận thư thử.", "Enter a test recipient."), true);
-          return;
-        }
-        testSmtp.disabled = true;
-        try {
-          await request("/api/admin/smtp", {
-            method: "PUT",
-            body: {
-              host: smtpHost.value.trim(),
-              port: Number(smtpPort.value),
-              username: smtpUsername.value.trim(),
-              password: smtpPassword.value || undefined,
-              secure: smtpSecure.checked,
-              from: smtpFrom.value.trim()
-            }
-          });
-          await request("/api/admin/smtp/test", {
-            method: "POST",
-            body: { to: smtpTestTo.value.trim() }
-          });
-          showLocal(smtpAlert, label("Đã lưu SMTP và gửi thư thử thành công.", "SMTP saved and test email sent."));
-        } catch (error) {
-          showLocal(smtpAlert, error.message || words.failed, true);
-        } finally {
-          testSmtp.disabled = false;
-        }
-      }, "btn btn-light-primary");
+      const testSmtp = button(
+        label("Lưu & gửi thử", "Save & send test"),
+        async () => {
+          clearLocal(smtpAlert);
+          if (!smtpTestTo.value.trim()) {
+            showLocal(smtpAlert, label("Hãy nhập email nhận thư thử.", "Enter a test recipient."), true);
+            return;
+          }
+          testSmtp.disabled = true;
+          try {
+            await request("/api/admin/smtp", {
+              method: "PUT",
+              body: {
+                host: smtpHost.value.trim(),
+                port: Number(smtpPort.value),
+                username: smtpUsername.value.trim(),
+                password: smtpPassword.value || undefined,
+                secure: smtpSecure.checked,
+                from: smtpFrom.value.trim()
+              }
+            });
+            await request("/api/admin/smtp/test", {
+              method: "POST",
+              body: { to: smtpTestTo.value.trim() }
+            });
+            showLocal(smtpAlert, label("Đã lưu SMTP và gửi thư thử thành công.", "SMTP saved and test email sent."));
+          } catch (error) {
+            showLocal(smtpAlert, error.message || words.failed, true);
+          } finally {
+            testSmtp.disabled = false;
+          }
+        },
+        "btn btn-light-primary"
+      );
 
       const saveSmtp = node("button", words.save, "btn btn-primary");
       saveSmtp.type = "submit";
@@ -1563,12 +2505,17 @@
       smtpForm.append(smtpCard);
       smtpPane.append(smtpForm);
 
-
       // Plain-text templates render inside a controlled email layout.
-      emailPane.append(node("div", label(
-        "Biến: {{name}}, {{appName}}, {{link}}, {{expiry}}, {{time}}, {{message}}.",
-        "Variables: {{name}}, {{appName}}, {{link}}, {{expiry}}, {{time}}, {{message}}."
-      ), "alert alert-light-primary mb-5"));
+      emailPane.append(
+        node(
+          "div",
+          label(
+            "Biến: {{name}}, {{appName}}, {{link}}, {{expiry}}, {{time}}, {{message}}.",
+            "Variables: {{name}}, {{appName}}, {{link}}, {{expiry}}, {{time}}, {{message}}."
+          ),
+          "alert alert-light-primary mb-5"
+        )
+      );
       for (const [kind, titleText] of [
         ["welcome", label("Chào mừng tài khoản", "Account welcome")],
         ["verification", label("Xác minh email", "Email verification")],
@@ -1582,47 +2529,71 @@
         const body = node("div", "", "card-body pt-2 p-5");
         const form = document.createElement("form");
         const subject = input(template.subject || "");
-        subject.className = "form-control"; subject.maxLength = 200; subject.required = true;
+        subject.className = "form-control";
+        subject.maxLength = 200;
+        subject.required = true;
         const subjectField = node("div", "", "mb-4");
         subjectField.append(node("label", label("Tiêu đề", "Subject"), "form-label fw-semibold"), subject);
         const content = document.createElement("textarea");
-        content.className = "form-control"; content.rows = 6; content.maxLength = 12000;
-        content.required = true; content.value = template.body || "";
+        content.className = "form-control";
+        content.rows = 6;
+        content.maxLength = 12000;
+        content.required = true;
+        content.value = template.body || "";
         const contentField = node("div", "", "mb-4");
         contentField.append(node("label", label("Nội dung", "Body"), "form-label fw-semibold"), content);
-        const alertBox = localAlert(); alertBox.dataset.siteSettingsAlert = "email-" + kind;
+        const alertBox = localAlert();
+        alertBox.dataset.siteSettingsAlert = "email-" + kind;
         const previewFrame = document.createElement("iframe");
         previewFrame.className = "w-100 border rounded d-none mt-4";
         previewFrame.style.height = "250px";
         previewFrame.setAttribute("sandbox", "");
         previewFrame.title = label("Xem trước email", "Email preview");
         const actionRow = node("div", "", "d-flex justify-content-end gap-2");
-        const previewBtn = button(label("Xem trước", "Preview"), async () => {
-          previewBtn.disabled = true; clearLocal(alertBox);
-          try {
-            const result = await request("/api/admin/email-templates/" + kind + "/preview", {
-              method: "POST", body: { subject: subject.value, body: content.value }
-            });
-            previewFrame.srcdoc = result.html;
-            previewFrame.classList.remove("d-none");
-          } catch (error) { showLocal(alertBox, error.message || words.failed, true); }
-          finally { previewBtn.disabled = false; }
-        }, "btn btn-light-primary");
+        const previewBtn = button(
+          label("Xem trước", "Preview"),
+          async () => {
+            previewBtn.disabled = true;
+            clearLocal(alertBox);
+            try {
+              const result = await request("/api/admin/email-templates/" + kind + "/preview", {
+                method: "POST",
+                body: { subject: subject.value, body: content.value }
+              });
+              previewFrame.srcdoc = result.html;
+              previewFrame.classList.remove("d-none");
+            } catch (error) {
+              showLocal(alertBox, error.message || words.failed, true);
+            } finally {
+              previewBtn.disabled = false;
+            }
+          },
+          "btn btn-light-primary"
+        );
         const saveBtn = node("button", words.save, "btn btn-primary");
-        saveBtn.type = "submit"; saveBtn.dataset.siteSettingsSave = "email-" + kind;
+        saveBtn.type = "submit";
+        saveBtn.dataset.siteSettingsSave = "email-" + kind;
         actionRow.append(previewBtn, saveBtn);
         form.append(subjectField, contentField, alertBox, actionRow, previewFrame);
         form.addEventListener("submit", async event => {
-          event.preventDefault(); saveBtn.disabled = true; clearLocal(alertBox);
+          event.preventDefault();
+          saveBtn.disabled = true;
+          clearLocal(alertBox);
           try {
             await request("/api/admin/email-templates/" + kind, {
-              method: "PUT", body: { subject: subject.value, body: content.value }
+              method: "PUT",
+              body: { subject: subject.value, body: content.value }
             });
             showLocal(alertBox, label("Đã lưu mẫu email.", "Email template saved."));
-          } catch (error) { showLocal(alertBox, error.message || words.failed, true); }
-          finally { saveBtn.disabled = false; }
+          } catch (error) {
+            showLocal(alertBox, error.message || words.failed, true);
+          } finally {
+            saveBtn.disabled = false;
+          }
         });
-        body.append(form); card.append(head, body); emailPane.append(card);
+        body.append(form);
+        card.append(head, body);
+        emailPane.append(card);
       }
 
       // Automatic cleanup tab. These are native Cron jobs and still appear in the Cron manager.
@@ -1631,10 +2602,14 @@
       const automationTitle = node("div", "", "card-title flex-column align-items-start");
       automationTitle.append(
         node("h3", label("Tự động dọn dẹp", "Automatic cleanup"), "fw-bold mb-1"),
-        node("span", label(
-          "Các tác vụ này chạy bằng Cron scheduler chung của ứng dụng.",
-          "These jobs run through the application's shared Cron scheduler."
-        ), "text-muted fs-7")
+        node(
+          "span",
+          label(
+            "Các tác vụ này chạy bằng Cron scheduler chung của ứng dụng.",
+            "These jobs run through the application's shared Cron scheduler."
+          ),
+          "text-muted fs-7"
+        )
       );
       automationHead.append(automationTitle);
       const automationBody = node("div", "", "card-body pt-2 p-6 p-lg-8");
@@ -1643,9 +2618,27 @@
       automationAlert.dataset.siteSettingsAlert = "automation";
 
       const cleanupSpecs = [
-        { task: "backup_cleanup", name: "Cleanup old backups", label: label("Xóa bản sao lưu cũ", "Delete old backups"), days: 30, time: "03:30" },
-        { task: "audit_cleanup", name: "Cleanup audit logs", label: label("Xóa nhật ký quản trị cũ", "Delete old admin logs"), days: 90, time: "03:40" },
-        { task: "analytics_cleanup", name: "Cleanup analytics logs", label: label("Xóa nhật ký thống kê truy cập cũ", "Delete old analytics logs"), days: 90, time: "03:50" }
+        {
+          task: "backup_cleanup",
+          name: "Cleanup old backups",
+          label: label("Xóa bản sao lưu cũ", "Delete old backups"),
+          days: 30,
+          time: "03:30"
+        },
+        {
+          task: "audit_cleanup",
+          name: "Cleanup audit logs",
+          label: label("Xóa nhật ký quản trị cũ", "Delete old admin logs"),
+          days: 90,
+          time: "03:40"
+        },
+        {
+          task: "analytics_cleanup",
+          name: "Cleanup analytics logs",
+          label: label("Xóa nhật ký thống kê truy cập cũ", "Delete old analytics logs"),
+          days: 90,
+          time: "03:50"
+        }
       ];
       const cleanupControls = [];
 
@@ -1656,7 +2649,11 @@
         const boxTitle = node("div");
         boxTitle.append(
           node("div", spec.label, "fw-bold text-gray-900"),
-          node("div", label("Dữ liệu cũ hơn số ngày lưu giữ sẽ bị xóa.", "Data older than the retention period will be deleted."), "text-muted fs-8")
+          node(
+            "div",
+            label("Dữ liệu cũ hơn số ngày lưu giữ sẽ bị xóa.", "Data older than the retention period will be deleted."),
+            "text-muted fs-8"
+          )
         );
         const enabledWrap = node("label", "", "form-check form-switch form-check-custom form-check-solid");
         const cleanupEnabled = input(job?.enabled === true, "checkbox");
@@ -1685,7 +2682,14 @@
         row.append(daysCol, timeCol, zoneCol);
         box.append(boxTop, row);
         cleanupList.append(box);
-        cleanupControls.push({ spec, job, enabled: cleanupEnabled, days: daysInput, time: timeInput, timezone: zoneInput });
+        cleanupControls.push({
+          spec,
+          job,
+          enabled: cleanupEnabled,
+          days: daysInput,
+          time: timeInput,
+          timezone: zoneInput
+        });
       }
 
       const automationActions = node("div", "", "d-flex justify-content-end mt-6");
@@ -1737,10 +2741,11 @@
         const titleBox = node("div", "", "card-title flex-column align-items-start");
         titleBox.append(
           node("h3", "Custom " + type.toUpperCase(), "fw-bold mb-1"),
-          node("span", label(
-            "Code được Prettier định dạng chuẩn trước khi lưu.",
-            "Code is formatted by Prettier before saving."
-          ), "text-muted fs-7")
+          node(
+            "span",
+            label("Code được Prettier định dạng chuẩn trước khi lưu.", "Code is formatted by Prettier before saving."),
+            "text-muted fs-7"
+          )
         );
         head.append(titleBox);
 
@@ -1755,10 +2760,14 @@
         editor.style.minHeight = "420px";
         editor.style.tabSize = "2";
 
-        const hint = node("div", label(
-          "Custom code chỉ được nạp ở frontend thông thường; Admin/Auth/Maintenance vẫn an toàn nếu code bị lỗi.",
-          "Custom code loads only on normal frontend pages; Admin/Auth/Maintenance stay safe if code breaks."
-        ), "alert alert-light-primary mt-5 mb-5");
+        const hint = node(
+          "div",
+          label(
+            "Custom code chỉ được nạp ở frontend thông thường; Admin/Auth/Maintenance vẫn an toàn nếu code bị lỗi.",
+            "Custom code loads only on normal frontend pages; Admin/Auth/Maintenance stay safe if code breaks."
+          ),
+          "alert alert-light-primary mt-5 mb-5"
+        );
 
         let savedValue = editor.value;
         const codeAlert = localAlert();
@@ -1767,45 +2776,57 @@
         const actions = node("div", "", "d-flex flex-wrap justify-content-between gap-3");
         const left = node("div", "", "d-flex flex-wrap gap-2");
 
-        const formatButton = button(label("Định dạng code", "Format code"), async () => {
-          clearLocal(codeAlert);
-          formatButton.disabled = true;
-          try {
-            const result = await request("/api/admin/site-code/format", {
-              method: "POST",
-              body: { type, code: editor.value }
-            });
-            editor.value = result.code;
-            showLocal(codeAlert, label("Đã định dạng code.", "Code formatted."));
-          } catch (error) {
-            showLocal(codeAlert, error.message || words.failed, true);
-          } finally {
-            formatButton.disabled = false;
-          }
-        }, "btn btn-light-primary");
+        const formatButton = button(
+          label("Định dạng code", "Format code"),
+          async () => {
+            clearLocal(codeAlert);
+            formatButton.disabled = true;
+            try {
+              const result = await request("/api/admin/site-code/format", {
+                method: "POST",
+                body: { type, code: editor.value }
+              });
+              editor.value = result.code;
+              showLocal(codeAlert, label("Đã định dạng code.", "Code formatted."));
+            } catch (error) {
+              showLocal(codeAlert, error.message || words.failed, true);
+            } finally {
+              formatButton.disabled = false;
+            }
+          },
+          "btn btn-light-primary"
+        );
 
-        const resetButton = button(label("Hoàn tác thay đổi chưa lưu", "Revert unsaved changes"), () => {
-          editor.value = savedValue;
-          clearLocal(codeAlert);
-        }, "btn btn-light");
+        const resetButton = button(
+          label("Hoàn tác thay đổi chưa lưu", "Revert unsaved changes"),
+          () => {
+            editor.value = savedValue;
+            clearLocal(codeAlert);
+          },
+          "btn btn-light"
+        );
 
-        const saveCode = button(label("Lưu file", "Save file"), async () => {
-          clearLocal(codeAlert);
-          saveCode.disabled = true;
-          try {
-            const result = await request("/api/admin/site-code/" + encodeURIComponent(type), {
-              method: "PUT",
-              body: { code: editor.value }
-            });
-            editor.value = result.code;
-            savedValue = result.code;
-            showLocal(codeAlert, label("Đã lưu ", "Saved ") + "custom." + type);
-          } catch (error) {
-            showLocal(codeAlert, error.message || words.failed, true);
-          } finally {
-            saveCode.disabled = false;
-          }
-        }, "btn btn-primary");
+        const saveCode = button(
+          label("Lưu file", "Save file"),
+          async () => {
+            clearLocal(codeAlert);
+            saveCode.disabled = true;
+            try {
+              const result = await request("/api/admin/site-code/" + encodeURIComponent(type), {
+                method: "PUT",
+                body: { code: editor.value }
+              });
+              editor.value = result.code;
+              savedValue = result.code;
+              showLocal(codeAlert, label("Đã lưu ", "Saved ") + "custom." + type);
+            } catch (error) {
+              showLocal(codeAlert, error.message || words.failed, true);
+            } finally {
+              saveCode.disabled = false;
+            }
+          },
+          "btn btn-primary"
+        );
         saveCode.dataset.siteSettingsSave = type;
 
         left.append(formatButton, resetButton);
@@ -1825,10 +2846,15 @@
       const toolbar = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-5");
       toolbar.append(
         node("h2", words.backups, "fs-3 mb-0"),
-        button(words.backup, () => perform(async () => {
-          await request("/api/admin/backups", { method: "POST" });
-          await backups();
-        }, words.created), "btn btn-primary")
+        button(
+          words.backup,
+          () =>
+            perform(async () => {
+              await request("/api/admin/backups", { method: "POST" });
+              await backups();
+            }, words.created),
+          "btn btn-primary"
+        )
       );
       panel.append(toolbar);
 
@@ -1840,27 +2866,51 @@
         cell(row, formatted(item.createdAt));
         const actions = node("div", "", "d-flex flex-wrap gap-2");
 
-        actions.append(button(words.inspect, () => perform(async () => {
-          const info = await request("/api/admin/backups/" + encodeURIComponent(item.id) + "/inspect");
-          if (!info.restorable) throw new Error(info.reason || words.failed);
-          const summary = (info.collections || []).map(collection => collection.name + ": " + collection.documents).join("\n");
-          const confirmation = prompt(words.prompt + "\n" + summary + "\n" + info.confirmation);
-          if (confirmation !== info.confirmation) return;
-          await request("/api/admin/backups/" + encodeURIComponent(item.id) + "/restore", { method: "POST", body: { confirmation } });
-          await backups();
-        }, words.saved), "btn btn-sm btn-light-primary"));
+        actions.append(
+          button(
+            words.inspect,
+            () =>
+              perform(async () => {
+                const info = await request("/api/admin/backups/" + encodeURIComponent(item.id) + "/inspect");
+                if (!info.restorable) throw new Error(info.reason || words.failed);
+                const summary = (info.collections || [])
+                  .map(collection => collection.name + ": " + collection.documents)
+                  .join("\n");
+                const confirmation = prompt(words.prompt + "\n" + summary + "\n" + info.confirmation);
+                if (confirmation !== info.confirmation) return;
+                await request("/api/admin/backups/" + encodeURIComponent(item.id) + "/restore", {
+                  method: "POST",
+                  body: { confirmation }
+                });
+                await backups();
+              }, words.saved),
+            "btn btn-sm btn-light-primary"
+          )
+        );
 
-        actions.append(button(vi ? "Tải xuống" : "Download", () => {
-          window.location.assign("/api/admin/backups/" + encodeURIComponent(item.id) + "/download");
-        }, "btn btn-sm btn-light-info"));
+        actions.append(
+          button(
+            vi ? "Tải xuống" : "Download",
+            () => {
+              window.location.assign("/api/admin/backups/" + encodeURIComponent(item.id) + "/download");
+            },
+            "btn btn-sm btn-light-info"
+          )
+        );
 
-        actions.append(button(words.remove, () => {
-          if (!confirm((vi ? "Xóa bản sao lưu này?" : "Delete this backup?") + "\n" + item.id)) return;
-          perform(async () => {
-            await request("/api/admin/backups/" + encodeURIComponent(item.id), { method: "DELETE" });
-            await backups();
-          }, words.removed);
-        }, "btn btn-sm btn-light-danger"));
+        actions.append(
+          button(
+            words.remove,
+            () => {
+              if (!confirm((vi ? "Xóa bản sao lưu này?" : "Delete this backup?") + "\n" + item.id)) return;
+              perform(async () => {
+                await request("/api/admin/backups/" + encodeURIComponent(item.id), { method: "DELETE" });
+                await backups();
+              }, words.removed);
+            },
+            "btn btn-sm btn-light-danger"
+          )
+        );
 
         cell(row, actions);
         body.append(row);
@@ -1869,81 +2919,148 @@
       panel.append(node("p", words.maintenance, "text-muted mt-3"));
     }
     async function audit(cursor = null) {
-      if (!cursor) { panel.replaceChildren(); heading(vi ? "Nhật ký quản trị" : "Audit log"); }
-      const result = await request("/api/admin/audit?limit=25" + (cursor ? "&cursor=" + encodeURIComponent(cursor) : ""));
+      if (!cursor) {
+        panel.replaceChildren();
+        heading(vi ? "Nhật ký quản trị" : "Audit log");
+      }
+      const result = await request(
+        "/api/admin/audit?limit=25" + (cursor ? "&cursor=" + encodeURIComponent(cursor) : "")
+      );
       let body = panel.querySelector("tbody");
       if (!body) body = table([words.time, words.actor, words.actions, words.target]);
       for (const item of result.items) {
         const row = document.createElement("tr");
-        cell(row, formatted(item.createdAt)); cell(row, item.actor?.email || item.actor?.name || "");
-        cell(row, item.action); cell(row, item.target); body.append(row);
+        cell(row, formatted(item.createdAt));
+        cell(row, item.actor?.email || item.actor?.name || "");
+        cell(row, item.action);
+        cell(row, item.target);
+        body.append(row);
       }
       empty(body);
       panel.querySelector("[data-admin-more]")?.remove();
       auditCursor = result.nextCursor;
-      if (auditCursor) { const more = button(words.more, () => audit(auditCursor).catch(error => note(error.message, true))); more.dataset.adminMore = "1"; panel.append(more); }
+      if (auditCursor) {
+        const more = button(words.more, () => audit(auditCursor).catch(error => note(error.message, true)));
+        more.dataset.adminMore = "1";
+        panel.append(more);
+      }
     }
 
     async function emails(cursor = null) {
       if (!cursor) {
         panel.replaceChildren();
-        panel.append(node("h2", words.emails, "fs-2 fw-bold mb-2"),
-          node("p", vi ? "Thư đã gửi và lần gửi thất bại. Nội dung và lỗi được lưu với token nhạy cảm đã che." :
-            "Sent and failed messages. Sensitive tokens are redacted from stored content.", "text-muted mb-6"));
-        const details = node("div", "", "mb-6"); details.dataset.emailDetails = "1"; panel.append(details);
+        panel.append(
+          node("h2", words.emails, "fs-2 fw-bold mb-2"),
+          node(
+            "p",
+            vi
+              ? "Thư đã gửi và lần gửi thất bại. Nội dung và lỗi được lưu với token nhạy cảm đã che."
+              : "Sent and failed messages. Sensitive tokens are redacted from stored content.",
+            "text-muted mb-6"
+          )
+        );
+        const details = node("div", "", "mb-6");
+        details.dataset.emailDetails = "1";
+        panel.append(details);
         const wrap = node("div", "", "card border border-gray-200 shadow-sm");
         const responsive = node("div", "", "table-responsive");
         const table = node("table", "", "table table-row-dashed align-middle gy-4 mb-0");
         const head = node("tr", "", "fw-semibold text-muted text-uppercase fs-7");
-        [words.time, words.status, vi ? "Đến" : "To", vi ? "Tiêu đề" : "Subject", words.actions].forEach(label => head.append(node("th", label)));
-        const thead = node("thead"); thead.append(head); table.append(thead);
-        const body = node("tbody"); body.dataset.emailRows = "1"; table.append(body);
-        responsive.append(table); wrap.append(responsive); panel.append(wrap);
+        [words.time, words.status, vi ? "Đến" : "To", vi ? "Tiêu đề" : "Subject", words.actions].forEach(label =>
+          head.append(node("th", label))
+        );
+        const thead = node("thead");
+        thead.append(head);
+        table.append(thead);
+        const body = node("tbody");
+        body.dataset.emailRows = "1";
+        table.append(body);
+        responsive.append(table);
+        wrap.append(responsive);
+        panel.append(wrap);
       }
       const body = panel.querySelector("[data-email-rows]");
-      const result = await request("/api/admin/emails?limit=50" + (cursor ? "&before=" + encodeURIComponent(cursor) : ""));
+      const result = await request(
+        "/api/admin/emails?limit=50" + (cursor ? "&before=" + encodeURIComponent(cursor) : "")
+      );
       for (const item of result.items) {
         const row = node("tr");
         cell(row, formatted(item.createdAt));
-        cell(row, node("span", item.status === "sent" ? (vi ? "Đã gửi" : "Sent") : (vi ? "Thất bại" : "Failed"),
-          "badge badge-light-" + (item.status === "sent" ? "success" : "danger")));
+        cell(
+          row,
+          node(
+            "span",
+            item.status === "sent" ? (vi ? "Đã gửi" : "Sent") : vi ? "Thất bại" : "Failed",
+            "badge badge-light-" + (item.status === "sent" ? "success" : "danger")
+          )
+        );
         cell(row, (item.to || []).join(", "));
         cell(row, item.subject);
-        cell(row, button(words.inspect, async () => {
-          try {
-            const detail = await request("/api/admin/emails/" + encodeURIComponent(item._id));
-            const host = panel.querySelector("[data-email-details]");
-            host.replaceChildren();
-            const card = node("div", "", "card border border-primary border-dashed");
-            const content = node("div", "", "card-body");
-            content.append(node("h3", detail.subject || words.inspect, "fw-bold mb-4"));
-            for (const [caption, value] of [
-              ["ID", detail.messageId], [vi ? "Trạng thái" : "Status", detail.status],
-              ["From", detail.from], ["To", (detail.to || []).join(", ")],
-              [vi ? "Đã nhận" : "Accepted", (detail.accepted || []).join(", ")],
-              [vi ? "Từ chối" : "Rejected", (detail.rejected || []).join(", ")],
-              [vi ? "Phản hồi SMTP" : "SMTP response", detail.response]
-            ]) content.append(node("div", caption + ": " + (value || "—"), "text-break mb-2"));
-            if (detail.error) content.append(node("pre", JSON.stringify(detail.error, null, 2), "bg-light rounded p-4 overflow-auto"));
-            if (detail.text) content.append(node("pre", detail.text, "bg-light rounded p-4 overflow-auto"));
-            if (detail.html) content.append(node("pre", detail.html, "bg-light rounded p-4 overflow-auto"));
-            card.append(content); host.append(card); card.scrollIntoView({ behavior: "smooth", block: "nearest" });
-          } catch (error) { note(error.message, true); }
-        }, "btn btn-sm btn-light-primary"));
+        cell(
+          row,
+          button(
+            words.inspect,
+            async () => {
+              try {
+                const detail = await request("/api/admin/emails/" + encodeURIComponent(item._id));
+                const host = panel.querySelector("[data-email-details]");
+                host.replaceChildren();
+                const card = node("div", "", "card border border-primary border-dashed");
+                const content = node("div", "", "card-body");
+                content.append(node("h3", detail.subject || words.inspect, "fw-bold mb-4"));
+                for (const [caption, value] of [
+                  ["ID", detail.messageId],
+                  [vi ? "Trạng thái" : "Status", detail.status],
+                  ["From", detail.from],
+                  ["To", (detail.to || []).join(", ")],
+                  [vi ? "Đã nhận" : "Accepted", (detail.accepted || []).join(", ")],
+                  [vi ? "Từ chối" : "Rejected", (detail.rejected || []).join(", ")],
+                  [vi ? "Phản hồi SMTP" : "SMTP response", detail.response]
+                ])
+                  content.append(node("div", caption + ": " + (value || "—"), "text-break mb-2"));
+                if (detail.error)
+                  content.append(
+                    node("pre", JSON.stringify(detail.error, null, 2), "bg-light rounded p-4 overflow-auto")
+                  );
+                if (detail.text) content.append(node("pre", detail.text, "bg-light rounded p-4 overflow-auto"));
+                if (detail.html) content.append(node("pre", detail.html, "bg-light rounded p-4 overflow-auto"));
+                card.append(content);
+                host.append(card);
+                card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+              } catch (error) {
+                note(error.message, true);
+              }
+            },
+            "btn btn-sm btn-light-primary"
+          )
+        );
         body.append(row);
       }
       empty(body);
       panel.querySelector("[data-email-more]")?.remove();
       if (result.nextCursor) {
-        const more = button(words.more, () => emails(result.nextCursor).catch(error => note(error.message, true)), "btn btn-light-primary mt-5");
-        more.dataset.emailMore = "1"; panel.append(more);
+        const more = button(
+          words.more,
+          () => emails(result.nextCursor).catch(error => note(error.message, true)),
+          "btn btn-light-primary mt-5"
+        );
+        more.dataset.emailMore = "1";
+        panel.append(more);
       }
     }
     async function systemLogs() {
       panel.replaceChildren();
       const title = node("div", "", "mb-6");
-      title.append(node("h2", vi ? "Nhật ký hệ thống" : "System logs", "fs-2 fw-bold mb-1"),
-        node("p", vi ? "Lỗi và cảnh báo mới được đẩy trực tiếp tới quản trị viên." : "New errors and warnings appear live for admins.", "text-muted mb-0"));
+      title.append(
+        node("h2", vi ? "Nhật ký hệ thống" : "System logs", "fs-2 fw-bold mb-1"),
+        node(
+          "p",
+          vi
+            ? "Lỗi và cảnh báo mới được đẩy trực tiếp tới quản trị viên."
+            : "New errors and warnings appear live for admins.",
+          "text-muted mb-0"
+        )
+      );
       panel.append(title);
       const settings = await request("/api/admin/system/alerts");
       const card = node("div", "", "card border border-gray-200 shadow-sm mb-6");
@@ -1953,48 +3070,84 @@
       const form = document.createElement("form");
       const row = node("div", "", "row g-4 align-items-end");
       const recipientCol = node("div", "", "col-md-8");
-      const recipient = input(settings.recipient || "", "email"); recipient.className = "form-control";
+      const recipient = input(settings.recipient || "", "email");
+      recipient.className = "form-control";
       recipient.placeholder = "admin@example.com";
-      recipientCol.append(node("label", vi ? "Email nhận cảnh báo" : "Alert recipient", "form-label fw-semibold"), recipient);
+      recipientCol.append(
+        node("label", vi ? "Email nhận cảnh báo" : "Alert recipient", "form-label fw-semibold"),
+        recipient
+      );
       const enabledCol = node("div", "", "col-md-4 pb-3");
       const toggle = node("label", "", "form-check form-switch");
-      const enabled = input(settings.enabled, "checkbox"); enabled.className = "form-check-input";
+      const enabled = input(settings.enabled, "checkbox");
+      enabled.className = "form-check-input";
       toggle.append(enabled, node("span", vi ? "Bật cảnh báo" : "Enable alerts", "form-check-label"));
-      enabledCol.append(toggle); row.append(recipientCol, enabledCol);
-      const hint = node("p", vi ? "Gửi khi có lỗi máy chủ hoặc sự cố tiến trình. Cùng một loại lỗi chỉ gửi tối đa một thư mỗi 15 phút; cần cấu hình SMTP." :
-        "Sent for server failures or process incidents. Similar errors are limited to one email per 15 minutes; SMTP must be configured.", "text-muted fs-7 mt-3");
+      enabledCol.append(toggle);
+      row.append(recipientCol, enabledCol);
+      const hint = node(
+        "p",
+        vi
+          ? "Gửi khi có lỗi máy chủ hoặc sự cố tiến trình. Cùng một loại lỗi chỉ gửi tối đa một thư mỗi 15 phút; cần cấu hình SMTP."
+          : "Sent for server failures or process incidents. Similar errors are limited to one email per 15 minutes; SMTP must be configured.",
+        "text-muted fs-7 mt-3"
+      );
       const alertBox = node("div", "", "alert d-none mt-3");
-      const save = node("button", words.save, "btn btn-primary mt-4"); save.type = "submit";
-      form.append(row, hint, alertBox, save); body.append(form); card.append(head, body); panel.append(card);
+      const save = node("button", words.save, "btn btn-primary mt-4");
+      save.type = "submit";
+      form.append(row, hint, alertBox, save);
+      body.append(form);
+      card.append(head, body);
+      panel.append(card);
       form.addEventListener("submit", async event => {
-        event.preventDefault(); save.disabled = true;
+        event.preventDefault();
+        save.disabled = true;
         try {
-          await request("/api/admin/system/alerts", { method: "PUT", body: { recipient: recipient.value.trim(), enabled: enabled.checked } });
+          await request("/api/admin/system/alerts", {
+            method: "PUT",
+            body: { recipient: recipient.value.trim(), enabled: enabled.checked }
+          });
           alertBox.textContent = vi ? "Đã lưu cảnh báo." : "Alert settings saved.";
           alertBox.className = "alert alert-success mt-3";
         } catch (error) {
-          alertBox.textContent = error.message || words.failed; alertBox.className = "alert alert-danger mt-3";
-        } finally { save.disabled = false; }
+          alertBox.textContent = error.message || words.failed;
+          alertBox.className = "alert alert-danger mt-3";
+        } finally {
+          save.disabled = false;
+        }
       });
       const logsCard = node("div", "", "card border border-gray-200 shadow-sm");
       const logsHead = node("div", "", "card-header border-0 pt-5");
       logsHead.append(node("h3", vi ? "Lỗi và cảnh báo đã lưu" : "Stored errors and warnings", "card-title fw-bold"));
       const logsBody = node("div", "", "card-body p-5");
       const list = node("div", "", "d-flex flex-column gap-3");
-      logsBody.append(list); logsCard.append(logsHead, logsBody); panel.append(logsCard);
+      logsBody.append(list);
+      logsCard.append(logsHead, logsBody);
+      panel.append(logsCard);
       function appendLog(entry) {
         const item = node("div", "", "border border-gray-200 rounded p-3");
         const top = node("div", "", "d-flex flex-wrap gap-3 align-items-center mb-2");
-        top.append(node("span", entry.level, "badge badge-light-" + (entry.level === "error" ? "danger" : "warning")),
+        top.append(
+          node("span", entry.level, "badge badge-light-" + (entry.level === "error" ? "danger" : "warning")),
           node("small", formatted(entry.time), "text-muted"),
-          node("strong", entry.message, "text-gray-900"));
+          node("strong", entry.message, "text-gray-900")
+        );
         item.append(top);
         if (entry.requestId) item.append(node("div", "ID: " + entry.requestId, "text-muted fs-8"));
         if (entry.error?.message) item.append(node("div", entry.error.message, "font-monospace fs-7 text-break"));
         const details = node("details", "", "mt-2");
-        details.append(node("summary", vi ? "Xem chi tiết lỗi, stack trace và ngữ cảnh" : "Show error, stack and request context", "text-primary cursor-pointer"));
-        const raw = { ...entry }; delete raw._id; delete raw.__v;
-        details.append(node("pre", JSON.stringify(raw, null, 2), "bg-light rounded p-4 mt-3 text-break overflow-auto fs-8"));
+        details.append(
+          node(
+            "summary",
+            vi ? "Xem chi tiết lỗi, stack trace và ngữ cảnh" : "Show error, stack and request context",
+            "text-primary cursor-pointer"
+          )
+        );
+        const raw = { ...entry };
+        delete raw._id;
+        delete raw.__v;
+        details.append(
+          node("pre", JSON.stringify(raw, null, 2), "bg-light rounded p-4 mt-3 text-break overflow-auto fs-8")
+        );
         item.append(details);
         list.prepend(item);
         while (list.childElementCount > 50) list.lastChild.remove();
@@ -2006,7 +3159,9 @@
           list.replaceChildren();
           for (const entry of [...entries].reverse()) appendLog(entry);
           if (!entries.length) list.append(node("div", words.empty, "text-muted"));
-        } catch (error) { list.replaceChildren(node("div", error.message || words.failed, "text-danger")); }
+        } catch (error) {
+          list.replaceChildren(node("div", error.message || words.failed, "text-danger"));
+        }
       }
       await refresh();
       const socket = window.App?.socket;
@@ -2029,7 +3184,9 @@
       }
       const state = panel.querySelector("[data-presence-state-user-id]");
       if (state?.dataset.presenceStateUserId === event.userId) {
-        state.textContent = event.online ? "Online" : "Offline" + (event.lastSeenAt ? " · " + durationText(Date.now() - new Date(event.lastSeenAt)) : "");
+        state.textContent = event.online
+          ? "Online"
+          : "Offline" + (event.lastSeenAt ? " · " + durationText(Date.now() - new Date(event.lastSeenAt)) : "");
         const path = panel.querySelector("[data-presence-path-user-id]");
         if (path) path.textContent = event.path || path.textContent;
       }
@@ -2038,67 +3195,130 @@
     async function notifications() {
       panel.replaceChildren();
       heading(vi ? "Gửi thông báo" : "Send notification");
-      panel.append(node("p", vi ? "Thông báo được lưu trong hộp thư của tài khoản. Thiết bị đã cho phép sẽ nhận thêm thông báo đẩy." :
-        "Notifications are saved to the user's inbox. Opted-in devices also receive a push alert.", "text-muted"));
+      panel.append(
+        node(
+          "p",
+          vi
+            ? "Thông báo được lưu trong hộp thư của tài khoản. Thiết bị đã cho phép sẽ nhận thêm thông báo đẩy."
+            : "Notifications are saved to the user's inbox. Opted-in devices also receive a push alert.",
+          "text-muted"
+        )
+      );
       const form = node("form");
-      const search = input(""); search.placeholder = vi ? "Tên, username hoặc email" : "Name, username or email";
+      const search = input("");
+      search.placeholder = vi ? "Tên, username hoặc email" : "Name, username or email";
       field(form, words.search, search);
-      const recipients = node("select", "", "form-select"); recipients.required = true;
+      const recipients = node("select", "", "form-select");
+      recipients.required = true;
       field(form, vi ? "Người nhận" : "Recipient", recipients);
       async function findUsers() {
         const result = await request("/api/admin/users?limit=100&q=" + encodeURIComponent(search.value.trim()));
         recipients.replaceChildren();
-        const placeholder = node("option", vi ? "Chọn người nhận" : "Choose recipient"); placeholder.value = ""; recipients.append(placeholder);
+        const placeholder = node("option", vi ? "Chọn người nhận" : "Choose recipient");
+        placeholder.value = "";
+        recipients.append(placeholder);
         for (const user of result.items) {
-          const option = node("option", (user.name || user.username) + " · " + user.email); option.value = user._id; recipients.append(option);
+          const option = node("option", (user.name || user.username) + " · " + user.email);
+          option.value = user._id;
+          recipients.append(option);
         }
       }
-      form.append(button(words.search, () => findUsers().catch(error => note(error.message, true)), "btn btn-light-primary mb-4"));
-      const title = input(""); title.maxLength = 160; title.required = true;
+      form.append(
+        button(words.search, () => findUsers().catch(error => note(error.message, true)), "btn btn-light-primary mb-4")
+      );
+      const title = input("");
+      title.maxLength = 160;
+      title.required = true;
       field(form, vi ? "Tiêu đề" : "Title", title);
-      const messageInput = node("textarea", "", "form-control"); messageInput.rows = 5; messageInput.maxLength = 2000; messageInput.required = true;
+      const messageInput = node("textarea", "", "form-control");
+      messageInput.rows = 5;
+      messageInput.maxLength = 2000;
+      messageInput.required = true;
       field(form, vi ? "Nội dung" : "Message", messageInput);
-      const url = input("/"); url.maxLength = 500; url.placeholder = "/profile";
+      const url = input("/");
+      url.maxLength = 500;
+      url.placeholder = "/profile";
       field(form, vi ? "Đường dẫn trong website" : "Path within this website", url);
-      const send = node("button", vi ? "Gửi thông báo" : "Send notification", "btn btn-primary"); send.type = "submit"; form.append(send);
+      const send = node("button", vi ? "Gửi thông báo" : "Send notification", "btn btn-primary");
+      send.type = "submit";
+      form.append(send);
       form.addEventListener("submit", async event => {
         event.preventDefault();
         if (!form.reportValidity()) return;
         send.disabled = true;
         try {
-          await request("/api/admin/notifications", { method: "POST", body: {
-            userId: recipients.value, title: title.value.trim(), message: messageInput.value.trim(), url: url.value.trim() || "/"
-          } });
-          note(vi ? "Đã lưu thông báo cho người nhận. Push được gửi nếu thiết bị đủ điều kiện." :
-            "Notification saved for the recipient. Push is sent to eligible devices.");
-          title.value = ""; messageInput.value = "";
-        } catch (error) { note(error.message, true); }
-        finally { send.disabled = false; }
+          await request("/api/admin/notifications", {
+            method: "POST",
+            body: {
+              userId: recipients.value,
+              title: title.value.trim(),
+              message: messageInput.value.trim(),
+              url: url.value.trim() || "/"
+            }
+          });
+          note(
+            vi
+              ? "Đã lưu thông báo cho người nhận. Push được gửi nếu thiết bị đủ điều kiện."
+              : "Notification saved for the recipient. Push is sent to eligible devices."
+          );
+          title.value = "";
+          messageInput.value = "";
+        } catch (error) {
+          note(error.message, true);
+        } finally {
+          send.disabled = false;
+        }
       });
       panel.append(form);
       await findUsers();
     }
 
-    const views = { notifications, analytics: analyticsDashboard, users, site, configs, cron, backups, audit, logs: systemLogs, emails };
+    const views = {
+      notifications,
+      analytics: analyticsDashboard,
+      users,
+      site,
+      configs,
+      cron,
+      backups,
+      audit,
+      logs: systemLogs,
+      emails
+    };
     async function show(next) {
       if (analyticsOnlineHandler) {
         window.removeEventListener("analytics:online", analyticsOnlineHandler);
         analyticsOnlineHandler = null;
       }
       if (analyticsChart) {
-        try { analyticsChart.destroy(); } catch (_) {}
+        try {
+          analyticsChart.destroy();
+        } catch (_) {}
         analyticsChart = null;
       }
-      tab = next; message.classList.add("d-none"); panel.replaceChildren();
+      tab = next;
+      message.classList.add("d-none");
+      panel.replaceChildren();
       for (const button of root.querySelectorAll("[data-admin-tab]")) {
         button.classList.toggle("btn-primary", button.dataset.adminTab === tab);
         button.classList.toggle("btn-light", button.dataset.adminTab !== tab);
       }
-      try { await views[tab](); } catch (error) { note(error.message || words.failed, true); }
+      try {
+        await views[tab]();
+      } catch (error) {
+        note(error.message || words.failed, true);
+      }
     }
-    root.querySelectorAll("[data-admin-tab]").forEach(item => item.addEventListener("click", () => show(item.dataset.adminTab)));
-    root.querySelector("[data-admin-refresh]").addEventListener("click", () => { summary().catch(error => note(error.message, true)); show(tab); });
-    summary().catch(error => note(error.message, true)); show("analytics");
+    root
+      .querySelectorAll("[data-admin-tab]")
+      .forEach(item => item.addEventListener("click", () => show(item.dataset.adminTab)));
+    root.querySelector("[data-admin-refresh]").addEventListener("click", () => {
+      summary().catch(error => note(error.message, true));
+      show(tab);
+    });
+    summary().catch(error => note(error.message, true));
+    show("analytics");
   }
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init, { once: true }); else init();
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init, { once: true });
+  else init();
 })();

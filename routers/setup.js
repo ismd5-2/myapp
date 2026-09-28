@@ -20,7 +20,9 @@ router.get("/setup", async (req, res, next) => {
       appUrl: process.env.APP_URL || ""
     });
     return res.status(200).send(await view.renderPageFull("setup", data));
-  } catch (error) { next(error); }
+  } catch (error) {
+    next(error);
+  }
 });
 
 router.post("/api/setup", setupRateLimit, async (req, res, next) => {
@@ -34,7 +36,9 @@ router.post("/api/setup", setupRateLimit, async (req, res, next) => {
       siteKeywords: req.body.siteKeywords
     });
     return res.apiSuccess(result, 201, "setup.completed");
-  } catch (error) { next(error); }
+  } catch (error) {
+    next(error);
+  }
 });
 
 module.exports = router;

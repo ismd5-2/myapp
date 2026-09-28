@@ -9,3 +9,5 @@ npm-debug.log*
 coverage/
 .tmp/
 tmp/
+*.zip
+*.tar.gz

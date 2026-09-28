@@ -27,7 +27,9 @@ test("Telegram legacy non-banking interactions keep dice and website button beha
     assert.equal(calls[2].body.reply_markup.inline_keyboard[0][0].url, "https://quangit.pro");
   } finally {
     global.fetch = originalFetch;
-    if (originalToken === undefined) delete process.env.TELEGRAM_BOT_TOKEN; else process.env.TELEGRAM_BOT_TOKEN = originalToken;
-    if (originalUrl === undefined) delete process.env.APP_URL; else process.env.APP_URL = originalUrl;
+    if (originalToken === undefined) delete process.env.TELEGRAM_BOT_TOKEN;
+    else process.env.TELEGRAM_BOT_TOKEN = originalToken;
+    if (originalUrl === undefined) delete process.env.APP_URL;
+    else process.env.APP_URL = originalUrl;
   }
 });

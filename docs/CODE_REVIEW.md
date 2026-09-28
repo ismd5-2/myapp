@@ -1,3 +1,5 @@
+> Note: v1.2.3 addresses the remaining security and hygiene items; see CHANGELOG.md. Git history still contains the old archive, and CSP still permits inline scripts for Metronic.
+
 # Code Review — `ismd5/myapp`
 
 > **Cập nhật:** toàn bộ nhóm High và phần lớn nhóm Medium trong tài liệu này **đã được sửa**

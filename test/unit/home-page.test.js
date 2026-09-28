@@ -7,14 +7,15 @@ const ejs = require("ejs");
 const root = path.resolve(__dirname, "../..");
 const file = path.join(root, "views/themes/default/home/content.ejs");
 
-const render = () => ejs.renderFile(file, {
-  systemData: {
-    dynamicConfig: {
-      site_url: "",
-      site_logo: "/media/logos/logo.svg"
+const render = () =>
+  ejs.renderFile(file, {
+    systemData: {
+      dynamicConfig: {
+        site_url: "",
+        site_logo: "/media/logos/logo.svg"
+      }
     }
-  }
-});
+  });
 
 test("home renders Quang portfolio identity and contact actions", async () => {
   const html = await render();

@@ -20,10 +20,7 @@ const TOKEN_TTL_SECONDS = 7 * 24 * 60 * 60;
 const LAST_USED_REFRESH_MS = 60 * 1000;
 
 function hash(value) {
-  return crypto
-    .createHash("sha256")
-    .update(value)
-    .digest("hex");
+  return crypto.createHash("sha256").update(value).digest("hex");
 }
 
 function normalize(value) {
@@ -45,9 +42,7 @@ async function register({ name, username, email, password }) {
     conditions.push({ username: normalizedUsername });
   }
 
-  const existing = await User.findOne({ $or: conditions })
-    .select("_id email username")
-    .lean();
+  const existing = await User.findOne({ $or: conditions }).select("_id email username").lean();
 
   if (existing) {
     throw new AppError(409, existing.email === normalizedEmail ? "auth.email_exists" : "auth.username_exists");
@@ -67,24 +62,17 @@ async function register({ name, username, email, password }) {
   return publicUser(user);
 }
 
+const DUMMY_PASSWORD_HASH = bcrypt.hashSync("invalid-password-placeholder", 12);
+
 async function authenticate(identifier, password) {
   const value = normalize(identifier);
 
   const user = await User.findOne({
-    $or: [
-      { email: value },
-      { username: value }
-    ]
+    $or: [{ email: value }, { username: value }]
   }).select("+passwordHash");
 
-  if (!user) return null;
-
-  const valid = await bcrypt.compare(
-    password,
-    user.passwordHash
-  );
-
-  if (!valid) return null;
+  const valid = await bcrypt.compare(String(password ?? ""), user?.passwordHash || DUMMY_PASSWORD_HASH);
+  if (!user || !valid) return null;
 
   if (
     user.active === false ||
@@ -109,9 +97,7 @@ async function createSession(user, req) {
     { expiresIn: TOKEN_TTL_SECONDS }
   );
 
-  const expiresAt = new Date(
-    Date.now() + TOKEN_TTL_SECONDS * 1000
-  );
+  const expiresAt = new Date(Date.now() + TOKEN_TTL_SECONDS * 1000);
 
   const session = await AuthSession.create({
     user: user._id,
@@ -123,10 +109,20 @@ async function createSession(user, req) {
 
   try {
     // Atomic pointer: the last successful login wins even when logins overlap.
-    await User.updateOne({ _id: user._id }, { $set: { activeSessionId: session._id, lastLoginAt: new Date(),
-      lastLoginIp: String(req.ip || "").slice(0, 160),
-      lastLoginUserAgent: String(req.get("user-agent") || "").slice(0, 1000),
-      lastSeenAt: null, lastPath: "", lastClient: {} } });
+    await User.updateOne(
+      { _id: user._id },
+      {
+        $set: {
+          activeSessionId: session._id,
+          lastLoginAt: new Date(),
+          lastLoginIp: String(req.ip || "").slice(0, 160),
+          lastLoginUserAgent: String(req.get("user-agent") || "").slice(0, 1000),
+          lastSeenAt: null,
+          lastPath: "",
+          lastClient: {}
+        }
+      }
+    );
   } catch (error) {
     await AuthSession.deleteOne({ _id: session._id });
     throw error;
@@ -137,10 +133,7 @@ async function createSession(user, req) {
 }
 
 async function verifySession(token) {
-  const decoded = jwt.verify(
-    token,
-    process.env.JWT_SECRET
-  );
+  const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
   if (decoded.type !== "auth") {
     throw new AppError(401, "errors.invalid_token");
@@ -168,8 +161,9 @@ async function verifySession(token) {
   // hơn LAST_USED_REFRESH_MS, và ghi bất đồng bộ để không làm chậm request.
   const lastUsedAt = session.lastUsedAt ? session.lastUsedAt.getTime() : 0;
   if (Date.now() - lastUsedAt > LAST_USED_REFRESH_MS) {
-    AuthSession.updateOne({ _id: session._id }, { $set: { lastUsedAt: new Date() } })
-      .catch(error => require("./logger").warn("auth.session_touch_failed", { error }));
+    AuthSession.updateOne({ _id: session._id }, { $set: { lastUsedAt: new Date() } }).catch(error =>
+      require("./logger").warn("auth.session_touch_failed", { error })
+    );
   }
 
   return {
@@ -233,10 +227,7 @@ async function authenticateApiKey(rawKey) {
   const apiKey = await ApiKey.findOne({
     keyHash: hash(rawKey),
     active: true,
-    $or: [
-      { expiresAt: null },
-      { expiresAt: { $gt: new Date() } }
-    ]
+    $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }]
   });
 
   if (!apiKey) return null;
@@ -245,11 +236,13 @@ async function authenticateApiKey(rawKey) {
 
   // API key phải tuân theo đúng ràng buộc trạng thái như đăng nhập bằng cookie:
   // user bị vô hiệu hoá / khoá / cấm đăng nhập thì key cũng mất hiệu lực.
-  if (!user ||
-      user.active === false ||
-      user.status === "disabled" ||
-      user.status === "banned" ||
-      user.permissions?.login === false) {
+  if (
+    !user ||
+    user.active === false ||
+    user.status === "disabled" ||
+    user.status === "banned" ||
+    user.permissions?.login === false
+  ) {
     return null;
   }
 
@@ -323,7 +316,9 @@ async function sendVerificationEmail(user) {
   const token = await issueOneTimeToken(user._id, "email_verify", 24 * 60);
   const url = `${siteUrl()}/verify-email?token=${encodeURIComponent(token)}`;
   await emailTemplates.send("verification", user.email, {
-    name: user.name || user.username || "", link: url, expiry: "24 giờ"
+    name: user.name || user.username || "",
+    link: url,
+    expiry: "24 giờ"
   });
 }
 
@@ -345,7 +340,9 @@ async function requestPasswordReset(identifier, options = {}) {
   const token = await issueOneTimeToken(user._id, "password_reset", 30);
   const url = `${siteUrl()}/reset-password?token=${encodeURIComponent(token)}${options.adminAccess ? "&admin=1" : ""}`;
   await emailTemplates.send("reset", user.email, {
-    name: user.name || user.username || "", link: url, expiry: "30 phút"
+    name: user.name || user.username || "",
+    link: url,
+    expiry: "30 phút"
   });
 }
 
@@ -354,10 +351,7 @@ async function resetPassword(rawToken, password) {
   if (!token) return false;
   const passwordHash = await bcrypt.hash(password, 12);
   await User.updateOne({ _id: token.user }, { $set: { passwordHash } });
-  await AuthSession.updateMany(
-    { user: token.user, revokedAt: null },
-    { $set: { revokedAt: new Date() } }
-  );
+  await AuthSession.updateMany({ user: token.user, revokedAt: null }, { $set: { revokedAt: new Date() } });
   userService.remove?.(String(token.user));
   return true;
 }
@@ -376,7 +370,7 @@ async function updateProfile(userId, { name }) {
 async function changePassword(userId, currentPassword, newPassword, keepSessionId = null) {
   const user = await User.findById(userId).select("+passwordHash");
   if (!user) throw new AppError(404, "errors.user_not_found");
-  if (!await bcrypt.compare(String(currentPassword || ""), user.passwordHash)) {
+  if (!(await bcrypt.compare(String(currentPassword || ""), user.passwordHash))) {
     throw new AppError(400, "auth.current_password_invalid");
   }
   user.passwordHash = await bcrypt.hash(newPassword, 12);
@@ -390,9 +384,21 @@ async function changePassword(userId, currentPassword, newPassword, keepSessionI
 }
 
 function avatarType(buffer, mime) {
-  if (mime === "image/jpeg" && buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return "jpg";
-  if (mime === "image/png" && buffer.length >= 8 && buffer.subarray(0, 8).equals(Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]))) return "png";
-  if (mime === "image/webp" && buffer.length >= 12 && buffer.subarray(0, 4).toString("ascii") === "RIFF" && buffer.subarray(8, 12).toString("ascii") === "WEBP") return "webp";
+  if (mime === "image/jpeg" && buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff)
+    return "jpg";
+  if (
+    mime === "image/png" &&
+    buffer.length >= 8 &&
+    buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+  )
+    return "png";
+  if (
+    mime === "image/webp" &&
+    buffer.length >= 12 &&
+    buffer.subarray(0, 4).toString("ascii") === "RIFF" &&
+    buffer.subarray(8, 12).toString("ascii") === "WEBP"
+  )
+    return "webp";
   return null;
 }
 
@@ -431,11 +437,29 @@ async function createTwoFactorChallenge(user) {
 }
 
 function recoveryCode() {
-  return crypto.randomBytes(6).toString("hex").toUpperCase().match(/.{1,4}/g).join("-");
+  return crypto
+    .randomBytes(6)
+    .toString("hex")
+    .toUpperCase()
+    .match(/.{1,4}/g)
+    .join("-");
 }
 
 function normalizeRecoveryCode(value) {
-  return String(value || "").replace(/[^a-f0-9]/gi, "").toUpperCase();
+  return String(value || "")
+    .replace(/[^a-f0-9]/gi, "")
+    .toUpperCase();
+}
+
+function findHashIndex(hashes, candidate) {
+  const needle = Buffer.from(String(candidate));
+  let found = -1;
+  for (let i = 0; i < hashes.length; i++) {
+    const value = Buffer.from(String(hashes[i]));
+    const match = value.length === needle.length && crypto.timingSafeEqual(value, needle);
+    if (match && found === -1) found = i;
+  }
+  return found;
 }
 
 async function completeTwoFactorLogin(challenge, code, req) {
@@ -446,17 +470,30 @@ async function completeTwoFactorLogin(challenge, code, req) {
     expiresAt: { $gt: new Date() }
   });
   if (!token) return null;
-  const user = await User.findById(token.user)
-    .select("+settings.f2a.secret +settings.f2a.recoveryCodeHashes");
+  const user = await User.findById(token.user).select(
+    "+settings.f2a.secret +settings.f2a.recoveryCodeHashes +settings.f2a.lastUsedCounter"
+  );
   if (!user || !user.settings?.f2a?.active || !user.settings?.f2a?.secret) return null;
 
   const secret = secretCrypto.decrypt(user.settings.f2a.secret);
-  let valid = totp.verify(secret, code);
-
-  if (!valid) {
+  const result = totp.verifyWithCounter(secret, code);
+  let valid = result.valid;
+  if (valid) {
+    const updated = await User.updateOne(
+      {
+        _id: user._id,
+        $or: [
+          { "settings.f2a.lastUsedCounter": { $lt: result.counter } },
+          { "settings.f2a.lastUsedCounter": { $exists: false } }
+        ]
+      },
+      { $set: { "settings.f2a.lastUsedCounter": result.counter } }
+    );
+    if (updated.modifiedCount !== 1) return null;
+  } else {
     const candidateHash = hash(normalizeRecoveryCode(code));
     const hashes = user.settings.f2a.recoveryCodeHashes || [];
-    const index = hashes.findIndex(value => value === candidateHash);
+    const index = findHashIndex(hashes, candidateHash);
     if (index >= 0) {
       hashes.splice(index, 1);
       user.settings.f2a.recoveryCodeHashes = hashes;
@@ -467,10 +504,7 @@ async function completeTwoFactorLogin(challenge, code, req) {
 
   if (!valid) return null;
 
-  const consumed = await AuthToken.updateOne(
-    { _id: token._id, usedAt: null },
-    { $set: { usedAt: new Date() } }
-  );
+  const consumed = await AuthToken.updateOne({ _id: token._id, usedAt: null }, { $set: { usedAt: new Date() } });
   if (consumed.modifiedCount !== 1) return null;
 
   return { user, ...(await createSession(user, req)) };
@@ -487,13 +521,16 @@ async function beginTwoFactorSetup(userId) {
 
   const uri = totp.keyUri({ secret, account: user.email, issuer: appName() });
   let qrCode = null;
-  try { qrCode = await require("qrcode").toDataURL(uri); } catch (_) {}
+  try {
+    qrCode = await require("qrcode").toDataURL(uri);
+  } catch (_) {}
   return { secret, uri, qrCode };
 }
 
 async function confirmTwoFactorSetup(userId, code, keepSessionId = null) {
-  const user = await User.findById(userId)
-    .select("+settings.f2a.pendingSecret +settings.f2a.secret +settings.f2a.recoveryCodeHashes");
+  const user = await User.findById(userId).select(
+    "+settings.f2a.pendingSecret +settings.f2a.secret +settings.f2a.recoveryCodeHashes"
+  );
   if (!user?.settings?.f2a?.pendingSecret) return null;
 
   const secret = secretCrypto.decrypt(user.settings.f2a.pendingSecret);
@@ -504,6 +541,7 @@ async function confirmTwoFactorSetup(userId, code, keepSessionId = null) {
   user.settings.f2a.pendingSecret = "";
   user.settings.f2a.recoveryCodeHashes = recoveryCodes.map(value => hash(normalizeRecoveryCode(value)));
   user.settings.f2a.active = true;
+  user.settings.f2a.lastUsedCounter = 0;
   await user.save();
   userService.set(user);
 
@@ -516,8 +554,7 @@ async function confirmTwoFactorSetup(userId, code, keepSessionId = null) {
 }
 
 async function disableTwoFactor(userId, code, keepSessionId = null) {
-  const user = await User.findById(userId)
-    .select("+settings.f2a.secret +settings.f2a.recoveryCodeHashes");
+  const user = await User.findById(userId).select("+settings.f2a.secret +settings.f2a.recoveryCodeHashes");
   if (!user?.settings?.f2a?.active || !user.settings.f2a.secret) return false;
 
   const secret = secretCrypto.decrypt(user.settings.f2a.secret);

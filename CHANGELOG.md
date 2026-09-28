@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.3 - Remaining review findings
+
+- Prevent TOTP replay with an atomic per-user counter update; compare recovery hashes in constant time.
+- Equalize unknown-account login cost, rotate CSRF tokens after authentication changes, and read the current cookie in the browser.
+- Add configurable CSP and optional Mongo-backed shared rate limiting.
+- Return localized 413 errors and allow 4 MB JSON uploads.
+- Remove release archives and PHP hosting artifacts, group migration documents under `docs/`, and enforce Prettier formatting.
+
 ## 1.2.2 - Security hardening, UX & readability
 
 ### Bảo mật (sửa lỗi)

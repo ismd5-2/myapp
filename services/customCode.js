@@ -12,7 +12,11 @@ const ROOT = path.join(__dirname, "..", "public", "custom");
 const MAX_BYTES = 256 * 1024;
 const FILES = Object.freeze({
   css: { name: "custom.css", parser: "css", initial: "/* Custom CSS - managed from Admin > Website */\n" },
-  js: { name: "custom.js", parser: "babel", initial: "/* Custom JavaScript - managed from Admin > Website */\n\"use strict\";\n" }
+  js: {
+    name: "custom.js",
+    parser: "babel",
+    initial: '/* Custom JavaScript - managed from Admin > Website */\n"use strict";\n'
+  }
 });
 
 function definition(type) {

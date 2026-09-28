@@ -7,8 +7,12 @@
 const { renderPage, commonData } = require("../services/view");
 const logger = require("../services/logger");
 
-function isApiRequest(req) { return req.path === "/api" || req.path.startsWith("/api/"); }
-function isAjaxPage(req) { return req.get("X-Requested-Page") === "ajax"; }
+function isApiRequest(req) {
+  return req.path === "/api" || req.path.startsWith("/api/");
+}
+function isAjaxPage(req) {
+  return req.get("X-Requested-Page") === "ajax";
+}
 
 module.exports = async (error, req, res, next) => {
   const log = req.log || logger;
@@ -17,6 +21,10 @@ module.exports = async (error, req, res, next) => {
 
   let key = error.i18nKey;
   let vars = error.vars || {};
+  if (error.type === "entity.too.large" || error.name === "PayloadTooLargeError") {
+    statusCode = 413;
+    key = "errors.payload_too_large";
+  }
   if (!key && error.name === "ValidationError") key = "errors.validation";
   if (!key && error.name === "CastError") key = "errors.invalid_id";
   if (!key && error.code === 11000) {
@@ -32,11 +40,15 @@ module.exports = async (error, req, res, next) => {
 
   const pageName = statusCode === 404 ? "404" : "500";
   try {
-    const data = commonData(req, {
-      title: req.t(statusCode === 404 ? "pages.error_404_title" : "pages.error_500_title"),
-      statusCode,
-      error: statusCode === 500 && process.env.NODE_ENV !== "production" ? error : null
-    }, statusCode === 404 ? "error/404" : "error/500");
+    const data = commonData(
+      req,
+      {
+        title: req.t(statusCode === 404 ? "pages.error_404_title" : "pages.error_500_title"),
+        statusCode,
+        error: statusCode === 500 && process.env.NODE_ENV !== "production" ? error : null
+      },
+      statusCode === 404 ? "error/404" : "error/500"
+    );
     const html = await renderPage(pageName, data);
     return res.status(statusCode).send(html);
   } catch (renderError) {

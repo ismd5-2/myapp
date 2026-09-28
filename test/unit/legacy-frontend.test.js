@@ -3,25 +3,34 @@ const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
 const root = path.resolve(__dirname, "../..");
-const read = p => fs.readFileSync(path.join(root,p),"utf8");
+const read = p => fs.readFileSync(path.join(root, p), "utf8");
 
 test("container.ejs is the active Metronic shell", () => {
   const layout = read("views/themes/default/container.ejs");
-  assert.match(layout,/id="kt_app_body"/);
-  assert.match(layout,/plugins\/global\/plugins\.bundle\.css/);
-  assert.match(layout,/include\('header\/content'\)/);
-  assert.match(layout,/systemData\.render_content/);
+  assert.match(layout, /id="kt_app_body"/);
+  assert.match(layout, /plugins\/global\/plugins\.bundle\.css/);
+  assert.match(layout, /include\('header\/content'\)/);
+  assert.match(layout, /systemData\.render_content/);
 });
 
 test("active legacy shell contains no banking or obsolete crypto references", () => {
-  const text=["views/themes/default/container.ejs","views/themes/default/header/navbar.ejs","public/js/scripts.js"].map(read).join("\n").toLowerCase();
-  for(const term of ["techcombank","vietcombank","mbbank","jsencrypt","crypto-js"]) assert.equal(text.includes(term),false,term);
+  const text = ["views/themes/default/container.ejs", "views/themes/default/header/navbar.ejs", "public/js/scripts.js"]
+    .map(read)
+    .join("\n")
+    .toLowerCase();
+  for (const term of ["techcombank", "vietcombank", "mbbank", "jsencrypt", "crypto-js"])
+    assert.equal(text.includes(term), false, term);
 });
 
-test("legacy UI asset bundles are shipped",()=>{
-  for(const p of ["public/plugins/global/plugins.bundle.css","public/plugins/global/plugins.bundle.js","public/css/style.bundle.css","public/css/custom.css"]) assert.equal(fs.existsSync(path.join(root,p)),true,p);
+test("legacy UI asset bundles are shipped", () => {
+  for (const p of [
+    "public/plugins/global/plugins.bundle.css",
+    "public/plugins/global/plugins.bundle.js",
+    "public/css/style.bundle.css",
+    "public/css/custom.css"
+  ])
+    assert.equal(fs.existsSync(path.join(root, p)), true, p);
 });
-
 
 test("legacy language control matches the backend GET compatibility route", () => {
   const script = read("public/js/scripts.js");
@@ -41,7 +50,6 @@ test("legacy 404 is a standalone document and error handler renders it directly"
   assert.doesNotMatch(handler, /renderPageFull/);
 });
 
-
 test("legacy language menu uses direct non-AJAX GET links", () => {
   const menu = read("views/themes/default/header/language.ejs");
   assert.match(menu, /href="\/change-language\?lang=vi"/);
@@ -52,14 +60,19 @@ test("legacy language menu uses direct non-AJAX GET links", () => {
 
 test("AJAX navigation falls back to full page for HTTP errors", () => {
   const script = read("public/js/scripts.js");
-  assert.match(script, /if \(!response\.ok\) \{ location\.href = url; return; \}/);
+  assert.match(script, /if \(!response\.ok\)\s*\{\s*location\.href = url;\s*return;\s*\}/);
 });
-
 
 test("auth pages bypass smooth AJAX navigation", () => {
   const script = read("public/js/scripts.js");
   assert.match(script, /fullPageRoutes/);
-  for (const route of ["/auth/login", "/auth/register", "/auth/forgot-password", "/auth/reset-password", "/auth/verify-email"]) {
+  for (const route of [
+    "/auth/login",
+    "/auth/register",
+    "/auth/forgot-password",
+    "/auth/reset-password",
+    "/auth/verify-email"
+  ]) {
     assert.match(script, new RegExp(route.replace("/", "\\/")));
   }
   assert.match(script, /<!doctype html/i);
@@ -75,7 +88,6 @@ test("legacy modal adapter calls typed fragment endpoint and shows Bootstrap mod
   assert.match(script, /modal\.show\(\)/);
   assert.match(script, /hidden\.bs\.modal/);
 });
-
 
 test("browser auth URLs match legacy frontend contract with compatibility redirects", () => {
   const pages = read("routers/pages.js");
@@ -106,12 +118,10 @@ test("production workflow executes latest deploy script without pre-resetting HE
   assert.doesNotMatch(workflow, /git reset --hard origin\/main/);
 });
 
-
 test("modal service exposes request data and generated id to legacy EJS", () => {
   const fragments = read("services/fragments.js");
   assert.match(fragments, /modalData: \{ \.\.\.\(req\.body \|\| \{\}\), id \}/);
 });
-
 
 test("AJAX page navigation hydrates fragment scripts and reinitializes Metronic", () => {
   const script = read("public/js/scripts.js");
@@ -123,7 +133,6 @@ test("AJAX page navigation hydrates fragment scripts and reinitializes Metronic"
   assert.match(script, /app:page-loaded/);
 });
 
-
 test("modal adapter remains available without homepage demo controls", () => {
   const script = read("public/js/scripts.js");
   const home = read("views/themes/default/home/content.ejs");
@@ -134,7 +143,6 @@ test("modal adapter remains available without homepage demo controls", () => {
   assert.match(script, /App\.loadModal\(type, action, data\)/);
   assert.match(script, /split\("\|"\)/);
 });
-
 
 test("profile no longer depends on removed legacy req/runtimeConfig globals", () => {
   const profile = read("views/themes/default/account/content.ejs");
@@ -163,7 +171,10 @@ test("legacy theme views contain no retired demo routes, brands, or sample ident
     }
   };
   walk(themeRoot);
-  const source = files.map(file => fs.readFileSync(file, "utf8")).join("\n").toLowerCase();
+  const source = files
+    .map(file => fs.readFileSync(file, "utf8"))
+    .join("\n")
+    .toLowerCase();
   for (const term of [
     "../../demo1/dist",
     "keenthemes.com",
@@ -184,5 +195,6 @@ test("legacy theme views contain no retired demo routes, brands, or sample ident
     "jsencrypt",
     "cryptojs",
     "/api/v1/"
-  ]) assert.equal(source.includes(term), false, term);
+  ])
+    assert.equal(source.includes(term), false, term);
 });

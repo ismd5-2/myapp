@@ -48,7 +48,9 @@ function init(server) {
         socket.data.sessionId = cookieValue(socket.handshake.headers.cookie, "session_id") || "";
         socket.data.userId = null;
         socket.data.role = "guest";
-        socket.data.ip = String(socket.handshake.headers["x-forwarded-for"] || socket.handshake.address || "").split(",")[0].trim();
+        socket.data.ip = String(socket.handshake.headers["x-forwarded-for"] || socket.handshake.address || "")
+          .split(",")[0]
+          .trim();
         socket.data.userAgent = String(socket.handshake.headers["user-agent"] || "");
 
         const token = socket.handshake.auth?.token || cookieValue(socket.handshake.headers.cookie, "auth_token");
@@ -56,7 +58,13 @@ function init(server) {
           try {
             const verified = await auth.verifySession(token);
             const user = await userService.getById(verified.userId);
-            if (user && user.active !== false && user.status !== "disabled" && user.status !== "banned" && user.permissions?.login !== false) {
+            if (
+              user &&
+              user.active !== false &&
+              user.status !== "disabled" &&
+              user.status !== "banned" &&
+              user.permissions?.login !== false
+            ) {
               socket.data.userId = String(verified.userId);
               socket.data.authSessionId = String(verified.sessionId);
               socket.data.role = user.role || "user";
@@ -119,7 +127,8 @@ function init(server) {
         if (!socket.data.userId) return;
         await userPresence.touch(socket, payload);
         io.to(adminChannel()).emit("admin:user-presence", {
-          userId: socket.data.userId, ...userPresence.snapshot(socket.data.userId)
+          userId: socket.data.userId,
+          ...userPresence.snapshot(socket.data.userId)
         });
       });
 
@@ -146,7 +155,8 @@ function init(server) {
         if (socket.data.userId) {
           await userPresence.disconnect(socket);
           io.to(adminChannel()).emit("admin:user-presence", {
-            userId: socket.data.userId, ...userPresence.snapshot(socket.data.userId)
+            userId: socket.data.userId,
+            ...userPresence.snapshot(socket.data.userId)
           });
         }
         if (!isAdmin && socket.data.visitorId && tracking.enabled()) {
@@ -211,8 +221,8 @@ function invalidateUserSessions(userId, keepSessionId = null) {
   userPresence.invalidate(userId);
   if (!io) return;
   for (const socket of io.sockets.sockets.values()) {
-    if (socket.data.userId !== String(userId) ||
-        (keepSessionId && socket.data.authSessionId === String(keepSessionId))) continue;
+    if (socket.data.userId !== String(userId) || (keepSessionId && socket.data.authSessionId === String(keepSessionId)))
+      continue;
     notifyReplaced(socket);
   }
 }
@@ -241,5 +251,7 @@ module.exports = {
   invalidateUserSessions,
   pusherTrigger,
   pusherAuth,
-  get io() { return io; }
+  get io() {
+    return io;
+  }
 };

@@ -81,13 +81,13 @@ async function load() {
   return configs;
 }
 
-async function refresh() { return load(); }
+async function refresh() {
+  return load();
+}
 
 function get(key, defaultValue = null) {
   if (!globalThis.configs || typeof globalThis.configs !== "object") return defaultValue;
-  return Object.prototype.hasOwnProperty.call(globalThis.configs, key)
-    ? globalThis.configs[key]
-    : defaultValue;
+  return Object.prototype.hasOwnProperty.call(globalThis.configs, key) ? globalThis.configs[key] : defaultValue;
 }
 
 /**
@@ -95,10 +95,7 @@ function get(key, defaultValue = null) {
  * kể cả khi một bản ghi nhạy cảm bị gắn nhầm public: true trong DB, nó vẫn không lọt ra ngoài.
  */
 async function getPublic() {
-  const items = await Config.find({ public: true })
-    .select("key value type description -_id")
-    .sort({ key: 1 })
-    .lean();
+  const items = await Config.find({ public: true }).select("key value type description -_id").sort({ key: 1 }).lean();
   return items.filter(item => !isSensitiveKey(item.key));
 }
 
@@ -138,13 +135,15 @@ async function setMany(entries = []) {
     });
   }
   if (!normalized.length) return [];
-  await Config.bulkWrite(normalized.map(item => ({
-    updateOne: {
-      filter: { key: item.key },
-      update: { $set: { value: item.value, type: item.type, description: item.description, public: item.public } },
-      upsert: true
-    }
-  })));
+  await Config.bulkWrite(
+    normalized.map(item => ({
+      updateOne: {
+        filter: { key: item.key },
+        update: { $set: { value: item.value, type: item.type, description: item.description, public: item.public } },
+        upsert: true
+      }
+    }))
+  );
   await refresh();
   return Config.find({ key: { $in: normalized.map(item => item.key) } }).lean();
 }

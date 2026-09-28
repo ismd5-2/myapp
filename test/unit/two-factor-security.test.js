@@ -50,7 +50,6 @@ test("settings and login expose the complete 2FA browser flow", () => {
   assert.match(scripts, /auth_2fa_challenge/);
 });
 
-
 test("auth session JWTs include a unique jti to prevent duplicate session hashes", () => {
   const auth = read("services/auth.js");
   assert.match(auth, /jti:\s*crypto\.randomUUID\(\)/);

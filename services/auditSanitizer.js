@@ -10,7 +10,8 @@ function sanitize(value, depth = 0) {
   if (Array.isArray(value)) return value.slice(0, 100).map(item => sanitize(item, depth + 1));
   if (typeof value === "object") {
     const output = {};
-    for (const [key, child] of Object.entries(value).slice(0, 100)) output[key] = SENSITIVE.test(key) ? REDACTED : sanitize(child, depth + 1);
+    for (const [key, child] of Object.entries(value).slice(0, 100))
+      output[key] = SENSITIVE.test(key) ? REDACTED : sanitize(child, depth + 1);
     return output;
   }
   if (typeof value === "string") return value.length > 2000 ? `${value.slice(0, 2000)}…` : value;
@@ -18,7 +19,9 @@ function sanitize(value, depth = 0) {
 }
 
 function normalizeIp(value) {
-  const ip = String(value || "").split(",")[0].trim();
+  const ip = String(value || "")
+    .split(",")[0]
+    .trim();
   return ip.startsWith("::ffff:") ? ip.slice(7) : ip;
 }
 
