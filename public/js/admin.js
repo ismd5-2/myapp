@@ -542,15 +542,18 @@
         const info = node("div", "", "row g-4 mb-7");
         const detail = (caption, value) => {
           const col = node("div", "", "col-md-6");
-          col.append(node("div", caption, "text-muted fs-8 text-uppercase"),
-            node("div", value || "—", "fw-semibold text-break"));
+          const result = node("div", value || "—", "fw-semibold text-break");
+          col.append(node("div", caption, "text-muted fs-8 text-uppercase"), result);
           info.append(col);
+          return result;
         };
         const presence = activity.presence || {};
-        detail(vi ? "Trạng thái" : "Status", presence.online ? "Online" :
+        const stateNode = detail(vi ? "Trạng thái" : "Status", presence.online ? "Online" :
           "Offline" + (activity.lastSeenAt ? " · " + durationText(Date.now() - new Date(activity.lastSeenAt)) : ""));
-        detail(vi ? "URL hiện tại / cuối cùng" : "Current / last URL",
+        const pathNode = detail(vi ? "URL hiện tại / cuối cùng" : "Current / last URL",
           presence.online ? presence.path : activity.lastPath);
+        stateNode.dataset.presenceStateUserId = user._id;
+        pathNode.dataset.presencePathUserId = user._id;
         detail(vi ? "Đăng nhập lần cuối" : "Last login", formatted(activity.lastLoginAt));
         detail(vi ? "IP đăng nhập" : "Login IP", activity.lastLoginIp);
         detail(vi ? "Trình duyệt" : "Browser", (activity.browser?.name || "") + " " + (activity.browser?.version || ""));
@@ -1937,6 +1940,12 @@
         if (badge.dataset.presenceUserId !== event.userId) continue;
         badge.textContent = event.online ? "Online" : "Offline";
         badge.className = "badge badge-light-" + (event.online ? "success" : "secondary");
+      }
+      const state = panel.querySelector("[data-presence-state-user-id]");
+      if (state?.dataset.presenceStateUserId === event.userId) {
+        state.textContent = event.online ? "Online" : "Offline" + (event.lastSeenAt ? " · " + durationText(Date.now() - new Date(event.lastSeenAt)) : "");
+        const path = panel.querySelector("[data-presence-path-user-id]");
+        if (path) path.textContent = event.path || path.textContent;
       }
     });
     const views = { analytics: analyticsDashboard, users, site, configs, cron, backups, audit, logs: systemLogs };
