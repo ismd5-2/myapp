@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 const Visit = require("../models/Visit");
 const writer = require("../services/analyticsWriter");
+const tracking = require("../services/analyticsToggle");
 const Visitor = require("../models/Visitor");
 const Session = require("../models/Session");
 const { getVisitorId, getSessionId } = require("./analyticsIds");
@@ -48,6 +49,7 @@ function isBot(userAgent) {
 }
 
 function shouldTrack(req) {
+  if (!tracking.enabled()) return false;
   if (req.method !== "GET") return false;
   if (req.user?.role === "admin") return false;
   const path = String(req.path || "/");
@@ -85,8 +87,10 @@ module.exports = (req, res, next) => {
     req.analytics = { visitorId, sessionId, visitId: String(visitId) };
     res.set("X-Analytics-Visit-Id", String(visitId));
     res.once("finish", () => {
+      if (!tracking.enabled()) return;
       const statusCode = res.statusCode;
       writer.enqueue(async () => {
+        if (!tracking.enabled()) return;
         await Promise.all([
           Visitor.findOneAndUpdate(
             { visitorId },
