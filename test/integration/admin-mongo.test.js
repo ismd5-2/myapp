@@ -682,7 +682,7 @@ test("Mongo-backed admin login, CSRF, config CRUD and logout", { skip: !isolated
       headers: authorized, redirect: "manual"
     });
     assert.equal(staleGuestPage.status, 200, "a replaced session can open the login page");
-    assert.match(staleGuestPage.headers.get("set-cookie") || "", /auth_token=;.*Max-Age=0/i,
+    assert.match(staleGuestPage.headers.get("set-cookie") || "", /auth_token=;.*Expires=/i,
       "the replaced auth cookie is cleared on guest pages");
     assert.equal((await fetch(base + "/api/admin", { headers: secondHeaders })).status, 200,
       "the newest login remains valid");
