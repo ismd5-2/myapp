@@ -23,7 +23,7 @@ const cronJobSchema = new mongoose.Schema({
     body: { type: String, default: "" },
     timeoutSeconds: { type: Number, min: 1, max: 30, default: 10 },
     redirectSuccess: { type: Boolean, default: false },
-    saveResponse: { type: Boolean, default: false }
+    saveResponse: { type: Boolean, default: true }
   },
   lastRunAt: { type: Date, default: null },
   nextRunAt: { type: Date, default: null, index: true },
