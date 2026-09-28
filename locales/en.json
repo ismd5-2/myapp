@@ -82,7 +82,8 @@
     "page_not_found": "Page not found",
     "invalid_id": "Invalid ID",
     "invalid_base32": "Invalid Base32 secret",
-    "rate_limited": "Too many incorrect requests. Please try again in {{wait}}."
+    "rate_limited": "Too many incorrect requests. Please try again in {{wait}}.",
+    "payload_too_large": "The uploaded data is too large, please choose a smaller file"
   },
   "auth": {
     "required_register_fields": "Name or username, email and password are required",

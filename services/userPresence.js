@@ -23,8 +23,16 @@ function active(userId) {
 }
 function snapshot(userId) {
   const entry = active(userId);
-  return entry ? { online: true, path: entry.path, lastSeenAt: new Date(entry.seenAt),
-    client: entry.client, ip: entry.ip, userAgent: entry.userAgent } : { online: false };
+  return entry
+    ? {
+        online: true,
+        path: entry.path,
+        lastSeenAt: new Date(entry.seenAt),
+        client: entry.client,
+        ip: entry.ip,
+        userAgent: entry.userAgent
+      }
+    : { online: false };
 }
 async function touch(socket, payload = {}) {
   const userId = socket.data.userId;
@@ -43,10 +51,19 @@ async function touch(socket, payload = {}) {
   if (now - entry.lastWrite < 15_000) return;
   entry.lastWrite = now;
   try {
-    await User.updateOne({ _id: userId }, { $set: {
-      lastSeenAt: new Date(now), lastPath: entry.path, lastClient: entry.client
-    } });
-  } catch (error) { logger.warn("presence.save_failed", { error }); }
+    await User.updateOne(
+      { _id: userId },
+      {
+        $set: {
+          lastSeenAt: new Date(now),
+          lastPath: entry.path,
+          lastClient: entry.client
+        }
+      }
+    );
+  } catch (error) {
+    logger.warn("presence.save_failed", { error });
+  }
 }
 async function disconnect(socket) {
   const key = String(socket.data.userId || "");
@@ -56,10 +73,21 @@ async function disconnect(socket) {
   if (entry.sockets.size) return;
   live.delete(key);
   try {
-    await User.updateOne({ _id: key }, { $set: {
-      lastSeenAt: new Date(), lastPath: entry.path, lastClient: entry.client
-    } });
-  } catch (error) { logger.warn("presence.disconnect_failed", { error }); }
+    await User.updateOne(
+      { _id: key },
+      {
+        $set: {
+          lastSeenAt: new Date(),
+          lastPath: entry.path,
+          lastClient: entry.client
+        }
+      }
+    );
+  } catch (error) {
+    logger.warn("presence.disconnect_failed", { error });
+  }
 }
-function invalidate(userId) { live.delete(String(userId)); }
+function invalidate(userId) {
+  live.delete(String(userId));
+}
 module.exports = { touch, disconnect, snapshot, invalidate };

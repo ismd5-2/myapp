@@ -35,10 +35,7 @@ async function section(req, type, action) {
   const { definition, data } = await resolveDefinition(sections, type, action, req);
   return {
     id: view.fragmentId("section"),
-    html: await view.renderSection(
-      definition.view,
-      view.commonData(req, { ...data, sectionData: req.body || {} })
-    )
+    html: await view.renderSection(definition.view, view.commonData(req, { ...data, sectionData: req.body || {} }))
   };
 }
 

@@ -26,10 +26,7 @@ function decrypt(payload) {
   if (parts.length !== 4 || parts[0] !== "v1") throw new Error("Invalid encrypted secret");
   const decipher = crypto.createDecipheriv("aes-256-gcm", key(), Buffer.from(parts[1], "base64url"));
   decipher.setAuthTag(Buffer.from(parts[2], "base64url"));
-  return Buffer.concat([
-    decipher.update(Buffer.from(parts[3], "base64url")),
-    decipher.final()
-  ]).toString("utf8");
+  return Buffer.concat([decipher.update(Buffer.from(parts[3], "base64url")), decipher.final()]).toString("utf8");
 }
 
 module.exports = { encrypt, decrypt };

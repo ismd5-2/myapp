@@ -26,7 +26,9 @@ function setup(app) {
   app.use(analytics);
 }
 
-function errors(app) { app.use(errorHandler); }
+function errors(app) {
+  app.use(errorHandler);
+}
 
 module.exports = setup;
 module.exports.auth = auth;

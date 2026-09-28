@@ -22,7 +22,9 @@ router.put("/tracking", async (req, res, next) => {
     const enabled = await tracking.setEnabled(req.body.enabled);
     await audit.record(req, { action: "analytics.tracking", resource: "analytics", metadata: { enabled } });
     return res.apiSuccess({ enabled });
-  } catch (error) { next(error); }
+  } catch (error) {
+    next(error);
+  }
 });
 
 function days(req, fallback = 7) {

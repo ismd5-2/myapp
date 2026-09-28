@@ -5,10 +5,12 @@ const createApp = require("../../app");
 test("HTTP health, auth page, admin guard and CSRF flows", async t => {
   const previous = globalThis.configs;
   globalThis.configs = Object.freeze({ setup_completed: true });
-  t.after(() => { globalThis.configs = previous; });
+  t.after(() => {
+    globalThis.configs = previous;
+  });
 
   const server = createApp().listen(0, "127.0.0.1");
-  t.after(() => new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve())));
+  t.after(() => new Promise((resolve, reject) => server.close(error => (error ? reject(error) : resolve()))));
   await new Promise(resolve => server.once("listening", resolve));
   const base = "http://127.0.0.1:" + server.address().port;
 
@@ -31,7 +33,8 @@ test("HTTP health, auth page, admin guard and CSRF flows", async t => {
   assert.match(admin.headers.get("location"), /^\/auth\/login\?redirect=/);
 
   const rejected = await fetch(base + "/api/auth/password/forgot", {
-    method: "POST", headers: { "content-type": "application/json" },
+    method: "POST",
+    headers: { "content-type": "application/json" },
     body: JSON.stringify({ identifier: "someone" })
   });
   assert.equal(rejected.status, 403);

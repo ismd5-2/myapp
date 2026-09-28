@@ -10,7 +10,9 @@ function getConfig(key, fallback = null) {
   return Object.prototype.hasOwnProperty.call(configs, key) ? configs[key] : fallback;
 }
 
-function enabled() { return getConfig("maintenance", false) === true; }
+function enabled() {
+  return getConfig("maintenance", false) === true;
+}
 
 function retryAfter() {
   const value = Number(getConfig("maintenance_retry_after", 300));
@@ -23,9 +25,18 @@ function requestPath(req) {
 
 function adminEntryRequested(req) {
   const path = requestPath(req);
-  return req.method === "GET" &&
-    ["/login", "/auth/login", "/forgot-password", "/auth/forgot-password", "/reset-password", "/auth/reset-password"].includes(path) &&
-    String(req.query?.admin || "") === "1";
+  return (
+    req.method === "GET" &&
+    [
+      "/login",
+      "/auth/login",
+      "/forgot-password",
+      "/auth/forgot-password",
+      "/reset-password",
+      "/auth/reset-password"
+    ].includes(path) &&
+    String(req.query?.admin || "") === "1"
+  );
 }
 
 function hasAdminLane(req) {
@@ -35,9 +46,12 @@ function hasAdminLane(req) {
 function isAdminAuthPath(req) {
   const path = requestPath(req);
   return [
-    "/login", "/auth/login",
-    "/forgot-password", "/auth/forgot-password",
-    "/reset-password", "/auth/reset-password",
+    "/login",
+    "/auth/login",
+    "/forgot-password",
+    "/auth/forgot-password",
+    "/reset-password",
+    "/auth/reset-password",
     "/change-language",
     "/api/system/csrf-token",
     "/api/auth/login",

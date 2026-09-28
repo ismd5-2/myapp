@@ -24,7 +24,9 @@ function base32Encode(buffer) {
 }
 
 function base32Decode(input) {
-  const clean = String(input || "").toUpperCase().replace(/[\s=-]/g, "");
+  const clean = String(input || "")
+    .toUpperCase()
+    .replace(/[\s=-]/g, "");
   if (!clean || /[^A-Z2-7]/.test(clean)) throw new AppError(400, "errors.invalid_base32");
 
   let value = 0;
@@ -57,7 +59,7 @@ function hotp(secret, counter, { digits = 6, algorithm = "sha1" } = {}) {
     ((digest[offset + 1] & 0xff) << 16) |
     ((digest[offset + 2] & 0xff) << 8) |
     (digest[offset + 3] & 0xff);
-  return String(binary % (10 ** digits)).padStart(digits, "0");
+  return String(binary % 10 ** digits).padStart(digits, "0");
 }
 
 function totpAt(secret, timestampMs, { period = 30, digits = 6, algorithm = "sha1" } = {}) {
@@ -65,17 +67,22 @@ function totpAt(secret, timestampMs, { period = 30, digits = 6, algorithm = "sha
   return hotp(secret, counter, { digits, algorithm });
 }
 
-function verify(secret, token, window = 1) {
+function verifyWithCounter(secret, token, window = 1, nowMs = Date.now()) {
   const value = String(token || "").replace(/\s/g, "");
-  if (!/^\d{6}$/.test(value)) return false;
-  const now = Date.now();
+  if (!/^\d{6}$/.test(value)) return { valid: false, counter: null };
   for (let offset = -window; offset <= window; offset += 1) {
-    const expected = totpAt(secret, now + offset * 30_000);
+    const timestamp = nowMs + offset * 30_000;
+    const expected = totpAt(secret, timestamp);
     const a = Buffer.from(expected);
     const b = Buffer.from(value);
-    if (a.length === b.length && crypto.timingSafeEqual(a, b)) return true;
+    if (a.length === b.length && crypto.timingSafeEqual(a, b))
+      return { valid: true, counter: Math.floor(timestamp / 30_000) };
   }
-  return false;
+  return { valid: false, counter: null };
+}
+
+function verify(secret, token, window = 1) {
+  return verifyWithCounter(secret, token, window).valid;
 }
 
 function keyUri({ secret, account, issuer = "Application" }) {
@@ -83,4 +90,4 @@ function keyUri({ secret, account, issuer = "Application" }) {
   return `otpauth://totp/${encodeURIComponent(label)}?secret=${encodeURIComponent(secret)}&issuer=${encodeURIComponent(issuer)}&algorithm=SHA1&digits=6&period=30`;
 }
 
-module.exports = { base32Encode, base32Decode, generateSecret, hotp, totpAt, verify, keyUri };
+module.exports = { base32Encode, base32Decode, generateSecret, hotp, totpAt, verify, verifyWithCounter, keyUri };

@@ -11,9 +11,7 @@ const cache = new Map();
 function createSafeUser(user) {
   if (!user) return null;
 
-  const source = typeof user.toObject === "function"
-    ? user.toObject()
-    : user;
+  const source = typeof user.toObject === "function" ? user.toObject() : user;
 
   // Bản sao sâu để không chạm vào document gốc của Mongoose khi xoá field nhạy cảm.
   const settings = source.settings ? JSON.parse(JSON.stringify(source.settings)) : {};
@@ -25,6 +23,7 @@ function createSafeUser(user) {
     delete settings.f2a.secret;
     delete settings.f2a.pendingSecret;
     delete settings.f2a.recoveryCodeHashes;
+    delete settings.f2a.lastUsedCounter;
   }
 
   return {
@@ -46,10 +45,7 @@ function createSafeUser(user) {
 }
 
 function isValid(entry) {
-  return Boolean(
-    entry &&
-    Date.now() - entry.cachedAt < CACHE_TTL
-  );
+  return Boolean(entry && Date.now() - entry.cachedAt < CACHE_TTL);
 }
 
 function removeOldest() {
@@ -100,9 +96,7 @@ async function getById(userId) {
   if (cached) cache.delete(key);
 
   const user = await User.findById(userId)
-    .select(
-      "_id name username email avatar role status active permissions settings emailVerification"
-    )
+    .select("_id name username email avatar role status active permissions settings emailVerification")
     .lean();
 
   if (!user) return null;

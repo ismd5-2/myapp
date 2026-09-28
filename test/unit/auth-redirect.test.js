@@ -14,9 +14,20 @@ const redirect = value => context.safeAuthRedirect(value);
 
 test("login and 2FA redirects accept only local absolute paths", () => {
   assert.equal(redirect("/settings?tab=security#codes"), "/settings?tab=security#codes");
-  for (const value of ["//evil.example", "/\\evil.example", "https://evil.example", "javascript:alert(1)", "/\nevil", "", null]) {
+  for (const value of [
+    "//evil.example",
+    "/\\evil.example",
+    "https://evil.example",
+    "javascript:alert(1)",
+    "/\nevil",
+    "",
+    null
+  ]) {
     assert.equal(redirect(value), "/", String(value));
   }
   assert.match(source, /location\.href = safeAuthRedirect\(sessionStorage\.getItem\("auth_2fa_redirect"\)\)/);
-  assert.match(source, /location\.href = safeAuthRedirect\(new URLSearchParams\(location\.search\)\.get\("redirect"\)\)/);
+  assert.match(
+    source,
+    /location\.href = safeAuthRedirect\(new URLSearchParams\(location\.search\)\.get\("redirect"\)\)/
+  );
 });

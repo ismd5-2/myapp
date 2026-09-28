@@ -38,7 +38,12 @@ test("analytics client metadata is bounded and normalized", () => {
 test("presence counts unique visitors and removes disconnected sockets", () => {
   analytics.connectPresence({ socketId: "socket-1", visitorId: "visitor-1", ip: "127.0.0.1" });
   analytics.connectPresence({ socketId: "socket-2", visitorId: "visitor-1", ip: "127.0.0.1" });
-  analytics.touchPresence({ socketId: "socket-1", visitorId: "visitor-1", path: "/profile", client: { platform: "Android" } });
+  analytics.touchPresence({
+    socketId: "socket-1",
+    visitorId: "visitor-1",
+    path: "/profile",
+    client: { platform: "Android" }
+  });
   let snapshot = analytics.onlineSnapshot();
   assert.equal(snapshot.visitors, 1);
   assert.equal(snapshot.connections, 2);
@@ -64,7 +69,6 @@ test("Socket.IO and browser runtime wire realtime analytics without exposing adm
   assert.match(admin, /addEventListener\("analytics:online"/);
   assert.match(admin, /URL được truy cập nhiều nhất|Top pages/);
 });
-
 
 test("admin visitor list groups identities by IP and keeps grouped history available", () => {
   const service = read("services/analytics.js");

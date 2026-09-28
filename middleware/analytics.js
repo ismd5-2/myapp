@@ -53,7 +53,13 @@ function shouldTrack(req) {
   if (req.method !== "GET") return false;
   if (req.user?.role === "admin") return false;
   const path = String(req.path || "/");
-  if (path.startsWith("/api/") || path.startsWith("/admin") || path.startsWith("/setup") || path.startsWith("/socket.io")) return false;
+  if (
+    path.startsWith("/api/") ||
+    path.startsWith("/admin") ||
+    path.startsWith("/setup") ||
+    path.startsWith("/socket.io")
+  )
+    return false;
   return true;
 }
 
@@ -96,10 +102,18 @@ module.exports = (req, res, next) => {
             { visitorId },
             {
               $set: {
-                userId, ip, userAgent,
-                browser: browser.name, browserVersion: browser.version,
-                os: os.name, osVersion: os.version,
-                device, isBot: bot, language, lastPath: path, lastSeen: now
+                userId,
+                ip,
+                userAgent,
+                browser: browser.name,
+                browserVersion: browser.version,
+                os: os.name,
+                osVersion: os.version,
+                device,
+                isBot: bot,
+                language,
+                lastPath: path,
+                lastSeen: now
               },
               $setOnInsert: { firstSeen: now }
             },
@@ -109,22 +123,39 @@ module.exports = (req, res, next) => {
             { sessionId },
             {
               $set: {
-                visitorId, userId, ip, userAgent,
-                currentPath: path, lastActivity: now
+                visitorId,
+                userId,
+                ip,
+                userAgent,
+                currentPath: path,
+                lastActivity: now
               },
               $setOnInsert: { startedAt: now }
             },
             { upsert: true }
           ),
           Visit.create({
-            _id: visitId, visitorId, sessionId, userId, ip,
-            host, protocol, referer,
-            path, method: req.method, userAgent,
-            browser: browser.name, browserVersion: browser.version,
-            os: os.name, osVersion: os.version,
-            device, isBot: bot, language,
+            _id: visitId,
+            visitorId,
+            sessionId,
+            userId,
+            ip,
+            host,
+            protocol,
+            referer,
+            path,
+            method: req.method,
+            userAgent,
+            browser: browser.name,
+            browserVersion: browser.version,
+            os: os.name,
+            osVersion: os.version,
+            device,
+            isBot: bot,
+            language,
             headers,
-            lastActivityAt: now, statusCode
+            lastActivityAt: now,
+            statusCode
           })
         ]);
       });

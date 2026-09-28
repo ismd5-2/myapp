@@ -4,25 +4,52 @@
  *   - Pusher auth cho kênh realtime riêng của từng người dùng.
  *   - TMProxy (chỉ admin).
  */
-const express=require("express");
-const middleware=require("../middleware");
-const telegram=require("../services/telegram");
-const tmproxy=require("../services/tmproxy");
-const config=require("../services/config");
-const realtime=require("../services/realtime");
-const router=express.Router();
-router.post("/telegram/webhook/:secret", async(req,res,next)=>{ try { const expected=String(config.get("telegram_webhook_secret",process.env.TELEGRAM_WEBHOOK_SECRET)||""); if(!expected || req.params.secret!==expected) return res.apiError(404,"errors.not_found"); await telegram.handleUpdate(req.body, config.get("telegram_language","vi")); return res.apiSuccess(); } catch(e){ next(e); } });
+const express = require("express");
+const middleware = require("../middleware");
+const telegram = require("../services/telegram");
+const tmproxy = require("../services/tmproxy");
+const config = require("../services/config");
+const realtime = require("../services/realtime");
+const router = express.Router();
+router.post("/telegram/webhook/:secret", async (req, res, next) => {
+  try {
+    const expected = String(config.get("telegram_webhook_secret", process.env.TELEGRAM_WEBHOOK_SECRET) || "");
+    if (!expected || req.params.secret !== expected) return res.apiError(404, "errors.not_found");
+    await telegram.handleUpdate(req.body, config.get("telegram_language", "vi"));
+    return res.apiSuccess();
+  } catch (e) {
+    next(e);
+  }
+});
 
-router.post("/pusher/auth",middleware.auth,(req,res)=>{
-  const channel=String(req.body?.channel_name||"");
-  const socketId=String(req.body?.socket_id||"");
-  const expected=realtime.userChannel(req.user._id);
-  if(channel!==expected || !/^\d+\.\d+$/.test(socketId)) return res.apiError(403,"errors.forbidden");
-  const payload=realtime.pusherAuth(socketId,channel);
-  if(!payload) return res.apiError(503,"realtime.not_configured");
+router.post("/pusher/auth", middleware.auth, (req, res) => {
+  const channel = String(req.body?.channel_name || "");
+  const socketId = String(req.body?.socket_id || "");
+  const expected = realtime.userChannel(req.user._id);
+  if (channel !== expected || !/^\d+\.\d+$/.test(socketId)) return res.apiError(403, "errors.forbidden");
+  const payload = realtime.pusherAuth(socketId, channel);
+  if (!payload) return res.apiError(503, "realtime.not_configured");
   return res.json(payload);
 });
-router.get("/tmproxy/current",middleware.auth,middleware.admin,async(req,res,next)=>{try{return res.apiSuccess(await tmproxy.getCurrentProxy());}catch(e){next(e);}});
-router.post("/tmproxy/new",middleware.auth,middleware.admin,async(req,res,next)=>{try{return res.apiSuccess(await tmproxy.getNewProxy(req.body?.location||"random"));}catch(e){next(e);}});
-router.post("/tmproxy/test",middleware.auth,middleware.admin,async(req,res,next)=>{try{return res.apiSuccess(await tmproxy.testProxy(req.body?.proxy));}catch(e){next(e);}});
-module.exports=router;
+router.get("/tmproxy/current", middleware.auth, middleware.admin, async (req, res, next) => {
+  try {
+    return res.apiSuccess(await tmproxy.getCurrentProxy());
+  } catch (e) {
+    next(e);
+  }
+});
+router.post("/tmproxy/new", middleware.auth, middleware.admin, async (req, res, next) => {
+  try {
+    return res.apiSuccess(await tmproxy.getNewProxy(req.body?.location || "random"));
+  } catch (e) {
+    next(e);
+  }
+});
+router.post("/tmproxy/test", middleware.auth, middleware.admin, async (req, res, next) => {
+  try {
+    return res.apiSuccess(await tmproxy.testProxy(req.body?.proxy));
+  } catch (e) {
+    next(e);
+  }
+});
+module.exports = router;

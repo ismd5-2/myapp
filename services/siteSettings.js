@@ -14,12 +14,16 @@ function value(key, fallback) {
 }
 
 function normalizeTheme(input) {
-  const theme = String(input || "").trim().toLowerCase();
+  const theme = String(input || "")
+    .trim()
+    .toLowerCase();
   return THEMES.includes(theme) ? theme : "system";
 }
 
 function normalizeLanguage(input) {
-  const lang = String(input || "").trim().toLowerCase();
+  const lang = String(input || "")
+    .trim()
+    .toLowerCase();
   return LANGUAGES.includes(lang) ? lang : "vi";
 }
 
@@ -53,9 +57,8 @@ async function update(input = {}) {
   const language = normalizeLanguage(input.language ?? current.language);
   const maintenance = input.maintenance === undefined ? current.maintenance : input.maintenance === true;
 
-  const announcementEnabled = input.announcementEnabled === undefined
-    ? current.announcement.enabled
-    : input.announcementEnabled === true;
+  const announcementEnabled =
+    input.announcementEnabled === undefined ? current.announcement.enabled : input.announcementEnabled === true;
   const announcementTitle = String(input.announcementTitle ?? current.announcement.title).trim();
   const announcementContent = String(input.announcementContent ?? current.announcement.content).trim();
   if (announcementTitle.length > 160 || announcementContent.length > 5000) {
@@ -75,19 +78,55 @@ async function update(input = {}) {
     { key: "site_theme", value: theme, type: "string", description: "Default site theme" },
     { key: "site_language", value: language, type: "string", description: "Default site language" },
     { key: "maintenance", value: maintenance, type: "boolean", description: "Maintenance mode" },
-    { key: "site_announcement_enabled", value: announcementEnabled, type: "boolean", description: "Visitor announcement enabled", public: true },
-    { key: "site_announcement_title", value: announcementTitle, type: "string", description: "Visitor announcement title", public: true },
-    { key: "site_announcement_content", value: announcementContent, type: "string", description: "Visitor announcement content", public: true },
-    { key: "site_announcement_version", value: announcementVersion, type: "number", description: "Visitor announcement version", public: true }
+    {
+      key: "site_announcement_enabled",
+      value: announcementEnabled,
+      type: "boolean",
+      description: "Visitor announcement enabled",
+      public: true
+    },
+    {
+      key: "site_announcement_title",
+      value: announcementTitle,
+      type: "string",
+      description: "Visitor announcement title",
+      public: true
+    },
+    {
+      key: "site_announcement_content",
+      value: announcementContent,
+      type: "string",
+      description: "Visitor announcement content",
+      public: true
+    },
+    {
+      key: "site_announcement_version",
+      value: announcementVersion,
+      type: "number",
+      description: "Visitor announcement version",
+      public: true
+    }
   ]);
 
   return get();
 }
 
 function imageExtension(buffer, mime) {
-  if (mime === "image/jpeg" && buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return "jpg";
-  if (mime === "image/png" && buffer.length >= 8 && buffer.subarray(0, 8).equals(Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]))) return "png";
-  if (mime === "image/webp" && buffer.length >= 12 && buffer.subarray(0, 4).toString("ascii") === "RIFF" && buffer.subarray(8, 12).toString("ascii") === "WEBP") return "webp";
+  if (mime === "image/jpeg" && buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff)
+    return "jpg";
+  if (
+    mime === "image/png" &&
+    buffer.length >= 8 &&
+    buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+  )
+    return "png";
+  if (
+    mime === "image/webp" &&
+    buffer.length >= 12 &&
+    buffer.subarray(0, 4).toString("ascii") === "RIFF" &&
+    buffer.subarray(8, 12).toString("ascii") === "WEBP"
+  )
+    return "webp";
   return null;
 }
 

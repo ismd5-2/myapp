@@ -59,7 +59,10 @@ async function shutdown(signal) {
 process.on("SIGTERM", () => shutdown("SIGTERM"));
 process.on("SIGINT", () => shutdown("SIGINT"));
 process.on("unhandledRejection", error => logger.error("process.unhandled_rejection", { error, alert: true }));
-process.on("uncaughtException", error => { logger.error("process.uncaught_exception", { error, alert: true }); shutdown("uncaughtException"); });
+process.on("uncaughtException", error => {
+  logger.error("process.uncaught_exception", { error, alert: true });
+  shutdown("uncaughtException");
+});
 
 if (require.main === module) {
   bootstrap().catch(error => {

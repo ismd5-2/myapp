@@ -12,8 +12,8 @@ module.exports = (req, res, next) => {
   if (policy.bypass(req)) return next();
 
   res.set("Retry-After", String(policy.retryAfter()));
-  const wantsPage = req.method === "GET" &&
-    (req.accepts(["html", "json"]) === "html" || req.get("X-Requested-Page") === "ajax");
+  const wantsPage =
+    req.method === "GET" && (req.accepts(["html", "json"]) === "html" || req.get("X-Requested-Page") === "ajax");
 
   if (wantsPage) {
     const { commonData, renderPageFull } = require("../services/view");

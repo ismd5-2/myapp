@@ -10,7 +10,10 @@ const health = require("../services/health");
 const router = express.Router();
 
 router.get("/health", (req, res) => res.status(200).json(health.live()));
-router.get("/ready", (req, res) => { const data = health.ready(); return res.status(data.ready ? 200 : 503).json(data); });
+router.get("/ready", (req, res) => {
+  const data = health.ready();
+  return res.status(data.ready ? 200 : 503).json(data);
+});
 
 router.get("/csrf-token", (req, res) => {
   return res.apiSuccess({ csrfToken: req.csrfToken() });

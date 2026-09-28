@@ -47,17 +47,11 @@ const authSessionSchema = new mongoose.Schema(
 );
 
 // MongoDB tự xoá phiên hết hạn.
-authSessionSchema.index(
-  { expiresAt: 1 },
-  { expireAfterSeconds: 0 }
-);
+authSessionSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 authSessionSchema.index({
   user: 1,
   revokedAt: 1
 });
 
-module.exports = mongoose.model(
-  "AuthSession",
-  authSessionSchema
-);
+module.exports = mongoose.model("AuthSession", authSessionSchema);

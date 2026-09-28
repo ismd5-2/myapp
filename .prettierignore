@@ -1,0 +1,12 @@
+node_modules
+package-lock.json
+backups
+coverage
+docs/RELEASE_MANIFEST.json
+public/default
+public/plugins
+public/css/style.bundle.css
+public/css/style.bundle.rtl.css
+public/js/scripts.bundle.js
+public/js/widgets.bundle.js
+public/custom

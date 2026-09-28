@@ -9,7 +9,11 @@ test("backup id rejects traversal and accepts generated ids", () => {
 
 test("only v2 EJSON manifests are restorable", () => {
   assert.equal(validateManifest({ database: "q", collections: [] }).restorable, false);
-  const result = validateManifest({ formatVersion: FORMAT_VERSION, encoding: "mongodb-ejson", collections: [{ name: "users", documents: 2 }] });
+  const result = validateManifest({
+    formatVersion: FORMAT_VERSION,
+    encoding: "mongodb-ejson",
+    collections: [{ name: "users", documents: 2 }]
+  });
   assert.equal(result.restorable, true);
 });
 

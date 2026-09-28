@@ -5,7 +5,8 @@
 (() => {
   if (!window.isSecureContext) return;
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" })
+    navigator.serviceWorker
+      .register("/sw.js", { scope: "/", updateViaCache: "none" })
       .catch(error => console.warn("PWA registration failed", error));
   }
 
@@ -13,7 +14,10 @@
   if (!button) return;
   let installPrompt;
   const standalone = window.matchMedia("(display-mode: standalone)");
-  const hide = () => { button.hidden = true; installPrompt = undefined; };
+  const hide = () => {
+    button.hidden = true;
+    installPrompt = undefined;
+  };
   window.addEventListener("beforeinstallprompt", event => {
     if (standalone.matches || navigator.standalone) return;
     event.preventDefault();
@@ -21,7 +25,9 @@
     button.hidden = false;
   });
   window.addEventListener("appinstalled", hide);
-  standalone.addEventListener("change", event => { if (event.matches) hide(); });
+  standalone.addEventListener("change", event => {
+    if (event.matches) hide();
+  });
   button.addEventListener("click", async () => {
     if (!installPrompt) return;
     const prompt = installPrompt;

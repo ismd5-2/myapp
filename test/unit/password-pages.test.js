@@ -6,36 +6,37 @@ const ejs = require("ejs");
 
 const root = path.resolve(__dirname, "../..");
 const file = path.join(root, "views/themes/default/auth/password-reset.ejs");
-const render = (mode, token = "") => ejs.renderFile(file, {
-  lang: "vi",
-  mode,
-  token,
-  csrfToken: "csrf-value",
-  t: key => key,
-  i18n: { language: "vi" },
-  systemData: {
-    dynamicConfig: {
-      site_name: "QuangIT",
-      site_description: "Site",
-      site_logo: "/logo.svg",
-      site_shortcut_icon: "/favicon.ico",
-      site_url: "",
-      site_theme: "light",
-      site_font: "",
-      site_keywords: "",
-      site_og_locale: "vi_VN",
-      site_title: "QuangIT",
-      site_canonical: "",
-      site_announcement_enabled: false,
-      site_announcement_version: 1
-    },
-    systemConfig: {
-      app: { lang: "vi" },
-      pusher: { key: "", cluster: "" }
-    },
-    analytics: { visitorId: "", sessionId: "", visitId: "" }
-  }
-});
+const render = (mode, token = "") =>
+  ejs.renderFile(file, {
+    lang: "vi",
+    mode,
+    token,
+    csrfToken: "csrf-value",
+    t: key => key,
+    i18n: { language: "vi" },
+    systemData: {
+      dynamicConfig: {
+        site_name: "QuangIT",
+        site_description: "Site",
+        site_logo: "/logo.svg",
+        site_shortcut_icon: "/favicon.ico",
+        site_url: "",
+        site_theme: "light",
+        site_font: "",
+        site_keywords: "",
+        site_og_locale: "vi_VN",
+        site_title: "QuangIT",
+        site_canonical: "",
+        site_announcement_enabled: false,
+        site_announcement_version: 1
+      },
+      systemConfig: {
+        app: { lang: "vi" },
+        pusher: { key: "", cluster: "" }
+      },
+      analytics: { visitorId: "", sessionId: "", visitId: "" }
+    }
+  });
 
 test("forgot page asks for an identifier and shows no password fields", async () => {
   const html = await render("forgot");

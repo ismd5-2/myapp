@@ -1,18 +1,20 @@
 {
   "name": "node-web-app",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "description": "Configurable Node.js web application",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "check": "npm run check:static && npm run test:unit",
+    "check": "npm run check:static && npm run format:check && npm run test:unit",
     "test": "npm run test:unit && npm run test:integration",
     "test:unit": "node --test test/unit/*.test.js",
     "test:integration": "node --test test/integration/*.test.js",
     "check:static": "node scripts/check-project.js",
     "release:check": "npm run check && npm run test:e2e && node scripts/release-check.js",
-    "test:e2e": "node --test test/e2e/*.test.js"
+    "test:e2e": "node --test test/e2e/*.test.js",
+    "format": "prettier --write \"{middleware,models,routers,services,scripts,test}/**/*.js\" \"*.js\" \"public/js/*.js\"",
+    "format:check": "prettier --check \"{middleware,models,routers,services,scripts,test}/**/*.js\" \"*.js\" \"public/js/*.js\""
   },
   "dependencies": {
     "bcrypt": "^6.0.0",
@@ -23,7 +25,7 @@
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^8.18.0",
     "nodemailer": "^10.0.12",
-    "prettier": "^3.3.3",
+    "prettier": "^3.9.9",
     "qrcode": "^1.5.4",
     "socket.io": "^4.8.1",
     "web-push": "^3.6.7"

@@ -11,55 +11,31 @@ const fragmentRoutes = require("./fragments");
 const notificationRoutes = require("./notifications");
 const integrationRoutes = require("./integrations");
 
-module.exports = (app) => {
-
+module.exports = app => {
   // ================================
   // API
   // ================================
 
-  app.use(
-    "/api/auth",
-    authRoutes
-  );
+  app.use("/api/auth", authRoutes);
 
-  app.use(
-    "/api/admin",
-    adminRoutes
-  );
+  app.use("/api/admin", adminRoutes);
 
-  app.use(
-    "/api/admin/analytics",
-    analyticsRoutes
-  );
+  app.use("/api/admin/analytics", analyticsRoutes);
 
-  app.use(
-    "/api/admin/configs",
-    configRoutes
-  );
+  app.use("/api/admin/configs", configRoutes);
 
-  app.use(
-    "/api/system",
-    systemRoutes
-  );
+  app.use("/api/system", systemRoutes);
 
-  app.use(
-    "/api/fragments",
-    fragmentRoutes
-  );
+  app.use("/api/fragments", fragmentRoutes);
 
   app.use("/api/notifications", notificationRoutes);
   app.use("/api/integrations", integrationRoutes);
-
 
   // ================================
   // WEBSITE PAGES
   // ================================
 
-  app.use(
-    "/",
-    pageRoutes
-  );
-
+  app.use("/", pageRoutes);
 };
 // Registered before session, setup and maintenance guards, like static assets.
 module.exports.public = app => app.use(require("./pwa"));

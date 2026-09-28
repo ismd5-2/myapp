@@ -23,18 +23,41 @@ const cronHttp = require("../services/cronHttp");
 
 const router = express.Router();
 router.use(auth, admin);
-router.post("/notifications", require("../middleware/rateLimit")({ windowMs: 60000, max: 20, scope: "admin-notify" }), async (req, res) => {
-  validation.objectId(req.body?.userId);
-  const title = validation.text(req.body?.title, { min: 1, max: 160 });
-  const message = validation.text(req.body?.message, { min: 1, max: 2000 });
-  const url = req.body?.url || "/";
-  if (!title || !message || typeof url !== "string" || url.length > 500 ||
-      !url.startsWith("/") || url.startsWith("//") || /[\\\x00-\x20\x7f]/.test(url)) throw new AppError(400, "errors.validation");
-  if (!await User.exists({ _id: req.body.userId })) throw new AppError(404, "errors.user_not_found");
-  const item = await services.notification.create({ userId: req.body.userId, title, message, data: { url }, lang: req.lang });
-  await services.audit.record(req, { action: "notification.send", resource: "notification", target: item.id, metadata: { userId: req.body.userId } });
-  return res.apiSuccess(item, 201);
-});
+router.post(
+  "/notifications",
+  require("../middleware/rateLimit")({ windowMs: 60000, max: 20, scope: "admin-notify" }),
+  async (req, res) => {
+    validation.objectId(req.body?.userId);
+    const title = validation.text(req.body?.title, { min: 1, max: 160 });
+    const message = validation.text(req.body?.message, { min: 1, max: 2000 });
+    const url = req.body?.url || "/";
+    if (
+      !title ||
+      !message ||
+      typeof url !== "string" ||
+      url.length > 500 ||
+      !url.startsWith("/") ||
+      url.startsWith("//") ||
+      /[\\\x00-\x20\x7f]/.test(url)
+    )
+      throw new AppError(400, "errors.validation");
+    if (!(await User.exists({ _id: req.body.userId }))) throw new AppError(404, "errors.user_not_found");
+    const item = await services.notification.create({
+      userId: req.body.userId,
+      title,
+      message,
+      data: { url },
+      lang: req.lang
+    });
+    await services.audit.record(req, {
+      action: "notification.send",
+      resource: "notification",
+      target: item.id,
+      metadata: { userId: req.body.userId }
+    });
+    return res.apiSuccess(item, 201);
+  }
+);
 
 router.get("/site-settings", (req, res) => {
   return res.apiSuccess(services.siteSettings.get());
@@ -45,7 +68,13 @@ router.put("/site-settings", async (req, res) => {
   await services.audit.record(req, {
     action: "site-settings.update",
     resource: "site-settings",
-    metadata: { appName: settings.appName, theme: settings.theme, language: settings.language, maintenance: settings.maintenance, announcementEnabled: settings.announcement.enabled }
+    metadata: {
+      appName: settings.appName,
+      theme: settings.theme,
+      language: settings.language,
+      maintenance: settings.maintenance,
+      announcementEnabled: settings.announcement.enabled
+    }
   });
   return res.apiSuccess(settings);
 });
@@ -118,7 +147,10 @@ router.put("/site-code/:type", async (req, res) => {
 
 router.get("/", async (req, res) => {
   const [users, admins, cronJobs, backups] = await Promise.all([
-    User.countDocuments(), User.countDocuments({ role: "admin" }), CronJob.countDocuments(), services.backup.list()
+    User.countDocuments(),
+    User.countDocuments({ role: "admin" }),
+    CronJob.countDocuments(),
+    services.backup.list()
   ]);
   return res.apiSuccess({ users, admins, cronJobs, backups: backups.length, user: req.user });
 });
@@ -130,10 +162,19 @@ router.get("/users", async (req, res) => {
   const safe = validation.escapeRegex(q);
   const filter = q ? { $or: ["name", "username", "email"].map(field => ({ [field]: new RegExp(safe, "i") })) } : {};
   const [items, total] = await Promise.all([
-    User.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+    User.find(filter)
+      .sort({ createdAt: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .lean(),
     User.countDocuments(filter)
   ]);
-  return res.apiSuccess({ items: items.map(user => ({ ...user, presence: services.userPresence.snapshot(user._id) })), page, limit, total });
+  return res.apiSuccess({
+    items: items.map(user => ({ ...user, presence: services.userPresence.snapshot(user._id) })),
+    page,
+    limit,
+    total
+  });
 });
 
 router.get("/users/:id/activity", async (req, res) => {
@@ -169,7 +210,12 @@ router.patch("/users/:id/2fa", async (req, res) => {
   if (String(req.params.id) === String(req.user._id)) throw new AppError(400, "admin.self_admin_protected");
   if (typeof req.body?.active !== "boolean") throw new AppError(400, "errors.validation");
   const result = await services.auth.adminSetTwoFactor(req.params.id, req.body.active);
-  await services.audit.record(req, { action: "user.two_factor_toggle", resource: "user", target: req.params.id, metadata: { active: result.active } });
+  await services.audit.record(req, {
+    action: "user.two_factor_toggle",
+    resource: "user",
+    target: req.params.id,
+    metadata: { active: result.active }
+  });
   return res.apiSuccess(result);
 });
 
@@ -196,12 +242,26 @@ router.patch("/users/:id", async (req, res) => {
   if (req.body.active !== undefined) user.active = req.body.active === true;
   if (req.body.permissions?.login !== undefined) user.permissions.login = req.body.permissions.login === true;
 
-  if (String(user._id) === String(req.user._id) && (user.role !== "admin" || !user.active || user.status !== "active" || !user.permissions.login)) {
+  if (
+    String(user._id) === String(req.user._id) &&
+    (user.role !== "admin" || !user.active || user.status !== "active" || !user.permissions.login)
+  ) {
     throw new AppError(400, "admin.self_admin_protected");
   }
   await user.save();
   services.user.remove?.(user._id);
-  await services.audit.record(req, { action: "user.update", resource: "user", target: user._id, metadata: { name: user.name, role: user.role, status: user.status, active: user.active, permissions: user.permissions } });
+  await services.audit.record(req, {
+    action: "user.update",
+    resource: "user",
+    target: user._id,
+    metadata: {
+      name: user.name,
+      role: user.role,
+      status: user.status,
+      active: user.active,
+      permissions: user.permissions
+    }
+  });
   return res.apiSuccess(user);
 });
 
@@ -236,12 +296,22 @@ router.post("/backups/:id/restore", async (req, res) => {
   const result = await services.backup.restore(req.params.id, req.body.confirmation);
   // Keep the application isolated after restore until an admin explicitly disables maintenance.
   await services.config.set("maintenance", true, "boolean", "Maintenance mode", false);
-  await services.audit.record(req, { action: "backup.restore", resource: "backup", target: result.restored, metadata: { rollbackId: result.rollbackId } });
+  await services.audit.record(req, {
+    action: "backup.restore",
+    resource: "backup",
+    target: result.restored,
+    metadata: { rollbackId: result.rollbackId }
+  });
   return res.apiSuccess(result, 200, "admin.restore_completed");
 });
 router.post("/backups", async (req, res) => {
   const backup = await services.backup.create();
-  await services.audit.record(req, { action: "backup.create", resource: "backup", target: backup?.id || backup?.name || "", metadata: { id: backup?.id, createdAt: backup?.createdAt } });
+  await services.audit.record(req, {
+    action: "backup.create",
+    resource: "backup",
+    target: backup?.id || backup?.name || "",
+    metadata: { id: backup?.id, createdAt: backup?.createdAt }
+  });
   return res.apiSuccess(backup, 201, "admin.backup_completed");
 });
 router.post("/backups/prune", async (req, res) => {
@@ -252,7 +322,16 @@ router.post("/backups/prune", async (req, res) => {
   return res.apiSuccess({ removed });
 });
 
-const CRON_TASKS = ["backup", "http", "tmproxy", "backup_cleanup", "audit_cleanup", "analytics_cleanup", "email_cleanup", "system_log_cleanup"];
+const CRON_TASKS = [
+  "backup",
+  "http",
+  "tmproxy",
+  "backup_cleanup",
+  "audit_cleanup",
+  "analytics_cleanup",
+  "email_cleanup",
+  "system_log_cleanup"
+];
 const CLEANUP_TASKS = ["backup_cleanup", "audit_cleanup", "analytics_cleanup", "email_cleanup", "system_log_cleanup"];
 
 function auditCron(job) {
@@ -268,7 +347,7 @@ router.get("/cron", async (req, res) => res.apiSuccess(await CronJob.find({}).so
 router.get("/cron/:id/runs", async (req, res) => {
   validation.objectId(req.params.id);
   const limit = validation.integer(req.query.limit, { min: 1, max: 100, fallback: 25 });
-  if (!await CronJob.exists({ _id: req.params.id })) throw new AppError(404, "admin.cron_not_found");
+  if (!(await CronJob.exists({ _id: req.params.id }))) throw new AppError(404, "admin.cron_not_found");
   return res.apiSuccess(await CronRun.find({ job: req.params.id }).sort({ createdAt: -1 }).limit(limit).lean());
 });
 router.post("/cron/preview", (req, res) => {
@@ -287,7 +366,12 @@ router.post("/cron", async (req, res) => {
   job.nextRunAt = job.enabled ? cronSchedule.nextRun(job) : null;
   if (job.enabled && !job.nextRunAt) throw new AppError(400, "errors.validation");
   await job.save();
-  await services.audit.record(req, { action: "cron.create", resource: "cron", target: job._id, metadata: auditCron(job) });
+  await services.audit.record(req, {
+    action: "cron.create",
+    resource: "cron",
+    target: job._id,
+    metadata: auditCron(job)
+  });
   return res.apiSuccess(job, 201);
 });
 router.patch("/cron/:id", async (req, res) => {
@@ -324,7 +408,12 @@ router.patch("/cron/:id", async (req, res) => {
   job.nextRunAt = job.enabled ? cronSchedule.nextRun(job) : null;
   if (job.enabled && !job.nextRunAt) throw new AppError(400, "errors.validation");
   await job.save();
-  await services.audit.record(req, { action: "cron.update", resource: "cron", target: job._id, metadata: auditCron(job) });
+  await services.audit.record(req, {
+    action: "cron.update",
+    resource: "cron",
+    target: job._id,
+    metadata: auditCron(job)
+  });
   return res.apiSuccess(job);
 });
 router.post("/cron/:id/run", async (req, res) => {
@@ -333,7 +422,12 @@ router.post("/cron/:id/run", async (req, res) => {
   if (!job) throw new AppError(404, "admin.cron_not_found");
   const result = await services.cron.execute(job);
   if (!result) throw new AppError(409, "errors.validation");
-  await services.audit.record(req, { action: "cron.run", resource: "cron", target: job._id, metadata: { name: job.name, lastStatus: result.lastStatus } });
+  await services.audit.record(req, {
+    action: "cron.run",
+    resource: "cron",
+    target: job._id,
+    metadata: { name: job.name, lastStatus: result.lastStatus }
+  });
   return res.apiSuccess(result);
 });
 router.delete("/cron/:id", async (req, res) => {
@@ -341,23 +435,39 @@ router.delete("/cron/:id", async (req, res) => {
   const job = await CronJob.findByIdAndDelete(req.params.id);
   if (!job) throw new AppError(404, "admin.cron_not_found");
   await CronRun.deleteMany({ job: job._id });
-  await services.audit.record(req, { action: "cron.delete", resource: "cron", target: job._id, metadata: { name: job.name } });
+  await services.audit.record(req, {
+    action: "cron.delete",
+    resource: "cron",
+    target: job._id,
+    metadata: { name: job.name }
+  });
   return res.apiSuccess(null);
 });
 
 router.get("/email-templates", (req, res) => {
-  return res.apiSuccess(Object.fromEntries(Object.keys(services.emailTemplates.DEFAULTS).map(kind => [kind, services.emailTemplates.get(kind)])));
+  return res.apiSuccess(
+    Object.fromEntries(
+      Object.keys(services.emailTemplates.DEFAULTS).map(kind => [kind, services.emailTemplates.get(kind)])
+    )
+  );
 });
 router.put("/email-templates/:kind", async (req, res) => {
   const template = await services.emailTemplates.update(req.params.kind, req.body || {});
-  await services.audit.record(req, { action: "email-template.update", resource: "email-template", target: req.params.kind });
+  await services.audit.record(req, {
+    action: "email-template.update",
+    resource: "email-template",
+    target: req.params.kind
+  });
   return res.apiSuccess(template);
 });
 router.post("/email-templates/:kind/preview", (req, res) => {
   const sample = {
-    name: "Nguyễn Văn A", appName: services.siteSettings.get().appName,
-    link: "https://example.com/confirm?token=preview", expiry: "30 phút",
-    time: new Date().toISOString(), message: "Ví dụ lỗi hệ thống"
+    name: "Nguyễn Văn A",
+    appName: services.siteSettings.get().appName,
+    link: "https://example.com/confirm?token=preview",
+    expiry: "30 phút",
+    time: new Date().toISOString(),
+    message: "Ví dụ lỗi hệ thống"
   };
   return res.apiSuccess(services.emailTemplates.render(req.params.kind, sample, req.body));
 });
@@ -370,8 +480,15 @@ router.get("/emails", async (req, res) => {
   const limit = validation.integer(req.query.limit, { min: 1, max: 100, fallback: 50 });
   const before = req.query.before ? validation.objectId(req.query.before) : null;
   const filter = before ? { _id: { $lt: before } } : {};
-  const items = await EmailLog.find(filter).sort({ _id: -1 }).limit(limit + 1).select("-text -html").lean();
-  return res.apiSuccess({ items: items.slice(0, limit), nextCursor: items.length > limit ? String(items[limit - 1]._id) : null });
+  const items = await EmailLog.find(filter)
+    .sort({ _id: -1 })
+    .limit(limit + 1)
+    .select("-text -html")
+    .lean();
+  return res.apiSuccess({
+    items: items.slice(0, limit),
+    nextCursor: items.length > limit ? String(items[limit - 1]._id) : null
+  });
 });
 router.get("/emails/:id", async (req, res) => {
   validation.objectId(req.params.id);
@@ -382,7 +499,11 @@ router.get("/emails/:id", async (req, res) => {
 router.get("/system/alerts", (req, res) => res.apiSuccess(services.systemAlerts.settings()));
 router.put("/system/alerts", async (req, res) => {
   const settings = await services.systemAlerts.update(req.body || {});
-  await services.audit.record(req, { action: "system-alerts.update", resource: "system-alerts", metadata: { enabled: settings.enabled, recipient: settings.recipient } });
+  await services.audit.record(req, {
+    action: "system-alerts.update",
+    resource: "system-alerts",
+    metadata: { enabled: settings.enabled, recipient: settings.recipient }
+  });
   return res.apiSuccess(settings);
 });
 
@@ -394,13 +515,22 @@ router.get("/audit", async (req, res) => {
   const actor = validation.text(req.query.actor, { max: 64 });
   if (action) filter.action = action;
   if (resource) filter.resource = resource;
-  if (actor) { validation.objectId(actor); filter.actor = actor; }
-  if (req.query.cursor) { validation.objectId(req.query.cursor); filter._id = { $lt: req.query.cursor }; }
-  const items = await AuditLog.find(filter).sort({ _id: -1 }).limit(limit + 1).populate("actor", "name email username").lean();
+  if (actor) {
+    validation.objectId(actor);
+    filter.actor = actor;
+  }
+  if (req.query.cursor) {
+    validation.objectId(req.query.cursor);
+    filter._id = { $lt: req.query.cursor };
+  }
+  const items = await AuditLog.find(filter)
+    .sort({ _id: -1 })
+    .limit(limit + 1)
+    .populate("actor", "name email username")
+    .lean();
   const hasMore = items.length > limit;
   if (hasMore) items.pop();
   return res.apiSuccess({ items, nextCursor: hasMore ? String(items[items.length - 1]._id) : null });
 });
 
 module.exports = router;
-

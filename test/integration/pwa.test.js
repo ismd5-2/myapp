@@ -5,11 +5,15 @@ const createApp = require("../../app");
 test("PWA metadata and icons are public, configured and available before auth/setup guards", async t => {
   const previous = globalThis.configs;
   globalThis.configs = Object.freeze({
-    setup_completed: false, maintenance: true,
-    app_name: "Example Portal", site_description: "Example description",
+    setup_completed: false,
+    maintenance: true,
+    app_name: "Example Portal",
+    site_description: "Example description",
     smtp_password: "must-not-be-exposed"
   });
-  t.after(() => { globalThis.configs = previous; });
+  t.after(() => {
+    globalThis.configs = previous;
+  });
   const server = createApp().listen(0, "127.0.0.1");
   t.after(() => new Promise(resolve => server.close(resolve)));
   await new Promise(resolve => server.once("listening", resolve));

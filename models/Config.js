@@ -21,14 +21,7 @@ const configSchema = new mongoose.Schema(
 
     type: {
       type: String,
-      enum: [
-        "string",
-        "number",
-        "boolean",
-        "array",
-        "object",
-        "null"
-      ],
+      enum: ["string", "number", "boolean", "array", "object", "null"],
       default: "string"
     },
 
@@ -48,7 +41,4 @@ const configSchema = new mongoose.Schema(
   }
 );
 
-module.exports = mongoose.model(
-  "Config",
-  configSchema
-);
+module.exports = mongoose.model("Config", configSchema);

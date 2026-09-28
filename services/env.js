@@ -22,7 +22,8 @@ function validate() {
   if (!process.env.MONGO_URI) errors.push("MONGO_URI is required");
   if (!String(process.env.APP_NAME || "").trim()) errors.push("APP_NAME is required");
   if (!String(process.env.APP_URL || "").trim()) errors.push("APP_URL is required");
-  if (isWeakSecret(process.env.JWT_SECRET)) errors.push("JWT_SECRET must be at least 32 characters and must not use a placeholder value");
+  if (isWeakSecret(process.env.JWT_SECRET))
+    errors.push("JWT_SECRET must be at least 32 characters and must not use a placeholder value");
   // services/secretCrypto.js ném lỗi khi khoá sai định dạng; bắt sớm tại đây để
   // lỗi cấu hình không biến thành lỗi 500 lúc người dùng bật 2FA.
   if (!isValidTotpKey(process.env.TOTP_ENCRYPTION_KEY)) {

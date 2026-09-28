@@ -10,11 +10,27 @@ function load(configs) {
 
 function response() {
   return {
-    headers: {}, cookies: [], statusCode: null, error: null,
-    set(key, value) { this.headers[key] = value; return this; },
-    cookie(name, value, options) { this.cookies.push({ name, value, options }); return this; },
-    clearCookie(name, options) { this.cookies.push({ name, value: null, options }); return this; },
-    apiError(code, key) { this.statusCode = code; this.error = key; return this; }
+    headers: {},
+    cookies: [],
+    statusCode: null,
+    error: null,
+    set(key, value) {
+      this.headers[key] = value;
+      return this;
+    },
+    cookie(name, value, options) {
+      this.cookies.push({ name, value, options });
+      return this;
+    },
+    clearCookie(name, options) {
+      this.cookies.push({ name, value: null, options });
+      return this;
+    },
+    apiError(code, key) {
+      this.statusCode = code;
+      this.error = key;
+      return this;
+    }
   };
 }
 
@@ -32,13 +48,17 @@ function request(path, extras = {}) {
 }
 
 test("maintenance disabled passes through", () => {
-  const mw = load({ maintenance: false }); let called = false;
-  mw(request("/api/demo", { method: "POST" }), response(), () => { called = true; });
+  const mw = load({ maintenance: false });
+  let called = false;
+  mw(request("/api/demo", { method: "POST" }), response(), () => {
+    called = true;
+  });
   assert.equal(called, true);
 });
 
 test("maintenance blocks API with 503 and retry-after", () => {
-  const mw = load({ maintenance: true, maintenance_retry_after: 120 }); const res = response();
+  const mw = load({ maintenance: true, maintenance_retry_after: 120 });
+  const res = response();
   mw(request("/api/demo", { method: "POST" }), res, () => {});
   assert.equal(res.statusCode, 503);
   assert.equal(res.error, "maintenance.message");
@@ -54,7 +74,9 @@ test("maintenance only bypasses health and authenticated admins globally", () =>
     request("/api/admin/users", { user: { role: "admin" } })
   ]) {
     let called = false;
-    mw(req, response(), () => { called = true; });
+    mw(req, response(), () => {
+      called = true;
+    });
     assert.equal(called, true);
   }
 
@@ -67,14 +89,30 @@ test("admin=1 opens a short maintenance authentication lane but not the site", (
   const mw = load({ maintenance: true });
   const res = response();
   let loginCalled = false;
-  mw(request("/login", { query: { admin: "1" } }), res, () => { loginCalled = true; });
+  mw(request("/login", { query: { admin: "1" } }), res, () => {
+    loginCalled = true;
+  });
   assert.equal(loginCalled, true);
   assert.equal(res.cookies[0].name, "maintenance_admin");
   assert.equal(res.cookies[0].options.httpOnly, true);
 
-  for (const path of ["/auth/login", "/auth/forgot-password", "/auth/reset-password", "/api/auth/login", "/api/auth/login/2fa", "/api/auth/password/forgot", "/api/auth/password/reset"]) {
+  for (const path of [
+    "/auth/login",
+    "/auth/forgot-password",
+    "/auth/reset-password",
+    "/api/auth/login",
+    "/api/auth/login/2fa",
+    "/api/auth/password/forgot",
+    "/api/auth/password/reset"
+  ]) {
     let called = false;
-    mw(request(path, { method: path.startsWith("/api/") ? "POST" : "GET", cookies: { maintenance_admin: "1" } }), response(), () => { called = true; });
+    mw(
+      request(path, { method: path.startsWith("/api/") ? "POST" : "GET", cookies: { maintenance_admin: "1" } }),
+      response(),
+      () => {
+        called = true;
+      }
+    );
     assert.equal(called, true, path);
   }
 
@@ -83,4 +121,6 @@ test("admin=1 opens a short maintenance authentication lane but not the site", (
   assert.equal(blocked.statusCode, 503);
 });
 
-test.after(() => { delete globalThis.configs; });
+test.after(() => {
+  delete globalThis.configs;
+});

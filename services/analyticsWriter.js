@@ -12,8 +12,13 @@ function drain() {
   while (active < MAX_ACTIVE && queue.length) {
     const job = queue.shift();
     active++;
-    Promise.resolve().then(job).catch(error => logger.error("analytics.write_failed", { error }))
-      .finally(() => { active--; drain(); });
+    Promise.resolve()
+      .then(job)
+      .catch(error => logger.error("analytics.write_failed", { error }))
+      .finally(() => {
+        active--;
+        drain();
+      });
   }
 }
 function enqueue(job) {
@@ -28,6 +33,10 @@ function enqueue(job) {
   drain();
   return true;
 }
-function clearPending() { queue.length = 0; }
-function stats() { return { active, pending: queue.length }; }
+function clearPending() {
+  queue.length = 0;
+}
+function stats() {
+  return { active, pending: queue.length };
+}
 module.exports = { enqueue, stats, clearPending };

@@ -13,7 +13,8 @@ const rateLimit = require("../middleware/rateLimit");
 router.get("/inbox", async (req, res) => res.apiSuccess(await notifications.inbox(req.user._id, req.lang, req.query)));
 router.get("/push/status", async (req, res) => res.apiSuccess(await push.status(req.user._id, req.authSessionId)));
 router.post("/push/key", rateLimit({ windowMs: 60000, max: 10, scope: "push-key" }), async (req, res) =>
-  res.apiSuccess({ publicKey: await push.publicKey() }));
+  res.apiSuccess({ publicKey: await push.publicKey() })
+);
 router.post("/push/subscribe", rateLimit({ windowMs: 60000, max: 10, scope: "push-subscribe" }), async (req, res) => {
   await push.subscribe(req.user._id, req.authSessionId, req.body, req.lang);
   return res.apiSuccess(null);
@@ -22,7 +23,31 @@ router.delete("/push/subscribe", async (req, res) => {
   await push.unsubscribe(req.user._id, req.authSessionId);
   return res.apiSuccess(null);
 });
-router.get("/", async (req,res,next)=>{ try { return res.apiSuccess(await notifications.list(req.user._id, req.lang, { limit:req.query.limit, unreadOnly:req.query.unread === "1" })); } catch(e){ next(e); } });
-router.patch("/:id/read", async (req,res,next)=>{ try { validation.objectId(req.params.id); const item=await notifications.markRead(req.user._id, req.params.id); if(!item) return res.apiError(404,"notifications.not_found"); return res.apiSuccess(null,200,"notifications.marked_read"); } catch(e){ next(e); } });
-router.post("/read-all", async (req,res,next)=>{ try { await notifications.markAllRead(req.user._id); return res.apiSuccess(null,200,"notifications.all_read"); } catch(e){ next(e); } });
-module.exports=router;
+router.get("/", async (req, res, next) => {
+  try {
+    return res.apiSuccess(
+      await notifications.list(req.user._id, req.lang, { limit: req.query.limit, unreadOnly: req.query.unread === "1" })
+    );
+  } catch (e) {
+    next(e);
+  }
+});
+router.patch("/:id/read", async (req, res, next) => {
+  try {
+    validation.objectId(req.params.id);
+    const item = await notifications.markRead(req.user._id, req.params.id);
+    if (!item) return res.apiError(404, "notifications.not_found");
+    return res.apiSuccess(null, 200, "notifications.marked_read");
+  } catch (e) {
+    next(e);
+  }
+});
+router.post("/read-all", async (req, res, next) => {
+  try {
+    await notifications.markAllRead(req.user._id);
+    return res.apiSuccess(null, 200, "notifications.all_read");
+  } catch (e) {
+    next(e);
+  }
+});
+module.exports = router;

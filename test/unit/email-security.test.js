@@ -4,10 +4,16 @@ const logger = require("../../services/logger");
 const templates = require("../../services/emailTemplates");
 
 test("email templates escape account data and preserve reset link", () => {
-  const rendered = templates.render("reset", {
-    appName: "QuangIT", name: "<script>alert(1)</script>",
-    link: "https://example.com/reset?token=abc&admin=1", expiry: "30 phút"
-  }, { subject: "Đặt lại {{appName}}", body: "Chào {{name}}\n{{link}}" });
+  const rendered = templates.render(
+    "reset",
+    {
+      appName: "QuangIT",
+      name: "<script>alert(1)</script>",
+      link: "https://example.com/reset?token=abc&admin=1",
+      expiry: "30 phút"
+    },
+    { subject: "Đặt lại {{appName}}", body: "Chào {{name}}\n{{link}}" }
+  );
   assert.match(rendered.html, /&lt;script&gt;/);
   assert.doesNotMatch(rendered.html, /<script>/);
   assert.match(rendered.html, /href="https:\/\/example.com\/reset\?token=abc&amp;admin=1"/);

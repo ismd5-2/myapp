@@ -25,12 +25,24 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
  * (ví dụ `/api/integrations/telegram/webhook/:secret` so khớp với `telegram_webhook_secret`),
  * vì vậy bắt buộc CSRF ở đây chỉ làm tính năng chết chứ không tăng an toàn.
  */
-const CSRF_EXEMPT_PATHS = [
-  /^\/api\/integrations\/telegram\/webhook\//
-];
+const CSRF_EXEMPT_PATHS = [/^\/api\/integrations\/telegram\/webhook\//];
 
 function makeToken() {
   return crypto.randomBytes(32).toString("hex");
+}
+
+function rotateToken(req, res) {
+  const token = makeToken();
+  res.cookie(COOKIE, token, {
+    httpOnly: false,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/"
+  });
+  req.csrfToken = () => token;
+  res.locals.csrfToken = token;
+  if (req.cookies) req.cookies[COOKIE] = token;
+  return token;
 }
 
 /** So sánh chuỗi ở thời gian không đổi để tránh rò rỉ token qua timing attack. */
@@ -87,3 +99,5 @@ function csrf(req, res, next) {
 
 module.exports = csrf;
 module.exports.CSRF_EXEMPT_PATHS = CSRF_EXEMPT_PATHS;
+
+module.exports.rotateToken = rotateToken;

@@ -103,7 +103,8 @@ const userSchema = new mongoose.Schema(
           type: [String],
           default: [],
           select: false
-        }
+        },
+        lastUsedCounter: { type: Number, default: 0, select: false }
       }
     },
     emailVerification: {
@@ -141,6 +142,7 @@ userSchema.set("toJSON", {
       delete ret.settings.f2a.secret;
       delete ret.settings.f2a.pendingSecret;
       delete ret.settings.f2a.recoveryCodeHashes;
+      delete ret.settings.f2a.lastUsedCounter;
     }
     return ret;
   }

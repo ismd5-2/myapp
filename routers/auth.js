@@ -21,6 +21,7 @@ const maintenancePolicy = require("../services/maintenancePolicy");
 const emailTemplates = require("../services/emailTemplates");
 const logger = require("../services/logger");
 const validation = require("../services/validation");
+const csrf = require("../middleware/csrf");
 
 // Giới hạn theo IP: chống một máy spam nhiều tài khoản.
 const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 30, scope: "auth" });
@@ -58,24 +59,15 @@ router.post("/register", authLimiter, async (req, res, next) => {
     const { confirmPassword } = req.body || {};
 
     if (!email || !req.body?.password || (!name && !username)) {
-      return res.apiError(
-        400,
-        "auth.required_register_fields"
-      );
+      return res.apiError(400, "auth.required_register_fields");
     }
 
     // Sai kiểu (số, object, mảng...) hoặc quá ngắn/dài đều rơi vào nhánh này.
     if (!password) {
-      return res.apiError(
-        400,
-        "auth.password_min", { min: 8 }
-      );
+      return res.apiError(400, "auth.password_min", { min: 8 });
     }
 
-    if (
-      confirmPassword !== undefined &&
-      password !== confirmPassword
-    ) {
+    if (confirmPassword !== undefined && password !== confirmPassword) {
       return res.apiError(400, "auth.password_mismatch");
     }
 
@@ -87,7 +79,8 @@ router.post("/register", authLimiter, async (req, res, next) => {
     });
 
     if (require("../services/email").smtpSettings().host) {
-      emailTemplates.send("welcome", user.email, { name: user.name || user.username || "" })
+      emailTemplates
+        .send("welcome", user.email, { name: user.name || user.username || "" })
         .catch(error => logger.warn("email.welcome_failed", { error }));
     }
     return res.apiSuccess({ user }, 201);
@@ -104,22 +97,13 @@ router.post("/login", authLimiter, accountLimiter, async (req, res, next) => {
     const password = typeof req.body?.password === "string" ? req.body.password : "";
 
     if (!identifier || !password) {
-      return res.apiError(
-        400,
-        "auth.login_fields_required"
-      );
+      return res.apiError(400, "auth.login_fields_required");
     }
 
-    const user = await authService.authenticate(
-      identifier,
-      password
-    );
+    const user = await authService.authenticate(identifier, password);
 
     if (!user) {
-      return res.apiError(
-        401,
-        "auth.invalid_credentials"
-      );
+      return res.apiError(401, "auth.invalid_credentials");
     }
 
     if (maintenancePolicy.enabled() && maintenancePolicy.hasAdminLane(req) && user.role !== "admin") {
@@ -133,8 +117,8 @@ router.post("/login", authLimiter, accountLimiter, async (req, res, next) => {
       });
     }
 
-    const { token, expiresAt } =
-      await authService.createSession(user, req);
+    const { token, expiresAt } = await authService.createSession(user, req);
+    csrf.rotateToken(req, res);
 
     res.cookie("auth_token", token, {
       httpOnly: true,
@@ -164,6 +148,7 @@ router.post("/logout", async (req, res, next) => {
       sameSite: "lax"
     });
 
+    csrf.rotateToken(req, res);
     return res.apiSuccess(null);
   } catch (error) {
     return next(error);
@@ -180,7 +165,9 @@ router.patch("/profile", middleware.auth, async (req, res, next) => {
   try {
     const user = await authService.updateProfile(req.user._id, { name: req.body.name });
     return res.apiSuccess({ user }, 200, "profile.updated");
-  } catch (error) { return next(error); }
+  } catch (error) {
+    return next(error);
+  }
 });
 
 // POST /api/auth/avatar — tải ảnh đại diện dạng data URL (jpeg/png/webp, tối đa 2MB).
@@ -188,7 +175,9 @@ router.post("/avatar", middleware.auth, async (req, res, next) => {
   try {
     const user = await authService.updateAvatar(req.user._id, req.body.data);
     return res.apiSuccess({ user }, 200, "profile.avatar_updated");
-  } catch (error) { return next(error); }
+  } catch (error) {
+    return next(error);
+  }
 });
 
 // POST /api/auth/password/change — đổi mật khẩu; mọi phiên khác sẽ bị thu hồi.
@@ -199,10 +188,13 @@ router.post("/password/change", middleware.auth, sensitiveLimiter, async (req, r
     const newPassword = readPassword(req.body?.newPassword);
     if (!currentPassword || !req.body?.newPassword) return res.apiError(400, "auth.change_password_fields_required");
     if (!newPassword) return res.apiError(400, "auth.password_min", { min: 8 });
-    if (confirmPassword !== undefined && newPassword !== confirmPassword) return res.apiError(400, "auth.password_mismatch");
+    if (confirmPassword !== undefined && newPassword !== confirmPassword)
+      return res.apiError(400, "auth.password_mismatch");
     await authService.changePassword(req.user._id, currentPassword, newPassword, req.authSessionId);
     return res.apiSuccess(null, 200, "auth.password_changed_current_session");
-  } catch (error) { return next(error); }
+  } catch (error) {
+    return next(error);
+  }
 });
 
 // GET /api/auth/api-keys — danh sách key của chính mình (chỉ prefix, không có giá trị thật).
@@ -239,7 +231,6 @@ router.delete("/api-keys/:id", middleware.auth, sensitiveLimiter, async (req, re
   }
 });
 
-
 // POST /api/auth/login/2fa — hoàn tất đăng nhập bằng mã TOTP hoặc mã khôi phục.
 router.post("/login/2fa", sensitiveLimiter, async (req, res, next) => {
   try {
@@ -250,6 +241,7 @@ router.post("/login/2fa", sensitiveLimiter, async (req, res, next) => {
     if (maintenancePolicy.enabled() && maintenancePolicy.hasAdminLane(req) && result.user.role !== "admin") {
       return res.apiError(403, "maintenance.admin_only");
     }
+    csrf.rotateToken(req, res);
     res.cookie("auth_token", result.token, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
@@ -272,7 +264,9 @@ router.post("/email/verification/send", middleware.auth, async (req, res, next) 
     if (user.emailVerification?.verified) return res.apiSuccess(null, 200, "auth.email_already_verified");
     await authService.sendVerificationEmail(user);
     return res.apiSuccess(null, 200, "auth.verification_sent");
-  } catch (error) { return next(error); }
+  } catch (error) {
+    return next(error);
+  }
 });
 
 router.post("/email/verification/confirm", async (req, res, next) => {
@@ -281,7 +275,9 @@ router.post("/email/verification/confirm", async (req, res, next) => {
     const ok = await authService.verifyEmail(req.body.token);
     if (!ok) return res.apiError(400, "auth.verification_token_invalid");
     return res.apiSuccess(null, 200, "auth.email_verified");
-  } catch (error) { return next(error); }
+  } catch (error) {
+    return next(error);
+  }
 });
 
 // POST /api/auth/password/forgot — luôn trả về thành công để không lộ email nào tồn tại.
@@ -289,9 +285,13 @@ router.post("/password/forgot", sensitiveLimiter, accountLimiter, async (req, re
   try {
     const identifier = loginIdentifier(req);
     if (!identifier) return res.apiError(400, "auth.identifier_required");
-    await authService.requestPasswordReset(identifier, { adminAccess: maintenancePolicy.enabled() && maintenancePolicy.hasAdminLane(req) });
+    await authService.requestPasswordReset(identifier, {
+      adminAccess: maintenancePolicy.enabled() && maintenancePolicy.hasAdminLane(req)
+    });
     return res.apiSuccess(null, 200, "auth.password_reset_sent");
-  } catch (error) { return next(error); }
+  } catch (error) {
+    return next(error);
+  }
 });
 
 // POST /api/auth/password/reset — đặt lại mật khẩu bằng token gửi qua email (hạn 30 phút).
@@ -302,11 +302,14 @@ router.post("/password/reset", sensitiveLimiter, async (req, res, next) => {
     const password = readPassword(req.body?.password);
     if (!token || !req.body?.password) return res.apiError(400, "auth.reset_fields_required");
     if (!password) return res.apiError(400, "auth.password_min", { min: 8 });
-    if (confirmPassword !== undefined && password !== confirmPassword) return res.apiError(400, "auth.password_mismatch");
+    if (confirmPassword !== undefined && password !== confirmPassword)
+      return res.apiError(400, "auth.password_mismatch");
     const ok = await authService.resetPassword(token, password);
     if (!ok) return res.apiError(400, "auth.reset_token_invalid");
     return res.apiSuccess(null, 200, "auth.password_changed");
-  } catch (error) { return next(error); }
+  } catch (error) {
+    return next(error);
+  }
 });
 
 // POST /api/auth/2fa/setup — sinh secret tạm + QR code để quét bằng app authenticator.
@@ -314,7 +317,9 @@ router.post("/2fa/setup", middleware.auth, sensitiveLimiter, async (req, res, ne
   try {
     const result = await authService.beginTwoFactorSetup(req.user._id);
     return res.apiSuccess(result);
-  } catch (error) { return next(error); }
+  } catch (error) {
+    return next(error);
+  }
 });
 
 // POST /api/auth/2fa/confirm — xác nhận mã 6 số, kích hoạt 2FA và trả về mã khôi phục (chỉ 1 lần).
@@ -323,7 +328,9 @@ router.post("/2fa/confirm", middleware.auth, sensitiveLimiter, async (req, res, 
     const result = await authService.confirmTwoFactorSetup(req.user._id, req.body.code, req.authSessionId);
     if (!result) return res.apiError(400, "auth.two_factor_invalid");
     return res.apiSuccess(result, 200, "auth.two_factor_enabled");
-  } catch (error) { return next(error); }
+  } catch (error) {
+    return next(error);
+  }
 });
 
 // POST /api/auth/2fa/disable — tắt 2FA, yêu cầu nhập mã hiện tại để xác thực.
@@ -332,7 +339,9 @@ router.post("/2fa/disable", middleware.auth, sensitiveLimiter, async (req, res, 
     const ok = await authService.disableTwoFactor(req.user._id, req.body.code, req.authSessionId);
     if (!ok) return res.apiError(400, "auth.two_factor_invalid");
     return res.apiSuccess(null, 200, "auth.two_factor_disabled");
-  } catch (error) { return next(error); }
+  } catch (error) {
+    return next(error);
+  }
 });
 
 module.exports = router;

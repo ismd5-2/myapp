@@ -6,13 +6,18 @@
  * giữa các trang, nạp fragment (section/modal), hiển thị loader và xử lý phiên hết hạn.
  */
 (() => {
-  const meta = () => document.querySelector('meta[name="csrf-token"]')?.content || "";
-  const parse = async (response) => {
+  const meta = () => {
+    const match = document.cookie.match(/(?:^|;\s*)csrf_token=([^;]*)/);
+    return match ? decodeURIComponent(match[1]) : document.querySelector('meta[name="csrf-token"]')?.content || "";
+  };
+  const parse = async response => {
     const type = response.headers.get("content-type") || "";
     const body = type.includes("application/json") ? await response.json() : await response.text();
     if (!response.ok) {
       const error = new Error(body?.message || `HTTP ${response.status}`);
-      error.status = response.status; error.data = body; throw error;
+      error.status = response.status;
+      error.data = body;
+      throw error;
     }
     return body;
   };
@@ -21,17 +26,22 @@
     headers.set("Accept", options.accept || "application/json");
     const method = String(options.method || "GET").toUpperCase();
     if (!["GET", "HEAD", "OPTIONS"].includes(method) && !headers.has("Authorization")) {
-      const token = meta(); if (token) headers.set("X-CSRF-Token", token);
+      const token = meta();
+      if (token) headers.set("X-CSRF-Token", token);
     }
     let body = options.body;
     if (body && !(body instanceof FormData) && typeof body !== "string") {
-      headers.set("Content-Type", "application/json"); body = JSON.stringify(body);
+      headers.set("Content-Type", "application/json");
+      body = JSON.stringify(body);
     }
     try {
       return await parse(await fetch(url, { ...options, method, headers, body, credentials: "same-origin" }));
     } catch (error) {
-      if (error.status === 401 && document.body?.dataset.appAuthenticated === "true" &&
-          !String(url).startsWith("/api/auth/login")) {
+      if (
+        error.status === 401 &&
+        document.body?.dataset.appAuthenticated === "true" &&
+        !String(url).startsWith("/api/auth/login")
+      ) {
         sessionStorage.setItem("auth_session_replaced", "1");
         location.replace("/auth/login");
       }
@@ -86,22 +96,40 @@
   }
 
   function reinitializePageComponents() {
-    try { window.KTComponents?.init?.(); } catch (_) {}
-    try { window.KTMenu?.createInstances?.(); } catch (_) {}
-    try { window.KTDrawer?.createInstances?.(); } catch (_) {}
-    try { window.KTScroll?.createInstances?.(); } catch (_) {}
-    try { window.KTSticky?.createInstances?.(); } catch (_) {}
-    try { window.KTSwapper?.createInstances?.(); } catch (_) {}
-    try { window.KTToggle?.createInstances?.(); } catch (_) {}
-    try { window.KTApp?.init?.(); } catch (_) {}
+    try {
+      window.KTComponents?.init?.();
+    } catch (_) {}
+    try {
+      window.KTMenu?.createInstances?.();
+    } catch (_) {}
+    try {
+      window.KTDrawer?.createInstances?.();
+    } catch (_) {}
+    try {
+      window.KTScroll?.createInstances?.();
+    } catch (_) {}
+    try {
+      window.KTSticky?.createInstances?.();
+    } catch (_) {}
+    try {
+      window.KTSwapper?.createInstances?.();
+    } catch (_) {}
+    try {
+      window.KTToggle?.createInstances?.();
+    } catch (_) {}
+    try {
+      window.KTApp?.init?.();
+    } catch (_) {}
   }
 
   async function hydratePage(target, url) {
     await executePageScripts(target);
     reinitializePageComponents();
-    window.dispatchEvent(new CustomEvent("app:page-loaded", {
-      detail: { url, container: target }
-    }));
+    window.dispatchEvent(
+      new CustomEvent("app:page-loaded", {
+        detail: { url, container: target }
+      })
+    );
   }
 
   const pageLoader = () => document.querySelector(".page-loader");
@@ -154,12 +182,21 @@
       const response = await fetch(url, { headers: { "X-Requested-Page": "ajax" }, credentials: "same-origin" });
       const analyticsVisitId = response.headers.get("x-analytics-visit-id") || "";
       if (loaderToken !== ajaxLoadToken) return;
-      if (!response.ok) { location.href = url; return; }
+      if (!response.ok) {
+        location.href = url;
+        return;
+      }
       const html = await response.text();
       if (loaderToken !== ajaxLoadToken) return;
-      if (/^\s*<!doctype html/i.test(html) || /^\s*<html[\s>]/i.test(html)) { location.href = url; return; }
+      if (/^\s*<!doctype html/i.test(html) || /^\s*<html[\s>]/i.test(html)) {
+        location.href = url;
+        return;
+      }
       const target = document.querySelector("#kt_app_content_container");
-      if (!target) { location.href = url; return; }
+      if (!target) {
+        location.href = url;
+        return;
+      }
       target.innerHTML = html;
       await hydratePage(target, url);
       if (loaderToken !== ajaxLoadToken) return;
@@ -173,23 +210,43 @@
   }
 
   window.addEventListener("load", hidePageLoader, { once: true });
-  document.addEventListener("DOMContentLoaded", () => {
-    window.setTimeout(hidePageLoader, 0);
-  }, { once: true });
+  document.addEventListener(
+    "DOMContentLoaded",
+    () => {
+      window.setTimeout(hidePageLoader, 0);
+    },
+    { once: true }
+  );
 
-  document.addEventListener("click", (event) => {
+  document.addEventListener("click", event => {
     const link = event.target.closest("a[href]");
     if (!link || link.classList.contains("disable-smooth") || link.target || event.metaKey || event.ctrlKey) return;
     const url = new URL(link.href, location.href);
     if (url.origin !== location.origin || url.pathname.startsWith("/api/")) return;
-    const fullPageRoutes = new Set(["/auth/login", "/auth/register", "/auth/forgot-password", "/auth/reset-password", "/auth/verify-email"]);
+    const fullPageRoutes = new Set([
+      "/auth/login",
+      "/auth/register",
+      "/auth/forgot-password",
+      "/auth/reset-password",
+      "/auth/verify-email"
+    ]);
     if (fullPageRoutes.has(url.pathname)) return;
-    event.preventDefault(); loadPage(url.pathname + url.search).catch(() => { location.href = url.href; });
+    event.preventDefault();
+    loadPage(url.pathname + url.search).catch(() => {
+      location.href = url.href;
+    });
   });
-  window.addEventListener("popstate", () => loadPage(location.pathname + location.search, false).catch(() => location.reload()));
+  window.addEventListener("popstate", () =>
+    loadPage(location.pathname + location.search, false).catch(() => location.reload())
+  );
   window.App = Object.assign(window.App || {}, {
-    request, fetch: request, changeLanguage, loadPage, showPageLoader, hidePageLoader,
-    getData: (url) => request(url),
+    request,
+    fetch: request,
+    changeLanguage,
+    loadPage,
+    showPageLoader,
+    hidePageLoader,
+    getData: url => request(url),
     postData: (url, body) => request(url, { method: "POST", body }),
     loadHtml: loadPage,
     hydrateFragment: async target => {
@@ -212,9 +269,19 @@
       const element = wrapper.firstElementChild;
       if (!element) throw new Error("Modal HTML is empty");
       host.appendChild(element);
-      if (!window.bootstrap?.Modal) { element.remove(); throw new Error("Bootstrap Modal is unavailable"); }
+      if (!window.bootstrap?.Modal) {
+        element.remove();
+        throw new Error("Bootstrap Modal is unavailable");
+      }
       const modal = window.bootstrap.Modal.getOrCreateInstance(element);
-      element.addEventListener("hidden.bs.modal", () => { modal.dispose(); element.remove(); }, { once: true });
+      element.addEventListener(
+        "hidden.bs.modal",
+        () => {
+          modal.dispose();
+          element.remove();
+        },
+        { once: true }
+      );
       modal.show();
       return { id: payload.id, element, modal };
     }
@@ -257,10 +324,13 @@ document.addEventListener("click", event => {
   const version = Number(modal?.dataset.announcementVersion || 0);
   if (![1, 3].includes(days) || !version) return;
   try {
-    localStorage.setItem(SITE_ANNOUNCEMENT_STORAGE, JSON.stringify({
-      version,
-      until: Date.now() + days * 24 * 60 * 60 * 1000
-    }));
+    localStorage.setItem(
+      SITE_ANNOUNCEMENT_STORAGE,
+      JSON.stringify({
+        version,
+        until: Date.now() + days * 24 * 60 * 60 * 1000
+      })
+    );
   } catch {}
   if (modal && window.bootstrap?.Modal) {
     window.bootstrap.Modal.getOrCreateInstance(modal).hide();
@@ -277,17 +347,19 @@ window.addEventListener("app:page-loaded", showSiteAnnouncement);
 // Legacy .load-modal trigger -> current fragment modal API.
 function parseLegacyModalData(value) {
   if (!value) return {};
-  return String(value).split("|").reduce((data, pair) => {
-    const separator = pair.indexOf(":");
-    if (separator < 0) return data;
-    const key = pair.slice(0, separator).trim();
-    if (!key) return data;
-    data[key] = pair.slice(separator + 1).trim();
-    return data;
-  }, {});
+  return String(value)
+    .split("|")
+    .reduce((data, pair) => {
+      const separator = pair.indexOf(":");
+      if (separator < 0) return data;
+      const key = pair.slice(0, separator).trim();
+      if (!key) return data;
+      data[key] = pair.slice(separator + 1).trim();
+      return data;
+    }, {});
 }
 
-document.addEventListener("click", async (event) => {
+document.addEventListener("click", async event => {
   const trigger = event.target.closest(".load-modal");
   if (!trigger) return;
   event.preventDefault();
@@ -310,7 +382,7 @@ document.addEventListener("click", async (event) => {
 });
 
 // Legacy Metronic form IDs -> current backend APIs.
-document.addEventListener("click", async (event) => {
+document.addEventListener("click", async event => {
   const link = event.target.closest("[data-app-logout]");
   if (!link) return;
   event.preventDefault();
@@ -322,8 +394,8 @@ document.addEventListener("click", async (event) => {
 });
 
 function safeAuthRedirect(value) {
-  if (typeof value !== "string" || !value.startsWith("/") ||
-      value.startsWith("//") || /[\\\x00-\x1f\x7f]/.test(value)) return "/";
+  if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//") || /[\\\x00-\x1f\x7f]/.test(value))
+    return "/";
   try {
     const url = new URL(value, location.origin);
     return url.origin === location.origin ? url.pathname + url.search + url.hash : "/";
@@ -332,13 +404,14 @@ function safeAuthRedirect(value) {
   }
 }
 
-document.addEventListener("submit", async (event) => {
+document.addEventListener("submit", async event => {
   const form = event.target;
   if (!(form instanceof HTMLFormElement)) return;
   const path = location.pathname;
   const isLogin = form.id === "kt_sign_in_form" && path === "/auth/login";
   const isRegister = form.id === "kt_sign_up_form" && path === "/auth/register";
-  const isPassword = form.id === "kt_sign_in_form" && (path === "/auth/forgot-password" || path === "/auth/reset-password");
+  const isPassword =
+    form.id === "kt_sign_in_form" && (path === "/auth/forgot-password" || path === "/auth/reset-password");
   if (!isLogin && !isRegister && !isPassword) return;
   event.preventDefault();
   const data = Object.fromEntries(new FormData(form).entries());
@@ -355,36 +428,69 @@ document.addEventListener("submit", async (event) => {
     if (isLogin) {
       if (twoFactorMode) {
         const challenge = sessionStorage.getItem("auth_2fa_challenge");
-        if (!challenge) { location.href = "/auth/login"; return; }
+        if (!challenge) {
+          location.href = "/auth/login";
+          return;
+        }
         await App.request("/api/auth/login/2fa", { method: "POST", body: { challenge, code: data.twoFactorCode } });
         sessionStorage.removeItem("auth_2fa_challenge");
         location.href = safeAuthRedirect(sessionStorage.getItem("auth_2fa_redirect"));
         sessionStorage.removeItem("auth_2fa_redirect");
         return;
       }
-      const result = await App.request("/api/auth/login", { method: "POST", body: { identifier: data.username, password: data.password } });
+      const result = await App.request("/api/auth/login", {
+        method: "POST",
+        body: { identifier: data.username, password: data.password }
+      });
       if (result?.data?.requiresTwoFactor) {
         sessionStorage.setItem("auth_2fa_challenge", result.data.challenge);
-        sessionStorage.setItem("auth_2fa_redirect", safeAuthRedirect(new URLSearchParams(location.search).get("redirect")));
+        sessionStorage.setItem(
+          "auth_2fa_redirect",
+          safeAuthRedirect(new URLSearchParams(location.search).get("redirect"))
+        );
         location.href = "/auth/login?2fa=1";
         return;
       }
       location.href = safeAuthRedirect(new URLSearchParams(location.search).get("redirect"));
     } else if (isRegister) {
-      await App.request("/api/auth/register", { method: "POST", body: { name: data.username, username: data.username, email: data.email, password: data.password, confirmPassword: data["confirm-password"] } });
+      await App.request("/api/auth/register", {
+        method: "POST",
+        body: {
+          name: data.username,
+          username: data.username,
+          email: data.email,
+          password: data.password,
+          confirmPassword: data["confirm-password"]
+        }
+      });
       location.href = "/auth/login";
     } else if (path === "/auth/forgot-password") {
       await App.request("/api/auth/password/forgot", { method: "POST", body: { identifier: data.username } });
       const success = form.querySelector("[data-auth-success]");
-      if (success) { success.textContent = form.dataset.successMessage; success.classList.remove("d-none"); }
+      if (success) {
+        success.textContent = form.dataset.successMessage;
+        success.classList.remove("d-none");
+      }
     } else {
-      await App.request("/api/auth/password/reset", { method: "POST", body: { token: new URLSearchParams(location.search).get("token"), password: data.password, confirmPassword: data.confirmPassword } });
+      await App.request("/api/auth/password/reset", {
+        method: "POST",
+        body: {
+          token: new URLSearchParams(location.search).get("token"),
+          password: data.password,
+          confirmPassword: data.confirmPassword
+        }
+      });
       location.href = "/auth/login";
     }
   } catch (error) {
     const box = form.querySelector("[data-auth-error]") || form.querySelector(".alert");
-    if (box) { box.textContent = error.message; box.classList.remove("hidden", "d-none"); }
-  } finally { if (button) button.disabled = false; }
+    if (box) {
+      box.textContent = error.message;
+      box.classList.remove("hidden", "d-none");
+    }
+  } finally {
+    if (button) button.disabled = false;
+  }
 });
 
 // Show why a previously signed-in browser was returned to login.
@@ -395,9 +501,10 @@ if (location.pathname === "/auth/login" && sessionStorage.getItem("auth_session_
     const alert = document.createElement("div");
     alert.className = "alert alert-warning";
     alert.setAttribute("role", "alert");
-    alert.textContent = document.documentElement.lang === "vi"
-      ? "Tài khoản đã đăng nhập ở nơi khác. Vui lòng đăng nhập lại."
-      : "Your account signed in elsewhere. Please sign in again.";
+    alert.textContent =
+      document.documentElement.lang === "vi"
+        ? "Tài khoản đã đăng nhập ở nơi khác. Vui lòng đăng nhập lại."
+        : "Your account signed in elsewhere. Please sign in again.";
     form.prepend(alert);
   }
 }
@@ -504,10 +611,11 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
     if (isAuthenticated) socket.emit("auth:activity", analyticsPayload());
     if (trackingEnabled) socket.emit("analytics:hello", analyticsPayload());
     if (heartbeat) clearInterval(heartbeat);
-    if (isAuthenticated || trackingEnabled) heartbeat = setInterval(() => {
-      if (isAuthenticated) socket.emit("auth:activity", analyticsPayload());
-      if (trackingEnabled) socket.emit("analytics:heartbeat", analyticsPayload());
-    }, 15000);
+    if (isAuthenticated || trackingEnabled)
+      heartbeat = setInterval(() => {
+        if (isAuthenticated) socket.emit("auth:activity", analyticsPayload());
+        if (trackingEnabled) socket.emit("analytics:heartbeat", analyticsPayload());
+      }, 15000);
   });
 
   socket.on("connect_error", startPolling);

@@ -23,9 +23,7 @@ function transport(settings = smtpSettings()) {
     host: settings.host,
     port: settings.port,
     secure: settings.secure,
-    auth: settings.username
-      ? { user: settings.username, pass: settings.password }
-      : undefined
+    auth: settings.username ? { user: settings.username, pass: settings.password } : undefined
   });
 }
 
@@ -39,7 +37,8 @@ function validate(input) {
 
   if (!host || host.length > 255) throw new AppError(400, "errors.validation");
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new AppError(400, "errors.validation");
-  if (username.length > 320 || password.length > 1000 || from.length > 320) throw new AppError(400, "errors.validation");
+  if (username.length > 320 || password.length > 1000 || from.length > 320)
+    throw new AppError(400, "errors.validation");
   const sender = from.match(/<([^<>]+)>$/)?.[1] || from;
   if (!/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(sender)) throw new AppError(400, "email_service.invalid_from");
   return { host, port, username, password, secure, from };
@@ -86,14 +85,19 @@ async function send({ to, subject, html, text }) {
     html: logger.clean(String(html || ""), "body")
   };
   const record = async details => {
-    try { await EmailLog.create({ ...fields, ...details }); }
-    catch (error) { logger.warn("email.history_failed", { error }); }
+    try {
+      await EmailLog.create({ ...fields, ...details });
+    } catch (error) {
+      logger.warn("email.history_failed", { error });
+    }
   };
   try {
     const info = await transport(settings).sendMail({ from: settings.from, to, subject, html, text });
     await record({
-      status: "sent", messageId: String(info.messageId || "").slice(0, 500),
-      accepted: (info.accepted || []).map(String), rejected: (info.rejected || []).map(String),
+      status: "sent",
+      messageId: String(info.messageId || "").slice(0, 500),
+      accepted: (info.accepted || []).map(String),
+      rejected: (info.rejected || []).map(String),
       response: String(info.response || "").slice(0, 2000)
     });
     return info;

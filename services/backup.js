@@ -16,28 +16,43 @@ const ROOT = path.resolve(__dirname, "..");
 const BACKUP_ROOT = path.join(ROOT, "backups");
 const DEFAULT_RETENTION = 14;
 
-function stamp(date = new Date()) { return date.toISOString().replace(/:/g, "-").replace(".", "-"); }
-async function ensureDir(dir) { await fs.mkdir(dir, { recursive: true }); }
+function stamp(date = new Date()) {
+  return date.toISOString().replace(/:/g, "-").replace(".", "-");
+}
+async function ensureDir(dir) {
+  await fs.mkdir(dir, { recursive: true });
+}
 
 async function exportCollection(collection, output) {
   const handle = await fs.open(output, "w");
   let count = 0;
-  const codec = EJSON
+  const codec = EJSON;
   try {
     for await (const doc of collection.find({})) {
       await handle.write(`${codec.stringify(doc, { relaxed: false })}\n`);
       count += 1;
     }
-  } finally { await handle.close(); }
+  } finally {
+    await handle.close();
+  }
   return count;
 }
 
 async function exportMongo(target) {
   await ensureDir(target);
   const collections = await mongoose.connection.db.listCollections().toArray();
-  const manifest = { formatVersion: FORMAT_VERSION, encoding: "mongodb-ejson", database: mongoose.connection.name, createdAt: new Date().toISOString(), collections: [] };
+  const manifest = {
+    formatVersion: FORMAT_VERSION,
+    encoding: "mongodb-ejson",
+    database: mongoose.connection.name,
+    createdAt: new Date().toISOString(),
+    collections: []
+  };
   for (const item of collections) {
-    const documents = await exportCollection(mongoose.connection.db.collection(item.name), path.join(target, `${item.name}.ndjson`));
+    const documents = await exportCollection(
+      mongoose.connection.db.collection(item.name),
+      path.join(target, `${item.name}.ndjson`)
+    );
     manifest.collections.push({ name: item.name, documents });
   }
   await fs.writeFile(path.join(target, "manifest.json"), JSON.stringify(manifest, null, 2));
@@ -46,12 +61,22 @@ async function exportMongo(target) {
 
 function tarSource(output) {
   return new Promise((resolve, reject) => {
-    const args = ["-czf", output, "--exclude=backups", "--exclude=node_modules", "--exclude=.git", "--exclude=.env", "."];
+    const args = [
+      "-czf",
+      output,
+      "--exclude=backups",
+      "--exclude=node_modules",
+      "--exclude=.git",
+      "--exclude=.env",
+      "."
+    ];
     const child = spawn("tar", args, { cwd: ROOT, stdio: ["ignore", "ignore", "pipe"] });
     let error = "";
-    child.stderr.on("data", chunk => { error += chunk.toString(); });
+    child.stderr.on("data", chunk => {
+      error += chunk.toString();
+    });
     child.on("error", reject);
-    child.on("close", code => code === 0 ? resolve() : reject(new Error(error || `tar exited ${code}`)));
+    child.on("close", code => (code === 0 ? resolve() : reject(new Error(error || `tar exited ${code}`))));
   });
 }
 
@@ -60,8 +85,11 @@ async function list() {
   const entries = await fs.readdir(BACKUP_ROOT, { withFileTypes: true });
   const result = [];
   for (const entry of entries.filter(x => x.isDirectory() && safeBackupId(x.name))) {
-    try { result.push(JSON.parse(await fs.readFile(path.join(BACKUP_ROOT, entry.name, "backup.json"), "utf8"))); }
-    catch { result.push({ id: entry.name }); }
+    try {
+      result.push(JSON.parse(await fs.readFile(path.join(BACKUP_ROOT, entry.name, "backup.json"), "utf8")));
+    } catch {
+      result.push({ id: entry.name });
+    }
   }
   return result.sort((a, b) => String(b.id).localeCompare(String(a.id)));
 }
@@ -112,9 +140,11 @@ function tarBackup(output, id) {
   return new Promise((resolve, reject) => {
     const child = spawn("tar", ["-czf", output, "-C", BACKUP_ROOT, id], { stdio: ["ignore", "ignore", "pipe"] });
     let error = "";
-    child.stderr.on("data", chunk => { error += chunk.toString(); });
+    child.stderr.on("data", chunk => {
+      error += chunk.toString();
+    });
     child.on("error", reject);
-    child.on("close", code => code === 0 ? resolve() : reject(new Error(error || `tar exited ${code}`)));
+    child.on("close", code => (code === 0 ? resolve() : reject(new Error(error || `tar exited ${code}`))));
   });
 }
 
@@ -152,9 +182,18 @@ async function inspect(value) {
   try {
     const info = JSON.parse(await fs.readFile(path.join(dir, "backup.json"), "utf8"));
     let manifest = info.database;
-    if (!manifest?.collections) manifest = JSON.parse(await fs.readFile(path.join(dir, "mongodb", "manifest.json"), "utf8"));
+    if (!manifest?.collections)
+      manifest = JSON.parse(await fs.readFile(path.join(dir, "mongodb", "manifest.json"), "utf8"));
     const validation = validateManifest(manifest);
-    return { exists: true, id, createdAt: info.createdAt, database: manifest.database, collections: manifest.collections || [], ...validation, confirmation: validation.restorable ? confirmationFor(id) : null };
+    return {
+      exists: true,
+      id,
+      createdAt: info.createdAt,
+      database: manifest.database,
+      collections: manifest.collections || [],
+      ...validation,
+      confirmation: validation.restorable ? confirmationFor(id) : null
+    };
   } catch (error) {
     if (error.code === "ENOENT") return { exists: false, id, restorable: false, reason: "not_found" };
     return { exists: true, id, restorable: false, reason: "invalid_backup" };
@@ -171,15 +210,22 @@ async function restoreCollection(collection, file, expected) {
     if (!line.trim()) continue;
     batch.push(EJSON.parse(line, { relaxed: false }));
     count += 1;
-    if (batch.length >= 500) { await collection.insertMany(batch, { ordered: true }); batch = []; }
+    if (batch.length >= 500) {
+      await collection.insertMany(batch, { ordered: true });
+      batch = [];
+    }
   }
   if (batch.length) await collection.insertMany(batch, { ordered: true });
-  if (count !== expected) throw Object.assign(new Error(`Backup document count mismatch: ${collection.collectionName}`), { code: "BACKUP_COUNT_MISMATCH" });
+  if (count !== expected)
+    throw Object.assign(new Error(`Backup document count mismatch: ${collection.collectionName}`), {
+      code: "BACKUP_COUNT_MISMATCH"
+    });
 }
 
 async function applyBackup(id) {
   const check = await inspect(id);
-  if (!check.restorable) throw Object.assign(new Error(`Backup is not restorable: ${check.reason}`), { code: "BACKUP_NOT_RESTORABLE" });
+  if (!check.restorable)
+    throw Object.assign(new Error(`Backup is not restorable: ${check.reason}`), { code: "BACKUP_NOT_RESTORABLE" });
   const dir = path.join(BACKUP_ROOT, id, "mongodb");
   const targetNames = new Set(check.collections.map(item => item.name));
   const current = await mongoose.connection.db.listCollections().toArray();
@@ -187,16 +233,22 @@ async function applyBackup(id) {
     if (!targetNames.has(item.name)) await mongoose.connection.db.collection(item.name).deleteMany({});
   }
   for (const item of check.collections) {
-    await restoreCollection(mongoose.connection.db.collection(item.name), path.join(dir, `${item.name}.ndjson`), item.documents);
+    await restoreCollection(
+      mongoose.connection.db.collection(item.name),
+      path.join(dir, `${item.name}.ndjson`),
+      item.documents
+    );
   }
   return check;
 }
 
 async function restore(value, confirmation) {
   const id = safeBackupId(value);
-  if (!id || confirmation !== confirmationFor(id)) throw Object.assign(new Error("Restore confirmation mismatch"), { code: "BACKUP_CONFIRMATION_MISMATCH" });
+  if (!id || confirmation !== confirmationFor(id))
+    throw Object.assign(new Error("Restore confirmation mismatch"), { code: "BACKUP_CONFIRMATION_MISMATCH" });
   const target = await inspect(id);
-  if (!target.restorable) throw Object.assign(new Error(`Backup is not restorable: ${target.reason}`), { code: "BACKUP_NOT_RESTORABLE" });
+  if (!target.restorable)
+    throw Object.assign(new Error(`Backup is not restorable: ${target.reason}`), { code: "BACKUP_NOT_RESTORABLE" });
 
   // Always create a full safety checkpoint before destructive writes. Never prune it here.
   const rollback = await create({ pruneAfter: false, reason: `pre-restore:${id}` });

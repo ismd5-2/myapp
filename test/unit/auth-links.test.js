@@ -7,7 +7,16 @@ const root = path.resolve(__dirname, "../../views/themes/default/auth");
 test("active auth pages link only to implemented destinations", () => {
   for (const name of ["login.ejs", "regsiter.ejs", "password-reset.ejs"]) {
     const source = fs.readFileSync(path.join(root, name), "utf8");
-    for (const dead of ['href="#"', 'href="/terms"', 'href="/plans"', 'href="/contact"', "/about-us", "/contact-us", "Your Social Campaigns", "site_email"]) {
+    for (const dead of [
+      'href="#"',
+      'href="/terms"',
+      'href="/plans"',
+      'href="/contact"',
+      "/about-us",
+      "/contact-us",
+      "Your Social Campaigns",
+      "site_email"
+    ]) {
       assert.equal(source.includes(dead), false, name + ": " + dead);
     }
   }

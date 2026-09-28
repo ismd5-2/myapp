@@ -35,7 +35,12 @@ function validateDictionaries() {
     const missing = [...base].filter(key => !keys.has(key));
     const extra = [...keys].filter(key => !base.has(key));
     if (missing.length || extra.length) {
-      const details = [missing.length ? `missing: ${missing.join(", ")}` : "", extra.length ? `extra: ${extra.join(", ")}` : ""].filter(Boolean).join("; ");
+      const details = [
+        missing.length ? `missing: ${missing.join(", ")}` : "",
+        extra.length ? `extra: ${extra.join(", ")}` : ""
+      ]
+        .filter(Boolean)
+        .join("; ");
       throw new Error(`Locale ${lang} is inconsistent (${details})`);
     }
   }
@@ -49,7 +54,9 @@ function normalize(value, fallback = DEFAULT) {
 
 function getPath(object, key) {
   if (!object || !key) return undefined;
-  return String(key).split(".").reduce((value, part) => value?.[part], object);
+  return String(key)
+    .split(".")
+    .reduce((value, part) => value?.[part], object);
 }
 
 function interpolate(text, vars = {}) {
@@ -60,12 +67,16 @@ function interpolate(text, vars = {}) {
 
 function resolve(lang, key) {
   const normalized = normalize(lang);
-  return getPath(dictionaries[normalized], key)
-    ?? getPath(dictionaries[DEFAULT], key)
-    ?? getPath(dictionaries[FALLBACK], key);
+  return (
+    getPath(dictionaries[normalized], key) ??
+    getPath(dictionaries[DEFAULT], key) ??
+    getPath(dictionaries[FALLBACK], key)
+  );
 }
 
-function has(lang, key) { return resolve(lang, key) !== undefined; }
+function has(lang, key) {
+  return resolve(lang, key) !== undefined;
+}
 
 function translate(lang, key, vars = {}) {
   const value = resolve(lang, key);
@@ -89,7 +100,9 @@ function detect(req) {
   return DEFAULT;
 }
 
-function translator(lang) { return (key, vars) => translate(lang, key, vars); }
+function translator(lang) {
+  return (key, vars) => translate(lang, key, vars);
+}
 
 loadDictionaries();
 module.exports = { SUPPORTED, DEFAULT, FALLBACK, normalize, translate, translator, detect, has, validateDictionaries };
