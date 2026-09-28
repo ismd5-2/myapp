@@ -109,7 +109,7 @@ async function createSession(user, req) {
     Date.now() + TOKEN_TTL_SECONDS * 1000
   );
 
-  await AuthSession.create({
+  const session = await AuthSession.create({
     user: user._id,
     tokenHash: hash(token),
     userAgent: req.get("user-agent") || "",
@@ -117,9 +117,14 @@ async function createSession(user, req) {
     expiresAt
   });
 
-  user.lastLoginAt = new Date();
-  await user.save();
-  userService.set(user);
+  try {
+    // Atomic pointer: the last successful login wins even when logins overlap.
+    await User.updateOne({ _id: user._id }, { $set: { activeSessionId: session._id, lastLoginAt: new Date() } });
+  } catch (error) {
+    await AuthSession.deleteOne({ _id: session._id });
+    throw error;
+  }
+  require("./realtime").invalidateUserSessions(String(user._id), String(session._id));
 
   return { token, expiresAt };
 }
@@ -140,9 +145,16 @@ async function verifySession(token) {
     expiresAt: { $gt: new Date() }
   }).select("_id user lastUsedAt");
 
-  if (!session) {
+  if (!session || String(session.user) !== String(decoded.userId)) {
     throw new AppError(401, "errors.invalid_token");
   }
+
+  // A null pointer permits sessions created before this feature was deployed.
+  const current = await User.exists({
+    _id: session.user,
+    $or: [{ activeSessionId: session._id }, { activeSessionId: null }]
+  });
+  if (!current) throw new AppError(401, "errors.invalid_token");
 
   session.lastUsedAt = new Date();
   await session.save();
