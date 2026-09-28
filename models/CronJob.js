@@ -2,7 +2,7 @@ const mongoose = require("mongoose");
 
 const cronJobSchema = new mongoose.Schema({
   name: { type: String, required: true, unique: true, trim: true, maxlength: 120 },
-  task: { type: String, enum: ["backup", "http", "tmproxy"], required: true },
+  task: { type: String, enum: ["backup", "http", "tmproxy", "backup_cleanup", "audit_cleanup", "analytics_cleanup"], required: true },
   enabled: { type: Boolean, default: true, index: true },
   schedule: {
     type: { type: String, enum: ["interval", "daily", "weekly", "monthly"], default: "daily" },
@@ -12,6 +12,9 @@ const cronJobSchema = new mongoose.Schema({
     weekdays: { type: [Number], default: [] },
     monthDays: { type: [Number], default: [] },
     expiresAt: { type: Date, default: null }
+  },
+  cleanup: {
+    retentionDays: { type: Number, min: 1, max: 3650, default: 30 }
   },
   request: {
     url: { type: String, default: "" },
