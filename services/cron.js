@@ -3,6 +3,7 @@ const CronRun = require("../models/CronRun");
 const backup = require("./backup");
 const http = require("./cronHttp");
 const tmproxy = require("./tmproxy");
+const cleanup = require("./cleanup");
 const schedule = require("./cronSchedule");
 const logger = require("./logger");
 let timer = null;
@@ -30,10 +31,25 @@ async function execute(job) {
     } else if (locked.task === "tmproxy") {
       await tmproxy.getNewProxy("random");
       locked.lastHttpStatus = null;
+    } else if (locked.task === "backup_cleanup") {
+      const result = await cleanup.backups(locked.cleanup?.retentionDays || 30);
+      locked.lastHttpStatus = null;
+      response = JSON.stringify(result);
+    } else if (locked.task === "audit_cleanup") {
+      const result = await cleanup.audit(locked.cleanup?.retentionDays || 90);
+      locked.lastHttpStatus = null;
+      response = JSON.stringify(result);
+    } else if (locked.task === "analytics_cleanup") {
+      const result = await cleanup.analytics(locked.cleanup?.retentionDays || 90);
+      locked.lastHttpStatus = null;
+      response = JSON.stringify(result);
     } else throw new Error("Unsupported cron task");
     locked.lastStatus = "success";
     locked.lastMessage = locked.task === "http" ? "HTTP " + locked.lastHttpStatus :
-      locked.task === "tmproxy" ? "TMProxy refreshed" : "Completed";
+      locked.task === "tmproxy" ? "TMProxy refreshed" :
+      locked.task === "backup_cleanup" ? "Old backups cleaned" :
+      locked.task === "audit_cleanup" ? "Old audit logs cleaned" :
+      locked.task === "analytics_cleanup" ? "Old analytics logs cleaned" : "Completed";
   } catch (error) {
     locked.lastStatus = "failed";
     locked.lastHttpStatus = error.statusCode || null;
@@ -94,6 +110,39 @@ async function init() {
   await CronJob.findOneAndUpdate(
     { name: "TMProxy refresh" },
     { $setOnInsert: { task: "tmproxy", enabled: false, schedule: { type: "interval", time: "03:00", timezone: "UTC", intervalMinutes: 60 } } },
+    { upsert: true, new: true }
+  );
+  await CronJob.findOneAndUpdate(
+    { task: "backup_cleanup" },
+    { $setOnInsert: {
+      name: "Cleanup old backups",
+      task: "backup_cleanup",
+      enabled: false,
+      cleanup: { retentionDays: 30 },
+      schedule: { type: "daily", time: "03:30", timezone: "Asia/Ho_Chi_Minh", intervalMinutes: 1440 }
+    } },
+    { upsert: true, new: true }
+  );
+  await CronJob.findOneAndUpdate(
+    { task: "audit_cleanup" },
+    { $setOnInsert: {
+      name: "Cleanup audit logs",
+      task: "audit_cleanup",
+      enabled: false,
+      cleanup: { retentionDays: 90 },
+      schedule: { type: "daily", time: "03:40", timezone: "Asia/Ho_Chi_Minh", intervalMinutes: 1440 }
+    } },
+    { upsert: true, new: true }
+  );
+  await CronJob.findOneAndUpdate(
+    { task: "analytics_cleanup" },
+    { $setOnInsert: {
+      name: "Cleanup analytics logs",
+      task: "analytics_cleanup",
+      enabled: false,
+      cleanup: { retentionDays: 90 },
+      schedule: { type: "daily", time: "03:50", timezone: "Asia/Ho_Chi_Minh", intervalMinutes: 1440 }
+    } },
     { upsert: true, new: true }
   );
   if (!timer) { timer = setInterval(() => tick().catch(error => logger.error("cron.tick_failed", { error })), 60000); timer.unref?.(); }
