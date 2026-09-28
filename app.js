@@ -6,6 +6,7 @@ const routers = require("./routers");
 const setupRoutes = require("./routers/setup");
 const setupGuard = require("./middleware/setupGuard");
 const AppError = require("./services/appError");
+const rateLimit = require("./middleware/rateLimit");
 
 function createApp() {
   const app = express();
@@ -20,6 +21,7 @@ function createApp() {
   app.use(cookieParser());
 
   middleware(app);
+  app.use(rateLimit({ windowMs: 60_000, max: 360, scope: "dynamic" }));
   app.use(setupGuard);
   app.use("/", setupRoutes);
   routers(app);
