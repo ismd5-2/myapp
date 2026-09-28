@@ -123,7 +123,10 @@
       }
 
       panel.replaceChildren();
-      const data = await request("/api/admin/analytics/dashboard?days=" + days);
+      const [data, tracking] = await Promise.all([
+        request("/api/admin/analytics/dashboard?days=" + days),
+        request("/api/admin/analytics/tracking")
+      ]);
 
       const header = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-6");
       const title = node("div");
@@ -135,8 +138,29 @@
       for (const item of [[1, vi ? "Hôm nay" : "Today"], [7, "7 " + (vi ? "ngày" : "days")], [15, "15 " + (vi ? "ngày" : "days")], [30, "30 " + (vi ? "ngày" : "days")]]) {
         ranges.append(button(item[1], () => analyticsDashboard(item[0]).catch(error => note(error.message, true)), "btn btn-sm " + (days === item[0] ? "btn-primary" : "btn-light-primary")));
       }
-      header.append(title, ranges);
+      const controls = node("div", "", "d-flex flex-wrap align-items-center gap-4");
+      const switchWrap = node("label", "", "form-check form-switch form-check-custom form-check-solid");
+      const trackingSwitch = input(tracking.enabled, "checkbox");
+      trackingSwitch.className = "form-check-input";
+      trackingSwitch.setAttribute("role", "switch");
+      trackingSwitch.setAttribute("aria-label", vi ? "Bật thống kê truy cập" : "Enable traffic analytics");
+      const switchLabel = node("span", vi ? "Thu thập thống kê" : "Collect analytics", "form-check-label fw-semibold");
+      switchWrap.append(trackingSwitch, switchLabel);
+      trackingSwitch.addEventListener("change", async () => {
+        trackingSwitch.disabled = true;
+        try {
+          await request("/api/admin/analytics/tracking", { method: "PUT", body: { enabled: trackingSwitch.checked } });
+          note(trackingSwitch.checked ? (vi ? "Đã bật thống kê." : "Analytics enabled.") : (vi ? "Đã tắt thống kê." : "Analytics disabled."));
+          await analyticsDashboard(days);
+        } catch (error) {
+          trackingSwitch.checked = !trackingSwitch.checked;
+          note(error.message || words.failed, true);
+        } finally { trackingSwitch.disabled = false; }
+      });
+      controls.append(switchWrap, ranges);
+      header.append(title, controls);
       panel.append(header);
+      if (!tracking.enabled) panel.append(node("div", vi ? "Đã tạm dừng thu thập lượt truy cập và người đang online. Dữ liệu cũ vẫn được giữ." : "Traffic and online collection are paused. Historical data is retained.", "alert alert-light-warning border border-warning mb-6"));
 
       const stats = node("div", "", "row g-4 mb-6");
       const cards = [

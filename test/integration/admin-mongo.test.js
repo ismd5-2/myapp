@@ -154,6 +154,33 @@ test("Mongo-backed admin login, CSRF, config CRUD and logout", { skip: !isolated
     assert.equal(analyticsOnline.status, 200);
     assert.equal(typeof (await analyticsOnline.json()).data.visitors, "number");
 
+    const trackingInitial = await fetch(base + "/api/admin/analytics/tracking", { headers: authorized });
+    assert.equal((await trackingInitial.json()).data.enabled, true);
+    const trackingInvalid = await fetch(base + "/api/admin/analytics/tracking", {
+      method: "PUT", headers: authorized, body: JSON.stringify({ enabled: "false" })
+    });
+    assert.equal(trackingInvalid.status, 400);
+    const trackingOff = await fetch(base + "/api/admin/analytics/tracking", {
+      method: "PUT", headers: authorized, body: JSON.stringify({ enabled: false })
+    });
+    assert.equal((await trackingOff.json()).data.enabled, false);
+    const visitsBeforePause = await Visit.countDocuments();
+    const pausedPage = await fetch(base + "/", { headers: { "user-agent": "CI tracking paused" } });
+    assert.equal(pausedPage.status, 200);
+    assert.equal(pausedPage.headers.get("x-analytics-visit-id"), null);
+    assert.doesNotMatch(pausedPage.headers.get("set-cookie") || "", /visitor_id|session_id/);
+    assert.equal(await Visit.countDocuments(), visitsBeforePause);
+    const pausedOnline = await fetch(base + "/api/admin/analytics/online", { headers: authorized });
+    assert.equal((await pausedOnline.json()).data.visitors, 0);
+    const historical = await fetch(base + "/api/admin/analytics/dashboard?days=1", { headers: authorized });
+    assert.ok((await historical.json()).data.stats.pageViews >= 1);
+    const trackingOn = await fetch(base + "/api/admin/analytics/tracking", {
+      method: "PUT", headers: authorized, body: JSON.stringify({ enabled: true })
+    });
+    assert.equal((await trackingOn.json()).data.enabled, true);
+    const resumedPage = await fetch(base + "/", { headers: { "user-agent": "CI tracking resumed" } });
+    assert.ok(resumedPage.headers.get("x-analytics-visit-id"));
+
     const siteSettings = await fetch(base + "/api/admin/site-settings", { headers: authorized });
     assert.equal(siteSettings.status, 200);
     const siteSaved = await fetch(base + "/api/admin/site-settings", {

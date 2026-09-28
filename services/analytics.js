@@ -1,6 +1,7 @@
 const Visit = require("../models/Visit");
 const Visitor = require("../models/Visitor");
 const Session = require("../models/Session");
+const tracking = require("./analyticsToggle");
 
 const ONLINE_TTL_MS = 45 * 1000;
 const presence = new Map();
@@ -50,6 +51,7 @@ function durationSince(createdAt) {
 }
 
 async function updateActivity({ visitorId, sessionId, visitId, userId = null, path = "", pageTitle = "", client = {} }) {
+  if (!tracking.enabled()) return;
   const now = new Date();
   const normalizedClient = normalizeClient(client);
   const visitorUpdate = {
@@ -88,6 +90,7 @@ async function updateActivity({ visitorId, sessionId, visitId, userId = null, pa
 }
 
 async function endVisit({ visitorId, sessionId, visitId, userId = null, path = "", pageTitle = "", client = {} }) {
+  if (!tracking.enabled()) return;
   await updateActivity({ visitorId, sessionId, visitId, userId, path, pageTitle, client });
   if (!visitId) return;
   const visit = await Visit.findById(visitId).select("_id createdAt visitorId");
@@ -98,6 +101,8 @@ async function endVisit({ visitorId, sessionId, visitId, userId = null, path = "
   );
 }
 
+function clearPresence() { presence.clear(); }
+
 function prunePresence() {
   const cutoff = Date.now() - ONLINE_TTL_MS;
   for (const [visitorId, item] of presence) {
@@ -106,6 +111,7 @@ function prunePresence() {
 }
 
 function connectPresence({ socketId, visitorId, sessionId = "", userId = null, ip = "", userAgent = "" }) {
+  if (!tracking.enabled()) return;
   if (!visitorId || !socketId) return;
   prunePresence();
   const current = presence.get(visitorId) || {
@@ -131,6 +137,7 @@ function connectPresence({ socketId, visitorId, sessionId = "", userId = null, i
 }
 
 function touchPresence({ socketId, visitorId, sessionId = "", userId = null, ip = "", userAgent = "", path = "", pageTitle = "", client = {} }) {
+  if (!tracking.enabled()) return;
   if (!visitorId || !socketId) return;
   connectPresence({ socketId, visitorId, sessionId, userId, ip, userAgent });
   const current = presence.get(visitorId);
@@ -150,6 +157,7 @@ function disconnectPresence({ socketId, visitorId }) {
 }
 
 function onlineSnapshot() {
+  if (!tracking.enabled()) return { visitors: 0, connections: 0, items: [] };
   prunePresence();
   const items = [...presence.values()]
     .sort((a, b) => b.lastActivity - a.lastActivity)
@@ -363,6 +371,7 @@ module.exports = {
   touchPresence,
   disconnectPresence,
   onlineSnapshot,
+  clearPresence,
   dashboard,
   visitors,
   visitorVisits,

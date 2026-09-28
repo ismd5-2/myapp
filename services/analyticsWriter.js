@@ -25,5 +25,6 @@ function enqueue(job) {
   drain();
   return true;
 }
+function clearPending() { queue.length = 0; }
 function stats() { return { active, pending: queue.length }; }
-module.exports = { enqueue, stats };
+module.exports = { enqueue, stats, clearPending };

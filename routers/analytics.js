@@ -5,10 +5,22 @@ const Session = require("../models/Session");
 const auth = require("../middleware/auth");
 const admin = require("../middleware/admin");
 const analytics = require("../services/analytics");
+const tracking = require("../services/analyticsToggle");
+const audit = require("../services/audit");
 const validation = require("../services/validation");
 
 const router = express.Router();
 router.use(auth, admin);
+
+router.get("/tracking", (req, res) => res.apiSuccess({ enabled: tracking.enabled() }));
+router.put("/tracking", async (req, res, next) => {
+  try {
+    if (typeof req.body?.enabled !== "boolean") return res.apiError(400, "errors.validation");
+    const enabled = await tracking.setEnabled(req.body.enabled);
+    await audit.record(req, { action: "analytics.tracking", resource: "analytics", metadata: { enabled } });
+    return res.apiSuccess({ enabled });
+  } catch (error) { next(error); }
+});
 
 function days(req, fallback = 7) {
   return validation.integer(req.query.days, { min: 1, max: 30, fallback });

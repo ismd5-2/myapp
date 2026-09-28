@@ -60,6 +60,7 @@ function legacyData(req, data = {}, renderContent = "home/content") {
       loggedin: Boolean(user),
       dataUser: user || {},
       analytics: {
+        enabled: require("./analyticsToggle").enabled(),
         visitorId: req?.analytics?.visitorId || "",
         sessionId: req?.analytics?.sessionId || "",
         visitId: req?.analytics?.visitId || ""
