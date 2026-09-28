@@ -936,9 +936,11 @@
       const label = (viText, enText) => vi ? viText : enText;
       panel.replaceChildren();
 
-      const [data, codeData] = await Promise.all([
+      const [data, codeData, smtpData, siteCronJobs] = await Promise.all([
         request("/api/admin/site-settings"),
-        request("/api/admin/site-code")
+        request("/api/admin/site-code"),
+        request("/api/admin/smtp"),
+        request("/api/admin/cron")
       ]);
 
       const header = node("div", "", "mb-6");
@@ -961,24 +963,19 @@
         host.className = "alert d-none mb-5";
       };
 
-      const nav = node("div", "", "card card-flush border border-gray-200 shadow-sm mb-6");
-      const navBody = node("div", "", "card-body py-4 px-5");
-      const navTabs = node("div", "", "nav nav-tabs nav-line-tabs nav-line-tabs-2x border-transparent fs-5 fw-semibold flex-nowrap overflow-auto");
-      navBody.append(navTabs);
-      nav.append(navBody);
+      const nav = node("div", "", "mb-6 overflow-hidden");
+      const navTabs = node("div", "", "nav nav-pills bg-light rounded-3 p-1 flex-nowrap overflow-auto gap-1");
+      navTabs.style.scrollbarWidth = "thin";
+      nav.append(navTabs);
       panel.append(nav);
 
       const panes = node("div");
       panel.append(panes);
 
       const tabs = {};
-      const addTab = (key, titleText, icon) => {
-        const tabButton = button("", () => activateTab(key), "nav-link text-active-primary px-3 px-md-5 py-3");
+      const addTab = (key, titleText) => {
+        const tabButton = button(titleText, () => activateTab(key), "nav-link btn btn-sm btn-color-gray-600 btn-active-primary px-3 py-2 text-nowrap");
         tabButton.dataset.siteSettingsTab = key;
-        tabButton.append(
-          node("i", "", icon + " fs-4 me-2"),
-          document.createTextNode(titleText)
-        );
         navTabs.append(tabButton);
 
         const pane = node("div", "", "d-none");
@@ -988,10 +985,12 @@
         return pane;
       };
 
-      const basicPane = addTab("basic", label("Cơ bản", "General"), "ki-duotone ki-setting-2");
-      const announcementPane = addTab("announcement", label("Thông báo", "Announcement"), "ki-duotone ki-notification-on");
-      const cssPane = addTab("css", "Custom CSS", "ki-duotone ki-code");
-      const jsPane = addTab("js", "Custom JS", "ki-duotone ki-code");
+      const basicPane = addTab("basic", label("Cơ bản", "General"));
+      const announcementPane = addTab("announcement", label("Thông báo", "Announcement"));
+      const smtpPane = addTab("smtp", "SMTP");
+      const automationPane = addTab("automation", label("Tự động", "Automation"));
+      const cssPane = addTab("css", "CSS");
+      const jsPane = addTab("js", "JS");
 
       function activateTab(key) {
         for (const [name, item] of Object.entries(tabs)) {
