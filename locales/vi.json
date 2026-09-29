@@ -74,7 +74,11 @@
     "invalid_port": "Cổng phải nằm trong khoảng 1–65535.",
     "private_target": "Không cho phép kiểm tra localhost, IP riêng hoặc mạng nội bộ.",
     "resolve_failed": "Không thể phân giải domain/IP này.",
-    "timeout": "Kết nối kiểm tra đã hết thời gian chờ."
+    "timeout": "Kết nối kiểm tra đã hết thời gian chờ.",
+    "invalid_url": "URL không hợp lệ. Chỉ hỗ trợ HTTP/HTTPS công khai và không cho phép thông tin đăng nhập trong URL.",
+    "too_many_redirects": "URL chuyển hướng quá nhiều lần.",
+    "monitor_not_found": "Không tìm thấy monitor này.",
+    "monitor_busy": "Monitor đang được kiểm tra. Hãy thử lại sau."
   },
   "errors": {
     "internal": "Lỗi máy chủ nội bộ",
