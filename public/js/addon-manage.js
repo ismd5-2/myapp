@@ -6,6 +6,7 @@
     root.dataset.ready = "1";
 
     const list = root.querySelector("[data-addon-manage-list]");
+    const alert = root.querySelector("[data-addon-manage-alert]");
     const vi = root.dataset.lang === "vi";
     const text = (vn, en) => (vi ? vn : en);
 
@@ -61,13 +62,15 @@
           toggle.addEventListener("change", async () => {
             const desired = toggle.checked;
             toggle.disabled = true;
+            alert.classList.add("d-none");
             try {
               await setEnabled(item.id, desired);
               label.textContent = desired ? text("Đang bật", "Enabled") : text("Đã tắt", "Disabled");
             } catch (error) {
               toggle.checked = !desired;
               label.textContent = toggle.checked ? text("Đang bật", "Enabled") : text("Đã tắt", "Disabled");
-              window.alert(error.message);
+              alert.textContent = error.message;
+              alert.classList.remove("d-none");
             } finally {
               toggle.disabled = false;
             }
