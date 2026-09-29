@@ -4,7 +4,7 @@
 
 1. Mở **Admin → Addon**. Tải gói mẫu **Ghi chú cá nhân** hoặc chọn ZIP tự phát triển (tối đa 2 MiB).
 2. Xem tên, phiên bản, quyền và SHA-256; xác nhận tin cậy tác giả rồi cài. Kiểm tra ZIP không thực thi mã; bước cài/bật mới chạy kiểm tra module.
-3. Addon mới mặc định **tắt**. Chỉnh cấu hình và bật, sau đó mở từ menu tài khoản → **Addon của tôi**.
+3. Addon mới mặc định **tắt** ở cấp hệ thống. Chỉnh cấu hình và bật, sau đó user mở từ menu tài khoản → **Tiện ích**. Tiện ích đã mở được ghim vào menu con để truy cập nhanh; mỗi user có thể bật/tắt mục này tại **Quản lý tiện ích** mà không thay đổi trạng thái hệ thống của Admin.
 4. ZIP phiên bản cao hơn cập nhật addon cùng ID. Hệ thống lưu snapshot dữ liệu/cấu hình và giữ trạng thái bật/tắt hiện tại. Nếu kiểm tra module thất bại, phiên bản đang dùng không thay đổi.
 5. **Quay lại bản trước** khôi phục mã/cấu hình, không ghi đè dữ liệu hiện tại. Trước khi quay lại cũng tạo snapshot. Giữ tối đa 5 mục lịch sử trên Dashboard.
 6. Tắt trước khi gỡ. Gỡ mặc định giữ dữ liệu để cài lại; muốn xóa phải tick xóa dữ liệu và nhập chính xác ID. Bản sao lưu được tạo trước khi xóa và có liên kết tải trong kết quả.
