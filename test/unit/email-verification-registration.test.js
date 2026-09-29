@@ -12,15 +12,15 @@ test("new-account email verification is opt-in without locking legacy users", ()
   const auth = read("services/auth.js");
   const router = read("routers/auth.js");
 
-  assert.match(userModel, /emailVerification:[\\s\\S]*required:[\\s\\S]*default: false/);
+  assert.match(userModel, /emailVerification:[\s\S]*required:[\s\S]*default: false/);
   assert.match(settings, /require_email_verification/);
   assert.match(settings, /requireEmailVerification/);
   assert.match(auth, /requireEmailVerification = false/);
-  assert.match(auth, /emailVerification\\?\\.required === true/);
-  assert.match(auth, /auth\\.email_verification_required/);
-  assert.match(auth, /await sendVerificationEmail\\(user\\)/);
-  assert.match(auth, /User\\.deleteOne/);
-  assert.match(router, /siteSettings\\.get\\(\\)\\.requireEmailVerification/);
+  assert.match(auth, /emailVerification\?\.required === true/);
+  assert.match(auth, /auth\.email_verification_required/);
+  assert.match(auth, /await sendVerificationEmail\(user\)/);
+  assert.match(auth, /User\.deleteOne/);
+  assert.match(router, /siteSettings\.get\(\)\.requireEmailVerification/);
   assert.match(router, /requiresEmailVerification: requireEmailVerification/);
 });
 
@@ -32,8 +32,8 @@ test("registration UI explains verification and redirects to the verification no
 
   assert.match(admin, /Yêu cầu xác minh email khi tạo tài khoản/);
   assert.match(admin, /requireEmailVerification\.checked/);
+  assert.match(scripts, /\/auth\/verify-email\?sent=1/);
   assert.match(scripts, /requiresEmailVerification/);
-  assert.match(scripts, /\/auth\/verify-email\\?sent=1/);
   assert.match(pages, /verificationSent: req => req\.query\.sent === "1"/);
   assert.match(verify, /pages\.verification_email_sent/);
 });
