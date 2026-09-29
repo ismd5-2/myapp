@@ -881,20 +881,24 @@
               }
             }),
             divider(),
-            menuAction(tr("Xóa QR", "Delete QR"), async () => {
-              if (
-                !confirm(
-                  tr("Xóa mã QR và toàn bộ file/thống kê của nó?", "Delete this QR with its files and analytics?")
+            menuAction(
+              tr("Xóa QR", "Delete QR"),
+              async () => {
+                if (
+                  !confirm(
+                    tr("Xóa mã QR và toàn bộ file/thống kê của nó?", "Delete this QR with its files and analytics?")
+                  )
                 )
-              )
-                return;
-              try {
-                await api("/items/" + encodeURIComponent(item._id), { method: "DELETE" });
-                refreshList();
-              } catch (error) {
-                show(error.message, true);
-              }
-            }, "text-danger")
+                  return;
+                try {
+                  await api("/items/" + encodeURIComponent(item._id), { method: "DELETE" });
+                  refreshList();
+                } catch (error) {
+                  show(error.message, true);
+                }
+              },
+              "text-danger"
+            )
           );
           actions.append(actionToggle, menu);
           cardBody.append(heading, stats, urlNode, actions);
