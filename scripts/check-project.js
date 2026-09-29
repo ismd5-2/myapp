@@ -75,3 +75,18 @@ for (const file of [
   if (!fs.existsSync(path.join(root, file))) fail(`Missing legacy UI asset: ${file}`);
   else ok(`Legacy UI asset present: ${file}`);
 }
+
+
+// Temporary CI formatter probe: print only the edited Admin block so it can be applied exactly.
+const { execFileSync } = require("child_process");
+const formattedAdmin = execFileSync(
+  path.join(root, "node_modules", ".bin", "prettier"),
+  ["public/js/admin.js"],
+  { cwd: root, encoding: "utf8" }
+);
+const formatMarker = formattedAdmin.indexOf("const emailVerificationCol");
+if (formatMarker >= 0) {
+  process.stdout.write("\nFORMAT_PROBE_START\n");
+  process.stdout.write(formattedAdmin.slice(formatMarker, formattedAdmin.indexOf("const logoCol", formatMarker)));
+  process.stdout.write("FORMAT_PROBE_END\n");
+}
