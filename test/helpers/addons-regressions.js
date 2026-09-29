@@ -44,6 +44,30 @@ module.exports = async ({ base, authorized, actor }) => {
     await manager.enabled("personal-notes", true);
     await manager.configure("personal-notes", { heading: "Configured" });
 
+    await AddonData.create({
+      _id: "personal-notes:legacy-user",
+      addon: "personal-notes",
+      owner: "legacy-user",
+      values: { note: "legacy single note" },
+      revision: 1
+    });
+    const migrated = await manager.execute("personal-notes", {
+      user: { id: "legacy-user", role: "user" },
+      body: { action: "list" }
+    });
+    assert.equal(migrated.notes.length, 1);
+    const migratedData = await AddonData.findById("personal-notes:legacy-user").lean();
+    assert.equal(Object.hasOwn(migratedData.values, "note"), false);
+    assert.equal(
+      (
+        await manager.execute("personal-notes", {
+          user: { id: "legacy-user", role: "user" },
+          body: { action: "get", id: migrated.notes[0].id }
+        })
+      ).text,
+      "legacy single note"
+    );
+
     const firstNote = await manager.execute("personal-notes", {
       user: { id: "one", role: "user" },
       body: {
@@ -164,6 +188,20 @@ module.exports = async ({ base, authorized, actor }) => {
     const page = await fetch(base + "/addons/personal-notes", { headers: authorized });
     assert.equal(page.status, 200);
     assert.match(await page.text(), /data-addon-page="personal-notes"/);
+
+    const largeImage = "data:image/jpeg;base64," + "A".repeat(70 * 1024);
+    const largePayload = await fetch(base + "/api/addons/personal-notes/run", {
+      method: "POST",
+      headers: authorized,
+      body: JSON.stringify({
+        action: "save",
+        title: "HTTP image note",
+        text: "payload above the default addon request limit",
+        image: largeImage,
+        passwordMode: "keep"
+      })
+    });
+    assert.equal(largePayload.status, 200, "storage:large addons accept an image payload above 64 KiB");
 
     const openedPreference = await UserAddon.findOne({ user: actor, addon: "personal-notes" }).lean();
     assert.equal(openedPreference.enabled, true);
