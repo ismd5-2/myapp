@@ -50,6 +50,50 @@
         { key: "port", label: ["Cổng", "Port"], type: "number", value: "443", min: "1", max: "65535" }
       ],
       submit: ["Kiểm tra kết nối", "Check connection"]
+    },
+    "http-status": {
+      title: ["HTTP Status Checker", "HTTP Status Checker"],
+      description: [
+        "Kiểm tra tối đa 10 URL, status code, redirect cuối cùng và thời gian phản hồi.",
+        "Check up to 10 URLs for status code, final redirect target and response time."
+      ],
+      fields: [
+        {
+          key: "urls",
+          label: ["Danh sách URL, mỗi dòng một URL", "URLs, one per line"],
+          type: "textarea",
+          rows: 6,
+          placeholder: "https://example.com\nhttps://example.org"
+        }
+      ],
+      submit: ["Kiểm tra HTTP", "Check HTTP"]
+    },
+    "http-headers": {
+      title: ["HTTP Header Viewer", "HTTP Header Viewer"],
+      description: [
+        "Xem response headers, status, redirect chain, IP đích và thời gian phản hồi.",
+        "Inspect response headers, status, redirect chain, destination IP and response time."
+      ],
+      fields: [{ key: "url", label: ["URL", "URL"], type: "url", placeholder: "https://example.com" }],
+      submit: ["Xem HTTP headers", "View HTTP headers"]
+    },
+    "port-checker": {
+      title: ["Port Checker", "Port Checker"],
+      description: [
+        "Kiểm tra tối đa 12 cổng TCP của một domain/IP công khai.",
+        "Check up to 12 TCP ports on a public domain/IP."
+      ],
+      fields: [
+        { key: "host", label: ["Domain / IP", "Domain / IP"], type: "text", placeholder: "example.com" },
+        {
+          key: "ports",
+          label: ["Các cổng", "Ports"],
+          type: "text",
+          value: "80,443",
+          placeholder: "22,80,443,3000"
+        }
+      ],
+      submit: ["Kiểm tra cổng", "Check ports"]
     }
   };
 
@@ -89,9 +133,10 @@
     for (const field of definition.fields) {
       const group = node("div", "", definition.fields.length > 1 ? "col-12 col-md-6" : "col-12");
       const label = node("label", tr(field.label), "form-label fw-semibold");
-      const input = document.createElement("input");
+      const input = document.createElement(field.type === "textarea" ? "textarea" : "input");
       input.className = "form-control form-control-sm";
-      input.type = field.type || "text";
+      if (field.type !== "textarea") input.type = field.type || "text";
+      else input.rows = field.rows || 5;
       input.name = field.key;
       input.placeholder = Array.isArray(field.placeholder) ? tr(field.placeholder) : field.placeholder || "";
       if (field.value) input.value = field.value;
@@ -302,13 +347,109 @@
       results.append(panel(text("Kết quả kết nối", "Connection result"), summary));
     }
 
+    function renderHttpStatus(data) {
+      const wrap = node("div", "", "table-responsive");
+      const table = document.createElement("table");
+      table.className = "table table-row-bordered align-middle";
+      table.innerHTML =
+        "<thead><tr><th>URL</th><th>HTTP</th><th>" +
+        text("URL cuối", "Final URL") +
+        "</th><th>" +
+        text("Thời gian", "Time") +
+        "</th></tr></thead>";
+      const tbody = document.createElement("tbody");
+      for (const item of data || []) {
+        const row = document.createElement("tr");
+        const status = item.statusCode
+          ? item.statusCode + (item.statusMessage ? " " + item.statusMessage : "")
+          : item.error || "—";
+        for (const value of [
+          item.input,
+          status,
+          item.finalUrl || "—",
+          item.durationMs == null ? "—" : item.durationMs + " ms"
+        ])
+          row.append(node("td", String(value), "text-break"));
+        tbody.append(row);
+      }
+      table.append(tbody);
+      wrap.append(table);
+      results.append(wrap);
+    }
+
+    function renderHeaders(data) {
+      const grid = node("div", "", "row g-4");
+      const summary = node("div");
+      summary.append(
+        keyValue("HTTP", data.statusCode + " " + (data.statusMessage || "")),
+        keyValue(text("URL yêu cầu", "Requested URL"), data.requestedUrl),
+        keyValue(text("URL cuối", "Final URL"), data.finalUrl),
+        keyValue(text("IP đích", "Destination IP"), data.resolvedAddress),
+        keyValue(text("Thời gian", "Time"), data.totalDurationMs + " ms")
+      );
+      const summaryCol = node("div", "", "col-12 col-xl-5");
+      summaryCol.append(panel(text("Tóm tắt", "Summary"), summary));
+
+      const headers = node("div");
+      for (const [key, value] of Object.entries(data.headers || {})) headers.append(keyValue(key, value));
+      const headerCol = node("div", "", "col-12 col-xl-7");
+      headerCol.append(panel("Headers", headers));
+      grid.append(summaryCol, headerCol);
+      results.append(grid);
+
+      if (data.redirects?.length) {
+        const redirects = node("div", "", "mt-4");
+        for (const item of data.redirects)
+          redirects.append(
+            keyValue(
+              "HTTP " + item.statusCode,
+              item.from + " → " + item.to
+            )
+          );
+        results.append(panel(text("Chuỗi chuyển hướng", "Redirect chain"), redirects));
+      }
+    }
+
+    function renderPorts(data) {
+      const wrap = node("div", "", "table-responsive");
+      const table = document.createElement("table");
+      table.className = "table table-row-bordered align-middle";
+      table.innerHTML =
+        "<thead><tr><th>" +
+        text("Cổng", "Port") +
+        "</th><th>" +
+        text("Trạng thái", "Status") +
+        "</th><th>IP</th><th>" +
+        text("DNS", "DNS") +
+        "</th><th>TCP</th></tr></thead>";
+      const tbody = document.createElement("tbody");
+      for (const item of data || []) {
+        const row = document.createElement("tr");
+        for (const value of [
+          item.port,
+          item.open ? text("Mở", "Open") : text("Đóng / timeout", "Closed / timeout"),
+          item.resolvedAddress,
+          item.dnsMs + " ms",
+          item.tcpMs + " ms"
+        ])
+          row.append(node("td", String(value)));
+        tbody.append(row);
+      }
+      table.append(tbody);
+      wrap.append(table);
+      results.append(wrap);
+    }
+
     function render(data) {
       results.replaceChildren();
       results.classList.remove("d-none");
       if (tool === "domain-dns") renderDomain(data);
       else if (tool === "ssl-checker") renderSsl(data);
       else if (tool === "ip-lookup") renderIp(data);
-      else renderTcp(data);
+      else if (tool === "ping-tcp") renderTcp(data);
+      else if (tool === "http-status") renderHttpStatus(data);
+      else if (tool === "http-headers") renderHeaders(data);
+      else renderPorts(data);
     }
 
     form.addEventListener("submit", async event => {
