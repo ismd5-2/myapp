@@ -2,7 +2,7 @@
 
 ## Sử dụng
 
-1. Mở **Admin → Addon**. Tải gói mẫu **Ghi chú cá nhân** hoặc chọn ZIP tự phát triển (tối đa 2 MiB).
+1. Mở **Admin → Addon**. Có thể tải gói mẫu **Ghi chú cá nhân** hoặc **Rút gọn link**, hoặc chọn ZIP tự phát triển (tối đa 2 MiB).
 2. Xem tên, phiên bản, quyền và SHA-256; xác nhận tin cậy tác giả rồi cài. Kiểm tra ZIP không thực thi mã; bước cài/bật mới chạy kiểm tra module.
 3. Addon mới mặc định **tắt** ở cấp hệ thống. Chỉnh cấu hình và bật, sau đó user mở từ menu tài khoản → **Tiện ích**. Tiện ích đã mở được ghim vào menu con để truy cập nhanh; mỗi user có thể bật/tắt mục này tại **Quản lý tiện ích** mà không thay đổi trạng thái hệ thống của Admin.
 4. ZIP phiên bản cao hơn cập nhật addon cùng ID. Hệ thống lưu snapshot dữ liệu/cấu hình và giữ trạng thái bật/tắt hiện tại. Nếu kiểm tra module thất bại, phiên bản đang dùng không thay đổi.
@@ -19,7 +19,7 @@ server.js
 ui.js
 ```
 
-Ví dụ đầy đủ nằm ở `examples/addons/personal-notes/`. Nút tải mẫu dựng ZIP trực tiếp từ các file đã commit. Không cài npm package hay chạy install script từ ZIP. Module có thể dùng module Node và thư viện lõi đã có; các thay đổi dependency phải qua quy trình review/deploy của app.
+Ví dụ đầy đủ nằm ở `examples/addons/personal-notes/` và `examples/addons/url-shortener/`. Nút tải mẫu dựng ZIP trực tiếp từ các file đã commit. Không cài npm package hay chạy install script từ ZIP. Module có thể dùng module Node và thư viện lõi đã có; các thay đổi dependency phải qua quy trình review/deploy của app.
 
 `addon.json`:
 
@@ -28,9 +28,9 @@ Ví dụ đầy đủ nằm ở `examples/addons/personal-notes/`. Nút tải m�
   "apiVersion": 1,
   "id": "personal-notes",
   "name": "Ghi chú cá nhân",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "core": ">=1.2.3 <2.0.0",
-  "description": "Nhiều ghi chú, mật khẩu, link chia sẻ công khai tùy chỉnh và tối đa 10 ảnh mỗi ghi chú.",
+  "description": "Nhiều ghi chú, tối đa 10 ảnh, mật khẩu, link chia sẻ có mật khẩu và quyền chỉnh sửa.",
   "entry": "server.js",
   "ui": "ui.js",
   "access": "user",
@@ -55,20 +55,26 @@ Module CommonJS export `handle(request, api)`. Host cung cấp `request.body`, `
 | `storage:large` | Mở rộng quota của `storage:own` | Chỉ hợp lệ khi khai báo cùng `storage:own`; tăng quota lên 6 MiB/owner cho addon có dữ liệu lớn như ảnh |
 | `storage:shared` | `api.shared.get/set` | Chỉ tài khoản admin được gọi |
 | `notifications:own` | `api.notify(title, message)` | Chỉ gửi tới tài khoản hiện tại; dùng hệ thống thông báo có sẵn |
-| `public:share` | `api.publicShare.set(slug, key, data)` / `remove(slug, key)` | Tạo snapshot công khai chỉ đọc; slug 3–64 ký tự, bị ràng buộc theo owner + resource key và không thể ghi từ route công khai |
+| `public:share` | `api.publicShare.set(slug, key, data, options)` / `remove(slug, key)` | Tạo snapshot công khai; host quản lý mật khẩu bcrypt, slug 3–64 ký tự và owner + resource key. `options` hỗ trợ `passwordMode/password/allowEdit`; route public chỉ ghi khi core + addon chủ động cho phép |
 | Không cần quyền | `api.log(message)` | Log có addon ID, độ dài giới hạn |
 
 Mỗi lần chạy có worker riêng, tối đa 5 giây, heap giới hạn, 30 host calls; giới hạn số worker đồng thời. Lỗi ghi vào Nhật ký hệ thống với `addon` và `version`. Các thay đổi vòng đời ghi Audit Log. Storage dùng revision CAS tránh ghi đè đồng thời. Lease trong Mongo chặn hai thao tác cùng addon đồng thời; client có thể thử lại khi nhận 409/429.
 
 ## Personal Notes v2
 
-Addon mẫu `personal-notes` phiên bản 2.1.0 hỗ trợ tối đa 40 ghi chú mỗi tài khoản, sửa/xóa, khóa ghi chú bằng mật khẩu, link chia sẻ công khai tùy chỉnh và tối đa 10 ảnh mỗi ghi chú. Ảnh JPEG/PNG/WebP tối đa 10 MB/ảnh ở phía người dùng được resize/nén trong trình duyệt trước khi gửi; mỗi ảnh sau nén bị giới hạn để tổng request/response nằm trong quota an toàn.
+Addon mẫu `personal-notes` phiên bản 2.2.0 hỗ trợ tối đa 40 ghi chú mỗi tài khoản, sửa/xóa, khóa ghi chú bằng mật khẩu, link chia sẻ tùy chỉnh và tối đa 10 ảnh mỗi ghi chú. Ảnh JPEG/PNG/WebP tối đa 10 MB/ảnh ở phía người dùng được resize/nén trong trình duyệt trước khi gửi; mỗi ảnh sau nén bị giới hạn để tổng request/response nằm trong quota an toàn.
 
 Ghi chú có mật khẩu dùng `scrypt` để dẫn xuất khóa và AES-256-GCM để mã hóa nội dung + toàn bộ ảnh trước khi lưu trong `AddonData`. Tiêu đề và metadata (thời gian, số ảnh, trạng thái khóa, slug chia sẻ) vẫn để plaintext để hiển thị danh sách. Dữ liệu của v1 (`note`) và trường ảnh đơn của v2.0 vẫn được đọc/migrate tương thích.
 
-Khi user bật chia sẻ, addon tạo snapshot chỉ đọc trong `AddonPublicShare`. URL có dạng `/share/personal-notes/<slug-tu-chon>`; người có link không cần đăng nhập và không có API chỉnh sửa. Slug phải duy nhất trong addon. Nếu đổi slug, link cũ bị xóa; nếu cập nhật ghi chú đang chia sẻ, snapshot công khai tự đồng bộ; nếu tắt chia sẻ hoặc xóa ghi chú thì link bị xóa. Khi addon bị tắt/gỡ nhưng giữ dữ liệu, link trả 404 và snapshot được giữ để phục hồi khi cài lại; gỡ kèm xóa dữ liệu sẽ xóa link vĩnh viễn.
+Khi user bật chia sẻ, addon tạo snapshot trong `AddonPublicShare`. URL mới có dạng `/share/notes/<slug-tu-chon>`; URL cũ `/share/personal-notes/<slug>` redirect sang URL mới. Link có thể đặt mật khẩu riêng (bcrypt ở host). Chủ note có thể bật quyền chỉnh sửa công khai cho note không khóa nội bộ; người nhận sửa tiêu đề/nội dung/ảnh và thay đổi được đồng bộ về note gốc. Note khóa nội bộ không cho bật public edit để không phá lớp mã hóa AES. Trang chia sẻ có nút tải xuống: note chỉ có chữ tải TXT UTF-8, note có ảnh tạo PDF phía trình duyệt bằng canvas để giữ được Unicode và ảnh.
+
+Nếu đổi slug, link cũ bị xóa; nếu cập nhật ghi chú đang chia sẻ, snapshot công khai tự đồng bộ; nếu tắt chia sẻ hoặc xóa ghi chú thì link bị xóa. Khi addon bị tắt/gỡ nhưng giữ dữ liệu, link trả 404 và snapshot được giữ để phục hồi khi cài lại; gỡ kèm xóa dữ liệu sẽ xóa link vĩnh viễn.
 
 Route chạy addon giữ giới hạn 64 KiB mặc định; addon khai báo `storage:large` được phép request và response tối đa 2 MiB để phục vụ gallery ảnh. Quyền này không làm thay đổi quota/request của addon khác.
+
+## URL Shortener v1
+
+Addon mẫu `url-shortener` tạo tối đa 100 link rút gọn mỗi tài khoản. User nhập URL đích http/https, custom slug và mật khẩu tùy chọn. Link công khai có dạng `/share/url/<custom-link>`. Nếu có mật khẩu, trang yêu cầu mở khóa trước; sau đó luôn hiển thị rõ URL đích, đếm ngược 5 giây rồi chuyển hướng, đồng thời có nút **Chuyển hướng ngay**. Xóa link trong tiện ích sẽ xóa luôn public share tương ứng.
 
 ## Frontend SDK
 
