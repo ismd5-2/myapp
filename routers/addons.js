@@ -130,6 +130,13 @@ pages.get("/:id", async (req, res, next) => {
   try {
     const doc = await manager.get(req.params.id);
     if (!manager.allowed(doc, req.user)) throw new AppError(404, "addons.not_found");
+
+    await UserAddon.findOneAndUpdate(
+      { user: req.user._id, addon: doc._id },
+      { $set: { enabled: true, lastOpenedAt: new Date() } },
+      { upsert: true, setDefaultsOnInsert: true }
+    );
+
     return view.page("addons/page", doc.manifest.name, {
       addon: { id: doc._id, name: doc.manifest.name, description: doc.manifest.description }
     })(req, res, next);
