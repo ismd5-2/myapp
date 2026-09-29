@@ -7,6 +7,8 @@ BRANCH="main"
 LOCK_FILE="/tmp/quangit-deploy.lock"
 SERVICE="app"
 MONGO_SERVICE="mongodb"
+MIN_DOCKER_FREE_KB=524288
+MIN_DOCKER_FREE_INODES=1000
 MONGO_WAIT_ATTEMPTS=30
 MONGO_WAIT_DELAY=2
 
@@ -19,6 +21,110 @@ if ! flock -n 9; then
 fi
 
 OLD_COMMIT="$(git rev-parse HEAD)"
+
+docker_root_dir() {
+    local root
+    root="$(docker info --format '{{.DockerRootDir}}' 2>/dev/null || true)"
+    if [ -n "$root" ] && [ -d "$root" ]; then
+        echo "$root"
+    else
+        echo "/var/lib/docker"
+    fi
+}
+
+disk_free_kb() {
+    df -Pk "$1" 2>/dev/null | awk 'NR == 2 { print $4 }'
+}
+
+disk_free_inodes() {
+    df -Pi "$1" 2>/dev/null | awk 'NR == 2 { print $4 }'
+}
+
+project_log_usage() {
+    local service
+    local container_id
+    local log_path
+
+    echo "----- Project container log files -----"
+    for service in "$SERVICE" "$MONGO_SERVICE"; do
+        container_id="$(docker compose ps -q "$service" 2>/dev/null || true)"
+        if [ -z "$container_id" ]; then
+            continue
+        fi
+        log_path="$(docker inspect --format '{{.LogPath}}' "$container_id" 2>/dev/null || true)"
+        if [ -n "$log_path" ] && [ -e "$log_path" ]; then
+            ls -lh "$log_path" || true
+        fi
+    done
+}
+
+storage_diagnostics() {
+    local docker_root
+    docker_root="$(docker_root_dir)"
+
+    echo "----- Filesystem usage -----"
+    df -h "$APP_DIR" "$docker_root" 2>/dev/null || df -h || true
+    echo "----- Filesystem inode usage -----"
+    df -i "$APP_DIR" "$docker_root" 2>/dev/null || df -i || true
+    echo "----- Docker storage usage -----"
+    docker system df || true
+    project_log_usage
+    echo "----------------------------"
+}
+
+cleanup_docker_storage() {
+    echo "Cleaning safe Docker cache/images (volumes are never pruned)..."
+
+    docker image prune -f || true
+    docker builder prune -af --filter "until=24h" || true
+
+    local docker_root
+    local free_kb
+    docker_root="$(docker_root_dir)"
+    free_kb="$(disk_free_kb "$docker_root")"
+    if [ -z "$free_kb" ] || [ "$free_kb" -lt "$MIN_DOCKER_FREE_KB" ]; then
+        echo "Storage is still low; pruning all unused build cache and unused images older than 7 days..."
+        docker builder prune -af || true
+        docker image prune -af --filter "until=168h" || true
+    fi
+}
+
+ensure_storage() {
+    local docker_root
+    local free_kb
+    local free_inodes
+
+    docker_root="$(docker_root_dir)"
+    free_kb="$(disk_free_kb "$docker_root")"
+    free_inodes="$(disk_free_inodes "$docker_root")"
+
+    echo "Docker storage preflight: path=$docker_root free_kb=${free_kb:-unknown} free_inodes=${free_inodes:-unknown}"
+
+    if [ -n "$free_kb" ] &&
+       [ "$free_kb" -ge "$MIN_DOCKER_FREE_KB" ] &&
+       [ -n "$free_inodes" ] &&
+       [ "$free_inodes" -ge "$MIN_DOCKER_FREE_INODES" ]; then
+        return 0
+    fi
+
+    storage_diagnostics
+    cleanup_docker_storage
+
+    free_kb="$(disk_free_kb "$docker_root")"
+    free_inodes="$(disk_free_inodes "$docker_root")"
+    echo "Docker storage after cleanup: free_kb=${free_kb:-unknown} free_inodes=${free_inodes:-unknown}"
+
+    if [ -z "$free_kb" ] ||
+       [ "$free_kb" -lt "$MIN_DOCKER_FREE_KB" ] ||
+       [ -z "$free_inodes" ] ||
+       [ "$free_inodes" -lt "$MIN_DOCKER_FREE_INODES" ]; then
+        echo "ERROR: Docker storage is still too full for a safe deployment."
+        storage_diagnostics
+        return 1
+    fi
+
+    return 0
+}
 
 mongo_container_id() {
     docker compose ps -q "$MONGO_SERVICE" 2>/dev/null || true
@@ -105,6 +211,11 @@ rollback() {
     echo "Rolling back source and application to $OLD_COMMIT..."
     git reset --hard "$OLD_COMMIT"
 
+    if ! ensure_storage; then
+        echo "ERROR: Rollback does not have enough disk space."
+        return 1
+    fi
+
     if ! ensure_mongodb; then
         echo "ERROR: Rollback could not restore MongoDB health."
         return 1
@@ -123,7 +234,12 @@ echo " QuangIT Production Deployment"
 echo "======================================"
 echo "Current commit: $OLD_COMMIT"
 
-echo "[1/7] Fetching origin/$BRANCH..."
+echo "[1/8] Checking production storage..."
+if ! ensure_storage; then
+    exit 1
+fi
+
+echo "[2/8] Fetching origin/$BRANCH..."
 git fetch origin "$BRANCH"
 NEW_COMMIT="$(git rev-parse "origin/$BRANCH")"
 
@@ -133,38 +249,43 @@ if [ "$OLD_COMMIT" = "$NEW_COMMIT" ]; then
 fi
 
 echo "New commit: $NEW_COMMIT"
-echo "[2/7] Updating source..."
+echo "[3/8] Updating source..."
 git reset --hard "origin/$BRANCH"
 
-echo "[3/7] Building application image..."
+echo "[4/8] Building application image..."
 if ! docker compose build "$SERVICE"; then
     echo "Docker build failed."
     git reset --hard "$OLD_COMMIT"
     exit 1
 fi
 
-echo "[4/7] Running release checks in application image..."
+echo "[5/8] Running release checks in application image..."
 if ! docker compose run --rm --no-deps "$SERVICE" npm run check; then
     echo "Release check failed."
     git reset --hard "$OLD_COMMIT"
     exit 1
 fi
 
-echo "[5/7] Checking MongoDB..."
+echo "[6/8] Checking storage and MongoDB..."
+if ! ensure_storage; then
+    echo "Storage became too full during build/check."
+    git reset --hard "$OLD_COMMIT"
+    exit 1
+fi
 if ! ensure_mongodb; then
     echo "MongoDB health check failed before application start."
     git reset --hard "$OLD_COMMIT"
     exit 1
 fi
 
-echo "[6/7] Starting application..."
+echo "[7/8] Starting application..."
 if ! docker compose up -d "$SERVICE"; then
     echo "Application start failed."
     rollback || true
     exit 1
 fi
 
-echo "[7/7] Checking health and readiness..."
+echo "[8/8] Checking health and readiness..."
 HEALTH_OK=false
 for i in {1..15}; do
     if curl --silent --fail http://127.0.0.1:3000/api/system/health >/dev/null &&
