@@ -131,7 +131,10 @@ router.get(
 
 router.get(
   "/auth/verify-email",
-  page("verify-email", req => title(req, "pages.verify_email"), { token: queryToken })
+  page("verify-email", req => title(req, "pages.verify_email"), {
+    token: queryToken,
+    verificationSent: req => req.query.sent === "1"
+  })
 );
 
 // ================================
