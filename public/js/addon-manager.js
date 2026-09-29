@@ -239,7 +239,9 @@
               await request(`/${item._id}/enabled`, { enabled: !item.enabled });
               pendingNotice = {
                 id: item._id,
-                text: item.enabled ? text("Đã tắt tiện ích.", "Utility disabled.") : text("Đã bật tiện ích.", "Utility enabled.")
+                text: item.enabled
+                  ? text("Đã tắt tiện ích.", "Utility disabled.")
+                  : text("Đã bật tiện ích.", "Utility enabled.")
               };
               await refresh();
             }
