@@ -255,7 +255,7 @@ async function save(request, api) {
   await persistIndex(api, index, record);
 
   if (record.shareSlug) {
-    await api.publicShare.set(record.shareSlug, publicSnapshot(record, { text: noteBody, images: noteImages }));
+    await api.publicShare.set(record.shareSlug, record.id, publicSnapshot(record, { text: noteBody, images: noteImages }));
   }
 
   return meta(record);
@@ -268,8 +268,8 @@ async function share(request, api) {
   const nextSlug = shareSlug(request.body.slug);
   const previousSlug = typeof record.shareSlug === "string" ? record.shareSlug : "";
 
-  await api.publicShare.set(nextSlug, publicSnapshot(record, notePayload));
-  if (previousSlug && previousSlug !== nextSlug) await api.publicShare.remove(previousSlug);
+  await api.publicShare.set(nextSlug, record.id, publicSnapshot(record, notePayload));
+  if (previousSlug && previousSlug !== nextSlug) await api.publicShare.remove(previousSlug, record.id);
 
   record.shareSlug = nextSlug;
   record.updatedAt = now();
@@ -285,7 +285,7 @@ async function unshare(request, api) {
   if (record.locked) payload(record, request.body.password);
 
   const currentSlug = typeof record.shareSlug === "string" ? record.shareSlug : "";
-  if (currentSlug) await api.publicShare.remove(currentSlug);
+  if (currentSlug) await api.publicShare.remove(currentSlug, record.id);
   record.shareSlug = "";
   record.updatedAt = now();
   await api.data.set(noteKey(id), record);
@@ -298,7 +298,7 @@ async function remove(request, api) {
   const id = noteId(request.body.id);
   const record = await getRecord(api, id);
   if (record.locked) payload(record, request.body.password);
-  if (record.shareSlug) await api.publicShare.remove(record.shareSlug);
+  if (record.shareSlug) await api.publicShare.remove(record.shareSlug, record.id);
 
   const index = await loadIndex(api, request.settings.heading);
   await api.data.set(
