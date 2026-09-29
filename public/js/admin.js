@@ -2169,11 +2169,7 @@
 
       const emailVerificationCol = node("div", "", "col-md-6");
       emailVerificationCol.append(
-        node(
-          "label",
-          label("Xác minh tài khoản mới", "New account verification"),
-          "form-label fw-semibold d-block"
-        )
+        node("label", label("Xác minh tài khoản mới", "New account verification"), "form-label fw-semibold d-block")
       );
       const emailVerificationWrap = node("label", "", "form-check form-switch form-check-custom form-check-solid mt-2");
       const requireEmailVerification = document.createElement("input");
