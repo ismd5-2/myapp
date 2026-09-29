@@ -47,7 +47,7 @@ Ví dụ đầy đủ nằm ở `examples/addons/personal-notes/`. Nút tải m�
 
 ## Backend SDK
 
-Module CommonJS export `handle(request, api)`. Host cung cấp `request.body`, `request.settings`, `request.lang`, `request.user = {id, role}`; không chuyển cookie/JWT. Trả dữ liệu JSON, tối đa 128 KiB. API gọi qua `POST /api/addons/:id/run`, luôn có auth, CSRF và rate limit.
+Module CommonJS export `handle(request, api)`. Host cung cấp `request.body`, `request.settings`, `request.lang`, `request.user = {id, role}`; không chuyển cookie/JWT. Response mặc định tối đa 128 KiB; addon có `storage:large` được tối đa 2 MiB. API gọi qua `POST /api/addons/:id/run`, luôn có auth, CSRF và rate limit.
 
 | Quyền | SDK | Ràng buộc của host |
 | --- | --- | --- |
@@ -84,7 +84,7 @@ API v1 cung cấp trang, API, cấu hình, dữ liệu và thông báo. Chưa c�
 
 Docker volume `addons_data` được mount tại `/app/addon-data`. Package nằm trong `packages/ID/SHA256/` bất biến; snapshot nằm trong `backups/`. Mongo lưu các collection Addon, AddonData, AddonLock, UserAddon và AddonPublicShare. Không đưa thư mục này vào image hoặc Git. Có thể đặt `ADDON_ROOT` khi test/chạy ngoài Docker.
 
-Snapshot JSON có metadata/settings và dữ liệu của riêng addon, không gồm dữ liệu module khác. Mỗi snapshot giới hạn 1.000 owner và 16 MiB; nếu vượt giới hạn thì thao tác cập nhật/gỡ bị chặn trước khi thay đổi dữ liệu. Mã các revision được giữ trên volume, kể cả sau gỡ, để phục hồi cùng snapshot. Cần sao lưu cả Mongo và volume này; snapshot không chứa bytecode/file gốc, nên không thay cho volume backup. Không tự dọn snapshot trong API v1. Nếu quản trị viên dọn thủ công, phải giữ package đang chạy, 5 revision trong lịch sử và các revision còn tham chiếu bởi snapshot cần phục hồi.
+Snapshot JSON có metadata/settings và dữ liệu `AddonData` của riêng addon, không gồm `AddonPublicShare` hoặc dữ liệu module khác. Mỗi snapshot giới hạn 1.000 owner và 16 MiB; nếu vượt giới hạn thì thao tác cập nhật/gỡ bị chặn trước khi thay đổi dữ liệu. Mã các revision được giữ trên volume, kể cả sau gỡ, để phục hồi cùng snapshot. Cần sao lưu cả Mongo và volume này; snapshot không chứa bytecode/file gốc, nên không thay cho volume backup. Không tự dọn snapshot trong API v1. Nếu quản trị viên dọn thủ công, phải giữ package đang chạy, 5 revision trong lịch sử và các revision còn tham chiếu bởi snapshot cần phục hồi.
 
 Rollback trên UI chỉ khôi phục code/settings. Khôi phục dữ liệu từ snapshot cần quy trình vận hành riêng, tránh ghi đè dữ liệu mới một cách ngầm định.
 
