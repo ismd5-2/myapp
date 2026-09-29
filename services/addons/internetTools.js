@@ -441,12 +441,13 @@ async function httpInspect(value, { maxRedirects = 5, method = "GET", maxBytes =
         break;
       }
       if (!["http:", "https:"].includes(next.protocol)) fail("internet_tools.invalid_url");
+      const safeNext = safeHttpUrl(next.toString());
       redirects.push({
         from: current.toString(),
         statusCode: response.statusCode,
-        to: next.toString()
+        to: safeNext.toString()
       });
-      current = next;
+      current = safeNext;
       continue;
     }
     const totalMs = Number(process.hrtime.bigint() - started) / 1e6;
@@ -510,9 +511,7 @@ async function portCheck(value, values) {
   const unique = [...new Set(ports)];
   if (!unique.length || unique.length > 12) fail("internet_tools.invalid_input");
   unique.forEach(value => port(value));
-  const results = [];
-  for (const portValue of unique) results.push(await tcpCheck(value, portValue));
-  return results;
+  return Promise.all(unique.map(portValue => tcpCheck(value, portValue)));
 }
 
 async function tcpCheck(value, portValue) {
