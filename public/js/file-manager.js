@@ -99,13 +99,15 @@
         '<div class="border rounded p-3 d-none" data-share-link-wrap><div class="text-muted fs-8 mb-1">' +
         t("Liên kết chia sẻ", "Share link") +
         '</div><div class="fw-semibold text-primary text-break" data-share-link></div></div><div class="alert d-none mt-4 mb-0" data-share-status role="status"></div></div>' +
-        '<div class="modal-footer d-flex justify-content-between"><button type="button" class="btn btn-sm btn-light-danger d-none" data-share-remove>' +
-        t("Tắt chia sẻ", "Disable share") +
-        '</button><div class="d-flex gap-2 ms-auto"><button type="button" class="btn btn-sm btn-light-primary d-none" data-share-copy>' +
+        '<div class="modal-footer d-flex justify-content-between"><div class="dropdown"><button type="button" class="btn btn-sm btn-light-primary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">' +
+        t("Thao tác khác", "More actions") +
+        '</button><div class="dropdown-menu shadow-sm"><button type="button" class="dropdown-item d-none" data-share-copy>' +
         t("Sao chép link", "Copy link") +
-        '</button><button type="button" class="btn btn-sm btn-primary" data-share-save>' +
+        '</button><div class="dropdown-divider"></div><button type="button" class="dropdown-item text-danger d-none" data-share-remove>' +
+        t("Tắt chia sẻ", "Disable share") +
+        '</button></div></div><button type="button" class="btn btn-sm btn-primary" data-share-save>' +
         t("Lưu chia sẻ", "Save share") +
-        "</button></div></div></div></div>";
+        "</button></div></div></div>";
       document.body.append(shareModalElement);
 
       const protectedInput = shareModalElement.querySelector("[data-share-protected]");
@@ -286,7 +288,7 @@
             if (!response.ok || data.status !== true)
               throw Error(data.message || t("Không tải lên được.", "Upload failed."));
             uploaded++;
-            show(t("Đã tải lên ", "Uploaded ") + uploaded + "/" + selection.length);
+            show(t("Đã tải lên ", "Uploaded ") + uploaded + "/" + selection.length, false, toolbar);
           }
           input.value = "";
         } finally {
@@ -302,6 +304,7 @@
         if (!name) return;
         await request("/folders", { method: "POST", body: { name, folder: current } });
         await refresh();
+        show(t("Đã tạo thư mục.", "Folder created."), false, toolbar);
       }),
       button(t("Tải lại", "Refresh"), refresh)
     );
@@ -318,7 +321,7 @@
       try {
         await refresh();
       } catch (err) {
-        show(err.message, true);
+        show(err.message, true, form);
       }
     };
     const breadcrumbs = node("nav", "", "d-flex flex-wrap gap-2 mb-4");
@@ -374,7 +377,7 @@
         const run = async (task, success = "") => {
           try {
             await task();
-            if (success) show(success, false, menu);
+            if (success) show(success, false, menu?.isConnected ? menu : list);
           } catch (error) {
             show(error.message, true, menu);
           }
