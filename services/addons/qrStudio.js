@@ -198,7 +198,11 @@ function contentFor(type, input = {}) {
     };
   if (type === "phone") return { phone: phone(input.phone), message: optionalText(input.message, 1000) };
   if (type === "email")
-    return { email: email(input.email), subject: optionalText(input.subject, 200), body: optionalText(input.body, 3000) };
+    return {
+      email: email(input.email),
+      subject: optionalText(input.subject, 200),
+      body: optionalText(input.body, 3000)
+    };
   if (type === "sms") return { phone: phone(input.phone), message: optionalText(input.message, 1500) };
   if (type === "vcard")
     return {
@@ -239,7 +243,11 @@ async function validateFiles(owner, type, value, qrDesign) {
   const map = new Map(items.map(item => [item._id, item]));
   const kinds = expectedKinds(type);
   const contentIds =
-    type === "image" ? value.fileIds : ["pdf", "pdf-menu", "audio", "pptx", "video"].includes(type) ? [value.fileId] : [];
+    type === "image"
+      ? value.fileIds
+      : ["pdf", "pdf-menu", "audio", "pptx", "video"].includes(type)
+        ? [value.fileId]
+        : [];
   for (const id of contentIds) if (!kinds.includes(map.get(id)?.kind)) fail("addons.qr_file_invalid");
   if (qrDesign.logoMode === "custom" && map.get(qrDesign.logoFileId)?.kind !== "logo") fail("addons.qr_file_invalid");
   return ids;
@@ -406,7 +414,8 @@ async function clone(owner, id) {
   }
   const nextContent = JSON.parse(JSON.stringify(source.content || {}));
   if (nextContent.fileId && map.has(nextContent.fileId)) nextContent.fileId = map.get(nextContent.fileId);
-  if (Array.isArray(nextContent.fileIds)) nextContent.fileIds = nextContent.fileIds.map(value => map.get(value)).filter(Boolean);
+  if (Array.isArray(nextContent.fileIds))
+    nextContent.fileIds = nextContent.fileIds.map(value => map.get(value)).filter(Boolean);
   const nextDesign = JSON.parse(JSON.stringify(source.design || {}));
   if (nextDesign.logoFileId && map.has(nextDesign.logoFileId)) nextDesign.logoFileId = map.get(nextDesign.logoFileId);
   return create(owner, {
@@ -425,7 +434,9 @@ async function clone(owner, id) {
 async function transfer(owner, id, targetIdentifier) {
   const item = await get(owner, id);
   const target = cleanText(targetIdentifier, 320, { required: true }).toLowerCase();
-  const user = await User.findOne({ $or: [{ email: target }, { username: target }] }).select("_id email username active status");
+  const user = await User.findOne({ $or: [{ email: target }, { username: target }] }).select(
+    "_id email username active status"
+  );
   if (!user || !user.active || user.status !== "active") fail("addons.qr_transfer_user_not_found", 404);
   if (String(user._id) === String(owner)) fail();
 
