@@ -645,8 +645,8 @@ module.exports = async ({ base, authorized, actor }) => {
     assert.equal(firstQrOpen.status, 200);
     assert.match(await firstQrOpen.text(), /data-public-qr/);
 
-    const legacyQrOpen = await fetch(base + "/share/qr/" + qrCode.publicId);
-    assert.equal(legacyQrOpen.status, 200);
+    const legacyQrData = await fetch(base + "/share/qr/" + qrCode.publicId + "/data");
+    assert.equal(legacyQrData.status, 200);
 
     const qrData = await fetch(base + "/share/qr/menu-qr-ci/data");
     assert.equal(qrData.status, 200);
