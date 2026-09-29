@@ -416,6 +416,7 @@
     "no_previous": "No previous version is available.",
     "confirm_required": "Enter the exact addon ID to confirm uninstall.",
     "disable_first": "Disable the addon before uninstalling.",
-    "execution_failed": "Addon execution failed. Administrators can inspect System logs."
+    "execution_failed": "Addon execution failed. Administrators can inspect System logs.",
+    "storage_unavailable": "Addon storage is unavailable or not writable. Check the addon-data volume."
   }
 }
