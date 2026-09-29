@@ -342,9 +342,11 @@ module.exports = async ({ base, authorized, actor }) => {
     const removed = await manager.uninstall("personal-notes", { confirmation: "personal-notes" });
     assert.equal(removed.dataRetained, true);
     assert.equal(await UserAddon.countDocuments({ addon: "personal-notes" }), 0);
-    assert.equal(await AddonPublicShare.countDocuments({ addon: "personal-notes" }), 0);
+    assert.ok((await AddonPublicShare.countDocuments({ addon: "personal-notes" })) > 0);
+    assert.equal((await fetch(base + "/share/personal-notes/renamed-note-link")).status, 404);
     await manager.install(item, actor);
     await manager.enabled("personal-notes", true);
+    assert.equal((await fetch(base + "/share/personal-notes/renamed-note-link")).status, 200);
     assert.equal(
       (
         await manager.execute("personal-notes", {
@@ -361,6 +363,7 @@ module.exports = async ({ base, authorized, actor }) => {
     );
     await manager.uninstall("personal-notes", { confirmation: "personal-notes", deleteData: true });
     assert.equal(await AddonData.countDocuments({ addon: "personal-notes" }), 0);
+    assert.equal(await AddonPublicShare.countDocuments({ addon: "personal-notes" }), 0);
     let unlock;
     const first = manager.withLock(
       "test-locked",
