@@ -57,10 +57,7 @@ test("QR Studio exposes 30 dynamic QR content types and host APIs", () => {
   assert.equal(service.normalizeSlug("  qr___Demo  "), "qr-demo");
   assert.equal(service.normalizeSlug(""), "");
   assert.equal(service.publicKey({ publicId: "generated-id" }), "generated-id");
-  assert.equal(
-    service.publicKey({ publicId: "generated-id", customSlug: "menu-quan-quang" }),
-    "menu-quan-quang"
-  );
+  assert.equal(service.publicKey({ publicId: "generated-id", customSlug: "menu-quan-quang" }), "menu-quan-quang");
 
   assert.match(router, /items\/:id\/stats/);
   assert.match(router, /items\/:id\/transfer/);
