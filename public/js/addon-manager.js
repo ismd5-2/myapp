@@ -14,9 +14,11 @@
       (await App.request("/api/admin/addons" + url, body === undefined ? {} : { method: "POST", body })).data;
     const notice = node("div", "", "alert d-none");
     notice.setAttribute("role", "status");
-    const show = (message, error = false) => {
+    const show = (message, error = false, anchor = null) => {
+      if (anchor) return App.actionNotice(anchor, message, error);
       notice.textContent = message;
       notice.className = "alert " + (error ? "alert-danger" : "alert-success");
+      return notice;
     };
     const button = (label, action, style = "light-primary") => {
       const btn = node("button", label, "btn btn-sm btn-" + style);
@@ -26,7 +28,7 @@
         try {
           await action();
         } catch (error) {
-          show(error.message, true);
+          show(error.message, true, btn);
         } finally {
           btn.disabled = false;
         }
@@ -44,24 +46,35 @@
         "text-gray-700"
       )
     );
-    const links = node("div", "", "d-flex flex-wrap gap-3 mb-5");
-    for (const [label, url] of [
-      [text("Tải tiện ích mẫu: Ghi chú", "Download example: Notes"), "/api/admin/addons/examples/personal-notes.zip"],
+    const links = node("div", "", "d-flex flex-wrap gap-2 mb-5");
+    const examples = App.actionMenu(
       [
-        text("Tải tiện ích mẫu: Rút gọn link", "Download example: URL shortener"),
-        "/api/admin/addons/examples/url-shortener.zip"
+        {
+          label: text("Ghi chú cá nhân", "Personal Notes"),
+          href: "/api/admin/addons/examples/personal-notes.zip",
+          download: true
+        },
+        {
+          label: text("Rút gọn link", "URL shortener"),
+          href: "/api/admin/addons/examples/url-shortener.zip",
+          download: true
+        },
+        {
+          label: text("Tạo QR", "QR Studio"),
+          href: "/api/admin/addons/examples/qr-studio.zip",
+          download: true
+        },
+        {
+          label: text("Upload / Quản lý file", "Upload / File manager"),
+          href: "/api/admin/addons/examples/file-manager.zip",
+          download: true
+        }
       ],
-      [text("Tải tiện ích mẫu: Tạo QR", "Download example: QR Studio"), "/api/admin/addons/examples/qr-studio.zip"],
-      [
-        text("Tải tiện ích: Upload / Quản lý file", "Download: Upload / File manager"),
-        "/api/admin/addons/examples/file-manager.zip"
-      ],
-      [text("Mở danh sách tiện ích", "Open utilities"), "/addons"]
-    ]) {
-      const link = node("a", label, "btn btn-sm btn-light-primary disable-smooth");
-      link.href = url;
-      links.append(link);
-    }
+      { label: text("Tải tiện ích mẫu", "Download examples") }
+    );
+    const utilities = node("a", text("Mở danh sách tiện ích", "Open utilities"), "btn btn-sm btn-light-primary");
+    utilities.href = "/addons";
+    links.append(examples, utilities);
     host.append(links);
     const installer = node("div", "", "border rounded p-5 mb-6");
     installer.append(node("h3", text("Cài mới / cập nhật từ ZIP", "Install / update ZIP"), "fs-5"));
@@ -84,6 +97,7 @@
     );
     host.append(installer);
     let generation = 0;
+    let pendingNotice = null;
     file.addEventListener("change", async () => {
       const current = ++generation;
       preview.replaceChildren();
@@ -129,7 +143,11 @@
             generation++;
             file.value = "";
             preview.replaceChildren();
-            show(text("Đã cài đặt. Bạn có thể bật addon bên dưới.", "Installed. You can enable the addon below."));
+            show(
+              text("Đã cài đặt. Bạn có thể bật addon bên dưới.", "Installed. You can enable the addon below."),
+              false,
+              install
+            );
             await refresh();
           },
           "primary"
@@ -140,7 +158,7 @@
         });
         preview.append(install);
       } catch (error) {
-        show(error.message || text("Không đọc được gói ZIP.", "Cannot read ZIP package."), true);
+        show(error.message || text("Không đọc được gói ZIP.", "Cannot read ZIP package."), true, installer);
       }
     });
     const list = node("div", "", "d-flex flex-column gap-5");
@@ -204,31 +222,40 @@
           accessSelect.append(option);
         }
         accessSelect.value = rank[item.access] > rank[item.manifest.access] ? item.access : item.manifest.access;
-        accessRow.append(
-          accessLabel,
-          accessSelect,
-          button(text("Lưu quyền", "Save access"), async () => {
-            await request(`/${item._id}/access`, { access: accessSelect.value });
-            show(text("Đã cập nhật quyền. Admin luôn được sử dụng.", "Access updated. Admin always retains access."));
-            await refresh();
-          })
-        );
+        const saveAccess = button(text("Lưu quyền", "Save access"), async () => {
+          await request(`/${item._id}/access`, { access: accessSelect.value });
+          pendingNotice = {
+            id: item._id,
+            text: text("Đã cập nhật quyền. Admin luôn được sử dụng.", "Access updated. Admin always retains access.")
+          };
+          await refresh();
+        });
+        accessRow.append(accessLabel, accessSelect, saveAccess);
         card.append(accessRow);
-        const actions = node("div", "", "d-flex flex-wrap gap-2 mb-4");
-        actions.append(
-          button(item.enabled ? text("Tắt", "Disable") : text("Bật", "Enable"), async () => {
-            await request(`/${item._id}/enabled`, { enabled: !item.enabled });
-            await refresh();
-          })
-        );
-        if (item.enabled) {
-          const open = node("a", text("Mở addon", "Open addon"), "btn btn-sm btn-light-primary");
-          open.href = "/addons/" + item._id;
-          actions.append(open);
-        }
+        const actionItems = [
+          {
+            label: item.enabled ? text("Tắt tiện ích", "Disable utility") : text("Bật tiện ích", "Enable utility"),
+            action: async () => {
+              await request(`/${item._id}/enabled`, { enabled: !item.enabled });
+              pendingNotice = {
+                id: item._id,
+                text: item.enabled
+                  ? text("Đã tắt tiện ích.", "Utility disabled.")
+                  : text("Đã bật tiện ích.", "Utility enabled.")
+              };
+              await refresh();
+            }
+          }
+        ];
+        if (item.enabled)
+          actionItems.push({
+            label: text("Mở tiện ích", "Open utility"),
+            href: "/addons/" + item._id
+          });
         if (item.history.length)
-          actions.append(
-            button(text("Quay lại bản trước", "Roll back"), async () => {
+          actionItems.push({
+            label: text("Quay lại bản trước", "Roll back"),
+            action: async () => {
               if (
                 !confirm(
                   text(
@@ -239,15 +266,22 @@
               )
                 return;
               await request(`/${item._id}/rollback`, {});
+              pendingNotice = { id: item._id, text: text("Đã quay lại bản trước.", "Rolled back.") };
               await refresh();
-            })
-          );
-        if (item.lastBackup) {
-          const link = node("a", text("Tải bản sao lưu", "Download backup"), "btn btn-sm btn-light disable-smooth");
-          link.href = "/api/admin/addons/backups/" + encodeURIComponent(item.lastBackup);
-          actions.append(link);
-        }
+            }
+          });
+        if (item.lastBackup)
+          actionItems.push({
+            label: text("Tải bản sao lưu", "Download backup"),
+            href: "/api/admin/addons/backups/" + encodeURIComponent(item.lastBackup),
+            download: true
+          });
+        const actions = App.actionMenu(actionItems, { label: text("Thao tác", "Actions") });
         card.append(actions);
+        if (pendingNotice?.id === item._id) {
+          show(pendingNotice.text, pendingNotice.error === true, actions);
+          pendingNotice = null;
+        }
         const form = node("form", "", "mb-4");
         const controls = new Map();
         for (const field of item.manifest.settings) {
@@ -294,9 +328,9 @@
                 })
               );
               await request(`/${item._id}/settings`, { settings });
-              show(text("Đã lưu cấu hình.", "Settings saved."));
+              show(text("Đã lưu cấu hình.", "Settings saved."), false, save);
             } catch (error) {
-              show(error.message, true);
+              show(error.message, true, save);
             } finally {
               save.disabled = false;
             }
@@ -340,11 +374,13 @@
               );
               if (confirmation !== item._id) return;
               const result = await request(`/${item._id}/uninstall`, { confirmation, deleteData: deleteData.checked });
-              show(text("Đã gỡ addon. Bản sao lưu: ", "Uninstalled. Backup: ") + result.backup);
-              const download = node("a", text("Tải bản sao lưu", "Download backup"), "ms-3 disable-smooth");
-              download.href = "/api/admin/addons/backups/" + encodeURIComponent(result.backup);
-              notice.append(download);
+              pendingNotice = {
+                id: null,
+                text: text("Đã gỡ addon. Bản sao lưu: ", "Uninstalled. Backup: ") + result.backup
+              };
               await refresh();
+              show(pendingNotice.text, false, list);
+              pendingNotice = null;
             },
             "light-danger"
           )

@@ -251,17 +251,20 @@
       return control;
     };
     const request = async (url, options) => (await App.request(url, options)).data;
-    const note = (value, error = false) => {
+    const note = (value, error = false, anchor = null) => {
+      const target = typeof anchor === "function" ? anchor() : anchor;
+      if (target) return App.actionNotice(target, value, error);
       message.textContent = value;
       message.className = "alert " + (error ? "alert-danger" : "alert-success");
+      return message;
     };
-    async function perform(task, success) {
+    async function perform(task, success, anchor = null) {
       try {
         await task();
-        note(success || words.saved);
+        note(success || words.saved, false, anchor);
         await summary();
       } catch (error) {
-        note(error.message || words.failed, true);
+        note(error.message || words.failed, true, anchor);
       }
     }
     const heading = title => panel.append(node("h2", title, "fs-3 mb-5"));
@@ -853,6 +856,7 @@
       if (page === 1) {
         panel.replaceChildren();
         const toolbar = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-6");
+        toolbar.dataset.userToolbar = "1";
         toolbar.append(node("h2", words.users, "fs-2 fw-bold mb-0"));
         const searchWrap = node("div", "", "position-relative w-100 w-md-300px");
         const searchIcon = node(
@@ -1011,20 +1015,24 @@
         form.addEventListener("submit", event => {
           event.preventDefault();
           save.disabled = true;
-          perform(async () => {
-            await request("/api/admin/users/" + encodeURIComponent(user._id), {
-              method: "PATCH",
-              body: {
-                name: name.value.trim(),
-                role: role.value,
-                status: status.value,
-                active: active.checked,
-                permissions: { login: login.checked }
-              }
-            });
-            editorHost.replaceChildren();
-            await users(1, search.value.trim());
-          }, words.saved).finally(() => {
+          perform(
+            async () => {
+              await request("/api/admin/users/" + encodeURIComponent(user._id), {
+                method: "PATCH",
+                body: {
+                  name: name.value.trim(),
+                  role: role.value,
+                  status: status.value,
+                  active: active.checked,
+                  permissions: { login: login.checked }
+                }
+              });
+              editorHost.replaceChildren();
+              await users(1, search.value.trim());
+            },
+            words.saved,
+            () => panel.querySelector("[data-user-toolbar]")
+          ).finally(() => {
             save.disabled = false;
           });
         });
@@ -1058,13 +1066,17 @@
           )
             return;
           reset.disabled = true;
-          perform(async () => {
-            await request("/api/admin/users/" + encodeURIComponent(user._id) + "/password", {
-              method: "POST",
-              body: { password: newPassword.value }
-            });
-            newPassword.value = "";
-          }).finally(() => {
+          perform(
+            async () => {
+              await request("/api/admin/users/" + encodeURIComponent(user._id) + "/password", {
+                method: "POST",
+                body: { password: newPassword.value }
+              });
+              newPassword.value = "";
+            },
+            words.saved,
+            passwordForm
+          ).finally(() => {
             reset.disabled = false;
           });
         });
@@ -1097,13 +1109,17 @@
               )
                 return;
               toggle.disabled = true;
-              perform(async () => {
-                await request("/api/admin/users/" + encodeURIComponent(user._id) + "/2fa", {
-                  method: "PATCH",
-                  body: { active: !factor.active }
-                });
-                await users(1, search.value.trim());
-              }).finally(() => {
+              perform(
+                async () => {
+                  await request("/api/admin/users/" + encodeURIComponent(user._id) + "/2fa", {
+                    method: "PATCH",
+                    body: { active: !factor.active }
+                  });
+                  await users(1, search.value.trim());
+                },
+                words.saved,
+                () => panel.querySelector("[data-user-toolbar]")
+              ).finally(() => {
                 toggle.disabled = false;
               });
             },
@@ -1252,6 +1268,7 @@
 
       form.append(grid);
       const actions = node("div", "", "d-flex justify-content-end gap-3 mt-6");
+      actions.dataset.configActions = "1";
       const cancel = button(words.cancel, () => resetConfigForm(), "btn btn-light");
       const submit = node("button", words.save, "btn btn-primary");
       submit.type = "submit";
@@ -1286,7 +1303,8 @@
             else await request("/api/admin/configs", { method: "POST", body: { key: key.value.trim(), ...payload } });
             await configs();
           },
-          editingKey ? words.saved : words.created
+          editingKey ? words.saved : words.created,
+          () => panel.querySelector("[data-config-actions]")
         ).finally(() => {
           submit.disabled = false;
         });
@@ -1326,39 +1344,45 @@
             "badge badge-light-" + (item.public ? "success" : "secondary")
           )
         );
-        const rowActions = node("div", "", "d-flex gap-2");
-        rowActions.append(
-          button(
-            words.edit,
-            () => {
-              editingKey = item.key;
-              key.value = item.key;
-              key.disabled = true;
-              type.value = item.type;
-              value.value = item.masked ? "" : valueText(item.value);
-              // Với cấu hình bí mật: để trống nghĩa là giữ nguyên giá trị cũ (server không ghi đè).
-              value.placeholder = item.masked ? words.secretKeep : "";
-              description.value = item.description || "";
-              publicInput.checked = item.public === true;
-              submit.textContent = words.save;
-              editorCard.scrollIntoView({ behavior: "smooth", block: "start" });
-              value.focus({ preventScroll: true });
+        let rowActions;
+        rowActions = App.actionMenu(
+          [
+            {
+              label: words.edit,
+              action: () => {
+                editingKey = item.key;
+                key.value = item.key;
+                key.disabled = true;
+                type.value = item.type;
+                value.value = item.masked ? "" : valueText(item.value);
+                // Với cấu hình bí mật: để trống nghĩa là giữ nguyên giá trị cũ (server không ghi đè).
+                value.placeholder = item.masked ? words.secretKeep : "";
+                description.value = item.description || "";
+                publicInput.checked = item.public === true;
+                submit.textContent = words.save;
+                editorCard.scrollIntoView({ behavior: "smooth", block: "start" });
+                value.focus({ preventScroll: true });
+              }
             },
-            "btn btn-sm btn-light-primary"
-          )
-        );
-        rowActions.append(
-          button(
-            words.remove,
-            () => {
-              if (confirm(words.confirm))
-                perform(async () => {
-                  await request("/api/admin/configs/" + encodeURIComponent(item.key), { method: "DELETE" });
-                  await configs();
-                }, words.removed);
-            },
-            "btn btn-sm btn-light-danger"
-          )
+            { divider: true },
+            {
+              label: words.remove,
+              danger: true,
+              action: () => {
+                if (!confirm(words.confirm)) return;
+                perform(
+                  async () => {
+                    await request("/api/admin/configs/" + encodeURIComponent(item.key), { method: "DELETE" });
+                    row.classList.add("opacity-50");
+                    setTimeout(() => row.remove(), 900);
+                  },
+                  words.removed,
+                  rowActions
+                );
+              }
+            }
+          ],
+          { label: words.actions }
         );
         cell(row, rowActions);
         body.append(row);
@@ -1644,6 +1668,7 @@
       previewBody.append(previewHeading, previewItems);
       form.append(previewBox);
       const actions = node("div", "", "d-flex flex-wrap gap-3 mt-7");
+      actions.dataset.cronFormActions = "1";
       const save = node("button", words.create, "btn btn-primary");
       save.type = "submit";
       const cancel = button(words.cancel, () => resetForm(), "btn btn-light");
@@ -1813,7 +1838,8 @@
             });
             await cron();
           },
-          editingId ? words.saved : words.created
+          editingId ? words.saved : words.created,
+          () => panel.querySelector("[data-cron-form-actions]")
         );
       });
       const listCard = node("div", "", "card border border-gray-200 shadow-sm");
@@ -1978,38 +2004,58 @@
         if (job.lastMessage && job.lastStatus === "failed")
           statusBox.append(node("small", job.lastMessage, "text-danger d-block text-break"));
         cell(row, statusBox);
-        const actions = node("div", "", "d-flex flex-wrap gap-2");
-        actions.append(button(words.edit, () => editJob(job), "btn btn-sm btn-light-primary"));
-        actions.append(
-          button(job.enabled ? words.disable : words.enable, () =>
-            perform(async () => {
-              await request("/api/admin/cron/" + job._id, { method: "PATCH", body: { enabled: !job.enabled } });
-              await cron();
-            })
-          )
-        );
-        actions.append(
-          button(words.run, () =>
-            perform(async () => {
-              const result = await request("/api/admin/cron/" + job._id + "/run", { method: "POST" });
-              if (result.lastStatus === "failed") throw new Error(result.lastMessage || words.failed);
-              await cron();
-            })
-          )
-        );
-        actions.append(button(words.history, () => showHistory(job, row), "btn btn-sm btn-light-info"));
-        actions.append(
-          button(
-            words.remove,
-            () => {
-              if (confirm(words.confirm))
-                perform(async () => {
-                  await request("/api/admin/cron/" + job._id, { method: "DELETE" });
-                  await cron();
-                }, words.removed);
+        let actions;
+        actions = App.actionMenu(
+          [
+            { label: words.edit, action: () => editJob(job) },
+            {
+              label: job.enabled ? words.disable : words.enable,
+              action: () =>
+                perform(
+                  async () => {
+                    await request("/api/admin/cron/" + job._id, {
+                      method: "PATCH",
+                      body: { enabled: !job.enabled }
+                    });
+                    await cron();
+                  },
+                  words.saved,
+                  () => panel.querySelector("[data-cron-form-actions]")
+                )
             },
-            "btn btn-sm btn-light-danger"
-          )
+            {
+              label: words.run,
+              action: () =>
+                perform(
+                  async () => {
+                    const result = await request("/api/admin/cron/" + job._id + "/run", { method: "POST" });
+                    if (result.lastStatus === "failed") throw new Error(result.lastMessage || words.failed);
+                    await cron();
+                  },
+                  words.saved,
+                  () => panel.querySelector("[data-cron-form-actions]")
+                )
+            },
+            { label: words.history, action: () => showHistory(job, row) },
+            { divider: true },
+            {
+              label: words.remove,
+              danger: true,
+              action: () => {
+                if (!confirm(words.confirm)) return;
+                perform(
+                  async () => {
+                    await request("/api/admin/cron/" + job._id, { method: "DELETE" });
+                    row.classList.add("opacity-50");
+                    setTimeout(() => row.remove(), 900);
+                  },
+                  words.removed,
+                  actions
+                );
+              }
+            }
+          ],
+          { label: words.actions }
         );
         cell(row, actions);
         body.append(row);
@@ -2859,38 +2905,21 @@
         const codeAlert = localAlert();
         codeAlert.dataset.siteSettingsAlert = type;
 
-        const actions = node("div", "", "d-flex flex-wrap justify-content-between gap-3");
-        const left = node("div", "", "d-flex flex-wrap gap-2");
+        const actions = node("div", "", "d-flex flex-wrap justify-content-end gap-2");
 
-        const formatButton = button(
-          label("Định dạng code", "Format code"),
-          async () => {
-            clearLocal(codeAlert);
-            formatButton.disabled = true;
-            try {
-              const result = await request("/api/admin/site-code/format", {
-                method: "POST",
-                body: { type, code: editor.value }
-              });
-              editor.value = result.code;
-              showLocal(codeAlert, label("Đã định dạng code.", "Code formatted."));
-            } catch (error) {
-              showLocal(codeAlert, error.message || words.failed, true);
-            } finally {
-              formatButton.disabled = false;
-            }
-          },
-          "btn btn-light-primary"
-        );
-
-        const resetButton = button(
-          label("Hoàn tác thay đổi chưa lưu", "Revert unsaved changes"),
-          () => {
-            editor.value = savedValue;
-            clearLocal(codeAlert);
-          },
-          "btn btn-light"
-        );
+        const formatCode = async () => {
+          clearLocal(codeAlert);
+          try {
+            const result = await request("/api/admin/site-code/format", {
+              method: "POST",
+              body: { type, code: editor.value }
+            });
+            editor.value = result.code;
+            showLocal(codeAlert, label("Đã định dạng code.", "Code formatted."));
+          } catch (error) {
+            showLocal(codeAlert, error.message || words.failed, true);
+          }
+        };
 
         const saveCode = button(
           label("Lưu file", "Save file"),
@@ -2915,8 +2944,20 @@
         );
         saveCode.dataset.siteSettingsSave = type;
 
-        left.append(formatButton, resetButton);
-        actions.append(left, saveCode);
+        const moreCodeActions = App.actionMenu(
+          [
+            { label: label("Định dạng code", "Format code"), action: formatCode },
+            {
+              label: label("Hoàn tác thay đổi chưa lưu", "Revert unsaved changes"),
+              action: () => {
+                editor.value = savedValue;
+                clearLocal(codeAlert);
+              }
+            }
+          ],
+          { label: words.actions }
+        );
+        actions.append(moreCodeActions, saveCode);
         body.append(codePath, editor, hint, codeAlert, actions);
         card.append(head, body);
         host.append(card);
@@ -2930,15 +2971,20 @@
     async function backups() {
       panel.replaceChildren();
       const toolbar = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-5");
+      toolbar.dataset.backupToolbar = "1";
       toolbar.append(
         node("h2", words.backups, "fs-3 mb-0"),
         button(
           words.backup,
           () =>
-            perform(async () => {
-              await request("/api/admin/backups", { method: "POST" });
-              await backups();
-            }, words.created),
+            perform(
+              async () => {
+                await request("/api/admin/backups", { method: "POST" });
+                await backups();
+              },
+              words.created,
+              () => panel.querySelector("[data-backup-toolbar]")
+            ),
           "btn btn-primary"
         )
       );
@@ -2950,52 +2996,55 @@
         const row = document.createElement("tr");
         cell(row, item.id);
         cell(row, formatted(item.createdAt));
-        const actions = node("div", "", "d-flex flex-wrap gap-2");
-
-        actions.append(
-          button(
-            words.inspect,
-            () =>
-              perform(async () => {
-                const info = await request("/api/admin/backups/" + encodeURIComponent(item.id) + "/inspect");
-                if (!info.restorable) throw new Error(info.reason || words.failed);
-                const summary = (info.collections || [])
-                  .map(collection => collection.name + ": " + collection.documents)
-                  .join("\n");
-                const confirmation = prompt(words.prompt + "\n" + summary + "\n" + info.confirmation);
-                if (confirmation !== info.confirmation) return;
-                await request("/api/admin/backups/" + encodeURIComponent(item.id) + "/restore", {
-                  method: "POST",
-                  body: { confirmation }
-                });
-                await backups();
-              }, words.saved),
-            "btn btn-sm btn-light-primary"
-          )
-        );
-
-        actions.append(
-          button(
-            vi ? "Tải xuống" : "Download",
-            () => {
-              window.location.assign("/api/admin/backups/" + encodeURIComponent(item.id) + "/download");
+        let actions;
+        actions = App.actionMenu(
+          [
+            {
+              label: words.inspect,
+              action: () =>
+                perform(
+                  async () => {
+                    const info = await request("/api/admin/backups/" + encodeURIComponent(item.id) + "/inspect");
+                    if (!info.restorable) throw new Error(info.reason || words.failed);
+                    const summary = (info.collections || [])
+                      .map(collection => collection.name + ": " + collection.documents)
+                      .join("\n");
+                    const confirmation = prompt(words.prompt + "\n" + summary + "\n" + info.confirmation);
+                    if (confirmation !== info.confirmation) return;
+                    await request("/api/admin/backups/" + encodeURIComponent(item.id) + "/restore", {
+                      method: "POST",
+                      body: { confirmation }
+                    });
+                    await backups();
+                  },
+                  words.saved,
+                  () => panel.querySelector("[data-backup-toolbar]")
+                )
             },
-            "btn btn-sm btn-light-info"
-          )
-        );
-
-        actions.append(
-          button(
-            words.remove,
-            () => {
-              if (!confirm((vi ? "Xóa bản sao lưu này?" : "Delete this backup?") + "\n" + item.id)) return;
-              perform(async () => {
-                await request("/api/admin/backups/" + encodeURIComponent(item.id), { method: "DELETE" });
-                await backups();
-              }, words.removed);
+            {
+              label: vi ? "Tải xuống" : "Download",
+              href: "/api/admin/backups/" + encodeURIComponent(item.id) + "/download",
+              download: true
             },
-            "btn btn-sm btn-light-danger"
-          )
+            { divider: true },
+            {
+              label: words.remove,
+              danger: true,
+              action: () => {
+                if (!confirm((vi ? "Xóa bản sao lưu này?" : "Delete this backup?") + "\n" + item.id)) return;
+                perform(
+                  async () => {
+                    await request("/api/admin/backups/" + encodeURIComponent(item.id), { method: "DELETE" });
+                    row.classList.add("opacity-50");
+                    setTimeout(() => row.remove(), 900);
+                  },
+                  words.removed,
+                  actions
+                );
+              }
+            }
+          ],
+          { label: words.actions }
         );
 
         cell(row, actions);

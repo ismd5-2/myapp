@@ -13,8 +13,6 @@
       </div>
     </div>
     <div class="card-body pt-3">
-      <div class="alert d-none" data-profile-message></div>
-
       <div class="row g-8 align-items-start">
         <div class="col-lg-4">
           <div class="d-flex flex-column align-items-center align-items-lg-start">
@@ -69,13 +67,7 @@
   if (!root || root.dataset.bound === "1") return;
   root.dataset.bound = "1";
 
-  const show = (target, message, error = false) => {
-    if (!target) return;
-    target.textContent = message;
-    target.className = "alert " + (error ? "alert-danger" : "alert-success");
-  };
-
-  const profileMessage = root.querySelector("[data-profile-message]");
+  const show = (anchor, message, error = false) => App.actionNotice(anchor, message, error);
   const profileForm = root.querySelector("[data-profile-form]");
   profileForm?.addEventListener("submit", async event => {
     event.preventDefault();
@@ -84,10 +76,10 @@
     try {
       const data = Object.fromEntries(new FormData(profileForm).entries());
       await App.request("/api/auth/profile", { method: "PATCH", body: { name: data.name } });
-      show(profileMessage, <%-JSON.stringify(t("profile.updated"))%>);
+      show(button, <%-JSON.stringify(t("profile.updated"))%>);
       window.setTimeout(() => location.reload(), 500);
     } catch (error) {
-      show(profileMessage, error.message || <%-JSON.stringify(t("admin.request_failed"))%>, true);
+      show(button, error.message || <%-JSON.stringify(t("admin.request_failed"))%>, true);
     } finally {
       button.disabled = false;
     }
@@ -102,7 +94,7 @@
     const file = avatarInput.files?.[0];
     if (!file) return;
     if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 2 * 1024 * 1024) {
-      show(profileMessage, <%-JSON.stringify(t("profile.avatar_invalid"))%>, true);
+      show(avatarButton, <%-JSON.stringify(t("profile.avatar_invalid"))%>, true);
       avatarInput.value = "";
       return;
     }
@@ -116,10 +108,10 @@
           avatarFallback?.classList.add("d-none");
         }
         await App.request("/api/auth/avatar", { method: "POST", body: { data: reader.result } });
-        show(profileMessage, <%-JSON.stringify(t("profile.avatar_updated"))%>);
+        show(avatarButton, <%-JSON.stringify(t("profile.avatar_updated"))%>);
         window.setTimeout(() => location.reload(), 500);
       } catch (error) {
-        show(profileMessage, error.message || <%-JSON.stringify(t("admin.request_failed"))%>, true);
+        show(avatarButton, error.message || <%-JSON.stringify(t("admin.request_failed"))%>, true);
       } finally {
         avatarButton.disabled = false;
         avatarInput.value = "";

@@ -77,9 +77,9 @@ test("QR Studio browser bundles parse and expose design, export and scanner feat
 
   assert.match(ui, /QR Studio/);
   assert.match(ui, /BarcodeDetector/);
-  assert.match(ui, /data-download="png"/);
-  assert.match(ui, /data-download="svg"/);
-  assert.match(ui, /data-download="pdf"/);
+  assert.match(ui, /data-download-menu/);
+  assert.match(ui, /\["png", "svg", "pdf"\]/);
+  assert.match(ui, /App\.actionMenu/);
   assert.match(ui, /data-max-scans/);
   assert.match(ui, /data-starts/);
   assert.match(ui, /data-expires/);

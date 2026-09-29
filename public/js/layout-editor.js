@@ -12,9 +12,12 @@
     panel.replaceChildren(host);
     const message = el("div", "", "alert d-none");
     message.setAttribute("role", "status");
+    let actionAnchor = null;
     const show = (text, error = false) => {
+      if (actionAnchor) return App.actionNotice(actionAnchor, text, error);
       message.textContent = text;
       message.className = "alert " + (error ? "alert-danger" : "alert-success");
+      return message;
     };
     const request = async (path = "", body) =>
       (await App.request("/api/admin/layout" + path, body === undefined ? {} : { method: "POST", body })).data;
@@ -41,7 +44,6 @@
     };
     host.append(
       el("h2", t("Chỉnh sửa giao diện", "Layout editor")),
-      message,
       el(
         "p",
         t(
@@ -134,74 +136,113 @@
       frame.classList.toggle("w-100", !mobile.checked);
       frame.style.width = mobile.checked ? "390px" : "100%";
     };
-    const actions = el("div", "", "d-flex flex-wrap gap-3 my-5");
-    actions.append(
-      button(t("Lưu nháp", "Save draft"), async () => {
+    const actions = el("div", "", "d-flex flex-wrap gap-2 my-5");
+    actionAnchor = actions;
+
+    const previewAction = async () => {
+      const preview = await request("/preview", { draft: draft() });
+      const section = key =>
+        preview.sections[key] ??
+        '<p style="color:#555;padding:16px">' + t("Đang dùng giao diện mặc định: ", "Default layout: ") + key + "</p>";
+      frame.srcdoc =
+        '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\' ' +
+        location.origin +
+        "; img-src " +
+        location.origin +
+        "; font-src " +
+        location.origin +
+        ' data:;"><link rel="stylesheet" href="' +
+        location.origin +
+        '/css/style.bundle.css"></head><body>' +
+        section("header") +
+        '<main class="container p-4">' +
+        section("homepage") +
+        "</main>" +
+        section("footer") +
+        "</body></html>";
+      previewWrap.hidden = false;
+    };
+
+    const publish = button(
+      t("Xuất bản", "Publish"),
+      async () => {
+        if (!confirm(t("Xuất bản giao diện này cho website?", "Publish this layout to the website?"))) return;
         await save();
-        show(t("Đã lưu bản nháp và lọc HTML.", "Draft saved and HTML sanitized."));
-      }),
-      button(t("Xem trước", "Preview"), async () => {
-        const preview = await request("/preview", { draft: draft() });
-        const section = key =>
-          preview.sections[key] ??
-          '<p style="color:#555;padding:16px">' +
-            t("Đang dùng giao diện mặc định: ", "Default layout: ") +
-            key +
-            "</p>";
-        frame.srcdoc =
-          '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\' ' +
-          location.origin +
-          "; img-src " +
-          location.origin +
-          "; font-src " +
-          location.origin +
-          ' data:;"><link rel="stylesheet" href="' +
-          location.origin +
-          '/css/style.bundle.css"></head><body>' +
-          section("header") +
-          '<main class="container p-4">' +
-          section("homepage") +
-          "</main>" +
-          section("footer") +
-          "</body></html>";
-        previewWrap.hidden = false;
-      }),
-      button(
-        t("Xuất bản", "Publish"),
-        async () => {
-          if (!confirm(t("Xuất bản giao diện này cho website?", "Publish this layout to the website?"))) return;
-          await save();
-          state = await request("/publish", { revision: state.revision });
-          apply();
-          show(t("Đã xuất bản. Tải lại website để xem thay đổi.", "Published. Reload the website to see changes."));
-        },
-        "primary"
-      ),
-      button(t("Dùng lại mặc định", "Restore defaults"), async () => {
-        if (
-          !confirm(
-            t(
-              "Tắt toàn bộ tùy chỉnh trong bản nháp? Cần Xuất bản để áp dụng.",
-              "Disable all draft customizations? Publish to apply."
-            )
-          )
-        )
-          return;
-        Object.values(controls).forEach(c => (c.checkbox.checked = false));
-        await save();
-        show(
-          t(
-            "Đã lưu nháp dùng giao diện mặc định. Xuất bản để áp dụng.",
-            "Default layout saved as draft. Publish to apply."
-          )
-        );
-      }),
-      button(t("Tải lại bản nháp", "Reload draft"), async () => {
-        if (!confirm(t("Bỏ nội dung chưa lưu và tải lại?", "Discard unsaved edits and reload?"))) return;
-        state = await request();
+        state = await request("/publish", { revision: state.revision });
         apply();
-      })
+        show(t("Đã xuất bản. Tải lại website để xem thay đổi.", "Published. Reload the website to see changes."));
+      },
+      "primary"
     );
+
+    const more = App.actionMenu(
+      [
+        {
+          label: t("Lưu nháp", "Save draft"),
+          action: async () => {
+            try {
+              await save();
+              show(t("Đã lưu bản nháp và lọc HTML.", "Draft saved and HTML sanitized."));
+            } catch (error) {
+              show(error.message, true);
+            }
+          }
+        },
+        {
+          label: t("Xem trước", "Preview"),
+          action: async () => {
+            try {
+              await previewAction();
+            } catch (error) {
+              show(error.message, true);
+            }
+          }
+        },
+        { divider: true },
+        {
+          label: t("Dùng lại mặc định", "Restore defaults"),
+          action: async () => {
+            if (
+              !confirm(
+                t(
+                  "Tắt toàn bộ tùy chỉnh trong bản nháp? Cần Xuất bản để áp dụng.",
+                  "Disable all draft customizations? Publish to apply."
+                )
+              )
+            )
+              return;
+            try {
+              Object.values(controls).forEach(c => (c.checkbox.checked = false));
+              await save();
+              show(
+                t(
+                  "Đã lưu nháp dùng giao diện mặc định. Xuất bản để áp dụng.",
+                  "Default layout saved as draft. Publish to apply."
+                )
+              );
+            } catch (error) {
+              show(error.message, true);
+            }
+          }
+        },
+        {
+          label: t("Tải lại bản nháp", "Reload draft"),
+          action: async () => {
+            if (!confirm(t("Bỏ nội dung chưa lưu và tải lại?", "Discard unsaved edits and reload?"))) return;
+            try {
+              state = await request();
+              apply();
+              show(t("Đã tải lại bản nháp.", "Draft reloaded."));
+            } catch (error) {
+              show(error.message, true);
+            }
+          }
+        }
+      ],
+      { label: t("Thao tác khác", "More actions") }
+    );
+
+    actions.append(publish, more);
     const history = el("div", "", "d-flex flex-column gap-3 mt-5");
     host.append(actions, mobileLabel, previewWrap, history);
     state = await request();

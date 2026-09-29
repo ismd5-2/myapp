@@ -19,7 +19,6 @@
     </div>
   </div>
   <div class="card-body pt-3">
-    <div class="alert d-none" data-password-message role="status"></div>
     <form data-password-form>
       <div class="row g-5">
         <div class="col-lg-4">
@@ -35,7 +34,8 @@
           <input class="form-control" type="password" name="confirmPassword" minlength="8" maxlength="128" autocomplete="new-password" required>
         </div>
       </div>
-      <div class="d-flex justify-content-end mt-6">
+      <div class="alert d-none mt-6 mb-3" data-password-message role="status"></div>
+      <div class="d-flex justify-content-end">
         <button class="btn btn-primary" type="submit"><%=t("pages.change_password")%></button>
       </div>
     </form>
@@ -125,12 +125,16 @@
         <strong><%=t("security.recovery_codes_title")%></strong>
         <p class="mb-2"><%=t("security.recovery_codes_notice")%></p>
         <pre class="mb-3 user-select-all" data-2fa-recovery-codes></pre>
-        <div class="d-flex flex-wrap gap-2">
-          <button class="btn btn-sm btn-light-primary" type="button" data-2fa-copy-recovery><%=t("security.copy_recovery_codes")%></button>
-          <button class="btn btn-sm btn-light-primary" type="button" data-2fa-download-recovery><%=t("security.download_recovery_codes")%></button>
-          <button class="btn btn-sm btn-warning" type="button" data-2fa-recovery-saved><%=t("security.recovery_codes_saved")%></button>
+        <div class="text-muted fs-8 mb-2" data-2fa-copy-status></div>
+        <div class="dropdown">
+          <button class="btn btn-sm btn-light-primary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false"><%=t("admin.actions")%></button>
+          <div class="dropdown-menu dropdown-menu-end shadow-sm">
+            <button class="dropdown-item" type="button" data-2fa-copy-recovery><%=t("security.copy_recovery_codes")%></button>
+            <button class="dropdown-item" type="button" data-2fa-download-recovery><%=t("security.download_recovery_codes")%></button>
+            <div class="dropdown-divider"></div>
+            <button class="dropdown-item text-warning" type="button" data-2fa-recovery-saved><%=t("security.recovery_codes_saved")%></button>
+          </div>
         </div>
-        <div class="text-muted fs-8 mt-2" data-2fa-copy-status></div>
       </div>
     <% } %>
   </div>
