@@ -7,6 +7,7 @@ const rateLimit = require("../middleware/rateLimit");
 const Addon = require("../models/Addon");
 const UserAddon = require("../models/UserAddon");
 const manager = require("../services/addons/manager");
+const publicShares = require("../services/addons/publicShares");
 const audit = require("../services/audit");
 const AppError = require("../services/appError");
 const view = require("../services/view");
@@ -21,7 +22,7 @@ administration.get("/", async (req, res) => res.apiSuccess(await Addon.find().so
 administration.get("/example.zip", async (req, res) => {
   res
     .type("application/zip")
-    .attachment("personal-notes-2.0.0.zip")
+    .attachment("personal-notes-2.1.0.zip")
     .send(await require("../services/addons/example")());
 });
 administration.get("/backups/:name", async (req, res) => {
@@ -117,7 +118,7 @@ api.post("/:id/run", async (req, res) => {
   if (!manager.allowed(doc, req.user)) throw new AppError(404, "addons.not_found");
 
   const body = req.body;
-  const maxBytes = doc.manifest.permissions.includes("storage:large") ? 256 * 1024 : 65536;
+  const maxBytes = doc.manifest.permissions.includes("storage:large") ? 2 * 1024 * 1024 : 65536;
   if (!body || typeof body !== "object" || Array.isArray(body) || Buffer.byteLength(JSON.stringify(body)) > maxBytes)
     throw new AppError(400, "errors.validation");
 
@@ -161,4 +162,23 @@ pages.get("/:id", async (req, res, next) => {
     next(error);
   }
 });
-module.exports = { administration, api, pages };
+const publicPages = express.Router();
+publicPages.use(noStore, rateLimit({ windowMs: 60000, max: 120, scope: "addon-public-share" }));
+publicPages.get("/:id/:slug", async (req, res, next) => {
+  try {
+    const doc = await manager.get(req.params.id);
+    if (!doc.enabled || !doc.manifest.permissions.includes("public:share")) throw new AppError(404, "addons.not_found");
+
+    const share = await publicShares.find(doc._id, req.params.slug);
+    if (!share) throw new AppError(404, "addons.share_not_found");
+
+    return view.page("addons/public-share", share.data?.title || doc.manifest.name, {
+      addon: { id: doc._id, name: doc.manifest.name },
+      share: { ...share.data, slug: share.slug, updatedAt: share.updatedAt }
+    })(req, res, next);
+  } catch (error) {
+    next(error);
+  }
+});
+
+module.exports = { administration, api, pages, publicPages };
