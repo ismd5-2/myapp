@@ -53,6 +53,7 @@ function legacyData(req, data = {}, renderContent = "home/content") {
   const t = req?.t || (key => key);
   const user = req?.user || null;
   return {
+    siteLayout: {},
     ...data,
     user,
     configs: globalThis.configs || {},
@@ -152,6 +153,7 @@ function page(pageName, title, options = {}) {
       }
       const mapped = PAGE_MAP[pageName] || AUTH_MAP[pageName] || pageName;
       const data = legacyData(req, { ...customData, title: resolvedTitle }, mapped);
+      if (pageName !== "admin" && !AUTH_MAP[pageName]) data.siteLayout = await require("./siteLayout").published();
       const ajax = req.get("X-Requested-Page") === "ajax";
       const html =
         ajax && !AUTH_MAP[pageName] ? await renderPage(pageName, data) : await renderPageFull(pageName, data);

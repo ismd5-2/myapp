@@ -3,7 +3,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { ZipFile } = require("yazl");
 
-const EXAMPLES = new Set(["personal-notes", "url-shortener", "qr-studio"]);
+const EXAMPLES = new Set(["personal-notes", "url-shortener", "qr-studio", "file-manager"]);
 
 module.exports = async function example(id = "personal-notes") {
   if (!EXAMPLES.has(id)) throw new Error("Unknown addon example");

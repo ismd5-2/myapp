@@ -42,6 +42,7 @@ async function updatedZip(parsed, version) {
   return result;
 }
 module.exports = async ({ base, authorized, actor }) => {
+  const ownerOne = String(actor);
   const oldRoot = process.env.ADDON_ROOT;
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), "addon-lifecycle-"));
   process.env.ADDON_ROOT = temp;
@@ -66,7 +67,7 @@ module.exports = async ({ base, authorized, actor }) => {
     await assert.rejects(manager.install({ ...item, digest: "wrong" }, actor), error => error.statusCode === 400);
     assert.equal((await manager.install(item, actor)).enabled, false);
     await assert.rejects(
-      manager.execute("personal-notes", { user: { id: "one", role: "user" }, body: { action: "list" } }),
+      manager.execute("personal-notes", { user: { id: ownerOne, role: "user" }, body: { action: "list" } }),
       error => error.statusCode === 404
     );
     await manager.enabled("personal-notes", true);
@@ -97,7 +98,7 @@ module.exports = async ({ base, authorized, actor }) => {
     );
 
     const firstNote = await manager.execute("personal-notes", {
-      user: { id: "one", role: "user" },
+      user: { id: ownerOne, role: "user" },
       body: {
         action: "save",
         title: "First note",
@@ -109,7 +110,7 @@ module.exports = async ({ base, authorized, actor }) => {
     assert.match(firstNote.id, /^[a-f0-9]{32}$/);
 
     const oneList = await manager.execute("personal-notes", {
-      user: { id: "one", role: "user" },
+      user: { id: ownerOne, role: "user" },
       body: { action: "list" }
     });
     assert.equal(oneList.heading, "Configured");
@@ -117,7 +118,7 @@ module.exports = async ({ base, authorized, actor }) => {
     assert.equal(
       (
         await manager.execute("personal-notes", {
-          user: { id: "one", role: "user" },
+          user: { id: ownerOne, role: "user" },
           body: { action: "get", id: firstNote.id }
         })
       ).text,
@@ -136,7 +137,7 @@ module.exports = async ({ base, authorized, actor }) => {
     const tinyImage =
       "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZrGQAAAAASUVORK5CYII=";
     const lockedNote = await manager.execute("personal-notes", {
-      user: { id: "one", role: "user" },
+      user: { id: ownerOne, role: "user" },
       body: {
         action: "save",
         title: "Locked note",
@@ -150,7 +151,7 @@ module.exports = async ({ base, authorized, actor }) => {
     assert.equal(
       (
         await manager.execute("personal-notes", {
-          user: { id: "one", role: "user" },
+          user: { id: ownerOne, role: "user" },
           body: { action: "get", id: lockedNote.id }
         })
       ).error,
@@ -159,21 +160,21 @@ module.exports = async ({ base, authorized, actor }) => {
     assert.equal(
       (
         await manager.execute("personal-notes", {
-          user: { id: "one", role: "user" },
+          user: { id: ownerOne, role: "user" },
           body: { action: "get", id: lockedNote.id, password: "wrong-password" }
         })
       ).error,
       "PASSWORD_INVALID"
     );
     const unlocked = await manager.execute("personal-notes", {
-      user: { id: "one", role: "user" },
+      user: { id: ownerOne, role: "user" },
       body: { action: "get", id: lockedNote.id, password: "note-password" }
     });
     assert.equal(unlocked.text, "secret text");
     assert.deepEqual(unlocked.images, [tinyImage]);
 
     const gallery = await manager.execute("personal-notes", {
-      user: { id: "one", role: "user" },
+      user: { id: ownerOne, role: "user" },
       body: {
         action: "save",
         title: "Gallery",
@@ -186,7 +187,7 @@ module.exports = async ({ base, authorized, actor }) => {
     assert.equal(
       (
         await manager.execute("personal-notes", {
-          user: { id: "one", role: "user" },
+          user: { id: ownerOne, role: "user" },
           body: {
             action: "save",
             title: "Too many images",
@@ -200,7 +201,7 @@ module.exports = async ({ base, authorized, actor }) => {
     );
 
     const shared = await manager.execute("personal-notes", {
-      user: { id: "one", role: "user" },
+      user: { id: ownerOne, role: "user" },
       body: {
         action: "share",
         id: firstNote.id,
@@ -244,6 +245,7 @@ module.exports = async ({ base, authorized, actor }) => {
     assert.equal(legacyShare.status, 301);
     assert.equal(legacyShare.headers.get("location"), "/share/notes/first-custom-link");
 
+    await manager.access("personal-notes", "moderator");
     const publicEdit = await fetch(base + "/share/notes/first-custom-link/edit", {
       method: "POST",
       headers: publicHeaders,
@@ -254,10 +256,11 @@ module.exports = async ({ base, authorized, actor }) => {
         images: [tinyImage]
       })
     });
-    assert.equal(publicEdit.status, 200);
+    assert.equal(publicEdit.status, 200, "share editing uses the owner actual role for moderator-restricted addons");
+    await manager.access("personal-notes", "user");
     assert.equal((await publicEdit.json()).data.data.text, "public edit");
     const ownerAfterPublicEdit = await manager.execute("personal-notes", {
-      user: { id: "one", role: "user" },
+      user: { id: ownerOne, role: "user" },
       body: { action: "get", id: firstNote.id }
     });
     assert.equal(ownerAfterPublicEdit.title, "Edited publicly");
@@ -286,7 +289,7 @@ module.exports = async ({ base, authorized, actor }) => {
     assert.equal(
       (
         await manager.execute("personal-notes", {
-          user: { id: "one", role: "user" },
+          user: { id: ownerOne, role: "user" },
           body: { action: "share", id: gallery.id, slug: "first-custom-link" }
         })
       ).error,
@@ -295,7 +298,7 @@ module.exports = async ({ base, authorized, actor }) => {
     assert.equal(
       (
         await manager.execute("personal-notes", {
-          user: { id: "one", role: "user" },
+          user: { id: ownerOne, role: "user" },
           body: { action: "share", id: gallery.id, slug: "Bad Link" }
         })
       ).error,
@@ -305,7 +308,7 @@ module.exports = async ({ base, authorized, actor }) => {
     assert.equal(
       (
         await manager.execute("personal-notes", {
-          user: { id: "one", role: "user" },
+          user: { id: ownerOne, role: "user" },
           body: {
             action: "share",
             id: lockedNote.id,
@@ -319,7 +322,7 @@ module.exports = async ({ base, authorized, actor }) => {
     );
 
     const renamedShare = await manager.execute("personal-notes", {
-      user: { id: "one", role: "user" },
+      user: { id: ownerOne, role: "user" },
       body: {
         action: "share",
         id: firstNote.id,
@@ -342,7 +345,7 @@ module.exports = async ({ base, authorized, actor }) => {
     assert.equal(renamedUnlock.status, 200);
 
     await manager.execute("personal-notes", {
-      user: { id: "one", role: "user" },
+      user: { id: ownerOne, role: "user" },
       body: {
         action: "save",
         id: firstNote.id,
@@ -360,7 +363,7 @@ module.exports = async ({ base, authorized, actor }) => {
     assert.equal((await syncedUnlock.json()).data.data.text, "updated public text");
 
     const lockedShare = await manager.execute("personal-notes", {
-      user: { id: "one", role: "user" },
+      user: { id: ownerOne, role: "user" },
       body: {
         action: "share",
         id: lockedNote.id,
@@ -385,7 +388,7 @@ module.exports = async ({ base, authorized, actor }) => {
     assert.equal(
       (
         await manager.execute("personal-notes", {
-          user: { id: "one", role: "user" },
+          user: { id: ownerOne, role: "user" },
           body: { action: "unshare", id: lockedNote.id, password: "note-password" }
         })
       ).shared,
@@ -402,7 +405,7 @@ module.exports = async ({ base, authorized, actor }) => {
     assert.equal(updated.manifest.version, "2.3.0");
     assert.equal(updated.settings.heading, "Configured");
     const snapshot = JSON.parse(await manager.downloadBackup(updated.lastBackup));
-    const ownerSnapshot = snapshot.data.find(item => item.owner === "one");
+    const ownerSnapshot = snapshot.data.find(item => item.owner === ownerOne);
     assert.ok(ownerSnapshot);
     assert.ok(Array.isArray(ownerSnapshot.values.index));
     assert.ok(Object.values(ownerSnapshot.values).some(value => value?.body === "updated public text"));
@@ -410,7 +413,7 @@ module.exports = async ({ base, authorized, actor }) => {
     assert.equal(
       (
         await manager.execute("personal-notes", {
-          user: { id: "one", role: "user" },
+          user: { id: ownerOne, role: "user" },
           body: { action: "get", id: firstNote.id }
         })
       ).text,
@@ -496,7 +499,7 @@ module.exports = async ({ base, authorized, actor }) => {
     assert.equal(
       (
         await manager.execute("personal-notes", {
-          user: { id: "one", role: "user" },
+          user: { id: ownerOne, role: "user" },
           body: { action: "get", id: firstNote.id }
         })
       ).text,
@@ -521,7 +524,7 @@ module.exports = async ({ base, authorized, actor }) => {
     await manager.enabled("url-shortener", true);
 
     const shortLink = await manager.execute("url-shortener", {
-      user: { id: "one", role: "user" },
+      user: { id: ownerOne, role: "user" },
       body: {
         action: "save",
         title: "OpenAI",
@@ -553,7 +556,7 @@ module.exports = async ({ base, authorized, actor }) => {
     assert.equal((await shortUnlock.json()).data.data.targetUrl, "https://openai.com/");
 
     const openShort = await manager.execute("url-shortener", {
-      user: { id: "one", role: "user" },
+      user: { id: ownerOne, role: "user" },
       body: {
         action: "save",
         title: "",

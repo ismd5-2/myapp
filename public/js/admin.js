@@ -975,7 +975,7 @@
         name.className = "form-control";
         name.maxLength = 200;
         name.required = true;
-        const role = select(["user", "admin"], user.role || "user");
+        const role = select(["user", "moderator", "admin"], user.role || "user");
         role.className = "form-select";
         const status = select(["active", "disabled", "banned"], user.status || "active");
         status.className = "form-select";
@@ -3436,6 +3436,7 @@
 
     const views = {
       addons: () => window.renderAddonManager(panel, vi),
+      layout: () => window.renderLayoutEditor(panel, vi),
       notifications,
       analytics: analyticsDashboard,
       users,

@@ -26,7 +26,7 @@ test("home renders Quang portfolio identity and contact actions", async () => {
   assert.match(html, /https:\/\/zalo\.vn\/0336802211/);
   assert.match(html, /https:\/\/facebook\.com\/Quang1005/);
   assert.match(html, /mailto:thanhquang38ht15@gmail\.com/);
-  assert.match(html, /src="\/BIN13044\.jpg"/);
+  assert.match(html, /src="\/media\/logos\/logo\.svg"/);
 });
 
 test("portfolio homepage uses isolated assets and avatar fallback", () => {

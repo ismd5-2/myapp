@@ -109,3 +109,6 @@ Rollback trên UI chỉ khôi phục code/settings. Khôi phục dữ liệu t�
 ## Kiểm thử
 
 `test/unit/addons.test.js`: ZIP, manifest, quyền SDK, worker lỗi/timeout. `test/helpers/addons-regressions.js`: được gọi trong Mongo test dùng một lần `app_ci`, kiểm tra cài → bật → cấu hình → dữ liệu riêng → nâng cấp/snapshot → rollback → tắt/gỡ/giữ hoặc xóa dữ liệu → cài lại, auth/CSRF và khóa cạnh tranh. Không gửi thông báo/email thật trong các test này.
+
+
+Xem [Upload, Moderator và trình sửa giao diện](FILES_AND_LAYOUT.md) cho quyền `moderator`, kho file và hướng dẫn giao diện mới.

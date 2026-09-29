@@ -158,6 +158,15 @@ async function configure(addonId, input) {
     return doc;
   });
 }
+async function access(addonId, value) {
+  if (!["user", "moderator", "admin"].includes(value)) throw new AppError(400, "errors.validation");
+  return withLock(addonId, async () => {
+    const doc = await get(addonId);
+    doc.access = value;
+    await doc.save();
+    return doc;
+  });
+}
 async function rollback(addonId) {
   return withLock(addonId, async () => {
     const doc = await get(addonId);
@@ -184,6 +193,7 @@ async function uninstall(addonId, { deleteData = false, confirmation } = {}) {
     const lastBackup = await backup(doc);
     if (deleteData) {
       const cleanup = [AddonData.deleteMany({ addon: addonId }), publicShares.removeAddon(addonId)];
+      if (addonId === "file-manager") cleanup.push(require("../../models/ManagedFile").deleteMany({}));
       if (addonId === "qr-studio") cleanup.push(require("./qrStudio").removeAddon());
       await Promise.all(cleanup);
     }
@@ -193,11 +203,14 @@ async function uninstall(addonId, { deleteData = false, confirmation } = {}) {
   });
 }
 function allowed(doc, user) {
-  return doc.enabled && (doc.manifest.access !== "admin" || user.role === "admin");
+  // The manifest declares a minimum role; an admin may further restrict it.
+  const ranks = { user: 1, moderator: 2, admin: 3 };
+  const minimum = Math.max(ranks[doc.manifest.access] || 3, ranks[doc.access] || 0);
+  return Boolean(doc.enabled && user && (ranks[user.role] || 0) >= minimum);
 }
 async function execute(addonId, request, existingDoc = null) {
   return withLock(addonId, async () => {
-    const doc = existingDoc || (await get(addonId));
+    const doc = await get(addonId); // Recheck access after acquiring the lifecycle lock.
     if (!allowed(doc, request.user)) throw new AppError(404, "addons.not_found");
     try {
       pkg.manifest(doc.manifest);
@@ -233,6 +246,7 @@ module.exports = {
   install,
   enabled,
   configure,
+  access,
   rollback,
   uninstall,
   execute,

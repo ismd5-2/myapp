@@ -20,6 +20,7 @@ module.exports = app => {
   const qrStudio = require("./qrStudio");
   app.use("/api/admin/addons", addons.administration);
   app.use("/api/addons/qr-studio", qrStudio.api);
+  app.use("/api/addons/file-manager/files", require("./files"));
   app.use("/api/addons", addons.api);
   app.use("/addons", addons.pages);
   app.use("/share/qr", qrStudio.publicPages);
@@ -27,6 +28,7 @@ module.exports = app => {
 
   app.use("/api/auth", authRoutes);
 
+  app.use("/api/admin/layout", require("./siteLayout"));
   app.use("/api/admin", adminRoutes);
 
   app.use("/api/admin/analytics", analyticsRoutes);

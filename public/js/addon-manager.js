@@ -52,6 +52,10 @@
         "/api/admin/addons/examples/url-shortener.zip"
       ],
       [text("Tải tiện ích mẫu: Tạo QR", "Download example: QR Studio"), "/api/admin/addons/examples/qr-studio.zip"],
+      [
+        text("Tải tiện ích: Upload / Quản lý file", "Download: Upload / File manager"),
+        "/api/admin/addons/examples/file-manager.zip"
+      ],
       [text("Mở danh sách tiện ích", "Open utilities"), "/addons"]
     ]) {
       const link = node("a", label, "btn btn-sm btn-light-primary disable-smooth");
@@ -183,6 +187,33 @@
               "text-danger"
             )
           );
+        const accessRow = node("div", "", "d-flex flex-wrap align-items-center gap-3 mb-4");
+        const accessLabel = node("label", text("Quyền sử dụng", "Access"), "form-label mb-0");
+        const accessSelect = node("select", "", "form-select form-select-sm w-auto");
+        accessSelect.id = "addon-access-" + item._id;
+        accessLabel.htmlFor = accessSelect.id;
+        const rank = { user: 1, moderator: 2, admin: 3 };
+        for (const [value, label] of [
+          ["user", text("User và Moderator", "User and Moderator")],
+          ["moderator", text("Chỉ Moderator", "Moderator only")],
+          ["admin", text("Chỉ Admin", "Admin only")]
+        ]) {
+          const option = node("option", label);
+          option.value = value;
+          option.disabled = rank[value] < rank[item.manifest.access];
+          accessSelect.append(option);
+        }
+        accessSelect.value = rank[item.access] > rank[item.manifest.access] ? item.access : item.manifest.access;
+        accessRow.append(
+          accessLabel,
+          accessSelect,
+          button(text("Lưu quyền", "Save access"), async () => {
+            await request(`/${item._id}/access`, { access: accessSelect.value });
+            show(text("Đã cập nhật quyền. Admin luôn được sử dụng.", "Access updated. Admin always retains access."));
+            await refresh();
+          })
+        );
+        card.append(accessRow);
         const actions = node("div", "", "d-flex flex-wrap gap-2 mb-4");
         actions.append(
           button(item.enabled ? text("Tắt", "Disable") : text("Bật", "Enable"), async () => {
@@ -286,6 +317,17 @@
           )
         );
         remove.append(choice);
+        if (item._id === "file-manager")
+          remove.append(
+            node(
+              "p",
+              text(
+                "File nhị phân không nằm trong bản sao lưu addon. Hãy tạo bản sao lưu MongoDB ở mục Sao lưu trước khi xóa dữ liệu.",
+                "Binary files are not included in addon snapshots. Create a MongoDB backup from Backups before deleting data."
+              ),
+              "text-gray-700"
+            )
+          );
         remove.append(
           button(
             text("Gỡ cài đặt", "Uninstall"),

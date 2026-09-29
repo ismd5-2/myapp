@@ -229,7 +229,8 @@
     "custom_code_invalid": "Custom code has invalid syntax and cannot be formatted.",
     "analytics": "Analytics",
     "notifications": "Notifications",
-    "addons": "Addon"
+    "addons": "Addon",
+    "layout": "Layout"
   },
   "email_messages": {
     "verify_subject": "Verify your {{appName}} email",
@@ -453,5 +454,21 @@
     "disable_first": "Disable the addon before uninstalling.",
     "execution_failed": "Addon execution failed. Administrators can inspect System logs.",
     "storage_unavailable": "Addon storage is unavailable or not writable. Check the addon-data volume."
+  },
+  "files": {
+    "invalid_name": "Invalid name (maximum 180 characters, no slashes or control characters).",
+    "invalid_folder": "Invalid folder path or nesting too deep.",
+    "folder_missing": "Destination folder does not exist.",
+    "file_too_large": "File must be between 1 byte and 10 MiB.",
+    "quota": "Account quota reached: 100 MiB or 200 files/folders.",
+    "duplicate": "A file or folder with this name already exists.",
+    "not_found": "Your file was not found.",
+    "folder_not_empty": "Only empty folders can be renamed, moved or deleted."
+  },
+  "layout": {
+    "invalid": "Invalid layout content (up to 64 KiB per section).",
+    "no_template_code": "Only HTML is supported; EJS and server code are not allowed.",
+    "conflict": "Layout changed elsewhere. Copy your edits, then reload the draft.",
+    "version_missing": "Layout version was not found."
   }
 }

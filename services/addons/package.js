@@ -44,7 +44,7 @@ function manifest(input) {
     !input.entry.endsWith(".js") ||
     !filePath(input.ui) ||
     !input.ui.endsWith(".js") ||
-    !["user", "admin"].includes(input.access) ||
+    !["user", "moderator", "admin"].includes(input.access) ||
     !Array.isArray(input.permissions) ||
     input.permissions.length > 5 ||
     input.permissions.some(value => !PERMISSIONS.includes(value)) ||

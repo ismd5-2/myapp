@@ -229,7 +229,8 @@
     "custom_code_invalid": "Custom code có lỗi cú pháp và không thể định dạng.",
     "analytics": "Thống kê",
     "notifications": "Thông báo",
-    "addons": "Addon"
+    "addons": "Addon",
+    "layout": "Giao diện"
   },
   "email_messages": {
     "verify_subject": "Xác minh email {{appName}}",
@@ -453,5 +454,21 @@
     "disable_first": "Hãy tắt addon trước khi gỡ.",
     "execution_failed": "Addon gặp lỗi. Quản trị viên có thể xem chi tiết trong Nhật ký hệ thống.",
     "storage_unavailable": "Bộ nhớ addon không khả dụng hoặc không có quyền ghi. Hãy kiểm tra volume addon-data."
+  },
+  "files": {
+    "invalid_name": "Tên không hợp lệ (tối đa 180 ký tự, không chứa dấu / hoặc ký tự điều khiển).",
+    "invalid_folder": "Đường dẫn thư mục không hợp lệ hoặc quá sâu.",
+    "folder_missing": "Thư mục đích không tồn tại.",
+    "file_too_large": "File phải từ 1 byte đến 10 MiB.",
+    "quota": "Đã hết hạn mức 100 MiB hoặc 200 file/thư mục của tài khoản.",
+    "duplicate": "Tên này đã tồn tại trong thư mục.",
+    "not_found": "Không tìm thấy file của bạn.",
+    "folder_not_empty": "Chỉ được đổi tên, di chuyển hoặc xóa thư mục rỗng."
+  },
+  "layout": {
+    "invalid": "Nội dung giao diện không hợp lệ (tối đa 64 KiB mỗi phần).",
+    "no_template_code": "Chỉ hỗ trợ HTML, không hỗ trợ mã EJS hoặc mã máy chủ.",
+    "conflict": "Giao diện đã được sửa ở nơi khác. Sao chép nội dung đang sửa rồi tải lại bản nháp.",
+    "version_missing": "Không tìm thấy phiên bản giao diện."
   }
 }

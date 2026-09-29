@@ -29,7 +29,8 @@ administration.get("/examples/:id.zip", async (req, res) => {
   const examples = {
     "personal-notes": "personal-notes-2.2.0.zip",
     "url-shortener": "url-shortener-1.0.0.zip",
-    "qr-studio": "qr-studio-1.0.0.zip"
+    "qr-studio": "qr-studio-1.0.0.zip",
+    "file-manager": "file-manager-1.0.0.zip"
   };
   const filename = examples[req.params.id];
   if (!filename) throw new AppError(404, "addons.not_found");
@@ -56,9 +57,10 @@ administration.post("/install", async (req, res) => {
   });
   return res.apiSuccess(doc);
 });
-for (const operation of ["enabled", "settings", "rollback", "uninstall"]) {
+for (const operation of ["enabled", "settings", "access", "rollback", "uninstall"]) {
   administration.post(`/:id/${operation}`, async (req, res) => {
     const handlers = {
+      access: () => manager.access(req.params.id, req.body.access),
       enabled: () => manager.enabled(req.params.id, req.body.enabled),
       settings: () => manager.configure(req.params.id, req.body.settings),
       rollback: () => manager.rollback(req.params.id),
@@ -69,7 +71,12 @@ for (const operation of ["enabled", "settings", "rollback", "uninstall"]) {
       action: `addon.${operation}`,
       resource: "addon",
       target: req.params.id,
-      metadata: { enabled: result.enabled, version: result.manifest?.version, deleteData: req.body.deleteData === true }
+      metadata: {
+        access: result.access,
+        enabled: result.enabled,
+        version: result.manifest?.version,
+        deleteData: req.body.deleteData === true
+      }
     });
     return res.apiSuccess(result);
   });
@@ -233,6 +240,15 @@ publicPages.post("/notes/:slug/edit", async (req, res) => {
   if (!share.allowEdit) throw new AppError(403, "addons.share_edit_disabled");
   await unlockShare(share, req.body?.password);
 
+  const owner = await require("../models/User").findById(share.owner).select("role active status permissions").lean();
+  if (
+    !owner ||
+    owner.active === false ||
+    owner.status !== "active" ||
+    owner.permissions?.login === false ||
+    !manager.allowed(doc, owner)
+  )
+    throw new AppError(404, "addons.not_found");
   const result = await manager.execute(
     "personal-notes",
     {
@@ -244,7 +260,7 @@ publicPages.post("/notes/:slug/edit", async (req, res) => {
         text: req.body?.text,
         images: req.body?.images
       },
-      user: { id: String(share.owner), role: "user" },
+      user: { id: String(share.owner), role: owner.role },
       lang: req.lang
     },
     doc
