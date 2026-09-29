@@ -252,6 +252,74 @@
   window.addEventListener("popstate", () =>
     loadPage(location.pathname + location.search, false).catch(() => location.reload())
   );
+  function actionNotice(anchor, text, error = false) {
+    if (!anchor?.parentElement) return null;
+    const parent = anchor.parentElement;
+    let notice = Array.from(parent.children).find(
+      child => child.dataset?.actionNotice === "1"
+    );
+    if (!notice) {
+      notice = document.createElement("div");
+      notice.dataset.actionNotice = "1";
+      notice.setAttribute("role", "status");
+      parent.insertBefore(notice, anchor);
+    }
+    notice.textContent = text == null ? "" : String(text);
+    notice.className = "alert " + (error ? "alert-danger" : "alert-success") + " mb-3";
+    return notice;
+  }
+
+  function clearActionNotice(anchor) {
+    if (!anchor?.parentElement) return;
+    const notice = Array.from(anchor.parentElement.children).find(
+      child => child.dataset?.actionNotice === "1"
+    );
+    notice?.remove();
+  }
+
+  function actionMenu(items = [], options = {}) {
+    const wrap = document.createElement("div");
+    wrap.className = "dropdown d-inline-block";
+
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = options.toggleClass || "btn btn-sm btn-light-primary dropdown-toggle";
+    toggle.textContent = options.label || "Thao tác";
+    toggle.setAttribute("data-bs-toggle", "dropdown");
+    toggle.setAttribute("aria-expanded", "false");
+
+    const menu = document.createElement("div");
+    menu.className = "dropdown-menu dropdown-menu-end shadow-sm";
+
+    for (const item of items) {
+      if (!item) continue;
+      if (item.divider) {
+        menu.append(document.createElement("div"));
+        menu.lastElementChild.className = "dropdown-divider";
+        continue;
+      }
+      const entry = document.createElement(item.href ? "a" : "button");
+      entry.className = "dropdown-item" + (item.danger ? " text-danger" : "");
+      entry.textContent = item.label || "";
+      if (item.href) {
+        entry.href = item.href;
+        if (item.download) entry.setAttribute("download", item.download === true ? "" : item.download);
+        if (item.target) {
+          entry.target = item.target;
+          if (item.target === "_blank") entry.rel = "noopener";
+        }
+      } else {
+        entry.type = "button";
+        entry.addEventListener("click", event => item.action?.(event, entry));
+      }
+      if (item.disabled) entry.classList.add("disabled");
+      menu.append(entry);
+    }
+
+    wrap.append(toggle, menu);
+    return wrap;
+  }
+
   window.App = Object.assign(window.App || {}, {
     request,
     fetch: request,
@@ -259,6 +327,9 @@
     loadPage,
     showPageLoader,
     hidePageLoader,
+    actionNotice,
+    clearActionNotice,
+    actionMenu,
     getData: url => request(url),
     postData: (url, body) => request(url, { method: "POST", body }),
     loadHtml: loadPage,
