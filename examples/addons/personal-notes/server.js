@@ -130,9 +130,9 @@ async function getRecord(api, id) {
 }
 
 function payload(record, pass) {
-  if (!record.locked) return { body: record.body || "", image: record.image || "" };
+  if (!record.locked) return { text: record.body || "", image: record.image || "" };
   const value = decrypt(record.secret || {}, pass);
-  return { body: String(value.body || ""), image: String(value.image || "") };
+  return { text: String(value.body || ""), image: String(value.image || "") };
 }
 
 function meta(record) {
