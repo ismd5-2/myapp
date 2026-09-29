@@ -38,32 +38,109 @@ module.exports = async ({ base, authorized, actor }) => {
     await assert.rejects(manager.install({ ...item, digest: "wrong" }, actor), error => error.statusCode === 400);
     assert.equal((await manager.install(item, actor)).enabled, false);
     await assert.rejects(
-      manager.execute("personal-notes", { user: { id: "one", role: "user" }, body: { action: "load" } }),
+      manager.execute("personal-notes", { user: { id: "one", role: "user" }, body: { action: "list" } }),
       error => error.statusCode === 404
     );
     await manager.enabled("personal-notes", true);
     await manager.configure("personal-notes", { heading: "Configured" });
-    await manager.execute("personal-notes", {
+
+    const firstNote = await manager.execute("personal-notes", {
       user: { id: "one", role: "user" },
-      body: { action: "save", text: "private note" }
+      body: {
+        action: "save",
+        title: "First note",
+        text: "private note",
+        image: "",
+        passwordMode: "keep"
+      }
     });
+    assert.match(firstNote.id, /^[a-f0-9]{32}$/);
+
+    const oneList = await manager.execute("personal-notes", {
+      user: { id: "one", role: "user" },
+      body: { action: "list" }
+    });
+    assert.equal(oneList.heading, "Configured");
+    assert.equal(oneList.notes.length, 1);
     assert.equal(
-      (await manager.execute("personal-notes", { user: { id: "two", role: "user" }, body: { action: "load" } })).text,
-      ""
+      (
+        await manager.execute("personal-notes", {
+          user: { id: "one", role: "user" },
+          body: { action: "get", id: firstNote.id }
+        })
+      ).text,
+      "private note"
     );
-    const nextZip = await updatedZip(parsed, "1.1.0");
+    assert.equal(
+      (
+        await manager.execute("personal-notes", {
+          user: { id: "two", role: "user" },
+          body: { action: "list" }
+        })
+      ).notes.length,
+      0
+    );
+
+    const tinyImage =
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZrGQAAAAASUVORK5CYII=";
+    const lockedNote = await manager.execute("personal-notes", {
+      user: { id: "one", role: "user" },
+      body: {
+        action: "save",
+        title: "Locked note",
+        text: "secret text",
+        image: tinyImage,
+        passwordMode: "set",
+        newPassword: "note-password"
+      }
+    });
+    assert.equal(lockedNote.locked, true);
+    assert.equal(
+      (
+        await manager.execute("personal-notes", {
+          user: { id: "one", role: "user" },
+          body: { action: "get", id: lockedNote.id }
+        })
+      ).error,
+      "PASSWORD_REQUIRED"
+    );
+    assert.equal(
+      (
+        await manager.execute("personal-notes", {
+          user: { id: "one", role: "user" },
+          body: { action: "get", id: lockedNote.id, password: "wrong-password" }
+        })
+      ).error,
+      "PASSWORD_INVALID"
+    );
+    const unlocked = await manager.execute("personal-notes", {
+      user: { id: "one", role: "user" },
+      body: { action: "get", id: lockedNote.id, password: "note-password" }
+    });
+    assert.equal(unlocked.text, "secret text");
+    assert.equal(unlocked.image, tinyImage);
+
+    const nextZip = await updatedZip(parsed, "2.1.0");
     const next = await pkg.inspect(nextZip);
     const updated = await manager.install(
       { archive: nextZip.toString("base64"), digest: next.digest, trusted: true },
       actor
     );
-    assert.equal(updated.manifest.version, "1.1.0");
+    assert.equal(updated.manifest.version, "2.1.0");
     assert.equal(updated.settings.heading, "Configured");
     const snapshot = JSON.parse(await manager.downloadBackup(updated.lastBackup));
-    assert.equal(snapshot.data[0].values.note, "private note");
-    assert.equal((await manager.rollback("personal-notes")).manifest.version, "1.0.0");
+    const ownerSnapshot = snapshot.data.find(item => item.owner === "one");
+    assert.ok(ownerSnapshot);
+    assert.ok(Array.isArray(ownerSnapshot.values.index));
+    assert.ok(Object.values(ownerSnapshot.values).some(value => value?.body === "private note"));
+    assert.equal((await manager.rollback("personal-notes")).manifest.version, "2.0.0");
     assert.equal(
-      (await manager.execute("personal-notes", { user: { id: "one", role: "user" }, body: { action: "load" } })).text,
+      (
+        await manager.execute("personal-notes", {
+          user: { id: "one", role: "user" },
+          body: { action: "get", id: firstNote.id }
+        })
+      ).text,
       "private note"
     );
     const guest = await fetch(base + "/api/admin/addons");
@@ -126,7 +203,12 @@ module.exports = async ({ base, authorized, actor }) => {
     await manager.install(item, actor);
     await manager.enabled("personal-notes", true);
     assert.equal(
-      (await manager.execute("personal-notes", { user: { id: "one", role: "user" }, body: { action: "load" } })).text,
+      (
+        await manager.execute("personal-notes", {
+          user: { id: "one", role: "user" },
+          body: { action: "get", id: firstNote.id }
+        })
+      ).text,
       "private note"
     );
     await manager.enabled("personal-notes", false);
