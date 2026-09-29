@@ -61,7 +61,7 @@ Mỗi lần chạy có worker riêng, tối đa 5 giây, heap giới hạn, 30 h
 
 ## Personal Notes v2
 
-Addon mẫu `personal-notes` phiên bản 2.0.0 hỗ trợ tối đa 40 ghi chú mỗi tài khoản, sửa/xóa, khóa ghi chú bằng mật khẩu, chia sẻ qua Web Share API (fallback sao chép nội dung), và một ảnh đính kèm mỗi ghi chú. Ảnh JPEG/PNG/WebP tối đa 10 MB ở phía người dùng được resize/nén trong trình duyệt trước khi gửi; dữ liệu ảnh sau nén bị giới hạn để response của addon vẫn nằm trong quota an toàn.
+Addon mẫu `personal-notes` phiên bản 2.0.0 hỗ trợ tối đa 40 ghi chú mỗi tài khoản, sửa/xóa, khóa ghi chú bằng mật khẩu, chia sẻ qua Web Share API (fallback sao chép nội dung), và một ảnh đính kèm mỗi ghi chú. Ảnh JPEG/PNG/WebP tối đa 10 MB ở phía người dùng được resize/nén trong trình duyệt trước khi gửi; ảnh sau nén và nội dung tối đa 10.000 ký tự được giới hạn để response của addon vẫn nằm trong quota an toàn.
 
 Ghi chú có mật khẩu dùng `scrypt` để dẫn xuất khóa và AES-256-GCM để mã hóa nội dung + ảnh trước khi lưu trong `AddonData`. Tiêu đề và metadata (thời gian, có ảnh, trạng thái khóa) vẫn để plaintext để hiển thị danh sách. Khi nâng từ v1, key `note` cũ được tự động chuyển thành ghi chú đầu tiên rồi xóa key cũ sau khi migration thành công.
 
