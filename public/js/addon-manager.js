@@ -158,7 +158,7 @@
         });
         preview.append(install);
       } catch (error) {
-        show(error.message || text("Không đọc được gói ZIP.", "Cannot read ZIP package."), true);
+        show(error.message || text("Không đọc được gói ZIP.", "Cannot read ZIP package."), true, installer);
       }
     });
     const list = node("div", "", "d-flex flex-column gap-5");
