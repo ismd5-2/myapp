@@ -21,7 +21,7 @@ administration.get("/", async (req, res) => res.apiSuccess(await Addon.find().so
 administration.get("/example.zip", async (req, res) => {
   res
     .type("application/zip")
-    .attachment("personal-notes-1.0.0.zip")
+    .attachment("personal-notes-2.0.0.zip")
     .send(await require("../services/addons/example")());
 });
 administration.get("/backups/:name", async (req, res) => {
