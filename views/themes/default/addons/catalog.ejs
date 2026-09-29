@@ -1,5 +1,8 @@
 <section data-addon-catalog data-lang="<%=lang%>">
-  <h1 class="mb-5"><%=t("addons.catalog")%></h1>
+  <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-5">
+    <h1 class="mb-0"><%=t("addons.catalog")%></h1>
+    <a href="/addons/manage" class="btn btn-sm btn-light-primary"><%=t("addons.manage")%></a>
+  </div>
   <div class="row g-5" data-addon-list></div>
 </section>
 <script src="/js/addon-catalog.js"></script>
