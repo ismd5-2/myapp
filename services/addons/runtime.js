@@ -48,10 +48,10 @@ async function hostCall(definition, user, method, args) {
     return storage(definition.id, user.id, method, key, value, quotaBytes);
   }
   if (["publicShareSet", "publicShareRemove"].includes(method) && permissions.has("public:share") && user?.id) {
-    const [slug, value] = args;
+    const [slug, key, value] = args;
     return method === "publicShareSet"
-      ? publicShares.set(definition.id, user.id, slug, value)
-      : publicShares.remove(definition.id, user.id, slug);
+      ? publicShares.set(definition.id, user.id, slug, key, value)
+      : publicShares.remove(definition.id, user.id, slug, key);
   }
 
   // Shared writes are admin-only, even if the addon exposes a user-facing endpoint.
