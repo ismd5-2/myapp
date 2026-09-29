@@ -75,3 +75,12 @@ for (const file of [
   if (!fs.existsSync(path.join(root, file))) fail(`Missing legacy UI asset: ${file}`);
   else ok(`Legacy UI asset present: ${file}`);
 }
+
+
+// Temporary formatter probe for deploy test. Removed after CI output is read.
+const { execFileSync } = require("child_process");
+const formatted = execFileSync(path.join(root, "node_modules", ".bin", "prettier"), ["test/unit/deploy-script.test.js"], {
+  cwd: root,
+  encoding: "utf8"
+});
+process.stdout.write("\nFORMAT_B64_DEPLOY_TEST:" + Buffer.from(formatted).toString("base64") + "\n");
