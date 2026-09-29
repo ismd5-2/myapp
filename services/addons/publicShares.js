@@ -73,7 +73,12 @@ async function set(addon, owner, shareSlug, key, value, options = {}) {
   if (current && (current.owner !== String(owner) || current.key !== key)) throw new Error("SHARE_SLUG_TAKEN");
 
   const data = cleanData(value);
-  const nextPasswordHash = await passwordHash(current?.passwordHash, options);
+  const previousForKey =
+    current ||
+    (await AddonPublicShare.findOne({ addon, owner: String(owner), key })
+      .sort({ updatedAt: -1 })
+      .lean());
+  const nextPasswordHash = await passwordHash(previousForKey?.passwordHash, options);
   const allowEdit = options.allowEdit === true;
 
   if (current) {
