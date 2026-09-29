@@ -143,10 +143,7 @@
       const preview = await request("/preview", { draft: draft() });
       const section = key =>
         preview.sections[key] ??
-        '<p style="color:#555;padding:16px">' +
-          t("Đang dùng giao diện mặc định: ", "Default layout: ") +
-          key +
-          "</p>";
+        '<p style="color:#555;padding:16px">' + t("Đang dùng giao diện mặc định: ", "Default layout: ") + key + "</p>";
       frame.srcdoc =
         '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\' ' +
         location.origin +
