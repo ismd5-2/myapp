@@ -37,6 +37,7 @@
   const list = root.querySelector("[data-notification-list]");
   const count = root.querySelector("[data-notification-count]");
   const status = root.querySelector("[data-notification-status]");
+  const pushStatus = root.querySelector("[data-push-status]");
   const more = root.querySelector("[data-notification-more]");
   const toggle = root.querySelector("[data-push-toggle]");
   const request = async (url, options) => (await App.request(url, options)).data;
@@ -79,7 +80,7 @@
           await request("/api/notifications/" + encodeURIComponent(item.id) + "/read", { method: "PATCH" });
           await refresh();
         } catch (error) {
-          status.textContent = error.message;
+          App.actionNotice(read, error.message, true);
           read.disabled = false;
         }
       });
@@ -134,7 +135,7 @@
   }
   if (!supported) {
     toggle.disabled = true;
-    status.textContent = words.unsupported;
+    pushStatus.textContent = words.unsupported;
   } else
     request("/api/notifications/push/status")
       .then(data => {
@@ -142,7 +143,7 @@
         updateToggle();
       })
       .catch(error => {
-        status.textContent = error.message;
+        pushStatus.textContent = error.message;
       });
 
   toggle.addEventListener("click", async () => {
@@ -156,11 +157,11 @@
         const registration = await navigator.serviceWorker.getRegistration("/");
         const old = await registration?.pushManager.getSubscription();
         if (old) await old.unsubscribe();
-        status.textContent = words.disabled;
+        pushStatus.textContent = words.disabled;
       } else {
         const permission = await Notification.requestPermission();
         if (permission !== "granted") {
-          status.textContent = words.denied;
+          pushStatus.textContent = words.denied;
           return;
         }
         const { publicKey } = await request("/api/notifications/push/key", { method: "POST" });
@@ -204,10 +205,10 @@
         }
         subscribed = true;
         updateToggle();
-        status.textContent = words.enabled;
+        pushStatus.textContent = words.enabled;
       }
     } catch (error) {
-      status.textContent = error.message || words.failed;
+      pushStatus.textContent = error.message || words.failed;
     } finally {
       toggle.disabled = false;
     }
