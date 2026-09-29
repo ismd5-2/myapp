@@ -21,7 +21,16 @@
     <div class="separator my-2"></div>
     <div class="menu-item px-5"><a href="/profile" class="menu-link px-5"><%=t("nav.profile")%></a></div>
     <% if (systemData.dataUser.role === "admin") { %><div class="menu-item px-5"><a href="/admin" class="menu-link px-5"><%=t("nav.admin")%></a></div><% } %>
-    <div class="menu-item px-5"><a href="/addons" class="menu-link px-5"><%=t("addons.catalog")%></a></div>
+    <div data-kt-menu-trigger="{default: 'click', lg: 'hover'}" data-kt-menu-placement="left-start" class="menu-item px-5">
+      <span class="menu-link px-5">
+        <span class="menu-title"><%=t("addons.catalog")%></span>
+        <span class="menu-arrow"></span>
+      </span>
+      <div class="menu-sub menu-sub-dropdown w-250px py-4" data-user-addons-submenu>
+        <div class="menu-item px-3"><a href="/addons" class="menu-link px-5"><%=t("addons.all")%></a></div>
+        <div class="menu-item px-3"><a href="/addons/manage" class="menu-link px-5"><%=t("addons.manage")%></a></div>
+      </div>
+    </div>
     <div class="separator my-2"></div>
     <div class="menu-item px-5"><a href="#" data-app-logout class="menu-link px-5 disable-smooth"><%=t("logout")%></a></div>
   </div>
