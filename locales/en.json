@@ -67,6 +67,15 @@
     "disabled": "Disabled",
     "not_available": "Not available"
   },
+  "internet_tools": {
+    "invalid_input": "Invalid check input.",
+    "invalid_domain": "Invalid domain name.",
+    "invalid_ip": "Invalid IP address.",
+    "invalid_port": "Port must be between 1 and 65535.",
+    "private_target": "Localhost, private IPs and internal networks cannot be checked.",
+    "resolve_failed": "Unable to resolve this domain/IP.",
+    "timeout": "The Internet check timed out."
+  },
   "errors": {
     "internal": "Internal Server Error",
     "bad_request": "Bad request",
