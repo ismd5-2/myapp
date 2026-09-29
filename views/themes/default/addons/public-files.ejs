@@ -1,0 +1,37 @@
+<section class="container-xxl py-8 py-lg-12" data-public-files-share
+  data-slug="<%=share.slug%>" data-protected="<%=share.protected ? "true" : "false"%>">
+  <div class="card shadow-sm mw-1000px mx-auto">
+    <div class="card-header align-items-center">
+      <div class="card-title flex-column align-items-start gap-1">
+        <h1 class="fw-bold mb-0" data-share-title><%=addon.name%></h1>
+        <span class="text-muted fs-7"><%=t("files.public_hint")%></span>
+      </div>
+      <span class="badge badge-light-primary"><%=t("files.public_badge")%></span>
+    </div>
+
+    <div class="card-body">
+      <div class="alert alert-danger d-none" data-error role="alert"></div>
+
+      <form class="mw-500px <%=share.protected ? "" : "d-none"%>" data-unlock>
+        <label class="form-label fw-semibold"><%=t("files.public_password")%></label>
+        <div class="input-group input-group-sm">
+          <input type="password" class="form-control" minlength="4" maxlength="128"
+            autocomplete="current-password" required>
+          <button class="btn btn-sm btn-primary" type="submit"><%=t("files.public_unlock")%></button>
+        </div>
+      </form>
+
+      <div class="d-none" data-content>
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-6">
+          <div class="text-muted fs-7" data-summary></div>
+          <span class="badge badge-light" data-kind></span>
+        </div>
+
+        <div class="border rounded overflow-hidden">
+          <div class="list-group list-group-flush" data-file-list></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+<script src="/js/public-files-share.js" defer></script>
