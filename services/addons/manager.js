@@ -82,9 +82,7 @@ async function backup(doc) {
     throw new AppError(409, "addons.backup_too_large");
   const name = `${doc._id}-${Date.now()}-${crypto.randomUUID()}.json`;
   await storage(() => fs.mkdir(path.join(root(), "backups"), { recursive: true }));
-  await storage(() =>
-    fs.writeFile(path.join(root(), "backups", name), snapshot, { flag: "wx", mode: 0o600 })
-  );
+  await storage(() => fs.writeFile(path.join(root(), "backups", name), snapshot, { flag: "wx", mode: 0o600 }));
   return name;
 }
 async function inspect(archive) {
