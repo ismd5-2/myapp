@@ -46,7 +46,7 @@ function manifest(input) {
     !input.ui.endsWith(".js") ||
     !["user", "admin"].includes(input.access) ||
     !Array.isArray(input.permissions) ||
-    input.permissions.length > 3 ||
+    input.permissions.length > 4 ||
     input.permissions.some(value => !PERMISSIONS.includes(value)) ||
     (input.permissions.includes("storage:large") && !input.permissions.includes("storage:own")) ||
     new Set(input.permissions).size !== input.permissions.length
