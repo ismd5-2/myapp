@@ -87,10 +87,10 @@
           "Có thể nhập chữ có dấu hoặc khoảng trắng, hệ thống sẽ tự chuẩn hóa.",
           "Accented text and spaces are normalized automatically."
         ) +
-        '</div></div>' +
+        "</div></div>" +
         '<label class="form-check form-switch form-check-custom form-check-solid mb-4"><input type="checkbox" class="form-check-input" data-share-protected><span class="form-check-label fw-semibold">' +
         t("Đặt mật khẩu", "Protect with password") +
-        '</span></label>' +
+        "</span></label>" +
         '<div class="mb-5 d-none" data-share-password-wrap><label class="form-label fw-semibold">' +
         t("Mật khẩu", "Password") +
         '</label><input type="password" minlength="4" maxlength="128" class="form-control form-control-sm" autocomplete="new-password" data-share-password><div class="form-text" data-share-password-help></div></div>' +
