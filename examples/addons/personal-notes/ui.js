@@ -1,7 +1,7 @@
 /** Personal Notes v2 UI: Metronic-friendly multi-note editor with optional image/password/share. */
 (() => {
   const MAX_RAW_IMAGE = 10 * 1024 * 1024;
-  const MAX_IMAGE_CHARS = 96 * 1024;
+  const MAX_IMAGE_CHARS = 80 * 1024;
 
   function init() {
     const root = document.querySelector('[data-addon-page="personal-notes"]');
@@ -21,7 +21,7 @@
       INVALID_NOTE: tr("Ghi chú không hợp lệ.", "Invalid note."),
       NOTE_NOT_FOUND: tr("Không tìm thấy ghi chú.", "Note not found."),
       INVALID_TITLE: tr("Tiêu đề là bắt buộc và tối đa 120 ký tự.", "Title is required and limited to 120 characters."),
-      INVALID_TEXT: tr("Nội dung ghi chú tối đa 20.000 ký tự.", "Note text is limited to 20,000 characters."),
+      INVALID_TEXT: tr("Nội dung ghi chú tối đa 10.000 ký tự.", "Note text is limited to 10,000 characters."),
       INVALID_PASSWORD: tr("Mật khẩu phải từ 4 đến 128 ký tự.", "Password must be 4 to 128 characters."),
       PASSWORD_REQUIRED: tr("Ghi chú này cần mật khẩu.", "This note requires a password."),
       PASSWORD_INVALID: tr("Mật khẩu ghi chú không đúng.", "Incorrect note password."),
@@ -272,7 +272,7 @@
       const textInput = document.createElement("textarea");
       textInput.className = "form-control";
       textInput.rows = 8;
-      textInput.maxLength = 20000;
+      textInput.maxLength = 10000;
       textInput.value = note?.text || "";
       textCol.append(textLabel, textInput);
 
