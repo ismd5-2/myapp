@@ -218,7 +218,16 @@
           text: editText.value,
           images: editorImages
         });
-        if (result?.error) throw new Error(result.error);
+        if (result?.error) {
+          const messages = {
+            INVALID_TITLE: tr("Tiêu đề không hợp lệ.", "Invalid title."),
+            INVALID_TEXT: tr("Nội dung quá dài.", "Note text is too long."),
+            INVALID_IMAGE: tr("Ảnh không hợp lệ.", "Invalid image."),
+            IMAGE_LIMIT: tr("Mỗi note tối đa 10 ảnh.", "Each note can contain up to 10 images."),
+            SHARE_EDIT_DISABLED: tr("Chủ note đã tắt quyền chỉnh sửa.", "The owner disabled public editing.")
+          };
+          throw new Error(messages[result.error] || result.error);
+        }
         current = result.data;
         allowEdit = result.allowEdit === true;
         render();
@@ -328,6 +337,7 @@
       let canvas;
       let context;
       let y;
+      let currentFont = "26px Arial, sans-serif";
 
       const newPage = () => {
         canvas = document.createElement("canvas");
@@ -337,6 +347,7 @@
         context.fillStyle = "#ffffff";
         context.fillRect(0, 0, W, H);
         context.fillStyle = "#111111";
+        context.font = currentFont;
         y = margin;
         pages.push(canvas);
       };
@@ -346,6 +357,7 @@
       };
 
       const drawWrapped = (value, font, lineHeight, gap = 0) => {
+        currentFont = font;
         context.font = font;
         const paragraphs = String(value || "").split("\n");
         for (const paragraph of paragraphs) {
