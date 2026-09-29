@@ -211,6 +211,34 @@ module.exports = async ({ base, authorized, actor }) => {
       ).error,
       "SHARE_SLUG_TAKEN"
     );
+    assert.equal(
+      (
+        await manager.execute("personal-notes", {
+          user: { id: "one", role: "user" },
+          body: { action: "share", id: gallery.id, slug: "first-custom-link" }
+        })
+      ).error,
+      "SHARE_SLUG_TAKEN"
+    );
+    assert.equal(
+      (
+        await manager.execute("personal-notes", {
+          user: { id: "one", role: "user" },
+          body: { action: "share", id: gallery.id, slug: "Bad Link" }
+        })
+      ).error,
+      "INVALID_SHARE_SLUG"
+    );
+    assert.equal(
+      (
+        await fetch(base + "/share/personal-notes/first-custom-link", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ text: "attempted edit" })
+        })
+      ).status,
+      404
+    );
 
     const renamedShare = await manager.execute("personal-notes", {
       user: { id: "one", role: "user" },
@@ -246,6 +274,16 @@ module.exports = async ({ base, authorized, actor }) => {
     const lockedPublicPage = await fetch(base + "/share/personal-notes/locked-public-note");
     assert.equal(lockedPublicPage.status, 200);
     assert.match(await lockedPublicPage.text(), /secret text/);
+    assert.equal(
+      (
+        await manager.execute("personal-notes", {
+          user: { id: "one", role: "user" },
+          body: { action: "unshare", id: lockedNote.id, password: "note-password" }
+        })
+      ).shared,
+      false
+    );
+    assert.equal((await fetch(base + "/share/personal-notes/locked-public-note")).status, 404);
 
     const nextZip = await updatedZip(parsed, "2.2.0");
     const next = await pkg.inspect(nextZip);
