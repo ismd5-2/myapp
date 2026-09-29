@@ -76,6 +76,18 @@ Route chạy addon giữ giới hạn 64 KiB mặc định; addon khai báo `sto
 
 Addon mẫu `url-shortener` tạo tối đa 100 link rút gọn mỗi tài khoản. User nhập URL đích http/https, custom slug và mật khẩu tùy chọn. Link công khai có dạng `/share/url/<custom-link>`. Nếu có mật khẩu, trang yêu cầu mở khóa trước; sau đó luôn hiển thị rõ URL đích, đếm ngược 5 giây rồi chuyển hướng, đồng thời có nút **Chuyển hướng ngay**. Xóa link trong tiện ích sẽ xóa luôn public share tương ứng.
 
+## QR Studio 1.0
+
+Tiện ích tích hợp `qr-studio` cung cấp QR động theo mô hình GET-QR nhưng dùng giao diện Metronic của ứng dụng. QR luôn mã hóa URL ổn định `/share/qr/<publicId>`, vì vậy user có thể đổi loại/nội dung sau khi in mà không phải tạo lại hình QR.
+
+QR Studio hỗ trợ 30 loại: Link/URL, PDF, ảnh, menu PDF, Google Docs/Drive/Forms/Sheets/Reviews, Instagram, Facebook, Telegram, TikTok, X/Twitter, YouTube, Spotify, LinkedIn, PayPal, bản đồ, text, Wi-Fi, WhatsApp, ứng dụng, audio, PPTX, điện thoại, email, SMS, vCard và video.
+
+Thiết kế hỗ trợ màu QR/nền, ô vuông/bo/chấm, mắt vuông/bo/tròn, nhiều kiểu khung, chữ CTA, logo tự động hoặc logo tải lên và xem trước trực tiếp. Có thể xuất PNG 512/1024/2048 px, SVG vector hoặc PDF.
+
+Mỗi QR có trạng thái bật/tắt, thời gian bắt đầu, thời gian hết hạn và giới hạn số lượt quét. Dashboard cho phép tìm kiếm theo tên/nội dung, lọc loại/thư mục, nhân bản, chuyển QR cho tài khoản khác, xem tổng lượt quét/unique, theo ngày, trình duyệt, hệ điều hành, thiết bị và lịch sử gần nhất. Scanner dùng BarcodeDetector của trình duyệt để quét bằng camera hoặc ảnh.
+
+File được lưu trên volume `addon-data/qr-studio-files`: PDF tối đa 30 MiB, PPTX/audio tối đa 20 MiB, video tối đa 30 MiB, mỗi ảnh tối đa 5 MiB (tối đa 5 ảnh/QR), logo tối đa 1 MiB. Metadata nằm trong Mongo; gỡ addon mặc định giữ dữ liệu, còn gỡ kèm **xóa dữ liệu** sẽ xóa QR, analytics và file.
+
 ## Frontend SDK
 
 Trang `/addons/:id` dùng shell Metronic. Host chứa `[data-addon-page="ID"]` và `[data-addon-mount]`; file `ui.js` được tải qua route kiểm tra quyền/bật-tắt. Dùng `App.request` để giữ auth/CSRF, `textContent` khi hiện dữ liệu và `btn btn-sm` cho nút. Khởi tạo idempotent và dọn listener/timer khi rời trang; mẫu không tạo timer toàn cục.
