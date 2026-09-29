@@ -72,8 +72,7 @@
       try {
         await unlock(unlockForm.querySelector("input").value);
       } catch (error) {
-        errorBox.textContent = error.message;
-        errorBox.classList.remove("d-none");
+        App.actionNotice(button, error.message, true);
       } finally {
         button.disabled = false;
       }
