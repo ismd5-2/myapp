@@ -225,7 +225,8 @@
 
       error.classList.add("d-none");
       passwordInput.value = "";
-      slugInput.value = shareExisting?.slug || normalizeSlug(item.name) || "shared-file";
+      const suggestedSlug = normalizeSlug(item.name);
+      slugInput.value = shareExisting?.slug || (suggestedSlug.length >= 3 ? suggestedSlug : "shared-file");
       protectedInput.checked = shareExisting?.protected === true;
       if (shareExisting) {
         linkNode.textContent = location.origin + shareExisting.url;
