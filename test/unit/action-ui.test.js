@@ -1,0 +1,79 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const root = path.resolve(__dirname, "../..");
+const read = file => fs.readFileSync(path.join(root, file), "utf8");
+
+test("shared UI helpers provide Metronic dropdown actions and nearby result alerts", () => {
+  const scripts = read("public/js/scripts.js");
+  assert.match(scripts, /function actionMenu\(/);
+  assert.match(scripts, /dropdown-menu dropdown-menu-end shadow-sm/);
+  assert.match(scripts, /function actionNotice\(/);
+  assert.match(scripts, /dataActionNotice/);
+  assert.match(scripts, /alert-danger/);
+  assert.match(scripts, /alert-success/);
+  assert.match(scripts, /actionMenu,/);
+  assert.match(scripts, /actionNotice,/);
+  assert.match(scripts, /clearActionNotice,/);
+});
+
+test("resource-heavy screens use dropdown action menus instead of button clusters", () => {
+  const files = read("public/js/file-manager.js");
+  const addons = read("public/js/addon-manager.js");
+  const layout = read("public/js/layout-editor.js");
+  const admin = read("public/js/admin.js");
+  const qr = read("public/js/qr-studio.js");
+
+  assert.match(files, /App\.actionMenu\(menuItems/);
+  assert.doesNotMatch(files, /node\("details"\)/);
+
+  assert.match(addons, /App\.actionMenu\(actionItems/);
+  assert.match(addons, /Download examples/);
+
+  assert.match(layout, /App\.actionMenu\(/);
+  assert.match(admin, /rowActions = App\.actionMenu/);
+  assert.match(admin, /actions = App\.actionMenu/);
+  assert.match(admin, /moreCodeActions = App\.actionMenu/);
+
+  assert.match(qr, /data-download-menu/);
+  assert.match(qr, /App\.actionMenu\(/);
+});
+
+test("save and edit result notices stay next to the related controls", () => {
+  const admin = read("public/js/admin.js");
+  const profile = read("views/themes/default/account/info.ejs");
+  const security = read("views/themes/default/account/settings.ejs");
+  const manage = read("public/js/addon-manage.js");
+  const notifications = read("public/js/notifications.js");
+  const note = read("public/js/public-note-share.js");
+  const files = read("public/js/public-files-share.js");
+
+  assert.match(admin, /App\.actionNotice\(target, value, error\)/);
+  assert.match(admin, /data-config-actions/);
+  assert.match(admin, /data-cron-form-actions/);
+  assert.match(admin, /data-backup-toolbar/);
+
+  assert.match(profile, /App\.actionNotice\(anchor, message, error\)/);
+  assert.match(security, /data-password-message[\s\S]*btn btn-primary/);
+  assert.match(manage, /App\.actionNotice\(wrap/);
+  assert.match(notifications, /data-push-status/);
+  assert.match(note, /showError\(error\.message, button\)/);
+  assert.match(files, /App\.actionNotice\(button/);
+});
+
+test("2FA recovery actions are compacted into a Bootstrap dropdown", () => {
+  const security = read("views/themes/default/account/settings.ejs");
+  assert.match(security, /data-2fa-copy-recovery/);
+  assert.match(security, /dropdown-menu dropdown-menu-end shadow-sm/);
+  assert.match(security, /data-bs-toggle="dropdown"/);
+});
+
+test("UI conventions are documented for future screens", () => {
+  const docs = read("docs/UI_CONVENTIONS.md");
+  assert.match(docs, /App\.actionMenu/);
+  assert.match(docs, /App\.actionNotice/);
+  assert.match(docs, /Từ ba thao tác trở lên/);
+  assert.match(docs, /ngay phía trên/);
+});
