@@ -214,7 +214,20 @@ async function remove(request, api) {
   return { id, deleted: true };
 }
 
-exports.handle = async (request, api) => {
+const USER_ERRORS = new Set([
+  "INVALID_NOTE",
+  "NOTE_NOT_FOUND",
+  "INVALID_TITLE",
+  "INVALID_TEXT",
+  "INVALID_PASSWORD",
+  "PASSWORD_REQUIRED",
+  "PASSWORD_INVALID",
+  "INVALID_IMAGE",
+  "NOTE_LIMIT",
+  "UNSUPPORTED_ACTION"
+]);
+
+async function handle(request, api) {
   const action = request.body?.action;
 
   if (action === "list") {
@@ -230,4 +243,13 @@ exports.handle = async (request, api) => {
   if (action === "delete") return remove(request, api);
 
   throw new Error("UNSUPPORTED_ACTION");
+}
+
+exports.handle = async (request, api) => {
+  try {
+    return await handle(request, api);
+  } catch (error) {
+    if (USER_ERRORS.has(error.message)) return { error: error.message };
+    throw error;
+  }
 };
