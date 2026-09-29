@@ -47,35 +47,27 @@
       )
     );
     const links = node("div", "", "d-flex flex-wrap gap-2 mb-5");
-    const examples = App.actionMenu(
-      [
-        {
-          label: text("Ghi chú cá nhân", "Personal Notes"),
-          href: "/api/admin/addons/examples/personal-notes.zip",
-          download: true
-        },
-        {
-          label: text("Rút gọn link", "URL shortener"),
-          href: "/api/admin/addons/examples/url-shortener.zip",
-          download: true
-        },
-        {
-          label: text("Tạo QR", "QR Studio"),
-          href: "/api/admin/addons/examples/qr-studio.zip",
-          download: true
-        },
-        {
-          label: text("Upload / Quản lý file", "Upload / File manager"),
-          href: "/api/admin/addons/examples/file-manager.zip",
-          download: true
-        }
-      ],
-      { label: text("Tải tiện ích mẫu", "Download examples") }
-    );
+    const examplesHost = node("div");
     const utilities = node("a", text("Mở danh sách tiện ích", "Open utilities"), "btn btn-sm btn-light-primary");
     utilities.href = "/addons";
-    links.append(examples, utilities);
+    links.append(examplesHost, utilities);
     host.append(links);
+
+    request("/examples")
+      .then(items => {
+        if (!host.isConnected) return;
+        examplesHost.replaceChildren(
+          App.actionMenu(
+            (items || []).map(item => ({
+              label: item.name + " · " + item.version,
+              href: "/api/admin/addons/examples/" + encodeURIComponent(item.id) + ".zip",
+              download: item.filename || true
+            })),
+            { label: text("Tải tiện ích mẫu", "Download examples") }
+          )
+        );
+      })
+      .catch(error => show(error.message, true, links));
     const installer = node("div", "", "border rounded p-5 mb-6");
     installer.append(node("h3", text("Cài mới / cập nhật từ ZIP", "Install / update ZIP"), "fs-5"));
     const file = node("input", "", "form-control form-control-sm mb-3");
