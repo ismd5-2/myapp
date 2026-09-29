@@ -19,6 +19,7 @@ COPY . .
 
 # Thư mục ghi runtime (ảnh đại diện, custom code, backup) phải thuộc về user chạy app.
 RUN mkdir -p public/uploads/avatars public/uploads/site public/custom backups \
+    addon-data/staging addon-data/packages addon-data/backups \
     && chown -R node:node /app
 
 USER node

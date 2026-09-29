@@ -11,6 +11,17 @@ const runtime = require("./runtime");
 const AppError = require("../appError");
 const logger = require("../logger");
 const root = () => path.resolve(process.env.ADDON_ROOT || path.join(__dirname, "../../addon-data"));
+
+async function storage(action) {
+  try {
+    return await action();
+  } catch (error) {
+    if (["EACCES", "EPERM", "EROFS", "ENOSPC"].includes(error?.code)) {
+      throw new AppError(503, "addons.storage_unavailable", {}, { cause: error });
+    }
+    throw error;
+  }
+}
 function id(value) {
   if (!pkg.slug(value)) throw new AppError(400, "addons.invalid_id");
   return value;
@@ -44,22 +55,22 @@ async function get(addonId) {
 async function stage(parsed) {
   const temp = path.join(root(), "staging", crypto.randomUUID());
   const target = directory(parsed.manifest.id, parsed.digest);
-  await fs.mkdir(temp, { recursive: true });
+  await storage(() => fs.mkdir(temp, { recursive: true }));
   try {
     for (const [name, content] of parsed.files) {
       const file = path.join(temp, name);
-      await fs.mkdir(path.dirname(file), { recursive: true });
-      await fs.writeFile(file, content, { flag: "wx", mode: 0o600 });
+      await storage(() => fs.mkdir(path.dirname(file), { recursive: true }));
+      await storage(() => fs.writeFile(file, content, { flag: "wx", mode: 0o600 }));
     }
     await runtime.run(temp, parsed.manifest, {}, true);
-    await fs.mkdir(path.dirname(target), { recursive: true });
+    await storage(() => fs.mkdir(path.dirname(target), { recursive: true }));
     try {
-      await fs.rename(temp, target);
+      await storage(() => fs.rename(temp, target));
     } catch (error) {
       if (!["EEXIST", "ENOTEMPTY"].includes(error.code)) throw error;
     }
   } finally {
-    await fs.rm(temp, { recursive: true, force: true });
+    await storage(() => fs.rm(temp, { recursive: true, force: true }));
   }
   return target;
 }
@@ -70,8 +81,8 @@ async function backup(doc) {
   if (data.length > 1000 || Buffer.byteLength(snapshot) > 16 * 1024 * 1024)
     throw new AppError(409, "addons.backup_too_large");
   const name = `${doc._id}-${Date.now()}-${crypto.randomUUID()}.json`;
-  await fs.mkdir(path.join(root(), "backups"), { recursive: true });
-  await fs.writeFile(path.join(root(), "backups", name), snapshot, { flag: "wx", mode: 0o600 });
+  await storage(() => fs.mkdir(path.join(root(), "backups"), { recursive: true }));
+  await storage(() => fs.writeFile(path.join(root(), "backups", name), snapshot, { flag: "wx", mode: 0o600 }));
   return name;
 }
 async function inspect(archive) {
@@ -201,7 +212,7 @@ async function downloadBackup(name) {
   if (typeof name !== "string" || !/^[a-z][a-z0-9-]+-\d+-[a-f0-9-]+\.json$/.test(name) || name.length > 130)
     throw new AppError(400, "errors.validation");
   try {
-    return await fs.readFile(path.join(root(), "backups", name));
+    return await storage(() => fs.readFile(path.join(root(), "backups", name)));
   } catch (error) {
     if (error.code === "ENOENT") throw new AppError(404, "addons.not_found");
     throw error;
