@@ -231,7 +231,7 @@ router.patch("/users/:id", async (req, res) => {
     user.name = name;
   }
   if (req.body.role !== undefined) {
-    const role = validation.enumValue(req.body.role, ["admin", "user"]);
+    const role = validation.enumValue(req.body.role, ["admin", "moderator", "user"]);
     if (!role) throw new AppError(400, "errors.validation");
     user.role = role;
   }

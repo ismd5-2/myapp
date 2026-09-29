@@ -1,3 +1,6 @@
+<% if (typeof siteLayout !== "undefined" && siteLayout.homepage !== null && siteLayout.homepage !== undefined) { %>
+<div data-custom-homepage><%-siteLayout.homepage%></div>
+<% } else { %>
 <%
   const portfolio = {
     name: "Nguyễn Thành Quang",
@@ -74,6 +77,7 @@
       </div>
     </header>
 
+    <% if (typeof siteLayout === "undefined" || siteLayout.footer == null) { %>
     <footer class="portfolio-footer reveal text-center">
       <div class="text-muted fw-semibold fs-7">
         Made by
@@ -83,7 +87,10 @@
         &copy; 2021 - <%=currentYear%> All rights reserved.
       </div>
     </footer>
+    <% } %>
   </div>
 </section>
 
 <script src="<%=systemData.dynamicConfig.site_url%>/js/home.js" data-page-script="portfolio-home"></script>
+
+<% } %>

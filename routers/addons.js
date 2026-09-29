@@ -29,7 +29,8 @@ administration.get("/examples/:id.zip", async (req, res) => {
   const examples = {
     "personal-notes": "personal-notes-2.2.0.zip",
     "url-shortener": "url-shortener-1.0.0.zip",
-    "qr-studio": "qr-studio-1.0.0.zip"
+    "qr-studio": "qr-studio-1.0.0.zip",
+    "file-manager": "file-manager-1.0.0.zip"
   };
   const filename = examples[req.params.id];
   if (!filename) throw new AppError(404, "addons.not_found");
@@ -56,9 +57,10 @@ administration.post("/install", async (req, res) => {
   });
   return res.apiSuccess(doc);
 });
-for (const operation of ["enabled", "settings", "rollback", "uninstall"]) {
+for (const operation of ["enabled", "settings", "access", "rollback", "uninstall"]) {
   administration.post(`/:id/${operation}`, async (req, res) => {
     const handlers = {
+      access: () => manager.access(req.params.id, req.body.access),
       enabled: () => manager.enabled(req.params.id, req.body.enabled),
       settings: () => manager.configure(req.params.id, req.body.settings),
       rollback: () => manager.rollback(req.params.id),
@@ -69,7 +71,12 @@ for (const operation of ["enabled", "settings", "rollback", "uninstall"]) {
       action: `addon.${operation}`,
       resource: "addon",
       target: req.params.id,
-      metadata: { enabled: result.enabled, version: result.manifest?.version, deleteData: req.body.deleteData === true }
+      metadata: {
+        access: result.access,
+        enabled: result.enabled,
+        version: result.manifest?.version,
+        deleteData: req.body.deleteData === true
+      }
     });
     return res.apiSuccess(result);
   });

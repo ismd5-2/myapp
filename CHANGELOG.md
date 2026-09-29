@@ -1,3 +1,11 @@
+## Upload, Moderator và trình sửa giao diện
+
+- Thêm role Moderator và quyền addon cấu hình bởi Admin, kiểm tra nhất quán tại API/trang/menu.
+- Thêm addon Upload / Quản lý file riêng theo tài khoản, hạn mức và tải xuống attachment an toàn.
+- Thêm trình sửa HTML header/footer/homepage, bản nháp, xem trước sandbox, xuất bản và khôi phục 10 phiên bản.
+- Bổ sung kiểm thử phân quyền, IDOR, CSRF, quota, lọc HTML và xử lý xung đột bản nháp.
+- Đồng bộ kiểm thử avatar trang chủ với cấu hình logo đã có trên main.
+
 # Changelog
 
 ## Addon manager — 2026-09-29
