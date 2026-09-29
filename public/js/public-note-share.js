@@ -43,7 +43,8 @@
         body: JSON.stringify(body)
       });
       const json = await response.json().catch(() => null);
-      if (!response.ok || !json || json.status !== true) throw new Error(json?.message || tr("Không thể xử lý yêu cầu.", "Request failed."));
+      if (!response.ok || !json || json.status !== true)
+        throw new Error(json?.message || tr("Không thể xử lý yêu cầu.", "Request failed."));
       return json.data;
     }
 
@@ -296,7 +297,9 @@
       push(encode("%PDF-1.4\n"));
       const pageIds = pages.map((_, index) => 3 + index * 3);
       object(1, ["<< /Type /Catalog /Pages 2 0 R >>"]);
-      object(2, ["<< /Type /Pages /Count " + pages.length + " /Kids [" + pageIds.map(id => id + " 0 R").join(" ") + "] >>"]);
+      object(2, [
+        "<< /Type /Pages /Count " + pages.length + " /Kids [" + pageIds.map(id => id + " 0 R").join(" ") + "] >>"
+      ]);
 
       pages.forEach((page, index) => {
         const pageId = 3 + index * 3;
