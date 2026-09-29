@@ -11,7 +11,11 @@
     const host = root.querySelector("[data-addon-mount]");
     const vi = root.dataset.lang === "vi";
     const tr = (vn, en) => (vi ? vn : en);
-    const call = async body => (await App.request("/api/addons/personal-notes/run", { method: "POST", body })).data;
+    const call = async body => {
+      const data = (await App.request("/api/addons/personal-notes/run", { method: "POST", body })).data;
+      if (data?.error) throw new Error(data.error);
+      return data;
+    };
 
     const messages = {
       INVALID_NOTE: tr("Ghi chú không hợp lệ.", "Invalid note."),
