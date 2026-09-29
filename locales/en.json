@@ -470,7 +470,7 @@
     "share_not_found": "This share link does not exist or has been disabled.",
     "share_password_invalid": "Incorrect share password.",
     "share_password_required": "This share link requires a password.",
-    "public_hint": "Files publicly shared by a quangit.pro user.",
+    "public_hint": "Files shared publicly by link.",
     "public_badge": "File share",
     "public_password": "Share password",
     "public_unlock": "Open share"
