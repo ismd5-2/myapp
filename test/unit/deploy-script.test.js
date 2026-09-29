@@ -16,8 +16,8 @@ test("deploy script is valid bash and waits for MongoDB before starting app", ()
   assert.match(source, /docker compose restart "\$MONGO_SERVICE"/);
   assert.match(source, /mongo_diagnostics/);
 
-  const mongoStep = source.indexOf('echo "[5/7] Checking MongoDB..."');
-  const appStep = source.indexOf('echo "[6/7] Starting application..."');
+  const mongoStep = source.indexOf('echo "[6/8] Checking storage and MongoDB..."');
+  const appStep = source.indexOf('echo "[7/8] Starting application..."');
   assert.ok(mongoStep >= 0 && appStep > mongoStep);
 });
 
@@ -30,4 +30,22 @@ test("rollback restores MongoDB health before starting the previous app", () => 
   assert.match(rollback, /ensure_mongodb/);
   assert.match(rollback, /docker compose up -d --build "\$SERVICE"/);
   assert.ok(rollback.indexOf("ensure_mongodb") < rollback.indexOf('docker compose up -d --build "$SERVICE"'));
+});
+
+
+test("deploy preflight cleans only disposable Docker data and never volumes", () => {
+  assert.match(source, /ensure_storage\(\)/);
+  assert.match(source, /docker image prune -f/);
+  assert.match(source, /docker builder prune -af/);
+  assert.match(source, /MIN_DOCKER_FREE_KB=524288/);
+  assert.doesNotMatch(source, /docker volume prune/);
+  assert.ok(source.indexOf('echo "[1/8] Checking production storage..."') < source.indexOf("docker compose build"));
+});
+
+test("compose rotates Docker json logs for every project service", () => {
+  const compose = fs.readFileSync(path.join(root, "docker-compose.yml"), "utf8");
+  assert.match(compose, /x-default-logging:/);
+  assert.match(compose, /max-size: "10m"/);
+  assert.match(compose, /max-file: "3"/);
+  assert.equal((compose.match(/logging: \*default-logging/g) || []).length, 3);
 });
