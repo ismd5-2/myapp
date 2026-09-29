@@ -74,7 +74,11 @@
     "invalid_port": "Port must be between 1 and 65535.",
     "private_target": "Localhost, private IPs and internal networks cannot be checked.",
     "resolve_failed": "Unable to resolve this domain/IP.",
-    "timeout": "The Internet check timed out."
+    "timeout": "The Internet check timed out.",
+    "invalid_url": "Invalid URL. Only public HTTP/HTTPS URLs without embedded credentials are supported.",
+    "too_many_redirects": "The URL redirected too many times.",
+    "monitor_not_found": "This monitor was not found.",
+    "monitor_busy": "This monitor is already being checked. Try again shortly."
   },
   "errors": {
     "internal": "Internal Server Error",
