@@ -216,8 +216,8 @@
 
       modalElement.querySelector(".modal-title").textContent = tr("Chia sẻ bằng liên kết", "Share with a link");
       modalElement.querySelector(".alert-warning").textContent = tr(
-        "Bất kỳ ai có liên kết đều có thể xem ghi chú và ảnh mà không cần đăng nhập, nhưng không thể chỉnh sửa.",
-        "Anyone with the link can view the note and images without signing in, but cannot edit them."
+        "Bất kỳ ai có liên kết đều có thể xem ghi chú và ảnh mà không cần đăng nhập, nhưng không thể chỉnh sửa. Hãy lưu thay đổi trước khi cập nhật liên kết.",
+        "Anyone with the link can view the note and images without signing in, but cannot edit them. Save changes before updating the link."
       );
       modalElement.querySelector(".form-label").textContent = tr("Tùy chỉnh liên kết", "Custom link");
       modalElement.querySelector("[data-close]").textContent = tr("Đóng", "Close");
@@ -233,7 +233,8 @@
       const disableButton = modalElement.querySelector("[data-disable]");
       const sendButton = modalElement.querySelector("[data-send]");
       let activeSlug = note.shareSlug || "";
-      slugInput.value = activeSlug || slugify(note.title) || "ghi-chu";
+      const generatedSlug = slugify(note.title);
+      slugInput.value = activeSlug || (generatedSlug.length >= 3 ? generatedSlug : "note-" + note.id.slice(0, 8));
       document.body.append(modalElement);
 
       const modal = new bootstrap.Modal(modalElement);
