@@ -1,0 +1,51 @@
+/** Host-owned public share storage. Addons can publish JSON snapshots but cannot choose the owner. */
+const AddonPublicShare = require("../../models/AddonPublicShare");
+
+const MAX_SHARE_BYTES = 2 * 1024 * 1024;
+
+function slug(value) {
+  return typeof value === "string" && /^[a-z0-9][a-z0-9-]{2,63}$/.test(value);
+}
+
+function cleanData(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("INVALID_SHARE_DATA");
+  const json = JSON.stringify(value);
+  if (Buffer.byteLength(json) > MAX_SHARE_BYTES) throw new Error("SHARE_TOO_LARGE");
+  return JSON.parse(json);
+}
+
+async function set(addon, owner, shareSlug, value) {
+  if (!slug(shareSlug)) throw new Error("INVALID_SHARE_SLUG");
+  const id = `${addon}:${shareSlug}`;
+  const current = await AddonPublicShare.findById(id).lean();
+  if (current && current.owner !== String(owner)) throw new Error("SHARE_SLUG_TAKEN");
+
+  const data = cleanData(value);
+  try {
+    return await AddonPublicShare.findOneAndUpdate(
+      { _id: id },
+      { $set: { addon, slug: shareSlug, owner: String(owner), data } },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    ).lean();
+  } catch (error) {
+    if (error?.code === 11000) throw new Error("SHARE_SLUG_TAKEN");
+    throw error;
+  }
+}
+
+async function remove(addon, owner, shareSlug) {
+  if (!slug(shareSlug)) throw new Error("INVALID_SHARE_SLUG");
+  await AddonPublicShare.deleteOne({ _id: `${addon}:${shareSlug}`, owner: String(owner) });
+  return true;
+}
+
+async function find(addon, shareSlug) {
+  if (!slug(shareSlug)) return null;
+  return AddonPublicShare.findById(`${addon}:${shareSlug}`).lean();
+}
+
+async function removeAddon(addon) {
+  return AddonPublicShare.deleteMany({ addon });
+}
+
+module.exports = { MAX_SHARE_BYTES, slug, set, remove, find, removeAddon };
