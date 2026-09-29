@@ -1,0 +1,73 @@
+# Internet Utilities Roadmap — 40 addons
+
+Mỗi tiện ích là một addon độc lập để Admin có thể cài/bật/tắt/phân quyền riêng. Các addon có thể dùng host service chung để tránh lặp code mạng, validation và SSRF protection.
+
+## Phần 1
+1. `domain-dns` — Domain & DNS
+2. `ssl-checker` — SSL Checker
+3. `ip-lookup` — IP Lookup
+4. `ping-tcp` — Ping / TCP Check
+
+## Phần 2
+5. `http-status` — HTTP Status Checker
+6. `http-headers` — HTTP Header Viewer
+7. `uptime-monitor` — Website Uptime Monitor
+8. `port-checker` — Port Checker
+
+## Phần 3
+9. `redirect-tester` — URL Redirect Tester
+10. `url-codec` — URL Encoder / Decoder
+11. `json-tools` — JSON Tools
+12. `base64-tools` — Base64 Tools
+
+## Phần 4
+13. `hash-generator` — Hash Generator
+14. `uuid-generator` — UUID / NanoID Generator
+15. `password-generator` — Password Generator
+16. `jwt-decoder` — JWT Decoder
+
+## Phần 5
+17. `timestamp-converter` — Timestamp / Timezone Converter
+18. `cron-expression` — Cron Expression Tool
+19. `regex-tester` — Regex Tester
+20. `code-formatter` — HTML/CSS/JS Formatter & Minifier
+
+## Phần 6
+21. `markdown-editor` — Markdown Editor
+22. `text-tools` — Text Tools
+23. `image-tools` — Image Tools
+24. `favicon-generator` — Favicon Generator
+
+## Phần 7
+25. `qr-studio` — mở rộng QR Studio hiện có
+26. `webhook-tester` — Webhook Tester
+27. `request-builder` — Request Builder / Mini Postman
+28. `email-tools` — Email Tools
+
+## Phần 8
+29. `meta-checker` — Meta Tag / Open Graph Checker
+30. `robots-sitemap` — Robots.txt & Sitemap Checker
+31. `technology-detector` — Website Technology Detector
+32. `user-agent-parser` — User-Agent Parser
+
+## Phần 9
+33. `subnet-calculator` — IP/Subnet Calculator
+34. `dns-ssl-monitor` — DNS/SSL Monitor
+35. `website-screenshot` — Website Screenshot
+36. `source-viewer` — Website Source Viewer
+
+## Phần 10
+37. `share-clipboard` — Share Clipboard
+38. `temporary-file-share` — Temporary File Share
+39. `pastebin` — Pastebin riêng
+40. `internet-toolbox` — Internet Toolbox Dashboard
+
+## Quy ước chung
+
+- Giao diện Bootstrap Metronic, mobile-first và dùng `btn-sm`.
+- Từ 3 thao tác trở lên dùng `App.actionMenu()`.
+- Kết quả thao tác dùng `App.actionNotice()` ngay phía trên cụm nút.
+- Tool mạng phía server phải chặn localhost/private/reserved network trước khi kết nối.
+- Response dùng chuẩn `res.apiSuccess()/res.apiError()`.
+- Route/host service được đăng ký tập trung ở `routers/index.js`.
+- Mỗi phần đi qua CI riêng; CI PASS thì tự động squash-merge.
