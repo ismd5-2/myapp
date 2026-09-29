@@ -9,6 +9,9 @@ const Addon = require("../../models/Addon");
 const AddonData = require("../../models/AddonData");
 const UserAddon = require("../../models/UserAddon");
 const AddonPublicShare = require("../../models/AddonPublicShare");
+const AddonQrCode = require("../../models/AddonQrCode");
+const AddonQrScan = require("../../models/AddonQrScan");
+const AddonQrFile = require("../../models/AddonQrFile");
 const pkg = require("../../services/addons/package");
 
 function csrfHeaders(response) {
@@ -48,6 +51,9 @@ module.exports = async ({ base, authorized, actor }) => {
       AddonData.init(),
       UserAddon.init(),
       AddonPublicShare.init(),
+      AddonQrCode.init(),
+      AddonQrScan.init(),
+      AddonQrFile.init(),
       require("../../models/AddonLock").init()
     ]);
     const sample = await require("../../services/addons/example")();
@@ -570,6 +576,153 @@ module.exports = async ({ base, authorized, actor }) => {
     await manager.enabled("url-shortener", false);
     await manager.uninstall("url-shortener", { confirmation: "url-shortener", deleteData: true });
     assert.equal(await AddonPublicShare.countDocuments({ addon: "url-shortener" }), 0);
+
+    const qrSample = await require("../../services/addons/example")("qr-studio");
+    const qrParsed = await pkg.inspect(qrSample);
+    const qrItem = {
+      archive: qrSample.toString("base64"),
+      digest: qrParsed.digest,
+      trusted: true
+    };
+    assert.equal((await manager.install(qrItem, actor)).manifest.version, "1.0.0");
+    await manager.enabled("qr-studio", true);
+
+    const qrPage = await fetch(base + "/addons/qr-studio", { headers: authorized });
+    assert.equal(qrPage.status, 200);
+    assert.match(await qrPage.text(), /data-addon-page="qr-studio"/);
+
+    const createQr = await fetch(base + "/api/addons/qr-studio/items", {
+      method: "POST",
+      headers: authorized,
+      body: JSON.stringify({
+        title: "CI dynamic link",
+        folder: "Campaign",
+        type: "link",
+        content: { url: "https://example.com/first" },
+        design: {
+          foreground: "#111111",
+          background: "#ffffff",
+          pattern: "rounded",
+          eye: "circle",
+          frame: "label",
+          frameText: "SCAN ME",
+          logoMode: "type",
+          logoScale: 0.2
+        },
+        active: true
+      })
+    });
+    assert.equal(createQr.status, 201);
+    const qrCode = (await createQr.json()).data;
+    assert.match(qrCode.publicId, /^[a-f0-9]{24}$/);
+
+    const renderQr = await fetch(base + "/api/addons/qr-studio/items/" + qrCode._id + "/render", {
+      headers: authorized
+    });
+    assert.equal(renderQr.status, 200);
+    const renderData = (await renderQr.json()).data;
+    assert.match(renderData.url, /\/share\/qr\/[a-f0-9]{24}$/);
+    assert.equal(renderData.matrix.data.length, renderData.matrix.size * renderData.matrix.size);
+
+    const firstQrOpen = await fetch(base + "/share/qr/" + qrCode.publicId, {
+      headers: { "user-agent": "Mozilla/5.0 (Linux; Android 16) Chrome/140.0", "accept-language": "vi-VN" }
+    });
+    assert.equal(firstQrOpen.status, 200);
+    assert.match(await firstQrOpen.text(), /data-public-qr/);
+
+    const qrData = await fetch(base + "/share/qr/" + qrCode.publicId + "/data");
+    assert.equal(qrData.status, 200);
+    assert.equal((await qrData.json()).data.content.url, "https://example.com/first");
+
+    const secondQrOpen = await fetch(base + "/share/qr/" + qrCode.publicId, {
+      headers: { "user-agent": "Mozilla/5.0 (Linux; Android 16) Chrome/140.0", "accept-language": "vi-VN" }
+    });
+    assert.equal(secondQrOpen.status, 200);
+
+    const qrStats = await fetch(base + "/api/addons/qr-studio/items/" + qrCode._id + "/stats?days=30", {
+      headers: authorized
+    });
+    assert.equal(qrStats.status, 200);
+    const qrStatsData = (await qrStats.json()).data;
+    assert.equal(qrStatsData.summary.total, 2);
+    assert.equal(qrStatsData.summary.unique, 1);
+    assert.equal(qrStatsData.devices[0].name, "Mobile");
+
+    const updateQr = await fetch(base + "/api/addons/qr-studio/items/" + qrCode._id, {
+      method: "PUT",
+      headers: authorized,
+      body: JSON.stringify({ content: { url: "https://example.com/updated" } })
+    });
+    assert.equal(updateQr.status, 200);
+    assert.equal((await updateQr.json()).data.publicId, qrCode.publicId);
+    const updatedQrData = await fetch(base + "/share/qr/" + qrCode.publicId + "/data");
+    assert.equal((await updatedQrData.json()).data.content.url, "https://example.com/updated");
+
+    const disableQr = await fetch(base + "/api/addons/qr-studio/items/" + qrCode._id + "/toggle", {
+      method: "POST",
+      headers: authorized,
+      body: JSON.stringify({ active: false })
+    });
+    assert.equal(disableQr.status, 200);
+    const disabledQrPage = await fetch(base + "/share/qr/" + qrCode.publicId);
+    assert.equal(disabledQrPage.status, 200);
+    assert.match(await disabledQrPage.text(), /data-state="disabled"/);
+    assert.equal((await fetch(base + "/share/qr/" + qrCode.publicId + "/data")).status, 410);
+
+    await fetch(base + "/api/addons/qr-studio/items/" + qrCode._id + "/toggle", {
+      method: "POST",
+      headers: authorized,
+      body: JSON.stringify({ active: true })
+    });
+
+    const imageBytes = Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489", "hex");
+    const uploadHeaders = {
+      ...authorized,
+      "content-type": "image/png",
+      "x-qr-file-kind": "image",
+      "x-qr-file-name": encodeURIComponent("pixel.png")
+    };
+    const uploadQrImage = await fetch(base + "/api/addons/qr-studio/files", {
+      method: "POST",
+      headers: uploadHeaders,
+      body: imageBytes
+    });
+    assert.equal(uploadQrImage.status, 201);
+    const uploadedQrImage = (await uploadQrImage.json()).data;
+
+    const imageQrResponse = await fetch(base + "/api/addons/qr-studio/items", {
+      method: "POST",
+      headers: authorized,
+      body: JSON.stringify({
+        title: "CI image",
+        type: "image",
+        content: { fileIds: [uploadedQrImage._id] },
+        design: { foreground: "#000000", background: "#ffffff", pattern: "square", eye: "square" }
+      })
+    });
+    assert.equal(imageQrResponse.status, 201);
+    const imageQr = (await imageQrResponse.json()).data;
+    const imageQrData = await fetch(base + "/share/qr/" + imageQr.publicId + "/data");
+    assert.equal(imageQrData.status, 200);
+    const publicImage = (await imageQrData.json()).data.content.files[0];
+    assert.equal(publicImage.name, "pixel.png");
+    const publicImageResponse = await fetch(base + publicImage.url);
+    assert.equal(publicImageResponse.status, 200);
+    assert.deepEqual(Buffer.from(await publicImageResponse.arrayBuffer()), imageBytes);
+
+    const cloned = await fetch(base + "/api/addons/qr-studio/items/" + imageQr._id + "/clone", {
+      method: "POST",
+      headers: authorized,
+      body: JSON.stringify({})
+    });
+    assert.equal(cloned.status, 201);
+    assert.notEqual((await cloned.json()).data.publicId, imageQr.publicId);
+
+    await manager.enabled("qr-studio", false);
+    await manager.uninstall("qr-studio", { confirmation: "qr-studio", deleteData: true });
+    assert.equal(await AddonQrCode.countDocuments({}), 0);
+    assert.equal(await AddonQrScan.countDocuments({}), 0);
+    assert.equal(await AddonQrFile.countDocuments({}), 0);
 
     let unlock;
     const first = manager.withLock(
