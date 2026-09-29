@@ -28,7 +28,8 @@ administration.get("/example.zip", async (req, res) => {
 administration.get("/examples/:id.zip", async (req, res) => {
   const examples = {
     "personal-notes": "personal-notes-2.2.0.zip",
-    "url-shortener": "url-shortener-1.0.0.zip"
+    "url-shortener": "url-shortener-1.0.0.zip",
+    "qr-studio": "qr-studio-1.0.0.zip"
   };
   const filename = examples[req.params.id];
   if (!filename) throw new AppError(404, "addons.not_found");
