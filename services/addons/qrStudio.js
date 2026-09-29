@@ -506,6 +506,12 @@ function publicUrl(req, item) {
   return `${req.protocol}://${req.get("host")}/share/qr/${item.publicId}`;
 }
 
+function matrix(value) {
+  const text = cleanText(value, 3000, { required: true });
+  const code = QRCode.create(text, { errorCorrectionLevel: "H" });
+  return { size: code.modules.size, data: Array.from(code.modules.data, cell => (cell ? 1 : 0)) };
+}
+
 async function renderData(owner, id, req) {
   const item = await get(owner, id);
   const value = publicUrl(req, item);
@@ -723,6 +729,7 @@ module.exports = {
   upload,
   readFile,
   removeFiles,
+  matrix,
   renderData,
   resolve,
   publicPayload,
