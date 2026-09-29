@@ -1,4 +1,4 @@
-/** Personal Notes v2.1 UI: multi-note editor, 10 images and custom public read-only links. */
+/** Personal Notes v2.2 UI: ten images, protected shares and optional public editing. */
 (() => {
   const MAX_RAW_IMAGE = 10 * 1024 * 1024;
   const MAX_IMAGE_CHARS = 80 * 1024;
@@ -34,6 +34,12 @@
         "Custom link must use lowercase letters, numbers and hyphens, 3–64 characters."
       ),
       SHARE_SLUG_TAKEN: tr("Tên liên kết này đã có người sử dụng.", "This custom link is already in use."),
+      INVALID_SHARE_PASSWORD: tr("Mật khẩu link phải từ 4 đến 128 ký tự.", "Share password must be 4 to 128 characters."),
+      SHARE_EDIT_LOCKED_NOTE: tr(
+        "Note đang khóa bằng mật khẩu nội bộ nên không thể cho phép người nhận chỉnh sửa.",
+        "A note with its own password cannot allow public editing."
+      ),
+      SHARE_EDIT_DISABLED: tr("Quyền chỉnh sửa công khai đang tắt.", "Public editing is disabled."),
       SHARE_TOO_LARGE: tr("Ghi chú quá lớn để chia sẻ công khai.", "This note is too large to share publicly."),
       UNSUPPORTED_ACTION: tr("Thao tác không được hỗ trợ.", "Unsupported action.")
     };
@@ -98,7 +104,7 @@
     }
 
     function publicUrl(slug) {
-      return location.origin + "/share/personal-notes/" + encodeURIComponent(slug);
+      return location.origin + "/share/notes/" + encodeURIComponent(slug);
     }
 
     async function copyText(value) {
@@ -196,12 +202,31 @@
             <form>
               <div class="modal-body">
                 <div class="alert alert-warning py-3"></div>
+
                 <label class="form-label fw-semibold"></label>
-                <div class="input-group input-group-sm mb-3">
-                  <span class="input-group-text">/share/personal-notes/</span>
+                <div class="input-group input-group-sm mb-2">
+                  <span class="input-group-text">/share/notes/</span>
                   <input class="form-control" data-slug maxlength="64" autocomplete="off" required>
                 </div>
-                <div class="form-text mb-4" data-preview></div>
+                <div class="form-text mb-5" data-preview></div>
+
+                <div class="mb-5">
+                  <label class="form-label fw-semibold" data-password-label></label>
+                  <input type="password" class="form-control form-control-sm" minlength="4" maxlength="128"
+                    autocomplete="new-password" data-share-password>
+                  <div class="form-text" data-password-help></div>
+                  <label class="form-check form-check-custom form-check-solid mt-3 d-none" data-remove-password-wrap>
+                    <input type="checkbox" class="form-check-input" data-remove-password>
+                    <span class="form-check-label"></span>
+                  </label>
+                </div>
+
+                <label class="form-check form-switch form-check-custom form-check-solid mb-2">
+                  <input type="checkbox" class="form-check-input" data-allow-edit>
+                  <span class="form-check-label fw-semibold" data-edit-label></span>
+                </label>
+                <div class="form-text mb-4" data-edit-help></div>
+
                 <div class="alert d-none py-3" data-status role="status"></div>
               </div>
               <div class="modal-footer d-flex flex-wrap gap-2">
@@ -216,18 +241,43 @@
 
       modalElement.querySelector(".modal-title").textContent = tr("Chia sẻ bằng liên kết", "Share with a link");
       modalElement.querySelector(".alert-warning").textContent = tr(
-        "Bất kỳ ai có liên kết đều có thể xem ghi chú và ảnh mà không cần đăng nhập, nhưng không thể chỉnh sửa. Hãy lưu thay đổi trước khi cập nhật liên kết.",
-        "Anyone with the link can view the note and images without signing in, but cannot edit them. Save changes before updating the link."
+        "Người có link có thể xem mà không cần đăng nhập. Bạn có thể đặt mật khẩu link và tùy chọn cho phép chỉnh sửa.",
+        "Anyone with the link can view without signing in. You can protect the link with a password and optionally allow editing."
       );
       modalElement.querySelector(".form-label").textContent = tr("Tùy chỉnh liên kết", "Custom link");
+      modalElement.querySelector("[data-password-label]").textContent = tr("Mật khẩu link", "Share-link password");
+      modalElement.querySelector("[data-password-help]").textContent = note.shareProtected
+        ? tr("Để trống để giữ mật khẩu link hiện tại.", "Leave blank to keep the current share password.")
+        : tr("Không bắt buộc, tối thiểu 4 ký tự nếu đặt.", "Optional; minimum 4 characters when set.");
+      modalElement.querySelector("[data-remove-password-wrap] span").textContent = tr(
+        "Bỏ mật khẩu link",
+        "Remove share password"
+      );
+      modalElement.querySelector("[data-edit-label]").textContent = tr(
+        "Cho phép người có link chỉnh sửa note",
+        "Allow people with the link to edit the note"
+      );
+      modalElement.querySelector("[data-edit-help]").textContent = note.locked
+        ? tr(
+            "Note đang có mật khẩu nội bộ nên quyền chỉnh sửa công khai không khả dụng.",
+            "Public editing is unavailable while the note has its own password."
+          )
+        : tr(
+            "Người nhận có thể sửa tiêu đề, nội dung và ảnh. Thay đổi sẽ cập nhật note gốc.",
+            "Recipients can edit the title, text and images. Changes update the original note."
+          );
       modalElement.querySelector("[data-close]").textContent = tr("Đóng", "Close");
       modalElement.querySelector("[data-disable]").textContent = tr("Tắt chia sẻ", "Disable sharing");
       modalElement.querySelector("[data-send]").textContent = tr("Gửi liên kết", "Send link");
       modalElement.querySelector("[data-save]").textContent = note.shareSlug
-        ? tr("Cập nhật liên kết", "Update link")
+        ? tr("Cập nhật chia sẻ", "Update sharing")
         : tr("Bật chia sẻ", "Enable sharing");
 
       const slugInput = modalElement.querySelector("[data-slug]");
+      const sharePassword = modalElement.querySelector("[data-share-password]");
+      const removePasswordWrap = modalElement.querySelector("[data-remove-password-wrap]");
+      const removePassword = modalElement.querySelector("[data-remove-password]");
+      const allowEdit = modalElement.querySelector("[data-allow-edit]");
       const preview = modalElement.querySelector("[data-preview]");
       const status = modalElement.querySelector("[data-status]");
       const disableButton = modalElement.querySelector("[data-disable]");
@@ -235,6 +285,9 @@
       let activeSlug = note.shareSlug || "";
       const generatedSlug = slugify(note.title);
       slugInput.value = activeSlug || (generatedSlug.length >= 3 ? generatedSlug : "note-" + note.id.slice(0, 8));
+      allowEdit.checked = note.shareAllowEdit === true && !note.locked;
+      allowEdit.disabled = note.locked === true;
+      removePasswordWrap.classList.toggle("d-none", note.shareProtected !== true);
       document.body.append(modalElement);
 
       const modal = new bootstrap.Modal(modalElement);
@@ -254,25 +307,41 @@
       sync();
       syncActions();
       slugInput.addEventListener("input", sync);
+      removePassword.addEventListener("change", () => {
+        sharePassword.disabled = removePassword.checked;
+        if (removePassword.checked) sharePassword.value = "";
+      });
 
       modalElement.querySelector("form").addEventListener("submit", async event => {
         event.preventDefault();
         const saveButton = modalElement.querySelector("[data-save]");
         saveButton.disabled = true;
         try {
+          let sharePasswordMode = "keep";
+          if (removePassword.checked) sharePasswordMode = "remove";
+          else if (sharePassword.value) sharePasswordMode = "set";
+
           const result = await call({
             action: "share",
             id: note.id,
             password: currentPassword,
-            slug: slugInput.value.trim().toLowerCase()
+            slug: slugInput.value.trim().toLowerCase(),
+            sharePasswordMode,
+            sharePassword: sharePassword.value,
+            allowEdit: allowEdit.checked
           });
           activeSlug = result.slug;
           note.shareSlug = activeSlug;
+          note.shareProtected = result.shareProtected === true;
+          note.shareAllowEdit = result.shareAllowEdit === true;
+          sharePassword.value = "";
+          removePassword.checked = false;
+          removePasswordWrap.classList.toggle("d-none", !note.shareProtected);
           slugInput.value = activeSlug;
           sync();
           syncActions();
-          saveButton.textContent = tr("Cập nhật liên kết", "Update link");
-          setStatus(tr("Đã bật chia sẻ công khai.", "Public sharing is enabled."));
+          saveButton.textContent = tr("Cập nhật chia sẻ", "Update sharing");
+          setStatus(tr("Đã cập nhật link chia sẻ.", "Share link updated."));
           await refresh();
         } catch (error) {
           setStatus(friendly(error), true);
@@ -287,6 +356,8 @@
           await call({ action: "unshare", id: note.id, password: currentPassword });
           activeSlug = "";
           note.shareSlug = "";
+          note.shareProtected = false;
+          note.shareAllowEdit = false;
           syncActions();
           setStatus(tr("Đã tắt liên kết chia sẻ.", "Public sharing is disabled."));
           await refresh();
@@ -638,6 +709,18 @@
           shared.className = "badge badge-light-success";
           shared.textContent = tr("Đang chia sẻ", "Shared");
           badges.append(shared);
+          if (meta.shareProtected) {
+            const protectedBadge = document.createElement("span");
+            protectedBadge.className = "badge badge-light-warning";
+            protectedBadge.textContent = tr("Link có mật khẩu", "Link password");
+            badges.append(protectedBadge);
+          }
+          if (meta.shareAllowEdit) {
+            const editBadge = document.createElement("span");
+            editBadge.className = "badge badge-light-primary";
+            editBadge.textContent = tr("Cho phép sửa", "Editable");
+            badges.append(editBadge);
+          }
         }
 
         const updated = document.createElement("div");

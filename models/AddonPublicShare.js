@@ -8,6 +8,8 @@ const schema = new mongoose.Schema(
     slug: { type: String, required: true },
     owner: { type: String, required: true, index: true },
     key: { type: String, required: true },
+    passwordHash: { type: String, default: "" },
+    allowEdit: { type: Boolean, default: false },
     data: { type: mongoose.Schema.Types.Mixed, required: true }
   },
   { timestamps: true, versionKey: false }
