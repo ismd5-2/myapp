@@ -5,10 +5,26 @@ const os = require("node:os");
 const path = require("node:path");
 const User = require("../../models/User");
 const File = require("../../models/ManagedFile");
+const AddonPublicShare = require("../../models/AddonPublicShare");
 const Layout = require("../../models/SiteLayout");
 const manager = require("../../services/addons/manager");
 const auth = require("../../services/auth");
 const files = require("../../services/addons/files");
+function csrfHeaders(response) {
+  const values =
+    typeof response.headers.getSetCookie === "function"
+      ? response.headers.getSetCookie()
+      : [response.headers.get("set-cookie") || ""];
+  const cookies = values.filter(Boolean).map(value => value.split(";")[0]);
+  const tokenCookie = cookies.find(value => value.startsWith("csrf_token="));
+  assert.ok(tokenCookie, "public page issues a CSRF cookie");
+  return {
+    cookie: cookies.join("; "),
+    "content-type": "application/json",
+    "x-csrf-token": decodeURIComponent(tokenCookie.slice("csrf_token=".length))
+  };
+}
+
 module.exports = async ({ base, authorized, actor }) => {
   const previousRoot = process.env.ADDON_ROOT;
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), "files-layout-"));
@@ -24,7 +40,7 @@ module.exports = async ({ base, authorized, actor }) => {
     return { status: response.status, data: data.data, message: data.message };
   };
   try {
-    await Promise.all([File.init(), Layout.init()]);
+    await Promise.all([File.init(), AddonPublicShare.init(), Layout.init()]);
     for (const role of ["user", "moderator"]) {
       const user = await User.create({
         name: role,
@@ -96,6 +112,88 @@ module.exports = async ({ base, authorized, actor }) => {
     const listed = await call("/api/addons/file-manager/files?folder=Documents", ordinary.headers);
     assert.equal(listed.data.items.length, 1);
     assert.equal(listed.data.items[0].data, undefined);
+
+    const initialShare = await call("/api/addons/file-manager/files/" + id + "/share", ordinary.headers);
+    assert.equal(initialShare.status, 200);
+    assert.equal(initialShare.data, null);
+
+    const fileShare = await call("/api/addons/file-manager/files/" + id + "/share", ordinary.headers, "POST", {
+      slug: "Báo Cáo Public",
+      passwordMode: "set",
+      password: "file-pass-123"
+    });
+    assert.equal(fileShare.status, 200, fileShare.message);
+    assert.equal(fileShare.data.slug, "bao-cao-public");
+    assert.equal(fileShare.data.protected, true);
+
+    const protectedPage = await fetch(base + "/share/files/bao-cao-public");
+    assert.equal(protectedPage.status, 200);
+    assert.match(await protectedPage.text(), /data-public-files-share/);
+    const protectedHeaders = csrfHeaders(protectedPage);
+
+    const wrongUnlock = await fetch(base + "/share/files/bao-cao-public/unlock", {
+      method: "POST",
+      headers: protectedHeaders,
+      body: JSON.stringify({ password: "wrong" })
+    });
+    assert.equal(wrongUnlock.status, 401);
+
+    const correctUnlock = await fetch(base + "/share/files/bao-cao-public/unlock", {
+      method: "POST",
+      headers: protectedHeaders,
+      body: JSON.stringify({ password: "file-pass-123" })
+    });
+    assert.equal(correctUnlock.status, 200);
+    const unlockedFile = (await correctUnlock.json()).data.data;
+    assert.equal(unlockedFile.kind, "file");
+    assert.equal(unlockedFile.items[0].id, id);
+    assert.equal(unlockedFile.items[0].name, "Báo cáo.html");
+
+    assert.equal((await fetch(base + "/share/files/bao-cao-public/download/" + id)).status, 401);
+    const protectedDownload = await fetch(base + "/share/files/bao-cao-public/download/" + id, {
+      method: "POST",
+      headers: protectedHeaders,
+      body: JSON.stringify({ password: "file-pass-123" })
+    });
+    assert.equal(protectedDownload.status, 200);
+    assert.match(protectedDownload.headers.get("content-disposition"), /^attachment/);
+    assert.deepEqual(Buffer.from(await protectedDownload.arrayBuffer()), bytes);
+
+    const duplicateFolderShare = await call(
+      "/api/addons/file-manager/files/" + folder.data._id + "/share",
+      ordinary.headers,
+      "POST",
+      { slug: "bao-cao-public", passwordMode: "remove" }
+    );
+    assert.equal(duplicateFolderShare.status, 409);
+
+    const folderShare = await call(
+      "/api/addons/file-manager/files/" + folder.data._id + "/share",
+      ordinary.headers,
+      "POST",
+      { slug: "Tài Liệu Chung", passwordMode: "remove" }
+    );
+    assert.equal(folderShare.status, 200, folderShare.message);
+    assert.equal(folderShare.data.slug, "tai-lieu-chung");
+    assert.equal(folderShare.data.protected, false);
+
+    const folderPage = await fetch(base + "/share/files/tai-lieu-chung");
+    assert.equal(folderPage.status, 200);
+    const folderHeaders = csrfHeaders(folderPage);
+    const folderUnlock = await fetch(base + "/share/files/tai-lieu-chung/unlock", {
+      method: "POST",
+      headers: folderHeaders,
+      body: JSON.stringify({})
+    });
+    assert.equal(folderUnlock.status, 200);
+    const publicFolder = (await folderUnlock.json()).data.data;
+    assert.equal(publicFolder.kind, "folder");
+    assert.equal(publicFolder.totalFiles, 1);
+    assert.equal(publicFolder.items.find(item => item.id === id)?.path, "Báo cáo.html");
+
+    const folderDownload = await fetch(base + "/share/files/tai-lieu-chung/download/" + id);
+    assert.equal(folderDownload.status, 200);
+    assert.deepEqual(Buffer.from(await folderDownload.arrayBuffer()), bytes);
     const downloadPath = "/api/addons/file-manager/files/" + id + "/download";
     assert.equal((await fetch(base + downloadPath, { headers: moderator.headers })).status, 404);
     assert.equal((await call("/api/addons/file-manager/files/" + id, moderator.headers, "DELETE")).status, 404);
@@ -127,8 +225,20 @@ module.exports = async ({ base, authorized, actor }) => {
       200
     );
     assert.equal(
+      (await fetch(base + "/share/files/tai-lieu-chung/download/" + id)).status,
+      404,
+      "a folder share cannot download a file after it is moved outside the shared folder"
+    );
+    const movedFilePage = await fetch(base + "/share/files/bao-cao-public");
+    assert.equal(movedFilePage.status, 200, "a direct file share follows the file ID after a move");
+    assert.equal(
       (await call("/api/addons/file-manager/files/" + folder.data._id, ordinary.headers, "DELETE")).status,
       200
+    );
+    assert.equal(
+      (await fetch(base + "/share/files/tai-lieu-chung")).status,
+      404,
+      "deleting a shared folder removes its public share"
     );
     const csrfDenied = await fetch(base + "/api/addons/file-manager/files/folders", {
       method: "POST",
@@ -138,6 +248,7 @@ module.exports = async ({ base, authorized, actor }) => {
     assert.equal(csrfDenied.status, 403);
     await manager.enabled("file-manager", false);
     assert.equal((await fetch(base + downloadPath, { headers: ordinary.headers })).status, 404);
+    assert.equal((await fetch(base + "/share/files/bao-cao-public")).status, 404);
     await manager.uninstall("file-manager", { confirmation: "file-manager" });
     assert.ok(await File.exists({ _id: id }), "default uninstall keeps private file bytes");
     await manager.install({ archive, digest: inspected.digest, trusted: true }, actor);
@@ -151,6 +262,7 @@ module.exports = async ({ base, authorized, actor }) => {
     );
     await File.deleteOne({ _id: reserved._id });
     assert.equal((await call("/api/addons/file-manager/files/" + id, ordinary.headers, "DELETE")).status, 200);
+    assert.equal((await AddonPublicShare.countDocuments({ addon: "file-manager" })), 0);
 
     // Layout access, CSRF, safe publishing and optimistic concurrency.
     assert.equal((await call("/api/admin/layout", moderator.headers)).status, 403);
@@ -206,6 +318,7 @@ module.exports = async ({ base, authorized, actor }) => {
   } finally {
     await Promise.all([
       File.deleteMany({}),
+      AddonPublicShare.deleteMany({ addon: "file-manager" }),
       Layout.deleteMany({}),
       require("../../models/Addon").deleteOne({ _id: "file-manager" }),
       User.deleteMany({ _id: { $in: users.map(x => x.user._id) } })
