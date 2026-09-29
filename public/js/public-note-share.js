@@ -48,9 +48,11 @@
       return json.data;
     }
 
-    function showError(message) {
+    function showError(message, anchor = null) {
+      if (anchor) return App.actionNotice(anchor, message, true);
       errorBox.textContent = message;
       errorBox.classList.remove("d-none");
+      return errorBox;
     }
 
     function clearError() {
@@ -108,7 +110,7 @@
       try {
         await unlock(input.value);
       } catch (error) {
-        showError(error.message);
+        showError(error.message, button);
       } finally {
         button.disabled = false;
       }
@@ -193,7 +195,7 @@
       const files = Array.from(editFiles.files || []);
       editFiles.value = "";
       if (editorImages.length + files.length > MAX_IMAGES) {
-        showError(tr("Mỗi note tối đa 10 ảnh.", "Each note can contain up to 10 images."));
+        showError(tr("Mỗi note tối đa 10 ảnh.", "Each note can contain up to 10 images."), editFiles);
         return;
       }
       editFiles.disabled = true;
@@ -201,7 +203,7 @@
         for (const file of files) editorImages.push(await loadImage(file));
         renderEditorImages();
       } catch (error) {
-        showError(error.message);
+        showError(error.message, editFiles);
       } finally {
         editFiles.disabled = false;
       }
@@ -232,8 +234,9 @@
         current = result.data;
         allowEdit = result.allowEdit === true;
         render();
+        App.actionNotice(editToggle, tr("Đã lưu thay đổi.", "Changes saved."));
       } catch (error) {
-        showError(error.message);
+        showError(error.message, button);
       } finally {
         button.disabled = false;
       }
@@ -425,7 +428,7 @@
           saveBlob(await notePdf(), filename("pdf"));
         }
       } catch (error) {
-        showError(tr("Không thể tạo tệp tải xuống.", "Unable to create the download file."));
+        showError(tr("Không thể tạo tệp tải xuống.", "Unable to create the download file."), downloadButton);
       } finally {
         downloadButton.disabled = false;
       }
