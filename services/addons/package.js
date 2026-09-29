@@ -6,7 +6,7 @@ const AppError = require("../appError");
 const coreVersion = require("../../package.json").version;
 const MAX_ZIP = 2 * 1024 * 1024;
 const MAX_EXPANDED = 4 * 1024 * 1024;
-const PERMISSIONS = ["storage:own", "storage:large", "storage:shared", "notifications:own"];
+const PERMISSIONS = ["storage:own", "storage:large", "storage:shared", "notifications:own", "public:share"];
 const fail = () => new AppError(400, "addons.invalid_package");
 function slug(value) {
   return typeof value === "string" && /^[a-z][a-z0-9-]{2,49}$/.test(value);
@@ -46,7 +46,7 @@ function manifest(input) {
     !input.ui.endsWith(".js") ||
     !["user", "admin"].includes(input.access) ||
     !Array.isArray(input.permissions) ||
-    input.permissions.length > 4 ||
+    input.permissions.length > 5 ||
     input.permissions.some(value => !PERMISSIONS.includes(value)) ||
     (input.permissions.includes("storage:large") && !input.permissions.includes("storage:own")) ||
     new Set(input.permissions).size !== input.permissions.length
