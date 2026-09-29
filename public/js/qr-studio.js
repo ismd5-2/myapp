@@ -735,6 +735,16 @@
       return [tr("Hoạt động", "Active"), "badge-light-success"];
     }
 
+    async function downloadManagedQr(item, format = "png") {
+      clearNotice();
+      try {
+        const render = await api("/items/" + encodeURIComponent(item._id) + "/render");
+        await window.QrStudioRender.download(render, format, 1024);
+      } catch (error) {
+        show(error.message || tr("Không thể tải mã QR.", "Unable to download QR code."), true);
+      }
+    }
+
     async function refreshList() {
       const panel = panels.manage;
       if (!panel.dataset.built) {
@@ -804,11 +814,40 @@
           if (item.folder) cardBody.append(node("span", item.folder, "badge badge-light mb-3 align-self-start"));
           const url = location.origin + "/share/qr/" + item.publicId;
           const urlNode = node("div", url, "text-primary fs-8 text-break mb-4");
-          const actions = node("div", "", "d-flex flex-wrap gap-2 mt-auto");
-          actions.append(
-            button(tr("Sửa", "Edit"), "btn btn-sm btn-primary", () => editItem(item)),
-            button(tr("Phân tích", "Analytics"), "btn btn-sm btn-light-primary", () => openStats(item)),
-            button(item.active ? tr("Tắt", "Disable") : tr("Bật", "Enable"), "btn btn-sm btn-light", async () => {
+          const actions = node("div", "", "dropdown mt-auto");
+          const actionToggle = node(
+            "button",
+            tr("Thao tác", "Actions"),
+            "btn btn-sm btn-light-primary dropdown-toggle"
+          );
+          actionToggle.type = "button";
+          actionToggle.setAttribute("data-bs-toggle", "dropdown");
+          actionToggle.setAttribute("aria-expanded", "false");
+          actionToggle.dataset.qrActions = "1";
+
+          const menu = node("div", "", "dropdown-menu dropdown-menu-end shadow-sm");
+          const menuAction = (label, handler, classes = "") => {
+            const entry = button(label, "dropdown-item " + classes, handler);
+            entry.dataset.qrAction = "1";
+            return entry;
+          };
+          const divider = () => node("div", "", "dropdown-divider");
+
+          const openLink = node("a", tr("Mở liên kết QR", "Open QR link"), "dropdown-item");
+          openLink.href = url;
+          openLink.target = "_blank";
+          openLink.rel = "noopener";
+
+          menu.append(
+            menuAction(tr("Sửa", "Edit"), () => editItem(item)),
+            menuAction(tr("Phân tích", "Analytics"), () => openStats(item)),
+            openLink,
+            divider(),
+            menuAction(tr("Tải mã QR (PNG)", "Download QR (PNG)"), () => downloadManagedQr(item, "png")),
+            menuAction(tr("Tải mã QR (SVG)", "Download QR (SVG)"), () => downloadManagedQr(item, "svg")),
+            menuAction(tr("Tải mã QR (PDF)", "Download QR (PDF)"), () => downloadManagedQr(item, "pdf")),
+            divider(),
+            menuAction(item.active ? tr("Tắt QR", "Disable QR") : tr("Bật QR", "Enable QR"), async () => {
               try {
                 await api("/items/" + encodeURIComponent(item._id) + "/toggle", {
                   method: "POST",
@@ -819,7 +858,7 @@
                 show(error.message, true);
               }
             }),
-            button(tr("Sao chép", "Duplicate"), "btn btn-sm btn-light", async () => {
+            menuAction(tr("Nhân bản QR", "Duplicate QR"), async () => {
               try {
                 await api("/items/" + encodeURIComponent(item._id) + "/clone", { method: "POST", body: {} });
                 refreshList();
@@ -827,7 +866,7 @@
                 show(error.message, true);
               }
             }),
-            button(tr("Chuyển", "Transfer"), "btn btn-sm btn-light-warning", async () => {
+            menuAction(tr("Chuyển QR", "Transfer QR"), async () => {
               const target = prompt(tr("Nhập username hoặc email người nhận:", "Recipient username or email:"));
               if (!target) return;
               try {
@@ -841,7 +880,8 @@
                 show(error.message, true);
               }
             }),
-            button(tr("Xóa", "Delete"), "btn btn-sm btn-light-danger", async () => {
+            divider(),
+            menuAction(tr("Xóa QR", "Delete QR"), async () => {
               if (
                 !confirm(
                   tr("Xóa mã QR và toàn bộ file/thống kê của nó?", "Delete this QR with its files and analytics?")
@@ -854,8 +894,9 @@
               } catch (error) {
                 show(error.message, true);
               }
-            })
+            }, "text-danger")
           );
+          actions.append(actionToggle, menu);
           cardBody.append(heading, stats, urlNode, actions);
           card.append(cardBody);
           col.append(card);
