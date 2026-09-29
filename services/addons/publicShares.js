@@ -36,7 +36,8 @@ function cleanData(value) {
 }
 
 async function set(addon, owner, shareSlug, key, value) {
-  if (!slug(shareSlug) || typeof key !== "string" || !key || key.length > 100) throw new Error("INVALID_SHARE_SLUG");
+  if (!slug(shareSlug) || typeof key !== "string" || !key || key.length > 100)
+    throw new Error("INVALID_SHARE_SLUG");
   const id = `${addon}:${shareSlug}`;
   const current = await AddonPublicShare.findById(id).lean();
   if (current && (current.owner !== String(owner) || current.key !== key)) throw new Error("SHARE_SLUG_TAKEN");
@@ -51,7 +52,9 @@ async function set(addon, owner, shareSlug, key, value) {
   }
 
   try {
-    return (await AddonPublicShare.create({ _id: id, addon, slug: shareSlug, owner: String(owner), key, data })).toObject();
+    return (
+      await AddonPublicShare.create({ _id: id, addon, slug: shareSlug, owner: String(owner), key, data })
+    ).toObject();
   } catch (error) {
     if (error?.code === 11000) throw new Error("SHARE_SLUG_TAKEN");
     throw error;
