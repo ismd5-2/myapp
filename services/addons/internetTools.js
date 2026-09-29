@@ -150,7 +150,7 @@ async function boundedJson(url) {
       redirect: "error",
       headers: {
         accept: "application/json, application/rdap+json, application/dns-json",
-        "user-agent": "QuangIT-InternetTools/1.0"
+        "user-agent": "InternetTools/1.0"
       }
     });
     if (!response.ok) return null;
