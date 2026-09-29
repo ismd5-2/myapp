@@ -470,7 +470,7 @@
     "share_not_found": "Liên kết chia sẻ không tồn tại hoặc đã bị tắt.",
     "share_password_invalid": "Mật khẩu chia sẻ không đúng.",
     "share_password_required": "Liên kết này yêu cầu mật khẩu.",
-    "public_hint": "File được chia sẻ công khai bởi người dùng quangit.pro.",
+    "public_hint": "File được chia sẻ công khai qua liên kết.",
     "public_badge": "Chia sẻ file",
     "public_password": "Mật khẩu chia sẻ",
     "public_unlock": "Mở liên kết"
