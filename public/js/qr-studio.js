@@ -504,6 +504,7 @@
         const payload = {
           title: form.querySelector("[data-title]").value.trim(),
           folder: form.querySelector("[data-folder]").value.trim(),
+          customSlug: form.querySelector("[data-custom-slug]").value.trim(),
           type: selectedType,
           content: value,
           design: qrDesign,
@@ -539,6 +540,7 @@
       const panel = panels.create;
       panel.querySelector("[data-title]").value = item?.title || "";
       panel.querySelector("[data-folder]").value = item?.folder || "";
+      panel.querySelector("[data-custom-slug]").value = item?.customSlug || "";
       panel.querySelector("[data-active]").checked = item ? item.active !== false : true;
       panel.querySelector("[data-starts]").value = item?.startsAt ? String(item.startsAt).slice(0, 16) : "";
       panel.querySelector("[data-expires]").value = item?.expiresAt ? String(item.expiresAt).slice(0, 16) : "";
@@ -575,7 +577,17 @@
         '</label><input class="form-control form-control-sm" maxlength="160" data-title required></div>' +
         '<div class="col-md-6"><label class="form-label fw-semibold">' +
         tr("Thư mục", "Folder") +
-        '</label><input class="form-control form-control-sm" maxlength="120" data-folder></div></div><div data-content-fields></div></div></div>' +
+        '</label><input class="form-control form-control-sm" maxlength="120" data-folder></div>' +
+        '<div class="col-12"><label class="form-label fw-semibold">' +
+        tr("Custom URL", "Custom URL") +
+        '</label><div class="input-group input-group-sm"><span class="input-group-text">/share/qr/</span><input class="form-control" maxlength="64" autocomplete="off" placeholder="' +
+        tr("menu-quan-quang", "my-custom-qr") +
+        '" data-custom-slug></div><div class="form-text">' +
+        tr(
+          "Để trống để dùng link tự sinh. Có thể nhập chữ có dấu hoặc khoảng trắng, hệ thống sẽ tự chuẩn hóa.",
+          "Leave blank to use the generated link. Spaces and accented text are normalized automatically."
+        ) +
+        "</div></div></div><div data-content-fields></div></div></div>" +
         '<div class="card border"><div class="card-header"><h3 class="card-title">' +
         tr("3. Thiết kế & điều kiện hoạt động", "3. Design & activation rules") +
         '</h3></div><div class="card-body"><div class="row g-4">' +
@@ -812,7 +824,7 @@
             node("span", tr("Unique: ", "Unique: ") + (item.uniqueScanCount || 0), "fs-7 fw-semibold")
           );
           if (item.folder) cardBody.append(node("span", item.folder, "badge badge-light mb-3 align-self-start"));
-          const url = location.origin + "/share/qr/" + item.publicId;
+          const url = location.origin + "/share/qr/" + (item.customSlug || item.publicId);
           const urlNode = node("div", url, "text-primary fs-8 text-break mb-4");
           const actions = node("div", "", "dropdown mt-auto");
           const actionToggle = node(
