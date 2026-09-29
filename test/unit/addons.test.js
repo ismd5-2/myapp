@@ -33,6 +33,10 @@ test("example ZIP can be inspected without executing uploaded code", async () =>
   const shortener = await pkg.inspect(await require("../../services/addons/example")("url-shortener"));
   assert.equal(shortener.manifest.id, "url-shortener");
   assert.equal(shortener.manifest.version, "1.0.0");
+  const qrStudio = await pkg.inspect(await require("../../services/addons/example")("qr-studio"));
+  assert.equal(qrStudio.manifest.id, "qr-studio");
+  assert.equal(qrStudio.manifest.version, "1.0.0");
+  assert.equal(qrStudio.files.size, 3);
 });
 test("manifest rejects incompatible versions, undeclared capabilities and reserved keys", () => {
   for (const changes of [
