@@ -25,10 +25,7 @@ const schema = new mongoose.Schema(
   { timestamps: true, versionKey: false }
 );
 
-schema.index(
-  { customSlug: 1 },
-  { unique: true, partialFilterExpression: { customSlug: { $type: "string" } } }
-);
+schema.index({ customSlug: 1 }, { unique: true, partialFilterExpression: { customSlug: { $type: "string" } } });
 schema.index({ owner: 1, createdAt: -1 });
 schema.index({ owner: 1, folder: 1, updatedAt: -1 });
 
