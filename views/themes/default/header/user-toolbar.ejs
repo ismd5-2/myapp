@@ -21,6 +21,7 @@
     <div class="separator my-2"></div>
     <div class="menu-item px-5"><a href="/profile" class="menu-link px-5"><%=t("nav.profile")%></a></div>
     <% if (systemData.dataUser.role === "admin") { %><div class="menu-item px-5"><a href="/admin" class="menu-link px-5"><%=t("nav.admin")%></a></div><% } %>
+    <div class="menu-item px-5"><a href="/addons" class="menu-link px-5"><%=t("addons.catalog")%></a></div>
     <div class="separator my-2"></div>
     <div class="menu-item px-5"><a href="#" data-app-logout class="menu-link px-5 disable-smooth"><%=t("logout")%></a></div>
   </div>
@@ -28,3 +29,4 @@
 <div class="app-navbar-item d-lg-none ms-2 me-n2">
   <div class="btn btn-flex btn-icon btn-active-color-primary w-30px h-30px" id="kt_app_header_menu_toggle"><i class="ki-duotone ki-element-4 fs-1"></i></div>
 </div>
+

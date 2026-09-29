@@ -27,7 +27,10 @@
     "nodemailer": "^10.0.12",
     "prettier": "^3.9.9",
     "qrcode": "^1.5.4",
+    "semver": "^7.8.5",
     "socket.io": "^4.8.1",
-    "web-push": "^3.6.7"
+    "web-push": "^3.6.7",
+    "yauzl": "^3.4.0",
+    "yazl": "^3.3.1"
   }
 }

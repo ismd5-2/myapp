@@ -227,7 +227,8 @@
     "custom_code_too_large": "Custom code vượt quá 256 KB.",
     "custom_code_invalid": "Custom code có lỗi cú pháp và không thể định dạng.",
     "analytics": "Thống kê",
-    "notifications": "Thông báo"
+    "notifications": "Thông báo",
+    "addons": "Addon"
   },
   "email_messages": {
     "verify_subject": "Xác minh email {{appName}}",
@@ -400,5 +401,21 @@
   },
   "pwa": {
     "install": "Cài ứng dụng"
+  },
+  "addons": {
+    "catalog": "Addon của tôi",
+    "invalid_package": "Gói addon không hợp lệ hoặc không tương thích.",
+    "invalid_settings": "Cấu hình addon không hợp lệ.",
+    "invalid_id": "Mã addon không hợp lệ.",
+    "busy": "Addon đang xử lý yêu cầu khác. Vui lòng thử lại.",
+    "timeout": "Addon vượt quá thời gian xử lý.",
+    "not_found": "Addon không tồn tại, đang tắt hoặc bạn không có quyền truy cập.",
+    "backup_too_large": "Dữ liệu addon vượt giới hạn sao lưu tự động. Cần sao lưu vận hành trước.",
+    "trust_required": "Bạn cần xem trước và xác nhận tin cậy đúng gói addon này.",
+    "newer_required": "Cập nhật cần phiên bản mới hơn. Dùng Quay lại bản trước để hạ phiên bản.",
+    "no_previous": "Chưa có phiên bản trước để quay lại.",
+    "confirm_required": "Nhập đúng mã addon để xác nhận gỡ.",
+    "disable_first": "Hãy tắt addon trước khi gỡ.",
+    "execution_failed": "Addon gặp lỗi. Quản trị viên có thể xem chi tiết trong Nhật ký hệ thống."
   }
 }

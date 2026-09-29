@@ -1,5 +1,14 @@
 # Changelog
 
+## Addon manager — 2026-09-29
+
+- Admin ZIP inspection/install, activation, typed settings, version updates, code/settings rollback and explicit uninstall/data retention.
+- Authenticated addon catalog and page integration; personal-notes example downloadable from Admin.
+- Validated ZIP paths/size, declared host capabilities, per-user storage, bounded worker execution and lifecycle leases.
+- Persist packages/snapshots in a dedicated Docker volume; audit lifecycle changes and log runtime failures.
+- Add unit and Mongo lifecycle/security regressions. See docs/ADDONS.md for the trusted-code boundary and SDK limits.
+
+
 ## 1.2.3 - Remaining review findings
 
 - Prevent TOTP replay with an atomic per-user counter update; compare recovery hashes in constant time.

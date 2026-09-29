@@ -16,6 +16,11 @@ module.exports = app => {
   // API
   // ================================
 
+  const addons = require("./addons");
+  app.use("/api/admin/addons", addons.administration);
+  app.use("/api/addons", addons.api);
+  app.use("/addons", addons.pages);
+
   app.use("/api/auth", authRoutes);
 
   app.use("/api/admin", adminRoutes);

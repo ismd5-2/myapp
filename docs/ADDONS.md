@@ -1,0 +1,81 @@
+# Bộ quản lý addon — API v1
+
+## Sử dụng
+
+1. Mở **Admin → Addon**. Tải gói mẫu **Ghi chú cá nhân** hoặc chọn ZIP tự phát triển (tối đa 2 MiB).
+2. Xem tên, phiên bản, quyền và SHA-256; xác nhận tin cậy tác giả rồi cài. Kiểm tra ZIP không thực thi mã; bước cài/bật mới chạy kiểm tra module.
+3. Addon mới mặc định **tắt**. Chỉnh cấu hình và bật, sau đó mở từ menu tài khoản → **Addon của tôi**.
+4. ZIP phiên bản cao hơn cập nhật addon cùng ID. Hệ thống lưu snapshot dữ liệu/cấu hình và giữ trạng thái bật/tắt hiện tại. Nếu kiểm tra module thất bại, phiên bản đang dùng không thay đổi.
+5. **Quay lại bản trước** khôi phục mã/cấu hình, không ghi đè dữ liệu hiện tại. Trước khi quay lại cũng tạo snapshot. Giữ tối đa 5 mục lịch sử trên Dashboard.
+6. Tắt trước khi gỡ. Gỡ mặc định giữ dữ liệu để cài lại; muốn xóa phải tick xóa dữ liệu và nhập chính xác ID. Bản sao lưu được tạo trước khi xóa và có liên kết tải trong kết quả.
+
+## Cấu trúc ZIP
+
+Các file nằm ngay gốc ZIP, không bọc trong một thư mục khác:
+
+```
+addon.json
+server.js
+ui.js
+```
+
+Ví dụ đầy đủ nằm ở `examples/addons/personal-notes/`. Nút tải mẫu dựng ZIP trực tiếp từ các file đã commit. Không cài npm package hay chạy install script từ ZIP. Module có thể dùng module Node và thư viện lõi đã có; các thay đổi dependency phải qua quy trình review/deploy của app.
+
+`addon.json`:
+
+```json
+{
+  "apiVersion": 1,
+  "id": "personal-notes",
+  "name": "Ghi chú cá nhân",
+  "version": "1.0.0",
+  "core": ">=1.2.3 <2.0.0",
+  "description": "Ghi chú riêng của từng tài khoản",
+  "entry": "server.js",
+  "ui": "ui.js",
+  "access": "user",
+  "permissions": ["storage:own"],
+  "settings": [{"key":"heading","label":"Tiêu đề","type":"string","default":"Ghi chú của tôi"}]
+}
+```
+
+- ID: chữ thường/số/gạch ngang, 3–50 ký tự, bắt đầu bằng chữ; dùng như namespace dữ liệu và đường dẫn.
+- `version`: semver; cập nhật phải lớn hơn phiên bản đang cài. `core`: semver range tương thích phiên bản app.
+- `access`: `user` (mọi tài khoản đang đăng nhập) hoặc `admin`.
+- Settings: tối đa 20 trường string/number/boolean. Không dùng để lưu bí mật: hiện cấu hình không có loại secret được mã hóa.
+- ZIP từ chối path traversal, symlink, file trùng không phân biệt hoa thường, file ngoài đuôi cho phép, hơn 100 entry, hơn 1 MiB/file hoặc tổng giải nén hơn 4 MiB.
+
+## Backend SDK
+
+Module CommonJS export `handle(request, api)`. Host cung cấp `request.body`, `request.settings`, `request.lang`, `request.user = {id, role}`; không chuyển cookie/JWT. Trả dữ liệu JSON, tối đa 128 KiB. API gọi qua `POST /api/addons/:id/run`, luôn có auth, CSRF và rate limit.
+
+| Quyền | SDK | Ràng buộc của host |
+| --- | --- | --- |
+| `storage:own` | `api.data.get/set/remove/list` | Owner lấy từ phiên đăng nhập, không từ body; 100 key/64 KiB mỗi owner |
+| `storage:shared` | `api.shared.get/set` | Chỉ tài khoản admin được gọi |
+| `notifications:own` | `api.notify(title, message)` | Chỉ gửi tới tài khoản hiện tại; dùng hệ thống thông báo có sẵn |
+| Không cần quyền | `api.log(message)` | Log có addon ID, độ dài giới hạn |
+
+Mỗi lần chạy có worker riêng, tối đa 5 giây, heap giới hạn, 30 host calls; giới hạn số worker đồng thời. Lỗi ghi vào Nhật ký hệ thống với `addon` và `version`. Các thay đổi vòng đời ghi Audit Log. Storage dùng revision CAS tránh ghi đè đồng thời. Lease trong Mongo chặn hai thao tác cùng addon đồng thời; client có thể thử lại khi nhận 409/429.
+
+## Frontend SDK
+
+Trang `/addons/:id` dùng shell Metronic. Host chứa `[data-addon-page="ID"]` và `[data-addon-mount]`; file `ui.js` được tải qua route kiểm tra quyền/bật-tắt. Dùng `App.request` để giữ auth/CSRF, `textContent` khi hiện dữ liệu và `btn btn-sm` cho nút. Khởi tạo idempotent và dọn listener/timer khi rời trang; mẫu không tạo timer toàn cục.
+
+## Ranh giới tin cậy
+
+Đây là addon **mã tin cậy**, không phải kho cho phép chạy ZIP bất kỳ từ Internet. Node worker giới hạn lỗi/thời gian nhưng không cách ly quyền filesystem, network hay environment. JavaScript UI chạy cùng origin với app. Quyền SDK chỉ ràng buộc các thao tác qua SDK, không ngăn mã Node tự gọi tài nguyên khác. Chỉ admin cài/bật/cập nhật; phải review tác giả/mã trước khi xác nhận. Không có hệ thống chữ ký nhà phát hành hay marketplace trong API v1.
+
+API v1 cung cấp trang, API, cấu hình, dữ liệu và thông báo. Chưa có API đăng ký cron, hook sự kiện toàn hệ thống hay migration tùy ý. Khi cần thêm phải mở rộng SDK và review quyền, không cho addon sửa router lõi.
+
+## Lưu trữ và phục hồi
+
+Docker volume `addons_data` được mount tại `/app/addon-data`. Package nằm trong `packages/ID/SHA256/` bất biến; snapshot nằm trong `backups/`. Mongo lưu các collection Addon, AddonData, AddonLock. Không đưa thư mục này vào image hoặc Git. Có thể đặt `ADDON_ROOT` khi test/chạy ngoài Docker.
+
+Snapshot JSON có metadata/settings và dữ liệu của riêng addon, không gồm dữ liệu module khác. Mỗi snapshot giới hạn 1.000 owner và 16 MiB; nếu vượt giới hạn thì thao tác cập nhật/gỡ bị chặn trước khi thay đổi dữ liệu. Mã các revision được giữ trên volume, kể cả sau gỡ, để phục hồi cùng snapshot. Cần sao lưu cả Mongo và volume này; snapshot không chứa bytecode/file gốc, nên không thay cho volume backup. Không tự dọn snapshot trong API v1. Nếu quản trị viên dọn thủ công, phải giữ package đang chạy, 5 revision trong lịch sử và các revision còn tham chiếu bởi snapshot cần phục hồi.
+
+Rollback trên UI chỉ khôi phục code/settings. Khôi phục dữ liệu từ snapshot cần quy trình vận hành riêng, tránh ghi đè dữ liệu mới một cách ngầm định.
+
+## Kiểm thử
+
+`test/unit/addons.test.js`: ZIP, manifest, quyền SDK, worker lỗi/timeout. `test/helpers/addons-regressions.js`: được gọi trong Mongo test dùng một lần `app_ci`, kiểm tra cài → bật → cấu hình → dữ liệu riêng → nâng cấp/snapshot → rollback → tắt/gỡ/giữ hoặc xóa dữ liệu → cài lại, auth/CSRF và khóa cạnh tranh. Không gửi thông báo/email thật trong các test này.
