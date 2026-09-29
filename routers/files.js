@@ -141,13 +141,9 @@ async function sendSharedFile(req, res, password, requireUnprotected = false) {
   return res.attachment(item.name).type("application/octet-stream").send(Buffer.from(item.data));
 }
 
-publicPages.get("/:slug/download/:fileId", async (req, res) =>
-  sendSharedFile(req, res, "", true)
-);
+publicPages.get("/:slug/download/:fileId", async (req, res) => sendSharedFile(req, res, "", true));
 
-publicPages.post("/:slug/download/:fileId", async (req, res) =>
-  sendSharedFile(req, res, req.body?.password || "")
-);
+publicPages.post("/:slug/download/:fileId", async (req, res) => sendSharedFile(req, res, req.body?.password || ""));
 
 module.exports = router;
 module.exports.publicPages = publicPages;
