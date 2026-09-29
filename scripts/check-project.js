@@ -75,3 +75,14 @@ for (const file of [
   if (!fs.existsSync(path.join(root, file))) fail(`Missing legacy UI asset: ${file}`);
   else ok(`Legacy UI asset present: ${file}`);
 }
+
+
+// Temporary formatter probe for public share clients. Removed after CI output is read.
+const { execFileSync } = require("child_process");
+for (const target of ["public/js/public-note-share.js", "public/js/public-url-share.js"]) {
+  const formatted = execFileSync(path.join(root, "node_modules", ".bin", "prettier"), [target], {
+    cwd: root,
+    encoding: "utf8"
+  });
+  process.stdout.write("\nFORMAT_START:" + target + "\n" + formatted + "FORMAT_END:" + target + "\n");
+}
