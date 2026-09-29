@@ -29,7 +29,7 @@ test("example ZIP can be inspected without executing uploaded code", async () =>
     "server.js": "throw new Error('must not execute')",
     "ui.js": ""
   });
-  assert.equal((await pkg.inspect(archive)).manifest.version, "1.0.0");
+  assert.equal((await pkg.inspect(archive)).manifest.version, "2.0.0");
 });
 test("manifest rejects incompatible versions, undeclared capabilities and reserved keys", () => {
   for (const changes of [
@@ -38,12 +38,14 @@ test("manifest rejects incompatible versions, undeclared capabilities and reserv
     { apiVersion: 2 },
     { entry: "../server.js" },
     { permissions: ["database:all"] },
+    { permissions: ["storage:large"] },
     { settings: [{ key: "constructor", type: "string", label: "Bad", default: "" }] }
   ])
     assert.throws(() => pkg.manifest({ ...manifest, ...changes }));
   assert.throws(() => pkg.settings(manifest, { extra: true }));
   assert.throws(() => pkg.settings(manifest, { heading: {} }));
   assert.deepEqual(pkg.settings(manifest), { heading: "Ghi chú của tôi" });
+  assert.ok(pkg.manifest(manifest).permissions.includes("storage:large"));
 });
 test("ZIP rejects case collisions, oversized contents, invalid bytes and missing entrypoints", async () => {
   await assert.rejects(pkg.inspect(Buffer.from("not a ZIP")));

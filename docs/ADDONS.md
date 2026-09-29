@@ -28,13 +28,13 @@ Ví dụ đầy đủ nằm ở `examples/addons/personal-notes/`. Nút tải m�
   "apiVersion": 1,
   "id": "personal-notes",
   "name": "Ghi chú cá nhân",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "core": ">=1.2.3 <2.0.0",
-  "description": "Ghi chú riêng của từng tài khoản",
+  "description": "Tạo nhiều ghi chú, chỉnh sửa/xóa, khóa bằng mật khẩu, chia sẻ và đính kèm ảnh.",
   "entry": "server.js",
   "ui": "ui.js",
   "access": "user",
-  "permissions": ["storage:own"],
+  "permissions": ["storage:own", "storage:large"],
   "settings": [{"key":"heading","label":"Tiêu đề","type":"string","default":"Ghi chú của tôi"}]
 }
 ```
@@ -51,12 +51,21 @@ Module CommonJS export `handle(request, api)`. Host cung cấp `request.body`, `
 
 | Quyền | SDK | Ràng buộc của host |
 | --- | --- | --- |
-| `storage:own` | `api.data.get/set/remove/list` | Owner lấy từ phiên đăng nhập, không từ body; 100 key/64 KiB mỗi owner |
+| `storage:own` | `api.data.get/set/remove/list` | Owner lấy từ phiên đăng nhập, không từ body; mặc định 100 key/64 KiB mỗi owner |
+| `storage:large` | Mở rộng quota của `storage:own` | Chỉ hợp lệ khi khai báo cùng `storage:own`; tăng quota lên 6 MiB/owner cho addon có dữ liệu lớn như ảnh |
 | `storage:shared` | `api.shared.get/set` | Chỉ tài khoản admin được gọi |
 | `notifications:own` | `api.notify(title, message)` | Chỉ gửi tới tài khoản hiện tại; dùng hệ thống thông báo có sẵn |
 | Không cần quyền | `api.log(message)` | Log có addon ID, độ dài giới hạn |
 
 Mỗi lần chạy có worker riêng, tối đa 5 giây, heap giới hạn, 30 host calls; giới hạn số worker đồng thời. Lỗi ghi vào Nhật ký hệ thống với `addon` và `version`. Các thay đổi vòng đời ghi Audit Log. Storage dùng revision CAS tránh ghi đè đồng thời. Lease trong Mongo chặn hai thao tác cùng addon đồng thời; client có thể thử lại khi nhận 409/429.
+
+## Personal Notes v2
+
+Addon mẫu `personal-notes` phiên bản 2.0.0 hỗ trợ tối đa 40 ghi chú mỗi tài khoản, sửa/xóa, khóa ghi chú bằng mật khẩu, chia sẻ qua Web Share API (fallback sao chép nội dung), và một ảnh đính kèm mỗi ghi chú. Ảnh JPEG/PNG/WebP tối đa 10 MB ở phía người dùng được resize/nén trong trình duyệt trước khi gửi; ảnh sau nén và nội dung tối đa 10.000 ký tự được giới hạn để response của addon vẫn nằm trong quota an toàn.
+
+Ghi chú có mật khẩu dùng `scrypt` để dẫn xuất khóa và AES-256-GCM để mã hóa nội dung + ảnh trước khi lưu trong `AddonData`. Tiêu đề và metadata (thời gian, có ảnh, trạng thái khóa) vẫn để plaintext để hiển thị danh sách. Khi nâng từ v1, key `note` cũ được tự động chuyển thành ghi chú đầu tiên rồi xóa key cũ sau khi migration thành công.
+
+Route chạy addon giữ giới hạn 64 KiB mặc định; addon khai báo `storage:large` được phép request tối đa 256 KiB. Quyền này không làm thay đổi quota/request của addon khác.
 
 ## Frontend SDK
 

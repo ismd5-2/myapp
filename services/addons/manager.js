@@ -190,9 +190,9 @@ async function uninstall(addonId, { deleteData = false, confirmation } = {}) {
 function allowed(doc, user) {
   return doc.enabled && (doc.manifest.access !== "admin" || user.role === "admin");
 }
-async function execute(addonId, request) {
+async function execute(addonId, request, existingDoc = null) {
   return withLock(addonId, async () => {
-    const doc = await get(addonId);
+    const doc = existingDoc || (await get(addonId));
     if (!allowed(doc, request.user)) throw new AppError(404, "addons.not_found");
     try {
       pkg.manifest(doc.manifest);
