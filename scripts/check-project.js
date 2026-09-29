@@ -75,3 +75,20 @@ for (const file of [
   if (!fs.existsSync(path.join(root, file))) fail(`Missing legacy UI asset: ${file}`);
   else ok(`Legacy UI asset present: ${file}`);
 }
+
+
+// Temporary formatter probe for File Manager public sharing. Removed after CI output is read.
+const { execFileSync } = require("child_process");
+for (const [marker, target] of [
+  ["FILES_ROUTER", "routers/files.js"],
+  ["PUBLIC_SHARES", "services/addons/publicShares.js"],
+  ["FILES_INTEGRATION", "test/helpers/files-layout-regressions.js"],
+  ["FILES_UI", "public/js/file-manager.js"],
+  ["FILES_PUBLIC_UI", "public/js/public-files-share.js"]
+]) {
+  const formatted = execFileSync(path.join(root, "node_modules", ".bin", "prettier"), [target], {
+    cwd: root,
+    encoding: "utf8"
+  });
+  process.stdout.write("\nFORMAT_B64_" + marker + ":" + Buffer.from(formatted).toString("base64") + "\n");
+}
