@@ -38,7 +38,7 @@ test("user addon preferences are separate from system-wide addon state", () => {
 
   assert.match(model, /userAddonSchema\.index\(\{ user: 1, addon: 1 \}, \{ unique: true \}\)/);
   assert.match(router, /userEnabled/);
-  assert.match(router, /router|api\.post\("\/:id\/enabled"/);
+  assert.match(router, /api\.post\("\/:id\/enabled"/);
   assert.match(router, /lastOpenedAt/);
   assert.match(manager, /UserAddon\.deleteMany/);
   assert.match(manage, /form-check form-switch form-check-custom form-check-solid/);
