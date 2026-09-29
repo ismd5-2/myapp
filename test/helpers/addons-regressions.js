@@ -7,6 +7,7 @@ const { ZipFile } = require("yazl");
 const manager = require("../../services/addons/manager");
 const Addon = require("../../models/Addon");
 const AddonData = require("../../models/AddonData");
+const UserAddon = require("../../models/UserAddon");
 const pkg = require("../../services/addons/package");
 async function updatedZip(parsed, version) {
   const zip = new ZipFile();
@@ -26,7 +27,7 @@ module.exports = async ({ base, authorized, actor }) => {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), "addon-lifecycle-"));
   process.env.ADDON_ROOT = temp;
   try {
-    await Promise.all([Addon.init(), AddonData.init(), require("../../models/AddonLock").init()]);
+    await Promise.all([Addon.init(), AddonData.init(), UserAddon.init(), require("../../models/AddonLock").init()]);
     const sample = await require("../../services/addons/example")();
     const parsed = await pkg.inspect(sample);
     const archive = sample.toString("base64");
@@ -75,9 +76,44 @@ module.exports = async ({ base, authorized, actor }) => {
       body: JSON.stringify({ enabled: false })
     });
     assert.equal(csrf.status, 403);
+    const initialCatalog = await fetch(base + "/api/addons", { headers: authorized });
+    const initialCatalogData = (await initialCatalog.json()).data;
+    assert.equal(initialCatalogData.find(item => item.id === "personal-notes").userEnabled, false);
+
+    const managePage = await fetch(base + "/addons/manage", { headers: authorized });
+    assert.equal(managePage.status, 200);
+    assert.match(await managePage.text(), /data-addon-manage/);
+
     const page = await fetch(base + "/addons/personal-notes", { headers: authorized });
     assert.equal(page.status, 200);
     assert.match(await page.text(), /data-addon-page="personal-notes"/);
+
+    const openedPreference = await UserAddon.findOne({ user: actor, addon: "personal-notes" }).lean();
+    assert.equal(openedPreference.enabled, true);
+
+    const openedCatalog = await fetch(base + "/api/addons", { headers: authorized });
+    const openedCatalogData = (await openedCatalog.json()).data;
+    assert.equal(openedCatalogData.find(item => item.id === "personal-notes").userEnabled, true);
+
+    const noCsrfPreference = await fetch(base + "/api/addons/personal-notes/enabled", {
+      method: "POST",
+      headers: { cookie: authorized.cookie, "content-type": "application/json" },
+      body: JSON.stringify({ enabled: false })
+    });
+    assert.equal(noCsrfPreference.status, 403);
+
+    const disabledPreference = await fetch(base + "/api/addons/personal-notes/enabled", {
+      method: "POST",
+      headers: authorized,
+      body: JSON.stringify({ enabled: false })
+    });
+    assert.equal(disabledPreference.status, 200);
+    assert.equal((await disabledPreference.json()).data.enabled, false);
+    assert.equal((await UserAddon.findOne({ user: actor, addon: "personal-notes" }).lean()).enabled, false);
+
+    const reopenedPage = await fetch(base + "/addons/personal-notes", { headers: authorized });
+    assert.equal(reopenedPage.status, 200);
+    assert.equal((await UserAddon.findOne({ user: actor, addon: "personal-notes" }).lean()).enabled, true);
     await assert.rejects(
       manager.uninstall("personal-notes", { confirmation: "personal-notes" }),
       error => error.statusCode === 409
@@ -86,6 +122,7 @@ module.exports = async ({ base, authorized, actor }) => {
     await assert.rejects(manager.asset("personal-notes", { role: "user" }), error => error.statusCode === 404);
     const removed = await manager.uninstall("personal-notes", { confirmation: "personal-notes" });
     assert.equal(removed.dataRetained, true);
+    assert.equal(await UserAddon.countDocuments({ addon: "personal-notes" }), 0);
     await manager.install(item, actor);
     await manager.enabled("personal-notes", true);
     assert.equal(

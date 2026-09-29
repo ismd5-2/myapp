@@ -6,6 +6,7 @@ const semver = require("semver");
 const Addon = require("../../models/Addon");
 const AddonData = require("../../models/AddonData");
 const AddonLock = require("../../models/AddonLock");
+const UserAddon = require("../../models/UserAddon");
 const pkg = require("./package");
 const runtime = require("./runtime");
 const AppError = require("../appError");
@@ -181,7 +182,7 @@ async function uninstall(addonId, { deleteData = false, confirmation } = {}) {
     if (doc.enabled) throw new AppError(409, "addons.disable_first");
     const lastBackup = await backup(doc);
     if (deleteData) await AddonData.deleteMany({ addon: addonId });
-    await Addon.deleteOne({ _id: addonId });
+    await Promise.all([Addon.deleteOne({ _id: addonId }), UserAddon.deleteMany({ addon: addonId })]);
     // Revisions remain next to backups so rollback/recovery has the matching original code.
     return { deleted: true, dataRetained: !deleteData, backup: lastBackup };
   });

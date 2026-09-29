@@ -405,7 +405,10 @@
     "install": "Install app"
   },
   "addons": {
-    "catalog": "My addons",
+    "catalog": "Utilities",
+    "all": "All utilities",
+    "manage": "Manage utilities",
+    "manage_description": "Show or hide utilities in your account quick-access menu.",
     "invalid_package": "Invalid or incompatible addon package.",
     "invalid_settings": "Invalid addon settings.",
     "invalid_id": "Invalid addon ID.",

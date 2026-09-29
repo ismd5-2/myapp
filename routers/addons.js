@@ -5,6 +5,7 @@ const admin = require("../middleware/admin");
 const pageAuth = require("../middleware/pageAuth");
 const rateLimit = require("../middleware/rateLimit");
 const Addon = require("../models/Addon");
+const UserAddon = require("../models/UserAddon");
 const manager = require("../services/addons/manager");
 const audit = require("../services/audit");
 const AppError = require("../services/appError");
@@ -62,17 +63,48 @@ const api = express.Router();
 api.use(noStore);
 api.use(auth, rateLimit({ windowMs: 60000, max: 60, scope: "addon-api" }));
 api.get("/", async (req, res) => {
-  const items = await Addon.find({ enabled: true }).lean();
+  const items = (await Addon.find({ enabled: true }).lean()).filter(doc => manager.allowed(doc, req.user));
+  const ids = items.map(doc => doc._id);
+  const preferences = ids.length
+    ? await UserAddon.find({ user: req.user._id, addon: { $in: ids } })
+        .select("addon enabled lastOpenedAt")
+        .lean()
+    : [];
+  const preferenceByAddon = new Map(preferences.map(item => [item.addon, item]));
+
   return res.apiSuccess(
-    items
-      .filter(doc => manager.allowed(doc, req.user))
-      .map(doc => ({
-        id: doc._id,
-        name: doc.manifest.name,
-        description: doc.manifest.description,
-        version: doc.manifest.version
-      }))
+    items.map(doc => ({
+      id: doc._id,
+      name: doc.manifest.name,
+      description: doc.manifest.description,
+      version: doc.manifest.version,
+      userEnabled: preferenceByAddon.get(doc._id)?.enabled === true,
+      lastOpenedAt: preferenceByAddon.get(doc._id)?.lastOpenedAt || null
+    }))
   );
+});
+
+api.post("/:id/enabled", async (req, res) => {
+  if (typeof req.body?.enabled !== "boolean") throw new AppError(400, "errors.validation");
+
+  const doc = await manager.get(req.params.id);
+  if (!manager.allowed(doc, req.user)) throw new AppError(404, "addons.not_found");
+
+  const enabled = req.body.enabled === true;
+  const update = { enabled };
+  if (enabled) update.lastOpenedAt = new Date();
+
+  const preference = await UserAddon.findOneAndUpdate(
+    { user: req.user._id, addon: doc._id },
+    { $set: update },
+    { upsert: true, new: true, setDefaultsOnInsert: true }
+  ).lean();
+
+  return res.apiSuccess({
+    id: doc._id,
+    enabled: preference.enabled === true,
+    lastOpenedAt: preference.lastOpenedAt || null
+  });
 });
 api.get("/:id/ui.js", async (req, res) =>
   res
@@ -94,11 +126,25 @@ api.post("/:id/run", async (req, res) => {
 });
 const pages = express.Router();
 pages.use(noStore, pageAuth);
-pages.get("/", view.page("addons/catalog", "Addon"));
+pages.get(
+  "/",
+  view.page("addons/catalog", req => req.t("addons.catalog"))
+);
+pages.get(
+  "/manage",
+  view.page("addons/manage", req => req.t("addons.manage"))
+);
 pages.get("/:id", async (req, res, next) => {
   try {
     const doc = await manager.get(req.params.id);
     if (!manager.allowed(doc, req.user)) throw new AppError(404, "addons.not_found");
+
+    await UserAddon.findOneAndUpdate(
+      { user: req.user._id, addon: doc._id },
+      { $set: { enabled: true, lastOpenedAt: new Date() } },
+      { upsert: true, setDefaultsOnInsert: true }
+    );
+
     return view.page("addons/page", doc.manifest.name, {
       addon: { id: doc._id, name: doc.manifest.name, description: doc.manifest.description }
     })(req, res, next);
