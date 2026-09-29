@@ -1,4 +1,4 @@
-/** Personal Notes v2.1: multi-note storage, encrypted private notes and public read-only links. */
+/** Personal Notes v2.2: encrypted notes, ten images and configurable public sharing. */
 const crypto = require("node:crypto");
 
 const INDEX_KEY = "index";
@@ -106,6 +106,8 @@ function cleanIndex(value) {
       hasImage: item.hasImage === true || Number(item.imageCount || 0) > 0,
       imageCount: Math.min(MAX_IMAGES, Math.max(0, Number(item.imageCount || (item.hasImage ? 1 : 0)) || 0)),
       shareSlug: typeof item.shareSlug === "string" && /^[a-z0-9][a-z0-9-]{2,63}$/.test(item.shareSlug) ? item.shareSlug : "",
+      shareProtected: item.shareProtected === true,
+      shareAllowEdit: item.shareAllowEdit === true,
       createdAt: typeof item.createdAt === "string" ? item.createdAt : now(),
       updatedAt: typeof item.updatedAt === "string" ? item.updatedAt : now()
     }))
@@ -116,7 +118,6 @@ async function loadIndex(api, heading) {
   const stored = await api.data.get(INDEX_KEY);
   if (Array.isArray(stored)) return cleanIndex(stored);
 
-  // Migrate the v1 single-note key without dropping the user's existing text.
   const legacy = await api.data.get("note");
   if (typeof legacy === "string" && legacy.length) {
     const id = crypto.randomUUID().replace(/-/g, "");
@@ -129,14 +130,15 @@ async function loadIndex(api, heading) {
       body: legacy.slice(0, MAX_BODY),
       images: [],
       shareSlug: "",
+      shareProtected: false,
+      shareAllowEdit: false,
       createdAt: timestamp,
       updatedAt: timestamp
     };
-    const index = [meta(record)];
     await api.data.set(noteKey(id), record);
-    await api.data.set(INDEX_KEY, index);
+    await api.data.set(INDEX_KEY, [meta(record)]);
     await api.data.remove("note");
-    return index;
+    return [meta(record)];
   }
 
   await api.data.set(INDEX_KEY, []);
@@ -150,18 +152,9 @@ async function getRecord(api, id) {
 }
 
 function payload(record, pass) {
-  if (!record.locked) {
-    return {
-      text: String(record.body || ""),
-      images: normalizeImages(record)
-    };
-  }
-
+  if (!record.locked) return { text: String(record.body || ""), images: normalizeImages(record) };
   const value = decrypt(record.secret || {}, pass);
-  return {
-    text: String(value.body || ""),
-    images: normalizeImages(value)
-  };
+  return { text: String(value.body || ""), images: normalizeImages(value) };
 }
 
 function meta(record) {
@@ -175,6 +168,8 @@ function meta(record) {
     hasImage: count > 0,
     imageCount: count,
     shareSlug: typeof record.shareSlug === "string" ? record.shareSlug : "",
+    shareProtected: record.shareProtected === true,
+    shareAllowEdit: record.shareAllowEdit === true,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt
   };
@@ -182,6 +177,7 @@ function meta(record) {
 
 function publicSnapshot(record, notePayload) {
   return {
+    kind: "note",
     title: record.title,
     text: notePayload.text,
     images: notePayload.images,
@@ -194,6 +190,14 @@ async function persistIndex(api, index, record) {
     .slice(0, MAX_NOTES)
     .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
   await api.data.set(INDEX_KEY, next);
+}
+
+async function syncShare(api, record, notePayload) {
+  if (!record.shareSlug) return;
+  await api.publicShare.set(record.shareSlug, record.id, publicSnapshot(record, notePayload), {
+    passwordMode: "keep",
+    allowEdit: record.shareAllowEdit === true
+  });
 }
 
 async function save(request, api) {
@@ -226,6 +230,8 @@ async function save(request, api) {
     id,
     title,
     shareSlug: typeof existing?.shareSlug === "string" ? existing.shareSlug : "",
+    shareProtected: existing?.shareProtected === true,
+    shareAllowEdit: existing?.shareAllowEdit === true,
     createdAt,
     updatedAt: timestamp
   };
@@ -235,6 +241,7 @@ async function save(request, api) {
     record = {
       ...base,
       locked: true,
+      shareAllowEdit: false,
       hasImage: noteImages.length > 0,
       imageCount: noteImages.length,
       secret: encrypt({ body: noteBody, images: noteImages }, newPassword)
@@ -243,6 +250,7 @@ async function save(request, api) {
     record = {
       ...base,
       locked: true,
+      shareAllowEdit: false,
       hasImage: noteImages.length > 0,
       imageCount: noteImages.length,
       secret: encrypt({ body: noteBody, images: noteImages }, currentPassword)
@@ -253,11 +261,7 @@ async function save(request, api) {
 
   await api.data.set(noteKey(id), record);
   await persistIndex(api, index, record);
-
-  if (record.shareSlug) {
-    await api.publicShare.set(record.shareSlug, record.id, publicSnapshot(record, { text: noteBody, images: noteImages }));
-  }
-
+  await syncShare(api, record, { text: noteBody, images: noteImages });
   return meta(record);
 }
 
@@ -267,16 +271,34 @@ async function share(request, api) {
   const notePayload = payload(record, request.body.password);
   const nextSlug = shareSlug(request.body.slug);
   const previousSlug = typeof record.shareSlug === "string" ? record.shareSlug : "";
+  const allowEdit = request.body.allowEdit === true;
 
-  await api.publicShare.set(nextSlug, record.id, publicSnapshot(record, notePayload));
+  if (record.locked && allowEdit) throw new Error("SHARE_EDIT_LOCKED_NOTE");
+
+  const passwordMode = ["keep", "set", "remove"].includes(request.body.sharePasswordMode)
+    ? request.body.sharePasswordMode
+    : "keep";
+  await api.publicShare.set(nextSlug, record.id, publicSnapshot(record, notePayload), {
+    passwordMode,
+    password: request.body.sharePassword,
+    allowEdit
+  });
   if (previousSlug && previousSlug !== nextSlug) await api.publicShare.remove(previousSlug, record.id);
 
   record.shareSlug = nextSlug;
+  record.shareProtected = passwordMode === "set" ? true : passwordMode === "remove" ? false : record.shareProtected === true;
+  record.shareAllowEdit = allowEdit;
   record.updatedAt = now();
   await api.data.set(noteKey(id), record);
   const index = await loadIndex(api, request.settings.heading);
   await persistIndex(api, index, record);
-  return { id, slug: nextSlug, shared: true };
+  return {
+    id,
+    slug: nextSlug,
+    shared: true,
+    shareProtected: record.shareProtected,
+    shareAllowEdit: record.shareAllowEdit
+  };
 }
 
 async function unshare(request, api) {
@@ -287,11 +309,34 @@ async function unshare(request, api) {
   const currentSlug = typeof record.shareSlug === "string" ? record.shareSlug : "";
   if (currentSlug) await api.publicShare.remove(currentSlug, record.id);
   record.shareSlug = "";
+  record.shareProtected = false;
+  record.shareAllowEdit = false;
   record.updatedAt = now();
   await api.data.set(noteKey(id), record);
   const index = await loadIndex(api, request.settings.heading);
   await persistIndex(api, index, record);
   return { id, shared: false };
+}
+
+async function publicEdit(request, api) {
+  const id = noteId(request.body.id);
+  const record = await getRecord(api, id);
+  if (record.locked) throw new Error("SHARE_EDIT_LOCKED_NOTE");
+  if (!record.shareAllowEdit || record.shareSlug !== request.body.slug) throw new Error("SHARE_EDIT_DISABLED");
+
+  const title = text(request.body.title, MAX_TITLE, "INVALID_TITLE", false).trim();
+  const noteBody = text(request.body.text ?? "", MAX_BODY, "INVALID_TEXT");
+  const noteImages = images(request.body.images);
+  record.title = title;
+  record.body = noteBody;
+  record.images = noteImages;
+  record.updatedAt = now();
+
+  await api.data.set(noteKey(id), record);
+  const index = await loadIndex(api, request.settings.heading);
+  await persistIndex(api, index, record);
+  await syncShare(api, record, { text: noteBody, images: noteImages });
+  return { ...meta(record), text: noteBody, images: noteImages };
 }
 
 async function remove(request, api) {
@@ -321,27 +366,27 @@ const USER_ERRORS = new Set([
   "IMAGE_LIMIT",
   "NOTE_LIMIT",
   "INVALID_SHARE_SLUG",
+  "INVALID_SHARE_PASSWORD",
   "SHARE_SLUG_TAKEN",
   "SHARE_TOO_LARGE",
   "INVALID_SHARE_DATA",
+  "SHARE_EDIT_LOCKED_NOTE",
+  "SHARE_EDIT_DISABLED",
   "UNSUPPORTED_ACTION"
 ]);
 
 async function handle(request, api) {
   const action = request.body?.action;
 
-  if (action === "list") {
-    return { heading: request.settings.heading, notes: await loadIndex(api, request.settings.heading) };
-  }
-
+  if (action === "list") return { heading: request.settings.heading, notes: await loadIndex(api, request.settings.heading) };
   if (action === "get") {
     const record = await getRecord(api, noteId(request.body.id));
     return { ...meta(record), ...payload(record, request.body.password) };
   }
-
   if (action === "save") return save(request, api);
   if (action === "share") return share(request, api);
   if (action === "unshare") return unshare(request, api);
+  if (action === "publicEdit") return publicEdit(request, api);
   if (action === "delete") return remove(request, api);
 
   throw new Error("UNSUPPORTED_ACTION");
