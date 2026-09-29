@@ -463,7 +463,17 @@
     "quota": "Đã hết hạn mức 100 MiB hoặc 200 file/thư mục của tài khoản.",
     "duplicate": "Tên này đã tồn tại trong thư mục.",
     "not_found": "Không tìm thấy file của bạn.",
-    "folder_not_empty": "Chỉ được đổi tên, di chuyển hoặc xóa thư mục rỗng."
+    "folder_not_empty": "Chỉ được đổi tên, di chuyển hoặc xóa thư mục rỗng.",
+    "share_invalid_slug": "Custom URL không hợp lệ. Hãy dùng ít nhất 3 ký tự gồm chữ, số hoặc dấu gạch ngang.",
+    "share_slug_taken": "Custom URL này đã được sử dụng. Hãy chọn URL khác.",
+    "share_invalid_password": "Mật khẩu chia sẻ phải từ 4 đến 128 ký tự.",
+    "share_not_found": "Liên kết chia sẻ không tồn tại hoặc đã bị tắt.",
+    "share_password_invalid": "Mật khẩu chia sẻ không đúng.",
+    "share_password_required": "Liên kết này yêu cầu mật khẩu.",
+    "public_hint": "File được chia sẻ công khai bởi người dùng quangit.pro.",
+    "public_badge": "Chia sẻ file",
+    "public_password": "Mật khẩu chia sẻ",
+    "public_unlock": "Mở liên kết"
   },
   "layout": {
     "invalid": "Nội dung giao diện không hợp lệ (tối đa 64 KiB mỗi phần).",
