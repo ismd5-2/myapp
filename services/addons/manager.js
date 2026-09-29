@@ -195,6 +195,7 @@ async function uninstall(addonId, { deleteData = false, confirmation } = {}) {
       const cleanup = [AddonData.deleteMany({ addon: addonId }), publicShares.removeAddon(addonId)];
       if (addonId === "file-manager") cleanup.push(require("../../models/ManagedFile").deleteMany({}));
       if (addonId === "qr-studio") cleanup.push(require("./qrStudio").removeAddon());
+      if (addonId === "uptime-monitor") cleanup.push(require("./internetMonitor").removeAddon());
       await Promise.all(cleanup);
     }
     await Promise.all([Addon.deleteOne({ _id: addonId }), UserAddon.deleteMany({ addon: addonId })]);
