@@ -46,8 +46,12 @@
     );
     const links = node("div", "", "d-flex flex-wrap gap-3 mb-5");
     for (const [label, url] of [
-      [text("Tải addon mẫu: Ghi chú", "Download example: Notes"), "/api/admin/addons/example.zip"],
-      [text("Mở danh sách addon", "Open addons"), "/addons"]
+      [text("Tải tiện ích mẫu: Ghi chú", "Download example: Notes"), "/api/admin/addons/examples/personal-notes.zip"],
+      [
+        text("Tải tiện ích mẫu: Rút gọn link", "Download example: URL shortener"),
+        "/api/admin/addons/examples/url-shortener.zip"
+      ],
+      [text("Mở danh sách tiện ích", "Open utilities"), "/addons"]
     ]) {
       const link = node("a", label, "btn btn-sm btn-light-primary disable-smooth");
       link.href = url;
