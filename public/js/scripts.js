@@ -220,9 +220,22 @@
 
   document.addEventListener("click", event => {
     const link = event.target.closest("a[href]");
-    if (!link || link.classList.contains("disable-smooth") || link.target || event.metaKey || event.ctrlKey) return;
+    if (
+      !link ||
+      link.classList.contains("disable-smooth") ||
+      link.hasAttribute("download") ||
+      link.target ||
+      event.metaKey ||
+      event.ctrlKey
+    )
+      return;
     const url = new URL(link.href, location.href);
-    if (url.origin !== location.origin || url.pathname.startsWith("/api/")) return;
+    if (
+      !["http:", "https:"].includes(url.protocol) ||
+      url.origin !== location.origin ||
+      url.pathname.startsWith("/api/")
+    )
+      return;
     const fullPageRoutes = new Set([
       "/auth/login",
       "/auth/register",

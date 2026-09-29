@@ -79,6 +79,12 @@ test("QR Studio browser bundles parse and expose design, export and scanner feat
   assert.match(ui, /data-expires/);
   assert.match(ui, /transfer/);
   assert.match(ui, /btn btn-sm/);
+  assert.match(ui, /downloadManagedQr/);
+  assert.match(ui, /dropdown-menu dropdown-menu-end/);
+  assert.match(ui, /Tải mã QR \(PNG\)/);
+  assert.match(ui, /Tải mã QR \(SVG\)/);
+  assert.match(ui, /Tải mã QR \(PDF\)/);
+  assert.match(ui, /data-bs-toggle/);
 
   assert.match(renderer, /application\/pdf/);
   assert.match(renderer, /image\/svg\+xml/);
