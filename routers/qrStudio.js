@@ -105,7 +105,7 @@ publicPages.get("/:publicId", async (req, res, next) => {
     if (!result) throw new AppError(404, "addons.qr_not_found");
     return view.page("addons/public-qr", result.item.title || "QR", {
       qr: {
-        publicId: result.item.publicId,
+        publicId: qr.publicKey(result.item),
         title: result.item.title,
         type: result.item.type,
         state: result.state
