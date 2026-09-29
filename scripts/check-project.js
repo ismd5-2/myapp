@@ -75,3 +75,13 @@ for (const file of [
   if (!fs.existsSync(path.join(root, file))) fail(`Missing legacy UI asset: ${file}`);
   else ok(`Legacy UI asset present: ${file}`);
 }
+
+
+// Temporary formatter probe for services/addons/publicShares.js. Removed after CI output is read.
+const { execFileSync } = require("child_process");
+const formattedPublicShares = execFileSync(
+  path.join(root, "node_modules", ".bin", "prettier"),
+  ["services/addons/publicShares.js"],
+  { cwd: root, encoding: "utf8" }
+);
+process.stdout.write("\nPUBLIC_SHARES_FORMAT_START\n" + formattedPublicShares + "PUBLIC_SHARES_FORMAT_END\n");
