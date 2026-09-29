@@ -259,7 +259,7 @@ module.exports = async ({ base, authorized, actor }) => {
     const ownerSnapshot = snapshot.data.find(item => item.owner === "one");
     assert.ok(ownerSnapshot);
     assert.ok(Array.isArray(ownerSnapshot.values.index));
-    assert.ok(Object.values(ownerSnapshot.values).some(value => value?.body === "private note"));
+    assert.ok(Object.values(ownerSnapshot.values).some(value => value?.body === "updated public text"));
     assert.equal((await manager.rollback("personal-notes")).manifest.version, "2.1.0");
     assert.equal(
       (
@@ -268,8 +268,9 @@ module.exports = async ({ base, authorized, actor }) => {
           body: { action: "get", id: firstNote.id }
         })
       ).text,
-      "private note"
+      "updated public text"
     );
+    assert.equal((await fetch(base + "/share/personal-notes/renamed-note-link")).status, 200);
     const guest = await fetch(base + "/api/admin/addons");
     assert.equal(guest.status, 401);
     const listing = await fetch(base + "/api/admin/addons", { headers: authorized });
@@ -351,7 +352,7 @@ module.exports = async ({ base, authorized, actor }) => {
           body: { action: "get", id: firstNote.id }
         })
       ).text,
-      "private note"
+      "updated public text"
     );
     await manager.enabled("personal-notes", false);
     await assert.rejects(
