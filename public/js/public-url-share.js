@@ -28,7 +28,8 @@
         body: JSON.stringify({ password })
       });
       const json = await response.json().catch(() => null);
-      if (!response.ok || !json || json.status !== true) throw new Error(json?.message || tr("Mật khẩu không đúng.", "Incorrect password."));
+      if (!response.ok || !json || json.status !== true)
+        throw new Error(json?.message || tr("Mật khẩu không đúng.", "Incorrect password."));
       start(json.data.data);
     }
 
