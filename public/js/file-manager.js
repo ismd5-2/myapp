@@ -398,36 +398,45 @@
           {
             label: t("Đổi tên", "Rename"),
             action: () =>
-              run(async () => {
-                const name = prompt(t("Tên mới", "New name"), item.name);
-                if (!name || name === item.name) return;
-                await request("/" + item._id, { method: "PATCH", body: { name } });
-                await refresh();
-              }, t("Đã đổi tên.", "Renamed."))
+              run(
+                async () => {
+                  const name = prompt(t("Tên mới", "New name"), item.name);
+                  if (!name || name === item.name) return;
+                  await request("/" + item._id, { method: "PATCH", body: { name } });
+                  await refresh();
+                },
+                t("Đã đổi tên.", "Renamed.")
+              )
           },
           {
             label: t("Di chuyển", "Move"),
             action: () =>
-              run(async () => {
-                const folder = prompt(
-                  t("Đường dẫn thư mục đã có (để trống về gốc)", "Existing folder path (empty for root)"),
-                  current
-                );
-                if (folder === null || folder === current) return;
-                await request("/" + item._id, { method: "PATCH", body: { folder } });
-                await refresh();
-              }, t("Đã di chuyển.", "Moved."))
+              run(
+                async () => {
+                  const folder = prompt(
+                    t("Đường dẫn thư mục đã có (để trống về gốc)", "Existing folder path (empty for root)"),
+                    current
+                  );
+                  if (folder === null || folder === current) return;
+                  await request("/" + item._id, { method: "PATCH", body: { folder } });
+                  await refresh();
+                },
+                t("Đã di chuyển.", "Moved.")
+              )
           },
           { divider: true },
           {
             label: t("Xóa", "Delete"),
             danger: true,
             action: () =>
-              run(async () => {
-                if (!confirm(t("Xóa vĩnh viễn: ", "Permanently delete: ") + item.name + "?")) return;
-                await request("/" + item._id, { method: "DELETE" });
-                await refresh();
-              }, t("Đã xóa.", "Deleted."))
+              run(
+                async () => {
+                  if (!confirm(t("Xóa vĩnh viễn: ", "Permanently delete: ") + item.name + "?")) return;
+                  await request("/" + item._id, { method: "DELETE" });
+                  await refresh();
+                },
+                t("Đã xóa.", "Deleted.")
+              )
           }
         );
         menu = App.actionMenu(menuItems, { label: t("Thao tác", "Actions") });
