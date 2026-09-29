@@ -14,9 +14,11 @@
     const request = async (path = "", options = {}) => (await App.request(api + path, options)).data;
     const notice = node("div", "", "alert d-none");
     notice.setAttribute("role", "status");
-    const show = (message, error = false) => {
+    const show = (message, error = false, anchor = null) => {
+      if (anchor) return App.actionNotice(anchor, message, error);
       notice.textContent = message;
       notice.className = "alert " + (error ? "alert-danger" : "alert-success");
+      return notice;
     };
     let current = "",
       page = 1,
@@ -32,7 +34,7 @@
         try {
           await action();
         } catch (e) {
-          show(e.message, true);
+          show(e.message, true, b);
         } finally {
           busy = false;
           b.disabled = false;
@@ -96,7 +98,7 @@
         '</label><input type="password" minlength="4" maxlength="128" class="form-control form-control-sm" autocomplete="new-password" data-share-password><div class="form-text" data-share-password-help></div></div>' +
         '<div class="border rounded p-3 d-none" data-share-link-wrap><div class="text-muted fs-8 mb-1">' +
         t("Liên kết chia sẻ", "Share link") +
-        '</div><div class="fw-semibold text-primary text-break" data-share-link></div></div></div>' +
+        '</div><div class="fw-semibold text-primary text-break" data-share-link></div></div><div class="alert d-none mt-4 mb-0" data-share-status role="status"></div></div>' +
         '<div class="modal-footer d-flex justify-content-between"><button type="button" class="btn btn-sm btn-light-danger d-none" data-share-remove>' +
         t("Tắt chia sẻ", "Disable share") +
         '</button><div class="d-flex gap-2 ms-auto"><button type="button" class="btn btn-sm btn-light-primary d-none" data-share-copy>' +
@@ -111,6 +113,7 @@
       const passwordInput = shareModalElement.querySelector("[data-share-password]");
       const passwordHelp = shareModalElement.querySelector("[data-share-password-help]");
       const error = shareModalElement.querySelector("[data-share-error]");
+      const status = shareModalElement.querySelector("[data-share-status]");
       const linkWrap = shareModalElement.querySelector("[data-share-link-wrap]");
       const linkNode = shareModalElement.querySelector("[data-share-link]");
       const copy = shareModalElement.querySelector("[data-share-copy]");
@@ -166,7 +169,8 @@
           linkWrap.classList.remove("d-none");
           copy.classList.remove("d-none");
           remove.classList.remove("d-none");
-          show(t("Đã tạo liên kết chia sẻ.", "Share link saved."));
+          status.textContent = t("Đã tạo liên kết chia sẻ.", "Share link saved.");
+          status.className = "alert alert-success mt-4 mb-0";
         } catch (e) {
           error.textContent = e.message;
           error.classList.remove("d-none");
@@ -189,7 +193,8 @@
           protectedInput.checked = false;
           passwordInput.value = "";
           renderProtection();
-          show(t("Đã tắt chia sẻ.", "Share disabled."));
+          status.textContent = t("Đã tắt chia sẻ.", "Share disabled.");
+          status.className = "alert alert-success mt-4 mb-0";
         } catch (e) {
           error.textContent = e.message;
           error.classList.remove("d-none");
@@ -222,8 +227,10 @@
       const copy = shareModalElement.querySelector("[data-share-copy]");
       const remove = shareModalElement.querySelector("[data-share-remove]");
       const error = shareModalElement.querySelector("[data-share-error]");
+      const status = shareModalElement.querySelector("[data-share-status]");
 
       error.classList.add("d-none");
+      status.classList.add("d-none");
       passwordInput.value = "";
       const suggestedSlug = normalizeSlug(item.name);
       slugInput.value = shareExisting?.slug || (suggestedSlug.length >= 3 ? suggestedSlug : "shared-file");
@@ -363,43 +370,64 @@
           item.kind === "folder"
             ? button("📁 " + item.name, () => openFolder(current ? current + "/" + item.name : item.name))
             : node("strong", item.name, "text-break text-gray-900");
-        const menu = node("details");
-        menu.append(node("summary", t("Thao tác", "Actions"), "btn btn-sm btn-light-primary"));
-        const actions = node("div", "", "d-flex flex-wrap gap-2 mt-2");
+        let menu;
+        const run = async (task, success = "") => {
+          try {
+            await task();
+            if (success) show(success, false, menu);
+          } catch (error) {
+            show(error.message, true, menu);
+          }
+        };
+        const menuItems = [];
         if (item.kind === "file") {
-          const download = node("a", t("Tải xuống", "Download"), "btn btn-sm btn-light-primary disable-smooth");
-          download.href = api + "/" + item._id + "/download";
-          download.setAttribute("download", item.name);
-          actions.append(download);
+          menuItems.push({
+            label: t("Tải xuống", "Download"),
+            href: api + "/" + item._id + "/download",
+            download: item.name
+          });
         }
-        actions.append(
-          button(t("Chia sẻ", "Share"), async () => openShare(item)),
-          button(t("Đổi tên", "Rename"), async () => {
-            const name = prompt(t("Tên mới", "New name"), item.name);
-            if (!name || name === item.name) return;
-            await request("/" + item._id, { method: "PATCH", body: { name } });
-            await refresh();
-          }),
-          button(t("Di chuyển", "Move"), async () => {
-            const folder = prompt(
-              t("Đường dẫn thư mục đã có (để trống về gốc)", "Existing folder path (empty for root)"),
-              current
-            );
-            if (folder === null || folder === current) return;
-            await request("/" + item._id, { method: "PATCH", body: { folder } });
-            await refresh();
-          }),
-          button(
-            t("Xóa", "Delete"),
-            async () => {
-              if (!confirm(t("Xóa vĩnh viễn: ", "Permanently delete: ") + item.name + "?")) return;
-              await request("/" + item._id, { method: "DELETE" });
-              await refresh();
-            },
-            "light-danger"
-          )
+        menuItems.push(
+          {
+            label: t("Chia sẻ", "Share"),
+            action: () => run(() => openShare(item))
+          },
+          {
+            label: t("Đổi tên", "Rename"),
+            action: () =>
+              run(async () => {
+                const name = prompt(t("Tên mới", "New name"), item.name);
+                if (!name || name === item.name) return;
+                await request("/" + item._id, { method: "PATCH", body: { name } });
+                await refresh();
+              }, t("Đã đổi tên.", "Renamed."))
+          },
+          {
+            label: t("Di chuyển", "Move"),
+            action: () =>
+              run(async () => {
+                const folder = prompt(
+                  t("Đường dẫn thư mục đã có (để trống về gốc)", "Existing folder path (empty for root)"),
+                  current
+                );
+                if (folder === null || folder === current) return;
+                await request("/" + item._id, { method: "PATCH", body: { folder } });
+                await refresh();
+              }, t("Đã di chuyển.", "Moved."))
+          },
+          { divider: true },
+          {
+            label: t("Xóa", "Delete"),
+            danger: true,
+            action: () =>
+              run(async () => {
+                if (!confirm(t("Xóa vĩnh viễn: ", "Permanently delete: ") + item.name + "?")) return;
+                await request("/" + item._id, { method: "DELETE" });
+                await refresh();
+              }, t("Đã xóa.", "Deleted."))
+          }
         );
-        menu.append(actions);
+        menu = App.actionMenu(menuItems, { label: t("Thao tác", "Actions") });
         heading.append(title, menu);
         row.append(
           heading,
