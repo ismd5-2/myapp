@@ -67,6 +67,15 @@
     "disabled": "Đã tắt",
     "not_available": "Chưa có"
   },
+  "internet_tools": {
+    "invalid_input": "Dữ liệu kiểm tra không hợp lệ.",
+    "invalid_domain": "Tên miền không hợp lệ.",
+    "invalid_ip": "Địa chỉ IP không hợp lệ.",
+    "invalid_port": "Cổng phải nằm trong khoảng 1–65535.",
+    "private_target": "Không cho phép kiểm tra localhost, IP riêng hoặc mạng nội bộ.",
+    "resolve_failed": "Không thể phân giải domain/IP này.",
+    "timeout": "Kết nối kiểm tra đã hết thời gian chờ."
+  },
   "errors": {
     "internal": "Lỗi máy chủ nội bộ",
     "bad_request": "Yêu cầu không hợp lệ",
