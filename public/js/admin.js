@@ -1015,20 +1015,24 @@
         form.addEventListener("submit", event => {
           event.preventDefault();
           save.disabled = true;
-          perform(async () => {
-            await request("/api/admin/users/" + encodeURIComponent(user._id), {
-              method: "PATCH",
-              body: {
-                name: name.value.trim(),
-                role: role.value,
-                status: status.value,
-                active: active.checked,
-                permissions: { login: login.checked }
-              }
-            });
-            editorHost.replaceChildren();
-            await users(1, search.value.trim());
-          }, words.saved, () => panel.querySelector("[data-user-toolbar]")).finally(() => {
+          perform(
+            async () => {
+              await request("/api/admin/users/" + encodeURIComponent(user._id), {
+                method: "PATCH",
+                body: {
+                  name: name.value.trim(),
+                  role: role.value,
+                  status: status.value,
+                  active: active.checked,
+                  permissions: { login: login.checked }
+                }
+              });
+              editorHost.replaceChildren();
+              await users(1, search.value.trim());
+            },
+            words.saved,
+            () => panel.querySelector("[data-user-toolbar]")
+          ).finally(() => {
             save.disabled = false;
           });
         });
