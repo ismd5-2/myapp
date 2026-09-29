@@ -47,8 +47,7 @@ function cleanData(value) {
   }
 
   if (["file", "folder"].includes(value.kind)) {
-    if (typeof value.itemId !== "string" || !/^[a-f0-9]{24}$/.test(value.itemId))
-      throw new Error("INVALID_SHARE_DATA");
+    if (typeof value.itemId !== "string" || !/^[a-f0-9]{24}$/.test(value.itemId)) throw new Error("INVALID_SHARE_DATA");
     return { kind: value.kind, itemId: value.itemId };
   }
 
@@ -142,7 +141,9 @@ async function find(addon, shareSlug) {
 
 async function findByKey(addon, owner, key) {
   if (typeof key !== "string" || !key) return null;
-  return AddonPublicShare.findOne({ addon, owner: String(owner), key }).sort({ updatedAt: -1 }).lean();
+  return AddonPublicShare.findOne({ addon, owner: String(owner), key })
+    .sort({ updatedAt: -1 })
+    .lean();
 }
 
 async function removeByKey(addon, owner, key) {
