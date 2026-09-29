@@ -8,6 +8,7 @@ const Addon = require("../models/Addon");
 const UserAddon = require("../models/UserAddon");
 const manager = require("../services/addons/manager");
 const publicShares = require("../services/addons/publicShares");
+const example = require("../services/addons/example");
 const audit = require("../services/audit");
 const AppError = require("../services/appError");
 const view = require("../services/view");
@@ -22,22 +23,16 @@ administration.get("/", async (req, res) => res.apiSuccess(await Addon.find().so
 administration.get("/example.zip", async (req, res) => {
   res
     .type("application/zip")
-    .attachment("personal-notes-2.2.0.zip")
-    .send(await require("../services/addons/example")("personal-notes"));
+    .attachment(await example.filename("personal-notes"))
+    .send(await example("personal-notes"));
 });
+administration.get("/examples", async (req, res) => res.apiSuccess(await example.list()));
 administration.get("/examples/:id.zip", async (req, res) => {
-  const examples = {
-    "personal-notes": "personal-notes-2.2.0.zip",
-    "url-shortener": "url-shortener-1.0.0.zip",
-    "qr-studio": "qr-studio-1.0.0.zip",
-    "file-manager": "file-manager-1.1.0.zip"
-  };
-  const filename = examples[req.params.id];
-  if (!filename) throw new AppError(404, "addons.not_found");
+  if (!example.has(req.params.id)) throw new AppError(404, "addons.not_found");
   res
     .type("application/zip")
-    .attachment(filename)
-    .send(await require("../services/addons/example")(req.params.id));
+    .attachment(await example.filename(req.params.id))
+    .send(await example(req.params.id));
 });
 
 administration.get("/backups/:name", async (req, res) => {
