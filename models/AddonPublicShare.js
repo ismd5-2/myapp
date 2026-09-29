@@ -7,6 +7,7 @@ const schema = new mongoose.Schema(
     addon: { type: String, required: true, index: true },
     slug: { type: String, required: true },
     owner: { type: String, required: true, index: true },
+    key: { type: String, required: true },
     data: { type: mongoose.Schema.Types.Mixed, required: true }
   },
   { timestamps: true, versionKey: false }
