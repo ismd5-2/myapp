@@ -66,7 +66,9 @@ api.get("/", async (req, res) => {
   const items = (await Addon.find({ enabled: true }).lean()).filter(doc => manager.allowed(doc, req.user));
   const ids = items.map(doc => doc._id);
   const preferences = ids.length
-    ? await UserAddon.find({ user: req.user._id, addon: { $in: ids } }).select("addon enabled lastOpenedAt").lean()
+    ? await UserAddon.find({ user: req.user._id, addon: { $in: ids } })
+        .select("addon enabled lastOpenedAt")
+        .lean()
     : [];
   const preferenceByAddon = new Map(preferences.map(item => [item.addon, item]));
 
@@ -124,8 +126,14 @@ api.post("/:id/run", async (req, res) => {
 });
 const pages = express.Router();
 pages.use(noStore, pageAuth);
-pages.get("/", view.page("addons/catalog", req => req.t("addons.catalog")));
-pages.get("/manage", view.page("addons/manage", req => req.t("addons.manage")));
+pages.get(
+  "/",
+  view.page("addons/catalog", req => req.t("addons.catalog"))
+);
+pages.get(
+  "/manage",
+  view.page("addons/manage", req => req.t("addons.manage"))
+);
 pages.get("/:id", async (req, res, next) => {
   try {
     const doc = await manager.get(req.params.id);
