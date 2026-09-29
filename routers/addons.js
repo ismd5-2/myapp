@@ -240,6 +240,15 @@ publicPages.post("/notes/:slug/edit", async (req, res) => {
   if (!share.allowEdit) throw new AppError(403, "addons.share_edit_disabled");
   await unlockShare(share, req.body?.password);
 
+  const owner = await require("../models/User").findById(share.owner).select("role active status permissions").lean();
+  if (
+    !owner ||
+    owner.active === false ||
+    owner.status !== "active" ||
+    owner.permissions?.login === false ||
+    !manager.allowed(doc, owner)
+  )
+    throw new AppError(404, "addons.not_found");
   const result = await manager.execute(
     "personal-notes",
     {
@@ -251,7 +260,7 @@ publicPages.post("/notes/:slug/edit", async (req, res) => {
         text: req.body?.text,
         images: req.body?.images
       },
-      user: { id: String(share.owner), role: "user" },
+      user: { id: String(share.owner), role: owner.role },
       lang: req.lang
     },
     doc

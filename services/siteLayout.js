@@ -182,6 +182,8 @@ function resolve(layout = {}) {
   );
 }
 async function published() {
+  // Keep the original public layout available before DB setup or while disconnected.
+  if (Layout.db.readyState !== 1) return resolve({});
   const doc = await Layout.findById("site").select("published").lean();
   return resolve(doc?.published);
 }

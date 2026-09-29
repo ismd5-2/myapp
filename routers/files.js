@@ -56,6 +56,6 @@ router.get("/:id/download", async (req, res) => {
   if (item.kind !== "file") throw new AppError(404, "files.not_found");
   res.set("Content-Security-Policy", "sandbox; default-src 'none'");
   res.set("X-Content-Type-Options", "nosniff");
-  res.type("application/octet-stream").attachment(item.name).send(Buffer.from(item.data));
+  res.attachment(item.name).type("application/octet-stream").send(Buffer.from(item.data));
 });
 module.exports = router;
