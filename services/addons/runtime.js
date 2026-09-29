@@ -48,9 +48,9 @@ async function hostCall(definition, user, method, args) {
     return storage(definition.id, user.id, method, key, value, quotaBytes);
   }
   if (["publicShareSet", "publicShareRemove"].includes(method) && permissions.has("public:share") && user?.id) {
-    const [slug, key, value] = args;
+    const [slug, key, value, options] = args;
     return method === "publicShareSet"
-      ? publicShares.set(definition.id, user.id, slug, key, value)
+      ? publicShares.set(definition.id, user.id, slug, key, value, options)
       : publicShares.remove(definition.id, user.id, slug, key);
   }
 
