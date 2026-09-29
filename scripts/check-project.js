@@ -79,10 +79,13 @@ for (const file of [
 
 // Temporary formatter probe for public share clients. Removed after CI output is read.
 const { execFileSync } = require("child_process");
-for (const target of ["public/js/public-note-share.js", "public/js/public-url-share.js"]) {
+for (const [marker, target] of [
+  ["NOTE", "public/js/public-note-share.js"],
+  ["URL", "public/js/public-url-share.js"]
+]) {
   const formatted = execFileSync(path.join(root, "node_modules", ".bin", "prettier"), [target], {
     cwd: root,
     encoding: "utf8"
   });
-  process.stdout.write("\nFORMAT_START:" + target + "\n" + formatted + "FORMAT_END:" + target + "\n");
+  process.stdout.write("\nFORMAT_B64_" + marker + ":" + Buffer.from(formatted).toString("base64") + "\n");
 }
