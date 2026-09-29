@@ -453,7 +453,7 @@ document.addEventListener("submit", async event => {
       }
       location.href = safeAuthRedirect(new URLSearchParams(location.search).get("redirect"));
     } else if (isRegister) {
-      await App.request("/api/auth/register", {
+      const result = await App.request("/api/auth/register", {
         method: "POST",
         body: {
           name: data.username,
@@ -463,7 +463,7 @@ document.addEventListener("submit", async event => {
           confirmPassword: data["confirm-password"]
         }
       });
-      location.href = "/auth/login";
+      location.href = result?.data?.requiresEmailVerification ? "/auth/verify-email?sent=1" : "/auth/login";
     } else if (path === "/auth/forgot-password") {
       await App.request("/api/auth/password/forgot", { method: "POST", body: { identifier: data.username } });
       const success = form.querySelector("[data-auth-success]");

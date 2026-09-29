@@ -1,0 +1,44 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const root = path.resolve(__dirname, "../..");
+const read = file => fs.readFileSync(path.join(root, file), "utf8");
+
+test("new-account email verification is opt-in without locking legacy users", () => {
+  const userModel = read("models/User.js");
+  const settings = read("services/siteSettings.js");
+  const auth = read("services/auth.js");
+  const router = read("routers/auth.js");
+
+  assert.match(userModel, /emailVerification:[\s\S]*required:[\s\S]*default: false/);
+  assert.match(settings, /require_email_verification/);
+  assert.match(settings, /requireEmailVerification/);
+  assert.match(auth, /requireEmailVerification = false/);
+  assert.match(auth, /emailVerification\?\.required === true/);
+  assert.match(auth, /auth\.email_verification_required/);
+  assert.match(auth, /await sendVerificationEmail\(user\)/);
+  assert.match(auth, /User\.deleteOne/);
+  assert.match(router, /siteSettings\.get\(\)\.requireEmailVerification/);
+  assert.match(router, /requiresEmailVerification: requireEmailVerification/);
+});
+
+test("registration UI explains verification and redirects to the verification notice", () => {
+  const admin = read("public/js/admin.js");
+  const scripts = read("public/js/scripts.js");
+  const pages = read("routers/pages.js");
+  const verify = read("views/themes/default/emails/verify.ejs");
+
+  assert.match(admin, /Yêu cầu xác minh email khi tạo tài khoản/);
+  assert.match(admin, /requireEmailVerification\.checked/);
+  assert.match(scripts, /\/auth\/verify-email\?sent=1/);
+  assert.match(scripts, /requiresEmailVerification/);
+  assert.match(pages, /verificationSent: req => req\.query\.sent === "1"/);
+  assert.match(verify, /pages\.verification_email_sent/);
+});
+
+test("Vietnamese user addon label is presented as Tiện ích", () => {
+  const vi = JSON.parse(read("locales/vi.json"));
+  assert.equal(vi.addons.catalog, "Tiện ích");
+});

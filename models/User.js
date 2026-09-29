@@ -108,6 +108,12 @@ const userSchema = new mongoose.Schema(
       }
     },
     emailVerification: {
+      // Chỉ tài khoản được tạo khi Admin bật yêu cầu xác minh mới bị chặn đăng nhập.
+      // Default false giữ tương thích cho toàn bộ tài khoản đã tồn tại trước tính năng này.
+      required: {
+        type: Boolean,
+        default: false
+      },
       verified: {
         type: Boolean,
         default: false

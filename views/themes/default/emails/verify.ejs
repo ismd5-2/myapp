@@ -24,7 +24,7 @@
       <div class="card w-lg-500px">
         <div class="card-body p-10 text-center">
           <h1 class="mb-5"><%=t("pages.verify_email")%></h1>
-          <div id="verify-status" class="text-muted"><%=token ? t("pages.verifying") : t("pages.invalid_verification_link")%></div>
+          <div id="verify-status" class="text-muted"><%=token ? t("pages.verifying") : verificationSent ? t("pages.verification_email_sent") : t("pages.invalid_verification_link")%></div>
           <a href="/auth/login" class="btn btn-primary mt-8"><%=t("common.back_login")%></a>
         </div>
       </div>

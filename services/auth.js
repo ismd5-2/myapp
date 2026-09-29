@@ -33,7 +33,7 @@ function publicUser(user) {
   return userService.createSafeUser(user);
 }
 
-async function register({ name, username, email, password }) {
+async function register({ name, username, email, password, requireEmailVerification = false }) {
   const normalizedEmail = normalize(email);
   const normalizedUsername = normalize(username);
 
@@ -56,8 +56,23 @@ async function register({ name, username, email, password }) {
     email: normalizedEmail,
     passwordHash,
     role: "user",
-    permissions: { login: true }
+    permissions: { login: true },
+    emailVerification: {
+      required: requireEmailVerification === true,
+      verified: false,
+      verifiedAt: null
+    }
   });
+
+  if (requireEmailVerification === true) {
+    try {
+      await sendVerificationEmail(user);
+    } catch (error) {
+      // Không để lại tài khoản bị khóa vĩnh viễn nếu SMTP/token gặp lỗi ngay lúc đăng ký.
+      await Promise.all([AuthToken.deleteMany({ user: user._id }), User.deleteOne({ _id: user._id })]);
+      throw error;
+    }
+  }
 
   return publicUser(user);
 }
@@ -81,6 +96,10 @@ async function authenticate(identifier, password) {
     user.permissions?.login === false
   ) {
     throw new AppError(403, "auth.login_disabled");
+  }
+
+  if (user.emailVerification?.required === true && user.emailVerification?.verified !== true) {
+    throw new AppError(403, "auth.email_verification_required");
   }
 
   return user;

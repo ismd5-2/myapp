@@ -92,6 +92,7 @@
     "login_fields_required": "Vui lòng nhập tên đăng nhập/email và mật khẩu",
     "invalid_credentials": "Tài khoản hoặc mật khẩu không chính xác",
     "login_disabled": "Tài khoản không được phép đăng nhập",
+    "email_verification_required": "Bạn cần xác minh email trước khi đăng nhập. Vui lòng kiểm tra hộp thư của bạn.",
     "two_factor_fields_required": "Thiếu challenge hoặc mã xác thực 2FA",
     "two_factor_invalid": "Mã 2FA không chính xác hoặc đã hết hạn",
     "two_factor_challenge_invalid": "Yêu cầu xác thực 2FA không hợp lệ hoặc đã hết hạn",
@@ -257,6 +258,7 @@
     "send_link": "Gửi liên kết",
     "verify_email": "Xác minh email",
     "verifying": "Đang xác minh...",
+    "verification_email_sent": "Tài khoản đã được tạo. Chúng tôi đã gửi liên kết xác minh đến email của bạn.",
     "new_password": "Mật khẩu mới",
     "confirm_password": "Nhập lại mật khẩu",
     "change_password": "Đổi mật khẩu",
@@ -403,7 +405,7 @@
     "install": "Cài ứng dụng"
   },
   "addons": {
-    "catalog": "Addon của tôi",
+    "catalog": "Tiện ích",
     "invalid_package": "Gói addon không hợp lệ hoặc không tương thích.",
     "invalid_settings": "Cấu hình addon không hợp lệ.",
     "invalid_id": "Mã addon không hợp lệ.",

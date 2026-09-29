@@ -36,6 +36,7 @@ function get() {
     theme: normalizeTheme(value("site_theme", "system")),
     language: normalizeLanguage(value("site_language", "vi")),
     maintenance: value("maintenance", false) === true,
+    requireEmailVerification: value("require_email_verification", false) === true,
     announcement: {
       enabled: value("site_announcement_enabled", false) === true,
       title: String(value("site_announcement_title", "") || ""),
@@ -56,6 +57,10 @@ async function update(input = {}) {
   const theme = normalizeTheme(input.theme ?? current.theme);
   const language = normalizeLanguage(input.language ?? current.language);
   const maintenance = input.maintenance === undefined ? current.maintenance : input.maintenance === true;
+  const requireEmailVerification =
+    input.requireEmailVerification === undefined
+      ? current.requireEmailVerification
+      : input.requireEmailVerification === true;
 
   const announcementEnabled =
     input.announcementEnabled === undefined ? current.announcement.enabled : input.announcementEnabled === true;
@@ -78,6 +83,12 @@ async function update(input = {}) {
     { key: "site_theme", value: theme, type: "string", description: "Default site theme" },
     { key: "site_language", value: language, type: "string", description: "Default site language" },
     { key: "maintenance", value: maintenance, type: "boolean", description: "Maintenance mode" },
+    {
+      key: "require_email_verification",
+      value: requireEmailVerification,
+      type: "boolean",
+      description: "Require email verification for newly registered accounts"
+    },
     {
       key: "site_announcement_enabled",
       value: announcementEnabled,

@@ -73,6 +73,7 @@ router.put("/site-settings", async (req, res) => {
       theme: settings.theme,
       language: settings.language,
       maintenance: settings.maintenance,
+      requireEmailVerification: settings.requireEmailVerification,
       announcementEnabled: settings.announcement.enabled
     }
   });
