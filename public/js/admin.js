@@ -856,6 +856,7 @@
       if (page === 1) {
         panel.replaceChildren();
         const toolbar = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-6");
+        toolbar.dataset.userToolbar = "1";
         toolbar.append(node("h2", words.users, "fs-2 fw-bold mb-0"));
         const searchWrap = node("div", "", "position-relative w-100 w-md-300px");
         const searchIcon = node(
@@ -1027,7 +1028,7 @@
             });
             editorHost.replaceChildren();
             await users(1, search.value.trim());
-          }, words.saved).finally(() => {
+          }, words.saved, () => panel.querySelector("[data-user-toolbar]")).finally(() => {
             save.disabled = false;
           });
         });
@@ -1061,13 +1062,17 @@
           )
             return;
           reset.disabled = true;
-          perform(async () => {
-            await request("/api/admin/users/" + encodeURIComponent(user._id) + "/password", {
-              method: "POST",
-              body: { password: newPassword.value }
-            });
-            newPassword.value = "";
-          }).finally(() => {
+          perform(
+            async () => {
+              await request("/api/admin/users/" + encodeURIComponent(user._id) + "/password", {
+                method: "POST",
+                body: { password: newPassword.value }
+              });
+              newPassword.value = "";
+            },
+            words.saved,
+            passwordForm
+          ).finally(() => {
             reset.disabled = false;
           });
         });
@@ -1100,13 +1105,17 @@
               )
                 return;
               toggle.disabled = true;
-              perform(async () => {
-                await request("/api/admin/users/" + encodeURIComponent(user._id) + "/2fa", {
-                  method: "PATCH",
-                  body: { active: !factor.active }
-                });
-                await users(1, search.value.trim());
-              }).finally(() => {
+              perform(
+                async () => {
+                  await request("/api/admin/users/" + encodeURIComponent(user._id) + "/2fa", {
+                    method: "PATCH",
+                    body: { active: !factor.active }
+                  });
+                  await users(1, search.value.trim());
+                },
+                words.saved,
+                () => panel.querySelector("[data-user-toolbar]")
+              ).finally(() => {
                 toggle.disabled = false;
               });
             },
@@ -2892,38 +2901,21 @@
         const codeAlert = localAlert();
         codeAlert.dataset.siteSettingsAlert = type;
 
-        const actions = node("div", "", "d-flex flex-wrap justify-content-between gap-3");
-        const left = node("div", "", "d-flex flex-wrap gap-2");
+        const actions = node("div", "", "d-flex flex-wrap justify-content-end gap-2");
 
-        const formatButton = button(
-          label("Định dạng code", "Format code"),
-          async () => {
-            clearLocal(codeAlert);
-            formatButton.disabled = true;
-            try {
-              const result = await request("/api/admin/site-code/format", {
-                method: "POST",
-                body: { type, code: editor.value }
-              });
-              editor.value = result.code;
-              showLocal(codeAlert, label("Đã định dạng code.", "Code formatted."));
-            } catch (error) {
-              showLocal(codeAlert, error.message || words.failed, true);
-            } finally {
-              formatButton.disabled = false;
-            }
-          },
-          "btn btn-light-primary"
-        );
-
-        const resetButton = button(
-          label("Hoàn tác thay đổi chưa lưu", "Revert unsaved changes"),
-          () => {
-            editor.value = savedValue;
-            clearLocal(codeAlert);
-          },
-          "btn btn-light"
-        );
+        const formatCode = async () => {
+          clearLocal(codeAlert);
+          try {
+            const result = await request("/api/admin/site-code/format", {
+              method: "POST",
+              body: { type, code: editor.value }
+            });
+            editor.value = result.code;
+            showLocal(codeAlert, label("Đã định dạng code.", "Code formatted."));
+          } catch (error) {
+            showLocal(codeAlert, error.message || words.failed, true);
+          }
+        };
 
         const saveCode = button(
           label("Lưu file", "Save file"),
@@ -2948,8 +2940,20 @@
         );
         saveCode.dataset.siteSettingsSave = type;
 
-        left.append(formatButton, resetButton);
-        actions.append(left, saveCode);
+        const moreCodeActions = App.actionMenu(
+          [
+            { label: label("Định dạng code", "Format code"), action: formatCode },
+            {
+              label: label("Hoàn tác thay đổi chưa lưu", "Revert unsaved changes"),
+              action: () => {
+                editor.value = savedValue;
+                clearLocal(codeAlert);
+              }
+            }
+          ],
+          { label: words.actions }
+        );
+        actions.append(moreCodeActions, saveCode);
         body.append(codePath, editor, hint, codeAlert, actions);
         card.append(head, body);
         host.append(card);
@@ -2969,10 +2973,14 @@
         button(
           words.backup,
           () =>
-            perform(async () => {
-              await request("/api/admin/backups", { method: "POST" });
-              await backups();
-            }, words.created),
+            perform(
+              async () => {
+                await request("/api/admin/backups", { method: "POST" });
+                await backups();
+              },
+              words.created,
+              () => panel.querySelector("[data-backup-toolbar]")
+            ),
           "btn btn-primary"
         )
       );
