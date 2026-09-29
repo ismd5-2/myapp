@@ -21,9 +21,7 @@ async function storage(addon, owner, action, key, value, quotaBytes = DEFAULT_ST
     if (action === "remove") delete values[key];
     else values[key] = value;
     if (Object.keys(values).length > 100 || Buffer.byteLength(JSON.stringify(values)) > quotaBytes)
-      throw new Error(
-        `Storage quota exceeded (100 keys / ${Math.round(quotaBytes / 1024)} KiB per owner)`
-      );
+      throw new Error(`Storage quota exceeded (100 keys / ${Math.round(quotaBytes / 1024)} KiB per owner)`);
     if (!doc) {
       try {
         await AddonData.create({ _id: id, addon, owner, values, revision: 1 });
