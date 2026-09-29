@@ -8,6 +8,7 @@ const manager = require("../../services/addons/manager");
 const Addon = require("../../models/Addon");
 const AddonData = require("../../models/AddonData");
 const UserAddon = require("../../models/UserAddon");
+const AddonPublicShare = require("../../models/AddonPublicShare");
 const pkg = require("../../services/addons/package");
 async function updatedZip(parsed, version) {
   const zip = new ZipFile();
@@ -27,7 +28,13 @@ module.exports = async ({ base, authorized, actor }) => {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), "addon-lifecycle-"));
   process.env.ADDON_ROOT = temp;
   try {
-    await Promise.all([Addon.init(), AddonData.init(), UserAddon.init(), require("../../models/AddonLock").init()]);
+    await Promise.all([
+      Addon.init(),
+      AddonData.init(),
+      UserAddon.init(),
+      AddonPublicShare.init(),
+      require("../../models/AddonLock").init()
+    ]);
     const sample = await require("../../services/addons/example")();
     const parsed = await pkg.inspect(sample);
     const archive = sample.toString("base64");
@@ -74,7 +81,7 @@ module.exports = async ({ base, authorized, actor }) => {
         action: "save",
         title: "First note",
         text: "private note",
-        image: "",
+        images: [],
         passwordMode: "keep"
       }
     });
@@ -113,7 +120,7 @@ module.exports = async ({ base, authorized, actor }) => {
         action: "save",
         title: "Locked note",
         text: "secret text",
-        image: tinyImage,
+        images: [tinyImage],
         passwordMode: "set",
         newPassword: "note-password"
       }
@@ -142,22 +149,118 @@ module.exports = async ({ base, authorized, actor }) => {
       body: { action: "get", id: lockedNote.id, password: "note-password" }
     });
     assert.equal(unlocked.text, "secret text");
-    assert.equal(unlocked.image, tinyImage);
+    assert.deepEqual(unlocked.images, [tinyImage]);
 
-    const nextZip = await updatedZip(parsed, "2.1.0");
+    const gallery = await manager.execute("personal-notes", {
+      user: { id: "one", role: "user" },
+      body: {
+        action: "save",
+        title: "Gallery",
+        text: "ten images",
+        images: Array(10).fill(tinyImage),
+        passwordMode: "keep"
+      }
+    });
+    assert.equal(gallery.imageCount, 10);
+    assert.equal(
+      (
+        await manager.execute("personal-notes", {
+          user: { id: "one", role: "user" },
+          body: {
+            action: "save",
+            title: "Too many images",
+            text: "",
+            images: Array(11).fill(tinyImage),
+            passwordMode: "keep"
+          }
+        })
+      ).error,
+      "IMAGE_LIMIT"
+    );
+
+    const shared = await manager.execute("personal-notes", {
+      user: { id: "one", role: "user" },
+      body: { action: "share", id: firstNote.id, slug: "first-custom-link" }
+    });
+    assert.equal(shared.slug, "first-custom-link");
+    assert.equal(await AddonPublicShare.countDocuments({ addon: "personal-notes" }), 1);
+
+    const publicPage = await fetch(base + "/share/personal-notes/first-custom-link");
+    assert.equal(publicPage.status, 200);
+    const publicHtml = await publicPage.text();
+    assert.match(publicHtml, /private note/);
+    assert.match(publicHtml, /Chỉ xem|Read only/);
+    assert.doesNotMatch(publicHtml, /data-addon-mount/);
+
+    const secondNote = await manager.execute("personal-notes", {
+      user: { id: "two", role: "user" },
+      body: {
+        action: "save",
+        title: "Other user note",
+        text: "other",
+        images: [],
+        passwordMode: "keep"
+      }
+    });
+    assert.equal(
+      (
+        await manager.execute("personal-notes", {
+          user: { id: "two", role: "user" },
+          body: { action: "share", id: secondNote.id, slug: "first-custom-link" }
+        })
+      ).error,
+      "SHARE_SLUG_TAKEN"
+    );
+
+    const renamedShare = await manager.execute("personal-notes", {
+      user: { id: "one", role: "user" },
+      body: { action: "share", id: firstNote.id, slug: "renamed-note-link" }
+    });
+    assert.equal(renamedShare.slug, "renamed-note-link");
+    assert.equal((await fetch(base + "/share/personal-notes/first-custom-link")).status, 404);
+    assert.equal((await fetch(base + "/share/personal-notes/renamed-note-link")).status, 200);
+
+    await manager.execute("personal-notes", {
+      user: { id: "one", role: "user" },
+      body: {
+        action: "save",
+        id: firstNote.id,
+        title: "First note",
+        text: "updated public text",
+        images: [],
+        passwordMode: "keep"
+      }
+    });
+    assert.match(await (await fetch(base + "/share/personal-notes/renamed-note-link")).text(), /updated public text/);
+
+    const lockedShare = await manager.execute("personal-notes", {
+      user: { id: "one", role: "user" },
+      body: {
+        action: "share",
+        id: lockedNote.id,
+        password: "note-password",
+        slug: "locked-public-note"
+      }
+    });
+    assert.equal(lockedShare.shared, true);
+    const lockedPublicPage = await fetch(base + "/share/personal-notes/locked-public-note");
+    assert.equal(lockedPublicPage.status, 200);
+    assert.match(await lockedPublicPage.text(), /secret text/);
+
+    const nextZip = await updatedZip(parsed, "2.2.0");
     const next = await pkg.inspect(nextZip);
     const updated = await manager.install(
       { archive: nextZip.toString("base64"), digest: next.digest, trusted: true },
       actor
     );
-    assert.equal(updated.manifest.version, "2.1.0");
+    assert.equal(updated.manifest.version, "2.2.0");
     assert.equal(updated.settings.heading, "Configured");
     const snapshot = JSON.parse(await manager.downloadBackup(updated.lastBackup));
     const ownerSnapshot = snapshot.data.find(item => item.owner === "one");
     assert.ok(ownerSnapshot);
     assert.ok(Array.isArray(ownerSnapshot.values.index));
     assert.ok(Object.values(ownerSnapshot.values).some(value => value?.body === "private note"));
-    assert.equal((await manager.rollback("personal-notes")).manifest.version, "2.0.0");
+    assert.equal((await manager.rollback("personal-notes")).manifest.version, "2.1.0");
     assert.equal(
       (
         await manager.execute("personal-notes", {
@@ -197,7 +300,7 @@ module.exports = async ({ base, authorized, actor }) => {
         action: "save",
         title: "HTTP image note",
         text: "payload above the default addon request limit",
-        image: largeImage,
+        images: [largeImage],
         passwordMode: "keep"
       })
     });
@@ -238,6 +341,7 @@ module.exports = async ({ base, authorized, actor }) => {
     const removed = await manager.uninstall("personal-notes", { confirmation: "personal-notes" });
     assert.equal(removed.dataRetained, true);
     assert.equal(await UserAddon.countDocuments({ addon: "personal-notes" }), 0);
+    assert.equal(await AddonPublicShare.countDocuments({ addon: "personal-notes" }), 0);
     await manager.install(item, actor);
     await manager.enabled("personal-notes", true);
     assert.equal(
