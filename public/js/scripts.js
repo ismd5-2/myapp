@@ -230,7 +230,11 @@
     )
       return;
     const url = new URL(link.href, location.href);
-    if (!["http:", "https:"].includes(url.protocol) || url.origin !== location.origin || url.pathname.startsWith("/api/"))
+    if (
+      !["http:", "https:"].includes(url.protocol) ||
+      url.origin !== location.origin ||
+      url.pathname.startsWith("/api/")
+    )
       return;
     const fullPageRoutes = new Set([
       "/auth/login",
