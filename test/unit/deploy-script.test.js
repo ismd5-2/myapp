@@ -29,9 +29,7 @@ test("rollback restores MongoDB health before starting the previous app", () => 
   assert.match(rollback, /git reset --hard "\$OLD_COMMIT"/);
   assert.match(rollback, /ensure_mongodb/);
   assert.match(rollback, /docker compose up -d --build "\$SERVICE"/);
-  assert.ok(
-    rollback.indexOf("ensure_mongodb") < rollback.indexOf('docker compose up -d --build "$SERVICE"')
-  );
+  assert.ok(rollback.indexOf("ensure_mongodb") < rollback.indexOf('docker compose up -d --build "$SERVICE"'));
 });
 
 test("deploy preflight cleans only disposable Docker data and never volumes", () => {
@@ -40,9 +38,7 @@ test("deploy preflight cleans only disposable Docker data and never volumes", ()
   assert.match(source, /docker builder prune -af/);
   assert.match(source, /MIN_DOCKER_FREE_KB=524288/);
   assert.doesNotMatch(source, /docker volume prune/);
-  assert.ok(
-    source.indexOf('echo "[1/8] Checking production storage..."') < source.indexOf("docker compose build")
-  );
+  assert.ok(source.indexOf('echo "[1/8] Checking production storage..."') < source.indexOf("docker compose build"));
 });
 
 test("compose rotates Docker json logs for every project service", () => {
