@@ -66,7 +66,7 @@ Addon mẫu `personal-notes` phiên bản 2.1.0 hỗ trợ tối đa 40 ghi chú
 
 Ghi chú có mật khẩu dùng `scrypt` để dẫn xuất khóa và AES-256-GCM để mã hóa nội dung + toàn bộ ảnh trước khi lưu trong `AddonData`. Tiêu đề và metadata (thời gian, số ảnh, trạng thái khóa, slug chia sẻ) vẫn để plaintext để hiển thị danh sách. Dữ liệu của v1 (`note`) và trường ảnh đơn của v2.0 vẫn được đọc/migrate tương thích.
 
-Khi user bật chia sẻ, addon tạo snapshot chỉ đọc trong `AddonPublicShare`. URL có dạng `/share/personal-notes/<slug-tu-chon>`; người có link không cần đăng nhập và không có API chỉnh sửa. Slug phải duy nhất trong addon. Nếu đổi slug, link cũ bị xóa; nếu cập nhật ghi chú đang chia sẻ, snapshot công khai tự đồng bộ; nếu tắt chia sẻ/xóa ghi chú/gỡ addon thì link công khai bị xóa.
+Khi user bật chia sẻ, addon tạo snapshot chỉ đọc trong `AddonPublicShare`. URL có dạng `/share/personal-notes/<slug-tu-chon>`; người có link không cần đăng nhập và không có API chỉnh sửa. Slug phải duy nhất trong addon. Nếu đổi slug, link cũ bị xóa; nếu cập nhật ghi chú đang chia sẻ, snapshot công khai tự đồng bộ; nếu tắt chia sẻ hoặc xóa ghi chú thì link bị xóa. Khi addon bị tắt/gỡ nhưng giữ dữ liệu, link trả 404 và snapshot được giữ để phục hồi khi cài lại; gỡ kèm xóa dữ liệu sẽ xóa link vĩnh viễn.
 
 Route chạy addon giữ giới hạn 64 KiB mặc định; addon khai báo `storage:large` được phép request và response tối đa 2 MiB để phục vụ gallery ảnh. Quyền này không làm thay đổi quota/request của addon khác.
 
