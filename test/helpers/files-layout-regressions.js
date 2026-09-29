@@ -262,7 +262,7 @@ module.exports = async ({ base, authorized, actor }) => {
     );
     await File.deleteOne({ _id: reserved._id });
     assert.equal((await call("/api/addons/file-manager/files/" + id, ordinary.headers, "DELETE")).status, 200);
-    assert.equal((await AddonPublicShare.countDocuments({ addon: "file-manager" })), 0);
+    assert.equal(await AddonPublicShare.countDocuments({ addon: "file-manager" }), 0);
 
     // Layout access, CSRF, safe publishing and optimistic concurrency.
     assert.equal((await call("/api/admin/layout", moderator.headers)).status, 403);
