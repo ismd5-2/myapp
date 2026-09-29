@@ -75,21 +75,3 @@ for (const file of [
   if (!fs.existsSync(path.join(root, file))) fail(`Missing legacy UI asset: ${file}`);
   else ok(`Legacy UI asset present: ${file}`);
 }
-
-
-// Temporary formatter probe for compact action UI. Removed after CI output is read.
-const { execFileSync } = require("child_process");
-for (const [marker, target] of [
-  ["ADDON_MANAGER", "public/js/addon-manager.js"],
-  ["ADMIN", "public/js/admin.js"],
-  ["FILE_MANAGER", "public/js/file-manager.js"],
-  ["LAYOUT_EDITOR", "public/js/layout-editor.js"],
-  ["QR_STUDIO", "public/js/qr-studio.js"],
-  ["SCRIPTS", "public/js/scripts.js"]
-]) {
-  const formatted = execFileSync(path.join(root, "node_modules", ".bin", "prettier"), [target], {
-    cwd: root,
-    encoding: "utf8"
-  });
-  process.stdout.write("\nFORMAT_B64_" + marker + ":" + Buffer.from(formatted).toString("base64") + "\n");
-}
