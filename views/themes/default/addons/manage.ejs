@@ -1,0 +1,15 @@
+<section data-addon-manage data-lang="<%=lang%>">
+  <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-5">
+    <div>
+      <h1 class="mb-1"><%=t("addons.manage")%></h1>
+      <p class="text-muted mb-0"><%=t("addons.manage_description")%></p>
+    </div>
+    <a href="/addons" class="btn btn-sm btn-light-primary"><%=t("addons.all")%></a>
+  </div>
+  <div class="card">
+    <div class="card-body p-0">
+      <div class="list-group list-group-flush" data-addon-manage-list></div>
+    </div>
+  </div>
+</section>
+<script src="/js/addon-manage.js"></script>
