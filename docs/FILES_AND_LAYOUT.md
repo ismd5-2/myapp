@@ -20,14 +20,17 @@ Quyền gói khai báo trong `addon.json.access` là mức tối thiểu. Admin 
 3. Bật addon, chọn quyền sử dụng.
 4. Người dùng mở Tiện ích → Upload / Quản lý file.
 
-Chức năng: tải nhiều file lần lượt, danh sách phân trang, tìm trong thư mục hiện tại, tạo thư mục, đổi tên, di chuyển file, tải xuống và xóa có xác nhận.
+Chức năng: tải nhiều file lần lượt, danh sách phân trang, tìm trong thư mục hiện tại, tạo thư mục, đổi tên, di chuyển file, tải xuống, chia sẻ công khai và xóa có xác nhận.
 
 - Mỗi tài khoản có kho riêng, kể cả Admin không được dùng API này để đọc kho của người khác.
 - Tối đa 10 MiB/file, 100 MiB/tài khoản, 200 file và thư mục, 8 tầng thư mục.
 - Chỉ đổi tên/di chuyển/xóa thư mục rỗng; di chuyển các file ra trước nếu cần.
 - Không ghi đè khi trùng tên. Không nhận tên chứa dấu phân cách đường dẫn hoặc ký tự điều khiển.
 - File lưu trong collection `managedfiles` của MongoDB, không ghi vào thư mục static. Vì vậy cần sao lưu MongoDB để sao lưu cả file.
-- Tải xuống luôn là attachment/octet-stream, không thực thi HTML/SVG trong cùng origin. Không cung cấp link public hay xem trước nội dung ở bản này.
+- Tải xuống luôn là attachment/octet-stream, không thực thi HTML/SVG trong cùng origin.
+- Mỗi file hoặc thư mục có thể tạo một link public dạng `/share/files/<custom-slug>`. Custom URL tự chuẩn hóa chữ có dấu/khoảng trắng, phải duy nhất trong File Manager và có thể đặt mật khẩu bcrypt riêng.
+- Chia sẻ thư mục là động: trang public liệt kê toàn bộ file/thư mục con hiện có, kể cả nhiều tầng; file được thêm sau khi chia sẻ sẽ xuất hiện, còn file bị di chuyển ra khỏi thư mục sẽ không còn tải qua link đó.
+- Link public chỉ lưu tham chiếu tới `ManagedFile`, không nhân đôi byte file. Khi tải, host kiểm tra lại owner + phạm vi thư mục rồi mới trả attachment; người nhận không cần đăng nhập. Xóa file/thư mục gốc sẽ xóa share trực tiếp của tài nguyên đó.
 - Tắt/gỡ mặc định giữ nguyên dữ liệu; cài lại sẽ thấy file cũ. Gỡ với “Xóa cả dữ liệu” xóa kho file của addon. Bản sao lưu vòng đời addon chỉ chứa metadata/AddonData, **không chứa binary managedfiles**; dùng Admin → Sao lưu trước khi xóa dữ liệu.
 - Hạn mức được kiểm tra trong cùng DB lease với thao tác ghi, tránh upload đồng thời vượt quota. File nhị phân không đi qua JSON body parser; proxy cần cho phép body 10 MiB (mẫu nginx hiện có 32 MiB).
 
@@ -54,4 +57,4 @@ Admin → Giao diện có ba vùng `Header`, `Footer`, `Trang chủ`.
 - Quyền addon: `services/addons/manager.js#allowed`.
 - Giao diện: `public/js/file-manager.js`, `public/js/layout-editor.js`.
 - Kiểm thử: `test/unit/files-layout-roles.test.js`, `test/helpers/files-layout-regressions.js` chạy trong integration fixture MongoDB dùng riêng.
-- Nhật ký kiểm toán: `file.upload`, `file.update`, `file.delete`, `file.folder`, `addon.access`, `layout.save`, `layout.publish`, `layout.restore`. Không log nội dung file hoặc HTML vào audit.
+- Nhật ký kiểm toán: `file.upload`, `file.update`, `file.delete`, `file.folder`, `file.share`, `file.unshare`, `addon.access`, `layout.save`, `layout.publish`, `layout.restore`. Không log nội dung file hoặc HTML vào audit.
