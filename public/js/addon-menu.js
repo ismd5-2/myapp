@@ -19,7 +19,11 @@
 
     const items = (response.data || [])
       .filter(item => item.userEnabled === true)
-      .sort((a, b) => String(a.name).localeCompare(String(b.name)));
+      .sort(
+        (a, b) =>
+          new Date(b.lastOpenedAt || 0).getTime() - new Date(a.lastOpenedAt || 0).getTime() ||
+          String(a.name).localeCompare(String(b.name))
+      );
 
     for (const item of items) {
       const wrapper = document.createElement("div");
