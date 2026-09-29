@@ -175,7 +175,7 @@ async function execute(id, { force = false } = {}) {
       .catch(error => logger.warn("internet_monitor.notification_failed", { monitorId: String(item._id), error }));
   }
 
-  return serialize(updated);
+  return updated ? serialize(updated) : null;
 }
 
 async function runNow(owner, id) {
@@ -222,6 +222,7 @@ async function tick() {
 }
 
 async function init() {
+  await InternetMonitor.updateMany({ running: true }, { $set: { running: false } });
   if (!timer) {
     timer = setInterval(() => tick().catch(error => logger.error("internet_monitor.tick_failed", { error })), 30000);
     timer.unref?.();
@@ -234,4 +235,8 @@ function stop() {
   timer = null;
 }
 
-module.exports = { list, create, update, remove, runNow, tick, init, stop, serialize };
+async function removeAddon() {
+  return InternetMonitor.deleteMany({ kind: "uptime" });
+}
+
+module.exports = { list, create, update, remove, runNow, tick, init, stop, serialize, removeAddon };
