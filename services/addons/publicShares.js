@@ -42,12 +42,16 @@ async function set(addon, owner, shareSlug, key, value) {
   if (current && (current.owner !== String(owner) || current.key !== key)) throw new Error("SHARE_SLUG_TAKEN");
 
   const data = cleanData(value);
-  try {
-    return await AddonPublicShare.findOneAndUpdate(
-      { _id: id },
-      { $set: { addon, slug: shareSlug, owner: String(owner), key, data } },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
+  if (current) {
+    return AddonPublicShare.findOneAndUpdate(
+      { _id: id, owner: String(owner), key },
+      { $set: { data } },
+      { new: true }
     ).lean();
+  }
+
+  try {
+    return (await AddonPublicShare.create({ _id: id, addon, slug: shareSlug, owner: String(owner), key, data })).toObject();
   } catch (error) {
     if (error?.code === 11000) throw new Error("SHARE_SLUG_TAKEN");
     throw error;
