@@ -237,7 +237,7 @@ module.exports = async ({ base, authorized, actor }) => {
           body: JSON.stringify({ text: "attempted edit" })
         })
       ).status,
-      404
+      403
     );
 
     const renamedShare = await manager.execute("personal-notes", {
