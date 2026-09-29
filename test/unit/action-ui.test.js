@@ -11,7 +11,7 @@ test("shared UI helpers provide Metronic dropdown actions and nearby result aler
   assert.match(scripts, /function actionMenu\(/);
   assert.match(scripts, /dropdown-menu dropdown-menu-end shadow-sm/);
   assert.match(scripts, /function actionNotice\(/);
-  assert.match(scripts, /dataActionNotice/);
+  assert.match(scripts, /dataset\.actionNotice/);
   assert.match(scripts, /alert-danger/);
   assert.match(scripts, /alert-success/);
   assert.match(scripts, /actionMenu,/);
