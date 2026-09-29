@@ -51,6 +51,7 @@
         text("Tải tiện ích mẫu: Rút gọn link", "Download example: URL shortener"),
         "/api/admin/addons/examples/url-shortener.zip"
       ],
+      [text("Tải tiện ích mẫu: Tạo QR", "Download example: QR Studio"), "/api/admin/addons/examples/qr-studio.zip"],
       [text("Mở danh sách tiện ích", "Open utilities"), "/addons"]
     ]) {
       const link = node("a", label, "btn btn-sm btn-light-primary disable-smooth");
