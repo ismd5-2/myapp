@@ -1,0 +1,13 @@
+{
+  "apiVersion": 1,
+  "id": "ping-tcp",
+  "name": "Ping / TCP Check",
+  "version": "1.0.0",
+  "core": ">=1.2.3 <2.0.0",
+  "description": "Đo thời gian phân giải DNS và kiểm tra kết nối TCP tới một cổng trên host công khai.",
+  "entry": "server.js",
+  "ui": "ui.js",
+  "access": "user",
+  "permissions": [],
+  "settings": []
+}
