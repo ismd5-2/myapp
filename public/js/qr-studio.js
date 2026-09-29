@@ -528,11 +528,7 @@
         populateBasics(result);
         refreshPreview();
         updateDownloadState();
-        show(
-          tr("Đã lưu mã QR động.", "Dynamic QR code saved."),
-          false,
-          form.querySelector("[data-create-actions]")
-        );
+        show(tr("Đã lưu mã QR động.", "Dynamic QR code saved."), false, form.querySelector("[data-create-actions]"));
         refreshList();
       } catch (error) {
         await cleanupUploads(uploaded);
