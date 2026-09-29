@@ -7,7 +7,10 @@ const logger = require("../logger");
 const pkg = require("./package");
 let active = 0;
 const counts = new Map();
-async function storage(addon, owner, action, key, value) {
+const DEFAULT_STORAGE_BYTES = 64 * 1024;
+const LARGE_STORAGE_BYTES = 6 * 1024 * 1024;
+
+async function storage(addon, owner, action, key, value, quotaBytes = DEFAULT_STORAGE_BYTES) {
   if (action !== "list" && !pkg.key(key)) throw new Error("Invalid storage key");
   const id = `${addon}:${owner}`;
   for (let attempt = 0; attempt < 5; attempt++) {
@@ -17,8 +20,10 @@ async function storage(addon, owner, action, key, value) {
     if (action === "get") return Object.hasOwn(values, key) ? values[key] : null;
     if (action === "remove") delete values[key];
     else values[key] = value;
-    if (Object.keys(values).length > 100 || Buffer.byteLength(JSON.stringify(values)) > 65536)
-      throw new Error("Storage quota exceeded (100 keys / 64 KiB per owner)");
+    if (Object.keys(values).length > 100 || Buffer.byteLength(JSON.stringify(values)) > quotaBytes)
+      throw new Error(
+        `Storage quota exceeded (100 keys / ${Math.round(quotaBytes / 1024)} KiB per owner)`
+      );
     if (!doc) {
       try {
         await AddonData.create({ _id: id, addon, owner, values, revision: 1 });
@@ -38,8 +43,10 @@ async function storage(addon, owner, action, key, value) {
 }
 async function hostCall(definition, user, method, args) {
   const permissions = new Set(definition.permissions);
-  if (["get", "set", "remove", "list"].includes(method) && permissions.has("storage:own") && user?.id)
-    return storage(definition.id, user.id, method, ...args);
+  if (["get", "set", "remove", "list"].includes(method) && permissions.has("storage:own") && user?.id) {
+    const quotaBytes = permissions.has("storage:large") ? LARGE_STORAGE_BYTES : DEFAULT_STORAGE_BYTES;
+    return storage(definition.id, user.id, method, ...args, quotaBytes);
+  }
   // Shared writes are admin-only, even if the addon exposes a user-facing endpoint.
   if (["sharedGet", "sharedSet"].includes(method) && permissions.has("storage:shared") && user?.role === "admin")
     return storage(definition.id, "shared", method === "sharedGet" ? "get" : "set", ...args);
@@ -119,4 +126,4 @@ async function run(directory, definition, request = {}, validateOnly = false) {
     counts.set(definition.id, Math.max(0, (counts.get(definition.id) || 1) - 1));
   }
 }
-module.exports = { run, hostCall, storage };
+module.exports = { run, hostCall, storage, DEFAULT_STORAGE_BYTES, LARGE_STORAGE_BYTES };
