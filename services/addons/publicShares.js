@@ -9,9 +9,30 @@ function slug(value) {
 
 function cleanData(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("INVALID_SHARE_DATA");
-  const json = JSON.stringify(value);
+
+  const title = typeof value.title === "string" ? value.title.slice(0, 200) : "";
+  const text = typeof value.text === "string" ? value.text.slice(0, 50000) : "";
+  const images = Array.isArray(value.images) ? value.images : [];
+  if (
+    images.length > 10 ||
+    images.some(
+      image =>
+        typeof image !== "string" ||
+        image.length > 120 * 1024 ||
+        !/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(image)
+    )
+  )
+    throw new Error("INVALID_SHARE_DATA");
+
+  const data = {
+    title,
+    text,
+    images,
+    noteUpdatedAt: typeof value.noteUpdatedAt === "string" ? value.noteUpdatedAt : ""
+  };
+  const json = JSON.stringify(data);
   if (Buffer.byteLength(json) > MAX_SHARE_BYTES) throw new Error("SHARE_TOO_LARGE");
-  return JSON.parse(json);
+  return data;
 }
 
 async function set(addon, owner, shareSlug, key, value) {
