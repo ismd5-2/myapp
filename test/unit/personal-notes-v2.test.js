@@ -10,6 +10,7 @@ test("Personal Notes v2 exposes multi-note CRUD, password, share and image UI", 
   const manifest = JSON.parse(read("examples/addons/personal-notes/addon.json"));
   const server = read("examples/addons/personal-notes/server.js");
   const ui = read("examples/addons/personal-notes/ui.js");
+  assert.doesNotThrow(() => new Function(ui));
 
   assert.equal(manifest.version, "2.0.0");
   assert.deepEqual(manifest.permissions, ["storage:own", "storage:large"]);
