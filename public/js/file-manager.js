@@ -40,6 +40,209 @@
       };
       return b;
     };
+    let shareModalElement = null;
+    let shareModal = null;
+    let shareCurrent = null;
+    let shareExisting = null;
+
+    const normalizeSlug = value =>
+      String(value || "")
+        .trim()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[đĐ]/g, "d")
+        .toLowerCase()
+        .replace(/[^a-z0-9-]+/g, "-")
+        .replace(/-{2,}/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(0, 64)
+        .replace(/^-+|-+$/g, "");
+
+    const copyText = async value => {
+      if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(value);
+      const textarea = document.createElement("textarea");
+      textarea.value = value;
+      document.body.append(textarea);
+      textarea.select();
+      document.execCommand("copy");
+      textarea.remove();
+    };
+
+    function ensureShareModal() {
+      if (shareModalElement) return;
+      shareModalElement = document.createElement("div");
+      shareModalElement.className = "modal fade";
+      shareModalElement.tabIndex = -1;
+      shareModalElement.innerHTML =
+        '<div class="modal-dialog modal-dialog-centered"><div class="modal-content">' +
+        '<div class="modal-header"><h3 class="modal-title">' +
+        t("Chia sẻ file / thư mục", "Share file / folder") +
+        '</h3><button type="button" class="btn btn-sm btn-icon btn-active-light-primary" data-bs-dismiss="modal" aria-label="Close">✕</button></div>' +
+        '<div class="modal-body"><div class="alert alert-danger d-none" data-share-error></div>' +
+        '<div class="mb-5"><label class="form-label fw-semibold">' +
+        t("Custom URL", "Custom URL") +
+        '</label><div class="input-group input-group-sm"><span class="input-group-text">/share/files/</span><input class="form-control" maxlength="64" data-share-slug></div>' +
+        '<div class="form-text">' +
+        t(
+          "Có thể nhập chữ có dấu hoặc khoảng trắng, hệ thống sẽ tự chuẩn hóa.",
+          "Accented text and spaces are normalized automatically."
+        ) +
+        "</div></div>" +
+        '<label class="form-check form-switch form-check-custom form-check-solid mb-4"><input type="checkbox" class="form-check-input" data-share-protected><span class="form-check-label fw-semibold">' +
+        t("Đặt mật khẩu", "Protect with password") +
+        "</span></label>" +
+        '<div class="mb-5 d-none" data-share-password-wrap><label class="form-label fw-semibold">' +
+        t("Mật khẩu", "Password") +
+        '</label><input type="password" minlength="4" maxlength="128" class="form-control form-control-sm" autocomplete="new-password" data-share-password><div class="form-text" data-share-password-help></div></div>' +
+        '<div class="border rounded p-3 d-none" data-share-link-wrap><div class="text-muted fs-8 mb-1">' +
+        t("Liên kết chia sẻ", "Share link") +
+        '</div><div class="fw-semibold text-primary text-break" data-share-link></div></div></div>' +
+        '<div class="modal-footer d-flex justify-content-between"><button type="button" class="btn btn-sm btn-light-danger d-none" data-share-remove>' +
+        t("Tắt chia sẻ", "Disable share") +
+        '</button><div class="d-flex gap-2 ms-auto"><button type="button" class="btn btn-sm btn-light-primary d-none" data-share-copy>' +
+        t("Sao chép link", "Copy link") +
+        '</button><button type="button" class="btn btn-sm btn-primary" data-share-save>' +
+        t("Lưu chia sẻ", "Save share") +
+        "</button></div></div></div></div>";
+      document.body.append(shareModalElement);
+
+      const protectedInput = shareModalElement.querySelector("[data-share-protected]");
+      const passwordWrap = shareModalElement.querySelector("[data-share-password-wrap]");
+      const passwordInput = shareModalElement.querySelector("[data-share-password]");
+      const passwordHelp = shareModalElement.querySelector("[data-share-password-help]");
+      const error = shareModalElement.querySelector("[data-share-error]");
+      const linkWrap = shareModalElement.querySelector("[data-share-link-wrap]");
+      const linkNode = shareModalElement.querySelector("[data-share-link]");
+      const copy = shareModalElement.querySelector("[data-share-copy]");
+      const remove = shareModalElement.querySelector("[data-share-remove]");
+      const save = shareModalElement.querySelector("[data-share-save]");
+
+      const renderProtection = () => {
+        passwordWrap.classList.toggle("d-none", !protectedInput.checked);
+        passwordHelp.textContent =
+          protectedInput.checked && shareExisting?.protected
+            ? t(
+                "Để trống để giữ mật khẩu hiện tại; nhập mật khẩu mới để thay đổi.",
+                "Leave blank to keep the current password, or enter a new one."
+              )
+            : t("Mật khẩu từ 4 đến 128 ký tự.", "Password must be 4 to 128 characters.");
+      };
+      protectedInput.addEventListener("change", renderProtection);
+
+      copy.addEventListener("click", async () => {
+        const value = linkNode.textContent;
+        if (!value) return;
+        await copyText(value);
+        const old = copy.textContent;
+        copy.textContent = t("Đã sao chép", "Copied");
+        setTimeout(() => (copy.textContent = old), 1200);
+      });
+
+      save.addEventListener("click", async () => {
+        if (!shareCurrent) return;
+        error.classList.add("d-none");
+        save.disabled = true;
+        try {
+          const password = passwordInput.value;
+          let passwordMode = "remove";
+          if (protectedInput.checked) {
+            if (password) passwordMode = "set";
+            else if (shareExisting?.protected) passwordMode = "keep";
+            else throw new Error(t("Hãy nhập mật khẩu ít nhất 4 ký tự.", "Enter a password of at least 4 characters."));
+          }
+          const result = await request("/" + shareCurrent._id + "/share", {
+            method: "POST",
+            body: {
+              slug: shareModalElement.querySelector("[data-share-slug]").value,
+              passwordMode,
+              password
+            }
+          });
+          shareExisting = result;
+          passwordInput.value = "";
+          protectedInput.checked = result.protected === true;
+          renderProtection();
+          linkNode.textContent = location.origin + result.url;
+          linkWrap.classList.remove("d-none");
+          copy.classList.remove("d-none");
+          remove.classList.remove("d-none");
+          show(t("Đã tạo liên kết chia sẻ.", "Share link saved."));
+        } catch (e) {
+          error.textContent = e.message;
+          error.classList.remove("d-none");
+        } finally {
+          save.disabled = false;
+        }
+      });
+
+      remove.addEventListener("click", async () => {
+        if (!shareCurrent || !shareExisting) return;
+        if (!confirm(t("Tắt liên kết chia sẻ này?", "Disable this share link?"))) return;
+        remove.disabled = true;
+        try {
+          await request("/" + shareCurrent._id + "/share", { method: "DELETE" });
+          shareExisting = null;
+          linkNode.textContent = "";
+          linkWrap.classList.add("d-none");
+          copy.classList.add("d-none");
+          remove.classList.add("d-none");
+          protectedInput.checked = false;
+          passwordInput.value = "";
+          renderProtection();
+          show(t("Đã tắt chia sẻ.", "Share disabled."));
+        } catch (e) {
+          error.textContent = e.message;
+          error.classList.remove("d-none");
+        } finally {
+          remove.disabled = false;
+        }
+      });
+
+      shareModalElement.addEventListener("hidden.bs.modal", () => {
+        shareCurrent = null;
+        shareExisting = null;
+        passwordInput.value = "";
+      });
+
+      shareModal =
+        window.bootstrap?.Modal?.getOrCreateInstance?.(shareModalElement) ||
+        new window.bootstrap.Modal(shareModalElement);
+      shareModalElement._renderProtection = renderProtection;
+    }
+
+    async function openShare(item) {
+      ensureShareModal();
+      shareCurrent = item;
+      shareExisting = await request("/" + item._id + "/share");
+      const slugInput = shareModalElement.querySelector("[data-share-slug]");
+      const protectedInput = shareModalElement.querySelector("[data-share-protected]");
+      const passwordInput = shareModalElement.querySelector("[data-share-password]");
+      const linkWrap = shareModalElement.querySelector("[data-share-link-wrap]");
+      const linkNode = shareModalElement.querySelector("[data-share-link]");
+      const copy = shareModalElement.querySelector("[data-share-copy]");
+      const remove = shareModalElement.querySelector("[data-share-remove]");
+      const error = shareModalElement.querySelector("[data-share-error]");
+
+      error.classList.add("d-none");
+      passwordInput.value = "";
+      const suggestedSlug = normalizeSlug(item.name);
+      slugInput.value = shareExisting?.slug || (suggestedSlug.length >= 3 ? suggestedSlug : "shared-file");
+      protectedInput.checked = shareExisting?.protected === true;
+      if (shareExisting) {
+        linkNode.textContent = location.origin + shareExisting.url;
+        linkWrap.classList.remove("d-none");
+        copy.classList.remove("d-none");
+        remove.classList.remove("d-none");
+      } else {
+        linkNode.textContent = "";
+        linkWrap.classList.add("d-none");
+        copy.classList.add("d-none");
+        remove.classList.add("d-none");
+      }
+      shareModalElement._renderProtection();
+      shareModal.show();
+    }
+
     const quota = node("p", "", "text-gray-700");
     const toolbar = node("div", "", "d-flex flex-wrap gap-3 mb-4");
     const input = node("input", "", "form-control form-control-sm");
@@ -122,8 +325,8 @@
       node(
         "p",
         t(
-          "File chỉ chủ tài khoản xem được. 10 MiB/file · 100 MiB/tài khoản · tối đa 200 file và thư mục. Chỉ đổi tên, di chuyển hoặc xóa thư mục rỗng.",
-          "Files are private to your account. 10 MiB/file · 100 MiB/account · up to 200 files and folders. Only empty folders can be renamed, moved or deleted."
+          "File mặc định chỉ chủ tài khoản xem được; bạn có thể tạo link công khai có custom URL và mật khẩu cho từng file hoặc cả thư mục. 10 MiB/file · 100 MiB/tài khoản · tối đa 200 file và thư mục.",
+          "Files are private by default; you can create a public custom URL with optional password for a file or an entire folder. 10 MiB/file · 100 MiB/account · up to 200 files and folders."
         ),
         "text-gray-700"
       ),
@@ -170,6 +373,7 @@
           actions.append(download);
         }
         actions.append(
+          button(t("Chia sẻ", "Share"), async () => openShare(item)),
           button(t("Đổi tên", "Rename"), async () => {
             const name = prompt(t("Tên mới", "New name"), item.name);
             if (!name || name === item.name) return;

@@ -62,9 +62,24 @@ test("layout placeholder values are escaped and sanitized in attribute context",
     globalThis.configs = previous;
   }
 });
-test("file manager package is installable and has no arbitrary SDK permissions", async () => {
+test("file manager package is installable and declares only public sharing", async () => {
   const parsed = await pkg.inspect(await require("../../services/addons/example")("file-manager"));
   assert.equal(parsed.manifest.id, "file-manager");
-  assert.deepEqual(parsed.manifest.permissions, []);
+  assert.equal(parsed.manifest.version, "1.1.0");
+  assert.deepEqual(parsed.manifest.permissions, ["public:share"]);
   assert.equal(typeof require("../../examples/addons/file-manager/server").handle, "function");
+});
+
+test("file manager public share helpers normalize slugs and keep tiny reference data", () => {
+  const shares = require("../../services/addons/publicShares");
+  assert.equal(shares.normalizeSlug("Tài Liệu Quán"), "tai-lieu-quan");
+  assert.equal(shares.slug("tai-lieu-quan"), true);
+  assert.deepEqual(shares.cleanData({ kind: "file", itemId: "0123456789abcdef01234567" }), {
+    kind: "file",
+    itemId: "0123456789abcdef01234567"
+  });
+  assert.deepEqual(shares.cleanData({ kind: "folder", itemId: "abcdef0123456789abcdef01" }), {
+    kind: "folder",
+    itemId: "abcdef0123456789abcdef01"
+  });
 });

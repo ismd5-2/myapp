@@ -8,6 +8,21 @@ function slug(value) {
   return typeof value === "string" && /^[a-z0-9][a-z0-9-]{2,63}$/.test(value);
 }
 
+function normalizeSlug(value) {
+  if (typeof value !== "string") return "";
+  return value
+    .trim()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[đĐ]/g, "d")
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/-{2,}/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 64)
+    .replace(/^-+|-+$/g, "");
+}
+
 function targetUrl(value) {
   if (typeof value !== "string" || value.length > 2000) return "";
   try {
@@ -29,6 +44,11 @@ function cleanData(value) {
       title: typeof value.title === "string" ? value.title.slice(0, 200) : "",
       targetUrl: target
     };
+  }
+
+  if (["file", "folder"].includes(value.kind)) {
+    if (typeof value.itemId !== "string" || !/^[a-f0-9]{24}$/.test(value.itemId)) throw new Error("INVALID_SHARE_DATA");
+    return { kind: value.kind, itemId: value.itemId };
   }
 
   const title = typeof value.title === "string" ? value.title.slice(0, 200) : "";
@@ -119,6 +139,18 @@ async function find(addon, shareSlug) {
   return AddonPublicShare.findById(`${addon}:${shareSlug}`).lean();
 }
 
+async function findByKey(addon, owner, key) {
+  if (typeof key !== "string" || !key) return null;
+  return AddonPublicShare.findOne({ addon, owner: String(owner), key })
+    .sort({ updatedAt: -1 })
+    .lean();
+}
+
+async function removeByKey(addon, owner, key) {
+  if (typeof key !== "string" || !key) return { deletedCount: 0 };
+  return AddonPublicShare.deleteMany({ addon, owner: String(owner), key });
+}
+
 async function verifyPassword(share, password) {
   if (!share?.passwordHash) return true;
   return typeof password === "string" && password.length <= 128 && bcrypt.compare(password, share.passwordHash);
@@ -128,4 +160,17 @@ async function removeAddon(addon) {
   return AddonPublicShare.deleteMany({ addon });
 }
 
-module.exports = { MAX_SHARE_BYTES, slug, targetUrl, cleanData, set, remove, find, verifyPassword, removeAddon };
+module.exports = {
+  MAX_SHARE_BYTES,
+  slug,
+  normalizeSlug,
+  targetUrl,
+  cleanData,
+  set,
+  remove,
+  find,
+  findByKey,
+  removeByKey,
+  verifyPassword,
+  removeAddon
+};

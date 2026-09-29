@@ -2,9 +2,13 @@
 const File = require("../../models/ManagedFile");
 const AppError = require("../appError");
 const validation = require("../validation");
+const publicShares = require("./publicShares");
+
+const SHARE_ADDON = "file-manager";
 const MAX_FILE = 10 * 1024 * 1024;
 const MAX_TOTAL = 100 * 1024 * 1024;
 const MAX_ITEMS = 200;
+
 function name(value) {
   if (
     typeof value !== "string" ||
@@ -16,6 +20,7 @@ function name(value) {
     throw new AppError(400, "files.invalid_name");
   return value.trim().normalize("NFC");
 }
+
 function folder(value = "") {
   if (typeof value !== "string" || value.length > 500) throw new AppError(400, "files.invalid_folder");
   if (!value) return "";
@@ -23,6 +28,11 @@ function folder(value = "") {
   if (parts.length > 8) throw new AppError(400, "files.invalid_folder");
   return parts.map(name).join("/");
 }
+
+function itemPath(item) {
+  return item.folder ? item.folder + "/" + item.name : item.name;
+}
+
 async function existingFolder(owner, value) {
   const clean = folder(value);
   if (clean) {
@@ -33,6 +43,7 @@ async function existingFolder(owner, value) {
   }
   return clean;
 }
+
 async function usage(owner) {
   const rows = await File.find({ owner }).select("bytes").lean();
   return {
@@ -43,6 +54,7 @@ async function usage(owner) {
     maxItems: MAX_ITEMS
   };
 }
+
 async function list(owner, input = {}) {
   const current = await existingFolder(owner, input.folder || "");
   const search = typeof input.q === "string" ? input.q.trim().slice(0, 100) : "";
@@ -61,6 +73,7 @@ async function list(owner, input = {}) {
   ]);
   return { items, total, page, limit: 30, folder: current, quota };
 }
+
 async function create(owner, input, buffer = null) {
   const cleanName = name(input.name);
   const parent = await existingFolder(owner, input.folder || "");
@@ -89,12 +102,14 @@ async function create(owner, input, buffer = null) {
     throw error;
   }
 }
+
 async function owned(owner, id, binary = false) {
   validation.objectId(id);
   const item = await File.findOne({ _id: id, owner }).select(binary ? "+data" : "-data");
   if (!item) throw new AppError(404, "files.not_found");
   return item;
 }
+
 async function update(owner, id, input = {}) {
   const item = await owned(owner, id);
   // Nonempty directories stay fixed: no partially completed multi-document path rewrites.
@@ -104,7 +119,7 @@ async function update(owner, id, input = {}) {
   )
     throw new AppError(409, "files.folder_not_empty");
   const target = await existingFolder(owner, input.folder ?? item.folder);
-  const ownPath = item.folder ? item.folder + "/" + item.name : item.name;
+  const ownPath = itemPath(item);
   if (
     item.kind === "folder" &&
     (target === ownPath || target.startsWith(ownPath + "/") || target.split("/").length >= 8)
@@ -120,6 +135,7 @@ async function update(owner, id, input = {}) {
   }
   return item;
 }
+
 async function remove(owner, id) {
   const item = await owned(owner, id);
   if (
@@ -128,6 +144,151 @@ async function remove(owner, id) {
   )
     throw new AppError(409, "files.folder_not_empty");
   await File.deleteOne({ _id: item._id, owner });
+  await publicShares.removeByKey(SHARE_ADDON, owner, String(item._id));
   return { deleted: true };
 }
-module.exports = { name, folder, list, create, update, remove, owned, MAX_FILE, MAX_TOTAL };
+
+function shareFailure(error) {
+  const map = {
+    INVALID_SHARE_SLUG: [400, "files.share_invalid_slug"],
+    SHARE_SLUG_TAKEN: [409, "files.share_slug_taken"],
+    INVALID_SHARE_PASSWORD: [400, "files.share_invalid_password"],
+    INVALID_SHARE_DATA: [400, "errors.validation"]
+  };
+  const mapped = map[error?.message];
+  if (mapped) throw new AppError(mapped[0], mapped[1]);
+  throw error;
+}
+
+function shareSummary(item, share) {
+  if (!share) return null;
+  return {
+    id: String(item._id),
+    kind: item.kind,
+    name: item.name,
+    slug: share.slug,
+    url: "/share/files/" + share.slug,
+    protected: Boolean(share.passwordHash),
+    updatedAt: share.updatedAt
+  };
+}
+
+async function shareInfo(owner, id) {
+  const item = await owned(owner, id);
+  const share = await publicShares.findByKey(SHARE_ADDON, owner, String(item._id));
+  return shareSummary(item, share);
+}
+
+async function setShare(owner, id, input = {}) {
+  const item = await owned(owner, id);
+  const key = String(item._id);
+  const shareSlug = publicShares.normalizeSlug(input.slug || "");
+  if (!publicShares.slug(shareSlug)) throw new AppError(400, "files.share_invalid_slug");
+  const current = await publicShares.findByKey(SHARE_ADDON, owner, key);
+
+  let share;
+  try {
+    share = await publicShares.set(
+      SHARE_ADDON,
+      owner,
+      shareSlug,
+      key,
+      { kind: item.kind, itemId: key },
+      {
+        passwordMode: input.passwordMode,
+        password: input.password,
+        allowEdit: false
+      }
+    );
+  } catch (error) {
+    shareFailure(error);
+  }
+
+  if (current && current.slug !== share.slug) await publicShares.remove(SHARE_ADDON, owner, current.slug, key);
+  return shareSummary(item, share);
+}
+
+async function removeShare(owner, id) {
+  const item = await owned(owner, id);
+  await publicShares.removeByKey(SHARE_ADDON, owner, String(item._id));
+  return { deleted: true, id: String(item._id) };
+}
+
+function publicItem(item, rootPath = "") {
+  const absolutePath = itemPath(item);
+  const relativePath = rootPath ? absolutePath.slice(rootPath.length + 1) : item.name;
+  return {
+    id: String(item._id),
+    kind: item.kind,
+    name: item.name,
+    path: relativePath,
+    bytes: item.bytes,
+    updatedAt: item.updatedAt
+  };
+}
+
+async function publicSnapshot(owner, id) {
+  const rootItem = await owned(owner, id);
+  if (rootItem.kind === "file") {
+    return {
+      kind: "file",
+      title: rootItem.name,
+      rootId: String(rootItem._id),
+      totalFiles: 1,
+      totalBytes: rootItem.bytes,
+      items: [publicItem(rootItem)]
+    };
+  }
+
+  const rootPath = itemPath(rootItem);
+  const descendants = await File.find({
+    owner,
+    folder: { $regex: new RegExp("^" + validation.escapeRegex(rootPath) + "(?:/|$)") }
+  })
+    .select("-data")
+    .sort({ folder: 1, kind: -1, name: 1 })
+    .lean();
+
+  const items = descendants.map(item => publicItem(item, rootPath));
+  const files = items.filter(item => item.kind === "file");
+  return {
+    kind: "folder",
+    title: rootItem.name,
+    rootId: String(rootItem._id),
+    totalFiles: files.length,
+    totalBytes: files.reduce((sum, item) => sum + item.bytes, 0),
+    items
+  };
+}
+
+async function sharedFile(owner, rootId, fileId) {
+  const [rootItem, item] = await Promise.all([owned(owner, rootId), owned(owner, fileId, true)]);
+  if (item.kind !== "file") throw new AppError(404, "files.not_found");
+
+  if (rootItem.kind === "file") {
+    if (String(rootItem._id) !== String(item._id)) throw new AppError(404, "files.not_found");
+    return item;
+  }
+
+  const rootPath = itemPath(rootItem);
+  if (item.folder !== rootPath && !item.folder.startsWith(rootPath + "/")) throw new AppError(404, "files.not_found");
+  return item;
+}
+
+module.exports = {
+  SHARE_ADDON,
+  name,
+  folder,
+  list,
+  create,
+  update,
+  remove,
+  owned,
+  shareInfo,
+  setShare,
+  removeShare,
+  publicSnapshot,
+  sharedFile,
+  MAX_FILE,
+  MAX_TOTAL
+};

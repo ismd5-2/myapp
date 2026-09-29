@@ -463,7 +463,17 @@
     "quota": "Account quota reached: 100 MiB or 200 files/folders.",
     "duplicate": "A file or folder with this name already exists.",
     "not_found": "Your file was not found.",
-    "folder_not_empty": "Only empty folders can be renamed, moved or deleted."
+    "folder_not_empty": "Only empty folders can be renamed, moved or deleted.",
+    "share_invalid_slug": "Invalid custom URL. Use at least 3 letters, numbers, or hyphens.",
+    "share_slug_taken": "This custom URL is already in use. Choose another URL.",
+    "share_invalid_password": "Share password must be 4 to 128 characters.",
+    "share_not_found": "This share link does not exist or has been disabled.",
+    "share_password_invalid": "Incorrect share password.",
+    "share_password_required": "This share link requires a password.",
+    "public_hint": "Files shared publicly by link.",
+    "public_badge": "File share",
+    "public_password": "Share password",
+    "public_unlock": "Open share"
   },
   "layout": {
     "invalid": "Invalid layout content (up to 64 KiB per section).",
