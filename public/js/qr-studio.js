@@ -316,11 +316,7 @@
         group.append(input);
         if (current.fileId)
           group.append(
-            node(
-              "div",
-              tr("Để trống để giữ tệp hiện tại.", "Leave empty to keep the current file."),
-              "form-text"
-            )
+            node("div", tr("Để trống để giữ tệp hiện tại.", "Leave empty to keep the current file."), "form-text")
           );
         wrapper.append(group);
       } else if (selectedType === "image") {
@@ -335,7 +331,9 @@
         input.addEventListener("change", () => (pendingFiles = Array.from(input.files || []).slice(0, 5)));
         group.append(input);
         if (current.fileIds?.length)
-          group.append(node("div", tr("Để trống để giữ bộ ảnh hiện tại.", "Leave empty to keep current images."), "form-text"));
+          group.append(
+            node("div", tr("Để trống để giữ bộ ảnh hiện tại.", "Leave empty to keep current images."), "form-text")
+          );
         wrapper.append(group);
       } else if (selectedType === "map") {
         addInput(tr("Địa chỉ / địa điểm", "Address / place"), "query", "text", current.query);
@@ -352,7 +350,13 @@
         );
       } else if (selectedType === "wifi") {
         addInput("SSID", "ssid", "text", current.ssid, "col-md-6");
-        const encryption = addInput(tr("Bảo mật", "Security"), "encryption", "text", current.encryption || "WPA", "col-md-3");
+        const encryption = addInput(
+          tr("Bảo mật", "Security"),
+          "encryption",
+          "text",
+          current.encryption || "WPA",
+          "col-md-3"
+        );
         encryption.setAttribute("list", "qr-encryption");
         const dataList = document.createElement("datalist");
         dataList.id = "qr-encryption";
@@ -403,7 +407,8 @@
 
     function buildContent() {
       if (URL_TYPES.has(selectedType)) return { url: field("url")?.value.trim() || "" };
-      if (FILE_TYPES.has(selectedType)) return { fileId: editing?.type === selectedType ? editing.content?.fileId || "" : "" };
+      if (FILE_TYPES.has(selectedType))
+        return { fileId: editing?.type === selectedType ? editing.content?.fileId || "" : "" };
       if (selectedType === "image")
         return { fileIds: editing?.type === selectedType ? [...(editing.content?.fileIds || [])] : [] };
       if (selectedType === "map") return { query: field("query")?.value.trim() || "" };
@@ -415,16 +420,22 @@
           encryption: field("encryption")?.value || "WPA",
           hidden: field("hidden")?.checked === true
         };
-      if (selectedType === "whatsapp") return { phone: field("phone")?.value || "", message: field("message")?.value || "" };
+      if (selectedType === "whatsapp")
+        return { phone: field("phone")?.value || "", message: field("message")?.value || "" };
       if (selectedType === "application")
         return {
           appStore: field("appStore")?.value || "",
           googlePlay: field("googlePlay")?.value || "",
           other: field("other")?.value || ""
         };
-      if (selectedType === "phone") return { phone: field("phone")?.value || "", message: field("message")?.value || "" };
+      if (selectedType === "phone")
+        return { phone: field("phone")?.value || "", message: field("message")?.value || "" };
       if (selectedType === "email")
-        return { email: field("email")?.value || "", subject: field("subject")?.value || "", body: field("body")?.value || "" };
+        return {
+          email: field("email")?.value || "",
+          subject: field("subject")?.value || "",
+          body: field("body")?.value || ""
+        };
       if (selectedType === "sms") return { phone: field("phone")?.value || "", message: field("message")?.value || "" };
       if (selectedType === "vcard")
         return {
@@ -582,7 +593,7 @@
         tr("Vuông", "Square") +
         '</option><option value="dots">' +
         tr("Chấm", "Dots") +
-        '</option></select></div>' +
+        "</option></select></div>" +
         '<div class="col-md-3"><label class="form-label">' +
         tr("Mắt QR", "Eyes") +
         '</label><select class="form-select form-select-sm" data-eye><option value="rounded">' +
@@ -591,7 +602,7 @@
         tr("Vuông", "Square") +
         '</option><option value="circle">' +
         tr("Tròn", "Circle") +
-        '</option></select></div>' +
+        "</option></select></div>" +
         '<div class="col-md-4"><label class="form-label">' +
         tr("Khung", "Frame") +
         '</label><select class="form-select form-select-sm" data-frame><option value="none">' +
@@ -604,7 +615,7 @@
         tr("Khung + chữ", "Frame + label") +
         '</option><option value="badge">' +
         tr("Badge", "Badge") +
-        '</option></select></div>' +
+        "</option></select></div>" +
         '<div class="col-md-4"><label class="form-label">' +
         tr("Chữ trên khung", "Frame text") +
         '</label><input class="form-control form-control-sm" maxlength="60" placeholder="SCAN ME" data-frame-text></div>' +
@@ -614,7 +625,7 @@
         tr("Biểu tượng theo loại", "Type icon") +
         '</option><option value="custom">' +
         tr("Logo riêng", "Custom logo") +
-        '</option></select></div>' +
+        "</option></select></div>" +
         '<div class="col-md-8"><label class="form-label">' +
         tr("Tải logo riêng", "Custom logo file") +
         '</label><input type="file" accept="image/jpeg,image/png,image/webp" class="form-control form-control-sm" data-logo-file></div>' +
@@ -716,8 +727,10 @@
     function statusBadge(item) {
       const now = Date.now();
       if (!item.active) return [tr("Đang tắt", "Disabled"), "badge-light-danger"];
-      if (item.startsAt && new Date(item.startsAt).getTime() > now) return [tr("Đã hẹn giờ", "Scheduled"), "badge-light-warning"];
-      if (item.expiresAt && new Date(item.expiresAt).getTime() <= now) return [tr("Hết hạn", "Expired"), "badge-light-danger"];
+      if (item.startsAt && new Date(item.startsAt).getTime() > now)
+        return [tr("Đã hẹn giờ", "Scheduled"), "badge-light-warning"];
+      if (item.expiresAt && new Date(item.expiresAt).getTime() <= now)
+        return [tr("Hết hạn", "Expired"), "badge-light-danger"];
       if (item.maxScans && item.scanCount >= item.maxScans) return [tr("Đủ lượt", "Scan limit"), "badge-light-danger"];
       return [tr("Hoạt động", "Active"), "badge-light-success"];
     }
@@ -829,7 +842,11 @@
               }
             }),
             button(tr("Xóa", "Delete"), "btn btn-sm btn-light-danger", async () => {
-              if (!confirm(tr("Xóa mã QR và toàn bộ file/thống kê của nó?", "Delete this QR with its files and analytics?")))
+              if (
+                !confirm(
+                  tr("Xóa mã QR và toàn bộ file/thống kê của nó?", "Delete this QR with its files and analytics?")
+                )
+              )
                 return;
               try {
                 await api("/items/" + encodeURIComponent(item._id), { method: "DELETE" });
@@ -877,13 +894,19 @@
         const stats = await api("/items/" + encodeURIComponent(item._id) + "/stats?days=30");
         panel.replaceChildren();
         const heading = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-5");
-        heading.append(node("h2", item.title, "mb-0"), button(tr("Sửa QR", "Edit QR"), "btn btn-sm btn-light-primary", () => editItem(item)));
+        heading.append(
+          node("h2", item.title, "mb-0"),
+          button(tr("Sửa QR", "Edit QR"), "btn btn-sm btn-light-primary", () => editItem(item))
+        );
         panel.append(heading);
         const overview = node("div", "", "row g-4 mb-5");
         for (const [label, value] of [
           [tr("Tổng lượt quét", "Total scans"), stats.summary.total || 0],
           [tr("Lượt quét duy nhất", "Unique scans"), stats.summary.unique || 0],
-          [tr("Lần cuối", "Last scan"), stats.summary.lastScanAt ? new Date(stats.summary.lastScanAt).toLocaleString() : "—"]
+          [
+            tr("Lần cuối", "Last scan"),
+            stats.summary.lastScanAt ? new Date(stats.summary.lastScanAt).toLocaleString() : "—"
+          ]
         ]) {
           const col = node("div", "", "col-12 col-md-4");
           const card = node("div", "", "card border h-100");
@@ -1009,7 +1032,8 @@
     }
 
     async function detector() {
-      if (!("BarcodeDetector" in window)) throw new Error(tr("Trình duyệt này chưa hỗ trợ QR Scanner.", "This browser does not support QR Scanner."));
+      if (!("BarcodeDetector" in window))
+        throw new Error(tr("Trình duyệt này chưa hỗ trợ QR Scanner.", "This browser does not support QR Scanner."));
       const formats = await BarcodeDetector.getSupportedFormats?.();
       if (Array.isArray(formats) && !formats.includes("qr_code"))
         throw new Error(tr("Thiết bị không hỗ trợ nhận diện QR.", "QR detection is unavailable on this device."));
@@ -1060,7 +1084,8 @@
         const bitmap = await createImageBitmap(file);
         try {
           const codes = await qrDetector.detect(bitmap);
-          if (!codes[0]?.rawValue) throw new Error(tr("Không tìm thấy QR trong ảnh.", "No QR code found in the image."));
+          if (!codes[0]?.rawValue)
+            throw new Error(tr("Không tìm thấy QR trong ảnh.", "No QR code found in the image."));
           setScanResult(codes[0].rawValue);
         } finally {
           bitmap.close?.();
