@@ -14,17 +14,17 @@ function cleanData(value) {
   return JSON.parse(json);
 }
 
-async function set(addon, owner, shareSlug, value) {
-  if (!slug(shareSlug)) throw new Error("INVALID_SHARE_SLUG");
+async function set(addon, owner, shareSlug, key, value) {
+  if (!slug(shareSlug) || typeof key !== "string" || !key || key.length > 100) throw new Error("INVALID_SHARE_SLUG");
   const id = `${addon}:${shareSlug}`;
   const current = await AddonPublicShare.findById(id).lean();
-  if (current && current.owner !== String(owner)) throw new Error("SHARE_SLUG_TAKEN");
+  if (current && (current.owner !== String(owner) || current.key !== key)) throw new Error("SHARE_SLUG_TAKEN");
 
   const data = cleanData(value);
   try {
     return await AddonPublicShare.findOneAndUpdate(
       { _id: id },
-      { $set: { addon, slug: shareSlug, owner: String(owner), data } },
+      { $set: { addon, slug: shareSlug, owner: String(owner), key, data } },
       { upsert: true, new: true, setDefaultsOnInsert: true }
     ).lean();
   } catch (error) {
@@ -33,9 +33,9 @@ async function set(addon, owner, shareSlug, value) {
   }
 }
 
-async function remove(addon, owner, shareSlug) {
-  if (!slug(shareSlug)) throw new Error("INVALID_SHARE_SLUG");
-  await AddonPublicShare.deleteOne({ _id: `${addon}:${shareSlug}`, owner: String(owner) });
+async function remove(addon, owner, shareSlug, key) {
+  if (!slug(shareSlug) || typeof key !== "string" || !key) throw new Error("INVALID_SHARE_SLUG");
+  await AddonPublicShare.deleteOne({ _id: `${addon}:${shareSlug}`, owner: String(owner), key });
   return true;
 }
 
