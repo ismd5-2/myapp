@@ -431,6 +431,8 @@
     "qr_public_hint": "Content opened through a dynamic QR code.",
     "qr_dynamic_badge": "Dynamic QR",
     "qr_invalid_url": "Invalid QR URL. Only HTTP/HTTPS is supported.",
+    "qr_custom_url_invalid": "The QR custom URL is invalid. Use at least 3 letters, numbers, hyphens, or underscores.",
+    "qr_custom_url_exists": "This custom URL is already in use. Choose another URL.",
     "qr_not_found": "QR code not found.",
     "qr_inactive": "This QR code is not currently active.",
     "qr_file_invalid": "The QR file is invalid, unsupported, or exceeds the size limit.",

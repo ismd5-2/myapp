@@ -78,7 +78,7 @@ Addon mẫu `url-shortener` tạo tối đa 100 link rút gọn mỗi tài kho�
 
 ## QR Studio 1.0
 
-Tiện ích tích hợp `qr-studio` cung cấp QR động theo mô hình GET-QR nhưng dùng giao diện Metronic của ứng dụng. QR luôn mã hóa URL ổn định `/share/qr/<publicId>`, vì vậy user có thể đổi loại/nội dung sau khi in mà không phải tạo lại hình QR.
+Tiện ích tích hợp `qr-studio` cung cấp QR động theo mô hình GET-QR nhưng dùng giao diện Metronic của ứng dụng. Mặc định QR dùng URL `/share/qr/<publicId>`; user có thể đặt custom URL dễ nhớ như `/share/qr/menu-quan-quang`. Public ID tự sinh vẫn tiếp tục hoạt động để tương thích QR cũ, còn nội dung/loại QR có thể thay đổi mà không cần tạo lại hình QR miễn là URL đang mã hóa không bị đổi.
 
 QR Studio hỗ trợ 30 loại: Link/URL, PDF, ảnh, menu PDF, Google Docs/Drive/Forms/Sheets/Reviews, Instagram, Facebook, Telegram, TikTok, X/Twitter, YouTube, Spotify, LinkedIn, PayPal, bản đồ, text, Wi-Fi, WhatsApp, ứng dụng, audio, PPTX, điện thoại, email, SMS, vCard và video.
 

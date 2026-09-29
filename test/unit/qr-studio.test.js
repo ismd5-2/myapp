@@ -53,6 +53,12 @@ test("QR Studio exposes 30 dynamic QR content types and host APIs", () => {
   assert.equal(matrix.data.length, matrix.size * matrix.size);
   assert.ok(matrix.data.some(Boolean));
 
+  assert.equal(service.normalizeSlug("Menu Quán Quang"), "menu-quan-quang");
+  assert.equal(service.normalizeSlug("  qr___Demo  "), "qr-demo");
+  assert.equal(service.normalizeSlug(""), "");
+  assert.equal(service.publicKey({ publicId: "generated-id" }), "generated-id");
+  assert.equal(service.publicKey({ publicId: "generated-id", customSlug: "menu-quan-quang" }), "menu-quan-quang");
+
   assert.match(router, /items\/:id\/stats/);
   assert.match(router, /items\/:id\/transfer/);
   assert.match(router, /items\/:id\/clone/);
@@ -77,6 +83,9 @@ test("QR Studio browser bundles parse and expose design, export and scanner feat
   assert.match(ui, /data-max-scans/);
   assert.match(ui, /data-starts/);
   assert.match(ui, /data-expires/);
+  assert.match(ui, /data-custom-slug/);
+  assert.match(ui, /\/share\/qr\//);
+  assert.match(ui, /item\.customSlug \|\| item\.publicId/);
   assert.match(ui, /transfer/);
   assert.match(ui, /btn btn-sm/);
   assert.match(ui, /downloadManagedQr/);
@@ -92,4 +101,11 @@ test("QR Studio browser bundles parse and expose design, export and scanner feat
   assert.match(renderer, /logoMode/);
   assert.match(publicUi, /BEGIN:VCARD/);
   assert.match(publicUi, /WIFI:T:/);
+});
+
+test("QR Studio model keeps custom URLs globally unique without affecting legacy QR IDs", () => {
+  const model = read("models/AddonQrCode.js");
+  assert.match(model, /customSlug/);
+  assert.match(model, /partialFilterExpression/);
+  assert.match(model, /unique: true/);
 });

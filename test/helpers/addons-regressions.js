@@ -597,6 +597,7 @@ module.exports = async ({ base, authorized, actor }) => {
       body: JSON.stringify({
         title: "CI dynamic link",
         folder: "Campaign",
+        customSlug: "Menu QR CI",
         type: "link",
         content: { url: "https://example.com/first" },
         design: {
@@ -615,26 +616,43 @@ module.exports = async ({ base, authorized, actor }) => {
     assert.equal(createQr.status, 201);
     const qrCode = (await createQr.json()).data;
     assert.match(qrCode.publicId, /^[a-f0-9]{24}$/);
+    assert.equal(qrCode.customSlug, "menu-qr-ci");
+
+    const duplicateSlug = await fetch(base + "/api/addons/qr-studio/items", {
+      method: "POST",
+      headers: authorized,
+      body: JSON.stringify({
+        title: "Duplicate custom URL",
+        customSlug: "menu-qr-ci",
+        type: "link",
+        content: { url: "https://example.com/duplicate" },
+        design: {}
+      })
+    });
+    assert.equal(duplicateSlug.status, 409);
 
     const renderQr = await fetch(base + "/api/addons/qr-studio/items/" + qrCode._id + "/render", {
       headers: authorized
     });
     assert.equal(renderQr.status, 200);
     const renderData = (await renderQr.json()).data;
-    assert.match(renderData.url, /\/share\/qr\/[a-f0-9]{24}$/);
+    assert.match(renderData.url, /\/share\/qr\/menu-qr-ci$/);
     assert.equal(renderData.matrix.data.length, renderData.matrix.size * renderData.matrix.size);
 
-    const firstQrOpen = await fetch(base + "/share/qr/" + qrCode.publicId, {
+    const firstQrOpen = await fetch(base + "/share/qr/menu-qr-ci", {
       headers: { "user-agent": "Mozilla/5.0 (Linux; Android 16) Chrome/140.0", "accept-language": "vi-VN" }
     });
     assert.equal(firstQrOpen.status, 200);
     assert.match(await firstQrOpen.text(), /data-public-qr/);
 
-    const qrData = await fetch(base + "/share/qr/" + qrCode.publicId + "/data");
+    const legacyQrData = await fetch(base + "/share/qr/" + qrCode.publicId + "/data");
+    assert.equal(legacyQrData.status, 200);
+
+    const qrData = await fetch(base + "/share/qr/menu-qr-ci/data");
     assert.equal(qrData.status, 200);
     assert.equal((await qrData.json()).data.content.url, "https://example.com/first");
 
-    const secondQrOpen = await fetch(base + "/share/qr/" + qrCode.publicId, {
+    const secondQrOpen = await fetch(base + "/share/qr/menu-qr-ci", {
       headers: { "user-agent": "Mozilla/5.0 (Linux; Android 16) Chrome/140.0", "accept-language": "vi-VN" }
     });
     assert.equal(secondQrOpen.status, 200);
@@ -651,12 +669,20 @@ module.exports = async ({ base, authorized, actor }) => {
     const updateQr = await fetch(base + "/api/addons/qr-studio/items/" + qrCode._id, {
       method: "PUT",
       headers: authorized,
-      body: JSON.stringify({ content: { url: "https://example.com/updated" } })
+      body: JSON.stringify({
+        customSlug: "QR Chiến Dịch Mới",
+        content: { url: "https://example.com/updated" }
+      })
     });
     assert.equal(updateQr.status, 200);
-    assert.equal((await updateQr.json()).data.publicId, qrCode.publicId);
-    const updatedQrData = await fetch(base + "/share/qr/" + qrCode.publicId + "/data");
+    const updatedQr = (await updateQr.json()).data;
+    assert.equal(updatedQr.publicId, qrCode.publicId);
+    assert.equal(updatedQr.customSlug, "qr-chien-dich-moi");
+    assert.equal((await fetch(base + "/share/qr/menu-qr-ci")).status, 404);
+    const updatedQrData = await fetch(base + "/share/qr/qr-chien-dich-moi/data");
     assert.equal((await updatedQrData.json()).data.content.url, "https://example.com/updated");
+    const legacyUpdatedQrData = await fetch(base + "/share/qr/" + qrCode.publicId + "/data");
+    assert.equal((await legacyUpdatedQrData.json()).data.content.url, "https://example.com/updated");
 
     const disableQr = await fetch(base + "/api/addons/qr-studio/items/" + qrCode._id + "/toggle", {
       method: "POST",
@@ -664,10 +690,10 @@ module.exports = async ({ base, authorized, actor }) => {
       body: JSON.stringify({ active: false })
     });
     assert.equal(disableQr.status, 200);
-    const disabledQrPage = await fetch(base + "/share/qr/" + qrCode.publicId);
+    const disabledQrPage = await fetch(base + "/share/qr/qr-chien-dich-moi");
     assert.equal(disabledQrPage.status, 200);
     assert.match(await disabledQrPage.text(), /data-state="disabled"/);
-    assert.equal((await fetch(base + "/share/qr/" + qrCode.publicId + "/data")).status, 410);
+    assert.equal((await fetch(base + "/share/qr/qr-chien-dich-moi/data")).status, 410);
 
     await fetch(base + "/api/addons/qr-studio/items/" + qrCode._id + "/toggle", {
       method: "POST",

@@ -6,6 +6,7 @@ const schema = new mongoose.Schema(
     addon: { type: String, default: "qr-studio", index: true },
     owner: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
     publicId: { type: String, required: true, unique: true, index: true },
+    customSlug: { type: String, maxlength: 64 },
     title: { type: String, required: true, maxlength: 160 },
     folder: { type: String, default: "", maxlength: 120, index: true },
     type: { type: String, required: true, maxlength: 40, index: true },
@@ -24,6 +25,7 @@ const schema = new mongoose.Schema(
   { timestamps: true, versionKey: false }
 );
 
+schema.index({ customSlug: 1 }, { unique: true, partialFilterExpression: { customSlug: { $type: "string" } } });
 schema.index({ owner: 1, createdAt: -1 });
 schema.index({ owner: 1, folder: 1, updatedAt: -1 });
 

@@ -431,6 +431,8 @@
     "qr_public_hint": "Nội dung được mở qua mã QR động.",
     "qr_dynamic_badge": "QR động",
     "qr_invalid_url": "Liên kết QR không hợp lệ. Chỉ hỗ trợ HTTP/HTTPS.",
+    "qr_custom_url_invalid": "Custom URL của QR không hợp lệ. Hãy dùng ít nhất 3 ký tự gồm chữ, số, dấu gạch ngang hoặc gạch dưới.",
+    "qr_custom_url_exists": "Custom URL này đã được sử dụng. Hãy chọn URL khác.",
     "qr_not_found": "Không tìm thấy mã QR.",
     "qr_inactive": "Mã QR hiện không hoạt động.",
     "qr_file_invalid": "Tệp QR không hợp lệ, sai định dạng hoặc vượt giới hạn dung lượng.",
