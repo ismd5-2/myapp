@@ -113,15 +113,24 @@ api.get("/:id/ui.js", async (req, res) =>
     .send(await manager.asset(req.params.id, req.user))
 );
 api.post("/:id/run", async (req, res) => {
+  const doc = await manager.get(req.params.id);
+  if (!manager.allowed(doc, req.user)) throw new AppError(404, "addons.not_found");
+
   const body = req.body;
-  if (!body || typeof body !== "object" || Array.isArray(body) || Buffer.byteLength(JSON.stringify(body)) > 65536)
+  const maxBytes = doc.manifest.permissions.includes("storage:large") ? 256 * 1024 : 65536;
+  if (!body || typeof body !== "object" || Array.isArray(body) || Buffer.byteLength(JSON.stringify(body)) > maxBytes)
     throw new AppError(400, "errors.validation");
+
   return res.apiSuccess(
-    await manager.execute(req.params.id, {
-      body,
-      user: { id: String(req.user._id), role: req.user.role },
-      lang: req.lang
-    })
+    await manager.execute(
+      req.params.id,
+      {
+        body,
+        user: { id: String(req.user._id), role: req.user.role },
+        lang: req.lang
+      },
+      doc
+    )
   );
 });
 const pages = express.Router();
