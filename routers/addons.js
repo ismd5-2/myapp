@@ -166,6 +166,7 @@ const publicPages = express.Router();
 publicPages.use(noStore, rateLimit({ windowMs: 60000, max: 120, scope: "addon-public-share" }));
 publicPages.get("/:id/:slug", async (req, res, next) => {
   try {
+    res.set("X-Robots-Tag", "noindex, nofollow");
     const doc = await manager.get(req.params.id);
     if (!doc.enabled || !doc.manifest.permissions.includes("public:share")) throw new AppError(404, "addons.not_found");
 
