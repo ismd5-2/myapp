@@ -182,12 +182,10 @@ async function uninstall(addonId, { deleteData = false, confirmation } = {}) {
     const doc = await get(addonId);
     if (doc.enabled) throw new AppError(409, "addons.disable_first");
     const lastBackup = await backup(doc);
-    if (deleteData) await AddonData.deleteMany({ addon: addonId });
-    await Promise.all([
-      Addon.deleteOne({ _id: addonId }),
-      UserAddon.deleteMany({ addon: addonId }),
-      publicShares.removeAddon(addonId)
-    ]);
+    if (deleteData) {
+      await Promise.all([AddonData.deleteMany({ addon: addonId }), publicShares.removeAddon(addonId)]);
+    }
+    await Promise.all([Addon.deleteOne({ _id: addonId }), UserAddon.deleteMany({ addon: addonId })]);
     // Revisions remain next to backups so rollback/recovery has the matching original code.
     return { deleted: true, dataRetained: !deleteData, backup: lastBackup };
   });
