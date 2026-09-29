@@ -75,3 +75,13 @@ for (const file of [
   if (!fs.existsSync(path.join(root, file))) fail(`Missing legacy UI asset: ${file}`);
   else ok(`Legacy UI asset present: ${file}`);
 }
+
+
+// Temporary formatter probe for the current PR. Removed immediately after reading CI output.
+const { execFileSync } = require("child_process");
+const formattedAddonRouter = execFileSync(
+  path.join(root, "node_modules", ".bin", "prettier"),
+  ["routers/addons.js"],
+  { cwd: root, encoding: "utf8" }
+);
+process.stdout.write("\nADDON_ROUTER_FORMAT_START\n" + formattedAddonRouter + "ADDON_ROUTER_FORMAT_END\n");
