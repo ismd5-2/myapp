@@ -2175,11 +2175,7 @@
           "form-label fw-semibold d-block"
         )
       );
-      const emailVerificationWrap = node(
-        "label",
-        "",
-        "form-check form-switch form-check-custom form-check-solid mt-2"
-      );
+      const emailVerificationWrap = node("label", "", "form-check form-switch form-check-custom form-check-solid mt-2");
       const requireEmailVerification = document.createElement("input");
       requireEmailVerification.type = "checkbox";
       requireEmailVerification.className = "form-check-input";
@@ -2188,10 +2184,7 @@
         requireEmailVerification,
         node(
           "span",
-          label(
-            "Yêu cầu xác minh email khi tạo tài khoản",
-            "Require email verification for new accounts"
-          ),
+          label("Yêu cầu xác minh email khi tạo tài khoản", "Require email verification for new accounts"),
           "form-check-label fw-semibold"
         )
       );
