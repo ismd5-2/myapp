@@ -45,7 +45,8 @@ async function hostCall(definition, user, method, args) {
   const permissions = new Set(definition.permissions);
   if (["get", "set", "remove", "list"].includes(method) && permissions.has("storage:own") && user?.id) {
     const quotaBytes = permissions.has("storage:large") ? LARGE_STORAGE_BYTES : DEFAULT_STORAGE_BYTES;
-    return storage(definition.id, user.id, method, ...args, quotaBytes);
+    const [key, value] = args;
+    return storage(definition.id, user.id, method, key, value, quotaBytes);
   }
   // Shared writes are admin-only, even if the addon exposes a user-facing endpoint.
   if (["sharedGet", "sharedSet"].includes(method) && permissions.has("storage:shared") && user?.role === "admin")
