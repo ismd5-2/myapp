@@ -114,9 +114,16 @@
     }
 
     function renderFile(file, label) {
-      const card = node("div", "", "border rounded p-5 d-flex align-items-center justify-content-between gap-3 flex-wrap");
+      const card = node(
+        "div",
+        "",
+        "border rounded p-5 d-flex align-items-center justify-content-between gap-3 flex-wrap"
+      );
       const info = node("div");
-      info.append(node("div", file.name, "fw-bold text-gray-900"), node("div", fileSize(file.bytes), "text-muted fs-7"));
+      info.append(
+        node("div", file.name, "fw-bold text-gray-900"),
+        node("div", fileSize(file.bytes), "text-muted fs-7")
+      );
       card.append(info, action(label, file.url, "primary"));
       body.append(card);
     }
@@ -198,7 +205,16 @@
           col.append(node("div", label, "text-muted fs-7"), node("div", text || "", "fw-semibold text-break"));
           grid.append(col);
         }
-        const wifi = "WIFI:T:" + (value.encryption || "WPA") + ";S:" + (value.ssid || "") + ";P:" + (value.password || "") + ";H:" + (value.hidden ? "true" : "false") + ";;";
+        const wifi =
+          "WIFI:T:" +
+          (value.encryption || "WPA") +
+          ";S:" +
+          (value.ssid || "") +
+          ";P:" +
+          (value.password || "") +
+          ";H:" +
+          (value.hidden ? "true" : "false") +
+          ";;";
         body.append(grid, copyButton(wifi));
       } else if (type === "whatsapp") {
         const digits = String(value.phone || "").replace(/\D/g, "");
@@ -227,7 +243,12 @@
         body.append(action(tr("Gửi email", "Send email"), href));
       } else if (type === "sms") {
         if (value.message) body.append(node("p", value.message, "fs-5 text-gray-800 mb-5"));
-        body.append(action(tr("Gửi SMS", "Send SMS"), "sms:" + encodeURIComponent(value.phone || "") + "?body=" + encodeURIComponent(value.message || "")));
+        body.append(
+          action(
+            tr("Gửi SMS", "Send SMS"),
+            "sms:" + encodeURIComponent(value.phone || "") + "?body=" + encodeURIComponent(value.message || "")
+          )
+        );
       } else if (type === "vcard") {
         const fields = [
           [tr("Họ tên", "Name"), value.name],
@@ -290,7 +311,9 @@
       .catch(error => {
         loading.classList.add("d-none");
         body.classList.remove("d-none");
-        body.append(node("div", error.message || tr("Không thể tải nội dung.", "Unable to load content."), "alert alert-danger"));
+        body.append(
+          node("div", error.message || tr("Không thể tải nội dung.", "Unable to load content."), "alert alert-danger")
+        );
       });
   }
 
