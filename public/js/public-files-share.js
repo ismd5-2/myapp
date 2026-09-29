@@ -20,9 +20,11 @@
 
     const csrf = () => document.querySelector('meta[name="csrf-token"]')?.content || "";
 
-    function showError(message) {
+    function showError(message, anchor = null) {
+      if (anchor) return App.actionNotice(anchor, message, true);
       errorBox.textContent = message;
       errorBox.classList.remove("d-none");
+      return errorBox;
     }
 
     function clearError() {
@@ -80,8 +82,9 @@
           throw new Error(json?.message || tr("Không thể tải file.", "Unable to download file."));
         }
         saveBlob(await response.blob(), item.name);
+        App.actionNotice(button, tr("Đã bắt đầu tải file.", "Download started."));
       } catch (error) {
-        showError(error.message);
+        showError(error.message, button);
       } finally {
         button.disabled = false;
       }
@@ -147,7 +150,7 @@
       try {
         await unlock(input.value);
       } catch (error) {
-        showError(error.message);
+        showError(error.message, button);
       } finally {
         button.disabled = false;
       }
