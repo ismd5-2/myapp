@@ -29,7 +29,7 @@ test("example ZIP can be inspected without executing uploaded code", async () =>
     "server.js": "throw new Error('must not execute')",
     "ui.js": ""
   });
-  assert.equal((await pkg.inspect(archive)).manifest.version, "2.0.0");
+  assert.equal((await pkg.inspect(archive)).manifest.version, "2.1.0");
 });
 test("manifest rejects incompatible versions, undeclared capabilities and reserved keys", () => {
   for (const changes of [
@@ -74,6 +74,10 @@ test("host capability checks bind storage/notifications to approved permissions"
   );
   await assert.rejects(
     runtime.hostCall({ id: "test-addon", permissions: [] }, user, "notify", ["title", "body"]),
+    /permission/
+  );
+  await assert.rejects(
+    runtime.hostCall({ id: "test-addon", permissions: [] }, user, "publicShareSet", ["custom-link", "note-id", {}]),
     /permission/
   );
 });

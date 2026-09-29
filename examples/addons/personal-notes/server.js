@@ -1,4 +1,4 @@
-/** Personal Notes v2: per-user multi-note storage with optional password encryption. */
+/** Personal Notes v2.1: multi-note storage, encrypted private notes and public read-only links. */
 const crypto = require("node:crypto");
 
 const INDEX_KEY = "index";
@@ -7,6 +7,7 @@ const MAX_NOTES = 40;
 const MAX_TITLE = 120;
 const MAX_BODY = 10000;
 const MAX_PASSWORD = 128;
+const MAX_IMAGES = 10;
 const MAX_IMAGE_CHARS = 80 * 1024;
 
 function now() {
@@ -37,13 +38,23 @@ function password(value, required = false) {
 }
 
 function image(value) {
-  if (value === undefined || value === null || value === "") return "";
   if (
     typeof value !== "string" ||
     value.length > MAX_IMAGE_CHARS ||
     !/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value)
   )
     throw new Error("INVALID_IMAGE");
+  return value;
+}
+
+function images(value) {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value) || value.length > MAX_IMAGES) throw new Error("IMAGE_LIMIT");
+  return value.map(image);
+}
+
+function shareSlug(value) {
+  if (typeof value !== "string" || !/^[a-z0-9][a-z0-9-]{2,63}$/.test(value)) throw new Error("INVALID_SHARE_SLUG");
   return value;
 }
 
@@ -77,6 +88,12 @@ function decrypt(secret, pass) {
   }
 }
 
+function normalizeImages(value) {
+  if (Array.isArray(value?.images)) return images(value.images);
+  if (typeof value?.image === "string" && value.image) return [image(value.image)];
+  return [];
+}
+
 function cleanIndex(value) {
   if (!Array.isArray(value)) return [];
   return value
@@ -86,7 +103,9 @@ function cleanIndex(value) {
       id: item.id,
       title: typeof item.title === "string" ? item.title.slice(0, MAX_TITLE) : "",
       locked: item.locked === true,
-      hasImage: item.hasImage === true,
+      hasImage: item.hasImage === true || Number(item.imageCount || 0) > 0,
+      imageCount: Math.min(MAX_IMAGES, Math.max(0, Number(item.imageCount || (item.hasImage ? 1 : 0)) || 0)),
+      shareSlug: typeof item.shareSlug === "string" && /^[a-z0-9][a-z0-9-]{2,63}$/.test(item.shareSlug) ? item.shareSlug : "",
       createdAt: typeof item.createdAt === "string" ? item.createdAt : now(),
       updatedAt: typeof item.updatedAt === "string" ? item.updatedAt : now()
     }))
@@ -108,11 +127,12 @@ async function loadIndex(api, heading) {
       title,
       locked: false,
       body: legacy.slice(0, MAX_BODY),
-      image: "",
+      images: [],
+      shareSlug: "",
       createdAt: timestamp,
       updatedAt: timestamp
     };
-    const index = [{ id, title, locked: false, hasImage: false, createdAt: timestamp, updatedAt: timestamp }];
+    const index = [meta(record)];
     await api.data.set(noteKey(id), record);
     await api.data.set(INDEX_KEY, index);
     await api.data.remove("note");
@@ -130,20 +150,50 @@ async function getRecord(api, id) {
 }
 
 function payload(record, pass) {
-  if (!record.locked) return { text: record.body || "", image: record.image || "" };
+  if (!record.locked) {
+    return {
+      text: String(record.body || ""),
+      images: normalizeImages(record)
+    };
+  }
+
   const value = decrypt(record.secret || {}, pass);
-  return { text: String(value.body || ""), image: String(value.image || "") };
+  return {
+    text: String(value.body || ""),
+    images: normalizeImages(value)
+  };
 }
 
 function meta(record) {
+  const count = record.locked
+    ? Math.min(MAX_IMAGES, Math.max(0, Number(record.imageCount || (record.hasImage ? 1 : 0)) || 0))
+    : normalizeImages(record).length;
   return {
     id: record.id,
     title: record.title,
     locked: record.locked === true,
-    hasImage: record.locked ? record.hasImage === true : Boolean(record.image),
+    hasImage: count > 0,
+    imageCount: count,
+    shareSlug: typeof record.shareSlug === "string" ? record.shareSlug : "",
     createdAt: record.createdAt,
     updatedAt: record.updatedAt
   };
+}
+
+function publicSnapshot(record, notePayload) {
+  return {
+    title: record.title,
+    text: notePayload.text,
+    images: notePayload.images,
+    noteUpdatedAt: record.updatedAt
+  };
+}
+
+async function persistIndex(api, index, record) {
+  const next = [meta(record), ...index.filter(item => item.id !== record.id)]
+    .slice(0, MAX_NOTES)
+    .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+  await api.data.set(INDEX_KEY, next);
 }
 
 async function save(request, api) {
@@ -151,7 +201,7 @@ async function save(request, api) {
   const index = await loadIndex(api, request.settings.heading);
   const title = text(body.title, MAX_TITLE, "INVALID_TITLE", false).trim();
   const noteBody = text(body.text ?? "", MAX_BODY, "INVALID_TEXT");
-  const noteImage = image(body.image ?? "");
+  const noteImages = images(body.images ?? (body.image ? [body.image] : []));
   const timestamp = now();
   const existingId = body.id ? noteId(body.id) : "";
   let existing = null;
@@ -172,39 +222,84 @@ async function save(request, api) {
   const mode = ["keep", "set", "remove"].includes(body.passwordMode) ? body.passwordMode : "keep";
   const newPassword = mode === "set" ? password(body.newPassword, true) : "";
   const id = existingId || crypto.randomUUID().replace(/-/g, "");
-  const base = { id, title, createdAt, updatedAt: timestamp };
+  const base = {
+    id,
+    title,
+    shareSlug: typeof existing?.shareSlug === "string" ? existing.shareSlug : "",
+    createdAt,
+    updatedAt: timestamp
+  };
   let record;
 
   if (mode === "set") {
     record = {
       ...base,
       locked: true,
-      hasImage: Boolean(noteImage),
-      secret: encrypt({ body: noteBody, image: noteImage }, newPassword)
+      hasImage: noteImages.length > 0,
+      imageCount: noteImages.length,
+      secret: encrypt({ body: noteBody, images: noteImages }, newPassword)
     };
   } else if (existing?.locked && mode === "keep") {
     record = {
       ...base,
       locked: true,
-      hasImage: Boolean(noteImage),
-      secret: encrypt({ body: noteBody, image: noteImage }, currentPassword)
+      hasImage: noteImages.length > 0,
+      imageCount: noteImages.length,
+      secret: encrypt({ body: noteBody, images: noteImages }, currentPassword)
     };
   } else {
-    record = { ...base, locked: false, body: noteBody, image: noteImage };
+    record = { ...base, locked: false, body: noteBody, images: noteImages };
   }
 
   await api.data.set(noteKey(id), record);
-  const nextIndex = [meta(record), ...index.filter(item => item.id !== id)]
-    .slice(0, MAX_NOTES)
-    .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
-  await api.data.set(INDEX_KEY, nextIndex);
+  await persistIndex(api, index, record);
+
+  if (record.shareSlug) {
+    await api.publicShare.set(record.shareSlug, record.id, publicSnapshot(record, { text: noteBody, images: noteImages }));
+  }
+
   return meta(record);
+}
+
+async function share(request, api) {
+  const id = noteId(request.body.id);
+  const record = await getRecord(api, id);
+  const notePayload = payload(record, request.body.password);
+  const nextSlug = shareSlug(request.body.slug);
+  const previousSlug = typeof record.shareSlug === "string" ? record.shareSlug : "";
+
+  await api.publicShare.set(nextSlug, record.id, publicSnapshot(record, notePayload));
+  if (previousSlug && previousSlug !== nextSlug) await api.publicShare.remove(previousSlug, record.id);
+
+  record.shareSlug = nextSlug;
+  record.updatedAt = now();
+  await api.data.set(noteKey(id), record);
+  const index = await loadIndex(api, request.settings.heading);
+  await persistIndex(api, index, record);
+  return { id, slug: nextSlug, shared: true };
+}
+
+async function unshare(request, api) {
+  const id = noteId(request.body.id);
+  const record = await getRecord(api, id);
+  if (record.locked) payload(record, request.body.password);
+
+  const currentSlug = typeof record.shareSlug === "string" ? record.shareSlug : "";
+  if (currentSlug) await api.publicShare.remove(currentSlug, record.id);
+  record.shareSlug = "";
+  record.updatedAt = now();
+  await api.data.set(noteKey(id), record);
+  const index = await loadIndex(api, request.settings.heading);
+  await persistIndex(api, index, record);
+  return { id, shared: false };
 }
 
 async function remove(request, api) {
   const id = noteId(request.body.id);
   const record = await getRecord(api, id);
-  if (record.locked) decrypt(record.secret || {}, request.body.password);
+  if (record.locked) payload(record, request.body.password);
+  if (record.shareSlug) await api.publicShare.remove(record.shareSlug, record.id);
+
   const index = await loadIndex(api, request.settings.heading);
   await api.data.set(
     INDEX_KEY,
@@ -223,7 +318,12 @@ const USER_ERRORS = new Set([
   "PASSWORD_REQUIRED",
   "PASSWORD_INVALID",
   "INVALID_IMAGE",
+  "IMAGE_LIMIT",
   "NOTE_LIMIT",
+  "INVALID_SHARE_SLUG",
+  "SHARE_SLUG_TAKEN",
+  "SHARE_TOO_LARGE",
+  "INVALID_SHARE_DATA",
   "UNSUPPORTED_ACTION"
 ]);
 
@@ -240,6 +340,8 @@ async function handle(request, api) {
   }
 
   if (action === "save") return save(request, api);
+  if (action === "share") return share(request, api);
+  if (action === "unshare") return unshare(request, api);
   if (action === "delete") return remove(request, api);
 
   throw new Error("UNSUPPORTED_ACTION");

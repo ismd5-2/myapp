@@ -28,13 +28,13 @@ Ví dụ đầy đủ nằm ở `examples/addons/personal-notes/`. Nút tải m�
   "apiVersion": 1,
   "id": "personal-notes",
   "name": "Ghi chú cá nhân",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "core": ">=1.2.3 <2.0.0",
-  "description": "Tạo nhiều ghi chú, chỉnh sửa/xóa, khóa bằng mật khẩu, chia sẻ và đính kèm ảnh.",
+  "description": "Nhiều ghi chú, mật khẩu, link chia sẻ công khai tùy chỉnh và tối đa 10 ảnh mỗi ghi chú.",
   "entry": "server.js",
   "ui": "ui.js",
   "access": "user",
-  "permissions": ["storage:own", "storage:large"],
+  "permissions": ["storage:own", "storage:large", "public:share"],
   "settings": [{"key":"heading","label":"Tiêu đề","type":"string","default":"Ghi chú của tôi"}]
 }
 ```
@@ -47,7 +47,7 @@ Ví dụ đầy đủ nằm ở `examples/addons/personal-notes/`. Nút tải m�
 
 ## Backend SDK
 
-Module CommonJS export `handle(request, api)`. Host cung cấp `request.body`, `request.settings`, `request.lang`, `request.user = {id, role}`; không chuyển cookie/JWT. Trả dữ liệu JSON, tối đa 128 KiB. API gọi qua `POST /api/addons/:id/run`, luôn có auth, CSRF và rate limit.
+Module CommonJS export `handle(request, api)`. Host cung cấp `request.body`, `request.settings`, `request.lang`, `request.user = {id, role}`; không chuyển cookie/JWT. Response mặc định tối đa 128 KiB; addon có `storage:large` được tối đa 2 MiB. API gọi qua `POST /api/addons/:id/run`, luôn có auth, CSRF và rate limit.
 
 | Quyền | SDK | Ràng buộc của host |
 | --- | --- | --- |
@@ -55,17 +55,20 @@ Module CommonJS export `handle(request, api)`. Host cung cấp `request.body`, `
 | `storage:large` | Mở rộng quota của `storage:own` | Chỉ hợp lệ khi khai báo cùng `storage:own`; tăng quota lên 6 MiB/owner cho addon có dữ liệu lớn như ảnh |
 | `storage:shared` | `api.shared.get/set` | Chỉ tài khoản admin được gọi |
 | `notifications:own` | `api.notify(title, message)` | Chỉ gửi tới tài khoản hiện tại; dùng hệ thống thông báo có sẵn |
+| `public:share` | `api.publicShare.set(slug, key, data)` / `remove(slug, key)` | Tạo snapshot công khai chỉ đọc; slug 3–64 ký tự, bị ràng buộc theo owner + resource key và không thể ghi từ route công khai |
 | Không cần quyền | `api.log(message)` | Log có addon ID, độ dài giới hạn |
 
 Mỗi lần chạy có worker riêng, tối đa 5 giây, heap giới hạn, 30 host calls; giới hạn số worker đồng thời. Lỗi ghi vào Nhật ký hệ thống với `addon` và `version`. Các thay đổi vòng đời ghi Audit Log. Storage dùng revision CAS tránh ghi đè đồng thời. Lease trong Mongo chặn hai thao tác cùng addon đồng thời; client có thể thử lại khi nhận 409/429.
 
 ## Personal Notes v2
 
-Addon mẫu `personal-notes` phiên bản 2.0.0 hỗ trợ tối đa 40 ghi chú mỗi tài khoản, sửa/xóa, khóa ghi chú bằng mật khẩu, chia sẻ qua Web Share API (fallback sao chép nội dung), và một ảnh đính kèm mỗi ghi chú. Ảnh JPEG/PNG/WebP tối đa 10 MB ở phía người dùng được resize/nén trong trình duyệt trước khi gửi; ảnh sau nén và nội dung tối đa 10.000 ký tự được giới hạn để response của addon vẫn nằm trong quota an toàn.
+Addon mẫu `personal-notes` phiên bản 2.1.0 hỗ trợ tối đa 40 ghi chú mỗi tài khoản, sửa/xóa, khóa ghi chú bằng mật khẩu, link chia sẻ công khai tùy chỉnh và tối đa 10 ảnh mỗi ghi chú. Ảnh JPEG/PNG/WebP tối đa 10 MB/ảnh ở phía người dùng được resize/nén trong trình duyệt trước khi gửi; mỗi ảnh sau nén bị giới hạn để tổng request/response nằm trong quota an toàn.
 
-Ghi chú có mật khẩu dùng `scrypt` để dẫn xuất khóa và AES-256-GCM để mã hóa nội dung + ảnh trước khi lưu trong `AddonData`. Tiêu đề và metadata (thời gian, có ảnh, trạng thái khóa) vẫn để plaintext để hiển thị danh sách. Khi nâng từ v1, key `note` cũ được tự động chuyển thành ghi chú đầu tiên rồi xóa key cũ sau khi migration thành công.
+Ghi chú có mật khẩu dùng `scrypt` để dẫn xuất khóa và AES-256-GCM để mã hóa nội dung + toàn bộ ảnh trước khi lưu trong `AddonData`. Tiêu đề và metadata (thời gian, số ảnh, trạng thái khóa, slug chia sẻ) vẫn để plaintext để hiển thị danh sách. Dữ liệu của v1 (`note`) và trường ảnh đơn của v2.0 vẫn được đọc/migrate tương thích.
 
-Route chạy addon giữ giới hạn 64 KiB mặc định; addon khai báo `storage:large` được phép request tối đa 256 KiB. Quyền này không làm thay đổi quota/request của addon khác.
+Khi user bật chia sẻ, addon tạo snapshot chỉ đọc trong `AddonPublicShare`. URL có dạng `/share/personal-notes/<slug-tu-chon>`; người có link không cần đăng nhập và không có API chỉnh sửa. Slug phải duy nhất trong addon. Nếu đổi slug, link cũ bị xóa; nếu cập nhật ghi chú đang chia sẻ, snapshot công khai tự đồng bộ; nếu tắt chia sẻ hoặc xóa ghi chú thì link bị xóa. Khi addon bị tắt/gỡ nhưng giữ dữ liệu, link trả 404 và snapshot được giữ để phục hồi khi cài lại; gỡ kèm xóa dữ liệu sẽ xóa link vĩnh viễn.
+
+Route chạy addon giữ giới hạn 64 KiB mặc định; addon khai báo `storage:large` được phép request và response tối đa 2 MiB để phục vụ gallery ảnh. Quyền này không làm thay đổi quota/request của addon khác.
 
 ## Frontend SDK
 
@@ -79,9 +82,9 @@ API v1 cung cấp trang, API, cấu hình, dữ liệu và thông báo. Chưa c�
 
 ## Lưu trữ và phục hồi
 
-Docker volume `addons_data` được mount tại `/app/addon-data`. Package nằm trong `packages/ID/SHA256/` bất biến; snapshot nằm trong `backups/`. Mongo lưu các collection Addon, AddonData, AddonLock. Không đưa thư mục này vào image hoặc Git. Có thể đặt `ADDON_ROOT` khi test/chạy ngoài Docker.
+Docker volume `addons_data` được mount tại `/app/addon-data`. Package nằm trong `packages/ID/SHA256/` bất biến; snapshot nằm trong `backups/`. Mongo lưu các collection Addon, AddonData, AddonLock, UserAddon và AddonPublicShare. Không đưa thư mục này vào image hoặc Git. Có thể đặt `ADDON_ROOT` khi test/chạy ngoài Docker.
 
-Snapshot JSON có metadata/settings và dữ liệu của riêng addon, không gồm dữ liệu module khác. Mỗi snapshot giới hạn 1.000 owner và 16 MiB; nếu vượt giới hạn thì thao tác cập nhật/gỡ bị chặn trước khi thay đổi dữ liệu. Mã các revision được giữ trên volume, kể cả sau gỡ, để phục hồi cùng snapshot. Cần sao lưu cả Mongo và volume này; snapshot không chứa bytecode/file gốc, nên không thay cho volume backup. Không tự dọn snapshot trong API v1. Nếu quản trị viên dọn thủ công, phải giữ package đang chạy, 5 revision trong lịch sử và các revision còn tham chiếu bởi snapshot cần phục hồi.
+Snapshot JSON có metadata/settings và dữ liệu `AddonData` của riêng addon, không gồm `AddonPublicShare` hoặc dữ liệu module khác. Mỗi snapshot giới hạn 1.000 owner và 16 MiB; nếu vượt giới hạn thì thao tác cập nhật/gỡ bị chặn trước khi thay đổi dữ liệu. Mã các revision được giữ trên volume, kể cả sau gỡ, để phục hồi cùng snapshot. Cần sao lưu cả Mongo và volume này; snapshot không chứa bytecode/file gốc, nên không thay cho volume backup. Không tự dọn snapshot trong API v1. Nếu quản trị viên dọn thủ công, phải giữ package đang chạy, 5 revision trong lịch sử và các revision còn tham chiếu bởi snapshot cần phục hồi.
 
 Rollback trên UI chỉ khôi phục code/settings. Khôi phục dữ liệu từ snapshot cần quy trình vận hành riêng, tránh ghi đè dữ liệu mới một cách ngầm định.
 

@@ -2,12 +2,12 @@
   "apiVersion": 1,
   "id": "personal-notes",
   "name": "Ghi chú cá nhân",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "core": ">=1.2.3 <2.0.0",
-  "description": "Tạo nhiều ghi chú, chỉnh sửa/xóa, khóa bằng mật khẩu, chia sẻ và đính kèm ảnh.",
+  "description": "Nhiều ghi chú, mật khẩu, link chia sẻ công khai tùy chỉnh và tối đa 10 ảnh mỗi ghi chú.",
   "entry": "server.js",
   "ui": "ui.js",
   "access": "user",
-  "permissions": ["storage:own", "storage:large"],
+  "permissions": ["storage:own", "storage:large", "public:share"],
   "settings": [{ "key": "heading", "label": "Tiêu đề", "type": "string", "default": "Ghi chú của tôi" }]
 }

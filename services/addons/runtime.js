@@ -5,6 +5,7 @@ const AddonData = require("../../models/AddonData");
 const AppError = require("../appError");
 const logger = require("../logger");
 const pkg = require("./package");
+const publicShares = require("./publicShares");
 let active = 0;
 const counts = new Map();
 const DEFAULT_STORAGE_BYTES = 64 * 1024;
@@ -46,6 +47,13 @@ async function hostCall(definition, user, method, args) {
     const [key, value] = args;
     return storage(definition.id, user.id, method, key, value, quotaBytes);
   }
+  if (["publicShareSet", "publicShareRemove"].includes(method) && permissions.has("public:share") && user?.id) {
+    const [slug, key, value] = args;
+    return method === "publicShareSet"
+      ? publicShares.set(definition.id, user.id, slug, key, value)
+      : publicShares.remove(definition.id, user.id, slug, key);
+  }
+
   // Shared writes are admin-only, even if the addon exposes a user-facing endpoint.
   if (["sharedGet", "sharedSet"].includes(method) && permissions.has("storage:shared") && user?.role === "admin")
     return storage(definition.id, "shared", method === "sharedGet" ? "get" : "set", ...args);
@@ -100,7 +108,8 @@ async function run(directory, definition, request = {}, validateOnly = false) {
         if (message.type === "result") {
           try {
             const json = JSON.stringify(message.value);
-            if (Buffer.byteLength(json || "null") > 131072) throw new Error("Addon response too large");
+            const maxResponseBytes = definition.permissions.includes("storage:large") ? 2 * 1024 * 1024 : 131072;
+            if (Buffer.byteLength(json || "null") > maxResponseBytes) throw new Error("Addon response too large");
             finish(null, JSON.parse(json || "null"));
           } catch (error) {
             finish(error);

@@ -20,6 +20,7 @@ module.exports = app => {
   app.use("/api/admin/addons", addons.administration);
   app.use("/api/addons", addons.api);
   app.use("/addons", addons.pages);
+  app.use("/share", addons.publicPages);
 
   app.use("/api/auth", authRoutes);
 

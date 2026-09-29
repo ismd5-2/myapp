@@ -24,6 +24,10 @@ const api = Object.freeze({
     list: () => rpc("list", [])
   }),
   shared: Object.freeze({ get: key => rpc("sharedGet", [key]), set: (key, value) => rpc("sharedSet", [key, value]) }),
+  publicShare: Object.freeze({
+    set: (slug, key, value) => rpc("publicShareSet", [slug, key, value]),
+    remove: (slug, key) => rpc("publicShareRemove", [slug, key])
+  }),
   notify: (title, message) => rpc("notify", [title, message]),
   log: message => rpc("log", [String(message)])
 });
