@@ -255,9 +255,7 @@
   function actionNotice(anchor, text, error = false) {
     if (!anchor?.parentElement) return null;
     const parent = anchor.parentElement;
-    let notice = Array.from(parent.children).find(
-      child => child.dataset?.actionNotice === "1"
-    );
+    let notice = Array.from(parent.children).find(child => child.dataset?.actionNotice === "1");
     if (!notice) {
       notice = document.createElement("div");
       notice.dataset.actionNotice = "1";
@@ -271,9 +269,7 @@
 
   function clearActionNotice(anchor) {
     if (!anchor?.parentElement) return;
-    const notice = Array.from(anchor.parentElement.children).find(
-      child => child.dataset?.actionNotice === "1"
-    );
+    const notice = Array.from(anchor.parentElement.children).find(child => child.dataset?.actionNotice === "1");
     notice?.remove();
   }
 
