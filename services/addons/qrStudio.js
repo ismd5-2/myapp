@@ -95,6 +95,38 @@ function optionalText(value, max) {
   return cleanText(value ?? "", max);
 }
 
+function normalizeSlug(value) {
+  if (value === undefined || value === null || value === "") return "";
+  const raw = cleanText(value, 160);
+  if (!raw) return "";
+
+  const slug = raw
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[đĐ]/g, "d")
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, "-")
+    .replace(/[-_]{2,}/g, "-")
+    .replace(/^[-_]+|[-_]+$/g, "")
+    .slice(0, 64);
+
+  if (slug.length < 3 || !/^[a-z0-9][a-z0-9_-]*[a-z0-9]$/.test(slug)) {
+    fail("addons.qr_custom_url_invalid");
+  }
+  return slug;
+}
+
+function publicKey(item) {
+  return item.customSlug || item.publicId;
+}
+
+async function ensureSlugAvailable(slug, excludeId = null) {
+  if (!slug) return;
+  const filter = { $or: [{ customSlug: slug }, { publicId: slug }] };
+  if (excludeId) filter._id = { $ne: excludeId };
+  if (await AddonQrCode.exists(filter)) fail("addons.qr_custom_url_exists", 409);
+}
+
 function safeUrl(value, { required = true } = {}) {
   const raw = cleanText(value ?? "", 3000, { required });
   if (!raw && !required) return "";
@@ -291,6 +323,8 @@ async function create(owner, input = {}) {
   const type = TYPES.includes(input.type) ? input.type : fail();
   const title = cleanText(input.title, 160, { required: true });
   const folder = optionalText(input.folder, 120);
+  const customSlug = normalizeSlug(input.customSlug);
+  await ensureSlugAvailable(customSlug);
   const value = contentFor(type, input.content);
   const qrDesign = design(input.design);
   const timing = schedule(input);
@@ -303,6 +337,7 @@ async function create(owner, input = {}) {
         addon: ADDON_ID,
         owner,
         publicId: crypto.randomBytes(12).toString("hex"),
+        ...(customSlug ? { customSlug } : {}),
         title,
         folder,
         type,
@@ -314,6 +349,7 @@ async function create(owner, input = {}) {
       });
       break;
     } catch (error) {
+      if (error?.code === 11000 && customSlug) fail("addons.qr_custom_url_exists", 409);
       if (error?.code !== 11000 || attempt === 4) throw error;
     }
   }
@@ -327,6 +363,10 @@ async function update(owner, id, input = {}) {
   const type = input.type === undefined ? item.type : TYPES.includes(input.type) ? input.type : fail();
   const title = input.title === undefined ? item.title : cleanText(input.title, 160, { required: true });
   const folder = input.folder === undefined ? item.folder : optionalText(input.folder, 120);
+  const customSlug = input.customSlug === undefined ? item.customSlug || "" : normalizeSlug(input.customSlug);
+  if (input.customSlug !== undefined && customSlug !== (item.customSlug || "")) {
+    await ensureSlugAvailable(customSlug, item._id);
+  }
   const value = input.content === undefined ? item.content : contentFor(type, input.content);
   const qrDesign = input.design === undefined ? design(item.design) : design(input.design);
   const timing =
@@ -341,6 +381,8 @@ async function update(owner, id, input = {}) {
 
   item.title = title;
   item.folder = folder;
+  if (customSlug) item.customSlug = customSlug;
+  else item.customSlug = undefined;
   item.type = type;
   item.content = value;
   item.searchText = searchText(title, folder, type, value);
@@ -514,7 +556,7 @@ async function fileDataUrl(owner, id) {
 }
 
 function publicUrl(req, item) {
-  return `${req.protocol}://${req.get("host")}/share/qr/${item.publicId}`;
+  return `${req.protocol}://${req.get("host")}/share/qr/${publicKey(item)}`;
 }
 
 function matrix(value) {
@@ -530,6 +572,8 @@ async function renderData(owner, id, req) {
   return {
     id: String(item._id),
     publicId: item.publicId,
+    customSlug: item.customSlug || "",
+    publicKey: publicKey(item),
     url: value,
     title: item.title,
     type: item.type,
@@ -551,8 +595,12 @@ function state(item, now = new Date()) {
 }
 
 async function resolve(publicId, req, { track = true } = {}) {
-  if (typeof publicId !== "string" || !/^[a-f0-9]{24}$/.test(publicId)) return null;
-  const item = await AddonQrCode.findOne({ publicId }).lean();
+  if (
+    typeof publicId !== "string" ||
+    (!/^[a-f0-9]{24}$/.test(publicId) && !/^[a-z0-9][a-z0-9_-]{1,62}[a-z0-9]$/.test(publicId))
+  )
+    return null;
+  const item = await AddonQrCode.findOne({ $or: [{ publicId }, { customSlug: publicId }] }).lean();
   if (!item) return null;
   const currentState = state(item);
   if (!track || currentState !== "active") return { item, state: currentState };
@@ -621,7 +669,7 @@ async function publicPayload(item) {
           name: file.name,
           mime: file.mime,
           bytes: file.bytes,
-          url: `/share/qr/${item.publicId}/file/${file._id}`
+          url: `/share/qr/${publicKey(item)}/file/${file._id}`
         }
       : null;
   };
@@ -633,6 +681,8 @@ async function publicPayload(item) {
 
   return {
     publicId: item.publicId,
+    customSlug: item.customSlug || "",
+    publicKey: publicKey(item),
     title: item.title,
     type: item.type,
     content: value,
@@ -740,6 +790,8 @@ module.exports = {
   upload,
   readFile,
   removeFiles,
+  normalizeSlug,
+  publicKey,
   matrix,
   renderData,
   resolve,
