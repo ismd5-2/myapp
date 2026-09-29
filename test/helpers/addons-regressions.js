@@ -10,6 +10,21 @@ const AddonData = require("../../models/AddonData");
 const UserAddon = require("../../models/UserAddon");
 const AddonPublicShare = require("../../models/AddonPublicShare");
 const pkg = require("../../services/addons/package");
+
+function csrfHeaders(response) {
+  const values =
+    typeof response.headers.getSetCookie === "function"
+      ? response.headers.getSetCookie()
+      : [response.headers.get("set-cookie") || ""];
+  const cookies = values.filter(Boolean).map(value => value.split(";")[0]);
+  const tokenCookie = cookies.find(value => value.startsWith("csrf_token="));
+  assert.ok(tokenCookie, "public page issues a CSRF cookie");
+  return {
+    cookie: cookies.join("; "),
+    "content-type": "application/json",
+    "x-csrf-token": decodeURIComponent(tokenCookie.slice("csrf_token=".length))
+  };
+}
 async function updatedZip(parsed, version) {
   const zip = new ZipFile();
   for (const [name, value] of parsed.files)
@@ -180,17 +195,68 @@ module.exports = async ({ base, authorized, actor }) => {
 
     const shared = await manager.execute("personal-notes", {
       user: { id: "one", role: "user" },
-      body: { action: "share", id: firstNote.id, slug: "first-custom-link" }
+      body: {
+        action: "share",
+        id: firstNote.id,
+        slug: "first-custom-link",
+        sharePasswordMode: "set",
+        sharePassword: "share-password",
+        allowEdit: true
+      }
     });
     assert.equal(shared.slug, "first-custom-link");
+    assert.equal(shared.shareProtected, true);
+    assert.equal(shared.shareAllowEdit, true);
     assert.equal(await AddonPublicShare.countDocuments({ addon: "personal-notes" }), 1);
 
-    const publicPage = await fetch(base + "/share/personal-notes/first-custom-link");
+    const publicPage = await fetch(base + "/share/notes/first-custom-link");
     assert.equal(publicPage.status, 200);
     const publicHtml = await publicPage.text();
-    assert.match(publicHtml, /private note/);
-    assert.match(publicHtml, /Chỉ xem|Read only/);
+    assert.match(publicHtml, /data-public-note-share/);
+    assert.doesNotMatch(publicHtml, /private note/);
     assert.doesNotMatch(publicHtml, /data-addon-mount/);
+    const publicHeaders = csrfHeaders(publicPage);
+
+    const wrongUnlock = await fetch(base + "/share/notes/first-custom-link/unlock", {
+      method: "POST",
+      headers: publicHeaders,
+      body: JSON.stringify({ password: "wrong-password" })
+    });
+    assert.equal(wrongUnlock.status, 401);
+
+    const unlockedShare = await fetch(base + "/share/notes/first-custom-link/unlock", {
+      method: "POST",
+      headers: publicHeaders,
+      body: JSON.stringify({ password: "share-password" })
+    });
+    assert.equal(unlockedShare.status, 200);
+    const unlockedShareData = (await unlockedShare.json()).data;
+    assert.equal(unlockedShareData.data.text, "private note");
+    assert.equal(unlockedShareData.allowEdit, true);
+
+    const legacyShare = await fetch(base + "/share/personal-notes/first-custom-link", { redirect: "manual" });
+    assert.equal(legacyShare.status, 301);
+    assert.equal(legacyShare.headers.get("location"), "/share/notes/first-custom-link");
+
+    const publicEdit = await fetch(base + "/share/notes/first-custom-link/edit", {
+      method: "POST",
+      headers: publicHeaders,
+      body: JSON.stringify({
+        password: "share-password",
+        title: "Edited publicly",
+        text: "public edit",
+        images: [tinyImage]
+      })
+    });
+    assert.equal(publicEdit.status, 200);
+    assert.equal((await publicEdit.json()).data.data.text, "public edit");
+    const ownerAfterPublicEdit = await manager.execute("personal-notes", {
+      user: { id: "one", role: "user" },
+      body: { action: "get", id: firstNote.id }
+    });
+    assert.equal(ownerAfterPublicEdit.title, "Edited publicly");
+    assert.equal(ownerAfterPublicEdit.text, "public edit");
+    assert.deepEqual(ownerAfterPublicEdit.images, [tinyImage]);
 
     const secondNote = await manager.execute("personal-notes", {
       user: { id: "two", role: "user" },
@@ -229,24 +295,45 @@ module.exports = async ({ base, authorized, actor }) => {
       ).error,
       "INVALID_SHARE_SLUG"
     );
+
     assert.equal(
       (
-        await fetch(base + "/share/personal-notes/first-custom-link", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ text: "attempted edit" })
+        await manager.execute("personal-notes", {
+          user: { id: "one", role: "user" },
+          body: {
+            action: "share",
+            id: lockedNote.id,
+            password: "note-password",
+            slug: "locked-edit-note",
+            allowEdit: true
+          }
         })
-      ).status,
-      403
+      ).error,
+      "SHARE_EDIT_LOCKED_NOTE"
     );
 
     const renamedShare = await manager.execute("personal-notes", {
       user: { id: "one", role: "user" },
-      body: { action: "share", id: firstNote.id, slug: "renamed-note-link" }
+      body: {
+        action: "share",
+        id: firstNote.id,
+        slug: "renamed-note-link",
+        sharePasswordMode: "keep",
+        allowEdit: true
+      }
     });
     assert.equal(renamedShare.slug, "renamed-note-link");
-    assert.equal((await fetch(base + "/share/personal-notes/first-custom-link")).status, 404);
-    assert.equal((await fetch(base + "/share/personal-notes/renamed-note-link")).status, 200);
+    assert.equal(renamedShare.shareProtected, true);
+    assert.equal((await fetch(base + "/share/notes/first-custom-link")).status, 404);
+    const renamedPage = await fetch(base + "/share/notes/renamed-note-link");
+    assert.equal(renamedPage.status, 200);
+    const renamedHeaders = csrfHeaders(renamedPage);
+    const renamedUnlock = await fetch(base + "/share/notes/renamed-note-link/unlock", {
+      method: "POST",
+      headers: renamedHeaders,
+      body: JSON.stringify({ password: "share-password" })
+    });
+    assert.equal(renamedUnlock.status, 200);
 
     await manager.execute("personal-notes", {
       user: { id: "one", role: "user" },
@@ -259,7 +346,12 @@ module.exports = async ({ base, authorized, actor }) => {
         passwordMode: "keep"
       }
     });
-    assert.match(await (await fetch(base + "/share/personal-notes/renamed-note-link")).text(), /updated public text/);
+    const syncedUnlock = await fetch(base + "/share/notes/renamed-note-link/unlock", {
+      method: "POST",
+      headers: renamedHeaders,
+      body: JSON.stringify({ password: "share-password" })
+    });
+    assert.equal((await syncedUnlock.json()).data.data.text, "updated public text");
 
     const lockedShare = await manager.execute("personal-notes", {
       user: { id: "one", role: "user" },
@@ -267,13 +359,23 @@ module.exports = async ({ base, authorized, actor }) => {
         action: "share",
         id: lockedNote.id,
         password: "note-password",
-        slug: "locked-public-note"
+        slug: "locked-public-note",
+        sharePasswordMode: "set",
+        sharePassword: "locked-share",
+        allowEdit: false
       }
     });
     assert.equal(lockedShare.shared, true);
-    const lockedPublicPage = await fetch(base + "/share/personal-notes/locked-public-note");
+    const lockedPublicPage = await fetch(base + "/share/notes/locked-public-note");
     assert.equal(lockedPublicPage.status, 200);
-    assert.match(await lockedPublicPage.text(), /secret text/);
+    const lockedHeaders = csrfHeaders(lockedPublicPage);
+    const lockedUnlock = await fetch(base + "/share/notes/locked-public-note/unlock", {
+      method: "POST",
+      headers: lockedHeaders,
+      body: JSON.stringify({ password: "locked-share" })
+    });
+    assert.equal(lockedUnlock.status, 200);
+    assert.equal((await lockedUnlock.json()).data.data.text, "secret text");
     assert.equal(
       (
         await manager.execute("personal-notes", {
@@ -283,22 +385,22 @@ module.exports = async ({ base, authorized, actor }) => {
       ).shared,
       false
     );
-    assert.equal((await fetch(base + "/share/personal-notes/locked-public-note")).status, 404);
+    assert.equal((await fetch(base + "/share/notes/locked-public-note")).status, 404);
 
-    const nextZip = await updatedZip(parsed, "2.2.0");
+    const nextZip = await updatedZip(parsed, "2.3.0");
     const next = await pkg.inspect(nextZip);
     const updated = await manager.install(
       { archive: nextZip.toString("base64"), digest: next.digest, trusted: true },
       actor
     );
-    assert.equal(updated.manifest.version, "2.2.0");
+    assert.equal(updated.manifest.version, "2.3.0");
     assert.equal(updated.settings.heading, "Configured");
     const snapshot = JSON.parse(await manager.downloadBackup(updated.lastBackup));
     const ownerSnapshot = snapshot.data.find(item => item.owner === "one");
     assert.ok(ownerSnapshot);
     assert.ok(Array.isArray(ownerSnapshot.values.index));
     assert.ok(Object.values(ownerSnapshot.values).some(value => value?.body === "updated public text"));
-    assert.equal((await manager.rollback("personal-notes")).manifest.version, "2.1.0");
+    assert.equal((await manager.rollback("personal-notes")).manifest.version, "2.2.0");
     assert.equal(
       (
         await manager.execute("personal-notes", {
@@ -308,7 +410,7 @@ module.exports = async ({ base, authorized, actor }) => {
       ).text,
       "updated public text"
     );
-    assert.equal((await fetch(base + "/share/personal-notes/renamed-note-link")).status, 200);
+    assert.equal((await fetch(base + "/share/notes/renamed-note-link")).status, 200);
     const guest = await fetch(base + "/api/admin/addons");
     assert.equal(guest.status, 401);
     const listing = await fetch(base + "/api/admin/addons", { headers: authorized });
@@ -381,10 +483,10 @@ module.exports = async ({ base, authorized, actor }) => {
     assert.equal(removed.dataRetained, true);
     assert.equal(await UserAddon.countDocuments({ addon: "personal-notes" }), 0);
     assert.ok((await AddonPublicShare.countDocuments({ addon: "personal-notes" })) > 0);
-    assert.equal((await fetch(base + "/share/personal-notes/renamed-note-link")).status, 404);
+    assert.equal((await fetch(base + "/share/notes/renamed-note-link")).status, 404);
     await manager.install(item, actor);
     await manager.enabled("personal-notes", true);
-    assert.equal((await fetch(base + "/share/personal-notes/renamed-note-link")).status, 200);
+    assert.equal((await fetch(base + "/share/notes/renamed-note-link")).status, 200);
     assert.equal(
       (
         await manager.execute("personal-notes", {
@@ -402,6 +504,73 @@ module.exports = async ({ base, authorized, actor }) => {
     await manager.uninstall("personal-notes", { confirmation: "personal-notes", deleteData: true });
     assert.equal(await AddonData.countDocuments({ addon: "personal-notes" }), 0);
     assert.equal(await AddonPublicShare.countDocuments({ addon: "personal-notes" }), 0);
+    const shortSample = await require("../../services/addons/example")("url-shortener");
+    const shortParsed = await pkg.inspect(shortSample);
+    const shortItem = {
+      archive: shortSample.toString("base64"),
+      digest: shortParsed.digest,
+      trusted: true
+    };
+    assert.equal((await manager.install(shortItem, actor)).manifest.version, "1.0.0");
+    await manager.enabled("url-shortener", true);
+
+    const shortLink = await manager.execute("url-shortener", {
+      user: { id: "one", role: "user" },
+      body: {
+        action: "save",
+        title: "OpenAI",
+        targetUrl: "https://openai.com/",
+        slug: "my-openai-link",
+        passwordMode: "set",
+        password: "url-password"
+      }
+    });
+    assert.equal(shortLink.slug, "my-openai-link");
+    assert.equal(shortLink.passwordProtected, true);
+
+    const shortPage = await fetch(base + "/share/url/my-openai-link");
+    assert.equal(shortPage.status, 200);
+    assert.match(await shortPage.text(), /data-public-url-share/);
+    const shortHeaders = csrfHeaders(shortPage);
+    const wrongShortUnlock = await fetch(base + "/share/url/my-openai-link/unlock", {
+      method: "POST",
+      headers: shortHeaders,
+      body: JSON.stringify({ password: "wrong" })
+    });
+    assert.equal(wrongShortUnlock.status, 401);
+    const shortUnlock = await fetch(base + "/share/url/my-openai-link/unlock", {
+      method: "POST",
+      headers: shortHeaders,
+      body: JSON.stringify({ password: "url-password" })
+    });
+    assert.equal(shortUnlock.status, 200);
+    assert.equal((await shortUnlock.json()).data.data.targetUrl, "https://openai.com/");
+
+    const openShort = await manager.execute("url-shortener", {
+      user: { id: "one", role: "user" },
+      body: {
+        action: "save",
+        title: "",
+        targetUrl: "https://example.com/path",
+        slug: "open-short-link",
+        passwordMode: "keep"
+      }
+    });
+    assert.equal(openShort.passwordProtected, false);
+    const openShortPage = await fetch(base + "/share/url/open-short-link");
+    const openShortHeaders = csrfHeaders(openShortPage);
+    const openShortUnlock = await fetch(base + "/share/url/open-short-link/unlock", {
+      method: "POST",
+      headers: openShortHeaders,
+      body: JSON.stringify({})
+    });
+    assert.equal(openShortUnlock.status, 200);
+    assert.equal((await openShortUnlock.json()).data.data.targetUrl, "https://example.com/path");
+
+    await manager.enabled("url-shortener", false);
+    await manager.uninstall("url-shortener", { confirmation: "url-shortener", deleteData: true });
+    assert.equal(await AddonPublicShare.countDocuments({ addon: "url-shortener" }), 0);
+
     let unlock;
     const first = manager.withLock(
       "test-locked",
