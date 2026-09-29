@@ -406,6 +406,9 @@
   },
   "addons": {
     "catalog": "Tiện ích",
+    "all": "Tất cả tiện ích",
+    "manage": "Quản lý tiện ích",
+    "manage_description": "Bật hoặc tắt tiện ích trong menu truy cập nhanh của tài khoản.",
     "invalid_package": "Gói addon không hợp lệ hoặc không tương thích.",
     "invalid_settings": "Cấu hình addon không hợp lệ.",
     "invalid_id": "Mã addon không hợp lệ.",
