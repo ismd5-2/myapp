@@ -27,7 +27,8 @@ test("Personal Notes v2.2 exposes protected editable shares and ten-image UI", (
   assert.match(server, /api\.publicShare\.set/);
   assert.match(server, /crypto\.scryptSync/);
   assert.match(server, /aes-256-gcm/);
-  assert.match(server, /legacy single-note|Migrate the v1 single-note key/);
+  assert.match(server, /api\.data\.get\("note"\)/);
+  assert.match(server, /api\.data\.remove\("note"\)/);
 
   assert.match(ui, /Thêm ghi chú/);
   assert.match(ui, /Chỉnh sửa ghi chú/);
