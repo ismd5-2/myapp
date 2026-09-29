@@ -22,9 +22,22 @@ administration.get("/", async (req, res) => res.apiSuccess(await Addon.find().so
 administration.get("/example.zip", async (req, res) => {
   res
     .type("application/zip")
-    .attachment("personal-notes-2.1.0.zip")
-    .send(await require("../services/addons/example")());
+    .attachment("personal-notes-2.2.0.zip")
+    .send(await require("../services/addons/example")("personal-notes"));
 });
+administration.get("/examples/:id.zip", async (req, res) => {
+  const examples = {
+    "personal-notes": "personal-notes-2.2.0.zip",
+    "url-shortener": "url-shortener-1.0.0.zip"
+  };
+  const filename = examples[req.params.id];
+  if (!filename) throw new AppError(404, "addons.not_found");
+  res
+    .type("application/zip")
+    .attachment(filename)
+    .send(await require("../services/addons/example")(req.params.id));
+});
+
 administration.get("/backups/:name", async (req, res) => {
   res
     .type("application/json")
@@ -164,22 +177,102 @@ pages.get("/:id", async (req, res, next) => {
 });
 const publicPages = express.Router();
 publicPages.use(noStore, rateLimit({ windowMs: 60000, max: 120, scope: "addon-public-share" }));
-publicPages.get("/:id/:slug", async (req, res, next) => {
+
+async function publicShare(addonId, slug) {
+  const doc = await manager.get(addonId);
+  if (!doc.enabled || !doc.manifest.permissions.includes("public:share")) throw new AppError(404, "addons.not_found");
+  const share = await publicShares.find(addonId, slug);
+  if (!share) throw new AppError(404, "addons.share_not_found");
+  return { doc, share };
+}
+
+async function unlockShare(share, password) {
+  if (!(await publicShares.verifyPassword(share, password))) throw new AppError(401, "addons.share_password_invalid");
+  return {
+    data: share.data,
+    protected: Boolean(share.passwordHash),
+    allowEdit: share.allowEdit === true
+  };
+}
+
+publicPages.get("/personal-notes/:slug", (req, res) =>
+  res.redirect(301, "/share/notes/" + encodeURIComponent(req.params.slug))
+);
+
+publicPages.get("/notes/:slug", async (req, res, next) => {
   try {
     res.set("X-Robots-Tag", "noindex, nofollow");
-    const doc = await manager.get(req.params.id);
-    if (!doc.enabled || !doc.manifest.permissions.includes("public:share")) throw new AppError(404, "addons.not_found");
-
-    const share = await publicShares.find(doc._id, req.params.slug);
-    if (!share) throw new AppError(404, "addons.share_not_found");
-
-    return view.page("addons/public-share", share.data?.title || doc.manifest.name, {
+    const { doc, share } = await publicShare("personal-notes", req.params.slug);
+    if (share.data?.kind !== "note") throw new AppError(404, "addons.share_not_found");
+    const protectedShare = Boolean(share.passwordHash);
+    return view.page("addons/public-note", share.data?.title || doc.manifest.name, {
       addon: { id: doc._id, name: doc.manifest.name },
-      share: { ...share.data, slug: share.slug, updatedAt: share.updatedAt }
+      share: {
+        slug: share.slug,
+        protected: protectedShare,
+        allowEdit: share.allowEdit === true,
+        updatedAt: share.updatedAt
+      },
+      publicData: protectedShare ? null : share.data
     })(req, res, next);
   } catch (error) {
     next(error);
   }
+});
+
+publicPages.post("/notes/:slug/unlock", async (req, res) => {
+  const { share } = await publicShare("personal-notes", req.params.slug);
+  if (share.data?.kind !== "note") throw new AppError(404, "addons.share_not_found");
+  return res.apiSuccess(await unlockShare(share, req.body?.password));
+});
+
+publicPages.post("/notes/:slug/edit", async (req, res) => {
+  const { doc, share } = await publicShare("personal-notes", req.params.slug);
+  if (share.data?.kind !== "note") throw new AppError(404, "addons.share_not_found");
+  if (!share.allowEdit) throw new AppError(403, "addons.share_edit_disabled");
+  await unlockShare(share, req.body?.password);
+
+  const result = await manager.execute(
+    "personal-notes",
+    {
+      body: {
+        action: "publicEdit",
+        id: share.key,
+        slug: share.slug,
+        title: req.body?.title,
+        text: req.body?.text,
+        images: req.body?.images
+      },
+      user: { id: String(share.owner), role: "user" },
+      lang: req.lang
+    },
+    doc
+  );
+  if (result?.error) return res.apiSuccess(result);
+  const refreshed = await publicShares.find("personal-notes", share.slug);
+  return res.apiSuccess({ data: refreshed.data, allowEdit: refreshed.allowEdit === true });
+});
+
+publicPages.get("/url/:slug", async (req, res, next) => {
+  try {
+    res.set("X-Robots-Tag", "noindex, nofollow");
+    const { doc, share } = await publicShare("url-shortener", req.params.slug);
+    if (share.data?.kind !== "url") throw new AppError(404, "addons.share_not_found");
+    const protectedShare = Boolean(share.passwordHash);
+    return view.page("addons/public-url", share.data?.title || doc.manifest.name, {
+      addon: { id: doc._id, name: doc.manifest.name },
+      share: { slug: share.slug, protected: protectedShare, updatedAt: share.updatedAt },
+      publicData: protectedShare ? null : share.data
+    })(req, res, next);
+  } catch (error) {
+    next(error);
+  }
+});
+
+publicPages.post("/url/:slug/unlock", async (req, res) => {
+  const { share } = await publicShare("url-shortener", req.params.slug);
+  if (share.data?.kind !== "url") throw new AppError(404, "addons.share_not_found");
+  return res.apiSuccess(await unlockShare(share, req.body?.password));
 });
 
 module.exports = { administration, api, pages, publicPages };
