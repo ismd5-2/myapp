@@ -5,9 +5,9 @@ const INDEX_KEY = "index";
 const NOTE_PREFIX = "note_";
 const MAX_NOTES = 40;
 const MAX_TITLE = 120;
-const MAX_BODY = 20000;
+const MAX_BODY = 10000;
 const MAX_PASSWORD = 128;
-const MAX_IMAGE_CHARS = 96 * 1024;
+const MAX_IMAGE_CHARS = 80 * 1024;
 
 function now() {
   return new Date().toISOString();
