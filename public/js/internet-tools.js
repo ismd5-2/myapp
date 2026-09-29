@@ -125,7 +125,10 @@
 
     const keyValue = (label, value) => {
       const row = node("div", "", "d-flex flex-wrap justify-content-between gap-2 py-2 border-bottom");
-      row.append(node("span", label, "text-muted"), node("span", value == null || value === "" ? "—" : String(value), "fw-semibold text-break"));
+      row.append(
+        node("span", label, "text-muted"),
+        node("span", value == null || value === "" ? "—" : String(value), "fw-semibold text-break")
+      );
       return row;
     };
 
@@ -144,7 +147,11 @@
         return host;
       }
       for (const value of values) {
-        const item = node("div", typeof value === "string" ? value : JSON.stringify(value), "font-monospace fs-7 text-break");
+        const item = node(
+          "div",
+          typeof value === "string" ? value : JSON.stringify(value),
+          "font-monospace fs-7 text-break"
+        );
         host.append(item);
       }
       return host;
@@ -157,9 +164,7 @@
       for (const type of recordOrder) {
         const col = node("div", "", "col-12 col-lg-6");
         const values =
-          type === "MX"
-            ? (records.MX || []).map(item => item.priority + " " + item.exchange)
-            : records[type] || [];
+          type === "MX" ? (records.MX || []).map(item => item.priority + " " + item.exchange) : records[type] || [];
         col.append(panel(type, list(values)));
         grid.append(col);
       }
@@ -286,7 +291,10 @@
         keyValue(text("Host", "Host"), data.host),
         keyValue(text("IP đã kiểm tra", "Checked IP"), data.resolvedAddress),
         keyValue(text("Cổng", "Port"), data.port),
-        keyValue(text("Trạng thái", "Status"), data.open ? text("Mở", "Open") : text("Đóng / không phản hồi", "Closed / no response")),
+        keyValue(
+          text("Trạng thái", "Status"),
+          data.open ? text("Mở", "Open") : text("Đóng / không phản hồi", "Closed / no response")
+        ),
         keyValue(text("Thời gian DNS", "DNS time"), data.dnsMs + " ms"),
         keyValue(text("Thời gian TCP", "TCP time"), data.tcpMs + " ms"),
         keyValue(text("Lỗi", "Error"), data.error || "")
@@ -308,9 +316,7 @@
       App.clearActionNotice(actions);
       submit.disabled = true;
       try {
-        const payload = Object.fromEntries(
-          Object.entries(inputs).map(([key, input]) => [key, input.value.trim()])
-        );
+        const payload = Object.fromEntries(Object.entries(inputs).map(([key, input]) => [key, input.value.trim()]));
         render(await request(payload));
         App.actionNotice(actions, text("Đã kiểm tra xong.", "Check completed."));
       } catch (error) {
