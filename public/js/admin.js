@@ -2167,6 +2167,47 @@
       );
       basicGrid.append(maintenanceCol);
 
+      const emailVerificationCol = node("div", "", "col-md-6");
+      emailVerificationCol.append(
+        node(
+          "label",
+          label("Xác minh tài khoản mới", "New account verification"),
+          "form-label fw-semibold d-block"
+        )
+      );
+      const emailVerificationWrap = node(
+        "label",
+        "",
+        "form-check form-switch form-check-custom form-check-solid mt-2"
+      );
+      const requireEmailVerification = document.createElement("input");
+      requireEmailVerification.type = "checkbox";
+      requireEmailVerification.className = "form-check-input";
+      requireEmailVerification.checked = data.requireEmailVerification === true;
+      emailVerificationWrap.append(
+        requireEmailVerification,
+        node(
+          "span",
+          label(
+            "Yêu cầu xác minh email khi tạo tài khoản",
+            "Require email verification for new accounts"
+          ),
+          "form-check-label fw-semibold"
+        )
+      );
+      emailVerificationCol.append(
+        emailVerificationWrap,
+        node(
+          "div",
+          label(
+            "Chỉ áp dụng cho tài khoản tạo mới khi tùy chọn này đang bật. Cần cấu hình SMTP để gửi liên kết xác minh.",
+            "Only applies to accounts created while this option is enabled. SMTP must be configured to send the verification link."
+          ),
+          "form-text"
+        )
+      );
+      basicGrid.append(emailVerificationCol);
+
       const logoCol = node("div", "", "col-12");
       logoCol.append(node("label", "Logo", "form-label fw-semibold d-block"));
       const logoBox = node("div", "", "d-flex flex-wrap align-items-center gap-5");
@@ -2263,7 +2304,8 @@
               description: description.value.trim(),
               theme: theme.value,
               language: language.value,
-              maintenance: maintenance.checked
+              maintenance: maintenance.checked,
+              requireEmailVerification: requireEmailVerification.checked
             }
           });
           showLocal(basicAlert, label("Đã lưu cài đặt cơ bản.", "General settings saved."));
