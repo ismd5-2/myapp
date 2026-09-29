@@ -13,13 +13,14 @@
  *   - Lỗi nghiệp vụ dùng AppError + khoá i18n; lỗi bất ngờ đẩy sang next(error).
  */
 const express = require("express");
-const authService = require("../services/auth");
+const services = require("../services");
+const authService = services.auth;
 const middleware = require("../middleware");
 const { getAuthToken } = require("../middleware/token");
 const rateLimit = require("../middleware/rateLimit");
-const maintenancePolicy = require("../services/maintenancePolicy");
-const emailTemplates = require("../services/emailTemplates");
-const logger = require("../services/logger");
+const maintenancePolicy = services.maintenancePolicy;
+const emailTemplates = services.emailTemplates;
+const logger = services.logger;
 const validation = require("../services/validation");
 const csrf = require("../middleware/csrf");
 
@@ -71,19 +72,23 @@ router.post("/register", authLimiter, async (req, res, next) => {
       return res.apiError(400, "auth.password_mismatch");
     }
 
+    const requireEmailVerification = services.siteSettings.get().requireEmailVerification === true;
     const user = await authService.register({
       name,
       username,
       email,
-      password
+      password,
+      requireEmailVerification
     });
 
-    if (require("../services/email").smtpSettings().host) {
+    // Tài khoản bắt buộc xác minh đã nhận email trong authService.register().
+    // Tài khoản thường vẫn giữ email chào mừng như trước.
+    if (!requireEmailVerification && services.email.smtpSettings().host) {
       emailTemplates
         .send("welcome", user.email, { name: user.name || user.username || "" })
         .catch(error => logger.warn("email.welcome_failed", { error }));
     }
-    return res.apiSuccess({ user }, 201);
+    return res.apiSuccess({ user, requiresEmailVerification: requireEmailVerification }, 201);
   } catch (error) {
     return next(error);
   }
