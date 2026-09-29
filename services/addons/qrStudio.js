@@ -108,7 +108,8 @@ function normalizeSlug(value) {
     .replace(/[^a-z0-9_-]+/g, "-")
     .replace(/[-_]{2,}/g, "-")
     .replace(/^[-_]+|[-_]+$/g, "")
-    .slice(0, 64);
+    .slice(0, 64)
+    .replace(/^[-_]+|[-_]+$/g, "");
 
   if (slug.length < 3 || !/^[a-z0-9][a-z0-9_-]*[a-z0-9]$/.test(slug)) {
     fail("addons.qr_custom_url_invalid");
@@ -285,7 +286,7 @@ async function validateFiles(owner, type, value, qrDesign) {
   return ids;
 }
 
-function searchText(title, folder, type, value) {
+function searchText(title, folder, type, value, customSlug = "") {
   const values = [];
   const walk = item => {
     if (typeof item === "string") values.push(item);
@@ -293,7 +294,7 @@ function searchText(title, folder, type, value) {
     else if (item && typeof item === "object") Object.values(item).forEach(walk);
   };
   walk(value);
-  return [title, folder, type, ...values].join(" ").slice(0, 8000);
+  return [title, folder, customSlug, type, ...values].join(" ").slice(0, 8000);
 }
 
 async function get(owner, id) {
@@ -342,7 +343,7 @@ async function create(owner, input = {}) {
         folder,
         type,
         content: value,
-        searchText: searchText(title, folder, type, value),
+        searchText: searchText(title, folder, type, value, customSlug),
         design: qrDesign,
         active: input.active !== false,
         ...timing
@@ -385,14 +386,19 @@ async function update(owner, id, input = {}) {
   else item.customSlug = undefined;
   item.type = type;
   item.content = value;
-  item.searchText = searchText(title, folder, type, value);
+  item.searchText = searchText(title, folder, type, value, customSlug);
   item.design = qrDesign;
   item.startsAt = timing.startsAt;
   item.expiresAt = timing.expiresAt;
   item.maxScans = timing.maxScans;
   if (typeof input.active === "boolean") item.active = input.active;
   await attachFiles(owner, item, ids);
-  await item.save();
+  try {
+    await item.save();
+  } catch (error) {
+    if (error?.code === 11000 && customSlug) fail("addons.qr_custom_url_exists", 409);
+    throw error;
+  }
   return item.toObject();
 }
 
