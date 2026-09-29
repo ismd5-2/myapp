@@ -92,10 +92,7 @@
       titleNode.textContent = data.title || tr("File được chia sẻ", "Shared files");
       kindNode.textContent = data.kind === "folder" ? tr("Thư mục", "Folder") : tr("File", "File");
       summaryNode.textContent =
-        tr("Tổng ", "Total ") +
-        data.totalFiles +
-        tr(" file · ", " files · ") +
-        size(data.totalBytes);
+        tr("Tổng ", "Total ") + data.totalFiles + tr(" file · ", " files · ") + size(data.totalBytes);
 
       list.replaceChildren();
       if (!data.items.length) {
