@@ -35,6 +35,13 @@ api.use(async (req, res, next) => {
 });
 
 api.get("/types", (req, res) => res.apiSuccess({ types: qr.TYPES }));
+api.post("/preview", (req, res) => {
+  const value =
+    typeof req.body?.value === "string" && req.body.value
+      ? req.body.value
+      : `${req.protocol}://${req.get("host")}/share/qr/preview`;
+  return res.apiSuccess({ matrix: qr.matrix(value) });
+});
 api.get("/items", async (req, res) => res.apiSuccess(await qr.list(req.user._id, req.query)));
 api.post("/items", async (req, res) => res.apiSuccess(await qr.create(req.user._id, req.body || {}), 201));
 api.put("/items/:id", async (req, res) => res.apiSuccess(await qr.update(req.user._id, req.params.id, req.body || {})));
