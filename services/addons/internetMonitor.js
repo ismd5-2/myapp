@@ -96,10 +96,10 @@ async function allowedOwner(item, addon) {
   const user = await User.findById(item.owner).select("role active status permissions").lean();
   return Boolean(
     user &&
-      user.active !== false &&
-      user.status === "active" &&
-      user.permissions?.login !== false &&
-      manager.allowed(addon, user)
+    user.active !== false &&
+    user.status === "active" &&
+    user.permissions?.login !== false &&
+    manager.allowed(addon, user)
   );
 }
 
@@ -129,9 +129,7 @@ async function execute(id, { force = false } = {}) {
     message = String(error.i18nKey || error.message || "Check failed").slice(0, 500);
   }
 
-  const nextRunAt = item.enabled
-    ? new Date(now.getTime() + Math.max(1, item.intervalMinutes) * 60000)
-    : null;
+  const nextRunAt = item.enabled ? new Date(now.getTime() + Math.max(1, item.intervalMinutes) * 60000) : null;
   const history = {
     at: now,
     status,
