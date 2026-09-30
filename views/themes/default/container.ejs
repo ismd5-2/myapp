@@ -81,7 +81,7 @@
 							<div id="kt_app_content" class="app-content flex-column-fluid">
 								<!--begin::Content container-->
 								<div id="kt_app_content_container" class="app-container container-fluid">
-                                    <%-include(systemData.render_content)%>
+                                    <% if (typeof body === "string") { %><%-body%><% } else { %><%-include(systemData.render_content)%><% } %>
                                 </div>
 								<!--end::Content container-->
 							</div>

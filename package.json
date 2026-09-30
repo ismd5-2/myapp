@@ -1,6 +1,6 @@
 {
   "name": "node-web-app",
-  "version": "1.2.3",
+  "version": "1.3.0",
   "description": "Configurable Node.js web application",
   "main": "server.js",
   "scripts": {
@@ -13,8 +13,8 @@
     "check:static": "node scripts/check-project.js",
     "release:check": "npm run check && npm run test:e2e && node scripts/release-check.js",
     "test:e2e": "node --test test/e2e/*.test.js",
-    "format": "prettier --write \"{middleware,models,routers,services,scripts,test}/**/*.js\" \"*.js\" \"public/js/*.js\"",
-    "format:check": "prettier --check \"{middleware,models,routers,services,scripts,test}/**/*.js\" \"*.js\" \"public/js/*.js\""
+    "format": "prettier --write \"{middleware,models,routers,services,scripts,test,examples/addons}/**/*.js\" \"*.js\" \"public/js/*.js\"",
+    "format:check": "prettier --check \"{middleware,models,routers,services,scripts,test,examples/addons}/**/*.js\" \"*.js\" \"public/js/*.js\""
   },
   "dependencies": {
     "bcrypt": "^6.0.0",

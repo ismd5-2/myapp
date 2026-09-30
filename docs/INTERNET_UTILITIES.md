@@ -69,5 +69,5 @@ Mỗi tiện ích là một addon độc lập để Admin có thể cài/bật/
 - Kết quả thao tác dùng `App.actionNotice()` ngay phía trên cụm nút.
 - Tool mạng phía server phải chặn localhost/private/reserved network trước khi kết nối.
 - Response dùng chuẩn `res.apiSuccess()/res.apiError()`.
-- Route/host service được đăng ký tập trung ở `routers/index.js`.
+- Route/service/model/middleware/JavaScript thuộc gói addon; khai báo `native` và `display` trong manifest. Lõi dùng `services/addons/native.js` để nạp khi bật, không import addon trong `routers/index.js` hoặc `services/index.js`. Xem `ADDONS.md`.
 - Mỗi phần đi qua CI riêng; CI PASS thì tự động squash-merge.

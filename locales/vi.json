@@ -466,7 +466,8 @@
     "confirm_required": "Nhập đúng mã addon để xác nhận gỡ.",
     "disable_first": "Hãy tắt addon trước khi gỡ.",
     "execution_failed": "Addon gặp lỗi. Quản trị viên có thể xem chi tiết trong Nhật ký hệ thống.",
-    "storage_unavailable": "Bộ nhớ addon không khả dụng hoặc không có quyền ghi. Hãy kiểm tra volume addon-data."
+    "storage_unavailable": "Bộ nhớ addon không khả dụng hoặc không có quyền ghi. Hãy kiểm tra volume addon-data.",
+    "route_conflict": "Một addon khác đã sử dụng đường dẫn này."
   },
   "files": {
     "invalid_name": "Tên không hợp lệ (tối đa 180 ký tự, không chứa dấu / hoặc ký tự điều khiển).",

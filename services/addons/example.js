@@ -27,6 +27,17 @@ const EXAMPLES = new Set([
 ]);
 
 const directory = id => path.join(__dirname, "../../examples/addons", id);
+async function contents(base, prefix = "") {
+  const files = new Map();
+  for (const entry of await fs.readdir(base, { withFileTypes: true })) {
+    if (entry.name === "bundle.json") continue;
+    const name = prefix + entry.name;
+    if (entry.isDirectory()) {
+      for (const [child, data] of await contents(path.join(base, entry.name), name + "/")) files.set(child, data);
+    } else if (entry.isFile()) files.set(name, await fs.readFile(path.join(base, entry.name)));
+  }
+  return files;
+}
 
 async function manifest(id) {
   if (!EXAMPLES.has(id)) throw new Error("Unknown addon example");
@@ -36,8 +47,21 @@ async function manifest(id) {
 async function example(id = "personal-notes") {
   if (!EXAMPLES.has(id)) throw new Error("Unknown addon example");
   const zip = new ZipFile();
-  for (const name of ["addon.json", "server.js", "ui.js"])
-    zip.addBuffer(await fs.readFile(path.join(directory(id), name)), name);
+  const files = await contents(directory(id));
+  const bundlePath = path.join(directory(id), "bundle.json");
+  let bundle = {};
+  try {
+    bundle = JSON.parse(await fs.readFile(bundlePath, "utf8"));
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+  for (const [target, source] of Object.entries(bundle)) {
+    const sourcePath = path.resolve(directory(id), source);
+    if (!sourcePath.startsWith(path.resolve(__dirname, "../../examples/addons/_shared") + path.sep))
+      throw new Error("Invalid shared addon source");
+    files.set(target, await fs.readFile(sourcePath));
+  }
+  for (const [name, content] of files) zip.addBuffer(content, name);
   const result = new Promise((resolve, reject) => {
     const chunks = [];
     zip.outputStream.on("data", chunk => chunks.push(chunk));
@@ -67,5 +91,7 @@ example.filename = async id => {
   const definition = await manifest(id);
   return id + "-" + definition.version + ".zip";
 };
+example.directory = directory;
+example.legacy = require("../../examples/addons/legacy.json");
 
 module.exports = example;

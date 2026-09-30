@@ -52,9 +52,9 @@ Admin → Giao diện có ba vùng `Header`, `Footer`, `Trang chủ`.
 
 ## Bảo trì
 
-- Router: `routers/files.js`, `routers/siteLayout.js`, đăng ký ở `routers/index.js`.
-- Logic: `services/addons/files.js`, `services/siteLayout.js`.
+- Router: `examples/addons/file-manager/routers/index.js` trong ZIP, nạp bởi `services/addons/native.js`; layout dùng `routers/siteLayout.js`.
+- Logic: `examples/addons/file-manager/services/files.js`, `services/siteLayout.js`.
 - Quyền addon: `services/addons/manager.js#allowed`.
-- Giao diện: `public/js/file-manager.js`, `public/js/layout-editor.js`.
+- Giao diện: `examples/addons/file-manager/assets/file-manager.js`, `public/js/layout-editor.js`.
 - Kiểm thử: `test/unit/files-layout-roles.test.js`, `test/helpers/files-layout-regressions.js` chạy trong integration fixture MongoDB dùng riêng.
 - Nhật ký kiểm toán: `file.upload`, `file.update`, `file.delete`, `file.folder`, `file.share`, `file.unshare`, `addon.access`, `layout.save`, `layout.publish`, `layout.restore`. Không log nội dung file hoặc HTML vào audit.

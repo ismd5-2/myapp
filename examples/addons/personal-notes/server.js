@@ -105,7 +105,8 @@ function cleanIndex(value) {
       locked: item.locked === true,
       hasImage: item.hasImage === true || Number(item.imageCount || 0) > 0,
       imageCount: Math.min(MAX_IMAGES, Math.max(0, Number(item.imageCount || (item.hasImage ? 1 : 0)) || 0)),
-      shareSlug: typeof item.shareSlug === "string" && /^[a-z0-9][a-z0-9-]{2,63}$/.test(item.shareSlug) ? item.shareSlug : "",
+      shareSlug:
+        typeof item.shareSlug === "string" && /^[a-z0-9][a-z0-9-]{2,63}$/.test(item.shareSlug) ? item.shareSlug : "",
       shareProtected: item.shareProtected === true,
       shareAllowEdit: item.shareAllowEdit === true,
       createdAt: typeof item.createdAt === "string" ? item.createdAt : now(),
@@ -286,7 +287,8 @@ async function share(request, api) {
   if (previousSlug && previousSlug !== nextSlug) await api.publicShare.remove(previousSlug, record.id);
 
   record.shareSlug = nextSlug;
-  record.shareProtected = passwordMode === "set" ? true : passwordMode === "remove" ? false : record.shareProtected === true;
+  record.shareProtected =
+    passwordMode === "set" ? true : passwordMode === "remove" ? false : record.shareProtected === true;
   record.shareAllowEdit = allowEdit;
   record.updatedAt = now();
   await api.data.set(noteKey(id), record);
@@ -378,7 +380,8 @@ const USER_ERRORS = new Set([
 async function handle(request, api) {
   const action = request.body?.action;
 
-  if (action === "list") return { heading: request.settings.heading, notes: await loadIndex(api, request.settings.heading) };
+  if (action === "list")
+    return { heading: request.settings.heading, notes: await loadIndex(api, request.settings.heading) };
   if (action === "get") {
     const record = await getRecord(api, noteId(request.body.id));
     return { ...meta(record), ...payload(record, request.body.password) };

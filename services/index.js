@@ -24,7 +24,7 @@ const analytics = require("./analytics");
 const cleanup = require("./cleanup");
 const emailTemplates = require("./emailTemplates");
 const systemAlerts = require("./systemAlerts");
-const internetMonitor = require("./addons/internetMonitor");
+const addons = require("./addons/native");
 
 module.exports = {
   user,
@@ -50,5 +50,5 @@ module.exports = {
   cleanup,
   emailTemplates,
   systemAlerts,
-  internetMonitor
+  addons
 };

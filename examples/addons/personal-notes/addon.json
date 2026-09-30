@@ -2,12 +2,47 @@
   "apiVersion": 1,
   "id": "personal-notes",
   "name": "Ghi chú cá nhân",
-  "version": "2.2.0",
-  "core": ">=1.2.3 <2.0.0",
+  "version": "2.3.0",
+  "core": ">=1.3.0 <2.0.0",
   "description": "Nhiều ghi chú, tối đa 10 ảnh, mật khẩu, link chia sẻ có mật khẩu và quyền chỉnh sửa.",
   "entry": "server.js",
   "ui": "ui.js",
   "access": "user",
-  "permissions": ["storage:own", "storage:large", "public:share"],
-  "settings": [{ "key": "heading", "label": "Tiêu đề", "type": "string", "default": "Ghi chú của tôi" }]
+  "permissions": [
+    "storage:own",
+    "storage:large",
+    "public:share"
+  ],
+  "settings": [
+    {
+      "key": "heading",
+      "label": "Tiêu đề",
+      "type": "string",
+      "default": "Ghi chú của tôi"
+    }
+  ],
+  "native": {
+    "entry": "host.js",
+    "routes": [
+      {
+        "prefix": "/share/notes",
+        "export": "publicPages",
+        "public": true
+      },
+      {
+        "prefix": "/share/personal-notes",
+        "export": "legacy",
+        "public": true
+      }
+    ]
+  },
+  "display": {
+    "assets": [
+      "assets/public-note-share.js"
+    ],
+    "publicAssets": [
+      "assets/public-note-share.js"
+    ],
+    "styles": []
+  }
 }

@@ -20,11 +20,11 @@ test("shared UI helpers provide Metronic dropdown actions and nearby result aler
 });
 
 test("resource-heavy screens use dropdown action menus instead of button clusters", () => {
-  const files = read("public/js/file-manager.js");
+  const files = read("examples/addons/file-manager/assets/file-manager.js");
   const addons = read("public/js/addon-manager.js");
   const layout = read("public/js/layout-editor.js");
   const admin = read("public/js/admin.js");
-  const qr = read("public/js/qr-studio.js");
+  const qr = read("examples/addons/qr-studio/assets/qr-studio.js");
 
   assert.match(files, /App\.actionMenu\(menuItems/);
   assert.doesNotMatch(files, /node\("details"\)/);
@@ -47,8 +47,8 @@ test("save and edit result notices stay next to the related controls", () => {
   const security = read("views/themes/default/account/settings.ejs");
   const manage = read("public/js/addon-manage.js");
   const notifications = read("public/js/notifications.js");
-  const note = read("public/js/public-note-share.js");
-  const files = read("public/js/public-files-share.js");
+  const note = read("examples/addons/personal-notes/assets/public-note-share.js");
+  const files = read("examples/addons/file-manager/assets/public-files-share.js");
 
   assert.match(admin, /App\.actionNotice\(target, value, error\)/);
   assert.match(admin, /data-config-actions/);

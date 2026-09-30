@@ -7,7 +7,8 @@
 3. Addon mới mặc định **tắt** ở cấp hệ thống. Chỉnh cấu hình và bật, sau đó user mở từ menu tài khoản → **Tiện ích**. Tiện ích đã mở được ghim vào menu con để truy cập nhanh; mỗi user có thể bật/tắt mục này tại **Quản lý tiện ích** mà không thay đổi trạng thái hệ thống của Admin.
 4. ZIP phiên bản cao hơn cập nhật addon cùng ID. Hệ thống lưu snapshot dữ liệu/cấu hình và giữ trạng thái bật/tắt hiện tại. Nếu kiểm tra module thất bại, phiên bản đang dùng không thay đổi.
 5. **Quay lại bản trước** khôi phục mã/cấu hình, không ghi đè dữ liệu hiện tại. Trước khi quay lại cũng tạo snapshot. Giữ tối đa 5 mục lịch sử trên Dashboard.
-6. Tắt trước khi gỡ. Gỡ mặc định giữ dữ liệu để cài lại; muốn xóa phải tick xóa dữ liệu và nhập chính xác ID. Bản sao lưu được tạo trước khi xóa và có liên kết tải trong kết quả.
+6. Tắt trước khi gỡ. Khi tắt, host dừng tác vụ nền, chờ request đang chạy và dỡ models/module; API, trang và assets không phục vụ request mới. Gỡ luôn xóa thư mục code đang cài và mọi revision của addon. Dữ liệu mặc định giữ lại; muốn xóa phải tick xóa dữ liệu và nhập chính xác ID. Snapshot JSON và ZIP code được tạo trước khi xóa.
+7. **Chỉnh giao diện hiển thị** cho phép sửa tên, mô tả và HTML đầu trang của từng addon. HTML được lọc như trình sửa layout; dùng **Dùng giao diện gốc** để bỏ tùy chỉnh. Tên/mô tả áp dụng cả danh sách và menu người dùng.
 
 ## Cấu trúc ZIP
 
@@ -17,6 +18,13 @@ Các file nằm ngay gốc ZIP, không bọc trong một thư mục khác:
 addon.json
 server.js
 ui.js
+host.js                   # tùy chọn: factory cho models/routes/middleware/hook
+models/
+routers/
+middleware/
+services/
+views/
+assets/
 ```
 
 Ví dụ đầy đủ nằm ở `examples/addons/personal-notes/` và `examples/addons/url-shortener/`. Nút tải mẫu dựng ZIP trực tiếp từ các file đã commit. Không cài npm package hay chạy install script từ ZIP. Module có thể dùng module Node và thư viện lõi đã có; các thay đổi dependency phải qua quy trình review/deploy của app.
@@ -28,8 +36,8 @@ Ví dụ đầy đủ nằm ở `examples/addons/personal-notes/` và `examples/
   "apiVersion": 1,
   "id": "personal-notes",
   "name": "Ghi chú cá nhân",
-  "version": "2.2.0",
-  "core": ">=1.2.3 <2.0.0",
+  "version": "2.3.0",
+  "core": ">=1.3.0 <2.0.0",
   "description": "Nhiều ghi chú, tối đa 10 ảnh, mật khẩu, link chia sẻ có mật khẩu và quyền chỉnh sửa.",
   "entry": "server.js",
   "ui": "ui.js",
@@ -62,7 +70,7 @@ Mỗi lần chạy có worker riêng, tối đa 5 giây, heap giới hạn, 30 h
 
 ## Personal Notes v2
 
-Addon mẫu `personal-notes` phiên bản 2.2.0 hỗ trợ tối đa 40 ghi chú mỗi tài khoản, sửa/xóa, khóa ghi chú bằng mật khẩu, link chia sẻ tùy chỉnh và tối đa 10 ảnh mỗi ghi chú. Ảnh JPEG/PNG/WebP tối đa 10 MB/ảnh ở phía người dùng được resize/nén trong trình duyệt trước khi gửi; mỗi ảnh sau nén bị giới hạn để tổng request/response nằm trong quota an toàn.
+Addon mẫu `personal-notes` phiên bản 2.3.0 hỗ trợ tối đa 40 ghi chú mỗi tài khoản, sửa/xóa, khóa ghi chú bằng mật khẩu, link chia sẻ tùy chỉnh và tối đa 10 ảnh mỗi ghi chú. Ảnh JPEG/PNG/WebP tối đa 10 MB/ảnh ở phía người dùng được resize/nén trong trình duyệt trước khi gửi; mỗi ảnh sau nén bị giới hạn để tổng request/response nằm trong quota an toàn.
 
 Ghi chú có mật khẩu dùng `scrypt` để dẫn xuất khóa và AES-256-GCM để mã hóa nội dung + toàn bộ ảnh trước khi lưu trong `AddonData`. Tiêu đề và metadata (thời gian, số ảnh, trạng thái khóa, slug chia sẻ) vẫn để plaintext để hiển thị danh sách. Dữ liệu của v1 (`note`) và trường ảnh đơn của v2.0 vẫn được đọc/migrate tương thích.
 
@@ -96,19 +104,57 @@ Trang `/addons/:id` dùng shell Metronic. Host chứa `[data-addon-page="ID"]` v
 
 Đây là addon **mã tin cậy**, không phải kho cho phép chạy ZIP bất kỳ từ Internet. Node worker giới hạn lỗi/thời gian nhưng không cách ly quyền filesystem, network hay environment. JavaScript UI chạy cùng origin với app. Quyền SDK chỉ ràng buộc các thao tác qua SDK, không ngăn mã Node tự gọi tài nguyên khác. Chỉ admin cài/bật/cập nhật; phải review tác giả/mã trước khi xác nhận. Không có hệ thống chữ ký nhà phát hành hay marketplace trong API v1.
 
-API v1 cung cấp trang, API, cấu hình, dữ liệu và thông báo. Chưa có API đăng ký cron, hook sự kiện toàn hệ thống hay migration tùy ý. Khi cần thêm phải mở rộng SDK và review quyền, không cho addon sửa router lõi.
+SDK worker vẫn cung cấp storage, thông báo và public share qua host. Addon cần models/router/middleware hoặc lịch riêng dùng phần `native` bên dưới. Addon không sửa file hoặc bảng router lõi.
 
 ## Lưu trữ và phục hồi
 
 Docker volume `addons_data` được mount tại `/app/addon-data`. Package nằm trong `packages/ID/SHA256/` bất biến; snapshot nằm trong `backups/`. Mongo lưu các collection Addon, AddonData, AddonLock, UserAddon và AddonPublicShare. Không đưa thư mục này vào image hoặc Git. Có thể đặt `ADDON_ROOT` khi test/chạy ngoài Docker.
 
-Snapshot JSON có metadata/settings và dữ liệu `AddonData` của riêng addon, không gồm `AddonPublicShare` hoặc dữ liệu module khác. Mỗi snapshot giới hạn 1.000 owner và 16 MiB; nếu vượt giới hạn thì thao tác cập nhật/gỡ bị chặn trước khi thay đổi dữ liệu. Mã các revision được giữ trên volume, kể cả sau gỡ, để phục hồi cùng snapshot. Cần sao lưu cả Mongo và volume này; snapshot không chứa bytecode/file gốc, nên không thay cho volume backup. Không tự dọn snapshot trong API v1. Nếu quản trị viên dọn thủ công, phải giữ package đang chạy, 5 revision trong lịch sử và các revision còn tham chiếu bởi snapshot cần phục hồi.
+Snapshot JSON format 2 có metadata/settings/giao diện và dữ liệu `AddonData` của riêng addon; trường `archive` trỏ tới ZIP code đi kèm cùng thư mục `backups`. Không gồm `AddonPublicShare`, dữ liệu native hoặc file QR: cần sao lưu cả Mongo và volume. Mỗi JSON giới hạn 1.000 owner và 16 MiB; nếu vượt giới hạn thì thao tác cập nhật/gỡ bị chặn. Các revision phục vụ rollback được giữ trong `packages` khi addon còn cài; gỡ xóa toàn bộ `packages/ID/`, chỉ giữ bản sao lưu JSON/ZIP không được import. Admin có thể tải **gói code đã sao lưu** bên cạnh snapshot. Backup format 1 trước đây vẫn tải được, nhưng không có ZIP đi kèm. Không tự dọn backups.
 
 Rollback trên UI chỉ khôi phục code/settings. Khôi phục dữ liệu từ snapshot cần quy trình vận hành riêng, tránh ghi đè dữ liệu mới một cách ngầm định.
 
 ## Kiểm thử
 
-`test/unit/addons.test.js`: ZIP, manifest, quyền SDK, worker lỗi/timeout. `test/helpers/addons-regressions.js`: được gọi trong Mongo test dùng một lần `app_ci`, kiểm tra cài → bật → cấu hình → dữ liệu riêng → nâng cấp/snapshot → rollback → tắt/gỡ/giữ hoặc xóa dữ liệu → cài lại, auth/CSRF và khóa cạnh tranh. Không gửi thông báo/email thật trong các test này.
+`test/unit/addon-native.test.js`: core khởi động không import code/model addon; ZIP tự chứa native/asset; ràng buộc khai báo. `test/helpers/addon-native-regressions.js`: models/middleware/routes, giới hạn assets, tùy chỉnh EJS/CSS, trùng route, update lỗi/rollback, restart, tắt khi request đang chạy, gỡ code/giữ hoặc xóa dữ liệu, chuyển QR cũ mà giữ collection và menu. `test/unit/addons.test.js`: ZIP, manifest, quyền SDK, worker lỗi/timeout. `test/helpers/addons-regressions.js`: được gọi trong Mongo test dùng một lần `app_ci`, kiểm tra cài → bật → cấu hình → dữ liệu riêng → nâng cấp/snapshot → rollback → tắt/gỡ/giữ hoặc xóa dữ liệu → cài lại, auth/CSRF và khóa cạnh tranh. Không gửi thông báo/email thật trong các test này.
 
 
 Xem [Upload, Moderator và trình sửa giao diện](FILES_AND_LAYOUT.md) cho quyền `moderator`, kho file và hướng dẫn giao diện mới.
+
+## Models, router, middleware và tác vụ nền riêng (core 1.3.0)
+
+Lõi chỉ giữ metadata cài đặt (`Addon`, `UserAddon`, `AddonLock`) và các dịch vụ dữ liệu dùng chung (`AddonData`, `AddonPublicShare`). Các models QR/file/monitor và toàn bộ router, middleware, service, public template, JavaScript riêng nằm trong nguồn `examples/addons/ID/` và được đóng vào ZIP. `_shared` chỉ là nguồn dùng chung khi dựng mẫu: `bundle.json` khai báo các file cần copy vào gói, không được đưa vào ZIP. Host không import nguồn mẫu để chạy.
+
+Ví dụ khai báo mở rộng (các trường khác giữ như manifest v1):
+
+```json
+{
+  "native": {
+    "entry": "host.js",
+    "routes": [
+      {"prefix":"/api/addons/my-tool","export":"api","public":false},
+      {"prefix":"/share/my-tool","export":"publicPages","public":true}
+    ]
+  },
+  "display": {
+    "template":"views/page.ejs",
+    "assets":["assets/ui.js","assets/style.css","assets/public.js"],
+    "publicAssets":["assets/public.js"],
+    "styles":["assets/style.css"]
+  }
+}
+```
+
+`host.js` export `factory(host)` trả về các Express router đúng tên export đã khai báo, cùng hook tùy chọn `init()`, `stop()` và `removeData()`. Factory chỉ dựng module/schema/router; timer và tác vụ bắt đầu trong `init`, dừng và chờ hoàn tất trong `stop`. `removeData` chỉ chạy khi gỡ kèm xóa dữ liệu. Gói mới mặc định tắt: cài đặt kiểm tra factory rồi dỡ ngay; bật mới nạp module/hook lâu dài. Boot chỉ nạp gói đã cài và đang bật. Router đọc lại metadata mỗi request; bật/tắt/update không cần restart app.
+
+Host cung cấp `express`, `mongoose`, `model(name, schema, collection?)`, `modelName(name)`, `models.User`, `middleware.auth/rateLimit/analytics`, `services.manager/publicShares/validation/audit/logger/notification/AppError`, `libraries.qrcode`, `dataRoot` và `view.page`. Dùng `host.model` để host theo dõi và dỡ models; tên model được scope `ID:Name`, collection mặc định `addon_ID_name`. Collection của QR/file/monitor cũ được giữ rõ ràng để không mất dữ liệu. Reference giữa models trong cùng gói dùng `host.modelName`. Không require đường dẫn tương đối tới file lõi vì ZIP có thể nằm ngoài thư mục app qua `ADDON_ROOT`.
+
+Router private chỉ mount dưới `/api/addons/ID` (hoặc alias Internet Tools `/api/addons/internet-tools/ID`); host luôn kiểm tra auth và quyền addon trước khi gọi router. Router public chỉ mount dưới `/share/`; addon tự kiểm tra mật khẩu/quyền chỉnh sửa của tài nguyên. Cài/cập nhật/rollback từ chối prefix trùng hoặc chồng lấn với addon khác. Native code chạy trong process host, không có giới hạn worker 5 giây; chỉ dùng mã đã được review và luôn dọn tài nguyên trong hook dừng.
+
+## Giao diện trong gói
+
+`display.template` là EJS cho vùng `[data-addon-mount]`, nhận dữ liệu view chung, `addon` và `settings`. `display.styles` tải CSS; `ui.js` vẫn là entry JavaScript. Assets chỉ tải nếu nằm trong `display.assets`, qua `/api/addons/ID/assets/PATH`; ví dụ file `assets/ui.js` có URL `/api/addons/ID/assets/assets/ui.js`. Mặc định assets yêu cầu quyền sử dụng addon; file công khai phải khai báo thêm `publicAssets`. Tất cả assets bị chặn khi addon tắt/gỡ, đều dùng `no-store`; shell có `data-addon-revision` để loader nạp lại UI khi đổi code. Public views thuộc gói được render bằng `host.view.page("views/public", title, data)` trong layout chung.
+
+## Chuyển gói đã cài trước lần tách này
+
+Khi boot, các gói mẫu chính thức của main trước thay đổi được nhận diện bằng phiên bản và SHA-256 của server/UI trong `legacy.json`. Host sao lưu rồi thay bằng ZIP độc lập mới, giữ nguyên trạng thái bật/tắt, quyền, settings, giao diện, dữ liệu và ghim menu. Gói đã tùy biến hoặc phiên bản khác không tự chuyển. Snapshot lưu code cũ; lịch sử rollback cũ bị xóa vì cần core cũ để chạy. Các cập nhật tiếp theo vẫn giữ tối đa 5 revision độc lập. Lỗi chuyển/nạp được log và tắt addon bị lỗi, không làm mất dữ liệu hoặc chặn các addon khác khởi động.

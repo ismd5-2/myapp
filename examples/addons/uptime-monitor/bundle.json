@@ -1,0 +1,5 @@
+{
+  "services/internetTools.js": "../_shared/services/internetTools.js",
+  "routers/internetTools.js": "../_shared/routers/internetTools.js",
+  "middleware/active.js": "../_shared/middleware/active.js"
+}

@@ -4,12 +4,12 @@ const fs = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
 const User = require("../../models/User");
-const File = require("../../models/ManagedFile");
+const File = require("../helpers/addon-source").model("file-manager", "ManagedFile");
 const AddonPublicShare = require("../../models/AddonPublicShare");
 const Layout = require("../../models/SiteLayout");
 const manager = require("../../services/addons/manager");
 const auth = require("../../services/auth");
-const files = require("../../services/addons/files");
+const files = require("../helpers/addon-source").service("file-manager", "files");
 function csrfHeaders(response) {
   const values =
     typeof response.headers.getSetCookie === "function"
@@ -316,6 +316,7 @@ module.exports = async ({ base, authorized, actor }) => {
     assert.equal(restoredPublished.status, 200);
     assert.doesNotMatch(await (await fetch(base + "/")).text(), /Published test homepage/);
   } finally {
+    await require("../../services/addons/native").stop();
     await Promise.all([
       File.deleteMany({}),
       AddonPublicShare.deleteMany({ addon: "file-manager" }),

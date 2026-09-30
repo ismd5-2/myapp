@@ -6,7 +6,11 @@ const path = require("node:path");
 const { ZipFile } = require("yazl");
 const pkg = require("../../services/addons/package");
 const runtime = require("../../services/addons/runtime");
-const manifest = require("../../examples/addons/personal-notes/addon.json");
+const manifest = {
+  ...require("../../examples/addons/personal-notes/addon.json"),
+  native: undefined,
+  display: undefined
+};
 async function zip(files) {
   const file = new ZipFile();
   for (const [name, value] of Object.entries(files)) file.addBuffer(Buffer.from(value), name);
@@ -22,21 +26,21 @@ async function zip(files) {
 test("example ZIP can be inspected without executing uploaded code", async () => {
   const parsed = await pkg.inspect(await require("../../services/addons/example")());
   assert.equal(parsed.manifest.id, "personal-notes");
-  assert.equal(parsed.files.size, 3);
+  assert.ok(parsed.files.has("routers/public.js"));
   assert.match(parsed.digest, /^[a-f0-9]{64}$/);
   const archive = await zip({
     "addon.json": JSON.stringify(manifest),
     "server.js": "throw new Error('must not execute')",
     "ui.js": ""
   });
-  assert.equal((await pkg.inspect(archive)).manifest.version, "2.2.0");
+  assert.equal((await pkg.inspect(archive)).manifest.version, "2.3.0");
   const shortener = await pkg.inspect(await require("../../services/addons/example")("url-shortener"));
   assert.equal(shortener.manifest.id, "url-shortener");
-  assert.equal(shortener.manifest.version, "1.0.0");
+  assert.equal(shortener.manifest.version, "1.1.0");
   const qrStudio = await pkg.inspect(await require("../../services/addons/example")("qr-studio"));
   assert.equal(qrStudio.manifest.id, "qr-studio");
-  assert.equal(qrStudio.manifest.version, "1.0.0");
-  assert.equal(qrStudio.files.size, 3);
+  assert.equal(qrStudio.manifest.version, "1.1.0");
+  assert.ok(qrStudio.files.has("models/AddonQrCode.js"));
 });
 test("manifest rejects incompatible versions, undeclared capabilities and reserved keys", () => {
   for (const changes of [

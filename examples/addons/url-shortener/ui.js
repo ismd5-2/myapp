@@ -14,7 +14,10 @@
       return data;
     };
     const messages = {
-      INVALID_URL: tr("Link đích không hợp lệ. Chỉ hỗ trợ http/https.", "Invalid destination. Only http/https is supported."),
+      INVALID_URL: tr(
+        "Link đích không hợp lệ. Chỉ hỗ trợ http/https.",
+        "Invalid destination. Only http/https is supported."
+      ),
       INVALID_SHARE_SLUG: tr(
         "Custom link chỉ dùng chữ thường, số, dấu gạch ngang và dài 3–64 ký tự.",
         "Custom link must use lowercase letters, numbers and hyphens, 3–64 characters."
@@ -23,7 +26,8 @@
       SHARE_SLUG_TAKEN: tr("Custom link này đã được sử dụng.", "This custom link is already in use."),
       LINK_LIMIT: tr("Bạn đã đạt giới hạn 100 link.", "You reached the 100-link limit.")
     };
-    const friendly = error => messages[error?.message] || error?.message || tr("Có lỗi xảy ra.", "Something went wrong.");
+    const friendly = error =>
+      messages[error?.message] || error?.message || tr("Có lỗi xảy ra.", "Something went wrong.");
     const publicUrl = slug => location.origin + "/share/url/" + encodeURIComponent(slug);
 
     const heading = document.createElement("div");
@@ -199,7 +203,14 @@
           const actions = document.createElement("div");
           actions.className = "d-flex flex-wrap gap-2 mt-auto";
           for (const [labelText, style, handler] of [
-            [tr("Sao chép", "Copy"), "light-primary", async () => { await copy(publicUrl(link.slug)); show(tr("Đã sao chép link.", "Link copied.")); }],
+            [
+              tr("Sao chép", "Copy"),
+              "light-primary",
+              async () => {
+                await copy(publicUrl(link.slug));
+                show(tr("Đã sao chép link.", "Link copied."));
+              }
+            ],
             [tr("Mở", "Open"), "light", () => window.open(publicUrl(link.slug), "_blank", "noopener")],
             [tr("Sửa", "Edit"), "light-primary", () => renderEditor(link)],
             [tr("Xóa", "Delete"), "light-danger", () => remove(link)]

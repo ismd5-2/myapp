@@ -466,7 +466,8 @@
     "confirm_required": "Enter the exact addon ID to confirm uninstall.",
     "disable_first": "Disable the addon before uninstalling.",
     "execution_failed": "Addon execution failed. Administrators can inspect System logs.",
-    "storage_unavailable": "Addon storage is unavailable or not writable. Check the addon-data volume."
+    "storage_unavailable": "Addon storage is unavailable or not writable. Check the addon-data volume.",
+    "route_conflict": "Another addon already owns this route prefix."
   },
   "files": {
     "invalid_name": "Invalid name (maximum 180 characters, no slashes or control characters).",

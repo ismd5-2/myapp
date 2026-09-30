@@ -1,0 +1,47 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { execFileSync } = require("node:child_process");
+const path = require("node:path");
+const pkg = require("../../services/addons/package");
+const example = require("../../services/addons/example");
+
+test("cold core startup does not import addon implementation files or register their models", () => {
+  const result = JSON.parse(
+    execFileSync(
+      process.execPath,
+      [
+        "-e",
+        `require('./app')(); require('./services');
+    console.log(JSON.stringify({models:require('mongoose').modelNames(),files:Object.keys(require.cache).filter(p=>p.endsWith('.js')&&(p.includes('/examples/addons/')||p.includes('/addon-data/packages/')))}));`
+      ],
+      { cwd: path.resolve(__dirname, "../.."), encoding: "utf8" }
+    )
+  );
+  assert.deepEqual(result.files, []);
+  for (const name of ["AddonQrCode", "AddonQrScan", "AddonQrFile", "ManagedFile", "InternetMonitor"])
+    assert.ok(!result.models.some(value => value === name || value.endsWith(":" + name)), name);
+});
+test("official addon ZIPs include their native code and declared browser assets", async () => {
+  for (const item of await example.list()) {
+    const parsed = await pkg.inspect(await example(item.id));
+    for (const file of parsed.manifest.display?.assets || []) assert.ok(parsed.files.has(file), item.id + ": " + file);
+    if (parsed.manifest.native) assert.ok(parsed.files.has(parsed.manifest.native.entry));
+    assert.ok(!parsed.files.has("bundle.json"));
+    if (item.id === "qr-studio") assert.ok(parsed.files.has("models/AddonQrCode.js"));
+    if (item.id === "uptime-monitor") assert.ok(parsed.files.has("models/InternetMonitor.js"));
+  }
+});
+test("native declarations cannot mount core URLs, use traversing paths or publish undeclared files", async () => {
+  const parsed = await pkg.inspect(await example("qr-studio"));
+  const definition = parsed.manifest;
+  for (const changes of [
+    { native: { ...definition.native, entry: "../host.js" } },
+    { native: { ...definition.native, routes: [{ prefix: "/api/admin", export: "api", public: false }] } },
+    { native: { ...definition.native, routes: [{ prefix: "/api/addons/other-addon", export: "api", public: false }] } },
+    { native: { ...definition.native, routes: [{ prefix: "/share/qr/", export: "api", public: true }] } },
+    { display: { assets: ["../secret.js"] } },
+    { display: { assets: [], publicAssets: ["host.js"] } },
+    { display: { template: "../../page.ejs" } }
+  ])
+    assert.throws(() => pkg.manifest({ ...definition, ...changes }));
+});

@@ -4,7 +4,9 @@ const fs = require("node:fs");
 const path = require("node:path");
 const pkg = require("../../services/addons/package");
 const example = require("../../services/addons/example");
-const internet = require("../../services/addons/internetTools");
+const internet = require("../../examples/addons/_shared/services/internetTools")({
+  services: { AppError: require("../../services/appError") }
+});
 
 const root = path.resolve(__dirname, "../..");
 const read = file => fs.readFileSync(path.join(root, file), "utf8");
@@ -14,9 +16,9 @@ test("Internet tools Part 2 addon packages are installable examples", async () =
     assert.equal(example.has(id), true);
     const parsed = await pkg.inspect(await example(id));
     assert.equal(parsed.manifest.id, id);
-    assert.equal(parsed.manifest.version, "1.0.0");
+    assert.equal(parsed.manifest.version, "1.1.0");
     assert.deepEqual(parsed.manifest.permissions, []);
-    assert.equal(parsed.files.size, 3);
+    assert.ok(parsed.files.has(parsed.manifest.display.assets[0]));
   }
 });
 
@@ -35,8 +37,8 @@ test("HTTP utilities validate protocols, credentials and bounded port lists", as
 });
 
 test("Part 2 browser bundles parse and follow compact action conventions", () => {
-  const shared = read("public/js/internet-tools.js");
-  const uptime = read("public/js/uptime-monitor.js");
+  const shared = read("examples/addons/_shared/assets/internet-tools.js");
+  const uptime = read("examples/addons/uptime-monitor/assets/uptime-monitor.js");
 
   assert.doesNotThrow(() => new Function(shared));
   assert.doesNotThrow(() => new Function(uptime));
@@ -53,8 +55,8 @@ test("Part 2 browser bundles parse and follow compact action conventions", () =>
 });
 
 test("Uptime monitor host service is persistent, scheduled and lifecycle-safe", () => {
-  const model = read("models/InternetMonitor.js");
-  const service = read("services/addons/internetMonitor.js");
+  const model = read("examples/addons/uptime-monitor/models/InternetMonitor.js");
+  const service = read("examples/addons/uptime-monitor/services/internetMonitor.js");
   const services = read("services/index.js");
   const server = read("server.js");
   const manager = read("services/addons/manager.js");
@@ -65,18 +67,20 @@ test("Uptime monitor host service is persistent, scheduled and lifecycle-safe", 
   assert.match(service, /notification/);
   assert.match(service, /InternetMonitor\.updateMany\(\{ running: true \}/);
   assert.match(service, /removeAddon/);
-  assert.match(services, /internetMonitor/);
-  assert.match(server, /services\.internetMonitor\.init\(\)/);
-  assert.match(server, /services\.internetMonitor\.stop/);
-  assert.match(manager, /addonId === "uptime-monitor"/);
+  assert.match(services, /addons\/native/);
+  assert.match(server, /services\.addons\.init\(\)/);
+  assert.match(server, /services\.addons\.stop/);
+  assert.match(manager, /native\.removeData\(doc\)/);
 });
 
 test("Part 2 API routes are addon-gated and expose uptime CRUD", () => {
-  const router = read("routers/internetTools.js");
+  const router =
+    read("examples/addons/_shared/routers/internetTools.js") + read("examples/addons/_shared/middleware/active.js");
   for (const id of ["http-status", "http-headers", "uptime-monitor", "port-checker"])
     assert.match(router, new RegExp(id));
   assert.match(router, /manager\.allowed/);
-  assert.match(router, /uptime-monitor\/monitors/);
+  assert.match(router, /host\.id === "uptime-monitor"/);
+  assert.match(router, /"\/monitors"/);
   assert.match(router, /monitors\.create/);
   assert.match(router, /monitors\.update/);
   assert.match(router, /monitors\.remove/);

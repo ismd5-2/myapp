@@ -13,14 +13,14 @@ test("Internet tools Part 4 addon packages are installable examples", async () =
     assert.equal(example.has(id), true);
     const parsed = await pkg.inspect(await example(id));
     assert.equal(parsed.manifest.id, id);
-    assert.equal(parsed.manifest.version, "1.0.0");
+    assert.equal(parsed.manifest.version, "1.1.0");
     assert.deepEqual(parsed.manifest.permissions, []);
-    assert.equal(parsed.files.size, 3);
+    assert.ok(parsed.files.has(parsed.manifest.display.assets[0]));
   }
 });
 
 test("Security client utility bundle parses and keeps sensitive operations local", () => {
-  const ui = read("public/js/security-client-tools.js");
+  const ui = read("examples/addons/_shared/assets/security-client-tools.js");
   assert.doesNotThrow(() => new Function(ui));
 
   assert.match(ui, /crypto\.subtle\.digest/);
@@ -44,6 +44,6 @@ test("Part 4 loaders all use the shared client security bundle", () => {
   for (const id of ["hash-generator", "uuid-generator", "password-generator", "jwt-decoder"]) {
     const loader = read("examples/addons/" + id + "/ui.js");
     assert.match(loader, /SecurityClientTools/);
-    assert.match(loader, /\/js\/security-client-tools\.js/);
+    assert.match(loader, /\/assets\/assets\/security-client-tools\.js/);
   }
 });

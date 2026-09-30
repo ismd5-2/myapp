@@ -1,0 +1,58 @@
+<section class="container-xxl py-8 py-lg-12" data-public-note-share
+  data-slug="<%=share.slug%>" data-protected="<%=share.protected ? "true" : "false"%>">
+  <div class="card shadow-sm">
+    <div class="card-header align-items-center">
+      <div class="card-title flex-column align-items-start gap-1">
+        <h1 class="fw-bold mb-0" data-note-title><%=addon.name%></h1>
+        <span class="text-muted fs-7"><%=t("addons.public_note_hint")%></span>
+      </div>
+      <span class="badge badge-light-primary"><%=t("addons.public_share_badge")%></span>
+    </div>
+    <div class="card-body">
+      <div class="alert alert-danger d-none" data-error role="alert"></div>
+
+      <form class="mw-500px <%=share.protected ? "" : "d-none"%>" data-unlock>
+        <label class="form-label fw-semibold"><%=t("addons.public_share_password")%></label>
+        <div class="input-group input-group-sm">
+          <input type="password" class="form-control" minlength="4" maxlength="128" autocomplete="current-password" required>
+          <button class="btn btn-sm btn-primary" type="submit"><%=t("addons.public_share_unlock")%></button>
+        </div>
+      </form>
+
+      <div class="d-none" data-note-content>
+        <div class="fs-5 text-gray-800 lh-lg mb-8" style="white-space: pre-wrap;" data-note-text></div>
+        <div class="row g-4 mb-8" data-note-images></div>
+
+        <div class="d-flex flex-wrap gap-2 mb-8">
+          <button type="button" class="btn btn-sm btn-light-primary" data-download><%=t("addons.public_note_download")%></button>
+          <button type="button" class="btn btn-sm btn-primary d-none" data-edit-toggle><%=t("addons.public_note_edit")%></button>
+        </div>
+
+        <form class="card border border-gray-200 d-none" data-editor>
+          <div class="card-header"><h3 class="card-title"><%=t("addons.public_note_edit")%></h3></div>
+          <div class="card-body">
+            <div class="mb-4">
+              <label class="form-label fw-semibold"><%=t("addons.public_note_title")%></label>
+              <input class="form-control" maxlength="120" data-edit-title required>
+            </div>
+            <div class="mb-4">
+              <label class="form-label fw-semibold"><%=t("addons.public_note_content")%></label>
+              <textarea class="form-control" rows="8" maxlength="10000" data-edit-text></textarea>
+            </div>
+            <div class="mb-4">
+              <label class="form-label fw-semibold"><%=t("addons.public_note_images")%></label>
+              <input type="file" class="form-control form-control-sm" accept="image/jpeg,image/png,image/webp" multiple data-edit-files>
+              <div class="form-text" data-image-help></div>
+              <div class="row g-3 mt-2" data-edit-images></div>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+              <button type="submit" class="btn btn-sm btn-primary"><%=t("addons.public_note_save")%></button>
+              <button type="button" class="btn btn-sm btn-light" data-edit-cancel><%=t("addons.public_note_cancel")%></button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</section>
+<script src="/api/addons/personal-notes/assets/assets/public-note-share.js" defer></script>
