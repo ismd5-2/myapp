@@ -1,5 +1,7 @@
 /** Shared, bounded Internet diagnostics used by built-in Internet utility addons. */
 const dns = require("node:dns/promises");
+const http = require("node:http");
+const https = require("node:https");
 const net = require("node:net");
 const tls = require("node:tls");
 const { domainToASCII } = require("node:url");
@@ -340,6 +342,178 @@ async function ipLookup(value) {
   };
 }
 
+function safeHttpUrl(value) {
+  let parsed;
+  try {
+    parsed = new URL(text(value, 3000));
+  } catch {
+    fail("internet_tools.invalid_url");
+  }
+  if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password)
+    fail("internet_tools.invalid_url");
+  parsed.hash = "";
+  return parsed;
+}
+
+function responseHeaders(headers) {
+  return Object.fromEntries(
+    Object.entries(headers)
+      .filter(([, value]) => typeof value === "string" || Array.isArray(value))
+      .slice(0, 80)
+      .map(([key, value]) => [key, Array.isArray(value) ? value.join(", ") : value])
+  );
+}
+
+async function requestOnce(value, { method = "GET", maxBytes = 65536 } = {}) {
+  const parsed = value instanceof URL ? value : safeHttpUrl(value);
+  const resolved = await resolveHost(parsed.hostname);
+  const target = resolved.addresses[0];
+  const cleanPort = port(parsed.port || (parsed.protocol === "https:" ? 443 : 80));
+  const transport = parsed.protocol === "https:" ? https : http;
+
+  return withTimeout(
+    () =>
+      new Promise((resolve, reject) => {
+        const started = process.hrtime.bigint();
+        const request = transport.request(
+          {
+            protocol: parsed.protocol,
+            hostname: target.address,
+            family: target.family,
+            port: cleanPort,
+            method,
+            path: parsed.pathname + parsed.search,
+            servername: parsed.protocol === "https:" ? parsed.hostname : undefined,
+            rejectUnauthorized: true,
+            headers: {
+              host: parsed.host,
+              accept: "*/*",
+              "user-agent": "InternetTools/1.0"
+            }
+          },
+          response => {
+            const chunks = [];
+            let bytes = 0;
+            response.on("data", chunk => {
+              if (bytes >= maxBytes) return;
+              const remaining = maxBytes - bytes;
+              const piece = chunk.length > remaining ? chunk.subarray(0, remaining) : chunk;
+              bytes += piece.length;
+              chunks.push(piece);
+            });
+            response.on("end", () => {
+              const elapsedMs = Number(process.hrtime.bigint() - started) / 1e6;
+              resolve({
+                url: parsed.toString(),
+                statusCode: response.statusCode || 0,
+                statusMessage: response.statusMessage || "",
+                headers: responseHeaders(response.headers),
+                body: Buffer.concat(chunks).toString("utf8"),
+                truncated: Number(response.headers["content-length"] || 0) > bytes,
+                resolvedAddress: target.address,
+                durationMs: Math.round(elapsedMs * 10) / 10
+              });
+            });
+          }
+        );
+        request.setTimeout(HTTP_TIMEOUT_MS, () => request.destroy(new AppError(504, "internet_tools.timeout")));
+        request.once("error", reject);
+        request.end();
+      }),
+    HTTP_TIMEOUT_MS + 500
+  );
+}
+
+async function httpInspect(value, { maxRedirects = 5, method = "GET", maxBytes = 65536 } = {}) {
+  const first = safeHttpUrl(value);
+  let current = first;
+  const redirects = [];
+  const started = process.hrtime.bigint();
+
+  for (let attempt = 0; attempt <= maxRedirects; attempt++) {
+    const response = await requestOnce(current, { method, maxBytes });
+    const location = response.headers.location;
+    if (response.statusCode >= 300 && response.statusCode < 400 && location && attempt < maxRedirects) {
+      let next;
+      try {
+        next = new URL(location, current);
+      } catch {
+        break;
+      }
+      if (!["http:", "https:"].includes(next.protocol)) fail("internet_tools.invalid_url");
+      const safeNext = safeHttpUrl(next.toString());
+      redirects.push({
+        from: current.toString(),
+        statusCode: response.statusCode,
+        to: safeNext.toString()
+      });
+      current = safeNext;
+      continue;
+    }
+    const totalMs = Number(process.hrtime.bigint() - started) / 1e6;
+    return {
+      requestedUrl: first.toString(),
+      finalUrl: current.toString(),
+      redirects,
+      ...response,
+      totalDurationMs: Math.round(totalMs * 10) / 10
+    };
+  }
+
+  throw new AppError(508, "internet_tools.too_many_redirects");
+}
+
+async function httpStatuses(values) {
+  const list = Array.isArray(values)
+    ? values
+    : String(values || "")
+        .split(/\r?\n/)
+        .map(item => item.trim())
+        .filter(Boolean);
+  if (!list.length || list.length > 10) fail("internet_tools.invalid_input");
+  const results = [];
+  for (const value of list) {
+    try {
+      const result = await httpInspect(value, { maxRedirects: 5, maxBytes: 4096 });
+      results.push({
+        input: value,
+        ok: result.statusCode >= 200 && result.statusCode < 400,
+        statusCode: result.statusCode,
+        statusMessage: result.statusMessage,
+        finalUrl: result.finalUrl,
+        redirects: result.redirects,
+        durationMs: result.totalDurationMs,
+        error: ""
+      });
+    } catch (error) {
+      results.push({
+        input: value,
+        ok: false,
+        statusCode: null,
+        statusMessage: "",
+        finalUrl: "",
+        redirects: [],
+        durationMs: null,
+        error: error.i18nKey || String(error.message || "failed")
+      });
+    }
+  }
+  return results;
+}
+
+async function portCheck(value, values) {
+  const ports = Array.isArray(values)
+    ? values.map(Number)
+    : String(values || "")
+        .split(/[\s,]+/)
+        .filter(Boolean)
+        .map(Number);
+  const unique = [...new Set(ports)];
+  if (!unique.length || unique.length > 12) fail("internet_tools.invalid_input");
+  unique.forEach(value => port(value));
+  return Promise.all(unique.map(portValue => tcpCheck(value, portValue)));
+}
+
 async function tcpCheck(value, portValue) {
   const cleanPort = port(portValue, 443);
   const startedResolve = process.hrtime.bigint();
@@ -392,8 +566,12 @@ module.exports = {
   port,
   publicIp,
   resolveHost,
+  safeHttpUrl,
   domainDns,
   sslCheck,
   ipLookup,
-  tcpCheck
+  tcpCheck,
+  httpInspect,
+  httpStatuses,
+  portCheck
 };

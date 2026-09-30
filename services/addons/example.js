@@ -11,7 +11,11 @@ const EXAMPLES = new Set([
   "domain-dns",
   "ssl-checker",
   "ip-lookup",
-  "ping-tcp"
+  "ping-tcp",
+  "http-status",
+  "http-headers",
+  "uptime-monitor",
+  "port-checker"
 ]);
 
 const directory = id => path.join(__dirname, "../../examples/addons", id);
