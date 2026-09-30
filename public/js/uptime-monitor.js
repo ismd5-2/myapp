@@ -57,10 +57,7 @@
     interval.value = "5";
     nameGroup.append(node("label", t("Tên monitor", "Monitor name"), "form-label fw-semibold"), name);
     targetGroup.append(node("label", "URL", "form-label fw-semibold"), target);
-    intervalGroup.append(
-      node("label", t("Chu kỳ (phút)", "Interval (minutes)"), "form-label fw-semibold"),
-      interval
-    );
+    intervalGroup.append(node("label", t("Chu kỳ (phút)", "Interval (minutes)"), "form-label fw-semibold"), interval);
     fields.append(nameGroup, targetGroup, intervalGroup);
 
     const actions = node("div", "", "d-flex justify-content-end gap-2 mt-5");
@@ -115,7 +112,9 @@
       const items = await request();
       list.replaceChildren();
       if (!items.length) {
-        list.append(node("div", t("Chưa có website nào được theo dõi.", "No websites are being monitored."), "col-12 text-muted"));
+        list.append(
+          node("div", t("Chưa có website nào được theo dõi.", "No websites are being monitored."), "col-12 text-muted")
+        );
         return;
       }
 
@@ -233,10 +232,12 @@
           target: target.value.trim(),
           intervalMinutes: Number(interval.value)
         };
-        if (editing)
-          await request("/" + encodeURIComponent(editing), { method: "PATCH", body: payload });
+        if (editing) await request("/" + encodeURIComponent(editing), { method: "PATCH", body: payload });
         else await request("", { method: "POST", body: payload });
-        App.actionNotice(actions, editing ? t("Đã lưu thay đổi.", "Changes saved.") : t("Đã thêm monitor.", "Monitor added."));
+        App.actionNotice(
+          actions,
+          editing ? t("Đã lưu thay đổi.", "Changes saved.") : t("Đã thêm monitor.", "Monitor added.")
+        );
         editing = null;
         name.value = "";
         target.value = "";
