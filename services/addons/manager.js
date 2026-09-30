@@ -195,7 +195,10 @@ async function enabled(addonId, value) {
     doc.lastError = "";
     await doc.save();
     if (value) await activate(doc);
-    else await native.unload(addonId);
+    else {
+      await native.unload(addonId);
+      addonI18n.clear(addonId);
+    }
     return doc;
   });
 }
@@ -259,6 +262,7 @@ async function uninstall(addonId, { deleteData = false, confirmation } = {}) {
       await Promise.all([AddonData.deleteMany({ addon: addonId }), publicShares.removeAddon(addonId)]);
     }
     await storage(() => fs.rm(path.join(root(), "packages", addonId), { recursive: true, force: true }));
+    addonI18n.clear(addonId);
     await Promise.all([Addon.deleteOne({ _id: addonId }), UserAddon.deleteMany({ addon: addonId })]);
     return {
       deleted: true,
