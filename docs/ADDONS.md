@@ -88,6 +88,30 @@ Ví dụ đầy đủ nằm ở `examples/addons/personal-notes/` và `examples/
 - `version`: semver; cập nhật phải lớn hơn phiên bản đang cài. `core`: semver range tương thích phiên bản app.
 - `access`: `user` (mọi tài khoản đang đăng nhập) hoặc `admin`.
 - Settings: tối đa 20 trường string/number/boolean. Không dùng để lưu bí mật: hiện cấu hình không có loại secret được mã hóa.
+
+## i18n riêng cho Addon — core 1.8.0
+
+Addon có thể mang theo file dịch riêng trong ZIP. Bản dịch **không** được nối vào `locales/vi.json` hoặc `locales/en.json` của core, vì vậy cài/bật/gỡ addon không làm thay đổi namespace dịch của hệ thống.
+
+Ví dụ `addon.json`:
+
+```json
+{
+  "i18n": {
+    "default": "vi",
+    "fallback": "en",
+    "locales": {
+      "vi": "locales/vi.json",
+      "en": "locales/en.json"
+    }
+  }
+}
+```
+
+Mỗi locale là JSON lồng nhau, tối đa 128 KiB, 500 key và 2.000 ký tự cho mỗi chuỗi. Các locale khai báo phải có **cùng tập key**; đường dẫn phải nằm trong ZIP. Mã locale hiện dùng dạng hai chữ thường như `vi`, `en`. Host ưu tiên ngôn ngữ request hiện tại, sau đó `default`, rồi `fallback`.
+
+Trong EJS của addon dùng `tAddon("screen.title", { name })`. Native factory có `await host.i18n.translate(lang, key, vars)`, `await host.i18n.translator(lang)` và `await host.i18n.bundle(lang)`. Worker `handle(request, api)` nhận dictionary đã resolve tại `request.i18n`. Trên browser, shell nhúng dictionary đang dùng vào trang addon và UI gọi `App.addonT(root, "screen.title", vars)` hoặc `App.addonT("addon-id", key, vars)`.
+
 - ZIP từ chối path traversal, symlink, file trùng không phân biệt hoa thường, file ngoài đuôi cho phép, hơn 100 entry, hơn 1 MiB/file hoặc tổng giải nén hơn 4 MiB.
 
 ## Backend SDK
@@ -136,6 +160,9 @@ File được lưu trên volume `addon-data/qr-studio-files`: PDF tối đa 30 M
 ## Frontend SDK
 
 Trang `/addons/:id` dùng shell Metronic. Host chứa `[data-addon-page="ID"]` và `[data-addon-mount]`; file `ui.js` được tải qua route kiểm tra quyền/bật-tắt. Dùng `App.request` để giữ auth/CSRF, `textContent` khi hiện dữ liệu và `btn btn-sm` cho nút. Khởi tạo idempotent và dọn listener/timer khi rời trang; mẫu không tạo timer toàn cục.
+
+Core 1.8.0 áp dụng Skeleton + Shimmer cho toàn bộ chuyển trang, nên trang addon tự kế thừa hiệu ứng. Trong khoảng khởi tạo trang, request tới API của chính addon qua `App.request` cũng tự phủ skeleton lên `[data-addon-mount]` cho đến khi nhóm request ban đầu hoàn tất. Với các tải dữ liệu cục bộ phát sinh sau đó, dùng `App.skeleton.show(element, { compact: true, label })` trước tác vụ và `App.skeleton.hide(element)` trong `finally`; không tạo spinner riêng. CSS chung hỗ trợ light/dark và tự tắt animation khi người dùng bật `prefers-reduced-motion`. Addon có i18n dùng `App.addonT(...)` như phần i18n ở trên.
+
 
 ## Ranh giới tin cậy
 

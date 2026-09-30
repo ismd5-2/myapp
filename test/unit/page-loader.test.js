@@ -7,16 +7,20 @@ const vm = require("node:vm");
 const root = path.resolve(__dirname, "../..");
 const read = file => fs.readFileSync(path.join(root, file), "utf8");
 
-test("page loader starts hidden and is an opaque fixed overlay", () => {
+test("page loader starts as an opaque skeleton overlay and supports progressive hide", () => {
   const container = read("views/themes/default/container.ejs");
   const css = read("public/css/custom.css");
 
-  assert.match(container, /class="page-loader flex-column" style="display:none" aria-hidden="true"/);
+  assert.match(container, /class="page-loader show" aria-hidden="false"/);
+  assert.match(container, /app-skeleton-page/);
+  assert.match(container, /app-skeleton-grid/);
+  assert.doesNotMatch(container, /spinner-border/);
   assert.match(css, /\.page-loader\s*\{/);
   assert.match(css, /position:\s*fixed\s*!important/);
   assert.match(css, /inset:\s*0\s*!important/);
   assert.match(css, /background:\s*var\(--bs-body-bg,\s*#fff\)/);
   assert.match(css, /\.page-loader\.show/);
+  assert.match(css, /@keyframes app-skeleton-shimmer/);
 });
 
 test("AJAX navigation delays the loader and waits for a paint after hydration", () => {

@@ -58,6 +58,44 @@ test("manifest rejects incompatible versions, undeclared capabilities and reserv
   assert.deepEqual(pkg.settings(manifest), { heading: "Ghi chú của tôi" });
   assert.ok(pkg.manifest(manifest).permissions.includes("storage:large"));
 });
+test("addon manifests accept isolated locale bundles with parity and fallback", async () => {
+  const localized = {
+    ...manifest,
+    i18n: {
+      default: "vi",
+      fallback: "en",
+      locales: { vi: "locales/vi.json", en: "locales/en.json" }
+    }
+  };
+  const archive = await zip({
+    "addon.json": JSON.stringify(localized),
+    "server.js": "exports.handle = async req => ({ label: req.i18n['screen.title'] });",
+    "ui.js": "",
+    "locales/vi.json": JSON.stringify({ screen: { title: "Tiêu đề", hello: "Xin chào {{name}}" } }),
+    "locales/en.json": JSON.stringify({ screen: { title: "Title", hello: "Hello {{name}}" } })
+  });
+  const parsed = await pkg.inspect(archive);
+  assert.equal(parsed.manifest.i18n.default, "vi");
+  assert.deepEqual(Object.keys(parsed.manifest.i18n.locales), ["vi", "en"]);
+
+  await assert.rejects(
+    pkg.inspect(
+      await zip({
+        "addon.json": JSON.stringify(localized),
+        "server.js": "",
+        "ui.js": "",
+        "locales/vi.json": JSON.stringify({ screen: { title: "Tiêu đề" } }),
+        "locales/en.json": JSON.stringify({ screen: { title: "Title", extra: "Extra" } })
+      })
+    )
+  );
+  assert.throws(() =>
+    pkg.manifest({
+      ...manifest,
+      i18n: { default: "vi", fallback: "en", locales: { vi: "../vi.json", en: "locales/en.json" } }
+    })
+  );
+});
 test("ZIP rejects case collisions, oversized contents, invalid bytes and missing entrypoints", async () => {
   await assert.rejects(pkg.inspect(Buffer.from("not a ZIP")));
   await assert.rejects(

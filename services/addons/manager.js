@@ -13,6 +13,7 @@ const runtime = require("./runtime");
 const AppError = require("../appError");
 const logger = require("../logger");
 const native = require("./native");
+const addonI18n = require("./i18n");
 const root = () => path.resolve(process.env.ADDON_ROOT || path.join(__dirname, "../../addon-data"));
 
 async function storage(action) {
@@ -194,7 +195,10 @@ async function enabled(addonId, value) {
     doc.lastError = "";
     await doc.save();
     if (value) await activate(doc);
-    else await native.unload(addonId);
+    else {
+      await native.unload(addonId);
+      addonI18n.clear(addonId);
+    }
     return doc;
   });
 }
@@ -258,6 +262,7 @@ async function uninstall(addonId, { deleteData = false, confirmation } = {}) {
       await Promise.all([AddonData.deleteMany({ addon: addonId }), publicShares.removeAddon(addonId)]);
     }
     await storage(() => fs.rm(path.join(root(), "packages", addonId), { recursive: true, force: true }));
+    addonI18n.clear(addonId);
     await Promise.all([Addon.deleteOne({ _id: addonId }), UserAddon.deleteMany({ addon: addonId })]);
     return {
       deleted: true,
@@ -279,7 +284,11 @@ async function execute(addonId, request, existingDoc = null) {
     if (!allowed(doc, request.user)) throw new AppError(404, "addons.not_found");
     try {
       pkg.manifest(doc.manifest);
-      return await runtime.run(directory(doc._id, doc.digest), doc.manifest, { ...request, settings: doc.settings });
+      return await runtime.run(directory(doc._id, doc.digest), doc.manifest, {
+        ...request,
+        settings: doc.settings,
+        i18n: await addonI18n.bundle(doc, request.lang)
+      });
     } catch (error) {
       logger.error("addon.execution_failed", { addon: addonId, version: doc.manifest.version, error });
       await Addon.updateOne({ _id: addonId }, { $set: { lastError: "addons.execution_failed" } });
@@ -354,13 +363,17 @@ async function pageData(doc, req) {
   addon.revision = doc.digest;
   addon.styles = (doc.manifest.display?.styles || []).map(name => `/api/addons/${doc._id}/assets/${name}`);
   addon.content = "";
+  addon.language = req.lang;
+  addon.i18n = await addonI18n.bundle(doc, req.lang);
+  const tAddon = await addonI18n.translator(doc, req.lang);
+  const addonI18nData = { language: req.lang, messages: addon.i18n };
   if (doc.manifest.display?.template)
     addon.content = await require("ejs").renderFile(
       path.join(directory(doc._id, doc.digest), doc.manifest.display.template),
-      require("../view").commonData(req, { addon, settings: doc.settings }),
+      require("../view").commonData(req, { addon, settings: doc.settings, tAddon, addonI18n: addonI18nData }),
       { views: [directory(doc._id, doc.digest)] }
     );
-  return { addon };
+  return { addon, tAddon, addonI18n: addonI18nData };
 }
 async function migrateLegacy() {
   const example = require("./example");

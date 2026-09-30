@@ -6,6 +6,7 @@ const ejs = require("ejs");
 const Addon = require("../../models/Addon");
 const AppError = require("../appError");
 const pkg = require("./package");
+const addonI18n = require("./i18n");
 const sessions = new Map();
 
 function context(doc, directory) {
@@ -40,6 +41,11 @@ function context(doc, directory) {
       rateLimit: require("../../middleware/rateLimit"),
       analytics: require("../../middleware/analytics")
     },
+    i18n: {
+      bundle: lang => addonI18n.bundle(doc, lang),
+      translator: lang => addonI18n.translator(doc, lang),
+      translate: (lang, key, vars) => addonI18n.translate(doc, lang, key, vars)
+    },
     services: {
       manager: require("./manager"),
       publicShares: require("./publicShares"),
@@ -55,9 +61,12 @@ function context(doc, directory) {
           try {
             if (!pkg.filePath(name) || !name.endsWith(".ejs")) throw new AppError(404, "errors.view_not_found");
             const custom = typeof options === "function" ? await options(req) : options;
+            const messages = await addonI18n.bundle(doc, req.lang);
             const data = require("../view").commonData(req, {
               ...custom,
-              title: typeof title === "function" ? await title(req) : title
+              title: typeof title === "function" ? await title(req) : title,
+              tAddon: await addonI18n.translator(doc, req.lang),
+              addonI18n: { language: req.lang, messages }
             });
             res.send(
               await ejs.renderFile(path.join(directory, name), data, { views: [path.join(directory, "views")] })
@@ -68,10 +77,19 @@ function context(doc, directory) {
         };
       },
       page(name, title, options = {}) {
-        return require("../view").content(title, options, async data => {
+        return require("../view").content(title, options, async (data, req) => {
           const relative = name.replace(/^addons\//, "views/") + ".ejs";
           if (!pkg.filePath(relative)) throw new AppError(404, "errors.view_not_found");
-          return ejs.renderFile(path.join(directory, relative), data, { views: [path.join(directory, "views")] });
+          const messages = await addonI18n.bundle(doc, req.lang);
+          return ejs.renderFile(
+            path.join(directory, relative),
+            {
+              ...data,
+              tAddon: await addonI18n.translator(doc, req.lang),
+              addonI18n: { language: req.lang, messages }
+            },
+            { views: [path.join(directory, "views")] }
+          );
         });
       }
     },
@@ -83,6 +101,7 @@ function context(doc, directory) {
         module.children = module.children.filter(child => !child.filename?.startsWith(prefix));
         if (file.startsWith(prefix)) delete require.cache[file];
       }
+      addonI18n.clear(doc._id);
     }
   };
   return host;

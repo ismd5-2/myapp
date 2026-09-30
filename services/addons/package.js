@@ -61,6 +61,61 @@ function nativeDefinition(input, id) {
     throw fail();
   return { entry: input.entry, routes, ...(input.homepage ? { homepage: input.homepage } : {}) };
 }
+function i18nDefinition(input) {
+  if (input === undefined) return undefined;
+  if (!input || typeof input !== "object" || Array.isArray(input)) throw fail();
+  if (!input.locales || typeof input.locales !== "object" || Array.isArray(input.locales)) throw fail();
+  const entries = Object.entries(input.locales);
+  if (!entries.length || entries.length > 10) throw fail();
+  const locales = {};
+  const files = new Set();
+  for (const [language, file] of entries) {
+    if (!/^[a-z]{2}$/.test(language) || !filePath(file) || !file.endsWith(".json") || files.has(file)) throw fail();
+    locales[language] = file;
+    files.add(file);
+  }
+  const defaultLocale = input.default || entries[0][0];
+  const fallback = input.fallback || defaultLocale;
+  if (!Object.hasOwn(locales, defaultLocale) || !Object.hasOwn(locales, fallback)) throw fail();
+  return { default: defaultLocale, fallback, locales };
+}
+
+function localeKeys(value, prefix = "", output = new Set()) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw fail();
+  for (const [name, child] of Object.entries(value)) {
+    if (!/^[a-zA-Z0-9_-]{1,80}$/.test(name)) throw fail();
+    const full = prefix ? `${prefix}.${name}` : name;
+    if (child && typeof child === "object" && !Array.isArray(child)) localeKeys(child, full, output);
+    else {
+      if (typeof child !== "string" || child.length > 2000) throw fail();
+      output.add(full);
+      if (output.size > 500) throw fail();
+    }
+  }
+  return output;
+}
+
+function validateLocales(files, definition) {
+  if (!definition) return;
+  const sets = new Map();
+  for (const [language, file] of Object.entries(definition.locales)) {
+    const content = files.get(file);
+    if (!content || content.length > 128 * 1024) throw fail();
+    let dictionary;
+    try {
+      dictionary = JSON.parse(content.toString("utf8"));
+    } catch {
+      throw fail();
+    }
+    sets.set(language, localeKeys(dictionary));
+  }
+  const base = sets.get(definition.default);
+  if (!base?.size) throw fail();
+  for (const keys of sets.values()) {
+    if (keys.size !== base.size || [...base].some(key => !keys.has(key))) throw fail();
+  }
+}
+
 function displayDefinition(input) {
   if (input === undefined) return undefined;
   if (!input || typeof input !== "object" || Array.isArray(input)) throw fail();
@@ -142,7 +197,8 @@ function manifest(input) {
     permissions: input.permissions,
     settings,
     ...(input.native !== undefined ? { native: nativeDefinition(input.native, input.id) } : {}),
-    ...(input.display !== undefined ? { display: displayDefinition(input.display) } : {})
+    ...(input.display !== undefined ? { display: displayDefinition(input.display) } : {}),
+    ...(input.i18n !== undefined ? { i18n: i18nDefinition(input.i18n) } : {})
   };
 }
 function validateSetting(field, value) {
@@ -251,9 +307,11 @@ async function inspect(buffer) {
   const referenced = [
     definition.native?.entry,
     definition.display?.template,
-    ...(definition.display?.assets || [])
+    ...(definition.display?.assets || []),
+    ...Object.values(definition.i18n?.locales || {})
   ].filter(Boolean);
   if (referenced.some(name => !files.has(name))) throw fail();
+  validateLocales(files, definition.i18n);
   return {
     manifest: definition,
     files,
