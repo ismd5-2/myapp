@@ -1,0 +1,13 @@
+{
+  "apiVersion": 1,
+  "id": "password-generator",
+  "name": "Password Generator",
+  "version": "1.0.0",
+  "core": ">=1.2.3 <2.0.0",
+  "description": "Tạo mật khẩu ngẫu nhiên bằng Web Crypto với tùy chọn chữ, số và ký tự đặc biệt.",
+  "entry": "server.js",
+  "ui": "ui.js",
+  "access": "user",
+  "permissions": [],
+  "settings": []
+}

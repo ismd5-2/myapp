@@ -1,0 +1,13 @@
+{
+  "apiVersion": 1,
+  "id": "jwt-decoder",
+  "name": "JWT Decoder",
+  "version": "1.0.0",
+  "core": ">=1.2.3 <2.0.0",
+  "description": "Decode JWT Header/Payload và thời gian exp/iat/nbf ngay trên trình duyệt, không xác minh chữ ký.",
+  "entry": "server.js",
+  "ui": "ui.js",
+  "access": "user",
+  "permissions": [],
+  "settings": []
+}

@@ -19,7 +19,11 @@ const EXAMPLES = new Set([
   "redirect-tester",
   "url-codec",
   "json-tools",
-  "base64-tools"
+  "base64-tools",
+  "hash-generator",
+  "uuid-generator",
+  "password-generator",
+  "jwt-decoder"
 ]);
 
 const directory = id => path.join(__dirname, "../../examples/addons", id);
