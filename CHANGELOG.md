@@ -8,6 +8,14 @@
 
 # Changelog
 
+## 1.3.0 — Addon isolation — 2026-09-30
+
+- Package addon models, routers, middleware, schedulers and browser/public views in installable ZIPs; core loads only enabled installed packages.
+- Unload modules/models and stop background jobs on disable; remove every installed code revision on uninstall while preserving data by default and keeping recovery JSON/ZIP backups.
+- Add per-addon presentation editing and package EJS/CSS/assets with access checks.
+- Migrate recognized official legacy packages with backups and keep existing Mongo collections, settings, access and user menu pins.
+- Validate native route conflicts and add cold-start, hot-reload, restart, in-flight disable, data retention and legacy migration regressions.
+
 ## Addon manager — 2026-09-29
 
 - Admin ZIP inspection/install, activation, typed settings, version updates, code/settings rollback and explicit uninstall/data retention.

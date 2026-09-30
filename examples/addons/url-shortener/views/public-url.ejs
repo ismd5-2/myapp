@@ -1,0 +1,28 @@
+<section class="container-xxl py-8 py-lg-12" data-public-url-share
+  data-slug="<%=share.slug%>" data-protected="<%=share.protected ? "true" : "false"%>">
+  <div class="card shadow-sm mw-800px mx-auto">
+    <div class="card-header align-items-center">
+      <h1 class="card-title fw-bold"><%=addon.name%></h1>
+      <span class="badge badge-light-primary"><%=t("addons.public_share_badge")%></span>
+    </div>
+    <div class="card-body text-center py-10">
+      <div class="alert alert-danger d-none text-start" data-error role="alert"></div>
+
+      <form class="mw-500px mx-auto text-start <%=share.protected ? "" : "d-none"%>" data-unlock>
+        <label class="form-label fw-semibold"><%=t("addons.public_share_password")%></label>
+        <div class="input-group input-group-sm">
+          <input type="password" class="form-control" minlength="4" maxlength="128" autocomplete="current-password" required>
+          <button class="btn btn-sm btn-primary" type="submit"><%=t("addons.public_share_unlock")%></button>
+        </div>
+      </form>
+
+      <div class="d-none" data-redirect>
+        <h2 class="fs-3 mb-5" data-title></h2>
+        <p class="fs-5 text-gray-700 mb-3" data-message></p>
+        <div class="fw-semibold text-primary text-break mb-7" data-target></div>
+        <button type="button" class="btn btn-sm btn-primary" data-go-now><%=t("addons.public_url_go_now")%></button>
+      </div>
+    </div>
+  </div>
+</section>
+<script src="/api/addons/url-shortener/assets/assets/public-url-share.js" defer></script>

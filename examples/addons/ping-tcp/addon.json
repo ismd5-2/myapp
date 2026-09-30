@@ -2,12 +2,29 @@
   "apiVersion": 1,
   "id": "ping-tcp",
   "name": "Ping / TCP Check",
-  "version": "1.0.0",
-  "core": ">=1.2.3 <2.0.0",
+  "version": "1.1.0",
+  "core": ">=1.3.0 <2.0.0",
   "description": "Đo thời gian phân giải DNS và kiểm tra kết nối TCP tới một cổng trên host công khai.",
   "entry": "server.js",
   "ui": "ui.js",
   "access": "user",
   "permissions": [],
-  "settings": []
+  "settings": [],
+  "native": {
+    "entry": "host.js",
+    "routes": [
+      {
+        "prefix": "/api/addons/internet-tools/ping-tcp",
+        "export": "api",
+        "public": false
+      }
+    ]
+  },
+  "display": {
+    "assets": [
+      "assets/internet-tools.js"
+    ],
+    "publicAssets": [],
+    "styles": []
+  }
 }

@@ -268,8 +268,60 @@
             href: "/api/admin/addons/backups/" + encodeURIComponent(item.lastBackup),
             download: true
           });
+        if (item.lastBackupArchive)
+          actionItems.push({
+            label: text("Tải gói code đã sao lưu", "Download recovery ZIP"),
+            href: "/api/admin/addons/backups/" + encodeURIComponent(item.lastBackupArchive),
+            download: true
+          });
         const actions = App.actionMenu(actionItems, { label: text("Thao tác", "Actions") });
         card.append(actions);
+        const appearance = node("details", "", "my-4");
+        appearance.append(node("summary", text("Chỉnh giao diện hiển thị", "Edit presentation"), "cursor-pointer"));
+        const appearanceForm = node("form", "", "mt-4");
+        const appearanceInputs = {};
+        for (const [key, label, max] of [
+          ["name", text("Tên hiển thị (để trống dùng tên gốc)", "Display name (empty uses package name)"), 100],
+          ["description", text("Mô tả hiển thị", "Display description"), 1000],
+          ["html", text("Nội dung đầu trang (HTML)", "Page introduction (HTML)"), 65536]
+        ]) {
+          const control = node(key === "name" ? "input" : "textarea", "", "form-control form-control-sm mb-3");
+          control.id = `addon-presentation-${item._id}-${key}`;
+          control.maxLength = max;
+          control.value = item.presentation?.[key] || "";
+          if (key !== "name") control.rows = key === "html" ? 6 : 3;
+          const caption = node("label", label, "form-label");
+          caption.htmlFor = control.id;
+          appearanceForm.append(caption, control);
+          appearanceInputs[key] = control;
+        }
+        const saveAppearance = node("button", text("Lưu giao diện", "Save presentation"), "btn btn-sm btn-primary");
+        saveAppearance.type = "submit";
+        appearanceForm.append(saveAppearance);
+        appearanceForm.append(
+          button(text("Dùng giao diện gốc", "Use package defaults"), async () => {
+            await request(`/${item._id}/presentation`, { presentation: { name: "", description: "", html: "" } });
+            for (const control of Object.values(appearanceInputs)) control.value = "";
+            show(text("Đã khôi phục giao diện gốc.", "Package presentation restored."), false, saveAppearance);
+          })
+        );
+        appearanceForm.addEventListener("submit", async event => {
+          event.preventDefault();
+          saveAppearance.disabled = true;
+          try {
+            const presentation = Object.fromEntries(
+              Object.entries(appearanceInputs).map(([key, control]) => [key, control.value])
+            );
+            await request(`/${item._id}/presentation`, { presentation });
+            show(text("Đã lưu giao diện.", "Presentation saved."), false, saveAppearance);
+          } catch (error) {
+            show(error.message, true, saveAppearance);
+          } finally {
+            saveAppearance.disabled = false;
+          }
+        });
+        appearance.append(appearanceForm);
+        card.append(appearance);
         if (pendingNotice?.id === item._id) {
           show(pendingNotice.text, pendingNotice.error === true, actions);
           pendingNotice = null;

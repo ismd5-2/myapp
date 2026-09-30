@@ -3,7 +3,9 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const pkg = require("../../services/addons/package");
-const internet = require("../../services/addons/internetTools");
+const internet = require("../../examples/addons/_shared/services/internetTools")({
+  services: { AppError: require("../../services/appError") }
+});
 const example = require("../../services/addons/example");
 
 const root = path.resolve(__dirname, "../..");
@@ -15,14 +17,14 @@ test("Internet tools Part 1 addon packages are installable examples", async () =
     const archive = await example(id);
     const parsed = await pkg.inspect(archive);
     assert.equal(parsed.manifest.id, id);
-    assert.equal(parsed.manifest.version, "1.0.0");
+    assert.equal(parsed.manifest.version, "1.1.0");
     assert.deepEqual(parsed.manifest.permissions, []);
-    assert.equal(parsed.files.size, 3);
+    assert.ok(parsed.files.has(parsed.manifest.display.assets[0]));
   }
 
   const catalog = await example.list();
   for (const id of ["domain-dns", "ssl-checker", "ip-lookup", "ping-tcp"])
-    assert.ok(catalog.some(item => item.id === id && item.filename === id + "-1.0.0.zip"));
+    assert.ok(catalog.some(item => item.id === id && item.filename === id + "-1.1.0.zip"));
 });
 
 test("Internet tools validate domains, ports and public network targets", () => {
@@ -47,7 +49,7 @@ test("Internet tools reject explicit private targets before opening sockets", as
 });
 
 test("Internet tools shared browser UI parses and exposes all Part 1 tools", () => {
-  const ui = read("public/js/internet-tools.js");
+  const ui = read("examples/addons/_shared/assets/internet-tools.js");
   assert.doesNotThrow(() => new Function(ui));
   for (const id of ["domain-dns", "ssl-checker", "ip-lookup", "ping-tcp"]) assert.match(ui, new RegExp(id));
   assert.match(ui, /App\.actionNotice/);
@@ -56,7 +58,8 @@ test("Internet tools shared browser UI parses and exposes all Part 1 tools", () 
 });
 
 test("Internet tools host router is centrally registered and permission-gated by addon", () => {
-  const router = read("routers/internetTools.js");
+  const router =
+    read("examples/addons/_shared/routers/internetTools.js") + read("examples/addons/_shared/middleware/active.js");
   const index = read("routers/index.js");
   const addons = read("routers/addons.js");
   const managerUi = read("public/js/addon-manager.js");
@@ -67,7 +70,9 @@ test("Internet tools host router is centrally registered and permission-gated by
   assert.match(router, /sslCheck/);
   assert.match(router, /ipLookup/);
   assert.match(router, /tcpCheck/);
-  assert.match(index, /app\.use\("\/api\/addons\/internet-tools", internetTools\)/);
+  assert.match(index, /addons\/native/);
+  const manifest = JSON.parse(read("examples/addons/domain-dns/addon.json"));
+  assert.ok(manifest.native.routes.some(route => route.prefix === "/api/addons/internet-tools/domain-dns"));
   assert.match(addons, /administration\.get\("\/examples"/);
   assert.match(managerUi, /request\("\/examples"\)/);
 });

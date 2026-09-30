@@ -12,6 +12,7 @@ const pkg = require("./package");
 const runtime = require("./runtime");
 const AppError = require("../appError");
 const logger = require("../logger");
+const native = require("./native");
 const root = () => path.resolve(process.env.ADDON_ROOT || path.join(__dirname, "../../addon-data"));
 
 async function storage(action) {
@@ -35,6 +36,9 @@ function directory(addonId, digest) {
 }
 async function withLock(addonId, callback) {
   id(addonId);
+  return withLease(addonId, callback);
+}
+async function withLease(addonId, callback) {
   const token = crypto.randomUUID();
   await AddonLock.deleteOne({ _id: addonId, expiresAt: { $lt: new Date() } });
   try {
@@ -64,6 +68,7 @@ async function stage(parsed) {
       await storage(() => fs.mkdir(path.dirname(file), { recursive: true }));
       await storage(() => fs.writeFile(file, content, { flag: "wx", mode: 0o600 }));
     }
+    await storage(() => fs.writeFile(path.join(temp, ".archive.zip"), parsed.archive, { flag: "wx", mode: 0o600 }));
     await runtime.run(temp, parsed.manifest, {}, true);
     await storage(() => fs.mkdir(path.dirname(target), { recursive: true }));
     try {
@@ -79,11 +84,28 @@ async function stage(parsed) {
 async function backup(doc) {
   // Snapshot is addon-scoped. A very large addon must be backed up operationally before changing it.
   const data = await AddonData.find({ addon: doc._id }).limit(1001).lean();
-  const snapshot = JSON.stringify({ format: 1, createdAt: new Date(), addon: doc.toObject(), data });
+  const stamp = `${doc._id}-${Date.now()}-${crypto.randomUUID()}`;
+  const archiveName = stamp + ".zip";
+  const snapshot = JSON.stringify({
+    format: 2,
+    createdAt: new Date(),
+    addon: doc.toObject(),
+    data,
+    archive: archiveName
+  });
   if (data.length > 1000 || Buffer.byteLength(snapshot) > 16 * 1024 * 1024)
     throw new AppError(409, "addons.backup_too_large");
-  const name = `${doc._id}-${Date.now()}-${crypto.randomUUID()}.json`;
+  const name = stamp + ".json";
   await storage(() => fs.mkdir(path.join(root(), "backups"), { recursive: true }));
+  let archive;
+  try {
+    archive = await fs.readFile(path.join(directory(doc._id, doc.digest), ".archive.zip"));
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+    // Legacy packages predate the retained original ZIP. Rebuild a recovery archive from their files.
+    archive = await pkg.archiveDirectory(directory(doc._id, doc.digest));
+  }
+  await storage(() => fs.writeFile(path.join(root(), "backups", archiveName), archive, { flag: "wx", mode: 0o600 }));
   await storage(() => fs.writeFile(path.join(root(), "backups", name), snapshot, { flag: "wx", mode: 0o600 }));
   return name;
 }
@@ -100,41 +122,64 @@ async function inspect(archive) {
     )
   };
 }
-async function install({ archive, digest, trusted }, actor) {
+async function install({ archive, digest, trusted }, actor, { migration = false } = {}) {
   const parsed = await pkg.inspect(pkg.decode(archive));
   if (trusted !== true || parsed.digest !== digest) throw new AppError(400, "addons.trust_required");
-  return withLock(parsed.manifest.id, async () => {
-    let doc = await Addon.findById(parsed.manifest.id);
-    if (doc && !semver.gt(parsed.manifest.version, doc.manifest.version))
-      throw new AppError(409, "addons.newer_required");
-    // Validation executes code only after the admin explicitly approves this package digest.
-    await stage(parsed);
-    if (!doc) {
-      doc = await Addon.create({
-        _id: parsed.manifest.id,
-        manifest: parsed.manifest,
-        digest: parsed.digest,
-        installedBy: actor,
-        settings: pkg.settings(parsed.manifest)
-      });
-    } else {
-      const lastBackup = await backup(doc);
-      const previous = { manifest: doc.manifest, digest: doc.digest, settings: doc.settings, backup: lastBackup };
-      const inherited = Object.fromEntries(
-        parsed.manifest.settings
-          .filter(field => doc.manifest.settings.some(old => old.key === field.key && old.type === field.type))
-          .map(field => [field.key, doc.settings[field.key]])
-      );
-      doc.history = [...doc.history, previous].slice(-5);
-      doc.manifest = parsed.manifest;
-      doc.digest = parsed.digest;
-      doc.settings = pkg.settings(parsed.manifest, inherited);
-      doc.lastBackup = lastBackup;
-      doc.lastError = "";
-      await doc.save();
-    }
-    return doc;
-  });
+  return withLease("@addon-registry", () =>
+    withLock(parsed.manifest.id, async () => {
+      let doc = await Addon.findById(parsed.manifest.id);
+      if (doc && !semver.gt(parsed.manifest.version, doc.manifest.version))
+        throw new AppError(409, "addons.newer_required");
+      // Validation executes code only after the admin explicitly approves this package digest.
+      await native.available(parsed.manifest);
+      await stage(parsed);
+      const lastBackup = doc ? await backup(doc) : "";
+      await native.unload(parsed.manifest.id);
+      try {
+        await native.validate({ _id: parsed.manifest.id, digest: parsed.digest, manifest: parsed.manifest });
+      } catch (error) {
+        if (doc?.enabled) await native.load(doc);
+        throw error;
+      }
+      if (!doc) {
+        doc = await Addon.create({
+          _id: parsed.manifest.id,
+          manifest: parsed.manifest,
+          digest: parsed.digest,
+          installedBy: actor,
+          settings: pkg.settings(parsed.manifest)
+        });
+      } else {
+        const previous = { manifest: doc.manifest, digest: doc.digest, settings: doc.settings, backup: lastBackup };
+        const inherited = Object.fromEntries(
+          parsed.manifest.settings
+            .filter(field => doc.manifest.settings.some(old => old.key === field.key && old.type === field.type))
+            .map(field => [field.key, doc.settings[field.key]])
+        );
+        doc.history = migration ? [] : [...doc.history, previous].slice(-5);
+        doc.manifest = parsed.manifest;
+        doc.digest = parsed.digest;
+        doc.settings = pkg.settings(parsed.manifest, inherited);
+        doc.lastBackup = lastBackup;
+        doc.lastBackupArchive = lastBackup.replace(/\.json$/, ".zip");
+        doc.lastError = "";
+        await doc.save();
+      }
+      if (doc.enabled) await activate(doc);
+      return doc;
+    })
+  );
+}
+async function activate(doc) {
+  try {
+    await native.load(doc);
+  } catch (error) {
+    doc.enabled = false;
+    doc.lastError = "addons.execution_failed";
+    await doc.save();
+    logger.error("addon.activation_failed", { addon: doc._id, error });
+    throw new AppError(500, "addons.execution_failed");
+  }
 }
 async function enabled(addonId, value) {
   if (typeof value !== "boolean") throw new AppError(400, "errors.validation");
@@ -147,6 +192,8 @@ async function enabled(addonId, value) {
     doc.enabled = value;
     doc.lastError = "";
     await doc.save();
+    if (value) await activate(doc);
+    else await native.unload(addonId);
     return doc;
   });
 }
@@ -168,22 +215,34 @@ async function access(addonId, value) {
   });
 }
 async function rollback(addonId) {
-  return withLock(addonId, async () => {
-    const doc = await get(addonId);
-    const previous = doc.history.at(-1);
-    if (!previous) throw new AppError(409, "addons.no_previous");
-    pkg.manifest(previous.manifest);
-    await runtime.run(directory(doc._id, previous.digest), previous.manifest, {}, true);
-    const lastBackup = await backup(doc);
-    doc.history = doc.history.slice(0, -1);
-    doc.manifest = previous.manifest;
-    doc.digest = previous.digest;
-    doc.settings = previous.settings;
-    doc.lastBackup = lastBackup;
-    doc.lastError = "";
-    await doc.save();
-    return doc;
-  });
+  return withLease("@addon-registry", () =>
+    withLock(addonId, async () => {
+      const doc = await get(addonId);
+      const previous = doc.history.at(-1);
+      if (!previous) throw new AppError(409, "addons.no_previous");
+      pkg.manifest(previous.manifest);
+      await native.available(previous.manifest);
+      await runtime.run(directory(doc._id, previous.digest), previous.manifest, {}, true);
+      const lastBackup = await backup(doc);
+      await native.unload(addonId);
+      try {
+        await native.validate({ _id: addonId, digest: previous.digest, manifest: previous.manifest });
+      } catch (error) {
+        if (doc.enabled) await native.load(doc);
+        throw error;
+      }
+      doc.history = doc.history.slice(0, -1);
+      doc.manifest = previous.manifest;
+      doc.digest = previous.digest;
+      doc.settings = previous.settings;
+      doc.lastBackup = lastBackup;
+      doc.lastBackupArchive = lastBackup.replace(/\.json$/, ".zip");
+      doc.lastError = "";
+      await doc.save();
+      if (doc.enabled) await activate(doc);
+      return doc;
+    })
+  );
 }
 async function uninstall(addonId, { deleteData = false, confirmation } = {}) {
   if (typeof deleteData !== "boolean" || confirmation !== addonId) throw new AppError(400, "addons.confirm_required");
@@ -191,16 +250,19 @@ async function uninstall(addonId, { deleteData = false, confirmation } = {}) {
     const doc = await get(addonId);
     if (doc.enabled) throw new AppError(409, "addons.disable_first");
     const lastBackup = await backup(doc);
+    await native.unload(addonId);
     if (deleteData) {
-      const cleanup = [AddonData.deleteMany({ addon: addonId }), publicShares.removeAddon(addonId)];
-      if (addonId === "file-manager") cleanup.push(require("../../models/ManagedFile").deleteMany({}));
-      if (addonId === "qr-studio") cleanup.push(require("./qrStudio").removeAddon());
-      if (addonId === "uptime-monitor") cleanup.push(require("./internetMonitor").removeAddon());
-      await Promise.all(cleanup);
+      await native.removeData(doc);
+      await Promise.all([AddonData.deleteMany({ addon: addonId }), publicShares.removeAddon(addonId)]);
     }
+    await storage(() => fs.rm(path.join(root(), "packages", addonId), { recursive: true, force: true }));
     await Promise.all([Addon.deleteOne({ _id: addonId }), UserAddon.deleteMany({ addon: addonId })]);
-    // Revisions remain next to backups so rollback/recovery has the matching original code.
-    return { deleted: true, dataRetained: !deleteData, backup: lastBackup };
+    return {
+      deleted: true,
+      dataRetained: !deleteData,
+      backup: lastBackup,
+      archive: lastBackup.replace(/\.json$/, ".zip")
+    };
   });
 }
 function allowed(doc, user) {
@@ -229,13 +291,87 @@ async function asset(addonId, user) {
   return fs.readFile(path.join(directory(doc._id, doc.digest), doc.manifest.ui), "utf8");
 }
 async function downloadBackup(name) {
-  if (typeof name !== "string" || !/^[a-z][a-z0-9-]+-\d+-[a-f0-9-]+\.json$/.test(name) || name.length > 130)
+  if (typeof name !== "string" || !/^[a-z][a-z0-9-]+-\d+-[a-f0-9-]+\.(json|zip)$/.test(name) || name.length > 130)
     throw new AppError(400, "errors.validation");
   try {
     return await storage(() => fs.readFile(path.join(root(), "backups", name)));
   } catch (error) {
     if (error.code === "ENOENT") throw new AppError(404, "addons.not_found");
     throw error;
+  }
+}
+async function presentation(addonId, input) {
+  if (
+    !input ||
+    typeof input !== "object" ||
+    Array.isArray(input) ||
+    Object.keys(input).some(key => !["name", "description", "html"].includes(key)) ||
+    typeof input.name !== "string" ||
+    input.name.length > 100 ||
+    typeof input.description !== "string" ||
+    input.description.length > 1000 ||
+    typeof input.html !== "string"
+  )
+    throw new AppError(400, "errors.validation");
+  const clean = {
+    name: input.name.trim(),
+    description: input.description.trim(),
+    html: require("../siteLayout").cleanHtml(input.html)
+  };
+  return withLock(addonId, async () => {
+    const doc = await get(addonId);
+    doc.presentation = clean;
+    await doc.save();
+    return doc;
+  });
+}
+function display(doc) {
+  return {
+    id: doc._id,
+    name: doc.presentation?.name || doc.manifest.name,
+    description: doc.presentation?.description || doc.manifest.description,
+    intro: doc.presentation?.html || ""
+  };
+}
+async function pageData(doc, req) {
+  const addon = display(doc);
+  addon.revision = doc.digest;
+  addon.styles = (doc.manifest.display?.styles || []).map(name => `/api/addons/${doc._id}/assets/${name}`);
+  addon.content = "";
+  if (doc.manifest.display?.template)
+    addon.content = await require("ejs").renderFile(
+      path.join(directory(doc._id, doc.digest), doc.manifest.display.template),
+      require("../view").commonData(req, { addon, settings: doc.settings }),
+      { views: [directory(doc._id, doc.digest)] }
+    );
+  return { addon };
+}
+async function migrateLegacy() {
+  const example = require("./example");
+  for (const doc of await Addon.find({ "manifest.native": { $exists: false } })) {
+    const legacy = example.legacy[doc._id];
+    if (!legacy || doc.manifest.version !== legacy.version) continue;
+    try {
+      const hash = file =>
+        fs
+          .readFile(path.join(directory(doc._id, doc.digest), file))
+          .then(value => crypto.createHash("sha256").update(value).digest("hex"));
+      if ((await hash(doc.manifest.entry)) !== legacy.server || (await hash(doc.manifest.ui)) !== legacy.ui) continue;
+      const archive = await example(doc._id);
+      await install(
+        {
+          archive: archive.toString("base64"),
+          digest: crypto.createHash("sha256").update(archive).digest("hex"),
+          trusted: true
+        },
+        doc.installedBy,
+        { migration: true }
+      );
+      logger.info("addon.legacy_migrated", { addon: doc._id });
+    } catch (error) {
+      logger.error("addon.legacy_migration_failed", { addon: doc._id, error });
+      await Addon.updateOne({ _id: doc._id }, { $set: { enabled: false, lastError: "addons.execution_failed" } });
+    }
   }
 }
 module.exports = {
@@ -253,5 +389,9 @@ module.exports = {
   execute,
   asset,
   allowed,
-  downloadBackup
+  downloadBackup,
+  presentation,
+  display,
+  pageData,
+  migrateLegacy
 };

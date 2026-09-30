@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const files = require("../../services/addons/files");
+const files = require("../helpers/addon-source").service("file-manager", "files");
 const layout = require("../../services/siteLayout");
 const manager = require("../../services/addons/manager");
 const pkg = require("../../services/addons/package");
@@ -65,7 +65,7 @@ test("layout placeholder values are escaped and sanitized in attribute context",
 test("file manager package is installable and declares only public sharing", async () => {
   const parsed = await pkg.inspect(await require("../../services/addons/example")("file-manager"));
   assert.equal(parsed.manifest.id, "file-manager");
-  assert.equal(parsed.manifest.version, "1.1.0");
+  assert.equal(parsed.manifest.version, "1.2.0");
   assert.deepEqual(parsed.manifest.permissions, ["public:share"]);
   assert.equal(typeof require("../../examples/addons/file-manager/server").handle, "function");
 });

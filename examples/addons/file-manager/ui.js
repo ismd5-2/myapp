@@ -1,10 +1,15 @@
 (() => {
- const root = document.querySelector('[data-addon-page="file-manager"]');
- if (!root || root.dataset.fileReady) return;
- root.dataset.fileReady = "1";
- if (window.FileManager) return window.FileManager(root);
- const script = document.createElement("script");
- script.src = "/js/file-manager.js";
- script.onload = () => window.FileManager(root);
- document.head.append(script);
+  const root = document.querySelector('[data-addon-page="file-manager"]');
+  if (!root || root.dataset.fileReady) return;
+  root.dataset.fileReady = "1";
+  const revisions = (window.AddonBundleRevisions ||= {});
+  const start = () => {
+    revisions["file-manager"] = root.dataset.addonRevision;
+    window.FileManager(root);
+  };
+  if (window.FileManager && revisions["file-manager"] === root.dataset.addonRevision) return start();
+  const script = document.createElement("script");
+  script.src = "/api/addons/file-manager/assets/assets/file-manager.js";
+  script.onload = start;
+  document.head.append(script);
 })();

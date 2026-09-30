@@ -19,7 +19,7 @@ async function bootstrap() {
   await services.config.load();
   services.systemAlerts.start();
   await services.cron.init();
-  await services.internetMonitor.init();
+  await services.addons.init();
 
   const app = createApp();
   server = http.createServer(app);
@@ -45,7 +45,7 @@ async function shutdown(signal) {
 
   try {
     services.cron.stop?.();
-    services.internetMonitor.stop?.();
+    await services.addons.stop();
     services.realtime.close?.();
     if (server?.listening) await new Promise(resolve => server.close(resolve));
     await mongoose.disconnect();

@@ -2,12 +2,29 @@
   "apiVersion": 1,
   "id": "ip-lookup",
   "name": "IP Lookup",
-  "version": "1.0.0",
-  "core": ">=1.2.3 <2.0.0",
+  "version": "1.1.0",
+  "core": ">=1.3.0 <2.0.0",
   "description": "Tra IPv4/IPv6, reverse DNS, ASN/ISP và vị trí gần đúng của IP công khai.",
   "entry": "server.js",
   "ui": "ui.js",
   "access": "user",
   "permissions": [],
-  "settings": []
+  "settings": [],
+  "native": {
+    "entry": "host.js",
+    "routes": [
+      {
+        "prefix": "/api/addons/internet-tools/ip-lookup",
+        "export": "api",
+        "public": false
+      }
+    ]
+  },
+  "display": {
+    "assets": [
+      "assets/internet-tools.js"
+    ],
+    "publicAssets": [],
+    "styles": []
+  }
 }

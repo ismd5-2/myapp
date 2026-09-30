@@ -9,9 +9,9 @@ const Addon = require("../../models/Addon");
 const AddonData = require("../../models/AddonData");
 const UserAddon = require("../../models/UserAddon");
 const AddonPublicShare = require("../../models/AddonPublicShare");
-const AddonQrCode = require("../../models/AddonQrCode");
-const AddonQrScan = require("../../models/AddonQrScan");
-const AddonQrFile = require("../../models/AddonQrFile");
+const AddonQrCode = require("../helpers/addon-source").model("qr-studio", "AddonQrCode");
+const AddonQrScan = require("../helpers/addon-source").model("qr-studio", "AddonQrScan");
+const AddonQrFile = require("../helpers/addon-source").model("qr-studio", "AddonQrFile");
 const pkg = require("../../services/addons/package");
 
 function csrfHeaders(response) {
@@ -396,20 +396,20 @@ module.exports = async ({ base, authorized, actor }) => {
     );
     assert.equal((await fetch(base + "/share/notes/locked-public-note")).status, 404);
 
-    const nextZip = await updatedZip(parsed, "2.3.0");
+    const nextZip = await updatedZip(parsed, "2.4.0");
     const next = await pkg.inspect(nextZip);
     const updated = await manager.install(
       { archive: nextZip.toString("base64"), digest: next.digest, trusted: true },
       actor
     );
-    assert.equal(updated.manifest.version, "2.3.0");
+    assert.equal(updated.manifest.version, "2.4.0");
     assert.equal(updated.settings.heading, "Configured");
     const snapshot = JSON.parse(await manager.downloadBackup(updated.lastBackup));
     const ownerSnapshot = snapshot.data.find(item => item.owner === ownerOne);
     assert.ok(ownerSnapshot);
     assert.ok(Array.isArray(ownerSnapshot.values.index));
     assert.ok(Object.values(ownerSnapshot.values).some(value => value?.body === "updated public text"));
-    assert.equal((await manager.rollback("personal-notes")).manifest.version, "2.2.0");
+    assert.equal((await manager.rollback("personal-notes")).manifest.version, "2.3.0");
     assert.equal(
       (
         await manager.execute("personal-notes", {
@@ -520,7 +520,7 @@ module.exports = async ({ base, authorized, actor }) => {
       digest: shortParsed.digest,
       trusted: true
     };
-    assert.equal((await manager.install(shortItem, actor)).manifest.version, "1.0.0");
+    assert.equal((await manager.install(shortItem, actor)).manifest.version, "1.1.0");
     await manager.enabled("url-shortener", true);
 
     const shortLink = await manager.execute("url-shortener", {
@@ -587,7 +587,7 @@ module.exports = async ({ base, authorized, actor }) => {
       digest: qrParsed.digest,
       trusted: true
     };
-    assert.equal((await manager.install(qrItem, actor)).manifest.version, "1.0.0");
+    assert.equal((await manager.install(qrItem, actor)).manifest.version, "1.1.0");
     await manager.enabled("qr-studio", true);
 
     const qrPage = await fetch(base + "/addons/qr-studio", { headers: authorized });
@@ -772,6 +772,7 @@ module.exports = async ({ base, authorized, actor }) => {
       await first;
     }
   } finally {
+    await require("../../services/addons/native").stop();
     if (oldRoot === undefined) delete process.env.ADDON_ROOT;
     else process.env.ADDON_ROOT = oldRoot;
     await fs.rm(temp, { recursive: true, force: true });

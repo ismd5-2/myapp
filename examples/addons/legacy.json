@@ -1,0 +1,102 @@
+{
+  "jwt-decoder": {
+    "version": "1.0.0",
+    "server": "8d30d3a3eb2df6b2b72385042fd83ba4911e3e8a37d397d9c2cb052615197e3e",
+    "ui": "f25ff06d8dc2d8cdfb62d83ec9cc5420e81dc2d66f2e26024de75ad591a48cea"
+  },
+  "ip-lookup": {
+    "version": "1.0.0",
+    "server": "3018b46c9d8ae47236b22e95d1e1ab4cba65e594518d09df0f76143d72ffccb0",
+    "ui": "d64f12e9b596767b8b68adf0b6cd94cb8f2809f1f69e4d9908eaa71c31f9aa0e"
+  },
+  "http-status": {
+    "version": "1.0.0",
+    "server": "afd6a5da319b5e8daba031249313f57cc77b808e0c1c2fe6e010e53e5a921311",
+    "ui": "21f587a99839e35fe00a30d7ac5330997be4d92f251ac491a67a11ef8c0f8216"
+  },
+  "port-checker": {
+    "version": "1.0.0",
+    "server": "afd6a5da319b5e8daba031249313f57cc77b808e0c1c2fe6e010e53e5a921311",
+    "ui": "35dcc65f5736dcb6002a461aaf549667029fcb1f46de0e0611c228200bbe4e58"
+  },
+  "json-tools": {
+    "version": "1.0.0",
+    "server": "f6b6c235cd9c24b1197be73926075e1548a9052de642c5b56f178b8acf40fbfa",
+    "ui": "c2b171bed38ce63e7f2a58850d2981f59896e49a39d1a279eaddb413689be0e0"
+  },
+  "http-headers": {
+    "version": "1.0.0",
+    "server": "afd6a5da319b5e8daba031249313f57cc77b808e0c1c2fe6e010e53e5a921311",
+    "ui": "6f1515192209d44c203ef7f134c98b35ae5245671a0303e0cc55c88583fb1df0"
+  },
+  "url-shortener": {
+    "version": "1.0.0",
+    "server": "8fccb5aea4821f4d850116eb7175a2e3bb7ca316cf3084adb4a679702aa5d3a9",
+    "ui": "3e15a16f40800fd952d8c4bf17ca9678d2da4f170256ce7a0b049cefa9ba2ef3"
+  },
+  "file-manager": {
+    "version": "1.1.0",
+    "server": "d7835f325b04d6d91ce409de0da3fb1fbfec922003843c7a91396dd6989395b7",
+    "ui": "632da21aaec8b224a7f3beb594efed82eb34f72f1521ccaa5b4995f1953a5cdb"
+  },
+  "password-generator": {
+    "version": "1.0.0",
+    "server": "8d30d3a3eb2df6b2b72385042fd83ba4911e3e8a37d397d9c2cb052615197e3e",
+    "ui": "ad9a222d013246ae8f586eeeb8b334a12c99787c2fb7d1126ec8b30b0e03fc0c"
+  },
+  "personal-notes": {
+    "version": "2.2.0",
+    "server": "87a4196b6641e0fc8c51858d27b5b5f58716babfdbca4005f08efa361b18e57c",
+    "ui": "cd6c1984a718e5081747576268c2a578c1521990d8376a6bd0d19dcd11d66f93"
+  },
+  "ssl-checker": {
+    "version": "1.0.0",
+    "server": "3018b46c9d8ae47236b22e95d1e1ab4cba65e594518d09df0f76143d72ffccb0",
+    "ui": "f497a4ce4611680e639c8c4e2821b59352bf09a5407eea2f3fa59fe683c8d3bc"
+  },
+  "url-codec": {
+    "version": "1.0.0",
+    "server": "f6b6c235cd9c24b1197be73926075e1548a9052de642c5b56f178b8acf40fbfa",
+    "ui": "6a4455780b760ddf680752b52b903d600a6189796f85c4a65f90300b73dedae8"
+  },
+  "uptime-monitor": {
+    "version": "1.0.0",
+    "server": "afd6a5da319b5e8daba031249313f57cc77b808e0c1c2fe6e010e53e5a921311",
+    "ui": "dc3cfaf16a58266eaa5d669f5376d53d891e7f304fce4eca6fda7442cf92d405"
+  },
+  "uuid-generator": {
+    "version": "1.0.0",
+    "server": "8d30d3a3eb2df6b2b72385042fd83ba4911e3e8a37d397d9c2cb052615197e3e",
+    "ui": "72158191c80b92d804cac082e67b740fe2e6d721fc1515b8a1111529fd5e1f6c"
+  },
+  "base64-tools": {
+    "version": "1.0.0",
+    "server": "f6b6c235cd9c24b1197be73926075e1548a9052de642c5b56f178b8acf40fbfa",
+    "ui": "e615666990a82fa7280d96443a725a433f3954c161822597fb0f891d3eaf617c"
+  },
+  "ping-tcp": {
+    "version": "1.0.0",
+    "server": "3018b46c9d8ae47236b22e95d1e1ab4cba65e594518d09df0f76143d72ffccb0",
+    "ui": "aa88493bd5f2d36f1b433a15ef18255ddcf66cd20a0b753635821e8a10a82c15"
+  },
+  "hash-generator": {
+    "version": "1.0.0",
+    "server": "8d30d3a3eb2df6b2b72385042fd83ba4911e3e8a37d397d9c2cb052615197e3e",
+    "ui": "6e109e80df481e3c3e32883a266e9fbc580321145ace8407f31aef60c85b73cd"
+  },
+  "redirect-tester": {
+    "version": "1.0.0",
+    "server": "f6b6c235cd9c24b1197be73926075e1548a9052de642c5b56f178b8acf40fbfa",
+    "ui": "92896b8841f83a5678fff021504f0612fb80977f2a85ce19a7016dfa8cdd4a27"
+  },
+  "qr-studio": {
+    "version": "1.0.0",
+    "server": "2956c230c4c1e08c8023301735c9b6a014e7aad0dac93591fbf6ad2b9ee87241",
+    "ui": "649e9b17a52de6e89676e135c6010c418eafcbcaf4c00c4d3b76c229b1187b11"
+  },
+  "domain-dns": {
+    "version": "1.0.0",
+    "server": "3018b46c9d8ae47236b22e95d1e1ab4cba65e594518d09df0f76143d72ffccb0",
+    "ui": "f98769a99b402ff6c21b2af3c376a9b5cdbe644a70b90d57fed1891e15b0c99b"
+  }
+}

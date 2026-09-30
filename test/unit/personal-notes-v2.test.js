@@ -12,7 +12,7 @@ test("Personal Notes v2.2 exposes protected editable shares and ten-image UI", (
   const ui = read("examples/addons/personal-notes/ui.js");
   assert.doesNotThrow(() => new Function(ui));
 
-  assert.equal(manifest.version, "2.2.0");
+  assert.equal(manifest.version, "2.3.0");
   assert.deepEqual(manifest.permissions, ["storage:own", "storage:large", "public:share"]);
 
   assert.match(server, /MAX_NOTES = 40/);
@@ -57,7 +57,9 @@ test("large storage and public sharing remain explicit addon capabilities", () =
   assert.match(router, /permissions\.includes\("storage:large"\) \? 2 \* 1024 \* 1024 : 65536/);
   assert.match(pkg, /"public:share"/);
   assert.match(runtime, /publicShareSet/);
-  assert.match(router, /publicPages\.get\("\/notes\/:slug"/);
-  assert.match(router, /publicPages\.post\("\/notes\/:slug\/edit"/);
-  assert.match(router, /publicPages\.get\("\/url\/:slug"/);
+  const notesRouter = read("examples/addons/personal-notes/routers/public.js");
+  const urlRouter = read("examples/addons/url-shortener/routers/public.js");
+  assert.match(notesRouter, /publicPages\.get\("\/:slug"/);
+  assert.match(notesRouter, /publicPages\.post\("\/:slug\/edit"/);
+  assert.match(urlRouter, /publicPages\.get\("\/:slug"/);
 });

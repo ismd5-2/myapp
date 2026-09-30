@@ -8,11 +8,11 @@ const read = file => fs.readFileSync(path.join(root, file), "utf8");
 
 test("QR Studio exposes 30 dynamic QR content types and host APIs", () => {
   const manifest = JSON.parse(read("examples/addons/qr-studio/addon.json"));
-  const service = require("../../services/addons/qrStudio");
-  const router = read("routers/qrStudio.js");
+  const service = require("../helpers/addon-source").service("qr-studio", "qrStudio");
+  const router = read("examples/addons/qr-studio/routers/index.js");
 
   assert.equal(manifest.id, "qr-studio");
-  assert.equal(manifest.version, "1.0.0");
+  assert.equal(manifest.version, "1.1.0");
   assert.equal(service.TYPES.length, 30);
   for (const type of [
     "link",
@@ -67,9 +67,9 @@ test("QR Studio exposes 30 dynamic QR content types and host APIs", () => {
 });
 
 test("QR Studio browser bundles parse and expose design, export and scanner features", () => {
-  const ui = read("public/js/qr-studio.js");
-  const renderer = read("public/js/qr-studio-render.js");
-  const publicUi = read("public/js/public-qr.js");
+  const ui = read("examples/addons/qr-studio/assets/qr-studio.js");
+  const renderer = read("examples/addons/qr-studio/assets/qr-studio-render.js");
+  const publicUi = read("examples/addons/qr-studio/assets/public-qr.js");
 
   assert.doesNotThrow(() => new Function(ui));
   assert.doesNotThrow(() => new Function(renderer));
@@ -104,7 +104,7 @@ test("QR Studio browser bundles parse and expose design, export and scanner feat
 });
 
 test("QR Studio model keeps custom URLs globally unique without affecting legacy QR IDs", () => {
-  const model = read("models/AddonQrCode.js");
+  const model = read("examples/addons/qr-studio/models/AddonQrCode.js");
   assert.match(model, /customSlug/);
   assert.match(model, /partialFilterExpression/);
   assert.match(model, /unique: true/);

@@ -27,6 +27,58 @@ function filePath(value) {
     value.split("/").every(part => part && part !== "." && part !== ".." && part !== "node_modules")
   );
 }
+function nativeDefinition(input, id) {
+  if (input === undefined) return undefined;
+  if (!input || !filePath(input.entry) || !input.entry.endsWith(".js") || !Array.isArray(input.routes)) throw fail();
+  if (input.routes.length > 8) throw fail();
+  const prefixes = new Set();
+  const routes = input.routes.map(route => {
+    const prefix = route?.prefix;
+    if (
+      typeof prefix !== "string" ||
+      !/^\/[a-z0-9/-]+$/.test(prefix) ||
+      prefix.endsWith("/") ||
+      prefix.includes("//") ||
+      prefix.length > 150 ||
+      prefixes.has(prefix) ||
+      !key(route.export) ||
+      typeof route.public !== "boolean" ||
+      !(route.public
+        ? prefix.startsWith("/share/")
+        : prefix === `/api/addons/${id}` ||
+          prefix === `/api/addons/internet-tools/${id}` ||
+          prefix.startsWith(`/api/addons/${id}/`))
+    )
+      throw fail();
+    prefixes.add(prefix);
+    return { prefix, export: route.export, public: route.public };
+  });
+  return { entry: input.entry, routes };
+}
+function displayDefinition(input) {
+  if (input === undefined) return undefined;
+  if (!input || typeof input !== "object" || Array.isArray(input)) throw fail();
+  const paths = (values, pattern) => {
+    if (
+      !Array.isArray(values) ||
+      values.length > 20 ||
+      new Set(values).size !== values.length ||
+      values.some(value => !filePath(value) || !pattern.test(value))
+    )
+      throw fail();
+    return values;
+  };
+  const assets = paths(input.assets || [], /\.(js|css)$/);
+  const publicAssets = paths(input.publicAssets || [], /\.(js|css)$/);
+  const styles = paths(input.styles || [], /\.css$/);
+  if (
+    publicAssets.some(value => !assets.includes(value)) ||
+    styles.some(value => !assets.includes(value)) ||
+    (input.template !== undefined && (!filePath(input.template) || !input.template.endsWith(".ejs")))
+  )
+    throw fail();
+  return { ...(input.template ? { template: input.template } : {}), assets, publicAssets, styles };
+}
 function manifest(input) {
   if (
     !input ||
@@ -82,7 +134,9 @@ function manifest(input) {
     ui: input.ui,
     access: input.access,
     permissions: input.permissions,
-    settings
+    settings,
+    ...(input.native !== undefined ? { native: nativeDefinition(input.native, input.id) } : {}),
+    ...(input.display !== undefined ? { display: displayDefinition(input.display) } : {})
   };
 }
 function validateSetting(field, value) {
@@ -152,7 +206,7 @@ async function inspect(buffer) {
         if (
           !filePath(name) ||
           names.has(name.toLowerCase()) ||
-          !/\.(js|json|css|md|txt)$/.test(name) ||
+          !/\.(js|json|css|ejs|md|txt)$/.test(name) ||
           entry.uncompressedSize > 1024 * 1024 ||
           total + entry.uncompressedSize > MAX_EXPANDED
         )
@@ -188,11 +242,50 @@ async function inspect(buffer) {
     throw error.i18nKey ? error : fail();
   }
   if (!files.has(definition.entry) || !files.has(definition.ui) || files.has("package.json")) throw fail();
+  const referenced = [
+    definition.native?.entry,
+    definition.display?.template,
+    ...(definition.display?.assets || [])
+  ].filter(Boolean);
+  if (referenced.some(name => !files.has(name))) throw fail();
   return {
     manifest: definition,
     files,
     digest: crypto.createHash("sha256").update(buffer).digest("hex"),
-    bytes: buffer.length
+    bytes: buffer.length,
+    archive: buffer
   };
 }
-module.exports = { MAX_ZIP, PERMISSIONS, slug, key, filePath, manifest, settings, decode, inspect };
+async function archiveDirectory(directory) {
+  const fs = require("node:fs/promises");
+  const path = require("node:path");
+  const { ZipFile } = require("yazl");
+  const zip = new ZipFile();
+  let count = 0,
+    bytes = 0;
+  async function collect(base, prefix = "") {
+    for (const entry of await fs.readdir(base, { withFileTypes: true })) {
+      if (entry.name === ".archive.zip") continue;
+      const name = prefix + entry.name;
+      if (!filePath(name)) throw fail();
+      if (entry.isDirectory()) await collect(path.join(base, entry.name), name + "/");
+      else {
+        if (!entry.isFile() || ++count > 100) throw fail();
+        const content = await fs.readFile(path.join(base, entry.name));
+        bytes += content.length;
+        if (content.length > 1024 * 1024 || bytes > MAX_EXPANDED) throw fail();
+        zip.addBuffer(content, name);
+      }
+    }
+  }
+  await collect(directory);
+  const result = new Promise((resolve, reject) => {
+    const chunks = [];
+    zip.outputStream.on("data", chunk => chunks.push(chunk));
+    zip.outputStream.on("error", reject);
+    zip.outputStream.on("end", () => resolve(Buffer.concat(chunks)));
+  });
+  zip.end();
+  return result;
+}
+module.exports = { MAX_ZIP, PERMISSIONS, slug, key, filePath, manifest, settings, decode, inspect, archiveDirectory };

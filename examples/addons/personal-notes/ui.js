@@ -34,7 +34,10 @@
         "Custom link must use lowercase letters, numbers and hyphens, 3–64 characters."
       ),
       SHARE_SLUG_TAKEN: tr("Tên liên kết này đã có người sử dụng.", "This custom link is already in use."),
-      INVALID_SHARE_PASSWORD: tr("Mật khẩu link phải từ 4 đến 128 ký tự.", "Share password must be 4 to 128 characters."),
+      INVALID_SHARE_PASSWORD: tr(
+        "Mật khẩu link phải từ 4 đến 128 ký tự.",
+        "Share password must be 4 to 128 characters."
+      ),
       SHARE_EDIT_LOCKED_NOTE: tr(
         "Note đang khóa bằng mật khẩu nội bộ nên không thể cho phép người nhận chỉnh sửa.",
         "A note with its own password cannot allow public editing."
@@ -181,7 +184,9 @@
           },
           { once: true }
         );
-        modalElement.addEventListener("shown.bs.modal", () => modalElement.querySelector("input").focus(), { once: true });
+        modalElement.addEventListener("shown.bs.modal", () => modalElement.querySelector("input").focus(), {
+          once: true
+        });
         modal.show();
       });
     }
@@ -389,7 +394,8 @@
 
     async function loadImage(file) {
       if (!file || !file.type.startsWith("image/")) throw new Error(tr("Hãy chọn file ảnh.", "Choose an image file."));
-      if (file.size > MAX_RAW_IMAGE) throw new Error(tr("Mỗi ảnh gốc tối đa 10 MB.", "Each source image is limited to 10 MB."));
+      if (file.size > MAX_RAW_IMAGE)
+        throw new Error(tr("Mỗi ảnh gốc tối đa 10 MB.", "Each source image is limited to 10 MB."));
 
       const url = URL.createObjectURL(file);
       try {
@@ -422,7 +428,9 @@
       } finally {
         URL.revokeObjectURL(url);
       }
-      throw new Error(tr("Ảnh quá lớn để lưu. Hãy chọn ảnh khác.", "Image is too large to store. Choose another image."));
+      throw new Error(
+        tr("Ảnh quá lớn để lưu. Hãy chọn ảnh khác.", "Image is too large to store. Choose another image.")
+      );
     }
 
     async function removeNote(meta, knownPassword = "") {
@@ -673,7 +681,10 @@
         empty.className = "col-12";
         const emptyCard = document.createElement("div");
         emptyCard.className = "card card-body text-center text-muted py-10";
-        emptyCard.textContent = tr("Chưa có ghi chú. Hãy tạo ghi chú đầu tiên.", "No notes yet. Create your first note.");
+        emptyCard.textContent = tr(
+          "Chưa có ghi chú. Hãy tạo ghi chú đầu tiên.",
+          "No notes yet. Create your first note."
+        );
         empty.append(emptyCard);
         list.append(empty);
         return;

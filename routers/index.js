@@ -17,18 +17,11 @@ module.exports = app => {
   // ================================
 
   const addons = require("./addons");
-  const qrStudio = require("./qrStudio");
-  const fileManager = require("./files");
-  const internetTools = require("./internetTools");
+  app.use("/api/addons", addons.assets);
+  app.use(require("../services/addons/native").middleware);
   app.use("/api/admin/addons", addons.administration);
-  app.use("/api/addons/qr-studio", qrStudio.api);
-  app.use("/api/addons/file-manager/files", fileManager);
-  app.use("/api/addons/internet-tools", internetTools);
   app.use("/api/addons", addons.api);
   app.use("/addons", addons.pages);
-  app.use("/share/qr", qrStudio.publicPages);
-  app.use("/share/files", fileManager.publicPages);
-  app.use("/share", addons.publicPages);
 
   app.use("/api/auth", authRoutes);
 

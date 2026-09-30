@@ -12,7 +12,7 @@ test("URL shortener addon exposes custom protected links", () => {
   const ui = read("examples/addons/url-shortener/ui.js");
 
   assert.equal(manifest.id, "url-shortener");
-  assert.equal(manifest.version, "1.0.0");
+  assert.equal(manifest.version, "1.1.0");
   assert.deepEqual(manifest.permissions, ["storage:own", "public:share"]);
   assert.doesNotThrow(() => new Function(ui));
 
@@ -27,8 +27,8 @@ test("URL shortener addon exposes custom protected links", () => {
 });
 
 test("public share clients provide countdown and Notes downloads", () => {
-  const note = read("public/js/public-note-share.js");
-  const url = read("public/js/public-url-share.js");
+  const note = read("examples/addons/personal-notes/assets/public-note-share.js");
+  const url = read("examples/addons/url-shortener/assets/public-url-share.js");
 
   assert.doesNotThrow(() => new Function(note));
   assert.doesNotThrow(() => new Function(url));

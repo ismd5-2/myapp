@@ -43,7 +43,7 @@ function collectText(dir, extensions) {
   }
   return output;
 }
-const sourceDirs = ["models", "routers", "services", "middleware"];
+const sourceDirs = ["models", "routers", "services", "middleware", "examples/addons"];
 const source = sourceDirs.map(dir => collectText(path.join(root, dir), [".js"])).join("\n");
 const themeSource = collectText(path.join(root, "views", "themes"), [".ejs"]);
 const found = forbidden.filter(term => (source + "\n" + themeSource).includes(term));

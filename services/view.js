@@ -166,6 +166,23 @@ function page(pageName, title, options = {}) {
 function fragmentId(prefix = "fragment") {
   return `${prefix}_${crypto.randomBytes(8).toString("hex")}`;
 }
+function content(title, options, renderer) {
+  return async (req, res, next) => {
+    try {
+      const custom = typeof options === "function" ? await options(req) : options;
+      const data = legacyData(
+        req,
+        { ...custom, title: typeof title === "function" ? await title(req) : title },
+        "addons/page"
+      );
+      data.siteLayout = await require("./siteLayout").published();
+      const body = await renderer(data, req);
+      res.send(req.get("X-Requested-Page") === "ajax" ? body : await renderLayout(body, data));
+    } catch (error) {
+      next(error);
+    }
+  };
+}
 module.exports = {
   exists,
   commonData,
@@ -175,5 +192,6 @@ module.exports = {
   renderLayout,
   renderPageFull,
   fragmentId,
-  page
+  page,
+  content
 };
