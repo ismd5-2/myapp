@@ -190,6 +190,7 @@
 
 .app-skeleton-host {
     position: relative !important;
+    min-height: 180px;
 }
 
 .app-skeleton-local {
