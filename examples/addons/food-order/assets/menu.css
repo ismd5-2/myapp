@@ -839,3 +839,35 @@ textarea:focus-visible {
     margin: 10px 0;
   }
 }
+
+.topping-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  justify-content: space-between;
+}
+.topping-row strong,
+.topping-row small {
+  display: block;
+}
+.topping-row small {
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 4px;
+}
+.topping-row .quantity {
+  flex-shrink: 0;
+}
+.quantity button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.topping-row .quantity button {
+  width: 44px;
+  height: 44px;
+}
+.topping-row > div:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

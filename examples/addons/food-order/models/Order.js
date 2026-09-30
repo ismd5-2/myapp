@@ -12,11 +12,13 @@ module.exports = host => {
       deliveryFee: Number,
       total: Number,
       status: { type: String, default: "new" },
-      history: [host.mongoose.Schema.Types.Mixed]
+      history: [host.mongoose.Schema.Types.Mixed],
+      notices: [host.mongoose.Schema.Types.Mixed]
     },
     { timestamps: true, versionKey: false }
   );
   schema.index({ status: 1, createdAt: -1 });
   schema.index({ createdAt: -1 });
+  schema.index({ "notices.state": 1, createdAt: 1 });
   return host.model("Order", schema);
 };

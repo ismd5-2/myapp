@@ -51,6 +51,18 @@ module.exports = async ({ base, authorized, actor }) => {
     root = await fs.mkdtemp(path.join(os.tmpdir(), "food-order-"));
   process.env.ADDON_ROOT = root;
   const users = [];
+  const realtime = require("../../services/realtime"),
+    push = require("../../services/push");
+  const originalEmit = realtime.emit,
+    originalDeliver = push.deliver;
+  const events = [],
+    pushes = [];
+  realtime.emit = async (channel, event, payload) => {
+    if (event === "notification:new") events.push({ channel, payload });
+  };
+  push.deliver = async userId => {
+    pushes.push(String(userId));
+  };
   const api = async (url, headers = authorized, method = "GET", body) => {
     const response = await fetch(base + url, {
       headers,
@@ -291,6 +303,16 @@ module.exports = async ({ base, authorized, actor }) => {
     await manager.enabled("food-order", true);
     assert.equal((await api(baseMenu + "/orders")).data.total, 0);
     assert.equal((await api(baseMenu + "/menu")).data.restaurant.acceptOrders, false);
+    await require("./food-order-quantity-regressions")({
+      api,
+      authorized,
+      guest,
+      actor,
+      moderator: users[1].user,
+      regular: users[0].user,
+      events,
+      pushes
+    });
     rateLimit.reset();
     for (let i = 0; i < 12; i++) assert.equal((await api(publicMenu + "/orders", guest, "POST", {})).status, 400);
     assert.equal(
@@ -300,6 +322,9 @@ module.exports = async ({ base, authorized, actor }) => {
     );
   } finally {
     await native.stop();
+    realtime.emit = originalEmit;
+    push.deliver = originalDeliver;
+    await require("../../models/Notification").deleteMany({ type: "food-order" });
     for (const id of ["food-order", "home-probe"]) await Addon.deleteOne({ _id: id });
     await UserAddon.deleteMany({ addon: "food-order" });
     for (const { user } of users) await User.deleteOne({ _id: user._id });

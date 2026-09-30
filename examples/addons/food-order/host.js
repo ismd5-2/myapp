@@ -11,6 +11,7 @@ module.exports = host => {
       await Promise.all([Menu.init(), Order.init()]);
       await service.initialize();
     },
+    stop: () => service.stop(),
     async removeData() {
       await Promise.all([Menu.deleteMany({}), Order.deleteMany({})]);
     }

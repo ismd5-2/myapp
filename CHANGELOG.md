@@ -8,6 +8,14 @@
 
 # Changelog
 
+## 1.5.0 — Topping quantities & dish-owner notifications — 2026-09-30
+
+- Update `food-order` to 1.1.0: enable per-topping quantity steppers with option/group limits, server pricing and explicit per-portion quantities in carts, guest receipts and staff orders.
+- Attribute new dishes to their authenticated creator; let Admin choose an active staff recipient and correct legacy menu recipients without exposing account IDs publicly.
+- Persist a notification outbox with each new order, send one scoped inbox/realtime/Web Push notification per recipient, retry failed delivery and stop the scheduler when the addon is disabled.
+- Add optional, per-user notification deduplication keys to prevent duplicate inbox entries or push delivery during concurrent/restarted retries; preserve existing carts, menus, receipt keys and order hashes.
+- Existing installations require an Admin ZIP update to food-order 1.1.0; deploying core alone preserves installed addon code.
+
 ## 1.4.0 — Restaurant menu & guest orders — 2026-09-30
 
 - Add the standalone `food-order` addon for Tần 1618 (0941281618), with a photo menu, categories/search, size/topping choices, cart and anonymous table/takeaway/delivery orders.

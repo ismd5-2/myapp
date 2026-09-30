@@ -68,8 +68,10 @@ window.FoodOrderAdmin = async root => {
   const id = () => "item-" + crypto.randomUUID().replace(/-/g, "").slice(0, 16);
   let draft = null,
     canEdit = false,
+    recipients = [],
+    currentUserId = "",
     tab = "orders",
-    filter = "new",
+    filter = new URLSearchParams(location.search).has("order") ? "all" : "new",
     page = 1,
     generation = 0;
   function dialog(title) {
@@ -198,7 +200,14 @@ window.FoodOrderAdmin = async root => {
       if (order.customer.address) card.append(node("p", order.customer.address));
       for (const item of order.items) {
         card.append(node("p", `${item.quantity} × ${item.name} · ${money(item.total)}`, "fw-semibold mb-1"));
-        const extra = [...item.selections.map(s => s.name), item.note].filter(Boolean).join(" · ");
+        const extra = [
+          ...item.selections.map(
+            s => `${s.name} ×${s.quantity ?? 1}/phần · ${money(s.price * (s.quantity ?? 1))}/phần`
+          ),
+          item.note
+        ]
+          .filter(Boolean)
+          .join(" · ");
         if (extra) card.append(node("p", extra, "text-muted fs-7"));
       }
       if (order.customer.note) card.append(node("p", "Ghi chú: " + order.customer.note, "alert alert-light"));
@@ -270,10 +279,38 @@ window.FoodOrderAdmin = async root => {
         field(counts, "Chọn ít nhất", group.min, "number", v => (group.min = v));
         field(counts, "Chọn tối đa", group.max, "number", v => (group.max = v));
         section.append(counts);
+        field(
+          section,
+          "Cho phép số lượng cho topping (tính trên mỗi phần món)",
+          Boolean(group.quantityEnabled),
+          "checkbox",
+          enabled => {
+            group.quantityEnabled = enabled;
+            group.min = 0;
+            group.max = enabled ? 30 : Math.max(1, Math.min(group.options.length, group.max));
+            for (const o of group.options) o.maxQuantity = enabled ? 30 : 1;
+            render();
+          }
+        );
+        section.append(
+          node(
+            "p",
+            group.quantityEnabled
+              ? "Tối thiểu/tối đa tính theo tổng số topping trên một phần món. Giá thêm là giá một topping."
+              : "Tối thiểu/tối đa tính theo số lựa chọn khác nhau.",
+            "text-muted fs-7"
+          )
+        );
         group.options.forEach((option, i) => {
           const row = node("div", "", "d-flex gap-2 align-items-end");
           field(row, "Lựa chọn", option.name, "text", v => (option.name = v));
           field(row, "Giá thêm (₫)", option.price, "number", v => (option.price = v));
+          if (group.quantityEnabled) {
+            const limit = field(row, "Tối đa/phần", option.maxQuantity ?? 30, "number", v => (option.maxQuantity = v));
+            limit.min = 1;
+            limit.max = 30;
+          }
+          row.classList.add("flex-wrap");
           row.append(
             button(
               "×",
@@ -288,7 +325,12 @@ window.FoodOrderAdmin = async root => {
         });
         section.append(
           button("Thêm lựa chọn", () => {
-            group.options.push({ id: id(), name: "Lựa chọn mới", price: 0 });
+            group.options.push({
+              id: id(),
+              name: "Lựa chọn mới",
+              price: 0,
+              maxQuantity: group.quantityEnabled ? 30 : 1
+            });
             render();
           })
         );
@@ -342,6 +384,23 @@ window.FoodOrderAdmin = async root => {
     imageField(form, "Ảnh món (ảnh lớn ngoài menu)", p.image, v => (p.image = v));
     field(form, "Đang còn món", p.available, "checkbox", v => (p.available = v));
     field(form, "Món được yêu thích", p.featured, "checkbox", v => (p.featured = v));
+    const owner = node("select", "", "form-select form-select-sm mb-4");
+    const selectedOwner = p.notifyUserId || currentUserId;
+    for (const user of recipients) {
+      const o = node("option", user.name + (user.username ? " (@" + user.username + ")" : ""));
+      o.value = user.id;
+      owner.append(o);
+    }
+    if (!recipients.some(user => user.id === selectedOwner)) {
+      const o = node("option", "Người nhận hiện tại không còn hoạt động — chọn lại để nhận đơn");
+      o.value = selectedOwner;
+      owner.append(o);
+    }
+    owner.value = selectedOwner;
+    p.notifyUserId = selectedOwner;
+    owner.setAttribute("aria-label", "Người nhận thông báo đơn");
+    owner.addEventListener("change", () => (p.notifyUserId = owner.value));
+    form.append(node("label", "Người nhận thông báo đơn (mặc định là người đăng món)", "form-label"), owner);
     optionGroups(form, p);
     const save = node("button", "Áp dụng vào bản nháp", "btn btn-sm btn-primary mt-4");
     save.type = "submit";
@@ -508,8 +567,29 @@ window.FoodOrderAdmin = async root => {
         show(error.message, true);
       }
     });
+  const onNotification = event => {
+    if (!host.isConnected) {
+      window.removeEventListener("notification:new", onNotification);
+      return;
+    }
+    if (event.detail?.data?.addon === "food-order") {
+      show("Có đơn đặt món mới. Mở tab Đơn hàng để xử lý.");
+      if (tab === "orders") orders().catch(error => show(error.message, true));
+    }
+  };
+  window.addEventListener("notification:new", onNotification);
+  const observer = new MutationObserver(() => {
+    if (!host.isConnected) {
+      window.removeEventListener("notification:new", onNotification);
+      observer.disconnect();
+    }
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
   try {
-    canEdit = (await request("/context")).canEditMenu;
+    const context = await request("/context");
+    canEdit = context.canEditMenu;
+    recipients = context.recipients;
+    currentUserId = context.currentUserId;
     await orders();
   } catch (error) {
     show(error.message, true);

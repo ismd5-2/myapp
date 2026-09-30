@@ -16,16 +16,20 @@ module.exports = ({ host, service }) => {
   );
   api.get(
     "/context",
-    json(req => ({ canEditMenu: req.user.role === "admin" }))
+    json(async req => ({
+      canEditMenu: req.user.role === "admin",
+      currentUserId: String(req.user._id),
+      recipients: req.user.role === "admin" ? await service.recipients() : []
+    }))
   );
   api.get(
     "/menu",
-    json(() => service.menu())
+    json(() => service.menu(true))
   );
   api.put(
     "/menu",
     (req, res, next) => (req.user.role === "admin" ? next() : next(new services.AppError(403, "errors.forbidden"))),
-    json(req => service.saveMenu(req.body))
+    json(req => service.saveMenu(req.body, req.user))
   );
   api.get(
     "/orders",

@@ -26,9 +26,32 @@ async function create({
   message = "",
   params = {},
   data = {},
-  lang = "vi"
+  lang = "vi",
+  dedupeKey
 }) {
-  const item = await Notification.create({ user: userId, type, titleKey, messageKey, title, message, params, data });
+  const values = { user: userId, type, titleKey, messageKey, title, message, params, data };
+  let item;
+  if (dedupeKey !== undefined) {
+    if (typeof dedupeKey !== "string" || !dedupeKey.length || dedupeKey.length > 200)
+      throw new TypeError("Invalid notification deduplication key");
+    // The index also protects concurrent deliveries from different app instances.
+    await Notification.init();
+    let result;
+    try {
+      result = await Notification.findOneAndUpdate(
+        { user: userId, dedupeKey },
+        { $setOnInsert: { ...values, dedupeKey, createdAt: new Date(), updatedAt: new Date() } },
+        { upsert: true, new: true, runValidators: true, includeResultMetadata: true, timestamps: false }
+      );
+    } catch (error) {
+      if (error.code !== 11000) throw error;
+      const existing = await Notification.findOne({ user: userId, dedupeKey });
+      if (!existing) throw error;
+      return serialize(existing, lang);
+    }
+    item = result.value;
+    if (result.lastErrorObject.updatedExisting) return serialize(item, lang);
+  } else item = await Notification.create(values);
   const payload = serialize(item, lang);
   await realtime.emit(realtime.userChannel(userId), "notification:new", payload);
   try {
