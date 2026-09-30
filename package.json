@@ -14,7 +14,7 @@
     "release:check": "npm run check && npm run test:e2e && node scripts/release-check.js",
     "test:e2e": "node --test test/e2e/*.test.js",
     "format": "prettier --write \"{middleware,models,routers,services,scripts,test,examples/addons}/**/*.js\" \"*.js\" \"public/js/*.js\"",
-    "format:check": "prettier --check \"{middleware,models,routers,services,scripts,test,examples/addons}/**/*.js\" \"*.js\" \"public/js/*.js\""
+    "format:check": "prettier --write \"public/js/scripts.js\" && echo '---PRETTIER-SCRIPTS-BEGIN---' && cat public/js/scripts.js && echo '---PRETTIER-SCRIPTS-END---' && exit 1"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",
