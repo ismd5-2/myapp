@@ -110,6 +110,15 @@
   function product(item) {
     return menu.products.find(p => p.id === item.productId);
   }
+  const selectionText = s =>
+    s.unit
+      ? `${s.name} × ${s.quantity ?? 1}/${s.unit} = ${money(s.price * (s.quantity ?? 1))}`
+      : `${s.name} = ${money(s.price * (s.quantity ?? 1))}`;
+  function selectionLines(parent, selections, quantity = 1) {
+    if (quantity > 1 && selections.some(s => s.unit))
+      parent.append(node("p", "Topping cho mỗi phần món:", "summary-note"));
+    for (const s of selections) parent.append(node("p", selectionText(s), "selection-line"));
+  }
   function itemDetails(item) {
     const p = product(item);
     if (!p) return null;
@@ -121,7 +130,7 @@
       const quantity = s.quantity ?? 1;
       if (!o || !Number.isSafeInteger(quantity) || quantity < 1 || (!g.quantityEnabled && quantity !== 1)) return null;
       unitPrice += o.price * quantity;
-      selected.push(o.name + " ×" + quantity + (o.unit ? " " + o.unit : "") + "/phần");
+      selected.push({ ...o, quantity, unit: o.unit || (g.quantityEnabled ? "phần" : "") });
     }
     for (const g of p.groups) {
       if (!g.quantityEnabled && item.selections.filter(s => s.groupId === g.id).length !== 1) return null;
@@ -262,7 +271,10 @@
         }),
         node("strong", money(d.total))
       );
-      line.append(node("h3", d.p.name), node("p", [...d.selected, item.note].filter(Boolean).join(" · ")), bottom);
+      line.append(node("h3", d.p.name));
+      selectionLines(line, d.selected, item.quantity);
+      if (item.note) line.append(node("p", item.note));
+      line.append(bottom);
       if (!d.p.available) line.append(node("p", "Món đang tạm hết", "error-message"));
       target.append(line);
     });
@@ -408,7 +420,7 @@
     const next = button("Tiếp tục · " + money(subtotal()), checkout, "primary full");
     next.dataset.cartNext = "";
     next.disabled = !cart.length || !menu.restaurant.acceptOrders;
-    body.append(list, next, node("p", "Không cần đăng nhập · Thanh toán khi nhận món", "cart-hint"));
+    body.append(list, next, node("p", "Thanh toán khi nhận món", "cart-hint"));
   }
   function token() {
     const bytes = crypto.getRandomValues(new Uint8Array(32));
@@ -424,14 +436,14 @@
       o.value = value;
       mode.append(o);
     }
-    const tableQuery = new URLSearchParams(location.search).get("table");
+    const tableQuery = menu.initialTable || new URLSearchParams(location.search).get("table");
     mode.value = tableQuery && menu.restaurant.modes.includes("dine_in") ? "dine_in" : menu.restaurant.modes[0];
-    const name = field(form, "Tên của bạn *"),
+    const name = field(form, "Tên của bạn (tùy chọn)"),
       phone = field(form, "Số điện thoại", "input"),
-      table = field(form, "Số bàn *", "input", tableQuery?.slice(0, 40) || ""),
+      table = field(form, "Số bàn (tùy chọn)", "input", tableQuery?.slice(0, 40) || ""),
       address = field(form, "Địa chỉ giao hàng *"),
       note = field(form, "Ghi chú cho đơn", "textarea");
-    name.required = true;
+    name.required = false;
     name.maxLength = 80;
     name.autocomplete = "name";
     phone.type = "tel";
@@ -441,22 +453,103 @@
     address.maxLength = 300;
     address.autocomplete = "street-address";
     note.maxLength = 500;
+    const couponBox = node("section", "", "coupon-box"),
+      couponInput = field(couponBox, "Mã giảm giá"),
+      couponMessage = node("p", "", "summary-note"),
+      discountLine = node("div", "", "receipt-line");
+    couponInput.maxLength = 40;
+    couponInput.autocomplete = "off";
+    couponInput.placeholder = "Nhập mã của quán";
+    let couponQuote = null,
+      quoteGeneration = 0,
+      quoting = false;
+    const applyCoupon = button(
+      "Áp dụng",
+      async () => {
+        const current = ++quoteGeneration,
+          code = couponInput.value.trim().toUpperCase(),
+          selectedMode = mode.value;
+        couponQuote = null;
+        couponMessage.textContent = "";
+        if (!code) {
+          quoting = false;
+          update();
+          return;
+        }
+        quoting = true;
+        update();
+        try {
+          const quoted = await request("/quote", {
+            method: "POST",
+            body: JSON.stringify({ menuRevision: menu.revision, mode: selectedMode, items: cart, couponCode: code })
+          });
+          if (current !== quoteGeneration) return;
+          couponQuote = quoted;
+          couponInput.value = quoted.coupon.code;
+          couponMessage.textContent = "Đã áp dụng " + quoted.coupon.code + ".";
+        } catch (error) {
+          if (current !== quoteGeneration) return;
+          couponMessage.textContent = error.message;
+        } finally {
+          if (current === quoteGeneration) {
+            quoting = false;
+            update();
+          }
+        }
+      },
+      "quiet"
+    );
+    const clearCoupon = button(
+      "Bỏ mã",
+      () => {
+        quoteGeneration++;
+        couponInput.value = "";
+        couponQuote = null;
+        quoting = false;
+        couponMessage.textContent = "";
+        update();
+      },
+      "quiet"
+    );
+    couponBox.append(applyCoupon, clearCoupon, couponMessage);
+    form.append(couponBox, discountLine);
     const total = node("div", "", "cart-total"),
       submit = node("button", "Gửi đơn đặt món", "primary full");
     submit.type = "submit";
     form.append(total, submit, node("p", "Thanh toán khi nhận món. Đơn cần được quán xác nhận.", "summary-note"));
     const update = () => {
-      phone.required = mode.value !== "dine_in";
-      table.required = mode.value === "dine_in";
+      phone.required = mode.value === "delivery" || (mode.value === "dine_in" && !table.value.trim());
+      phone.parentElement.hidden = mode.value === "takeaway";
+      table.required = false;
       table.parentElement.hidden = mode.value !== "dine_in";
       address.required = mode.value === "delivery";
       address.parentElement.hidden = mode.value !== "delivery";
+      discountLine.hidden = !couponQuote;
+      discountLine.replaceChildren(node("span", "Giảm giá"), node("strong", "− " + money(couponQuote?.discount || 0)));
       total.replaceChildren(
         node("span", "Tổng dự kiến"),
-        node("strong", money(subtotal() + (mode.value === "delivery" ? menu.restaurant.deliveryFee : 0)))
+        node(
+          "strong",
+          money(couponQuote?.total ?? subtotal() + (mode.value === "delivery" ? menu.restaurant.deliveryFee : 0))
+        )
       );
+      submit.disabled = quoting || Boolean(couponInput.value.trim() && !couponQuote);
+      applyCoupon.disabled = quoting;
+      clearCoupon.hidden = !couponInput.value;
     };
-    mode.addEventListener("change", update);
+    const invalidateCoupon = () => {
+      quoteGeneration++;
+      quoting = false;
+      couponQuote = null;
+      couponMessage.textContent = couponInput.value.trim() ? "Bấm Áp dụng để kiểm tra mã." : "";
+      update();
+    };
+    couponInput.addEventListener("input", invalidateCoupon);
+    table.addEventListener("input", update);
+    mode.addEventListener("change", () => {
+      invalidateCoupon();
+      if (couponInput.value.trim()) applyCoupon.click();
+    });
     update();
     form.addEventListener("submit", async e => {
       e.preventDefault();
@@ -466,13 +559,14 @@
         menuRevision: menu.revision,
         customer: {
           name: name.value,
-          phone: phone.value,
+          phone: mode.value === "takeaway" ? "" : phone.value,
           mode: mode.value,
           table: table.value,
           address: address.value,
           note: note.value
         },
-        items: cart
+        items: cart,
+        ...(couponQuote ? { couponCode: couponQuote.coupon.code } : {})
       };
       const fingerprint = JSON.stringify(payload);
       if (!pending || pending.fingerprint !== fingerprint) pending = { fingerprint, token: token() };
@@ -580,25 +674,18 @@
       const line = node("div", "", "receipt-line");
       line.append(node("span", item.quantity + " × " + item.name), node("strong", money(item.total)));
       body.append(line);
-      if (item.selections.length)
-        body.append(
-          node(
-            "p",
-            item.selections
-              .map(
-                s =>
-                  `${s.name} ×${s.quantity ?? 1}${s.unit ? " " + s.unit : ""}/phần · ${money(s.price * (s.quantity ?? 1))}/phần`
-              )
-              .join(" · "),
-            "summary-note"
-          )
-        );
+      selectionLines(body, item.selections, item.quantity);
       if (item.note) body.append(node("p", item.note, "summary-note"));
     }
     if (order.deliveryFee) {
       const fee = node("div", "", "receipt-line");
       fee.append(node("span", "Phí giao hàng"), node("strong", money(order.deliveryFee)));
       body.append(fee);
+    }
+    if (order.coupon) {
+      const discount = node("div", "", "receipt-line");
+      discount.append(node("span", "Giảm giá · " + order.coupon.code), node("strong", "− " + money(order.discount)));
+      body.append(discount);
     }
     const total = node("div", "", "cart-total");
     total.append(node("span", "Tổng thanh toán"), node("strong", money(order.total)));

@@ -44,7 +44,8 @@ function nativeDefinition(input, id) {
       !key(route.export) ||
       typeof route.public !== "boolean" ||
       !(route.public
-        ? prefix.startsWith("/share/")
+        ? prefix.startsWith("/share/") ||
+          (/^\/addons\/[a-z][a-z0-9-]{2,49}$/.test(prefix) && !["/addons/catalog", "/addons/manage"].includes(prefix))
         : prefix === `/api/addons/${id}` ||
           prefix === `/api/addons/internet-tools/${id}` ||
           prefix.startsWith(`/api/addons/${id}/`))

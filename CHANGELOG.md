@@ -8,6 +8,15 @@
 
 # Changelog
 
+## 1.7.0 — Restaurant coupons, table QR & guest details — 2026-09-30
+
+- Release food-order 1.3.0 with one topping per line, quantity/unit and extended price in carts, guest receipts and staff orders; remove the login hint from carts.
+- Add Admin-managed percentage/fixed bill coupons with minimum bill values, server-side previews, exact whole-dong rounding, capped discounts, immutable receipt snapshots and idempotent checkout. Report fulfilled net sales and discounts separately from gross dish sales.
+- Add downloadable/printable table QR codes opening public `/addons/restaurant/B1` links, preserving table names through encoded Unicode URLs and prefilling checkout without an account.
+- Make customer names optional; takeaway needs no details, table orders require a phone only without a table, and delivery requires phone/address. Validate these rules on both server and browser.
+- Extend generic native manifests with bounded public `/addons/SLUG` aliases that dispatch only child paths; authenticated addon landing pages, lifecycle isolation, CSRF and private staff routes retain their checks.
+- Existing installations require an Admin ZIP update; food-order 1.3.0 requires core 1.7.0 for public aliases and preserves menus, orders and homepage permissions.
+
 ## 1.6.0 — Restaurant reporting, delivery & dish feedback — 2026-09-30
 
 - Release food-order 1.2.0 with editable topping units (con/cái/viên…), optional topping quantities and no restaurant-defined minimum/group/option limits; preserve single-choice sizes and snapshot purchased units.
