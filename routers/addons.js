@@ -51,13 +51,14 @@ administration.post("/install", async (req, res) => {
   });
   return res.apiSuccess(doc);
 });
-for (const operation of ["enabled", "settings", "presentation", "access", "rollback", "uninstall"]) {
+for (const operation of ["enabled", "settings", "presentation", "homepage", "access", "rollback", "uninstall"]) {
   administration.post(`/:id/${operation}`, async (req, res) => {
     const handlers = {
       access: () => manager.access(req.params.id, req.body.access),
       enabled: () => manager.enabled(req.params.id, req.body.enabled),
       settings: () => manager.configure(req.params.id, req.body.settings),
       presentation: () => manager.presentation(req.params.id, req.body.presentation),
+      homepage: () => manager.homepage(req.params.id, req.body.homepage),
       rollback: () => manager.rollback(req.params.id),
       uninstall: () => manager.uninstall(req.params.id, req.body)
     };
@@ -69,6 +70,7 @@ for (const operation of ["enabled", "settings", "presentation", "access", "rollb
       metadata: {
         access: result.access,
         enabled: result.enabled,
+        homepage: result.homepage,
         version: result.manifest?.version,
         deleteData: req.body.deleteData === true
       }

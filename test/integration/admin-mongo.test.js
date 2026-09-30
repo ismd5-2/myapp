@@ -1152,6 +1152,7 @@ test(
       await require("../helpers/addons-regressions")({ base, authorized: secondHeaders, actor: admin._id });
       await require("../helpers/files-layout-regressions")({ base, authorized: secondHeaders, actor: admin._id });
       await require("../helpers/addon-native-regressions")({ base, authorized: secondHeaders, actor: admin._id });
+      await require("../helpers/food-order-regressions")({ base, authorized: secondHeaders, actor: admin._id });
 
       const logout = await fetch(base + "/api/auth/logout", { method: "POST", headers: secondHeaders });
       assert.equal(logout.status, 200);

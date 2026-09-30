@@ -6,6 +6,7 @@ const schema = new mongoose.Schema(
     manifest: { type: mongoose.Schema.Types.Mixed, required: true },
     digest: { type: String, required: true },
     enabled: { type: Boolean, default: false },
+    homepage: { type: Boolean, default: false },
     access: { type: String, enum: ["user", "moderator", "admin"], default: null },
     settings: { type: mongoose.Schema.Types.Mixed, default: {} },
     presentation: { type: mongoose.Schema.Types.Mixed, default: {} },

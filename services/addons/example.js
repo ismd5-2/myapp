@@ -23,7 +23,8 @@ const EXAMPLES = new Set([
   "hash-generator",
   "uuid-generator",
   "password-generator",
-  "jwt-decoder"
+  "jwt-decoder",
+  "food-order"
 ]);
 
 const directory = id => path.join(__dirname, "../../examples/addons", id);

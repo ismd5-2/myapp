@@ -50,6 +50,23 @@ function context(doc, directory) {
       validation: require("../validation")
     },
     view: {
+      document(name, title, options = {}) {
+        return async (req, res, next) => {
+          try {
+            if (!pkg.filePath(name) || !name.endsWith(".ejs")) throw new AppError(404, "errors.view_not_found");
+            const custom = typeof options === "function" ? await options(req) : options;
+            const data = require("../view").commonData(req, {
+              ...custom,
+              title: typeof title === "function" ? await title(req) : title
+            });
+            res.send(
+              await ejs.renderFile(path.join(directory, name), data, { views: [path.join(directory, "views")] })
+            );
+          } catch (error) {
+            next(error);
+          }
+        };
+      },
       page(name, title, options = {}) {
         return require("../view").content(title, options, async data => {
           const relative = name.replace(/^addons\//, "views/") + ".ejs";
@@ -179,14 +196,22 @@ async function available(definition) {
 async function middleware(req, res, next) {
   try {
     const url = req.path;
-    if (!url.startsWith("/api/addons/") && !url.startsWith("/share/")) return next();
+    const home = url === "/" && ["GET", "HEAD"].includes(req.method);
+    if (!home && !url.startsWith("/api/addons/") && !url.startsWith("/share/")) return next();
+    if (home && mongoose.connection.readyState !== 1) return next();
     const prefixes = url
       .split("/")
       .map((_, index, parts) => parts.slice(0, index + 1).join("/"))
       .filter(Boolean);
-    const docs = await Addon.find({ enabled: true, "manifest.native.routes.prefix": { $in: prefixes } }).lean();
+    const docs = await Addon.find(
+      home
+        ? { enabled: true, homepage: true, "manifest.native.homepage": { $exists: true } }
+        : { enabled: true, "manifest.native.routes.prefix": { $in: prefixes } }
+    ).lean();
     const matches = docs.flatMap(doc =>
-      doc.manifest.native.routes.filter(route => contains(route.prefix, url)).map(route => ({ doc, route }))
+      home
+        ? [{ doc, route: { prefix: "", export: doc.manifest.native.homepage, public: true } }]
+        : doc.manifest.native.routes.filter(route => contains(route.prefix, url)).map(route => ({ doc, route }))
     );
     const match = matches.sort((a, b) => b.route.prefix.length - a.route.prefix.length)[0];
     if (!match) return next();
@@ -197,6 +222,7 @@ async function middleware(req, res, next) {
       const current = await manager.get(doc._id);
       if (!current.enabled || (!route.public && !manager.allowed(current, req.user)))
         throw new AppError(404, "addons.not_found");
+      if (home && !current.homepage) return next();
       // A replacement must be selected by a fresh request, never by a stale route descriptor.
       if (current.digest !== doc.digest) throw new AppError(409, "addons.busy");
       if (await require("../../models/AddonLock").exists({ _id: doc._id, expiresAt: { $gt: new Date() } }))
