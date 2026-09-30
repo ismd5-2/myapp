@@ -8,6 +8,14 @@
 
 # Changelog
 
+## 1.6.0 — Restaurant reporting, delivery & dish feedback — 2026-09-30
+
+- Release food-order 1.2.0 with editable topping units (con/cái/viên…), optional topping quantities and no restaurant-defined minimum/group/option limits; preserve single-choice sizes and snapshot purchased units.
+- Add staff reports for today/7/30 Vietnam calendar days: estimated customers, orders/cancellations, fulfilled sales, food revenue, delivery fees, daily revenue and bestselling dishes.
+- Separate order placement from fulfillment dates; normalize phone/browser customer identities, include historical order snapshots and keep delivered-to-completed transitions from counting a sale twice.
+- Add delivery-only shipping/delivered stages; let guests rate/comment once per purchased dish after delivery/completion using their existing private receipt key, with idempotent retries and staff feedback browsing.
+- Keep all restaurant code/models/views in the installable addon, preserve existing menus/orders/homepage choices on update and require an Admin ZIP update for already installed packages.
+
 ## 1.5.0 — Topping quantities & dish-owner notifications — 2026-09-30
 
 - Update `food-order` to 1.1.0: enable per-topping quantity steppers with option/group limits, server pricing and explicit per-portion quantities in carts, guest receipts and staff orders.

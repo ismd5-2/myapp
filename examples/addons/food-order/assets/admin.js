@@ -11,6 +11,8 @@ window.FoodOrderAdmin = async root => {
     confirmed: "Đã xác nhận",
     preparing: "Đang chuẩn bị",
     ready: "Sẵn sàng",
+    shipping: "Đang giao",
+    delivered: "Đã giao",
     completed: "Hoàn tất",
     cancelled: "Đã hủy"
   };
@@ -73,7 +75,9 @@ window.FoodOrderAdmin = async root => {
     tab = "orders",
     filter = new URLSearchParams(location.search).has("order") ? "all" : "new",
     page = 1,
-    generation = 0;
+    generation = 0,
+    reportPeriod = "1",
+    reviewPage = 1;
   function dialog(title) {
     const d = node("dialog", "", "border-0 rounded shadow p-5");
     d.style.width = "min(650px, calc(100vw - 24px))";
@@ -202,7 +206,8 @@ window.FoodOrderAdmin = async root => {
         card.append(node("p", `${item.quantity} × ${item.name} · ${money(item.total)}`, "fw-semibold mb-1"));
         const extra = [
           ...item.selections.map(
-            s => `${s.name} ×${s.quantity ?? 1}/phần · ${money(s.price * (s.quantity ?? 1))}/phần`
+            s =>
+              `${s.name} ×${s.quantity ?? 1}${s.unit ? " " + s.unit : ""}/phần · ${money(s.price * (s.quantity ?? 1))}/phần`
           ),
           item.note
         ]
@@ -219,7 +224,7 @@ window.FoodOrderAdmin = async root => {
         )
       );
       const actions = node("div", "", "d-flex gap-3 flex-wrap");
-      for (const next of transitions[order.status] || [])
+      for (const next of order.nextStatuses || transitions[order.status] || [])
         actions.append(
           button(
             statuses[next],
@@ -254,6 +259,143 @@ window.FoodOrderAdmin = async root => {
       );
     content.append(pager);
   }
+  async function statistics() {
+    const current = ++generation;
+    content.textContent = "Đang tải thống kê…";
+    const data = await request("/statistics?period=" + reportPeriod);
+    if (!host.isConnected || tab !== "statistics" || current !== generation) return;
+    content.replaceChildren();
+    const tools = node("div", "", "d-flex flex-wrap gap-3 mb-4");
+    for (const [value, label] of [
+      ["1", "Hôm nay"],
+      ["7", "7 ngày"],
+      ["30", "30 ngày"]
+    ]) {
+      const b = button(
+        label,
+        async () => {
+          reportPeriod = value;
+          await statistics();
+        },
+        value === reportPeriod ? "primary" : "light-primary"
+      );
+      b.setAttribute("aria-pressed", String(value === reportPeriod));
+      tools.append(b);
+    }
+    tools.append(button("Làm mới", statistics));
+    content.append(tools);
+    content.append(node("p", `${data.from} → ${data.to} · Giờ Việt Nam (UTC+7)`, "text-muted"));
+    const cards = node("div", "", "row g-3 mb-5");
+    for (const [label, value] of [
+      ["Khách đặt (ước tính)", data.customers],
+      ["Đơn đặt", data.orders],
+      ["Đơn hủy", data.cancelled],
+      ["Tiền đơn đã giao/hoàn tất", money(data.revenue)],
+      ["Tiền món", money(data.dishRevenue)],
+      ["Phí giao hàng", money(data.deliveryFees)]
+    ]) {
+      const col = node("div", "", "col-12 col-sm-6 col-xl-4"),
+        card = node("div", "", "border rounded p-4 h-100");
+      card.dataset.stat = label;
+      card.append(node("p", label, "text-muted mb-2"), node("strong", String(value), "fs-3"));
+      col.append(card);
+      cards.append(col);
+    }
+    content.append(
+      cards,
+      node(
+        "p",
+        "Khách đặt được ước tính theo số điện thoại hoặc trình duyệt. Tiền đơn tính khi đã giao/hoàn tất, gồm tiền món và phí giao; chưa đối soát thanh toán.",
+        "text-muted fs-7"
+      ),
+      node(
+        "p",
+        `${data.fulfilledOrders} đơn đã giao/hoàn tất trong kỳ · Giá trị đơn đặt chưa hủy: ${money(data.orderValue)}`,
+        "text-muted"
+      )
+    );
+    content.append(node("h3", "Món bán nhiều nhất", "fs-5 mt-5"));
+    const wrapper = node("div", "", "table-responsive"),
+      table = node("table", "", "table align-middle");
+    const head = node("thead"),
+      tr = node("tr");
+    for (const label of ["Món", "Số phần", "Số đơn", "Tiền món"]) tr.append(node("th", label));
+    head.append(tr);
+    table.append(head);
+    const rows = node("tbody");
+    data.topProducts.forEach(product => {
+      const row = node("tr");
+      row.append(
+        node("td", product.name),
+        node("td", String(product.quantity)),
+        node("td", String(product.orders)),
+        node("td", money(product.revenue))
+      );
+      rows.append(row);
+    });
+    table.append(rows);
+    wrapper.append(table);
+    content.append(wrapper);
+    if (!data.topProducts.length) content.append(node("p", "Chưa có món đã bán trong kỳ.", "text-muted"));
+    content.append(node("h3", "Doanh thu theo ngày", "fs-5 mt-5"));
+    const max = Math.max(1, ...data.daily.map(day => day.revenue));
+    for (const day of data.daily) {
+      const row = node("div", "", "mb-3"),
+        label = node("div", "", "d-flex justify-content-between flex-wrap gap-2 fs-7"),
+        track = node("div", "", "progress h-6px mt-2"),
+        bar = node("div", "", "progress-bar bg-primary");
+      label.append(node("span", day.date + " · " + day.orders + " đơn"), node("strong", money(day.revenue)));
+      bar.style.width = (100 * day.revenue) / max + "%";
+      track.setAttribute("role", "img");
+      track.setAttribute("aria-label", `${day.date}: ${money(day.revenue)}`);
+      track.append(bar);
+      row.append(label, track);
+      content.append(row);
+    }
+  }
+  async function feedback() {
+    const current = ++generation;
+    content.textContent = "Đang tải góp ý…";
+    const data = await request("/feedback?page=" + reviewPage);
+    if (!host.isConnected || tab !== "feedback" || current !== generation) return;
+    content.replaceChildren(
+      button("Làm mới", feedback),
+      node("p", `${data.total} góp ý · Trang ${data.page}/${data.pages}`, "text-muted mt-3")
+    );
+    for (const item of data.items) {
+      const card = node("article", "", "border rounded p-4 mb-3");
+      card.append(
+        node("strong", item.productName),
+        node("p", "★".repeat(item.rating) + " · " + item.rating + "/5", "text-warning my-2"),
+        node("p", item.comment, "text-break mb-2")
+      );
+      card.append(
+        node(
+          "small",
+          `${item.customerName} · ${item.code} · ${new Date(item.at).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}`,
+          "text-muted"
+        )
+      );
+      content.append(card);
+    }
+    if (!data.items.length) content.append(node("p", "Chưa có góp ý cho món ăn.", "text-muted"));
+    const pager = node("div", "", "d-flex gap-3");
+    if (reviewPage > 1)
+      pager.append(
+        button("← Trang trước", async () => {
+          reviewPage--;
+          await feedback();
+        })
+      );
+    if (reviewPage < data.pages)
+      pager.append(
+        button("Trang sau →", async () => {
+          reviewPage++;
+          await feedback();
+        })
+      );
+    content.append(pager);
+  }
   function optionGroups(parent, product) {
     const area = node("div");
     parent.append(area);
@@ -275,42 +417,42 @@ window.FoodOrderAdmin = async root => {
         );
         section.append(head);
         field(section, "Tên nhóm", group.name, "text", v => (group.name = v));
-        const counts = node("div", "", "d-flex gap-3");
-        field(counts, "Chọn ít nhất", group.min, "number", v => (group.min = v));
-        field(counts, "Chọn tối đa", group.max, "number", v => (group.max = v));
-        section.append(counts);
-        field(
-          section,
-          "Cho phép số lượng cho topping (tính trên mỗi phần món)",
-          Boolean(group.quantityEnabled),
-          "checkbox",
-          enabled => {
-            group.quantityEnabled = enabled;
-            group.min = 0;
-            group.max = enabled ? 30 : Math.max(1, Math.min(group.options.length, group.max));
-            for (const o of group.options) o.maxQuantity = enabled ? 30 : 1;
-            render();
-          }
-        );
+        const type = node("select", "", "form-select form-select-sm mb-3");
+        for (const [value, label] of [
+          ["topping", "Topping — thêm số lượng tùy ý"],
+          ["size", "Size — chọn một lựa chọn"]
+        ]) {
+          const o = node("option", label);
+          o.value = value;
+          type.append(o);
+        }
+        type.value = group.kind || (group.quantityEnabled ? "topping" : "size");
+        type.setAttribute("aria-label", "Loại nhóm");
+        type.addEventListener("change", () => {
+          group.kind = type.value;
+          group.quantityEnabled = type.value === "topping";
+          render();
+        });
+        section.append(node("label", "Loại nhóm", "form-label"), type);
+        const topping = type.value === "topping";
         section.append(
           node(
             "p",
-            group.quantityEnabled
-              ? "Tối thiểu/tối đa tính theo tổng số topping trên một phần món. Giá thêm là giá một topping."
-              : "Tối thiểu/tối đa tính theo số lựa chọn khác nhau.",
+            topping
+              ? "Topping không bắt buộc. Giá là giá một đơn vị; khách có thể thêm số lượng trên mỗi phần món."
+              : "Khách chọn đúng một size cho mỗi phần món.",
             "text-muted fs-7"
           )
         );
         group.options.forEach((option, i) => {
-          const row = node("div", "", "d-flex gap-2 align-items-end");
+          const row = node("div", "", "d-flex gap-2 align-items-end flex-wrap");
           field(row, "Lựa chọn", option.name, "text", v => (option.name = v));
           field(row, "Giá thêm (₫)", option.price, "number", v => (option.price = v));
-          if (group.quantityEnabled) {
-            const limit = field(row, "Tối đa/phần", option.maxQuantity ?? 30, "number", v => (option.maxQuantity = v));
-            limit.min = 1;
-            limit.max = 30;
+          if (topping) {
+            const unit = field(row, "Đơn vị (con, cái, viên…)", option.unit || "phần", "text", v => (option.unit = v));
+            unit.maxLength = 30;
+            unit.required = true;
           }
-          row.classList.add("flex-wrap");
           row.append(
             button(
               "×",
@@ -325,12 +467,7 @@ window.FoodOrderAdmin = async root => {
         });
         section.append(
           button("Thêm lựa chọn", () => {
-            group.options.push({
-              id: id(),
-              name: "Lựa chọn mới",
-              price: 0,
-              maxQuantity: group.quantityEnabled ? 30 : 1
-            });
+            group.options.push({ id: id(), name: "Lựa chọn mới", price: 0, unit: "phần" });
             render();
           })
         );
@@ -340,10 +477,10 @@ window.FoodOrderAdmin = async root => {
         button("+ Thêm nhóm size/topping", () => {
           product.groups.push({
             id: id(),
-            name: "Size / Topping",
-            min: 0,
-            max: 1,
-            options: [{ id: id(), name: "Mặc định", price: 0 }]
+            name: "Topping",
+            kind: "topping",
+            quantityEnabled: true,
+            options: [{ id: id(), name: "Lựa chọn mới", price: 0, unit: "phần" }]
           });
           render();
         })
@@ -558,6 +695,8 @@ window.FoodOrderAdmin = async root => {
         for (const item of host.querySelectorAll("[data-tab]"))
           item.className = "btn btn-sm btn-" + (item === b ? "primary" : "light-primary");
         if (tab === "orders") await orders();
+        else if (tab === "statistics") await statistics();
+        else if (tab === "feedback") await feedback();
         else {
           generation++;
           if (!draft) draft = await request("/menu");

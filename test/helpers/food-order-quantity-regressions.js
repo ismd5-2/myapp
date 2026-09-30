@@ -45,7 +45,7 @@ module.exports = async ({ api, authorized, guest, actor, moderator, regular, eve
       quantityEnabled: true,
       min: 0,
       max: 5,
-      options: [{ id: "abalone", name: "Bào ngư", price: 30000, maxQuantity: 4 }]
+      options: [{ id: "abalone", name: "Bào ngư", price: 30000, unit: "con", maxQuantity: 4 }]
     });
     // Group capacity must cover its maximum.
     rice.groups.at(-1).options.push({ id: "mushroom", name: "Nấm", price: 10000, maxQuantity: 2 });
@@ -132,7 +132,7 @@ module.exports = async ({ api, authorized, guest, actor, moderator, regular, eve
     assert.equal(notices.length, 2, "two posters, despite two lines owned by the same poster");
     assert.deepEqual(new Set(notices.map(n => String(n.user))), new Set([String(moderator._id), String(second._id)]));
     const moderatorNotice = notices.find(n => String(n.user) === String(moderator._id));
-    assert.match(moderatorNotice.message, /Bào ngư ×3\/phần/);
+    assert.match(moderatorNotice.message, /Bào ngư ×3 con\/phần/);
     assert.doesNotMatch(moderatorNotice.message, /Món người đăng khác/);
     assert.equal(events.length, 2);
     assert.equal(pushes.length, 2);
@@ -154,7 +154,7 @@ module.exports = async ({ api, authorized, guest, actor, moderator, regular, eve
     const changed = structuredClone(payload);
     changed.items[0].selections[1].quantity = 2;
     assert.equal((await post(changed)).status, 409);
-    for (const quantity of [0, -1, 1.5, 31, "3", null]) {
+    for (const quantity of [0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1, "3", null]) {
       const bad = structuredClone(payload);
       bad.token = crypto.randomBytes(32).toString("hex");
       bad.items[0].selections[1].quantity = quantity;
@@ -164,15 +164,6 @@ module.exports = async ({ api, authorized, guest, actor, moderator, regular, eve
       [{ groupId: "size", optionId: "large", quantity: 2 }],
       [
         { groupId: "size", optionId: "large" },
-        { groupId: "abalone", optionId: "abalone", quantity: 5 }
-      ],
-      [
-        { groupId: "size", optionId: "large" },
-        { groupId: "abalone", optionId: "abalone", quantity: 4 },
-        { groupId: "abalone", optionId: "mushroom", quantity: 2 }
-      ],
-      [
-        { groupId: "size", optionId: "large" },
         { groupId: "abalone", optionId: "abalone", quantity: 1 },
         { groupId: "abalone", optionId: "abalone", quantity: 2 }
       ]
@@ -180,7 +171,7 @@ module.exports = async ({ api, authorized, guest, actor, moderator, regular, eve
       const bad = structuredClone(payload);
       bad.token = crypto.randomBytes(32).toString("hex");
       bad.items[0].selections = selections;
-      assert.equal((await post(bad)).status, 400, "reject single-choice quantity, option/group limits and duplicates");
+      assert.equal((await post(bad)).status, 400, "reject single-choice quantity and duplicate topping entries");
     }
     // Persist an order even while the notification backend fails; disabling leaves it pending.
     notification.create = async options => {
