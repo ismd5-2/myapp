@@ -57,14 +57,25 @@
     }
 }
 
-/* Stable AJAX page loader: fully covers the current page without layout flicker. */
+/* Global Skeleton + Shimmer loader used by core pages and addon page transitions. */
+:root {
+    --app-skeleton-base: var(--bs-gray-200);
+    --app-skeleton-highlight: rgba(255, 255, 255, 0.72);
+}
+
+[data-bs-theme="dark"] {
+    --app-skeleton-base: var(--bs-gray-700);
+    --app-skeleton-highlight: rgba(255, 255, 255, 0.08);
+}
+
 .page-loader {
     position: fixed !important;
     inset: 0 !important;
     z-index: 11000 !important;
     display: none !important;
-    align-items: center;
-    justify-content: center;
+    align-items: stretch;
+    justify-content: stretch;
+    overflow: auto;
     background: var(--bs-body-bg, #fff);
     opacity: 1 !important;
     visibility: hidden;
@@ -77,15 +88,159 @@
     pointer-events: auto;
 }
 
-.page-loader > img {
-    width: auto;
-    max-width: min(180px, 60vw);
-    max-height: 64px;
-    object-fit: contain;
+.app-skeleton-page {
+    width: min(1440px, 100%);
+    min-height: 100vh;
+    margin: 0 auto;
+    padding: clamp(1rem, 3vw, 2rem);
+}
+
+.app-skeleton-shell {
+    display: grid;
+    grid-template-columns: minmax(180px, 240px) minmax(0, 1fr);
+    gap: 1.5rem;
+}
+
+.app-skeleton-main,
+.app-skeleton-sidebar,
+.app-skeleton-card,
+.app-skeleton-tile {
+    min-width: 0;
+}
+
+.app-skeleton-shape {
+    position: relative;
+    overflow: hidden;
+    border-radius: 0.65rem;
+    background: var(--app-skeleton-base);
+}
+
+.app-skeleton-shape::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    transform: translateX(-110%);
+    background: linear-gradient(
+        90deg,
+        transparent 0%,
+        var(--app-skeleton-highlight) 46%,
+        var(--app-skeleton-highlight) 54%,
+        transparent 100%
+    );
+    animation: app-skeleton-shimmer 1.25s ease-in-out infinite;
+}
+
+.app-skeleton-logo {
+    width: 58%;
+    height: 38px;
+    margin-bottom: 1.5rem;
+}
+
+.app-skeleton-nav {
+    height: 42px;
+    margin-bottom: 0.75rem;
+}
+
+.app-skeleton-header {
+    height: 58px;
+    margin-bottom: 1.5rem;
+}
+
+.app-skeleton-card {
+    padding: 1.25rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: 0.85rem;
+    background: var(--bs-body-bg);
+}
+
+.app-skeleton-title {
+    width: min(320px, 58%);
+    height: 28px;
+    margin-bottom: 0.9rem;
+}
+
+.app-skeleton-line {
+    width: 100%;
+    height: 14px;
+    margin-top: 0.7rem;
+}
+
+.app-skeleton-line-short {
+    width: 62%;
+}
+
+.app-skeleton-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+    margin-top: 1.25rem;
+}
+
+.app-skeleton-tile {
+    padding: 1rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: 0.75rem;
+}
+
+.app-skeleton-thumb {
+    width: 100%;
+    aspect-ratio: 16 / 7;
+    margin-bottom: 0.85rem;
+}
+
+.app-skeleton-host {
+    position: relative !important;
+}
+
+.app-skeleton-local {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    min-height: 180px;
+    padding: 0.75rem;
+    background: color-mix(in srgb, var(--bs-body-bg) 94%, transparent);
+    border-radius: inherit;
 }
 
 body.page-loading {
     overflow: hidden;
+}
+
+@keyframes app-skeleton-shimmer {
+    100% {
+        transform: translateX(110%);
+    }
+}
+
+@media (max-width: 991.98px) {
+    .app-skeleton-shell {
+        grid-template-columns: 1fr;
+    }
+
+    .app-skeleton-sidebar {
+        display: none;
+    }
+}
+
+@media (max-width: 575.98px) {
+    .app-skeleton-page {
+        padding: 0.85rem;
+    }
+
+    .app-skeleton-grid {
+        gap: 0.75rem;
+    }
+
+    .app-skeleton-card,
+    .app-skeleton-tile {
+        padding: 0.85rem;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .app-skeleton-shape::after {
+        animation: none;
+    }
 }
 
 /* Auth branding: keep uploaded logos responsive without distorting their aspect ratio. */
