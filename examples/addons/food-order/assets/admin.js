@@ -1,0 +1,517 @@
+/** Staff order queue and a versioned menu editor, all shipped inside the addon ZIP. */
+window.FoodOrderAdmin = async root => {
+  const host = root.querySelector("[data-food-admin]");
+  if (!host || host.dataset.ready) return;
+  host.dataset.ready = "1";
+  const content = host.querySelector("[data-admin-content]"),
+    notice = host.querySelector("[data-admin-notice]");
+  const money = value => new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(value);
+  const statuses = {
+    new: "Mới",
+    confirmed: "Đã xác nhận",
+    preparing: "Đang chuẩn bị",
+    ready: "Sẵn sàng",
+    completed: "Hoàn tất",
+    cancelled: "Đã hủy"
+  };
+  const transitions = {
+    new: ["confirmed", "cancelled"],
+    confirmed: ["preparing", "cancelled"],
+    preparing: ["ready", "cancelled"],
+    ready: ["completed", "cancelled"],
+    completed: [],
+    cancelled: []
+  };
+  const modes = { dine_in: "Tại bàn", takeaway: "Mang về", delivery: "Giao hàng" };
+  const node = (tag, text = "", cls = "") => {
+    const e = document.createElement(tag);
+    e.textContent = text;
+    e.className = cls;
+    return e;
+  };
+  const show = (message, error = false) => {
+    notice.textContent = message;
+    notice.className = "alert " + (error ? "alert-danger" : "alert-success");
+  };
+  const request = async (url, options = {}) => (await App.request("/api/addons/food-order" + url, options)).data;
+  const button = (label, action, style = "light-primary") => {
+    const b = node("button", label, "btn btn-sm btn-" + style);
+    b.type = "button";
+    b.addEventListener("click", async () => {
+      b.disabled = true;
+      try {
+        await action();
+      } catch (error) {
+        show(error.message, true);
+      } finally {
+        b.disabled = false;
+      }
+    });
+    return b;
+  };
+  const field = (parent, label, value, type = "text", change = null) => {
+    const wrap = node("label", label, "form-label d-block mb-3"),
+      input = node(type === "textarea" ? "textarea" : "input", "", "form-control form-control-sm mt-2");
+    if (type !== "textarea") input.type = type;
+    if (type === "checkbox") {
+      input.checked = value;
+      input.className = "form-check-input ms-3";
+    } else input.value = value ?? "";
+    if (change)
+      input.addEventListener("input", () =>
+        change(type === "checkbox" ? input.checked : type === "number" ? Number(input.value) : input.value)
+      );
+    wrap.append(input);
+    parent.append(wrap);
+    return input;
+  };
+  const id = () => "item-" + crypto.randomUUID().replace(/-/g, "").slice(0, 16);
+  let draft = null,
+    canEdit = false,
+    tab = "orders",
+    filter = "new",
+    page = 1,
+    generation = 0;
+  function dialog(title) {
+    const d = node("dialog", "", "border-0 rounded shadow p-5");
+    d.style.width = "min(650px, calc(100vw - 24px))";
+    d.style.maxHeight = "90dvh";
+    const header = node("div", "", "d-flex justify-content-between align-items-center mb-5");
+    header.append(
+      node("h3", title, "fs-4"),
+      button("Đóng", () => d.close())
+    );
+    d.append(header);
+    root.append(d);
+    d.addEventListener("close", () => d.remove(), { once: true });
+    d.showModal();
+    return d;
+  }
+  async function upload(file) {
+    if (!file || !/^image\/(jpeg|png|webp)$/.test(file.type) || file.size > 10 * 1024 * 1024)
+      throw new Error("Chọn ảnh JPEG, PNG hoặc WebP tối đa 10 MB.");
+    const url = URL.createObjectURL(file);
+    try {
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      const scale = Math.min(1, 640 / image.width, 640 / image.height),
+        canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(image.width * scale));
+      canvas.height = Math.max(1, Math.round(image.height * scale));
+      canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+      let data = canvas.toDataURL("image/jpeg", 0.78);
+      if (data.length > 210000) data = canvas.toDataURL("image/jpeg", 0.5);
+      if (data.length > 210000) throw new Error("Ảnh vẫn quá lớn. Vui lòng chọn ảnh nhỏ hơn.");
+      return data;
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+  function imageField(parent, label, current, onChange) {
+    const wrap = node("div", "", "border rounded p-3 mb-4"),
+      caption = node("p", label, "fw-semibold mb-2"),
+      preview = node("img");
+    preview.style.width = "100%";
+    preview.style.maxHeight = "180px";
+    preview.style.objectFit = "cover";
+    preview.className = "rounded mb-3";
+    preview.hidden = !current;
+    if (current) preview.src = current;
+    const input = node("input", "", "form-control form-control-sm");
+    input.type = "file";
+    input.accept = "image/jpeg,image/png,image/webp";
+    input.setAttribute("aria-label", label);
+    input.addEventListener("change", async () => {
+      try {
+        const data = await upload(input.files[0]);
+        preview.src = data;
+        preview.hidden = false;
+        onChange(data);
+      } catch (error) {
+        show(error.message, true);
+      }
+    });
+    wrap.append(
+      caption,
+      preview,
+      input,
+      button("Bỏ ảnh", () => {
+        preview.hidden = true;
+        preview.removeAttribute("src");
+        input.value = "";
+        onChange("");
+      })
+    );
+    parent.append(wrap);
+  }
+  async function orders() {
+    const current = ++generation;
+    content.textContent = "Đang tải đơn…";
+    const result = await request(`/orders?status=${filter}&page=${page}`);
+    if (!host.isConnected || current !== generation) return;
+    content.replaceChildren();
+    const tools = node("div", "", "d-flex flex-wrap align-items-center gap-3 mb-5"),
+      select = node("select", "", "form-select form-select-sm w-auto");
+    for (const [value, label] of [["all", "Tất cả"], ...Object.entries(statuses)]) {
+      const option = node("option", label);
+      option.value = value;
+      select.append(option);
+    }
+    select.value = filter;
+    select.setAttribute("aria-label", "Lọc trạng thái đơn");
+    select.addEventListener("change", () => {
+      filter = select.value;
+      page = 1;
+      orders().catch(error => show(error.message, true));
+    });
+    tools.append(
+      select,
+      button("Làm mới", orders),
+      node("span", result.total + " đơn · Trang " + result.page + "/" + result.pages, "text-muted")
+    );
+    content.append(tools);
+    if (!result.items.length) content.append(node("p", "Chưa có đơn trong nhóm này.", "text-muted"));
+    for (const order of result.items) {
+      const card = node("article", "", "border rounded p-4 mb-4"),
+        heading = node("div", "", "d-flex justify-content-between flex-wrap gap-3 mb-3");
+      heading.append(
+        node("h3", order.code, "fs-5 mb-0"),
+        node("span", statuses[order.status], "badge badge-light-primary")
+      );
+      card.append(
+        heading,
+        node("p", new Date(order.createdAt).toLocaleString("vi-VN"), "text-muted fs-7 mb-2"),
+        node(
+          "p",
+          [
+            order.customer.name,
+            order.customer.phone,
+            modes[order.customer.mode],
+            order.customer.table ? "Bàn " + order.customer.table : ""
+          ]
+            .filter(Boolean)
+            .join(" · "),
+          "mb-2"
+        )
+      );
+      if (order.customer.address) card.append(node("p", order.customer.address));
+      for (const item of order.items) {
+        card.append(node("p", `${item.quantity} × ${item.name} · ${money(item.total)}`, "fw-semibold mb-1"));
+        const extra = [...item.selections.map(s => s.name), item.note].filter(Boolean).join(" · ");
+        if (extra) card.append(node("p", extra, "text-muted fs-7"));
+      }
+      if (order.customer.note) card.append(node("p", "Ghi chú: " + order.customer.note, "alert alert-light"));
+      card.append(
+        node(
+          "p",
+          "Tổng: " + money(order.total) + (order.deliveryFee ? " (gồm phí giao " + money(order.deliveryFee) + ")" : ""),
+          "fw-bold mt-3"
+        )
+      );
+      const actions = node("div", "", "d-flex gap-3 flex-wrap");
+      for (const next of transitions[order.status] || [])
+        actions.append(
+          button(
+            statuses[next],
+            async () => {
+              await request(`/orders/${order.id}/status`, {
+                method: "POST",
+                body: { from: order.status, status: next }
+              });
+              show("Đã cập nhật " + order.code);
+              await orders();
+            },
+            next === "cancelled" ? "light-danger" : "primary"
+          )
+        );
+      card.append(actions);
+      content.append(card);
+    }
+    const pager = node("div", "", "d-flex gap-3");
+    if (page > 1)
+      pager.append(
+        button("← Trang trước", () => {
+          page--;
+          return orders();
+        })
+      );
+    if (page < result.pages)
+      pager.append(
+        button("Trang sau →", () => {
+          page++;
+          return orders();
+        })
+      );
+    content.append(pager);
+  }
+  function optionGroups(parent, product) {
+    const area = node("div");
+    parent.append(area);
+    function render() {
+      area.replaceChildren();
+      product.groups.forEach((group, index) => {
+        const section = node("div", "", "border rounded p-3 mb-3"),
+          head = node("div", "", "d-flex justify-content-between");
+        head.append(
+          node("strong", "Nhóm lựa chọn " + (index + 1)),
+          button(
+            "Xóa nhóm",
+            () => {
+              product.groups.splice(index, 1);
+              render();
+            },
+            "light-danger"
+          )
+        );
+        section.append(head);
+        field(section, "Tên nhóm", group.name, "text", v => (group.name = v));
+        const counts = node("div", "", "d-flex gap-3");
+        field(counts, "Chọn ít nhất", group.min, "number", v => (group.min = v));
+        field(counts, "Chọn tối đa", group.max, "number", v => (group.max = v));
+        section.append(counts);
+        group.options.forEach((option, i) => {
+          const row = node("div", "", "d-flex gap-2 align-items-end");
+          field(row, "Lựa chọn", option.name, "text", v => (option.name = v));
+          field(row, "Giá thêm (₫)", option.price, "number", v => (option.price = v));
+          row.append(
+            button(
+              "×",
+              () => {
+                group.options.splice(i, 1);
+                render();
+              },
+              "light-danger"
+            )
+          );
+          section.append(row);
+        });
+        section.append(
+          button("Thêm lựa chọn", () => {
+            group.options.push({ id: id(), name: "Lựa chọn mới", price: 0 });
+            render();
+          })
+        );
+        area.append(section);
+      });
+      area.append(
+        button("+ Thêm nhóm size/topping", () => {
+          product.groups.push({
+            id: id(),
+            name: "Size / Topping",
+            min: 0,
+            max: 1,
+            options: [{ id: id(), name: "Mặc định", price: 0 }]
+          });
+          render();
+        })
+      );
+    }
+    render();
+  }
+  function productEditor(existing = null) {
+    if (!draft.categories.length) return show("Thêm danh mục trước khi thêm món.", true);
+    const p = existing
+        ? structuredClone(existing)
+        : {
+            id: id(),
+            name: "",
+            categoryId: draft.categories[0].id,
+            description: "",
+            price: 0,
+            image: "",
+            available: true,
+            featured: false,
+            groups: []
+          },
+      d = dialog(existing ? "Sửa món" : "Thêm món"),
+      form = node("form");
+    field(form, "Tên món *", p.name, "text", v => (p.name = v)).required = true;
+    field(form, "Mô tả", p.description, "textarea", v => (p.description = v));
+    const category = node("select", "", "form-select form-select-sm mb-4");
+    for (const c of draft.categories) {
+      const o = node("option", c.name);
+      o.value = c.id;
+      category.append(o);
+    }
+    category.value = p.categoryId;
+    category.setAttribute("aria-label", "Danh mục món");
+    category.addEventListener("change", () => (p.categoryId = category.value));
+    form.append(node("label", "Danh mục", "form-label"), category);
+    field(form, "Giá (₫) *", p.price, "number", v => (p.price = v)).min = 0;
+    imageField(form, "Ảnh món (ảnh lớn ngoài menu)", p.image, v => (p.image = v));
+    field(form, "Đang còn món", p.available, "checkbox", v => (p.available = v));
+    field(form, "Món được yêu thích", p.featured, "checkbox", v => (p.featured = v));
+    optionGroups(form, p);
+    const save = node("button", "Áp dụng vào bản nháp", "btn btn-sm btn-primary mt-4");
+    save.type = "submit";
+    form.append(save);
+    form.addEventListener("submit", e => {
+      e.preventDefault();
+      if (existing) {
+        const index = draft.products.findIndex(i => i.id === p.id);
+        draft.products[index] = p;
+      } else draft.products.push(p);
+      d.close();
+      renderEditor();
+      show("Đã sửa bản nháp. Bấm Lưu menu để công bố.");
+    });
+    d.append(form);
+  }
+  function renderEditor() {
+    if (!host.isConnected || tab !== "menu") return;
+    content.replaceChildren();
+    if (!canEdit) {
+      content.append(node("p", "Chỉ Admin được sửa menu. Moderator có thể xử lý đơn.", "alert alert-info"));
+      return;
+    }
+    const tools = node("div", "", "d-flex flex-wrap gap-3 mb-5");
+    tools.append(
+      button(
+        "Lưu menu",
+        async () => {
+          draft = await request("/menu", { method: "PUT", body: draft });
+          renderEditor();
+          show("Đã lưu menu công khai.");
+        },
+        "primary"
+      ),
+      button("Tải lại menu", async () => {
+        draft = await request("/menu");
+        renderEditor();
+      })
+    );
+    content.append(
+      tools,
+      node(
+        "p",
+        "Giá mẫu và ảnh mẫu dùng để minh họa. Cập nhật menu thực tế, địa chỉ và giờ mở cửa trước khi bật nhận đơn.",
+        "alert alert-light-warning"
+      )
+    );
+    const info = node("details", "", "border rounded p-4 mb-5");
+    info.open = true;
+    info.append(node("summary", "Thông tin quán & nhận đơn", "fw-bold mb-4"));
+    for (const [key, label, type] of [
+      ["name", "Tên quán", "text"],
+      ["tagline", "Giới thiệu ngắn", "text"],
+      ["description", "Giới thiệu quán", "textarea"],
+      ["phone", "Số điện thoại", "tel"],
+      ["address", "Địa chỉ", "text"],
+      ["hours", "Giờ mở cửa", "text"],
+      ["accent", "Màu chủ đạo", "color"],
+      ["deliveryFee", "Phí giao hàng (₫)", "number"],
+      ["minimumOrder", "Giá trị đơn tối thiểu (₫)", "number"],
+      ["acceptOrders", "Bật nhận đơn công khai", "checkbox"]
+    ])
+      field(info, label, draft.restaurant[key], type, v => (draft.restaurant[key] = v));
+    imageField(info, "Ảnh giới thiệu quán", draft.restaurant.cover, v => (draft.restaurant.cover = v));
+    for (const [value, label] of Object.entries(modes))
+      field(info, label, draft.restaurant.modes.includes(value), "checkbox", checked => {
+        draft.restaurant.modes = draft.restaurant.modes.filter(m => m !== value);
+        if (checked) draft.restaurant.modes.push(value);
+      });
+    content.append(info);
+    const cats = node("details", "", "border rounded p-4 mb-5");
+    cats.open = true;
+    cats.append(node("summary", "Danh mục", "fw-bold mb-4"));
+    draft.categories.forEach((c, index) => {
+      const row = node("div", "", "d-flex align-items-end gap-2");
+      field(row, "Tên danh mục", c.name, "text", v => (c.name = v));
+      row.append(
+        button("↑", () => {
+          if (index) {
+            [draft.categories[index - 1], draft.categories[index]] = [
+              draft.categories[index],
+              draft.categories[index - 1]
+            ];
+            renderEditor();
+          }
+        }),
+        button(
+          "Xóa",
+          () => {
+            if (draft.products.some(p => p.categoryId === c.id))
+              throw new Error("Chuyển hoặc xóa các món trong danh mục trước.");
+            draft.categories.splice(index, 1);
+            renderEditor();
+          },
+          "light-danger"
+        )
+      );
+      cats.append(row);
+    });
+    cats.append(
+      button("+ Thêm danh mục", () => {
+        draft.categories.push({ id: id(), name: "Danh mục mới" });
+        renderEditor();
+      })
+    );
+    content.append(cats);
+    const heading = node("div", "", "d-flex justify-content-between align-items-center mb-4");
+    heading.append(
+      node("h3", "Món ăn (" + draft.products.length + ")", "fs-5"),
+      button("+ Thêm món", () => productEditor(), "primary")
+    );
+    content.append(heading);
+    draft.products.forEach((p, index) => {
+      const row = node("div", "", "border rounded p-3 mb-3 d-flex gap-3 align-items-center flex-wrap");
+      if (p.image) {
+        const img = node("img");
+        img.src = p.image;
+        img.alt = p.name;
+        img.width = 80;
+        img.height = 70;
+        img.style.objectFit = "cover";
+        img.className = "rounded";
+        row.append(img);
+      }
+      const info = node("div", "", "flex-grow-1");
+      info.append(
+        node("strong", p.name),
+        node("p", money(p.price) + " · " + (p.available ? "Còn món" : "Tạm hết"), "mb-0 text-muted fs-7")
+      );
+      row.append(
+        info,
+        button("Sửa", () => productEditor(p)),
+        button("↑", () => {
+          if (index) {
+            [draft.products[index - 1], draft.products[index]] = [draft.products[index], draft.products[index - 1]];
+            renderEditor();
+          }
+        }),
+        button(
+          "Xóa",
+          () => {
+            draft.products.splice(index, 1);
+            renderEditor();
+          },
+          "light-danger"
+        )
+      );
+      content.append(row);
+    });
+  }
+  for (const b of host.querySelectorAll("[data-tab]"))
+    b.addEventListener("click", async () => {
+      try {
+        tab = b.dataset.tab;
+        for (const item of host.querySelectorAll("[data-tab]"))
+          item.className = "btn btn-sm btn-" + (item === b ? "primary" : "light-primary");
+        if (tab === "orders") await orders();
+        else {
+          generation++;
+          if (!draft) draft = await request("/menu");
+          if (host.isConnected) renderEditor();
+        }
+      } catch (error) {
+        show(error.message, true);
+      }
+    });
+  try {
+    canEdit = (await request("/context")).canEditMenu;
+    await orders();
+  } catch (error) {
+    show(error.message, true);
+  }
+};

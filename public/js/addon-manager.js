@@ -224,6 +224,30 @@
         });
         accessRow.append(accessLabel, accessSelect, saveAccess);
         card.append(accessRow);
+        if (item.manifest.native?.homepage) {
+          const row = node("div", "", "border rounded p-3 mb-4");
+          row.append(
+            node(
+              "p",
+              text(
+                "Trang chủ chung cho mọi người, kể cả khách chưa đăng nhập. Khi tắt addon, trang chủ gốc được khôi phục.",
+                "Shared homepage for everyone, including guests. Disabling the addon restores the original home."
+              )
+            )
+          );
+          const toggle = button(
+            item.homepage
+              ? text("Bỏ làm trang chủ", "Restore original home")
+              : text("Cho phép làm trang chủ", "Use as shared homepage"),
+            async () => {
+              await request(`/${item._id}/homepage`, { homepage: !item.homepage });
+              await refresh();
+            }
+          );
+          toggle.disabled = !item.enabled && !item.homepage;
+          row.append(toggle);
+          card.append(row);
+        }
         const actionItems = [
           {
             label: item.enabled ? text("Tắt tiện ích", "Disable utility") : text("Bật tiện ích", "Enable utility"),

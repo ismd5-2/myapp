@@ -1,0 +1,517 @@
+/** Guest menu, option picker, persistent cart and private receipt tracking. */
+(() => {
+  const root = document.querySelector("[data-food-menu]");
+  if (!root) return;
+  let menu = JSON.parse(document.querySelector("#food-menu-data").textContent),
+    category = "all",
+    query = "",
+    pending = null;
+  const $ = selector => root.querySelector(selector);
+  const money = value => new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(value);
+  const labels = {
+    new: "Đã gửi · Chờ quán xác nhận",
+    confirmed: "Quán đã xác nhận",
+    preparing: "Đang chuẩn bị món",
+    ready: "Món đã sẵn sàng",
+    completed: "Đã hoàn tất",
+    cancelled: "Đã hủy"
+  };
+  const modes = { dine_in: "Ăn tại bàn", takeaway: "Mang về", delivery: "Giao hàng" };
+  const node = (tag, text = "", cls = "") => {
+    const e = document.createElement(tag);
+    e.textContent = text;
+    e.className = cls;
+    return e;
+  };
+  const button = (text, action, cls = "") => {
+    const e = node("button", text, cls);
+    e.type = "button";
+    e.addEventListener("click", action);
+    return e;
+  };
+  const load = (key, fallback) => {
+    try {
+      return JSON.parse(localStorage.getItem(key)) || fallback;
+    } catch {
+      return fallback;
+    }
+  };
+  const store = (key, value) => {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch {}
+  };
+  let cart = load("food-order.cart", []),
+    history = load("food-order.receipts", []);
+  if (!Array.isArray(cart)) cart = [];
+  if (!Array.isArray(history)) history = [];
+  cart = cart
+    .filter(
+      item =>
+        item &&
+        typeof item.productId === "string" &&
+        Number.isInteger(item.quantity) &&
+        item.quantity > 0 &&
+        item.quantity <= 30 &&
+        Array.isArray(item.selections) &&
+        typeof item.note === "string"
+    )
+    .slice(0, 40);
+  history = history
+    .filter(item => item && typeof item.id === "string" && /^[a-f0-9]{64}$/.test(item.token))
+    .slice(0, 10);
+  async function request(url, options = {}) {
+    const cookie = document.cookie.split("; ").find(c => c.startsWith("csrf_token="));
+    const headers = {
+      "content-type": "application/json",
+      "x-csrf-token": cookie
+        ? decodeURIComponent(cookie.slice(11))
+        : document.querySelector("meta[name=csrf-token]")?.content || "",
+      ...options.headers
+    };
+    const response = await fetch("/share/food-order" + url, { credentials: "same-origin", ...options, headers });
+    const type = response.headers.get("content-type") || "";
+    const data = type.includes("application/json") ? await response.json() : null;
+    if (!response.ok || !data?.status) {
+      const error = new Error(data?.message || "Chưa thể xử lý. Vui lòng tải lại trang và thử lại.");
+      error.status = response.status;
+      throw error;
+    }
+    return data.data;
+  }
+  function open(title) {
+    $("[data-dialog-title]").textContent = title;
+    const body = $("[data-dialog-body]");
+    body.replaceChildren();
+    if (!$("[data-dialog]").open) $("[data-dialog]").showModal();
+    return body;
+  }
+  function notice(body, message) {
+    const old = body.querySelector(".error-message");
+    if (old) old.remove();
+    body.append(node("p", message, "error-message"));
+  }
+  $("[data-close]").addEventListener("click", () => $("[data-dialog]").close());
+  $("[data-dialog]").addEventListener("click", e => {
+    if (e.target === $("[data-dialog]")) {
+      const r = e.target.getBoundingClientRect();
+      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) e.target.close();
+    }
+  });
+  function product(item) {
+    return menu.products.find(p => p.id === item.productId);
+  }
+  function itemDetails(item) {
+    const p = product(item);
+    if (!p) return null;
+    let unitPrice = p.price;
+    const selected = [];
+    for (const s of item.selections) {
+      const g = p.groups.find(g => g.id === s.groupId),
+        o = g?.options.find(o => o.id === s.optionId);
+      if (!o) return null;
+      unitPrice += o.price;
+      selected.push(o.name);
+    }
+    for (const g of p.groups) {
+      const count = item.selections.filter(s => s.groupId === g.id).length;
+      if (count < g.min || count > g.max) return null;
+    }
+    return { p, unitPrice, selected, total: unitPrice * item.quantity };
+  }
+  cart = cart.filter(item => itemDetails(item));
+  function categories() {
+    for (const target of [$("[data-categories]"), $("[data-mobile-categories]")]) {
+      target.replaceChildren();
+      for (const c of [{ id: "all", name: "Tất cả" }, ...menu.categories]) {
+        const b = button(
+          c.name,
+          () => {
+            category = c.id;
+            categories();
+            renderProducts();
+          },
+          "category-btn" + (category === c.id ? " active" : "")
+        );
+        b.setAttribute("aria-pressed", String(category === c.id));
+        target.append(b);
+      }
+    }
+  }
+  function renderProducts() {
+    const normalize = text =>
+      text
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/đ/g, "d")
+        .toLowerCase();
+    const rows = menu.products.filter(
+      p =>
+        (category === "all" || p.categoryId === category) &&
+        normalize(p.name + " " + p.description).includes(normalize(query))
+    );
+    $("[data-category-title]").textContent =
+      category === "all" ? "Thực đơn" : menu.categories.find(c => c.id === category)?.name || "Thực đơn";
+    $("[data-result-count]").textContent = rows.length + " món";
+    $("[data-empty]").hidden = rows.length > 0;
+    $("[data-products]").replaceChildren(
+      ...rows.map(p => {
+        const card = node("article", "", "product-card"),
+          b = button("", () => detail(p), "product-open");
+        b.setAttribute("aria-label", "Chọn " + p.name);
+        b.disabled = !p.available;
+        const imageWrap = node("div", "", "product-image-wrap");
+        if (p.image) {
+          const img = node("img", "", "product-image");
+          img.src = p.image;
+          img.alt = p.name;
+          img.loading = "lazy";
+          imageWrap.append(img);
+        } else imageWrap.append(node("div", "T1618", "product-placeholder"));
+        if (!p.available || p.featured)
+          imageWrap.append(
+            node(
+              "span",
+              p.available ? "Món được yêu thích" : "Tạm hết",
+              "product-badge" + (!p.available ? " sold-out" : "")
+            )
+          );
+        const info = node("div", "", "product-info"),
+          price = node("div", "", "price-row");
+        price.append(node("strong", money(p.price)), node("span", p.available ? "+" : "—", "add-circle"));
+        info.append(node("h3", p.name), node("p", p.description), price);
+        b.append(imageWrap, info);
+        card.append(b);
+        return card;
+      })
+    );
+  }
+  function quantity(value, onChange, min = 0) {
+    const r = node("div", "", "quantity"),
+      label = node("span", String(value));
+    r.append(
+      button("−", () => {
+        if (value > min) {
+          value--;
+          onChange(value);
+          label.textContent = String(value);
+        }
+      }),
+      label,
+      button("+", () => {
+        if (value < 30) {
+          value++;
+          onChange(value);
+          label.textContent = String(value);
+        }
+      })
+    );
+    return r;
+  }
+  function renderCart(target) {
+    target.replaceChildren();
+    if (!cart.length) {
+      const empty = node("div", "", "empty-cart");
+      empty.append(node("span", "♧"), node("p", "Chọn vài món ngon để bắt đầu nhé."));
+      target.append(empty);
+    }
+    cart.forEach((item, index) => {
+      const d = itemDetails(item);
+      if (!d) return;
+      const line = node("div", "", "cart-line"),
+        bottom = node("div", "", "cart-line-bottom");
+      bottom.append(
+        quantity(item.quantity, value => {
+          if (value <= 0) cart.splice(index, 1);
+          else item.quantity = value;
+          saveCart();
+        }),
+        node("strong", money(d.total))
+      );
+      line.append(node("h3", d.p.name), node("p", [...d.selected, item.note].filter(Boolean).join(" · ")), bottom);
+      if (!d.p.available) line.append(node("p", "Món đang tạm hết", "error-message"));
+      target.append(line);
+    });
+  }
+  const subtotal = () => cart.reduce((sum, item) => sum + (itemDetails(item)?.total || 0), 0);
+  const count = () => cart.reduce((sum, item) => sum + item.quantity, 0);
+  function saveCart() {
+    pending = null;
+    store("food-order.cart", cart);
+    renderCart($("[data-cart]"));
+    const modalCart = $("[data-dialog-body] [data-dialog-cart]");
+    if (modalCart) renderCart(modalCart);
+    $("[data-subtotal]").textContent = money(subtotal());
+    $("[data-cart-count]").textContent = count() + " món";
+    $("[data-checkout]").disabled = !cart.length || !menu.restaurant.acceptOrders;
+    $("[data-mobile-cart]").hidden = !cart.length;
+    $("[data-mobile-count]").textContent = count() + " món";
+    $("[data-mobile-total]").textContent = money(subtotal());
+    const modalNext = $("[data-dialog-body] [data-cart-next]");
+    if (modalNext) {
+      modalNext.textContent = "Tiếp tục · " + money(subtotal());
+      modalNext.disabled = !cart.length || !menu.restaurant.acceptOrders;
+    }
+  }
+  function field(form, label, tag = "input", value = "") {
+    const l = node("label", label, "field"),
+      control = node(tag);
+    control.value = value;
+    l.append(control);
+    form.append(l);
+    return control;
+  }
+  function detail(p) {
+    const body = open(p.name),
+      form = node("form");
+    if (p.image) {
+      const img = node("img", "", "detail-image");
+      img.src = p.image;
+      img.alt = p.name;
+      form.append(img);
+    }
+    form.append(node("p", p.description, "detail-description"));
+    const groupInputs = [];
+    for (const g of p.groups) {
+      const group = node("fieldset", "", "option-group"),
+        legend = node("legend", g.name);
+      legend.append(node("small", g.min ? "Chọn " + g.min + "–" + g.max : "Tùy chọn · tối đa " + g.max));
+      group.append(legend);
+      const inputs = [];
+      for (const o of g.options) {
+        const l = node("label", "", "option-label"),
+          i = node("input");
+        i.type = g.max === 1 && g.min > 0 ? "radio" : "checkbox";
+        i.name = g.id;
+        i.value = o.id;
+        i.checked = g.min > 0 && inputs.length === 0;
+        inputs.push(i);
+        if (g.max === 1 && g.min === 0)
+          i.addEventListener("change", () => {
+            if (i.checked) for (const other of inputs) if (other !== i) other.checked = false;
+          });
+        l.append(i, node("span", o.name), node("span", o.price ? "+ " + money(o.price) : ""));
+        group.append(l);
+      }
+      form.append(group);
+      groupInputs.push({ g, inputs });
+    }
+    const note = field(form, "Ghi chú cho món (tùy chọn)", "textarea");
+    note.maxLength = 300;
+    let qty = 1;
+    const selections = () =>
+      groupInputs.flatMap(({ g, inputs }) =>
+        inputs.filter(i => i.checked).map(i => ({ groupId: g.id, optionId: i.value }))
+      );
+    const actions = node("div", "", "detail-actions"),
+      add = node("button", "", "primary");
+    add.type = "submit";
+    add.disabled = !menu.restaurant.acceptOrders;
+    const price = () => {
+      const d = itemDetails({ productId: p.id, selections: selections(), quantity: qty });
+      add.textContent = "Thêm · " + money(d?.total || p.price * qty);
+    };
+    actions.append(
+      quantity(
+        1,
+        value => {
+          qty = value;
+          price();
+        },
+        1
+      ),
+      add
+    );
+    form.addEventListener("change", price);
+    form.append(actions);
+    price();
+    form.addEventListener("submit", e => {
+      e.preventDefault();
+      const item = { productId: p.id, selections: selections(), quantity: qty, note: note.value.trim() };
+      if (!itemDetails(item)) return notice(body, "Vui lòng chọn đủ size/topping.");
+      if (cart.length >= 40 || count() + qty > 100) return notice(body, "Mỗi đơn tối đa 40 dòng và 100 món.");
+      cart.push(item);
+      saveCart();
+      $("[data-dialog]").close();
+    });
+    body.append(form);
+  }
+  function cartDialog() {
+    const body = open("Giỏ món của bạn"),
+      list = node("div");
+    list.dataset.dialogCart = "";
+    renderCart(list);
+    const next = button("Tiếp tục · " + money(subtotal()), checkout, "primary full");
+    next.dataset.cartNext = "";
+    next.disabled = !cart.length || !menu.restaurant.acceptOrders;
+    body.append(list, next, node("p", "Không cần đăng nhập · Thanh toán khi nhận món", "cart-hint"));
+  }
+  function token() {
+    const bytes = crypto.getRandomValues(new Uint8Array(32));
+    return Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+  }
+  function checkout() {
+    if (!cart.length || !menu.restaurant.acceptOrders) return;
+    const body = open("Thông tin nhận món"),
+      form = node("form"),
+      mode = field(form, "Hình thức nhận món", "select");
+    for (const value of menu.restaurant.modes) {
+      const o = node("option", modes[value]);
+      o.value = value;
+      mode.append(o);
+    }
+    const tableQuery = new URLSearchParams(location.search).get("table");
+    mode.value = tableQuery && menu.restaurant.modes.includes("dine_in") ? "dine_in" : menu.restaurant.modes[0];
+    const name = field(form, "Tên của bạn *"),
+      phone = field(form, "Số điện thoại", "input"),
+      table = field(form, "Số bàn *", "input", tableQuery?.slice(0, 40) || ""),
+      address = field(form, "Địa chỉ giao hàng *"),
+      note = field(form, "Ghi chú cho đơn", "textarea");
+    name.required = true;
+    name.maxLength = 80;
+    name.autocomplete = "name";
+    phone.type = "tel";
+    phone.maxLength = 25;
+    phone.autocomplete = "tel";
+    table.maxLength = 40;
+    address.maxLength = 300;
+    address.autocomplete = "street-address";
+    note.maxLength = 500;
+    const total = node("div", "", "cart-total"),
+      submit = node("button", "Gửi đơn đặt món", "primary full");
+    submit.type = "submit";
+    form.append(total, submit, node("p", "Thanh toán khi nhận món. Đơn cần được quán xác nhận.", "summary-note"));
+    const update = () => {
+      phone.required = mode.value !== "dine_in";
+      table.required = mode.value === "dine_in";
+      table.parentElement.hidden = mode.value !== "dine_in";
+      address.required = mode.value === "delivery";
+      address.parentElement.hidden = mode.value !== "delivery";
+      total.replaceChildren(
+        node("span", "Tổng dự kiến"),
+        node("strong", money(subtotal() + (mode.value === "delivery" ? menu.restaurant.deliveryFee : 0)))
+      );
+    };
+    mode.addEventListener("change", update);
+    update();
+    form.addEventListener("submit", async e => {
+      e.preventDefault();
+      submit.disabled = true;
+      submit.textContent = "Đang gửi đơn…";
+      const payload = {
+        menuRevision: menu.revision,
+        customer: {
+          name: name.value,
+          phone: phone.value,
+          mode: mode.value,
+          table: table.value,
+          address: address.value,
+          note: note.value
+        },
+        items: cart
+      };
+      const fingerprint = JSON.stringify(payload);
+      if (!pending || pending.fingerprint !== fingerprint) pending = { fingerprint, token: token() };
+      try {
+        const order = await request("/orders", {
+          method: "POST",
+          body: JSON.stringify({ ...payload, token: pending.token })
+        });
+        const entry = { id: order.id, token: pending.token, code: order.code };
+        history = [entry, ...history.filter(i => i.id !== entry.id)].slice(0, 10);
+        store("food-order.receipts", history);
+        cart = [];
+        saveCart();
+        receipt(order, entry);
+      } catch (error) {
+        notice(body, error.message);
+        if (error.status === 409) body.append(button("Tải lại menu", () => location.reload(), "quiet"));
+      } finally {
+        submit.disabled = false;
+        submit.textContent = "Gửi đơn đặt món";
+      }
+    });
+    body.append(form);
+  }
+  function receipt(order, entry) {
+    const body = open("Đơn của bạn"),
+      code = node("p", order.code, "receipt-code");
+    body.append(
+      node("p", "Cảm ơn bạn đã đặt món!", "summary-note"),
+      code,
+      node("span", labels[order.status] || order.status, "receipt-status"),
+      node(
+        "p",
+        modes[order.customer.mode] + (order.customer.table ? " · Bàn " + order.customer.table : ""),
+        "summary-note"
+      )
+    );
+    for (const item of order.items) {
+      const line = node("div", "", "receipt-line");
+      line.append(node("span", item.quantity + " × " + item.name), node("strong", money(item.total)));
+      body.append(line);
+    }
+    if (order.deliveryFee) {
+      const fee = node("div", "", "receipt-line");
+      fee.append(node("span", "Phí giao hàng"), node("strong", money(order.deliveryFee)));
+      body.append(fee);
+    }
+    const total = node("div", "", "cart-total");
+    total.append(node("span", "Tổng thanh toán"), node("strong", money(order.total)));
+    body.append(
+      total,
+      node("p", "Thanh toán khi nhận món. Vui lòng liên hệ quán nếu cần thay đổi đơn.", "summary-note")
+    );
+    body.append(
+      button(
+        "Cập nhật trạng thái",
+        async () => {
+          try {
+            receipt(await request("/orders/" + entry.id, { headers: { "x-order-token": entry.token } }), entry);
+          } catch (error) {
+            notice(body, error.message);
+          }
+        },
+        "primary full"
+      )
+    );
+  }
+  $("[data-my-order]").addEventListener("click", () => {
+    const body = open("Đơn của tôi");
+    if (!history.length) body.append(node("p", "Bạn chưa có đơn trên trình duyệt này.", "summary-note"));
+    for (const entry of history)
+      body.append(
+        button(
+          entry.code || "Xem đơn",
+          async () => {
+            try {
+              receipt(await request("/orders/" + entry.id, { headers: { "x-order-token": entry.token } }), entry);
+            } catch (error) {
+              notice(body, error.message);
+            }
+          },
+          "order-history-btn"
+        )
+      );
+  });
+  $("[data-about]").addEventListener("click", () => {
+    const body = open(menu.restaurant.name),
+      r = menu.restaurant;
+    body.append(node("p", r.description, "about-copy"));
+    for (const text of [r.address, r.hours]) if (text) body.append(node("p", text));
+    if (r.phone) {
+      const a = node("a", "☎ " + r.phone, "primary");
+      a.href = "tel:" + r.phone.replace(/[^+0-9]/g, "");
+      body.append(a);
+    }
+  });
+  $("[data-search]").addEventListener("input", e => {
+    query = e.target.value;
+    renderProducts();
+  });
+  $("[data-mobile-cart]").addEventListener("click", cartDialog);
+  $("[data-checkout]").addEventListener("click", checkout);
+  categories();
+  renderProducts();
+  saveCart();
+})();

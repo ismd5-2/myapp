@@ -158,6 +158,7 @@ async function install({ archive, digest, trusted }, actor, { migration = false 
         );
         doc.history = migration ? [] : [...doc.history, previous].slice(-5);
         doc.manifest = parsed.manifest;
+        if (!doc.manifest.native?.homepage) doc.homepage = false;
         doc.digest = parsed.digest;
         doc.settings = pkg.settings(parsed.manifest, inherited);
         doc.lastBackup = lastBackup;
@@ -233,6 +234,7 @@ async function rollback(addonId) {
       }
       doc.history = doc.history.slice(0, -1);
       doc.manifest = previous.manifest;
+      if (!doc.manifest.native?.homepage) doc.homepage = false;
       doc.digest = previous.digest;
       doc.settings = previous.settings;
       doc.lastBackup = lastBackup;
@@ -325,6 +327,20 @@ async function presentation(addonId, input) {
     return doc;
   });
 }
+async function homepage(addonId, value) {
+  if (typeof value !== "boolean") throw new AppError(400, "errors.validation");
+  return withLease("@addon-registry", () =>
+    withLock(addonId, async () => {
+      const doc = await get(addonId);
+      if (value && (!doc.enabled || !doc.manifest.native?.homepage))
+        throw new AppError(409, "addons.homepage_unavailable");
+      if (value) await Addon.updateMany({ _id: { $ne: addonId }, homepage: true }, { $set: { homepage: false } });
+      doc.homepage = value;
+      await doc.save();
+      return doc;
+    })
+  );
+}
 function display(doc) {
   return {
     id: doc._id,
@@ -391,6 +407,7 @@ module.exports = {
   allowed,
   downloadBackup,
   presentation,
+  homepage,
   display,
   pageData,
   migrateLegacy

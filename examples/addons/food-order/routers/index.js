@@ -1,0 +1,74 @@
+/** Public checkout keeps CSRF and rate limits; menu edits and order lists require staff. */
+module.exports = ({ host, service }) => {
+  const { express, middleware, services } = host;
+  const api = express.Router(),
+    publicPages = express.Router();
+  const json = handler => async (req, res, next) => {
+    try {
+      return res.apiSuccess(await handler(req));
+    } catch (error) {
+      if (error.statusCode && error.statusCode < 500) return res.apiError(error.statusCode, error.i18nKey);
+      next(error);
+    }
+  };
+  api.use((req, res, next) =>
+    ["admin", "moderator"].includes(req.user?.role) ? next() : next(new services.AppError(403, "errors.forbidden"))
+  );
+  api.get(
+    "/context",
+    json(req => ({ canEditMenu: req.user.role === "admin" }))
+  );
+  api.get(
+    "/menu",
+    json(() => service.menu())
+  );
+  api.put(
+    "/menu",
+    (req, res, next) => (req.user.role === "admin" ? next() : next(new services.AppError(403, "errors.forbidden"))),
+    json(req => service.saveMenu(req.body))
+  );
+  api.get(
+    "/orders",
+    json(req => service.orders(req.query))
+  );
+  api.post(
+    "/orders/:id/status",
+    json(req => service.status(req.params.id, req.body, req.user))
+  );
+  publicPages.get(
+    "/",
+    host.view.document("views/menu.ejs", "Menu & Đặt món", async () => ({
+      menu: await service.menu(),
+      presentation: services.manager.display(await services.manager.get(host.id))
+    }))
+  );
+  publicPages.get(
+    "/menu",
+    json(() => service.menu())
+  );
+  publicPages.post(
+    "/orders",
+    middleware.rateLimit({ windowMs: 300000, max: 12, scope: "food-order-checkout" }),
+    (req, res, next) => {
+      if (!req.body || Buffer.byteLength(JSON.stringify(req.body)) > 65536)
+        return res.apiError(413, "Đơn hàng quá lớn.");
+      next();
+    },
+    json(req => service.checkout(req.body))
+  );
+  publicPages.get(
+    "/orders/:id",
+    middleware.rateLimit({ windowMs: 60000, max: 60, scope: "food-order-tracking" }),
+    json(req => service.getOrder(req.params.id, req.get("x-order-token")))
+  );
+  publicPages.use((error, req, res, next) => {
+    if (
+      (req.path === "/menu" || req.path === "/orders" || req.path.startsWith("/orders/")) &&
+      error.statusCode &&
+      error.statusCode < 500
+    )
+      return res.apiError(error.statusCode, error.i18nKey);
+    next(error);
+  });
+  return { api, publicPages };
+};

@@ -53,7 +53,12 @@ function nativeDefinition(input, id) {
     prefixes.add(prefix);
     return { prefix, export: route.export, public: route.public };
   });
-  return { entry: input.entry, routes };
+  if (
+    input.homepage !== undefined &&
+    (!key(input.homepage) || !routes.some(route => route.public && route.export === input.homepage))
+  )
+    throw fail();
+  return { entry: input.entry, routes, ...(input.homepage ? { homepage: input.homepage } : {}) };
 }
 function displayDefinition(input) {
   if (input === undefined) return undefined;

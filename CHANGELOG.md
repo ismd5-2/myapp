@@ -8,6 +8,14 @@
 
 # Changelog
 
+## 1.4.0 — Restaurant menu & guest orders — 2026-09-30
+
+- Add the standalone `food-order` addon for Tần 1618 (0941281618), with a photo menu, categories/search, size/topping choices, cart and anonymous table/takeaway/delivery orders.
+- Use large, two-column dish photos on phones, with approximately four dishes per screen; provide Admin menu/image editing and Moderator order processing.
+- Recalculate every order price on the server, hash private receipt/idempotency keys, preserve CSRF/rate limits and prevent duplicate checkout retries.
+- Let Admin explicitly select one enabled addon as the shared homepage for guests and all accounts. Disabling/uninstalling restores core home; per-user addon preferences do not affect this setting.
+- Include illustrative menu/photos with ordering paused until Admin reviews actual prices, address, hours and delivery settings; retain menu/orders across uninstall by default.
+
 ## 1.3.0 — Addon isolation — 2026-09-30
 
 - Package addon models, routers, middleware, schedulers and browser/public views in installable ZIPs; core loads only enabled installed packages.

@@ -18,7 +18,7 @@ test("cold core startup does not import addon implementation files or register t
     )
   );
   assert.deepEqual(result.files, []);
-  for (const name of ["AddonQrCode", "AddonQrScan", "AddonQrFile", "ManagedFile", "InternetMonitor"])
+  for (const name of ["AddonQrCode", "AddonQrScan", "AddonQrFile", "ManagedFile", "InternetMonitor", "Menu", "Order"])
     assert.ok(!result.models.some(value => value === name || value.endsWith(":" + name)), name);
 });
 test("official addon ZIPs include their native code and declared browser assets", async () => {
@@ -39,6 +39,8 @@ test("native declarations cannot mount core URLs, use traversing paths or publis
     { native: { ...definition.native, routes: [{ prefix: "/api/admin", export: "api", public: false }] } },
     { native: { ...definition.native, routes: [{ prefix: "/api/addons/other-addon", export: "api", public: false }] } },
     { native: { ...definition.native, routes: [{ prefix: "/share/qr/", export: "api", public: true }] } },
+    { native: { ...definition.native, homepage: "api" } },
+    { native: { ...definition.native, homepage: "undeclared" } },
     { display: { assets: ["../secret.js"] } },
     { display: { assets: [], publicAssets: ["host.js"] } },
     { display: { template: "../../page.ejs" } }
