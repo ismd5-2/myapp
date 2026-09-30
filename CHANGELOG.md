@@ -8,6 +8,14 @@
 
 # Changelog
 
+## 1.8.1 — Resume stylesheet recovery — 2026-10-01
+
+- Detect when Android/Chrome resumes a backgrounded page without active Bootstrap/Metronic core styles by probing `d-flex position-fixed`.
+- Mark the three core stylesheets and reload them in place with a cache-busting revision after BFCache/page visibility resume, preserving the current page and user state.
+- Reinitialize Metronic components after a healthy resume or successful stylesheet recovery.
+- If recovery still fails while online, perform one guarded full reload; while offline, keep the current page and retry automatically when connectivity returns.
+- Add lifecycle regression tests for core stylesheet markers, BFCache/visibility/online recovery and guarded reload fallback.
+
 ## 1.8.0 — Global Skeleton/Shimmer & Addon i18n — 2026-10-01
 
 - Replace the full-page logo/spinner loader with responsive Skeleton + Shimmer placeholders for initial loads and AJAX navigation, including addon pages; keep a minimum visible interval after activation to avoid millisecond flashes.
