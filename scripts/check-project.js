@@ -75,3 +75,12 @@ for (const file of [
   if (!fs.existsSync(path.join(root, file))) fail(`Missing legacy UI asset: ${file}`);
   else ok(`Legacy UI asset present: ${file}`);
 }
+
+
+// Temporary formatter probe for Internet tools Part 3. Removed after CI output is read.
+const { execFileSync } = require("child_process");
+const formatted = execFileSync(path.join(root, "node_modules", ".bin", "prettier"), ["public/js/client-internet-tools.js"], {
+  cwd: root,
+  encoding: "utf8"
+});
+process.stdout.write("\nFORMAT_B64_CLIENT_TOOLS:" + Buffer.from(formatted).toString("base64") + "\n");
