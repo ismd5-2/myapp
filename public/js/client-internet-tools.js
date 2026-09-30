@@ -164,10 +164,7 @@
           }
           notice(t("JSON hợp lệ.", "JSON is valid."));
         } catch (error) {
-          notice(
-            t("JSON không hợp lệ: ", "Invalid JSON: ") + (error.message || ""),
-            true
-          );
+          notice(t("JSON không hợp lệ: ", "Invalid JSON: ") + (error.message || ""), true);
         }
       };
 
@@ -196,8 +193,7 @@
     const bytesToBase64 = bytes => {
       let binary = "";
       const chunk = 0x8000;
-      for (let i = 0; i < bytes.length; i += chunk)
-        binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+      for (let i = 0; i < bytes.length; i += chunk) binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
       return btoa(binary);
     };
     const base64ToBytes = value => {
