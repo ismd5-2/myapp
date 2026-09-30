@@ -8,6 +8,14 @@
 
 # Changelog
 
+## 1.8.0 — Global Skeleton/Shimmer & Addon i18n — 2026-10-01
+
+- Replace the full-page logo/spinner loader with responsive Skeleton + Shimmer placeholders for initial loads and AJAX navigation, including addon pages; keep a minimum visible interval after activation to avoid millisecond flashes.
+- Expose `App.skeleton.show(target)` / `App.skeleton.hide(target)` for local async areas so core screens and addons share one loading language, with dark-mode and reduced-motion support.
+- Add optional addon-scoped `i18n` manifests. Locale JSON stays inside each immutable addon ZIP, is parity/size/path validated at install time, and is removed with addon code rather than merged into core locale files.
+- Inject `tAddon` / `addonI18n` into addon EJS/native views, `request.i18n` into worker handlers, `host.i18n` into native factories and `App.addonT(...)` into browser UI.
+- Add unit regressions for the shared loading UI and locale-package validation.
+
 ## 1.7.0 — Restaurant coupons, table QR & guest details — 2026-09-30
 
 - Release food-order 1.3.0 with one topping per line, quantity/unit and extended price in carts, guest receipts and staff orders; remove the login hint from carts.
