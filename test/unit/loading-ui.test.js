@@ -1,0 +1,26 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const root = path.resolve(__dirname, "../..");
+const read = file => fs.readFileSync(path.join(root, file), "utf8");
+
+test("global page loader uses skeleton shimmer instead of a spinner", () => {
+  const layout = read("views/themes/default/container.ejs");
+  const css = read("public/css/custom.css");
+  assert.match(layout, /page-loader show/);
+  assert.match(layout, /app-skeleton-grid/);
+  assert.doesNotMatch(layout, /spinner-border/);
+  assert.match(css, /@keyframes app-skeleton-shimmer/);
+  assert.match(css, /prefers-reduced-motion/);
+});
+
+test("shared client exposes local skeleton and addon translation helpers", () => {
+  const scripts = read("public/js/scripts.js");
+  const addonPage = read("views/themes/default/addons/page.ejs");
+  assert.match(scripts, /skeleton: \{ show: showSkeleton, hide: hideSkeleton \}/);
+  assert.match(scripts, /function addonT\(/);
+  assert.match(scripts, /180 - \(performance\.now\(\) - pageLoaderShownAt\)/);
+  assert.match(addonPage, /data-addon-i18n-json/);
+});
