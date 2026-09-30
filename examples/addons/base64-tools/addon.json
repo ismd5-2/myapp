@@ -1,0 +1,13 @@
+{
+  "apiVersion": 1,
+  "id": "base64-tools",
+  "name": "Base64 Tools",
+  "version": "1.0.0",
+  "core": ">=1.2.3 <2.0.0",
+  "description": "Text/File ↔ Base64 xử lý cục bộ trên trình duyệt, hỗ trợ tải kết quả.",
+  "entry": "server.js",
+  "ui": "ui.js",
+  "access": "user",
+  "permissions": [],
+  "settings": []
+}
