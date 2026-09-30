@@ -15,7 +15,11 @@ const EXAMPLES = new Set([
   "http-status",
   "http-headers",
   "uptime-monitor",
-  "port-checker"
+  "port-checker",
+  "redirect-tester",
+  "url-codec",
+  "json-tools",
+  "base64-tools"
 ]);
 
 const directory = id => path.join(__dirname, "../../examples/addons", id);

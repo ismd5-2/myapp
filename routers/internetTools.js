@@ -16,7 +16,8 @@ const TOOL_ADDONS = new Set([
   "http-status",
   "http-headers",
   "uptime-monitor",
-  "port-checker"
+  "port-checker",
+  "redirect-tester"
 ]);
 
 router.use((req, res, next) => {
@@ -73,7 +74,19 @@ router.post("/:tool", async (req, res) => {
       delete result.body;
       return result;
     },
-    "port-checker": () => tools.portCheck(body.host, body.ports)
+    "port-checker": () => tools.portCheck(body.host, body.ports),
+    "redirect-tester": async () => {
+      const result = await tools.httpInspect(body.url, { maxRedirects: 10, maxBytes: 2048 });
+      return {
+        requestedUrl: result.requestedUrl,
+        finalUrl: result.finalUrl,
+        statusCode: result.statusCode,
+        statusMessage: result.statusMessage,
+        redirects: result.redirects,
+        resolvedAddress: result.resolvedAddress,
+        totalDurationMs: result.totalDurationMs
+      };
+    }
   };
 
   if (!handlers[id]) throw new AppError(400, "internet_tools.invalid_input");

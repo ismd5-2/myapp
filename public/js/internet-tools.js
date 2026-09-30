@@ -94,6 +94,15 @@
         }
       ],
       submit: ["Kiểm tra cổng", "Check ports"]
+    },
+    "redirect-tester": {
+      title: ["URL Redirect Tester", "URL Redirect Tester"],
+      description: [
+        "Theo dõi tối đa 10 bước chuyển hướng và hiển thị URL cuối cùng.",
+        "Follow up to 10 redirect hops and show the final URL."
+      ],
+      fields: [{ key: "url", label: ["URL", "URL"], type: "url", placeholder: "https://example.com" }],
+      submit: ["Kiểm tra chuyển hướng", "Test redirects"]
     }
   };
 
@@ -435,6 +444,34 @@
       results.append(wrap);
     }
 
+    function renderRedirects(data) {
+      const summary = node("div", "", "mb-4");
+      summary.append(
+        keyValue(text("URL yêu cầu", "Requested URL"), data.requestedUrl),
+        keyValue(text("URL cuối", "Final URL"), data.finalUrl),
+        keyValue("HTTP", data.statusCode + " " + (data.statusMessage || "")),
+        keyValue(text("IP đích", "Destination IP"), data.resolvedAddress),
+        keyValue(text("Tổng thời gian", "Total time"), data.totalDurationMs + " ms")
+      );
+      results.append(panel(text("Tóm tắt", "Summary"), summary));
+
+      const chain = node("div", "", "mt-4");
+      const hops = data.redirects || [];
+      if (!hops.length) {
+        chain.append(node("div", text("URL không chuyển hướng.", "The URL did not redirect."), "text-muted"));
+      } else {
+        hops.forEach((item, index) => {
+          const row = node("div", "", "border rounded p-3 mb-2");
+          row.append(
+            node("div", "#" + (index + 1) + " · HTTP " + item.statusCode, "fw-semibold mb-1"),
+            node("div", item.from + " → " + item.to, "font-monospace fs-7 text-break")
+          );
+          chain.append(row);
+        });
+      }
+      results.append(panel(text("Chuỗi chuyển hướng", "Redirect chain"), chain));
+    }
+
     function render(data) {
       results.replaceChildren();
       results.classList.remove("d-none");
@@ -444,7 +481,8 @@
       else if (tool === "ping-tcp") renderTcp(data);
       else if (tool === "http-status") renderHttpStatus(data);
       else if (tool === "http-headers") renderHeaders(data);
-      else renderPorts(data);
+      else if (tool === "port-checker") renderPorts(data);
+      else renderRedirects(data);
     }
 
     form.addEventListener("submit", async event => {

@@ -1,0 +1,13 @@
+{
+  "apiVersion": 1,
+  "id": "json-tools",
+  "name": "JSON Tools",
+  "version": "1.0.0",
+  "core": ">=1.2.3 <2.0.0",
+  "description": "Validate, format, minify, sắp xếp key, sao chép và tải JSON ngay trên trình duyệt.",
+  "entry": "server.js",
+  "ui": "ui.js",
+  "access": "user",
+  "permissions": [],
+  "settings": []
+}

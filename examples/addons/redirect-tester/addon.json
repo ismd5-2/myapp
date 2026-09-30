@@ -1,0 +1,13 @@
+{
+  "apiVersion": 1,
+  "id": "redirect-tester",
+  "name": "URL Redirect Tester",
+  "version": "1.0.0",
+  "core": ">=1.2.3 <2.0.0",
+  "description": "Theo dõi chuỗi chuyển hướng HTTP, status từng bước và URL cuối cùng.",
+  "entry": "server.js",
+  "ui": "ui.js",
+  "access": "user",
+  "permissions": [],
+  "settings": []
+}
