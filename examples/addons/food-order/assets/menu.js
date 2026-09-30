@@ -54,6 +54,13 @@
         item.quantity > 0 &&
         item.quantity <= 30 &&
         Array.isArray(item.selections) &&
+        item.selections.every(
+          s =>
+            s &&
+            typeof s.groupId === "string" &&
+            typeof s.optionId === "string" &&
+            (s.quantity === undefined || (Number.isInteger(s.quantity) && s.quantity > 0 && s.quantity <= 30))
+        ) &&
         typeof item.note === "string"
     )
     .slice(0, 40);
@@ -109,14 +116,22 @@
     for (const s of item.selections) {
       const g = p.groups.find(g => g.id === s.groupId),
         o = g?.options.find(o => o.id === s.optionId);
-      if (!o) return null;
-      unitPrice += o.price;
-      selected.push(o.name);
+      const quantity = s.quantity ?? 1;
+      if (
+        !o ||
+        !Number.isInteger(quantity) ||
+        quantity < 1 ||
+        quantity > (g.quantityEnabled ? (o.maxQuantity ?? 30) : 1)
+      )
+        return null;
+      unitPrice += o.price * quantity;
+      selected.push(o.name + " ×" + quantity + "/phần");
     }
     for (const g of p.groups) {
-      const count = item.selections.filter(s => s.groupId === g.id).length;
+      const count = item.selections.filter(s => s.groupId === g.id).reduce((sum, s) => sum + (s.quantity ?? 1), 0);
       if (count < g.min || count > g.max) return null;
     }
+    if (new Set(item.selections.map(s => s.groupId + ":" + s.optionId)).size !== item.selections.length) return null;
     return { p, unitPrice, selected, total: unitPrice * item.quantity };
   }
   cart = cart.filter(item => itemDetails(item));
@@ -186,26 +201,26 @@
       })
     );
   }
-  function quantity(value, onChange, min = 0) {
+  function quantity(value, onChange, min = 0, max = 30, name = "món") {
     const r = node("div", "", "quantity"),
       label = node("span", String(value));
-    r.append(
-      button("−", () => {
-        if (value > min) {
-          value--;
-          onChange(value);
-          label.textContent = String(value);
-        }
-      }),
-      label,
-      button("+", () => {
-        if (value < 30) {
-          value++;
-          onChange(value);
-          label.textContent = String(value);
-        }
-      })
-    );
+    label.setAttribute("aria-live", "polite");
+    const minus = button("−", () => change(-1)),
+      plus = button("+", () => change(1));
+    minus.setAttribute("aria-label", "Giảm " + name);
+    plus.setAttribute("aria-label", "Tăng " + name);
+    function update() {
+      minus.disabled = value <= min;
+      plus.disabled = value >= max;
+      label.textContent = String(value);
+    }
+    function change(delta) {
+      value = Math.max(min, Math.min(max, value + delta));
+      update();
+      onChange(value);
+    }
+    r.append(minus, label, plus);
+    update();
     return r;
   }
   function renderCart(target) {
@@ -275,10 +290,38 @@
     for (const g of p.groups) {
       const group = node("fieldset", "", "option-group"),
         legend = node("legend", g.name);
-      legend.append(node("small", g.min ? "Chọn " + g.min + "–" + g.max : "Tùy chọn · tối đa " + g.max));
+      legend.append(
+        node(
+          "small",
+          (g.min ? "Chọn " + g.min + "–" + g.max : "Tùy chọn · tối đa " + g.max) +
+            (g.quantityEnabled ? " topping/phần" : " lựa chọn")
+        )
+      );
       group.append(legend);
       const inputs = [];
       for (const o of g.options) {
+        if (g.quantityEnabled) {
+          const row = node("div", "", "topping-row"),
+            caption = node("div");
+          const selection = { value: o.id, quantity: 0 };
+          inputs.push(selection);
+          caption.append(node("strong", o.name), node("small", money(o.price) + "/topping"));
+          row.append(
+            caption,
+            quantity(
+              0,
+              value => {
+                selection.quantity = value;
+                price();
+              },
+              0,
+              Math.min(o.maxQuantity ?? 30, g.max),
+              o.name
+            )
+          );
+          group.append(row);
+          continue;
+        }
         const l = node("label", "", "option-label"),
           i = node("input");
         i.type = g.max === 1 && g.min > 0 ? "radio" : "checkbox";
@@ -301,7 +344,9 @@
     let qty = 1;
     const selections = () =>
       groupInputs.flatMap(({ g, inputs }) =>
-        inputs.filter(i => i.checked).map(i => ({ groupId: g.id, optionId: i.value }))
+        inputs
+          .filter(i => (g.quantityEnabled ? i.quantity > 0 : i.checked))
+          .map(i => ({ groupId: g.id, optionId: i.value, quantity: g.quantityEnabled ? i.quantity : 1 }))
       );
     const actions = node("div", "", "detail-actions"),
       add = node("button", "", "primary");
@@ -309,8 +354,16 @@
     add.disabled = !menu.restaurant.acceptOrders;
     const price = () => {
       const d = itemDetails({ productId: p.id, selections: selections(), quantity: qty });
-      add.textContent = "Thêm · " + money(d?.total || p.price * qty);
+      const sum = selections().reduce(
+        (sum, s) =>
+          sum + p.groups.find(g => g.id === s.groupId).options.find(o => o.id === s.optionId).price * s.quantity,
+        p.price
+      );
+      add.textContent = "Thêm · " + money(sum * qty);
+      add.disabled = !menu.restaurant.acceptOrders || !d;
+      requirements.hidden = Boolean(d);
     };
+    const requirements = node("p", "Chọn đủ size và kiểm tra tổng số topping theo giới hạn mỗi nhóm.", "summary-note");
     actions.append(
       quantity(
         1,
@@ -323,7 +376,7 @@
       add
     );
     form.addEventListener("change", price);
-    form.append(actions);
+    form.append(requirements, actions);
     price();
     form.addEventListener("submit", e => {
       e.preventDefault();
@@ -450,6 +503,17 @@
       const line = node("div", "", "receipt-line");
       line.append(node("span", item.quantity + " × " + item.name), node("strong", money(item.total)));
       body.append(line);
+      if (item.selections.length)
+        body.append(
+          node(
+            "p",
+            item.selections
+              .map(s => `${s.name} ×${s.quantity ?? 1}/phần · ${money(s.price * (s.quantity ?? 1))}/phần`)
+              .join(" · "),
+            "summary-note"
+          )
+        );
+      if (item.note) body.append(node("p", item.note, "summary-note"));
     }
     if (order.deliveryFee) {
       const fee = node("div", "", "receipt-line");

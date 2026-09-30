@@ -12,9 +12,11 @@ const schema = new mongoose.Schema(
     message: { type: String, default: "", maxlength: 2000 },
     params: { type: mongoose.Schema.Types.Mixed, default: {} },
     data: { type: mongoose.Schema.Types.Mixed, default: {} },
+    dedupeKey: { type: String, maxlength: 200 },
     readAt: { type: Date, default: null, index: true }
   },
   { timestamps: true, versionKey: false }
 );
 schema.index({ user: 1, createdAt: -1 });
+schema.index({ user: 1, dedupeKey: 1 }, { unique: true, partialFilterExpression: { dedupeKey: { $type: "string" } } });
 module.exports = mongoose.model("Notification", schema);

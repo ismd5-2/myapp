@@ -2,9 +2,9 @@
   "apiVersion": 1,
   "id": "food-order",
   "name": "Menu & Đặt món",
-  "version": "1.0.0",
-  "core": ">=1.4.0 <2.0.0",
-  "description": "Giới thiệu món, chọn size/topping, đặt hàng không cần đăng nhập và quản lý đơn. Admin có thể cấp quyền làm trang chủ chung.",
+  "version": "1.1.0",
+  "core": ">=1.5.0 <2.0.0",
+  "description": "Menu ảnh lớn, topping có số lượng, đặt hàng không cần đăng nhập và thông báo đơn mới cho người đăng món. Admin có thể cấp quyền làm trang chủ chung.",
   "entry": "server.js",
   "ui": "ui.js",
   "access": "moderator",
@@ -14,8 +14,16 @@
     "entry": "host.js",
     "homepage": "publicPages",
     "routes": [
-      { "prefix": "/api/addons/food-order", "export": "api", "public": false },
-      { "prefix": "/share/food-order", "export": "publicPages", "public": true }
+      {
+        "prefix": "/api/addons/food-order",
+        "export": "api",
+        "public": false
+      },
+      {
+        "prefix": "/share/food-order",
+        "export": "publicPages",
+        "public": true
+      }
     ]
   },
   "display": {

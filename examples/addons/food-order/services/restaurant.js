@@ -15,6 +15,20 @@ const hash = value => crypto.createHash("sha256").update(value).digest("hex");
 
 module.exports = ({ host, Menu, Order }) => {
   const { AppError } = host.services;
+  let fallbackOwner = "",
+    timer,
+    pumping,
+    stopped = true;
+  const eligible = {
+    role: { $in: ["admin", "moderator"] },
+    active: true,
+    status: "active",
+    "permissions.login": { $ne: false }
+  };
+  async function recipients() {
+    const users = await host.models.User.find(eligible).select("name username").sort({ name: 1 }).lean();
+    return users.map(user => ({ id: String(user._id), name: user.name, username: user.username || "" }));
+  }
   const fail = (message, status = 400) => {
     throw new AppError(status, message);
   };
@@ -83,17 +97,20 @@ module.exports = ({ host, Menu, Order }) => {
       record(p);
       const groups = list(p.groups || [], 6).map(g => {
         record(g);
+        const quantityEnabled = g.quantityEnabled === undefined ? false : bool(g.quantityEnabled);
         const options = list(g.options, 12).map(o => ({
           id: id(record(o).id),
           name: text(o.name, 80, true),
-          price: number(o.price)
+          price: number(o.price),
+          maxQuantity: quantityEnabled ? number(o.maxQuantity ?? 30, 30) : 1
         }));
         unique(options.map(o => o.id));
-        const min = number(g.min, 12),
-          max = number(g.max, 12);
-        if (!options.length || max < 1 || max < min || max > options.length)
+        const min = number(g.min, quantityEnabled ? 100 : 12),
+          max = number(g.max, quantityEnabled ? 100 : 12);
+        const capacity = options.reduce((sum, o) => sum + o.maxQuantity, 0);
+        if (!options.length || options.some(o => !o.maxQuantity) || max < 1 || max < min || max > capacity)
           fail("Giới hạn lựa chọn size/topping không hợp lệ.");
-        return { id: id(g.id), name: text(g.name, 80, true), min, max, options };
+        return { id: id(g.id), name: text(g.name, 80, true), min, max, quantityEnabled, options };
       });
       unique(groups.map(g => g.id));
       const categoryId = id(p.categoryId);
@@ -117,24 +134,60 @@ module.exports = ({ host, Menu, Order }) => {
     return result;
   }
   async function initialize() {
+    fallbackOwner = String((await host.services.manager.get(host.id)).installedBy || "");
     const seed = cleanMenu(JSON.parse(await fs.readFile(path.join(host.directory, "seed.json"), "utf8")));
+    seed.products = seed.products.map(p => ({ ...p, postedBy: fallbackOwner, notifyUserId: fallbackOwner }));
     await Menu.updateOne({ _id: "main" }, { $setOnInsert: { ...seed, revision: 1 } }, { upsert: true });
+    stopped = false;
+    timer = setInterval(() => flushNotices().catch(logNoticeError), 30000);
+    timer.unref();
+    void flushNotices();
   }
-  async function menu() {
+  async function stop() {
+    stopped = true;
+    clearInterval(timer);
+    if (pumping) await pumping;
+  }
+  async function menu(privateView = false) {
     const doc = await Menu.findById("main").lean();
     if (!doc) fail("Menu chưa sẵn sàng.", 503);
-    return { revision: doc.revision, restaurant: doc.restaurant, categories: doc.categories, products: doc.products };
+    const products = doc.products.map(p => {
+      const { postedBy, notifyUserId, ...publicProduct } = p;
+      return privateView
+        ? {
+            ...publicProduct,
+            postedBy: postedBy || fallbackOwner,
+            notifyUserId: notifyUserId || postedBy || fallbackOwner
+          }
+        : publicProduct;
+    });
+    return { revision: doc.revision, restaurant: doc.restaurant, categories: doc.categories, products };
   }
-  async function saveMenu(input) {
+  async function saveMenu(input, actor) {
     const cleaned = cleanMenu(input);
     const revision = number(input.revision);
+    const current = await menu(true);
+    const owners = new Set((await recipients()).map(user => user.id));
+    cleaned.products = cleaned.products.map(p => {
+      const previous = current.products.find(item => item.id === p.id);
+      const postedBy = previous?.postedBy || String(actor._id);
+      const requested = input.products.find(item => item.id === p.id).notifyUserId;
+      const notifyUserId = requested === undefined ? previous?.notifyUserId || postedBy : requested;
+      if (
+        typeof notifyUserId !== "string" ||
+        !/^[a-f0-9]{24}$/.test(notifyUserId) ||
+        (!owners.has(notifyUserId) && notifyUserId !== previous?.notifyUserId)
+      )
+        fail("Người nhận thông báo phải là Admin hoặc Moderator đang hoạt động.");
+      return { ...p, postedBy, notifyUserId };
+    });
     const doc = await Menu.findOneAndUpdate(
       { _id: "main", revision },
       { $set: cleaned, $inc: { revision: 1 } },
       { new: true }
     ).lean();
     if (!doc) fail("Menu đã được sửa ở nơi khác. Tải lại trước khi lưu.", 409);
-    return menu();
+    return menu(true);
   }
   function cleanOrder(input) {
     record(input);
@@ -158,7 +211,13 @@ module.exports = ({ host, Menu, Order }) => {
       const quantity = number(item.quantity, 30);
       if (!quantity) fail("Số lượng phải lớn hơn 0.");
       const selections = list(item.selections || [], 60)
-        .map(s => ({ groupId: id(record(s).groupId), optionId: id(s.optionId) }))
+        .map(s => {
+          record(s);
+          const quantity = number(s.quantity === undefined ? 1 : s.quantity, 30);
+          if (!quantity) fail("Số lượng topping phải lớn hơn 0.");
+          // Omit one in the canonical request so v1.0 carts and order retries keep their hash.
+          return { groupId: id(s.groupId), optionId: id(s.optionId), ...(quantity === 1 ? {} : { quantity }) };
+        })
         .sort((a, b) => (a.groupId + ":" + a.optionId).localeCompare(b.groupId + ":" + b.optionId));
       unique(selections.map(s => s.groupId + ":" + s.optionId));
       return { productId: id(item.productId), quantity, selections, note: text(item.note || "", 300) };
@@ -172,7 +231,7 @@ module.exports = ({ host, Menu, Order }) => {
       id: order._id,
       code: order.code,
       customer: order.customer,
-      items: order.items,
+      items: order.items.map(({ notifyUserId, ...item }) => item),
       subtotal: order.subtotal,
       deliveryFee: order.deliveryFee,
       total: order.total,
@@ -192,8 +251,12 @@ module.exports = ({ host, Menu, Order }) => {
       return receipt(order);
     };
     const existing = await Order.findOne({ keyHash }).lean();
-    if (existing) return repeat(existing);
-    const current = await menu(),
+    if (existing) {
+      const result = repeat(existing);
+      void flushNotices();
+      return result;
+    }
+    const current = await menu(true),
       r = current.restaurant;
     if (cleaned.menuRevision !== current.revision)
       fail("Menu đã thay đổi. Vui lòng tải lại trang, kiểm tra giá mới rồi đặt lại.", 409);
@@ -206,15 +269,26 @@ module.exports = ({ host, Menu, Order }) => {
         const group = product.groups.find(g => g.id === s.groupId),
           option = group?.options.find(o => o.id === s.optionId);
         if (!option) fail("Size/topping không còn hợp lệ.");
-        return { groupId: group.id, group: group.name, optionId: option.id, name: option.name, price: option.price };
+        const quantity = s.quantity ?? 1;
+        if (quantity > (group.quantityEnabled ? (option.maxQuantity ?? 30) : 1))
+          fail("Số lượng topping vượt giới hạn cho phép.");
+        return {
+          groupId: group.id,
+          group: group.name,
+          optionId: option.id,
+          name: option.name,
+          price: option.price,
+          quantity
+        };
       });
       for (const group of product.groups) {
-        const count = selections.filter(s => s.groupId === group.id).length;
+        const count = selections.filter(s => s.groupId === group.id).reduce((sum, s) => sum + s.quantity, 0);
         if (count < group.min || count > group.max) fail("Vui lòng chọn đủ size/topping theo yêu cầu.");
       }
-      const unitPrice = product.price + selections.reduce((sum, s) => sum + s.price, 0);
+      const unitPrice = product.price + selections.reduce((sum, s) => sum + s.price * s.quantity, 0);
       return {
         productId: product.id,
+        notifyUserId: product.notifyUserId,
         name: product.name,
         quantity: item.quantity,
         selections,
@@ -238,16 +312,84 @@ module.exports = ({ host, Menu, Order }) => {
         deliveryFee,
         total: subtotal + deliveryFee,
         status: "new",
-        history: [{ status: "new", at: new Date() }]
+        history: [{ status: "new", at: new Date() }],
+        notices: [...new Set(items.map(item => item.notifyUserId).filter(Boolean))].map(userId => ({
+          userId,
+          state: "pending"
+        }))
       });
+      void flushNotices();
       return receipt(order);
     } catch (error) {
       if (error.code === 11000) {
         const order = await Order.findOne({ keyHash }).lean();
-        if (order) return repeat(order);
+        if (order) {
+          const result = repeat(order);
+          void flushNotices();
+          return result;
+        }
       }
       throw error;
     }
+  }
+  function logNoticeError(error) {
+    host.services.logger.warn("food-order.notification_failed", { addon: host.id, error });
+  }
+  async function deliverNotices() {
+    // Old orders without an outbox are deliberately not replayed after an upgrade.
+    const orders = await Order.find({ "notices.state": "pending" }).sort({ createdAt: 1 }).limit(100).lean();
+    for (const order of orders) {
+      for (const notice of order.notices.filter(n => n.state === "pending")) {
+        if (stopped) return;
+        try {
+          const user = await host.models.User.exists({ ...eligible, _id: notice.userId });
+          if (user) {
+            const lines = order.items
+              .filter(item => item.notifyUserId === notice.userId)
+              .map(item => {
+                const toppings = item.selections.map(s => `${s.name} ×${s.quantity ?? 1}/phần`).join(", ");
+                return `${item.quantity} × ${item.name}${toppings ? " (" + toppings + ")" : ""}`;
+              });
+            const mode = { dine_in: "Tại bàn", takeaway: "Mang về", delivery: "Giao hàng" }[order.customer.mode];
+            await host.services.notification.create({
+              userId: notice.userId,
+              dedupeKey: `food-order:${order._id}`,
+              type: "food-order",
+              title: `Đơn mới ${order.code}`,
+              message:
+                `${mode}${order.customer.table ? " · Bàn " + order.customer.table : ""}\n${lines.join("\n")}`.slice(
+                  0,
+                  2000
+                ),
+              data: { addon: host.id, orderId: order._id, url: `/addons/food-order?order=${order._id}` }
+            });
+          }
+          await Order.updateOne(
+            { _id: order._id, "notices.userId": notice.userId },
+            {
+              $set: { "notices.$.state": user ? "sent" : "skipped", "notices.$.at": new Date() }
+            }
+          );
+        } catch (error) {
+          logNoticeError(error);
+        }
+      }
+    }
+  }
+  async function flushNotices() {
+    if (stopped) return;
+    if (pumping) {
+      await pumping;
+      if (stopped) return;
+    }
+    if (!pumping) {
+      pumping = deliverNotices()
+        .catch(logNoticeError)
+        .finally(() => {
+          pumping = null;
+        });
+    }
+    await pumping;
   }
   async function getOrder(orderId, token) {
     if (
@@ -294,5 +436,18 @@ module.exports = ({ host, Menu, Order }) => {
     if (!doc) fail("Đơn đã được cập nhật. Tải lại danh sách.", 409);
     return receipt(doc);
   }
-  return { initialize, menu, saveMenu, checkout, getOrder, orders, status, cleanMenu, cleanOrder };
+  return {
+    initialize,
+    stop,
+    menu,
+    saveMenu,
+    checkout,
+    getOrder,
+    orders,
+    status,
+    recipients,
+    cleanMenu,
+    cleanOrder,
+    flushNotices
+  };
 };
