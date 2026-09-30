@@ -148,30 +148,32 @@
 
   async function request(url, options = {}) {
     const finishAddonLoading = beginAddonRequest(url);
-    const headers = new Headers(options.headers || {});
-    headers.set("Accept", options.accept || "application/json");
-    const method = String(options.method || "GET").toUpperCase();
-    if (!["GET", "HEAD", "OPTIONS"].includes(method) && !headers.has("Authorization")) {
-      const token = meta();
-      if (token) headers.set("X-CSRF-Token", token);
-    }
-    let body = options.body;
-    if (body && !(body instanceof FormData) && typeof body !== "string") {
-      headers.set("Content-Type", "application/json");
-      body = JSON.stringify(body);
-    }
     try {
-      return await parse(await fetch(url, { ...options, method, headers, body, credentials: "same-origin" }));
-    } catch (error) {
-      if (
-        error.status === 401 &&
-        document.body?.dataset.appAuthenticated === "true" &&
-        !String(url).startsWith("/api/auth/login")
-      ) {
-        sessionStorage.setItem("auth_session_replaced", "1");
-        location.replace("/auth/login");
+      const headers = new Headers(options.headers || {});
+      headers.set("Accept", options.accept || "application/json");
+      const method = String(options.method || "GET").toUpperCase();
+      if (!["GET", "HEAD", "OPTIONS"].includes(method) && !headers.has("Authorization")) {
+        const token = meta();
+        if (token) headers.set("X-CSRF-Token", token);
       }
-      throw error;
+      let body = options.body;
+      if (body && !(body instanceof FormData) && typeof body !== "string") {
+        headers.set("Content-Type", "application/json");
+        body = JSON.stringify(body);
+      }
+      try {
+        return await parse(await fetch(url, { ...options, method, headers, body, credentials: "same-origin" }));
+      } catch (error) {
+        if (
+          error.status === 401 &&
+          document.body?.dataset.appAuthenticated === "true" &&
+          !String(url).startsWith("/api/auth/login")
+        ) {
+          sessionStorage.setItem("auth_session_replaced", "1");
+          location.replace("/auth/login");
+        }
+        throw error;
+      }
     } finally {
       finishAddonLoading?.();
     }
