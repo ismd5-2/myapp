@@ -161,7 +161,7 @@ File được lưu trên volume `addon-data/qr-studio-files`: PDF tối đa 30 M
 
 Trang `/addons/:id` dùng shell Metronic. Host chứa `[data-addon-page="ID"]` và `[data-addon-mount]`; file `ui.js` được tải qua route kiểm tra quyền/bật-tắt. Dùng `App.request` để giữ auth/CSRF, `textContent` khi hiện dữ liệu và `btn btn-sm` cho nút. Khởi tạo idempotent và dọn listener/timer khi rời trang; mẫu không tạo timer toàn cục.
 
-Core 1.8.0 áp dụng Skeleton + Shimmer cho toàn bộ chuyển trang, nên trang addon tự kế thừa hiệu ứng. Với tải dữ liệu cục bộ, dùng `App.skeleton.show(element, { compact: true, label })` trước tác vụ và `App.skeleton.hide(element)` trong `finally`; không tạo spinner riêng. CSS chung hỗ trợ light/dark và tự tắt animation khi người dùng bật `prefers-reduced-motion`. Addon có i18n dùng `App.addonT(...)` như phần i18n ở trên.
+Core 1.8.0 áp dụng Skeleton + Shimmer cho toàn bộ chuyển trang, nên trang addon tự kế thừa hiệu ứng. Trong khoảng khởi tạo trang, request tới API của chính addon qua `App.request` cũng tự phủ skeleton lên `[data-addon-mount]` cho đến khi nhóm request ban đầu hoàn tất. Với các tải dữ liệu cục bộ phát sinh sau đó, dùng `App.skeleton.show(element, { compact: true, label })` trước tác vụ và `App.skeleton.hide(element)` trong `finally`; không tạo spinner riêng. CSS chung hỗ trợ light/dark và tự tắt animation khi người dùng bật `prefers-reduced-motion`. Addon có i18n dùng `App.addonT(...)` như phần i18n ở trên.
 
 
 ## Ranh giới tin cậy
