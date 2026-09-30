@@ -161,6 +161,9 @@ File được lưu trên volume `addon-data/qr-studio-files`: PDF tối đa 30 M
 
 Trang `/addons/:id` dùng shell Metronic. Host chứa `[data-addon-page="ID"]` và `[data-addon-mount]`; file `ui.js` được tải qua route kiểm tra quyền/bật-tắt. Dùng `App.request` để giữ auth/CSRF, `textContent` khi hiện dữ liệu và `btn btn-sm` cho nút. Khởi tạo idempotent và dọn listener/timer khi rời trang; mẫu không tạo timer toàn cục.
 
+Core 1.8.0 áp dụng Skeleton + Shimmer cho toàn bộ chuyển trang, nên trang addon tự kế thừa hiệu ứng. Với tải dữ liệu cục bộ, dùng `App.skeleton.show(element, { compact: true, label })` trước tác vụ và `App.skeleton.hide(element)` trong `finally`; không tạo spinner riêng. CSS chung hỗ trợ light/dark và tự tắt animation khi người dùng bật `prefers-reduced-motion`. Addon có i18n dùng `App.addonT(...)` như phần i18n ở trên.
+
+
 ## Ranh giới tin cậy
 
 Đây là addon **mã tin cậy**, không phải kho cho phép chạy ZIP bất kỳ từ Internet. Node worker giới hạn lỗi/thời gian nhưng không cách ly quyền filesystem, network hay environment. JavaScript UI chạy cùng origin với app. Quyền SDK chỉ ràng buộc các thao tác qua SDK, không ngăn mã Node tự gọi tài nguyên khác. Chỉ admin cài/bật/cập nhật; phải review tác giả/mã trước khi xác nhận. Không có hệ thống chữ ký nhà phát hành hay marketplace trong API v1.
