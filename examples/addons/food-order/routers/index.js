@@ -1,8 +1,23 @@
 /** Public checkout keeps CSRF and rate limits; menu edits and order lists require staff. */
 module.exports = ({ host, service }) => {
   const { express, middleware, services } = host;
+  const crypto = require("node:crypto");
   const api = express.Router(),
     publicPages = express.Router();
+  publicPages.use((req, res, next) => {
+    let guestId = req.cookies?.food_guest_id;
+    if (typeof guestId !== "string" || !/^[a-f0-9]{32}$/.test(guestId)) {
+      guestId = crypto.randomBytes(16).toString("hex");
+      res.cookie("food_guest_id", guestId, {
+        httpOnly: true,
+        secure: req.secure || process.env.NODE_ENV === "production",
+        sameSite: "lax",
+        maxAge: 365 * 86400000
+      });
+    }
+    req.foodGuestId = guestId;
+    next();
+  });
   const json = handler => async (req, res, next) => {
     try {
       return res.apiSuccess(await handler(req));
@@ -35,6 +50,14 @@ module.exports = ({ host, service }) => {
     "/orders",
     json(req => service.orders(req.query))
   );
+  api.get(
+    "/statistics",
+    json(req => service.statistics(req.query))
+  );
+  api.get(
+    "/feedback",
+    json(req => service.feedbackList(req.query))
+  );
   api.post(
     "/orders/:id/status",
     json(req => service.status(req.params.id, req.body, req.user))
@@ -58,7 +81,12 @@ module.exports = ({ host, service }) => {
         return res.apiError(413, "Đơn hàng quá lớn.");
       next();
     },
-    json(req => service.checkout(req.body))
+    json(req => service.checkout(req.body, req.foodGuestId))
+  );
+  publicPages.post(
+    "/orders/:id/feedback",
+    middleware.rateLimit({ windowMs: 300000, max: 20, scope: "food-order-feedback" }),
+    json(req => service.feedback(req.params.id, req.get("x-order-token"), req.body))
   );
   publicPages.get(
     "/orders/:id",

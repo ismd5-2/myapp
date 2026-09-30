@@ -70,7 +70,12 @@ module.exports = async ({ base, authorized, actor }) => {
       ...(body === undefined ? {} : { body: JSON.stringify(body) })
     });
     const data = await response.json();
-    return { status: response.status, data: data.data, message: data.message };
+    return {
+      status: response.status,
+      data: data.data,
+      message: data.message,
+      cookies: response.headers.getSetCookie()
+    };
   };
   const baseMenu = "/api/addons/food-order",
     publicMenu = "/share/food-order";
@@ -236,7 +241,9 @@ module.exports = async ({ base, authorized, actor }) => {
       ["new", "confirmed"],
       ["confirmed", "preparing"],
       ["preparing", "ready"],
-      ["ready", "completed"]
+      ["ready", "shipping"],
+      ["shipping", "delivered"],
+      ["delivered", "completed"]
     ])
       assert.equal(
         (await api(baseMenu + `/orders/${order.id}/status`, users[1].headers, "POST", { from, status })).status,
@@ -312,6 +319,14 @@ module.exports = async ({ base, authorized, actor }) => {
       regular: users[0].user,
       events,
       pushes
+    });
+    await require("./food-order-business-regressions")({
+      api,
+      authorized,
+      guest,
+      actor,
+      moderator: users[1],
+      regular: users[0]
     });
     rateLimit.reset();
     for (let i = 0; i < 12; i++) assert.equal((await api(publicMenu + "/orders", guest, "POST", {})).status, 400);

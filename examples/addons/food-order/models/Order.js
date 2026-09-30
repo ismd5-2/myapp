@@ -7,6 +7,9 @@ module.exports = host => {
       keyHash: { type: String, required: true, unique: true },
       requestHash: { type: String, required: true },
       customer: host.mongoose.Schema.Types.Mixed,
+      customerKey: String,
+      fulfilledAt: Date,
+      feedback: [host.mongoose.Schema.Types.Mixed],
       items: [host.mongoose.Schema.Types.Mixed],
       subtotal: Number,
       deliveryFee: Number,
@@ -19,6 +22,8 @@ module.exports = host => {
   );
   schema.index({ status: 1, createdAt: -1 });
   schema.index({ createdAt: -1 });
+  schema.index({ fulfilledAt: -1, status: 1 });
+  schema.index({ "feedback.at": -1 });
   schema.index({ "notices.state": 1, createdAt: 1 });
   return host.model("Order", schema);
 };

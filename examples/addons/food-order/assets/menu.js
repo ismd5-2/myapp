@@ -13,6 +13,8 @@
     confirmed: "Quán đã xác nhận",
     preparing: "Đang chuẩn bị món",
     ready: "Món đã sẵn sàng",
+    shipping: "Đang giao đến bạn",
+    delivered: "Đã giao hàng",
     completed: "Đã hoàn tất",
     cancelled: "Đã hủy"
   };
@@ -59,7 +61,7 @@
             s &&
             typeof s.groupId === "string" &&
             typeof s.optionId === "string" &&
-            (s.quantity === undefined || (Number.isInteger(s.quantity) && s.quantity > 0 && s.quantity <= 30))
+            (s.quantity === undefined || (Number.isSafeInteger(s.quantity) && s.quantity > 0))
         ) &&
         typeof item.note === "string"
     )
@@ -117,21 +119,15 @@
       const g = p.groups.find(g => g.id === s.groupId),
         o = g?.options.find(o => o.id === s.optionId);
       const quantity = s.quantity ?? 1;
-      if (
-        !o ||
-        !Number.isInteger(quantity) ||
-        quantity < 1 ||
-        quantity > (g.quantityEnabled ? (o.maxQuantity ?? 30) : 1)
-      )
-        return null;
+      if (!o || !Number.isSafeInteger(quantity) || quantity < 1 || (!g.quantityEnabled && quantity !== 1)) return null;
       unitPrice += o.price * quantity;
-      selected.push(o.name + " ×" + quantity + "/phần");
+      selected.push(o.name + " ×" + quantity + (o.unit ? " " + o.unit : "") + "/phần");
     }
     for (const g of p.groups) {
-      const count = item.selections.filter(s => s.groupId === g.id).reduce((sum, s) => sum + (s.quantity ?? 1), 0);
-      if (count < g.min || count > g.max) return null;
+      if (!g.quantityEnabled && item.selections.filter(s => s.groupId === g.id).length !== 1) return null;
     }
     if (new Set(item.selections.map(s => s.groupId + ":" + s.optionId)).size !== item.selections.length) return null;
+    if (!Number.isSafeInteger(unitPrice) || !Number.isSafeInteger(unitPrice * item.quantity)) return null;
     return { p, unitPrice, selected, total: unitPrice * item.quantity };
   }
   cart = cart.filter(item => itemDetails(item));
@@ -201,18 +197,41 @@
       })
     );
   }
-  function quantity(value, onChange, min = 0, max = 30, name = "món") {
+  function quantity(value, onChange, min = 0, max = 30, name = "món", editable = false) {
     const r = node("div", "", "quantity"),
-      label = node("span", String(value));
-    label.setAttribute("aria-live", "polite");
+      label = node(editable ? "input" : "span", editable ? "" : String(value));
+    if (editable) {
+      label.type = "number";
+      label.min = min;
+      label.step = 1;
+      label.required = true;
+      label.setAttribute("aria-label", "Số lượng " + name);
+      label.className = "topping-count";
+      label.addEventListener("input", () => {
+        const next = Number(label.value);
+        if (!label.value || !Number.isSafeInteger(next) || next < min || next > max) {
+          label.setCustomValidity("Nhập số lượng nguyên không âm.");
+          return;
+        }
+        label.setCustomValidity("");
+        value = next;
+        update(false);
+        onChange(value);
+      });
+    } else label.setAttribute("aria-live", "polite");
     const minus = button("−", () => change(-1)),
       plus = button("+", () => change(1));
     minus.setAttribute("aria-label", "Giảm " + name);
     plus.setAttribute("aria-label", "Tăng " + name);
-    function update() {
+    function update(write = true) {
       minus.disabled = value <= min;
       plus.disabled = value >= max;
-      label.textContent = String(value);
+      if (write) {
+        if (editable) {
+          label.value = value;
+          label.setCustomValidity("");
+        } else label.textContent = String(value);
+      }
     }
     function change(delta) {
       value = Math.max(min, Math.min(max, value + delta));
@@ -271,6 +290,7 @@
   function field(form, label, tag = "input", value = "") {
     const l = node("label", label, "field"),
       control = node(tag);
+    control.setAttribute("aria-label", label);
     control.value = value;
     l.append(control);
     form.append(l);
@@ -290,13 +310,7 @@
     for (const g of p.groups) {
       const group = node("fieldset", "", "option-group"),
         legend = node("legend", g.name);
-      legend.append(
-        node(
-          "small",
-          (g.min ? "Chọn " + g.min + "–" + g.max : "Tùy chọn · tối đa " + g.max) +
-            (g.quantityEnabled ? " topping/phần" : " lựa chọn")
-        )
-      );
+      legend.append(node("small", g.quantityEnabled ? "Tùy chọn · tính trên mỗi phần món" : "Chọn một size"));
       group.append(legend);
       const inputs = [];
       for (const o of g.options) {
@@ -305,7 +319,7 @@
             caption = node("div");
           const selection = { value: o.id, quantity: 0 };
           inputs.push(selection);
-          caption.append(node("strong", o.name), node("small", money(o.price) + "/topping"));
+          caption.append(node("strong", o.name), node("small", money(o.price) + "/" + (o.unit || "phần")));
           row.append(
             caption,
             quantity(
@@ -315,8 +329,9 @@
                 price();
               },
               0,
-              Math.min(o.maxQuantity ?? 30, g.max),
-              o.name
+              Number.MAX_SAFE_INTEGER,
+              o.name,
+              true
             )
           );
           group.append(row);
@@ -324,15 +339,11 @@
         }
         const l = node("label", "", "option-label"),
           i = node("input");
-        i.type = g.max === 1 && g.min > 0 ? "radio" : "checkbox";
+        i.type = "radio";
         i.name = g.id;
         i.value = o.id;
-        i.checked = g.min > 0 && inputs.length === 0;
+        i.checked = inputs.length === 0;
         inputs.push(i);
-        if (g.max === 1 && g.min === 0)
-          i.addEventListener("change", () => {
-            if (i.checked) for (const other of inputs) if (other !== i) other.checked = false;
-          });
         l.append(i, node("span", o.name), node("span", o.price ? "+ " + money(o.price) : ""));
         group.append(l);
       }
@@ -363,7 +374,7 @@
       add.disabled = !menu.restaurant.acceptOrders || !d;
       requirements.hidden = Boolean(d);
     };
-    const requirements = node("p", "Chọn đủ size và kiểm tra tổng số topping theo giới hạn mỗi nhóm.", "summary-note");
+    const requirements = node("p", "Vui lòng chọn size hoặc giảm số lượng nếu giá trị đơn quá lớn.", "summary-note");
     actions.append(
       quantity(
         1,
@@ -381,7 +392,7 @@
     form.addEventListener("submit", e => {
       e.preventDefault();
       const item = { productId: p.id, selections: selections(), quantity: qty, note: note.value.trim() };
-      if (!itemDetails(item)) return notice(body, "Vui lòng chọn đủ size/topping.");
+      if (!itemDetails(item)) return notice(body, "Vui lòng chọn một size và kiểm tra số lượng.");
       if (cart.length >= 40 || count() + qty > 100) return notice(body, "Mỗi đơn tối đa 40 dòng và 100 món.");
       cart.push(item);
       saveCart();
@@ -486,6 +497,72 @@
     });
     body.append(form);
   }
+  function reviewForm(body, order, entry) {
+    body.append(node("h3", "Góp ý món ăn", "feedback-heading"));
+    if (!order.canFeedback) {
+      body.append(
+        node(
+          "p",
+          "Bạn có thể góp ý sau khi quán đã giao hoặc hoàn tất đơn. Bấm Cập nhật trạng thái để kiểm tra.",
+          "summary-note"
+        )
+      );
+      return;
+    }
+    const products = [...new Map(order.items.map(item => [item.productId, item])).values()];
+    for (const product of products) {
+      const old = (order.feedback || []).find(item => item.productId === product.productId);
+      const card = node("section", "", "feedback-card");
+      card.append(node("strong", product.name));
+      if (old) {
+        card.append(
+          node("p", "★".repeat(old.rating) + " · " + old.rating + "/5", "feedback-rating"),
+          node("p", old.comment),
+          node("small", "Đã gửi góp ý", "summary-note")
+        );
+        body.append(card);
+        continue;
+      }
+      const form = node("form"),
+        rating = field(form, "Đánh giá " + product.name, "select");
+      for (const [value, label] of [
+        [5, "5 — Rất ngon"],
+        [4, "4 — Ngon"],
+        [3, "3 — Bình thường"],
+        [2, "2 — Chưa hài lòng"],
+        [1, "1 — Không hài lòng"]
+      ]) {
+        const o = node("option", label);
+        o.value = value;
+        rating.append(o);
+      }
+      const comment = field(form, "Góp ý cho " + product.name, "textarea");
+      comment.maxLength = 1000;
+      comment.required = true;
+      comment.rows = 3;
+      comment.placeholder = "Chia sẻ về hương vị, khẩu phần hoặc điều quán có thể cải thiện…";
+      const submit = node("button", "Gửi góp ý", "primary full");
+      submit.type = "submit";
+      form.append(submit);
+      form.addEventListener("submit", async event => {
+        event.preventDefault();
+        submit.disabled = true;
+        try {
+          const updated = await request("/orders/" + entry.id + "/feedback", {
+            method: "POST",
+            headers: { "x-order-token": entry.token },
+            body: JSON.stringify({ productId: product.productId, rating: Number(rating.value), comment: comment.value })
+          });
+          receipt(updated, entry);
+        } catch (error) {
+          notice(card, error.message);
+          submit.disabled = false;
+        }
+      });
+      card.append(form);
+      body.append(card);
+    }
+  }
   function receipt(order, entry) {
     const body = open("Đơn của bạn"),
       code = node("p", order.code, "receipt-code");
@@ -508,7 +585,10 @@
           node(
             "p",
             item.selections
-              .map(s => `${s.name} ×${s.quantity ?? 1}/phần · ${money(s.price * (s.quantity ?? 1))}/phần`)
+              .map(
+                s =>
+                  `${s.name} ×${s.quantity ?? 1}${s.unit ? " " + s.unit : ""}/phần · ${money(s.price * (s.quantity ?? 1))}/phần`
+              )
               .join(" · "),
             "summary-note"
           )
@@ -539,6 +619,7 @@
         "primary full"
       )
     );
+    reviewForm(body, order, entry);
   }
   $("[data-my-order]").addEventListener("click", () => {
     const body = open("Đơn của tôi");
