@@ -400,12 +400,7 @@
       if (data.redirects?.length) {
         const redirects = node("div", "", "mt-4");
         for (const item of data.redirects)
-          redirects.append(
-            keyValue(
-              "HTTP " + item.statusCode,
-              item.from + " → " + item.to
-            )
-          );
+          redirects.append(keyValue("HTTP " + item.statusCode, item.from + " → " + item.to));
         results.append(panel(text("Chuỗi chuyển hướng", "Redirect chain"), redirects));
       }
     }
