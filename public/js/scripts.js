@@ -101,7 +101,53 @@
     if (!host.querySelector(":scope > [data-app-skeleton-overlay]")) host.classList.remove("app-skeleton-host");
   }
 
+  const addonRequestCounts = new WeakMap();
+
+  function markAddonHydrating(container = document) {
+    const roots = container.matches?.("[data-addon-page]")
+      ? [container]
+      : Array.from(container.querySelectorAll?.("[data-addon-page]") || []);
+    for (const root of roots) {
+      root.dataset.addonHydrating = "1";
+      window.setTimeout(() => {
+        if (root.isConnected) root.dataset.addonHydrating = "0";
+      }, 1500);
+    }
+  }
+
+  function beginAddonRequest(url) {
+    const root = addonRoot();
+    if (!root || root.dataset.addonHydrating !== "1") return null;
+    let pathname;
+    try {
+      pathname = new URL(url, location.href).pathname;
+    } catch (_) {
+      return null;
+    }
+    const id = root.dataset.addonPage;
+    const ownApi =
+      pathname === `/api/addons/${id}` ||
+      pathname.startsWith(`/api/addons/${id}/`) ||
+      pathname.startsWith(`/api/addons/internet-tools/${id}/`);
+    if (!ownApi) return null;
+    const host = root.querySelector("[data-addon-mount]") || root.querySelector(".card-body") || root;
+    const count = (addonRequestCounts.get(host) || 0) + 1;
+    addonRequestCounts.set(host, count);
+    if (count === 1) showSkeleton(host, { compact: true, label: "Loading..." });
+    return () => {
+      const next = Math.max(0, (addonRequestCounts.get(host) || 1) - 1);
+      if (next) addonRequestCounts.set(host, next);
+      else {
+        addonRequestCounts.delete(host);
+        hideSkeleton(host);
+      }
+    };
+  }
+
+  markAddonHydrating();
+
   async function request(url, options = {}) {
+    const finishAddonLoading = beginAddonRequest(url);
     const headers = new Headers(options.headers || {});
     headers.set("Accept", options.accept || "application/json");
     const method = String(options.method || "GET").toUpperCase();
@@ -126,6 +172,8 @@
         location.replace("/auth/login");
       }
       throw error;
+    } finally {
+      finishAddonLoading?.();
     }
   }
   async function changeLanguage(lang) {
@@ -203,6 +251,7 @@
   }
 
   async function hydratePage(target, url) {
+    markAddonHydrating(target);
     await executePageScripts(target);
     reinitializePageComponents();
     window.dispatchEvent(
