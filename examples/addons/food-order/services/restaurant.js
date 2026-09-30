@@ -112,6 +112,41 @@ module.exports = ({ host, Menu, Order }) => {
     else if (digits.startsWith("84") && digits.length >= 10) digits = "0" + digits.slice(2);
     return "p:" + digits;
   };
+  const couponCode = value => {
+    const code = text(value ?? "", 40).toUpperCase();
+    if (code && !/^[A-Z0-9_-]{1,40}$/.test(code)) fail("Mã giảm giá chỉ gồm chữ, số, dấu - hoặc _.");
+    return code;
+  };
+  function cleanCoupons(value) {
+    const coupons = list(value || [], 100).map(c => {
+      record(c);
+      const code = couponCode(c.code);
+      if (!code || !["percent", "fixed"].includes(c.type)) fail("Mã hoặc loại giảm giá không hợp lệ.");
+      const amount = number(c.value, c.type === "percent" ? 100 : 10000000);
+      if (!amount) fail("Giá trị giảm phải lớn hơn 0.");
+      return { code, type: c.type, value: amount, minimum: number(c.minimum), enabled: bool(c.enabled) };
+    });
+    unique(coupons.map(c => c.code));
+    return coupons;
+  }
+  function tableName(value) {
+    const name = text(value, 40, true);
+    if (!/^[\p{L}\p{N} _.-]+$/u.test(name) || [".", ".."].includes(name))
+      fail("Tên bàn chỉ gồm chữ, số, khoảng trắng, dấu -, _ hoặc .");
+    return name;
+  }
+  async function tableQr(value) {
+    const table = tableName(value);
+    const origin = new URL(process.env.APP_URL || "http://localhost:3000");
+    if (!["http:", "https:"].includes(origin.protocol) || origin.username || origin.password)
+      fail("Địa chỉ website chưa được cấu hình.", 503);
+    const url = origin.origin + "/addons/restaurant/" + encodeURIComponent(table);
+    return {
+      table,
+      url,
+      image: await host.libraries.qrcode.toDataURL(url, { width: 640, margin: 4, errorCorrectionLevel: "M" })
+    };
+  }
   function cleanMenu(input) {
     record(input);
     const r = record(input.restaurant);
@@ -153,7 +188,7 @@ module.exports = ({ host, Menu, Order }) => {
       };
     });
     unique(products.map(p => p.id));
-    const result = { restaurant, categories, products };
+    const result = { restaurant, categories, products, coupons: cleanCoupons(input.coupons) };
     if (Buffer.byteLength(JSON.stringify(result)) > 2 * 1024 * 1024)
       fail("Menu vượt quá 2 MiB. Giảm số lượng hoặc dung lượng ảnh.");
     return result;
@@ -187,12 +222,19 @@ module.exports = ({ host, Menu, Order }) => {
           }
         : publicProduct;
     });
-    return { revision: doc.revision, restaurant: doc.restaurant, categories: doc.categories, products };
+    return {
+      revision: doc.revision,
+      restaurant: doc.restaurant,
+      categories: doc.categories,
+      products,
+      ...(privateView ? { coupons: doc.coupons || [] } : {})
+    };
   }
   async function saveMenu(input, actor) {
-    const cleaned = cleanMenu(input);
-    const revision = number(input.revision);
+    record(input);
     const current = await menu(true);
+    const cleaned = cleanMenu({ ...input, coupons: input.coupons === undefined ? current.coupons : input.coupons });
+    const revision = number(input.revision);
     const owners = new Set((await recipients()).map(user => user.id));
     cleaned.products = cleaned.products.map(p => {
       const previous = current.products.find(item => item.id === p.id);
@@ -222,14 +264,21 @@ module.exports = ({ host, Menu, Order }) => {
       mode = c.mode;
     if (!MODES.includes(mode)) fail("Hình thức nhận món không hợp lệ.");
     const customer = {
-      name: text(c.name, 80, true),
-      phone: text(c.phone ?? "", 25, mode !== "dine_in"),
+      name: text(c.name ?? "", 80),
+      phone: text(c.phone ?? "", 25),
       mode,
-      table: text(c.table || "", 40, mode === "dine_in"),
+      table: text(c.table || "", 40),
       address: text(c.address || "", 300, mode === "delivery"),
       note: text(c.note || "", 500)
     };
-    if (customer.phone && !/^[+\d(). -]{6,25}$/.test(customer.phone)) fail("Số điện thoại không hợp lệ.");
+    if ((mode === "delivery" || (mode === "dine_in" && !customer.table)) && !customer.phone)
+      fail(
+        mode === "delivery"
+          ? "Vui lòng điền số điện thoại để giao hàng."
+          : "Điền số bàn hoặc số điện thoại để quán tìm bạn."
+      );
+    if (customer.phone && (!/^[+\d(). -]{6,25}$/.test(customer.phone) || customer.phone.replace(/\D/g, "").length < 6))
+      fail("Số điện thoại không hợp lệ.");
     if (mode !== "dine_in") customer.table = "";
     if (mode !== "delivery") customer.address = "";
     const items = list(input.items, 40).map(item => {
@@ -250,7 +299,14 @@ module.exports = ({ host, Menu, Order }) => {
     });
     if (!items.length || items.reduce((sum, item) => sum + item.quantity, 0) > 100)
       fail("Chọn từ 1 đến 100 món cho mỗi đơn.");
-    return { token: input.token, menuRevision: number(input.menuRevision), customer, items };
+    const code = couponCode(input.couponCode);
+    return {
+      token: input.token,
+      menuRevision: number(input.menuRevision),
+      customer,
+      items,
+      ...(code ? { couponCode: code } : {})
+    };
   }
   function receipt(order) {
     return {
@@ -260,6 +316,9 @@ module.exports = ({ host, Menu, Order }) => {
       items: order.items.map(({ notifyUserId, ...item }) => item),
       subtotal: order.subtotal,
       deliveryFee: order.deliveryFee,
+      grossTotal: order.grossTotal ?? order.subtotal + order.deliveryFee,
+      discount: order.discount || 0,
+      coupon: order.coupon || null,
       total: order.total,
       status: order.status,
       nextStatuses: nextStatuses(order),
@@ -275,24 +334,8 @@ module.exports = ({ host, Menu, Order }) => {
       updatedAt: order.updatedAt
     };
   }
-  async function checkout(input, guestId) {
-    const cleaned = cleanOrder(input),
-      keyHash = hash(cleaned.token),
-      requestHash = hash(
-        JSON.stringify({ menuRevision: cleaned.menuRevision, customer: cleaned.customer, items: cleaned.items })
-      );
-    const repeat = order => {
-      if (order.requestHash !== requestHash) fail("Khóa đơn đã dùng cho nội dung khác. Vui lòng thử lại.", 409);
-      return receipt(order);
-    };
-    const existing = await Order.findOne({ keyHash }).lean();
-    if (existing) {
-      const result = repeat(existing);
-      void flushNotices();
-      return result;
-    }
-    const current = await menu(true),
-      r = current.restaurant;
+  function priceOrder(current, cleaned) {
+    const r = current.restaurant;
     if (cleaned.menuRevision !== current.revision)
       fail("Menu đã thay đổi. Vui lòng tải lại trang, kiểm tra giá mới rồi đặt lại.", 409);
     if (!r.acceptOrders) fail("Quán đang tạm ngừng nhận đơn.", 409);
@@ -337,6 +380,55 @@ module.exports = ({ host, Menu, Order }) => {
     const subtotal = checkedPrice(items.reduce((sum, item) => sum + item.total, 0));
     if (subtotal < r.minimumOrder) fail("Đơn chưa đạt giá trị tối thiểu của quán.");
     const deliveryFee = cleaned.customer.mode === "delivery" ? r.deliveryFee : 0;
+    const grossTotal = checkedPrice(subtotal + deliveryFee);
+    let coupon = null,
+      discount = 0;
+    if (cleaned.couponCode) {
+      const config = current.coupons.find(c => c.code === cleaned.couponCode && c.enabled);
+      if (!config) fail("Mã giảm giá không tồn tại hoặc đã tắt.");
+      if (grossTotal < config.minimum)
+        fail("Đơn cần đạt " + config.minimum.toLocaleString("vi-VN") + " ₫ để dùng mã này.");
+      discount =
+        config.type === "percent"
+          ? Number((BigInt(grossTotal) * BigInt(config.value) + 50n) / 100n)
+          : Math.min(config.value, grossTotal);
+      coupon = { code: config.code, type: config.type, value: config.value, minimum: config.minimum };
+    }
+    return { items, subtotal, deliveryFee, grossTotal, discount, coupon, total: checkedPrice(grossTotal - discount) };
+  }
+  async function quote(input) {
+    record(input);
+    const cleaned = cleanOrder({
+      ...input,
+      token: "0".repeat(64),
+      customer: { mode: input.mode, table: "preview", phone: "000000", address: "preview" }
+    });
+    const { items, ...result } = priceOrder(await menu(true), cleaned);
+    return result;
+  }
+  async function checkout(input, guestId) {
+    const cleaned = cleanOrder(input),
+      keyHash = hash(cleaned.token),
+      requestHash = hash(
+        JSON.stringify({
+          menuRevision: cleaned.menuRevision,
+          customer: cleaned.customer,
+          items: cleaned.items,
+          ...(cleaned.couponCode ? { couponCode: cleaned.couponCode } : {})
+        })
+      );
+    const repeat = order => {
+      if (order.requestHash !== requestHash) fail("Khóa đơn đã dùng cho nội dung khác. Vui lòng thử lại.", 409);
+      return receipt(order);
+    };
+    const existing = await Order.findOne({ keyHash }).lean();
+    if (existing) {
+      const result = repeat(existing);
+      void flushNotices();
+      return result;
+    }
+    const priced = priceOrder(await menu(true), cleaned);
+    const { items } = priced;
     try {
       const order = await Order.create({
         _id: crypto.randomUUID(),
@@ -349,10 +441,7 @@ module.exports = ({ host, Menu, Order }) => {
           : /^[a-f0-9]{32}$/.test(guestId || "")
             ? "b:" + hash(guestId)
             : "o:" + keyHash,
-        items,
-        subtotal,
-        deliveryFee,
-        total: checkedPrice(subtotal + deliveryFee),
+        ...priced,
         status: "new",
         history: [{ status: "new", at: new Date() }],
         notices: [...new Set(items.map(item => item.notifyUserId).filter(Boolean))].map(userId => ({
@@ -571,6 +660,9 @@ module.exports = ({ host, Menu, Order }) => {
     recipients,
     cleanMenu,
     cleanOrder,
+    quote,
+    tableName,
+    tableQr,
     flushNotices,
     feedback,
     feedbackList,

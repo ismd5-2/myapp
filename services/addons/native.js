@@ -197,7 +197,9 @@ async function middleware(req, res, next) {
   try {
     const url = req.path;
     const home = url === "/" && ["GET", "HEAD"].includes(req.method);
-    if (!home && !url.startsWith("/api/addons/") && !url.startsWith("/share/")) return next();
+    // Public aliases only dispatch child paths; /addons/:id remains the authenticated addon page.
+    const alias = /^\/addons\/[a-z][a-z0-9-]{2,49}\/.+/.test(url);
+    if (!home && !alias && !url.startsWith("/api/addons/") && !url.startsWith("/share/")) return next();
     if (home && mongoose.connection.readyState !== 1) return next();
     const prefixes = url
       .split("/")

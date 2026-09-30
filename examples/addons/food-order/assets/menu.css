@@ -908,3 +908,8 @@ textarea:focus-visible {
 .feedback-rating {
   color: var(--accent);
 }
+
+.selection-line { display: block; margin: 3px 0; font-size: 13px; line-height: 1.5; color: var(--muted, #666); overflow-wrap: anywhere; }
+.coupon-box { margin: 18px 0; padding: 14px; border: 1px solid #e7e0db; border-radius: 12px; }
+.coupon-box button { margin-right: 8px; }
+.coupon-box p { margin-bottom: 0; }

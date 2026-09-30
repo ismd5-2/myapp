@@ -3,7 +3,8 @@ module.exports = ({ host, service }) => {
   const { express, middleware, services } = host;
   const crypto = require("node:crypto");
   const api = express.Router(),
-    publicPages = express.Router();
+    publicPages = express.Router(),
+    tables = express.Router();
   publicPages.use((req, res, next) => {
     let guestId = req.cookies?.food_guest_id;
     if (typeof guestId !== "string" || !/^[a-f0-9]{32}$/.test(guestId)) {
@@ -28,6 +29,10 @@ module.exports = ({ host, service }) => {
   };
   api.use((req, res, next) =>
     ["admin", "moderator"].includes(req.user?.role) ? next() : next(new services.AppError(403, "errors.forbidden"))
+  );
+  api.get(
+    "/table-qr",
+    json(req => service.tableQr(req.query.table))
   );
   api.get(
     "/context",
@@ -69,6 +74,18 @@ module.exports = ({ host, service }) => {
       presentation: services.manager.display(await services.manager.get(host.id))
     }))
   );
+  tables.get(
+    "/:table",
+    host.view.document("views/menu.ejs", "Menu & Đặt món", async req => ({
+      menu: { ...(await service.menu()), initialTable: service.tableName(req.params.table) },
+      presentation: services.manager.display(await services.manager.get(host.id))
+    }))
+  );
+  publicPages.post(
+    "/quote",
+    middleware.rateLimit({ windowMs: 60000, max: 30, scope: "food-order-quote" }),
+    json(req => service.quote(req.body))
+  );
   publicPages.get(
     "/menu",
     json(() => service.menu())
@@ -95,12 +112,12 @@ module.exports = ({ host, service }) => {
   );
   publicPages.use((error, req, res, next) => {
     if (
-      (req.path === "/menu" || req.path === "/orders" || req.path.startsWith("/orders/")) &&
+      (req.path === "/menu" || req.path === "/quote" || req.path === "/orders" || req.path.startsWith("/orders/")) &&
       error.statusCode &&
       error.statusCode < 500
     )
       return res.apiError(error.statusCode, error.i18nKey);
     next(error);
   });
-  return { api, publicPages };
+  return { api, publicPages, tables };
 };

@@ -39,6 +39,11 @@ test("native declarations cannot mount core URLs, use traversing paths or publis
     { native: { ...definition.native, routes: [{ prefix: "/api/admin", export: "api", public: false }] } },
     { native: { ...definition.native, routes: [{ prefix: "/api/addons/other-addon", export: "api", public: false }] } },
     { native: { ...definition.native, routes: [{ prefix: "/share/qr/", export: "api", public: true }] } },
+    ...["/addons", "/addons/manage", "/addons/catalog", "/addons/restaurant/table", "/addons/restaurant/"].map(
+      prefix => ({
+        native: { ...definition.native, homepage: undefined, routes: [{ prefix, export: "api", public: true }] }
+      })
+    ),
     { native: { ...definition.native, homepage: "api" } },
     { native: { ...definition.native, homepage: "undeclared" } },
     { display: { assets: ["../secret.js"] } },
@@ -46,4 +51,14 @@ test("native declarations cannot mount core URLs, use traversing paths or publis
     { display: { template: "../../page.ejs" } }
   ])
     assert.throws(() => pkg.manifest({ ...definition, ...changes }));
+});
+test("public addon aliases are bounded and cannot replace authenticated addon landing pages", async () => {
+  const definition = (await pkg.inspect(await example("food-order"))).manifest;
+  assert.ok(definition.native.routes.some(r => r.prefix === "/addons/restaurant" && r.public));
+  assert.throws(() =>
+    pkg.manifest({
+      ...definition,
+      native: { ...definition.native, routes: [{ prefix: "/addons/restaurant", export: "api", public: false }] }
+    })
+  );
 });
