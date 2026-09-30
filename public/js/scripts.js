@@ -66,12 +66,15 @@
     return `<div class="app-skeleton-card" aria-hidden="true">
       <div class="app-skeleton-shape app-skeleton-title"></div>
       <div class="app-skeleton-shape app-skeleton-line app-skeleton-line-short"></div>
-      <div class="app-skeleton-grid">${Array.from({ length: rows }, () => `
+      <div class="app-skeleton-grid">${Array.from(
+        { length: rows },
+        () => `
         <div class="app-skeleton-tile">
           <div class="app-skeleton-shape app-skeleton-thumb"></div>
           <div class="app-skeleton-shape app-skeleton-line"></div>
           <div class="app-skeleton-shape app-skeleton-line app-skeleton-line-short"></div>
-        </div>`).join("")}</div>
+        </div>`
+      ).join("")}</div>
     </div>`;
   }
 
@@ -96,8 +99,7 @@
   function hideSkeleton(target) {
     const host = skeletonElement(target);
     if (!(host instanceof Element)) return;
-    for (const child of Array.from(host.children))
-      if (child.dataset?.appSkeletonOverlay === "1") child.remove();
+    for (const child of Array.from(host.children)) if (child.dataset?.appSkeletonOverlay === "1") child.remove();
     if (!host.querySelector(":scope > [data-app-skeleton-overlay]")) host.classList.remove("app-skeleton-host");
   }
 
