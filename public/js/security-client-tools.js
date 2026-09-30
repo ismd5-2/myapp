@@ -42,8 +42,7 @@
       await navigator.clipboard.writeText(output.value);
       notice(t("Đã sao chép.", "Copied."));
     };
-    const hex = buffer =>
-      Array.from(new Uint8Array(buffer), value => value.toString(16).padStart(2, "0")).join("");
+    const hex = buffer => Array.from(new Uint8Array(buffer), value => value.toString(16).padStart(2, "0")).join("");
 
     function md5(bytes) {
       const rotate = (value, shift) => (value << shift) | (value >>> (32 - shift));
@@ -65,14 +64,11 @@
       let c0 = 0x98badcfe;
       let d0 = 0x10325476;
       const shifts = [
-        7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22,
-        5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20,
-        4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23,
-        6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21
+        7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14,
+        20, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6,
+        10, 15, 21
       ];
-      const constants = Array.from({ length: 64 }, (_, i) =>
-        Math.floor(Math.abs(Math.sin(i + 1)) * 0x100000000) | 0
-      );
+      const constants = Array.from({ length: 64 }, (_, i) => Math.floor(Math.abs(Math.sin(i + 1)) * 0x100000000) | 0);
 
       for (let offset = 0; offset < data.length; offset += 64) {
         const words = Array.from({ length: 16 }, (_, i) => view.getInt32(offset + i * 4, true));
@@ -167,7 +163,8 @@
           let bytes;
           const selected = file.files?.[0];
           if (selected) {
-            if (selected.size > MAX_HASH_FILE_BYTES) throw new Error(t("File vượt quá 20 MiB.", "File exceeds 20 MiB."));
+            if (selected.size > MAX_HASH_FILE_BYTES)
+              throw new Error(t("File vượt quá 20 MiB.", "File exceeds 20 MiB."));
             bytes = new Uint8Array(await selected.arrayBuffer());
           } else bytes = new TextEncoder().encode(input.value);
           show(await digest(bytes, algorithm.value));
@@ -182,10 +179,7 @@
       generate.addEventListener("click", run);
       actions.append(
         generate,
-        App.actionMenu(
-          [{ label: t("Sao chép hash", "Copy hash"), action: copy }],
-          { label: t("Thao tác", "Actions") }
-        )
+        App.actionMenu([{ label: t("Sao chép hash", "Copy hash"), action: copy }], { label: t("Thao tác", "Actions") })
       );
     }
 
@@ -247,8 +241,10 @@
         try {
           const total = Number(count.value);
           const size = Number(length.value);
-          if (!Number.isInteger(total) || total < 1 || total > 100) throw new Error(t("Số lượng phải từ 1–100.", "Count must be 1–100."));
-          if (!Number.isInteger(size) || size < 6 || size > 64) throw new Error(t("Độ dài NanoID phải từ 6–64.", "NanoID length must be 6–64."));
+          if (!Number.isInteger(total) || total < 1 || total > 100)
+            throw new Error(t("Số lượng phải từ 1–100.", "Count must be 1–100."));
+          if (!Number.isInteger(size) || size < 6 || size > 64)
+            throw new Error(t("Độ dài NanoID phải từ 6–64.", "NanoID length must be 6–64."));
           const values = Array.from({ length: total }, () =>
             type.value === "uuid-v4" ? crypto.randomUUID() : nanoId(size)
           );
@@ -321,7 +317,8 @@
           if (!Number.isInteger(size) || size < 8 || size > 128)
             throw new Error(t("Độ dài phải từ 8–128.", "Length must be 8–128."));
           const selected = Object.values(checks).filter(item => item.input.checked);
-          if (!selected.length) throw new Error(t("Hãy chọn ít nhất một nhóm ký tự.", "Select at least one character group."));
+          if (!selected.length)
+            throw new Error(t("Hãy chọn ít nhất một nhóm ký tự.", "Select at least one character group."));
           const alphabet = selected.map(item => item.chars).join("");
           const result = [];
           for (const group of selected) {
