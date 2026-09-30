@@ -265,6 +265,100 @@
     );
   }
 
+  let styleRecoveryPromise = null;
+  let hiddenAt = document.hidden ? Date.now() : 0;
+  const RESUME_RELOAD_KEY = "app_resume_style_reload";
+
+  function coreStylesReady() {
+    if (!document.body) return true;
+    const probe = document.createElement("div");
+    probe.className = "d-flex position-fixed";
+    probe.setAttribute("aria-hidden", "true");
+    probe.style.cssText = "width:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none";
+    document.body.append(probe);
+    const style = getComputedStyle(probe);
+    const ready = style.display === "flex" && style.position === "fixed";
+    probe.remove();
+    return ready;
+  }
+
+  function reloadCoreStyle(link, revision) {
+    return new Promise(resolve => {
+      const replacement = link.cloneNode();
+      const url = new URL(link.href, location.href);
+      url.searchParams.set("__resume", revision);
+      replacement.href = url.href;
+      replacement.dataset.appStyleRecovery = "1";
+
+      let settled = false;
+      const finish = loaded => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timeout);
+        if (loaded) link.replaceWith(replacement);
+        else replacement.remove();
+        resolve(loaded);
+      };
+      const timeout = window.setTimeout(() => finish(false), 5000);
+      replacement.addEventListener("load", () => finish(true), { once: true });
+      replacement.addEventListener("error", () => finish(false), { once: true });
+      link.after(replacement);
+    });
+  }
+
+  async function recoverAfterResume(reason = "resume") {
+    if (document.hidden) return false;
+
+    if (coreStylesReady()) {
+      reinitializePageComponents();
+      window.dispatchEvent(new CustomEvent("app:resume", { detail: { reason, recovered: false } }));
+      return true;
+    }
+
+    if (styleRecoveryPromise) return styleRecoveryPromise;
+    styleRecoveryPromise = (async () => {
+      const links = Array.from(document.querySelectorAll('link[rel="stylesheet"][data-app-core-style]'));
+      const revision = Date.now().toString(36);
+      const results = await Promise.all(links.map(link => reloadCoreStyle(link, revision)));
+      await nextPaint();
+
+      if (results.some(Boolean) && coreStylesReady()) {
+        reinitializePageComponents();
+        window.dispatchEvent(new CustomEvent("app:resume", { detail: { reason, recovered: true } }));
+        return true;
+      }
+
+      if (navigator.onLine === false) return false;
+
+      const now = Date.now();
+      const previousReload = Number(sessionStorage.getItem(RESUME_RELOAD_KEY) || 0);
+      if (!Number.isFinite(previousReload) || now - previousReload > 30000) {
+        sessionStorage.setItem(RESUME_RELOAD_KEY, String(now));
+        location.reload();
+      }
+      return false;
+    })().finally(() => {
+      styleRecoveryPromise = null;
+    });
+    return styleRecoveryPromise;
+  }
+
+  window.addEventListener("pageshow", event => {
+    if (event.persisted) recoverAfterResume("bfcache").catch(() => {});
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      hiddenAt = Date.now();
+      return;
+    }
+    const wasHidden = hiddenAt > 0;
+    hiddenAt = 0;
+    if (wasHidden) recoverAfterResume("visibility").catch(() => {});
+  });
+  window.addEventListener("online", () => {
+    if (!coreStylesReady()) recoverAfterResume("online").catch(() => {});
+  });
+
   const pageLoader = () => document.querySelector(".page-loader");
   let pageLoaderTimer = null;
   let pageLoaderHideTimer = null;
