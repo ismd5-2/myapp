@@ -198,6 +198,7 @@
     z-index: 20;
     min-height: 180px;
     padding: 0.75rem;
+    background: var(--bs-body-bg);
     background: color-mix(in srgb, var(--bs-body-bg) 94%, transparent);
     border-radius: inherit;
 }
