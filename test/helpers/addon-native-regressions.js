@@ -245,7 +245,7 @@ module.exports = async ({ base, authorized, actor }) => {
     await mongoose.connection.collection("addonqrcodes").insertOne(item);
     await native.init();
     const migrated = await manager.get(old._id);
-    assert.equal(migrated.manifest.version, "1.1.0");
+    assert.equal(migrated.manifest.version, "1.2.0");
     assert.ok(migrated.manifest.native);
     assert.equal(migrated.enabled, true);
     assert.equal(migrated.access, "moderator");
