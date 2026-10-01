@@ -13,8 +13,10 @@ const order = (mode = "dine_in") => ({
     { name: "Cháo Bồ câu", quantity: 2, selections: [] }
   ]
 });
-function element() {
+function element(tag = "") {
   return {
+    tag,
+    style: {},
     dataset: {},
     children: [],
     listeners: {},
@@ -40,13 +42,15 @@ function element() {
 async function setup(request, settings = {}) {
   const content = element(),
     notice = element(),
-    auto = element(),
-    orders = element();
-  auto.dataset.tab = "auto";
+    menu = element(),
+    orders = element(),
+    statistics = element();
+  menu.dataset.tab = "menu";
   orders.dataset.tab = "orders";
+  statistics.dataset.tab = "statistics";
   const host = element();
   host.querySelector = selector => (selector === "[data-admin-content]" ? content : notice);
-  host.querySelectorAll = () => [orders, auto];
+  host.querySelectorAll = () => [orders, menu, statistics];
   const spoken = [],
     events = {};
   let poll;
@@ -101,15 +105,23 @@ async function setup(request, settings = {}) {
       return 1;
     },
     clearInterval() {},
-    App: { request: async (url, options) => ({ data: url.endsWith("/context") ? {} : await request(url, options) }) }
+    App: {
+      actionNotice() {},
+      request: async (url, options) => ({
+        data: url.endsWith("/context")
+          ? { canEditMenu: settings.canEdit === true, recipients: [] }
+          : await request(url, options)
+      })
+    }
   };
   vm.runInNewContext(source, context);
   await window.FoodOrderAdmin({ querySelector: () => host });
   return {
     window,
     document,
-    auto,
+    menu,
     orders,
+    statistics,
     spoken,
     events,
     content,
@@ -120,135 +132,229 @@ async function setup(request, settings = {}) {
     poll: () => poll()
   };
 }
-test("announcement reads quantities, topping snapshots and all fulfillment destinations", async () => {
-  const ui = await setup(async () => ({ items: [], total: 0, page: 1, pages: 1 }));
+const emptyQueue = async () => ({ items: [], total: 0, page: 1, pages: 1 });
+const find = (element, predicate) =>
+  predicate(element) ? element : element.children.map(child => find(child, predicate)).find(Boolean);
+const toggle = async (ui, name, checked) => {
+  const input = find(ui.content, e => e.dataset.switch === name);
+  input.checked = checked;
+  await input.listeners.change();
+};
+test("announcement reads portions, toppings and all fulfillment destinations", async () => {
+  const ui = await setup(emptyQueue);
   const text = ui.window.FoodOrderAnnouncement(order());
   assert.match(text, /Gà Tần x 1 phần, thêm 3 bào ngư mỗi phần/);
   assert.match(text, /Cháo Bồ câu x 2 phần/);
   assert.match(text, /Đến từ Bàn B1.*Địa chỉ Bàn B1/);
-  assert.match(ui.window.FoodOrderAnnouncement(order("takeaway")), /Đến từ 0941234567.*Địa chỉ Mang về/);
+  assert.match(ui.window.FoodOrderAnnouncement(order("takeaway")), /Địa chỉ Mang về/);
   assert.match(ui.window.FoodOrderAnnouncement(order("delivery")), /Địa chỉ Giao tới 12 Nguyễn Huệ/);
 });
-test("auto tab receives once, polls new arrivals, and stops outside the visible tab", async () => {
+test("orders update and read new arrivals with acceptance off; switches are independent", async () => {
   let pending = [order()],
     posts = 0;
   const ui = await setup(async (url, options) => {
     if (options?.method === "POST") {
-      assert.deepEqual(JSON.parse(JSON.stringify(options.body)), { from: "new", status: "confirmed" });
       posts++;
-      const accepted = pending.shift();
-      return { ...accepted, status: "confirmed" };
+      return { ...pending.shift(), status: "confirmed" };
     }
-    return { items: url.includes("status=new") ? pending.slice() : [], total: 0, page: 1, pages: 1 };
+    return { items: url.endsWith("page=1") ? pending.slice() : [], total: 0, page: 1, pages: 1 };
   });
   await ui.poll();
-  assert.equal(posts, 0);
-  await ui.auto.listeners.click();
-  assert.equal(posts, 1);
   await ui.poll();
-  assert.equal(posts, 1);
+  assert.equal(posts, 0);
   assert.equal(ui.spoken.filter(s => s.startsWith("Có một đơn mới")).length, 1);
-  pending.push(order());
+  await toggle(ui, "voice", false);
+  const count = ui.spoken.length;
+  await toggle(ui, "receive", true);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(posts, 1);
+  assert.equal(ui.spoken.length, count);
+  assert.equal(find(ui.content, e => e.dataset.switch === "voice").checked, false);
+});
+test("acceptance and mute persist per browser and stop when hidden or in settings", async () => {
+  const storage = new Map([["food-order-voice", JSON.stringify({ receive: true, enabled: false })]]);
+  let posts = 0;
+  const ui = await setup(
+    async (url, options) => {
+      if (options?.method === "POST") {
+        posts++;
+        return order();
+      }
+      return { items: [], total: 0, page: 1, pages: 1 };
+    },
+    { storage }
+  );
+  assert.equal(find(ui.content, e => e.dataset.switch === "receive").checked, true);
+  assert.equal(find(ui.content, e => e.dataset.switch === "voice").checked, false);
   ui.document.hidden = true;
   await ui.poll();
-  assert.equal(posts, 1);
+  assert.equal(posts, 0);
   ui.document.hidden = false;
+  await ui.menu.listeners.click();
   await ui.poll();
-  assert.equal(posts, 2);
+  assert.equal(posts, 0);
   await ui.orders.listeners.click();
-  pending.push(order());
+  assert.equal(find(ui.content, e => e.dataset.switch === "voice").checked, false);
+});
+test("competing receiver conflicts do not announce an accepted order", async () => {
+  const storage = new Map([["food-order-voice", JSON.stringify({ receive: true })]]);
+  let armed = false,
+    posts = 0,
+    returned = false;
+  const ui = await setup(
+    async (url, options) => {
+      if (options?.method === "POST") {
+        posts++;
+        throw Object.assign(new Error("Conflict"), { status: 409 });
+      }
+      if (armed && !returned && url.includes("status=new")) {
+        returned = true;
+        return { items: [order()] };
+      }
+      return { items: [], total: 0, page: 1, pages: 1 };
+    },
+    { storage }
+  );
+  armed = true;
   await ui.poll();
-  assert.equal(posts, 2);
+  assert.equal(posts, 1);
+  assert.equal(ui.spoken.length, 0);
 });
-test("a competing receiver conflict is not announced", async () => {
-  const ui = await setup(async (url, options) => {
-    if (options?.method === "POST") throw Object.assign(new Error("Conflict"), { status: 409 });
-    return { items: url.includes("status=new") ? [order()] : [], total: 0, page: 1, pages: 1 };
-  });
-  await ui.auto.listeners.click();
-  assert.equal(ui.spoken.filter(s => s.startsWith("Có một đơn mới")).length, 0);
-});
-test("leaving the tab during a queue fetch prevents acceptance and overlapping polls", async () => {
+test("leaving orders during a pending queue fetch stops acceptance and overlapping polls", async () => {
   let resolveQueue,
     fetches = 0,
-    posts = 0,
-    armed = false;
-  const ui = await setup(async (url, options) => {
-    if (options?.method === "POST") {
-      posts++;
-      return order();
-    }
-    if (armed && url.includes("status=new") && fetches === 0) {
-      fetches++;
-      return new Promise(resolve => {
-        resolveQueue = resolve;
-      });
-    }
-    return { items: [], total: 0, page: 1, pages: 1 };
-  });
+    armed = false,
+    posts = 0;
+  const storage = new Map([["food-order-voice", JSON.stringify({ receive: true })]]);
+  const ui = await setup(
+    async (url, options) => {
+      if (options?.method === "POST") {
+        posts++;
+        return order();
+      }
+      if (armed && url.includes("status=new")) {
+        fetches++;
+        return new Promise(resolve => {
+          resolveQueue = resolve;
+        });
+      }
+      return { items: [], total: 0, page: 1, pages: 1 };
+    },
+    { storage }
+  );
   armed = true;
-  const entering = ui.auto.listeners.click();
+  const pending = ui.poll();
   await ui.poll();
   assert.equal(fetches, 1);
-  await ui.orders.listeners.click();
+  await ui.menu.listeners.click();
   resolveQueue({ items: [order()] });
-  await entering;
+  await pending;
   assert.equal(posts, 0);
 });
-
-const emptyQueue = async () => ({ items: [], total: 0, page: 1, pages: 1 });
-test("selects a specific voice, stores it and restores mute across panels and sessions", async () => {
+test("settings choose a device voice and preserve the independent mute switch", async () => {
   const voices = [
-    { name: "English Male", voiceURI: "en", lang: "en-US" },
-    { name: "Vietnamese Female", voiceURI: "female", lang: "vi-VN" },
-    { name: "Vietnamese Male", voiceURI: "male", lang: "vi-VN" }
+    { name: "Female", voiceURI: "female", lang: "vi-VN" },
+    { name: "Male", voiceURI: "male", lang: "vi-VN" }
   ];
   const ui = await setup(emptyQueue, { voices });
-  await ui.auto.listeners.click();
-  const controls = ui.content.children[1];
-  const select = controls.children[0].children[0],
-    toggle = controls.children[1];
-  assert.equal(ui.utterances.at(-1).voice.voiceURI, "female");
+  await ui.menu.listeners.click();
+  const select = find(ui.content, e =>
+    e.children.some(c => c.value === "" && c.textContent === "Tự động chọn giọng tiếng Việt")
+  );
   select.value = JSON.stringify(["male", "vi-VN"]);
   select.listeners.change();
   assert.equal(ui.utterances.at(-1).voice.voiceURI, "male");
-  const spoken = ui.spoken.length,
-    cancelled = ui.cancellations();
-  await toggle.listeners.click();
-  assert.equal(toggle.textContent, "Bật giọng đọc");
-  assert.equal(ui.cancellations(), cancelled + 1);
-  assert.equal(ui.spoken.length, spoken);
   await ui.orders.listeners.click();
-  await ui.auto.listeners.click();
-  assert.equal(ui.spoken.length, spoken);
+  await toggle(ui, "voice", false);
+  const count = ui.spoken.length;
+  await ui.menu.listeners.click();
+  select.value = JSON.stringify(["female", "vi-VN"]);
+  const nextSelect = find(ui.content, e => e.listeners.change && e.children.some(c => c.value === ""));
+  nextSelect.value = JSON.stringify(["female", "vi-VN"]);
+  nextSelect.listeners.change();
+  assert.equal(ui.spoken.length, count);
   const restored = await setup(emptyQueue, { voices, storage: ui.storage });
-  await restored.auto.listeners.click();
-  const savedControls = restored.content.children[1];
-  assert.equal(savedControls.children[0].children[0].value, JSON.stringify(["male", "vi-VN"]));
-  assert.equal(restored.spoken.length, 0);
-  await savedControls.children[1].listeners.click();
-  assert.equal(restored.utterances.at(-1).voice.voiceURI, "male");
-  assert.equal(savedControls.children[1].textContent, "Tắt giọng đọc");
+  assert.equal(find(restored.content, e => e.dataset.switch === "voice").checked, false);
+  await restored.menu.listeners.click();
+  const saved = find(restored.content, e => e.listeners.change && e.children.some(c => c.value === ""));
+  assert.equal(saved.value, JSON.stringify(["female", "vi-VN"]));
 });
-test("waits for Vietnamese voices instead of defaulting to another language", async () => {
-  const settings = { voices: [{ name: "English Male", voiceURI: "en", lang: "en-US" }] };
+test("settings refresh asynchronously loaded voices without a wrong-language fallback", async () => {
+  const settings = { voices: [{ name: "English", voiceURI: "en", lang: "en-US" }] };
   const ui = await setup(emptyQueue, settings);
-  await ui.auto.listeners.click();
+  await ui.menu.listeners.click();
   assert.equal(ui.spoken.length, 0);
-  assert.match(ui.content.children[2].textContent, /Chưa có giọng phù hợp/);
-  settings.voices.push({ name: "Vietnamese Female", voiceURI: "female", lang: "vi-VN" });
+  settings.voices.push({ name: "Vietnamese", voiceURI: "vi", lang: "vi-VN" });
   ui.voiceEvents.voiceschanged();
-  const select = ui.content.children[1].children[0].children[0];
-  assert.equal(select.children.length, 3);
+  const select = find(ui.content, e => e.listeners.change && e.children.some(c => c.value === ""));
   select.listeners.change();
-  assert.equal(ui.utterances.at(-1).voice.voiceURI, "female");
+  assert.equal(ui.utterances.at(-1).voice.voiceURI, "vi");
 });
-test("missing saved voice remains explicit rather than silently switching", async () => {
-  const storage = new Map([
-    ["food-order-voice", JSON.stringify({ enabled: true, voice: JSON.stringify(["missing", "vi-VN"]) })]
-  ]);
-  const ui = await setup(emptyQueue, { storage });
-  await ui.auto.listeners.click();
-  assert.equal(ui.spoken.length, 0);
-  assert.match(ui.content.children[1].children[0].children[0].children.at(-1).textContent, /hiện không có/);
+
+test("feedback sits below statistics and its pagination leaves report cards intact", async () => {
+  let reviewPage = 1,
+    published;
+  const ui = await setup(
+    async (url, options) => {
+      if (url.includes("/statistics")) return { topProducts: [], daily: [], orders: 9 };
+      if (url.includes("/visibility")) {
+        published = options.body.visible;
+        return { visible: published };
+      }
+      if (url.includes("/feedback")) {
+        reviewPage = Number(new URL("http://test" + url).searchParams.get("page"));
+        return {
+          total: 31,
+          page: reviewPage,
+          pages: 2,
+          items: [{ orderId: "one", productId: "rice", productName: "Gà", rating: 5, comment: "Ngon", visible: false }]
+        };
+      }
+      return { items: [], total: 0, page: 1, pages: 1 };
+    },
+    { canEdit: true }
+  );
+  await ui.statistics.listeners.click();
+  const report = find(ui.content, e => e.dataset.stat === "Đơn đặt");
+  assert.ok(report);
+  await toggle(ui, "feedback", true);
+  assert.equal(published, true);
+  const pager = find(ui.content, e => e.textContent === "Trang sau →");
+  await pager.listeners.click();
+  assert.equal(reviewPage, 2);
+  assert.equal(
+    find(ui.content, e => e.dataset.stat === "Đơn đặt"),
+    report
+  );
+});
+test("QR generation remains available to staff inside restaurant settings", async () => {
+  const ui = await setup(async url => {
+    if (url.includes("/table-qr"))
+      return { table: "B1", url: "https://quangit.test/addons/restaurant/B1", image: "data:image/png;base64,test" };
+    return { items: [], total: 0, page: 1, pages: 1 };
+  });
+  await ui.menu.listeners.click();
+  const form = find(ui.content, e => e.tag === "form");
+  assert.ok(form);
+  await form.listeners.submit({ preventDefault() {} });
+  assert.ok(find(ui.content, e => e.download === "QR-ban-B1.png"));
+});
+test("public restaurant reviews render safely and disappear when none are published", () => {
+  const ejs = require("ejs");
+  const template = fs.readFileSync("examples/addons/food-order/views/menu.ejs", "utf8");
+  const data = {
+    csrfToken: "test",
+    user: null,
+    presentation: {},
+    menu: {
+      restaurant: { name: "Quán", tagline: "Menu", hours: "", accent: "#000", acceptOrders: true },
+      reviews: [{ productName: "Gà", rating: 5, comment: '<script>alert("test")</script>' }]
+    }
+  };
+  const html = ejs.render(template, data);
+  assert.match(html, /Khách hàng nói về quán/);
+  assert.match(html, /&lt;script&gt;/);
+  assert.ok(!html.includes('<script>alert("test")</script>'));
+  data.menu.reviews = [];
+  assert.ok(!ejs.render(template, data).includes('class="customer-reviews"'));
 });

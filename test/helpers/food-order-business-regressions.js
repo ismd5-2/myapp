@@ -162,6 +162,43 @@ module.exports = async ({ api, authorized, guest, moderator, regular }) => {
   assert.equal(reviews.data.items[0].customerKey, undefined);
   assert.equal((await api(privateUrl + "/feedback", guest)).status, 401);
   assert.equal((await api(privateUrl + "/feedback", regular.headers)).status, 404);
+  const publicationUrl = privateUrl + `/feedback/${large.data.id}/${review.productId}/visibility`;
+  assert.equal(reviews.data.items[0].visible, false);
+  assert.deepEqual((await api(publicUrl + "/menu", guest)).data.reviews, []);
+  assert.equal((await api(publicationUrl, moderator.headers, "POST", { visible: true })).status, 403);
+  assert.equal((await api(publicationUrl, guest, "POST", { visible: true })).status, 401);
+  assert.equal((await api(publicationUrl, regular.headers, "POST", { visible: true })).status, 404);
+  assert.equal((await api(publicationUrl, authorized, "POST", { visible: "true" })).status, 400);
+  assert.equal((await api(publicationUrl, authorized, "POST", { visible: true })).status, 200);
+  assert.equal((await api(publicationUrl, authorized, "POST", { visible: true })).status, 200);
+  const published = (await api(publicUrl + "/menu", guest)).data.reviews;
+  assert.equal(published.length, 1);
+  assert.equal(published[0].comment, review.comment);
+  assert.deepEqual(Object.keys(published[0]).sort(), ["at", "comment", "productName", "rating"]);
+  assert.equal((await api(privateUrl + "/feedback", moderator.headers)).data.items[0].visible, true);
+  // A private sibling review on the same order must not leak through the public aggregation.
+  await mongoose.model("food-order:Order").updateOne(
+    { _id: large.data.id },
+    {
+      $push: {
+        feedback: {
+          productId: "private-review",
+          productName: "Private dish",
+          rating: 5,
+          comment: "Private",
+          at: new Date()
+        }
+      }
+    }
+  );
+  assert.equal((await api(publicUrl + "/menu", guest)).data.reviews.length, 1);
+  assert.equal(
+    (await api(privateUrl + `/feedback/${large.data.id}/missing/visibility`, authorized, "POST", { visible: true }))
+      .status,
+    404
+  );
+  assert.equal((await api(publicationUrl, authorized, "POST", { visible: false })).status, 200);
+  assert.deepEqual((await api(publicUrl + "/menu", guest)).data.reviews, []);
   const dine = structuredClone(without);
   dine.token = token();
   dine.menuRevision = menu.revision;

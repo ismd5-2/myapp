@@ -107,13 +107,22 @@ window.FoodOrderAdmin = async root => {
     selectedVoice = typeof voiceSettings.voice === "string" ? voiceSettings.voice : "",
     voiceSelect,
     voiceToggle,
-    voiceNotice;
-  const activeAuto = session => host.isConnected && tab === "auto" && !document.hidden && session === autoSession;
+    voiceNotice,
+    receiveToggle,
+    feedbackArea,
+    feedbackGeneration = 0,
+    orderSignature = "",
+    autoEnabled = voiceSettings.receive === true;
+  const announced = new Set();
+  const activeAuto = session => host.isConnected && tab === "orders" && !document.hidden && session === autoSession;
   const voiceId = voice => JSON.stringify([voice.voiceURI || voice.name, voice.lang]);
   const voices = () => window.speechSynthesis?.getVoices() || [];
   function saveVoiceSettings() {
     try {
-      window.localStorage?.setItem(voiceStorageKey, JSON.stringify({ enabled: voiceEnabled, voice: selectedVoice }));
+      window.localStorage?.setItem(
+        voiceStorageKey,
+        JSON.stringify({ enabled: voiceEnabled, voice: selectedVoice, receive: autoEnabled })
+      );
     } catch {
       /* Keep working with in-memory settings when storage is unavailable. */
     }
@@ -125,7 +134,11 @@ window.FoodOrderAdmin = async root => {
       : available.find(voice => voice.lang.toLowerCase().startsWith("vi"));
   }
   function updateVoiceControls() {
-    if (tab !== "auto" || !voiceSelect) return;
+    if (voiceToggle) {
+      voiceToggle.checked = voiceEnabled;
+      voiceToggle.disabled = !window.speechSynthesis;
+    }
+    if (tab !== "menu" || !voiceSelect) return;
     voiceSelect.replaceChildren();
     const automatic = node("option", "Tự động chọn giọng tiếng Việt");
     automatic.value = "";
@@ -144,9 +157,6 @@ window.FoodOrderAdmin = async root => {
     }
     voiceSelect.value = selectedVoice;
     voiceSelect.disabled = !window.speechSynthesis;
-    voiceToggle.disabled = !window.speechSynthesis;
-    voiceToggle.textContent = voiceEnabled ? "Tắt giọng đọc" : "Bật giọng đọc";
-    voiceToggle.setAttribute("aria-pressed", String(voiceEnabled));
     voiceNotice.textContent = !window.speechSynthesis
       ? "Trình duyệt không hỗ trợ giọng đọc."
       : !chosenVoice()
@@ -164,24 +174,57 @@ window.FoodOrderAdmin = async root => {
     speech.lang = voice.lang;
     speech.voice = voice;
     speech.onerror = event => {
-      if (tab === "auto" && !["canceled", "interrupted"].includes(event.error)) {
-        voiceNotice.textContent = "Không phát được giọng đọc. Chọn giọng khác hoặc tắt rồi bật lại giọng đọc.";
-      }
+      if (!["canceled", "interrupted"].includes(event.error))
+        show("Không phát được giọng đọc. Chọn giọng khác trong Cài đặt Quán hoặc tắt rồi bật lại.", true);
     };
     window.speechSynthesis.speak(speech);
   }
-  function autoPanel() {
-    generation++;
-    content.replaceChildren();
-    content.append(
-      node(
-        "p",
-        "Tự nhận đơn mới mỗi 5 giây khi tab này đang mở và trang đang hiển thị. Các đơn mới đang chờ cũng sẽ được nhận.",
-        "text-muted"
-      )
+  function switchControl(parent, label, checked, change, key) {
+    const wrap = node("label", "", "form-check form-switch form-check-custom form-check-solid");
+    const input = node("input", "", "form-check-input");
+    input.type = "checkbox";
+    input.checked = checked;
+    input.dataset.switch = key;
+    input.setAttribute("role", "switch");
+    input.setAttribute("aria-label", label);
+    input.addEventListener("change", change);
+    wrap.append(input, node("span", label, "form-check-label"));
+    parent.append(wrap);
+    return input;
+  }
+  function orderControls(parent) {
+    const controls = node("div", "", "d-flex flex-wrap gap-5 mb-4");
+    receiveToggle = switchControl(
+      controls,
+      "Tự nhận đơn",
+      autoEnabled,
+      () => {
+        autoEnabled = receiveToggle.checked;
+        autoSession++;
+        saveVoiceSettings();
+        autoReceive();
+      },
+      "receive"
     );
-    const controls = node("div", "", "d-flex flex-wrap align-items-end gap-3 mb-3");
-    const label = node("label", "Giọng đọc", "form-label mb-0");
+    voiceToggle = switchControl(
+      controls,
+      "Tự đọc đơn",
+      voiceEnabled,
+      () => {
+        voiceEnabled = voiceToggle.checked;
+        window.speechSynthesis?.cancel();
+        saveVoiceSettings();
+        updateVoiceControls();
+        if (voiceEnabled) speak("Đã bật giọng đọc thông báo đơn mới.");
+      },
+      "voice"
+    );
+    voiceToggle.disabled = !window.speechSynthesis;
+    parent.append(controls);
+  }
+  function voicePanel(parent) {
+    const area = node("section", "", "border rounded p-4 mb-5");
+    const label = node("label", "Giọng đọc thông báo đơn", "form-label d-block");
     voiceSelect = node("select", "", "form-select form-select-sm mt-2");
     voiceSelect.setAttribute("aria-label", "Chọn giọng đọc thông báo đơn");
     voiceSelect.addEventListener("change", () => {
@@ -192,17 +235,9 @@ window.FoodOrderAdmin = async root => {
       speak("Có một đơn mới. Đây là giọng đọc bạn đã chọn.");
     });
     label.append(voiceSelect);
-    voiceToggle = button("", () => {
-      if (!window.speechSynthesis) throw new Error("Trình duyệt không hỗ trợ giọng đọc.");
-      voiceEnabled = !voiceEnabled;
-      window.speechSynthesis.cancel();
-      saveVoiceSettings();
-      updateVoiceControls();
-      if (voiceEnabled) speak("Đã bật giọng đọc thông báo đơn mới.");
-    });
-    controls.append(label, voiceToggle);
-    voiceNotice = node("p", "", "text-muted fs-7 mb-4");
-    content.append(controls, voiceNotice, node("div", "", "mt-4"));
+    voiceNotice = node("p", "", "text-muted fs-7 mb-0");
+    area.append(label, voiceNotice);
+    parent.append(area);
     updateVoiceControls();
   }
   window.speechSynthesis?.addEventListener("voiceschanged", updateVoiceControls);
@@ -215,25 +250,25 @@ window.FoodOrderAdmin = async root => {
       const result = await request("/orders?status=new&page=1");
       for (const order of result.items.slice().reverse()) {
         if (!activeAuto(session)) break;
-        let accepted;
-        try {
-          accepted = await request(`/orders/${order.id}/status`, {
-            method: "POST",
-            body: { from: "new", status: "confirmed" }
-          });
-        } catch (error) {
-          if (error.status === 409 || error.statusCode === 409) continue;
-          throw error;
+        let accepted = order;
+        if (autoEnabled) {
+          try {
+            accepted = await request(`/orders/${order.id}/status`, {
+              method: "POST",
+              body: { from: "new", status: "confirmed" }
+            });
+          } catch (error) {
+            if (error.status === 409 || error.statusCode === 409) continue;
+            throw error;
+          }
         }
         if (!activeAuto(session)) break;
-        const text = window.FoodOrderAnnouncement(accepted);
-        const entry = node("article", "", "border rounded p-4 mb-3");
-        entry.append(node("h3", "Đã nhận " + accepted.code, "fs-5"), node("p", text, "mb-0"));
-        const feed = content.lastElementChild;
-        feed.prepend(entry);
-        while (feed.children.length > 30) feed.lastElementChild.remove();
-        speak(text);
+        if (voiceEnabled && !announced.has(accepted.id) && chosenVoice()) {
+          announced.add(accepted.id);
+          speak(window.FoodOrderAnnouncement(accepted));
+        }
       }
+      if (activeAuto(session)) await orders(true);
     } catch (error) {
       if (activeAuto(session)) show(error.message, true);
     } finally {
@@ -321,12 +356,16 @@ window.FoodOrderAdmin = async root => {
     );
     parent.append(wrap);
   }
-  async function orders() {
+  async function orders(background = false) {
     const current = ++generation;
-    content.textContent = "Đang tải đơn…";
+    if (!background) content.textContent = "Đang tải đơn…";
     const result = await request(`/orders?status=${filter}&page=${page}`);
-    if (!host.isConnected || current !== generation) return;
+    if (!host.isConnected || tab !== "orders" || current !== generation) return;
+    const signature = JSON.stringify(result);
+    if (background && signature === orderSignature) return;
+    orderSignature = signature;
     content.replaceChildren();
+    orderControls(content);
     const tools = node("div", "", "d-flex flex-wrap align-items-center gap-3 mb-5"),
       select = node("select", "", "form-select form-select-sm w-auto");
     for (const [value, label] of [["all", "Tất cả"], ...Object.entries(statuses)]) {
@@ -528,13 +567,18 @@ window.FoodOrderAdmin = async root => {
       row.append(label, track);
       content.append(row);
     }
+    content.append(node("h3", "Góp ý món ăn", "fs-5 mt-5"));
+    feedbackArea = node("section");
+    content.append(feedbackArea);
+    await feedback();
   }
-  async function feedback() {
-    const current = ++generation;
-    content.textContent = "Đang tải góp ý…";
+  async function feedback(target = feedbackArea) {
+    if (!target) return;
+    const current = ++feedbackGeneration;
+    target.textContent = "Đang tải góp ý…";
     const data = await request("/feedback?page=" + reviewPage);
-    if (!host.isConnected || tab !== "feedback" || current !== generation) return;
-    content.replaceChildren(
+    if (!host.isConnected || tab !== "statistics" || !target.isConnected || current !== feedbackGeneration) return;
+    target.replaceChildren(
       button("Làm mới", feedback),
       node("p", `${data.total} góp ý · Trang ${data.page}/${data.pages}`, "text-muted mt-3")
     );
@@ -552,9 +596,34 @@ window.FoodOrderAdmin = async root => {
           "text-muted"
         )
       );
-      content.append(card);
+      if (canEdit) {
+        const controls = node("div", "", "mt-3");
+        const toggle = switchControl(
+          controls,
+          "Hiển thị trên trang chủ",
+          item.visible === true,
+          async () => {
+            toggle.disabled = true;
+            try {
+              await request(`/feedback/${item.orderId}/${encodeURIComponent(item.productId)}/visibility`, {
+                method: "POST",
+                body: { visible: toggle.checked }
+              });
+              App.actionNotice(controls, "Đã cập nhật hiển thị góp ý.");
+            } catch (error) {
+              toggle.checked = !toggle.checked;
+              App.actionNotice(controls, error.message, true);
+            } finally {
+              toggle.disabled = false;
+            }
+          },
+          "feedback"
+        );
+        card.append(controls);
+      }
+      target.append(card);
     }
-    if (!data.items.length) content.append(node("p", "Chưa có góp ý cho món ăn.", "text-muted"));
+    if (!data.items.length) target.append(node("p", "Chưa có góp ý cho món ăn.", "text-muted"));
     const pager = node("div", "", "d-flex gap-3");
     if (reviewPage > 1)
       pager.append(
@@ -570,7 +639,7 @@ window.FoodOrderAdmin = async root => {
           await feedback();
         })
       );
-    content.append(pager);
+    target.append(pager);
   }
   function optionGroups(parent, product) {
     const area = node("div");
@@ -793,9 +862,8 @@ window.FoodOrderAdmin = async root => {
     );
     content.append(section);
   }
-  async function tableQr() {
-    generation++;
-    content.replaceChildren(
+  function tableQr(target) {
+    target.replaceChildren(
       node("h3", "QR bàn", "fs-5"),
       node(
         "p",
@@ -812,13 +880,13 @@ window.FoodOrderAdmin = async root => {
     table.setAttribute("aria-label", "Tên bàn");
     submit.type = "submit";
     form.append(submit);
-    content.append(form, result);
+    target.append(form, result);
     form.addEventListener("submit", async event => {
       event.preventDefault();
       submit.disabled = true;
       try {
         const qr = await request("/table-qr?table=" + encodeURIComponent(table.value));
-        if (tab !== "tables" || !host.isConnected) return;
+        if (tab !== "menu" || !host.isConnected || !target.isConnected) return;
         const img = node("img");
         img.src = qr.image;
         img.alt = "QR bàn " + qr.table;
@@ -874,6 +942,13 @@ window.FoodOrderAdmin = async root => {
   function renderEditor() {
     if (!host.isConnected || tab !== "menu") return;
     content.replaceChildren();
+    voicePanel(content);
+    const qrSection = node("details", "", "border rounded p-4 mb-5");
+    qrSection.append(node("summary", "QR bàn", "fw-semibold"));
+    const qrContent = node("div", "", "mt-4");
+    qrSection.append(qrContent);
+    content.append(qrSection);
+    tableQr(qrContent);
     if (!canEdit) {
       content.append(node("p", "Chỉ Admin được sửa menu. Moderator có thể xử lý đơn.", "alert alert-info"));
       return;
@@ -1010,18 +1085,12 @@ window.FoodOrderAdmin = async root => {
     b.addEventListener("click", async () => {
       try {
         autoSession++;
-        if (tab === "auto" && voiceEnabled) window.speechSynthesis?.cancel();
+        if (voiceEnabled) window.speechSynthesis?.cancel();
         tab = b.dataset.tab;
         for (const item of host.querySelectorAll("[data-tab]"))
           item.className = "btn btn-sm btn-" + (item === b ? "primary" : "light-primary");
         if (tab === "orders") await orders();
-        else if (tab === "auto") {
-          autoPanel();
-          speak("Đã mở nhận đơn tự động.");
-          await autoReceive();
-        } else if (tab === "statistics") await statistics();
-        else if (tab === "feedback") await feedback();
-        else if (tab === "tables") await tableQr();
+        else if (tab === "statistics") await statistics();
         else {
           generation++;
           if (!draft) draft = await request("/menu");
@@ -1037,9 +1106,8 @@ window.FoodOrderAdmin = async root => {
       return;
     }
     if (event.detail?.data?.addon === "food-order") {
-      show(tab === "auto" ? "Có đơn mới. Đang tự động nhận…" : "Có đơn đặt món mới. Mở tab Đơn hàng để xử lý.");
-      if (tab === "auto") autoReceive();
-      if (tab === "orders") orders().catch(error => show(error.message, true));
+      if (tab === "orders") autoReceive();
+      else show("Có đơn mới. Mở Đơn hàng để xử lý.");
     }
   };
   window.addEventListener("notification:new", onNotification);

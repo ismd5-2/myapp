@@ -19,6 +19,18 @@
       <section class="catalog"><div class="search-box"><span aria-hidden="true">⌕</span><input type="search" placeholder="Bạn muốn ăn gì hôm nay?" aria-label="Tìm món" data-search></div><nav class="mobile-categories" data-mobile-categories aria-label="Danh mục món"></nav><div class="catalog-heading"><h2 data-category-title>Thực đơn</h2><span data-result-count></span></div><div class="product-grid" data-products></div><div class="empty" data-empty hidden>Chưa có món phù hợp. Thử tìm món khác nhé.</div></section>
       <aside class="cart-panel"><div class="cart-heading"><h2>Giỏ món của bạn</h2><span data-cart-count>0 món</span></div><div data-cart></div><div class="cart-total"><span>Tạm tính</span><strong data-subtotal>0 ₫</strong></div><button class="primary full" type="button" data-checkout disabled>Tiếp tục đặt món →</button><p class="cart-hint">Thanh toán khi nhận</p></aside>
     </div>
+    <% if(menu.reviews && menu.reviews.length) { %>
+      <section class="customer-reviews" aria-label="Góp ý khách hàng">
+        <h2>Khách hàng nói về quán</h2>
+        <% for(const review of menu.reviews) { %>
+          <article class="customer-review">
+            <h3><%= review.productName %></h3>
+            <p aria-label="<%= review.rating %> trên 5 sao"><%= '★'.repeat(review.rating) %></p>
+            <p><%= review.comment %></p>
+          </article>
+        <% } %>
+      </section>
+    <% } %>
     <footer class="menu-footer"><strong><%= menu.restaurant.name %></strong><span><%= menu.restaurant.hours %></span><% if(user) { %><a href="/profile">Tài khoản của tôi</a><% } else { %><a href="/auth/login">Đăng nhập quản trị</a><% } %></footer>
   </main>
   <button type="button" class="mobile-cart primary" data-mobile-cart hidden><span data-mobile-count></span><strong data-mobile-total></strong><span>Xem giỏ →</span></button>
