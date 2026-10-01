@@ -913,3 +913,7 @@ textarea:focus-visible {
 .coupon-box { margin: 18px 0; padding: 14px; border: 1px solid #e7e0db; border-radius: 12px; }
 .coupon-box button { margin-right: 8px; }
 .coupon-box p { margin-bottom: 0; }
+
+.customer-reviews { margin: 2rem 0; }
+.customer-review { background: var(--card, #fff); border: 1px solid #e8e5e1; border-radius: 12px; padding: 1rem; margin: 1rem 0; overflow-wrap: anywhere; }
+.customer-review h3 { margin: 0; }

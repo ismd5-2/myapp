@@ -64,6 +64,11 @@ module.exports = ({ host, service }) => {
     json(req => service.feedbackList(req.query))
   );
   api.post(
+    "/feedback/:orderId/:productId/visibility",
+    (req, res, next) => (req.user.role === "admin" ? next() : next(new services.AppError(403, "errors.forbidden"))),
+    json(req => service.setFeedbackVisibility(req.params.orderId, req.params.productId, req.body, req.user))
+  );
+  api.post(
     "/orders/:id/status",
     json(req => service.status(req.params.id, req.body, req.user))
   );

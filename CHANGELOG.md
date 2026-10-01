@@ -1,3 +1,9 @@
+## Sắp xếp quản trị quán và duyệt góp ý — 2026-10-01
+
+- Gộp đơn hàng và tự nhận: hai switch tự nhận/tự đọc độc lập, cập nhật khi đang xem Đơn hàng.
+- Chuyển giọng đọc và QR bàn vào Cài đặt Quán, góp ý xuống cuối Thống kê.
+- Admin bật/tắt từng góp ý trên trang chủ; mặc định ẩn, chỉ xuất bản nội dung món/sao/góp ý, không công khai dữ liệu đơn hoặc liên hệ. Cập nhật addon food-order 1.5.0.
+
 ## Cài đặt giọng đọc đơn — 2026-10-01
 
 - Cho chọn giọng đọc trên thiết bị, tự cập nhật danh sách giọng và lưu lựa chọn riêng trên trình duyệt.

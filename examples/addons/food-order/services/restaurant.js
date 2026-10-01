@@ -227,7 +227,7 @@ module.exports = ({ host, Menu, Order }) => {
       restaurant: doc.restaurant,
       categories: doc.categories,
       products,
-      ...(privateView ? { coupons: doc.coupons || [] } : {})
+      ...(privateView ? { coupons: doc.coupons || [] } : { reviews: await publicFeedback() })
     };
   }
   async function saveMenu(input, actor) {
@@ -572,6 +572,36 @@ module.exports = ({ host, Menu, Order }) => {
     }
     return receipt(doc);
   }
+  async function setFeedbackVisibility(orderId, productId, input, actor) {
+    if (actor.role !== "admin") fail("Chỉ Admin được duyệt góp ý.", 403);
+    record(input);
+    if (typeof input.visible !== "boolean") fail("Trạng thái hiển thị không hợp lệ.");
+    if (typeof orderId !== "string" || !/^[a-f0-9-]{36}$/.test(orderId)) fail("Không tìm thấy góp ý.", 404);
+    const result = await Order.updateOne(
+      { _id: orderId, "feedback.productId": id(productId) },
+      { $set: { "feedback.$.visible": input.visible } }
+    );
+    if (!result.matchedCount) fail("Không tìm thấy góp ý.", 404);
+    return { visible: input.visible };
+  }
+  async function publicFeedback() {
+    return Order.aggregate([
+      { $match: { "feedback.visible": true } },
+      { $unwind: "$feedback" },
+      { $match: { "feedback.visible": true } },
+      { $sort: { "feedback.at": -1, _id: -1, "feedback.productId": 1 } },
+      { $limit: 12 },
+      {
+        $project: {
+          _id: 0,
+          productName: "$feedback.productName",
+          rating: "$feedback.rating",
+          comment: "$feedback.comment",
+          at: "$feedback.at"
+        }
+      }
+    ]);
+  }
   async function feedbackList(query) {
     const page = Number(query.page || 1);
     if (!Number.isInteger(page) || page < 1 || page > 1000) fail("Trang không hợp lệ.");
@@ -595,7 +625,8 @@ module.exports = ({ host, Menu, Order }) => {
                 productName: "$feedback.productName",
                 rating: "$feedback.rating",
                 comment: "$feedback.comment",
-                at: "$feedback.at"
+                at: "$feedback.at",
+                visible: { $eq: ["$feedback.visible", true] }
               }
             }
           ],
@@ -666,6 +697,7 @@ module.exports = ({ host, Menu, Order }) => {
     flushNotices,
     feedback,
     feedbackList,
+    setFeedbackVisibility,
     statistics: require("./statistics")({ Order, AppError })
   };
 };
