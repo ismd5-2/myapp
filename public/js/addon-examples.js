@@ -51,7 +51,8 @@
     async function install(item, button) {
       button.disabled = true;
       const old = button.textContent;
-      button.textContent = item.action === "update" ? tr("Đang cập nhật…", "Updating…") : tr("Đang cài…", "Installing…");
+      button.textContent =
+        item.action === "update" ? tr("Đang cập nhật…", "Updating…") : tr("Đang cài…", "Installing…");
       try {
         await request("/examples/" + encodeURIComponent(item.id) + "/install", {
           method: "POST",
@@ -90,7 +91,8 @@
           : item.action === "install"
             ? tr("Mẫu", "Example")
             : tr("Đã cài", "Installed"),
-        "badge badge-light-" + (item.action === "update" ? "warning" : item.action === "install" ? "primary" : "success")
+        "badge badge-light-" +
+          (item.action === "update" ? "warning" : item.action === "install" ? "primary" : "success")
       );
       head.append(title, badge);
       body.append(head, node("p", item.description || "", "text-gray-700 flex-grow-1 mb-4"));
@@ -132,7 +134,10 @@
     }
 
     async function refresh() {
-      App.skeleton.show(list, { compact: true, label: tr("Đang tải tiện ích mẫu…", "Loading example utilities…") });
+      App.skeleton.show(list, {
+        compact: true,
+        label: tr("Đang tải tiện ích mẫu…", "Loading example utilities…")
+      });
       try {
         const items = await request("/examples");
         if (!root.isConnected) return;
