@@ -135,6 +135,8 @@
     <!--end::Global Javascript Bundle-->
     <!--begin::Custom Javascript Bundle-->
     <script src="<%=systemData.dynamicConfig.site_url%>/socket.io/socket.io.js" defer></script>
+    <link rel="stylesheet" href="/css/ui-feedback.css">
+    <script src="/js/ui-feedback.js"></script>
     <script src="<%=systemData.dynamicConfig.site_url%>/js/scripts.js" defer></script>
     <% if (systemData.render_content !== "users/content") { %>
     <script src="<%=systemData.dynamicConfig.site_url%>/custom/custom.js?v=<%=systemData.dynamicConfig.custom_code_version%>" defer></script>

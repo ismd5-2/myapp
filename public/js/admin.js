@@ -254,9 +254,7 @@
     const note = (value, error = false, anchor = null) => {
       const target = typeof anchor === "function" ? anchor() : anchor;
       if (target) return App.actionNotice(target, value, error);
-      message.textContent = value;
-      message.className = "alert " + (error ? "alert-danger" : "alert-success");
-      return message;
+      return App.toast(value, error);
     };
     async function perform(task, success, anchor = null) {
       try {
@@ -1057,12 +1055,12 @@
         reset.type = "submit";
         reset.disabled = String(user._id) === String(root.dataset.adminUserId);
         passwordForm.append(reset);
-        passwordForm.addEventListener("submit", event => {
+        passwordForm.addEventListener("submit", async event => {
           event.preventDefault();
           if (
-            !window.confirm(
+            !(await App.confirm(
               vi ? "Đổi mật khẩu và đăng xuất user khỏi các thiết bị?" : "Change password and sign out this user?"
-            )
+            ))
           )
             return;
           reset.disabled = true;
@@ -1099,13 +1097,13 @@
         if (factor.enrolled) {
           const toggle = button(
             factor.active ? (vi ? "Tạm tắt 2FA" : "Pause 2FA") : vi ? "Bật lại 2FA" : "Resume 2FA",
-            () => {
+            async () => {
               if (
-                !window.confirm(
+                !(await App.confirm(
                   vi
                     ? "Đổi trạng thái 2FA và đăng xuất user? Mã xác thực đã đăng ký sẽ được giữ lại."
                     : "Change 2FA status and sign out this user? The enrolled authenticator will be kept."
-                )
+                ))
               )
                 return;
               toggle.disabled = true;
@@ -1368,8 +1366,8 @@
             {
               label: words.remove,
               danger: true,
-              action: () => {
-                if (!confirm(words.confirm)) return;
+              action: async () => {
+                if (!(await App.confirm(words.confirm))) return;
                 perform(
                   async () => {
                     await request("/api/admin/configs/" + encodeURIComponent(item.key), { method: "DELETE" });
@@ -1719,7 +1717,7 @@
               )
             );
         } catch (error) {
-          previewItems.textContent = error.message || words.failed;
+          App.toast(error.message || words.failed, true);
         }
       }
       function resetForm() {
@@ -1923,7 +1921,7 @@
             historyBody.append(item);
           }
         } catch (error) {
-          cardBody.append(node("div", error.message || words.failed, "text-danger"));
+          App.toast(error.message || words.failed, true);
         }
       }
       const items = await request("/api/admin/cron");
@@ -2041,8 +2039,8 @@
             {
               label: words.remove,
               danger: true,
-              action: () => {
-                if (!confirm(words.confirm)) return;
+              action: async () => {
+                if (!(await App.confirm(words.confirm))) return;
                 perform(
                   async () => {
                     await request("/api/admin/cron/" + job._id, { method: "DELETE" });
@@ -2087,8 +2085,7 @@
 
       const localAlert = () => node("div", "", "alert d-none mb-5");
       const showLocal = (host, value, error = false) => {
-        host.textContent = value || (error ? words.failed : words.saved);
-        host.className = "alert " + (error ? "alert-danger" : "alert-success") + " mb-5";
+        App.toast(value || (error ? words.failed : words.saved), error);
       };
       const clearLocal = host => {
         host.textContent = "";
@@ -3009,7 +3006,7 @@
                     const summary = (info.collections || [])
                       .map(collection => collection.name + ": " + collection.documents)
                       .join("\n");
-                    const confirmation = prompt(words.prompt + "\n" + summary + "\n" + info.confirmation);
+                    const confirmation = await App.prompt(words.prompt + "\n" + summary + "\n" + info.confirmation);
                     if (confirmation !== info.confirmation) return;
                     await request("/api/admin/backups/" + encodeURIComponent(item.id) + "/restore", {
                       method: "POST",
@@ -3030,8 +3027,9 @@
             {
               label: words.remove,
               danger: true,
-              action: () => {
-                if (!confirm((vi ? "Xóa bản sao lưu này?" : "Delete this backup?") + "\n" + item.id)) return;
+              action: async () => {
+                if (!(await App.confirm((vi ? "Xóa bản sao lưu này?" : "Delete this backup?") + "\n" + item.id)))
+                  return;
                 perform(
                   async () => {
                     await request("/api/admin/backups/" + encodeURIComponent(item.id), { method: "DELETE" });
@@ -3247,11 +3245,9 @@
             method: "PUT",
             body: { recipient: recipient.value.trim(), enabled: enabled.checked }
           });
-          alertBox.textContent = vi ? "Đã lưu cảnh báo." : "Alert settings saved.";
-          alertBox.className = "alert alert-success mt-3";
+          App.toast(vi ? "Đã lưu cảnh báo." : "Alert settings saved.");
         } catch (error) {
-          alertBox.textContent = error.message || words.failed;
-          alertBox.className = "alert alert-danger mt-3";
+          App.toast(error.message || words.failed, true);
         } finally {
           save.disabled = false;
         }
@@ -3360,7 +3356,7 @@
               : "No new logs";
         } catch (error) {
           if (session !== logSession || tab !== "logs") return;
-          logStatus.textContent = error.message || words.failed;
+          App.toast(error.message || words.failed, true);
           logStatus.className = "text-danger fs-8";
         }
       }

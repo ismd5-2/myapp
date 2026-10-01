@@ -80,8 +80,7 @@
 
     unlock("").catch(() => {
       if (root.dataset.protected !== "true") {
-        errorBox.textContent = tr("Không thể tải link rút gọn.", "Unable to load the short link.");
-        errorBox.classList.remove("d-none");
+        App.toast(tr("Không thể tải link rút gọn.", "Unable to load the short link."), true);
       }
     });
   }

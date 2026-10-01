@@ -56,9 +56,7 @@
 
   /** Hiển thị thông báo thành công (xanh) hoặc lỗi (đỏ) trên đầu thẻ. */
   const show = (text, isError = false) => {
-    if (!message) return;
-    message.textContent = text;
-    message.className = "alert " + (isError ? "alert-danger" : "alert-success");
+    App.toast(text, isError);
   };
 
   form?.addEventListener("submit", async event => {
@@ -155,8 +153,7 @@
   const showError = error => {
     if (!errorBox) return;
     clearTimeout(errorTimer);
-    errorBox.textContent = error?.message || <%-JSON.stringify(t("security.request_failed"))%>;
-    errorBox.classList.remove("d-none");
+    App.toast(error?.message || <%-JSON.stringify(t("security.request_failed"))%>, true);
     errorTimer = setTimeout(hideError, 3000);
   };
   const retryAfterError = button => {
@@ -202,8 +199,7 @@
     const codes = card.querySelector("[data-2fa-recovery-codes]")?.textContent || "";
     try {
       await navigator.clipboard.writeText(codes);
-      const status = card.querySelector("[data-2fa-copy-status]");
-      if (status) status.textContent = <%-JSON.stringify(t("security.recovery_codes_copied"))%>;
+      App.toast(<%-JSON.stringify(t("security.recovery_codes_copied"))%>);
     } catch (error) { showError(error); }
   });
   let recoveryDownloadUrl = null;

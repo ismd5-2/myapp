@@ -180,8 +180,8 @@
             {
               label: t("Xóa", "Delete"),
               danger: true,
-              action: () => {
-                if (!confirm(t("Xóa monitor này?", "Delete this monitor?"))) return;
+              action: async () => {
+                if (!(await App.confirm(t("Xóa monitor này?", "Delete this monitor?")))) return;
                 runAction(
                   () => request("/" + encodeURIComponent(item.id), { method: "DELETE" }),
                   t("Đã xóa monitor.", "Monitor deleted.")

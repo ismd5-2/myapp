@@ -8,7 +8,8 @@ Các yêu cầu dưới đây do chủ repository cung cấp. Áp dụng cho to�
 - Tận dụng tối đa element và component có sẵn trong Metronic trước khi viết giao diện riêng.
 - Tuân theo quy ước thao tác trong `docs/UI_CONVENTIONS.md`.
 - Từ ba thao tác trên cùng một tài nguyên, ưu tiên menu thả xuống và dùng `App.actionMenu`.
-- Thông báo kết quả thành công/lỗi sau khi lưu hoặc thực hiện thao tác phải nằm **ngay trên nút Lưu/nút vừa nhấn**, thành **một dòng riêng**, không nằm cùng hàng với nút và không đặt ở đầu trang khiến người dùng phải kéo lên để xem. Giữ thông báo đúng vị trí sau khi render lại giao diện; dùng `App.actionNotice` với nút/cụm thao tác tương ứng.
+- Dùng SweetAlert2 cho hộp thoại thay `alert`, `confirm`, `prompt` mặc định: `await App.alert(message)`, `await App.confirm(message)`, `await App.prompt(message, initialValue)`. Luôn chờ kết quả xác nhận/nhập liệu trước khi gọi API; Hủy/Escape không thực hiện thao tác. Không ghi đè API đồng bộ mặc định bằng hàm trả Promise.
+- Toàn bộ thông báo kết quả thành công/lỗi sau thao tác dùng **toast nổi** qua `App.toast(message, isError)`, không thêm label/banner alert vào form/trang và không cuộn trang để xem kết quả. `App.actionNotice` là helper tương thích cho addon cũ và cũng hiển thị toast. Nội dung thông báo dùng text, hỗ trợ bàn phím/trình đọc màn hình. Giữ dữ liệu, trạng thái và hướng dẫn lâu dài trong giao diện khi người dùng cần đọc hoặc sử dụng chúng.
 - Hành động nguy hiểm nằm cuối menu.
 
 ## Chuyển đổi giao diện

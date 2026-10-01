@@ -13,7 +13,7 @@
 
 ## Menu & Đặt món — Tần 1618
 
-Gói `food-order` **1.7.0** cần core **1.7.0** trở lên. Nếu đã cài bản 1.0.0/1.1.0/1.2.0, tải ZIP mẫu mới và cập nhật cùng ID; giữ menu, đơn, trạng thái bật và quyền homepage. Deploy core không tự thay mã của addon đã cài. Mở **Admin → Addon → Tiện ích mẫu**, bấm **Cài đặt/Cập nhật**, sau đó bật addon. Mở `/addons/food-order` để quản trị và `/share/food-order` để xem menu công khai. Menu đã có tên **Tần 1618**, hotline **0941281618**, ba hình thức **tại bàn / mang về / giao hàng**, danh mục, món mẫu và ảnh minh họa. Các ảnh mẫu từ Unsplash; thay bằng ảnh món thực tế bằng nút tải ảnh JPEG/PNG/WebP. Ảnh được thu nhỏ trong trình duyệt và lưu cùng menu trong Mongo, không phụ thuộc dịch vụ ảnh ngoài khi xem menu.
+Gói `food-order` **1.8.0** cần core **1.12.0** trở lên. Nếu đã cài bản 1.0.0/1.1.0/1.2.0, tải ZIP mẫu mới và cập nhật cùng ID; giữ menu, đơn, trạng thái bật và quyền homepage. Deploy core không tự thay mã của addon đã cài. Mở **Admin → Addon → Tiện ích mẫu**, bấm **Cài đặt/Cập nhật**, sau đó bật addon. Mở `/addons/food-order` để quản trị và `/share/food-order` để xem menu công khai. Menu đã có tên **Tần 1618**, hotline **0941281618**, ba hình thức **tại bàn / mang về / giao hàng**, danh mục, món mẫu và ảnh minh họa. Các ảnh mẫu từ Unsplash; thay bằng ảnh món thực tế bằng nút tải ảnh JPEG/PNG/WebP. Ảnh được thu nhỏ trong trình duyệt và lưu cùng menu trong Mongo, không phụ thuộc dịch vụ ảnh ngoài khi xem menu.
 
 Menu mặc định **tạm ngừng nhận đơn** để Admin cập nhật giá, ảnh, địa chỉ, giờ hoạt động, phí giao và đơn tối thiểu. Trong **Sửa menu & thông tin quán**, bật **Nhận đơn công khai**, rồi **Lưu menu**. Nhóm lựa chọn có loại **Size** (chọn một) hoặc **Topping** (không bắt buộc, có số lượng), giá và đơn vị tùy chỉnh. Hai Admin cùng sửa sẽ nhận 409 nếu bản menu đã thay đổi. Moderator được xem/xử lý đơn nhưng không được sửa menu hay cấp homepage.
 
@@ -27,7 +27,7 @@ Sửa tên/giá/đơn vị trong kho và bấm **Lưu menu** sẽ cập nhật m
 
 Từ **food-order 1.7.0**, **Cài đặt Quán → Kho nhóm topping dùng chung** cho phép tạo/sửa nhóm từ những topping đã có trong kho. Trong trình sửa món, chọn **Chọn nhóm topping dùng chung → Thêm nhóm từ kho** để dùng cả nhóm trên nhiều món. Nhóm riêng hiện có có nút **Lưu nhóm vào kho**; lựa chọn topping riêng được chuyển vào kho, giữ ID lựa chọn đã dùng. Sửa tên/thành viên nhóm trong kho rồi **Lưu menu** cập nhật mọi món liên kết. Topping còn thuộc một nhóm trong kho chưa được xóa, kể cả nhóm chưa gắn vào món. Nhóm còn gắn vào món cũng chưa được xóa. **Chuyển thành nhóm riêng** tách liên kết nhóm cho một món; các topping vẫn dùng chung.
 
-**Áp dụng vào bản nháp** giữ hộp thoại mở và báo kết quả ngay trên nút; bấm **Đóng** khi xong rồi **Lưu menu** để công bố. Thông báo lưu thành dòng riêng trên nút đã nhấn, giữ đúng vị trí khi dựng lại giao diện. Các dòng topping và nút thao tác có khoảng cách; **Bỏ khỏi món** luôn nằm bên dưới mô tả topping.
+**Áp dụng vào bản nháp** giữ hộp thoại mở và báo kết quả bằng toast nổi; bấm **Đóng** khi xong rồi **Lưu menu** để công bố. Thông báo vẫn hiển thị khi dựng lại giao diện, không cần cuộn để xem. Các dòng topping và nút thao tác có khoảng cách; **Bỏ khỏi món** luôn nằm bên dưới mô tả topping.
 
 Món mới ghi người đăng từ tài khoản Admin đang đăng nhập; sửa món không thay người đăng. **Người nhận thông báo đơn** mặc định là người đăng, Admin có thể chuyển cho Admin/Moderator đang hoạt động. Món cũ chưa ghi người đăng tạm dùng người cài/cập nhật addon; cần kiểm tra lại người nhận trong trình sửa món. ID tài khoản không xuất hiện trong menu công khai hay hóa đơn khách.
 
@@ -240,3 +240,7 @@ Từ core 1.5.0, `host.services.notification.create({ userId, dedupeKey, ... })`
 **Đơn hàng** chứa hai switch độc lập: **Tự nhận đơn** và **Tự đọc đơn**. Mặc định tự nhận tắt; bật sẽ nhận cả đơn Mới đang chờ. Tự đọc vẫn hoạt động khi tự nhận tắt. Trạng thái switch và giọng đọc lưu riêng trên trình duyệt. Đơn cập nhật mỗi 5 giây hoặc qua realtime khi trang đang hiển thị; rời Đơn hàng/ẩn trang sẽ dừng xử lý, yêu cầu đã gửi vẫn có thể hoàn tất.
 
 **Cài đặt Quán** chứa menu/thông tin quán, chọn giọng đọc và QR bàn. Giọng được cung cấp bởi trình duyệt/thiết bị; không tự dùng giọng khác ngôn ngữ nếu chưa có tiếng Việt. **Thống kê** có danh sách góp ý ở dưới cùng, phân trang riêng. Chỉ Admin được bật switch **Hiển thị trên trang chủ** của từng góp ý. Mặc định góp ý ẩn; trang quán công khai hiển thị tối đa 12 góp ý được bật mới nhất, chỉ món, sao và nội dung, không có mã đơn, tên khách hoặc số điện thoại. Tắt sẽ ẩn ở lần tải trang tiếp theo. Cập nhật ZIP addon **1.5.0** cho bản đã cài.
+
+### Hộp thoại và thông báo (core 1.12.0)
+
+Giao diện runtime dùng `await App.alert/confirm/prompt` (SweetAlert2) và `App.toast(message, isError)` cho kết quả. `App.actionNotice` cũ cũng chuyển sang toast, không tạo label alert. Các gói đã cài được giữ nguyên khi deploy: cập nhật các tiện ích mẫu đang dùng trong Admin → Addon → Tiện ích mẫu để nhận các thay đổi: food-order 1.8.0, file-manager 1.3.0, personal-notes 2.4.0, qr-studio 1.3.0, uptime-monitor 1.2.0 và url-shortener 1.2.0. Các gói này yêu cầu core >=1.12.0.

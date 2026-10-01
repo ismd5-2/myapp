@@ -22,9 +22,7 @@
 
     function showError(message, anchor = null) {
       if (anchor) return App.actionNotice(anchor, message, true);
-      errorBox.textContent = message;
-      errorBox.classList.remove("d-none");
-      return errorBox;
+      return App.toast(message, true);
     }
 
     function clearError() {

@@ -96,9 +96,7 @@
     return body;
   }
   function notice(body, message) {
-    const old = body.querySelector(".error-message");
-    if (old) old.remove();
-    body.append(node("p", message, "error-message"));
+    App.toast(message, true);
   }
   $("[data-close]").addEventListener("click", () => $("[data-dialog]").close());
   $("[data-dialog]").addEventListener("click", e => {
@@ -486,10 +484,10 @@
           if (current !== quoteGeneration) return;
           couponQuote = quoted;
           couponInput.value = quoted.coupon.code;
-          couponMessage.textContent = "Đã áp dụng " + quoted.coupon.code + ".";
+          App.toast("Đã áp dụng " + quoted.coupon.code + ".");
         } catch (error) {
           if (current !== quoteGeneration) return;
-          couponMessage.textContent = error.message;
+          App.toast(error.message, true);
         } finally {
           if (current === quoteGeneration) {
             quoting = false;
@@ -648,6 +646,7 @@
             body: JSON.stringify({ productId: product.productId, rating: Number(rating.value), comment: comment.value })
           });
           receipt(updated, entry);
+          App.toast("Đã gửi góp ý. Cảm ơn bạn!");
         } catch (error) {
           notice(card, error.message);
           submit.disabled = false;

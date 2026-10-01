@@ -1,0 +1,191 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+const root = path.resolve(__dirname, "../..");
+const source = fs.readFileSync(path.join(root, "public/js/ui-feedback.js"), "utf8");
+
+function setup(fire, target = null) {
+  const body = {};
+  const window = { Swal: { fire } };
+  vm.runInNewContext(source, {
+    window,
+    document: { documentElement: { lang: "vi" }, body, querySelector: () => target },
+    setTimeout,
+    clearTimeout
+  });
+  return window.App;
+}
+
+test("SweetAlert confirmation gates actions; cancellation and dismissal stay false", async () => {
+  let options;
+  const app = setup(async value => {
+    options = value;
+    return { isConfirmed: false, dismiss: "cancel" };
+  });
+  let writes = 0;
+  if (await app.confirm("Xóa <script>mục</script>?")) writes++;
+  assert.equal(writes, 0);
+  assert.equal(options.text, "Xóa <script>mục</script>?");
+  assert.equal(options.html, undefined);
+  assert.equal(options.showCancelButton, true);
+  assert.equal(options.focusCancel, true);
+  const confirmed = setup(async () => ({ isConfirmed: true }));
+  if (await confirmed.confirm("Xóa?")) writes++;
+  assert.equal(writes, 1);
+});
+
+test("prompt preserves defaults and confirmed empty input; cancel returns null", async () => {
+  let options;
+  const app = setup(async value => {
+    options = value;
+    return { isConfirmed: true, value: "" };
+  });
+  assert.equal(await app.prompt("Tên mới", "Tên cũ"), "");
+  assert.equal(options.input, "text");
+  assert.equal(options.inputValue, "Tên cũ");
+  const cancelled = setup(async () => ({ isConfirmed: false, value: "ignored" }));
+  assert.equal(await cancelled.prompt("Tên mới"), null);
+});
+
+test("concurrent dialogs are queued and target the active modal", async () => {
+  const target = {};
+  const pending = [];
+  const app = setup(options => new Promise(resolve => pending.push({ options, resolve })), target);
+  const first = app.confirm("First"),
+    second = app.prompt("Second");
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(pending.length, 1);
+  assert.equal(pending[0].options.target, target);
+  pending[0].resolve({ isConfirmed: false });
+  assert.equal(await first, false);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(pending.length, 2);
+  pending[1].resolve({ isConfirmed: true, value: "B1" });
+  assert.equal(await second, "B1");
+});
+
+test("runtime and shipped addon sources contain no native JS dialog calls", () => {
+  const files = fs
+    .readdirSync(path.join(root, "public/js"))
+    .filter(name => name.endsWith(".js") && !name.includes("bundle"))
+    .map(name => path.join(root, "public/js", name));
+  function walk(dir) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const file = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(file);
+      else if (entry.name.endsWith(".js")) files.push(file);
+    }
+  }
+  walk(path.join(root, "examples/addons"));
+  for (const file of files) {
+    const code = fs.readFileSync(file, "utf8");
+    assert.doesNotMatch(code, /(?<![\w.])(?:window\.)?(?:alert|confirm|prompt)\s*\(/, path.relative(root, file));
+    assert.doesNotThrow(() => new Function(code), path.relative(root, file));
+  }
+});
+
+test("toast lifecycle keeps safe text, pauses timers, dismisses and follows native dialogs", () => {
+  class Element {
+    constructor() {
+      this.children = [];
+      this.attributes = {};
+      this.listeners = {};
+    }
+    get childElementCount() {
+      return this.children.length;
+    }
+    get firstElementChild() {
+      return this.children[0];
+    }
+    get isConnected() {
+      return this === body || Boolean(this.parentElement?.isConnected);
+    }
+    append(...items) {
+      for (const item of items) {
+        item.remove();
+        item.parentElement = this;
+        this.children.push(item);
+      }
+    }
+    remove() {
+      if (this.parentElement) this.parentElement.children = this.parentElement.children.filter(x => x !== this);
+      this.parentElement = null;
+    }
+    setAttribute(key, value) {
+      this.attributes[key] = value;
+    }
+    hasAttribute(key) {
+      return Object.hasOwn(this.attributes, key);
+    }
+    matches() {
+      return this.visible === true;
+    }
+    showPopover() {
+      this.visible = true;
+    }
+    hidePopover() {
+      this.visible = false;
+    }
+    addEventListener(key, callback) {
+      this.listeners[key] = callback;
+    }
+  }
+  const body = new Element(),
+    timers = new Map();
+  let activeDialog = null,
+    observerCallback,
+    nextTimer = 0;
+  const window = {};
+  vm.runInNewContext(source, {
+    window,
+    document: {
+      body,
+      documentElement: { lang: "vi" },
+      createElement: () => new Element(),
+      querySelector: () => activeDialog
+    },
+    MutationObserver: class {
+      constructor(callback) {
+        observerCallback = callback;
+      }
+      observe() {}
+      disconnect() {}
+    },
+    setTimeout: (callback, delay) => {
+      timers.set(++nextTimer, { callback, delay });
+      return nextTimer;
+    },
+    clearTimeout: id => timers.delete(id)
+  });
+  const app = window.App;
+  const box = app.toast("<img onerror=attack()>", true);
+  assert.equal(box.children[0].textContent, "<img onerror=attack()>");
+  assert.equal(box.attributes["aria-live"], "assertive");
+  assert.equal([...timers.values()][0].delay, 10000);
+  box.listeners.mouseenter();
+  assert.equal(timers.size, 0);
+  box.listeners.mouseleave();
+  assert.equal(timers.size, 1);
+  activeDialog = new Element();
+  body.append(activeDialog);
+  observerCallback();
+  assert.equal(box.parentElement.parentElement, activeDialog);
+  activeDialog.remove();
+  activeDialog = null;
+  observerCallback();
+  assert.equal(box.parentElement.parentElement, body);
+  box.children[1].listeners.click();
+  assert.equal(box.isConnected, false);
+  assert.equal(timers.size, 0);
+  const removedAnchor = {};
+  const first = app.actionNotice(removedAnchor, "Saved");
+  const second = app.actionNotice(removedAnchor, "Failed", true);
+  assert.equal(first.isConnected, false);
+  assert.equal(second.isConnected, true);
+  app.clearActionNotice(removedAnchor);
+  assert.equal(second.isConnected, false);
+  for (let i = 0; i < 8; i++) app.toast(String(i));
+  assert.equal(body.firstElementChild.childElementCount, 5);
+});

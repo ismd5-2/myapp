@@ -15,9 +15,7 @@
     let actionAnchor = null;
     const show = (text, error = false) => {
       if (actionAnchor) return App.actionNotice(actionAnchor, text, error);
-      message.textContent = text;
-      message.className = "alert " + (error ? "alert-danger" : "alert-success");
-      return message;
+      return App.toast(text, error);
     };
     const request = async (path = "", body) =>
       (await App.request("/api/admin/layout" + path, body === undefined ? {} : { method: "POST", body })).data;
@@ -104,7 +102,8 @@
           button(
             new Date(version.at).toLocaleString() + " · " + t("Khôi phục vào nháp", "Restore as draft"),
             async () => {
-              if (!confirm(t("Thay bản nháp bằng phiên bản này?", "Replace draft with this version?"))) return;
+              if (!(await App.confirm(t("Thay bản nháp bằng phiên bản này?", "Replace draft with this version?"))))
+                return;
               state = await request("/restore", { revision: state.revision, id: version.id });
               apply();
               show(
@@ -166,7 +165,8 @@
     const publish = button(
       t("Xuất bản", "Publish"),
       async () => {
-        if (!confirm(t("Xuất bản giao diện này cho website?", "Publish this layout to the website?"))) return;
+        if (!(await App.confirm(t("Xuất bản giao diện này cho website?", "Publish this layout to the website?"))))
+          return;
         await save();
         state = await request("/publish", { revision: state.revision });
         apply();
@@ -203,12 +203,12 @@
           label: t("Dùng lại mặc định", "Restore defaults"),
           action: async () => {
             if (
-              !confirm(
+              !(await App.confirm(
                 t(
                   "Tắt toàn bộ tùy chỉnh trong bản nháp? Cần Xuất bản để áp dụng.",
                   "Disable all draft customizations? Publish to apply."
                 )
-              )
+              ))
             )
               return;
             try {
@@ -228,7 +228,8 @@
         {
           label: t("Tải lại bản nháp", "Reload draft"),
           action: async () => {
-            if (!confirm(t("Bỏ nội dung chưa lưu và tải lại?", "Discard unsaved edits and reload?"))) return;
+            if (!(await App.confirm(t("Bỏ nội dung chưa lưu và tải lại?", "Discard unsaved edits and reload?"))))
+              return;
             try {
               state = await request();
               apply();

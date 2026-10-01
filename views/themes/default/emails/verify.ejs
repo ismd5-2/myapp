@@ -31,12 +31,15 @@
     </div>
   </div>
   <% if (token) { %>
+  <script src="/plugins/global/plugins.bundle.js"></script>
+  <link rel="stylesheet" href="/css/ui-feedback.css">
+  <script src="/js/ui-feedback.js"></script>
   <script src="<%=systemData.dynamicConfig.site_url%>/js/scripts.js"></script>
   <script>
   "use strict";
   App.request("/api/auth/email/verification/confirm", { method: "POST", body: { token: <%-JSON.stringify(token)%> } })
-    .then(() => { document.querySelector("#verify-status").textContent = <%-JSON.stringify(t("auth.email_verified"))%>; })
-    .catch(() => { document.querySelector("#verify-status").textContent = <%-JSON.stringify(t("auth.verification_token_invalid"))%>; });
+    .then(() => { App.toast(<%-JSON.stringify(t("auth.email_verified"))%>); document.querySelector("#verify-status").textContent = <%-JSON.stringify(t("auth.email_verified"))%>; })
+    .catch(() => { App.toast(<%-JSON.stringify(t("auth.verification_token_invalid"))%>, true); document.querySelector("#verify-status").textContent = <%-JSON.stringify(t("auth.verification_token_invalid"))%>; });
   </script>
   <% } %>
 </body>

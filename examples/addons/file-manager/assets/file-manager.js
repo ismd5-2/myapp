@@ -16,9 +16,7 @@
     notice.setAttribute("role", "status");
     const show = (message, error = false, anchor = null) => {
       if (anchor) return App.actionNotice(anchor, message, error);
-      notice.textContent = message;
-      notice.className = "alert " + (error ? "alert-danger" : "alert-success");
-      return notice;
+      return App.toast(message, error);
     };
     let current = "",
       page = 1,
@@ -171,11 +169,9 @@
           linkWrap.classList.remove("d-none");
           copy.classList.remove("d-none");
           remove.classList.remove("d-none");
-          status.textContent = t("Đã tạo liên kết chia sẻ.", "Share link saved.");
-          status.className = "alert alert-success mt-4 mb-0";
+          App.toast(t("Đã tạo liên kết chia sẻ.", "Share link saved."));
         } catch (e) {
-          error.textContent = e.message;
-          error.classList.remove("d-none");
+          App.toast(e.message, true);
         } finally {
           save.disabled = false;
         }
@@ -183,7 +179,7 @@
 
       remove.addEventListener("click", async () => {
         if (!shareCurrent || !shareExisting) return;
-        if (!confirm(t("Tắt liên kết chia sẻ này?", "Disable this share link?"))) return;
+        if (!(await App.confirm(t("Tắt liên kết chia sẻ này?", "Disable this share link?")))) return;
         remove.disabled = true;
         try {
           await request("/" + shareCurrent._id + "/share", { method: "DELETE" });
@@ -195,11 +191,9 @@
           protectedInput.checked = false;
           passwordInput.value = "";
           renderProtection();
-          status.textContent = t("Đã tắt chia sẻ.", "Share disabled.");
-          status.className = "alert alert-success mt-4 mb-0";
+          App.toast(t("Đã tắt chia sẻ.", "Share disabled."));
         } catch (e) {
-          error.textContent = e.message;
-          error.classList.remove("d-none");
+          App.toast(e.message, true);
         } finally {
           remove.disabled = false;
         }
@@ -300,7 +294,7 @@
     toolbar.append(
       upload,
       button(t("Tạo thư mục", "New folder"), async () => {
-        const name = prompt(t("Tên thư mục", "Folder name"));
+        const name = await App.prompt(t("Tên thư mục", "Folder name"));
         if (!name) return;
         await request("/folders", { method: "POST", body: { name, folder: current } });
         await refresh();
@@ -376,7 +370,7 @@
         let menu;
         const run = async (task, success = "") => {
           try {
-            await task();
+            if ((await task()) === false) return;
             if (success) show(success, false, menu?.isConnected ? menu : list);
           } catch (error) {
             show(error.message, true, menu);
@@ -400,8 +394,8 @@
             action: () =>
               run(
                 async () => {
-                  const name = prompt(t("Tên mới", "New name"), item.name);
-                  if (!name || name === item.name) return;
+                  const name = await App.prompt(t("Tên mới", "New name"), item.name);
+                  if (!name || name === item.name) return false;
                   await request("/" + item._id, { method: "PATCH", body: { name } });
                   await refresh();
                 },
@@ -413,11 +407,11 @@
             action: () =>
               run(
                 async () => {
-                  const folder = prompt(
+                  const folder = await App.prompt(
                     t("Đường dẫn thư mục đã có (để trống về gốc)", "Existing folder path (empty for root)"),
                     current
                   );
-                  if (folder === null || folder === current) return;
+                  if (folder === null || folder === current) return false;
                   await request("/" + item._id, { method: "PATCH", body: { folder } });
                   await refresh();
                 },
@@ -431,7 +425,8 @@
             action: () =>
               run(
                 async () => {
-                  if (!confirm(t("Xóa vĩnh viễn: ", "Permanently delete: ") + item.name + "?")) return;
+                  if (!(await App.confirm(t("Xóa vĩnh viễn: ", "Permanently delete: ") + item.name + "?")))
+                    return false;
                   await request("/" + item._id, { method: "DELETE" });
                   await refresh();
                 },
