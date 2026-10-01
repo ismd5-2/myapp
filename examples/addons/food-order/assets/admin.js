@@ -93,18 +93,80 @@ window.FoodOrderAdmin = async root => {
     generation = 0,
     reportPeriod = "1",
     reviewPage = 1;
+  const voiceStorageKey = "food-order-voice";
+  let voiceSettings = {};
+  try {
+    voiceSettings = JSON.parse(window.localStorage?.getItem(voiceStorageKey) || "{}");
+    if (!voiceSettings || typeof voiceSettings !== "object") voiceSettings = {};
+  } catch {
+    /* Storage may be disabled by the browser. */
+  }
   let autoBusy = false,
     autoSession = 0,
-    voiceEnabled = false;
+    voiceEnabled = voiceSettings.enabled !== false,
+    selectedVoice = typeof voiceSettings.voice === "string" ? voiceSettings.voice : "",
+    voiceSelect,
+    voiceToggle,
+    voiceNotice;
   const activeAuto = session => host.isConnected && tab === "auto" && !document.hidden && session === autoSession;
+  const voiceId = voice => JSON.stringify([voice.voiceURI || voice.name, voice.lang]);
+  const voices = () => window.speechSynthesis?.getVoices() || [];
+  function saveVoiceSettings() {
+    try {
+      window.localStorage?.setItem(voiceStorageKey, JSON.stringify({ enabled: voiceEnabled, voice: selectedVoice }));
+    } catch {
+      /* Keep working with in-memory settings when storage is unavailable. */
+    }
+  }
+  function chosenVoice() {
+    const available = voices();
+    return selectedVoice
+      ? available.find(voice => voiceId(voice) === selectedVoice)
+      : available.find(voice => voice.lang.toLowerCase().startsWith("vi"));
+  }
+  function updateVoiceControls() {
+    if (tab !== "auto" || !voiceSelect) return;
+    voiceSelect.replaceChildren();
+    const automatic = node("option", "Tự động chọn giọng tiếng Việt");
+    automatic.value = "";
+    voiceSelect.append(automatic);
+    for (const voice of voices()
+      .slice()
+      .sort((a, b) => Number(b.lang.startsWith("vi")) - Number(a.lang.startsWith("vi")))) {
+      const option = node("option", `${voice.name} (${voice.lang})`);
+      option.value = voiceId(voice);
+      voiceSelect.append(option);
+    }
+    if (selectedVoice && !chosenVoice()) {
+      const missing = node("option", "Giọng đã chọn hiện không có trên thiết bị");
+      missing.value = selectedVoice;
+      voiceSelect.append(missing);
+    }
+    voiceSelect.value = selectedVoice;
+    voiceSelect.disabled = !window.speechSynthesis;
+    voiceToggle.disabled = !window.speechSynthesis;
+    voiceToggle.textContent = voiceEnabled ? "Tắt giọng đọc" : "Bật giọng đọc";
+    voiceToggle.setAttribute("aria-pressed", String(voiceEnabled));
+    voiceNotice.textContent = !window.speechSynthesis
+      ? "Trình duyệt không hỗ trợ giọng đọc."
+      : !chosenVoice()
+        ? "Chưa có giọng phù hợp. Chọn giọng trong danh sách hoặc cài giọng tiếng Việt trên thiết bị rồi tải lại trang."
+        : "Giọng đọc và trạng thái bật/tắt được lưu riêng trên trình duyệt này.";
+  }
   function speak(text) {
     if (!voiceEnabled || !window.speechSynthesis) return;
+    const voice = chosenVoice();
+    if (!voice) {
+      updateVoiceControls();
+      return;
+    }
     const speech = new SpeechSynthesisUtterance(text);
-    speech.lang = "vi-VN";
-    const voice = window.speechSynthesis.getVoices().find(v => v.lang.toLowerCase().startsWith("vi"));
-    if (voice) speech.voice = voice;
-    speech.onerror = () => {
-      if (tab === "auto") show("Không phát được giọng đọc. Bấm Bật giọng đọc để thử lại.", true);
+    speech.lang = voice.lang;
+    speech.voice = voice;
+    speech.onerror = event => {
+      if (tab === "auto" && !["canceled", "interrupted"].includes(event.error)) {
+        voiceNotice.textContent = "Không phát được giọng đọc. Chọn giọng khác hoặc tắt rồi bật lại giọng đọc.";
+      }
     };
     window.speechSynthesis.speak(speech);
   }
@@ -118,15 +180,32 @@ window.FoodOrderAdmin = async root => {
         "text-muted"
       )
     );
-    content.append(
-      button("Bật giọng đọc / Đọc thử", () => {
-        if (!window.speechSynthesis) throw new Error("Trình duyệt không hỗ trợ giọng đọc.");
-        voiceEnabled = true;
-        speak("Đã bật giọng đọc thông báo đơn mới.");
-      })
-    );
-    content.append(node("div", "", "mt-4"));
+    const controls = node("div", "", "d-flex flex-wrap align-items-end gap-3 mb-3");
+    const label = node("label", "Giọng đọc", "form-label mb-0");
+    voiceSelect = node("select", "", "form-select form-select-sm mt-2");
+    voiceSelect.setAttribute("aria-label", "Chọn giọng đọc thông báo đơn");
+    voiceSelect.addEventListener("change", () => {
+      selectedVoice = voiceSelect.value;
+      window.speechSynthesis?.cancel();
+      saveVoiceSettings();
+      updateVoiceControls();
+      speak("Có một đơn mới. Đây là giọng đọc bạn đã chọn.");
+    });
+    label.append(voiceSelect);
+    voiceToggle = button("", () => {
+      if (!window.speechSynthesis) throw new Error("Trình duyệt không hỗ trợ giọng đọc.");
+      voiceEnabled = !voiceEnabled;
+      window.speechSynthesis.cancel();
+      saveVoiceSettings();
+      updateVoiceControls();
+      if (voiceEnabled) speak("Đã bật giọng đọc thông báo đơn mới.");
+    });
+    controls.append(label, voiceToggle);
+    voiceNotice = node("p", "", "text-muted fs-7 mb-4");
+    content.append(controls, voiceNotice, node("div", "", "mt-4"));
+    updateVoiceControls();
   }
+  window.speechSynthesis?.addEventListener("voiceschanged", updateVoiceControls);
   async function autoReceive() {
     const session = autoSession;
     if (autoBusy || !activeAuto(session)) return;
@@ -938,7 +1017,6 @@ window.FoodOrderAdmin = async root => {
         if (tab === "orders") await orders();
         else if (tab === "auto") {
           autoPanel();
-          voiceEnabled = !!window.speechSynthesis;
           speak("Đã mở nhận đơn tự động.");
           await autoReceive();
         } else if (tab === "statistics") await statistics();
@@ -969,6 +1047,7 @@ window.FoodOrderAdmin = async root => {
     if (!host.isConnected) {
       window.removeEventListener("notification:new", onNotification);
       clearInterval(autoTimer);
+      window.speechSynthesis?.removeEventListener("voiceschanged", updateVoiceControls);
       document.removeEventListener("visibilitychange", visibilityChanged);
       if (voiceEnabled) window.speechSynthesis?.cancel();
       observer.disconnect();

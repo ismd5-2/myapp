@@ -37,7 +37,7 @@ function element() {
     }
   };
 }
-async function setup(request) {
+async function setup(request, settings = {}) {
   const content = element(),
     notice = element(),
     auto = element(),
@@ -50,6 +50,10 @@ async function setup(request) {
   const spoken = [],
     events = {};
   let poll;
+  const utterances = [],
+    voiceEvents = {},
+    storage = settings.storage || new Map();
+  let cancellations = 0;
   const document = {
     hidden: false,
     body: element(),
@@ -62,10 +66,22 @@ async function setup(request) {
   const window = {
     addEventListener() {},
     removeEventListener() {},
+    localStorage: { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) },
     speechSynthesis: {
-      getVoices: () => [{ lang: "vi-VN" }],
-      speak: speech => spoken.push(speech.text),
-      cancel() {}
+      getVoices: () => settings.voices || [{ name: "Vietnamese", voiceURI: "vi", lang: "vi-VN" }],
+      speak: speech => {
+        spoken.push(speech.text);
+        utterances.push(speech);
+      },
+      cancel() {
+        cancellations++;
+      },
+      addEventListener(name, fn) {
+        voiceEvents[name] = fn;
+      },
+      removeEventListener(name) {
+        delete voiceEvents[name];
+      }
     }
   };
   const context = {
@@ -89,7 +105,20 @@ async function setup(request) {
   };
   vm.runInNewContext(source, context);
   await window.FoodOrderAdmin({ querySelector: () => host });
-  return { window, document, auto, orders, spoken, events, poll: () => poll() };
+  return {
+    window,
+    document,
+    auto,
+    orders,
+    spoken,
+    events,
+    content,
+    utterances,
+    storage,
+    voiceEvents,
+    cancellations: () => cancellations,
+    poll: () => poll()
+  };
 }
 test("announcement reads quantities, topping snapshots and all fulfillment destinations", async () => {
   const ui = await setup(async () => ({ items: [], total: 0, page: 1, pages: 1 }));
@@ -165,4 +194,61 @@ test("leaving the tab during a queue fetch prevents acceptance and overlapping p
   resolveQueue({ items: [order()] });
   await entering;
   assert.equal(posts, 0);
+});
+
+const emptyQueue = async () => ({ items: [], total: 0, page: 1, pages: 1 });
+test("selects a specific voice, stores it and restores mute across panels and sessions", async () => {
+  const voices = [
+    { name: "English Male", voiceURI: "en", lang: "en-US" },
+    { name: "Vietnamese Female", voiceURI: "female", lang: "vi-VN" },
+    { name: "Vietnamese Male", voiceURI: "male", lang: "vi-VN" }
+  ];
+  const ui = await setup(emptyQueue, { voices });
+  await ui.auto.listeners.click();
+  const controls = ui.content.children[1];
+  const select = controls.children[0].children[0],
+    toggle = controls.children[1];
+  assert.equal(ui.utterances.at(-1).voice.voiceURI, "female");
+  select.value = JSON.stringify(["male", "vi-VN"]);
+  select.listeners.change();
+  assert.equal(ui.utterances.at(-1).voice.voiceURI, "male");
+  const spoken = ui.spoken.length,
+    cancelled = ui.cancellations();
+  await toggle.listeners.click();
+  assert.equal(toggle.textContent, "Bật giọng đọc");
+  assert.equal(ui.cancellations(), cancelled + 1);
+  assert.equal(ui.spoken.length, spoken);
+  await ui.orders.listeners.click();
+  await ui.auto.listeners.click();
+  assert.equal(ui.spoken.length, spoken);
+  const restored = await setup(emptyQueue, { voices, storage: ui.storage });
+  await restored.auto.listeners.click();
+  const savedControls = restored.content.children[1];
+  assert.equal(savedControls.children[0].children[0].value, JSON.stringify(["male", "vi-VN"]));
+  assert.equal(restored.spoken.length, 0);
+  await savedControls.children[1].listeners.click();
+  assert.equal(restored.utterances.at(-1).voice.voiceURI, "male");
+  assert.equal(savedControls.children[1].textContent, "Tắt giọng đọc");
+});
+test("waits for Vietnamese voices instead of defaulting to another language", async () => {
+  const settings = { voices: [{ name: "English Male", voiceURI: "en", lang: "en-US" }] };
+  const ui = await setup(emptyQueue, settings);
+  await ui.auto.listeners.click();
+  assert.equal(ui.spoken.length, 0);
+  assert.match(ui.content.children[2].textContent, /Chưa có giọng phù hợp/);
+  settings.voices.push({ name: "Vietnamese Female", voiceURI: "female", lang: "vi-VN" });
+  ui.voiceEvents.voiceschanged();
+  const select = ui.content.children[1].children[0].children[0];
+  assert.equal(select.children.length, 3);
+  select.listeners.change();
+  assert.equal(ui.utterances.at(-1).voice.voiceURI, "female");
+});
+test("missing saved voice remains explicit rather than silently switching", async () => {
+  const storage = new Map([
+    ["food-order-voice", JSON.stringify({ enabled: true, voice: JSON.stringify(["missing", "vi-VN"]) })]
+  ]);
+  const ui = await setup(emptyQueue, { storage });
+  await ui.auto.listeners.click();
+  assert.equal(ui.spoken.length, 0);
+  assert.match(ui.content.children[1].children[0].children[0].children.at(-1).textContent, /hiện không có/);
 });

@@ -1,3 +1,9 @@
+## Cài đặt giọng đọc đơn — 2026-10-01
+
+- Cho chọn giọng đọc trên thiết bị, tự cập nhật danh sách giọng và lưu lựa chọn riêng trên trình duyệt.
+- Đổi nút đọc thử thành bật/tắt giọng; dừng âm thanh đang đọc khi tắt, giữ trạng thái khi chuyển tab.
+- Không tự dùng giọng sai ngôn ngữ khi thiếu tiếng Việt; hiển thị hướng dẫn chọn/cài giọng. Cập nhật addon food-order 1.4.1.
+
 ## Nhận đơn tự động — 2026-10-01
 
 - Thêm tab tự nhận đơn mới khi trang đang hiển thị, cập nhật mỗi 5 giây và qua thông báo realtime.
