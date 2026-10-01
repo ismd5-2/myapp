@@ -14,6 +14,31 @@
 
 # Changelog
 
+## 1.8.1 — Resume stylesheet recovery — 2026-10-01
+
+- Detect when Android/Chrome resumes a backgrounded page without active Bootstrap/Metronic core styles by probing `d-flex position-fixed`.
+- Mark the three core stylesheets and reload them in place with a cache-busting revision after BFCache/page visibility resume, preserving the current page and user state.
+- Reinitialize Metronic components after a healthy resume or successful stylesheet recovery.
+- If recovery still fails while online, perform one guarded full reload; while offline, keep the current page and retry automatically when connectivity returns.
+- Add lifecycle regression tests for core stylesheet markers, BFCache/visibility/online recovery and guarded reload fallback.
+
+## 1.8.0 — Global Skeleton/Shimmer & Addon i18n — 2026-10-01
+
+- Replace the full-page logo/spinner loader with responsive Skeleton + Shimmer placeholders for initial loads and AJAX navigation, including addon pages; keep a minimum visible interval after activation to avoid millisecond flashes.
+- Expose `App.skeleton.show(target)` / `App.skeleton.hide(target)` for local async areas so core screens and addons share one loading language, with dark-mode and reduced-motion support.
+- Add optional addon-scoped `i18n` manifests. Locale JSON stays inside each immutable addon ZIP, is parity/size/path validated at install time, and is removed with addon code rather than merged into core locale files.
+- Inject `tAddon` / `addonI18n` into addon EJS/native views, `request.i18n` into worker handlers, `host.i18n` into native factories and `App.addonT(...)` into browser UI.
+- Add unit regressions for the shared loading UI and locale-package validation.
+
+## 1.7.0 — Restaurant coupons, table QR & guest details — 2026-09-30
+
+- Release food-order 1.3.0 with one topping per line, quantity/unit and extended price in carts, guest receipts and staff orders; remove the login hint from carts.
+- Add Admin-managed percentage/fixed bill coupons with minimum bill values, server-side previews, exact whole-dong rounding, capped discounts, immutable receipt snapshots and idempotent checkout. Report fulfilled net sales and discounts separately from gross dish sales.
+- Add downloadable/printable table QR codes opening public `/addons/restaurant/B1` links, preserving table names through encoded Unicode URLs and prefilling checkout without an account.
+- Make customer names optional; takeaway needs no details, table orders require a phone only without a table, and delivery requires phone/address. Validate these rules on both server and browser.
+- Extend generic native manifests with bounded public `/addons/SLUG` aliases that dispatch only child paths; authenticated addon landing pages, lifecycle isolation, CSRF and private staff routes retain their checks.
+- Existing installations require an Admin ZIP update; food-order 1.3.0 requires core 1.7.0 for public aliases and preserves menus, orders and homepage permissions.
+
 ## 1.6.0 — Restaurant reporting, delivery & dish feedback — 2026-09-30
 
 - Release food-order 1.2.0 with editable topping units (con/cái/viên…), optional topping quantities and no restaurant-defined minimum/group/option limits; preserve single-choice sizes and snapshot purchased units.

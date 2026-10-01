@@ -295,17 +295,22 @@ window.FoodOrderAdmin = async root => {
       if (order.customer.address) card.append(node("p", order.customer.address));
       for (const item of order.items) {
         card.append(node("p", `${item.quantity} × ${item.name} · ${money(item.total)}`, "fw-semibold mb-1"));
-        const extra = [
-          ...item.selections.map(
-            s =>
-              `${s.name} ×${s.quantity ?? 1}${s.unit ? " " + s.unit : ""}/phần · ${money(s.price * (s.quantity ?? 1))}/phần`
-          ),
-          item.note
-        ]
-          .filter(Boolean)
-          .join(" · ");
-        if (extra) card.append(node("p", extra, "text-muted fs-7"));
+        if (item.quantity > 1 && item.selections.some(s => s.unit))
+          card.append(node("p", "Topping cho mỗi phần món:", "text-muted fs-7 mb-1"));
+        for (const s of item.selections)
+          card.append(
+            node(
+              "p",
+              s.unit
+                ? `${s.name} × ${s.quantity ?? 1}/${s.unit} = ${money(s.price * (s.quantity ?? 1))}`
+                : `${s.name} = ${money(s.price * (s.quantity ?? 1))}`,
+              "text-muted fs-7 mb-1 selection-line"
+            )
+          );
+        if (item.note) card.append(node("p", item.note, "text-muted fs-7"));
       }
+      if (order.coupon)
+        card.append(node("p", "Giảm giá · " + order.coupon.code + ": − " + money(order.discount), "mb-2"));
       if (order.customer.note) card.append(node("p", "Ghi chú: " + order.customer.note, "alert alert-light"));
       card.append(
         node(
@@ -382,7 +387,8 @@ window.FoodOrderAdmin = async root => {
       ["Đơn đặt", data.orders],
       ["Đơn hủy", data.cancelled],
       ["Tiền đơn đã giao/hoàn tất", money(data.revenue)],
-      ["Tiền món", money(data.dishRevenue)],
+      ["Tiền món trước giảm", money(data.dishRevenue)],
+      ["Giảm giá", money(data.discounts)],
       ["Phí giao hàng", money(data.deliveryFees)]
     ]) {
       const col = node("div", "", "col-12 col-sm-6 col-xl-4"),
@@ -396,7 +402,7 @@ window.FoodOrderAdmin = async root => {
       cards,
       node(
         "p",
-        "Khách đặt được ước tính theo số điện thoại hoặc trình duyệt. Tiền đơn tính khi đã giao/hoàn tất, gồm tiền món và phí giao; chưa đối soát thanh toán.",
+        "Khách đặt được ước tính theo số điện thoại hoặc trình duyệt. Tiền đơn tính khi đã giao/hoàn tất, gồm tiền món và phí giao, đã trừ giảm giá; chưa đối soát thanh toán.",
         "text-muted fs-7"
       ),
       node(
@@ -410,7 +416,7 @@ window.FoodOrderAdmin = async root => {
       table = node("table", "", "table align-middle");
     const head = node("thead"),
       tr = node("tr");
-    for (const label of ["Món", "Số phần", "Số đơn", "Tiền món"]) tr.append(node("th", label));
+    for (const label of ["Món", "Số phần", "Số đơn", "Tiền món trước giảm"]) tr.append(node("th", label));
     head.append(tr);
     table.append(head);
     const rows = node("tbody");
@@ -645,6 +651,147 @@ window.FoodOrderAdmin = async root => {
     });
     d.append(form);
   }
+  function couponEditor() {
+    draft.coupons ||= [];
+    const section = node("details", "", "border rounded p-4 mb-5");
+    section.open = true;
+    section.append(
+      node("summary", "Mã giảm giá", "fw-bold mb-4"),
+      node(
+        "p",
+        "Mỗi bill dùng một mã. Giảm trên tiền món cộng phí giao, làm tròn đến đồng; mức tối thiểu tính trước giảm. Bấm Lưu menu để công bố.",
+        "text-muted fs-7"
+      )
+    );
+    for (const [index, coupon] of draft.coupons.entries()) {
+      const card = node("div", "", "border rounded p-3 mb-3");
+      field(card, "Mã", coupon.code, "text", v => (coupon.code = v.toUpperCase())).maxLength = 40;
+      const type = node("select", "", "form-select form-select-sm mb-3");
+      type.setAttribute("aria-label", "Loại giảm giá " + (index + 1));
+      for (const [value, label] of [
+        ["percent", "Phần trăm tổng bill (%)"],
+        ["fixed", "Số tiền mỗi bill (₫)"]
+      ]) {
+        const option = node("option", label);
+        option.value = value;
+        type.append(option);
+      }
+      type.value = coupon.type;
+      type.addEventListener("change", () => {
+        coupon.type = type.value;
+        renderEditor();
+      });
+      card.append(type);
+      const amount = field(
+        card,
+        coupon.type === "percent" ? "Giảm (%)" : "Giảm (₫)",
+        coupon.value,
+        "number",
+        v => (coupon.value = v)
+      );
+      amount.min = 1;
+      amount.max = coupon.type === "percent" ? 100 : 10000000;
+      amount.step = 1;
+      field(card, "Bill tối thiểu (₫)", coupon.minimum, "number", v => (coupon.minimum = v)).min = 0;
+      field(card, "Bật mã", coupon.enabled, "checkbox", v => (coupon.enabled = v));
+      card.append(
+        button(
+          "Xóa mã",
+          () => {
+            draft.coupons.splice(index, 1);
+            renderEditor();
+          },
+          "light-danger"
+        )
+      );
+      section.append(card);
+    }
+    section.append(
+      button("+ Thêm mã giảm giá", () => {
+        draft.coupons.push({ code: "", type: "percent", value: 10, minimum: 0, enabled: true });
+        renderEditor();
+      })
+    );
+    content.append(section);
+  }
+  async function tableQr() {
+    generation++;
+    content.replaceChildren(
+      node("h3", "QR bàn", "fs-5"),
+      node(
+        "p",
+        "Nhập tên bàn, tạo QR rồi tải ảnh hoặc in để dán tại bàn. Khách quét QR sẽ được điền sẵn bàn khi đặt món.",
+        "text-muted"
+      )
+    );
+    const form = node("form"),
+      table = field(form, "Tên bàn", "B1"),
+      submit = node("button", "Tạo QR", "btn btn-sm btn-primary"),
+      result = node("div", "", "mt-5");
+    table.maxLength = 40;
+    table.required = true;
+    table.setAttribute("aria-label", "Tên bàn");
+    submit.type = "submit";
+    form.append(submit);
+    content.append(form, result);
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      submit.disabled = true;
+      try {
+        const qr = await request("/table-qr?table=" + encodeURIComponent(table.value));
+        if (tab !== "tables" || !host.isConnected) return;
+        const img = node("img");
+        img.src = qr.image;
+        img.alt = "QR bàn " + qr.table;
+        img.style.width = "min(280px, 100%)";
+        const url = node("a", qr.url, "d-block text-break mb-3");
+        url.href = qr.url;
+        url.target = "_blank";
+        url.rel = "noopener";
+        const download = node("a", "Tải PNG", "btn btn-sm btn-light-primary");
+        download.href = qr.image;
+        download.download = "QR-ban-" + qr.table + ".png";
+        const print = button("In QR bàn", () => {
+          const frame = node("iframe");
+          frame.title = "In QR bàn";
+          frame.style.position = "fixed";
+          frame.style.width = "0";
+          frame.style.height = "0";
+          frame.style.border = "0";
+          document.body.append(frame);
+          const doc = frame.contentDocument;
+          doc.title = "QR bàn " + qr.table;
+          const style = doc.createElement("style");
+          style.textContent =
+            "body{text-align:center;font-family:Arial,sans-serif;padding:20px}img{width:70mm;height:70mm}p{overflow-wrap:anywhere}@page{margin:15mm}";
+          doc.head.append(style);
+          const h = doc.createElement("h1");
+          h.textContent = "Bàn " + qr.table;
+          const photo = doc.createElement("img");
+          photo.src = qr.image;
+          photo.alt = img.alt;
+          const caption = doc.createElement("p");
+          caption.textContent = "Quét mã để xem menu và đặt món";
+          const link = doc.createElement("p");
+          link.textContent = qr.url;
+          doc.body.append(h, photo, caption, link);
+          photo.onload = () => {
+            frame.contentWindow.focus();
+            frame.contentWindow.print();
+          };
+          frame.contentWindow.addEventListener("afterprint", () => frame.remove(), { once: true });
+        });
+        result.replaceChildren(node("h4", "Bàn " + qr.table, "fs-5"), img, url);
+        const actions = node("div", "", "d-flex gap-3 flex-wrap");
+        actions.append(download, print);
+        result.append(actions);
+      } catch (error) {
+        show(error.message, true);
+      } finally {
+        submit.disabled = false;
+      }
+    });
+  }
   function renderEditor() {
     if (!host.isConnected || tab !== "menu") return;
     content.replaceChildren();
@@ -699,6 +846,7 @@ window.FoodOrderAdmin = async root => {
         if (checked) draft.restaurant.modes.push(value);
       });
     content.append(info);
+    couponEditor();
     const cats = node("details", "", "border rounded p-4 mb-5");
     cats.open = true;
     cats.append(node("summary", "Danh mục", "fw-bold mb-4"));
@@ -795,6 +943,7 @@ window.FoodOrderAdmin = async root => {
           await autoReceive();
         } else if (tab === "statistics") await statistics();
         else if (tab === "feedback") await feedback();
+        else if (tab === "tables") await tableQr();
         else {
           generation++;
           if (!draft) draft = await request("/menu");

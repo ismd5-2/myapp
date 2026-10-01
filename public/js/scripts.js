@@ -21,31 +21,163 @@
     }
     return body;
   };
-  async function request(url, options = {}) {
-    const headers = new Headers(options.headers || {});
-    headers.set("Accept", options.accept || "application/json");
-    const method = String(options.method || "GET").toUpperCase();
-    if (!["GET", "HEAD", "OPTIONS"].includes(method) && !headers.has("Authorization")) {
-      const token = meta();
-      if (token) headers.set("X-CSRF-Token", token);
-    }
-    let body = options.body;
-    if (body && !(body instanceof FormData) && typeof body !== "string") {
-      headers.set("Content-Type", "application/json");
-      body = JSON.stringify(body);
-    }
+  const addonI18nCache = new WeakMap();
+
+  function addonRoot(subject) {
+    if (subject instanceof Element)
+      return subject.matches("[data-addon-page]") ? subject : subject.closest("[data-addon-page]");
+    if (typeof subject === "string")
+      return Array.from(document.querySelectorAll("[data-addon-page]")).find(
+        element => element.dataset.addonPage === subject
+      );
+    return document.querySelector("[data-addon-page]");
+  }
+
+  function addonMessages(subject) {
+    const root = addonRoot(subject);
+    if (!root) return {};
+    if (addonI18nCache.has(root)) return addonI18nCache.get(root);
+    let messages = {};
     try {
-      return await parse(await fetch(url, { ...options, method, headers, body, credentials: "same-origin" }));
-    } catch (error) {
-      if (
-        error.status === 401 &&
-        document.body?.dataset.appAuthenticated === "true" &&
-        !String(url).startsWith("/api/auth/login")
-      ) {
-        sessionStorage.setItem("auth_session_replaced", "1");
-        location.replace("/auth/login");
+      messages = JSON.parse(root.querySelector("[data-addon-i18n-json]")?.textContent || "{}");
+    } catch (_) {}
+    addonI18nCache.set(root, messages);
+    return messages;
+  }
+
+  function addonT(subject, key, vars = {}) {
+    const messages = addonMessages(subject);
+    const value = Object.hasOwn(messages, key) ? messages[key] : String(key);
+    const shared = {
+      appName: config?.site?.name || "Application",
+      ...vars
+    };
+    return String(value).replace(/{{\s*([^}\s]+)\s*}}/g, (_, name) =>
+      Object.prototype.hasOwnProperty.call(shared, name) ? String(shared[name]) : `{{${name}}}`
+    );
+  }
+
+  function skeletonElement(target) {
+    return typeof target === "string" ? document.querySelector(target) : target;
+  }
+
+  function skeletonMarkup(compact = false) {
+    const rows = compact ? 2 : 4;
+    return `<div class="app-skeleton-card" aria-hidden="true">
+      <div class="app-skeleton-shape app-skeleton-title"></div>
+      <div class="app-skeleton-shape app-skeleton-line app-skeleton-line-short"></div>
+      <div class="app-skeleton-grid">${Array.from(
+        { length: rows },
+        () => `
+        <div class="app-skeleton-tile">
+          <div class="app-skeleton-shape app-skeleton-thumb"></div>
+          <div class="app-skeleton-shape app-skeleton-line"></div>
+          <div class="app-skeleton-shape app-skeleton-line app-skeleton-line-short"></div>
+        </div>`
+      ).join("")}</div>
+    </div>`;
+  }
+
+  function showSkeleton(target, options = {}) {
+    const host = skeletonElement(target);
+    if (!(host instanceof Element)) return null;
+    const existing = Array.from(host.children).find(child => child.dataset?.appSkeletonOverlay === "1");
+    if (existing) return existing;
+    const overlay = document.createElement("div");
+    overlay.dataset.appSkeletonOverlay = "1";
+    overlay.className = "app-skeleton-local";
+    overlay.setAttribute("role", "status");
+    overlay.setAttribute("aria-live", "polite");
+    overlay.innerHTML =
+      `<span class="visually-hidden">${options.label || "Loading..."}</span>` +
+      skeletonMarkup(options.compact === true);
+    if (getComputedStyle(host).position === "static") host.classList.add("app-skeleton-host");
+    host.append(overlay);
+    return overlay;
+  }
+
+  function hideSkeleton(target) {
+    const host = skeletonElement(target);
+    if (!(host instanceof Element)) return;
+    for (const child of Array.from(host.children)) if (child.dataset?.appSkeletonOverlay === "1") child.remove();
+    if (!host.querySelector(":scope > [data-app-skeleton-overlay]")) host.classList.remove("app-skeleton-host");
+  }
+
+  const addonRequestCounts = new WeakMap();
+
+  function markAddonHydrating(container = document) {
+    const roots = container.matches?.("[data-addon-page]")
+      ? [container]
+      : Array.from(container.querySelectorAll?.("[data-addon-page]") || []);
+    for (const root of roots) {
+      root.dataset.addonHydrating = "1";
+      window.setTimeout(() => {
+        if (root.isConnected) root.dataset.addonHydrating = "0";
+      }, 1500);
+    }
+  }
+
+  function beginAddonRequest(url) {
+    const root = addonRoot();
+    if (!root || root.dataset.addonHydrating !== "1") return null;
+    let pathname;
+    try {
+      pathname = new URL(url, location.href).pathname;
+    } catch (_) {
+      return null;
+    }
+    const id = root.dataset.addonPage;
+    const ownApi =
+      pathname === `/api/addons/${id}` ||
+      pathname.startsWith(`/api/addons/${id}/`) ||
+      pathname.startsWith(`/api/addons/internet-tools/${id}/`);
+    if (!ownApi) return null;
+    const host = root.querySelector("[data-addon-mount]") || root.querySelector(".card-body") || root;
+    const count = (addonRequestCounts.get(host) || 0) + 1;
+    addonRequestCounts.set(host, count);
+    if (count === 1) showSkeleton(host, { compact: true, label: "Loading..." });
+    return () => {
+      const next = Math.max(0, (addonRequestCounts.get(host) || 1) - 1);
+      if (next) addonRequestCounts.set(host, next);
+      else {
+        addonRequestCounts.delete(host);
+        hideSkeleton(host);
       }
-      throw error;
+    };
+  }
+
+  markAddonHydrating();
+
+  async function request(url, options = {}) {
+    const finishAddonLoading = beginAddonRequest(url);
+    try {
+      const headers = new Headers(options.headers || {});
+      headers.set("Accept", options.accept || "application/json");
+      const method = String(options.method || "GET").toUpperCase();
+      if (!["GET", "HEAD", "OPTIONS"].includes(method) && !headers.has("Authorization")) {
+        const token = meta();
+        if (token) headers.set("X-CSRF-Token", token);
+      }
+      let body = options.body;
+      if (body && !(body instanceof FormData) && typeof body !== "string") {
+        headers.set("Content-Type", "application/json");
+        body = JSON.stringify(body);
+      }
+      try {
+        return await parse(await fetch(url, { ...options, method, headers, body, credentials: "same-origin" }));
+      } catch (error) {
+        if (
+          error.status === 401 &&
+          document.body?.dataset.appAuthenticated === "true" &&
+          !String(url).startsWith("/api/auth/login")
+        ) {
+          sessionStorage.setItem("auth_session_replaced", "1");
+          location.replace("/auth/login");
+        }
+        throw error;
+      }
+    } finally {
+      finishAddonLoading?.();
     }
   }
   async function changeLanguage(lang) {
@@ -123,6 +255,7 @@
   }
 
   async function hydratePage(target, url) {
+    markAddonHydrating(target);
     await executePageScripts(target);
     reinitializePageComponents();
     window.dispatchEvent(
@@ -132,8 +265,104 @@
     );
   }
 
+  let styleRecoveryPromise = null;
+  let hiddenAt = document.hidden ? Date.now() : 0;
+  const RESUME_RELOAD_KEY = "app_resume_style_reload";
+
+  function coreStylesReady() {
+    if (!document.body) return true;
+    const probe = document.createElement("div");
+    probe.className = "d-flex position-fixed";
+    probe.setAttribute("aria-hidden", "true");
+    probe.style.cssText = "width:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none";
+    document.body.append(probe);
+    const style = getComputedStyle(probe);
+    const ready = style.display === "flex" && style.position === "fixed";
+    probe.remove();
+    return ready;
+  }
+
+  function reloadCoreStyle(link, revision) {
+    return new Promise(resolve => {
+      const replacement = link.cloneNode();
+      const url = new URL(link.href, location.href);
+      url.searchParams.set("__resume", revision);
+      replacement.href = url.href;
+      replacement.dataset.appStyleRecovery = "1";
+
+      let settled = false;
+      const finish = loaded => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timeout);
+        if (loaded) link.replaceWith(replacement);
+        else replacement.remove();
+        resolve(loaded);
+      };
+      const timeout = window.setTimeout(() => finish(false), 5000);
+      replacement.addEventListener("load", () => finish(true), { once: true });
+      replacement.addEventListener("error", () => finish(false), { once: true });
+      link.after(replacement);
+    });
+  }
+
+  async function recoverAfterResume(reason = "resume") {
+    if (document.hidden) return false;
+
+    if (coreStylesReady()) {
+      reinitializePageComponents();
+      window.dispatchEvent(new CustomEvent("app:resume", { detail: { reason, recovered: false } }));
+      return true;
+    }
+
+    if (styleRecoveryPromise) return styleRecoveryPromise;
+    styleRecoveryPromise = (async () => {
+      const links = Array.from(document.querySelectorAll('link[rel="stylesheet"][data-app-core-style]'));
+      const revision = Date.now().toString(36);
+      const results = await Promise.all(links.map(link => reloadCoreStyle(link, revision)));
+      await nextPaint();
+
+      if (results.some(Boolean) && coreStylesReady()) {
+        reinitializePageComponents();
+        window.dispatchEvent(new CustomEvent("app:resume", { detail: { reason, recovered: true } }));
+        return true;
+      }
+
+      if (navigator.onLine === false) return false;
+
+      const now = Date.now();
+      const previousReload = Number(sessionStorage.getItem(RESUME_RELOAD_KEY) || 0);
+      if (!Number.isFinite(previousReload) || now - previousReload > 30000) {
+        sessionStorage.setItem(RESUME_RELOAD_KEY, String(now));
+        location.reload();
+      }
+      return false;
+    })().finally(() => {
+      styleRecoveryPromise = null;
+    });
+    return styleRecoveryPromise;
+  }
+
+  window.addEventListener("pageshow", event => {
+    if (event.persisted) recoverAfterResume("bfcache").catch(() => {});
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      hiddenAt = Date.now();
+      return;
+    }
+    const wasHidden = hiddenAt > 0;
+    hiddenAt = 0;
+    if (wasHidden) recoverAfterResume("visibility").catch(() => {});
+  });
+  window.addEventListener("online", () => {
+    if (!coreStylesReady()) recoverAfterResume("online").catch(() => {});
+  });
+
   const pageLoader = () => document.querySelector(".page-loader");
   let pageLoaderTimer = null;
+  let pageLoaderHideTimer = null;
+  let pageLoaderShownAt = 0;
   let ajaxLoadToken = 0;
 
   function showPageLoader() {
@@ -141,8 +370,13 @@
       clearTimeout(pageLoaderTimer);
       pageLoaderTimer = null;
     }
+    if (pageLoaderHideTimer) {
+      clearTimeout(pageLoaderHideTimer);
+      pageLoaderHideTimer = null;
+    }
     const loader = pageLoader();
     if (!loader) return;
+    pageLoaderShownAt = performance.now();
     loader.style.display = "flex";
     loader.classList.add("show");
     loader.setAttribute("aria-hidden", "false");
@@ -166,12 +400,29 @@
       clearTimeout(pageLoaderTimer);
       pageLoaderTimer = null;
     }
+    if (pageLoaderHideTimer) {
+      clearTimeout(pageLoaderHideTimer);
+      pageLoaderHideTimer = null;
+    }
     const loader = pageLoader();
     if (!loader) return;
-    loader.classList.remove("show");
-    loader.style.display = "none";
-    loader.setAttribute("aria-hidden", "true");
-    document.body.classList.remove("page-loading");
+
+    const generation = ajaxLoadToken;
+    const hide = () => {
+      if (generation !== ajaxLoadToken) return;
+      loader.classList.remove("show");
+      loader.style.display = "none";
+      loader.setAttribute("aria-hidden", "true");
+      document.body.classList.remove("page-loading");
+      pageLoaderShownAt = 0;
+      pageLoaderHideTimer = null;
+    };
+    const remaining =
+      loader.classList.contains("show") && pageLoaderShownAt
+        ? Math.max(0, 180 - (performance.now() - pageLoaderShownAt))
+        : 0;
+    if (remaining > 0) pageLoaderHideTimer = window.setTimeout(hide, remaining);
+    else hide();
   }
 
   const nextPaint = () => new Promise(resolve => requestAnimationFrame(() => resolve()));
@@ -323,6 +574,8 @@
     loadPage,
     showPageLoader,
     hidePageLoader,
+    skeleton: { show: showSkeleton, hide: hideSkeleton },
+    addonT,
     actionNotice,
     clearActionNotice,
     actionMenu,

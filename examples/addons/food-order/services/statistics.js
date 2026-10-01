@@ -114,7 +114,8 @@ module.exports =
                   fulfilledOrders: { $sum: 1 },
                   revenue: { $sum: "$total" },
                   dishRevenue: { $sum: "$subtotal" },
-                  deliveryFees: { $sum: "$deliveryFee" }
+                  deliveryFees: { $sum: "$deliveryFee" },
+                  discounts: { $sum: { $ifNull: ["$discount", 0] } }
                 }
               }
             ],
@@ -170,6 +171,7 @@ module.exports =
       revenue: totals.revenue || 0,
       dishRevenue: totals.dishRevenue || 0,
       deliveryFees: totals.deliveryFees || 0,
+      discounts: totals.discounts || 0,
       topProducts: sold[0]?.topProducts || [],
       daily
     };
