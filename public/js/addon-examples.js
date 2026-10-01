@@ -18,8 +18,7 @@
       return element;
     };
 
-    const request = async (path, options = {}) =>
-      (await App.request("/api/admin/addons" + path, options)).data;
+    const request = async (path, options = {}) => (await App.request("/api/admin/addons" + path, options)).data;
 
     function show(message, error = false) {
       notice.textContent = message || "";
@@ -146,7 +145,10 @@
           list.append(
             node(
               "div",
-              tr("Chưa có tiện ích mẫu trong bản phát hành này.", "No example utilities are available in this release."),
+              tr(
+                "Chưa có tiện ích mẫu trong bản phát hành này.",
+                "No example utilities are available in this release."
+              ),
               "col-12 text-muted"
             )
           );
