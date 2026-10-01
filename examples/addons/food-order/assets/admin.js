@@ -1,3 +1,18 @@
+/** Vietnamese announcement uses the purchased item snapshot, including topping quantities. */
+window.FoodOrderAnnouncement = order => {
+  const customer = order.customer;
+  const table = "Bàn " + customer.table;
+  const items = order.items.map(item => {
+    const extras = (item.selections || [])
+      .map(s => `${s.quantity ?? 1} ${s.name}${s.unit ? " " + s.unit : ""}`)
+      .join(", ");
+    return `${item.name} x ${item.quantity} phần${extras ? ", thêm " + extras + " mỗi phần" : ""}.`;
+  });
+  const source = customer.mode === "dine_in" ? table : customer.phone;
+  const address =
+    customer.mode === "dine_in" ? table : customer.mode === "takeaway" ? "Mang về" : "Giao tới " + customer.address;
+  return ["Có một đơn mới.", ...items, "Đến từ " + source + ".", "Địa chỉ " + address + "."].join(" ");
+};
 /** Staff order queue and a versioned menu editor, all shipped inside the addon ZIP. */
 window.FoodOrderAdmin = async root => {
   const host = root.querySelector("[data-food-admin]");
@@ -78,6 +93,82 @@ window.FoodOrderAdmin = async root => {
     generation = 0,
     reportPeriod = "1",
     reviewPage = 1;
+  let autoBusy = false,
+    autoSession = 0,
+    voiceEnabled = false;
+  const activeAuto = session => host.isConnected && tab === "auto" && !document.hidden && session === autoSession;
+  function speak(text) {
+    if (!voiceEnabled || !window.speechSynthesis) return;
+    const speech = new SpeechSynthesisUtterance(text);
+    speech.lang = "vi-VN";
+    const voice = window.speechSynthesis.getVoices().find(v => v.lang.toLowerCase().startsWith("vi"));
+    if (voice) speech.voice = voice;
+    speech.onerror = () => {
+      if (tab === "auto") show("Không phát được giọng đọc. Bấm Bật giọng đọc để thử lại.", true);
+    };
+    window.speechSynthesis.speak(speech);
+  }
+  function autoPanel() {
+    generation++;
+    content.replaceChildren();
+    content.append(
+      node(
+        "p",
+        "Tự nhận đơn mới mỗi 5 giây khi tab này đang mở và trang đang hiển thị. Các đơn mới đang chờ cũng sẽ được nhận.",
+        "text-muted"
+      )
+    );
+    content.append(
+      button("Bật giọng đọc / Đọc thử", () => {
+        if (!window.speechSynthesis) throw new Error("Trình duyệt không hỗ trợ giọng đọc.");
+        voiceEnabled = true;
+        speak("Đã bật giọng đọc thông báo đơn mới.");
+      })
+    );
+    content.append(node("div", "", "mt-4"));
+  }
+  async function autoReceive() {
+    const session = autoSession;
+    if (autoBusy || !activeAuto(session)) return;
+    autoBusy = true;
+    try {
+      // Drain page one; accepted orders leave the new queue. A bounded batch keeps the UI responsive.
+      const result = await request("/orders?status=new&page=1");
+      for (const order of result.items.slice().reverse()) {
+        if (!activeAuto(session)) break;
+        let accepted;
+        try {
+          accepted = await request(`/orders/${order.id}/status`, {
+            method: "POST",
+            body: { from: "new", status: "confirmed" }
+          });
+        } catch (error) {
+          if (error.status === 409 || error.statusCode === 409) continue;
+          throw error;
+        }
+        if (!activeAuto(session)) break;
+        const text = window.FoodOrderAnnouncement(accepted);
+        const entry = node("article", "", "border rounded p-4 mb-3");
+        entry.append(node("h3", "Đã nhận " + accepted.code, "fs-5"), node("p", text, "mb-0"));
+        const feed = content.lastElementChild;
+        feed.prepend(entry);
+        while (feed.children.length > 30) feed.lastElementChild.remove();
+        speak(text);
+      }
+    } catch (error) {
+      if (activeAuto(session)) show(error.message, true);
+    } finally {
+      autoBusy = false;
+    }
+  }
+  const autoTimer = setInterval(autoReceive, 5000);
+  const visibilityChanged = () => {
+    autoSession++;
+    if (document.hidden) {
+      if (voiceEnabled) window.speechSynthesis?.cancel();
+    } else autoReceive();
+  };
+  document.addEventListener("visibilitychange", visibilityChanged);
   function dialog(title) {
     const d = node("dialog", "", "border-0 rounded shadow p-5");
     d.style.width = "min(650px, calc(100vw - 24px))";
@@ -839,11 +930,18 @@ window.FoodOrderAdmin = async root => {
   for (const b of host.querySelectorAll("[data-tab]"))
     b.addEventListener("click", async () => {
       try {
+        autoSession++;
+        if (tab === "auto" && voiceEnabled) window.speechSynthesis?.cancel();
         tab = b.dataset.tab;
         for (const item of host.querySelectorAll("[data-tab]"))
           item.className = "btn btn-sm btn-" + (item === b ? "primary" : "light-primary");
         if (tab === "orders") await orders();
-        else if (tab === "statistics") await statistics();
+        else if (tab === "auto") {
+          autoPanel();
+          voiceEnabled = !!window.speechSynthesis;
+          speak("Đã mở nhận đơn tự động.");
+          await autoReceive();
+        } else if (tab === "statistics") await statistics();
         else if (tab === "feedback") await feedback();
         else if (tab === "tables") await tableQr();
         else {
@@ -861,7 +959,8 @@ window.FoodOrderAdmin = async root => {
       return;
     }
     if (event.detail?.data?.addon === "food-order") {
-      show("Có đơn đặt món mới. Mở tab Đơn hàng để xử lý.");
+      show(tab === "auto" ? "Có đơn mới. Đang tự động nhận…" : "Có đơn đặt món mới. Mở tab Đơn hàng để xử lý.");
+      if (tab === "auto") autoReceive();
       if (tab === "orders") orders().catch(error => show(error.message, true));
     }
   };
@@ -869,6 +968,9 @@ window.FoodOrderAdmin = async root => {
   const observer = new MutationObserver(() => {
     if (!host.isConnected) {
       window.removeEventListener("notification:new", onNotification);
+      clearInterval(autoTimer);
+      document.removeEventListener("visibilitychange", visibilityChanged);
+      if (voiceEnabled) window.speechSynthesis?.cancel();
       observer.disconnect();
     }
   });

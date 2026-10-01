@@ -1,3 +1,9 @@
+## Nhận đơn tự động — 2026-10-01
+
+- Thêm tab tự nhận đơn mới khi trang đang hiển thị, cập nhật mỗi 5 giây và qua thông báo realtime.
+- Đọc thông báo tiếng Việt bằng trình duyệt: món, số phần, topping mỗi phần, bàn/số điện thoại và nơi nhận.
+- Có nút bật/đọc thử; dừng tự nhận khi rời tab hoặc ẩn trang. Cập nhật ZIP addon cho bản đã cài.
+
 ## Upload, Moderator và trình sửa giao diện
 
 - Thêm role Moderator và quyền addon cấu hình bởi Admin, kiểm tra nhất quán tại API/trang/menu.
