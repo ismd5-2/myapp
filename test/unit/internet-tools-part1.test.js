@@ -63,6 +63,7 @@ test("Internet tools host router is centrally registered and permission-gated by
   const index = read("routers/index.js");
   const addons = read("routers/addons.js");
   const managerUi = read("public/js/addon-manager.js");
+  const examplesUi = read("public/js/addon-examples.js");
 
   assert.match(router, /router\.use\(auth/);
   assert.match(router, /manager\.allowed/);
@@ -74,5 +75,7 @@ test("Internet tools host router is centrally registered and permission-gated by
   const manifest = JSON.parse(read("examples/addons/domain-dns/addon.json"));
   assert.ok(manifest.native.routes.some(route => route.prefix === "/api/addons/internet-tools/domain-dns"));
   assert.match(addons, /administration\.get\("\/examples"/);
-  assert.match(managerUi, /request\("\/examples"\)/);
+  assert.match(addons, /administration\.post\("\/examples\/:id\/install"/);
+  assert.match(managerUi, /examples\.href = "\/addons\/examples"/);
+  assert.match(examplesUi, /request\("\/examples"\)/);
 });
