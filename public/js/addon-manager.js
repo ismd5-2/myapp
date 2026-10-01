@@ -47,27 +47,12 @@
       )
     );
     const links = node("div", "", "d-flex flex-wrap gap-2 mb-5");
-    const examplesHost = node("div");
+    const examples = node("a", text("Tiện ích mẫu", "Example utilities"), "btn btn-sm btn-light-primary");
+    examples.href = "/addons/examples";
     const utilities = node("a", text("Mở danh sách tiện ích", "Open utilities"), "btn btn-sm btn-light-primary");
     utilities.href = "/addons";
-    links.append(examplesHost, utilities);
+    links.append(examples, utilities);
     host.append(links);
-
-    request("/examples")
-      .then(items => {
-        if (!host.isConnected) return;
-        examplesHost.replaceChildren(
-          App.actionMenu(
-            (items || []).map(item => ({
-              label: item.name + " · " + item.version,
-              href: "/api/admin/addons/examples/" + encodeURIComponent(item.id) + ".zip",
-              download: item.filename || true
-            })),
-            { label: text("Tải tiện ích mẫu", "Download examples") }
-          )
-        );
-      })
-      .catch(error => show(error.message, true, links));
     const installer = node("div", "", "border rounded p-5 mb-6");
     installer.append(node("h3", text("Cài mới / cập nhật từ ZIP", "Install / update ZIP"), "fs-5"));
     const file = node("input", "", "form-control form-control-sm mb-3");
