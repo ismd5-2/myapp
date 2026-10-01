@@ -917,3 +917,5 @@ textarea:focus-visible {
 .customer-reviews { margin: 2rem 0; }
 .customer-review { background: var(--card, #fff); border: 1px solid #e8e5e1; border-radius: 12px; padding: 1rem; margin: 1rem 0; overflow-wrap: anywhere; }
 .customer-review h3 { margin: 0; }
+
+.dish-note { color: #d32f2f; font-weight: 600; overflow-wrap: anywhere; }

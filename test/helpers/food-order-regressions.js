@@ -336,6 +336,7 @@ module.exports = async ({ base, authorized, actor }) => {
       moderator: users[1],
       regular: users[0]
     });
+    await require("./food-order-shared-toppings-regressions")({ api, authorized, guest, moderator: users[1] });
     rateLimit.reset();
     for (let i = 0; i < 12; i++) assert.equal((await api(publicMenu + "/orders", guest, "POST", {})).status, 400);
     assert.equal(

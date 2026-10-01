@@ -425,7 +425,7 @@ window.FoodOrderAdmin = async root => {
               "text-muted fs-7 mb-1 selection-line"
             )
           );
-        if (item.note) card.append(node("p", item.note, "text-muted fs-7"));
+        if (item.note) card.append(node("p", item.note, "text-danger fw-semibold fs-7 dish-note"));
       }
       if (order.coupon)
         card.append(node("p", "Giảm giá · " + order.coupon.code + ": − " + money(order.discount), "mb-2"));
@@ -676,6 +676,12 @@ window.FoodOrderAdmin = async root => {
         type.addEventListener("change", () => {
           group.kind = type.value;
           group.quantityEnabled = type.value === "topping";
+          if (!group.quantityEnabled)
+            group.options = group.options.map(option => {
+              if (!option.toppingId) return option;
+              const t = draft.toppings.find(t => t.id === option.toppingId);
+              return { id: option.id, name: t.name, price: t.price, unit: "" };
+            });
           render();
         });
         section.append(node("label", "Loại nhóm", "form-label"), type);
@@ -691,6 +697,28 @@ window.FoodOrderAdmin = async root => {
         );
         group.options.forEach((option, i) => {
           const row = node("div", "", "d-flex gap-2 align-items-end flex-wrap");
+          if (option.toppingId) {
+            const t = draft.toppings.find(t => t.id === option.toppingId);
+            row.append(
+              node(
+                "span",
+                t ? `${t.name} · ${money(t.price)}/${t.unit} · Dùng chung` : "Topping đã bị xóa",
+                "fw-semibold flex-grow-1"
+              )
+            );
+            row.append(
+              button(
+                "Bỏ khỏi món",
+                () => {
+                  group.options.splice(i, 1);
+                  render();
+                },
+                "light-danger"
+              )
+            );
+            section.append(row);
+            return;
+          }
           field(row, "Lựa chọn", option.name, "text", v => (option.name = v));
           field(row, "Giá thêm (₫)", option.price, "number", v => (option.price = v));
           if (topping) {
@@ -698,6 +726,35 @@ window.FoodOrderAdmin = async root => {
             unit.maxLength = 30;
             unit.required = true;
           }
+          if (topping)
+            row.append(
+              button("Lưu vào kho topping", () => {
+                if (
+                  !option.name?.trim() ||
+                  !option.unit?.trim() ||
+                  !Number.isSafeInteger(option.price) ||
+                  option.price < 0 ||
+                  option.price > 10000000
+                ) {
+                  App.actionNotice(row, "Điền tên, giá và đơn vị hợp lệ trước khi lưu vào kho.", true);
+                  return;
+                }
+                draft.toppings ||= [];
+                let t = draft.toppings.find(
+                  t => t.name === option.name.trim() && t.price === option.price && t.unit === option.unit.trim()
+                );
+                if (!t) {
+                  t = { id: id(), name: option.name.trim(), price: option.price, unit: option.unit.trim() };
+                  draft.toppings.push(t);
+                }
+                if (group.options.some((o, index) => index !== i && o.toppingId === t.id)) {
+                  App.actionNotice(row, "Nhóm đã dùng topping này. Bỏ lựa chọn trùng trước khi chuyển vào kho.", true);
+                  return;
+                }
+                group.options[i] = { id: option.id, toppingId: t.id };
+                render();
+              })
+            );
           row.append(
             button(
               "×",
@@ -710,6 +767,34 @@ window.FoodOrderAdmin = async root => {
           );
           section.append(row);
         });
+        if (topping) {
+          const picker = node("select", "", "form-select form-select-sm mb-2"),
+            empty = node("option", "Chọn topping từ kho…");
+          empty.value = "";
+          picker.append(empty);
+          picker.setAttribute("aria-label", "Chọn topping dùng chung nhóm " + (index + 1));
+          for (const t of draft.toppings || []) {
+            if (group.options.some(o => o.toppingId === t.id)) continue;
+            const choice = node("option", `${t.name} · ${money(t.price)}/${t.unit}`);
+            choice.value = t.id;
+            picker.append(choice);
+          }
+          section.append(
+            picker,
+            button("Thêm topping từ kho", () => {
+              if (!picker.value) {
+                App.actionNotice(picker, "Chọn topping trong kho trước.", true);
+                return;
+              }
+              if (group.options.length >= 12) {
+                App.actionNotice(picker, "Mỗi nhóm tối đa 12 lựa chọn.", true);
+                return;
+              }
+              group.options.push({ id: id(), toppingId: picker.value });
+              render();
+            })
+          );
+        }
         section.append(
           button("Thêm lựa chọn", () => {
             group.options.push({ id: id(), name: "Lựa chọn mới", price: 0, unit: "phần" });
@@ -725,7 +810,7 @@ window.FoodOrderAdmin = async root => {
             name: "Topping",
             kind: "topping",
             quantityEnabled: true,
-            options: [{ id: id(), name: "Lựa chọn mới", price: 0, unit: "phần" }]
+            options: draft.toppings?.length ? [] : [{ id: id(), name: "Lựa chọn mới", price: 0, unit: "phần" }]
           });
           render();
         })
@@ -798,6 +883,56 @@ window.FoodOrderAdmin = async root => {
       show("Đã sửa bản nháp. Bấm Lưu menu để công bố.");
     });
     d.append(form);
+  }
+  function toppingLibrary() {
+    draft.toppings ||= [];
+    const section = node("details", "", "border rounded p-4 mb-5");
+    section.open = true;
+    section.append(
+      node("summary", "Kho topping dùng chung", "fw-bold mb-4"),
+      node(
+        "p",
+        "Tạo một lần, chọn lại trong nhóm topping của từng món. Sửa tên, giá hoặc đơn vị tại đây sẽ áp dụng cho mọi món đang dùng; đơn đã đặt giữ nguyên. Bấm Lưu menu để công bố.",
+        "text-muted fs-7"
+      )
+    );
+    for (const [index, t] of draft.toppings.entries()) {
+      const row = node("div", "", "border rounded p-3 mb-3");
+      row.dataset.toppingId = t.id;
+      field(row, "Tên topping", t.name, "text", value => (t.name = value)).maxLength = 80;
+      const price = field(row, "Giá topping (₫)", t.price, "number", value => (t.price = value));
+      price.min = 0;
+      price.max = 10000000;
+      price.step = 1;
+      field(row, "Đơn vị topping", t.unit, "text", value => (t.unit = value)).maxLength = 30;
+      const used = draft.products.filter(p => p.groups.some(g => g.options.some(o => o.toppingId === t.id)));
+      row.append(
+        node(
+          "p",
+          used.length ? "Đang dùng: " + used.map(p => p.name).join(", ") : "Chưa gắn vào món",
+          "text-muted fs-7"
+        )
+      );
+      const remove = button(
+        "Xóa topping",
+        () => {
+          draft.toppings.splice(index, 1);
+          renderEditor();
+        },
+        "light-danger"
+      );
+      remove.disabled = used.length > 0;
+      if (used.length) row.append(node("p", "Bỏ topping khỏi các món đang dùng trước khi xóa.", "text-muted fs-7"));
+      row.append(remove);
+      section.append(row);
+    }
+    section.append(
+      button("+ Thêm topping dùng chung", () => {
+        draft.toppings.push({ id: id(), name: "", price: 0, unit: "con" });
+        renderEditor();
+      })
+    );
+    content.append(section);
   }
   function couponEditor() {
     draft.coupons ||= [];
@@ -1000,6 +1135,7 @@ window.FoodOrderAdmin = async root => {
         if (checked) draft.restaurant.modes.push(value);
       });
     content.append(info);
+    toppingLibrary();
     couponEditor();
     const cats = node("details", "", "border rounded p-4 mb-5");
     cats.open = true;

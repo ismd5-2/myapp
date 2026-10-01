@@ -675,7 +675,7 @@
       line.append(node("span", item.quantity + " × " + item.name), node("strong", money(item.total)));
       body.append(line);
       selectionLines(body, item.selections, item.quantity);
-      if (item.note) body.append(node("p", item.note, "summary-note"));
+      if (item.note) body.append(node("p", item.note, "dish-note"));
     }
     if (order.deliveryFee) {
       const fee = node("div", "", "receipt-line");

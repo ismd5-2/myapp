@@ -73,16 +73,41 @@ module.exports = ({ host, Menu, Order }) => {
       fail("Ảnh phải là JPEG, PNG hoặc WebP đã tải lên.");
     return value;
   };
-  function cleanGroup(g) {
+  function cleanToppings(value) {
+    const toppings = list(value ?? [], 300).map(t => ({
+      id: id(record(t).id),
+      name: text(t.name, 80, true),
+      price: number(t.price),
+      unit: text(t.unit, 30, true)
+    }));
+    unique(toppings.map(t => t.id));
+    return toppings;
+  }
+  function cleanGroup(g, toppings = [], resolve = false) {
     record(g);
     const kind = g.kind ?? (g.quantityEnabled || g.min !== 1 || g.max !== 1 ? "topping" : "size");
     if (!["size", "topping"].includes(kind)) fail("Loại nhóm lựa chọn không hợp lệ.");
-    const options = list(g.options, 12).map(o => ({
-      id: id(record(o).id),
-      name: text(o.name, 80, true),
-      price: number(o.price),
-      unit: text(o.unit ?? (kind === "topping" ? "phần" : ""), 30, kind === "topping")
-    }));
+    const options = list(g.options, 12).map(o => {
+      record(o);
+      const optionId = id(o.id);
+      if (o.toppingId !== undefined) {
+        const toppingId = id(o.toppingId),
+          topping = toppings.find(t => t.id === toppingId);
+        if (kind !== "topping" || !topping) fail("Topping dùng chung không còn tồn tại hoặc đang gắn vào nhóm size.");
+        return {
+          id: optionId,
+          toppingId,
+          ...(resolve ? { name: topping.name, price: topping.price, unit: topping.unit } : {})
+        };
+      }
+      return {
+        id: optionId,
+        name: text(o.name, 80, true),
+        price: number(o.price),
+        unit: text(o.unit ?? (kind === "topping" ? "phần" : ""), 30, kind === "topping")
+      };
+    });
+    unique(options.filter(o => o.toppingId).map(o => o.toppingId));
     unique(options.map(o => o.id));
     if (!options.length) fail("Nhóm cần ít nhất một lựa chọn.");
     return {
@@ -149,6 +174,7 @@ module.exports = ({ host, Menu, Order }) => {
   }
   function cleanMenu(input) {
     record(input);
+    const toppings = cleanToppings(input.toppings);
     const r = record(input.restaurant);
     const modes = list(r.modes, 3);
     if (!modes.length || modes.some(mode => !MODES.includes(mode))) fail("Chọn ít nhất một hình thức nhận món.");
@@ -171,7 +197,7 @@ module.exports = ({ host, Menu, Order }) => {
     unique(categories.map(c => c.id));
     const products = list(input.products, 100).map(p => {
       record(p);
-      const groups = list(p.groups || [], 6).map(cleanGroup);
+      const groups = list(p.groups || [], 6).map(g => cleanGroup(g, toppings));
       unique(groups.map(g => g.id));
       const categoryId = id(p.categoryId);
       if (!categories.some(c => c.id === categoryId)) fail("Món phải thuộc một danh mục còn tồn tại.");
@@ -188,7 +214,7 @@ module.exports = ({ host, Menu, Order }) => {
       };
     });
     unique(products.map(p => p.id));
-    const result = { restaurant, categories, products, coupons: cleanCoupons(input.coupons) };
+    const result = { restaurant, categories, products, toppings, coupons: cleanCoupons(input.coupons) };
     if (Buffer.byteLength(JSON.stringify(result)) > 2 * 1024 * 1024)
       fail("Menu vượt quá 2 MiB. Giảm số lượng hoặc dung lượng ảnh.");
     return result;
@@ -211,9 +237,14 @@ module.exports = ({ host, Menu, Order }) => {
   async function menu(privateView = false) {
     const doc = await Menu.findById("main").lean();
     if (!doc) fail("Menu chưa sẵn sàng.", 503);
+    const toppings = cleanToppings(doc.toppings);
     const products = doc.products.map(p => {
       const { postedBy, notifyUserId, ...publicProduct } = p;
-      publicProduct.groups = (p.groups || []).map(cleanGroup);
+      publicProduct.groups = (p.groups || []).map(g => {
+        const group = cleanGroup(g, toppings, true);
+        if (!privateView) group.options = group.options.map(({ toppingId, ...option }) => option);
+        return group;
+      });
       return privateView
         ? {
             ...publicProduct,
@@ -227,13 +258,17 @@ module.exports = ({ host, Menu, Order }) => {
       restaurant: doc.restaurant,
       categories: doc.categories,
       products,
-      ...(privateView ? { coupons: doc.coupons || [] } : { reviews: await publicFeedback() })
+      ...(privateView ? { coupons: doc.coupons || [], toppings } : { reviews: await publicFeedback() })
     };
   }
   async function saveMenu(input, actor) {
     record(input);
     const current = await menu(true);
-    const cleaned = cleanMenu({ ...input, coupons: input.coupons === undefined ? current.coupons : input.coupons });
+    const cleaned = cleanMenu({
+      ...input,
+      coupons: input.coupons === undefined ? current.coupons : input.coupons,
+      toppings: input.toppings === undefined ? current.toppings : input.toppings
+    });
     const revision = number(input.revision);
     const owners = new Set((await recipients()).map(user => user.id));
     cleaned.products = cleaned.products.map(p => {
