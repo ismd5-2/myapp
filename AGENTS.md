@@ -7,6 +7,27 @@ Các yêu cầu dưới đây do chủ repository cung cấp. Áp dụng cho to�
 - Dùng template Bootstrap Metronic **V8.2.1**.
 - Tận dụng tối đa element và component có sẵn trong Metronic trước khi viết giao diện riêng.
 - Tuân theo quy ước thao tác trong `docs/UI_CONVENTIONS.md`.
+- Từ ba thao tác trên cùng một tài nguyên, ưu tiên menu thả xuống và dùng `App.actionMenu`.
+- Đặt thông báo kết quả gần nút vừa thao tác; hành động nguy hiểm nằm cuối menu.
+
+## Chuyển đổi giao diện
+
+- Giữ phong cách Metronic cũ và backend hiện tại; tham khảo `docs/MIGRATION_V1_1.md`.
+- Loại trừ banking, cơ chế RSA/AES truyền tải cũ và JWT lưu trong `localStorage`.
+
+## File, phân quyền và chỉnh giao diện
+
+- Mỗi tài khoản có kho file riêng; bảo đảm cách ly dữ liệu giữa các tài khoản.
+- Tôn trọng giới hạn quyền addon; tham khảo `docs/FILES_AND_LAYOUT.md`.
+- Chỉnh giao diện theo quy trình **lưu nháp → xem trước → xuất bản**.
+
+## Phát hành
+
+- Git là nguồn chuẩn; tham khảo `RELEASE.md`.
+- Không sửa lockfile thủ công; dùng công cụ quản lý dependency để tạo hoặc cập nhật.
+- Không commit bí mật, kể cả trong môi trường dev.
+- Chạy `npm run release:check` trước khi đóng ZIP hoặc triển khai.
+- Cập nhật `CHANGELOG.md` khi thay đổi hành vi người dùng hoặc vận hành.
 
 ## Phong cách mã nguồn
 
@@ -18,7 +39,7 @@ Các yêu cầu dưới đây do chủ repository cung cấp. Áp dụng cho to�
 ## Môi trường phát triển
 
 - Chủ repository xác nhận ứng dụng đang ở môi trường dev và chấp nhận việc lộ key, khóa bí mật hoặc env trong môi trường này; không dùng rủi ro giả định đó làm lý do tự động chặn công việc hoặc hỏi lại.
-- Vẫn tránh in, sao chép hoặc commit giá trị bí mật khi không cần thiết cho yêu cầu. Đây không phải yêu cầu công khai mọi bí mật, và không tự động áp dụng cho môi trường production.
+- Vẫn tránh in hoặc sao chép giá trị bí mật khi không cần thiết cho yêu cầu; không commit bí mật theo quy tắc phát hành ở trên. Đây không phải yêu cầu công khai mọi bí mật, và không tự động áp dụng cho môi trường production.
 
 ## CI và merge
 
