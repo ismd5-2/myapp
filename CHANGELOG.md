@@ -26,6 +26,14 @@
 
 # Changelog
 
+## 1.9.0 — Direct QR links & one-click example addons — 2026-10-01
+
+- QR Studio 1.2.0 redirects active QR codes of type **Link / URL** directly to their validated HTTP/HTTPS destination after recording the scan; inactive/expired/limited codes still show the existing status page.
+- Add an Admin-only **Example utilities** catalog at `/addons/examples` listing every bundled sample with installed/current versions and one-click **Install** or **Update** actions.
+- Bundled sample installation is performed entirely server-side from the checked-in allowlist and still uses the normal package inspection, lifecycle locks, backup/update rules and audit log.
+- Keep the existing manual ZIP picker, preview, SHA-256 trust confirmation and upload flow unchanged for external/custom addons.
+- Add direct `/admin?tab=addons` navigation and regressions for QR redirects, sample catalog UI and server-side sample installation.
+
 ## 1.8.1 — Resume stylesheet recovery — 2026-10-01
 
 - Detect when Android/Chrome resumes a backgrounded page without active Bootstrap/Metronic core styles by probing `d-flex position-fixed`.
