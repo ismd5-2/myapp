@@ -26,6 +26,13 @@
 
 # Changelog
 
+## 1.11.0 — Shared topping groups and local action feedback — 2026-10-01
+
+- Release food-order 1.7.0 with a shared topping-group library, conversion of existing groups while retaining option IDs, and reusable linked groups across dishes. Group edits resolve authoritative shared topping prices and update linked menus while old orders retain purchased snapshots.
+- Space option fields, rows and group controls using Bootstrap/Metronic utilities; place every remove-topping button below its label and separate add-from-library/add-option controls.
+- Keep draft-apply feedback above the pressed button in the dialog; display menu-save results immediately above the save button after rendering, rather than in the page-top banner.
+- Update AGENTS.md/UI conventions and App.actionNotice to require a separate full-width result row immediately above the action, including flex/grid containers.
+
 ## 1.10.0 — Shared restaurant toppings — 2026-10-01
 
 - Release food-order 1.6.0 with an Admin shared topping library: create name/price/unit once, select it across dishes or save an existing inline topping into the library. Linked dish options store references and resolve authoritative values from one catalog.

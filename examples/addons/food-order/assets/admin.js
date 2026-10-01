@@ -57,9 +57,9 @@ window.FoodOrderAdmin = async root => {
     b.addEventListener("click", async () => {
       b.disabled = true;
       try {
-        await action();
+        await action(b);
       } catch (error) {
-        show(error.message, true);
+        App.actionNotice(b, error.message, true);
       } finally {
         b.disabled = false;
       }
@@ -67,7 +67,7 @@ window.FoodOrderAdmin = async root => {
     return b;
   };
   const field = (parent, label, value, type = "text", change = null) => {
-    const wrap = node("label", label, "form-label d-block mb-3"),
+    const wrap = node("label", label, "form-label d-block mb-4"),
       input = node(type === "textarea" ? "textarea" : "input", "", "form-control form-control-sm mt-2");
     if (type !== "textarea") input.type = type;
     if (type === "checkbox") {
@@ -287,11 +287,16 @@ window.FoodOrderAdmin = async root => {
     const d = node("dialog", "", "border-0 rounded shadow p-5");
     d.style.width = "min(650px, calc(100vw - 24px))";
     d.style.maxHeight = "90dvh";
-    const header = node("div", "", "d-flex justify-content-between align-items-center mb-5");
+    const header = node(
+      "div",
+      "",
+      "d-flex justify-content-between align-items-center mb-5 position-sticky top-0 bg-white py-3"
+    );
     header.append(
       node("h3", title, "fs-4"),
       button("Đóng", () => d.close())
     );
+    header.style.zIndex = "1";
     d.append(header);
     root.append(d);
     d.addEventListener("close", () => d.remove(), { once: true });
@@ -641,14 +646,29 @@ window.FoodOrderAdmin = async root => {
       );
     target.append(pager);
   }
+  function resolvedGroup(group) {
+    if (!group.groupId) return group;
+    const shared = draft.toppingGroups?.find(g => g.id === group.groupId);
+    if (!shared) return { ...group, name: "Nhóm đã bị xóa", options: [] };
+    return {
+      ...group,
+      name: shared.name,
+      kind: "topping",
+      quantityEnabled: true,
+      options: shared.toppingIds.map(toppingId => ({
+        id: group.optionIds?.find(o => o.toppingId === toppingId)?.id || toppingId,
+        toppingId
+      }))
+    };
+  }
   function optionGroups(parent, product) {
     const area = node("div");
     parent.append(area);
     function render() {
       area.replaceChildren();
       product.groups.forEach((group, index) => {
-        const section = node("div", "", "border rounded p-3 mb-3"),
-          head = node("div", "", "d-flex justify-content-between");
+        const section = node("div", "", "border rounded p-4 mb-5"),
+          head = node("div", "", "d-flex flex-wrap gap-3 justify-content-between align-items-center mb-4");
         head.append(
           node("strong", "Nhóm lựa chọn " + (index + 1)),
           button(
@@ -661,6 +681,23 @@ window.FoodOrderAdmin = async root => {
           )
         );
         section.append(head);
+        if (group.groupId) {
+          const resolved = resolvedGroup(group);
+          section.append(node("h4", resolved.name + " · Nhóm dùng chung", "fs-6 mb-4"));
+          for (const o of resolved.options) {
+            const t = draft.toppings.find(t => t.id === o.toppingId);
+            section.append(node("p", t ? `${t.name} · ${money(t.price)}/${t.unit}` : "Topping đã bị xóa", "mb-4"));
+          }
+          section.append(
+            button("Chuyển thành nhóm riêng", () => {
+              const { groupId, optionIds, ...independent } = resolvedGroup(group);
+              product.groups[index] = independent;
+              render();
+            })
+          );
+          area.append(section);
+          return;
+        }
         field(section, "Tên nhóm", group.name, "text", v => (group.name = v));
         const type = node("select", "", "form-select form-select-sm mb-3");
         for (const [value, label] of [
@@ -696,8 +733,9 @@ window.FoodOrderAdmin = async root => {
           )
         );
         group.options.forEach((option, i) => {
-          const row = node("div", "", "d-flex gap-2 align-items-end flex-wrap");
+          const row = node("div", "", "d-flex gap-3 align-items-end flex-wrap border-bottom pb-4 mb-4");
           if (option.toppingId) {
+            row.className = "d-flex flex-column align-items-start gap-3 border-bottom pb-4 mb-4";
             const t = draft.toppings.find(t => t.id === option.toppingId);
             row.append(
               node(
@@ -767,8 +805,9 @@ window.FoodOrderAdmin = async root => {
           );
           section.append(row);
         });
+        const optionActions = node("div", "", "d-flex flex-wrap gap-3 mt-4");
         if (topping) {
-          const picker = node("select", "", "form-select form-select-sm mb-2"),
+          const picker = node("select", "", "form-select form-select-sm mb-4"),
             empty = node("option", "Chọn topping từ kho…");
           empty.value = "";
           picker.append(empty);
@@ -779,15 +818,15 @@ window.FoodOrderAdmin = async root => {
             choice.value = t.id;
             picker.append(choice);
           }
-          section.append(
-            picker,
+          section.append(picker);
+          optionActions.append(
             button("Thêm topping từ kho", () => {
               if (!picker.value) {
-                App.actionNotice(picker, "Chọn topping trong kho trước.", true);
+                App.actionNotice(optionActions, "Chọn topping trong kho trước.", true);
                 return;
               }
               if (group.options.length >= 12) {
-                App.actionNotice(picker, "Mỗi nhóm tối đa 12 lựa chọn.", true);
+                App.actionNotice(optionActions, "Mỗi nhóm tối đa 12 lựa chọn.", true);
                 return;
               }
               group.options.push({ id: id(), toppingId: picker.value });
@@ -795,14 +834,89 @@ window.FoodOrderAdmin = async root => {
             })
           );
         }
-        section.append(
+        optionActions.append(
           button("Thêm lựa chọn", () => {
             group.options.push({ id: id(), name: "Lựa chọn mới", price: 0, unit: "phần" });
             render();
           })
         );
+        section.append(optionActions);
+        if (topping) section.append(node("div", "", "mt-4"));
+        if (topping)
+          section.lastChild.append(
+            button("Lưu nhóm vào kho", () => {
+              if (!group.name?.trim() || !group.options.length) {
+                App.actionNotice(section.lastChild, "Nhập tên nhóm và thêm topping trước.", true);
+                return;
+              }
+              if (
+                group.options.some(
+                  o =>
+                    !o.toppingId &&
+                    (!o.name?.trim() ||
+                      !o.unit?.trim() ||
+                      !Number.isSafeInteger(o.price) ||
+                      o.price < 0 ||
+                      o.price > 10000000)
+                )
+              ) {
+                App.actionNotice(section.lastChild, "Điền tên, giá và đơn vị cho từng topping trước.", true);
+                return;
+              }
+              draft.toppings ||= [];
+              draft.toppingGroups ||= [];
+              const links = group.options.map(o => {
+                if (o.toppingId) return { toppingId: o.toppingId, id: o.id };
+                let t = draft.toppings.find(
+                  t => t.name === o.name.trim() && t.price === o.price && t.unit === o.unit.trim()
+                );
+                if (!t) {
+                  t = { id: id(), name: o.name.trim(), price: o.price, unit: o.unit.trim() };
+                  draft.toppings.push(t);
+                }
+                return { toppingId: t.id, id: o.id };
+              });
+              if (new Set(links.map(o => o.toppingId)).size !== links.length) {
+                App.actionNotice(section.lastChild, "Bỏ topping trùng trong nhóm trước khi lưu.", true);
+                return;
+              }
+              const shared = { id: id(), name: group.name.trim(), toppingIds: links.map(o => o.toppingId) };
+              draft.toppingGroups.push(shared);
+              product.groups[index] = { id: group.id, groupId: shared.id, optionIds: links };
+              render();
+            })
+          );
         area.append(section);
       });
+      if (draft.toppingGroups?.length) {
+        const picker = node("select", "", "form-select form-select-sm mb-3");
+        picker.setAttribute("aria-label", "Chọn nhóm topping dùng chung");
+        const empty = node("option", "Chọn nhóm topping từ kho…");
+        empty.value = "";
+        picker.append(empty);
+        for (const group of draft.toppingGroups) {
+          if (product.groups.some(g => g.groupId === group.id)) continue;
+          const choice = node("option", group.name);
+          choice.value = group.id;
+          picker.append(choice);
+        }
+        const actions = node("div", "", "mb-4");
+        actions.append(
+          button("Thêm nhóm từ kho", () => {
+            if (!picker.value) {
+              App.actionNotice(actions, "Chọn nhóm trong kho trước.", true);
+              return;
+            }
+            if (product.groups.length >= 6) {
+              App.actionNotice(actions, "Mỗi món tối đa 6 nhóm lựa chọn.", true);
+              return;
+            }
+            product.groups.push({ id: id(), groupId: picker.value, optionIds: [] });
+            render();
+          })
+        );
+        area.append(picker, actions);
+      }
       area.append(
         button("+ Thêm nhóm size/topping", () => {
           product.groups.push({
@@ -874,13 +988,11 @@ window.FoodOrderAdmin = async root => {
     form.append(save);
     form.addEventListener("submit", e => {
       e.preventDefault();
-      if (existing) {
-        const index = draft.products.findIndex(i => i.id === p.id);
-        draft.products[index] = p;
-      } else draft.products.push(p);
-      d.close();
+      const index = draft.products.findIndex(i => i.id === p.id);
+      if (index >= 0) draft.products[index] = structuredClone(p);
+      else draft.products.push(structuredClone(p));
       renderEditor();
-      show("Đã sửa bản nháp. Bấm Lưu menu để công bố.");
+      App.actionNotice(save, "Đã sửa bản nháp. Bấm Lưu menu để công bố.").scrollIntoView({ block: "nearest" });
     });
     d.append(form);
   }
@@ -905,7 +1017,9 @@ window.FoodOrderAdmin = async root => {
       price.max = 10000000;
       price.step = 1;
       field(row, "Đơn vị topping", t.unit, "text", value => (t.unit = value)).maxLength = 30;
-      const used = draft.products.filter(p => p.groups.some(g => g.options.some(o => o.toppingId === t.id)));
+      const used = draft.products.filter(p =>
+        p.groups.some(g => resolvedGroup(g).options.some(o => o.toppingId === t.id))
+      );
       row.append(
         node(
           "p",
@@ -921,7 +1035,9 @@ window.FoodOrderAdmin = async root => {
         },
         "light-danger"
       );
-      remove.disabled = used.length > 0;
+      const groups = (draft.toppingGroups || []).filter(g => g.toppingIds.includes(t.id));
+      if (groups.length) row.append(node("p", "Nhóm dùng: " + groups.map(g => g.name).join(", "), "text-muted fs-7"));
+      remove.disabled = used.length > 0 || groups.length > 0;
       if (used.length) row.append(node("p", "Bỏ topping khỏi các món đang dùng trước khi xóa.", "text-muted fs-7"));
       row.append(remove);
       section.append(row);
@@ -933,6 +1049,120 @@ window.FoodOrderAdmin = async root => {
       })
     );
     content.append(section);
+  }
+  function toppingGroupLibrary() {
+    draft.toppingGroups ||= [];
+    const section = node("details", "", "border rounded p-4 mb-5");
+    section.open = true;
+    section.append(
+      node("summary", "Kho nhóm topping dùng chung", "fw-bold mb-4"),
+      node(
+        "p",
+        "Chọn cả nhóm cho nhiều món. Sửa nhóm trong kho rồi Lưu menu để cập nhật các món liên kết.",
+        "text-muted mb-4"
+      )
+    );
+    for (const group of draft.toppingGroups) {
+      const row = node("div", "", "border rounded p-4 mb-4");
+      row.append(node("strong", group.name, "d-block mb-3"));
+      for (const key of group.toppingIds) {
+        const t = draft.toppings.find(t => t.id === key);
+        row.append(node("p", t ? `${t.name} · ${money(t.price)}/${t.unit}` : "Topping đã bị xóa", "mb-3"));
+      }
+      const used = draft.products.filter(p => p.groups.some(g => g.groupId === group.id));
+      row.append(
+        node(
+          "p",
+          used.length ? "Đang dùng: " + used.map(p => p.name).join(", ") : "Chưa gắn vào món",
+          "text-muted fs-7"
+        )
+      );
+      const actions = node("div", "", "d-flex flex-wrap gap-3");
+      const remove = button(
+        "Xóa nhóm trong kho",
+        () => {
+          draft.toppingGroups = draft.toppingGroups.filter(g => g.id !== group.id);
+          renderEditor();
+        },
+        "light-danger"
+      );
+      remove.disabled = used.length > 0;
+      actions.append(
+        button("Sửa nhóm trong kho", () => groupEditor(group)),
+        remove
+      );
+      row.append(actions);
+      section.append(row);
+    }
+    section.append(button("+ Thêm nhóm topping dùng chung", () => groupEditor()));
+    content.append(section);
+  }
+  function groupEditor(existing = null) {
+    const group = existing ? structuredClone(existing) : { id: id(), name: "", toppingIds: [] };
+    const d = dialog("Nhóm topping dùng chung"),
+      form = node("form");
+    field(form, "Tên nhóm dùng chung", group.name, "text", v => (group.name = v)).required = true;
+    const list = node("div", "", "my-4"),
+      picker = node("select", "", "form-select form-select-sm mb-4"),
+      controls = node("div", "", "mb-4");
+    picker.setAttribute("aria-label", "Chọn topping cho nhóm dùng chung");
+    const add = button("Thêm topping vào nhóm", () => {
+      if (!picker.value || group.toppingIds.length >= 12) {
+        App.actionNotice(controls, "Chọn topping; mỗi nhóm tối đa 12 loại.", true);
+        return;
+      }
+      group.toppingIds.push(picker.value);
+      render();
+    });
+    controls.append(add);
+    function render() {
+      list.replaceChildren();
+      picker.replaceChildren();
+      const empty = node("option", "Chọn topping từ kho…");
+      empty.value = "";
+      picker.append(empty);
+      for (const t of draft.toppings || []) {
+        if (group.toppingIds.includes(t.id)) {
+          const row = node("div", "", "border-bottom pb-4 mb-4");
+          row.append(
+            node("p", `${t.name} · ${money(t.price)}/${t.unit}`, "mb-3"),
+            button(
+              "Bỏ khỏi nhóm",
+              () => {
+                group.toppingIds = group.toppingIds.filter(key => key !== t.id);
+                render();
+              },
+              "light-danger"
+            )
+          );
+          list.append(row);
+        } else {
+          const option = node("option", t.name);
+          option.value = t.id;
+          picker.append(option);
+        }
+      }
+    }
+    render();
+    form.append(list, picker, controls);
+    const save = node("button", "Áp dụng nhóm vào bản nháp", "btn btn-sm btn-primary");
+    save.type = "submit";
+    form.append(save);
+    form.addEventListener("submit", event => {
+      event.preventDefault();
+      if (!group.name.trim() || !group.toppingIds.length) {
+        App.actionNotice(save, "Điền tên và chọn ít nhất một topping.", true);
+        return;
+      }
+      const index = draft.toppingGroups.findIndex(g => g.id === group.id);
+      if (index >= 0) draft.toppingGroups[index] = structuredClone(group);
+      else draft.toppingGroups.push(structuredClone(group));
+      renderEditor();
+      App.actionNotice(save, "Đã sửa nhóm trong bản nháp. Bấm Lưu menu để công bố.").scrollIntoView({
+        block: "nearest"
+      });
+    });
+    d.append(form);
   }
   function couponEditor() {
     draft.coupons ||= [];
@@ -1067,8 +1297,9 @@ window.FoodOrderAdmin = async root => {
         const actions = node("div", "", "d-flex gap-3 flex-wrap");
         actions.append(download, print);
         result.append(actions);
+        App.actionNotice(submit, "Đã tạo QR bàn " + qr.table + ".");
       } catch (error) {
-        show(error.message, true);
+        App.actionNotice(submit, error.message, true);
       } finally {
         submit.disabled = false;
       }
@@ -1089,16 +1320,21 @@ window.FoodOrderAdmin = async root => {
       return;
     }
     const tools = node("div", "", "d-flex flex-wrap gap-3 mb-5");
+    const saveMenu = button(
+      "Lưu menu",
+      async () => {
+        const scroll = window.scrollY;
+        draft = await request("/menu", { method: "PUT", body: draft });
+        renderEditor();
+        window.scrollTo(0, scroll);
+        const current = content.querySelector("[data-save-menu]");
+        App.actionNotice(current, "Đã lưu menu công khai.").scrollIntoView({ block: "nearest" });
+      },
+      "primary"
+    );
+    saveMenu.dataset.saveMenu = "";
     tools.append(
-      button(
-        "Lưu menu",
-        async () => {
-          draft = await request("/menu", { method: "PUT", body: draft });
-          renderEditor();
-          show("Đã lưu menu công khai.");
-        },
-        "primary"
-      ),
+      saveMenu,
       button("Tải lại menu", async () => {
         draft = await request("/menu");
         renderEditor();
@@ -1136,6 +1372,7 @@ window.FoodOrderAdmin = async root => {
       });
     content.append(info);
     toppingLibrary();
+    toppingGroupLibrary();
     couponEditor();
     const cats = node("details", "", "border rounded p-4 mb-5");
     cats.open = true;

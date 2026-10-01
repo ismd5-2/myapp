@@ -27,7 +27,8 @@ const menu = App.actionMenu(
 
 ## Thông báo kết quả
 
-- Thông báo thành công/lỗi của một nút phải xuất hiện gần thao tác đó, ưu tiên ngay phía trên cụm nút/menu.
+- Thông báo thành công/lỗi phải xuất hiện **ngay phía trên nút Lưu/nút vừa nhấn**, thành **dòng riêng chiếm toàn bộ chiều rộng**, kể cả trong flex/grid. Không để thông báo nằm ngang cạnh nút.
+- Nếu render lại giao diện sau thao tác, gắn thông báo vào nút mới tương ứng và giữ nó trong vùng đang xem; không bắt người dùng kéo lên đầu trang để xem kết quả.
 - Không đưa kết quả CRUD lên đầu trang nếu người dùng vừa thao tác ở giữa/cuối trang.
 - Dùng `App.actionNotice(anchor, message, isError)`; helper tự chèn alert ngay trước `anchor`.
 - Dùng `App.clearActionNotice(anchor)` khi cần xóa thông báo cũ.

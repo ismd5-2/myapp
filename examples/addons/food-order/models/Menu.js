@@ -10,7 +10,8 @@ module.exports = host =>
         categories: [host.mongoose.Schema.Types.Mixed],
         products: [host.mongoose.Schema.Types.Mixed],
         coupons: [host.mongoose.Schema.Types.Mixed],
-        toppings: [host.mongoose.Schema.Types.Mixed]
+        toppings: [host.mongoose.Schema.Types.Mixed],
+        toppingGroups: [host.mongoose.Schema.Types.Mixed]
       },
       { timestamps: true, versionKey: false }
     )
