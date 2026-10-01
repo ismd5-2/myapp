@@ -1,5 +1,6 @@
 /** Central addon endpoints. Uploaded modules never register routes directly on Express. */
 const express = require("express");
+const semver = require("semver");
 const auth = require("../middleware/auth");
 const admin = require("../middleware/admin");
 const pageAuth = require("../middleware/pageAuth");
@@ -25,7 +26,51 @@ administration.get("/example.zip", async (req, res) => {
     .attachment(await example.filename("personal-notes"))
     .send(await example("personal-notes"));
 });
-administration.get("/examples", async (req, res) => res.apiSuccess(await example.list()));
+administration.get("/examples", async (req, res) => {
+  const samples = await example.list();
+  const installed = await Addon.find({ _id: { $in: samples.map(item => item.id) } })
+    .select("_id manifest.version enabled")
+    .lean();
+  const byId = new Map(installed.map(item => [item._id, item]));
+  return res.apiSuccess(
+    samples.map(item => {
+      const current = byId.get(item.id);
+      const installedVersion = current?.manifest?.version || null;
+      const action = !installedVersion
+        ? "install"
+        : semver.gt(item.version, installedVersion)
+          ? "update"
+          : semver.eq(item.version, installedVersion)
+            ? "installed"
+            : "newer";
+      return {
+        ...item,
+        installedVersion,
+        enabled: current?.enabled === true,
+        action
+      };
+    })
+  );
+});
+administration.post("/examples/:id/install", async (req, res) => {
+  if (!example.has(req.params.id)) throw new AppError(404, "addons.not_found");
+  const archiveBuffer = await example(req.params.id);
+  const archive = archiveBuffer.toString("base64");
+  const info = await manager.inspect(archive);
+  const doc = await manager.install({ archive, digest: info.digest, trusted: true }, req.user._id);
+  await audit.record(req, {
+    action: "addon.install",
+    resource: "addon",
+    target: doc._id,
+    metadata: {
+      source: "example",
+      version: doc.manifest.version,
+      digest: doc.digest,
+      permissions: doc.manifest.permissions
+    }
+  });
+  return res.apiSuccess(doc);
+});
 administration.get("/examples/:id.zip", async (req, res) => {
   if (!example.has(req.params.id)) throw new AppError(404, "addons.not_found");
   res
@@ -161,6 +206,11 @@ pages.get(
 pages.get(
   "/manage",
   view.page("addons/manage", req => req.t("addons.manage"))
+);
+pages.get(
+  "/examples",
+  admin,
+  view.page("addons/examples", req => req.t("addons.examples"))
 );
 pages.get("/:id", async (req, res, next) => {
   try {
