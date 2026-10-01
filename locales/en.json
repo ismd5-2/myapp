@@ -468,7 +468,10 @@
     "execution_failed": "Addon execution failed. Administrators can inspect System logs.",
     "storage_unavailable": "Addon storage is unavailable or not writable. Check the addon-data volume.",
     "route_conflict": "Another addon already owns this route prefix.",
-    "homepage_unavailable": "Enable an addon with homepage support before granting homepage access."
+    "homepage_unavailable": "Enable an addon with homepage support before granting homepage access.",
+    "examples": "Example utilities",
+    "examples_description": "Install or update bundled example utilities directly without downloading and uploading ZIP files again.",
+    "back_to_manager": "Back to Addon manager"
   },
   "files": {
     "invalid_name": "Invalid name (maximum 180 characters, no slashes or control characters).",

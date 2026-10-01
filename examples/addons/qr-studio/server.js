@@ -2,5 +2,5 @@
 exports.handle = async request => ({
   ok: true,
   action: request.body?.action || "status",
-  version: "1.0.0"
+  version: "1.2.0"
 });

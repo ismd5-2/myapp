@@ -424,6 +424,23 @@ module.exports = async ({ base, authorized, actor }) => {
     assert.equal(guest.status, 401);
     const listing = await fetch(base + "/api/admin/addons", { headers: authorized });
     assert.equal(listing.status, 200);
+
+    const examplePage = await fetch(base + "/addons/examples", { headers: authorized });
+    assert.equal(examplePage.status, 200);
+    assert.match(await examplePage.text(), /data-addon-examples/);
+    const exampleList = await fetch(base + "/api/admin/addons/examples", { headers: authorized });
+    assert.equal(exampleList.status, 200);
+    const exampleItems = (await exampleList.json()).data;
+    assert.equal(exampleItems.find(item => item.id === "personal-notes").action, "installed");
+    const directExampleInstall = await fetch(base + "/api/admin/addons/examples/hash-generator/install", {
+      method: "POST",
+      headers: authorized,
+      body: JSON.stringify({})
+    });
+    assert.equal(directExampleInstall.status, 200);
+    assert.equal((await directExampleInstall.json()).data._id, "hash-generator");
+    assert.equal((await Addon.findById("hash-generator").lean()).enabled, false);
+    await manager.uninstall("hash-generator", { confirmation: "hash-generator", deleteData: true });
     const csrf = await fetch(base + "/api/admin/addons/personal-notes/enabled", {
       method: "POST",
       headers: { cookie: authorized.cookie, "content-type": "application/json" },
@@ -587,7 +604,7 @@ module.exports = async ({ base, authorized, actor }) => {
       digest: qrParsed.digest,
       trusted: true
     };
-    assert.equal((await manager.install(qrItem, actor)).manifest.version, "1.1.0");
+    assert.equal((await manager.install(qrItem, actor)).manifest.version, "1.2.0");
     await manager.enabled("qr-studio", true);
 
     const qrPage = await fetch(base + "/addons/qr-studio", { headers: authorized });
@@ -643,10 +660,11 @@ module.exports = async ({ base, authorized, actor }) => {
     assert.equal(renderData.matrix.data.length, renderData.matrix.size * renderData.matrix.size);
 
     const firstQrOpen = await fetch(base + "/share/qr/menu-qr-ci", {
+      redirect: "manual",
       headers: { "user-agent": "Mozilla/5.0 (Linux; Android 16) Chrome/140.0", "accept-language": "vi-VN" }
     });
-    assert.equal(firstQrOpen.status, 200);
-    assert.match(await firstQrOpen.text(), /data-public-qr/);
+    assert.equal(firstQrOpen.status, 302);
+    assert.equal(firstQrOpen.headers.get("location"), "https://example.com/first");
 
     const legacyQrData = await fetch(base + "/share/qr/" + qrCode.publicId + "/data");
     assert.equal(legacyQrData.status, 200);
@@ -656,9 +674,11 @@ module.exports = async ({ base, authorized, actor }) => {
     assert.equal((await qrData.json()).data.content.url, "https://example.com/first");
 
     const secondQrOpen = await fetch(base + "/share/qr/menu-qr-ci", {
+      redirect: "manual",
       headers: { "user-agent": "Mozilla/5.0 (Linux; Android 16) Chrome/140.0", "accept-language": "vi-VN" }
     });
-    assert.equal(secondQrOpen.status, 200);
+    assert.equal(secondQrOpen.status, 302);
+    assert.equal(secondQrOpen.headers.get("location"), "https://example.com/first");
 
     const qrStats = await fetch(base + "/api/addons/qr-studio/items/" + qrCode._id + "/stats?days=30", {
       headers: authorized
@@ -684,6 +704,9 @@ module.exports = async ({ base, authorized, actor }) => {
     assert.equal((await fetch(base + "/share/qr/menu-qr-ci")).status, 404);
     const updatedQrData = await fetch(base + "/share/qr/qr-chien-dich-moi/data");
     assert.equal((await updatedQrData.json()).data.content.url, "https://example.com/updated");
+    const updatedQrOpen = await fetch(base + "/share/qr/qr-chien-dich-moi", { redirect: "manual" });
+    assert.equal(updatedQrOpen.status, 302);
+    assert.equal(updatedQrOpen.headers.get("location"), "https://example.com/updated");
     const legacyUpdatedQrData = await fetch(base + "/share/qr/" + qrCode.publicId + "/data");
     assert.equal((await legacyUpdatedQrData.json()).data.content.url, "https://example.com/updated");
 

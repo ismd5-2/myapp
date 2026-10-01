@@ -22,6 +22,7 @@ test("shared UI helpers provide Metronic dropdown actions and nearby result aler
 test("resource-heavy screens use dropdown action menus instead of button clusters", () => {
   const files = read("examples/addons/file-manager/assets/file-manager.js");
   const addons = read("public/js/addon-manager.js");
+  const addonExamples = read("public/js/addon-examples.js");
   const layout = read("public/js/layout-editor.js");
   const admin = read("public/js/admin.js");
   const qr = read("examples/addons/qr-studio/assets/qr-studio.js");
@@ -30,7 +31,9 @@ test("resource-heavy screens use dropdown action menus instead of button cluster
   assert.doesNotMatch(files, /node\("details"\)/);
 
   assert.match(addons, /App\.actionMenu\(actionItems/);
-  assert.match(addons, /Download examples/);
+  assert.match(addons, /examples\.href = "\/addons\/examples"/);
+  assert.match(addonExamples, /App\.actionMenu\(/);
+  assert.match(addonExamples, /Download ZIP/);
 
   assert.match(layout, /App\.actionMenu\(/);
   assert.match(admin, /rowActions = App\.actionMenu/);

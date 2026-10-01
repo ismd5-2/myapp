@@ -2,8 +2,8 @@
 
 ## Sử dụng
 
-1. Mở **Admin → Addon**. Có thể tải gói mẫu **Ghi chú cá nhân** hoặc **Rút gọn link**, hoặc chọn ZIP tự phát triển (tối đa 2 MiB).
-2. Xem tên, phiên bản, quyền và SHA-256; xác nhận tin cậy tác giả rồi cài. Kiểm tra ZIP không thực thi mã; bước cài/bật mới chạy kiểm tra module.
+1. Mở **Admin → Addon**. Nút **Tiện ích mẫu** mở catalog toàn bộ addon mẫu đi kèm phiên bản core. Với addon mẫu chỉ cần bấm **Cài đặt** hoặc **Cập nhật**; server tự dựng và kiểm tra ZIP đã commit, không cần tải xuống rồi upload lại. Ô chọn ZIP thủ công vẫn giữ nguyên cho addon tự phát triển hoặc gói bên ngoài (tối đa 2 MiB).
+2. Gói upload thủ công vẫn hiển thị tên, phiên bản, quyền và SHA-256 để Admin xác nhận tin cậy trước khi cài. Addon mẫu được coi là mã đã đi cùng bản phát hành core và chỉ có Admin mới gọi được cài/cập nhật trực tiếp.
 3. Addon mới mặc định **tắt** ở cấp hệ thống. Chỉnh cấu hình và bật, sau đó user mở từ menu tài khoản → **Tiện ích**. Tiện ích đã mở được ghim vào menu con để truy cập nhanh; mỗi user có thể bật/tắt mục này tại **Quản lý tiện ích** mà không thay đổi trạng thái hệ thống của Admin.
 4. ZIP phiên bản cao hơn cập nhật addon cùng ID. Hệ thống lưu snapshot dữ liệu/cấu hình và giữ trạng thái bật/tắt hiện tại. Nếu kiểm tra module thất bại, phiên bản đang dùng không thay đổi.
 5. **Quay lại bản trước** khôi phục mã/cấu hình, không ghi đè dữ liệu hiện tại. Trước khi quay lại cũng tạo snapshot. Giữ tối đa 5 mục lịch sử trên Dashboard.
@@ -13,7 +13,7 @@
 
 ## Menu & Đặt món — Tần 1618
 
-Gói `food-order` **1.5.0** cần core **1.7.0** trở lên. Nếu đã cài bản 1.0.0/1.1.0/1.2.0, tải ZIP mẫu mới và cập nhật cùng ID; giữ menu, đơn, trạng thái bật và quyền homepage. Deploy core không tự thay mã của addon đã cài. Tải trong **Admin → Addon → Tải tiện ích mẫu**, cài và bật. Mở `/addons/food-order` để quản trị và `/share/food-order` để xem menu công khai. Menu đã có tên **Tần 1618**, hotline **0941281618**, ba hình thức **tại bàn / mang về / giao hàng**, danh mục, món mẫu và ảnh minh họa. Các ảnh mẫu từ Unsplash; thay bằng ảnh món thực tế bằng nút tải ảnh JPEG/PNG/WebP. Ảnh được thu nhỏ trong trình duyệt và lưu cùng menu trong Mongo, không phụ thuộc dịch vụ ảnh ngoài khi xem menu.
+Gói `food-order` **1.5.0** cần core **1.7.0** trở lên. Nếu đã cài bản 1.0.0/1.1.0/1.2.0, tải ZIP mẫu mới và cập nhật cùng ID; giữ menu, đơn, trạng thái bật và quyền homepage. Deploy core không tự thay mã của addon đã cài. Mở **Admin → Addon → Tiện ích mẫu**, bấm **Cài đặt/Cập nhật**, sau đó bật addon. Mở `/addons/food-order` để quản trị và `/share/food-order` để xem menu công khai. Menu đã có tên **Tần 1618**, hotline **0941281618**, ba hình thức **tại bàn / mang về / giao hàng**, danh mục, món mẫu và ảnh minh họa. Các ảnh mẫu từ Unsplash; thay bằng ảnh món thực tế bằng nút tải ảnh JPEG/PNG/WebP. Ảnh được thu nhỏ trong trình duyệt và lưu cùng menu trong Mongo, không phụ thuộc dịch vụ ảnh ngoài khi xem menu.
 
 Menu mặc định **tạm ngừng nhận đơn** để Admin cập nhật giá, ảnh, địa chỉ, giờ hoạt động, phí giao và đơn tối thiểu. Trong **Sửa menu & thông tin quán**, bật **Nhận đơn công khai**, rồi **Lưu menu**. Nhóm lựa chọn có loại **Size** (chọn một) hoặc **Topping** (không bắt buộc, có số lượng), giá và đơn vị tùy chỉnh. Hai Admin cùng sửa sẽ nhận 409 nếu bản menu đã thay đổi. Moderator được xem/xử lý đơn nhưng không được sửa menu hay cấp homepage.
 

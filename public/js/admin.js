@@ -3530,7 +3530,8 @@
       show(tab);
     });
     summary().catch(error => note(error.message, true));
-    show("analytics");
+    const requestedTab = new URLSearchParams(location.search).get("tab");
+    show(Object.hasOwn(views, requestedTab) ? requestedTab : "analytics");
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init, { once: true });
   else init();

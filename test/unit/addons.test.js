@@ -39,7 +39,7 @@ test("example ZIP can be inspected without executing uploaded code", async () =>
   assert.equal(shortener.manifest.version, "1.1.0");
   const qrStudio = await pkg.inspect(await require("../../services/addons/example")("qr-studio"));
   assert.equal(qrStudio.manifest.id, "qr-studio");
-  assert.equal(qrStudio.manifest.version, "1.1.0");
+  assert.equal(qrStudio.manifest.version, "1.2.0");
   assert.ok(qrStudio.files.has("models/AddonQrCode.js"));
 });
 test("manifest rejects incompatible versions, undeclared capabilities and reserved keys", () => {
