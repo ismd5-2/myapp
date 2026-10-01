@@ -12,7 +12,7 @@ test("Personal Notes v2.2 exposes protected editable shares and ten-image UI", (
   const ui = read("examples/addons/personal-notes/ui.js");
   assert.doesNotThrow(() => new Function(ui));
 
-  assert.equal(manifest.version, "2.3.0");
+  assert.equal(manifest.version, "2.4.0");
   assert.deepEqual(manifest.permissions, ["storage:own", "storage:large", "public:share"]);
 
   assert.match(server, /MAX_NOTES = 40/);

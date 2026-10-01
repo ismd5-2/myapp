@@ -6,6 +6,8 @@
   <meta name="description" content="<%= menu.restaurant.tagline %>">
   <title><%= menu.restaurant.name %> · Menu &amp; Đặt món</title>
   <link rel="stylesheet" href="/api/addons/food-order/assets/assets/menu.css">
+  <link rel="stylesheet" href="/css/ui-feedback.css">
+  <script src="/js/ui-feedback.js" defer></script>
   <script id="food-menu-data" type="application/json"><%- JSON.stringify(menu).replace(/</g, '\\u003c') %></script>
   <script src="/api/addons/food-order/assets/assets/menu.js" defer></script>
 </head>

@@ -46,8 +46,7 @@
     host.replaceChildren(heading, notice, editor, list);
 
     const show = (message, danger = false) => {
-      notice.textContent = message;
-      notice.className = "alert " + (danger ? "alert-danger" : "alert-success") + " mb-5";
+      return App.toast(message, danger);
     };
 
     function copy(value) {
@@ -153,7 +152,7 @@
     }
 
     async function remove(link) {
-      if (!confirm(tr("Xóa link rút gọn này?", "Delete this short link?"))) return;
+      if (!(await App.confirm(tr("Xóa link rút gọn này?", "Delete this short link?")))) return;
       try {
         await call({ action: "delete", id: link.id });
         show(tr("Đã xóa link.", "Link deleted."));

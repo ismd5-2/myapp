@@ -311,9 +311,7 @@
       .catch(error => {
         loading.classList.add("d-none");
         body.classList.remove("d-none");
-        body.append(
-          node("div", error.message || tr("Không thể tải nội dung.", "Unable to load content."), "alert alert-danger")
-        );
+        App.toast(error.message || tr("Không thể tải nội dung.", "Unable to load content."), true);
       });
   }
 

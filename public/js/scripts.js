@@ -503,32 +503,6 @@
   window.addEventListener("popstate", () =>
     loadPage(location.pathname + location.search, false).catch(() => location.reload())
   );
-  function actionNotice(anchor, text, error = false) {
-    if (!anchor?.parentElement) return null;
-    const parent = anchor.parentElement;
-    let notice = Array.from(parent.children).find(child => child.dataset?.actionNotice === "1");
-    if (!notice) {
-      notice = document.createElement("div");
-      notice.dataset.actionNotice = "1";
-      notice.setAttribute("role", "status");
-      parent.insertBefore(notice, anchor);
-    }
-    parent.insertBefore(notice, anchor);
-    const layout = getComputedStyle(parent);
-    if (layout.display.includes("flex") && layout.flexDirection.startsWith("row")) parent.style.flexWrap = "wrap";
-    notice.style.flexBasis = "100%";
-    notice.style.gridColumn = "1 / -1";
-    notice.textContent = text == null ? "" : String(text);
-    notice.className = "alert " + (error ? "alert-danger" : "alert-success") + " mb-3 d-block w-100 flex-shrink-0";
-    return notice;
-  }
-
-  function clearActionNotice(anchor) {
-    if (!anchor?.parentElement) return;
-    const notice = Array.from(anchor.parentElement.children).find(child => child.dataset?.actionNotice === "1");
-    notice?.remove();
-  }
-
   function actionMenu(items = [], options = {}) {
     const wrap = document.createElement("div");
     wrap.className = "dropdown d-inline-block";
@@ -581,8 +555,6 @@
     hidePageLoader,
     skeleton: { show: showSkeleton, hide: hideSkeleton },
     addonT,
-    actionNotice,
-    clearActionNotice,
     actionMenu,
     getData: url => request(url),
     postData: (url, body) => request(url, { method: "POST", body }),
@@ -804,11 +776,7 @@ document.addEventListener("submit", async event => {
       location.href = result?.data?.requiresEmailVerification ? "/auth/verify-email?sent=1" : "/auth/login";
     } else if (path === "/auth/forgot-password") {
       await App.request("/api/auth/password/forgot", { method: "POST", body: { identifier: data.username } });
-      const success = form.querySelector("[data-auth-success]");
-      if (success) {
-        success.textContent = form.dataset.successMessage;
-        success.classList.remove("d-none");
-      }
+      App.toast(form.dataset.successMessage);
     } else {
       await App.request("/api/auth/password/reset", {
         method: "POST",
@@ -821,11 +789,7 @@ document.addEventListener("submit", async event => {
       location.href = "/auth/login";
     }
   } catch (error) {
-    const box = form.querySelector("[data-auth-error]") || form.querySelector(".alert");
-    if (box) {
-      box.textContent = error.message;
-      box.classList.remove("hidden", "d-none");
-    }
+    App.toast(error.message, true);
   } finally {
     if (button) button.disabled = false;
   }
@@ -836,14 +800,12 @@ if (location.pathname === "/auth/login" && sessionStorage.getItem("auth_session_
   sessionStorage.removeItem("auth_session_replaced");
   const form = document.querySelector("#kt_sign_in_form");
   if (form) {
-    const alert = document.createElement("div");
-    alert.className = "alert alert-warning";
-    alert.setAttribute("role", "alert");
-    alert.textContent =
+    App.toast(
       document.documentElement.lang === "vi"
         ? "Tài khoản đã đăng nhập ở nơi khác. Vui lòng đăng nhập lại."
-        : "Your account signed in elsewhere. Please sign in again.";
-    form.prepend(alert);
+        : "Your account signed in elsewhere. Please sign in again.",
+      true
+    );
   }
 }
 

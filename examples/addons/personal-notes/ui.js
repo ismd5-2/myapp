@@ -71,8 +71,7 @@
     host.replaceChildren(heading, notice, list, editorHost);
 
     function showNotice(message, danger = false) {
-      notice.className = "alert " + (danger ? "alert-danger" : "alert-success") + " mb-5";
-      notice.textContent = message;
+      return App.toast(message, danger);
     }
 
     function clearNotice() {
@@ -306,8 +305,7 @@
         sendButton.classList.toggle("d-none", !active);
       };
       const setStatus = (message, danger = false) => {
-        status.textContent = message;
-        status.className = "alert " + (danger ? "alert-danger" : "alert-success") + " py-3";
+        App.toast(message, danger);
       };
       sync();
       syncActions();
@@ -439,7 +437,7 @@
         pass = await askPassword(meta.title);
         if (pass === null) return;
       }
-      if (!window.confirm(tr(`Xóa ghi chú “${meta.title}”?`, `Delete note “${meta.title}”?`))) return;
+      if (!(await App.confirm(tr(`Xóa ghi chú “${meta.title}”?`, `Delete note “${meta.title}”?`)))) return;
 
       clearNotice();
       try {

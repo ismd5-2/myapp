@@ -155,9 +155,7 @@
 
     function show(message, danger = false, anchor = null) {
       if (anchor) return App.actionNotice(anchor, message, danger);
-      notice.textContent = message;
-      notice.className = "alert " + (danger ? "alert-danger" : "alert-success") + " mb-5";
-      return notice;
+      return App.toast(message, danger);
     }
     function clearNotice() {
       notice.textContent = "";
@@ -899,7 +897,9 @@
               }
             }),
             menuAction(tr("Chuyển QR", "Transfer QR"), async () => {
-              const target = prompt(tr("Nhập username hoặc email người nhận:", "Recipient username or email:"));
+              const target = await App.prompt(
+                tr("Nhập username hoặc email người nhận:", "Recipient username or email:")
+              );
               if (!target) return;
               try {
                 await api("/items/" + encodeURIComponent(item._id) + "/transfer", {
@@ -917,9 +917,9 @@
               tr("Xóa QR", "Delete QR"),
               async () => {
                 if (
-                  !confirm(
+                  !(await App.confirm(
                     tr("Xóa mã QR và toàn bộ file/thống kê của nó?", "Delete this QR with its files and analytics?")
-                  )
+                  ))
                 )
                   return;
                 try {
@@ -940,7 +940,7 @@
           listHost.append(col);
         }
       } catch (error) {
-        listHost.replaceChildren(node("div", error.message || "Error", "col-12 alert alert-danger"));
+        App.toast(error.message || "Error", true);
       }
     }
 
@@ -1067,7 +1067,7 @@
         recentCard.append(recentBody);
         panel.append(recentCard);
       } catch (error) {
-        panel.replaceChildren(node("div", error.message || "Error", "alert alert-danger"));
+        App.toast(error.message || "Error", true);
       }
     }
 

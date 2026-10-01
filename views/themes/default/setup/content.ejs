@@ -42,8 +42,7 @@
       await App.request("/api/setup", { method: "POST", body: values });
       location.href = "/auth/login";
     } catch (error) {
-      errorBox.textContent = error?.message || <%-JSON.stringify(t("setup.failed"))%>;
-      errorBox.classList.remove("d-none");
+      App.toast(error?.message || <%-JSON.stringify(t("setup.failed"))%>, true);
       button.disabled = false;
     }
   });

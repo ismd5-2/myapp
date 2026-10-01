@@ -25,23 +25,22 @@ const menu = App.actionMenu(
 );
 ```
 
-## Thông báo kết quả
+## Hộp thoại và thông báo kết quả
 
-- Thông báo thành công/lỗi phải xuất hiện **ngay phía trên nút Lưu/nút vừa nhấn**, thành **dòng riêng chiếm toàn bộ chiều rộng**, kể cả trong flex/grid. Không để thông báo nằm ngang cạnh nút.
-- Nếu render lại giao diện sau thao tác, gắn thông báo vào nút mới tương ứng và giữ nó trong vùng đang xem; không bắt người dùng kéo lên đầu trang để xem kết quả.
-- Không đưa kết quả CRUD lên đầu trang nếu người dùng vừa thao tác ở giữa/cuối trang.
-- Dùng `App.actionNotice(anchor, message, isError)`; helper tự chèn alert ngay trước `anchor`.
-- Dùng `App.clearActionNotice(anchor)` khi cần xóa thông báo cũ.
-- Alert toàn trang chỉ dành cho lỗi tải trang, lỗi khởi tạo hoặc trạng thái ảnh hưởng toàn màn hình.
-
-Ví dụ:
+- Thay hộp thoại JS mặc định bằng SweetAlert2 có sẵn trong Metronic: dùng `await App.alert(message)`, `await App.confirm(message)`, `await App.prompt(message, initialValue)`.
+- `App.confirm` trả boolean; `App.prompt` trả chuỗi (kể cả chuỗi rỗng) hoặc `null` khi Hủy/Escape. Chỉ gọi API sau khi xác nhận; không ghi đè `window.confirm/prompt` bằng hàm async.
+- Tất cả kết quả thành công/lỗi dùng **toast nổi**: `App.toast(message, isError)`. Không dùng label/banner alert kết quả trong trang/form, không cuộn trang để xem thông báo. Quy tắc toast này thay quy tắc cũ đặt alert ngay phía trên nút.
+- `App.actionNotice(anchor, message, isError)` vẫn tương thích và hiển thị toast; `App.clearActionNotice(anchor)` đóng toast của thao tác đó. Màn hình mới ưu tiên `App.toast`.
+- Toast dùng text thuần, có nút đóng, tự ẩn sau 5 giây (thành công) hoặc 10 giây (lỗi), tạm dừng khi rê chuột/focus. Toast hiển thị cả khi đang mở modal/dialog, không lấy focus và không đổi vị trí cuộn.
+- Trạng thái lâu dài, dữ liệu kết quả, mã khôi phục 2FA, hướng dẫn và thông tin cần thao tác vẫn nằm trong giao diện; chúng không phải thông báo kết quả tạm thời.
 
 ```js
+if (!(await App.confirm("Xóa mục này?"))) return;
 try {
-  await save();
-  App.actionNotice(actions, "Đã lưu.");
+  await remove();
+  App.toast("Đã xóa.");
 } catch (error) {
-  App.actionNotice(actions, error.message, true);
+  App.toast(error.message, true);
 }
 ```
 

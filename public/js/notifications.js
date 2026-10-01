@@ -109,7 +109,7 @@
       nextCursor = result.nextCursor;
       more.hidden = !nextCursor;
     } catch (error) {
-      status.textContent = error.message || words.failed;
+      App.toast(error.message || words.failed, true);
     } finally {
       loading = false;
     }
@@ -123,7 +123,7 @@
       await request("/api/notifications/read-all", { method: "POST" });
       await refresh();
     } catch (error) {
-      status.textContent = error.message;
+      App.toast(error.message, true);
     } finally {
       button.disabled = false;
     }
@@ -143,7 +143,7 @@
         updateToggle();
       })
       .catch(error => {
-        pushStatus.textContent = error.message;
+        App.toast(error.message, true);
       });
 
   toggle.addEventListener("click", async () => {
@@ -157,7 +157,7 @@
         const registration = await navigator.serviceWorker.getRegistration("/");
         const old = await registration?.pushManager.getSubscription();
         if (old) await old.unsubscribe();
-        pushStatus.textContent = words.disabled;
+        App.toast(words.disabled);
       } else {
         const permission = await Notification.requestPermission();
         if (permission !== "granted") {
@@ -205,10 +205,10 @@
         }
         subscribed = true;
         updateToggle();
-        pushStatus.textContent = words.enabled;
+        App.toast(words.enabled);
       }
     } catch (error) {
-      pushStatus.textContent = error.message || words.failed;
+      App.toast(error.message || words.failed, true);
     } finally {
       toggle.disabled = false;
     }

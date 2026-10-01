@@ -16,9 +16,7 @@
     notice.setAttribute("role", "status");
     const show = (message, error = false, anchor = null) => {
       if (anchor) return App.actionNotice(anchor, message, error);
-      notice.textContent = message;
-      notice.className = "alert " + (error ? "alert-danger" : "alert-success");
-      return notice;
+      return App.toast(message, error);
     };
     const button = (label, action, style = "light-primary") => {
       const btn = node("button", label, "btn btn-sm btn-" + style);
@@ -258,12 +256,12 @@
             label: text("Quay lại bản trước", "Roll back"),
             action: async () => {
               if (
-                !confirm(
+                !(await App.confirm(
                   text(
                     "Quay lại mã và cấu hình phiên bản trước? Dữ liệu hiện tại được giữ nguyên.",
                     "Restore the previous code and settings? Current data will be kept."
                   )
-                )
+                ))
               )
                 return;
               await request(`/${item._id}/rollback`, {});
@@ -419,7 +417,7 @@
           button(
             text("Gỡ cài đặt", "Uninstall"),
             async () => {
-              const confirmation = prompt(
+              const confirmation = await App.prompt(
                 text(
                   "Tắt addon trước, sau đó nhập mã để gỡ: ",
                   "Disable first, then enter the addon ID to uninstall: "

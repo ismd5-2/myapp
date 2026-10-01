@@ -396,20 +396,21 @@ module.exports = async ({ base, authorized, actor }) => {
     );
     assert.equal((await fetch(base + "/share/notes/locked-public-note")).status, 404);
 
-    const nextZip = await updatedZip(parsed, "2.4.0");
+    const nextVersion = require("semver").inc(parsed.manifest.version, "minor");
+    const nextZip = await updatedZip(parsed, nextVersion);
     const next = await pkg.inspect(nextZip);
     const updated = await manager.install(
       { archive: nextZip.toString("base64"), digest: next.digest, trusted: true },
       actor
     );
-    assert.equal(updated.manifest.version, "2.4.0");
+    assert.equal(updated.manifest.version, nextVersion);
     assert.equal(updated.settings.heading, "Configured");
     const snapshot = JSON.parse(await manager.downloadBackup(updated.lastBackup));
     const ownerSnapshot = snapshot.data.find(item => item.owner === ownerOne);
     assert.ok(ownerSnapshot);
     assert.ok(Array.isArray(ownerSnapshot.values.index));
     assert.ok(Object.values(ownerSnapshot.values).some(value => value?.body === "updated public text"));
-    assert.equal((await manager.rollback("personal-notes")).manifest.version, "2.3.0");
+    assert.equal((await manager.rollback("personal-notes")).manifest.version, parsed.manifest.version);
     assert.equal(
       (
         await manager.execute("personal-notes", {
@@ -537,7 +538,7 @@ module.exports = async ({ base, authorized, actor }) => {
       digest: shortParsed.digest,
       trusted: true
     };
-    assert.equal((await manager.install(shortItem, actor)).manifest.version, "1.1.0");
+    assert.equal((await manager.install(shortItem, actor)).manifest.version, shortParsed.manifest.version);
     await manager.enabled("url-shortener", true);
 
     const shortLink = await manager.execute("url-shortener", {
@@ -604,7 +605,7 @@ module.exports = async ({ base, authorized, actor }) => {
       digest: qrParsed.digest,
       trusted: true
     };
-    assert.equal((await manager.install(qrItem, actor)).manifest.version, "1.2.0");
+    assert.equal((await manager.install(qrItem, actor)).manifest.version, qrParsed.manifest.version);
     await manager.enabled("qr-studio", true);
 
     const qrPage = await fetch(base + "/addons/qr-studio", { headers: authorized });

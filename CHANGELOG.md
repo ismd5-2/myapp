@@ -26,6 +26,12 @@
 
 # Changelog
 
+## 1.12.0 — SweetAlert dialogs and toast results — 2026-10-01
+
+- Replace native confirm/prompt calls across runtime administration and example addons with awaited SweetAlert2 dialogs; cancellation keeps destructive operations from reaching APIs.
+- Use shared accessible toast feedback for operation results across auth, setup, account, admin, notifications, layout editor and addons, including the standalone restaurant menu. Toasts stay visible over native dialogs, survive rerenders and support dismissal, hover/focus pause and safe text.
+- Keep App.actionNotice compatible for installed addons, update AGENTS.md/UI conventions for future work and bump changed addon packages with core >=1.12.0.
+
 ## 1.11.0 — Shared topping groups and local action feedback — 2026-10-01
 
 - Release food-order 1.7.0 with a shared topping-group library, conversion of existing groups while retaining option IDs, and reusable linked groups across dishes. Group edits resolve authoritative shared topping prices and update linked menus while old orders retain purchased snapshots.

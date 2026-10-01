@@ -21,8 +21,7 @@
     const request = async (path, options = {}) => (await App.request("/api/admin/addons" + path, options)).data;
 
     function show(message, error = false) {
-      notice.textContent = message || "";
-      notice.className = "alert " + (error ? "alert-danger" : "alert-success") + " mb-5";
+      App.toast(message, error);
     }
 
     function status(item) {

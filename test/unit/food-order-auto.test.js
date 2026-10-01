@@ -107,6 +107,7 @@ async function setup(request, settings = {}) {
     clearInterval() {},
     App: {
       actionNotice() {},
+      toast() {},
       request: async (url, options) => ({
         data: url.endsWith("/context")
           ? { canEditMenu: settings.canEdit === true, recipients: [] }

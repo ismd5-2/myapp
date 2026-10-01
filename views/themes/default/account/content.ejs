@@ -68,12 +68,7 @@
       }));
     } catch (error) {
       if (id !== requestId || !root.isConnected) return;
-      host.querySelector("[data-account-error]")?.remove();
-      const alert = document.createElement("div");
-      alert.className = "alert alert-danger";
-      alert.dataset.accountError = "true";
-      alert.textContent = error.message || <%-JSON.stringify(t("admin.request_failed"))%>;
-      host.prepend(alert);
+      App.toast(error.message || <%-JSON.stringify(t("admin.request_failed"))%>, true);
     } finally {
       if (id === requestId && root.isConnected) {
         host.removeAttribute("aria-busy");

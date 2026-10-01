@@ -10,13 +10,13 @@ test("shared UI helpers provide Metronic dropdown actions and nearby result aler
   const scripts = read("public/js/scripts.js");
   assert.match(scripts, /function actionMenu\(/);
   assert.match(scripts, /dropdown-menu dropdown-menu-end shadow-sm/);
-  assert.match(scripts, /function actionNotice\(/);
-  assert.match(scripts, /dataset\.actionNotice/);
-  assert.match(scripts, /alert-danger/);
-  assert.match(scripts, /alert-success/);
+  const feedback = read("public/js/ui-feedback.js");
+  assert.match(feedback, /actionNotice:/);
+  assert.match(feedback, /app-toast-error/);
+  assert.match(feedback, /app-toast-success/);
   assert.match(scripts, /actionMenu,/);
-  assert.match(scripts, /actionNotice,/);
-  assert.match(scripts, /clearActionNotice,/);
+  assert.match(feedback, /toast,/);
+  assert.match(feedback, /clearActionNotice:/);
 });
 
 test("resource-heavy screens use dropdown action menus instead of button clusters", () => {
@@ -78,5 +78,5 @@ test("UI conventions are documented for future screens", () => {
   assert.match(docs, /App\.actionMenu/);
   assert.match(docs, /App\.actionNotice/);
   assert.match(docs, /Từ ba thao tác trở lên/);
-  assert.match(docs, /ngay phía trên/);
+  assert.match(docs, /toast nổi/);
 });

@@ -47,8 +47,7 @@ window.FoodOrderAdmin = async root => {
     return e;
   };
   const show = (message, error = false) => {
-    notice.textContent = message;
-    notice.className = "alert " + (error ? "alert-danger" : "alert-success");
+    return App.toast(message, error);
   };
   const request = async (url, options = {}) => (await App.request("/api/addons/food-order" + url, options)).data;
   const button = (label, action, style = "light-primary") => {
@@ -992,7 +991,7 @@ window.FoodOrderAdmin = async root => {
       if (index >= 0) draft.products[index] = structuredClone(p);
       else draft.products.push(structuredClone(p));
       renderEditor();
-      App.actionNotice(save, "Đã sửa bản nháp. Bấm Lưu menu để công bố.").scrollIntoView({ block: "nearest" });
+      App.actionNotice(save, "Đã sửa bản nháp. Bấm Lưu menu để công bố.");
     });
     d.append(form);
   }
@@ -1158,9 +1157,7 @@ window.FoodOrderAdmin = async root => {
       if (index >= 0) draft.toppingGroups[index] = structuredClone(group);
       else draft.toppingGroups.push(structuredClone(group));
       renderEditor();
-      App.actionNotice(save, "Đã sửa nhóm trong bản nháp. Bấm Lưu menu để công bố.").scrollIntoView({
-        block: "nearest"
-      });
+      App.actionNotice(save, "Đã sửa nhóm trong bản nháp. Bấm Lưu menu để công bố.");
     });
     d.append(form);
   }
@@ -1328,7 +1325,7 @@ window.FoodOrderAdmin = async root => {
         renderEditor();
         window.scrollTo(0, scroll);
         const current = content.querySelector("[data-save-menu]");
-        App.actionNotice(current, "Đã lưu menu công khai.").scrollIntoView({ block: "nearest" });
+        App.actionNotice(current, "Đã lưu menu công khai.");
       },
       "primary"
     );

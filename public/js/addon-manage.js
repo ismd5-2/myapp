@@ -83,7 +83,7 @@
         }
       })
       .catch(error => {
-        list.textContent = error.message;
+        App.toast(error.message, true);
       });
   }
 
