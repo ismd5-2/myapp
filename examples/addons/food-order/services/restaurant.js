@@ -83,8 +83,40 @@ module.exports = ({ host, Menu, Order }) => {
     unique(toppings.map(t => t.id));
     return toppings;
   }
-  function cleanGroup(g, toppings = [], resolve = false) {
+  function cleanToppingGroups(value, toppings) {
+    const groups = list(value ?? [], 100).map(g => {
+      record(g);
+      const toppingIds = list(g.toppingIds, 12).map(id);
+      unique(toppingIds);
+      if (!toppingIds.length || toppingIds.some(key => !toppings.some(t => t.id === key)))
+        fail("Nhóm cần topping còn tồn tại trong kho.");
+      return { id: id(g.id), name: text(g.name, 80, true), toppingIds };
+    });
+    unique(groups.map(g => g.id));
+    return groups;
+  }
+  function cleanGroup(g, toppings = [], resolve = false, toppingGroups = []) {
     record(g);
+    if (g.groupId !== undefined) {
+      const groupId = id(g.groupId),
+        shared = toppingGroups.find(group => group.id === groupId);
+      if (!shared || (g.kind !== undefined && g.kind !== "topping"))
+        fail("Nhóm topping dùng chung không còn tồn tại hoặc loại nhóm không hợp lệ.");
+      const optionIds = list(g.optionIds ?? [], 12).map(o => ({ toppingId: id(record(o).toppingId), id: id(o.id) }));
+      unique(optionIds.map(o => o.toppingId));
+      unique(optionIds.map(o => o.id));
+      const options = shared.toppingIds.map(toppingId => ({
+        id: optionIds.find(o => o.toppingId === toppingId)?.id || toppingId,
+        toppingId
+      }));
+      unique(options.map(o => o.id));
+      if (!resolve) return { id: id(g.id), groupId, optionIds };
+      return {
+        ...cleanGroup({ id: g.id, name: shared.name, kind: "topping", options }, toppings, true),
+        groupId,
+        optionIds
+      };
+    }
     const kind = g.kind ?? (g.quantityEnabled || g.min !== 1 || g.max !== 1 ? "topping" : "size");
     if (!["size", "topping"].includes(kind)) fail("Loại nhóm lựa chọn không hợp lệ.");
     const options = list(g.options, 12).map(o => {
@@ -175,6 +207,7 @@ module.exports = ({ host, Menu, Order }) => {
   function cleanMenu(input) {
     record(input);
     const toppings = cleanToppings(input.toppings);
+    const toppingGroups = cleanToppingGroups(input.toppingGroups, toppings);
     const r = record(input.restaurant);
     const modes = list(r.modes, 3);
     if (!modes.length || modes.some(mode => !MODES.includes(mode))) fail("Chọn ít nhất một hình thức nhận món.");
@@ -197,8 +230,9 @@ module.exports = ({ host, Menu, Order }) => {
     unique(categories.map(c => c.id));
     const products = list(input.products, 100).map(p => {
       record(p);
-      const groups = list(p.groups || [], 6).map(g => cleanGroup(g, toppings));
+      const groups = list(p.groups || [], 6).map(g => cleanGroup(g, toppings, false, toppingGroups));
       unique(groups.map(g => g.id));
+      unique(groups.filter(g => g.groupId).map(g => g.groupId));
       const categoryId = id(p.categoryId);
       if (!categories.some(c => c.id === categoryId)) fail("Món phải thuộc một danh mục còn tồn tại.");
       return {
@@ -214,7 +248,7 @@ module.exports = ({ host, Menu, Order }) => {
       };
     });
     unique(products.map(p => p.id));
-    const result = { restaurant, categories, products, toppings, coupons: cleanCoupons(input.coupons) };
+    const result = { restaurant, categories, products, toppings, toppingGroups, coupons: cleanCoupons(input.coupons) };
     if (Buffer.byteLength(JSON.stringify(result)) > 2 * 1024 * 1024)
       fail("Menu vượt quá 2 MiB. Giảm số lượng hoặc dung lượng ảnh.");
     return result;
@@ -238,11 +272,16 @@ module.exports = ({ host, Menu, Order }) => {
     const doc = await Menu.findById("main").lean();
     if (!doc) fail("Menu chưa sẵn sàng.", 503);
     const toppings = cleanToppings(doc.toppings);
+    const toppingGroups = cleanToppingGroups(doc.toppingGroups, toppings);
     const products = doc.products.map(p => {
       const { postedBy, notifyUserId, ...publicProduct } = p;
       publicProduct.groups = (p.groups || []).map(g => {
-        const group = cleanGroup(g, toppings, true);
-        if (!privateView) group.options = group.options.map(({ toppingId, ...option }) => option);
+        const group = cleanGroup(g, toppings, true, toppingGroups);
+        if (!privateView) {
+          delete group.groupId;
+          delete group.optionIds;
+          group.options = group.options.map(({ toppingId, ...option }) => option);
+        }
         return group;
       });
       return privateView
@@ -258,7 +297,7 @@ module.exports = ({ host, Menu, Order }) => {
       restaurant: doc.restaurant,
       categories: doc.categories,
       products,
-      ...(privateView ? { coupons: doc.coupons || [], toppings } : { reviews: await publicFeedback() })
+      ...(privateView ? { coupons: doc.coupons || [], toppings, toppingGroups } : { reviews: await publicFeedback() })
     };
   }
   async function saveMenu(input, actor) {
@@ -267,7 +306,8 @@ module.exports = ({ host, Menu, Order }) => {
     const cleaned = cleanMenu({
       ...input,
       coupons: input.coupons === undefined ? current.coupons : input.coupons,
-      toppings: input.toppings === undefined ? current.toppings : input.toppings
+      toppings: input.toppings === undefined ? current.toppings : input.toppings,
+      toppingGroups: input.toppingGroups === undefined ? current.toppingGroups : input.toppingGroups
     });
     const revision = number(input.revision);
     const owners = new Set((await recipients()).map(user => user.id));

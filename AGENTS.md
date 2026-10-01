@@ -8,7 +8,8 @@ Các yêu cầu dưới đây do chủ repository cung cấp. Áp dụng cho to�
 - Tận dụng tối đa element và component có sẵn trong Metronic trước khi viết giao diện riêng.
 - Tuân theo quy ước thao tác trong `docs/UI_CONVENTIONS.md`.
 - Từ ba thao tác trên cùng một tài nguyên, ưu tiên menu thả xuống và dùng `App.actionMenu`.
-- Đặt thông báo kết quả gần nút vừa thao tác; hành động nguy hiểm nằm cuối menu.
+- Thông báo kết quả thành công/lỗi sau khi lưu hoặc thực hiện thao tác phải nằm **ngay trên nút Lưu/nút vừa nhấn**, thành **một dòng riêng**, không nằm cùng hàng với nút và không đặt ở đầu trang khiến người dùng phải kéo lên để xem. Giữ thông báo đúng vị trí sau khi render lại giao diện; dùng `App.actionNotice` với nút/cụm thao tác tương ứng.
+- Hành động nguy hiểm nằm cuối menu.
 
 ## Chuyển đổi giao diện
 

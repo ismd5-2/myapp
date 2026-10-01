@@ -513,8 +513,13 @@
       notice.setAttribute("role", "status");
       parent.insertBefore(notice, anchor);
     }
+    parent.insertBefore(notice, anchor);
+    const layout = getComputedStyle(parent);
+    if (layout.display.includes("flex") && layout.flexDirection.startsWith("row")) parent.style.flexWrap = "wrap";
+    notice.style.flexBasis = "100%";
+    notice.style.gridColumn = "1 / -1";
     notice.textContent = text == null ? "" : String(text);
-    notice.className = "alert " + (error ? "alert-danger" : "alert-success") + " mb-3";
+    notice.className = "alert " + (error ? "alert-danger" : "alert-success") + " mb-3 d-block w-100 flex-shrink-0";
     return notice;
   }
 
