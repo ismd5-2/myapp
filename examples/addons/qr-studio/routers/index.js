@@ -96,6 +96,9 @@ module.exports = host => {
       await enabledPublic();
       const result = await qr.resolve(req.params.publicId, req, { track: true });
       if (!result) throw new AppError(404, "addons.qr_not_found");
+      if (result.state === "active" && result.item.type === "link") {
+        return res.redirect(302, result.item.content.url);
+      }
       return view.page("addons/public-qr", result.item.title || "QR", {
         qr: {
           publicId: qr.publicKey(result.item),
