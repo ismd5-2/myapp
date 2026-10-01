@@ -26,6 +26,13 @@
 
 # Changelog
 
+## 1.10.0 — Shared restaurant toppings — 2026-10-01
+
+- Release food-order 1.6.0 with an Admin shared topping library: create name/price/unit once, select it across dishes or save an existing inline topping into the library. Linked dish options store references and resolve authoritative values from one catalog.
+- Changing a catalog topping updates every linked dish in one versioned menu save; purchased receipts retain their original topping names, prices, units and quantities. Preserve older menus/inline toppings and catalog data when older editors omit the new field.
+- Reject invalid/dangling/duplicate references and deleting a topping still used by a dish; require removal from dishes first. Keep catalog editing Admin-only and hide unused catalog entries from public menus.
+- Display dish notes in red on staff orders and guest receipts; retain current voice/auto-receive settings, coupons, QR, reporting and review controls.
+
 ## 1.9.0 — Direct QR links & one-click example addons — 2026-10-01
 
 - QR Studio 1.2.0 redirects active QR codes of type **Link / URL** directly to their validated HTTP/HTTPS destination after recording the scan; inactive/expired/limited codes still show the existing status page.
