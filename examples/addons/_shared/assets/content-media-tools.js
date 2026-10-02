@@ -75,7 +75,9 @@
 
     function renderMarkdown(value, target) {
       target.replaceChildren();
-      const lines = String(value || "").replace(/\r\n/g, "\n").split("\n");
+      const lines = String(value || "")
+        .replace(/\r\n/g, "\n")
+        .split("\n");
       let code = false;
       let codeLines = [];
       let list = null;
@@ -279,9 +281,22 @@
         else if (mode === "title")
           value = value.toLowerCase().replace(/(^|\s)(\S)/g, (_, prefix, char) => prefix + char.toUpperCase());
         else if (mode === "dedupe") value = [...new Set(value.split(/\r?\n/))].join("\n");
-        else if (mode === "sort") value = value.split(/\r?\n/).sort((a, b) => a.localeCompare(b)).join("\n");
-        else if (mode === "sort-desc") value = value.split(/\r?\n/).sort((a, b) => b.localeCompare(a)).join("\n");
-        else if (mode === "trim") value = value.split(/\r?\n/).map(line => line.trim()).join("\n").trim();
+        else if (mode === "sort")
+          value = value
+            .split(/\r?\n/)
+            .sort((a, b) => a.localeCompare(b))
+            .join("\n");
+        else if (mode === "sort-desc")
+          value = value
+            .split(/\r?\n/)
+            .sort((a, b) => b.localeCompare(a))
+            .join("\n");
+        else if (mode === "trim")
+          value = value
+            .split(/\r?\n/)
+            .map(line => line.trim())
+            .join("\n")
+            .trim();
         else if (mode === "collapse") value = value.replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n");
         else if (mode === "replace") {
           if (!find.value) throw new Error(t("Hãy nhập nội dung cần tìm.", "Enter text to find."));
@@ -307,9 +322,16 @@
             { label: t("Sort Z → A", "Sort Z → A"), action: () => transform("sort-desc") },
             { label: t("Trim khoảng trắng", "Trim whitespace"), action: () => transform("trim") },
             { label: t("Thu gọn khoảng trắng", "Collapse whitespace"), action: () => transform("collapse") },
-            { label: t("Tìm & thay thế", "Find & replace"), action: () => {
-              try { transform("replace"); } catch (error) { toast(error.message, true); }
-            } },
+            {
+              label: t("Tìm & thay thế", "Find & replace"),
+              action: () => {
+                try {
+                  transform("replace");
+                } catch (error) {
+                  toast(error.message, true);
+                }
+              }
+            },
             { divider: true },
             { label: t("Sao chép kết quả", "Copy result"), action: () => copyText(output.value || input.value) },
             { label: t("Tải TXT", "Download TXT"), action: () => downloadText(output.value || input.value, "text.txt") }
@@ -324,7 +346,9 @@
     function loadImage(file) {
       return new Promise((resolve, reject) => {
         if (!file || !/^image\/(png|jpeg|webp)$/.test(file.type) || file.size > MAX_IMAGE_BYTES)
-          return reject(new Error(t("Chỉ hỗ trợ PNG/JPEG/WebP tối đa 20 MiB.", "Only PNG/JPEG/WebP up to 20 MiB is supported.")));
+          return reject(
+            new Error(t("Chỉ hỗ trợ PNG/JPEG/WebP tối đa 20 MiB.", "Only PNG/JPEG/WebP up to 20 MiB is supported."))
+          );
         const url = URL.createObjectURL(file);
         const image = new Image();
         image.onload = () => {
@@ -395,7 +419,11 @@
       }
       const format = document.createElement("select");
       format.className = "form-select form-select-sm";
-      for (const [value, label] of [["image/webp", "WebP"], ["image/jpeg", "JPEG"], ["image/png", "PNG"]]) {
+      for (const [value, label] of [
+        ["image/webp", "WebP"],
+        ["image/jpeg", "JPEG"],
+        ["image/png", "PNG"]
+      ]) {
         const option = document.createElement("option");
         option.value = value;
         option.textContent = label;
@@ -566,7 +594,8 @@
       let offset = 0;
       const now = new Date();
       const dosTime = ((now.getHours() & 31) << 11) | ((now.getMinutes() & 63) << 5) | ((now.getSeconds() / 2) & 31);
-      const dosDate = (((now.getFullYear() - 1980) & 127) << 9) | (((now.getMonth() + 1) & 15) << 5) | (now.getDate() & 31);
+      const dosDate =
+        (((now.getFullYear() - 1980) & 127) << 9) | (((now.getMonth() + 1) & 15) << 5) | (now.getDate() & 31);
 
       for (const file of files) {
         const name = encoder.encode(file.name);
