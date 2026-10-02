@@ -504,7 +504,8 @@
   "languages": {
     "invalid": "Invalid language code, name or translations.",
     "exists": "Language already exists.",
-    "default_protected": "Change the default language before deleting it. The last language cannot be deleted."
+    "default_protected": "Change the default language before deleting it. The last language cannot be deleted.",
+    "variables": "Translation {{key}} must preserve these variables: {{variables}}."
   },
   "telegramBot": {
     "guide": "Create a bot with @BotFather and save its token and Chat ID. The recipient must open the bot and send /start first. Save commands as JSON with command, description and reply; sync commands and enable the webhook for automatic replies.",

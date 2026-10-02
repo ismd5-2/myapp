@@ -504,7 +504,8 @@
   "languages": {
     "invalid": "Mã, tên hoặc bản dịch ngôn ngữ không hợp lệ.",
     "exists": "Ngôn ngữ đã tồn tại.",
-    "default_protected": "Hãy đổi ngôn ngữ mặc định trước khi xóa. Không thể xóa ngôn ngữ cuối cùng."
+    "default_protected": "Hãy đổi ngôn ngữ mặc định trước khi xóa. Không thể xóa ngôn ngữ cuối cùng.",
+    "variables": "Bản dịch {{key}} phải giữ nguyên các biến: {{variables}}."
   },
   "telegramBot": {
     "guide": "Tạo bot bằng @BotFather, lưu token và Chat ID. Người nhận cần mở bot và gửi /start trước. Lưu lệnh dạng JSON với command, description, reply; sau đó đồng bộ lệnh và bật webhook để tự động trả lời.",

@@ -1,5 +1,12 @@
 ## Hợp nhất thật 40 công cụ Internet — 2026-10-03
 
+## 2026-10-03 — Trình sửa ngôn ngữ bằng form
+
+- Thay ô JSON bằng input/textarea từng bản dịch với khóa chỉ đọc, văn bản tham khảo, tìm kiếm, lọc và phân trang; giữ giá trị đang nhập khi đổi trang.
+- Thêm nút thêm/sửa/xóa, sao chép và hủy thay đổi; xác nhận trước khi bỏ bản nháp.
+- Kiểm tra các biến mẫu tại client và server, giới hạn giá trị và từ chối khóa lạ/trùng; ô trống dùng bản dịch dự phòng.
+
+
 ## 2026-10-03
 
 - Admin Dashboard: thêm quản lý/thêm/sửa/xóa ngôn ngữ và bản dịch, dùng kho Config hiện có; bảo vệ ngôn ngữ mặc định/cuối cùng.

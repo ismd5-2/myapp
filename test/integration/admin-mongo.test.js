@@ -650,9 +650,26 @@ test(
       const editedLanguage = await fetch(languageEndpoint + "/fr", {
         method: "PUT",
         headers: authorized,
-        body: JSON.stringify({ ...languageInput, messages: { login: "Se connecter" } })
+        body: JSON.stringify({ name: languageInput.name, translations: [{ key: "login", value: "Se connecter" }] })
       });
       assert.equal(editedLanguage.status, 200);
+      const languageSchema = await fetch(languageEndpoint + "/schema", { headers: authorized });
+      assert.equal(languageSchema.status, 200);
+      assert.ok(
+        (await languageSchema.json()).data.keys.some(
+          item => item.key === "auth.password_min" && item.variables.includes("min")
+        )
+      );
+      const badVariables = await fetch(languageEndpoint + "/fr", {
+        method: "PUT",
+        headers: authorized,
+        body: JSON.stringify({
+          name: "Français",
+          translations: [{ key: "auth.password_min", value: "Missing variable" }]
+        })
+      });
+      assert.equal(badVariables.status, 400);
+
       assert.match(
         await (await fetch(base + "/auth/login", { headers: { cookie: "lang=fr" } })).text(),
         /Se connecter/
