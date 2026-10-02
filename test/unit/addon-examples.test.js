@@ -15,13 +15,14 @@ test("sample addon catalog installs directly while manual ZIP upload remains ava
 
   new vm.Script(catalogUi);
   assert.match(router, /post\("\/examples\/:id\/install"/);
-  assert.match(router, /source: "example"/);
+  assert.match(router, /source: "library"/);
   assert.match(router, /view\.page\("addons\/examples"/);
   assert.match(page, /data-addon-examples/);
   assert.match(catalogUi, /"\/examples\/" \+ encodeURIComponent\(item\.id\) \+ "\/install"/);
   assert.match(catalogUi, /Cài đặt/);
   assert.match(catalogUi, /Cập nhật/);
   assert.match(catalogUi, /Tải ZIP/);
+  assert.match(router, /example\.publicHas\(req\.params\.id\)/);
   assert.match(managerUi, /file\.type = "file"/);
   assert.match(managerUi, /file\.accept = "\.zip,application\/zip"/);
   assert.match(managerUi, /examples\.href = "\/addons\/examples"/);
