@@ -118,10 +118,10 @@
         event.preventDefault();
         submit.disabled = true;
         try {
-          const response = await App.request(
-            "/api/addons/internet-tools/" + encodeURIComponent(tool) + "/check",
-            { method: "POST", body: { url: input.value.trim() } }
-          );
+          const response = await App.request("/api/addons/internet-tools/" + encodeURIComponent(tool) + "/check", {
+            method: "POST",
+            body: { url: input.value.trim() }
+          });
           renderRemote(response.data);
           App.toast(t("Đã kiểm tra xong.", "Check completed."));
         } catch (error) {
@@ -134,10 +134,9 @@
 
     function resultToolbar(data) {
       const toolbar = node("div", "", "d-flex justify-content-end mb-4");
-      const menu = App.actionMenu(
-        [{ label: t("Sao chép JSON", "Copy JSON"), action: () => copyJson(data) }],
-        { label: t("Thao tác", "Actions") }
-      );
+      const menu = App.actionMenu([{ label: t("Sao chép JSON", "Copy JSON"), action: () => copyJson(data) }], {
+        label: t("Thao tác", "Actions")
+      });
       toolbar.append(menu);
       return toolbar;
     }
@@ -288,10 +287,7 @@
             : item.confidence === "low"
               ? ["Low", "badge-light"]
               : ["Medium", "badge-light-warning"];
-        top.append(
-          node("h3", item.name, "fs-5 fw-bold mb-0"),
-          node("span", confidence[0], "badge " + confidence[1])
-        );
+        top.append(node("h3", item.name, "fs-5 fw-bold mb-0"), node("span", confidence[0], "badge " + confidence[1]));
         techBody.append(
           top,
           node("div", item.category, "text-primary fs-7 mb-2"),
@@ -302,7 +298,13 @@
         rows.append(col);
       }
       if (!rows.children.length)
-        rows.append(node("div", t("Chưa phát hiện dấu hiệu công nghệ rõ ràng.", "No clear technology signals detected."), "col-12 text-muted"));
+        rows.append(
+          node(
+            "div",
+            t("Chưa phát hiện dấu hiệu công nghệ rõ ràng.", "No clear technology signals detected."),
+            "col-12 text-muted"
+          )
+        );
       results.append(rows);
     }
 
@@ -362,9 +364,9 @@
         if (windows) {
           const names = {
             "10.0": "Windows 10/11",
-            "6.3": "Windows 8.1",
-            "6.2": "Windows 8",
-            "6.1": "Windows 7"
+            6.3: "Windows 8.1",
+            6.2: "Windows 8",
+            6.1: "Windows 7"
           };
           return { name: names[windows[1]] || "Windows", version: windows[1] };
         }
@@ -383,11 +385,12 @@
       function parseUa(ua) {
         const browser = browserInfo(ua);
         const os = osInfo(ua);
-        const device = /iPad|Tablet|PlayBook/i.test(ua) || (/Android/i.test(ua) && !/Mobile/i.test(ua))
-          ? "Tablet"
-          : /Mobile|iPhone|iPod|Android/i.test(ua)
-            ? "Mobile"
-            : "Desktop";
+        const device =
+          /iPad|Tablet|PlayBook/i.test(ua) || (/Android/i.test(ua) && !/Mobile/i.test(ua))
+            ? "Tablet"
+            : /Mobile|iPhone|iPod|Android/i.test(ua)
+              ? "Mobile"
+              : "Desktop";
         const engine = /Firefox|FxiOS/i.test(ua)
           ? "Gecko"
           : /AppleWebKit/i.test(ua) && !/(Chrome|CriOS|Edg|OPR|SamsungBrowser)/i.test(ua)
