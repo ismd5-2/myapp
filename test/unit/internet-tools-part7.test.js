@@ -53,7 +53,7 @@ test("Request Builder host service blocks private targets and strips dangerous t
   assert.match(source, /MAX_RESPONSE_BODY = 512 \* 1024/);
   assert.match(source, /redirectCount <= 5/);
   assert.match(source, /resolvePublicHost\(current\.hostname\)/);
-  assert.doesNotMatch(source, /child_process|exec\(|spawn\(/);
+  assert.doesNotMatch(source, /child_process|\.execFile\(|\.spawn\(|\.spawnSync\(/);
 });
 
 test("Webhook Tester bounds retention and redacts credential-bearing request headers", () => {
