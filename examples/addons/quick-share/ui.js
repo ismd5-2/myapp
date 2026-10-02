@@ -7,9 +7,33 @@
     window.CompositeUtility?.init?.(root, {
       id: "quick-share",
       tools: [
-        { id: "share-clipboard", name: ["Clipboard", "Clipboard"], assets: ["assets/share-items.js"], global: "ShareItemsTools", args: ["share-clipboard"], apiBase: "/api/addons/quick-share/share-clipboard", sharePrefix: "/share/clipboard/" },
-        { id: "temporary-file-share", name: ["File tạm", "Temporary File"], assets: ["assets/share-items.js"], global: "ShareItemsTools", args: ["temporary-file-share"], apiBase: "/api/addons/quick-share/temporary-file-share", sharePrefix: "/share/temp-file/" },
-        { id: "pastebin", name: ["Pastebin", "Pastebin"], assets: ["assets/share-items.js"], global: "ShareItemsTools", args: ["pastebin"], apiBase: "/api/addons/quick-share/pastebin", sharePrefix: "/share/paste/" }
+        {
+          id: "share-clipboard",
+          name: ["Clipboard", "Clipboard"],
+          assets: ["assets/share-items.js"],
+          global: "ShareItemsTools",
+          args: ["share-clipboard"],
+          apiBase: "/api/addons/quick-share/share-clipboard",
+          sharePrefix: "/share/clipboard/"
+        },
+        {
+          id: "temporary-file-share",
+          name: ["File tạm", "Temporary File"],
+          assets: ["assets/share-items.js"],
+          global: "ShareItemsTools",
+          args: ["temporary-file-share"],
+          apiBase: "/api/addons/quick-share/temporary-file-share",
+          sharePrefix: "/share/temp-file/"
+        },
+        {
+          id: "pastebin",
+          name: ["Pastebin", "Pastebin"],
+          assets: ["assets/share-items.js"],
+          global: "ShareItemsTools",
+          args: ["pastebin"],
+          apiBase: "/api/addons/quick-share/pastebin",
+          sharePrefix: "/share/paste/"
+        }
       ]
     });
   if (window.CompositeUtility) return start();

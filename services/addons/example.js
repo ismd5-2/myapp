@@ -123,7 +123,8 @@ async function example(id = "personal-notes") {
 
   const composition = await readJson(path.join(directory(id), "compose.json"), null);
   if (composition) {
-    if (!Array.isArray(composition.members) || !composition.members.length) throw new Error("Invalid composite utility");
+    if (!Array.isArray(composition.members) || !composition.members.length)
+      throw new Error("Invalid composite utility");
     for (const member of composition.members) await addComponent(files, member.id);
   }
 

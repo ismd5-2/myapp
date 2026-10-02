@@ -7,8 +7,20 @@
     window.CompositeUtility?.init?.(root, {
       id: "media-studio",
       tools: [
-        { id: "image-tools", name: ["Xử lý ảnh", "Image Tools"], assets: ["assets/content-media-tools.js"], global: "ContentMediaTools", args: ["image-tools"] },
-        { id: "favicon-generator", name: ["Favicon", "Favicon"], assets: ["assets/content-media-tools.js"], global: "ContentMediaTools", args: ["favicon-generator"] },
+        {
+          id: "image-tools",
+          name: ["Xử lý ảnh", "Image Tools"],
+          assets: ["assets/content-media-tools.js"],
+          global: "ContentMediaTools",
+          args: ["image-tools"]
+        },
+        {
+          id: "favicon-generator",
+          name: ["Favicon", "Favicon"],
+          assets: ["assets/content-media-tools.js"],
+          global: "ContentMediaTools",
+          args: ["favicon-generator"]
+        },
         {
           id: "qr-studio",
           name: ["Tạo QR", "QR Studio"],

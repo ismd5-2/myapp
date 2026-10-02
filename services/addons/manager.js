@@ -400,8 +400,7 @@ async function migrateComposites() {
 
       const shouldEnable = composite.enabled || legacyDocs.some(doc => doc.enabled);
       const minimumRank = legacyDocs.reduce(
-        (rank, doc) =>
-          Math.max(rank, roleRank[doc.access] || 0, roleRank[doc.manifest?.access] || 0),
+        (rank, doc) => Math.max(rank, roleRank[doc.access] || 0, roleRank[doc.manifest?.access] || 0),
         roleRank[composite.access] || roleRank[composite.manifest?.access] || 1
       );
 

@@ -509,9 +509,7 @@
 
     async function cleanupUploads(ids) {
       await Promise.all(
-        ids.map(id =>
-          App.request(apiBase + "/files/" + encodeURIComponent(id), { method: "DELETE" }).catch(() => {})
-        )
+        ids.map(id => App.request(apiBase + "/files/" + encodeURIComponent(id), { method: "DELETE" }).catch(() => {}))
       );
     }
 
