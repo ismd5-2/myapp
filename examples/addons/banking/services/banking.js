@@ -152,7 +152,7 @@ module.exports = (host, models, connector) => {
       await pendingTransfer(item);
       await Job.updateMany(
         { owner, account: item._id, kind: "login", state: "pending" },
-        { $set: { state: "cancelled" } }
+        { $set: { state: "cancelled" }, $unset: { context: 1 } }
       );
       const result = await call(item, "login", {
         password: open(item.password),
@@ -357,6 +357,7 @@ module.exports = (host, models, connector) => {
       );
       if (!["confirmed", "failed", "awaiting_otp", "unknown", "cancelled"].includes(result.state))
         throw new BankingError("connector_invalid", 502);
+      if (result.state === "confirmed" && !result.receipt) throw new BankingError("connector_invalid", 502);
       if (result.state === "awaiting_otp" && transfer.status !== "awaiting_otp")
         throw new BankingError("connector_invalid", 502);
       const values = {
@@ -426,7 +427,10 @@ module.exports = (host, models, connector) => {
           values.session = "";
           values.syncCursor = "";
           values.status = "disconnected";
-          await Job.updateMany({ owner, account: item._id, state: "pending" }, { $set: { state: "cancelled" } });
+          await Job.updateMany(
+            { owner, account: item._id, state: "pending" },
+            { $set: { state: "cancelled" }, $unset: { context: 1 } }
+          );
         } else delete values.password;
         await set(item, values);
         return accountView(item);

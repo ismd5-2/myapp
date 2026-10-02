@@ -15,7 +15,8 @@ test(
     const owner = new mongoose.Types.ObjectId();
     const other = new mongoose.Types.ObjectId();
     const calls = [];
-    let failConfirm = false,
+    let missingReceipt = false,
+      failConfirm = false,
       failCancel = false,
       transferStatus = "confirmed",
       blocked = false;
@@ -66,7 +67,8 @@ test(
           if (failConfirm) throw new v.BankingError("connector_failed", 502);
           return { state: "confirmed", receipt: "ci-receipt" };
         }
-        if (operation === "transfer-status") return { state: transferStatus, receipt: "ci-receipt" };
+        if (operation === "transfer-status")
+          return { state: transferStatus, receipt: missingReceipt ? "" : "ci-receipt" };
         if (operation === "transfer-cancel") {
           if (failCancel) throw new v.BankingError("connector_failed", 502);
           return { state: "cancelled" };
@@ -102,6 +104,10 @@ test(
           apiKey: "ci-connector-key",
           enabled: true
         });
+        await assert.rejects(
+          service.configure(bank, { url: "https://changed.example.invalid", apiKey: "", enabled: true }),
+          { code: "key_required" }
+        );
         assert.deepEqual((await service.test(bank)).operations, ["login", "balance", "transactions"]);
         const account = await service.create(owner, {
           bank,
@@ -163,7 +169,19 @@ test(
         await assert.rejects(service.submitJob(owner, uncertain.job.id, { code: "123456", confirm: true }), {
           code: "expired"
         });
+        missingReceipt = true;
+        await assert.rejects(service.reconcile(owner, uncertain.transfer.id), { code: "connector_invalid" });
+        assert.equal((await service.transfers(owner))[0].status, "unknown");
+        missingReceipt = false;
         assert.equal((await service.reconcile(owner, uncertain.transfer.id)).status, "confirmed");
+        const expired = await service.prepare(owner, account.id, details);
+        await models.Job.updateOne({ _id: expired.job.id }, { $set: { expiresAt: new Date(0) } });
+        const expiryStart = calls.length;
+        await assert.rejects(service.submitJob(owner, expired.job.id, { code: "123456", confirm: true }), {
+          code: "expired"
+        });
+        assert.equal(calls.length, expiryStart);
+        await service.cancelTransfer(owner, expired.transfer.id);
         const cancelled = await service.prepare(owner, account.id, details);
         assert.equal((await service.cancelTransfer(owner, cancelled.transfer.id)).status, "cancelled");
         const cancelUncertain = await service.prepare(owner, account.id, details);
