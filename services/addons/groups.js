@@ -30,7 +30,8 @@ const GROUPS = Object.freeze([
   {
     id: "developer-toolbox",
     name: "Developer Toolbox",
-    description: "Bộ công cụ URL, JSON, Base64, hash, UUID, mật khẩu, JWT, thời gian, cron, regex, format code, Markdown, text và User-Agent.",
+    description:
+      "Bộ công cụ URL, JSON, Base64, hash, UUID, mật khẩu, JWT, thời gian, cron, regex, format code, Markdown, text và User-Agent.",
     members: [
       "url-codec",
       "json-tools",

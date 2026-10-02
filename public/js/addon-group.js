@@ -72,7 +72,10 @@
           mount.replaceChildren(
             node(
               "div",
-              t("Không thể nạp giao diện này tại trang hợp nhất. Hãy dùng nút Mở trang riêng.", "Unable to load this tool inline. Use Open standalone page."),
+              t(
+                "Không thể nạp giao diện này tại trang hợp nhất. Hãy dùng nút Mở trang riêng.",
+                "Unable to load this tool inline. Use Open standalone page."
+              ),
               "alert alert-warning mb-0"
             )
           );
@@ -102,7 +105,11 @@
       const head = node("div", "", "d-flex align-items-center justify-content-between gap-2 mb-3");
       head.append(
         node("h3", title, "fs-6 fw-bold mb-0"),
-        node("span", ok ? t("OK", "OK") : t("Lỗi", "Error"), "badge " + (ok ? "badge-light-success" : "badge-light-danger"))
+        node(
+          "span",
+          ok ? t("OK", "OK") : t("Lỗi", "Error"),
+          "badge " + (ok ? "badge-light-success" : "badge-light-danger")
+        )
       );
       body.append(head);
       for (const [label, value] of rows) body.append(valueRow(label, value == null ? "" : String(value)));
@@ -145,11 +152,15 @@
       form.addEventListener("submit", async event => {
         event.preventDefault();
         submit.disabled = true;
-        status.replaceChildren(node("div", t("Đang chạy nhiều kiểm tra cùng lúc…", "Running checks in parallel…"), "text-muted fs-7"));
+        status.replaceChildren(
+          node("div", t("Đang chạy nhiều kiểm tra cùng lúc…", "Running checks in parallel…"), "text-muted fs-7")
+        );
         results.replaceChildren();
         try {
           await runner(input.value, results);
-          status.replaceChildren(node("div", t("Đã hoàn tất kiểm tra tổng hợp.", "Full check completed."), "text-success fs-7 fw-semibold"));
+          status.replaceChildren(
+            node("div", t("Đã hoàn tất kiểm tra tổng hợp.", "Full check completed."), "text-success fs-7 fw-semibold")
+          );
         } catch (error) {
           status.replaceChildren(node("div", error.message || String(error), "text-danger fs-7"));
         } finally {
@@ -173,14 +184,12 @@
             tasks[key] = promise.then(data => ({ ok: true, data })).catch(error => ({ ok: false, error }));
           };
 
-          if (has("domain-dns"))
-            put("dns", request("/api/addons/internet-tools/domain-dns", { domain: target.host }));
+          if (has("domain-dns")) put("dns", request("/api/addons/internet-tools/domain-dns", { domain: target.host }));
           if (has("ssl-checker"))
             put("ssl", request("/api/addons/internet-tools/ssl-checker", { host: target.host, port: 443 }));
           if (has("ping-tcp"))
             put("tcp", request("/api/addons/internet-tools/ping-tcp", { host: target.host, port: 443 }));
-          if (has("http-status"))
-            put("http", request("/api/addons/internet-tools/http-status", { urls: target.url }));
+          if (has("http-status")) put("http", request("/api/addons/internet-tools/http-status", { urls: target.url }));
           if (has("http-headers"))
             put("headers", request("/api/addons/internet-tools/http-headers", { url: target.url }));
           if (has("redirect-tester"))
@@ -189,7 +198,9 @@
             put("ports", request("/api/addons/internet-tools/port-checker", { host: target.host, ports: "80,443" }));
 
           await Promise.all(Object.values(tasks));
-          const resolved = Object.fromEntries(await Promise.all(Object.entries(tasks).map(async ([key, promise]) => [key, await promise])));
+          const resolved = Object.fromEntries(
+            await Promise.all(Object.entries(tasks).map(async ([key, promise]) => [key, await promise]))
+          );
           const dns = resolved.dns;
           let ip = null;
           const address = dns?.ok ? dns.data?.records?.A?.[0] || dns.data?.records?.AAAA?.[0] : null;
@@ -203,77 +214,108 @@
 
           if (dns)
             results.append(
-              resultCard("WHOIS / DNS", dns.ok, dns.ok
-                ? [
-                    ["Domain", dns.data.domain],
-                    ["A", (dns.data.records?.A || []).join(", ")],
-                    ["NS", (dns.data.records?.NS || []).join(", ")],
-                    [t("Registrar", "Registrar"), dns.data.rdap?.registrarHandle || dns.data.rdap?.port43]
-                  ]
-                : [[t("Lỗi", "Error"), dns.error?.message]])
+              resultCard(
+                "WHOIS / DNS",
+                dns.ok,
+                dns.ok
+                  ? [
+                      ["Domain", dns.data.domain],
+                      ["A", (dns.data.records?.A || []).join(", ")],
+                      ["NS", (dns.data.records?.NS || []).join(", ")],
+                      [t("Registrar", "Registrar"), dns.data.rdap?.registrarHandle || dns.data.rdap?.port43]
+                    ]
+                  : [[t("Lỗi", "Error"), dns.error?.message]]
+              )
             );
           if (resolved.ssl)
             results.append(
-              resultCard("SSL / TLS", resolved.ssl.ok, resolved.ssl.ok
-                ? [
-                    ["TLS", resolved.ssl.data.protocol],
-                    [t("Trạng thái", "Status"), resolved.ssl.data.authorized ? t("Hợp lệ", "Valid") : resolved.ssl.data.authorizationError],
-                    [t("Hết hạn", "Expires"), resolved.ssl.data.certificate?.validTo],
-                    ["IP", resolved.ssl.data.resolvedAddress]
-                  ]
-                : [[t("Lỗi", "Error"), resolved.ssl.error?.message]])
+              resultCard(
+                "SSL / TLS",
+                resolved.ssl.ok,
+                resolved.ssl.ok
+                  ? [
+                      ["TLS", resolved.ssl.data.protocol],
+                      [
+                        t("Trạng thái", "Status"),
+                        resolved.ssl.data.authorized ? t("Hợp lệ", "Valid") : resolved.ssl.data.authorizationError
+                      ],
+                      [t("Hết hạn", "Expires"), resolved.ssl.data.certificate?.validTo],
+                      ["IP", resolved.ssl.data.resolvedAddress]
+                    ]
+                  : [[t("Lỗi", "Error"), resolved.ssl.error?.message]]
+              )
             );
           if (ip)
             results.append(
-              resultCard("IP Lookup", ip.ok, ip.ok
-                ? [
-                    ["IP", ip.data.ip],
-                    ["ISP", ip.data.network?.isp],
-                    [t("Quốc gia", "Country"), ip.data.location?.country],
-                    [t("Thành phố", "City"), ip.data.location?.city]
-                  ]
-                : [[t("Lỗi", "Error"), ip.error?.message]])
+              resultCard(
+                "IP Lookup",
+                ip.ok,
+                ip.ok
+                  ? [
+                      ["IP", ip.data.ip],
+                      ["ISP", ip.data.network?.isp],
+                      [t("Quốc gia", "Country"), ip.data.location?.country],
+                      [t("Thành phố", "City"), ip.data.location?.city]
+                    ]
+                  : [[t("Lỗi", "Error"), ip.error?.message]]
+              )
             );
           if (resolved.http) {
             const first = resolved.http.ok ? resolved.http.data?.[0] : null;
             results.append(
-              resultCard("HTTP", resolved.http.ok && !!first, first
-                ? [
-                    ["HTTP", first.statusCode + " " + (first.statusMessage || "")],
-                    [t("URL cuối", "Final URL"), first.finalUrl],
-                    [t("Thời gian", "Time"), first.durationMs + " ms"]
-                  ]
-                : [[t("Lỗi", "Error"), resolved.http.error?.message || first?.error]])
+              resultCard(
+                "HTTP",
+                resolved.http.ok && !!first,
+                first
+                  ? [
+                      ["HTTP", first.statusCode + " " + (first.statusMessage || "")],
+                      [t("URL cuối", "Final URL"), first.finalUrl],
+                      [t("Thời gian", "Time"), first.durationMs + " ms"]
+                    ]
+                  : [[t("Lỗi", "Error"), resolved.http.error?.message || first?.error]]
+              )
             );
           }
           if (resolved.redirects)
             results.append(
-              resultCard(t("Chuyển hướng", "Redirects"), resolved.redirects.ok, resolved.redirects.ok
-                ? [
-                    [t("Số bước", "Hops"), (resolved.redirects.data.redirects || []).length],
-                    [t("URL cuối", "Final URL"), resolved.redirects.data.finalUrl],
-                    ["HTTP", resolved.redirects.data.statusCode]
-                  ]
-                : [[t("Lỗi", "Error"), resolved.redirects.error?.message]])
+              resultCard(
+                t("Chuyển hướng", "Redirects"),
+                resolved.redirects.ok,
+                resolved.redirects.ok
+                  ? [
+                      [t("Số bước", "Hops"), (resolved.redirects.data.redirects || []).length],
+                      [t("URL cuối", "Final URL"), resolved.redirects.data.finalUrl],
+                      ["HTTP", resolved.redirects.data.statusCode]
+                    ]
+                  : [[t("Lỗi", "Error"), resolved.redirects.error?.message]]
+              )
             );
           if (resolved.tcp)
             results.append(
-              resultCard("TCP 443", resolved.tcp.ok && resolved.tcp.data.open, resolved.tcp.ok
-                ? [
-                    [t("Trạng thái", "Status"), resolved.tcp.data.open ? t("Mở", "Open") : t("Đóng", "Closed")],
-                    ["IP", resolved.tcp.data.resolvedAddress],
-                    ["TCP", resolved.tcp.data.tcpMs + " ms"]
-                  ]
-                : [[t("Lỗi", "Error"), resolved.tcp.error?.message]])
+              resultCard(
+                "TCP 443",
+                resolved.tcp.ok && resolved.tcp.data.open,
+                resolved.tcp.ok
+                  ? [
+                      [t("Trạng thái", "Status"), resolved.tcp.data.open ? t("Mở", "Open") : t("Đóng", "Closed")],
+                      ["IP", resolved.tcp.data.resolvedAddress],
+                      ["TCP", resolved.tcp.data.tcpMs + " ms"]
+                    ]
+                  : [[t("Lỗi", "Error"), resolved.tcp.error?.message]]
+              )
             );
           if (resolved.ports)
             results.append(
-              resultCard(t("Cổng 80 / 443", "Ports 80 / 443"), resolved.ports.ok, resolved.ports.ok
-                ? (resolved.ports.data || []).map(item => [
-                    String(item.port),
-                    item.open ? t("Mở", "Open") + " · " + item.tcpMs + " ms" : t("Đóng", "Closed")
-                  ])
-                : [[t("Lỗi", "Error"), resolved.ports.error?.message]])
+              resultCard(
+                t("Cổng 80 / 443", "Ports 80 / 443"),
+                resolved.ports.ok,
+                resolved.ports.ok
+                  ? (resolved.ports.data || []).map(item => [
+                      String(item.port),
+                      item.open ? t("Mở", "Open") + " · " + item.tcpMs + " ms" : t("Đóng", "Closed")
+                    ])
+                  : [[t("Lỗi", "Error"), resolved.ports.error?.message]]
+              )
             );
         }
       );

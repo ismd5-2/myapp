@@ -55,7 +55,10 @@ administration.get("/examples", async (req, res) => {
   };
 
   const grouped = groups.list().map(group => {
-    const members = group.members.map(id => sampleById.get(id)).filter(Boolean).map(state);
+    const members = group.members
+      .map(id => sampleById.get(id))
+      .filter(Boolean)
+      .map(state);
     const installedCount = members.filter(item => item.installedVersion).length;
     const enabledCount = members.filter(item => item.enabled).length;
     const hasUpdate = members.some(item => item.action === "update");
@@ -138,7 +141,9 @@ administration.post("/examples/:id/enabled", async (req, res) => {
   if (!group) throw new AppError(404, "addons.not_found");
   if (typeof req.body?.enabled !== "boolean") throw new AppError(400, "errors.validation");
 
-  const installed = await Addon.find({ _id: { $in: group.members } }).select("_id").lean();
+  const installed = await Addon.find({ _id: { $in: group.members } })
+    .select("_id")
+    .lean();
   if (installed.length !== group.members.length) throw new AppError(409, "addons.group_install_required");
 
   const changed = [];

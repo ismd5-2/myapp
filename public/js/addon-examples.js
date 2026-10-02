@@ -37,7 +37,10 @@
           "Installed " + item.installedVersion + " · " + item.version + " available"
         );
       if (item.action === "newer")
-        return tr("Đang cài bản mới hơn: " + item.installedVersion, "A newer version is installed: " + item.installedVersion);
+        return tr(
+          "Đang cài bản mới hơn: " + item.installedVersion,
+          "A newer version is installed: " + item.installedVersion
+        );
       return tr("Đã cài bản " + item.installedVersion, "Installed " + item.installedVersion);
     }
 
@@ -49,13 +52,16 @@
     }
 
     function fullyInstalled(item) {
-      return item.kind === "group" ? item.total > 0 && item.installedCount === item.total : Boolean(item.installedVersion);
+      return item.kind === "group"
+        ? item.total > 0 && item.installedCount === item.total
+        : Boolean(item.installedVersion);
     }
 
     async function install(item, button) {
       button.disabled = true;
       const old = button.textContent;
-      button.textContent = item.action === "update" ? tr("Đang cập nhật…", "Updating…") : tr("Đang cài…", "Installing…");
+      button.textContent =
+        item.action === "update" ? tr("Đang cập nhật…", "Updating…") : tr("Đang cài…", "Installing…");
       try {
         await request("/examples/" + encodeURIComponent(item.id) + "/install", { method: "POST", body: {} });
         App.toast(
@@ -120,7 +126,12 @@
             : item.action === "install"
               ? tr("Thư viện", "Library")
               : tr("Đã cài", "Installed"),
-          "badge " + (item.kind === "group" ? "badge-light-primary" : item.action === "install" ? "badge-light-info" : "badge-light-success")
+          "badge " +
+            (item.kind === "group"
+              ? "badge-light-primary"
+              : item.action === "install"
+                ? "badge-light-info"
+                : "badge-light-success")
         )
       );
       info.append(head, node("p", item.description || "", "text-gray-700 mb-2"));
@@ -140,7 +151,11 @@
       toggle.setAttribute("aria-label", tr("Bật/tắt tiện ích " + item.name, "Toggle utility " + item.name));
       const switchLabel = node(
         "span",
-        toggle.checked ? tr("Đang bật", "Enabled") : fullyInstalled(item) ? tr("Đã tắt", "Disabled") : tr("Cài trước", "Install first"),
+        toggle.checked
+          ? tr("Đang bật", "Enabled")
+          : fullyInstalled(item)
+            ? tr("Đã tắt", "Disabled")
+            : tr("Cài trước", "Install first"),
         "form-check-label fw-semibold text-nowrap"
       );
       switchWrap.append(toggle, switchLabel);
@@ -186,7 +201,9 @@
     }
 
     function filter() {
-      const query = String(search?.value || "").trim().toLowerCase();
+      const query = String(search?.value || "")
+        .trim()
+        .toLowerCase();
       let visible = 0;
       for (const card of list.querySelectorAll("article[data-search]")) {
         const show = !query || card.dataset.search.includes(query);
@@ -196,7 +213,11 @@
       let empty = list.querySelector("[data-search-empty]");
       if (!visible && query) {
         if (!empty) {
-          empty = node("div", tr("Không tìm thấy tiện ích phù hợp.", "No matching utilities found."), "alert alert-light mb-0");
+          empty = node(
+            "div",
+            tr("Không tìm thấy tiện ích phù hợp.", "No matching utilities found."),
+            "alert alert-light mb-0"
+          );
           empty.dataset.searchEmpty = "1";
           list.append(empty);
         }
@@ -210,7 +231,9 @@
         if (!root.isConnected) return;
         list.replaceChildren(...items.map(card));
         if (!items.length)
-          list.append(node("div", tr("Thư viện chưa có tiện ích.", "The library has no utilities."), "alert alert-light mb-0"));
+          list.append(
+            node("div", tr("Thư viện chưa có tiện ích.", "The library has no utilities."), "alert alert-light mb-0")
+          );
         filter();
       } finally {
         App.skeleton.hide(list);

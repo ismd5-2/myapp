@@ -18,9 +18,15 @@
           body: { enabled: desired }
         });
         item.userEnabled = desired;
-        label.textContent = desired ? text("Hiện ở menu nhanh", "Shown in quick menu") : text("Ẩn khỏi menu nhanh", "Hidden from quick menu");
+        label.textContent = desired
+          ? text("Hiện ở menu nhanh", "Shown in quick menu")
+          : text("Ẩn khỏi menu nhanh", "Hidden from quick menu");
         window.dispatchEvent(new CustomEvent("addons:changed"));
-        App.toast(desired ? text("Đã thêm vào menu nhanh.", "Added to quick menu.") : text("Đã ẩn khỏi menu nhanh.", "Hidden from quick menu."));
+        App.toast(
+          desired
+            ? text("Đã thêm vào menu nhanh.", "Added to quick menu.")
+            : text("Đã ẩn khỏi menu nhanh.", "Hidden from quick menu.")
+        );
       } catch (error) {
         toggle.checked = !desired;
         label.textContent = toggle.checked
