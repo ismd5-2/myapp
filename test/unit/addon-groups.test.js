@@ -32,7 +32,7 @@ test("Utility Library supports grouped install, search and direct enable switche
   assert.match(view, /data-example-search/);
   assert.match(view, /d-flex flex-column gap-4/);
   assert.match(library, /form-check form-switch/);
-  assert.match(library, /Tìm tiện ích|Search utilities/);
+  assert.match(view, /Tìm tiện ích|Search utilities/);
 });
 
 test("Grouped workspace runs related checks together and catalog controls quick menu", () => {
