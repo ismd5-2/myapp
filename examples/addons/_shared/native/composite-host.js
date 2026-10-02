@@ -20,6 +20,7 @@ module.exports = parent => {
     return {
       ...parent,
       id: legacyId,
+      parentId: parent.id,
       directory: parent.directory + "/components/" + legacyId,
       models: { User: parent.models.User },
       services: { ...parent.services, manager },
