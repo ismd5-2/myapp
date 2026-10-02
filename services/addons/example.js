@@ -84,13 +84,16 @@ async function readJson(file, fallback = null) {
   }
 }
 
-async function addBundle(files, id, prefix = "") {
+async function addBundle(files, id, prefix = "", promote = false) {
   const bundle = await readJson(path.join(directory(id), "bundle.json"), {});
   for (const [target, source] of Object.entries(bundle)) {
     const sourcePath = path.resolve(directory(id), source);
     if (!sourcePath.startsWith(path.resolve(__dirname, "../../examples/addons/_shared") + path.sep))
       throw new Error("Invalid shared addon source");
-    files.set(prefix + target, await fs.readFile(sourcePath));
+    const data = await fs.readFile(sourcePath);
+    files.set(prefix + target, data);
+    if (promote && (target.startsWith("assets/") || target.startsWith("views/")) && !files.has(target))
+      files.set(target, data);
   }
 }
 
@@ -104,7 +107,7 @@ async function addComponent(files, id) {
     // views so legacy public pages keep rendering without retaining a second addon.
     if ((name.startsWith("views/") || name.startsWith("assets/")) && !files.has(name)) files.set(name, data);
   }
-  await addBundle(files, id, prefix);
+  await addBundle(files, id, prefix, true);
 }
 
 async function manifest(id) {
