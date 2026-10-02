@@ -75,21 +75,3 @@ for (const file of [
   if (!fs.existsSync(path.join(root, file))) fail(`Missing legacy UI asset: ${file}`);
   else ok(`Legacy UI asset present: ${file}`);
 }
-
-
-// Temporary formatter probe for Internet tools Part 7. Removed after CI output is read.
-const { execFileSync } = require("child_process");
-for (const [marker, target] of [
-  ["NETWORK_UI", "examples/addons/_shared/assets/network-developer-tools.js"],
-  ["NETWORK_HOST", "examples/addons/_shared/native/network-developer-host.js"],
-  ["NETWORK_SERVICE", "examples/addons/_shared/services/network-developer.js"],
-  ["QR_UI", "examples/addons/qr-studio/assets/qr-studio.js"],
-  ["QR_ROUTER", "examples/addons/qr-studio/routers/index.js"],
-  ["CSRF", "middleware/csrf.js"]
-]) {
-  const formatted = execFileSync(path.join(root, "node_modules", ".bin", "prettier"), [target], {
-    cwd: root,
-    encoding: "utf8"
-  });
-  process.stdout.write("\nFORMAT_B64_" + marker + ":" + Buffer.from(formatted).toString("base64") + "\n");
-}
