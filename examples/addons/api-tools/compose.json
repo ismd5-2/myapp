@@ -1,0 +1,22 @@
+{
+  "members": [
+    {
+      "id": "webhook-tester",
+      "mount": "/webhook-tester",
+      "public": [
+        {
+          "export": "publicPages",
+          "as": "publicWebhook"
+        }
+      ]
+    },
+    {
+      "id": "request-builder",
+      "mount": "/request-builder"
+    },
+    {
+      "id": "email-tools",
+      "mount": "/email-tools"
+    }
+  ]
+}
