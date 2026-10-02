@@ -816,11 +816,7 @@
               slugPrefix: panel.querySelector("[data-batch-slug]").value.trim()
             }
           });
-          show(
-            tr("Đã tạo ", "Created ") + result.count + tr(" mã QR.", " QR codes."),
-            false,
-            actions
-          );
+          show(tr("Đã tạo ", "Created ") + result.count + tr(" mã QR.", " QR codes."), false, actions);
           panel.querySelector("[data-batch-lines]").value = "";
           refreshList();
         } catch (error) {
