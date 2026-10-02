@@ -1,0 +1,8 @@
+{
+  "host.js": "../_shared/native/share-items-host.js",
+  "models/ShareItem.js": "../_shared/models/ShareItem.js",
+  "services/share-items.js": "../_shared/services/share-items.js",
+  "assets/share-items.js": "../_shared/assets/share-items.js",
+  "assets/share-items-public.js": "../_shared/assets/share-items-public.js",
+  "views/public-share.ejs": "../_shared/views/public-share.ejs"
+}
