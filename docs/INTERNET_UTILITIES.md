@@ -51,10 +51,10 @@ Mỗi tiện ích là một addon độc lập để Admin có thể cài/bật/
 32. `user-agent-parser` — User-Agent Parser: browser/version, OS/version, mobile/tablet/desktop, engine, architecture; chạy hoàn toàn client-side
 
 ## Phần 9
-33. `subnet-calculator` — IP/Subnet Calculator
-34. `dns-ssl-monitor` — DNS/SSL Monitor
-35. `website-screenshot` — Website Screenshot
-36. `source-viewer` — Website Source Viewer
+33. `subnet-calculator` — IP/Subnet Calculator: IPv4/CIDR, subnet mask, network, broadcast, host range và host count; chạy hoàn toàn client-side
+34. `dns-ssl-monitor` — DNS/SSL Monitor: theo dõi A/AAAA/NS + chứng chỉ, scheduler 5–1440 phút, lịch sử và notification khi thay đổi/lỗi/phục hồi/hết hạn
+35. `website-screenshot` — Website Screenshot: xác thực URL công khai bằng transport SSRF-safe rồi tạo desktop preview qua image.thum.io
+36. `source-viewer` — Website Source Viewer: tải tối đa 512 KiB source HTTP/HTTPS công khai, hiển thị text-only, copy/download và không thực thi script
 
 ## Phần 10
 37. `share-clipboard` — Share Clipboard

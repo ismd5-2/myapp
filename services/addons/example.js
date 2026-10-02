@@ -39,6 +39,10 @@ const EXAMPLES = new Set([
   "robots-sitemap",
   "technology-detector",
   "user-agent-parser",
+  "subnet-calculator",
+  "dns-ssl-monitor",
+  "website-screenshot",
+  "source-viewer",
   "food-order"
 ]);
 

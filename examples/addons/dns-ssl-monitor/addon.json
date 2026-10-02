@@ -1,0 +1,30 @@
+{
+  "apiVersion": 1,
+  "id": "dns-ssl-monitor",
+  "name": "DNS / SSL Monitor",
+  "version": "1.0.0",
+  "core": ">=1.12.1 <2.0.0",
+  "description": "Theo dõi A/AAAA/NS và chứng chỉ SSL định kỳ, lưu lịch sử và thông báo khi DNS/chứng chỉ thay đổi.",
+  "entry": "server.js",
+  "ui": "ui.js",
+  "access": "user",
+  "permissions": [],
+  "settings": [],
+  "native": {
+    "entry": "host.js",
+    "routes": [
+      {
+        "prefix": "/api/addons/internet-tools/dns-ssl-monitor",
+        "export": "api",
+        "public": false
+      }
+    ]
+  },
+  "display": {
+    "assets": [
+      "assets/dns-ssl-monitor.js"
+    ],
+    "publicAssets": [],
+    "styles": []
+  }
+}

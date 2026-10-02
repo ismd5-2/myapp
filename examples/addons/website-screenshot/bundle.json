@@ -1,0 +1,5 @@
+{
+  "host.js": "../_shared/native/part9-web-host.js",
+  "services/web-inspector.js": "../_shared/services/web-inspector.js",
+  "assets/part9-tools.js": "../_shared/assets/part9-tools.js"
+}

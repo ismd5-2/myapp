@@ -1,0 +1,20 @@
+{
+  "apiVersion": 1,
+  "id": "subnet-calculator",
+  "name": "IP / Subnet Calculator",
+  "version": "1.0.0",
+  "core": ">=1.12.1 <2.0.0",
+  "description": "Tính IPv4 CIDR, subnet mask, network, broadcast, host range và số host hoàn toàn trên trình duyệt.",
+  "entry": "server.js",
+  "ui": "ui.js",
+  "access": "user",
+  "permissions": [],
+  "settings": [],
+  "display": {
+    "assets": [
+      "assets/part9-tools.js"
+    ],
+    "publicAssets": [],
+    "styles": []
+  }
+}

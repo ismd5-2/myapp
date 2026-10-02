@@ -1,3 +1,10 @@
+## Internet utilities Part 9 — 2026-10-02
+
+- Thêm 4 addon độc lập: IP/Subnet Calculator, DNS/SSL Monitor, Website Screenshot và Website Source Viewer.
+- Subnet Calculator tính IPv4/CIDR hoàn toàn client-side; Source Viewer giới hạn 512 KiB và chỉ render text; Screenshot kiểm tra URL public trước khi gửi URL cuối tới image.thum.io để dựng ảnh.
+- DNS/SSL Monitor chạy nền theo tài khoản, theo dõi A/AAAA/NS và fingerprint/thời hạn SSL, lưu tối đa 50 event và gửi notification khi cấu hình thay đổi, kiểm tra lỗi/phục hồi hoặc chạm mốc hết hạn 14/7/3/1/0 ngày.
+- Các route web dùng native addon isolation, auth/rate limit và transport SSRF-safe; giao diện dùng Metronic, btn-sm, App.actionMenu/App.toast/App.confirm.
+
 ## Internet utilities Part 8 — 2026-10-02
 
 - Thêm 4 addon độc lập: Meta Tag / Open Graph Checker, Robots.txt & Sitemap Checker, Website Technology Detector và User-Agent Parser.
