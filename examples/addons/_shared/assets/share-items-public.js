@@ -22,8 +22,7 @@
     let password = "";
     let current = null;
 
-    const route =
-      addon === "share-clipboard" ? "clipboard" : addon === "temporary-file-share" ? "temp-file" : "paste";
+    const route = addon === "share-clipboard" ? "clipboard" : addon === "temporary-file-share" ? "temp-file" : "paste";
     const base = "/share/" + route + "/" + encodeURIComponent(slug);
     const csrf = () => document.querySelector('meta[name="csrf-token"]')?.content || "";
 
@@ -61,8 +60,13 @@
         if (match.index > offset) target.append(document.createTextNode(text.slice(offset, match.index)));
         const span = document.createElement("span");
         const token = match[0];
-        span.className =
-          /^["']/.test(token) ? "text-success" : /^\/\//.test(token) || /^\/\*/.test(token) ? "text-muted" : /^\d/.test(token) ? "text-info" : "text-primary";
+        span.className = /^["']/.test(token)
+          ? "text-success"
+          : /^\/\//.test(token) || /^\/\*/.test(token)
+            ? "text-muted"
+            : /^\d/.test(token)
+              ? "text-info"
+              : "text-primary";
         span.textContent = token;
         target.append(span);
         offset = match.index + token.length;
