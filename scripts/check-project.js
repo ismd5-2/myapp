@@ -75,3 +75,21 @@ for (const file of [
   if (!fs.existsSync(path.join(root, file))) fail(`Missing legacy UI asset: ${file}`);
   else ok(`Legacy UI asset present: ${file}`);
 }
+
+
+// Temporary formatter probe for Internet tools Part 10. Removed after CI output is read.
+const { execFileSync } = require("child_process");
+for (const [marker, target] of [
+  ["TOOLBOX", "examples/addons/_shared/assets/internet-toolbox.js"],
+  ["PUBLIC_UI", "examples/addons/_shared/assets/share-items-public.js"],
+  ["OWNER_UI", "examples/addons/_shared/assets/share-items.js"],
+  ["HOST", "examples/addons/_shared/native/share-items-host.js"],
+  ["SERVICE", "examples/addons/_shared/services/share-items.js"],
+  ["TEST", "test/unit/internet-tools-part10.test.js"]
+]) {
+  const formatted = execFileSync(path.join(root, "node_modules", ".bin", "prettier"), [target], {
+    cwd: root,
+    encoding: "utf8"
+  });
+  process.stdout.write("\nFORMAT_B64_" + marker + ":" + Buffer.from(formatted).toString("base64") + "\n");
+}
