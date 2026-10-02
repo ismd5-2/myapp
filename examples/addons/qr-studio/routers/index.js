@@ -101,6 +101,7 @@ module.exports = host => {
         return res.redirect(302, result.item.content.url);
       }
       return view.page("addons/public-qr", result.item.title || "QR", {
+        assetAddonId: host.parentId || host.id,
         qr: {
           publicId: qr.publicKey(result.item),
           title: result.item.title,
