@@ -75,19 +75,3 @@ for (const file of [
   if (!fs.existsSync(path.join(root, file))) fail(`Missing legacy UI asset: ${file}`);
   else ok(`Legacy UI asset present: ${file}`);
 }
-
-
-// Temporary formatter probe for Internet tools Part 9. Removed after CI output is read.
-const { execFileSync } = require("child_process");
-for (const [marker, target] of [
-  ["PART9_TOOLS", "examples/addons/_shared/assets/part9-tools.js"],
-  ["PART9_HOST", "examples/addons/_shared/native/part9-web-host.js"],
-  ["DNS_SSL_UI", "examples/addons/dns-ssl-monitor/assets/dns-ssl-monitor.js"],
-  ["DNS_SSL_SERVICE", "examples/addons/dns-ssl-monitor/services/monitor.js"]
-]) {
-  const formatted = execFileSync(path.join(root, "node_modules", ".bin", "prettier"), [target], {
-    cwd: root,
-    encoding: "utf8"
-  });
-  process.stdout.write("\nFORMAT_B64_" + marker + ":" + Buffer.from(formatted).toString("base64") + "\n");
-}
