@@ -164,6 +164,7 @@
     box.addEventListener("click", async () => {
       if (opening.has(item.id)) return;
       opening.add(item.id);
+      revision++; // Ignore inbox responses started before this row was opened.
       box.setAttribute("aria-busy", "true");
       box.disabled = true;
       try {
@@ -187,7 +188,7 @@
     list.append(box);
   }
   async function refresh(append = false) {
-    if (loading) return;
+    if (loading || opening.size) return;
     loading = true;
     const started = revision;
     more.disabled = true;
