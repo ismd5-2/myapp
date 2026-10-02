@@ -166,7 +166,7 @@
         event.preventDefault();
         submit.disabled = true;
         try {
-          const response = await App.request("/api/addons/internet-tools/website-screenshot/prepare", {
+          const response = await App.request((root.dataset.apiBase || "/api/addons/internet-tools/website-screenshot") + "/prepare", {
             method: "POST",
             body: { url: input.value.trim() }
           });
@@ -231,7 +231,7 @@
         event.preventDefault();
         submit.disabled = true;
         try {
-          const response = await App.request("/api/addons/internet-tools/source-viewer/source", {
+          const response = await App.request((root.dataset.apiBase || "/api/addons/internet-tools/source-viewer") + "/source", {
             method: "POST",
             body: { url: input.value.trim() }
           });
