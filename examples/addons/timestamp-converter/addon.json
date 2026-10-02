@@ -3,7 +3,7 @@
   "id": "timestamp-converter",
   "name": "Timestamp / Timezone Converter",
   "version": "1.0.0",
-  "core": ">=1.3.0 <2.0.0",
+  "core": ">=1.12.0 <2.0.0",
   "description": "Chuyển Unix timestamp, ISO date và hiển thị thời gian theo nhiều timezone.",
   "entry": "server.js",
   "ui": "ui.js",
