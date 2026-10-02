@@ -1,12 +1,30 @@
 <section data-addon-examples data-lang="<%=lang%>">
-  <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-6">
+  <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-5">
     <div>
       <h1 class="mb-1"><%=t("addons.examples")%></h1>
       <p class="text-muted mb-0"><%=t("addons.examples_description")%></p>
     </div>
     <a href="/admin?tab=addons" class="btn btn-sm btn-light-primary"><%=t("addons.back_to_manager")%></a>
   </div>
+
+  <div class="card mb-5">
+    <div class="card-body p-4">
+      <div class="position-relative">
+        <i class="ki-duotone ki-magnifier fs-2 position-absolute top-50 translate-middle-y ms-4 text-muted">
+          <span class="path1"></span><span class="path2"></span>
+        </i>
+        <input
+          type="search"
+          class="form-control form-control-sm ps-12"
+          data-example-search
+          placeholder="<%=lang === "vi" ? "Tìm tiện ích hoặc chức năng..." : "Search utilities or tools..."%>"
+          autocomplete="off"
+        >
+      </div>
+    </div>
+  </div>
+
   <div class="alert d-none mb-5" role="status" data-example-notice></div>
-  <div class="row g-5" data-example-list></div>
+  <div class="d-flex flex-column gap-4" data-example-list></div>
 </section>
 <script src="/js/addon-examples.js"></script>
