@@ -53,7 +53,11 @@
       const row = node("div", "", "d-flex flex-wrap justify-content-between gap-2 py-2 border-bottom");
       row.append(
         node("span", label, "text-muted"),
-        node("span", value === undefined || value === null || value === "" ? "—" : String(value), "fw-semibold text-break")
+        node(
+          "span",
+          value === undefined || value === null || value === "" ? "—" : String(value),
+          "fw-semibold text-break"
+        )
       );
       return row;
     }
@@ -100,10 +104,7 @@
       const body = textarea('{"hello":"world"}', 8);
       const headersGroup = node("div", "", "col-12 col-lg-6");
       const bodyGroup = node("div", "", "col-12 col-lg-6");
-      headersGroup.append(
-        node("label", t("Headers dạng JSON", "Headers as JSON"), "form-label fw-semibold"),
-        headers
-      );
+      headersGroup.append(node("label", t("Headers dạng JSON", "Headers as JSON"), "form-label fw-semibold"), headers);
       bodyGroup.append(node("label", t("Request body", "Request body"), "form-label fw-semibold"), body);
       grid.append(headersGroup, bodyGroup);
 
@@ -356,7 +357,12 @@
             body.className = "bg-light rounded p-3 fs-8 mt-3 mb-0";
             body.style.whiteSpace = "pre-wrap";
             body.textContent = event.body || "";
-            meta.append(node("div", "Headers", "fw-semibold mt-3"), headers, node("div", "Body", "fw-semibold mt-3"), body);
+            meta.append(
+              node("div", "Headers", "fw-semibold mt-3"),
+              headers,
+              node("div", "Body", "fw-semibold mt-3"),
+              body
+            );
             details.append(summary, meta);
             eventsBody.append(details);
           }
@@ -424,7 +430,9 @@
                         method: "PATCH",
                         body: { active: !box.active }
                       }),
-                    box.active ? t("Đã tạm dừng endpoint.", "Endpoint paused.") : t("Đã bật endpoint.", "Endpoint resumed.")
+                    box.active
+                      ? t("Đã tạm dừng endpoint.", "Endpoint paused.")
+                      : t("Đã bật endpoint.", "Endpoint resumed.")
                   )
               },
               {
