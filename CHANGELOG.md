@@ -26,6 +26,11 @@
 
 # Changelog
 
+## 1.12.1 — Fix menu save payload failures — 2026-10-02
+
+- Initialize cookie, localization and API response helpers before body parsing so oversized JSON/form requests return localized 413 JSON instead of crashing into 500. Malformed JSON returns 400.
+- Allow up to 16 MiB JSON specifically for PUT /api/addons/food-order/menu; other APIs retain their 4 MiB default. Food-order 1.8.1 accepts menus up to 12 MiB, including uploaded images, below MongoDB document limits. Oversized saves preserve the published menu.
+
 ## 1.12.0 — SweetAlert dialogs and toast results — 2026-10-01
 
 - Replace native confirm/prompt calls across runtime administration and example addons with awaited SweetAlert2 dialogs; cancellation keeps destructive operations from reaching APIs.

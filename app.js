@@ -5,12 +5,12 @@
  *
  *   1. requestContext   – gắn request id + logger riêng cho từng request (phục vụ debug).
  *   2. securityHeaders  – gắn header bảo mật cho MỌI response, kể cả file tĩnh.
- *   3. body parsers     – đọc JSON / form body.
- *   4. cookieParser     – phải chạy trước csrf và optionalAuth vì cả hai đều đọc cookie.
+ *   3. cookie/i18n/response – khởi tạo dịch và JSON helper trước cả lỗi body parser.
+ *   4. body parsers     – đọc JSON / form body; menu có nhiều ảnh dùng giới hạn riêng.
  *   5. routers.public   – manifest PWA và service worker: không cần đăng nhập, không bị
  *                         chặn bởi setup/maintenance (trình duyệt gọi chúng rất sớm).
  *   6. express.static   – file tĩnh của theme.
- *   7. middleware(app)  – i18n, response helper, csrf, optionalAuth, maintenance, analytics.
+ *   7. middleware(app)  – csrf, optionalAuth, maintenance, analytics.
  *   8. rateLimit        – giới hạn chung cho phần động (file tĩnh không tính vào quota).
  *   9. setupGuard       – ép chạy trình cài đặt lần đầu khi hệ thống chưa có user nào.
  *  10. routers(app)     – toàn bộ API + trang web.
@@ -41,9 +41,16 @@ function createApp() {
   app.use(requestContext);
   app.use(securityHeaders);
 
-  app.use(express.json({ limit: process.env.JSON_BODY_LIMIT || "4mb" }));
-  app.use(express.urlencoded({ extended: false, limit: process.env.FORM_BODY_LIMIT || "256kb" }));
   app.use(cookieParser());
+  app.use(middleware.i18n);
+  app.use(middleware.response);
+  const json = express.json({ limit: process.env.JSON_BODY_LIMIT || "4mb" });
+  const menuJson = express.json({ limit: process.env.FOOD_MENU_BODY_LIMIT || "16mb" });
+  app.use((req, res, next) => {
+    const parser = req.method === "PUT" && req.path === "/api/addons/food-order/menu" ? menuJson : json;
+    parser(req, res, next);
+  });
+  app.use(express.urlencoded({ extended: false, limit: process.env.FORM_BODY_LIMIT || "256kb" }));
 
   routers.public(app);
   app.use(express.static(path.join(__dirname, "public"), { maxAge: "5m" }));

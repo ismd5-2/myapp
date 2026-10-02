@@ -13,7 +13,7 @@
 
 ## Menu & Đặt món — Tần 1618
 
-Gói `food-order` **1.8.0** cần core **1.12.0** trở lên. Nếu đã cài bản 1.0.0/1.1.0/1.2.0, tải ZIP mẫu mới và cập nhật cùng ID; giữ menu, đơn, trạng thái bật và quyền homepage. Deploy core không tự thay mã của addon đã cài. Mở **Admin → Addon → Tiện ích mẫu**, bấm **Cài đặt/Cập nhật**, sau đó bật addon. Mở `/addons/food-order` để quản trị và `/share/food-order` để xem menu công khai. Menu đã có tên **Tần 1618**, hotline **0941281618**, ba hình thức **tại bàn / mang về / giao hàng**, danh mục, món mẫu và ảnh minh họa. Các ảnh mẫu từ Unsplash; thay bằng ảnh món thực tế bằng nút tải ảnh JPEG/PNG/WebP. Ảnh được thu nhỏ trong trình duyệt và lưu cùng menu trong Mongo, không phụ thuộc dịch vụ ảnh ngoài khi xem menu.
+Gói `food-order` **1.8.1** cần core **1.12.1** trở lên. Nếu đã cài bản 1.0.0/1.1.0/1.2.0, tải ZIP mẫu mới và cập nhật cùng ID; giữ menu, đơn, trạng thái bật và quyền homepage. Deploy core không tự thay mã của addon đã cài. Mở **Admin → Addon → Tiện ích mẫu**, bấm **Cài đặt/Cập nhật**, sau đó bật addon. Mở `/addons/food-order` để quản trị và `/share/food-order` để xem menu công khai. Menu đã có tên **Tần 1618**, hotline **0941281618**, ba hình thức **tại bàn / mang về / giao hàng**, danh mục, món mẫu và ảnh minh họa. Các ảnh mẫu từ Unsplash; thay bằng ảnh món thực tế bằng nút tải ảnh JPEG/PNG/WebP. Ảnh được thu nhỏ trong trình duyệt và lưu cùng menu trong Mongo, không phụ thuộc dịch vụ ảnh ngoài khi xem menu.
 
 Menu mặc định **tạm ngừng nhận đơn** để Admin cập nhật giá, ảnh, địa chỉ, giờ hoạt động, phí giao và đơn tối thiểu. Trong **Sửa menu & thông tin quán**, bật **Nhận đơn công khai**, rồi **Lưu menu**. Nhóm lựa chọn có loại **Size** (chọn một) hoặc **Topping** (không bắt buộc, có số lượng), giá và đơn vị tùy chỉnh. Hai Admin cùng sửa sẽ nhận 409 nếu bản menu đã thay đổi. Moderator được xem/xử lý đơn nhưng không được sửa menu hay cấp homepage.
 
@@ -248,3 +248,7 @@ Từ core 1.5.0, `host.services.notification.create({ userId, dedupeKey, ... })`
 ### Hộp thoại và thông báo (core 1.12.0)
 
 Giao diện runtime dùng `await App.alert/confirm/prompt` (SweetAlert2) và `App.toast(message, isError)` cho kết quả. `App.actionNotice` cũ cũng chuyển sang toast, không tạo label alert. Các gói đã cài được giữ nguyên khi deploy: cập nhật các tiện ích mẫu đang dùng trong Admin → Addon → Tiện ích mẫu để nhận các thay đổi: food-order 1.8.0, file-manager 1.3.0, personal-notes 2.4.0, qr-studio 1.3.0, uptime-monitor 1.2.0 và url-shortener 1.2.0. Các gói này yêu cầu core >=1.12.0.
+
+### Dung lượng lưu menu (food-order 1.8.1)
+
+Menu đã chuẩn hóa tối đa **12 MiB**, gồm ảnh JPEG/PNG/WebP tải lên (mỗi ảnh vẫn tối đa 210.000 ký tự sau thu nhỏ). PUT `/api/addons/food-order/menu` có giới hạn JSON **16 MiB** (`FOOD_MENU_BODY_LIMIT`) để chừa phần metadata; API khác giữ `JSON_BODY_LIMIT=4mb`. Vượt giới hạn trả JSON 413 với thông báo toast; menu đã công bố không bị thay đổi. Cập nhật addon mẫu food-order 1.8.1 sau khi core 1.12.1 được triển khai.

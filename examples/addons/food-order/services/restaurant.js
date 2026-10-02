@@ -249,8 +249,9 @@ module.exports = ({ host, Menu, Order }) => {
     });
     unique(products.map(p => p.id));
     const result = { restaurant, categories, products, toppings, toppingGroups, coupons: cleanCoupons(input.coupons) };
-    if (Buffer.byteLength(JSON.stringify(result)) > 2 * 1024 * 1024)
-      fail("Menu vượt quá 2 MiB. Giảm số lượng hoặc dung lượng ảnh.");
+    // Keep the whole menu comfortably below MongoDB's 16 MiB document limit.
+    if (Buffer.byteLength(JSON.stringify(result)) > 12 * 1024 * 1024)
+      fail("Menu vượt quá 12 MiB. Giảm số lượng hoặc dung lượng ảnh.", 413);
     return result;
   }
   async function initialize() {
