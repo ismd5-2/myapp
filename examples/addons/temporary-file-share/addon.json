@@ -1,0 +1,40 @@
+{
+  "apiVersion": 1,
+  "id": "temporary-file-share",
+  "name": "Temporary File Share",
+  "version": "1.0.0",
+  "core": ">=1.12.1 <2.0.0",
+  "description": "Chia sẻ file tạm bằng custom URL, mật khẩu, thời gian hết hạn và giới hạn lượt tải.",
+  "entry": "server.js",
+  "ui": "ui.js",
+  "access": "user",
+  "permissions": [
+    "public:share"
+  ],
+  "settings": [],
+  "native": {
+    "entry": "host.js",
+    "routes": [
+      {
+        "prefix": "/api/addons/temporary-file-share",
+        "export": "api",
+        "public": false
+      },
+      {
+        "prefix": "/share/temp-file",
+        "export": "publicPages",
+        "public": true
+      }
+    ]
+  },
+  "display": {
+    "assets": [
+      "assets/share-items.js",
+      "assets/share-items-public.js"
+    ],
+    "publicAssets": [
+      "assets/share-items-public.js"
+    ],
+    "styles": []
+  }
+}
