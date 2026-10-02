@@ -107,7 +107,10 @@ test("Technology detector reports evidence rather than claiming certainty", () =
   });
 
   for (const name of ["Cloudflare", "Express", "WordPress", "Next.js", "Bootstrap"])
-    assert.ok(items.some(item => item.name === name), name);
+    assert.ok(
+      items.some(item => item.name === name),
+      name
+    );
   assert.ok(items.every(item => ["high", "medium", "low"].includes(item.confidence)));
   assert.ok(items.every(item => item.evidence));
 });
