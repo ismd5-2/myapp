@@ -57,16 +57,16 @@ Mỗi tiện ích là một addon độc lập để Admin có thể cài/bật/
 36. `source-viewer` — Website Source Viewer: tải tối đa 512 KiB source HTTP/HTTPS công khai, hiển thị text-only, copy/download và không thực thi script
 
 ## Phần 10
-37. `share-clipboard` — Share Clipboard
-38. `temporary-file-share` — Temporary File Share
-39. `pastebin` — Pastebin riêng
-40. `internet-toolbox` — Internet Toolbox Dashboard
+37. `share-clipboard` — Share Clipboard: text hoặc file nhỏ, custom URL, mật khẩu, hết hạn và tải QR để mở nhanh trên thiết bị khác
+38. `temporary-file-share` — Temporary File Share: file tạm tối đa 10 MiB, custom URL, mật khẩu, thời gian hết hạn và giới hạn lượt tải
+39. `pastebin` — Pastebin riêng: code/text riêng tư hoặc public, custom URL, mật khẩu, thời hạn và hiển thị syntax an toàn bằng DOM/textContent
+40. `internet-toolbox` — Internet Toolbox Dashboard: tìm kiếm toàn bộ tiện ích đã bật, nhóm theo danh mục, yêu thích và lịch sử dùng gần đây lưu localStorage
 
 ## Quy ước chung
 
 - Giao diện Bootstrap Metronic, mobile-first và dùng `btn-sm`.
 - Từ 3 thao tác trở lên dùng `App.actionMenu()`.
-- Kết quả thao tác dùng `App.actionNotice()` ngay phía trên cụm nút.
+- Kết quả thao tác dùng `App.toast()`; xác nhận nguy hiểm dùng `App.confirm()`; từ 3 thao tác trở lên dùng menu thả xuống.
 - Tool mạng phía server phải chặn localhost/private/reserved network trước khi kết nối.
 - Response dùng chuẩn `res.apiSuccess()/res.apiError()`.
 - Route/service/model/middleware/JavaScript thuộc gói addon; khai báo `native` và `display` trong manifest. Lõi dùng `services/addons/native.js` để nạp khi bật, không import addon trong `routers/index.js` hoặc `services/index.js`. Xem `ADDONS.md`.

@@ -1,0 +1,46 @@
+<section class="container-xxl py-8 py-lg-12" data-public-share-item
+  data-addon="<%=addon.id%>" data-slug="<%=share.slug%>" data-protected="<%=share.protected ? "true" : "false"%>">
+  <div class="card shadow-sm mw-1000px mx-auto">
+    <div class="card-header align-items-center">
+      <div class="card-title flex-column align-items-start gap-1">
+        <h1 class="fw-bold mb-0" data-share-title><%=addon.name%></h1>
+        <span class="text-muted fs-7"><%=share.protected ? "Protected share" : "Shared content"%></span>
+      </div>
+      <span class="badge badge-light-primary"><%=addon.name%></span>
+    </div>
+    <div class="card-body">
+      <form class="mw-500px <%=share.protected ? "" : "d-none"%>" data-unlock>
+        <label class="form-label fw-semibold">Password</label>
+        <div class="input-group input-group-sm">
+          <input type="password" class="form-control" minlength="4" maxlength="128" autocomplete="current-password" required>
+          <button class="btn btn-sm btn-primary" type="submit">Unlock</button>
+        </div>
+      </form>
+
+      <div class="d-none" data-content>
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-5">
+          <div>
+            <h2 class="fs-4 mb-1" data-title></h2>
+            <div class="text-muted fs-8" data-meta></div>
+          </div>
+          <span class="badge badge-light" data-kind></span>
+        </div>
+
+        <div class="d-none" data-text-wrap>
+          <pre class="bg-light rounded p-4 mb-0 text-break" style="white-space:pre-wrap;"><code data-text></code></pre>
+        </div>
+
+        <div class="d-none" data-file-wrap>
+          <div class="border rounded p-5 d-flex flex-wrap align-items-center justify-content-between gap-3">
+            <div>
+              <div class="fw-bold" data-filename></div>
+              <div class="text-muted fs-8" data-file-meta></div>
+            </div>
+            <button class="btn btn-sm btn-primary" type="button" data-download>Download</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+<script src="/api/addons/<%=addon.id%>/assets/assets/share-items-public.js" defer></script>
