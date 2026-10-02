@@ -44,10 +44,7 @@ test("Code Formatter keeps Prettier and bounded conservative minifiers inside th
     formatter.minifyHtml("<div>  Hello </div>\n<!-- remove --><span> World </span>"),
     "<div> Hello </div><span> World </span>"
   );
-  assert.equal(
-    await formatter.minify("const a = 1;\n\nconst b = 2;", "javascript"),
-    "const a = 1;\nconst b = 2;"
-  );
+  assert.equal(await formatter.minify("const a = 1;\n\nconst b = 2;", "javascript"), "const a = 1;\nconst b = 2;");
   await assert.rejects(formatter.minify("x".repeat(formatter.MAX_CODE_BYTES + 1), "css"));
 });
 
