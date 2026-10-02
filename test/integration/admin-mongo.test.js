@@ -650,7 +650,7 @@ test(
       const editedLanguage = await fetch(languageEndpoint + "/fr", {
         method: "PUT",
         headers: authorized,
-        body: JSON.stringify({ ...languageInput, translations: [{ key: "login", value: "Se connecter" }] })
+        body: JSON.stringify({ name: languageInput.name, translations: [{ key: "login", value: "Se connecter" }] })
       });
       assert.equal(editedLanguage.status, 200);
       const languageSchema = await fetch(languageEndpoint + "/schema", { headers: authorized });
