@@ -165,12 +165,7 @@ module.exports = host => {
     for (let index = 0; index <= redirects; index++) {
       const response = await requestOnce(current, maxBytes);
       const location = response.headers.location;
-      if (
-        response.statusCode >= 300 &&
-        response.statusCode < 400 &&
-        location &&
-        index < redirects
-      ) {
+      if (response.statusCode >= 300 && response.statusCode < 400 && location && index < redirects) {
         const next = safeUrl(new URL(location, current).toString());
         chain.push({ from: current.toString(), statusCode: response.statusCode, to: next.toString() });
         current = next;
@@ -199,7 +194,12 @@ module.exports = host => {
   }
 
   function stripTags(value) {
-    return decodeEntities(String(value || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim());
+    return decodeEntities(
+      String(value || "")
+        .replace(/<[^>]*>/g, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+    );
   }
 
   function attributes(tag) {
@@ -264,7 +264,8 @@ module.exports = host => {
       language: attributes(htmlMatch?.[0] || "").lang || "",
       charset:
         attributes(source.match(/<meta\b[^>]*charset[^>]*>/i)?.[0] || "").charset ||
-        (meta["content-type"].match(/charset=([^;\s]+)/i)?.[1] || ""),
+        meta["content-type"].match(/charset=([^;\s]+)/i)?.[1] ||
+        "",
       robots: meta.robots || "",
       viewport: meta.viewport || "",
       generator: meta.generator || "",
@@ -410,7 +411,8 @@ module.exports = host => {
 
     const server = headers.server || "";
     const powered = headers["x-powered-by"] || "";
-    if (/cloudflare/i.test(server) || headers["cf-ray"]) add("Cloudflare", "CDN / Proxy", headers["cf-ray"] ? "cf-ray header" : server, "high");
+    if (/cloudflare/i.test(server) || headers["cf-ray"])
+      add("Cloudflare", "CDN / Proxy", headers["cf-ray"] ? "cf-ray header" : server, "high");
     if (/nginx/i.test(server)) add("nginx", "Web server", server, "high");
     if (/apache/i.test(server)) add("Apache", "Web server", server, "high");
     if (/litespeed/i.test(server)) add("LiteSpeed", "Web server", server, "high");
@@ -423,7 +425,8 @@ module.exports = host => {
     if (/cdn\.shopify\.com|shopify\.theme/i.test(lower)) add("Shopify", "Commerce", "Shopify asset/global", "high");
     if (/__next_data__|\/_next\//i.test(lower)) add("Next.js", "Framework", "__NEXT_DATA__ or /_next/ asset", "high");
     if (/__nuxt__|\/_nuxt\//i.test(lower)) add("Nuxt", "Framework", "__NUXT__ or /_nuxt/ asset", "high");
-    if (/ng-version\s*=|angular\.min\.js/i.test(lower)) add("Angular", "Frontend", "ng-version or Angular asset", "high");
+    if (/ng-version\s*=|angular\.min\.js/i.test(lower))
+      add("Angular", "Frontend", "ng-version or Angular asset", "high");
     if (/vue(?:\.runtime)?(?:\.global)?(?:\.prod)?\.js|__vue__/i.test(lower))
       add("Vue", "Frontend", "Vue asset/global", "medium");
     if (/react(?:\.production\.min)?\.js|react-dom/i.test(lower)) add("React", "Frontend", "React asset", "medium");
