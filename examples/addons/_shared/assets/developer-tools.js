@@ -166,8 +166,7 @@
           addRange(range[0], range[1], step);
         } else {
           const number = Number(base);
-          if (!Number.isInteger(number) || number < min || number > max || pieces.length > 1)
-            throw new Error("cron");
+          if (!Number.isInteger(number) || number < min || number > max || pieces.length > 1) throw new Error("cron");
           allowed.add(number);
         }
       }
@@ -351,12 +350,7 @@
             if (match[0] === "") re.lastIndex++;
           }
           show(JSON.stringify({ count: matches.length, matches }, null, 2));
-          notice(
-            t(
-              "Tìm thấy " + matches.length + " kết quả.",
-              "Found " + matches.length + " matches."
-            )
-          );
+          notice(t("Tìm thấy " + matches.length + " kết quả.", "Found " + matches.length + " matches."));
         } catch {
           notice(t("Regex hoặc flags không hợp lệ.", "Invalid regex or flags."), true);
         }
@@ -427,9 +421,7 @@
           });
           show(response.data.code);
           notice(
-            action === "minify"
-              ? t("Đã minify code.", "Code minified.")
-              : t("Đã format code.", "Code formatted.")
+            action === "minify" ? t("Đã minify code.", "Code minified.") : t("Đã format code.", "Code formatted.")
           );
         } catch (error) {
           notice(error.message, true);
