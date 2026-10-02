@@ -170,7 +170,10 @@
     mount.replaceChildren(card);
 
     const request = async payload => {
-      const response = await App.request("/api/addons/internet-tools/" + encodeURIComponent(tool), {
+      const base = root.dataset.apiBase
+        ? root.dataset.apiBase.replace(/\/$/, "") + "/" + encodeURIComponent(tool)
+        : "/api/addons/internet-tools/" + encodeURIComponent(tool);
+      const response = await App.request(base, {
         method: "POST",
         body: payload
       });
