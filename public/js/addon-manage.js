@@ -39,7 +39,7 @@
           info.className = "flex-grow-1";
           const title = document.createElement("a");
           title.className = "fw-bold fs-5 text-gray-900 text-hover-primary";
-          title.href = "/addons/" + encodeURIComponent(item.id);
+          title.href = item.href || "/addons/" + encodeURIComponent(item.id);
           title.textContent = item.name;
           const description = document.createElement("div");
           description.className = "text-muted mt-1";
