@@ -109,8 +109,8 @@ test("DNS SSL monitor UI follows current Metronic action and dialog conventions"
   assert.match(ui, /App\.toast/);
   assert.match(ui, /btn btn-sm btn-primary/);
   assert.match(ui, /Recent history|Lịch sử gần đây/);
-  assert.doesNotMatch(ui, /\bconfirm\(/);
-  assert.doesNotMatch(ui, /\balert\(/);
+  assert.doesNotMatch(ui, /(^|[^.\w])confirm\(/m);
+  assert.doesNotMatch(ui, /(^|[^.\w])alert\(/m);
 });
 
 test("Part 9 loaders are revision-aware and use addon-private assets", () => {
