@@ -29,7 +29,7 @@
       return item;
     };
     const api = async (path = "", options = {}) =>
-      (await App.request("/api/addons/" + encodeURIComponent(tool) + path, options)).data;
+      (await App.request((root.dataset.apiBase || "/api/addons/" + encodeURIComponent(tool)) + path, options)).data;
 
     function notice(anchor, message, error = false) {
       return App.actionNotice(anchor, message, error);
