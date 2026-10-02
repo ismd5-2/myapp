@@ -222,12 +222,7 @@ module.exports = host => {
 
       const elapsedMs = Number(process.hrtime.bigint() - started) / 1e6;
       const location = response.headers.location;
-      if (
-        response.statusCode >= 300 &&
-        response.statusCode < 400 &&
-        location &&
-        redirectCount < 5
-      ) {
+      if (response.statusCode >= 300 && response.statusCode < 400 && location && redirectCount < 5) {
         const next = safeUrl(new URL(location, current).toString());
         redirects.push({
           from: current.toString(),
@@ -354,9 +349,7 @@ module.exports = host => {
     const name = cleanText(input.name, 120);
     const days = Number(input.days || 7);
     if (![1, 7, 30].includes(days)) fail();
-    const slug = input.slug
-      ? normalizeSlug(input.slug)
-      : "hook-" + crypto.randomBytes(8).toString("hex");
+    const slug = input.slug ? normalizeSlug(input.slug) : "hook-" + crypto.randomBytes(8).toString("hex");
     try {
       const item = await models.Box.create({
         owner,
