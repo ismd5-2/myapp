@@ -382,7 +382,7 @@ async function migrateComposites() {
   const roleName = rank => (rank >= 3 ? "admin" : rank >= 2 ? "moderator" : "user");
 
   for (const group of groups.list()) {
-    const legacyDocs = await Addon.find({ _id: { $in: group.members } }).lean();
+    const legacyDocs = await Addon.find({ _id: { $in: group.members } });
     if (!legacyDocs.length) continue;
 
     try {
@@ -418,6 +418,16 @@ async function migrateComposites() {
           current.lastOpenedAt = item.lastOpenedAt;
         byUser.set(key, current);
       }
+
+      composite.access = roleName(minimumRank);
+      composite.enabled = shouldEnable;
+      composite.lastError = "";
+      await composite.save();
+      if (shouldEnable) await activate(composite);
+
+      const backups = [];
+      for (const legacy of legacyDocs) backups.push({ id: legacy._id, backup: await backup(legacy) });
+
       for (const preference of byUser.values()) {
         await UserAddon.findOneAndUpdate(
           { user: preference.user, addon: group.id },
@@ -431,23 +441,22 @@ async function migrateComposites() {
         );
       }
 
-      await native.unload(group.id);
       await Addon.deleteMany({ _id: { $in: group.members } });
       await UserAddon.deleteMany({ addon: { $in: group.members } });
-
-      composite = await Addon.findById(group.id);
-      composite.access = roleName(minimumRank);
-      composite.enabled = shouldEnable;
-      composite.lastError = "";
-      await composite.save();
-      if (shouldEnable) await activate(composite);
+      await Promise.all(
+        group.members.map(member =>
+          storage(() => fs.rm(path.join(root(), "packages", member), { recursive: true, force: true }))
+        )
+      );
 
       logger.info("addon.composite_migrated", {
         addon: group.id,
         members: group.members,
+        backups,
         migratedPreferences: byUser.size
       });
     } catch (error) {
+      await native.unload(group.id).catch(() => {});
       logger.error("addon.composite_migration_failed", { addon: group.id, members: group.members, error });
       await Addon.updateOne({ _id: group.id }, { $set: { enabled: false, lastError: "addons.execution_failed" } });
     }
