@@ -1,0 +1,40 @@
+{
+  "apiVersion": 1,
+  "id": "share-clipboard",
+  "name": "Share Clipboard",
+  "version": "1.0.0",
+  "core": ">=1.12.1 <2.0.0",
+  "description": "Chia sẻ text hoặc file nhỏ bằng custom URL tạm, mật khẩu tùy chọn và mã QR.",
+  "entry": "server.js",
+  "ui": "ui.js",
+  "access": "user",
+  "permissions": [
+    "public:share"
+  ],
+  "settings": [],
+  "native": {
+    "entry": "host.js",
+    "routes": [
+      {
+        "prefix": "/api/addons/share-clipboard",
+        "export": "api",
+        "public": false
+      },
+      {
+        "prefix": "/share/clipboard",
+        "export": "publicPages",
+        "public": true
+      }
+    ]
+  },
+  "display": {
+    "assets": [
+      "assets/share-items.js",
+      "assets/share-items-public.js"
+    ],
+    "publicAssets": [
+      "assets/share-items-public.js"
+    ],
+    "styles": []
+  }
+}
