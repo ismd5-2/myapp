@@ -77,6 +77,8 @@ Mỗi tiện ích là một addon độc lập để Admin có thể cài/bật/
 
 Nhóm **Domain, DNS & Network** có chế độ kiểm tra tổng hợp từ một domain/URL; nhóm **Website Inspector** có chế độ kiểm tra tổng hợp từ một URL. Người dùng vẫn có thể mở từng chức năng con trong cùng trang hoặc mở trang riêng khi cần.
 
+Trạng thái cài đặt/bật-tắt ở cấp hệ thống vẫn áp dụng cho từng package thành phần; switch menu nhanh ở `/addons` áp dụng cho nhóm hiển thị của từng tài khoản.
+
 
 ## Quy ước chung
 
