@@ -1,0 +1,30 @@
+{
+  "apiVersion": 1,
+  "id": "request-builder",
+  "name": "Request Builder",
+  "version": "1.0.0",
+  "core": ">=1.12.1 <2.0.0",
+  "description": "Mini Postman an toàn: GET/HEAD/POST/PUT/PATCH/DELETE, headers, body, redirect, response headers và timing.",
+  "entry": "server.js",
+  "ui": "ui.js",
+  "access": "user",
+  "permissions": [],
+  "settings": [],
+  "native": {
+    "entry": "host.js",
+    "routes": [
+      {
+        "prefix": "/api/addons/request-builder",
+        "export": "api",
+        "public": false
+      }
+    ]
+  },
+  "display": {
+    "assets": [
+      "assets/network-developer-tools.js"
+    ],
+    "publicAssets": [],
+    "styles": []
+  }
+}
