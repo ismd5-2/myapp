@@ -1,0 +1,28 @@
+const express = require("express");
+const middleware = require("../middleware");
+const languages = require("../services/languages");
+const i18n = require("../services/i18n");
+const audit = require("../services/audit");
+const router = express.Router();
+router.use(middleware.auth, middleware.admin);
+router.get("/", (req, res) => res.apiSuccess(i18n.languages()));
+for (const method of ["post", "put"])
+  router[method](method === "post" ? "/" : "/:code", async (req, res, next) => {
+    try {
+      const item = await languages.save({ ...req.body, code: req.params.code || req.body?.code }, method === "post");
+      await audit.record(req, { action: "language.save", resource: "language", target: item.code });
+      res.apiSuccess(item, method === "post" ? 201 : 200);
+    } catch (error) {
+      next(error);
+    }
+  });
+router.delete("/:code", async (req, res, next) => {
+  try {
+    await languages.remove(req.params.code);
+    await audit.record(req, { action: "language.remove", resource: "language", target: req.params.code });
+    res.apiSuccess();
+  } catch (error) {
+    next(error);
+  }
+});
+module.exports = router;

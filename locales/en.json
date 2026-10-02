@@ -243,7 +243,8 @@
     "analytics": "Analytics",
     "notifications": "Notifications",
     "addons": "Utilities",
-    "layout": "Layout"
+    "layout": "Layout",
+    "languages": "Languages"
   },
   "email_messages": {
     "verify_subject": "Verify your {{appName}} email",
@@ -499,5 +500,22 @@
     "no_template_code": "Only HTML is supported; EJS and server code are not allowed.",
     "conflict": "Layout changed elsewhere. Copy your edits, then reload the draft.",
     "version_missing": "Layout version was not found."
+  },
+  "languages": {
+    "invalid": "Invalid language code, name or translations.",
+    "exists": "Language already exists.",
+    "default_protected": "Change the default language before deleting it. The last language cannot be deleted."
+  },
+  "telegramBot": {
+    "guide": "Create a bot with @BotFather and save its token and Chat ID. The recipient must open the bot and send /start first. Save commands as JSON with command, description and reply; sync commands and enable the webhook for automatic replies.",
+    "tokenHint": "Leave empty to keep the current token",
+    "commands": "Commands and replies (JSON)",
+    "message": "Message text",
+    "send": "Send message",
+    "updates": "Recent messages",
+    "tokenRequired": "Bot Token is not configured.",
+    "invalid": "Invalid bot settings, commands or message.",
+    "apiFailed": "Telegram request failed. Check the token, Chat ID and network connection.",
+    "httpsRequired": "APP_URL must use HTTPS to register the webhook."
   }
 }

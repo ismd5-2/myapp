@@ -25,8 +25,10 @@ test("active auth pages link only to implemented destinations", () => {
 test("language choices navigate directly through the language route", () => {
   for (const name of ["login.ejs", "regsiter.ejs"]) {
     const source = fs.readFileSync(path.join(root, name), "utf8");
-    assert.match(source, /href="\/change-language\?lang=vi"/);
-    assert.match(source, /href="\/change-language\?lang=en"/);
+    assert.match(source, /include\("\.\.\/footer\/language"\)/);
+    const menu = fs.readFileSync(path.join(root, "../footer/language.ejs"), "utf8");
+    assert.match(menu, /href="\/change-language\?lang=<%=item.code%>"/);
+    assert.match(menu, /disable-smooth/);
     assert.doesNotMatch(source, /javascript:void\(0\)/);
   }
 });

@@ -25,7 +25,11 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
  * (ví dụ Telegram secret hoặc endpoint tạm `/share/webhook/:slug` do Webhook Tester cấp),
  * vì vậy bắt buộc CSRF ở đây chỉ làm tính năng chết chứ không tăng an toàn.
  */
-const CSRF_EXEMPT_PATHS = [/^\/api\/integrations\/telegram\/webhook\//, /^\/share\/webhook\//];
+const CSRF_EXEMPT_PATHS = [
+  /^\/share\/telegram-bot\/webhook\/?$/,
+  /^\/api\/integrations\/telegram\/webhook\//,
+  /^\/share\/webhook\//
+];
 
 function makeToken() {
   return crypto.randomBytes(32).toString("hex");

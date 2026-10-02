@@ -1,5 +1,11 @@
 ## Hợp nhất thật 40 công cụ Internet — 2026-10-03
 
+## 2026-10-03
+
+- Admin Dashboard: thêm quản lý/thêm/sửa/xóa ngôn ngữ và bản dịch, dùng kho Config hiện có; bảo vệ ngôn ngữ mặc định/cuối cùng.
+- Bộ chọn ngôn ngữ động chuyển xuống footer và hiển thị lựa chọn hiện tại trên các trang xác thực.
+- Thêm addon Bot Telegram: cấu hình riêng, lệnh tự động trả lời, webhook xác thực bằng secret header, chống update trùng, gửi tin và xem tin nhắn gần đây.
+
 - Thay lớp nhóm giao diện bằng 7 addon composite thực + Internet Toolbox: mỗi Tiện ích có một manifest, một package, một trạng thái cài/bật/tắt và một bản ghi Addon.
 - Website Monitor giờ là một addon duy nhất chứa Uptime và DNS/SSL dưới dạng chức năng nội bộ.
 - Migration tự backup addon cũ, gộp trạng thái menu nhanh, giữ nguyên namespace dữ liệu native và xóa registration/package thành phần sau khi composite kích hoạt thành công.

@@ -8,6 +8,10 @@ const root = path.resolve(__dirname, "../..");
 const file = path.join(root, "views/themes/default/auth/password-reset.ejs");
 const render = (mode, token = "") =>
   ejs.renderFile(file, {
+    languages: [
+      { code: "vi", name: "Tiếng Việt" },
+      { code: "en", name: "English" }
+    ],
     lang: "vi",
     mode,
     token,

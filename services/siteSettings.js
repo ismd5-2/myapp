@@ -7,7 +7,6 @@ const config = require("./config");
 const AppError = require("./appError");
 
 const THEMES = ["light", "dark", "system"];
-const LANGUAGES = ["vi", "en"];
 
 function value(key, fallback) {
   return config.get(key, fallback);
@@ -21,10 +20,7 @@ function normalizeTheme(input) {
 }
 
 function normalizeLanguage(input) {
-  const lang = String(input || "")
-    .trim()
-    .toLowerCase();
-  return LANGUAGES.includes(lang) ? lang : "vi";
+  return require("./i18n").normalize(input);
 }
 
 function get() {
@@ -169,4 +165,16 @@ async function updateLogo(dataUrl) {
   return get();
 }
 
-module.exports = { THEMES, LANGUAGES, get, update, updateLogo, normalizeTheme, normalizeLanguage };
+module.exports = {
+  THEMES,
+  get LANGUAGES() {
+    return require("./i18n")
+      .languages()
+      .map(item => item.code);
+  },
+  get,
+  update,
+  updateLogo,
+  normalizeTheme,
+  normalizeLanguage
+};
