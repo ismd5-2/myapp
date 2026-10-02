@@ -32,6 +32,9 @@ const EXAMPLES = new Set([
   "text-tools",
   "image-tools",
   "favicon-generator",
+  "webhook-tester",
+  "request-builder",
+  "email-tools",
   "food-order"
 ]);
 
