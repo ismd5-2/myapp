@@ -6,14 +6,14 @@ const path = require("node:path");
 const root = path.resolve(__dirname, "../..");
 const read = file => fs.readFileSync(path.join(root, file), "utf8");
 
-test("QR Studio exposes 30 dynamic QR content types and host APIs", () => {
+test("QR Studio exposes 31 dynamic QR content types, Event QR and batch APIs", () => {
   const manifest = JSON.parse(read("examples/addons/qr-studio/addon.json"));
   const service = require("../helpers/addon-source").service("qr-studio", "qrStudio");
   const router = read("examples/addons/qr-studio/routers/index.js");
 
   assert.equal(manifest.id, "qr-studio");
-  assert.equal(manifest.version, "1.3.0");
-  assert.equal(service.TYPES.length, 30);
+  assert.equal(manifest.version, "1.4.0");
+  assert.equal(service.TYPES.length, 31);
   for (const type of [
     "link",
     "pdf",
@@ -44,6 +44,7 @@ test("QR Studio exposes 30 dynamic QR content types and host APIs", () => {
     "email",
     "sms",
     "vcard",
+    "event",
     "video"
   ])
     assert.ok(service.TYPES.includes(type), type);
@@ -59,6 +60,8 @@ test("QR Studio exposes 30 dynamic QR content types and host APIs", () => {
   assert.equal(service.publicKey({ publicId: "generated-id" }), "generated-id");
   assert.equal(service.publicKey({ publicId: "generated-id", customSlug: "menu-quan-quang" }), "menu-quan-quang");
 
+  assert.match(router, /items\/batch/);
+  assert.match(router, /batchCreate/);
   assert.match(router, /items\/:id\/stats/);
   assert.match(router, /items\/:id\/transfer/);
   assert.match(router, /items\/:id\/clone/);
@@ -79,6 +82,9 @@ test("QR Studio browser bundles parse and expose design, export and scanner feat
 
   assert.match(ui, /QR Studio/);
   assert.match(ui, /BarcodeDetector/);
+  assert.match(ui, /data-tab="batch"/);
+  assert.match(ui, /data-batch-lines/);
+  assert.match(ui, /Event \/ Calendar|Sự kiện \/ Lịch/);
   assert.match(ui, /data-download-menu/);
   assert.match(ui, /\["png", "svg", "pdf"\]/);
   assert.match(ui, /App\.actionMenu/);
@@ -102,6 +108,8 @@ test("QR Studio browser bundles parse and expose design, export and scanner feat
   assert.match(renderer, /pattern/);
   assert.match(renderer, /logoMode/);
   assert.match(publicUi, /BEGIN:VCARD/);
+  assert.match(publicUi, /BEGIN:VCALENDAR/);
+  assert.match(publicUi, /DTSTART:/);
   assert.match(publicUi, /WIFI:T:/);
 });
 
