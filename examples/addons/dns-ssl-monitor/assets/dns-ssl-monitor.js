@@ -54,10 +54,7 @@
     interval.value = "60";
     nameWrap.append(node("label", t("Tên monitor", "Monitor name"), "form-label fw-semibold"), name);
     domainWrap.append(node("label", t("Tên miền", "Domain"), "form-label fw-semibold"), domain);
-    intervalWrap.append(
-      node("label", t("Chu kỳ (phút)", "Interval (minutes)"), "form-label fw-semibold"),
-      interval
-    );
+    intervalWrap.append(node("label", t("Chu kỳ (phút)", "Interval (minutes)"), "form-label fw-semibold"), interval);
     fields.append(nameWrap, domainWrap, intervalWrap);
     const actions = node("div", "", "d-flex justify-content-end gap-2 mt-5");
     const cancel = node("button", t("Hủy sửa", "Cancel edit"), "btn btn-sm btn-light d-none");
@@ -102,7 +99,10 @@
 
     function keyValue(label, value) {
       const row = node("div", "", "d-flex justify-content-between gap-2 py-2 border-bottom");
-      row.append(node("span", label, "text-muted fs-8"), node("span", String(value ?? "—"), "fw-semibold fs-8 text-break"));
+      row.append(
+        node("span", label, "text-muted fs-8"),
+        node("span", String(value ?? "—"), "fw-semibold fs-8 text-break")
+      );
       return row;
     }
 
