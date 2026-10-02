@@ -11,7 +11,12 @@
   const words = vi
     ? {
         empty: "Chưa có thông báo.",
-        read: "Đánh dấu đã đọc",
+        unread: "Chưa đọc",
+        read: "Đã đọc",
+        system: "Hệ thống",
+        justNow: "Vừa xong",
+        caughtUp: "Bạn đã đọc tất cả thông báo",
+        unreadCount: count => `${count} thông báo chưa đọc`,
         enable: "Bật thông báo đẩy",
         disable: "Tắt thông báo đẩy",
         unsupported:
@@ -19,20 +24,23 @@
         denied: "Thông báo đang bị chặn. Hãy cho phép trong cài đặt quyền của trình duyệt.",
         enabled: "Đã bật thông báo đẩy cho phiên đăng nhập này.",
         disabled: "Đã tắt thông báo đẩy.",
-        failed: "Không thể tải thông báo. Vui lòng thử lại.",
-        open: "Mở liên kết"
+        failed: "Không thể tải thông báo. Vui lòng thử lại."
       }
     : {
         empty: "No notifications yet.",
-        read: "Mark as read",
+        unread: "Unread",
+        read: "Read",
+        system: "System",
+        justNow: "Just now",
+        caughtUp: "You are all caught up",
+        unreadCount: count => `${count} unread notifications`,
         enable: "Enable push notifications",
         disable: "Disable push notifications",
         unsupported: "Push is unavailable in this browser. On iPhone, open the app added to your home screen.",
         denied: "Notifications are blocked. Allow them in your browser permissions.",
         enabled: "Push enabled for this login session.",
         disabled: "Push disabled.",
-        failed: "Unable to load notifications. Try again.",
-        open: "Open link"
+        failed: "Unable to load notifications. Try again."
       };
   const list = root.querySelector("[data-notification-list]");
   const count = root.querySelector("[data-notification-count]");
@@ -43,7 +51,13 @@
   const request = async (url, options) => (await App.request(url, options)).data;
   let nextCursor = null,
     loading = false,
-    subscribed = false;
+    subscribed = false,
+    unread = 0,
+    revision = 0;
+  const opening = new Set();
+  const relative = new Intl.RelativeTimeFormat(vi ? "vi" : document.documentElement.lang || "en", {
+    numeric: "always"
+  });
   const node = (tag, text, cls) => {
     const el = document.createElement(tag);
     el.textContent = text || "";
@@ -64,54 +78,142 @@
       return null;
     }
   }
+  function updateCount(value) {
+    unread = Math.max(0, value);
+    count.textContent = unread > 99 ? "99+" : String(unread);
+    count.hidden = !unread;
+    status.textContent = unread ? words.unreadCount(unread) : words.caughtUp;
+  }
+  function relativeTime(value) {
+    const elapsed = Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 1000));
+    if (!Number.isFinite(elapsed)) return "";
+    if (elapsed < 60) return words.justNow;
+    for (const [seconds, unit] of [
+      [31536000, "year"],
+      [2592000, "month"],
+      [86400, "day"],
+      [3600, "hour"],
+      [60, "minute"]
+    ])
+      if (elapsed >= seconds) return relative.format(-Math.floor(elapsed / seconds), unit);
+    return words.justNow;
+  }
+  function updateTimes() {
+    for (const time of list.querySelectorAll("time")) time.textContent = relativeTime(time.dateTime);
+  }
+  function paintRead(box, read) {
+    box.dataset.read = read ? "1" : "0";
+    box.classList.toggle("is-unread", !read);
+    const indicator = box.querySelector("[data-unread-indicator]");
+    indicator.hidden = read;
+  }
   function render(item) {
-    const box = node("article", "", "rounded p-3 mb-2 " + (item.read ? "bg-light" : "bg-light-primary"));
-    box.append(node("strong", item.title, "d-block text-break"));
-    const body = node("p", item.message, "my-2 text-break");
-    body.style.whiteSpace = "pre-wrap";
-    box.append(body);
-    box.append(node("small", new Date(item.createdAt).toLocaleString(vi ? "vi-VN" : "en-US"), "text-muted d-block"));
-    if (!item.read) {
-      const read = node("button", words.read, "btn btn-sm btn-light-primary mt-2");
-      read.type = "button";
-      read.addEventListener("click", async () => {
-        read.disabled = true;
-        try {
-          await request("/api/notifications/" + encodeURIComponent(item.id) + "/read", { method: "PATCH" });
-          await refresh();
-        } catch (error) {
-          App.actionNotice(read, error.message, true);
-          read.disabled = false;
-        }
-      });
-      box.append(read);
-    }
     const path = safePath(item.data?.url);
-    if (path) {
-      const link = node("a", words.open, "btn btn-sm btn-link ms-2 disable-smooth");
-      link.href = path;
-      box.append(link);
+    const box = node("button", "", "notification-item w-100 d-flex align-items-start gap-3 text-start");
+    box.type = "button";
+    box.dataset.notificationId = item.id;
+    box.dataset.hasLink = path ? "1" : "0";
+    const sender = item.sender || { type: "system", name: root.dataset.systemName, avatar: root.dataset.systemLogo };
+    const user = sender.type === "user";
+    const avatar = node("span", "", "symbol symbol-45px symbol-circle flex-shrink-0");
+    const fallback = node(
+      "span",
+      (sender.name || root.dataset.systemName || "?").charAt(0).toUpperCase(),
+      "symbol-label bg-light-primary text-primary fw-bold"
+    );
+    avatar.append(fallback);
+    const imagePath = safePath(sender.avatar);
+    if (imagePath) {
+      const image = node("img");
+      image.src = imagePath;
+      image.alt = "";
+      image.loading = "lazy";
+      image.className = user ? "object-fit-cover" : "object-fit-contain p-2 bg-body";
+      image.addEventListener(
+        "error",
+        () => {
+          image.remove();
+          fallback.hidden = false;
+        },
+        { once: true }
+      );
+      fallback.hidden = true;
+      avatar.append(image);
     }
+    const content = node("span", "", "flex-grow-1 min-w-0");
+    const top = node("span", "", "d-flex align-items-start justify-content-between gap-2 mb-1");
+    top.append(node("strong", item.title, "notification-title text-gray-900 fs-7 fw-semibold"));
+    const dot = node("span", "", "notification-unread-dot flex-shrink-0 mt-2");
+    dot.dataset.unreadIndicator = "1";
+    dot.setAttribute("role", "img");
+    dot.setAttribute("aria-label", words.unread);
+    top.append(dot);
+    const body = node("span", item.message, "notification-message d-block text-gray-700 fs-7 mb-2");
+    const meta = node("span", "", "d-flex flex-wrap align-items-center gap-2 text-muted fs-8");
+    meta.append(node("span", user ? sender.name : words.system + " · " + (sender.name || root.dataset.systemName)));
+    const time = node("time", relativeTime(item.createdAt));
+    const date = new Date(item.createdAt);
+    if (Number.isFinite(date.getTime())) {
+      time.dateTime = date.toISOString();
+      time.title = date.toLocaleString(vi ? "vi-VN" : "en-US");
+    }
+    meta.append(node("span", "·"), time);
+    content.append(top, body, meta);
+    box.append(avatar, content);
+    paintRead(box, item.read);
+    box.addEventListener("click", async () => {
+      if (opening.has(item.id)) return;
+      opening.add(item.id);
+      box.setAttribute("aria-busy", "true");
+      box.disabled = true;
+      try {
+        if (box.dataset.read !== "1") {
+          await request("/api/notifications/" + encodeURIComponent(item.id) + "/read", { method: "PATCH" });
+          revision++;
+          item.read = true;
+          for (const row of list.querySelectorAll("[data-notification-id]"))
+            if (row.dataset.notificationId === String(item.id)) paintRead(row, true);
+          updateCount(unread - 1);
+        }
+        if (path) location.assign(path);
+      } catch (error) {
+        App.toast(error.message || words.failed, true);
+      } finally {
+        opening.delete(item.id);
+        box.disabled = false;
+        box.removeAttribute("aria-busy");
+      }
+    });
     list.append(box);
   }
   async function refresh(append = false) {
     if (loading) return;
     loading = true;
+    const started = revision;
+    more.disabled = true;
     try {
       const result = await request(
         "/api/notifications/inbox?limit=20" + (append && nextCursor ? "&before=" + encodeURIComponent(nextCursor) : "")
       );
+      if (started !== revision) return;
       if (!append) list.replaceChildren();
       result.items.forEach(render);
-      if (!list.childElementCount) list.append(node("p", words.empty, "text-muted"));
-      count.textContent = result.unread > 99 ? "99+" : String(result.unread);
-      count.hidden = !result.unread;
+      if (!list.childElementCount) {
+        const empty = node("div", "", "text-center py-8 px-4");
+        empty.append(
+          node("span", "✓", "symbol-label fs-1 text-primary d-block mb-3"),
+          node("p", words.empty, "text-muted mb-0")
+        );
+        list.append(empty);
+      }
+      updateCount(result.unread);
       nextCursor = result.nextCursor;
       more.hidden = !nextCursor;
     } catch (error) {
       App.toast(error.message || words.failed, true);
     } finally {
       loading = false;
+      more.disabled = false;
     }
   }
   more.addEventListener("click", () => refresh(true));
@@ -121,6 +223,9 @@
     button.disabled = true;
     try {
       await request("/api/notifications/read-all", { method: "POST" });
+      revision++;
+      for (const row of list.querySelectorAll("[data-notification-id]")) paintRead(row, true);
+      updateCount(0);
       await refresh();
     } catch (error) {
       App.toast(error.message, true);
@@ -219,7 +324,10 @@
     if (!document.hidden) refresh();
   });
   setInterval(() => {
-    if (!document.hidden) refresh();
+    if (!document.hidden) {
+      updateTimes();
+      refresh();
+    }
   }, 60000);
   refresh();
   if (new URLSearchParams(location.search).get("notifications") === "1") {

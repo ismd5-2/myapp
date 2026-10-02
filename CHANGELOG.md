@@ -1,3 +1,10 @@
+## 2026-10-03 — Trung tâm thông báo
+
+- Thiết kế lại danh sách thông báo: avatar người gửi/logo website, dấu chấm chưa đọc, trạng thái hộp thư và bố cục gọn trên điện thoại, hỗ trợ nền sáng/tối.
+- Bấm toàn bộ thông báo để tự đánh dấu đã đọc rồi chuyển tới liên kết nội bộ; lỗi lưu trạng thái giữ người dùng tại hộp thư để thử lại. Thông báo không có liên kết chỉ đánh dấu đã đọc.
+- Hiển thị thời gian tương đối như “5 phút trước”, “1 giờ trước”; giữ thời gian đầy đủ trong tooltip và cập nhật mỗi phút.
+- Lưu người gửi phía server từ tài khoản quản trị đang đăng nhập, chỉ trả tên/avatar; thông báo tự động và thông báo cũ thiếu người gửi dùng logo hệ thống.
+
 ## 2026-10-03 — Key bản dịch mới và form lệnh Telegram
 
 - Admin → Ngôn ngữ: thêm key mới bằng form, nhập bản dịch cho từng ngôn ngữ; key độc lập như `system` cùng tồn tại với nhóm `system.*`.
