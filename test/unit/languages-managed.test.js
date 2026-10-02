@@ -13,6 +13,8 @@ test("managed language CRUD, fallbacks, current auth footer and default protecti
     globalThis.configs = { ...globalThis.configs, [key]: value };
   };
   try {
+    await languages.save({ code: "en", name: "English", messages: { login: "Log in" } });
+    assert.equal(i18n.translate("en", "password"), i18n.baseDictionary("en").password);
     await languages.save({ code: "fr", name: "Français", messages: { login: "Connexion" } }, true);
     assert.equal(i18n.normalize("fr-FR"), "fr");
     assert.equal(i18n.translate("fr", "login"), "Connexion");

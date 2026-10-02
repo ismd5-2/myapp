@@ -90,7 +90,10 @@ function interpolate(text, vars = {}) {
 function resolve(lang, key) {
   const normalized = normalize(lang);
   return (
-    getPath(dictionary(normalized), key) ?? getPath(dictionaries[DEFAULT], key) ?? getPath(dictionaries[FALLBACK], key)
+    getPath(dictionary(normalized), key) ??
+    getPath(dictionaries[normalized], key) ??
+    getPath(dictionaries[DEFAULT], key) ??
+    getPath(dictionaries[FALLBACK], key)
   );
 }
 
