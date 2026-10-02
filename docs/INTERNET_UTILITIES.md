@@ -45,10 +45,10 @@ Mỗi tiện ích là một addon độc lập để Admin có thể cài/bật/
 28. `email-tools` — Email Tools: cú pháp, MX, SPF, DMARC, MTA-STS; không gửi mail hoặc dò mailbox
 
 ## Phần 8
-29. `meta-checker` — Meta Tag / Open Graph Checker
-30. `robots-sitemap` — Robots.txt & Sitemap Checker
-31. `technology-detector` — Website Technology Detector
-32. `user-agent-parser` — User-Agent Parser
+29. `meta-checker` — Meta Tag / Open Graph Checker: title/description/canonical/favicon, Open Graph, Twitter Card, SEO/security headers và preview ảnh
+30. `robots-sitemap` — Robots.txt & Sitemap Checker: crawler groups, Allow/Disallow/Crawl-delay, sitemap khai báo, URL mẫu và sitemap index/urlset
+31. `technology-detector` — Website Technology Detector: CMS/framework/server/CDN/frontend/analytics theo dấu hiệu công khai, kèm evidence + confidence thay vì khẳng định tuyệt đối
+32. `user-agent-parser` — User-Agent Parser: browser/version, OS/version, mobile/tablet/desktop, engine, architecture; chạy hoàn toàn client-side
 
 ## Phần 9
 33. `subnet-calculator` — IP/Subnet Calculator
