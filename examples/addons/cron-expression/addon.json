@@ -3,7 +3,7 @@
   "id": "cron-expression",
   "name": "Cron Expression Tool",
   "version": "1.0.0",
-  "core": ">=1.3.0 <2.0.0",
+  "core": ">=1.12.0 <2.0.0",
   "description": "Kiểm tra Cron 5 trường, dùng mẫu nhanh và xem 10 lần chạy tiếp theo.",
   "entry": "server.js",
   "ui": "ui.js",
