@@ -1,0 +1,46 @@
+name: Verify composite production
+
+on:
+  push:
+    branches:
+      - verify/composite-production
+    paths:
+      - ".github/workflows/verify-composite-production.yml"
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify production addon registry
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          port: ${{ secrets.SERVER_PORT }}
+          script_stop: true
+          command_timeout: 3m
+          script: |
+            cd /www/wwwroot/quangit.pro
+            echo "=== composite migration logs ==="
+            docker compose logs --since=15m app 2>&1 | grep -E "addon\.(composite_migrated|composite_migration_failed|startup_failed)" || true
+            echo "=== installed addon registry ==="
+            docker compose exec -T app node - <<'NODE'
+            const mongoose = require("mongoose");
+            const Addon = require("./models/Addon");
+            (async () => {
+              await mongoose.connect(process.env.MONGO_URI);
+              const rows = await Addon.find().select("_id enabled manifest.version lastError").sort({ _id: 1 }).lean();
+              console.log(JSON.stringify(rows.map(row => ({
+                id: row._id,
+                enabled: row.enabled === true,
+                version: row.manifest?.version || "",
+                lastError: row.lastError || ""
+              }))));
+              await mongoose.disconnect();
+            })().catch(error => {
+              console.error(error.stack || error);
+              process.exit(1);
+            });
+            NODE
