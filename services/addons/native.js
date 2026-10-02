@@ -24,6 +24,9 @@ function context(doc, directory) {
     libraries: {
       get qrcode() {
         return require("qrcode");
+      },
+      get prettier() {
+        return require("prettier");
       }
     },
     modelName,

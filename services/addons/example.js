@@ -24,6 +24,10 @@ const EXAMPLES = new Set([
   "uuid-generator",
   "password-generator",
   "jwt-decoder",
+  "timestamp-converter",
+  "cron-expression",
+  "regex-tester",
+  "code-formatter",
   "food-order"
 ]);
 

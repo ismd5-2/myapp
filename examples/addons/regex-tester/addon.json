@@ -1,0 +1,20 @@
+{
+  "apiVersion": 1,
+  "id": "regex-tester",
+  "name": "Regex Tester",
+  "version": "1.0.0",
+  "core": ">=1.12.0 <2.0.0",
+  "description": "Kiểm tra regular expression, flags, captures, named groups và replace ngay trên trình duyệt.",
+  "entry": "server.js",
+  "ui": "ui.js",
+  "access": "user",
+  "permissions": [],
+  "settings": [],
+  "display": {
+    "assets": [
+      "assets/developer-tools.js"
+    ],
+    "publicAssets": [],
+    "styles": []
+  }
+}

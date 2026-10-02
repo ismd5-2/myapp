@@ -1,0 +1,30 @@
+{
+  "apiVersion": 1,
+  "id": "code-formatter",
+  "name": "HTML / CSS / JS Formatter & Minifier",
+  "version": "1.0.0",
+  "core": ">=1.12.0 <2.0.0",
+  "description": "Format HTML/CSS/JavaScript bằng Prettier và cung cấp chế độ minify có giới hạn an toàn.",
+  "entry": "server.js",
+  "ui": "ui.js",
+  "access": "user",
+  "permissions": [],
+  "settings": [],
+  "native": {
+    "entry": "host.js",
+    "routes": [
+      {
+        "prefix": "/api/addons/internet-tools/code-formatter",
+        "export": "api",
+        "public": false
+      }
+    ]
+  },
+  "display": {
+    "assets": [
+      "assets/developer-tools.js"
+    ],
+    "publicAssets": [],
+    "styles": []
+  }
+}
