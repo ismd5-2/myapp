@@ -29,9 +29,7 @@ module.exports = host => {
   api.get("/items", async (req, res) => res.apiSuccess(await service.list(req.user._id)));
 
   if (host.id !== "temporary-file-share") {
-    api.post("/items", async (req, res) =>
-      res.apiSuccess(await service.createText(req.user._id, req.body || {}), 201)
-    );
+    api.post("/items", async (req, res) => res.apiSuccess(await service.createText(req.user._id, req.body || {}), 201));
   }
 
   if (["share-clipboard", "temporary-file-share"].includes(host.id)) {
@@ -65,9 +63,7 @@ module.exports = host => {
     res.apiSuccess(await service.update(req.user._id, req.params.id, req.body || {}))
   );
 
-  api.delete("/items/:id", async (req, res) =>
-    res.apiSuccess(await service.remove(req.user._id, req.params.id))
-  );
+  api.delete("/items/:id", async (req, res) => res.apiSuccess(await service.remove(req.user._id, req.params.id)));
 
   if (host.id === "share-clipboard") {
     api.get("/items/:id/qr", async (req, res) => {
@@ -137,7 +133,10 @@ module.exports = host => {
     const item = await service.download(share);
     res.set("Content-Security-Policy", "sandbox; default-src 'none'");
     res.set("X-Content-Type-Options", "nosniff");
-    return res.attachment(item.filename || "download").type("application/octet-stream").send(Buffer.from(item.data));
+    return res
+      .attachment(item.filename || "download")
+      .type("application/octet-stream")
+      .send(Buffer.from(item.data));
   });
 
   return {
