@@ -421,11 +421,20 @@ async function migrateComposites() {
       composite.access = roleName(minimumRank);
       composite.enabled = shouldEnable;
       composite.lastError = "";
+      const customized = legacyDocs.filter(
+        doc => doc.presentation?.name || doc.presentation?.description || doc.presentation?.html
+      );
+      if (customized.length === 1 && !composite.presentation?.name) composite.presentation = customized[0].presentation;
       await composite.save();
       if (shouldEnable) await activate(composite);
 
       const backups = [];
       for (const legacy of legacyDocs) backups.push({ id: legacy._id, backup: await backup(legacy) });
+      if (backups.length) {
+        composite.lastBackup = backups.at(-1).backup;
+        composite.lastBackupArchive = backups.at(-1).backup.replace(/\.json$/, ".zip");
+        await composite.save();
+      }
 
       for (const preference of byUser.values()) {
         await UserAddon.findOneAndUpdate(
