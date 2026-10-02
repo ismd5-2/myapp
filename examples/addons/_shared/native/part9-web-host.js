@@ -15,8 +15,7 @@ module.exports = host => {
     api.post("/prepare", async (req, res) => {
       const response = await inspector.fetchText(req.body?.url, { maxBytes: 16384, redirects: 5 });
       const target = response.finalUrl;
-      const provider =
-        "https://image.thum.io/get/width/1280/crop/900/noanimate/" + target;
+      const provider = "https://image.thum.io/get/width/1280/crop/900/noanimate/" + target;
       return res.apiSuccess({
         requestedUrl: response.requestedUrl,
         finalUrl: target,
