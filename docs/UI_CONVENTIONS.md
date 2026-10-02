@@ -51,6 +51,6 @@ Thanh định dạng văn bản, phân trang, breadcrumb, tab điều hướng, 
 
 ## Ngôn ngữ
 
-- Admin → Ngôn ngữ: thêm mã hai chữ cái, tên hiển thị và sửa bản dịch JSON. Có thể sao chép từ ngôn ngữ hiện có rồi dịch từng khóa. Khóa thiếu dùng bản dịch gốc dự phòng.
+- Admin → Ngôn ngữ: nhập mã hai chữ cái, tên hiển thị và bản dịch bằng các ô nhập. Tìm kiếm nội dung/khóa, lọc ô chưa nhập, chọn văn bản tham khảo và phân trang 25 bản dịch. Nút Sao chép lấy các giá trị từ ngôn ngữ khác. Khóa chỉ đọc; ô trống dùng bản dịch gốc dự phòng. Client và server kiểm tra biến mẫu trước khi lưu; các trang lọc/phân trang vẫn giữ bản nháp trong bộ nhớ.
 - Không xóa ngôn ngữ mặc định hoặc ngôn ngữ cuối cùng; đổi mặc định tại Website trước khi xóa.
 - Bộ chọn nằm ở footer, kể cả footer tùy chỉnh và màn hình xác thực; lựa chọn dùng cookie `lang` chung.

@@ -5,6 +5,7 @@ const i18n = require("../services/i18n");
 const audit = require("../services/audit");
 const router = express.Router();
 router.use(middleware.auth, middleware.admin);
+router.get("/schema", (req, res) => res.apiSuccess(languages.schema()));
 router.get("/", (req, res) => res.apiSuccess(i18n.languages()));
 for (const method of ["post", "put"])
   router[method](method === "post" ? "/" : "/:code", async (req, res, next) => {
