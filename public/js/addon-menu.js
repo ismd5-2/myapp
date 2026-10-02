@@ -32,7 +32,7 @@
 
       const link = document.createElement("a");
       link.className = "menu-link px-5";
-      link.href = "/addons/" + encodeURIComponent(item.id);
+      link.href = item.href || "/addons/" + encodeURIComponent(item.id);
       link.textContent = item.name;
       wrapper.append(link);
       host.append(wrapper);
