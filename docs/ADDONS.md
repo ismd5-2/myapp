@@ -267,3 +267,9 @@ Cài **Bot Telegram** trong Thư viện tiện ích rồi bật addon. Bot dùng
 Webhook: `POST /share/telegram-bot/webhook`, xác thực header `X-Telegram-Bot-Api-Secret-Token`. Addon bị tắt/gỡ sẽ không xử lý webhook; có thể chọn Tắt webhook trước khi tắt/gỡ để Telegram ngừng gửi lại. Bot tích hợp core cũ vẫn giữ tương thích, nên chọn bot/token riêng hoặc chuyển webhook chủ động.
 
 Bot Telegram 1.0.1 dùng form lệnh, không cần nhập JSON. Nếu đã cài phiên bản cũ, chọn **Cập nhật** trong Thư viện Tiện ích để nhận giao diện mới. Lưu danh sách rỗng sẽ xóa tất cả lệnh; token để trống giữ token hiện tại.
+
+## Banking (core 1.12.2)
+
+Cài và bật **Banking — Techcombank, MB, Vietcombank** từ Thư viện Tiện ích. Admin nhập URL/khóa API connector và bật từng ngân hàng; người dùng chỉ thấy tài khoản, OTP, lịch sử và lệnh chuyển của chính mình. Giao diện dùng input, select, switch và button; không cần sửa JSON. Xem [hướng dẫn và hợp đồng connector](BANKING_ADDON.md).
+
+Core 1.12.2 cung cấp `host.services.secrets.encrypt/decrypt` cho module native, dùng `TOTP_ENCRYPTION_KEY` hiện có. Không trả bí mật đã giải mã cho frontend.

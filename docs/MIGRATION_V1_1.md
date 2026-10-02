@@ -17,3 +17,5 @@ The backend source of truth remains v1.0.0.
 
 ## Explicit exclusions
 Banking, legacy RSA/AES transport crypto, MySQL/Sequelize backend, legacy JWT/localStorage auth and demo-only Metronic navigation are not migrated.
+
+Banking scope update (2026-10-03): the repository owner authorized Banking as an optional addon through API/connectors for Techcombank, MB and Vietcombank. Core still excludes banking implementation and legacy transport crypto. See `BANKING_ADDON.md` for core 1.12.2 and addon 1.0.0.

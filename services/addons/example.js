@@ -9,6 +9,7 @@ const PUBLIC_EXAMPLES = new Set([
   "file-manager",
   "food-order",
   "telegram-bot",
+  "banking",
   "domain-network",
   "website-monitor",
   "developer-toolbox",

@@ -44,6 +44,7 @@ services:
       MONGO_URI: ${MONGO_URI:?MONGO_URI must be set in .env}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set in .env}
       TOTP_ENCRYPTION_KEY: ${TOTP_ENCRYPTION_KEY:?TOTP_ENCRYPTION_KEY must be set in .env}
+      BANKING_CONNECTOR_ORIGINS: ${BANKING_CONNECTOR_ORIGINS:-}
       APP_NAME: ${APP_NAME:?APP_NAME must be set in .env}
       APP_URL: ${APP_URL:?APP_URL must be set in .env}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}

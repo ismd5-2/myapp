@@ -26,7 +26,7 @@ Status legend: **DONE**, **PARTIAL**, **DEFERRED**, **EXCLUDED**.
 | Telegram | PARTIAL | Safe non-banking commands migrated; incomplete legacy business commands require product rules before migration |
 | TMProxy | DONE | Optional current/new/test proxy integration |
 | Analytics | DONE | Visit/visitor/session tracking + Admin API |
-| Banking modules/jobs/routes | EXCLUDED | Permanently outside migration scope |
+| Banking modules/jobs/routes | DONE (addon workflows) | User-authorized Banking 1.0.0 on core 1.12.2: isolated Techcombank/MB/Vietcombank connector workflows; no legacy private API or data import. Live bank connector verification remains. See BANKING_ADDON.md. |
 | Production deployment/rollback | DONE | aaPanel/Nginx/Docker runbook + persistent volume/rollback rules |
 | End-to-end release QA | PARTIAL | CI checks HTTP health/auth pages/guards and structural flows; full database and browser journeys remain |
 

@@ -15,7 +15,8 @@ Các yêu cầu dưới đây do chủ repository cung cấp. Áp dụng cho to�
 ## Chuyển đổi giao diện
 
 - Giữ phong cách Metronic cũ và backend hiện tại; tham khảo `docs/MIGRATION_V1_1.md`.
-- Loại trừ banking, cơ chế RSA/AES truyền tải cũ và JWT lưu trong `localStorage`.
+- Banking được phép dưới dạng tiện ích riêng trong `examples/addons/banking` theo yêu cầu mới của chủ repository ngày 2026-10-03: Techcombank, MB, Vietcombank qua API/connector. Không nạp banking vào core; chỉ nạp khi tiện ích được cài/bật.
+- Tiếp tục loại trừ cơ chế RSA/AES truyền tải cũ và JWT lưu trong `localStorage`.
 
 ## File, phân quyền và chỉnh giao diện
 
