@@ -182,19 +182,26 @@
         hour: cronField(parts[1], 0, 23),
         day: cronField(parts[2], 1, 31),
         month: cronField(parts[3], 1, 12),
-        weekday: cronField(parts[4], 0, 7)
+        weekday: cronField(parts[4], 0, 7),
+        dayWildcard: parts[2] === "*",
+        weekdayWildcard: parts[4] === "*"
       };
     }
 
     function cronMatches(schedule, date) {
       const weekday = date.getDay();
+      const dayMatch = schedule.day.has(date.getDate());
       const weekdayMatch = schedule.weekday.has(weekday) || (weekday === 0 && schedule.weekday.has(7));
+      const calendarMatch = schedule.dayWildcard
+        ? weekdayMatch
+        : schedule.weekdayWildcard
+          ? dayMatch
+          : dayMatch || weekdayMatch;
       return (
         schedule.minute.has(date.getMinutes()) &&
         schedule.hour.has(date.getHours()) &&
-        schedule.day.has(date.getDate()) &&
         schedule.month.has(date.getMonth() + 1) &&
-        weekdayMatch
+        calendarMatch
       );
     }
 
