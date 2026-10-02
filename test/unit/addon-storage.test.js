@@ -6,7 +6,7 @@ const path = require("node:path");
 const root = path.resolve(__dirname, "../..");
 const read = file => fs.readFileSync(path.join(root, file), "utf8");
 
-test("Docker image and Compose keep addon-data writable for the non-root app user", () => {
+test("Docker image and Compose keep runtime volumes writable for the non-root app user", () => {
   const dockerfile = read("Dockerfile");
   const compose = read("docker-compose.yml");
 
@@ -16,8 +16,23 @@ test("Docker image and Compose keep addon-data writable for the non-root app use
 
   assert.match(compose, /addon-permissions:/);
   assert.match(compose, /user: "0:0"/);
-  assert.match(compose, /chown -R node:node \/app\/addon-data/);
-  assert.match(compose, /addons_data:\/app\/addon-data/);
+  assert.match(compose, /chown -R node:node/);
+  for (const mount of [
+    "addons_data:/app/addon-data",
+    "backups_data:/app/backups",
+    "avatars_data:/app/public/uploads/avatars",
+    "site_uploads_data:/app/public/uploads/site",
+    "custom_code_data:/app/public/custom"
+  ])
+    assert.ok(compose.includes(mount), "missing runtime mount " + mount);
+  for (const target of [
+    "/app/addon-data",
+    "/app/backups",
+    "/app/public/uploads/avatars",
+    "/app/public/uploads/site",
+    "/app/public/custom"
+  ])
+    assert.ok(compose.includes(target), "missing permission target " + target);
   assert.match(compose, /addon-permissions:\s*\n\s*condition: service_completed_successfully/);
   assert.match(compose, /ADDON_ROOT: \/app\/addon-data/);
 });
