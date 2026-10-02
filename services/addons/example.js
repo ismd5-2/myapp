@@ -102,7 +102,7 @@ async function addComponent(files, id) {
     files.set(prefix + name, data);
     // Native view helpers are bound to the parent package root. Promote component
     // views so legacy public pages keep rendering without retaining a second addon.
-    if (name.startsWith("views/") && !files.has(name)) files.set(name, data);
+    if ((name.startsWith("views/") || name.startsWith("assets/")) && !files.has(name)) files.set(name, data);
   }
   await addBundle(files, id, prefix);
 }
