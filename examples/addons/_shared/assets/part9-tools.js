@@ -39,7 +39,9 @@
     }
 
     function ipv4Number(value) {
-      const parts = String(value || "").trim().split(".");
+      const parts = String(value || "")
+        .trim()
+        .split(".");
       if (parts.length !== 4) throw new Error(t("IPv4 không hợp lệ.", "Invalid IPv4 address."));
       let result = 0;
       for (const part of parts) {
