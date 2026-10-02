@@ -1,0 +1,30 @@
+{
+  "apiVersion": 1,
+  "id": "website-screenshot",
+  "name": "Website Screenshot",
+  "version": "1.0.0",
+  "core": ">=1.12.1 <2.0.0",
+  "description": "Xác thực website công khai và tạo ảnh preview desktop thông qua dịch vụ screenshot cố định.",
+  "entry": "server.js",
+  "ui": "ui.js",
+  "access": "user",
+  "permissions": [],
+  "settings": [],
+  "native": {
+    "entry": "host.js",
+    "routes": [
+      {
+        "prefix": "/api/addons/internet-tools/website-screenshot",
+        "export": "api",
+        "public": false
+      }
+    ]
+  },
+  "display": {
+    "assets": [
+      "assets/part9-tools.js"
+    ],
+    "publicAssets": [],
+    "styles": []
+  }
+}
