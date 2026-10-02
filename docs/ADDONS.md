@@ -165,6 +165,10 @@ Mỗi QR có trạng thái bật/tắt, thời gian bắt đầu, thời gian h�
 
 File được lưu trên volume `addon-data/qr-studio-files`: PDF tối đa 30 MiB, PPTX/audio tối đa 20 MiB, video tối đa 30 MiB, mỗi ảnh tối đa 5 MiB (tối đa 5 ảnh/QR), logo tối đa 1 MiB. Metadata nằm trong Mongo; gỡ addon mặc định giữ dữ liệu, còn gỡ kèm **xóa dữ liệu** sẽ xóa QR, analytics và file.
 
+### Thư viện host cho native addon
+
+Native addon không nên tìm `node_modules` bằng đường dẫn tuyệt đối. Các thư viện lõi được phép dùng chung nằm trong `host.libraries`; hiện có `qrcode` và `prettier`. Ví dụ Code Formatter dùng `host.libraries.prettier`, nên route/service vẫn nằm hoàn toàn trong ZIP của addon mà không phải import addon vào core.
+
 ## Frontend SDK
 
 Trang `/addons/:id` dùng shell Metronic. Host chứa `[data-addon-page="ID"]` và `[data-addon-mount]`; file `ui.js` được tải qua route kiểm tra quyền/bật-tắt. Dùng `App.request` để giữ auth/CSRF, `textContent` khi hiện dữ liệu và `btn btn-sm` cho nút. Khởi tạo idempotent và dọn listener/timer khi rời trang; mẫu không tạo timer toàn cục.
