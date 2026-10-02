@@ -1,0 +1,22 @@
+{
+  "members": [
+    {
+      "id": "image-tools",
+      "native": false
+    },
+    {
+      "id": "favicon-generator",
+      "native": false
+    },
+    {
+      "id": "qr-studio",
+      "mount": "/qr",
+      "public": [
+        {
+          "export": "publicPages",
+          "as": "publicQr"
+        }
+      ]
+    }
+  ]
+}
