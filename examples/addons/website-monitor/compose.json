@@ -1,0 +1,12 @@
+{
+  "members": [
+    {
+      "id": "uptime-monitor",
+      "mount": "/uptime"
+    },
+    {
+      "id": "dns-ssl-monitor",
+      "mount": "/dns-ssl"
+    }
+  ]
+}
