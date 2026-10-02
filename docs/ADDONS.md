@@ -260,8 +260,10 @@ Cài **Bot Telegram** trong Thư viện tiện ích rồi bật addon. Bot dùng
 
 1. Tạo bot qua `@BotFather`, lưu Bot Token và Chat ID trong trang addon. Ô token trống giữ giá trị hiện có.
 2. Người nhận mở bot và gửi `/start` trước khi thử gửi tin.
-3. Thêm lệnh bằng JSON với các trường `command` (không có `/`), `description`, `reply`; bấm Lưu rồi chọn **Đồng bộ lệnh**.
+3. Bấm **Thêm lệnh**, nhập lệnh (không có `/`), mô tả và nội dung trả lời; dùng **Xóa lệnh** để bỏ dòng; bấm Lưu rồi chọn **Đồng bộ lệnh**.
 4. Cấu hình `APP_URL` là URL HTTPS của website. Chọn **Bật webhook** để bot tự trả lời các lệnh đã lưu. Chỉ một webhook có thể hoạt động trên một bot; đăng ký addon sẽ thay webhook hiện có của bot đó.
 5. Menu thao tác có kiểm tra bot, trạng thái webhook, tắt webhook và tin nhắn gần đây. Tin nhận giữ 7 ngày. Không tự gửi tin hoặc đăng ký webhook khi cài addon.
 
 Webhook: `POST /share/telegram-bot/webhook`, xác thực header `X-Telegram-Bot-Api-Secret-Token`. Addon bị tắt/gỡ sẽ không xử lý webhook; có thể chọn Tắt webhook trước khi tắt/gỡ để Telegram ngừng gửi lại. Bot tích hợp core cũ vẫn giữ tương thích, nên chọn bot/token riêng hoặc chuyển webhook chủ động.
+
+Bot Telegram 1.0.1 dùng form lệnh, không cần nhập JSON. Nếu đã cài phiên bản cũ, chọn **Cập nhật** trong Thư viện Tiện ích để nhận giao diện mới. Lưu danh sách rỗng sẽ xóa tất cả lệnh; token để trống giữ token hiện tại.

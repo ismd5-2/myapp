@@ -9,7 +9,7 @@ window.renderLanguageEditor = async (panel, vi) => {
     return element;
   };
   const request = async (path = "", options = {}) => (await App.request("/api/admin/languages" + path, options)).data;
-  const schema = await request("/schema");
+  let schema = await request("/schema");
   const root = node("section");
   root.dataset.languageEditor = "1";
   panel.replaceChildren(root);
@@ -209,6 +209,8 @@ window.renderLanguageEditor = async (panel, vi) => {
       tr("Trang", "Page") + " " + (page + 1) + "/" + Math.max(1, Math.ceil(matching.length / pageSize));
   }
   function open(item) {
+    form.hidden = false;
+    keyForm.hidden = true;
     selected = item?.code || null;
     values = { ...item?.values };
     dirty = false;
@@ -300,6 +302,112 @@ window.renderLanguageEditor = async (panel, vi) => {
       "btn btn-sm btn-primary"
     )
   );
+  const keyForm = node("form", "", "border rounded p-4 p-md-6 mb-6");
+  keyForm.hidden = true;
+  keyForm.dataset.languageKeyForm = "1";
+  const key = node("input", "", "form-control");
+  key.required = true;
+  key.maxLength = 160;
+  key.pattern = "[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)*";
+  key.placeholder = "system";
+  key.dataset.newTranslationKey = "1";
+  const keyFields = node("div", "", "row g-4 mb-5");
+  const keySave = node("button", tr("Lưu key và bản dịch", "Save key and translations"), "btn btn-sm btn-primary");
+  keySave.type = "submit";
+  keyForm.append(node("h3", tr("Thêm key bản dịch", "Add translation key"), "fs-3 mb-5"));
+  field(tr("Key mới", "New key"), key, keyForm, "d-block mb-4");
+  keyForm.append(
+    node(
+      "p",
+      tr(
+        "Nhập bản dịch cho từng ngôn ngữ. Key phải duy nhất; nhập ít nhất một bản dịch và giữ cùng các biến {{...}}.",
+        "Enter translations for each language. Use a unique key, at least one translation and matching {{...}} variables."
+      ),
+      "text-muted fs-7"
+    ),
+    keyFields,
+    keySave
+  );
+  keyForm.append(
+    button(
+      tr("Hủy", "Cancel"),
+      async () => {
+        if (saving || !(await canDiscard())) return;
+        keyForm.hidden = true;
+        form.hidden = false;
+        open(selected ? items.find(item => item.code === selected) : null);
+      },
+      "btn btn-sm btn-light ms-3"
+    )
+  );
+  root.insertBefore(keyForm, form);
+  toolbar.append(
+    button(
+      tr("Thêm key bản dịch", "Add translation key"),
+      async () => {
+        if (saving || !(await canDiscard())) return;
+        open(selected ? items.find(item => item.code === selected) : null);
+        form.hidden = true;
+        keyForm.hidden = false;
+        key.value = "";
+        keyFields.replaceChildren();
+        for (const item of items) {
+          const input = node("textarea", "", "form-control");
+          input.rows = 2;
+          input.maxLength = 10000;
+          input.dataset.newKeyLanguage = item.code;
+          input.placeholder = item.code === "vi" ? "Việt Nam" : item.code === "en" ? "Vietnam" : "";
+          field(item.name + " (" + item.code + ")", input, keyFields);
+        }
+        key.focus();
+      },
+      "btn btn-sm btn-light-primary"
+    )
+  );
+  keyForm.addEventListener("input", () => {
+    dirty = true;
+  });
+  keyForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (saving || !keyForm.reportValidity()) return;
+    saving = true;
+    const controls = [...keyForm.querySelectorAll("input, textarea, button")];
+    controls.forEach(input => {
+      input.disabled = true;
+    });
+    try {
+      await request("/keys", {
+        method: "POST",
+        body: {
+          key: key.value,
+          translations: [...keyFields.querySelectorAll("textarea")].map(input => ({
+            code: input.dataset.newKeyLanguage,
+            value: input.value
+          }))
+        }
+      });
+      const fresh = await request("/schema");
+      if (!root.isConnected) return;
+      schema = fresh;
+      items = fresh.languages;
+      keyForm.hidden = true;
+      form.hidden = false;
+      drawList();
+      const added = key.value.trim();
+      open(items.find(item => item.code === selected) || items[0]);
+      search.value = added;
+      draw();
+      App.toast(tr("Đã thêm key và bản dịch.", "Key and translations added."));
+    } catch (error) {
+      App.toast(error.message, true);
+    } finally {
+      saving = false;
+      controls.forEach(input => {
+        input.disabled = false;
+      });
+      draw();
+    }
+  });
   code.addEventListener("input", () => {
     code.value = code.value.toLowerCase();
     dirty = true;
@@ -350,7 +458,7 @@ window.renderLanguageEditor = async (panel, vi) => {
       });
       const fresh = await request("/schema");
       items = fresh.languages;
-      schema.defaultLanguage = fresh.defaultLanguage;
+      schema = fresh;
       if (!root.isConnected) return;
       drawList();
       open(items.find(value => value.code === item.code));

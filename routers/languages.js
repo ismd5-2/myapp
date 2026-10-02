@@ -6,6 +6,15 @@ const audit = require("../services/audit");
 const router = express.Router();
 router.use(middleware.auth, middleware.admin);
 router.get("/schema", (req, res) => res.apiSuccess(languages.schema()));
+router.post("/keys", async (req, res, next) => {
+  try {
+    const item = await languages.addKey(req.body);
+    await audit.record(req, { action: "language.key.add", resource: "language", target: item.key });
+    res.apiSuccess(item, 201);
+  } catch (error) {
+    next(error);
+  }
+});
 router.get("/", (req, res) => res.apiSuccess(i18n.languages()));
 for (const method of ["post", "put"])
   router[method](method === "post" ? "/" : "/:code", async (req, res, next) => {

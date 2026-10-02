@@ -55,7 +55,7 @@ function languages() {
     if (!/^language_[a-z]{2}$/.test(key) || !value || typeof value !== "object") continue;
     const code = key.slice(9);
     if (value.deleted) records.delete(code);
-    else records.set(code, { code, name: value.name, messages: value.messages });
+    else records.set(code, { code, name: value.name, messages: value.messages, customMessages: value.customMessages });
   }
   return [...records.values()];
 }
@@ -70,8 +70,20 @@ function dictionary(lang) {
   return languages().find(item => item.code === lang)?.messages || dictionaries[lang];
 }
 
+function customKeys() {
+  const rows = globalThis.configs?.language_keys;
+  return Array.isArray(rows) ? rows : [];
+}
+
 function bundle(lang) {
-  return { ...Object.fromEntries([...flattenKeys(dictionaries[DEFAULT])].map(key => [key, resolve(lang, key)])) };
+  return {
+    ...Object.fromEntries(
+      [...flattenKeys(dictionaries[DEFAULT]), ...customKeys().map(item => item.key)].map(key => [
+        key,
+        resolve(lang, key)
+      ])
+    )
+  };
 }
 
 function getPath(object, key) {
@@ -89,6 +101,17 @@ function interpolate(text, vars = {}) {
 
 function resolve(lang, key) {
   const normalized = normalize(lang);
+  const custom = customKeys().find(item => item.key === key);
+  if (custom) {
+    const language = languages().find(item => item.code === normalized);
+    return (
+      language?.customMessages?.[key] ??
+      custom.values[normalized] ??
+      custom.values[DEFAULT] ??
+      custom.values[FALLBACK] ??
+      Object.values(custom.values)[0]
+    );
+  }
   return (
     getPath(dictionary(normalized), key) ??
     getPath(dictionaries[normalized], key) ??
@@ -143,5 +166,6 @@ module.exports = {
   dictionary,
   bundle,
   flattenKeys,
+  customKeys,
   baseDictionary: lang => dictionaries[lang]
 };
