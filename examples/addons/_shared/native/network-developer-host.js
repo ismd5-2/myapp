@@ -13,15 +13,11 @@ module.exports = host => {
 
   if (host.id === "webhook-tester") {
     api.get("/boxes", async (req, res) => res.apiSuccess(await service.listBoxes(req.user._id)));
-    api.post("/boxes", async (req, res) =>
-      res.apiSuccess(await service.createBox(req.user._id, req.body || {}), 201)
-    );
+    api.post("/boxes", async (req, res) => res.apiSuccess(await service.createBox(req.user._id, req.body || {}), 201));
     api.patch("/boxes/:id", async (req, res) =>
       res.apiSuccess(await service.updateBox(req.user._id, req.params.id, req.body || {}))
     );
-    api.delete("/boxes/:id", async (req, res) =>
-      res.apiSuccess(await service.removeBox(req.user._id, req.params.id))
-    );
+    api.delete("/boxes/:id", async (req, res) => res.apiSuccess(await service.removeBox(req.user._id, req.params.id)));
     api.post("/boxes/:id/clear", async (req, res) =>
       res.apiSuccess(await service.clearEvents(req.user._id, req.params.id))
     );
