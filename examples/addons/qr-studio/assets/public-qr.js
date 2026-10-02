@@ -290,6 +290,64 @@
           setTimeout(() => URL.revokeObjectURL(url), 1000);
         });
         body.append(button);
+      } else if (type === "event") {
+        const fields = [
+          [tr("Sự kiện", "Event"), value.title],
+          [tr("Địa điểm", "Location"), value.location],
+          [tr("Bắt đầu", "Starts"), value.startsAt ? new Date(value.startsAt).toLocaleString() : ""],
+          [tr("Kết thúc", "Ends"), value.endsAt ? new Date(value.endsAt).toLocaleString() : ""]
+        ];
+        const grid = node("div", "", "row g-3 mb-5");
+        for (const [label, text] of fields) {
+          if (!text) continue;
+          const col = node("div", "", "col-12 col-md-6");
+          col.append(node("div", label, "text-muted fs-7"), node("div", text, "fw-semibold text-break"));
+          grid.append(col);
+        }
+        body.append(grid);
+        if (value.description) body.append(node("p", value.description, "text-gray-800 mb-5"));
+        const actions = node("div", "", "d-flex flex-wrap gap-2");
+        const calendar = node("button", tr("Thêm vào lịch", "Add to calendar"), "btn btn-sm btn-primary");
+        calendar.type = "button";
+        calendar.addEventListener("click", () => {
+          const escapeIcs = text =>
+            String(text || "")
+              .replace(/\\/g, "\\\\")
+              .replace(/\n/g, "\\n")
+              .replace(/,/g, "\\,")
+              .replace(/;/g, "\\;");
+          const stamp = input =>
+            new Date(input)
+              .toISOString()
+              .replace(/[-:]/g, "")
+              .replace(/\.\d{3}Z$/, "Z");
+          const lines = [
+            "BEGIN:VCALENDAR",
+            "VERSION:2.0",
+            "PRODID:-//QR Studio//Event//EN",
+            "BEGIN:VEVENT",
+            "UID:" + (data.publicId || "event") + "@qr",
+            "DTSTAMP:" + stamp(new Date()),
+            "DTSTART:" + stamp(value.startsAt),
+            value.endsAt ? "DTEND:" + stamp(value.endsAt) : "",
+            "SUMMARY:" + escapeIcs(value.title),
+            value.location ? "LOCATION:" + escapeIcs(value.location) : "",
+            value.description ? "DESCRIPTION:" + escapeIcs(value.description) : "",
+            value.url ? "URL:" + value.url : "",
+            "END:VEVENT",
+            "END:VCALENDAR"
+          ].filter(Boolean);
+          const blob = new Blob([lines.join("\r\n")], { type: "text/calendar;charset=utf-8" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = (value.title || "event").replace(/[^a-z0-9_-]+/gi, "-") + ".ics";
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        });
+        actions.append(calendar);
+        if (value.url) actions.append(action(tr("Mở website", "Open website"), value.url, "light-primary"));
+        body.append(actions);
       } else {
         body.append(node("p", tr("Nội dung QR không được hỗ trợ.", "Unsupported QR content."), "text-muted"));
       }

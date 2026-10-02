@@ -30,6 +30,7 @@
     email: ["Email", "Email", "✉️"],
     sms: ["SMS", "SMS", "💬"],
     vcard: ["Danh thiếp vCard", "vCard", "👤"],
+    event: ["Sự kiện / Lịch", "Event / Calendar", "📅"],
     video: ["Video", "Video", "🎬"]
   };
   const URL_TYPES = new Set([
@@ -127,6 +128,8 @@
       '<ul class="nav nav-pills nav-pills-custom gap-2" data-tabs>' +
       '<li class="nav-item"><button class="nav-link active btn btn-sm" data-tab="create">' +
       tr("Tạo QR", "Create") +
+      '</button></li><li class="nav-item"><button class="nav-link btn btn-sm" data-tab="batch">' +
+      tr("Hàng loạt", "Batch") +
       '</button></li><li class="nav-item"><button class="nav-link btn btn-sm" data-tab="manage">' +
       tr("Quản lý", "Manage") +
       '</button></li><li class="nav-item"><button class="nav-link btn btn-sm" data-tab="analytics">' +
@@ -135,8 +138,9 @@
       tr("Quét QR", "Scanner") +
       "</button></li></ul></div>" +
       '<div class="alert d-none" data-notice role="status"></div>' +
-      '<div data-panel="create"></div><div class="d-none" data-panel="manage"></div>' +
-      '<div class="d-none" data-panel="analytics"></div><div class="d-none" data-panel="scan"></div>';
+      '<div data-panel="create"></div><div class="d-none" data-panel="batch"></div>' +
+      '<div class="d-none" data-panel="manage"></div><div class="d-none" data-panel="analytics"></div>' +
+      '<div class="d-none" data-panel="scan"></div>';
 
     const notice = host.querySelector("[data-notice]");
     const panels = Object.fromEntries(
@@ -400,6 +404,25 @@
         addInput("Website", "website", "url", current.website, "col-md-6");
         addInput(tr("Địa chỉ", "Address"), "address", "text", current.address, "col-md-6");
         addTextarea(tr("Ghi chú", "Note"), "note", current.note, 4);
+      } else if (selectedType === "event") {
+        addInput(tr("Tên sự kiện", "Event title"), "title", "text", current.title, "col-md-6");
+        addInput(tr("Địa điểm", "Location"), "location", "text", current.location, "col-md-6");
+        addInput(
+          tr("Bắt đầu", "Starts at"),
+          "startsAt",
+          "datetime-local",
+          current.startsAt ? String(current.startsAt).slice(0, 16) : "",
+          "col-md-6"
+        );
+        addInput(
+          tr("Kết thúc", "Ends at"),
+          "endsAt",
+          "datetime-local",
+          current.endsAt ? String(current.endsAt).slice(0, 16) : "",
+          "col-md-6"
+        );
+        addInput(tr("Website sự kiện", "Event website"), "url", "url", current.url);
+        addTextarea(tr("Mô tả", "Description"), "description", current.description, 5);
       }
 
       hostElement.append(wrapper);
@@ -446,6 +469,15 @@
           website: field("website")?.value || "",
           address: field("address")?.value || "",
           note: field("note")?.value || ""
+        };
+      if (selectedType === "event")
+        return {
+          title: field("title")?.value || "",
+          location: field("location")?.value || "",
+          startsAt: field("startsAt")?.value || "",
+          endsAt: field("endsAt")?.value || "",
+          url: field("url")?.value || "",
+          description: field("description")?.value || ""
         };
       return {};
     }
@@ -727,6 +759,72 @@
       );
       updateDownloadState();
       refreshPreview();
+    }
+
+    function buildBatchPanel() {
+      const panel = panels.batch;
+      panel.innerHTML =
+        '<div class="card border"><div class="card-header"><div class="card-title flex-column align-items-start gap-1"><h3 class="mb-0">' +
+        tr("Tạo QR hàng loạt", "Batch QR creation") +
+        '</h3><span class="text-muted fs-7">' +
+        tr("Tạo tối đa 25 QR Link hoặc Text trong một lần.", "Create up to 25 Link or Text QR codes at once.") +
+        '</span></div></div><div class="card-body"><form data-batch-form><div class="row g-4">' +
+        '<div class="col-md-3"><label class="form-label fw-semibold">' +
+        tr("Loại", "Type") +
+        '</label><select class="form-select form-select-sm" data-batch-type><option value="link">' +
+        tr("Liên kết", "Link") +
+        '</option><option value="text">' +
+        tr("Văn bản", "Text") +
+        '</option></select></div><div class="col-md-3"><label class="form-label fw-semibold">' +
+        tr("Tiền tố tên", "Name prefix") +
+        '</label><input class="form-control form-control-sm" maxlength="120" placeholder="Campaign" data-batch-title></div>' +
+        '<div class="col-md-3"><label class="form-label fw-semibold">' +
+        tr("Thư mục", "Folder") +
+        '</label><input class="form-control form-control-sm" maxlength="120" data-batch-folder></div>' +
+        '<div class="col-md-3"><label class="form-label fw-semibold">Custom URL prefix</label>' +
+        '<input class="form-control form-control-sm" maxlength="64" placeholder="campaign" data-batch-slug></div>' +
+        '<div class="col-12"><label class="form-label fw-semibold">' +
+        tr("Mỗi dòng tạo một QR", "One QR per line") +
+        '</label><textarea class="form-control font-monospace" rows="12" data-batch-lines placeholder="https://example.com/a\nhttps://example.com/b"></textarea>' +
+        '<div class="form-text">' +
+        tr("Tối đa 25 dòng. Custom URL sẽ tự thêm -1, -2...", "Up to 25 lines. Custom URLs append -1, -2...") +
+        '</div></div></div><div class="d-flex justify-content-end mt-5" data-batch-actions>' +
+        '<button class="btn btn-sm btn-primary" type="submit">' +
+        tr("Tạo hàng loạt", "Create batch") +
+        "</button></div></form></div></div>";
+
+      const form = panel.querySelector("[data-batch-form]");
+      const actions = panel.querySelector("[data-batch-actions]");
+      form.addEventListener("submit", async event => {
+        event.preventDefault();
+        App.clearActionNotice(actions);
+        const submit = form.querySelector('button[type="submit"]');
+        submit.disabled = true;
+        try {
+          const lines = panel
+            .querySelector("[data-batch-lines]")
+            .value.split(/\r?\n/)
+            .map(value => value.trim())
+            .filter(Boolean);
+          const result = await api("/items/batch", {
+            method: "POST",
+            body: {
+              type: panel.querySelector("[data-batch-type]").value,
+              lines,
+              titlePrefix: panel.querySelector("[data-batch-title]").value.trim(),
+              folder: panel.querySelector("[data-batch-folder]").value.trim(),
+              slugPrefix: panel.querySelector("[data-batch-slug]").value.trim()
+            }
+          });
+          show(tr("Đã tạo ", "Created ") + result.count + tr(" mã QR.", " QR codes."), false, actions);
+          panel.querySelector("[data-batch-lines]").value = "";
+          refreshList();
+        } catch (error) {
+          show(error.message || tr("Không thể tạo QR hàng loạt.", "Unable to create QR batch."), true, actions);
+        } finally {
+          submit.disabled = false;
+        }
+      });
     }
 
     async function editItem(item) {
@@ -1174,6 +1272,7 @@
     }
 
     buildCreatePanel();
+    buildBatchPanel();
     scannerPanel();
     api("/preview", { method: "POST", body: { value: location.origin + "/share/qr/preview" } })
       .then(result => {

@@ -39,10 +39,10 @@ Mỗi tiện ích là một addon độc lập để Admin có thể cài/bật/
 24. `favicon-generator` — Favicon Generator
 
 ## Phần 7
-25. `qr-studio` — mở rộng QR Studio hiện có
-26. `webhook-tester` — Webhook Tester
-27. `request-builder` — Request Builder / Mini Postman
-28. `email-tools` — Email Tools
+25. `qr-studio` — QR Studio 1.4: Event/Calendar QR + tạo hàng loạt tối đa 25 Link/Text QR
+26. `webhook-tester` — Webhook Tester: endpoint tạm `/share/webhook/<slug>`, custom URL, 1/7/30 ngày, tối đa 100 event
+27. `request-builder` — Request Builder / Mini Postman: HTTP methods, headers/body, redirect, timing, SSRF protection
+28. `email-tools` — Email Tools: cú pháp, MX, SPF, DMARC, MTA-STS; không gửi mail hoặc dò mailbox
 
 ## Phần 8
 29. `meta-checker` — Meta Tag / Open Graph Checker

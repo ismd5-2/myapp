@@ -40,6 +40,7 @@ module.exports = host => {
     "email",
     "sms",
     "vcard",
+    "event",
     "video"
   ];
 
@@ -245,6 +246,19 @@ module.exports = host => {
         address: optionalText(input.address, 500),
         note: optionalText(input.note, 1500)
       };
+    if (type === "event") {
+      const startsAt = dateValue(input.startsAt);
+      const endsAt = dateValue(input.endsAt);
+      if (!startsAt || (endsAt && endsAt <= startsAt)) fail();
+      return {
+        title: cleanText(input.title, 200, { required: true }),
+        location: optionalText(input.location, 500),
+        startsAt,
+        endsAt,
+        description: optionalText(input.description, 3000),
+        url: safeUrl(input.url, { required: false })
+      };
+    }
 
     fail();
   }
@@ -355,6 +369,39 @@ module.exports = host => {
     await attachFiles(owner, item, ids);
     await item.save();
     return item.toObject();
+  }
+
+  async function batchCreate(owner, input = {}) {
+    const type = ["link", "text"].includes(input.type) ? input.type : fail();
+    const lines = Array.isArray(input.lines)
+      ? input.lines.map(value => cleanText(value, type === "link" ? 3000 : 10000)).filter(Boolean)
+      : [];
+    if (!lines.length || lines.length > 25) fail();
+
+    const folder = optionalText(input.folder, 120);
+    const titlePrefix = optionalText(input.titlePrefix, 120) || (type === "link" ? "Link" : "Text");
+    const slugPrefix = normalizeSlug(input.slugPrefix);
+    const created = [];
+
+    try {
+      for (let index = 0; index < lines.length; index++) {
+        const value = lines[index];
+        const item = await create(owner, {
+          title: `${titlePrefix} ${index + 1}`,
+          folder,
+          customSlug: slugPrefix ? `${slugPrefix}-${index + 1}` : "",
+          type,
+          content: type === "link" ? { url: value } : { text: value },
+          design: input.design || {},
+          active: input.active !== false
+        });
+        created.push(item);
+      }
+      return { count: created.length, items: created };
+    } catch (error) {
+      for (const item of created.reverse()) await remove(owner, item._id).catch(() => {});
+      throw error;
+    }
   }
 
   async function update(owner, id, input = {}) {
@@ -784,6 +831,7 @@ module.exports = host => {
     FILE_RULES,
     root,
     create,
+    batchCreate,
     update,
     list,
     get,

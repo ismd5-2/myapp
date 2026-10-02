@@ -1,0 +1,5 @@
+{
+  "host.js": "../_shared/native/network-developer-host.js",
+  "services/network-developer.js": "../_shared/services/network-developer.js",
+  "assets/network-developer-tools.js": "../_shared/assets/network-developer-tools.js"
+}
