@@ -56,6 +56,7 @@ services:
       CSP_EXTRA_IMG_SRC: ${CSP_EXTRA_IMG_SRC:-}
       RATE_LIMIT_STORE: ${RATE_LIMIT_STORE:-memory}
       JSON_BODY_LIMIT: ${JSON_BODY_LIMIT:-4mb}
+      FOOD_MENU_BODY_LIMIT: ${FOOD_MENU_BODY_LIMIT:-16mb}
       FORM_BODY_LIMIT: ${FORM_BODY_LIMIT:-256kb}
     depends_on:
       addon-permissions:

@@ -18,8 +18,7 @@ const maintenance = require("./maintenance");
  * (trước express.static) nên KHÔNG lặp lại ở đây.
  */
 function setup(app) {
-  app.use(i18n);
-  app.use(response);
+  // Cookie/i18n/response are installed before body parsing in app.js.
   app.use(csrf);
   app.use(optionalAuth);
   app.use(maintenance);

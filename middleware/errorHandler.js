@@ -15,6 +15,7 @@ function isAjaxPage(req) {
 }
 
 module.exports = async (error, req, res, next) => {
+  if (res.headersSent) return next(error);
   const log = req.log || logger;
   let statusCode = error.statusCode || error.status || 500;
   if (!Number.isInteger(statusCode) || statusCode < 400 || statusCode > 599) statusCode = 500;
@@ -24,6 +25,10 @@ module.exports = async (error, req, res, next) => {
   if (error.type === "entity.too.large" || error.name === "PayloadTooLargeError") {
     statusCode = 413;
     key = "errors.payload_too_large";
+  }
+  if (error.type === "entity.parse.failed") {
+    statusCode = 400;
+    key = "errors.validation";
   }
   if (!key && error.name === "ValidationError") key = "errors.validation";
   if (!key && error.name === "CastError") key = "errors.invalid_id";
