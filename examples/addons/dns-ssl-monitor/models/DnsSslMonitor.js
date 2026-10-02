@@ -23,6 +23,7 @@ module.exports = host => {
       status: { type: String, enum: ["unknown", "ok", "error"], default: "unknown" },
       lastMessage: { type: String, default: "", maxlength: 1000 },
       signature: { type: String, default: "", maxlength: 128 },
+      lastExpiryAlertDays: { type: Number, default: null },
       dns: {
         a: { type: [String], default: [] },
         aaaa: { type: [String], default: [] },
