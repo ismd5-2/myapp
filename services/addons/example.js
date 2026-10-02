@@ -35,6 +35,10 @@ const EXAMPLES = new Set([
   "webhook-tester",
   "request-builder",
   "email-tools",
+  "meta-checker",
+  "robots-sitemap",
+  "technology-detector",
+  "user-agent-parser",
   "food-order"
 ]);
 

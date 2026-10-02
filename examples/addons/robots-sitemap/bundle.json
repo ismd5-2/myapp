@@ -1,0 +1,5 @@
+{
+  "host.js": "../_shared/native/web-inspector-host.js",
+  "services/web-inspector.js": "../_shared/services/web-inspector.js",
+  "assets/web-inspector-tools.js": "../_shared/assets/web-inspector-tools.js"
+}
