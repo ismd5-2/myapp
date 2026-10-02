@@ -82,7 +82,7 @@ module.exports = host => {
   async function owned(owner, id) {
     validation.objectId(id);
     const item = await DnsSslMonitor.findOne({ _id: id, owner });
-    if (!item) throw new AppError(404, "errors.page_not_found");
+    if (!item) throw new AppError(404, "addons.not_found");
     return item;
   }
 
@@ -240,7 +240,7 @@ module.exports = host => {
   async function runNow(owner, id) {
     const item = await owned(owner, id);
     const result = await execute(item._id, { manual: true });
-    if (!result) throw new AppError(409, "errors.request_in_progress");
+    if (!result) throw new AppError(409, "addons.busy");
     return result;
   }
 
