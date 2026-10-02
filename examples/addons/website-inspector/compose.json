@@ -1,0 +1,24 @@
+{
+  "members": [
+    {
+      "id": "meta-checker",
+      "mount": "/meta-checker"
+    },
+    {
+      "id": "robots-sitemap",
+      "mount": "/robots-sitemap"
+    },
+    {
+      "id": "technology-detector",
+      "mount": "/technology-detector"
+    },
+    {
+      "id": "website-screenshot",
+      "mount": "/website-screenshot"
+    },
+    {
+      "id": "source-viewer",
+      "mount": "/source-viewer"
+    }
+  ]
+}
