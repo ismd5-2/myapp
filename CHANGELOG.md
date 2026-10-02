@@ -1,3 +1,11 @@
+## Thư viện Tiện ích & nhóm công cụ — 2026-10-02
+
+- Đổi “Tiện ích mẫu” thành “Thư viện Tiện ích”, bổ sung tìm kiếm, giao diện danh sách ngang và switch bật/tắt ngay sau khi cài.
+- Hợp nhất 40 công cụ Internet thành 8 nhóm hiển thị cho người dùng; vẫn giữ 40 package thành phần bên dưới để không mất dữ liệu, cấu hình và khả năng cập nhật độc lập.
+- Domain, DNS & Network có kiểm tra tổng hợp một lần: WHOIS/DNS, SSL/TLS, IP Lookup, HTTP, redirect, TCP và port.
+- Website Inspector có kiểm tra tổng hợp Meta/Open Graph, robots/sitemap, công nghệ và screenshot từ một URL.
+- Trang /addons có switch Hiện/Ẩn tại menu nhanh; menu nhanh và trang Quản lý tiện ích hiểu đường dẫn của nhóm.
+
 ## Internet utilities Part 9 — 2026-10-02
 
 - Thêm 4 addon độc lập: IP/Subnet Calculator, DNS/SSL Monitor, Website Screenshot và Website Source Viewer.
