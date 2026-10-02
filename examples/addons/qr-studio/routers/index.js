@@ -32,6 +32,9 @@ module.exports = host => {
     return res.apiSuccess({ matrix: qr.matrix(value) });
   });
   api.get("/items", async (req, res) => res.apiSuccess(await qr.list(req.user._id, req.query)));
+  api.post("/items/batch", async (req, res) =>
+    res.apiSuccess(await qr.batchCreate(req.user._id, req.body || {}), 201)
+  );
   api.post("/items", async (req, res) => res.apiSuccess(await qr.create(req.user._id, req.body || {}), 201));
   api.put("/items/:id", async (req, res) =>
     res.apiSuccess(await qr.update(req.user._id, req.params.id, req.body || {}))
