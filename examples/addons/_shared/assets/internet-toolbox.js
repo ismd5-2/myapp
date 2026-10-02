@@ -31,23 +31,9 @@
       "user-agent-parser",
       "source-viewer"
     ],
-    Content: [
-      "markdown-editor",
-      "text-tools",
-      "image-tools",
-      "favicon-generator",
-      "qr-studio",
-      "website-screenshot"
-    ],
+    Content: ["markdown-editor", "text-tools", "image-tools", "favicon-generator", "qr-studio", "website-screenshot"],
     Web: ["email-tools", "meta-checker", "robots-sitemap", "technology-detector"],
-    Share: [
-      "personal-notes",
-      "url-shortener",
-      "file-manager",
-      "share-clipboard",
-      "temporary-file-share",
-      "pastebin"
-    ]
+    Share: ["personal-notes", "url-shortener", "file-manager", "share-clipboard", "temporary-file-share", "pastebin"]
   };
 
   function init(root) {
@@ -179,7 +165,15 @@
     function render() {
       const query = search.value.trim().toLowerCase();
       const visible = all.filter(item => {
-        const haystack = (item.name + " " + (item.description || "") + " " + item.id + " " + category(item.id)).toLowerCase();
+        const haystack = (
+          item.name +
+          " " +
+          (item.description || "") +
+          " " +
+          item.id +
+          " " +
+          category(item.id)
+        ).toLowerCase();
         return !query || haystack.includes(query);
       });
 
