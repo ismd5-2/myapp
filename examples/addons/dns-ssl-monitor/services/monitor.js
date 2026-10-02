@@ -138,7 +138,7 @@ module.exports = host => {
     return notification
       .create({
         userId: item.owner,
-        type: type === "error" ? "warning" : "info",
+        type: type === "recovery" ? "success" : "warning",
         title: "DNS / SSL Monitor",
         message: item.name + " · " + message,
         data: { monitorId: String(item._id), domain: item.domain, event: type }
@@ -182,12 +182,23 @@ module.exports = host => {
       lastMessage = String(error.i18nKey || error.message || "Check failed").slice(0, 1000);
     }
 
+    const expiryThresholds = new Set([14, 7, 3, 1, 0]);
+    const expiryAlert =
+      current?.ssl?.daysRemaining != null &&
+      expiryThresholds.has(current.ssl.daysRemaining) &&
+      item.lastExpiryAlertDays !== current.ssl.daysRemaining;
+
     const set = {
       running: false,
       lastRunAt: now,
       nextRunAt: item.enabled ? new Date(now.getTime() + item.intervalMinutes * 60000) : null,
       status,
-      lastMessage
+      lastMessage,
+      ...(expiryAlert
+        ? { lastExpiryAlertDays: current.ssl.daysRemaining }
+        : current?.ssl?.daysRemaining > 14
+          ? { lastExpiryAlertDays: null }
+          : {})
     };
     if (current) {
       set.signature = current.signature;
@@ -213,8 +224,7 @@ module.exports = host => {
       if (eventType === "change") await notify(item, "change", lastMessage);
       if (eventType === "error" && previousStatus !== "error") await notify(item, "error", "Check failed · " + lastMessage);
       if (eventType === "recovery") await notify(item, "recovery", "Monitoring recovered");
-      if (current?.ssl?.daysRemaining !== null && current.ssl.daysRemaining <= 14)
-        await notify(item, "change", "SSL expires in " + current.ssl.daysRemaining + " days");
+      if (expiryAlert) await notify(item, "change", "SSL expires in " + current.ssl.daysRemaining + " days");
     }
     return updated ? serialize(updated) : null;
   }
