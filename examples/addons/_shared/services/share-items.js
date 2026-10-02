@@ -14,14 +14,18 @@ module.exports = host => {
   }
 
   function cleanFilename(value) {
-    const result = String(value || "").trim().normalize("NFC");
+    const result = String(value || "")
+      .trim()
+      .normalize("NFC");
     if (!result || result.length > 180 || /[\\/\x00-\x1f\x7f]/.test(result))
       throw new AppError(400, "errors.validation");
     return result;
   }
 
   function cleanLanguage(value) {
-    const result = String(value || "text").trim().toLowerCase();
+    const result = String(value || "text")
+      .trim()
+      .toLowerCase();
     return /^[a-z0-9_+#.-]{1,40}$/.test(result) ? result : "text";
   }
 
@@ -95,7 +99,9 @@ module.exports = host => {
 
   async function list(owner) {
     const items = await ShareItem.find({ owner }).select("-data").sort({ createdAt: -1 }).limit(100).lean();
-    return Promise.all(items.map(async item => summary(item, await publicShares.findByKey(addon, owner, String(item._id)))));
+    return Promise.all(
+      items.map(async item => summary(item, await publicShares.findByKey(addon, owner, String(item._id))))
+    );
   }
 
   async function setShare(item, input = {}) {
