@@ -17,8 +17,14 @@ services:
       - -c
       - >-
         mkdir -p /app/addon-data/staging /app/addon-data/packages /app/addon-data/backups
-        && chown -R node:node /app/addon-data
+        /app/backups /app/public/uploads/avatars /app/public/uploads/site /app/public/custom
+        && chown -R node:node
+        /app/addon-data /app/backups /app/public/uploads/avatars /app/public/uploads/site /app/public/custom
     volumes:
+      - backups_data:/app/backups
+      - avatars_data:/app/public/uploads/avatars
+      - site_uploads_data:/app/public/uploads/site
+      - custom_code_data:/app/public/custom
       - addons_data:/app/addon-data
 
   app:
