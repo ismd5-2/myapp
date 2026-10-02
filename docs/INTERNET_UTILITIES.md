@@ -77,6 +77,8 @@ Sau migration, collection `addons` chỉ giữ các Tiện ích hợp nhất; c�
 
 `Website Monitor` vì vậy có đúng **một manifest, một bản ghi Addon, một trạng thái cài đặt, một switch bật/tắt và một trang Tiện ích**. Uptime và DNS/SSL chỉ là tab/chức năng bên trong nó.
 
+Các test package kiểm tra trực tiếp ZIP composite và bắt buộc module thành phần không xuất hiện trong catalog cài đặt.
+
 Nhóm **Domain, DNS & Network** và **Website Inspector** vẫn có chế độ nhập một domain/URL để chạy nhiều phép kiểm tra trong cùng một lần dùng.
 
 ## Quy ước chung
