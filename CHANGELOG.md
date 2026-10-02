@@ -1,3 +1,11 @@
+## Hợp nhất thật 40 công cụ Internet — 2026-10-03
+
+- Thay lớp nhóm giao diện bằng 7 addon composite thực + Internet Toolbox: mỗi Tiện ích có một manifest, một package, một trạng thái cài/bật/tắt và một bản ghi Addon.
+- Website Monitor giờ là một addon duy nhất chứa Uptime và DNS/SSL dưới dạng chức năng nội bộ.
+- Migration tự backup addon cũ, gộp trạng thái menu nhanh, giữ nguyên namespace dữ liệu native và xóa registration/package thành phần sau khi composite kích hoạt thành công.
+- Các addon thành phần cũ không còn được liệt kê/cài trực tiếp từ Thư viện Tiện ích.
+- Xóa route/view/JavaScript của cơ chế nhóm ảo cũ.
+
 ## Thư viện Tiện ích & nhóm công cụ — 2026-10-02
 
 - Đổi “Tiện ích mẫu” thành “Thư viện Tiện ích”, bổ sung tìm kiếm, giao diện danh sách ngang và switch bật/tắt ngay sau khi cài.

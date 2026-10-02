@@ -61,11 +61,11 @@
   };
   const KIND = { pdf: "pdf", "pdf-menu": "pdf", image: "image", audio: "audio", pptx: "pptx", video: "video" };
 
-  async function ensureRenderer() {
+  async function ensureRenderer(assetBase = "/api/addons/qr-studio/assets/assets") {
     if (window.QrStudioRender) return;
     await new Promise((resolve, reject) => {
       const script = document.createElement("script");
-      script.src = "/api/addons/qr-studio/assets/assets/qr-studio-render.js";
+      script.src = assetBase.replace(/\/$/, "") + "/qr-studio-render.js";
       script.addEventListener("load", resolve, { once: true });
       script.addEventListener("error", reject, { once: true });
       document.head.append(script);
@@ -77,8 +77,8 @@
     return match ? decodeURIComponent(match[1]) : document.querySelector('meta[name="csrf-token"]')?.content || "";
   }
 
-  async function rawUpload(file, kind) {
-    const response = await fetch("/api/addons/qr-studio/files", {
+  async function rawUpload(file, kind, apiBase = "/api/addons/qr-studio") {
+    const response = await fetch(apiBase.replace(/\/$/, "") + "/files", {
       method: "POST",
       credentials: "same-origin",
       headers: {
@@ -98,13 +98,16 @@
   async function init(root) {
     if (!root || root.dataset.qrReady) return;
     root.dataset.qrReady = "1";
-    await ensureRenderer();
+    const apiBase = root.dataset.apiBase || "/api/addons/qr-studio";
+    const assetBase = root.dataset.assetBase || "/api/addons/qr-studio/assets/assets";
+    const sharePrefix = root.dataset.sharePrefix || "/share/qr/";
+    await ensureRenderer(assetBase);
     const host = root.querySelector("[data-addon-mount]");
     if (!host) return;
     const vi = root.dataset.lang === "vi";
     const tr = (vn, en) => (vi ? vn : en);
     const meta = type => TYPE_META[type] || [type, type, "▦"];
-    const api = async (path, options = {}) => (await App.request("/api/addons/qr-studio" + path, options)).data;
+    const api = async (path, options = {}) => (await App.request(apiBase + path, options)).data;
     const node = (tag, text = "", classes = "") => {
       const item = document.createElement(tag);
       item.className = classes;
@@ -484,21 +487,21 @@
 
     async function uploadPending(content, design, uploaded) {
       if (FILE_TYPES.has(selectedType) && pendingFiles[0]) {
-        const file = await rawUpload(pendingFiles[0], KIND[selectedType]);
+        const file = await rawUpload(pendingFiles[0], KIND[selectedType], apiBase);
         uploaded.push(file._id);
         content.fileId = file._id;
       }
       if (selectedType === "image" && pendingFiles.length) {
         const ids = [];
         for (const pending of pendingFiles) {
-          const file = await rawUpload(pending, "image");
+          const file = await rawUpload(pending, "image", apiBase);
           uploaded.push(file._id);
           ids.push(file._id);
         }
         content.fileIds = ids;
       }
       if (design.logoMode === "custom" && pendingLogo) {
-        const file = await rawUpload(pendingLogo, "logo");
+        const file = await rawUpload(pendingLogo, "logo", apiBase);
         uploaded.push(file._id);
         design.logoFileId = file._id;
       }
@@ -506,9 +509,7 @@
 
     async function cleanupUploads(ids) {
       await Promise.all(
-        ids.map(id =>
-          App.request("/api/addons/qr-studio/files/" + encodeURIComponent(id), { method: "DELETE" }).catch(() => {})
-        )
+        ids.map(id => App.request(apiBase + "/files/" + encodeURIComponent(id), { method: "DELETE" }).catch(() => {}))
       );
     }
 
@@ -933,7 +934,7 @@
             node("span", tr("Unique: ", "Unique: ") + (item.uniqueScanCount || 0), "fs-7 fw-semibold")
           );
           if (item.folder) cardBody.append(node("span", item.folder, "badge badge-light mb-3 align-self-start"));
-          const url = location.origin + "/share/qr/" + (item.customSlug || item.publicId);
+          const url = location.origin + sharePrefix + (item.customSlug || item.publicId);
           const urlNode = node("div", url, "text-primary fs-8 text-break mb-4");
           const actions = node("div", "", "dropdown mt-auto");
           actions.dataset.qrCardActions = item._id;
@@ -1274,7 +1275,7 @@
     buildCreatePanel();
     buildBatchPanel();
     scannerPanel();
-    api("/preview", { method: "POST", body: { value: location.origin + "/share/qr/preview" } })
+    api("/preview", { method: "POST", body: { value: location.origin + sharePrefix + "preview" } })
       .then(result => {
         sampleMatrix = result.matrix;
         refreshPreview();

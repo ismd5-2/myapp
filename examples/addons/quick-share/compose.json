@@ -1,0 +1,34 @@
+{
+  "members": [
+    {
+      "id": "share-clipboard",
+      "mount": "/share-clipboard",
+      "public": [
+        {
+          "export": "publicPages",
+          "as": "publicClipboard"
+        }
+      ]
+    },
+    {
+      "id": "temporary-file-share",
+      "mount": "/temporary-file-share",
+      "public": [
+        {
+          "export": "publicPages",
+          "as": "publicTempFile"
+        }
+      ]
+    },
+    {
+      "id": "pastebin",
+      "mount": "/pastebin",
+      "public": [
+        {
+          "export": "publicPages",
+          "as": "publicPaste"
+        }
+      ]
+    }
+  ]
+}

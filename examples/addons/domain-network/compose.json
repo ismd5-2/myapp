@@ -1,0 +1,40 @@
+{
+  "members": [
+    {
+      "id": "domain-dns",
+      "mount": "/domain-dns"
+    },
+    {
+      "id": "ssl-checker",
+      "mount": "/ssl-checker"
+    },
+    {
+      "id": "ip-lookup",
+      "mount": "/ip-lookup"
+    },
+    {
+      "id": "ping-tcp",
+      "mount": "/ping-tcp"
+    },
+    {
+      "id": "http-status",
+      "mount": "/http-status"
+    },
+    {
+      "id": "http-headers",
+      "mount": "/http-headers"
+    },
+    {
+      "id": "port-checker",
+      "mount": "/port-checker"
+    },
+    {
+      "id": "redirect-tester",
+      "mount": "/redirect-tester"
+    },
+    {
+      "id": "subnet-calculator",
+      "native": false
+    }
+  ]
+}

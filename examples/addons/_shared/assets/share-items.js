@@ -8,13 +8,14 @@
 
     const vi = root.dataset.lang === "vi";
     const t = (vn, en) => (vi ? vn : en);
-    const api = "/api/addons/" + addon;
+    const api = root.dataset.apiBase || "/api/addons/" + addon;
     const publicPrefix =
-      addon === "share-clipboard"
+      root.dataset.sharePrefix ||
+      (addon === "share-clipboard"
         ? "/share/clipboard/"
         : addon === "temporary-file-share"
           ? "/share/temp-file/"
-          : "/share/paste/";
+          : "/share/paste/");
     const node = (tag, value = "", classes = "") => {
       const el = document.createElement(tag);
       el.className = classes;

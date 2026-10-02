@@ -24,7 +24,11 @@ test("Internet tools Part 1 addon packages are installable examples", async () =
 
   const catalog = await example.list();
   for (const id of ["domain-dns", "ssl-checker", "ip-lookup", "ping-tcp"])
-    assert.ok(catalog.some(item => item.id === id && item.filename === id + "-1.1.0.zip"));
+    assert.equal(
+      catalog.some(item => item.id === id),
+      false
+    );
+  assert.ok(catalog.some(item => item.id === "domain-network" && item.filename === "domain-network-2.0.0.zip"));
 });
 
 test("Internet tools validate domains, ports and public network targets", () => {

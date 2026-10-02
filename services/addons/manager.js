@@ -123,7 +123,7 @@ async function inspect(archive) {
     )
   };
 }
-async function install({ archive, digest, trusted }, actor, { migration = false } = {}) {
+async function install({ archive, digest, trusted }, actor, { migration = false, replacing = [] } = {}) {
   const parsed = await pkg.inspect(pkg.decode(archive));
   if (trusted !== true || parsed.digest !== digest) throw new AppError(400, "addons.trust_required");
   return withLease("@addon-registry", () =>
@@ -132,7 +132,7 @@ async function install({ archive, digest, trusted }, actor, { migration = false 
       if (doc && !semver.gt(parsed.manifest.version, doc.manifest.version))
         throw new AppError(409, "addons.newer_required");
       // Validation executes code only after the admin explicitly approves this package digest.
-      await native.available(parsed.manifest);
+      await native.available(parsed.manifest, replacing);
       await stage(parsed);
       const lastBackup = doc ? await backup(doc) : "";
       await native.unload(parsed.manifest.id);
@@ -375,6 +375,102 @@ async function pageData(doc, req) {
     );
   return { addon, tAddon, addonI18n: addonI18nData };
 }
+async function migrateComposites() {
+  const groups = require("./groups");
+  const example = require("./example");
+  const roleRank = { user: 1, moderator: 2, admin: 3 };
+  const roleName = rank => (rank >= 3 ? "admin" : rank >= 2 ? "moderator" : "user");
+
+  for (const group of groups.list()) {
+    const legacyDocs = await Addon.find({ _id: { $in: group.members } });
+    if (!legacyDocs.length) continue;
+
+    try {
+      let composite = await Addon.findById(group.id);
+      if (!composite) {
+        const archiveBuffer = await example(group.id);
+        const archive = archiveBuffer.toString("base64");
+        const parsed = await pkg.inspect(archiveBuffer);
+        composite = await install(
+          { archive, digest: parsed.digest, trusted: true },
+          legacyDocs.find(doc => doc.installedBy)?.installedBy || null,
+          { migration: true, replacing: group.members }
+        );
+      }
+
+      const shouldEnable = composite.enabled || legacyDocs.some(doc => doc.enabled);
+      const minimumRank = legacyDocs.reduce(
+        (rank, doc) => Math.max(rank, roleRank[doc.access] || 0, roleRank[doc.manifest?.access] || 0),
+        roleRank[composite.access] || roleRank[composite.manifest?.access] || 1
+      );
+
+      const preferences = await UserAddon.find({ addon: { $in: group.members } }).lean();
+      const byUser = new Map();
+      for (const item of preferences) {
+        const key = String(item.user);
+        const current = byUser.get(key) || { user: item.user, enabled: false, lastOpenedAt: null };
+        current.enabled ||= item.enabled === true;
+        if (
+          item.lastOpenedAt &&
+          (!current.lastOpenedAt || new Date(item.lastOpenedAt).getTime() > new Date(current.lastOpenedAt).getTime())
+        )
+          current.lastOpenedAt = item.lastOpenedAt;
+        byUser.set(key, current);
+      }
+
+      composite.access = roleName(minimumRank);
+      composite.enabled = shouldEnable;
+      composite.lastError = "";
+      const customized = legacyDocs.filter(
+        doc => doc.presentation?.name || doc.presentation?.description || doc.presentation?.html
+      );
+      if (customized.length === 1 && !composite.presentation?.name) composite.presentation = customized[0].presentation;
+      await composite.save();
+      if (shouldEnable) await activate(composite);
+
+      const backups = [];
+      for (const legacy of legacyDocs) backups.push({ id: legacy._id, backup: await backup(legacy) });
+      if (backups.length) {
+        composite.lastBackup = backups.at(-1).backup;
+        composite.lastBackupArchive = backups.at(-1).backup.replace(/\.json$/, ".zip");
+        await composite.save();
+      }
+
+      for (const preference of byUser.values()) {
+        await UserAddon.findOneAndUpdate(
+          { user: preference.user, addon: group.id },
+          {
+            $set: {
+              enabled: preference.enabled,
+              ...(preference.lastOpenedAt ? { lastOpenedAt: preference.lastOpenedAt } : {})
+            }
+          },
+          { upsert: true, setDefaultsOnInsert: true }
+        );
+      }
+
+      await Addon.deleteMany({ _id: { $in: group.members } });
+      await UserAddon.deleteMany({ addon: { $in: group.members } });
+      await Promise.all(
+        group.members.map(member =>
+          storage(() => fs.rm(path.join(root(), "packages", member), { recursive: true, force: true }))
+        )
+      );
+
+      logger.info("addon.composite_migrated", {
+        addon: group.id,
+        members: group.members,
+        backups,
+        migratedPreferences: byUser.size
+      });
+    } catch (error) {
+      await native.unload(group.id).catch(() => {});
+      logger.error("addon.composite_migration_failed", { addon: group.id, members: group.members, error });
+      await Addon.updateOne({ _id: group.id }, { $set: { enabled: false, lastError: "addons.execution_failed" } });
+    }
+  }
+}
+
 async function migrateLegacy() {
   const example = require("./example");
   for (const doc of await Addon.find({ "manifest.native": { $exists: false } })) {
@@ -423,5 +519,6 @@ module.exports = {
   homepage,
   display,
   pageData,
-  migrateLegacy
+  migrateLegacy,
+  migrateComposites
 };

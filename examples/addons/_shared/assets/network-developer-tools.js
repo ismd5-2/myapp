@@ -29,7 +29,7 @@
       return item;
     };
     const api = async (path = "", options = {}) =>
-      (await App.request("/api/addons/" + encodeURIComponent(tool) + path, options)).data;
+      (await App.request((root.dataset.apiBase || "/api/addons/" + encodeURIComponent(tool)) + path, options)).data;
 
     function notice(anchor, message, error = false) {
       return App.actionNotice(anchor, message, error);
@@ -398,7 +398,7 @@
           const badge = node("span", String(box.eventCount), "badge badge-light-primary");
           top.append(title, badge);
 
-          const endpoint = location.origin + "/share/webhook/" + box.slug;
+          const endpoint = location.origin + (root.dataset.sharePrefix || "/share/webhook/") + box.slug;
           const urlBox = node("div", endpoint, "border rounded bg-light p-3 font-monospace fs-7 text-break mb-3");
           const meta = node("div", "", "text-muted fs-8 mb-4");
           meta.textContent =

@@ -415,7 +415,7 @@
       const run = async action => {
         clearNotice();
         try {
-          const response = await App.request("/api/addons/internet-tools/code-formatter", {
+          const response = await App.request(root.dataset.apiBase || "/api/addons/internet-tools/code-formatter", {
             method: "POST",
             body: { type: type.value, action, code: input.value }
           });

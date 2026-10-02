@@ -1,0 +1,60 @@
+{
+  "members": [
+    {
+      "id": "url-codec",
+      "native": false
+    },
+    {
+      "id": "json-tools",
+      "native": false
+    },
+    {
+      "id": "base64-tools",
+      "native": false
+    },
+    {
+      "id": "hash-generator",
+      "native": false
+    },
+    {
+      "id": "uuid-generator",
+      "native": false
+    },
+    {
+      "id": "password-generator",
+      "native": false
+    },
+    {
+      "id": "jwt-decoder",
+      "native": false
+    },
+    {
+      "id": "timestamp-converter",
+      "native": false
+    },
+    {
+      "id": "cron-expression",
+      "native": false
+    },
+    {
+      "id": "regex-tester",
+      "native": false
+    },
+    {
+      "id": "code-formatter",
+      "mount": "/code-formatter"
+    },
+    {
+      "id": "markdown-editor",
+      "native": false
+    },
+    {
+      "id": "text-tools",
+      "native": false
+    },
+    {
+      "id": "user-agent-parser",
+      "native": false
+    }
+  ]
+}

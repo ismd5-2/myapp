@@ -166,10 +166,13 @@
         event.preventDefault();
         submit.disabled = true;
         try {
-          const response = await App.request("/api/addons/internet-tools/website-screenshot/prepare", {
-            method: "POST",
-            body: { url: input.value.trim() }
-          });
+          const response = await App.request(
+            (root.dataset.apiBase || "/api/addons/internet-tools/website-screenshot") + "/prepare",
+            {
+              method: "POST",
+              body: { url: input.value.trim() }
+            }
+          );
           const data = response.data;
           const image = document.createElement("img");
           image.src = data.provider;
@@ -231,10 +234,13 @@
         event.preventDefault();
         submit.disabled = true;
         try {
-          const response = await App.request("/api/addons/internet-tools/source-viewer/source", {
-            method: "POST",
-            body: { url: input.value.trim() }
-          });
+          const response = await App.request(
+            (root.dataset.apiBase || "/api/addons/internet-tools/source-viewer") + "/source",
+            {
+              method: "POST",
+              body: { url: input.value.trim() }
+            }
+          );
           const data = response.data;
           const info = node("div", "", "mb-4");
           info.append(

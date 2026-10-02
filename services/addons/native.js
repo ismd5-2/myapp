@@ -204,9 +204,10 @@ async function removeData(doc) {
 function contains(prefix, url) {
   return url === prefix || url.startsWith(prefix + "/");
 }
-async function available(definition) {
+async function available(definition, ignoreIds = []) {
   if (!definition.native) return;
-  const installed = await Addon.find({ _id: { $ne: definition.id }, "manifest.native": { $exists: true } }).lean();
+  const excluded = [definition.id, ...ignoreIds];
+  const installed = await Addon.find({ _id: { $nin: excluded }, "manifest.native": { $exists: true } }).lean();
   for (const doc of installed)
     for (const existing of doc.manifest.native.routes)
       for (const incoming of definition.native.routes) {
@@ -307,7 +308,9 @@ async function asset(doc, name, user) {
 }
 
 async function init() {
-  await require("./manager").migrateLegacy();
+  const manager = require("./manager");
+  await manager.migrateLegacy();
+  await manager.migrateComposites();
   for (const doc of await Addon.find({ enabled: true, "manifest.native": { $exists: true } }).lean()) {
     try {
       await load(doc);

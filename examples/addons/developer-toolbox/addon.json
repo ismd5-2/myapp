@@ -1,0 +1,35 @@
+{
+  "apiVersion": 1,
+  "id": "developer-toolbox",
+  "name": "Developer Toolbox",
+  "version": "2.0.0",
+  "core": ">=1.12.1 <2.0.0",
+  "description": "URL, JSON, Base64, hash, UUID, mật khẩu, JWT, timestamp, cron, regex, formatter, Markdown, text và User-Agent trong một tiện ích.",
+  "entry": "server.js",
+  "ui": "ui.js",
+  "access": "user",
+  "permissions": [],
+  "settings": [],
+  "native": {
+    "entry": "host.js",
+    "routes": [
+      {
+        "prefix": "/api/addons/developer-toolbox",
+        "export": "api",
+        "public": false
+      }
+    ]
+  },
+  "display": {
+    "assets": [
+      "assets/composite-ui.js",
+      "components/url-codec/assets/client-internet-tools.js",
+      "components/hash-generator/assets/security-client-tools.js",
+      "components/timestamp-converter/assets/developer-tools.js",
+      "components/markdown-editor/assets/content-media-tools.js",
+      "components/user-agent-parser/assets/web-inspector-tools.js"
+    ],
+    "publicAssets": [],
+    "styles": []
+  }
+}

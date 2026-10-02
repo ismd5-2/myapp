@@ -433,15 +433,15 @@ module.exports = async ({ base, authorized, actor }) => {
     assert.equal(exampleList.status, 200);
     const exampleItems = (await exampleList.json()).data;
     assert.equal(exampleItems.find(item => item.id === "personal-notes").action, "installed");
-    const directExampleInstall = await fetch(base + "/api/admin/addons/examples/hash-generator/install", {
+    const directExampleInstall = await fetch(base + "/api/admin/addons/examples/developer-toolbox/install", {
       method: "POST",
       headers: authorized,
       body: JSON.stringify({})
     });
     assert.equal(directExampleInstall.status, 200);
-    assert.equal((await directExampleInstall.json()).data._id, "hash-generator");
-    assert.equal((await Addon.findById("hash-generator").lean()).enabled, false);
-    await manager.uninstall("hash-generator", { confirmation: "hash-generator", deleteData: true });
+    assert.equal((await directExampleInstall.json()).data._id, "developer-toolbox");
+    assert.equal((await Addon.findById("developer-toolbox").lean()).enabled, false);
+    await manager.uninstall("developer-toolbox", { confirmation: "developer-toolbox", deleteData: true });
     const csrf = await fetch(base + "/api/admin/addons/personal-notes/enabled", {
       method: "POST",
       headers: { cookie: authorized.cookie, "content-type": "application/json" },

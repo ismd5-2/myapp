@@ -1,39 +1,11 @@
 /** Searchable Internet Toolbox dashboard with local favorites and recent tools. */
 (() => {
   const CATEGORIES = {
-    Network: [
-      "domain-dns",
-      "ssl-checker",
-      "ip-lookup",
-      "ping-tcp",
-      "http-status",
-      "http-headers",
-      "uptime-monitor",
-      "port-checker",
-      "redirect-tester",
-      "dns-ssl-monitor",
-      "subnet-calculator"
-    ],
-    Developer: [
-      "url-codec",
-      "json-tools",
-      "base64-tools",
-      "hash-generator",
-      "uuid-generator",
-      "password-generator",
-      "jwt-decoder",
-      "timestamp-converter",
-      "cron-expression",
-      "regex-tester",
-      "code-formatter",
-      "webhook-tester",
-      "request-builder",
-      "user-agent-parser",
-      "source-viewer"
-    ],
-    Content: ["markdown-editor", "text-tools", "image-tools", "favicon-generator", "qr-studio", "website-screenshot"],
-    Web: ["email-tools", "meta-checker", "robots-sitemap", "technology-detector"],
-    Share: ["personal-notes", "url-shortener", "file-manager", "share-clipboard", "temporary-file-share", "pastebin"]
+    Network: ["domain-network", "website-monitor"],
+    Developer: ["developer-toolbox", "api-tools"],
+    Content: ["media-studio"],
+    Web: ["website-inspector"],
+    Share: ["quick-share", "personal-notes", "url-shortener", "file-manager"]
   };
 
   function init(root) {
