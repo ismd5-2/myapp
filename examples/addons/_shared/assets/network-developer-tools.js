@@ -437,8 +437,8 @@
               },
               {
                 label: t("Xóa lịch sử", "Clear events"),
-                action: () => {
-                  if (!confirm(t("Xóa toàn bộ sự kiện đã nhận?", "Clear all received events?"))) return;
+                action: async () => {
+                  if (!(await App.confirm(t("Xóa toàn bộ sự kiện đã nhận?", "Clear all received events?")))) return;
                   run(
                     () => api("/boxes/" + encodeURIComponent(box.id) + "/clear", { method: "POST", body: {} }),
                     t("Đã xóa lịch sử.", "Events cleared.")
@@ -449,8 +449,8 @@
               {
                 label: t("Xóa endpoint", "Delete endpoint"),
                 danger: true,
-                action: () => {
-                  if (!confirm(t("Xóa endpoint webhook này?", "Delete this webhook endpoint?"))) return;
+                action: async () => {
+                  if (!(await App.confirm(t("Xóa endpoint webhook này?", "Delete this webhook endpoint?")))) return;
                   run(
                     () => api("/boxes/" + encodeURIComponent(box.id), { method: "DELETE" }),
                     t("Đã xóa endpoint.", "Endpoint deleted.")
