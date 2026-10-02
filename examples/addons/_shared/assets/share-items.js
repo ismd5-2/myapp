@@ -160,6 +160,7 @@
     mount.replaceChildren(heading, editor, list);
 
     let editing = null;
+    let editingItem = null;
 
     function setClipboardMode() {
       if (addon !== "share-clipboard") return;
@@ -174,6 +175,7 @@
 
     function reset() {
       editing = null;
+      editingItem = null;
       title.value = "";
       slug.value = "";
       textInput.value = "";
@@ -207,10 +209,11 @@
     }
 
     function sharePayload() {
+      const passwordMode = password.value ? "set" : editingItem?.protected ? "keep" : "remove";
       return {
         title: title.value.trim(),
         slug: normalizeSlug(slug.value),
-        passwordMode: password.value ? "set" : "remove",
+        passwordMode,
         password: password.value,
         expiresMinutes: Number(expiry.value),
         maxDownloads: maxDownloads.value ? Number(maxDownloads.value) : null,
@@ -274,6 +277,7 @@
 
     function editPaste(item) {
       editing = item.id;
+      editingItem = item;
       title.value = item.title || "";
       slug.value = item.slug || "";
       textInput.value = item.text || "";
