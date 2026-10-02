@@ -56,7 +56,10 @@ test("all 40 planned Internet utilities are present in the built-in addon catalo
   const catalog = await example.list();
   for (const id of all40) {
     assert.equal(example.has(id), true, id);
-    assert.ok(catalog.some(item => item.id === id), id);
+    assert.ok(
+      catalog.some(item => item.id === id),
+      id
+    );
   }
 });
 
