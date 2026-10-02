@@ -32,6 +32,8 @@ else ok("No hard-coded JWT secret in compose");
 
 const forbidden = ["techcombank", "vietcombank", "mbbank", "/api/v1/techcombank"];
 function collectText(dir, extensions) {
+  // Banking is explicitly allowed only as an optional isolated addon.
+  if (path.resolve(dir) === path.join(root, "examples/addons/banking")) return "";
   if (!fs.existsSync(dir)) return "";
   let output = "";
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -48,7 +50,7 @@ const source = sourceDirs.map(dir => collectText(path.join(root, dir), [".js"]))
 const themeSource = collectText(path.join(root, "views", "themes"), [".ejs"]);
 const found = forbidden.filter(term => (source + "\n" + themeSource).includes(term));
 if (found.length) fail(`Excluded banking terms found: ${found.join(", ")}`);
-else ok("Excluded banking modules and theme views absent");
+else ok("Banking stays outside core modules and theme views");
 
 if (!process.exitCode) ok("Project static checks passed");
 

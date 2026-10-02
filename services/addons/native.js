@@ -56,7 +56,8 @@ function context(doc, directory) {
       audit: require("../audit"),
       logger: require("../logger"),
       notification: require("../notification"),
-      validation: require("../validation")
+      validation: require("../validation"),
+      secrets: require("../secretCrypto")
     },
     view: {
       document(name, title, options = {}) {

@@ -1,3 +1,10 @@
+## 2026-10-03 — Banking dưới dạng tiện ích (core 1.12.2)
+
+- Thêm Banking 1.0.0 vào Thư viện Tiện ích, hỗ trợ Techcombank, MB và Vietcombank qua connector cấu hình riêng bằng form; core không nạp router/model/tác vụ banking khi chưa cài/bật.
+- Quản lý tài khoản riêng theo người dùng, đăng nhập/OTP, số dư, lịch sử có chống trùng và hai tùy chọn tự làm mới/tự đồng bộ; mã hóa khóa API, mật khẩu và phiên bằng khóa bảo mật hiện có.
+- Chuyển khoản qua tạo lệnh → kiểm tra người nhận/số tiền → xác nhận OTP; chống gửi trùng, hủy lệnh chưa xác nhận và đối soát kết quả chưa chắc chắn. Không tự chuyển khoản trong tác vụ nền.
+- Gỡ bỏ phụ thuộc web scraper, khóa captcha và mã RSA/AES giao thức ngân hàng cũ; không nhập tự động dữ liệu SQL hoặc bí mật từ ứng dụng cũ. Hợp đồng connector và hướng dẫn ở `docs/BANKING_ADDON.md`.
+
 ## 2026-10-03 — Trung tâm thông báo
 
 - Thiết kế lại danh sách thông báo: avatar người gửi/logo website, dấu chấm chưa đọc, trạng thái hộp thư và bố cục gọn trên điện thoại, hỗ trợ nền sáng/tối.

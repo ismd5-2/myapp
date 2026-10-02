@@ -18,7 +18,20 @@ test("cold core startup does not import addon implementation files or register t
     )
   );
   assert.deepEqual(result.files, []);
-  for (const name of ["AddonQrCode", "AddonQrScan", "AddonQrFile", "ManagedFile", "InternetMonitor", "Menu", "Order"])
+  for (const name of [
+    "AddonQrCode",
+    "AddonQrScan",
+    "AddonQrFile",
+    "ManagedFile",
+    "InternetMonitor",
+    "Menu",
+    "Order",
+    "Account",
+    "Transaction",
+    "Transfer",
+    "Job",
+    "Provider"
+  ])
     assert.ok(!result.models.some(value => value === name || value.endsWith(":" + name)), name);
 });
 test("official addon ZIPs include their native code and declared browser assets", async () => {
