@@ -95,8 +95,7 @@ test("Part 10 share service bounds expiry, size and download counts", () => {
   assert.match(service, /value < 5 \|\| value > 43200/);
   assert.match(service, /number < 1 \|\| number > 10000/);
   assert.match(service, /findOneAndUpdate\(availableFilter\(id\), \{ \$inc: \{ downloads: 1 \} \}/);
-  assert.match(service, /publicShares\.verifyPassword|publicShares\.set/);
-  assert.match(service, /editingItem\?\.protected|passwordMode/);
+  assert.match(service, /publicShares\.set/);
   assert.match(model, /expiresAt/);
   assert.match(model, /maxDownloads/);
   assert.match(model, /downloads/);
@@ -125,6 +124,8 @@ test("Part 10 browser bundles parse and use current Metronic action conventions"
   assert.doesNotThrow(() => new Function(publicUi));
   assert.doesNotThrow(() => new Function(toolbox));
 
+  assert.match(owner, /editingItem\?\.protected/);
+  assert.match(owner, /passwordMode/);
   assert.match(owner, /App\.actionMenu/);
   assert.match(owner, /App\.confirm/);
   assert.match(owner, /App\.toast/);
