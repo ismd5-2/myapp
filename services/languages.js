@@ -2,6 +2,7 @@
 const config = require("./config");
 const i18n = require("./i18n");
 const AppError = require("./appError");
+const Config = require("../models/Config");
 
 function flatten(value, prefix = "", result = {}) {
   for (const [key, child] of Object.entries(value || {})) {
@@ -17,12 +18,29 @@ function variables(value) {
 function schema() {
   const vi = flatten(i18n.baseDictionary("vi"));
   const en = flatten(i18n.baseDictionary("en"));
+  for (const item of i18n.customKeys()) {
+    vi[item.key] = item.values.vi ?? Object.values(item.values)[0];
+    en[item.key] = item.values.en ?? vi[item.key];
+  }
   return {
     defaultLanguage: i18n.normalize(config.get("site_language", "vi")),
     keys: Object.keys(vi)
       .sort()
       .map(key => ({ key, vi: vi[key], en: en[key], variables: variables(vi[key]) })),
-    languages: i18n.languages().map(item => ({ code: item.code, name: item.name, values: flatten(item.messages) }))
+    languages: i18n.languages().map(item => ({
+      code: item.code,
+      name: item.name,
+      values: {
+        ...flatten(item.messages),
+        ...Object.fromEntries(
+          i18n
+            .customKeys()
+            .filter(key => key.values[item.code] !== undefined)
+            .map(key => [key.key, key.values[item.code]])
+        ),
+        ...item.customMessages
+      }
+    }))
   };
 }
 function fromInputs(rows) {
@@ -56,12 +74,39 @@ function validate(input) {
   const name = String(input.name || "").trim();
   if (!/^[a-z]{2}$/.test(code) || !name || name.length > 80) throw new AppError(400, "languages.invalid");
   if (input.translations !== undefined && input.messages !== undefined) throw new AppError(400, "languages.invalid");
-  const messages = input.translations === undefined ? input.messages : fromInputs(input.translations);
+  const customMessages = {};
+  const custom = new Map(i18n.customKeys().map(item => [item.key, item]));
+  let rows = input.translations;
+  if (rows !== undefined) {
+    if (!Array.isArray(rows) || rows.length > i18n.flattenKeys(i18n.baseDictionary("vi")).size + custom.size)
+      throw new AppError(400, "languages.invalid");
+    const seen = new Set();
+    rows = rows.filter(row => {
+      if (!row || seen.has(row.key)) throw new AppError(400, "languages.invalid");
+      seen.add(row.key);
+      const definition = custom.get(row.key);
+      if (!definition) return true;
+      if (typeof row.value !== "string" || row.value.length > 10000) throw new AppError(400, "languages.invalid");
+      if (row.value.trim()) {
+        const reference = definition.values.vi ?? Object.values(definition.values)[0];
+        if (JSON.stringify(variables(row.value)) !== JSON.stringify(variables(reference)))
+          throw new AppError(400, "languages.variables", {
+            key: row.key,
+            variables: variables(reference)
+              .map(name => "{{" + name + "}}")
+              .join(", ")
+          });
+        customMessages[row.key] = row.value;
+      }
+      return false;
+    });
+  }
+  const messages = rows === undefined ? input.messages : fromInputs(rows);
   if (
     !messages ||
     typeof messages !== "object" ||
     Array.isArray(messages) ||
-    Buffer.byteLength(JSON.stringify(messages)) > 256 * 1024
+    Buffer.byteLength(JSON.stringify({ messages, customMessages })) > 256 * 1024
   )
     throw new AppError(400, "languages.invalid");
   const allowed = i18n.flattenKeys(i18n.baseDictionary("vi"));
@@ -85,7 +130,7 @@ function validate(input) {
           .join(", ")
       });
   }
-  return { code, name, messages };
+  return { code, name, messages, customMessages };
 }
 
 async function save(input, creating = false) {
@@ -93,6 +138,8 @@ async function save(input, creating = false) {
   const exists = i18n.languages().some(row => row.code === item.code);
   if (creating && exists) throw new AppError(409, "languages.exists");
   if (!creating && !exists) throw new AppError(404, "errors.not_found");
+  if (input.translations === undefined)
+    item.customMessages = i18n.languages().find(row => row.code === item.code)?.customMessages || {};
   await config.set(`language_${item.code}`, item, "object", "Managed language");
   return item;
 }
@@ -104,4 +151,55 @@ async function remove(code) {
   if (list.length <= 1 || code === current) throw new AppError(409, "languages.default_protected");
   await config.set(`language_${code}`, { deleted: true }, "object", "Deleted language");
 }
-module.exports = { validate, save, remove, schema, fromInputs };
+async function addKey(input) {
+  const key = typeof input?.key === "string" ? input.key.trim() : "";
+  if (
+    !/^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)*$/.test(key) ||
+    key.length > 160 ||
+    key.split(".").some(part => ["__proto__", "prototype", "constructor"].includes(part))
+  )
+    throw new AppError(400, "languages.invalid_key");
+  const existing = i18n.customKeys();
+  if (i18n.flattenKeys(i18n.baseDictionary("vi")).has(key) || existing.some(item => item.key === key))
+    throw new AppError(409, "languages.key_exists");
+  const codes = new Set(i18n.languages().map(item => item.code));
+  if (!Array.isArray(input.translations) || input.translations.length !== codes.size || existing.length >= 1000)
+    throw new AppError(400, "languages.invalid");
+  const values = {};
+  for (const row of input.translations) {
+    if (!row || !codes.delete(row.code) || typeof row.value !== "string" || row.value.length > 10000)
+      throw new AppError(400, "languages.invalid");
+    if (row.value.trim()) values[row.code] = row.value;
+  }
+  const reference = values.vi ?? Object.values(values)[0];
+  if (!reference) throw new AppError(400, "languages.empty_key");
+  for (const value of Object.values(values))
+    if (JSON.stringify(variables(value)) !== JSON.stringify(variables(reference)))
+      throw new AppError(400, "languages.variables", {
+        key,
+        variables: variables(reference)
+          .map(name => "{{" + name + "}}")
+          .join(", ")
+      });
+  const item = { key, values };
+  const next = [...existing, item];
+  if (Buffer.byteLength(JSON.stringify(next)) > 256 * 1024) throw new AppError(400, "languages.invalid");
+  // Compare the previous registry in Mongo so concurrent admins cannot lose keys.
+  try {
+    const result = await Config.findOneAndUpdate(
+      { key: "language_keys", value: config.get("language_keys") === null ? { $exists: false } : existing },
+      { $set: { value: next, type: "array", description: "Custom translation keys", public: false } },
+      { new: true, upsert: true, runValidators: true }
+    );
+    if (!result) throw new AppError(409, "languages.key_conflict");
+  } catch (error) {
+    if (error.code === 11000) {
+      await config.refresh();
+      throw new AppError(409, "languages.key_conflict");
+    }
+    throw error;
+  }
+  await config.refresh();
+  return item;
+}
+module.exports = { validate, save, remove, schema, fromInputs, addKey };

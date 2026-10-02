@@ -2,7 +2,7 @@
   "apiVersion": 1,
   "id": "telegram-bot",
   "name": "Bot Telegram",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "core": ">=1.12.1 <2.0.0",
   "description": "Cấu hình bot, lệnh tự động trả lời, webhook và gửi thông báo Telegram.",
   "entry": "server.js",
@@ -13,9 +13,22 @@
   "native": {
     "entry": "host.js",
     "routes": [
-      { "prefix": "/api/addons/telegram-bot", "export": "api", "public": false },
-      { "prefix": "/share/telegram-bot", "export": "webhook", "public": true }
+      {
+        "prefix": "/api/addons/telegram-bot",
+        "export": "api",
+        "public": false
+      },
+      {
+        "prefix": "/share/telegram-bot",
+        "export": "webhook",
+        "public": true
+      }
     ]
   },
-  "display": { "template": "views/admin.ejs", "assets": [], "publicAssets": [], "styles": [] }
+  "display": {
+    "template": "views/admin.ejs",
+    "assets": [],
+    "publicAssets": [],
+    "styles": []
+  }
 }

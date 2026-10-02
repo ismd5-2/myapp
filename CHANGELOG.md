@@ -1,3 +1,9 @@
+## 2026-10-03 — Key bản dịch mới và form lệnh Telegram
+
+- Admin → Ngôn ngữ: thêm key mới bằng form, nhập bản dịch cho từng ngôn ngữ; key độc lập như `system` cùng tồn tại với nhóm `system.*`.
+- Kiểm tra key trùng, tên key, độ dài và biến mẫu; lưu toàn bộ key/bản dịch ban đầu trong một bản ghi, chống ghi đè khi quản trị viên tạo key đồng thời.
+- Bot Telegram 1.0.1: thay JSON cấu hình lệnh bằng input lệnh/mô tả, textarea nội dung trả lời và nút thêm/xóa; giữ danh sách rỗng và token hiện có.
+
 ## Hợp nhất thật 40 công cụ Internet — 2026-10-03
 
 ## 2026-10-03 — Trình sửa ngôn ngữ bằng form

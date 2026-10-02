@@ -505,18 +505,24 @@
     "invalid": "Mã, tên hoặc bản dịch ngôn ngữ không hợp lệ.",
     "exists": "Ngôn ngữ đã tồn tại.",
     "default_protected": "Hãy đổi ngôn ngữ mặc định trước khi xóa. Không thể xóa ngôn ngữ cuối cùng.",
-    "variables": "Bản dịch {{key}} phải giữ nguyên các biến: {{variables}}."
+    "variables": "Bản dịch {{key}} phải giữ nguyên các biến: {{variables}}.",
+    "invalid_key": "Key không hợp lệ. Dùng chữ cái, số, dấu gạch dưới hoặc dấu chấm.",
+    "key_exists": "Key bản dịch đã tồn tại.",
+    "empty_key": "Nhập ít nhất một bản dịch cho key mới.",
+    "key_conflict": "Danh sách key vừa thay đổi. Tải lại trang và thử lưu lần nữa."
   },
   "telegramBot": {
-    "guide": "Tạo bot bằng @BotFather, lưu token và Chat ID. Người nhận cần mở bot và gửi /start trước. Lưu lệnh dạng JSON với command, description, reply; sau đó đồng bộ lệnh và bật webhook để tự động trả lời.",
+    "guide": "Tạo bot bằng @BotFather, nhập token, Chat ID và thêm các lệnh với nội dung trả lời bên dưới.",
     "tokenHint": "Để trống để giữ token hiện có",
-    "commands": "Lệnh và nội dung trả lời (JSON)",
+    "commands": "Lệnh và nội dung trả lời",
     "message": "Nội dung tin nhắn",
     "send": "Gửi tin nhắn",
     "updates": "Tin nhắn gần đây",
     "tokenRequired": "Chưa cấu hình Bot Token.",
     "invalid": "Cấu hình bot, lệnh hoặc tin nhắn không hợp lệ.",
     "apiFailed": "Không thể gọi Telegram. Kiểm tra token, Chat ID và kết nối mạng.",
-    "httpsRequired": "APP_URL phải dùng HTTPS để đăng ký webhook."
+    "httpsRequired": "APP_URL phải dùng HTTPS để đăng ký webhook.",
+    "addCommand": "Thêm lệnh",
+    "commandHint": "Nhập lệnh bằng chữ thường, số hoặc dấu gạch dưới, không có dấu /. Tối đa 100 lệnh. Bấm Lưu rồi Đồng bộ lệnh để cập nhật menu Telegram."
   }
 }

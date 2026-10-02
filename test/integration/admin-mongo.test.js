@@ -660,6 +660,22 @@ test(
           item => item.key === "auth.password_min" && item.variables.includes("min")
         )
       );
+      const customKey = {
+        key: "system",
+        translations: [
+          { code: "vi", value: "Việt Nam" },
+          { code: "en", value: "Vietnam" },
+          { code: "fr", value: "Vietnam" }
+        ]
+      };
+      const createKey = () =>
+        fetch(languageEndpoint + "/keys", { method: "POST", headers: authorized, body: JSON.stringify(customKey) });
+      assert.equal((await createKey()).status, 201);
+      assert.equal((await createKey()).status, 409);
+      const customBundle = await fetch(base + "/api/system/translations", { headers: { cookie: "lang=en" } });
+      assert.equal((await customBundle.json()).data.messages.system, "Vietnam");
+      const customSchema = await fetch(languageEndpoint + "/schema", { headers: authorized });
+      assert.equal((await customSchema.json()).data.keys.find(row => row.key === "system").vi, "Việt Nam");
       const badVariables = await fetch(languageEndpoint + "/fr", {
         method: "PUT",
         headers: authorized,

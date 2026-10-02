@@ -505,18 +505,24 @@
     "invalid": "Invalid language code, name or translations.",
     "exists": "Language already exists.",
     "default_protected": "Change the default language before deleting it. The last language cannot be deleted.",
-    "variables": "Translation {{key}} must preserve these variables: {{variables}}."
+    "variables": "Translation {{key}} must preserve these variables: {{variables}}.",
+    "invalid_key": "Invalid key. Use letters, numbers, underscores or dots.",
+    "key_exists": "Translation key already exists.",
+    "empty_key": "Enter at least one translation for the new key.",
+    "key_conflict": "Translation keys have changed. Reload the page and try saving again."
   },
   "telegramBot": {
-    "guide": "Create a bot with @BotFather and save its token and Chat ID. The recipient must open the bot and send /start first. Save commands as JSON with command, description and reply; sync commands and enable the webhook for automatic replies.",
+    "guide": "Create a bot with @BotFather, enter its token and Chat ID, then add commands and replies below.",
     "tokenHint": "Leave empty to keep the current token",
-    "commands": "Commands and replies (JSON)",
+    "commands": "Commands and replies",
     "message": "Message text",
     "send": "Send message",
     "updates": "Recent messages",
     "tokenRequired": "Bot Token is not configured.",
     "invalid": "Invalid bot settings, commands or message.",
     "apiFailed": "Telegram request failed. Check the token, Chat ID and network connection.",
-    "httpsRequired": "APP_URL must use HTTPS to register the webhook."
+    "httpsRequired": "APP_URL must use HTTPS to register the webhook.",
+    "addCommand": "Add command",
+    "commandHint": "Use lowercase letters, numbers or underscores, without /. Maximum 100 commands. Save, then Sync commands to update the Telegram menu."
   }
 }
