@@ -37,6 +37,7 @@ module.exports = parent => {
   }
 
   for (const member of composition.members) {
+    if (member.native === false) continue;
     const childHost = scopedHost(member.id);
     const factory = require("./components/" + member.id + "/host.js");
     const instance = factory(childHost);
