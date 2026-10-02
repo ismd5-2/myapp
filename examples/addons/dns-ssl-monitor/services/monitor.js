@@ -127,10 +127,10 @@ module.exports = host => {
     const user = await User.findById(item.owner).select("role active status permissions").lean();
     return Boolean(
       user &&
-        user.active !== false &&
-        user.status === "active" &&
-        user.permissions?.login !== false &&
-        manager.allowed(addon, user)
+      user.active !== false &&
+      user.status === "active" &&
+      user.permissions?.login !== false &&
+      manager.allowed(addon, user)
     );
   }
 
@@ -163,7 +163,10 @@ module.exports = host => {
     let eventType = "check";
 
     try {
-      const [dnsResult, sslResult] = await Promise.all([tools.domainDns(item.domain), tools.sslCheck(item.domain, 443)]);
+      const [dnsResult, sslResult] = await Promise.all([
+        tools.domainDns(item.domain),
+        tools.sslCheck(item.domain, 443)
+      ]);
       current = snapshot(dnsResult, sslResult);
       if (previousStatus === "error") {
         eventType = "recovery";
@@ -222,7 +225,8 @@ module.exports = host => {
 
     if (!manual) {
       if (eventType === "change") await notify(item, "change", lastMessage);
-      if (eventType === "error" && previousStatus !== "error") await notify(item, "error", "Check failed · " + lastMessage);
+      if (eventType === "error" && previousStatus !== "error")
+        await notify(item, "error", "Check failed · " + lastMessage);
       if (eventType === "recovery") await notify(item, "recovery", "Monitoring recovered");
       if (expiryAlert) await notify(item, "change", "SSL expires in " + current.ssl.daysRemaining + " days");
     }
