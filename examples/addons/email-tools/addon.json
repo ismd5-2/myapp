@@ -1,0 +1,30 @@
+{
+  "apiVersion": 1,
+  "id": "email-tools",
+  "name": "Email Tools",
+  "version": "1.0.0",
+  "core": ">=1.12.1 <2.0.0",
+  "description": "Kiểm tra cú pháp email và DNS mail của domain: MX, SPF, DMARC và MTA-STS.",
+  "entry": "server.js",
+  "ui": "ui.js",
+  "access": "user",
+  "permissions": [],
+  "settings": [],
+  "native": {
+    "entry": "host.js",
+    "routes": [
+      {
+        "prefix": "/api/addons/email-tools",
+        "export": "api",
+        "public": false
+      }
+    ]
+  },
+  "display": {
+    "assets": [
+      "assets/network-developer-tools.js"
+    ],
+    "publicAssets": [],
+    "styles": []
+  }
+}
