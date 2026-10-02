@@ -43,6 +43,10 @@ const EXAMPLES = new Set([
   "dns-ssl-monitor",
   "website-screenshot",
   "source-viewer",
+  "share-clipboard",
+  "temporary-file-share",
+  "pastebin",
+  "internet-toolbox",
   "food-order"
 ]);
 
