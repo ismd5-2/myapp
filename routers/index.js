@@ -25,6 +25,7 @@ module.exports = app => {
 
   app.use("/api/auth", authRoutes);
 
+  app.use("/api/admin/languages", require("./languages"));
   app.use("/api/admin/layout", require("./siteLayout"));
   app.use("/api/admin", adminRoutes);
 

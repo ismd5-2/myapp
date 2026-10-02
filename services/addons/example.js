@@ -8,6 +8,7 @@ const PUBLIC_EXAMPLES = new Set([
   "url-shortener",
   "file-manager",
   "food-order",
+  "telegram-bot",
   "domain-network",
   "website-monitor",
   "developer-toolbox",

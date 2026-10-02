@@ -26,6 +26,12 @@ router.get("/config", async (req, res) => {
   return res.apiSuccess(data);
 });
 
+router.get("/languages", (req, res) => res.apiSuccess(i18n.languages().map(({ code, name }) => ({ code, name }))));
+router.get("/translations", (req, res) => {
+  res.set("Cache-Control", "no-store");
+  return res.apiSuccess({ lang: req.lang, messages: i18n.bundle(req.lang) });
+});
+
 router.post("/language", (req, res) => {
   const rawLang = String(req.body?.lang || "").trim();
   const lang = i18n.normalize(rawLang, null);

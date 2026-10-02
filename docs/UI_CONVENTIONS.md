@@ -47,3 +47,10 @@ try {
 ## Ngoại lệ hợp lý
 
 Thanh định dạng văn bản, phân trang, breadcrumb, tab điều hướng, bộ lọc và các nút điều khiển media có thể giữ nhiều nút khi mỗi nút là một điều khiển trực tiếp chứ không phải menu thao tác của một tài nguyên.
+
+
+## Ngôn ngữ
+
+- Admin → Ngôn ngữ: thêm mã hai chữ cái, tên hiển thị và sửa bản dịch JSON. Có thể sao chép từ ngôn ngữ hiện có rồi dịch từng khóa. Khóa thiếu dùng bản dịch gốc dự phòng.
+- Không xóa ngôn ngữ mặc định hoặc ngôn ngữ cuối cùng; đổi mặc định tại Website trước khi xóa.
+- Bộ chọn nằm ở footer, kể cả footer tùy chỉnh và màn hình xác thực; lựa chọn dùng cookie `lang` chung.

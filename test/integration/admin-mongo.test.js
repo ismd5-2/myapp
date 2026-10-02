@@ -624,6 +624,47 @@ test(
       assert.equal(removed.status, 200);
 
       // Backup/restore/rollback smoke test against the disposable CI database.
+      const languageEndpoint = base + "/api/admin/languages";
+      assert.equal((await fetch(languageEndpoint)).status, 401);
+      const languageInput = {
+        code: "fr",
+        name: "Français",
+        messages: { login: "Connexion", create_an_account: "Créer un compte" }
+      };
+      const languageCreated = await fetch(languageEndpoint, {
+        method: "POST",
+        headers: authorized,
+        body: JSON.stringify(languageInput)
+      });
+      assert.equal(languageCreated.status, 201);
+      assert.equal(
+        (await fetch(languageEndpoint, { method: "POST", headers: authorized, body: JSON.stringify(languageInput) }))
+          .status,
+        409
+      );
+      const frenchLogin = await fetch(base + "/auth/login", { headers: { cookie: "lang=fr" } });
+      const frenchHtml = await frenchLogin.text();
+      assert.match(frenchHtml, /Connexion/);
+      assert.match(frenchHtml, /Français/);
+      assert.match(frenchHtml, /Créer un compte/);
+      const editedLanguage = await fetch(languageEndpoint + "/fr", {
+        method: "PUT",
+        headers: authorized,
+        body: JSON.stringify({ ...languageInput, messages: { login: "Se connecter" } })
+      });
+      assert.equal(editedLanguage.status, 200);
+      assert.match(
+        await (await fetch(base + "/auth/login", { headers: { cookie: "lang=fr" } })).text(),
+        /Se connecter/
+      );
+      assert.equal((await fetch(languageEndpoint + "/vi", { method: "DELETE", headers: authorized })).status, 409);
+      assert.equal((await fetch(languageEndpoint + "/fr", { method: "DELETE", headers: authorized })).status, 200);
+      const afterLanguageDelete = await fetch(base + "/api/system/languages");
+      assert.equal(
+        (await afterLanguageDelete.json()).data.some(item => item.code === "fr"),
+        false
+      );
+
       const restoreProbe = await fetch(base + "/api/admin/configs", {
         method: "POST",
         headers: authorized,

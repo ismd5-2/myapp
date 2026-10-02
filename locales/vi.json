@@ -243,7 +243,8 @@
     "analytics": "Thống kê",
     "notifications": "Thông báo",
     "addons": "Tiện ích",
-    "layout": "Giao diện"
+    "layout": "Giao diện",
+    "languages": "Ngôn ngữ"
   },
   "email_messages": {
     "verify_subject": "Xác minh email {{appName}}",
@@ -499,5 +500,22 @@
     "no_template_code": "Chỉ hỗ trợ HTML, không hỗ trợ mã EJS hoặc mã máy chủ.",
     "conflict": "Giao diện đã được sửa ở nơi khác. Sao chép nội dung đang sửa rồi tải lại bản nháp.",
     "version_missing": "Không tìm thấy phiên bản giao diện."
+  },
+  "languages": {
+    "invalid": "Mã, tên hoặc bản dịch ngôn ngữ không hợp lệ.",
+    "exists": "Ngôn ngữ đã tồn tại.",
+    "default_protected": "Hãy đổi ngôn ngữ mặc định trước khi xóa. Không thể xóa ngôn ngữ cuối cùng."
+  },
+  "telegramBot": {
+    "guide": "Tạo bot bằng @BotFather, lưu token và Chat ID. Người nhận cần mở bot và gửi /start trước. Lưu lệnh dạng JSON với command, description, reply; sau đó đồng bộ lệnh và bật webhook để tự động trả lời.",
+    "tokenHint": "Để trống để giữ token hiện có",
+    "commands": "Lệnh và nội dung trả lời (JSON)",
+    "message": "Nội dung tin nhắn",
+    "send": "Gửi tin nhắn",
+    "updates": "Tin nhắn gần đây",
+    "tokenRequired": "Chưa cấu hình Bot Token.",
+    "invalid": "Cấu hình bot, lệnh hoặc tin nhắn không hợp lệ.",
+    "apiFailed": "Không thể gọi Telegram. Kiểm tra token, Chat ID và kết nối mạng.",
+    "httpsRequired": "APP_URL phải dùng HTTPS để đăng ký webhook."
   }
 }

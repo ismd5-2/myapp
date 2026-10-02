@@ -28,7 +28,7 @@ test("forgot and reset password pages use the login-style Metronic auth shell", 
   assert.match(source, /w-lg-50/);
   assert.match(source, /bg-body d-flex flex-column align-items-stretch flex-center rounded-4 w-md-600px/);
   assert.match(source, /site_description/);
-  assert.match(source, /id="kt_auth_lang_menu"/);
+  assert.match(source, /include\("\.\.\/footer\/language"\)/);
   assert.match(source, /include\('\.\.\/footer\/config'\)/);
   assert.match(source, /data-password-mode="<%=mode%>"/);
   assert.match(source, /data-auth-error/);

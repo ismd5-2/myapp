@@ -6,6 +6,7 @@ const path = require("path");
 const logger = require("./logger");
 
 const SUPPORTED = Object.freeze(["vi", "en"]);
+const BUILTINS = { vi: "Tiếng Việt", en: "English" };
 const DEFAULT = "vi";
 const FALLBACK = "en";
 const dictionaries = Object.create(null);
@@ -46,10 +47,31 @@ function validateDictionaries() {
   }
 }
 
+function languages() {
+  const records = new Map(
+    Object.entries(BUILTINS).map(([code, name]) => [code, { code, name, messages: dictionaries[code] }])
+  );
+  for (const [key, value] of Object.entries(globalThis.configs || {})) {
+    if (!/^language_[a-z]{2}$/.test(key) || !value || typeof value !== "object") continue;
+    const code = key.slice(9);
+    if (value.deleted) records.delete(code);
+    else records.set(code, { code, name: value.name, messages: value.messages });
+  }
+  return [...records.values()];
+}
+
 function normalize(value, fallback = DEFAULT) {
   if (typeof value !== "string") return fallback;
   const lang = value.trim().toLowerCase().split(/[-_]/)[0];
-  return SUPPORTED.includes(lang) ? lang : fallback;
+  return languages().some(item => item.code === lang) ? lang : fallback;
+}
+
+function dictionary(lang) {
+  return languages().find(item => item.code === lang)?.messages || dictionaries[lang];
+}
+
+function bundle(lang) {
+  return { ...Object.fromEntries([...flattenKeys(dictionaries[DEFAULT])].map(key => [key, resolve(lang, key)])) };
 }
 
 function getPath(object, key) {
@@ -68,9 +90,7 @@ function interpolate(text, vars = {}) {
 function resolve(lang, key) {
   const normalized = normalize(lang);
   return (
-    getPath(dictionaries[normalized], key) ??
-    getPath(dictionaries[DEFAULT], key) ??
-    getPath(dictionaries[FALLBACK], key)
+    getPath(dictionary(normalized), key) ?? getPath(dictionaries[DEFAULT], key) ?? getPath(dictionaries[FALLBACK], key)
   );
 }
 
@@ -89,7 +109,8 @@ function translate(lang, key, vars = {}) {
 }
 
 function detect(req) {
-  if (req.cookies?.lang) return normalize(req.cookies.lang);
+  const selected = normalize(req.cookies?.lang, null);
+  if (selected) return selected;
   const configured = normalize(globalThis.configs?.site_language, null);
   if (configured) return configured;
   const header = req.get?.("accept-language") || "";
@@ -97,7 +118,7 @@ function detect(req) {
     const candidate = normalize(part.split(";")[0], null);
     if (candidate) return candidate;
   }
-  return DEFAULT;
+  return normalize(DEFAULT, languages()[0]?.code || DEFAULT);
 }
 
 function translator(lang) {
@@ -105,4 +126,19 @@ function translator(lang) {
 }
 
 loadDictionaries();
-module.exports = { SUPPORTED, DEFAULT, FALLBACK, normalize, translate, translator, detect, has, validateDictionaries };
+module.exports = {
+  SUPPORTED,
+  DEFAULT,
+  FALLBACK,
+  normalize,
+  translate,
+  translator,
+  detect,
+  has,
+  validateDictionaries,
+  languages,
+  dictionary,
+  bundle,
+  flattenKeys,
+  baseDictionary: lang => dictionaries[lang]
+};

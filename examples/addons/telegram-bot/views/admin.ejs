@@ -1,0 +1,21 @@
+<div data-telegram-bot>
+  <p class="text-muted"><%=t('telegramBot.guide')%></p>
+  <form data-bot-settings class="mb-7">
+    <label class="form-label" for="bot-token">Bot Token</label>
+    <input id="bot-token" name="token" type="password" autocomplete="new-password" class="form-control mb-4" placeholder="<%=t('telegramBot.tokenHint')%>">
+    <label class="form-label" for="bot-chat">Chat ID</label>
+    <input id="bot-chat" name="chatId" class="form-control mb-4">
+    <label class="form-label" for="bot-commands"><%=t('telegramBot.commands')%></label>
+    <textarea id="bot-commands" name="commands" class="form-control font-monospace mb-4" rows="9"></textarea>
+    <button type="submit" class="btn btn-sm btn-primary"><%=t('admin.save')%></button>
+  </form>
+  <div data-bot-actions class="mb-6"></div>
+  <pre data-bot-status class="bg-light rounded p-4 text-wrap"></pre>
+  <form data-bot-send class="mb-6">
+    <label class="form-label" for="bot-text"><%=t('telegramBot.message')%></label>
+    <textarea id="bot-text" name="text" class="form-control mb-3" rows="3" maxlength="4096" required></textarea>
+    <button type="submit" class="btn btn-sm btn-primary"><%=t('telegramBot.send')%></button>
+  </form>
+  <h3 class="fs-4"><%=t('telegramBot.updates')%></h3>
+  <div data-bot-updates></div>
+</div>

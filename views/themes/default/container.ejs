@@ -112,7 +112,7 @@
 					</div>
 					<!--end::Content wrapper-->
                     <% if (typeof siteLayout !== "undefined" && siteLayout.footer !== null && siteLayout.footer !== undefined && systemData.render_content !== "users/content") { %>
-                    <div class="app-footer"><%-siteLayout.footer%></div>
+                    <div class="app-footer"><div class="app-container container-fluid d-flex flex-wrap align-items-center justify-content-between gap-3 py-3"><div><%-siteLayout.footer%></div><%-include("footer/language")%></div></div>
                     <% } else if (systemData.render_content !== "home/content") { %>
                     <%-include('footer/content')%>
                     <% } %>
