@@ -8,7 +8,7 @@
 
     const vi = root.dataset.lang === "vi";
     const t = (vn, en) => (vi ? vn : en);
-    const api = "/api/addons/internet-tools/uptime-monitor/monitors";
+    const api = (root.dataset.apiBase || "/api/addons/internet-tools/uptime-monitor") + "/monitors";
     const node = (tag, value = "", classes = "") => {
       const item = document.createElement(tag);
       item.className = classes;
