@@ -52,15 +52,24 @@ const all40 = [
   "internet-toolbox"
 ];
 
-test("all 40 planned Internet utilities are present in the built-in addon catalog", async () => {
+test("40 functions remain buildable but only real composite utilities are public in the catalog", async () => {
   const catalog = await example.list();
-  for (const id of all40) {
-    assert.equal(example.has(id), true, id);
-    assert.ok(
-      catalog.some(item => item.id === id),
-      id
-    );
-  }
+  const publicIds = new Set(catalog.map(item => item.id));
+  const composites = [
+    "domain-network",
+    "website-monitor",
+    "developer-toolbox",
+    "media-studio",
+    "api-tools",
+    "website-inspector",
+    "quick-share",
+    "internet-toolbox"
+  ];
+
+  for (const id of all40) assert.equal(example.has(id), true, id);
+  for (const id of all40.filter(id => id !== "internet-toolbox"))
+    assert.equal(publicIds.has(id), false, "legacy component leaked into catalog: " + id);
+  for (const id of composites) assert.equal(publicIds.has(id), true, "missing composite: " + id);
 });
 
 test("Internet tools Part 10 addon packages are independently installable", async () => {
