@@ -33,13 +33,13 @@
       });
       return btn;
     };
-    host.append(node("h2", text("Quản lý addon", "Addon manager"), "mb-4"), notice);
+    host.append(node("h2", text("Quản lý tiện ích", "Utility manager"), "mb-4"), notice);
     host.append(
       node(
         "p",
         text(
-          "Chỉ cài mã từ nguồn bạn tin cậy. Addon có mã server và JavaScript giao diện; quyền khai báo không phải sandbox.",
-          "Install trusted code only. Addons include server and browser JavaScript; declared permissions are not a sandbox."
+          "Chỉ cài mã từ nguồn bạn tin cậy. Tiện ích có mã server và JavaScript giao diện; quyền khai báo không phải sandbox.",
+          "Install trusted code only. Utilities include server and browser JavaScript; declared permissions are not a sandbox."
         ),
         "text-gray-700"
       )
@@ -56,7 +56,7 @@
     const file = node("input", "", "form-control form-control-sm mb-3");
     file.type = "file";
     file.accept = ".zip,application/zip";
-    file.setAttribute("aria-label", text("Gói addon ZIP, tối đa 2 MiB", "Addon ZIP, up to 2 MiB"));
+    file.setAttribute("aria-label", text("Gói tiện ích ZIP, tối đa 2 MiB", "Utility ZIP, up to 2 MiB"));
     const preview = node("div");
     installer.append(
       file,
@@ -64,7 +64,7 @@
         "p",
         text(
           "Tối đa 2 MiB. Gói mới được cài ở trạng thái tắt; cập nhật sẽ sao lưu trước.",
-          "Up to 2 MiB. New addons start disabled; updates create a backup first."
+          "Up to 2 MiB. New utilities start disabled; updates create a backup first."
         ),
         "text-muted fs-7"
       ),
@@ -119,7 +119,7 @@
             file.value = "";
             preview.replaceChildren();
             show(
-              text("Đã cài đặt. Bạn có thể bật addon bên dưới.", "Installed. You can enable the addon below."),
+              text("Đã cài đặt. Bạn có thể bật tiện ích bên dưới.", "Installed. You can enable the utility below."),
               false,
               install
             );
@@ -147,8 +147,8 @@
           node(
             "p",
             text(
-              "Chưa có addon. Tải gói mẫu phía trên để bắt đầu.",
-              "No addons installed. Download the example above to begin."
+              "Chưa có tiện ích. Mở Thư viện Tiện ích để cài đặt.",
+              "No utilities installed. Open the Utility Library to install one."
             ),
             "text-muted"
           )
@@ -174,8 +174,8 @@
             node(
               "p",
               text(
-                "Lần chạy gần nhất có lỗi. Xem Nhật ký hệ thống, lọc theo mã addon: ",
-                "An execution failed. Check System logs for addon: "
+                "Lần chạy gần nhất có lỗi. Xem Nhật ký hệ thống, lọc theo mã tiện ích: ",
+                "An execution failed. Check System logs for utility: "
               ) + item._id,
               "text-danger"
             )
@@ -213,8 +213,8 @@
             node(
               "p",
               text(
-                "Trang chủ chung cho mọi người, kể cả khách chưa đăng nhập. Khi tắt addon, trang chủ gốc được khôi phục.",
-                "Shared homepage for everyone, including guests. Disabling the addon restores the original home."
+                "Trang chủ chung cho mọi người, kể cả khách chưa đăng nhập. Khi tắt tiện ích, trang chủ gốc được khôi phục.",
+                "Shared homepage for everyone, including guests. Disabling the utility restores the original home."
               )
             )
           );
@@ -389,7 +389,7 @@
           card.append(form);
         }
         const remove = node("details");
-        remove.append(node("summary", text("Gỡ addon", "Uninstall addon"), "text-danger cursor-pointer"));
+        remove.append(node("summary", text("Gỡ tiện ích", "Uninstall utility"), "text-danger cursor-pointer"));
         const choice = node("label", "", "form-check my-4"),
           deleteData = node("input", "", "form-check-input");
         deleteData.type = "checkbox";
@@ -407,8 +407,8 @@
             node(
               "p",
               text(
-                "File nhị phân không nằm trong bản sao lưu addon. Hãy tạo bản sao lưu MongoDB ở mục Sao lưu trước khi xóa dữ liệu.",
-                "Binary files are not included in addon snapshots. Create a MongoDB backup from Backups before deleting data."
+                "File nhị phân không nằm trong bản sao lưu tiện ích. Hãy tạo bản sao lưu MongoDB ở mục Sao lưu trước khi xóa dữ liệu.",
+                "Binary files are not included in utility snapshots. Create a MongoDB backup from Backups before deleting data."
               ),
               "text-gray-700"
             )
@@ -419,15 +419,15 @@
             async () => {
               const confirmation = await App.prompt(
                 text(
-                  "Tắt addon trước, sau đó nhập mã để gỡ: ",
-                  "Disable first, then enter the addon ID to uninstall: "
+                  "Tắt tiện ích trước, sau đó nhập mã để gỡ: ",
+                  "Disable first, then enter the utility ID to uninstall: "
                 ) + item._id
               );
               if (confirmation !== item._id) return;
               const result = await request(`/${item._id}/uninstall`, { confirmation, deleteData: deleteData.checked });
               pendingNotice = {
                 id: null,
-                text: text("Đã gỡ addon. Bản sao lưu: ", "Uninstalled. Backup: ") + result.backup
+                text: text("Đã gỡ tiện ích. Bản sao lưu: ", "Utility uninstalled. Backup: ") + result.backup
               };
               await refresh();
               show(pendingNotice.text, false, list);
