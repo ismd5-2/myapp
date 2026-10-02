@@ -1,0 +1,20 @@
+{
+  "apiVersion": 1,
+  "id": "favicon-generator",
+  "name": "Favicon Generator",
+  "version": "1.0.0",
+  "core": ">=1.12.0 <2.0.0",
+  "description": "Tạo favicon.ico, PNG nhiều kích thước, web manifest và gói ZIP ngay trên trình duyệt.",
+  "entry": "server.js",
+  "ui": "ui.js",
+  "access": "user",
+  "permissions": [],
+  "settings": [],
+  "display": {
+    "assets": [
+      "assets/content-media-tools.js"
+    ],
+    "publicAssets": [],
+    "styles": []
+  }
+}

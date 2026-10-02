@@ -28,6 +28,10 @@ const EXAMPLES = new Set([
   "cron-expression",
   "regex-tester",
   "code-formatter",
+  "markdown-editor",
+  "text-tools",
+  "image-tools",
+  "favicon-generator",
   "food-order"
 ]);
 

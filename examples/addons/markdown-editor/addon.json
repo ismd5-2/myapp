@@ -1,0 +1,20 @@
+{
+  "apiVersion": 1,
+  "id": "markdown-editor",
+  "name": "Markdown Editor",
+  "version": "1.0.0",
+  "core": ">=1.12.0 <2.0.0",
+  "description": "Soạn Markdown, xem trước an toàn, sao chép HTML và tải file .md ngay trên trình duyệt.",
+  "entry": "server.js",
+  "ui": "ui.js",
+  "access": "user",
+  "permissions": [],
+  "settings": [],
+  "display": {
+    "assets": [
+      "assets/content-media-tools.js"
+    ],
+    "publicAssets": [],
+    "styles": []
+  }
+}
