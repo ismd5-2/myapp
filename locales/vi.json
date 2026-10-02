@@ -353,7 +353,8 @@
     "push_hint": "Thông báo đẩy chỉ bật khi bạn cho phép, áp dụng cho phiên đăng nhập hiện tại.",
     "push_setup_required": "Cần cấu hình địa chỉ website HTTPS trước khi bật thông báo đẩy.",
     "push_other_account": "Thiết bị đang gắn với tài khoản khác. Hãy tắt rồi bật lại thông báo đẩy.",
-    "push_limit": "Đã đạt giới hạn đăng ký thông báo cho phiên này."
+    "push_limit": "Đã đạt giới hạn đăng ký thông báo cho phiên này.",
+    "user_sender": "Người dùng"
   },
   "telegram": {
     "start": "Xin chào! Đây là bot của {{appName}}. Dùng /help để xem lệnh.",

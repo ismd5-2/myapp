@@ -353,7 +353,8 @@
     "push_hint": "Push requires your permission and applies to the current login session.",
     "push_setup_required": "Configure the HTTPS website address before enabling push notifications.",
     "push_other_account": "This device is bound to another account. Disable and re-enable push notifications.",
-    "push_limit": "Push subscription limit reached for this session."
+    "push_limit": "Push subscription limit reached for this session.",
+    "user_sender": "User"
   },
   "telegram": {
     "start": "Hello! This is the {{appName}} bot. Use /help to see commands.",

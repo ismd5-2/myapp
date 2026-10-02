@@ -56,3 +56,9 @@ Thanh định dạng văn bản, phân trang, breadcrumb, tab điều hướng, 
 - Bộ chọn nằm ở footer, kể cả footer tùy chỉnh và màn hình xác thực; lựa chọn dùng cookie `lang` chung.
 
 Admin → Ngôn ngữ: **Thêm key bản dịch** mở form key và textarea cho từng ngôn ngữ. Key đã tạo giữ tên cố định, bản dịch sửa qua trình sửa ngôn ngữ. Key mới có thể là `system` dù có nhóm `system.*`; lưu riêng để không ghi đè nhóm. Key trùng hoặc biến mẫu không thống nhất bị từ chối trước khi ghi.
+
+## Trung tâm thông báo
+
+- Toàn bộ dòng thông báo là một nút, hỗ trợ bàn phím. Bấm để đánh dấu đã đọc; chỉ chuyển tới liên kết nội bộ sau khi lưu thành công. Không có các nút Đánh dấu đã đọc/Mở liên kết riêng trên từng dòng.
+- Thông báo do tài khoản gửi dùng avatar/tên người gửi; thiếu avatar dùng chữ cái đầu. Thông báo tự động hoặc thông báo cũ chưa lưu người gửi dùng logo/tên website.
+- Hiển thị thời gian tương đối, tooltip chứa thời gian đầy đủ. Dấu chấm và nền nhấn biểu thị chưa đọc; số lượng cập nhật ngay sau thao tác.

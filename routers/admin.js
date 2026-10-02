@@ -44,6 +44,7 @@ router.post(
     if (!(await User.exists({ _id: req.body.userId }))) throw new AppError(404, "errors.user_not_found");
     const item = await services.notification.create({
       userId: req.body.userId,
+      senderId: req.user._id,
       title,
       message,
       data: { url },

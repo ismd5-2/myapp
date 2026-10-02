@@ -185,6 +185,7 @@ test(
         assert.equal(registered.status, 200);
         const active = await fetch(base + "/api/notifications/push/status", { headers: authorized });
         assert.equal((await active.json()).data.subscribed, true);
+        await User.updateOne({ _id: admin._id }, { $set: { avatar: "/uploads/avatars/ci.png" } });
         const sent = await fetch(base + "/api/admin/notifications", {
           method: "POST",
           headers: authorized,
@@ -192,6 +193,7 @@ test(
             userId: String(admin._id),
             title: "<b>Private title</b>",
             message: "Secret detail",
+            senderId: String(normalUser._id),
             url: "/profile"
           })
         });
@@ -205,11 +207,24 @@ test(
         assert.equal(inboxData.items[0].id, sentItem.id);
         assert.equal(inboxData.items[0].message, "Secret detail");
         assert.equal(inboxData.unread, 1);
+        assert.equal(inboxData.items[0].sender.type, "user");
+        assert.equal(inboxData.items[0].sender.name, admin.name);
+        assert.equal(inboxData.items[0].sender.avatar, "/uploads/avatars/ci.png");
+        assert.deepEqual(Object.keys(inboxData.items[0].sender).sort(), ["avatar", "name", "type"]);
+        const readNotice = await fetch(base + "/api/notifications/" + sentItem.id + "/read", {
+          method: "PATCH",
+          headers: authorized
+        });
+        assert.equal(readNotice.status, 200);
+        const readInbox = await notificationService.inbox(admin._id, "vi");
+        assert.equal(readInbox.unread, 0);
+        assert.equal(readInbox.items[0].read, true);
         const other = await notificationService.create({
           userId: normalUser._id,
           title: "Other",
           message: "Other account"
         });
+        assert.equal(other.sender.type, "system");
         const forbiddenRead = await fetch(base + "/api/notifications/" + other.id + "/read", {
           method: "PATCH",
           headers: authorized

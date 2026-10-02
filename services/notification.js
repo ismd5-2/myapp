@@ -9,6 +9,18 @@ function serialize(item, lang = "vi") {
   return {
     id: item._id,
     type: item.type,
+    sender:
+      item.source === "user" || item.sender
+        ? {
+            type: "user",
+            name: item.sender?.name || i18n.translate(lang, "notifications.user_sender"),
+            avatar: item.sender?.avatar || ""
+          }
+        : {
+            type: "system",
+            name: String(globalThis.configs?.app_name || process.env.APP_NAME || "Application"),
+            avatar: globalThis.configs?.site_logo || "/media/logos/logo-2.svg"
+          },
     title: item.title || i18n.translate(lang, item.titleKey, item.params),
     message: item.message || i18n.translate(lang, item.messageKey, item.params),
     data: item.data || {},
@@ -17,8 +29,13 @@ function serialize(item, lang = "vi") {
     createdAt: item.createdAt
   };
 }
+async function populateSender(item) {
+  if (item.sender) await Notification.populate(item, { path: "sender", select: "name avatar" });
+  return item;
+}
 async function create({
   userId,
+  senderId = null,
   type = "info",
   titleKey = "notifications.system_title",
   messageKey = "notifications.system_message",
@@ -29,7 +46,18 @@ async function create({
   lang = "vi",
   dedupeKey
 }) {
-  const values = { user: userId, type, titleKey, messageKey, title, message, params, data };
+  const values = {
+    user: userId,
+    source: senderId ? "user" : "system",
+    sender: senderId,
+    type,
+    titleKey,
+    messageKey,
+    title,
+    message,
+    params,
+    data
+  };
   let item;
   if (dedupeKey !== undefined) {
     if (typeof dedupeKey !== "string" || !dedupeKey.length || dedupeKey.length > 200)
@@ -47,12 +75,12 @@ async function create({
       if (error.code !== 11000) throw error;
       const existing = await Notification.findOne({ user: userId, dedupeKey });
       if (!existing) throw error;
-      return serialize(existing, lang);
+      return serialize(await populateSender(existing), lang);
     }
     item = result.value;
-    if (result.lastErrorObject.updatedExisting) return serialize(item, lang);
+    if (result.lastErrorObject.updatedExisting) return serialize(await populateSender(item), lang);
   } else item = await Notification.create(values);
-  const payload = serialize(item, lang);
+  const payload = serialize(await populateSender(item), lang);
   await realtime.emit(realtime.userChannel(userId), "notification:new", payload);
   try {
     await require("./push").deliver(userId);
@@ -65,7 +93,11 @@ async function list(userId, lang, { limit = 30, unreadOnly = false } = {}) {
   const safeLimit = Math.min(Math.max(Number(limit) || 30, 1), 100);
   const query = { user: userId };
   if (unreadOnly) query.readAt = null;
-  const items = await Notification.find(query).sort({ createdAt: -1 }).limit(safeLimit).lean();
+  const items = await Notification.find(query)
+    .sort({ createdAt: -1 })
+    .limit(safeLimit)
+    .populate("sender", "name avatar")
+    .lean();
   return items.map(item => serialize(item, lang));
 }
 async function markRead(userId, id) {
@@ -83,6 +115,7 @@ async function inbox(userId, lang, { before, limit = 20 } = {}) {
     Notification.find(query)
       .sort({ _id: -1 })
       .limit(count + 1)
+      .populate("sender", "name avatar")
       .lean(),
     Notification.countDocuments({ user: userId, readAt: null })
   ]);
