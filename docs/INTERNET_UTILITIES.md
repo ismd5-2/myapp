@@ -62,6 +62,22 @@ Mỗi tiện ích là một addon độc lập để Admin có thể cài/bật/
 39. `pastebin` — Pastebin riêng: code/text riêng tư hoặc public, custom URL, mật khẩu, thời hạn và hiển thị syntax an toàn bằng DOM/textContent
 40. `internet-toolbox` — Internet Toolbox Dashboard: tìm kiếm toàn bộ tiện ích đã bật, nhóm theo danh mục, yêu thích và lịch sử dùng gần đây lưu localStorage
 
+## Trình bày hợp nhất cho người dùng
+
+40 package vẫn được giữ độc lập ở tầng cài đặt/runtime, nhưng giao diện người dùng gom chúng thành 8 **Tiện ích** để tránh menu quá dài:
+
+1. **Domain, DNS & Network** — Domain/DNS, SSL, IP, Ping/TCP, HTTP status/headers, port, redirect và subnet.
+2. **Website Monitor** — Uptime Monitor + DNS/SSL Monitor.
+3. **Developer Toolbox** — URL/JSON/Base64, hash/UUID/password/JWT, timestamp/cron/regex/formatter, Markdown/Text và User-Agent.
+4. **Media & QR Studio** — Image Tools, Favicon Generator và QR Studio.
+5. **API & Email Tools** — Webhook Tester, Request Builder và Email Tools.
+6. **Website Inspector** — Meta/OG, robots/sitemap, technology detector, screenshot và source viewer.
+7. **Quick Share** — Share Clipboard, Temporary File Share và Pastebin.
+8. **Internet Toolbox** — dashboard tìm kiếm/yêu thích/lịch sử.
+
+Nhóm **Domain, DNS & Network** có chế độ kiểm tra tổng hợp từ một domain/URL; nhóm **Website Inspector** có chế độ kiểm tra tổng hợp từ một URL. Người dùng vẫn có thể mở từng chức năng con trong cùng trang hoặc mở trang riêng khi cần.
+
+
 ## Quy ước chung
 
 - Giao diện Bootstrap Metronic, mobile-first và dùng `btn-sm`.
