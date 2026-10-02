@@ -11,7 +11,7 @@
  *
  * Hai trường hợp được miễn kiểm tra (xem chi tiết tại chỗ khai báo bên dưới):
  *   - Request dùng credential tường minh (Bearer / API key) thay vì cookie.
- *   - Webhook server-to-server đã tự xác thực bằng secret nằm trong URL.
+ *   - Webhook server-to-server đã tự xác thực bằng secret/slug khó đoán nằm trong URL.
  */
 const AppError = require("../services/appError");
 const crypto = require("crypto");
@@ -22,7 +22,7 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 /**
  * Các endpoint được gọi bởi máy chủ bên thứ ba (không phải trình duyệt) nên không có
  * cookie phiên và không thể đính kèm CSRF token. Chúng tự xác thực bằng secret riêng
- * (ví dụ `/api/integrations/telegram/webhook/:secret` so khớp với `telegram_webhook_secret`),
+ * (ví dụ Telegram secret hoặc endpoint tạm `/share/webhook/:slug` do Webhook Tester cấp),
  * vì vậy bắt buộc CSRF ở đây chỉ làm tính năng chết chứ không tăng an toàn.
  */
 const CSRF_EXEMPT_PATHS = [
