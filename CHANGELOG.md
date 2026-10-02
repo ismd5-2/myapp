@@ -1,3 +1,10 @@
+## Internet utilities Part 8 — 2026-10-02
+
+- Thêm 4 addon độc lập: Meta Tag / Open Graph Checker, Robots.txt & Sitemap Checker, Website Technology Detector và User-Agent Parser.
+- Ba công cụ website dùng native addon riêng, giới hạn response 1 MiB, timeout/redirect có giới hạn, resolve IP công khai trước khi kết nối và kiểm tra lại mỗi redirect để chặn localhost/private/reserved network.
+- Meta Checker đọc SEO/social metadata và headers; Robots/Sitemap phân tích crawler rules và sitemap; Technology Detector chỉ hiển thị dấu hiệu + confidence/evidence; User-Agent Parser xử lý hoàn toàn trong trình duyệt.
+- Giao diện dùng Metronic/Bootstrap, btn-sm, action menu và toast theo quy ước UI hiện tại.
+
 ## Sắp xếp quản trị quán và duyệt góp ý — 2026-10-01
 
 - Gộp đơn hàng và tự nhận: hai switch tự nhận/tự đọc độc lập, cập nhật khi đang xem Đơn hàng.
