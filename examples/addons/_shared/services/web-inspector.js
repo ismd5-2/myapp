@@ -264,7 +264,7 @@ module.exports = host => {
       language: attributes(htmlMatch?.[0] || "").lang || "",
       charset:
         attributes(source.match(/<meta\b[^>]*charset[^>]*>/i)?.[0] || "").charset ||
-        meta["content-type"].match(/charset=([^;\s]+)/i)?.[1] ||
+        (meta["content-type"] || "").match(/charset=([^;\s]+)/i)?.[1] ||
         "",
       robots: meta.robots || "",
       viewport: meta.viewport || "",
