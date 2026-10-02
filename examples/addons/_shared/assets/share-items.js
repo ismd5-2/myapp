@@ -10,7 +10,11 @@
     const t = (vn, en) => (vi ? vn : en);
     const api = "/api/addons/" + addon;
     const publicPrefix =
-      addon === "share-clipboard" ? "/share/clipboard/" : addon === "temporary-file-share" ? "/share/temp-file/" : "/share/paste/";
+      addon === "share-clipboard"
+        ? "/share/clipboard/"
+        : addon === "temporary-file-share"
+          ? "/share/temp-file/"
+          : "/share/paste/";
     const node = (tag, value = "", classes = "") => {
       const el = document.createElement(tag);
       el.className = classes;
@@ -34,9 +38,27 @@
 
     const heading = node("div", "", "mb-5");
     const titles = {
-      "share-clipboard": [t("Share Clipboard", "Share Clipboard"), t("Chia sẻ text hoặc file nhỏ bằng link tạm có mật khẩu và QR.", "Share text or a small file with an expiring password-protected link and QR.")],
-      "temporary-file-share": [t("Temporary File Share", "Temporary File Share"), t("Chia sẻ file tạm với thời gian hết hạn và giới hạn lượt tải.", "Share temporary files with expiry and download limits.")],
-      pastebin: [t("Pastebin riêng", "Private Pastebin"), t("Lưu code/text riêng hoặc chia sẻ bằng custom URL, mật khẩu và thời hạn.", "Save private code/text or share it with a custom URL, password and expiry.")]
+      "share-clipboard": [
+        t("Share Clipboard", "Share Clipboard"),
+        t(
+          "Chia sẻ text hoặc file nhỏ bằng link tạm có mật khẩu và QR.",
+          "Share text or a small file with an expiring password-protected link and QR."
+        )
+      ],
+      "temporary-file-share": [
+        t("Temporary File Share", "Temporary File Share"),
+        t(
+          "Chia sẻ file tạm với thời gian hết hạn và giới hạn lượt tải.",
+          "Share temporary files with expiry and download limits."
+        )
+      ],
+      pastebin: [
+        t("Pastebin riêng", "Private Pastebin"),
+        t(
+          "Lưu code/text riêng hoặc chia sẻ bằng custom URL, mật khẩu và thời hạn.",
+          "Save private code/text or share it with a custom URL, password and expiry."
+        )
+      ]
     };
     heading.append(node("h2", titles[addon][0], "mb-1"), node("div", titles[addon][1], "text-muted fs-7"));
 
@@ -68,7 +90,12 @@
     fileInput.className = "form-control form-control-sm";
     const mode = document.createElement("select");
     mode.className = "form-select form-select-sm";
-    mode.innerHTML = '<option value="text">' + t("Text", "Text") + '</option><option value="file">' + t("File nhỏ", "Small file") + "</option>";
+    mode.innerHTML =
+      '<option value="text">' +
+      t("Text", "Text") +
+      '</option><option value="file">' +
+      t("File nhỏ", "Small file") +
+      "</option>";
 
     if (addon === "share-clipboard") {
       const modeWrap = node("div", "", "col-12 col-md-4");
@@ -99,8 +126,19 @@
     expiry.className = "form-select form-select-sm";
     const expiryValues =
       addon === "pastebin"
-        ? [["0", t("Không hết hạn", "Never")], ["60", "1 hour"], ["1440", "1 day"], ["10080", "7 days"], ["43200", "30 days"]]
-        : [["10", "10 min"], ["60", "1 hour"], ["1440", "1 day"], ["10080", "7 days"]];
+        ? [
+            ["0", t("Không hết hạn", "Never")],
+            ["60", "1 hour"],
+            ["1440", "1 day"],
+            ["10080", "7 days"],
+            ["43200", "30 days"]
+          ]
+        : [
+            ["10", "10 min"],
+            ["60", "1 hour"],
+            ["1440", "1 day"],
+            ["10080", "7 days"]
+          ];
     for (const [value, label] of expiryValues) {
       const option = document.createElement("option");
       option.value = value;
@@ -149,7 +187,11 @@
     const actions = node("div", "", "d-flex justify-content-end gap-2 mt-5");
     const cancel = node("button", t("Hủy sửa", "Cancel edit"), "btn btn-sm btn-light d-none");
     cancel.type = "button";
-    const save = node("button", addon === "pastebin" ? t("Lưu paste", "Save paste") : t("Tạo link", "Create share"), "btn btn-sm btn-primary");
+    const save = node(
+      "button",
+      addon === "pastebin" ? t("Lưu paste", "Save paste") : t("Tạo link", "Create share"),
+      "btn btn-sm btn-primary"
+    );
     save.type = "submit";
     actions.append(cancel, save);
     form.append(fields, options, actions);
@@ -204,7 +246,8 @@
         body: file
       });
       const json = await response.json().catch(() => null);
-      if (!response.ok || !json || json.status !== true) throw new Error(json?.message || t("Upload thất bại.", "Upload failed."));
+      if (!response.ok || !json || json.status !== true)
+        throw new Error(json?.message || t("Upload thất bại.", "Upload failed."));
       return json.data;
     }
 
@@ -253,8 +296,7 @@
         reset();
         await load();
       } catch (error) {
-        if (uploaded?.id)
-          request("/items/" + encodeURIComponent(uploaded.id), { method: "DELETE" }).catch(() => {});
+        if (uploaded?.id) request("/items/" + encodeURIComponent(uploaded.id), { method: "DELETE" }).catch(() => {});
         App.toast(error.message, true);
       } finally {
         save.disabled = false;
@@ -317,7 +359,11 @@
         const titleNode = node("div");
         titleNode.append(
           node("h3", item.title || item.filename || item.slug || "Untitled", "fs-5 mb-1"),
-          node("div", item.slug ? publicUrl(item) : t("Riêng tư", "Private"), item.slug ? "text-primary fs-7 text-break" : "text-muted fs-7")
+          node(
+            "div",
+            item.slug ? publicUrl(item) : t("Riêng tư", "Private"),
+            item.slug ? "text-primary fs-7 text-break" : "text-muted fs-7"
+          )
         );
         const badge = node(
           "span",
@@ -349,8 +395,7 @@
           if (addon === "share-clipboard")
             actionItems.push({ label: t("Tải mã QR", "Download QR"), action: () => qr(item) });
         }
-        if (addon === "pastebin")
-          actionItems.push({ label: t("Sửa", "Edit"), action: () => editPaste(item) });
+        if (addon === "pastebin") actionItems.push({ label: t("Sửa", "Edit"), action: () => editPaste(item) });
         actionItems.push(
           { divider: true },
           {
