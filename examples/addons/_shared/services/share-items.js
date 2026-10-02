@@ -107,6 +107,7 @@ module.exports = host => {
     }
     const slug = publicShares.normalizeSlug(input.slug || "");
     if (!publicShares.slug(slug)) throw new AppError(400, "addons.invalid_share_slug");
+    const previous = await publicShares.findByKey(addon, item.owner, String(item._id));
     let share;
     try {
       share = await publicShares.set(
@@ -124,7 +125,6 @@ module.exports = host => {
     } catch (error) {
       shareError(error);
     }
-    const previous = await publicShares.findByKey(addon, item.owner, String(item._id));
     if (previous && previous.slug !== share.slug)
       await publicShares.remove(addon, item.owner, previous.slug, String(item._id));
     item.isPublic = true;
