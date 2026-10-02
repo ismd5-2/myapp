@@ -1,0 +1,4 @@
+{
+  "host.js": "../_shared/native/composite-host.js",
+  "assets/composite-ui.js": "../_shared/assets/composite-ui.js"
+}
