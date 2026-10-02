@@ -4,8 +4,8 @@ module.exports = host => {
   const { auth, rateLimit } = host.middleware;
   const { manager, publicShares, AppError } = host.services;
 
-  host.models.ShareItem = require("../models/ShareItem")(host);
-  const service = require("../services/share-items")(host);
+  host.models.ShareItem = require("./models/ShareItem")(host);
+  const service = require("./services/share-items")(host);
   host.service = service;
 
   const api = express.Router();
