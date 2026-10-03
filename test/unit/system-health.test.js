@@ -14,6 +14,24 @@ test("disk health uses 70/80/90 used-space alert boundaries", () => {
   assert.equal(health.diskStatus(0, 0), "unknown");
   assert.equal(health.diskStatus(100, -1), "unknown");
 });
+test("CPU and RAM resource helpers use explicit utilization boundaries", () => {
+  assert.equal(health.resourceLevel(69.9), "normal");
+  assert.equal(health.resourceLevel(70), "notice");
+  assert.equal(health.resourceLevel(85), "warning");
+  assert.equal(health.resourceLevel(95), "critical");
+  assert.equal(health.resourceLevel(-1), "unknown");
+  assert.equal(health.cpuUsagePercent({ idle: 700, total: 1000 }, { idle: 750, total: 1200 }), 75);
+  assert.equal(health.cpuUsagePercent({ idle: 100, total: 100 }, { idle: 100, total: 100 }), null);
+
+  const mem = health.parseMeminfo(
+    "MemTotal:        2048000 kB\nMemAvailable:    1024000 kB\nSwapTotal:       1024000 kB\nSwapFree:         256000 kB\n"
+  );
+  assert.equal(mem.MemTotal, 2048000 * 1024);
+  assert.equal(mem.MemAvailable, 1024000 * 1024);
+  assert.equal(mem.SwapTotal, 1024000 * 1024);
+  assert.equal(mem.SwapFree, 256000 * 1024);
+});
+
 test("SMTP checks are explicit, shared, redact credentials and reset after settings change", async t => {
   const settings = {
     host: "smtp.example.invalid",

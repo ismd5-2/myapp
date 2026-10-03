@@ -29,6 +29,20 @@ window.renderSystemHealth = (panel, vi, openLogs) => {
     }
     return n.toLocaleString(vi ? "vi-VN" : "en-US", { maximumFractionDigits: 1 }) + " " + units[unit];
   };
+  const levelClass = level =>
+    level === "critical" ? "danger" : level === "warning" ? "warning" : level === "notice" ? "info" : "success";
+  const addProgress = (host, percent, level) => {
+    const progress = node("div", "", "progress h-8px my-3");
+    const bar = node("div", "", "progress-bar bg-" + levelClass(level));
+    const value = Math.min(100, Math.max(0, Number(percent) || 0));
+    bar.style.width = value + "%";
+    bar.setAttribute("role", "progressbar");
+    bar.setAttribute("aria-valuenow", String(value));
+    bar.setAttribute("aria-valuemin", "0");
+    bar.setAttribute("aria-valuemax", "100");
+    progress.append(bar);
+    host.append(progress);
+  };
   let ended = false,
     data = null,
     requestBusy = false,
@@ -51,9 +65,11 @@ window.renderSystemHealth = (panel, vi, openLogs) => {
     ["mongodb", "MongoDB"],
     ["smtp", "SMTP"],
     ["socket", "Socket.IO"],
+    ["cpu", "CPU"],
+    ["memory", t("RAM / Bộ nhớ", "RAM / Memory")],
     ["disk", t("Ổ đĩa", "Disk")]
   ]) {
-    const col = node("div", "", "col-12 col-md-6");
+    const col = node("div", "", "col-12 col-md-6 col-xl-4");
     const card = node("section", "", "card border h-100 shadow-sm");
     card.dataset.healthComponent = key;
     const body = node("div", "", "card-body p-5");
@@ -158,6 +174,53 @@ window.renderSystemHealth = (panel, vi, openLogs) => {
           );
       }
       if (key === "socket") line(t("Kết nối hiện tại: ", "Current connections: ") + part.connections);
+      if (key === "cpu") {
+        line(
+          t("Đang sử dụng: ", "Usage: ") +
+            (Number.isFinite(part.usagePercent) ? part.usagePercent.toLocaleString(vi ? "vi-VN" : "en-US") + "%" : "—")
+        );
+        addProgress(card.details, part.usagePercent, part.level);
+        line(t("Số CPU logic: ", "Logical CPUs: ") + part.cores);
+        line(
+          t("Load average 1 / 5 / 15 phút: ", "Load average 1 / 5 / 15 min: ") +
+            (Array.isArray(part.loadAverage) ? part.loadAverage.join(" / ") : "—")
+        );
+        line(
+          t(
+            "Ngưỡng cảnh báo: 70% chú ý · 85% cảnh báo · 95% nghiêm trọng.",
+            "CPU alerts: 70% notice · 85% warning · 95% critical."
+          )
+        );
+      }
+      if (key === "memory") {
+        line(
+          t("Đã sử dụng: ", "Used: ") +
+            bytes(part.usedBytes) +
+            " / " +
+            bytes(part.totalBytes) +
+            " (" +
+            part.usedPercent +
+            "%)"
+        );
+        line(t("Khả dụng: ", "Available: ") + bytes(part.availableBytes));
+        addProgress(card.details, part.usedPercent, part.level);
+        if (part.swapTotalBytes > 0)
+          line(
+            "Swap: " +
+              bytes(part.swapUsedBytes) +
+              " / " +
+              bytes(part.swapTotalBytes) +
+              " (" +
+              part.swapUsedPercent +
+              "%)"
+          );
+        line(
+          t(
+            "RAM tính theo MemAvailable của Linux. Ngưỡng: 70% · 85% · 95%.",
+            "RAM uses Linux MemAvailable. Thresholds: 70% · 85% · 95%."
+          )
+        );
+      }
       if (key === "disk") {
         if (part.status === "unknown") line(t("Không đọc được dung lượng ổ đĩa.", "Disk capacity is unavailable."));
         else {
@@ -171,24 +234,7 @@ window.renderSystemHealth = (panel, vi, openLogs) => {
               "%)"
           );
           line(t("Đã sử dụng: ", "Used: ") + bytes(part.usedBytes) + " (" + part.usedPercent + "%)");
-          const progress = node("div", "", "progress h-8px my-3");
-          const bar = node("div", "", "progress-bar");
-          const barClass =
-            part.level === "critical"
-              ? "bg-danger"
-              : part.level === "warning"
-                ? "bg-warning"
-                : part.level === "notice"
-                  ? "bg-info"
-                  : "bg-success";
-          bar.className = "progress-bar " + barClass;
-          bar.style.width = Math.min(100, Math.max(0, Number(part.usedPercent) || 0)) + "%";
-          bar.setAttribute("role", "progressbar");
-          bar.setAttribute("aria-valuenow", String(part.usedPercent || 0));
-          bar.setAttribute("aria-valuemin", "0");
-          bar.setAttribute("aria-valuemax", "100");
-          progress.append(bar);
-          card.details.append(progress);
+          addProgress(card.details, part.usedPercent, part.level);
           line(
             t(
               "Ngưỡng cảnh báo: 70% chú ý · 80% cảnh báo · 90% nghiêm trọng.",
