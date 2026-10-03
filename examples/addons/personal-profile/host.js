@@ -1,8 +1,8 @@
 "use strict";
 const v = require("./services/validation");
 module.exports = host => {
-  const Profile = require("./models")(host);
-  const service = require("./services/profile")({ host, Profile });
+  const { Profile, Selection } = require("./models")(host);
+  const service = require("./services/profile")({ host, Profile, Selection });
   const api = host.express.Router(),
     publicPages = host.express.Router();
   const json = (handler, action) => async (req, res, next) => {
@@ -86,5 +86,18 @@ module.exports = host => {
       embed: v.embed
     }))
   );
-  return { api, publicPages, init: () => Profile.init(), stop() {}, removeData: () => Profile.deleteMany({}) };
+  return {
+    api,
+    publicPages,
+    async init() {
+      await Promise.all([Profile.init(), Selection.init()]);
+      const addon = await host.services.manager.get(host.id);
+      const previous = (addon.history || []).findLast(item => item.settings?.homepageOwner);
+      const owner = previous?.settings?.homepageOwner;
+      if (/^[a-f0-9]{24}$/.test(owner || ""))
+        await Selection.updateOne({ _id: "homepage" }, { $setOnInsert: { owner } }, { upsert: true });
+    },
+    stop() {},
+    removeData: () => Promise.all([Profile.deleteMany({}), Selection.deleteMany({})])
+  };
 };
