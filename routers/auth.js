@@ -382,6 +382,21 @@ router.post("/login-approvals/:id/decision", middleware.auth, sensitiveLimiter, 
     return next(error);
   }
 });
+router.delete("/sessions/:id", middleware.auth, sensitiveLimiter, async (req, res, next) => {
+  try {
+    if (!req.authSessionId) return res.apiError(403, "errors.forbidden");
+    validation.objectId(req.params.id);
+    await services.loginSecurity.revokeDeviceSession(req.user._id, req.params.id);
+    const current = String(req.authSessionId) === req.params.id;
+    if (current) {
+      res.clearCookie("auth_token", { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax" });
+      csrf.rotateToken(req, res);
+    }
+    return res.apiSuccess({ current });
+  } catch (error) {
+    return next(error);
+  }
+});
 // Người đang đăng nhập dùng challenge riêng; tuyệt đối chưa cấp cookie khi đang chờ.
 router.post("/login/approval", authLimiter, async (req, res, next) => {
   try {

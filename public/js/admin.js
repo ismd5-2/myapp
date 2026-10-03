@@ -2244,6 +2244,33 @@
         )
       );
       basicGrid.append(emailVerificationCol);
+      const sessionsCol = node("div", "", "col-md-6");
+      const sessionsWrap = node("label", "", "form-check form-switch form-check-custom form-check-solid mt-2");
+      const singleLoginSession = document.createElement("input");
+      singleLoginSession.type = "checkbox";
+      singleLoginSession.className = "form-check-input";
+      singleLoginSession.dataset.singleLoginSession = "1";
+      singleLoginSession.checked = data.singleLoginSession !== false;
+      sessionsWrap.append(
+        singleLoginSession,
+        node(
+          "span",
+          label("Chỉ một phiên đăng nhập duy nhất", "Only one active login session"),
+          "form-check-label fw-semibold"
+        )
+      );
+      sessionsCol.append(
+        sessionsWrap,
+        node(
+          "div",
+          label(
+            "Bật: giữ phiên còn hiệu lực mới nhất, đăng xuất các phiên cũ. Tắt: cho phép nhiều phiên và user tự đăng xuất từng phiên tại Bảo mật.",
+            "On: keep the latest valid session and sign out older sessions. Off: allow multiple sessions; users can sign out individual sessions in Security."
+          ),
+          "form-text"
+        )
+      );
+      basicGrid.append(sessionsCol);
 
       const logoCol = node("div", "", "col-12");
       logoCol.append(node("label", "Logo", "form-label fw-semibold d-block"));
@@ -2342,7 +2369,8 @@
               theme: theme.value,
               language: language.value,
               maintenance: maintenance.checked,
-              requireEmailVerification: requireEmailVerification.checked
+              requireEmailVerification: requireEmailVerification.checked,
+              singleLoginSession: singleLoginSession.checked
             }
           });
           showLocal(basicAlert, label("Đã lưu cài đặt cơ bản.", "General settings saved."));

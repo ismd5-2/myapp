@@ -536,7 +536,7 @@
     "refresh": "Refresh",
     "pending": "Pending login requests",
     "history": "Last 5 successful logins",
-    "history_hint": "Each row is a successful login, including repeat logins on the same device. Only one session remains active.",
+    "history_hint": "Each row is a successful login, including repeat logins on the same device.",
     "device": "Device / Browser",
     "time": "Time",
     "state": "Status",
@@ -558,6 +558,14 @@
     "wait_hint": "Open Profile → Security in your current session to approve, then press Continue. Or enter the 6-digit code sent to your email. Requests expire after 10 minutes.",
     "email_code": "Email approval code",
     "waiting": "Not approved yet. Approve in your current session or enter the email code.",
-    "restart": "Sign in again"
+    "restart": "Sign in again",
+    "sessions_title": "Active login sessions",
+    "sessions_hint": "All valid sessions are shown here, including those outside the last 5 logins.",
+    "single_hint": "Admin allows only one active login session.",
+    "multi_hint": "Admin allows multiple login sessions.",
+    "sign_out": "Sign out session",
+    "sign_out_confirm": "Sign out this session?",
+    "signed_out": "Selected session signed out.",
+    "session_not_found": "Session not found, expired, revoked or not owned by you."
   }
 }

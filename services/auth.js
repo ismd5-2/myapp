@@ -13,6 +13,7 @@ const totp = require("./totp");
 const userService = require("./user");
 const secretCrypto = require("./secretCrypto");
 const loginSecurity = require("./loginSecurity");
+const sessionPolicy = require("./sessionPolicy");
 
 /** Thời gian sống của phiên đăng nhập (JWT + bản ghi AuthSession): 7 ngày. */
 const TOKEN_TTL_SECONDS = 7 * 24 * 60 * 60;
@@ -133,7 +134,6 @@ async function createSession(user, req) {
       { _id: user._id },
       {
         $set: {
-          activeSessionId: session._id,
           lastLoginAt: new Date(),
           lastLoginIp: String(req.ip || "").slice(0, 160),
           lastLoginUserAgent: String(req.get("user-agent") || "").slice(0, 1000),
@@ -141,6 +141,7 @@ async function createSession(user, req) {
           lastPath: "",
           lastClient: {}
         },
+        $max: { activeSessionId: session._id },
         $push: {
           loginHistory: {
             $each: [
@@ -159,7 +160,16 @@ async function createSession(user, req) {
     await AuthSession.deleteOne({ _id: session._id });
     throw error;
   }
-  require("./realtime").invalidateUserSessions(String(user._id), String(session._id));
+  if (sessionPolicy.singleSession()) {
+    const older = await AuthSession.find({ user: user._id, _id: { $lt: session._id }, revokedAt: null })
+      .select("_id")
+      .lean();
+    await AuthSession.updateMany(
+      { user: user._id, _id: { $lt: session._id }, revokedAt: null },
+      { $set: { revokedAt: new Date() } }
+    );
+    for (const old of older) require("./realtime").invalidateSession(String(user._id), String(old._id));
+  }
 
   userService.remove(String(user._id));
   loginSecurity.loginAlert(user, req).catch(error => require("./logger").warn("auth.login_alert_failed", { error }));
@@ -186,7 +196,7 @@ async function verifySession(token) {
   // A null pointer permits sessions created before this feature was deployed.
   const current = await User.exists({
     _id: session.user,
-    $or: [{ activeSessionId: session._id }, { activeSessionId: null }]
+    ...(sessionPolicy.singleSession() ? { $or: [{ activeSessionId: session._id }, { activeSessionId: null }] } : {})
   });
   if (!current) throw new AppError(401, "errors.invalid_token");
 
