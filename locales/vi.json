@@ -300,7 +300,8 @@
     "error_500_description": "Máy chủ gặp sự cố khi xử lý yêu cầu. Vui lòng thử lại sau.",
     "email_or_username": "Email / Tên đăng nhập",
     "register_title": "Đăng ký",
-    "reset_description": "Nhập mật khẩu mới cho tài khoản của bạn."
+    "reset_description": "Nhập mật khẩu mới cho tài khoản của bạn.",
+    "activity": "Hoạt động"
   },
   "security": {
     "title": "Bảo mật",
@@ -581,5 +582,34 @@
     "expired": "Đã hết hạn",
     "pending_state": "Chờ phê duyệt",
     "back": "Quay lại Bảo mật"
+  },
+  "activity": {
+    "title": "Lịch sử hoạt động cá nhân",
+    "description": "Theo dõi các thay đổi bảo mật quan trọng trên tài khoản của bạn.",
+    "retention": "Lịch sử bảo mật được lưu trong 90 ngày. Dữ liệu mới xuất hiện theo thời gian thực qua Socket.IO.",
+    "connecting": "Đang kết nối…",
+    "realtime": "Realtime qua Socket.IO",
+    "offline": "Socket.IO đã ngắt",
+    "empty": "Chưa có hoạt động bảo mật nào được ghi nhận.",
+    "load_more": "Tải thêm",
+    "password_changed": "Đã đổi mật khẩu",
+    "security_settings_changed": "Đã thay đổi cài đặt bảo mật đăng nhập",
+    "two_factor_enabled": "Đã bật xác thực hai lớp",
+    "two_factor_disabled": "Đã tắt xác thực hai lớp",
+    "login_approved": "Đã phê duyệt yêu cầu đăng nhập",
+    "login_rejected": "Đã từ chối yêu cầu đăng nhập",
+    "session_revoked": "Đã thu hồi phiên đăng nhập",
+    "ip": "IP thao tác",
+    "device": "Thiết bị thao tác",
+    "target": "Phiên / thiết bị bị tác động",
+    "login_alerts": "Cảnh báo đăng nhập",
+    "login_approval": "Phê duyệt đăng nhập",
+    "current_session": "Đây là phiên hiện tại",
+    "enabled": "Bật",
+    "disabled": "Tắt",
+    "just_now": "vừa xong",
+    "minutes_ago": "phút trước",
+    "hours_ago": "giờ trước",
+    "days_ago": "ngày trước"
   }
 }

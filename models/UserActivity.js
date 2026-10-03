@@ -1,0 +1,29 @@
+const mongoose = require("mongoose");
+
+const TYPES = [
+  "password_changed",
+  "security_settings_changed",
+  "two_factor_enabled",
+  "two_factor_disabled",
+  "login_approved",
+  "login_rejected",
+  "session_revoked"
+];
+
+const userActivitySchema = new mongoose.Schema(
+  {
+    user: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
+    type: { type: String, enum: TYPES, required: true, index: true },
+    source: { type: String, enum: ["self", "system", "admin"], default: "self" },
+    ip: { type: String, default: "", maxlength: 160 },
+    userAgent: { type: String, default: "", maxlength: 1000 },
+    metadata: { type: mongoose.Schema.Types.Mixed, default: {} }
+  },
+  { timestamps: true, versionKey: false }
+);
+
+userActivitySchema.index({ user: 1, _id: -1 });
+userActivitySchema.index({ createdAt: 1 }, { expireAfterSeconds: 90 * 24 * 60 * 60 });
+
+module.exports = mongoose.model("UserActivity", userActivitySchema);
+module.exports.TYPES = TYPES;

@@ -168,7 +168,7 @@ async function decide(userId, id, approve) {
   await realtime
     .emit(realtime.userChannel(userId), "notifications:refresh", {})
     .catch(error => logger.warn("auth.approval_refresh_failed", { error }));
-  return { state: item.state };
+  return { state: item.state, ip: item.ip, userAgent: item.userAgent };
 }
 async function approvalDetails(userId, id) {
   require("./validation").objectId(id);
@@ -291,6 +291,7 @@ async function revokeDeviceSession(userId, id) {
   );
   if (!session) throw new AppError(404, "login_security.session_not_found");
   require("./realtime").invalidateSession(String(userId), String(id));
+  return { id: String(session._id), ip: session.ip, userAgent: session.userAgent };
 }
 function siteLink(path) {
   const base = String(process.env.APP_URL || globalThis.configs?.site_url || "").replace(/\/$/, "");

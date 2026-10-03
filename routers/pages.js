@@ -164,7 +164,7 @@ router.get(
   middleware.pageAuth,
   page("profile", req => title(req, "pages.profile_title"), {
     // Tab ban đầu được render sẵn ở server; việc đổi tab sau đó dùng AJAX.
-    initialAccountTab: req => (req.query.tab === "security" ? "security" : "profile")
+    initialAccountTab: req => (["security", "activity"].includes(req.query.tab) ? req.query.tab : "profile")
   })
 );
 

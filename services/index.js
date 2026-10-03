@@ -26,6 +26,7 @@ const emailTemplates = require("./emailTemplates");
 const systemAlerts = require("./systemAlerts");
 const systemHealth = require("./systemHealth");
 const systemTasks = require("./systemTasks");
+const userActivity = require("./userActivity");
 const addons = require("./addons/native");
 
 module.exports = {
@@ -55,5 +56,6 @@ module.exports = {
   systemAlerts,
   systemHealth,
   systemTasks,
+  userActivity,
   addons
 };
