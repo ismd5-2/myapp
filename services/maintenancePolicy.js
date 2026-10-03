@@ -56,6 +56,7 @@ function isAdminAuthPath(req) {
     "/api/system/csrf-token",
     "/api/auth/login",
     "/api/auth/login/2fa",
+    "/api/auth/login/approval",
     "/api/auth/password/forgot",
     "/api/auth/password/reset",
     "/api/auth/logout"

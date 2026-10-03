@@ -736,13 +736,47 @@ document.addEventListener("submit", async event => {
   if (button) button.disabled = true;
   try {
     if (isLogin) {
+      if (new URLSearchParams(location.search).get("approval") === "1") {
+        const challenge = sessionStorage.getItem("auth_approval_challenge");
+        if (!challenge) {
+          location.href = "/auth/login";
+          return;
+        }
+        const result = await App.request("/api/auth/login/approval", {
+          method: "POST",
+          body: { challenge, code: data.approvalCode || undefined }
+        });
+        if (result?.data?.requiresLoginApproval) {
+          App.toast(form.querySelector("[data-login-approval]")?.dataset.waiting);
+          return;
+        }
+        const redirect = sessionStorage.getItem("auth_approval_redirect");
+        sessionStorage.removeItem("auth_approval_challenge");
+        sessionStorage.removeItem("auth_approval_redirect");
+        location.href = safeAuthRedirect(redirect);
+        return;
+      }
       if (twoFactorMode) {
         const challenge = sessionStorage.getItem("auth_2fa_challenge");
         if (!challenge) {
           location.href = "/auth/login";
           return;
         }
-        await App.request("/api/auth/login/2fa", { method: "POST", body: { challenge, code: data.twoFactorCode } });
+        const result = await App.request("/api/auth/login/2fa", {
+          method: "POST",
+          body: { challenge, code: data.twoFactorCode }
+        });
+        if (result?.data?.requiresLoginApproval) {
+          sessionStorage.setItem("auth_approval_challenge", result.data.challenge);
+          sessionStorage.setItem(
+            "auth_approval_redirect",
+            safeAuthRedirect(sessionStorage.getItem("auth_2fa_redirect"))
+          );
+          sessionStorage.removeItem("auth_2fa_challenge");
+          sessionStorage.removeItem("auth_2fa_redirect");
+          location.href = "/auth/login?approval=1";
+          return;
+        }
         sessionStorage.removeItem("auth_2fa_challenge");
         location.href = safeAuthRedirect(sessionStorage.getItem("auth_2fa_redirect"));
         sessionStorage.removeItem("auth_2fa_redirect");
@@ -752,6 +786,15 @@ document.addEventListener("submit", async event => {
         method: "POST",
         body: { identifier: data.username, password: data.password }
       });
+      if (result?.data?.requiresLoginApproval) {
+        sessionStorage.setItem("auth_approval_challenge", result.data.challenge);
+        sessionStorage.setItem(
+          "auth_approval_redirect",
+          safeAuthRedirect(new URLSearchParams(location.search).get("redirect"))
+        );
+        location.href = "/auth/login?approval=1";
+        return;
+      }
       if (result?.data?.requiresTwoFactor) {
         sessionStorage.setItem("auth_2fa_challenge", result.data.challenge);
         sessionStorage.setItem(
@@ -956,4 +999,28 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
   });
 
   refreshNotifications();
+})();
+
+// Show the approval step on initial load without submitting password/2FA again.
+(() => {
+  if (location.pathname !== "/auth/login" || new URLSearchParams(location.search).get("approval") !== "1") return;
+  const form = document.querySelector("#kt_sign_in_form");
+  const panel = form?.querySelector("[data-login-approval]");
+  if (!panel) return;
+  if (!sessionStorage.getItem("auth_approval_challenge")) {
+    location.href = "/auth/login";
+    return;
+  }
+  panel.classList.remove("d-none");
+  form.querySelectorAll('input[name="username"], input[name="password"]').forEach(input => {
+    input.required = false;
+    input.closest(".fv-row")?.classList.add("d-none");
+  });
+  form.querySelectorAll("[data-hide-in-2fa], [data-2fa-login]").forEach(element => element.classList.add("d-none"));
+  const title = form.querySelector("[data-login-title]");
+  if (title) title.textContent = panel.dataset.waitTitle;
+  panel.querySelector("[data-login-restart]")?.addEventListener("click", () => {
+    sessionStorage.removeItem("auth_approval_challenge");
+    sessionStorage.removeItem("auth_approval_redirect");
+  });
 })();

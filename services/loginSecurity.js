@@ -1,0 +1,243 @@
+const crypto = require("crypto");
+const bcrypt = require("bcrypt");
+const User = require("../models/User");
+const AuthSession = require("../models/AuthSession");
+const LoginApproval = require("../models/LoginApproval");
+const AppError = require("./appError");
+const email = require("./email");
+const notification = require("./notification");
+const logger = require("./logger");
+const userService = require("./user");
+
+const hash = value => crypto.createHash("sha256").update(String(value)).digest("hex");
+const metadata = req => ({
+  ip: String(req.ip || "").slice(0, 160),
+  userAgent: String(req.get("user-agent") || "").slice(0, 1000)
+});
+const credentialHash = user =>
+  hash([user.passwordHash, user.settings?.f2a?.active, user.settings?.f2a?.secret || ""].join(":"));
+function canLogin(user) {
+  return (
+    user &&
+    user.active !== false &&
+    user.status !== "disabled" &&
+    user.status !== "banned" &&
+    user.permissions?.login !== false &&
+    !(user.emailVerification?.required && !user.emailVerification?.verified)
+  );
+}
+function smtpReady() {
+  const settings = email.smtpSettings();
+  return Boolean(settings.host && settings.from);
+}
+async function notify(userId, title, message) {
+  await notification.create({
+    userId,
+    type: "warning",
+    title,
+    message,
+    data: { url: "/profile?tab=security#login-security" }
+  });
+}
+async function begin(user, req) {
+  // Đọc mới: thiết lập bảo mật có thể đã đổi trong bước nhập mật khẩu/2FA.
+  const fresh = await User.findById(user._id).select("+passwordHash +settings.f2a.secret");
+  if (!canLogin(fresh)) throw new AppError(403, "auth.login_disabled");
+  if (Boolean(fresh.settings?.f2a?.active) !== Boolean(user.settings?.f2a?.active))
+    throw new AppError(401, "login_security.invalid");
+  if (!fresh.settings?.loginApproval) return null;
+  if (!smtpReady()) throw new AppError(503, "login_security.smtp_required");
+  await LoginApproval.updateMany(
+    { user: user._id, state: { $in: ["pending", "approved"] } },
+    { $set: { state: "rejected" } }
+  );
+  const challenge = crypto.randomBytes(32).toString("hex");
+  const code = String(crypto.randomInt(100000, 1000000));
+  const info = metadata(req);
+  const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+  const item = await LoginApproval.create({
+    user: user._id,
+    challengeHash: hash(challenge),
+    codeHash: hash(code),
+    credentialHash: credentialHash(fresh),
+    ...info,
+    expiresAt
+  });
+  const details = info.userAgent + "\nIP: " + info.ip;
+  try {
+    await email.send({
+      to: fresh.email,
+      subject: "Phê duyệt đăng nhập",
+      sensitive: true,
+      text:
+        "Mã phê duyệt đăng nhập: " +
+        code +
+        "\nHết hạn sau 10 phút.\n" +
+        details +
+        "\nNếu không phải bạn, không chia sẻ mã. Mở Bảo mật trên phiên hiện tại để từ chối."
+    });
+  } catch (error) {
+    await LoginApproval.deleteOne({ _id: item._id });
+    throw error;
+  }
+  await notify(user._id, "Yêu cầu phê duyệt đăng nhập", details).catch(error =>
+    logger.warn("auth.approval_notification_failed", { error })
+  );
+  return { requiresLoginApproval: true, challenge, expiresAt };
+}
+async function finish(challenge, code, req) {
+  if (typeof challenge !== "string" || !/^[a-f0-9]{64}$/.test(challenge))
+    throw new AppError(401, "login_security.invalid");
+  const info = metadata(req);
+  const filter = { challengeHash: hash(challenge), ...info, expiresAt: { $gt: new Date() } };
+  let item = await LoginApproval.findOne(filter).select("+codeHash +credentialHash");
+  if (!item || ["rejected", "consumed"].includes(item.state)) throw new AppError(401, "login_security.invalid");
+  if (item.state === "pending" && code) {
+    if (typeof code !== "string" || !/^\d{6}$/.test(code)) throw new AppError(400, "login_security.code_invalid");
+    // Atomic quota: không thể vượt 5 lần thử bằng request song song.
+    const attempt = await LoginApproval.findOneAndUpdate(
+      {
+        ...filter,
+        state: "pending",
+        attempts: { $lt: 5 }
+      },
+      { $inc: { attempts: 1 } },
+      { new: true }
+    ).select("+codeHash");
+    if (!attempt) throw new AppError(401, "login_security.invalid");
+    if (hash(code) !== attempt.codeHash) {
+      await LoginApproval.updateOne(
+        { _id: item._id, attempts: { $gte: 5 }, state: "pending" },
+        { $set: { state: "rejected" } }
+      );
+      throw new AppError(400, "login_security.code_invalid");
+    }
+    await LoginApproval.updateOne({ _id: item._id, state: "pending" }, { $set: { state: "approved" } });
+  } else if (item.state === "pending") {
+    return { requiresLoginApproval: true, expiresAt: item.expiresAt };
+  }
+  const user = await User.findById(item.user).select("+passwordHash +settings.f2a.secret");
+  if (!canLogin(user) || credentialHash(user) !== item.credentialHash)
+    throw new AppError(401, "login_security.invalid");
+  // Chỉ một request được quyền cấp phiên; mã cũ không thể phát hành thêm JWT.
+  item = await LoginApproval.findOneAndUpdate(
+    { ...filter, state: "approved" },
+    { $set: { state: "consumed" } },
+    { new: true }
+  );
+  if (!item) throw new AppError(401, "login_security.invalid");
+  return { user };
+}
+async function decide(userId, id, approve) {
+  const item = await LoginApproval.findOneAndUpdate(
+    {
+      _id: id,
+      user: userId,
+      state: "pending",
+      expiresAt: { $gt: new Date() }
+    },
+    { $set: { state: approve ? "approved" : "rejected" } },
+    { new: true }
+  );
+  if (!item) throw new AppError(409, "login_security.invalid");
+  return { state: item.state };
+}
+async function settings(userId, input) {
+  if (
+    typeof input?.loginAlerts !== "boolean" ||
+    typeof input?.loginApproval !== "boolean" ||
+    typeof input?.currentPassword !== "string" ||
+    input.currentPassword.length > 128
+  )
+    throw new AppError(400, "errors.validation");
+  const user = await User.findById(userId).select("+passwordHash");
+  if (!user || !(await bcrypt.compare(input.currentPassword, user.passwordHash)))
+    throw new AppError(400, "auth.current_password_invalid");
+  if (input.loginApproval && !smtpReady()) throw new AppError(503, "login_security.smtp_required");
+  await User.updateOne(
+    { _id: userId },
+    {
+      $set: {
+        "settings.loginAlerts": input.loginAlerts,
+        "settings.loginApproval": input.loginApproval
+      }
+    }
+  );
+  // Không giữ yêu cầu đang chờ khi chính sách phê duyệt thay đổi.
+  await LoginApproval.updateMany(
+    { user: userId, state: { $in: ["pending", "approved"] } },
+    { $set: { state: "rejected" } }
+  );
+  userService.remove(userId);
+  return { loginAlerts: input.loginAlerts, loginApproval: input.loginApproval };
+}
+async function overview(userId, sessionId) {
+  const user = await User.findById(userId).select("+loginHistory +activeSessionId");
+  const history = (user.loginHistory || []).slice().reverse();
+  const ids = history.map(item => item.sessionId);
+  const sessions = await AuthSession.find({ user: userId, _id: { $in: ids } })
+    .select("_id revokedAt expiresAt")
+    .lean();
+  let items = history.map(item => {
+    const session = sessions.find(s => String(s._id) === String(item.sessionId));
+    return {
+      id: String(item.sessionId),
+      ip: item.ip,
+      userAgent: item.userAgent,
+      createdAt: item.createdAt,
+      current: Boolean(
+        session && !session.revokedAt && session.expiresAt > new Date() && String(item.sessionId) === String(sessionId)
+      ),
+      active: Boolean(
+        session &&
+        !session.revokedAt &&
+        session.expiresAt > new Date() &&
+        String(item.sessionId) === String(user.activeSessionId)
+      )
+    };
+  });
+  // Ghép phiên cũ vào lịch sử khi mới nâng cấp; bản ghi mới vẫn tồn tại sau TTL.
+  const old = await AuthSession.find({ user: userId }).sort({ createdAt: -1 }).limit(5).lean();
+  for (const session of old) {
+    if (items.some(item => item.id === String(session._id))) continue;
+    const active =
+      !session.revokedAt &&
+      session.expiresAt > new Date() &&
+      (String(session._id) === String(user.activeSessionId) ||
+        (!user.activeSessionId && String(session._id) === String(sessionId)));
+    items.push({
+      id: String(session._id),
+      ip: session.ip,
+      userAgent: session.userAgent,
+      createdAt: session.createdAt,
+      current: active && String(session._id) === String(sessionId),
+      active
+    });
+  }
+  items = items.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, 5);
+  const pending = await LoginApproval.find({ user: userId, state: "pending", expiresAt: { $gt: new Date() } })
+    .sort({ createdAt: -1 })
+    .select("_id ip userAgent createdAt expiresAt")
+    .lean();
+  return {
+    loginAlerts: user.settings?.loginAlerts !== false,
+    loginApproval: user.settings?.loginApproval === true,
+    smtpReady: smtpReady(),
+    items,
+    pending
+  };
+}
+async function loginAlert(user, req) {
+  if (user.settings?.loginAlerts === false) return;
+  const info = metadata(req);
+  const message =
+    info.userAgent +
+    "\nIP: " +
+    info.ip +
+    "\n" +
+    new Date().toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) +
+    "\nNếu không phải bạn, hãy đổi mật khẩu tại Bảo mật.";
+  await notify(user._id, "Đăng nhập mới vào tài khoản", message);
+  if (smtpReady()) await email.send({ to: user.email, subject: "Cảnh báo đăng nhập mới", text: message });
+}
+module.exports = { begin, finish, decide, settings, overview, loginAlert, metadata };
