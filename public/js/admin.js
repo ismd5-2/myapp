@@ -151,6 +151,7 @@
       adminPresenceHandler = null,
       disposed = false;
     let healthCleanup = null,
+      sshCleanup = null,
       auditCleanup = null;
 
     function stopSystemLogsLive() {
@@ -173,6 +174,8 @@
       auditCleanup = null;
       healthCleanup?.();
       healthCleanup = null;
+      sshCleanup?.();
+      sshCleanup = null;
       if (analyticsOnlineHandler) {
         window.removeEventListener("analytics:online", analyticsOnlineHandler);
         analyticsOnlineHandler = null;
@@ -332,6 +335,8 @@
       auditCleanup = null;
       healthCleanup?.();
       healthCleanup = null;
+      sshCleanup?.();
+      sshCleanup = null;
       if (analyticsOnlineHandler) {
         window.removeEventListener("analytics:online", analyticsOnlineHandler);
         analyticsOnlineHandler = null;
@@ -3517,6 +3522,9 @@
       health: () => {
         healthCleanup = window.renderSystemHealth(panel, vi, () => show("logs"));
       },
+      ssh: () => {
+        sshCleanup = window.renderSshTerminal(panel, vi);
+      },
       languages,
       addons: () => window.renderAddonManager(panel, vi),
       layout: () => window.renderLayoutEditor(panel, vi),
@@ -3537,6 +3545,8 @@
       auditCleanup = null;
       healthCleanup?.();
       healthCleanup = null;
+      sshCleanup?.();
+      sshCleanup = null;
       if (analyticsOnlineHandler) {
         window.removeEventListener("analytics:online", analyticsOnlineHandler);
         analyticsOnlineHandler = null;

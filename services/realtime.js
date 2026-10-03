@@ -12,6 +12,7 @@ const userPresence = require("./userPresence");
 const tracking = require("./analyticsToggle");
 const logger = require("./logger");
 const systemHealth = require("./systemHealth");
+const sshTerminal = require("./sshTerminal");
 let io = null;
 
 function cookieValue(header, name) {
@@ -113,6 +114,28 @@ function init(server) {
           ack({ error: "unavailable" });
         }
       });
+      let lastSshConnect = 0;
+      socket.on("ssh:connect", async (payload, ack) => {
+        if (typeof ack !== "function") return;
+        if (!isAdmin) return ack({ error: "forbidden" });
+        if (Date.now() - lastSshConnect < 2000) return ack({ error: "busy" });
+        lastSshConnect = Date.now();
+        try {
+          ack(await sshTerminal.connect(socket, payload || {}));
+        } catch (error) {
+          ack({ error: error.publicCode || (error.statusCode === 403 ? "forbidden" : "connection_failed") });
+        }
+      });
+      socket.on("ssh:input", value => {
+        if (isAdmin) sshTerminal.input(socket, value);
+      });
+      socket.on("ssh:resize", value => {
+        if (isAdmin) sshTerminal.resize(socket, value);
+      });
+      socket.on("ssh:disconnect", () => {
+        if (isAdmin) sshTerminal.close(socket);
+      });
+
       let lastApprovalWatch = 0;
       socket.on("auth:approval-watch", async (payload, ack) => {
         if (typeof ack !== "function") return;
@@ -202,6 +225,7 @@ function init(server) {
 
       socket.on("disconnect", async () => {
         systemHealth.unsubscribe(socket);
+        sshTerminal.close(socket, { emit: false });
         if (socket.data.userId) {
           await userPresence.disconnect(socket);
           io?.to(adminChannel()).emit("admin:user-presence", {

@@ -31,7 +31,8 @@ window.renderSystemHealth = (panel, vi, openLogs) => {
   };
   let ended = false,
     data = null,
-    requestBusy = false;
+    requestBusy = false,
+    lastDiskLevel = null;
   const socket = window.App?.socket;
   const active = () => !ended && panel.isConnected;
   const header = node("div", "", "d-flex flex-wrap justify-content-between gap-3 mb-5");
@@ -66,6 +67,8 @@ window.renderSystemHealth = (panel, vi, openLogs) => {
     grid.append(col);
     cards[key] = { badge, details };
   }
+  const diskAlert = node("div", "", "alert d-none mb-5");
+  diskAlert.dataset.healthDiskAlert = "1";
   const runtime = node("section", "", "border rounded p-5 mb-5");
   runtime.dataset.healthRuntime = "1";
   const errors = node("section", "", "border rounded p-5");
@@ -75,7 +78,7 @@ window.renderSystemHealth = (panel, vi, openLogs) => {
   const errorSource = node("p", "", "text-muted fs-7");
   const errorList = node("div", "", "d-flex flex-column gap-3");
   errors.append(errorSource, errorList);
-  panel.replaceChildren(header, grid, runtime, errors);
+  panel.replaceChildren(header, diskAlert, grid, runtime, errors);
 
   function renderErrors(value) {
     errorSource.textContent =
@@ -167,16 +170,61 @@ window.renderSystemHealth = (panel, vi, openLogs) => {
               part.availablePercent +
               "%)"
           );
-          line(t("Đã sử dụng: ", "Used: ") + bytes(part.usedBytes));
+          line(t("Đã sử dụng: ", "Used: ") + bytes(part.usedBytes) + " (" + part.usedPercent + "%)");
+          const progress = node("div", "", "progress h-8px my-3");
+          const bar = node("div", "", "progress-bar");
+          const barClass =
+            part.level === "critical"
+              ? "bg-danger"
+              : part.level === "warning"
+                ? "bg-warning"
+                : part.level === "notice"
+                  ? "bg-info"
+                  : "bg-success";
+          bar.className = "progress-bar " + barClass;
+          bar.style.width = Math.min(100, Math.max(0, Number(part.usedPercent) || 0)) + "%";
+          bar.setAttribute("role", "progressbar");
+          bar.setAttribute("aria-valuenow", String(part.usedPercent || 0));
+          bar.setAttribute("aria-valuemin", "0");
+          bar.setAttribute("aria-valuemax", "100");
+          progress.append(bar);
+          card.details.append(progress);
           line(
             t(
-              "Hệ thống file ứng dụng. Cảnh báo dưới 15% trống; nghiêm trọng dưới 5%.",
-              "Application filesystem. Warning below 15% available; critical below 5%."
+              "Ngưỡng cảnh báo: 70% chú ý · 80% cảnh báo · 90% nghiêm trọng.",
+              "Disk alerts: 70% notice · 80% warning · 90% critical."
             )
           );
         }
       }
     }
+    const diskLevel = value.disk?.level || "unknown";
+    if (diskLevel === "normal" || diskLevel === "unknown") {
+      diskAlert.className = "alert d-none mb-5";
+      diskAlert.textContent = "";
+    } else {
+      const alertClass = diskLevel === "critical" ? "danger" : diskLevel === "warning" ? "warning" : "info";
+      const diskMessage =
+        diskLevel === "critical"
+          ? t(
+              "Ổ đĩa đã sử dụng từ 90% trở lên. Cần giải phóng dung lượng ngay để tránh gián đoạn dịch vụ.",
+              "Disk usage is at or above 90%. Free space immediately to avoid service interruption."
+            )
+          : diskLevel === "warning"
+            ? t(
+                "Ổ đĩa đã sử dụng từ 80% trở lên. Nên dọn log, cache hoặc backup không cần thiết.",
+                "Disk usage is at or above 80%. Consider cleaning logs, cache, or unnecessary backups."
+              )
+            : t(
+                "Ổ đĩa đã sử dụng từ 70% trở lên. Hệ thống đang theo dõi sát dung lượng.",
+                "Disk usage is at or above 70%. Storage is being monitored closely."
+              );
+      diskAlert.className = "alert alert-" + alertClass + " d-flex align-items-center gap-3 mb-5";
+      diskAlert.textContent = diskMessage + " (" + value.disk.usedPercent + "%)";
+      if (lastDiskLevel !== null && lastDiskLevel !== diskLevel) App.toast(diskMessage, diskLevel === "critical");
+    }
+    lastDiskLevel = diskLevel;
+
     runtime.replaceChildren(node("h3", t("Tiến trình ứng dụng", "Application process"), "fs-5"));
     const uptime =
       Math.floor(value.runtime.uptimeSeconds / 3600) +
@@ -254,8 +302,8 @@ window.renderSystemHealth = (panel, vi, openLogs) => {
       }
       render(result);
       connection.textContent = t(
-        "Đang nhận qua Socket.IO · cập nhật mỗi 30 giây",
-        "Live through Socket.IO · updates every 30 seconds"
+        "Đang nhận qua Socket.IO · cập nhật mỗi 5 giây",
+        "Live through Socket.IO · updates every 5 seconds"
       );
     });
   }

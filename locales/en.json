@@ -187,6 +187,7 @@
     "request_failed": "Request failed",
     "audit": "Admin audit",
     "health": "System health",
+    "ssh": "SSH Terminal",
     "logs": "System logs",
     "action": "Action",
     "resource": "Resource",
