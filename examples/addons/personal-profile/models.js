@@ -11,5 +11,12 @@ module.exports = host => {
     { timestamps: true, versionKey: false }
   );
   schema.index({ "published.slug": 1 }, { unique: true, sparse: true });
-  return host.model("Profile", schema);
+  const selection = new host.mongoose.Schema(
+    {
+      _id: String,
+      owner: { type: host.mongoose.Schema.Types.ObjectId, ref: "User" }
+    },
+    { versionKey: false }
+  );
+  return { Profile: host.model("Profile", schema), Selection: host.model("Homepage", selection) };
 };

@@ -1,4 +1,4 @@
-# Profile cá nhân 1.0.0
+# Profile cá nhân 1.0.1
 
 Yêu cầu core 1.12.4+. Tiện ích độc lập, model/router chỉ nạp khi cài và bật.
 
@@ -23,3 +23,5 @@ Trình duyệt hoặc video bị chủ kênh chặn nhúng có thể không tự
 Mỗi người dùng chỉ sửa Profile của mình. Chỉ dữ liệu đã xuất bản được hiển thị công khai; bản nháp và xem trước yêu cầu đăng nhập. Đường dẫn công khai là duy nhất. Khi đổi đường dẫn và xuất bản, link cũ ngừng hoạt động.
 
 Xóa Profile xóa nội dung nháp/công khai và avatar, giữ số phiên bản tối thiểu để cửa sổ cũ không ghi đè Profile tạo lại. Gỡ có chọn xóa dữ liệu xóa collection của tiện ích. Nội dung là văn bản thuần, không cho chèn HTML hoặc iframe tùy ý.
+
+Profile quản trị viên xuất bản đầu tiên được chọn sẵn cho menu trang chủ chuẩn trong Quản lý tiện ích. Chỉ khi bấm đặt trang chủ, trang hiện tại mới được thay thế; không phải nhập ID tài khoản.

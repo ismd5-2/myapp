@@ -47,7 +47,11 @@ test(
     host.middleware.rateLimit = () => (req, res, next) => next();
     const instance = require("../../examples/addons/personal-profile/host")(host);
     const Profile = mongoose.models["personal-profile:Profile"];
-    const service = require("../../examples/addons/personal-profile/services/profile")({ host, Profile });
+    const service = require("../../examples/addons/personal-profile/services/profile")({
+      host,
+      Profile,
+      Selection: mongoose.models["personal-profile:Homepage"]
+    });
     const app = express();
     app.use(express.json());
     app.use(require("../../middleware/response"));
@@ -84,6 +88,8 @@ test(
       assert.match(preview.headers.get("cache-control"), /no-store/);
       assert.match(await preview.text(), /Draft text/);
       state = await service.publish(owner, { version: state.version, confirm: true });
+      assert.equal((await service.home()).title, "Published title");
+      assert.deepEqual(addon.manifest.settings, []);
       state = await service.setHomepage(owner, { enabled: true, confirm: true });
       assert.equal(state.homepage, true);
       assert.equal((await service.home()).title, "Published title");
@@ -121,6 +127,7 @@ test(
       assert.equal(await Profile.countDocuments({ _id: other._id }), 1);
       await instance.removeData();
       assert.equal(await Profile.countDocuments({}), 0);
+      assert.equal(await mongoose.models["personal-profile:Homepage"].countDocuments({}), 0);
     } finally {
       await instance.stop();
       await new Promise(resolve => server.close(resolve));

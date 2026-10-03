@@ -1,6 +1,6 @@
 "use strict";
 const v = require("./validation");
-module.exports = ({ host, Profile }) => {
+module.exports = ({ host, Profile, Selection }) => {
   const manager = host.services.manager;
   const conflict = () => new v.ProfileError("Nội dung đã thay đổi ở cửa sổ khác. Hãy tải lại trước khi lưu.", 409);
   const version = value => {
@@ -8,7 +8,10 @@ module.exports = ({ host, Profile }) => {
     return value;
   };
   const owned = async owner => Profile.findById(owner).lean();
-  const homeOwner = addon => addon.settings.homepageOwner || String(addon.installedBy || "");
+  const homeOwner = async addon => {
+    const selected = await Selection.findById("homepage").lean();
+    return String(selected?.owner || addon.installedBy || "");
+  };
   async function view(user) {
     const [doc, addon] = await Promise.all([owned(user._id), manager.get(host.id)]);
     return {
@@ -17,13 +20,13 @@ module.exports = ({ host, Profile }) => {
       publishedAt: doc?.publishedAt || null,
       published: Boolean(doc?.published),
       publicUrl: doc?.published ? "/share/personal-profile/" + doc.published.slug : "",
-      homepage: addon.homepage && homeOwner(addon) === String(user._id),
+      homepage: addon.homepage && (await homeOwner(addon)) === String(user._id),
       canSetHomepage: user.role === "admin"
     };
   }
   async function clearHomepage(owner) {
     const addon = await manager.get(host.id);
-    if (addon.homepage && homeOwner(addon) === String(owner)) await manager.homepage(host.id, false);
+    if (addon.homepage && (await homeOwner(addon)) === String(owner)) await manager.homepage(host.id, false);
   }
   async function mutate(owner, expected, update, upsert = false) {
     try {
@@ -52,6 +55,9 @@ module.exports = ({ host, Profile }) => {
       const doc = await owned(user._id);
       if (!doc?.draft) throw new v.ProfileError("Lưu bản nháp trước khi xuất bản.", 409);
       await mutate(user._id, input.version, { $set: { published: v.content(doc.draft), publishedAt: new Date() } });
+      // Make the first admin publication available to the standard addon homepage menu.
+      if (user.role === "admin")
+        await Selection.updateOne({ _id: "homepage" }, { $setOnInsert: { owner: user._id } }, { upsert: true });
       return view(user);
     },
     async unpublish(user, input) {
@@ -78,7 +84,7 @@ module.exports = ({ host, Profile }) => {
     },
     async home() {
       const addon = await manager.get(host.id);
-      const owner = homeOwner(addon);
+      const owner = await homeOwner(addon);
       const doc = /^[a-f0-9]{24}$/.test(owner || "") ? await owned(owner) : null;
       if (!doc?.published) throw new v.ProfileError("Chưa chọn Profile đã xuất bản làm trang chủ.", 404);
       return doc.published;
@@ -89,7 +95,7 @@ module.exports = ({ host, Profile }) => {
       if (input.enabled) {
         const doc = await owned(user._id);
         if (!doc?.published) throw new v.ProfileError("Xuất bản Profile trước khi đặt trang chủ.", 409);
-        await manager.configure(host.id, { homepageOwner: String(user._id) });
+        await Selection.updateOne({ _id: "homepage" }, { $set: { owner: user._id } }, { upsert: true });
       }
       await manager.homepage(host.id, input.enabled);
       return view(user);
