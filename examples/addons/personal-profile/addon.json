@@ -1,0 +1,18 @@
+{
+  "apiVersion": 1,
+  "id": "personal-profile",
+  "name": "Profile cá nhân",
+  "version": "1.0.0",
+  "core": ">=1.12.4 <2.0.0",
+  "description": "Trang giới thiệu cá nhân: avatar, thông tin, kỹ năng, liên kết, video YouTube, lưu nháp/xuất bản và đặt làm trang chủ.",
+  "entry": "server.js",
+  "ui": "ui.js",
+  "access": "user",
+  "permissions": [],
+  "settings": [{ "key": "homepageOwner", "label": "ID chủ Profile dùng cho trang chủ", "type": "string", "default": "" }],
+  "native": { "entry": "host.js", "homepage": "publicPages", "routes": [
+    { "prefix": "/api/addons/personal-profile", "export": "api", "public": false },
+    { "prefix": "/share/personal-profile", "export": "publicPages", "public": true }
+  ] },
+  "display": { "template": "views/manage.ejs", "assets": ["assets/profile.css"], "publicAssets": ["assets/profile.css"], "styles": ["assets/profile.css"] }
+}
