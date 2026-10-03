@@ -64,6 +64,10 @@ module.exports = host => {
         enum: ["preparing", "awaiting_otp", "confirming", "confirmed", "failed", "unknown", "cancelled"],
         default: "preparing"
       },
+      protocol: { type: String, default: "connector-v1" },
+      reconciliation: String,
+      reconciliationNote: String,
+      reconciledAt: Date,
       reference: String,
       receipt: String,
       lastError: String
@@ -93,8 +97,8 @@ module.exports = host => {
   const ProviderSchema = new Schema(
     {
       _id: { type: String, enum: ["tcb", "mb", "vcb"] },
-      url: { type: String, default: "" },
-      apiKey: { type: String, select: false },
+      mode: String,
+      publicKey: String,
       enabled: { type: Boolean, default: false }
     },
     { timestamps: true }

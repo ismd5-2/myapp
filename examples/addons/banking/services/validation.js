@@ -56,7 +56,7 @@ function account(input, creating = false) {
 function transaction(row) {
   const at = new Date(row.occurredAt);
   if (!Number.isFinite(at.getTime()) || !["credit", "debit"].includes(row.direction))
-    throw new BankingError("connector_invalid", 502);
+    throw new BankingError("api_invalid", 502);
   return {
     transactionId: text(row.transactionId, 100),
     amount: amount(row.amount, true),
@@ -86,18 +86,48 @@ const messages = {
     "Hãy hoàn tất hoặc đối soát lệnh chuyển khoản đang chờ trước.",
     "Complete or reconcile the pending transfer first."
   ],
-  connector_required: [
-    "Quản trị viên cần cấu hình và bật connector cho ngân hàng này.",
-    "An administrator must configure and enable this bank connector."
+  api_disabled: ["Ngân hàng này đang bị tắt trong cấu hình tiện ích.", "This bank is disabled in addon settings."],
+  api_failed: [
+    "Chưa nhận được kết quả chắc chắn từ ngân hàng. Kiểm tra trước khi thử lại.",
+    "The bank result is uncertain. Check before retrying."
   ],
-  connector_failed: [
-    "Không nhận được kết quả chắc chắn từ connector. Kiểm tra trạng thái trước khi thử lại.",
-    "The connector result is uncertain. Check status before retrying."
+  api_invalid: [
+    "Phản hồi ngân hàng không đúng định dạng API của app cũ.",
+    "The bank response differs from the legacy API format."
   ],
-  connector_invalid: ["Connector trả dữ liệu không đúng hợp đồng API.", "Connector returned an invalid API response."],
-  connector_rejected: [
-    "Connector từ chối yêu cầu. Kiểm tra tài khoản hoặc mã xác thực.",
-    "Connector rejected the request. Check the account or verification code."
+  api_rejected: [
+    "Ngân hàng từ chối yêu cầu. Kiểm tra tài khoản hoặc mã xác thực.",
+    "The bank rejected the request. Check credentials or verification."
+  ],
+  login_again: ["Hãy đăng nhập lại bằng API trực tiếp.", "Sign in again using the direct API."],
+  unsupported: [
+    "Thao tác/ngân hàng này chưa được hỗ trợ trong bản API trực tiếp.",
+    "This bank or operation is not supported by the direct API."
+  ],
+  browser_required: [
+    "Chưa có Chromium. Cần cập nhật ứng dụng trên máy chủ.",
+    "Chromium is unavailable. Update the server application."
+  ],
+  browser_login_failed: [
+    "Không hoàn tất được đăng nhập Techcombank. Kiểm tra giao diện ngân hàng và thử lại.",
+    "Techcombank browser login did not complete. Check the bank UI and retry."
+  ],
+  password_required: ["Nhập mật khẩu ngân hàng trong phần Sửa tài khoản.", "Enter the bank password in Edit account."],
+  public_key_invalid: [
+    "Khóa công khai Vietcombank không hợp lệ; không nhập khóa riêng.",
+    "Invalid Vietcombank public key; do not enter a private key."
+  ],
+  account_mismatch: [
+    "Dữ liệu ngân hàng không khớp số tài khoản đã chọn.",
+    "Bank data does not match the selected account."
+  ],
+  recipient_mismatch: [
+    "Người nhận hoặc số tiền ngân hàng trả về không khớp. Lệnh chưa được xác nhận.",
+    "Bank-returned recipient or amount differs. Transfer was not confirmed."
+  ],
+  manual_reconcile: [
+    "API cũ chưa có tra trạng thái chuyển khoản. Kiểm tra trên ứng dụng ngân hàng rồi ghi kết quả đối soát thủ công.",
+    "The legacy API has no transfer status endpoint. Check the bank app and record a manual reconciliation."
   ],
   forbidden: ["Bạn không có quyền thực hiện thao tác này.", "You cannot perform this action."],
   not_connected: ["Vui lòng đăng nhập tài khoản ngân hàng trước.", "Connect the bank account first."],
@@ -106,11 +136,7 @@ const messages = {
     "Verification request expired or was already processed."
   ],
   confirm_required: ["Cần xác nhận thông tin chuyển khoản trước khi gửi.", "Confirm transfer details before sending."],
-  disabled: ["Tiện ích đang dừng.", "The addon is stopping."],
-  key_required: [
-    "Nhập khóa API mới khi thay đổi địa chỉ connector.",
-    "Enter a new API key when changing the connector URL."
-  ]
+  disabled: ["Tiện ích đang dừng.", "The addon is stopping."]
 };
 module.exports = {
   BankingError,

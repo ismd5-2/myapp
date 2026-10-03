@@ -1,3 +1,10 @@
+## 2026-10-03 — Banking API trực tiếp (core 1.12.3)
+
+- Banking 1.1.0 gọi trực tiếp Techcombank và Vietcombank theo app cũ, bỏ cấu hình URL/khóa connector. MB giữ dữ liệu cũ và dừng tác vụ nền.
+- TCB đăng nhập bằng Chromium, xác nhận trên ứng dụng, refresh token, số dư và lịch sử; VCB đăng nhập CAPTCHA/Smart OTP, số dư/lịch sử và chuyển khoản nội bộ/NAPAS.
+- Tạo khóa client VCB mới, mã hóa phiên và OTP khi lưu; xác minh người nhận trước OTP, không tự gửi lại xác nhận khi kết quả chưa rõ. Bổ sung đối soát thủ công có audit.
+- Nâng cấp giữ tài khoản/lịch sử, yêu cầu đăng nhập lại và hủy bản nháp connector chưa xác nhận. Docker bổ sung Chromium. Hướng dẫn và giới hạn tương thích giao thức cũ ở docs/BANKING_ADDON.md.
+
 ## 2026-10-03 — Banking dưới dạng tiện ích (core 1.12.2)
 
 - Thêm Banking 1.0.0 vào Thư viện Tiện ích, hỗ trợ Techcombank, MB và Vietcombank qua connector cấu hình riêng bằng form; core không nạp router/model/tác vụ banking khi chưa cài/bật.
