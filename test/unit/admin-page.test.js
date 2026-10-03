@@ -14,21 +14,22 @@ test("admin view groups website and system tools under compact parent tabs", asy
   for (const tab of ["analytics", "users", "site", "system", "audit", "emails", "notifications", "addons", "layout"]) {
     assert.match(html, new RegExp('data-admin-tab="' + tab + '"'));
   }
-  for (const child of ["languages", "configs", "cron", "backups", "health", "ssh", "logs"]) {
+  for (const child of ["languages", "configs", "cron", "backups", "health", "ssh", "logs", "updates"]) {
     assert.doesNotMatch(html, new RegExp('data-admin-tab="' + child + '"'));
   }
   assert.match(html, /src="\/js\/system-tasks\.js"/);
+  assert.match(html, /src="\/js\/admin-updates\.js"/);
   assert.match(html, /src="\/js\/admin\.js"/);
   assert.doesNotMatch(html, /\/users\/list/);
 });
 
 test("admin controller parses, exposes grouped subtabs and wires each protected API without HTML injection", () => {
-  const controllers = ["admin.js", "audit-log.js", "system-tasks.js"].map(file =>
+  const controllers = ["admin.js", "audit-log.js", "system-tasks.js", "admin-updates.js"].map(file =>
     fs.readFileSync(path.join(root, "public/js", file), "utf8")
   );
   for (const controller of controllers) new vm.Script(controller);
   const source = controllers.join("\n");
-  for (const child of ["site", "languages", "configs", "tasks", "health", "logs", "ssh", "backups", "cron"])
+  for (const child of ["site", "languages", "configs", "tasks", "updates", "health", "logs", "ssh", "backups", "cron"])
     assert.match(source, new RegExp('\\"' + child + '\\"'));
   for (const route of [
     "/api/admin/analytics/dashboard",
@@ -40,6 +41,7 @@ test("admin controller parses, exposes grouped subtabs and wires each protected 
     "/api/admin/cron",
     "/api/admin/backups",
     "/api/admin/system/tasks",
+    "/api/admin/system/updates",
     "/api/admin/audit"
   ]) {
     assert.ok(source.includes(route), route);

@@ -531,6 +531,56 @@ router.get("/system/tasks", async (req, res) => {
   return res.apiSuccess(await services.systemTasks.snapshot(limit));
 });
 
+router.get("/system/updates", async (req, res) => {
+  return res.apiSuccess(await services.systemUpdates.status());
+});
+router.post(
+  "/system/updates/check",
+  require("../middleware/rateLimit")({ windowMs: 60000, max: 6, scope: "admin-updates-check" }),
+  async (req, res) => {
+    const data = await services.systemUpdates.check();
+    await services.audit.record(req, {
+      action: "system.update_check",
+      resource: "system",
+      target: "updates",
+      metadata: { updateAvailable: data.updateAvailable === true, behind: Number(data.behind || 0) }
+    });
+    return res.apiSuccess(data);
+  }
+);
+router.post(
+  "/system/updates/deploy",
+  require("../middleware/rateLimit")({ windowMs: 60000, max: 2, scope: "admin-updates-deploy" }),
+  async (req, res) => {
+    if (req.body?.confirm !== "DEPLOY") throw new AppError(400, "errors.validation");
+    const result = await services.systemUpdates.trigger("deploy");
+    await services.audit.record(req, {
+      action: "system.deploy_requested",
+      resource: "system",
+      target: result?.job?.target || "origin/main",
+      metadata: { jobId: result?.job?.id || "", started: result?.started === true }
+    });
+    return res.apiSuccess(result, result?.started === true ? 202 : 200);
+  }
+);
+router.post(
+  "/system/updates/rollback",
+  require("../middleware/rateLimit")({ windowMs: 60000, max: 2, scope: "admin-updates-rollback" }),
+  async (req, res) => {
+    const commit = validation.text(req.body?.commit, { min: 40, max: 40 });
+    if (!commit || !/^[0-9a-f]{40}$/i.test(commit) || req.body?.confirm !== "ROLLBACK")
+      throw new AppError(400, "errors.validation");
+    const result = await services.systemUpdates.trigger("rollback", commit);
+    await services.audit.record(req, {
+      action: "system.rollback_requested",
+      resource: "system",
+      target: commit,
+      metadata: { jobId: result?.job?.id || "", started: result?.started === true }
+    });
+    return res.apiSuccess(result, result?.started === true ? 202 : 200);
+  }
+);
+
 router.get(
   "/system/health",
   require("../middleware/rateLimit")({ windowMs: 60000, max: 30, scope: "admin-health" }),

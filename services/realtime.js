@@ -13,6 +13,7 @@ const tracking = require("./analyticsToggle");
 const logger = require("./logger");
 const systemHealth = require("./systemHealth");
 const systemTasks = require("./systemTasks");
+const systemUpdates = require("./systemUpdates");
 const sshTerminal = require("./sshTerminal");
 let io = null;
 
@@ -124,6 +125,19 @@ function init(server) {
         if (typeof ack !== "function") return;
         try {
           ack(await systemTasks.subscribe(socket));
+        } catch {
+          ack({ error: "unavailable" });
+        }
+      });
+      socket.on("system:updates-watch", async (enabled, ack) => {
+        if (!isAdmin) return typeof ack === "function" && ack({ error: "forbidden" });
+        if (enabled !== true) {
+          systemUpdates.unsubscribe(socket);
+          return;
+        }
+        if (typeof ack !== "function") return;
+        try {
+          ack(await systemUpdates.subscribe(socket));
         } catch {
           ack({ error: "unavailable" });
         }
@@ -241,6 +255,7 @@ function init(server) {
       socket.on("disconnect", async () => {
         systemHealth.unsubscribe(socket);
         systemTasks.unsubscribe(socket);
+        systemUpdates.unsubscribe(socket);
         sshTerminal.close(socket, { emit: false });
         if (socket.data.userId) {
           await userPresence.disconnect(socket);
@@ -351,6 +366,7 @@ function emitLocalRoles(roles, event, data) {
 
 function close() {
   systemHealth.stop();
+  systemUpdates.close();
   if (io) io.close();
   io = null;
 }

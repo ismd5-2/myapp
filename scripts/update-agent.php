@@ -1,0 +1,453 @@
+<?php
+declare(strict_types=1);
+
+const APP_DIR = '/www/wwwroot/quangit.pro';
+const RUNTIME_DIR = '/www/server/app-update';
+const STATE_DIR = '/www/backup/app-updates';
+const STATE_FILE = STATE_DIR . '/current.json';
+const HISTORY_FILE = STATE_DIR . '/history.jsonl';
+
+if (!is_dir(STATE_DIR)) {
+    mkdir(STATE_DIR, 0700, true);
+}
+
+function outputJson(array $value, int $exitCode = 0): void
+{
+    echo json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . PHP_EOL;
+    exit($exitCode);
+}
+
+function writeJson(string $file, array $value): void
+{
+    file_put_contents(
+        $file,
+        json_encode($value, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . PHP_EOL,
+        LOCK_EX
+    );
+    chmod($file, 0600);
+}
+
+function readJson(string $file): ?array
+{
+    if (!is_file($file)) {
+        return null;
+    }
+    $value = json_decode((string) file_get_contents($file), true);
+    return is_array($value) ? $value : null;
+}
+
+function command(array $parts, ?string &$stderr = null): string
+{
+    $escaped = array_map('escapeshellarg', $parts);
+    $cmd = 'cd ' . escapeshellarg(APP_DIR) . ' && ' . implode(' ', $escaped) . ' 2>&1';
+    $lines = [];
+    $code = 0;
+    exec($cmd, $lines, $code);
+    $result = trim(implode(PHP_EOL, $lines));
+    if ($code !== 0) {
+        $stderr = $result;
+        throw new RuntimeException($result !== '' ? $result : 'command_failed');
+    }
+    return $result;
+}
+
+function git(array $args): string
+{
+    array_unshift($args, 'git');
+    return command($args);
+}
+
+function versionAt(string $ref): string
+{
+    try {
+        $package = json_decode(git(['show', $ref . ':package.json']), true);
+        return is_array($package) ? (string) ($package['version'] ?? '') : '';
+    } catch (Throwable $error) {
+        return '';
+    }
+}
+
+function commitInfo(string $ref): array
+{
+    $raw = git(['show', '-s', '--format=%H%x1f%h%x1f%s%x1f%cI', $ref]);
+    $parts = explode(chr(31), $raw);
+    return [
+        'sha' => $parts[0] ?? '',
+        'short' => $parts[1] ?? '',
+        'subject' => $parts[2] ?? '',
+        'date' => $parts[3] ?? ''
+    ];
+}
+
+function logRange(string $range, int $limit = 20): array
+{
+    try {
+        $raw = git(['log', '--format=%H%x1f%h%x1f%s%x1f%cI', '-n', (string) $limit, $range]);
+    } catch (Throwable $error) {
+        return [];
+    }
+    if ($raw === '') {
+        return [];
+    }
+    $items = [];
+    foreach (preg_split('/\R/', $raw) ?: [] as $line) {
+        $parts = explode(chr(31), $line);
+        $items[] = [
+            'sha' => $parts[0] ?? '',
+            'short' => $parts[1] ?? '',
+            'subject' => $parts[2] ?? '',
+            'date' => $parts[3] ?? ''
+        ];
+    }
+    return $items;
+}
+
+function history(int $limit = 20): array
+{
+    if (!is_file(HISTORY_FILE)) {
+        return [];
+    }
+    $lines = preg_split('/\R/', trim((string) file_get_contents(HISTORY_FILE))) ?: [];
+    $lines = array_values(array_filter($lines, static fn ($line) => $line !== ''));
+    $lines = array_reverse(array_slice($lines, -$limit));
+    $items = [];
+    foreach ($lines as $line) {
+        $item = json_decode($line, true);
+        if (is_array($item)) {
+            $items[] = $item;
+        }
+    }
+    return $items;
+}
+
+function tailFile(string $file, int $maxLines = 60): string
+{
+    if (!is_file($file)) {
+        return '';
+    }
+    $content = (string) file_get_contents($file);
+    $lines = preg_split('/\R/', $content) ?: [];
+    $tail = implode(PHP_EOL, array_slice($lines, -$maxLines));
+    return substr($tail, -32000);
+}
+
+function refreshState(): ?array
+{
+    $state = readJson(STATE_FILE);
+    if (!$state) {
+        return null;
+    }
+    $state['log'] = tailFile((string) ($state['logFile'] ?? ''));
+    if (in_array($state['status'] ?? '', ['queued', 'running'], true)) {
+        $progress = (int) ($state['progress'] ?? 5);
+        if (preg_match_all('/\[(\d)\/8\]/', $state['log'], $matches) && !empty($matches[1])) {
+            $step = (int) end($matches[1]);
+            $progress = max($progress, min(92, $step * 11));
+        }
+        $state['progress'] = $progress;
+    }
+    return $state;
+}
+
+function fetchMain(): void
+{
+    git(['fetch', 'origin', 'main', '--quiet']);
+}
+
+function isAncestor(string $ancestor, string $descendant): bool
+{
+    $cmd = 'cd ' . escapeshellarg(APP_DIR)
+        . ' && git merge-base --is-ancestor '
+        . escapeshellarg($ancestor) . ' ' . escapeshellarg($descendant)
+        . ' >/dev/null 2>&1';
+    exec($cmd, $lines, $code);
+    return $code === 0;
+}
+
+function snapshot(bool $fetch = false): array
+{
+    if ($fetch) {
+        fetchMain();
+    }
+    $current = commitInfo('HEAD');
+    $latest = commitInfo('origin/main');
+    $canFastForward = isAncestor($current['sha'], $latest['sha']);
+    $behind = 0;
+    if ($canFastForward && $current['sha'] !== $latest['sha']) {
+        $behind = (int) git(['rev-list', '--count', $current['sha'] . '..' . $latest['sha']]);
+    }
+    $versions = array_map(static function (array $item): array {
+        $item['version'] = versionAt($item['sha']);
+        return $item;
+    }, logRange('origin/main', 12));
+
+    return [
+        'configured' => true,
+        'checkedAt' => gmdate('c'),
+        'current' => $current + ['version' => versionAt($current['sha'])],
+        'latest' => $latest + ['version' => versionAt($latest['sha'])],
+        'updateAvailable' => $current['sha'] !== $latest['sha'] && $canFastForward,
+        'canFastForward' => $canFastForward,
+        'behind' => $behind,
+        'changes' => $current['sha'] !== $latest['sha'] && $canFastForward
+            ? logRange($current['sha'] . '..' . $latest['sha'], 30)
+            : [],
+        'versions' => $versions,
+        'state' => refreshState(),
+        'history' => history(20)
+    ];
+}
+
+function ensureTarget(string $target): string
+{
+    if (!preg_match('/^[0-9a-f]{40}$/i', $target)) {
+        throw new RuntimeException('invalid_target');
+    }
+    fetchMain();
+    git(['cat-file', '-e', $target . '^{commit}']);
+    if (!isAncestor($target, 'origin/main')) {
+        throw new RuntimeException('target_not_in_main_history');
+    }
+    $allowed = array_column(logRange('origin/main', 100), 'sha');
+    if (!in_array(strtolower($target), array_map('strtolower', $allowed), true)) {
+        throw new RuntimeException('target_not_in_recent_main_history');
+    }
+    return strtolower($target);
+}
+
+function startJob(string $action, string $target): array
+{
+    $existing = refreshState();
+    if ($existing && in_array($existing['status'] ?? '', ['queued', 'running'], true)) {
+        throw new RuntimeException('update_busy');
+    }
+    $id = base_convert((string) time(), 10, 36) . '-' . bin2hex(random_bytes(4));
+    $logFile = STATE_DIR . '/' . $id . '.log';
+    $state = [
+        'id' => $id,
+        'action' => $action,
+        'target' => $target,
+        'status' => 'queued',
+        'progress' => 1,
+        'message' => 'queued',
+        'startedAt' => gmdate('c'),
+        'logFile' => $logFile
+    ];
+    writeJson(STATE_FILE, $state);
+    $cmd = 'nohup ' . escapeshellarg(PHP_BINARY)
+        . ' ' . escapeshellarg(RUNTIME_DIR . '/update-agent.php')
+        . ' --worker ' . escapeshellarg($id)
+        . ' ' . escapeshellarg($action)
+        . ' ' . escapeshellarg($target)
+        . ' >/dev/null 2>&1 &';
+    exec($cmd);
+    return $state;
+}
+
+function writeState(string $id, string $action, string $target, string $fromCommit, string $backupId, array $extra): void
+{
+    writeJson(STATE_FILE, [
+        'id' => $id,
+        'action' => $action,
+        'target' => $target,
+        'fromCommit' => $fromCommit,
+        'backupId' => $backupId,
+        'logFile' => STATE_DIR . '/' . $id . '.log',
+        'startedAt' => $extra['startedAt'] ?? gmdate('c'),
+        'updatedAt' => gmdate('c')
+    ] + $extra);
+}
+
+function appendHistory(array $item): void
+{
+    file_put_contents(
+        HISTORY_FILE,
+        json_encode($item, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . PHP_EOL,
+        FILE_APPEND | LOCK_EX
+    );
+    chmod(HISTORY_FILE, 0600);
+}
+
+function makeBackup(): string
+{
+    $code = <<<'NODE'
+const mongoose=require("mongoose");(async()=>{await mongoose.connect(process.env.MONGO_URI);const info=await require("./services/backup").create({pruneAfter:false,reason:"pre-version-rollback"});console.log(JSON.stringify({id:info.id}));await mongoose.disconnect()})().catch(e=>{console.error(e);process.exit(1)})
+NODE;
+    $cmd = 'cd ' . escapeshellarg(APP_DIR)
+        . ' && docker compose exec -T app node -e ' . escapeshellarg($code) . ' 2>&1';
+    $lines = [];
+    exec($cmd, $lines, $exitCode);
+    if ($exitCode !== 0) {
+        throw new RuntimeException('pre_rollback_backup_failed: ' . substr(implode(PHP_EOL, $lines), -500));
+    }
+    $last = json_decode((string) end($lines), true);
+    $id = is_array($last) ? (string) ($last['id'] ?? '') : '';
+    if ($id === '') {
+        throw new RuntimeException('pre_rollback_backup_missing_id');
+    }
+    return $id;
+}
+
+function runDeploy(string $target, string $logFile): void
+{
+    $cmd = '/bin/bash ' . escapeshellarg(RUNTIME_DIR . '/deploy.sh')
+        . ' --target ' . escapeshellarg($target)
+        . ' >> ' . escapeshellarg($logFile) . ' 2>&1';
+    exec($cmd, $lines, $exitCode);
+    if ($exitCode !== 0) {
+        throw new RuntimeException('deploy_exit_' . $exitCode);
+    }
+}
+
+function syncRuntime(): void
+{
+    foreach ([
+        APP_DIR . '/scripts/update-agent.php' => RUNTIME_DIR . '/update-agent.php',
+        APP_DIR . '/deploy.sh' => RUNTIME_DIR . '/deploy.sh'
+    ] as $source => $target) {
+        if (!is_file($source)) {
+            continue;
+        }
+        $temp = $target . '.next';
+        copy($source, $temp);
+        chmod($temp, substr($target, -3) === '.sh' ? 0700 : 0600);
+        rename($temp, $target);
+    }
+}
+
+function runWorker(array $argv): void
+{
+    $id = $argv[2] ?? '';
+    $action = $argv[3] ?? '';
+    $target = $argv[4] ?? '';
+    if (!preg_match('/^[a-z0-9]+-[0-9a-f]{8}$/', $id)
+        || !in_array($action, ['deploy', 'rollback'], true)
+        || !preg_match('/^[0-9a-f]{40}$/', $target)) {
+        exit(2);
+    }
+
+    $started = microtime(true);
+    $startedAt = gmdate('c');
+    $fromCommit = git(['rev-parse', 'HEAD']);
+    $backupId = '';
+    $logFile = STATE_DIR . '/' . $id . '.log';
+
+    try {
+        writeState($id, $action, $target, $fromCommit, $backupId, [
+            'startedAt' => $startedAt,
+            'status' => 'running',
+            'progress' => 5,
+            'message' => $action === 'rollback' ? 'creating_backup' : 'starting_deploy'
+        ]);
+        if ($action === 'rollback') {
+            $backupId = makeBackup();
+            writeState($id, $action, $target, $fromCommit, $backupId, [
+                'startedAt' => $startedAt,
+                'status' => 'running',
+                'progress' => 15,
+                'message' => 'backup_completed'
+            ]);
+        }
+        writeState($id, $action, $target, $fromCommit, $backupId, [
+            'startedAt' => $startedAt,
+            'status' => 'running',
+            'progress' => 20,
+            'message' => $action === 'rollback' ? 'rolling_back' : 'deploying'
+        ]);
+        runDeploy($target, $logFile);
+        if ($action === 'deploy') {
+            syncRuntime();
+        }
+        $toCommit = git(['rev-parse', 'HEAD']);
+        $finishedAt = gmdate('c');
+        writeState($id, $action, $target, $fromCommit, $backupId, [
+            'startedAt' => $startedAt,
+            'status' => 'success',
+            'progress' => 100,
+            'message' => 'completed',
+            'finishedAt' => $finishedAt,
+            'toCommit' => $toCommit
+        ]);
+        appendHistory([
+            'id' => $id,
+            'action' => $action,
+            'status' => 'success',
+            'message' => 'completed',
+            'fromCommit' => $fromCommit,
+            'toCommit' => $toCommit,
+            'target' => $target,
+            'backupId' => $backupId,
+            'startedAt' => $startedAt,
+            'finishedAt' => $finishedAt,
+            'durationMs' => (int) round((microtime(true) - $started) * 1000)
+        ]);
+    } catch (Throwable $error) {
+        $message = substr($error->getMessage(), 0, 500);
+        $toCommit = '';
+        try {
+            $toCommit = git(['rev-parse', 'HEAD']);
+        } catch (Throwable $ignored) {
+        }
+        $finishedAt = gmdate('c');
+        writeState($id, $action, $target, $fromCommit, $backupId, [
+            'startedAt' => $startedAt,
+            'status' => 'failed',
+            'progress' => 100,
+            'message' => $message,
+            'finishedAt' => $finishedAt,
+            'toCommit' => $toCommit
+        ]);
+        appendHistory([
+            'id' => $id,
+            'action' => $action,
+            'status' => 'failed',
+            'message' => $message,
+            'fromCommit' => $fromCommit,
+            'toCommit' => $toCommit,
+            'target' => $target,
+            'backupId' => $backupId,
+            'startedAt' => $startedAt,
+            'finishedAt' => $finishedAt,
+            'durationMs' => (int) round((microtime(true) - $started) * 1000)
+        ]);
+        exit(1);
+    }
+    exit(0);
+}
+
+if (($argv[1] ?? '') === '--worker') {
+    runWorker($argv);
+}
+
+try {
+    $command = trim((string) getenv('SSH_ORIGINAL_COMMAND'));
+    if ($command === 'check') {
+        outputJson(snapshot(true));
+    }
+    if ($command === 'status') {
+        outputJson(snapshot(false));
+    }
+    if ($command === 'history') {
+        outputJson(['history' => history(50), 'state' => refreshState()]);
+    }
+    if ($command === 'deploy') {
+        fetchMain();
+        $current = git(['rev-parse', 'HEAD']);
+        $target = git(['rev-parse', 'origin/main']);
+        if ($current === $target) {
+            outputJson(['started' => false, 'reason' => 'up_to_date'] + snapshot(false));
+        }
+        outputJson(['started' => true, 'job' => startJob('deploy', $target)]);
+    }
+    if (preg_match('/^rollback ([0-9a-f]{40})$/i', $command, $match)) {
+        $target = ensureTarget($match[1]);
+        $current = git(['rev-parse', 'HEAD']);
+        if ($current === $target) {
+            outputJson(['started' => false, 'reason' => 'already_on_target'] + snapshot(false));
+        }
+        outputJson(['started' => true, 'job' => startJob('rollback', $target)]);
+    }
+    throw new RuntimeException('command_not_allowed');
+} catch (Throwable $error) {
+    outputJson(['error' => substr($error->getMessage(), 0, 200)], 1);
+}

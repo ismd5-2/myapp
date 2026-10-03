@@ -153,6 +153,7 @@
       disposed = false;
     let healthCleanup = null,
       tasksCleanup = null,
+      updatesCleanup = null,
       sshCleanup = null,
       auditCleanup = null;
 
@@ -178,6 +179,8 @@
       healthCleanup = null;
       tasksCleanup?.();
       tasksCleanup = null;
+      updatesCleanup?.();
+      updatesCleanup = null;
       sshCleanup?.();
       sshCleanup = null;
       if (analyticsOnlineHandler) {
@@ -341,6 +344,8 @@
       healthCleanup = null;
       tasksCleanup?.();
       tasksCleanup = null;
+      updatesCleanup?.();
+      updatesCleanup = null;
       sshCleanup?.();
       sshCleanup = null;
       if (analyticsOnlineHandler) {
@@ -3535,6 +3540,7 @@
       system: {
         tabs: [
           ["tasks", vi ? "Trung tâm tác vụ" : "Task center"],
+          ["updates", vi ? "Cập nhật" : "Updates"],
           ["health", vi ? "Sức khỏe hệ thống" : "System health"],
           ["logs", vi ? "Nhật ký hệ thống" : "System logs"],
           ["ssh", "SSH Terminal"],
@@ -3571,6 +3577,9 @@
       tasks: () => {
         tasksCleanup = window.renderSystemTasks(panel, vi);
       },
+      updates: () => {
+        updatesCleanup = window.renderSystemUpdates(panel, vi);
+      },
       health: () => {
         healthCleanup = window.renderSystemHealth(panel, vi, () => show("logs"));
       },
@@ -3599,6 +3608,8 @@
       healthCleanup = null;
       tasksCleanup?.();
       tasksCleanup = null;
+      updatesCleanup?.();
+      updatesCleanup = null;
       sshCleanup?.();
       sshCleanup = null;
       if (analyticsOnlineHandler) {
