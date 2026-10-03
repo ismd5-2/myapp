@@ -6,7 +6,7 @@ const path = require("node:path");
 const root = path.resolve(__dirname, "../..");
 const read = file => fs.readFileSync(path.join(root, file), "utf8");
 
-test("system logs poll only records newer than the current cursor", () => {
+test("system logs reconnect catch-up requests only records newer than the current cursor", () => {
   const router = read("routers/admin.js");
   const admin = read("public/js/admin.js");
 
@@ -24,16 +24,17 @@ test("system logs poll only records newer than the current cursor", () => {
   );
 });
 
-test("system log polling and socket handlers are singleton across tab and AJAX reloads", () => {
+test("system log socket handlers are singleton across tab and AJAX reloads", () => {
   const admin = read("public/js/admin.js");
 
   assert.match(admin, /function stopSystemLogsLive\(\)/);
-  assert.match(admin, /clearInterval\(logTimer\)/);
+  assert.match(admin, /socket\?\.off\("connect", logConnectHandler\)/);
   assert.match(admin, /socket\?\.off\("system:log", logSocketHandler\)/);
   assert.match(admin, /async function show\(next\) \{\s*stopSystemLogsLive\(\)/);
   assert.match(admin, /window\.__adminPageCleanup\?\.\(\)/);
   assert.match(admin, /window\.__adminPageCleanup = cleanupAdminPage/);
   assert.match(admin, /if \(!root\.isConnected\) cleanupAdminPage\(\)/);
   assert.match(admin, /logSession/);
-  assert.match(admin, /setInterval\(refreshLogs, 5000\)/);
+  assert.doesNotMatch(admin, /setInterval\(refreshLogs/);
+  assert.match(admin, /socket\.on\("connect", logConnectHandler\)/);
 });

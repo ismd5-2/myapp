@@ -343,6 +343,9 @@ module.exports = host => {
     }));
   }
 
+  function webhookChanged(owner, id) {
+    host.services.realtime?.emitLocalUser(owner, "webhook:changed", { id: String(id) });
+  }
   async function createBox(owner, input = {}) {
     if (!models.Box) fail();
     if ((await models.Box.countDocuments({ owner })) >= 10) throw new AppError(409, "errors.validation");
@@ -358,6 +361,7 @@ module.exports = host => {
         active: true,
         expiresAt: new Date(Date.now() + days * 86400000)
       });
+      webhookChanged(owner, item._id);
       return {
         id: String(item._id),
         name: item.name,
@@ -397,6 +401,7 @@ module.exports = host => {
       if (error?.code === 11000) throw new AppError(409, "errors.duplicate_data");
       throw error;
     }
+    webhookChanged(owner, item._id);
     return (await listBoxes(owner)).find(row => row.id === String(item._id));
   }
 
@@ -406,12 +411,14 @@ module.exports = host => {
       models.Box.deleteOne({ _id: item._id, owner }),
       models.Event.deleteMany({ box: item._id, owner })
     ]);
+    webhookChanged(owner, item._id);
     return { deleted: true, id: String(item._id) };
   }
 
   async function clearEvents(owner, id) {
     const item = await box(owner, id);
     await models.Event.deleteMany({ box: item._id, owner });
+    webhookChanged(owner, item._id);
     return { cleared: true, id: String(item._id) };
   }
 
@@ -481,6 +488,7 @@ module.exports = host => {
     const stale = await models.Event.find({ box: item._id }).sort({ createdAt: -1 }).skip(100).select("_id").lean();
     if (stale.length) await models.Event.deleteMany({ _id: { $in: stale.map(row => row._id) } });
 
+    webhookChanged(item.owner, item._id);
     return { id: String(event._id), receivedAt: event.createdAt };
   }
 

@@ -100,6 +100,7 @@ window.FoodOrderAdmin = async root => {
   } catch {
     /* Storage may be disabled by the browser. */
   }
+  let autoPending = false;
   let autoBusy = false,
     autoSession = 0,
     voiceEnabled = voiceSettings.enabled !== false,
@@ -242,8 +243,13 @@ window.FoodOrderAdmin = async root => {
   window.speechSynthesis?.addEventListener("voiceschanged", updateVoiceControls);
   async function autoReceive() {
     const session = autoSession;
-    if (autoBusy || !activeAuto(session)) return;
+    if (!activeAuto(session)) return;
+    if (autoBusy) {
+      autoPending = true;
+      return;
+    }
     autoBusy = true;
+    autoPending = false;
     try {
       // Drain page one; accepted orders leave the new queue. A bounded batch keeps the UI responsive.
       const result = await request("/orders?status=new&page=1");
@@ -267,14 +273,26 @@ window.FoodOrderAdmin = async root => {
           speak(window.FoodOrderAnnouncement(accepted));
         }
       }
-      if (activeAuto(session)) await orders(true);
+      if (activeAuto(session)) {
+        if (autoEnabled && result.items.length === 30) autoPending = true;
+        await orders(true);
+      }
     } catch (error) {
       if (activeAuto(session)) show(error.message, true);
     } finally {
       autoBusy = false;
+      if (autoPending) {
+        autoPending = false;
+        void autoReceive();
+      }
     }
   }
-  const autoTimer = setInterval(autoReceive, 5000);
+  const socket = window.App?.socket;
+  const onOrdersChanged = () => {
+    if (host.isConnected && tab === "orders") return autoReceive();
+  };
+  socket?.on("food-order:changed", onOrdersChanged);
+  socket?.on("connect", onOrdersChanged);
   const visibilityChanged = () => {
     autoSession++;
     if (document.hidden) {
@@ -1459,8 +1477,10 @@ window.FoodOrderAdmin = async root => {
         tab = b.dataset.tab;
         for (const item of host.querySelectorAll("[data-tab]"))
           item.className = "btn btn-sm btn-" + (item === b ? "primary" : "light-primary");
-        if (tab === "orders") await orders();
-        else if (tab === "statistics") await statistics();
+        if (tab === "orders") {
+          orderSignature = "";
+          await autoReceive();
+        } else if (tab === "statistics") await statistics();
         else {
           generation++;
           if (!draft) draft = await request("/menu");
@@ -1484,7 +1504,8 @@ window.FoodOrderAdmin = async root => {
   const observer = new MutationObserver(() => {
     if (!host.isConnected) {
       window.removeEventListener("notification:new", onNotification);
-      clearInterval(autoTimer);
+      socket?.off("food-order:changed", onOrdersChanged);
+      socket?.off("connect", onOrdersChanged);
       window.speechSynthesis?.removeEventListener("voiceschanged", updateVoiceControls);
       document.removeEventListener("visibilitychange", visibilityChanged);
       if (voiceEnabled) window.speechSynthesis?.cancel();
@@ -1497,7 +1518,7 @@ window.FoodOrderAdmin = async root => {
     canEdit = context.canEditMenu;
     recipients = context.recipients;
     currentUserId = context.currentUserId;
-    await orders();
+    await autoReceive();
   } catch (error) {
     show(error.message, true);
   }

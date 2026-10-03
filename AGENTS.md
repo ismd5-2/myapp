@@ -12,6 +12,13 @@ Các yêu cầu dưới đây do chủ repository cung cấp. Áp dụng cho to�
 - Toàn bộ thông báo kết quả thành công/lỗi sau thao tác dùng **toast nổi** qua `App.toast(message, isError)`, không thêm label/banner alert vào form/trang và không cuộn trang để xem kết quả. `App.actionNotice` là helper tương thích cho addon cũ và cũng hiển thị toast. Nội dung thông báo dùng text, hỗ trợ bàn phím/trình đọc màn hình. Giữ dữ liệu, trạng thái và hướng dẫn lâu dài trong giao diện khi người dùng cần đọc hoặc sử dụng chúng.
 - Hành động nguy hiểm nằm cuối menu.
 
+## Cập nhật liên tục
+
+- Chức năng cần cập nhật liên tục dùng **Socket.IO** trên kết nối chung `App.socket`; không dùng AJAX polling mỗi vài giây.
+- Phát sự kiện khi dữ liệu thay đổi, giới hạn người nhận theo tài khoản/quyền; không phát dữ liệu riêng tư ra kênh công khai.
+- HTTP/AJAX dùng cho tải ban đầu, thao tác người dùng và đồng bộ lại một lần khi socket kết nối lại hoặc trang được mở lại. Không bật vòng polling dự phòng mặc định.
+- Hủy listener khi rời trang; tránh listener trùng, request đồng thời và bỏ lỡ sự kiện lúc đồng bộ. Giữ timer cục bộ cho đồng hồ/đếm ngược và socket heartbeat; tác vụ định kỳ ở máy chủ vẫn dùng scheduler khi cần.
+
 ## Chuyển đổi giao diện
 
 - Giữ phong cách Metronic cũ và backend hiện tại; tham khảo `docs/MIGRATION_V1_1.md`.

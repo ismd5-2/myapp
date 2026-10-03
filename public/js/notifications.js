@@ -406,7 +406,6 @@
   setInterval(() => {
     if (!document.hidden) {
       updateTimes();
-      refresh();
     }
   }, 60000);
   refresh();
