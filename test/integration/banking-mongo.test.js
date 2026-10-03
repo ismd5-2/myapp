@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
 const v = require("../../examples/addons/banking/services/validation");
 const uri = process.env.MONGO_URI || "";
-const isolated = /^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/.test(uri);
+const isolated = /^mongodb:\/\/127\.0\.0\.1:(?:27017|27018)\/app_ci$/.test(uri);
 
 test(
   "banking Mongo workflows isolate owners, encrypt secrets, deduplicate history and reconcile transfers",
@@ -20,25 +20,31 @@ test(
       failCancel = false,
       transferStatus = "confirmed",
       blocked = false;
-    const connector = {
+    const api = {
       stop() {
         blocked = true;
       },
       async call(settings, bank, operation, payload, key) {
         assert.equal(blocked, false);
-        assert.equal(settings.apiKey, "ci-connector-key");
+        assert.equal(settings.enabled, true);
         calls.push({ bank, operation, payload, key });
         if (operation === "capabilities") return { operations: ["login", "balance", "transactions"] };
         if (operation === "login")
           return {
             state: "otp_required",
-            session: { token: "ci-session" },
-            challenge: { type: "otp", id: "ci-challenge", prompt: "Enter OTP" }
+            session: { apiMode: "direct-v1", token: "ci-session" },
+            challenge: { type: "captcha", id: "ci-challenge", prompt: "Enter CAPTCHA" }
+          };
+        if (operation === "login-otp" && payload.challenge.type === "captcha")
+          return {
+            state: "otp_required",
+            session: { apiMode: "direct-v1", token: "ci-session" },
+            challenge: { type: "otp", id: "ci-login-otp" }
           };
         if (["login-otp", "refresh"].includes(operation))
           return {
             state: "authenticated",
-            session: { token: "ci-session" },
+            session: { apiMode: "direct-v1", token: "ci-session" },
             balance: "2000",
             accountNumber: payload.accountNumber
           };
@@ -61,19 +67,19 @@ test(
             state: "otp_required",
             transfer: payload.transfer,
             reference: "ci-reference",
+            session: { apiMode: "direct-v1", token: "ci-session" },
             challenge: { type: "otp", id: "ci-transfer-challenge" }
           };
         if (operation === "transfer-confirm") {
-          if (failConfirm) throw new v.BankingError("connector_failed", 502);
+          if (failConfirm) throw new v.BankingError("api_failed", 502);
           return { state: "confirmed", receipt: "ci-receipt" };
         }
-        if (operation === "transfer-status")
-          return { state: transferStatus, receipt: missingReceipt ? "" : "ci-receipt" };
+        if (operation === "transfer-status") throw new v.BankingError("manual_reconcile", 409);
         if (operation === "transfer-cancel") {
-          if (failCancel) throw new v.BankingError("connector_failed", 502);
+          if (failCancel) throw new v.BankingError("api_failed", 502);
           return { state: "cancelled" };
         }
-        throw new Error("Unexpected connector operation");
+        throw new Error("Unexpected api operation");
       }
     };
     const host = {
@@ -94,20 +100,51 @@ test(
       }
     };
     const models = require("../../examples/addons/banking/models")(host);
-    const service = require("../../examples/addons/banking/services/banking")(host, models, connector);
+    const service = require("../../examples/addons/banking/services/banking")(host, models, api);
     try {
       await mongoose.connection.dropDatabase();
       await Promise.all(Object.values(models).map(model => model.init()));
-      for (const bank of ["tcb", "mb", "vcb"]) {
-        await service.configure(bank, {
-          url: "https://connector.example.invalid",
-          apiKey: "ci-connector-key",
-          enabled: true
+      const legacyOwner = new mongoose.Types.ObjectId();
+      const legacy = await models.Account.create({
+        owner: legacyOwner,
+        bank: "tcb",
+        name: "Legacy",
+        username: "legacy",
+        accountNumber: "654321",
+        status: "connected",
+        session: host.services.secrets.encrypt("legacy-api-session")
+      });
+      await models.Provider.collection.insertOne({
+        _id: "tcb",
+        enabled: true,
+        url: "https://old.invalid",
+        apiKey: "legacy-api-secret"
+      });
+      const legacyDraft = await models.Transfer.create({
+        owner: legacyOwner,
+        account: legacy._id,
+        idempotencyKey: "legacy-id",
+        details: { amount: "1000" },
+        status: "awaiting_otp"
+      });
+      await models.Transaction.create({ owner: legacyOwner, account: legacy._id, transactionId: "legacy-history" });
+      await service.migrate();
+      assert.equal((await models.Account.findById(legacy._id)).status, "disconnected");
+      assert.equal((await models.Transfer.findById(legacyDraft._id)).status, "cancelled");
+      assert.equal(await models.Transaction.countDocuments({ account: legacy._id }), 1);
+      assert.equal((await models.Provider.collection.findOne({ _id: "tcb" })).apiKey, undefined);
+      await models.Account.updateOne({ _id: legacy._id }, { $set: { status: "connected" } });
+      await service.migrate();
+      assert.equal((await models.Account.findById(legacy._id)).status, "connected");
+      await assert.rejects(
+        service.create(owner, { bank: "mb", name: "MB", username: "ci", accountNumber: "123456", interval: 60 }),
+        { code: "unsupported" }
+      );
+      for (const bank of ["vcb"]) {
+        await service.configure(bank, { enabled: true });
+        await assert.rejects(service.configure(bank, { url: "https://old.invalid", enabled: true }), {
+          code: "invalid"
         });
-        await assert.rejects(
-          service.configure(bank, { url: "https://changed.example.invalid", apiKey: "", enabled: true }),
-          { code: "key_required" }
-        );
         assert.deepEqual((await service.test(bank)).operations, ["login", "balance", "transactions"]);
         const account = await service.create(owner, {
           bank,
@@ -122,8 +159,10 @@ test(
         assert.equal(host.services.secrets.decrypt(stored.password), "ci-bank-password");
         assert.deepEqual(await service.accounts(other), []);
         await assert.rejects(service.login(other, account.id), { code: "not_found" });
-        const login = await service.login(owner, account.id);
+        let login = await service.login(owner, account.id);
         await assert.rejects(service.submitJob(other, login.job.id, { code: "123456" }), { code: "not_found" });
+        login = await service.submitJob(owner, login.job.id, { code: "captcha" });
+        assert.equal(login.job.type, "otp");
         await service.submitJob(owner, login.job.id, { code: "123456" });
         await assert.rejects(service.submitJob(owner, login.job.id, { code: "123456" }), { code: "expired" });
         await service.operate(owner, account.id, "balance");
@@ -162,18 +201,39 @@ test(
         const uncertain = await service.prepare(owner, account.id, details);
         failConfirm = true;
         await assert.rejects(service.submitJob(owner, uncertain.job.id, { code: "123456", confirm: true }), {
-          code: "connector_failed"
+          code: "api_failed"
         });
         failConfirm = false;
         assert.equal((await service.transfers(owner))[0].status, "unknown");
         await assert.rejects(service.submitJob(owner, uncertain.job.id, { code: "123456", confirm: true }), {
           code: "expired"
         });
-        missingReceipt = true;
-        await assert.rejects(service.reconcile(owner, uncertain.transfer.id), { code: "connector_invalid" });
-        assert.equal((await service.transfers(owner))[0].status, "unknown");
-        missingReceipt = false;
-        assert.equal((await service.reconcile(owner, uncertain.transfer.id)).status, "confirmed");
+        await assert.rejects(service.reconcile(owner, uncertain.transfer.id), { code: "manual_reconcile" });
+        await assert.rejects(
+          service.manualReconcile(owner, uncertain.transfer.id, {
+            status: "confirmed",
+            note: "Checked bank",
+            confirm: true
+          }),
+          { code: "invalid" }
+        );
+        await assert.rejects(
+          service.manualReconcile(other, uncertain.transfer.id, {
+            status: "confirmed",
+            receipt: "manual",
+            note: "Checked bank",
+            confirm: true
+          }),
+          { code: "not_found" }
+        );
+        const manual = await service.manualReconcile(owner, uncertain.transfer.id, {
+          status: "confirmed",
+          receipt: "manual",
+          note: "Checked bank",
+          confirm: true
+        });
+        assert.equal(manual.status, "confirmed");
+        assert.equal(manual.reconciliation, "manual");
         const expired = await service.prepare(owner, account.id, details);
         await models.Job.updateOne({ _id: expired.job.id }, { $set: { expiresAt: new Date(0) } });
         const expiryStart = calls.length;
@@ -184,13 +244,6 @@ test(
         await service.cancelTransfer(owner, expired.transfer.id);
         const cancelled = await service.prepare(owner, account.id, details);
         assert.equal((await service.cancelTransfer(owner, cancelled.transfer.id)).status, "cancelled");
-        const cancelUncertain = await service.prepare(owner, account.id, details);
-        failCancel = true;
-        await assert.rejects(service.cancelTransfer(owner, cancelUncertain.transfer.id), { code: "connector_failed" });
-        failCancel = false;
-        transferStatus = "cancelled";
-        assert.equal((await service.reconcile(owner, cancelUncertain.transfer.id)).status, "cancelled");
-        transferStatus = "confirmed";
         await service.update(owner, account.id, {
           name: "CI auto",
           password: "",
@@ -211,19 +264,37 @@ test(
           await service.providers(),
           await service.transfers(owner)
         ]);
-        for (const secret of [
-          "ci-session",
-          "ci-bank-password",
-          "ci-connector-key",
-          "ci-challenge",
-          "ci-transfer-challenge"
-        ])
+        for (const secret of ["ci-session", "ci-bank-password", "ci-challenge", "ci-transfer-challenge"])
           assert.ok(!publicData.includes(secret));
         await service.remove(owner, account.id);
         assert.equal((await service.accounts(owner)).length, 0);
         assert.equal((await service.transactions(owner, { account: account.id })).items.length, 1);
       }
-      service.stop();
+      const tcbAccount = await service.create(owner, {
+        bank: "tcb",
+        name: "TCB",
+        username: "ci",
+        accountNumber: "222333",
+        password: "ci-bank-password",
+        interval: 60
+      });
+      let tcbLogin = await service.login(owner, tcbAccount.id);
+      tcbLogin = await service.submitJob(owner, tcbLogin.job.id, { code: "captcha" });
+      await service.submitJob(owner, tcbLogin.job.id, { code: "otp" });
+      const transferCount = await models.Transfer.countDocuments();
+      await assert.rejects(
+        service.prepare(owner, tcbAccount.id, {
+          bankCode: "970436",
+          accountNumber: "987654",
+          accountName: "CI",
+          amount: "1000",
+          description: "CI"
+        }),
+        { code: "unsupported" }
+      );
+      assert.equal(await models.Transfer.countDocuments(), transferCount);
+      await service.remove(owner, tcbAccount.id);
+      await service.stop();
       await assert.rejects(service.operate(owner, new mongoose.Types.ObjectId(), "balance"), { code: "disabled" });
       await service.removeData();
       for (const model of Object.values(models)) assert.equal(await model.countDocuments(), 0);

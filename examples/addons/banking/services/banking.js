@@ -1,10 +1,10 @@
 "use strict";
 const crypto = require("node:crypto");
-const connectorUrl = require("./connector").url;
+const wire = require("./banks/vcb-crypto");
 const v = require("./validation");
 const { BankingError } = v;
 const liveTransfers = ["preparing", "awaiting_otp", "confirming", "unknown"];
-module.exports = (host, models, connector) => {
+module.exports = (host, models, api) => {
   const { Account, Transaction, Transfer, Job, Provider } = models;
   const secrets = host.services.secrets;
   const seal = value => secrets.encrypt(typeof value === "string" ? value : JSON.stringify(value));
@@ -38,6 +38,9 @@ module.exports = (host, models, connector) => {
     status: item.status,
     reference: item.reference || "",
     receipt: item.receipt || "",
+    reconciliation: item.reconciliation || "",
+    reconciledAt: item.reconciledAt,
+    reconciliationNote: item.reconciliationNote || "",
     createdAt: item.createdAt,
     lastError: item.lastError || ""
   });
@@ -53,11 +56,10 @@ module.exports = (host, models, connector) => {
     expiresAt: item.expiresAt
   });
   async function provider(bank) {
-    const item = await Provider.findById(bank).select("+apiKey").lean();
-    return item ? { ...item, apiKey: open(item.apiKey) } : null;
+    return (await Provider.findById(bank).lean()) || { _id: bank, enabled: true, mode: "direct-v1" };
   }
   async function call(item, operation, payload = {}, key = "") {
-    return connector.call(
+    return api.call(
       await provider(item.bank),
       item.bank,
       operation,
@@ -109,9 +111,9 @@ module.exports = (host, models, connector) => {
       typeof data.challenge !== "object" ||
       !["otp", "captcha", "approval"].includes(data.challenge.type)
     )
-      throw new BankingError("connector_invalid", 502);
+      throw new BankingError("api_invalid", 502);
     const context = { challenge: data.challenge, session: data.session || {} };
-    if (Buffer.byteLength(JSON.stringify(context)) > 64 * 1024) throw new BankingError("connector_invalid", 502);
+    if (Buffer.byteLength(JSON.stringify(context)) > 64 * 1024) throw new BankingError("api_invalid", 502);
     let image = "";
     if (
       typeof data.challenge.image === "string" &&
@@ -129,7 +131,7 @@ module.exports = (host, models, connector) => {
       prompt,
       image,
       context: seal(context),
-      expiresAt: new Date(Date.now() + 5 * 60000)
+      expiresAt: new Date(Date.now() + Math.min(300, Math.max(1, Number(data.challenge.expiresIn) || 300)) * 1000)
     });
     return jobView(job);
   }
@@ -137,12 +139,13 @@ module.exports = (host, models, connector) => {
     if (
       data.state !== "authenticated" ||
       !data.session ||
+      data.session.apiMode !== "direct-v1" ||
       typeof data.session !== "object" ||
       Array.isArray(data.session) ||
       Buffer.byteLength(JSON.stringify(data.session)) > 64 * 1024 ||
       (data.accountNumber && data.accountNumber !== item.accountNumber)
     )
-      throw new BankingError("connector_invalid", 502);
+      throw new BankingError("api_invalid", 502);
     const values = { session: seal(data.session), status: "connected", lastError: "" };
     if (data.balance !== undefined) values.balance = v.amount(data.balance, true);
     await set(item, values);
@@ -169,7 +172,9 @@ module.exports = (host, models, connector) => {
   }
   function session(item) {
     if (item.status !== "connected" || !item.session) throw new BankingError("not_connected", 409);
-    return parse(item.session);
+    const result = parse(item.session);
+    if (result.apiMode !== "direct-v1") throw new BankingError("login_again", 409);
+    return result;
   }
   async function refresh(item) {
     const result = await call(item, "refresh", { session: session(item) });
@@ -185,7 +190,7 @@ module.exports = (host, models, connector) => {
     const cursor = saved.from === period.from && saved.to === period.to ? saved.cursor || "" : "";
     const result = await call(item, "transactions", { session: session(item), ...period, cursor, limit: 200 });
     if (!Array.isArray(result.transactions) || result.transactions.length > 500)
-      throw new BankingError("connector_invalid", 502);
+      throw new BankingError("api_invalid", 502);
     const rows = result.transactions.map(v.transaction);
     const next = result.nextCursor ? v.text(result.nextCursor, 512) : "";
     if (rows.length)
@@ -208,12 +213,14 @@ module.exports = (host, models, connector) => {
   async function prepare(owner, accountId, input) {
     return withAccount(owner, accountId, async item => {
       await pendingTransfer(item);
+      if (item.bank !== "vcb") throw new BankingError("unsupported", 409);
       const currentSession = session(item);
       const details = v.transfer(input);
       const transfer = await Transfer.create({
         owner,
         account: item._id,
         idempotencyKey: crypto.randomUUID(),
+        protocol: "direct-v1",
         details,
         status: "preparing"
       });
@@ -224,10 +231,10 @@ module.exports = (host, models, connector) => {
           { session: currentSession, transfer: details },
           transfer.idempotencyKey
         );
-        if (result.state !== "otp_required" || !result.reference) throw new BankingError("connector_invalid", 502);
-        // Connector must echo the bank-resolved recipient and immutable transfer details.
+        if (result.state !== "otp_required" || !result.reference) throw new BankingError("api_invalid", 502);
+        // Bank API must echo the bank-resolved recipient and immutable transfer details.
         const confirmed = v.transfer(result.transfer || {});
-        if (JSON.stringify(confirmed) !== JSON.stringify(details)) throw new BankingError("connector_invalid", 502);
+        if (JSON.stringify(confirmed) !== JSON.stringify(details)) throw new BankingError("api_invalid", 502);
         const job = await challenge(item, result, "transfer", transfer._id);
         await Transfer.updateOne(
           { _id: transfer._id, status: "preparing" },
@@ -242,8 +249,8 @@ module.exports = (host, models, connector) => {
           { _id: transfer._id },
           {
             $set: {
-              status: error.code === "connector_rejected" ? "failed" : "unknown",
-              lastError: error.code || "connector_failed"
+              status: ["api_rejected", "recipient_mismatch"].includes(error.code) ? "failed" : "unknown",
+              lastError: error.code || "api_failed"
             }
           }
         );
@@ -274,6 +281,7 @@ module.exports = (host, models, connector) => {
             { new: true }
           ).lean();
           if (!transfer) throw new BankingError("expired", 409);
+          if (transfer.protocol !== "direct-v1") throw new BankingError("login_again", 409);
         }
         const result = await call(
           item,
@@ -287,8 +295,17 @@ module.exports = (host, models, connector) => {
           },
           transfer?.idempotencyKey
         );
+        if (!transfer && result.state === "otp_required") {
+          if (job.type === "approval" && result.challenge?.id === parse(job.context).challenge?.id) {
+            await Job.updateOne({ _id: job._id }, { $set: { state: "pending" } });
+            return { state: "verification_required", account: accountView(item) };
+          }
+          const nextJob = await challenge(item, result, "login");
+          await Job.updateOne({ _id: job._id }, { $set: { state: "completed" }, $unset: { context: 1 } });
+          return { state: "verification_required", job: nextJob, account: accountView(item) };
+        }
         if (transfer) {
-          if (result.state !== "confirmed" || !result.receipt) throw new BankingError("connector_invalid", 502);
+          if (result.state !== "confirmed" || !result.receipt) throw new BankingError("api_invalid", 502);
           await Transfer.updateOne(
             { _id: transfer._id, status: "confirming" },
             { $set: { status: "confirmed", receipt: v.text(result.receipt, 200), lastError: "" } }
@@ -300,7 +317,7 @@ module.exports = (host, models, connector) => {
         );
         return { state: "completed", account: accountView(item) };
       } catch (error) {
-        const rejected = error.code === "connector_rejected";
+        const rejected = error.code === "api_rejected";
         await Job.updateOne(
           { _id: job._id, state: "submitting" },
           { $set: { state: rejected ? "pending" : "unknown" } }
@@ -308,7 +325,7 @@ module.exports = (host, models, connector) => {
         if (transfer)
           await Transfer.updateOne(
             { _id: transfer._id, status: "confirming" },
-            { $set: { status: rejected ? "awaiting_otp" : "unknown", lastError: error.code || "connector_failed" } }
+            { $set: { status: rejected ? "awaiting_otp" : "unknown", lastError: error.code || "api_failed" } }
           );
         throw error;
       }
@@ -321,19 +338,7 @@ module.exports = (host, models, connector) => {
     return withAccount(owner, transfer.account, async item => {
       const current = await Transfer.findOne({ _id: transfer._id, owner }).lean();
       if (current.status !== "awaiting_otp") throw new BankingError("pending_transfer", 409);
-      try {
-        const result = await call(item, "transfer-cancel", { reference: current.reference }, current.idempotencyKey);
-        if (result.state !== "cancelled") throw new BankingError("connector_invalid", 502);
-      } catch (error) {
-        if (error.code !== "connector_rejected") {
-          await Transfer.updateOne(
-            { _id: current._id, owner },
-            { $set: { status: "unknown", lastError: error.code || "connector_failed" } }
-          );
-          await Job.updateMany({ transfer: current._id, owner, state: "pending" }, { $set: { state: "unknown" } });
-        }
-        throw error;
-      }
+      // This unconfirmed local draft has never submitted a payment confirmation.
       await Transfer.updateOne({ _id: current._id, owner, status: "awaiting_otp" }, { $set: { status: "cancelled" } });
       await Job.updateMany(
         { transfer: current._id, owner, state: "pending" },
@@ -356,14 +361,14 @@ module.exports = (host, models, connector) => {
         transfer.idempotencyKey
       );
       if (!["confirmed", "failed", "awaiting_otp", "unknown", "cancelled"].includes(result.state))
-        throw new BankingError("connector_invalid", 502);
-      if (result.state === "confirmed" && !result.receipt) throw new BankingError("connector_invalid", 502);
+        throw new BankingError("api_invalid", 502);
+      if (result.state === "confirmed" && !result.receipt) throw new BankingError("api_invalid", 502);
       if (result.state === "awaiting_otp" && transfer.status !== "awaiting_otp")
-        throw new BankingError("connector_invalid", 502);
+        throw new BankingError("api_invalid", 502);
       const values = {
         status: result.state,
         receipt: result.receipt ? v.text(result.receipt, 200) : transfer.receipt || "",
-        lastError: result.state === "unknown" ? "connector_failed" : ""
+        lastError: result.state === "unknown" ? "api_failed" : ""
       };
       await Transfer.updateOne({ _id: transfer._id, owner }, { $set: values });
       if (["confirmed", "failed", "cancelled"].includes(result.state))
@@ -376,36 +381,95 @@ module.exports = (host, models, connector) => {
   }
   const service = {
     models,
+    async migrate() {
+      await Provider.collection.updateMany({}, { $unset: { url: "", apiKey: "" } });
+      for (const bank of ["tcb", "vcb"]) {
+        const current = await Provider.findById(bank).lean();
+        if (current?.mode === "direct-v1") continue;
+        const accounts = await Account.find({ bank }).select("_id").lean();
+        const ids = accounts.map(item => item._id);
+        await Account.updateMany(
+          { bank },
+          { $set: { session: "", syncCursor: "", status: "disconnected", lastError: "login_again" } }
+        );
+        await Transfer.updateMany(
+          { account: { $in: ids }, status: { $in: ["preparing", "awaiting_otp"] } },
+          { $set: { status: "cancelled", lastError: "login_again" } }
+        );
+        await Transfer.updateMany(
+          { account: { $in: ids }, status: "confirming" },
+          { $set: { status: "unknown", lastError: "manual_reconcile" } }
+        );
+        await Job.updateMany(
+          { account: { $in: ids }, state: { $in: ["pending", "submitting"] } },
+          { $set: { state: "cancelled" }, $unset: { context: 1 } }
+        );
+        await Provider.findOneAndUpdate(
+          { _id: bank },
+          { $set: { mode: "direct-v1", enabled: current ? current.enabled : true }, $unset: { url: 1, apiKey: 1 } },
+          { upsert: true }
+        );
+      }
+      await Account.updateMany({ bank: "mb" }, { $set: { autoSync: false, autoRefresh: false } });
+      await Provider.updateOne({ _id: "mb" }, { $set: { enabled: false }, $unset: { url: 1, apiKey: 1 } });
+    },
     async providers() {
-      const rows = await Provider.find().select("+apiKey").lean();
-      return Object.entries(v.banks).map(([bank, name]) => {
-        const row = rows.find(item => item._id === bank) || {};
-        return { bank, name, url: row.url || "", enabled: row.enabled === true, hasKey: Boolean(row.apiKey) };
+      const rows = await Provider.find().lean();
+      return ["tcb", "vcb"].map(bank => {
+        const row = rows.find(item => item._id === bank);
+        return {
+          bank,
+          name: v.banks[bank],
+          mode: "direct-v1",
+          enabled: row ? row.enabled === true : true,
+          publicKey: bank === "vcb" ? row?.publicKey || wire.defaultPublicKey : ""
+        };
       });
     },
     async configure(bank, input) {
-      if (!Object.hasOwn(v.banks, bank)) throw new BankingError();
-      const current = await provider(bank);
-      const target = connectorUrl(v.text(input.url, 2000)).href.replace(/\/$/, "");
-      const apiKey = input.apiKey ? v.text(input.apiKey, 2000) : "";
-      if (/[\x00-\x1f\x7f]/.test(apiKey)) throw new BankingError();
-      if (!apiKey && current?.url !== target) throw new BankingError("key_required", 400);
+      if (!["tcb", "vcb"].includes(bank) || input.url !== undefined || input.apiKey !== undefined)
+        throw new BankingError();
+      const publicKey = bank === "vcb" ? wire.publicKey(v.text(input.publicKey || wire.defaultPublicKey, 5000)) : "";
       await Provider.findOneAndUpdate(
         { _id: bank },
-        { $set: { url: target, enabled: input.enabled === true, apiKey: seal(apiKey || current?.apiKey || "") } },
-        { upsert: true, new: true }
+        { $set: { enabled: input.enabled === true, mode: "direct-v1", publicKey }, $unset: { url: 1, apiKey: 1 } },
+        { upsert: true }
       );
       return service.providers();
     },
     async test(bank) {
-      if (!Object.hasOwn(v.banks, bank)) throw new BankingError();
-      const result = await connector.call(await provider(bank), bank, "capabilities");
-      return {
-        bank,
-        operations: Array.isArray(result.operations)
-          ? result.operations.filter(op => typeof op === "string").slice(0, 20)
-          : []
-      };
+      if (!["tcb", "vcb"].includes(bank)) throw new BankingError("unsupported", 409);
+      const result = await api.call(await provider(bank), bank, "capabilities");
+      return { bank, operations: result.operations || [], liveTest: false };
+    },
+    async manualReconcile(owner, transferId, input) {
+      if (input.confirm !== true || !["confirmed", "failed"].includes(input.status)) throw new BankingError();
+      const note = v.text(input.note, 1000);
+      const receipt = v.text(input.receipt || "", 200, input.status === "confirmed");
+      const transfer = await Transfer.findOne({ _id: id(transferId), owner }).lean();
+      if (!transfer) throw new BankingError("not_found", 404);
+      return withAccount(owner, transfer.account, async () => {
+        const result = await Transfer.findOneAndUpdate(
+          { _id: transfer._id, owner, status: "unknown" },
+          {
+            $set: {
+              status: input.status,
+              receipt,
+              reconciliation: "manual",
+              reconciliationNote: note,
+              reconciledAt: new Date(),
+              lastError: ""
+            }
+          },
+          { new: true }
+        ).lean();
+        if (!result) throw new BankingError("pending_transfer", 409);
+        await Job.updateMany(
+          { transfer: transfer._id, owner },
+          { $set: { state: "cancelled" }, $unset: { context: 1 } }
+        );
+        return transferView(result);
+      });
     },
     async accounts(owner) {
       return (await Account.find({ owner, archived: false }).select("+password").sort({ createdAt: -1 }).lean()).map(
@@ -414,6 +478,7 @@ module.exports = (host, models, connector) => {
     },
     async create(owner, input) {
       const values = v.account(input, true);
+      if (!["tcb", "vcb"].includes(values.bank)) throw new BankingError("unsupported", 409);
       if ((await Account.countDocuments({ owner, archived: false })) >= 30) throw new BankingError();
       values.password = seal(values.password || "");
       return accountView(await Account.create({ owner, ...values }));
@@ -423,6 +488,7 @@ module.exports = (host, models, connector) => {
         await pendingTransfer(item);
         const values = v.account(input);
         if (values.password) {
+          await api.cancelLogin?.(String(item._id));
           values.password = seal(values.password);
           values.session = "";
           values.syncCursor = "";
@@ -439,6 +505,7 @@ module.exports = (host, models, connector) => {
     async remove(owner, accountId) {
       return withAccount(owner, accountId, async item => {
         await pendingTransfer(item);
+        await api.cancelLogin?.(String(item._id));
         await set(item, {
           archived: true,
           password: "",
@@ -465,7 +532,7 @@ module.exports = (host, models, connector) => {
           else throw new BankingError();
           return accountView(item);
         } catch (error) {
-          await set(item, { lastError: error.code || "connector_failed" });
+          await set(item, { lastError: error.code || "api_failed" });
           throw error;
         }
       });
@@ -524,6 +591,7 @@ module.exports = (host, models, connector) => {
       if (!job) throw new BankingError("not_found", 404);
       return withAccount(owner, job.account, async () => {
         if (job.kind === "transfer") throw new BankingError("pending_transfer", 409);
+        await api.cancelLogin?.(String(job.account));
         await Job.updateOne(
           { _id: job._id, owner, state: "pending" },
           { $set: { state: "cancelled" }, $unset: { context: 1 } }
@@ -536,6 +604,7 @@ module.exports = (host, models, connector) => {
       const now = new Date();
       const due = await Account.findOne({
         archived: false,
+        bank: { $in: ["tcb", "vcb"] },
         nextRun: { $lte: now },
         leaseUntil: { $lte: now },
         $or: [{ autoRefresh: true }, { autoSync: true }]
@@ -571,14 +640,14 @@ module.exports = (host, models, connector) => {
           await Account.updateOne(
             { _id: due._id },
             {
-              $set: { nextRun: new Date(Date.now() + due.interval * 1000), lastError: error.code || "connector_failed" }
+              $set: { nextRun: new Date(Date.now() + due.interval * 1000), lastError: error.code || "api_failed" }
             }
           );
       }
     },
     stop() {
       closing = true;
-      connector.stop();
+      return api.stop();
     },
     async removeData() {
       await Promise.all(Object.values(models).map(model => model.deleteMany({})));

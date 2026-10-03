@@ -8,6 +8,9 @@ FROM node:22-alpine
 
 ENV NODE_ENV=production
 
+RUN apk add --no-cache chromium
+ENV BANKING_CHROMIUM_PATH=/usr/bin/chromium-browser
+
 WORKDIR /app
 
 # Chỉ copy manifest trước -> layer cài đặt chỉ rebuild khi dependency thay đổi.

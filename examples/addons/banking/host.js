@@ -2,7 +2,7 @@
 module.exports = host => {
   const v = require("./services/validation");
   const models = require("./models")(host);
-  const service = require("./services/banking")(host, models, require("./services/connector")());
+  const service = require("./services/banking")(host, models, require("./services/api")());
   const api = host.express.Router();
   api.use(host.middleware.auth, host.middleware.rateLimit({ windowMs: 60000, max: 90, scope: "banking-api" }));
   api.use((req, res, next) => {
@@ -132,6 +132,14 @@ module.exports = host => {
       res.apiSuccess(result);
     })
   );
+  api.post(
+    "/transfers/:id/reconcile",
+    route(async (req, res) => {
+      const result = await service.manualReconcile(req.user._id, req.params.id, req.body || {});
+      await audit(req, "transfer.reconcile_manual", req.params.id);
+      res.apiSuccess(result);
+    })
+  );
   let timer,
     running,
     stopped = false;
@@ -148,13 +156,14 @@ module.exports = host => {
     api,
     init: async () => {
       await Promise.all(Object.values(models).map(model => model.init()));
+      await service.migrate();
       timer = setInterval(tick, 15000);
       timer.unref?.();
     },
     stop: async () => {
       stopped = true;
       clearInterval(timer);
-      service.stop();
+      await service.stop();
       await running;
     },
     removeData: service.removeData

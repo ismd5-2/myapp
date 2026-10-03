@@ -118,7 +118,9 @@
     accountForm.dataset.bankAccountForm = "1";
     editorSection.append(accountForm);
     const bankSelect = field(accountForm, "bank", tr("Ngân hàng", "Bank"), "select");
-    Object.entries(banks).forEach(([code, name]) => option(bankSelect, code, name));
+    Object.entries(banks)
+      .filter(([code]) => code !== "mb")
+      .forEach(([code, name]) => option(bankSelect, code, name));
     field(accountForm, "name", tr("Tên hiển thị", "Display name")).maxLength = 100;
     field(accountForm, "username", tr("Tên đăng nhập ngân hàng", "Bank username")).maxLength = 100;
     const accountNo = field(accountForm, "accountNumber", tr("Số tài khoản", "Account number"));
@@ -270,8 +272,8 @@
       node(
         "p",
         tr(
-          "Tạo lệnh trước, kiểm tra người nhận và số tiền, sau đó xác nhận bằng OTP ở phần Yêu cầu xác thực.",
-          "Prepare a transfer, verify recipient and amount, then confirm via OTP in Verification requests."
+          "Chuyển khoản Vietcombank: nhập đúng tên ngân hàng trả về, kiểm tra người nhận và số tiền rồi xác nhận Smart OTP. Techcombank chưa có chuyển khoản trong mã cũ.",
+          "Vietcombank transfers: enter the bank-returned recipient name, verify the details and confirm Smart OTP. The legacy Techcombank code has no transfer API."
         ),
         "text-muted fs-7"
       )
@@ -373,9 +375,11 @@
         if (job.type === "approval") code.parentElement.hidden = true;
         submit(
           form,
-          job.kind === "transfer"
-            ? tr("Xác nhận chuyển khoản", "Confirm transfer")
-            : tr("Gửi mã xác thực", "Submit verification")
+          job.type === "approval"
+            ? tr("Tôi đã xác nhận trên Techcombank", "I approved in Techcombank")
+            : job.kind === "transfer"
+              ? tr("Xác nhận chuyển khoản", "Confirm transfer")
+              : tr("Gửi mã xác thực", "Submit verification")
         );
         if (job.kind === "login")
           form.append(
@@ -414,7 +418,7 @@
           await busy(form, async () => {
             try {
               await request("/jobs/" + job.id + "/submit", { method: "POST", body: payload });
-              App.toast(tr("Đã hoàn tất xác thực.", "Verification completed."));
+              App.toast(tr("Đã cập nhật yêu cầu xác thực.", "Verification request updated."));
               await load();
             } finally {
               code.value = "";
@@ -428,6 +432,59 @@
         jobList.append(
           node("p", tr("Không có yêu cầu chờ xác thực.", "No pending verification requests."), "text-muted mb-0")
         );
+    }
+    function reconcileForm(item, row) {
+      if (row.querySelector("[data-bank-reconcile]")) return;
+      const form = node("form", "", "w-100 border-top pt-4");
+      form.dataset.bankReconcile = "1";
+      form.append(
+        node(
+          "p",
+          tr(
+            "Kiểm tra lịch sử trong ứng dụng ngân hàng trước. Việc lưu ở đây chỉ ghi nhận kết quả bạn đã đối chiếu; không tra cứu hoặc gửi lại giao dịch.",
+            "Check the bank app history first. Saving records your manual review; it does not query or resubmit the payment."
+          ),
+          "text-muted fs-7"
+        )
+      );
+      const status = field(form, "status", tr("Kết quả đã đối chiếu", "Reviewed result"), "select");
+      option(status, "", tr("Chọn kết quả", "Select result"));
+      option(status, "confirmed", tr("Ngân hàng đã chuyển thành công", "Bank confirms payment succeeded"));
+      option(status, "failed", tr("Ngân hàng xác nhận không chuyển", "Bank confirms no payment"));
+      const receipt = field(
+        form,
+        "receipt",
+        tr("Mã giao dịch trên ngân hàng", "Bank transaction receipt"),
+        "text",
+        false
+      );
+      receipt.maxLength = 200;
+      status.addEventListener("change", () => {
+        receipt.required = status.value === "confirmed";
+      });
+      field(form, "note", tr("Ghi chú đối chiếu", "Reconciliation notes"), "textarea").maxLength = 1000;
+      submit(form, tr("Lưu kết quả đối soát", "Save reviewed result"));
+      form.append(button(tr("Hủy", "Cancel"), () => form.remove(), "btn btn-sm btn-light ms-3"));
+      form.addEventListener("submit", async event => {
+        event.preventDefault();
+        if (!form.reportValidity()) return;
+        if (
+          !(await App.confirm(
+            tr(
+              "Bạn đã kiểm tra giao dịch này trên ngân hàng và xác nhận kết quả đã chọn?",
+              "Have you checked this transaction in the bank and verified the selected result?"
+            )
+          ))
+        )
+          return;
+        const payload = { ...readForm(form), confirm: true };
+        await busy(form, async () => {
+          await request("/transfers/" + item.id + "/reconcile", { method: "POST", body: payload });
+          App.toast(tr("Đã ghi kết quả đối soát thủ công.", "Manual reconciliation recorded."));
+          await load();
+        });
+      });
+      row.append(form);
     }
     function drawTransfers() {
       transferList.replaceChildren();
@@ -446,17 +503,13 @@
             "text-muted fs-7 text-break"
           )
         );
+        if (item.reconciliation === "manual")
+          text.append(node("span", tr("Đối soát thủ công", "Manually reconciled"), "d-block fs-8 text-muted"));
         if (item.receipt)
           text.append(node("span", tr("Mã kết quả: ", "Receipt: ") + item.receipt, "d-block fs-8 text-muted"));
         row.append(text);
-        if (["unknown", "awaiting_otp", "confirming", "preparing"].includes(item.status))
-          row.append(
-            button(tr("Kiểm tra / Đối soát", "Check / Reconcile"), async () => {
-              await request("/transfers/" + item.id + "/status", { method: "POST" });
-              App.toast(tr("Đã cập nhật trạng thái.", "Status updated."));
-              await load();
-            })
-          );
+        if (item.status === "unknown")
+          row.append(button(tr("Ghi kết quả đối soát", "Record reconciliation"), () => reconcileForm(item, row)));
         if (item.status === "awaiting_otp")
           row.append(
             button(
@@ -500,7 +553,8 @@
       source.replaceChildren();
       for (const item of accounts) {
         option(accountFilter, item.id, item.name + " · " + item.accountNumber);
-        if (item.status === "connected") option(source, item.id, item.name + " · " + item.accountNumber);
+        if (item.status === "connected" && item.bank === "vcb")
+          option(source, item.id, item.name + " · " + item.accountNumber);
         const row = node(
           "div",
           "",
@@ -572,6 +626,8 @@
         );
         list.append(row);
       }
+      if (!source.options.length)
+        option(source, "", tr("Cần đăng nhập tài khoản Vietcombank", "Sign in to a Vietcombank account"));
       if (accounts.some(item => item.id === previousFilter)) accountFilter.value = previousFilter;
       if ([...source.options].some(o => o.value === previousSource)) source.value = previousSource;
       if (!accounts.length)
@@ -592,13 +648,13 @@
     }
     async function providerForms() {
       if (root.dataset.admin !== "1") return;
-      const sectionBody = section(tr("Kết nối API/connector — Quản trị", "API/connector connections — Admin"));
+      const sectionBody = section(tr("API ngân hàng trực tiếp — Quản trị", "Direct bank APIs — Admin"));
       sectionBody.append(
         node(
           "p",
           tr(
-            "Nhập URL gốc và khóa API của connector hỗ trợ hợp đồng Banking v1. Mỗi ngân hàng được bật riêng; khóa để trống giữ giá trị cũ.",
-            "Enter the base URL and API key of a connector implementing Banking v1. Enable each bank separately; a blank key keeps the saved value."
+            "Không cần URL hoặc khóa connector. Techcombank dùng Chromium để đăng nhập; Vietcombank dùng CAPTCHA/Smart OTP nhập trên form. Kiểm tra cấu hình không đăng nhập ngân hàng.",
+            "No connector URL or API key is needed. Techcombank signs in through Chromium; Vietcombank uses form-entered CAPTCHA/Smart OTP. Configuration checks do not sign in to a bank."
           ),
           "text-muted fs-7"
         )
@@ -607,23 +663,35 @@
         const form = node("form", "", "border rounded p-4 mb-4");
         form.dataset.bankProvider = provider.bank;
         form.append(node("h4", provider.name, "fs-4 mb-4"));
-        const url = field(form, "url", tr("URL gốc connector", "Connector base URL"), "url");
-        url.value = provider.url;
-        url.maxLength = 2000;
-        url.placeholder = "https://connector.example.com";
-        const key = field(form, "apiKey", tr("Khóa API", "API key"), "password", false);
-        key.autocomplete = "new-password";
-        key.maxLength = 2000;
-        key.placeholder = provider.hasKey ? tr("Đã lưu — để trống giữ khóa", "Saved — blank keeps key") : "";
-        checkbox(form, "enabled", tr("Bật kết nối ngân hàng này", "Enable this bank connection")).checked =
-          provider.enabled;
-        submit(form, tr("Lưu kết nối", "Save connection"));
+        if (provider.bank === "vcb") {
+          const key = field(
+            form,
+            "publicKey",
+            tr("Khóa công khai Vietcombank (PEM)", "Vietcombank public key (PEM)"),
+            "textarea"
+          );
+          key.value = provider.publicKey;
+          key.rows = 5;
+          key.maxLength = 5000;
+          form.append(
+            node(
+              "p",
+              tr(
+                "Chỉ thay khi ngân hàng đổi khóa công khai. Khóa hiện tại lấy từ app cũ năm 2023.",
+                "Replace only after the bank rotates its public key. The default comes from the 2023 legacy app."
+              ),
+              "text-muted fs-7"
+            )
+          );
+        }
+        checkbox(form, "enabled", tr("Bật ngân hàng này", "Enable this bank")).checked = provider.enabled;
+        submit(form, tr("Lưu cấu hình", "Save settings"));
         form.append(
           button(
-            tr("Kiểm tra kết nối đã lưu", "Test saved connection"),
+            tr("Kiểm tra cấu hình đã lưu", "Check saved configuration"),
             async () => {
               const result = await request("/providers/" + provider.bank + "/test", { method: "POST" });
-              App.toast(tr("Connector phản hồi thành công: ", "Connector responded: ") + result.operations.join(", "));
+              App.toast(tr("Cấu hình sẵn sàng: ", "Configuration ready: ") + result.operations.join(", "));
             },
             "btn btn-sm btn-light ms-3"
           )
@@ -634,14 +702,13 @@
           const payload = readForm(form);
           await busy(form, async () => {
             await request("/providers/" + provider.bank, { method: "PUT", body: payload });
-            key.value = "";
-            key.placeholder = tr("Đã lưu — để trống giữ khóa", "Saved — blank keeps key");
-            App.toast(tr("Đã lưu kết nối.", "Connection saved."));
+            App.toast(tr("Đã lưu cấu hình ngân hàng.", "Bank configuration saved."));
           });
         });
         sectionBody.append(form);
       }
     }
+
     try {
       await providerForms();
       await load();

@@ -1,51 +1,43 @@
-# Banking 1.0.0
+# Banking 1.1.0
 
-Yêu cầu core **1.12.2+**, MongoDB và `TOTP_ENCRYPTION_KEY` hợp lệ (64 ký tự hex). Addon quản lý Techcombank (`tcb`), MB (`mb`) và Vietcombank (`vcb`) qua **connector do quản trị viên cung cấp**. Chưa có adapter đăng nhập trực tiếp vào website/API nội bộ của ngân hàng. Connector cần thực hiện hợp đồng dưới đây và có quyền kết nối ngân hàng phù hợp.
+Yêu cầu core **1.12.3+**, MongoDB và `TOTP_ENCRYPTION_KEY` hợp lệ (64 ký tự hex). Techcombank và Vietcombank gọi trực tiếp giao thức ngân hàng theo app cũ; không cấu hình connector. MB chưa được triển khai.
 
-## Cài đặt và giao diện
+## Phạm vi
 
-1. Admin → Thư viện Tiện ích → Banking → Cài đặt → Bật. Có thể giới hạn vai trò bằng quyền addon hiện có.
-2. Mở Banking, nhập URL, khóa API và bật connector riêng cho từng ngân hàng. Ô khóa trống giữ khóa hiện tại; đổi URL phải nhập khóa mới. Bấm Kiểm tra kết nối để đọc capabilities.
-3. Thêm tài khoản bằng form: ngân hàng, tên hiển thị, tên đăng nhập, số tài khoản, mật khẩu nếu connector cần. Sau khi thêm, thông tin định danh không thay đổi; sửa tên, mật khẩu và tùy chọn đồng bộ được phép. Mật khẩu trống khi sửa giữ giá trị hiện tại.
-4. Menu tài khoản có đăng nhập, làm mới phiên, số dư, đồng bộ, lịch sử và xóa. Đăng nhập có thể tạo yêu cầu OTP/captcha/xác nhận trong phần Xác thực. Mỗi yêu cầu hết hạn sau 5 phút.
-5. Lịch sử lọc theo tài khoản/ngày, tối đa 180 ngày một khoảng. Đồng bộ lấy một trang, tối đa 500 giao dịch trả về; nếu còn trang, bấm đồng bộ tiếp với cùng khoảng ngày. Tác vụ nền tiếp tục cursor ở lần chạy tiếp theo.
-6. Chuyển khoản: chọn tài khoản nguồn đã kết nối, nhập ngân hàng nhận (mã/BIN do connector hỗ trợ), số tài khoản, tên người nhận, số tiền VND nguyên dương và nội dung. Tạo lệnh trước, kiểm tra thông tin trong phần Xác thực, nhập OTP và xác nhận hộp thoại. Dữ liệu gửi cuối cùng lấy từ lệnh đã lưu ở server. Có thể hủy lệnh chờ OTP qua connector; kết quả chưa xác định cần Đối soát trước khi tạo lệnh khác.
+| Ngân hàng | Đăng nhập | Số dư / lịch sử | Chuyển khoản |
+| --- | --- | --- | --- |
+| Techcombank | Chromium, xác nhận trên ứng dụng khi được yêu cầu | API trực tiếp, refresh token | Chưa hỗ trợ trong app cũ |
+| Vietcombank | CAPTCHA rồi Smart OTP nếu ngân hàng yêu cầu | API trực tiếp; kiểm tra phiên bằng số dư | Nội bộ VCB và nhanh NAPAS, Smart OTP |
+| MB | Chưa hỗ trợ | Lịch sử đã lưu vẫn xem được | Chưa hỗ trợ |
 
-Mỗi người dùng chỉ truy cập dữ liệu của mình; cấu hình connector chỉ Admin được đọc/sửa. Không có endpoint public, API key banking cũ hay job OTP công khai. Lưu mật khẩu/khóa/phiên/context OTP có mã hóa; API không trả các trường đó. Xóa tài khoản là lưu trữ, xóa bí mật và ngừng đồng bộ, vẫn giữ lịch sử/lệnh phục vụ đối soát. Tắt/gỡ addon dừng timer, hủy request connector đang chờ và tháo model/router. Chọn xóa dữ liệu khi gỡ sẽ xóa 5 collection của addon.
+Đây là adapter theo giao thức web trong mã nguồn app cũ năm 2023, chưa xác minh bằng tài khoản ngân hàng thật. Ngân hàng có thể thay đổi endpoint, cấu trúc dữ liệu hoặc khóa công khai; kiểm thử giả lập không chứng minh khả năng đăng nhập thực tế. Không có API tra cứu trạng thái chuyển khoản trong mã nguồn cũ.
 
-Hai switch Tự làm mới phiên/Tự đồng bộ mặc định tắt, khoảng chạy 60–86400 giây, mặc định 300. Bộ lập lịch kiểm tra mỗi 15 giây, xử lý một tài khoản đến hạn, chỉ gọi refresh/balance/transactions; không tự đăng nhập, OTP hoặc chuyển khoản. Thu hồi quyền addon/khóa tài khoản người dùng cũng chặn tác vụ nền.
+## Cài đặt và nâng cấp
 
-## Hợp đồng connector Banking v1
+1. Admin → Thư viện Tiện ích → Banking → Cài đặt hoặc Cập nhật **1.1.0** → Bật.
+2. Cấu hình chỉ có bật/tắt từng ngân hàng và khóa **công khai** Vietcombank. Khóa mặc định lấy từ app cũ; chỉ thay khi có khóa công khai ngân hàng mới. Không nhập khóa riêng.
+3. Thêm tài khoản TCB/VCB bằng tên đăng nhập, số tài khoản và mật khẩu. Đăng nhập qua menu tài khoản; nhập CAPTCHA/Smart OTP trong phần Xác thực. TCB yêu cầu xác nhận trên ứng dụng thì bấm “Tôi đã xác nhận” sau khi chấp thuận.
+4. Lấy số dư hoặc đồng bộ lịch sử theo khoảng ngày, tối đa 180 ngày. Nếu còn trang, đồng bộ tiếp với cùng khoảng ngày. VCB lấy 20 dòng/trang; TCB tối đa 200.
+5. Hai switch tự làm mới/tự đồng bộ mặc định tắt, khoảng chạy 60–86400 giây. Tác vụ nền không tự đăng nhập, nhập OTP hoặc chuyển khoản.
 
-Đây là hợp đồng của addon, **không phải endpoint chính thức của ba ngân hàng**. JSON dưới đây dành cho người triển khai connector; người dùng addon thao tác hoàn toàn bằng form.
+Nâng cấp giữ tài khoản, mật khẩu mã hóa, lịch sử và lệnh đã lưu; xóa cấu hình URL/khóa connector cùng phiên/cursor cũ. Đăng nhập lại TCB/VCB. Bản nháp cũ chưa gửi xác nhận bị hủy; lệnh đang xác nhận được chuyển sang chưa rõ kết quả. MB dừng đồng bộ nền, dữ liệu đã lưu vẫn được giữ. Migration chạy lại không xóa phiên API mới.
 
-Mọi operation: `POST {baseURL}/v1/banking/{tcb|mb|vcb}/{operation}`. Header `Authorization: Bearer <khóa API>`, `Content-Type: application/json`. Operation liên quan chuyển khoản còn có `Idempotency-Key` cố định cho một lệnh. Connector phải xử lý khóa này bền vững, không tạo/gửi hai giao dịch khi nhận lại cùng khóa.
+## Chuyển khoản và đối soát
 
-Request chứa `accountId`, `ownerId`, `accountNumber`, `username` (capabilities không chứa thông tin tài khoản). Kết quả HTTP 200: `{ "ok": true, "data": { ... } }`. Khi từ chối chắc chắn và **không thực hiện tác dụng tài chính**, trả HTTP 4xx `{ "ok": false }`. Lỗi 5xx, mất kết nối, redirect hoặc payload sai là kết quả chưa chắc chắn; addon không gửi lại chuyển khoản tự động. Không dùng HTTP 200/ok:false cho kết quả đã/chưa biết thực hiện giao dịch: phải báo lỗi 5xx và cho phép tra cứu bằng idempotency key.
+Chỉ chọn tài khoản VCB đã kết nối. Nhập BIN ngân hàng nhận (VCB: 970436), số tài khoản, tên người nhận, số tiền VND nguyên dương và nội dung. Adapter yêu cầu dữ liệu người nhận/số tiền do ngân hàng trả về khớp trước khi tạo yêu cầu OTP. Kiểm tra thông tin đã lưu, nhập Smart OTP rồi xác nhận hộp thoại.
 
-| Operation | Request bổ sung | `data` thành công |
-| --- | --- | --- |
-| capabilities | Không | `operations: string[]` |
-| login | `password`, `captcha` (tùy chọn) | `state: authenticated`, `session: object`, `balance` tùy chọn, `accountNumber` tùy chọn; hoặc `state: otp_required`, `session`, `challenge` |
-| login-otp | `password`, `session`, `challenge`, `code` | Kết quả authenticated như login |
-| refresh | `session` | Kết quả authenticated với session mới |
-| balance | `session` | `balance: string` (VND) |
-| transactions | `session`, `from`, `to` (YYYY-MM-DD), `cursor`, `limit: 200` | `transactions: array`, `nextCursor: string` hoặc rỗng |
-| transfer-prepare | `session`, `transfer` | `state: otp_required`, `reference`, `transfer` đã xác minh, `challenge`, `session` tùy chọn |
-| transfer-confirm | `session`, `challenge`, `code`, `reference`, `transfer` | `state: confirmed`, `receipt` không rỗng |
-| transfer-status | `reference`, `transfer` | `state: confirmed|failed|awaiting_otp|unknown|cancelled`, `receipt` nếu confirmed |
-| transfer-cancel | `reference` | `state: cancelled`; phải hủy tại connector/ngân hàng trước khi trả thành công |
+Xác nhận thanh toán chỉ gửi một lần, không tự thử lại khi lỗi mạng hoặc phản hồi không rõ kết quả. Lệnh chưa gửi OTP có thể hủy **bản nháp tại ứng dụng**; thao tác này không gọi API hủy tại ngân hàng. Kết quả chưa rõ chặn tạo lệnh khác trên tài khoản để tránh chuyển trùng.
 
-`session` là object opaque tối đa 64 KiB; addon chỉ lưu mã hóa và gửi lại. `challenge`: `{type: "otp"|"captcha"|"approval", prompt?: string, image?: "data:image/png;base64,...", ...}`. Các trường opaque khác được gửi lại trong challenge. Ảnh chỉ chấp nhận PNG/JPEG/WebP data URL, tối đa 128 KiB. Approval có thể gửi code rỗng, connector phải kiểm tra việc phê duyệt thực tế.
+Với lệnh chưa rõ, kiểm tra giao dịch trong ứng dụng ngân hàng trước, rồi chọn **Đối soát thủ công**: ghi kết quả, mã giao dịch nếu thành công và ghi chú. Bản ghi được đánh dấu đối soát thủ công; đây không phải kết quả truy vấn ngân hàng. Thao tác có xác nhận và audit, chỉ chủ tài khoản được thực hiện.
 
-`transfer`: `{bankCode, accountNumber, accountName, amount, description, currency: "VND"}`. Connector phải xác minh số tài khoản/tên người nhận với ngân hàng và echo chính xác các trường chuẩn hóa từ request. Nếu không khớp, từ chối; addon không cho xác nhận thông tin bị thay đổi. `transfer-prepare` chỉ chuẩn bị, không thực hiện chuyển tiền. `transfer-confirm` mới được thực hiện giao dịch; OTP sai trả 4xx chắc chắn chưa chuyển tiền để người dùng nhập lại. Khi kết quả chưa chắc chắn, `transfer-status` phải tra cứu cả bằng Idempotency-Key, kể cả khi prepare chưa trả reference. Addon không phục hồi unknown thành chờ OTP; phải đối soát đến trạng thái cuối cùng.
+## Vận hành
 
-Giao dịch lịch sử: `{transactionId, amount, direction: "credit"|"debit", description, occurredAt: ISO8601}`; tiền là chuỗi thập phân, tối đa 15 chữ số và 2 số lẻ. TransactionId ổn định, duy nhất trong một tài khoản; bản ghi nhận lại được bỏ qua. Currency hiện chỉ VND.
+Docker image cài Chromium; `BANKING_CHROMIUM_PATH` mặc định là `/usr/bin/chromium-browser`. Chạy ngoài Docker cần cài Chromium và đặt biến này tới executable tương ứng. TCB mở trình duyệt riêng cho từng đăng nhập, tối đa ba phiên đồng thời, tự đóng sau ba phút hoặc khi hủy/hoàn tất/tắt addon. Chromium cần thêm bộ nhớ khi đăng nhập.
 
-HTTPS và IP public là mặc định. Connector private/local chỉ được phép khi người vận hành khai báo **đúng origin** trong biến môi trường `BANKING_CONNECTOR_ORIGINS` (danh sách phân cách dấu phẩy); không khai báo qua giao diện. Biến này cho phép HTTP tại origin chỉ định nếu cần nội bộ. DNS được kiểm tra/pin cho mỗi request, không theo redirect. Timeout tổng 20 giây, request tối đa 256 KiB và response tối đa 1 MiB.
+Request API chỉ dùng HTTPS tới origin cố định của ngân hàng, kiểm tra TLS, không theo redirect hoặc tự retry, timeout 20 giây, request tối đa 256 KiB và response tối đa 1 MiB. Khóa client RSA được tạo mới cho mỗi đăng nhập VCB, không dùng khóa riêng từ app cũ. Mật khẩu, token/cookie, phiên và context OTP được mã hóa khi lưu, không trả qua API công khai.
 
-## Đối chiếu app cũ và kiểm thử
+Tắt/gỡ addon dừng timer, request đang chờ và trình duyệt TCB. Xóa tài khoản lưu trữ bản ghi, xóa bí mật và giữ lịch sử/lệnh. Chọn xóa dữ liệu khi gỡ xóa toàn bộ năm collection của addon. Không nhập tự động dữ liệu SQL hoặc bí mật từ app cũ.
 
-Đã rà soát model banks_account/banks_transactions, router/cron Techcombank, module MB/Vietcombank và job OTP. Techcombank cũ dùng web login/Puppeteer; MB có phần sao chép Vietcombank chưa hoàn chỉnh. Theo lựa chọn của chủ repository, chuyển các luồng nghiệp vụ sang connector thống nhất, không giữ khóa captcha/RSA, cookie/token plaintext hoặc private web protocol. Các endpoint job OTP cũ là stub 403; addon mới có job được xác thực và ràng buộc chủ tài khoản.
+## Kiểm thử
 
-Không tự nhập dữ liệu SQL, mật khẩu hoặc phiên của app cũ. Tạo lại tài khoản qua form và đăng nhập qua connector. Kiểm thử dùng connector giả lập, không thực hiện đăng nhập ngân hàng hay giao dịch thật. Unit test kiểm tra dữ liệu/URL/IP/redirect/stop; integration MongoDB trong CI kiểm tra cả ba ngân hàng, OTP, cách ly người dùng, mã hóa, lịch sử chống trùng, xác nhận dữ liệu bất biến, chống gửi lại, hủy/đối soát và dừng/xóa dữ liệu.
+Unit test dùng phản hồi ngân hàng giả lập, kiểm tra mã hóa thật, CAPTCHA → OTP, tài khoản/người nhận đúng, ID xác nhận riêng, giới hạn origin và không retry. Integration MongoDB kiểm tra migration, mã hóa dữ liệu, cách ly người dùng, lịch sử chống trùng, bản nháp/OTP, chống gửi lại, đối soát thủ công, scheduler và dừng/xóa dữ liệu. Các kiểm thử không đăng nhập ngân hàng hoặc chuyển tiền thật.
