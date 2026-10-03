@@ -1,10 +1,12 @@
 /**
- * Tạo và truy vấn thông báo trong ứng dụng, đồng thời đẩy realtime + Web Push.
+ * Tạo và truy vấn thông báo, đồng thời phân phối theo tùy chọn in-app/email/push.
  */
 const Notification = require("../models/Notification");
 const LoginApproval = require("../models/LoginApproval");
 const i18n = require("./i18n");
 const realtime = require("./realtime");
+const preferences = require("./notificationPreferences");
+const logger = require("./logger");
 
 async function approvalStates(items, userId) {
   const ids = items
@@ -28,10 +30,12 @@ async function approvalStates(items, userId) {
   }
   return items;
 }
+
 function serialize(item, lang = "vi") {
   return {
     id: item._id,
     type: item.type,
+    category: item.category || (item.source === "user" ? "messages" : "system"),
     sender:
       item.source === "user" || item.sender
         ? {
@@ -55,14 +59,38 @@ function serialize(item, lang = "vi") {
     createdAt: item.createdAt
   };
 }
+
 async function populateSender(item) {
   if (item.sender) await Notification.populate(item, { path: "sender", select: "name avatar" });
   return item;
 }
+
+function canDeliverExternally(user) {
+  return Boolean(user && user.active !== false && user.status === "active" && user.permissions?.login !== false);
+}
+
+async function deliverEmail(user, payload) {
+  if (!user?.email || !canDeliverExternally(user)) return;
+  try {
+    await require("./email").send({
+      to: user.email,
+      subject: payload.title,
+      text: [payload.message, payload.data?.url ? String(payload.data.url) : ""].filter(Boolean).join("\n\n")
+    });
+  } catch (error) {
+    logger.warn("notification.email_delivery_failed", {
+      userId: String(user._id || ""),
+      code: error.code,
+      statusCode: error.statusCode
+    });
+  }
+}
+
 async function create({
   userId,
   senderId = null,
   type = "info",
+  category,
   titleKey = "notifications.system_title",
   messageKey = "notifications.system_message",
   title = "",
@@ -70,13 +98,22 @@ async function create({
   params = {},
   data = {},
   lang = "vi",
-  dedupeKey
+  dedupeKey,
+  skipEmail = false,
+  skipPush = false
 }) {
+  const safeCategory = category || (senderId ? "messages" : "system");
+  if (!preferences.CATEGORIES.includes(safeCategory)) throw new TypeError("Invalid notification category");
+
+  const recipient = await preferences.resolve(userId);
+  const channel = recipient.preferences[safeCategory];
   const values = {
     user: userId,
     source: senderId ? "user" : "system",
     sender: senderId,
     type,
+    category: safeCategory,
+    visible: channel.inApp === true,
     titleKey,
     messageKey,
     title,
@@ -84,11 +121,11 @@ async function create({
     params,
     data
   };
+
   let item;
   if (dedupeKey !== undefined) {
     if (typeof dedupeKey !== "string" || !dedupeKey.length || dedupeKey.length > 200)
       throw new TypeError("Invalid notification deduplication key");
-    // The index also protects concurrent deliveries from different app instances.
     await Notification.init();
     let result;
     try {
@@ -105,19 +142,29 @@ async function create({
     }
     item = result.value;
     if (result.lastErrorObject.updatedExisting) return serialize(await populateSender(item), lang);
-  } else item = await Notification.create(values);
-  const payload = serialize(await populateSender(item), lang);
-  await realtime.emit(realtime.userChannel(userId), "notification:new", payload);
-  try {
-    await require("./push").deliver(userId);
-  } catch (error) {
-    require("./logger").warn("push.dispatch_failed", { code: error.code, statusCode: error.statusCode });
+  } else {
+    item = await Notification.create(values);
   }
+
+  const payload = serialize(await populateSender(item), lang);
+  if (values.visible) await realtime.emit(realtime.userChannel(userId), "notification:new", payload);
+
+  if (channel.email === true && !skipEmail) await deliverEmail(recipient.user, payload);
+
+  if (channel.push === true && !skipPush && canDeliverExternally(recipient.user)) {
+    try {
+      await require("./push").deliver(userId, { category: safeCategory });
+    } catch (error) {
+      logger.warn("push.dispatch_failed", { code: error.code, statusCode: error.statusCode });
+    }
+  }
+
   return payload;
 }
+
 async function list(userId, lang, { limit = 30, unreadOnly = false } = {}) {
   const safeLimit = Math.min(Math.max(Number(limit) || 30, 1), 100);
-  const query = { user: userId };
+  const query = { user: userId, visible: { $ne: false } };
   if (unreadOnly) query.readAt = null;
   const items = await Notification.find(query)
     .sort({ createdAt: -1 })
@@ -126,24 +173,38 @@ async function list(userId, lang, { limit = 30, unreadOnly = false } = {}) {
     .lean();
   return (await approvalStates(items, userId)).map(item => serialize(item, lang));
 }
+
 async function markRead(userId, id) {
-  return Notification.findOneAndUpdate({ _id: id, user: userId }, { $set: { readAt: new Date() } }, { new: true });
+  return Notification.findOneAndUpdate(
+    { _id: id, user: userId, visible: { $ne: false } },
+    { $set: { readAt: new Date() } },
+    { new: true }
+  );
 }
+
 async function markAllRead(userId) {
-  return Notification.updateMany({ user: userId, readAt: null }, { $set: { readAt: new Date() } });
+  return Notification.updateMany(
+    { user: userId, visible: { $ne: false }, readAt: null },
+    { $set: { readAt: new Date() } }
+  );
 }
+
 async function inbox(userId, lang, { before, limit = 20 } = {}) {
   const validation = require("./validation");
   if (before) validation.objectId(before);
   const count = validation.integer(limit, { min: 1, max: 50, fallback: 20 });
-  const query = { user: userId, ...(before ? { _id: { $lt: before } } : {}) };
+  const query = {
+    user: userId,
+    visible: { $ne: false },
+    ...(before ? { _id: { $lt: before } } : {})
+  };
   const [items, unread] = await Promise.all([
     Notification.find(query)
       .sort({ _id: -1 })
       .limit(count + 1)
       .populate("sender", "name avatar")
       .lean(),
-    Notification.countDocuments({ user: userId, readAt: null })
+    Notification.countDocuments({ user: userId, visible: { $ne: false }, readAt: null })
   ]);
   return {
     items: (await approvalStates(items.slice(0, count), userId)).map(item => serialize(item, lang)),
@@ -151,4 +212,5 @@ async function inbox(userId, lang, { before, limit = 20 } = {}) {
     nextCursor: items.length > count ? String(items[count - 1]._id) : null
   };
 }
+
 module.exports = { create, inbox, list, markRead, markAllRead, serialize };

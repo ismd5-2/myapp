@@ -6,6 +6,15 @@
  */
 const mongoose = require("mongoose");
 
+const notificationChannelSchema = new mongoose.Schema(
+  {
+    inApp: { type: Boolean, default: undefined },
+    email: { type: Boolean, default: undefined },
+    push: { type: Boolean, default: undefined }
+  },
+  { _id: false }
+);
+
 const userSchema = new mongoose.Schema(
   {
     name: {
@@ -94,6 +103,12 @@ const userSchema = new mongoose.Schema(
       notification: {
         type: Boolean,
         default: true
+      },
+      notificationPreferences: {
+        account: { type: notificationChannelSchema, default: undefined },
+        system: { type: notificationChannelSchema, default: undefined },
+        messages: { type: notificationChannelSchema, default: undefined },
+        addons: { type: notificationChannelSchema, default: undefined }
       },
       privateMessage: {
         type: Boolean,

@@ -11,6 +11,7 @@ const crypto = require("./secretCrypto");
 const config = require("./config");
 const AppError = require("./appError");
 const logger = require("./logger");
+const notificationPreferences = require("./notificationPreferences");
 
 function subject() {
   try {
@@ -111,14 +112,14 @@ async function status(userId, sessionId) {
     subscribed: Boolean(await Subscription.exists({ user: userId, session: sessionId, expiresAt: { $gt: new Date() } }))
   };
 }
-async function deliver(userId) {
+async function deliver(userId, { category = "system" } = {}) {
   const user = await User.findById(userId).select("+activeSessionId").lean();
   if (
     !user ||
     user.active === false ||
     user.status !== "active" ||
     user.permissions?.login === false ||
-    user.settings?.notification === false
+    !notificationPreferences.enabled(user, category, "push")
   )
     return;
   const subscriptions = await Subscription.find({ user: userId }).limit(5).lean();

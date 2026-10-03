@@ -35,9 +35,12 @@ async function notify(userId, title, message, data = {}) {
   await require("./notification").create({
     userId,
     type: "warning",
+    category: "security",
     title,
     message,
-    data: { url: "/profile?tab=security#login-security", ...data }
+    data: { url: "/profile?tab=security#login-security", ...data },
+    // Security mail already uses dedicated templates below; avoid duplicate generic email.
+    skipEmail: true
   });
 }
 async function watchApproval(challenge, req) {

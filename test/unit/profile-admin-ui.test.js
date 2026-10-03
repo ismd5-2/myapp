@@ -53,13 +53,14 @@ test("admin user and config editors use Metronic cards, switches and spaced acti
   assert.match(admin, /publicInput\.checked = item\.public === true/);
 });
 
-test("profile initial tab is server rendered and profile/security/activity tab changes use AJAX", () => {
+test("profile initial tab is server rendered and profile/security/notifications/activity tab changes use AJAX", () => {
   const pages = read("routers/pages.js");
   const content = read("views/themes/default/account/content.ejs");
-  assert.match(pages, /\["security", "activity"\]\.includes\(req\.query\.tab\)/);
+  assert.match(pages, /\["security", "notifications", "activity"\]\.includes\(req\.query\.tab\)/);
+  assert.match(content, /data-account-tab="notifications"/);
   assert.match(content, /data-account-tab="activity"/);
-  assert.match(content, /accountInitialTab === "activity" \? "activity"/);
-  assert.match(content, /\["profile", "security", "activity"\]\.includes\(action\)/);
-  assert.match(content, /let currentTab = \["security", "activity"\]\.includes/);
+  assert.match(content, /accountInitialTab === "notifications" \? "notifications"/);
+  assert.match(content, /\["profile", "security", "notifications", "activity"\]\.includes\(action\)/);
+  assert.match(content, /let currentTab = \["security", "notifications", "activity"\]\.includes/);
   assert.doesNotMatch(content, /showTab\(new URLSearchParams\(location\.search\)/);
 });

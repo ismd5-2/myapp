@@ -5,12 +5,19 @@
 const express = require("express");
 const middleware = require("../middleware");
 const notifications = require("../services/notification");
+const preferences = require("../services/notificationPreferences");
 const router = express.Router();
 router.use(middleware.auth);
 const push = require("../services/push");
 const validation = require("../services/validation");
 const rateLimit = require("../middleware/rateLimit");
 router.get("/inbox", async (req, res) => res.apiSuccess(await notifications.inbox(req.user._id, req.lang, req.query)));
+router.get("/preferences", async (req, res) => res.apiSuccess(await preferences.get(req.user._id)));
+router.patch(
+  "/preferences",
+  rateLimit({ windowMs: 60000, max: 20, scope: "notification-preferences" }),
+  async (req, res) => res.apiSuccess(await preferences.update(req.user._id, req.body || {}))
+);
 router.get("/push/status", async (req, res) => res.apiSuccess(await push.status(req.user._id, req.authSessionId)));
 router.post("/push/key", rateLimit({ windowMs: 60000, max: 10, scope: "push-key" }), async (req, res) =>
   res.apiSuccess({ publicKey: await push.publicKey() })

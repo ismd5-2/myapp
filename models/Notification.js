@@ -6,6 +6,13 @@ const schema = new mongoose.Schema(
   {
     user: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
     type: { type: String, default: "info", maxlength: 50 },
+    category: {
+      type: String,
+      enum: ["security", "account", "system", "messages", "addons"],
+      default: "system",
+      index: true
+    },
+    visible: { type: Boolean, default: true, index: true },
     source: { type: String, enum: ["system", "user"], default: "system" },
     sender: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
     titleKey: { type: String, required: true, maxlength: 200 },
