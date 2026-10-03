@@ -3,11 +3,14 @@ const assert = require("node:assert/strict");
 const health = require("../../services/systemHealth");
 const email = require("../../services/email");
 
-test("disk health uses available space and explicit warning/critical boundaries", () => {
-  assert.equal(health.diskStatus(100, 15), "up");
-  assert.equal(health.diskStatus(100, 14), "warning");
-  assert.equal(health.diskStatus(100, 5), "warning");
-  assert.equal(health.diskStatus(100, 4), "down");
+test("disk health uses 70/80/90 used-space alert boundaries", () => {
+  assert.equal(health.diskStatus(100, 31), "up");
+  assert.equal(health.diskLevel(100, 31), "normal");
+  assert.equal(health.diskStatus(100, 30), "warning");
+  assert.equal(health.diskLevel(100, 30), "notice");
+  assert.equal(health.diskLevel(100, 20), "warning");
+  assert.equal(health.diskStatus(100, 10), "down");
+  assert.equal(health.diskLevel(100, 10), "critical");
   assert.equal(health.diskStatus(0, 0), "unknown");
   assert.equal(health.diskStatus(100, -1), "unknown");
 });

@@ -13,7 +13,8 @@ let cached,
   smtpResult,
   smtpPending,
   smtpLastAttempt = 0;
-const INTERVAL_MS = 30000;
+const INTERVAL_MS = 5000;
+const DISK_THRESHOLDS = { notice: 70, warning: 80, critical: 90 };
 
 async function bounded(work, ms = 3000) {
   let timeout;
@@ -28,10 +29,19 @@ async function bounded(work, ms = 3000) {
     clearTimeout(timeout);
   }
 }
-function diskStatus(total, available) {
+function diskLevel(total, available) {
   if (!Number.isFinite(total) || total <= 0 || !Number.isFinite(available) || available < 0) return "unknown";
-  const percent = (available / total) * 100;
-  return percent < 5 ? "down" : percent < 15 ? "warning" : "up";
+  const usedPercent = ((total - available) / total) * 100;
+  if (usedPercent >= DISK_THRESHOLDS.critical) return "critical";
+  if (usedPercent >= DISK_THRESHOLDS.warning) return "warning";
+  if (usedPercent >= DISK_THRESHOLDS.notice) return "notice";
+  return "normal";
+}
+function diskStatus(total, available) {
+  const level = diskLevel(total, available);
+  if (level === "unknown") return "unknown";
+  if (level === "critical") return "down";
+  return level === "normal" ? "up" : "warning";
 }
 function smtpInfo() {
   const settings = email.smtpSettings();
@@ -68,11 +78,16 @@ async function diskCheck() {
     const stat = await fs.statfs(process.cwd());
     const totalBytes = stat.blocks * stat.bsize;
     const availableBytes = stat.bavail * stat.bsize;
+    const usedBytes = (stat.blocks - stat.bfree) * stat.bsize;
+    const usedPercent = totalBytes ? Math.round((usedBytes / totalBytes) * 1000) / 10 : null;
     return {
       status: diskStatus(totalBytes, availableBytes),
+      level: diskLevel(totalBytes, availableBytes),
+      thresholds: DISK_THRESHOLDS,
       totalBytes,
       availableBytes,
-      usedBytes: (stat.blocks - stat.bfree) * stat.bsize,
+      usedBytes,
+      usedPercent,
       availablePercent: totalBytes ? Math.round((availableBytes / totalBytes) * 1000) / 10 : null
     };
   } catch {
@@ -215,4 +230,4 @@ function stop() {
   smtpResult = null;
   smtpLastAttempt = 0;
 }
-module.exports = { snapshot, refresh, subscribe, unsubscribe, checkSmtp, stop, diskStatus };
+module.exports = { snapshot, refresh, subscribe, unsubscribe, checkSmtp, stop, diskStatus, diskLevel, DISK_THRESHOLDS };
