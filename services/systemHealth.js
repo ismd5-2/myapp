@@ -2,6 +2,7 @@
 const mongoose = require("mongoose");
 const fs = require("node:fs/promises");
 const crypto = require("node:crypto");
+const os = require("node:os");
 const email = require("./email");
 const logger = require("./logger");
 const AppError = require("./appError");
@@ -12,9 +13,11 @@ let cached,
   timer,
   smtpResult,
   smtpPending,
-  smtpLastAttempt = 0;
+  smtpLastAttempt = 0,
+  previousCpuSample = null;
 const INTERVAL_MS = 5000;
 const DISK_THRESHOLDS = { notice: 70, warning: 80, critical: 90 };
+const RESOURCE_THRESHOLDS = { notice: 70, warning: 85, critical: 95 };
 
 async function bounded(work, ms = 3000) {
   let timeout;
@@ -42,6 +45,91 @@ function diskStatus(total, available) {
   if (level === "unknown") return "unknown";
   if (level === "critical") return "down";
   return level === "normal" ? "up" : "warning";
+}
+function resourceLevel(percent) {
+  if (!Number.isFinite(percent) || percent < 0 || percent > 100) return "unknown";
+  if (percent >= RESOURCE_THRESHOLDS.critical) return "critical";
+  if (percent >= RESOURCE_THRESHOLDS.warning) return "warning";
+  if (percent >= RESOURCE_THRESHOLDS.notice) return "notice";
+  return "normal";
+}
+function resourceStatus(level) {
+  if (level === "unknown") return "unknown";
+  return level === "normal" ? "up" : "warning";
+}
+function cpuSample() {
+  let idle = 0,
+    total = 0;
+  for (const cpu of os.cpus()) {
+    idle += cpu.times.idle;
+    total += Object.values(cpu.times).reduce((sum, value) => sum + value, 0);
+  }
+  return { idle, total };
+}
+function cpuUsagePercent(previous, current) {
+  if (!previous || !current) return null;
+  const total = current.total - previous.total;
+  const idle = current.idle - previous.idle;
+  if (!Number.isFinite(total) || total <= 0 || !Number.isFinite(idle)) return null;
+  return Math.round(Math.max(0, Math.min(100, ((total - idle) / total) * 100)) * 10) / 10;
+}
+async function cpuCheck() {
+  let current = cpuSample();
+  if (!previousCpuSample) {
+    previousCpuSample = current;
+    await new Promise(resolve => setTimeout(resolve, 120));
+    current = cpuSample();
+  }
+  const usagePercent = cpuUsagePercent(previousCpuSample, current);
+  previousCpuSample = current;
+  const level = resourceLevel(usagePercent);
+  return {
+    status: resourceStatus(level),
+    level,
+    thresholds: RESOURCE_THRESHOLDS,
+    usagePercent,
+    cores: os.cpus().length,
+    loadAverage: os.loadavg().map(value => Math.round(value * 100) / 100)
+  };
+}
+function parseMeminfo(raw) {
+  const values = {};
+  for (const line of String(raw || "").split("\n")) {
+    const match = line.match(/^([A-Za-z_()]+):\s+(\d+)\s+kB$/);
+    if (match) values[match[1]] = Number(match[2]) * 1024;
+  }
+  return values;
+}
+async function memoryCheck() {
+  let totalBytes = os.totalmem(),
+    availableBytes = os.freemem(),
+    swapTotalBytes = 0,
+    swapFreeBytes = 0;
+  try {
+    const info = parseMeminfo(await fs.readFile("/proc/meminfo", "utf8"));
+    totalBytes = info.MemTotal || totalBytes;
+    availableBytes = info.MemAvailable || info.MemFree || availableBytes;
+    swapTotalBytes = info.SwapTotal || 0;
+    swapFreeBytes = info.SwapFree || 0;
+  } catch {}
+  const usedBytes = Math.max(0, totalBytes - availableBytes);
+  const usedPercent = totalBytes ? Math.round((usedBytes / totalBytes) * 1000) / 10 : null;
+  const swapUsedBytes = Math.max(0, swapTotalBytes - swapFreeBytes);
+  const swapUsedPercent = swapTotalBytes ? Math.round((swapUsedBytes / swapTotalBytes) * 1000) / 10 : 0;
+  const level = resourceLevel(usedPercent);
+  return {
+    status: resourceStatus(level),
+    level,
+    thresholds: RESOURCE_THRESHOLDS,
+    totalBytes,
+    availableBytes,
+    usedBytes,
+    usedPercent,
+    swapTotalBytes,
+    swapFreeBytes,
+    swapUsedBytes,
+    swapUsedPercent
+  };
 }
 function smtpInfo() {
   const settings = email.smtpSettings();
@@ -130,13 +218,19 @@ async function snapshot({ force = false } = {}) {
   if (pending) return pending;
   if (!force && cached && Date.now() - Date.parse(cached.checkedAt) < 5000) return cached;
   pending = (async () => {
-    const [mongodb, disk, errors] = await Promise.all([mongoCheck(), diskCheck(), recentErrors()]);
+    const [mongodb, disk, cpu, memory, errors] = await Promise.all([
+      mongoCheck(),
+      diskCheck(),
+      cpuCheck(),
+      memoryCheck(),
+      recentErrors()
+    ]);
     const io = require("./realtime").io;
     const smtp = smtpInfo();
     delete smtp.fingerprint;
     const socket = { status: io ? "up" : "down", connections: io?.sockets.sockets.size || 0 };
     const critical = mongodb.status === "down" || disk.status === "down" || socket.status === "down";
-    const warning = disk.status !== "up" || smtp.status !== "up";
+    const warning = disk.status !== "up" || cpu.status !== "up" || memory.status !== "up" || smtp.status !== "up";
     cached = {
       checkedAt: new Date().toISOString(),
       intervalSeconds: INTERVAL_MS / 1000,
@@ -145,6 +239,8 @@ async function snapshot({ force = false } = {}) {
       smtp,
       socket,
       disk,
+      cpu,
+      memory,
       errors,
       runtime: {
         version,
@@ -229,5 +325,20 @@ function stop() {
   cached = null;
   smtpResult = null;
   smtpLastAttempt = 0;
+  previousCpuSample = null;
 }
-module.exports = { snapshot, refresh, subscribe, unsubscribe, checkSmtp, stop, diskStatus, diskLevel, DISK_THRESHOLDS };
+module.exports = {
+  snapshot,
+  refresh,
+  subscribe,
+  unsubscribe,
+  checkSmtp,
+  stop,
+  diskStatus,
+  diskLevel,
+  resourceLevel,
+  cpuUsagePercent,
+  parseMeminfo,
+  DISK_THRESHOLDS,
+  RESOURCE_THRESHOLDS
+};
