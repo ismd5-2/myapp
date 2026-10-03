@@ -40,6 +40,29 @@ async function notify(userId, title, message, data = {}) {
     data: { url: "/profile?tab=security#login-security", ...data }
   });
 }
+async function watchApproval(challenge, req) {
+  if (typeof challenge !== "string" || !/^[a-f0-9]{64}$/.test(challenge))
+    throw new AppError(401, "login_security.invalid");
+  const item = await LoginApproval.findOne({ challengeHash: hash(challenge), ...metadata(req) })
+    .select("_id state expiresAt")
+    .lean();
+  if (!item) throw new AppError(401, "login_security.invalid");
+  return {
+    id: String(item._id),
+    state: item.expiresAt <= new Date() ? "expired" : item.state,
+    expiresAt: item.expiresAt
+  };
+}
+async function rejectPending(userId) {
+  const items = await LoginApproval.find({ user: userId, state: { $in: ["pending", "approved"] } })
+    .select("_id")
+    .lean();
+  await LoginApproval.updateMany(
+    { user: userId, _id: { $in: items.map(item => item._id) }, state: { $in: ["pending", "approved"] } },
+    { $set: { state: "rejected" } }
+  );
+  for (const item of items) require("./realtime").approvalState(item._id, "rejected");
+}
 async function begin(user, req) {
   // Đọc mới: thiết lập bảo mật có thể đã đổi trong bước nhập mật khẩu/2FA.
   const fresh = await User.findById(user._id).select("+passwordHash +settings.f2a.secret");
@@ -48,10 +71,7 @@ async function begin(user, req) {
     throw new AppError(401, "login_security.invalid");
   if (!fresh.settings?.loginApproval) return null;
   if (!smtpReady()) throw new AppError(503, "login_security.smtp_required");
-  await LoginApproval.updateMany(
-    { user: user._id, state: { $in: ["pending", "approved"] } },
-    { $set: { state: "rejected" } }
-  );
+  await rejectPending(user._id);
   const challenge = crypto.randomBytes(32).toString("hex");
   const code = String(crypto.randomInt(100000, 1000000));
   const info = metadata(req);
@@ -140,6 +160,7 @@ async function decide(userId, id, approve) {
     { new: true }
   );
   if (!item) throw new AppError(409, "login_security.invalid");
+  require("./realtime").approvalState(item._id, item.state);
   await require("../models/Notification")
     .updateMany({ user: userId, "data.approvalId": String(item._id) }, { $set: { readAt: new Date() } })
     .catch(error => logger.warn("auth.approval_notification_update_failed", { error }));
@@ -180,10 +201,7 @@ async function settings(userId, input) {
     }
   );
   // Không giữ yêu cầu đang chờ khi chính sách phê duyệt thay đổi.
-  await LoginApproval.updateMany(
-    { user: userId, state: { $in: ["pending", "approved"] } },
-    { $set: { state: "rejected" } }
-  );
+  await rejectPending(userId);
   userService.remove(userId);
   return { loginAlerts: input.loginAlerts, loginApproval: input.loginApproval };
 }
@@ -306,5 +324,6 @@ module.exports = {
   loginAlert,
   metadata,
   revokeDeviceSession,
-  approvalDetails
+  approvalDetails,
+  watchApproval
 };

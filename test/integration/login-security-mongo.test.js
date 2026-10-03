@@ -111,6 +111,20 @@ test(
       assert.equal((await old.request("/me")).status, 200, "old session survives pending approval");
       let pending = (await old.request("/login-security")).data.pending[0];
       assert.ok(pending);
+      const watchReq = { ip: pending.ip, get: () => "Chrome Android new device" };
+      const state = await security.watchApproval(login.data.challenge, watchReq);
+      assert.equal(state.state, "pending");
+      assert.equal(state.id, String(pending._id));
+      assert.equal(state.codeHash, undefined);
+      await assert.rejects(
+        security.watchApproval(login.data.challenge, { ip: "192.0.2.10", get: watchReq.get }),
+        /login_security.invalid/
+      );
+      await assert.rejects(
+        security.watchApproval(login.data.challenge, { ip: watchReq.ip, get: () => "Different device" }),
+        /login_security.invalid/
+      );
+      await assert.rejects(security.watchApproval("invalid", watchReq), /login_security.invalid/);
       assert.equal(pending.codeHash, undefined);
       const notices = await notifications.inbox(user._id, "vi");
       const notice = notices.items.find(item => item.data.approvalId === String(pending._id));

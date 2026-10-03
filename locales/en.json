@@ -557,7 +557,7 @@
     "wait_title": "Waiting for login approval",
     "wait_hint": "Open Profile → Security in your current session to approve, then press Continue. Or enter the 6-digit code sent to your email. Requests expire after 10 minutes.",
     "email_code": "Email approval code",
-    "waiting": "Not approved yet. Approve in your current session or enter the email code.",
+    "waiting": "Approve this request from your signed-in session. This page will sign in and redirect automatically when accepted. Alternatively, enter the 6-digit code sent to your email. The request expires after 10 minutes.",
     "restart": "Sign in again",
     "sessions_title": "Active login sessions",
     "sessions_hint": "All valid sessions are shown here, including those outside the last 5 logins.",

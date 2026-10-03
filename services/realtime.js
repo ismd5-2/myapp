@@ -3,6 +3,7 @@
  * kênh admin, theo dõi online và thu hồi phiên bị thay thế.
  */
 const crypto = require("crypto");
+const proxyaddr = require("proxy-addr");
 const config = require("./config");
 const auth = require("./auth");
 const userService = require("./user");
@@ -39,6 +40,8 @@ function broadcastOnline() {
 
 function init(server) {
   try {
+    const app = server.listeners("request").find(listener => typeof listener.get === "function");
+    const trustProxy = app?.get("trust proxy fn") || (() => false);
     const { Server } = require("socket.io");
     io = new Server(server, { cors: { origin: false }, serveClient: true, maxHttpBufferSize: 100_000 });
 
@@ -53,7 +56,10 @@ function init(server) {
           .trim();
         socket.data.userAgent = String(socket.handshake.headers["user-agent"] || "");
 
-        const token = socket.handshake.auth?.token || cookieValue(socket.handshake.headers.cookie, "auth_token");
+        const token =
+          socket.handshake.auth?.loginApproval === true
+            ? null
+            : socket.handshake.auth?.token || cookieValue(socket.handshake.headers.cookie, "auth_token");
         if (token) {
           try {
             const verified = await auth.verifySession(token);
@@ -89,6 +95,31 @@ function init(server) {
         return;
       }
       const isAdmin = socket.data.role === "admin";
+      let lastApprovalWatch = 0;
+      socket.on("auth:approval-watch", async (payload, ack) => {
+        if (typeof ack !== "function") return;
+        if (Date.now() - lastApprovalWatch < 500) return ack({ state: "unavailable" });
+        lastApprovalWatch = Date.now();
+        try {
+          const req = {
+            ip: proxyaddr(socket.request, trustProxy),
+            get: name => socket.handshake.headers[name.toLowerCase()]
+          };
+          const security = require("./loginSecurity");
+          const item = await security.watchApproval(payload?.challenge, req);
+          if (socket.data.approvalId && socket.data.approvalId !== item.id)
+            socket.leave(approvalChannel(socket.data.approvalId));
+          socket.data.approvalId = item.id;
+          await socket.join(approvalChannel(item.id));
+          // Join before rereading so a decision during subscription cannot be missed.
+          const current = await security.watchApproval(payload?.challenge, req);
+          ack({ state: current.state, expiresAt: current.expiresAt });
+        } catch (error) {
+          if (socket.data.approvalId) socket.leave(approvalChannel(socket.data.approvalId));
+          socket.data.approvalId = null;
+          ack({ state: error.statusCode === 401 ? "invalid" : "unavailable" });
+        }
+      });
       const base = () => ({
         socketId: socket.id,
         visitorId: socket.data.visitorId,
@@ -235,6 +266,12 @@ function invalidateSession(userId, sessionId) {
   }
 }
 
+function approvalChannel(id) {
+  return "login-approval-" + String(id);
+}
+function approvalState(id, state) {
+  io?.to(approvalChannel(id)).emit("auth:approval-state", { state });
+}
 function userChannel(userId) {
   return `private-user-${userId}`;
 }
@@ -258,6 +295,7 @@ module.exports = {
   emitLocalAdmins,
   invalidateUserSessions,
   invalidateSession,
+  approvalState,
   pusherTrigger,
   pusherAuth,
   get io() {
