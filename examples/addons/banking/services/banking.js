@@ -383,7 +383,7 @@ module.exports = (host, models, api) => {
     models,
     async migrate() {
       await Provider.collection.updateMany({}, { $unset: { url: "", apiKey: "" } });
-      for (const bank of ["tcb", "vcb"]) {
+      for (const bank of ["tcb", "mb", "vcb"]) {
         const current = await Provider.findById(bank).lean();
         if (current?.mode === "direct-v1") continue;
         const accounts = await Account.find({ bank }).select("_id").lean();
@@ -410,12 +410,10 @@ module.exports = (host, models, api) => {
           { upsert: true }
         );
       }
-      await Account.updateMany({ bank: "mb" }, { $set: { autoSync: false, autoRefresh: false } });
-      await Provider.updateOne({ _id: "mb" }, { $set: { enabled: false }, $unset: { url: 1, apiKey: 1 } });
     },
     async providers() {
       const rows = await Provider.find().lean();
-      return ["tcb", "vcb"].map(bank => {
+      return ["tcb", "mb", "vcb"].map(bank => {
         const row = rows.find(item => item._id === bank);
         return {
           bank,
@@ -427,7 +425,7 @@ module.exports = (host, models, api) => {
       });
     },
     async configure(bank, input) {
-      if (!["tcb", "vcb"].includes(bank) || input.url !== undefined || input.apiKey !== undefined)
+      if (!["tcb", "mb", "vcb"].includes(bank) || input.url !== undefined || input.apiKey !== undefined)
         throw new BankingError();
       const publicKey = bank === "vcb" ? wire.publicKey(v.text(input.publicKey || wire.defaultPublicKey, 5000)) : "";
       await Provider.findOneAndUpdate(
@@ -438,7 +436,7 @@ module.exports = (host, models, api) => {
       return service.providers();
     },
     async test(bank) {
-      if (!["tcb", "vcb"].includes(bank)) throw new BankingError("unsupported", 409);
+      if (!["tcb", "mb", "vcb"].includes(bank)) throw new BankingError("unsupported", 409);
       const result = await api.call(await provider(bank), bank, "capabilities");
       return { bank, operations: result.operations || [], liveTest: false };
     },
@@ -478,7 +476,7 @@ module.exports = (host, models, api) => {
     },
     async create(owner, input) {
       const values = v.account(input, true);
-      if (!["tcb", "vcb"].includes(values.bank)) throw new BankingError("unsupported", 409);
+      if (!["tcb", "mb", "vcb"].includes(values.bank)) throw new BankingError("unsupported", 409);
       if ((await Account.countDocuments({ owner, archived: false })) >= 30) throw new BankingError();
       values.password = seal(values.password || "");
       return accountView(await Account.create({ owner, ...values }));
@@ -604,7 +602,7 @@ module.exports = (host, models, api) => {
       const now = new Date();
       const due = await Account.findOne({
         archived: false,
-        bank: { $in: ["tcb", "vcb"] },
+        bank: { $in: ["tcb", "mb", "vcb"] },
         nextRun: { $lte: now },
         leaseUntil: { $lte: now },
         $or: [{ autoRefresh: true }, { autoSync: true }]

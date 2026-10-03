@@ -310,7 +310,7 @@ test("TCB browser authenticates using an isolated browser, returns encrypted-rea
   assert.equal(closed, 1);
   await client.stop();
 });
-test("direct dispatcher rejects MB and disabled banks before any bank request", async () => {
+test("direct dispatcher supports MB and rejects disabled banks before any bank request", async () => {
   const client = require("../../examples/addons/banking/services/api")({
     http: {
       request: async () => {
@@ -320,7 +320,9 @@ test("direct dispatcher rejects MB and disabled banks before any bank request", 
     },
     tcb: { launch: async () => {} }
   });
-  await assert.rejects(client.call({ enabled: true }, "mb", "login"), { code: "unsupported" });
+  assert.deepEqual(await client.call({ enabled: true }, "mb", "capabilities"), {
+    operations: ["login", "balance", "transactions", "transfer"]
+  });
   await assert.rejects(client.call({ enabled: false }, "vcb", "login"), { code: "api_disabled" });
   await client.stop();
 });

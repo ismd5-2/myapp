@@ -1,10 +1,10 @@
 {
   "apiVersion": 1,
   "id": "banking",
-  "name": "Banking — Techcombank, Vietcombank",
-  "version": "1.1.0",
+  "name": "Banking — Techcombank, MB Bank, Vietcombank",
+  "version": "1.2.0",
   "core": ">=1.12.3 <2.0.0",
-  "description": "Gọi trực tiếp API ngân hàng theo app cũ: tài khoản, số dư, lịch sử, CAPTCHA/OTP; Vietcombank có chuyển khoản xác nhận.",
+  "description": "Gọi trực tiếp API ngân hàng theo app cũ: Techcombank, MB Bank, Vietcombank; hỗ trợ tài khoản, số dư, lịch sử và xác thực/chuyển khoản theo từng ngân hàng.",
   "entry": "server.js",
   "ui": "ui.js",
   "access": "user",

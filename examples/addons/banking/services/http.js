@@ -4,7 +4,8 @@ const { BankingError } = require("./validation");
 const origins = new Set([
   "https://onlinebanking.techcombank.com.vn",
   "https://identity-tcb.techcombank.com.vn",
-  "https://digiapp.vietcombank.com.vn"
+  "https://digiapp.vietcombank.com.vn",
+  "https://online.mbbank.com.vn"
 ]);
 function target(value) {
   const url = new URL(value);
