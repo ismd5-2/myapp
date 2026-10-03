@@ -11,6 +11,25 @@ MIN_DOCKER_FREE_KB=524288
 MIN_DOCKER_FREE_INODES=1000
 MONGO_WAIT_ATTEMPTS=30
 MONGO_WAIT_DELAY=2
+TARGET_COMMIT=""
+
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --target)
+            TARGET_COMMIT="${2:-}"
+            shift 2
+            ;;
+        *)
+            echo "ERROR: Unsupported argument: $1"
+            exit 2
+            ;;
+    esac
+done
+
+if [ -n "$TARGET_COMMIT" ] && ! [[ "$TARGET_COMMIT" =~ ^[0-9a-fA-F]{40}$ ]]; then
+    echo "ERROR: --target must be a full 40-character Git commit SHA."
+    exit 2
+fi
 
 cd "$APP_DIR"
 exec 9>"$LOCK_FILE"
@@ -241,7 +260,20 @@ fi
 
 echo "[2/8] Fetching origin/$BRANCH..."
 git fetch origin "$BRANCH"
-NEW_COMMIT="$(git rev-parse "origin/$BRANCH")"
+
+if [ -n "$TARGET_COMMIT" ]; then
+    if ! git cat-file -e "$TARGET_COMMIT^{commit}" 2>/dev/null; then
+        echo "ERROR: Requested target commit does not exist."
+        exit 1
+    fi
+    if ! git merge-base --is-ancestor "$TARGET_COMMIT" "origin/$BRANCH"; then
+        echo "ERROR: Requested target is not part of origin/$BRANCH history."
+        exit 1
+    fi
+    NEW_COMMIT="$(git rev-parse "$TARGET_COMMIT")"
+else
+    NEW_COMMIT="$(git rev-parse "origin/$BRANCH")"
+fi
 
 if [ "$OLD_COMMIT" = "$NEW_COMMIT" ]; then
     echo "Already up to date."
@@ -250,7 +282,7 @@ fi
 
 echo "New commit: $NEW_COMMIT"
 echo "[3/8] Updating source..."
-git reset --hard "origin/$BRANCH"
+git reset --hard "$NEW_COMMIT"
 
 echo "[4/8] Building application image..."
 if ! docker compose build "$SERVICE"; then

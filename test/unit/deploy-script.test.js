@@ -21,6 +21,14 @@ test("deploy script is valid bash and waits for MongoDB before starting app", ()
   assert.ok(mongoStep >= 0 && appStep > mongoStep);
 });
 
+test("deploy accepts only a full target SHA from origin/main history", () => {
+  assert.match(source, /TARGET_COMMIT=""/);
+  assert.match(source, /\^\[0-9a-fA-F\]\{40\}\$/);
+  assert.match(source, /git cat-file -e "\$TARGET_COMMIT\^\{commit\}"/);
+  assert.match(source, /git merge-base --is-ancestor "\$TARGET_COMMIT" "origin\/\$BRANCH"/);
+  assert.match(source, /git reset --hard "\$NEW_COMMIT"/);
+});
+
 test("rollback restores MongoDB health before starting the previous app", () => {
   const rollbackStart = source.indexOf("rollback() {");
   const rollbackEnd = source.indexOf("\n}\n\necho", rollbackStart);

@@ -63,6 +63,11 @@ services:
       CSP_EXTRA_CONNECT_SRC: ${CSP_EXTRA_CONNECT_SRC:-}
       CSP_EXTRA_IMG_SRC: ${CSP_EXTRA_IMG_SRC:-}
       RATE_LIMIT_STORE: ${RATE_LIMIT_STORE:-memory}
+      UPDATE_SSH_HOST: ${UPDATE_SSH_HOST:-host.docker.internal}
+      UPDATE_SSH_PORT: ${UPDATE_SSH_PORT:-22}
+      UPDATE_SSH_USER: ${UPDATE_SSH_USER:-root}
+      UPDATE_SSH_PRIVATE_KEY: /run/secrets/system_update_key
+      UPDATE_SSH_FINGERPRINT: ${UPDATE_SSH_FINGERPRINT:-}
       JSON_BODY_LIMIT: ${JSON_BODY_LIMIT:-4mb}
       FOOD_MENU_BODY_LIMIT: ${FOOD_MENU_BODY_LIMIT:-16mb}
       FORM_BODY_LIMIT: ${FORM_BODY_LIMIT:-256kb}
@@ -83,6 +88,7 @@ services:
       - site_uploads_data:/app/public/uploads/site
       - custom_code_data:/app/public/custom
       - addons_data:/app/addon-data
+      - ${UPDATE_SSH_KEY_PATH:-/www/server/app-update/id_ed25519}:/run/secrets/system_update_key:ro
 
   mongodb:
     image: mongo:8
