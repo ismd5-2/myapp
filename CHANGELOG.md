@@ -1,3 +1,9 @@
+## 2026-10-03 — Luồng bảo mật và phê duyệt đăng nhập (core 1.12.7)
+
+- Chuyển Bảo mật đăng nhập xuống cuối tab; bấm Lưu mới mở modal xác nhận mật khẩu, Hủy không gửi thay đổi.
+- Thông báo yêu cầu chỉ hiển thị nội dung ngắn, có Chấp nhận / Từ chối / Chi tiết; đồng bộ trạng thái đã xử lý và hết hạn.
+- Trang phê duyệt riêng hiển thị thiết bị, IP, thời gian, hạn và trạng thái, giới hạn đúng chủ tài khoản.
+
 ## 2026-10-03 — Cấu hình một/nhiều phiên đăng nhập (core 1.12.6)
 
 - Admin → Website → Cơ bản có công tắc chỉ một phiên đăng nhập, mặc định bật. Tắt cho phép các phiên cũ tiếp tục; bật lại giữ phiên còn hiệu lực mới nhất của từng tài khoản.

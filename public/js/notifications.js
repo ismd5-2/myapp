@@ -42,6 +42,29 @@
         disabled: "Push disabled.",
         failed: "Unable to load notifications. Try again."
       };
+  const approvalWords = vi
+    ? {
+        approve: "Chấp nhận",
+        reject: "Từ chối",
+        details: "Chi tiết",
+        confirm: "Xác nhận quyết định phê duyệt đăng nhập?",
+        decided: "Đã xử lý yêu cầu đăng nhập.",
+        approved: "Đã chấp nhận",
+        rejected: "Đã từ chối",
+        consumed: "Đã đăng nhập",
+        expired: "Đã hết hạn"
+      }
+    : {
+        approve: "Accept",
+        reject: "Reject",
+        details: "Details",
+        confirm: "Confirm this login approval decision?",
+        decided: "Login request processed.",
+        approved: "Accepted",
+        rejected: "Rejected",
+        consumed: "Signed in",
+        expired: "Expired"
+      };
   const list = root.querySelector("[data-notification-list]");
   const count = root.querySelector("[data-notification-count]");
   const status = root.querySelector("[data-notification-status]");
@@ -185,7 +208,63 @@
         box.removeAttribute("aria-busy");
       }
     });
-    list.append(box);
+    if (item.data?.approvalId && /^[a-f0-9]{24}$/i.test(item.data.approvalId)) {
+      // Approval controls are siblings of the row button, never nested interactive elements.
+      const wrapper = node("div", "", "border-bottom");
+      const actions = node("div", "", "d-flex flex-wrap gap-2 px-5 pb-3");
+      let deciding = false;
+      if (item.data.approvalState === "pending" && new Date(item.data.expiresAt) > new Date()) {
+        for (const approve of [true, false]) {
+          const button = node(
+            "button",
+            approve ? approvalWords.approve : approvalWords.reject,
+            "btn btn-sm " + (approve ? "btn-light-success" : "btn-light-danger")
+          );
+          button.type = "button";
+          button.dataset.notificationDecision = String(approve);
+          button.addEventListener("click", async () => {
+            if (deciding) return;
+            deciding = true;
+            try {
+              if (!(await App.confirm(approvalWords.confirm))) return;
+              actions.querySelectorAll("button").forEach(b => (b.disabled = true));
+              await request("/api/auth/login-approvals/" + item.data.approvalId + "/decision", {
+                method: "POST",
+                body: { approve }
+              });
+              App.toast(approvalWords.decided);
+              await refresh();
+            } catch (error) {
+              App.toast(error.message, true);
+              await refresh();
+            } finally {
+              deciding = false;
+              actions.querySelectorAll("button").forEach(b => (b.disabled = false));
+            }
+          });
+          actions.append(button);
+        }
+      } else
+        actions.append(
+          node(
+            "span",
+            approvalWords[item.data.approvalState] || approvalWords.expired,
+            "badge badge-light align-self-center"
+          )
+        );
+      if (path) {
+        const detail = node("a", approvalWords.details, "btn btn-sm btn-light-primary");
+        detail.href = path;
+        detail.addEventListener("click", event => {
+          event.preventDefault();
+          event.stopPropagation();
+          box.click();
+        });
+        actions.append(detail);
+      }
+      wrapper.append(box, actions);
+      list.append(wrapper);
+    } else list.append(box);
   }
   async function refresh(append = false) {
     if (loading || opening.size) return;

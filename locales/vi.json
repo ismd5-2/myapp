@@ -566,6 +566,16 @@
     "sign_out": "Đăng xuất phiên",
     "sign_out_confirm": "Đăng xuất phiên này?",
     "signed_out": "Đã đăng xuất phiên được chọn.",
-    "session_not_found": "Phiên không tồn tại, đã kết thúc hoặc không thuộc tài khoản của bạn."
+    "session_not_found": "Phiên không tồn tại, đã kết thúc hoặc không thuộc tài khoản của bạn.",
+    "password_confirm": "Nhập mật khẩu hiện tại để xác nhận lưu cài đặt bảo mật",
+    "request_message": "Bạn có một yêu cầu đăng nhập cần được phê duyệt",
+    "details": "Chi tiết",
+    "actions": "Thao tác",
+    "approved": "Đã chấp nhận",
+    "rejected": "Đã từ chối",
+    "consumed": "Đã đăng nhập",
+    "expired": "Đã hết hạn",
+    "pending_state": "Chờ phê duyệt",
+    "back": "Quay lại Bảo mật"
   }
 }

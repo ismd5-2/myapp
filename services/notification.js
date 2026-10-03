@@ -2,9 +2,32 @@
  * Tạo và truy vấn thông báo trong ứng dụng, đồng thời đẩy realtime + Web Push.
  */
 const Notification = require("../models/Notification");
+const LoginApproval = require("../models/LoginApproval");
 const i18n = require("./i18n");
 const realtime = require("./realtime");
 
+async function approvalStates(items, userId) {
+  const ids = items
+    .map(item => item.data?.approvalId)
+    .filter(id => typeof id === "string" && /^[a-f0-9]{24}$/i.test(id));
+  if (!ids.length) return items;
+  const requests = await LoginApproval.find({ _id: { $in: ids }, user: userId })
+    .select("_id state expiresAt")
+    .lean();
+  for (const item of items) {
+    if (!item.data?.approvalId) continue;
+    const request = requests.find(r => String(r._id) === item.data.approvalId);
+    item.data = {
+      ...item.data,
+      approvalState: request
+        ? request.state === "pending" && request.expiresAt <= new Date()
+          ? "expired"
+          : request.state
+        : "expired"
+    };
+  }
+  return items;
+}
 function serialize(item, lang = "vi") {
   return {
     id: item._id,
@@ -22,7 +45,10 @@ function serialize(item, lang = "vi") {
             avatar: globalThis.configs?.site_logo || "/media/logos/logo-2.svg"
           },
     title: item.title || i18n.translate(lang, item.titleKey, item.params),
-    message: item.message || i18n.translate(lang, item.messageKey, item.params),
+    message:
+      item.data?.approvalId || (item.source !== "user" && item.title === "Yêu cầu phê duyệt đăng nhập")
+        ? i18n.translate(lang, "login_security.request_message")
+        : item.message || i18n.translate(lang, item.messageKey, item.params),
     data: item.data || {},
     read: Boolean(item.readAt),
     readAt: item.readAt,
@@ -98,7 +124,7 @@ async function list(userId, lang, { limit = 30, unreadOnly = false } = {}) {
     .limit(safeLimit)
     .populate("sender", "name avatar")
     .lean();
-  return items.map(item => serialize(item, lang));
+  return (await approvalStates(items, userId)).map(item => serialize(item, lang));
 }
 async function markRead(userId, id) {
   return Notification.findOneAndUpdate({ _id: id, user: userId }, { $set: { readAt: new Date() } }, { new: true });
@@ -120,7 +146,7 @@ async function inbox(userId, lang, { before, limit = 20 } = {}) {
     Notification.countDocuments({ user: userId, readAt: null })
   ]);
   return {
-    items: items.slice(0, count).map(item => serialize(item, lang)),
+    items: (await approvalStates(items.slice(0, count), userId)).map(item => serialize(item, lang)),
     unread,
     nextCursor: items.length > count ? String(items[count - 1]._id) : null
   };

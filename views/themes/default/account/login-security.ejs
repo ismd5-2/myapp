@@ -15,12 +15,7 @@
       </label>
       <p class="text-muted fs-7 mb-5"><%=t("login_security.hint")%></p>
       <p class="text-warning fs-7 d-none" data-login-smtp><%=t("login_security.smtp_required")%></p>
-      <div class="row g-3 align-items-end">
-        <div class="col-md-8"><label class="form-label" for="login-security-password"><%=t("profile.current_password")%></label>
-          <input id="login-security-password" class="form-control" type="password" name="currentPassword" autocomplete="current-password" maxlength="128" required>
-        </div>
-        <div class="col-md-4"><button class="btn btn-sm btn-primary" type="submit" disabled><%=t("login_security.save")%></button></div>
-      </div>
+      <button class="btn btn-sm btn-primary" type="submit" disabled><%=t("login_security.save")%></button>
     </form>
     <div class="separator my-7"></div>
     <h4 class="fw-bold"><%=t("login_security.pending")%></h4>
@@ -47,7 +42,7 @@
   if (!root || root.dataset.bound) return;
   root.dataset.bound = "1";
   const labels = <%-JSON.stringify({
-    empty:t("login_security.empty"), noPending:t("login_security.no_pending"), current:t("login_security.current"),
+    password:t("login_security.password_confirm"), empty:t("login_security.empty"), noPending:t("login_security.no_pending"), current:t("login_security.current"),
     closed:t("login_security.closed"), active:t("login_security.active"), approve:t("login_security.approve"),
     reject:t("login_security.reject"), confirm:t("login_security.confirm_decision"), saved:t("login_security.saved"),
     expires:t("login_security.expires"), decided:t("login_security.decided"),
@@ -165,11 +160,13 @@
     event.preventDefault();
     const button = form.querySelector('[type="submit"]'); button.disabled = true;
     try {
+      const currentPassword = await App.prompt(labels.password, "", { password: true });
+      if (currentPassword === null) return;
       await App.request("/api/auth/login-security", { method: "PATCH", body: {
         loginAlerts: form.elements.loginAlerts.checked, loginApproval: form.elements.loginApproval.checked,
-        currentPassword: form.elements.currentPassword.value
+        currentPassword
       } });
-      form.elements.currentPassword.value = ""; App.toast(labels.saved); await load();
+      App.toast(labels.saved); await load();
     } catch (error) { App.toast(error.message, true); }
     finally { button.disabled = false; }
   });
