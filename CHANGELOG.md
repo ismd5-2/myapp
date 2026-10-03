@@ -1,3 +1,9 @@
+## 2026-10-03 — Tự động hoàn tất đăng nhập sau phê duyệt (core 1.12.9)
+
+- Trang chờ nhận trạng thái qua Socket.IO và chuyển hướng sau khi phiên trước chấp nhận; không cần bấm Tiếp tục. Nhập mã email vẫn hoạt động.
+- Không gọi AJAX định kỳ để kiểm tra; kênh socket kiểm tra challenge, IP và trình duyệt, đồng bộ lại khi kết nối lại. API chỉ cấp cookie sau khi được chấp nhận.
+- Dùng chung một request để tránh đua giữa nhập mã và hoàn tất tự động; dừng khi từ chối/hết hạn và giữ đường dẫn chuyển hướng ban đầu.
+
 ## 2026-10-03 — Bổ sung mẫu email hệ thống (core 1.12.8)
 
 - Admin → Website → Mẫu email có cảnh báo đăng nhập, mã phê duyệt đăng nhập và kiểm tra SMTP; sửa tiêu đề/nội dung, xem trước và lưu qua AJAX.

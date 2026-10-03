@@ -110,7 +110,7 @@
 									<!--end::Link-->
 								</div>
 								<!--end::Wrapper-->
-								<div class="mb-8 d-none" data-login-approval data-wait-title="<%=i18n.t('login_security.wait_title')%>" data-waiting="<%=i18n.t('login_security.waiting')%>">
+								<div class="mb-8 d-none" data-login-approval data-wait-title="<%=i18n.t('login_security.wait_title')%>" data-waiting="<%=i18n.t('login_security.waiting')%>" data-invalid="<%=i18n.t('login_security.invalid')%>">
                   <p class="text-muted"><%=i18n.t("login_security.wait_hint")%></p>
                   <label class="form-label" for="login-approval-code"><%=i18n.t("login_security.email_code")%></label>
                   <input id="login-approval-code" type="text" name="approvalCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" class="form-control bg-transparent">

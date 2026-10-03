@@ -1,6 +1,6 @@
 {
   "name": "node-web-app",
-  "version": "1.12.8",
+  "version": "1.12.9",
   "description": "Configurable Node.js web application",
   "main": "server.js",
   "scripts": {
@@ -27,6 +27,7 @@
     "node-rsa": "^2.0.0",
     "nodemailer": "^10.0.12",
     "prettier": "^3.9.9",
+    "proxy-addr": "^2.0.8",
     "puppeteer-core": "^25.12.0",
     "qrcode": "^1.5.4",
     "sanitize-html": "^2.17.7",

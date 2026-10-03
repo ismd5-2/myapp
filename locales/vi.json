@@ -557,7 +557,7 @@
     "wait_title": "Chờ phê duyệt đăng nhập",
     "wait_hint": "Mở Hồ sơ → Bảo mật trên phiên hiện tại để phê duyệt, sau đó bấm Tiếp tục. Hoặc nhập mã 6 số đã gửi tới email. Yêu cầu hết hạn sau 10 phút.",
     "email_code": "Mã phê duyệt qua email",
-    "waiting": "Yêu cầu chưa được phê duyệt. Hãy xác nhận từ phiên hiện tại hoặc nhập mã email.",
+    "waiting": "Phê duyệt yêu cầu trên phiên đang đăng nhập. Trang này sẽ tự động đăng nhập và chuyển hướng sau khi được chấp nhận. Hoặc nhập mã 6 số đã gửi tới email. Yêu cầu hết hạn sau 10 phút.",
     "restart": "Đăng nhập lại",
     "sessions_title": "Các phiên đang đăng nhập",
     "sessions_hint": "Tất cả phiên còn hiệu lực được liệt kê ở đây, gồm cả phiên nằm ngoài lịch sử 5 lần gần nhất.",

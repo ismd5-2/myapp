@@ -714,6 +714,41 @@ function safeAuthRedirect(value) {
   }
 }
 
+// Manual email-code entry and automatic approval checks share one in-flight request.
+let loginApprovalInFlight = null;
+let loginApprovalComplete = false;
+async function completeLoginApproval(code) {
+  if (loginApprovalComplete) return null;
+  if (loginApprovalInFlight) {
+    await loginApprovalInFlight;
+    return code ? completeLoginApproval(code) : null;
+  }
+  const challenge = sessionStorage.getItem("auth_approval_challenge");
+  if (!challenge) {
+    location.href = "/auth/login";
+    return null;
+  }
+  loginApprovalInFlight = (async () => {
+    try {
+      const result = await App.request("/api/auth/login/approval", {
+        method: "POST",
+        body: { challenge, code: code || undefined }
+      });
+      if (!result?.data?.requiresLoginApproval) {
+        loginApprovalComplete = true;
+        const redirect = sessionStorage.getItem("auth_approval_redirect");
+        sessionStorage.removeItem("auth_approval_challenge");
+        sessionStorage.removeItem("auth_approval_redirect");
+        location.replace(safeAuthRedirect(redirect));
+      }
+      return result;
+    } finally {
+      loginApprovalInFlight = null;
+    }
+  })();
+  return loginApprovalInFlight;
+}
+
 document.addEventListener("submit", async event => {
   const form = event.target;
   if (!(form instanceof HTMLFormElement)) return;
@@ -737,23 +772,9 @@ document.addEventListener("submit", async event => {
   try {
     if (isLogin) {
       if (new URLSearchParams(location.search).get("approval") === "1") {
-        const challenge = sessionStorage.getItem("auth_approval_challenge");
-        if (!challenge) {
-          location.href = "/auth/login";
-          return;
-        }
-        const result = await App.request("/api/auth/login/approval", {
-          method: "POST",
-          body: { challenge, code: data.approvalCode || undefined }
-        });
-        if (result?.data?.requiresLoginApproval) {
+        const result = await completeLoginApproval(data.approvalCode);
+        if (result?.data?.requiresLoginApproval)
           App.toast(form.querySelector("[data-login-approval]")?.dataset.waiting);
-          return;
-        }
-        const redirect = sessionStorage.getItem("auth_approval_redirect");
-        sessionStorage.removeItem("auth_approval_challenge");
-        sessionStorage.removeItem("auth_approval_redirect");
-        location.href = safeAuthRedirect(redirect);
         return;
       }
       if (twoFactorMode) {
@@ -935,7 +956,12 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
     return;
   }
 
-  const socket = window.io();
+  const approvalMode =
+    location.pathname === "/auth/login" && new URLSearchParams(location.search).get("approval") === "1";
+  const socket = window.io({
+    auth: { loginApproval: approvalMode },
+    ...(approvalMode ? { transports: ["websocket"] } : {})
+  });
   window.App.socket = socket;
   window.App.setAnalyticsVisitId = (visitId, path = location.pathname) => {
     if (trackingEnabled && socket.connected && activeVisitId) socket.emit("analytics:leave", analyticsPayload());
@@ -1022,7 +1048,50 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
   form.querySelectorAll("[data-hide-in-2fa], [data-2fa-login]").forEach(element => element.classList.add("d-none"));
   const title = form.querySelector("[data-login-title]");
   if (title) title.textContent = panel.dataset.waitTitle;
+  const socket = App.socket;
+  let timer;
+  let ended = false;
+  const fail = () => {
+    if (ended || loginApprovalComplete) return;
+    ended = true;
+    clearTimeout(timer);
+    sessionStorage.removeItem("auth_approval_challenge");
+    sessionStorage.removeItem("auth_approval_redirect");
+    App.toast(panel.dataset.invalid, true);
+    form.querySelector('[type="submit"]').disabled = true;
+  };
+  const receive = async result => {
+    if (ended || loginApprovalComplete || !result) return;
+    if (result.expiresAt) {
+      clearTimeout(timer);
+      timer = setTimeout(fail, Math.max(0, new Date(result.expiresAt).getTime() - Date.now()));
+    }
+    if (result.state === "approved") {
+      try {
+        await completeLoginApproval();
+      } catch (error) {
+        if ([401, 403].includes(error.status)) fail();
+        else App.toast(error.message, true);
+      }
+    } else if (["rejected", "expired", "invalid"].includes(result.state)) fail();
+  };
+  const watch = () => {
+    const challenge = sessionStorage.getItem("auth_approval_challenge");
+    if (!ended && !loginApprovalComplete && challenge && socket?.connected)
+      socket.emit("auth:approval-watch", { challenge }, receive);
+  };
+  socket?.on("connect", watch);
+  socket?.on("auth:approval-state", receive);
+  if (socket?.connected) watch();
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) watch();
+  });
+  window.addEventListener("pageshow", event => {
+    if (event.persisted) watch();
+  });
   panel.querySelector("[data-login-restart]")?.addEventListener("click", () => {
+    ended = true;
+    clearTimeout(timer);
     sessionStorage.removeItem("auth_approval_challenge");
     sessionStorage.removeItem("auth_approval_redirect");
   });
