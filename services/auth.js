@@ -12,6 +12,7 @@ const emailTemplates = require("./emailTemplates");
 const totp = require("./totp");
 const userService = require("./user");
 const secretCrypto = require("./secretCrypto");
+const loginSecurity = require("./loginSecurity");
 
 /** Thời gian sống của phiên đăng nhập (JWT + bản ghi AuthSession): 7 ngày. */
 const TOKEN_TTL_SECONDS = 7 * 24 * 60 * 60;
@@ -139,6 +140,18 @@ async function createSession(user, req) {
           lastSeenAt: null,
           lastPath: "",
           lastClient: {}
+        },
+        $push: {
+          loginHistory: {
+            $each: [
+              {
+                sessionId: session._id,
+                ...loginSecurity.metadata(req),
+                createdAt: new Date()
+              }
+            ],
+            $slice: -5
+          }
         }
       }
     );
@@ -148,6 +161,8 @@ async function createSession(user, req) {
   }
   require("./realtime").invalidateUserSessions(String(user._id), String(session._id));
 
+  userService.remove(String(user._id));
+  loginSecurity.loginAlert(user, req).catch(error => require("./logger").warn("auth.login_alert_failed", { error }));
   return { token, expiresAt };
 }
 
@@ -526,6 +541,8 @@ async function completeTwoFactorLogin(challenge, code, req) {
   const consumed = await AuthToken.updateOne({ _id: token._id, usedAt: null }, { $set: { usedAt: new Date() } });
   if (consumed.modifiedCount !== 1) return null;
 
+  const approval = await loginSecurity.begin(user, req);
+  if (approval) return { user, ...approval };
   return { user, ...(await createSession(user, req)) };
 }
 

@@ -1,0 +1,230 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const mongoose = require("mongoose");
+const bcrypt = require("bcrypt");
+const createApp = require("../../app");
+const User = require("../../models/User");
+const AuthSession = require("../../models/AuthSession");
+const LoginApproval = require("../../models/LoginApproval");
+const Notification = require("../../models/Notification");
+const auth = require("../../services/auth");
+const security = require("../../services/loginSecurity");
+const email = require("../../services/email");
+const totp = require("../../services/totp");
+const secretCrypto = require("../../services/secretCrypto");
+
+const uri = process.env.MONGO_URI || "";
+const isolated = /^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/.test(uri);
+test(
+  "login approval, email fallback, 2FA, isolation and bounded device history",
+  {
+    skip: !isolated && "requires disposable app_ci MongoDB"
+  },
+  async () => {
+    await mongoose.connect(uri.replace(/app_ci$/, "app_ci_login_security"));
+    await mongoose.connection.dropDatabase();
+    await LoginApproval.init();
+    globalThis.configs = Object.freeze({ setup_completed: true, analytics_enabled: false });
+    const originalSend = email.send;
+    const originalSettings = email.smtpSettings;
+    const sent = [];
+    email.smtpSettings = () => ({ host: "smtp.test.invalid", from: "test@example.invalid" });
+    email.send = async payload => {
+      sent.push(payload);
+      return {};
+    };
+    const server = createApp().listen(0, "127.0.0.1");
+    try {
+      await new Promise(resolve => server.once("listening", resolve));
+      const base = "http://127.0.0.1:" + server.address().port;
+      const password = "test-login-security-password";
+      const user = await User.create({
+        name: "Security user",
+        username: "security_user",
+        email: "security@example.invalid",
+        passwordHash: await bcrypt.hash(password, 8),
+        settings: { loginAlerts: false }
+      });
+      const other = await User.create({
+        name: "Other",
+        username: "security_other",
+        email: "other@example.invalid",
+        passwordHash: await bcrypt.hash(password, 8),
+        settings: { loginAlerts: false }
+      });
+      async function client(agent) {
+        const jar = {};
+        const request = async (path, body, method = body ? "POST" : "GET") => {
+          const response = await fetch(base + "/api/auth" + path, {
+            method,
+            headers: {
+              "content-type": "application/json",
+              "user-agent": agent,
+              "x-csrf-token": jar.csrf_token || "",
+              cookie: Object.entries(jar)
+                .map(([k, v]) => k + "=" + v)
+                .join("; ")
+            },
+            body: body ? JSON.stringify(body) : undefined
+          });
+          for (const cookie of response.headers.getSetCookie()) {
+            const pair = cookie.split(";")[0],
+              index = pair.indexOf("=");
+            jar[pair.slice(0, index)] = pair.slice(index + 1);
+          }
+          return { status: response.status, data: (await response.json()).data, response };
+        };
+        const csrf = await fetch(base + "/api/system/csrf-token");
+        jar.csrf_token = (await csrf.json()).data.csrfToken;
+        return { request, jar };
+      }
+      const old = await client("Chrome old device");
+      const next = await client("Chrome Android new device");
+      const outsider = await client("Other device");
+      assert.equal((await old.request("/login", { identifier: user.username, password })).status, 200);
+      await outsider.request("/login", { identifier: other.username, password });
+      assert.equal(
+        (
+          await old.request(
+            "/login-security",
+            { loginAlerts: false, loginApproval: true, currentPassword: "incorrect" },
+            "PATCH"
+          )
+        ).status,
+        400
+      );
+      assert.equal(
+        (
+          await old.request(
+            "/login-security",
+            { loginAlerts: false, loginApproval: true, currentPassword: password },
+            "PATCH"
+          )
+        ).status,
+        200
+      );
+      let login = await next.request("/login", { identifier: user.username, password });
+      assert.equal(login.data.requiresLoginApproval, true);
+      assert.ok(!next.jar.auth_token, "pending login never gets an auth cookie");
+      assert.equal((await old.request("/me")).status, 200, "old session survives pending approval");
+      let pending = (await old.request("/login-security")).data.pending[0];
+      assert.ok(pending);
+      assert.equal(pending.codeHash, undefined);
+      assert.equal(
+        (await outsider.request("/login-approvals/" + pending._id + "/decision", { approve: true })).status,
+        409
+      );
+      assert.equal(
+        (await old.request("/login-approvals/" + pending._id + "/decision", { approve: false })).status,
+        200
+      );
+      assert.equal((await next.request("/login/approval", { challenge: login.data.challenge })).status, 401);
+      assert.equal((await old.request("/me")).status, 200);
+      login = await next.request("/login", { identifier: user.username, password });
+      pending = (await old.request("/login-security")).data.pending[0];
+      await old.request("/login-approvals/" + pending._id + "/decision", { approve: true });
+      assert.equal(
+        (await outsider.request("/login/approval", { challenge: login.data.challenge })).status,
+        401,
+        "challenge is bound to initiating user agent/IP"
+      );
+      assert.equal((await next.request("/login/approval", { challenge: login.data.challenge })).status, 200);
+      assert.ok(next.jar.auth_token);
+      assert.equal((await old.request("/me")).status, 401, "approved replacement invalidates old session");
+      assert.equal(
+        (await next.request("/login/approval", { challenge: login.data.challenge })).status,
+        401,
+        "cannot replay"
+      );
+      const another = await client("Safari iPhone");
+      login = await another.request("/login", { identifier: user.username, password });
+      const code = sent.at(-1).text.match(/Mã phê duyệt đăng nhập: (\d{6})/)[1];
+      assert.equal(
+        (await another.request("/login/approval", { challenge: login.data.challenge, code })).status,
+        200,
+        "email fallback works without approving from old session"
+      );
+      // Service-level edge cases use fresh requests without consuming account login quota.
+      const req = { ip: "127.0.0.1", get: () => "test agent" };
+      let fresh = await User.findById(user._id);
+      let approval = await security.begin(fresh, req);
+      await LoginApproval.updateMany({ user: user._id, state: "pending" }, { $set: { expiresAt: new Date(0) } });
+      await assert.rejects(security.finish(approval.challenge, undefined, req), /login_security.invalid/);
+      approval = await security.begin(fresh, req);
+      const validCode = sent.at(-1).text.match(/Mã phê duyệt đăng nhập: (\d{6})/)[1];
+      const wrongCode = validCode === "111111" ? "222222" : "111111";
+      for (let i = 0; i < 5; i++)
+        await assert.rejects(security.finish(approval.challenge, wrongCode, req), /code_invalid/);
+      await assert.rejects(security.finish(approval.challenge, validCode, req), /login_security.invalid/);
+      approval = await security.begin(fresh, req);
+      const raceCode = sent.at(-1).text.match(/Mã phê duyệt đăng nhập: (\d{6})/)[1];
+      const race = await Promise.allSettled([
+        security.finish(approval.challenge, raceCode, req),
+        security.finish(approval.challenge, raceCode, req)
+      ]);
+      assert.equal(
+        race.filter(result => result.status === "fulfilled").length,
+        1,
+        "concurrent submissions can only consume an approval once"
+      );
+      const successfulSender = email.send;
+      email.send = async () => {
+        throw new Error("SMTP delivery failed");
+      };
+      await assert.rejects(security.begin(fresh, req), /SMTP delivery failed/);
+      email.send = successfulSender;
+      assert.equal(await LoginApproval.countDocuments({ user: user._id, state: "pending" }), 0);
+      approval = await security.begin(fresh, req);
+      const beforePassword = sent.at(-1).text.match(/Mã phê duyệt đăng nhập: (\d{6})/)[1];
+      await User.updateOne({ _id: user._id }, { $set: { passwordHash: await bcrypt.hash(password, 8) } });
+      await assert.rejects(security.finish(approval.challenge, beforePassword, req), /login_security.invalid/);
+      // 2FA still precedes approval and does not issue a session on its own.
+      const secret = totp.generateSecret();
+      await User.updateOne(
+        { _id: user._id },
+        {
+          $set: {
+            "settings.f2a.active": true,
+            "settings.f2a.secret": secretCrypto.encrypt(secret)
+          }
+        }
+      );
+      const two = await client("Firefox Windows 2FA");
+      login = await two.request("/login", { identifier: user.username, password });
+      assert.equal(login.data.requiresTwoFactor, true);
+      const verified = await two.request("/login/2fa", {
+        challenge: login.data.challenge,
+        code: totp.totpAt(secret, Date.now())
+      });
+      assert.equal(verified.data.requiresLoginApproval, true);
+      assert.ok(!two.jar.auth_token);
+      // New login notifications contain no code/challenge, even with approval enabled.
+      fresh = await User.findById(user._id);
+      fresh.settings.loginAlerts = true;
+      await security.loginAlert(fresh, req);
+      const warning = await Notification.findOne({ user: user._id, title: "Đăng nhập mới vào tài khoản" });
+      assert.ok(warning);
+      assert.equal(warning.data.url, "/profile?tab=security#login-security");
+      // Exactly five successful login records survive session TTL cleanup.
+      fresh.settings.loginAlerts = false;
+      for (let i = 0; i < 7; i++) await auth.createSession(fresh, { ip: "127.0.0.1", get: () => "Device " + i });
+      const stored = await User.findById(user._id).select("+loginHistory +activeSessionId");
+      assert.equal(stored.loginHistory.length, 5);
+      assert.equal(stored.loginHistory[0].userAgent, "Device 2");
+      assert.equal(stored.loginHistory[4].userAgent, "Device 6");
+      assert.equal(stored.toJSON().loginHistory, undefined);
+      await AuthSession.deleteMany({ user: user._id });
+      const overview = await security.overview(user._id, stored.activeSessionId);
+      assert.equal(overview.items.length, 5);
+      assert.equal(overview.items[0].userAgent, "Device 6");
+      assert.ok(overview.items.every(item => !item.active));
+      assert.equal((await security.overview(other._id, null)).items.length, 1);
+    } finally {
+      email.send = originalSend;
+      email.smtpSettings = originalSettings;
+      await new Promise(resolve => server.close(resolve));
+      await mongoose.connection.dropDatabase();
+      await mongoose.disconnect();
+    }
+  }
+);

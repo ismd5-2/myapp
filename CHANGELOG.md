@@ -1,3 +1,10 @@
+## 2026-10-03 — Bảo mật đăng nhập user (core 1.12.5)
+
+- Tab Bảo mật có bật/tắt cảnh báo và phê duyệt đăng nhập; đổi thiết lập yêu cầu mật khẩu hiện tại.
+- Cảnh báo qua trung tâm thông báo và email nếu đã cấu hình SMTP. Phê duyệt qua phiên hiện tại hoặc mã email 10 phút, tối đa 5 lần thử; 2FA vẫn hoàn tất trước bước phê duyệt.
+- Chỉ cấp phiên mới sau khi được chấp thuận; từ chối/hết hạn không đăng xuất phiên cũ. Giữ quy tắc một phiên hoạt động.
+- Lưu bền vững 5 lần đăng nhập thành công mới nhất với thiết bị/trình duyệt, IP, thời gian và trạng thái phiên.
+
 ## 2026-10-03 — Profile cá nhân (core 1.12.4)
 
 - Thêm tiện ích Profile cá nhân với avatar riêng, tên/nghề nghiệp, giới thiệu, thông tin tùy chỉnh, liên kết, các khối kinh nghiệm/dự án, kỹ năng và video YouTube.

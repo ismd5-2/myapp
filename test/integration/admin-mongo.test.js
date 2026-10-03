@@ -48,14 +48,16 @@ test(
         username: "ci_admin",
         email: "ci-admin@example.invalid",
         passwordHash: await bcrypt.hash("test-admin-password", 8),
-        role: "admin"
+        role: "admin",
+        settings: { loginAlerts: false }
       });
       await User.create({
         name: "CI User",
         username: "ci_user",
         email: "ci-user@example.invalid",
         passwordHash: await bcrypt.hash("test-user-password", 8),
-        role: "user"
+        role: "user",
+        settings: { loginAlerts: false }
       });
 
       const guestPage = await fetch(base + "/", {

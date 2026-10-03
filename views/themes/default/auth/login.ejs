@@ -110,7 +110,13 @@
 									<!--end::Link-->
 								</div>
 								<!--end::Wrapper-->
-								<div class="fv-row mb-8 d-none" data-2fa-login>
+								<div class="mb-8 d-none" data-login-approval data-wait-title="<%=i18n.t('login_security.wait_title')%>" data-waiting="<%=i18n.t('login_security.waiting')%>">
+                  <p class="text-muted"><%=i18n.t("login_security.wait_hint")%></p>
+                  <label class="form-label" for="login-approval-code"><%=i18n.t("login_security.email_code")%></label>
+                  <input id="login-approval-code" type="text" name="approvalCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" class="form-control bg-transparent">
+                  <a href="/auth/login" class="link-primary d-inline-block mt-3 disable-smooth" data-login-restart><%=i18n.t("login_security.restart")%></a>
+                </div>
+                <div class="fv-row mb-8 d-none" data-2fa-login>
                   <label class="form-label"><%=i18n.t('auth.two_factor_prompt')%></label>
                   <input type="text" name="twoFactorCode" inputmode="numeric" autocomplete="one-time-code" class="form-control bg-transparent" />
                   <div class="form-text"><%=i18n.t('auth.two_factor_or_recovery')%></div>

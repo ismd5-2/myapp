@@ -75,7 +75,22 @@ const userSchema = new mongoose.Schema(
         default: true
       }
     },
+    loginHistory: {
+      type: [
+        {
+          _id: false,
+          sessionId: mongoose.Schema.Types.ObjectId,
+          ip: String,
+          userAgent: String,
+          createdAt: Date
+        }
+      ],
+      default: [],
+      select: false
+    },
     settings: {
+      loginAlerts: { type: Boolean, default: true },
+      loginApproval: { type: Boolean, default: false },
       notification: {
         type: Boolean,
         default: true
@@ -144,6 +159,8 @@ const userSchema = new mongoose.Schema(
 userSchema.set("toJSON", {
   transform(doc, ret) {
     delete ret.passwordHash;
+    delete ret.loginHistory;
+    delete ret.activeSessionId;
     if (ret.settings?.f2a) {
       delete ret.settings.f2a.secret;
       delete ret.settings.f2a.pendingSecret;

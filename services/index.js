@@ -30,6 +30,7 @@ module.exports = {
   user,
   userPresence,
   auth,
+  loginSecurity: require("./loginSecurity"),
   config,
   view,
   fragments,
