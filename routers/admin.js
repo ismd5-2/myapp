@@ -65,10 +65,13 @@ router.get("/site-settings", (req, res) => {
 });
 
 router.put("/site-settings", async (req, res) => {
+  const before = services.siteSettings.get();
   const settings = await services.siteSettings.update(req.body || {});
   await services.audit.record(req, {
     action: "site-settings.update",
     resource: "site-settings",
+    before,
+    after: settings,
     metadata: {
       appName: settings.appName,
       theme: settings.theme,
@@ -83,10 +86,13 @@ router.put("/site-settings", async (req, res) => {
 });
 
 router.post("/site-settings/logo", async (req, res) => {
+  const before = { logo: services.siteSettings.get().logo };
   const settings = await services.siteSettings.updateLogo(req.body?.data);
   await services.audit.record(req, {
     action: "site-settings.logo",
     resource: "site-settings",
+    before,
+    after: { logo: settings.logo },
     metadata: { logo: settings.logo }
   });
   return res.apiSuccess(settings);
@@ -98,10 +104,13 @@ router.get("/smtp", (req, res) => {
 });
 
 router.put("/smtp", async (req, res) => {
+  const before = services.email.smtpSettings();
   const settings = await services.email.updateSmtp(req.body || {});
   await services.audit.record(req, {
     action: "smtp.update",
     resource: "smtp",
+    before,
+    after: settings,
     metadata: {
       host: settings.host,
       port: settings.port,
@@ -212,11 +221,15 @@ router.patch("/users/:id/2fa", async (req, res) => {
   validation.objectId(req.params.id);
   if (String(req.params.id) === String(req.user._id)) throw new AppError(400, "admin.self_admin_protected");
   if (typeof req.body?.active !== "boolean") throw new AppError(400, "errors.validation");
+  const previous = await User.findById(req.params.id).select("settings.f2a.active").lean();
+  const before = { active: previous?.settings?.f2a?.active === true };
   const result = await services.auth.adminSetTwoFactor(req.params.id, req.body.active);
   await services.audit.record(req, {
     action: "user.two_factor_toggle",
     resource: "user",
     target: req.params.id,
+    before,
+    after: { active: result.active },
     metadata: { active: result.active }
   });
   return res.apiSuccess(result);
@@ -227,6 +240,14 @@ router.patch("/users/:id", async (req, res) => {
   const user = await User.findById(req.params.id);
   if (!user) throw new AppError(404, "errors.user_not_found");
 
+  const userState = value => ({
+    name: value.name,
+    role: value.role,
+    status: value.status,
+    active: value.active,
+    permissions: value.permissions?.toObject?.() || { ...value.permissions }
+  });
+  const before = userState(user);
   if (req.body.name !== undefined) {
     const name = validation.text(req.body.name, { min: 1, max: 200 });
     if (!name) throw new AppError(400, "errors.validation");
@@ -257,6 +278,8 @@ router.patch("/users/:id", async (req, res) => {
     action: "user.update",
     resource: "user",
     target: user._id,
+    before,
+    after: userState(user),
     metadata: {
       name: user.name,
       role: user.role,
@@ -546,29 +569,52 @@ router.put("/system/alerts", async (req, res) => {
 });
 
 router.get("/audit", async (req, res) => {
-  const limit = validation.integer(req.query.limit, { min: 1, max: 100, fallback: 25 });
-  const filter = {};
-  const action = validation.text(req.query.action, { max: 120 });
-  const resource = validation.text(req.query.resource, { max: 80 });
-  const actor = validation.text(req.query.actor, { max: 64 });
-  if (action) filter.action = action;
-  if (resource) filter.resource = resource;
-  if (actor) {
-    validation.objectId(actor);
-    filter.actor = actor;
+  const limit = validation.integer(req.query.limit, { min: 1, max: 100, fallback: 25 }),
+    filter = {};
+  for (const [key, max] of [
+    ["action", 120],
+    ["resource", 80],
+    ["target", 240]
+  ]) {
+    const value = validation.text(req.query[key], { max });
+    if (value) filter[key] = value;
   }
-  if (req.query.cursor) {
-    validation.objectId(req.query.cursor);
-    filter._id = { $lt: req.query.cursor };
+  if (req.query.actor) {
+    validation.objectId(req.query.actor);
+    filter.actor = req.query.actor;
+  }
+  for (const [key, operator] of [
+    ["from", "$gte"],
+    ["to", "$lte"]
+  ]) {
+    if (!req.query[key]) continue;
+    const date = new Date(String(req.query[key]));
+    if (!Number.isFinite(date.getTime())) throw new AppError(400, "errors.validation");
+    filter.createdAt = { ...filter.createdAt, [operator]: date };
+  }
+  if (filter.createdAt?.$gte > filter.createdAt?.$lte) throw new AppError(400, "errors.validation");
+  if (req.query.cursor && req.query.after) throw new AppError(400, "errors.validation");
+  const cursor = req.query.after || req.query.cursor;
+  if (cursor) {
+    validation.objectId(cursor);
+    filter._id = { [req.query.after ? "$gt" : "$lt"]: cursor };
   }
   const items = await AuditLog.find(filter)
-    .sort({ _id: -1 })
+    .sort({ _id: req.query.after ? 1 : -1 })
     .limit(limit + 1)
     .populate("actor", "name email username")
     .lean();
   const hasMore = items.length > limit;
   if (hasMore) items.pop();
-  return res.apiSuccess({ items, nextCursor: hasMore ? String(items[items.length - 1]._id) : null });
+  return res.apiSuccess({
+    items: items.map(item => services.audit.sanitize(item)),
+    nextCursor: hasMore ? String(items.at(-1)._id) : null
+  });
 });
-
+router.get("/audit/:id", async (req, res) => {
+  validation.objectId(req.params.id);
+  const item = await AuditLog.findById(req.params.id).populate("actor", "name email username").lean();
+  if (!item) throw new AppError(404, "errors.not_found");
+  return res.apiSuccess(services.audit.sanitize(item));
+});
 module.exports = router;

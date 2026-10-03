@@ -26,6 +26,13 @@ const router = express.Router();
 router.use(authMiddleware, adminMiddleware);
 
 const allowedTypes = configService.ALLOWED_TYPES;
+const state = item => ({
+  key: item.key,
+  value: item.value,
+  type: item.type,
+  description: item.description,
+  public: item.public
+});
 
 /** Đọc và kiểm tra tên key từ URL (chặn key rỗng / quá dài). */
 function readKeyParam(req) {
@@ -80,6 +87,8 @@ router.post("/", async (req, res, next) => {
       action: "config.create",
       resource: "config",
       target: config.key,
+      before: null,
+      after: state(config),
       metadata: { type: config.type, public: config.public }
     });
 
@@ -98,6 +107,7 @@ router.put("/:key", async (req, res, next) => {
     const config = await Config.findOne({ key });
     if (!config) return res.apiError(404, "config.not_found");
 
+    const before = state(config);
     const nextType = type !== undefined ? type : config.type;
     if (!allowedTypes.includes(nextType)) return res.apiError(400, "config.invalid_type");
 
@@ -125,6 +135,8 @@ router.put("/:key", async (req, res, next) => {
       action: "config.update",
       resource: "config",
       target: config.key,
+      before,
+      after: state(config),
       metadata: { type: config.type, public: config.public }
     });
 
@@ -138,11 +150,17 @@ router.put("/:key", async (req, res, next) => {
 router.delete("/:key", async (req, res, next) => {
   try {
     const key = readKeyParam(req);
-    const result = await Config.deleteOne({ key });
-    if (result.deletedCount === 0) return res.apiError(404, "config.not_found");
+    const before = await Config.findOneAndDelete({ key }).lean();
+    if (!before) return res.apiError(404, "config.not_found");
 
     await configService.refresh();
-    await audit.record(req, { action: "config.delete", resource: "config", target: key });
+    await audit.record(req, {
+      action: "config.delete",
+      resource: "config",
+      target: key,
+      before: state(before),
+      after: null
+    });
 
     return res.apiSuccess(null, 200);
   } catch (error) {

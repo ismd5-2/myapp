@@ -25,3 +25,38 @@ test("audit IP normalization handles IPv4-mapped addresses", () => {
 test("audit sanitizer truncates oversized metadata strings", () => {
   assert.ok(audit.sanitize("x".repeat(3000)).length < 2100);
 });
+
+test("audit masks key/value secrets, URI credentials, dates and identifiers", () => {
+  const mongoose = require("mongoose");
+  const id = new mongoose.Types.ObjectId();
+  const clean = audit.sanitize({
+    key: "smtp_password",
+    value: "hidden-password",
+    createdAt: new Date("2026-10-04T00:00:00Z"),
+    _id: id
+  });
+  assert.equal(clean.value, audit.REDACTED);
+  assert.equal(clean.createdAt, "2026-10-04T00:00:00.000Z");
+  assert.equal(clean._id, String(id));
+  assert.doesNotMatch(audit.sanitize("mongodb://user:hidden-password@localhost/db"), /hidden-password/);
+});
+test("audit records changed secrets without retaining either raw value", () => {
+  const changes = audit.changes(
+    { key: "smtp_password", value: "old-secret" },
+    { key: "smtp_password", value: "new-secret" }
+  );
+  assert.equal(changes.length, 1);
+  assert.equal(changes[0].field, "value");
+  assert.equal(changes[0].before, audit.REDACTED);
+  assert.equal(changes[0].after, audit.REDACTED);
+  assert.doesNotMatch(JSON.stringify(changes), /old-secret|new-secret/);
+});
+test("audit detects nested permissions and deletion while ignoring unchanged state", () => {
+  assert.equal(
+    audit.changes({ role: "user", permissions: { login: true } }, { role: "moderator", permissions: { login: false } })
+      .length,
+    2
+  );
+  assert.deepEqual(audit.changes({ role: "user" }, { role: "user" }), []);
+  assert.equal(audit.changes({ name: "item" }, null)[0].after, null);
+});

@@ -19,7 +19,11 @@ test("admin view renders all management tabs and loads its controller", async ()
 });
 
 test("admin controller parses and wires each protected API without HTML injection", () => {
-  const source = fs.readFileSync(path.join(root, "public/js/admin.js"), "utf8");
+  const controllers = ["admin.js", "audit-log.js"].map(file =>
+    fs.readFileSync(path.join(root, "public/js", file), "utf8")
+  );
+  for (const controller of controllers) new vm.Script(controller);
+  const source = controllers.join("\n");
   new vm.Script(source);
   for (const route of [
     "/api/admin/analytics/dashboard",

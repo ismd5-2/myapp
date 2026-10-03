@@ -2,19 +2,30 @@
  * Loại bỏ dữ liệu nhạy cảm khỏi metadata trước khi ghi vào nhật ký kiểm toán.
  */
 const REDACTED = "[REDACTED]";
-const SENSITIVE = /(pass(word)?|token|secret|api[_-]?key|authorization|cookie|session|otp|private[_-]?key)/i;
+const SENSITIVE = /(pass(word)?|token|secret|api[_-]?key|authorization|cookie|session|otp|credential|private[_-]?key)/i;
 
 function sanitize(value, depth = 0) {
   if (depth > 6) return "[TRUNCATED]";
   if (value === null || value === undefined) return value;
+  if (value instanceof Date) return value.toISOString();
+  if (value && typeof value.toHexString === "function") return value.toHexString();
   if (Array.isArray(value)) return value.slice(0, 100).map(item => sanitize(item, depth + 1));
   if (typeof value === "object") {
-    const output = {};
+    const output = Object.create(null);
     for (const [key, child] of Object.entries(value).slice(0, 100))
-      output[key] = SENSITIVE.test(key) ? REDACTED : sanitize(child, depth + 1);
+      output[key] =
+        SENSITIVE.test(key) || (key === "value" && SENSITIVE.test(String(value.key || "")))
+          ? REDACTED
+          : sanitize(child, depth + 1);
     return output;
   }
-  if (typeof value === "string") return value.length > 2000 ? `${value.slice(0, 2000)}…` : value;
+  if (typeof value === "string") {
+    const text = value
+      .replace(/(Bearer\s+)\S+/gi, "$1[REDACTED]")
+      .replace(/(\b(?:mongodb(?:\+srv)?|https?):\/\/)[^/@\s]+@/gi, "$1[REDACTED]@")
+      .replace(/\b(password|secret|token|api[_-]?key)\s*[:=]\s*[^\s,}]+/gi, "$1=[REDACTED]");
+    return text.length > 2000 ? text.slice(0, 2000) + "…" : text;
+  }
   return value;
 }
 
@@ -25,4 +36,27 @@ function normalizeIp(value) {
   return ip.startsWith("::ffff:") ? ip.slice(7) : ip;
 }
 
-module.exports = { sanitize, normalizeIp, REDACTED };
+/** Retain evidence that a secret changed, while persisting only sanitized values. */
+function changes(before, after) {
+  const safeBefore = sanitize(before),
+    safeAfter = sanitize(after),
+    result = [];
+  const plain = value => value && typeof value === "object" && !Array.isArray(value);
+  function visit(left, right, safeLeft, safeRight, field = "", depth = 0) {
+    if (JSON.stringify(left) === JSON.stringify(right) || result.length >= 100) return;
+    if (depth < 5 && plain(left) && plain(right)) {
+      for (const key of new Set([...Object.keys(left), ...Object.keys(right)]))
+        visit(
+          left[key],
+          right[key],
+          typeof safeLeft === "object" ? safeLeft?.[key] : safeLeft,
+          typeof safeRight === "object" ? safeRight?.[key] : safeRight,
+          field ? field + "." + key : key,
+          depth + 1
+        );
+    } else result.push({ field: field || "$", before: safeLeft ?? null, after: safeRight ?? null });
+  }
+  visit(before, after, safeBefore, safeAfter);
+  return result;
+}
+module.exports = { sanitize, changes, normalizeIp, REDACTED };

@@ -1,3 +1,10 @@
+## 2026-10-04 — Nhật ký thay đổi quản trị (core 1.12.12)
+
+- Lưu giá trị trước/sau và từng trường đã đổi cho cấu hình, website/SMTP, quyền/trạng thái tài khoản, 2FA và cài/cập nhật/bật/tắt/phân quyền/gỡ tiện ích.
+- Che bí mật trước khi lưu, bao gồm cấu hình key/value và credential trong URI; nhật ký cũ tiếp tục đọc được và được lọc khi trả về.
+- Admin xem chi tiết, lọc theo tài nguyên/hành động/người thực hiện/đối tượng/thời gian và tải thêm bằng cursor.
+- Bản ghi mới được nối vào danh sách qua sự kiện Socket.IO riêng cho admin; đồng bộ khi kết nối lại, không polling và hủy listener khi rời tab.
+
 ## 2026-10-03 — Trung tâm sức khỏe hệ thống (core 1.12.11)
 
 - Thêm tab Sức khỏe hệ thống trong Admin: ping MongoDB, SMTP, Socket.IO, dung lượng hệ thống file ứng dụng, phiên bản/uptime/bộ nhớ và lỗi/cảnh báo trong 24 giờ gần đây.
