@@ -17,13 +17,14 @@ function smtpSettings() {
   };
 }
 
-function transport(settings = smtpSettings()) {
+function transport(settings = smtpSettings(), options = {}) {
   const nodemailer = require("nodemailer");
   return nodemailer.createTransport({
     host: settings.host,
     port: settings.port,
     secure: settings.secure,
-    auth: settings.username ? { user: settings.username, pass: settings.password } : undefined
+    auth: settings.username ? { user: settings.username, pass: settings.password } : undefined,
+    ...options
   });
 }
 
@@ -66,11 +67,21 @@ async function updateSmtp(input = {}) {
   return smtpSettings();
 }
 
-async function verify() {
+async function verify({ timeoutMs = 5000 } = {}) {
   const settings = smtpSettings();
   if (!settings.host || !settings.from) throw new AppError(503, "email_service.smtp_not_configured");
-  await transport(settings).verify();
-  return true;
+  const client = transport(settings, {
+    connectionTimeout: timeoutMs,
+    greetingTimeout: timeoutMs,
+    socketTimeout: timeoutMs,
+    dnsTimeout: timeoutMs
+  });
+  try {
+    await client.verify();
+    return true;
+  } finally {
+    client.close?.();
+  }
 }
 
 async function send({ to, subject, html, text, sensitive = false }) {

@@ -1,3 +1,10 @@
+## 2026-10-03 — Trung tâm sức khỏe hệ thống (core 1.12.11)
+
+- Thêm tab Sức khỏe hệ thống trong Admin: ping MongoDB, SMTP, Socket.IO, dung lượng hệ thống file ứng dụng, phiên bản/uptime/bộ nhớ và lỗi/cảnh báo trong 24 giờ gần đây.
+- Snapshot có giới hạn thời gian, cache và gom kiểm tra đồng thời; máy chủ gửi qua Socket.IO mỗi 30 giây chỉ khi có admin đang xem, đồng bộ khi kết nối lại và hủy theo dõi khi rời tab/ẩn trang. Không AJAX polling.
+- SMTP hiển thị rõ chưa cấu hình/chưa kiểm tra; kiểm tra kết nối và xác thực theo yêu cầu, không gửi thư. Có timeout, giới hạn tần suất và không trả host/tài khoản/mật khẩu hoặc lỗi thô.
+- Endpoint và đăng ký socket chỉ dành cho admin. Health/readiness công khai vẫn giữ dữ liệu tối thiểu cho vận hành.
+
 ## 2026-10-03 — Cập nhật liên tục qua Socket.IO (core 1.12.10)
 
 - Ghi quy tắc dùng Socket.IO cho cập nhật liên tục trong AGENTS.md; HTTP dùng cho tải ban đầu, thao tác và đồng bộ một lần khi kết nối lại.

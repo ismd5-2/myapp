@@ -151,6 +151,7 @@
       logSession = 0,
       adminPresenceHandler = null,
       disposed = false;
+    let healthCleanup = null;
 
     function stopSystemLogsLive() {
       logSession += 1;
@@ -168,6 +169,8 @@
       if (disposed) return;
       disposed = true;
       stopSystemLogsLive();
+      healthCleanup?.();
+      healthCleanup = null;
       if (analyticsOnlineHandler) {
         window.removeEventListener("analytics:online", analyticsOnlineHandler);
         analyticsOnlineHandler = null;
@@ -323,6 +326,8 @@
 
     async function analyticsDashboard(days = 7) {
       stopSystemLogsLive();
+      healthCleanup?.();
+      healthCleanup = null;
       if (analyticsOnlineHandler) {
         window.removeEventListener("analytics:online", analyticsOnlineHandler);
         analyticsOnlineHandler = null;
@@ -3529,6 +3534,9 @@
     const languages = () => window.renderLanguageEditor(panel, vi);
 
     const views = {
+      health: () => {
+        healthCleanup = window.renderSystemHealth(panel, vi, () => show("logs"));
+      },
       languages,
       addons: () => window.renderAddonManager(panel, vi),
       layout: () => window.renderLayoutEditor(panel, vi),
@@ -3545,6 +3553,8 @@
     };
     async function show(next) {
       stopSystemLogsLive();
+      healthCleanup?.();
+      healthCleanup = null;
       if (analyticsOnlineHandler) {
         window.removeEventListener("analytics:online", analyticsOnlineHandler);
         analyticsOnlineHandler = null;

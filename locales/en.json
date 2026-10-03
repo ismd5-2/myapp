@@ -186,6 +186,7 @@
     "name": "Name",
     "request_failed": "Request failed",
     "audit": "Admin audit",
+    "health": "System health",
     "logs": "System logs",
     "action": "Action",
     "resource": "Resource",
