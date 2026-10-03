@@ -845,8 +845,8 @@ if (location.pathname === "/auth/login" && sessionStorage.getItem("auth_session_
   if (form) {
     App.toast(
       document.documentElement.lang === "vi"
-        ? "Tài khoản đã đăng nhập ở nơi khác. Vui lòng đăng nhập lại."
-        : "Your account signed in elsewhere. Please sign in again.",
+        ? "Phiên đăng nhập đã kết thúc. Vui lòng đăng nhập lại."
+        : "Your login session has ended. Please sign in again.",
       true
     );
   }

@@ -75,6 +75,7 @@ router.put("/site-settings", async (req, res) => {
       language: settings.language,
       maintenance: settings.maintenance,
       requireEmailVerification: settings.requireEmailVerification,
+      singleLoginSession: settings.singleLoginSession,
       announcementEnabled: settings.announcement.enabled
     }
   });

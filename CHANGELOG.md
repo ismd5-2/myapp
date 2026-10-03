@@ -1,3 +1,9 @@
+## 2026-10-03 — Cấu hình một/nhiều phiên đăng nhập (core 1.12.6)
+
+- Admin → Website → Cơ bản có công tắc chỉ một phiên đăng nhập, mặc định bật. Tắt cho phép các phiên cũ tiếp tục; bật lại giữ phiên còn hiệu lực mới nhất của từng tài khoản.
+- User → Bảo mật có danh sách mọi phiên còn hoạt động và nút đăng xuất từng phiên, kể cả phiên hiện tại; lịch sử 5 lần đăng nhập vẫn được giữ riêng.
+- Thu hồi phiên đúng tài khoản, ngắt socket của đúng phiên và không khôi phục phiên đã bị thay thế khi chuyển chế độ.
+
 ## 2026-10-03 — Bảo mật đăng nhập user (core 1.12.5)
 
 - Tab Bảo mật có bật/tắt cảnh báo và phê duyệt đăng nhập; đổi thiết lập yêu cầu mật khẩu hiện tại.

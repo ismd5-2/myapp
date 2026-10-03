@@ -126,7 +126,7 @@ function init(server) {
       socket.on("auth:activity", async payload => {
         if (!socket.data.userId) return;
         await userPresence.touch(socket, payload);
-        io.to(adminChannel()).emit("admin:user-presence", {
+        io?.to(adminChannel()).emit("admin:user-presence", {
           userId: socket.data.userId,
           ...userPresence.snapshot(socket.data.userId)
         });
@@ -154,7 +154,7 @@ function init(server) {
       socket.on("disconnect", async () => {
         if (socket.data.userId) {
           await userPresence.disconnect(socket);
-          io.to(adminChannel()).emit("admin:user-presence", {
+          io?.to(adminChannel()).emit("admin:user-presence", {
             userId: socket.data.userId,
             ...userPresence.snapshot(socket.data.userId)
           });
@@ -227,6 +227,14 @@ function invalidateUserSessions(userId, keepSessionId = null) {
   }
 }
 
+function invalidateSession(userId, sessionId) {
+  if (!io) return;
+  for (const socket of io.sockets.sockets.values()) {
+    if (socket.data.userId === String(userId) && socket.data.authSessionId === String(sessionId))
+      notifyReplaced(socket);
+  }
+}
+
 function userChannel(userId) {
   return `private-user-${userId}`;
 }
@@ -249,6 +257,7 @@ module.exports = {
   broadcastOnline,
   emitLocalAdmins,
   invalidateUserSessions,
+  invalidateSession,
   pusherTrigger,
   pusherAuth,
   get io() {

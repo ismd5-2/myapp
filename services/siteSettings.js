@@ -33,6 +33,7 @@ function get() {
     language: normalizeLanguage(value("site_language", "vi")),
     maintenance: value("maintenance", false) === true,
     requireEmailVerification: value("require_email_verification", false) === true,
+    singleLoginSession: require("./sessionPolicy").singleSession(),
     announcement: {
       enabled: value("site_announcement_enabled", false) === true,
       title: String(value("site_announcement_title", "") || ""),
@@ -58,6 +59,11 @@ async function update(input = {}) {
       ? current.requireEmailVerification
       : input.requireEmailVerification === true;
 
+  if (input.singleLoginSession !== undefined && typeof input.singleLoginSession !== "boolean")
+    throw new AppError(400, "admin.site_settings_invalid");
+  const singleLoginSession = input.singleLoginSession ?? current.singleLoginSession;
+  // Trước khi tắt, thu hồi những phiên vốn đã mất hiệu lực trong chế độ một phiên.
+
   const announcementEnabled =
     input.announcementEnabled === undefined ? current.announcement.enabled : input.announcementEnabled === true;
   const announcementTitle = String(input.announcementTitle ?? current.announcement.title).trim();
@@ -72,6 +78,7 @@ async function update(input = {}) {
     announcementContent !== current.announcement.content;
   const announcementVersion = announcementChanged ? Date.now() : current.announcement.version;
 
+  if (current.singleLoginSession && !singleLoginSession) await require("./sessionPolicy").enforce(true);
   await config.setMany([
     { key: "app_name", value: appName, type: "string", description: "Application display name" },
     { key: "site_title", value: appName, type: "string", description: "Site title" },
@@ -79,6 +86,12 @@ async function update(input = {}) {
     { key: "site_theme", value: theme, type: "string", description: "Default site theme" },
     { key: "site_language", value: language, type: "string", description: "Default site language" },
     { key: "maintenance", value: maintenance, type: "boolean", description: "Maintenance mode" },
+    {
+      key: "single_login_session",
+      value: singleLoginSession,
+      type: "boolean",
+      description: "Only one active login session per account"
+    },
     {
       key: "require_email_verification",
       value: requireEmailVerification,
@@ -115,6 +128,7 @@ async function update(input = {}) {
     }
   ]);
 
+  if (!current.singleLoginSession && singleLoginSession) await require("./sessionPolicy").enforce();
   return get();
 }
 

@@ -536,7 +536,7 @@
     "refresh": "Làm mới",
     "pending": "Đăng nhập đang chờ phê duyệt",
     "history": "5 lần đăng nhập gần nhất",
-    "history_hint": "Mỗi dòng là một lần đăng nhập thành công, kể cả trên cùng thiết bị. Hệ thống chỉ giữ một phiên hoạt động.",
+    "history_hint": "Mỗi dòng là một lần đăng nhập thành công, kể cả trên cùng thiết bị.",
     "device": "Thiết bị / Trình duyệt",
     "time": "Thời gian",
     "state": "Trạng thái",
@@ -558,6 +558,14 @@
     "wait_hint": "Mở Hồ sơ → Bảo mật trên phiên hiện tại để phê duyệt, sau đó bấm Tiếp tục. Hoặc nhập mã 6 số đã gửi tới email. Yêu cầu hết hạn sau 10 phút.",
     "email_code": "Mã phê duyệt qua email",
     "waiting": "Yêu cầu chưa được phê duyệt. Hãy xác nhận từ phiên hiện tại hoặc nhập mã email.",
-    "restart": "Đăng nhập lại"
+    "restart": "Đăng nhập lại",
+    "sessions_title": "Các phiên đang đăng nhập",
+    "sessions_hint": "Tất cả phiên còn hiệu lực được liệt kê ở đây, gồm cả phiên nằm ngoài lịch sử 5 lần gần nhất.",
+    "single_hint": "Admin đang bật chế độ chỉ một phiên đăng nhập.",
+    "multi_hint": "Admin đang cho phép nhiều phiên đăng nhập.",
+    "sign_out": "Đăng xuất phiên",
+    "sign_out_confirm": "Đăng xuất phiên này?",
+    "signed_out": "Đã đăng xuất phiên được chọn.",
+    "session_not_found": "Phiên không tồn tại, đã kết thúc hoặc không thuộc tài khoản của bạn."
   }
 }

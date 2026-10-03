@@ -5,9 +5,9 @@ const AuthSession = require("../models/AuthSession");
 const LoginApproval = require("../models/LoginApproval");
 const AppError = require("./appError");
 const email = require("./email");
-const notification = require("./notification");
 const logger = require("./logger");
 const userService = require("./user");
+const sessionPolicy = require("./sessionPolicy");
 
 const hash = value => crypto.createHash("sha256").update(String(value)).digest("hex");
 const metadata = req => ({
@@ -31,7 +31,7 @@ function smtpReady() {
   return Boolean(settings.host && settings.from);
 }
 async function notify(userId, title, message) {
-  await notification.create({
+  await require("./notification").create({
     userId,
     type: "warning",
     title,
@@ -192,7 +192,7 @@ async function overview(userId, sessionId) {
         session &&
         !session.revokedAt &&
         session.expiresAt > new Date() &&
-        String(item.sessionId) === String(user.activeSessionId)
+        (!sessionPolicy.singleSession() || String(item.sessionId) === String(user.activeSessionId))
       )
     };
   });
@@ -203,7 +203,8 @@ async function overview(userId, sessionId) {
     const active =
       !session.revokedAt &&
       session.expiresAt > new Date() &&
-      (String(session._id) === String(user.activeSessionId) ||
+      (!sessionPolicy.singleSession() ||
+        String(session._id) === String(user.activeSessionId) ||
         (!user.activeSessionId && String(session._id) === String(sessionId)));
     items.push({
       id: String(session._id),
@@ -219,13 +220,43 @@ async function overview(userId, sessionId) {
     .sort({ createdAt: -1 })
     .select("_id ip userAgent createdAt expiresAt")
     .lean();
+  const activeQuery = { user: userId, revokedAt: null, expiresAt: { $gt: new Date() } };
+  if (sessionPolicy.singleSession() && user.activeSessionId) activeQuery._id = user.activeSessionId;
+  const sessionsActive = await AuthSession.find(activeQuery)
+    .sort({ createdAt: -1 })
+    .select("_id ip userAgent createdAt lastUsedAt expiresAt")
+    .lean();
   return {
+    singleLoginSession: sessionPolicy.singleSession(),
+    sessions: sessionsActive.map(s => ({
+      id: String(s._id),
+      ip: s.ip,
+      userAgent: s.userAgent,
+      createdAt: s.createdAt,
+      lastUsedAt: s.lastUsedAt,
+      expiresAt: s.expiresAt,
+      current: String(s._id) === String(sessionId)
+    })),
     loginAlerts: user.settings?.loginAlerts !== false,
     loginApproval: user.settings?.loginApproval === true,
     smtpReady: smtpReady(),
     items,
     pending
   };
+}
+async function revokeDeviceSession(userId, id) {
+  const session = await AuthSession.findOneAndUpdate(
+    {
+      _id: id,
+      user: userId,
+      revokedAt: null,
+      expiresAt: { $gt: new Date() }
+    },
+    { $set: { revokedAt: new Date() } },
+    { new: true }
+  );
+  if (!session) throw new AppError(404, "login_security.session_not_found");
+  require("./realtime").invalidateSession(String(userId), String(id));
 }
 async function loginAlert(user, req) {
   if (user.settings?.loginAlerts === false) return;
@@ -240,4 +271,4 @@ async function loginAlert(user, req) {
   await notify(user._id, "Đăng nhập mới vào tài khoản", message);
   if (smtpReady()) await email.send({ to: user.email, subject: "Cảnh báo đăng nhập mới", text: message });
 }
-module.exports = { begin, finish, decide, settings, overview, loginAlert, metadata };
+module.exports = { begin, finish, decide, settings, overview, loginAlert, metadata, revokeDeviceSession };
