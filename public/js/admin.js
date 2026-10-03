@@ -139,6 +139,7 @@
           secretKeep: "Leave empty to keep the current value"
         };
     const panel = root.querySelector("[data-admin-panel]");
+    const subtabs = root.querySelector("[data-admin-subtabs-container]");
     const message = root.querySelector("[data-admin-message]");
     let tab = "analytics",
       userPage = 1,
@@ -151,6 +152,7 @@
       adminPresenceHandler = null,
       disposed = false;
     let healthCleanup = null,
+      tasksCleanup = null,
       sshCleanup = null,
       auditCleanup = null;
 
@@ -174,6 +176,8 @@
       auditCleanup = null;
       healthCleanup?.();
       healthCleanup = null;
+      tasksCleanup?.();
+      tasksCleanup = null;
       sshCleanup?.();
       sshCleanup = null;
       if (analyticsOnlineHandler) {
@@ -335,6 +339,8 @@
       auditCleanup = null;
       healthCleanup?.();
       healthCleanup = null;
+      tasksCleanup?.();
+      tasksCleanup = null;
       sshCleanup?.();
       sshCleanup = null;
       if (analyticsOnlineHandler) {
@@ -3518,7 +3524,53 @@
 
     const languages = () => window.renderLanguageEditor(panel, vi);
 
+    const groups = {
+      site: {
+        tabs: [
+          ["site", vi ? "Thiết lập website" : "Website settings"],
+          ["languages", vi ? "Ngôn ngữ" : "Languages"],
+          ["configs", vi ? "Cấu hình" : "Configs"]
+        ]
+      },
+      system: {
+        tabs: [
+          ["tasks", vi ? "Trung tâm tác vụ" : "Task center"],
+          ["health", vi ? "Sức khỏe hệ thống" : "System health"],
+          ["logs", vi ? "Nhật ký hệ thống" : "System logs"],
+          ["ssh", "SSH Terminal"],
+          ["backups", vi ? "Sao lưu" : "Backups"],
+          ["cron", "Cron"]
+        ]
+      }
+    };
+    const parentTab = value => {
+      if (groups.site.tabs.some(([id]) => id === value)) return "site";
+      if (groups.system.tabs.some(([id]) => id === value)) return "system";
+      return value;
+    };
+    const resolveTab = value => (value === "system" ? "tasks" : value);
+    function decorateGroup(current) {
+      const parent = parentTab(current);
+      const group = groups[parent];
+      subtabs.replaceChildren();
+      subtabs.classList.toggle("d-none", !group);
+      if (!group) return;
+      const nav = node("div", "", "nav nav-pills gap-2");
+      nav.dataset.adminSubtabs = parent;
+      for (const [id, label] of group.tabs) {
+        const item = node("button", label, "btn btn-sm " + (id === current ? "btn-primary" : "btn-light-primary"));
+        item.type = "button";
+        item.dataset.adminSubtab = id;
+        item.addEventListener("click", () => show(id));
+        nav.append(item);
+      }
+      subtabs.append(nav);
+    }
+
     const views = {
+      tasks: () => {
+        tasksCleanup = window.renderSystemTasks(panel, vi);
+      },
       health: () => {
         healthCleanup = window.renderSystemHealth(panel, vi, () => show("logs"));
       },
@@ -3545,6 +3597,8 @@
       auditCleanup = null;
       healthCleanup?.();
       healthCleanup = null;
+      tasksCleanup?.();
+      tasksCleanup = null;
       sshCleanup?.();
       sshCleanup = null;
       if (analyticsOnlineHandler) {
@@ -3557,15 +3611,17 @@
         } catch (_) {}
         analyticsChart = null;
       }
-      tab = next;
+      tab = resolveTab(next);
       message.classList.add("d-none");
       panel.replaceChildren();
+      const activeParent = parentTab(tab);
       for (const button of root.querySelectorAll("[data-admin-tab]")) {
-        button.classList.toggle("btn-primary", button.dataset.adminTab === tab);
-        button.classList.toggle("btn-light", button.dataset.adminTab !== tab);
+        button.classList.toggle("btn-primary", button.dataset.adminTab === activeParent);
+        button.classList.toggle("btn-light", button.dataset.adminTab !== activeParent);
       }
       try {
         await views[tab]();
+        decorateGroup(tab);
       } catch (error) {
         note(error.message || words.failed, true);
       }
@@ -3579,7 +3635,7 @@
     });
     summary().catch(error => note(error.message, true));
     const requestedTab = new URLSearchParams(location.search).get("tab");
-    show(Object.hasOwn(views, requestedTab) ? requestedTab : "analytics");
+    show(requestedTab === "system" || Object.hasOwn(views, requestedTab) ? requestedTab : "analytics");
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init, { once: true });
   else init();

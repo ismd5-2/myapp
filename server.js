@@ -18,6 +18,7 @@ async function bootstrap() {
 
   await services.config.load();
   services.systemAlerts.start();
+  await services.systemTasks.init();
   await services.cron.init();
   await services.addons.init();
 

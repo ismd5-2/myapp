@@ -9,6 +9,7 @@ const tmproxy = require("./tmproxy");
 const cleanup = require("./cleanup");
 const schedule = require("./cronSchedule");
 const logger = require("./logger");
+const systemTasks = require("./systemTasks");
 let timer = null;
 let ticking = false;
 
@@ -22,6 +23,7 @@ async function execute(job) {
     { new: true }
   );
   if (!locked) return null;
+  systemTasks.notify().catch(() => {});
   const started = Date.now();
   const startedAt = new Date(started);
   let response = "";
@@ -86,6 +88,7 @@ async function execute(job) {
   locked.nextRunAt = schedule.nextRun(locked, locked.lastRunAt);
   if (!locked.nextRunAt) locked.enabled = false;
   await locked.save();
+  systemTasks.notify().catch(() => {});
   try {
     await CronRun.create({
       job: locked._id,

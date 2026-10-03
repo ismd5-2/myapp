@@ -10,6 +10,7 @@ const UserAddon = require("../models/UserAddon");
 const manager = require("../services/addons/manager");
 const example = require("../services/addons/example");
 const audit = require("../services/audit");
+const systemTasks = require("../services/systemTasks");
 const AppError = require("../services/appError");
 const view = require("../services/view");
 const noStore = (req, res, next) => {
@@ -74,7 +75,20 @@ administration.post("/examples/:id/install", async (req, res) => {
   const current = await Addon.findById(req.params.id).lean();
   if (current && !semver.gt(info.manifest.version, current.manifest.version))
     throw new AppError(409, "addons.newer_required");
-  const doc = await manager.install({ archive, digest: info.digest, trusted: true }, req.user._id);
+  const doc = await systemTasks.run(
+    {
+      kind: "addon_install",
+      title: "Install addon " + info.manifest.id,
+      actor: req.user._id,
+      metadata: { addonId: info.manifest.id, version: info.manifest.version, source: "library" }
+    },
+    async task => {
+      await task.update(20, "Validating and staging addon package");
+      const installed = await manager.install({ archive, digest: info.digest, trusted: true }, req.user._id);
+      await task.update(95, "Activating addon");
+      return installed;
+    }
+  );
   await audit.record(req, {
     action: "addon.install",
     resource: "addon",
@@ -109,7 +123,20 @@ administration.post("/inspect", async (req, res) => res.apiSuccess(await manager
 administration.post("/install", async (req, res) => {
   const inspected = await manager.inspect(req.body.archive);
   const current = await Addon.findById(inspected.manifest.id).lean();
-  const doc = await manager.install(req.body, req.user._id);
+  const doc = await systemTasks.run(
+    {
+      kind: "addon_install",
+      title: "Install addon " + inspected.manifest.id,
+      actor: req.user._id,
+      metadata: { addonId: inspected.manifest.id, version: inspected.manifest.version, source: "upload" }
+    },
+    async task => {
+      await task.update(20, "Validating and staging addon package");
+      const installed = await manager.install(req.body, req.user._id);
+      await task.update(95, "Activating addon");
+      return installed;
+    }
+  );
   await audit.record(req, {
     action: "addon.install",
     resource: "addon",
