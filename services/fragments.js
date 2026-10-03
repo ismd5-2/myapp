@@ -66,6 +66,11 @@ registerSection("settings", "security", {
   auth: true
 });
 
+registerSection("settings", "activity", {
+  view: "account/activity",
+  auth: true
+});
+
 registerModal("home", "test", {
   view: "test"
 });

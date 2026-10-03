@@ -117,7 +117,11 @@ async function renderPage(page, data = {}) {
   return renderLegacyFile(PAGE_MAP[page] || page, data);
 }
 async function renderSection(section, data = {}) {
-  const map = { "account/profile": "account/info", "account/security": "account/settings" };
+  const map = {
+    "account/profile": "account/info",
+    "account/security": "account/settings",
+    "account/activity": "account/activity"
+  };
   return renderLegacyFile(map[section] || section, data);
 }
 async function renderModal(modal, data = {}) {

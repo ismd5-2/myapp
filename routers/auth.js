@@ -167,6 +167,16 @@ router.get("/me", middleware.auth, (req, res) => {
   return res.apiSuccess({ user: req.user });
 });
 
+router.get("/activity", middleware.auth, async (req, res, next) => {
+  try {
+    const limit = validation.integer(req.query.limit, { min: 1, max: 50, fallback: 25 });
+    const before = req.query.before ? validation.objectId(req.query.before) : null;
+    return res.apiSuccess(await services.userActivity.list(req.user._id, { limit, before }));
+  } catch (error) {
+    return next(error);
+  }
+});
+
 // PATCH /api/auth/profile — đổi tên hiển thị.
 router.patch("/profile", middleware.auth, async (req, res, next) => {
   try {
@@ -198,6 +208,9 @@ router.post("/password/change", middleware.auth, sensitiveLimiter, async (req, r
     if (confirmPassword !== undefined && newPassword !== confirmPassword)
       return res.apiError(400, "auth.password_mismatch");
     await authService.changePassword(req.user._id, currentPassword, newPassword, req.authSessionId);
+    await services.userActivity.recordRequest(req.user._id, "password_changed", req, {
+      sessionId: String(req.authSessionId || "")
+    });
     return res.apiSuccess(null, 200, "auth.password_changed_current_session");
   } catch (error) {
     return next(error);
@@ -340,6 +353,9 @@ router.post("/2fa/confirm", middleware.auth, sensitiveLimiter, async (req, res, 
   try {
     const result = await authService.confirmTwoFactorSetup(req.user._id, req.body.code, req.authSessionId);
     if (!result) return res.apiError(400, "auth.two_factor_invalid");
+    await services.userActivity.recordRequest(req.user._id, "two_factor_enabled", req, {
+      sessionId: String(req.authSessionId || "")
+    });
     return res.apiSuccess(result, 200, "auth.two_factor_enabled");
   } catch (error) {
     return next(error);
@@ -351,6 +367,9 @@ router.post("/2fa/disable", middleware.auth, sensitiveLimiter, async (req, res, 
   try {
     const ok = await authService.disableTwoFactor(req.user._id, req.body.code, req.authSessionId);
     if (!ok) return res.apiError(400, "auth.two_factor_invalid");
+    await services.userActivity.recordRequest(req.user._id, "two_factor_disabled", req, {
+      sessionId: String(req.authSessionId || "")
+    });
     return res.apiSuccess(null, 200, "auth.two_factor_disabled");
   } catch (error) {
     return next(error);
@@ -367,7 +386,12 @@ router.get("/login-security", middleware.auth, async (req, res, next) => {
 });
 router.patch("/login-security", middleware.auth, sensitiveLimiter, async (req, res, next) => {
   try {
-    return res.apiSuccess(await services.loginSecurity.settings(req.user._id, req.body));
+    const result = await services.loginSecurity.settings(req.user._id, req.body);
+    await services.userActivity.recordRequest(req.user._id, "security_settings_changed", req, {
+      loginAlerts: result.loginAlerts,
+      loginApproval: result.loginApproval
+    });
+    return res.apiSuccess(result);
   } catch (error) {
     return next(error);
   }
@@ -377,7 +401,18 @@ router.post("/login-approvals/:id/decision", middleware.auth, sensitiveLimiter, 
     if (!req.authSessionId) return res.apiError(403, "errors.forbidden");
     validation.objectId(req.params.id);
     if (typeof req.body?.approve !== "boolean") return res.apiError(400, "errors.validation");
-    return res.apiSuccess(await services.loginSecurity.decide(req.user._id, req.params.id, req.body.approve));
+    const result = await services.loginSecurity.decide(req.user._id, req.params.id, req.body.approve);
+    await services.userActivity.recordRequest(
+      req.user._id,
+      req.body.approve ? "login_approved" : "login_rejected",
+      req,
+      {
+        approvalId: req.params.id,
+        targetIp: result.ip || "",
+        targetUserAgent: result.userAgent || ""
+      }
+    );
+    return res.apiSuccess(result);
   } catch (error) {
     return next(error);
   }
@@ -386,8 +421,14 @@ router.delete("/sessions/:id", middleware.auth, sensitiveLimiter, async (req, re
   try {
     if (!req.authSessionId) return res.apiError(403, "errors.forbidden");
     validation.objectId(req.params.id);
-    await services.loginSecurity.revokeDeviceSession(req.user._id, req.params.id);
+    const revoked = await services.loginSecurity.revokeDeviceSession(req.user._id, req.params.id);
     const current = String(req.authSessionId) === req.params.id;
+    await services.userActivity.recordRequest(req.user._id, "session_revoked", req, {
+      sessionId: req.params.id,
+      targetIp: revoked.ip || "",
+      targetUserAgent: revoked.userAgent || "",
+      currentSession: current
+    });
     if (current) {
       res.clearCookie("auth_token", { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax" });
       csrf.rotateToken(req, res);

@@ -300,7 +300,8 @@
     "error_500_description": "The server could not process your request. Please try again later.",
     "email_or_username": "Email / Username",
     "register_title": "Register",
-    "reset_description": "Enter a new password for your account."
+    "reset_description": "Enter a new password for your account.",
+    "activity": "Activity"
   },
   "security": {
     "title": "Security",
@@ -581,5 +582,34 @@
     "expired": "Expired",
     "pending_state": "Awaiting approval",
     "back": "Back to Security"
+  },
+  "activity": {
+    "title": "Personal activity history",
+    "description": "Track important security changes made to your account.",
+    "retention": "Security history is kept for 90 days. New events appear in real time through Socket.IO.",
+    "connecting": "Connecting…",
+    "realtime": "Live via Socket.IO",
+    "offline": "Socket.IO disconnected",
+    "empty": "No security activity has been recorded yet.",
+    "load_more": "Load more",
+    "password_changed": "Password changed",
+    "security_settings_changed": "Login security settings changed",
+    "two_factor_enabled": "Two-factor authentication enabled",
+    "two_factor_disabled": "Two-factor authentication disabled",
+    "login_approved": "Login request approved",
+    "login_rejected": "Login request rejected",
+    "session_revoked": "Login session revoked",
+    "ip": "Action IP",
+    "device": "Action device",
+    "target": "Affected session / device",
+    "login_alerts": "Login alerts",
+    "login_approval": "Login approval",
+    "current_session": "This is the current session",
+    "enabled": "Enabled",
+    "disabled": "Disabled",
+    "just_now": "just now",
+    "minutes_ago": "minutes ago",
+    "hours_ago": "hours ago",
+    "days_ago": "days ago"
   }
 }
