@@ -110,11 +110,9 @@ async function send({ to, subject, html, text, sensitive = false }) {
 async function sendTest(to) {
   const recipient = String(to || "").trim();
   if (!recipient || recipient.length > 320 || !recipient.includes("@")) throw new AppError(400, "errors.validation");
-  return send({
-    to: recipient,
-    subject: "SMTP test",
-    text: "SMTP configuration is working.",
-    html: "<p>SMTP configuration is working.</p>"
+  // Lazy import keeps the shared template sender free of a circular initialization.
+  return require("./emailTemplates").send("smtp_test", recipient, {
+    time: new Date().toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })
   });
 }
 

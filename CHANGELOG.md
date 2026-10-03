@@ -1,3 +1,9 @@
+## 2026-10-03 — Bổ sung mẫu email hệ thống (core 1.12.8)
+
+- Admin → Website → Mẫu email có cảnh báo đăng nhập, mã phê duyệt đăng nhập và kiểm tra SMTP; sửa tiêu đề/nội dung, xem trước và lưu qua AJAX.
+- Các luồng gửi thực tế dùng mẫu đã lưu; bổ sung biến IP, thiết bị và mã phê duyệt. Mẫu cũ tiếp tục được giữ nguyên.
+- Mã phê duyệt bắt buộc có trong nội dung, không được đưa vào tiêu đề và không lưu mã trong lịch sử email.
+
 ## 2026-10-03 — Luồng bảo mật và phê duyệt đăng nhập (core 1.12.7)
 
 - Chuyển Bảo mật đăng nhập xuống cuối tab; bấm Lưu mới mở modal xác nhận mật khẩu, Hủy không gửi thay đổi.

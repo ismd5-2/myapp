@@ -467,10 +467,18 @@ router.post("/email-templates/:kind/preview", (req, res) => {
   const sample = {
     name: "Nguyễn Văn A",
     appName: services.siteSettings.get().appName,
-    link: "https://example.com/confirm?token=preview",
-    expiry: "30 phút",
+    link:
+      req.params.kind === "login_approval"
+        ? "https://example.com/login-approvals/0123456789abcdef01234567"
+        : req.params.kind === "login_alert"
+          ? "https://example.com/profile?tab=security#login-security"
+          : "https://example.com/confirm?token=preview",
+    expiry: req.params.kind === "login_approval" ? "10 phút" : "30 phút",
     time: new Date().toISOString(),
-    message: "Ví dụ lỗi hệ thống"
+    message: "Ví dụ lỗi hệ thống",
+    ip: "192.0.2.10",
+    userAgent: "Chrome · Android (thiết bị ví dụ)",
+    code: "123456"
   };
   return res.apiSuccess(services.emailTemplates.render(req.params.kind, sample, req.body));
 });

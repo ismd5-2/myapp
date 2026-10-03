@@ -28,3 +28,31 @@ test("system log redacts sensitive values and bounds recent entries", () => {
   assert.doesNotMatch(row.detail, /abc123|test/);
   assert.ok(logger.recent(999).length <= 200);
 });
+
+test("login templates require body code, escape metadata and use saved templates", () => {
+  const config = require("../../services/config");
+  const originalGet = config.get;
+  const stored = {
+    email_template_login_alert: { subject: "New login {{name}}", body: "{{ip}} | {{userAgent}} | {{time}} | {{link}}" },
+    email_template_login_approval: { subject: "Approve {{appName}}", body: "Custom code {{code}} · {{expiry}}" }
+  };
+  config.get = (key, fallback) => stored[key] ?? fallback;
+  try {
+    const rendered = templates.render("login_alert", {
+      name: "Quang",
+      ip: "192.0.2.10",
+      userAgent: "<img onerror=attack>",
+      time: "21:00",
+      link: "https://example.invalid/security"
+    });
+    assert.equal(rendered.subject, "New login Quang");
+    assert.match(rendered.text, /192.0.2.10/);
+    assert.doesNotMatch(rendered.html, /<img/);
+    assert.match(templates.render("login_approval", { code: "654321", expiry: "10 phút" }).text, /Custom code 654321/);
+    assert.throws(() => templates.validate("login_approval", { subject: "Approval", body: "Missing code" }));
+    assert.throws(() => templates.validate("login_approval", { subject: "Code {{code}}", body: "{{code}}" }));
+    assert.throws(() => templates.validate("login_alert", { subject: "Alert", body: "{{code}}" }));
+  } finally {
+    config.get = originalGet;
+  }
+});

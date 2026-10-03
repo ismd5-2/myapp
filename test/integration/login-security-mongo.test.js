@@ -13,6 +13,7 @@ const security = require("../../services/loginSecurity");
 const email = require("../../services/email");
 const totp = require("../../services/totp");
 const secretCrypto = require("../../services/secretCrypto");
+const config = require("../../services/config");
 
 const uri = process.env.MONGO_URI || "";
 const isolated = /^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/.test(uri);
@@ -238,6 +239,28 @@ test(
       const warning = await Notification.findOne({ user: user._id, title: "Đăng nhập mới vào tài khoản" });
       assert.ok(warning);
       assert.equal(warning.data.url, "/profile?tab=security#login-security");
+      await config.set(
+        "email_template_login_approval",
+        {
+          subject: "Custom approval {{appName}}",
+          body: "Mã phê duyệt đăng nhập: {{code}} · {{ip}} · {{userAgent}} · {{expiry}}"
+        },
+        "object"
+      );
+      await security.begin(fresh, req);
+      assert.match(sent.at(-1).subject, /Custom approval/);
+      assert.match(sent.at(-1).text, /127.0.0.1 · test agent · 10 phút/);
+      assert.equal(sent.at(-1).sensitive, true);
+      assert.ok(sent.at(-1).html);
+      await config.set(
+        "email_template_login_alert",
+        { subject: "Custom login {{name}}", body: "{{ip}} · {{userAgent}} · {{link}}" },
+        "object"
+      );
+      await security.loginAlert(fresh, req);
+      assert.match(sent.at(-1).subject, /Custom login Security user/);
+      assert.match(sent.at(-1).text, /127.0.0.1 · test agent/);
+      assert.equal(sent.at(-1).sensitive, false);
       // Exactly five successful login records survive session TTL cleanup.
       fresh.settings.loginAlerts = false;
       for (let i = 0; i < 7; i++) await auth.createSession(fresh, { ip: "127.0.0.1", get: () => "Device " + i });
