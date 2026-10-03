@@ -16,6 +16,18 @@ const noStore = (req, res, next) => {
   res.set("Cache-Control", "no-store");
   next();
 };
+function auditAddon(item) {
+  if (!item) return null;
+  return {
+    version: item.manifest?.version,
+    permissions: item.manifest?.permissions,
+    enabled: item.enabled,
+    access: item.access,
+    homepage: item.homepage,
+    settings: item.settings,
+    presentation: item.presentation
+  };
+}
 const administration = express.Router();
 administration.use(noStore);
 administration.use(auth, admin, rateLimit({ windowMs: 60000, max: 40, scope: "addon-admin" }));
@@ -59,7 +71,7 @@ administration.post("/examples/:id/install", async (req, res) => {
   const archiveBuffer = await example(req.params.id);
   const archive = archiveBuffer.toString("base64");
   const info = await manager.inspect(archive);
-  const current = await Addon.findById(req.params.id).select("manifest.version").lean();
+  const current = await Addon.findById(req.params.id).lean();
   if (current && !semver.gt(info.manifest.version, current.manifest.version))
     throw new AppError(409, "addons.newer_required");
   const doc = await manager.install({ archive, digest: info.digest, trusted: true }, req.user._id);
@@ -67,6 +79,8 @@ administration.post("/examples/:id/install", async (req, res) => {
     action: "addon.install",
     resource: "addon",
     target: doc._id,
+    before: auditAddon(current),
+    after: auditAddon(doc),
     metadata: {
       source: "library",
       version: doc.manifest.version,
@@ -93,11 +107,15 @@ administration.get("/backups/:name", async (req, res) => {
 });
 administration.post("/inspect", async (req, res) => res.apiSuccess(await manager.inspect(req.body.archive)));
 administration.post("/install", async (req, res) => {
+  const inspected = await manager.inspect(req.body.archive);
+  const current = await Addon.findById(inspected.manifest.id).lean();
   const doc = await manager.install(req.body, req.user._id);
   await audit.record(req, {
     action: "addon.install",
     resource: "addon",
     target: doc._id,
+    before: auditAddon(current),
+    after: auditAddon(doc),
     metadata: { version: doc.manifest.version, digest: doc.digest, permissions: doc.manifest.permissions }
   });
   return res.apiSuccess(doc);
@@ -113,11 +131,15 @@ for (const operation of ["enabled", "settings", "presentation", "homepage", "acc
       rollback: () => manager.rollback(req.params.id),
       uninstall: () => manager.uninstall(req.params.id, req.body)
     };
+    const before = auditAddon(await Addon.findById(req.params.id).lean());
     const result = await handlers[operation]();
+    const after = auditAddon(await Addon.findById(req.params.id).lean());
     await audit.record(req, {
       action: `addon.${operation}`,
       resource: "addon",
       target: req.params.id,
+      before,
+      after,
       metadata: {
         access: result.access,
         enabled: result.enabled,

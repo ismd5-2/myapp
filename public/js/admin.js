@@ -142,7 +142,6 @@
     const message = root.querySelector("[data-admin-message]");
     let tab = "analytics",
       userPage = 1,
-      auditCursor = null,
       editingKey = null;
     let analyticsOnlineHandler = null,
       analyticsChart = null;
@@ -151,7 +150,8 @@
       logSession = 0,
       adminPresenceHandler = null,
       disposed = false;
-    let healthCleanup = null;
+    let healthCleanup = null,
+      auditCleanup = null;
 
     function stopSystemLogsLive() {
       logSession += 1;
@@ -169,6 +169,8 @@
       if (disposed) return;
       disposed = true;
       stopSystemLogsLive();
+      auditCleanup?.();
+      auditCleanup = null;
       healthCleanup?.();
       healthCleanup = null;
       if (analyticsOnlineHandler) {
@@ -326,6 +328,8 @@
 
     async function analyticsDashboard(days = 7) {
       stopSystemLogsLive();
+      auditCleanup?.();
+      auditCleanup = null;
       healthCleanup?.();
       healthCleanup = null;
       if (analyticsOnlineHandler) {
@@ -3092,32 +3096,8 @@
       empty(body);
       panel.append(node("p", words.maintenance, "text-muted mt-3"));
     }
-    async function audit(cursor = null) {
-      if (!cursor) {
-        panel.replaceChildren();
-        heading(vi ? "Nhật ký quản trị" : "Audit log");
-      }
-      const result = await request(
-        "/api/admin/audit?limit=25" + (cursor ? "&cursor=" + encodeURIComponent(cursor) : "")
-      );
-      let body = panel.querySelector("tbody");
-      if (!body) body = table([words.time, words.actor, words.actions, words.target]);
-      for (const item of result.items) {
-        const row = document.createElement("tr");
-        cell(row, formatted(item.createdAt));
-        cell(row, item.actor?.email || item.actor?.name || "");
-        cell(row, item.action);
-        cell(row, item.target);
-        body.append(row);
-      }
-      empty(body);
-      panel.querySelector("[data-admin-more]")?.remove();
-      auditCursor = result.nextCursor;
-      if (auditCursor) {
-        const more = button(words.more, () => audit(auditCursor).catch(error => note(error.message, true)));
-        more.dataset.adminMore = "1";
-        panel.append(more);
-      }
+    function audit() {
+      auditCleanup = window.renderAuditLog(panel, vi);
     }
 
     async function emails(cursor = null) {
@@ -3553,6 +3533,8 @@
     };
     async function show(next) {
       stopSystemLogsLive();
+      auditCleanup?.();
+      auditCleanup = null;
       healthCleanup?.();
       healthCleanup = null;
       if (analyticsOnlineHandler) {
