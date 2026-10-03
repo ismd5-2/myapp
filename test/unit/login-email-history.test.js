@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const email = require("../../services/email");
+const templates = require("../../services/emailTemplates");
 const config = require("../../services/config");
 const nodemailer = require("nodemailer");
 const EmailLog = require("../../models/EmailLog");
@@ -22,19 +23,26 @@ test("approval email delivers its code but never stores it in email history", as
     records.push(data);
   };
   try {
-    await email.send({
-      to: "user@example.invalid",
-      subject: "Login approval",
-      text: "Code: 123456",
-      html: "<p>123456</p>",
-      sensitive: true
+    await templates.send("login_approval", "user@example.invalid", {
+      name: "<script>Account</script>",
+      code: "123456",
+      expiry: "10 phút",
+      ip: "192.0.2.10",
+      userAgent: "Chrome Android",
+      time: "21:00",
+      link: "https://example.invalid/login-approvals/0123456789abcdef01234567"
     });
-    assert.equal(messages[0].text, "Code: 123456");
-    assert.equal(messages[0].html, "<p>123456</p>");
+    assert.match(messages[0].text, /Mã phê duyệt đăng nhập: 123456/);
+    assert.match(messages[0].html, /123456/);
+    assert.doesNotMatch(messages[0].html, /<script>/);
     assert.ok(!JSON.stringify(records).includes("123456"));
     assert.equal(records[0].status, "sent");
     await email.send({ to: "user@example.invalid", subject: "Normal mail", text: "Hello" });
     assert.equal(records[1].text, "Hello", "ordinary email logs remain readable");
+    settings.email_template_smtp_test = { subject: "SMTP {{appName}}", body: "Test at {{time}}" };
+    await email.sendTest("admin@example.invalid");
+    assert.match(messages[2].text, /^Test at /);
+    assert.match(messages[2].subject, /^SMTP /);
   } finally {
     config.get = originalGet;
     nodemailer.createTransport = originalTransport;

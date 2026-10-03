@@ -5,6 +5,7 @@ const AuthSession = require("../models/AuthSession");
 const LoginApproval = require("../models/LoginApproval");
 const AppError = require("./appError");
 const email = require("./email");
+const emailTemplates = require("./emailTemplates");
 const logger = require("./logger");
 const userService = require("./user");
 const sessionPolicy = require("./sessionPolicy");
@@ -63,18 +64,14 @@ async function begin(user, req) {
     ...info,
     expiresAt
   });
-  const details = info.userAgent + "\nIP: " + info.ip;
   try {
-    await email.send({
-      to: fresh.email,
-      subject: "Phê duyệt đăng nhập",
-      sensitive: true,
-      text:
-        "Mã phê duyệt đăng nhập: " +
-        code +
-        "\nHết hạn sau 10 phút.\n" +
-        details +
-        "\nNếu không phải bạn, không chia sẻ mã. Mở Bảo mật trên phiên hiện tại để từ chối."
+    await emailTemplates.send("login_approval", fresh.email, {
+      name: fresh.name || fresh.username || "",
+      code,
+      expiry: "10 phút",
+      ...info,
+      time: new Date().toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }),
+      link: siteLink("/login-approvals/" + item._id)
     });
   } catch (error) {
     await LoginApproval.deleteOne({ _id: item._id });
@@ -277,6 +274,10 @@ async function revokeDeviceSession(userId, id) {
   if (!session) throw new AppError(404, "login_security.session_not_found");
   require("./realtime").invalidateSession(String(userId), String(id));
 }
+function siteLink(path) {
+  const base = String(process.env.APP_URL || globalThis.configs?.site_url || "").replace(/\/$/, "");
+  return base + path;
+}
 async function loginAlert(user, req) {
   if (user.settings?.loginAlerts === false) return;
   const info = metadata(req);
@@ -288,7 +289,13 @@ async function loginAlert(user, req) {
     new Date().toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) +
     "\nNếu không phải bạn, hãy đổi mật khẩu tại Bảo mật.";
   await notify(user._id, "Đăng nhập mới vào tài khoản", message);
-  if (smtpReady()) await email.send({ to: user.email, subject: "Cảnh báo đăng nhập mới", text: message });
+  if (smtpReady())
+    await emailTemplates.send("login_alert", user.email, {
+      name: user.name || user.username || "",
+      ...info,
+      time: new Date().toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }),
+      link: siteLink("/profile?tab=security#login-security")
+    });
 }
 module.exports = {
   begin,

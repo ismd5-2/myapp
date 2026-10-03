@@ -1092,7 +1092,41 @@ test(
 
       const emailList = await fetch(base + "/api/admin/email-templates", { headers: authorized });
       assert.equal(emailList.status, 200);
-      assert.ok((await emailList.json()).data.reset.body.includes("{{link}}"));
+      const templateList = (await emailList.json()).data;
+      assert.ok(templateList.reset.body.includes("{{link}}"));
+      assert.ok(templateList.login_alert.body.includes("{{ip}}"));
+      assert.ok(templateList.login_approval.body.includes("{{code}}"));
+      assert.ok(templateList.smtp_test.body);
+      for (const kind of ["login_alert", "login_approval", "smtp_test"]) {
+        const draft = {
+          subject: "Custom " + kind + " {{appName}}",
+          body: kind === "login_approval" ? "Code {{code}} · {{ip}} · {{userAgent}}" : "Time {{time}} · {{ip}}"
+        };
+        const updated = await fetch(base + "/api/admin/email-templates/" + kind, {
+          method: "PUT",
+          headers: authorized,
+          body: JSON.stringify(draft)
+        });
+        assert.equal(updated.status, 200);
+        const preview = await fetch(base + "/api/admin/email-templates/" + kind + "/preview", {
+          method: "POST",
+          headers: authorized,
+          body: JSON.stringify(draft)
+        });
+        assert.equal(preview.status, 200);
+        const rendered = (await preview.json()).data;
+        assert.match(rendered.subject, /Custom/);
+        if (kind === "login_approval") {
+          assert.match(rendered.text, /123456/);
+          assert.match(rendered.html, /Chrome/);
+        }
+      }
+      const noCode = await fetch(base + "/api/admin/email-templates/login_approval", {
+        method: "PUT",
+        headers: authorized,
+        body: JSON.stringify({ subject: "Approval", body: "Missing code" })
+      });
+      assert.equal(noCode.status, 400);
       const emailUpdated = await fetch(base + "/api/admin/email-templates/reset", {
         method: "PUT",
         headers: authorized,

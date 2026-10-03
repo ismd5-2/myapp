@@ -1,5 +1,5 @@
 /**
- * Mẫu email (chào mừng, xác minh, đặt lại mật khẩu, cảnh báo hệ thống) và hàm render.
+ * Mẫu email hệ thống, cấu hình trong Dashboard và dùng chung khi gửi thực tế.
  */
 const config = require("./config");
 const email = require("./email");
@@ -18,12 +18,24 @@ const DEFAULTS = {
     subject: "Đặt lại mật khẩu {{appName}}",
     body: "Bạn vừa yêu cầu đặt lại mật khẩu. Mở liên kết: {{link}}\nLiên kết có hiệu lực trong {{expiry}}. Nếu không phải bạn, hãy bỏ qua email này."
   },
+  login_alert: {
+    subject: "Cảnh báo đăng nhập mới vào {{appName}}",
+    body: "Xin chào {{name}},\nTài khoản của bạn vừa đăng nhập vào {{appName}}.\nThiết bị / Trình duyệt: {{userAgent}}\nIP: {{ip}}\nThời gian: {{time}}\nNếu không phải bạn, hãy đổi mật khẩu và đăng xuất phiên lạ tại: {{link}}"
+  },
+  login_approval: {
+    subject: "Phê duyệt đăng nhập {{appName}}",
+    body: "Xin chào {{name}},\nMã phê duyệt đăng nhập: {{code}}\nMã có hiệu lực trong {{expiry}}.\nThiết bị / Trình duyệt: {{userAgent}}\nIP: {{ip}}\nThời gian: {{time}}\nNếu không phải bạn, không chia sẻ mã. Mở liên kết trên phiên hiện tại để xem chi tiết và từ chối: {{link}}"
+  },
+  smtp_test: {
+    subject: "Kiểm tra SMTP {{appName}}",
+    body: "Email kiểm tra được gửi thành công từ {{appName}} lúc {{time}}.\nCấu hình SMTP đang hoạt động."
+  },
   critical: {
     subject: "[{{appName}}] Sự cố hệ thống",
     body: "Hệ thống ghi nhận lỗi nghiêm trọng lúc {{time}}:\n{{message}}"
   }
 };
-const ALLOWED = new Set(["name", "appName", "link", "expiry", "time", "message"]);
+const ALLOWED = new Set(["name", "appName", "link", "expiry", "time", "message", "ip", "userAgent", "code"]);
 const keyFor = kind => "email_template_" + kind;
 function validate(kind, source) {
   if (!Object.hasOwn(DEFAULTS, kind) || !source || typeof source !== "object" || Array.isArray(source))
@@ -36,6 +48,10 @@ function validate(kind, source) {
     if (!ALLOWED.has(field[1])) throw new AppError(400, "errors.validation");
   }
   if (["verification", "reset"].includes(kind) && !body.includes("{{link}}"))
+    throw new AppError(400, "errors.validation");
+  if ((subject + body).includes("{{code}}") && kind !== "login_approval") throw new AppError(400, "errors.validation");
+  // The approval code belongs in the message body; subjects are retained in email history.
+  if (kind === "login_approval" && (!body.includes("{{code}}") || subject.includes("{{code}}")))
     throw new AppError(400, "errors.validation");
   return { subject, body };
 }
@@ -93,6 +109,6 @@ function render(kind, variables = {}, override = null) {
   return { subject, text, html };
 }
 async function send(kind, to, variables) {
-  return email.send({ to, ...render(kind, variables) });
+  return email.send({ to, ...render(kind, variables), sensitive: kind === "login_approval" });
 }
 module.exports = { DEFAULTS, get, update, render, send, validate };

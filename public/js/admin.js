@@ -2672,8 +2672,8 @@
         node(
           "div",
           label(
-            "Biến: {{name}}, {{appName}}, {{link}}, {{expiry}}, {{time}}, {{message}}.",
-            "Variables: {{name}}, {{appName}}, {{link}}, {{expiry}}, {{time}}, {{message}}."
+            "Biến: {{name}}, {{appName}}, {{link}}, {{expiry}}, {{time}}, {{message}}, {{ip}}, {{userAgent}}. {{code}} chỉ dùng trong nội dung mẫu mã phê duyệt đăng nhập và bắt buộc giữ lại.",
+            "Variables: {{name}}, {{appName}}, {{link}}, {{expiry}}, {{time}}, {{message}}, {{ip}}, {{userAgent}}. {{code}} is required and allowed only in the login approval body."
           ),
           "alert alert-light-primary mb-5"
         )
@@ -2682,6 +2682,9 @@
         ["welcome", label("Chào mừng tài khoản", "Account welcome")],
         ["verification", label("Xác minh email", "Email verification")],
         ["reset", label("Quên mật khẩu", "Password recovery")],
+        ["login_alert", label("Cảnh báo đăng nhập mới", "New login alert")],
+        ["login_approval", label("Mã phê duyệt đăng nhập", "Login approval code")],
+        ["smtp_test", label("Kiểm tra SMTP", "SMTP test")],
         ["critical", label("Sự cố nghiêm trọng", "Critical system error")]
       ]) {
         const template = emailTemplates[kind] || {};
