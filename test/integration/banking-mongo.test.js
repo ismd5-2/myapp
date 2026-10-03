@@ -136,10 +136,18 @@ test(
       await models.Account.updateOne({ _id: legacy._id }, { $set: { status: "connected" } });
       await service.migrate();
       assert.equal((await models.Account.findById(legacy._id)).status, "connected");
-      await assert.rejects(
-        service.create(owner, { bank: "mb", name: "MB", username: "ci", accountNumber: "123456", interval: 60 }),
-        { code: "unsupported" }
-      );
+      const mbAccount = await service.create(owner, {
+        bank: "mb",
+        name: "MB",
+        username: "ci",
+        accountNumber: "123456",
+        interval: 60
+      });
+      assert.equal(mbAccount.bank, "mb");
+      const mbTransfers = await models.Transfer.countDocuments({ account: mbAccount.id });
+      await assert.rejects(service.prepare(owner, mbAccount.id, {}), { code: "unsupported" });
+      assert.equal(await models.Transfer.countDocuments({ account: mbAccount.id }), mbTransfers);
+      await service.remove(owner, mbAccount.id);
       for (const bank of ["vcb"]) {
         await service.configure(bank, { enabled: true });
         await assert.rejects(service.configure(bank, { url: "https://old.invalid", enabled: true }), {

@@ -1,0 +1,82 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const ejs = require("ejs");
+const path = require("node:path");
+const v = require("../../examples/addons/personal-profile/services/validation");
+test("profile validates bounded plain-text content, contact links and image signatures", () => {
+  const input = v.defaults({ _id: "a".repeat(24), name: "Test Person" });
+  input.information.push({ label: "City", value: "Hanoi", visible: false });
+  input.sections.push({ heading: "About", body: "<script>alert(1)</script>", visible: true });
+  assert.equal(v.content(input).sections[0].body, "<script>alert(1)</script>");
+  assert.equal(v.content(input).information[0].visible, false);
+  assert.equal(v.link("mailto:user@example.com"), "mailto:user@example.com");
+  assert.equal(v.link("tel:+84912345678"), "tel:+84912345678");
+  for (const url of [
+    "javascript:alert(1)",
+    "data:text/html,evil",
+    "https://user:password@example.com",
+    "http://example.com"
+  ])
+    assert.throws(() => v.link(url), v.ProfileError);
+  assert.throws(() => v.avatar("data:image/svg+xml;base64,PHN2Zz4="), v.ProfileError);
+  assert.throws(
+    () => v.avatar("data:image/png;base64," + Buffer.from("fake-image-data").toString("base64")),
+    v.ProfileError
+  );
+  const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), Buffer.alloc(12)]);
+  assert.equal(
+    v.avatar("data:image/png;base64," + png.toString("base64")),
+    "data:image/png;base64," + png.toString("base64")
+  );
+  assert.throws(() => v.content({ ...input, sections: Array(21).fill(input.sections[0]) }), v.ProfileError);
+  assert.throws(() => v.content({ ...input, skills: [{ label: "JS", level: 101 }] }), v.ProfileError);
+});
+test("YouTube input becomes a fixed embed with muted autoplay and correct single-video looping", () => {
+  for (const url of [
+    "https://youtu.be/dQw4w9WgXcQ",
+    "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=3",
+    "https://www.youtube.com/shorts/dQw4w9WgXcQ",
+    "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"
+  ])
+    assert.equal(v.youtube(url), "dQw4w9WgXcQ");
+  for (const url of [
+    "https://youtube.com.evil.example/watch?v=dQw4w9WgXcQ",
+    "https://www.youtube.com:444/embed/dQw4w9WgXcQ",
+    "<iframe src='evil'></iframe>",
+    "javascript:alert(1)",
+    "https://youtu.be/invalid"
+  ])
+    assert.throws(() => v.youtube(url), v.ProfileError);
+  const url = new URL(v.embed({ url: "https://youtu.be/dQw4w9WgXcQ", autoplay: true, loop: true }));
+  assert.equal(url.origin, "https://www.youtube-nocookie.com");
+  assert.equal(url.searchParams.get("autoplay"), "1");
+  assert.equal(url.searchParams.get("mute"), "1");
+  assert.equal(url.searchParams.get("playlist"), "dQw4w9WgXcQ");
+  const manual = new URL(v.embed({ url: "https://youtu.be/dQw4w9WgXcQ", autoplay: false, loop: false }));
+  assert.equal(manual.searchParams.get("autoplay"), "0");
+  assert.equal(manual.searchParams.has("playlist"), false);
+});
+test("public profile escapes user content, hides disabled rows and renders video parameters", async () => {
+  const profile = v.defaults({ name: "<script>bad()</script>" });
+  profile.links = [{ label: "<img onerror=bad()>", url: "https://example.com", visible: true }];
+  profile.information = [{ label: "PRIVATE LABEL", value: "HIDDEN VALUE", visible: false }];
+  profile.sections = [{ heading: "About", body: "<img src=x onerror=bad()>", visible: true }];
+  profile.videos = [{ title: "Video", url: "https://youtu.be/dQw4w9WgXcQ", autoplay: true, loop: true, visible: true }];
+  const html = await ejs.renderFile(
+    path.resolve(__dirname, "../../examples/addons/personal-profile/views/public.ejs"),
+    {
+      profile,
+      lang: "vi",
+      preview: true,
+      user: null,
+      embed: v.embed,
+      systemData: { dynamicConfig: { site_theme: "light" } }
+    }
+  );
+  assert.ok(!html.includes("<script>bad()"));
+  assert.ok(!html.includes("HIDDEN VALUE"));
+  assert.ok(html.includes("&lt;img src=x onerror=bad()&gt;"));
+  assert.ok(html.includes("youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=1&amp;mute=1"));
+  assert.ok(html.includes("noindex,nofollow"));
+});

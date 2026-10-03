@@ -1,3 +1,10 @@
+## 2026-10-03 — Profile cá nhân (core 1.12.4)
+
+- Thêm tiện ích Profile cá nhân với avatar riêng, tên/nghề nghiệp, giới thiệu, thông tin tùy chỉnh, liên kết, các khối kinh nghiệm/dự án, kỹ năng và video YouTube.
+- Form thêm/sửa/xóa, ẩn và sắp xếp từng mục; ảnh được thu nhỏ trước khi lưu. Link YouTube tự chuyển thành iframe, có tự phát tắt tiếng và phát lặp lại.
+- Mỗi tài khoản có bản nháp và trang công khai riêng; xem trước riêng tư, chỉ xuất bản mới thay đổi nội dung công khai. Kiểm tra phiên bản để tránh ghi đè từ cửa sổ cũ.
+- Quản trị viên có thể đặt Profile đã xuất bản làm trang chủ như Menu & Đặt món. Tắt/gỡ tiện ích trả về trang mặc định; ngừng công khai Profile đang làm trang chủ cũng bỏ lựa chọn đó.
+
 ## 2026-10-03 — Banking API trực tiếp (core 1.12.3)
 
 - Banking 1.1.0 gọi trực tiếp Techcombank và Vietcombank theo app cũ, bỏ cấu hình URL/khóa connector. MB giữ dữ liệu cũ và dừng tác vụ nền.

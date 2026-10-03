@@ -5,6 +5,7 @@ const { ZipFile } = require("yazl");
 
 const PUBLIC_EXAMPLES = new Set([
   "personal-notes",
+  "personal-profile",
   "url-shortener",
   "file-manager",
   "food-order",
