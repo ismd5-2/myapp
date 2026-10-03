@@ -24,6 +24,7 @@ const analytics = require("./analytics");
 const cleanup = require("./cleanup");
 const emailTemplates = require("./emailTemplates");
 const systemAlerts = require("./systemAlerts");
+const systemHealth = require("./systemHealth");
 const addons = require("./addons/native");
 
 module.exports = {
@@ -51,5 +52,6 @@ module.exports = {
   cleanup,
   emailTemplates,
   systemAlerts,
+  systemHealth,
   addons
 };

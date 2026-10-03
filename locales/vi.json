@@ -186,6 +186,7 @@
     "name": "Tên",
     "request_failed": "Yêu cầu thất bại",
     "audit": "Nhật ký quản trị",
+    "health": "Sức khỏe hệ thống",
     "logs": "Nhật ký hệ thống",
     "action": "Hành động",
     "resource": "Tài nguyên",

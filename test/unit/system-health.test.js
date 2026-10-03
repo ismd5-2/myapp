@@ -1,0 +1,62 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const health = require("../../services/systemHealth");
+const email = require("../../services/email");
+
+test("disk health uses available space and explicit warning/critical boundaries", () => {
+  assert.equal(health.diskStatus(100, 15), "up");
+  assert.equal(health.diskStatus(100, 14), "warning");
+  assert.equal(health.diskStatus(100, 5), "warning");
+  assert.equal(health.diskStatus(100, 4), "down");
+  assert.equal(health.diskStatus(0, 0), "unknown");
+  assert.equal(health.diskStatus(100, -1), "unknown");
+});
+test("SMTP checks are explicit, shared, redact credentials and reset after settings change", async t => {
+  const settings = {
+    host: "smtp.example.invalid",
+    port: 587,
+    from: "test@example.invalid",
+    username: "private-user",
+    password: "private-password",
+    secure: false
+  };
+  t.mock.method(email, "smtpSettings", () => ({ ...settings }));
+  let verifyCount = 0,
+    resolve;
+  t.mock.method(email, "verify", () => {
+    verifyCount++;
+    return new Promise(done => {
+      resolve = done;
+    });
+  });
+  try {
+    let data = await health.snapshot({ force: true });
+    assert.equal(data.smtp.status, "unchecked");
+    assert.equal(verifyCount, 0);
+    const first = health.checkSmtp(),
+      second = health.checkSmtp();
+    resolve(true);
+    const results = await Promise.all([first, second]);
+    assert.equal(verifyCount, 1);
+    for (const result of results) {
+      assert.equal(result.smtp.status, "up");
+      assert.doesNotMatch(JSON.stringify(result), /private-user|private-password|smtp.example.invalid|fingerprint/);
+    }
+    settings.password = "changed";
+    data = await health.snapshot({ force: true });
+    assert.equal(data.smtp.status, "unchecked");
+    health.stop();
+    t.mock.method(email, "verify", async () => {
+      throw Object.assign(new Error("private-password"), { code: "EAUTH" });
+    });
+    data = await health.checkSmtp();
+    assert.equal(data.smtp.status, "down");
+    assert.equal(data.smtp.reason, "authentication_failed");
+    assert.doesNotMatch(JSON.stringify(data), /private-password/);
+  } finally {
+    health.stop();
+  }
+});
+test("health subscription refuses non-admin viewers", async () => {
+  await assert.rejects(health.subscribe({ data: { role: "user", userId: "test" } }), { statusCode: 403 });
+});

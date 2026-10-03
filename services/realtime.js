@@ -11,6 +11,7 @@ const analytics = require("./analytics");
 const userPresence = require("./userPresence");
 const tracking = require("./analyticsToggle");
 const logger = require("./logger");
+const systemHealth = require("./systemHealth");
 let io = null;
 
 function cookieValue(header, name) {
@@ -95,6 +96,23 @@ function init(server) {
         return;
       }
       const isAdmin = socket.data.role === "admin";
+      let lastHealthWatch = 0;
+      socket.on("system:health-watch", async (enabled, ack) => {
+        if (!isAdmin) return typeof ack === "function" && ack({ error: "forbidden" });
+        if (enabled !== true) {
+          systemHealth.unsubscribe(socket);
+          lastHealthWatch = 0;
+          return;
+        }
+        if (typeof ack !== "function") return;
+        if (Date.now() - lastHealthWatch < 1000) return ack({ error: "busy" });
+        lastHealthWatch = Date.now();
+        try {
+          ack(await systemHealth.subscribe(socket));
+        } catch {
+          ack({ error: "unavailable" });
+        }
+      });
       let lastApprovalWatch = 0;
       socket.on("auth:approval-watch", async (payload, ack) => {
         if (typeof ack !== "function") return;
@@ -183,6 +201,7 @@ function init(server) {
       });
 
       socket.on("disconnect", async () => {
+        systemHealth.unsubscribe(socket);
         if (socket.data.userId) {
           await userPresence.disconnect(socket);
           io?.to(adminChannel()).emit("admin:user-presence", {
@@ -291,6 +310,7 @@ function emitLocalRoles(roles, event, data) {
 }
 
 function close() {
+  systemHealth.stop();
   if (io) io.close();
   io = null;
 }

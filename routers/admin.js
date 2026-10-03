@@ -482,6 +482,28 @@ router.post("/email-templates/:kind/preview", (req, res) => {
   };
   return res.apiSuccess(services.emailTemplates.render(req.params.kind, sample, req.body));
 });
+router.get(
+  "/system/health",
+  require("../middleware/rateLimit")({ windowMs: 60000, max: 30, scope: "admin-health" }),
+  async (req, res) =>
+    res.apiSuccess(
+      req.query.refresh === "1" ? await services.systemHealth.refresh() : await services.systemHealth.snapshot()
+    )
+);
+router.post(
+  "/system/health/smtp",
+  require("../middleware/rateLimit")({ windowMs: 60000, max: 3, scope: "admin-health-smtp" }),
+  async (req, res) => {
+    const data = await services.systemHealth.checkSmtp();
+    await services.audit.record(req, {
+      action: "system.health.smtp_check",
+      resource: "system",
+      target: "smtp",
+      metadata: { status: data.smtp.status }
+    });
+    return res.apiSuccess(data);
+  }
+);
 router.get("/system/logs", async (req, res) => {
   const limit = validation.integer(req.query.limit, { min: 1, max: 100, fallback: 50 });
   const after = req.query.after ? validation.objectId(req.query.after) : null;
