@@ -1,0 +1,54 @@
+<div class="card mb-5" data-login-approval data-approval-id="<%=approval._id%>">
+  <div class="card-header"><h3 class="card-title fw-bold"><%=t("login_security.pending")%></h3></div>
+  <div class="card-body">
+    <p class="text-gray-800"><%=t("login_security.request_message")%></p>
+    <dl class="row gy-3">
+      <dt class="col-sm-3"><%=t("login_security.device")%></dt><dd class="col-sm-9 text-break"><%=approval.userAgent || "—"%></dd>
+      <dt class="col-sm-3">IP</dt><dd class="col-sm-9"><%=approval.ip || "—"%></dd>
+      <dt class="col-sm-3"><%=t("login_security.time")%></dt><dd class="col-sm-9"><%=new Date(approval.createdAt).toLocaleString(lang || "vi")%></dd>
+      <dt class="col-sm-3"><%=t("login_security.expires")%></dt><dd class="col-sm-9"><%=new Date(approval.expiresAt).toLocaleString(lang || "vi")%></dd>
+      <dt class="col-sm-3"><%=t("login_security.state")%></dt><dd class="col-sm-9" data-approval-state><%=t("login_security." + (approval.state === "pending" ? "pending_state" : approval.state))%></dd>
+    </dl>
+    <div class="d-flex flex-wrap gap-3">
+      <% if (approval.state === "pending") { %>
+      <button type="button" class="btn btn-sm btn-success" data-approval-decision="true"><%=t("login_security.approve")%></button>
+      <button type="button" class="btn btn-sm btn-light-danger" data-approval-decision="false"><%=t("login_security.reject")%></button>
+      <% } %>
+      <a class="btn btn-sm btn-light" href="/profile?tab=security#login-security"><%=t("login_security.back")%></a>
+    </div>
+  </div>
+</div>
+<script>
+(() => {
+  const root = document.querySelector("[data-login-approval]");
+  if (!root || root.dataset.bound) return;
+  root.dataset.bound = "1";
+  const labels = <%-JSON.stringify({ confirm:t("login_security.confirm_decision"), decided:t("login_security.decided"), approved:t("login_security.approved"), rejected:t("login_security.rejected"), expired:t("login_security.expired") })%>;
+  const buttons = [...root.querySelectorAll("[data-approval-decision]")];
+  let busy = false;
+  let expiry;
+  function expire() {
+    if (!buttons.length || buttons.every(button => button.hidden)) return;
+    buttons.forEach(button => button.hidden = true);
+    root.querySelector("[data-approval-state]").textContent = labels.expired;
+  }
+  if (buttons.length) expiry = setTimeout(expire, Math.max(0, <%=new Date(approval.expiresAt).getTime()%> - Date.now()));
+  buttons.forEach(button => button.addEventListener("click", async () => {
+    if (busy) return;
+    busy = true;
+    try {
+      if (!(await App.confirm(labels.confirm))) return;
+      buttons.forEach(item => item.disabled = true);
+      const response = await App.request("/api/auth/login-approvals/" + root.dataset.approvalId + "/decision", {
+        method:"POST", body:{ approve:button.dataset.approvalDecision === "true" }
+      });
+      clearTimeout(expiry);
+      buttons.forEach(item => item.hidden = true);
+      root.querySelector("[data-approval-state]").textContent = labels[response.data.state];
+      App.toast(labels.decided);
+      window.dispatchEvent(new Event("notifications:refresh"));
+    } catch (error) { App.toast(error.message, true); }
+    finally { busy = false; buttons.forEach(item => item.disabled = false); }
+  }));
+})();
+</script>

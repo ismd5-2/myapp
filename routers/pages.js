@@ -21,6 +21,7 @@ const express = require("express");
 const middleware = require("../middleware");
 const maintenancePolicy = require("../services/maintenancePolicy");
 const i18n = require("../services/i18n");
+const loginSecurity = require("../services/loginSecurity");
 const { page } = require("../services/view");
 
 const router = express.Router();
@@ -164,6 +165,14 @@ router.get(
   page("profile", req => title(req, "pages.profile_title"), {
     // Tab ban đầu được render sẵn ở server; việc đổi tab sau đó dùng AJAX.
     initialAccountTab: req => (req.query.tab === "security" ? "security" : "profile")
+  })
+);
+
+router.get(
+  "/login-approvals/:id",
+  middleware.pageAuth,
+  page("account/login-approval", req => title(req, "login_security.pending"), {
+    approval: req => loginSecurity.approvalDetails(req.user._id, req.params.id)
   })
 );
 

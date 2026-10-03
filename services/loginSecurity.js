@@ -30,13 +30,13 @@ function smtpReady() {
   const settings = email.smtpSettings();
   return Boolean(settings.host && settings.from);
 }
-async function notify(userId, title, message) {
+async function notify(userId, title, message, data = {}) {
   await require("./notification").create({
     userId,
     type: "warning",
     title,
     message,
-    data: { url: "/profile?tab=security#login-security" }
+    data: { url: "/profile?tab=security#login-security", ...data }
   });
 }
 async function begin(user, req) {
@@ -80,9 +80,12 @@ async function begin(user, req) {
     await LoginApproval.deleteOne({ _id: item._id });
     throw error;
   }
-  await notify(user._id, "Yêu cầu phê duyệt đăng nhập", details).catch(error =>
-    logger.warn("auth.approval_notification_failed", { error })
-  );
+  await notify(user._id, "Yêu cầu phê duyệt đăng nhập", "Bạn có một yêu cầu đăng nhập cần được phê duyệt", {
+    approvalId: String(item._id),
+    approvalState: "pending",
+    expiresAt: item.expiresAt,
+    url: "/login-approvals/" + item._id
+  }).catch(error => logger.warn("auth.approval_notification_failed", { error }));
   return { requiresLoginApproval: true, challenge, expiresAt };
 }
 async function finish(challenge, code, req) {
@@ -140,7 +143,23 @@ async function decide(userId, id, approve) {
     { new: true }
   );
   if (!item) throw new AppError(409, "login_security.invalid");
+  await require("../models/Notification")
+    .updateMany({ user: userId, "data.approvalId": String(item._id) }, { $set: { readAt: new Date() } })
+    .catch(error => logger.warn("auth.approval_notification_update_failed", { error }));
+  const realtime = require("./realtime");
+  await realtime
+    .emit(realtime.userChannel(userId), "notifications:refresh", {})
+    .catch(error => logger.warn("auth.approval_refresh_failed", { error }));
   return { state: item.state };
+}
+async function approvalDetails(userId, id) {
+  require("./validation").objectId(id);
+  const item = await LoginApproval.findOne({ _id: id, user: userId })
+    .select("_id ip userAgent state createdAt expiresAt")
+    .lean();
+  if (!item) throw new AppError(404, "notifications.not_found");
+  if (item.expiresAt <= new Date() && item.state === "pending") item.state = "expired";
+  return item;
 }
 async function settings(userId, input) {
   if (
@@ -271,4 +290,14 @@ async function loginAlert(user, req) {
   await notify(user._id, "Đăng nhập mới vào tài khoản", message);
   if (smtpReady()) await email.send({ to: user.email, subject: "Cảnh báo đăng nhập mới", text: message });
 }
-module.exports = { begin, finish, decide, settings, overview, loginAlert, metadata, revokeDeviceSession };
+module.exports = {
+  begin,
+  finish,
+  decide,
+  settings,
+  overview,
+  loginAlert,
+  metadata,
+  revokeDeviceSession,
+  approvalDetails
+};

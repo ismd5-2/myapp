@@ -566,6 +566,16 @@
     "sign_out": "Sign out session",
     "sign_out_confirm": "Sign out this session?",
     "signed_out": "Selected session signed out.",
-    "session_not_found": "Session not found, expired, revoked or not owned by you."
+    "session_not_found": "Session not found, expired, revoked or not owned by you.",
+    "password_confirm": "Enter your current password to save security settings",
+    "request_message": "You have a login request awaiting approval",
+    "details": "Details",
+    "actions": "Actions",
+    "approved": "Accepted",
+    "rejected": "Rejected",
+    "consumed": "Signed in",
+    "expired": "Expired",
+    "pending_state": "Awaiting approval",
+    "back": "Back to Security"
   }
 }

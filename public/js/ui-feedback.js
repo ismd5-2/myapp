@@ -143,10 +143,11 @@
     confirm: async message =>
       (await dialog({ text: String(message ?? ""), icon: "warning", showCancelButton: true, focusCancel: true }))
         .isConfirmed === true,
-    prompt: async (message, initialValue = "") => {
+    prompt: async (message, initialValue = "", options = {}) => {
       const result = await dialog({
         text: String(message ?? ""),
-        input: "text",
+        input: options.password ? "password" : "text",
+        inputAttributes: options.password ? { autocomplete: "current-password", maxlength: "128" } : {},
         inputValue: String(initialValue ?? ""),
         inputAutoTrim: false,
         showCancelButton: true

@@ -7,6 +7,7 @@ const User = require("../../models/User");
 const AuthSession = require("../../models/AuthSession");
 const LoginApproval = require("../../models/LoginApproval");
 const Notification = require("../../models/Notification");
+const notifications = require("../../services/notification");
 const auth = require("../../services/auth");
 const security = require("../../services/loginSecurity");
 const email = require("../../services/email");
@@ -110,6 +111,31 @@ test(
       let pending = (await old.request("/login-security")).data.pending[0];
       assert.ok(pending);
       assert.equal(pending.codeHash, undefined);
+      const notices = await notifications.inbox(user._id, "vi");
+      const notice = notices.items.find(item => item.data.approvalId === String(pending._id));
+      assert.ok(notice);
+      assert.equal(notice.message, "Bạn có một yêu cầu đăng nhập cần được phê duyệt");
+      assert.equal(notice.data.url, "/login-approvals/" + pending._id);
+      assert.equal(notice.data.approvalState, "pending");
+      const details = await security.approvalDetails(user._id, pending._id);
+      assert.equal(details.userAgent, "Chrome Android new device");
+      assert.equal(details.challengeHash, undefined);
+      assert.equal(details.codeHash, undefined);
+      assert.equal(details.credentialHash, undefined);
+      await assert.rejects(security.approvalDetails(other._id, pending._id), /notifications.not_found/);
+      const cookie = jar =>
+        Object.entries(jar)
+          .map(([k, v]) => k + "=" + v)
+          .join("; ");
+      const detailPage = await fetch(base + "/login-approvals/" + pending._id, {
+        headers: { cookie: cookie(old.jar) }
+      });
+      assert.equal(detailPage.status, 200);
+      assert.match(await detailPage.text(), /Chrome Android new device/);
+      const foreignPage = await fetch(base + "/login-approvals/" + pending._id, {
+        headers: { cookie: cookie(outsider.jar) }
+      });
+      assert.equal(foreignPage.status, 404);
       assert.equal(
         (await outsider.request("/login-approvals/" + pending._id + "/decision", { approve: true })).status,
         409
@@ -118,6 +144,11 @@ test(
         (await old.request("/login-approvals/" + pending._id + "/decision", { approve: false })).status,
         200
       );
+      const decidedNotice = (await notifications.inbox(user._id, "vi")).items.find(
+        item => item.id.toString() === notice.id.toString()
+      );
+      assert.equal(decidedNotice.data.approvalState, "rejected");
+      assert.equal(decidedNotice.read, true);
       assert.equal((await next.request("/login/approval", { challenge: login.data.challenge })).status, 401);
       assert.equal((await old.request("/me")).status, 200);
       login = await next.request("/login", { identifier: user.username, password });
@@ -150,6 +181,8 @@ test(
       let approval = await security.begin(fresh, req);
       await LoginApproval.updateMany({ user: user._id, state: "pending" }, { $set: { expiresAt: new Date(0) } });
       await assert.rejects(security.finish(approval.challenge, undefined, req), /login_security.invalid/);
+      const expiredNotices = await notifications.inbox(user._id, "vi");
+      assert.ok(expiredNotices.items.some(item => item.data.approvalState === "expired"));
       approval = await security.begin(fresh, req);
       const validCode = sent.at(-1).text.match(/Mã phê duyệt đăng nhập: (\d{6})/)[1];
       const wrongCode = validCode === "111111" ? "222222" : "111111";

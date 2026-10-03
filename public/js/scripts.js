@@ -974,6 +974,9 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
     location.replace("/auth/login");
   });
 
+  socket.on("notifications:refresh", () => {
+    if (isAuthenticated) window.dispatchEvent(new Event("notifications:refresh"));
+  });
   socket.on("notification:new", item => {
     if (isAuthenticated) window.dispatchEvent(new CustomEvent("notification:new", { detail: item }));
   });

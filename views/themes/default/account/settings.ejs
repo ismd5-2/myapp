@@ -8,7 +8,6 @@
   Fragment này được nạp bằng AJAX qua GET /api/fragments/section/settings/security,
   vì vậy mỗi khối script đều tự bảo vệ bằng cờ data-bound để không gắn listener hai lần.
 %>
-<%- include("login-security") %>
 <!-- ================= ĐỔI MẬT KHẨU ================= -->
 <div class="card mb-5 mb-xl-10" data-password-card>
   <div class="card-header border-0 pt-5">
@@ -266,3 +265,5 @@
   });
 })();
 </script>
+
+<%- include("login-security") %>

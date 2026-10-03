@@ -62,3 +62,5 @@ Admin → Ngôn ngữ: **Thêm key bản dịch** mở form key và textarea cho
 - Toàn bộ dòng thông báo là một nút, hỗ trợ bàn phím. Bấm để đánh dấu đã đọc; chỉ chuyển tới liên kết nội bộ sau khi lưu thành công. Không có các nút Đánh dấu đã đọc/Mở liên kết riêng trên từng dòng.
 - Thông báo do tài khoản gửi dùng avatar/tên người gửi; thiếu avatar dùng chữ cái đầu. Thông báo tự động hoặc thông báo cũ chưa lưu người gửi dùng logo/tên website.
 - Hiển thị thời gian tương đối, tooltip chứa thời gian đầy đủ. Dấu chấm và nền nhấn biểu thị chưa đọc; số lượng cập nhật ngay sau thao tác.
+
+- Yêu cầu phê duyệt đăng nhập: theo yêu cầu chủ repository, giữ Chấp nhận / Từ chối / Chi tiết ngay trên thông báo; các nút là phần tử cạnh dòng thông báo. Chi tiết mở trang riêng của chủ tài khoản, thông báo không chứa IP hay thiết bị.
