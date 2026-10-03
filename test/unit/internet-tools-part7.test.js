@@ -14,7 +14,7 @@ test("Internet tools Part 7 native addons are installable self-contained package
     assert.equal(example.has(id), true);
     const parsed = await pkg.inspect(await example(id));
     assert.equal(parsed.manifest.id, id);
-    assert.equal(parsed.manifest.version, "1.0.0");
+    assert.equal(parsed.manifest.version, id === "webhook-tester" ? "1.0.1" : "1.0.0");
     assert.match(parsed.manifest.core, />=1\.12\.1/);
     assert.ok(parsed.manifest.native);
     assert.ok(parsed.files.has("host.js"));
@@ -34,7 +34,9 @@ test("Part 7 shared browser bundle parses and follows Metronic action convention
   assert.match(ui, /App\.actionMenu/);
   assert.match(ui, /App\.actionNotice/);
   assert.match(ui, /btn btn-sm btn-primary/);
-  assert.match(ui, /setInterval/);
+  assert.doesNotMatch(ui, /setInterval/);
+  assert.match(ui, /webhook:changed/);
+  assert.match(ui, /socket\?\.on\("connect", refreshLive\)/);
   assert.match(ui, /Response headers/);
   assert.match(ui, /DMARC/);
   assert.match(ui, /MTA-STS/);

@@ -146,7 +146,7 @@
       editingKey = null;
     let analyticsOnlineHandler = null,
       analyticsChart = null;
-    let logTimer = null,
+    let logConnectHandler = null,
       logSocketHandler = null,
       logSession = 0,
       adminPresenceHandler = null,
@@ -154,9 +154,9 @@
 
     function stopSystemLogsLive() {
       logSession += 1;
-      if (logTimer) {
-        clearInterval(logTimer);
-        logTimer = null;
+      if (logConnectHandler) {
+        window.App?.socket?.off("connect", logConnectHandler);
+        logConnectHandler = null;
       }
       if (logSocketHandler) {
         window.App?.socket?.off("system:log", logSocketHandler);
@@ -3304,6 +3304,8 @@
       panel.append(logsCard);
 
       let cursor = null;
+      let syncBusy = false;
+      let syncPending = false;
       const seen = new Set();
       const logKey = entry =>
         [
@@ -3362,6 +3364,12 @@
 
       async function refreshLogs() {
         if (session !== logSession || tab !== "logs") return;
+        if (syncBusy) {
+          syncPending = true;
+          return;
+        }
+        syncBusy = true;
+        syncPending = false;
         try {
           const query = cursor
             ? "/api/admin/system/logs?limit=100&after=" + encodeURIComponent(cursor)
@@ -3380,6 +3388,7 @@
           } else {
             for (const entry of entries) appendLog(entry);
             if (entries.length) cursor = entries[entries.length - 1]._id || cursor;
+            if (entries.length === 100) syncPending = true;
           }
 
           logStatus.className = "text-muted fs-8";
@@ -3394,11 +3403,14 @@
           if (session !== logSession || tab !== "logs") return;
           App.toast(error.message || words.failed, true);
           logStatus.className = "text-danger fs-8";
+        } finally {
+          syncBusy = false;
+          if (syncPending) {
+            syncPending = false;
+            void refreshLogs();
+          }
         }
       }
-
-      await refreshLogs();
-      if (session !== logSession || tab !== "logs") return;
 
       const socket = window.App?.socket;
       if (socket) {
@@ -3410,11 +3422,10 @@
           }
         };
         socket.on("system:log", logSocketHandler);
+        logConnectHandler = refreshLogs;
+        socket.on("connect", logConnectHandler);
       }
-
-      // Keep a lightweight cursor poll as a fallback for missed Socket.IO events.
-      // It only requests records newer than the current cursor and never rebuilds the list.
-      logTimer = setInterval(refreshLogs, 5000);
+      await refreshLogs();
     }
 
     adminPresenceHandler = event => {

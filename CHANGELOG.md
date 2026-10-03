@@ -1,3 +1,10 @@
+## 2026-10-03 — Cập nhật liên tục qua Socket.IO (core 1.12.10)
+
+- Ghi quy tắc dùng Socket.IO cho cập nhật liên tục trong AGENTS.md; HTTP dùng cho tải ban đầu, thao tác và đồng bộ một lần khi kết nối lại.
+- Bỏ AJAX polling thông báo và log hệ thống; log vẫn nối thêm, đồng bộ theo cursor khi socket kết nối lại và hủy listener khi rời tab/trang.
+- Menu & Đặt món 1.8.2 nhận sự kiện tạo/cập nhật đơn, giữ tự nhận đơn và giọng đọc; không gọi API mỗi 5 giây. Sự kiện chỉ chứa ID/trạng thái, gửi cho nhân viên đã đăng nhập.
+- API & Email Tools 2.0.1 / Webhook Tester 1.0.1 nhận sự kiện theo chủ endpoint, đồng bộ khi kết nối lại và hủy listener khi rời trang; không polling mỗi 5 giây.
+
 ## 2026-10-03 — Tự động hoàn tất đăng nhập sau phê duyệt (core 1.12.9)
 
 - Trang chờ nhận trạng thái qua Socket.IO và chuyển hướng sau khi phiên trước chấp nhận; không cần bấm Tiếp tục. Nhập mã email vẫn hoạt động.

@@ -53,7 +53,7 @@ async function setup(request, settings = {}) {
   host.querySelectorAll = () => [orders, menu, statistics];
   const spoken = [],
     events = {};
-  let poll;
+  const socketEvents = {};
   const utterances = [],
     voiceEvents = {},
     storage = settings.storage || new Map();
@@ -68,6 +68,16 @@ async function setup(request, settings = {}) {
     removeEventListener() {}
   };
   const window = {
+    App: {
+      socket: {
+        on(name, fn) {
+          socketEvents[name] = fn;
+        },
+        off(name) {
+          delete socketEvents[name];
+        }
+      }
+    },
     addEventListener() {},
     removeEventListener() {},
     localStorage: { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) },
@@ -100,9 +110,8 @@ async function setup(request, settings = {}) {
       observe() {}
       disconnect() {}
     },
-    setInterval(fn) {
-      poll = fn;
-      return 1;
+    setInterval() {
+      throw new Error("Live order updates must not poll.");
     },
     clearInterval() {},
     App: {
@@ -130,7 +139,8 @@ async function setup(request, settings = {}) {
     storage,
     voiceEvents,
     cancellations: () => cancellations,
-    poll: () => poll()
+    change: () => socketEvents["food-order:changed"](),
+    reconnect: () => socketEvents.connect()
   };
 }
 const emptyQueue = async () => ({ items: [], total: 0, page: 1, pages: 1 });
@@ -160,8 +170,8 @@ test("orders update and read new arrivals with acceptance off; switches are inde
     }
     return { items: url.endsWith("page=1") ? pending.slice() : [], total: 0, page: 1, pages: 1 };
   });
-  await ui.poll();
-  await ui.poll();
+  await ui.change();
+  await ui.change();
   assert.equal(posts, 0);
   assert.equal(ui.spoken.filter(s => s.startsWith("Có một đơn mới")).length, 1);
   await toggle(ui, "voice", false);
@@ -188,11 +198,11 @@ test("acceptance and mute persist per browser and stop when hidden or in setting
   assert.equal(find(ui.content, e => e.dataset.switch === "receive").checked, true);
   assert.equal(find(ui.content, e => e.dataset.switch === "voice").checked, false);
   ui.document.hidden = true;
-  await ui.poll();
+  await ui.change();
   assert.equal(posts, 0);
   ui.document.hidden = false;
   await ui.menu.listeners.click();
-  await ui.poll();
+  await ui.change();
   assert.equal(posts, 0);
   await ui.orders.listeners.click();
   assert.equal(find(ui.content, e => e.dataset.switch === "voice").checked, false);
@@ -217,11 +227,11 @@ test("competing receiver conflicts do not announce an accepted order", async () 
     { storage }
   );
   armed = true;
-  await ui.poll();
+  await ui.change();
   assert.equal(posts, 1);
   assert.equal(ui.spoken.length, 0);
 });
-test("leaving orders during a pending queue fetch stops acceptance and overlapping polls", async () => {
+test("leaving orders during a pending queue fetch stops acceptance and overlapping socket updates", async () => {
   let resolveQueue,
     fetches = 0,
     armed = false,
@@ -244,8 +254,8 @@ test("leaving orders during a pending queue fetch stops acceptance and overlappi
     { storage }
   );
   armed = true;
-  const pending = ui.poll();
-  await ui.poll();
+  const pending = ui.change();
+  await ui.change();
   assert.equal(fetches, 1);
   await ui.menu.listeners.click();
   resolveQueue({ items: [order()] });
@@ -358,4 +368,17 @@ test("public restaurant reviews render safely and disappear when none are publis
   assert.ok(!html.includes('<script>alert("test")</script>'));
   data.menu.reviews = [];
   assert.ok(!ejs.render(template, data).includes('class="customer-reviews"'));
+});
+
+test("socket reconnect catches up orders received while disconnected", async () => {
+  let queue = [];
+  const ui = await setup(async url => ({
+    items: url.includes("status=new") ? queue : [],
+    total: 0,
+    page: 1,
+    pages: 1
+  }));
+  queue = [order()];
+  await ui.reconnect();
+  assert.equal(ui.spoken.filter(message => message.startsWith("Có một đơn mới")).length, 1);
 });

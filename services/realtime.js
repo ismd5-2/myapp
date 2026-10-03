@@ -280,6 +280,16 @@ function emitLocalAdmins(event, data) {
   if (io) io.to(adminChannel()).emit(event, data);
 }
 
+function emitLocalUser(userId, event, data) {
+  io?.to(userChannel(userId)).emit(event, data);
+}
+function emitLocalRoles(roles, event, data) {
+  if (!io) return;
+  for (const socket of io.sockets.sockets.values()) {
+    if (socket.data.userId && roles.includes(socket.data.role)) socket.emit(event, data);
+  }
+}
+
 function close() {
   if (io) io.close();
   io = null;
@@ -293,6 +303,8 @@ module.exports = {
   adminChannel,
   broadcastOnline,
   emitLocalAdmins,
+  emitLocalUser,
+  emitLocalRoles,
   invalidateUserSessions,
   invalidateSession,
   approvalState,

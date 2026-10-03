@@ -56,6 +56,7 @@ function context(doc, directory) {
       audit: require("../audit"),
       logger: require("../logger"),
       notification: require("../notification"),
+      realtime: require("../realtime"),
       validation: require("../validation"),
       secrets: require("../secretCrypto")
     },

@@ -482,6 +482,12 @@ module.exports = ({ host, Menu, Order }) => {
     const { items, ...result } = priceOrder(await menu(true), cleaned);
     return result;
   }
+  function orderChanged(order) {
+    host.services.realtime?.emitLocalRoles(["admin", "moderator"], "food-order:changed", {
+      id: String(order._id),
+      status: order.status
+    });
+  }
   async function checkout(input, guestId) {
     const cleaned = cleanOrder(input),
       keyHash = hash(cleaned.token),
@@ -525,6 +531,7 @@ module.exports = ({ host, Menu, Order }) => {
           state: "pending"
         }))
       });
+      orderChanged(order);
       void flushNotices();
       return receipt(order);
     } catch (error) {
@@ -753,6 +760,7 @@ module.exports = ({ host, Menu, Order }) => {
       { new: true }
     ).lean();
     if (!doc) fail("Đơn đã được cập nhật. Tải lại danh sách.", 409);
+    orderChanged(doc);
     return receipt(doc);
   }
   return {

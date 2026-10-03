@@ -44,6 +44,13 @@ function clean(value, key = "", depth = 0) {
     );
   return value;
 }
+function publish(payload) {
+  try {
+    require("./realtime").emitLocalAdmins("system:log", payload);
+  } catch {
+    /* The log must survive a socket failure. */
+  }
+}
 function write(level, message, meta = {}) {
   if (LEVELS[level] < threshold) return;
   const safeMeta = clean(meta);
@@ -67,22 +74,20 @@ function write(level, message, meta = {}) {
             ([key]) => !["time", "level", "message", "requestId", "method", "path", "statusCode"].includes(key)
           )
         )
-      }).catch(error =>
-        console.warn(
-          JSON.stringify({
-            time: new Date().toISOString(),
-            level: "warn",
-            message: "system.log_store_failed",
-            error: clean(error)
-          })
-        )
-      );
-    }
-    try {
-      require("./realtime").emitLocalAdmins("system:log", payload);
-    } catch {
-      /* The log must survive a socket failure. */
-    }
+      })
+        .then(entry => publish({ ...payload, _id: String(entry._id) }))
+        .catch(error => {
+          publish(payload);
+          console.warn(
+            JSON.stringify({
+              time: new Date().toISOString(),
+              level: "warn",
+              message: "system.log_store_failed",
+              error: clean(error)
+            })
+          );
+        });
+    } else publish(payload);
   }
   if (level === "error" && meta.alert === true && alertHandler) {
     Promise.resolve()

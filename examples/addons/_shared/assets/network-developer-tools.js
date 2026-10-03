@@ -317,7 +317,8 @@
       mount.replaceChildren(heading, creator, boxesHost, eventsCard);
 
       let selected = null;
-      let pollTimer = null;
+      let liveBusy = false;
+      let livePending = false;
 
       async function loadEvents(box) {
         selected = box;
@@ -373,6 +374,11 @@
 
       async function loadBoxes() {
         const boxes = await api("/boxes");
+        if (!root.isConnected) return;
+        if (selected && !boxes.some(box => box.id === selected.id)) {
+          selected = null;
+          eventsCard.classList.add("d-none");
+        }
         boxesHost.replaceChildren();
         if (!boxes.length) {
           boxesHost.append(
@@ -492,15 +498,43 @@
         }
       });
 
-      loadBoxes().catch(error => notice(creatorActions, error.message, true));
-      pollTimer = window.setInterval(() => {
-        if (!root.isConnected) {
-          window.clearInterval(pollTimer);
+      const socket = window.App?.socket;
+      const refreshLive = async () => {
+        if (!root.isConnected || document.hidden) return;
+        if (liveBusy) {
+          livePending = true;
           return;
         }
-        loadBoxes().catch(() => {});
-        if (selected) loadEvents(selected).catch(() => {});
-      }, 5000);
+        liveBusy = true;
+        livePending = false;
+        try {
+          await loadBoxes();
+          if (selected && root.isConnected) await loadEvents(selected);
+        } catch (error) {
+          if (root.isConnected) notice(creatorActions, error.message, true);
+        } finally {
+          liveBusy = false;
+          if (livePending) {
+            livePending = false;
+            void refreshLive();
+          }
+        }
+      };
+      const visible = () => {
+        if (!document.hidden) void refreshLive();
+      };
+      socket?.on("webhook:changed", refreshLive);
+      socket?.on("connect", refreshLive);
+      document.addEventListener("visibilitychange", visible);
+      const observer = new MutationObserver(() => {
+        if (root.isConnected) return;
+        socket?.off("webhook:changed", refreshLive);
+        socket?.off("connect", refreshLive);
+        document.removeEventListener("visibilitychange", visible);
+        observer.disconnect();
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+      void refreshLive();
     }
 
     if (tool === "request-builder") setupRequestBuilder();

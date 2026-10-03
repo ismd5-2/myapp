@@ -894,7 +894,6 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
   let activeVisitId = String(config?.analytics?.visitId || "");
   let activePath = location.pathname;
   let heartbeat = null;
-  let poller = null;
 
   const clientInfo = () => {
     const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection || {};
@@ -939,19 +938,7 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
     } catch (_) {}
   };
 
-  const startPolling = () => {
-    if (!isAuthenticated || poller) return;
-    poller = setInterval(refreshNotifications, 30000);
-  };
-  const stopPolling = () => {
-    if (poller) {
-      clearInterval(poller);
-      poller = null;
-    }
-  };
-
   if (typeof window.io !== "function") {
-    startPolling();
     refreshNotifications();
     return;
   }
@@ -976,7 +963,7 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
   };
 
   socket.on("connect", () => {
-    stopPolling();
+    if (isAuthenticated) window.dispatchEvent(new Event("notifications:refresh"));
     if (isAuthenticated) socket.emit("auth:activity", analyticsPayload());
     if (trackingEnabled) socket.emit("analytics:hello", analyticsPayload());
     if (heartbeat) clearInterval(heartbeat);
@@ -987,11 +974,9 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
       }, 15000);
   });
 
-  socket.on("connect_error", startPolling);
   socket.on("disconnect", () => {
     if (heartbeat) clearInterval(heartbeat);
     heartbeat = null;
-    startPolling();
   });
 
   socket.on("auth:session-replaced", () => {
