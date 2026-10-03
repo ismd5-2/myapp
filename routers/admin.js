@@ -319,7 +319,20 @@ router.get("/backups/:id/inspect", async (req, res) => {
 });
 router.post("/backups/:id/restore", async (req, res) => {
   if (!services.maintenancePolicy.enabled()) throw new AppError(409, "admin.restore_requires_maintenance");
-  const result = await services.backup.restore(req.params.id, req.body.confirmation);
+  const result = await services.systemTasks.run(
+    {
+      kind: "restore",
+      title: "Restore backup " + req.params.id,
+      actor: req.user._id,
+      metadata: { backupId: req.params.id }
+    },
+    async task => {
+      await task.update(10, "Validating backup and creating rollback checkpoint");
+      const restored = await services.backup.restore(req.params.id, req.body.confirmation);
+      await task.update(95, "Finalizing restored data");
+      return restored;
+    }
+  );
   // Keep the application isolated after restore until an admin explicitly disables maintenance.
   await services.config.set("maintenance", true, "boolean", "Maintenance mode", false);
   await services.audit.record(req, {
@@ -331,7 +344,15 @@ router.post("/backups/:id/restore", async (req, res) => {
   return res.apiSuccess(result, 200, "admin.restore_completed");
 });
 router.post("/backups", async (req, res) => {
-  const backup = await services.backup.create();
+  const backup = await services.systemTasks.run(
+    { kind: "backup", title: "Create system backup", actor: req.user._id },
+    async task => {
+      await task.update(10, "Exporting database and application source");
+      const created = await services.backup.create();
+      await task.update(95, "Finalizing backup");
+      return created;
+    }
+  );
   await services.audit.record(req, {
     action: "backup.create",
     resource: "backup",
@@ -505,6 +526,11 @@ router.post("/email-templates/:kind/preview", (req, res) => {
   };
   return res.apiSuccess(services.emailTemplates.render(req.params.kind, sample, req.body));
 });
+router.get("/system/tasks", async (req, res) => {
+  const limit = validation.integer(req.query.limit, { min: 1, max: 100, fallback: 50 });
+  return res.apiSuccess(await services.systemTasks.snapshot(limit));
+});
+
 router.get(
   "/system/health",
   require("../middleware/rateLimit")({ windowMs: 60000, max: 30, scope: "admin-health" }),

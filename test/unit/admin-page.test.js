@@ -6,25 +6,30 @@ const vm = require("node:vm");
 const ejs = require("ejs");
 
 const root = path.resolve(__dirname, "../..");
-test("admin view renders all management tabs and loads its controller", async () => {
+test("admin view groups website and system tools under compact parent tabs", async () => {
   const html = await ejs.renderFile(path.join(root, "views/themes/default/users/content.ejs"), {
     lang: "vi",
     t: key => key
   });
-  for (const tab of ["analytics", "users", "site", "configs", "cron", "backups", "audit"]) {
+  for (const tab of ["analytics", "users", "site", "system", "audit", "emails", "notifications", "addons", "layout"]) {
     assert.match(html, new RegExp('data-admin-tab="' + tab + '"'));
   }
+  for (const child of ["languages", "configs", "cron", "backups", "health", "ssh", "logs"]) {
+    assert.doesNotMatch(html, new RegExp('data-admin-tab="' + child + '"'));
+  }
+  assert.match(html, /src="\/js\/system-tasks\.js"/);
   assert.match(html, /src="\/js\/admin\.js"/);
   assert.doesNotMatch(html, /\/users\/list/);
 });
 
-test("admin controller parses and wires each protected API without HTML injection", () => {
-  const controllers = ["admin.js", "audit-log.js"].map(file =>
+test("admin controller parses, exposes grouped subtabs and wires each protected API without HTML injection", () => {
+  const controllers = ["admin.js", "audit-log.js", "system-tasks.js"].map(file =>
     fs.readFileSync(path.join(root, "public/js", file), "utf8")
   );
   for (const controller of controllers) new vm.Script(controller);
   const source = controllers.join("\n");
-  new vm.Script(source);
+  for (const child of ["site", "languages", "configs", "tasks", "health", "logs", "ssh", "backups", "cron"])
+    assert.match(source, new RegExp('\\"' + child + '\\"'));
   for (const route of [
     "/api/admin/analytics/dashboard",
     "/api/admin/analytics/visitors",
@@ -34,6 +39,7 @@ test("admin controller parses and wires each protected API without HTML injectio
     "/api/admin/configs",
     "/api/admin/cron",
     "/api/admin/backups",
+    "/api/admin/system/tasks",
     "/api/admin/audit"
   ]) {
     assert.ok(source.includes(route), route);

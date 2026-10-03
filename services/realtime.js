@@ -12,6 +12,7 @@ const userPresence = require("./userPresence");
 const tracking = require("./analyticsToggle");
 const logger = require("./logger");
 const systemHealth = require("./systemHealth");
+const systemTasks = require("./systemTasks");
 const sshTerminal = require("./sshTerminal");
 let io = null;
 
@@ -114,6 +115,20 @@ function init(server) {
           ack({ error: "unavailable" });
         }
       });
+      socket.on("system:tasks-watch", async (enabled, ack) => {
+        if (!isAdmin) return typeof ack === "function" && ack({ error: "forbidden" });
+        if (enabled !== true) {
+          systemTasks.unsubscribe(socket);
+          return;
+        }
+        if (typeof ack !== "function") return;
+        try {
+          ack(await systemTasks.subscribe(socket));
+        } catch {
+          ack({ error: "unavailable" });
+        }
+      });
+
       let lastSshConnect = 0;
       socket.on("ssh:connect", async (payload, ack) => {
         if (typeof ack !== "function") return;
@@ -225,6 +240,7 @@ function init(server) {
 
       socket.on("disconnect", async () => {
         systemHealth.unsubscribe(socket);
+        systemTasks.unsubscribe(socket);
         sshTerminal.close(socket, { emit: false });
         if (socket.data.userId) {
           await userPresence.disconnect(socket);
