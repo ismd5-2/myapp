@@ -45,6 +45,7 @@ router.post(
     const item = await services.notification.create({
       userId: req.body.userId,
       senderId: req.user._id,
+      category: "messages",
       title,
       message,
       data: { url },

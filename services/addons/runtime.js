@@ -61,7 +61,7 @@ async function hostCall(definition, user, method, args) {
     const [title, message] = args;
     if (typeof title !== "string" || typeof message !== "string" || title.length > 160 || message.length > 2000)
       throw new Error("Invalid notification");
-    return require("../notification").create({ userId: user.id, title, message });
+    return require("../notification").create({ userId: user.id, title, message, category: "addons" });
   }
   if (method === "log") {
     logger.info("addon.message", { addon: definition.id, message: String(args[0]).slice(0, 1000) });

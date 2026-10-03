@@ -13,6 +13,7 @@ const backup = require("./backup");
 const cron = require("./cron");
 const realtime = require("./realtime");
 const notification = require("./notification");
+const notificationPreferences = require("./notificationPreferences");
 const telegram = require("./telegram");
 const tmproxy = require("./tmproxy");
 const logger = require("./logger");
@@ -44,6 +45,7 @@ module.exports = {
   cron,
   realtime,
   notification,
+  notificationPreferences,
   telegram,
   tmproxy,
   logger,

@@ -55,7 +55,9 @@ function context(doc, directory) {
       AppError,
       audit: require("../audit"),
       logger: require("../logger"),
-      notification: require("../notification"),
+      notification: {
+        create: options => require("../notification").create({ ...options, category: "addons" })
+      },
       realtime: require("../realtime"),
       validation: require("../validation"),
       secrets: require("../secretCrypto")

@@ -1,0 +1,159 @@
+<div class="card mb-5 mb-xl-10" data-notification-preferences>
+  <div class="card-header border-0 pt-5">
+    <div class="card-title d-flex flex-column align-items-start">
+      <h3 class="fw-bold mb-1"><%=t("notifications.preferences_title")%></h3>
+      <div class="text-muted fw-semibold fs-7"><%=t("notifications.preferences_description")%></div>
+    </div>
+  </div>
+  <div class="card-body pt-3">
+    <div class="alert alert-light-primary d-flex align-items-center mb-6">
+      <i class="ki-duotone ki-shield-tick fs-2x text-primary me-4">
+        <span class="path1"></span><span class="path2"></span><span class="path3"></span>
+      </i>
+      <div>
+        <div class="fw-semibold text-gray-900"><%=t("notifications.preferences_required_hint")%></div>
+        <div class="text-muted fs-7 mt-1"><%=t("notifications.push_permission_hint")%></div>
+      </div>
+    </div>
+
+    <form data-notification-preferences-form>
+      <div class="table-responsive">
+        <table class="table table-row-bordered align-middle gy-5">
+          <thead>
+            <tr class="fw-bold text-muted fs-7 text-uppercase">
+              <th class="min-w-250px"><%=t("pages.notifications")%></th>
+              <th class="text-center min-w-125px"><%=t("notifications.channel_in_app")%></th>
+              <th class="text-center min-w-100px"><%=t("notifications.channel_email")%></th>
+              <th class="text-center min-w-125px"><%=t("notifications.channel_push")%></th>
+            </tr>
+          </thead>
+          <tbody>
+            <% for (const category of ["security", "account", "system", "messages", "addons"]) { %>
+              <tr data-preference-category="<%=category%>">
+                <td>
+                  <div class="d-flex align-items-center gap-2">
+                    <span class="fw-bold text-gray-900"><%=t("notifications.category_" + category)%></span>
+                    <% if (category === "security") { %>
+                      <span class="badge badge-light-danger"><%=t("notifications.required")%></span>
+                    <% } %>
+                  </div>
+                  <div class="text-muted fs-7 mt-1"><%=t("notifications.category_" + category + "_hint")%></div>
+                </td>
+                <% for (const channel of ["inApp", "email", "push"]) { %>
+                  <td class="text-center">
+                    <label class="form-check form-switch form-check-custom form-check-solid d-inline-flex justify-content-center">
+                      <input
+                        class="form-check-input h-20px w-35px"
+                        type="checkbox"
+                        data-preference-channel="<%=channel%>"
+                        <%=category === "security" ? "checked disabled" : ""%>
+                        aria-label="<%=t("notifications.category_" + category)%> · <%=t("notifications.channel_" + (channel === "inApp" ? "in_app" : channel))%>"
+                      >
+                    </label>
+                  </td>
+                <% } %>
+              </tr>
+            <% } %>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="separator my-6"></div>
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-5">
+        <div>
+          <div class="fw-semibold text-gray-800"><%=t("notifications.email_recipient")%></div>
+          <div class="text-muted fs-7" data-preference-email>—</div>
+        </div>
+        <span class="badge badge-light-primary"><%=t("notifications.channel_push")%></span>
+      </div>
+
+      <div class="alert d-none mb-4" role="status" aria-live="polite" data-preference-result></div>
+      <button class="btn btn-sm btn-primary" type="submit" data-preference-save disabled>
+        <span class="indicator-label"><%=t("notifications.preferences_save")%></span>
+        <span class="indicator-progress">
+          <%=t("common.loading")%>
+          <span class="spinner-border spinner-border-sm align-middle ms-2"></span>
+        </span>
+      </button>
+    </form>
+  </div>
+</div>
+<script>
+"use strict";
+(() => {
+  const root = document.querySelector("[data-notification-preferences]");
+  if (!root || root.dataset.bound === "1") return;
+  root.dataset.bound = "1";
+
+  const form = root.querySelector("[data-notification-preferences-form]");
+  const save = root.querySelector("[data-preference-save]");
+  const result = root.querySelector("[data-preference-result]");
+  const email = root.querySelector("[data-preference-email]");
+  const editableCategories = ["account", "system", "messages", "addons"];
+  const channels = ["inApp", "email", "push"];
+  const labels = <%-JSON.stringify({
+    saved: t("notifications.preferences_saved"),
+    loadFailed: t("notifications.preferences_load_failed"),
+    saveFailed: t("notifications.preferences_save_failed")
+  })%>;
+
+  const row = category => root.querySelector('[data-preference-category="' + category + '"]');
+  const input = (category, channel) => row(category)?.querySelector('[data-preference-channel="' + channel + '"]');
+
+  function show(message, error = false) {
+    result.classList.remove("d-none", "alert-success", "alert-danger");
+    result.classList.add(error ? "alert-danger" : "alert-success");
+    result.textContent = message;
+  }
+
+  function render(data) {
+    const preferences = data?.preferences || {};
+    for (const category of ["security", ...editableCategories]) {
+      for (const channel of channels) {
+        const control = input(category, channel);
+        if (control) control.checked = preferences?.[category]?.[channel] === true;
+      }
+    }
+    email.textContent = data?.email || "—";
+    save.disabled = false;
+  }
+
+  async function load() {
+    save.disabled = true;
+    try {
+      const response = await App.request("/api/notifications/preferences");
+      render(response?.data || response);
+    } catch (error) {
+      show(error.message || labels.loadFailed, true);
+    }
+  }
+
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    const preferences = {};
+    for (const category of editableCategories) {
+      preferences[category] = {};
+      for (const channel of channels) preferences[category][channel] = Boolean(input(category, channel)?.checked);
+    }
+
+    save.disabled = true;
+    save.setAttribute("data-kt-indicator", "on");
+    result.classList.add("d-none");
+    try {
+      const response = await App.request("/api/notifications/preferences", {
+        method: "PATCH",
+        body: { preferences }
+      });
+      render(response?.data || response);
+      show(labels.saved);
+    } catch (error) {
+      show(error.message || labels.saveFailed, true);
+    } finally {
+      save.removeAttribute("data-kt-indicator");
+      if (root.isConnected) save.disabled = false;
+    }
+  });
+
+  load();
+})();
+</script>
