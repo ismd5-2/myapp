@@ -20,6 +20,7 @@ concurrency:
 
 permissions:
   contents: read
+  actions: write
 
 jobs:
   fast:
@@ -63,3 +64,9 @@ jobs:
           TOTP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
           APP_NAME: Test Application
           APP_URL: http://localhost:3000
+
+      - name: Continue dispatched main pipeline
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run deploy.yml --repo "$GITHUB_REPOSITORY" --ref main -f sha="$GITHUB_SHA"
