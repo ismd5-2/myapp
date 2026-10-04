@@ -39,6 +39,12 @@ Các yêu cầu dưới đây do chủ repository cung cấp. Áp dụng cho to�
 - Chạy `npm run release:check` trước khi đóng ZIP hoặc triển khai.
 - Cập nhật `CHANGELOG.md` khi thay đổi hành vi người dùng hoặc vận hành.
 
+## Hướng dẫn cài đặt VPS
+
+- `DEPLOYMENT.md` là hướng dẫn chuẩn để cài mới, chuyển VPS, cập nhật và phục hồi hệ thống lõi.
+- Khi thay đổi yêu cầu hoặc bước cài đặt/vận hành, cập nhật `DEPLOYMENT.md` trong cùng PR/commit; giữ đúng ngày và phiên bản đã đối chiếu. Áp dụng cho Docker/runtime/dependency, biến môi trường và khóa, port/volume/proxy/HTTPS, setup, backup/restore, passkey và script/workflow triển khai/updater.
+- Đối chiếu hướng dẫn với mã nguồn và cấu hình hiện tại; ghi các thay đổi vận hành vào `CHANGELOG.md`. Không đưa bí mật thật vào tài liệu hoặc bỏ qua dữ liệu/khóa cần giữ khi chuyển máy.
+
 ## Phong cách mã nguồn
 
 - Viết code tối giản, dễ đọc và dễ debug; tránh thêm lớp trừu tượng không cần thiết.

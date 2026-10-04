@@ -1,3 +1,9 @@
+## 2026-10-04 — Hướng dẫn cài đặt và chuyển VPS
+
+- Cập nhật `DEPLOYMENT.md` bằng tiếng Việt: cài hệ thống lõi trên VPS Ubuntu mới, Docker/GitHub/env, HTTPS, admin đầu tiên, SMTP, passkey và kiểm tra vận hành.
+- Bổ sung quy trình chuyển MongoDB cùng các volume file, giữ khóa mã hóa, kiểm tra trước đổi DNS, cấu hình triển khai/updater và phục hồi/rollback.
+- Lưu quy tắc cập nhật hướng dẫn trong cùng PR khi yêu cầu cài đặt thay đổi vào `AGENTS.md`; liên kết tài liệu từ `RELEASE.md`.
+
 ## 2026-10-04 — Đăng nhập bằng passkey (core 1.18.0)
 
 - Thêm WebAuthn vào lõi: đăng nhập bằng passkey trên thiết bị/điện thoại hoặc khóa bảo mật, yêu cầu xác minh người dùng. Dùng SimpleWebAuthn, khóa công khai và user handle ngẫu nhiên; không lưu dữ liệu sinh trắc học.
