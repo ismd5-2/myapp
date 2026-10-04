@@ -1,3 +1,7 @@
+## 2026-10-04 — Sửa chẩn đoán SMTP độc lập (core 1.19.0)
+
+- Preflight CLI đọc trạng thái SMTP từ cấu hình MongoDB khi chưa có cấu hình trong tiến trình; tránh báo thiếu SMTP trên VPS đã cấu hình qua Admin. Báo cáo chỉ chứa trạng thái, không chứa host hoặc credential.
+
 ## 2026-10-04 — Đối chiếu hướng dẫn CI và triển khai (core 1.19.0)
 
 - Đồng bộ `DEPLOYMENT.md` với CI nhanh theo file thay đổi, Auto Merge, kiểm tra cú pháp tại VPS và Full CI sau triển khai; ghi rõ cách chạy Full CI thủ công và gate CI của updater.

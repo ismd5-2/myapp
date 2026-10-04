@@ -575,6 +575,8 @@ docker compose exec app npm run preflight -- --json --output=/app/backups/prefli
 
 `preflight` kiểm tra Node, biến bắt buộc, HTTPS/passkey, quyền ghi thư mục, MongoDB, setup, updater và SMTP. Mã thoát 1 khi có FAIL; `--strict` coi WARN là lỗi. WARN updater là bình thường nếu chưa dùng updater. Bản JSON không chứa khóa, mật khẩu hoặc URI kết nối; không dùng nó thay bản sao `.env`.
 
+Preflight độc lập cũng nhận biết cấu hình SMTP đã lưu trong MongoDB, không yêu cầu nhập lại vào biến môi trường. Kiểm tra này xác nhận đã có cấu hình host; vào **Admin → Website → SMTP** để kiểm tra kết nối hoặc gửi thư thử thực tế.
+
 Trong **Admin → Hệ thống → Vận hành** có preflight, tải chẩn đoán và cấu hình cảnh báo. Theo dõi mặc định tắt; bật để kiểm tra mỗi 5 phút các ngưỡng dung lượng/RAM, backup quá hạn, offsite quá hạn, SSL sắp hết hạn và thư gửi thất bại. Cảnh báo dùng email quản trị hiện có với thời gian chờ chống gửi lặp; cần SMTP và email nhận cảnh báo đã cấu hình.
 
 **Admin → Email → Hàng đợi** hiển thị trạng thái/thử lại/hủy. Thư quên mật khẩu được xếp hàng dù SMTP gián đoạn, phản hồi người yêu cầu luôn trung tính. Worker chạy mỗi 15 giây, tối đa 5 lần gửi với thời gian chờ tăng dần; link reset hết hạn sau 30 phút. Nội dung outbox được mã hóa bằng khóa chung; trạng thái sent/cancelled/expired xóa payload, failed giữ payload tới hết hạn để có thể thử lại. Email có thể gửi trùng nếu tiến trình mất kết nối sau khi SMTP đã nhận thư; dùng message-id ổn định, không cam kết gửi đúng một lần.

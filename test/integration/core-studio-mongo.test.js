@@ -5,6 +5,8 @@ const bcrypt = require("bcrypt");
 const crypto = require("crypto");
 const fs = require("fs/promises");
 const path = require("path");
+const { execFile } = require("node:child_process");
+const { promisify } = require("node:util");
 const User = require("../../models/User");
 const Config = require("../../models/Config");
 const ApiKey = require("../../models/ApiKey");
@@ -76,6 +78,32 @@ test(
           response
         };
       };
+      await t.test("standalone preflight detects database SMTP settings without disclosing them", async () => {
+        const environment = {
+          ...process.env,
+          MONGO_URI: uri.replace(/\/app_ci$/, "/app_ci_studio"),
+          JWT_SECRET: "7cd366cd51bfa3fc8d6722db471f56a0b6096c50221ecce263730b8f4e3665f6a"
+        };
+        delete environment.SMTP_HOST;
+        const report = async () => {
+          const { stdout } = await promisify(execFile)(
+            process.execPath,
+            [path.resolve(__dirname, "../../scripts/preflight.js"), "--json", "--env=/tmp/quangit-test-unused-env"],
+            { env: environment }
+          );
+          return JSON.parse(stdout);
+        };
+        assert.equal((await report()).checks.find(item => item.name === "smtp").status, "warn");
+        const hostname = "smtp-private-fixture.example.invalid";
+        try {
+          await Config.create({ key: "smtp_host", value: hostname });
+          const configured = await report();
+          assert.equal(configured.checks.find(item => item.name === "smtp").status, "pass");
+          assert.equal(JSON.stringify(configured).includes(hostname), false);
+        } finally {
+          await Config.deleteOne({ key: "smtp_host" });
+        }
+      });
       let state;
       await t.test(
         "drafts do not affect public code; CAS, publication, private previews and history work",
