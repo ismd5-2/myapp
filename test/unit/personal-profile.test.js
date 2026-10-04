@@ -79,4 +79,13 @@ test("public profile escapes user content, hides disabled rows and renders video
   assert.ok(html.includes("&lt;img src=x onerror=bad()&gt;"));
   assert.ok(html.includes("youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=1&amp;mute=1"));
   assert.ok(html.includes("noindex,nofollow"));
+  assert.ok(html.includes("/css/home.css"));
+  assert.ok(html.includes("/js/home.js"));
+  assert.ok(html.includes("portfolio-home"));
+  assert.ok(html.includes("portfolio-avatar-wrap"));
+  assert.ok(html.includes("portfolio-avatar-ring"));
+  assert.ok(html.includes("portfolio-name"));
+  assert.ok(html.includes("portfolio-social-btn"));
+  assert.ok(html.includes("profile-content-card"));
+  assert.ok(html.includes("portfolio-footer"));
 });

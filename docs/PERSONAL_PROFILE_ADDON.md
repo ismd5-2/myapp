@@ -1,4 +1,4 @@
-# Profile cá nhân 1.0.1
+# Profile cá nhân 1.0.3
 
 Yêu cầu core 1.12.4+. Tiện ích độc lập, model/router chỉ nạp khi cài và bật.
 
@@ -11,6 +11,10 @@ Yêu cầu core 1.12.4+. Tiện ích độc lập, model/router chỉ nạp khi 
 5. Lưu bản nháp → Thao tác → Xem trước bản nháp đã lưu → Xuất bản. Trang riêng là /share/personal-profile/duong-dan.
 6. Quản trị viên: Thao tác → Đặt Profile đã xuất bản làm trang chủ. Website chỉ có một tiện ích làm trang chủ tại một thời điểm. Menu này thay lựa chọn hiện tại sau khi xác nhận.
 7. Ngừng công khai hoặc xóa Profile bỏ trang công khai và bỏ chọn trang chủ nếu đang dùng Profile này. Tắt/gỡ tiện ích không nạp trang công khai; website trở về trang mặc định.
+
+## Giao diện trang công khai
+
+Trang Profile dùng trực tiếp ngôn ngữ giao diện của homepage mặc định: hero card bo tròn, avatar có vòng gradient chuyển động, badge trạng thái, tên lớn, nút liên hệ `btn-light-primary`, reveal animation và footer portfolio. CSS/JS `/css/home.css` + `/js/home.js` được dùng chung để khi homepage được tinh chỉnh, phần nền tảng của Profile vẫn đồng bộ. Các khối Thông tin, Kỹ năng, Giới thiệu/Dự án và Video dùng card kính mờ cùng bán kính/giao diện Metronic và vẫn tôn trọng màu nhấn riêng của Profile.
 
 ## Video YouTube
 

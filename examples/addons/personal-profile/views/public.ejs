@@ -1,43 +1,240 @@
 <!doctype html>
 <html lang="<%= lang %>" data-bs-theme="<%= systemData.dynamicConfig.site_theme === 'dark' ? 'dark' : 'light' %>">
 <head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <%
+    const siteLogo = systemData.dynamicConfig.site_logo || "/media/logos/logo-2.svg";
+    const siteUrl = systemData.dynamicConfig.site_url || "/";
+    const visibleInfo = profile.information.filter(row => row.visible);
+    const visibleSkills = profile.skills.filter(row => row.visible);
+    const visibleLinks = profile.links.filter(row => row.visible);
+    const visibleSections = profile.sections.filter(row => row.visible);
+    const visibleVideos = profile.videos.filter(row => row.visible);
+    const linkIcon = url => {
+      if (/^mailto:/i.test(url)) return "fas fa-envelope";
+      if (/^tel:/i.test(url)) return "fas fa-phone";
+      if (/^sms:/i.test(url)) return "fa-solid fa-comment-sms";
+      if (/facebook\.com/i.test(url)) return "fab fa-facebook";
+      if (/github\.com/i.test(url)) return "fab fa-github";
+      if (/linkedin\.com/i.test(url)) return "fab fa-linkedin";
+      if (/instagram\.com/i.test(url)) return "fab fa-instagram";
+      if (/tiktok\.com/i.test(url)) return "fab fa-tiktok";
+      return "fas fa-link";
+    };
+  %>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
   <title><%= profile.name %><%= profile.title ? ' · ' + profile.title : '' %></title>
   <meta name="description" content="<%= profile.bio.slice(0,160) || profile.title %>">
-  <meta property="og:title" content="<%= profile.name %>"><meta property="og:description" content="<%= profile.bio.slice(0,160) || profile.title %>">
+  <meta property="og:title" content="<%= profile.name %>">
+  <meta property="og:description" content="<%= profile.bio.slice(0,160) || profile.title %>">
+  <% if (profile.avatar) { %><meta property="og:image" content="<%= profile.avatar %>"><% } %>
   <% if (preview) { %><meta name="robots" content="noindex,nofollow"><% } %>
-  <link rel="stylesheet" href="/plugins/global/plugins.bundle.css"><link rel="stylesheet" href="/css/style.bundle.css">
+  <link rel="stylesheet" href="/plugins/global/plugins.bundle.css">
+  <link rel="stylesheet" href="/css/style.bundle.css">
+  <link rel="stylesheet" href="/css/home.css">
   <link rel="stylesheet" href="/api/addons/personal-profile/assets/assets/profile.css">
 </head>
 <body class="profile-public" style="--profile-accent:<%= profile.accent %>">
-  <main class="profile-shell container py-8 py-lg-12">
-    <% if (preview) { %><div class="card mb-6"><div class="card-body py-4 d-flex flex-wrap justify-content-between gap-3"><span>Bản xem trước riêng tư — chưa xuất bản</span><a href="/addons/personal-profile" class="link-primary">Quay lại chỉnh sửa</a></div></div><% } %>
-    <header class="card profile-hero border-0 shadow-sm mb-7">
-      <div class="card-body p-7 p-lg-10"><div class="row align-items-center g-7">
-        <div class="col-12 col-lg-auto"><div class="profile-avatar mx-auto"><% if (profile.avatar) { %><img src="<%= profile.avatar %>" alt="Ảnh đại diện của <%= profile.name %>" width="176" height="176"><% } else { %><span aria-hidden="true"><%= profile.name.slice(0,1).toUpperCase() %></span><% } %></div></div>
-        <div class="col text-center text-lg-start">
-          <% if (profile.status) { %><div class="profile-status mb-4"><span class="profile-dot"></span><%= profile.status %></div><% } %>
-          <h1 class="profile-name fw-bolder text-gray-900 mb-3"><%= profile.name %></h1>
-          <% if (profile.title) { %><p class="fs-3 text-gray-700 fw-semibold mb-3"><%= profile.title %></p><% } %>
-          <% if (profile.location) { %><p class="text-muted mb-4"><i class="fas fa-location-dot me-2" aria-hidden="true"></i><%= profile.location %></p><% } %>
-          <% if (profile.bio) { %><p class="profile-paragraph text-muted fs-5 mb-5"><%= profile.bio %></p><% } %>
-          <nav class="d-flex flex-wrap gap-3 justify-content-center justify-content-lg-start" aria-label="Liên kết cá nhân"><% for (const item of profile.links.filter(row => row.visible)) { %><a href="<%= item.url %>" class="btn btn-sm btn-light-primary" <% if(item.url.startsWith('https:')) { %>target="_blank" rel="noopener noreferrer"<% } %>><%= item.label %></a><% } %></nav>
+  <main class="profile-page container py-5 py-lg-8">
+    <% if (preview) { %>
+      <div class="profile-preview card border-0 shadow-sm mb-6 reveal">
+        <div class="card-body py-4 px-5 d-flex flex-wrap align-items-center justify-content-between gap-3">
+          <div class="d-flex align-items-center gap-3">
+            <span class="badge badge-light-warning">Preview</span>
+            <span class="text-gray-700 fw-semibold">Bản xem trước riêng tư — chưa xuất bản</span>
+          </div>
+          <a href="/addons/personal-profile" class="btn btn-sm btn-light-primary">Quay lại chỉnh sửa</a>
         </div>
-      </div></div>
-    </header>
-    <div class="row g-7">
-      <% if (profile.information.some(row => row.visible) || profile.skills.some(row => row.visible)) { %>
-      <aside class="col-12 col-lg-4">
-        <% if (profile.information.some(row => row.visible)) { %><section class="card border-0 shadow-sm mb-7"><div class="card-body p-7"><h2 class="fs-3 mb-5">Thông tin</h2><dl class="mb-0"><% for (const item of profile.information.filter(row => row.visible)) { %><div class="mb-4"><dt class="text-muted fw-normal fs-7 mb-1"><%= item.label %></dt><dd class="text-gray-800 fw-semibold profile-paragraph mb-0"><%= item.value %></dd></div><% } %></dl></div></section><% } %>
-        <% if (profile.skills.some(row => row.visible)) { %><section class="card border-0 shadow-sm mb-7"><div class="card-body p-7"><h2 class="fs-3 mb-5">Kỹ năng</h2><% for (const item of profile.skills.filter(row => row.visible)) { %><div class="mb-5"><div class="d-flex justify-content-between gap-3 mb-2"><span class="text-gray-800"><%= item.label %></span><span class="text-muted fs-7"><%= item.level %>%</span></div><div class="progress h-6px" role="progressbar" aria-label="<%= item.label %>" aria-valuenow="<%= item.level %>" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar profile-skill" style="width:<%= item.level %>%"></div></div></div><% } %></div></section><% } %>
-      </aside>
-      <% } %>
-      <div class="col-12 <%= profile.information.some(row => row.visible) || profile.skills.some(row => row.visible) ? 'col-lg-8' : '' %>">
-        <% for (const item of profile.sections.filter(row => row.visible)) { %><section class="card border-0 shadow-sm mb-7"><div class="card-body p-7 p-lg-8"><h2 class="fs-2 mb-5"><%= item.heading %></h2><p class="profile-paragraph text-gray-700 fs-5 mb-0"><%= item.body %></p></div></section><% } %>
-        <% for (const video of profile.videos.filter(row => row.visible)) { %><section class="card border-0 shadow-sm mb-7"><div class="card-body p-7"><h2 class="fs-3 mb-5"><%= video.title %></h2><div class="ratio ratio-16x9 profile-video"><iframe src="<%= embed(video) %>" title="<%= video.title %>" loading="<%= video.autoplay ? 'eager' : 'lazy' %>" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div><p class="mt-3 mb-0 fs-7"><a href="<%= video.url %>" target="_blank" rel="noopener noreferrer" class="link-primary">Mở video trên YouTube ↗</a></p><% if(video.autoplay) { %><p class="text-muted fs-7 mt-3 mb-0">Video tự phát không tiếng. Bật âm thanh trong trình phát nếu muốn nghe.</p><% } %></div></section><% } %>
       </div>
-    </div>
-    <footer class="text-center text-muted fs-7 py-4">© <%= new Date().getFullYear() %> <%= profile.name %><span class="mx-3">·</span><a href="<%= user ? '/addons/personal-profile' : '/auth/login' %>" class="link-primary"><%= user ? 'Quản lý Profile' : 'Đăng nhập' %></a></footer>
+    <% } %>
+
+    <section class="portfolio-home position-relative overflow-hidden">
+      <div class="portfolio-shell position-relative">
+        <header class="portfolio-hero card border-0 shadow-sm reveal mb-7">
+          <div class="card-body p-8 p-md-10 p-xl-12">
+            <div class="row align-items-center g-8 g-xl-12">
+              <div class="col-12 col-lg-auto">
+                <div class="portfolio-avatar-wrap mx-auto">
+                  <div class="portfolio-avatar-ring"></div>
+                  <div class="portfolio-avatar-inner">
+                    <% if (profile.avatar) { %>
+                      <img
+                        src="<%= profile.avatar %>"
+                        alt="<%= profile.name %>"
+                        data-portfolio-avatar
+                        data-avatar-fallback="<%= siteLogo %>"
+                      >
+                    <% } else { %>
+                      <img
+                        src="<%= siteLogo %>"
+                        alt="<%= profile.name %>"
+                        data-portfolio-avatar
+                        data-avatar-fallback="<%= siteLogo %>"
+                      >
+                    <% } %>
+                  </div>
+                </div>
+              </div>
+
+              <div class="col">
+                <div class="portfolio-copy text-center text-lg-start">
+                  <% if (profile.status) { %>
+                    <span class="badge badge-light-success portfolio-status mb-5">
+                      <span class="portfolio-status-dot"></span>
+                      <%= profile.status %>
+                    </span>
+                  <% } %>
+
+                  <h1 class="portfolio-name text-gray-900 fw-bolder mb-3"><%= profile.name %></h1>
+
+                  <% if (profile.title) { %>
+                    <div class="portfolio-title text-gray-700 fw-semibold mb-4">
+                      <i class="fas fa-code me-2 text-primary"></i>
+                      <%= profile.title %>
+                    </div>
+                  <% } %>
+
+                  <% if (profile.location) { %>
+                    <div class="profile-location text-muted fw-semibold mb-4">
+                      <i class="fas fa-location-dot me-2 text-primary"></i>
+                      <%= profile.location %>
+                    </div>
+                  <% } %>
+
+                  <% if (profile.bio) { %>
+                    <p class="portfolio-bio profile-paragraph text-muted fs-5 mb-6"><%= profile.bio %></p>
+                  <% } %>
+
+                  <% if (visibleLinks.length) { %>
+                    <nav class="portfolio-socials d-flex flex-wrap justify-content-center justify-content-lg-start gap-3" aria-label="Liên kết cá nhân">
+                      <% for (const item of visibleLinks) { %>
+                        <a
+                          href="<%= item.url %>"
+                          class="btn btn-light-primary btn-flex align-items-center portfolio-social-btn"
+                          <% if (/^https:/i.test(item.url)) { %>target="_blank" rel="noopener noreferrer"<% } %>
+                        >
+                          <i class="<%= linkIcon(item.url) %> fs-4 me-2"></i>
+                          <span><%= item.label %></span>
+                        </a>
+                      <% } %>
+                    </nav>
+                  <% } %>
+                </div>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        <% if (visibleInfo.length || visibleSkills.length || visibleSections.length || visibleVideos.length) { %>
+          <div class="row g-7 profile-content-grid">
+            <% if (visibleInfo.length || visibleSkills.length) { %>
+              <aside class="col-12 col-lg-4">
+                <% if (visibleInfo.length) { %>
+                  <section class="card profile-content-card border-0 shadow-sm mb-7 reveal">
+                    <div class="card-body p-7">
+                      <div class="d-flex align-items-center gap-3 mb-6">
+                        <span class="profile-section-icon"><i class="fas fa-address-card"></i></span>
+                        <h2 class="fs-3 fw-bold mb-0">Thông tin</h2>
+                      </div>
+                      <dl class="mb-0">
+                        <% for (const item of visibleInfo) { %>
+                          <div class="profile-info-row">
+                            <dt class="text-muted fw-normal fs-7 mb-1"><%= item.label %></dt>
+                            <dd class="text-gray-800 fw-semibold profile-paragraph mb-0"><%= item.value %></dd>
+                          </div>
+                        <% } %>
+                      </dl>
+                    </div>
+                  </section>
+                <% } %>
+
+                <% if (visibleSkills.length) { %>
+                  <section class="card profile-content-card border-0 shadow-sm mb-7 reveal">
+                    <div class="card-body p-7">
+                      <div class="d-flex align-items-center gap-3 mb-6">
+                        <span class="profile-section-icon"><i class="fas fa-chart-line"></i></span>
+                        <h2 class="fs-3 fw-bold mb-0">Kỹ năng</h2>
+                      </div>
+                      <% for (const item of visibleSkills) { %>
+                        <div class="mb-5">
+                          <div class="d-flex justify-content-between gap-3 mb-2">
+                            <span class="text-gray-800 fw-semibold"><%= item.label %></span>
+                            <span class="text-muted fs-7"><%= item.level %>%</span>
+                          </div>
+                          <div class="progress h-6px" role="progressbar" aria-label="<%= item.label %>" aria-valuenow="<%= item.level %>" aria-valuemin="0" aria-valuemax="100">
+                            <div class="progress-bar profile-skill" style="width:<%= item.level %>%"></div>
+                          </div>
+                        </div>
+                      <% } %>
+                    </div>
+                  </section>
+                <% } %>
+              </aside>
+            <% } %>
+
+            <div class="col-12 <%= visibleInfo.length || visibleSkills.length ? 'col-lg-8' : '' %>">
+              <% for (const item of visibleSections) { %>
+                <section class="card profile-content-card border-0 shadow-sm mb-7 reveal">
+                  <div class="card-body p-7 p-lg-8">
+                    <div class="d-flex align-items-center gap-3 mb-5">
+                      <span class="profile-section-icon"><i class="fas fa-layer-group"></i></span>
+                      <h2 class="fs-2 fw-bold mb-0"><%= item.heading %></h2>
+                    </div>
+                    <p class="profile-paragraph text-gray-700 fs-5 mb-0"><%= item.body %></p>
+                  </div>
+                </section>
+              <% } %>
+
+              <% for (const video of visibleVideos) { %>
+                <section class="card profile-content-card border-0 shadow-sm mb-7 reveal">
+                  <div class="card-body p-7 p-lg-8">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-5">
+                      <div class="d-flex align-items-center gap-3">
+                        <span class="profile-section-icon profile-video-icon"><i class="fab fa-youtube"></i></span>
+                        <h2 class="fs-3 fw-bold mb-0"><%= video.title %></h2>
+                      </div>
+                      <a href="<%= video.url %>" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-light-primary">
+                        Mở YouTube <i class="fas fa-arrow-up-right-from-square ms-2"></i>
+                      </a>
+                    </div>
+                    <div class="ratio ratio-16x9 profile-video">
+                      <iframe
+                        src="<%= embed(video) %>"
+                        title="<%= video.title %>"
+                        loading="<%= video.autoplay ? 'eager' : 'lazy' %>"
+                        allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+                        referrerpolicy="strict-origin-when-cross-origin"
+                        allowfullscreen
+                      ></iframe>
+                    </div>
+                    <% if(video.autoplay) { %>
+                      <p class="text-muted fs-7 mt-3 mb-0">
+                        Video tự phát ở chế độ tắt tiếng. Bạn có thể bật âm thanh trực tiếp trong trình phát.
+                      </p>
+                    <% } %>
+                  </div>
+                </section>
+              <% } %>
+            </div>
+          </div>
+        <% } %>
+
+        <footer class="portfolio-footer reveal text-center">
+          <div class="text-muted fw-semibold fs-7">
+            Made by
+            <a href="<%= siteUrl %>" class="link-primary fw-bold"><%= profile.name %></a>
+            with <span class="portfolio-heart" aria-label="love">♥</span>
+            <span class="mx-2">·</span>
+            &copy; <%= new Date().getFullYear() %>
+            <% if (user) { %>
+              <span class="mx-2">·</span>
+              <a href="/addons/personal-profile" class="link-primary">Quản lý Profile</a>
+            <% } %>
+          </div>
+        </footer>
+      </div>
+    </section>
   </main>
+  <script src="/js/home.js"></script>
 </body>
 </html>
