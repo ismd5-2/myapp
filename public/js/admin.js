@@ -3056,8 +3056,8 @@
         smtpFromName,
         "col-md-6",
         label(
-          "Tên hiển thị trong hộp thư người nhận, ví dụ QuangIT.",
-          "Display name shown in the recipient inbox, for example QuangIT."
+          "Tên hiển thị trong hộp thư người nhận, ví dụ tên website của bạn.",
+          "Display name shown in the recipient inbox, for example your website name."
         )
       );
 
