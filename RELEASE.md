@@ -2,6 +2,8 @@
 
 Git is the source of truth; ZIP files are release/checkpoint artifacts only.
 
+For a new VPS, host migration, updates and recovery, follow [DEPLOYMENT.md](DEPLOYMENT.md). Update that guide in the same PR whenever installation or deployment requirements change; see the maintenance rule in [AGENTS.md](AGENTS.md).
+
 ## One-time repository setup
 
 ```bash

@@ -170,10 +170,10 @@ test(
         );
         assert.equal(await Passkey.countDocuments({ user: user._id }), 1);
         const count = mutations.length;
-        await page.click("[data-passkey-list] .btn-light-primary");
+        await page.locator("[data-passkey-list] .btn-light-primary").click();
         await dialog(vi.passkey.name_prompt, undefined, true);
         assert.equal(mutations.length, count);
-        await page.click("[data-passkey-list] .btn-light-primary");
+        await page.locator("[data-passkey-list] .btn-light-primary").click();
         await dialog(vi.passkey.name_prompt, "Personal device");
         await page.waitForFunction(() =>
           document.querySelector("[data-passkey-list]")?.textContent.includes("Personal device")
@@ -237,11 +237,11 @@ test(
 
       await step("Cancel removal leaves the credential intact; confirmed removal revokes other sessions", async () => {
         const count = mutations.length;
-        await page.click("[data-passkey-list] .btn-light-danger");
+        await page.locator("[data-passkey-list] .btn-light-danger").click();
         await page.waitForSelector(".swal2-cancel", { visible: true });
         await respond(true);
         await page.waitForSelector("[data-passkey-add]:not([disabled])");
-        await page.click("[data-passkey-list] .btn-light-danger");
+        await page.locator("[data-passkey-list] .btn-light-danger").click();
         await page.waitForSelector(".swal2-confirm", { visible: true });
         await respond();
         await dialog(vi.passkey.password_prompt, undefined, true);
@@ -252,7 +252,7 @@ test(
           get: () => "Other browser"
         });
         limiter.reset();
-        await page.click("[data-passkey-list] .btn-light-danger");
+        await page.locator("[data-passkey-list] .btn-light-danger").click();
         await page.waitForSelector(".swal2-confirm", { visible: true });
         await respond();
         await dialog(vi.passkey.password_prompt, password);
