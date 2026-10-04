@@ -1,10 +1,9 @@
 /**
  * Thiết lập website (tên, logo, theme, ngôn ngữ, bảo trì, thông báo chung).
  */
-const fs = require("fs/promises");
-const path = require("path");
 const config = require("./config");
 const AppError = require("./appError");
+const storage = require("./storage");
 
 const THEMES = ["light", "dark", "system"];
 
@@ -139,49 +138,28 @@ async function update(input = {}) {
   return get();
 }
 
-function imageExtension(buffer, mime) {
-  if (mime === "image/jpeg" && buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff)
-    return "jpg";
-  if (
-    mime === "image/png" &&
-    buffer.length >= 8 &&
-    buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
-  )
-    return "png";
-  if (
-    mime === "image/webp" &&
-    buffer.length >= 12 &&
-    buffer.subarray(0, 4).toString("ascii") === "RIFF" &&
-    buffer.subarray(8, 12).toString("ascii") === "WEBP"
-  )
-    return "webp";
-  return null;
-}
-
 async function updateLogo(dataUrl) {
   const match = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl || ""));
   if (!match) throw new AppError(400, "admin.site_logo_invalid");
   const buffer = Buffer.from(match[2], "base64");
   if (!buffer.length || buffer.length > 2 * 1024 * 1024) throw new AppError(400, "admin.site_logo_too_large");
-  const extension = imageExtension(buffer, match[1]);
+  const extension = storage.imageExtension(buffer, match[1]);
   if (!extension) throw new AppError(400, "admin.site_logo_invalid");
 
-  const directory = path.join(__dirname, "..", "public", "uploads", "site");
-  await fs.mkdir(directory, { recursive: true });
-  const filename = "logo-" + Date.now() + "." + extension;
-  const target = path.join(directory, filename);
-  await fs.writeFile(target, buffer);
-
+  const stored = await storage.save("site", buffer, {
+    name: "logo-" + Date.now() + "." + extension,
+    maxBytes: 2 * 1024 * 1024
+  });
   const oldLogo = String(config.get("site_logo", "") || "");
   try {
-    await config.set("site_logo", "/uploads/site/" + filename, "string", "Site logo", true);
+    await config.set("site_logo", stored.url, "string", "Site logo", true);
   } catch (error) {
-    await fs.rm(target, { force: true }).catch(() => {});
+    await storage.remove(stored.url, { namespace: "site" }).catch(() => {});
     throw error;
   }
 
   if (oldLogo.startsWith("/uploads/site/")) {
-    await fs.rm(path.join(directory, path.basename(oldLogo)), { force: true }).catch(() => {});
+    await storage.remove(oldLogo, { namespace: "site" }).catch(() => {});
   }
   return get();
 }
@@ -226,9 +204,6 @@ async function updateFavicon(dataUrl, pwa = {}) {
     icon512: pngBuffer(pwa.icon512, 512),
     appleIcon: pngBuffer(pwa.appleIcon, 180)
   };
-  const directory = path.join(__dirname, "..", "public", "uploads", "site");
-  await fs.mkdir(directory, { recursive: true });
-
   const version = Date.now();
   const files = {
     favicon: "favicon-" + version + ".ico",
@@ -236,39 +211,44 @@ async function updateFavicon(dataUrl, pwa = {}) {
     icon512: "pwa-icon-512-" + version + ".png",
     appleIcon: "pwa-apple-180-" + version + ".png"
   };
-  const written = [];
+  const stored = [];
   try {
-    for (const [key, filename] of Object.entries(files)) {
-      await fs.writeFile(path.join(directory, filename), key === "favicon" ? buffer : icons[key]);
-      written.push(filename);
+    for (const [key, name] of Object.entries(files)) {
+      stored.push(
+        await storage.save("site", key === "favicon" ? buffer : icons[key], {
+          name,
+          maxBytes: 2 * 1024 * 1024
+        })
+      );
     }
 
+    const byName = Object.fromEntries(stored.map(item => [item.name, item.url]));
     const previous = get();
     await config.setMany([
       {
         key: "site_shortcut_icon",
-        value: "/uploads/site/" + files.favicon,
+        value: byName[files.favicon],
         type: "string",
         description: "Site favicon",
         public: true
       },
       {
         key: "pwa_icon_192",
-        value: "/uploads/site/" + files.icon192,
+        value: byName[files.icon192],
         type: "string",
         description: "PWA 192x192 icon",
         public: true
       },
       {
         key: "pwa_icon_512",
-        value: "/uploads/site/" + files.icon512,
+        value: byName[files.icon512],
         type: "string",
         description: "PWA 512x512 icon",
         public: true
       },
       {
         key: "pwa_apple_icon",
-        value: "/uploads/site/" + files.appleIcon,
+        value: byName[files.appleIcon],
         type: "string",
         description: "Apple touch icon",
         public: true
@@ -282,12 +262,12 @@ async function updateFavicon(dataUrl, pwa = {}) {
       }
     ]);
 
-    const oldFiles = [previous.favicon, previous.pwa.icon192, previous.pwa.icon512, previous.pwa.appleIcon]
-      .filter(item => String(item || "").startsWith("/uploads/site/"))
-      .map(item => path.basename(item));
-    await Promise.all(oldFiles.map(filename => fs.rm(path.join(directory, filename), { force: true }).catch(() => {})));
+    const oldFiles = [previous.favicon, previous.pwa.icon192, previous.pwa.icon512, previous.pwa.appleIcon].filter(
+      item => String(item || "").startsWith("/uploads/site/")
+    );
+    await Promise.all(oldFiles.map(item => storage.remove(item, { namespace: "site" }).catch(() => {})));
   } catch (error) {
-    await Promise.all(written.map(filename => fs.rm(path.join(directory, filename), { force: true }).catch(() => {})));
+    await Promise.all(stored.map(item => storage.remove(item.url, { namespace: "site" }).catch(() => {})));
     throw error;
   }
   return get();

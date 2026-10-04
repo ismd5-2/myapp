@@ -40,6 +40,7 @@ const featureFlags = require("./featureFlags");
 const incidents = require("./incidents");
 const securityDefense = require("./securityDefense");
 const cloudflareDefense = require("./cloudflareDefense");
+const storage = require("./storage");
 const addons = require("./addons/native");
 
 module.exports = {
@@ -83,5 +84,6 @@ module.exports = {
   incidents,
   securityDefense,
   cloudflareDefense,
+  storage,
   addons
 };

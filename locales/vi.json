@@ -97,7 +97,8 @@
     "invalid_base32": "Secret Base32 không hợp lệ",
     "rate_limited": "Quá nhiều yêu cầu sai. Vui lòng thử lại sau {{wait}}.",
     "payload_too_large": "Dữ liệu gửi lên quá lớn, vui lòng chọn tệp nhỏ hơn",
-    "external_service": "Không thể kết nối dịch vụ {{provider}}: {{detail}}"
+    "external_service": "Không thể kết nối dịch vụ {{provider}}: {{detail}}",
+    "storage_unavailable": "Storage backend hiện không khả dụng."
   },
   "security": {
     "quarantined": "Địa chỉ IP này đang bị Trung tâm phòng thủ tạm thời cách ly."

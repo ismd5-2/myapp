@@ -16,6 +16,13 @@ window.renderCorePlatform = async (panel, vi) => {
     allowed.includes(grant) ||
     (grant.endsWith(".read") && allowed.includes(grant.replace(/\.read$/, ".write")));
   const fmt = value => (value ? new Date(value).toLocaleString(vi ? "vi-VN" : "en-US") : "—");
+  const bytes = value => {
+    const size = Number(value) || 0;
+    if (size < 1024) return size + " B";
+    if (size < 1024 ** 2) return (size / 1024).toFixed(1) + " KB";
+    if (size < 1024 ** 3) return (size / 1024 ** 2).toFixed(1) + " MB";
+    return (size / 1024 ** 3).toFixed(2) + " GB";
+  };
   const badge = (text, kind = "secondary") => node("span", text, "badge badge-light-" + kind);
   const input = (type = "text") => {
     const el = document.createElement("input");
@@ -71,8 +78,8 @@ window.renderCorePlatform = async (panel, vi) => {
     node(
       "div",
       t(
-        "Phân quyền, hàng đợi nền, migration, feature flags và trung tâm sự cố.",
-        "Permissions, background queue, migrations, feature flags and incident center."
+        "Phân quyền, hàng đợi nền, storage, migration, feature flags và trung tâm sự cố.",
+        "Permissions, background queue, storage, migrations, feature flags and incident center."
       ),
       "text-muted fs-7"
     )
@@ -83,6 +90,7 @@ window.renderCorePlatform = async (panel, vi) => {
   const tabs = [
     ["permissions", t("Phân quyền", "Permissions"), "permissions.read"],
     ["jobs", t("Job & Event", "Jobs & Events"), "jobs.read"],
+    ["storage", "Storage", "storage.read"],
     ["migrations", "Migrations", "migrations.read"],
     ["features", "Feature Flags", "features.read"],
     ["incidents", t("Sự cố", "Incidents"), "incidents.read"]
@@ -528,6 +536,125 @@ window.renderCorePlatform = async (panel, vi) => {
       jobInfinite.destroy();
       eventInfinite.destroy();
     };
+  }
+
+  async function renderStorage() {
+    const state = await request("/api/admin/core/storage");
+    if (destroyed || current !== "storage") return;
+
+    host.append(
+      summary([
+        [t("Storage driver", "Storage driver"), state.driver, "primary"],
+        [t("Tổng file", "Total files"), state.files, "info"],
+        [t("Dung lượng uploads", "Upload size"), bytes(state.bytes), "success"],
+        [
+          t("Dung lượng đĩa đã dùng", "Disk used"),
+          state.disk?.usedPercent == null ? "—" : state.disk.usedPercent + "%",
+          state.disk?.usedPercent >= 90 ? "danger" : state.disk?.usedPercent >= 80 ? "warning" : "success"
+        ]
+      ])
+    );
+
+    const note = node(
+      "div",
+      t(
+        "Avatar, logo, favicon/PWA và Site Studio hiện dùng chung Storage service. Backend hiện tại là local volume; API service đã tách để có thể thay driver sau này.",
+        "Avatar, logo, favicon/PWA, and Site Studio now share the Storage service. The current backend is the local volume; the service API is isolated so the driver can be replaced later."
+      ),
+      "alert alert-light-primary mb-6"
+    );
+    host.append(note);
+
+    const namespaceShell = tableShell([
+      t("Namespace", "Namespace"),
+      t("Số file", "Files"),
+      t("Dung lượng", "Size"),
+      t("Tỷ lệ", "Share"),
+      t("Thao tác", "Actions")
+    ]);
+    host.append(namespaceShell.wrap);
+
+    const detailsHost = node("div", "", "mt-6");
+    host.append(detailsHost);
+
+    async function showFiles(namespace) {
+      detailsHost.replaceChildren();
+      const result = await request(
+        "/api/admin/core/storage/files?namespace=" + encodeURIComponent(namespace) + "&limit=100"
+      );
+      if (destroyed || current !== "storage") return;
+
+      const card = node("div", "", "card border border-gray-200");
+      const body = node("div", "", "card-body p-5");
+      body.append(
+        node("h3", t("File trong ", "Files in ") + result.namespace, "fs-4 fw-bold mb-4"),
+        node(
+          "div",
+          t(
+            "Danh sách tối đa 100 file mới nhất. Xóa file vẫn thực hiện tại module sở hữu để tránh tạo tham chiếu mồ côi.",
+            "Up to 100 files are shown. Deletion remains in the owning module to avoid orphaned references."
+          ),
+          "text-muted fs-7 mb-4"
+        )
+      );
+      const shell = tableShell([t("Tên file", "File"), t("Dung lượng", "Size"), t("Cập nhật", "Modified"), "URL"]);
+      for (const item of result.items) {
+        const tr = node("tr");
+        tr.append(
+          node("td", item.name, "fw-semibold text-break"),
+          node("td", bytes(item.bytes)),
+          node("td", fmt(item.modifiedAt), "text-nowrap")
+        );
+        const urlCell = node("td");
+        const link = node("a", item.url, "link-primary text-break fs-7");
+        link.href = item.url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        urlCell.append(link);
+        tr.append(urlCell);
+        shell.body.append(tr);
+      }
+      if (!result.items.length) {
+        const tr = node("tr");
+        const td = node(
+          "td",
+          t("Namespace này chưa có file.", "This namespace has no files."),
+          "text-center text-muted py-6"
+        );
+        td.colSpan = 4;
+        tr.append(td);
+        shell.body.append(tr);
+      }
+      body.append(shell.wrap);
+      card.append(body);
+      detailsHost.append(card);
+    }
+
+    for (const item of state.namespaces || []) {
+      const tr = node("tr");
+      const share = state.bytes ? Math.round((item.bytes / state.bytes) * 1000) / 10 : 0;
+      tr.append(
+        node("td", item.namespace, "fw-bold font-monospace"),
+        node("td", String(item.files)),
+        node("td", bytes(item.bytes)),
+        node("td", share + "%")
+      );
+      const actions = node("td");
+      const open = node("button", t("Xem file", "View files"), "btn btn-sm btn-light-primary");
+      open.type = "button";
+      open.addEventListener("click", () => showFiles(item.namespace).catch(error => App.toast(error.message, true)));
+      actions.append(open);
+      tr.append(actions);
+      namespaceShell.body.append(tr);
+    }
+
+    if (!(state.namespaces || []).length) {
+      const tr = node("tr");
+      const td = node("td", t("Chưa có dữ liệu upload.", "No uploaded data yet."), "text-center text-muted py-8");
+      td.colSpan = 5;
+      tr.append(td);
+      namespaceShell.body.append(tr);
+    }
   }
 
   async function renderMigrations() {
@@ -986,6 +1113,7 @@ window.renderCorePlatform = async (panel, vi) => {
     try {
       if (id === "permissions") await renderPermissions();
       else if (id === "jobs") await renderJobs();
+      else if (id === "storage") await renderStorage();
       else if (id === "migrations") await renderMigrations();
       else if (id === "features") await renderFeatures();
       else if (id === "incidents") await renderIncidents();

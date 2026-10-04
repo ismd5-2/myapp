@@ -114,6 +114,18 @@ router.get("/events", async (req, res) => {
   );
 });
 
+router.get("/storage", async (req, res) => {
+  return res.apiSuccess(await services.storage.stats());
+});
+
+router.get("/storage/files", async (req, res) => {
+  const namespace = services.storage.namespace(req.query.namespace);
+  return res.apiSuccess({
+    namespace,
+    items: await services.storage.list(namespace, { limit: req.query.limit })
+  });
+});
+
 router.get("/migrations", async (req, res) => {
   return res.apiSuccess(await services.migrations.list());
 });
