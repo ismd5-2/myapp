@@ -81,7 +81,8 @@ test("browser studio drafts, dialog cancellation, visual edits and delegated acc
     await page.setRequestInterception(true);
     const mutations = [],
       failures = [],
-      errors = [];
+      errors = [],
+      consoleErrors = [];
     page.on("request", request => {
       if (!request.url().startsWith(base + "/")) return request.abort();
       if (request.url().includes("/api/admin/") && request.method() !== "GET") mutations.push(request.url());
@@ -92,37 +93,28 @@ test("browser studio drafts, dialog cancellation, visual edits and delegated acc
         failures.push([response.status(), response.url()]);
     });
     page.on("pageerror", error => errors.push(error.message));
-    const click = async text => {
-      await page.waitForFunction(
-        text =>
-          [...document.querySelectorAll("[data-appearance-studio] button, [data-appearance-studio] a")].some(
-            element => element.textContent.trim() === text && element.getClientRects().length > 0
-          ),
-        {},
-        text
-      );
-      const handle = await page.evaluateHandle(
-        text =>
-          [...document.querySelectorAll("[data-appearance-studio] button, [data-appearance-studio] a")].find(
-            element => element.textContent.trim() === text && element.getClientRects().length > 0
-          ),
-        text
-      );
-      await handle.evaluate(element => element.scrollIntoView({ block: "center", inline: "center" }));
-      await page.waitForFunction(
-        element => {
+    page.on("console", message => {
+      if (["error", "warn"].includes(message.type())) consoleErrors.push(message.text());
+    });
+    const clickSelector = async selector => {
+      await page.waitForSelector(selector, { visible: true });
+      await page.$eval(selector, element => element.scrollIntoView({ block: "center" }));
+      // Reacquire nodes after renders; wait for Popper and any overlapping toast.
+      await page
+        .locator(selector)
+        .filter(element => {
           const rect = element.getBoundingClientRect();
           return (
-            element.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)) &&
-            !element.closest("[inert]")
+            !element.closest("[inert]") &&
+            element.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))
           );
-        },
-        {},
-        handle
-      );
-      await handle.asElement().click();
-      await handle.dispose();
+        })
+        .click();
     };
+    const click = text =>
+      clickSelector(
+        `xpath///*[@data-appearance-studio]//*[self::button or self::a][normalize-space(.)=${JSON.stringify(text)}]`
+      );
     async function draftAction(text) {
       await click("Thao tác bản nháp");
       await click(text);
@@ -242,6 +234,51 @@ test("browser studio drafts, dialog cancellation, visual edits and delegated acc
       await page.keyboard.press("s");
       await page.keyboard.up("Control");
       assert.equal((await shortcutSaved).status(), 200);
+      await ready();
+    });
+    await t.test("JavaScript preview runs in an opaque sandbox and cannot access the admin page", async () => {
+      await click("JavaScript");
+      await page.$eval("[data-studio-source]", source => {
+        source.value = `
+          window.studioPreviewRan = true;
+          try { parent.document; window.studioParentDenied = false; }
+          catch { window.studioParentDenied = true; }
+        `;
+        source.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      const scriptToggle =
+        'xpath///*[@data-appearance-studio]//label[normalize-space(.)="Chạy JavaScript trong xem trước"]/input';
+      await clickSelector(scriptToggle);
+      assert.equal(await page.$eval(scriptToggle, input => input.checked), true);
+      const previewed = page.waitForResponse(response => response.url().endsWith("/layout/preview"));
+      await editorAction("Xem trước");
+      const { data } = await (await previewed).json();
+      assert.match(data.draft.js, /studioPreviewRan/);
+      assert.equal(JSON.parse((await previewed).request().postData()).runScripts, true);
+      assert.equal(
+        await page.$eval('iframe[title="Xem trước giao diện"]', frame => frame.getAttribute("sandbox")),
+        "allow-scripts"
+      );
+      const previewFrame = await page.waitForFrame(frame => frame.url() === base + data.url);
+      try {
+        await previewFrame.waitForFunction(() => window.studioPreviewRan === true);
+      } catch (error) {
+        t.diagnostic(
+          JSON.stringify({
+            consoleErrors,
+            errors,
+            data,
+            preview: await previewFrame.content(),
+            frameUrl: previewFrame.url()
+          })
+        );
+        throw error;
+      }
+      assert.equal(await previewFrame.evaluate(() => window.studioParentDenied), true);
+      assert.equal(await page.$eval('iframe[title="Xem trước giao diện"]', frame => frame.contentDocument), null);
+      const saved = page.waitForResponse(response => response.url().endsWith("/layout/save"));
+      await draftAction("Lưu nháp");
+      assert.equal((await saved).status(), 200);
       await ready();
     });
     await t.test("delegated readers open the studio without forbidden requests or writable controls", async () => {
