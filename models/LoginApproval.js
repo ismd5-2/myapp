@@ -6,6 +6,8 @@ const schema = new mongoose.Schema(
     challengeHash: { type: String, required: true, unique: true, select: false },
     codeHash: { type: String, required: true, select: false },
     credentialHash: { type: String, required: true, select: false },
+    passkey: { type: mongoose.Schema.Types.ObjectId, ref: "Passkey", default: null },
+    browserHash: { type: String, select: false },
     ip: { type: String, maxlength: 160, default: "" },
     userAgent: { type: String, maxlength: 1000, default: "" },
     state: { type: String, enum: ["pending", "approved", "rejected", "consumed"], default: "pending" },

@@ -3,6 +3,7 @@ const bcrypt = require("bcrypt");
 const User = require("../models/User");
 const AuthSession = require("../models/AuthSession");
 const LoginApproval = require("../models/LoginApproval");
+const Passkey = require("../models/Passkey");
 const AppError = require("./appError");
 const email = require("./email");
 const emailTemplates = require("./emailTemplates");
@@ -68,12 +69,14 @@ async function rejectPending(userId) {
   );
   for (const item of items) require("./realtime").approvalState(item._id, "rejected");
 }
-async function begin(user, req) {
+async function begin(user, req, { passkeyId = null, browserHash = undefined } = {}) {
   // Đọc mới: thiết lập bảo mật có thể đã đổi trong bước nhập mật khẩu/2FA.
   const fresh = await User.findById(user._id).select("+passwordHash +settings.f2a.secret");
   if (!canLogin(fresh)) throw new AppError(403, "auth.login_disabled");
   if (Boolean(fresh.settings?.f2a?.active) !== Boolean(user.settings?.f2a?.active))
     throw new AppError(401, "login_security.invalid");
+  if (passkeyId && !(await Passkey.exists({ _id: passkeyId, user: user._id })))
+    throw new AppError(401, "passkey.invalid");
   if (!fresh.settings?.loginApproval) return null;
   if (!smtpReady()) throw new AppError(503, "login_security.smtp_required");
   await rejectPending(user._id);
@@ -86,6 +89,8 @@ async function begin(user, req) {
     challengeHash: hash(challenge),
     codeHash: hash(code),
     credentialHash: credentialHash(fresh),
+    passkey: passkeyId,
+    browserHash,
     ...info,
     expiresAt
   });
@@ -115,8 +120,10 @@ async function finish(challenge, code, req) {
     throw new AppError(401, "login_security.invalid");
   const info = metadata(req);
   const filter = { challengeHash: hash(challenge), ...info, expiresAt: { $gt: new Date() } };
-  let item = await LoginApproval.findOne(filter).select("+codeHash +credentialHash");
+  let item = await LoginApproval.findOne(filter).select("+codeHash +credentialHash +browserHash");
   if (!item || ["rejected", "consumed"].includes(item.state)) throw new AppError(401, "login_security.invalid");
+  if (item.passkey && item.browserHash !== hash(req.cookies?.csrf_token || ""))
+    throw new AppError(401, "passkey.invalid");
   if (item.state === "pending" && code) {
     if (typeof code !== "string" || !/^\d{6}$/.test(code)) throw new AppError(400, "login_security.code_invalid");
     // Atomic quota: không thể vượt 5 lần thử bằng request song song.
@@ -144,6 +151,8 @@ async function finish(challenge, code, req) {
   const user = await User.findById(item.user).select("+passwordHash +settings.f2a.secret");
   if (!canLogin(user) || credentialHash(user) !== item.credentialHash)
     throw new AppError(401, "login_security.invalid");
+  if (item.passkey && !(await Passkey.exists({ _id: item.passkey, user: item.user })))
+    throw new AppError(401, "passkey.invalid");
   // Chỉ một request được quyền cấp phiên; mã cũ không thể phát hành thêm JWT.
   item = await LoginApproval.findOneAndUpdate(
     { ...filter, state: "approved" },
@@ -151,7 +160,7 @@ async function finish(challenge, code, req) {
     { new: true }
   );
   if (!item) throw new AppError(401, "login_security.invalid");
-  return { user };
+  return { user, passkeyId: item.passkey };
 }
 async function decide(userId, id, approve) {
   const item = await LoginApproval.findOneAndUpdate(

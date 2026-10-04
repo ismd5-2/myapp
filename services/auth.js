@@ -8,6 +8,7 @@ const User = require("../models/User");
 const AuthSession = require("../models/AuthSession");
 const ApiKey = require("../models/ApiKey");
 const AuthToken = require("../models/AuthToken");
+const Passkey = require("../models/Passkey");
 const emailTemplates = require("./emailTemplates");
 const totp = require("./totp");
 const userService = require("./user");
@@ -98,7 +99,7 @@ async function authenticate(identifier, password) {
   return user;
 }
 
-async function createSession(user, req) {
+async function createSession(user, req, { passkeyId = null } = {}) {
   const current = await User.findById(user._id).select("active status permissions emailVerification accountControl");
   accountControl.assertAccess(current, { allowPasswordChange: true });
   user.accountControl = current.accountControl;
@@ -167,6 +168,10 @@ async function createSession(user, req) {
   }
 
   userService.remove(String(user._id));
+  if (passkeyId && !(await Passkey.exists({ _id: passkeyId, user: user._id }))) {
+    await revokeSession(token);
+    throw new AppError(401, "passkey.invalid");
+  }
   loginSecurity.loginAlert(user, req).catch(error => require("./logger").warn("auth.login_alert_failed", { error }));
   return { token, expiresAt };
 }
@@ -314,14 +319,15 @@ async function revokeApiKey(userId, keyId) {
   return result.deletedCount === 1;
 }
 
-async function issueOneTimeToken(userId, type, ttlMinutes) {
+async function issueOneTimeToken(userId, type, ttlMinutes, extra = {}) {
   await AuthToken.deleteMany({ user: userId, type, usedAt: null });
   const rawToken = crypto.randomBytes(32).toString("hex");
   await AuthToken.create({
     user: userId,
     type,
     tokenHash: hash(rawToken),
-    expiresAt: new Date(Date.now() + ttlMinutes * 60 * 1000)
+    expiresAt: new Date(Date.now() + ttlMinutes * 60 * 1000),
+    ...extra
   });
   return rawToken;
 }
@@ -496,8 +502,8 @@ async function updateAvatar(userId, dataUrl) {
   return publicUser(user);
 }
 
-async function createTwoFactorChallenge(user) {
-  return issueOneTimeToken(user._id, "2fa_challenge", 5);
+async function createTwoFactorChallenge(user, { passkeyId = null, browserHash = undefined } = {}) {
+  return issueOneTimeToken(user._id, "2fa_challenge", 5, { passkey: passkeyId, browserHash });
 }
 
 function recoveryCode() {
@@ -526,20 +532,8 @@ function findHashIndex(hashes, candidate) {
   return found;
 }
 
-async function completeTwoFactorLogin(challenge, code, req) {
-  const token = await AuthToken.findOne({
-    type: "2fa_challenge",
-    tokenHash: hash(challenge),
-    usedAt: null,
-    expiresAt: { $gt: new Date() }
-  });
-  if (!token) return null;
-  const user = await User.findById(token.user).select(
-    "+settings.f2a.secret +settings.f2a.recoveryCodeHashes +settings.f2a.lastUsedCounter"
-  );
-  if (!user || !user.settings?.f2a?.active || !user.settings?.f2a?.secret) return null;
-  accountControl.assertAccess(user, { allowPasswordChange: true });
-
+async function consumeTwoFactorCode(user, code) {
+  if (typeof code !== "string" || code.length > 100 || !user.settings?.f2a?.secret) return false;
   const secret = secretCrypto.decrypt(user.settings.f2a.secret);
   const result = totp.verifyWithCounter(secret, code);
   let valid = result.valid;
@@ -560,21 +554,58 @@ async function completeTwoFactorLogin(challenge, code, req) {
     const hashes = user.settings.f2a.recoveryCodeHashes || [];
     const index = findHashIndex(hashes, candidateHash);
     if (index >= 0) {
-      hashes.splice(index, 1);
-      user.settings.f2a.recoveryCodeHashes = hashes;
-      await user.save();
-      valid = true;
+      const updated = await User.updateOne(
+        { _id: user._id, "settings.f2a.recoveryCodeHashes": candidateHash },
+        { $pull: { "settings.f2a.recoveryCodeHashes": candidateHash } }
+      );
+      valid = updated.modifiedCount === 1;
     }
   }
 
-  if (!valid) return null;
+  return valid;
+}
+
+async function reauthenticate(userId, { currentPassword, code } = {}) {
+  if (typeof currentPassword !== "string" || !currentPassword || currentPassword.length > 128)
+    throw new AppError(400, "auth.current_password_invalid");
+  const user = await User.findById(userId).select(
+    "+passwordHash +settings.f2a.secret +settings.f2a.recoveryCodeHashes +settings.f2a.lastUsedCounter"
+  );
+  accountControl.assertAccess(user);
+  if (!(await bcrypt.compare(currentPassword, user.passwordHash)))
+    throw new AppError(400, "auth.current_password_invalid");
+  if (user.settings?.f2a?.active && !(await consumeTwoFactorCode(user, code)))
+    throw new AppError(400, "auth.two_factor_invalid");
+  return user;
+}
+
+async function completeTwoFactorLogin(challenge, code, req) {
+  const token = await AuthToken.findOne({
+    type: "2fa_challenge",
+    tokenHash: hash(challenge),
+    usedAt: null,
+    expiresAt: { $gt: new Date() }
+  }).select("+browserHash");
+  if (!token) return null;
+  if (
+    token.passkey &&
+    (token.browserHash !== hash(req.cookies?.csrf_token || "") ||
+      !(await Passkey.exists({ _id: token.passkey, user: token.user })))
+  )
+    return null;
+  const user = await User.findById(token.user).select(
+    "+settings.f2a.secret +settings.f2a.recoveryCodeHashes +settings.f2a.lastUsedCounter"
+  );
+  if (!user || !user.settings?.f2a?.active || !user.settings?.f2a?.secret) return null;
+  accountControl.assertAccess(user, { allowPasswordChange: true });
+  if (!(await consumeTwoFactorCode(user, code))) return null;
 
   const consumed = await AuthToken.updateOne({ _id: token._id, usedAt: null }, { $set: { usedAt: new Date() } });
   if (consumed.modifiedCount !== 1) return null;
 
-  const approval = await loginSecurity.begin(user, req);
+  const approval = await loginSecurity.begin(user, req, { passkeyId: token.passkey, browserHash: token.browserHash });
   if (approval) return { user, ...approval };
-  return { user, ...(await createSession(user, req)) };
+  return { user, ...(await createSession(user, req, { passkeyId: token.passkey })) };
 }
 
 async function beginTwoFactorSetup(userId) {
@@ -657,6 +688,7 @@ async function adminSetTwoFactor(userId, active) {
 module.exports = {
   register,
   authenticate,
+  reauthenticate,
   createSession,
   verifySession,
   revokeSession,

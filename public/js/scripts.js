@@ -189,6 +189,8 @@
     "/js/scripts.bundle.js",
     "/socket.io/socket.io.js",
     "/js/scripts.js",
+    "/js/vendor/simplewebauthn.js",
+    "/js/passkeys.js",
     "/js/pwa.js",
     "/js/notifications.js",
     "/js/global-search.js"
@@ -744,6 +746,21 @@ function postLoginRedirect(result, fallback) {
     : safeAuthRedirect(fallback);
 }
 
+function continueLogin(result) {
+  const redirect = safeAuthRedirect(new URLSearchParams(location.search).get("redirect"));
+  if (result?.data?.requiresLoginApproval) {
+    sessionStorage.setItem("auth_approval_challenge", result.data.challenge);
+    sessionStorage.setItem("auth_approval_redirect", redirect);
+    location.href = "/auth/login?approval=1";
+  } else if (result?.data?.requiresTwoFactor) {
+    sessionStorage.setItem("auth_2fa_challenge", result.data.challenge);
+    sessionStorage.setItem("auth_2fa_redirect", redirect);
+    location.href = "/auth/login?2fa=1";
+  } else {
+    location.href = postLoginRedirect(result, new URLSearchParams(location.search).get("redirect"));
+  }
+}
+
 // Manual email-code entry and automatic approval checks share one in-flight request.
 let loginApprovalInFlight = null;
 let loginApprovalComplete = false;
@@ -789,6 +806,8 @@ document.addEventListener("submit", async event => {
     form.id === "kt_sign_in_form" && (path === "/auth/forgot-password" || path === "/auth/reset-password");
   if (!isLogin && !isRegister && !isPassword) return;
   event.preventDefault();
+  if (isLogin && form.dataset.authBusy === "1") return;
+  if (isLogin) form.dataset.authBusy = "1";
   const data = Object.fromEntries(new FormData(form).entries());
   const twoFactorMode = isLogin && new URLSearchParams(location.search).get("2fa") === "1";
   if (twoFactorMode) {
@@ -799,6 +818,8 @@ document.addEventListener("submit", async event => {
   }
   const button = form.querySelector('[type="submit"]');
   if (button) button.disabled = true;
+  const passkeyButton = form.querySelector("[data-passkey-login]");
+  if (passkeyButton) passkeyButton.disabled = true;
   try {
     if (isLogin) {
       if (new URLSearchParams(location.search).get("approval") === "1") {
@@ -837,25 +858,7 @@ document.addEventListener("submit", async event => {
         method: "POST",
         body: { identifier: data.username, password: data.password }
       });
-      if (result?.data?.requiresLoginApproval) {
-        sessionStorage.setItem("auth_approval_challenge", result.data.challenge);
-        sessionStorage.setItem(
-          "auth_approval_redirect",
-          safeAuthRedirect(new URLSearchParams(location.search).get("redirect"))
-        );
-        location.href = "/auth/login?approval=1";
-        return;
-      }
-      if (result?.data?.requiresTwoFactor) {
-        sessionStorage.setItem("auth_2fa_challenge", result.data.challenge);
-        sessionStorage.setItem(
-          "auth_2fa_redirect",
-          safeAuthRedirect(new URLSearchParams(location.search).get("redirect"))
-        );
-        location.href = "/auth/login?2fa=1";
-        return;
-      }
-      location.href = postLoginRedirect(result, new URLSearchParams(location.search).get("redirect"));
+      continueLogin(result);
     } else if (isRegister) {
       const result = await App.request("/api/auth/register", {
         method: "POST",
@@ -885,7 +888,9 @@ document.addEventListener("submit", async event => {
   } catch (error) {
     App.toast(error.message, true);
   } finally {
+    if (isLogin) delete form.dataset.authBusy;
     if (button) button.disabled = false;
+    if (passkeyButton) passkeyButton.disabled = !window.App?.passkeys?.supported();
   }
 });
 

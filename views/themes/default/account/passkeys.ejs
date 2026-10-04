@@ -1,0 +1,22 @@
+<div class="card mb-5 mb-xl-10" id="passkeys" data-passkeys data-two-factor="<%=systemData.dataUser.settings?.f2a?.active ? '1' : '0'%>">
+  <div class="card-header border-0 pt-5">
+    <div class="card-title"><div>
+      <h3 class="fw-bold m-0"><%=t("passkey.title")%></h3>
+      <div class="text-muted fw-semibold fs-7 mt-1"><%=t("passkey.description")%></div>
+    </div></div>
+    <div class="card-toolbar"><button type="button" class="btn btn-sm btn-light-primary" data-passkey-add disabled><%=t("passkey.add")%></button></div>
+  </div>
+  <div class="card-body pt-3">
+    <p class="text-muted fs-7"><%=t("passkey.recovery_hint")%></p>
+    <p class="text-muted fs-7 d-none" data-passkey-unsupported><%=t("passkey.unsupported")%></p>
+    <div data-passkey-list aria-live="polite"><%=t("login_security.loading")%></div>
+  </div>
+  <script type="application/json" data-passkey-labels><%-JSON.stringify({
+    name:t("passkey.name_prompt"), password:t("passkey.password_prompt"), code:t("auth.two_factor_prompt"),
+    empty:t("passkey.empty"), rename:t("passkey.rename"), remove:t("passkey.remove"),
+    confirm:t("passkey.remove_confirm"), added:t("passkey.added"), renamed:t("passkey.renamed"), removed:t("passkey.removed"),
+    created:t("passkey.created"), used:t("passkey.last_used"), never:t("passkey.never_used"),
+    synced:t("passkey.synced"), device:t("passkey.device_bound"), unsupported:t("passkey.unsupported"),
+    cancelled:t("passkey.cancelled"), failed:t("passkey.failed")
+  }).replace(/</g, "\\u003c")%></script>
+</div>
