@@ -97,32 +97,69 @@ test("browser studio drafts, dialog cancellation, visual edits and delegated acc
       if (["error", "warn"].includes(message.type())) consoleErrors.push(message.text());
     });
     const clickSelector = async selector => {
+      // Result toasts pause their timer on hover; leave them before waiting for a clear hit target.
+      await page.mouse.move(0, 0);
       await page.waitForSelector(selector, { visible: true });
       await page.$eval(selector, element => element.scrollIntoView({ block: "center" }));
       // Reacquire nodes after renders; wait for Popper and any overlapping toast.
-      await page
-        .locator(selector)
-        .filter(element => {
-          const rect = element.getBoundingClientRect();
-          return (
-            !element.closest("[inert]") &&
-            element.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))
-          );
-        })
-        .click();
+      try {
+        await page
+          .locator(selector)
+          .filter(element => {
+            const rect = element.getBoundingClientRect();
+            return (
+              !element.closest("[inert]") &&
+              element.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))
+            );
+          })
+          .click();
+      } catch (error) {
+        t.diagnostic(
+          JSON.stringify({
+            selector,
+            target: await page.$eval(selector, element => {
+              const rect = element.getBoundingClientRect();
+              const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+              return {
+                rect: rect.toJSON(),
+                inert: !!element.closest("[inert]"),
+                hit: hit?.outerHTML.slice(0, 500),
+                active: document.activeElement?.outerHTML.slice(0, 500)
+              };
+            })
+          })
+        );
+        throw error;
+      }
     };
     const click = text =>
       clickSelector(
         `xpath///*[@data-appearance-studio]//*[self::button or self::a][normalize-space(.)=${JSON.stringify(text)}]`
       );
-    async function draftAction(text) {
-      await click("Thao tác bản nháp");
-      await click(text);
+    async function menuAction(label, text) {
+      await click(label);
+      const toggle = await page.$(
+        `xpath///*[@data-appearance-studio]//button[@data-bs-toggle="dropdown"][normalize-space(.)=${JSON.stringify(label)}]`
+      );
+      try {
+        await page.waitForFunction(button => button.getAttribute("aria-expanded") === "true", {}, toggle);
+        // Exercise Bootstrap keyboard navigation without scrolling a moving Popper menu.
+        const labels = await toggle.evaluate(button =>
+          [...button.parentElement.querySelectorAll(".dropdown-item:not(.disabled)")].map(item =>
+            item.textContent.trim()
+          )
+        );
+        const index = labels.indexOf(text);
+        assert.notEqual(index, -1, `Missing menu action: ${text}`);
+        for (let i = 0; i <= index; i++) await page.keyboard.press("ArrowDown");
+        await page.waitForFunction(text => document.activeElement?.textContent.trim() === text, {}, text);
+        await page.keyboard.press("Enter");
+      } finally {
+        await toggle.dispose();
+      }
     }
-    async function editorAction(text) {
-      await click("Công cụ chỉnh sửa");
-      await click(text);
-    }
+    const draftAction = text => menuAction("Thao tác bản nháp", text);
+    const editorAction = text => menuAction("Công cụ chỉnh sửa", text);
     async function ready() {
       await page.waitForSelector("[data-studio-source]");
       await page.waitForFunction(() => !document.querySelector("[data-appearance-studio]").inert);
@@ -206,6 +243,8 @@ test("browser studio drafts, dialog cancellation, visual edits and delegated acc
       }
     );
     await t.test("visual editing uses a script-free sandbox and saves clean HTML", async () => {
+      // Reproduce the pointer remaining over feedback after a publish dialog closes.
+      await page.locator(".app-toast-host .app-toast:last-child").hover();
       await click("Trang chủ");
       await editorAction("Chỉnh sửa trực quan");
       await page.waitForFunction(() =>
