@@ -7,6 +7,8 @@ const ROOT = path.resolve(__dirname, "..");
 async function run() {
   const checks = [];
   const add = (name, status, detail) => checks.push({ name, status, detail });
+  let smtpConfigured = Boolean(process.env.SMTP_HOST || globalThis.configs?.smtp_host);
+  let smtpDetail = "Configure SMTP before using email-based account recovery";
   try {
     env.validate();
     add("environment", "pass", "Required environment settings are valid");
@@ -58,6 +60,16 @@ async function run() {
         ? "Account data exists"
         : "First-run setup is required"
     );
+    if (!smtpConfigured) {
+      try {
+        const smtp = await connection.db
+          .collection("configs")
+          .findOne({ key: "smtp_host" }, { projection: { value: 1 } });
+        smtpConfigured = typeof smtp?.value === "string" && Boolean(smtp.value.trim());
+      } catch {
+        smtpDetail = "SMTP settings could not be read from the application database";
+      }
+    }
   } catch {
     add("mongodb", "fail", "Database is unavailable; check MONGO_URI, network and credentials");
   } finally {
@@ -75,11 +87,7 @@ async function run() {
     process.env.UPDATE_SSH_FINGERPRINT ? "pass" : "warn",
     "Host fingerprint is required for the internal updater"
   );
-  add(
-    "smtp",
-    process.env.SMTP_HOST || globalThis.configs?.smtp_host ? "pass" : "warn",
-    "Configure SMTP before using email-based account recovery"
-  );
+  add("smtp", smtpConfigured ? "pass" : "warn", smtpConfigured ? "SMTP host is configured" : smtpDetail);
   return {
     checkedAt: new Date().toISOString(),
     version: require("../package.json").version,
