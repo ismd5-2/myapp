@@ -1,0 +1,74 @@
+<div
+  class="app-navbar-item ms-1 ms-md-3 dropdown"
+  data-global-search
+  data-search-hint="<%=t('search.hint')%>"
+  data-search-empty="<%=t('search.empty')%>"
+  data-search-error="<%=t('search.error')%>"
+  data-kt-search-min-length="1"
+  data-kt-search-show-on-focus="false"
+>
+  <button
+    type="button"
+    class="btn btn-icon btn-active-light-primary"
+    data-bs-toggle="dropdown"
+    data-bs-auto-close="outside"
+    aria-expanded="false"
+    aria-label="<%=t('search.open')%>"
+    title="<%=t('search.open')%> · <%=t('search.shortcut')%>"
+    data-global-search-toggle
+  >
+    <i class="ki-duotone ki-magnifier fs-2">
+      <span class="path1"></span><span class="path2"></span>
+    </i>
+  </button>
+
+  <div class="dropdown-menu dropdown-menu-end p-0 shadow border w-300px w-sm-350px w-md-500px">
+    <div class="px-5 pt-5 pb-4 border-bottom">
+      <div class="position-relative" data-kt-search-element="form">
+        <i class="ki-duotone ki-magnifier fs-2 position-absolute top-50 translate-middle-y ms-4 text-gray-500">
+          <span class="path1"></span><span class="path2"></span>
+        </i>
+        <input
+          type="search"
+          class="form-control form-control-solid ps-12 pe-12"
+          placeholder="<%=t('search.placeholder')%>"
+          autocomplete="off"
+          maxlength="80"
+          data-global-search-input
+          data-kt-search-element="input"
+          aria-label="<%=t('search.open')%>"
+          aria-controls="global-search-results"
+          aria-autocomplete="list"
+        >
+        <span class="position-absolute top-50 end-0 translate-middle-y me-4 d-none" data-global-search-spinner data-kt-search-element="spinner">
+          <span class="spinner-border spinner-border-sm text-primary" role="status"></span>
+        </span>
+        <button
+          type="button"
+          class="btn btn-sm btn-icon position-absolute top-50 end-0 translate-middle-y me-2 d-none"
+          aria-label="<%=t('search.clear')%>"
+          data-global-search-clear
+          data-kt-search-element="clear"
+        >
+          <i class="ki-duotone ki-cross fs-2"></i>
+        </button>
+      </div>
+      <div class="d-flex justify-content-between align-items-center mt-3">
+        <span class="text-muted fs-8"><%=t('search.hint')%></span>
+        <span class="badge badge-light fs-8 d-none d-md-inline"><%=t('search.shortcut')%></span>
+      </div>
+    </div>
+
+    <div class="p-3">
+      <div class="text-center text-muted py-8 px-4" data-global-search-status><%=t('search.hint')%></div>
+      <div
+        id="global-search-results"
+        class="scroll-y mh-350px"
+        role="listbox"
+        aria-label="<%=t('search.open')%>"
+        data-global-search-results
+        data-kt-search-element="results"
+      ></div>
+    </div>
+  </div>
+</div>

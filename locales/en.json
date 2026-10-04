@@ -386,6 +386,21 @@
     "push_permission_hint": "Push is delivered only when the browser on this device has permission in the notification center.",
     "email_recipient": "Notification email"
   },
+  "search": {
+    "open": "Quick search",
+    "placeholder": "Search pages, settings, utilities...",
+    "hint": "Type a keyword to quickly search the system.",
+    "empty": "No matching results found.",
+    "error": "Unable to load search results.",
+    "clear": "Clear search",
+    "shortcut": "Ctrl/⌘ K",
+    "group_navigation": "Navigation",
+    "group_account": "Account",
+    "group_utility": "Utilities",
+    "group_admin": "Administration",
+    "group_addon": "Installed utilities",
+    "admin_updates": "System updates"
+  },
   "telegram": {
     "start": "Hello! This is the {{appName}} bot. Use /help to see commands.",
     "help": "Commands: /start, /help, /website, /play",

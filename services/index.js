@@ -29,6 +29,7 @@ const systemHealth = require("./systemHealth");
 const systemTasks = require("./systemTasks");
 const systemUpdates = require("./systemUpdates");
 const userActivity = require("./userActivity");
+const globalSearch = require("./globalSearch");
 const addons = require("./addons/native");
 
 module.exports = {
@@ -61,5 +62,6 @@ module.exports = {
   systemTasks,
   systemUpdates,
   userActivity,
+  globalSearch,
   addons
 };
