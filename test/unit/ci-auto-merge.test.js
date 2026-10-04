@@ -23,7 +23,6 @@ test("CI infrastructure changes remain excluded from automatic merge", () => {
   assert.match(merge, /automatic merge is intentionally skipped/);
 });
 
-
 test("deploy accepts main CI from push or workflow dispatch while excluding pull requests", () => {
   const deploy = read(".github/workflows/deploy.yml");
   assert.match(deploy, /github\.event\.workflow_run\.event != 'pull_request'/);
