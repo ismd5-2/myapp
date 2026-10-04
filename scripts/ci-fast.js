@@ -18,14 +18,19 @@ function run(command, args, label) {
 
 function getChangedFiles() {
   if (process.env.CI_CHANGED_FILES) {
-    return process.env.CI_CHANGED_FILES.split(/\r?\n/).map(item => item.trim()).filter(Boolean);
+    return process.env.CI_CHANGED_FILES.split(/\r?\n/)
+      .map(item => item.trim())
+      .filter(Boolean);
   }
 
   const output = execFileSync("git", ["diff", "--name-only", `${baseSha}...${headSha}`], {
     cwd: root,
     encoding: "utf8"
   });
-  return output.split(/\r?\n/).map(item => item.trim()).filter(Boolean);
+  return output
+    .split(/\r?\n/)
+    .map(item => item.trim())
+    .filter(Boolean);
 }
 
 const changed = getChangedFiles();
@@ -37,15 +42,20 @@ if (!changed.length) {
   process.exit(0);
 }
 
-const checkableJs = changed.filter(file =>
-  file.endsWith(".js") &&
-  !file.startsWith("public/default/") &&
-  !file.startsWith("public/plugins/") &&
-  fs.existsSync(path.join(root, file))
+const checkableJs = changed.filter(
+  file =>
+    file.endsWith(".js") &&
+    !file.startsWith("public/default/") &&
+    !file.startsWith("public/plugins/") &&
+    fs.existsSync(path.join(root, file))
 );
 
 for (const file of checkableJs) {
   run(process.execPath, ["--check", file], `Syntax: ${file}`);
+}
+
+if (checkableJs.length) {
+  run("npx", ["prettier", "--check", ...checkableJs], "Formatting: changed JavaScript");
 }
 
 run(process.execPath, ["scripts/check-project.js"], "Project static checks");
@@ -77,11 +87,9 @@ for (const file of changed) {
   if (file.startsWith("test/unit/") && file.endsWith(".test.js")) add(file);
 }
 
-if (changed.some(file =>
-  file.startsWith("views/") ||
-  file.startsWith("public/css/") ||
-  file.startsWith("public/js/")
-)) {
+if (
+  changed.some(file => file.startsWith("views/") || file.startsWith("public/css/") || file.startsWith("public/js/"))
+) {
   add(
     "test/unit/frontend.test.js",
     "test/unit/action-ui.test.js",
@@ -98,11 +106,7 @@ for (const file of changed) {
 }
 
 if (addonSlugs.size) {
-  add(
-    "test/unit/addons.test.js",
-    "test/unit/addon-native.test.js",
-    "test/unit/addon-examples.test.js"
-  );
+  add("test/unit/addons.test.js", "test/unit/addon-native.test.js", "test/unit/addon-examples.test.js");
 
   for (const slug of addonSlugs) {
     add(`test/unit/${slug}.test.js`);
@@ -141,11 +145,7 @@ const featureMap = [
   },
   {
     match: /cron/i,
-    tests: [
-      "test/unit/cron-history.test.js",
-      "test/unit/cron-schedule.test.js",
-      "test/unit/cleanup-cron.test.js"
-    ]
+    tests: ["test/unit/cron-history.test.js", "test/unit/cron-schedule.test.js", "test/unit/cleanup-cron.test.js"]
   },
   {
     match: /email/i,
@@ -175,19 +175,11 @@ const featureMap = [
   },
   {
     match: /i18n|language|locale/i,
-    tests: [
-      "test/unit/i18n.test.js",
-      "test/unit/language-inputs.test.js",
-      "test/unit/languages-managed.test.js"
-    ]
+    tests: ["test/unit/i18n.test.js", "test/unit/language-inputs.test.js", "test/unit/languages-managed.test.js"]
   },
   {
     match: /siteSettings|site-settings|siteDescription|maintenance/i,
-    tests: [
-      "test/unit/site-settings.test.js",
-      "test/unit/site-description.test.js",
-      "test/unit/maintenance.test.js"
-    ]
+    tests: ["test/unit/site-settings.test.js", "test/unit/site-description.test.js", "test/unit/maintenance.test.js"]
   },
   {
     match: /backup/i,
@@ -208,9 +200,7 @@ for (const group of featureMap) {
   if (group.match.test(changedText)) add(...group.tests);
 }
 
-const coreSourceChanged = changed.some(file =>
-  /^(models|routers|services|middleware)\/.+\.js$/.test(file)
-);
+const coreSourceChanged = changed.some(file => /^(models|routers|services|middleware)\/.+\.js$/.test(file));
 
 if (coreSourceChanged && tests.size === 0) {
   process.stdout.write("\nNo safe targeted mapping for changed core source; using all unit tests.\n");
