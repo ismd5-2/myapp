@@ -153,6 +153,14 @@ const userSchema = new mongoose.Schema(
         default: null
       }
     },
+    accountControl: {
+      lockedUntil: { type: Date, default: null },
+      lockReason: { type: String, default: "", maxlength: 500 },
+      lockedAt: { type: Date, default: null },
+      lockedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+      forcePasswordChange: { type: Boolean, default: false },
+      forcePasswordChangeSetAt: { type: Date, default: null }
+    },
     activeSessionId: {
       type: mongoose.Schema.Types.ObjectId,
       default: null,
@@ -176,6 +184,11 @@ userSchema.set("toJSON", {
     delete ret.passwordHash;
     delete ret.loginHistory;
     delete ret.activeSessionId;
+    if (ret.accountControl) {
+      delete ret.accountControl.lockReason;
+      delete ret.accountControl.lockedBy;
+      delete ret.accountControl.lockedAt;
+    }
     if (ret.settings?.f2a) {
       delete ret.settings.f2a.secret;
       delete ret.settings.f2a.pendingSecret;

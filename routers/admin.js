@@ -208,6 +208,60 @@ router.get("/users/:id/activity", async (req, res) => {
   });
 });
 
+router.patch("/users/:id/account-control", async (req, res) => {
+  validation.objectId(req.params.id);
+  if (String(req.params.id) === String(req.user._id)) throw new AppError(400, "admin.self_admin_protected");
+
+  const user = await User.findById(req.params.id);
+  if (!user) throw new AppError(404, "errors.user_not_found");
+  const before = services.accountControl.state(user);
+  const input = {};
+
+  if (Object.hasOwn(req.body || {}, "lockedUntil")) {
+    if (req.body.lockedUntil === null) input.lockedUntil = null;
+    else {
+      const value = validation.text(req.body.lockedUntil, { min: 1, max: 80 });
+      if (!value) throw new AppError(400, "admin.account_lock_until_invalid");
+      input.lockedUntil = new Date(value);
+      input.lockReason = validation.text(req.body.lockReason, { min: 1, max: 500 }) || "";
+    }
+  }
+  if (Object.hasOwn(req.body || {}, "forcePasswordChange")) {
+    if (typeof req.body.forcePasswordChange !== "boolean") throw new AppError(400, "errors.validation");
+    input.forcePasswordChange = req.body.forcePasswordChange;
+  }
+
+  const result = await services.accountControl.update(req.params.id, input, req.user._id);
+  await services.audit.record(req, {
+    action: "user.account_control",
+    resource: "user",
+    target: req.params.id,
+    before,
+    after: result,
+    metadata: {
+      locked: result.locked,
+      lockedUntil: result.lockedUntil,
+      forcePasswordChange: result.forcePasswordChange
+    }
+  });
+  return res.apiSuccess(result, 200, "admin.account_control_saved");
+});
+
+router.post("/users/:id/revoke-sessions", async (req, res) => {
+  validation.objectId(req.params.id);
+  if (String(req.params.id) === String(req.user._id)) throw new AppError(400, "admin.self_admin_protected");
+  if (!(await User.exists({ _id: req.params.id }))) throw new AppError(404, "errors.user_not_found");
+
+  const result = await services.accountControl.revokeSessions(req.params.id);
+  await services.audit.record(req, {
+    action: "user.sessions_revoke_all",
+    resource: "user",
+    target: req.params.id,
+    metadata: result
+  });
+  return res.apiSuccess(result, 200, "admin.sessions_revoked");
+});
+
 router.post("/users/:id/password", async (req, res) => {
   validation.objectId(req.params.id);
   if (String(req.params.id) === String(req.user._id)) throw new AppError(400, "admin.self_admin_protected");

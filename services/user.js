@@ -36,6 +36,10 @@ function createSafeUser(user) {
     status: source.status || "active",
     active: source.active !== false,
     permissions: source.permissions || { login: true },
+    accountControl: {
+      lockedUntil: source.accountControl?.lockedUntil || null,
+      forcePasswordChange: source.accountControl?.forcePasswordChange === true
+    },
     settings,
     emailVerification: source.emailVerification || {
       verified: false,
@@ -96,7 +100,7 @@ async function getById(userId) {
   if (cached) cache.delete(key);
 
   const user = await User.findById(userId)
-    .select("_id name username email avatar role status active permissions settings emailVerification")
+    .select("_id name username email avatar role status active permissions accountControl settings emailVerification")
     .lean();
 
   if (!user) return null;

@@ -137,7 +137,10 @@
     "security_verification": "Security verification",
     "current_password_invalid": "Current password is incorrect",
     "change_password_fields_required": "Current password and new password are required",
-    "password_changed_current_session": "Password changed successfully. Other signed-in sessions were revoked."
+    "password_changed_current_session": "Password changed successfully. Other signed-in sessions were revoked.",
+    "account_temporarily_locked": "This account is temporarily locked until {{until}}.",
+    "password_change_required_title": "Password change required",
+    "password_change_required": "An administrator requires you to change your password before continuing."
   },
   "api_key": {
     "required": "API key is required",
@@ -161,6 +164,10 @@
     "emails": "Sent emails",
     "user_updated": "User updated",
     "self_admin_protected": "You cannot remove your own admin access or disable your own account",
+    "account_lock_until_invalid": "The lock time must be in the future and no more than 365 days away.",
+    "account_lock_reason_required": "Enter a reason for locking this account.",
+    "account_control_saved": "Account controls updated.",
+    "sessions_revoked": "All sign-in sessions for this account were revoked.",
     "backup_completed": "Backup completed",
     "cron_not_found": "Cron job not found",
     "users": "Users",

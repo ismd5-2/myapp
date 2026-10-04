@@ -1,5 +1,7 @@
+<% if (systemData.dataUser.accountControl?.forcePasswordChange !== true) { %>
 <%- include('search') %>
 <%- include('notifications') %>
+<% } %>
 
 <%- include('theme-mode') %>
 <div class="app-navbar-item ms-1 ms-md-4" id="kt_header_user_menu_toggle">

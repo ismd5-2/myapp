@@ -8,6 +8,16 @@
   Fragment này được nạp bằng AJAX qua GET /api/fragments/section/settings/security,
   vì vậy mỗi khối script đều tự bảo vệ bằng cờ data-bound để không gắn listener hai lần.
 %>
+<% const mustChangePassword = systemData.dataUser.accountControl?.forcePasswordChange === true; %>
+<% if (mustChangePassword) { %>
+<div class="alert alert-warning d-flex align-items-start gap-3 mb-5">
+  <i class="ki-duotone ki-shield-tick fs-2x text-warning"></i>
+  <div>
+    <div class="fw-bold"><%=t("auth.password_change_required_title")%></div>
+    <div class="text-muted"><%=t("auth.password_change_required")%></div>
+  </div>
+</div>
+<% } %>
 <!-- ================= ĐỔI MẬT KHẨU ================= -->
 <div class="card mb-5 mb-xl-10" data-password-card>
   <div class="card-header border-0 pt-5">
@@ -74,6 +84,9 @@
       await App.request("/api/auth/password/change", { method: "POST", body: data });
       form.reset();
       show(<%-JSON.stringify(t("auth.password_changed_current_session"))%>);
+      if (<%=mustChangePassword ? "true" : "false"%>) {
+        window.setTimeout(() => location.replace("/profile?tab=security"), 250);
+      }
     } catch (error) {
       show(error.message || <%-JSON.stringify(t("admin.request_failed"))%>, true);
     } finally {
@@ -83,6 +96,7 @@
 })();
 </script>
 
+<% if (!mustChangePassword) { %>
 <!-- ================= XÁC THỰC HAI LỚP (2FA) ================= -->
 <div class="card mb-5 mb-xl-10" id="two-factor-card" data-active="<%=systemData.dataUser.settings?.f2a?.active ? "1" : "0"%>">
   <div class="card-header border-0 pt-5">
@@ -267,3 +281,4 @@
 </script>
 
 <%- include("login-security") %>
+<% } %>

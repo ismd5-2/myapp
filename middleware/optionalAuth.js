@@ -5,6 +5,7 @@
  */
 const authService = require("../services/auth");
 const userService = require("../services/user");
+const accountControl = require("../services/accountControl");
 const { getAuthToken } = require("./token");
 
 module.exports = async (req, res, next) => {
@@ -18,10 +19,22 @@ module.exports = async (req, res, next) => {
     const verified = await authService.verifySession(token);
     const user = await userService.getById(verified.userId);
 
-    if (user && user.active !== false && user.status !== "disabled" && user.status !== "banned") {
+    if (
+      user &&
+      user.active !== false &&
+      user.status !== "disabled" &&
+      user.status !== "banned" &&
+      !accountControl.isLocked(user)
+    ) {
       req.user = user;
       req.authSessionId = verified.sessionId;
       res.locals.user = user;
+    } else if (user && accountControl.isLocked(user) && req.cookies?.auth_token) {
+      res.clearCookie("auth_token", {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax"
+      });
     }
   } catch (error) {
     req.user = null;
