@@ -106,6 +106,19 @@ router.post("/site-settings/logo", async (req, res) => {
   return res.apiSuccess(settings);
 });
 
+router.post("/site-settings/favicon", async (req, res) => {
+  const before = { favicon: services.siteSettings.get().favicon };
+  const settings = await services.siteSettings.updateFavicon(req.body?.data);
+  await services.audit.record(req, {
+    action: "site-settings.favicon",
+    resource: "site-settings",
+    before,
+    after: { favicon: settings.favicon },
+    metadata: { favicon: settings.favicon }
+  });
+  return res.apiSuccess(settings);
+});
+
 router.get("/smtp", (req, res) => {
   const { password, ...settings } = services.email.smtpSettings();
   return res.apiSuccess({ ...settings, hasPassword: Boolean(password) });

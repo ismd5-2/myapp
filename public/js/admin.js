@@ -2681,6 +2681,33 @@
       logoCol.append(logoBox);
       basicGrid.append(logoCol);
 
+      const faviconCol = node("div", "", "col-12");
+      faviconCol.append(node("label", "Favicon", "form-label fw-semibold d-block"));
+      const faviconBox = node("div", "", "d-flex flex-wrap align-items-center gap-5");
+      const faviconPreviewWrap = node("div", "", "symbol symbol-64px bg-light rounded p-2");
+      const faviconPreview = document.createElement("img");
+      faviconPreview.src = data.favicon || "/media/logos/favicon.ico";
+      faviconPreview.alt = "Favicon";
+      faviconPreview.className = "mw-100 mh-50px object-fit-contain";
+      faviconPreviewWrap.append(faviconPreview);
+      const faviconActions = node("div", "", "d-flex flex-column gap-2");
+      const faviconInput = document.createElement("input");
+      faviconInput.type = "file";
+      faviconInput.accept = ".ico,image/x-icon,image/vnd.microsoft.icon";
+      faviconInput.className = "d-none";
+      const chooseFavicon = button(
+        label("Chọn favicon.ico mới", "Choose new favicon.ico"),
+        () => faviconInput.click(),
+        "btn btn-light-primary"
+      );
+      faviconActions.append(
+        chooseFavicon,
+        node("span", label("ICO · tối đa 512 KB", "ICO · max 512 KB"), "text-muted fs-8")
+      );
+      faviconBox.append(faviconPreviewWrap, faviconActions, faviconInput);
+      faviconCol.append(faviconBox);
+      basicGrid.append(faviconCol);
+
       const maintenanceNotice = node("div", "", "alert alert-warning d-flex align-items-center mt-6");
       maintenanceNotice.classList.toggle("d-none", !maintenance.checked);
       maintenanceNotice.append(
@@ -2727,6 +2754,43 @@
           } finally {
             chooseLogo.disabled = false;
             logoInput.value = "";
+          }
+        });
+        reader.readAsDataURL(file);
+      });
+
+      faviconInput.addEventListener("change", () => {
+        const file = faviconInput.files?.[0];
+        if (!file) return;
+        clearLocal(basicAlert);
+        if (!file.name.toLowerCase().endsWith(".ico") || file.size > 512 * 1024) {
+          showLocal(
+            basicAlert,
+            label("Favicon phải là file .ico và không vượt quá 512 KB.", "Favicon must be an .ico file up to 512 KB."),
+            true
+          );
+          faviconInput.value = "";
+          return;
+        }
+        const reader = new FileReader();
+        reader.addEventListener("load", async () => {
+          chooseFavicon.disabled = true;
+          try {
+            const updated = await request("/api/admin/site-settings/favicon", {
+              method: "POST",
+              body: { data: reader.result }
+            });
+            const url = updated.favicon + "?v=" + Date.now();
+            faviconPreview.src = url;
+            for (const icon of document.querySelectorAll('link[rel~="icon"], link[rel="shortcut icon"]')) {
+              icon.href = url;
+            }
+            showLocal(basicAlert, label("Đã cập nhật favicon.", "Favicon updated."));
+          } catch (error) {
+            showLocal(basicAlert, error.message || words.failed, true);
+          } finally {
+            chooseFavicon.disabled = false;
+            faviconInput.value = "";
           }
         });
         reader.readAsDataURL(file);

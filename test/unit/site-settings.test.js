@@ -32,6 +32,26 @@ test("uploaded site logos persist in a dedicated Docker volume", () => {
   assert.match(compose, /site_uploads_data:\/app\/public\/uploads\/site/);
 });
 
+test("site favicon is configurable, persisted and rendered from dynamic config", () => {
+  const service = read("services/siteSettings.js");
+  const router = read("routers/admin.js");
+  const admin = read("public/js/admin.js");
+  const container = read("views/themes/default/container.ejs");
+  const favicon = fs.readFileSync(path.join(root, "public/media/logos/favicon.ico"));
+
+  assert.equal(favicon.readUInt16LE(0), 0);
+  assert.equal(favicon.readUInt16LE(2), 1);
+  assert.ok(favicon.readUInt16LE(4) > 0);
+  assert.match(service, /site_shortcut_icon/);
+  assert.match(service, /async function updateFavicon/);
+  assert.match(service, /favicon-" \+ Date\.now\(\) \+ "\.ico"/);
+  assert.match(router, /router\.post\("\/site-settings\/favicon"/);
+  assert.match(admin, /\/api\/admin\/site-settings\/favicon/);
+  assert.match(admin, /accept = "\.ico,image\/x-icon,image\/vnd\.microsoft\.icon"/);
+  assert.match(container, /dynamicConfig\.site_shortcut_icon/);
+  assert.doesNotMatch(container, /site_url%>\/media\/logos\/favicon\.ico/);
+});
+
 test("maintenance page uses configured branding and localized text", () => {
   const page = read("views/themes/default/error/maintenance.ejs");
   assert.match(page, /dynamicConfig\.site_logo/);

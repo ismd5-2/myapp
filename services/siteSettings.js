@@ -29,6 +29,7 @@ function get() {
     appName,
     description: String(value("siteDescription", value("site_description", appName)) || ""),
     logo: String(value("site_logo", "/media/logos/logo-2.svg") || "/media/logos/logo-2.svg"),
+    favicon: String(value("site_shortcut_icon", "/media/logos/favicon.ico") || "/media/logos/favicon.ico"),
     theme: normalizeTheme(value("site_theme", "system")),
     language: normalizeLanguage(value("site_language", "vi")),
     maintenance: value("maintenance", false) === true,
@@ -179,6 +180,43 @@ async function updateLogo(dataUrl) {
   return get();
 }
 
+function isIco(buffer) {
+  return (
+    buffer.length >= 6 && buffer.readUInt16LE(0) === 0 && buffer.readUInt16LE(2) === 1 && buffer.readUInt16LE(4) > 0
+  );
+}
+
+async function updateFavicon(dataUrl) {
+  const match =
+    /^data:(?:image\/(?:x-icon|vnd\.microsoft\.icon)|application\/octet-stream)?;base64,([A-Za-z0-9+/=]+)$/.exec(
+      String(dataUrl || "")
+    );
+  if (!match) throw new AppError(400, "admin.site_favicon_invalid");
+
+  const buffer = Buffer.from(match[1], "base64");
+  if (!buffer.length || buffer.length > 512 * 1024) throw new AppError(400, "admin.site_favicon_too_large");
+  if (!isIco(buffer)) throw new AppError(400, "admin.site_favicon_invalid");
+
+  const directory = path.join(__dirname, "..", "public", "uploads", "site");
+  await fs.mkdir(directory, { recursive: true });
+  const filename = "favicon-" + Date.now() + ".ico";
+  const target = path.join(directory, filename);
+  await fs.writeFile(target, buffer);
+
+  const oldFavicon = String(config.get("site_shortcut_icon", "") || "");
+  try {
+    await config.set("site_shortcut_icon", "/uploads/site/" + filename, "string", "Site favicon", true);
+  } catch (error) {
+    await fs.rm(target, { force: true }).catch(() => {});
+    throw error;
+  }
+
+  if (oldFavicon.startsWith("/uploads/site/favicon-")) {
+    await fs.rm(path.join(directory, path.basename(oldFavicon)), { force: true }).catch(() => {});
+  }
+  return get();
+}
+
 module.exports = {
   THEMES,
   get LANGUAGES() {
@@ -189,6 +227,7 @@ module.exports = {
   get,
   update,
   updateLogo,
+  updateFavicon,
   normalizeTheme,
   normalizeLanguage
 };
