@@ -36,18 +36,12 @@ test("dispatched main CI explicitly continues deploy and full regression with ex
   const full = read(".github/workflows/full-ci.yml");
 
   assert.match(ci, /actions: write/);
-  assert.match(
-    ci,
-    /gh workflow run deploy\.yml --repo "\$GITHUB_REPOSITORY" --ref main -f sha="\$GITHUB_SHA"/
-  );
+  assert.match(ci, /gh workflow run deploy\.yml --repo "\$GITHUB_REPOSITORY" --ref main -f sha="\$GITHUB_SHA"/);
   assert.match(deploy, /workflow_dispatch:/);
   assert.match(deploy, /QUANGIT_CI_VERIFIED_SHA/);
   assert.match(
     deploy,
     /gh workflow run full-ci\.yml --repo "\$GITHUB_REPOSITORY" --ref main -f sha="\$QUANGIT_CI_VERIFIED_SHA"/
   );
-  assert.match(
-    full,
-    /ref: \$\{\{ github\.event_name == 'workflow_dispatch' && inputs\.sha/
-  );
+  assert.match(full, /ref: \$\{\{ github\.event_name == 'workflow_dispatch' && inputs\.sha/);
 });
