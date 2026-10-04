@@ -1,0 +1,77 @@
+name: Full CI
+
+on:
+  workflow_run:
+    workflows:
+      - Deploy Production
+    types:
+      - completed
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  full:
+    name: Full regression checks
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_branch == 'main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      mongodb:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping:1})'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && 'main' || github.event.workflow_run.head_sha }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts --prefer-offline --no-audit
+
+      - name: Run full checks
+        id: project-check
+        shell: bash
+        run: |
+          set -o pipefail
+          (npm run release:check && npm run test:integration && PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" npm run test:passkey-browser) 2>&1 | tee check.log
+        env:
+          NODE_ENV: test
+          MONGO_URI: mongodb://127.0.0.1:27017/app_ci
+          JWT_SECRET: ci-only-long-random-secret-value-not-for-production
+          TOTP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+          APP_NAME: Test Application
+          APP_URL: http://localhost:3000
+
+      - name: Publish check output
+        if: always()
+        run: |
+          echo "## Full regression checks" >> "$GITHUB_STEP_SUMMARY"
+          echo '\`\`\`text' >> "$GITHUB_STEP_SUMMARY"
+          cat check.log >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+          echo '\`\`\`' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload check output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: full-ci-output-${{ github.run_id }}
+          path: check.log
+          if-no-files-found: ignore

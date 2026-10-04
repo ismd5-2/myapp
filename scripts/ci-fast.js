@@ -1,0 +1,230 @@
+const fs = require("fs");
+const path = require("path");
+const { execFileSync, spawnSync } = require("child_process");
+
+const root = path.resolve(__dirname, "..");
+const baseSha = process.env.CI_BASE_SHA || process.argv[2] || "origin/main";
+const headSha = process.env.CI_HEAD_SHA || process.argv[3] || "HEAD";
+
+function run(command, args, label) {
+  process.stdout.write(`\n==> ${label}\n`);
+  const result = spawnSync(command, args, {
+    cwd: root,
+    stdio: "inherit",
+    env: process.env
+  });
+  if (result.status !== 0) process.exit(result.status || 1);
+}
+
+function getChangedFiles() {
+  if (process.env.CI_CHANGED_FILES) {
+    return process.env.CI_CHANGED_FILES.split(/\r?\n/).map(item => item.trim()).filter(Boolean);
+  }
+
+  const output = execFileSync("git", ["diff", "--name-only", `${baseSha}...${headSha}`], {
+    cwd: root,
+    encoding: "utf8"
+  });
+  return output.split(/\r?\n/).map(item => item.trim()).filter(Boolean);
+}
+
+const changed = getChangedFiles();
+process.stdout.write(`Fast CI: ${changed.length} changed file(s)\n`);
+for (const file of changed) process.stdout.write(` - ${file}\n`);
+
+if (!changed.length) {
+  process.stdout.write("No changed files. Nothing to test.\n");
+  process.exit(0);
+}
+
+const checkableJs = changed.filter(file =>
+  file.endsWith(".js") &&
+  !file.startsWith("public/default/") &&
+  !file.startsWith("public/plugins/") &&
+  fs.existsSync(path.join(root, file))
+);
+
+for (const file of checkableJs) {
+  run(process.execPath, ["--check", file], `Syntax: ${file}`);
+}
+
+run(process.execPath, ["scripts/check-project.js"], "Project static checks");
+
+const broadImpact = [
+  "package.json",
+  "package-lock.json",
+  "server.js",
+  "app.js",
+  "docker-compose.yml",
+  "routers/index.js",
+  "middleware/index.js",
+  "services/index.js"
+].some(file => changed.includes(file));
+
+if (broadImpact) {
+  run("npm", ["run", "test:unit"], "Shared core changed: all unit tests");
+  process.exit(0);
+}
+
+const tests = new Set();
+const add = (...files) => {
+  for (const file of files) {
+    if (fs.existsSync(path.join(root, file))) tests.add(file);
+  }
+};
+
+for (const file of changed) {
+  if (file.startsWith("test/unit/") && file.endsWith(".test.js")) add(file);
+}
+
+if (changed.some(file =>
+  file.startsWith("views/") ||
+  file.startsWith("public/css/") ||
+  file.startsWith("public/js/")
+)) {
+  add(
+    "test/unit/frontend.test.js",
+    "test/unit/action-ui.test.js",
+    "test/unit/loading-ui.test.js",
+    "test/unit/page-loader.test.js",
+    "test/unit/admin-frontend-refinement.test.js"
+  );
+}
+
+const addonSlugs = new Set();
+for (const file of changed) {
+  const match = file.match(/^examples\/addons\/([^/]+)\//);
+  if (match) addonSlugs.add(match[1]);
+}
+
+if (addonSlugs.size) {
+  add(
+    "test/unit/addons.test.js",
+    "test/unit/addon-native.test.js",
+    "test/unit/addon-examples.test.js"
+  );
+
+  for (const slug of addonSlugs) {
+    add(`test/unit/${slug}.test.js`);
+    if (slug === "personal-profile") add("test/unit/personal-profile.test.js");
+    if (slug === "banking") add("test/unit/banking.test.js");
+    if (slug === "food-order") {
+      add("test/unit/food-order-auto.test.js", "test/unit/food-order-statistics.test.js");
+    }
+  }
+}
+
+const featureMap = [
+  {
+    match: /auth|login|password|totp|2fa|two-factor|passkey|session-policy|sessionPolicy|accountControl/i,
+    tests: [
+      "test/unit/auth-links.test.js",
+      "test/unit/auth-redirect.test.js",
+      "test/unit/passkeys.test.js",
+      "test/unit/totp.test.js",
+      "test/unit/two-factor-security.test.js",
+      "test/unit/account-control.test.js"
+    ]
+  },
+  {
+    match: /notification|push/i,
+    tests: [
+      "test/unit/notification-preferences.test.js",
+      "test/unit/notification-senders.test.js",
+      "test/unit/push.test.js",
+      "test/unit/push-worker.test.js"
+    ]
+  },
+  {
+    match: /analytics/i,
+    tests: ["test/unit/analytics-realtime.test.js", "test/unit/analytics-writer.test.js"]
+  },
+  {
+    match: /cron/i,
+    tests: [
+      "test/unit/cron-history.test.js",
+      "test/unit/cron-schedule.test.js",
+      "test/unit/cleanup-cron.test.js"
+    ]
+  },
+  {
+    match: /email/i,
+    tests: [
+      "test/unit/email-security.test.js",
+      "test/unit/email-verification-registration.test.js",
+      "test/unit/login-email-history.test.js"
+    ]
+  },
+  {
+    match: /addon/i,
+    tests: [
+      "test/unit/addons.test.js",
+      "test/unit/addon-native.test.js",
+      "test/unit/addon-storage.test.js",
+      "test/unit/addon-user-menu.test.js"
+    ]
+  },
+  {
+    match: /systemHealth|system-health|systemTasks|system-tasks|systemUpdates|system-updates|system-log/i,
+    tests: [
+      "test/unit/system-health.test.js",
+      "test/unit/system-tasks.test.js",
+      "test/unit/system-updates.test.js",
+      "test/unit/system-logs-ui.test.js"
+    ]
+  },
+  {
+    match: /i18n|language|locale/i,
+    tests: [
+      "test/unit/i18n.test.js",
+      "test/unit/language-inputs.test.js",
+      "test/unit/languages-managed.test.js"
+    ]
+  },
+  {
+    match: /siteSettings|site-settings|siteDescription|maintenance/i,
+    tests: [
+      "test/unit/site-settings.test.js",
+      "test/unit/site-description.test.js",
+      "test/unit/maintenance.test.js"
+    ]
+  },
+  {
+    match: /backup/i,
+    tests: ["test/unit/backup-integrity.test.js", "test/unit/backupFormat.test.js"]
+  },
+  {
+    match: /ssh/i,
+    tests: ["test/unit/ssh-terminal.test.js", "test/unit/ssh-revocation.test.js"]
+  },
+  {
+    match: /audit/i,
+    tests: ["test/unit/audit.test.js"]
+  }
+];
+
+const changedText = changed.join("\n");
+for (const group of featureMap) {
+  if (group.match.test(changedText)) add(...group.tests);
+}
+
+const coreSourceChanged = changed.some(file =>
+  /^(models|routers|services|middleware)\/.+\.js$/.test(file)
+);
+
+if (coreSourceChanged && tests.size === 0) {
+  process.stdout.write("\nNo safe targeted mapping for changed core source; using all unit tests.\n");
+  run("npm", ["run", "test:unit"], "Fallback: all unit tests");
+  process.exit(0);
+}
+
+if (!tests.size) {
+  process.stdout.write("\nNo unit test group is needed for these files. Fast CI complete.\n");
+  process.exit(0);
+}
+
+const selected = [...tests].sort();
+process.stdout.write(`\nSelected ${selected.length} targeted unit test file(s):\n`);
+for (const file of selected) process.stdout.write(` - ${file}\n`);
+
+run(process.execPath, ["--test", ...selected], "Targeted unit tests");

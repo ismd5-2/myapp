@@ -2,55 +2,63 @@ name: CI
 
 on:
   pull_request:
+    branches:
+      - main
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - ready_for_review
   push:
+    branches:
+      - main
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
-  check:
+  fast:
+    name: Fast checks
+    if: github.event_name == 'push' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
-    services:
-      mongodb:
-        image: mongo:7
-        ports:
-          - 27017:27017
-        options: >-
-          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping:1})'"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 12
-    timeout-minutes: 10
+    timeout-minutes: 5
+
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: npm
           cache-dependency-path: package-lock.json
-      # npm ci: cài đúng phiên bản đã khoá trong package-lock.json (build tái lập được)
-      - run: npm ci --ignore-scripts
-      - name: Run checks
-        id: project-check
-        shell: bash
-        run: |
-          set -o pipefail
-          (npm run release:check && npm run test:integration && PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" npm run test:passkey-browser) 2>&1 | tee check.log
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts --prefer-offline --no-audit
+
+      - name: Run targeted PR checks
+        if: github.event_name == 'pull_request'
+        run: node scripts/ci-fast.js
         env:
+          CI_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          CI_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           NODE_ENV: test
-          MONGO_URI: mongodb://127.0.0.1:27017/app_ci
           JWT_SECRET: ci-only-long-random-secret-value-not-for-production
           TOTP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
           APP_NAME: Test Application
           APP_URL: http://localhost:3000
-      - name: Publish check output
-        if: always()
-        run: |
-          echo "## release:check + integration + passkey browser" >> "$GITHUB_STEP_SUMMARY"
-          echo '\`\`\`text' >> "$GITHUB_STEP_SUMMARY"
-          cat check.log >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
-          echo '\`\`\`' >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload check output
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: check-output
-          path: check.log
-          if-no-files-found: ignore
+
+      - name: Verify merged commit quickly
+        if: github.event_name == 'push'
+        run: npm run check:deploy && npm run check:static
+        env:
+          NODE_ENV: test
+          JWT_SECRET: ci-only-long-random-secret-value-not-for-production
+          TOTP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+          APP_NAME: Test Application
+          APP_URL: http://localhost:3000
