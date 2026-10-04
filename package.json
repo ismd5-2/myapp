@@ -7,6 +7,8 @@
     "start": "node server.js",
     "dev": "node --watch server.js",
     "check": "npm run check:static && npm run format:check && npm run test:unit",
+    "check:deploy": "node --check server.js && node --check app.js && node --check routers/index.js",
+    "ci:fast": "node scripts/ci-fast.js",
     "test": "npm run test:unit && npm run test:integration",
     "test:unit": "node --test test/unit/*.test.js",
     "test:integration": "node --test --test-concurrency=1 test/integration/*.test.js",

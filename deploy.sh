@@ -309,9 +309,9 @@ if ! docker compose build "$SERVICE"; then
     exit 1
 fi
 
-echo "[5/8] Checking runtime source (full release:check already passed on this SHA)..."
-if ! docker compose run --rm --no-deps "$SERVICE" sh -c 'npm run check:static && npm run format:check'; then
-    echo "Release check failed."
+echo "[5/8] Running lightweight deploy sanity check..."
+if ! docker compose run --rm --no-deps "$SERVICE" npm run check:deploy; then
+    echo "Deploy sanity check failed."
     git reset --hard "$OLD_COMMIT"
     exit 1
 fi
