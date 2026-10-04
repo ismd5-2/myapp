@@ -3,7 +3,7 @@
 ## Cấp quyền
 
 Admin → Người dùng → sửa tài khoản → chọn `moderator`.
-Moderator đứng giữa User và Admin về quyền sử dụng addon. Role này không được vào API/Dashboard quản trị, đổi role, cài addon hay sửa giao diện.
+Moderator đứng giữa User và Admin về quyền sử dụng addon. Từ core 1.19.0, Admin có thể cấp grant quản trị riêng cho User/Moderator; role tự nó không cấp quyền quản trị. Chỉ Admin được đổi role/grant.
 
 Admin → Addon → Quyền sử dụng:
 
@@ -36,19 +36,11 @@ Chức năng: tải nhiều file lần lượt, danh sách phân trang, tìm tro
 
 ## Sửa giao diện
 
-Admin → Giao diện có ba vùng `Header`, `Footer`, `Trang chủ`.
+Admin → Website → Giao diện mở Studio 1.19.0: HTML đầy đủ, CSS/JS/head, thiết kế, menu, tài nguyên và trang riêng. Hỗ trợ sửa trực quan, khối mẫu, responsive preview, nhập/xuất JSON và lịch sử không cắt 10 phiên bản. Luôn **lưu nháp → xem trước → xuất bản**; phục hồi phiên bản chỉ đổi bản nháp.
 
-- Bật “Dùng nội dung tùy chỉnh” cho vùng cần thay.
-- Sửa HTML trong ô nguồn. Hỗ trợ các thẻ nội dung, bảng, ảnh, link, class Bootstrap được cho phép và style cơ bản (màu hex, cỡ chữ, khoảng cách, căn chữ).
-- Biến: `{{siteName}}`, `{{siteDescription}}`, `{{year}}`; giá trị được escape rồi lọc HTML lại.
-- Script, iframe, form, EJS, JavaScript URL, event handler và thuộc tính điều khiển ứng dụng không được phép.
-- Dùng ảnh nội bộ như `/uploads/site/...` để tuân theo CSP hiện tại. Kho file riêng không phải kho ảnh công khai.
-- Lưu nháp chưa thay đổi website. Xem trước hiển thị các vùng đã bật trong iframe không được chạy script, có chế độ rộng 390px; vùng tắt được ghi chú dùng mặc định.
-- Xuất bản lưu nháp hiện tại rồi áp dụng. Nếu một phiên khác sửa trong lúc này, API trả 409 thay vì ghi đè.
-- Giữ 10 phiên bản xuất bản trước. Khôi phục chỉ thay bản nháp; xem trước rồi xuất bản để áp dụng.
-- “Dùng lại mặc định” tắt ba vùng ở bản nháp; xuất bản để trở về giao diện gốc.
-- Header tùy chỉnh giữ menu tài khoản. Admin và các trang xác thực luôn dùng template gốc, giúp quản trị viên sửa hoặc khôi phục khi bố cục không như ý.
-- Toàn bộ nháp/lịch sử/bản xuất bản nằm trong MongoDB (`sitelayouts`), không sửa template EJS trên đĩa và không mất khi deploy. Tải lại trang sau khi xuất bản để header/footer mới xuất hiện ở các tab đang mở.
+Admin có toàn quyền mã phía client. Có thể giao `layout.read`, `layout.write`, `layout.code` theo công việc; người chỉ sửa nội dung an toàn vẫn dùng bộ lọc cũ. Trang quản trị/xác thực giữ template gốc. Nháp/bản xuất bản/lịch sử nằm trong MongoDB, tài nguyên Studio nằm trong volume `public/uploads/site` và công khai.
+
+Hướng dẫn chi tiết và ma trận quyền: [CORE_STUDIO.md](CORE_STUDIO.md). Yêu cầu hạ tầng, sao lưu và khóa: [DEPLOYMENT.md](../DEPLOYMENT.md).
 
 ## Bảo trì
 

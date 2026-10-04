@@ -45,9 +45,14 @@ function createApp() {
   app.use(middleware.i18n);
   app.use(middleware.response);
   const json = express.json({ limit: process.env.JSON_BODY_LIMIT || "4mb" });
+  const studioJson = express.json({ limit: process.env.STUDIO_BODY_LIMIT || "16mb" });
   const menuJson = express.json({ limit: process.env.FOOD_MENU_BODY_LIMIT || "16mb" });
   app.use((req, res, next) => {
-    const parser = req.method === "PUT" && req.path === "/api/addons/food-order/menu" ? menuJson : json;
+    const parser = /^\/api\/admin\/(layout|site-assets)(?:\/|$)/.test(req.path)
+      ? studioJson
+      : req.method === "PUT" && req.path === "/api/addons/food-order/menu"
+        ? menuJson
+        : json;
     parser(req, res, next);
   });
   app.use(express.urlencoded({ extended: false, limit: process.env.FORM_BODY_LIMIT || "256kb" }));
@@ -62,8 +67,20 @@ function createApp() {
       }
     )
   );
+  for (const type of ["css", "js"])
+    app.get("/custom/custom." + type, async (req, res, next) => {
+      try {
+        res
+          .set("Cache-Control", "no-store")
+          .type(type === "css" ? "text/css" : "application/javascript")
+          .send(await require("./services/siteLayout").asset(type));
+      } catch (error) {
+        next(error);
+      }
+    });
   app.use(express.static(path.join(__dirname, "public"), { maxAge: "5m" }));
 
+  app.use(require("./services/writeGate").middleware);
   middleware(app);
   app.use(rateLimit({ windowMs: 60_000, max: 360, scope: "dynamic" }));
   app.use(setupGuard);

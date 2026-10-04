@@ -23,7 +23,7 @@
     </div>
     <div class="separator my-2"></div>
     <div class="menu-item px-5"><a href="/profile" class="menu-link px-5"><%=t("nav.profile")%></a></div>
-    <% if (systemData.dataUser.role === "admin") { %><div class="menu-item px-5"><a href="/admin" class="menu-link px-5"><%=t("nav.admin")%></a></div><% } %>
+    <% if (systemData.canAdmin === true) { %><div class="menu-item px-5"><a href="/admin" class="menu-link px-5"><%=t("nav.admin")%></a></div><% } %>
     <div data-kt-menu-trigger="{default: 'click', lg: 'hover'}" data-kt-menu-placement="left-start" class="menu-item px-5">
       <span class="menu-link px-5">
         <span class="menu-title"><%=t("addons.catalog")%></span>

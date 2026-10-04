@@ -1,0 +1,328 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const mongoose = require("mongoose");
+const bcrypt = require("bcrypt");
+const crypto = require("crypto");
+const fs = require("fs/promises");
+const path = require("path");
+const User = require("../../models/User");
+const Config = require("../../models/Config");
+const ApiKey = require("../../models/ApiKey");
+const AuthSession = require("../../models/AuthSession");
+const Outbox = require("../../models/EmailOutbox");
+const auth = require("../../services/auth");
+const layout = require("../../services/siteLayout");
+const backup = require("../../services/backup");
+const verification = require("../../services/backupVerification");
+const outbox = require("../../services/emailOutbox");
+const email = require("../../services/email");
+const realtime = require("../../services/realtime");
+const createApp = require("../../app");
+const uri = process.env.MONGO_URI || "";
+test(
+  "core studio, delegated grants, scoped keys, email retries, setup recovery and verified backups",
+  { skip: !/^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/.test(uri) && "requires disposable app_ci MongoDB" },
+  async t => {
+    await mongoose.connect(uri, { dbName: "app_ci_studio" });
+    await mongoose.connection.dropDatabase();
+    await Promise.all([Config.init(), require("../../models/OperationLock").init()]);
+    globalThis.configs = Object.freeze({ setup_completed: true, analytics_enabled: false });
+    const password = "studio-owner-password";
+    const owner = await User.create({
+      name: "Owner",
+      username: "studio_owner",
+      email: "owner@example.invalid",
+      passwordHash: await bcrypt.hash(password, 8),
+      role: "admin",
+      settings: { loginAlerts: false }
+    });
+    const viewer = await User.create({
+      name: "Designer",
+      username: "studio_viewer",
+      email: "viewer@example.invalid",
+      passwordHash: await bcrypt.hash(password, 8),
+      role: "moderator",
+      permissions: { login: true, admin: ["layout.read"] },
+      settings: { loginAlerts: false }
+    });
+    const requestContext = { get: () => "Test", ip: "127.0.0.1" };
+    const ownerSession = await auth.createSession(owner, requestContext),
+      viewerSession = await auth.createSession(viewer, requestContext);
+    ownerSession.sessionId = (await auth.verifySession(ownerSession.token)).sessionId;
+    const server = createApp().listen(0, "127.0.0.1");
+    realtime.init(server);
+    const savedUrl = process.env.APP_URL,
+      artifacts = [];
+    try {
+      await new Promise(resolve => server.once("listening", resolve));
+      const base = "http://127.0.0.1:" + server.address().port;
+      process.env.APP_URL = base;
+      const csrfResponse = await fetch(base + "/api/system/csrf-token");
+      const csrf = (await csrfResponse.json()).data.csrfToken;
+      const guestHeaders = { "x-csrf-token": csrf, cookie: "csrf_token=" + encodeURIComponent(csrf) };
+      const call = async (url, method = "GET", body, token = ownerSession.token, key = null) => {
+        const response = await fetch(base + url, {
+          method,
+          headers: {
+            "content-type": "application/json",
+            ...(key ? { "x-api-key": key } : token ? { authorization: "Bearer " + token } : guestHeaders)
+          },
+          body: body === undefined ? undefined : JSON.stringify(body),
+          redirect: "manual"
+        });
+        return {
+          status: response.status,
+          json: response.headers.get("content-type")?.includes("json") ? await response.json() : null,
+          response
+        };
+      };
+      let state;
+      await t.test(
+        "drafts do not affect public code; CAS, publication, private previews and history work",
+        async () => {
+          state = (await call("/api/admin/layout")).json.data;
+          const draft = {
+            ...state.draft,
+            homepage: {
+              enabled: true,
+              mode: "full",
+              html: '<h1 class="own-class" onclick="window.demo=true">Studio published</h1><svg viewBox="0 0 1 1"></svg>'
+            },
+            css: "body { --studio-test: published; }",
+            js: "window.studioTest = true;",
+            navigation: [{ label: "Info", href: "/p/info", newTab: false }],
+            pages: [
+              {
+                slug: "info",
+                title: "Information",
+                html: "<h1>Custom page</h1>",
+                mode: "full",
+                enabled: true,
+                visibility: "public"
+              },
+              {
+                slug: "private",
+                title: "Private",
+                html: "Private content",
+                mode: "full",
+                enabled: true,
+                visibility: "authenticated"
+              }
+            ]
+          };
+          const saved = await call("/api/admin/layout/save", "POST", { revision: state.revision, draft });
+          assert.equal(saved.status, 200);
+          state = saved.json.data;
+          assert.doesNotMatch(await (await fetch(base + "/custom/custom.css")).text(), /--studio-test/);
+          assert.equal((await call("/api/admin/layout/save", "POST", { revision: 0, draft })).status, 409);
+          const preview = await call("/api/admin/layout/preview", "POST", { draft });
+          assert.equal(preview.status, 200);
+          assert.equal((await call(preview.json.data.url)).status, 200);
+          assert.equal((await call(preview.json.data.url, "GET", undefined, viewerSession.token)).status, 404);
+          const published = await call("/api/admin/layout/publish", "POST", {
+            revision: state.revision,
+            note: "First publication"
+          });
+          assert.equal(published.status, 200);
+          state = published.json.data;
+          assert.match(await (await fetch(base + "/custom/custom.css")).text(), /--studio-test/);
+          assert.match(await (await fetch(base + "/")).text(), /own-class.*onclick="window.demo=true"/);
+          assert.match(await (await fetch(base + "/p/info")).text(), /Custom page/);
+          assert.equal((await call("/p/private", "GET", undefined, null)).status, 302);
+          assert.equal((await call("/p/private")).status, 200);
+          const restored = await call("/api/admin/layout/restore", "POST", {
+            revision: state.revision,
+            id: state.history[0].id
+          });
+          assert.equal(restored.status, 200);
+          assert.match(
+            await (await fetch(base + "/custom/custom.css")).text(),
+            /--studio-test/,
+            "history restore only changes the draft"
+          );
+        }
+      );
+      await t.test("delegated read access cannot write layouts, change accounts or grant permissions", async () => {
+        assert.equal((await call("/api/admin/layout", "GET", undefined, viewerSession.token)).status, 200);
+        assert.equal(
+          (await call("/api/admin/layout/save", "POST", { revision: 0, draft: layout.defaults() }, viewerSession.token))
+            .status,
+          403
+        );
+        assert.equal((await call("/api/admin/users", "GET", undefined, viewerSession.token)).status, 403);
+        await User.updateOne({ _id: viewer._id }, { $set: { "permissions.admin": ["users.write"] } });
+        assert.equal(
+          (await call("/api/admin/users/" + viewer._id, "PATCH", { role: "admin" }, viewerSession.token)).status,
+          403
+        );
+        assert.equal(
+          (
+            await call(
+              "/api/admin/users/" + viewer._id,
+              "PATCH",
+              { permissions: { admin: ["system.write"] } },
+              viewerSession.token
+            )
+          ).status,
+          403
+        );
+      });
+      await t.test("API keys enforce expiry, rotation, current privileges and account state", async () => {
+        const created = await call(
+          "/api/auth/api-keys",
+          "POST",
+          { name: "Test key", scopes: ["profile.read", "profile.write"], expiresAt: new Date(Date.now() + 86400000) },
+          viewerSession.token
+        );
+        assert.equal(created.status, 201);
+        const key = created.json.data;
+        assert.equal(
+          (await call("/api/core/v1/me", "GET", undefined, null, key.key)).json.data._id,
+          String(viewer._id)
+        );
+        assert.equal((await call("/api/core/v1/health", "GET", undefined, null, key.key)).status, 403);
+        assert.equal(
+          (await call("/api/core/v1/me", "PATCH", { name: "API name", role: "admin" }, null, key.key)).status,
+          200
+        );
+        assert.equal((await User.findById(viewer._id)).role, "moderator");
+        const rotated = await call("/api/auth/api-keys/" + key.id + "/rotate", "POST", {}, viewerSession.token);
+        assert.equal(rotated.status, 201);
+        assert.equal((await call("/api/core/v1/me", "GET", undefined, null, key.key)).status, 401);
+        assert.equal((await call("/api/core/v1/me", "GET", undefined, null, rotated.json.data.key)).status, 200);
+        await ApiKey.updateOne({ _id: rotated.json.data.id }, { $set: { expiresAt: new Date(0) } });
+        assert.equal((await call("/api/core/v1/me", "GET", undefined, null, rotated.json.data.key)).status, 401);
+        const active = await auth.createApiKey(viewer._id);
+        await User.updateOne({ _id: viewer._id }, { $set: { active: false } });
+        assert.equal((await call("/api/core/v1/me", "GET", undefined, null, active.key)).status, 401);
+        await User.updateOne({ _id: viewer._id }, { $set: { active: true } });
+      });
+      await t.test("forgot password stays neutral and queue retries without exposing security payloads", async () => {
+        assert.equal((await call("/api/auth/password/forgot", "POST", { identifier: owner.email }, null)).status, 200);
+        assert.equal(
+          (await call("/api/auth/password/forgot", "POST", { identifier: "missing@example.invalid" }, null)).status,
+          200
+        );
+        const item = await Outbox.findOne({ kind: "reset" }).select("+payload");
+        assert.ok(item);
+        assert.match(item.payload, /^v1\./);
+        assert.doesNotMatch(item.payload, /token=|owner@example/);
+        const adminList = await call("/api/admin/outbox");
+        assert.ok(adminList.json.data.every(entry => entry.payload === undefined));
+        globalThis.configs = Object.freeze({
+          ...globalThis.configs,
+          smtp_host: "smtp.example.invalid",
+          smtp_from: "test@example.invalid"
+        });
+        const send = email.send;
+        try {
+          email.send = async () => {
+            throw new Error("SMTP offline");
+          };
+          await outbox.tick();
+          const pending = await Outbox.findById(item._id);
+          assert.equal(pending.status, "pending");
+          assert.equal(pending.attempts, 1);
+          await Outbox.updateOne({ _id: item._id }, { $set: { nextAttemptAt: new Date(0) } });
+          email.send = async () => ({ messageId: "test" });
+          await outbox.tick();
+          const sent = await Outbox.findById(item._id).select("+payload");
+          assert.equal(sent.status, "sent");
+          assert.equal(sent.payload, "");
+        } finally {
+          email.send = send;
+        }
+      });
+      await t.test("restore requires recent authentication and operation leases reject overlapping work", async () => {
+        await AuthSession.collection.updateOne(
+          { _id: ownerSession.sessionId },
+          { $set: { createdAt: new Date(Date.now() - 10 * 60000) } },
+          { timestamps: false }
+        );
+        assert.equal((await call("/api/admin/backups/nonexistent/restore", "POST", {})).status, 403);
+        assert.equal((await call("/api/auth/reauthenticate", "POST", { currentPassword: password })).status, 200);
+        const locks = require("../../services/operationLock");
+        let release;
+        const held = locks.run("verify", () => new Promise(resolve => (release = resolve)));
+        for (let tries = 0; !release && tries < 100; tries++) await new Promise(resolve => setTimeout(resolve, 5));
+        assert.ok(release);
+        await assert.rejects(
+          locks.run("restore", async () => {}),
+          error => error.statusCode === 409
+        );
+        release();
+        await held;
+      });
+      await t.test("backups restore in a scratch database and full file restore preserves the lease", async () => {
+        const file = path.join(__dirname, "../../public/uploads/site", "studio-test-" + crypto.randomUUID() + ".txt");
+        await fs.mkdir(path.dirname(file), { recursive: true });
+        await fs.writeFile(file, "Original file");
+        try {
+          const snapshot = await backup.create({ pruneAfter: false });
+          artifacts.push(snapshot.id);
+          assert.equal((await backup.inspect(snapshot.id)).filesRestorable, true);
+          assert.equal((await verification.verify(snapshot.id)).success, true);
+          await fs.writeFile(file, "Changed");
+          const restored = await backup.restore(snapshot.id, "RESTORE " + snapshot.id, { files: true });
+          artifacts.push(restored.rollbackId);
+          assert.equal(await fs.readFile(file, "utf8"), "Original file");
+          assert.equal(await require("../../services/operationLock").active(), null);
+          assert.equal(globalThis.configs.maintenance, true);
+        } finally {
+          await fs.rm(file, { force: true });
+        }
+      });
+      await t.test("a manual backup cron excludes its own request and run when draining writers", async () => {
+        ownerSession.token = (await auth.createSession(await User.findById(owner._id), requestContext)).token;
+        const job = await require("../../models/CronJob").create({
+          name: "Manual backup regression",
+          task: "backup",
+          enabled: false,
+          schedule: { type: "interval", intervalMinutes: 1440, timezone: "UTC" }
+        });
+        const before = new Set((await backup.list()).map(item => item.id));
+        const result = await call("/api/admin/cron/" + job._id + "/run", "POST", {});
+        assert.equal(result.status, 200);
+        assert.equal(result.json.data.lastStatus, "success");
+        artifacts.push(...(await backup.list()).filter(item => !before.has(item.id)).map(item => item.id));
+      });
+      await t.test("expired setup lease is recovered while an active lease prevents a second installer", async () => {
+        await User.deleteMany({});
+        await Config.deleteMany({});
+        globalThis.configs = Object.freeze({});
+        const setup = require("../../services/setup");
+        await Config.create({
+          key: "setup_install_lock",
+          value: { owner: "old", expiresAt: new Date(Date.now() + 60000) },
+          type: "object"
+        });
+        await assert.rejects(
+          setup.complete({
+            name: "New",
+            username: "new_owner",
+            email: "new@example.invalid",
+            password: "new-install-password"
+          }),
+          error => error.statusCode === 409
+        );
+        await Config.updateOne({ key: "setup_install_lock" }, { $set: { "value.expiresAt": new Date(0) } });
+        const result = await setup.complete({
+          name: "New",
+          username: "new_owner",
+          email: "new@example.invalid",
+          password: "new-install-password"
+        });
+        assert.ok(result.userId);
+        assert.equal(await Config.exists({ key: "setup_install_lock" }), null);
+      });
+    } finally {
+      for (const id of artifacts) await backup.remove(id);
+      realtime.close();
+      await outbox.stop();
+      await new Promise(resolve => server.close(resolve));
+      process.env.APP_URL = savedUrl;
+      await mongoose.connection.dropDatabase();
+      await mongoose.disconnect();
+    }
+  }
+);

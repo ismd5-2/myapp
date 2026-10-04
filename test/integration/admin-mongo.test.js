@@ -421,6 +421,8 @@ test(
       const customCodeData = (await customCode.json()).data;
       assert.equal(typeof customCodeData.css, "string");
       assert.equal(typeof customCodeData.js, "string");
+      let appearanceState = (await (await fetch(base + "/api/admin/layout", { headers: authorized })).json()).data;
+      const originalPublicJs = await (await fetch(base + "/custom/custom.js")).text();
 
       const formattedCss = await fetch(base + "/api/admin/site-code/format", {
         method: "POST",
@@ -433,18 +435,27 @@ test(
       const savedCss = await fetch(base + "/api/admin/site-code/css", {
         method: "PUT",
         headers: authorized,
-        body: JSON.stringify({ code: ".ci-test{color:red}" })
+        body: JSON.stringify({ code: ".ci-test{color:red}", revision: appearanceState.revision })
       });
       assert.equal(savedCss.status, 200);
+      appearanceState.revision = (await savedCss.json()).data.revision;
 
       const savedJs = await fetch(base + "/api/admin/site-code/js", {
         method: "PUT",
         headers: authorized,
-        body: JSON.stringify({ code: "window.CITest=1" })
+        body: JSON.stringify({ code: "window.CITest=1", revision: appearanceState.revision })
       });
       assert.equal(savedJs.status, 200);
       const savedJsData = (await savedJs.json()).data;
       assert.match(savedJsData.code, /window\.CITest = 1;/);
+      assert.equal(await (await fetch(base + "/custom/custom.js")).text(), originalPublicJs);
+      const publishedCode = await fetch(base + "/api/admin/layout/publish", {
+        method: "POST",
+        headers: authorized,
+        body: JSON.stringify({ revision: savedJsData.revision, note: "Integration publication" })
+      });
+      assert.equal(publishedCode.status, 200);
+      assert.match(await (await fetch(base + "/custom/custom.js")).text(), /window\.CITest = 1;/);
       assert.equal((await fetch(base + "/custom/custom.js")).status, 200);
 
       const siteLogoUpdated = await fetch(base + "/api/admin/site-settings/logo", {
@@ -797,6 +808,23 @@ test(
       assert.equal(restored.status, 200);
       const restoredData = (await restored.json()).data;
       assert.ok(restoredData.rollbackId);
+      async function loginAfterRestore() {
+        assert.equal(
+          (await fetch(base + "/api/admin", { headers: authorized })).status,
+          503,
+          "restore revokes prior sessions"
+        );
+        const login = await fetch(base + "/api/auth/login", {
+          method: "POST",
+          headers: laneHeaders,
+          body: JSON.stringify({ identifier: "ci_admin", password: "test-admin-password" })
+        });
+        assert.equal(login.status, 200);
+        const cookie = login.headers.get("set-cookie")?.match(/auth_token=[^;]+/)?.[0];
+        assert.ok(cookie);
+        authorized = { ...headers, cookie: csrfCookie + "; " + cookie };
+      }
+      await loginAfterRestore();
 
       const probeAfterRestore = await fetch(base + "/api/admin/configs/ci_restore_probe", { headers: authorized });
       assert.equal(probeAfterRestore.status, 200);
@@ -820,6 +848,7 @@ test(
       );
       assert.equal(rollbackRestore.status, 200);
       const rollbackResult = (await rollbackRestore.json()).data;
+      await loginAfterRestore();
 
       const backupDownload = await fetch(base + "/api/admin/backups/" + encodeURIComponent(backupId) + "/download", {
         headers: authorized

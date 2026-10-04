@@ -143,7 +143,8 @@
     "password_change_required": "Quản trị viên yêu cầu bạn đổi mật khẩu trước khi tiếp tục sử dụng hệ thống.",
     "verification_resend": "Gửi lại email xác minh",
     "verification_resend_prompt": "Nhập email hoặc tên đăng nhập để gửi lại liên kết xác minh.",
-    "verification_resend_accepted": "Nếu tài khoản chưa xác minh và đủ điều kiện, email sẽ được gửi. Vui lòng kiểm tra hộp thư và chờ ít nhất 60 giây trước khi gửi lại."
+    "verification_resend_accepted": "Nếu tài khoản chưa xác minh và đủ điều kiện, email sẽ được gửi. Vui lòng kiểm tra hộp thư và chờ ít nhất 60 giây trước khi gửi lại.",
+    "reauthentication_required": "Vui lòng xác thực lại trước thao tác này."
   },
   "api_key": {
     "required": "API key là bắt buộc",
@@ -258,7 +259,11 @@
     "notifications": "Thông báo",
     "addons": "Tiện ích",
     "layout": "Giao diện",
-    "languages": "Ngôn ngữ"
+    "languages": "Ngôn ngữ",
+    "backup_busy": "Một tác vụ backup/phục hồi đang chạy. Hãy thử lại sau.",
+    "offsite_not_configured": "Chưa cấu hình kho backup ngoài VPS.",
+    "backup_encryption_key_invalid": "Khóa mã hóa backup chưa hợp lệ.",
+    "backup_not_restorable": "Bản sao chưa đủ điều kiện phục hồi."
   },
   "email_messages": {
     "verify_subject": "Xác minh email {{appName}}",
@@ -270,7 +275,8 @@
   },
   "email_service": {
     "smtp_not_configured": "SMTP chưa được cấu hình",
-    "invalid_from": "Người gửi (From) phải là địa chỉ email đầy đủ, ví dụ noreply@example.com"
+    "invalid_from": "Người gửi (From) phải là địa chỉ email đầy đủ, ví dụ noreply@example.com",
+    "outbox_conflict": "Không thể thao tác thư này: thư đã hết hạn, đang gửi hoặc đã xử lý."
   },
   "nav": {
     "profile": "Hồ sơ",
@@ -459,7 +465,8 @@
     "required": "Ứng dụng chưa được thiết lập.",
     "already_completed": "Ứng dụng đã được thiết lập.",
     "invalid_fields": "Thông tin thiết lập không hợp lệ.",
-    "completed": "Thiết lập ứng dụng thành công."
+    "completed": "Thiết lập ứng dụng thành công.",
+    "in_progress": "Một phiên cài đặt đang thực hiện. Hãy thử lại sau."
   },
   "site_announcement": {
     "preview": "Xem thử",
@@ -551,7 +558,8 @@
     "invalid": "Nội dung giao diện không hợp lệ (tối đa 64 KiB mỗi phần).",
     "no_template_code": "Chỉ hỗ trợ HTML, không hỗ trợ mã EJS hoặc mã máy chủ.",
     "conflict": "Giao diện đã được sửa ở nơi khác. Sao chép nội dung đang sửa rồi tải lại bản nháp.",
-    "version_missing": "Không tìm thấy phiên bản giao diện."
+    "version_missing": "Không tìm thấy phiên bản giao diện.",
+    "project_too_large": "Bản nháp và bản xuất bản vượt dung lượng lưu trữ cho một dự án. Hãy đưa tài nguyên lớn vào kho tệp."
   },
   "languages": {
     "invalid": "Mã, tên hoặc bản dịch ngôn ngữ không hợp lệ.",

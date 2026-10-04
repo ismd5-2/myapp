@@ -2,6 +2,12 @@
 const sanitize = require("sanitize-html");
 const crypto = require("node:crypto");
 const Layout = require("../models/SiteLayout");
+const Version = require("../models/SiteLayoutVersion");
+const appearance = require("./appearance");
+const customCode = require("./customCode");
+const config = require("./config");
+const logger = require("./logger");
+const { calculateObjectSize } = require("bson");
 const AppError = require("./appError");
 const SLOTS = ["header", "footer", "homepage"];
 const MAX_HTML = 64 * 1024;
@@ -83,24 +89,30 @@ function cleanHtml(source) {
     }
   });
 }
+function section(input) {
+  if (!input || typeof input.enabled !== "boolean" || typeof input.html !== "string")
+    throw new AppError(400, "layout.invalid");
+  return input.mode === "full"
+    ? { enabled: input.enabled, html: input.html, mode: "full" }
+    : { enabled: input.enabled, html: cleanHtml(input.html), mode: "safe" };
+}
 function normalize(input) {
+  const keys = [...SLOTS, ...Object.keys(appearance.defaults())];
   if (
     !input ||
     typeof input !== "object" ||
     Array.isArray(input) ||
-    Object.keys(input).some(key => !SLOTS.includes(key))
+    Object.keys(input).some(key => !keys.includes(key))
   )
     throw new AppError(400, "layout.invalid");
-  return Object.fromEntries(
-    SLOTS.map(key => {
-      const section = input[key];
-      if (!section || typeof section.enabled !== "boolean") throw new AppError(400, "layout.invalid");
-      return [key, { enabled: section.enabled, html: cleanHtml(section.html) }];
-    })
-  );
+  return {
+    ...Object.fromEntries(SLOTS.map(key => [key, section(input[key])])),
+    ...appearance.normalize(input, section)
+  };
 }
 function defaults() {
   return {
+    ...appearance.defaults(),
     header: {
       enabled: false,
       html: '<nav class="d-flex gap-3 p-3"><a href="/">{{siteName}}</a><a href="/addons">Tiện ích</a></nav>'
@@ -113,15 +125,39 @@ function defaults() {
   };
 }
 async function get() {
-  return (
-    (await Layout.findById("site").lean()) || {
-      _id: "site",
-      revision: 0,
-      draft: defaults(),
-      published: {},
-      history: []
-    }
-  );
+  const doc = await Layout.findById("site").lean();
+  const oldCode = !doc?.draft?.css && !doc?.published?.css ? await customCode.getAll() : {};
+  const base = { ...defaults(), css: oldCode.css || "", js: oldCode.js || "" };
+  const history = await Version.find({}).sort({ createdAt: -1, _id: -1 }).limit(20).select("-layout").lean();
+  return {
+    _id: "site",
+    revision: 0,
+    ...doc,
+    draft: { ...base, ...doc?.draft },
+    published: { ...base, ...doc?.published },
+    history: [
+      ...history.map(item => ({
+        id: item._id,
+        at: item.createdAt,
+        actor: item.actor,
+        note: item.note,
+        revision: item.revision
+      })),
+      ...(doc?.history || [])
+    ].slice(0, 20)
+  };
+}
+async function versions(before) {
+  const [date, id] = String(before || "").split("~");
+  const at = new Date(date);
+  if (before && (!Number.isFinite(at.getTime()) || (id && !/^[a-f0-9-]{36}$/.test(id))))
+    throw new AppError(400, "layout.invalid");
+  const query = before
+    ? id
+      ? { $or: [{ createdAt: { $lt: at } }, { createdAt: at, _id: { $lt: id } }] }
+      : { createdAt: { $lt: at } }
+    : {};
+  return Version.find(query).sort({ createdAt: -1, _id: -1 }).limit(50).select("-layout").lean();
 }
 async function mutate(input, actor, action) {
   if (!Number.isSafeInteger(input?.revision) || input.revision < 0) throw new AppError(400, "layout.invalid");
@@ -129,21 +165,40 @@ async function mutate(input, actor, action) {
   if (doc.revision !== input.revision) throw new AppError(409, "layout.conflict");
   let draft = doc.draft,
     published = doc.published,
-    history = doc.history;
+    version = null;
   if (action === "save") draft = normalize(input.draft);
   else if (action === "restore") {
-    const old = history.find(item => item.id === input.id);
-    if (!old) throw new AppError(404, "layout.version_missing");
-    draft = { ...defaults(), ...old.layout };
+    const old = await Version.findById(String(input.id)).lean();
+    const snapshot =
+      old?.layout || (await Layout.findById("site").lean())?.history?.find(item => item.id === input.id)?.layout;
+    if (!snapshot) throw new AppError(404, "layout.version_missing");
+    draft = normalize({ ...defaults(), ...snapshot });
   } else if (action === "publish") {
     published = normalize(doc.draft);
-    history = [
-      { id: crypto.randomUUID(), at: new Date(), actor: String(actor), layout: doc.published },
-      ...history
-    ].slice(0, 10);
+    await Promise.all([
+      customCode.format("css", published.css, { limit: false }),
+      customCode.format("js", published.js, { limit: false })
+    ]);
+    version = {
+      _id: crypto.randomUUID(),
+      revision: doc.revision,
+      actor,
+      note: String(input.note || ""),
+      layout: doc.published
+    };
   } else throw new AppError(400, "layout.invalid");
-  const next = { draft, published, history, updatedBy: actor, revision: doc.revision + 1 };
-  // CAS rejects a second browser overwriting newer edits; first insertion handles duplicate-key too.
+  for (const old of doc.history.filter(item => item.layout))
+    await Version.updateOne(
+      { _id: old.id },
+      { $setOnInsert: { revision: 0, actor: old.actor, layout: old.layout, createdAt: old.at } },
+      { upsert: true }
+    );
+  const next = { draft, published, history: [], updatedBy: actor, revision: doc.revision + 1 };
+  // Respect MongoDB's document ceiling rather than imposing editor-specific HTML/file limits.
+  if (calculateObjectSize({ _id: "site", ...next }) >= 16 * 1024 * 1024)
+    throw new AppError(413, "layout.project_too_large");
+  if (version) await Version.create(version);
+  let committed = false;
   try {
     const result = await Layout.findOneAndUpdate(
       { _id: "site", revision: doc.revision },
@@ -151,8 +206,27 @@ async function mutate(input, actor, action) {
       { new: true, upsert: doc.revision === 0, runValidators: true }
     ).lean();
     if (!result) throw new AppError(409, "layout.conflict");
-    return result;
+    committed = true;
+    if (action === "publish") {
+      await config
+        .setMany([
+          {
+            key: "appearance_csp",
+            value: published.design.csp,
+            type: "object",
+            description: "Published website sources"
+          },
+          { key: "custom_code_version", value: result.revision, type: "number", public: true }
+        ])
+        .catch(error => logger.warn("layout.config_sync_failed", { error }));
+    }
+    require("./realtime").emitLocalPermission?.("layout.read", "appearance:changed", {
+      revision: result.revision,
+      action
+    });
+    return get();
   } catch (error) {
+    if (version && !committed) await Version.deleteOne({ _id: version._id }).catch(() => {});
     if (error.code === 11000) throw new AppError(409, "layout.conflict");
     throw error;
   }
@@ -163,28 +237,47 @@ function escape(value) {
     ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]
   );
 }
-function resolve(layout = {}) {
-  const c = globalThis.configs || {};
-  const values = {
-    siteName: c.app_name || process.env.APP_NAME || "Application",
-    siteDescription: c.siteDescription || c.site_description || "",
-    year: new Date().getFullYear()
-  };
+function resolve(layout = {}, context = {}) {
   return Object.fromEntries(
-    SLOTS.map(key => [
-      key,
-      layout[key]?.enabled
-        ? cleanHtml(
-            layout[key].html.replace(/\{\{(siteName|siteDescription|year)\}\}/g, (_, name) => escape(values[name]))
-          )
-        : null
-    ])
+    SLOTS.map(key => {
+      const item = layout[key];
+      if (!item?.enabled) return [key, null];
+      const html = appearance.variables(item.html, layout, context);
+      return [key, item.mode === "full" ? html : cleanHtml(html)];
+    })
   );
 }
-async function published() {
-  // Keep the original public layout available before DB setup or while disconnected.
+async function published(context = {}) {
   if (Layout.db.readyState !== 1) return resolve({});
-  const doc = await Layout.findById("site").select("published").lean();
-  return resolve(doc?.published);
+  const doc = await Layout.findById("site").select("published revision").lean();
+  const project = doc?.published || {};
+  return {
+    ...resolve(project, context),
+    head: appearance.variables(project.head, project, context),
+    design: project.design || {},
+    revision: doc?.revision || 0
+  };
 }
-module.exports = { SLOTS, cleanHtml, normalize, defaults, get, mutate, resolve, published };
+async function publicProject() {
+  if (Layout.db.readyState !== 1) return {};
+  return (await Layout.findById("site").select("published").lean())?.published || {};
+}
+async function asset(type) {
+  const project = await publicProject();
+  if (typeof project[type] !== "string") return customCode.read(type);
+  return type === "css" ? appearance.css(project) : project.js;
+}
+module.exports = {
+  SLOTS,
+  section,
+  cleanHtml,
+  normalize,
+  defaults,
+  get,
+  mutate,
+  resolve,
+  published,
+  versions,
+  publicProject,
+  asset
+};

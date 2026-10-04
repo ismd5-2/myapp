@@ -49,7 +49,7 @@ function notifyReplaced(socket) {
 
 function broadcastOnline() {
   if (!io) return;
-  io.to(adminChannel()).emit("analytics:online", analytics.onlineSnapshot());
+  emitLocalPermission("analytics.read", "analytics:online", analytics.onlineSnapshot());
 }
 
 function init(server) {
@@ -96,6 +96,7 @@ function init(server) {
               socket.data.userId = String(verified.userId);
               socket.data.authSessionId = String(verified.sessionId);
               socket.data.role = user.role || "user";
+              socket.data.user = user;
               socket.data.authToken = token;
               socket.data.expiresAt = verified.expiresAt.getTime();
               socket.join(userChannel(verified.userId));
@@ -125,8 +126,10 @@ function init(server) {
         return;
       }
       const isAdmin = socket.data.role === "admin";
-      const canAdmin = () =>
-        socket.data.role === "admin" && !socket.data.sessionInvalid && Date.now() < socket.data.expiresAt;
+      const canAdmin = (grant = null) =>
+        (grant ? require("./adminPermissions").can(socket.data.user, grant) : socket.data.role === "admin") &&
+        !socket.data.sessionInvalid &&
+        Date.now() < socket.data.expiresAt;
       if (socket.data.userId) {
         socket.data.expiryTimer = setTimeout(
           () => notifyReplaced(socket),
@@ -141,6 +144,7 @@ function init(server) {
             accountControl.assertAccess(verified.user);
             if (verified.user.role !== socket.data.role || socket.data.sessionInvalid)
               throw new Error("invalid_session");
+            socket.data.user = verified.user;
             next();
           } catch {
             notifyReplaced(socket);
@@ -150,7 +154,7 @@ function init(server) {
       }
       let lastHealthWatch = 0;
       socket.on("system:health-watch", async (enabled, ack) => {
-        if (!canAdmin()) return typeof ack === "function" && ack({ error: "forbidden" });
+        if (!canAdmin("system.read")) return typeof ack === "function" && ack({ error: "forbidden" });
         if (enabled !== true) {
           systemHealth.unsubscribe(socket);
           lastHealthWatch = 0;
@@ -161,7 +165,7 @@ function init(server) {
         lastHealthWatch = Date.now();
         try {
           const data = await systemHealth.subscribe(socket);
-          if (!canAdmin()) {
+          if (!canAdmin("system.read")) {
             systemHealth.unsubscribe(socket);
             return ack({ error: "forbidden" });
           }
@@ -171,7 +175,7 @@ function init(server) {
         }
       });
       socket.on("system:tasks-watch", async (enabled, ack) => {
-        if (!canAdmin()) return typeof ack === "function" && ack({ error: "forbidden" });
+        if (!canAdmin("system.read")) return typeof ack === "function" && ack({ error: "forbidden" });
         if (enabled !== true) {
           systemTasks.unsubscribe(socket);
           return;
@@ -179,7 +183,7 @@ function init(server) {
         if (typeof ack !== "function") return;
         try {
           const data = await systemTasks.subscribe(socket);
-          if (!canAdmin()) {
+          if (!canAdmin("system.read")) {
             systemTasks.unsubscribe(socket);
             return ack({ error: "forbidden" });
           }
@@ -189,7 +193,7 @@ function init(server) {
         }
       });
       socket.on("system:updates-watch", async (enabled, ack) => {
-        if (!canAdmin()) return typeof ack === "function" && ack({ error: "forbidden" });
+        if (!canAdmin("updates.read")) return typeof ack === "function" && ack({ error: "forbidden" });
         if (enabled !== true) {
           systemUpdates.unsubscribe(socket);
           return;
@@ -197,7 +201,7 @@ function init(server) {
         if (typeof ack !== "function") return;
         try {
           const data = await systemUpdates.subscribe(socket);
-          if (!canAdmin()) {
+          if (!canAdmin("updates.read")) {
             systemUpdates.unsubscribe(socket);
             return ack({ error: "forbidden" });
           }
@@ -296,7 +300,7 @@ function init(server) {
       socket.on("auth:activity", async payload => {
         if (!socket.data.userId) return;
         await userPresence.touch(socket, payload);
-        io?.to(adminChannel()).emit("admin:user-presence", {
+        emitLocalPermission("users.read", "admin:user-presence", {
           userId: socket.data.userId,
           ...userPresence.snapshot(socket.data.userId),
           onlineCount: userPresence.onlineCount()
@@ -330,7 +334,7 @@ function init(server) {
         sshTerminal.close(socket, { emit: false });
         if (socket.data.userId) {
           await userPresence.disconnect(socket);
-          io?.to(adminChannel()).emit("admin:user-presence", {
+          emitLocalPermission("users.read", "admin:user-presence", {
             userId: socket.data.userId,
             ...userPresence.snapshot(socket.data.userId),
             onlineCount: userPresence.onlineCount()
@@ -422,8 +426,21 @@ function userChannel(userId) {
   return `private-user-${userId}`;
 }
 
+function emitLocalPermission(grant, event, data) {
+  if (!io) return;
+  for (const socket of io.sockets.sockets.values()) {
+    if (
+      socket.data.userId &&
+      !socket.data.sessionInvalid &&
+      Date.now() < socket.data.expiresAt &&
+      require("./adminPermissions").can(socket.data.user || { role: socket.data.role }, grant)
+    )
+      socket.emit(event, data);
+  }
+}
 function emitLocalAdmins(event, data) {
-  if (io) io.to(adminChannel()).emit(event, data);
+  const grant = event === "admin:audit" ? "audit.read" : event === "system:log" ? "system.read" : "users.read";
+  emitLocalPermission(grant, event, data);
 }
 
 function emitLocalUser(userId, event, data) {
@@ -452,6 +469,7 @@ module.exports = {
   adminChannel,
   broadcastOnline,
   emitLocalAdmins,
+  emitLocalPermission,
   emitLocalUser,
   emitLocalRoles,
   invalidateUserSessions,

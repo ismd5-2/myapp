@@ -23,6 +23,12 @@ const cronHttp = require("../services/cronHttp");
 
 const router = express.Router();
 router.use(auth, admin);
+router.get("/permissions", (req, res) =>
+  res.apiSuccess({
+    grants: require("../services/adminPermissions").GRANTS,
+    allowed: req.user.role === "admin" ? ["*"] : req.user.permissions?.admin || []
+  })
+);
 router.post(
   "/notifications",
   require("../middleware/rateLimit")({ windowMs: 60000, max: 20, scope: "admin-notify" }),
@@ -148,24 +154,26 @@ router.post("/site-code/format", async (req, res) => {
 
 router.put("/site-code/:type", async (req, res) => {
   const type = String(req.params.type || "").toLowerCase();
-  const code = await services.customCode.save(type, req.body?.code);
-  await services.audit.record(req, {
-    action: "site-code.update",
-    resource: "site-code",
-    target: type,
-    metadata: { bytes: Buffer.byteLength(code, "utf8") }
-  });
-  return res.apiSuccess({ type, code, version: Number(services.config.get("custom_code_version", 1)) || 1 });
+  const state = await require("../services/siteLayout").get();
+  const code = await services.customCode.format(type, req.body?.code);
+  const result = await require("../services/siteLayout").mutate(
+    { revision: req.body.revision, draft: { ...state.draft, [type]: code } },
+    req.user._id,
+    "save"
+  );
+  await services.audit.record(req, { action: "site-code.draft", resource: "site-code", target: type });
+  return res.apiSuccess({ code, revision: result.revision, version: result.revision, draft: true });
 });
 
 router.get("/", async (req, res) => {
+  const can = grant => require("../services/adminPermissions").can(req.user, grant);
   const [users, admins, cronJobs, backups] = await Promise.all([
-    User.countDocuments(),
-    User.countDocuments({ role: "admin" }),
-    CronJob.countDocuments(),
-    services.backup.list()
+    can("users.read") ? User.countDocuments() : null,
+    can("users.read") ? User.countDocuments({ role: "admin" }) : null,
+    can("cron.read") ? CronJob.countDocuments() : null,
+    can("backups.read") ? services.backup.list() : null
   ]);
-  return res.apiSuccess({ users, admins, cronJobs, backups: backups.length, user: req.user });
+  return res.apiSuccess({ users, admins, cronJobs, backups: backups?.length ?? null, user: req.user });
 });
 
 router.get("/users", async (req, res) => {
@@ -322,6 +330,23 @@ router.patch("/users/:id", async (req, res) => {
     permissions: value.permissions?.toObject?.() || { ...value.permissions }
   });
   const before = userState(user);
+  if (
+    (req.body.role !== undefined && req.body.role !== user.role) ||
+    (req.body.permissions?.admin !== undefined &&
+      JSON.stringify(req.body.permissions.admin) !== JSON.stringify(user.permissions.admin))
+  )
+    await new Promise((resolve, reject) =>
+      require("../middleware/recentAuth")(req, res, error => (error ? reject(error) : resolve()))
+    );
+  if (
+    req.user.role !== "admin" &&
+    (user.role === "admin" ||
+      (req.body.role !== undefined && req.body.role !== user.role) ||
+      req.body.permissions?.admin !== undefined)
+  )
+    throw new AppError(403, "errors.forbidden");
+  if (req.body.permissions?.admin !== undefined)
+    user.permissions.admin = require("../services/adminPermissions").normalize(req.body.permissions.admin);
   if (req.body.name !== undefined) {
     const name = validation.text(req.body.name, { min: 1, max: 200 });
     if (!name) throw new AppError(400, "errors.validation");
@@ -341,6 +366,7 @@ router.patch("/users/:id", async (req, res) => {
   if (req.body.permissions?.login !== undefined) user.permissions.login = req.body.permissions.login === true;
 
   if (
+    req.user.role === "admin" &&
     String(user._id) === String(req.user._id) &&
     (user.role !== "admin" || !user.active || user.status !== "active" || !user.permissions.login)
   ) {
@@ -352,7 +378,8 @@ router.patch("/users/:id", async (req, res) => {
     before.role !== user.role ||
     before.status !== user.status ||
     before.active !== user.active ||
-    before.permissions?.login !== user.permissions?.login
+    before.permissions?.login !== user.permissions?.login ||
+    JSON.stringify(before.permissions?.admin) !== JSON.stringify(user.permissions?.admin)
   ) {
     await services.accountControl.revokeSessions(user._id);
   }
@@ -373,6 +400,36 @@ router.patch("/users/:id", async (req, res) => {
   return res.apiSuccess(user);
 });
 
+router.get("/backups/offsite/settings", (req, res) => res.apiSuccess(require("../services/backupOffsite").settings()));
+router.put("/backups/offsite/settings", async (req, res) => {
+  const result = await require("../services/backupOffsite").update(req.body);
+  await services.audit.record(req, { action: "backup.offsite_settings", resource: "backup" });
+  res.apiSuccess(result);
+});
+router.post("/backups/offsite/test", async (req, res) =>
+  res.apiSuccess(await require("../services/backupOffsite").test())
+);
+router.get("/backups/offsite/list", async (req, res) =>
+  res.apiSuccess(await require("../services/backupOffsite").list())
+);
+router.post("/backups/offsite/:id/import", async (req, res) => {
+  const result = await require("../services/backupOffsite").importBackup(req.params.id);
+  await services.audit.record(req, { action: "backup.offsite_import", resource: "backup", target: req.params.id });
+  res.apiSuccess(result);
+});
+router.post("/backups/:id/offsite", async (req, res) => {
+  const result = await require("../services/backupOffsite").upload(req.params.id);
+  await services.audit.record(req, { action: "backup.offsite_upload", resource: "backup", target: req.params.id });
+  res.apiSuccess(result);
+});
+router.post("/backups/:id/verify", async (req, res) => {
+  const result = await services.systemTasks.run(
+    { kind: "backup_verify", title: "Verify backup " + req.params.id, actor: req.user._id },
+    () => require("../services/backupVerification").verify(req.params.id)
+  );
+  await services.audit.record(req, { action: "backup.verify", resource: "backup", target: req.params.id });
+  res.apiSuccess(result);
+});
 router.get("/backups", async (req, res) => res.apiSuccess(await services.backup.list()));
 router.get("/backups/:id/download", async (req, res) => {
   const archive = await services.backup.archive(req.params.id);
@@ -399,7 +456,7 @@ router.get("/backups/:id/inspect", async (req, res) => {
   if (!result.exists) throw new AppError(404, "admin.backup_not_found");
   return res.apiSuccess(result);
 });
-router.post("/backups/:id/restore", async (req, res) => {
+router.post("/backups/:id/restore", require("../middleware/recentAuth"), async (req, res) => {
   if (!services.maintenancePolicy.enabled()) throw new AppError(409, "admin.restore_requires_maintenance");
   const result = await services.systemTasks.run(
     {
@@ -410,7 +467,10 @@ router.post("/backups/:id/restore", async (req, res) => {
     },
     async task => {
       await task.update(10, "Validating backup and creating rollback checkpoint");
-      const restored = await services.backup.restore(req.params.id, req.body.confirmation);
+      const restored = await services.backup.restore(req.params.id, req.body.confirmation, {
+        files: req.body.files === true,
+        request: req
+      });
       await task.update(95, "Finalizing restored data");
       return restored;
     }
@@ -430,7 +490,7 @@ router.post("/backups", async (req, res) => {
     { kind: "backup", title: "Create system backup", actor: req.user._id },
     async task => {
       await task.update(10, "Exporting database and application source");
-      const created = await services.backup.create();
+      const created = await services.backup.create({ request: req });
       await task.update(95, "Finalizing backup");
       return created;
     }
@@ -453,6 +513,7 @@ router.post("/backups/prune", async (req, res) => {
 
 const CRON_TASKS = [
   "backup",
+  "backup_verify",
   "http",
   "tmproxy",
   "backup_cleanup",
@@ -549,7 +610,7 @@ router.post("/cron/:id/run", async (req, res) => {
   validation.objectId(req.params.id);
   const job = await CronJob.findById(req.params.id);
   if (!job) throw new AppError(404, "admin.cron_not_found");
-  const result = await services.cron.execute(job);
+  const result = await services.cron.execute(job, { request: req });
   if (!result) throw new AppError(409, "errors.validation");
   await services.audit.record(req, {
     action: "cron.run",
@@ -608,6 +669,29 @@ router.post("/email-templates/:kind/preview", (req, res) => {
   };
   return res.apiSuccess(services.emailTemplates.render(req.params.kind, sample, req.body));
 });
+router.get("/system/preflight", async (req, res) => res.apiSuccess(await require("../services/preflight").run()));
+router.get("/system/diagnostics", async (req, res) => {
+  const report = {
+    preflight: await require("../services/preflight").run(),
+    health: await services.systemHealth.snapshot(),
+    monitor: require("../services/operationalMonitor").latest()
+  };
+  res.attachment("app-diagnostics.json").json(services.logger.clean(report));
+});
+router.get("/system/monitor", (req, res) =>
+  res.apiSuccess({
+    settings: require("../services/operationalMonitor").settings(),
+    latest: require("../services/operationalMonitor").latest()
+  })
+);
+router.put("/system/monitor", async (req, res) => {
+  const result = await require("../services/operationalMonitor").update(req.body);
+  await services.audit.record(req, { action: "operations.settings", resource: "system" });
+  res.apiSuccess(result);
+});
+router.post("/system/monitor/check", async (req, res) =>
+  res.apiSuccess(await require("../services/operationalMonitor").check())
+);
 router.get("/system/tasks", async (req, res) => {
   const limit = validation.integer(req.query.limit, { min: 1, max: 100, fallback: 50 });
   return res.apiSuccess(await services.systemTasks.snapshot(limit));
@@ -632,6 +716,7 @@ router.post(
 );
 router.post(
   "/system/updates/deploy",
+  require("../middleware/recentAuth"),
   require("../middleware/rateLimit")({ windowMs: 60000, max: 2, scope: "admin-updates-deploy" }),
   async (req, res) => {
     if (req.body?.confirm !== "DEPLOY") throw new AppError(400, "errors.validation");
@@ -647,6 +732,7 @@ router.post(
 );
 router.post(
   "/system/updates/rollback",
+  require("../middleware/recentAuth"),
   require("../middleware/rateLimit")({ windowMs: 60000, max: 2, scope: "admin-updates-rollback" }),
   async (req, res) => {
     const commit = validation.text(req.body?.commit, { min: 40, max: 40 });
@@ -694,6 +780,21 @@ router.get("/system/logs", async (req, res) => {
     .limit(limit)
     .lean();
   return res.apiSuccess(items.map(({ details, ...item }) => ({ ...item, ...details })));
+});
+router.get("/outbox", async (req, res) => {
+  const items = await require("../models/EmailOutbox").find({}).sort({ _id: -1 }).limit(100).lean();
+  res.apiSuccess(items);
+});
+router.post("/outbox/:id/:action", async (req, res) => {
+  validation.objectId(req.params.id);
+  if (!["retry", "cancel"].includes(req.params.action)) throw new AppError(400, "errors.validation");
+  const item = await require("../services/emailOutbox").act(req.params.id, req.params.action);
+  await services.audit.record(req, {
+    action: "email.outbox_" + req.params.action,
+    resource: "email",
+    target: item._id
+  });
+  res.apiSuccess(item);
 });
 router.get("/emails", async (req, res) => {
   const limit = validation.integer(req.query.limit, { min: 1, max: 100, fallback: 50 });

@@ -4,29 +4,45 @@ function extra(name) {
     .split(/\s+/)
     .filter(Boolean);
 }
-function buildPolicy() {
+function buildPolicy({ appearance = false } = {}) {
+  const custom = appearance ? globalThis.configs?.appearance_csp || {} : {};
+  const sources = key => (Array.isArray(custom[key]) ? custom[key] : []);
   const directives = {
     "default-src": ["'self'"],
-    "script-src": ["'self'", "'unsafe-inline'", "'unsafe-eval'", ...extra("CSP_EXTRA_SCRIPT_SRC")],
-    "style-src": ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com", ...extra("CSP_EXTRA_STYLE_SRC")],
-    "font-src": ["'self'", "https://fonts.gstatic.com", "data:"],
-    "img-src": ["'self'", "data:", "blob:", ...extra("CSP_EXTRA_IMG_SRC")],
-    "connect-src": ["'self'", "ws:", "wss:", ...extra("CSP_EXTRA_CONNECT_SRC")],
-    "media-src": ["'self'", "data:", "blob:"],
+    "script-src": [
+      "'self'",
+      "'unsafe-inline'",
+      "'unsafe-eval'",
+      ...extra("CSP_EXTRA_SCRIPT_SRC"),
+      ...sources("script")
+    ],
+    "style-src": [
+      "'self'",
+      "'unsafe-inline'",
+      "https://fonts.googleapis.com",
+      ...extra("CSP_EXTRA_STYLE_SRC"),
+      ...sources("style")
+    ],
+    "font-src": ["'self'", "https://fonts.gstatic.com", "data:", ...sources("font")],
+    "img-src": ["'self'", "data:", "blob:", ...extra("CSP_EXTRA_IMG_SRC"), ...sources("img")],
+    "connect-src": ["'self'", "ws:", "wss:", ...extra("CSP_EXTRA_CONNECT_SRC"), ...sources("connect")],
+    "media-src": ["'self'", "data:", "blob:", ...sources("media")],
+    "frame-src": ["'self'", ...sources("frame")],
     "worker-src": ["'self'", "blob:"],
     "manifest-src": ["'self'"],
     "object-src": ["'none'"],
     "base-uri": ["'self'"],
-    "form-action": ["'self'"],
+    "form-action": ["'self'", ...sources("form")],
     "frame-ancestors": ["'none'"]
   };
   const parts = Object.entries(directives).map(([name, values]) => `${name} ${values.join(" ")}`);
   if (process.env.NODE_ENV === "production") parts.push("upgrade-insecure-requests");
   return parts.join("; ");
 }
-const POLICY = buildPolicy();
 const MODE = String(process.env.CSP_MODE || "enforce").toLowerCase();
 module.exports = (req, res, next) => {
+  const protectedPage = /^\/(?:api|admin|auth|setup|reset-password|forgot-password|maintenance)(?:\/|$)/.test(req.path);
+  const policy = buildPolicy({ appearance: !protectedPage });
   res.set({
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
@@ -34,8 +50,8 @@ module.exports = (req, res, next) => {
     "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
     "Cross-Origin-Opener-Policy": "same-origin"
   });
-  if (MODE === "report-only") res.set("Content-Security-Policy-Report-Only", POLICY);
-  else if (MODE !== "off") res.set("Content-Security-Policy", POLICY);
+  if (MODE === "report-only") res.set("Content-Security-Policy-Report-Only", policy);
+  else if (MODE !== "off") res.set("Content-Security-Policy", policy);
   if (process.env.NODE_ENV === "production")
     res.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
   next();

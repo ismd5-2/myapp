@@ -199,7 +199,11 @@ function newHistory(previous, current) {
 
 function emitAll(event, payload) {
   for (const socket of watchers) {
-    if (socket.connected && socket.data.role === "admin") socket.emit(event, payload);
+    if (
+      socket.connected &&
+      require("./adminPermissions").can(socket.data.user || { role: socket.data.role }, "updates.read")
+    )
+      socket.emit(event, payload);
   }
 }
 
@@ -285,7 +289,11 @@ function stopTimer() {
 }
 
 async function subscribe(socket) {
-  if (socket.data.role !== "admin" || !socket.data.userId) throw new AppError(403, "errors.forbidden");
+  if (
+    !require("./adminPermissions").can(socket.data.user || { role: socket.data.role }, "updates.read") ||
+    !socket.data.userId
+  )
+    throw new AppError(403, "errors.forbidden");
 
   const hadWatchers = watchers.size > 0;
   const data = await status();

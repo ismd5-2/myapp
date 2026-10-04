@@ -79,7 +79,11 @@ async function publish() {
     return;
   }
   for (const socket of watchers) {
-    if (socket.connected && socket.data.role === "admin") socket.emit("system:tasks", data);
+    if (
+      socket.connected &&
+      require("./adminPermissions").can(socket.data.user || { role: socket.data.role }, "system.read")
+    )
+      socket.emit("system:tasks", data);
   }
 }
 
@@ -131,16 +135,21 @@ async function start({ kind, title, actor = null, metadata = {} }) {
     },
     async success(message = "completed", metadataPatch = {}) {
       await SystemTask.updateOne(
-        { _id: doc._id, status: "running" },
+        { _id: doc._id },
         {
           $set: {
+            kind: doc.kind,
+            title: doc.title,
+            actor: doc.actor,
+            startedAt: doc.startedAt,
             status: "success",
             progress: 100,
             message: String(message || "completed").slice(0, 500),
             finishedAt: new Date(),
             metadata: { ...safeMetadata(doc.metadata), ...safeMetadata(metadataPatch) }
           }
-        }
+        },
+        { upsert: true }
       );
       await publish();
     },
@@ -168,7 +177,11 @@ async function run(info, work) {
 }
 
 async function subscribe(socket) {
-  if (socket.data.role !== "admin" || !socket.data.userId) throw new AppError(403, "errors.forbidden");
+  if (
+    !require("./adminPermissions").can(socket.data.user || { role: socket.data.role }, "system.read") ||
+    !socket.data.userId
+  )
+    throw new AppError(403, "errors.forbidden");
   watchers.add(socket);
   return snapshot();
 }

@@ -42,12 +42,13 @@
     <link href="<%=systemData.dynamicConfig.site_url%>/custom/custom.css?v=<%=systemData.dynamicConfig.custom_code_version%>" rel="stylesheet" type="text/css" />
     <% } %>
     <!--end::Custom Stylesheets Bundle-->
+  <% if (systemData.render_content !== "users/content" && typeof siteLayout !== "undefined") { %><%-siteLayout.head || ""%><% } %>
   <%-include('pwa/head')%>
 </head>
 <!--end::Head-->
 <!--begin::Body-->
 
-<body id="kt_app_body" data-kt-app-layout="dark-sidebar" data-kt-app-header-fixed="true" data-kt-app-sidebar-minimize="on" data-kt-app-sidebar-enabled="true" data-kt-app-sidebar-fixed="true" data-kt-app-sidebar-hoverable="true" data-kt-app-sidebar-push-header="true" data-kt-app-sidebar-push-toolbar="true" data-kt-app-sidebar-push-footer="true" data-kt-app-toolbar-enabled="true" data-kt-app-page-loading-enabled="true" data-app-authenticated="<%=systemData.loggedin ? "true" : "false"%>" class="app-default page-loading">
+<body id="kt_app_body" data-kt-app-layout="dark-sidebar" data-kt-app-header-fixed="true" data-kt-app-sidebar-minimize="on" data-kt-app-sidebar-enabled="true" data-kt-app-sidebar-fixed="true" data-kt-app-sidebar-hoverable="true" data-kt-app-sidebar-push-header="true" data-kt-app-sidebar-push-toolbar="true" data-kt-app-sidebar-push-footer="true" data-kt-app-toolbar-enabled="true" data-kt-app-page-loading-enabled="true" data-app-authenticated="<%=systemData.loggedin ? "true" : "false"%>" class="app-default page-loading <%=typeof siteLayout !== 'undefined' && systemData.render_content !== 'users/content' ? siteLayout.design?.bodyClass || '' : ''%>">
     <noscript><%=t("legacy.javascript_required")%></noscript>
     <!--begin::Skeleton loader-->
     <div class="page-loader show" aria-hidden="false" role="status" aria-live="polite">
@@ -89,7 +90,7 @@
         <div class="app-page flex-column flex-column-fluid" id="kt_app_page">
             <!--begin::Aside-->
             <% if (typeof siteLayout !== "undefined" && siteLayout.header !== null && siteLayout.header !== undefined && systemData.render_content !== "users/content") { %>
-            <div id="kt_app_header" class="app-header"><div class="app-container container-fluid d-flex align-items-center justify-content-between gap-3"><div><%-siteLayout.header%></div><div class="app-navbar flex-shrink-0"><% if (systemData.loggedin) { %><%-include('header/user-toolbar')%><% } else { %><%-include('header/guest-toolbar')%><% } %></div></div></div>
+            <div id="kt_app_header" class="app-header"><div class="app-container container-fluid d-flex align-items-center justify-content-between gap-3"><div><%-siteLayout.header%></div><% if (siteLayout.design?.toolbar !== false) { %><div class="app-navbar flex-shrink-0"><% if (systemData.loggedin) { %><%-include('header/user-toolbar')%><% } else { %><%-include('header/guest-toolbar')%><% } %></div><% } %></div></div>
             <% } else { %><%-include('header/content')%><% } %>
             <!--end::Aside-->
             <!--begin::Wrapper-->

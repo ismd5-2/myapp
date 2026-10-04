@@ -1,31 +1,114 @@
-/** Admin-only layout authoring. Draft preview never publishes content. */
 const express = require("express");
+const crypto = require("crypto");
+const prettier = require("prettier");
 const auth = require("../middleware/auth");
 const admin = require("../middleware/admin");
 const rateLimit = require("../middleware/rateLimit");
 const layout = require("../services/siteLayout");
+const appearance = require("../services/appearance");
+const permissions = require("../services/adminPermissions");
 const audit = require("../services/audit");
+const AppError = require("../services/appError");
 const router = express.Router();
-router.use(auth, admin, rateLimit({ windowMs: 60000, max: 60, scope: "layout-editor" }));
+const previews = new Map();
+router.use(auth, admin, rateLimit({ windowMs: 60000, max: 120, scope: "layout-editor" }));
 router.use((req, res, next) => {
   res.set("Cache-Control", "no-store");
   next();
 });
 router.get("/", async (req, res) => res.apiSuccess(await layout.get()));
-router.post("/preview", (req, res) => {
-  const draft = layout.normalize(req.body?.draft);
-  return res.apiSuccess({ draft, sections: layout.resolve(draft) });
+router.get("/history", async (req, res) => res.apiSuccess(await layout.versions(req.query.before)));
+router.get("/export", async (req, res) => {
+  const state = await layout.get();
+  res
+    .attachment("app-appearance.json")
+    .json({ format: "app-appearance-v1", exportedAt: new Date(), draft: state.draft });
 });
-for (const action of ["save", "publish", "restore"]) {
+router.post("/format", async (req, res) => {
+  const parsers = { html: "html", css: "css", js: "babel", json: "json" };
+  if (!Object.hasOwn(parsers, req.body?.type) || typeof req.body?.code !== "string")
+    throw new AppError(400, "layout.invalid");
+  try {
+    res.apiSuccess({ code: await prettier.format(req.body.code, { parser: parsers[req.body.type], tabWidth: 2 }) });
+  } catch {
+    throw new AppError(400, "admin.custom_code_invalid");
+  }
+});
+router.post("/preview", async (req, res) => {
+  const draft = layout.normalize(req.body?.draft);
+  if (appearance.codeChanged(draft, (await layout.get()).draft) && !permissions.can(req.user, "layout.code"))
+    throw new AppError(403, "errors.forbidden");
+  const key = String(req.authSessionId);
+  for (const [id, item] of previews) if (item.expires < Date.now()) previews.delete(id);
+  const token = crypto.randomUUID();
+  previews.set(key, {
+    token,
+    draft,
+    owner: String(req.user._id),
+    expires: Date.now() + 5 * 60000,
+    scripts: req.body.runScripts === true,
+    slot: req.body.slot || "homepage"
+  });
+  res.apiSuccess({
+    draft,
+    sections: layout.resolve(draft, { user: req.user }),
+    url: "/api/admin/layout/preview-document/" + token
+  });
+});
+router.get("/preview-document/:token", (req, res) => {
+  const item = previews.get(String(req.authSessionId));
+  if (!item || item.token !== req.params.token || item.owner !== String(req.user._id) || item.expires < Date.now())
+    throw new AppError(404, "layout.version_missing");
+  const base = new URL(process.env.APP_URL || "http://localhost").origin;
+  const { draft, scripts } = item;
+  const extras = draft.design.csp;
+  const policy = [
+    "default-src 'none'",
+    "sandbox " + (scripts ? "allow-scripts" : "allow-same-origin"),
+    "style-src 'unsafe-inline' " + base + " https://fonts.googleapis.com " + (extras.style || []).join(" "),
+    "img-src " + base + " data: blob: " + (extras.img || []).join(" "),
+    "font-src " + base + " data: https://fonts.gstatic.com " + (extras.font || []).join(" "),
+    "media-src " + base + " data: blob: " + (extras.media || []).join(" "),
+    "frame-src " + (extras.frame || ["'none'"]).join(" "),
+    "connect-src " + (scripts ? [base, ...(extras.connect || [])].join(" ") : "'none'"),
+    "script-src " + (scripts ? ["'unsafe-inline'", base, ...(extras.script || [])].join(" ") : "'none'"),
+    "base-uri " + base,
+    "form-action 'none'"
+  ];
+  res.set({ "Content-Security-Policy": policy.join("; "), "X-Frame-Options": "SAMEORIGIN" });
+  const sections = layout.resolve(draft, { user: req.user });
+  const selected = draft.pages.find(page => item.slot === "page:" + page.slug);
+  const body = selected
+    ? appearance.variables(selected.html, draft, { user: req.user, title: selected.title })
+    : item.slot === "all"
+      ? (sections.header || "") + (sections.homepage || "") + (sections.footer || "")
+      : sections[item.slot] || "";
+  const style = appearance.css(draft).replace(/<\/style/gi, "<\\/style");
+  const code = draft.js.replace(/<\/script/gi, "<\\/script");
+  res
+    .type("html")
+    .send(
+      `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base href="${appearance.escape(base)}/"><link rel="stylesheet" href="/plugins/global/plugins.bundle.css"><link rel="stylesheet" href="/css/style.bundle.css"><style>${style}</style>${scripts ? draft.head : ""}</head><body><div id="appearance-preview-content">${body}</div>${scripts ? `<script>${code}</script>` : ""}</body></html>`
+    );
+});
+for (const action of ["save", "publish", "restore"])
   router.post("/" + action, async (req, res) => {
+    const previous = await layout.get();
+    if (["save", "publish"].includes(action)) {
+      const next = action === "save" ? layout.normalize(req.body.draft) : previous.draft;
+      if (
+        appearance.codeChanged(next, action === "publish" ? previous.published : previous.draft) &&
+        !permissions.can(req.user, "layout.code")
+      )
+        throw new AppError(403, "errors.forbidden");
+    } else if (!permissions.can(req.user, "layout.code")) throw new AppError(403, "errors.forbidden");
     const result = await layout.mutate(req.body, req.user._id, action);
     await audit.record(req, {
       action: "layout." + action,
       resource: "layout",
       target: "site",
-      metadata: { revision: result.revision }
+      metadata: { revision: result.revision, note: req.body.note }
     });
-    return res.apiSuccess(result);
+    res.apiSuccess(result);
   });
-}
 module.exports = router;

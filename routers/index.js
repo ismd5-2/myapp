@@ -25,9 +25,11 @@ module.exports = app => {
   app.use("/addons", addons.pages);
 
   app.use("/api/auth", authRoutes);
+  app.use("/api/core", require("./coreApi"));
 
   app.use("/api/admin/languages", require("./languages"));
   app.use("/api/admin/layout", require("./siteLayout"));
+  app.use("/api/admin/site-assets", require("./siteAssets"));
   app.use("/api/admin", adminRoutes);
 
   app.use("/api/admin/analytics", analyticsRoutes);

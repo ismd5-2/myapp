@@ -110,9 +110,11 @@ test("logout uses the API adapter instead of a nonexistent browser GET route", (
   assert.match(script, /App\.request\("\/api\/auth\/logout", \{ method: "POST" \}\)/);
 });
 
-test("production workflow executes latest deploy script without pre-resetting HEAD", () => {
+test("production workflow deploys the exact successful CI commit without pre-resetting HEAD", () => {
   const workflow = read(".github/workflows/deploy.yml");
-  assert.match(workflow, /git show origin\/main:deploy\.sh/);
+  assert.match(workflow, /workflow_run/);
+  assert.match(workflow, /git show "\$QUANGIT_CI_VERIFIED_SHA:deploy\.sh"/);
+  assert.match(workflow, /--target "\$QUANGIT_CI_VERIFIED_SHA"/);
   assert.match(workflow, /mktemp \/tmp\/quangit-deploy/);
   assert.doesNotMatch(workflow, /git reset --hard origin\/main/);
 });

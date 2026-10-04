@@ -19,13 +19,16 @@ module.exports = async (req, res, next) => {
     }
 
     // authenticateApiKey đã tự loại user bị khoá/ban (xem services/auth.js).
-    const user = await authService.authenticateApiKey(rawKey);
+    const result = await authService.authenticateApiKey(rawKey, { details: true });
+    const user = result?.user;
 
     if (!user) {
       return res.apiError(401, "api_key.invalid");
     }
 
     req.user = user;
+    req.apiKeyId = result.id;
+    req.apiKeyScopes = result.scopes;
     res.locals.user = user;
     return next();
   } catch (error) {

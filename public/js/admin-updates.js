@@ -155,7 +155,7 @@ window.renderSystemUpdates = (panel, vi) => {
           "The internal updater is not configured or cannot reach the host."
         );
     checkButton.disabled = !ok || isRunning(state);
-    deployButton.disabled = !ok || !state.updateAvailable || isRunning(state);
+    deployButton.disabled = !ok || !state.updateAvailable || state.ci?.verified === false || isRunning(state);
     deployButton.classList.toggle("d-none", !state.updateAvailable);
     for (const button of versionsRows.querySelectorAll("[data-rollback]")) {
       button.disabled = isRunning(state);
@@ -208,6 +208,7 @@ window.renderSystemUpdates = (panel, vi) => {
     )
       return;
     try {
+      if (!(await App.ensureRecentAuth())) return;
       await request("/rollback", { method: "POST", body: { commit: item.sha, confirm: "ROLLBACK" } });
       App.toast(t("Đã bắt đầu rollback.", "Rollback started."));
     } catch (error) {
@@ -379,6 +380,7 @@ window.renderSystemUpdates = (panel, vi) => {
   deployButton.addEventListener("click", async () => {
     if (!(await App.confirm(t("Triển khai bản mới nhất lên production?", "Deploy the latest version to production?"))))
       return;
+    if (!(await App.ensureRecentAuth())) return;
     deployButton.disabled = true;
     try {
       await request("/deploy", { method: "POST", body: { confirm: "DEPLOY" } });

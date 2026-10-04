@@ -6,6 +6,7 @@ const bcrypt = require("bcrypt");
 const User = require("../models/User");
 const config = require("./config");
 const AppError = require("./appError");
+const crypto = require("crypto");
 const Config = require("../models/Config");
 
 async function isRequired() {
@@ -16,17 +17,25 @@ async function isRequired() {
 async function complete({ name, username, email, password, siteDescription = "", siteKeywords = "" }) {
   if (!(await isRequired())) throw new AppError(409, "setup.already_completed");
 
+  const owner = crypto.randomUUID();
+  const value = { owner, expiresAt: new Date(Date.now() + 5 * 60000) };
   try {
     await Config.create({
       key: "setup_install_lock",
-      value: true,
-      type: "boolean",
-      description: "First-run setup lock",
+      value,
+      type: "object",
+      description: "First-run setup lease",
       public: false
     });
   } catch (error) {
-    if (error?.code === 11000) throw new AppError(409, "setup.already_completed");
-    throw error;
+    if (error?.code !== 11000) throw error;
+    if (await User.exists({})) throw new AppError(409, "setup.already_completed");
+    const recovered = await Config.findOneAndUpdate(
+      { key: "setup_install_lock", $or: [{ value: true }, { "value.expiresAt": { $lt: new Date() } }] },
+      { $set: { value, type: "object" } },
+      { new: true }
+    );
+    if (!recovered) throw new AppError(409, "setup.in_progress");
   }
 
   try {
@@ -58,9 +67,10 @@ async function complete({ name, username, email, password, siteDescription = "",
     });
 
     await config.set("setup_completed", true, "boolean", "First-run setup completed", false);
+    await Config.deleteOne({ key: "setup_install_lock", "value.owner": owner });
     return { userId: String(user._id) };
   } catch (error) {
-    await Config.deleteOne({ key: "setup_install_lock" }).catch(() => {});
+    await Config.deleteOne({ key: "setup_install_lock", "value.owner": owner }).catch(() => {});
     await config.refresh().catch(() => {});
     throw error;
   }

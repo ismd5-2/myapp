@@ -5,6 +5,18 @@
 - Lưu quy tắc cập nhật hướng dẫn trong cùng PR khi yêu cầu cài đặt thay đổi vào `AGENTS.md`; liên kết tài liệu từ `RELEASE.md`.
 - Ổn định thao tác kiểm thử trình duyệt passkey bằng locator khi danh sách được thay thế qua Socket.IO; giữ nguyên các kiểm tra xác thực và yêu cầu CI bắt buộc.
 
+## 2026-10-04 — Studio giao diện và nâng cấp vận hành (core 1.19.0)
+
+- Studio sửa Header/Footer/Trang chủ, HTML đầy đủ, CSS/JS/head, thiết kế, CSP domain, menu, trang `/p/<slug>`/SEO/quyền xem và tài nguyên công khai. Thêm sửa trực quan, khối mẫu, kéo/di chuyển khối, responsive preview, tìm/thay, phím tắt, tự lưu, nhập/xuất JSON. Admin có toàn quyền mã trình duyệt, không chạy nội dung thành EJS/Node trên server.
+- CSS/JS theo quy trình nháp/xem trước/xuất bản; preview có sandbox riêng, Hủy ở cả hai bước xuất bản chưa gửi mutation. CAS tránh ghi đè giữa các phiên, lịch sử ở collection riêng không cắt 10 phiên bản; phục hồi chỉ đổi nháp. Volume CSS/JS cũ vẫn được đọc làm dữ liệu ban đầu. Giới hạn body riêng `STUDIO_BODY_LIMIT` mặc định 16 MiB; document vẫn tuân theo giới hạn BSON của MongoDB.
+- Cấp grant quản trị riêng cho User/Moderator, kiểm tra HTTP/socket theo phân hệ; Admin giữ toàn quyền. Đổi role/grant, phục hồi và triển khai/rollback cần xác thực gần đây. Đổi quyền thu hồi phiên.
+- API key có scope, hạn dùng, xoay khóa nguyên tử, quản lý ở Hồ sơ → Bảo mật; API core v1/OpenAPI yêu cầu cả scope và quyền tài khoản hiện tại. Khóa cũ mặc định `profile.read`.
+- Sửa backup/restore chồng nhau bằng DB lease và chặn/chờ ghi; backup thêm archive tệp lõi/checksum, phục hồi DB hoặc DB+tệp với checkpoint và thu hồi mọi phiên. Thêm S3/R2/MinIO với archive AES-256-GCM, nhập archive kiểm tra trước phục hồi; không tự xóa bản ngoài VPS theo retention local. Kiểm tra phục hồi DB tạm và cron `backup_verify`.
+- Thư quên mật khẩu trả phản hồi trung tính cả khi SMTP lỗi. Outbox mã hóa/thử lại/hết hạn, quản trị thử lại/hủy, SMTP timeout. Setup có lease 5 phút tự phục hồi khi chưa có tài khoản. Sửa ghi CSS/JS legacy đồng thời bằng tệp tạm riêng.
+- Preflight CLI/Admin, JSON chẩn đoán bỏ credential và monitor tùy chọn cho disk/RAM, SSL, backup/offsite quá hạn, email lỗi. Cập nhật qua Socket.IO theo quyền, không polling trình duyệt.
+- CI chạy trên `main`; production đợi CI thành công và triển khai đúng SHA đã kiểm tra. Updater/thủ công kiểm tra CI bằng token GitHub chỉ đọc trên host; bổ sung helper PHP vào runtime. Cập nhật hướng dẫn VPS, env/Compose, quyền DB kiểm tra, khóa backup, phục hồi và tài liệu Studio/API trong cùng phát hành.
+
+
 ## 2026-10-04 — Đăng nhập bằng passkey (core 1.18.0)
 
 - Thêm WebAuthn vào lõi: đăng nhập bằng passkey trên thiết bị/điện thoại hoặc khóa bảo mật, yêu cầu xác minh người dùng. Dùng SimpleWebAuthn, khóa công khai và user handle ngẫu nhiên; không lưu dữ liệu sinh trắc học.

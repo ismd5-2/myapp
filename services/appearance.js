@@ -1,0 +1,168 @@
+/** Appearance data shared by publishing, public rendering and the visual editor. */
+const AppError = require("./appError");
+const escape = value =>
+  String(value ?? "").replace(
+    /[&<>"']/g,
+    c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]
+  );
+const CSP_KEYS = ["script", "style", "img", "font", "connect", "frame", "media", "form"];
+function defaults() {
+  return {
+    css: "",
+    js: "",
+    head: "",
+    pages: [],
+    navigation: [],
+    design: {
+      primary: "#1b84ff",
+      background: "",
+      color: "",
+      font: "",
+      radius: "",
+      width: "",
+      bodyClass: "",
+      toolbar: true,
+      csp: {}
+    }
+  };
+}
+function text(value) {
+  if (typeof value !== "string") throw new AppError(400, "layout.invalid");
+  return value;
+}
+function href(value) {
+  const url = text(value).trim();
+  if (!/^(\/(?!\/)|https?:\/\/|mailto:|tel:|#)/i.test(url) || /[\u0000-\u001f]/.test(url))
+    throw new AppError(400, "layout.invalid");
+  return url;
+}
+function sources(input = {}) {
+  if (
+    !input ||
+    typeof input !== "object" ||
+    Array.isArray(input) ||
+    Object.keys(input).some(k => !CSP_KEYS.includes(k))
+  )
+    throw new AppError(400, "layout.invalid");
+  return Object.fromEntries(
+    Object.entries(input).map(([key, entries]) => {
+      if (
+        !Array.isArray(entries) ||
+        entries.some(
+          item =>
+            typeof item !== "string" ||
+            !/^(https?:\/\/[a-z0-9*._:-]+(?:\/[a-z0-9._~%/*-]*)?|https?:|data:|blob:)$/.test(item)
+        )
+      )
+        throw new AppError(400, "layout.invalid");
+      return [key, [...new Set(entries)]];
+    })
+  );
+}
+function normalize(input, section) {
+  const base = defaults();
+  const design = { ...base.design, ...input.design };
+  for (const key of ["primary", "background", "color"]) {
+    if (
+      typeof design[key] !== "string" ||
+      (design[key] && !/^#(?:[a-f0-9]{3}|[a-f0-9]{4}|[a-f0-9]{6}|[a-f0-9]{8})$/i.test(design[key]))
+    )
+      throw new AppError(400, "layout.invalid");
+  }
+  for (const key of ["width", "radius"])
+    if (design[key] && !/^\d+(?:\.\d+)?(?:px|rem|em|%|vw)$/.test(design[key]))
+      throw new AppError(400, "layout.invalid");
+  if (typeof design.font !== "string" || /[{};<>]/.test(design.font)) throw new AppError(400, "layout.invalid");
+  design.bodyClass = text(design.bodyClass);
+  design.toolbar = design.toolbar !== false;
+  design.csp = sources(design.csp);
+  const navigation = input.navigation ?? [];
+  if (!Array.isArray(navigation)) throw new AppError(400, "layout.invalid");
+  const menu = navigation.map(item => ({
+    label: text(item.label),
+    href: href(item.href),
+    newTab: item.newTab === true
+  }));
+  const pages = input.pages ?? [];
+  if (!Array.isArray(pages)) throw new AppError(400, "layout.invalid");
+  const slugs = new Set();
+  const normalizedPages = pages.map(item => {
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(item.slug) || slugs.has(item.slug))
+      throw new AppError(400, "layout.invalid");
+    slugs.add(item.slug);
+    return {
+      ...section(item),
+      slug: item.slug,
+      title: text(item.title),
+      description: text(item.description || ""),
+      visibility: item.visibility === "authenticated" ? "authenticated" : "public"
+    };
+  });
+  return {
+    css: text(input.css ?? ""),
+    js: text(input.js ?? ""),
+    head: text(input.head ?? ""),
+    design,
+    navigation: menu,
+    pages: normalizedPages
+  };
+}
+function variables(html, project, context = {}) {
+  const c = globalThis.configs || {};
+  const values = {
+    siteName: c.app_name || process.env.APP_NAME || "Application",
+    siteDescription: c.siteDescription || "",
+    year: new Date().getFullYear(),
+    logo: c.site_logo || "/media/logos/logo-2.svg",
+    pageTitle: context.title || "",
+    userName: context.user?.name || "",
+    accountUrl: context.user ? "/profile" : "/auth/login"
+  };
+  const menu = (project.navigation || [])
+    .map(
+      item =>
+        `<a class="nav-link" href="${escape(item.href)}"${item.newTab ? ' target="_blank" rel="noopener noreferrer"' : ""}>${escape(item.label)}</a>`
+    )
+    .join("");
+  return String(html || "").replace(
+    /\{\{(siteName|siteDescription|year|logo|pageTitle|userName|accountUrl|navigation)\}\}/g,
+    (_, key) => (key === "navigation" ? menu : escape(values[key]))
+  );
+}
+function css(project) {
+  const d = { ...defaults().design, ...project?.design };
+  let style = ":root{";
+  if (d.primary?.length === 4)
+    d.primary =
+      "#" +
+      d.primary
+        .slice(1)
+        .split("")
+        .map(c => c + c)
+        .join("");
+  if (d.primary)
+    style += `--bs-primary:${d.primary};--bs-primary-rgb:${parseInt(d.primary.slice(1, 3), 16)},${parseInt(d.primary.slice(3, 5), 16)},${parseInt(d.primary.slice(5, 7), 16)};`;
+  if (d.radius) style += `--bs-border-radius:${d.radius};`;
+  style +=
+    "}body{" +
+    (d.background ? `background:${d.background};` : "") +
+    (d.color ? `color:${d.color};` : "") +
+    (d.font ? `font-family:${d.font};` : "") +
+    "}";
+  if (d.width) style += `.app-container{max-width:${d.width};margin-inline:auto}`;
+  return style + "\n" + (project?.css || "");
+}
+function codeChanged(next, previous) {
+  if (["css", "js", "head"].some(key => next[key] !== previous?.[key])) return true;
+  if (JSON.stringify(next.design?.csp) !== JSON.stringify(previous?.design?.csp)) return true;
+  return (
+    ["header", "footer", "homepage"].some(
+      key => next[key]?.mode === "full" && (previous?.[key]?.mode !== "full" || next[key].html !== previous[key].html)
+    ) ||
+    (next.pages || []).some(item => {
+      const old = previous?.pages?.find(old => old.slug === item.slug);
+      return item.mode === "full" && (old?.mode !== "full" || old.html !== item.html);
+    })
+  );
+}
+module.exports = { defaults, normalize, sources, variables, css, codeChanged, escape, CSP_KEYS };

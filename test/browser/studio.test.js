@@ -1,0 +1,318 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const puppeteer = require("puppeteer-core");
+const mongoose = require("mongoose");
+const bcrypt = require("bcrypt");
+const createApp = require("../../app");
+const User = require("../../models/User");
+const auth = require("../../services/auth");
+const layout = require("../../services/siteLayout");
+const realtime = require("../../services/realtime");
+
+test("browser studio drafts, dialog cancellation, visual edits and delegated access", { timeout: 120000 }, async t => {
+  const uri = process.env.MONGO_URI || "";
+  assert.match(uri, /^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/);
+  await mongoose.connect(uri, { dbName: "app_ci_studio_browser" });
+  await mongoose.connection.dropDatabase();
+  const previousUrl = process.env.APP_URL;
+  const server = createApp().listen(0, "127.0.0.1");
+  realtime.init(server);
+  let browser;
+  try {
+    await new Promise(resolve => server.once("listening", resolve));
+    const base = "http://localhost:" + server.address().port;
+    process.env.APP_URL = base;
+    globalThis.configs = Object.freeze({
+      setup_completed: true,
+      analytics_enabled: false,
+      single_login_session: false,
+      site_url: base,
+      site_language: "vi"
+    });
+    const passwordHash = await bcrypt.hash("studio-browser-password", 8);
+    const owner = await User.create({
+      name: "Owner",
+      username: "studio_owner",
+      email: "owner@example.invalid",
+      passwordHash,
+      role: "admin",
+      settings: { loginAlerts: false }
+    });
+    const viewer = await User.create({
+      name: "Viewer",
+      username: "studio_viewer",
+      email: "viewer@example.invalid",
+      passwordHash,
+      permissions: { login: true, admin: ["layout.read"] },
+      settings: { loginAlerts: false }
+    });
+    const context = { get: () => "Browser test", ip: "127.0.0.1" };
+    const session = await auth.createSession(owner, context);
+    const viewerSession = await auth.createSession(viewer, context);
+    let state = await layout.get();
+    state = await layout.mutate(
+      {
+        revision: state.revision,
+        draft: {
+          ...state.draft,
+          css: "",
+          js: "",
+          homepage: {
+            enabled: true,
+            mode: "full",
+            html: '<section><h1 id="visual-heading">Original heading</h1></section>'
+          }
+        }
+      },
+      owner._id,
+      "save"
+    );
+    browser = await puppeteer.launch({
+      executablePath: process.env.PASSKEY_BROWSER_BIN || "/usr/bin/chromium",
+      headless: true,
+      args: ["--no-sandbox", "--disable-dev-shm-usage"]
+    });
+    const page = await browser.newPage();
+    page.setDefaultTimeout(15000);
+    await page.setCookie(
+      { name: "auth_token", value: session.token, url: base, httpOnly: true },
+      { name: "lang", value: "vi", url: base }
+    );
+    await page.setRequestInterception(true);
+    const mutations = [],
+      failures = [],
+      errors = [],
+      consoleErrors = [];
+    page.on("request", request => {
+      if (!request.url().startsWith(base + "/")) return request.abort();
+      if (request.url().includes("/api/admin/") && request.method() !== "GET") mutations.push(request.url());
+      request.continue();
+    });
+    page.on("response", response => {
+      if (response.url().includes("/api/admin/") && response.status() >= 400)
+        failures.push([response.status(), response.url()]);
+    });
+    page.on("pageerror", error => errors.push(error.message));
+    page.on("console", message => {
+      if (["error", "warn"].includes(message.type())) consoleErrors.push(message.text());
+    });
+    const clickSelector = async selector => {
+      await page.waitForSelector(selector, { visible: true });
+      await page.$eval(selector, element => element.scrollIntoView({ block: "center" }));
+      // Reacquire nodes after renders; wait for Popper and any overlapping toast.
+      await page
+        .locator(selector)
+        .filter(element => {
+          const rect = element.getBoundingClientRect();
+          return (
+            !element.closest("[inert]") &&
+            element.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))
+          );
+        })
+        .click();
+    };
+    const click = text =>
+      clickSelector(
+        `xpath///*[@data-appearance-studio]//*[self::button or self::a][normalize-space(.)=${JSON.stringify(text)}]`
+      );
+    async function draftAction(text) {
+      await click("Thao tác bản nháp");
+      await click(text);
+    }
+    async function editorAction(text) {
+      await click("Công cụ chỉnh sửa");
+      await click(text);
+    }
+    async function ready() {
+      await page.waitForSelector("[data-studio-source]");
+      await page.waitForFunction(() => !document.querySelector("[data-appearance-studio]").inert);
+    }
+    async function respond(cancel = false, value, note = false) {
+      try {
+        await page.waitForFunction(
+          message =>
+            window.Swal?.isVisible() && document.querySelector(".swal2-html-container")?.textContent === message,
+          {},
+          note ? "Ghi chú phiên bản (có thể để trống)" : "Xuất bản toàn bộ giao diện này?"
+        );
+      } catch (error) {
+        t.diagnostic(
+          JSON.stringify({
+            note,
+            errors,
+            dialog: await page.evaluate(() => ({
+              visible: window.Swal?.isVisible(),
+              popup: document.querySelector(".swal2-popup")?.textContent,
+              inert: document.querySelector("[data-appearance-studio]")?.inert,
+              toast: document.querySelector(".app-toast-host")?.textContent
+            }))
+          })
+        );
+        throw error;
+      }
+      if (value !== undefined)
+        await page.$eval(
+          ".swal2-input",
+          (input, value) => {
+            input.value = value;
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+          },
+          value
+        );
+      const popup = await page.$(".swal2-popup");
+      await page.locator(cancel ? ".swal2-cancel" : ".swal2-confirm").click();
+      await page.waitForFunction(popup => !popup.isConnected, {}, popup);
+      await popup.dispose();
+    }
+    await t.test(
+      "save keeps public assets unchanged, and cancelling either publish dialog sends no mutation",
+      async () => {
+        await page.goto(base + "/admin?tab=layout&editor=css", { waitUntil: "domcontentloaded" });
+        await ready();
+        const original = await (await fetch(base + "/custom/custom.css")).text();
+        await page.$eval("[data-studio-source]", source => {
+          source.value = "body { --browser-studio: saved; }";
+          source.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        const saved = page.waitForResponse(response => response.url().endsWith("/layout/save"));
+        await draftAction("Lưu nháp");
+        assert.equal((await saved).status(), 200);
+        await ready();
+        assert.equal(await (await fetch(base + "/custom/custom.css")).text(), original);
+        const count = mutations.length;
+        await click("Xuất bản");
+        await respond(true);
+        await ready();
+        assert.equal(mutations.length, count);
+        await page.$eval("[data-studio-source]", source => {
+          source.value = "body { --browser-studio: published; }";
+          source.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        await click("Xuất bản");
+        await respond();
+        await respond(true, undefined, true);
+        await ready();
+        assert.equal(mutations.length, count);
+        const published = page.waitForResponse(response => response.url().endsWith("/layout/publish"));
+        await click("Xuất bản");
+        await respond();
+        await respond(false, "Browser publication", true);
+        const publicationResponse = await published;
+        if (publicationResponse.status() !== 200)
+          t.diagnostic(JSON.stringify({ code: (await layout.get()).draft, errors }));
+        assert.equal(publicationResponse.status(), 200);
+        await ready();
+        assert.match(await (await fetch(base + "/custom/custom.css")).text(), /--browser-studio: published/);
+      }
+    );
+    await t.test("visual editing uses a script-free sandbox and saves clean HTML", async () => {
+      await click("Trang chủ");
+      await editorAction("Chỉnh sửa trực quan");
+      await page.waitForFunction(() =>
+        document
+          .querySelector('iframe[title="Xem trước giao diện"]')
+          ?.contentDocument?.querySelector("#appearance-preview-content[contenteditable=true]")
+      );
+      assert.equal(
+        await page.$eval('iframe[title="Xem trước giao diện"]', frame => frame.getAttribute("sandbox")),
+        "allow-same-origin"
+      );
+      await page.$eval('iframe[title="Xem trước giao diện"]', frame => {
+        const root = frame.contentDocument.querySelector("#appearance-preview-content");
+        root.querySelector("h1").textContent = "Visually updated heading";
+        root.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      const saved = page.waitForResponse(response => response.url().endsWith("/layout/save"));
+      await draftAction("Lưu nháp");
+      assert.equal((await saved).status(), 200);
+      await ready();
+      const latest = await layout.get();
+      assert.match(latest.draft.homepage.html, /Visually updated heading/);
+      assert.doesNotMatch(latest.draft.homepage.html, /draggable=|contenteditable=/);
+      const shortcutSaved = page.waitForResponse(response => response.url().endsWith("/layout/save"));
+      await page.keyboard.down("Control");
+      await page.keyboard.press("s");
+      await page.keyboard.up("Control");
+      assert.equal((await shortcutSaved).status(), 200);
+      await ready();
+    });
+    await t.test("JavaScript preview runs in an opaque sandbox and cannot access the admin page", async () => {
+      await click("JavaScript");
+      await page.$eval("[data-studio-source]", source => {
+        source.value = `
+          window.studioPreviewRan = true;
+          try { parent.document; window.studioParentDenied = false; }
+          catch { window.studioParentDenied = true; }
+        `;
+        source.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      const scriptToggle =
+        'xpath///*[@data-appearance-studio]//label[normalize-space(.)="Chạy JavaScript trong xem trước"]/input';
+      await clickSelector(scriptToggle);
+      assert.equal(await page.$eval(scriptToggle, input => input.checked), true);
+      const previewed = page.waitForResponse(response => response.url().endsWith("/layout/preview"));
+      await editorAction("Xem trước");
+      const { data } = await (await previewed).json();
+      assert.match(data.draft.js, /studioPreviewRan/);
+      assert.equal(JSON.parse((await previewed).request().postData()).runScripts, true);
+      assert.equal(
+        await page.$eval('iframe[title="Xem trước giao diện"]', frame => frame.getAttribute("sandbox")),
+        "allow-scripts"
+      );
+      const previewFrame = await page.waitForFrame(frame => frame.url() === base + data.url);
+      try {
+        await previewFrame.waitForFunction(() => window.studioPreviewRan === true);
+      } catch (error) {
+        t.diagnostic(
+          JSON.stringify({
+            consoleErrors,
+            errors,
+            data,
+            preview: await previewFrame.content(),
+            frameUrl: previewFrame.url()
+          })
+        );
+        throw error;
+      }
+      assert.equal(await previewFrame.evaluate(() => window.studioParentDenied), true);
+      assert.equal(await page.$eval('iframe[title="Xem trước giao diện"]', frame => frame.contentDocument), null);
+      const saved = page.waitForResponse(response => response.url().endsWith("/layout/save"));
+      await draftAction("Lưu nháp");
+      assert.equal((await saved).status(), 200);
+      await ready();
+    });
+    await t.test("delegated readers open the studio without forbidden requests or writable controls", async () => {
+      await page.setCookie({ name: "auth_token", value: viewerSession.token, url: base, httpOnly: true });
+      await page.goto(base + "/admin", { waitUntil: "domcontentloaded" });
+      await ready();
+      assert.equal(await page.$eval("[data-studio-source]", source => source.readOnly), true);
+      assert.equal(
+        await page.$eval(
+          "[data-appearance-studio]",
+          studio =>
+            [...studio.querySelectorAll("button")].find(button => button.textContent.trim() === "Xuất bản").disabled
+        ),
+        true
+      );
+      const count = mutations.length;
+      await page.keyboard.down("Control");
+      await page.keyboard.press("s");
+      await page.keyboard.up("Control");
+      await draftAction("Xem trước toàn trang");
+      await page.waitForFunction(
+        () => !!document.querySelector('iframe[title="Xem trước giao diện"]')?.getAttribute("src")
+      );
+      assert.equal(mutations.slice(count).filter(url => !url.endsWith("/layout/preview")).length, 0);
+      assert.deepEqual(failures, []);
+      assert.deepEqual(errors, []);
+    });
+  } finally {
+    await browser?.close();
+    if (previousUrl === undefined) delete process.env.APP_URL;
+    else process.env.APP_URL = previousUrl;
+    await new Promise(resolve => realtime.io.close(resolve));
+    if (server.listening) await new Promise(resolve => server.close(resolve));
+    await mongoose.connection.dropDatabase();
+    await mongoose.disconnect();
+  }
+});

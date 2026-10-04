@@ -42,7 +42,7 @@ test("backup admin surface supports archive download and deletion", () => {
 
   assert.match(backup, /async function archive/);
   assert.match(backup, /async function removeOlderThan/);
-  assert.match(backup, /async function remove\(/);
+  assert.match(backup, /const remove = id => operationLock\.run/);
   assert.match(router, /\/backups\/:id\/download/);
   assert.match(router, /router\.delete\("\/backups\/:id"/);
   assert.match(frontend, /Tải xuống|Download/);

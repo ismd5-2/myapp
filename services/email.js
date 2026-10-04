@@ -24,6 +24,9 @@ function transport(settings = smtpSettings(), options = {}) {
     port: settings.port,
     secure: settings.secure,
     auth: settings.username ? { user: settings.username, pass: settings.password } : undefined,
+    connectionTimeout: 5000,
+    greetingTimeout: 5000,
+    socketTimeout: 10000,
     ...options
   });
 }
@@ -84,7 +87,7 @@ async function verify({ timeoutMs = 5000 } = {}) {
   }
 }
 
-async function send({ to, subject, html, text, sensitive = false }) {
+async function send({ to, subject, html, text, sensitive = false, messageId }) {
   const settings = smtpSettings();
   if (!settings.host || !settings.from) throw new AppError(503, "email_service.smtp_not_configured");
   const fields = {
@@ -103,7 +106,7 @@ async function send({ to, subject, html, text, sensitive = false }) {
     }
   };
   try {
-    const info = await transport(settings).sendMail({ from: settings.from, to, subject, html, text });
+    const info = await transport(settings).sendMail({ from: settings.from, to, subject, html, text, messageId });
     await record({
       status: "sent",
       messageId: String(info.messageId || "").slice(0, 500),

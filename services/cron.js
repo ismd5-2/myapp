@@ -17,7 +17,7 @@ let stopping = false;
 const OWNER = crypto.randomUUID();
 const LEASE_MS = 120_000;
 const HEARTBEAT_MS = 20_000;
-const running = new Set();
+const running = new Map();
 
 function expiredLease(now = new Date()) {
   return {
@@ -63,10 +63,10 @@ async function recoverExpired() {
   }
 }
 
-function execute(job, { scheduled = false } = {}) {
+function execute(job, { scheduled = false, request } = {}) {
   if (stopping) return Promise.resolve(null);
-  const execution = runJob(job, scheduled);
-  running.add(execution);
+  const execution = runJob(job, scheduled, request);
+  running.set(execution, String(job._id));
   execution.then(
     () => running.delete(execution),
     () => running.delete(execution)
@@ -77,7 +77,8 @@ function execute(job, { scheduled = false } = {}) {
 function validTime(value) {
   return /^([01]\d|2[0-3]):[0-5]\d$/.test(String(value || ""));
 }
-async function runJob(job, scheduled) {
+async function runJob(job, scheduled, request) {
+  if (await require("./operationLock").active()) throw new (require("./appError"))(409, "admin.backup_busy");
   const now = new Date();
   const runId = crypto.randomUUID();
   const locked = await CronJob.findOneAndUpdate(
@@ -124,8 +125,12 @@ async function runJob(job, scheduled) {
     const startedAt = new Date(started);
     let response = "";
     try {
-      if (locked.task === "backup") {
-        await backup.create();
+      if (locked.task === "backup_verify") {
+        const latest = (await backup.list())[0];
+        if (!latest) throw new Error("No backup available to verify");
+        response = JSON.stringify(await require("./backupVerification").verify(latest.id));
+      } else if (locked.task === "backup") {
+        await backup.create({ cronJobId: String(locked._id), request });
         locked.lastHttpStatus = null;
       } else if (locked.task === "http") {
         const result = await http.runHttp(locked.request);
@@ -233,6 +238,7 @@ async function tick() {
   if (ticking || stopping) return;
   ticking = true;
   try {
+    if (await require("./operationLock").active()) return;
     await recoverExpired();
     if (stopping) return;
     const now = new Date();
@@ -356,7 +362,7 @@ async function stop({ timeoutMs = 5000 } = {}) {
   let deadline;
   try {
     await Promise.race([
-      Promise.allSettled([...running]),
+      Promise.allSettled([...running.keys()]),
       new Promise(resolve => {
         deadline = setTimeout(resolve, Math.max(0, timeoutMs));
       })
@@ -365,4 +371,18 @@ async function stop({ timeoutMs = 5000 } = {}) {
     clearTimeout(deadline);
   }
 }
-module.exports = { init, stop, tick, execute, recoverExpired, nextRun: schedule.nextRun, validTime };
+async function drain(excludeJobId) {
+  if (!running.size) return;
+  let deadline;
+  try {
+    await Promise.race([
+      Promise.allSettled([...running].filter(([, id]) => id !== excludeJobId).map(([execution]) => execution)),
+      new Promise((_, reject) => {
+        deadline = setTimeout(() => reject(new (require("./appError"))(409, "admin.backup_busy")), 30000);
+      })
+    ]);
+  } finally {
+    clearTimeout(deadline);
+  }
+}
+module.exports = { drain, init, stop, tick, execute, recoverExpired, nextRun: schedule.nextRun, validTime };

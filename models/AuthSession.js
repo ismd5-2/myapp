@@ -38,7 +38,8 @@ const authSessionSchema = new mongoose.Schema(
     revokedAt: {
       type: Date,
       default: null
-    }
+    },
+    reauthenticatedAt: { type: Date, default: null }
   },
   {
     timestamps: true,
