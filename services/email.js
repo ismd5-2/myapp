@@ -87,9 +87,16 @@ async function verify({ timeoutMs = 5000 } = {}) {
   }
 }
 
-async function send({ to, subject, html, text, sensitive = false, messageId }) {
+async function send({ to, subject, html, text, sensitive = false, messageId, preformatted = false }) {
   const settings = smtpSettings();
   if (!settings.host || !settings.from) throw new AppError(503, "email_service.smtp_not_configured");
+  if (!preformatted) {
+    const layout = require("./emailLayout");
+    html = layout.render({
+      subject,
+      bodyHtml: html ? String(html) : layout.textHtml(text || "")
+    });
+  }
   const fields = {
     from: settings.from,
     to: Array.isArray(to) ? to.map(String) : [String(to || "")],

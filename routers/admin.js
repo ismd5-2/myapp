@@ -108,7 +108,7 @@ router.post("/site-settings/logo", async (req, res) => {
 
 router.post("/site-settings/favicon", async (req, res) => {
   const before = { favicon: services.siteSettings.get().favicon };
-  const settings = await services.siteSettings.updateFavicon(req.body?.data);
+  const settings = await services.siteSettings.updateFavicon(req.body?.data, req.body?.pwa || {});
   await services.audit.record(req, {
     action: "site-settings.favicon",
     resource: "site-settings",

@@ -2759,6 +2759,37 @@
         reader.readAsDataURL(file);
       });
 
+      const pwaPng = (file, size) =>
+        new Promise((resolve, reject) => {
+          const objectUrl = URL.createObjectURL(file);
+          const image = new Image();
+          image.onload = () => {
+            try {
+              const canvas = document.createElement("canvas");
+              canvas.width = size;
+              canvas.height = size;
+              const context = canvas.getContext("2d");
+              const padding = Math.round(size * 0.125);
+              const available = size - padding * 2;
+              const scale = Math.min(available / image.naturalWidth, available / image.naturalHeight);
+              const width = Math.max(1, Math.round(image.naturalWidth * scale));
+              const height = Math.max(1, Math.round(image.naturalHeight * scale));
+              context.clearRect(0, 0, size, size);
+              context.drawImage(image, Math.round((size - width) / 2), Math.round((size - height) / 2), width, height);
+              resolve(canvas.toDataURL("image/png"));
+            } catch (error) {
+              reject(error);
+            } finally {
+              URL.revokeObjectURL(objectUrl);
+            }
+          };
+          image.onerror = () => {
+            URL.revokeObjectURL(objectUrl);
+            reject(new Error(label("Không thể đọc favicon.ico.", "Unable to decode favicon.ico.")));
+          };
+          image.src = objectUrl;
+        });
+
       faviconInput.addEventListener("change", () => {
         const file = faviconInput.files?.[0];
         if (!file) return;
@@ -2776,16 +2807,33 @@
         reader.addEventListener("load", async () => {
           chooseFavicon.disabled = true;
           try {
+            const [icon192, icon512, appleIcon] = await Promise.all([
+              pwaPng(file, 192),
+              pwaPng(file, 512),
+              pwaPng(file, 180)
+            ]);
             const updated = await request("/api/admin/site-settings/favicon", {
               method: "POST",
-              body: { data: reader.result }
+              body: {
+                data: reader.result,
+                pwa: { icon192, icon512, appleIcon }
+              }
             });
-            const url = updated.favicon + "?v=" + Date.now();
+            const version = updated.pwa?.version || Date.now();
+            const url = updated.favicon + "?v=" + version;
             faviconPreview.src = url;
             for (const icon of document.querySelectorAll('link[rel~="icon"], link[rel="shortcut icon"]')) {
               icon.href = url;
             }
-            showLocal(basicAlert, label("Đã cập nhật favicon.", "Favicon updated."));
+            const apple = document.querySelector('link[rel="apple-touch-icon"]');
+            if (apple) apple.href = "/pwa/apple-touch-icon.png?v=" + version;
+            const manifest = document.querySelector('link[rel="manifest"]');
+            if (manifest) manifest.href = "/manifest.webmanifest?v=" + version;
+            navigator.serviceWorker
+              ?.getRegistration?.()
+              .then(registration => registration?.update())
+              .catch(() => {});
+            showLocal(basicAlert, label("Đã cập nhật favicon và icon PWA.", "Favicon and PWA icons updated."));
           } catch (error) {
             showLocal(basicAlert, error.message || words.failed, true);
           } finally {

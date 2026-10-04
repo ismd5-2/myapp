@@ -30,6 +30,12 @@ function get() {
     description: String(value("siteDescription", value("site_description", appName)) || ""),
     logo: String(value("site_logo", "/media/logos/logo-2.svg") || "/media/logos/logo-2.svg"),
     favicon: String(value("site_shortcut_icon", "/media/logos/favicon.ico") || "/media/logos/favicon.ico"),
+    pwa: {
+      icon192: String(value("pwa_icon_192", "/pwa/icon-192.png") || "/pwa/icon-192.png"),
+      icon512: String(value("pwa_icon_512", "/pwa/icon-512.png") || "/pwa/icon-512.png"),
+      appleIcon: String(value("pwa_apple_icon", "/pwa/apple-touch-icon.png") || "/pwa/apple-touch-icon.png"),
+      version: Number(value("pwa_icon_version", 1)) || 1
+    },
     theme: normalizeTheme(value("site_theme", "system")),
     language: normalizeLanguage(value("site_language", "vi")),
     maintenance: value("maintenance", false) === true,
@@ -186,7 +192,25 @@ function isIco(buffer) {
   );
 }
 
-async function updateFavicon(dataUrl) {
+function pngBuffer(dataUrl, size) {
+  const match = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl || ""));
+  if (!match) throw new AppError(400, "admin.site_favicon_invalid");
+  const buffer = Buffer.from(match[1], "base64");
+  const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  if (
+    !buffer.length ||
+    buffer.length > 2 * 1024 * 1024 ||
+    buffer.length < 24 ||
+    !buffer.subarray(0, 8).equals(signature) ||
+    buffer.subarray(12, 16).toString("ascii") !== "IHDR" ||
+    buffer.readUInt32BE(16) !== size ||
+    buffer.readUInt32BE(20) !== size
+  )
+    throw new AppError(400, "admin.site_favicon_invalid");
+  return buffer;
+}
+
+async function updateFavicon(dataUrl, pwa = {}) {
   const match =
     /^data:(?:image\/(?:x-icon|vnd\.microsoft\.icon)|application\/octet-stream)?;base64,([A-Za-z0-9+/=]+)$/.exec(
       String(dataUrl || "")
@@ -197,22 +221,74 @@ async function updateFavicon(dataUrl) {
   if (!buffer.length || buffer.length > 512 * 1024) throw new AppError(400, "admin.site_favicon_too_large");
   if (!isIco(buffer)) throw new AppError(400, "admin.site_favicon_invalid");
 
+  const icons = {
+    icon192: pngBuffer(pwa.icon192, 192),
+    icon512: pngBuffer(pwa.icon512, 512),
+    appleIcon: pngBuffer(pwa.appleIcon, 180)
+  };
   const directory = path.join(__dirname, "..", "public", "uploads", "site");
   await fs.mkdir(directory, { recursive: true });
-  const filename = "favicon-" + Date.now() + ".ico";
-  const target = path.join(directory, filename);
-  await fs.writeFile(target, buffer);
 
-  const oldFavicon = String(config.get("site_shortcut_icon", "") || "");
+  const version = Date.now();
+  const files = {
+    favicon: "favicon-" + version + ".ico",
+    icon192: "pwa-icon-192-" + version + ".png",
+    icon512: "pwa-icon-512-" + version + ".png",
+    appleIcon: "pwa-apple-180-" + version + ".png"
+  };
+  const written = [];
   try {
-    await config.set("site_shortcut_icon", "/uploads/site/" + filename, "string", "Site favicon", true);
-  } catch (error) {
-    await fs.rm(target, { force: true }).catch(() => {});
-    throw error;
-  }
+    for (const [key, filename] of Object.entries(files)) {
+      await fs.writeFile(path.join(directory, filename), key === "favicon" ? buffer : icons[key]);
+      written.push(filename);
+    }
 
-  if (oldFavicon.startsWith("/uploads/site/favicon-")) {
-    await fs.rm(path.join(directory, path.basename(oldFavicon)), { force: true }).catch(() => {});
+    const previous = get();
+    await config.setMany([
+      {
+        key: "site_shortcut_icon",
+        value: "/uploads/site/" + files.favicon,
+        type: "string",
+        description: "Site favicon",
+        public: true
+      },
+      {
+        key: "pwa_icon_192",
+        value: "/uploads/site/" + files.icon192,
+        type: "string",
+        description: "PWA 192x192 icon",
+        public: true
+      },
+      {
+        key: "pwa_icon_512",
+        value: "/uploads/site/" + files.icon512,
+        type: "string",
+        description: "PWA 512x512 icon",
+        public: true
+      },
+      {
+        key: "pwa_apple_icon",
+        value: "/uploads/site/" + files.appleIcon,
+        type: "string",
+        description: "Apple touch icon",
+        public: true
+      },
+      {
+        key: "pwa_icon_version",
+        value: version,
+        type: "number",
+        description: "PWA icon cache version",
+        public: true
+      }
+    ]);
+
+    const oldFiles = [previous.favicon, previous.pwa.icon192, previous.pwa.icon512, previous.pwa.appleIcon]
+      .filter(item => String(item || "").startsWith("/uploads/site/"))
+      .map(item => path.basename(item));
+    await Promise.all(oldFiles.map(filename => fs.rm(path.join(directory, filename), { force: true }).catch(() => {})));
+  } catch (error) {
+    await Promise.all(written.map(filename => fs.rm(path.join(directory, filename), { force: true }).catch(() => {})));
+    throw error;
   }
   return get();
 }

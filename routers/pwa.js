@@ -3,14 +3,32 @@
  * Đăng ký trước các guard đăng nhập/bảo trì vì trình duyệt yêu cầu chúng rất sớm.
  */
 const express = require("express");
+const fs = require("fs");
 const path = require("path");
 const router = express.Router();
+
+const PUBLIC = path.join(__dirname, "..", "public");
+
+function configuredIcon(key, fallback) {
+  const source = String(globalThis.configs?.[key] || "");
+  if (source.startsWith("/uploads/site/")) {
+    const file = path.resolve(PUBLIC, "." + source);
+    if (file.startsWith(PUBLIC + path.sep) && fs.existsSync(file)) return file;
+  }
+  return path.join(PUBLIC, fallback);
+}
+
+function sendIcon(res, key, fallback) {
+  res.set("Cache-Control", "no-cache");
+  res.type("image/png").sendFile(configuredIcon(key, fallback));
+}
 
 // Public installation metadata must not depend on a login session.
 router.get("/manifest.webmanifest", (req, res) => {
   const c = globalThis.configs || {};
   const name = String(c.app_name || process.env.APP_NAME || "Application").trim();
-  res.set("Cache-Control", "public, max-age=300");
+  const version = Number(c.pwa_icon_version || 1) || 1;
+  res.set("Cache-Control", "no-cache");
   res.type("application/manifest+json").send({
     id: "/",
     name,
@@ -24,13 +42,16 @@ router.get("/manifest.webmanifest", (req, res) => {
     theme_color: "#1b84ff",
     prefer_related_applications: false,
     icons: [192, 512].map(size => ({
-      src: "/pwa/icon-" + size + ".png",
+      src: "/pwa/icon-" + size + ".png?v=" + version,
       sizes: size + "x" + size,
       type: "image/png",
       purpose: "any maskable"
     }))
   });
 });
+router.get("/pwa/icon-192.png", (req, res) => sendIcon(res, "pwa_icon_192", "pwa/icon-192.png"));
+router.get("/pwa/icon-512.png", (req, res) => sendIcon(res, "pwa_icon_512", "pwa/icon-512.png"));
+router.get("/pwa/apple-touch-icon.png", (req, res) => sendIcon(res, "pwa_apple_icon", "pwa/apple-touch-icon.png"));
 router.get("/sw.js", (req, res) => {
   res.set("Cache-Control", "no-cache");
   res.sendFile(path.join(__dirname, "..", "public", "sw.js"));

@@ -39,6 +39,9 @@ test("approval email delivers its code but never stores it in email history", as
     assert.equal(records[0].status, "sent");
     await email.send({ to: "user@example.invalid", subject: "Normal mail", text: "Hello" });
     assert.equal(records[1].text, "Hello", "ordinary email logs remain readable");
+    assert.match(messages[1].html, /background:#f5f8fa/);
+    assert.match(messages[1].html, /Hello/);
+    assert.doesNotMatch(messages[1].html, /<script/i);
     settings.email_template_smtp_test = { subject: "SMTP {{appName}}", body: "Test at {{time}}" };
     await email.sendTest("admin@example.invalid");
     assert.match(messages[2].text, /^Test at /);

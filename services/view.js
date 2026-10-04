@@ -38,6 +38,7 @@ function siteConfig() {
     site_keywords: c.site_keywords || String(process.env.APP_NAME || "Application").trim(),
     site_logo: c.site_logo || "/media/logos/logo-2.svg",
     site_shortcut_icon: c.site_shortcut_icon || "/media/logos/favicon.ico",
+    pwa_icon_version: Number(c.pwa_icon_version || 1) || 1,
     site_canonical: c.site_canonical || url || "/",
     site_font: c.site_font || "https://fonts.googleapis.com/css?family=Inter:300,400,500,600,700",
     site_og_locale: c.site_og_locale || "vi_VN",

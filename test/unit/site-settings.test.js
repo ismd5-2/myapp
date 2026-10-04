@@ -44,9 +44,17 @@ test("site favicon is configurable, persisted and rendered from dynamic config",
   assert.ok(favicon.readUInt16LE(4) > 0);
   assert.match(service, /site_shortcut_icon/);
   assert.match(service, /async function updateFavicon/);
-  assert.match(service, /favicon-" \+ Date\.now\(\) \+ "\.ico"/);
+  assert.match(service, /pwa_icon_192/);
+  assert.match(service, /pwa_icon_512/);
+  assert.match(service, /pwa_apple_icon/);
+  assert.match(service, /pwa_icon_version/);
+  assert.match(service, /pngBuffer\(pwa\.icon192, 192\)/);
   assert.match(router, /router\.post\("\/site-settings\/favicon"/);
+  assert.match(router, /req\.body\?\.pwa/);
   assert.match(admin, /\/api\/admin\/site-settings\/favicon/);
+  assert.match(admin, /pwaPng\(file, 192\)/);
+  assert.match(admin, /pwaPng\(file, 512\)/);
+  assert.match(admin, /pwaPng\(file, 180\)/);
   assert.match(admin, /accept = "\.ico,image\/x-icon,image\/vnd\.microsoft\.icon"/);
   assert.match(container, /dynamicConfig\.site_shortcut_icon/);
   assert.doesNotMatch(container, /site_url%>\/media\/logos\/favicon\.ico/);

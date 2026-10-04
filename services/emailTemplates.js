@@ -3,7 +3,14 @@
  */
 const config = require("./config");
 const email = require("./email");
+const emailLayout = require("./emailLayout");
 const AppError = require("./appError");
+const ACTION_LABELS = {
+  verification: "Xác minh email",
+  reset: "Đặt lại mật khẩu",
+  login_alert: "Kiểm tra hoạt động",
+  login_approval: "Xem yêu cầu đăng nhập"
+};
 
 const DEFAULTS = {
   welcome: {
@@ -100,18 +107,21 @@ function render(kind, variables = {}, override = null) {
     })
     .join("")
     .replace(/\n/g, "<br>");
-  const html =
-    '<div style="background:#f5f8fa;padding:32px;font-family:Arial,sans-serif;color:#181c32"><div style="max-width:620px;margin:auto;background:#fff;border-radius:12px;padding:32px"><h2 style="color:#009ef7">' +
-    escapeHtml(values.appName) +
-    '</h2><div style="line-height:1.7">' +
-    htmlBody +
-    "</div></div></div>";
+  const rawLink = String(values.link || "");
+  const actionUrl = /^https:\/\//i.test(rawLink) ? rawLink : "";
+  const html = emailLayout.render({
+    subject,
+    bodyHtml: htmlBody,
+    actionUrl,
+    actionLabel: actionUrl ? ACTION_LABELS[kind] || "Mở liên kết" : ""
+  });
   return { subject, text, html };
 }
 async function send(kind, to, variables, { queued = false, expiresAt } = {}) {
   const message = {
     to,
     ...render(kind, variables),
+    preformatted: true,
     sensitive: ["login_approval", "reset", "verification"].includes(kind)
   };
   if (queued) return require("./emailOutbox").enqueue(message, { kind, expiresAt });

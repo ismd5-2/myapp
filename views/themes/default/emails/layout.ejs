@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="<%=language%>">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title><%=subject%></title>
+  </head>
+  <body style="margin:0;padding:0;background:#f5f8fa;font-family:Arial,Helvetica,sans-serif;color:#181c32">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#f5f8fa">
+      <tr>
+        <td align="center" style="padding:32px 16px">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:620px">
+            <tr>
+              <td align="center" style="padding:0 0 24px">
+                <% if (logo) { %>
+                  <a href="<%=siteUrl%>" style="text-decoration:none">
+                    <img src="<%=logo%>" alt="<%=appName%>" style="display:block;max-width:180px;max-height:56px;width:auto;height:auto;border:0">
+                  </a>
+                <% } else { %>
+                  <a href="<%=siteUrl%>" style="font-size:22px;font-weight:700;color:#181c32;text-decoration:none"><%=appName%></a>
+                <% } %>
+              </td>
+            </tr>
+            <tr>
+              <td style="background:#ffffff;border:1px solid #eff2f5;border-radius:12px;padding:36px 32px;box-shadow:0 2px 8px rgba(0,0,0,.04)">
+                <h1 style="margin:0 0 20px;font-size:24px;line-height:1.35;color:#181c32;font-weight:700"><%=subject%></h1>
+                <div style="font-size:15px;line-height:1.75;color:#5e6278"><%-bodyHtml%></div>
+                <% if (actionUrl && actionLabel) { %>
+                  <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:28px 0 0">
+                    <tr>
+                      <td bgcolor="#009ef7" style="border-radius:8px">
+                        <a href="<%=actionUrl%>" style="display:inline-block;padding:13px 22px;color:#ffffff;text-decoration:none;font-size:14px;font-weight:700"><%=actionLabel%></a>
+                      </td>
+                    </tr>
+                  </table>
+                <% } %>
+              </td>
+            </tr>
+            <tr>
+              <td align="center" style="padding:20px 16px 0;color:#a1a5b7;font-size:12px;line-height:1.6">
+                <div><%=description%></div>
+                <div style="margin-top:4px">© <%=year%> <%=appName%></div>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>

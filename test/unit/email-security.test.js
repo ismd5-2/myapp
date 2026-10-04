@@ -47,7 +47,8 @@ test("login templates require body code, escape metadata and use saved templates
     });
     assert.equal(rendered.subject, "New login Quang");
     assert.match(rendered.text, /192.0.2.10/);
-    assert.doesNotMatch(rendered.html, /<img/);
+    assert.doesNotMatch(rendered.html, /<img\s+onerror/i);
+    assert.match(rendered.html, /&lt;img onerror=attack&gt;/);
     assert.match(templates.render("login_approval", { code: "654321", expiry: "10 phút" }).text, /Custom code 654321/);
     assert.throws(() => templates.validate("login_approval", { subject: "Approval", body: "Missing code" }));
     assert.throws(() => templates.validate("login_approval", { subject: "Code {{code}}", body: "{{code}}" }));
