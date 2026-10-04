@@ -101,6 +101,12 @@ test(
       const restricted = await socketClient(base, current.token, realtime);
       sockets.push(restricted);
       assert.equal(restricted.socket.data.userId, null, "password recovery session never joins private socket rooms");
+      assert.equal(
+        restricted.socket.data.sessionInvalid,
+        undefined,
+        "restricted sockets do not trigger a login redirect loop"
+      );
+      assert.deepEqual(await restricted.request("system:tasks-watch", true), { error: "forbidden" });
       const kept = current.sessionId;
       assert.equal(
         (

@@ -85,7 +85,13 @@ function init(server) {
             const verified = await auth.verifySession(token);
             if (socket.data.sessionInvalid) throw new Error("invalid_session");
             const user = verified.user;
-            accountControl.assertAccess(user);
+            accountControl.assertAccess(user, { allowPasswordChange: true });
+            if (user.accountControl?.forcePasswordChange === true) {
+              // Cookie vẫn hợp lệ cho đổi mật khẩu; socket chỉ dùng kênh công khai.
+              socket.data.userId = null;
+              socket.data.role = "guest";
+              return next();
+            }
             if (user) {
               socket.data.userId = String(verified.userId);
               socket.data.authSessionId = String(verified.sessionId);
