@@ -92,48 +92,15 @@ async function authenticate(identifier, password) {
   const valid = await bcrypt.compare(String(password ?? ""), user?.passwordHash || DUMMY_PASSWORD_HASH);
   if (!user || !valid) return null;
 
-  if (accountControl.isLocked(user)) {
-    throw new AppError(423, "auth.account_temporarily_locked", {
-      until: new Date(user.accountControl.lockedUntil).toISOString()
-    });
-  }
+  accountControl.assertAccess(user, { allowPasswordChange: true });
   if (user.accountControl?.lockedUntil) await accountControl.clearExpired(user._id);
-
-  if (
-    user.active === false ||
-    user.status === "disabled" ||
-    user.status === "banned" ||
-    user.permissions?.login === false
-  ) {
-    throw new AppError(403, "auth.login_disabled");
-  }
-
-  if (user.emailVerification?.required === true && user.emailVerification?.verified !== true) {
-    throw new AppError(403, "auth.email_verification_required");
-  }
 
   return user;
 }
 
 async function createSession(user, req) {
   const current = await User.findById(user._id).select("active status permissions emailVerification accountControl");
-  if (!current) throw new AppError(401, "errors.user_not_found");
-  if (accountControl.isLocked(current)) {
-    throw new AppError(423, "auth.account_temporarily_locked", {
-      until: new Date(current.accountControl.lockedUntil).toISOString()
-    });
-  }
-  if (
-    current.active === false ||
-    current.status === "disabled" ||
-    current.status === "banned" ||
-    current.permissions?.login === false
-  ) {
-    throw new AppError(403, "auth.login_disabled");
-  }
-  if (current.emailVerification?.required === true && current.emailVerification?.verified !== true) {
-    throw new AppError(403, "auth.email_verification_required");
-  }
+  accountControl.assertAccess(current, { allowPasswordChange: true });
   user.accountControl = current.accountControl;
 
   const token = jwt.sign(
@@ -215,18 +182,19 @@ async function verifySession(token) {
     tokenHash: hash(token),
     revokedAt: null,
     expiresAt: { $gt: new Date() }
-  }).select("_id user lastUsedAt");
+  }).select("_id user lastUsedAt expiresAt");
 
   if (!session || String(session.user) !== String(decoded.userId)) {
     throw new AppError(401, "errors.invalid_token");
   }
 
   // A null pointer permits sessions created before this feature was deployed.
-  const current = await User.exists({
+  const current = await User.findOne({
     _id: session.user,
     ...(sessionPolicy.singleSession() ? { $or: [{ activeSessionId: session._id }, { activeSessionId: null }] } : {})
   });
   if (!current) throw new AppError(401, "errors.invalid_token");
+  accountControl.assertAccess(current, { allowPasswordChange: true });
 
   // Cập nhật "lần dùng cuối" có chủ đích là thông tin gần đúng: nếu ghi mỗi request thì
   // mỗi lượt xem trang sẽ sinh một lệnh write xuống MongoDB. Chỉ ghi khi giá trị đã cũ
@@ -240,22 +208,20 @@ async function verifySession(token) {
 
   return {
     userId: decoded.userId,
-    sessionId: session._id
+    sessionId: session._id,
+    user: publicUser(current),
+    expiresAt: new Date(Math.min(session.expiresAt.getTime(), decoded.exp * 1000))
   };
 }
 
 async function revokeSession(token) {
   if (!token) return;
 
-  await AuthSession.updateOne(
-    {
-      tokenHash: hash(token),
-      revokedAt: null
-    },
-    {
-      $set: { revokedAt: new Date() }
-    }
+  const session = await AuthSession.findOneAndUpdate(
+    { tokenHash: hash(token), revokedAt: null },
+    { $set: { revokedAt: new Date() } }
   );
+  if (session) require("./realtime").invalidateSession(String(session.user), String(session._id));
 }
 
 /** Số API key tối đa mỗi người dùng được giữ đồng thời (chống tạo key vô hạn). */
@@ -304,19 +270,14 @@ async function authenticateApiKey(rawKey) {
 
   if (!apiKey) return null;
 
-  const user = await userService.getById(apiKey.user);
+  const source = await User.findById(apiKey.user);
+  const user = publicUser(source);
 
-  // API key phải tuân theo đúng ràng buộc trạng thái như đăng nhập bằng cookie:
-  // user bị vô hiệu hoá / khoá / cấm đăng nhập thì key cũng mất hiệu lực.
-  if (
-    !user ||
-    user.active === false ||
-    user.status === "disabled" ||
-    user.status === "banned" ||
-    user.permissions?.login === false ||
-    accountControl.isLocked(user)
-  ) {
-    return null;
+  try {
+    accountControl.assertAccess(user);
+  } catch (error) {
+    if ([401, 403, 423].includes(error.statusCode)) return null;
+    throw error;
   }
 
   // Ghi nhận lần dùng gần nhất (không chặn luồng nếu ghi thất bại).
@@ -366,16 +327,11 @@ async function issueOneTimeToken(userId, type, ttlMinutes) {
 }
 
 async function consumeOneTimeToken(rawToken, type) {
-  const token = await AuthToken.findOne({
-    type,
-    tokenHash: hash(rawToken),
-    usedAt: null,
-    expiresAt: { $gt: new Date() }
-  });
-  if (!token) return null;
-  token.usedAt = new Date();
-  await token.save();
-  return token;
+  return AuthToken.findOneAndUpdate(
+    { type, tokenHash: hash(rawToken), usedAt: null, expiresAt: { $gt: new Date() } },
+    { $set: { usedAt: new Date() } },
+    { new: true }
+  );
 }
 
 function siteUrl() {
@@ -386,6 +342,7 @@ function appName() {
 }
 
 async function sendVerificationEmail(user) {
+  await User.updateOne({ _id: user._id }, { $set: { "emailVerification.lastSentAt": new Date() } });
   const token = await issueOneTimeToken(user._id, "email_verify", 24 * 60);
   const url = `${siteUrl()}/verify-email?token=${encodeURIComponent(token)}`;
   await emailTemplates.send("verification", user.email, {
@@ -393,6 +350,32 @@ async function sendVerificationEmail(user) {
     link: url,
     expiry: "24 giờ"
   });
+}
+
+async function requestVerificationEmail(identifier) {
+  const value = normalize(identifier);
+  const now = new Date();
+  // Username và email cùng tranh một thời gian chờ trên tài khoản, kể cả ở nhiều instance.
+  const user = await User.findOneAndUpdate(
+    {
+      $and: [
+        { $or: [{ email: value }, { username: value }] },
+        {
+          $or: [
+            { "emailVerification.lastSentAt": null },
+            { "emailVerification.lastSentAt": { $lte: new Date(now.getTime() - 60_000) } }
+          ]
+        }
+      ],
+      "emailVerification.verified": { $ne: true },
+      active: { $ne: false },
+      status: "active",
+      "permissions.login": { $ne: false }
+    },
+    { $set: { "emailVerification.lastSentAt": now } },
+    { new: true }
+  );
+  if (user) await sendVerificationEmail(user);
 }
 
 async function verifyEmail(rawToken) {
@@ -433,8 +416,7 @@ async function resetPassword(rawToken, password) {
       }
     }
   );
-  await AuthSession.updateMany({ user: token.user, revokedAt: null }, { $set: { revokedAt: new Date() } });
-  userService.remove?.(String(token.user));
+  await accountControl.revokeSessions(token.user);
   return true;
 }
 
@@ -461,10 +443,7 @@ async function changePassword(userId, currentPassword, newPassword, keepSessionI
   user.accountControl.forcePasswordChangeSetAt = null;
   await user.save();
   userService.remove?.(String(user._id));
-  await AuthSession.updateMany(
-    { user: user._id, revokedAt: null, ...(keepSessionId ? { _id: { $ne: keepSessionId } } : {}) },
-    { $set: { revokedAt: new Date() } }
-  );
+  await accountControl.revokeSessions(user._id, keepSessionId);
   return true;
 }
 
@@ -559,19 +538,7 @@ async function completeTwoFactorLogin(challenge, code, req) {
     "+settings.f2a.secret +settings.f2a.recoveryCodeHashes +settings.f2a.lastUsedCounter"
   );
   if (!user || !user.settings?.f2a?.active || !user.settings?.f2a?.secret) return null;
-  if (accountControl.isLocked(user)) {
-    throw new AppError(423, "auth.account_temporarily_locked", {
-      until: new Date(user.accountControl.lockedUntil).toISOString()
-    });
-  }
-  if (
-    user.active === false ||
-    user.status === "disabled" ||
-    user.status === "banned" ||
-    user.permissions?.login === false
-  ) {
-    throw new AppError(403, "auth.login_disabled");
-  }
+  accountControl.assertAccess(user, { allowPasswordChange: true });
 
   const secret = secretCrypto.decrypt(user.settings.f2a.secret);
   const result = totp.verifyWithCounter(secret, code);
@@ -645,10 +612,7 @@ async function confirmTwoFactorSetup(userId, code, keepSessionId = null) {
   await user.save();
   userService.set(user);
 
-  await AuthSession.updateMany(
-    { user: user._id, revokedAt: null, ...(keepSessionId ? { _id: { $ne: keepSessionId } } : {}) },
-    { $set: { revokedAt: new Date() } }
-  );
+  await accountControl.revokeSessions(user._id, keepSessionId);
 
   return { recoveryCodes };
 }
@@ -667,10 +631,7 @@ async function disableTwoFactor(userId, code, keepSessionId = null) {
   await user.save();
   userService.set(user);
 
-  await AuthSession.updateMany(
-    { user: user._id, revokedAt: null, ...(keepSessionId ? { _id: { $ne: keepSessionId } } : {}) },
-    { $set: { revokedAt: new Date() } }
-  );
+  await accountControl.revokeSessions(user._id, keepSessionId);
 
   return true;
 }
@@ -679,9 +640,7 @@ async function adminSetPassword(userId, password) {
   const passwordHash = await bcrypt.hash(password, 12);
   const user = await User.findByIdAndUpdate(userId, { $set: { passwordHash, activeSessionId: null } });
   if (!user) throw new AppError(404, "errors.user_not_found");
-  await AuthSession.updateMany({ user: userId, revokedAt: null }, { $set: { revokedAt: new Date() } });
-  userService.remove(userId);
-  require("./realtime").invalidateUserSessions(String(userId));
+  await accountControl.revokeSessions(userId);
 }
 
 async function adminSetTwoFactor(userId, active) {
@@ -691,10 +650,7 @@ async function adminSetTwoFactor(userId, active) {
   user.settings.f2a.active = active;
   // Keep the encrypted secret and recovery codes, so reactivation uses the same authenticator.
   await user.save();
-  await AuthSession.updateMany({ user: userId, revokedAt: null }, { $set: { revokedAt: new Date() } });
-  await User.updateOne({ _id: userId }, { $set: { activeSessionId: null } });
-  userService.remove(userId);
-  require("./realtime").invalidateUserSessions(String(userId));
+  await accountControl.revokeSessions(userId);
   return { active, enrolled: Boolean(user.settings.f2a.secret) };
 }
 
@@ -711,6 +667,7 @@ module.exports = {
   MAX_API_KEYS_PER_USER,
   publicUser,
   sendVerificationEmail,
+  requestVerificationEmail,
   verifyEmail,
   requestPasswordReset,
   resetPassword,

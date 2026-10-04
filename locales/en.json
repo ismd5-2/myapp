@@ -140,7 +140,10 @@
     "password_changed_current_session": "Password changed successfully. Other signed-in sessions were revoked.",
     "account_temporarily_locked": "This account is temporarily locked until {{until}}.",
     "password_change_required_title": "Password change required",
-    "password_change_required": "An administrator requires you to change your password before continuing."
+    "password_change_required": "An administrator requires you to change your password before continuing.",
+    "verification_resend": "Resend verification email",
+    "verification_resend_prompt": "Enter your email or username to resend the verification link.",
+    "verification_resend_accepted": "If the account is unverified and eligible, an email will be sent. Check your inbox and wait at least 60 seconds before requesting again."
   },
   "api_key": {
     "required": "API key is required",

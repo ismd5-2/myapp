@@ -42,18 +42,25 @@ test("account lock state expires by absolute time", () => {
   assert.equal(accountControl.isLocked({ accountControl: { lockedUntil: null } }), false);
 });
 
-test("auth lifecycle blocks locked accounts across password, 2FA, approval and API keys", () => {
-  const auth = read("services/auth.js");
-  const loginSecurity = read("services/loginSecurity.js");
-  const apiAuth = read("middleware/apiKeyAuth.js");
-
-  assert.match(auth, /accountControl\.isLocked\(user\)/);
-  assert.match(auth, /accountControl\.isLocked\(current\)/);
-  assert.match(auth, /account_temporarily_locked/);
-  assert.match(auth, /async function completeTwoFactorLogin[\s\S]*accountControl\.isLocked\(user\)/);
-  assert.match(auth, /async function authenticateApiKey[\s\S]*accountControl\.isLocked\(user\)/);
-  assert.match(loginSecurity, /!accountControl\.isLocked\(user\)/);
-  assert.match(apiAuth, /authenticateApiKey/);
+test("shared account policy denies disabled, locked, unverified and forced-password access", () => {
+  for (const user of [
+    { active: false },
+    { status: "disabled" },
+    { status: "banned" },
+    { permissions: { login: false } },
+    { emailVerification: { required: true, verified: false } },
+    { accountControl: { lockedUntil: new Date(Date.now() + 60_000) } },
+    { accountControl: { forcePasswordChange: true } }
+  ])
+    assert.throws(
+      () => accountControl.assertAccess(user),
+      error => [403, 423].includes(error.statusCode)
+    );
+  assert.doesNotThrow(() =>
+    accountControl.assertAccess({ accountControl: { forcePasswordChange: true } }, { allowPasswordChange: true })
+  );
+  assert.throws(() => accountControl.assertAccess({ permissions: { login: false } }, { allowPasswordChange: true }));
+  assert.doesNotThrow(() => accountControl.assertAccess({ emailVerification: { required: false, verified: false } }));
 });
 
 test("forced password change is enforced by API and page guards and clears after owner changes password", () => {
@@ -62,11 +69,11 @@ test("forced password change is enforced by API and page guards and clears after
   const auth = read("services/auth.js");
   const fragments = read("services/fragments.js");
 
-  assert.match(apiAuth, /forcePasswordChange === true/);
+  assert.match(apiAuth, /accountControl\.assertAccess/);
   for (const route of ["/api/auth/password/change", "/api/auth/logout", "/api/auth/me"]) {
     assert.ok(apiAuth.includes(route));
   }
-  assert.match(apiAuth, /password_change_required/);
+  assert.match(apiAuth, /allowPasswordChange: allowed\.has\(path\)/);
   assert.match(pageAuth, /\/profile\?tab=security&forcePassword=1/);
   assert.match(pageAuth, /password_change_required/);
   assert.match(fragments, /forcePasswordChange === true/);

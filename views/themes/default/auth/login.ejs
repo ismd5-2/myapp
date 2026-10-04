@@ -104,7 +104,7 @@
 								<!--end::Input group=-->
 								<!--begin::Wrapper-->
 								<div class="d-flex flex-stack flex-wrap gap-3 fs-base fw-semibold mb-8" data-hide-in-2fa>
-									<div></div>
+									<button type="button" class="btn btn-link p-0 link-primary" data-resend-verification data-prompt="<%=i18n.t('auth.verification_resend_prompt')%>"><%=i18n.t('auth.verification_resend')%></button>
 									<!--begin::Link-->
 									<a href="<%=systemData.dynamicConfig.site_url%>/auth/forgot-password" class="link-primary disable-smooth"><%=i18n.t('forgot_password')%></a>
 									<!--end::Link-->

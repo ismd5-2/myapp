@@ -1,3 +1,14 @@
+## 2026-10-04 — Sửa lỗi lõi P1/P2 (core 1.17.1)
+
+- Thống nhất chính sách tài khoản cho HTTP, API key và Socket.IO. Đổi quyền/trạng thái/quyền đăng nhập thu hồi bền vững phiên cũ; bật lại tài khoản không khôi phục phiên đã thu hồi.
+- Đăng xuất, đổi/đặt lại mật khẩu và đổi 2FA thu hồi ngay kết nối tương ứng; giữ phiên hiện tại khi được phép. Buộc đổi mật khẩu chặn kênh realtime riêng; phiên hết hạn tự rời kênh và đóng cả SSH đang bắt tay/đang hoạt động.
+- Token xác minh email/đặt lại mật khẩu được tiêu thụ nguyên tử, chỉ một yêu cầu đồng thời thành công.
+- Cron dùng runId/chủ sở hữu, khóa 120 giây và heartbeat 20 giây. Phục hồi khóa hết hạn/các lần chạy cũ bị ngắt, ghi lịch sử thất bại, không ghi đè kết quả của chủ sở hữu mới. Shutdown chờ tối đa 5 giây cho tác vụ đang chạy.
+- Trang đăng nhập có gửi lại email xác minh bằng email/tên đăng nhập. Phản hồi trung tính trước khi tra tài khoản/gửi SMTP; giới hạn theo IP/định danh và thời gian chờ 60 giây trên tài khoản; link cũ bị vô hiệu hóa.
+- Web Push gửi đến mọi thiết bị có phiên hợp lệ khi bật nhiều phiên; thu hồi một phiên chỉ loại đăng ký của phiên đó. Chế độ một phiên vẫn áp dụng con trỏ phiên hiện hành.
+- Backup mới lưu SHA-256 và kích thước từng file. Kiểm tra đủ file, EJSON, số bản ghi, kích thước/checksum trước khi tạo checkpoint hoặc ghi DB. Backup v2 cũ vẫn kiểm tra dữ liệu/số bản ghi và hiển thị rõ khi không có checksum.
+- Thêm kiểm thử hành vi với MongoDB/Socket.IO cho thu hồi quyền/phiên, hết hạn, token đồng thời, gửi lại xác minh, push nhiều thiết bị, phục hồi/gia hạn khóa cron và khôi phục backup giữ đúng kiểu BSON.
+
 ## 2026-10-04 — Nhật ký thay đổi quản trị (core 1.12.12)
 
 - Lưu giá trị trước/sau và từng trường đã đổi cho cấu hình, website/SMTP, quyền/trạng thái tài khoản, 2FA và cài/cập nhật/bật/tắt/phân quyền/gỡ tiện ích.

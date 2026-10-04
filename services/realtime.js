@@ -6,7 +6,7 @@ const crypto = require("crypto");
 const proxyaddr = require("proxy-addr");
 const config = require("./config");
 const auth = require("./auth");
-const userService = require("./user");
+const accountControl = require("./accountControl");
 const analytics = require("./analytics");
 const userPresence = require("./userPresence");
 const tracking = require("./analyticsToggle");
@@ -16,6 +16,7 @@ const systemTasks = require("./systemTasks");
 const systemUpdates = require("./systemUpdates");
 const sshTerminal = require("./sshTerminal");
 let io = null;
+const authenticating = new Set();
 
 function cookieValue(header, name) {
   for (const part of String(header || "").split(";")) {
@@ -30,6 +31,15 @@ function adminChannel() {
 }
 
 function notifyReplaced(socket) {
+  if (socket.data.sessionInvalid && socket.data.invalidationSent) return;
+  socket.data.sessionInvalid = true;
+  socket.data.invalidationSent = true;
+  socket.data.role = "guest";
+  clearTimeout(socket.data.expiryTimer);
+  systemHealth.unsubscribe(socket);
+  systemTasks.unsubscribe(socket);
+  systemUpdates.unsubscribe(socket);
+  sshTerminal.close(socket, { emit: false });
   socket.leave(userChannel(socket.data.userId));
   socket.leave(adminChannel());
   socket.emit("auth:session-replaced");
@@ -66,24 +76,37 @@ function init(server) {
             : socket.handshake.auth?.token || cookieValue(socket.handshake.headers.cookie, "auth_token");
         if (token) {
           try {
+            const initial = await auth.verifySession(token);
+            socket.data.userId = String(initial.userId);
+            socket.data.authSessionId = String(initial.sessionId);
+            authenticating.add(socket);
+            socket.conn.once("close", () => authenticating.delete(socket));
+            // Đã theo dõi socket đang bắt tay: thu hồi giữa lúc đọc DB và join không bị bỏ lỡ.
             const verified = await auth.verifySession(token);
-            const user = await userService.getById(verified.userId);
-            if (
-              user &&
-              user.active !== false &&
-              user.status !== "disabled" &&
-              user.status !== "banned" &&
-              user.permissions?.login !== false
-            ) {
+            if (socket.data.sessionInvalid) throw new Error("invalid_session");
+            const user = verified.user;
+            accountControl.assertAccess(user, { allowPasswordChange: true });
+            if (user.accountControl?.forcePasswordChange === true) {
+              // Cookie vẫn hợp lệ cho đổi mật khẩu; socket chỉ dùng kênh công khai.
+              socket.data.userId = null;
+              socket.data.role = "guest";
+              return next();
+            }
+            if (user) {
               socket.data.userId = String(verified.userId);
               socket.data.authSessionId = String(verified.sessionId);
               socket.data.role = user.role || "user";
+              socket.data.authToken = token;
+              socket.data.expiresAt = verified.expiresAt.getTime();
               socket.join(userChannel(verified.userId));
               if (user.role === "admin") socket.join(adminChannel());
             }
           } catch {
             // Never join authenticated rooms with an invalid or replaced cookie.
             socket.data.sessionInvalid = true;
+            socket.data.userId = null;
+            socket.data.role = "guest";
+            authenticating.delete(socket);
           }
         }
         return next();
@@ -94,14 +117,40 @@ function init(server) {
     });
 
     io.on("connection", socket => {
+      authenticating.delete(socket);
+      socket.on("error", () => {});
       if (socket.data.sessionInvalid) {
+        if (socket.data.invalidationSent) setTimeout(() => socket.disconnect(true), 500).unref();
         notifyReplaced(socket);
         return;
       }
       const isAdmin = socket.data.role === "admin";
+      const canAdmin = () =>
+        socket.data.role === "admin" && !socket.data.sessionInvalid && Date.now() < socket.data.expiresAt;
+      if (socket.data.userId) {
+        socket.data.expiryTimer = setTimeout(
+          () => notifyReplaced(socket),
+          Math.max(0, socket.data.expiresAt - Date.now())
+        );
+        socket.data.expiryTimer.unref();
+        // Xác thực lại trước mỗi gói tin, kể cả khi trạng thái thay đổi từ tiến trình khác.
+        socket.use(async (_packet, next) => {
+          try {
+            if (socket.data.sessionInvalid) throw new Error("invalid_session");
+            const verified = await auth.verifySession(socket.data.authToken);
+            accountControl.assertAccess(verified.user);
+            if (verified.user.role !== socket.data.role || socket.data.sessionInvalid)
+              throw new Error("invalid_session");
+            next();
+          } catch {
+            notifyReplaced(socket);
+            next(new Error("invalid_session"));
+          }
+        });
+      }
       let lastHealthWatch = 0;
       socket.on("system:health-watch", async (enabled, ack) => {
-        if (!isAdmin) return typeof ack === "function" && ack({ error: "forbidden" });
+        if (!canAdmin()) return typeof ack === "function" && ack({ error: "forbidden" });
         if (enabled !== true) {
           systemHealth.unsubscribe(socket);
           lastHealthWatch = 0;
@@ -111,33 +160,48 @@ function init(server) {
         if (Date.now() - lastHealthWatch < 1000) return ack({ error: "busy" });
         lastHealthWatch = Date.now();
         try {
-          ack(await systemHealth.subscribe(socket));
+          const data = await systemHealth.subscribe(socket);
+          if (!canAdmin()) {
+            systemHealth.unsubscribe(socket);
+            return ack({ error: "forbidden" });
+          }
+          ack(data);
         } catch {
           ack({ error: "unavailable" });
         }
       });
       socket.on("system:tasks-watch", async (enabled, ack) => {
-        if (!isAdmin) return typeof ack === "function" && ack({ error: "forbidden" });
+        if (!canAdmin()) return typeof ack === "function" && ack({ error: "forbidden" });
         if (enabled !== true) {
           systemTasks.unsubscribe(socket);
           return;
         }
         if (typeof ack !== "function") return;
         try {
-          ack(await systemTasks.subscribe(socket));
+          const data = await systemTasks.subscribe(socket);
+          if (!canAdmin()) {
+            systemTasks.unsubscribe(socket);
+            return ack({ error: "forbidden" });
+          }
+          ack(data);
         } catch {
           ack({ error: "unavailable" });
         }
       });
       socket.on("system:updates-watch", async (enabled, ack) => {
-        if (!isAdmin) return typeof ack === "function" && ack({ error: "forbidden" });
+        if (!canAdmin()) return typeof ack === "function" && ack({ error: "forbidden" });
         if (enabled !== true) {
           systemUpdates.unsubscribe(socket);
           return;
         }
         if (typeof ack !== "function") return;
         try {
-          ack(await systemUpdates.subscribe(socket));
+          const data = await systemUpdates.subscribe(socket);
+          if (!canAdmin()) {
+            systemUpdates.unsubscribe(socket);
+            return ack({ error: "forbidden" });
+          }
+          ack(data);
         } catch {
           ack({ error: "unavailable" });
         }
@@ -146,23 +210,28 @@ function init(server) {
       let lastSshConnect = 0;
       socket.on("ssh:connect", async (payload, ack) => {
         if (typeof ack !== "function") return;
-        if (!isAdmin) return ack({ error: "forbidden" });
+        if (!canAdmin()) return ack({ error: "forbidden" });
         if (Date.now() - lastSshConnect < 2000) return ack({ error: "busy" });
         lastSshConnect = Date.now();
         try {
-          ack(await sshTerminal.connect(socket, payload || {}));
+          const data = await sshTerminal.connect(socket, payload || {});
+          if (!canAdmin()) {
+            sshTerminal.close(socket, { emit: false });
+            return ack({ error: "forbidden" });
+          }
+          ack(data);
         } catch (error) {
           ack({ error: error.publicCode || (error.statusCode === 403 ? "forbidden" : "connection_failed") });
         }
       });
       socket.on("ssh:input", value => {
-        if (isAdmin) sshTerminal.input(socket, value);
+        if (canAdmin()) sshTerminal.input(socket, value);
       });
       socket.on("ssh:resize", value => {
-        if (isAdmin) sshTerminal.resize(socket, value);
+        if (canAdmin()) sshTerminal.resize(socket, value);
       });
       socket.on("ssh:disconnect", () => {
-        if (isAdmin) sshTerminal.close(socket);
+        if (canAdmin()) sshTerminal.close(socket);
       });
 
       let lastApprovalWatch = 0;
@@ -254,6 +323,7 @@ function init(server) {
       });
 
       socket.on("disconnect", async () => {
+        clearTimeout(socket.data.expiryTimer);
         systemHealth.unsubscribe(socket);
         systemTasks.unsubscribe(socket);
         systemUpdates.unsubscribe(socket);
@@ -327,7 +397,7 @@ function invalidateUserSessions(userId, keepSessionId = null) {
   if (!userId) return;
   userPresence.invalidate(userId);
   if (!io) return;
-  for (const socket of io.sockets.sockets.values()) {
+  for (const socket of new Set([...io.sockets.sockets.values(), ...authenticating])) {
     if (socket.data.userId !== String(userId) || (keepSessionId && socket.data.authSessionId === String(keepSessionId)))
       continue;
     notifyReplaced(socket);
@@ -336,7 +406,7 @@ function invalidateUserSessions(userId, keepSessionId = null) {
 
 function invalidateSession(userId, sessionId) {
   if (!io) return;
-  for (const socket of io.sockets.sockets.values()) {
+  for (const socket of new Set([...io.sockets.sockets.values(), ...authenticating])) {
     if (socket.data.userId === String(userId) && socket.data.authSessionId === String(sessionId))
       notifyReplaced(socket);
   }
@@ -370,6 +440,7 @@ function close() {
   systemHealth.stop();
   systemUpdates.close();
   if (io) io.close();
+  authenticating.clear();
   io = null;
 }
 

@@ -12,6 +12,25 @@ function isLocked(user, now = new Date()) {
   return Boolean(until && new Date(until).getTime() > now.getTime());
 }
 
+// Dùng cùng chính sách cho HTTP, API key và Socket.IO.
+function assertAccess(user, { allowPasswordChange = false } = {}) {
+  if (!user) throw new AppError(401, "errors.user_not_found");
+  if (isLocked(user)) {
+    throw new AppError(423, "auth.account_temporarily_locked", {
+      until: new Date(user.accountControl.lockedUntil).toISOString()
+    });
+  }
+  if (user.active === false || ["disabled", "banned"].includes(user.status) || user.permissions?.login === false) {
+    throw new AppError(403, "auth.login_disabled");
+  }
+  if (user.emailVerification?.required === true && user.emailVerification?.verified !== true) {
+    throw new AppError(403, "auth.email_verification_required");
+  }
+  if (!allowPasswordChange && user.accountControl?.forcePasswordChange === true) {
+    throw new AppError(403, "auth.password_change_required");
+  }
+}
+
 function state(user, now = new Date()) {
   const control = user?.accountControl || {};
   return {
@@ -83,6 +102,7 @@ async function update(userId, input, actorId = null) {
   const updated = await User.findByIdAndUpdate(userId, { $set: set }, { new: true });
   userService.remove(String(userId));
   if (shouldRevoke) await revokeSessions(userId);
+  else if (input.forcePasswordChange === true) require("./realtime").invalidateUserSessions(String(userId));
   return state(updated);
 }
 
@@ -106,6 +126,7 @@ async function clearExpired(userId) {
 
 module.exports = {
   isLocked,
+  assertAccess,
   state,
   update,
   revokeSessions,

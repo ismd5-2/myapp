@@ -140,7 +140,10 @@
     "password_changed_current_session": "Đổi mật khẩu thành công. Các phiên đăng nhập khác đã được đăng xuất.",
     "account_temporarily_locked": "Tài khoản đang bị khóa tạm thời đến {{until}}.",
     "password_change_required_title": "Bạn cần đổi mật khẩu",
-    "password_change_required": "Quản trị viên yêu cầu bạn đổi mật khẩu trước khi tiếp tục sử dụng hệ thống."
+    "password_change_required": "Quản trị viên yêu cầu bạn đổi mật khẩu trước khi tiếp tục sử dụng hệ thống.",
+    "verification_resend": "Gửi lại email xác minh",
+    "verification_resend_prompt": "Nhập email hoặc tên đăng nhập để gửi lại liên kết xác minh.",
+    "verification_resend_accepted": "Nếu tài khoản chưa xác minh và đủ điều kiện, email sẽ được gửi. Vui lòng kiểm tra hộp thư và chờ ít nhất 60 giây trước khi gửi lại."
   },
   "api_key": {
     "required": "API key là bắt buộc",

@@ -11,13 +11,14 @@ test("new-account email verification is opt-in without locking legacy users", ()
   const settings = read("services/siteSettings.js");
   const auth = read("services/auth.js");
   const router = read("routers/auth.js");
+  const policy = read("services/accountControl.js");
 
   assert.match(userModel, /emailVerification:[\s\S]*required:[\s\S]*default: false/);
   assert.match(settings, /require_email_verification/);
   assert.match(settings, /requireEmailVerification/);
   assert.match(auth, /requireEmailVerification = false/);
-  assert.match(auth, /emailVerification\?\.required === true/);
-  assert.match(auth, /auth\.email_verification_required/);
+  assert.match(policy, /emailVerification\?\.required === true/);
+  assert.match(policy, /auth\.email_verification_required/);
   assert.match(auth, /await sendVerificationEmail\(user\)/);
   assert.match(auth, /User\.deleteOne/);
   assert.match(router, /siteSettings\.get\(\)\.requireEmailVerification/);

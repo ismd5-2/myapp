@@ -43,6 +43,13 @@ const accountLimiter = rateLimit({
   keyBy: loginIdentifier
 });
 
+const verificationLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 3,
+  scope: "auth-verification-account",
+  keyBy: req => loginIdentifier(req) || String(req.user?._id || "")
+});
+
 /** Mật khẩu hợp lệ: chuỗi thật, 8..128 ký tự, không cắt khoảng trắng hai đầu. */
 function readPassword(value) {
   return validation.text(value, { min: 8, max: 128, trim: false });
@@ -284,15 +291,14 @@ router.post("/login/2fa", sensitiveLimiter, async (req, res, next) => {
   }
 });
 
-router.post("/email/verification/send", middleware.auth, async (req, res, next) => {
-  try {
-    const user = await require("../models/User").findById(req.user._id);
-    if (user.emailVerification?.verified) return res.apiSuccess(null, 200, "auth.email_already_verified");
-    await authService.sendVerificationEmail(user);
-    return res.apiSuccess(null, 200, "auth.verification_sent");
-  } catch (error) {
-    return next(error);
-  }
+router.post("/email/verification/send", sensitiveLimiter, middleware.optionalAuth, verificationLimiter, (req, res) => {
+  const identifier = validation.text(req.body?.identifier ?? req.user?.email, { min: 3, max: 320 });
+  if (!identifier) return res.apiError(400, "errors.validation");
+  // Phản hồi trước khi tra tài khoản/gửi SMTP để thời gian và kết quả không lộ tài khoản tồn tại.
+  res.apiSuccess(null, 200, "auth.verification_resend_accepted");
+  authService
+    .requestVerificationEmail(identifier)
+    .catch(error => logger.warn("auth.verification_resend_failed", { error }));
 });
 
 router.post("/email/verification/confirm", async (req, res, next) => {

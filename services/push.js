@@ -12,6 +12,7 @@ const config = require("./config");
 const AppError = require("./appError");
 const logger = require("./logger");
 const notificationPreferences = require("./notificationPreferences");
+const sessionPolicy = require("./sessionPolicy");
 
 function subject() {
   try {
@@ -135,7 +136,10 @@ async function deliver(userId, { category = "system" } = {}) {
         revokedAt: null,
         expiresAt: { $gt: new Date() }
       });
-      if (!session || (user.activeSessionId && String(user.activeSessionId) !== String(item.session))) {
+      if (
+        !session ||
+        (sessionPolicy.singleSession() && user.activeSessionId && String(user.activeSessionId) !== String(item.session))
+      ) {
         await Subscription.deleteOne({ _id: item._id });
         return;
       }

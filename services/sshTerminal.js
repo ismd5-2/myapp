@@ -71,11 +71,14 @@ function normalized(input = {}) {
 }
 
 async function connect(socket, input) {
-  if (socket.data.role !== "admin" || !socket.data.userId) throw new AppError(403, "errors.forbidden");
+  if (socket.data.role !== "admin" || !socket.data.userId || socket.data.sessionInvalid)
+    throw new AppError(403, "errors.forbidden");
   close(socket, { emit: false });
 
   const options = normalized(input);
   const client = new Client();
+  // Thu hồi socket cũng phải đóng được kết nối đang bắt tay, trước khi có shell.
+  sessions.set(socket.id, { client, stream: null, idleTimer: null });
   let observedFingerprint = "",
     fingerprintMismatch = false;
 
@@ -89,14 +92,20 @@ async function connect(socket, input) {
 
     client
       .on("ready", () => {
+        if (!socket.connected || socket.data.sessionInvalid || sessions.get(socket.id)?.client !== client)
+          return done(Object.assign(new Error("forbidden"), { publicCode: "forbidden" }));
         client.shell({ term: "xterm-color", cols: 120, rows: 32 }, (error, stream) => {
           if (error) return done(error);
+          if (!socket.connected || socket.data.sessionInvalid || sessions.get(socket.id)?.client !== client) {
+            stream.end();
+            return done(Object.assign(new Error("forbidden"), { publicCode: "forbidden" }));
+          }
           const session = { client, stream, idleTimer: null };
           sessions.set(socket.id, session);
           armIdle(socket);
 
           const output = chunk => {
-            if (!socket.connected) return close(socket, { emit: false });
+            if (!socket.connected || socket.data.sessionInvalid) return close(socket, { emit: false });
             armIdle(socket);
             const value = Buffer.isBuffer(chunk) ? chunk.toString("utf8") : String(chunk);
             socket.emit("ssh:output", value.slice(0, 65536));
@@ -117,10 +126,16 @@ async function connect(socket, input) {
       .on("error", error => {
         const code = fingerprintMismatch ? "host_key_mismatch" : publicError(error);
         if (!settled) done(Object.assign(new Error(code), { publicCode: code }));
-        else close(socket, { reason: code });
+        else if (sessions.get(socket.id)?.client === client) close(socket, { reason: code });
       })
       .on("close", () => {
-        if (sessions.has(socket.id)) close(socket, { reason: "remote_closed" });
+        if (!settled)
+          done(
+            Object.assign(new Error("connection_closed"), {
+              publicCode: socket.data.sessionInvalid ? "forbidden" : "connection_failed"
+            })
+          );
+        if (sessions.get(socket.id)?.client === client) close(socket, { reason: "remote_closed" });
       });
 
     client.connect({
@@ -142,6 +157,7 @@ async function connect(socket, input) {
       }
     });
   }).catch(error => {
+    if (sessions.get(socket.id)?.client === client) close(socket, { emit: false });
     try {
       client.end();
     } catch {}

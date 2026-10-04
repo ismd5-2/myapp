@@ -45,7 +45,7 @@ async function shutdown(signal) {
   forceTimer.unref();
 
   try {
-    services.cron.stop?.();
+    await services.cron.stop?.();
     await services.addons.stop();
     services.realtime.close?.();
     if (server?.listening) await new Promise(resolve => server.close(resolve));
