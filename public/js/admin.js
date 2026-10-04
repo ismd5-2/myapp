@@ -142,9 +142,14 @@
     const panel = root.querySelector("[data-admin-panel]");
     const subtabs = root.querySelector("[data-admin-subtabs-container]");
     const message = root.querySelector("[data-admin-message]");
+    const TABLE_PAGE_SIZE = 10;
     let tab = "analytics",
       userPage = 1,
+      userHasMore = false,
+      emailCursor = null,
       editingKey = null;
+    let userInfinite = null,
+      emailInfinite = null;
     let analyticsOnlineHandler = null,
       analyticsConnectHandler = null,
       analyticsDisconnectHandler = null,
@@ -174,10 +179,18 @@
       }
     }
 
+    function stopTableInfinite() {
+      userInfinite?.destroy();
+      userInfinite = null;
+      emailInfinite?.destroy();
+      emailInfinite = null;
+    }
+
     function cleanupAdminPage() {
       if (disposed) return;
       disposed = true;
       stopSystemLogsLive();
+      stopTableInfinite();
       window.__layoutEditorCleanup?.();
       auditCleanup?.();
       auditCleanup = null;
@@ -987,6 +1000,7 @@
 
         const reload = () => {
           userPage = 1;
+          userHasMore = false;
           panel.querySelector("[data-user-editor-host]")?.replaceChildren();
           users(1, search.value.trim()).catch(error => note(error.message, true));
         };
@@ -1003,7 +1017,22 @@
       const editorHost = panel.querySelector("[data-user-editor-host]");
       const body = panel.querySelector("[data-admin-users-body]");
       if (!search || !summaryHost || !editorHost || !body) return;
-      if (page === 1) body.replaceChildren();
+      if (page === 1) {
+        userPage = 1;
+        body.replaceChildren();
+      }
+      if (!userInfinite) {
+        userInfinite = App.infiniteTable({
+          target: body,
+          threshold: 0.7,
+          hasMore: () => tab === "users" && userHasMore,
+          loadMore: async () => {
+            const nextPage = userPage + 1;
+            await users(nextPage, search.value.trim());
+            userPage = nextPage;
+          }
+        });
+      }
 
       async function showEditor(user) {
         const activity = await request("/api/admin/users/" + encodeURIComponent(user._id) + "/activity");
@@ -1432,7 +1461,10 @@
         card.scrollIntoView({ behavior: "smooth", block: "nearest" });
       }
 
-      const result = await request("/api/admin/users?page=" + page + "&limit=25&q=" + encodeURIComponent(query));
+      const result = await request(
+        "/api/admin/users?page=" + page + "&limit=" + TABLE_PAGE_SIZE + "&q=" + encodeURIComponent(query)
+      );
+      userHasMore = page * TABLE_PAGE_SIZE < result.total;
       if (page === 1) {
         summaryHost.replaceChildren();
         const summaryCards = [
@@ -1563,19 +1595,6 @@
         body.append(row);
       }
       empty(body);
-      panel.querySelector("[data-admin-more]")?.remove();
-      if (page * 25 < result.total) {
-        const more = button(
-          words.more,
-          () => {
-            userPage++;
-            users(userPage, search.value.trim()).catch(error => note(error.message, true));
-          },
-          "btn btn-light-primary mt-5"
-        );
-        more.dataset.adminMore = "1";
-        panel.append(more);
-      }
     }
 
     async function configs() {
@@ -3437,6 +3456,7 @@
 
     async function emails(cursor = null) {
       if (!cursor) {
+        emailCursor = null;
         panel.replaceChildren();
         panel.append(
           node("h2", words.emails, "fs-2 fw-bold mb-2"),
@@ -3469,9 +3489,18 @@
         panel.append(wrap);
       }
       const body = panel.querySelector("[data-email-rows]");
+      if (!emailInfinite) {
+        emailInfinite = App.infiniteTable({
+          target: body,
+          threshold: 0.7,
+          hasMore: () => tab === "emails" && Boolean(emailCursor),
+          loadMore: () => emails(emailCursor)
+        });
+      }
       const result = await request(
-        "/api/admin/emails?limit=50" + (cursor ? "&before=" + encodeURIComponent(cursor) : "")
+        "/api/admin/emails?limit=" + TABLE_PAGE_SIZE + (cursor ? "&before=" + encodeURIComponent(cursor) : "")
       );
+      emailCursor = result.nextCursor;
       for (const item of result.items) {
         const row = node("tr");
         cell(row, formatted(item.createdAt));
@@ -3526,16 +3555,6 @@
         body.append(row);
       }
       empty(body);
-      panel.querySelector("[data-email-more]")?.remove();
-      if (result.nextCursor) {
-        const more = button(
-          words.more,
-          () => emails(result.nextCursor).catch(error => note(error.message, true)),
-          "btn btn-light-primary mt-5"
-        );
-        more.dataset.emailMore = "1";
-        panel.append(more);
-      }
     }
     async function systemLogs() {
       const session = ++logSession;
@@ -3956,6 +3975,7 @@
     };
     async function show(next) {
       stopSystemLogsLive();
+      stopTableInfinite();
       window.__layoutEditorCleanup?.();
       auditCleanup?.();
       auditCleanup = null;

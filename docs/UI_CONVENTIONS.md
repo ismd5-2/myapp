@@ -44,9 +44,17 @@ try {
 }
 ```
 
+## Bảng dữ liệu và tải thêm
+
+- Table dữ liệu hiển thị tối đa **10 dòng ở lần đầu**.
+- Không dùng nút **Xem thêm / Load more** cho table. Khi người dùng cuộn xuống khoảng **70% chiều dài trang**, tự nạp thêm 10 dòng và append vào `tbody`.
+- Table có API phân trang/cursor phải dùng `App.infiniteTable({ target, hasMore, loadMore })` để chỉ gọi API khi cần; mỗi request ưu tiên `limit=10`.
+- Table nhỏ chưa có API phân trang được helper toàn cục chia thành từng cụm 10 dòng ở phía client. Có thể đặt `data-infinite-table="off"` cho table đặc biệt không được áp dụng quy tắc này.
+- Loader dùng spinner Bootstrap/Metronic ở cuối table, không tạo thêm nút thao tác và không reload trang.
+
 ## Ngoại lệ hợp lý
 
-Thanh định dạng văn bản, phân trang, breadcrumb, tab điều hướng, bộ lọc và các nút điều khiển media có thể giữ nhiều nút khi mỗi nút là một điều khiển trực tiếp chứ không phải menu thao tác của một tài nguyên.
+Thanh định dạng văn bản, breadcrumb, tab điều hướng, bộ lọc và các nút điều khiển media có thể giữ nhiều nút khi mỗi nút là một điều khiển trực tiếp chứ không phải menu thao tác của một tài nguyên.
 
 
 ## Ngôn ngữ
