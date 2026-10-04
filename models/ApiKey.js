@@ -29,6 +29,7 @@ const apiKeySchema = new mongoose.Schema(
       unique: true,
       index: true
     },
+    scopes: { type: [String], default: ["profile.read"] },
     active: {
       type: Boolean,
       default: true,

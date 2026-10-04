@@ -280,9 +280,27 @@ if [ "$OLD_COMMIT" = "$NEW_COMMIT" ]; then
     exit 0
 fi
 
+if [ "${QUANGIT_CI_VERIFIED_SHA:-}" != "$NEW_COMMIT" ]; then
+    echo "Checking CI for requested commit..."
+    CI_HELPER="$(mktemp /tmp/quangit-ci.XXXXXX.php)"
+    if ! git show "origin/$BRANCH:scripts/verify-release-ci.php" > "$CI_HELPER" || ! php "$CI_HELPER" "$NEW_COMMIT"; then
+        rm -f "$CI_HELPER"
+        echo "ERROR: CI has not passed for this exact commit."
+        exit 1
+    fi
+    rm -f "$CI_HELPER"
+fi
+
 echo "New commit: $NEW_COMMIT"
 echo "[3/8] Updating source..."
 git reset --hard "$NEW_COMMIT"
+
+# Keep the forced-command runtime and its CI helper in sync with the pinned source.
+if [ -d /www/server/app-update ]; then
+    install -m 0600 "$APP_DIR/scripts/verify-release-ci.php" /www/server/app-update/verify-release-ci.php
+    install -m 0600 "$APP_DIR/scripts/update-agent.php" /www/server/app-update/update-agent.php
+    install -m 0700 "$APP_DIR/deploy.sh" /www/server/app-update/deploy.sh
+fi
 
 echo "[4/8] Building application image..."
 if ! docker compose build "$SERVICE"; then
@@ -291,8 +309,8 @@ if ! docker compose build "$SERVICE"; then
     exit 1
 fi
 
-echo "[5/8] Running release checks in application image..."
-if ! docker compose run --rm --no-deps "$SERVICE" npm run check; then
+echo "[5/8] Checking runtime source (full release:check already passed on this SHA)..."
+if ! docker compose run --rm --no-deps "$SERVICE" sh -c 'npm run check:static && npm run format:check'; then
     echo "Release check failed."
     git reset --hard "$OLD_COMMIT"
     exit 1

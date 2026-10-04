@@ -108,7 +108,18 @@ function render(kind, variables = {}, override = null) {
     "</div></div></div>";
   return { subject, text, html };
 }
-async function send(kind, to, variables) {
-  return email.send({ to, ...render(kind, variables), sensitive: kind === "login_approval" });
+async function send(kind, to, variables, { queued = false, expiresAt } = {}) {
+  const message = {
+    to,
+    ...render(kind, variables),
+    sensitive: ["login_approval", "reset", "verification"].includes(kind)
+  };
+  if (queued) return require("./emailOutbox").enqueue(message, { kind, expiresAt });
+  try {
+    return await email.send(message);
+  } catch (error) {
+    if (!["welcome", "login_alert", "critical"].includes(kind)) throw error;
+    return require("./emailOutbox").enqueue(message, { kind, expiresAt });
+  }
 }
 module.exports = { DEFAULTS, get, update, render, send, validate };

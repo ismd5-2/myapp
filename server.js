@@ -18,6 +18,8 @@ async function bootstrap() {
 
   await services.config.load();
   services.systemAlerts.start();
+  require("./services/emailOutbox").start();
+  require("./services/operationalMonitor").start();
   await services.systemTasks.init();
   await services.cron.init();
   await services.addons.init();
@@ -45,6 +47,8 @@ async function shutdown(signal) {
   forceTimer.unref();
 
   try {
+    require("./services/operationalMonitor").stop();
+    await require("./services/emailOutbox").stop();
     await services.cron.stop?.();
     await services.addons.stop();
     services.realtime.close?.();

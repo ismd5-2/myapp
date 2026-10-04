@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 const APP_DIR = '/www/wwwroot/quangit.pro';
+require_once __DIR__ . '/verify-release-ci.php';
 const RUNTIME_DIR = '/www/server/app-update';
 const STATE_DIR = '/www/backup/app-updates';
 const STATE_FILE = STATE_DIR . '/current.json';
@@ -183,6 +184,7 @@ function snapshot(bool $fetch = false): array
 
     return [
         'configured' => true,
+        'ci' => releaseCiStatus($latest['sha']),
         'checkedAt' => gmdate('c'),
         'current' => $current + ['version' => versionAt($current['sha'])],
         'latest' => $latest + ['version' => versionAt($latest['sha'])],
@@ -217,6 +219,7 @@ function ensureTarget(string $target): string
 
 function startJob(string $action, string $target): array
 {
+    if (!releaseCiStatus($target)['verified']) throw new RuntimeException('target_ci_not_passed');
     $existing = refreshState();
     if ($existing && in_array($existing['status'] ?? '', ['queued', 'running'], true)) {
         throw new RuntimeException('update_busy');
@@ -303,6 +306,7 @@ function syncRuntime(): void
 {
     foreach ([
         APP_DIR . '/scripts/update-agent.php' => RUNTIME_DIR . '/update-agent.php',
+        APP_DIR . '/scripts/verify-release-ci.php' => RUNTIME_DIR . '/verify-release-ci.php',
         APP_DIR . '/deploy.sh' => RUNTIME_DIR . '/deploy.sh'
     ] as $source => $target) {
         if (!is_file($source)) {

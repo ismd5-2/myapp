@@ -17,6 +17,8 @@ const { FORMAT_VERSION, safeBackupId, confirmationFor, validateManifest } = requ
 const ROOT = path.resolve(__dirname, "..");
 const BACKUP_ROOT = path.join(ROOT, "backups");
 const DEFAULT_RETENTION = 14;
+const operationLock = require("./operationLock");
+const INTERNAL = new Set(["operationlocks"]);
 
 function stamp(date = new Date()) {
   return date.toISOString().replace(/:/g, "-").replace(".", "-");
@@ -57,6 +59,7 @@ async function exportMongo(target) {
     collections: []
   };
   for (const item of collections) {
+    if (INTERNAL.has(item.name)) continue;
     const data = await exportCollection(
       mongoose.connection.db.collection(item.name),
       path.join(target, `${item.name}.ndjson`)
@@ -102,21 +105,21 @@ async function list() {
   return result.sort((a, b) => String(b.id).localeCompare(String(a.id)));
 }
 
-async function prune(keep = Number(process.env.BACKUP_RETENTION_COUNT || DEFAULT_RETENTION)) {
+async function pruneUnlocked(keep = Number(process.env.BACKUP_RETENTION_COUNT || DEFAULT_RETENTION)) {
   const items = await list();
   const safeKeep = Number.isInteger(keep) && keep >= 1 ? keep : DEFAULT_RETENTION;
   const removed = [];
   for (const item of items.slice(safeKeep)) {
     const id = safeBackupId(item.id);
     if (!id) continue;
-    await remove(id);
+    await removeUnlocked(id);
     removed.push(id);
   }
   if (removed.length) logger.info("backup.pruned", { count: removed.length });
   return removed;
 }
 
-async function remove(value) {
+async function removeUnlocked(value) {
   const id = safeBackupId(value);
   if (!id) return false;
   const dir = path.join(BACKUP_ROOT, id);
@@ -131,7 +134,7 @@ async function remove(value) {
   return true;
 }
 
-async function removeOlderThan(days = 30) {
+async function removeOlderThanUnlocked(days = 30) {
   const safeDays = Number.isInteger(Number(days)) && Number(days) >= 1 && Number(days) <= 3650 ? Number(days) : 30;
   const before = Date.now() - safeDays * 24 * 60 * 60 * 1000;
   const items = await list();
@@ -139,7 +142,7 @@ async function removeOlderThan(days = 30) {
   for (const item of items) {
     const created = new Date(item.createdAt || 0).getTime();
     if (!Number.isFinite(created) || created >= before) continue;
-    if (await remove(item.id)) removed.push(item.id);
+    if (await removeUnlocked(item.id)) removed.push(item.id);
   }
   return { deleted: removed.length, ids: removed, retentionDays: safeDays, before: new Date(before) };
 }
@@ -156,7 +159,7 @@ function tarBackup(output, id) {
   });
 }
 
-async function archive(value) {
+async function archiveUnlocked(value) {
   const id = safeBackupId(value);
   if (!id) return null;
   const check = await inspect(id);
@@ -166,16 +169,22 @@ async function archive(value) {
   return { id, path: output, filename: "backup-" + id + ".tar.gz" };
 }
 
-async function create({ pruneAfter = true, reason = "manual" } = {}) {
-  const id = stamp();
+async function createUnlocked({ pruneAfter = true, reason = "manual" } = {}) {
+  const id = stamp() + "-" + String(crypto.randomInt(1000000)).padStart(6, "0");
+  await ensureDir(BACKUP_ROOT);
   const dir = path.join(BACKUP_ROOT, id);
-  await ensureDir(dir);
+  await fs.mkdir(dir);
   try {
     const database = await exportMongo(path.join(dir, "mongodb"));
     await tarSource(path.join(dir, "source.tar.gz"));
-    const info = { id, createdAt: new Date().toISOString(), reason, database };
+    await tarRuntime(path.join(dir, "files.tar.gz"));
+    const files = {
+      bytes: (await fs.stat(path.join(dir, "files.tar.gz"))).size,
+      sha256: await checksumFile(path.join(dir, "files.tar.gz"))
+    };
+    const info = { files, id, createdAt: new Date().toISOString(), reason, database };
     await fs.writeFile(path.join(dir, "backup.json"), JSON.stringify(info, null, 2));
-    if (pruneAfter) await prune();
+    if (pruneAfter) await pruneUnlocked();
     return info;
   } catch (error) {
     await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
@@ -204,7 +213,18 @@ async function inspect(value) {
         }
       }
     }
+    let filesRestorable = false;
+    if (info.files?.sha256) {
+      const file = path.join(dir, "files.tar.gz");
+      try {
+        filesRestorable = (await checksumFile(file)) === info.files.sha256;
+      } catch {
+        filesRestorable = false;
+      }
+    }
     return {
+      filesRestorable,
+      files: info.files || null,
       exists: true,
       id,
       createdAt: info.createdAt,
@@ -287,9 +307,11 @@ async function applyBackup(id) {
   const targetNames = new Set(check.collections.map(item => item.name));
   const current = await mongoose.connection.db.listCollections().toArray();
   for (const item of current) {
+    if (INTERNAL.has(item.name)) continue;
     if (!targetNames.has(item.name)) await mongoose.connection.db.collection(item.name).deleteMany({});
   }
   for (const item of check.collections) {
+    if (INTERNAL.has(item.name)) continue;
     await restoreCollection(
       mongoose.connection.db.collection(item.name),
       path.join(dir, `${item.name}.ndjson`),
@@ -299,7 +321,7 @@ async function applyBackup(id) {
   return check;
 }
 
-async function restore(value, confirmation) {
+async function restoreUnlocked(value, confirmation, { files = false, request } = {}, lease) {
   const id = safeBackupId(value);
   if (!id || confirmation !== confirmationFor(id))
     throw Object.assign(new Error("Restore confirmation mismatch"), { code: "BACKUP_CONFIRMATION_MISMATCH" });
@@ -308,14 +330,18 @@ async function restore(value, confirmation) {
     throw Object.assign(new Error(`Backup is not restorable: ${target.reason}`), { code: "BACKUP_NOT_RESTORABLE" });
 
   // Always create a full safety checkpoint before destructive writes. Never prune it here.
-  const rollback = await create({ pruneAfter: false, reason: `pre-restore:${id}` });
+  const rollback = await createUnlocked({ pruneAfter: false, reason: `pre-restore:${id}` });
   try {
+    lease?.assert();
+    if (files) await restoreRuntime(id);
     await applyBackup(id);
     logger.warn("backup.restore_completed", { backupId: id, rollbackId: rollback.id });
     return { restored: id, rollbackId: rollback.id };
   } catch (error) {
     logger.error("backup.restore_failed", { backupId: id, rollbackId: rollback.id, error: error.message });
     try {
+      lease?.assert();
+      if (files) await restoreRuntime(rollback.id);
       await applyBackup(rollback.id);
       logger.warn("backup.rollback_completed", { rollbackId: rollback.id });
     } catch (rollbackError) {
@@ -326,4 +352,113 @@ async function restore(value, confirmation) {
   }
 }
 
-module.exports = { create, list, prune, remove, removeOlderThan, archive, inspect, restore, BACKUP_ROOT };
+async function checksumFile(file) {
+  const sum = crypto.createHash("sha256");
+  for await (const chunk of fsSync.createReadStream(file)) sum.update(chunk);
+  return sum.digest("hex");
+}
+async function tarRuntime(output) {
+  for (const dir of ["public/uploads", "public/custom"]) await ensureDir(path.join(ROOT, dir));
+  await command("tar", ["-czf", output, "-C", ROOT, "public/uploads", "public/custom"]);
+}
+function command(program, args) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(program, args, { stdio: ["ignore", "pipe", "pipe"] });
+    let output = "",
+      error = "";
+    child.stdout.on("data", data => (output += data));
+    child.stderr.on("data", data => (error += data));
+    child.on("error", reject);
+    child.on("close", code => (code === 0 ? resolve(output) : reject(new Error(error || program + " failed"))));
+  });
+}
+async function restoreRuntime(id) {
+  const info = JSON.parse(await fs.readFile(path.join(BACKUP_ROOT, id, "backup.json"), "utf8"));
+  const archive = path.join(BACKUP_ROOT, id, "files.tar.gz");
+  if (!info.files || (await checksumFile(archive)) !== info.files.sha256)
+    throw new Error("Runtime files checksum mismatch");
+  const entries = (await command("tar", ["-tzf", archive])).split("\n").filter(Boolean);
+  if (entries.some(name => !/^public\/(uploads|custom)(?:\/|$)/.test(name) || name.split("/").includes("..")))
+    throw new Error("Unsafe runtime archive");
+  const listing = (await command("tar", ["-tvzf", archive])).split("\n").filter(Boolean);
+  if (listing.some(line => !["-", "d"].includes(line[0])))
+    throw new Error("Archive links or special files are not allowed");
+  const stage = await fs.mkdtemp(path.join(BACKUP_ROOT, ".restore-"));
+  try {
+    await command("tar", ["-xzf", archive, "-C", stage, "--no-same-owner", "--no-same-permissions"]);
+    async function assertFiles(dir) {
+      for (const name of await fs.readdir(dir)) {
+        const target = path.join(dir, name);
+        const stat = await fs.lstat(target);
+        if (stat.isSymbolicLink() || (!stat.isFile() && !stat.isDirectory()))
+          throw new Error("Unsafe runtime archive entry");
+        if (stat.isDirectory()) await assertFiles(target);
+      }
+    }
+    await assertFiles(stage);
+    for (const directory of ["public/uploads", "public/custom"]) {
+      const live = path.join(ROOT, directory),
+        source = path.join(stage, directory);
+      await fs.access(source);
+      // Volume mount points must stay in place. Only replace their contents.
+      await fs.mkdir(live, { recursive: true });
+      for (const name of await fs.readdir(live)) await fs.rm(path.join(live, name), { recursive: true, force: true });
+      for (const name of await fs.readdir(source))
+        await fs.cp(path.join(source, name), path.join(live, name), { recursive: true });
+    }
+  } finally {
+    await fs.rm(stage, { recursive: true, force: true });
+  }
+}
+async function create(options = {}) {
+  return operationLock.run("backup", async lease => {
+    await require("./writeGate").drain(options.request);
+    await require("./cron").drain(options.cronJobId);
+    await require("./emailOutbox").drain();
+    lease.assert();
+    const result = await createUnlocked(options);
+    if (require("./backupOffsite").settings().enabled)
+      await require("./backupOffsite")
+        .uploadUnlocked(result.id)
+        .catch(error => logger.error("backup.offsite_failed", { error, alert: true }));
+    return result;
+  });
+}
+async function restore(id, confirmation, options = {}) {
+  if (!safeBackupId(id) || confirmation !== confirmationFor(id))
+    throw Object.assign(new Error("Restore confirmation mismatch"), { code: "BACKUP_CONFIRMATION_MISMATCH" });
+  const check = await inspect(id);
+  if (!check.restorable) throw Object.assign(new Error("Backup is not restorable"), { code: "BACKUP_NOT_RESTORABLE" });
+  if (options.files && !check.filesRestorable)
+    throw Object.assign(new Error("Runtime files are not restorable"), { code: "BACKUP_NOT_RESTORABLE" });
+  return operationLock.run("restore", async lease => {
+    await require("./writeGate").drain(options.request);
+    lease.assert();
+    await require("./cron").drain();
+    await require("./emailOutbox").drain();
+    const result = await restoreUnlocked(id, confirmation, options, lease);
+    await mongoose.connection.db
+      .collection("authsessions")
+      .updateMany({ revokedAt: null }, { $set: { revokedAt: new Date() } });
+    await require("./config").set("maintenance", true, "boolean", "Maintenance after restore");
+    return result;
+  });
+}
+const prune = keep => operationLock.run("prune", () => pruneUnlocked(keep));
+const remove = id => operationLock.run("remove", () => removeUnlocked(id));
+const removeOlderThan = days => operationLock.run("prune", () => removeOlderThanUnlocked(days));
+const archive = id => operationLock.run("archive", () => archiveUnlocked(id));
+module.exports = {
+  create,
+  list,
+  prune,
+  remove,
+  removeOlderThan,
+  archive,
+  archiveUnlocked,
+  inspect,
+  restore,
+  checksumFile,
+  command,
+  BACKUP_ROOT
+};

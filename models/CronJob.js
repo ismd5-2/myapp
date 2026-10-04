@@ -10,6 +10,7 @@ const cronJobSchema = new mongoose.Schema(
       type: String,
       enum: [
         "backup",
+        "backup_verify",
         "http",
         "tmproxy",
         "backup_cleanup",

@@ -2,7 +2,7 @@
 
 Đây là hướng dẫn cài **hệ thống lõi QuangIT** từ repository [ismd5/myapp](https://github.com/ismd5/myapp). Addon được cài riêng sau khi hệ thống hoạt động.
 
-**Đối chiếu lần cuối:** 2026-10-04, core **1.18.0**. Cấu hình chuẩn: Node.js 22 trong Docker, MongoDB 8, Docker Compose v2 và Nginx/aaPanel phía trước ứng dụng.
+**Đối chiếu lần cuối:** 2026-10-04, core **1.19.0**. Cấu hình chuẩn: Node.js 22 trong Docker, MongoDB 8, Docker Compose v2 và Nginx/aaPanel phía trước ứng dụng.
 
 > Nếu chuyển hệ thống đang chạy, đọc [phần chuyển VPS](#8-chuyển-hệ-thống-đang-chạy-sang-vps-mới) trước. Giữ dữ liệu và khóa cũ; không tạo tài khoản admin hoặc khóa mã hóa mới trên VPS đích.
 
@@ -263,7 +263,7 @@ Passkey cần HTTPS và `APP_URL` đúng origin (scheme/host/port). HTTPS qua Ng
 
 ### 7.1. GitHub Actions triển khai tự động
 
-Workflow [Deploy Production](.github/workflows/deploy.yml) chạy khi có push vào `main`. Chỉ hợp nhất thay đổi sau khi CI trên commit mới nhất của PR thành công.
+Workflow [Deploy Production](.github/workflows/deploy.yml) đợi CI trên commit vừa push vào `main` hoàn tất thành công, triển khai đúng SHA đã được kiểm tra và bỏ qua lần chạy cũ nếu `main` đã tiến thêm. CI của commit mới nhất trong PR cũng phải thành công trước khi merge.
 
 Trong GitHub → repository → **Settings → Secrets and variables → Actions**, cấu hình:
 
@@ -292,6 +292,7 @@ systemctl enable --now ssh
 install -d -m 0755 /www/server/app-update
 install -d -m 0700 /www/backup/app-updates
 install -m 0600 scripts/update-agent.php /www/server/app-update/update-agent.php
+install -m 0600 scripts/verify-release-ci.php /www/server/app-update/verify-release-ci.php
 install -m 0700 deploy.sh /www/server/app-update/deploy.sh
 
 ssh-keygen -t ed25519 -C "quangit-internal-updater" \
@@ -310,6 +311,8 @@ chmod 0400 /www/server/app-update/id_ed25519
 
 ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub -E sha256
 ```
+
+Cập nhật/rollback thủ công còn cần kiểm tra CI cho đúng commit trong repository riêng tư. Tạo GitHub fine-grained token chỉ đọc repository `ismd5/myapp`, quyền **Actions: read** và **Contents: read**; lưu bằng trình soạn thảo vào `/www/server/app-update/github-token`, rồi `chmod 600 /www/server/app-update/github-token`. Token nằm trên host, không mount vào container app, không đưa vào `.env`, shell history hoặc Git. Giữ token còn hiệu lực; agent chặn cập nhật nếu thiếu token, GitHub không truy cập được hoặc CI chưa pass. GitHub Actions tự động truyền SHA đã được xác nhận nên không cần token host này. Có thể đổi đường dẫn bằng `UPDATE_GITHUB_TOKEN_FILE` trong môi trường **host agent**.
 
 Không tạo lại/ghi đè khóa nếu đã có updater. Nếu PHP ở đường dẫn khác `/usr/bin/php`, sửa đường dẫn forced-command cho đúng.
 
@@ -330,7 +333,7 @@ docker compose config --quiet
 docker compose up -d app
 ```
 
-Mở **Admin → Hệ thống → Cập nhật** và thử **Kiểm tra cập nhật**. Agent chỉ nhận `check`, `status`, `history`, `deploy` và `rollback <commit SHA>`; giữ nguyên hạn chế forced-command. Không mount Docker socket hoặc khóa SSH quản trị chung vào app.
+Mở **Admin → Hệ thống → Cập nhật** và thử **Kiểm tra cập nhật**. Agent chỉ nhận `check`, `status`, `history`, `deploy` và `rollback <commit SHA>`; giữ nguyên hạn chế forced-command. Kết quả kiểm tra có trạng thái CI của commit đích; nút triển khai bị vô hiệu hóa nếu CI chưa pass. Không mount Docker socket hoặc khóa SSH quản trị chung vào app.
 
 ### 7.3. Cập nhật thủ công qua SSH
 
@@ -362,6 +365,7 @@ Nếu bật updater nội bộ và cập nhật qua SSH/GitHub, đồng bộ hai
 
 ```bash
 install -m 0600 scripts/update-agent.php /www/server/app-update/update-agent.php
+install -m 0600 scripts/verify-release-ci.php /www/server/app-update/verify-release-ci.php
 install -m 0700 deploy.sh /www/server/app-update/deploy.sh
 ```
 
@@ -382,9 +386,9 @@ install -m 0700 deploy.sh /www/server/app-update/deploy.sh
 
 Tên volume thật có tiền tố của Compose project. Các lệnh dùng mount của service, không đoán tên volume để copy.
 
-**Giữ nguyên `TOTP_ENCRYPTION_KEY`** để đọc 2FA và dữ liệu mã hóa. Giữ `JWT_SECRET` nếu muốn giữ khả năng xác thực cookie cũ; đổi khóa này sẽ làm cookie cũ mất hiệu lực. Passkey giữ được khi chuyển DB và giữ nguyên hostname/origin. Nếu đổi hostname, người dùng dùng mật khẩu rồi đăng ký passkey mới.
+**Giữ nguyên `TOTP_ENCRYPTION_KEY`** để đọc 2FA và dữ liệu mã hóa, gồm thư bảo mật trong outbox. Nếu dùng khóa riêng `BACKUP_ENCRYPTION_KEY`, giữ cả khóa này để tải/giải mã các backup ngoài VPS; nếu để trống, backup ngoài VPS dùng `TOTP_ENCRYPTION_KEY`. Giữ `JWT_SECRET` nếu muốn giữ khả năng xác thực cookie cũ; đổi khóa này sẽ làm cookie cũ mất hiệu lực. Passkey giữ được khi chuyển DB và giữ nguyên hostname/origin. Nếu đổi hostname, người dùng dùng mật khẩu rồi đăng ký passkey mới.
 
-Backup tải trong Admin gồm MongoDB EJSON và `source.tar.gz`, nhưng thao tác **Khôi phục** trong Admin chỉ phục hồi collection MongoDB, không tự giải nén source hay khôi phục volume file. Vì vậy cần chuyển cả file bên dưới; `.env` cũng không có trong backup Admin.
+Backup mới tải trong Admin gồm MongoDB EJSON, `source.tar.gz` và `files.tar.gz` chứa `public/uploads` cùng `public/custom`, có checksum. Khôi phục trong Admin cho chọn **chỉ DB** hoặc **DB và tệp lõi**. Source, `.env`, gói và volume addon vẫn phải chuyển bằng quy trình dưới đây; không tự giải nén source lên ứng dụng đang chạy.
 
 ### 8.2. Chuẩn bị và sao lưu trên VPS cũ
 
@@ -530,21 +534,56 @@ Nếu chuyển thất bại **trước khi máy mới nhận dữ liệu mới**
 
 **Vận hành thường ngày:** tạo backup trong Admin, kiểm tra định dạng v2 có thể khôi phục, tải bản sao ra ngoài VPS. `BACKUP_RETENTION_COUNT` mặc định giữ 14 bản, là **số bản**, không phải số ngày. Backup cùng VPS không thay thế bản sao ngoài máy. Giữ `.env` và volume file cùng mốc dữ liệu khi cần phục hồi toàn hệ thống.
 
-**Khôi phục DB trong Admin:**
+**Khôi phục DB hoặc DB và tệp lõi trong Admin:**
 
 1. Bật bảo trì.
 2. Kiểm tra backup và trạng thái có thể khôi phục; bản v2 dùng `mongodb-ejson`, bản mới có checksum SHA-256.
-3. Nhập đúng `RESTORE <backup-id>` khi xác nhận.
-4. Hệ thống kiểm tra backup trước khi ghi DB và tạo checkpoint trước phục hồi; nếu lỗi, hệ thống cố phục hồi checkpoint.
-5. Bảo trì vẫn bật sau phục hồi; kiểm tra app rồi tắt thủ công. Backup JSON cũ trước v2 chỉ dùng xem/đối chiếu, không dùng khôi phục phá hủy.
+3. Nhập đúng `RESTORE <backup-id>`, chọn phạm vi và xác thực lại nếu phiên đăng nhập đã quá 5 phút; Hủy không gửi lệnh phục hồi. Bản cũ thiếu archive tệp chỉ phục hồi được DB.
+4. Hệ thống kiểm tra backup, chặn ghi mới, chờ yêu cầu/cron/email đang xử lý và tạo checkpoint gồm tệp trước khi phục hồi; nếu lỗi, cố phục hồi checkpoint. Một DB lease dùng chung chặn backup/phục hồi chồng nhau, kể cả lúc thay DB.
+5. Tất cả phiên đăng nhập bị thu hồi; đăng nhập lại bằng tài khoản trong backup. Bảo trì vẫn bật sau phục hồi; kiểm tra app rồi tắt thủ công. Backup JSON cũ trước v2 chỉ dùng xem/đối chiếu, không dùng khôi phục phá hủy.
 
-Thao tác này không phục hồi file/source/`.env`. Để khôi phục đầy đủ hoặc chuyển máy, dùng phần 8.
+Phạm vi tệp gồm `public/uploads` và `public/custom`; không phục hồi source, `.env` hay volume addon. Để chuyển toàn hệ thống, dùng phần 8. Trình sửa giao diện và lịch sử nằm trong DB, cũng được phục hồi theo DB.
 
-**Rollback code:** dùng commit đã qua kiểm tra/được ghi nhận trước cập nhật. `deploy.sh --target <40-character-commit-SHA>` chỉ nhận commit thuộc lịch sử `origin/main`. Script triển khai sẽ thử quay code/app lại khi khởi động hoặc kiểm tra health thất bại; không tự quay DB hoặc volume về thời điểm trước.
+**Rollback code:** dùng commit đã qua kiểm tra/được ghi nhận trước cập nhật. `deploy.sh --target <40-character-commit-SHA>` chỉ nhận commit thuộc lịch sử `origin/main` và đã có CI thành công cho **đúng SHA**. Commit cũ chưa từng chạy CI cần chạy CI trên commit đó trước; không dùng biến xác nhận CI để bỏ qua kiểm tra trong triển khai thủ công. Script triển khai sẽ thử quay code/app lại khi khởi động hoặc kiểm tra health thất bại; không tự quay DB hoặc volume về thời điểm trước.
 
 Khi rollback qua Admin, updater tạo backup dữ liệu trước khi chạy. Kiểm tra tương thích DB với phiên bản code đích; nếu DB đã thay đổi không tương thích, phục hồi backup tương ứng. Không giả định rollback code cũng rollback dữ liệu.
 
+Với SHA cũ chưa có CI, có thể tạo một nhánh kiểm tra trỏ đúng SHA trên GitHub, ví dụ `git push origin <SHA>:refs/heads/ci/verify-rollback-<SHA-ngắn>`. Đợi workflow CI của nhánh đó thành công rồi mới rollback. Không merge nhánh kiểm tra vào `main`; xóa nhánh khi không cần nữa. Đây vẫn phải là commit thuộc lịch sử `origin/main`.
+
 **Giữ nguyên volume.** `docker compose down` giữ named volumes; `docker compose down -v` xóa chúng. Không dùng `down -v`, `docker volume prune` hay `docker system prune --volumes` để xử lý lỗi cài đặt/cập nhật.
+
+### Sao lưu ngoài VPS và kiểm tra phục hồi
+
+- Mở **Admin → Hệ thống → Sao lưu → Backup ngoài VPS**, nhập endpoint HTTPS của S3/R2/MinIO, region, bucket, prefix và access/secret key. Với AWS S3 có thể để endpoint trống. Credential cần `ListBucket`, `GetObject`, `PutObject` trên bucket/prefix đã chọn. Thử kết nối rồi bật lưu ngoài VPS; mỗi backup mới được tự tải lên. Lỗi tải lên không xóa bản local và được ghi/cảnh báo riêng.
+- Archive ngoài VPS dùng AES-256-GCM, mã hóa trước khi truyền. `BACKUP_ENCRYPTION_KEY` tùy chọn phải là **64 ký tự hex**; nếu bỏ trống dùng `TOTP_ENCRYPTION_KEY`. Giữ bản sao khóa ngoài VPS. Đổi khóa khiến các archive dùng khóa cũ không thể nhập lại bằng khóa mới.
+- Có thể cấu hình credential qua `.env`: `BACKUP_S3_ENDPOINT`, `BACKUP_S3_REGION`, `BACKUP_S3_BUCKET`, `BACKUP_S3_ACCESS_KEY`, `BACKUP_S3_SECRET_KEY`; cấu hình lưu trong Admin được ưu tiên. Sửa `.env` cần tạo lại container. Không commit giá trị thật.
+- Danh sách ngoài VPS cho tải/nhập về kho local, kiểm tra archive/checksum rồi phục hồi như trên. Tên trùng không bị ghi đè. Retention local không xóa object ngoài VPS; thiết lập lifecycle của bucket theo nhu cầu giữ bản sao.
+- Thao tác **Kiểm tra phục hồi** thực sự nhập EJSON vào DB tạm `app_verify_<uuid>`, so số bản ghi rồi xóa DB tạm. Tài khoản MongoDB cần quyền tạo/ghi/xóa các DB với prefix này. Compose mặc định đáp ứng; nếu MongoDB ngoài chỉ cấp quyền trên `app`, cần cấp thêm quyền kiểm tra hoặc thao tác sẽ báo lỗi.
+- Tạo cron task **Kiểm tra phục hồi backup (`backup_verify`)** để kiểm tra định kỳ bản local mới nhất. Đây là kiểm tra dữ liệu DB; checksum archive tệp được kiểm tra riêng, không khởi chạy source của backup.
+
+### Kiểm tra cấu hình, email và cảnh báo vận hành
+
+```bash
+docker compose exec app npm run preflight -- --json
+# Xuất JSON đã bỏ giá trị bí mật vào volume backup:
+docker compose exec app npm run preflight -- --json --output=/app/backups/preflight.json
+```
+
+`preflight` kiểm tra Node, biến bắt buộc, HTTPS/passkey, quyền ghi thư mục, MongoDB, setup, updater và SMTP. Mã thoát 1 khi có FAIL; `--strict` coi WARN là lỗi. WARN updater là bình thường nếu chưa dùng updater. Bản JSON không chứa khóa, mật khẩu hoặc URI kết nối; không dùng nó thay bản sao `.env`.
+
+Trong **Admin → Hệ thống → Vận hành** có preflight, tải chẩn đoán và cấu hình cảnh báo. Theo dõi mặc định tắt; bật để kiểm tra mỗi 5 phút các ngưỡng dung lượng/RAM, backup quá hạn, offsite quá hạn, SSL sắp hết hạn và thư gửi thất bại. Cảnh báo dùng email quản trị hiện có với thời gian chờ chống gửi lặp; cần SMTP và email nhận cảnh báo đã cấu hình.
+
+**Admin → Email → Hàng đợi** hiển thị trạng thái/thử lại/hủy. Thư quên mật khẩu được xếp hàng dù SMTP gián đoạn, phản hồi người yêu cầu luôn trung tính. Worker chạy mỗi 15 giây, tối đa 5 lần gửi với thời gian chờ tăng dần; link reset hết hạn sau 30 phút. Nội dung outbox được mã hóa bằng khóa chung; trạng thái sent/cancelled/expired xóa payload, failed giữ payload tới hết hạn để có thể thử lại. Email có thể gửi trùng nếu tiến trình mất kết nối sau khi SMTP đã nhận thư; dùng message-id ổn định, không cam kết gửi đúng một lần.
+
+Setup bị ngắt có lease 5 phút và tự thu hồi khi hết hạn, **chỉ khi chưa có người dùng**; không xóa cờ setup trên DB đã có tài khoản để chạy lại bộ cài.
+
+### Trình sửa giao diện và phân quyền
+
+**Admin → Website → Giao diện** mở Studio: HTML đầy đủ, CSS/JS/head, thiết kế, menu, trang `/p/<slug>`, tài nguyên, nhập/xuất JSON và lịch sử. Admin có toàn quyền; muốn giao việc chọn grant trong Người dùng. `layout.write` sửa nội dung an toàn, `layout.code` cho mã tùy ý khi kèm quyền ghi; chỉ người có quyền code được xuất bản thay đổi mã. Đổi role/grant cần xác thực gần đây, sẽ thu hồi các phiên bị đổi quyền.
+
+Giới hạn body riêng `STUDIO_BODY_LIMIT=16mb` có thể tăng cùng giới hạn Nginx. Một bản nháp và bản xuất bản vẫn phải nằm trong giới hạn BSON 16 MiB của MongoDB; hệ thống báo lỗi rõ thay vì ghi bản quá lớn. HTML đầy đủ không áp dụng bộ lọc/class hay hạn mức 64 KiB của chế độ an toàn. JS chỉ chạy ở trình duyệt; nội dung người nhập không được thực thi thành EJS/Node trên server. Các domain asset ngoài được cấu hình trong Studio và áp dụng khi xuất bản; trang Admin/xác thực giữ giao diện gốc để sửa khi mã tùy chỉnh có lỗi.
+
+Hồ sơ → Bảo mật có quản lý API key theo scope, hạn dùng, xoay khóa và thu hồi. API lõi/OpenAPI ở `/api/core/v1` và `/api/core/openapi.json`; dùng header `X-API-Key`, không đưa khóa vào query/link. Xem [hướng dẫn Studio và API](docs/CORE_STUDIO.md).
 
 ## 11. Lỗi thường gặp
 
@@ -554,7 +593,7 @@ Khi rollback qua Admin, updater tạo backup dữ liệu trước khi chạy. Ki
 | Không kết nối MongoDB | Dùng `MONGO_URI=mongodb://mongodb:27017/app` trong Compose; xem trạng thái/log MongoDB. |
 | Lỗi mount updater, đường dẫn thành thư mục | Kiểm tra `UPDATE_SSH_KEY_PATH` trỏ file thường đã có; chưa bật updater thì dùng file rỗng phần 4. Không ghi đè khóa thật. |
 | 502 từ Nginx | Kiểm tra app healthy và `curl http://127.0.0.1:3000/api/system/ready`; xem upstream trong vhost. |
-| Tải ảnh/request bị 413 | Đối chiếu `client_max_body_size` của Nginx và `JSON_BODY_LIMIT`/`FOOD_MENU_BODY_LIMIT`/`FORM_BODY_LIMIT` của app; không chỉ tăng một lớp. |
+| Tải ảnh/request bị 413 | Đối chiếu `client_max_body_size` của Nginx và `JSON_BODY_LIMIT`/`FOOD_MENU_BODY_LIMIT`/`STUDIO_BODY_LIMIT`/`FORM_BODY_LIMIT` của app; không chỉ tăng một lớp. |
 | Passkey báo origin/RP ID sai | Dùng đúng HTTPS và hostname/port trong `APP_URL`; đổi hostname thì đăng ký passkey mới bằng tài khoản cũ. |
 | Không nhận thư | Cấu hình SMTP trong Admin, kiểm tra tài khoản/cổng/TLS và kết nối outbound của VPS; các biến SMTP trong `.env` không tự đi qua Compose. |
 | Admin không vào khi bảo trì | Dùng `/login?admin=1` và tài khoản admin cũ; vẫn cần 2FA/phê duyệt nếu tài khoản bật. |

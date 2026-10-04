@@ -1,6 +1,6 @@
 {
   "name": "node-web-app",
-  "version": "1.18.0",
+  "version": "1.19.0",
   "description": "Configurable Node.js web application",
   "main": "server.js",
   "scripts": {
@@ -9,15 +9,17 @@
     "check": "npm run check:static && npm run format:check && npm run test:unit",
     "test": "npm run test:unit && npm run test:integration",
     "test:unit": "node --test test/unit/*.test.js",
-    "test:integration": "node --test test/integration/*.test.js",
-    "test:passkey-browser": "node --test test/browser/*.test.js",
+    "test:integration": "node --test --test-concurrency=1 test/integration/*.test.js",
+    "test:passkey-browser": "node --test --test-concurrency=1 test/browser/*.test.js",
     "check:static": "node scripts/check-project.js",
     "release:check": "npm run check && npm run test:e2e && node scripts/release-check.js",
     "test:e2e": "node --test test/e2e/*.test.js",
     "format": "prettier --write \"{middleware,models,routers,services,scripts,test,examples/addons}/**/*.js\" \"*.js\" \"public/js/*.js\"",
-    "format:check": "prettier --check \"{middleware,models,routers,services,scripts,test,examples/addons}/**/*.js\" \"*.js\" \"public/js/*.js\""
+    "format:check": "prettier --check \"{middleware,models,routers,services,scripts,test,examples/addons}/**/*.js\" \"*.js\" \"public/js/*.js\"",
+    "preflight": "node scripts/preflight.js"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1146.0",
     "@simplewebauthn/browser": "^14.0.0",
     "@simplewebauthn/server": "^14.0.3",
     "bcrypt": "^6.0.0",

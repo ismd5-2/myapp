@@ -38,7 +38,8 @@ test("resource-heavy screens use dropdown action menus instead of button cluster
   assert.match(layout, /App\.actionMenu\(/);
   assert.match(admin, /rowActions = App\.actionMenu/);
   assert.match(admin, /actions = App\.actionMenu/);
-  assert.match(admin, /moreCodeActions = App\.actionMenu/);
+  assert.match(layout, /const mainActions = \[/);
+  assert.match(layout, /App\.actionMenu\([\s\S]*allowed\("layout\.write"\)\s*\?\s*mainActions/);
 
   assert.match(qr, /data-download-menu/);
   assert.match(qr, /App\.actionMenu\(/);

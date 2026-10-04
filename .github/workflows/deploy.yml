@@ -1,9 +1,13 @@
 name: Deploy Production
 
 on:
-  push:
-    branches:
-      - main
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
 
 concurrency:
   group: production
@@ -12,23 +16,31 @@ concurrency:
 jobs:
   deploy:
     name: Deploy to production
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main'
     runs-on: ubuntu-latest
-
     steps:
-      - name: Deploy
+      - name: Deploy verified commit
         uses: appleboy/ssh-action@v1.2.0
+        env:
+          QUANGIT_CI_VERIFIED_SHA: ${{ github.event.workflow_run.head_sha }}
         with:
           host: ${{ secrets.SERVER_HOST }}
           username: ${{ secrets.SERVER_USER }}
           key: ${{ secrets.SERVER_SSH_KEY }}
           port: ${{ secrets.SERVER_PORT }}
+          envs: QUANGIT_CI_VERIFIED_SHA
           script_stop: true
           command_timeout: 15m
           script: |
             cd /www/wwwroot/quangit.pro
+            case "$QUANGIT_CI_VERIFIED_SHA" in
+              ''|*[!0-9a-f]*) exit 1 ;;
+            esac
+            [ "${#QUANGIT_CI_VERIFIED_SHA}" -eq 40 ] || exit 1
             git fetch origin main
+            [ "$QUANGIT_CI_VERIFIED_SHA" = "$(git rev-parse origin/main)" ] || exit 0
             DEPLOY_SCRIPT="$(mktemp /tmp/quangit-deploy.XXXXXX)"
             trap 'rm -f "$DEPLOY_SCRIPT"' EXIT
-            git show origin/main:deploy.sh > "$DEPLOY_SCRIPT"
+            git show "$QUANGIT_CI_VERIFIED_SHA:deploy.sh" > "$DEPLOY_SCRIPT"
             chmod 700 "$DEPLOY_SCRIPT"
-            "$DEPLOY_SCRIPT"
+            "$DEPLOY_SCRIPT" --target "$QUANGIT_CI_VERIFIED_SHA"

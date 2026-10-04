@@ -50,7 +50,7 @@ test("custom CSS and JS are editable, formatted and persisted separately", () =>
   assert.match(service, /custom\.css/);
   assert.match(service, /custom\.js/);
   assert.match(admin, /\/api\/admin\/site-code/);
-  assert.match(admin, /Định dạng code|Format code/);
+  assert.match(read("public/js/layout-editor.js"), /Định dạng|Format/);
   assert.match(container, /\/custom\/custom\.css\?v=/);
   assert.match(container, /\/custom\/custom\.js\?v=/);
   assert.match(container, /render_content !== "users\/content"/);
@@ -97,13 +97,9 @@ test("website settings tabs keep save actions and result alerts local to each ta
   assert.match(admin, /saveSmtp\.dataset\.siteSettingsSave = "smtp"/);
   assert.match(admin, /automationAlert\.dataset\.siteSettingsAlert = "automation"/);
   assert.match(admin, /saveAutomation\.dataset\.siteSettingsSave = "automation"/);
-  assert.match(admin, /codeAlert\.dataset\.siteSettingsAlert = type/);
-  assert.match(admin, /saveCode\.dataset\.siteSettingsSave = type/);
-  assert.match(admin, /buildCodePane\("css", cssPane\)/);
-  assert.match(admin, /buildCodePane\("js", jsPane\)/);
   assert.match(admin, /showLocal\(basicAlert/);
   assert.match(admin, /showLocal\(announcementAlert/);
-  assert.match(admin, /showLocal\(codeAlert/);
+  assert.match(admin, /\/admin\?tab=layout&editor=/);
   assert.match(admin, /announcementEnabled/);
   assert.match(admin, /appName/);
   assert.doesNotMatch(admin, /form\.addEventListener\("submit"[\s\S]{0,1200}announcementEnabled/);

@@ -1,4 +1,4 @@
-/** One atomically versioned document: draft, published layout and bounded restore history. */
+/** Atomically versioned draft and publication; history migrates to SiteLayoutVersion. */
 const mongoose = require("mongoose");
 const schema = new mongoose.Schema(
   {

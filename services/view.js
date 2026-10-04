@@ -65,13 +65,14 @@ function legacyData(req, data = {}, renderContent = "home/content") {
     csrfToken: req?.csrfToken ? req.csrfToken() : "",
     i18n: { language: req?.lang || "vi", t },
     systemData: {
-      dynamicConfig: siteConfig(),
+      dynamicConfig: { ...siteConfig(), ...(data.pageDescription ? { site_description: data.pageDescription } : {}) },
       systemConfig: {
         app: { lang: req?.lang || "vi" },
         langFlags: { vi: "vietnam", en: "united-states" },
         pusher: { key: "", cluster: "" }
       },
       loggedin: Boolean(user),
+      canAdmin: require("./adminPermissions").any(user),
       dataUser: user || {},
       analytics: {
         enabled: require("./analyticsToggle").enabled(),
@@ -160,7 +161,8 @@ function page(pageName, title, options = {}) {
       }
       const mapped = PAGE_MAP[pageName] || AUTH_MAP[pageName] || pageName;
       const data = legacyData(req, { ...customData, title: resolvedTitle }, mapped);
-      if (pageName !== "admin" && !AUTH_MAP[pageName]) data.siteLayout = await require("./siteLayout").published();
+      if (pageName !== "admin" && !AUTH_MAP[pageName])
+        data.siteLayout = await require("./siteLayout").published({ user: req.user, title: resolvedTitle });
       const ajax = req.get("X-Requested-Page") === "ajax";
       const html =
         ajax && !AUTH_MAP[pageName] ? await renderPage(pageName, data) : await renderPageFull(pageName, data);
@@ -182,7 +184,7 @@ function content(title, options, renderer) {
         { ...custom, title: typeof title === "function" ? await title(req) : title },
         "addons/page"
       );
-      data.siteLayout = await require("./siteLayout").published();
+      data.siteLayout = await require("./siteLayout").published({ user: req.user, title: data.title });
       const body = await renderer(data, req);
       res.send(req.get("X-Requested-Page") === "ajax" ? body : await renderLayout(body, data));
     } catch (error) {

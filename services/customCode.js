@@ -52,10 +52,10 @@ async function read(type) {
   return fs.readFile(target, "utf8");
 }
 
-async function format(type, source) {
+async function format(type, source, { limit = true } = {}) {
   const item = definition(type);
   const input = String(source ?? "").replace(/\r\n?/g, "\n");
-  validateSize(input);
+  if (limit) validateSize(input);
   try {
     return await prettier.format(input, {
       parser: item.parser,
@@ -76,9 +76,13 @@ async function format(type, source) {
 async function save(type, source) {
   const target = await ensureFile(type);
   const formatted = await format(type, source);
-  const temp = target + ".tmp";
+  const temp = target + "." + require("crypto").randomUUID() + ".tmp";
   await fs.writeFile(temp, formatted, "utf8");
-  await fs.rename(temp, target);
+  try {
+    await fs.rename(temp, target);
+  } finally {
+    await fs.rm(temp, { force: true });
+  }
   await config.set("custom_code_version", Date.now(), "number", "Custom CSS/JS cache version", true);
   return formatted;
 }

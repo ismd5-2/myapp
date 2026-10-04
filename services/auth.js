@@ -236,8 +236,19 @@ const MAX_API_KEYS_PER_USER = 10;
  * Phát hành API key mới. Giá trị thô `qit_<prefix>_<secret>` chỉ tồn tại trong
  * response này; database chỉ lưu SHA-256 của nó nên không thể khôi phục về sau.
  */
-async function createApiKey(userId, name = "Default API Key") {
-  const active = await ApiKey.countDocuments({ user: userId, active: true });
+async function createApiKey(userId, name = "Default API Key", options = {}) {
+  const scopes = require("./apiScopes").normalize(options.scopes);
+  const user = publicUser(await User.findById(userId));
+  accountControl.assertAccess(user);
+  if (!require("./apiScopes").allowed(user, scopes)) throw new AppError(403, "errors.forbidden");
+  const expiresAt = options.expiresAt ? new Date(options.expiresAt) : null;
+  if (expiresAt && (!Number.isFinite(expiresAt.getTime()) || expiresAt <= new Date()))
+    throw new AppError(400, "errors.validation");
+  const active = await ApiKey.countDocuments({
+    user: userId,
+    active: true,
+    ...(options.replacing ? { _id: { $ne: options.replacing } } : {})
+  });
   if (active >= MAX_API_KEYS_PER_USER) throw new AppError(409, "api_key.limit_reached");
 
   const secret = crypto.randomBytes(32).toString("hex");
@@ -248,7 +259,9 @@ async function createApiKey(userId, name = "Default API Key") {
     user: userId,
     name,
     prefix,
-    keyHash: hash(rawKey)
+    keyHash: hash(rawKey),
+    scopes,
+    expiresAt
   });
 
   return {
@@ -256,7 +269,9 @@ async function createApiKey(userId, name = "Default API Key") {
     name: apiKey.name,
     prefix,
     key: rawKey,
-    createdAt: apiKey.createdAt
+    createdAt: apiKey.createdAt,
+    scopes,
+    expiresAt
   };
 }
 
@@ -264,7 +279,7 @@ async function createApiKey(userId, name = "Default API Key") {
  * Đổi một API key thô lấy user sở hữu nó.
  * Trả về null khi key sai, đã thu hồi, hết hạn, hoặc tài khoản không còn quyền đăng nhập.
  */
-async function authenticateApiKey(rawKey) {
+async function authenticateApiKey(rawKey, { details = false } = {}) {
   if (!rawKey) return null;
 
   const apiKey = await ApiKey.findOne({
@@ -286,16 +301,18 @@ async function authenticateApiKey(rawKey) {
   }
 
   // Ghi nhận lần dùng gần nhất (không chặn luồng nếu ghi thất bại).
-  apiKey.lastUsedAt = new Date();
-  await apiKey.save();
+  if (!apiKey.lastUsedAt || Date.now() - apiKey.lastUsedAt.getTime() >= LAST_USED_REFRESH_MS) {
+    apiKey.lastUsedAt = new Date();
+    await apiKey.save();
+  }
 
-  return user;
+  return details ? { user, id: String(apiKey._id), scopes: apiKey.scopes || ["profile.read"] } : user;
 }
 
 /** Danh sách API key của một người dùng (không bao giờ kèm giá trị key thật). */
 async function listApiKeys(userId) {
   const items = await ApiKey.find({ user: userId })
-    .select("_id name prefix active lastUsedAt expiresAt createdAt")
+    .select("_id name prefix active lastUsedAt expiresAt createdAt scopes")
     .sort({ createdAt: -1 })
     .lean();
   return items.map(item => ({
@@ -305,6 +322,7 @@ async function listApiKeys(userId) {
     active: item.active !== false,
     lastUsedAt: item.lastUsedAt,
     expiresAt: item.expiresAt,
+    scopes: item.scopes || ["profile.read"],
     createdAt: item.createdAt
   }));
 }
@@ -399,13 +417,18 @@ async function requestPasswordReset(identifier, options = {}) {
   const value = normalize(identifier);
   const user = await User.findOne({ $or: [{ email: value }, { username: value }] });
   if (!user) return;
-  const token = await issueOneTimeToken(user._id, "password_reset", 30);
-  const url = `${siteUrl()}/reset-password?token=${encodeURIComponent(token)}${options.adminAccess ? "&admin=1" : ""}`;
-  await emailTemplates.send("reset", user.email, {
-    name: user.name || user.username || "",
-    link: url,
-    expiry: "30 phút"
-  });
+  try {
+    const token = await issueOneTimeToken(user._id, "password_reset", 30);
+    const url = `${siteUrl()}/reset-password?token=${encodeURIComponent(token)}${options.adminAccess ? "&admin=1" : ""}`;
+    await emailTemplates.send(
+      "reset",
+      user.email,
+      { name: user.name || user.username || "", link: url, expiry: "30 phút" },
+      { queued: true, expiresAt: new Date(Date.now() + 30 * 60000) }
+    );
+  } catch (error) {
+    require("./logger").warn("auth.password_reset_delivery_failed", { error });
+  }
 }
 
 async function resetPassword(rawToken, password) {

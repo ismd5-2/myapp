@@ -1,0 +1,18 @@
+<div class="card mt-6" data-api-keys data-lang="<%=lang%>">
+  <div class="card-header"><h3 class="card-title"><%=lang === 'vi' ? 'API key và tích hợp' : 'API keys and integrations'%></h3></div>
+  <div class="card-body">
+    <p class="text-muted"><%=lang === 'vi' ? 'Chọn quyền và hạn dùng cho mỗi key. Key mới chỉ hiển thị một lần.' : 'Select scopes and expiry for each key. New keys are shown only once.'%></p>
+    <a href="/api/core/openapi.json" target="_blank" rel="noopener" class="btn btn-sm btn-light-primary mb-4">OpenAPI</a>
+    <form data-api-key-form class="mb-5">
+      <label class="form-label" for="api-key-name"><%=lang === 'vi' ? 'Tên key' : 'Key name'%></label>
+      <input id="api-key-name" name="name" class="form-control mb-4" required maxlength="100" autocomplete="off">
+      <label class="form-label" for="api-key-expiry"><%=lang === 'vi' ? 'Hết hạn (để trống nếu không đặt hạn)' : 'Expiry (optional)'%></label>
+      <input id="api-key-expiry" name="expiry" type="datetime-local" class="form-control mb-4">
+      <div data-api-key-scopes class="mb-4"></div>
+      <button type="submit" class="btn btn-sm btn-primary"><%=lang === 'vi' ? 'Tạo key' : 'Create key'%></button>
+    </form>
+    <div data-api-key-secret hidden class="mb-5"><label for="api-key-secret" class="form-label"><%=lang === 'vi' ? 'Sao chép key này để sử dụng' : 'Copy this key to use it'%></label><input id="api-key-secret" class="form-control font-monospace" readonly autocomplete="off"></div>
+    <div data-api-key-list></div>
+  </div>
+</div>
+<script src="/js/api-keys.js"></script>

@@ -19,6 +19,7 @@
   window.__adminPageCleanup?.();
 
   function init() {
+    App.ensureRecentAuth = window.ensureRecentAdminAuth;
     const root = document.querySelector("[data-admin-root]");
     if (!root || root.dataset.ready) return;
     root.dataset.ready = "1";
@@ -158,6 +159,8 @@
       updatesCleanup = null,
       sshCleanup = null,
       auditCleanup = null;
+    window.__adminOperationsCleanup?.();
+    window.__adminOperationsCleanup = null;
 
     function stopSystemLogsLive() {
       logSession += 1;
@@ -175,8 +178,11 @@
       if (disposed) return;
       disposed = true;
       stopSystemLogsLive();
+      window.__layoutEditorCleanup?.();
       auditCleanup?.();
       auditCleanup = null;
+      window.__adminOperationsCleanup?.();
+      window.__adminOperationsCleanup = null;
       healthCleanup?.();
       healthCleanup = null;
       tasksCleanup?.();
@@ -329,6 +335,7 @@
         ["cron", result.cronJobs],
         ["backups", result.backups]
       ]) {
+        if (value == null) continue;
         const col = node("div", "", "col-6 col-lg-3"),
           card = node("div", "", "card card-body");
         card.append(node("div", words[key], "text-muted"), node("strong", value, "fs-2"));
@@ -348,8 +355,11 @@
 
     async function analyticsDashboard(days = 7) {
       stopSystemLogsLive();
+      window.__layoutEditorCleanup?.();
       auditCleanup?.();
       auditCleanup = null;
+      window.__adminOperationsCleanup?.();
+      window.__adminOperationsCleanup = null;
       healthCleanup?.();
       healthCleanup = null;
       tasksCleanup?.();
@@ -1103,6 +1113,21 @@
         accessCol.append(switches);
         grid.append(accessCol);
 
+        const adminGrants = (await request("/api/admin/permissions")).grants;
+        const grantBox = node("div", "", "col-12");
+        grantBox.append(node("h4", vi ? "Quyền quản trị được giao" : "Delegated administration", "fs-5"));
+        const grantInputs = [];
+        if (root.dataset.adminRole === "admin")
+          for (const grant of adminGrants) {
+            const wrap = node("label", "", "form-check form-check-inline mb-3");
+            const control = input("", "checkbox");
+            control.checked = user.permissions?.admin?.includes(grant);
+            control.className = "form-check-input";
+            wrap.append(control, node("span", grant, "form-check-label"));
+            grantBox.append(wrap);
+            grantInputs.push({ grant, control });
+          }
+        grid.append(grantBox);
         form.append(node("h4", vi ? "Thông tin tài khoản" : "Account information", "fw-bold mb-5"), grid);
         const actions = node("div", "", "d-flex justify-content-end gap-3 mt-6");
         actions.append(button(words.cancel, () => editorHost.replaceChildren(), "btn btn-light"));
@@ -1115,6 +1140,12 @@
           save.disabled = true;
           perform(
             async () => {
+              const nextGrants = grantInputs.filter(item => item.control.checked).map(item => item.grant);
+              const changingAuthority =
+                role.value !== user.role ||
+                (root.dataset.adminRole === "admin" &&
+                  JSON.stringify(nextGrants) !== JSON.stringify(user.permissions?.admin || []));
+              if (changingAuthority && !(await App.ensureRecentAuth())) return;
               await request("/api/admin/users/" + encodeURIComponent(user._id), {
                 method: "PATCH",
                 body: {
@@ -1122,7 +1153,10 @@
                   role: role.value,
                   status: status.value,
                   active: active.checked,
-                  permissions: { login: login.checked }
+                  permissions: {
+                    login: login.checked,
+                    ...(root.dataset.adminRole === "admin" ? { admin: nextGrants } : {})
+                  }
                 }
               });
               editorHost.replaceChildren();
@@ -1770,10 +1804,11 @@
         "email_cleanup",
         "system_log_cleanup"
       ];
-      const task = select(["http", "backup", "tmproxy", ...cleanupTasks], "http");
+      const task = select(["http", "backup", "backup_verify", "tmproxy", ...cleanupTasks], "http");
       for (const opt of task.options)
         opt.textContent = {
           http: label("Gọi HTTP/HTTPS", "HTTP/HTTPS request"),
+          backup_verify: label("Kiểm tra phục hồi backup", "Verify backup restore"),
           backup: label("Sao lưu dữ liệu", "Database backup"),
           tmproxy: label("Làm mới TMProxy", "Refresh TMProxy"),
           backup_cleanup: label("Xóa bản sao lưu cũ", "Delete old backups"),
@@ -2389,10 +2424,10 @@
 
       const [data, codeData, smtpData, siteCronJobs, emailTemplates] = await Promise.all([
         request("/api/admin/site-settings"),
-        request("/api/admin/site-code"),
-        request("/api/admin/smtp"),
-        request("/api/admin/cron"),
-        request("/api/admin/email-templates")
+        hasGrant("layout.read") ? request("/api/admin/site-code") : {},
+        hasGrant("email.read") ? request("/api/admin/smtp") : {},
+        hasGrant("cron.read") ? request("/api/admin/cron") : [],
+        hasGrant("email.read") ? request("/api/admin/email-templates") : {}
       ]);
 
       const header = node("div", "", "mb-6");
@@ -2452,6 +2487,11 @@
       const automationPane = addTab("automation", label("Tự động", "Automation"));
       const cssPane = addTab("css", "CSS");
       const jsPane = addTab("js", "JS");
+
+      for (const key of ["smtp", "email", "automation", "css", "js"]) {
+        const grant = ["css", "js"].includes(key) ? "layout.read" : key === "automation" ? "cron.read" : "email.read";
+        tabs[key].button.hidden = !hasGrant(grant);
+      }
 
       function activateTab(key) {
         for (const [name, item] of Object.entries(tabs)) {
@@ -3222,105 +3262,31 @@
       automationCard.append(automationHead, automationBody);
       automationPane.append(automationCard);
 
-      // Custom code tabs each keep their own editor, alert and save button.
-      const buildCodePane = (type, host) => {
-        const card = node("div", "", "card border border-gray-200 shadow-sm");
-        const head = node("div", "", "card-header border-0 pt-6");
-        const titleBox = node("div", "", "card-title flex-column align-items-start");
-        titleBox.append(
-          node("h3", "Custom " + type.toUpperCase(), "fw-bold mb-1"),
+      for (const [type, pane] of [
+        ["css", cssPane],
+        ["js", jsPane]
+      ]) {
+        pane.append(
           node(
-            "span",
-            label("Code được Prettier định dạng chuẩn trước khi lưu.", "Code is formatted by Prettier before saving."),
-            "text-muted fs-7"
+            "p",
+            label(
+              "Chỉnh sửa và xuất bản CSS/JS cùng bố cục trong Studio giao diện.",
+              "Edit and publish CSS/JS with the layout in Website studio."
+            ),
+            "text-muted"
           )
         );
-        head.append(titleBox);
-
-        const body = node("div", "", "card-body pt-2 p-6 p-lg-8");
-        const codePath = node("div", "public/custom/custom." + type, "badge badge-light-info mb-4");
-        const editor = document.createElement("textarea");
-        editor.className = "form-control font-monospace fs-7";
-        editor.rows = 20;
-        editor.spellcheck = false;
-        editor.wrap = "off";
-        editor.value = codeData[type] || "";
-        editor.style.minHeight = "420px";
-        editor.style.tabSize = "2";
-
-        const hint = node(
-          "div",
-          label(
-            "Custom code chỉ được nạp ở frontend thông thường; Admin/Auth/Maintenance vẫn an toàn nếu code bị lỗi.",
-            "Custom code loads only on normal frontend pages; Admin/Auth/Maintenance stay safe if code breaks."
-          ),
-          "alert alert-light-primary mt-5 mb-5"
+        pane.append(
+          button(
+            label("Mở Studio", "Open studio"),
+            () => {
+              history.replaceState({}, "", "/admin?tab=layout&editor=" + type);
+              show("layout");
+            },
+            "btn btn-primary"
+          )
         );
-
-        let savedValue = editor.value;
-        const codeAlert = localAlert();
-        codeAlert.dataset.siteSettingsAlert = type;
-
-        const actions = node("div", "", "d-flex flex-wrap justify-content-end gap-2");
-
-        const formatCode = async () => {
-          clearLocal(codeAlert);
-          try {
-            const result = await request("/api/admin/site-code/format", {
-              method: "POST",
-              body: { type, code: editor.value }
-            });
-            editor.value = result.code;
-            showLocal(codeAlert, label("Đã định dạng code.", "Code formatted."));
-          } catch (error) {
-            showLocal(codeAlert, error.message || words.failed, true);
-          }
-        };
-
-        const saveCode = button(
-          label("Lưu file", "Save file"),
-          async () => {
-            clearLocal(codeAlert);
-            saveCode.disabled = true;
-            try {
-              const result = await request("/api/admin/site-code/" + encodeURIComponent(type), {
-                method: "PUT",
-                body: { code: editor.value }
-              });
-              editor.value = result.code;
-              savedValue = result.code;
-              showLocal(codeAlert, label("Đã lưu ", "Saved ") + "custom." + type);
-            } catch (error) {
-              showLocal(codeAlert, error.message || words.failed, true);
-            } finally {
-              saveCode.disabled = false;
-            }
-          },
-          "btn btn-primary"
-        );
-        saveCode.dataset.siteSettingsSave = type;
-
-        const moreCodeActions = App.actionMenu(
-          [
-            { label: label("Định dạng code", "Format code"), action: formatCode },
-            {
-              label: label("Hoàn tác thay đổi chưa lưu", "Revert unsaved changes"),
-              action: () => {
-                editor.value = savedValue;
-                clearLocal(codeAlert);
-              }
-            }
-          ],
-          { label: words.actions }
-        );
-        actions.append(moreCodeActions, saveCode);
-        body.append(codePath, editor, hint, codeAlert, actions);
-        card.append(head, body);
-        host.append(card);
-      };
-
-      buildCodePane("css", cssPane);
-      buildCodePane("js", jsPane);
+      }
       activateTab("basic");
     }
 
@@ -3347,6 +3313,7 @@
       panel.append(toolbar);
 
       const body = table(["ID", words.time, words.actions]);
+      await window.renderOffsiteSettings(panel, vi);
       const items = await request("/api/admin/backups");
       for (const item of items) {
         const row = document.createElement("tr");
@@ -3376,15 +3343,60 @@
                       words.prompt + "\n" + summary + "\n" + integrity + "\n" + info.confirmation
                     );
                     if (confirmation !== info.confirmation) return;
+                    const mode = await Swal.fire({
+                      title: vi ? "Chọn phạm vi phục hồi" : "Restore scope",
+                      input: "select",
+                      inputOptions: {
+                        database: vi ? "Dữ liệu MongoDB" : "MongoDB data",
+                        files: vi ? "Dữ liệu và tệp tải lên/mã tùy chỉnh" : "Data and uploaded files/custom code"
+                      },
+                      inputValue: "database",
+                      showCancelButton: true
+                    });
+                    if (!mode.isConfirmed) return;
+                    const files = mode.value === "files";
+                    if (!(await App.ensureRecentAuth())) return;
                     await request("/api/admin/backups/" + encodeURIComponent(item.id) + "/restore", {
                       method: "POST",
-                      body: { confirmation }
+                      body: { confirmation, files }
                     });
                     await backups();
                   },
                   words.saved,
                   () => panel.querySelector("[data-backup-toolbar]")
                 )
+            },
+            {
+              label: vi ? "Kiểm tra phục hồi cách ly" : "Verify isolated restore",
+              action: async () => {
+                try {
+                  await request("/api/admin/backups/" + encodeURIComponent(item.id) + "/verify", {
+                    method: "POST",
+                    body: {}
+                  });
+                  App.toast(
+                    vi
+                      ? "Backup phục hồi thành công trong môi trường kiểm tra."
+                      : "Backup restored successfully in isolation."
+                  );
+                } catch (error) {
+                  App.toast(error.message, true);
+                }
+              }
+            },
+            {
+              label: vi ? "Gửi lên kho ngoài VPS" : "Upload offsite",
+              action: async () => {
+                try {
+                  await request("/api/admin/backups/" + encodeURIComponent(item.id) + "/offsite", {
+                    method: "POST",
+                    body: {}
+                  });
+                  App.toast(vi ? "Đã gửi bản sao mã hóa." : "Encrypted snapshot uploaded.");
+                } catch (error) {
+                  App.toast(error.message, true);
+                }
+              }
             },
             {
               label: vi ? "Tải xuống" : "Download",
@@ -3841,6 +3853,7 @@
           ["tasks", vi ? "Trung tâm tác vụ" : "Task center"],
           ["updates", vi ? "Cập nhật" : "Updates"],
           ["health", vi ? "Sức khỏe hệ thống" : "System health"],
+          ["operations", vi ? "Chẩn đoán / cảnh báo" : "Diagnostics / alerts"],
           ["logs", vi ? "Nhật ký hệ thống" : "System logs"],
           ["ssh", "SSH Terminal"],
           ["backups", vi ? "Sao lưu" : "Backups"],
@@ -3848,12 +3861,22 @@
         ]
       }
     };
+    groups.emails = {
+      tabs: [
+        ["emails", vi ? "Lịch sử email" : "Email history"],
+        ["outbox", vi ? "Hàng đợi" : "Outbox"]
+      ]
+    };
     const parentTab = value => {
+      if (["emails", "outbox"].includes(value)) return "emails";
       if (groups.site.tabs.some(([id]) => id === value)) return "site";
       if (groups.system.tabs.some(([id]) => id === value)) return "system";
       return value;
     };
-    const resolveTab = value => (value === "system" ? "tasks" : value);
+    const resolveTab = value =>
+      groups[value] && (value === "system" || !canView(value))
+        ? groups[value].tabs.find(([id]) => canView(id))?.[0]
+        : value;
     function decorateGroup(current) {
       const parent = parentTab(current);
       const group = groups[parent];
@@ -3862,7 +3885,7 @@
       if (!group) return;
       const nav = node("div", "", "nav nav-pills gap-2");
       nav.dataset.adminSubtabs = parent;
-      for (const [id, label] of group.tabs) {
+      for (const [id, label] of group.tabs.filter(([id]) => canView(id))) {
         const item = node("button", label, "btn btn-sm " + (id === current ? "btn-primary" : "btn-light-primary"));
         item.type = "button";
         item.dataset.adminSubtab = id;
@@ -3872,7 +3895,39 @@
       subtabs.append(nav);
     }
 
+    const allowedGrants = JSON.parse(root.dataset.adminGrants || "[]");
+    const hasGrant = grant =>
+      allowedGrants.includes("*") ||
+      allowedGrants.includes(grant) ||
+      (grant.endsWith(".read") && allowedGrants.includes(grant.replace(/\.read$/, ".write")));
+    const viewGrant = {
+      analytics: "analytics.read",
+      users: "users.read",
+      site: "settings.read",
+      languages: "languages.read",
+      configs: "settings.read",
+      layout: "layout.read",
+      tasks: "system.read",
+      health: "system.read",
+      operations: "system.read",
+      logs: "system.read",
+      updates: "updates.read",
+      backups: "backups.read",
+      cron: "cron.read",
+      audit: "audit.read",
+      emails: "email.read",
+      outbox: "email.read",
+      notifications: "notifications.write",
+      addons: "addons.manage"
+    };
+    const canView = id => (id === "ssh" ? allowedGrants.includes("*") : hasGrant(viewGrant[id] || "system.read"));
     const views = {
+      operations: async () => {
+        window.__adminOperationsCleanup = await window.renderOperations(panel, vi);
+      },
+      outbox: async () => {
+        window.__adminOperationsCleanup = await window.renderEmailOutbox(panel, vi);
+      },
       tasks: () => {
         tasksCleanup = window.renderSystemTasks(panel, vi);
       },
@@ -3887,7 +3942,7 @@
       },
       languages,
       addons: () => window.renderAddonManager(panel, vi),
-      layout: () => window.renderLayoutEditor(panel, vi),
+      layout: async () => window.renderLayoutEditor(panel, vi),
       notifications,
       analytics: analyticsDashboard,
       users,
@@ -3901,8 +3956,11 @@
     };
     async function show(next) {
       stopSystemLogsLive();
+      window.__layoutEditorCleanup?.();
       auditCleanup?.();
       auditCleanup = null;
+      window.__adminOperationsCleanup?.();
+      window.__adminOperationsCleanup = null;
       healthCleanup?.();
       healthCleanup = null;
       tasksCleanup?.();
@@ -3930,6 +3988,10 @@
         analyticsChart = null;
       }
       tab = resolveTab(next);
+      if (!tab || !Object.hasOwn(views, tab) || !canView(tab)) {
+        note(vi ? "Bạn chưa được cấp quyền xem mục này." : "You do not have access to this section.", true);
+        return;
+      }
       message.classList.add("d-none");
       panel.replaceChildren();
       const activeParent = parentTab(tab);
@@ -3944,6 +4006,10 @@
         note(error.message || words.failed, true);
       }
     }
+    for (const item of root.querySelectorAll("[data-admin-tab]")) {
+      const id = item.dataset.adminTab;
+      item.hidden = groups[id] ? !groups[id].tabs.some(([key]) => canView(key)) : !canView(id);
+    }
     root
       .querySelectorAll("[data-admin-tab]")
       .forEach(item => item.addEventListener("click", () => show(item.dataset.adminTab)));
@@ -3953,7 +4019,13 @@
     });
     summary().catch(error => note(error.message, true));
     const requestedTab = new URLSearchParams(location.search).get("tab");
-    show(requestedTab === "system" || Object.hasOwn(views, requestedTab) ? requestedTab : "analytics");
+    const initial =
+      requestedTab && (groups[requestedTab] || (Object.hasOwn(views, requestedTab) && canView(requestedTab)))
+        ? requestedTab
+        : canView("analytics")
+          ? "analytics"
+          : Object.keys(views).find(canView);
+    show(initial || "layout");
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init, { once: true });
   else init();

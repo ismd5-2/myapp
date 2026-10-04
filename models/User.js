@@ -80,6 +80,7 @@ const userSchema = new mongoose.Schema(
       default: true
     },
     permissions: {
+      admin: { type: [String], default: [] },
       login: {
         type: Boolean,
         default: true

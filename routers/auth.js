@@ -296,16 +296,65 @@ router.get("/api-keys", middleware.auth, async (req, res, next) => {
   }
 });
 
+router.get("/reauth-status", middleware.auth, async (req, res) => {
+  const session = await require("../models/AuthSession")
+    .findById(req.authSessionId)
+    .select("createdAt reauthenticatedAt")
+    .lean();
+  res.apiSuccess({
+    recent: !!session && Date.now() - new Date(session.reauthenticatedAt || session.createdAt).getTime() < 5 * 60000
+  });
+});
+router.post("/reauthenticate", middleware.auth, sensitiveLimiter, async (req, res) => {
+  await authService.reauthenticate(req.user._id, req.body);
+  await require("../models/AuthSession").updateOne(
+    { _id: req.authSessionId, user: req.user._id, revokedAt: null },
+    { $set: { reauthenticatedAt: new Date() } }
+  );
+  res.apiSuccess({ expiresAt: new Date(Date.now() + 5 * 60000) });
+});
+
 // POST /api/auth/api-keys — phát hành API key mới (giá trị thô chỉ hiển thị đúng một lần).
 router.post("/api-keys", middleware.auth, sensitiveLimiter, async (req, res, next) => {
   try {
     const name = validation.text(req.body?.name, { max: 100 }) || undefined;
-    const result = await authService.createApiKey(req.user._id, name);
+    const result = await authService.createApiKey(req.user._id, name, {
+      scopes: req.body.scopes,
+      expiresAt: req.body.expiresAt
+    });
+    services.realtime.emitLocalUser(String(req.user._id), "account:api-keys", {});
 
     return res.apiSuccess({ ...result, notice: req.t("auth.api_key_notice") }, 201);
   } catch (error) {
     return next(error);
   }
+});
+
+router.get("/api-key-scopes", middleware.auth, (req, res) =>
+  res.apiSuccess(
+    require("../services/apiScopes").SCOPES.filter(scope => require("../services/apiScopes").allowed(req.user, [scope]))
+  )
+);
+router.post("/api-keys/:id/rotate", middleware.auth, sensitiveLimiter, async (req, res) => {
+  validation.objectId(req.params.id);
+  const ApiKey = require("../models/ApiKey");
+  const old = await ApiKey.findOne({ _id: req.params.id, user: req.user._id, active: true }).lean();
+  if (!old) throw new AppError(404, "errors.page_not_found");
+  const next = await authService.createApiKey(req.user._id, old.name, {
+    scopes: req.body.scopes || old.scopes,
+    expiresAt: req.body.expiresAt === undefined ? old.expiresAt : req.body.expiresAt,
+    replacing: old._id
+  });
+  const result = await ApiKey.updateOne(
+    { _id: old._id, user: req.user._id, active: true },
+    { $set: { active: false } }
+  );
+  if (result.modifiedCount !== 1) {
+    await ApiKey.deleteOne({ _id: next.id });
+    throw new AppError(409, "errors.validation");
+  }
+  services.realtime.emitLocalUser(String(req.user._id), "account:api-keys", {});
+  res.apiSuccess(next, 201);
 });
 
 // DELETE /api/auth/api-keys/:id — thu hồi key. Bổ sung cho vòng đời vốn chỉ có "tạo":
@@ -315,6 +364,7 @@ router.delete("/api-keys/:id", middleware.auth, sensitiveLimiter, async (req, re
     validation.objectId(req.params.id);
     const removed = await authService.revokeApiKey(req.user._id, req.params.id);
     if (!removed) return res.apiError(404, "api_key.not_found");
+    services.realtime.emitLocalUser(String(req.user._id), "account:api-keys", {});
     return res.apiSuccess(null, 200, "api_key.revoked");
   } catch (error) {
     return next(error);

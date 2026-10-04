@@ -260,7 +260,11 @@ async function snapshot({ force = false } = {}) {
 }
 function publish(data) {
   for (const socket of watchers) {
-    if (socket.connected && socket.data.role === "admin") socket.emit("system:health", data);
+    if (
+      socket.connected &&
+      require("./adminPermissions").can(socket.data.user || { role: socket.data.role }, "system.read")
+    )
+      socket.emit("system:health", data);
   }
 }
 async function refresh() {
@@ -269,7 +273,11 @@ async function refresh() {
   return data;
 }
 async function subscribe(socket) {
-  if (socket.data.role !== "admin" || !socket.data.userId) throw new AppError(403, "errors.forbidden");
+  if (
+    !require("./adminPermissions").can(socket.data.user || { role: socket.data.role }, "system.read") ||
+    !socket.data.userId
+  )
+    throw new AppError(403, "errors.forbidden");
   watchers.add(socket);
   if (!timer) {
     timer = setInterval(() => refresh().catch(() => {}), INTERVAL_MS);

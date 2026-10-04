@@ -143,7 +143,8 @@
     "password_change_required": "An administrator requires you to change your password before continuing.",
     "verification_resend": "Resend verification email",
     "verification_resend_prompt": "Enter your email or username to resend the verification link.",
-    "verification_resend_accepted": "If the account is unverified and eligible, an email will be sent. Check your inbox and wait at least 60 seconds before requesting again."
+    "verification_resend_accepted": "If the account is unverified and eligible, an email will be sent. Check your inbox and wait at least 60 seconds before requesting again.",
+    "reauthentication_required": "Confirm your identity before this action."
   },
   "api_key": {
     "required": "API key is required",
@@ -258,7 +259,11 @@
     "notifications": "Notifications",
     "addons": "Utilities",
     "layout": "Layout",
-    "languages": "Languages"
+    "languages": "Languages",
+    "backup_busy": "A backup/restore operation is running. Try again after it finishes.",
+    "offsite_not_configured": "Offsite backup storage is not configured.",
+    "backup_encryption_key_invalid": "The backup encryption key is invalid.",
+    "backup_not_restorable": "This snapshot cannot be restored."
   },
   "email_messages": {
     "verify_subject": "Verify your {{appName}} email",
@@ -270,7 +275,8 @@
   },
   "email_service": {
     "smtp_not_configured": "SMTP is not configured",
-    "invalid_from": "From must be a full email address, such as noreply@example.com"
+    "invalid_from": "From must be a full email address, such as noreply@example.com",
+    "outbox_conflict": "This message is expired, being sent, or already processed."
   },
   "nav": {
     "profile": "Profile",
@@ -459,7 +465,8 @@
     "required": "The application has not been set up yet.",
     "already_completed": "The application has already been set up.",
     "invalid_fields": "Invalid setup information.",
-    "completed": "Application setup completed."
+    "completed": "Application setup completed.",
+    "in_progress": "Another installation is in progress. Try again shortly."
   },
   "site_announcement": {
     "preview": "Preview",
@@ -551,7 +558,8 @@
     "invalid": "Invalid layout content (up to 64 KiB per section).",
     "no_template_code": "Only HTML is supported; EJS and server code are not allowed.",
     "conflict": "Layout changed elsewhere. Copy your edits, then reload the draft.",
-    "version_missing": "Layout version was not found."
+    "version_missing": "Layout version was not found.",
+    "project_too_large": "Draft and published content exceed the project storage capacity. Move large assets into file storage."
   },
   "languages": {
     "invalid": "Invalid language code, name or translations.",

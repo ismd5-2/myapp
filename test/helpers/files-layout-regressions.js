@@ -272,6 +272,7 @@ module.exports = async ({ base, authorized, actor }) => {
     assert.equal((await call("/api/admin/layout", ordinary.headers)).status, 403);
     const initial = await call("/api/admin/layout");
     assert.equal(initial.status, 200);
+    const layoutCount = await Layout.countDocuments();
     const draft = initial.data.draft;
     draft.homepage = { enabled: true, html: "<h1>Published test homepage</h1><script>alert(1)</script>" };
     draft.header = { enabled: true, html: "<nav>Custom test header</nav>" };
@@ -279,11 +280,14 @@ module.exports = async ({ base, authorized, actor }) => {
     const preview = await call("/api/admin/layout/preview", authorized, "POST", { draft });
     assert.equal(preview.status, 200);
     assert.doesNotMatch(preview.data.sections.homepage, /script/);
-    assert.equal(await Layout.countDocuments(), 0, "preview never saves");
-    const saved = await call("/api/admin/layout/save", authorized, "POST", { revision: 0, draft });
+    assert.equal(await Layout.countDocuments(), layoutCount, "preview never saves");
+    const saved = await call("/api/admin/layout/save", authorized, "POST", { revision: initial.data.revision, draft });
     assert.equal(saved.status, 200, saved.message);
     assert.doesNotMatch(await (await fetch(base + "/")).text(), /Published test homepage/, "draft is private");
-    assert.equal((await call("/api/admin/layout/save", authorized, "POST", { revision: 0, draft })).status, 409);
+    assert.equal(
+      (await call("/api/admin/layout/save", authorized, "POST", { revision: initial.data.revision, draft })).status,
+      409
+    );
     const published = await call("/api/admin/layout/publish", authorized, "POST", { revision: saved.data.revision });
     assert.equal(published.status, 200, published.message);
     const publicPage = await (await fetch(base + "/")).text();
