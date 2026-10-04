@@ -8,11 +8,13 @@ const logger = require("./logger");
 const watchers = new Set();
 let timer = null;
 let last = null;
+let lastPublished = null;
 let busy = false;
 
 function fingerprint(key) {
   return "SHA256:" + crypto.createHash("sha256").update(key).digest("base64").replace(/=+$/g, "");
 }
+
 function settings() {
   return {
     host: process.env.UPDATE_SSH_HOST || "host.docker.internal",
@@ -22,6 +24,7 @@ function settings() {
     expectedFingerprint: String(process.env.UPDATE_SSH_FINGERPRINT || "").trim()
   };
 }
+
 async function available() {
   const config = settings();
   if (!config.expectedFingerprint || !Number.isInteger(config.port) || config.port < 1 || config.port > 65535)
@@ -33,6 +36,7 @@ async function available() {
     return false;
   }
 }
+
 function allowed(command) {
   return (
     command === "check" ||
@@ -42,6 +46,7 @@ function allowed(command) {
     /^rollback [0-9a-f]{40}$/i.test(command)
   );
 }
+
 async function run(command) {
   if (!allowed(command)) throw new AppError(400, "errors.validation");
   const config = settings();
@@ -112,6 +117,7 @@ async function run(command) {
       });
   });
 }
+
 function normalized(data) {
   return {
     ...data,
@@ -119,22 +125,133 @@ function normalized(data) {
     packageVersion: require("../package.json").version
   };
 }
+
 async function status() {
-  if (!(await available())) return { available: false, packageVersion: require("../package.json").version };
+  if (!(await available())) {
+    last = { available: false, packageVersion: require("../package.json").version };
+    return last;
+  }
   try {
     last = normalized(await run("status"));
     return last;
   } catch (error) {
     logger.warn("system_updates.status_failed", { error });
-    return { available: false, packageVersion: require("../package.json").version, error: "unavailable" };
+    last = { available: false, packageVersion: require("../package.json").version, error: "unavailable" };
+    return last;
   }
 }
+
+function stable(value) {
+  return JSON.stringify(value ?? null);
+}
+
+function metaPayload(data) {
+  return {
+    available: data?.available !== false,
+    packageVersion: data?.packageVersion || "",
+    checkedAt: data?.checkedAt || null,
+    current: data?.current || null,
+    latest: data?.latest || null,
+    updateAvailable: data?.updateAvailable === true,
+    canFastForward: data?.canFastForward === true,
+    behind: Number(data?.behind || 0),
+    changes: Array.isArray(data?.changes) ? data.changes : [],
+    versions: Array.isArray(data?.versions) ? data.versions : []
+  };
+}
+
+function metaComparable(data) {
+  const payload = metaPayload(data);
+  delete payload.checkedAt;
+  return payload;
+}
+
+function statePayload(data) {
+  const job = data?.state;
+  if (!job) return null;
+  const { log, ...state } = job;
+  return state;
+}
+
+function logPatch(previous, current) {
+  const before = String(previous || "");
+  const after = String(current || "");
+  if (before === after) return null;
+  if (!before) return { mode: "replace", text: after };
+  if (!after) return { mode: "replace", text: "" };
+  if (after.startsWith(before)) return { mode: "append", text: after.slice(before.length) };
+
+  const oldLines = before.split("\n");
+  const newLines = after.split("\n");
+  const max = Math.min(oldLines.length, newLines.length);
+  for (let overlap = max; overlap > 0; overlap -= 1) {
+    if (stable(oldLines.slice(-overlap)) !== stable(newLines.slice(0, overlap))) continue;
+    const extra = newLines.slice(overlap).join("\n");
+    return extra ? { mode: "append", text: (before.endsWith("\n") ? "" : "\n") + extra } : null;
+  }
+  return { mode: "replace", text: after };
+}
+
+function newHistory(previous, current) {
+  const before = new Set((previous || []).map(item => String(item?.id || "")));
+  return (current || []).filter(item => item?.id && !before.has(String(item.id)));
+}
+
+function emitAll(event, payload) {
+  for (const socket of watchers) {
+    if (socket.connected && socket.data.role === "admin") socket.emit(event, payload);
+  }
+}
+
+async function publishChanges(data, { forceMeta = false } = {}) {
+  if (!watchers.size) {
+    lastPublished = data;
+    return;
+  }
+
+  const previous = lastPublished;
+  if (!previous) {
+    lastPublished = data;
+    return;
+  }
+
+  if (forceMeta || stable(metaComparable(previous)) !== stable(metaComparable(data))) {
+    emitAll("system:updates:meta", metaPayload(data));
+  }
+
+  const previousState = statePayload(previous);
+  const currentState = statePayload(data);
+  if (stable(previousState) !== stable(currentState)) {
+    emitAll("system:updates:state", currentState);
+  }
+
+  const previousJobId = previous?.state?.id || null;
+  const currentJobId = data?.state?.id || null;
+  if (currentJobId && currentJobId === previousJobId) {
+    const patch = logPatch(previous?.state?.log, data?.state?.log);
+    if (patch) emitAll("system:updates:log", { jobId: currentJobId, ...patch });
+  } else if (currentJobId) {
+    emitAll("system:updates:log", {
+      jobId: currentJobId,
+      mode: "replace",
+      text: String(data?.state?.log || "")
+    });
+  }
+
+  const history = newHistory(previous?.history, data?.history);
+  if (history.length) emitAll("system:updates:history", history);
+
+  lastPublished = data;
+}
+
 async function check() {
   const data = normalized(await run("check"));
   last = data;
-  await publish(data);
+  await publishChanges(data, { forceMeta: true });
+  if (["queued", "running"].includes(data?.state?.status) && watchers.size) startTimer();
   return data;
 }
+
 async function trigger(action, target = "") {
   if (!["deploy", "rollback"].includes(action)) throw new AppError(400, "errors.validation");
   const command = action === "deploy" ? "deploy" : "rollback " + String(target).toLowerCase();
@@ -142,47 +259,70 @@ async function trigger(action, target = "") {
   await refreshAndPublish().catch(() => {});
   return data;
 }
-async function publish(data = null) {
-  if (!watchers.size) return;
-  const payload = data || last || (await status());
-  for (const socket of watchers) {
-    if (socket.connected && socket.data.role === "admin") socket.emit("system:updates", payload);
-  }
-}
+
 async function refreshAndPublish() {
   if (busy) return;
   busy = true;
   try {
     const data = await status();
-    await publish(data);
-    const running = ["queued", "running"].includes(data?.state?.status);
-    if (!running && timer && !watchers.size) stopTimer();
+    await publishChanges(data);
+    if (["queued", "running"].includes(data?.state?.status) && watchers.size) startTimer();
+    else stopTimer();
   } finally {
     busy = false;
   }
 }
+
 function startTimer() {
   if (timer) return;
   timer = setInterval(() => refreshAndPublish().catch(() => {}), 2000);
   timer.unref?.();
 }
+
 function stopTimer() {
   if (timer) clearInterval(timer);
   timer = null;
 }
+
 async function subscribe(socket) {
   if (socket.data.role !== "admin" || !socket.data.userId) throw new AppError(403, "errors.forbidden");
+
+  const hadWatchers = watchers.size > 0;
+  const data = await status();
+  if (hadWatchers) await publishChanges(data);
+  else lastPublished = data;
+
   watchers.add(socket);
-  startTimer();
-  return status();
+  if (["queued", "running"].includes(data?.state?.status)) startTimer();
+  return data;
 }
+
 function unsubscribe(socket) {
   watchers.delete(socket);
-  if (!watchers.size) stopTimer();
+  if (!watchers.size) {
+    stopTimer();
+    lastPublished = null;
+  }
 }
+
 function close() {
   watchers.clear();
   stopTimer();
+  lastPublished = null;
 }
 
-module.exports = { available, status, check, trigger, subscribe, unsubscribe, close, settings, allowed };
+module.exports = {
+  available,
+  status,
+  check,
+  trigger,
+  subscribe,
+  unsubscribe,
+  close,
+  settings,
+  allowed,
+  metaPayload,
+  statePayload,
+  logPatch,
+  newHistory
+};

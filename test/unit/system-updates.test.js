@@ -48,17 +48,72 @@ test("host updater creates a data backup before rollback and preserves runtime a
   assert.match(agent, /APP_DIR \. '\/scripts\/update-agent\.php'/);
 });
 
-test("update manager uses Socket.IO for progress and does not expose Docker socket", () => {
+test("update manager uses incremental Socket.IO patches and does not expose Docker socket", () => {
   const realtime = read("services/realtime.js");
+  const service = read("services/systemUpdates.js");
   const frontend = read("public/js/admin-updates.js");
   const compose = read("docker-compose.yml");
   new vm.Script(frontend);
   assert.match(realtime, /system:updates-watch/);
-  assert.match(frontend, /socket\?\.on\("system:updates"/);
+  assert.match(frontend, /socket\?\.on\("system:updates:meta"/);
+  assert.match(frontend, /socket\?\.on\("system:updates:state"/);
+  assert.match(frontend, /socket\?\.on\("system:updates:log"/);
+  assert.match(frontend, /socket\?\.on\("system:updates:history"/);
   assert.match(frontend, /socket\.emit\("system:updates-watch"/);
+  assert.doesNotMatch(frontend, /socket\?\.on\("system:updates"/);
+  assert.doesNotMatch(service, /emit\("system:updates",/);
   assert.doesNotMatch(frontend, /setInterval|setTimeout\([^)]*request/);
   assert.match(compose, /system_update_key:ro/);
   assert.doesNotMatch(compose, /docker\.sock/);
+});
+
+test("update delta helpers append only new log/history content", () => {
+  const service = require("../../services/systemUpdates");
+
+  assert.deepEqual(service.logPatch("", "a\nb"), { mode: "replace", text: "a\nb" });
+  assert.equal(service.logPatch("a\nb", "a\nb"), null);
+  assert.deepEqual(service.logPatch("a\nb", "a\nb\nc"), { mode: "append", text: "\nc" });
+  assert.deepEqual(service.logPatch("a\nb\nc", "b\nc\nd"), { mode: "append", text: "\nd" });
+  assert.deepEqual(service.logPatch("a\nb", "x\ny"), { mode: "replace", text: "x\ny" });
+
+  assert.deepEqual(
+    service.newHistory(
+      [{ id: "old" }],
+      [
+        { id: "new", status: "success" },
+        { id: "old", status: "success" }
+      ]
+    ),
+    [{ id: "new", status: "success" }]
+  );
+
+  const meta = service.metaPayload({
+    available: true,
+    current: { sha: "a" },
+    latest: { sha: "b" },
+    state: { id: "job", log: "secret deploy log" },
+    history: [{ id: "history" }]
+  });
+  assert.equal(meta.state, undefined);
+  assert.equal(meta.history, undefined);
+  assert.doesNotMatch(JSON.stringify(meta), /secret deploy log/);
+});
+
+test("idle update page does not keep host polling alive", () => {
+  const source = read("services/systemUpdates.js");
+  assert.match(source, /if \(\["queued", "running"\]\.includes\(data\?\.state\?\.status\)\) startTimer\(\)/);
+  assert.match(source, /else stopTimer\(\)/);
+  assert.doesNotMatch(source, /watchers\.add\(socket\);\s*startTimer\(\);/);
+});
+
+test("frontend patches progress/log/history without rebuilding those lists on every update", () => {
+  const frontend = read("public/js/admin-updates.js");
+  assert.match(frontend, /progressLog\.textContent \+= String\(patch\.text/);
+  assert.match(frontend, /historyList\.prepend\(makeHistoryRow\(item\)\)/);
+  assert.match(frontend, /versionsRows\.replaceChildren\(\)/);
+  assert.doesNotMatch(frontend, /historyBody\.replaceChildren/);
+  assert.doesNotMatch(frontend, /progressBody\.replaceChildren/);
+  assert.doesNotMatch(frontend, /render\(data\)/);
 });
 
 test("admin update API requires explicit deploy and rollback confirmations", () => {
