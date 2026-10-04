@@ -3,6 +3,7 @@
 - Cập nhật `DEPLOYMENT.md` bằng tiếng Việt: cài hệ thống lõi trên VPS Ubuntu mới, Docker/GitHub/env, HTTPS, admin đầu tiên, SMTP, passkey và kiểm tra vận hành.
 - Bổ sung quy trình chuyển MongoDB cùng các volume file, giữ khóa mã hóa, kiểm tra trước đổi DNS, cấu hình triển khai/updater và phục hồi/rollback.
 - Lưu quy tắc cập nhật hướng dẫn trong cùng PR khi yêu cầu cài đặt thay đổi vào `AGENTS.md`; liên kết tài liệu từ `RELEASE.md`.
+- Ổn định thao tác kiểm thử trình duyệt passkey bằng locator khi danh sách được thay thế qua Socket.IO; giữ nguyên các kiểm tra xác thực và yêu cầu CI bắt buộc.
 
 ## 2026-10-04 — Đăng nhập bằng passkey (core 1.18.0)
 
