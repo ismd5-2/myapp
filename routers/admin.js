@@ -174,19 +174,38 @@ router.get("/users", async (req, res) => {
   const q = validation.text(req.query.q, { max: 100 }) || "";
   const safe = validation.escapeRegex(q);
   const filter = q ? { $or: ["name", "username", "email"].map(field => ({ [field]: new RegExp(safe, "i") })) } : {};
-  const [items, total] = await Promise.all([
+  const now = new Date();
+  const [items, total, totalAll, admins, moderators, restricted] = await Promise.all([
     User.find(filter)
       .sort({ createdAt: -1 })
       .skip((page - 1) * limit)
       .limit(limit)
       .lean(),
-    User.countDocuments(filter)
+    User.countDocuments(filter),
+    User.countDocuments(),
+    User.countDocuments({ role: "admin" }),
+    User.countDocuments({ role: "moderator" }),
+    User.countDocuments({
+      $or: [
+        { active: false },
+        { status: { $in: ["disabled", "banned"] } },
+        { "permissions.login": false },
+        { "accountControl.lockedUntil": { $gt: now } }
+      ]
+    })
   ]);
   return res.apiSuccess({
     items: items.map(user => ({ ...user, presence: services.userPresence.snapshot(user._id) })),
     page,
     limit,
-    total
+    total,
+    summary: {
+      total: totalAll,
+      online: services.userPresence.onlineCount(),
+      admins,
+      moderators,
+      restricted
+    }
   });
 });
 

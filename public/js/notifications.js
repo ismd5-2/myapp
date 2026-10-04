@@ -1,8 +1,5 @@
 "use strict";
-/**
- * Chuông thông báo trên thanh điều hướng: nạp hộp thư, đánh dấu đã đọc,
- * nhận thông báo realtime và quản lý đăng ký Web Push của trình duyệt.
- */
+/** Notification center. */
 (() => {
   const root = document.querySelector("[data-notification-center]");
   if (!root || root.dataset.ready || !window.App) return;
@@ -335,7 +332,6 @@
     toggle.disabled = true;
     try {
       if (subscribed) {
-        // Remove server binding first: no new sends even if browser unsubscribe fails.
         await request("/api/notifications/push/subscribe", { method: "DELETE" });
         subscribed = false;
         updateToggle();
@@ -352,7 +348,6 @@
         const { publicKey } = await request("/api/notifications/push/key", { method: "POST" });
         const registration = await navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" });
         await registration.update();
-        // Explicit opt-in may activate the compatible updated worker without reloading a form.
         const pending = registration.installing || registration.waiting;
         if (pending)
           await new Promise((resolve, reject) => {

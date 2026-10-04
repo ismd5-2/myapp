@@ -87,7 +87,12 @@ async function disconnect(socket) {
     logger.warn("presence.disconnect_failed", { error });
   }
 }
+function onlineCount() {
+  let count = 0;
+  for (const key of [...live.keys()]) if (active(key)) count += 1;
+  return count;
+}
 function invalidate(userId) {
   live.delete(String(userId));
 }
-module.exports = { touch, disconnect, snapshot, invalidate };
+module.exports = { touch, disconnect, snapshot, onlineCount, invalidate };

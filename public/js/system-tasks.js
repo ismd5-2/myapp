@@ -1,4 +1,4 @@
-/** Admin background task center. Initial state + live updates come through Socket.IO; no polling. */
+/** Admin background task center. */
 window.renderSystemTasks = (panel, vi) => {
   const t = (vn, en) => (vi ? vn : en);
   const node = (tag, text = "", cls = "") => {
@@ -37,18 +37,8 @@ window.renderSystemTasks = (panel, vi) => {
 
   const header = node("div", "", "d-flex flex-wrap justify-content-between align-items-start gap-3 mb-5");
   const heading = node("div");
-  heading.append(
-    node("h2", t("Trung tâm tác vụ nền", "Background task center"), "fs-2 fw-bold mb-1"),
-    node(
-      "div",
-      t(
-        "Theo dõi tác vụ dài của hệ thống theo thời gian thực. Không dùng polling định kỳ.",
-        "Track long-running system work in real time without periodic polling."
-      ),
-      "text-muted"
-    )
-  );
-  const connection = node("span", t("Đang kết nối…", "Connecting…"), "badge badge-light-warning");
+  heading.append(node("h2", t("Trung tâm tác vụ nền", "Background task center"), "fs-2 fw-bold mb-0"));
+  const connection = node("span", "", "bullet bullet-dot bg-warning h-10px w-10px");
   header.append(heading, connection);
 
   const summary = node("div", "", "row g-4 mb-5");
@@ -73,17 +63,7 @@ window.renderSystemTasks = (panel, vi) => {
   const card = node("section", "", "card border shadow-sm");
   const cardHead = node("div", "", "card-header border-0 pt-5");
   const title = node("div", "", "card-title flex-column align-items-start");
-  title.append(
-    node("h3", t("Tác vụ gần đây", "Recent tasks"), "fw-bold mb-1"),
-    node(
-      "span",
-      t(
-        "Lưu lịch sử 30 ngày; tiến trình cập nhật ngay khi trạng thái thay đổi.",
-        "History is kept for 30 days; progress updates when state changes."
-      ),
-      "text-muted fs-7"
-    )
-  );
+  title.append(node("h3", t("Tác vụ gần đây", "Recent tasks"), "fw-bold mb-0"));
   cardHead.append(title);
   const body = node("div", "", "card-body pt-0");
   const list = node("div", "", "d-flex flex-column gap-3");
@@ -157,24 +137,24 @@ window.renderSystemTasks = (panel, vi) => {
 
   const subscribe = () => {
     if (!active() || !socket?.connected || document.hidden) return;
-    connection.textContent = t("Đang đồng bộ qua Socket.IO…", "Syncing through Socket.IO…");
-    connection.className = "badge badge-light-warning";
+    connection.className = "bullet bullet-dot bg-warning h-10px w-10px";
+    connection.setAttribute("aria-label", t("Đang kết nối", "Connecting"));
     socket.emit("system:tasks-watch", true, result => {
       if (!active()) return;
       if (result?.error) {
-        connection.textContent = t("Không thể nhận dữ liệu realtime", "Realtime unavailable");
-        connection.className = "badge badge-light-danger";
+        connection.className = "bullet bullet-dot bg-danger h-10px w-10px";
+        connection.setAttribute("aria-label", t("Mất kết nối", "Disconnected"));
         return;
       }
       render(result);
-      connection.textContent = t("Realtime qua Socket.IO", "Live via Socket.IO");
-      connection.className = "badge badge-light-success";
+      connection.className = "bullet bullet-dot bg-success h-10px w-10px";
+      connection.setAttribute("aria-label", t("Đã kết nối", "Connected"));
     });
   };
   const disconnected = () => {
     if (!active()) return;
-    connection.textContent = t("Socket.IO đã ngắt", "Socket.IO disconnected");
-    connection.className = "badge badge-light-danger";
+    connection.className = "bullet bullet-dot bg-danger h-10px w-10px";
+    connection.setAttribute("aria-label", t("Mất kết nối", "Disconnected"));
   };
   const visible = () => {
     if (document.hidden) socket?.emit("system:tasks-watch", false);

@@ -1,4 +1,4 @@
-/** Admin SSH terminal over Socket.IO. No credentials are persisted by the browser or server. */
+/** Admin SSH terminal. */
 window.renderSshTerminal = (panel, vi) => {
   const t = (vn, en) => (vi ? vn : en);
   const node = (tag, text = "", cls = "") => {
@@ -37,17 +37,7 @@ window.renderSshTerminal = (panel, vi) => {
 
   const header = node("div", "", "d-flex flex-wrap justify-content-between align-items-start gap-3 mb-5");
   const heading = node("div");
-  heading.append(
-    node("h2", t("SSH Terminal", "SSH Terminal"), "fs-2 fw-bold mb-1"),
-    node(
-      "div",
-      t(
-        "Kết nối SSH trực tiếp từ Admin qua Socket.IO. Mật khẩu/private key chỉ tồn tại trong phiên kết nối.",
-        "Connect to SSH directly from Admin through Socket.IO. Password/private key exist only for the connection session."
-      ),
-      "text-muted"
-    )
-  );
+  heading.append(node("h2", t("SSH Terminal", "SSH Terminal"), "fs-2 fw-bold mb-0"));
   const status = node("span", t("Chưa kết nối", "Disconnected"), "badge badge-light-secondary");
   header.append(heading, status);
 
@@ -124,10 +114,16 @@ window.renderSshTerminal = (panel, vi) => {
   const terminalCard = node("div", "", "card border");
   const terminalBody = node("div", "", "card-body p-0");
   const terminalHead = node("div", "", "d-flex justify-content-between align-items-center px-5 py-4 border-bottom");
-  terminalHead.append(
-    node("div", t("Terminal", "Terminal"), "fw-bold"),
-    node("div", t("Socket realtime", "Realtime socket"), "badge badge-light-primary")
+  const transportStatus = node(
+    "span",
+    "",
+    "bullet bullet-dot h-10px w-10px " + (socket?.connected ? "bg-success" : "bg-danger")
   );
+  transportStatus.setAttribute(
+    "aria-label",
+    socket?.connected ? t("Đã kết nối", "Connected") : t("Mất kết nối", "Disconnected")
+  );
+  terminalHead.append(node("div", t("Terminal", "Terminal"), "fw-bold"), transportStatus);
   const terminal = node("pre", "", "m-0 p-5 bg-dark text-light font-monospace overflow-auto");
   terminal.style.minHeight = "360px";
   terminal.style.maxHeight = "55vh";
@@ -194,22 +190,27 @@ window.renderSshTerminal = (panel, vi) => {
           : t("Đã ngắt kết nối SSH.", "SSH disconnected.");
     showNotice(reason, state.reason !== "disconnected");
   };
+  const onSocketConnect = () => {
+    if (!active()) return;
+    transportStatus.className = "bullet bullet-dot bg-success h-10px w-10px";
+    transportStatus.setAttribute("aria-label", t("Đã kết nối", "Connected"));
+  };
   const onSocketDisconnect = () => {
     if (!active()) return;
+    transportStatus.className = "bullet bullet-dot bg-danger h-10px w-10px";
+    transportStatus.setAttribute("aria-label", t("Mất kết nối", "Disconnected"));
     setConnected(false);
-    showNotice(
-      t("Socket.IO đã ngắt; phiên SSH cũng được đóng.", "Socket.IO disconnected; the SSH session was closed."),
-      true
-    );
+    showNotice(t("Kết nối đã ngắt; phiên SSH cũng được đóng.", "Connection lost; the SSH session was closed."), true);
   };
 
+  socket?.on("connect", onSocketConnect);
   socket?.on("ssh:output", onOutput);
   socket?.on("ssh:state", onState);
   socket?.on("disconnect", onSocketDisconnect);
 
   form.addEventListener("submit", event => {
     event.preventDefault();
-    if (!socket?.connected) return showNotice(t("Socket.IO chưa kết nối.", "Socket.IO is not connected."), true);
+    if (!socket?.connected) return showNotice(t("Kết nối chưa sẵn sàng.", "Connection is not ready."), true);
     clearNotice();
     connectButton.disabled = true;
     append(t("\n[Đang kết nối SSH…]\n", "\n[Connecting SSH…]\n"));
@@ -275,6 +276,7 @@ window.renderSshTerminal = (panel, vi) => {
   return () => {
     ended = true;
     socket?.emit("ssh:disconnect");
+    socket?.off("connect", onSocketConnect);
     socket?.off("ssh:output", onOutput);
     socket?.off("ssh:state", onState);
     socket?.off("disconnect", onSocketDisconnect);

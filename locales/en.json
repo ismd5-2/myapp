@@ -363,14 +363,12 @@
     "read_all": "Read all",
     "more": "Load more",
     "enable_push": "Enable push notifications",
-    "push_hint": "Push requires your permission and applies to the current login session.",
     "push_setup_required": "Configure the HTTPS website address before enabling push notifications.",
     "push_other_account": "This device is bound to another account. Disable and re-enable push notifications.",
     "push_limit": "Push subscription limit reached for this session.",
     "user_sender": "User",
     "preferences_title": "Notification preferences",
     "preferences_description": "Choose which notification types you want to receive through each channel.",
-    "preferences_required_hint": "Security notifications are required and cannot be disabled.",
     "channel_in_app": "In app",
     "channel_email": "Email",
     "channel_push": "Push",
@@ -389,9 +387,7 @@
     "preferences_saved": "Notification preferences saved.",
     "preferences_load_failed": "Unable to load notification preferences.",
     "preferences_save_failed": "Unable to save notification preferences.",
-    "security_required": "Required security notifications cannot be disabled.",
-    "push_permission_hint": "Push is delivered only when the browser on this device has permission in the notification center.",
-    "email_recipient": "Notification email"
+    "security_required": "Required security notifications cannot be disabled."
   },
   "search": {
     "open": "Quick search",
@@ -423,7 +419,7 @@
     "invalid_proxy": "Invalid proxy format"
   },
   "realtime": {
-    "not_configured": "Realtime service is not configured"
+    "not_configured": "Connection is not configured"
   },
   "maintenance": {
     "title": "Maintenance in progress",
@@ -633,10 +629,10 @@
   "activity": {
     "title": "Personal activity history",
     "description": "Track important security changes made to your account.",
-    "retention": "Security history is kept for 90 days. New events appear in real time through Socket.IO.",
+    "retention": "Security history is kept for 90 days.",
     "connecting": "Connecting…",
-    "realtime": "Live via Socket.IO",
-    "offline": "Socket.IO disconnected",
+    "realtime": "Connected",
+    "offline": "Disconnected",
     "empty": "No security activity has been recorded yet.",
     "load_more": "Load more",
     "password_changed": "Password changed",

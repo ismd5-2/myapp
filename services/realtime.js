@@ -229,7 +229,8 @@ function init(server) {
         await userPresence.touch(socket, payload);
         io?.to(adminChannel()).emit("admin:user-presence", {
           userId: socket.data.userId,
-          ...userPresence.snapshot(socket.data.userId)
+          ...userPresence.snapshot(socket.data.userId),
+          onlineCount: userPresence.onlineCount()
         });
       });
 
@@ -261,7 +262,8 @@ function init(server) {
           await userPresence.disconnect(socket);
           io?.to(adminChannel()).emit("admin:user-presence", {
             userId: socket.data.userId,
-            ...userPresence.snapshot(socket.data.userId)
+            ...userPresence.snapshot(socket.data.userId),
+            onlineCount: userPresence.onlineCount()
           });
         }
         if (!isAdmin && socket.data.visitorId && tracking.enabled()) {

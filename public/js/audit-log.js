@@ -18,17 +18,12 @@ window.renderAuditLog = (panel, vi) => {
     seen = new Set();
   const form = node("form", "", "row g-3 mb-5"),
     inputs = {};
-  panel.replaceChildren(node("h2", t("Nhật ký thay đổi quản trị", "Admin change history"), "fs-2 fw-bold"));
-  panel.append(
-    node(
-      "p",
-      t(
-        "Giá trị trước/sau được ghi từ bản cập nhật này. Nhật ký cũ vẫn giữ nguyên; thông tin bí mật được che.",
-        "Before/after values are recorded from this update. Older entries remain available; secrets are hidden."
-      ),
-      "text-muted fs-7"
-    )
-  );
+  const heading = node("div", "", "d-flex align-items-center justify-content-between gap-3 mb-5");
+  heading.append(node("h2", t("Nhật ký thay đổi quản trị", "Admin change history"), "fs-2 fw-bold mb-0"));
+  const statusDot = node("span", "", "bullet bullet-dot bg-warning h-10px w-10px");
+  statusDot.setAttribute("aria-label", t("Đang kết nối", "Connecting"));
+  heading.append(statusDot);
+  panel.replaceChildren(heading);
   for (const [key, title, type] of [
     ["resource", t("Tài nguyên", "Resource"), "text"],
     ["action", t("Hành động", "Action"), "text"],
@@ -56,8 +51,10 @@ window.renderAuditLog = (panel, vi) => {
   actions.append(apply, reset);
   form.append(actions);
   panel.append(form);
-  const status = node("p", "", "text-muted fs-7");
+  const status = node("div", "", "text-muted fs-7 mb-3");
+  const statusCount = node("span", "0 " + t("bản ghi", "entries"));
   status.setAttribute("aria-live", "polite");
+  status.append(statusCount);
   panel.append(status);
   const wrap = node("div", "", "table-responsive"),
     table = node("table", "", "table table-row-dashed align-middle gs-0 gy-4");
@@ -200,13 +197,12 @@ window.renderAuditLog = (panel, vi) => {
         cursor = result.nextCursor;
       }
       more.hidden = !cursor;
-      status.textContent =
-        (socket?.connected
-          ? t("Đang cập nhật qua Socket.IO", "Live via Socket.IO")
-          : t("Socket đang ngắt; sẽ đồng bộ khi kết nối lại", "Socket disconnected; sync resumes on reconnect")) +
-        " · " +
-        seen.size +
-        t(" bản ghi", " entries");
+      statusDot.className = "bullet bullet-dot h-10px w-10px " + (socket?.connected ? "bg-success" : "bg-danger");
+      statusDot.setAttribute(
+        "aria-label",
+        socket?.connected ? t("Đã kết nối", "Connected") : t("Mất kết nối", "Disconnected")
+      );
+      statusCount.textContent = seen.size + t(" bản ghi", " entries");
     } catch (error) {
       if (active() && run === generation) window.App.toast(error.message, true);
     } finally {
@@ -247,11 +243,9 @@ window.renderAuditLog = (panel, vi) => {
   more.addEventListener("click", () => load("more"));
   const sync = () => load("sync");
   const disconnect = () => {
-    if (active())
-      status.textContent = t(
-        "Socket đang ngắt; dữ liệu sẽ đồng bộ khi kết nối lại.",
-        "Socket disconnected; data will sync on reconnect."
-      );
+    if (!active()) return;
+    statusDot.className = "bullet bullet-dot bg-danger h-10px w-10px";
+    statusDot.setAttribute("aria-label", t("Mất kết nối", "Disconnected"));
   };
   const visible = () => {
     if (!document.hidden) sync();
