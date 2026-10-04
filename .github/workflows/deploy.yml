@@ -29,9 +29,9 @@ jobs:
           key: ${{ secrets.SERVER_SSH_KEY }}
           port: ${{ secrets.SERVER_PORT }}
           envs: QUANGIT_CI_VERIFIED_SHA
-          script_stop: true
           command_timeout: 15m
           script: |
+            set -Eeuo pipefail
             cd /www/wwwroot/quangit.pro
             case "$QUANGIT_CI_VERIFIED_SHA" in
               ''|*[!0-9a-f]*) exit 1 ;;
