@@ -30,19 +30,24 @@ test("deploy accepts main CI from push or workflow dispatch while excluding pull
   assert.match(deploy, /QUANGIT_CI_VERIFIED_SHA/);
 });
 
-
 test("dispatched main CI explicitly continues deploy and full regression with exact SHA", () => {
   const ci = read(".github/workflows/ci.yml");
   const deploy = read(".github/workflows/deploy.yml");
   const full = read(".github/workflows/full-ci.yml");
 
   assert.match(ci, /actions: write/);
-  assert.match(ci, /gh workflow run deploy\.yml --repo "\$GITHUB_REPOSITORY" --ref main -f sha="\$GITHUB_SHA"/);
+  assert.match(
+    ci,
+    /gh workflow run deploy\.yml --repo "\$GITHUB_REPOSITORY" --ref main -f sha="\$GITHUB_SHA"/
+  );
   assert.match(deploy, /workflow_dispatch:/);
   assert.match(deploy, /QUANGIT_CI_VERIFIED_SHA/);
   assert.match(
     deploy,
     /gh workflow run full-ci\.yml --repo "\$GITHUB_REPOSITORY" --ref main -f sha="\$QUANGIT_CI_VERIFIED_SHA"/
   );
-  assert.match(full, /ref: \$\{\{ github\.event_name == 'workflow_dispatch' && inputs\.sha/);
+  assert.match(
+    full,
+    /ref: \$\{\{ github\.event_name == 'workflow_dispatch' && inputs\.sha/
+  );
 });
