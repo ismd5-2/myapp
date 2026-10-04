@@ -6,14 +6,41 @@ const config = require("./config");
 const EmailLog = require("../models/EmailLog");
 const logger = require("./logger");
 
+function parseFrom(value) {
+  const source = String(value || "").trim();
+  if (!source) return { name: "", email: "" };
+  const match = /^(?:"([^"]*)"|([^<>]*?))?\s*<([^<>]+)>$/.exec(source);
+  if (!match) return { name: "", email: source };
+  return {
+    name: String(match[1] ?? match[2] ?? "").trim(),
+    email: String(match[3] || "").trim()
+  };
+}
+
+function formatFrom(name, email) {
+  const senderName = String(name || "").trim();
+  const senderEmail = String(email || "").trim();
+  if (!senderEmail) return "";
+  return senderName ? senderName + " <" + senderEmail + ">" : senderEmail;
+}
+
 function smtpSettings() {
+  const legacy = parseFrom(config.get("smtp_from", process.env.SMTP_FROM || ""));
+  const fromName = String(
+    config.get("smtp_from_name", process.env.SMTP_FROM_NAME ?? legacy.name) ?? legacy.name
+  ).trim();
+  const fromEmail = String(
+    config.get("smtp_from_email", process.env.SMTP_FROM_EMAIL ?? legacy.email) ?? legacy.email
+  ).trim();
   return {
     host: String(config.get("smtp_host", process.env.SMTP_HOST || "") || "").trim(),
     port: Number(config.get("smtp_port", process.env.SMTP_PORT || 587)) || 587,
     username: String(config.get("smtp_username", process.env.SMTP_USERNAME || "") || "").trim(),
     password: String(config.get("smtp_password", process.env.SMTP_PASSWORD || "") || ""),
     secure: config.get("smtp_secure", false) === true,
-    from: String(config.get("smtp_from", process.env.SMTP_FROM || "") || "").trim()
+    fromName,
+    fromEmail,
+    from: formatFrom(fromName, fromEmail)
   };
 }
 
@@ -36,27 +63,40 @@ function validate(input) {
   const port = Number(input.port);
   const username = String(input.username || "").trim();
   const password = String(input.password || "");
-  const from = String(input.from || "").trim();
+  const legacy = parseFrom(input.from);
+  const fromName = String(input.fromName ?? legacy.name ?? "").trim();
+  const fromEmail = String(input.fromEmail ?? legacy.email ?? "").trim();
   const secure = input.secure === true;
 
   if (!host || host.length > 255) throw new AppError(400, "errors.validation");
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new AppError(400, "errors.validation");
-  if (username.length > 320 || password.length > 1000 || from.length > 320)
+  if (username.length > 320 || password.length > 1000 || fromName.length > 120 || /[\r\n<>]/.test(fromName))
     throw new AppError(400, "errors.validation");
-  const sender = from.match(/<([^<>]+)>$/)?.[1] || from;
-  if (!/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(sender)) throw new AppError(400, "email_service.invalid_from");
-  return { host, port, username, password, secure, from };
+  if (!fromEmail || fromEmail.length > 320 || !/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(fromEmail))
+    throw new AppError(400, "email_service.invalid_from");
+  return {
+    host,
+    port,
+    username,
+    password,
+    secure,
+    fromName,
+    fromEmail,
+    from: formatFrom(fromName, fromEmail)
+  };
 }
 
 async function updateSmtp(input = {}) {
   const current = smtpSettings();
+  const legacyInput = input.from === undefined ? null : parseFrom(input.from);
   const settings = validate({
     host: input.host ?? current.host,
     port: input.port ?? current.port,
     username: input.username ?? current.username,
     password: input.password === undefined ? current.password : input.password,
     secure: input.secure === undefined ? current.secure : input.secure === true,
-    from: input.from ?? current.from
+    fromName: input.fromName ?? legacyInput?.name ?? current.fromName,
+    fromEmail: input.fromEmail ?? legacyInput?.email ?? current.fromEmail
   });
 
   await config.setMany([
@@ -65,14 +105,16 @@ async function updateSmtp(input = {}) {
     { key: "smtp_username", value: settings.username, type: "string", description: "SMTP username" },
     { key: "smtp_password", value: settings.password, type: "string", description: "SMTP password" },
     { key: "smtp_secure", value: settings.secure, type: "boolean", description: "SMTP TLS/SSL mode" },
-    { key: "smtp_from", value: settings.from, type: "string", description: "SMTP From address" }
+    { key: "smtp_from_name", value: settings.fromName, type: "string", description: "SMTP sender display name" },
+    { key: "smtp_from_email", value: settings.fromEmail, type: "string", description: "SMTP sender email" },
+    { key: "smtp_from", value: settings.from, type: "string", description: "SMTP From address (compatibility)" }
   ]);
   return smtpSettings();
 }
 
 async function verify({ timeoutMs = 5000 } = {}) {
   const settings = smtpSettings();
-  if (!settings.host || !settings.from) throw new AppError(503, "email_service.smtp_not_configured");
+  if (!settings.host || !settings.fromEmail) throw new AppError(503, "email_service.smtp_not_configured");
   const client = transport(settings, {
     connectionTimeout: timeoutMs,
     greetingTimeout: timeoutMs,
@@ -89,7 +131,7 @@ async function verify({ timeoutMs = 5000 } = {}) {
 
 async function send({ to, subject, html, text, sensitive = false, messageId, preformatted = false }) {
   const settings = smtpSettings();
-  if (!settings.host || !settings.from) throw new AppError(503, "email_service.smtp_not_configured");
+  if (!settings.host || !settings.fromEmail) throw new AppError(503, "email_service.smtp_not_configured");
   if (!preformatted) {
     const layout = require("./emailLayout");
     html = layout.render({
@@ -113,7 +155,8 @@ async function send({ to, subject, html, text, sensitive = false, messageId, pre
     }
   };
   try {
-    const info = await transport(settings).sendMail({ from: settings.from, to, subject, html, text, messageId });
+    const sender = settings.fromName ? { name: settings.fromName, address: settings.fromEmail } : settings.fromEmail;
+    const info = await transport(settings).sendMail({ from: sender, to, subject, html, text, messageId });
     await record({
       status: "sent",
       messageId: String(info.messageId || "").slice(0, 500),
@@ -137,4 +180,4 @@ async function sendTest(to) {
   });
 }
 
-module.exports = { send, sendTest, verify, updateSmtp, smtpSettings };
+module.exports = { send, sendTest, verify, updateSmtp, smtpSettings, parseFrom, formatFrom, validate };

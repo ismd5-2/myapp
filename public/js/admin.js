@@ -3047,19 +3047,50 @@
       smtpPassword.autocomplete = "new-password";
       smtpField(label("Mật khẩu", "Password"), smtpPassword);
 
-      const smtpFrom = input(smtpData.from || "", "text");
-      smtpFrom.className = "form-control";
-      smtpFrom.required = true;
-      smtpFrom.placeholder = (data.appName || "Website") + " <noreply@example.com>";
+      const smtpFromName = input(smtpData.fromName || "", "text");
+      smtpFromName.className = "form-control";
+      smtpFromName.maxLength = 120;
+      smtpFromName.placeholder = data.appName || "Website";
       smtpField(
-        label("Người gửi (From)", "From"),
-        smtpFrom,
-        "col-12",
+        label("Tên người gửi", "Sender name"),
+        smtpFromName,
+        "col-md-6",
         label(
-          "Nhập email đầy đủ đã xác thực với nhà cung cấp SMTP, ví dụ noreply@example.com.",
-          "Use a complete sender email authorized by your SMTP provider."
+          "Tên hiển thị trong hộp thư người nhận, ví dụ QuangIT.",
+          "Display name shown in the recipient inbox, for example QuangIT."
         )
       );
+
+      const smtpFromEmail = input(smtpData.fromEmail || "", "email");
+      smtpFromEmail.className = "form-control";
+      smtpFromEmail.required = true;
+      smtpFromEmail.maxLength = 320;
+      smtpFromEmail.placeholder = "noreply@example.com";
+      smtpField(
+        label("Email người gửi", "Sender email"),
+        smtpFromEmail,
+        "col-md-6",
+        label(
+          "Email phải được nhà cung cấp SMTP cho phép gửi.",
+          "This address must be authorized by your SMTP provider."
+        )
+      );
+
+      const senderPreviewCol = node("div", "", "col-12");
+      const senderPreview = node("div", "", "alert alert-light-primary d-flex align-items-center gap-3 mb-0");
+      senderPreview.append(node("i", "", "ki-duotone ki-sms fs-2 text-primary"));
+      const senderPreviewText = node("div", "", "fw-semibold text-gray-800");
+      senderPreview.append(senderPreviewText);
+      senderPreviewCol.append(senderPreview);
+      smtpGrid.append(senderPreviewCol);
+      const updateSenderPreview = () => {
+        const name = smtpFromName.value.trim() || data.appName || label("Website", "Website");
+        const email = smtpFromEmail.value.trim() || "noreply@example.com";
+        senderPreviewText.textContent = label("Xem trước Gmail: ", "Gmail preview: ") + name + " • " + email;
+      };
+      smtpFromName.addEventListener("input", updateSenderPreview);
+      smtpFromEmail.addEventListener("input", updateSenderPreview);
+      updateSenderPreview();
 
       const secureCol = node("div", "", "col-md-6 d-flex align-items-end pb-3");
       const smtpSecureWrap = node("label", "", "form-check form-switch form-check-custom form-check-solid");
@@ -3110,7 +3141,8 @@
                 username: smtpUsername.value.trim(),
                 password: smtpPassword.value || undefined,
                 secure: smtpSecure.checked,
-                from: smtpFrom.value.trim()
+                fromName: smtpFromName.value.trim(),
+                fromEmail: smtpFromEmail.value.trim()
               }
             });
             await request("/api/admin/smtp/test", {
@@ -3145,7 +3177,8 @@
               username: smtpUsername.value.trim(),
               password: smtpPassword.value || undefined,
               secure: smtpSecure.checked,
-              from: smtpFrom.value.trim()
+              fromName: smtpFromName.value.trim(),
+              fromEmail: smtpFromEmail.value.trim()
             }
           });
           showLocal(smtpAlert, label("Đã lưu cấu hình SMTP.", "SMTP settings saved."));

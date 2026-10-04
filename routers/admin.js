@@ -137,6 +137,8 @@ router.put("/smtp", async (req, res) => {
       port: settings.port,
       username: settings.username,
       secure: settings.secure,
+      fromName: settings.fromName,
+      fromEmail: settings.fromEmail,
       from: settings.from
     }
   });
