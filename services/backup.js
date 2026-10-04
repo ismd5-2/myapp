@@ -239,13 +239,13 @@ async function verifyCollection(file, expected) {
     for await (const chunk of fsSync.createReadStream(file)) {
       checksum.update(chunk);
       bytes += chunk.length;
-      pending += decoder.write(chunk);
-      let newline;
-      while ((newline = pending.indexOf("\n")) !== -1) {
-        checkLine(pending.slice(0, newline));
-        pending = pending.slice(newline + 1);
+      const lines = decoder.write(chunk).split("\n");
+      pending += lines.shift();
+      if (lines.length) {
+        checkLine(pending);
+        pending = lines.pop();
+        for (const line of lines) checkLine(line);
       }
-      if (Buffer.byteLength(pending) > 32 * 1024 * 1024) return "invalid_data";
     }
     checkLine(pending + decoder.end());
     if (count !== expected.documents) return "document_count_mismatch";

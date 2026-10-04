@@ -99,3 +99,10 @@ test("manifest rejects duplicate collections and incomplete checksum metadata", 
   assert.equal(validateManifest({ ...manifest, checksumAlgorithm: "sha256" }).restorable, false);
   assert.equal(validateManifest({ ...manifest, checksumAlgorithm: "unknown", collections: [] }).restorable, false);
 });
+
+test("valid BSON-sized documents remain restorable when JSON escaping produces a large line", async () => {
+  const data = EJSON.stringify({ _id: "large", text: "\0".repeat(6 * 1024 * 1024) }, { relaxed: false }) + "\n";
+  await fixture(async ({ id }) => {
+    assert.equal((await backup.inspect(id)).restorable, true);
+  }, data);
+});
