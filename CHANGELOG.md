@@ -1,3 +1,8 @@
+## 2026-10-04 — Đối chiếu hướng dẫn CI và triển khai (core 1.19.0)
+
+- Đồng bộ `DEPLOYMENT.md` với CI nhanh theo file thay đổi, Auto Merge, kiểm tra cú pháp tại VPS và Full CI sau triển khai; ghi rõ cách chạy Full CI thủ công và gate CI của updater.
+- Sửa hướng dẫn đồng bộ ba tệp runtime và bỏ bước tạo nhánh kiểm tra rollback không còn được workflow CI kích hoạt.
+
 ## 2026-10-04 — Hướng dẫn cài đặt và chuyển VPS
 
 - Cập nhật `DEPLOYMENT.md` bằng tiếng Việt: cài hệ thống lõi trên VPS Ubuntu mới, Docker/GitHub/env, HTTPS, admin đầu tiên, SMTP, passkey và kiểm tra vận hành.

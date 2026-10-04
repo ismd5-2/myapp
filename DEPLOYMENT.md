@@ -175,7 +175,7 @@ docker run --rm \
   node:22 sh -ec 'npm ci --ignore-scripts && npm run release:check'
 ```
 
-Khóa trong lệnh này chỉ dùng cho kiểm tra, không thay khóa production. `release:check` gồm static/format/unit/E2E và kiểm tra phát hành. CI còn chạy integration với MongoDB riêng và kiểm thử passkey bằng Chromium; không chạy các bộ đó trên database production.
+Khóa trong lệnh này chỉ dùng cho kiểm tra, không thay khóa production. `release:check` gồm static/format/unit/E2E và kiểm tra phát hành. Workflow **Full CI** còn chạy integration với MongoDB riêng và kiểm thử trình duyệt/passkey bằng Chromium; không chạy các bộ đó trên database production.
 
 Image production loại `test/` và `docs/` theo `.dockerignore`, vì vậy không dùng `docker compose exec app npm run release:check` thay cho kiểm tra trên source đầy đủ. Dừng triển khai nếu kiểm tra thất bại.
 
@@ -263,7 +263,11 @@ Passkey cần HTTPS và `APP_URL` đúng origin (scheme/host/port). HTTPS qua Ng
 
 ### 7.1. GitHub Actions triển khai tự động
 
-Workflow [Deploy Production](.github/workflows/deploy.yml) đợi CI trên commit vừa push vào `main` hoàn tất thành công, triển khai đúng SHA đã được kiểm tra và bỏ qua lần chạy cũ nếu `main` đã tiến thêm. CI của commit mới nhất trong PR cũng phải thành công trước khi merge.
+Workflow [CI](.github/workflows/ci.yml) chạy kiểm tra nhanh: PR kiểm tra cú pháp/static và unit test liên quan tới file thay đổi; commit trên `main` chạy `check:deploy` và static. CI của commit mới nhất trong PR phải thành công trước khi merge. Workflow [Auto Merge](.github/workflows/auto-merge.yml) tự merge PR ứng dụng đủ điều kiện; thay đổi hạ tầng CI/deploy cần được merge qua quy trình quản trị repository.
+
+Workflow [Deploy Production](.github/workflows/deploy.yml) đợi CI nhanh trên commit vừa push vào `main` thành công, triển khai đúng SHA và bỏ qua lượt chạy cũ nếu `main` đã tiến thêm. Trên VPS, script chạy `npm run check:deploy`, sau đó kiểm tra MongoDB, health và readiness; khi khởi động/health lỗi, script thử rollback code/app.
+
+Sau khi workflow triển khai báo thành công, [Full CI](.github/workflows/full-ci.yml) chạy `release:check`, integration và browser trên SHA ghi trong lượt Deploy Production. Có thể chạy riêng bằng GitHub → Actions → **Full CI → Run workflow**; lượt chạy thủ công hiện kiểm tra `main`. Full CI thất bại không tự rollback VPS: xem log, sửa lỗi hoặc chọn bản rollback đã được xác minh. Trước thay đổi nhạy cảm hoặc cài thủ công, vẫn chạy kiểm tra đầy đủ trên source theo phần 5.1.
 
 Trong GitHub → repository → **Settings → Secrets and variables → Actions**, cấu hình:
 
@@ -312,7 +316,7 @@ chmod 0400 /www/server/app-update/id_ed25519
 ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub -E sha256
 ```
 
-Cập nhật/rollback thủ công còn cần kiểm tra CI cho đúng commit trong repository riêng tư. Tạo GitHub fine-grained token chỉ đọc repository `ismd5/myapp`, quyền **Actions: read** và **Contents: read**; lưu bằng trình soạn thảo vào `/www/server/app-update/github-token`, rồi `chmod 600 /www/server/app-update/github-token`. Token nằm trên host, không mount vào container app, không đưa vào `.env`, shell history hoặc Git. Giữ token còn hiệu lực; agent chặn cập nhật nếu thiếu token, GitHub không truy cập được hoặc CI chưa pass. GitHub Actions tự động truyền SHA đã được xác nhận nên không cần token host này. Có thể đổi đường dẫn bằng `UPDATE_GITHUB_TOKEN_FILE` trong môi trường **host agent**.
+Cập nhật/rollback thủ công còn cần kiểm tra workflow **CI** (`ci.yml`, hiện là kiểm tra nhanh) cho đúng commit trong repository riêng tư. Tạo GitHub fine-grained token chỉ đọc repository `ismd5/myapp`, quyền **Actions: read** và **Contents: read**; lưu bằng trình soạn thảo vào `/www/server/app-update/github-token`, rồi `chmod 600 /www/server/app-update/github-token`. Token nằm trên host, không mount vào container app, không đưa vào `.env`, shell history hoặc Git. Giữ token còn hiệu lực; agent chặn cập nhật nếu thiếu token, GitHub không truy cập được hoặc CI chưa pass. GitHub Actions tự động truyền SHA đã được xác nhận nên không cần token host này. Có thể đổi đường dẫn bằng `UPDATE_GITHUB_TOKEN_FILE` trong môi trường **host agent**.
 
 Không tạo lại/ghi đè khóa nếu đã có updater. Nếu PHP ở đường dẫn khác `/usr/bin/php`, sửa đường dẫn forced-command cho đúng.
 
@@ -357,11 +361,11 @@ git fetch origin main
 )
 ```
 
-Script reset source về `origin/main`, build image, chạy `npm run check` trong image, chờ MongoDB, khởi động app rồi kiểm tra health/readiness. Đây là kiểm tra tại host triển khai, **không thay thế CI và `release:check` trên source đầy đủ**. Lưu thay đổi source đang làm dở trước khi chạy vì script dùng `git reset --hard`.
+Script reset source về `origin/main`, build image, chạy `npm run check:deploy` trong image, chờ MongoDB, khởi động app rồi kiểm tra health/readiness. Đây là kiểm tra cú pháp tại host triển khai, **không thay thế `release:check` và Full CI trên source đầy đủ**. Lưu thay đổi source đang làm dở trước khi chạy vì script dùng `git reset --hard`.
 
 Sau triển khai, kiểm tra phần 9 rồi tắt bảo trì. `.env`, volume và cấu hình Nginx không tự được cập nhật bằng Git; áp dụng thay đổi cấu hình theo hướng dẫn của release.
 
-Nếu bật updater nội bộ và cập nhật qua SSH/GitHub, đồng bộ hai script runtime sau khi triển khai thành công:
+Nếu bật updater nội bộ và cập nhật qua SSH/GitHub, bảo đảm ba tệp runtime đã được đồng bộ; `deploy.sh` hiện tự thực hiện bước này khi thư mục updater tồn tại:
 
 ```bash
 install -m 0600 scripts/update-agent.php /www/server/app-update/update-agent.php
@@ -548,7 +552,7 @@ Phạm vi tệp gồm `public/uploads` và `public/custom`; không phục hồi 
 
 Khi rollback qua Admin, updater tạo backup dữ liệu trước khi chạy. Kiểm tra tương thích DB với phiên bản code đích; nếu DB đã thay đổi không tương thích, phục hồi backup tương ứng. Không giả định rollback code cũng rollback dữ liệu.
 
-Với SHA cũ chưa có CI, có thể tạo một nhánh kiểm tra trỏ đúng SHA trên GitHub, ví dụ `git push origin <SHA>:refs/heads/ci/verify-rollback-<SHA-ngắn>`. Đợi workflow CI của nhánh đó thành công rồi mới rollback. Không merge nhánh kiểm tra vào `main`; xóa nhánh khi không cần nữa. Đây vẫn phải là commit thuộc lịch sử `origin/main`.
+Với SHA cũ chưa có lượt workflow **CI** thành công, updater hiện không cho rollback. CI chỉ chạy push trên `main`; tạo nhánh `ci/verify-rollback-*` không còn kích hoạt kiểm tra. Full CI thủ công hiện kiểm tra `main`, không xác nhận một SHA lịch sử khác cho gate của updater. Chọn commit thuộc lịch sử `origin/main` đã có CI thành công cho đúng SHA; muốn hỗ trợ thêm SHA cũ, cần bổ sung quy trình xác minh SHA đó trước khi dùng updater.
 
 **Giữ nguyên volume.** `docker compose down` giữ named volumes; `docker compose down -v` xóa chúng. Không dùng `down -v`, `docker volume prune` hay `docker system prune --volumes` để xử lý lỗi cài đặt/cập nhật.
 
@@ -611,7 +615,7 @@ Các nguồn phải đối chiếu:
 - [Dockerfile](Dockerfile), [package.json](package.json), [package-lock.json](package-lock.json): runtime, dependency và lệnh kiểm tra.
 - [.env.example](.env.example), [kiểm tra env](services/env.js): cấu hình bắt buộc và định dạng khóa.
 - [setup](services/setup.js), [backup/restore](services/backup.js), [passkey](docs/PASSKEYS.md): khởi tạo, dữ liệu và yêu cầu xác thực.
-- [deploy.sh](deploy.sh), [update-agent.php](scripts/update-agent.php), [workflow triển khai](.github/workflows/deploy.yml), [CI](.github/workflows/ci.yml): cập nhật, rollback và kiểm tra bắt buộc.
+- [deploy.sh](deploy.sh), [update-agent.php](scripts/update-agent.php), [workflow triển khai](.github/workflows/deploy.yml), [CI nhanh](.github/workflows/ci.yml), [Full CI](.github/workflows/full-ci.yml): cập nhật, rollback và kiểm tra bắt buộc.
 - [mẫu Nginx](deploy/nginx.quangit.conf.example), [RELEASE.md](RELEASE.md): proxy và quy trình phát hành.
 
 Không đưa cấu hình bí mật thực tế vào tài liệu. Các hướng dẫn phase/migration cũ là lịch sử; dùng file này làm điểm bắt đầu cho cài VPS mới.
