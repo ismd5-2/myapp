@@ -11,6 +11,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: full-ci-${{ github.event_name == 'workflow_dispatch' && github.ref || github.event.workflow_run.head_sha }}
+  cancel-in-progress: true
+
 jobs:
   full:
     name: Full regression checks
