@@ -32,6 +32,12 @@ const systemUpdates = require("./systemUpdates");
 const userActivity = require("./userActivity");
 const globalSearch = require("./globalSearch");
 const accountControl = require("./accountControl");
+const permissionEngine = require("./permissionEngine");
+const eventBus = require("./eventBus");
+const jobQueue = require("./jobQueue");
+const migrations = require("./migrations");
+const featureFlags = require("./featureFlags");
+const incidents = require("./incidents");
 const addons = require("./addons/native");
 
 module.exports = {
@@ -67,5 +73,11 @@ module.exports = {
   userActivity,
   globalSearch,
   accountControl,
+  permissionEngine,
+  eventBus,
+  jobQueue,
+  migrations,
+  featureFlags,
+  incidents,
   addons
 };

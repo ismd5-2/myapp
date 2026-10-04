@@ -59,6 +59,11 @@ function context(doc, directory) {
         create: options => require("../notification").create({ ...options, category: "addons" })
       },
       realtime: require("../realtime"),
+      permissions: require("../permissionEngine"),
+      events: require("../eventBus"),
+      jobs: require("../jobQueue"),
+      features: require("../featureFlags"),
+      incidents: require("../incidents"),
       validation: require("../validation"),
       secrets: require("../secretCrypto")
     },

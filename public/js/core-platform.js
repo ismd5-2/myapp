@@ -1,0 +1,1022 @@
+"use strict";
+
+window.renderCorePlatform = async (panel, vi) => {
+  const t = (vn, en) => (vi ? vn : en);
+  const node = (tag, text = "", cls = "") => {
+    const el = document.createElement(tag);
+    el.textContent = text;
+    el.className = cls;
+    return el;
+  };
+  const request = async (url, options) => (await App.request(url, options)).data;
+  const root = document.querySelector("[data-admin-root]");
+  const allowed = JSON.parse(root?.dataset.adminGrants || "[]");
+  const has = grant =>
+    allowed.includes("*") ||
+    allowed.includes(grant) ||
+    (grant.endsWith(".read") && allowed.includes(grant.replace(/\.read$/, ".write")));
+  const fmt = value => (value ? new Date(value).toLocaleString(vi ? "vi-VN" : "en-US") : "—");
+  const badge = (text, kind = "secondary") => node("span", text, "badge badge-light-" + kind);
+  const input = (type = "text") => {
+    const el = document.createElement("input");
+    el.type = type;
+    el.className = "form-control";
+    return el;
+  };
+  const field = (label, control, cls = "col-md-6") => {
+    const col = node("div", "", cls);
+    col.append(node("label", label, "form-label fw-semibold"), control);
+    return col;
+  };
+  const tableShell = headers => {
+    const wrap = node("div", "", "table-responsive");
+    const table = node("table", "", "table table-row-dashed align-middle gy-4 mb-0");
+    const thead = node("thead");
+    const tr = node("tr", "", "fw-semibold text-muted text-uppercase fs-7");
+    headers.forEach(label => tr.append(node("th", label)));
+    thead.append(tr);
+    const body = node("tbody");
+    table.append(thead, body);
+    wrap.append(table);
+    return { wrap, table, body };
+  };
+  const summary = values => {
+    const row = node("div", "", "row g-4 mb-6");
+    for (const [label, value, color = "primary"] of values) {
+      const col = node("div", "", "col-6 col-xl-3");
+      const card = node("div", "", "card card-flush border border-gray-200 h-100");
+      const body = node("div", "", "card-body p-5");
+      body.append(
+        node("div", label, "text-muted fs-7 fw-semibold mb-2"),
+        node("div", String(value), "fs-2 fw-bold text-" + color)
+      );
+      card.append(body);
+      col.append(card);
+      row.append(col);
+    }
+    return row;
+  };
+
+  let destroyed = false;
+  let activeCleanup = null;
+  let current = "";
+
+  const host = node("div");
+  panel.replaceChildren();
+
+  const head = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-5");
+  const title = node("div");
+  title.append(
+    node("h2", t("Nền tảng lõi", "Core platform"), "fs-2 fw-bold mb-1"),
+    node(
+      "div",
+      t(
+        "Phân quyền, hàng đợi nền, migration, feature flags và trung tâm sự cố.",
+        "Permissions, background queue, migrations, feature flags and incident center."
+      ),
+      "text-muted fs-7"
+    )
+  );
+  head.append(title);
+  panel.append(head);
+
+  const tabs = [
+    ["permissions", t("Phân quyền", "Permissions"), "permissions.read"],
+    ["jobs", t("Job & Event", "Jobs & Events"), "jobs.read"],
+    ["migrations", "Migrations", "migrations.read"],
+    ["features", "Feature Flags", "features.read"],
+    ["incidents", t("Sự cố", "Incidents"), "incidents.read"]
+  ].filter(([, , grant]) => has(grant));
+
+  const nav = node("div", "", "nav nav-tabs nav-line-tabs nav-line-tabs-2x fs-6 fw-semibold mb-6");
+  for (const [id, label] of tabs) {
+    const button = node("button", label, "nav-link");
+    button.type = "button";
+    button.dataset.coreTab = id;
+    button.addEventListener("click", () => show(id));
+    nav.append(button);
+  }
+  panel.append(nav, host);
+
+  function setActive(id) {
+    current = id;
+    nav
+      .querySelectorAll("[data-core-tab]")
+      .forEach(item => item.classList.toggle("active", item.dataset.coreTab === id));
+  }
+
+  function cleanup() {
+    activeCleanup?.();
+    activeCleanup = null;
+  }
+
+  async function renderPermissions() {
+    const state = await request("/api/admin/core/permissions");
+    if (destroyed || current !== "permissions") return;
+
+    host.append(
+      summary([
+        [t("Quyền hệ thống", "System grants"), state.grants.length],
+        [t("Role tùy chỉnh", "Custom roles"), state.roles.length, "info"],
+        [t("Role đang gán", "Assigned roles"), state.effective.roles.length, "success"],
+        [
+          t("Quyền hiệu lực", "Effective grants"),
+          state.effective.grants.includes("*") ? "ALL" : state.effective.grants.length,
+          "warning"
+        ]
+      ])
+    );
+
+    let editing = null;
+    let form = null;
+    let keyInput = null;
+    let nameInput = null;
+    let descInput = null;
+    const grantBoxes = new Map();
+
+    if (has("permissions.write")) {
+      const card = node("div", "", "card border border-gray-200 mb-6");
+      const body = node("div", "", "card-body p-5");
+      form = document.createElement("form");
+      const grid = node("div", "", "row g-4");
+      keyInput = input();
+      keyInput.required = true;
+      keyInput.placeholder = "support-manager";
+      nameInput = input();
+      nameInput.required = true;
+      descInput = document.createElement("textarea");
+      descInput.className = "form-control";
+      descInput.rows = 2;
+      grid.append(
+        field(t("Mã role", "Role key"), keyInput),
+        field(t("Tên role", "Role name"), nameInput),
+        field(t("Mô tả", "Description"), descInput, "col-12")
+      );
+      form.append(grid, node("div", t("Quyền của role", "Role grants"), "fw-bold mt-5 mb-3"));
+
+      const grantsGrid = node("div", "", "row g-2");
+      for (const grant of state.grants) {
+        const col = node("div", "", "col-md-6 col-xl-4");
+        const wrap = node("label", "", "form-check form-check-custom form-check-solid p-2 rounded bg-light");
+        const check = input("checkbox");
+        check.className = "form-check-input me-2";
+        grantBoxes.set(grant, check);
+        wrap.append(check, node("span", grant, "form-check-label font-monospace fs-7"));
+        col.append(wrap);
+        grantsGrid.append(col);
+      }
+      form.append(grantsGrid);
+
+      const actions = node("div", "", "d-flex justify-content-end gap-2 mt-5");
+      const reset = node("button", t("Hủy chỉnh sửa", "Cancel edit"), "btn btn-sm btn-light");
+      reset.type = "button";
+      reset.classList.add("d-none");
+      const save = node("button", t("Lưu role", "Save role"), "btn btn-sm btn-primary");
+      save.type = "submit";
+      actions.append(reset, save);
+      form.append(actions);
+      body.append(form);
+      card.append(body);
+      host.append(card);
+
+      const clear = () => {
+        editing = null;
+        keyInput.disabled = false;
+        keyInput.value = "";
+        nameInput.value = "";
+        descInput.value = "";
+        for (const check of grantBoxes.values()) check.checked = false;
+        reset.classList.add("d-none");
+        save.textContent = t("Lưu role", "Save role");
+      };
+      const edit = role => {
+        editing = role.key;
+        keyInput.value = role.key;
+        keyInput.disabled = true;
+        nameInput.value = role.name || "";
+        descInput.value = role.description || "";
+        for (const [grant, check] of grantBoxes) check.checked = (role.grants || []).includes(grant);
+        reset.classList.remove("d-none");
+        save.textContent = t("Cập nhật role", "Update role");
+        form.scrollIntoView({ behavior: "smooth", block: "start" });
+      };
+      reset.addEventListener("click", clear);
+      form.addEventListener("submit", async event => {
+        event.preventDefault();
+        save.disabled = true;
+        try {
+          const payload = {
+            key: keyInput.value.trim(),
+            name: nameInput.value.trim(),
+            description: descInput.value.trim(),
+            grants: [...grantBoxes].filter(([, check]) => check.checked).map(([grant]) => grant)
+          };
+          await request(
+            editing
+              ? "/api/admin/core/permissions/roles/" + encodeURIComponent(editing)
+              : "/api/admin/core/permissions/roles",
+            { method: editing ? "PATCH" : "POST", body: payload }
+          );
+          App.toast(t("Đã lưu role.", "Role saved."));
+          await show("permissions");
+        } catch (error) {
+          App.toast(error.message, true);
+        } finally {
+          save.disabled = false;
+        }
+      });
+
+      host._editRole = edit;
+    }
+
+    const rolesCard = node("div", "", "card border border-gray-200 mb-6");
+    const rolesHead = node("div", "", "card-header border-0 pt-5");
+    rolesHead.append(node("h3", t("Danh sách role", "Role list"), "card-title fw-bold"));
+    const rolesBody = node("div", "", "card-body pt-0");
+    const roleTable = tableShell([
+      t("Role", "Role"),
+      t("Mô tả", "Description"),
+      t("Quyền", "Grants"),
+      t("Thao tác", "Actions")
+    ]);
+    for (const role of state.roles) {
+      const tr = node("tr");
+      const identity = node("td");
+      identity.append(node("div", role.name, "fw-bold text-gray-900"), node("code", role.key, "fs-8"));
+      tr.append(identity, node("td", role.description || "—", "text-muted"));
+      const grantsCell = node("td");
+      grantsCell.append(badge(String(role.grants?.length || 0), "info"));
+      tr.append(grantsCell);
+      const actions = node("td");
+      if (has("permissions.write")) {
+        actions.append(
+          App.actionMenu(
+            [
+              {
+                label: t("Sửa", "Edit"),
+                action: () => host._editRole?.(role)
+              },
+              { divider: true },
+              {
+                label: t("Xóa", "Delete"),
+                danger: true,
+                action: async () => {
+                  if (!(await App.confirm(t("Xóa role này?", "Delete this role?")))) return;
+                  try {
+                    await request("/api/admin/core/permissions/roles/" + encodeURIComponent(role.key), {
+                      method: "DELETE"
+                    });
+                    App.toast(t("Đã xóa role.", "Role deleted."));
+                    await show("permissions");
+                  } catch (error) {
+                    App.toast(error.message, true);
+                  }
+                }
+              }
+            ],
+            { label: t("Thao tác", "Actions") }
+          )
+        );
+      } else actions.append("—");
+      tr.append(actions);
+      roleTable.body.append(tr);
+    }
+    rolesBody.append(roleTable.wrap);
+    rolesCard.append(rolesHead, rolesBody);
+    host.append(rolesCard);
+
+    if (has("permissions.write") && has("users.read")) {
+      const usersResult = await request("/api/admin/users?limit=100");
+      if (destroyed || current !== "permissions") return;
+      const card = node("div", "", "card border border-gray-200");
+      const cardHead = node("div", "", "card-header border-0 pt-5");
+      cardHead.append(node("h3", t("Gán role cho người dùng", "Assign roles to user"), "card-title fw-bold"));
+      const cardBody = node("div", "", "card-body pt-2");
+      const formAssign = document.createElement("form");
+      const grid = node("div", "", "row g-4 align-items-end");
+      const select = document.createElement("select");
+      select.className = "form-select";
+      select.required = true;
+      select.append(node("option", t("Chọn người dùng", "Choose user")));
+      select.firstElementChild.value = "";
+      for (const user of usersResult.items) {
+        const option = node("option", (user.name || user.username || user.email) + " · " + user.email);
+        option.value = user._id;
+        option.dataset.roles = JSON.stringify(user.permissions?.roles || []);
+        select.append(option);
+      }
+      grid.append(field(t("Người dùng", "User"), select, "col-lg-6"));
+      const rolesWrap = node("div", "", "col-lg-6");
+      rolesWrap.append(node("label", t("Role tùy chỉnh", "Custom roles"), "form-label fw-semibold"));
+      const roleSelect = document.createElement("select");
+      roleSelect.className = "form-select";
+      roleSelect.multiple = true;
+      roleSelect.size = Math.min(6, Math.max(3, state.roles.length || 3));
+      for (const role of state.roles) {
+        const option = node("option", role.name + " · " + role.key);
+        option.value = role.key;
+        roleSelect.append(option);
+      }
+      rolesWrap.append(
+        roleSelect,
+        node("div", t("Giữ Ctrl/⌘ để chọn nhiều role.", "Hold Ctrl/⌘ to select multiple roles."), "form-text")
+      );
+      grid.append(rolesWrap);
+      formAssign.append(grid);
+      const actions = node("div", "", "d-flex justify-content-end mt-4");
+      const save = node("button", t("Lưu phân quyền", "Save assignment"), "btn btn-sm btn-primary");
+      save.type = "submit";
+      actions.append(save);
+      formAssign.append(actions);
+      select.addEventListener("change", () => {
+        const selected = JSON.parse(select.selectedOptions[0]?.dataset.roles || "[]");
+        for (const option of roleSelect.options) option.selected = selected.includes(option.value);
+      });
+      formAssign.addEventListener("submit", async event => {
+        event.preventDefault();
+        save.disabled = true;
+        try {
+          await request("/api/admin/core/permissions/users/" + encodeURIComponent(select.value), {
+            method: "PATCH",
+            body: { roles: [...roleSelect.selectedOptions].map(option => option.value) }
+          });
+          App.toast(t("Đã cập nhật role người dùng.", "User roles updated."));
+          await show("permissions");
+        } catch (error) {
+          App.toast(error.message, true);
+        } finally {
+          save.disabled = false;
+        }
+      });
+      cardBody.append(formAssign);
+      card.append(cardHead, cardBody);
+      host.append(card);
+    }
+  }
+
+  async function renderJobs() {
+    const card = node("div", "", "card border border-gray-200 mb-6");
+    const cardHead = node("div", "", "card-header border-0 pt-5");
+    const title = node("div", "", "card-title");
+    title.append(node("h3", t("Hàng đợi nền", "Background queue"), "fw-bold mb-0"));
+    const tools = node("div", "", "card-toolbar gap-2");
+    const refresh = node("button", t("Làm mới", "Refresh"), "btn btn-sm btn-light-primary");
+    const testJob = node("button", t("Test queue", "Test queue"), "btn btn-sm btn-primary");
+    testJob.hidden = !has("jobs.write");
+    tools.append(refresh, testJob);
+    cardHead.append(title, tools);
+    const cardBody = node("div", "", "card-body pt-0");
+    const jobTable = tableShell([
+      t("Tác vụ", "Job"),
+      t("Trạng thái", "Status"),
+      t("Lần chạy", "Attempts"),
+      t("Lịch chạy", "Run at"),
+      t("Lỗi gần nhất", "Last error"),
+      t("Thao tác", "Actions")
+    ]);
+    cardBody.append(jobTable.wrap);
+    card.append(cardHead, cardBody);
+    host.append(card);
+
+    let jobPage = 1;
+    let jobTotal = 0;
+    let jobRows = 0;
+    let jobInfinite;
+
+    const statusColor = status =>
+      ({
+        completed: "success",
+        failed: "danger",
+        running: "primary",
+        retry: "warning",
+        queued: "info",
+        cancelled: "secondary"
+      })[status] || "secondary";
+
+    const addJob = job => {
+      const tr = node("tr");
+      const name = node("td");
+      name.append(node("div", job.name, "fw-bold"), node("small", String(job._id), "text-muted"));
+      tr.append(name);
+      const statusCell = node("td");
+      statusCell.append(badge(job.status, statusColor(job.status)));
+      tr.append(statusCell, node("td", job.attempts + " / " + job.maxAttempts), node("td", fmt(job.runAt)));
+      tr.append(node("td", job.lastError || "—", job.lastError ? "text-danger fs-7" : "text-muted"));
+      const actions = node("td");
+      const items = [];
+      if (has("jobs.write") && ["failed", "cancelled"].includes(job.status)) {
+        items.push({
+          label: t("Chạy lại", "Retry"),
+          action: async () => {
+            try {
+              await request("/api/admin/core/jobs/" + job._id + "/retry", { method: "POST" });
+              App.toast(t("Đã đưa job vào hàng đợi.", "Job queued."));
+              await loadJobs(true);
+            } catch (error) {
+              App.toast(error.message, true);
+            }
+          }
+        });
+      }
+      if (has("jobs.write") && ["queued", "retry"].includes(job.status)) {
+        items.push({
+          label: t("Hủy", "Cancel"),
+          danger: true,
+          action: async () => {
+            try {
+              await request("/api/admin/core/jobs/" + job._id + "/cancel", { method: "POST" });
+              App.toast(t("Đã hủy job.", "Job cancelled."));
+              await loadJobs(true);
+            } catch (error) {
+              App.toast(error.message, true);
+            }
+          }
+        });
+      }
+      actions.append(items.length ? App.actionMenu(items, { label: t("Thao tác", "Actions") }) : "—");
+      tr.append(actions);
+      jobTable.body.append(tr);
+      jobRows += 1;
+    };
+
+    const loadJobs = async reset => {
+      if (reset) {
+        jobPage = 1;
+        jobRows = 0;
+        jobTable.body.replaceChildren();
+      }
+      const result = await request("/api/admin/core/jobs?page=" + jobPage + "&limit=10");
+      if (destroyed || current !== "jobs") return;
+      jobTotal = result.total;
+      result.items.forEach(addJob);
+    };
+    await loadJobs(true);
+    jobInfinite = App.infiniteTable({
+      target: jobTable.body,
+      threshold: 0.7,
+      hasMore: () => jobRows < jobTotal,
+      loadMore: async () => {
+        jobPage += 1;
+        await loadJobs(false);
+      }
+    });
+
+    refresh.addEventListener("click", () => loadJobs(true).catch(error => App.toast(error.message, true)));
+    testJob.addEventListener("click", async () => {
+      try {
+        await request("/api/admin/core/jobs/test", {
+          method: "POST",
+          body: { message: "Queue test " + new Date().toISOString() }
+        });
+        App.toast(t("Đã tạo test job.", "Test job created."));
+        await loadJobs(true);
+      } catch (error) {
+        App.toast(error.message, true);
+      }
+    });
+
+    const eventCard = node("div", "", "card border border-gray-200");
+    const eventHead = node("div", "", "card-header border-0 pt-5");
+    eventHead.append(node("h3", t("Luồng sự kiện", "Event stream"), "card-title fw-bold"));
+    const eventBody = node("div", "", "card-body pt-0");
+    const eventTable = tableShell([
+      t("Sự kiện", "Event"),
+      t("Nguồn", "Source"),
+      t("Payload", "Payload"),
+      t("Thời gian", "Time")
+    ]);
+    eventBody.append(eventTable.wrap);
+    eventCard.append(eventHead, eventBody);
+    host.append(eventCard);
+
+    let eventPage = 1;
+    let eventRows = 0;
+    let eventTotal = 0;
+    const loadEvents = async reset => {
+      if (reset) {
+        eventPage = 1;
+        eventRows = 0;
+        eventTable.body.replaceChildren();
+      }
+      const result = await request("/api/admin/core/events?page=" + eventPage + "&limit=10");
+      if (destroyed || current !== "jobs") return;
+      eventTotal = result.total;
+      for (const item of result.items) {
+        const tr = node("tr");
+        tr.append(node("td", item.name, "fw-bold"), node("td", item.source || "core"));
+        const payload = node("td");
+        const pre = node("pre", JSON.stringify(item.payload || {}, null, 2), "mb-0 fs-8");
+        pre.style.whiteSpace = "pre-wrap";
+        pre.style.maxWidth = "420px";
+        payload.append(pre);
+        tr.append(payload, node("td", fmt(item.createdAt), "text-nowrap"));
+        eventTable.body.append(tr);
+        eventRows += 1;
+      }
+    };
+    await loadEvents(true);
+    const eventInfinite = App.infiniteTable({
+      target: eventTable.body,
+      threshold: 0.7,
+      hasMore: () => eventRows < eventTotal,
+      loadMore: async () => {
+        eventPage += 1;
+        await loadEvents(false);
+      }
+    });
+    activeCleanup = () => {
+      jobInfinite.destroy();
+      eventInfinite.destroy();
+    };
+  }
+
+  async function renderMigrations() {
+    const items = await request("/api/admin/core/migrations");
+    if (destroyed || current !== "migrations") return;
+    const pending = items.filter(item => item.status !== "applied").length;
+    const failed = items.filter(item => item.status === "failed").length;
+    const drift = items.filter(item => item.drift).length;
+    host.append(
+      summary([
+        [t("Tổng migration", "Total migrations"), items.length],
+        [t("Chờ áp dụng", "Pending"), pending, "warning"],
+        [t("Thất bại", "Failed"), failed, "danger"],
+        [t("Checksum lệch", "Checksum drift"), drift, drift ? "danger" : "success"]
+      ])
+    );
+
+    if (has("migrations.write")) {
+      const toolbar = node("div", "", "d-flex flex-wrap gap-2 justify-content-end mb-5");
+      const apply = node(
+        "button",
+        t("Áp dụng migration đang chờ", "Apply pending migrations"),
+        "btn btn-sm btn-primary"
+      );
+      const rollback = node(
+        "button",
+        t("Rollback migration cuối", "Rollback last migration"),
+        "btn btn-sm btn-light-danger"
+      );
+      toolbar.append(apply, rollback);
+      host.append(toolbar);
+      apply.addEventListener("click", async () => {
+        try {
+          await request("/api/admin/core/migrations/apply", { method: "POST", body: {} });
+          App.toast(t("Migration đã được áp dụng.", "Migrations applied."));
+          await show("migrations");
+        } catch (error) {
+          App.toast(error.message, true);
+        }
+      });
+      rollback.addEventListener("click", async () => {
+        if (
+          !(await App.confirm(t("Rollback migration đã áp dụng gần nhất?", "Rollback the latest applied migration?")))
+        )
+          return;
+        try {
+          await request("/api/admin/core/migrations/rollback-last", { method: "POST", body: {} });
+          App.toast(t("Đã rollback migration.", "Migration rolled back."));
+          await show("migrations");
+        } catch (error) {
+          App.toast(error.message, true);
+        }
+      });
+    }
+
+    const shell = tableShell([
+      "Migration",
+      t("Mô tả", "Description"),
+      t("Trạng thái", "Status"),
+      t("Thời gian chạy", "Execution"),
+      t("Checksum", "Checksum"),
+      t("Thao tác", "Actions")
+    ]);
+    for (const item of items) {
+      const tr = node("tr");
+      tr.append(node("td", item.id, "fw-bold font-monospace fs-7"), node("td", item.description || "—"));
+      const state = node("td");
+      state.append(
+        badge(
+          item.drift ? "drift" : item.status,
+          item.drift
+            ? "danger"
+            : item.status === "applied"
+              ? "success"
+              : item.status === "failed"
+                ? "danger"
+                : "warning"
+        )
+      );
+      if (item.error) state.append(node("div", item.error, "text-danger fs-8 mt-1"));
+      tr.append(
+        state,
+        node("td", item.executionMs ? item.executionMs + " ms" : "—"),
+        node("td", item.checksum.slice(0, 12) + "…", "font-monospace fs-8")
+      );
+      const actions = node("td");
+      if (has("migrations.write") && item.status !== "applied") {
+        const button = node("button", t("Áp dụng", "Apply"), "btn btn-sm btn-light-primary");
+        button.addEventListener("click", async () => {
+          try {
+            await request("/api/admin/core/migrations/apply", { method: "POST", body: { id: item.id } });
+            App.toast(t("Migration đã được áp dụng.", "Migration applied."));
+            await show("migrations");
+          } catch (error) {
+            App.toast(error.message, true);
+          }
+        });
+        actions.append(button);
+      } else actions.append("—");
+      tr.append(actions);
+      shell.body.append(tr);
+    }
+    host.append(shell.wrap);
+  }
+
+  async function renderFeatures() {
+    const items = await request("/api/admin/core/features");
+    if (destroyed || current !== "features") return;
+    host.append(
+      summary([
+        [t("Tổng flags", "Total flags"), items.length],
+        [t("Đang bật", "Enabled"), items.filter(item => item.enabled).length, "success"],
+        [t("Đang tắt", "Disabled"), items.filter(item => !item.enabled).length, "secondary"],
+        [
+          t("Rollout một phần", "Partial rollout"),
+          items.filter(item => item.enabled && item.rollout < 100).length,
+          "warning"
+        ]
+      ])
+    );
+
+    let editing = null;
+    let editFn = null;
+    if (has("features.write")) {
+      const card = node("div", "", "card border border-gray-200 mb-6");
+      const body = node("div", "", "card-body p-5");
+      const form = document.createElement("form");
+      const grid = node("div", "", "row g-4");
+      const key = input();
+      key.required = true;
+      key.placeholder = "new-profile-ui";
+      const name = input();
+      name.required = true;
+      const description = document.createElement("textarea");
+      description.className = "form-control";
+      description.rows = 2;
+      const rollout = input("number");
+      rollout.min = "0";
+      rollout.max = "100";
+      rollout.value = "100";
+      const enabled = input("checkbox");
+      enabled.className = "form-check-input";
+      const enabledWrap = node("label", "", "form-check form-switch form-check-custom form-check-solid mt-8");
+      enabledWrap.append(enabled, node("span", t("Bật feature", "Feature enabled"), "form-check-label fw-semibold"));
+      const roles = input();
+      roles.placeholder = "admin, moderator, beta-tester";
+      const users = document.createElement("textarea");
+      users.className = "form-control";
+      users.rows = 2;
+      users.placeholder = t(
+        "Mỗi User ID một dòng hoặc cách nhau bằng dấu phẩy",
+        "User IDs separated by newline or comma"
+      );
+      grid.append(
+        field("Key", key),
+        field(t("Tên", "Name"), name),
+        field(t("Mô tả", "Description"), description, "col-12"),
+        field(t("Rollout (%)", "Rollout (%)"), rollout, "col-md-4"),
+        field(t("Role được phép", "Allowed roles"), roles, "col-md-8"),
+        field(t("User được ưu tiên bật", "Explicit users"), users, "col-12"),
+        (() => {
+          const col = node("div", "", "col-12");
+          col.append(enabledWrap);
+          return col;
+        })()
+      );
+      form.append(grid);
+      const actions = node("div", "", "d-flex justify-content-end gap-2 mt-5");
+      const cancel = node("button", t("Hủy chỉnh sửa", "Cancel edit"), "btn btn-sm btn-light d-none");
+      cancel.type = "button";
+      const save = node("button", t("Lưu flag", "Save flag"), "btn btn-sm btn-primary");
+      save.type = "submit";
+      actions.append(cancel, save);
+      form.append(actions);
+      body.append(form);
+      card.append(body);
+      host.append(card);
+
+      const clear = () => {
+        editing = null;
+        key.disabled = false;
+        key.value = "";
+        name.value = "";
+        description.value = "";
+        rollout.value = "100";
+        roles.value = "";
+        users.value = "";
+        enabled.checked = false;
+        cancel.classList.add("d-none");
+        save.textContent = t("Lưu flag", "Save flag");
+      };
+      editFn = item => {
+        editing = item.key;
+        key.value = item.key;
+        key.disabled = true;
+        name.value = item.name || "";
+        description.value = item.description || "";
+        rollout.value = String(item.rollout ?? 100);
+        roles.value = (item.roles || []).join(", ");
+        users.value = (item.users || []).join("\n");
+        enabled.checked = item.enabled === true;
+        cancel.classList.remove("d-none");
+        save.textContent = t("Cập nhật flag", "Update flag");
+        form.scrollIntoView({ behavior: "smooth", block: "start" });
+      };
+      cancel.addEventListener("click", clear);
+      form.addEventListener("submit", async event => {
+        event.preventDefault();
+        save.disabled = true;
+        try {
+          const flagKey = editing || key.value.trim();
+          await request("/api/admin/core/features/" + encodeURIComponent(flagKey), {
+            method: "PUT",
+            body: {
+              name: name.value.trim(),
+              description: description.value.trim(),
+              enabled: enabled.checked,
+              rollout: Number(rollout.value),
+              roles: roles.value
+                .split(",")
+                .map(value => value.trim())
+                .filter(Boolean),
+              users: users.value
+                .split(/[\n,]+/)
+                .map(value => value.trim())
+                .filter(Boolean)
+            }
+          });
+          App.toast(t("Đã lưu feature flag.", "Feature flag saved."));
+          await show("features");
+        } catch (error) {
+          App.toast(error.message, true);
+        } finally {
+          save.disabled = false;
+        }
+      });
+    }
+
+    const shell = tableShell([
+      t("Feature", "Feature"),
+      t("Trạng thái", "Status"),
+      "Rollout",
+      t("Role", "Roles"),
+      t("Cập nhật", "Updated"),
+      t("Thao tác", "Actions")
+    ]);
+    for (const item of items) {
+      const tr = node("tr");
+      const identity = node("td");
+      identity.append(
+        node("div", item.name, "fw-bold"),
+        node("code", item.key, "fs-8"),
+        node("div", item.description || "", "text-muted fs-8 mt-1")
+      );
+      tr.append(identity);
+      const status = node("td");
+      status.append(
+        badge(item.enabled ? t("Bật", "Enabled") : t("Tắt", "Disabled"), item.enabled ? "success" : "secondary")
+      );
+      tr.append(
+        status,
+        node("td", item.rollout + "%"),
+        node("td", (item.roles || []).join(", ") || t("Tất cả", "All")),
+        node("td", fmt(item.updatedAt))
+      );
+      const actions = node("td");
+      if (has("features.write")) {
+        actions.append(
+          App.actionMenu(
+            [
+              { label: t("Sửa", "Edit"), action: () => editFn?.(item) },
+              { divider: true },
+              {
+                label: t("Xóa", "Delete"),
+                danger: true,
+                action: async () => {
+                  if (!(await App.confirm(t("Xóa feature flag này?", "Delete this feature flag?")))) return;
+                  try {
+                    await request("/api/admin/core/features/" + encodeURIComponent(item.key), { method: "DELETE" });
+                    App.toast(t("Đã xóa feature flag.", "Feature flag deleted."));
+                    await show("features");
+                  } catch (error) {
+                    App.toast(error.message, true);
+                  }
+                }
+              }
+            ],
+            { label: t("Thao tác", "Actions") }
+          )
+        );
+      } else actions.append("—");
+      tr.append(actions);
+      shell.body.append(tr);
+    }
+    host.append(shell.wrap);
+  }
+
+  async function renderIncidents() {
+    const toolbar = node("div", "", "d-flex flex-wrap align-items-end gap-3 mb-5");
+    const status = document.createElement("select");
+    status.className = "form-select form-select-sm w-auto";
+    for (const [value, label] of [
+      ["", t("Tất cả trạng thái", "All statuses")],
+      ["open", t("Đang mở", "Open")],
+      ["resolved", t("Đã xử lý", "Resolved")],
+      ["ignored", t("Bỏ qua", "Ignored")]
+    ]) {
+      const option = node("option", label);
+      option.value = value;
+      status.append(option);
+    }
+    const severity = document.createElement("select");
+    severity.className = "form-select form-select-sm w-auto";
+    for (const [value, label] of [
+      ["", t("Mọi mức độ", "All severities")],
+      ["critical", "Critical"],
+      ["error", "Error"],
+      ["warning", "Warning"]
+    ]) {
+      const option = node("option", label);
+      option.value = value;
+      severity.append(option);
+    }
+    const refresh = node("button", t("Làm mới", "Refresh"), "btn btn-sm btn-light-primary");
+    toolbar.append(status, severity, refresh);
+    host.append(toolbar);
+
+    const summaryHost = node("div");
+    host.append(summaryHost);
+
+    const shell = tableShell([
+      t("Sự cố", "Incident"),
+      t("Mức độ", "Severity"),
+      t("Trạng thái", "Status"),
+      t("Số lần", "Count"),
+      t("Lần cuối", "Last seen"),
+      t("Chi tiết", "Details"),
+      t("Thao tác", "Actions")
+    ]);
+    host.append(shell.wrap);
+
+    let page = 1;
+    let rows = 0;
+    let total = 0;
+
+    const color = value => ({ critical: "danger", error: "warning", warning: "info" })[value] || "secondary";
+
+    const add = item => {
+      const tr = node("tr");
+      const title = node("td");
+      title.append(
+        node("div", item.title, "fw-bold text-break"),
+        node("small", item.fingerprint.slice(0, 12) + "…", "text-muted font-monospace")
+      );
+      tr.append(title);
+      const severityCell = node("td");
+      severityCell.append(badge(item.severity, color(item.severity)));
+      const statusCell = node("td");
+      statusCell.append(
+        badge(item.status, item.status === "open" ? "danger" : item.status === "resolved" ? "success" : "secondary")
+      );
+      tr.append(
+        severityCell,
+        statusCell,
+        node("td", String(item.count)),
+        node("td", fmt(item.lastSeenAt), "text-nowrap")
+      );
+
+      const detailsCell = node("td");
+      const details = document.createElement("details");
+      const detailsSummary = node("summary", t("Xem mẫu lỗi", "View sample"), "text-primary cursor-pointer fs-7");
+      const pre = node("pre", JSON.stringify(item.sample || {}, null, 2), "bg-light rounded p-3 mt-2 mb-0 fs-8");
+      pre.style.whiteSpace = "pre-wrap";
+      pre.style.maxWidth = "520px";
+      pre.style.maxHeight = "260px";
+      pre.style.overflow = "auto";
+      details.append(detailsSummary, pre);
+      detailsCell.append(details);
+      tr.append(detailsCell);
+
+      const actions = node("td");
+      if (has("incidents.write")) {
+        const menu = [];
+        if (item.status !== "resolved")
+          menu.push({ label: t("Đánh dấu đã xử lý", "Resolve"), action: () => changeIncident(item._id, "resolved") });
+        if (item.status !== "ignored")
+          menu.push({ label: t("Bỏ qua", "Ignore"), action: () => changeIncident(item._id, "ignored") });
+        if (item.status !== "open")
+          menu.push({ label: t("Mở lại", "Reopen"), action: () => changeIncident(item._id, "open") });
+        actions.append(App.actionMenu(menu, { label: t("Thao tác", "Actions") }));
+      } else actions.append("—");
+      tr.append(actions);
+      shell.body.append(tr);
+      rows += 1;
+    };
+
+    async function load(reset) {
+      if (reset) {
+        page = 1;
+        rows = 0;
+        shell.body.replaceChildren();
+      }
+      const result = await request(
+        "/api/admin/core/incidents?page=" +
+          page +
+          "&limit=10&status=" +
+          encodeURIComponent(status.value) +
+          "&severity=" +
+          encodeURIComponent(severity.value)
+      );
+      if (destroyed || current !== "incidents") return;
+      total = result.total;
+      summaryHost.replaceChildren(
+        summary([
+          [t("Đang mở", "Open"), result.summary.open, result.summary.open ? "danger" : "success"],
+          ["Critical", result.summary.critical, result.summary.critical ? "danger" : "success"],
+          [t("Theo bộ lọc", "Filtered"), result.total, "primary"],
+          [t("Đã tải", "Loaded"), Math.min(rows + result.items.length, result.total), "info"]
+        ])
+      );
+      result.items.forEach(add);
+    }
+
+    async function changeIncident(id, next) {
+      try {
+        await request("/api/admin/core/incidents/" + id, { method: "PATCH", body: { status: next } });
+        App.toast(t("Đã cập nhật sự cố.", "Incident updated."));
+        await load(true);
+      } catch (error) {
+        App.toast(error.message, true);
+      }
+    }
+
+    await load(true);
+    const infinite = App.infiniteTable({
+      target: shell.body,
+      threshold: 0.7,
+      hasMore: () => rows < total,
+      loadMore: async () => {
+        page += 1;
+        await load(false);
+      }
+    });
+    const reload = () => load(true).catch(error => App.toast(error.message, true));
+    status.addEventListener("change", reload);
+    severity.addEventListener("change", reload);
+    refresh.addEventListener("click", reload);
+    activeCleanup = () => infinite.destroy();
+  }
+
+  async function show(id) {
+    if (destroyed) return;
+    cleanup();
+    setActive(id);
+    host.replaceChildren();
+    try {
+      if (id === "permissions") await renderPermissions();
+      else if (id === "jobs") await renderJobs();
+      else if (id === "migrations") await renderMigrations();
+      else if (id === "features") await renderFeatures();
+      else if (id === "incidents") await renderIncidents();
+    } catch (error) {
+      if (!destroyed) {
+        App.toast(error.message, true);
+        host.append(
+          node(
+            "div",
+            t("Không thể tải dữ liệu nền tảng lõi.", "Unable to load core platform data."),
+            "alert alert-light-danger"
+          )
+        );
+      }
+    }
+  }
+
+  if (!tabs.length) {
+    host.append(
+      node(
+        "div",
+        t("Bạn chưa được cấp quyền xem nền tảng lõi.", "You do not have access to the core platform."),
+        "alert alert-light-warning"
+      )
+    );
+  } else {
+    await show(tabs[0][0]);
+  }
+
+  return () => {
+    destroyed = true;
+    cleanup();
+  };
+};

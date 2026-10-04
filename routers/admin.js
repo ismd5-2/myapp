@@ -23,10 +23,11 @@ const cronHttp = require("../services/cronHttp");
 
 const router = express.Router();
 router.use(auth, admin);
-router.get("/permissions", (req, res) =>
+router.get("/permissions", async (req, res) =>
   res.apiSuccess({
-    grants: require("../services/adminPermissions").GRANTS,
-    allowed: req.user.role === "admin" ? ["*"] : req.user.permissions?.admin || []
+    grants: services.permissionEngine.grants(),
+    allowed: services.permissionEngine.effective(req.user).grants,
+    roles: await services.permissionEngine.listRoles()
   })
 );
 router.post(

@@ -1,0 +1,249 @@
+const PermissionRole = require("../models/PermissionRole");
+const User = require("../models/User");
+const AppError = require("./appError");
+
+const CORE_GRANTS = [
+  "users.read",
+  "users.write",
+  "settings.read",
+  "settings.write",
+  "layout.read",
+  "layout.write",
+  "layout.code",
+  "languages.read",
+  "languages.write",
+  "backups.read",
+  "backups.write",
+  "audit.read",
+  "email.read",
+  "email.write",
+  "system.read",
+  "system.write",
+  "updates.read",
+  "updates.write",
+  "cron.read",
+  "cron.write",
+  "analytics.read",
+  "notifications.write",
+  "addons.manage",
+  "permissions.read",
+  "permissions.write",
+  "jobs.read",
+  "jobs.write",
+  "migrations.read",
+  "migrations.write",
+  "features.read",
+  "features.write",
+  "incidents.read",
+  "incidents.write"
+];
+
+const grantSet = new Set(CORE_GRANTS);
+const roleCache = new Map();
+
+function validGrant(value) {
+  return typeof value === "string" && /^[a-z][a-z0-9_.-]{1,80}$/.test(value);
+}
+
+function grants() {
+  return [...grantSet].sort();
+}
+
+function registerGrants(values = []) {
+  for (const grant of values) {
+    if (!validGrant(grant)) throw new AppError(400, "errors.validation");
+    grantSet.add(grant);
+  }
+  return grants();
+}
+
+function roleKeys(user) {
+  const values = user?.permissions?.roles;
+  return Array.isArray(values) ? values.map(String) : [];
+}
+
+function directGrants(user) {
+  const values = user?.permissions?.admin;
+  return Array.isArray(values) ? values.filter(grant => grantSet.has(grant)) : [];
+}
+
+function inheritedGrants(user) {
+  const output = new Set();
+  for (const key of roleKeys(user)) {
+    for (const grant of roleCache.get(key)?.grants || []) if (grantSet.has(grant)) output.add(grant);
+  }
+  return [...output];
+}
+
+function effective(user) {
+  if (!user) return { roles: [], grants: [] };
+  if (user.role === "admin") return { roles: roleKeys(user), grants: ["*"] };
+  return {
+    roles: roleKeys(user),
+    grants: [...new Set([...directGrants(user), ...inheritedGrants(user)])].sort()
+  };
+}
+
+function can(user, grant) {
+  if (!user || !validGrant(grant)) return false;
+  if (user.role === "admin") return true;
+  if (!grantSet.has(grant)) return false;
+  const allowed = effective(user).grants;
+  return allowed.includes(grant) || (grant.endsWith(".read") && allowed.includes(grant.replace(/\.read$/, ".write")));
+}
+
+function any(user) {
+  if (!user) return false;
+  return user.role === "admin" || effective(user).grants.some(grant => grantSet.has(grant));
+}
+
+function normalize(value) {
+  if (!Array.isArray(value) || value.some(grant => !grantSet.has(grant))) throw new AppError(400, "errors.validation");
+  return [...new Set(value)].sort();
+}
+
+function normalizeRoles(value) {
+  if (!Array.isArray(value)) throw new AppError(400, "errors.validation");
+  const keys = [...new Set(value.map(item => String(item || "").trim()).filter(Boolean))];
+  if (keys.some(key => !roleCache.has(key))) throw new AppError(400, "errors.validation");
+  return keys.sort();
+}
+
+async function reload() {
+  roleCache.clear();
+  const roles = await PermissionRole.find({}).sort({ key: 1 }).lean();
+  for (const role of roles) roleCache.set(role.key, role);
+  return roles;
+}
+
+async function init() {
+  await reload();
+}
+
+async function listRoles() {
+  return PermissionRole.find({}).sort({ builtIn: -1, name: 1 }).lean();
+}
+
+async function createRole(input, actor = null) {
+  const key = String(input?.key || "")
+    .trim()
+    .toLowerCase();
+  const name = String(input?.name || "").trim();
+  if (!/^[a-z][a-z0-9_.-]{2,60}$/.test(key) || !name || name.length > 120) throw new AppError(400, "errors.validation");
+  const role = await PermissionRole.create({
+    key,
+    name,
+    description: String(input?.description || "")
+      .trim()
+      .slice(0, 500),
+    grants: normalize(input?.grants || []),
+    createdBy: actor || null
+  });
+  await reload();
+  require("./eventBus")
+    .emit("permission.role.created", { key }, { source: "permission" })
+    .catch(() => {});
+  return role.toObject();
+}
+
+async function updateRole(key, input) {
+  const current = await PermissionRole.findOne({ key });
+  if (!current) throw new AppError(404, "errors.not_found");
+  if (input?.name !== undefined) {
+    const name = String(input.name || "").trim();
+    if (!name || name.length > 120) throw new AppError(400, "errors.validation");
+    current.name = name;
+  }
+  if (input?.description !== undefined)
+    current.description = String(input.description || "")
+      .trim()
+      .slice(0, 500);
+  if (input?.grants !== undefined) current.grants = normalize(input.grants);
+  await current.save();
+  await reload();
+  require("./eventBus")
+    .emit("permission.role.updated", { key }, { source: "permission" })
+    .catch(() => {});
+  return current.toObject();
+}
+
+async function removeRole(key) {
+  const role = await PermissionRole.findOne({ key });
+  if (!role) throw new AppError(404, "errors.not_found");
+  if (role.builtIn) throw new AppError(409, "errors.validation");
+  await PermissionRole.deleteOne({ _id: role._id });
+  await User.updateMany({ "permissions.roles": key }, { $pull: { "permissions.roles": key } });
+  require("./user").clear();
+  await reload();
+  require("./eventBus")
+    .emit("permission.role.deleted", { key }, { source: "permission" })
+    .catch(() => {});
+}
+
+async function assignUser(userId, roles) {
+  const normalized = normalizeRoles(roles);
+  const user = await User.findByIdAndUpdate(
+    userId,
+    { $set: { "permissions.roles": normalized } },
+    { new: true, runValidators: true }
+  );
+  if (!user) throw new AppError(404, "errors.user_not_found");
+  require("./user").remove(user._id);
+  const safeUser = require("./user").createSafeUser(user);
+  require("./realtime").updateUserSnapshot?.(user._id, safeUser);
+  require("./eventBus")
+    .emit("permission.user_roles.updated", { userId: String(user._id), roles: normalized }, { source: "permission" })
+    .catch(() => {});
+  return { userId: String(user._id), roles: normalized, grants: effective(user).grants };
+}
+
+function forRequest(req) {
+  const url = String(req.originalUrl || req.path || "").split("?")[0];
+  if (url === "/admin" || url === "/api/admin" || url === "/api/admin/" || url === "/api/admin/permissions")
+    return null;
+  const read = ["GET", "HEAD"].includes(req.method) || /\/layout\/preview$/.test(url);
+  const modules = [
+    [/\/core\/permissions/, "permissions"],
+    [/\/core\/jobs|\/core\/events/, "jobs"],
+    [/\/core\/migrations/, "migrations"],
+    [/\/core\/features/, "features"],
+    [/\/core\/incidents/, "incidents"],
+    [/\/layout(?:\/|$)|\/site-assets/, "layout"],
+    [/\/site-code/, "layout"],
+    [/\/languages/, "languages"],
+    [/\/users/, "users"],
+    [/\/backups/, "backups"],
+    [/\/audit/, "audit"],
+    [/\/emails|\/outbox|\/smtp|\/email-templates/, "email"],
+    [/\/analytics/, "analytics"],
+    [/\/notifications/, "notifications"],
+    [/\/addons/, "addons"],
+    [/\/cron/, "cron"],
+    [/\/updates/, "updates"],
+    [/\/configs|\/site-settings/, "settings"]
+  ];
+  const resource = modules.find(([pattern]) => pattern.test(url))?.[1] || "system";
+  if (resource === "addons") return "addons.manage";
+  if (resource === "audit" || resource === "analytics") return resource + ".read";
+  if (resource === "notifications") return "notifications.write";
+  if (/\/site-code/.test(url) && !read) return "layout.code";
+  return resource + (read ? ".read" : ".write");
+}
+
+module.exports = {
+  init,
+  reload,
+  grants,
+  registerGrants,
+  listRoles,
+  createRole,
+  updateRole,
+  removeRole,
+  assignUser,
+  effective,
+  can,
+  any,
+  normalize,
+  normalizeRoles,
+  forRequest
+};

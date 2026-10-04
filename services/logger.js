@@ -61,6 +61,18 @@ function write(level, message, meta = {}) {
     recent.push(payload);
     if (recent.length > 200) recent.shift();
     if (mongoose.connection.readyState === 1) {
+      require("./incidents")
+        .capture({ ...payload, alert: meta.alert === true })
+        .catch(error => {
+          console.warn(
+            JSON.stringify({
+              time: new Date().toISOString(),
+              level: "warn",
+              message: "incident.capture_failed",
+              error: clean(error)
+            })
+          );
+        });
       SystemLog.create({
         time: payload.time,
         level,

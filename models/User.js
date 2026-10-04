@@ -81,6 +81,7 @@ const userSchema = new mongoose.Schema(
     },
     permissions: {
       admin: { type: [String], default: [] },
+      roles: { type: [String], default: [] },
       login: {
         type: Boolean,
         default: true

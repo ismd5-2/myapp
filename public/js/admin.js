@@ -3869,6 +3869,7 @@
       },
       system: {
         tabs: [
+          ["core", vi ? "Nền tảng lõi" : "Core platform"],
           ["tasks", vi ? "Trung tâm tác vụ" : "Task center"],
           ["updates", vi ? "Cập nhật" : "Updates"],
           ["health", vi ? "Sức khỏe hệ thống" : "System health"],
@@ -3939,8 +3940,17 @@
       notifications: "notifications.write",
       addons: "addons.manage"
     };
-    const canView = id => (id === "ssh" ? allowedGrants.includes("*") : hasGrant(viewGrant[id] || "system.read"));
+    const corePlatformGrants = ["permissions.read", "jobs.read", "migrations.read", "features.read", "incidents.read"];
+    const canView = id =>
+      id === "ssh"
+        ? allowedGrants.includes("*")
+        : id === "core"
+          ? corePlatformGrants.some(hasGrant)
+          : hasGrant(viewGrant[id] || "system.read");
     const views = {
+      core: async () => {
+        window.__adminOperationsCleanup = await window.renderCorePlatform(panel, vi);
+      },
       operations: async () => {
         window.__adminOperationsCleanup = await window.renderOperations(panel, vi);
       },

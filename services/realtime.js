@@ -446,6 +446,18 @@ function emitLocalAdmins(event, data) {
 function emitLocalUser(userId, event, data) {
   io?.to(userChannel(userId)).emit(event, data);
 }
+function updateUserSnapshot(userId, user) {
+  if (!io || !userId || !user) return;
+  for (const socket of io.sockets.sockets.values()) {
+    if (socket.data.userId !== String(userId)) continue;
+    socket.data.user = user;
+    socket.data.role = user.role || socket.data.role;
+    socket.emit("permissions:changed", {
+      grants: require("./permissionEngine").effective(user).grants,
+      roles: user.permissions?.roles || []
+    });
+  }
+}
 function emitLocalRoles(roles, event, data) {
   if (!io) return;
   for (const socket of io.sockets.sockets.values()) {
@@ -471,6 +483,7 @@ module.exports = {
   emitLocalAdmins,
   emitLocalPermission,
   emitLocalUser,
+  updateUserSnapshot,
   emitLocalRoles,
   invalidateUserSessions,
   invalidateSession,

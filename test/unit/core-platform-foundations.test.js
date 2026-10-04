@@ -1,0 +1,140 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+const root = path.resolve(__dirname, "../..");
+const read = file => fs.readFileSync(path.join(root, file), "utf8");
+
+test("permission engine keeps legacy grants and adds core platform grants", () => {
+  const permissions = require("../../services/permissionEngine");
+  const legacy = { role: "moderator", permissions: { admin: ["users.write"], roles: [] } };
+  assert.equal(permissions.can(legacy, "users.read"), true);
+  assert.equal(permissions.can(legacy, "users.write"), true);
+  assert.equal(permissions.can(legacy, "system.write"), false);
+  assert.equal(permissions.can({ role: "admin" }, "incidents.write"), true);
+  for (const grant of [
+    "permissions.read",
+    "permissions.write",
+    "jobs.read",
+    "jobs.write",
+    "migrations.read",
+    "migrations.write",
+    "features.read",
+    "features.write",
+    "incidents.read",
+    "incidents.write"
+  ])
+    assert.ok(permissions.grants().includes(grant), grant);
+});
+
+test("user model stores custom permission role keys without changing built-in role enum", () => {
+  const source = read("models/User.js");
+  assert.match(source, /role:\s*\{[\s\S]*enum:\s*\["admin", "moderator", "user"\]/);
+  assert.match(source, /permissions:\s*\{[\s\S]*roles:\s*\{ type: \[String\], default: \[\] \}/);
+});
+
+test("core event and persistent job queue expose retryable background foundations", () => {
+  const events = read("services/eventBus.js");
+  const jobs = read("services/jobQueue.js");
+  const model = read("models/CoreJob.js");
+  assert.match(events, /async function emit\(/);
+  assert.match(events, /CoreEvent\.create/);
+  assert.match(events, /\.enqueue\(jobName/);
+  assert.match(jobs, /findOneAndUpdate/);
+  assert.match(jobs, /status: terminal \? "failed" : "retry"/);
+  assert.match(jobs, /2 \*\* Math\.max/);
+  assert.match(jobs, /worker_restarted/);
+  assert.match(model, /"queued", "running", "retry", "completed", "failed", "cancelled"/);
+});
+
+test("migration manager discovers ordered checksummed migrations and startup applies them before services", () => {
+  const migrations = require("../../services/migrations");
+  const items = migrations.discover();
+  assert.ok(items.some(item => item.id === "20261005_001_core_platform_foundations"));
+  assert.ok(items.every(item => /^[a-f0-9]{64}$/.test(item.checksum)));
+  const server = read("server.js");
+  assert.ok(server.indexOf("services.migrations.init") < server.indexOf("services.config.load"));
+  assert.match(read("migrations/20261005_001_core_platform_foundations.js"), /permissions\.roles/);
+});
+
+test("feature flags use deterministic rollout and role/user targeting", () => {
+  const source = read("services/featureFlags.js");
+  assert.match(source, /createHash\("sha256"\)/);
+  assert.match(source, /flag\.rollout >= 100/);
+  assert.match(source, /flag\.users/);
+  assert.match(source, /flag\.roles/);
+  assert.match(source, /mongoose\.Types\.ObjectId\.isValid/);
+});
+
+test("incident center groups logger errors by stable fingerprint instead of duplicating alerts", () => {
+  const incidents = require("../../services/incidents");
+  const a = incidents.fingerprint({
+    message: "request.failed",
+    path: "/api/demo",
+    method: "GET",
+    statusCode: 500,
+    error: { name: "Error", message: "boom" }
+  });
+  const b = incidents.fingerprint({
+    message: "request.failed",
+    path: "/api/demo",
+    method: "GET",
+    statusCode: 500,
+    error: { name: "Error", message: "boom" }
+  });
+  const c = incidents.fingerprint({
+    message: "request.failed",
+    path: "/api/other",
+    method: "GET",
+    statusCode: 500,
+    error: { name: "Error", message: "boom" }
+  });
+  assert.equal(a, b);
+  assert.notEqual(a, c);
+  assert.match(read("services/logger.js"), /require\("\.\/incidents"\)[\s\S]*\.capture/);
+  assert.match(read("services/incidents.js"), /\$inc: \{ count: 1 \}/);
+});
+
+test("core administration API is centralized and audited", () => {
+  const index = read("routers/index.js");
+  const router = read("routers/coreAdmin.js");
+  assert.match(index, /app\.use\("\/api\/admin\/core", require\("\.\/coreAdmin"\)\)/);
+  for (const route of ["/permissions", "/jobs", "/events", "/migrations", "/features", "/incidents"])
+    assert.ok(router.includes(route), route);
+  assert.match(router, /services\.audit\.record/);
+});
+
+test("Metronic core platform UI exposes five managed tabs with infinite tables", () => {
+  const ui = read("public/js/core-platform.js");
+  new vm.Script(ui);
+  for (const id of ["permissions", "jobs", "migrations", "features", "incidents"])
+    assert.ok(ui.includes(`["${id}"`), id);
+  assert.match(ui, /App\.actionMenu/);
+  assert.match(ui, /App\.infiniteTable/);
+  assert.match(ui, /btn btn-sm btn-primary/);
+  const admin = read("public/js/admin.js");
+  assert.match(admin, /\["core", vi \? "Nền tảng lõi" : "Core platform"\]/);
+  assert.match(read("views/themes/default/users/content.ejs"), /\/js\/core-platform\.js/);
+});
+
+test("addon host receives core platform services from one shared service surface", () => {
+  const source = read("services/addons/native.js");
+  for (const service of ["permissions", "events", "jobs", "features", "incidents"])
+    assert.match(
+      source,
+      new RegExp(
+        service +
+          ': require\\("\\.\\.\\/' +
+          {
+            permissions: "permissionEngine",
+            events: "eventBus",
+            jobs: "jobQueue",
+            features: "featureFlags",
+            incidents: "incidents"
+          }[service] +
+          '"\\)'
+      )
+    );
+});

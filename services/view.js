@@ -63,6 +63,7 @@ function legacyData(req, data = {}, renderContent = "home/content") {
     lang: req?.lang || "vi",
     t,
     csrfToken: req?.csrfToken ? req.csrfToken() : "",
+    adminGrants: require("./permissionEngine").effective(user).grants,
     i18n: { language: req?.lang || "vi", t },
     systemData: {
       dynamicConfig: { ...siteConfig(), ...(data.pageDescription ? { site_description: data.pageDescription } : {}) },

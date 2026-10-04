@@ -16,11 +16,15 @@ async function bootstrap() {
   await mongoose.connect(MONGO_URI);
   logger.info("database.connected");
 
+  await services.migrations.init({ autoApply: true });
   await services.config.load();
+  await services.permissionEngine.init();
+  await services.featureFlags.init();
   services.systemAlerts.start();
   require("./services/emailOutbox").start();
   require("./services/operationalMonitor").start();
   await services.systemTasks.init();
+  await services.jobQueue.init();
   await services.cron.init();
   await services.addons.init();
 
@@ -50,6 +54,7 @@ async function shutdown(signal) {
     require("./services/operationalMonitor").stop();
     await require("./services/emailOutbox").stop();
     await services.cron.stop?.();
+    services.jobQueue.stop();
     await services.addons.stop();
     services.realtime.close?.();
     if (server?.listening) await new Promise(resolve => server.close(resolve));

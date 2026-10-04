@@ -1,0 +1,29 @@
+const mongoose = require("mongoose");
+
+const coreJobSchema = new mongoose.Schema(
+  {
+    name: { type: String, required: true, index: true, trim: true, maxlength: 120 },
+    payload: { type: mongoose.Schema.Types.Mixed, default: {} },
+    status: {
+      type: String,
+      enum: ["queued", "running", "retry", "completed", "failed", "cancelled"],
+      default: "queued",
+      index: true
+    },
+    priority: { type: Number, default: 0, index: true },
+    attempts: { type: Number, default: 0 },
+    maxAttempts: { type: Number, default: 3 },
+    runAt: { type: Date, default: Date.now, index: true },
+    lockedAt: { type: Date, default: null },
+    workerId: { type: String, default: "" },
+    lastError: { type: String, default: "", maxlength: 2000 },
+    result: { type: mongoose.Schema.Types.Mixed, default: null },
+    finishedAt: { type: Date, default: null },
+    createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null }
+  },
+  { timestamps: true, versionKey: false }
+);
+
+coreJobSchema.index({ status: 1, runAt: 1, priority: -1, createdAt: 1 });
+
+module.exports = mongoose.model("CoreJob", coreJobSchema);

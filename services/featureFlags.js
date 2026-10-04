@@ -1,0 +1,104 @@
+const crypto = require("crypto");
+const mongoose = require("mongoose");
+const FeatureFlag = require("../models/FeatureFlag");
+const AppError = require("./appError");
+
+const cache = new Map();
+
+function normalize(input = {}) {
+  const key = String(input.key || "")
+    .trim()
+    .toLowerCase();
+  const name = String(input.name || "").trim();
+  if (!/^[a-z][a-z0-9_.-]{2,80}$/.test(key) || !name || name.length > 140) throw new AppError(400, "errors.validation");
+  const rollout = Number(input.rollout ?? 100);
+  if (!Number.isFinite(rollout) || rollout < 0 || rollout > 100) throw new AppError(400, "errors.validation");
+  const roles = [
+    ...new Set((Array.isArray(input.roles) ? input.roles : []).map(value => String(value).trim()).filter(Boolean))
+  ];
+  const users = [
+    ...new Set((Array.isArray(input.users) ? input.users : []).map(value => String(value).trim()).filter(Boolean))
+  ];
+  if (
+    roles.some(role => !/^[a-z][a-z0-9_.-]{1,60}$/i.test(role)) ||
+    users.some(id => !mongoose.Types.ObjectId.isValid(id))
+  )
+    throw new AppError(400, "errors.validation");
+  return {
+    key,
+    name,
+    description: String(input.description || "")
+      .trim()
+      .slice(0, 500),
+    enabled: input.enabled === true,
+    rollout,
+    roles: roles.slice(0, 50),
+    users: users.slice(0, 500)
+  };
+}
+
+async function reload() {
+  cache.clear();
+  const items = await FeatureFlag.find({}).lean();
+  for (const item of items) cache.set(item.key, item);
+  return items;
+}
+
+async function init() {
+  await reload();
+}
+
+function bucket(key, identity) {
+  const hex = crypto
+    .createHash("sha256")
+    .update(key + ":" + identity)
+    .digest("hex")
+    .slice(0, 8);
+  return parseInt(hex, 16) % 100;
+}
+
+function enabled(key, context = {}) {
+  const flag = cache.get(String(key || "").toLowerCase());
+  if (!flag?.enabled) return false;
+  const userId = String(context.userId || context.user?._id || "");
+  if (userId && (flag.users || []).some(value => String(value) === userId)) return true;
+  if (flag.roles?.length) {
+    const roles = new Set([
+      context.role || context.user?.role,
+      ...(context.roles || context.user?.permissions?.roles || [])
+    ]);
+    if (!flag.roles.some(role => roles.has(role))) return false;
+  }
+  if (flag.rollout >= 100) return true;
+  if (flag.rollout <= 0 || !userId) return false;
+  return bucket(flag.key, userId) < flag.rollout;
+}
+
+async function list() {
+  return FeatureFlag.find({}).sort({ key: 1 }).lean();
+}
+
+async function save(input, actor = null) {
+  const value = normalize(input);
+  const item = await FeatureFlag.findOneAndUpdate(
+    { key: value.key },
+    { $set: { ...value, updatedBy: actor || null } },
+    { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
+  );
+  await reload();
+  require("./eventBus")
+    .emit("feature_flag.updated", { key: item.key, enabled: item.enabled }, { source: "features" })
+    .catch(() => {});
+  return item.toObject();
+}
+
+async function remove(key) {
+  const item = await FeatureFlag.findOneAndDelete({ key });
+  if (!item) throw new AppError(404, "errors.not_found");
+  cache.delete(key);
+  require("./eventBus")
+    .emit("feature_flag.deleted", { key }, { source: "features" })
+    .catch(() => {});
+}
+
+module.exports = { init, reload, enabled, list, save, remove };

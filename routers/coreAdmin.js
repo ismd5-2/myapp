@@ -1,0 +1,191 @@
+const express = require("express");
+const auth = require("../middleware/auth");
+const admin = require("../middleware/admin");
+const services = require("../services");
+const validation = require("../services/validation");
+const AppError = require("../services/appError");
+
+const router = express.Router();
+router.use(auth, admin);
+
+router.get("/permissions", async (req, res) => {
+  return res.apiSuccess({
+    grants: services.permissionEngine.grants(),
+    roles: await services.permissionEngine.listRoles(),
+    effective: services.permissionEngine.effective(req.user)
+  });
+});
+
+router.post("/permissions/roles", async (req, res) => {
+  const role = await services.permissionEngine.createRole(req.body || {}, req.user._id);
+  await services.audit.record(req, {
+    action: "permission.role_create",
+    resource: "permission",
+    target: role.key,
+    metadata: { grants: role.grants?.length || 0 }
+  });
+  return res.apiSuccess(role, 201);
+});
+
+router.patch("/permissions/roles/:key", async (req, res) => {
+  const role = await services.permissionEngine.updateRole(req.params.key, req.body || {});
+  await services.audit.record(req, {
+    action: "permission.role_update",
+    resource: "permission",
+    target: role.key,
+    metadata: { grants: role.grants?.length || 0 }
+  });
+  return res.apiSuccess(role);
+});
+
+router.delete("/permissions/roles/:key", async (req, res) => {
+  await services.permissionEngine.removeRole(req.params.key);
+  await services.audit.record(req, {
+    action: "permission.role_delete",
+    resource: "permission",
+    target: req.params.key
+  });
+  return res.apiSuccess(null);
+});
+
+router.patch("/permissions/users/:id", async (req, res) => {
+  validation.objectId(req.params.id);
+  if (!Array.isArray(req.body?.roles)) throw new AppError(400, "errors.validation");
+  const result = await services.permissionEngine.assignUser(req.params.id, req.body.roles);
+  await services.audit.record(req, {
+    action: "permission.user_roles",
+    resource: "user",
+    target: req.params.id,
+    metadata: { roles: result.roles.join(",") }
+  });
+  return res.apiSuccess(result);
+});
+
+router.get("/jobs", async (req, res) => {
+  const result = await services.jobQueue.list({
+    page: req.query.page,
+    limit: req.query.limit,
+    status: String(req.query.status || ""),
+    name: String(req.query.name || "")
+  });
+  return res.apiSuccess({ ...result, handlers: services.jobQueue.registered() });
+});
+
+router.post("/jobs/test", async (req, res) => {
+  const message = validation.text(req.body?.message, { max: 500 }) || "Background queue test";
+  const job = await services.jobQueue.enqueue("core.echo", { message }, { createdBy: req.user._id, maxAttempts: 3 });
+  await services.audit.record(req, {
+    action: "job.test_enqueue",
+    resource: "job",
+    target: job._id
+  });
+  return res.apiSuccess(job, 202);
+});
+
+router.post("/jobs/:id/retry", async (req, res) => {
+  validation.objectId(req.params.id);
+  const job = await services.jobQueue.retry(req.params.id);
+  await services.audit.record(req, {
+    action: "job.retry",
+    resource: "job",
+    target: req.params.id
+  });
+  return res.apiSuccess(job);
+});
+
+router.post("/jobs/:id/cancel", async (req, res) => {
+  validation.objectId(req.params.id);
+  const job = await services.jobQueue.cancel(req.params.id);
+  await services.audit.record(req, {
+    action: "job.cancel",
+    resource: "job",
+    target: req.params.id
+  });
+  return res.apiSuccess(job);
+});
+
+router.get("/events", async (req, res) => {
+  return res.apiSuccess(
+    await services.eventBus.list({
+      page: req.query.page,
+      limit: req.query.limit,
+      name: String(req.query.name || "")
+    })
+  );
+});
+
+router.get("/migrations", async (req, res) => {
+  return res.apiSuccess(await services.migrations.list());
+});
+
+router.post("/migrations/apply", async (req, res) => {
+  const items = req.body?.id
+    ? [await services.migrations.applyOne(String(req.body.id))]
+    : await services.migrations.applyPending();
+  await services.audit.record(req, {
+    action: "migration.apply",
+    resource: "migration",
+    metadata: { count: items.length, id: req.body?.id || "pending" }
+  });
+  return res.apiSuccess(items);
+});
+
+router.post("/migrations/rollback-last", async (req, res) => {
+  const result = await services.migrations.rollbackLast();
+  await services.audit.record(req, {
+    action: "migration.rollback",
+    resource: "migration",
+    target: result.id
+  });
+  return res.apiSuccess(result);
+});
+
+router.get("/features", async (req, res) => {
+  return res.apiSuccess(await services.featureFlags.list());
+});
+
+router.put("/features/:key", async (req, res) => {
+  const item = await services.featureFlags.save({ ...(req.body || {}), key: req.params.key }, req.user._id);
+  await services.audit.record(req, {
+    action: "feature_flag.save",
+    resource: "feature",
+    target: item.key,
+    metadata: { enabled: item.enabled, rollout: item.rollout }
+  });
+  return res.apiSuccess(item);
+});
+
+router.delete("/features/:key", async (req, res) => {
+  await services.featureFlags.remove(req.params.key);
+  await services.audit.record(req, {
+    action: "feature_flag.delete",
+    resource: "feature",
+    target: req.params.key
+  });
+  return res.apiSuccess(null);
+});
+
+router.get("/incidents", async (req, res) => {
+  return res.apiSuccess(
+    await services.incidents.list({
+      page: req.query.page,
+      limit: req.query.limit,
+      status: String(req.query.status || ""),
+      severity: String(req.query.severity || "")
+    })
+  );
+});
+
+router.patch("/incidents/:id", async (req, res) => {
+  validation.objectId(req.params.id);
+  const item = await services.incidents.setStatus(req.params.id, String(req.body?.status || ""), req.user._id);
+  await services.audit.record(req, {
+    action: "incident.status",
+    resource: "incident",
+    target: req.params.id,
+    metadata: { status: item.status }
+  });
+  return res.apiSuccess(item);
+});
+
+module.exports = router;
