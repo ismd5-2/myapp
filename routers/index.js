@@ -10,6 +10,7 @@ const systemRoutes = require("./system");
 const fragmentRoutes = require("./fragments");
 const notificationRoutes = require("./notifications");
 const integrationRoutes = require("./integrations");
+const searchRoutes = require("./search");
 
 module.exports = app => {
   // ================================
@@ -39,6 +40,7 @@ module.exports = app => {
 
   app.use("/api/notifications", notificationRoutes);
   app.use("/api/integrations", integrationRoutes);
+  app.use("/api/search", searchRoutes);
 
   // ================================
   // WEBSITE PAGES

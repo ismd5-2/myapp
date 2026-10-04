@@ -386,6 +386,21 @@
     "push_permission_hint": "Kênh push chỉ gửi khi trình duyệt trên thiết bị đã được cấp quyền trong Trung tâm thông báo.",
     "email_recipient": "Email nhận thông báo"
   },
+  "search": {
+    "open": "Tìm kiếm nhanh",
+    "placeholder": "Tìm trang, cài đặt, tiện ích...",
+    "hint": "Nhập từ khóa để tìm nhanh trong hệ thống.",
+    "empty": "Không tìm thấy kết quả phù hợp.",
+    "error": "Không thể tải kết quả tìm kiếm.",
+    "clear": "Xóa từ khóa",
+    "shortcut": "Ctrl/⌘ K",
+    "group_navigation": "Điều hướng",
+    "group_account": "Tài khoản",
+    "group_utility": "Tiện ích",
+    "group_admin": "Quản trị",
+    "group_addon": "Tiện ích đã cài",
+    "admin_updates": "Cập nhật hệ thống"
+  },
   "telegram": {
     "start": "Xin chào! Đây là bot của {{appName}}. Dùng /help để xem lệnh.",
     "help": "Các lệnh: /start, /help, /website, /play",

@@ -190,7 +190,8 @@
     "/socket.io/socket.io.js",
     "/js/scripts.js",
     "/js/pwa.js",
-    "/js/notifications.js"
+    "/js/notifications.js",
+    "/js/global-search.js"
   ];
 
   function isGlobalScript(script) {
