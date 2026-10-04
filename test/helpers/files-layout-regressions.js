@@ -66,6 +66,9 @@ module.exports = async ({ base, authorized, actor }) => {
       (await call("/api/admin/users/" + ordinary.user._id, moderator.headers, "PATCH", { role: "admin" })).status,
       403
     );
+    assert.equal((await call("/api/auth/me", ordinary.headers)).status, 401, "role edits revoke the original session");
+    const renewed = await auth.createSession(ordinary.user, { get: () => "", ip: "127.0.0.1" });
+    ordinary.headers.authorization = "Bearer " + renewed.token;
     const sample = await require("../../services/addons/example")("file-manager");
     const archive = sample.toString("base64");
     const inspected = await manager.inspect(archive);

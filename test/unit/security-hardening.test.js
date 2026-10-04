@@ -83,7 +83,7 @@ test("sensitive config keys are masked and can never be published", () => {
 test("api keys follow the account status and support the full lifecycle", () => {
   const source = read("services/auth.js");
   // authenticateApiKey phải từ chối tài khoản bị khoá / cấm đăng nhập.
-  assert.match(source, /user\.status === "banned"[\s\S]{0,120}permissions\?\.login === false/);
+  assert.match(source, /async function authenticateApiKey[\s\S]*accountControl\.assertAccess\(user\)/);
   assert.match(source, /async function listApiKeys/);
   assert.match(source, /async function revokeApiKey/);
   // Lọc theo user chính là lớp chống IDOR khi thu hồi key.

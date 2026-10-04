@@ -1,0 +1,66 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { EventEmitter } = require("node:events");
+const ssh2 = require("ssh2");
+const OriginalClient = ssh2.Client;
+const clients = [];
+class FakeClient extends EventEmitter {
+  constructor() {
+    super();
+    clients.push(this);
+    this.ended = false;
+  }
+  connect() {}
+  shell(_options, callback) {
+    this.shellCallback = callback;
+  }
+  end() {
+    if (!this.ended) {
+      this.ended = true;
+      this.emit("close");
+    }
+  }
+}
+ssh2.Client = FakeClient;
+const ssh = require("../../services/sshTerminal");
+ssh2.Client = OriginalClient;
+const options = { host: "example.invalid", username: "test", password: "test-only" };
+const socket = id => ({ id, connected: true, data: { role: "admin", userId: "test" }, emit: () => {} });
+
+test("revoking a socket closes an SSH handshake and rejects delayed shell creation", async () => {
+  const first = socket("pending");
+  const pending = ssh.connect(first, options);
+  first.data.sessionInvalid = true;
+  ssh.close(first, { emit: false });
+  await assert.rejects(pending, error => error.publicCode === "forbidden");
+  assert.equal(clients[0].ended, true);
+  const second = socket("shell");
+  const opening = ssh.connect(second, options);
+  const client = clients.at(-1);
+  client.emit("ready");
+  second.data.sessionInvalid = true;
+  ssh.close(second, { emit: false });
+  const stream = new EventEmitter();
+  let ended = false;
+  stream.end = () => {
+    ended = true;
+  };
+  client.shellCallback(null, stream);
+  await assert.rejects(opening, error => error.publicCode === "forbidden");
+  assert.equal(ended, true);
+});
+
+test("late close from the old SSH client cannot close its replacement", async () => {
+  const shared = socket("replacement");
+  const previous = ssh.connect(shared, options);
+  const old = clients.at(-1);
+  const next = ssh.connect(shared, options);
+  const fresh = clients.at(-1);
+  await assert.rejects(previous);
+  old.emit("close");
+  assert.equal(fresh.ended, false);
+  shared.data.sessionInvalid = true;
+  ssh.close(shared, { emit: false });
+  await assert.rejects(next, error => error.publicCode === "forbidden");
+  assert.equal(fresh.ended, true);
+});

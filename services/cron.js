@@ -1,6 +1,7 @@
 /**
  * Bộ lập lịch: nạp cron job từ DB, chạy đúng giờ, ghi lại kết quả từng lần chạy.
  */
+const crypto = require("crypto");
 const CronJob = require("../models/CronJob");
 const CronRun = require("../models/CronRun");
 const backup = require("./backup");
@@ -12,108 +13,228 @@ const logger = require("./logger");
 const systemTasks = require("./systemTasks");
 let timer = null;
 let ticking = false;
+let stopping = false;
+const OWNER = crypto.randomUUID();
+const LEASE_MS = 120_000;
+const HEARTBEAT_MS = 20_000;
+const running = new Set();
+
+function expiredLease(now = new Date()) {
+  return {
+    lastStatus: "running",
+    $or: [
+      { leaseExpiresAt: { $lte: now } },
+      { leaseExpiresAt: null, $or: [{ updatedAt: { $lte: new Date(now.getTime() - LEASE_MS) } }, { updatedAt: null }] }
+    ]
+  };
+}
+
+async function recoverExpired() {
+  const now = new Date();
+  const jobs = await CronJob.find(expiredLease(now)).limit(100).lean();
+  for (const job of jobs) {
+    const recovered = await CronJob.findOneAndUpdate(
+      { _id: job._id, ...expiredLease(now) },
+      {
+        $set: {
+          lastStatus: "failed",
+          lastMessage: "Interrupted run: lease expired",
+          lastRunAt: now,
+          nextRunAt: now,
+          runId: null,
+          runOwner: "",
+          leaseExpiresAt: null,
+          runStartedAt: null
+        }
+      }
+    );
+    if (!recovered) continue;
+    await CronRun.create({
+      job: job._id,
+      jobName: job.name,
+      task: job.task,
+      status: "failed",
+      message: "Interrupted run: lease expired",
+      startedAt: job.runStartedAt || job.updatedAt || now,
+      finishedAt: now,
+      durationMs: Math.max(0, now - (job.runStartedAt || job.updatedAt || now))
+    });
+    logger.warn("cron.run_recovered", { jobId: String(job._id) });
+  }
+}
+
+function execute(job, { scheduled = false } = {}) {
+  if (stopping) return Promise.resolve(null);
+  const execution = runJob(job, scheduled);
+  running.add(execution);
+  execution.then(
+    () => running.delete(execution),
+    () => running.delete(execution)
+  );
+  return execution;
+}
 
 function validTime(value) {
   return /^([01]\d|2[0-3]):[0-5]\d$/.test(String(value || ""));
 }
-async function execute(job) {
+async function runJob(job, scheduled) {
+  const now = new Date();
+  const runId = crypto.randomUUID();
   const locked = await CronJob.findOneAndUpdate(
-    { _id: job._id, lastStatus: { $ne: "running" } },
-    { $set: { lastStatus: "running", lastMessage: "" } },
+    {
+      _id: job._id,
+      ...(scheduled ? { enabled: true, nextRunAt: { $lte: now } } : {}),
+      $or: [{ lastStatus: { $ne: "running" } }, expiredLease(now)]
+    },
+    {
+      $set: {
+        lastStatus: "running",
+        lastMessage: "",
+        runId,
+        runOwner: OWNER,
+        runStartedAt: now,
+        leaseExpiresAt: new Date(now.getTime() + LEASE_MS)
+      }
+    },
     { new: true }
   );
   if (!locked) return null;
-  systemTasks.notify().catch(() => {});
-  const started = Date.now();
-  const startedAt = new Date(started);
-  let response = "";
+  let leaseLost = false;
+  let renewing = false;
+  const heartbeat = setInterval(async () => {
+    if (renewing || leaseLost) return;
+    renewing = true;
+    try {
+      const now = new Date();
+      const result = await CronJob.updateOne(
+        { _id: locked._id, runId, runOwner: OWNER, lastStatus: "running", leaseExpiresAt: { $gt: now } },
+        { $set: { leaseExpiresAt: new Date(now.getTime() + LEASE_MS) } }
+      );
+      if (result.modifiedCount !== 1) leaseLost = true;
+    } catch (error) {
+      logger.warn("cron.heartbeat_failed", { jobId: String(locked._id), error });
+    } finally {
+      renewing = false;
+    }
+  }, HEARTBEAT_MS);
+  heartbeat.unref();
   try {
-    if (locked.task === "backup") {
-      await backup.create();
-      locked.lastHttpStatus = null;
-    } else if (locked.task === "http") {
-      const result = await http.runHttp(locked.request);
-      locked.lastHttpStatus = result.statusCode;
-      response = result.response || "";
-    } else if (locked.task === "tmproxy") {
-      await tmproxy.getNewProxy("random");
-      locked.lastHttpStatus = null;
-    } else if (locked.task === "backup_cleanup") {
-      const result = await cleanup.backups(locked.cleanup?.retentionDays || 30);
-      locked.lastHttpStatus = null;
-      response = JSON.stringify(result);
-    } else if (locked.task === "audit_cleanup") {
-      const result = await cleanup.audit(locked.cleanup?.retentionDays || 90);
-      locked.lastHttpStatus = null;
-      response = JSON.stringify(result);
-    } else if (locked.task === "analytics_cleanup") {
-      const result = await cleanup.analytics(locked.cleanup?.retentionDays || 90);
-      locked.lastHttpStatus = null;
-      response = JSON.stringify(result);
-    } else if (locked.task === "email_cleanup") {
-      const result = await cleanup.emails(locked.cleanup?.retentionDays || 90);
-      locked.lastHttpStatus = null;
-      response = JSON.stringify(result);
-    } else if (locked.task === "system_log_cleanup") {
-      const result = await cleanup.systemLogs(locked.cleanup?.retentionDays || 90);
-      locked.lastHttpStatus = null;
-      response = JSON.stringify(result);
-    } else throw new Error("Unsupported cron task");
-    locked.lastStatus = "success";
-    locked.lastMessage =
-      locked.task === "http"
-        ? "HTTP " + locked.lastHttpStatus
-        : locked.task === "tmproxy"
-          ? "TMProxy refreshed"
-          : locked.task === "backup_cleanup"
-            ? "Old backups cleaned"
-            : locked.task === "audit_cleanup"
-              ? "Old audit logs cleaned"
-              : locked.task === "analytics_cleanup"
-                ? "Old analytics logs cleaned"
-                : locked.task === "email_cleanup"
-                  ? "Old email history cleaned"
-                  : locked.task === "system_log_cleanup"
-                    ? "Old system logs cleaned"
-                    : "Completed";
-  } catch (error) {
-    locked.lastStatus = "failed";
-    locked.lastHttpStatus = error.statusCode || null;
-    locked.lastMessage = String(error.message || "Failed").slice(0, 500);
-    response = String(error.responseBody || "").slice(0, 1048576);
-    logger.error("cron.job_failed", { jobId: String(locked._id), task: locked.task, error: locked.lastMessage });
+    systemTasks.notify().catch(() => {});
+    const started = Date.now();
+    const startedAt = new Date(started);
+    let response = "";
+    try {
+      if (locked.task === "backup") {
+        await backup.create();
+        locked.lastHttpStatus = null;
+      } else if (locked.task === "http") {
+        const result = await http.runHttp(locked.request);
+        locked.lastHttpStatus = result.statusCode;
+        response = result.response || "";
+      } else if (locked.task === "tmproxy") {
+        await tmproxy.getNewProxy("random");
+        locked.lastHttpStatus = null;
+      } else if (locked.task === "backup_cleanup") {
+        const result = await cleanup.backups(locked.cleanup?.retentionDays || 30);
+        locked.lastHttpStatus = null;
+        response = JSON.stringify(result);
+      } else if (locked.task === "audit_cleanup") {
+        const result = await cleanup.audit(locked.cleanup?.retentionDays || 90);
+        locked.lastHttpStatus = null;
+        response = JSON.stringify(result);
+      } else if (locked.task === "analytics_cleanup") {
+        const result = await cleanup.analytics(locked.cleanup?.retentionDays || 90);
+        locked.lastHttpStatus = null;
+        response = JSON.stringify(result);
+      } else if (locked.task === "email_cleanup") {
+        const result = await cleanup.emails(locked.cleanup?.retentionDays || 90);
+        locked.lastHttpStatus = null;
+        response = JSON.stringify(result);
+      } else if (locked.task === "system_log_cleanup") {
+        const result = await cleanup.systemLogs(locked.cleanup?.retentionDays || 90);
+        locked.lastHttpStatus = null;
+        response = JSON.stringify(result);
+      } else throw new Error("Unsupported cron task");
+      locked.lastStatus = "success";
+      locked.lastMessage =
+        locked.task === "http"
+          ? "HTTP " + locked.lastHttpStatus
+          : locked.task === "tmproxy"
+            ? "TMProxy refreshed"
+            : locked.task === "backup_cleanup"
+              ? "Old backups cleaned"
+              : locked.task === "audit_cleanup"
+                ? "Old audit logs cleaned"
+                : locked.task === "analytics_cleanup"
+                  ? "Old analytics logs cleaned"
+                  : locked.task === "email_cleanup"
+                    ? "Old email history cleaned"
+                    : locked.task === "system_log_cleanup"
+                      ? "Old system logs cleaned"
+                      : "Completed";
+    } catch (error) {
+      locked.lastStatus = "failed";
+      locked.lastHttpStatus = error.statusCode || null;
+      locked.lastMessage = String(error.message || "Failed").slice(0, 500);
+      response = String(error.responseBody || "").slice(0, 1048576);
+      logger.error("cron.job_failed", { jobId: String(locked._id), task: locked.task, error: locked.lastMessage });
+    }
+    locked.lastDurationMs = Date.now() - started;
+    locked.lastRunAt = new Date();
+    locked.nextRunAt = schedule.nextRun(locked, locked.lastRunAt);
+    if (!locked.nextRunAt) locked.enabled = false;
+    if (leaseLost) return null;
+    const completed = await CronJob.findOneAndUpdate(
+      { _id: locked._id, runId, runOwner: OWNER, lastStatus: "running", leaseExpiresAt: { $gt: new Date() } },
+      {
+        $set: {
+          lastStatus: locked.lastStatus,
+          lastMessage: locked.lastMessage,
+          lastHttpStatus: locked.lastHttpStatus,
+          lastDurationMs: locked.lastDurationMs,
+          lastRunAt: locked.lastRunAt,
+          nextRunAt: locked.nextRunAt,
+          ...(locked.nextRunAt ? {} : { enabled: false }),
+          runId: null,
+          runOwner: "",
+          leaseExpiresAt: null,
+          runStartedAt: null
+        }
+      },
+      { new: true }
+    );
+    if (!completed) return null;
+    systemTasks.notify().catch(() => {});
+    try {
+      await CronRun.create({
+        job: locked._id,
+        jobName: locked.name,
+        task: locked.task,
+        status: locked.lastStatus,
+        message: locked.lastMessage,
+        httpStatus: locked.lastHttpStatus,
+        durationMs: locked.lastDurationMs,
+        response: response.slice(0, 1048576),
+        startedAt,
+        finishedAt: locked.lastRunAt
+      });
+      const stale = await CronRun.find({ job: locked._id }).sort({ createdAt: -1 }).skip(100).select("_id").lean();
+      if (stale.length) await CronRun.deleteMany({ _id: { $in: stale.map(item => item._id) } });
+    } catch (historyError) {
+      logger.error("cron.history_failed", { jobId: String(locked._id), error: historyError.message });
+    }
+    return completed;
+  } finally {
+    clearInterval(heartbeat);
   }
-  locked.lastDurationMs = Date.now() - started;
-  locked.lastRunAt = new Date();
-  locked.nextRunAt = schedule.nextRun(locked, locked.lastRunAt);
-  if (!locked.nextRunAt) locked.enabled = false;
-  await locked.save();
-  systemTasks.notify().catch(() => {});
-  try {
-    await CronRun.create({
-      job: locked._id,
-      jobName: locked.name,
-      task: locked.task,
-      status: locked.lastStatus,
-      message: locked.lastMessage,
-      httpStatus: locked.lastHttpStatus,
-      durationMs: locked.lastDurationMs,
-      response: response.slice(0, 1048576),
-      startedAt,
-      finishedAt: locked.lastRunAt
-    });
-    const stale = await CronRun.find({ job: locked._id }).sort({ createdAt: -1 }).skip(100).select("_id").lean();
-    if (stale.length) await CronRun.deleteMany({ _id: { $in: stale.map(item => item._id) } });
-  } catch (historyError) {
-    logger.error("cron.history_failed", { jobId: String(locked._id), error: historyError.message });
-  }
-  return locked;
 }
 
 async function tick() {
-  if (ticking) return;
+  if (ticking || stopping) return;
   ticking = true;
   try {
+    await recoverExpired();
+    if (stopping) return;
     const now = new Date();
     const jobs = await CronJob.find({
       enabled: true,
@@ -122,6 +243,7 @@ async function tick() {
     });
 
     for (const job of jobs) {
+      if (stopping) break;
       if (!job.nextRunAt) {
         job.nextRunAt = schedule.nextRun(job, now);
         if (!job.nextRunAt) job.enabled = false;
@@ -131,7 +253,7 @@ async function tick() {
 
       // Do not let one slow HTTP job block every other scheduled job.
       // execute() still acquires an atomic DB lock, so the same job cannot overlap itself.
-      execute(job).catch(error =>
+      execute(job, { scheduled: true }).catch(error =>
         logger.error("cron.execute_failed", { jobId: String(job._id), task: job.task, error })
       );
     }
@@ -141,6 +263,7 @@ async function tick() {
 }
 
 async function init() {
+  stopping = false;
   await CronJob.findOneAndUpdate(
     { name: "Daily backup" },
     {
@@ -226,8 +349,20 @@ async function init() {
   }
   await tick();
 }
-function stop() {
+async function stop({ timeoutMs = 5000 } = {}) {
+  stopping = true;
   if (timer) clearInterval(timer);
   timer = null;
+  let deadline;
+  try {
+    await Promise.race([
+      Promise.allSettled([...running]),
+      new Promise(resolve => {
+        deadline = setTimeout(resolve, Math.max(0, timeoutMs));
+      })
+    ]);
+  } finally {
+    clearTimeout(deadline);
+  }
 }
-module.exports = { init, stop, tick, execute, nextRun: schedule.nextRun, validTime };
+module.exports = { init, stop, tick, execute, recoverExpired, nextRun: schedule.nextRun, validTime };

@@ -694,6 +694,29 @@ document.addEventListener("click", async event => {
 
 // Legacy Metronic form IDs -> current backend APIs.
 document.addEventListener("click", async event => {
+  const button = event.target.closest("[data-resend-verification]");
+  if (!button || button.disabled) return;
+  button.disabled = true;
+  let sent = false;
+  try {
+    const initial = document.querySelector('#kt_sign_in_form [name="username"]')?.value || "";
+    const identifier = await App.prompt(button.dataset.prompt, initial);
+    if (!identifier?.trim()) return;
+    const result = await App.request("/api/auth/email/verification/send", { method: "POST", body: { identifier } });
+    App.toast(result.message);
+    sent = true;
+  } catch (error) {
+    App.toast(error.message, true);
+  } finally {
+    if (sent)
+      window.setTimeout(() => {
+        button.disabled = false;
+      }, 60_000);
+    else button.disabled = false;
+  }
+});
+
+document.addEventListener("click", async event => {
   const link = event.target.closest("[data-app-logout]");
   if (!link) return;
   event.preventDefault();

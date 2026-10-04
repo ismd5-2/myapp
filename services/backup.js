@@ -7,6 +7,8 @@ const path = require("path");
 const { spawn } = require("child_process");
 const fsSync = require("fs");
 const readline = require("readline");
+const crypto = require("crypto");
+const { StringDecoder } = require("string_decoder");
 const mongoose = require("mongoose");
 const { EJSON } = require("bson");
 const logger = require("./logger");
@@ -26,16 +28,21 @@ async function ensureDir(dir) {
 async function exportCollection(collection, output) {
   const handle = await fs.open(output, "w");
   let count = 0;
+  let bytes = 0;
+  const checksum = crypto.createHash("sha256");
   const codec = EJSON;
   try {
     for await (const doc of collection.find({})) {
-      await handle.write(`${codec.stringify(doc, { relaxed: false })}\n`);
+      const line = Buffer.from(`${codec.stringify(doc, { relaxed: false })}\n`);
+      await handle.writeFile(line);
+      checksum.update(line);
+      bytes += line.length;
       count += 1;
     }
   } finally {
     await handle.close();
   }
-  return count;
+  return { documents: count, bytes, sha256: checksum.digest("hex") };
 }
 
 async function exportMongo(target) {
@@ -44,16 +51,17 @@ async function exportMongo(target) {
   const manifest = {
     formatVersion: FORMAT_VERSION,
     encoding: "mongodb-ejson",
+    checksumAlgorithm: "sha256",
     database: mongoose.connection.name,
     createdAt: new Date().toISOString(),
     collections: []
   };
   for (const item of collections) {
-    const documents = await exportCollection(
+    const data = await exportCollection(
       mongoose.connection.db.collection(item.name),
       path.join(target, `${item.name}.ndjson`)
     );
-    manifest.collections.push({ name: item.name, documents });
+    manifest.collections.push({ name: item.name, ...data });
   }
   await fs.writeFile(path.join(target, "manifest.json"), JSON.stringify(manifest, null, 2));
   return manifest;
@@ -185,6 +193,17 @@ async function inspect(value) {
     if (!manifest?.collections)
       manifest = JSON.parse(await fs.readFile(path.join(dir, "mongodb", "manifest.json"), "utf8"));
     const validation = validateManifest(manifest);
+    if (validation.restorable) {
+      for (const item of manifest.collections) {
+        const result = await verifyCollection(path.join(dir, "mongodb", `${item.name}.ndjson`), item);
+        if (result) {
+          validation.restorable = false;
+          validation.reason = result;
+          validation.collection = item.name;
+          break;
+        }
+      }
+    }
     return {
       exists: true,
       id,
@@ -192,11 +211,49 @@ async function inspect(value) {
       database: manifest.database,
       collections: manifest.collections || [],
       ...validation,
+      checksummed: manifest.checksumAlgorithm === "sha256",
       confirmation: validation.restorable ? confirmationFor(id) : null
     };
   } catch (error) {
     if (error.code === "ENOENT") return { exists: false, id, restorable: false, reason: "not_found" };
     return { exists: true, id, restorable: false, reason: "invalid_backup" };
+  }
+}
+
+// Đọc tuần tự toàn bộ dữ liệu trước bất kỳ thao tác xóa/ghi DB nào.
+async function verifyCollection(file, expected) {
+  try {
+    const stat = await fs.lstat(file);
+    if (!stat.isFile()) return "invalid_data_file";
+    const checksum = crypto.createHash("sha256");
+    const decoder = new StringDecoder("utf8");
+    let pending = "";
+    let count = 0;
+    let bytes = 0;
+    const checkLine = line => {
+      if (!line.trim()) return;
+      const doc = EJSON.parse(line, { relaxed: false });
+      if (!doc || Object.getPrototypeOf(doc) !== Object.prototype) throw new Error("invalid_document");
+      count++;
+    };
+    for await (const chunk of fsSync.createReadStream(file)) {
+      checksum.update(chunk);
+      bytes += chunk.length;
+      pending += decoder.write(chunk);
+      let newline;
+      while ((newline = pending.indexOf("\n")) !== -1) {
+        checkLine(pending.slice(0, newline));
+        pending = pending.slice(newline + 1);
+      }
+      if (Buffer.byteLength(pending) > 32 * 1024 * 1024) return "invalid_data";
+    }
+    checkLine(pending + decoder.end());
+    if (count !== expected.documents) return "document_count_mismatch";
+    if (expected.bytes !== undefined && bytes !== expected.bytes) return "data_size_mismatch";
+    if (expected.sha256 && checksum.digest("hex") !== expected.sha256) return "checksum_mismatch";
+    return null;
+  } catch (error) {
+    return error.code === "ENOENT" ? "missing_data_file" : "invalid_data";
   }
 }
 

@@ -47,6 +47,10 @@ const cronJobSchema = new mongoose.Schema(
       redirectSuccess: { type: Boolean, default: false },
       saveResponse: { type: Boolean, default: true }
     },
+    runId: { type: String, default: null },
+    runOwner: { type: String, default: "" },
+    runStartedAt: { type: Date, default: null },
+    leaseExpiresAt: { type: Date, default: null, index: true },
     lastRunAt: { type: Date, default: null },
     nextRunAt: { type: Date, default: null, index: true },
     lastStatus: { type: String, enum: ["idle", "running", "success", "failed"], default: "idle" },

@@ -20,11 +20,28 @@ function validateManifest(manifest) {
   const version = Number(manifest.formatVersion || 1);
   if (version < FORMAT_VERSION || manifest.encoding !== "mongodb-ejson")
     return { restorable: false, reason: "legacy_format", version };
+  if (manifest.checksumAlgorithm && manifest.checksumAlgorithm !== "sha256")
+    return { restorable: false, reason: "invalid_manifest", version };
   if (!Array.isArray(manifest.collections)) return { restorable: false, reason: "invalid_manifest", version };
-  const bad = manifest.collections.some(
-    x =>
-      !x || !/^[A-Za-z0-9_.-]{1,120}$/.test(String(x.name || "")) || !Number.isInteger(x.documents) || x.documents < 0
-  );
+  const names = new Set();
+  const bad = manifest.collections.some(x => {
+    if (
+      !x ||
+      !/^[A-Za-z0-9_.-]{1,120}$/.test(String(x.name || "")) ||
+      !Number.isSafeInteger(x.documents) ||
+      x.documents < 0 ||
+      names.has(x.name)
+    )
+      return true;
+    names.add(x.name);
+    return (
+      (manifest.checksumAlgorithm && manifest.checksumAlgorithm !== "sha256") ||
+      (manifest.checksumAlgorithm === "sha256" &&
+        (!/^[a-f0-9]{64}$/.test(x.sha256 || "") || !Number.isSafeInteger(x.bytes) || x.bytes < 0)) ||
+      (x.sha256 !== undefined && !/^[a-f0-9]{64}$/.test(x.sha256)) ||
+      (x.bytes !== undefined && (!Number.isSafeInteger(x.bytes) || x.bytes < 0))
+    );
+  });
   return bad ? { restorable: false, reason: "invalid_manifest", version } : { restorable: true, reason: null, version };
 }
 

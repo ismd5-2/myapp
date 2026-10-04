@@ -348,6 +348,14 @@ router.patch("/users/:id", async (req, res) => {
   }
   await user.save();
   services.user.remove?.(user._id);
+  if (
+    before.role !== user.role ||
+    before.status !== user.status ||
+    before.active !== user.active ||
+    before.permissions?.login !== user.permissions?.login
+  ) {
+    await services.accountControl.revokeSessions(user._id);
+  }
   await services.audit.record(req, {
     action: "user.update",
     resource: "user",

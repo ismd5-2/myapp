@@ -3365,7 +3365,16 @@
                     const summary = (info.collections || [])
                       .map(collection => collection.name + ": " + collection.documents)
                       .join("\n");
-                    const confirmation = await App.prompt(words.prompt + "\n" + summary + "\n" + info.confirmation);
+                    const integrity = info.checksummed
+                      ? vi
+                        ? "Đã kiểm tra dữ liệu và checksum SHA-256."
+                        : "Data and SHA-256 checksums verified."
+                      : vi
+                        ? "Đã kiểm tra dữ liệu và số bản ghi. Bản sao cũ không có checksum."
+                        : "Data and document counts verified. This older backup has no checksums.";
+                    const confirmation = await App.prompt(
+                      words.prompt + "\n" + summary + "\n" + integrity + "\n" + info.confirmation
+                    );
                     if (confirmation !== info.confirmation) return;
                     await request("/api/admin/backups/" + encodeURIComponent(item.id) + "/restore", {
                       method: "POST",
