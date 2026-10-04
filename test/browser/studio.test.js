@@ -97,19 +97,40 @@ test("browser studio drafts, dialog cancellation, visual edits and delegated acc
       if (["error", "warn"].includes(message.type())) consoleErrors.push(message.text());
     });
     const clickSelector = async selector => {
+      // Result toasts pause their timer on hover; leave them before waiting for a clear hit target.
+      await page.mouse.move(0, 0);
       await page.waitForSelector(selector, { visible: true });
       await page.$eval(selector, element => element.scrollIntoView({ block: "center" }));
       // Reacquire nodes after renders; wait for Popper and any overlapping toast.
-      await page
-        .locator(selector)
-        .filter(element => {
-          const rect = element.getBoundingClientRect();
-          return (
-            !element.closest("[inert]") &&
-            element.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))
-          );
-        })
-        .click();
+      try {
+        await page
+          .locator(selector)
+          .filter(element => {
+            const rect = element.getBoundingClientRect();
+            return (
+              !element.closest("[inert]") &&
+              element.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))
+            );
+          })
+          .click();
+      } catch (error) {
+        t.diagnostic(
+          JSON.stringify({
+            selector,
+            target: await page.$eval(selector, element => {
+              const rect = element.getBoundingClientRect();
+              const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+              return {
+                rect: rect.toJSON(),
+                inert: !!element.closest("[inert]"),
+                hit: hit?.outerHTML.slice(0, 500),
+                active: document.activeElement?.outerHTML.slice(0, 500)
+              };
+            })
+          })
+        );
+        throw error;
+      }
     };
     const click = text =>
       clickSelector(
@@ -222,6 +243,8 @@ test("browser studio drafts, dialog cancellation, visual edits and delegated acc
       }
     );
     await t.test("visual editing uses a script-free sandbox and saves clean HTML", async () => {
+      // Reproduce the pointer remaining over feedback after a publish dialog closes.
+      await page.locator(".app-toast-host .app-toast:last-child").hover();
       await click("Trang chủ");
       await editorAction("Chỉnh sửa trực quan");
       await page.waitForFunction(() =>
