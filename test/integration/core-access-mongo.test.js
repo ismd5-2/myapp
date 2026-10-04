@@ -208,6 +208,24 @@ test(
         removed(denied.live);
         await assert.rejects(auth.verifySession(denied.token));
       }
+      const legacyId = new mongoose.Types.ObjectId();
+      await User.collection.insertOne({
+        _id: legacyId,
+        name: "Legacy",
+        email: "legacy@example.invalid",
+        passwordHash: "unused",
+        settings: { loginAlerts: false }
+      });
+      const legacy = await device(await User.findById(legacyId));
+      assert.equal(
+        (await auth.verifySession(legacy.token)).user.role,
+        "user",
+        "old records retain schema defaults during fresh policy checks"
+      );
+      assert.deepEqual(await legacy.live.request("system:tasks-watch", true), { error: "forbidden" });
+      assert.equal((await legacy.request("/api/auth/me")).status, 200);
+      const legacyKey = await auth.createApiKey(legacyId, "Legacy policy");
+      assert.equal((await auth.authenticateApiKey(legacyKey.key)).role, "user");
     } finally {
       ssh.input = originalInput;
       for (const live of sockets) live.ws.close();

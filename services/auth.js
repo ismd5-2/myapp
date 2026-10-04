@@ -192,7 +192,7 @@ async function verifySession(token) {
   const current = await User.findOne({
     _id: session.user,
     ...(sessionPolicy.singleSession() ? { $or: [{ activeSessionId: session._id }, { activeSessionId: null }] } : {})
-  }).lean();
+  });
   if (!current) throw new AppError(401, "errors.invalid_token");
   accountControl.assertAccess(current, { allowPasswordChange: true });
 
@@ -270,7 +270,7 @@ async function authenticateApiKey(rawKey) {
 
   if (!apiKey) return null;
 
-  const source = await User.findById(apiKey.user).lean();
+  const source = await User.findById(apiKey.user);
   const user = publicUser(source);
 
   try {
