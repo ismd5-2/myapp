@@ -549,6 +549,168 @@
     return wrap;
   }
 
+  function pageScrollProgress() {
+    const scrolling = document.scrollingElement || document.documentElement;
+    const height = Math.max(scrolling.scrollHeight, document.body?.scrollHeight || 0);
+    const viewport = window.innerHeight || scrolling.clientHeight || 0;
+    if (height <= viewport) return 1;
+    return Math.min(1, (scrolling.scrollTop + viewport) / height);
+  }
+
+  function infiniteTable(options = {}) {
+    const target = typeof options.target === "string" ? document.querySelector(options.target) : options.target;
+    if (!(target instanceof Element) || typeof options.loadMore !== "function") {
+      return { check() {}, destroy() {} };
+    }
+
+    const threshold = Math.min(0.95, Math.max(0.1, Number(options.threshold) || 0.7));
+    const hasMore = typeof options.hasMore === "function" ? options.hasMore : () => true;
+    const table = target.closest("table");
+    if (table) table.dataset.appInfiniteRemote = "1";
+
+    const status = document.createElement("div");
+    status.className = "d-none align-items-center justify-content-center gap-2 py-4";
+    status.dataset.appInfiniteStatus = "1";
+    status.setAttribute("role", "status");
+    status.setAttribute("aria-live", "polite");
+    const spinner = document.createElement("span");
+    spinner.className = "spinner-border spinner-border-sm text-primary";
+    spinner.setAttribute("aria-hidden", "true");
+    const label = document.createElement("span");
+    label.className = "text-muted fs-7";
+    label.textContent =
+      options.loadingText ||
+      (String(document.documentElement.lang || "")
+        .toLowerCase()
+        .startsWith("vi")
+        ? "Đang tải thêm dữ liệu..."
+        : "Loading more data...");
+    status.append(spinner, label);
+    const host = table?.closest(".table-responsive") || table || target;
+    host.insertAdjacentElement("afterend", status);
+
+    let loading = false;
+    let destroyed = false;
+    let frame = 0;
+    let lastTop = (document.scrollingElement || document.documentElement).scrollTop;
+
+    const setLoading = value => {
+      loading = value;
+      status.classList.toggle("d-none", !value);
+      status.classList.toggle("d-flex", value);
+    };
+
+    const check = async () => {
+      if (destroyed || loading) return;
+      if (!target.isConnected) {
+        destroy();
+        return;
+      }
+      if (!hasMore() || pageScrollProgress() < threshold) return;
+      setLoading(true);
+      try {
+        await options.loadMore();
+      } finally {
+        if (!destroyed) setLoading(false);
+      }
+    };
+
+    const onScroll = () => {
+      const scrolling = document.scrollingElement || document.documentElement;
+      const currentTop = scrolling.scrollTop;
+      if (currentTop < lastTop) {
+        lastTop = currentTop;
+        return;
+      }
+      lastTop = currentTop;
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        check();
+      });
+    };
+
+    function destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      window.removeEventListener("scroll", onScroll);
+      if (frame) cancelAnimationFrame(frame);
+      status.remove();
+      if (table) delete table.dataset.appInfiniteRemote;
+    }
+
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return { check, destroy };
+  }
+
+  const localTableStates = new WeakMap();
+  const LOCAL_TABLE_SIZE = 10;
+
+  function syncLocalTable(table) {
+    if (!(table instanceof HTMLTableElement)) return;
+    if (table.dataset.appInfiniteRemote === "1" || table.dataset.infiniteTable === "off") return;
+    const body = table.tBodies?.[0];
+    if (!body) return;
+    const rows = Array.from(body.rows).filter(row => row.dataset.appInfiniteStatus !== "1");
+    let state = localTableStates.get(table);
+    if (!state && rows.length <= LOCAL_TABLE_SIZE) return;
+    if (!state) {
+      state = { visible: LOCAL_TABLE_SIZE };
+      localTableStates.set(table, state);
+    }
+    rows.forEach((row, index) => {
+      row.hidden = index >= state.visible;
+    });
+  }
+
+  function scanLocalTables(root = document) {
+    if (root instanceof HTMLTableElement) syncLocalTable(root);
+    root.querySelectorAll?.("table").forEach(syncLocalTable);
+  }
+
+  function revealLocalTables() {
+    if (pageScrollProgress() < 0.7) return;
+    document.querySelectorAll("table").forEach(table => {
+      if (table.dataset.appInfiniteRemote === "1" || table.dataset.infiniteTable === "off") return;
+      const state = localTableStates.get(table);
+      const body = table.tBodies?.[0];
+      if (!state || !body || !table.isConnected) return;
+      const rows = Array.from(body.rows);
+      if (state.visible >= rows.length) return;
+      state.visible += LOCAL_TABLE_SIZE;
+      syncLocalTable(table);
+    });
+  }
+
+  let localTableFrame = 0;
+  window.addEventListener(
+    "scroll",
+    () => {
+      if (localTableFrame) return;
+      localTableFrame = requestAnimationFrame(() => {
+        localTableFrame = 0;
+        revealLocalTables();
+      });
+    },
+    { passive: true }
+  );
+
+  new MutationObserver(records => {
+    for (const record of records) {
+      if (record.type !== "childList") continue;
+      if (record.target instanceof HTMLTableSectionElement) {
+        const table = record.target.closest("table");
+        if (record.removedNodes.length > 1 && localTableStates.has(table)) {
+          localTableStates.get(table).visible = LOCAL_TABLE_SIZE;
+        }
+        syncLocalTable(table);
+      }
+      for (const item of record.addedNodes) if (item instanceof Element) scanLocalTables(item);
+    }
+  }).observe(document.documentElement, { childList: true, subtree: true });
+
+  scanLocalTables();
+
   window.App = Object.assign(window.App || {}, {
     request,
     fetch: request,
@@ -559,6 +721,7 @@
     skeleton: { show: showSkeleton, hide: hideSkeleton },
     addonT,
     actionMenu,
+    infiniteTable,
     getData: url => request(url),
     postData: (url, body) => request(url, { method: "POST", body }),
     loadHtml: loadPage,

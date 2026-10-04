@@ -74,10 +74,6 @@ window.renderAuditLog = (panel, vi) => {
   table.append(head, body);
   wrap.append(table);
   panel.append(wrap);
-  const more = node("button", t("Xem thêm", "Load more"), "btn btn-light-primary btn-sm mt-3");
-  more.type = "button";
-  more.hidden = true;
-  panel.append(more);
   const active = () => !ended && panel.isConnected;
   const value = data =>
     data === null || data === undefined ? "—" : typeof data === "string" ? data : JSON.stringify(data, null, 2);
@@ -163,7 +159,7 @@ window.renderAuditLog = (panel, vi) => {
   }
   async function fetchPage(extra = {}) {
     const query = new URLSearchParams(filters);
-    query.set("limit", "25");
+    query.set("limit", "10");
     for (const [key, val] of Object.entries(extra)) if (val) query.set(key, val);
     return (await window.App.request("/api/admin/audit?" + query)).data;
   }
@@ -175,7 +171,6 @@ window.renderAuditLog = (panel, vi) => {
     }
     const run = generation;
     busy = true;
-    more.disabled = true;
     try {
       if (mode === "sync" && newest) {
         let after = newest;
@@ -196,7 +191,6 @@ window.renderAuditLog = (panel, vi) => {
         result.items.forEach(item => add(item));
         cursor = result.nextCursor;
       }
-      more.hidden = !cursor;
       statusDot.className = "bullet bullet-dot h-10px w-10px " + (socket?.connected ? "bg-success" : "bg-danger");
       statusDot.setAttribute(
         "aria-label",
@@ -207,7 +201,6 @@ window.renderAuditLog = (panel, vi) => {
       if (active() && run === generation) window.App.toast(error.message, true);
     } finally {
       busy = false;
-      more.disabled = false;
       if (active() && (run !== generation || queued)) {
         const next = run !== generation ? "reset" : "sync";
         queued = false;
@@ -240,7 +233,12 @@ window.renderAuditLog = (panel, vi) => {
     form.reset();
     filter();
   });
-  more.addEventListener("click", () => load("more"));
+  const infinite = window.App.infiniteTable({
+    target: body,
+    threshold: 0.7,
+    hasMore: () => active() && Boolean(cursor),
+    loadMore: () => load("more")
+  });
   const sync = () => load("sync");
   const disconnect = () => {
     if (!active()) return;
@@ -258,6 +256,7 @@ window.renderAuditLog = (panel, vi) => {
   return () => {
     ended = true;
     generation++;
+    infinite.destroy();
     socket?.off("admin:audit", sync);
     socket?.off("connect", sync);
     socket?.off("disconnect", disconnect);
