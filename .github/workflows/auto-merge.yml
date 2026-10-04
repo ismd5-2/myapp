@@ -8,6 +8,7 @@ on:
       - completed
 
 permissions:
+  actions: write
   contents: write
   pull-requests: write
 
@@ -53,3 +54,7 @@ jobs:
           fi
 
           gh pr merge "$PR_NUMBER" --repo "$REPO" --squash --delete-branch
+
+          # Merges performed with GITHUB_TOKEN do not emit a new push workflow run.
+          # Dispatch CI explicitly on main so the exact merged SHA continues to deploy.
+          gh workflow run ci.yml --repo "$REPO" --ref main
