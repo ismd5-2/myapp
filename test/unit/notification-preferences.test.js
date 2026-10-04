@@ -105,7 +105,8 @@ test("notification preference API and Metronic profile tab are wired", async () 
   assert.match(content, /data-account-tab="notifications"/);
   assert.match(view, /form-check form-switch form-check-custom form-check-solid/);
   assert.match(view, /data-preference-category="<%=category%>"/);
-  assert.match(view, /category === "security" \? "checked disabled"/);
+  assert.doesNotMatch(view, /category === "security"/);
+  assert.doesNotMatch(view, /preferences_required_hint|push_permission_hint|email_recipient/);
   assert.match(view, /\/api\/notifications\/preferences/);
   assert.doesNotMatch(view, /setInterval|setTimeout/);
 
@@ -113,6 +114,7 @@ test("notification preference API and Metronic profile tab are wired", async () 
     t: key => key
   });
   assert.match(html, /data-notification-preferences/);
-  assert.match(html, /data-preference-category="security"/);
+  assert.doesNotMatch(html, /data-preference-category="security"/);
+  assert.match(html, /data-preference-category="account"/);
   assert.match(html, /data-preference-category="addons"/);
 });

@@ -5,17 +5,11 @@
       <div class="text-muted fw-semibold fs-7 mt-1"><%=t("activity.description")%></div>
     </div>
     <div class="card-toolbar">
-      <span class="badge badge-light-warning" data-activity-connection><%=t("activity.connecting")%></span>
+      <span class="bullet bullet-dot bg-warning h-10px w-10px" data-activity-connection aria-label="<%=t("activity.connecting")%>" title="<%=t("activity.connecting")%>"></span>
     </div>
   </div>
   <div class="card-body pt-3">
-    <div class="notice d-flex bg-light-primary rounded border-primary border border-dashed p-5 mb-6">
-      <div class="d-flex flex-stack flex-grow-1">
-        <div class="fw-semibold">
-          <div class="fs-7 text-gray-700"><%=t("activity.retention")%></div>
-        </div>
-      </div>
-    </div>
+    <div class="text-muted fs-7 mb-6"><%=t("activity.retention")%></div>
     <div class="timeline-label" data-activity-list></div>
     <div class="text-center py-8 text-muted d-none" data-activity-empty><%=t("activity.empty")%></div>
     <div class="text-center pt-6 d-none" data-activity-more-wrap>
@@ -185,16 +179,18 @@
   const onConnect = async () => {
     if (disposed) return;
     reconnects += 1;
-    connection.textContent = words.realtime;
-    connection.className = "badge badge-light-success";
+    connection.className = "bullet bullet-dot bg-success h-10px w-10px";
+    connection.setAttribute("aria-label", words.realtime);
+    connection.title = words.realtime;
     if (loaded && reconnects > 1) {
       try { await load(false); } catch (_) {}
     }
   };
   const onDisconnect = () => {
     if (disposed) return;
-    connection.textContent = words.offline;
-    connection.className = "badge badge-light-danger";
+    connection.className = "bullet bullet-dot bg-danger h-10px w-10px";
+    connection.setAttribute("aria-label", words.offline);
+    connection.title = words.offline;
   };
   const onActivity = item => prepend(item);
   const onPageLoaded = () => {

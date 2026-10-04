@@ -6,16 +6,6 @@
     </div>
   </div>
   <div class="card-body pt-3">
-    <div class="alert alert-light-primary d-flex align-items-center mb-6">
-      <i class="ki-duotone ki-shield-tick fs-2x text-primary me-4">
-        <span class="path1"></span><span class="path2"></span><span class="path3"></span>
-      </i>
-      <div>
-        <div class="fw-semibold text-gray-900"><%=t("notifications.preferences_required_hint")%></div>
-        <div class="text-muted fs-7 mt-1"><%=t("notifications.push_permission_hint")%></div>
-      </div>
-    </div>
-
     <form data-notification-preferences-form>
       <div class="table-responsive">
         <table class="table table-row-bordered align-middle gy-5">
@@ -28,14 +18,11 @@
             </tr>
           </thead>
           <tbody>
-            <% for (const category of ["security", "account", "system", "messages", "addons"]) { %>
+            <% for (const category of ["account", "system", "messages", "addons"]) { %>
               <tr data-preference-category="<%=category%>">
                 <td>
                   <div class="d-flex align-items-center gap-2">
                     <span class="fw-bold text-gray-900"><%=t("notifications.category_" + category)%></span>
-                    <% if (category === "security") { %>
-                      <span class="badge badge-light-danger"><%=t("notifications.required")%></span>
-                    <% } %>
                   </div>
                   <div class="text-muted fs-7 mt-1"><%=t("notifications.category_" + category + "_hint")%></div>
                 </td>
@@ -46,7 +33,6 @@
                         class="form-check-input h-20px w-35px"
                         type="checkbox"
                         data-preference-channel="<%=channel%>"
-                        <%=category === "security" ? "checked disabled" : ""%>
                         aria-label="<%=t("notifications.category_" + category)%> · <%=t("notifications.channel_" + (channel === "inApp" ? "in_app" : channel))%>"
                       >
                     </label>
@@ -58,16 +44,7 @@
         </table>
       </div>
 
-      <div class="separator my-6"></div>
-      <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-5">
-        <div>
-          <div class="fw-semibold text-gray-800"><%=t("notifications.email_recipient")%></div>
-          <div class="text-muted fs-7" data-preference-email>—</div>
-        </div>
-        <span class="badge badge-light-primary"><%=t("notifications.channel_push")%></span>
-      </div>
-
-      <div class="alert d-none mb-4" role="status" aria-live="polite" data-preference-result></div>
+      <div class="alert d-none mt-5 mb-4" role="status" aria-live="polite" data-preference-result></div>
       <button class="btn btn-sm btn-primary" type="submit" data-preference-save disabled>
         <span class="indicator-label"><%=t("notifications.preferences_save")%></span>
         <span class="indicator-progress">
@@ -88,7 +65,6 @@
   const form = root.querySelector("[data-notification-preferences-form]");
   const save = root.querySelector("[data-preference-save]");
   const result = root.querySelector("[data-preference-result]");
-  const email = root.querySelector("[data-preference-email]");
   const editableCategories = ["account", "system", "messages", "addons"];
   const channels = ["inApp", "email", "push"];
   const labels = <%-JSON.stringify({
@@ -108,13 +84,12 @@
 
   function render(data) {
     const preferences = data?.preferences || {};
-    for (const category of ["security", ...editableCategories]) {
+    for (const category of editableCategories) {
       for (const channel of channels) {
         const control = input(category, channel);
         if (control) control.checked = preferences?.[category]?.[channel] === true;
       }
     }
-    email.textContent = data?.email || "—";
     save.disabled = false;
   }
 

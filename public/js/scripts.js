@@ -894,7 +894,7 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
   if (title) title.textContent = title.dataset.loginTitle2fa || title.textContent;
 }
 
-// Shared Socket.IO connection: anonymous analytics presence + authenticated notifications.
+// Shared live connection for presence and authenticated notifications.
 (() => {
   const isAuthenticated = document.body?.dataset.appAuthenticated === "true";
   const trackingEnabled = config?.analytics?.enabled !== false;

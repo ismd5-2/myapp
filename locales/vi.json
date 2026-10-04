@@ -363,14 +363,12 @@
     "read_all": "Đọc tất cả",
     "more": "Xem thêm",
     "enable_push": "Bật thông báo đẩy",
-    "push_hint": "Thông báo đẩy chỉ bật khi bạn cho phép, áp dụng cho phiên đăng nhập hiện tại.",
     "push_setup_required": "Cần cấu hình địa chỉ website HTTPS trước khi bật thông báo đẩy.",
     "push_other_account": "Thiết bị đang gắn với tài khoản khác. Hãy tắt rồi bật lại thông báo đẩy.",
     "push_limit": "Đã đạt giới hạn đăng ký thông báo cho phiên này.",
     "user_sender": "Người dùng",
     "preferences_title": "Tùy chọn thông báo",
     "preferences_description": "Chọn loại thông báo bạn muốn nhận qua từng kênh.",
-    "preferences_required_hint": "Thông báo bảo mật là bắt buộc và không thể tắt.",
     "channel_in_app": "Trong hệ thống",
     "channel_email": "Email",
     "channel_push": "Thông báo đẩy",
@@ -389,9 +387,7 @@
     "preferences_saved": "Đã lưu tùy chọn thông báo.",
     "preferences_load_failed": "Không thể tải tùy chọn thông báo.",
     "preferences_save_failed": "Không thể lưu tùy chọn thông báo.",
-    "security_required": "Không thể tắt thông báo bảo mật bắt buộc.",
-    "push_permission_hint": "Kênh push chỉ gửi khi trình duyệt trên thiết bị đã được cấp quyền trong Trung tâm thông báo.",
-    "email_recipient": "Email nhận thông báo"
+    "security_required": "Không thể tắt thông báo bảo mật bắt buộc."
   },
   "search": {
     "open": "Tìm kiếm nhanh",
@@ -423,7 +419,7 @@
     "invalid_proxy": "Định dạng proxy không hợp lệ"
   },
   "realtime": {
-    "not_configured": "Dịch vụ realtime chưa được cấu hình"
+    "not_configured": "Kết nối chưa được cấu hình"
   },
   "maintenance": {
     "title": "Đang bảo trì",
@@ -633,10 +629,10 @@
   "activity": {
     "title": "Lịch sử hoạt động cá nhân",
     "description": "Theo dõi các thay đổi bảo mật quan trọng trên tài khoản của bạn.",
-    "retention": "Lịch sử bảo mật được lưu trong 90 ngày. Dữ liệu mới xuất hiện theo thời gian thực qua Socket.IO.",
+    "retention": "Lịch sử bảo mật được lưu trong 90 ngày.",
     "connecting": "Đang kết nối…",
-    "realtime": "Realtime qua Socket.IO",
-    "offline": "Socket.IO đã ngắt",
+    "realtime": "Đã kết nối",
+    "offline": "Mất kết nối",
     "empty": "Chưa có hoạt động bảo mật nào được ghi nhận.",
     "load_more": "Tải thêm",
     "password_changed": "Đã đổi mật khẩu",

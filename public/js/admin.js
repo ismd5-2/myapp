@@ -145,6 +145,8 @@
       userPage = 1,
       editingKey = null;
     let analyticsOnlineHandler = null,
+      analyticsConnectHandler = null,
+      analyticsDisconnectHandler = null,
       analyticsChart = null;
     let logConnectHandler = null,
       logSocketHandler = null,
@@ -186,6 +188,14 @@
       if (analyticsOnlineHandler) {
         window.removeEventListener("analytics:online", analyticsOnlineHandler);
         analyticsOnlineHandler = null;
+      }
+      if (analyticsConnectHandler) {
+        window.App?.socket?.off("connect", analyticsConnectHandler);
+        analyticsConnectHandler = null;
+      }
+      if (analyticsDisconnectHandler) {
+        window.App?.socket?.off("disconnect", analyticsDisconnectHandler);
+        analyticsDisconnectHandler = null;
       }
       if (analyticsChart) {
         try {
@@ -352,6 +362,14 @@
         window.removeEventListener("analytics:online", analyticsOnlineHandler);
         analyticsOnlineHandler = null;
       }
+      if (analyticsConnectHandler) {
+        window.App?.socket?.off("connect", analyticsConnectHandler);
+        analyticsConnectHandler = null;
+      }
+      if (analyticsDisconnectHandler) {
+        window.App?.socket?.off("disconnect", analyticsDisconnectHandler);
+        analyticsDisconnectHandler = null;
+      }
       if (analyticsChart) {
         try {
           analyticsChart.destroy();
@@ -367,17 +385,8 @@
 
       const header = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-6");
       const title = node("div");
-      title.append(
-        node("h2", vi ? "Thống kê truy cập" : "Traffic analytics", "fs-2 fw-bold mb-1"),
-        node(
-          "div",
-          vi
-            ? "Theo dõi người truy cập, URL, thời gian ở lại và người đang online."
-            : "Track visitors, URLs, time on page and live presence.",
-          "text-muted"
-        )
-      );
-      const ranges = node("div", "", "btn-group");
+      title.append(node("h2", vi ? "Thống kê truy cập" : "Traffic analytics", "fs-2 fw-bold mb-0"));
+      const ranges = node("div", "", "d-flex flex-wrap gap-1 bg-light rounded p-1");
       for (const item of [
         [1, vi ? "Hôm nay" : "Today"],
         [7, "7 " + (vi ? "ngày" : "days")],
@@ -388,11 +397,20 @@
           button(
             item[1],
             () => analyticsDashboard(item[0]).catch(error => note(error.message, true)),
-            "btn btn-sm " + (days === item[0] ? "btn-primary" : "btn-light-primary")
+            "btn btn-sm px-4 " + (days === item[0] ? "btn-primary" : "btn-light")
           )
         );
       }
-      const controls = node("div", "", "d-flex flex-wrap align-items-center gap-4");
+      const controls = node("div", "", "d-flex flex-wrap align-items-center gap-3");
+      const analyticsConnection = node(
+        "span",
+        "",
+        "bullet bullet-dot h-10px w-10px " + (window.App?.socket?.connected ? "bg-success" : "bg-danger")
+      );
+      analyticsConnection.setAttribute(
+        "aria-label",
+        window.App?.socket?.connected ? (vi ? "Đã kết nối" : "Connected") : vi ? "Mất kết nối" : "Disconnected"
+      );
       const switchWrap = node("label", "", "form-check form-switch form-check-custom form-check-solid");
       const trackingSwitch = input(tracking.enabled, "checkbox");
       trackingSwitch.className = "form-check-input";
@@ -421,43 +439,36 @@
           trackingSwitch.disabled = false;
         }
       });
-      controls.append(switchWrap, ranges);
+      controls.append(analyticsConnection, switchWrap, ranges);
       header.append(title, controls);
       panel.append(header);
-      if (!tracking.enabled)
-        panel.append(
-          node(
-            "div",
-            vi
-              ? "Đã tạm dừng thu thập lượt truy cập và người đang online. Dữ liệu cũ vẫn được giữ."
-              : "Traffic and online collection are paused. Historical data is retained.",
-            "alert alert-light-warning border border-warning mb-6"
-          )
-        );
 
       const stats = node("div", "", "row g-4 mb-6");
       const cards = [
-        [vi ? "Đang online" : "Online now", data.online?.visitors || 0, "text-success"],
-        [vi ? "Người truy cập" : "Visitors", data.stats?.visitors || 0, "text-primary"],
-        [vi ? "Phiên truy cập" : "Sessions", data.stats?.sessions || 0, "text-info"],
-        [vi ? "Lượt xem trang" : "Page views", data.stats?.pageViews || 0, "text-warning"],
-        [vi ? "Ở lại trung bình" : "Avg. time", durationText(data.stats?.averageDurationMs), "text-gray-900"]
+        [vi ? "Đang online" : "Online now", data.online?.visitors || 0, "success", "people"],
+        [vi ? "Người truy cập" : "Visitors", data.stats?.visitors || 0, "primary", "profile-user"],
+        [vi ? "Phiên truy cập" : "Sessions", data.stats?.sessions || 0, "info", "abstract-26"],
+        [vi ? "Lượt xem trang" : "Page views", data.stats?.pageViews || 0, "warning", "eye"],
+        [vi ? "Ở lại trung bình" : "Avg. time", durationText(data.stats?.averageDurationMs), "dark", "time"]
       ];
-      for (const [label, value, valueClass] of cards) {
+      for (const [label, value, colorName, iconName] of cards) {
         const col = node("div", "", "col-6 col-xl");
-        const card = node("div", "", "card border border-gray-200 h-100");
+        const card = node("div", "", "card card-flush border border-gray-200 h-100 shadow-sm");
         const body = node("div", "", "card-body p-5");
-        body.append(
-          node("div", label, "text-muted fw-semibold fs-7 mb-2"),
-          node("div", value, "fs-2x fw-bold " + valueClass)
-        );
+        const top = node("div", "", "d-flex align-items-center justify-content-between gap-3 mb-4");
+        const symbol = node("span", "", "symbol symbol-40px");
+        const symbolLabel = node("span", "", "symbol-label bg-light-" + colorName);
+        symbolLabel.append(node("i", "", "ki-duotone ki-" + iconName + " fs-2 text-" + colorName));
+        symbol.append(symbolLabel);
+        top.append(node("div", label, "text-muted fw-semibold fs-7"), symbol);
+        body.append(top, node("div", value, "fs-2x fw-bold text-gray-900"));
         card.append(body);
         col.append(card);
         stats.append(col);
       }
       panel.append(stats);
 
-      const chartCard = node("div", "", "card border border-gray-200 mb-6");
+      const chartCard = node("div", "", "card card-flush border border-gray-200 shadow-sm mb-6");
       const chartHead = node("div", "", "card-header border-0 pt-5");
       chartHead.append(node("h3", vi ? "Lưu lượng truy cập" : "Traffic", "card-title fw-bold"));
       const chartBody = node("div", "", "card-body pt-2");
@@ -491,7 +502,7 @@
 
       const row = node("div", "", "row g-6 mb-6");
       const pagesCol = node("div", "", "col-xl-8");
-      const pagesCard = node("div", "", "card border border-gray-200 h-100");
+      const pagesCard = node("div", "", "card card-flush border border-gray-200 shadow-sm h-100");
       const pagesHead = node("div", "", "card-header border-0 pt-5");
       pagesHead.append(node("h3", vi ? "URL được truy cập nhiều nhất" : "Top pages", "card-title fw-bold"));
       const pagesBody = node("div", "", "card-body pt-2 p-0");
@@ -499,14 +510,19 @@
       const pagesTable = node("table", "", "table table-row-dashed align-middle gy-4 mb-0");
       const ph = node("thead"),
         phr = node("tr", "", "text-muted fs-7 text-uppercase");
-      [vi ? "URL" : "URL", vi ? "Lượt xem" : "Views", vi ? "Người" : "Visitors", vi ? "Ở lại TB" : "Avg. time"].forEach(
-        x => phr.append(node("th", x))
-      );
+      [
+        "#",
+        vi ? "URL" : "URL",
+        vi ? "Lượt xem" : "Views",
+        vi ? "Người" : "Visitors",
+        vi ? "Ở lại TB" : "Avg. time"
+      ].forEach(x => phr.append(node("th", x)));
       ph.append(phr);
       pagesTable.append(ph);
       const pb = node("tbody");
-      for (const item of data.topPages || []) {
+      for (const [index, item] of (data.topPages || []).entries()) {
         const tr = node("tr");
+        cell(tr, node("span", index + 1, "badge badge-light-secondary"));
         cell(tr, node("span", item.path || "/", "fw-semibold text-gray-900 text-break"));
         cell(tr, item.pageViews);
         cell(tr, item.uniqueVisitors);
@@ -522,14 +538,27 @@
       row.append(pagesCol);
 
       const breakdownCol = node("div", "", "col-xl-4");
-      const breakdownCard = node("div", "", "card border border-gray-200 h-100");
+      const breakdownCard = node("div", "", "card card-flush border border-gray-200 shadow-sm h-100");
       const breakdownBody = node("div", "", "card-body p-5");
       breakdownBody.append(node("h3", vi ? "Thiết bị & trình duyệt" : "Devices & browsers", "fw-bold mb-5"));
       const addBreakdown = (caption, items) => {
-        breakdownBody.append(node("div", caption, "text-muted fw-semibold fs-7 text-uppercase mb-2"));
-        const wrap = node("div", "", "d-flex flex-wrap gap-2 mb-5");
-        for (const item of (items || []).slice(0, 8)) {
-          wrap.append(node("span", (item._id || "Other") + " · " + item.count, "badge badge-light-primary"));
+        const values = (items || []).slice(0, 6);
+        const total = values.reduce((sum, item) => sum + Number(item.count || 0), 0) || 1;
+        breakdownBody.append(node("div", caption, "text-muted fw-semibold fs-7 text-uppercase mb-3"));
+        const wrap = node("div", "", "d-flex flex-column gap-3 mb-5");
+        for (const item of values) {
+          const line = node("div");
+          const top = node("div", "", "d-flex justify-content-between gap-3 fs-7 mb-1");
+          top.append(
+            node("span", item._id || "Other", "fw-semibold text-gray-800 text-truncate"),
+            node("span", item.count, "text-muted")
+          );
+          const progress = node("div", "", "progress h-5px");
+          const bar = node("div", "", "progress-bar bg-primary");
+          bar.style.width = Math.max(4, Math.round((Number(item.count || 0) / total) * 100)) + "%";
+          progress.append(bar);
+          line.append(top, progress);
+          wrap.append(line);
         }
         breakdownBody.append(wrap);
       };
@@ -541,7 +570,7 @@
       row.append(breakdownCol);
       panel.append(row);
 
-      const onlineCard = node("div", "", "card border border-gray-200 mb-6");
+      const onlineCard = node("div", "", "card card-flush border border-gray-200 shadow-sm mb-6");
       const onlineHead = node("div", "", "card-header border-0 pt-5");
       const onlineTitle = node("h3", "", "card-title fw-bold");
       const onlineCount = node("span", "", "badge badge-light-success ms-3");
@@ -594,15 +623,28 @@
         empty(onlineBody);
       };
       renderOnline(data.online);
-      analyticsOnlineHandler = event => {
-        if (tab === "analytics") renderOnline(event.detail);
+      const setAnalyticsConnection = connected => {
+        analyticsConnection.className = "bullet bullet-dot h-10px w-10px " + (connected ? "bg-success" : "bg-danger");
+        analyticsConnection.setAttribute(
+          "aria-label",
+          connected ? (vi ? "Đã kết nối" : "Connected") : vi ? "Mất kết nối" : "Disconnected"
+        );
       };
+      analyticsOnlineHandler = event => {
+        if (tab !== "analytics") return;
+        setAnalyticsConnection(true);
+        renderOnline(event.detail);
+      };
+      analyticsConnectHandler = () => setAnalyticsConnection(true);
+      analyticsDisconnectHandler = () => setAnalyticsConnection(false);
       window.addEventListener("analytics:online", analyticsOnlineHandler);
+      window.App?.socket?.on("connect", analyticsConnectHandler);
+      window.App?.socket?.on("disconnect", analyticsDisconnectHandler);
 
-      const visitorCard = node("div", "", "card border border-gray-200 mb-6");
+      const visitorCard = node("div", "", "card card-flush border border-gray-200 shadow-sm mb-6");
       const visitorHead = node("div", "", "card-header border-0 pt-5");
       const visitorTitle = node("div", "", "card-title");
-      visitorTitle.append(node("h3", vi ? "Chi tiết visitor" : "Visitor details", "fw-bold mb-0"));
+      visitorTitle.append(node("h3", vi ? "Khách truy cập" : "Visitors", "fw-bold mb-0"));
       const visitorSearchWrap = node("div", "", "card-toolbar w-100 w-md-300px");
       const visitorSearch = input("", "search");
       visitorSearch.className = "form-control form-control-sm form-control-solid";
@@ -691,7 +733,7 @@
           [vi ? "Lần cuối" : "Last seen", formatted(visitor.lastSeen)]
         ];
         for (const [key, value] of pairs) {
-          const col = node("div", "", "col-md-6");
+          const col = node("div", "", "col-md-6 col-xl-4");
           col.append(
             node("div", key, "text-muted fs-8 text-uppercase"),
             node("div", value || "—", "fw-semibold text-break")
@@ -876,12 +918,14 @@
     }
 
     async function users(page = 1, query = "") {
-      if (page === 1) {
+      if (page === 1 && !panel.querySelector("[data-admin-users-body]")) {
         panel.replaceChildren();
         const toolbar = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-6");
         toolbar.dataset.userToolbar = "1";
-        toolbar.append(node("h2", words.users, "fs-2 fw-bold mb-0"));
-        const searchWrap = node("div", "", "position-relative w-100 w-md-300px");
+        const toolbarTitle = node("div");
+        toolbarTitle.append(node("h2", words.users, "fs-2 fw-bold mb-0"));
+        toolbar.append(toolbarTitle);
+        const searchWrap = node("div", "", "position-relative w-100 w-md-350px");
         const searchIcon = node(
           "i",
           "",
@@ -895,17 +939,30 @@
         toolbar.append(searchWrap);
         panel.append(toolbar);
 
+        const summary = node("div", "", "row g-4 mb-6");
+        summary.dataset.userSummary = "1";
+        panel.append(summary);
+
         const editorHost = node("div", "", "mb-6");
         editorHost.dataset.userEditorHost = "1";
         panel.append(editorHost);
 
-        const card = node("div", "", "card border border-gray-200 shadow-sm");
-        const bodyWrap = node("div", "", "card-body p-0");
+        const card = node("div", "", "card card-flush border border-gray-200 shadow-sm");
+        const cardHead = node("div", "", "card-header border-0 pt-5");
+        const cardTitle = node("div", "", "card-title d-flex align-items-center gap-2");
+        cardTitle.append(
+          node("h3", vi ? "Danh sách người dùng" : "User list", "fw-bold mb-0"),
+          node("span", "0", "badge badge-light-primary")
+        );
+        const countBadge = cardTitle.lastElementChild;
+        countBadge.dataset.usersCount = "1";
+        cardHead.append(cardTitle);
+        const bodyWrap = node("div", "", "card-body pt-0 p-0");
         const responsive = node("div", "", "table-responsive");
         const t = node("table", "", "table table-row-dashed align-middle gy-5 mb-0");
         const thead = node("thead");
         const header = node("tr", "", "fw-semibold text-muted text-uppercase fs-7");
-        [words.users, vi ? "Hiện diện" : "Presence", words.role, words.status, words.access, words.actions].forEach(
+        [words.users, vi ? "Trực tuyến" : "Online", words.role, words.status, words.access, words.actions].forEach(
           value => header.append(node("th", value))
         );
         thead.append(header);
@@ -915,36 +972,68 @@
         t.append(tbody);
         responsive.append(t);
         bodyWrap.append(responsive);
-        card.append(bodyWrap);
+        card.append(cardHead, bodyWrap);
         panel.append(card);
 
         const reload = () => {
           userPage = 1;
+          panel.querySelector("[data-user-editor-host]")?.replaceChildren();
           users(1, search.value.trim()).catch(error => note(error.message, true));
         };
-        search.addEventListener("change", reload);
+        let searchTimer = null;
+        search.addEventListener("input", () => {
+          clearTimeout(searchTimer);
+          searchTimer = setTimeout(reload, 300);
+        });
         search.addEventListener("search", reload);
       }
 
       const search = panel.querySelector("[data-admin-search]");
+      const summaryHost = panel.querySelector("[data-user-summary]");
       const editorHost = panel.querySelector("[data-user-editor-host]");
       const body = panel.querySelector("[data-admin-users-body]");
-      if (!search || !editorHost || !body) return;
+      if (!search || !summaryHost || !editorHost || !body) return;
       if (page === 1) body.replaceChildren();
 
       async function showEditor(user) {
         const activity = await request("/api/admin/users/" + encodeURIComponent(user._id) + "/activity");
         editorHost.replaceChildren();
-        const card = node("div", "", "card border border-primary border-dashed");
-        const head = node("div", "", "card-header border-0");
-        const title = node("div", "", "card-title");
-        title.append(node("h3", words.editUser, "fw-bold mb-0"));
-        head.append(title);
+        const card = node("div", "", "card card-flush border border-gray-200 shadow-sm");
+        const head = node("div", "", "card-header border-0 pt-5");
+        const title = node("div", "", "card-title d-flex align-items-center gap-3");
+        const editorSymbol = node("div", "", "symbol symbol-50px");
+        if (user.avatar) {
+          const avatar = document.createElement("img");
+          avatar.src = user.avatar;
+          avatar.alt = user.name || user.username || "";
+          avatar.className = "object-fit-cover";
+          editorSymbol.append(avatar);
+        } else {
+          editorSymbol.append(
+            node(
+              "div",
+              String(user.name || user.username || user.email || "?")
+                .charAt(0)
+                .toUpperCase(),
+              "symbol-label fs-3 fw-bold bg-light-primary text-primary"
+            )
+          );
+        }
+        const editorIdentity = node("div");
+        editorIdentity.append(
+          node("h3", user.name || user.username || words.editUser, "fw-bold mb-1"),
+          node("div", user.email || "", "text-muted fs-7")
+        );
+        title.append(editorSymbol, editorIdentity);
+        const closeEditor = button(words.cancel, () => editorHost.replaceChildren(), "btn btn-sm btn-light");
+        const headTools = node("div", "", "card-toolbar");
+        headTools.append(closeEditor);
+        head.append(title, headTools);
         card.append(head);
         const cardBody = node("div", "", "card-body pt-0");
-        const info = node("div", "", "row g-4 mb-7");
+        const info = node("div", "", "row g-4 mb-7 p-5 bg-light rounded");
         const detail = (caption, value) => {
-          const col = node("div", "", "col-md-6");
+          const col = node("div", "", "col-md-6 col-xl-4");
           const result = node("div", value || "—", "fw-semibold text-break");
           col.append(node("div", caption, "text-muted fs-8 text-uppercase"), result);
           info.append(col);
@@ -973,23 +1062,9 @@
           vi ? "Vị trí theo múi giờ trình duyệt" : "Browser timezone",
           (presence.client || activity.lastClient)?.timezone
         );
-        detail("User-Agent", activity.lastLoginUserAgent);
-        const device = node("div", "", "col-12");
-        device.append(
-          node(
-            "div",
-            vi ? "Thông tin trình duyệt cung cấp" : "Browser-provided details",
-            "text-muted fs-8 text-uppercase"
-          ),
-          node(
-            "pre",
-            JSON.stringify(presence.client || activity.lastClient || {}, null, 2),
-            "bg-light rounded p-4 text-break fs-8"
-          )
-        );
-        info.append(device);
         cardBody.append(info);
         const form = document.createElement("form");
+        form.className = "border-top pt-6";
         const grid = node("div", "", "row g-5");
 
         const addControl = (caption, control, cls = "col-md-6") => {
@@ -1028,7 +1103,7 @@
         accessCol.append(switches);
         grid.append(accessCol);
 
-        form.append(grid);
+        form.append(node("h4", vi ? "Thông tin tài khoản" : "Account information", "fw-bold mb-5"), grid);
         const actions = node("div", "", "d-flex justify-content-end gap-3 mt-6");
         actions.append(button(words.cancel, () => editorHost.replaceChildren(), "btn btn-light"));
         const save = node("button", words.save, "btn btn-primary");
@@ -1161,14 +1236,7 @@
         const advancedHead = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4");
         const advancedTitle = node("div");
         advancedTitle.append(
-          node("h4", vi ? "Kiểm soát tài khoản nâng cao" : "Advanced account controls", "fw-bold mb-1"),
-          node(
-            "div",
-            vi
-              ? "Khóa tạm, bắt buộc đổi mật khẩu và thu hồi phiên đăng nhập."
-              : "Temporary lock, forced password change and session revocation.",
-            "text-muted fs-7"
-          )
+          node("h4", vi ? "Kiểm soát tài khoản nâng cao" : "Advanced account controls", "fw-bold mb-0")
         );
         const advancedBadges = node("div", "", "d-flex flex-wrap gap-2");
         if (locked)
@@ -1331,6 +1399,39 @@
       }
 
       const result = await request("/api/admin/users?page=" + page + "&limit=25&q=" + encodeURIComponent(query));
+      if (page === 1) {
+        summaryHost.replaceChildren();
+        const summaryCards = [
+          [vi ? "Tổng tài khoản" : "Total accounts", result.summary?.total || 0, "primary", "people"],
+          [vi ? "Đang online" : "Online now", result.summary?.online || 0, "success", "pulse"],
+          [
+            "Admin / Moderator",
+            (result.summary?.admins || 0) + " / " + (result.summary?.moderators || 0),
+            "info",
+            "shield-tick"
+          ],
+          [vi ? "Bị hạn chế" : "Restricted", result.summary?.restricted || 0, "warning", "lock-2"]
+        ];
+        for (const [label, value, colorName, iconName] of summaryCards) {
+          const col = node("div", "", "col-6 col-xl-3");
+          const card = node("div", "", "card card-flush border border-gray-200 shadow-sm h-100");
+          const cardBody = node("div", "", "card-body p-5");
+          const top = node("div", "", "d-flex align-items-center justify-content-between gap-3 mb-3");
+          const symbol = node("span", "", "symbol symbol-40px");
+          const symbolLabel = node("span", "", "symbol-label bg-light-" + colorName);
+          symbolLabel.append(node("i", "", "ki-duotone ki-" + iconName + " fs-2 text-" + colorName));
+          symbol.append(symbolLabel);
+          top.append(node("span", label, "text-muted fw-semibold fs-7"), symbol);
+          const valueNode = node("div", value, "fs-2x fw-bold text-gray-900");
+          if (label === (vi ? "Đang online" : "Online now")) valueNode.dataset.usersOnlineCount = "1";
+          cardBody.append(top, valueNode);
+          card.append(cardBody);
+          col.append(card);
+          summaryHost.append(col);
+        }
+        const countBadge = panel.querySelector("[data-users-count]");
+        if (countBadge) countBadge.textContent = String(result.total || 0);
+      }
       for (const user of result.items) {
         const row = node("tr");
         const identity = node("div", "", "d-flex align-items-center");
@@ -1360,16 +1461,26 @@
         if (user.username) meta.append(node("div", "@" + user.username, "text-muted fs-8"));
         identity.append(symbol, meta);
         cell(row, identity);
-        const presenceStatus = node(
-          "span",
-          user.presence?.online ? "Online" : "Offline",
-          "badge badge-light-" + (user.presence?.online ? "success" : "secondary")
-        );
+        const presenceStatus = node("span", "", "d-inline-flex align-items-center gap-2 fw-semibold fs-7");
         presenceStatus.dataset.presenceUserId = user._id;
+        const presenceDot = node(
+          "span",
+          "",
+          "bullet bullet-dot h-8px w-8px " + (user.presence?.online ? "bg-success" : "bg-secondary")
+        );
+        presenceDot.dataset.presenceDot = "1";
+        const presenceLabel = node("span", user.presence?.online ? "Online" : "Offline", "text-gray-700");
+        presenceLabel.dataset.presenceLabel = "1";
+        presenceStatus.append(presenceDot, presenceLabel);
         cell(row, presenceStatus);
         cell(
           row,
-          node("span", user.role || "user", "badge badge-light-" + (user.role === "admin" ? "primary" : "secondary"))
+          node(
+            "span",
+            user.role || "user",
+            "badge badge-light-" +
+              (user.role === "admin" ? "primary" : user.role === "moderator" ? "info" : "secondary")
+          )
         );
         const statusText =
           { active: words.active, disabled: vi ? "Đã vô hiệu" : "Disabled", banned: vi ? "Đã cấm" : "Banned" }[
@@ -3481,7 +3592,8 @@
       const logsHead = node("div", "", "card-header border-0 pt-5");
       const logsTitle = node("div", "", "card-title flex-column align-items-start");
       logsTitle.append(node("h3", vi ? "Lỗi và cảnh báo đã lưu" : "Stored errors and warnings", "fw-bold mb-1"));
-      const logStatus = node("span", "", "text-muted fs-8");
+      const logStatus = node("span", "", "bullet bullet-dot bg-warning h-10px w-10px");
+      logStatus.setAttribute("aria-label", vi ? "Đang kết nối" : "Connecting");
       logsTitle.append(logStatus);
       logsHead.append(logsTitle);
 
@@ -3579,18 +3691,13 @@
             if (entries.length === 100) syncPending = true;
           }
 
-          logStatus.className = "text-muted fs-8";
-          logStatus.textContent = entries.length
-            ? vi
-              ? "Đã cập nhật " + entries.length + " bản ghi mới"
-              : "Added " + entries.length + " new entries"
-            : vi
-              ? "Không có log mới"
-              : "No new logs";
+          logStatus.className = "bullet bullet-dot bg-success h-10px w-10px";
+          logStatus.setAttribute("aria-label", vi ? "Đã kết nối" : "Connected");
         } catch (error) {
           if (session !== logSession || tab !== "logs") return;
           App.toast(error.message || words.failed, true);
-          logStatus.className = "text-danger fs-8";
+          logStatus.className = "bullet bullet-dot bg-danger h-10px w-10px";
+          logStatus.setAttribute("aria-label", vi ? "Mất kết nối" : "Disconnected");
         } finally {
           syncBusy = false;
           if (syncPending) {
@@ -3605,8 +3712,8 @@
         logSocketHandler = entry => {
           if (session !== logSession || tab !== "logs") return;
           if (appendLog(entry)) {
-            logStatus.className = "text-muted fs-8";
-            logStatus.textContent = vi ? "Vừa nhận log mới qua Socket.IO" : "New log received via Socket.IO";
+            logStatus.className = "bullet bullet-dot bg-success h-10px w-10px";
+            logStatus.setAttribute("aria-label", vi ? "Đã kết nối" : "Connected");
           }
         };
         socket.on("system:log", logSocketHandler);
@@ -3618,11 +3725,16 @@
 
     adminPresenceHandler = event => {
       if (tab !== "users") return;
-      for (const badge of panel.querySelectorAll("[data-presence-user-id]")) {
-        if (badge.dataset.presenceUserId !== event.userId) continue;
-        badge.textContent = event.online ? "Online" : "Offline";
-        badge.className = "badge badge-light-" + (event.online ? "success" : "secondary");
+      for (const presence of panel.querySelectorAll("[data-presence-user-id]")) {
+        if (presence.dataset.presenceUserId !== event.userId) continue;
+        const dot = presence.querySelector("[data-presence-dot]");
+        const label = presence.querySelector("[data-presence-label]");
+        if (dot) dot.className = "bullet bullet-dot h-8px w-8px " + (event.online ? "bg-success" : "bg-secondary");
+        if (label) label.textContent = event.online ? "Online" : "Offline";
       }
+      const onlineCount = panel.querySelector("[data-users-online-count]");
+      if (onlineCount && Number.isFinite(Number(event.onlineCount)))
+        onlineCount.textContent = String(event.onlineCount);
       const state = panel.querySelector("[data-presence-state-user-id]");
       if (state?.dataset.presenceStateUserId === event.userId) {
         state.textContent = event.online
@@ -3636,15 +3748,6 @@
     async function notifications() {
       panel.replaceChildren();
       heading(vi ? "Gửi thông báo" : "Send notification");
-      panel.append(
-        node(
-          "p",
-          vi
-            ? "Thông báo được lưu trong hộp thư của tài khoản. Thiết bị đã cho phép sẽ nhận thêm thông báo đẩy."
-            : "Notifications are saved to the user's inbox. Opted-in devices also receive a push alert.",
-          "text-muted"
-        )
-      );
       const form = node("form");
       const search = input("");
       search.placeholder = vi ? "Tên, username hoặc email" : "Name, username or email";
@@ -3802,6 +3905,14 @@
       if (analyticsOnlineHandler) {
         window.removeEventListener("analytics:online", analyticsOnlineHandler);
         analyticsOnlineHandler = null;
+      }
+      if (analyticsConnectHandler) {
+        window.App?.socket?.off("connect", analyticsConnectHandler);
+        analyticsConnectHandler = null;
+      }
+      if (analyticsDisconnectHandler) {
+        window.App?.socket?.off("disconnect", analyticsDisconnectHandler);
+        analyticsDisconnectHandler = null;
       }
       if (analyticsChart) {
         try {

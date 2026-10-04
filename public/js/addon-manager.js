@@ -1,4 +1,4 @@
-/** Admin addon manager. Each mount owns its DOM; no polling or global listeners survive tab changes. */
+/** Admin addon manager. */
 (() => {
   window.renderAddonManager = async (panel, vi) => {
     const host = document.createElement("div");

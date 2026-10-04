@@ -1,4 +1,4 @@
-/** System update manager UI. Initial snapshot once, then patch-only Socket.IO updates. */
+/** System update manager UI. Initial snapshot followed by incremental updates. */
 window.renderSystemUpdates = (panel, vi) => {
   const t = (vn, en) => (vi ? vn : en);
   const socket = window.App?.socket;

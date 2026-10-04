@@ -54,17 +54,18 @@ window.renderSystemHealth = (panel, vi, openLogs) => {
   title.append(node("h2", t("Trung tâm sức khỏe hệ thống", "System health center"), "fs-2 fw-bold"));
   const summary = node("span", t("Đang kiểm tra…", "Checking…"), "badge badge-light-warning");
   const updated = node("p", "", "text-muted fs-7 mt-3 mb-0");
-  const connection = node("p", "", "text-muted fs-7 mt-1 mb-0");
+  const connection = node("span", "", "bullet bullet-dot bg-warning h-10px w-10px");
   connection.dataset.healthConnection = "1";
-  title.append(summary, updated, connection);
-  const actions = node("div");
+  connection.setAttribute("aria-label", t("Đang kết nối", "Connecting"));
+  title.append(summary, updated);
+  const actions = node("div", "", "d-flex align-items-center gap-3");
+  actions.append(connection);
   header.append(title, actions);
   const grid = node("div", "", "row g-4 mb-5");
   const cards = {};
   for (const [key, name] of [
     ["mongodb", "MongoDB"],
     ["smtp", "SMTP"],
-    ["socket", "Socket.IO"],
     ["cpu", "CPU"],
     ["memory", t("RAM / Bộ nhớ", "RAM / Memory")],
     ["disk", t("Ổ đĩa", "Disk")]
@@ -91,22 +92,11 @@ window.renderSystemHealth = (panel, vi, openLogs) => {
   errors.append(
     node("h3", t("Lỗi và cảnh báo trong 24 giờ gần đây", "Errors and warnings in the last 24 hours"), "fs-5")
   );
-  const errorSource = node("p", "", "text-muted fs-7");
   const errorList = node("div", "", "d-flex flex-column gap-3");
-  errors.append(errorSource, errorList);
+  errors.append(errorList);
   panel.replaceChildren(header, diskAlert, grid, runtime, errors);
 
   function renderErrors(value) {
-    errorSource.textContent =
-      value.source === "memory"
-        ? t(
-            "Dữ liệu tạm của tiến trình; hiện không đọc được nhật ký từ MongoDB.",
-            "Process memory fallback; MongoDB logs are unavailable."
-          )
-        : t(
-            "Tối đa 8 bản ghi mới nhất. Mở Nhật ký hệ thống để xem chi tiết.",
-            "Latest 8 entries. Open System logs for details."
-          );
     errorList.replaceChildren();
     if (!value.items.length)
       errorList.append(
@@ -145,12 +135,6 @@ window.renderSystemHealth = (panel, vi, openLogs) => {
               )
         );
       if (key === "smtp") {
-        line(
-          t(
-            "Kiểm tra kết nối/xác thực SMTP, không gửi email.",
-            "Checks SMTP connection/authentication without sending email."
-          )
-        );
         if (part.checkedAt) line(t("Kiểm tra gần nhất: ", "Last check: ") + date(part.checkedAt));
         if (part.latencyMs !== null) line(t("Thời gian kiểm tra: ", "Check duration: ") + part.latencyMs + " ms");
         if (part.status === "unchecked")
@@ -173,7 +157,6 @@ window.renderSystemHealth = (panel, vi, openLogs) => {
                 )
           );
       }
-      if (key === "socket") line(t("Kết nối hiện tại: ", "Current connections: ") + part.connections);
       if (key === "cpu") {
         line(
           t("Đang sử dụng: ", "Usage: ") +
@@ -184,12 +167,6 @@ window.renderSystemHealth = (panel, vi, openLogs) => {
         line(
           t("Load average 1 / 5 / 15 phút: ", "Load average 1 / 5 / 15 min: ") +
             (Array.isArray(part.loadAverage) ? part.loadAverage.join(" / ") : "—")
-        );
-        line(
-          t(
-            "Ngưỡng cảnh báo: 70% chú ý · 85% cảnh báo · 95% nghiêm trọng.",
-            "CPU alerts: 70% notice · 85% warning · 95% critical."
-          )
         );
       }
       if (key === "memory") {
@@ -214,12 +191,6 @@ window.renderSystemHealth = (panel, vi, openLogs) => {
               part.swapUsedPercent +
               "%)"
           );
-        line(
-          t(
-            "RAM tính theo MemAvailable của Linux. Ngưỡng: 70% · 85% · 95%.",
-            "RAM uses Linux MemAvailable. Thresholds: 70% · 85% · 95%."
-          )
-        );
       }
       if (key === "disk") {
         if (part.status === "unknown") line(t("Không đọc được dung lượng ổ đĩa.", "Disk capacity is unavailable."));
@@ -235,12 +206,6 @@ window.renderSystemHealth = (panel, vi, openLogs) => {
           );
           line(t("Đã sử dụng: ", "Used: ") + bytes(part.usedBytes) + " (" + part.usedPercent + "%)");
           addProgress(card.details, part.usedPercent, part.level);
-          line(
-            t(
-              "Ngưỡng cảnh báo: 70% chú ý · 80% cảnh báo · 90% nghiêm trọng.",
-              "Disk alerts: 70% notice · 80% warning · 90% critical."
-            )
-          );
         }
       }
     }
@@ -336,29 +301,24 @@ window.renderSystemHealth = (panel, vi, openLogs) => {
   );
   function watch() {
     if (!active() || !socket?.connected || document.hidden) return;
-    connection.textContent = t("Đang đồng bộ qua Socket.IO…", "Syncing through Socket.IO…");
+    connection.className = "bullet bullet-dot bg-warning h-10px w-10px";
+    connection.setAttribute("aria-label", t("Đang kết nối", "Connecting"));
     socket.emit("system:health-watch", true, result => {
       if (!active()) return;
       if (result?.error) {
-        connection.textContent = t(
-          "Chưa nhận được trạng thái; dùng Làm mới hoặc kết nối lại.",
-          "Status unavailable; refresh or reconnect."
-        );
+        connection.className = "bullet bullet-dot bg-danger h-10px w-10px";
+        connection.setAttribute("aria-label", t("Mất kết nối", "Disconnected"));
         return;
       }
       render(result);
-      connection.textContent = t(
-        "Đang nhận qua Socket.IO · cập nhật mỗi 5 giây",
-        "Live through Socket.IO · updates every 5 seconds"
-      );
+      connection.className = "bullet bullet-dot bg-success h-10px w-10px";
+      connection.setAttribute("aria-label", t("Đã kết nối", "Connected"));
     });
   }
   const disconnected = () => {
-    if (active())
-      connection.textContent = t(
-        "Mất kết nối socket; dữ liệu đang hiển thị là lần kiểm tra trước.",
-        "Socket disconnected; showing the last check."
-      );
+    if (!active()) return;
+    connection.className = "bullet bullet-dot bg-danger h-10px w-10px";
+    connection.setAttribute("aria-label", t("Mất kết nối", "Disconnected"));
   };
   const onLog = entry => {
     if (!active() || !data || new Date(entry.time).getTime() < Date.now() - 86400000) return;
