@@ -27,6 +27,13 @@ async function resolveDefinition(registry, type, action, req) {
   if (definition.auth && !req.user) {
     throw new AppError(401, "errors.unauthorized");
   }
+  if (
+    definition.auth &&
+    req.user?.accountControl?.forcePasswordChange === true &&
+    !(String(type) === "settings" && String(action) === "security")
+  ) {
+    throw new AppError(403, "auth.password_change_required");
+  }
   const data = definition.data ? await definition.data(req) : {};
   return { definition, data };
 }

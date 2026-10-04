@@ -25,9 +25,11 @@ test("login and 2FA redirects accept only local absolute paths", () => {
   ]) {
     assert.equal(redirect(value), "/", String(value));
   }
-  assert.match(source, /location\.href = safeAuthRedirect\(sessionStorage\.getItem\("auth_2fa_redirect"\)\)/);
+  assert.match(source, /location\.href = postLoginRedirect\(result, sessionStorage\.getItem\("auth_2fa_redirect"\)\)/);
   assert.match(
     source,
-    /location\.href = safeAuthRedirect\(new URLSearchParams\(location\.search\)\.get\("redirect"\)\)/
+    /location\.href = postLoginRedirect\(result, new URLSearchParams\(location\.search\)\.get\("redirect"\)\)/
   );
+  assert.match(source, /postLoginRedirect[\s\S]*safeAuthRedirect\(fallback\)/);
+  assert.match(source, /forcePasswordChange === true[\s\S]*\/profile\?tab=security&forcePassword=1/);
 });

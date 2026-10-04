@@ -1,0 +1,140 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const ejs = require("ejs");
+const User = require("../../models/User");
+const userService = require("../../services/user");
+const accountControl = require("../../services/accountControl");
+
+const root = path.resolve(__dirname, "../..");
+const read = file => fs.readFileSync(path.join(root, file), "utf8");
+
+test("account control schema stores timed locks and forced password state without leaking admin reason to safe user", () => {
+  const until = new Date(Date.now() + 60 * 60 * 1000);
+  const user = new User({
+    name: "Control Test",
+    email: "control@example.com",
+    passwordHash: "hash",
+    accountControl: {
+      lockedUntil: until,
+      lockReason: "Internal admin reason",
+      forcePasswordChange: true
+    }
+  });
+
+  assert.equal(user.accountControl.forcePasswordChange, true);
+  assert.equal(user.accountControl.lockReason, "Internal admin reason");
+  assert.equal(accountControl.isLocked(user), true);
+
+  const safe = userService.createSafeUser(user);
+  assert.equal(safe.accountControl.forcePasswordChange, true);
+  assert.equal(new Date(safe.accountControl.lockedUntil).getTime(), until.getTime());
+  assert.equal(safe.accountControl.lockReason, undefined);
+  assert.equal(safe.accountControl.lockedBy, undefined);
+  assert.doesNotMatch(JSON.stringify(safe), /Internal admin reason/);
+  assert.doesNotMatch(JSON.stringify(user.toJSON()), /Internal admin reason/);
+});
+
+test("account lock state expires by absolute time", () => {
+  assert.equal(accountControl.isLocked({ accountControl: { lockedUntil: new Date(Date.now() + 10000) } }), true);
+  assert.equal(accountControl.isLocked({ accountControl: { lockedUntil: new Date(Date.now() - 10000) } }), false);
+  assert.equal(accountControl.isLocked({ accountControl: { lockedUntil: null } }), false);
+});
+
+test("auth lifecycle blocks locked accounts across password, 2FA, approval and API keys", () => {
+  const auth = read("services/auth.js");
+  const loginSecurity = read("services/loginSecurity.js");
+  const apiAuth = read("middleware/apiKeyAuth.js");
+
+  assert.match(auth, /accountControl\.isLocked\(user\)/);
+  assert.match(auth, /accountControl\.isLocked\(current\)/);
+  assert.match(auth, /account_temporarily_locked/);
+  assert.match(auth, /async function completeTwoFactorLogin[\s\S]*accountControl\.isLocked\(user\)/);
+  assert.match(auth, /async function authenticateApiKey[\s\S]*accountControl\.isLocked\(user\)/);
+  assert.match(loginSecurity, /!accountControl\.isLocked\(user\)/);
+  assert.match(apiAuth, /authenticateApiKey/);
+});
+
+test("forced password change is enforced by API and page guards and clears after owner changes password", () => {
+  const apiAuth = read("middleware/auth.js");
+  const pageAuth = read("middleware/pageAuth.js");
+  const auth = read("services/auth.js");
+  const fragments = read("services/fragments.js");
+
+  assert.match(apiAuth, /forcePasswordChange === true/);
+  for (const route of ["/api/auth/password/change", "/api/auth/logout", "/api/auth/me"]) {
+    assert.ok(apiAuth.includes(route));
+  }
+  assert.match(apiAuth, /password_change_required/);
+  assert.match(pageAuth, /\/profile\?tab=security&forcePassword=1/);
+  assert.match(pageAuth, /password_change_required/);
+  assert.match(fragments, /forcePasswordChange === true/);
+  assert.match(fragments, /String\(type\) === "settings" && String\(action\) === "security"/);
+  assert.match(auth, /accountControl\.forcePasswordChange = false/);
+  assert.match(auth, /"accountControl\.forcePasswordChange": false/);
+});
+
+test("admin account-control APIs audit changes, revoke sessions and protect the current admin", () => {
+  const admin = read("routers/admin.js");
+  const service = read("services/accountControl.js");
+
+  assert.match(admin, /"\/users\/:id\/account-control"/);
+  assert.match(admin, /"\/users\/:id\/revoke-sessions"/);
+  assert.match(admin, /user\.account_control/);
+  assert.match(admin, /user\.sessions_revoke_all/);
+  assert.match(admin, /admin\.self_admin_protected/);
+  assert.match(service, /AuthSession\.updateMany/);
+  assert.match(service, /activeSessionId: null/);
+  assert.match(service, /invalidateUserSessions/);
+  assert.match(service, /365 \* 24 \* 60 \* 60 \* 1000/);
+});
+
+test("admin Metronic user editor exposes timed lock, reason, forced password switch and dropdown session actions", () => {
+  const admin = read("public/js/admin.js");
+
+  assert.match(admin, /type = "checkbox"/);
+  assert.match(admin, /input\("", "datetime-local"\)/);
+  assert.match(admin, /lockReason\.maxLength = 500/);
+  assert.match(admin, /forcePasswordChange/);
+  assert.match(admin, /App\.actionMenu\(menuItems/);
+  assert.match(admin, /revoke-sessions/);
+  assert.match(admin, /account-control/);
+  assert.match(admin, /badge badge-light-danger/);
+  assert.match(admin, /badge badge-light-warning/);
+});
+
+test("post-login flow sends forced-password users directly to Security", () => {
+  const client = read("public/js/scripts.js");
+  assert.match(client, /function postLoginRedirect/);
+  assert.match(client, /forcePasswordChange === true/);
+  assert.match(client, /\/profile\?tab=security&forcePassword=1/);
+  assert.match(client, /location\.replace\(postLoginRedirect\(result, redirect\)\)/);
+  assert.match(client, /location\.href = postLoginRedirect\(result, sessionStorage\.getItem\("auth_2fa_redirect"\)\)/);
+});
+
+test("forced-password profile renders only password recovery path until the password changes", async () => {
+  const content = read("views/themes/default/account/content.ejs");
+  const toolbar = read("views/themes/default/header/user-toolbar.ejs");
+  const container = read("views/themes/default/container.ejs");
+  assert.match(content, /data-force-password-change/);
+  assert.match(content, /forcePasswordChange \? "security"/);
+  assert.match(content, /if \(forcePasswordChange\) action = "security"/);
+  assert.match(toolbar, /forcePasswordChange !== true/);
+  assert.match(container, /forcePasswordChange !== true/);
+
+  const html = await ejs.renderFile(path.join(root, "views/themes/default/account/settings.ejs"), {
+    t: key => key,
+    systemData: {
+      dataUser: {
+        accountControl: { forcePasswordChange: true },
+        settings: { f2a: { active: false } }
+      }
+    }
+  });
+
+  assert.match(html, /auth\.password_change_required_title/);
+  assert.match(html, /data-password-form/);
+  assert.doesNotMatch(html, /id="two-factor-card"/);
+  assert.doesNotMatch(html, /login-security/);
+});

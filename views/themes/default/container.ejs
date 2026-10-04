@@ -142,7 +142,7 @@
     <% if (systemData.render_content !== "users/content") { %>
     <script src="<%=systemData.dynamicConfig.site_url%>/custom/custom.js?v=<%=systemData.dynamicConfig.custom_code_version%>" defer></script>
     <% } %>
-    <% if (systemData.loggedin) { %>
+    <% if (systemData.loggedin && systemData.dataUser.accountControl?.forcePasswordChange !== true) { %>
     <script src="/js/global-search.js?v=1" defer></script>
     <script src="/js/notifications.js?v=3" defer></script>
     <script src="/js/addon-menu.js" defer></script>

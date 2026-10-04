@@ -11,7 +11,25 @@
  * ở routers/pages.js (chỉ chấp nhận đường dẫn nội bộ) nhằm chống open redirect.
  */
 module.exports = (req, res, next) => {
-  if (req.user) return next();
+  if (req.user) {
+    if (req.user.accountControl?.forcePasswordChange === true) {
+      const passwordUrl = "/profile?tab=security&forcePassword=1";
+      const currentPath = (req.baseUrl || "") + (req.path || "");
+      const allowed = currentPath === "/profile" && req.query?.tab === "security";
+      if (!allowed) {
+        if (req.get("X-Requested-Page") === "ajax") {
+          return res.status(403).json({
+            status: false,
+            code: 403,
+            message: req.t("auth.password_change_required"),
+            data: { redirect: passwordUrl }
+          });
+        }
+        return res.redirect(passwordUrl);
+      }
+    }
+    return next();
+  }
 
   const redirect = encodeURIComponent(req.originalUrl || "/");
   const loginUrl = `/auth/login?redirect=${redirect}`;

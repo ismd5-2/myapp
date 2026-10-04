@@ -137,7 +137,10 @@
     "security_verification": "Xác minh bảo mật",
     "current_password_invalid": "Mật khẩu hiện tại không chính xác",
     "change_password_fields_required": "Vui lòng nhập mật khẩu hiện tại và mật khẩu mới",
-    "password_changed_current_session": "Đổi mật khẩu thành công. Các phiên đăng nhập khác đã được đăng xuất."
+    "password_changed_current_session": "Đổi mật khẩu thành công. Các phiên đăng nhập khác đã được đăng xuất.",
+    "account_temporarily_locked": "Tài khoản đang bị khóa tạm thời đến {{until}}.",
+    "password_change_required_title": "Bạn cần đổi mật khẩu",
+    "password_change_required": "Quản trị viên yêu cầu bạn đổi mật khẩu trước khi tiếp tục sử dụng hệ thống."
   },
   "api_key": {
     "required": "API key là bắt buộc",
@@ -161,6 +164,10 @@
     "emails": "Email đã gửi",
     "user_updated": "Đã cập nhật tài khoản",
     "self_admin_protected": "Bạn không thể tự xóa quyền admin hoặc vô hiệu hóa chính mình",
+    "account_lock_until_invalid": "Thời điểm khóa phải nằm trong tương lai và không vượt quá 365 ngày.",
+    "account_lock_reason_required": "Vui lòng nhập lý do khóa tài khoản.",
+    "account_control_saved": "Đã cập nhật kiểm soát tài khoản.",
+    "sessions_revoked": "Đã thu hồi toàn bộ phiên đăng nhập của tài khoản.",
     "backup_completed": "Sao lưu hoàn tất",
     "cron_not_found": "Không tìm thấy Cron job",
     "users": "Người dùng",

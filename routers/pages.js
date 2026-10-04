@@ -40,6 +40,13 @@ function shouldRedirectAuthenticated(req) {
   return !maintenanceLaneForNonAdmin;
 }
 
+function redirectAuthenticated(req, res, next) {
+  if (req.user?.accountControl?.forcePasswordChange === true) {
+    return res.redirect("/profile?tab=security&forcePassword=1");
+  }
+  return shouldRedirectAuthenticated(req) ? res.redirect("/") : next();
+}
+
 /** Chỉ chấp nhận đường dẫn nội bộ; mọi giá trị khác trả về "/" (chống open redirect). */
 function safeInternalPath(value) {
   if (typeof value !== "string") return "/";
@@ -103,7 +110,7 @@ router.get(
 
 router.get(
   "/auth/login",
-  (req, res, next) => (shouldRedirectAuthenticated(req) ? res.redirect("/") : next()),
+  redirectAuthenticated,
   page("login", req => title(req, "pages.login_title"), {
     redirect: req => safeInternalPath(req.query.redirect)
   })
@@ -111,19 +118,24 @@ router.get(
 
 router.get(
   "/auth/register",
-  (req, res, next) => (req.user ? res.redirect("/") : next()),
+  (req, res, next) =>
+    req.user?.accountControl?.forcePasswordChange === true
+      ? res.redirect("/profile?tab=security&forcePassword=1")
+      : req.user
+        ? res.redirect("/")
+        : next(),
   page("register", req => title(req, "pages.register_title"))
 );
 
 router.get(
   "/auth/forgot-password",
-  (req, res, next) => (shouldRedirectAuthenticated(req) ? res.redirect("/") : next()),
+  redirectAuthenticated,
   page("forgot-password", req => title(req, "pages.forgot_title"), { mode: "forgot" })
 );
 
 router.get(
   "/auth/reset-password",
-  (req, res, next) => (shouldRedirectAuthenticated(req) ? res.redirect("/") : next()),
+  redirectAuthenticated,
   page("reset-password", req => title(req, "pages.reset_title"), {
     mode: "reset",
     token: queryToken

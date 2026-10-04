@@ -715,6 +715,12 @@ function safeAuthRedirect(value) {
   }
 }
 
+function postLoginRedirect(result, fallback) {
+  return result?.data?.user?.accountControl?.forcePasswordChange === true
+    ? "/profile?tab=security&forcePassword=1"
+    : safeAuthRedirect(fallback);
+}
+
 // Manual email-code entry and automatic approval checks share one in-flight request.
 let loginApprovalInFlight = null;
 let loginApprovalComplete = false;
@@ -740,7 +746,7 @@ async function completeLoginApproval(code) {
         const redirect = sessionStorage.getItem("auth_approval_redirect");
         sessionStorage.removeItem("auth_approval_challenge");
         sessionStorage.removeItem("auth_approval_redirect");
-        location.replace(safeAuthRedirect(redirect));
+        location.replace(postLoginRedirect(result, redirect));
       }
       return result;
     } finally {
@@ -800,7 +806,7 @@ document.addEventListener("submit", async event => {
           return;
         }
         sessionStorage.removeItem("auth_2fa_challenge");
-        location.href = safeAuthRedirect(sessionStorage.getItem("auth_2fa_redirect"));
+        location.href = postLoginRedirect(result, sessionStorage.getItem("auth_2fa_redirect"));
         sessionStorage.removeItem("auth_2fa_redirect");
         return;
       }
@@ -826,7 +832,7 @@ document.addEventListener("submit", async event => {
         location.href = "/auth/login?2fa=1";
         return;
       }
-      location.href = safeAuthRedirect(new URLSearchParams(location.search).get("redirect"));
+      location.href = postLoginRedirect(result, new URLSearchParams(location.search).get("redirect"));
     } else if (isRegister) {
       const result = await App.request("/api/auth/register", {
         method: "POST",

@@ -1,7 +1,9 @@
 <%
-  const accountInitialTab = typeof initialAccountTab !== "undefined" && ["security", "notifications", "activity"].includes(initialAccountTab) ? initialAccountTab : "profile";
+  const forcePasswordChange = systemData.dataUser.accountControl?.forcePasswordChange === true;
+  const requestedAccountTab = typeof initialAccountTab !== "undefined" && ["security", "notifications", "activity"].includes(initialAccountTab) ? initialAccountTab : "profile";
+  const accountInitialTab = forcePasswordChange ? "security" : requestedAccountTab;
 %>
-<div data-account-tabs data-initial-account-tab="<%=accountInitialTab%>">
+<div data-account-tabs data-initial-account-tab="<%=accountInitialTab%>" data-force-password-change="<%=forcePasswordChange ? "1" : "0"%>">
   <div class="card mb-5 mb-xl-10">
     <div class="card-body pt-9 pb-0">
       <div class="d-flex flex-wrap flex-sm-nowrap align-items-center">
@@ -18,10 +20,10 @@
         </div>
       </div>
       <nav class="nav nav-stretch nav-line-tabs nav-line-tabs-2x border-transparent fs-5 fw-bold mt-5" role="tablist" aria-label="<%=t("pages.profile")%>">
-        <a class="nav-link text-active-primary py-5<%=accountInitialTab === "profile" ? " active" : ""%>" href="/profile" role="tab" aria-controls="account-section" aria-selected="<%=accountInitialTab === "profile" ? "true" : "false"%>" data-account-tab="profile"><%=t("pages.profile")%></a>
+        <a class="nav-link text-active-primary py-5<%=accountInitialTab === "profile" ? " active" : ""%><%=forcePasswordChange ? " d-none" : ""%>" href="/profile" role="tab" aria-controls="account-section" aria-selected="<%=accountInitialTab === "profile" ? "true" : "false"%>" data-account-tab="profile"><%=t("pages.profile")%></a>
         <a class="nav-link text-active-primary py-5<%=accountInitialTab === "security" ? " active" : ""%>" href="/profile?tab=security" role="tab" aria-controls="account-section" aria-selected="<%=accountInitialTab === "security" ? "true" : "false"%>" data-account-tab="security"><%=t("pages.security")%></a>
-        <a class="nav-link text-active-primary py-5<%=accountInitialTab === "notifications" ? " active" : ""%>" href="/profile?tab=notifications" role="tab" aria-controls="account-section" aria-selected="<%=accountInitialTab === "notifications" ? "true" : "false"%>" data-account-tab="notifications"><%=t("pages.notifications")%></a>
-        <a class="nav-link text-active-primary py-5<%=accountInitialTab === "activity" ? " active" : ""%>" href="/profile?tab=activity" role="tab" aria-controls="account-section" aria-selected="<%=accountInitialTab === "activity" ? "true" : "false"%>" data-account-tab="activity"><%=t("pages.activity")%></a>
+        <a class="nav-link text-active-primary py-5<%=accountInitialTab === "notifications" ? " active" : ""%><%=forcePasswordChange ? " d-none" : ""%>" href="/profile?tab=notifications" role="tab" aria-controls="account-section" aria-selected="<%=accountInitialTab === "notifications" ? "true" : "false"%>" data-account-tab="notifications"><%=t("pages.notifications")%></a>
+        <a class="nav-link text-active-primary py-5<%=accountInitialTab === "activity" ? " active" : ""%><%=forcePasswordChange ? " d-none" : ""%>" href="/profile?tab=activity" role="tab" aria-controls="account-section" aria-selected="<%=accountInitialTab === "activity" ? "true" : "false"%>" data-account-tab="activity"><%=t("pages.activity")%></a>
       </nav>
     </div>
   </div>
@@ -38,10 +40,12 @@
   const host = root.querySelector(".content-account");
   const tabs = Array.from(root.querySelectorAll("[data-account-tab]"));
   let requestId = 0;
+  const forcePasswordChange = root.dataset.forcePasswordChange === "1";
   let currentTab = ["security", "notifications", "activity"].includes(root.dataset.initialAccountTab) ? root.dataset.initialAccountTab : "profile";
   const section = action => "/api/fragments/section/settings/" + action;
 
   async function showTab(action, updateHistory = false) {
+    if (forcePasswordChange) action = "security";
     if (!["profile", "security", "notifications", "activity"].includes(action)) action = "profile";
     if (action === currentTab) return;
     const id = ++requestId;

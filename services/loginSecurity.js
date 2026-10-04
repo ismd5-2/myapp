@@ -9,6 +9,7 @@ const emailTemplates = require("./emailTemplates");
 const logger = require("./logger");
 const userService = require("./user");
 const sessionPolicy = require("./sessionPolicy");
+const accountControl = require("./accountControl");
 
 const hash = value => crypto.createHash("sha256").update(String(value)).digest("hex");
 const metadata = req => ({
@@ -24,6 +25,7 @@ function canLogin(user) {
     user.status !== "disabled" &&
     user.status !== "banned" &&
     user.permissions?.login !== false &&
+    !accountControl.isLocked(user) &&
     !(user.emailVerification?.required && !user.emailVerification?.verified)
   );
 }

@@ -1152,6 +1152,178 @@
           factorRow.append(toggle);
         }
         security.append(factorRow);
+
+        const control = user.accountControl || {};
+        const lockedUntilDate = control.lockedUntil ? new Date(control.lockedUntil) : null;
+        const locked = Boolean(lockedUntilDate && lockedUntilDate.getTime() > Date.now());
+        const isSelf = String(user._id) === String(root.dataset.adminUserId);
+        const advanced = node("div", "", "border-top pt-6 mt-6");
+        const advancedHead = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4");
+        const advancedTitle = node("div");
+        advancedTitle.append(
+          node("h4", vi ? "Kiểm soát tài khoản nâng cao" : "Advanced account controls", "fw-bold mb-1"),
+          node(
+            "div",
+            vi
+              ? "Khóa tạm, bắt buộc đổi mật khẩu và thu hồi phiên đăng nhập."
+              : "Temporary lock, forced password change and session revocation.",
+            "text-muted fs-7"
+          )
+        );
+        const advancedBadges = node("div", "", "d-flex flex-wrap gap-2");
+        if (locked)
+          advancedBadges.append(
+            node("span", (vi ? "Khóa đến " : "Locked until ") + formatted(lockedUntilDate), "badge badge-light-danger")
+          );
+        if (control.forcePasswordChange === true)
+          advancedBadges.append(
+            node("span", vi ? "Buộc đổi mật khẩu" : "Password change required", "badge badge-light-warning")
+          );
+        advancedHead.append(advancedTitle, advancedBadges);
+        advanced.append(advancedHead);
+
+        if (locked && control.lockReason) {
+          const reasonAlert = node("div", "", "alert alert-light-danger d-flex flex-column mb-5");
+          reasonAlert.append(
+            node("span", vi ? "Lý do khóa" : "Lock reason", "fw-bold mb-1"),
+            node("span", control.lockReason, "text-gray-700")
+          );
+          advanced.append(reasonAlert);
+        }
+
+        const controlForm = document.createElement("form");
+        const controlGrid = node("div", "", "row g-4 align-items-end");
+
+        const untilCol = node("div", "", "col-lg-4");
+        untilCol.append(node("label", vi ? "Khóa đến" : "Lock until", "form-label fw-semibold"));
+        const lockUntil = input("", "datetime-local");
+        lockUntil.className = "form-control";
+        if (locked) {
+          const localDate = new Date(lockedUntilDate.getTime() - lockedUntilDate.getTimezoneOffset() * 60000);
+          lockUntil.value = localDate.toISOString().slice(0, 16);
+        }
+        lockUntil.disabled = isSelf;
+        untilCol.append(
+          lockUntil,
+          node(
+            "div",
+            vi ? "Để trống nếu không muốn khóa tài khoản." : "Leave empty when no temporary lock is needed.",
+            "form-text"
+          )
+        );
+
+        const reasonCol = node("div", "", "col-lg-4");
+        reasonCol.append(node("label", vi ? "Lý do khóa" : "Lock reason", "form-label fw-semibold"));
+        const lockReason = input(locked ? control.lockReason || "" : "");
+        lockReason.className = "form-control";
+        lockReason.maxLength = 500;
+        lockReason.placeholder = vi ? "Bắt buộc khi đặt thời gian khóa" : "Required when setting a lock";
+        lockReason.disabled = isSelf;
+        reasonCol.append(lockReason);
+
+        const forceCol = node("div", "", "col-lg-4");
+        forceCol.append(node("label", vi ? "Đăng nhập kế tiếp" : "Next login", "form-label fw-semibold d-block"));
+        const forceWrap = node("label", "", "form-check form-switch form-check-custom form-check-solid mt-2");
+        const forcePassword = document.createElement("input");
+        forcePassword.type = "checkbox";
+        forcePassword.className = "form-check-input";
+        forcePassword.checked = control.forcePasswordChange === true;
+        forcePassword.disabled = isSelf;
+        forceWrap.append(
+          forcePassword,
+          node("span", vi ? "Buộc đổi mật khẩu" : "Require password change", "form-check-label fw-semibold")
+        );
+        forceCol.append(forceWrap);
+
+        controlGrid.append(untilCol, reasonCol, forceCol);
+        controlForm.append(controlGrid);
+
+        const controlActions = node("div", "", "d-flex flex-wrap justify-content-end gap-3 mt-5");
+        const saveControl = node("button", vi ? "Lưu kiểm soát" : "Save controls", "btn btn-sm btn-primary");
+        saveControl.type = "submit";
+        saveControl.disabled = isSelf;
+        controlActions.append(saveControl);
+
+        if (!isSelf) {
+          const menuItems = [];
+          if (locked) {
+            menuItems.push({
+              label: vi ? "Mở khóa tài khoản" : "Unlock account",
+              action: async () => {
+                if (!(await App.confirm(vi ? "Mở khóa tài khoản này?" : "Unlock this account?"))) return;
+                await perform(
+                  async () => {
+                    await request("/api/admin/users/" + encodeURIComponent(user._id) + "/account-control", {
+                      method: "PATCH",
+                      body: { lockedUntil: null }
+                    });
+                    await users(1, search.value.trim());
+                  },
+                  vi ? "Đã mở khóa tài khoản" : "Account unlocked",
+                  () => panel.querySelector("[data-user-toolbar]")
+                );
+              }
+            });
+          }
+          menuItems.push({
+            label: vi ? "Thu hồi toàn bộ phiên" : "Revoke all sessions",
+            danger: true,
+            action: async () => {
+              if (
+                !(await App.confirm(
+                  vi
+                    ? "Đăng xuất user khỏi tất cả thiết bị ngay lập tức?"
+                    : "Sign this user out from every device immediately?"
+                ))
+              )
+                return;
+              await perform(
+                () =>
+                  request("/api/admin/users/" + encodeURIComponent(user._id) + "/revoke-sessions", {
+                    method: "POST"
+                  }),
+                vi ? "Đã thu hồi toàn bộ phiên" : "All sessions revoked",
+                advanced
+              );
+            }
+          });
+          controlActions.append(App.actionMenu(menuItems, { label: vi ? "Thao tác khác" : "More actions" }));
+        }
+        controlForm.append(controlActions);
+        controlForm.addEventListener("submit", event => {
+          event.preventDefault();
+          if (isSelf) return;
+          const untilValue = lockUntil.value.trim();
+          const reasonValue = lockReason.value.trim();
+          if (untilValue && !reasonValue) {
+            App.toast(vi ? "Hãy nhập lý do khóa tài khoản." : "Enter a lock reason.", true);
+            return;
+          }
+          const payload = { forcePasswordChange: forcePassword.checked };
+          if (untilValue) {
+            payload.lockedUntil = new Date(untilValue).toISOString();
+            payload.lockReason = reasonValue;
+          } else if (locked) {
+            payload.lockedUntil = null;
+          }
+          saveControl.disabled = true;
+          perform(
+            async () => {
+              await request("/api/admin/users/" + encodeURIComponent(user._id) + "/account-control", {
+                method: "PATCH",
+                body: payload
+              });
+              await users(1, search.value.trim());
+            },
+            vi ? "Đã lưu kiểm soát tài khoản" : "Account controls saved",
+            () => panel.querySelector("[data-user-toolbar]")
+          ).finally(() => {
+            saveControl.disabled = false;
+          });
+        });
+
+        advanced.append(controlForm);
+        security.append(advanced);
         cardBody.append(security);
         card.append(cardBody);
         editorHost.append(card);
@@ -1219,6 +1391,21 @@
             "text-muted fs-8"
           )
         );
+        const rowLockUntil = user.accountControl?.lockedUntil ? new Date(user.accountControl.lockedUntil) : null;
+        if (rowLockUntil && rowLockUntil.getTime() > Date.now()) {
+          access.append(
+            node(
+              "span",
+              (vi ? "Khóa đến " : "Locked until ") + formatted(rowLockUntil),
+              "badge badge-light-danger text-wrap"
+            )
+          );
+        }
+        if (user.accountControl?.forcePasswordChange === true) {
+          access.append(
+            node("span", vi ? "Buộc đổi mật khẩu" : "Password change required", "badge badge-light-warning text-wrap")
+          );
+        }
         cell(row, access);
         cell(
           row,

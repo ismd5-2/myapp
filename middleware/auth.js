@@ -5,6 +5,7 @@
  */
 const authService = require("../services/auth");
 const userService = require("../services/user");
+const accountControl = require("../services/accountControl");
 const { getAuthToken } = require("./token");
 
 module.exports = async (req, res, next) => {
@@ -22,6 +23,12 @@ module.exports = async (req, res, next) => {
       return res.apiError(401, "errors.user_not_found");
     }
 
+    if (accountControl.isLocked(user)) {
+      return res.apiError(423, "auth.account_temporarily_locked", {
+        until: new Date(user.accountControl.lockedUntil).toISOString()
+      });
+    }
+
     if (user.active === false || user.status === "disabled" || user.status === "banned") {
       return res.apiError(403, "errors.user_disabled");
     }
@@ -29,6 +36,12 @@ module.exports = async (req, res, next) => {
     req.user = user;
     req.authSessionId = verified.sessionId;
     res.locals.user = user;
+
+    if (user.accountControl?.forcePasswordChange === true) {
+      const allowed = new Set(["/api/auth/password/change", "/api/auth/logout", "/api/auth/me"]);
+      const path = String(req.originalUrl || "").split("?")[0];
+      if (!allowed.has(path)) return res.apiError(403, "auth.password_change_required");
+    }
 
     return next();
   } catch (error) {

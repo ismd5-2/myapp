@@ -14,6 +14,7 @@ const userService = require("./user");
 const secretCrypto = require("./secretCrypto");
 const loginSecurity = require("./loginSecurity");
 const sessionPolicy = require("./sessionPolicy");
+const accountControl = require("./accountControl");
 
 /** Thời gian sống của phiên đăng nhập (JWT + bản ghi AuthSession): 7 ngày. */
 const TOKEN_TTL_SECONDS = 7 * 24 * 60 * 60;
@@ -91,6 +92,13 @@ async function authenticate(identifier, password) {
   const valid = await bcrypt.compare(String(password ?? ""), user?.passwordHash || DUMMY_PASSWORD_HASH);
   if (!user || !valid) return null;
 
+  if (accountControl.isLocked(user)) {
+    throw new AppError(423, "auth.account_temporarily_locked", {
+      until: new Date(user.accountControl.lockedUntil).toISOString()
+    });
+  }
+  if (user.accountControl?.lockedUntil) await accountControl.clearExpired(user._id);
+
   if (
     user.active === false ||
     user.status === "disabled" ||
@@ -108,6 +116,26 @@ async function authenticate(identifier, password) {
 }
 
 async function createSession(user, req) {
+  const current = await User.findById(user._id).select("active status permissions emailVerification accountControl");
+  if (!current) throw new AppError(401, "errors.user_not_found");
+  if (accountControl.isLocked(current)) {
+    throw new AppError(423, "auth.account_temporarily_locked", {
+      until: new Date(current.accountControl.lockedUntil).toISOString()
+    });
+  }
+  if (
+    current.active === false ||
+    current.status === "disabled" ||
+    current.status === "banned" ||
+    current.permissions?.login === false
+  ) {
+    throw new AppError(403, "auth.login_disabled");
+  }
+  if (current.emailVerification?.required === true && current.emailVerification?.verified !== true) {
+    throw new AppError(403, "auth.email_verification_required");
+  }
+  user.accountControl = current.accountControl;
+
   const token = jwt.sign(
     {
       userId: String(user._id),
@@ -285,7 +313,8 @@ async function authenticateApiKey(rawKey) {
     user.active === false ||
     user.status === "disabled" ||
     user.status === "banned" ||
-    user.permissions?.login === false
+    user.permissions?.login === false ||
+    accountControl.isLocked(user)
   ) {
     return null;
   }
@@ -394,7 +423,16 @@ async function resetPassword(rawToken, password) {
   const token = await consumeOneTimeToken(rawToken, "password_reset");
   if (!token) return false;
   const passwordHash = await bcrypt.hash(password, 12);
-  await User.updateOne({ _id: token.user }, { $set: { passwordHash } });
+  await User.updateOne(
+    { _id: token.user },
+    {
+      $set: {
+        passwordHash,
+        "accountControl.forcePasswordChange": false,
+        "accountControl.forcePasswordChangeSetAt": null
+      }
+    }
+  );
   await AuthSession.updateMany({ user: token.user, revokedAt: null }, { $set: { revokedAt: new Date() } });
   userService.remove?.(String(token.user));
   return true;
@@ -418,6 +456,9 @@ async function changePassword(userId, currentPassword, newPassword, keepSessionI
     throw new AppError(400, "auth.current_password_invalid");
   }
   user.passwordHash = await bcrypt.hash(newPassword, 12);
+  user.accountControl = user.accountControl || {};
+  user.accountControl.forcePasswordChange = false;
+  user.accountControl.forcePasswordChangeSetAt = null;
   await user.save();
   userService.remove?.(String(user._id));
   await AuthSession.updateMany(
@@ -518,6 +559,19 @@ async function completeTwoFactorLogin(challenge, code, req) {
     "+settings.f2a.secret +settings.f2a.recoveryCodeHashes +settings.f2a.lastUsedCounter"
   );
   if (!user || !user.settings?.f2a?.active || !user.settings?.f2a?.secret) return null;
+  if (accountControl.isLocked(user)) {
+    throw new AppError(423, "auth.account_temporarily_locked", {
+      until: new Date(user.accountControl.lockedUntil).toISOString()
+    });
+  }
+  if (
+    user.active === false ||
+    user.status === "disabled" ||
+    user.status === "banned" ||
+    user.permissions?.login === false
+  ) {
+    throw new AppError(403, "auth.login_disabled");
+  }
 
   const secret = secretCrypto.decrypt(user.settings.f2a.secret);
   const result = totp.verifyWithCounter(secret, code);
