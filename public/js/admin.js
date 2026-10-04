@@ -4014,6 +4014,7 @@
       },
       system: {
         tabs: [
+          ["defense", vi ? "Trung tâm phòng thủ" : "Security Defense Center"],
           ["core", vi ? "Nền tảng lõi" : "Core platform"],
           ["tasks", vi ? "Trung tâm tác vụ" : "Task center"],
           ["updates", vi ? "Cập nhật" : "Updates"],
@@ -4083,7 +4084,8 @@
       emails: "email.read",
       outbox: "email.read",
       notifications: "notifications.write",
-      addons: "addons.manage"
+      addons: "addons.manage",
+      defense: "security.read"
     };
     const corePlatformGrants = ["permissions.read", "jobs.read", "migrations.read", "features.read", "incidents.read"];
     const canView = id =>
@@ -4093,6 +4095,9 @@
           ? corePlatformGrants.some(hasGrant)
           : hasGrant(viewGrant[id] || "system.read");
     const views = {
+      defense: async () => {
+        window.__adminOperationsCleanup = await window.renderSecurityDefense(panel, vi);
+      },
       core: async () => {
         window.__adminOperationsCleanup = await window.renderCorePlatform(panel, vi);
       },

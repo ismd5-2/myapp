@@ -31,6 +31,7 @@ module.exports = app => {
   app.use("/api/admin/layout", require("./siteLayout"));
   app.use("/api/admin/site-assets", require("./siteAssets"));
   app.use("/api/admin/core", require("./coreAdmin"));
+  app.use("/api/admin/security-defense", require("./securityDefense"));
   app.use("/api/admin", adminRoutes);
 
   app.use("/api/admin/analytics", analyticsRoutes);

@@ -96,7 +96,11 @@
     "invalid_id": "ID không hợp lệ",
     "invalid_base32": "Secret Base32 không hợp lệ",
     "rate_limited": "Quá nhiều yêu cầu sai. Vui lòng thử lại sau {{wait}}.",
-    "payload_too_large": "Dữ liệu gửi lên quá lớn, vui lòng chọn tệp nhỏ hơn"
+    "payload_too_large": "Dữ liệu gửi lên quá lớn, vui lòng chọn tệp nhỏ hơn",
+    "external_service": "Không thể kết nối dịch vụ {{provider}}: {{detail}}"
+  },
+  "security": {
+    "quarantined": "Địa chỉ IP này đang bị Trung tâm phòng thủ tạm thời cách ly."
   },
   "auth": {
     "required_register_fields": "Vui lòng nhập tên hoặc tên đăng nhập, email và mật khẩu",

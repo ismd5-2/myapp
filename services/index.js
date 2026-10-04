@@ -38,6 +38,8 @@ const jobQueue = require("./jobQueue");
 const migrations = require("./migrations");
 const featureFlags = require("./featureFlags");
 const incidents = require("./incidents");
+const securityDefense = require("./securityDefense");
+const cloudflareDefense = require("./cloudflareDefense");
 const addons = require("./addons/native");
 
 module.exports = {
@@ -79,5 +81,7 @@ module.exports = {
   migrations,
   featureFlags,
   incidents,
+  securityDefense,
+  cloudflareDefense,
   addons
 };

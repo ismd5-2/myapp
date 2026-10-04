@@ -80,6 +80,7 @@ function createApp() {
     });
   app.use(express.static(path.join(__dirname, "public"), { maxAge: "5m" }));
 
+  app.use(require("./services/securityDefense").middleware);
   app.use(require("./services/writeGate").middleware);
   middleware(app);
   app.use(rateLimit({ windowMs: 60_000, max: 360, scope: "dynamic" }));
