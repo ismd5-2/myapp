@@ -12,6 +12,7 @@ on:
   push:
     branches:
       - main
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
@@ -23,7 +24,7 @@ permissions:
 jobs:
   fast:
     name: Fast checks
-    if: github.event_name == 'push' || github.event.pull_request.draft == false
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
@@ -54,7 +55,7 @@ jobs:
           APP_URL: http://localhost:3000
 
       - name: Verify merged commit quickly
-        if: github.event_name == 'push'
+        if: github.event_name != 'pull_request'
         run: npm run check:deploy && npm run check:static
         env:
           NODE_ENV: test
