@@ -53,6 +53,15 @@ function createApp() {
   app.use(express.urlencoded({ extended: false, limit: process.env.FORM_BODY_LIMIT || "256kb" }));
 
   routers.public(app);
+  // Serve the installed browser verifier locally; never expose the rest of node_modules.
+  app.get("/js/vendor/simplewebauthn.js", (req, res) =>
+    res.sendFile(
+      path.join(path.dirname(require.resolve("@simplewebauthn/browser")), "../dist/bundle/index.umd.min.js"),
+      {
+        maxAge: "5m"
+      }
+    )
+  );
   app.use(express.static(path.join(__dirname, "public"), { maxAge: "5m" }));
 
   middleware(app);

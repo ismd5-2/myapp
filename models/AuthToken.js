@@ -32,7 +32,9 @@ const authTokenSchema = new mongoose.Schema(
     usedAt: {
       type: Date,
       default: null
-    }
+    },
+    passkey: { type: mongoose.Schema.Types.ObjectId, ref: "Passkey", default: null },
+    browserHash: { type: String, select: false }
   },
   { timestamps: true, versionKey: false }
 );

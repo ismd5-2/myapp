@@ -57,6 +57,29 @@ function readPassword(value) {
 
 const router = express.Router();
 
+// Password and passkey logins share all account, 2FA, approval and cookie policies.
+async function finishLogin(user, req, res, context = {}) {
+  if (maintenancePolicy.enabled() && maintenancePolicy.hasAdminLane(req) && user.role !== "admin")
+    return res.apiError(403, "maintenance.admin_only");
+  if (user.settings?.f2a?.active)
+    return res.apiSuccess({
+      requiresTwoFactor: true,
+      challenge: await authService.createTwoFactorChallenge(user, context)
+    });
+  const approval = await services.loginSecurity.begin(user, req, context);
+  if (approval) return res.apiSuccess(approval);
+  const { token, expiresAt } = await authService.createSession(user, req, context);
+  csrf.rotateToken(req, res);
+  res.cookie("auth_token", token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    expires: expiresAt
+  });
+  if (user.role === "admin") maintenancePolicy.clearAdminLane(res);
+  return res.apiSuccess({ user: authService.publicUser(user) });
+}
+
 // POST /api/auth/register — tạo tài khoản mới (role "user").
 router.post("/register", authLimiter, async (req, res, next) => {
   try {
@@ -118,33 +141,73 @@ router.post("/login", authLimiter, accountLimiter, async (req, res, next) => {
       return res.apiError(401, "auth.invalid_credentials");
     }
 
-    if (maintenancePolicy.enabled() && maintenancePolicy.hasAdminLane(req) && user.role !== "admin") {
-      return res.apiError(403, "maintenance.admin_only");
-    }
+    return await finishLogin(user, req, res);
+  } catch (error) {
+    return next(error);
+  }
+});
 
-    if (user.settings?.f2a?.active) {
-      return res.apiSuccess({
-        requiresTwoFactor: true,
-        challenge: await authService.createTwoFactorChallenge(user)
-      });
-    }
+router.post("/login/passkey/options", authLimiter, async (req, res, next) => {
+  try {
+    res.set("Cache-Control", "no-store");
+    return res.apiSuccess(await services.passkeys.authenticationOptions(req));
+  } catch (error) {
+    return next(error);
+  }
+});
 
-    const approval = await services.loginSecurity.begin(user, req);
-    if (approval) return res.apiSuccess(approval);
-    const { token, expiresAt } = await authService.createSession(user, req);
-    csrf.rotateToken(req, res);
+router.post("/login/passkey/verify", authLimiter, async (req, res, next) => {
+  try {
+    const { user, passkeyId, browserHash } = await services.passkeys.authenticate(req.body, req);
+    return await finishLogin(user, req, res, { passkeyId, browserHash });
+  } catch (error) {
+    return next(error);
+  }
+});
 
-    res.cookie("auth_token", token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      expires: expiresAt
-    });
-    if (user.role === "admin") maintenancePolicy.clearAdminLane(res);
+router.get("/passkeys", middleware.auth, async (req, res, next) => {
+  try {
+    res.set("Cache-Control", "no-store");
+    return res.apiSuccess(await services.passkeys.list(req.user._id));
+  } catch (error) {
+    return next(error);
+  }
+});
 
-    return res.apiSuccess({
-      user: authService.publicUser(user)
-    });
+router.post("/passkeys/options", middleware.auth, sensitiveLimiter, async (req, res, next) => {
+  try {
+    res.set("Cache-Control", "no-store");
+    return res.apiSuccess(await services.passkeys.registrationOptions(req.user._id, req.body, req));
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.post("/passkeys/verify", middleware.auth, sensitiveLimiter, async (req, res, next) => {
+  try {
+    const passkey = await services.passkeys.registrationVerify(req.user._id, req.body, req);
+    await services.userActivity.recordRequest(req.user._id, "passkey_added", req);
+    return res.apiSuccess({ passkey }, 201, "passkey.added");
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.patch("/passkeys/:id", middleware.auth, sensitiveLimiter, async (req, res, next) => {
+  try {
+    const passkey = await services.passkeys.rename(req.user._id, req.params.id, req.body);
+    await services.userActivity.recordRequest(req.user._id, "passkey_renamed", req);
+    return res.apiSuccess({ passkey }, 200, "passkey.renamed");
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.delete("/passkeys/:id", middleware.auth, sensitiveLimiter, async (req, res, next) => {
+  try {
+    await services.passkeys.remove(req.user._id, req.params.id, req.body, req);
+    await services.userActivity.recordRequest(req.user._id, "passkey_removed", req);
+    return res.apiSuccess(null, 200, "passkey.removed");
   } catch (error) {
     return next(error);
   }
@@ -451,7 +514,7 @@ router.post("/login/approval", authLimiter, async (req, res, next) => {
     if (result.requiresLoginApproval) return res.apiSuccess(result);
     if (maintenancePolicy.enabled() && maintenancePolicy.hasAdminLane(req) && result.user.role !== "admin")
       return res.apiError(403, "maintenance.admin_only");
-    const session = await authService.createSession(result.user, req);
+    const session = await authService.createSession(result.user, req, { passkeyId: result.passkeyId });
     csrf.rotateToken(req, res);
     res.cookie("auth_token", session.token, {
       httpOnly: true,

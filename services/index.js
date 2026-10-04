@@ -4,6 +4,7 @@
 const user = require("./user");
 const userPresence = require("./userPresence");
 const auth = require("./auth");
+const passkeys = require("./passkeys");
 const config = require("./config");
 const view = require("./view");
 const fragments = require("./fragments");
@@ -37,6 +38,7 @@ module.exports = {
   user,
   userPresence,
   auth,
+  passkeys,
   loginSecurity: require("./loginSecurity"),
   config,
   view,

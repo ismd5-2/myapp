@@ -1,3 +1,12 @@
+## 2026-10-04 — Đăng nhập bằng passkey (core 1.18.0)
+
+- Thêm WebAuthn vào lõi: đăng nhập bằng passkey trên thiết bị/điện thoại hoặc khóa bảo mật, yêu cầu xác minh người dùng. Dùng SimpleWebAuthn, khóa công khai và user handle ngẫu nhiên; không lưu dữ liệu sinh trắc học.
+- Hồ sơ → Bảo mật quản lý tối đa 10 passkey: thêm, đổi tên, xóa, xem ngày tạo/lần dùng cuối. Thêm/xóa xác nhận mật khẩu hiện tại và TOTP/mã khôi phục nếu bật 2FA. Xóa giữ phiên hiện tại, thu hồi các phiên khác và hủy đăng nhập đang chờ dùng passkey đã xóa.
+- Dùng cùng chính sách khóa/quyền/email/buộc đổi mật khẩu, 2FA, phê duyệt đăng nhập và một/nhiều phiên hiện có. Mật khẩu và khôi phục tài khoản vẫn hoạt động. Chế độ bảo trì cho phép admin dùng passkey qua admin lane.
+- Challenge WebAuthn chỉ dùng một lần, hết hạn sau 5 phút, ràng buộc trình duyệt và phiên đăng ký. Kiểm tra origin/RP ID từ APP_URL/site_url, chữ ký, user verification và cập nhật bộ đếm nguyên tử. Giới hạn theo IP và theo số passkey với index duy nhất; từ chối nguồn chéo/đăng nhập bằng passkey đã xóa.
+- Danh sách passkey đồng bộ Socket.IO riêng cho chủ tài khoản, dọn listener khi rời tab; ghi nhật ký hoạt động cá nhân, thông báo qua toast. Cancel/Escape của hộp thoại không gửi thao tác API.
+- Thêm kiểm thử ES256 thực với MongoDB/HTTP và kiểm thử trình duyệt CTAP2 cho tạo/đăng nhập/2FA/đổi tên/xóa/hủy. CI chạy bắt buộc cùng kiểm tra phát hành. Hướng dẫn tại `docs/PASSKEYS.md`.
+
 ## 2026-10-04 — Sửa lỗi lõi P1/P2 (core 1.17.1)
 
 - Thống nhất chính sách tài khoản cho HTTP, API key và Socket.IO. Đổi quyền/trạng thái/quyền đăng nhập thu hồi bền vững phiên cũ; bật lại tài khoản không khôi phục phiên đã thu hồi.

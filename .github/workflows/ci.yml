@@ -34,7 +34,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          (npm run release:check && npm run test:integration) 2>&1 | tee check.log
+          (npm run release:check && npm run test:integration && PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" npm run test:passkey-browser) 2>&1 | tee check.log
         env:
           NODE_ENV: test
           MONGO_URI: mongodb://127.0.0.1:27017/app_ci
@@ -45,7 +45,7 @@ jobs:
       - name: Publish check output
         if: always()
         run: |
-          echo "## release:check + integration" >> "$GITHUB_STEP_SUMMARY"
+          echo "## release:check + integration + passkey browser" >> "$GITHUB_STEP_SUMMARY"
           echo '\`\`\`text' >> "$GITHUB_STEP_SUMMARY"
           cat check.log >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
           echo '\`\`\`' >> "$GITHUB_STEP_SUMMARY"

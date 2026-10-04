@@ -92,13 +92,13 @@
 								<!--begin::Input group=-->
 								<div class="fv-row mb-8">
 									<!--begin::Email-->
-									<input type="text" placeholder="<%=i18n.t('username')%>/<%=i18n.t('email')%>" name="username" autocomplete="off" class="form-control bg-transparent" />
+									<input type="text" placeholder="<%=i18n.t('username')%>/<%=i18n.t('email')%>" name="username" autocomplete="username" class="form-control bg-transparent" />
 									<!--end::Email-->
 								</div>
 								<!--end::Input group=-->
 								<div class="fv-row mb-3">
 									<!--begin::Password-->
-									<input type="password" placeholder="<%=i18n.t('password')%>" name="password" autocomplete="off" class="form-control bg-transparent" />
+									<input type="password" placeholder="<%=i18n.t('password')%>" name="password" autocomplete="current-password" class="form-control bg-transparent" />
 									<!--end::Password-->
 								</div>
 								<!--end::Input group=-->
@@ -134,6 +134,13 @@
 									</button>
 								</div>
 								<!--end::Submit button-->
+                <div class="d-grid mb-8" data-hide-in-2fa>
+                  <button type="button" class="btn btn-light-primary" data-passkey-login
+                    data-unsupported="<%=i18n.t('passkey.unsupported')%>"
+                    data-cancelled="<%=i18n.t('passkey.cancelled')%>"
+                    data-failed="<%=i18n.t('passkey.failed')%>"><%=i18n.t('passkey.login')%></button>
+                  <div class="form-text text-center mt-3"><%=i18n.t('passkey.login_hint')%></div>
+                </div>
 								<!--begin::Sign up-->
 								<div class="text-gray-500 text-center fw-semibold fs-6" data-hide-in-2fa><%=i18n.t('new_here')%> 
 								<a href="<%=systemData.dynamicConfig.site_url%>/auth/register" class="link-primary disable-smooth"><%=i18n.t('create_an_account')%></a></div>
@@ -165,7 +172,9 @@
 		<script src="<%=systemData.dynamicConfig.site_url%>/socket.io/socket.io.js"></script>
 		<link rel="stylesheet" href="/css/ui-feedback.css">
 		<script src="/js/ui-feedback.js"></script>
+		<script src="/js/vendor/simplewebauthn.js"></script>
 		<script src="<%=systemData.dynamicConfig.site_url%>/js/scripts.js"></script>
+		<script src="/js/passkeys.js"></script>
 		<!--end::Global Javascript Bundle-->
 		<!--begin::Page Custom Javascript(used by this page)-->
 		

@@ -45,6 +45,7 @@ const userSchema = new mongoose.Schema(
       required: true,
       select: false
     },
+    passkeyUserHandle: { type: String, select: false },
     firstName: {
       type: String,
       default: "",
@@ -183,6 +184,7 @@ const userSchema = new mongoose.Schema(
 userSchema.set("toJSON", {
   transform(doc, ret) {
     delete ret.passwordHash;
+    delete ret.passkeyUserHandle;
     delete ret.loginHistory;
     delete ret.activeSessionId;
     if (ret.accountControl) {

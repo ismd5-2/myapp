@@ -5,6 +5,9 @@ const TYPES = [
   "security_settings_changed",
   "two_factor_enabled",
   "two_factor_disabled",
+  "passkey_added",
+  "passkey_renamed",
+  "passkey_removed",
   "login_approved",
   "login_rejected",
   "session_revoked"
