@@ -35,6 +35,9 @@ const apiKeySchema = new mongoose.Schema(
       default: true,
       index: true
     },
+    rateLimit: { type: Number, default: 120, min: 1, max: 10000 },
+    rotatedAt: { type: Date, default: null },
+    revokedAt: { type: Date, default: null },
     lastUsedAt: {
       type: Date,
       default: null

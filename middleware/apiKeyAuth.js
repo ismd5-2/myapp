@@ -29,6 +29,7 @@ module.exports = async (req, res, next) => {
     req.user = user;
     req.apiKeyId = result.id;
     req.apiKeyScopes = result.scopes;
+    req.apiKeyRateLimit = result.rateLimit;
     res.locals.user = user;
     return next();
   } catch (error) {

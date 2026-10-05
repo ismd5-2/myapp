@@ -299,19 +299,23 @@ async function authenticateApiKey(rawKey, { details = false } = {}) {
     throw error;
   }
 
-  // Ghi nhận lần dùng gần nhất (không chặn luồng nếu ghi thất bại).
+  // Cập nhật có điều kiện để không ghi đè key vừa xoay/thu hồi.
   if (!apiKey.lastUsedAt || Date.now() - apiKey.lastUsedAt.getTime() >= LAST_USED_REFRESH_MS) {
-    apiKey.lastUsedAt = new Date();
-    await apiKey.save();
+    await ApiKey.updateOne(
+      { _id: apiKey._id, active: true, keyHash: apiKey.keyHash },
+      { $max: { lastUsedAt: new Date() } }
+    );
   }
 
-  return details ? { user, id: String(apiKey._id), scopes: apiKey.scopes || ["profile.read"] } : user;
+  return details
+    ? { user, id: String(apiKey._id), scopes: apiKey.scopes || ["profile.read"], rateLimit: apiKey.rateLimit || 120 }
+    : user;
 }
 
 /** Danh sách API key của một người dùng (không bao giờ kèm giá trị key thật). */
 async function listApiKeys(userId) {
   const items = await ApiKey.find({ user: userId })
-    .select("_id name prefix active lastUsedAt expiresAt createdAt scopes")
+    .select("_id name prefix active lastUsedAt expiresAt createdAt scopes rateLimit rotatedAt revokedAt")
     .sort({ createdAt: -1 })
     .lean();
   return items.map(item => ({
@@ -319,6 +323,9 @@ async function listApiKeys(userId) {
     name: item.name,
     prefix: item.prefix,
     active: item.active !== false,
+    rateLimit: item.rateLimit || 120,
+    rotatedAt: item.rotatedAt,
+    revokedAt: item.revokedAt,
     lastUsedAt: item.lastUsedAt,
     expiresAt: item.expiresAt,
     scopes: item.scopes || ["profile.read"],
@@ -327,13 +334,16 @@ async function listApiKeys(userId) {
 }
 
 /**
- * Thu hồi (xoá) một API key của chính người dùng đó.
+ * Thu hồi (giữ metadata) một API key của chính người dùng đó.
  * Điều kiện `user: userId` trong filter chính là lớp chống IDOR:
  * không ai xoá được key của người khác kể cả khi đoán đúng id.
  */
 async function revokeApiKey(userId, keyId) {
-  const result = await ApiKey.deleteOne({ _id: keyId, user: userId });
-  return result.deletedCount === 1;
+  const result = await ApiKey.updateOne(
+    { _id: keyId, user: userId, active: true },
+    { $set: { active: false, revokedAt: new Date(), keyHash: hash(crypto.randomBytes(32)) } }
+  );
+  return result.modifiedCount === 1;
 }
 
 async function issueOneTimeToken(userId, type, ttlMinutes, extra = {}) {

@@ -25,7 +25,9 @@ for (const [path, method, scope, description] of [
     responses: {
       200: { description: "JSON API envelope: status, code, message, data" },
       401: { description: "Invalid, revoked or expired key" },
-      403: { description: "Missing scope or administration grant" }
+      403: { description: "Missing scope or administration grant" },
+      429: { description: "Per-key minute quota or global IP limit exceeded; Retry-After and RateLimit headers" },
+      503: { description: "Shared quota store unavailable" }
     }
   };
 }
@@ -56,11 +58,7 @@ router.get("/openapi.json", (req, res) =>
     paths
   })
 );
-router.use(
-  "/v1",
-  middleware.apiKeyAuth,
-  require("../middleware/rateLimit")({ windowMs: 60000, max: 120, scope: "core-api" })
-);
+router.use("/v1", middleware.apiKeyAuth, services.apiManagement.observe, services.apiManagement.limiter);
 router.get("/v1/me", scopes.requireScope("profile.read"), (req, res) => res.apiSuccess(req.user));
 router.patch("/v1/me", scopes.requireScope("profile.write"), async (req, res) => {
   const name = validation.text(req.body?.name, { min: 1, max: 200 });

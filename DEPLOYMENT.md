@@ -2,7 +2,7 @@
 
 Đây là hướng dẫn cài **hệ thống lõi QuangIT** từ repository [ismd5/myapp](https://github.com/ismd5/myapp). Addon được cài riêng sau khi hệ thống hoạt động.
 
-**Đối chiếu lần cuối:** 2026-10-05, core **1.21.0**. Cấu hình chuẩn: Node.js 22 trong Docker, MongoDB 8, Docker Compose v2 và Nginx/aaPanel phía trước ứng dụng.
+**Đối chiếu lần cuối:** 2026-10-05, core **1.22.0**. Cấu hình chuẩn: Node.js 22 trong Docker, MongoDB 8, Docker Compose v2 và Nginx/aaPanel phía trước ứng dụng.
 
 > Nếu chuyển hệ thống đang chạy, đọc [phần chuyển VPS](#8-chuyển-hệ-thống-đang-chạy-sang-vps-mới) trước. Giữ dữ liệu và khóa cũ; không tạo tài khoản admin hoặc khóa mã hóa mới trên VPS đích.
 
@@ -637,3 +637,7 @@ Không đưa cấu hình bí mật thực tế vào tài liệu. Các hướng d
 Dashboard lấy mẫu metadata mỗi 5 phút, lưu một mẫu/giờ trong DatabaseHealthSample có TTL 30 ngày. Giữ collection này khi chuyển VPS để giữ lịch sử tăng trưởng; chưa đủ 24 giờ sẽ chưa hiện tăng trưởng. Không thêm biến môi trường hoặc port.
 
 Quyền ứng dụng: database.read cho xem, repair.write cho sửa index qua Repair Tools. MongoDB cần dbStats/listCollections/collStats/listIndexes; serverStatus là quyền giám sát instance tùy chọn. Thiếu quyền serverStatus được báo permission_denied, không tự cấp quyền root hoặc bật profiler. Không tự xóa index dư. Xem [DATABASE_HEALTH.md](docs/DATABASE_HEALTH.md).
+
+## API Management Center (1.22.0)
+
+Key hiện có vẫn dùng được, quota mặc định 120 request/phút theo key. Bộ đếm quota luôn dùng MongoDB dù RATE_LIMIT_STORE của giới hạn IP chung là memory; không cần biến môi trường mới. MongoDB không sẵn sàng thì core API trả 503, không bỏ qua quota. IP chung vẫn tối đa 360 request/phút. Model ApiUsageHour có unique key/hour và TTL 30 ngày; RateLimitHit TTL tự xóa bộ đếm hết hạn. Khi chuyển VPS/backup giữ ApiKey, ApiUsageHour và RateLimitHit cùng database. Key được xoay giữ cùng ID/quota/history; key bị thu hồi giữ metadata và không thể kích hoạt lại. Xem [API Management](docs/API_MANAGEMENT.md).

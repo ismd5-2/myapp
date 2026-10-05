@@ -8,6 +8,24 @@ const AppError = require("../services/appError");
 const router = express.Router();
 router.use(auth, admin);
 
+router.get("/api-management", async (req, res) => res.apiSuccess(await services.apiManagement.list(req.query)));
+router.post("/api-management", async (req, res) =>
+  res.apiSuccess(await services.apiManagement.create(req, req.body || {}), 201)
+);
+router.patch("/api-management/:id", async (req, res) =>
+  res.apiSuccess(await services.apiManagement.update(req, req.params.id, req.body || {}))
+);
+router.post("/api-management/:id/rotate", async (req, res) =>
+  res.apiSuccess(await services.apiManagement.rotate(req, req.params.id), 201)
+);
+router.delete("/api-management/:id", async (req, res) => {
+  await services.apiManagement.revoke(req, req.params.id);
+  res.apiSuccess(null);
+});
+router.get("/api-management/:id/usage", async (req, res) =>
+  res.apiSuccess(await services.apiManagement.history(req.params.id))
+);
+
 router.get("/permissions", async (req, res) => {
   return res.apiSuccess({
     grants: services.permissionEngine.grants(),

@@ -85,6 +85,7 @@ module.exports = {
   eventBus,
   jobQueue,
   webhooks: require("./webhooks"),
+  apiManagement: require("./apiManagement"),
   migrations,
   featureFlags,
   incidents,

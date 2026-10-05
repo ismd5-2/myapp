@@ -87,7 +87,7 @@ test("api keys follow the account status and support the full lifecycle", () => 
   assert.match(source, /async function listApiKeys/);
   assert.match(source, /async function revokeApiKey/);
   // Lọc theo user chính là lớp chống IDOR khi thu hồi key.
-  assert.match(source, /ApiKey\.deleteOne\(\{ _id: keyId, user: userId \}\)/);
+  assert.match(source, /ApiKey\.updateOne\(\s*\{ _id: keyId, user: userId, active: true \}/);
 
   const router = read("routers/auth.js");
   assert.match(router, /router\.get\("\/api-keys"/);

@@ -48,6 +48,18 @@ function initApiKeys() {
                 : t("Đã thu hồi", "Revoked"))
           )
         );
+        row.append(
+          el(
+            "small",
+            (item.rateLimit || 120) +
+              " " +
+              t("request/phút", "requests/minute") +
+              " · " +
+              t("Lần dùng cuối: ", "Last used: ") +
+              (item.lastUsedAt ? new Date(item.lastUsedAt).toLocaleString() : "—"),
+            "text-muted fs-8"
+          )
+        );
         if (item.active)
           row.append(
             App.actionMenu(

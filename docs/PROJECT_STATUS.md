@@ -1,8 +1,8 @@
 # Trạng thái dự án QuangIT
 
 > Cập nhật gần nhất: 2026-10-05
-> Source tham chiếu khi tạo tài liệu: `ef570ff1f5be2aa4807f907dbd47ed96ef81fb27`
-> App version: `1.21.0` (Database & Index Health; trạng thái rollout phải đối chiếu CI/CD của commit hiện tại)
+> Source tham chiếu khi tạo tài liệu: `7cd8087c8e3cbc5e6ed1d84ea442712fa1cde3d0`
+> App version: `1.22.0` (API Management Center; trạng thái rollout phải đối chiếu CI/CD của commit hiện tại)
 
 ## Nguồn sự thật
 
@@ -29,7 +29,7 @@ Nếu tài liệu lệch source, sửa tài liệu trong cùng PR/commit.
 - Git là source of truth.
 - CI PASS thì auto-merge theo workflow hiện tại; sau merge phải kiểm tra CI main, Deploy Production, health/readiness và Full CI.
 - Không đụng `.well-known/` nếu nhiệm vụ không yêu cầu.
-- Commit production được xác minh gần nhất khi tạo file này: `ef570ff` (1.21.0 đã deploy, app/MongoDB healthy; đối chiếu CI/CD commit mới nhất cho patch giới hạn kiểm tra index).
+- Commit production được xác minh gần nhất khi tạo file này: `7cd8087` (baseline 1.21.0 đã deploy, CI/Deploy/Full CI pass, app/MongoDB healthy; rollout 1.22.0 phải đối chiếu CI/CD commit hiện tại).
 
 ## Core platform đã hoàn tất
 
@@ -67,7 +67,7 @@ Nếu tài liệu lệch source, sửa tài liệu trong cùng PR/commit.
 - `services/apiScopes.js`
 - integration với auth/core API
 
-Chưa có API Management Center thống nhất cho API key, scope, expiration, rate limit, usage, revoke và admin UI.
+API Management Center đã có: tab Quản lý API, api.read/api.write, dùng lại scoped key foundation, expiry, atomic rotate giữ ID/quota/history, revoke giữ metadata, quota MongoDB theo key, hourly usage TTL 30 ngày và audit lifecycle. Xem [API_MANAGEMENT.md](API_MANAGEMENT.md).
 
 ### Secrets
 
@@ -91,7 +91,7 @@ Repair Tools đã có:
 - không dùng `syncIndexes()`
 - không tự drop index dư
 
-Dashboard Database & Index Health đã có trong core 1.21.0 theo yêu cầu ưu tiên phần 4. Có collection/index size, document count metadata, hourly history/24h growth, ping và serverStatus connection/operation counters. Không bật profiler; thiếu quyền metrics được báo rõ. API Management Center và Trash/Restore vẫn chưa triển khai.
+Dashboard Database & Index Health đã có trong core 1.21.0 theo yêu cầu ưu tiên phần 4. Có collection/index size, document count metadata, hourly history/24h growth, ping và serverStatus connection/operation counters. Không bật profiler; thiếu quyền metrics được báo rõ. API Management Center đã triển khai trong core 1.22.0; Trash/Restore chưa bắt đầu.
 
 ### Storage drivers
 
@@ -121,11 +121,11 @@ Core Storage đã tách API/driver boundary, nhưng runtime hiện chủ yếu d
 
 Theo `docs/ROADMAP.md`, mục chưa hoàn thành có ưu tiên cao nhất hiện tại là:
 
-**P1 — API Management Center**
+**P2 — Trash / Soft Delete / Restore Center**
 
 Khi người dùng nói “tiếp tục” mà không chỉ định chức năng khác:
 
-1. Xác minh foundation API scopes/key hiện tại và phần quản lý còn thiếu.
-2. Chỉ triển khai **API Management Center** khi người dùng yêu cầu tiếp tục.
-3. Không tự bắt đầu Trash/Restore hoặc mục tiếp theo trong cùng lượt.
+1. Xác minh foundation xóa/khôi phục và resource addon hiện tại.
+2. Chỉ triển khai **Trash / Soft Delete / Restore Center** khi người dùng yêu cầu tiếp tục.
+3. Không tự bắt đầu mục tiếp theo trong cùng lượt.
 4. Sau khi hoàn thành + deploy + Full CI PASS, cập nhật file này và `docs/ROADMAP.md`, rồi dừng chờ người dùng.
