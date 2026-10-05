@@ -74,6 +74,11 @@ test(
           })
           .click();
       };
+      const click = async selector => {
+        interaction = selector;
+        console.log("Credential browser click:", selector);
+        await page.locator(selector).click();
+      };
       await login(owner);
       assert.equal(await page.$eval('[data-admin-tab="core"]', el => el.textContent), "Hệ Thống Nâng Cao");
       assert.equal(await page.$eval('[data-admin-tab="core"]', el => el.classList.contains("btn-primary")), true);
@@ -118,13 +123,13 @@ test(
       });
       await menu(3);
       await page.waitForSelector(".swal2-popup", { visible: true });
-      await page.locator(".swal2-cancel").click();
+      await click(".swal2-cancel");
       await page.waitForSelector(".swal2-popup", { hidden: true });
       assert.equal(protectCalls, 0);
       assert.equal((await Config.findOne({ key: "smtp_password" }).lean()).value, "browser-legacy-fixture");
       await menu(3);
       await page.waitForSelector(".swal2-popup", { visible: true });
-      await page.locator(".swal2-confirm").click();
+      await click(".swal2-confirm");
       await page.waitForFunction(() =>
         document.querySelector('[data-credential-id="smtp_password"]')?.textContent.includes("Đã mã hóa")
       );
@@ -137,16 +142,16 @@ test(
       await page.waitForSelector("[data-credential-value]", { visible: true });
       assert.equal(await page.$eval("[data-credential-value]", el => el.type), "password");
       await page.type("[data-credential-value]", "browser-new-fixture");
-      await page.locator("[data-credential-save]").click();
+      await click("[data-credential-save]");
       await page.waitForSelector(".swal2-popup", { visible: true });
-      await page.locator(".swal2-cancel").click();
+      await click(".swal2-cancel");
       await page.waitForFunction(() => !document.querySelector("[data-credential-save]").disabled);
       assert.equal(updateCalls, 0);
       assert.equal(await page.$eval("[data-credential-value]", el => el.value), "");
       await page.type("[data-credential-value]", "browser-new-fixture");
-      await page.locator("[data-credential-save]").click();
+      await click("[data-credential-save]");
       await page.waitForSelector(".swal2-popup", { visible: true });
-      await page.locator(".swal2-confirm").click();
+      await click(".swal2-confirm");
       await page.waitForFunction(() => document.querySelector("[data-credentials-form]").hidden);
       await page.waitForNetworkIdle({ idleTime: 300 });
       assert.equal(updateCalls, 1);
@@ -251,7 +256,11 @@ test(
               scroll: [scrollX, scrollY],
               tableScroll: wrap ? [wrap.scrollLeft, wrap.clientWidth, wrap.scrollWidth] : null,
               popup: Boolean(document.querySelector(".swal2-container")),
-              formHidden: document.querySelector("[data-credentials-form]")?.hidden
+              formHidden: document.querySelector("[data-credentials-form]")?.hidden,
+              inputLength: document.querySelector("[data-credential-value]")?.value.length,
+              inputVisible: detail(document.querySelector("[data-credential-value]")),
+              save: detail(document.querySelector("[data-credential-save]")),
+              saveDisabled: document.querySelector("[data-credential-save]")?.disabled
             };
           }, interaction)
           .catch(() => ({ unavailable: true }));
