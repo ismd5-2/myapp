@@ -29,6 +29,7 @@
 - [x] Incident Center
 - [x] Security Defense Center
 - [x] Core Storage / Media Manager
+- [x] Object Storage Drivers
 - [x] Data Retention Manager
 - [x] Module Registry / Dependency Health
 - [x] Repair Tools

@@ -99,7 +99,7 @@ Dashboard Database & Index Health đã có trong core 1.21.0 theo yêu cầu ưu
 
 ### Storage drivers
 
-Core Storage đã tách API/driver boundary, nhưng runtime hiện chủ yếu dùng local storage. S3/R2/MinIO chưa phải storage driver core hoàn chỉnh.
+Object Storage Drivers hoàn tất core 1.27.0: S3-compatible S3/R2/MinIO, cấu hình mã hóa, kiểm tra kết nối, copy local giữ checksum/bản local và URL media hiện có. Mặc định local; xem [OBJECT_STORAGE.md](OBJECT_STORAGE.md) cho backup remote và giới hạn đổi target.
 
 ## Addon / nền tảng mở rộng đáng chú ý
 
@@ -125,11 +125,11 @@ Core Storage đã tách API/driver boundary, nhưng runtime hiện chủ yếu d
 
 Theo `docs/ROADMAP.md`, mục chưa hoàn thành có ưu tiên cao nhất hiện tại là:
 
-**P6 — Object Storage Drivers: S3 / R2 / MinIO**
+**P7 — Event Timeline nâng cao (FOUNDATION EXISTS; rà nhu cầu trước khi mở rộng)**
 
 Khi người dùng nói “tiếp tục” mà không chỉ định chức năng khác:
 
-1. Xác minh Core Storage abstraction và offsite S3 foundation hiện tại.
-2. Chỉ triển khai **Object Storage Drivers** khi người dùng yêu cầu tiếp tục.
+1. Xác minh Event Bus/CoreEvent và timeline hiện có, tránh tạo event store trùng.
+2. Đối chiếu nhu cầu search/filter/correlation/deep links của P7; chỉ mở rộng một chức năng khi cần.
 3. Không tự bắt đầu mục tiếp theo trong cùng lượt.
 4. Sau khi hoàn thành + deploy + Full CI PASS, cập nhật file này và `docs/ROADMAP.md`, rồi dừng chờ người dùng.
