@@ -145,6 +145,9 @@ test(
       await click("[data-credential-save]");
       await page.waitForSelector(".swal2-popup", { visible: true });
       await click(".swal2-cancel");
+      // The submit handler enables Save before SweetAlert finishes its closing animation.
+      // Wait until the cancelled dialog is gone before starting another submission.
+      await page.waitForSelector(".swal2-popup", { hidden: true });
       await page.waitForFunction(() => !document.querySelector("[data-credential-save]").disabled);
       assert.equal(updateCalls, 0);
       assert.equal(await page.$eval("[data-credential-value]", el => el.value), "");
