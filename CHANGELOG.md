@@ -1,3 +1,7 @@
+## 2026-10-05 — Ổn định kiểm tra browser sau Import / Export
+
+- Test Webhook chờ các request/font ban đầu của Admin hoàn tất và kiểm tra nút tab tại vị trí click trước thao tác, tránh click lệch khi hàng tab đổi dòng. Giữ đầy đủ kiểm tra CRUD/Hủy/reader/mobile; không tăng timeout hoặc bỏ qua test.
+
 ## 2026-10-05 — Data Import / Export Center (core 1.24.0)
 
 - Tab Nhập / Xuất dữ liệu: gói JSON 2 MiB/500 mục, chọn resource, file/textarea, validation/dry-run và bảng trước/sau. Bắt buộc preview trước apply; Hủy không ghi dữ liệu.
