@@ -1,8 +1,8 @@
 # Trạng thái dự án QuangIT
 
 > Cập nhật gần nhất: 2026-10-05
-> Source tham chiếu khi tạo tài liệu: `a3848f28dcd247bf3430dac27466ef58f36bc42b`
-> App version: `1.26.0` (Google/Facebook, OTP Telegram và CAPTCHA; trạng thái rollout phải đối chiếu CI/CD của commit hiện tại)
+> Source tham chiếu khi tạo tài liệu: `9abf0ccea9837b141dbe418616330e919c1d96e8`
+> App version: `1.27.0` (Object Storage S3/R2/MinIO; trạng thái rollout phải đối chiếu CI/CD của commit hiện tại)
 
 ## Nguồn sự thật
 
@@ -29,11 +29,11 @@ Nếu tài liệu lệch source, sửa tài liệu trong cùng PR/commit.
 - Git là source of truth.
 - CI PASS thì auto-merge theo workflow hiện tại; sau merge phải kiểm tra CI main, Deploy Production, health/readiness và Full CI.
 - Không đụng `.well-known/` nếu nhiệm vụ không yêu cầu.
-- Commit production baseline được xác minh: `a3848f2` (1.25.0, CI/Deploy/Full CI pass, 481 tests; app/MongoDB healthy). Rollout 1.26.0 phải đối chiếu CI/CD commit mới nhất.
+- Commit production baseline được xác minh: `9abf0cc` (1.26.0, CI/Deploy/Full CI pass, 494 tests; app/MongoDB healthy). Rollout 1.27.0 phải đối chiếu CI/CD commit mới nhất.
 
 ## Đăng nhập bổ sung theo yêu cầu
 
-Google/Facebook, OTP Telegram thay mật khẩu và CAPTCHA hoàn tất source core 1.26.0; cấu hình/công tắc tại Admin → Website → Đăng nhập và CAPTCHA. Liên kết trong Hồ sơ → Bảo mật, state/browser binding, unique/TTL, máy chủ kiểm tra CAPTCHA sau 4 lần sai, giữ luồng TOTP/phê duyệt hiện có. Mặc định tắt và cần khóa nhà cung cấp để kích hoạt. Xem [AUTH_METHODS.md](AUTH_METHODS.md); rollout/Full CI đối chiếu commit hiện tại. P6 chưa triển khai trong lượt này.
+Google/Facebook, OTP Telegram thay mật khẩu và CAPTCHA hoàn tất source core 1.26.0; cấu hình/công tắc tại Admin → Website → Đăng nhập và CAPTCHA. Liên kết trong Hồ sơ → Bảo mật, state/browser binding, unique/TTL, máy chủ kiểm tra CAPTCHA sau 4 lần sai, giữ luồng TOTP/phê duyệt hiện có. Mặc định tắt và cần khóa nhà cung cấp để kích hoạt. Xem [AUTH_METHODS.md](AUTH_METHODS.md); rollout/Full CI đối chiếu commit hiện tại. P6 được nâng cấp trong core 1.27.0.
 
 ## Core platform đã hoàn tất
 
@@ -47,6 +47,7 @@ Google/Facebook, OTP Telegram thay mật khẩu và CAPTCHA hoàn tất source c
 | Incident Center | DONE | Fingerprint, count, reopen/resolve/ignore |
 | Security Defense Center | DONE | Threat score, local quarantine/throttle, Cloudflare integration |
 | Core Storage / Media | DONE | Avatar/logo/favicon/PWA/Site Studio dùng storage chung |
+| Object Storage Drivers | DONE | S3/R2/MinIO, encrypted settings, checksum copy giữ local, health và giữ URL; xem OBJECT_STORAGE.md |
 | Data Retention Manager | DONE | 11 nhóm dữ liệu + centralized retention + cleanup job |
 | Module Registry / Dependency Health | DONE | Core/addon health, dependency propagation |
 | Repair Tools | DONE | Cache/auth/index/config/orphan-media repair có SystemTask + Audit |

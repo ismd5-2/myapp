@@ -1,3 +1,11 @@
+## 2026-10-05 — Object Storage Drivers (core 1.27.0)
+
+- Core Storage hỗ trợ S3/R2/MinIO, cấu hình mã hóa/che khóa riêng và CAS, health đọc/ghi/xóa, quyền storage.read/write; mặc định local.
+- Copy local → object qua Job Queue/System Tasks, preview/xác nhận, giữ local, SHA-256 GET verification, conditional put không ghi đè xung đột, recheck actor/config và lease cho writers.
+- Giữ URL /uploads, proxy GET/HEAD/ETag/range, PWA đọc remote; 404 fallback local, provider failure 503; xóa cả remote và local tránh phục sinh.
+- Storage UI Metronic/App.actionMenu/SweetAlert/toast/socket cleanup giữ draft, Module Registry probe và Audit. Credentials thêm hai mục Object Storage riêng.
+- Kiểm thử signed AWS SDK + MongoDB + Chrome, mở rộng browser CI trước merge. Hướng dẫn backup remote riêng, chuyển VPS/rollback/giới hạn tại docs/OBJECT_STORAGE.md và DEPLOYMENT.md.
+
 ## 2026-10-05 — Google/Facebook, OTP Telegram và CAPTCHA (core 1.26.0)
 
 - Admin → Website → Đăng nhập và CAPTCHA: công tắc riêng, cấu hình khóa được che/mã hóa, callback URL và cài webhook Telegram có xác nhận.

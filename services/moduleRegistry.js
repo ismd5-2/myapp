@@ -141,6 +141,14 @@ async function checkCore(id) {
 
   if (id === "storage") {
     const driver = storage.driver();
+    if (driver === "s3") {
+      try {
+        await require("./storageS3").health();
+        return result("healthy", "", { driver });
+      } catch {
+        return result("degraded", "storage_unavailable", { driver });
+      }
+    }
     if (driver !== "local") return result("degraded", "storage_driver_unsupported", { driver });
     try {
       await fs.access(storage.ROOT);

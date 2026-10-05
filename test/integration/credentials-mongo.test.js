@@ -95,8 +95,8 @@ test(
       let list = await reader.request(path + "?limit=100");
       assert.equal(list.status, 200);
       assert.equal(list.payload.data.items.length, 10);
-      assert.equal(list.payload.data.total, 17);
-      assert.equal((await reader.request(path + "?page=2")).payload.data.items.length, 7);
+      assert.equal(list.payload.data.total, 19);
+      assert.equal((await reader.request(path + "?page=2")).payload.data.items.length, 9);
       assert.equal((await outsider.request(path)).status, 403);
       let smtp = await find(reader, "smtp_password");
       assert.equal(smtp.mask, "••••••••");

@@ -66,6 +66,7 @@ window.renderCorePlatform = async (panel, vi) => {
 
   let destroyed = false;
   let activeCleanup = null;
+  let storageGeneration = 0;
   let current = "";
 
   const host = node("div");
@@ -124,6 +125,7 @@ window.renderCorePlatform = async (panel, vi) => {
   }
 
   function cleanup() {
+    storageGeneration++;
     activeCleanup?.();
     activeCleanup = null;
   }
@@ -1365,8 +1367,13 @@ window.renderCorePlatform = async (panel, vi) => {
   }
 
   async function renderStorage() {
-    const state = await request("/api/admin/core/storage");
-    if (destroyed || current !== "storage") return;
+    const generation = storageGeneration;
+    const settings = await request("/api/admin/core/storage/settings");
+    const state = await request("/api/admin/core/storage").catch(e => {
+      App.toast(e.message, true);
+      return { driver: settings.driver, files: "—", bytes: null, namespaces: [] };
+    });
+    if (destroyed || current !== "storage" || generation !== storageGeneration) return;
 
     host.append(
       summary([
@@ -1381,15 +1388,165 @@ window.renderCorePlatform = async (panel, vi) => {
       ])
     );
 
-    const note = node(
-      "div",
-      t(
-        "Avatar, logo, favicon/PWA và Site Studio hiện dùng chung Storage service. Backend hiện tại là local volume; API service đã tách để có thể thay driver sau này.",
-        "Avatar, logo, favicon/PWA, and Site Studio now share the Storage service. The current backend is the local volume; the service API is isolated so the driver can be replaced later."
-      ),
-      "alert alert-light-primary mb-6"
+    const form = node("form", "", "card mb-6");
+    const body = node("div", "", "card-body");
+    body.append(node("h3", t("Object Storage: S3 / R2 / MinIO", "Object Storage: S3 / R2 / MinIO"), "fs-4 mb-5"));
+    body.append(
+      node(
+        "p",
+        t(
+          "Sao chép giữ file local và kiểm tra checksum. Chuyển sang S3 sẽ giữ URL /uploads; object chưa có sẽ đọc local. Bucket nên dành riêng cho media công khai.",
+          "Copy retains local files and verifies checksums. S3 keeps /uploads URLs and falls back to local for missing objects. Use a bucket dedicated to public media."
+        ),
+        "text-muted text-break"
+      )
     );
-    host.append(note);
+    const grid = node("div", "", "row g-5");
+    const inputs = {};
+    for (const [field, label] of [
+      ["driver", "Driver"],
+      ["endpoint", "Endpoint"],
+      ["region", "Region"],
+      ["bucket", "Bucket"],
+      ["prefix", "Prefix"],
+      ["accessKey", "Access key"],
+      ["secretKey", "Secret key"]
+    ]) {
+      const wrap = node("div", "", "col-12 col-lg-6"),
+        labelEl = node("label", label, "form-label fw-semibold");
+      const input = node(field === "driver" ? "select" : "input", "", "form-control");
+      input.id = "storage-setting-" + field;
+      labelEl.htmlFor = input.id;
+      input.dataset.storageSetting = field;
+      if (field === "driver")
+        for (const name of ["local", "s3"]) {
+          const option = node("option", name);
+          option.value = name;
+          input.append(option);
+        }
+      else {
+        input.type = ["accessKey", "secretKey"].includes(field) ? "password" : "text";
+        if (input.type === "password") {
+          input.autocomplete = "new-password";
+          input.placeholder = settings[field + "Configured"]
+            ? t("Đã cấu hình; để trống để giữ", "Configured; blank keeps existing")
+            : "";
+        }
+      }
+      input.value = settings[field] || "";
+      input.disabled = !has("storage.write");
+      inputs[field] = input;
+      wrap.append(labelEl, input);
+      grid.append(wrap);
+    }
+    body.append(grid);
+    const actions = node("div", "", "d-flex flex-wrap gap-3 mt-6");
+    const save = node("button", t("Lưu cấu hình", "Save settings"), "btn btn-sm btn-primary");
+    save.type = "submit";
+    save.dataset.storageSave = "1";
+    save.disabled = !has("storage.write");
+    actions.append(save);
+    if (has("storage.write"))
+      actions.append(
+        App.actionMenu(
+          [
+            {
+              label: t("Kiểm tra đọc/ghi/xóa", "Test read/write/delete"),
+              action: async () => {
+                try {
+                  await request("/api/admin/core/storage/test", { method: "POST", body: {} });
+                  App.toast(t("Kết nối và đọc/ghi/xóa thành công.", "Connection and read/write/delete passed."));
+                } catch (e) {
+                  App.toast(e.message, true);
+                }
+              }
+            },
+            {
+              label: t("Xem trước và sao chép local", "Preview and copy local"),
+              action: async () => {
+                try {
+                  const preview = await request("/api/admin/core/storage/copy-preview");
+                  if (
+                    !(await App.confirm(
+                      t("Sao chép ", "Copy ") +
+                        preview.files +
+                        t(
+                          " file (giữ local, không ghi đè xung đột)?",
+                          " files (retain local; do not overwrite conflicts)?"
+                        )
+                    ))
+                  )
+                    return;
+                  const job = await request("/api/admin/core/storage/copy", {
+                    method: "POST",
+                    body: { version: preview.version }
+                  });
+                  App.toast(
+                    t(
+                      "Đã tạo tác vụ sao chép. Theo dõi tại Hàng đợi nền / System Tasks. ID: ",
+                      "Copy queued. Track it in Background Queue / System Tasks. ID: "
+                    ) + job._id
+                  );
+                } catch (e) {
+                  App.toast(e.message, true);
+                }
+              }
+            }
+          ],
+          { label: t("Thao tác", "Actions") }
+        )
+      );
+    body.append(actions);
+    form.append(body);
+    host.append(form);
+    let dirty = false;
+    form.addEventListener("input", () => {
+      dirty = true;
+    });
+    form.addEventListener("change", () => {
+      dirty = true;
+    });
+    const refreshStorage = () => {
+      if (!destroyed && current === "storage" && !dirty && !save.disabled) show("storage");
+    };
+    App.socket?.on("core:storage", refreshStorage);
+    App.socket?.on("connect", refreshStorage);
+    activeCleanup = () => {
+      App.socket?.off("core:storage", refreshStorage);
+      App.socket?.off("connect", refreshStorage);
+    };
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      if (!has("storage.write")) return;
+      if (
+        inputs.driver.value !== settings.driver &&
+        !(await App.confirm(
+          t(
+            "Đổi driver lưu trữ? Kiểm tra kết nối sẽ chạy trước khi lưu.",
+            "Change storage driver? Connection checks run before saving."
+          )
+        ))
+      )
+        return;
+      save.disabled = true;
+      try {
+        await request("/api/admin/core/storage/settings", {
+          method: "PUT",
+          body: {
+            version: settings.version,
+            ...Object.fromEntries(Object.entries(inputs).map(([key, input]) => [key, input.value]))
+          }
+        });
+        App.toast(t("Đã lưu Storage.", "Storage saved."));
+        await show("storage");
+      } catch (e) {
+        App.toast(e.message, true);
+        save.disabled = false;
+      } finally {
+        inputs.accessKey.value = "";
+        inputs.secretKey.value = "";
+      }
+    });
 
     const namespaceShell = tableShell([
       t("Namespace", "Namespace"),
@@ -1408,7 +1565,7 @@ window.renderCorePlatform = async (panel, vi) => {
       const result = await request(
         "/api/admin/core/storage/files?namespace=" + encodeURIComponent(namespace) + "&limit=100"
       );
-      if (destroyed || current !== "storage") return;
+      if (destroyed || current !== "storage" || generation !== storageGeneration) return;
 
       const card = node("div", "", "card border border-gray-200");
       const body = node("div", "", "card-body p-5");

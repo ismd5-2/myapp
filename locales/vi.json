@@ -734,5 +734,14 @@
   "credentials": {
     "unavailable": "Khóa mã hóa credential chưa sẵn sàng hoặc dữ liệu không thể giải mã.",
     "changed": "Credential đã thay đổi. Hãy làm mới và thử lại."
+  },
+  "storage": {
+    "not_configured": "Chưa cấu hình Object Storage.",
+    "stale": "Cấu hình đã thay đổi. Hãy tải lại và thử lại.",
+    "active_target": "Driver S3 đang hoạt động: giữ bucket, endpoint và prefix để không mất truy cập file. Khôi phục đầy đủ dữ liệu local trước khi đổi backend.",
+    "conflict": "Object cùng tên đã có nội dung khác; không ghi đè.",
+    "busy": "Storage đang có thao tác khác. Vui lòng thử lại.",
+    "copy_limit": "Sao chép hỗ trợ tối đa 10.000 file mỗi kho.",
+    "copy_invalid": "Kho local có tên file/namespace không hợp lệ."
   }
 }

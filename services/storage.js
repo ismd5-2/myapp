@@ -3,6 +3,9 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const config = require("./config");
 const AppError = require("./appError");
+const s3 = require("./storageS3");
+const lock = require("./operationLock");
+const Lock = require("../models/OperationLock");
 
 const ROOT = path.resolve(process.env.STORAGE_ROOT || path.resolve(__dirname, "../public/uploads"));
 const MAX_LIST = 1000;
@@ -15,6 +18,10 @@ function driver() {
 
 function assertLocal() {
   if (driver() !== "local") throw new AppError(503, "errors.storage_unavailable");
+}
+
+async function writeAllowed() {
+  if (!["local", "s3"].includes(driver())) throw new AppError(503, "errors.storage_unavailable");
 }
 
 function namespace(value) {
@@ -41,7 +48,6 @@ function filename(value) {
 }
 
 function directory(ns) {
-  assertLocal();
   return path.join(ROOT, ...namespace(ns).split("/"));
 }
 
@@ -91,14 +97,13 @@ function safeStoredName(original, { prefix = "", extension = "" } = {}) {
   return filename(String(prefix || "") + crypto.randomUUID() + "-" + stem + suffix);
 }
 
-async function save(ns, buffer, options = {}) {
-  assertLocal();
+async function saveUnlocked(ns, buffer, options = {}) {
+  await writeAllowed();
   if (!Buffer.isBuffer(buffer) || !buffer.length) throw new AppError(400, "errors.validation");
   const maxBytes = Math.max(1, Math.min(100 * 1024 * 1024, Number(options.maxBytes) || 10 * 1024 * 1024));
   if (buffer.length > maxBytes) throw new AppError(413, "errors.payload_too_large");
 
   const dir = directory(ns);
-  await fs.mkdir(dir, { recursive: true });
 
   const name = options.name
     ? filename(options.name)
@@ -106,13 +111,18 @@ async function save(ns, buffer, options = {}) {
         prefix: options.prefix || "",
         extension: options.extension || ""
       });
+  if (driver() === "s3") {
+    await s3.put(namespace(ns), name, buffer, options.overwrite === true);
+    return { name, url: url(ns, name), bytes: buffer.length, driver: "s3" };
+  }
+  await fs.mkdir(dir, { recursive: true });
   const target = filePath(ns, name);
   await fs.writeFile(target, buffer, { flag: options.overwrite === true ? "w" : "wx", mode: 0o644 });
   return { name, url: url(ns, name), bytes: buffer.length, driver: "local" };
 }
 
-async function remove(value, options = {}) {
-  assertLocal();
+async function removeUnlocked(value, options = {}) {
+  await writeAllowed();
   const parsed =
     typeof value === "string" && value.startsWith("/uploads/")
       ? parseUrl(value)
@@ -120,6 +130,7 @@ async function remove(value, options = {}) {
   if (options.namespace && namespace(options.namespace) !== parsed.namespace)
     throw new AppError(400, "errors.validation");
 
+  const remoteExisted = driver() === "s3" ? await s3.remove(parsed.namespace, parsed.name) : false;
   const target = filePath(parsed.namespace, parsed.name);
   let existed = true;
   try {
@@ -128,10 +139,21 @@ async function remove(value, options = {}) {
     existed = false;
   }
   await fs.rm(target, { force: true });
-  return { deleted: existed, url: url(parsed.namespace, parsed.name) };
+  return { deleted: existed || remoteExisted, url: url(parsed.namespace, parsed.name) };
 }
 
 async function list(ns, options = {}) {
+  if (driver() === "s3") {
+    const data = await s3.scan(namespace(ns) + "/", Math.max(1, Math.min(MAX_LIST, Number(options.limit) || 100)));
+    return data.files
+      .filter(item => !item.relative.slice(namespace(ns).length + 1).includes("/"))
+      .map(item => ({
+        name: filename(item.relative.split("/").pop()),
+        url: url(ns, item.relative.split("/").pop()),
+        bytes: item.bytes,
+        modifiedAt: item.modifiedAt
+      }));
+  }
   assertLocal();
   const dir = directory(ns);
   const limit = Math.max(1, Math.min(MAX_LIST, Number(options.limit) || 100));
@@ -182,6 +204,31 @@ async function walk(dir, relative = "", result = { files: 0, bytes: 0, namespace
 }
 
 async function stats() {
+  if (driver() === "s3") {
+    const data = await s3.scan();
+    const namespaces = new Map();
+    let bytes = 0;
+    for (const item of data.files) {
+      const parts = item.relative.split("/");
+      parts.pop();
+      const ns = parts.join("/");
+      if (!ns) continue;
+      const row = namespaces.get(ns) || { namespace: ns, files: 0, bytes: 0 };
+      row.files++;
+      row.bytes += item.bytes;
+      bytes += item.bytes;
+      namespaces.set(ns, row);
+    }
+    return {
+      driver: "s3",
+      files: data.files.length,
+      bytes,
+      namespaces: [...namespaces.values()].sort((a, b) => b.bytes - a.bytes),
+      disk: null,
+      truncated: data.truncated,
+      localFallback: true
+    };
+  }
   assertLocal();
   await fs.mkdir(ROOT, { recursive: true });
   const result = await walk(ROOT);
@@ -225,6 +272,14 @@ function imageExtension(buffer, mime) {
     return "webp";
   return null;
 }
+
+async function mutate(work) {
+  const result = Lock.db.readyState !== 1 ? await work() : await lock.run("storage-write", work, { key: "storage" });
+  require("./realtime").emitLocalPermission("storage.read", "core:storage", {});
+  return result;
+}
+const save = (...args) => mutate(() => saveUnlocked(...args));
+const remove = (...args) => mutate(() => removeUnlocked(...args));
 
 module.exports = {
   ROOT,

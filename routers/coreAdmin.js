@@ -266,6 +266,18 @@ router.post("/retention/:key/run", async (req, res) => {
   return res.apiSuccess(result);
 });
 
+router.get("/storage/settings", (req, res) => res.apiSuccess(require("../services/storageS3").settings()));
+router.put("/storage/settings", async (req, res) =>
+  res.apiSuccess(await services.storageManagement.update(req, req.body))
+);
+router.post("/storage/test", async (req, res) =>
+  res.apiSuccess(await require("../services/storageS3").health(undefined, true))
+);
+router.get("/storage/copy-preview", async (req, res) => res.apiSuccess(await services.storageManagement.preview()));
+router.post("/storage/copy", async (req, res) =>
+  res.apiSuccess(await services.storageManagement.enqueue(req, req.body), 202)
+);
+
 router.get("/storage", async (req, res) => {
   return res.apiSuccess(await services.storage.stats());
 });
