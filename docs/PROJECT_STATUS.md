@@ -1,8 +1,8 @@
 # Trạng thái dự án QuangIT
 
 > Cập nhật gần nhất: 2026-10-05
-> Source tham chiếu khi tạo tài liệu: `7cd8087c8e3cbc5e6ed1d84ea442712fa1cde3d0`
-> App version: `1.22.0` (API Management Center; trạng thái rollout phải đối chiếu CI/CD của commit hiện tại)
+> Source tham chiếu khi tạo tài liệu: `9393b4b774559281ed77214d33bdf8835f221e0b`
+> App version: `1.23.0` (Trash / Restore Center; trạng thái rollout phải đối chiếu CI/CD của commit hiện tại)
 
 ## Nguồn sự thật
 
@@ -29,7 +29,7 @@ Nếu tài liệu lệch source, sửa tài liệu trong cùng PR/commit.
 - Git là source of truth.
 - CI PASS thì auto-merge theo workflow hiện tại; sau merge phải kiểm tra CI main, Deploy Production, health/readiness và Full CI.
 - Không đụng `.well-known/` nếu nhiệm vụ không yêu cầu.
-- Commit production được xác minh gần nhất khi tạo file này: `7cd8087` (baseline 1.21.0 đã deploy, CI/Deploy/Full CI pass, app/MongoDB healthy; rollout 1.22.0 phải đối chiếu CI/CD commit hiện tại).
+- Commit production được xác minh gần nhất khi tạo file này: `9393b4b` (baseline 1.22.0 đã deploy, CI/Deploy/Full CI pass, app/MongoDB healthy; rollout 1.23.0 phải đối chiếu CI/CD commit hiện tại).
 
 ## Core platform đã hoàn tất
 
@@ -43,12 +43,14 @@ Nếu tài liệu lệch source, sửa tài liệu trong cùng PR/commit.
 | Incident Center | DONE | Fingerprint, count, reopen/resolve/ignore |
 | Security Defense Center | DONE | Threat score, local quarantine/throttle, Cloudflare integration |
 | Core Storage / Media | DONE | Avatar/logo/favicon/PWA/Site Studio dùng storage chung |
-| Data Retention Manager | DONE | 10 nhóm dữ liệu + centralized retention + cleanup job |
+| Data Retention Manager | DONE | 11 nhóm dữ liệu + centralized retention + cleanup job |
 | Module Registry / Dependency Health | DONE | Core/addon health, dependency propagation |
 | Repair Tools | DONE | Cache/auth/index/config/orphan-media repair có SystemTask + Audit |
 | Database & Index Health | DONE | Collection/index size, ping, connection/operation rate, hourly history 30 ngày, growth; Repair Tools reuse; xem `DATABASE_HEALTH.md` |
 | Core Caching Layer | DONE | Namespace, TTL, LRU, metrics, anti-stampede, rebuilders |
 | Webhook Platform | DONE | Outbound endpoint CRUD, HMAC, durable fanout, queued delivery/retry, test/replay, log, quyền/audit/socket; xem `WEBHOOKS.md` |
+| Trash / Restore Center | DONE | Feature Flags soft delete, restore/purge, owner-isolated addon registry, retention 30 ngày, audit/socket; xem TRASH.md |
+| API Management Center | DONE | Scoped key lifecycle, shared quota, hourly usage 30 ngày, audit/admin UI; xem API_MANAGEMENT.md |
 | Audit Log | DONE | Core mutations mới ghi audit |
 | System Tasks | DONE | Tác vụ dài/repair chạy qua SystemTask |
 | Cron Scheduler | DONE | HTTP jobs + cleanup + retention |
@@ -91,7 +93,7 @@ Repair Tools đã có:
 - không dùng `syncIndexes()`
 - không tự drop index dư
 
-Dashboard Database & Index Health đã có trong core 1.21.0 theo yêu cầu ưu tiên phần 4. Có collection/index size, document count metadata, hourly history/24h growth, ping và serverStatus connection/operation counters. Không bật profiler; thiếu quyền metrics được báo rõ. API Management Center đã triển khai trong core 1.22.0; Trash/Restore chưa bắt đầu.
+Dashboard Database & Index Health đã có trong core 1.21.0 theo yêu cầu ưu tiên phần 4. Có collection/index size, document count metadata, hourly history/24h growth, ping và serverStatus connection/operation counters. Không bật profiler; thiếu quyền metrics được báo rõ. API Management Center đã triển khai trong core 1.22.0; Trash/Restore đã triển khai trong core 1.23.0.
 
 ### Storage drivers
 
@@ -121,11 +123,11 @@ Core Storage đã tách API/driver boundary, nhưng runtime hiện chủ yếu d
 
 Theo `docs/ROADMAP.md`, mục chưa hoàn thành có ưu tiên cao nhất hiện tại là:
 
-**P2 — Trash / Soft Delete / Restore Center**
+**P4 — Data Import / Export Center**
 
 Khi người dùng nói “tiếp tục” mà không chỉ định chức năng khác:
 
-1. Xác minh foundation xóa/khôi phục và resource addon hiện tại.
-2. Chỉ triển khai **Trash / Soft Delete / Restore Center** khi người dùng yêu cầu tiếp tục.
+1. Xác minh foundation import/export và các resource an toàn hiện tại.
+2. Chỉ triển khai **Data Import / Export Center** khi người dùng yêu cầu tiếp tục.
 3. Không tự bắt đầu mục tiếp theo trong cùng lượt.
 4. Sau khi hoàn thành + deploy + Full CI PASS, cập nhật file này và `docs/ROADMAP.md`, rồi dừng chờ người dùng.

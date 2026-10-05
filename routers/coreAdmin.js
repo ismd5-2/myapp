@@ -26,6 +26,16 @@ router.get("/api-management/:id/usage", async (req, res) =>
   res.apiSuccess(await services.apiManagement.history(req.params.id))
 );
 
+router.get("/trash", async (req, res) => res.apiSuccess(await services.trash.list(req, req.query)));
+router.post("/trash/:resource/:id/restore", async (req, res) => {
+  await services.trash.act(req, req.params.resource, req.params.id, "restore");
+  res.apiSuccess(null);
+});
+router.delete("/trash/:resource/:id", async (req, res) => {
+  await services.trash.act(req, req.params.resource, req.params.id, "purge");
+  res.apiSuccess(null);
+});
+
 router.get("/permissions", async (req, res) => {
   return res.apiSuccess({
     grants: services.permissionEngine.grants(),
@@ -293,7 +303,7 @@ router.put("/features/:key", async (req, res) => {
 });
 
 router.delete("/features/:key", async (req, res) => {
-  await services.featureFlags.remove(req.params.key);
+  await services.featureFlags.remove(req.params.key, req);
   await services.audit.record(req, {
     action: "feature_flag.delete",
     resource: "feature",

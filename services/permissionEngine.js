@@ -50,6 +50,8 @@ const CORE_GRANTS = [
   "retention.write",
   "modules.read",
   "database.read",
+  "trash.read",
+  "trash.write",
   "api.read",
   "api.write",
   "repair.read",
@@ -222,6 +224,7 @@ function forRequest(req) {
     return null;
   const read = ["GET", "HEAD"].includes(req.method) || /\/layout\/preview$/.test(url);
   const modules = [
+    [/\/core\/trash/, "trash"],
     [/\/core\/api-management/, "api"],
     [/\/core\/webhooks/, "webhooks"],
     [/\/core\/permissions/, "permissions"],

@@ -2,7 +2,7 @@
 
 Đây là hướng dẫn cài **hệ thống lõi QuangIT** từ repository [ismd5/myapp](https://github.com/ismd5/myapp). Addon được cài riêng sau khi hệ thống hoạt động.
 
-**Đối chiếu lần cuối:** 2026-10-05, core **1.22.0**. Cấu hình chuẩn: Node.js 22 trong Docker, MongoDB 8, Docker Compose v2 và Nginx/aaPanel phía trước ứng dụng.
+**Đối chiếu lần cuối:** 2026-10-05, core **1.23.0**. Cấu hình chuẩn: Node.js 22 trong Docker, MongoDB 8, Docker Compose v2 và Nginx/aaPanel phía trước ứng dụng.
 
 > Nếu chuyển hệ thống đang chạy, đọc [phần chuyển VPS](#8-chuyển-hệ-thống-đang-chạy-sang-vps-mới) trước. Giữ dữ liệu và khóa cũ; không tạo tài khoản admin hoặc khóa mã hóa mới trên VPS đích.
 
@@ -641,3 +641,9 @@ Quyền ứng dụng: database.read cho xem, repair.write cho sửa index qua Re
 ## API Management Center (1.22.0)
 
 Key hiện có vẫn dùng được, quota mặc định 120 request/phút theo key. Bộ đếm quota luôn dùng MongoDB dù RATE_LIMIT_STORE của giới hạn IP chung là memory; không cần biến môi trường mới. MongoDB không sẵn sàng thì core API trả 503, không bỏ qua quota. IP chung vẫn tối đa 360 request/phút. Model ApiUsageHour có unique key/hour và TTL 30 ngày; RateLimitHit TTL tự xóa bộ đếm hết hạn. Khi chuyển VPS/backup giữ ApiKey, ApiUsageHour và RateLimitHit cùng database. Key được xoay giữ cùng ID/quota/history; key bị thu hồi giữ metadata và không thể kích hoạt lại. Xem [API Management](docs/API_MANAGEMENT.md).
+
+## Thùng rác (1.23.0)
+
+Không cần replica set hay biến môi trường mới: tombstone nằm trong bản ghi gốc và các thao tác đổi trạng thái dùng MongoDB atomic trên cùng document. TrashResource giữ registry bền vững. Startup đăng ký core.features và index _trash.id unique/sparse, _trash.deletedAt để truy vấn/dọn. Feature Flags giữ unique key kể cả khi đã xóa mềm. Giữ toàn bộ database gồm TrashResource và collection nguồn khi backup/chuyển VPS. Không tự xóa các field _trash.
+
+Nhóm retention trash mặc định 30 ngày, dùng cron retention_cleanup (mặc định bật, 04:20 Asia/Ho_Chi_Minh). Admin có thể đổi ngày giữ và chạy dọn tại Lưu giữ dữ liệu. Auto purge xóa vĩnh viễn nguồn đã quá hạn, gồm addon đang tắt; batch tối đa 10000/resource/lượt. Addon tắt vẫn thấy metadata thùng rác của chủ dữ liệu; cần bật lại để khôi phục. Xem [TRASH.md](docs/TRASH.md).

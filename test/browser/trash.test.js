@@ -1,0 +1,122 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const mongoose = require("mongoose");
+const puppeteer = require("puppeteer-core");
+const createApp = require("../../app");
+const User = require("../../models/User");
+const FeatureFlag = require("../../models/FeatureFlag");
+const services = require("../../services");
+test(
+  "browser trash confirms restore/purge, cancels, pages 10 rows, handles delegated reader and mobile",
+  { timeout: 90000 },
+  async () => {
+    assert.match(process.env.MONGO_URI || "", /^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/);
+    await mongoose.connect(process.env.MONGO_URI, { dbName: "app_ci_trash_browser" });
+    await mongoose.connection.dropDatabase();
+    const server = createApp().listen(0, "127.0.0.1");
+    let browser;
+    const prior = process.env.APP_URL;
+    try {
+      await new Promise(resolve => server.once("listening", resolve));
+      const base = "http://localhost:" + server.address().port;
+      process.env.APP_URL = base;
+      globalThis.configs = Object.freeze({
+        setup_completed: true,
+        analytics_enabled: false,
+        single_login_session: false,
+        site_url: base,
+        site_language: "vi"
+      });
+      const [owner, reader] = await User.create(
+        ["owner", "reader"].map(name => ({
+          name,
+          username: "trash_browser_" + name,
+          email: name + "@example.invalid",
+          passwordHash: "unused",
+          role: name === "owner" ? "admin" : "user",
+          permissions: { admin: name === "reader" ? ["trash.read", "features.read"] : [] },
+          settings: { loginAlerts: false }
+        }))
+      );
+      await services.trash.init();
+      services.realtime.init(server);
+      for (let index = 0; index < 12; index++) {
+        const key = "browser-trash-" + index;
+        await services.featureFlags.save({ key, name: "Flag " + index });
+        await services.trash.discard("core.features", { key }, { user: owner });
+      }
+      browser = await puppeteer.launch({
+        executablePath: process.env.PASSKEY_BROWSER_BIN || "/usr/bin/chromium-browser",
+        headless: true,
+        args: ["--no-sandbox", "--disable-dev-shm-usage"]
+      });
+      let page = await browser.newPage();
+      const errors = [];
+      page.on("pageerror", error => errors.push(error.message));
+      let mutations = 0;
+      page.on("request", req => {
+        if (req.url().includes("/core/trash/") && req.method() !== "GET") mutations++;
+      });
+      const session = await services.auth.createSession(owner, { get: () => "Trash browser", ip: "127.0.0.1" });
+      await page.setCookie(
+        { name: "auth_token", value: session.token, url: base, httpOnly: true },
+        { name: "lang", value: "vi", url: base }
+      );
+      await page.goto(base + "/admin?tab=core", { waitUntil: "domcontentloaded" });
+      await page.locator('[data-core-tab="trash"]').click();
+      await page.waitForSelector("[data-trash-center] tbody tr");
+      await page.waitForNetworkIdle({ idleTime: 300 });
+      assert.equal(await page.$$eval("[data-trash-center] tbody tr", rows => rows.length), 10);
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await page.waitForFunction(() => document.querySelectorAll("[data-trash-center] tbody tr").length === 12);
+      const menu = async label => {
+        await page.waitForFunction(() => !document.querySelector("[data-trash-refresh]").disabled);
+        await page.evaluate(() => document.querySelector("[data-trash-center] tbody .dropdown-toggle").click());
+        await page.waitForSelector("[data-trash-center] .dropdown-menu.show");
+        await page.evaluate(
+          label =>
+            Array.from(document.querySelectorAll("[data-trash-center] .dropdown-menu.show button"))
+              .find(el => el.textContent === label)
+              .click(),
+          label
+        );
+      };
+      await menu("Khôi phục");
+      await page.waitForSelector(".swal2-popup", { visible: true });
+      await page.locator(".swal2-cancel").click();
+      assert.equal(mutations, 0);
+      await menu("Khôi phục");
+      await page.waitForSelector(".swal2-popup", { visible: true });
+      await page.locator(".swal2-confirm").click();
+      await page.waitForFunction(() => document.querySelector("[data-trash-center]")?.textContent.includes("/ 11"));
+      assert.equal((await services.featureFlags.list()).length, 1);
+      await menu("Xóa vĩnh viễn");
+      await page.waitForSelector(".swal2-popup", { visible: true });
+      await page.locator(".swal2-confirm").click();
+      await page.waitForFunction(() => document.querySelector("[data-trash-center]")?.textContent.includes("/ 10"));
+      assert.equal(await FeatureFlag.countDocuments(), 11);
+      await page.close();
+      page = await browser.newPage();
+      page.on("pageerror", error => errors.push(error.message));
+      const readSession = await services.auth.createSession(reader, { get: () => "Trash reader", ip: "127.0.0.1" });
+      await page.setCookie({ name: "auth_token", value: readSession.token, url: base, httpOnly: true });
+      await page.goto(base + "/admin?tab=core", { waitUntil: "domcontentloaded" });
+      await page.waitForSelector("[data-trash-center] tbody tr");
+      await page.waitForNetworkIdle({ idleTime: 300 });
+      assert.equal(await page.$$eval("[data-trash-center] tbody button", buttons => buttons.length), 0);
+      await page.locator("[data-trash-center] tbody tr:first-child summary").click();
+      await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), true);
+      if (process.env.TRASH_SCREENSHOT) await page.screenshot({ path: process.env.TRASH_SCREENSHOT, fullPage: true });
+      assert.deepEqual(errors, []);
+    } finally {
+      await browser?.close();
+      services.realtime.close();
+      await new Promise(resolve => server.close(resolve));
+      await mongoose.connection.dropDatabase();
+      await mongoose.disconnect();
+      if (prior === undefined) delete process.env.APP_URL;
+      else process.env.APP_URL = prior;
+    }
+  }
+);

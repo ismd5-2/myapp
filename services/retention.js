@@ -7,6 +7,7 @@ const AppError = require("./appError");
 
 const DAY_MS = 86400000;
 const DEFINITIONS = Object.freeze({
+  trash: { key: "trash", label: "Trash", defaultDays: 30, cronTask: "retention_cleanup", kind: "trash" },
   backups: {
     key: "backups",
     label: "Backups",
@@ -262,6 +263,7 @@ async function backupEstimate() {
 
 async function estimate(key) {
   const item = definition(key);
+  if (item.kind === "trash") return require("./trash").estimate(cutoff("trash"));
   if (item.kind === "files") return backupEstimate();
   if (item.kind === "analytics") return analyticsEstimate();
   return collectionEstimate(item);
@@ -314,7 +316,8 @@ async function run(key) {
   const item = definition(key);
   const retentionDays = days(key);
   let result;
-  if (item.key === "backups") result = await cleanup.backups(retentionDays);
+  if (item.kind === "trash") result = await require("./trash").purge(cutoff("trash"));
+  else if (item.key === "backups") result = await cleanup.backups(retentionDays);
   else if (item.key === "audit") result = await cleanup.audit(retentionDays);
   else if (item.key === "analytics") result = await cleanup.analytics(retentionDays);
   else if (item.key === "emails") result = await cleanup.emails(retentionDays);

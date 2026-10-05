@@ -1,0 +1,190 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const mongoose = require("mongoose");
+const createApp = require("../../app");
+const User = require("../../models/User");
+const FeatureFlag = require("../../models/FeatureFlag");
+const Resource = require("../../models/TrashResource");
+const Audit = require("../../models/AuditLog");
+const services = require("../../services");
+const native = require("../../services/addons/native");
+const { httpClient, socketClient, until } = require("../helpers/core-client");
+
+test(
+  "trash supports atomic soft delete/restore/purge, permissions, addon ownership, durable registry and retention",
+  {
+    timeout: 90000,
+    skip: !/^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/.test(process.env.MONGO_URI || "") && "requires disposable app_ci"
+  },
+  async () => {
+    await mongoose.connect(process.env.MONGO_URI, { dbName: "app_ci_trash" });
+    await mongoose.connection.dropDatabase();
+    globalThis.configs = Object.freeze({
+      setup_completed: true,
+      analytics_enabled: false,
+      single_login_session: false
+    });
+    const server = createApp().listen(0, "127.0.0.1");
+    services.realtime.init(server);
+    const sockets = [];
+    let host;
+    try {
+      await new Promise(resolve => server.once("listening", resolve));
+      await FeatureFlag.init();
+      await services.trash.init();
+      const [writer, reader, limited, owner, other] = await User.create(
+        ["writer", "reader", "limited", "owner", "other"].map(name => ({
+          name,
+          username: "trash_" + name,
+          email: name + "@example.invalid",
+          passwordHash: "unused",
+          permissions: {
+            admin:
+              name === "writer"
+                ? ["trash.write", "features.write"]
+                : name === "reader"
+                  ? ["trash.read", "features.read"]
+                  : name === "limited"
+                    ? ["trash.write"]
+                    : []
+          },
+          settings: { loginAlerts: false }
+        }))
+      );
+      const base = "http://127.0.0.1:" + server.address().port,
+        clients = [];
+      for (const user of [writer, reader, limited, owner, other]) {
+        const session = await services.auth.createSession(user, { get: () => "Trash test", ip: "127.0.0.1" });
+        const client = await httpClient(base, session.token);
+        client.live = await socketClient(base, session.token, services.realtime);
+        sockets.push(client.live);
+        clients.push(client);
+      }
+      const [admin, read, noResource, own, outsider] = clients,
+        path = "/api/admin/core/trash";
+      const flag = await services.featureFlags.save({
+        key: "trash-test",
+        name: "Original flag",
+        enabled: true,
+        rollout: 60
+      });
+      assert.equal((await admin.request("/api/admin/core/features/trash-test", "DELETE")).status, 200);
+      assert.equal(await FeatureFlag.countDocuments({ _id: flag._id }), 1, "source retained");
+      assert.equal((await services.featureFlags.list()).length, 0);
+      assert.equal(services.featureFlags.enabled("trash-test", { userId: writer._id }), false);
+      await assert.rejects(
+        () => services.featureFlags.save({ key: "trash-test", name: "Collision" }),
+        error => error.statusCode === 409
+      );
+      const state = (await read.request(path)).payload.data;
+      assert.equal(state.total, 1);
+      const item = state.items[0];
+      assert.equal(item.sourceId, String(flag._id));
+      assert.equal(item.snapshot.name, "Original flag");
+      assert.equal(item.actor, String(writer._id));
+      await until(() => read.live.events.some(([event]) => event === "core:trash"));
+      assert.equal(
+        outsider.live.events.some(([event]) => event === "core:trash"),
+        false
+      );
+      assert.equal((await outsider.request(path)).status, 403);
+      assert.equal((await noResource.request(path)).payload.data.total, 0);
+      const url = path + "/core.features/" + item.id;
+      assert.equal((await read.request(url + "/restore", "POST", {})).status, 403);
+      assert.equal((await noResource.request(url + "/restore", "POST", {})).status, 403);
+      assert.equal(
+        (await own.request("/api/auth/trash/core.features/" + item.id + "/restore", "POST", {})).status,
+        403
+      );
+      const races = await Promise.all([admin.request(url + "/restore", "POST", {}), admin.request(url, "DELETE")]);
+      assert.equal(races.filter(result => result.status === 200).length, 1);
+      assert.equal(
+        (await admin.request(url + "/restore", "POST", {})).status,
+        404,
+        "old deletion handle cannot act twice"
+      );
+      if (!(await FeatureFlag.exists({ _id: flag._id })))
+        await services.featureFlags.save({ key: "trash-test", name: "Original flag", enabled: true, rollout: 60 });
+      const current = (await services.featureFlags.list())[0];
+      const removed = await services.trash.discard("core.features", { key: "trash-test" }, { user: writer });
+      await services.trash.act({ user: writer }, "core.features", removed.id, "restore");
+      assert.equal(String((await services.featureFlags.list())[0]._id), String(current._id));
+      assert.equal((await services.featureFlags.list())[0].rollout, 60);
+      const second = await services.trash.discard("core.features", { key: "trash-test" }, { user: writer });
+      assert.notEqual(second.id, removed.id);
+      await assert.rejects(
+        () => services.trash.act({ user: writer }, "core.features", removed.id, "purge"),
+        error => error.statusCode === 404
+      );
+
+      host = native.context({ _id: "trash_fixture" }, "/tmp/trash-fixture");
+      const schema = new mongoose.Schema(
+        { user: { type: mongoose.Schema.Types.ObjectId, required: true }, title: String, content: String },
+        { timestamps: true }
+      );
+      const Note = host.model("note", schema);
+      const adapter = await host.trash.register("notes", {
+        model: Note,
+        label: "Private notes",
+        fields: ["title"],
+        ownerField: "user"
+      });
+      await assert.rejects(
+        () => host.trash.register("bad", { model: User, label: "Bad", fields: ["name"], ownerField: "_id" }),
+        error => error.statusCode === 403
+      );
+      const note = await Note.create({ user: owner._id, title: "Owner note", content: "private full content" });
+      await assert.rejects(
+        () => adapter.discard({ user: other }, note._id),
+        error => error.statusCode === 404
+      );
+      const trashed = await adapter.discard({ user: owner }, note._id);
+      assert.equal(await Note.countDocuments(adapter.active(owner._id)), 0);
+      const mine = (await own.request("/api/auth/trash")).payload.data;
+      assert.equal(mine.total, 1);
+      assert.doesNotMatch(JSON.stringify(mine), /private full content/);
+      assert.equal((await outsider.request("/api/auth/trash")).payload.data.total, 0);
+      const ownPath = "/api/auth/trash/addon%3Atrash_fixture%3Anotes/" + trashed.id;
+      assert.equal((await outsider.request(ownPath + "/restore", "POST", {})).status, 404);
+      host.release();
+      host = null;
+      assert.equal((await own.request(ownPath + "/restore", "POST", {})).status, 409);
+      assert.equal((await own.request("/api/auth/trash")).payload.data.total, 1, "disabled addon remains visible");
+      host = native.context({ _id: "trash_fixture" }, "/tmp/trash-fixture");
+      const Again = host.model("note", schema);
+      await host.trash.register("notes", {
+        model: Again,
+        label: "Private notes",
+        fields: ["title"],
+        ownerField: "user"
+      });
+      assert.equal((await own.request(ownPath + "/restore", "POST", {})).status, 200);
+      assert.equal((await Again.findById(note._id)).content, "private full content");
+      assert.equal((await own.request(ownPath, "DELETE")).status, 404);
+      const aged = second;
+      await FeatureFlag.collection.updateOne(
+        { "_trash.id": aged.id },
+        { $set: { "_trash.deletedAt": new Date(Date.now() - 31 * 86400000) } }
+      );
+      await services.featureFlags.save({ key: "active-safe", name: "Keep active" });
+      const estimate = await services.retention.estimate("trash");
+      assert.equal(estimate.candidateCount, 1);
+      const cleaned = await services.retention.run("trash");
+      assert.equal(cleaned.deleted, 1);
+      assert.ok(await FeatureFlag.exists({ key: "active-safe" }));
+      assert.equal(await FeatureFlag.exists({ key: "trash-test" }), null);
+      assert.equal(await Resource.countDocuments(), 2);
+      const entries = await Audit.find({ action: /^trash\./ }).lean();
+      for (const action of ["discard", "restore", "retention_purge"])
+        assert.ok(entries.some(entry => entry.action === "trash." + action));
+      assert.doesNotMatch(JSON.stringify(entries), /private full content/);
+    } finally {
+      host?.release();
+      sockets.forEach(socket => socket.ws.close());
+      services.realtime.close();
+      await new Promise(resolve => server.close(resolve));
+      await mongoose.connection.dropDatabase();
+      await mongoose.disconnect();
+    }
+  }
+);

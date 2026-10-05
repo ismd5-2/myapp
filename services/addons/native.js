@@ -30,6 +30,17 @@ function context(doc, directory) {
       }
     },
     modelName,
+    trash: {
+      async register(name, options) {
+        if (!pkg.key(name) || !names.has(options.model?.modelName)) throw new AppError(403, "errors.forbidden");
+        return require("../trash").register("addon:" + doc._id + ":" + name, {
+          ...options,
+          addon: String(doc._id),
+          readGrant: "",
+          writeGrant: ""
+        });
+      }
+    },
     model(name, schema, collection) {
       const qualified = modelName(name);
       names.add(qualified);
@@ -106,6 +117,7 @@ function context(doc, directory) {
       }
     },
     release() {
+      require("../trash").release(String(doc._id));
       for (const name of names) if (mongoose.models[name]) mongoose.deleteModel(name);
       names.clear();
       const prefix = directory + path.sep;

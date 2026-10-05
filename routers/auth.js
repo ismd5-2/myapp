@@ -287,6 +287,18 @@ router.post("/password/change", middleware.auth, sensitiveLimiter, async (req, r
   }
 });
 
+router.get("/trash", middleware.auth, async (req, res) =>
+  res.apiSuccess(await services.trash.list(req, req.query, true))
+);
+router.post("/trash/:resource/:id/restore", middleware.auth, async (req, res) => {
+  await services.trash.act(req, req.params.resource, req.params.id, "restore", true);
+  res.apiSuccess(null);
+});
+router.delete("/trash/:resource/:id", middleware.auth, async (req, res) => {
+  await services.trash.act(req, req.params.resource, req.params.id, "purge", true);
+  res.apiSuccess(null);
+});
+
 // GET /api/auth/api-keys — danh sách key của chính mình (chỉ prefix, không có giá trị thật).
 router.get("/api-keys", middleware.auth, async (req, res, next) => {
   try {
