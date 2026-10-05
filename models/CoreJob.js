@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 
 const coreJobSchema = new mongoose.Schema(
   {
+    dedupeKey: { type: String },
     name: { type: String, required: true, index: true, trim: true, maxlength: 120 },
     payload: { type: mongoose.Schema.Types.Mixed, default: {} },
     status: {
@@ -23,6 +24,8 @@ const coreJobSchema = new mongoose.Schema(
   },
   { timestamps: true, versionKey: false }
 );
+
+coreJobSchema.index({ dedupeKey: 1 }, { unique: true, partialFilterExpression: { dedupeKey: { $type: "string" } } });
 
 coreJobSchema.index({ status: 1, runAt: 1, priority: -1, createdAt: 1 });
 

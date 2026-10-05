@@ -2,7 +2,7 @@
 
 Đây là hướng dẫn cài **hệ thống lõi QuangIT** từ repository [ismd5/myapp](https://github.com/ismd5/myapp). Addon được cài riêng sau khi hệ thống hoạt động.
 
-**Đối chiếu lần cuối:** 2026-10-04, core **1.19.0**. Cấu hình chuẩn: Node.js 22 trong Docker, MongoDB 8, Docker Compose v2 và Nginx/aaPanel phía trước ứng dụng.
+**Đối chiếu lần cuối:** 2026-10-05, core **1.20.0**. Cấu hình chuẩn: Node.js 22 trong Docker, MongoDB 8, Docker Compose v2 và Nginx/aaPanel phía trước ứng dụng.
 
 > Nếu chuyển hệ thống đang chạy, đọc [phần chuyển VPS](#8-chuyển-hệ-thống-đang-chạy-sang-vps-mới) trước. Giữ dữ liệu và khóa cũ; không tạo tài khoản admin hoặc khóa mã hóa mới trên VPS đích.
 
@@ -621,3 +621,13 @@ Các nguồn phải đối chiếu:
 - [mẫu Nginx](deploy/nginx.quangit.conf.example), [RELEASE.md](RELEASE.md): proxy và quy trình phát hành.
 
 Không đưa cấu hình bí mật thực tế vào tài liệu. Các hướng dẫn phase/migration cũ là lịch sử; dùng file này làm điểm bắt đầu cho cài VPS mới.
+
+## 11. Webhook Platform (core 1.20.0)
+
+- Quản lý tại Admin → Nền tảng lõi → Webhooks; cấp grant `webhooks.read/write` cho tài khoản được giao việc.
+- Không thêm dependency, port hay biến môi trường. Giữ `TOTP_ENCRYPTION_KEY` khi chuyển VPS vì secret ký lưu mã hóa trong MongoDB. Backup DB gồm endpoint, delivery và job; bảo vệ khóa mã hóa cùng backup cấu hình.
+- VPS cần DNS và outbound HTTP/HTTPS đến endpoint công khai. Không dùng localhost, IP riêng, URL credential/query/fragment. Không mở cổng nhận webhook mới.
+- Giới hạn mỗi request: 30 giây, envelope 8 KiB, response 1 MiB; mặc định 5 lần thử. Bên nhận xác minh HMAC/raw body và chống xử lý trùng theo event ID.
+- Backend phục hồi fanout pending và delivery chưa được xếp job khi khởi động/mỗi 5 giây. UI chỉ dùng Socket.IO theo quyền. Module Registry báo thiếu worker nếu `webhook.deliver` chưa đăng ký.
+- Retention `webhookDeliveries` mặc định 30 ngày cho delivery đã kết thúc; cấu hình và chạy cleanup bằng Data Retention Manager.
+- Sau deploy kiểm tra readiness, tab Webhooks, Module Registry, CI và Full CI. Xem [WEBHOOKS.md](docs/WEBHOOKS.md) cho API, header chữ ký và các trạng thái.

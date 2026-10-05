@@ -4093,7 +4093,14 @@
       addons: "addons.manage",
       defense: "security.read"
     };
-    const corePlatformGrants = ["permissions.read", "jobs.read", "migrations.read", "features.read", "incidents.read"];
+    const corePlatformGrants = [
+      "webhooks.read",
+      "permissions.read",
+      "jobs.read",
+      "migrations.read",
+      "features.read",
+      "incidents.read"
+    ];
     const canView = id =>
       id === "ssh"
         ? allowedGrants.includes("*")

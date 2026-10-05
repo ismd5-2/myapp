@@ -108,6 +108,7 @@ async function drain() {
 }
 
 async function init() {
+  await CoreJob.init();
   await CoreJob.updateMany(
     { status: "running" },
     {
@@ -134,14 +135,28 @@ function stop() {
 async function enqueue(name, payload = {}, options = {}) {
   if (!handlers.has(name)) throw new AppError(400, "errors.validation");
   const maxAttempts = Math.max(1, Math.min(10, Number(options.maxAttempts) || 3));
-  const job = await CoreJob.create({
+  const data = {
     name,
     payload,
     priority: Math.max(-100, Math.min(100, Number(options.priority) || 0)),
     maxAttempts,
     runAt: new Date(Date.now() + Math.max(0, Number(options.delayMs) || 0)),
     createdBy: options.createdBy || null
-  });
+  };
+  let job;
+  if (options.dedupeKey) {
+    data.dedupeKey = String(options.dedupeKey);
+    try {
+      job = await CoreJob.findOneAndUpdate(
+        { dedupeKey: data.dedupeKey },
+        { $setOnInsert: data },
+        { new: true, upsert: true }
+      );
+    } catch (error) {
+      if (error.code !== 11000) throw error;
+      job = await CoreJob.findOne({ dedupeKey: data.dedupeKey });
+    }
+  } else job = await CoreJob.create(data);
   schedule(0);
   publish({ id: String(job._id), status: job.status });
   return job.toObject();

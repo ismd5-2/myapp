@@ -89,6 +89,7 @@ window.renderCorePlatform = async (panel, vi) => {
 
   const tabs = [
     ["permissions", t("Phân quyền", "Permissions"), "permissions.read"],
+    ["webhooks", "Webhooks", "webhooks.read"],
     ["jobs", t("Job & Event", "Jobs & Events"), "jobs.read"],
     ["modules", t("Modules", "Modules"), "modules.read"],
     ["cache", t("Bộ nhớ đệm", "Cache"), "cache.read"],
@@ -1772,6 +1773,8 @@ window.renderCorePlatform = async (panel, vi) => {
     host.replaceChildren();
     try {
       if (id === "permissions") await renderPermissions();
+      else if (id === "webhooks")
+        activeCleanup = await window.renderWebhooks(host, vi, has, () => !destroyed && current === "webhooks");
       else if (id === "jobs") await renderJobs();
       else if (id === "modules") await renderModules();
       else if (id === "cache") await renderCache();

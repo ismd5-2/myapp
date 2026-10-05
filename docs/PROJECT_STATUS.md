@@ -2,7 +2,7 @@
 
 > Cập nhật gần nhất: 2026-10-05  
 > Source tham chiếu khi tạo tài liệu: `07fbc4c747a0b741d3672c7fc5eb8d2c209e6135`  
-> App version: `1.19.0`
+> App version: `1.20.0` (Webhook Platform; trạng thái rollout phải đối chiếu CI/CD của commit hiện tại)
 
 ## Nguồn sự thật
 
@@ -43,10 +43,11 @@ Nếu tài liệu lệch source, sửa tài liệu trong cùng PR/commit.
 | Incident Center | DONE | Fingerprint, count, reopen/resolve/ignore |
 | Security Defense Center | DONE | Threat score, local quarantine/throttle, Cloudflare integration |
 | Core Storage / Media | DONE | Avatar/logo/favicon/PWA/Site Studio dùng storage chung |
-| Data Retention Manager | DONE | 9 nhóm dữ liệu + centralized retention + cleanup job |
+| Data Retention Manager | DONE | 10 nhóm dữ liệu + centralized retention + cleanup job |
 | Module Registry / Dependency Health | DONE | Core/addon health, dependency propagation |
 | Repair Tools | DONE | Cache/auth/index/config/orphan-media repair có SystemTask + Audit |
 | Core Caching Layer | DONE | Namespace, TTL, LRU, metrics, anti-stampede, rebuilders |
+| Webhook Platform | DONE | Outbound endpoint CRUD, HMAC, durable fanout, queued delivery/retry, test/replay, log, quyền/audit/socket; xem `WEBHOOKS.md` |
 | Audit Log | DONE | Core mutations mới ghi audit |
 | System Tasks | DONE | Tác vụ dài/repair chạy qua SystemTask |
 | Cron Scheduler | DONE | HTTP jobs + cleanup + retention |
@@ -119,11 +120,11 @@ Core Storage đã tách API/driver boundary, nhưng runtime hiện chủ yếu d
 
 Theo `docs/ROADMAP.md`, mục chưa hoàn thành có ưu tiên cao nhất hiện tại là:
 
-**P0 — Webhook Platform**
+**P1 — API Management Center**
 
 Khi người dùng nói “tiếp tục” mà không chỉ định chức năng khác:
 
-1. Xác minh Webhook Platform chưa được triển khai hoàn chỉnh trong source hiện tại.
-2. Chỉ triển khai **Webhook Platform**.
-3. Không tự bắt đầu API Management hoặc mục tiếp theo trong cùng lượt.
+1. Xác minh foundation API scopes/key hiện tại và phần quản lý còn thiếu.
+2. Chỉ triển khai **API Management Center** khi người dùng yêu cầu tiếp tục.
+3. Không tự bắt đầu Trash/Restore hoặc mục tiếp theo trong cùng lượt.
 4. Sau khi hoàn thành + deploy + Full CI PASS, cập nhật file này và `docs/ROADMAP.md`, rồi dừng chờ người dùng.

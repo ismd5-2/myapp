@@ -26,6 +26,7 @@ async function bootstrap() {
   require("./services/emailOutbox").start();
   require("./services/operationalMonitor").start();
   await services.systemTasks.init();
+  await services.webhooks.init();
   await services.jobQueue.init();
   await services.cron.init();
   await services.addons.init();
@@ -57,6 +58,7 @@ async function shutdown(signal) {
     services.securityDefense.stop();
     await require("./services/emailOutbox").stop();
     await services.cron.stop?.();
+    services.webhooks.stop();
     services.jobQueue.stop();
     await services.addons.stop();
     services.realtime.close?.();

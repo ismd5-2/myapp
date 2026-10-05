@@ -14,6 +14,7 @@ test("retention registry owns all historical-data retention defaults", () => {
     "analytics",
     "emails",
     "systemLogs",
+    "webhookDeliveries",
     "coreEvents",
     "systemTasks",
     "securityDefense",

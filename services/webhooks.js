@@ -1,0 +1,320 @@
+const crypto = require("node:crypto");
+const Endpoint = require("../models/WebhookEndpoint");
+const Delivery = require("../models/WebhookDelivery");
+const CoreEvent = require("../models/CoreEvent");
+const queue = require("./jobQueue");
+const http = require("./cronHttp");
+const secrets = require("./secretCrypto");
+const logger = require("./logger");
+const realtime = require("./realtime");
+const AppError = require("./appError");
+const validation = require("./validation");
+let timer = null;
+let recovering = false;
+const MAX_BODY_BYTES = 8192;
+
+function normalize(source = {}) {
+  if (!source || typeof source !== "object" || Array.isArray(source)) throw new AppError(400, "errors.validation");
+  const name = validation.text(source.name, { min: 1, max: 100 });
+  const url = http.validateUrl(source.url).toString();
+  // Credentials belong in the signed headers, never in a callback query string.
+  if (new URL(url).search) throw new AppError(400, "errors.validation");
+  const events = Array.isArray(source.events) ? [...new Set(source.events)] : [];
+  const timeoutSeconds = Number(source.timeoutSeconds ?? 10);
+  const maxAttempts = Number(source.maxAttempts ?? 5);
+  if (
+    !name ||
+    !events.length ||
+    events.length > 50 ||
+    events.some(event => typeof event !== "string" || !/^[a-z][a-z0-9_.:-]{2,140}$/i.test(event)) ||
+    !Number.isInteger(timeoutSeconds) ||
+    timeoutSeconds < 1 ||
+    timeoutSeconds > 30 ||
+    !Number.isInteger(maxAttempts) ||
+    maxAttempts < 1 ||
+    maxAttempts > 10 ||
+    (source.enabled !== undefined && typeof source.enabled !== "boolean")
+  )
+    throw new AppError(400, "errors.validation");
+  return { name, url, events, timeoutSeconds, maxAttempts, enabled: source.enabled !== false };
+}
+function publish() {
+  realtime.emitLocalPermission?.("webhooks.read", "core:webhooks", {});
+}
+function headers(secret, id, timestamp, body) {
+  return {
+    "Content-Type": "application/json",
+    "X-Webhook-Delivery": id,
+    "X-Webhook-Timestamp": String(timestamp),
+    "X-Webhook-Signature":
+      "sha256=" +
+      crypto
+        .createHmac("sha256", secret)
+        .update(timestamp + "." + body)
+        .digest("hex")
+  };
+}
+function safeResponse(value) {
+  try {
+    return JSON.stringify(logger.clean(JSON.parse(value))).slice(0, 4000);
+  } catch {
+    return logger.clean(String(value || "")).slice(0, 4000);
+  }
+}
+function publicEndpoint(item) {
+  const output = item.toObject ? item.toObject() : { ...item };
+  delete output.secretEncrypted;
+  return output;
+}
+async function list() {
+  const [items, events] = await Promise.all([
+    Endpoint.find().sort({ createdAt: -1 }).lean(),
+    CoreEvent.distinct("name")
+  ]);
+  return { items: items.map(publicEndpoint), events: [...new Set(["webhook.test", ...events])].sort() };
+}
+async function create(source, actor) {
+  const data = normalize(source);
+  const secret = crypto.randomBytes(32).toString("hex");
+  const item = await Endpoint.create({ ...data, createdBy: actor, secretEncrypted: secrets.encrypt(secret) });
+  publish();
+  return { endpoint: publicEndpoint(item), secret };
+}
+async function update(id, source) {
+  const item = await Endpoint.findById(id);
+  if (!item) throw new AppError(404, "errors.not_found");
+  const data = normalize({ ...publicEndpoint(item), ...source });
+  Object.assign(item, data);
+  await item.save();
+  publish();
+  return publicEndpoint(item);
+}
+async function rotate(id) {
+  const secret = crypto.randomBytes(32).toString("hex");
+  const item = await Endpoint.findByIdAndUpdate(id, { secretEncrypted: secrets.encrypt(secret) }, { new: true });
+  if (!item) throw new AppError(404, "errors.not_found");
+  publish();
+  return { secret };
+}
+async function remove(id) {
+  const item = await Endpoint.findByIdAndDelete(id);
+  if (!item) throw new AppError(404, "errors.not_found");
+  publish();
+}
+async function enqueue(delivery) {
+  if (delivery.status !== "queued" || delivery.jobId) return delivery;
+  const job = await queue.enqueue(
+    "webhook.deliver",
+    { deliveryId: String(delivery._id) },
+    {
+      maxAttempts: delivery.maxAttempts,
+      dedupeKey: "webhook:" + delivery._id
+    }
+  );
+  await Delivery.updateOne({ _id: delivery._id, jobId: null }, { $set: { jobId: job._id } });
+  return delivery;
+}
+async function makeDelivery(endpoint, entry, dedupeKey) {
+  const envelope = {
+    id: String(entry._id),
+    event: entry.name,
+    createdAt: new Date(entry.createdAt).toISOString(),
+    source: entry.source || "core",
+    data: entry.payload || {}
+  };
+  const body = JSON.stringify(envelope);
+  const oversized = Buffer.byteLength(body) > MAX_BODY_BYTES;
+  const data = {
+    endpoint: endpoint._id,
+    endpointName: endpoint.name,
+    dedupeKey,
+    eventId: envelope.id,
+    event: envelope.event,
+    url: endpoint.url,
+    body: oversized ? JSON.stringify({ ...envelope, data: null }) : body,
+    timeoutSeconds: endpoint.timeoutSeconds,
+    maxAttempts: endpoint.maxAttempts,
+    status: oversized ? "failed" : "queued",
+    lastError: oversized ? "Webhook payload exceeds 8 KiB" : "",
+    finishedAt: oversized ? new Date() : null
+  };
+  let delivery;
+  try {
+    delivery = await Delivery.findOneAndUpdate({ dedupeKey }, { $setOnInsert: data }, { new: true, upsert: true });
+  } catch (error) {
+    if (error.code !== 11000) throw error;
+    delivery = await Delivery.findOne({ dedupeKey });
+  }
+  await enqueue(delivery);
+  publish();
+  return delivery;
+}
+async function dispatch(entry) {
+  const endpoints = await Endpoint.find({ enabled: true, events: entry.name }).lean();
+  for (const endpoint of endpoints) await makeDelivery(endpoint, entry, endpoint._id + ":" + entry._id);
+  await CoreEvent.updateOne({ _id: entry._id }, { $set: { webhookPending: false } });
+}
+async function testEndpoint(id, actor) {
+  const endpoint = await Endpoint.findById(id).lean();
+  if (!endpoint) throw new AppError(404, "errors.not_found");
+  if (!endpoint.enabled) throw new AppError(409, "errors.validation");
+  // Persist the example through the existing Event Bus, without broadcasting the test to other endpoints.
+  const event = await require("./eventBus").emit(
+    "webhook.test",
+    { message: "Webhook delivery test", actor: String(actor) },
+    { source: "admin", webhooks: false }
+  );
+  const entry = await CoreEvent.findById(event.id).lean();
+  return makeDelivery(endpoint, entry, "test:" + crypto.randomUUID());
+}
+async function deliver(payload, context) {
+  const delivery = await Delivery.findById(payload.deliveryId).lean();
+  if (!delivery || ["delivered", "cancelled"].includes(delivery.status)) return { skipped: true };
+  const endpoint = await Endpoint.findById(delivery.endpoint).select("+secretEncrypted").lean();
+  if (!endpoint || !endpoint.enabled) {
+    await Delivery.updateOne(
+      { _id: delivery._id },
+      { $set: { status: "cancelled", lastError: "Endpoint disabled or deleted", finishedAt: new Date() } }
+    );
+    publish();
+    return { cancelled: true };
+  }
+  const started = Date.now();
+  await Delivery.updateOne({ _id: delivery._id }, { $set: { status: "running", attempts: context.attempt } });
+  publish();
+  let result;
+  let failure;
+  try {
+    result = await http.runHttp({
+      url: delivery.url,
+      method: "POST",
+      body: delivery.body,
+      headers: headers(
+        secrets.decrypt(endpoint.secretEncrypted),
+        String(delivery._id),
+        Math.floor(Date.now() / 1000),
+        delivery.body
+      ),
+      timeoutSeconds: delivery.timeoutSeconds,
+      saveResponse: true,
+      redirectSuccess: false
+    });
+  } catch (error) {
+    failure = error;
+  }
+  const terminal = !failure || context.attempt >= context.maxAttempts;
+  const status = failure ? (terminal ? "failed" : "retry") : "delivered";
+  const history = {
+    attempt: context.attempt,
+    at: new Date(),
+    statusCode: result?.statusCode || failure?.statusCode || 0,
+    durationMs: Date.now() - started,
+    error: failure ? logger.clean(String(failure.message)).slice(0, 500) : "",
+    response: safeResponse(result?.response || failure?.responseBody || "")
+  };
+  await Delivery.updateOne(
+    { _id: delivery._id },
+    {
+      $set: {
+        status,
+        attempts: context.attempt,
+        statusCode: history.statusCode,
+        durationMs: history.durationMs,
+        lastError: history.error,
+        finishedAt: terminal ? new Date() : null
+      },
+      $push: { history: { $each: [history], $slice: -10 } }
+    }
+  );
+  publish();
+  if (failure) throw new Error(history.error);
+  return { deliveryId: String(delivery._id), statusCode: history.statusCode };
+}
+async function logs(query = {}) {
+  const filter = {};
+  if (query.endpoint) filter.endpoint = validation.objectId(query.endpoint);
+  if (query.status) {
+    if (!["queued", "running", "retry", "delivered", "failed", "cancelled"].includes(query.status))
+      throw new AppError(400, "errors.validation");
+    filter.status = query.status;
+  }
+  const page = Math.max(1, Number(query.page) || 1);
+  const limit = 20;
+  const [items, total] = await Promise.all([
+    Delivery.find(filter)
+      .sort({ createdAt: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .select("-body -history -dedupeKey")
+      .lean(),
+    Delivery.countDocuments(filter)
+  ]);
+  return { items, total, page, limit };
+}
+async function detail(id) {
+  const delivery = await Delivery.findById(id).select("-dedupeKey").lean();
+  if (!delivery) throw new AppError(404, "errors.not_found");
+  return delivery;
+}
+async function retry(id) {
+  const previous = await detail(id);
+  if (!["failed", "cancelled"].includes(previous.status) || previous.lastError === "Webhook payload exceeds 8 KiB")
+    throw new AppError(409, "errors.validation");
+  const endpoint = await Endpoint.findById(previous.endpoint).lean();
+  if (!endpoint) throw new AppError(404, "errors.not_found");
+  if (!endpoint.enabled) throw new AppError(409, "errors.validation");
+  const envelope = JSON.parse(previous.body);
+  return makeDelivery(
+    endpoint,
+    {
+      _id: envelope.id,
+      name: envelope.event,
+      createdAt: envelope.createdAt,
+      source: envelope.source,
+      payload: envelope.data
+    },
+    "replay:" + crypto.randomUUID()
+  );
+}
+async function recover() {
+  if (recovering) return;
+  recovering = true;
+  try {
+    const entries = await CoreEvent.find({ webhookPending: true }).sort({ createdAt: 1 }).limit(50).lean();
+    for (const entry of entries) await dispatch(entry);
+    const pending = await Delivery.find({ status: "queued", jobId: null }).limit(50);
+    for (const delivery of pending) await enqueue(delivery);
+  } finally {
+    recovering = false;
+  }
+}
+async function init() {
+  stop();
+  await Promise.all([Endpoint.init(), Delivery.init()]);
+  queue.register("webhook.deliver", deliver);
+  await recover();
+  timer = setInterval(() => recover().catch(error => logger.error("webhook.recovery_failed", { error })), 5000);
+  timer.unref?.();
+}
+function stop() {
+  if (timer) clearInterval(timer);
+  timer = null;
+}
+module.exports = {
+  normalize,
+  headers,
+  list,
+  create,
+  update,
+  rotate,
+  remove,
+  dispatch,
+  testEndpoint,
+  deliver,
+  logs,
+  detail,
+  retry,
+  init,
+  stop,
+  recover
+};
