@@ -2,7 +2,7 @@
 
 Đây là hướng dẫn cài **hệ thống lõi QuangIT** từ repository [ismd5/myapp](https://github.com/ismd5/myapp). Addon được cài riêng sau khi hệ thống hoạt động.
 
-**Đối chiếu lần cuối:** 2026-10-05, core **1.25.0**. Cấu hình chuẩn: Node.js 22 trong Docker, MongoDB 8, Docker Compose v2 và Nginx/aaPanel phía trước ứng dụng.
+**Đối chiếu lần cuối:** 2026-10-05, core **1.26.0**. Cấu hình chuẩn: Node.js 22 trong Docker, MongoDB 8, Docker Compose v2 và Nginx/aaPanel phía trước ứng dụng.
 
 > Nếu chuyển hệ thống đang chạy, đọc [phần chuyển VPS](#8-chuyển-hệ-thống-đang-chạy-sang-vps-mới) trước. Giữ dữ liệu và khóa cũ; không tạo tài khoản admin hoặc khóa mã hóa mới trên VPS đích.
 
@@ -665,3 +665,17 @@ Không thêm dependency/env/port. Khóa TOTP_ENCRYPTION_KEY hiện có mã hóa 
 Inventory chỉ fixed mask/presence; nhập credential mới do provider cấp hoặc chọn Mã hóa bản ghi cũ để giữ giá trị đang dùng. Credential từ môi trường có thể được override bằng Config; root JWT/encryption/backup override/Mongo URI chỉ xem metadata. Webhook/VAPID dùng lifecycle module. Kiểm tra Cục bộ chỉ xác nhận đọc/định dạng; SMTP/Cloudflare user token/Telegram gọi provider, timeout 5 giây, 3 lần/phút/tài khoản/credential. Kiểm tra S3 bucket trong phần Backup ngoài VPS.
 
 Sau khi mã hóa Config, rollback về consumer trước 1.25.0 có thể không giải mã được các key mới: dùng app tương thích hoặc khôi phục database + khóa từ backup trước thay đổi. Không chép secret vào log/tài liệu để rollback. Xem [CREDENTIALS.md](docs/CREDENTIALS.md).
+
+
+## Google/Facebook, OTP Telegram và CAPTCHA (1.26.0)
+
+Cấu hình tại **Admin Dashboard → Website → Đăng nhập và CAPTCHA**. Tất cả mặc định tắt; nhập khóa nhà cung cấp trước khi bật. Không thêm dependency, port hoặc env bắt buộc. Dùng TOTP_ENCRYPTION_KEY hiện có để mã hóa client/app/CAPTCHA secret và Telegram webhook secret. Giữ khóa, JWT_SECRET và database khi chuyển VPS.
+
+- Google: tạo Web OAuth Client, cấu hình consent screen, nhập Client ID/Secret và callback đúng URL hiển thị (ví dụ https://quangit.pro/api/auth/social/google/callback).
+- Facebook: cấu hình Facebook Login, email/public_profile, App ID/Secret và callback https://quangit.pro/api/auth/social/facebook/callback; Graph API v24.0. Chuẩn bị quyền/chế độ ứng dụng tại Meta cho người dùng thực tế.
+- Telegram: nhập Bot Token/Webhook Secret 16–256 chữ/số/_/-, lưu, bật và bấm Cài webhook. Bot chỉ có một webhook; nút cài thay webhook cũ sau xác nhận. Chọn bot riêng nếu addon khác đang dùng bot đó. User liên kết trong Hồ sơ → Bảo mật rồi đăng nhập bằng OTP 5 phút.
+- CAPTCHA: dùng reCAPTCHA v2 Checkbox, cấu hình hostname, nhập Site/Secret Key. Khi bật, đăng ký/social start cần CAPTCHA; mật khẩu sai 4 lần/15 phút thì lần sau bắt buộc. Máy chủ kiểm tra hostname/thời hạn qua siteverify. CSP trang auth và widget mobile được xử lý tự động.
+
+Các collection LoginFlow/LoginAttempt có TTL, SocialIdentity có unique indices; User có unique Telegram chat ID dạng partial index. Không cần chạy migration dữ liệu cũ; field mới giữ đăng nhập hiện tại tương thích. Rollback trước 1.26.0 làm các phương thức mới không khả dụng; giữ mật khẩu/passkey và giữ database/khóa, không đổi secret để rollback. Webhook trước 1.26.0 không đọc được secret Config mới đã mã hóa nếu app cũ không hỗ trợ khóa này; dùng backup trước thay đổi hoặc bản hỗ trợ giải mã.
+
+Sau khi bật bằng khóa thật, kiểm tra một tài khoản thử với từng provider, OTP của user đã liên kết, Hủy liên kết không gọi API, yêu cầu CAPTCHA sau ngưỡng sai, health/readiness và CI/CD commit mới nhất. Chi tiết: [AUTH_METHODS.md](docs/AUTH_METHODS.md).

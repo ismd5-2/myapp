@@ -15,6 +15,8 @@ secrets.read xem inventory metadata; secrets.write bao gồm quyền xem, cập 
 | S3/R2/MinIO | Config.backup_s3_access_key + backup_s3_secret_key | Cục bộ: đọc/giải mã và định dạng; kiểm tra bucket trong Sao lưu ngoài VPS |
 | Pusher | Config.pusher_secret | Cục bộ: đọc/giải mã và định dạng; không phát event |
 
+Google Login Client Secret, Facebook App Secret, Google reCAPTCHA Secret Key và Telegram Webhook Secret bổ sung từ core 1.26.0, dùng validation Cục bộ. Cấu hình/bật chức năng trong Website; xem AUTH_METHODS.md.
+
 Server JWT, khóa mã hóa TOTP/credential, override khóa backup và MongoDB URI chỉ hiển thị có/chưa có từ môi trường, không có thời gian cập nhật đáng tin trong app. Sửa môi trường theo DEPLOYMENT.md rồi recreate app. Không thay khóa mã hóa trực tiếp trong dashboard. Web Push và Webhooks hiển thị inventory theo module; signing key webhook vẫn dùng lifecycle ở tab Webhooks. Không xoay riêng VAPID private key khiến public key/subscription mất tương thích. API Management quản lý key băm một chiều; không chuyển các key đó thành credential có thể đọc.
 
 ## Lưu trữ và tương thích

@@ -68,9 +68,9 @@
 				</div>
 				<!--begin::Aside-->
 				<!--begin::Body-->
-				<div class="d-flex flex-column-fluid flex-lg-row-auto justify-content-center justify-content-lg-end p-12 p-lg-20">
+				<div class="d-flex flex-column-fluid flex-lg-row-auto justify-content-center justify-content-lg-end p-6 p-lg-20">
 					<!--begin::Card-->
-					<div class="bg-body d-flex flex-column align-items-stretch flex-center rounded-4 w-md-600px p-20">
+					<div class="bg-body d-flex flex-column align-items-stretch flex-center rounded-4 w-md-600px p-6 p-md-20">
 						<!--begin::Wrapper-->
 						<div class="d-flex flex-center flex-column flex-column-fluid px-lg-10 pb-15 pb-lg-20">
 							<!--begin::Form-->
@@ -84,7 +84,18 @@
 								</div>
 								<!--begin::Heading-->
 								
-								<!--begin::Regsiter Alert-->
+								<div class="d-grid gap-3 mb-8" data-login-methods data-hide-in-2fa>
+  <button type="button" class="btn btn-light" data-social-provider="google" hidden><%=i18n.t("continue_with_google")%></button>
+  <button type="button" class="btn btn-light" data-social-provider="facebook" hidden><%=i18n.t("continue_with_facebook")%></button>
+  <button type="button" class="btn btn-light-primary" data-telegram-start hidden><%=i18n.t("login_methods.telegram_signin")%></button>
+</div>
+<div class="mb-8" data-telegram-code hidden>
+  <label class="form-label" for="telegram-login-code"><%=i18n.t("login_methods.otp_label")%></label>
+  <input id="telegram-login-code" type="text" name="telegramCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" class="form-control">
+  <p class="form-text"><%=i18n.t("login_methods.otp_hint")%></p>
+  <button type="button" class="btn btn-link px-0" data-telegram-restart><%=i18n.t("login_methods.password_signin")%></button>
+</div>
+<!--begin::Regsiter Alert-->
 								<div class="alert alert-danger hidden">
                                 
                             	</div>
@@ -175,7 +186,8 @@
 		<script src="/js/vendor/simplewebauthn.js"></script>
 		<script src="<%=systemData.dynamicConfig.site_url%>/js/scripts.js"></script>
 		<script src="/js/passkeys.js"></script>
-		<!--end::Global Javascript Bundle-->
+		<script src="/js/login-methods.js"></script>
+<!--end::Global Javascript Bundle-->
 		<!--begin::Page Custom Javascript(used by this page)-->
 		
 		<!--end::Page Custom Javascript-->

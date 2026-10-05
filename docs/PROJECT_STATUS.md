@@ -1,8 +1,8 @@
 # Trạng thái dự án QuangIT
 
 > Cập nhật gần nhất: 2026-10-05
-> Source tham chiếu khi tạo tài liệu: `6c3612954b08cf7a87c065a81f23b85eeffc9c9c`
-> App version: `1.25.0` (Secrets / Credentials Center và Hệ Thống Nâng Cao; trạng thái rollout phải đối chiếu CI/CD của commit hiện tại)
+> Source tham chiếu khi tạo tài liệu: `a3848f28dcd247bf3430dac27466ef58f36bc42b`
+> App version: `1.26.0` (Google/Facebook, OTP Telegram và CAPTCHA; trạng thái rollout phải đối chiếu CI/CD của commit hiện tại)
 
 ## Nguồn sự thật
 
@@ -29,7 +29,11 @@ Nếu tài liệu lệch source, sửa tài liệu trong cùng PR/commit.
 - Git là source of truth.
 - CI PASS thì auto-merge theo workflow hiện tại; sau merge phải kiểm tra CI main, Deploy Production, health/readiness và Full CI.
 - Không đụng `.well-known/` nếu nhiệm vụ không yêu cầu.
-- Commit production baseline được xác minh: `6c36129` (1.24.0, CI/Deploy/Full CI pass, 477 tests; app/MongoDB healthy). Rollout 1.25.0 phải đối chiếu CI/CD commit mới nhất.
+- Commit production baseline được xác minh: `a3848f2` (1.25.0, CI/Deploy/Full CI pass, 481 tests; app/MongoDB healthy). Rollout 1.26.0 phải đối chiếu CI/CD commit mới nhất.
+
+## Đăng nhập bổ sung theo yêu cầu
+
+Google/Facebook, OTP Telegram thay mật khẩu và CAPTCHA hoàn tất source core 1.26.0; cấu hình/công tắc tại Admin → Website → Đăng nhập và CAPTCHA. Liên kết trong Hồ sơ → Bảo mật, state/browser binding, unique/TTL, máy chủ kiểm tra CAPTCHA sau 4 lần sai, giữ luồng TOTP/phê duyệt hiện có. Mặc định tắt và cần khóa nhà cung cấp để kích hoạt. Xem [AUTH_METHODS.md](AUTH_METHODS.md); rollout/Full CI đối chiếu commit hiện tại. P6 chưa triển khai trong lượt này.
 
 ## Core platform đã hoàn tất
 

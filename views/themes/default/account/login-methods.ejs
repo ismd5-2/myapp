@@ -1,0 +1,86 @@
+<div class="card mb-5" data-account-login-methods>
+  <div class="card-header"><h3 class="card-title"><%=t("login_methods.title")%></h3></div>
+  <div class="card-body">
+    <p class="text-muted"><%=t("login_methods.profile_hint")%></p>
+    <div data-account-login-status></div>
+    <div class="mt-4" data-telegram-link></div>
+    <button type="button" class="btn btn-light mt-5" data-account-login-refresh><%=t("login_methods.refresh")%></button>
+  </div>
+</div>
+<script>
+(() => {
+  const init = () => {
+  const root = document.querySelector("[data-account-login-methods]");
+  if (!root || root.dataset.bound) return;
+  root.dataset.bound = "1";
+  const vi = document.documentElement.lang !== "en";
+  const t = (vn,en) => vi ? vn : en;
+  let busy = false;
+  const status = root.querySelector("[data-account-login-status]");
+  const links = root.querySelector("[data-telegram-link]");
+  const node = (tag,text,cls) => { const el=document.createElement(tag); el.textContent=text; el.className=cls||""; return el; };
+  async function load() {
+    if (!root.isConnected || busy) return;
+    busy = true;
+    try {
+      const [available, social, telegram] = await Promise.all([
+        App.request("/api/auth/login/methods"), App.request("/api/auth/social"), App.request("/api/auth/telegram")
+      ]);
+      if (!root.isConnected) return;
+      status.replaceChildren();
+      for (const provider of ["google","facebook","telegram"]) {
+        const title = provider === "google" ? "Google" : provider === "facebook" ? "Facebook" : "Telegram";
+        const linked = provider === "telegram" ? telegram.data.linked : social.data.items.some(item => item.provider === provider);
+        const row = node("div","", "d-flex flex-wrap justify-content-between align-items-center gap-3 py-4 border-bottom");
+        const label = node("div",title, "fw-semibold");
+        label.append(node("span", linked ? t(" · Đã liên kết", " · Linked") : t(" · Chưa liên kết", " · Not linked"), "text-muted"));
+        row.append(label);
+        const button = node("button", linked ? t("Gỡ liên kết","Unlink") : t("Liên kết","Link"), "btn btn-sm " + (linked ? "btn-light-danger" : "btn-light-primary"));
+        button.type = "button"; button.dataset.accountProvider = provider;
+        button.disabled = !linked && !available.data[provider];
+        button.addEventListener("click", async () => {
+          if (!(await App.confirm(linked ? t("Gỡ liên kết " + title + "?", "Unlink " + title + "?") :
+            t("Liên kết tài khoản với " + title + "?", "Link your account to " + title + "?")))) return;
+          button.disabled = true;
+          try {
+            if (linked) {
+              await App.request(provider === "telegram" ? "/api/auth/telegram" : "/api/auth/social/" + provider, { method: "DELETE" });
+              links.replaceChildren(); await load(); App.toast(t("Đã gỡ liên kết.","Account unlinked."));
+            } else {
+              const result = await App.request(provider === "telegram" ? "/api/auth/telegram/link" : "/api/auth/social/" + provider + "/link", { method: "POST" });
+              if (provider !== "telegram") return location.assign(result.data.url);
+              const anchor = node("a",t("Mở bot Telegram để xác nhận liên kết", "Open the Telegram bot to confirm linking"),"btn btn-primary");
+              anchor.href = result.data.url; anchor.target="_blank"; anchor.rel="noopener noreferrer"; links.replaceChildren(anchor);
+              links.append(node("p",t("Liên kết có hiệu lực trong 5 phút. Bấm Start trong cuộc trò chuyện riêng với bot.",
+                "The link expires in 5 minutes. Press Start in the private bot chat."),"form-text"));
+            }
+          } catch (error) { App.toast(error.message,true); }
+          finally { button.disabled=false; }
+        });
+        row.append(button); status.append(row);
+      }
+    } catch (error) { if (root.isConnected) App.toast(error.message,true); }
+    finally { busy=false; }
+  }
+  const changed = () => { links.replaceChildren(); load(); };
+  root.querySelector("[data-account-login-refresh]").addEventListener("click",changed);
+  App.socket?.on("auth:methods",changed);
+  App.socket?.on("connect",changed);
+  const observer = new MutationObserver(() => {
+    if (root.isConnected) return;
+    App.socket?.off("auth:methods",changed);
+    App.socket?.off("connect",changed);
+    observer.disconnect();
+  });
+  observer.observe(document.body,{childList:true,subtree:true});
+  load();
+  const params = new URLSearchParams(location.search);
+  if (params.has("linked")) App.toast(t("Đã liên kết tài khoản.","Account linked."));
+  if (params.has("socialError")) App.toast(t("Không thể liên kết. Tài khoản nhà cung cấp có thể đã được liên kết với tài khoản khác.",
+    "Linking failed. The provider account may already belong to another account."),true);
+  };
+  if (document.readyState === "loading") {
+    window.addEventListener("DOMContentLoaded", () => setTimeout(init, 0), { once: true });
+  } else init();
+})();
+</script>

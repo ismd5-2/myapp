@@ -122,7 +122,7 @@ async function finish(challenge, code, req) {
   const filter = { challengeHash: hash(challenge), ...info, expiresAt: { $gt: new Date() } };
   let item = await LoginApproval.findOne(filter).select("+codeHash +credentialHash +browserHash");
   if (!item || ["rejected", "consumed"].includes(item.state)) throw new AppError(401, "login_security.invalid");
-  if (item.passkey && item.browserHash !== hash(req.cookies?.csrf_token || ""))
+  if (item.browserHash && item.browserHash !== hash(req.cookies?.csrf_token || ""))
     throw new AppError(401, "passkey.invalid");
   if (item.state === "pending" && code) {
     if (typeof code !== "string" || !/^\d{6}$/.test(code)) throw new AppError(400, "login_security.code_invalid");

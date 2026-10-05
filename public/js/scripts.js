@@ -910,7 +910,7 @@ function postLoginRedirect(result, fallback) {
 }
 
 function continueLogin(result) {
-  const redirect = safeAuthRedirect(new URLSearchParams(location.search).get("redirect"));
+  const redirect = safeAuthRedirect(result?.data?.redirect || new URLSearchParams(location.search).get("redirect"));
   if (result?.data?.requiresLoginApproval) {
     sessionStorage.setItem("auth_approval_challenge", result.data.challenge);
     sessionStorage.setItem("auth_approval_redirect", redirect);
@@ -920,7 +920,7 @@ function continueLogin(result) {
     sessionStorage.setItem("auth_2fa_redirect", redirect);
     location.href = "/auth/login?2fa=1";
   } else {
-    location.href = postLoginRedirect(result, new URLSearchParams(location.search).get("redirect"));
+    location.href = postLoginRedirect(result, redirect);
   }
 }
 
@@ -1017,12 +1017,15 @@ document.addEventListener("submit", async event => {
         sessionStorage.removeItem("auth_2fa_redirect");
         return;
       }
+      if (await window.AuthMethods?.submitTelegram(data)) return;
+      const captchaToken = (await window.AuthMethods?.captchaToken()) || "";
       const result = await App.request("/api/auth/login", {
         method: "POST",
-        body: { identifier: data.username, password: data.password }
+        body: { identifier: data.username, password: data.password, captchaToken }
       });
       continueLogin(result);
     } else if (isRegister) {
+      const captchaToken = (await window.AuthMethods?.captchaToken()) || "";
       const result = await App.request("/api/auth/register", {
         method: "POST",
         body: {
@@ -1030,7 +1033,8 @@ document.addEventListener("submit", async event => {
           username: data.username,
           email: data.email,
           password: data.password,
-          confirmPassword: data["confirm-password"]
+          confirmPassword: data["confirm-password"],
+          captchaToken
         }
       });
       location.href = result?.data?.requiresEmailVerification ? "/auth/verify-email?sent=1" : "/auth/login";
@@ -1050,6 +1054,9 @@ document.addEventListener("submit", async event => {
     }
   } catch (error) {
     App.toast(error.message, true);
+    window.AuthMethods?.resetCaptcha();
+    if ((isLogin && !twoFactorMode && !new URLSearchParams(location.search).has("approval")) || isRegister)
+      await window.AuthMethods?.refresh(data.username).catch(() => {});
   } finally {
     if (isLogin) delete form.dataset.authBusy;
     if (button) button.disabled = false;

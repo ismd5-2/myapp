@@ -1,0 +1,296 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const mongoose = require("mongoose");
+const bcrypt = require("bcrypt");
+const puppeteer = require("puppeteer-core");
+const createApp = require("../../app");
+const User = require("../../models/User");
+const Config = require("../../models/Config");
+const services = require("../../services");
+const rateLimit = require("../../middleware/rateLimit");
+
+test(
+  "browser Website switches, social buttons, Telegram OTP, CAPTCHA threshold and mobile",
+  { timeout: 120000 },
+  async () => {
+    assert.match(process.env.MONGO_URI || "", /^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/);
+    await mongoose.connect(process.env.MONGO_URI, { dbName: "app_ci_login_methods_browser" });
+    await mongoose.connection.dropDatabase();
+    const previousUrl = process.env.APP_URL,
+      originalFetch = global.fetch;
+    const server = createApp().listen(0, "127.0.0.1");
+    let browser,
+      base,
+      otpCode,
+      page,
+      interaction = "setup";
+    const errors = [];
+    global.fetch = async (url, options) => {
+      if (String(url).startsWith("https://api.telegram.org/")) {
+        const payload = JSON.parse(options.body);
+        const match = payload.text?.match(/: (\d{6})/);
+        if (match) otpCode = match[1];
+        return new Response(JSON.stringify({ ok: true, result: {} }), {
+          headers: { "content-type": "application/json" }
+        });
+      }
+      if (String(url) === "https://www.google.com/recaptcha/api/siteverify")
+        return new Response(
+          JSON.stringify({
+            success: new URLSearchParams(options.body).get("response") === "browser-captcha-fixture",
+            hostname: "localhost",
+            challenge_ts: new Date().toISOString()
+          }),
+          { headers: { "content-type": "application/json" } }
+        );
+      return originalFetch(url, options);
+    };
+    try {
+      await new Promise(resolve => server.once("listening", resolve));
+      base = "http://localhost:" + server.address().port;
+      process.env.APP_URL = base;
+      await Config.create([
+        { key: "setup_completed", value: true, type: "boolean" },
+        { key: "analytics_enabled", value: false, type: "boolean" },
+        { key: "single_login_session", value: false, type: "boolean" },
+        { key: "site_url", value: base }
+      ]);
+      await services.config.load();
+      const password = "browser-login-methods-password";
+      const admin = await User.create({
+        name: "Admin",
+        email: "admin@example.invalid",
+        role: "admin",
+        passwordHash: await bcrypt.hash(password, 8),
+        settings: { loginAlerts: false }
+      });
+      const user = await User.create({
+        name: "User",
+        username: "browser_user",
+        email: "browser@example.invalid",
+        passwordHash: await bcrypt.hash(password, 8),
+        telegram: { chatId: "987654", username: "browser", linkedAt: new Date() },
+        settings: { loginAlerts: false }
+      });
+      await services.loginMethodsSettings.update({
+        googleEnabled: true,
+        googleClientId: "browser-google-client",
+        googleClientSecret: "browser-google-secret",
+        facebookEnabled: true,
+        facebookAppId: "browser-facebook-app",
+        facebookAppSecret: "browser-facebook-secret",
+        telegramEnabled: true,
+        telegramBotToken: "browser-bot-token",
+        telegramWebhookSecret: "browser_webhook_secret_1234",
+        captchaEnabled: true,
+        captchaSiteKey: "browser-site-key",
+        captchaSecret: "browser-captcha-secret"
+      });
+      services.realtime.init(server);
+      browser = await puppeteer.launch({
+        executablePath: process.env.PASSKEY_BROWSER_BIN || "/usr/bin/chromium-browser",
+        headless: true,
+        args: ["--no-sandbox", "--disable-dev-shm-usage"]
+      });
+      let context = await browser.createBrowserContext();
+      page = await context.newPage();
+      const attach = async current => {
+        current.on("pageerror", error => errors.push(error.message));
+        await current.setRequestInterception(true);
+        current.on("request", request => {
+          if (request.url().startsWith("https://www.google.com/recaptcha/api.js"))
+            return request.respond({
+              status: 200,
+              contentType: "application/javascript",
+              body: `window.grecaptcha={
+            render: function(root, options) {
+              root.dataset.fixtureSize=options.size;
+              const button=document.createElement("button");button.type="button";button.dataset.fixtureCaptcha="1";
+              button.textContent="Verify test CAPTCHA";button.onclick=function(){window.__fixtureCaptcha="browser-captcha-fixture";};root.append(button);return 0;
+            },
+            getResponse:function(){return window.__fixtureCaptcha || "";},
+            reset:function(){window.__fixtureCaptcha="";}
+          };window.__authCaptchaReady();`
+            });
+          return request.continue();
+        });
+      };
+      await attach(page);
+      const click = async selector => {
+        interaction = selector;
+        await page.waitForNetworkIdle({ idleTime: 300 });
+        await page.waitForSelector(selector);
+        await page.$eval(selector, el => el.scrollIntoView({ block: "center" }));
+        await page
+          .locator(selector)
+          .filter(el => {
+            const r = el.getBoundingClientRect();
+            return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+          })
+          .click();
+      };
+      const go = async path => {
+        await page.goto(base + path, { waitUntil: "domcontentloaded" });
+        await page.waitForNetworkIdle({ idleTime: 300 });
+        await page.waitForFunction(() =>
+          window.AuthMethods?.ready ? window.AuthMethods.ready.then(() => true) : true
+        );
+      };
+      await go("/auth/register");
+      let registrations = 0;
+      page.on("request", r => {
+        if (r.url().endsWith("/api/auth/register") && r.method() === "POST") registrations++;
+      });
+      await page.type('[name="username"]', "browser_new");
+      await page.type('[name="email"]', "browser-new@example.invalid");
+      await page.type('[name="password"]', password);
+      await page.type('[name="confirm-password"]', password);
+      await click("#kt_sign_up_submit");
+      assert.equal(registrations, 0, "CAPTCHA is completed before registration request");
+      await click("[data-fixture-captcha]");
+      await click("#kt_sign_up_submit");
+      await page.waitForFunction(() => location.pathname === "/auth/login");
+      assert.equal(registrations, 1);
+      await page.waitForSelector('[data-social-provider="google"]:not([hidden])');
+      await page.waitForSelector('[data-social-provider="facebook"]:not([hidden])');
+      assert.equal(await page.$eval("[data-auth-captcha]", el => el.hidden), true);
+      await page.type('[name="username"]', user.email);
+      await page.type('[name="password"]', "wrong-password");
+      for (let i = 0; i < 4; i++) {
+        await click("#kt_sign_in_submit");
+        await page.waitForFunction(() => !document.querySelector("#kt_sign_in_submit").disabled);
+      }
+      await page.waitForSelector("[data-fixture-captcha]");
+      await page.setViewport({ width: 390, height: 844 });
+      await go("/auth/login");
+      await page.waitForSelector("[data-fixture-captcha]");
+      assert.equal(await page.$eval("[data-auth-captcha]", el => el.dataset.fixtureSize), "compact");
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+      await page.type('[name="username"]', user.email);
+      await page.type('[name="password"]', password);
+      await click("[data-fixture-captcha]");
+      await click("#kt_sign_in_submit");
+      await page.waitForFunction(() => location.pathname === "/");
+      await context.close();
+      context = await browser.createBrowserContext();
+      rateLimit.reset();
+      page = await context.newPage();
+      await attach(page);
+      await page.goto(base + "/auth/login", { waitUntil: "domcontentloaded" });
+      await page.waitForNetworkIdle({ idleTime: 300 });
+      await page.waitForSelector("[data-telegram-start]:not([hidden])");
+      await page.type('[name="username"]', user.email);
+      await click("[data-telegram-start]");
+      await page.waitForSelector("[data-telegram-code]:not([hidden])");
+      for (let i = 0; i < 100 && !otpCode; i++) await new Promise(resolve => setTimeout(resolve, 10));
+      assert.match(otpCode, /^\d{6}$/);
+      await page.type('[name="telegramCode"]', otpCode);
+      await click("#kt_sign_in_submit");
+      await page.waitForFunction(() => location.pathname === "/");
+      await page.goto(base + "/profile?tab=security", { waitUntil: "domcontentloaded" });
+      await page.waitForSelector('[data-account-provider="telegram"]');
+      assert.match(await page.$eval('[data-account-provider="telegram"]', el => el.textContent), /Gỡ|Unlink/);
+      assert.equal(await page.evaluate(() => App.socket.listeners("auth:methods").length), 1);
+      let unlinkCalls = 0;
+      page.on("request", r => {
+        if (r.url().endsWith("/api/auth/telegram") && r.method() === "DELETE") unlinkCalls++;
+      });
+      await click('[data-account-provider="telegram"]');
+      await page.waitForSelector(".swal2-cancel", { visible: true });
+      await click(".swal2-cancel");
+      await page.waitForSelector(".swal2-popup", { hidden: true });
+      assert.equal(unlinkCalls, 0);
+      await page.goto(base + "/profile", { waitUntil: "domcontentloaded" });
+      await page.waitForNetworkIdle({ idleTime: 300 });
+      assert.equal(await page.evaluate(() => App.socket.listeners("auth:methods").length), 0);
+      await context.close();
+      context = await browser.createBrowserContext();
+      page = await context.newPage();
+      await attach(page);
+      const session = await services.auth.createSession(admin, { ip: "127.0.0.1", get: () => "browser" });
+      await page.setCookie(
+        { name: "auth_token", value: session.token, url: base, httpOnly: true },
+        { name: "lang", value: "vi", url: base }
+      );
+      await page.goto(base + "/admin?tab=site", { waitUntil: "domcontentloaded" });
+      await page.waitForNetworkIdle({ idleTime: 300 });
+      await click('[data-site-settings-tab="login"]');
+      await page.waitForSelector('[data-login-setting="googleEnabled"]');
+      assert.equal(await page.$eval('[data-login-setting="googleClientSecret"]', el => el.value), "");
+      assert.equal(await page.$eval('[data-login-setting="googleEnabled"]', el => el.checked), true);
+      await click('[data-login-setting="googleEnabled"]');
+      await click('[data-login-setting="facebookEnabled"]');
+      await click('[data-login-setting="telegramEnabled"]');
+      await click('[data-login-setting="captchaEnabled"]');
+      await click("[data-login-methods-save]");
+      await page.waitForFunction(
+        () =>
+          !document.querySelector('[data-login-setting="captchaEnabled"]').checked &&
+          !document.querySelector("[data-login-methods-save]").disabled
+      );
+      assert.equal(services.loginMethodsSettings.publicSettings().google, false);
+      await context.close();
+      context = await browser.createBrowserContext();
+      page = await context.newPage();
+      await attach(page);
+      await page.goto(base + "/auth/register", { waitUntil: "domcontentloaded" });
+      await page.waitForNetworkIdle({ idleTime: 300 });
+      assert.equal(await page.$eval("[data-auth-captcha]", el => el.hidden), true);
+      assert.equal(await page.$eval('[data-social-provider="google"]', el => el.hidden), true);
+      assert.equal(await page.$eval('[data-social-provider="facebook"]', el => el.hidden), true);
+      assert.deepEqual(errors, []);
+    } catch (error) {
+      console.error("BROWSER_DIAGNOSTIC", interaction, page?.url(), errors);
+      if (page && interaction.startsWith("["))
+        console.error(
+          await page.evaluate(selector => {
+            const el = document.querySelector(selector);
+            if (!el) return { exists: false };
+            const r = el.getBoundingClientRect(),
+              hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+            return {
+              exists: true,
+              disabled: el.disabled,
+              hidden: el.hidden,
+              rect: { x: r.x, y: r.y, width: r.width, height: r.height },
+              hit: hit?.className,
+              scroll: {
+                y: scrollY,
+                height: innerHeight,
+                body: document.body.scrollHeight,
+                doc: document.documentElement.scrollHeight
+              },
+              parents: Array.from(
+                (function* () {
+                  let n = el;
+                  while (n) {
+                    yield n;
+                    n = n.parentElement;
+                  }
+                })()
+              ).map(n => ({
+                tag: n.tagName,
+                id: n.id,
+                cls: n.className,
+                overflow: getComputedStyle(n).overflow,
+                height: n.clientHeight,
+                scroll: n.scrollHeight,
+                top: n.scrollTop
+              }))
+            };
+          }, interaction)
+        );
+      throw error;
+    } finally {
+      await browser?.close();
+      global.fetch = originalFetch;
+      if (previousUrl === undefined) delete process.env.APP_URL;
+      else process.env.APP_URL = previousUrl;
+      if (services.realtime.io) await new Promise(resolve => services.realtime.io.close(resolve));
+      if (server.listening) await new Promise(resolve => server.close(resolve));
+      await mongoose.connection.dropDatabase();
+      await mongoose.disconnect();
+      rateLimit.reset();
+    }
+  }
+);

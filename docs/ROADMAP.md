@@ -13,6 +13,11 @@
 - Không tự nhảy sang mục tiếp theo trong cùng lượt.
 - Nếu một mục đã có foundation, nâng foundation đó thành trung tâm hoàn chỉnh thay vì viết lại từ đầu.
 
+## Bổ sung theo yêu cầu
+
+- [x] Google/Facebook login, OTP Telegram thay mật khẩu, Google CAPTCHA và công tắc Website — core 1.26.0; xem [AUTH_METHODS.md](AUTH_METHODS.md).
+- Mục P6 vẫn là ưu tiên tiếp theo; không tự triển khai trong lượt bổ sung xác thực.
+
 ## Đã hoàn tất
 
 - [x] Secrets / Credentials Center
