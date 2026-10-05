@@ -42,6 +42,8 @@ const incidents = require("./incidents");
 const securityDefense = require("./securityDefense");
 const cloudflareDefense = require("./cloudflareDefense");
 const storage = require("./storage");
+const storageManagement = require("./storageManagement");
+storageManagement.init();
 const retention = require("./retention");
 const moduleRegistry = require("./moduleRegistry");
 const repairTools = require("./repairTools");
@@ -99,6 +101,7 @@ module.exports = {
   securityDefense,
   cloudflareDefense,
   storage,
+  storageManagement,
   retention,
   moduleRegistry,
   repairTools,

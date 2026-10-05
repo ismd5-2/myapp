@@ -734,5 +734,14 @@
   "credentials": {
     "unavailable": "Credential encryption key is unavailable or stored data cannot be decrypted.",
     "changed": "Credential changed. Refresh and try again."
+  },
+  "storage": {
+    "not_configured": "Object Storage is not configured.",
+    "stale": "Settings changed. Reload and retry.",
+    "active_target": "Active S3 target cannot be changed. Recover all local data before changing backend.",
+    "conflict": "An existing object has different content; it will not be overwritten.",
+    "busy": "Another storage operation is running. Retry later.",
+    "copy_limit": "Copy supports up to 10,000 files.",
+    "copy_invalid": "Local storage contains an invalid file or namespace."
   }
 }

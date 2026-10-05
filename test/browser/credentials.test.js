@@ -171,7 +171,7 @@ test(
       assert.equal(await page.$eval("[data-credential-value]", el => el.value), "");
       assert.equal(await page.$eval("[data-credentials]", el => el.textContent.includes("browser-new-fixture")), false);
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-      await page.waitForFunction(() => document.querySelectorAll("[data-credentials-table] tbody tr").length === 17);
+      await page.waitForFunction(() => document.querySelectorAll("[data-credentials-table] tbody tr").length === 19);
       await page.setViewport({ width: 390, height: 844 });
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
       if (process.env.CREDENTIALS_SCREENSHOT)

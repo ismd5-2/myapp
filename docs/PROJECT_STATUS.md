@@ -1,8 +1,8 @@
 # Trạng thái dự án QuangIT
 
 > Cập nhật gần nhất: 2026-10-05
-> Source tham chiếu khi tạo tài liệu: `a3848f28dcd247bf3430dac27466ef58f36bc42b`
-> App version: `1.26.0` (Google/Facebook, OTP Telegram và CAPTCHA; trạng thái rollout phải đối chiếu CI/CD của commit hiện tại)
+> Source tham chiếu khi tạo tài liệu: `9abf0ccea9837b141dbe418616330e919c1d96e8`
+> App version: `1.27.0` (Object Storage S3/R2/MinIO; trạng thái rollout phải đối chiếu CI/CD của commit hiện tại)
 
 ## Nguồn sự thật
 
@@ -29,11 +29,11 @@ Nếu tài liệu lệch source, sửa tài liệu trong cùng PR/commit.
 - Git là source of truth.
 - CI PASS thì auto-merge theo workflow hiện tại; sau merge phải kiểm tra CI main, Deploy Production, health/readiness và Full CI.
 - Không đụng `.well-known/` nếu nhiệm vụ không yêu cầu.
-- Commit production baseline được xác minh: `a3848f2` (1.25.0, CI/Deploy/Full CI pass, 481 tests; app/MongoDB healthy). Rollout 1.26.0 phải đối chiếu CI/CD commit mới nhất.
+- Commit production baseline được xác minh: `9abf0cc` (1.26.0, CI/Deploy/Full CI pass, 494 tests; app/MongoDB healthy). Rollout 1.27.0 phải đối chiếu CI/CD commit mới nhất.
 
 ## Đăng nhập bổ sung theo yêu cầu
 
-Google/Facebook, OTP Telegram thay mật khẩu và CAPTCHA hoàn tất source core 1.26.0; cấu hình/công tắc tại Admin → Website → Đăng nhập và CAPTCHA. Liên kết trong Hồ sơ → Bảo mật, state/browser binding, unique/TTL, máy chủ kiểm tra CAPTCHA sau 4 lần sai, giữ luồng TOTP/phê duyệt hiện có. Mặc định tắt và cần khóa nhà cung cấp để kích hoạt. Xem [AUTH_METHODS.md](AUTH_METHODS.md); rollout/Full CI đối chiếu commit hiện tại. P6 chưa triển khai trong lượt này.
+Google/Facebook, OTP Telegram thay mật khẩu và CAPTCHA hoàn tất source core 1.26.0; cấu hình/công tắc tại Admin → Website → Đăng nhập và CAPTCHA. Liên kết trong Hồ sơ → Bảo mật, state/browser binding, unique/TTL, máy chủ kiểm tra CAPTCHA sau 4 lần sai, giữ luồng TOTP/phê duyệt hiện có. Mặc định tắt và cần khóa nhà cung cấp để kích hoạt. Xem [AUTH_METHODS.md](AUTH_METHODS.md); rollout/Full CI đối chiếu commit hiện tại. P6 được nâng cấp trong core 1.27.0.
 
 ## Core platform đã hoàn tất
 
@@ -47,6 +47,7 @@ Google/Facebook, OTP Telegram thay mật khẩu và CAPTCHA hoàn tất source c
 | Incident Center | DONE | Fingerprint, count, reopen/resolve/ignore |
 | Security Defense Center | DONE | Threat score, local quarantine/throttle, Cloudflare integration |
 | Core Storage / Media | DONE | Avatar/logo/favicon/PWA/Site Studio dùng storage chung |
+| Object Storage Drivers | DONE | S3/R2/MinIO, encrypted settings, checksum copy giữ local, health và giữ URL; xem OBJECT_STORAGE.md |
 | Data Retention Manager | DONE | 11 nhóm dữ liệu + centralized retention + cleanup job |
 | Module Registry / Dependency Health | DONE | Core/addon health, dependency propagation |
 | Repair Tools | DONE | Cache/auth/index/config/orphan-media repair có SystemTask + Audit |
@@ -98,7 +99,7 @@ Dashboard Database & Index Health đã có trong core 1.21.0 theo yêu cầu ưu
 
 ### Storage drivers
 
-Core Storage đã tách API/driver boundary, nhưng runtime hiện chủ yếu dùng local storage. S3/R2/MinIO chưa phải storage driver core hoàn chỉnh.
+Object Storage Drivers hoàn tất core 1.27.0: S3-compatible S3/R2/MinIO, cấu hình mã hóa, kiểm tra kết nối, copy local giữ checksum/bản local và URL media hiện có. Mặc định local; xem [OBJECT_STORAGE.md](OBJECT_STORAGE.md) cho backup remote và giới hạn đổi target.
 
 ## Addon / nền tảng mở rộng đáng chú ý
 
@@ -124,11 +125,11 @@ Core Storage đã tách API/driver boundary, nhưng runtime hiện chủ yếu d
 
 Theo `docs/ROADMAP.md`, mục chưa hoàn thành có ưu tiên cao nhất hiện tại là:
 
-**P6 — Object Storage Drivers: S3 / R2 / MinIO**
+**P7 — Event Timeline nâng cao (FOUNDATION EXISTS; rà nhu cầu trước khi mở rộng)**
 
 Khi người dùng nói “tiếp tục” mà không chỉ định chức năng khác:
 
-1. Xác minh Core Storage abstraction và offsite S3 foundation hiện tại.
-2. Chỉ triển khai **Object Storage Drivers** khi người dùng yêu cầu tiếp tục.
+1. Xác minh Event Bus/CoreEvent và timeline hiện có, tránh tạo event store trùng.
+2. Đối chiếu nhu cầu search/filter/correlation/deep links của P7; chỉ mở rộng một chức năng khi cần.
 3. Không tự bắt đầu mục tiếp theo trong cùng lượt.
 4. Sau khi hoàn thành + deploy + Full CI PASS, cập nhật file này và `docs/ROADMAP.md`, rồi dừng chờ người dùng.

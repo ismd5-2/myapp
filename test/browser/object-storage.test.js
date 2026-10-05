@@ -1,0 +1,183 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const path = require("node:path");
+const os = require("node:os");
+const mongoose = require("mongoose");
+const puppeteer = require("puppeteer-core");
+const temp = path.join(os.tmpdir(), "storage-browser-" + process.pid);
+process.env.STORAGE_ROOT = temp;
+const createApp = require("../../app");
+const services = require("../../services");
+const User = require("../../models/User");
+const Config = require("../../models/Config");
+const fixture = require("../helpers/storage-s3-server");
+
+test(
+  "browser Object Storage masks secrets, confirms copy/driver, preserves edits, cleans sockets, reader and mobile",
+  { timeout: 90000 },
+  async () => {
+    assert.match(process.env.MONGO_URI || "", /^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/);
+    await mongoose.connect(process.env.MONGO_URI, { dbName: "app_ci_storage_browser" });
+    await mongoose.connection.dropDatabase();
+    const remote = await fixture.start();
+    const server = createApp().listen(0, "127.0.0.1");
+    const priorUrl = process.env.APP_URL;
+    let browser,
+      interaction = "setup";
+    try {
+      if (!server.listening) await new Promise(resolve => server.once("listening", resolve));
+      const base = "http://localhost:" + server.address().port;
+      process.env.APP_URL = base;
+      await Config.create([
+        { key: "setup_completed", value: true, type: "boolean" },
+        { key: "analytics_enabled", value: false, type: "boolean" },
+        { key: "single_login_session", value: false, type: "boolean" },
+        { key: "site_url", value: base },
+        { key: "site_language", value: "vi" }
+      ]);
+      await services.config.load();
+      const [owner, reader] = await User.create(
+        ["owner", "reader"].map(name => ({
+          name,
+          email: name + "@example.invalid",
+          passwordHash: "unused",
+          role: name === "owner" ? "admin" : "user",
+          permissions: { admin: name === "reader" ? ["storage.read"] : [] },
+          settings: { loginAlerts: false }
+        }))
+      );
+      await services.storage.save("site", Buffer.from("browser-copy"), { name: "sample.bin" });
+      services.realtime.init(server);
+      browser = await puppeteer.launch({
+        executablePath: process.env.PASSKEY_BROWSER_BIN || "/usr/bin/chromium-browser",
+        headless: true,
+        args: ["--no-sandbox", "--disable-dev-shm-usage"]
+      });
+      let page = await browser.newPage();
+      const errors = [];
+      const login = async user => {
+        page.on("pageerror", error => errors.push(error.message));
+        const session = await services.auth.createSession(user, { ip: "127.0.0.1", get: () => "Storage browser" });
+        await page.setCookie(
+          { name: "auth_token", value: session.token, url: base, httpOnly: true },
+          { name: "lang", value: "vi", url: base }
+        );
+        await page.goto(base + "/admin?tab=core", { waitUntil: "domcontentloaded" });
+        await page.waitForSelector('[data-core-tab="storage"]');
+      };
+      const click = async selector => {
+        interaction = selector;
+        await page.waitForSelector(selector, { visible: true });
+        await page.$eval(selector, el => el.scrollIntoView({ block: "center", behavior: "instant" }));
+        await page.waitForFunction(
+          selector => {
+            const el = document.querySelector(selector);
+            if (!el || el.disabled) return false;
+            const r = el.getBoundingClientRect();
+            return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+          },
+          {},
+          selector
+        );
+        await page.click(selector);
+      };
+      const set = (field, value) =>
+        page.$eval(
+          "#storage-setting-" + field,
+          (el, value) => {
+            el.value = value;
+            el.dispatchEvent(new Event("input", { bubbles: true }));
+            el.dispatchEvent(new Event("change", { bubbles: true }));
+          },
+          value
+        );
+      await login(owner);
+      await click('[data-core-tab="storage"]');
+      await page.waitForSelector("[data-storage-save]");
+      for (const [field, value] of Object.entries({
+        endpoint: remote.endpoint,
+        bucket: "browser-media",
+        prefix: "media/",
+        accessKey: "browser-access-fixture",
+        secretKey: "browser-secret-fixture"
+      }))
+        await set(field, value);
+      await click("[data-storage-save]");
+      await page.waitForFunction(() =>
+        document.querySelector("#storage-setting-secretKey")?.placeholder.includes("Đã cấu hình")
+      );
+      assert.equal(await page.$eval("#storage-setting-secretKey", el => el.value), "");
+      assert.equal(await page.$eval("#storage-setting-accessKey", el => el.type), "password");
+      assert.equal(await page.evaluate(() => document.body.innerText.includes("browser-secret-fixture")), false);
+      assert.equal(await page.evaluate(() => App.socket.listeners("core:storage").length), 1);
+      const menu = async n => {
+        await click("[data-storage-save] + .dropdown .dropdown-toggle");
+        await click("[data-storage-save] + .dropdown .dropdown-menu.show button:nth-child(" + n + ")");
+      };
+      await menu(1);
+      await page.waitForFunction(() => document.body.innerText.includes("Kết nối và đọc/ghi/xóa thành công"));
+      assert.equal(remote.objects.size, 0);
+      let copies = 0,
+        changes = 0;
+      page.on("request", request => {
+        if (request.url().endsWith("/storage/copy") && request.method() === "POST") copies++;
+        if (request.url().endsWith("/storage/settings") && request.method() === "PUT") changes++;
+      });
+      await menu(2);
+      await page.waitForSelector(".swal2-popup", { visible: true });
+      await click(".swal2-cancel");
+      await page.waitForSelector(".swal2-popup", { hidden: true });
+      assert.equal(copies, 0);
+      await menu(2);
+      await page.waitForSelector(".swal2-popup", { visible: true });
+      await click(".swal2-confirm");
+      await page.waitForFunction(() => document.body.innerText.includes("Đã tạo tác vụ sao chép"));
+      assert.equal(copies, 1);
+      await page.waitForSelector(".swal2-popup", { hidden: true });
+      await set("driver", "s3");
+      await click("[data-storage-save]");
+      await page.waitForSelector(".swal2-popup", { visible: true });
+      await click(".swal2-cancel");
+      await page.waitForSelector(".swal2-popup", { hidden: true });
+      assert.equal(changes, 0);
+      assert.equal(services.storage.driver(), "local");
+      // A shared socket refresh must preserve a draft, including secret input.
+      await set("secretKey", "unsaved-secret-fixture");
+      await page.evaluate(() => App.socket.emitReserved("core:storage", {}));
+      assert.equal(await page.$eval("#storage-setting-secretKey", el => el.value), "unsaved-secret-fixture");
+      await page.setViewport({ width: 390, height: 844 });
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+      if (process.env.STORAGE_SCREENSHOT)
+        await page.screenshot({ path: process.env.STORAGE_SCREENSHOT, fullPage: true });
+      await click('[data-core-tab="permissions"]');
+      await page.waitForFunction(() => App.socket.listeners("core:storage").length === 0);
+      await click('[data-core-tab="storage"]');
+      await page.waitForSelector("[data-storage-save]");
+      assert.equal(await page.$eval("#storage-setting-secretKey", el => el.value), "");
+      assert.equal(await page.evaluate(() => App.socket.listeners("core:storage").length), 1);
+      assert.deepEqual(errors, []);
+      await page.close();
+      page = await browser.newPage();
+      await login(reader);
+      await page.waitForSelector("[data-storage-save]");
+      assert.equal(await page.$eval("[data-storage-save]", el => el.disabled), true);
+      assert.equal(await page.$eval("#storage-setting-secretKey", el => el.disabled), true);
+      assert.equal(await page.$("[data-storage-save] + .dropdown"), null);
+      assert.deepEqual(errors, []);
+    } catch (error) {
+      error.message += " (last browser interaction: " + interaction + ")";
+      throw error;
+    } finally {
+      await browser?.close();
+      if (services.realtime.io) await new Promise(resolve => services.realtime.io.close(resolve));
+      if (server.listening) await new Promise(resolve => server.close(resolve));
+      services.realtime.close();
+      await remote.close();
+      await mongoose.connection.dropDatabase();
+      await mongoose.disconnect();
+      await fs.rm(temp, { recursive: true, force: true });
+      process.env.APP_URL = priorUrl;
+    }
+  }
+);

@@ -3,6 +3,8 @@ const secretCrypto = require("./secretCrypto");
 const AppError = require("./appError");
 
 const PROVIDERS = [
+  { id: "storage_s3_access_key", provider: "Object Storage", module: "storage", label: "Access key", mode: "local" },
+  { id: "storage_s3_secret_key", provider: "Object Storage", module: "storage", label: "Secret key", mode: "local" },
   {
     id: "login_google_client_secret",
     provider: "Google Login",

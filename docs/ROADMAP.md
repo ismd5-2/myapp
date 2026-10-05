@@ -16,7 +16,7 @@
 ## Bổ sung theo yêu cầu
 
 - [x] Google/Facebook login, OTP Telegram thay mật khẩu, Google CAPTCHA và công tắc Website — core 1.26.0; xem [AUTH_METHODS.md](AUTH_METHODS.md).
-- Mục P6 vẫn là ưu tiên tiếp theo; không tự triển khai trong lượt bổ sung xác thực.
+- [x] P6 Object Storage Drivers — core 1.27.0; xem [OBJECT_STORAGE.md](OBJECT_STORAGE.md).
 
 ## Đã hoàn tất
 
@@ -29,6 +29,7 @@
 - [x] Incident Center
 - [x] Security Defense Center
 - [x] Core Storage / Media Manager
+- [x] Object Storage Drivers
 - [x] Data Retention Manager
 - [x] Module Registry / Dependency Health
 - [x] Repair Tools
@@ -147,7 +148,8 @@ Mục tiêu:
 
 ### P6 — Object Storage Drivers: S3 / R2 / MinIO
 
-**Trạng thái:** PARTIAL FOUNDATION
+**Trạng thái:** DONE (core 1.27.0)
+**Hướng dẫn:** [OBJECT_STORAGE.md](OBJECT_STORAGE.md) — signed S3, encrypted keys, checksum copy giữ local, health/grants/audit/socket. Chưa có reverse migration/remote backup; giới hạn được ghi rõ.
 **Foundation:** Core Storage abstraction.
 
 Mục tiêu:

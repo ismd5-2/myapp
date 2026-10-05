@@ -78,6 +78,7 @@ function createApp() {
         next(error);
       }
     });
+  app.use("/uploads", require("./routers/storageMedia"));
   app.use(express.static(path.join(__dirname, "public"), { maxAge: "5m" }));
 
   app.use(require("./services/securityDefense").middleware);

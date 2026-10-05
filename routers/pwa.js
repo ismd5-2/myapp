@@ -5,6 +5,9 @@
 const express = require("express");
 const fs = require("fs");
 const path = require("path");
+const storage = require("../services/storage");
+const s3 = require("../services/storageS3");
+const { pipeline } = require("node:stream/promises");
 const router = express.Router();
 
 const PUBLIC = path.join(__dirname, "..", "public");
@@ -18,7 +21,18 @@ function configuredIcon(key, fallback) {
   return path.join(PUBLIC, fallback);
 }
 
-function sendIcon(res, key, fallback) {
+async function sendIcon(res, key, fallback) {
+  const source = String(globalThis.configs?.[key] || "");
+  if (storage.driver() === "s3" && source.startsWith("/uploads/site/")) {
+    const parsed = storage.parseUrl(source);
+    const object = await s3.open(parsed.namespace, parsed.name);
+    if (object) {
+      res.set("Cache-Control", "no-cache").type("image/png");
+      if (object.ContentLength !== undefined) res.set("Content-Length", String(object.ContentLength));
+      res.once("close", () => object.Body.destroy());
+      return pipeline(object.Body, res);
+    }
+  }
   res.set("Cache-Control", "no-cache");
   res.type("image/png").sendFile(configuredIcon(key, fallback));
 }

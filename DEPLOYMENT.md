@@ -2,7 +2,7 @@
 
 Đây là hướng dẫn cài **hệ thống lõi QuangIT** từ repository [ismd5/myapp](https://github.com/ismd5/myapp). Addon được cài riêng sau khi hệ thống hoạt động.
 
-**Đối chiếu lần cuối:** 2026-10-05, core **1.26.0**. Cấu hình chuẩn: Node.js 22 trong Docker, MongoDB 8, Docker Compose v2 và Nginx/aaPanel phía trước ứng dụng.
+**Đối chiếu lần cuối:** 2026-10-05, core **1.27.0**. Cấu hình chuẩn: Node.js 22 trong Docker, MongoDB 8, Docker Compose v2 và Nginx/aaPanel phía trước ứng dụng.
 
 > Nếu chuyển hệ thống đang chạy, đọc [phần chuyển VPS](#8-chuyển-hệ-thống-đang-chạy-sang-vps-mới) trước. Giữ dữ liệu và khóa cũ; không tạo tài khoản admin hoặc khóa mã hóa mới trên VPS đích.
 
@@ -679,3 +679,7 @@ Cấu hình tại **Admin Dashboard → Website → Đăng nhập và CAPTCHA**.
 Các collection LoginFlow/LoginAttempt có TTL, SocialIdentity có unique indices; User có unique Telegram chat ID dạng partial index. Không cần chạy migration dữ liệu cũ; field mới giữ đăng nhập hiện tại tương thích. Rollback trước 1.26.0 làm các phương thức mới không khả dụng; giữ mật khẩu/passkey và giữ database/khóa, không đổi secret để rollback. Webhook trước 1.26.0 không đọc được secret Config mới đã mã hóa nếu app cũ không hỗ trợ khóa này; dùng backup trước thay đổi hoặc bản hỗ trợ giải mã.
 
 Sau khi bật bằng khóa thật, kiểm tra một tài khoản thử với từng provider, OTP của user đã liên kết, Hủy liên kết không gọi API, yêu cầu CAPTCHA sau ngưỡng sai, health/readiness và CI/CD commit mới nhất. Chi tiết: [AUTH_METHODS.md](docs/AUTH_METHODS.md).
+
+## Object Storage (core 1.27.0)
+
+Mặc định local; Admin → Hệ Thống Nâng Cao → Storage cấu hình S3/R2/MinIO và kiểm tra đọc/ghi/xóa trước chuyển driver. Xem [docs/OBJECT_STORAGE.md](docs/OBJECT_STORAGE.md) cho endpoint, quyền bucket, copy/checksum và giới hạn. Không thêm dependency/env/port bắt buộc. Giữ TOTP_ENCRYPTION_KEY, Config MongoDB, bucket/prefix và local fallback khi chuyển VPS. Core backup không chứa object remote; cần backup bucket riêng. Source trước 1.27.0 chỉ chạy sau khi phục hồi toàn bộ media về local và đổi driver local. UI chặn đổi target khi S3 hoạt động.
