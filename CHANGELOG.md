@@ -1,3 +1,8 @@
+## 2026-10-05 — Giữ menu Webhook khi đồng bộ realtime (core 1.20.0)
+
+- Không dựng lại bảng endpoint/delivery khi dữ liệu không đổi, giữ menu đang mở và chi tiết đã mở khi Socket.IO đồng bộ lại.
+- Kiểm thử trình duyệt xác minh menu còn mở sau refresh theo socket; chờ đúng vùng click khi có toast/Popper.
+
 ## 2026-10-05 — Webhook Platform (core 1.20.0)
 
 - Thêm Admin → Nền tảng lõi → Webhooks: endpoint CRUD, subscription, bật/tắt, gửi thử, đổi secret hiển thị một lần, lịch sử và replay.

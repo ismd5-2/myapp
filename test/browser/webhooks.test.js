@@ -7,7 +7,7 @@ const User = require("../../models/User");
 const services = require("../../services");
 const Endpoint = require("../../models/WebhookEndpoint");
 
-test("browser webhook CRUD, dialog cancellation, delegated reader and mobile layout", { timeout: 90000 }, async () => {
+test("browser webhook CRUD, dialog cancellation, delegated reader and mobile layout", { timeout: 90000 }, async t => {
   const uri = process.env.MONGO_URI || "";
   assert.match(uri, /^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/);
   await mongoose.connect(uri, { dbName: "app_ci_webhook_browser" });
@@ -73,13 +73,33 @@ test("browser webhook CRUD, dialog cancellation, delegated reader and mobile lay
     assert.equal(await Endpoint.countDocuments(), 1);
     const clickText = async text => {
       await page.mouse.move(0, 0);
+      const selector =
+        "xpath///*[@data-admin-panel]//*[self::button or self::a][normalize-space(.)=" + JSON.stringify(text) + "]";
+      await page.waitForSelector(selector, { visible: true });
+      await page.$eval(selector, element => element.scrollIntoView({ block: "center" }));
       await page
-        .locator(
-          "xpath///*[@data-admin-panel]//*[self::button or self::a][normalize-space(.)=" + JSON.stringify(text) + "]"
-        )
+        .locator(selector)
+        .filter(element => {
+          const rect = element.getBoundingClientRect();
+          return (
+            !element.closest("[inert]") &&
+            element.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))
+          );
+        })
         .click();
     };
+    t.diagnostic("open endpoint actions");
     await clickText("Thao tác");
+    await page.waitForSelector(".dropdown-menu.show", { visible: true });
+    const refreshed = page.waitForResponse(response => response.url().endsWith("/api/admin/core/webhooks"));
+    services.realtime.emitLocalPermission("webhooks.read", "core:webhooks", {});
+    await refreshed;
+    assert.equal(
+      await page.$eval(".dropdown-menu.show", element => element.isConnected),
+      true,
+      "unchanged socket refresh retains the open menu"
+    );
+    t.diagnostic("delete action");
     await clickText("Xóa");
     await page.waitForSelector(".swal2-popup", { visible: true });
     await page.locator(".swal2-cancel").click();
