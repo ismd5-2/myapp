@@ -18,6 +18,7 @@ test(
     const server = createApp().listen(0, "127.0.0.1");
     const priorUrl = process.env.APP_URL;
     let browser;
+    let interaction = "setup";
     try {
       await new Promise(resolve => server.once("listening", resolve));
       const base = "http://localhost:" + server.address().port;
@@ -62,6 +63,7 @@ test(
         await page.waitForNetworkIdle({ idleTime: 300 });
       };
       const clickStable = async selector => {
+        interaction = selector;
         await page.waitForSelector(selector);
         await page.$eval(selector, el => el.scrollIntoView({ block: "center" }));
         await page
@@ -71,6 +73,10 @@ test(
             return el.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
           })
           .click();
+      };
+      const click = async selector => {
+        interaction = selector;
+        await page.locator(selector).click();
       };
       await login(owner);
       assert.equal(await page.$eval('[data-admin-tab="core"]', el => el.textContent), "Hệ Thống Nâng Cao");
@@ -95,8 +101,13 @@ test(
         // Socket invalidation and the mutation response can both refresh the row.
         // Wait for both to settle before opening its newly rendered dropdown.
         await page.waitForNetworkIdle({ idleTime: 300 });
-        await clickStable(row + " .dropdown-toggle");
-        await page.locator(row + " .dropdown-menu.show button:nth-child(" + index + ")").click();
+        interaction = row + " .dropdown-toggle";
+        await page.locator(interaction).click();
+        interaction = row + " .dropdown-menu.show button:nth-child(" + index + ")";
+        const item = await page.waitForSelector(interaction, { visible: true });
+        // The item hides itself and focuses the inline editor. Click once; do not retry its old position.
+        await item.click();
+        await item.dispose();
       };
       let protectCalls = 0,
         updateCalls = 0;
@@ -106,13 +117,13 @@ test(
       });
       await menu(3);
       await page.waitForSelector(".swal2-popup", { visible: true });
-      await page.locator(".swal2-cancel").click();
+      await click(".swal2-cancel");
       await page.waitForSelector(".swal2-popup", { hidden: true });
       assert.equal(protectCalls, 0);
       assert.equal((await Config.findOne({ key: "smtp_password" }).lean()).value, "browser-legacy-fixture");
       await menu(3);
       await page.waitForSelector(".swal2-popup", { visible: true });
-      await page.locator(".swal2-confirm").click();
+      await click(".swal2-confirm");
       await page.waitForFunction(() =>
         document.querySelector('[data-credential-id="smtp_password"]')?.textContent.includes("Đã mã hóa")
       );
@@ -125,16 +136,19 @@ test(
       await page.waitForSelector("[data-credential-value]", { visible: true });
       assert.equal(await page.$eval("[data-credential-value]", el => el.type), "password");
       await page.type("[data-credential-value]", "browser-new-fixture");
-      await page.locator("[data-credential-save]").click();
+      await click("[data-credential-save]");
       await page.waitForSelector(".swal2-popup", { visible: true });
-      await page.locator(".swal2-cancel").click();
+      await click(".swal2-cancel");
+      // The submit handler enables Save before SweetAlert finishes its closing animation.
+      // Wait until the cancelled dialog is gone before starting another submission.
+      await page.waitForSelector(".swal2-popup", { hidden: true });
       await page.waitForFunction(() => !document.querySelector("[data-credential-save]").disabled);
       assert.equal(updateCalls, 0);
       assert.equal(await page.$eval("[data-credential-value]", el => el.value), "");
       await page.type("[data-credential-value]", "browser-new-fixture");
-      await page.locator("[data-credential-save]").click();
+      await click("[data-credential-save]");
       await page.waitForSelector(".swal2-popup", { visible: true });
-      await page.locator(".swal2-confirm").click();
+      await click(".swal2-confirm");
       await page.waitForFunction(() => document.querySelector("[data-credentials-form]").hidden);
       await page.waitForNetworkIdle({ idleTime: 300 });
       assert.equal(updateCalls, 1);
@@ -208,6 +222,47 @@ test(
       assert.equal(denied, 403);
       assert.deepEqual(errors, []);
     } catch (error) {
+      console.log("Credential browser interaction:", interaction);
+      if (browser) {
+        const pages = await browser.pages();
+        const diagnostic = await pages[pages.length - 1]
+          .evaluate(selector => {
+            const detail = el => {
+              if (!el) return null;
+              const r = el.getBoundingClientRect();
+              const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+              return {
+                x: r.x,
+                y: r.y,
+                width: r.width,
+                height: r.height,
+                hitTag: hit?.tagName,
+                hitClass: hit?.className,
+                hitId: hit?.id,
+                targetClass: el.className,
+                expanded: el.getAttribute("aria-expanded")
+              };
+            };
+            const row = document.querySelector('[data-credential-id="smtp_password"]');
+            const wrap = document.querySelector("[data-credentials-table]")?.parentElement;
+            return {
+              target: detail(document.querySelector(selector)),
+              toggle: detail(row?.querySelector(".dropdown-toggle")),
+              menu: detail(row?.querySelector(".dropdown-menu")),
+              viewport: [innerWidth, innerHeight],
+              scroll: [scrollX, scrollY],
+              tableScroll: wrap ? [wrap.scrollLeft, wrap.clientWidth, wrap.scrollWidth] : null,
+              popup: Boolean(document.querySelector(".swal2-container")),
+              formHidden: document.querySelector("[data-credentials-form]")?.hidden,
+              inputLength: document.querySelector("[data-credential-value]")?.value.length,
+              inputVisible: detail(document.querySelector("[data-credential-value]")),
+              save: detail(document.querySelector("[data-credential-save]")),
+              saveDisabled: document.querySelector("[data-credential-save]")?.disabled
+            };
+          }, interaction)
+          .catch(() => ({ unavailable: true }));
+        console.log("Credential browser geometry:", JSON.stringify(diagnostic));
+      }
       if (browser && process.env.CREDENTIALS_SCREENSHOT) {
         const pages = await browser.pages();
         await pages[pages.length - 1]
