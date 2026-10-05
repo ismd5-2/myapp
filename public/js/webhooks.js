@@ -14,6 +14,8 @@ window.renderWebhooks = async (host, vi, has, isActive = () => true) => {
     loading = false,
     pending = false,
     editing = null;
+  let endpointSnapshot = null,
+    deliverySnapshot = null;
   const state = await request();
   if (!host.isConnected || !isActive()) return () => {};
   host.append(
@@ -382,20 +384,28 @@ window.renderWebhooks = async (host, vi, has, isActive = () => true) => {
         )
       ]);
       if (destroyed || !isActive()) return;
-      endpointTable.body.replaceChildren();
-      endpoints.items.forEach(endpointRow);
-      endpointFilter.replaceChildren();
-      const all = node("option", t("Tất cả endpoint", "All endpoints"));
-      all.value = "";
-      endpointFilter.append(all);
-      endpoints.items.forEach(item => {
-        const option = node("option", item.name);
-        option.value = item._id;
-        endpointFilter.append(option);
-      });
-      endpointFilter.value = filterValue;
-      deliveryTable.body.replaceChildren();
-      deliveries.items.forEach(deliveryRow);
+      const nextEndpoints = JSON.stringify(endpoints.items);
+      if (nextEndpoints !== endpointSnapshot) {
+        endpointSnapshot = nextEndpoints;
+        endpointTable.body.replaceChildren();
+        endpoints.items.forEach(endpointRow);
+        endpointFilter.replaceChildren();
+        const all = node("option", t("Tất cả endpoint", "All endpoints"));
+        all.value = "";
+        endpointFilter.append(all);
+        endpoints.items.forEach(item => {
+          const option = node("option", item.name);
+          option.value = item._id;
+          endpointFilter.append(option);
+        });
+        endpointFilter.value = filterValue;
+      }
+      const nextDeliveries = JSON.stringify(deliveries.items);
+      if (nextDeliveries !== deliverySnapshot) {
+        deliverySnapshot = nextDeliveries;
+        deliveryTable.body.replaceChildren();
+        deliveries.items.forEach(deliveryRow);
+      }
       prev.disabled = page === 1;
       next.disabled = page * deliveries.limit >= deliveries.total;
       pageLabel.textContent = page + " · " + deliveries.total;
