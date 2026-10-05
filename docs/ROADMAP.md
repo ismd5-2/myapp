@@ -27,6 +27,7 @@
 - [x] Module Registry / Dependency Health
 - [x] Repair Tools
 - [x] Core Caching Layer
+- [x] API Management Center
 - [x] Webhook Platform
 - [x] Database & Index Health Manager
 
@@ -61,8 +62,9 @@ Hoàn thành P0 rồi dừng.
 
 ### P1 — API Management Center
 
-**Trạng thái:** PARTIAL FOUNDATION
-**Foundation:** `services/apiScopes.js`.
+**Trạng thái:** DONE — core 1.22.0
+**Source:** services/apiScopes.js, services/apiManagement.js, models/ApiUsageHour.js, public/js/api-management.js.
+**Chi tiết:** [API_MANAGEMENT.md](API_MANAGEMENT.md). Quota MongoDB theo key, audit lifecycle, usage TTL 30 ngày, admin grants và realtime. Rollout đối chiếu CI/CD commit hiện tại.
 
 Mục tiêu:
 

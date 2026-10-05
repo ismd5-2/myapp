@@ -38,7 +38,14 @@ async function hitMongo(key, windowMs, now) {
 function formatWait(seconds) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
-function rateLimit({ windowMs = 60_000, max = 60, scope = "global", keyBy = null } = {}) {
+function rateLimit({
+  windowMs = 60_000,
+  max = 60,
+  scope = "global",
+  keyBy = null,
+  store = STORE_MODE,
+  failClosed = false
+} = {}) {
   return (req, res, next) => {
     const now = Date.now();
     sweep(now);
@@ -52,21 +59,25 @@ function rateLimit({ windowMs = 60_000, max = 60, scope = "global", keyBy = null
     } catch (error) {
       return next(error);
     }
+    const limit = typeof max === "function" ? max(req) : max;
     // Keep synchronous memory behavior for existing callers/tests.
     const processState = state => {
       if (!state) return next(new AppError(429, "errors.rate_limited", { wait: "1:00" }));
-      res.set("RateLimit-Limit", String(max));
-      res.set("RateLimit-Remaining", String(Math.max(0, max - state.count)));
+      res.set("RateLimit-Limit", String(limit));
+      res.set("RateLimit-Remaining", String(Math.max(0, limit - state.count)));
       res.set("RateLimit-Reset", String(Math.ceil(state.resetAt / 1000)));
-      if (state.count > max) {
+      if (state.count > limit) {
         const retryAfter = Math.max(1, Math.ceil((state.resetAt - now) / 1000));
         res.set("Retry-After", String(retryAfter));
         return next(new AppError(429, "errors.rate_limited", { wait: formatWait(retryAfter) }));
       }
       return next();
     };
-    if (STORE_MODE !== "mongo") return processState(hitMemory(key, windowMs, now));
-    hitMongo(key, windowMs, now).then(state => processState(state || hitMemory(key, windowMs, now)), next);
+    if (store !== "mongo") return processState(hitMemory(key, windowMs, now));
+    hitMongo(key, windowMs, now).then(state => {
+      if (!state && failClosed) return next(new AppError(503, "errors.internal"));
+      return processState(state || hitMemory(key, windowMs, now));
+    }, next);
   };
 }
 rateLimit.reset = () => stores.clear();

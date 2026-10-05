@@ -1,3 +1,11 @@
+## 2026-10-05 — API Management Center (core 1.22.0)
+
+- Thêm tab Quản lý API trong Nền tảng lõi; quyền api.read/api.write, bộ lọc tài khoản/scope/trạng thái và bảng tải 10 dòng mỗi lần.
+- Dùng lại key qit_, scope, expiry và kiểm tra quyền tài khoản; tạo/sửa/xoay/thu hồi, key thô chỉ trả lúc tạo/xoay. Xoay atomic trên cùng ID giữ quota/lịch sử; thu hồi giữ metadata với hash vô dụng.
+- Quota theo key 120 request/phút mặc định, cấu hình 1–10000; MongoDB atomic chia sẻ giữa replicas, RateLimit/Retry-After và 503 khi quota store lỗi. Giữ giới hạn IP chung 360 request/phút.
+- Thống kê requests/lỗi/429/thời gian trung bình và lần dùng cuối; hourly history TTL 30 ngày, không lưu request body/query/header/khóa. Socket.IO theo quyền và account, audit đầy đủ lifecycle cả trang bảo mật.
+- Kiểm thử MongoDB đồng thời, quyền/IDOR/owner disabled/expiry/revoke/rotation, usage/audit/TTL, quota fail-closed và trình duyệt/mobile. Xem docs/API_MANAGEMENT.md.
+
 ## 2026-10-05 — Giới hạn kiểm tra Database Health (core 1.21.0)
 
 - Dashboard chỉ kiểm tra index của model đang đăng ký trong runtime, không require thêm model khiến Mongoose tự tạo collection/index trong thao tác đọc. Repair Tools vẫn giữ registry đầy đủ cho thao tác sửa chủ động.

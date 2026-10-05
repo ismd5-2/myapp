@@ -322,7 +322,7 @@ router.post("/api-keys", middleware.auth, sensitiveLimiter, async (req, res, nex
       scopes: req.body.scopes,
       expiresAt: req.body.expiresAt
     });
-    services.realtime.emitLocalUser(String(req.user._id), "account:api-keys", {});
+    await services.apiManagement.changed(req, "create", result);
 
     return res.apiSuccess({ ...result, notice: req.t("auth.api_key_notice") }, 201);
   } catch (error) {
@@ -337,23 +337,7 @@ router.get("/api-key-scopes", middleware.auth, (req, res) =>
 );
 router.post("/api-keys/:id/rotate", middleware.auth, sensitiveLimiter, async (req, res) => {
   validation.objectId(req.params.id);
-  const ApiKey = require("../models/ApiKey");
-  const old = await ApiKey.findOne({ _id: req.params.id, user: req.user._id, active: true }).lean();
-  if (!old) throw new AppError(404, "errors.page_not_found");
-  const next = await authService.createApiKey(req.user._id, old.name, {
-    scopes: req.body.scopes || old.scopes,
-    expiresAt: req.body.expiresAt === undefined ? old.expiresAt : req.body.expiresAt,
-    replacing: old._id
-  });
-  const result = await ApiKey.updateOne(
-    { _id: old._id, user: req.user._id, active: true },
-    { $set: { active: false } }
-  );
-  if (result.modifiedCount !== 1) {
-    await ApiKey.deleteOne({ _id: next.id });
-    throw new AppError(409, "errors.validation");
-  }
-  services.realtime.emitLocalUser(String(req.user._id), "account:api-keys", {});
+  const next = await services.apiManagement.rotate(req, req.params.id, req.body || {}, true);
   res.apiSuccess(next, 201);
 });
 
@@ -364,7 +348,7 @@ router.delete("/api-keys/:id", middleware.auth, sensitiveLimiter, async (req, re
     validation.objectId(req.params.id);
     const removed = await authService.revokeApiKey(req.user._id, req.params.id);
     if (!removed) return res.apiError(404, "api_key.not_found");
-    services.realtime.emitLocalUser(String(req.user._id), "account:api-keys", {});
+    await services.apiManagement.changed(req, "revoke", { id: req.params.id });
     return res.apiSuccess(null, 200, "api_key.revoked");
   } catch (error) {
     return next(error);
