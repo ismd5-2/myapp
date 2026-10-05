@@ -1,0 +1,74 @@
+const crypto = require("crypto");
+const LoginAttempt = require("../models/LoginAttempt");
+const settings = require("./loginMethodsSettings");
+const http = require("./authHttp");
+const AppError = require("./appError");
+const key = value => crypto.createHmac("sha256", process.env.JWT_SECRET).update(value).digest("hex");
+function keys(identifier, req) {
+  return [
+    key(
+      "account:" +
+        String(identifier || "")
+          .trim()
+          .toLowerCase()
+    ),
+    key("ip:" + String(req.ip || ""))
+  ];
+}
+async function required(identifier, req) {
+  if (!settings.publicSettings().captcha) return false;
+  return !!(await LoginAttempt.exists({
+    key: { $in: keys(identifier, req) },
+    expiresAt: { $gt: new Date() },
+    failures: { $gte: 4 }
+  }));
+}
+async function failed(identifier, req) {
+  const now = new Date();
+  for (const item of keys(identifier, req)) {
+    // Pipeline resets an expired window atomically, including concurrent failures.
+    try {
+      await LoginAttempt.updateOne(
+        { key: item },
+        [
+          {
+            $set: {
+              key: item,
+              failures: { $cond: [{ $gt: ["$expiresAt", now] }, { $add: [{ $ifNull: ["$failures", 0] }, 1] }, 1] },
+              expiresAt: { $cond: [{ $gt: ["$expiresAt", now] }, "$expiresAt", new Date(Date.now() + 15 * 60000)] }
+            }
+          }
+        ],
+        { upsert: true }
+      );
+    } catch (error) {
+      if (error.code !== 11000) throw error;
+      await LoginAttempt.updateOne({ key: item }, { $inc: { failures: 1 } });
+    }
+  }
+}
+async function passed(identifier, req) {
+  await LoginAttempt.deleteMany({ key: { $in: keys(identifier, req) } });
+}
+async function verify(token, req) {
+  const s = settings.read("captcha");
+  if (!s.captchaEnabled) return;
+  if (typeof token !== "string" || !token || token.length > 4096)
+    throw new AppError(400, "login_methods.captcha_required");
+  const data = await http.json("https://www.google.com/recaptcha/api/siteverify", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ secret: s.captchaSecret, response: token, remoteip: String(req.ip || "") })
+  });
+  const time = new Date(data.challenge_ts).getTime();
+  if (
+    data.success !== true ||
+    data.hostname !== new URL(settings.origin()).hostname ||
+    !Number.isFinite(time) ||
+    Date.now() - time > 120000 ||
+    time > Date.now() + 30000
+  ) {
+    throw new AppError(400, "login_methods.captcha_invalid");
+  }
+}
+module.exports = { required, failed, passed, verify };

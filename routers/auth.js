@@ -63,11 +63,12 @@ async function finishLogin(user, req, res, context = {}) {
     return res.apiError(403, "maintenance.admin_only");
   if (user.settings?.f2a?.active)
     return res.apiSuccess({
+      ...(context.redirect ? { redirect: context.redirect } : {}),
       requiresTwoFactor: true,
       challenge: await authService.createTwoFactorChallenge(user, context)
     });
   const approval = await services.loginSecurity.begin(user, req, context);
-  if (approval) return res.apiSuccess(approval);
+  if (approval) return res.apiSuccess({ ...approval, ...(context.redirect ? { redirect: context.redirect } : {}) });
   const { token, expiresAt } = await authService.createSession(user, req, context);
   csrf.rotateToken(req, res);
   res.cookie("auth_token", token, {
@@ -77,7 +78,10 @@ async function finishLogin(user, req, res, context = {}) {
     expires: expiresAt
   });
   if (user.role === "admin") maintenancePolicy.clearAdminLane(res);
-  return res.apiSuccess({ user: authService.publicUser(user) });
+  return res.apiSuccess({
+    user: authService.publicUser(user),
+    ...(context.redirect ? { redirect: context.redirect } : {})
+  });
 }
 
 // POST /api/auth/register — tạo tài khoản mới (role "user").
@@ -102,6 +106,7 @@ router.post("/register", authLimiter, async (req, res, next) => {
       return res.apiError(400, "auth.password_mismatch");
     }
 
+    await services.loginCaptcha.verify(req.body?.captchaToken, req);
     const requireEmailVerification = services.siteSettings.get().requireEmailVerification === true;
     const user = await authService.register({
       name,
@@ -135,16 +140,126 @@ router.post("/login", authLimiter, accountLimiter, async (req, res, next) => {
       return res.apiError(400, "auth.login_fields_required");
     }
 
+    if (await services.loginCaptcha.required(identifier, req))
+      await services.loginCaptcha.verify(req.body?.captchaToken, req);
     const user = await authService.authenticate(identifier, password);
 
     if (!user) {
+      await services.loginCaptcha.failed(identifier, req);
       return res.apiError(401, "auth.invalid_credentials");
     }
 
+    await services.loginCaptcha.passed(identifier, req);
     return await finishLogin(user, req, res);
   } catch (error) {
     return next(error);
   }
+});
+
+router.get("/login/methods", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const identifier = typeof req.query.identifier === "string" ? req.query.identifier.slice(0, 320) : "";
+  res.apiSuccess({
+    ...services.loginMethodsSettings.publicSettings(),
+    captchaRequired: await services.loginCaptcha.required(identifier, req)
+  });
+});
+router.post("/social/:provider/start", authLimiter, async (req, res) => {
+  await services.loginCaptcha.verify(req.body?.captchaToken, req);
+  res.set("Cache-Control", "no-store");
+  res.apiSuccess(await services.socialLogin.start(req.params.provider, req, res));
+});
+router.post(
+  "/social/:provider/link",
+  middleware.auth,
+  require("../middleware/recentAuth"),
+  sensitiveLimiter,
+  async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    res.apiSuccess(await services.socialLogin.start(req.params.provider, req, res, true));
+  }
+);
+router.get("/social/:provider/callback", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  res.set("Referrer-Policy", "no-referrer");
+  try {
+    const result = await services.socialLogin.callback(req.params.provider, req, res);
+    await services.audit.record(req, {
+      action: result.linked ? "auth.social_link" : "auth.social_verified",
+      resource: "user",
+      metadata: { provider: req.params.provider }
+    });
+    res.redirect(result.linked ? "/profile?tab=security&linked=1" : "/auth/login?social=1");
+  } catch (error) {
+    const known = ["login_methods.cancelled", "login_methods.link_required", "login_methods.email_required"];
+    const key = known.includes(error.i18nKey) ? error.i18nKey : "login_methods.social_failed";
+    res.redirect(
+      (req.user ? "/profile?tab=security&socialError=" : "/auth/login?socialError=") + encodeURIComponent(key)
+    );
+  }
+});
+router.post("/social/complete", authLimiter, async (req, res) => {
+  const { user, redirect } = await services.socialLogin.complete(req, res);
+  return finishLogin(user, req, res, {
+    redirect,
+    browserHash: services.socialLogin.hash(req.cookies?.csrf_token || "")
+  });
+});
+router.get("/social", middleware.auth, async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  res.apiSuccess({ items: await services.socialLogin.list(req.user._id) });
+});
+router.delete(
+  "/social/:provider",
+  middleware.auth,
+  require("../middleware/recentAuth"),
+  sensitiveLimiter,
+  async (req, res) => {
+    await services.socialLogin.remove(req.user._id, req.params.provider, req);
+    res.apiSuccess(null);
+  }
+);
+const telegramOtpLimiter = rateLimit({
+  windowMs: 15 * 60000,
+  max: 3,
+  scope: "telegram-otp-account",
+  keyBy: loginIdentifier
+});
+router.post("/login/telegram/request", authLimiter, telegramOtpLimiter, async (req, res) => {
+  const identifier = loginIdentifier(req);
+  if (!identifier) return res.apiError(400, "auth.identifier_required");
+  if (await services.loginCaptcha.required(identifier, req))
+    await services.loginCaptcha.verify(req.body?.captchaToken, req);
+  const { challenge, expiresAt } = services.telegramLogin.prepareOtp();
+  res.set("Cache-Control", "no-store");
+  // Reply before any account lookup or network delivery: account existence remains private.
+  res.apiSuccess({ challenge, expiresAt }, 200, "login_methods.otp_sent");
+  services.telegramLogin
+    .deliverOtp(identifier, challenge, expiresAt, req)
+    .catch(() => logger.warn("auth.telegram_otp_delivery_failed"));
+});
+router.post("/login/telegram/verify", sensitiveLimiter, async (req, res) => {
+  const user = await services.telegramLogin.verifyOtp(req.body, req);
+  await services.audit.record(req, { action: "auth.telegram_login", resource: "user", target: String(user._id) });
+  return finishLogin(user, req, res, { browserHash: services.socialLogin.hash(req.cookies?.csrf_token || "") });
+});
+router.get("/telegram", middleware.auth, async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  res.apiSuccess(await services.telegramLogin.status(req.user._id));
+});
+router.post(
+  "/telegram/link",
+  middleware.auth,
+  require("../middleware/recentAuth"),
+  sensitiveLimiter,
+  async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    res.apiSuccess(await services.telegramLogin.link(req.user._id, req));
+  }
+);
+router.delete("/telegram", middleware.auth, require("../middleware/recentAuth"), sensitiveLimiter, async (req, res) => {
+  await services.telegramLogin.unlink(req.user._id, req);
+  res.apiSuccess(null);
 });
 
 router.post("/login/passkey/options", authLimiter, async (req, res, next) => {

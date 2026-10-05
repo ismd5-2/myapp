@@ -93,6 +93,11 @@ router.put("/site-settings", async (req, res) => {
   return res.apiSuccess(settings);
 });
 
+router.post("/site-settings/telegram-webhook", async (req, res) => {
+  const result = await services.telegramLogin.installWebhook();
+  await services.audit.record(req, { action: "site-settings.telegram_webhook", resource: "site-settings" });
+  res.apiSuccess(result);
+});
 router.post("/site-settings/logo", async (req, res) => {
   const before = { logo: services.siteSettings.get().logo };
   const settings = await services.siteSettings.updateLogo(req.body?.data);

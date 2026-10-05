@@ -449,6 +449,7 @@ async function resetPassword(rawToken, password) {
     {
       $set: {
         passwordHash,
+        passwordSet: true,
         "accountControl.forcePasswordChange": false,
         "accountControl.forcePasswordChangeSetAt": null
       }
@@ -476,6 +477,7 @@ async function changePassword(userId, currentPassword, newPassword, keepSessionI
     throw new AppError(400, "auth.current_password_invalid");
   }
   user.passwordHash = await bcrypt.hash(newPassword, 12);
+  user.passwordSet = true;
   user.accountControl = user.accountControl || {};
   user.accountControl.forcePasswordChange = false;
   user.accountControl.forcePasswordChangeSetAt = null;
@@ -601,9 +603,10 @@ async function completeTwoFactorLogin(challenge, code, req) {
   }).select("+browserHash");
   if (!token) return null;
   if (
-    token.passkey &&
-    (token.browserHash !== hash(req.cookies?.csrf_token || "") ||
-      !(await Passkey.exists({ _id: token.passkey, user: token.user })))
+    (token.browserHash && token.browserHash !== hash(req.cookies?.csrf_token || "")) ||
+    (token.passkey &&
+      (token.browserHash !== hash(req.cookies?.csrf_token || "") ||
+        !(await Passkey.exists({ _id: token.passkey, user: token.user }))))
   )
     return null;
   const user = await User.findById(token.user).select(
@@ -682,7 +685,9 @@ async function disableTwoFactor(userId, code, keepSessionId = null) {
 
 async function adminSetPassword(userId, password) {
   const passwordHash = await bcrypt.hash(password, 12);
-  const user = await User.findByIdAndUpdate(userId, { $set: { passwordHash, activeSessionId: null } });
+  const user = await User.findByIdAndUpdate(userId, {
+    $set: { passwordHash, passwordSet: true, activeSessionId: null }
+  });
   if (!user) throw new AppError(404, "errors.user_not_found");
   await accountControl.revokeSessions(userId);
 }

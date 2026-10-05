@@ -40,10 +40,17 @@ const userSchema = new mongoose.Schema(
       trim: true,
       maxlength: 200
     },
+    loginMethodLease: { token: { type: String, select: false }, until: { type: Date, select: false } },
+    passwordSet: { type: Boolean, default: true },
     passwordHash: {
       type: String,
       required: true,
       select: false
+    },
+    telegram: {
+      chatId: { type: String, select: false },
+      username: { type: String, default: "", maxlength: 64 },
+      linkedAt: Date
     },
     passkeyUserHandle: { type: String, select: false },
     firstName: {
@@ -183,9 +190,16 @@ const userSchema = new mongoose.Schema(
   }
 );
 
+userSchema.index(
+  { "telegram.chatId": 1 },
+  { unique: true, partialFilterExpression: { "telegram.chatId": { $type: "string" } } }
+);
+
 userSchema.set("toJSON", {
   transform(doc, ret) {
+    delete ret.loginMethodLease;
     delete ret.passwordHash;
+    if (ret.telegram) delete ret.telegram.chatId;
     delete ret.passkeyUserHandle;
     delete ret.loginHistory;
     delete ret.activeSessionId;

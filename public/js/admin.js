@@ -2506,6 +2506,8 @@
       };
 
       const basicPane = addTab("basic", label("Cơ bản", "General"));
+      const loginPane = addTab("login", label("Đăng nhập và CAPTCHA", "Sign-in and CAPTCHA"));
+      window.renderLoginMethodsSettings(loginPane, data.loginMethods, vi, hasGrant("settings.write"));
       const announcementPane = addTab("announcement", label("Thông báo", "Announcement"));
       const smtpPane = addTab("smtp", "SMTP");
       const emailPane = addTab("email", label("Mẫu email", "Email templates"));

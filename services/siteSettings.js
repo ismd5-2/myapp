@@ -40,6 +40,7 @@ function get() {
     maintenance: value("maintenance", false) === true,
     requireEmailVerification: value("require_email_verification", false) === true,
     singleLoginSession: require("./sessionPolicy").singleSession(),
+    loginMethods: require("./loginMethodsSettings").adminSettings(),
     announcement: {
       enabled: value("site_announcement_enabled", false) === true,
       title: String(value("site_announcement_title", "") || ""),
@@ -84,8 +85,11 @@ async function update(input = {}) {
     announcementContent !== current.announcement.content;
   const announcementVersion = announcementChanged ? Date.now() : current.announcement.version;
 
+  const loginRecords =
+    input.loginMethods === undefined ? [] : require("./loginMethodsSettings").records(input.loginMethods);
   if (current.singleLoginSession && !singleLoginSession) await require("./sessionPolicy").enforce(true);
   await config.setMany([
+    ...loginRecords,
     { key: "app_name", value: appName, type: "string", description: "Application display name" },
     { key: "site_title", value: appName, type: "string", description: "Site title" },
     { key: "siteDescription", value: description, type: "string", description: "Site description" },

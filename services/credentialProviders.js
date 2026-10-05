@@ -4,6 +4,23 @@ const AppError = require("./appError");
 
 const PROVIDERS = [
   {
+    id: "login_google_client_secret",
+    provider: "Google Login",
+    module: "auth",
+    label: "OAuth client secret",
+    mode: "local"
+  },
+  { id: "login_facebook_app_secret", provider: "Facebook Login", module: "auth", label: "App secret", mode: "local" },
+  { id: "login_captcha_secret", provider: "Google reCAPTCHA", module: "auth", label: "Secret key", mode: "local" },
+  {
+    id: "telegram_webhook_secret",
+    provider: "Telegram",
+    module: "auth",
+    label: "Webhook secret",
+    env: "TELEGRAM_WEBHOOK_SECRET",
+    mode: "local"
+  },
+  {
     id: "smtp_password",
     provider: "SMTP",
     module: "email",

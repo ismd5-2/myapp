@@ -8,7 +8,13 @@ const source = fs.readFileSync(path.join(__dirname, "../../public/js/scripts.js"
 const start = source.indexOf("function safeAuthRedirect(");
 const end = source.indexOf('\ndocument.addEventListener("submit"', start);
 assert.ok(start >= 0 && end > start, "auth redirect helper must exist");
-const context = vm.createContext({ URL, location: { origin: "https://quangit.pro" } });
+const storage = new Map();
+const context = vm.createContext({
+  URL,
+  URLSearchParams,
+  location: { origin: "https://quangit.pro", search: "" },
+  sessionStorage: { setItem: (key, value) => storage.set(key, value), getItem: key => storage.get(key) }
+});
 vm.runInContext(source.slice(start, end), context);
 const redirect = value => context.safeAuthRedirect(value);
 
@@ -26,10 +32,17 @@ test("login and 2FA redirects accept only local absolute paths", () => {
     assert.equal(redirect(value), "/", String(value));
   }
   assert.match(source, /location\.href = postLoginRedirect\(result, sessionStorage\.getItem\("auth_2fa_redirect"\)\)/);
-  assert.match(
-    source,
-    /location\.href = postLoginRedirect\(result, new URLSearchParams\(location\.search\)\.get\("redirect"\)\)/
-  );
+  assert.match(source, /location\.href = postLoginRedirect\(result, redirect\)/);
   assert.match(source, /postLoginRedirect[\s\S]*safeAuthRedirect\(fallback\)/);
   assert.match(source, /forcePasswordChange === true[\s\S]*\/profile\?tab=security&forcePassword=1/);
+});
+
+test("server-provided social redirects stay local and survive a second factor", () => {
+  context.continueLogin({ data: { redirect: "//evil.example" } });
+  assert.equal(context.location.href, "/");
+  context.continueLogin({ data: { redirect: "/profile?tab=activity" } });
+  assert.equal(context.location.href, "/profile?tab=activity");
+  context.continueLogin({ data: { redirect: "/profile", requiresTwoFactor: true, challenge: "fixture-challenge" } });
+  assert.equal(context.location.href, "/auth/login?2fa=1");
+  assert.equal(storage.get("auth_2fa_redirect"), "/profile");
 });

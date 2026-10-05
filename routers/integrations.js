@@ -15,6 +15,9 @@ router.post("/telegram/webhook/:secret", async (req, res, next) => {
   try {
     const expected = String(config.get("telegram_webhook_secret", process.env.TELEGRAM_WEBHOOK_SECRET) || "");
     if (!expected || req.params.secret !== expected) return res.apiError(404, "errors.not_found");
+    const header = req.get("x-telegram-bot-api-secret-token");
+    if (config.get("login_telegram_enabled", false) && header !== expected)
+      return res.apiError(404, "errors.not_found");
     await telegram.handleUpdate(req.body, config.get("telegram_language", "vi"));
     return res.apiSuccess();
   } catch (e) {
