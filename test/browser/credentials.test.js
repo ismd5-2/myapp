@@ -135,7 +135,13 @@ test(
       await menu(1);
       await page.waitForSelector("[data-credential-value]", { visible: true });
       assert.equal(await page.$eval("[data-credential-value]", el => el.type), "password");
-      await page.type("[data-credential-value]", "browser-new-fixture");
+      // Supply the form value as one input event; SweetAlert's asynchronous focus
+      // restoration must not split a synthetic keystroke sequence.
+      await page.$eval("[data-credential-value]", input => {
+        input.value = "browser-new-fixture";
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      assert.equal(await page.$eval("[data-credential-value]", input => input.value), "browser-new-fixture");
       await click("[data-credential-save]");
       await page.waitForSelector(".swal2-popup", { visible: true });
       await click(".swal2-cancel");
@@ -145,7 +151,13 @@ test(
       await page.waitForFunction(() => !document.querySelector("[data-credential-save]").disabled);
       assert.equal(updateCalls, 0);
       assert.equal(await page.$eval("[data-credential-value]", el => el.value), "");
-      await page.type("[data-credential-value]", "browser-new-fixture");
+      // Supply the form value as one input event; SweetAlert's asynchronous focus
+      // restoration must not split a synthetic keystroke sequence.
+      await page.$eval("[data-credential-value]", input => {
+        input.value = "browser-new-fixture";
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      assert.equal(await page.$eval("[data-credential-value]", input => input.value), "browser-new-fixture");
       await click("[data-credential-save]");
       await page.waitForSelector(".swal2-popup", { visible: true });
       await click(".swal2-confirm");

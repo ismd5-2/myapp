@@ -117,12 +117,23 @@ test(
       };
       await attach(page);
       const click = async selector => {
-        interaction = selector;
-        await page.waitForNetworkIdle({ idleTime: 300 });
-        await page.waitForSelector(selector);
-        // Let the locator scroll before its visibility checks. A hit-test filter runs
-        // before scrolling and can reject an offscreen profile button forever.
-        await page.locator(selector).click();
+        interaction = selector + " (visible)";
+        await page.waitForSelector(selector, { visible: true });
+        interaction = selector + " (scroll)";
+        await page.$eval(selector, el => el.scrollIntoView({ block: "center", behavior: "instant" }));
+        interaction = selector + " (hit target)";
+        await page.waitForFunction(
+          selector => {
+            const el = document.querySelector(selector);
+            if (!el || el.disabled) return false;
+            const r = el.getBoundingClientRect();
+            return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+          },
+          {},
+          selector
+        );
+        interaction = selector + " (click)";
+        await page.click(selector);
       };
       const go = async path => {
         await page.goto(base + path, { waitUntil: "domcontentloaded" });
@@ -196,7 +207,8 @@ test(
       await page.waitForSelector(".swal2-popup", { hidden: true });
       assert.equal(unlinkCalls, 0);
       await page.goto(base + "/profile", { waitUntil: "domcontentloaded" });
-      await page.waitForNetworkIdle({ idleTime: 300 });
+      interaction = "profile listener cleanup";
+      await page.waitForFunction(() => window.App?.socket && App.socket.listeners("auth:methods").length === 0);
       assert.equal(await page.evaluate(() => App.socket.listeners("auth:methods").length), 0);
       await context.close();
       context = await browser.createBrowserContext();
@@ -238,42 +250,45 @@ test(
       console.error("BROWSER_DIAGNOSTIC", interaction, page?.url(), errors);
       if (page && interaction.startsWith("["))
         console.error(
-          await page.evaluate(selector => {
-            const el = document.querySelector(selector);
-            if (!el) return { exists: false };
-            const r = el.getBoundingClientRect(),
-              hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
-            return {
-              exists: true,
-              disabled: el.disabled,
-              hidden: el.hidden,
-              rect: { x: r.x, y: r.y, width: r.width, height: r.height },
-              hit: hit?.className,
-              scroll: {
-                y: scrollY,
-                height: innerHeight,
-                body: document.body.scrollHeight,
-                doc: document.documentElement.scrollHeight
-              },
-              parents: Array.from(
-                (function* () {
-                  let n = el;
-                  while (n) {
-                    yield n;
-                    n = n.parentElement;
-                  }
-                })()
-              ).map(n => ({
-                tag: n.tagName,
-                id: n.id,
-                cls: n.className,
-                overflow: getComputedStyle(n).overflow,
-                height: n.clientHeight,
-                scroll: n.scrollHeight,
-                top: n.scrollTop
-              }))
-            };
-          }, interaction)
+          await page.evaluate(
+            selector => {
+              const el = document.querySelector(selector);
+              if (!el) return { exists: false };
+              const r = el.getBoundingClientRect(),
+                hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+              return {
+                exists: true,
+                disabled: el.disabled,
+                hidden: el.hidden,
+                rect: { x: r.x, y: r.y, width: r.width, height: r.height },
+                hit: hit?.className,
+                scroll: {
+                  y: scrollY,
+                  height: innerHeight,
+                  body: document.body.scrollHeight,
+                  doc: document.documentElement.scrollHeight
+                },
+                parents: Array.from(
+                  (function* () {
+                    let n = el;
+                    while (n) {
+                      yield n;
+                      n = n.parentElement;
+                    }
+                  })()
+                ).map(n => ({
+                  tag: n.tagName,
+                  id: n.id,
+                  cls: n.className,
+                  overflow: getComputedStyle(n).overflow,
+                  height: n.clientHeight,
+                  scroll: n.scrollHeight,
+                  top: n.scrollTop
+                }))
+              };
+            },
+            interaction.replace(/ \(.*\)$/, "")
+          )
         );
       throw error;
     } finally {
