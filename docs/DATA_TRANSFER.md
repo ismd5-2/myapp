@@ -1,6 +1,6 @@
 # Data Import / Export Center — core 1.24.0
 
-Admin → Nền tảng lõi → Nhập / Xuất dữ liệu. Dùng gói JSON có version; cấu trúc lồng nhau, arrays và HTML được giữ trong JSON nên chưa cần CSV/ZIP. Đây là chuyển cấu hình có chọn lọc; backup/restore hệ thống vẫn dùng Backup Center.
+Admin → Hệ Thống Nâng Cao → Nhập / Xuất dữ liệu. Dùng gói JSON có version; cấu trúc lồng nhau, arrays và HTML được giữ trong JSON nên chưa cần CSV/ZIP. Đây là chuyển cấu hình có chọn lọc; backup/restore hệ thống vẫn dùng Backup Center.
 
 ## Resource và quyền
 

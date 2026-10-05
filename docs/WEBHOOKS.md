@@ -1,6 +1,6 @@
 # Webhook Platform
 
-Quản lý tại **Admin → Nền tảng lõi → Webhooks**. Quyền riêng: `webhooks.read` và `webhooks.write`; quyền ghi bao gồm quyền đọc. Đây là outbound webhook: gửi sự kiện QuangIT tới dịch vụ bên ngoài.
+Quản lý tại **Admin → Hệ Thống Nâng Cao → Webhooks**. Quyền riêng: `webhooks.read` và `webhooks.write`; quyền ghi bao gồm quyền đọc. Đây là outbound webhook: gửi sự kiện QuangIT tới dịch vụ bên ngoài.
 
 ## Đăng ký endpoint
 

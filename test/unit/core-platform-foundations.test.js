@@ -136,7 +136,9 @@ test("Metronic core platform UI exposes managed core tabs with infinite tables",
   assert.match(ui, /App\.infiniteTable/);
   assert.match(ui, /btn btn-sm btn-primary/);
   const admin = read("public/js/admin.js");
-  assert.match(admin, /\["core", vi \? "Nền tảng lõi" : "Core platform"\]/);
+  assert.match(admin, /core: async/);
+  assert.match(ui, /Hệ Thống Nâng Cao/);
+  assert.match(read("views/themes/default/users/content.ejs"), /"system","core","audit"/);
   assert.match(read("views/themes/default/users/content.ejs"), /\/js\/core-platform\.js/);
 });
 

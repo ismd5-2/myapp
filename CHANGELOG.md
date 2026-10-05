@@ -1,3 +1,12 @@
+## 2026-10-05 — Hệ Thống Nâng Cao và Secrets / Credentials Center (core 1.25.0)
+
+- Chuyển Nền tảng lõi thành tab Hệ Thống Nâng Cao độc lập ở Admin Dashboard; giữ tab ID core và đường dẫn hiện có. Tài khoản chỉ có quyền module lõi vẫn truy cập đúng tab.
+- Inventory credential SMTP/Cloudflare/Telegram/TMProxy/S3/Pusher, fixed mask, storage/source, cập nhật và trạng thái kiểm tra. Khóa máy chủ/Web Push/Webhooks có metadata quản lý riêng.
+- Quyền secrets.read/write; cập nhật/thay credential hoặc mã hóa legacy trên kho Config hiện có, AES-256-GCM, chống ghi đè stale bằng CAS. Các form provider cũ ghi mã hóa qua Config; runtime giữ đọc legacy và giải mã tương thích.
+- Validation provider SMTP/Cloudflare/Telegram và validation cục bộ được ghi rõ; timeout/response bound, rate limit, vô hiệu kết quả khi credential/cấu hình thay đổi. Không lưu plaintext/ciphertext/provider error trong inventory/audit/socket.
+- S3 access key được che/chặn public và redacted; audit lifecycle, socket theo quyền, App.actionMenu/SweetAlert/toast, bảng 10 dòng/infinite scroll và clear password input.
+- Giữ master key khi chuyển VPS; không tự xoay credential production. Cập nhật vận hành/rollback và roadmap. Xem docs/CREDENTIALS.md.
+
 ## 2026-10-05 — Ổn định kiểm tra browser sau Import / Export
 
 - Test Webhook chờ các request/font ban đầu của Admin hoàn tất và kiểm tra nút tab tại vị trí click trước thao tác, tránh click lệch khi hàng tab đổi dòng. Giữ đầy đủ kiểm tra CRUD/Hủy/reader/mobile; không tăng timeout hoặc bỏ qua test.

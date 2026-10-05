@@ -1,6 +1,6 @@
 # Database & Index Health
 
-Core 1.21.0. Mở Admin → Nền tảng lõi → Database & Index Health.
+Core 1.21.0. Mở Admin → Hệ Thống Nâng Cao → Database & Index Health.
 
 ## Chỉ số
 - Kết nối ứng dụng với MongoDB và độ trễ ping.
@@ -20,7 +20,7 @@ Core 1.21.0. Mở Admin → Nền tảng lõi → Database & Index Health.
 - Rate chỉ xuất hiện sau hai mẫu có counters hợp lệ và được reset khi uptime/counters giảm.
 
 ## Quyền và sửa chữa
-- database.read cho xem metrics. Tài khoản chỉ có quyền này có thể mở Nền tảng lõi nhưng không chạy repair.
+- database.read cho xem metrics. Tài khoản chỉ có quyền này có thể mở Hệ Thống Nâng Cao nhưng không chạy repair.
 - Sau sửa index, xóa cache databaseHealth để lần đọc kế tiếp có số liệu mới.
 - repair.write cho sửa index, dùng POST /api/admin/core/repair/missing_indexes/run, App.confirm, SystemTask và Audit hiện có.
 - Không syncIndexes, không drop index dư, không sửa xung đột unique/sparse/partialFilter/collation.

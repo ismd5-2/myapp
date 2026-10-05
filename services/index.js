@@ -88,6 +88,7 @@ module.exports = {
   apiManagement: require("./apiManagement"),
   trash: require("./trash"),
   dataTransfer: require("./dataTransfer"),
+  credentials: require("./credentials"),
   migrations,
   featureFlags,
   incidents,

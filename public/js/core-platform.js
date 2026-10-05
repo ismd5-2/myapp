@@ -74,12 +74,12 @@ window.renderCorePlatform = async (panel, vi) => {
   const head = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-5");
   const title = node("div");
   title.append(
-    node("h2", t("Nền tảng lõi", "Core platform"), "fs-2 fw-bold mb-1"),
+    node("h2", t("Hệ Thống Nâng Cao", "Advanced System"), "fs-2 fw-bold mb-1"),
     node(
       "div",
       t(
-        "Phân quyền, hàng đợi nền, module health, cache, repair tools, storage, lưu giữ dữ liệu, migration, feature flags và trung tâm sự cố.",
-        "Permissions, background queue, module health, cache, repair tools, storage, data retention, migrations, feature flags and incident center."
+        "Secrets/credentials, nhập/xuất, thùng rác, API, phân quyền, hàng đợi nền, module health, cache, repair tools, storage, lưu giữ dữ liệu, migration, feature flags và trung tâm sự cố.",
+        "Secrets/credentials, import/export, trash, API, permissions, background queue, module health, cache, repair tools, storage, data retention, migrations, feature flags and incident center."
       ),
       "text-muted fs-7"
     )
@@ -89,6 +89,7 @@ window.renderCorePlatform = async (panel, vi) => {
 
   const tabs = [
     ["permissions", t("Phân quyền", "Permissions"), "permissions.read"],
+    ["credentials", t("Secrets / Credentials", "Secrets / Credentials"), "secrets.read"],
     ["transfer", t("Nhập / Xuất dữ liệu", "Import / Export"), "transfer.read"],
     ["trash", t("Thùng rác", "Trash"), "trash.read"],
     ["api", t("Quản lý API", "API Management"), "api.read"],
@@ -2101,7 +2102,11 @@ window.renderCorePlatform = async (panel, vi) => {
     host.replaceChildren();
     try {
       if (id === "permissions") await renderPermissions();
-      else if (id === "transfer")
+      else if (id === "credentials") {
+        const dispose = await window.renderCredentials(host, vi, has, () => !destroyed && current === "credentials");
+        if (destroyed || current !== id || !host.isConnected) dispose?.();
+        else activeCleanup = dispose;
+      } else if (id === "transfer")
         activeCleanup = await window.renderDataTransfer(host, vi, has, () => !destroyed && current === "transfer");
       else if (id === "trash")
         activeCleanup = await window.renderTrash(host, vi, has, () => !destroyed && current === "trash");

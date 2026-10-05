@@ -1,0 +1,85 @@
+/** Shared allowlist: existing config consumers keep their provider contracts. */
+const secretCrypto = require("./secretCrypto");
+const AppError = require("./appError");
+
+const PROVIDERS = [
+  {
+    id: "smtp_password",
+    provider: "SMTP",
+    module: "email",
+    label: "SMTP password",
+    env: "SMTP_PASSWORD",
+    mode: "provider"
+  },
+  {
+    id: "security_cloudflare_api_token",
+    provider: "Cloudflare",
+    module: "security",
+    label: "API token",
+    mode: "provider"
+  },
+  {
+    id: "telegram_bot_token",
+    provider: "Telegram",
+    module: "integrations",
+    label: "Bot token",
+    env: "TELEGRAM_BOT_TOKEN",
+    mode: "provider"
+  },
+  {
+    id: "tmproxy_api_key",
+    provider: "TMProxy",
+    module: "integrations",
+    label: "API key",
+    env: "TMPROXY_API_KEY",
+    mode: "local"
+  },
+  {
+    id: "backup_s3_access_key",
+    provider: "S3 / R2 / MinIO",
+    module: "backups",
+    label: "Access key",
+    env: "BACKUP_S3_ACCESS_KEY",
+    mode: "local"
+  },
+  {
+    id: "backup_s3_secret_key",
+    provider: "S3 / R2 / MinIO",
+    module: "backups",
+    label: "Secret key",
+    env: "BACKUP_S3_SECRET_KEY",
+    mode: "local"
+  },
+  {
+    id: "pusher_secret",
+    provider: "Pusher",
+    module: "realtime",
+    label: "App secret",
+    env: "PUSHER_SECRET",
+    mode: "local"
+  }
+];
+const keys = new Set(PROVIDERS.map(item => item.id));
+function encryptionReady() {
+  return /^[a-f0-9]{64}$/i.test(process.env.TOTP_ENCRYPTION_KEY || "");
+}
+function decode(value) {
+  const text = String(value ?? "");
+  if (!text.startsWith("v1.")) return text; // Legacy config/environment remains readable.
+  try {
+    return secretCrypto.decrypt(text);
+  } catch {
+    throw new AppError(503, "credentials.unavailable");
+  }
+}
+function encode(value) {
+  const text = String(value ?? "");
+  if (!text) return "";
+  if (!encryptionReady()) throw new AppError(503, "credentials.unavailable");
+  if (text.startsWith("v1.")) {
+    decode(text); // Existing Cloudflare ciphertext must not be double-encrypted.
+    return text;
+  }
+  return secretCrypto.encrypt(text);
+}
+module.exports = { PROVIDERS, keys, encryptionReady, decode, encode };

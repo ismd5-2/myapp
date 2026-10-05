@@ -2,7 +2,7 @@
 
 Đây là hướng dẫn cài **hệ thống lõi QuangIT** từ repository [ismd5/myapp](https://github.com/ismd5/myapp). Addon được cài riêng sau khi hệ thống hoạt động.
 
-**Đối chiếu lần cuối:** 2026-10-05, core **1.24.0**. Cấu hình chuẩn: Node.js 22 trong Docker, MongoDB 8, Docker Compose v2 và Nginx/aaPanel phía trước ứng dụng.
+**Đối chiếu lần cuối:** 2026-10-05, core **1.25.0**. Cấu hình chuẩn: Node.js 22 trong Docker, MongoDB 8, Docker Compose v2 và Nginx/aaPanel phía trước ứng dụng.
 
 > Nếu chuyển hệ thống đang chạy, đọc [phần chuyển VPS](#8-chuyển-hệ-thống-đang-chạy-sang-vps-mới) trước. Giữ dữ liệu và khóa cũ; không tạo tài khoản admin hoặc khóa mã hóa mới trên VPS đích.
 
@@ -624,7 +624,7 @@ Không đưa cấu hình bí mật thực tế vào tài liệu. Các hướng d
 
 ## 11. Webhook Platform (core 1.20.0)
 
-- Quản lý tại Admin → Nền tảng lõi → Webhooks; cấp grant `webhooks.read/write` cho tài khoản được giao việc.
+- Quản lý tại Admin → Hệ Thống Nâng Cao → Webhooks; cấp grant `webhooks.read/write` cho tài khoản được giao việc.
 - Không thêm dependency, port hay biến môi trường. Giữ `TOTP_ENCRYPTION_KEY` khi chuyển VPS vì secret ký lưu mã hóa trong MongoDB. Backup DB gồm endpoint, delivery và job; bảo vệ khóa mã hóa cùng backup cấu hình.
 - VPS cần DNS và outbound HTTP/HTTPS đến endpoint công khai. Không dùng localhost, IP riêng, URL credential/query/fragment. Không mở cổng nhận webhook mới.
 - Giới hạn mỗi request: 30 giây, envelope 8 KiB, response 1 MiB; mặc định 5 lần thử. Bên nhận xác minh HMAC/raw body và chống xử lý trùng theo event ID.
@@ -650,8 +650,18 @@ Nhóm retention trash mặc định 30 ngày, dùng cron retention_cleanup (mặ
 
 ## Data Import / Export Center (1.24.0)
 
-Admin → Nền tảng lõi → Nhập / Xuất dữ liệu. Gói JSON tối đa 2 MiB/500 mục, bắt buộc preview; cần transfer.read/write và quyền resource. Xem [DATA_TRANSFER.md](docs/DATA_TRANSFER.md) cho allowlist, format và API.
+Admin → Hệ Thống Nâng Cao → Nhập / Xuất dữ liệu. Gói JSON tối đa 2 MiB/500 mục, bắt buộc preview; cần transfer.read/write và quyền resource. Xem [DATA_TRANSFER.md](docs/DATA_TRANSFER.md) cho allowlist, format và API.
 
 Không có dependency/env mới. Collection datatransferplans có TTL expiresAt=0 và index actor/createdAt. Preview 10 phút, nội dung xóa sau apply hoặc khi app nhận diện import bị gián đoạn; metadata 24 giờ. SystemTask/Audit dùng retention hiện có. Import dùng shared lease với backup/restore, giữ nguyên source khác và không tự publish layout.
 
 Đây là chuyển cấu hình chọn lọc, không thay backup/restore khi chuyển VPS. Không nhập secret chưa mã hóa, executable/full-mode layout hoặc config tùy ý. Nếu task failed/gián đoạn, kiểm tra số đã áp dụng và xuất hiện trạng trước preview mới; không tự rollback toàn gói. Startup không tự apply lại plan.
+
+## Secrets / Credentials Center (1.25.0)
+
+Admin → Hệ Thống Nâng Cao → Secrets / Credentials. Cấp secrets.read để xem metadata hoặc secrets.write để cập nhật/thay credential, mã hóa legacy và kiểm tra; quyền quản lý độc lập với module. Các tab lõi cũ cũng chuyển vào Hệ Thống Nâng Cao; /admin?tab=core giữ nguyên.
+
+Không thêm dependency/env/port. Khóa TOTP_ENCRYPTION_KEY hiện có mã hóa Config credential SMTP/Cloudflare/Telegram/TMProxy/S3/Pusher trên mọi lần ghi mới; consumer runtime giải mã và vẫn đọc config legacy. Giữ nguyên khóa này và toàn bộ database gồm Config/CredentialCheck khi backup/chuyển máy. Không đổi master key trong dashboard: khóa cũng bảo vệ TOTP/push/webhook/outbox. Deploy không tự xoay hoặc mã hóa hàng loạt credential production.
+
+Inventory chỉ fixed mask/presence; nhập credential mới do provider cấp hoặc chọn Mã hóa bản ghi cũ để giữ giá trị đang dùng. Credential từ môi trường có thể được override bằng Config; root JWT/encryption/backup override/Mongo URI chỉ xem metadata. Webhook/VAPID dùng lifecycle module. Kiểm tra Cục bộ chỉ xác nhận đọc/định dạng; SMTP/Cloudflare user token/Telegram gọi provider, timeout 5 giây, 3 lần/phút/tài khoản/credential. Kiểm tra S3 bucket trong phần Backup ngoài VPS.
+
+Sau khi mã hóa Config, rollback về consumer trước 1.25.0 có thể không giải mã được các key mới: dùng app tương thích hoặc khôi phục database + khóa từ backup trước thay đổi. Không chép secret vào log/tài liệu để rollback. Xem [CREDENTIALS.md](docs/CREDENTIALS.md).

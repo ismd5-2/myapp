@@ -170,6 +170,7 @@
     "sensitive_not_public": "Không thể công khai cấu hình chứa thông tin bí mật"
   },
   "admin": {
+    "core": "Hệ Thống Nâng Cao",
     "emails": "Email đã gửi",
     "user_updated": "Đã cập nhật tài khoản",
     "self_admin_protected": "Bạn không thể tự xóa quyền admin hoặc vô hiệu hóa chính mình",
@@ -703,5 +704,9 @@
     "limit": "Mỗi tài khoản được thêm tối đa 10 passkey.",
     "exists": "Passkey này đã được đăng ký.",
     "not_found": "Không tìm thấy passkey của tài khoản này."
+  },
+  "credentials": {
+    "unavailable": "Khóa mã hóa credential chưa sẵn sàng hoặc dữ liệu không thể giải mã.",
+    "changed": "Credential đã thay đổi. Hãy làm mới và thử lại."
   }
 }

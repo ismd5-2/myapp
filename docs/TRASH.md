@@ -1,6 +1,6 @@
 # Trash / Soft Delete / Restore Center — 1.23.0
 
-Admin → Nền tảng lõi → Thùng rác. Cần trash.read để xem, trash.write để khôi phục/xóa vĩnh viễn; đồng thời phải có quyền đọc/ghi resource. Hiện core.features dùng features.read/write. Thao tác xóa Feature Flags (features.write) đưa bản ghi vào thùng rác, làm flag không còn hiệu lực trong cache. Key unique bị giữ để không ghi đè bản đã xóa; cần khôi phục hoặc xóa vĩnh viễn trước khi tạo lại key.
+Admin → Hệ Thống Nâng Cao → Thùng rác. Cần trash.read để xem, trash.write để khôi phục/xóa vĩnh viễn; đồng thời phải có quyền đọc/ghi resource. Hiện core.features dùng features.read/write. Thao tác xóa Feature Flags (features.write) đưa bản ghi vào thùng rác, làm flag không còn hiệu lực trong cache. Key unique bị giữ để không ghi đè bản đã xóa; cần khôi phục hoặc xóa vĩnh viễn trước khi tạo lại key.
 
 Không sao chép rồi hard-delete nguồn. Field _trash trong document gốc có deletion UUID, thời gian, actor/name và snapshot chọn lọc đã sanitize. Full data vẫn ở document gốc. Discard dùng CAS updatedAt và điều kiện chưa xóa; restore/purge dùng deletion UUID. UUID thay đổi mỗi lần xóa, nên request cũ không xóa nhầm bản đã khôi phục rồi xóa lại. Không cần MongoDB transaction/replica set. Khôi phục giữ ID và mọi cấu hình trước khi xóa, kể cả trạng thái enabled. Request đọc đã chạy trước khi xóa có thể hoàn tất.
 

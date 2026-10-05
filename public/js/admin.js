@@ -4021,7 +4021,6 @@
       system: {
         tabs: [
           ["defense", vi ? "Trung tâm phòng thủ" : "Security Defense Center"],
-          ["core", vi ? "Nền tảng lõi" : "Core platform"],
           ["tasks", vi ? "Trung tâm tác vụ" : "Task center"],
           ["updates", vi ? "Cập nhật" : "Updates"],
           ["health", vi ? "Sức khỏe hệ thống" : "System health"],
@@ -4094,6 +4093,12 @@
       defense: "security.read"
     };
     const corePlatformGrants = [
+      "secrets.read",
+      "modules.read",
+      "cache.read",
+      "repair.read",
+      "storage.read",
+      "retention.read",
       "database.read",
       "api.read",
       "transfer.read",
