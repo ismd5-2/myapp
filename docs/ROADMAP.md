@@ -1,6 +1,6 @@
 # Roadmap lõi QuangIT
 
-> Roadmap này dùng cho Codex/ChatGPT xác định việc tiếp theo.  
+> Roadmap này dùng cho Codex/ChatGPT xác định việc tiếp theo.
 > Source/Git/CI luôn có ưu tiên cao hơn tài liệu nếu có khác biệt.
 
 ## Quy tắc thực hiện roadmap
@@ -28,6 +28,7 @@
 - [x] Repair Tools
 - [x] Core Caching Layer
 - [x] Webhook Platform
+- [x] Database & Index Health Manager
 
 ## Ưu tiên tiếp theo
 
@@ -60,7 +61,7 @@ Hoàn thành P0 rồi dừng.
 
 ### P1 — API Management Center
 
-**Trạng thái:** PARTIAL FOUNDATION  
+**Trạng thái:** PARTIAL FOUNDATION
 **Foundation:** `services/apiScopes.js`.
 
 Mục tiêu:
@@ -90,8 +91,8 @@ Mục tiêu:
 
 ### P3 — Database & Index Health Manager
 
-**Trạng thái:** PARTIAL FOUNDATION  
-**Foundation:** Repair Tools index checker.
+**Trạng thái:** DONE (core 1.21.0; ưu tiên phần 4 theo yêu cầu ngày 2026-10-05)
+**Chi tiết:** `docs/DATABASE_HEALTH.md`. Dùng lại Repair Tools; metadata size/count, ping, serverStatus operations/connections, hourly history 30 ngày và growth đã triển khai. Không bật profiler.
 
 Mục tiêu:
 
@@ -117,7 +118,7 @@ Mục tiêu:
 
 ### P5 — Secrets / Credentials Center
 
-**Trạng thái:** PARTIAL FOUNDATION  
+**Trạng thái:** PARTIAL FOUNDATION
 **Foundation:** `services/secretCrypto.js`.
 
 Mục tiêu:
@@ -131,7 +132,7 @@ Mục tiêu:
 
 ### P6 — Object Storage Drivers: S3 / R2 / MinIO
 
-**Trạng thái:** PARTIAL FOUNDATION  
+**Trạng thái:** PARTIAL FOUNDATION
 **Foundation:** Core Storage abstraction.
 
 Mục tiêu:
@@ -144,7 +145,7 @@ Mục tiêu:
 
 ### P7 — Event Timeline nâng cao
 
-**Trạng thái:** FOUNDATION EXISTS  
+**Trạng thái:** FOUNDATION EXISTS
 **Foundation:** Event Bus + CoreEvent.
 
 Chỉ làm khi cần thêm:
@@ -159,7 +160,7 @@ Không tạo event store mới.
 
 ### P8 — Redis / Distributed Cache
 
-**Trạng thái:** TODO, LOW PRIORITY  
+**Trạng thái:** TODO, LOW PRIORITY
 **Foundation:** Core Cache API.
 
 Chỉ nâng ưu tiên khi app chạy nhiều Node instance hoặc memory cache không còn phù hợp.
@@ -172,7 +173,7 @@ Mục tiêu:
 
 ### P9 — Module Auto-Recovery
 
-**Trạng thái:** TODO, LOW PRIORITY  
+**Trạng thái:** TODO, LOW PRIORITY
 **Foundation:** Module Registry + Repair Tools + SystemTask.
 
 Mục tiêu:

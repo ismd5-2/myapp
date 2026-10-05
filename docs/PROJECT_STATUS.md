@@ -1,8 +1,8 @@
 # Trạng thái dự án QuangIT
 
-> Cập nhật gần nhất: 2026-10-05  
-> Source tham chiếu khi tạo tài liệu: `07fbc4c747a0b741d3672c7fc5eb8d2c209e6135`  
-> App version: `1.20.0` (Webhook Platform; trạng thái rollout phải đối chiếu CI/CD của commit hiện tại)
+> Cập nhật gần nhất: 2026-10-05
+> Source tham chiếu khi tạo tài liệu: `70d9e5e (base trước Database & Index Health)`
+> App version: `1.21.0` (Database & Index Health; trạng thái rollout phải đối chiếu CI/CD của commit hiện tại)
 
 ## Nguồn sự thật
 
@@ -29,7 +29,7 @@ Nếu tài liệu lệch source, sửa tài liệu trong cùng PR/commit.
 - Git là source of truth.
 - CI PASS thì auto-merge theo workflow hiện tại; sau merge phải kiểm tra CI main, Deploy Production, health/readiness và Full CI.
 - Không đụng `.well-known/` nếu nhiệm vụ không yêu cầu.
-- Commit production được xác minh gần nhất khi tạo file này: `07fbc4c`.
+- Commit production được xác minh gần nhất khi tạo file này: `70d9e5e` (base; đối chiếu CI/CD cho rollout 1.21.0).
 
 ## Core platform đã hoàn tất
 
@@ -46,6 +46,7 @@ Nếu tài liệu lệch source, sửa tài liệu trong cùng PR/commit.
 | Data Retention Manager | DONE | 10 nhóm dữ liệu + centralized retention + cleanup job |
 | Module Registry / Dependency Health | DONE | Core/addon health, dependency propagation |
 | Repair Tools | DONE | Cache/auth/index/config/orphan-media repair có SystemTask + Audit |
+| Database & Index Health | DONE | Collection/index size, ping, connection/operation rate, hourly history 30 ngày, growth; Repair Tools reuse; xem `DATABASE_HEALTH.md` |
 | Core Caching Layer | DONE | Namespace, TTL, LRU, metrics, anti-stampede, rebuilders |
 | Webhook Platform | DONE | Outbound endpoint CRUD, HMAC, durable fanout, queued delivery/retry, test/replay, log, quyền/audit/socket; xem `WEBHOOKS.md` |
 | Audit Log | DONE | Core mutations mới ghi audit |
@@ -90,7 +91,7 @@ Repair Tools đã có:
 - không dùng `syncIndexes()`
 - không tự drop index dư
 
-Chưa có Database & Index Health dashboard chuyên dụng về collection/index size, growth, query/connection health.
+Dashboard Database & Index Health đã có trong core 1.21.0 theo yêu cầu ưu tiên phần 4. Có collection/index size, document count metadata, hourly history/24h growth, ping và serverStatus connection/operation counters. Không bật profiler; thiếu quyền metrics được báo rõ. API Management Center và Trash/Restore vẫn chưa triển khai.
 
 ### Storage drivers
 

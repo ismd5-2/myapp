@@ -21,6 +21,7 @@ let pending = null;
 
 const CORE = Object.freeze([
   { id: "database", name: "MongoDB", dependencies: [], critical: true },
+  { id: "databaseHealth", name: "Database & Index Health", dependencies: ["database", "repair"], critical: false },
   { id: "cache", name: "Core Cache", dependencies: [], critical: true },
   { id: "config", name: "Config", dependencies: ["database", "cache"], critical: true },
   { id: "permissions", name: "Permission Engine", dependencies: ["database", "config", "cache"], critical: true },
@@ -69,6 +70,14 @@ async function checkCore(id) {
       : result("degraded", "database_disconnected", { readyState: mongoose.connection.readyState });
   }
 
+  if (id === "databaseHealth") {
+    const snapshot = require("./databaseHealth").snapshot();
+    return snapshot
+      ? result(snapshot.status === "healthy" ? "healthy" : "degraded", snapshot.status, {
+          checkedAt: snapshot.checkedAt
+        })
+      : result("degraded", "awaiting_sample");
+  }
   if (id === "cache") {
     const state = cache.stats();
     return result("healthy", "", {
