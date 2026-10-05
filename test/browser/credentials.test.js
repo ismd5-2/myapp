@@ -97,7 +97,13 @@ test(
         // Socket invalidation and the mutation response can both refresh the row.
         // Wait for both to settle before opening its newly rendered dropdown.
         await page.waitForNetworkIdle({ idleTime: 300 });
-        await clickStable(row + " .dropdown-toggle");
+        interaction = row + " .dropdown-toggle";
+        await page.locator(interaction).click();
+        console.log(
+          "Credential menu state:",
+          index,
+          await page.$eval(interaction, el => el.getAttribute("aria-expanded"))
+        );
         interaction = row + " .dropdown-menu.show button:nth-child(" + index + ")";
         await page.locator(interaction).click();
       };
