@@ -1,0 +1,189 @@
+# Roadmap lõi QuangIT
+
+> Roadmap này dùng cho Codex/ChatGPT xác định việc tiếp theo.  
+> Source/Git/CI luôn có ưu tiên cao hơn tài liệu nếu có khác biệt.
+
+## Quy tắc thực hiện roadmap
+
+- Khi người dùng nói **“tiếp tục”** mà không chỉ định chức năng khác, chọn mục **chưa DONE có độ ưu tiên cao nhất**.
+- Trước khi code, tìm source để xác minh chức năng chưa tồn tại hoặc chưa hoàn chỉnh.
+- Tận dụng foundation hiện có; không tạo hệ thống trùng chức năng.
+- **Mỗi lượt chỉ triển khai một chức năng lõi.**
+- Sau khi chức năng đó hoàn tất, chạy test/CI, merge/deploy theo workflow, cập nhật `PROJECT_STATUS.md` + `ROADMAP.md`, rồi **dừng và chờ người dùng nói “tiếp tục”**.
+- Không tự nhảy sang mục tiếp theo trong cùng lượt.
+- Nếu một mục đã có foundation, nâng foundation đó thành trung tâm hoàn chỉnh thay vì viết lại từ đầu.
+
+## Đã hoàn tất
+
+- [x] Permission Engine
+- [x] Event Bus
+- [x] Persistent Job Queue
+- [x] Migration Manager
+- [x] Feature Flags
+- [x] Incident Center
+- [x] Security Defense Center
+- [x] Core Storage / Media Manager
+- [x] Data Retention Manager
+- [x] Module Registry / Dependency Health
+- [x] Repair Tools
+- [x] Core Caching Layer
+
+## Ưu tiên tiếp theo
+
+### P0 — Webhook Platform
+
+**Trạng thái:** TODO  
+**Lý do ưu tiên:** Event Bus + Job Queue đã sẵn, nên Webhook là lớp tích hợp ngoài tự nhiên tiếp theo và dùng lại được cho core/addon.
+
+Mục tiêu tối thiểu:
+
+- Webhook endpoint CRUD.
+- Chọn event để subscribe.
+- Secret ký HMAC.
+- Delivery chạy qua Job Queue.
+- Retry/backoff.
+- Timeout + giới hạn response body.
+- Delivery log: request, response status, duration, attempts, error.
+- Enable/disable endpoint.
+- Manual retry.
+- Test webhook.
+- Permission `webhooks.read/write`.
+- Core Platform/Admin UI theo Metronic.
+- Audit Log.
+- Event examples phải dùng Event Bus hiện có, không tạo event system thứ hai.
+
+Hoàn thành P0 rồi dừng.
+
+### P1 — API Management Center
+
+**Trạng thái:** PARTIAL FOUNDATION  
+**Foundation:** `services/apiScopes.js`.
+
+Mục tiêu:
+
+- API key riêng cho external app/addon integration.
+- Scope.
+- Expiration.
+- Revoke/rotate.
+- Rate limit.
+- Last used / usage metrics.
+- Audit.
+- Admin UI.
+- Không dùng JWT login của user như API key lâu dài.
+
+### P2 — Trash / Soft Delete / Restore Center
+
+**Trạng thái:** TODO
+
+Mục tiêu:
+
+- Soft delete registry.
+- Restore.
+- Delete forever.
+- Auto purge theo retention.
+- Actor/resource/snapshot metadata.
+- API để addon đăng ký resource có thể đưa vào Trash.
+
+### P3 — Database & Index Health Manager
+
+**Trạng thái:** PARTIAL FOUNDATION  
+**Foundation:** Repair Tools index checker.
+
+Mục tiêu:
+
+- Collection size/doc count.
+- Index size.
+- Missing/extra/drift overview.
+- Growth trend.
+- Connection health.
+- Query/operation health nếu có dữ liệu đáng tin.
+- Repair action phải tái sử dụng Repair Tools, không duplicate.
+
+### P4 — Data Import / Export Center
+
+**Trạng thái:** TODO
+
+Mục tiêu:
+
+- Export/import JSON, CSV hoặc ZIP tùy loại dữ liệu.
+- Preview + validation + dry-run trước import.
+- Config/roles/feature flags/site settings/layout và các resource an toàn khác.
+- SystemTask + Audit cho tác vụ dài.
+- Không import secret không mã hóa.
+
+### P5 — Secrets / Credentials Center
+
+**Trạng thái:** PARTIAL FOUNDATION  
+**Foundation:** `services/secretCrypto.js`.
+
+Mục tiêu:
+
+- Inventory secret theo provider/module.
+- Masked display.
+- Rotate/update.
+- Last updated / validation status.
+- Permission riêng.
+- Không hiển thị plaintext secret trong UI/log.
+
+### P6 — Object Storage Drivers: S3 / R2 / MinIO
+
+**Trạng thái:** PARTIAL FOUNDATION  
+**Foundation:** Core Storage abstraction.
+
+Mục tiêu:
+
+- Driver interface tương thích Core Storage.
+- S3-compatible backend trước.
+- Migration/copy tool local → object storage.
+- Health/status.
+- Không đổi URL/module contract nếu không cần.
+
+### P7 — Event Timeline nâng cao
+
+**Trạng thái:** FOUNDATION EXISTS  
+**Foundation:** Event Bus + CoreEvent.
+
+Chỉ làm khi cần thêm:
+
+- search/filter nâng cao,
+- correlation/request ID,
+- actor/resource linkage,
+- deep links tới Incident/SystemTask/Audit,
+- retention visualization.
+
+Không tạo event store mới.
+
+### P8 — Redis / Distributed Cache
+
+**Trạng thái:** TODO, LOW PRIORITY  
+**Foundation:** Core Cache API.
+
+Chỉ nâng ưu tiên khi app chạy nhiều Node instance hoặc memory cache không còn phù hợp.
+
+Mục tiêu:
+
+- Redis driver nằm sau Core Cache API.
+- Không buộc module gọi Redis trực tiếp.
+- Namespace/TTL/metrics/rebuilder semantics giữ tương thích.
+
+### P9 — Module Auto-Recovery
+
+**Trạng thái:** TODO, LOW PRIORITY  
+**Foundation:** Module Registry + Repair Tools + SystemTask.
+
+Mục tiêu:
+
+- Chỉ auto-recover action đã chứng minh an toàn.
+- Circuit breaker/cooldown.
+- Audit + Incident.
+- Không tự restart/repair destructive action không có guard.
+
+## Cách cập nhật trạng thái
+
+Khi hoàn thành một mục:
+
+1. Đổi `[ ]` thành `[x]` hoặc ghi `DONE`.
+2. Ghi commit/PR chính vào `PROJECT_STATUS.md` nếu hữu ích.
+3. Nếu phát hiện foundation mới làm thay đổi thứ tự ưu tiên, cập nhật roadmap và nêu lý do.
+4. Mục tiếp theo trở thành mục chưa DONE có priority cao nhất.
+5. Dừng; không tự triển khai mục kế tiếp nếu người dùng chưa yêu cầu.

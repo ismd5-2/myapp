@@ -1,0 +1,129 @@
+# Trạng thái dự án QuangIT
+
+> Cập nhật gần nhất: 2026-10-05  
+> Source tham chiếu khi tạo tài liệu: `07fbc4c747a0b741d3672c7fc5eb8d2c209e6135`  
+> App version: `1.19.0`
+
+## Nguồn sự thật
+
+Tài liệu này giúp phiên Codex/ChatGPT mới bắt nhịp nhanh, nhưng **không được dùng thay cho kiểm tra source thực tế**.
+
+Thứ tự ưu tiên khi có khác biệt:
+
+1. Source hiện tại + `git status` + `git log`.
+2. Kết quả CI/CD của commit/PR hiện tại.
+3. Database/runtime/production state khi nhiệm vụ phụ thuộc dữ liệu thật.
+4. `docs/PROJECT_STATUS.md`.
+5. `docs/ROADMAP.md`.
+6. Lịch sử hội thoại.
+
+Nếu tài liệu lệch source, sửa tài liệu trong cùng PR/commit.
+
+## Production hiện tại
+
+- Repository: `ismd5/myapp`.
+- Production root: `/www/wwwroot/quangit.pro`.
+- Domain: `https://quangit.pro`.
+- Node.js + Express + MongoDB + Docker.
+- Frontend: Bootstrap Metronic v8.2.1.
+- Git là source of truth.
+- CI PASS thì auto-merge theo workflow hiện tại; sau merge phải kiểm tra CI main, Deploy Production, health/readiness và Full CI.
+- Không đụng `.well-known/` nếu nhiệm vụ không yêu cầu.
+- Commit production được xác minh gần nhất khi tạo file này: `07fbc4c`.
+
+## Core platform đã hoàn tất
+
+| Chức năng | Trạng thái | Ghi chú chính |
+| --- | --- | --- |
+| Permission Engine | DONE | Custom roles/grants, effective permission, realtime permission update |
+| Event Bus | DONE | Persistent CoreEvent, listener + job integration |
+| Persistent Job Queue | DONE | Retry/backoff, concurrency, delay, cancel, persistent state |
+| Migration Manager | DONE | Ordered migration, checksum, drift, apply/rollback |
+| Feature Flags | DONE | User/role targeting + deterministic rollout |
+| Incident Center | DONE | Fingerprint, count, reopen/resolve/ignore |
+| Security Defense Center | DONE | Threat score, local quarantine/throttle, Cloudflare integration |
+| Core Storage / Media | DONE | Avatar/logo/favicon/PWA/Site Studio dùng storage chung |
+| Data Retention Manager | DONE | 9 nhóm dữ liệu + centralized retention + cleanup job |
+| Module Registry / Dependency Health | DONE | Core/addon health, dependency propagation |
+| Repair Tools | DONE | Cache/auth/index/config/orphan-media repair có SystemTask + Audit |
+| Core Caching Layer | DONE | Namespace, TTL, LRU, metrics, anti-stampede, rebuilders |
+| Audit Log | DONE | Core mutations mới ghi audit |
+| System Tasks | DONE | Tác vụ dài/repair chạy qua SystemTask |
+| Cron Scheduler | DONE | HTTP jobs + cleanup + retention |
+| Realtime | DONE | Socket.IO shared runtime |
+| Notifications | DONE | In-app + push foundation |
+| Backup / Verification | DONE | Backup, verification, offsite foundation |
+| Global Search | DONE | Core search foundation |
+| Event Timeline | FOUNDATION EXISTS | Event Bus + CoreEvent + `/api/admin/core/events`; chưa cần tạo core mới |
+
+## Core hiện có nền nhưng chưa phải trung tâm hoàn chỉnh
+
+### API scopes
+
+Đã có:
+
+- `services/apiScopes.js`
+- integration với auth/core API
+
+Chưa có API Management Center thống nhất cho API key, scope, expiration, rate limit, usage, revoke và admin UI.
+
+### Secrets
+
+Đã có:
+
+- `services/secretCrypto.js`
+- mã hóa secret cho một số module như SMTP/Cloudflare/push
+
+Chưa có Secrets / Credentials Center tập trung.
+
+### Database/index health
+
+Repair Tools đã có:
+
+- phát hiện index thiếu
+- TTL drift
+- extra index
+- option conflict
+- tạo index thiếu
+- sửa TTL drift bằng `collMod`
+- không dùng `syncIndexes()`
+- không tự drop index dư
+
+Chưa có Database & Index Health dashboard chuyên dụng về collection/index size, growth, query/connection health.
+
+### Storage drivers
+
+Core Storage đã tách API/driver boundary, nhưng runtime hiện chủ yếu dùng local storage. S3/R2/MinIO chưa phải storage driver core hoàn chỉnh.
+
+## Addon / nền tảng mở rộng đáng chú ý
+
+- Addon architecture kiểu plugin đã tồn tại.
+- Addon host đã expose một số core service an toàn.
+- Personal Profile addon đã đồng bộ giao diện homepage và production từng chạy version 1.0.3.
+- Banking chỉ được phép dưới dạng addon tách biệt, không nhập vào core.
+- Các addon Upload/File Manager, Notes, Short URL, QR, Profile và các internet utilities tiếp tục tuân theo `docs/ADDONS.md`.
+
+## Quy ước triển khai hiện hành
+
+- API response dùng `res.apiSuccess` / `res.apiError`.
+- Auth ưu tiên HttpOnly cookie `auth_token`, Bearer fallback khi cần.
+- Built-in roles: `user`, `moderator`, `admin`; custom Permission Engine roles là metadata bổ sung.
+- UI admin ưu tiên Metronic components.
+- Nhiều action cùng resource dùng `App.actionMenu`.
+- Confirm dùng `App.confirm`; kết quả dùng `App.toast`.
+- Realtime dùng shared `App.socket`, không polling vài giây mặc định.
+- Data table theo `docs/UI_CONVENTIONS.md`.
+- Service/router mới ưu tiên nối qua `services/index.js` / `routers/index.js`, tránh require/mount rải rác.
+
+## Công việc tiếp theo
+
+Theo `docs/ROADMAP.md`, mục chưa hoàn thành có ưu tiên cao nhất hiện tại là:
+
+**P0 — Webhook Platform**
+
+Khi người dùng nói “tiếp tục” mà không chỉ định chức năng khác:
+
+1. Xác minh Webhook Platform chưa được triển khai hoàn chỉnh trong source hiện tại.
+2. Chỉ triển khai **Webhook Platform**.
+3. Không tự bắt đầu API Management hoặc mục tiếp theo trong cùng lượt.
+4. Sau khi hoàn thành + deploy + Full CI PASS, cập nhật file này và `docs/ROADMAP.md`, rồi dừng chờ người dùng.

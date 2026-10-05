@@ -2,6 +2,34 @@
 
 Các yêu cầu dưới đây do chủ repository cung cấp. Áp dụng cho toàn bộ repository và các phiên làm việc sau.
 
+## Tiếp tục công việc giữa các phiên
+
+Trước khi bắt đầu một yêu cầu tiếp tục/phát triển mới:
+
+1. Đọc `AGENTS.md`.
+2. Đọc `docs/PROJECT_STATUS.md`.
+3. Đọc `docs/ROADMAP.md`.
+4. Kiểm tra `git status`, `git log` gần nhất và source hiện tại để xác nhận trạng thái thực tế.
+5. Khi nhiệm vụ phụ thuộc runtime/production/CI, kiểm tra trạng thái đó trước khi kết luận công việc đã hoàn tất.
+
+Thứ tự nguồn sự thật khi có khác biệt:
+
+1. Source hiện tại + Git.
+2. CI/CD và runtime/database thực tế khi liên quan.
+3. `docs/PROJECT_STATUS.md`.
+4. `docs/ROADMAP.md`.
+5. Lịch sử hội thoại.
+
+Không đoán tiến độ từ lịch sử chat nếu source/Git cho kết quả khác. Nếu tài liệu bị cũ, cập nhật tài liệu trong cùng PR/commit.
+
+Khi chủ repository nói **“tiếp tục”** mà không chỉ định chức năng:
+
+- Chọn mục chưa hoàn thành có độ ưu tiên cao nhất trong `docs/ROADMAP.md`.
+- Rà source trước để chắc chức năng đó chưa tồn tại hoặc chưa hoàn chỉnh; tận dụng foundation có sẵn, không tạo hệ thống trùng.
+- **Mỗi lượt chỉ triển khai một chức năng lõi.**
+- Hoàn tất test/CI/merge/deploy/health/Full CI cho chức năng đó, cập nhật `docs/PROJECT_STATUS.md` và `docs/ROADMAP.md`, rồi **dừng và chờ chủ repository nói “tiếp tục”**.
+- Không tự bắt đầu mục roadmap kế tiếp trong cùng lượt.
+
 ## Frontend
 
 - Dùng template Bootstrap Metronic **V8.2.1**.
