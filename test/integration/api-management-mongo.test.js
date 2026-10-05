@@ -156,6 +156,13 @@ test(
       assert.equal((await call(privileged.key, "/users")).status, 200);
       await User.updateOne({ _id: owner._id }, { $set: { "permissions.admin": [] } });
       assert.equal((await call(privileged.key, "/users")).status, 403, "scope follows live owner grants");
+      const legacy = await services.auth.createApiKey(owner._id, "Legacy defaults");
+      await ApiKey.collection.updateOne({ _id: legacy.id }, { $unset: { scopes: "", rateLimit: "" } });
+      const legacyItem = (await read.request(path)).payload.data.items.find(item => item._id === String(legacy.id));
+      assert.deepEqual(legacyItem.scopes, ["profile.read"]);
+      assert.equal(legacyItem.rateLimit, 120);
+      assert.equal((await call(legacy.key)).status, 200);
+      assert.equal((await own.request("/api/auth/api-keys/" + legacy.id + "/rotate", "POST", {})).status, 201);
       const original = RateLimitHit.findOneAndUpdate;
       RateLimitHit.findOneAndUpdate = () => ({
         lean: async () => {

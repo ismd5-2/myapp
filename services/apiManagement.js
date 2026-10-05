@@ -106,6 +106,7 @@ async function list(query = {}) {
       const metric = usage.find(entry => String(entry._id) === String(item._id));
       return {
         ...item,
+        scopes: item.scopes || ["profile.read"],
         rateLimit: item.rateLimit || 120,
         status: item.active === false ? "revoked" : item.expiresAt && item.expiresAt <= now ? "expired" : "active",
         usage: metric
@@ -136,7 +137,7 @@ async function update(req, id, input) {
   if (!old) throw new AppError(404, "errors.not_found");
   const values = fields(input, {
     name: old.name,
-    scopes: old.scopes,
+    scopes: old.scopes || ["profile.read"],
     expiresAt: old.expiresAt,
     rateLimit: old.rateLimit || 120
   });
@@ -158,7 +159,7 @@ async function rotate(req, id, input = {}, own = false) {
   if (!old) throw new AppError(404, "errors.not_found");
   const values = fields(
     { scopes: input.scopes, expiresAt: input.expiresAt },
-    { scopes: old.scopes, expiresAt: old.expiresAt }
+    { scopes: old.scopes || ["profile.read"], expiresAt: old.expiresAt }
   );
   if (values.expiresAt && values.expiresAt <= new Date()) throw new AppError(400, "errors.validation");
   await validateOwner(old.user, req.user, values.scopes);

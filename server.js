@@ -65,6 +65,8 @@ async function shutdown(signal) {
     await services.addons.stop();
     services.realtime.close?.();
     if (server?.listening) await new Promise(resolve => server.close(resolve));
+    await services.apiManagement.flush();
+    services.apiManagement.stop();
     await mongoose.disconnect();
     logger.info("server.shutdown_complete");
     clearTimeout(forceTimer);
