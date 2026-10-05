@@ -75,7 +75,9 @@ test(
       }
       await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), true);
-      await page.screenshot({ path: "/app/test-database-health-mobile.png", fullPage: true });
+      if (process.env.DATABASE_HEALTH_SCREENSHOT) {
+        await page.screenshot({ path: process.env.DATABASE_HEALTH_SCREENSHOT, fullPage: true });
+      }
       await page.locator('[data-database-health] input[type="search"]').fill("browser_fixture");
       assert.equal(await page.$$eval("[data-database-health] details", items => items.length), 1);
       await page.locator("[data-database-refresh]").click();
