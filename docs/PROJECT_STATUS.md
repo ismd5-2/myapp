@@ -1,7 +1,7 @@
 # Trạng thái dự án QuangIT
 
 > Cập nhật gần nhất: 2026-10-05
-> Source tham chiếu khi tạo tài liệu: `70d9e5e (base trước Database & Index Health)`
+> Source tham chiếu khi tạo tài liệu: `ef570ff1f5be2aa4807f907dbd47ed96ef81fb27`
 > App version: `1.21.0` (Database & Index Health; trạng thái rollout phải đối chiếu CI/CD của commit hiện tại)
 
 ## Nguồn sự thật
@@ -29,7 +29,7 @@ Nếu tài liệu lệch source, sửa tài liệu trong cùng PR/commit.
 - Git là source of truth.
 - CI PASS thì auto-merge theo workflow hiện tại; sau merge phải kiểm tra CI main, Deploy Production, health/readiness và Full CI.
 - Không đụng `.well-known/` nếu nhiệm vụ không yêu cầu.
-- Commit production được xác minh gần nhất khi tạo file này: `70d9e5e` (base; đối chiếu CI/CD cho rollout 1.21.0).
+- Commit production được xác minh gần nhất khi tạo file này: `ef570ff` (1.21.0 đã deploy, app/MongoDB healthy; đối chiếu CI/CD commit mới nhất cho patch giới hạn kiểm tra index).
 
 ## Core platform đã hoàn tất
 

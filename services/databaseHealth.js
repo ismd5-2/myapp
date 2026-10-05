@@ -114,7 +114,7 @@ async function collect() {
     })(),
     (async () => {
       try {
-        state.indexes = await repair.inspectIndexes({ deadline: budgetEnd });
+        state.indexes = await repair.inspectIndexes({ deadline: budgetEnd, loadModels: false });
       } catch (error) {
         state.warnings.push({ metric: "index_plan", ...unavailable(error) });
       }
