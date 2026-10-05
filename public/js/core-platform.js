@@ -89,6 +89,7 @@ window.renderCorePlatform = async (panel, vi) => {
 
   const tabs = [
     ["permissions", t("Phân quyền", "Permissions"), "permissions.read"],
+    ["transfer", t("Nhập / Xuất dữ liệu", "Import / Export"), "transfer.read"],
     ["trash", t("Thùng rác", "Trash"), "trash.read"],
     ["api", t("Quản lý API", "API Management"), "api.read"],
     ["webhooks", "Webhooks", "webhooks.read"],
@@ -2100,6 +2101,8 @@ window.renderCorePlatform = async (panel, vi) => {
     host.replaceChildren();
     try {
       if (id === "permissions") await renderPermissions();
+      else if (id === "transfer")
+        activeCleanup = await window.renderDataTransfer(host, vi, has, () => !destroyed && current === "transfer");
       else if (id === "trash")
         activeCleanup = await window.renderTrash(host, vi, has, () => !destroyed && current === "trash");
       else if (id === "api")

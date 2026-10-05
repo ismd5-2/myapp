@@ -2,7 +2,7 @@
 
 Đây là hướng dẫn cài **hệ thống lõi QuangIT** từ repository [ismd5/myapp](https://github.com/ismd5/myapp). Addon được cài riêng sau khi hệ thống hoạt động.
 
-**Đối chiếu lần cuối:** 2026-10-05, core **1.23.0**. Cấu hình chuẩn: Node.js 22 trong Docker, MongoDB 8, Docker Compose v2 và Nginx/aaPanel phía trước ứng dụng.
+**Đối chiếu lần cuối:** 2026-10-05, core **1.24.0**. Cấu hình chuẩn: Node.js 22 trong Docker, MongoDB 8, Docker Compose v2 và Nginx/aaPanel phía trước ứng dụng.
 
 > Nếu chuyển hệ thống đang chạy, đọc [phần chuyển VPS](#8-chuyển-hệ-thống-đang-chạy-sang-vps-mới) trước. Giữ dữ liệu và khóa cũ; không tạo tài khoản admin hoặc khóa mã hóa mới trên VPS đích.
 
@@ -647,3 +647,11 @@ Key hiện có vẫn dùng được, quota mặc định 120 request/phút theo 
 Không cần replica set hay biến môi trường mới: tombstone nằm trong bản ghi gốc và các thao tác đổi trạng thái dùng MongoDB atomic trên cùng document. TrashResource giữ registry bền vững. Startup đăng ký core.features và index _trash.id unique/sparse, _trash.deletedAt để truy vấn/dọn. Feature Flags giữ unique key kể cả khi đã xóa mềm. Giữ toàn bộ database gồm TrashResource và collection nguồn khi backup/chuyển VPS. Không tự xóa các field _trash.
 
 Nhóm retention trash mặc định 30 ngày, dùng cron retention_cleanup (mặc định bật, 04:20 Asia/Ho_Chi_Minh). Admin có thể đổi ngày giữ và chạy dọn tại Lưu giữ dữ liệu. Auto purge xóa vĩnh viễn nguồn đã quá hạn, gồm addon đang tắt; batch tối đa 10000/resource/lượt. Addon tắt vẫn thấy metadata thùng rác của chủ dữ liệu; cần bật lại để khôi phục. Xem [TRASH.md](docs/TRASH.md).
+
+## Data Import / Export Center (1.24.0)
+
+Admin → Nền tảng lõi → Nhập / Xuất dữ liệu. Gói JSON tối đa 2 MiB/500 mục, bắt buộc preview; cần transfer.read/write và quyền resource. Xem [DATA_TRANSFER.md](docs/DATA_TRANSFER.md) cho allowlist, format và API.
+
+Không có dependency/env mới. Collection datatransferplans có TTL expiresAt=0 và index actor/createdAt. Preview 10 phút, nội dung xóa sau apply hoặc khi app nhận diện import bị gián đoạn; metadata 24 giờ. SystemTask/Audit dùng retention hiện có. Import dùng shared lease với backup/restore, giữ nguyên source khác và không tự publish layout.
+
+Đây là chuyển cấu hình chọn lọc, không thay backup/restore khi chuyển VPS. Không nhập secret chưa mã hóa, executable/full-mode layout hoặc config tùy ý. Nếu task failed/gián đoạn, kiểm tra số đã áp dụng và xuất hiện trạng trước preview mới; không tự rollback toàn gói. Startup không tự apply lại plan.

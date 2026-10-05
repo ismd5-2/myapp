@@ -27,6 +27,7 @@
 - [x] Module Registry / Dependency Health
 - [x] Repair Tools
 - [x] Core Caching Layer
+- [x] Data Import / Export Center
 - [x] Trash / Soft Delete / Restore Center
 - [x] API Management Center
 - [x] Webhook Platform
@@ -111,7 +112,9 @@ Mục tiêu:
 
 ### P4 — Data Import / Export Center
 
-**Trạng thái:** TODO
+**Trạng thái:** DONE — core 1.24.0
+**Source:** services/dataTransfer.js, models/DataTransferPlan.js, public/js/data-transfer.js.
+**Chi tiết:** [DATA_TRANSFER.md](DATA_TRANSFER.md). JSON safe configs/roles/features/site/layout; preview/validation, CAS, partial result, draft-only và SystemTask/Audit. Rollout đối chiếu CI/CD commit hiện tại.
 
 Mục tiêu:
 
