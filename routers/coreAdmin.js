@@ -137,6 +137,10 @@ router.post("/cache/rebuild", async (req, res) => {
   });
 });
 
+router.get("/database-health", async (req, res) => {
+  return res.apiSuccess(await services.databaseHealth.inspect({ force: req.query.force === "1" }));
+});
+
 router.get("/repair", async (req, res) => {
   return res.apiSuccess(
     await services.repairTools.inspect({

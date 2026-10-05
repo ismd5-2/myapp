@@ -93,6 +93,7 @@ window.renderCorePlatform = async (panel, vi) => {
     ["jobs", t("Job & Event", "Jobs & Events"), "jobs.read"],
     ["modules", t("Modules", "Modules"), "modules.read"],
     ["cache", t("Bộ nhớ đệm", "Cache"), "cache.read"],
+    ["database", t("Database & Index Health", "Database & Index Health"), "database.read"],
     ["repair", t("Sửa chữa", "Repair"), "repair.read"],
     ["storage", "Storage", "storage.read"],
     ["retention", t("Lưu giữ dữ liệu", "Data Retention"), "retention.read"],
@@ -121,6 +122,327 @@ window.renderCorePlatform = async (panel, vi) => {
   function cleanup() {
     activeCleanup?.();
     activeCleanup = null;
+  }
+
+  async function renderDatabase() {
+    const toolbar = node("div", "", "d-flex flex-wrap gap-3 mb-5");
+    const refresh = node("button", t("Làm mới", "Refresh"), "btn btn-sm btn-light-primary");
+    refresh.dataset.databaseRefresh = "1";
+    toolbar.append(refresh);
+    if (has("repair.write")) {
+      const repairButton = node("button", t("Sửa index an toàn", "Repair indexes"), "btn btn-sm btn-primary");
+      repairButton.dataset.databaseRepair = "1";
+      repairButton.addEventListener("click", async () => {
+        if (
+          !(await App.confirm(
+            t(
+              "Tạo index thiếu và sửa TTL? Index dư hoặc xung đột sẽ được giữ nguyên.",
+              "Create missing indexes and repair TTL? Extra or conflicting indexes will be preserved."
+            )
+          ))
+        )
+          return;
+        repairButton.disabled = true;
+        try {
+          await request("/api/admin/core/repair/missing_indexes/run", { method: "POST" });
+          App.toast(t("Đã chạy sửa index.", "Index repair completed."));
+          await reload(true);
+        } catch (error) {
+          App.toast(error.message, true);
+        } finally {
+          repairButton.disabled = false;
+        }
+      });
+      toolbar.append(repairButton);
+    }
+    const resultHost = node("div");
+    resultHost.dataset.databaseHealth = "1";
+    host.append(toolbar, resultHost);
+    let disposed = false;
+    let searchValue = "";
+    const expanded = new Set();
+    let loading = false;
+    let tableCleanup = [];
+    const valid = () => !disposed && !destroyed && current === "database";
+    const clearTables = () => {
+      tableCleanup.forEach(fn => fn());
+      tableCleanup = [];
+    };
+    const smallTable = (headers, items, cells) => {
+      const shell = tableShell(headers);
+      let shown = 0;
+      const append = () => {
+        items.slice(shown, shown + 10).forEach(item => {
+          const tr = node("tr");
+          cells(item).forEach(value => {
+            const td = node("td", "", "fs-7 text-break");
+            td.append(value instanceof Node ? value : String(value ?? "—"));
+            tr.append(td);
+          });
+          shell.body.append(tr);
+        });
+        shown = Math.min(shown + 10, items.length);
+      };
+      append();
+      const infinite = App.infiniteTable({ target: shell.body, hasMore: () => shown < items.length, loadMore: append });
+      const disposeTable = () => {
+        infinite.destroy();
+        tableCleanup = tableCleanup.filter(fn => fn !== disposeTable);
+      };
+      shell.wrap._disposeTable = disposeTable;
+      tableCleanup.push(disposeTable);
+      return shell.wrap;
+    };
+    const card = (title, content) => {
+      const box = node("div", "", "card border border-gray-200 mb-5");
+      const body = node("div", "", "card-body p-5");
+      body.append(node("h3", title, "fs-4 fw-bold mb-4"), content);
+      box.append(body);
+      return box;
+    };
+    function draw(state) {
+      if (!valid()) return;
+      clearTables();
+      resultHost.replaceChildren();
+      const stamp = node("div", "", "d-flex flex-wrap gap-3 align-items-center mb-4");
+      stamp.append(
+        badge(state.status, state.status === "healthy" ? "success" : "warning"),
+        node("span", t("Đo lúc: ", "Measured: ") + fmt(state.checkedAt), "text-muted fs-7")
+      );
+      resultHost.append(stamp);
+      const total = state.totals;
+      resultHost.append(
+        summary([
+          [
+            t("Kết nối MongoDB", "MongoDB connection"),
+            state.connection.connected
+              ? String(state.connection.pingMs ?? "—") + " ms"
+              : t("Mất kết nối", "Disconnected"),
+            state.connection.connected ? "success" : "danger"
+          ],
+          [t("Documents", "Documents"), total?.documents ?? "—"],
+          [t("Dung lượng lưu trữ", "Storage size"), total ? bytes(total.storageBytes) : "—", "info"],
+          [t("Dung lượng index", "Index size"), total ? bytes(total.indexBytes) : "—", "warning"]
+        ])
+      );
+      resultHost.append(
+        node(
+          "p",
+          t(
+            "Lấy mẫu mỗi 5 phút; lịch sử theo giờ trong 30 ngày. Số document từ thống kê MongoDB, không quét nội dung. Số liệu operation/kết nối áp dụng toàn MongoDB instance.",
+            "Samples every 5 minutes; hourly history for 30 days. Document counts come from MongoDB statistics, without scanning records. Operations and connections cover the MongoDB instance."
+          ),
+          "text-muted fs-7"
+        )
+      );
+      const ops = state.operations;
+      const operationBox = node("div");
+      if (ops.available) {
+        operationBox.append(
+          node(
+            "p",
+            t("Kết nối hiện tại / còn khả dụng: ", "Current / available connections: ") +
+              (ops.connections.current ?? "—") +
+              " / " +
+              (ops.connections.available ?? "—"),
+            "fw-semibold"
+          )
+        );
+        if (ops.perSecond) {
+          operationBox.append(
+            node(
+              "p",
+              t("Operation/giây (trung bình giữa hai mẫu): ", "Operations/second (average between samples): ") +
+                Object.entries(ops.perSecond)
+                  .map(([k, v]) => k + ": " + Number(v).toFixed(2))
+                  .join(" · "),
+              "fs-7"
+            )
+          );
+        } else
+          operationBox.append(
+            node(
+              "p",
+              t(
+                "Chờ mẫu thứ hai để tính operation/giây.",
+                "Waiting for a second sample to calculate operations/second."
+              ),
+              "text-muted"
+            )
+          );
+      } else
+        operationBox.append(
+          node(
+            "p",
+            t("Chưa có số liệu serverStatus: ", "serverStatus unavailable: ") +
+              ops.reason +
+              t(
+                ". Dashboard vẫn hoạt động với quyền đọc database hiện có.",
+                ". The dashboard still works with existing database read privileges."
+              ),
+            "text-muted"
+          )
+        );
+      operationBox.append(
+        node(
+          "p",
+          t(
+            "Chưa thu thập slow-query/profiler; dashboard không bật profiling tự động.",
+            "Slow-query/profiler data is not collected; the dashboard does not enable profiling automatically."
+          ),
+          "text-muted fs-7 mb-0"
+        )
+      );
+      resultHost.append(card(t("Sức khỏe operation & kết nối", "Operation & connection health"), operationBox));
+      const indexes = state.indexes;
+      const indexBox = node("div");
+      if (indexes) {
+        indexBox.append(
+          summary([
+            [t("Index thiếu / cần sửa", "Missing / repairable"), indexes.candidateCount],
+            [t("TTL lệch", "TTL drift"), indexes.ttlDriftCount, "warning"],
+            [t("Xung đột", "Conflicts"), indexes.conflictCount, "danger"],
+            [t("Index dư (giữ nguyên)", "Extra indexes (preserved)"), indexes.extraCount, "info"]
+          ])
+        );
+        indexBox.append(
+          smallTable(
+            [
+              t("Model / collection", "Model / collection"),
+              t("Thiếu", "Missing"),
+              "TTL",
+              t("Xung đột", "Conflict"),
+              t("Dư", "Extra"),
+              t("Trạng thái", "Status")
+            ],
+            indexes.models,
+            item => [
+              item.name + (item.collection ? " / " + item.collection : ""),
+              item.missing,
+              item.ttlDrift,
+              item.conflicts,
+              item.extra,
+              item.error ? t("Không kiểm tra được", "Check unavailable") : "—"
+            ]
+          )
+        );
+      } else indexBox.append(node("p", t("Chưa có kết quả kiểm tra index.", "Index inspection unavailable.")));
+      resultHost.append(card(t("Index health", "Index health"), indexBox));
+      const filter = input("search");
+      filter.className = "form-control form-control-sm mb-4";
+      filter.placeholder = t("Tìm collection", "Search collections");
+      filter.setAttribute("aria-label", filter.placeholder);
+      filter.value = searchValue;
+      const collectionsBox = node("div");
+      const collectionsTable = node("div");
+      const showCollections = () => {
+        searchValue = filter.value;
+        collectionsTable.firstElementChild?._disposeTable?.();
+        collectionsTable.replaceChildren(
+          smallTable(
+            ["Collection", "Documents", t("Dữ liệu", "Data"), "Storage", "Index", t("Chi tiết index", "Index details")],
+            state.collections.filter(item => item.name.toLowerCase().includes(filter.value.toLowerCase())),
+            item => {
+              const details = node("details");
+              details.open = expanded.has(item.name);
+              details.addEventListener("toggle", () => {
+                if (details.isConnected) {
+                  if (details.open) expanded.add(item.name);
+                  else expanded.delete(item.name);
+                }
+              });
+              const title = node("summary", item.available === false ? item.reason : t("Xem", "View"), "text-primary");
+              details.append(title);
+              (item.indexes || []).forEach(index =>
+                details.append(node("div", index.name + ": " + bytes(index.bytes), "font-monospace fs-8 my-2"))
+              );
+              return [
+                item.name,
+                item.documents ?? "—",
+                item.dataBytes === undefined ? "—" : bytes(item.dataBytes),
+                item.storageBytes === undefined ? "—" : bytes(item.storageBytes),
+                item.indexBytes === undefined ? "—" : bytes(item.indexBytes),
+                details
+              ];
+            }
+          )
+        );
+      };
+      filter.addEventListener("input", showCollections);
+      collectionsBox.append(filter, collectionsTable);
+      showCollections();
+      resultHost.append(card(t("Dung lượng collection & index", "Collection & index size"), collectionsBox));
+      const trend = node("div");
+      trend.append(
+        node(
+          "p",
+          state.growth
+            ? t("So với mẫu khoảng 24 giờ trước: ", "Compared with the sample around 24 hours ago: ") +
+                state.growth.documents +
+                " documents · " +
+                (state.growth.storageBytes < 0 ? "−" : "+") +
+                bytes(Math.abs(state.growth.storageBytes)) +
+                " storage · " +
+                (state.growth.indexBytes < 0 ? "−" : "+") +
+                bytes(Math.abs(state.growth.indexBytes)) +
+                " index (" +
+                fmt(state.growth.baselineAt) +
+                ")"
+            : t(
+                "Cần lịch sử tối thiểu 24 giờ để tính mức tăng trưởng.",
+                "At least 24 hours of history is needed to calculate growth."
+              ),
+          "text-muted fs-7"
+        )
+      );
+      const daily = new Map();
+      (state.history || []).forEach(item =>
+        daily.set(new Date(item.measuredAt).toLocaleDateString(vi ? "vi-VN" : "en-US"), item)
+      );
+      trend.append(
+        smallTable(
+          [t("Mẫu theo ngày", "Daily sample"), "Documents", "Storage", "Index"],
+          [...daily.values()].reverse(),
+          item => [
+            fmt(item.measuredAt),
+            item.totals.documents,
+            bytes(item.totals.storageBytes),
+            bytes(item.totals.indexBytes)
+          ]
+        )
+      );
+      resultHost.append(card(t("Xu hướng tăng trưởng (30 ngày)", "Growth trend (30 days)"), trend));
+      if (state.warnings.length)
+        resultHost.append(
+          card(
+            t("Số liệu chưa đầy đủ", "Incomplete metrics"),
+            node("div", state.warnings.map(item => item.metric + ": " + item.reason).join(" · "), "text-warning fs-7")
+          )
+        );
+    }
+    async function reload(force = false) {
+      if (loading || !valid()) return;
+      loading = true;
+      refresh.disabled = true;
+      try {
+        draw(await request("/api/admin/core/database-health" + (force ? "?force=1" : "")));
+      } finally {
+        loading = false;
+        refresh.disabled = false;
+      }
+    }
+    const onSnapshot = state => draw(state);
+    const onReconnect = () => reload().catch(error => App.toast(error.message, true));
+    App.socket?.on("core:database-health", onSnapshot);
+    App.socket?.on("connect", onReconnect);
+    activeCleanup = () => {
+      disposed = true;
+      clearTables();
+      App.socket?.off("core:database-health", onSnapshot);
+      App.socket?.off("connect", onReconnect);
+    };
+    refresh.addEventListener("click", () => reload(true).catch(error => App.toast(error.message, true)));
+    await reload();
   }
 
   async function renderPermissions() {
@@ -1778,6 +2100,7 @@ window.renderCorePlatform = async (panel, vi) => {
       else if (id === "jobs") await renderJobs();
       else if (id === "modules") await renderModules();
       else if (id === "cache") await renderCache();
+      else if (id === "database") await renderDatabase();
       else if (id === "repair") await renderRepair();
       else if (id === "storage") await renderStorage();
       else if (id === "retention") await renderRetention();

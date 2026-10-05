@@ -2,7 +2,7 @@
 
 Đây là hướng dẫn cài **hệ thống lõi QuangIT** từ repository [ismd5/myapp](https://github.com/ismd5/myapp). Addon được cài riêng sau khi hệ thống hoạt động.
 
-**Đối chiếu lần cuối:** 2026-10-05, core **1.20.0**. Cấu hình chuẩn: Node.js 22 trong Docker, MongoDB 8, Docker Compose v2 và Nginx/aaPanel phía trước ứng dụng.
+**Đối chiếu lần cuối:** 2026-10-05, core **1.21.0**. Cấu hình chuẩn: Node.js 22 trong Docker, MongoDB 8, Docker Compose v2 và Nginx/aaPanel phía trước ứng dụng.
 
 > Nếu chuyển hệ thống đang chạy, đọc [phần chuyển VPS](#8-chuyển-hệ-thống-đang-chạy-sang-vps-mới) trước. Giữ dữ liệu và khóa cũ; không tạo tài khoản admin hoặc khóa mã hóa mới trên VPS đích.
 
@@ -631,3 +631,9 @@ Không đưa cấu hình bí mật thực tế vào tài liệu. Các hướng d
 - Backend phục hồi fanout pending và delivery chưa được xếp job khi khởi động/mỗi 5 giây. UI chỉ dùng Socket.IO theo quyền. Module Registry báo thiếu worker nếu `webhook.deliver` chưa đăng ký.
 - Retention `webhookDeliveries` mặc định 30 ngày cho delivery đã kết thúc; cấu hình và chạy cleanup bằng Data Retention Manager.
 - Sau deploy kiểm tra readiness, tab Webhooks, Module Registry, CI và Full CI. Xem [WEBHOOKS.md](docs/WEBHOOKS.md) cho API, header chữ ký và các trạng thái.
+
+## Database & Index Health (1.21.0)
+
+Dashboard lấy mẫu metadata mỗi 5 phút, lưu một mẫu/giờ trong DatabaseHealthSample có TTL 30 ngày. Giữ collection này khi chuyển VPS để giữ lịch sử tăng trưởng; chưa đủ 24 giờ sẽ chưa hiện tăng trưởng. Không thêm biến môi trường hoặc port.
+
+Quyền ứng dụng: database.read cho xem, repair.write cho sửa index qua Repair Tools. MongoDB cần dbStats/listCollections/collStats/listIndexes; serverStatus là quyền giám sát instance tùy chọn. Thiếu quyền serverStatus được báo permission_denied, không tự cấp quyền root hoặc bật profiler. Không tự xóa index dư. Xem [DATABASE_HEALTH.md](docs/DATABASE_HEALTH.md).

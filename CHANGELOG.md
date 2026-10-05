@@ -1,3 +1,10 @@
+## 2026-10-05 — Database & Index Health (core 1.21.0)
+
+- Thêm dashboard collection/document/data/storage/index size, ping, kết nối và operation rate từ MongoDB instance. Permission database.read, realtime theo quyền, không AJAX polling.
+- Lấy mẫu mỗi 5 phút; lịch sử theo giờ 30 ngày có TTL và unique bucket, tăng trưởng 24 giờ, giới hạn quét metadata và báo thiếu số liệu/quyền.
+- Dùng lại Repair Tools/SystemTask/Audit cho sửa index; option conflict chặn sửa TTL khi unique/sparse/collation/partial filter không tương thích. Không drop index dư.
+- Kiểm thử MongoDB, phân quyền API/socket, lịch sử, thiếu quyền serverStatus và trình duyệt/mobile. Xem docs/DATABASE_HEALTH.md; phần 4 được ưu tiên theo yêu cầu, API Management Center và Trash/Restore chưa bắt đầu.
+
 ## 2026-10-05 — Giữ menu Webhook khi đồng bộ realtime (core 1.20.0)
 
 - Không dựng lại bảng endpoint/delivery khi dữ liệu không đổi, giữ menu đang mở và chi tiết đã mở khi Socket.IO đồng bộ lại.

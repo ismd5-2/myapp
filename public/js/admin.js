@@ -4094,6 +4094,7 @@
       defense: "security.read"
     };
     const corePlatformGrants = [
+      "database.read",
       "webhooks.read",
       "permissions.read",
       "jobs.read",

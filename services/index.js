@@ -94,5 +94,6 @@ module.exports = {
   retention,
   moduleRegistry,
   repairTools,
+  databaseHealth: require("./databaseHealth"),
   addons
 };

@@ -143,7 +143,10 @@ function indexOptionConflict(current, desired) {
 
 async function indexPlan(Model) {
   const schemaIndexes = Model.schema.indexes();
-  const dbIndexes = await Model.collection.indexes();
+  const dbIndexes = await Model.collection.indexes({ maxTimeMS: 2500 }).catch(error => {
+    if (Number(error.code) === 26) return [];
+    throw error;
+  });
   const byKey = new Map(dbIndexes.map(item => [indexKeySignature(item.key), item]));
   const schemaKeys = new Set();
   const missing = [];
@@ -159,6 +162,12 @@ async function indexPlan(Model) {
       continue;
     }
 
+    const option = indexOptionConflict(current, options);
+    if (option) {
+      conflicts.push({ name: current.name, keys, option });
+      continue;
+    }
+
     if (
       options.expireAfterSeconds !== undefined &&
       Number(current.expireAfterSeconds) !== Number(options.expireAfterSeconds)
@@ -171,9 +180,6 @@ async function indexPlan(Model) {
       });
       continue;
     }
-
-    const option = indexOptionConflict(current, options);
-    if (option) conflicts.push({ name: current.name, keys, option });
   }
 
   const extra = dbIndexes
@@ -183,7 +189,7 @@ async function indexPlan(Model) {
   return { missing, ttlDrift, conflicts, extra };
 }
 
-async function inspectIndexes() {
+async function inspectIndexes({ deadline = Infinity } = {}) {
   await loadAllModels();
   const models = [];
   let candidateCount = 0;
@@ -192,6 +198,10 @@ async function inspectIndexes() {
   let ttlDriftCount = 0;
 
   for (const name of mongoose.modelNames().sort()) {
+    if (Date.now() >= deadline) {
+      models.push({ name, error: "scan_time_budget" });
+      break;
+    }
     const Model = mongoose.model(name);
     try {
       const plan = await indexPlan(Model);
@@ -203,6 +213,7 @@ async function inspectIndexes() {
       if (candidates || plan.extra.length || plan.conflicts.length) {
         models.push({
           name,
+          collection: Model.collection.name,
           missing: plan.missing.length,
           ttlDrift: plan.ttlDrift.length,
           conflicts: plan.conflicts.length,
@@ -505,6 +516,8 @@ module.exports = {
   TOOLS,
   GRACE_MS,
   tool,
+  inspectIndexes,
+  indexPlan,
   inspect,
   preview,
   run,
