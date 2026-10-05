@@ -189,8 +189,8 @@ async function indexPlan(Model) {
   return { missing, ttlDrift, conflicts, extra };
 }
 
-async function inspectIndexes({ deadline = Infinity } = {}) {
-  await loadAllModels();
+async function inspectIndexes({ deadline = Infinity, loadModels = true } = {}) {
+  if (loadModels) await loadAllModels();
   const models = [];
   let candidateCount = 0;
   let extraCount = 0;
@@ -506,6 +506,7 @@ async function run(id, { progress = async () => {} } = {}) {
   else if (definition.id === "orphan_media_cleanup") result = await cleanupOrphans(progress);
   else throw new AppError(404, "errors.not_found");
   cache.clear(CACHE_NAMESPACE);
+  if (definition.id === "missing_indexes") cache.clear("databaseHealth");
   require("./eventBus")
     .emit("repair.completed", { tool: definition.id, result }, { source: "repair" })
     .catch(() => {});

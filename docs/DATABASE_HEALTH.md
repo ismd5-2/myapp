@@ -5,7 +5,7 @@ Core 1.21.0. Mở Admin → Nền tảng lõi → Database & Index Health.
 ## Chỉ số
 - Kết nối ứng dụng với MongoDB và độ trễ ping.
 - Document count, data size, allocated storage size và index size của database/collection; kích thước từng index.
-- Index thiếu, TTL drift, option conflict, index dư: dùng lại Repair Tools.
+- Index thiếu, TTL drift, option conflict, index dư: dùng lại Repair Tools cho model đã đăng ký trong runtime core/addon đang hoạt động. Dashboard không require thêm model chưa nạp, tránh side effect auto-create/auto-index của Mongoose.
 - serverStatus: số kết nối và operation counters/rate trung bình giữa hai mẫu. Đây là số liệu toàn MongoDB instance, không phải riêng database QuangIT.
 - Không thu thập nội dung document, query text hoặc profiler. Không bật MongoDB profiling và không tự kill operation.
 - Collection count là thống kê metadata MongoDB; không phải full count scan. Storage/data/index size là các đại lượng khác nhau, không thay thế cho dung lượng trống ổ đĩa VPS.
@@ -21,6 +21,7 @@ Core 1.21.0. Mở Admin → Nền tảng lõi → Database & Index Health.
 
 ## Quyền và sửa chữa
 - database.read cho xem metrics. Tài khoản chỉ có quyền này có thể mở Nền tảng lõi nhưng không chạy repair.
+- Sau sửa index, xóa cache databaseHealth để lần đọc kế tiếp có số liệu mới.
 - repair.write cho sửa index, dùng POST /api/admin/core/repair/missing_indexes/run, App.confirm, SystemTask và Audit hiện có.
 - Không syncIndexes, không drop index dư, không sửa xung đột unique/sparse/partialFilter/collation.
 - TTL drift đi kèm option conflict được báo conflict và bỏ qua sửa TTL.

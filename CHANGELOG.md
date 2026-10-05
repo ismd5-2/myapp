@@ -1,3 +1,8 @@
+## 2026-10-05 — Giới hạn kiểm tra Database Health (core 1.21.0)
+
+- Dashboard chỉ kiểm tra index của model đang đăng ký trong runtime, không require thêm model khiến Mongoose tự tạo collection/index trong thao tác đọc. Repair Tools vẫn giữ registry đầy đủ cho thao tác sửa chủ động.
+- Xóa cache số liệu database sau sửa index để dashboard cập nhật ngay cả trong khoảng cooldown 10 giây.
+
 ## 2026-10-05 — Database & Index Health (core 1.21.0)
 
 - Thêm dashboard collection/document/data/storage/index size, ping, kết nối và operation rate từ MongoDB instance. Permission database.read, realtime theo quyền, không AJAX polling.

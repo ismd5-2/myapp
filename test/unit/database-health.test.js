@@ -69,3 +69,16 @@ test("database metrics require their own read grant, repair remains separately a
   assert.equal(permissions.can(user, "repair.write"), false);
   assert.equal(permissions.can({ role: "user" }, "database.read"), false);
 });
+
+test("read-only index inspection leaves the runtime model registry unchanged", async () => {
+  const mongoose = require("mongoose");
+  const names = mongoose.modelNames().sort();
+  const originals = names.map(name => [mongoose.model(name).collection, mongoose.model(name).collection.indexes]);
+  try {
+    for (const [collection] of originals) collection.indexes = async () => [];
+    await repair.inspectIndexes({ loadModels: false });
+    assert.deepEqual(mongoose.modelNames().sort(), names);
+  } finally {
+    for (const [collection, indexes] of originals) collection.indexes = indexes;
+  }
+});
