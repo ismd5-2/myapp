@@ -18,6 +18,7 @@ test(
     const server = createApp().listen(0, "127.0.0.1");
     const priorUrl = process.env.APP_URL;
     let browser;
+    let interaction = "setup";
     try {
       await new Promise(resolve => server.once("listening", resolve));
       const base = "http://localhost:" + server.address().port;
@@ -62,6 +63,7 @@ test(
         await page.waitForNetworkIdle({ idleTime: 300 });
       };
       const clickStable = async selector => {
+        interaction = selector;
         await page.waitForSelector(selector);
         await page.$eval(selector, el => el.scrollIntoView({ block: "center" }));
         await page
@@ -96,7 +98,8 @@ test(
         // Wait for both to settle before opening its newly rendered dropdown.
         await page.waitForNetworkIdle({ idleTime: 300 });
         await clickStable(row + " .dropdown-toggle");
-        await page.locator(row + " .dropdown-menu.show button:nth-child(" + index + ")").click();
+        interaction = row + " .dropdown-menu.show button:nth-child(" + index + ")";
+        await page.locator(interaction).click();
       };
       let protectCalls = 0,
         updateCalls = 0;
@@ -208,6 +211,42 @@ test(
       assert.equal(denied, 403);
       assert.deepEqual(errors, []);
     } catch (error) {
+      console.log("Credential browser interaction:", interaction);
+      if (browser) {
+        const pages = await browser.pages();
+        const diagnostic = await pages[pages.length - 1]
+          .evaluate(selector => {
+            const detail = el => {
+              if (!el) return null;
+              const r = el.getBoundingClientRect();
+              const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+              return {
+                x: r.x,
+                y: r.y,
+                width: r.width,
+                height: r.height,
+                hitTag: hit?.tagName,
+                hitClass: hit?.className,
+                hitId: hit?.id,
+                targetClass: el.className,
+                expanded: el.getAttribute("aria-expanded")
+              };
+            };
+            const row = document.querySelector('[data-credential-id="smtp_password"]');
+            const wrap = document.querySelector("[data-credentials-table]")?.parentElement;
+            return {
+              target: detail(document.querySelector(selector)),
+              toggle: detail(row?.querySelector(".dropdown-toggle")),
+              menu: detail(row?.querySelector(".dropdown-menu")),
+              viewport: [innerWidth, innerHeight],
+              scroll: [scrollX, scrollY],
+              tableScroll: wrap ? [wrap.scrollLeft, wrap.clientWidth, wrap.scrollWidth] : null,
+              popup: Boolean(document.querySelector(".swal2-container"))
+            };
+          }, interaction)
+          .catch(() => ({ unavailable: true }));
+        console.log("Credential browser geometry:", JSON.stringify(diagnostic));
+      }
       if (browser && process.env.CREDENTIALS_SCREENSHOT) {
         const pages = await browser.pages();
         await pages[pages.length - 1]
