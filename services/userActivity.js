@@ -81,7 +81,7 @@ async function list(userId, { limit = 25, before = null } = {}) {
   return {
     items,
     nextCursor: hasMore && items.length ? items.at(-1).id : null,
-    retentionDays: 90
+    retentionDays: require("./retention").days("userActivity")
   };
 }
 

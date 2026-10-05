@@ -17,7 +17,8 @@ const cronJobSchema = new mongoose.Schema(
         "audit_cleanup",
         "analytics_cleanup",
         "email_cleanup",
-        "system_log_cleanup"
+        "system_log_cleanup",
+        "retention_cleanup"
       ],
       required: true
     },

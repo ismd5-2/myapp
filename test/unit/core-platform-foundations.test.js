@@ -101,15 +101,24 @@ test("core administration API is centralized and audited", () => {
   const index = read("routers/index.js");
   const router = read("routers/coreAdmin.js");
   assert.match(index, /app\.use\("\/api\/admin\/core", require\("\.\/coreAdmin"\)\)/);
-  for (const route of ["/permissions", "/jobs", "/events", "/migrations", "/features", "/incidents"])
+  for (const route of [
+    "/permissions",
+    "/jobs",
+    "/events",
+    "/storage",
+    "/retention",
+    "/migrations",
+    "/features",
+    "/incidents"
+  ])
     assert.ok(router.includes(route), route);
   assert.match(router, /services\.audit\.record/);
 });
 
-test("Metronic core platform UI exposes five managed tabs with infinite tables", () => {
+test("Metronic core platform UI exposes managed core tabs with infinite tables", () => {
   const ui = read("public/js/core-platform.js");
   new vm.Script(ui);
-  for (const id of ["permissions", "jobs", "migrations", "features", "incidents"])
+  for (const id of ["permissions", "jobs", "storage", "retention", "migrations", "features", "incidents"])
     assert.ok(ui.includes(`["${id}"`), id);
   assert.match(ui, /App\.actionMenu/);
   assert.match(ui, /App\.infiniteTable/);

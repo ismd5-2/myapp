@@ -26,7 +26,7 @@ const userActivitySchema = new mongoose.Schema(
 );
 
 userActivitySchema.index({ user: 1, _id: -1 });
-userActivitySchema.index({ createdAt: 1 }, { expireAfterSeconds: 90 * 24 * 60 * 60 });
+userActivitySchema.index({ createdAt: 1 });
 
 module.exports = mongoose.model("UserActivity", userActivitySchema);
 module.exports.TYPES = TYPES;

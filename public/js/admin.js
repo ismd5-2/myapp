@@ -1824,6 +1824,9 @@
         "system_log_cleanup"
       ];
       const task = select(["http", "backup", "backup_verify", "tmproxy", ...cleanupTasks], "http");
+      const retentionTaskOption = node("option");
+      retentionTaskOption.value = "retention_cleanup";
+      task.append(retentionTaskOption);
       for (const opt of task.options)
         opt.textContent = {
           http: label("Gọi HTTP/HTTPS", "HTTP/HTTPS request"),
@@ -1834,7 +1837,8 @@
           audit_cleanup: label("Xóa nhật ký quản trị cũ", "Delete old audit logs"),
           analytics_cleanup: label("Xóa nhật ký thống kê cũ", "Delete old analytics logs"),
           email_cleanup: label("Xóa lịch sử email cũ", "Delete old email history"),
-          system_log_cleanup: label("Xóa log hệ thống cũ", "Delete old system logs")
+          system_log_cleanup: label("Xóa log hệ thống cũ", "Delete old system logs"),
+          retention_cleanup: label("Dọn dữ liệu retention lõi", "Core retention cleanup")
         }[opt.value];
       control(column(), label("Loại tác vụ", "Job type"), task);
       const httpSection = node("div", "", "card bg-light-primary border-0 my-7");
@@ -2323,7 +2327,9 @@
                           " · " +
                           (job.cleanup?.retentionDays || 90) +
                           "d"
-                        : label("Sao lưu dữ liệu", "Backup");
+                        : job.task === "retention_cleanup"
+                          ? label("Dọn retention lõi", "Core retention cleanup")
+                          : label("Sao lưu dữ liệu", "Backup");
         info.append(
           node("div", job.name, "fw-bold text-gray-900"),
           node("span", taskLabel, "badge badge-light-primary mt-1")

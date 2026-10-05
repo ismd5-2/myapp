@@ -78,8 +78,8 @@ window.renderCorePlatform = async (panel, vi) => {
     node(
       "div",
       t(
-        "Phân quyền, hàng đợi nền, storage, migration, feature flags và trung tâm sự cố.",
-        "Permissions, background queue, storage, migrations, feature flags and incident center."
+        "Phân quyền, hàng đợi nền, storage, lưu giữ dữ liệu, migration, feature flags và trung tâm sự cố.",
+        "Permissions, background queue, storage, data retention, migrations, feature flags and incident center."
       ),
       "text-muted fs-7"
     )
@@ -91,6 +91,7 @@ window.renderCorePlatform = async (panel, vi) => {
     ["permissions", t("Phân quyền", "Permissions"), "permissions.read"],
     ["jobs", t("Job & Event", "Jobs & Events"), "jobs.read"],
     ["storage", "Storage", "storage.read"],
+    ["retention", t("Lưu giữ dữ liệu", "Data Retention"), "retention.read"],
     ["migrations", "Migrations", "migrations.read"],
     ["features", "Feature Flags", "features.read"],
     ["incidents", t("Sự cố", "Incidents"), "incidents.read"]
@@ -657,6 +658,167 @@ window.renderCorePlatform = async (panel, vi) => {
     }
   }
 
+  async function renderRetention() {
+    const items = await request("/api/admin/core/retention");
+    if (destroyed || current !== "retention") return;
+
+    const totalCandidates = items.reduce((sum, item) => sum + Number(item.candidateCount || 0), 0);
+    const totalBytes = items.reduce((sum, item) => sum + Number(item.estimatedBytes || 0), 0);
+    const shortest = items.reduce((min, item) => Math.min(min, Number(item.days) || 3650), 3650);
+    const longest = items.reduce((max, item) => Math.max(max, Number(item.days) || 0), 0);
+
+    host.append(
+      summary([
+        [t("Nhóm dữ liệu", "Data groups"), items.length, "primary"],
+        [t("Bản ghi/file chờ dọn", "Cleanup candidates"), totalCandidates, totalCandidates ? "warning" : "success"],
+        [t("Ước tính có thể giải phóng", "Estimated reclaimable"), bytes(totalBytes), totalBytes ? "info" : "success"],
+        [t("Khoảng lưu giữ", "Retention range"), shortest + "–" + longest + "d", "primary"]
+      ])
+    );
+
+    host.append(
+      node(
+        "div",
+        t(
+          "Retention Manager là nguồn cấu hình số ngày lưu giữ duy nhất. Các Cron cleanup cũ vẫn giữ lịch chạy nhưng lấy số ngày từ đây. Dung lượng có thể giải phóng là ước tính theo dữ liệu hiện tại.",
+          "Retention Manager is the single source of truth for retention days. Existing cleanup Cron jobs keep their schedules but read retention days from here. Reclaimable storage is an estimate based on current data."
+        ),
+        "alert alert-light-primary mb-6"
+      )
+    );
+
+    const shell = tableShell([
+      t("Dữ liệu", "Data"),
+      t("Lưu giữ", "Retention"),
+      t("Ngưỡng xóa", "Cutoff"),
+      t("Chờ dọn", "Candidates"),
+      t("Ước tính", "Estimate"),
+      t("Scheduler", "Scheduler"),
+      t("Thao tác", "Actions")
+    ]);
+
+    const labels = {
+      backups: t("Bản sao lưu", "Backups"),
+      audit: t("Nhật ký quản trị", "Audit logs"),
+      analytics: t("Thống kê truy cập", "Analytics"),
+      emails: t("Lịch sử email", "Email history"),
+      systemLogs: t("Log hệ thống", "System logs"),
+      coreEvents: t("Core Events", "Core Events"),
+      systemTasks: t("System Tasks", "System Tasks"),
+      securityDefense: t("Sự kiện phòng thủ", "Security defense events"),
+      userActivity: t("Hoạt động bảo mật user", "User security activity")
+    };
+
+    for (const item of items) {
+      const tr = node("tr");
+      const identity = node("td");
+      identity.append(
+        node("div", labels[item.key] || item.label || item.key, "fw-bold"),
+        node("code", item.key, "fs-8 text-muted")
+      );
+      tr.append(identity);
+
+      const retentionCell = node("td");
+      const daysInput = input("number");
+      daysInput.value = String(item.days);
+      daysInput.min = "1";
+      daysInput.max = "3650";
+      daysInput.className = "form-control form-control-sm";
+      daysInput.style.width = "105px";
+      daysInput.disabled = !has("retention.write");
+      const daysWrap = node("div", "", "d-flex align-items-center gap-2");
+      daysWrap.append(daysInput, node("span", t("ngày", "days"), "text-muted fs-7"));
+      retentionCell.append(daysWrap);
+      tr.append(
+        retentionCell,
+        node("td", fmt(item.cutoff), "text-nowrap"),
+        node("td", String(item.candidateCount || 0)),
+        node("td", bytes(item.estimatedBytes || 0))
+      );
+
+      const scheduler = node("td");
+      if (item.scheduler) {
+        const time = item.scheduler.schedule?.time || "—";
+        const timezone = item.scheduler.schedule?.timezone || "UTC";
+        scheduler.append(
+          badge(
+            (item.scheduler.enabled ? t("Bật", "Enabled") : t("Tắt", "Disabled")) + " · " + time,
+            item.scheduler.enabled ? "success" : "secondary"
+          ),
+          node("div", timezone, "text-muted fs-8 mt-1")
+        );
+      } else {
+        scheduler.append(badge(t("Chưa có job", "No job"), "warning"));
+      }
+      tr.append(scheduler);
+
+      const actions = node("td");
+      if (has("retention.write")) {
+        actions.append(
+          App.actionMenu(
+            [
+              {
+                label: t("Lưu số ngày", "Save retention"),
+                action: async () => {
+                  const value = Number(daysInput.value);
+                  if (!Number.isInteger(value) || value < 1 || value > 3650) {
+                    App.toast(t("Số ngày phải từ 1 đến 3650.", "Retention must be between 1 and 3650 days."), true);
+                    return;
+                  }
+                  try {
+                    await request("/api/admin/core/retention/" + encodeURIComponent(item.key), {
+                      method: "PUT",
+                      body: { days: value }
+                    });
+                    App.toast(t("Đã cập nhật thời gian lưu giữ.", "Retention updated."));
+                    await show("retention");
+                  } catch (error) {
+                    App.toast(error.message, true);
+                  }
+                }
+              },
+              { divider: true },
+              {
+                label: t("Dọn ngay dữ liệu cũ", "Clean old data now"),
+                danger: true,
+                action: async () => {
+                  const ok = await App.confirm(
+                    t(
+                      "Xóa vĩnh viễn dữ liệu của nhóm này cũ hơn thời hạn lưu giữ hiện tại?",
+                      "Permanently delete data in this group older than the current retention period?"
+                    )
+                  );
+                  if (!ok) return;
+                  try {
+                    const result = await request("/api/admin/core/retention/" + encodeURIComponent(item.key) + "/run", {
+                      method: "POST",
+                      body: {}
+                    });
+                    const deleted =
+                      typeof result?.deleted === "number"
+                        ? result.deleted
+                        : result?.deleted && typeof result.deleted === "object"
+                          ? Object.values(result.deleted).reduce((sum, value) => sum + Number(value || 0), 0)
+                          : 0;
+                    App.toast(t("Đã dọn dữ liệu cũ: ", "Old data cleaned: ") + deleted);
+                    await show("retention");
+                  } catch (error) {
+                    App.toast(error.message, true);
+                  }
+                }
+              }
+            ],
+            { label: t("Thao tác", "Actions") }
+          )
+        );
+      } else actions.append("—");
+      tr.append(actions);
+      shell.body.append(tr);
+    }
+
+    host.append(shell.wrap);
+  }
+
   async function renderMigrations() {
     const items = await request("/api/admin/core/migrations");
     if (destroyed || current !== "migrations") return;
@@ -1114,6 +1276,7 @@ window.renderCorePlatform = async (panel, vi) => {
       if (id === "permissions") await renderPermissions();
       else if (id === "jobs") await renderJobs();
       else if (id === "storage") await renderStorage();
+      else if (id === "retention") await renderRetention();
       else if (id === "migrations") await renderMigrations();
       else if (id === "features") await renderFeatures();
       else if (id === "incidents") await renderIncidents();

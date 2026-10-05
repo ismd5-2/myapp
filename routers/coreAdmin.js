@@ -114,6 +114,47 @@ router.get("/events", async (req, res) => {
   );
 });
 
+router.get("/retention", async (req, res) => {
+  return res.apiSuccess(await services.retention.list());
+});
+
+router.put("/retention/:key", async (req, res) => {
+  const item = await services.retention.save(req.params.key, req.body?.days);
+  await services.audit.record(req, {
+    action: "retention.update",
+    resource: "retention",
+    target: item.key,
+    metadata: { days: item.days }
+  });
+  return res.apiSuccess(item);
+});
+
+router.post("/retention/:key/run", async (req, res) => {
+  const key = String(req.params.key || "");
+  const item = services.retention.DEFINITIONS[key];
+  if (!item) throw new AppError(404, "errors.not_found");
+  const result = await services.systemTasks.run(
+    {
+      kind: "retention",
+      title: "Retention cleanup: " + key,
+      actor: req.user._id,
+      metadata: { key }
+    },
+    async task => {
+      await task.update(20, "scanning");
+      const output = await services.retention.run(key);
+      await task.update(90, "cleaned");
+      return output;
+    }
+  );
+  await services.audit.record(req, {
+    action: "retention.run",
+    resource: "retention",
+    target: key
+  });
+  return res.apiSuccess(result);
+});
+
 router.get("/storage", async (req, res) => {
   return res.apiSuccess(await services.storage.stats());
 });

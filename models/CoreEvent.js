@@ -9,6 +9,6 @@ const coreEventSchema = new mongoose.Schema(
   { timestamps: true, versionKey: false }
 );
 
-coreEventSchema.index({ createdAt: 1 }, { expireAfterSeconds: 30 * 86400 });
+coreEventSchema.index({ createdAt: 1 });
 
 module.exports = mongoose.model("CoreEvent", coreEventSchema);

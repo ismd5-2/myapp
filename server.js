@@ -18,6 +18,7 @@ async function bootstrap() {
 
   await services.migrations.init({ autoApply: true });
   await services.config.load();
+  await services.retention.init();
   await services.permissionEngine.init();
   await services.featureFlags.init();
   await services.securityDefense.init();

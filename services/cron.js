@@ -7,10 +7,10 @@ const CronRun = require("../models/CronRun");
 const backup = require("./backup");
 const http = require("./cronHttp");
 const tmproxy = require("./tmproxy");
-const cleanup = require("./cleanup");
 const schedule = require("./cronSchedule");
 const logger = require("./logger");
 const systemTasks = require("./systemTasks");
+const retention = require("./retention");
 let timer = null;
 let ticking = false;
 let stopping = false;
@@ -139,24 +139,18 @@ async function runJob(job, scheduled, request) {
       } else if (locked.task === "tmproxy") {
         await tmproxy.getNewProxy("random");
         locked.lastHttpStatus = null;
-      } else if (locked.task === "backup_cleanup") {
-        const result = await cleanup.backups(locked.cleanup?.retentionDays || 30);
+      } else if (
+        ["backup_cleanup", "audit_cleanup", "analytics_cleanup", "email_cleanup", "system_log_cleanup"].includes(
+          locked.task
+        )
+      ) {
+        const result = await retention.runByTask(locked.task);
+        locked.cleanup = locked.cleanup || {};
+        locked.cleanup.retentionDays = result.days;
         locked.lastHttpStatus = null;
         response = JSON.stringify(result);
-      } else if (locked.task === "audit_cleanup") {
-        const result = await cleanup.audit(locked.cleanup?.retentionDays || 90);
-        locked.lastHttpStatus = null;
-        response = JSON.stringify(result);
-      } else if (locked.task === "analytics_cleanup") {
-        const result = await cleanup.analytics(locked.cleanup?.retentionDays || 90);
-        locked.lastHttpStatus = null;
-        response = JSON.stringify(result);
-      } else if (locked.task === "email_cleanup") {
-        const result = await cleanup.emails(locked.cleanup?.retentionDays || 90);
-        locked.lastHttpStatus = null;
-        response = JSON.stringify(result);
-      } else if (locked.task === "system_log_cleanup") {
-        const result = await cleanup.systemLogs(locked.cleanup?.retentionDays || 90);
+      } else if (locked.task === "retention_cleanup") {
+        const result = await retention.runCore();
         locked.lastHttpStatus = null;
         response = JSON.stringify(result);
       } else throw new Error("Unsupported cron task");
@@ -176,7 +170,9 @@ async function runJob(job, scheduled, request) {
                     ? "Old email history cleaned"
                     : locked.task === "system_log_cleanup"
                       ? "Old system logs cleaned"
-                      : "Completed";
+                      : locked.task === "retention_cleanup"
+                        ? "Core retention data cleaned"
+                        : "Completed";
     } catch (error) {
       locked.lastStatus = "failed";
       locked.lastHttpStatus = error.statusCode || null;
@@ -299,7 +295,7 @@ async function init() {
         name: "Cleanup old backups",
         task: "backup_cleanup",
         enabled: false,
-        cleanup: { retentionDays: 30 },
+        cleanup: { retentionDays: retention.days("backups") },
         schedule: { type: "daily", time: "03:30", timezone: "Asia/Ho_Chi_Minh", intervalMinutes: 1440 }
       }
     },
@@ -312,7 +308,7 @@ async function init() {
         name: "Cleanup audit logs",
         task: "audit_cleanup",
         enabled: false,
-        cleanup: { retentionDays: 90 },
+        cleanup: { retentionDays: retention.days("audit") },
         schedule: { type: "daily", time: "03:40", timezone: "Asia/Ho_Chi_Minh", intervalMinutes: 1440 }
       }
     },
@@ -325,15 +321,15 @@ async function init() {
         name: "Cleanup analytics logs",
         task: "analytics_cleanup",
         enabled: false,
-        cleanup: { retentionDays: 90 },
+        cleanup: { retentionDays: retention.days("analytics") },
         schedule: { type: "daily", time: "03:50", timezone: "Asia/Ho_Chi_Minh", intervalMinutes: 1440 }
       }
     },
     { upsert: true, new: true }
   );
-  for (const [task, name, time] of [
-    ["email_cleanup", "Cleanup email history", "04:00"],
-    ["system_log_cleanup", "Cleanup system logs", "04:10"]
+  for (const [task, name, time, retentionKey] of [
+    ["email_cleanup", "Cleanup email history", "04:00", "emails"],
+    ["system_log_cleanup", "Cleanup system logs", "04:10", "systemLogs"]
   ]) {
     await CronJob.findOneAndUpdate(
       { task },
@@ -342,13 +338,25 @@ async function init() {
           name,
           task,
           enabled: true,
-          cleanup: { retentionDays: 90 },
+          cleanup: { retentionDays: retention.days(retentionKey) },
           schedule: { type: "daily", time, timezone: "Asia/Ho_Chi_Minh", intervalMinutes: 1440 }
         }
       },
       { upsert: true, new: true }
     );
   }
+  await CronJob.findOneAndUpdate(
+    { task: "retention_cleanup" },
+    {
+      $setOnInsert: {
+        name: "Cleanup core retention data",
+        task: "retention_cleanup",
+        enabled: true,
+        schedule: { type: "daily", time: "04:20", timezone: "Asia/Ho_Chi_Minh", intervalMinutes: 1440 }
+      }
+    },
+    { upsert: true, new: true }
+  );
   if (!timer) {
     timer = setInterval(() => tick().catch(error => logger.error("cron.tick_failed", { error })), 1000);
     timer.unref?.();

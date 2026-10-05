@@ -536,7 +536,8 @@ const CRON_TASKS = [
   "audit_cleanup",
   "analytics_cleanup",
   "email_cleanup",
-  "system_log_cleanup"
+  "system_log_cleanup",
+  "retention_cleanup"
 ];
 const CLEANUP_TASKS = ["backup_cleanup", "audit_cleanup", "analytics_cleanup", "email_cleanup", "system_log_cleanup"];
 
@@ -566,12 +567,21 @@ router.post("/cron", async (req, res) => {
   const schedule = cronSchedule.normalizeSchedule(req.body.schedule || { type: "daily", time: "03:00" });
   const request = task === "http" ? cronHttp.normalizeRequest(req.body.request) : undefined;
   const cleanup = CLEANUP_TASKS.includes(task)
-    ? { retentionDays: validation.integer(req.body.cleanup?.retentionDays, { min: 1, max: 3650, fallback: 30 }) }
+    ? {
+        retentionDays: validation.integer(req.body.cleanup?.retentionDays, {
+          min: 1,
+          max: 3650,
+          fallback: services.retention.days(services.retention.LEGACY_TASK_MAP[task])
+        })
+      }
     : undefined;
+  if (task === "retention_cleanup" && (await CronJob.exists({ task })))
+    throw new AppError(409, "errors.duplicate_data");
   const job = new CronJob({ name, task, enabled: req.body.enabled !== false, schedule, request, cleanup });
   job.nextRunAt = job.enabled ? cronSchedule.nextRun(job) : null;
   if (job.enabled && !job.nextRunAt) throw new AppError(400, "errors.validation");
   await job.save();
+  if (cleanup) await services.retention.setDaysByTask(task, cleanup.retentionDays);
   await services.audit.record(req, {
     action: "cron.create",
     resource: "cron",
@@ -592,6 +602,11 @@ router.patch("/cron/:id", async (req, res) => {
   }
   if (req.body.task !== undefined) {
     if (!CRON_TASKS.includes(req.body.task)) throw new AppError(400, "errors.validation");
+    if (
+      req.body.task === "retention_cleanup" &&
+      (await CronJob.exists({ task: "retention_cleanup", _id: { $ne: job._id } }))
+    )
+      throw new AppError(409, "errors.duplicate_data");
     job.task = req.body.task;
   }
   if (req.body.enabled !== undefined) job.enabled = req.body.enabled === true;
@@ -604,7 +619,7 @@ router.patch("/cron/:id", async (req, res) => {
     job.request = undefined;
   }
   if (CLEANUP_TASKS.includes(job.task)) {
-    const currentDays = job.cleanup?.retentionDays || 30;
+    const currentDays = services.retention.days(services.retention.LEGACY_TASK_MAP[job.task]);
     job.cleanup = {
       retentionDays: validation.integer(req.body.cleanup?.retentionDays, { min: 1, max: 3650, fallback: currentDays })
     };
@@ -614,6 +629,7 @@ router.patch("/cron/:id", async (req, res) => {
   job.nextRunAt = job.enabled ? cronSchedule.nextRun(job) : null;
   if (job.enabled && !job.nextRunAt) throw new AppError(400, "errors.validation");
   await job.save();
+  if (job.cleanup?.retentionDays) await services.retention.setDaysByTask(job.task, job.cleanup.retentionDays);
   await services.audit.record(req, {
     action: "cron.update",
     resource: "cron",

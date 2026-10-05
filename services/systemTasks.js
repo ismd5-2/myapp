@@ -89,20 +89,17 @@ async function publish() {
 
 async function init() {
   const now = new Date();
-  await Promise.all([
-    SystemTask.updateMany(
-      { status: "running" },
-      {
-        $set: {
-          status: "failed",
-          progress: 100,
-          message: "interrupted_by_restart",
-          finishedAt: now
-        }
+  await SystemTask.updateMany(
+    { status: "running" },
+    {
+      $set: {
+        status: "failed",
+        progress: 100,
+        message: "interrupted_by_restart",
+        finishedAt: now
       }
-    ),
-    SystemTask.deleteMany({ createdAt: { $lt: new Date(Date.now() - 30 * 86400000) } })
-  ]);
+    }
+  );
 }
 
 async function start({ kind, title, actor = null, metadata = {} }) {

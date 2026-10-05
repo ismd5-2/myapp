@@ -41,6 +41,7 @@ const incidents = require("./incidents");
 const securityDefense = require("./securityDefense");
 const cloudflareDefense = require("./cloudflareDefense");
 const storage = require("./storage");
+const retention = require("./retention");
 const addons = require("./addons/native");
 
 module.exports = {
@@ -85,5 +86,6 @@ module.exports = {
   securityDefense,
   cloudflareDefense,
   storage,
+  retention,
   addons
 };

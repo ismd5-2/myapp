@@ -27,8 +27,9 @@ test("personal activity metadata keeps only bounded non-secret account context",
   assert.equal("nested" in safe, false);
 });
 
-test("personal activity model has bounded types, per-user index and 90-day TTL", () => {
+test("personal activity model has bounded types, per-user indexes and configurable retention", () => {
   const model = read("models/UserActivity.js");
+  const service = read("services/userActivity.js");
   for (const type of [
     "password_changed",
     "security_settings_changed",
@@ -40,7 +41,9 @@ test("personal activity model has bounded types, per-user index and 90-day TTL",
   ])
     assert.match(model, new RegExp('"' + type + '"'));
   assert.match(model, /userActivitySchema\.index\(\{ user: 1, _id: -1 \}\)/);
-  assert.match(model, /expireAfterSeconds: 90 \* 24 \* 60 \* 60/);
+  assert.match(model, /userActivitySchema\.index\(\{ createdAt: 1 \}\)/);
+  assert.doesNotMatch(model, /expireAfterSeconds/);
+  assert.match(service, /retention"\)\.days\("userActivity"\)/);
 });
 
 test("auth routes record the agreed personal security events and expose paginated history", () => {

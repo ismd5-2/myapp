@@ -39,7 +39,9 @@ const CORE_GRANTS = [
   "security.read",
   "security.write",
   "storage.read",
-  "storage.write"
+  "storage.write",
+  "retention.read",
+  "retention.write"
 ];
 
 const grantSet = new Set(CORE_GRANTS);
@@ -214,6 +216,7 @@ function forRequest(req) {
     [/\/core\/incidents/, "incidents"],
     [/\/security-defense/, "security"],
     [/\/core\/storage/, "storage"],
+    [/\/core\/retention/, "retention"],
     [/\/layout(?:\/|$)|\/site-assets/, "layout"],
     [/\/site-code/, "layout"],
     [/\/languages/, "languages"],
