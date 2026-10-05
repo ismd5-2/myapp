@@ -6,6 +6,7 @@
  */
 const crypto = require("crypto");
 const logger = require("../services/logger");
+const requestScope = require("../services/requestScope");
 
 module.exports = (req, res, next) => {
   const incoming = req.get("X-Request-ID");
@@ -18,5 +19,5 @@ module.exports = (req, res, next) => {
     const durationMs = Number(process.hrtime.bigint() - started) / 1e6;
     req.log.debug("request.completed", { statusCode: res.statusCode, durationMs: Math.round(durationMs * 10) / 10 });
   });
-  next();
+  requestScope.run(req, next);
 };

@@ -181,7 +181,8 @@
     }
   }
   async function changeLanguage(lang) {
-    const target = `/change-language?lang=${encodeURIComponent(lang)}`;
+    const current = location.pathname + location.search + location.hash;
+    const target = `/change-language?lang=${encodeURIComponent(lang)}&redirect=${encodeURIComponent(current)}`;
     location.assign(target);
   }
   const GLOBAL_SCRIPT_PATHS = [

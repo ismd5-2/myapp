@@ -50,7 +50,7 @@ function redirectAuthenticated(req, res, next) {
 /** Chỉ chấp nhận đường dẫn nội bộ; mọi giá trị khác trả về "/" (chống open redirect). */
 function safeInternalPath(value) {
   if (typeof value !== "string") return "/";
-  if (!value.startsWith("/") || value.startsWith("//")) return "/";
+  if (!value.startsWith("/") || value.startsWith("//") || value.includes("\\") || /[\r\n\0]/.test(value)) return "/";
   return value;
 }
 
@@ -78,14 +78,15 @@ router.get("/change-language", (req, res) => {
     path: "/"
   });
 
-  // Chỉ quay lại referer khi nó thuộc chính site này.
-  let redirect = "/";
+  // Ưu tiên URL trang hiện tại được nhúng trực tiếp vào menu ngôn ngữ.
+  // Referer chỉ là fallback cho link cũ/trình duyệt cũ.
+  let redirect = safeInternalPath(req.query.redirect);
   const referer = req.get("referer");
-  if (referer) {
+  if (redirect === "/" && referer) {
     try {
       const url = new URL(referer);
       if (url.host === req.get("host") && url.protocol === `${req.protocol}:`) {
-        redirect = url.pathname + url.search + url.hash;
+        redirect = safeInternalPath(url.pathname + url.search + url.hash);
       }
     } catch {
       /* referer không hợp lệ -> giữ mặc định "/" */

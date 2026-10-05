@@ -24,7 +24,7 @@
         if (!items.length) {
           list.append(
             Object.assign(document.createElement("div"), {
-              className: "p-6 text-muted",
+              className: "p-6 text-gray-600",
               textContent: text("Chưa có tiện ích nào khả dụng.", "No utilities are available.")
             })
           );
@@ -33,7 +33,8 @@
 
         for (const item of items) {
           const row = document.createElement("div");
-          row.className = "list-group-item d-flex flex-wrap align-items-center justify-content-between gap-4 p-5";
+          row.className =
+            "d-flex flex-wrap align-items-center justify-content-between gap-4 p-5 bg-body border-bottom border-gray-300";
 
           const info = document.createElement("div");
           info.className = "flex-grow-1";
@@ -42,7 +43,7 @@
           title.href = item.href || "/addons/" + encodeURIComponent(item.id);
           title.textContent = item.name;
           const description = document.createElement("div");
-          description.className = "text-muted mt-1";
+          description.className = "text-gray-600 mt-1";
           description.textContent = item.description || "";
           info.append(title, description);
 

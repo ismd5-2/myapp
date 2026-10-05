@@ -62,6 +62,7 @@ function legacyData(req, data = {}, renderContent = "home/content") {
       .languages()
       .map(({ code, name }) => ({ code, name })),
     lang: req?.lang || "vi",
+    currentPath: req?.originalUrl || "/",
     t,
     csrfToken: req?.csrfToken ? req.csrfToken() : "",
     adminGrants: require("./permissionEngine").effective(user).grants,

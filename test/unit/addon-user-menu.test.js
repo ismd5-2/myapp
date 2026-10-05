@@ -43,3 +43,12 @@ test("user addon preferences are separate from system-wide addon state", () => {
   assert.match(manager, /UserAddon\.deleteMany/);
   assert.match(manage, /form-check form-switch form-check-custom form-check-solid/);
 });
+
+test("utility management uses Metronic theme variables instead of light-only list-group rows", () => {
+  const view = read("views/themes/default/addons/manage.ejs");
+  const manage = read("public/js/addon-manage.js");
+  assert.match(view, /card card-flush bg-body/);
+  assert.match(manage, /bg-body border-bottom border-gray-300/);
+  assert.match(manage, /text-gray-600/);
+  assert.doesNotMatch(manage, /list-group-item/);
+});

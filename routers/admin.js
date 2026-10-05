@@ -879,6 +879,8 @@ router.get("/audit", async (req, res) => {
     validation.objectId(req.query.actor);
     filter.actor = req.query.actor;
   }
+  const requestId = validation.text(req.query.requestId, { max: 160 });
+  if (requestId) filter.requestId = requestId;
   for (const [key, operator] of [
     ["from", "$gte"],
     ["to", "$lte"]

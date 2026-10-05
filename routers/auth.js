@@ -106,7 +106,7 @@ router.post("/register", authLimiter, async (req, res, next) => {
       return res.apiError(400, "auth.password_mismatch");
     }
 
-    await services.loginCaptcha.verify(req.body?.captchaToken, req);
+    await services.loginCaptcha.verify(req.body?.captchaToken, req, "register");
     const requireEmailVerification = services.siteSettings.get().requireEmailVerification === true;
     const user = await authService.register({
       name,
@@ -141,7 +141,7 @@ router.post("/login", authLimiter, accountLimiter, async (req, res, next) => {
     }
 
     if (await services.loginCaptcha.required(identifier, req))
-      await services.loginCaptcha.verify(req.body?.captchaToken, req);
+      await services.loginCaptcha.verify(req.body?.captchaToken, req, "login");
     const user = await authService.authenticate(identifier, password);
 
     if (!user) {
@@ -165,7 +165,7 @@ router.get("/login/methods", async (req, res) => {
   });
 });
 router.post("/social/:provider/start", authLimiter, async (req, res) => {
-  await services.loginCaptcha.verify(req.body?.captchaToken, req);
+  await services.loginCaptcha.verify(req.body?.captchaToken, req, "social_" + req.params.provider);
   res.set("Cache-Control", "no-store");
   res.apiSuccess(await services.socialLogin.start(req.params.provider, req, res));
 });
@@ -229,7 +229,7 @@ router.post("/login/telegram/request", authLimiter, telegramOtpLimiter, async (r
   const identifier = loginIdentifier(req);
   if (!identifier) return res.apiError(400, "auth.identifier_required");
   if (await services.loginCaptcha.required(identifier, req))
-    await services.loginCaptcha.verify(req.body?.captchaToken, req);
+    await services.loginCaptcha.verify(req.body?.captchaToken, req, "telegram_login");
   const { challenge, expiresAt } = services.telegramLogin.prepareOtp();
   res.set("Cache-Control", "no-store");
   // Reply before any account lookup or network delivery: account existence remains private.

@@ -1,6 +1,6 @@
 # Đăng nhập Google, Facebook, OTP Telegram và Google CAPTCHA
 
-Core 1.26.0. Cấu hình tại **Admin Dashboard → Website → Đăng nhập và CAPTCHA**; quyền settings.read/write. Mọi chức năng mặc định tắt. Bật khi đã có đủ khóa ứng dụng; để trống ô bí mật khi lưu sẽ giữ giá trị cũ. Khóa lưu trong Config, mã hóa AES-256-GCM bằng TOTP_ENCRYPTION_KEY và được che trong API/UI/audit.
+Core 1.28.0. Cấu hình tại **Admin Dashboard → Website → Đăng nhập và CAPTCHA**; quyền settings.read/write. Mọi chức năng mặc định tắt. Bật khi đã có đủ khóa ứng dụng; để trống ô bí mật khi lưu sẽ giữ giá trị cũ. Khóa lưu trong Config, mã hóa AES-256-GCM bằng TOTP_ENCRYPTION_KEY và được che trong API/UI/audit.
 
 ## Google và Facebook
 
@@ -30,17 +30,17 @@ OTP 6 số, một lần, hết hạn sau 5 phút và tối đa 5 lần thử; g�
 
 OTP là cách thay mật khẩu, không thay 2FA/phê duyệt đăng nhập. Mật khẩu, passkey, Google, Facebook và OTP đều giữ kiểm tra tài khoản, TOTP, phê duyệt đăng nhập và chính sách phiên chung. User có thể quay về đăng nhập bằng mật khẩu nếu không nhận được mã. Trạng thái liên kết cập nhật qua shared App.socket, scope theo user và dọn listener khi rời fragment; không polling.
 
-## Google reCAPTCHA
+## Google reCAPTCHA v3
 
-Dùng **reCAPTCHA v2 Checkbox** với Site Key/Secret Key cho hostname website. Một công tắc CAPTCHA điều khiển:
+Dùng **reCAPTCHA v3** với Site Key/Secret Key cho hostname website. CAPTCHA chạy ẩn, không còn checkbox. Admin có thể chỉnh **Điểm tối thiểu** từ 0 đến 1; mặc định `0.5`.
 
-- Đăng ký thường luôn cần CAPTCHA.
-- Khởi tạo Google/Facebook ở trang đăng nhập/đăng ký luôn cần CAPTCHA khi bật vì có thể tạo tài khoản mới. Liên kết từ phiên đã xác thực không cần CAPTCHA.
-- Đăng nhập mật khẩu: sau 4 lần sai trong 15 phút, lần thử tiếp theo bắt buộc CAPTCHA.
-- Số lần sai được lưu MongoDB theo hash/HMAC định danh và IP; tải lại trang/đổi trình duyệt không xóa ngưỡng. Đăng nhập mật khẩu đúng xóa các bộ đếm tương ứng. TTL dọn sau cửa sổ 15 phút.
-- Yêu cầu OTP Telegram cũng cần CAPTCHA nếu đã chạm ngưỡng sai mật khẩu.
+- Đăng ký thường luôn thực thi action `register`.
+- Khởi tạo Google/Facebook dùng action `social_google` / `social_facebook` khi CAPTCHA bật vì luồng này có thể tạo tài khoản mới. Liên kết từ phiên đã xác thực không cần CAPTCHA.
+- Đăng nhập mật khẩu: sau 4 lần sai trong 15 phút, lần thử tiếp theo bắt buộc action `login`.
+- Yêu cầu OTP Telegram dùng action `telegram_login` nếu đã chạm ngưỡng sai mật khẩu.
+- Số lần sai được lưu MongoDB theo HMAC định danh và IP; tải lại trang/đổi trình duyệt không xóa ngưỡng. Đăng nhập mật khẩu đúng xóa bộ đếm tương ứng. TTL dọn sau cửa sổ 15 phút.
 
-Máy chủ gọi siteverify, kiểm tra success, hostname và thời gian challenge tối đa 2 phút; không tin kết quả từ JS. Token reCAPTCHA phải xác minh một lần tại Google. Timeout 5 giây, không theo redirect, response có giới hạn 64 KiB; lỗi nhà cung cấp không cho đăng ký/đăng nhập vượt yêu cầu. CSP chỉ thêm nguồn script/connect/frame reCAPTCHA cho trang auth khi bật. Mobile dùng widget compact.
+Máy chủ gọi `siteverify` và **không tin kết quả từ JavaScript**: bắt buộc `success=true`, hostname đúng, action đúng với endpoint, score là số và không thấp hơn ngưỡng đã cấu hình, challenge không quá 2 phút. Token reCAPTCHA phải được Google xác minh; lỗi provider không làm luồng đăng nhập/đăng ký vượt qua yêu cầu CAPTCHA. Cấu hình bật nhưng thiếu Site Key hoặc Secret Key được xem là chưa khả dụng thay vì render trạng thái nửa cấu hình. CSP chỉ mở nguồn Google cần thiết trên trang auth khi CAPTCHA hoạt động.
 
 ## Dữ liệu và vận hành
 
@@ -50,4 +50,4 @@ Không thêm dependency, port hoặc env bắt buộc. Telegram env hiện có v
 
 CI kiểm tra bằng provider doubles và disposable MongoDB, gồm JWT sai, state/replay, CAPTCHA/quota, OTP/2FA, grants, user isolation, đồng thời và browser/mobile. Sau khi nhập khóa thật, kiểm tra một lượt đăng nhập thực tế với từng provider và user đã liên kết; không dùng khóa production trong CI.
 
-Nguồn nhà cung cấp: [Google OpenID Connect](https://developers.google.com/identity/openid-connect/openid-connect), [reCAPTCHA v2](https://developers.google.com/recaptcha/docs/display), [siteverify](https://developers.google.com/recaptcha/docs/verify), [Facebook Login](https://developers.facebook.com/docs/facebook-login/manually-build-a-login-flow/), [Telegram deep linking](https://core.telegram.org/bots/features#deep-linking).
+Nguồn nhà cung cấp: [Google OpenID Connect](https://developers.google.com/identity/openid-connect/openid-connect), [reCAPTCHA v3](https://developers.google.com/recaptcha/docs/v3), [siteverify](https://developers.google.com/recaptcha/docs/verify), [Facebook Login](https://developers.facebook.com/docs/facebook-login/manually-build-a-login-flow/), [Telegram deep linking](https://core.telegram.org/bots/features#deep-linking).

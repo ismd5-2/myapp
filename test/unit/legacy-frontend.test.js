@@ -35,7 +35,10 @@ test("legacy UI asset bundles are shipped", () => {
 test("legacy language control matches the backend GET compatibility route", () => {
   const script = read("public/js/scripts.js");
   const pages = read("routers/pages.js");
-  assert.match(script, /\/change-language\?lang=\$\{encodeURIComponent\(lang\)\}/);
+  assert.match(
+    script,
+    /\/change-language\?lang=\$\{encodeURIComponent\(lang\)\}&redirect=\$\{encodeURIComponent\(current\)\}/
+  );
   assert.match(pages, /router\.get\("\/change-language"/);
   assert.doesNotMatch(script, /request\("\/change-language",\s*\{\s*method:\s*"POST"/);
 });
@@ -52,7 +55,10 @@ test("legacy 404 is a standalone document and error handler renders it directly"
 
 test("legacy language menu uses direct non-AJAX GET links", () => {
   const menu = read("views/themes/default/footer/language.ejs");
-  assert.match(menu, /href="\/change-language\?lang=<%=item.code%>"/);
+  assert.match(
+    menu,
+    /href="\/change-language\?lang=<%=item.code%>&redirect=<%=encodeURIComponent\(currentPath \|\| '\/'\)%>"/
+  );
   assert.match(menu, /disable-smooth/);
   assert.doesNotMatch(menu, /javascript:void\(0\)/);
 });

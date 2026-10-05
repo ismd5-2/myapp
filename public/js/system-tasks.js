@@ -9,6 +9,8 @@ window.renderSystemTasks = (panel, vi) => {
   };
   const socket = window.App?.socket;
   let ended = false;
+  let focusShown = false;
+  const focusTask = new URLSearchParams(location.search).get("task") || "";
   const active = () => !ended && panel.isConnected;
   const date = value => (value ? new Date(value).toLocaleString(vi ? "vi-VN" : "en-US") : "—");
   const duration = item => {
@@ -95,6 +97,14 @@ window.renderSystemTasks = (panel, vi) => {
     for (const item of data.items) {
       const [statusText, statusColor] = statusInfo(item.status);
       const row = node("div", "", "border rounded p-4");
+      row.dataset.systemTaskId = item.id;
+      if (focusTask && item.id === focusTask) {
+        row.classList.add("border-primary", "bg-light-primary");
+        if (!focusShown) {
+          focusShown = true;
+          queueMicrotask(() => row.isConnected && row.scrollIntoView({ block: "center" }));
+        }
+      }
       const top = node("div", "", "d-flex flex-wrap justify-content-between align-items-start gap-3");
       const info = node("div", "", "flex-grow-1");
       const nameRow = node("div", "", "d-flex flex-wrap align-items-center gap-2 mb-1");

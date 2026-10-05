@@ -816,45 +816,197 @@ window.renderCorePlatform = async (panel, vi) => {
       }
     });
 
-    const eventCard = node("div", "", "card border border-gray-200");
+    const eventCard = node("div", "", "card card-flush border border-gray-200");
     const eventHead = node("div", "", "card-header border-0 pt-5");
-    eventHead.append(node("h3", t("Luồng sự kiện", "Event stream"), "card-title fw-bold"));
+    const eventTitle = node("div", "", "card-title flex-column align-items-start");
+    eventTitle.append(
+      node("h3", t("Event Timeline", "Event Timeline"), "fw-bold mb-1"),
+      node(
+        "div",
+        t(
+          "Tìm theo event, request/correlation ID, actor và resource; mở nhanh bản ghi liên quan.",
+          "Search by event, request/correlation ID, actor and resource; jump to linked records."
+        ),
+        "text-gray-600 fs-7"
+      )
+    );
+    const eventRefresh = node("button", t("Làm mới", "Refresh"), "btn btn-sm btn-light-primary");
+    eventHead.append(eventTitle, eventRefresh);
     const eventBody = node("div", "", "card-body pt-0");
+
+    const eventForm = document.createElement("form");
+    eventForm.className = "row g-3 mb-5";
+    const eventFilters = {
+      q: input("search"),
+      name: input(),
+      source: input(),
+      requestId: input(),
+      correlationId: input(),
+      actor: input(),
+      resourceType: input(),
+      resourceId: input(),
+      from: input("datetime-local"),
+      to: input("datetime-local")
+    };
+    eventFilters.q.placeholder = t("Tìm event / ID / resource", "Search event / ID / resource");
+    eventFilters.name.placeholder = "incident.status.updated";
+    eventFilters.source.placeholder = "incidents";
+    eventFilters.requestId.placeholder = "Request ID";
+    eventFilters.correlationId.placeholder = "Correlation ID";
+    eventFilters.actor.placeholder = t("ObjectId người dùng", "User ObjectId");
+    eventFilters.resourceType.placeholder = "incident, system-task";
+    eventFilters.resourceId.placeholder = t("ID tài nguyên", "Resource ID");
+    eventForm.append(
+      field(t("Tìm nhanh", "Quick search"), eventFilters.q, "col-12 col-xl-4"),
+      field(t("Tên event", "Event name"), eventFilters.name, "col-md-6 col-xl-4"),
+      field(t("Nguồn", "Source"), eventFilters.source, "col-md-6 col-xl-4"),
+      field("Request ID", eventFilters.requestId, "col-md-6 col-xl-4"),
+      field("Correlation ID", eventFilters.correlationId, "col-md-6 col-xl-4"),
+      field(t("Actor", "Actor"), eventFilters.actor, "col-md-6 col-xl-4"),
+      field(t("Loại resource", "Resource type"), eventFilters.resourceType, "col-md-6 col-xl-3"),
+      field(t("Resource ID", "Resource ID"), eventFilters.resourceId, "col-md-6 col-xl-3"),
+      field(t("Từ", "From"), eventFilters.from, "col-md-6 col-xl-3"),
+      field(t("Đến", "To"), eventFilters.to, "col-md-6 col-xl-3")
+    );
+    const eventFilterActions = node("div", "", "col-12 d-flex flex-wrap gap-2");
+    const eventApply = node("button", t("Áp dụng bộ lọc", "Apply filters"), "btn btn-sm btn-primary");
+    eventApply.type = "submit";
+    const eventReset = node("button", t("Xóa bộ lọc", "Clear filters"), "btn btn-sm btn-light");
+    eventReset.type = "button";
+    eventFilterActions.append(eventApply, eventReset);
+    eventForm.append(eventFilterActions);
+
+    const eventRetention = node("div");
     const eventTable = tableShell([
       t("Sự kiện", "Event"),
-      t("Nguồn", "Source"),
+      t("Actor / Resource", "Actor / Resource"),
+      t("Correlation", "Correlation"),
       t("Payload", "Payload"),
-      t("Thời gian", "Time")
+      t("Thời gian", "Time"),
+      t("Liên kết", "Links")
     ]);
-    eventBody.append(eventTable.wrap);
+    eventBody.append(eventForm, eventRetention, eventTable.wrap);
     eventCard.append(eventHead, eventBody);
     host.append(eventCard);
 
     let eventPage = 1;
     let eventRows = 0;
     let eventTotal = 0;
+    const eventQuery = () => {
+      const query = new URLSearchParams({ page: String(eventPage), limit: "10" });
+      for (const [key, control] of Object.entries(eventFilters)) {
+        if (!control.value.trim()) continue;
+        const value = control.type === "datetime-local" ? new Date(control.value).toISOString() : control.value.trim();
+        query.set(key, value);
+      }
+      return query;
+    };
+    const eventLink = (label, url) => ({
+      label,
+      action: () => location.assign(url)
+    });
     const loadEvents = async reset => {
       if (reset) {
         eventPage = 1;
         eventRows = 0;
         eventTable.body.replaceChildren();
       }
-      const result = await request("/api/admin/core/events?page=" + eventPage + "&limit=10");
+      const result = await request("/api/admin/core/events?" + eventQuery());
       if (destroyed || current !== "jobs") return;
       eventTotal = result.total;
+      const retention = result.retention || {};
+      eventRetention.replaceChildren(
+        summary([
+          [t("Đang hiển thị", "Filtered events"), result.total, "primary"],
+          [t("Lưu giữ", "Retention"), String(retention.days || 0) + "d", "info"],
+          [
+            t("Chờ retention dọn", "Pending retention"),
+            retention.expiring || 0,
+            retention.expiring ? "warning" : "success"
+          ],
+          [t("Event cũ nhất", "Oldest event"), retention.oldestAt ? fmt(retention.oldestAt) : "—", "secondary"]
+        ])
+      );
       for (const item of result.items) {
         const tr = node("tr");
-        tr.append(node("td", item.name, "fw-bold"), node("td", item.source || "core"));
+        const identity = node("td");
+        identity.append(
+          node("div", item.name, "fw-bold text-gray-900"),
+          node("div", item.source || "core", "text-gray-600 fs-8")
+        );
+
+        const relation = node("td");
+        const actorName = item.actor?.name || item.actor?.email || "";
+        if (actorName) relation.append(node("div", actorName, "fw-semibold"));
+        else relation.append(node("div", t("Hệ thống", "System"), "text-gray-600"));
+        if (item.resource?.type || item.resource?.id)
+          relation.append(
+            node(
+              "code",
+              (item.resource?.type || "resource") + (item.resource?.id ? ":" + item.resource.id : ""),
+              "fs-8"
+            )
+          );
+
+        const correlation = node("td");
+        correlation.append(
+          node("div", item.requestId ? "REQ " + item.requestId : "REQ —", "font-monospace fs-8 text-break"),
+          node(
+            "div",
+            item.correlationId ? "COR " + item.correlationId : "COR —",
+            "font-monospace fs-8 text-gray-600 text-break"
+          )
+        );
+
         const payload = node("td");
-        const pre = node("pre", JSON.stringify(item.payload || {}, null, 2), "mb-0 fs-8");
+        const details = document.createElement("details");
+        const payloadSummary = node("summary", t("Xem payload", "View payload"), "text-primary cursor-pointer fs-7");
+        const pre = node("pre", JSON.stringify(item.payload || {}, null, 2), "bg-light rounded p-3 mt-2 mb-0 fs-8");
         pre.style.whiteSpace = "pre-wrap";
         pre.style.maxWidth = "420px";
-        payload.append(pre);
-        tr.append(payload, node("td", fmt(item.createdAt), "text-nowrap"));
+        pre.style.maxHeight = "260px";
+        pre.style.overflow = "auto";
+        details.append(payloadSummary, pre);
+        payload.append(details);
+
+        const links = [];
+        if (item.requestId)
+          links.push(
+            eventLink(
+              t("Mở Audit cùng Request ID", "Open Audit for Request ID"),
+              "/admin?tab=audit&requestId=" + encodeURIComponent(item.requestId)
+            )
+          );
+        if (item.resource?.type === "incident" && item.resource.id)
+          links.push(
+            eventLink(
+              t("Mở Incident", "Open Incident"),
+              "/admin?tab=core&coreTab=incidents&focus=" + encodeURIComponent(item.resource.id)
+            )
+          );
+        if (item.resource?.type === "system-task" && item.resource.id)
+          links.push(
+            eventLink(
+              t("Mở System Task", "Open System Task"),
+              "/admin?tab=tasks&task=" + encodeURIComponent(item.resource.id)
+            )
+          );
+        const actions = node("td");
+        actions.append(links.length ? App.actionMenu(links, { label: t("Mở", "Open") }) : "—");
+        tr.append(identity, relation, correlation, payload, node("td", fmt(item.createdAt), "text-nowrap"), actions);
         eventTable.body.append(tr);
         eventRows += 1;
       }
     };
+    eventForm.addEventListener("submit", event => {
+      event.preventDefault();
+      loadEvents(true).catch(error => App.toast(error.message, true));
+    });
+    eventReset.addEventListener("click", () => {
+      eventForm.reset();
+      loadEvents(true).catch(error => App.toast(error.message, true));
+    });
+    eventRefresh.addEventListener("click", () => loadEvents(true).catch(error => App.toast(error.message, true)));
     await loadEvents(true);
     const eventInfinite = App.infiniteTable({
       target: eventTable.body,
@@ -2151,6 +2303,9 @@ window.renderCorePlatform = async (panel, vi) => {
 
     const add = item => {
       const tr = node("tr");
+      tr.dataset.incidentId = item._id;
+      const focusIncident = new URLSearchParams(location.search).get("focus");
+      if (focusIncident && item._id === focusIncident) tr.classList.add("table-active");
       const title = node("td");
       title.append(
         node("div", item.title, "fw-bold text-break"),
@@ -2304,7 +2459,8 @@ window.renderCorePlatform = async (panel, vi) => {
       )
     );
   } else {
-    await show(tabs[0][0]);
+    const requestedCoreTab = new URLSearchParams(location.search).get("coreTab");
+    await show(tabs.some(([id]) => id === requestedCoreTab) ? requestedCoreTab : tabs[0][0]);
   }
 
   return () => {
