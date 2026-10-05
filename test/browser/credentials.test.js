@@ -92,8 +92,11 @@ test(
       );
       const row = '[data-credential-id="smtp_password"]';
       const menu = async index => {
+        // Socket invalidation and the mutation response can both refresh the row.
+        // Wait for both to settle before opening its newly rendered dropdown.
+        await page.waitForNetworkIdle({ idleTime: 300 });
         await clickStable(row + " .dropdown-toggle");
-        await page.locator(row + " .dropdown-menu button:nth-child(" + index + ")").click();
+        await page.locator(row + " .dropdown-menu.show button:nth-child(" + index + ")").click();
       };
       let protectCalls = 0,
         updateCalls = 0;

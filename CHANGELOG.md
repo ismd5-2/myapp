@@ -1,3 +1,7 @@
+## 2026-10-05 — Ổn định kiểm tra menu Credentials
+
+- Browser test chờ các refresh từ socket và response thao tác hoàn tất trước khi mở dropdown credential, rồi chọn item trong menu đang mở. Giữ đầy đủ kiểm tra Hủy/protect/update/reader/mobile/cleanup; không tăng timeout hoặc bỏ qua test.
+
 ## 2026-10-05 — Hệ Thống Nâng Cao và Secrets / Credentials Center (core 1.25.0)
 
 - Chuyển Nền tảng lõi thành tab Hệ Thống Nâng Cao độc lập ở Admin Dashboard; giữ tab ID core và đường dẫn hiện có. Tài khoản chỉ có quyền module lõi vẫn truy cập đúng tab.
