@@ -78,8 +78,8 @@ window.renderCorePlatform = async (panel, vi) => {
     node(
       "div",
       t(
-        "Phân quyền, hàng đợi nền, storage, lưu giữ dữ liệu, migration, feature flags và trung tâm sự cố.",
-        "Permissions, background queue, storage, data retention, migrations, feature flags and incident center."
+        "Phân quyền, hàng đợi nền, module health, storage, lưu giữ dữ liệu, migration, feature flags và trung tâm sự cố.",
+        "Permissions, background queue, module health, storage, data retention, migrations, feature flags and incident center."
       ),
       "text-muted fs-7"
     )
@@ -90,6 +90,7 @@ window.renderCorePlatform = async (panel, vi) => {
   const tabs = [
     ["permissions", t("Phân quyền", "Permissions"), "permissions.read"],
     ["jobs", t("Job & Event", "Jobs & Events"), "jobs.read"],
+    ["modules", t("Modules", "Modules"), "modules.read"],
     ["storage", "Storage", "storage.read"],
     ["retention", t("Lưu giữ dữ liệu", "Data Retention"), "retention.read"],
     ["migrations", "Migrations", "migrations.read"],
@@ -537,6 +538,210 @@ window.renderCorePlatform = async (panel, vi) => {
       jobInfinite.destroy();
       eventInfinite.destroy();
     };
+  }
+
+  async function renderModules(force = false) {
+    const state = await request("/api/admin/core/modules" + (force ? "?force=1" : ""));
+    if (destroyed || current !== "modules") return;
+
+    const statusColor = status =>
+      ({
+        healthy: "success",
+        degraded: "danger",
+        disabled: "secondary"
+      })[status] || "secondary";
+    const statusLabel = status =>
+      ({
+        healthy: t("Healthy", "Healthy"),
+        degraded: t("Degraded", "Degraded"),
+        disabled: t("Disabled", "Disabled")
+      })[status] || status;
+    const byId = new Map(state.items.map(item => [item.id, item]));
+    const reasonLabel = reason => {
+      if (!reason) return "";
+      if (reason.startsWith("dependency:")) {
+        const [, id, status] = reason.split(":");
+        return t("Phụ thuộc lỗi: ", "Dependency issue: ") + id + " (" + status + ")";
+      }
+      return (
+        {
+          database_disconnected: t("MongoDB chưa kết nối", "MongoDB disconnected"),
+          config_not_loaded: t("Config chưa được nạp", "Config not loaded"),
+          permissions_empty: t("Không có permission grant", "No permission grants"),
+          no_job_handlers: t("Không có job handler", "No job handlers"),
+          migration_failed: t("Có migration thất bại", "Migration failed"),
+          migration_drift: t("Checksum migration bị lệch", "Migration checksum drift"),
+          storage_driver_unsupported: t("Storage driver chưa được hỗ trợ", "Storage driver is not supported"),
+          storage_unavailable: t("Storage không khả dụng", "Storage unavailable"),
+          retention_invalid: t("Retention config không hợp lệ", "Invalid retention config"),
+          realtime_not_initialized: t("Realtime chưa khởi tạo", "Realtime not initialized"),
+          disabled_by_config: t("Đã tắt trong cấu hình", "Disabled by configuration"),
+          smtp_not_configured: t("SMTP chưa cấu hình", "SMTP is not configured"),
+          addon_errors_present: t("Có addon đang báo lỗi", "One or more addons report errors"),
+          addon_disabled: t("Addon đang tắt", "Addon is disabled"),
+          core_incompatible: t("Không tương thích core hiện tại", "Incompatible with current core"),
+          addon_last_error: t("Addon có lỗi gần nhất", "Addon has a recorded error"),
+          health_check_failed: t("Health check thất bại", "Health check failed")
+        }[reason] || reason
+      );
+    };
+    const detailText = details => {
+      if (!details || typeof details !== "object") return "—";
+      const preferred = [
+        "enabled",
+        "total",
+        "failed",
+        "drift",
+        "pending",
+        "handlers",
+        "connections",
+        "groups",
+        "keys",
+        "driver",
+        "host",
+        "port",
+        "permissions",
+        "native",
+        "homepage",
+        "lastError"
+      ];
+      const entries = [];
+      for (const key of preferred) {
+        if (!Object.hasOwn(details, key) || details[key] === "" || details[key] == null) continue;
+        entries.push(key + ": " + String(details[key]));
+      }
+      return entries.length ? entries.join(" · ") : "—";
+    };
+
+    const toolbar = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-6");
+    const meta = node("div");
+    meta.append(
+      node("div", "Core v" + state.coreVersion, "fw-bold text-gray-900"),
+      node("div", t("Kiểm tra lúc ", "Checked at ") + fmt(state.checkedAt), "text-muted fs-8")
+    );
+    const refresh = node("button", t("Kiểm tra lại", "Recheck"), "btn btn-sm btn-light-primary");
+    refresh.type = "button";
+    refresh.addEventListener("click", async () => {
+      refresh.disabled = true;
+      try {
+        host.replaceChildren();
+        await renderModules(true);
+      } catch (error) {
+        App.toast(error.message, true);
+      } finally {
+        refresh.disabled = false;
+      }
+    });
+    toolbar.append(meta, refresh);
+    host.append(toolbar);
+
+    host.append(
+      summary([
+        [t("Tổng module", "Total modules"), state.summary.total, "primary"],
+        [t("Healthy", "Healthy"), state.summary.healthy, "success"],
+        [t("Degraded", "Degraded"), state.summary.degraded, state.summary.degraded ? "danger" : "success"],
+        [t("Disabled", "Disabled"), state.summary.disabled, "secondary"]
+      ])
+    );
+
+    if (state.summary.criticalDegraded) {
+      host.append(
+        node(
+          "div",
+          t(
+            "Có " +
+              state.summary.criticalDegraded +
+              " module lõi quan trọng đang Degraded. Kiểm tra dependency/reason trước khi tiếp tục deploy hoặc repair.",
+            state.summary.criticalDegraded +
+              " critical core module(s) are Degraded. Inspect dependency/reason before deploy or repair."
+          ),
+          "alert alert-light-danger mb-6"
+        )
+      );
+    } else {
+      host.append(
+        node(
+          "div",
+          t(
+            "Registry chỉ quan sát trạng thái, không tự restart/disable module. Module tùy chọn ở trạng thái Disabled không được xem là sự cố.",
+            "The registry is read-only and never restarts/disables modules automatically. Disabled optional modules are not treated as incidents."
+          ),
+          "alert alert-light-primary mb-6"
+        )
+      );
+    }
+
+    const shell = tableShell([
+      t("Module", "Module"),
+      t("Loại", "Type"),
+      t("Trạng thái", "Status"),
+      t("Phiên bản", "Version"),
+      t("Phụ thuộc", "Dependencies"),
+      t("Được dùng bởi", "Dependents"),
+      t("Chi tiết", "Details")
+    ]);
+
+    for (const item of state.items) {
+      const tr = node("tr");
+      const identity = node("td");
+      const nameLine = node("div", "", "d-flex align-items-center flex-wrap gap-2");
+      nameLine.append(node("span", item.name, "fw-bold text-gray-900"));
+      if (item.critical) nameLine.append(badge(t("Critical", "Critical"), "danger"));
+      identity.append(nameLine, node("code", item.id, "fs-8 text-muted"));
+      tr.append(identity);
+
+      const typeCell = node("td");
+      typeCell.append(badge(item.type === "addon" ? "Addon" : "Core", item.type === "addon" ? "info" : "primary"));
+      tr.append(typeCell);
+
+      const stateCell = node("td");
+      stateCell.append(badge(statusLabel(item.status), statusColor(item.status)));
+      if (item.reason) stateCell.append(node("div", reasonLabel(item.reason), "fs-8 text-muted mt-1"));
+      tr.append(stateCell);
+
+      const versionCell = node("td");
+      versionCell.append(node("div", item.version || "—", "fw-semibold font-monospace fs-7"));
+      if (item.coreRange) {
+        versionCell.append(
+          node(
+            "div",
+            "core " + item.coreRange + (item.compatible === false ? " · incompatible" : ""),
+            item.compatible === false ? "text-danger fs-8" : "text-muted fs-8"
+          )
+        );
+      }
+      tr.append(versionCell);
+
+      const dependencies = node("td");
+      if (item.dependencies?.length) {
+        const wrap = node("div", "", "d-flex flex-wrap gap-1");
+        for (const id of item.dependencies) {
+          const dependency = byId.get(id);
+          wrap.append(badge(id, dependency ? statusColor(dependency.status) : "warning"));
+        }
+        dependencies.append(wrap);
+      } else dependencies.append("—");
+      tr.append(dependencies);
+
+      const dependents = node("td");
+      if (item.dependents?.length) {
+        dependents.append(
+          badge(String(item.dependents.length), "info"),
+          node(
+            "div",
+            item.dependents.slice(0, 4).join(", ") + (item.dependents.length > 4 ? "…" : ""),
+            "text-muted fs-8 mt-1 text-break"
+          )
+        );
+      } else dependents.append("—");
+      tr.append(dependents);
+
+      const details = node("td", detailText(item.details), "text-muted fs-8");
+      tr.append(details);
+      shell.body.append(tr);
+    }
+
+    host.append(shell.wrap);
   }
 
   async function renderStorage() {
@@ -1275,6 +1480,7 @@ window.renderCorePlatform = async (panel, vi) => {
     try {
       if (id === "permissions") await renderPermissions();
       else if (id === "jobs") await renderJobs();
+      else if (id === "modules") await renderModules();
       else if (id === "storage") await renderStorage();
       else if (id === "retention") await renderRetention();
       else if (id === "migrations") await renderMigrations();

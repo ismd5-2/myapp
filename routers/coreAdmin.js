@@ -114,6 +114,14 @@ router.get("/events", async (req, res) => {
   );
 });
 
+router.get("/modules", async (req, res) => {
+  return res.apiSuccess(
+    await services.moduleRegistry.snapshot({
+      force: req.query.force === "1"
+    })
+  );
+});
+
 router.get("/retention", async (req, res) => {
   return res.apiSuccess(await services.retention.list());
 });
