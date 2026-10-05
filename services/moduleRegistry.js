@@ -12,19 +12,22 @@ const realtime = require("./realtime");
 const email = require("./email");
 const analyticsToggle = require("./analyticsToggle");
 const securityDefense = require("./securityDefense");
+const cache = require("./cache");
 
 const CACHE_MS = 5000;
-let cached = null;
+const CACHE_NAMESPACE = "modules";
+cache.configure(CACHE_NAMESPACE, { ttlMs: CACHE_MS, maxEntries: 2 });
 let pending = null;
 
 const CORE = Object.freeze([
   { id: "database", name: "MongoDB", dependencies: [], critical: true },
-  { id: "config", name: "Config", dependencies: ["database"], critical: true },
-  { id: "permissions", name: "Permission Engine", dependencies: ["database", "config"], critical: true },
+  { id: "cache", name: "Core Cache", dependencies: [], critical: true },
+  { id: "config", name: "Config", dependencies: ["database", "cache"], critical: true },
+  { id: "permissions", name: "Permission Engine", dependencies: ["database", "config", "cache"], critical: true },
   { id: "events", name: "Event Bus", dependencies: ["database"], critical: true },
   { id: "jobs", name: "Job Queue", dependencies: ["database", "events"], critical: false },
   { id: "migrations", name: "Migration Manager", dependencies: ["database"], critical: true },
-  { id: "features", name: "Feature Flags", dependencies: ["database", "events"], critical: false },
+  { id: "features", name: "Feature Flags", dependencies: ["database", "events", "cache"], critical: false },
   { id: "incidents", name: "Incident Center", dependencies: ["database"], critical: false },
   { id: "storage", name: "Storage / Media", dependencies: ["config"], critical: true },
   { id: "retention", name: "Data Retention", dependencies: ["database", "config", "events"], critical: false },
@@ -32,7 +35,7 @@ const CORE = Object.freeze([
   {
     id: "repair",
     name: "Repair Tools",
-    dependencies: ["database", "config", "systemTasks", "storage"],
+    dependencies: ["database", "config", "cache", "systemTasks", "storage"],
     critical: false
   },
   { id: "cron", name: "Cron Scheduler", dependencies: ["database", "systemTasks", "retention"], critical: false },
@@ -63,6 +66,16 @@ async function checkCore(id) {
     return mongoose.connection.readyState === 1
       ? result("healthy", "", { readyState: mongoose.connection.readyState })
       : result("degraded", "database_disconnected", { readyState: mongoose.connection.readyState });
+  }
+
+  if (id === "cache") {
+    const state = cache.stats();
+    return result("healthy", "", {
+      driver: state.driver,
+      entries: state.totalEntries,
+      namespaces: state.namespaces,
+      hitRate: state.hitRate
+    });
   }
 
   if (id === "config") {
@@ -317,7 +330,10 @@ function summarize(items) {
 }
 
 async function snapshot({ force = false } = {}) {
-  if (!force && cached && Date.now() - Date.parse(cached.checkedAt) < CACHE_MS) return cached;
+  if (!force) {
+    const cached = cache.get(CACHE_NAMESPACE, "snapshot");
+    if (cached) return cached;
+  }
   if (pending) return pending;
 
   pending = (async () => {
@@ -325,14 +341,15 @@ async function snapshot({ force = false } = {}) {
     const addonsCore = core.find(item => item.id === "addons");
     const addons = await addonModules(addonsCore);
     const items = withDependents([...core, ...addons]);
-    cached = {
+    const snapshot = {
       checkedAt: new Date().toISOString(),
       cacheSeconds: CACHE_MS / 1000,
       coreVersion: app.version,
       summary: summarize(items),
       items
     };
-    return cached;
+    cache.set(CACHE_NAMESPACE, "snapshot", snapshot);
+    return snapshot;
   })();
 
   try {
@@ -343,7 +360,7 @@ async function snapshot({ force = false } = {}) {
 }
 
 function clear() {
-  cached = null;
+  return cache.clear(CACHE_NAMESPACE);
 }
 
 module.exports = {

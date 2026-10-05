@@ -1,6 +1,7 @@
 /**
  * Gom các service thành một điểm import duy nhất.
  */
+const cache = require("./cache");
 const user = require("./user");
 const userPresence = require("./userPresence");
 const auth = require("./auth");
@@ -47,6 +48,7 @@ const repairTools = require("./repairTools");
 const addons = require("./addons/native");
 
 module.exports = {
+  cache,
   user,
   userPresence,
   auth,

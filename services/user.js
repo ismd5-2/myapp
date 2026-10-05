@@ -3,10 +3,10 @@
  * trước khi dữ liệu đi ra ngoài (API, view, socket).
  */
 const User = require("../models/User");
+const cache = require("./cache");
 
-const CACHE_TTL = 5 * 60 * 1000;
-const MAX_CACHE_SIZE = 5000;
-const cache = new Map();
+const CACHE_NAMESPACE = "users";
+cache.configure(CACHE_NAMESPACE, { ttlMs: 5 * 60 * 1000, maxEntries: 5000 });
 
 function createSafeUser(user) {
   if (!user) return null;
@@ -48,63 +48,33 @@ function createSafeUser(user) {
   };
 }
 
-function isValid(entry) {
-  return Boolean(entry && Date.now() - entry.cachedAt < CACHE_TTL);
-}
-
-function removeOldest() {
-  while (cache.size > MAX_CACHE_SIZE) {
-    const oldestKey = cache.keys().next().value;
-    if (!oldestKey) break;
-    cache.delete(oldestKey);
-  }
-}
-
 function set(user) {
   if (!user?._id) return null;
-
   const safeUser = createSafeUser(user);
-  const key = String(safeUser._id);
-
-  cache.delete(key);
-  cache.set(key, {
-    user: safeUser,
-    cachedAt: Date.now()
-  });
-
-  removeOldest();
+  cache.set(CACHE_NAMESPACE, String(safeUser._id), safeUser);
   return safeUser;
 }
 
 function remove(userId) {
   if (!userId) return;
-  cache.delete(String(userId));
+  cache.remove(CACHE_NAMESPACE, String(userId));
 }
 
 function clear() {
-  cache.clear();
+  cache.clear(CACHE_NAMESPACE);
 }
 
 async function getById(userId) {
   if (!userId) return null;
 
   const key = String(userId);
-  const cached = cache.get(key);
-
-  if (cached && isValid(cached)) {
-    cache.delete(key);
-    cache.set(key, cached);
-    return cached.user;
-  }
-
-  if (cached) cache.delete(key);
-
-  const user = await User.findById(userId)
-    .select("_id name username email avatar role status active permissions accountControl settings emailVerification")
-    .lean();
-
-  if (!user) return null;
-  return set(user);
+  const value = await cache.remember(CACHE_NAMESPACE, key, async () => {
+    const user = await User.findById(userId)
+      .select("_id name username email avatar role status active permissions accountControl settings emailVerification")
+      .lean();
+    return user ? createSafeUser(user) : undefined;
+  });
+  return value || null;
 }
 
 module.exports = {

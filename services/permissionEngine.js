@@ -1,6 +1,10 @@
 const PermissionRole = require("../models/PermissionRole");
 const User = require("../models/User");
 const AppError = require("./appError");
+const cache = require("./cache");
+
+const ROLE_CACHE = "permissions.roles";
+cache.configure(ROLE_CACHE, { ttlMs: 0, maxEntries: 500 });
 
 const CORE_GRANTS = [
   "users.read",
@@ -44,11 +48,12 @@ const CORE_GRANTS = [
   "retention.write",
   "modules.read",
   "repair.read",
-  "repair.write"
+  "repair.write",
+  "cache.read",
+  "cache.write"
 ];
 
 const grantSet = new Set(CORE_GRANTS);
-const roleCache = new Map();
 
 function validGrant(value) {
   return typeof value === "string" && /^[a-z][a-z0-9_.-]{1,80}$/.test(value);
@@ -79,7 +84,7 @@ function directGrants(user) {
 function inheritedGrants(user) {
   const output = new Set();
   for (const key of roleKeys(user)) {
-    for (const grant of roleCache.get(key)?.grants || []) if (grantSet.has(grant)) output.add(grant);
+    for (const grant of cache.peek(ROLE_CACHE, key)?.grants || []) if (grantSet.has(grant)) output.add(grant);
   }
   return [...output];
 }
@@ -114,14 +119,14 @@ function normalize(value) {
 function normalizeRoles(value) {
   if (!Array.isArray(value)) throw new AppError(400, "errors.validation");
   const keys = [...new Set(value.map(item => String(item || "").trim()).filter(Boolean))];
-  if (keys.some(key => !roleCache.has(key))) throw new AppError(400, "errors.validation");
+  if (keys.some(key => !cache.has(ROLE_CACHE, key))) throw new AppError(400, "errors.validation");
   return keys.sort();
 }
 
 async function reload() {
-  roleCache.clear();
+  cache.clear(ROLE_CACHE);
   const roles = await PermissionRole.find({}).sort({ key: 1 }).lean();
-  for (const role of roles) roleCache.set(role.key, role);
+  for (const role of roles) cache.set(ROLE_CACHE, role.key, role);
   return roles;
 }
 
@@ -222,6 +227,7 @@ function forRequest(req) {
     [/\/core\/retention/, "retention"],
     [/\/core\/modules/, "modules"],
     [/\/core\/repair/, "repair"],
+    [/\/core\/cache/, "cache"],
     [/\/layout(?:\/|$)|\/site-assets/, "layout"],
     [/\/site-code/, "layout"],
     [/\/languages/, "languages"],
@@ -244,6 +250,7 @@ function forRequest(req) {
   return resource + (read ? ".read" : ".write");
 }
 
+cache.registerRebuilder(ROLE_CACHE, reload, 20);
 module.exports = {
   init,
   reload,

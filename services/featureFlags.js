@@ -2,8 +2,10 @@ const crypto = require("crypto");
 const mongoose = require("mongoose");
 const FeatureFlag = require("../models/FeatureFlag");
 const AppError = require("./appError");
+const cache = require("./cache");
 
-const cache = new Map();
+const CACHE_NAMESPACE = "features";
+cache.configure(CACHE_NAMESPACE, { ttlMs: 0, maxEntries: 1000 });
 
 function normalize(input = {}) {
   const key = String(input.key || "")
@@ -38,9 +40,9 @@ function normalize(input = {}) {
 }
 
 async function reload() {
-  cache.clear();
+  cache.clear(CACHE_NAMESPACE);
   const items = await FeatureFlag.find({}).lean();
-  for (const item of items) cache.set(item.key, item);
+  for (const item of items) cache.set(CACHE_NAMESPACE, item.key, item);
   return items;
 }
 
@@ -58,7 +60,7 @@ function bucket(key, identity) {
 }
 
 function enabled(key, context = {}) {
-  const flag = cache.get(String(key || "").toLowerCase());
+  const flag = cache.get(CACHE_NAMESPACE, String(key || "").toLowerCase());
   if (!flag?.enabled) return false;
   const userId = String(context.userId || context.user?._id || "");
   if (userId && (flag.users || []).some(value => String(value) === userId)) return true;
@@ -95,10 +97,11 @@ async function save(input, actor = null) {
 async function remove(key) {
   const item = await FeatureFlag.findOneAndDelete({ key });
   if (!item) throw new AppError(404, "errors.not_found");
-  cache.delete(key);
+  cache.remove(CACHE_NAMESPACE, key);
   require("./eventBus")
     .emit("feature_flag.deleted", { key }, { source: "features" })
     .catch(() => {});
 }
 
+cache.registerRebuilder(CACHE_NAMESPACE, reload, 30);
 module.exports = { init, reload, enabled, list, save, remove };

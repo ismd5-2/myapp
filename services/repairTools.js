@@ -8,11 +8,13 @@ const SiteLayoutVersion = require("../models/SiteLayoutVersion");
 const storage = require("./storage");
 const config = require("./config");
 const AppError = require("./appError");
+const cache = require("./cache");
 
 const GRACE_MS = 60 * 60 * 1000;
 const CACHE_MS = 10000;
+const CACHE_NAMESPACE = "repair";
 const MODELS_DIR = path.resolve(__dirname, "../models");
-let cached = null;
+cache.configure(CACHE_NAMESPACE, { ttlMs: CACHE_MS, maxEntries: 2 });
 let pending = null;
 
 const TOOLS = Object.freeze([
@@ -314,8 +316,7 @@ async function inspectOrphans() {
 }
 
 async function preview(id) {
-  if (id === "cache_rebuild")
-    return { candidateCount: 0, caches: ["config", "permissions", "features", "users", "addon-i18n", "modules"] };
+  if (id === "cache_rebuild") return { candidateCount: 0, caches: cache.stats().items.map(item => item.namespace) };
   if (id === "expired_auth_cleanup") return inspectExpired();
   if (id === "missing_indexes") return inspectIndexes();
   if (id === "config_repair") return inspectConfig();
@@ -324,7 +325,10 @@ async function preview(id) {
 }
 
 async function inspect({ force = false } = {}) {
-  if (!force && cached && Date.now() - Date.parse(cached.checkedAt) < CACHE_MS) return cached;
+  if (!force) {
+    const cached = cache.get(CACHE_NAMESPACE, "preview");
+    if (cached) return cached;
+  }
   if (pending) return pending;
   pending = (async () => {
     const items = [];
@@ -340,7 +344,7 @@ async function inspect({ force = false } = {}) {
         });
       }
     }
-    cached = {
+    const snapshot = {
       checkedAt: new Date().toISOString(),
       cacheSeconds: CACHE_MS / 1000,
       summary: {
@@ -351,7 +355,8 @@ async function inspect({ force = false } = {}) {
       },
       items
     };
-    return cached;
+    cache.set(CACHE_NAMESPACE, "preview", snapshot);
+    return snapshot;
   })();
   try {
     return await pending;
@@ -361,17 +366,14 @@ async function inspect({ force = false } = {}) {
 }
 
 async function rebuildCaches(progress) {
-  await progress(10, "reload_config");
-  await config.refresh();
-  await progress(30, "reload_permissions");
-  await require("./permissionEngine").reload();
-  await progress(50, "reload_features");
-  await require("./featureFlags").reload();
-  require("./user").clear();
-  require("./addons/i18n").clear();
-  require("./moduleRegistry").clear();
+  await progress(15, "clear_cache");
+  const result = await cache.rebuildAll();
   await progress(90, "cache_rebuilt");
-  return { rebuilt: ["config", "permissions", "features", "users", "addon-i18n", "modules"] };
+  return {
+    cleared: result.cleared,
+    rebuilt: result.reloaded,
+    namespaces: cache.stats().namespaces
+  };
 }
 
 async function cleanupExpired(progress) {
@@ -492,7 +494,7 @@ async function run(id, { progress = async () => {} } = {}) {
   else if (definition.id === "config_repair") result = await repairConfig(progress);
   else if (definition.id === "orphan_media_cleanup") result = await cleanupOrphans(progress);
   else throw new AppError(404, "errors.not_found");
-  cached = null;
+  cache.clear(CACHE_NAMESPACE);
   require("./eventBus")
     .emit("repair.completed", { tool: definition.id, result }, { source: "repair" })
     .catch(() => {});

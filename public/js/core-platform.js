@@ -78,8 +78,8 @@ window.renderCorePlatform = async (panel, vi) => {
     node(
       "div",
       t(
-        "Phân quyền, hàng đợi nền, module health, repair tools, storage, lưu giữ dữ liệu, migration, feature flags và trung tâm sự cố.",
-        "Permissions, background queue, module health, repair tools, storage, data retention, migrations, feature flags and incident center."
+        "Phân quyền, hàng đợi nền, module health, cache, repair tools, storage, lưu giữ dữ liệu, migration, feature flags và trung tâm sự cố.",
+        "Permissions, background queue, module health, cache, repair tools, storage, data retention, migrations, feature flags and incident center."
       ),
       "text-muted fs-7"
     )
@@ -91,6 +91,7 @@ window.renderCorePlatform = async (panel, vi) => {
     ["permissions", t("Phân quyền", "Permissions"), "permissions.read"],
     ["jobs", t("Job & Event", "Jobs & Events"), "jobs.read"],
     ["modules", t("Modules", "Modules"), "modules.read"],
+    ["cache", t("Bộ nhớ đệm", "Cache"), "cache.read"],
     ["repair", t("Sửa chữa", "Repair"), "repair.read"],
     ["storage", "Storage", "storage.read"],
     ["retention", t("Lưu giữ dữ liệu", "Data Retention"), "retention.read"],
@@ -604,7 +605,10 @@ window.renderCorePlatform = async (panel, vi) => {
         "permissions",
         "native",
         "homepage",
-        "lastError"
+        "lastError",
+        "entries",
+        "namespaces",
+        "hitRate"
       ];
       const entries = [];
       for (const key of preferred) {
@@ -739,6 +743,139 @@ window.renderCorePlatform = async (panel, vi) => {
 
       const details = node("td", detailText(item.details), "text-muted fs-8");
       tr.append(details);
+      shell.body.append(tr);
+    }
+
+    host.append(shell.wrap);
+  }
+
+  async function renderCache() {
+    const state = await request("/api/admin/core/cache");
+    if (destroyed || current !== "cache") return;
+
+    const ttl = value => {
+      const ms = Number(value) || 0;
+      if (!ms) return t("Không hết hạn", "No expiry");
+      if (ms < 60000) return Math.round(ms / 1000) + "s";
+      if (ms < 3600000) return Math.round(ms / 60000) + "m";
+      return Math.round((ms / 3600000) * 10) / 10 + "h";
+    };
+
+    const toolbar = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-6");
+    const info = node("div");
+    info.append(
+      node("div", t("Core Cache · memory driver", "Core Cache · memory driver"), "fw-bold text-gray-900"),
+      node(
+        "div",
+        t(
+          "Cache dùng chung cho Config, Permission, Feature Flags, User, addon i18n, Module Registry và Repair preview.",
+          "Shared cache for Config, Permissions, Feature Flags, Users, addon i18n, Module Registry, and Repair preview."
+        ),
+        "text-muted fs-8"
+      )
+    );
+    toolbar.append(info);
+
+    if (has("cache.write")) {
+      const rebuildAll = node("button", t("Rebuild tất cả", "Rebuild all"), "btn btn-sm btn-primary");
+      rebuildAll.type = "button";
+      rebuildAll.addEventListener("click", async () => {
+        if (!(await App.confirm(t("Xóa và nạp lại toàn bộ cache lõi?", "Clear and rebuild all core caches?")))) return;
+        rebuildAll.disabled = true;
+        try {
+          const result = await request("/api/admin/core/cache/rebuild", { method: "POST", body: {} });
+          App.toast(
+            t("Đã rebuild cache: ", "Cache rebuilt: ") +
+              (result.result?.reloaded?.length || 0) +
+              t(" namespace được nạp lại.", " namespace(s) reloaded.")
+          );
+          await show("cache");
+        } catch (error) {
+          App.toast(error.message, true);
+        } finally {
+          rebuildAll.disabled = false;
+        }
+      });
+      toolbar.append(rebuildAll);
+    }
+    host.append(toolbar);
+
+    host.append(
+      summary([
+        [t("Driver", "Driver"), state.driver, "primary"],
+        [t("Namespace", "Namespaces"), state.namespaces, "info"],
+        [t("Entry hiện tại", "Current entries"), state.totalEntries, "success"],
+        [
+          t("Hit rate", "Hit rate"),
+          state.hitRate == null ? "—" : state.hitRate + "%",
+          state.hitRate == null || state.hitRate >= 50 ? "success" : "warning"
+        ]
+      ])
+    );
+
+    host.append(
+      node(
+        "div",
+        t(
+          "TTL và giới hạn entry được cấu hình theo từng namespace. Rebuild Config/Permission/Feature Flags sẽ tự nạp lại DB; cache lazy sẽ được nạp khi có request tiếp theo.",
+          "TTL and entry limits are configured per namespace. Config/Permission/Feature Flags rebuild from DB automatically; lazy caches refill on the next request."
+        ),
+        "alert alert-light-primary mb-6"
+      )
+    );
+
+    const shell = tableShell([
+      "Namespace",
+      t("Entries", "Entries"),
+      "TTL",
+      t("Giới hạn", "Limit"),
+      t("Hits / Misses", "Hits / Misses"),
+      t("Hit rate", "Hit rate"),
+      t("Evict / Expire", "Evict / Expire"),
+      t("Thao tác", "Actions")
+    ]);
+
+    for (const item of state.items || []) {
+      const tr = node("tr");
+      tr.append(
+        node("td", item.namespace, "fw-bold font-monospace"),
+        node("td", String(item.entries)),
+        node("td", ttl(item.ttlMs), "text-nowrap"),
+        node("td", String(item.maxEntries)),
+        node("td", item.hits + " / " + item.misses, "text-nowrap"),
+        node("td", item.hitRate == null ? "—" : item.hitRate + "%"),
+        node("td", item.evictions + " / " + item.expirations, "text-nowrap")
+      );
+      const actions = node("td");
+      if (has("cache.write")) {
+        actions.append(
+          App.actionMenu(
+            [
+              {
+                label: t("Rebuild namespace", "Rebuild namespace"),
+                action: async () => {
+                  try {
+                    const result = await request("/api/admin/core/cache/rebuild", {
+                      method: "POST",
+                      body: { namespace: item.namespace }
+                    });
+                    App.toast(
+                      result.result?.reloaded
+                        ? t("Đã clear và nạp lại cache.", "Cache cleared and reloaded.")
+                        : t("Đã clear cache; sẽ tự nạp khi dùng.", "Cache cleared; it will refill on demand.")
+                    );
+                    await show("cache");
+                  } catch (error) {
+                    App.toast(error.message, true);
+                  }
+                }
+              }
+            ],
+            { label: t("Thao tác", "Actions") }
+          )
+        );
+      } else actions.append("—");
+      tr.append(actions);
       shell.body.append(tr);
     }
 
@@ -1637,6 +1774,7 @@ window.renderCorePlatform = async (panel, vi) => {
       if (id === "permissions") await renderPermissions();
       else if (id === "jobs") await renderJobs();
       else if (id === "modules") await renderModules();
+      else if (id === "cache") await renderCache();
       else if (id === "repair") await renderRepair();
       else if (id === "storage") await renderStorage();
       else if (id === "retention") await renderRetention();

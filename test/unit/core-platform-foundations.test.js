@@ -106,6 +106,7 @@ test("core administration API is centralized and audited", () => {
     "/jobs",
     "/events",
     "/modules",
+    "/cache",
     "/storage",
     "/retention",
     "/migrations",
@@ -119,7 +120,17 @@ test("core administration API is centralized and audited", () => {
 test("Metronic core platform UI exposes managed core tabs with infinite tables", () => {
   const ui = read("public/js/core-platform.js");
   new vm.Script(ui);
-  for (const id of ["permissions", "jobs", "modules", "storage", "retention", "migrations", "features", "incidents"])
+  for (const id of [
+    "permissions",
+    "jobs",
+    "modules",
+    "cache",
+    "storage",
+    "retention",
+    "migrations",
+    "features",
+    "incidents"
+  ])
     assert.ok(ui.includes(`["${id}"`), id);
   assert.match(ui, /App\.actionMenu/);
   assert.match(ui, /App\.infiniteTable/);

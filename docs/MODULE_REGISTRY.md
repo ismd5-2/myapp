@@ -15,6 +15,7 @@ Nếu một module đang healthy nhưng dependency chuyển sang disabled/degrad
 Registry hiện theo dõi:
 
 - MongoDB
+- Core Cache
 - Config
 - Permission Engine
 - Event Bus

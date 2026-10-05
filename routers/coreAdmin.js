@@ -114,6 +114,29 @@ router.get("/events", async (req, res) => {
   );
 });
 
+router.get("/cache", async (req, res) => {
+  return res.apiSuccess(services.cache.stats());
+});
+
+router.post("/cache/rebuild", async (req, res) => {
+  const namespace = String(req.body?.namespace || "").trim();
+  if (namespace) {
+    const known = new Set(services.cache.stats().items.map(item => item.namespace));
+    if (!known.has(namespace)) throw new AppError(400, "errors.validation");
+  }
+  const result = namespace ? await services.cache.rebuild(namespace) : await services.cache.rebuildAll();
+  await services.audit.record(req, {
+    action: "cache.rebuild",
+    resource: "cache",
+    target: namespace || "all",
+    metadata: result
+  });
+  return res.apiSuccess({
+    result,
+    stats: services.cache.stats()
+  });
+});
+
 router.get("/repair", async (req, res) => {
   return res.apiSuccess(
     await services.repairTools.inspect({

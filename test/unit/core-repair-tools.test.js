@@ -72,14 +72,10 @@ test("Config repair disables sensitive public keys and reports invalid values wi
   assert.equal(repair.valueMatchesType("1", "number"), false);
 });
 
-test("cache rebuild reuses central services and clears runtime caches", () => {
+test("cache rebuild delegates to the centralized Core Cache", () => {
   const source = read("services/repairTools.js");
-  assert.match(source, /config\.refresh\(\)/);
-  assert.match(source, /permissionEngine"\)\.reload\(\)/);
-  assert.match(source, /featureFlags"\)\.reload\(\)/);
-  assert.match(source, /user"\)\.clear\(\)/);
-  assert.match(source, /addons\/i18n"\)\.clear\(\)/);
-  assert.match(source, /moduleRegistry"\)\.clear\(\)/);
+  assert.match(source, /cache\.rebuildAll\(\)/);
+  assert.match(source, /cache\.stats\(\)/);
 });
 
 test("repair API is permission-gated and all mutations run through SystemTask and Audit", () => {
@@ -112,6 +108,6 @@ test("Module Registry tracks Repair Tools as a dependency-aware core module", ()
   const source = read("services/moduleRegistry.js");
   assert.match(source, /id: "repair"/);
   assert.match(source, /name: "Repair Tools"/);
-  assert.match(source, /dependencies: \["database", "config", "systemTasks", "storage"\]/);
+  assert.match(source, /dependencies: \["database", "config", "cache", "systemTasks", "storage"\]/);
   assert.match(source, /require\("\.\/repairTools"\)\.TOOLS\.length/);
 });

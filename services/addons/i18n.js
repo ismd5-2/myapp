@@ -1,8 +1,10 @@
 /** Addon-scoped translations loaded only from the installed immutable package. */
 const fs = require("node:fs/promises");
 const path = require("node:path");
+const cache = require("../cache");
 
-const cache = new Map();
+const CACHE_NAMESPACE = "addon.i18n";
+cache.configure(CACHE_NAMESPACE, { ttlMs: 0, maxEntries: 500 });
 
 function flatten(value, prefix = "", output = {}) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return output;
@@ -32,14 +34,15 @@ async function dictionaries(doc) {
   const definition = doc.manifest?.i18n;
   if (!definition) return null;
   const cacheKey = `${doc._id}:${doc.digest}`;
-  if (cache.has(cacheKey)) return cache.get(cacheKey);
+  const cached = cache.get(CACHE_NAMESPACE, cacheKey);
+  if (cached) return cached;
 
   const directory = require("./manager").directory(doc._id, doc.digest);
   const loaded = {};
   for (const [language, file] of Object.entries(definition.locales)) {
     loaded[language] = JSON.parse(await fs.readFile(path.join(directory, file), "utf8"));
   }
-  cache.set(cacheKey, loaded);
+  cache.set(CACHE_NAMESPACE, cacheKey, loaded);
   return loaded;
 }
 
@@ -70,7 +73,13 @@ async function translate(doc, lang, key, vars = {}) {
 }
 
 function clear(addonId = "") {
-  for (const key of cache.keys()) if (!addonId || key.startsWith(addonId + ":")) cache.delete(key);
+  if (!addonId) return cache.clear(CACHE_NAMESPACE);
+  let removed = 0;
+  for (const key of cache.keys(CACHE_NAMESPACE)) {
+    if (!key.startsWith(addonId + ":")) continue;
+    if (cache.remove(CACHE_NAMESPACE, key)) removed += 1;
+  }
+  return removed;
 }
 
 module.exports = { bundle, translator, translate, clear };

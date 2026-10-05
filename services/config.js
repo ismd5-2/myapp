@@ -9,6 +9,10 @@
  */
 const AppError = require("./appError");
 const Config = require("../models/Config");
+const cache = require("./cache");
+
+const CACHE_NAMESPACE = "config";
+cache.configure(CACHE_NAMESPACE, { ttlMs: 0, maxEntries: 2 });
 
 const ALLOWED_TYPES = ["string", "number", "boolean", "array", "object", "null"];
 
@@ -77,8 +81,10 @@ async function load() {
   const documents = await Config.find({}).lean();
   const configs = {};
   for (const item of documents) configs[item.key] = item.value;
-  globalThis.configs = Object.freeze(configs);
-  return configs;
+  const frozen = Object.freeze(configs);
+  cache.set(CACHE_NAMESPACE, "all", frozen);
+  globalThis.configs = frozen;
+  return frozen;
 }
 
 async function refresh() {
@@ -86,8 +92,9 @@ async function refresh() {
 }
 
 function get(key, defaultValue = null) {
-  if (!globalThis.configs || typeof globalThis.configs !== "object") return defaultValue;
-  return Object.prototype.hasOwnProperty.call(globalThis.configs, key) ? globalThis.configs[key] : defaultValue;
+  const configs = cache.get(CACHE_NAMESPACE, "all", globalThis.configs);
+  if (!configs || typeof configs !== "object") return defaultValue;
+  return Object.prototype.hasOwnProperty.call(configs, key) ? configs[key] : defaultValue;
 }
 
 /**
@@ -154,6 +161,7 @@ async function remove(key) {
   return result;
 }
 
+cache.registerRebuilder(CACHE_NAMESPACE, refresh, 10);
 module.exports = {
   ALLOWED_TYPES,
   SENSITIVE_KEY_PATTERN,
