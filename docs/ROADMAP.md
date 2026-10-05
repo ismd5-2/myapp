@@ -15,6 +15,7 @@
 
 ## Đã hoàn tất
 
+- [x] Secrets / Credentials Center
 - [x] Permission Engine
 - [x] Event Bus
 - [x] Persistent Job Queue
@@ -126,8 +127,9 @@ Mục tiêu:
 
 ### P5 — Secrets / Credentials Center
 
-**Trạng thái:** PARTIAL FOUNDATION
-**Foundation:** `services/secretCrypto.js`.
+**Trạng thái:** DONE — core 1.25.0
+**Source:** services/credentials.js, services/credentialProviders.js, models/CredentialCheck.js, public/js/credentials.js.
+**Chi tiết:** [CREDENTIALS.md](CREDENTIALS.md). Hệ Thống Nâng Cao là tab Admin riêng; encrypted Config/CAS, metadata/validation, quyền/audit/socket. Rollout đối chiếu CI/CD commit hiện tại.
 
 Mục tiêu:
 

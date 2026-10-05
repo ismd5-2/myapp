@@ -14,7 +14,7 @@ const threshold = LEVELS[configured] || LEVELS.info;
 const recent = [];
 let alertHandler = null;
 function clean(value, key = "", depth = 0) {
-  if (/pass(word)?|secret|token|authorization|cookie|api.?key|credential/i.test(key)) return "[redacted]";
+  if (/pass(word)?|secret|token|authorization|cookie|(?:api|access).?key|credential/i.test(key)) return "[redacted]";
   if (depth > 4) return "[truncated]";
   if (value instanceof Error)
     return {
@@ -32,7 +32,7 @@ function clean(value, key = "", depth = 0) {
       .slice(0, key === "stack" ? 12000 : key === "body" ? 20000 : 4000)
       .replace(/(Bearer\s+)\S+/gi, "$1[redacted]")
       .replace(/(\b(?:mongodb(?:\+srv)?|https?):\/\/)[^/@\s]+@/gi, "$1[redacted]@")
-      .replace(/\b(password|secret|token|api[_-]?key)\s*[:=]\s*[^\s,}]+/gi, "$1=[redacted]")
+      .replace(/\b(password|secret|token|(?:api|access)[_-]?key)\s*[:=]\s*[^\s,}]+/gi, "$1=[redacted]")
       .replace(/((?:[?&]|&amp;)(?:token|key|secret|password|code)=)[^\s&#]+/gi, "$1[redacted]")
       .replace(/[\r\n\u0000-\u001f]/g, " ");
   if (Array.isArray(value)) return value.slice(0, 20).map(item => clean(item, "", depth + 1));

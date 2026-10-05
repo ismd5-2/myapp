@@ -50,6 +50,8 @@ const CORE_GRANTS = [
   "retention.write",
   "modules.read",
   "database.read",
+  "secrets.read",
+  "secrets.write",
   "transfer.read",
   "transfer.write",
   "trash.read",
@@ -227,6 +229,7 @@ function forRequest(req) {
   if (url === "/api/admin/core/data-transfer/export") return "transfer.read";
   const read = ["GET", "HEAD"].includes(req.method) || /\/layout\/preview$/.test(url);
   const modules = [
+    [/\/core\/credentials/, "secrets"],
     [/\/core\/data-transfer/, "transfer"],
     [/\/core\/trash/, "trash"],
     [/\/core\/api-management/, "api"],

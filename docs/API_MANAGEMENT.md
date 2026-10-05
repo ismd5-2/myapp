@@ -1,6 +1,6 @@
 # API Management Center — 1.22.0
 
-Trong Admin → Nền tảng lõi → Quản lý API. api.read cho phép xem inventory và usage, api.write cho phép tạo/sửa/xoay/thu hồi. Trang Bảo mật vẫn quản lý key của chính tài khoản. Admin có thể nhập ID tài khoản chủ key; để trống dùng tài khoản hiện tại. Không đổi chủ key sau tạo. Scope phải được cả chủ key và người thao tác cho phép; quyền cấp cao được kiểm tra lại ở mỗi request. Tài khoản bị tắt/khóa/banned hoặc key hết hạn/thu hồi bị từ chối.
+Trong Admin → Hệ Thống Nâng Cao → Quản lý API. api.read cho phép xem inventory và usage, api.write cho phép tạo/sửa/xoay/thu hồi. Trang Bảo mật vẫn quản lý key của chính tài khoản. Admin có thể nhập ID tài khoản chủ key; để trống dùng tài khoản hiện tại. Không đổi chủ key sau tạo. Scope phải được cả chủ key và người thao tác cho phép; quyền cấp cao được kiểm tra lại ở mỗi request. Tài khoản bị tắt/khóa/banned hoặc key hết hạn/thu hồi bị từ chối.
 
 Key qit_ được phát hành riêng với SHA-256 hash trong database, chỉ trả credential thô lúc tạo/xoay, không dùng JWT đăng nhập lâu dài. Danh sách, socket, usage và audit không trả hash/credential. Gửi X-API-Key (hoặc X-Tool-Key), không đặt key vào URL. Ví dụ: curl -H "X-API-Key: <key>" https://quangit.pro/api/core/v1/me
 

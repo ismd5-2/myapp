@@ -170,6 +170,7 @@
     "sensitive_not_public": "Configuration keys holding secrets cannot be made public"
   },
   "admin": {
+    "core": "Advanced System",
     "emails": "Sent emails",
     "user_updated": "User updated",
     "self_admin_protected": "You cannot remove your own admin access or disable your own account",
@@ -703,5 +704,9 @@
     "limit": "Each account can add up to 10 passkeys.",
     "exists": "This passkey is already registered.",
     "not_found": "Passkey not found for this account."
+  },
+  "credentials": {
+    "unavailable": "Credential encryption key is unavailable or stored data cannot be decrypted.",
+    "changed": "Credential changed. Refresh and try again."
   }
 }

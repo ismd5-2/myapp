@@ -1,0 +1,225 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const mongoose = require("mongoose");
+const puppeteer = require("puppeteer-core");
+const createApp = require("../../app");
+const User = require("../../models/User");
+const Config = require("../../models/Config");
+const services = require("../../services");
+const secretCrypto = require("../../services/secretCrypto");
+
+test(
+  "browser advanced system is independent; credentials mask, paginate, protect, cancel, update, reader and mobile",
+  { timeout: 90000 },
+  async () => {
+    assert.match(process.env.MONGO_URI || "", /^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/);
+    await mongoose.connect(process.env.MONGO_URI, { dbName: "app_ci_credentials_browser" });
+    await mongoose.connection.dropDatabase();
+    const server = createApp().listen(0, "127.0.0.1");
+    const priorUrl = process.env.APP_URL;
+    let browser;
+    try {
+      await new Promise(resolve => server.once("listening", resolve));
+      const base = "http://localhost:" + server.address().port;
+      process.env.APP_URL = base;
+      await Config.init();
+      await Config.create([
+        { key: "setup_completed", value: true, type: "boolean" },
+        { key: "analytics_enabled", value: false, type: "boolean" },
+        { key: "single_login_session", value: false, type: "boolean" },
+        { key: "site_url", value: base },
+        { key: "site_language", value: "vi" },
+        { key: "smtp_password", value: "browser-legacy-fixture" }
+      ]);
+      await services.config.load();
+      const [owner, reader] = await User.create(
+        ["owner", "reader"].map(name => ({
+          name,
+          username: "credentials_browser_" + name,
+          email: name + "@example.invalid",
+          passwordHash: "unused",
+          role: name === "owner" ? "admin" : "user",
+          permissions: { admin: name === "reader" ? ["secrets.read"] : [] },
+          settings: { loginAlerts: false }
+        }))
+      );
+      services.realtime.init(server);
+      browser = await puppeteer.launch({
+        executablePath: process.env.PASSKEY_BROWSER_BIN || "/usr/bin/chromium-browser",
+        headless: true,
+        args: ["--no-sandbox", "--disable-dev-shm-usage"]
+      });
+      let page = await browser.newPage();
+      const errors = [];
+      page.on("pageerror", error => errors.push(error.message));
+      const login = async user => {
+        const session = await services.auth.createSession(user, { get: () => "Credentials browser", ip: "127.0.0.1" });
+        await page.setCookie(
+          { name: "auth_token", value: session.token, url: base, httpOnly: true },
+          { name: "lang", value: "vi", url: base }
+        );
+        await page.goto(base + "/admin?tab=core", { waitUntil: "domcontentloaded" });
+        await page.waitForNetworkIdle({ idleTime: 300 });
+      };
+      const clickStable = async selector => {
+        await page.waitForSelector(selector);
+        await page.$eval(selector, el => el.scrollIntoView({ block: "center" }));
+        await page
+          .locator(selector)
+          .filter(el => {
+            const rect = el.getBoundingClientRect();
+            return el.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+          })
+          .click();
+      };
+      await login(owner);
+      assert.equal(await page.$eval('[data-admin-tab="core"]', el => el.textContent), "Hệ Thống Nâng Cao");
+      assert.equal(await page.$eval('[data-admin-tab="core"]', el => el.classList.contains("btn-primary")), true);
+      assert.equal(await page.$eval("[data-admin-subtabs-container]", el => el.classList.contains("d-none")), true);
+      await clickStable('[data-admin-tab="system"]');
+      await page.waitForSelector('[data-admin-subtabs="system"]');
+      assert.equal(await page.$('[data-admin-subtab="core"]'), null);
+      await page.waitForNetworkIdle({ idleTime: 300 });
+      await clickStable('[data-admin-tab="core"]');
+      await page.waitForNetworkIdle({ idleTime: 300 });
+      await clickStable('[data-core-tab="credentials"]');
+      await page.waitForSelector('[data-credential-id="smtp_password"]');
+      await page.waitForNetworkIdle({ idleTime: 300 });
+      assert.equal(await page.$$eval("[data-credentials-table] tbody tr", rows => rows.length), 10);
+      assert.equal(
+        await page.$eval("[data-credentials]", el => el.textContent.includes("browser-legacy-fixture")),
+        false
+      );
+      const row = '[data-credential-id="smtp_password"]';
+      const menu = async index => {
+        await clickStable(row + " .dropdown-toggle");
+        await page.locator(row + " .dropdown-menu button:nth-child(" + index + ")").click();
+      };
+      let protectCalls = 0,
+        updateCalls = 0;
+      page.on("request", request => {
+        if (request.url().endsWith("/smtp_password/protect")) protectCalls++;
+        if (request.url().endsWith("/smtp_password") && request.method() === "PATCH") updateCalls++;
+      });
+      await menu(3);
+      await page.waitForSelector(".swal2-popup", { visible: true });
+      await page.locator(".swal2-cancel").click();
+      await page.waitForSelector(".swal2-popup", { hidden: true });
+      assert.equal(protectCalls, 0);
+      assert.equal((await Config.findOne({ key: "smtp_password" }).lean()).value, "browser-legacy-fixture");
+      await menu(3);
+      await page.waitForSelector(".swal2-popup", { visible: true });
+      await page.locator(".swal2-confirm").click();
+      await page.waitForFunction(() =>
+        document.querySelector('[data-credential-id="smtp_password"]')?.textContent.includes("Đã mã hóa")
+      );
+      assert.equal(protectCalls, 1);
+      assert.equal(
+        secretCrypto.decrypt((await Config.findOne({ key: "smtp_password" }).lean()).value),
+        "browser-legacy-fixture"
+      );
+      await menu(1);
+      await page.waitForSelector("[data-credential-value]", { visible: true });
+      assert.equal(await page.$eval("[data-credential-value]", el => el.type), "password");
+      await page.type("[data-credential-value]", "browser-new-fixture");
+      await page.locator("[data-credential-save]").click();
+      await page.waitForSelector(".swal2-popup", { visible: true });
+      await page.locator(".swal2-cancel").click();
+      await page.waitForFunction(() => !document.querySelector("[data-credential-save]").disabled);
+      assert.equal(updateCalls, 0);
+      assert.equal(await page.$eval("[data-credential-value]", el => el.value), "");
+      await page.type("[data-credential-value]", "browser-new-fixture");
+      await page.locator("[data-credential-save]").click();
+      await page.waitForSelector(".swal2-popup", { visible: true });
+      await page.locator(".swal2-confirm").click();
+      await page.waitForFunction(() => document.querySelector("[data-credentials-form]").hidden);
+      await page.waitForNetworkIdle({ idleTime: 300 });
+      assert.equal(updateCalls, 1);
+      assert.equal(
+        secretCrypto.decrypt((await Config.findOne({ key: "smtp_password" }).lean()).value),
+        "browser-new-fixture"
+      );
+      assert.equal(await page.$eval("[data-credential-value]", el => el.value), "");
+      assert.equal(await page.$eval("[data-credentials]", el => el.textContent.includes("browser-new-fixture")), false);
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await page.waitForFunction(() => document.querySelectorAll("[data-credentials-table] tbody tr").length === 13);
+      await page.setViewport({ width: 390, height: 844 });
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+      if (process.env.CREDENTIALS_SCREENSHOT)
+        await page.screenshot({ path: process.env.CREDENTIALS_SCREENSHOT, fullPage: true });
+      assert.equal(await page.evaluate(() => App.socket.listeners("admin:credentials").length), 1);
+      await clickStable('[data-admin-tab="system"]');
+      await page.waitForSelector('[data-admin-subtabs="system"]');
+      assert.equal(await page.evaluate(() => App.socket.listeners("admin:credentials").length), 0);
+      assert.deepEqual(errors, []);
+      await page.setViewport({ width: 800, height: 600 });
+      await clickStable('[data-admin-tab="core"]');
+      await page.waitForNetworkIdle({ idleTime: 300 });
+      await page.evaluate(() => {
+        const original = App.request;
+        let release;
+        const gate = new Promise(resolve => {
+          release = resolve;
+        });
+        window.__releaseCredentialLoad = () => {
+          App.request = original;
+          release();
+        };
+        window.__credentialLoadStarted = false;
+        App.request = async (...args) => {
+          if (String(args[0]).startsWith("/api/admin/core/credentials") && !window.__credentialLoadStarted) {
+            window.__credentialLoadStarted = true;
+            await gate;
+          }
+          return original(...args);
+        };
+      });
+      await clickStable('[data-core-tab="credentials"]');
+      await page.waitForFunction(() => window.__credentialLoadStarted);
+      await clickStable('[data-core-tab="permissions"]');
+      await page.evaluate(() => window.__releaseCredentialLoad());
+      await page.waitForFunction(() => App.socket.listeners("admin:credentials").length === 0);
+      assert.equal(await page.$("[data-credentials]"), null, "late initial response does not revive a discarded tab");
+      assert.equal(await page.$eval('[data-core-tab="permissions"]', el => el.classList.contains("active")), true);
+      assert.deepEqual(errors, []);
+      await page.close();
+      page = await browser.newPage();
+      page.on("pageerror", error => errors.push(error.message));
+      await login(reader);
+      await page.waitForSelector("[data-credentials-table]");
+      assert.equal(await page.$eval('[data-admin-tab="core"]', el => el.hidden), false);
+      assert.equal(await page.$eval('[data-admin-tab="system"]', el => el.hidden), true);
+      assert.equal(await page.$$eval("[data-credentials-table] .dropdown-toggle", els => els.length), 0);
+      assert.equal(await page.$eval("[data-credentials-form]", el => el.hidden), true);
+      const denied = await page.evaluate(async () => {
+        try {
+          await App.request("/api/admin/core/credentials/smtp_password", {
+            method: "PATCH",
+            body: { value: "denied-fixture" }
+          });
+          return 200;
+        } catch (error) {
+          return error.status;
+        }
+      });
+      assert.equal(denied, 403);
+      assert.deepEqual(errors, []);
+    } catch (error) {
+      if (browser && process.env.CREDENTIALS_SCREENSHOT) {
+        const pages = await browser.pages();
+        await pages[pages.length - 1]
+          .screenshot({ path: process.env.CREDENTIALS_SCREENSHOT, fullPage: true })
+          .catch(() => {});
+      }
+      throw error;
+    } finally {
+      await browser?.close();
+      if (services.realtime.io) await new Promise(resolve => services.realtime.io.close(resolve));
+      if (server.listening) await new Promise(resolve => server.close(resolve));
+      await mongoose.connection.dropDatabase();
+      await mongoose.disconnect();
+      if (priorUrl === undefined) delete process.env.APP_URL;
+      else process.env.APP_URL = priorUrl;
+    }
+  }
+);

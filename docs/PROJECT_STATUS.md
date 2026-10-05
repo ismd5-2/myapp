@@ -1,8 +1,8 @@
 # Trạng thái dự án QuangIT
 
 > Cập nhật gần nhất: 2026-10-05
-> Source tham chiếu khi tạo tài liệu: `3153d7744940e9d6c88cfc22a99585051bfcc5a3`
-> App version: `1.24.0` (Data Import / Export Center; trạng thái rollout phải đối chiếu CI/CD của commit hiện tại)
+> Source tham chiếu khi tạo tài liệu: `6c3612954b08cf7a87c065a81f23b85eeffc9c9c`
+> App version: `1.25.0` (Secrets / Credentials Center và Hệ Thống Nâng Cao; trạng thái rollout phải đối chiếu CI/CD của commit hiện tại)
 
 ## Nguồn sự thật
 
@@ -29,7 +29,7 @@ Nếu tài liệu lệch source, sửa tài liệu trong cùng PR/commit.
 - Git là source of truth.
 - CI PASS thì auto-merge theo workflow hiện tại; sau merge phải kiểm tra CI main, Deploy Production, health/readiness và Full CI.
 - Không đụng `.well-known/` nếu nhiệm vụ không yêu cầu.
-- Commit production được xác minh gần nhất khi tạo file này: `3153d77` (baseline 1.23.0 đã deploy, CI/Deploy/Full CI pass, app/MongoDB healthy; rollout 1.24.0 phải đối chiếu CI/CD commit hiện tại).
+- Commit production baseline được xác minh: `6c36129` (1.24.0, CI/Deploy/Full CI pass, 477 tests; app/MongoDB healthy). Rollout 1.25.0 phải đối chiếu CI/CD commit mới nhất.
 
 ## Core platform đã hoàn tất
 
@@ -52,6 +52,7 @@ Nếu tài liệu lệch source, sửa tài liệu trong cùng PR/commit.
 | Data Import / Export Center | DONE | JSON safe resource, validation/dry-run, actor preview, CAS, partial results, draft-only layout, tasks/audit; xem DATA_TRANSFER.md |
 | Trash / Restore Center | DONE | Feature Flags soft delete, restore/purge, owner-isolated addon registry, retention 30 ngày, audit/socket; xem TRASH.md |
 | API Management Center | DONE | Scoped key lifecycle, shared quota, hourly usage 30 ngày, audit/admin UI; xem API_MANAGEMENT.md |
+| Secrets / Credentials Center | DONE | Inventory provider/module, masked, encrypted Config, update/protect/CAS, local/provider validation, grants/audit/socket; xem CREDENTIALS.md |
 | Audit Log | DONE | Core mutations mới ghi audit |
 | System Tasks | DONE | Tác vụ dài/repair chạy qua SystemTask |
 | Cron Scheduler | DONE | HTTP jobs + cleanup + retention |
@@ -74,12 +75,7 @@ API Management Center đã có: tab Quản lý API, api.read/api.write, dùng l�
 
 ### Secrets
 
-Đã có:
-
-- `services/secretCrypto.js`
-- mã hóa secret cho một số module như SMTP/Cloudflare/push
-
-Chưa có Secrets / Credentials Center tập trung.
+Secrets / Credentials Center hoàn tất trong core 1.25.0. Admin Dashboard có tab Hệ Thống Nâng Cao độc lập; giữ /admin?tab=core. Dùng secretCrypto và Config provider hiện có, không tạo vault trùng. CredentialCheck chỉ metadata validation; root env/Web Push/Webhooks managed separately. Xem [CREDENTIALS.md](CREDENTIALS.md) và DEPLOYMENT.md cho khóa/legacy/rollback.
 
 ### Database/index health
 
@@ -124,11 +120,11 @@ Core Storage đã tách API/driver boundary, nhưng runtime hiện chủ yếu d
 
 Theo `docs/ROADMAP.md`, mục chưa hoàn thành có ưu tiên cao nhất hiện tại là:
 
-**P5 — Secrets / Credentials Center**
+**P6 — Object Storage Drivers: S3 / R2 / MinIO**
 
 Khi người dùng nói “tiếp tục” mà không chỉ định chức năng khác:
 
-1. Xác minh secretCrypto và các provider/credential hiện tại.
-2. Chỉ triển khai **Secrets / Credentials Center** khi người dùng yêu cầu tiếp tục.
+1. Xác minh Core Storage abstraction và offsite S3 foundation hiện tại.
+2. Chỉ triển khai **Object Storage Drivers** khi người dùng yêu cầu tiếp tục.
 3. Không tự bắt đầu mục tiếp theo trong cùng lượt.
 4. Sau khi hoàn thành + deploy + Full CI PASS, cập nhật file này và `docs/ROADMAP.md`, rồi dừng chờ người dùng.

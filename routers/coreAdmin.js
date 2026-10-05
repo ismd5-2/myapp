@@ -26,6 +26,8 @@ router.get("/api-management/:id/usage", async (req, res) =>
   res.apiSuccess(await services.apiManagement.history(req.params.id))
 );
 
+router.use("/credentials", require("./credentials"));
+
 router.get("/data-transfer", (req, res) => res.apiSuccess(services.dataTransfer.catalog(req)));
 router.get("/data-transfer/history", async (req, res) =>
   res.apiSuccess(await services.dataTransfer.history(req, req.query))

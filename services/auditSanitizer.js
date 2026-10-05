@@ -2,7 +2,8 @@
  * Loại bỏ dữ liệu nhạy cảm khỏi metadata trước khi ghi vào nhật ký kiểm toán.
  */
 const REDACTED = "[REDACTED]";
-const SENSITIVE = /(pass(word)?|token|secret|api[_-]?key|authorization|cookie|session|otp|credential|private[_-]?key)/i;
+const SENSITIVE =
+  /(pass(word)?|token|secret|(?:api|access)[_-]?key|authorization|cookie|session|otp|credential|private[_-]?key)/i;
 
 function sanitize(value, depth = 0) {
   if (depth > 6) return "[TRUNCATED]";
@@ -23,7 +24,7 @@ function sanitize(value, depth = 0) {
     const text = value
       .replace(/(Bearer\s+)\S+/gi, "$1[REDACTED]")
       .replace(/(\b(?:mongodb(?:\+srv)?|https?):\/\/)[^/@\s]+@/gi, "$1[REDACTED]@")
-      .replace(/\b(password|secret|token|api[_-]?key)\s*[:=]\s*[^\s,}]+/gi, "$1=[REDACTED]");
+      .replace(/\b(password|secret|token|(?:api|access)[_-]?key)\s*[:=]\s*[^\s,}]+/gi, "$1=[REDACTED]");
     return text.length > 2000 ? text.slice(0, 2000) + "…" : text;
   }
   return value;

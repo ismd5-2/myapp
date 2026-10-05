@@ -10,6 +10,7 @@
 const AppError = require("./appError");
 const Config = require("../models/Config");
 const cache = require("./cache");
+const credentials = require("./credentialProviders");
 
 const CACHE_NAMESPACE = "config";
 cache.configure(CACHE_NAMESPACE, { ttlMs: 0, maxEntries: 2 });
@@ -24,7 +25,7 @@ const ALLOWED_TYPES = ["string", "number", "boolean", "array", "object", "null"]
 const SENSITIVE_KEY_PATTERN = /(pass(word)?|secret|token|api[_-]?key|private[_-]?key|credential)/i;
 
 function isSensitiveKey(key) {
-  return SENSITIVE_KEY_PATTERN.test(String(key || ""));
+  return credentials.keys.has(key) || SENSITIVE_KEY_PATTERN.test(String(key || ""));
 }
 
 /**
@@ -101,7 +102,8 @@ function get(key, defaultValue = null) {
   }
   const configs = cache.get(CACHE_NAMESPACE, "all", globalConfigs);
   if (!configs || typeof configs !== "object") return defaultValue;
-  return Object.prototype.hasOwnProperty.call(configs, key) ? configs[key] : defaultValue;
+  const value = Object.prototype.hasOwnProperty.call(configs, key) ? configs[key] : defaultValue;
+  return credentials.keys.has(key) ? credentials.decode(value) : value;
 }
 
 /**
@@ -123,13 +125,16 @@ async function set(key, value, type = "string", description = "", isPublic = fal
     throw new AppError(400, "config.sensitive_not_public");
   }
 
-  const normalizedValue = normalizeValue(value, type);
+  const normalizedValue = credentials.keys.has(normalizedKey)
+    ? credentials.encode(normalizeValue(value, type))
+    : normalizeValue(value, type);
   const config = await Config.findOneAndUpdate(
     { key: normalizedKey },
     { $set: { value: normalizedValue, type, description, public: Boolean(isPublic) } },
     { new: true, upsert: true, setDefaultsOnInsert: true, runValidators: true }
   );
   await refresh();
+  notifyCredentials([normalizedKey]);
   return config;
 }
 
@@ -142,7 +147,9 @@ async function setMany(entries = []) {
     if (item.public && isSensitiveKey(key)) throw new AppError(400, "config.sensitive_not_public");
     normalized.push({
       key,
-      value: normalizeValue(item.value, type),
+      value: credentials.keys.has(key)
+        ? credentials.encode(normalizeValue(item.value, type))
+        : normalizeValue(item.value, type),
       type,
       description: item.description || "",
       public: Boolean(item.public)
@@ -159,13 +166,22 @@ async function setMany(entries = []) {
     }))
   );
   await refresh();
+  notifyCredentials(normalized.map(item => item.key));
   return Config.find({ key: { $in: normalized.map(item => item.key) } }).lean();
 }
 
 async function remove(key) {
   const result = await Config.deleteOne({ key: normalizeKey(key) });
   await refresh();
+  notifyCredentials([normalizeKey(key)]);
   return result;
+}
+
+function notifyCredentials(keys) {
+  if (keys.some(key => credentials.keys.has(key) || /^(smtp_|backup_s3_|pusher_)/.test(key))) {
+    // Lazy import avoids the config/realtime initialization cycle. Payload has no credential data.
+    require("./realtime").emitLocalPermission("secrets.read", "admin:credentials", {});
+  }
 }
 
 cache.registerRebuilder(CACHE_NAMESPACE, refresh, 10);
