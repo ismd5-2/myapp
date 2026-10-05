@@ -4,6 +4,7 @@
 - Google/Facebook Authorization Code, state/browser/PKCE/nonce/signature và provider identity validation; không ghép tài khoản chỉ vì trùng email. Liên kết/gỡ tại Hồ sơ → Bảo mật, recent auth và chặn gỡ phương thức cuối đồng thời.
 - OTP Telegram thay mật khẩu theo lựa chọn của chủ repository: liên kết private chat một lần, OTP 5 phút/5 lần thử, HMAC, browser binding, quota và phản hồi không lộ tài khoản. Giữ TOTP/phê duyệt/chính sách phiên chung.
 - Google reCAPTCHA v2: đăng ký và social start khi bật; đăng nhập bắt buộc sau 4 lần sai trong 15 phút. Bộ đếm MongoDB, server siteverify/hostname/expiry, CSP có điều kiện và mobile compact.
+- Browser test dùng locator cuộn nút Hồ sơ vào viewport trước click; tránh hit-test loại nút ngoài màn hình trước khi cuộn trên Chrome CI.
 - Thêm unique/TTL metadata models, audit/scope socket cleanup, kiểm thử provider doubles/API/browser; không thêm dependency/env/port bắt buộc. Hướng dẫn cấu hình tại docs/AUTH_METHODS.md và DEPLOYMENT.md.
 
 ## 2026-10-05 — Kiểm tra browser Credentials trước merge và chờ đóng hộp thoại

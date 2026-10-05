@@ -120,14 +120,9 @@ test(
         interaction = selector;
         await page.waitForNetworkIdle({ idleTime: 300 });
         await page.waitForSelector(selector);
-        await page.$eval(selector, el => el.scrollIntoView({ block: "center" }));
-        await page
-          .locator(selector)
-          .filter(el => {
-            const r = el.getBoundingClientRect();
-            return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
-          })
-          .click();
+        // Let the locator scroll before its visibility checks. A hit-test filter runs
+        // before scrolling and can reject an offscreen profile button forever.
+        await page.locator(selector).click();
       };
       const go = async path => {
         await page.goto(base + path, { waitUntil: "domcontentloaded" });
