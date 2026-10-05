@@ -22,6 +22,7 @@ async function bootstrap() {
   await services.permissionEngine.init();
   await services.featureFlags.init();
   await services.trash.init();
+  await services.dataTransfer.init();
   await services.securityDefense.init();
   services.systemAlerts.start();
   require("./services/emailOutbox").start();

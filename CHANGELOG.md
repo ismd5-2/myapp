@@ -1,3 +1,11 @@
+## 2026-10-05 — Data Import / Export Center (core 1.24.0)
+
+- Tab Nhập / Xuất dữ liệu: gói JSON 2 MiB/500 mục, chọn resource, file/textarea, validation/dry-run và bảng trước/sau. Bắt buộc preview trước apply; Hủy không ghi dữ liệu.
+- Safe config allowlist, roles tùy chỉnh, Feature Flags đang hoạt động, website text/theme/language/announcement và safe layout blocks. Không chuyển credentials, built-in roles hoặc Trash; layout chỉ lưu draft qua Site Studio.
+- Quyền transfer.read/write + quyền resource, plan actor/expiry/one-use, preflight fingerprint và timestamp/revision CAS. Shared backup lease ngăn chạy đồng thời; báo partial result khi conflict sau preflight.
+- SystemTask + Audit metadata, cache refresh/Event Bus, account socket; preview TTL 10 phút, metadata sau apply 24 giờ, clear payload khi hoàn tất hoặc restart gián đoạn.
+- Cập nhật vận hành và roadmap; kiểm thử MongoDB, quyền/IDOR/concurrency/partial failure, draft-only và browser/mobile. Xem docs/DATA_TRANSFER.md.
+
 ## 2026-10-05 — Trash / Soft Delete / Restore Center (core 1.23.0)
 
 - Admin → Nền tảng lõi → Thùng rác: snapshot an toàn, actor/resource/time, lọc resource, khôi phục và xóa vĩnh viễn; trash.read/write và quyền resource riêng.

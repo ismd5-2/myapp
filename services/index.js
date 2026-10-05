@@ -87,6 +87,7 @@ module.exports = {
   webhooks: require("./webhooks"),
   apiManagement: require("./apiManagement"),
   trash: require("./trash"),
+  dataTransfer: require("./dataTransfer"),
   migrations,
   featureFlags,
   incidents,

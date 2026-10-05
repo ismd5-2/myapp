@@ -26,6 +26,21 @@ router.get("/api-management/:id/usage", async (req, res) =>
   res.apiSuccess(await services.apiManagement.history(req.params.id))
 );
 
+router.get("/data-transfer", (req, res) => res.apiSuccess(services.dataTransfer.catalog(req)));
+router.get("/data-transfer/history", async (req, res) =>
+  res.apiSuccess(await services.dataTransfer.history(req, req.query))
+);
+router.post("/data-transfer/export", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  res.apiSuccess(await services.dataTransfer.exportBundle(req, req.body?.resources));
+});
+router.post("/data-transfer/preview", async (req, res) =>
+  res.apiSuccess(await services.dataTransfer.preview(req, req.body))
+);
+router.post("/data-transfer/:id/apply", async (req, res) =>
+  res.apiSuccess(await services.dataTransfer.apply(req, req.params.id))
+);
+
 router.get("/trash", async (req, res) => res.apiSuccess(await services.trash.list(req, req.query)));
 router.post("/trash/:resource/:id/restore", async (req, res) => {
   await services.trash.act(req, req.params.resource, req.params.id, "restore");
