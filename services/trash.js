@@ -1,0 +1,218 @@
+const crypto = require("node:crypto");
+const mongoose = require("mongoose");
+const Resource = require("../models/TrashResource");
+const FeatureFlag = require("../models/FeatureFlag");
+const featureFlags = require("./featureFlags");
+const permissions = require("./adminPermissions");
+const audit = require("./audit");
+const realtime = require("./realtime");
+const AppError = require("./appError");
+const logger = require("./logger");
+const providers = new Map();
+const activeFilter = Object.freeze({ _trash: { $exists: false } });
+
+async function register(resource, options) {
+  const { model, label, fields, ownerField = "", readGrant = "", writeGrant = "", addon = "", afterChange } = options;
+  if (
+    !/^(core\.[a-z-]+|addon:[a-z0-9_-]+:[a-z0-9_-]+)$/.test(resource) ||
+    !model?.schema?.options?.timestamps ||
+    !model.schema.path("updatedAt") ||
+    model.schema.path("_id")?.instance !== "ObjectId" ||
+    !Array.isArray(fields) ||
+    fields.length > 20 ||
+    fields.some(field => !/^[a-z][a-zA-Z0-9_]*$/.test(field) || /secret|password|token|credential|hash/i.test(field)) ||
+    (ownerField && model.schema.path(ownerField)?.instance !== "ObjectId") ||
+    typeof label !== "string" ||
+    !label ||
+    label.length > 120
+  )
+    throw new AppError(400, "errors.validation");
+  if (addon && (!ownerField || !model.collection.name.startsWith("addon_" + addon + "_")))
+    throw new AppError(403, "errors.forbidden");
+  const meta = { label, collectionName: model.collection.name, ownerField, readGrant, writeGrant, addon };
+  const existing = await Resource.findById(resource).lean();
+  if (existing && ["collectionName", "ownerField", "addon"].some(key => existing[key] !== meta[key]))
+    throw new AppError(409, "errors.validation");
+  await Resource.updateOne({ _id: resource }, { $set: meta }, { upsert: true });
+  const collection = mongoose.connection.db.collection(meta.collectionName);
+  if (!model.schema.path("_trash")) model.schema.add({ _trash: { type: mongoose.Schema.Types.Mixed, select: false } });
+  const indexes = [
+    [{ "_trash.id": 1 }, { unique: true, sparse: true }],
+    [{ "_trash.deletedAt": 1 }, {}]
+  ];
+  if (ownerField) indexes.push([{ [ownerField]: 1, "_trash.deletedAt": -1 }, {}]);
+  for (const [key, opts] of indexes) {
+    if (!model.schema.indexes().some(([existing]) => JSON.stringify(existing) === JSON.stringify(key)))
+      model.schema.index(key, opts);
+    await collection.createIndex(key, opts);
+  }
+  providers.set(resource, { ...meta, fields, collection, afterChange });
+  return {
+    active: userId => ({
+      ...activeFilter,
+      ...(ownerField ? { [ownerField]: new mongoose.Types.ObjectId(String(userId)) } : {})
+    }),
+    discard: (req, id) => discard(resource, { _id: new mongoose.Types.ObjectId(String(id)) }, req, !!ownerField)
+  };
+}
+async function init() {
+  await register("core.features", {
+    model: FeatureFlag,
+    label: "Feature Flags",
+    fields: ["key", "name", "enabled", "rollout"],
+    readGrant: "features.read",
+    writeGrant: "features.write",
+    afterChange: featureFlags.reload
+  });
+}
+function release(addon) {
+  for (const [key, item] of providers) if (item.addon === addon) providers.delete(key);
+}
+function allowed(item, req, write = false, own = false) {
+  if (!req?.user?._id) return false;
+  if (item.ownerField) return true;
+  return !own && permissions.can(req.user, write ? item.writeGrant : item.readGrant);
+}
+function ownerFilter(item, req) {
+  return item.ownerField ? { [item.ownerField]: new mongoose.Types.ObjectId(String(req.user._id)) } : {};
+}
+async function notify(resource, item, req, action, target) {
+  const provider = providers.get(resource);
+  try {
+    await provider?.afterChange?.();
+  } catch {
+    logger.warn("trash.refresh_failed", { resource });
+  }
+  await audit.record(req, {
+    action: "trash." + action,
+    resource,
+    target,
+    metadata: { addon: item.addon || "", owner: item.ownerField ? String(req.user._id) : null }
+  });
+  if (item.ownerField) realtime.emitLocalUser(String(req.user._id), "account:trash", {});
+  else realtime.emitLocalPermission(item.readGrant, "core:trash", {});
+}
+async function discard(resource, filter, req, own = false) {
+  if (resource === "core.features" && !providers.has(resource)) await init();
+  const item = providers.get(resource);
+  if (!item) throw new AppError(409, "errors.validation");
+  if (!allowed(item, req, true, own)) throw new AppError(403, "errors.forbidden");
+  const query = { $and: [filter, activeFilter, ownerFilter(item, req)] };
+  const current = await item.collection.findOne(query);
+  if (!current) throw new AppError(404, "errors.not_found");
+  const snapshot = audit.sanitize(Object.fromEntries(item.fields.map(field => [field, current[field]])));
+  if (Buffer.byteLength(JSON.stringify(snapshot)) > 16384) throw new AppError(400, "errors.validation");
+  const tombstone = {
+    id: crypto.randomUUID(),
+    deletedAt: new Date(),
+    actor: String(req.user._id),
+    actorName: String(req.user.name || req.user.username || "").slice(0, 120),
+    snapshot
+  };
+  const result = await item.collection.updateOne(
+    { ...query, updatedAt: current.updatedAt || { $exists: false } },
+    { $set: { _trash: tombstone } }
+  );
+  if (!result.modifiedCount) throw new AppError(409, "errors.validation");
+  await notify(resource, item, req, "discard", tombstone.id);
+  return { resource, ...tombstone };
+}
+async function definitions(req, own = false) {
+  return (await Resource.find({}).lean()).filter(item => allowed(item, req, false, own));
+}
+function projection(item) {
+  return {
+    _id: 0,
+    resource: { $literal: item._id },
+    label: { $literal: item.label },
+    sourceId: { $toString: "$_id" },
+    id: "$_trash.id",
+    deletedAt: "$_trash.deletedAt",
+    actor: "$_trash.actor",
+    actorName: "$_trash.actorName",
+    snapshot: "$_trash.snapshot"
+  };
+}
+async function list(req, query = {}, own = false) {
+  const all = await definitions(req, own);
+  const selected = query.resource ? all.filter(item => item._id === query.resource) : all;
+  const page = Math.min(100000, Math.max(1, Math.floor(Number(query.page) || 1)));
+  const limit = Math.min(100, Math.max(1, Math.floor(Number(query.limit) || 10)));
+  const resources = all.map(item => ({
+    resource: item._id,
+    label: item.label,
+    available: providers.has(item._id),
+    writable: allowed(item, req, true, own)
+  }));
+  if (!selected.length) return { items: [], total: 0, resources, page, limit };
+  const stages = item => [
+    { $match: { "_trash.id": { $exists: true }, ...ownerFilter(item, req) } },
+    { $project: projection(item) }
+  ];
+  const pipeline = [
+    ...stages(selected[0]),
+    ...selected.slice(1).map(item => ({ $unionWith: { coll: item.collectionName, pipeline: stages(item) } })),
+    { $sort: { deletedAt: -1, id: 1 } },
+    { $facet: { items: [{ $skip: (page - 1) * limit }, { $limit: limit }], count: [{ $count: "total" }] } }
+  ];
+  const [result] = await mongoose.connection.db
+    .collection(selected[0].collectionName)
+    .aggregate(pipeline, { maxTimeMS: 5000 })
+    .toArray();
+  return { items: result.items, total: result.count[0]?.total || 0, resources, page, limit };
+}
+async function act(req, resource, id, action, own = false) {
+  if (!/^[a-f0-9-]{36}$/.test(id)) throw new AppError(400, "errors.validation");
+  const item = await Resource.findById(resource).lean();
+  if (!item || !allowed(item, req, true, own)) throw new AppError(403, "errors.forbidden");
+  if (action === "restore" && !providers.has(resource)) throw new AppError(409, "errors.validation");
+  const collection = mongoose.connection.db.collection(item.collectionName);
+  const filter = { "_trash.id": id, ...ownerFilter(item, req) };
+  const result =
+    action === "restore"
+      ? await collection.updateOne(filter, { $unset: { _trash: "" } })
+      : await collection.deleteOne(filter);
+  if (!(result.modifiedCount || result.deletedCount)) throw new AppError(404, "errors.not_found");
+  await notify(resource, item, req, action, id);
+}
+async function estimate(before) {
+  let candidateCount = 0;
+  for (const item of await Resource.find({}).lean())
+    candidateCount += await mongoose.connection.db
+      .collection(item.collectionName)
+      .countDocuments({ "_trash.deletedAt": { $lt: before } });
+  return { candidateCount, estimatedBytes: 0 };
+}
+async function purge(before) {
+  let deleted = 0;
+  for (const item of await Resource.find({}).lean()) {
+    const collection = mongoose.connection.db.collection(item.collectionName);
+    let removed = 0;
+    for (let batch = 0; batch < 20; batch++) {
+      const entries = await collection
+        .find(
+          { "_trash.deletedAt": { $lt: before } },
+          { projection: { "_trash.id": 1, ...(item.ownerField ? { [item.ownerField]: 1 } : {}) } }
+        )
+        .limit(500)
+        .toArray();
+      if (!entries.length) break;
+      const result = await collection.deleteMany({
+        "_trash.id": { $in: entries.map(entry => entry._trash.id) },
+        "_trash.deletedAt": { $lt: before }
+      });
+      removed += result.deletedCount;
+      if (result.deletedCount && item.ownerField)
+        for (const owner of new Set(entries.map(entry => String(entry[item.ownerField]))))
+          realtime.emitLocalUser(owner, "account:trash", {});
+    }
+    deleted += removed;
+    if (removed) {
+      await audit.record(null, { action: "trash.retention_purge", resource: item._id, metadata: { deleted: removed } });
+      if (!item.ownerField) realtime.emitLocalPermission(item.readGrant, "core:trash", {});
+    }
+  }
+  return { deleted, before, maxPerResource: 10000 };
+}
+
+module.exports = { init, register, release, activeFilter, discard, list, act, estimate, purge };

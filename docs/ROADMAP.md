@@ -27,6 +27,7 @@
 - [x] Module Registry / Dependency Health
 - [x] Repair Tools
 - [x] Core Caching Layer
+- [x] Trash / Soft Delete / Restore Center
 - [x] API Management Center
 - [x] Webhook Platform
 - [x] Database & Index Health Manager
@@ -80,7 +81,9 @@ Mục tiêu:
 
 ### P2 — Trash / Soft Delete / Restore Center
 
-**Trạng thái:** TODO
+**Trạng thái:** DONE — core 1.23.0
+**Source:** services/trash.js, models/TrashResource.js, public/js/trash.js; core.features và native addon API.
+**Chi tiết:** [TRASH.md](TRASH.md); rollout đối chiếu CI/CD commit hiện tại.
 
 Mục tiêu:
 

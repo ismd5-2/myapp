@@ -9,6 +9,7 @@ const read = file => fs.readFileSync(path.join(root, file), "utf8");
 test("retention registry owns all historical-data retention defaults", () => {
   const retention = require("../../services/retention");
   assert.deepEqual(Object.keys(retention.DEFINITIONS), [
+    "trash",
     "backups",
     "audit",
     "analytics",
@@ -23,6 +24,8 @@ test("retention registry owns all historical-data retention defaults", () => {
   assert.equal(retention.normalizeDays(1), 1);
   assert.equal(retention.normalizeDays(3650), 3650);
   assert.equal(retention.normalizeDays(0, 90), 90);
+  assert.equal(retention.days("trash"), 30);
+  assert.equal(retention.DEFINITIONS.trash.kind, "trash");
   assert.equal(retention.days("backups"), 30);
   assert.equal(retention.days("audit"), 90);
   assert.equal(retention.days("coreEvents"), 30);

@@ -1,0 +1,32 @@
+# Trash / Soft Delete / Restore Center — 1.23.0
+
+Admin → Nền tảng lõi → Thùng rác. Cần trash.read để xem, trash.write để khôi phục/xóa vĩnh viễn; đồng thời phải có quyền đọc/ghi resource. Hiện core.features dùng features.read/write. Thao tác xóa Feature Flags (features.write) đưa bản ghi vào thùng rác, làm flag không còn hiệu lực trong cache. Key unique bị giữ để không ghi đè bản đã xóa; cần khôi phục hoặc xóa vĩnh viễn trước khi tạo lại key.
+
+Không sao chép rồi hard-delete nguồn. Field _trash trong document gốc có deletion UUID, thời gian, actor/name và snapshot chọn lọc đã sanitize. Full data vẫn ở document gốc. Discard dùng CAS updatedAt và điều kiện chưa xóa; restore/purge dùng deletion UUID. UUID thay đổi mỗi lần xóa, nên request cũ không xóa nhầm bản đã khôi phục rồi xóa lại. Không cần MongoDB transaction/replica set. Khôi phục giữ ID và mọi cấu hình trước khi xóa, kể cả trạng thái enabled. Request đọc đã chạy trước khi xóa có thể hoàn tất.
+
+TrashResource giữ collection/owner/grants của resource. Registry này bền vững khi addon tắt; restore chỉ cho provider đang nạp, purge vẫn được phép theo chủ sở hữu. Không có TTL trên nguồn: dọn qua retention trash (mặc định 30 ngày, 1–3650), cron retention_cleanup hiện có hoặc thao tác manual tại Lưu giữ dữ liệu. Mỗi resource tối đa 20 batch × 500 bản ghi/lượt; phần còn lại được xử lý ở lượt tiếp theo. Purge kiểm tra lại UUID/cutoff để không xóa bản vừa khôi phục. Audit trash.discard/restore/purge/retention_purge; realtime core:trash theo quyền resource và account:trash cho chủ dữ liệu addon. Không HTTP polling.
+
+Admin API /api/admin/core/trash: GET list; POST /:resource/:deletionId/restore; DELETE /:resource/:deletionId. Account addon API tương tự ở /api/auth/trash, chỉ resource có ownerField và chỉ tài khoản hiện tại; không truy cập core.features qua API tài khoản. Các API dùng cookie/session và CSRF như phần còn lại. Bảng tải 10 dòng, append 10 ở ngưỡng 70%; snapshot là preview giới hạn, không phải bản backup đầy đủ.
+
+## Native addon API
+
+Trong factory(host), đăng ký sau host.model và luôn await:
+```js
+const Note = host.model("note", new host.mongoose.Schema({
+  user: { type: host.mongoose.Schema.Types.ObjectId, required: true },
+  title: String, content: String
+}, { timestamps: true }));
+const trash = await host.trash.register("notes", {
+  model: Note, label: "Notes", ownerField: "user", fields: ["title"]
+});
+// Mọi read/update/count phải dùng filter active và owner, không bỏ qua điều kiện.
+const items = await Note.find(trash.active(req.user._id)).lean();
+await trash.discard(req, noteId);
+// Sau account:trash, đồng bộ lại view riêng nếu addon đang hiển thị dữ liệu.
+```
+
+Chỉ model tạo qua host.model trong namespace collection addon_<id>_ được đăng ký. Owner phải là ObjectId, model có timestamps/updatedAt; field snapshot top-level tối đa 20, không nhận password/token/secret/hash/credential. Snapshot tối đa 16 KiB, sanitizer có giới hạn text/depth/array; full content không trả qua thùng rác trừ khi addon chọn trường đó. Addon phải áp dụng trash.active cho mọi read/update/count; SDK không tự sửa các query của addon. Không đăng ký credential/user/role/system collection, không cho caller đổi collection hoặc owner policy của resource đã tồn tại. host.release gỡ provider và model; registry/dữ liệu được giữ để bật lại.
+
+Phạm vi ban đầu là Feature Flags và API cho addon đăng ký. Xóa user, file, role, webhook và secret giữ luồng cũ cho đến khi có adapter xử lý các quan hệ/phụ thuộc riêng. Thùng rác không thay thế backup.
+
+Kiểm thử: test/integration/trash-mongo.test.js, test/browser/trash.test.js và retention registry test; dùng MongoDB riêng app_ci. Chỉ hoàn thành mục này, không tự bắt đầu Import/Export.

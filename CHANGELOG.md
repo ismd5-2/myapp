@@ -1,3 +1,11 @@
+## 2026-10-05 — Trash / Soft Delete / Restore Center (core 1.23.0)
+
+- Admin → Nền tảng lõi → Thùng rác: snapshot an toàn, actor/resource/time, lọc resource, khôi phục và xóa vĩnh viễn; trash.read/write và quyền resource riêng.
+- Feature Flags chuyển sang soft delete atomic; cache/list bỏ bản ghi đã xóa, unique key được giữ đến khôi phục/xóa vĩnh viễn. Giữ ID/cấu hình đầy đủ ngay trong nguồn; deletion UUID ngăn request cũ tác động vào lần xóa mới.
+- Native addon host.trash.register chỉ nhận model thuộc namespace addon, owner ObjectId; API tài khoản cách ly chủ dữ liệu, registry MongoDB vẫn tồn tại khi addon tắt. Khôi phục cần addon đang bật.
+- Retention trash mặc định 30 ngày, dùng scheduler retention_cleanup hiện có, batch 500/tối đa 10000 mỗi resource/lượt; không TTL xóa nguồn ngoài vòng kiểm tra. Audit và Socket.IO theo quyền/tài khoản.
+- Kiểm thử race restore/purge, quyền/IDOR, dữ liệu đầy đủ, reserved key, addon unload/reload, retention và trình duyệt/mobile. Xem docs/TRASH.md.
+
 ## 2026-10-05 — API Management Center (core 1.22.0)
 
 - Thêm tab Quản lý API trong Nền tảng lõi; quyền api.read/api.write, bộ lọc tài khoản/scope/trạng thái và bảng tải 10 dòng mỗi lần.

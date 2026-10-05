@@ -86,6 +86,7 @@ module.exports = {
   jobQueue,
   webhooks: require("./webhooks"),
   apiManagement: require("./apiManagement"),
+  trash: require("./trash"),
   migrations,
   featureFlags,
   incidents,

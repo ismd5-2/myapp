@@ -4096,6 +4096,7 @@
     const corePlatformGrants = [
       "database.read",
       "api.read",
+      "trash.read",
       "webhooks.read",
       "permissions.read",
       "jobs.read",

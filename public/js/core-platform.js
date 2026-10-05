@@ -89,6 +89,7 @@ window.renderCorePlatform = async (panel, vi) => {
 
   const tabs = [
     ["permissions", t("Phân quyền", "Permissions"), "permissions.read"],
+    ["trash", t("Thùng rác", "Trash"), "trash.read"],
     ["api", t("Quản lý API", "API Management"), "api.read"],
     ["webhooks", "Webhooks", "webhooks.read"],
     ["jobs", t("Job & Event", "Jobs & Events"), "jobs.read"],
@@ -1915,10 +1916,13 @@ window.renderCorePlatform = async (panel, vi) => {
                 label: t("Xóa", "Delete"),
                 danger: true,
                 action: async () => {
-                  if (!(await App.confirm(t("Xóa feature flag này?", "Delete this feature flag?")))) return;
+                  if (
+                    !(await App.confirm(t("Đưa feature flag này vào thùng rác?", "Move this feature flag to trash?")))
+                  )
+                    return;
                   try {
                     await request("/api/admin/core/features/" + encodeURIComponent(item.key), { method: "DELETE" });
-                    App.toast(t("Đã xóa feature flag.", "Feature flag deleted."));
+                    App.toast(t("Đã đưa feature flag vào thùng rác.", "Feature flag moved to trash."));
                     await show("features");
                   } catch (error) {
                     App.toast(error.message, true);
@@ -2096,6 +2100,8 @@ window.renderCorePlatform = async (panel, vi) => {
     host.replaceChildren();
     try {
       if (id === "permissions") await renderPermissions();
+      else if (id === "trash")
+        activeCleanup = await window.renderTrash(host, vi, has, () => !destroyed && current === "trash");
       else if (id === "api")
         activeCleanup = await window.renderApiManagement(host, vi, has, () => !destroyed && current === "api");
       else if (id === "webhooks")

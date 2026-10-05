@@ -41,7 +41,9 @@ function normalize(input = {}) {
 
 async function reload() {
   cache.clear(CACHE_NAMESPACE);
-  const items = await FeatureFlag.find({}).lean();
+  const items = await FeatureFlag.find({ _trash: { $exists: false } })
+    .select("-_trash")
+    .lean();
   for (const item of items) cache.set(CACHE_NAMESPACE, item.key, item);
   return items;
 }
@@ -77,16 +79,22 @@ function enabled(key, context = {}) {
 }
 
 async function list() {
-  return FeatureFlag.find({}).sort({ key: 1 }).lean();
+  return FeatureFlag.find({ _trash: { $exists: false } })
+    .select("-_trash")
+    .sort({ key: 1 })
+    .lean();
 }
 
 async function save(input, actor = null) {
   const value = normalize(input);
   const item = await FeatureFlag.findOneAndUpdate(
-    { key: value.key },
+    { key: value.key, _trash: { $exists: false } },
     { $set: { ...value, updatedBy: actor || null } },
     { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
-  );
+  ).catch(error => {
+    if (error.code === 11000) throw new AppError(409, "errors.validation");
+    throw error;
+  });
   await reload();
   require("./eventBus")
     .emit("feature_flag.updated", { key: item.key, enabled: item.enabled }, { source: "features" })
@@ -94,13 +102,12 @@ async function save(input, actor = null) {
   return item.toObject();
 }
 
-async function remove(key) {
-  const item = await FeatureFlag.findOneAndDelete({ key });
-  if (!item) throw new AppError(404, "errors.not_found");
-  cache.remove(CACHE_NAMESPACE, key);
+async function remove(key, req) {
+  const item = await require("./trash").discard("core.features", { key }, req);
   require("./eventBus")
     .emit("feature_flag.deleted", { key }, { source: "features" })
     .catch(() => {});
+  return item;
 }
 
 cache.registerRebuilder(CACHE_NAMESPACE, reload, 30);
