@@ -92,7 +92,14 @@ async function refresh() {
 }
 
 function get(key, defaultValue = null) {
-  const configs = cache.get(CACHE_NAMESPACE, "all", globalThis.configs);
+  const globalConfigs = globalThis.configs;
+  const cached = cache.peek(CACHE_NAMESPACE, "all");
+  if (globalConfigs && typeof globalConfigs === "object" && globalConfigs !== cached) {
+    // Compatibility: legacy/test flows may temporarily replace globalThis.configs.
+    // Mirror that replacement into Core Cache instead of serving a stale snapshot.
+    cache.set(CACHE_NAMESPACE, "all", globalConfigs);
+  }
+  const configs = cache.get(CACHE_NAMESPACE, "all", globalConfigs);
   if (!configs || typeof configs !== "object") return defaultValue;
   return Object.prototype.hasOwnProperty.call(configs, key) ? configs[key] : defaultValue;
 }

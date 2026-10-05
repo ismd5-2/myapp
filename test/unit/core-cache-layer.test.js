@@ -115,6 +115,25 @@ test("core data caches use the shared cache service instead of private Maps", ()
   assert.match(files.users, /cache\.remember\(CACHE_NAMESPACE, key/);
 });
 
+test("Config keeps legacy globalThis.configs replacement compatible with Core Cache", () => {
+  const config = require("../../services/config");
+  const previousGlobal = globalThis.configs;
+  const previousCached = cache.peek("config", "all");
+  try {
+    const cached = Object.freeze({ smtp_host: "cached.example" });
+    const override = Object.freeze({ smtp_host: "override.example" });
+    cache.set("config", "all", cached);
+    globalThis.configs = override;
+    assert.equal(config.get("smtp_host"), "override.example");
+    assert.equal(cache.peek("config", "all"), override);
+  } finally {
+    if (previousCached === undefined) cache.clear("config");
+    else cache.set("config", "all", previousCached);
+    if (previousGlobal === undefined) delete globalThis.configs;
+    else globalThis.configs = previousGlobal;
+  }
+});
+
 test("repair cache rebuild delegates to the central cache layer", () => {
   const source = read("services/repairTools.js");
   assert.match(source, /cache\.rebuildAll\(\)/);

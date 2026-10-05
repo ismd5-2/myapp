@@ -20,7 +20,7 @@ API nằm tại `services/cache.js`:
 
 ## Namespace hiện được gom
 
-- `config` — Config global, không hết hạn; vẫn mirror sang `globalThis.configs` để tương thích code cũ.
+- `config` — Config global, không hết hạn; vẫn mirror sang `globalThis.configs` để tương thích code cũ. Nếu luồng legacy/test tạm thay toàn bộ `globalThis.configs`, lần đọc kế tiếp sẽ đồng bộ replacement đó ngược vào Core Cache để không phục vụ snapshot cũ.
 - `permissions.roles` — role permission cache.
 - `features` — Feature Flags.
 - `users` — user safe snapshot, TTL 5 phút, tối đa 5000 entry.
