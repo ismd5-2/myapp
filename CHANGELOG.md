@@ -1,5 +1,6 @@
-## 2026-10-05 — Kiểm tra browser Credentials trước merge
+## 2026-10-05 — Kiểm tra browser Credentials trước merge và chờ đóng hộp thoại
 
+- Test chờ hộp thoại Hủy đóng hoàn toàn trước khi bấm Lưu lần tiếp theo, tránh click vào overlay đang đóng trên Chrome CI; dùng một pointer click cho action trong dropdown. Giữ nguyên kiểm tra không gọi API khi Hủy.
 - Thêm Credential Browser CI trên PR thay đổi credential/điều hướng/UI liên quan, dùng Chrome và MongoDB giống Full CI; giữ log/screenshot cho chẩn đoán.
 - Khi browser test lỗi, ghi selector và geometry/hit target để phân biệt click bị che, menu ẩn hoặc layout đổi; không ghi giá trị input/credential.
 
