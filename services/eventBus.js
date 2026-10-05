@@ -28,9 +28,18 @@ async function emit(name, payload = {}, options = {}) {
   const safePayload = require("./logger").clean(payload);
   const entry = await CoreEvent.create({
     name,
+    webhookPending: options.webhooks !== false,
     source: String(options.source || "core").slice(0, 100),
     payload: safePayload
   });
+
+  if (options.webhooks !== false) {
+    try {
+      await require("./webhooks").dispatch(entry);
+    } catch (error) {
+      require("./logger").error("webhook.dispatch_failed", { error, event: name });
+    }
+  }
 
   for (const handler of listeners.get(name) || []) {
     Promise.resolve()

@@ -1,3 +1,10 @@
+## 2026-10-05 — Webhook Platform (core 1.20.0)
+
+- Thêm Admin → Nền tảng lõi → Webhooks: endpoint CRUD, subscription, bật/tắt, gửi thử, đổi secret hiển thị một lần, lịch sử và replay.
+- Ký HMAC-SHA256, secret AES-GCM, delivery qua Job Queue với backoff/dedupe; phục hồi CoreEvent pending và delivery chưa có job sau gián đoạn. HTTP kiểm tra DNS/IP công khai, không follow redirect; timeout 1–30 giây, envelope 8 KiB, response 1 MiB.
+- Quyền webhooks.read/write, audit, Socket.IO theo quyền, Module Registry health và retention delivery 30 ngày. Bổ sung kiểm thử API/MongoDB/chữ ký/retry/phục hồi và trình duyệt/mobile; cập nhật trạng thái và roadmap, phần tiếp theo là API Management Center.
+- Xem docs/WEBHOOKS.md để xác minh chữ ký, giới hạn và cơ chế giao ít nhất một lần; DEPLOYMENT.md bổ sung yêu cầu vận hành/giữ khóa.
+
 ## 2026-10-04 — Sửa chẩn đoán SMTP độc lập (core 1.19.0)
 
 - Preflight CLI đọc trạng thái SMTP từ cấu hình MongoDB khi chưa có cấu hình trong tiến trình; tránh báo thiếu SMTP trên VPS đã cấu hình qua Admin. Báo cáo chỉ chứa trạng thái, không chứa host hoặc credential.

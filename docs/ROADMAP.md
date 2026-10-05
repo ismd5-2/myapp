@@ -27,12 +27,16 @@
 - [x] Module Registry / Dependency Health
 - [x] Repair Tools
 - [x] Core Caching Layer
+- [x] Webhook Platform
 
 ## Ưu tiên tiếp theo
 
 ### P0 — Webhook Platform
 
-**Trạng thái:** TODO  
+**Trạng thái:** DONE (core 1.20.0; CI/CD của commit hiện tại là nguồn xác nhận rollout)
+
+**Chi tiết:** `docs/WEBHOOKS.md`; endpoint, chữ ký HMAC, delivery log, retry/replay, phục hồi pending, quyền và UI đã triển khai.
+
 **Lý do ưu tiên:** Event Bus + Job Queue đã sẵn, nên Webhook là lớp tích hợp ngoài tự nhiên tiếp theo và dùng lại được cho core/addon.
 
 Mục tiêu tối thiểu:

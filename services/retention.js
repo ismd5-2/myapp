@@ -48,6 +48,15 @@ const DEFINITIONS = Object.freeze({
     model: () => require("../models/SystemLog"),
     field: "time"
   },
+  webhookDeliveries: {
+    key: "webhookDeliveries",
+    label: "Webhook delivery logs",
+    defaultDays: 30,
+    cronTask: "retention_cleanup",
+    kind: "collection",
+    model: () => require("../models/WebhookDelivery"),
+    field: "finishedAt"
+  },
   coreEvents: {
     key: "coreEvents",
     label: "Core events",

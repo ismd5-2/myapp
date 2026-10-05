@@ -32,6 +32,8 @@ const CORE_GRANTS = [
   "addons.manage",
   "permissions.read",
   "permissions.write",
+  "webhooks.read",
+  "webhooks.write",
   "jobs.read",
   "jobs.write",
   "migrations.read",
@@ -217,6 +219,7 @@ function forRequest(req) {
     return null;
   const read = ["GET", "HEAD"].includes(req.method) || /\/layout\/preview$/.test(url);
   const modules = [
+    [/\/core\/webhooks/, "webhooks"],
     [/\/core\/permissions/, "permissions"],
     [/\/core\/jobs|\/core\/events/, "jobs"],
     [/\/core\/migrations/, "migrations"],

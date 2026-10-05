@@ -84,6 +84,7 @@ module.exports = {
   permissionEngine,
   eventBus,
   jobQueue,
+  webhooks: require("./webhooks"),
   migrations,
   featureFlags,
   incidents,

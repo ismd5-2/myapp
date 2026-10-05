@@ -25,6 +25,7 @@ const CORE = Object.freeze([
   { id: "config", name: "Config", dependencies: ["database", "cache"], critical: true },
   { id: "permissions", name: "Permission Engine", dependencies: ["database", "config", "cache"], critical: true },
   { id: "events", name: "Event Bus", dependencies: ["database"], critical: true },
+  { id: "webhooks", name: "Webhook Platform", dependencies: ["database", "events", "jobs"], critical: false },
   { id: "jobs", name: "Job Queue", dependencies: ["database", "events"], critical: false },
   { id: "migrations", name: "Migration Manager", dependencies: ["database"], critical: true },
   { id: "features", name: "Feature Flags", dependencies: ["database", "events", "cache"], critical: false },
@@ -89,6 +90,11 @@ async function checkCore(id) {
     const grants = require("./permissionEngine").grants();
     return grants.length ? result("healthy", "", { grants: grants.length }) : result("degraded", "permissions_empty");
   }
+
+  if (id === "webhooks")
+    return jobQueue.registered().includes("webhook.deliver")
+      ? result("healthy")
+      : result("degraded", "webhook_worker_missing");
 
   if (id === "events") return result("healthy");
 
