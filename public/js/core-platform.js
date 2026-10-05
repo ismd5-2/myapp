@@ -78,8 +78,8 @@ window.renderCorePlatform = async (panel, vi) => {
     node(
       "div",
       t(
-        "Phân quyền, hàng đợi nền, module health, storage, lưu giữ dữ liệu, migration, feature flags và trung tâm sự cố.",
-        "Permissions, background queue, module health, storage, data retention, migrations, feature flags and incident center."
+        "Phân quyền, hàng đợi nền, module health, repair tools, storage, lưu giữ dữ liệu, migration, feature flags và trung tâm sự cố.",
+        "Permissions, background queue, module health, repair tools, storage, data retention, migrations, feature flags and incident center."
       ),
       "text-muted fs-7"
     )
@@ -91,6 +91,7 @@ window.renderCorePlatform = async (panel, vi) => {
     ["permissions", t("Phân quyền", "Permissions"), "permissions.read"],
     ["jobs", t("Job & Event", "Jobs & Events"), "jobs.read"],
     ["modules", t("Modules", "Modules"), "modules.read"],
+    ["repair", t("Sửa chữa", "Repair"), "repair.read"],
     ["storage", "Storage", "storage.read"],
     ["retention", t("Lưu giữ dữ liệu", "Data Retention"), "retention.read"],
     ["migrations", "Migrations", "migrations.read"],
@@ -738,6 +739,161 @@ window.renderCorePlatform = async (panel, vi) => {
 
       const details = node("td", detailText(item.details), "text-muted fs-8");
       tr.append(details);
+      shell.body.append(tr);
+    }
+
+    host.append(shell.wrap);
+  }
+
+  async function renderRepair(force = false) {
+    const state = await request("/api/admin/core/repair" + (force ? "?force=1" : ""));
+    if (destroyed || current !== "repair") return;
+
+    const toolbar = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-6");
+    const meta = node("div");
+    meta.append(
+      node("div", t("Công cụ sửa chữa có kiểm soát", "Controlled repair tools"), "fw-bold text-gray-900"),
+      node("div", t("Preview lúc ", "Preview at ") + fmt(state.checkedAt), "text-muted fs-8")
+    );
+    const refresh = node("button", t("Quét lại", "Rescan"), "btn btn-sm btn-light-primary");
+    refresh.type = "button";
+    refresh.addEventListener("click", async () => {
+      try {
+        host.replaceChildren();
+        await renderRepair(true);
+      } catch (error) {
+        App.toast(error.message, true);
+      }
+    });
+    toolbar.append(meta, refresh);
+    host.append(toolbar);
+
+    host.append(
+      summary([
+        [t("Tổng công cụ", "Tools"), state.summary.total, "primary"],
+        [t("Sẵn sàng", "Ready"), state.summary.ready, "success"],
+        [t("Có lỗi preview", "Preview errors"), state.summary.degraded, state.summary.degraded ? "danger" : "success"],
+        [t("Candidate", "Candidates"), state.summary.candidates, state.summary.candidates ? "warning" : "success"]
+      ])
+    );
+
+    host.append(
+      node(
+        "div",
+        t(
+          "Mở tab chỉ quét preview. Chỉ khi chọn Chạy công cụ và xác nhận thì hệ thống mới sửa/xóa dữ liệu. Tạo index chỉ tạo index thiếu, không drop index dư.",
+          "Opening this tab only scans previews. Data changes happen only after Run + confirmation. Index repair creates missing indexes only and never drops extras."
+        ),
+        "alert alert-light-primary mb-6"
+      )
+    );
+
+    const shell = tableShell([
+      t("Công cụ", "Tool"),
+      t("Risk", "Risk"),
+      t("Trạng thái", "Status"),
+      t("Candidate", "Candidates"),
+      t("Preview", "Preview"),
+      t("Thao tác", "Actions")
+    ]);
+
+    const previewText = item => {
+      const p = item.preview || {};
+      if (item.id === "cache_rebuild") return (p.caches || []).join(", ");
+      if (item.id === "expired_auth_cleanup")
+        return (
+          Object.entries(p.details || {})
+            .filter(([, value]) => Number(value) > 0)
+            .map(([key, value]) => key + ": " + value)
+            .join(" · ") || t("Không có bản ghi hết hạn", "No expired records")
+        );
+      if (item.id === "missing_indexes")
+        return (
+          t("Thiếu: ", "Missing: ") +
+          Math.max(0, Number(p.candidateCount || 0) - Number(p.ttlDriftCount || 0)) +
+          " · " +
+          t("TTL drift: ", "TTL drift: ") +
+          (p.ttlDriftCount || 0) +
+          " · " +
+          t("Conflict chỉ báo cáo: ", "Conflicts reported only: ") +
+          (p.conflictCount || 0) +
+          " · " +
+          t("Index dư chỉ báo cáo: ", "Extra reported only: ") +
+          (p.extraCount || 0)
+        );
+      if (item.id === "config_repair")
+        return (
+          t("Sensitive public: ", "Sensitive public: ") +
+          (p.unsafePublic?.length || 0) +
+          " · " +
+          t("Sai type: ", "Invalid types: ") +
+          (p.invalid?.length || 0)
+        );
+      if (item.id === "orphan_media_cleanup")
+        return bytes(p.bytes || 0) + " · " + t("grace ", "grace ") + (p.graceMinutes || 60) + t(" phút", " min");
+      return "—";
+    };
+
+    for (const item of state.items) {
+      const tr = node("tr");
+      const name = node("td");
+      name.append(
+        node("div", item.name, "fw-bold text-gray-900"),
+        node("code", item.id, "fs-8 text-muted"),
+        node("div", item.description || "", "text-muted fs-8 mt-1")
+      );
+      tr.append(name);
+
+      const risk = node("td");
+      risk.append(badge(item.risk, item.risk === "medium" ? "warning" : "secondary"));
+      if (item.destructive) risk.append(node("div", t("Có xóa dữ liệu", "Deletes data"), "text-danger fs-8 mt-1"));
+      tr.append(risk);
+
+      const status = node("td");
+      status.append(badge(item.status, item.status === "ready" ? "success" : "danger"));
+      if (item.error) status.append(node("div", item.error, "text-danger fs-8 mt-1"));
+      tr.append(status, node("td", item.preview?.candidateCount == null ? "—" : String(item.preview.candidateCount)));
+
+      tr.append(node("td", previewText(item), "text-muted fs-8"));
+
+      const actions = node("td");
+      if (has("repair.write") && item.status === "ready") {
+        actions.append(
+          App.actionMenu(
+            [
+              {
+                label: t("Chạy công cụ", "Run tool"),
+                danger: item.destructive === true,
+                action: async () => {
+                  const warning = item.destructive
+                    ? t(
+                        "Công cụ này có thể xóa vĩnh viễn dữ liệu/file đã được xác định là hết hạn hoặc mồ côi. Tiếp tục?",
+                        "This tool may permanently delete expired or orphaned data/files. Continue?"
+                      )
+                    : t("Chạy công cụ sửa chữa này ngay?", "Run this repair tool now?");
+                  if (!(await App.confirm(warning))) return;
+                  try {
+                    const result = await request("/api/admin/core/repair/" + encodeURIComponent(item.id) + "/run", {
+                      method: "POST",
+                      body: {}
+                    });
+                    const changed =
+                      item.id === "missing_indexes"
+                        ? Number(result.created || 0) + Number(result.ttlUpdated || 0)
+                        : (result.deleted ?? result.created ?? result.repaired ?? "OK");
+                    App.toast(t("Repair hoàn tất: ", "Repair completed: ") + changed);
+                    await show("repair");
+                  } catch (error) {
+                    App.toast(error.message, true);
+                  }
+                }
+              }
+            ],
+            { label: t("Thao tác", "Actions") }
+          )
+        );
+      } else actions.append("—");
+      tr.append(actions);
       shell.body.append(tr);
     }
 
@@ -1481,6 +1637,7 @@ window.renderCorePlatform = async (panel, vi) => {
       if (id === "permissions") await renderPermissions();
       else if (id === "jobs") await renderJobs();
       else if (id === "modules") await renderModules();
+      else if (id === "repair") await renderRepair();
       else if (id === "storage") await renderStorage();
       else if (id === "retention") await renderRetention();
       else if (id === "migrations") await renderMigrations();

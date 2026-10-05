@@ -1,0 +1,117 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const root = path.resolve(__dirname, "../..");
+const read = file => fs.readFileSync(path.join(root, file), "utf8");
+const repair = require("../../services/repairTools");
+
+test("repair registry exposes five controlled tools with explicit risk metadata", () => {
+  assert.deepEqual(
+    repair.TOOLS.map(item => item.id),
+    ["cache_rebuild", "expired_auth_cleanup", "missing_indexes", "config_repair", "orphan_media_cleanup"]
+  );
+  assert.equal(repair.GRACE_MS, 60 * 60 * 1000);
+  for (const item of repair.TOOLS) {
+    assert.ok(item.name);
+    assert.ok(item.description);
+    assert.ok(["low", "medium"].includes(item.risk));
+    assert.equal(typeof item.destructive, "boolean");
+  }
+  assert.equal(repair.tool("expired_auth_cleanup").destructive, true);
+  assert.equal(repair.tool("orphan_media_cleanup").destructive, true);
+});
+
+test("repair index tool creates missing indexes and repairs TTL drift without dropping indexes", () => {
+  const source = read("services/repairTools.js");
+  assert.match(source, /Model\.collection\.createIndex/);
+  assert.match(source, /collMod/);
+  assert.match(source, /expireAfterSeconds/);
+  assert.doesNotMatch(source, /syncIndexes\(/);
+  assert.doesNotMatch(source, /dropIndex\(/);
+  assert.match(source, /skippedExtras/);
+  assert.match(source, /skippedConflicts/);
+});
+
+test("expired auth cleanup excludes SecurityQuarantine lifecycle records", () => {
+  const source = read("services/repairTools.js");
+  assert.match(source, /AuthSession/);
+  assert.match(source, /AuthToken/);
+  assert.match(source, /LoginApproval/);
+  assert.match(source, /PasskeyChallenge/);
+  assert.match(source, /PushSubscription/);
+  assert.match(source, /AddonLock/);
+  assert.match(source, /OperationLock/);
+  assert.doesNotMatch(source, /\["SecurityQuarantine"/);
+});
+
+test("orphan media cleanup is bounded to Core Storage avatars/site and has one-hour grace", () => {
+  const source = read("services/repairTools.js");
+  assert.match(source, /\["avatars", "site"\]\.includes\(parts\[0\]\)/);
+  assert.match(source, /Date\.now\(\) - GRACE_MS/);
+  assert.match(source, /storage\.remove\(item\.url/);
+  assert.match(source, /User\.find\(\{ avatar:/);
+  assert.match(source, /Config\.find\(\{\}\)/);
+  assert.match(source, /SiteLayout\.find\(\{\}\)/);
+  assert.match(source, /SiteLayoutVersion\.find\(\{\}\)/);
+  assert.doesNotMatch(source, /addon-data/);
+});
+
+test("Config repair disables sensitive public keys and reports invalid values without coercion", () => {
+  const source = read("services/repairTools.js");
+  assert.match(source, /config\.isSensitiveKey\(item\.key\)/);
+  assert.match(source, /\$set: \{ public: false \}/);
+  assert.match(source, /invalid/);
+  assert.equal(repair.valueMatchesType("a", "string"), true);
+  assert.equal(repair.valueMatchesType(1, "number"), true);
+  assert.equal(repair.valueMatchesType(true, "boolean"), true);
+  assert.equal(repair.valueMatchesType([], "array"), true);
+  assert.equal(repair.valueMatchesType({}, "object"), true);
+  assert.equal(repair.valueMatchesType(null, "null"), true);
+  assert.equal(repair.valueMatchesType("1", "number"), false);
+});
+
+test("cache rebuild reuses central services and clears runtime caches", () => {
+  const source = read("services/repairTools.js");
+  assert.match(source, /config\.refresh\(\)/);
+  assert.match(source, /permissionEngine"\)\.reload\(\)/);
+  assert.match(source, /featureFlags"\)\.reload\(\)/);
+  assert.match(source, /user"\)\.clear\(\)/);
+  assert.match(source, /addons\/i18n"\)\.clear\(\)/);
+  assert.match(source, /moduleRegistry"\)\.clear\(\)/);
+});
+
+test("repair API is permission-gated and all mutations run through SystemTask and Audit", () => {
+  const permissions = require("../../services/permissionEngine");
+  const router = read("routers/coreAdmin.js");
+  assert.ok(permissions.grants().includes("repair.read"));
+  assert.ok(permissions.grants().includes("repair.write"));
+  assert.equal(permissions.forRequest({ originalUrl: "/api/admin/core/repair", method: "GET" }), "repair.read");
+  assert.equal(
+    permissions.forRequest({ originalUrl: "/api/admin/core/repair/cache_rebuild/run", method: "POST" }),
+    "repair.write"
+  );
+  assert.match(router, /router\.get\("\/repair"/);
+  assert.match(router, /router\.post\("\/repair\/:id\/run"/);
+  assert.match(router, /services\.systemTasks\.run/);
+  assert.match(router, /action: "repair\.run"/);
+});
+
+test("Metronic Repair tab previews candidates and confirms destructive actions", () => {
+  const ui = read("public/js/core-platform.js");
+  assert.match(ui, /\["repair", t\("Sửa chữa", "Repair"\), "repair\.read"\]/);
+  assert.match(ui, /async function renderRepair/);
+  assert.match(ui, /\/api\/admin\/core\/repair/);
+  assert.match(ui, /await App\.confirm/);
+  assert.match(ui, /item\.destructive/);
+  assert.match(ui, /else if \(id === "repair"\) await renderRepair\(\)/);
+});
+
+test("Module Registry tracks Repair Tools as a dependency-aware core module", () => {
+  const source = read("services/moduleRegistry.js");
+  assert.match(source, /id: "repair"/);
+  assert.match(source, /name: "Repair Tools"/);
+  assert.match(source, /dependencies: \["database", "config", "systemTasks", "storage"\]/);
+  assert.match(source, /require\("\.\/repairTools"\)\.TOOLS\.length/);
+});

@@ -114,6 +114,37 @@ router.get("/events", async (req, res) => {
   );
 });
 
+router.get("/repair", async (req, res) => {
+  return res.apiSuccess(
+    await services.repairTools.inspect({
+      force: req.query.force === "1"
+    })
+  );
+});
+
+router.post("/repair/:id/run", async (req, res) => {
+  const definition = services.repairTools.tool(req.params.id);
+  const result = await services.systemTasks.run(
+    {
+      kind: "repair",
+      title: definition.name,
+      actor: req.user._id,
+      metadata: { tool: definition.id }
+    },
+    task =>
+      services.repairTools.run(definition.id, {
+        progress: (percent, message) => task.update(percent, message)
+      })
+  );
+  await services.audit.record(req, {
+    action: "repair.run",
+    resource: "repair",
+    target: definition.id,
+    metadata: { destructive: definition.destructive, risk: definition.risk }
+  });
+  return res.apiSuccess(result);
+});
+
 router.get("/modules", async (req, res) => {
   return res.apiSuccess(
     await services.moduleRegistry.snapshot({

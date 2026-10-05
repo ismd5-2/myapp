@@ -1,0 +1,511 @@
+const fs = require("node:fs/promises");
+const path = require("node:path");
+const mongoose = require("mongoose");
+const Config = require("../models/Config");
+const User = require("../models/User");
+const SiteLayout = require("../models/SiteLayout");
+const SiteLayoutVersion = require("../models/SiteLayoutVersion");
+const storage = require("./storage");
+const config = require("./config");
+const AppError = require("./appError");
+
+const GRACE_MS = 60 * 60 * 1000;
+const CACHE_MS = 10000;
+const MODELS_DIR = path.resolve(__dirname, "../models");
+let cached = null;
+let pending = null;
+
+const TOOLS = Object.freeze([
+  {
+    id: "cache_rebuild",
+    name: "Rebuild runtime caches",
+    description: "Reload Config, Permission Engine, Feature Flags and clear user/addon/module caches.",
+    destructive: false,
+    risk: "low"
+  },
+  {
+    id: "expired_auth_cleanup",
+    name: "Cleanup expired auth records",
+    description:
+      "Remove expired sessions, one-time tokens, login approvals, passkey challenges and expired runtime locks.",
+    destructive: true,
+    risk: "low"
+  },
+  {
+    id: "missing_indexes",
+    name: "Create missing database indexes",
+    description: "Create schema indexes that are missing. Extra indexes are reported but never dropped.",
+    destructive: false,
+    risk: "medium"
+  },
+  {
+    id: "config_repair",
+    name: "Repair unsafe Config flags",
+    description: "Disable public exposure for sensitive Config keys and report invalid stored value types.",
+    destructive: false,
+    risk: "low"
+  },
+  {
+    id: "orphan_media_cleanup",
+    name: "Cleanup orphan Core Storage media",
+    description: "Delete unreferenced files under avatars/site only after a one-hour safety grace period.",
+    destructive: true,
+    risk: "medium"
+  }
+]);
+
+function tool(id) {
+  const item = TOOLS.find(entry => entry.id === String(id || ""));
+  if (!item) throw new AppError(404, "errors.not_found");
+  return item;
+}
+
+async function loadAllModels() {
+  for (const entry of await fs.readdir(MODELS_DIR, { withFileTypes: true })) {
+    if (!entry.isFile() || !entry.name.endsWith(".js")) continue;
+    require(path.join(MODELS_DIR, entry.name));
+  }
+  return mongoose.modelNames().sort();
+}
+
+function valueMatchesType(value, type) {
+  if (type === "null") return value === null;
+  if (type === "string") return typeof value === "string";
+  if (type === "number") return typeof value === "number" && Number.isFinite(value);
+  if (type === "boolean") return typeof value === "boolean";
+  if (type === "array") return Array.isArray(value);
+  if (type === "object") return Boolean(value && typeof value === "object" && !Array.isArray(value));
+  return false;
+}
+
+async function inspectConfig() {
+  const items = await Config.find({}).select("key value type public -_id").lean();
+  const unsafePublic = items
+    .filter(item => item.public === true && config.isSensitiveKey(item.key))
+    .map(item => item.key);
+  const invalid = items
+    .filter(item => !valueMatchesType(item.value, item.type))
+    .map(item => ({
+      key: item.key,
+      type: item.type,
+      actual: item.value === null ? "null" : Array.isArray(item.value) ? "array" : typeof item.value
+    }));
+  return {
+    candidateCount: unsafePublic.length + invalid.length,
+    unsafePublic,
+    invalid
+  };
+}
+
+const EXPIRED_MODELS = Object.freeze([
+  ["AuthSession", "../models/AuthSession"],
+  ["AuthToken", "../models/AuthToken"],
+  ["LoginApproval", "../models/LoginApproval"],
+  ["PasskeyChallenge", "../models/PasskeyChallenge"],
+  ["PushSubscription", "../models/PushSubscription"],
+  ["AddonLock", "../models/AddonLock"],
+  ["OperationLock", "../models/OperationLock"]
+]);
+
+function expiredModels() {
+  return EXPIRED_MODELS.map(([name, file]) => [name, require(file)]);
+}
+
+async function inspectExpired() {
+  const now = new Date();
+  const details = {};
+  let candidateCount = 0;
+  for (const [name, Model] of expiredModels()) {
+    const count = await Model.countDocuments({ expiresAt: { $lte: now } });
+    details[name] = count;
+    candidateCount += count;
+  }
+  return { candidateCount, details };
+}
+
+function indexKeySignature(value) {
+  return JSON.stringify(Object.entries(value || {}));
+}
+
+function indexOptionConflict(current, desired) {
+  for (const key of ["unique", "sparse"]) {
+    if (Boolean(current?.[key]) !== Boolean(desired?.[key])) return key;
+  }
+  for (const key of ["partialFilterExpression", "collation"]) {
+    const left = current?.[key] === undefined ? null : current[key];
+    const right = desired?.[key] === undefined ? null : desired[key];
+    if (JSON.stringify(left) !== JSON.stringify(right)) return key;
+  }
+  return "";
+}
+
+async function indexPlan(Model) {
+  const schemaIndexes = Model.schema.indexes();
+  const dbIndexes = await Model.collection.indexes();
+  const byKey = new Map(dbIndexes.map(item => [indexKeySignature(item.key), item]));
+  const schemaKeys = new Set();
+  const missing = [];
+  const ttlDrift = [];
+  const conflicts = [];
+
+  for (const [keys, options = {}] of schemaIndexes) {
+    const signature = indexKeySignature(keys);
+    schemaKeys.add(signature);
+    const current = byKey.get(signature);
+    if (!current) {
+      missing.push({ keys, options });
+      continue;
+    }
+
+    if (
+      options.expireAfterSeconds !== undefined &&
+      Number(current.expireAfterSeconds) !== Number(options.expireAfterSeconds)
+    ) {
+      ttlDrift.push({
+        name: current.name,
+        keys,
+        from: current.expireAfterSeconds ?? null,
+        to: Number(options.expireAfterSeconds)
+      });
+      continue;
+    }
+
+    const option = indexOptionConflict(current, options);
+    if (option) conflicts.push({ name: current.name, keys, option });
+  }
+
+  const extra = dbIndexes
+    .filter(item => item.name !== "_id_" && !schemaKeys.has(indexKeySignature(item.key)))
+    .map(item => item.name);
+
+  return { missing, ttlDrift, conflicts, extra };
+}
+
+async function inspectIndexes() {
+  await loadAllModels();
+  const models = [];
+  let candidateCount = 0;
+  let extraCount = 0;
+  let conflictCount = 0;
+  let ttlDriftCount = 0;
+
+  for (const name of mongoose.modelNames().sort()) {
+    const Model = mongoose.model(name);
+    try {
+      const plan = await indexPlan(Model);
+      const candidates = plan.missing.length + plan.ttlDrift.length;
+      candidateCount += candidates;
+      extraCount += plan.extra.length;
+      conflictCount += plan.conflicts.length;
+      ttlDriftCount += plan.ttlDrift.length;
+      if (candidates || plan.extra.length || plan.conflicts.length) {
+        models.push({
+          name,
+          missing: plan.missing.length,
+          ttlDrift: plan.ttlDrift.length,
+          conflicts: plan.conflicts.length,
+          extra: plan.extra.length
+        });
+      }
+    } catch (error) {
+      models.push({
+        name,
+        missing: 0,
+        ttlDrift: 0,
+        conflicts: 0,
+        extra: 0,
+        error: String(error?.message || error).slice(0, 240)
+      });
+    }
+  }
+
+  return { candidateCount, ttlDriftCount, conflictCount, extraCount, models };
+}
+
+function collectUrls(value, output) {
+  if (typeof value === "string") {
+    const matches = value.match(/\/uploads\/[A-Za-z0-9%._~!$&()*+,;=:@/-]+/g) || [];
+    for (const match of matches) {
+      try {
+        const parsed = storage.parseUrl(match);
+        if (
+          parsed &&
+          (parsed.namespace === "avatars" || parsed.namespace === "site" || parsed.namespace.startsWith("site/"))
+        ) {
+          output.add(storage.url(parsed.namespace, parsed.name));
+        }
+      } catch {}
+    }
+    return;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) collectUrls(item, output);
+    return;
+  }
+  if (value && typeof value === "object") {
+    for (const item of Object.values(value)) collectUrls(item, output);
+  }
+}
+
+async function referencedMedia() {
+  const refs = new Set();
+  const [users, configs, layout, versions] = await Promise.all([
+    User.find({ avatar: /^\/uploads\// })
+      .select("avatar -_id")
+      .lean(),
+    Config.find({}).select("value -_id").lean(),
+    SiteLayout.find({}).select("draft published history -_id").lean(),
+    SiteLayoutVersion.find({}).select("layout -_id").lean()
+  ]);
+  for (const item of users) collectUrls(item.avatar, refs);
+  for (const item of configs) collectUrls(item.value, refs);
+  for (const item of layout) collectUrls(item, refs);
+  for (const item of versions) collectUrls(item.layout, refs);
+  return refs;
+}
+
+async function storageFiles(directory = storage.ROOT, relative = "", output = []) {
+  let entries;
+  try {
+    entries = await fs.readdir(directory, { withFileTypes: true });
+  } catch (error) {
+    if (error.code === "ENOENT") return output;
+    throw error;
+  }
+  for (const entry of entries) {
+    if (entry.isSymbolicLink()) continue;
+    const rel = relative ? relative + "/" + entry.name : entry.name;
+    const target = path.join(directory, entry.name);
+    if (entry.isDirectory()) {
+      await storageFiles(target, rel, output);
+      continue;
+    }
+    if (!entry.isFile()) continue;
+    const parts = rel.split("/");
+    if (!["avatars", "site"].includes(parts[0]) || parts.length < 2) continue;
+    const name = parts.pop();
+    const namespace = parts.join("/");
+    const stat = await fs.stat(target);
+    output.push({
+      url: storage.url(namespace, name),
+      namespace,
+      name,
+      bytes: stat.size,
+      modifiedAt: stat.mtime
+    });
+  }
+  return output;
+}
+
+async function orphanCandidates() {
+  const [refs, files] = await Promise.all([referencedMedia(), storageFiles()]);
+  const cutoff = Date.now() - GRACE_MS;
+  return files.filter(item => !refs.has(item.url) && new Date(item.modifiedAt).getTime() <= cutoff);
+}
+
+async function inspectOrphans() {
+  const candidates = await orphanCandidates();
+  return {
+    candidateCount: candidates.length,
+    bytes: candidates.reduce((sum, item) => sum + item.bytes, 0),
+    graceMinutes: GRACE_MS / 60000,
+    files: candidates.slice(0, 100)
+  };
+}
+
+async function preview(id) {
+  if (id === "cache_rebuild")
+    return { candidateCount: 0, caches: ["config", "permissions", "features", "users", "addon-i18n", "modules"] };
+  if (id === "expired_auth_cleanup") return inspectExpired();
+  if (id === "missing_indexes") return inspectIndexes();
+  if (id === "config_repair") return inspectConfig();
+  if (id === "orphan_media_cleanup") return inspectOrphans();
+  throw new AppError(404, "errors.not_found");
+}
+
+async function inspect({ force = false } = {}) {
+  if (!force && cached && Date.now() - Date.parse(cached.checkedAt) < CACHE_MS) return cached;
+  if (pending) return pending;
+  pending = (async () => {
+    const items = [];
+    for (const definition of TOOLS) {
+      try {
+        items.push({ ...definition, status: "ready", preview: await preview(definition.id) });
+      } catch (error) {
+        items.push({
+          ...definition,
+          status: "degraded",
+          error: String(error?.message || error).slice(0, 300),
+          preview: { candidateCount: null }
+        });
+      }
+    }
+    cached = {
+      checkedAt: new Date().toISOString(),
+      cacheSeconds: CACHE_MS / 1000,
+      summary: {
+        total: items.length,
+        ready: items.filter(item => item.status === "ready").length,
+        degraded: items.filter(item => item.status === "degraded").length,
+        candidates: items.reduce((sum, item) => sum + (Number(item.preview?.candidateCount) || 0), 0)
+      },
+      items
+    };
+    return cached;
+  })();
+  try {
+    return await pending;
+  } finally {
+    pending = null;
+  }
+}
+
+async function rebuildCaches(progress) {
+  await progress(10, "reload_config");
+  await config.refresh();
+  await progress(30, "reload_permissions");
+  await require("./permissionEngine").reload();
+  await progress(50, "reload_features");
+  await require("./featureFlags").reload();
+  require("./user").clear();
+  require("./addons/i18n").clear();
+  require("./moduleRegistry").clear();
+  await progress(90, "cache_rebuilt");
+  return { rebuilt: ["config", "permissions", "features", "users", "addon-i18n", "modules"] };
+}
+
+async function cleanupExpired(progress) {
+  const now = new Date();
+  const deleted = {};
+  let total = 0;
+  const models = expiredModels();
+  let done = 0;
+  for (const [name, Model] of models) {
+    const result = await Model.deleteMany({ expiresAt: { $lte: now } });
+    deleted[name] = result.deletedCount || 0;
+    total += deleted[name];
+    done += 1;
+    await progress(10 + Math.round((done / models.length) * 80), "cleanup_" + name);
+  }
+  return { deleted: total, details: deleted, before: now };
+}
+
+async function createMissingIndexes(progress) {
+  await loadAllModels();
+  const names = mongoose.modelNames().sort();
+  const repaired = [];
+  const skippedExtras = [];
+  const skippedConflicts = [];
+  let created = 0;
+  let ttlUpdated = 0;
+  let processed = 0;
+
+  for (const name of names) {
+    const Model = mongoose.model(name);
+    const plan = await indexPlan(Model);
+
+    for (const item of plan.missing) {
+      await Model.collection.createIndex(item.keys, item.options || {});
+      created += 1;
+    }
+
+    for (const item of plan.ttlDrift) {
+      await Model.db.db.command({
+        collMod: Model.collection.name,
+        index: {
+          name: item.name,
+          expireAfterSeconds: item.to
+        }
+      });
+      ttlUpdated += 1;
+    }
+
+    if (plan.missing.length || plan.ttlDrift.length) {
+      repaired.push({
+        name,
+        created: plan.missing.length,
+        ttlUpdated: plan.ttlDrift.length
+      });
+    }
+    if (plan.extra.length) skippedExtras.push({ name, indexes: plan.extra });
+    if (plan.conflicts.length) skippedConflicts.push({ name, conflicts: plan.conflicts });
+
+    processed += 1;
+    await progress(5 + Math.round((processed / Math.max(1, names.length)) * 90), "indexes_" + name);
+  }
+
+  return {
+    models: names.length,
+    created,
+    ttlUpdated,
+    repaired,
+    skippedExtras,
+    skippedConflicts
+  };
+}
+
+async function repairConfig(progress) {
+  const state = await inspectConfig();
+  await progress(30, "scan_config");
+  let repaired = 0;
+  if (state.unsafePublic.length) {
+    const result = await Config.updateMany({ key: { $in: state.unsafePublic } }, { $set: { public: false } });
+    repaired = result.modifiedCount || 0;
+  }
+  await progress(70, "reload_config");
+  await config.refresh();
+  require("./moduleRegistry").clear();
+  return {
+    repaired,
+    unsafePublic: state.unsafePublic,
+    invalid: state.invalid
+  };
+}
+
+async function cleanupOrphans(progress) {
+  const candidates = await orphanCandidates();
+  let deleted = 0;
+  let bytes = 0;
+  let done = 0;
+  for (const item of candidates) {
+    const removed = await storage.remove(item.url, { namespace: item.namespace });
+    if (removed.deleted) {
+      deleted += 1;
+      bytes += item.bytes;
+    }
+    done += 1;
+    await progress(10 + Math.round((done / Math.max(1, candidates.length)) * 80), "cleanup_media");
+  }
+  return {
+    deleted,
+    bytes,
+    graceMinutes: GRACE_MS / 60000
+  };
+}
+
+async function run(id, { progress = async () => {} } = {}) {
+  const definition = tool(id);
+  let result;
+  if (definition.id === "cache_rebuild") result = await rebuildCaches(progress);
+  else if (definition.id === "expired_auth_cleanup") result = await cleanupExpired(progress);
+  else if (definition.id === "missing_indexes") result = await createMissingIndexes(progress);
+  else if (definition.id === "config_repair") result = await repairConfig(progress);
+  else if (definition.id === "orphan_media_cleanup") result = await cleanupOrphans(progress);
+  else throw new AppError(404, "errors.not_found");
+  cached = null;
+  require("./eventBus")
+    .emit("repair.completed", { tool: definition.id, result }, { source: "repair" })
+    .catch(() => {});
+  return { tool: definition.id, ...result };
+}
+
+module.exports = {
+  TOOLS,
+  GRACE_MS,
+  tool,
+  inspect,
+  preview,
+  run,
+  collectUrls,
+  valueMatchesType
+};

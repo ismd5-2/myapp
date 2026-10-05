@@ -43,6 +43,7 @@ const cloudflareDefense = require("./cloudflareDefense");
 const storage = require("./storage");
 const retention = require("./retention");
 const moduleRegistry = require("./moduleRegistry");
+const repairTools = require("./repairTools");
 const addons = require("./addons/native");
 
 module.exports = {
@@ -89,5 +90,6 @@ module.exports = {
   storage,
   retention,
   moduleRegistry,
+  repairTools,
   addons
 };

@@ -29,6 +29,12 @@ const CORE = Object.freeze([
   { id: "storage", name: "Storage / Media", dependencies: ["config"], critical: true },
   { id: "retention", name: "Data Retention", dependencies: ["database", "config", "events"], critical: false },
   { id: "systemTasks", name: "System Tasks", dependencies: ["database"], critical: false },
+  {
+    id: "repair",
+    name: "Repair Tools",
+    dependencies: ["database", "config", "systemTasks", "storage"],
+    critical: false
+  },
   { id: "cron", name: "Cron Scheduler", dependencies: ["database", "systemTasks", "retention"], critical: false },
   { id: "realtime", name: "Realtime", dependencies: [], critical: false },
   { id: "analytics", name: "Analytics", dependencies: ["database", "config", "realtime"], critical: false },
@@ -128,6 +134,10 @@ async function checkCore(id) {
   }
 
   if (id === "systemTasks") return result("healthy");
+
+  if (id === "repair") {
+    return result("healthy", "", { tools: require("./repairTools").TOOLS.length });
+  }
 
   if (id === "cron") {
     const total = await CronJob.countDocuments({});
