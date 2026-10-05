@@ -105,7 +105,10 @@ test(
           await page.$eval(interaction, el => el.getAttribute("aria-expanded"))
         );
         interaction = row + " .dropdown-menu.show button:nth-child(" + index + ")";
-        await page.locator(interaction).click();
+        const item = await page.waitForSelector(interaction, { visible: true });
+        // The item hides itself and focuses the inline editor. Click once; do not retry its old position.
+        await item.click();
+        await item.dispose();
       };
       let protectCalls = 0,
         updateCalls = 0;
@@ -247,7 +250,8 @@ test(
               viewport: [innerWidth, innerHeight],
               scroll: [scrollX, scrollY],
               tableScroll: wrap ? [wrap.scrollLeft, wrap.clientWidth, wrap.scrollWidth] : null,
-              popup: Boolean(document.querySelector(".swal2-container"))
+              popup: Boolean(document.querySelector(".swal2-container")),
+              formHidden: document.querySelector("[data-credentials-form]")?.hidden
             };
           }, interaction)
           .catch(() => ({ unavailable: true }));
