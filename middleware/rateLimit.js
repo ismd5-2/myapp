@@ -1,4 +1,4 @@
-/** Fixed-window limiter. Mongo mode shares atomic counters across replicas. */
+/** Fixed-window limiter. Redis mode shares atomic counters across app instances; Mongo remains a fallback option. */
 const AppError = require("../services/appError");
 const stores = new Map();
 const MAX_KEYS = 50_000;
@@ -16,6 +16,15 @@ function hitMemory(key, windowMs, now) {
   stores.set(key, state);
   return state;
 }
+async function hitRedis(key, windowMs, now) {
+  try {
+    return await require("../services/realtimeCluster").hitRateLimit(key, windowMs, now);
+  } catch (error) {
+    require("../services/logger").warn("ratelimit.store_failed", { error, store: "redis" });
+    return null;
+  }
+}
+
 async function hitMongo(key, windowMs, now) {
   const mongoose = require("mongoose");
   if (mongoose.connection.readyState !== 1) return null;
@@ -73,8 +82,9 @@ function rateLimit({
       }
       return next();
     };
-    if (store !== "mongo") return processState(hitMemory(key, windowMs, now));
-    hitMongo(key, windowMs, now).then(state => {
+    if (!["mongo", "redis"].includes(store)) return processState(hitMemory(key, windowMs, now));
+    const hitShared = store === "redis" ? hitRedis : hitMongo;
+    hitShared(key, windowMs, now).then(state => {
       if (!state && failClosed) return next(new AppError(503, "errors.internal"));
       return processState(state || hitMemory(key, windowMs, now));
     }, next);

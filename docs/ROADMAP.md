@@ -34,22 +34,23 @@
 
 ### P1 — Distributed Realtime, Presence & Rate Limit
 
-**Trạng thái:** TODO.
+**Trạng thái:** DONE — core 1.32.0.
 
 **Foundation tái sử dụng:** Redis L2/PubSub, Socket.IO, AuthSession, Permission Engine.
 
-**Lý do:** cache đã distributed nhưng Socket.IO rooms, presence, session invalidation và RATE_LIMIT_STORE mặc định vẫn local/memory. Đây là khoảng trống chính nếu chạy nhiều app instance.
+**Đã hoàn tất:**
 
-Phạm vi:
+- Thêm Redis cluster bridge tương đương Socket.IO Redis adapter ở tầng realtime facade hiện có; giữ một điểm phát event trung tâm, không để module nghiệp vụ tự gọi Redis/Socket.IO rải rác.
+- Room/user/role/permission/admin/system events được relay cross-instance; publisher bỏ self-message nên không duplicate.
+- Session/user invalidation tác động cả socket đã kết nối lẫn socket đang handshake trên mọi Node instance.
+- User + visitor presence connect/touch/disconnect được replicate; node mới sync live state từ cluster, stale entry vẫn tự hết theo TTL.
+- Production chuyển `RATE_LIMIT_STORE` mặc định sang Redis; fixed-window counter atomic qua Lua và fail-open sang memory khi Redis lỗi, trừ flow `failClosed`.
+- Module Registry hiển thị cluster driver/status, event published/received và shared rate-limit hits.
+- Full CI có Redis 8 và regression thật với hai Node process + hai Socket.IO server: room delivery, presence, permission snapshot, session replace và quota chung.
 
-- Socket.IO Redis adapter hoặc cơ chế tương đương qua Redis hiện có.
-- Distributed user/visitor presence và online count.
-- Session/user invalidation phải tác động mọi instance.
-- Permission change/admin events/system events gửi đúng toàn cluster.
-- Rate limit nhạy cảm chuyển sang shared Redis store với memory fallback rõ ràng.
-- Kiểm thử 2 Node instance + 1 Redis: room delivery, logout/session replace, permission change, presence và rate-limit.
+**Chi tiết:** [DISTRIBUTED_REALTIME.md](DISTRIBUTED_REALTIME.md).
 
-**DONE khi:** hai instance có hành vi realtime/rate-limit giống một instance, không duplicate event và không bỏ sót thu hồi phiên.
+**Kết quả:** hai app instance có cùng realtime/session/presence/rate-limit semantics; Redis là distribution layer còn MongoDB vẫn là source of truth.
 
 ### P2 — CSP & Browser Security Hardening
 

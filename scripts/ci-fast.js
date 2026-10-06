@@ -145,6 +145,15 @@ const featureMap = [
     tests: ["test/unit/analytics-realtime.test.js", "test/unit/analytics-writer.test.js"]
   },
   {
+    match: /realtime|presence|rateLimit|redis/i,
+    tests: [
+      "test/unit/analytics-realtime.test.js",
+      "test/unit/realtime-cluster.test.js",
+      "test/unit/redis-cache-driver.test.js",
+      "test/unit/security-hardening-2.test.js"
+    ]
+  },
+  {
     match: /cron/i,
     tests: ["test/unit/cron-history.test.js", "test/unit/cron-schedule.test.js", "test/unit/cleanup-cron.test.js"]
   },

@@ -25,9 +25,18 @@ function validate() {
   const cacheDriver = String(process.env.CACHE_DRIVER || "memory")
     .trim()
     .toLowerCase();
+  const realtimeDriver = String(process.env.REALTIME_DRIVER || cacheDriver)
+    .trim()
+    .toLowerCase();
+  const rateLimitStore = String(process.env.RATE_LIMIT_STORE || "memory")
+    .trim()
+    .toLowerCase();
   if (!["memory", "redis"].includes(cacheDriver)) errors.push("CACHE_DRIVER must be memory or redis");
-  if (cacheDriver === "redis" && !String(process.env.REDIS_URL || "").trim())
-    errors.push("REDIS_URL is required when CACHE_DRIVER=redis");
+  if (!["memory", "redis"].includes(realtimeDriver)) errors.push("REALTIME_DRIVER must be memory or redis");
+  if (!["memory", "redis", "mongo"].includes(rateLimitStore))
+    errors.push("RATE_LIMIT_STORE must be memory, redis or mongo");
+  if ([cacheDriver, realtimeDriver, rateLimitStore].includes("redis") && !String(process.env.REDIS_URL || "").trim())
+    errors.push("REDIS_URL is required when Redis-backed cache/realtime/rate-limit is enabled");
   if (isWeakSecret(process.env.JWT_SECRET))
     errors.push("JWT_SECRET must be at least 32 characters and must not use a placeholder value");
   // services/secretCrypto.js ném lỗi khi khoá sai định dạng; bắt sớm tại đây để
