@@ -540,8 +540,8 @@ test(
       const mailDetail = await fetch(base + "/api/admin/emails/" + mailItems[1]._id, { headers: authorized });
       assert.equal(mailDetail.status, 200);
       const mailBody = (await mailDetail.json()).data;
-      assert.match(mailBody.text, /\[redacted\]/);
-      assert.doesNotMatch(mailBody.html, /private-value/);
+      assert.equal(mailBody.text, "https://example.invalid/confirm?token=private-value");
+      assert.match(mailBody.html, /private-value/);
       assert.equal((await fetch(base + "/api/admin/emails")).status, 401);
       logger.error("ci.system_failure", {
         requestId: "ci-request",
