@@ -90,6 +90,7 @@ test(
         telegramBotToken: "browser-bot-token",
         telegramWebhookSecret: "browser_webhook_secret_1234",
         captchaEnabled: true,
+        captchaProvider: "recaptcha_v3",
         captchaSiteKey: "browser-site-key",
         captchaSecret: "browser-captcha-secret",
         captchaMinScore: 0.5
@@ -113,7 +114,7 @@ test(
               body: `window.grecaptcha={
             ready:function(callback){callback();},
             execute:function(siteKey, options){window.__fixtureCaptchaAction=options.action;return Promise.resolve("browser-captcha-"+options.action);}
-          };window.__authCaptchaReady();`
+          };`
             });
           return request.continue();
         });
@@ -158,9 +159,27 @@ test(
       await page.waitForFunction(() => location.pathname === "/auth/login");
       assert.equal(registrations, 1);
       assert.equal(captchaActions.at(-1), "register");
-      assert.equal(await page.$("[data-auth-captcha]"), null, "v3 must not render a checkbox widget");
+      assert.equal(
+        await page.$eval("[data-auth-captcha]", el => el.classList.contains("d-none")),
+        true,
+        "v3 must keep the visible CAPTCHA container hidden"
+      );
       await page.waitForSelector('[data-social-provider="google"]:not([hidden])');
       await page.waitForSelector('[data-social-provider="facebook"]:not([hidden])');
+      const socialLayout = await page.evaluate(() => {
+        const google = document.querySelector('[data-social-provider="google"]');
+        const facebook = document.querySelector('[data-social-provider="facebook"]');
+        const g = google.getBoundingClientRect();
+        const f = facebook.getBoundingClientRect();
+        return {
+          sameRow: Math.abs(g.top - f.top) < 2,
+          googleIcon: google.querySelector("img")?.getAttribute("src") || "",
+          facebookIcon: facebook.querySelector("img")?.getAttribute("src") || ""
+        };
+      });
+      assert.equal(socialLayout.sameRow, true);
+      assert.match(socialLayout.googleIcon, /google-icon\.svg$/);
+      assert.match(socialLayout.facebookIcon, /facebook-3\.svg$/);
       await page.type('[name="username"]', user.email);
       await page.type('[name="password"]', "wrong-password");
       for (let i = 0; i < 4; i++) {
@@ -170,7 +189,7 @@ test(
       assert.equal(captchaActions.filter(action => action === "login").length, 0);
       await page.setViewport({ width: 390, height: 844 });
       await go("/auth/login");
-      assert.equal(await page.$("[data-auth-captcha]"), null);
+      assert.equal(await page.$eval("[data-auth-captcha]", el => el.classList.contains("d-none")), true);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
       await page.type('[name="username"]', user.email);
       await page.type('[name="password"]', password);
@@ -242,7 +261,7 @@ test(
       await attach(page);
       await page.goto(base + "/auth/register", { waitUntil: "domcontentloaded" });
       await page.waitForNetworkIdle({ idleTime: 300 });
-      assert.equal(await page.$("[data-auth-captcha]"), null);
+      assert.equal(await page.$eval("[data-auth-captcha]", el => el.classList.contains("d-none")), true);
       assert.equal(await page.$eval('[data-social-provider="google"]', el => el.hidden), true);
       assert.equal(await page.$eval('[data-social-provider="facebook"]', el => el.hidden), true);
       assert.deepEqual(errors, []);

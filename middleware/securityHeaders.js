@@ -13,7 +13,13 @@ function buildPolicy({ appearance = false, captcha = false } = {}) {
       "'self'",
       "'unsafe-inline'",
       "'unsafe-eval'",
-      ...(captcha ? ["https://www.google.com/recaptcha/", "https://www.gstatic.com/recaptcha/"] : []),
+      ...(captcha
+        ? [
+            "https://www.google.com/recaptcha/",
+            "https://www.gstatic.com/recaptcha/",
+            "https://challenges.cloudflare.com"
+          ]
+        : []),
       ...extra("CSP_EXTRA_SCRIPT_SRC"),
       ...sources("script")
     ],
@@ -27,7 +33,13 @@ function buildPolicy({ appearance = false, captcha = false } = {}) {
     "font-src": ["'self'", "https://fonts.gstatic.com", "data:", ...sources("font")],
     "img-src": ["'self'", "data:", "blob:", ...extra("CSP_EXTRA_IMG_SRC"), ...sources("img")],
     "connect-src": [
-      ...(captcha ? ["https://www.google.com/recaptcha/", "https://www.gstatic.com/recaptcha/"] : []),
+      ...(captcha
+        ? [
+            "https://www.google.com/recaptcha/",
+            "https://www.gstatic.com/recaptcha/",
+            "https://challenges.cloudflare.com"
+          ]
+        : []),
       "'self'",
       "ws:",
       "wss:",
@@ -36,7 +48,13 @@ function buildPolicy({ appearance = false, captcha = false } = {}) {
     ],
     "media-src": ["'self'", "data:", "blob:", ...sources("media")],
     "frame-src": [
-      ...(captcha ? ["https://www.google.com/recaptcha/", "https://recaptcha.google.com/recaptcha/"] : []),
+      ...(captcha
+        ? [
+            "https://www.google.com/recaptcha/",
+            "https://recaptcha.google.com/recaptcha/",
+            "https://challenges.cloudflare.com"
+          ]
+        : []),
       "'self'",
       ...sources("frame")
     ],

@@ -86,9 +86,15 @@
 								</div>
 								<!--begin::Heading-->
 								
-								<div class="d-grid gap-3 mb-8" data-login-methods data-hide-in-2fa>
-  <button type="button" class="btn btn-light" data-social-provider="google" hidden><%=i18n.t("continue_with_google")%></button>
-  <button type="button" class="btn btn-light" data-social-provider="facebook" hidden><%=i18n.t("continue_with_facebook")%></button>
+								<div class="mb-8" data-login-methods data-hide-in-2fa>
+  <div class="d-flex gap-3">
+    <button type="button" class="btn btn-light flex-fill" data-social-provider="google" hidden>
+      <img alt="" src="/media/svg/brand-logos/google-icon.svg" class="h-20px me-2">Google
+    </button>
+    <button type="button" class="btn btn-light flex-fill" data-social-provider="facebook" hidden>
+      <img alt="" src="/media/svg/brand-logos/facebook-3.svg" class="h-20px me-2">Facebook
+    </button>
+  </div>
 </div>
 <!--begin::Regsiter Alert-->
 								<div class="alert alert-danger hidden">
@@ -143,7 +149,7 @@
 									<!--end::Repeat Password-->
 								</div>
 								<!--end::Input group=-->
-								
+								<div class="mb-8 d-none" data-auth-captcha></div>
 								<!--begin::Submit button-->
 								<div class="d-grid mb-10">
 									<button type="submit" id="kt_sign_up_submit" class="btn btn-primary">

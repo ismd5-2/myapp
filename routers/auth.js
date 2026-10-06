@@ -165,7 +165,6 @@ router.get("/login/methods", async (req, res) => {
   });
 });
 router.post("/social/:provider/start", authLimiter, async (req, res) => {
-  await services.loginCaptcha.verify(req.body?.captchaToken, req, "social_" + req.params.provider);
   res.set("Cache-Control", "no-store");
   res.apiSuccess(await services.socialLogin.start(req.params.provider, req, res));
 });

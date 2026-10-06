@@ -84,10 +84,16 @@
 								</div>
 								<!--begin::Heading-->
 								
-								<div class="d-grid gap-3 mb-8" data-login-methods data-hide-in-2fa>
-  <button type="button" class="btn btn-light" data-social-provider="google" hidden><%=i18n.t("continue_with_google")%></button>
-  <button type="button" class="btn btn-light" data-social-provider="facebook" hidden><%=i18n.t("continue_with_facebook")%></button>
-  <button type="button" class="btn btn-light-primary" data-telegram-start hidden><%=i18n.t("login_methods.telegram_signin")%></button>
+								<div class="mb-8" data-login-methods data-hide-in-2fa>
+  <div class="d-flex gap-3">
+    <button type="button" class="btn btn-light flex-fill" data-social-provider="google" hidden>
+      <img alt="" src="/media/svg/brand-logos/google-icon.svg" class="h-20px me-2">Google
+    </button>
+    <button type="button" class="btn btn-light flex-fill" data-social-provider="facebook" hidden>
+      <img alt="" src="/media/svg/brand-logos/facebook-3.svg" class="h-20px me-2">Facebook
+    </button>
+  </div>
+  <button type="button" class="btn btn-light-primary w-100 mt-3" data-telegram-start hidden><%=i18n.t("login_methods.telegram_signin")%></button>
 </div>
 <div class="mb-8" data-telegram-code hidden>
   <label class="form-label" for="telegram-login-code"><%=i18n.t("login_methods.otp_label")%></label>
@@ -132,6 +138,7 @@
                   <input type="text" name="twoFactorCode" inputmode="numeric" autocomplete="one-time-code" class="form-control bg-transparent" />
                   <div class="form-text"><%=i18n.t('auth.two_factor_or_recovery')%></div>
                 </div>
+                <div class="mb-8 d-none" data-auth-captcha></div>
 								<!--begin::Submit button-->
 								<div class="d-grid mb-10">
 									<button type="submit" id="kt_sign_in_submit" class="btn btn-primary">

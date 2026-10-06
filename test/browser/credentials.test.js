@@ -92,6 +92,10 @@ test(
       await page.waitForSelector('[data-credential-id="smtp_password"]');
       await page.waitForNetworkIdle({ idleTime: 300 });
       assert.equal(await page.$$eval("[data-credentials-table] tbody tr", rows => rows.length), 10);
+      const credentialTotal = await page.evaluate(
+        async () => (await App.request("/api/admin/core/credentials?page=1")).data.total
+      );
+      assert.ok(credentialTotal >= 10);
       assert.equal(
         await page.$eval("[data-credentials]", el => el.textContent.includes("browser-legacy-fixture")),
         false
@@ -170,8 +174,15 @@ test(
       );
       assert.equal(await page.$eval("[data-credential-value]", el => el.value), "");
       assert.equal(await page.$eval("[data-credentials]", el => el.textContent.includes("browser-new-fixture")), false);
-      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-      await page.waitForFunction(() => document.querySelectorAll("[data-credentials-table] tbody tr").length === 19);
+      await page.waitForFunction(
+        expected => {
+          const count = document.querySelectorAll("[data-credentials-table] tbody tr").length;
+          if (count < expected) window.scrollTo(0, document.documentElement.scrollHeight);
+          return count === expected;
+        },
+        { polling: 100 },
+        credentialTotal
+      );
       await page.setViewport({ width: 390, height: 844 });
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
       if (process.env.CREDENTIALS_SCREENSHOT)

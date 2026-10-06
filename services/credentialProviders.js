@@ -13,7 +13,21 @@ const PROVIDERS = [
     mode: "local"
   },
   { id: "login_facebook_app_secret", provider: "Facebook Login", module: "auth", label: "App secret", mode: "local" },
-  { id: "login_captcha_secret", provider: "Google reCAPTCHA", module: "auth", label: "Secret key", mode: "local" },
+  { id: "login_captcha_secret", provider: "Google reCAPTCHA v3", module: "auth", label: "Secret key", mode: "local" },
+  {
+    id: "login_captcha_v2_secret",
+    provider: "Google reCAPTCHA v2",
+    module: "auth",
+    label: "Secret key",
+    mode: "local"
+  },
+  {
+    id: "login_captcha_turnstile_secret",
+    provider: "Cloudflare Turnstile",
+    module: "auth",
+    label: "Secret key",
+    mode: "local"
+  },
   {
     id: "telegram_webhook_secret",
     provider: "Telegram",

@@ -1,8 +1,8 @@
 # Trạng thái dự án QuangIT
 
 > Cập nhật gần nhất: 2026-10-06
-> Source baseline trước thay đổi: `50b8b96356c47864ea4876465e1f50b8c278b210`
-> App version: `1.30.1` (Module Auto-Recovery bổ sung recovery an toàn cho Permission Engine; rollout đối chiếu CI/CD commit hiện tại)
+> Source baseline trước thay đổi: `edbe8da3a088018fd7e9fc5dca531b6cc7fdcc5b`
+> App version: `1.31.0` (CAPTCHA v2/v3/Turnstile, social OAuth không CAPTCHA và System theme theo OS; rollout đối chiếu CI/CD commit hiện tại)
 
 ## Nguồn sự thật
 
@@ -33,7 +33,7 @@ Nếu tài liệu lệch source, sửa tài liệu trong cùng PR/commit.
 
 ## Đăng nhập bổ sung theo yêu cầu
 
-Google/Facebook và OTP Telegram thay mật khẩu giữ nguyên foundation core 1.26.0. Core 1.28.0 nâng CAPTCHA sang reCAPTCHA v3 invisible, xác minh hostname/action/score phía server và cho admin chỉnh ngưỡng score. Liên kết trong Hồ sơ → Bảo mật, state/browser binding, unique/TTL và luồng TOTP/phê duyệt hiện có được giữ nguyên. Mặc định tắt và cần khóa nhà cung cấp để kích hoạt. Xem [AUTH_METHODS.md](AUTH_METHODS.md).
+Google/Facebook và OTP Telegram thay mật khẩu giữ nguyên foundation core 1.26.0. Core 1.31.0 hỗ trợ Google reCAPTCHA v2 Checkbox, reCAPTCHA v3 và Cloudflare Turnstile với key riêng từng provider và server-side validation; Google/Facebook OAuth không yêu cầu CAPTCHA. Nút social nằm cùng hàng có icon; theme System theo thay đổi sáng/tối của hệ điều hành mà không reload. Liên kết trong Hồ sơ → Bảo mật, state/browser binding, unique/TTL và luồng TOTP/phê duyệt hiện có được giữ nguyên. Xem [AUTH_METHODS.md](AUTH_METHODS.md).
 
 ## Core platform đã hoàn tất
 
