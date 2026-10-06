@@ -1,8 +1,8 @@
 # Trạng thái dự án QuangIT
 
 > Cập nhật gần nhất: 2026-10-06
-> Source baseline trước thay đổi: `edbe8da3a088018fd7e9fc5dca531b6cc7fdcc5b`
-> App version: `1.31.0` (CAPTCHA v2/v3/Turnstile, social OAuth không CAPTCHA và System theme theo OS; rollout đối chiếu CI/CD commit hiện tại)
+> Source baseline trước giai đoạn mới: `6e9abebe3db955f82ee1d695533e2d59df64e3fd`
+> App version: `1.31.1` (sắp xếp lại Admin navigation + roadmap production-grade; rollout đối chiếu CI/CD commit hiện tại)
 
 ## Nguồn sự thật
 
@@ -102,6 +102,20 @@ Dashboard Database & Index Health đã có trong core 1.21.0 theo yêu cầu ưu
 
 Object Storage Drivers hoàn tất core 1.27.0: S3-compatible S3/R2/MinIO, cấu hình mã hóa, kiểm tra kết nối, copy local giữ checksum/bản local và URL media hiện có. Mặc định local; xem [OBJECT_STORAGE.md](OBJECT_STORAGE.md) cho backup remote và giới hạn đổi target.
 
+## Rà soát baseline giai đoạn mới — 2026-10-06
+
+- Production đang chạy đúng commit `6e9abeb` của `origin/main`; app, MongoDB và Redis đều healthy.
+- `/api/system/health` trả `status: ok`; `/api/system/ready` trả MongoDB `up`.
+- 250 dòng log app gần nhất không có error/warn nổi bật tại thời điểm rà soát.
+- Dependency audit trên production image: 0 vulnerability ở ngưỡng moderate trở lên.
+- Docker Compose config hợp lệ; runtime app chạy non-root.
+- Source host có permission drift: một số file mới ở mode `600` thay vì `644`, làm check bằng container non-root không đọc được.
+- `node_modules` trên host lệch release image và thiếu dependency S3; không được dùng làm nguồn xác nhận release. Fresh CI/image vẫn là nguồn chuẩn.
+- CSP còn `unsafe-inline` / `unsafe-eval`; đây là security hardening debt đã biết.
+- Redis đã dùng cho distributed cache nhưng Socket.IO/presence/session invalidation/rate limit chưa distributed đầy đủ.
+- Frontend admin có file lớn cần tách dần: `public/js/admin.js` khoảng 4.2k dòng và `core-platform.js` khoảng 2.5k dòng.
+- Admin navigation core 1.31.1: Nhật ký quản trị + Email đã gửi/Hàng đợi email nằm trong **Hệ thống**; Thông báo + Giao diện nằm trong **Website**; deep-link tab cũ vẫn giữ tương thích.
+
 ## Addon / nền tảng mở rộng đáng chú ý
 
 - Addon architecture kiểu plugin đã tồn tại.
@@ -124,8 +138,8 @@ Object Storage Drivers hoàn tất core 1.27.0: S3-compatible S3/R2/MinIO, cấu
 
 ## Công việc tiếp theo
 
-Roadmap P0 → P9 hiện đã hoàn tất tới core 1.30.1.
+Roadmap core cũ P0 → P9 đã hoàn tất. Giai đoạn mới được định nghĩa trong [ROADMAP.md](ROADMAP.md) theo thứ tự:
 
-P9 Module Auto-Recovery dùng Module Registry + Repair Tools + SystemTask hiện có; chỉ low-risk `autoSafe` action được phép tự chạy, có MongoDB lease, cooldown/circuit breaker, Audit + Incident. Xem [MODULE_AUTO_RECOVERY.md](MODULE_AUTO_RECOVERY.md).
+`P0 Release Hygiene → P1 Distributed Realtime → P2 CSP Hardening → P3 Disaster Recovery → P4 SLO/Capacity → P5 Admin Modularization → P6 Addon Lifecycle → P7 Provider Smoke`.
 
-Khi người dùng nói “tiếp tục” mà không chỉ định chức năng khác, trước tiên rà soát source/production và đề xuất hoặc bổ sung roadmap mới; không tự phát minh một P10 rồi triển khai ngay trong cùng lượt.
+Khi người dùng nói “tiếp tục” mà không chỉ định chức năng khác, bắt đầu từ **P0 Release Hygiene & Reproducible Workspace**; mỗi lượt chỉ triển khai một mục rồi chạy CI/deploy/health theo quy tắc hiện hành.
