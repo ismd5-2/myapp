@@ -5,6 +5,8 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const source = fs.readFileSync(path.join(__dirname, "../../public/js/scripts.js"), "utf8");
+const passkeySource = fs.readFileSync(path.join(__dirname, "../../public/js/passkeys.js"), "utf8");
+const authRouterSource = fs.readFileSync(path.join(__dirname, "../../routers/auth.js"), "utf8");
 const start = source.indexOf("function safeAuthRedirect(");
 const end = source.indexOf('\ndocument.addEventListener("submit"', start);
 assert.ok(start >= 0 && end > start, "auth redirect helper must exist");
@@ -39,6 +41,16 @@ test("login and 2FA redirects accept only local absolute paths", () => {
   assert.match(source, /location\.href = postLoginRedirect\(result, redirect\)/);
   assert.match(source, /postLoginRedirect[\s\S]*safeAuthRedirect\(fallback\)/);
   assert.match(source, /forcePasswordChange === true[\s\S]*\/profile\?tab=security&forcePassword=1/);
+});
+
+test("passkey login forwards local redirect and Remember me through the shared auth flow", () => {
+  assert.match(passkeySource, /redirect: new URLSearchParams\(location\.search\)\.get\("redirect"\)/);
+  assert.match(passkeySource, /sessionStorage\.setItem\("auth_login_remember", remember \? "1" : "0"\)/);
+  assert.match(passkeySource, /remember\s*\n\s*}/);
+  assert.match(
+    authRouterSource,
+    /login\/passkey\/verify[\s\S]*redirect: req\.body\?\.redirect[\s\S]*remember: req\.body\?\.remember === true/
+  );
 });
 
 test("server-provided social redirects stay local and survive a second factor", () => {

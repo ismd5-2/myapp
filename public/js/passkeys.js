@@ -204,9 +204,16 @@
       try {
         const result = await App.request("/api/auth/login/passkey/options", { method: "POST", body: {} });
         const response = await library.startAuthentication({ optionsJSON: result.data.options });
+        const remember = form.querySelector('[name="remember"]')?.checked === true;
+        sessionStorage.setItem("auth_login_remember", remember ? "1" : "0");
         const verified = await App.request("/api/auth/login/passkey/verify", {
           method: "POST",
-          body: { challengeId: result.data.challengeId, response }
+          body: {
+            challengeId: result.data.challengeId,
+            response,
+            redirect: new URLSearchParams(location.search).get("redirect"),
+            remember
+          }
         });
         continueLogin(verified);
       } catch (error) {

@@ -2,7 +2,7 @@
 
 > Cập nhật gần nhất: 2026-10-07
 > Source baseline trước giai đoạn mới: `6e9abebe3db955f82ee1d695533e2d59df64e3fd`
-> App version: `1.32.1` (Admin audit fixes: stale-render/loading, bot/probe analytics, auth UX, backup/error detail và UI polish; rollout đối chiếu CI/CD commit hiện tại)
+> App version: `1.32.2` (hotfix passkey→2FA: giữ đúng local redirect và Remember me xuyên auth flow; rollout đối chiếu CI/CD commit hiện tại)
 
 ## Nguồn sự thật
 
@@ -114,6 +114,7 @@ Object Storage Drivers hoàn tất core 1.27.0: S3-compatible S3/R2/MinIO, cấu
 - CSP còn `unsafe-inline` / `unsafe-eval`; đây là security hardening debt đã biết.
 - P1 Distributed Realtime core 1.32.0: Redis cluster bridge relay room/user/role/permission/admin/system events; session invalidation + user/visitor presence cross-instance; production rate limit mặc định Redis atomic với memory fallback.
 - Core 1.32.1: Admin stale-render được khóa bằng generation guard; loader có timeout/retry; secret probe bị chặn trước routing và bị loại khỏi analytics; bot/automation không còn làm bẩn human traffic; Admin login mặc định /admin + Remember me; backup/error details và nhóm Việt hóa/date/sidebar/copyright được hoàn thiện.
+- Core 1.32.2: hotfix passkey login giữ `redirect` và Remember me xuyên bước 2FA/login approval; browser CTAP2 regression cho `/profile?tab=security` đã PASS.
 - Frontend admin có file lớn cần tách dần: `public/js/admin.js` khoảng 4.2k dòng và `core-platform.js` khoảng 2.5k dòng.
 - Admin navigation core 1.31.1: Nhật ký quản trị + Email đã gửi/Hàng đợi email nằm trong **Hệ thống**; Thông báo + Giao diện nằm trong **Website**; deep-link tab cũ vẫn giữ tương thích.
 - Email core 1.31.2: Outbox có xem chi tiết/gửi ngay/xóa, lỗi SMTP hiển thị đầy đủ; queued Message-ID dùng domain người gửi thay `outbox.local`; Email đã gửi lưu full text/HTML cho bản ghi mới.
