@@ -1,3 +1,10 @@
+## 2026-10-07 — Passkey + 2FA redirect hotfix (core 1.32.2)
+
+- Sửa regression phát hiện bởi Full CI #46: đăng nhập bằng passkey từ URL có `?redirect=/profile?tab=security` rồi qua 2FA bị rơi về `/`.
+- Passkey client chuyển local redirect hợp lệ vào flow đăng nhập chung; backend passkey verify truyền `redirect` và `remember` cho `finishLogin()`.
+- Trạng thái **Ghi nhớ tôi** của passkey được lưu vào sessionStorage trước khi chuyển sang 2FA/login approval để cookie policy không bị mất giữa các bước.
+- Thêm unit regression assertion và xác nhận browser CTAP2 thật: enrollment/login/passkey→2FA redirect/removal **8/8 PASS**.
+
 ## 2026-10-07 — Admin audit fixes, analytics cleanup và auth UX (core 1.32.1)
 
 - Sửa race khi chuyển tab Admin: request/render cũ không còn ghi đè tab mới, loại trường hợp khối **Thống kê truy cập** xuất hiện lặp trong tab Người dùng.

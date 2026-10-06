@@ -284,7 +284,12 @@ router.post("/login/passkey/options", authLimiter, async (req, res, next) => {
 router.post("/login/passkey/verify", authLimiter, async (req, res, next) => {
   try {
     const { user, passkeyId, browserHash } = await services.passkeys.authenticate(req.body, req);
-    return await finishLogin(user, req, res, { passkeyId, browserHash });
+    return await finishLogin(user, req, res, {
+      passkeyId,
+      browserHash,
+      redirect: req.body?.redirect,
+      remember: req.body?.remember === true
+    });
   } catch (error) {
     return next(error);
   }
