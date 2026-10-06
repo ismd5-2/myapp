@@ -1242,15 +1242,22 @@ window.renderCorePlatform = async (panel, vi) => {
       return Math.round((ms / 3600000) * 10) / 10 + "h";
     };
 
+    const redis = state.distributed || {};
+    const driverLabel =
+      state.driver === "redis"
+        ? state.fallback
+          ? t("Redis · đang fallback memory", "Redis · memory fallback")
+          : "Redis + L1 memory"
+        : t("Memory cục bộ", "Local memory");
     const toolbar = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-6");
     const info = node("div");
     info.append(
-      node("div", t("Core Cache · memory driver", "Core Cache · memory driver"), "fw-bold text-gray-900"),
+      node("div", "Core Cache · " + driverLabel, "fw-bold text-gray-900"),
       node(
         "div",
         t(
-          "Cache dùng chung cho Config, Permission, Feature Flags, User, addon i18n, Module Registry và Repair preview.",
-          "Shared cache for Config, Permissions, Feature Flags, Users, addon i18n, Module Registry, and Repair preview."
+          "L1 memory giữ API đồng bộ; Redis L2 chia sẻ cache và invalidation giữa nhiều Node instance.",
+          "L1 memory preserves the synchronous API; Redis L2 shares cache and invalidation across Node instances."
         ),
         "text-muted fs-8"
       )
@@ -1283,27 +1290,35 @@ window.renderCorePlatform = async (panel, vi) => {
 
     host.append(
       summary([
-        [t("Driver", "Driver"), state.driver, "primary"],
-        [t("Namespace", "Namespaces"), state.namespaces, "info"],
-        [t("Entry hiện tại", "Current entries"), state.totalEntries, "success"],
+        [t("Driver", "Driver"), driverLabel, "primary"],
         [
-          t("Hit rate", "Hit rate"),
+          "Redis",
+          redis.configured
+            ? redis.connected
+              ? t("Đã kết nối", "Connected")
+              : t("Fallback memory", "Memory fallback")
+            : t("Tắt", "Disabled"),
+          redis.connected ? "success" : redis.configured ? "warning" : "secondary"
+        ],
+        [t("L1 entries", "L1 entries"), state.totalEntries, "info"],
+        [
+          t("L1 hit rate", "L1 hit rate"),
           state.hitRate == null ? "—" : state.hitRate + "%",
           state.hitRate == null || state.hitRate >= 50 ? "success" : "warning"
         ]
       ])
     );
 
-    host.append(
-      node(
-        "div",
-        t(
-          "TTL và giới hạn entry được cấu hình theo từng namespace. Rebuild Config/Permission/Feature Flags sẽ tự nạp lại DB; cache lazy sẽ được nạp khi có request tiếp theo.",
-          "TTL and entry limits are configured per namespace. Config/Permission/Feature Flags rebuild from DB automatically; lazy caches refill on the next request."
-        ),
-        "alert alert-light-primary mb-6"
-      )
-    );
+    const cacheNote = redis.configured
+      ? t(
+          `Redis L2: ${redis.hits || 0} hit / ${redis.misses || 0} miss · ${redis.writes || 0} write · ${redis.invalidations || 0} invalidation · latency ${redis.latencyMs ?? "—"} ms. Có ${state.namespaces} namespace L1.`,
+          `Redis L2: ${redis.hits || 0} hit / ${redis.misses || 0} miss · ${redis.writes || 0} writes · ${redis.invalidations || 0} invalidations · latency ${redis.latencyMs ?? "—"} ms. There are ${state.namespaces} L1 namespaces.`
+        )
+      : t(
+          `Đang dùng memory-only với ${state.namespaces} namespace. Bật CACHE_DRIVER=redis để chia sẻ cache giữa nhiều Node instance.`,
+          `Using memory-only with ${state.namespaces} namespaces. Enable CACHE_DRIVER=redis to share cache across Node instances.`
+        );
+    host.append(node("div", cacheNote, "alert alert-light-primary mb-6"));
 
     const shell = tableShell([
       "Namespace",

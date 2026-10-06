@@ -1,3 +1,6 @@
+const { AsyncLocalStorage } = require("node:async_hooks");
+const { createRedisDriver } = require("./cacheRedis");
+
 const DEFAULT_POLICY = Object.freeze({
   ttlMs: 0,
   maxEntries: 1000
@@ -8,6 +11,9 @@ const policies = new Map();
 const pending = new Map();
 const metrics = new Map();
 const rebuilders = new Map();
+const remoteRebuilds = new Map();
+const syncContext = new AsyncLocalStorage();
+const redis = createRedisDriver();
 
 function normalizeNamespace(value) {
   const namespace = String(value || "").trim();
@@ -42,6 +48,15 @@ function store(namespace) {
   return stores.get(namespace);
 }
 
+function policy(namespaceValue) {
+  const namespace = normalizeNamespace(namespaceValue);
+  return policies.get(namespace) || DEFAULT_POLICY;
+}
+
+function expired(entry, now = Date.now()) {
+  return Boolean(entry?.expiresAt && entry.expiresAt <= now);
+}
+
 function configure(namespaceValue, options = {}) {
   const namespace = normalizeNamespace(namespaceValue);
   const current = policies.get(namespace) || DEFAULT_POLICY;
@@ -50,11 +65,11 @@ function configure(namespaceValue, options = {}) {
   if (!Number.isFinite(ttlMs) || ttlMs < 0 || ttlMs > 365 * 86400000) throw new TypeError("Invalid cache ttlMs");
   if (!Number.isInteger(maxEntries) || maxEntries < 1 || maxEntries > 100000)
     throw new TypeError("Invalid cache maxEntries");
-  const policy = Object.freeze({ ttlMs, maxEntries });
-  policies.set(namespace, policy);
+  const next = Object.freeze({ ttlMs, maxEntries });
+  policies.set(namespace, next);
   metric(namespace);
   enforce(namespace);
-  return policy;
+  return next;
 }
 
 function registerRebuilder(namespaceValue, handler, priority = 100) {
@@ -64,15 +79,6 @@ function registerRebuilder(namespaceValue, handler, priority = 100) {
   if (!Number.isFinite(rank)) throw new TypeError("Invalid cache rebuilder priority");
   rebuilders.set(namespace, { handler, priority: rank });
   return namespace;
-}
-
-function policy(namespaceValue) {
-  const namespace = normalizeNamespace(namespaceValue);
-  return policies.get(namespace) || DEFAULT_POLICY;
-}
-
-function expired(entry, now = Date.now()) {
-  return Boolean(entry?.expiresAt && entry.expiresAt <= now);
 }
 
 function sweepNamespace(namespaceValue) {
@@ -101,10 +107,18 @@ function enforce(namespaceValue, maxEntriesValue) {
     const oldestKey = bucket.keys().next().value;
     if (oldestKey === undefined) break;
     bucket.delete(oldestKey);
+    distributedWrite(() => redis.remove(namespace, oldestKey));
     metric(namespace).evictions += 1;
     removed += 1;
   }
   return removed;
+}
+
+function distributedWrite(work) {
+  if (syncContext.getStore()?.remote === true) return;
+  Promise.resolve()
+    .then(work)
+    .catch(() => {});
 }
 
 function set(namespaceValue, keyValue, value, options = {}) {
@@ -129,6 +143,7 @@ function set(namespaceValue, keyValue, value, options = {}) {
   });
   metric(namespace).sets += 1;
   enforce(namespace, maxEntries);
+  distributedWrite(() => redis.set(namespace, key, value, ttlMs));
   return value;
 }
 
@@ -137,19 +152,19 @@ function get(namespaceValue, keyValue, defaultValue = undefined) {
   const key = normalizeKey(keyValue);
   const bucket = stores.get(namespace);
   const entry = bucket?.get(key);
-  const stats = metric(namespace);
+  const values = metric(namespace);
   if (!entry) {
-    stats.misses += 1;
+    values.misses += 1;
     return defaultValue;
   }
   if (expired(entry)) {
     bucket.delete(key);
-    stats.expirations += 1;
-    stats.misses += 1;
+    values.expirations += 1;
+    values.misses += 1;
     return defaultValue;
   }
 
-  stats.hits += 1;
+  values.hits += 1;
   entry.hits += 1;
   entry.accessedAt = Date.now();
   bucket.delete(key);
@@ -175,21 +190,32 @@ function has(namespace, key) {
   return peek(namespace, key, undefined) !== undefined;
 }
 
+function removeLocal(namespace, key) {
+  return stores.get(namespace)?.delete(key) === true;
+}
+
 function remove(namespaceValue, keyValue) {
   const namespace = normalizeNamespace(namespaceValue);
   const key = normalizeKey(keyValue);
-  const deleted = stores.get(namespace)?.delete(key) === true;
+  const deleted = removeLocal(namespace, key);
   if (deleted) metric(namespace).deletes += 1;
   pending.delete(namespace + ":" + key);
+  distributedWrite(() => redis.remove(namespace, key));
   return deleted;
+}
+
+function clearLocal(namespace) {
+  const count = stores.get(namespace)?.size || 0;
+  stores.get(namespace)?.clear();
+  for (const key of pending.keys()) if (key.startsWith(namespace + ":")) pending.delete(key);
+  return count;
 }
 
 function clear(namespaceValue) {
   const namespace = normalizeNamespace(namespaceValue);
-  const count = stores.get(namespace)?.size || 0;
-  stores.get(namespace)?.clear();
-  for (const key of pending.keys()) if (key.startsWith(namespace + ":")) pending.delete(key);
+  const count = clearLocal(namespace);
   metric(namespace).clears += 1;
+  distributedWrite(() => redis.clear(namespace));
   return count;
 }
 
@@ -215,13 +241,27 @@ async function remember(namespaceValue, keyValue, producer, options = {}) {
 
   const pendingKey = namespace + ":" + key;
   if (pending.has(pendingKey)) return pending.get(pendingKey);
+
   const task = Promise.resolve()
-    .then(producer)
-    .then(value => {
+    .then(async () => {
+      if (redis.ready()) {
+        const remote = await redis.get(namespace, key);
+        if (remote.found) {
+          syncContext.run({ remote: true }, () =>
+            set(namespace, key, remote.value, {
+              ...options,
+              ttlMs: remote.ttlMs
+            })
+          );
+          return remote.value;
+        }
+      }
+      const value = await producer();
       if (value !== undefined || options.cacheUndefined === true) set(namespace, key, value, options);
       return value;
     })
     .finally(() => pending.delete(pendingKey));
+
   pending.set(pendingKey, task);
   return task;
 }
@@ -257,6 +297,69 @@ async function rebuildAll() {
   return { cleared, reloaded };
 }
 
+function scheduleRemoteRebuild(namespace) {
+  if (remoteRebuilds.has(namespace)) return remoteRebuilds.get(namespace);
+  const task = new Promise(resolve => setTimeout(resolve, 25))
+    .then(() =>
+      syncContext.run({ remote: true }, async () => {
+        const registered = rebuilders.get(namespace);
+        if (registered) await registered.handler();
+        else clearLocal(namespace);
+      })
+    )
+    .catch(error => {
+      try {
+        require("./logger").warn("cache.redis_rebuild_failed", { namespace, error });
+      } catch {}
+    })
+    .finally(() => remoteRebuilds.delete(namespace));
+  remoteRebuilds.set(namespace, task);
+  return task;
+}
+
+async function onRemoteInvalidation(message) {
+  let namespace;
+  try {
+    namespace = normalizeNamespace(message?.namespace);
+  } catch {
+    return;
+  }
+  if (rebuilders.has(namespace)) {
+    await scheduleRemoteRebuild(namespace);
+    return;
+  }
+  if (message.op === "namespace") {
+    clearLocal(namespace);
+    return;
+  }
+  if (message.op === "key") {
+    let key;
+    try {
+      key = normalizeKey(message.key);
+    } catch {
+      return;
+    }
+    removeLocal(namespace, key);
+    pending.delete(namespace + ":" + key);
+  }
+}
+
+async function init() {
+  await redis.init({ onInvalidate: onRemoteInvalidation });
+  return stats();
+}
+
+async function stop() {
+  await Promise.all([...remoteRebuilds.values()].map(task => task.catch(() => {})));
+  remoteRebuilds.clear();
+  await redis.stop();
+}
+
+async function snapshot() {
+  await redis.ping();
+  return stats();
+}
+
 function stats() {
   sweep();
   const namespaces = [];
@@ -284,14 +387,17 @@ function stats() {
   }
 
   namespaces.sort((a, b) => b.entries - a.entries || a.namespace.localeCompare(b.namespace));
+  const distributed = redis.stats();
   return {
-    driver: "memory",
+    driver: distributed.configured ? "redis" : "memory",
+    fallback: distributed.configured && !distributed.connected,
     totalEntries,
     namespaces: namespaces.length,
     hits: totalHits,
     misses: totalMisses,
     hitRate: totalHits + totalMisses ? Math.round((totalHits / (totalHits + totalMisses)) * 1000) / 10 : null,
     pending: pending.size,
+    distributed,
     items: namespaces
   };
 }
@@ -313,5 +419,8 @@ module.exports = {
   sweep,
   rebuild,
   rebuildAll,
+  init,
+  stop,
+  snapshot,
   stats
 };

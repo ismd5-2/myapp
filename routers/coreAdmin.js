@@ -169,7 +169,7 @@ router.get("/events", async (req, res) => {
 });
 
 router.get("/cache", async (req, res) => {
-  return res.apiSuccess(services.cache.stats());
+  return res.apiSuccess(await services.cache.snapshot());
 });
 
 router.post("/cache/rebuild", async (req, res) => {

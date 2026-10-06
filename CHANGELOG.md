@@ -1,3 +1,12 @@
+## 2026-10-06 — Redis / Distributed Cache (core 1.29.0)
+
+- Nâng Core Cache thành kiến trúc L1 memory + Redis L2 mà không đổi API đồng bộ của module/addon; `remember()` đọc Redis khi L1 miss rồi mới gọi producer.
+- Thêm Redis Pub/Sub invalidation giữa nhiều Node instance; namespace có rebuilder được debounce và reload nguồn bền vững, tránh vòng lặp publish khi remote rebuild.
+- Redis payload dùng BSON EJSON, giữ TTL còn lại khi hydrate L1; ghi Redis theo hàng đợi tuần tự từng namespace để clear/set không đảo thứ tự.
+- Fail-open sang memory nếu Redis unavailable; Module Registry báo degraded thay vì làm app sập. Core Platform hiển thị trạng thái Redis, latency, hit/miss/write/invalidation.
+- Docker Compose thêm Redis 8 private network, AOF everysec, healthcheck và volume `redis_data`; production mặc định `CACHE_DRIVER=redis`, development/test vẫn mặc định memory.
+- Thêm dependency `redis@^6.3.0`, unit test cross-instance driver/TTL/ObjectId/invalidation và cập nhật tài liệu Core Cache/Roadmap/Project Status.
+
 ## 2026-10-06 — Rà soát bảo mật, reCAPTCHA v3 và Event Timeline (core 1.28.0)
 
 - Nâng Google CAPTCHA từ v2 checkbox lên reCAPTCHA v3 invisible; server kiểm tra hostname, action, score, tuổi token và ngưỡng score cấu hình 0–1 (mặc định 0.5). Cấu hình thiếu Site/Secret không còn tạo trạng thái CAPTCHA nửa hoạt động.

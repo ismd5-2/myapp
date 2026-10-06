@@ -7,6 +7,7 @@ BRANCH="main"
 LOCK_FILE="/tmp/quangit-deploy.lock"
 SERVICE="app"
 MONGO_SERVICE="mongodb"
+REDIS_SERVICE="redis"
 MIN_DOCKER_FREE_KB=524288
 MIN_DOCKER_FREE_INODES=1000
 MONGO_WAIT_ATTEMPTS=30
@@ -65,7 +66,7 @@ project_log_usage() {
     local log_path
 
     echo "----- Project container log files -----"
-    for service in "$SERVICE" "$MONGO_SERVICE"; do
+    for service in "$SERVICE" "$MONGO_SERVICE" "$REDIS_SERVICE"; do
         container_id="$(docker compose ps -q "$service" 2>/dev/null || true)"
         if [ -z "$container_id" ]; then
             continue
@@ -226,6 +227,37 @@ ensure_mongodb() {
     return 1
 }
 
+ensure_redis() {
+    if ! docker compose config --services | grep -Fxq "$REDIS_SERVICE"; then
+        echo "Redis service is not defined in this source revision; skipping."
+        return 0
+    fi
+
+    echo "Ensuring Redis is running and healthy..."
+    if ! docker compose up -d "$REDIS_SERVICE"; then
+        echo "ERROR: Unable to start Redis."
+        docker compose logs --no-color --tail=120 "$REDIS_SERVICE" || true
+        return 1
+    fi
+
+    local attempt
+    local pong
+    for attempt in $(seq 1 20); do
+        pong="$(docker compose exec -T "$REDIS_SERVICE" redis-cli ping 2>/dev/null || true)"
+        if [ "$pong" = "PONG" ]; then
+            echo "Redis is healthy."
+            return 0
+        fi
+        echo "Redis health attempt $attempt/20: ${pong:-unavailable}"
+        sleep 1
+    done
+
+    echo "ERROR: Redis is still unhealthy."
+    docker compose ps "$REDIS_SERVICE" || true
+    docker compose logs --no-color --tail=120 "$REDIS_SERVICE" || true
+    return 1
+}
+
 rollback() {
     echo "Rolling back source and application to $OLD_COMMIT..."
     git reset --hard "$OLD_COMMIT"
@@ -237,6 +269,10 @@ rollback() {
 
     if ! ensure_mongodb; then
         echo "ERROR: Rollback could not restore MongoDB health."
+        return 1
+    fi
+    if ! ensure_redis; then
+        echo "ERROR: Rollback could not restore Redis health."
         return 1
     fi
 
@@ -316,7 +352,7 @@ if ! docker compose run --rm --no-deps "$SERVICE" npm run check:deploy; then
     exit 1
 fi
 
-echo "[6/8] Checking storage and MongoDB..."
+echo "[6/8] Checking storage, MongoDB and Redis..."
 if ! ensure_storage; then
     echo "Storage became too full during build/check."
     git reset --hard "$OLD_COMMIT"
@@ -324,6 +360,11 @@ if ! ensure_storage; then
 fi
 if ! ensure_mongodb; then
     echo "MongoDB health check failed before application start."
+    git reset --hard "$OLD_COMMIT"
+    exit 1
+fi
+if ! ensure_redis; then
+    echo "Redis health check failed before application start."
     git reset --hard "$OLD_COMMIT"
     exit 1
 fi

@@ -18,6 +18,7 @@
 - [x] Google/Facebook login, OTP Telegram thay mật khẩu và Google reCAPTCHA v3 — core 1.28.0; xem [AUTH_METHODS.md](AUTH_METHODS.md).
 - [x] P6 Object Storage Drivers — core 1.27.0; xem [OBJECT_STORAGE.md](OBJECT_STORAGE.md).
 - [x] P7 Event Timeline nâng cao — core 1.28.0; xem [EVENT_TIMELINE.md](EVENT_TIMELINE.md).
+- [x] P8 Redis / Distributed Cache — core 1.29.0; xem [CORE_CACHE.md](CORE_CACHE.md).
 
 ## Đã hoàn tất
 
@@ -41,6 +42,7 @@
 - [x] Webhook Platform
 - [x] Database & Index Health Manager
 - [x] Event Timeline nâng cao
+- [x] Redis / Distributed Cache
 
 ## Ưu tiên tiếp theo
 
@@ -181,16 +183,18 @@ Không tạo event store mới.
 
 ### P8 — Redis / Distributed Cache
 
-**Trạng thái:** TODO, LOW PRIORITY
+**Trạng thái:** DONE — core 1.29.0
 **Foundation:** Core Cache API.
+**Chi tiết:** [CORE_CACHE.md](CORE_CACHE.md).
 
-Chỉ nâng ưu tiên khi app chạy nhiều Node instance hoặc memory cache không còn phù hợp.
+Đã hoàn tất:
 
-Mục tiêu:
-
-- Redis driver nằm sau Core Cache API.
-- Không buộc module gọi Redis trực tiếp.
+- L1 memory giữ API đồng bộ hiện tại; Redis L2 nằm hoàn toàn sau Core Cache API.
+- `remember()` đọc Redis khi L1 miss; module/addon không gọi Redis trực tiếp.
+- Pub/Sub invalidation giữa nhiều Node instance; namespace có rebuilder tự reload nguồn bền vững.
 - Namespace/TTL/metrics/rebuilder semantics giữ tương thích.
+- Fail-open sang memory nếu Redis unavailable; Module Registry báo degraded.
+- Docker Redis private network, AOF persistence, healthcheck và Core Platform metrics.
 
 ### P9 — Module Auto-Recovery
 

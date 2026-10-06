@@ -2,7 +2,7 @@
 
 Đây là hướng dẫn cài **hệ thống lõi QuangIT** từ repository [ismd5/myapp](https://github.com/ismd5/myapp). Addon được cài riêng sau khi hệ thống hoạt động.
 
-**Đối chiếu lần cuối:** 2026-10-05, core **1.27.0**. Cấu hình chuẩn: Node.js 22 trong Docker, MongoDB 8, Docker Compose v2 và Nginx/aaPanel phía trước ứng dụng.
+**Đối chiếu lần cuối:** 2026-10-06, core **1.29.0**. Cấu hình chuẩn: Node.js 22 trong Docker, MongoDB 8, Redis 8, Docker Compose v2 và Nginx/aaPanel phía trước ứng dụng.
 
 > Nếu chuyển hệ thống đang chạy, đọc [phần chuyển VPS](#8-chuyển-hệ-thống-đang-chạy-sang-vps-mới) trước. Giữ dữ liệu và khóa cũ; không tạo tài khoản admin hoặc khóa mã hóa mới trên VPS đích.
 
@@ -27,7 +27,7 @@ Kiểm tra đồng bộ thời gian bằng `timedatectl status`; 2FA/TOTP và l�
 
 Giữ đường dẫn ứng dụng **`/www/wwwroot/quangit.pro`**, kể cả khi dùng tên miền khác: `deploy.sh`, `scripts/update-agent.php` và workflow GitHub đang dùng đường dẫn này cố định. Nếu đổi đường dẫn, phải sửa đồng bộ ba nơi đó và tài liệu này.
 
-Chỉ mở ra Internet cổng HTTP 80, HTTPS 443 và cổng SSH cần dùng. Nếu dùng aaPanel, giới hạn cổng quản trị theo IP của bạn. Compose đã giới hạn app ở `127.0.0.1:3000` và không công khai MongoDB; giữ nguyên cấu hình này.
+Chỉ mở ra Internet cổng HTTP 80, HTTPS 443 và cổng SSH cần dùng. Nếu dùng aaPanel, giới hạn cổng quản trị theo IP của bạn. Compose đã giới hạn app ở `127.0.0.1:3000` và không công khai MongoDB hoặc Redis; giữ nguyên cấu hình này.
 
 ## 2. Cài Docker trên Ubuntu
 
@@ -136,6 +136,9 @@ Các giá trị phải đúng:
 | `APP_URL` | URL HTTPS chính xác sẽ truy cập, ví dụ `https://quangit.pro`; không thêm đường dẫn. Origin này dùng cho passkey và liên kết hệ thống. |
 | `JWT_SECRET` | Khóa ngẫu nhiên riêng của hệ thống, tối thiểu 32 ký tự; đoạn Python đã sinh 48 byte dưới dạng hex. |
 | `TOTP_ENCRYPTION_KEY` | Đúng 64 ký tự hex (32 byte); đoạn Python đã sinh. Lưu bản sao an toàn cùng backup. |
+| `CACHE_DRIVER` | Production Compose mặc định `redis`. Có thể đặt `memory` để tạm chạy một instance không dùng Redis. |
+| `REDIS_URL` | Giữ `redis://redis:6379` khi dùng Redis trong Compose. Không dùng `localhost` trong container app. |
+| `REDIS_PREFIX` | Prefix key Redis; mặc định `app`. Nhiều deployment dùng chung Redis phải dùng prefix khác nhau. |
 | `UPDATE_SSH_KEY_PATH` | Khi chưa bật cập nhật trong Admin, dùng `/www/server/app-update/disabled_key` theo bước dưới. |
 | `UPDATE_SSH_FINGERPRINT` | Để trống khi chưa bật updater nội bộ. |
 
@@ -185,12 +188,13 @@ Image production loại `test/` và `docs/` theo `.dockerignore`, vì vậy khô
 docker compose build --pull
 docker compose up -d
 docker compose ps -a
-docker compose logs --tail=100 app mongodb
+docker compose logs --tail=100 app mongodb redis
+docker compose exec -T redis redis-cli ping
 curl -fsS http://127.0.0.1:3000/api/system/health
 curl -fsS http://127.0.0.1:3000/api/system/ready
 ```
 
-Chờ MongoDB và app báo `healthy`; kiểm tra lại sau vài giây nếu app chưa sẵn sàng. Service `addon-permissions` chạy một lần để tạo thư mục/sửa quyền ghi volume; trạng thái `Exited (0)` của service này là bình thường và không cài addon nào.
+Chờ MongoDB, Redis và app báo `healthy`; `redis-cli ping` phải trả `PONG`. Nếu Redis tạm mất kết nối, Core Cache tự fallback về memory và Module Registry báo degraded, nhưng cần sửa Redis để lấy lại đồng bộ cache nhiều instance. Service `addon-permissions` chạy một lần để tạo thư mục/sửa quyền ghi volume; trạng thái `Exited (0)` của service này là bình thường và không cài addon nào.
 
 Hai endpoint phải trả HTTP 200. Trước khi có admin, trang chính chuyển tới `/setup` là bình thường. Cài mới dùng `docker compose up`; `deploy.sh` có thể thoát “Already up to date” khi commit chưa đổi, nên không dùng nó thay bước khởi động đầu tiên.
 
@@ -521,7 +525,7 @@ Nếu chuyển thất bại **trước khi máy mới nhận dữ liệu mới**
 
 ## 9. Kiểm tra sau cài đặt hoặc chuyển VPS
 
-- [ ] `docker compose ps -a`: app/MongoDB healthy; `addon-permissions` kết thúc mã 0.
+- [ ] `docker compose ps -a`: app/MongoDB/Redis healthy; `addon-permissions` kết thúc mã 0; `docker compose exec -T redis redis-cli ping` trả `PONG`.
 - [ ] `/api/system/health` và `/api/system/ready` trả HTTP 200 cả localhost và HTTPS công khai.
 - [ ] HTTPS hợp lệ, HTTP chuyển HTTPS, cơ chế gia hạn chứng chỉ hoạt động.
 - [ ] Đăng nhập admin bằng mật khẩu; 2FA/mã khôi phục và passkey hoạt động nếu đã bật.
@@ -597,6 +601,7 @@ Hồ sơ → Bảo mật có quản lý API key theo scope, hạn dùng, xoay kh
 | --- | --- |
 | App không khởi động | Xem `docker compose logs --tail=100 app`; kiểm tra đủ biến bắt buộc, JWT không còn placeholder, TOTP đúng 64 ký tự hex. |
 | Không kết nối MongoDB | Dùng `MONGO_URI=mongodb://mongodb:27017/app` trong Compose; xem trạng thái/log MongoDB. |
+| Redis unavailable / Core Cache fallback | Dùng `REDIS_URL=redis://redis:6379`, kiểm tra `docker compose ps redis`, `docker compose exec -T redis redis-cli ping` và log app. App vẫn phục vụ bằng L1 memory nhưng không có distributed invalidation cho tới khi Redis phục hồi. |
 | Lỗi mount updater, đường dẫn thành thư mục | Kiểm tra `UPDATE_SSH_KEY_PATH` trỏ file thường đã có; chưa bật updater thì dùng file rỗng phần 4. Không ghi đè khóa thật. |
 | 502 từ Nginx | Kiểm tra app healthy và `curl http://127.0.0.1:3000/api/system/ready`; xem upstream trong vhost. |
 | Tải ảnh/request bị 413 | Đối chiếu `client_max_body_size` của Nginx và `JSON_BODY_LIMIT`/`FOOD_MENU_BODY_LIMIT`/`STUDIO_BODY_LIMIT`/`FORM_BODY_LIMIT` của app; không chỉ tăng một lớp. |
