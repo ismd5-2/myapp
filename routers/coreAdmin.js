@@ -154,7 +154,16 @@ router.get("/events", async (req, res) => {
     await services.eventBus.list({
       page: req.query.page,
       limit: req.query.limit,
-      name: String(req.query.name || "")
+      q: req.query.q,
+      name: req.query.name,
+      source: req.query.source,
+      requestId: req.query.requestId,
+      correlationId: req.query.correlationId,
+      actor: req.query.actor,
+      resourceType: req.query.resourceType,
+      resourceId: req.query.resourceId,
+      from: req.query.from,
+      to: req.query.to
     })
   );
 });

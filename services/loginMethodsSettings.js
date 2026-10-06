@@ -13,7 +13,8 @@ const FIELDS = {
   telegramWebhookSecret: ["telegram_webhook_secret", "secret"],
   captchaEnabled: ["login_captcha_enabled", "boolean"],
   captchaSiteKey: ["login_captcha_site_key", "string"],
-  captchaSecret: ["login_captcha_secret", "secret"]
+  captchaSecret: ["login_captcha_secret", "secret"],
+  captchaMinScore: ["login_captcha_min_score", "number"]
 };
 function origin() {
   try {
@@ -41,15 +42,20 @@ function configured(key) {
   const raw = globalThis.configs?.[key] ?? fallback(key);
   return typeof raw === "string" && raw.length > 0;
 }
+function defaultValue(key, type) {
+  if (type === "boolean") return false;
+  if (type === "number") return 0.5;
+  return fallback(key);
+}
 function read(provider) {
   const prefixes = { google: "google", facebook: "facebook", telegram: "telegram", captcha: "captcha" };
   return Object.fromEntries(
     Object.entries(FIELDS)
       .filter(([field]) => !provider || field.startsWith(prefixes[provider]))
-      .map(([field, [key, type]]) => [
-        field,
-        config.get(key, type === "boolean" ? false : fallback(key)) || (type === "boolean" ? false : "")
-      ])
+      .map(([field, [key, type]]) => {
+        const value = config.get(key, defaultValue(key, type));
+        return [field, value ?? defaultValue(key, type)];
+      })
   );
 }
 function publicSettings() {
@@ -66,8 +72,14 @@ function publicSettings() {
       config.get("login_telegram_enabled", false) === true &&
       configured("telegram_bot_token") &&
       configured("telegram_webhook_secret"),
-    captcha: config.get("login_captcha_enabled", false) === true,
-    captchaSiteKey: config.get("login_captcha_enabled", false) === true ? config.get("login_captcha_site_key", "") : ""
+    captcha:
+      config.get("login_captcha_enabled", false) === true &&
+      !!config.get("login_captcha_site_key", "") &&
+      configured("login_captcha_secret"),
+    captchaSiteKey:
+      config.get("login_captcha_enabled", false) === true && configured("login_captcha_secret")
+        ? config.get("login_captcha_site_key", "")
+        : ""
   };
 }
 function adminSettings() {
@@ -76,7 +88,7 @@ function adminSettings() {
     if (type === "secret") {
       s[field + "Configured"] = configured(key);
       s[field] = "";
-    } else s[field] = config.get(key, type === "boolean" ? false : "");
+    } else s[field] = config.get(key, defaultValue(key, type));
   }
   let base = "";
   try {
@@ -100,12 +112,20 @@ function records(input) {
     const value = input[field];
     if (type === "boolean") {
       if (typeof value !== "boolean") throw new AppError(400, "errors.validation");
+    } else if (type === "number") {
+      if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 1)
+        throw new AppError(400, "errors.validation");
     } else if (typeof value !== "string" || value.length > 1000 || /[\x00-\x1f\x7f]/.test(value)) {
       throw new AppError(400, "errors.validation");
     }
     if (type === "secret" && !value) continue; // Masked secret left blank keeps its stored value.
     next[field] = typeof value === "string" ? value.trim() : value;
-    records.push({ key, value: next[field], type: type === "boolean" ? "boolean" : "string", public: false });
+    records.push({
+      key,
+      value: next[field],
+      type: type === "boolean" ? "boolean" : type === "number" ? "number" : "string",
+      public: false
+    });
   }
   if (
     (next.googleEnabled && (!next.googleClientId || !next.googleClientSecret)) ||

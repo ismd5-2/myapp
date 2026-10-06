@@ -1,3 +1,12 @@
+## 2026-10-06 — Rà soát bảo mật, reCAPTCHA v3 và Event Timeline (core 1.28.0)
+
+- Nâng Google CAPTCHA từ v2 checkbox lên reCAPTCHA v3 invisible; server kiểm tra hostname, action, score, tuổi token và ngưỡng score cấu hình 0–1 (mặc định 0.5). Cấu hình thiếu Site/Secret không còn tạo trạng thái CAPTCHA nửa hoạt động.
+- Đổi ngôn ngữ giữ đúng URL nội bộ hiện tại thay vì phụ thuộc Referer; siết redirect để từ chối scheme-relative, backslash và ký tự điều khiển nhằm chặn edge-case open redirect.
+- Sửa trang Quản lý tiện ích ở dark theme bằng Metronic `bg-body`, `text-gray-*`, `border-gray-*`, bỏ `list-group-item` nền sáng cố định.
+- P7 Event Timeline nâng cao: search/filter, request/correlation ID, actor/resource linkage, deep-link Audit/Incident/SystemTask, retention visualization và index migration; tái sử dụng CoreEvent/Event Bus hiện có.
+- SystemTask phát event vòng đời có actor/resource; request context dùng AsyncLocalStorage để correlation tự động mà không truyền `req` xuyên nhiều service.
+- Rà soát auth/CSRF/rate limit, SSRF transports, addon ZIP/upload/storage và command execution; không phát hiện đường khai thác trực tiếp trong các khu vực đã kiểm tra. Dependency audit phát hiện GHSA-68fv-2mgg-jv7q ở `source-map-js` 1.2.1 và đã nâng lockfile bằng npm lên 1.2.2; audit sau vá trả 0 vulnerability. CSP `unsafe-inline`/`unsafe-eval` vẫn là hạng mục hardening riêng vì Metronic/legacy có thể phụ thuộc.
+
 ## 2026-10-05 — Object Storage Drivers (core 1.27.0)
 
 - Core Storage hỗ trợ S3/R2/MinIO, cấu hình mã hóa/che khóa riêng và CAS, health đọc/ghi/xóa, quyền storage.read/write; mặc định local.

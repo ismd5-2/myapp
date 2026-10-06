@@ -120,6 +120,18 @@ async function start({ kind, title, actor = null, metadata = {} }) {
     startedAt: new Date()
   });
   await publish();
+  require("./eventBus")
+    .emit(
+      "system_task.started",
+      { id: String(doc._id), kind: doc.kind, status: doc.status },
+      {
+        source: "system-tasks",
+        actor: doc.actor,
+        resource: { type: "system-task", id: String(doc._id) },
+        webhooks: false
+      }
+    )
+    .catch(() => {});
   return {
     id: String(doc._id),
     async update(progress, message = "") {
@@ -149,6 +161,18 @@ async function start({ kind, title, actor = null, metadata = {} }) {
         { upsert: true }
       );
       await publish();
+      require("./eventBus")
+        .emit(
+          "system_task.completed",
+          { id: String(doc._id), kind: doc.kind, status: "success" },
+          {
+            source: "system-tasks",
+            actor: doc.actor,
+            resource: { type: "system-task", id: String(doc._id) },
+            webhooks: false
+          }
+        )
+        .catch(() => {});
     },
     async fail(error) {
       const message = String(error?.message || error || "failed").slice(0, 500);
@@ -157,6 +181,18 @@ async function start({ kind, title, actor = null, metadata = {} }) {
         { $set: { status: "failed", progress: 100, message, finishedAt: new Date() } }
       );
       await publish();
+      require("./eventBus")
+        .emit(
+          "system_task.failed",
+          { id: String(doc._id), kind: doc.kind, status: "failed" },
+          {
+            source: "system-tasks",
+            actor: doc.actor,
+            resource: { type: "system-task", id: String(doc._id) },
+            webhooks: false
+          }
+        )
+        .catch(() => {});
     }
   };
 }

@@ -50,9 +50,11 @@ async function failed(identifier, req) {
 async function passed(identifier, req) {
   await LoginAttempt.deleteMany({ key: { $in: keys(identifier, req) } });
 }
-async function verify(token, req) {
+const ACTIONS = new Set(["login", "register", "social_google", "social_facebook", "telegram_login"]);
+async function verify(token, req, action) {
   const s = settings.read("captcha");
   if (!s.captchaEnabled) return;
+  if (!ACTIONS.has(action)) throw new AppError(400, "login_methods.captcha_invalid");
   if (typeof token !== "string" || !token || token.length > 4096)
     throw new AppError(400, "login_methods.captcha_required");
   const data = await http.json("https://www.google.com/recaptcha/api/siteverify", {
@@ -61,9 +63,14 @@ async function verify(token, req) {
     body: new URLSearchParams({ secret: s.captchaSecret, response: token, remoteip: String(req.ip || "") })
   });
   const time = new Date(data.challenge_ts).getTime();
+  const score = Number(data.score);
+  const minScore = Number.isFinite(Number(s.captchaMinScore)) ? Number(s.captchaMinScore) : 0.5;
   if (
     data.success !== true ||
     data.hostname !== new URL(settings.origin()).hostname ||
+    data.action !== action ||
+    !Number.isFinite(score) ||
+    score < minScore ||
     !Number.isFinite(time) ||
     Date.now() - time > 120000 ||
     time > Date.now() + 30000

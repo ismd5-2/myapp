@@ -142,6 +142,28 @@ test("Metronic core platform UI exposes managed core tabs with infinite tables",
   assert.match(read("views/themes/default/users/content.ejs"), /\/js\/core-platform\.js/);
 });
 
+test("advanced event timeline correlates requests, actors and resources with deep links", () => {
+  const model = read("models/CoreEvent.js");
+  const events = read("services/eventBus.js");
+  const context = read("middleware/requestContext.js");
+  const ui = read("public/js/core-platform.js");
+  const migration = read("migrations/20261006_001_event_timeline.js");
+
+  for (const field of ["requestId", "correlationId", "actor", "resource"]) assert.ok(model.includes(field), field);
+  assert.match(context, /requestScope/);
+  assert.match(events, /requestScope/);
+  assert.match(events, /resourceType/);
+  assert.match(events, /retention\.days\("coreEvents"\)/);
+  assert.match(ui, /Event Timeline/);
+  assert.match(ui, /requestId/);
+  assert.match(ui, /correlationId/);
+  assert.match(ui, /resourceType/);
+  assert.match(ui, /tab=audit&requestId=/);
+  assert.match(ui, /coreTab=incidents&focus=/);
+  assert.match(ui, /tab=tasks&task=/);
+  assert.match(migration, /resource\.type_1_resource\.id_1_createdAt_-1/);
+});
+
 test("addon host receives core platform services from one shared service surface", () => {
   const source = read("services/addons/native.js");
   for (const service of ["permissions", "events", "jobs", "features", "incidents"])

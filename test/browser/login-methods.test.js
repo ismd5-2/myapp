@@ -25,6 +25,7 @@ test(
       page,
       interaction = "setup";
     const errors = [];
+    const captchaActions = [];
     global.fetch = async (url, options) => {
       if (String(url).startsWith("https://api.telegram.org/")) {
         const payload = JSON.parse(options.body);
@@ -34,15 +35,21 @@ test(
           headers: { "content-type": "application/json" }
         });
       }
-      if (String(url) === "https://www.google.com/recaptcha/api/siteverify")
+      if (String(url) === "https://www.google.com/recaptcha/api/siteverify") {
+        const token = new URLSearchParams(options.body).get("response");
+        const action = token?.replace("browser-captcha-", "") || "";
+        captchaActions.push(action);
         return new Response(
           JSON.stringify({
-            success: new URLSearchParams(options.body).get("response") === "browser-captcha-fixture",
+            success: action.length > 0,
             hostname: "localhost",
-            challenge_ts: new Date().toISOString()
+            challenge_ts: new Date().toISOString(),
+            action,
+            score: 0.9
           }),
           { headers: { "content-type": "application/json" } }
         );
+      }
       return originalFetch(url, options);
     };
     try {
@@ -84,7 +91,8 @@ test(
         telegramWebhookSecret: "browser_webhook_secret_1234",
         captchaEnabled: true,
         captchaSiteKey: "browser-site-key",
-        captchaSecret: "browser-captcha-secret"
+        captchaSecret: "browser-captcha-secret",
+        captchaMinScore: 0.5
       });
       services.realtime.init(server);
       browser = await puppeteer.launch({
@@ -103,13 +111,8 @@ test(
               status: 200,
               contentType: "application/javascript",
               body: `window.grecaptcha={
-            render: function(root, options) {
-              root.dataset.fixtureSize=options.size;
-              const button=document.createElement("button");button.type="button";button.dataset.fixtureCaptcha="1";
-              button.textContent="Verify test CAPTCHA";button.onclick=function(){window.__fixtureCaptcha="browser-captcha-fixture";};root.append(button);return 0;
-            },
-            getResponse:function(){return window.__fixtureCaptcha || "";},
-            reset:function(){window.__fixtureCaptcha="";}
+            ready:function(callback){callback();},
+            execute:function(siteKey, options){window.__fixtureCaptchaAction=options.action;return Promise.resolve("browser-captcha-"+options.action);}
           };window.__authCaptchaReady();`
             });
           return request.continue();
@@ -152,31 +155,28 @@ test(
       await page.type('[name="password"]', password);
       await page.type('[name="confirm-password"]', password);
       await click("#kt_sign_up_submit");
-      assert.equal(registrations, 0, "CAPTCHA is completed before registration request");
-      await click("[data-fixture-captcha]");
-      await click("#kt_sign_up_submit");
       await page.waitForFunction(() => location.pathname === "/auth/login");
       assert.equal(registrations, 1);
+      assert.equal(captchaActions.at(-1), "register");
+      assert.equal(await page.$("[data-auth-captcha]"), null, "v3 must not render a checkbox widget");
       await page.waitForSelector('[data-social-provider="google"]:not([hidden])');
       await page.waitForSelector('[data-social-provider="facebook"]:not([hidden])');
-      assert.equal(await page.$eval("[data-auth-captcha]", el => el.hidden), true);
       await page.type('[name="username"]', user.email);
       await page.type('[name="password"]', "wrong-password");
       for (let i = 0; i < 4; i++) {
         await click("#kt_sign_in_submit");
         await page.waitForFunction(() => !document.querySelector("#kt_sign_in_submit").disabled);
       }
-      await page.waitForSelector("[data-fixture-captcha]");
+      assert.equal(captchaActions.filter(action => action === "login").length, 0);
       await page.setViewport({ width: 390, height: 844 });
       await go("/auth/login");
-      await page.waitForSelector("[data-fixture-captcha]");
-      assert.equal(await page.$eval("[data-auth-captcha]", el => el.dataset.fixtureSize), "compact");
+      assert.equal(await page.$("[data-auth-captcha]"), null);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
       await page.type('[name="username"]', user.email);
       await page.type('[name="password"]', password);
-      await click("[data-fixture-captcha]");
       await click("#kt_sign_in_submit");
       await page.waitForFunction(() => location.pathname === "/");
+      assert.equal(captchaActions.at(-1), "login");
       await context.close();
       context = await browser.createBrowserContext();
       rateLimit.reset();
@@ -242,7 +242,7 @@ test(
       await attach(page);
       await page.goto(base + "/auth/register", { waitUntil: "domcontentloaded" });
       await page.waitForNetworkIdle({ idleTime: 300 });
-      assert.equal(await page.$eval("[data-auth-captcha]", el => el.hidden), true);
+      assert.equal(await page.$("[data-auth-captcha]"), null);
       assert.equal(await page.$eval('[data-social-provider="google"]', el => el.hidden), true);
       assert.equal(await page.$eval('[data-social-provider="facebook"]', el => el.hidden), true);
       assert.deepEqual(errors, []);

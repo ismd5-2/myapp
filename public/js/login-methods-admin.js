@@ -23,7 +23,7 @@ window.renderLoginMethodsSettings = (pane, data, vi, canWrite) => {
     input.disabled = !canWrite;
     if (type === "checkbox") input.checked = data[key] === true;
     else {
-      input.value = data[key] || "";
+      input.value = data[key] ?? "";
       if (type === "password") {
         input.autocomplete = "new-password";
         input.placeholder = data[key + "Configured"]
@@ -90,15 +90,27 @@ window.renderLoginMethodsSettings = (pane, data, vi, canWrite) => {
   body.append(install);
   field(
     "captchaEnabled",
-    t("Bật Google CAPTCHA", "Enable Google CAPTCHA"),
+    t("Bật Google reCAPTCHA v3", "Enable Google reCAPTCHA v3"),
     "checkbox",
     t(
-      "Đăng ký luôn yêu cầu CAPTCHA. Đăng nhập bắt buộc từ lần thử tiếp theo sau 4 lần sai mật khẩu, trong cửa sổ 15 phút. Dùng reCAPTCHA v2 checkbox.",
-      "Registration always requires CAPTCHA. Sign-in requires it on the next attempt after four wrong passwords within 15 minutes. Use reCAPTCHA v2 checkbox."
+      "reCAPTCHA v3 chạy ẩn theo action và score. Đăng ký luôn xác minh; đăng nhập bắt buộc từ lần thử tiếp theo sau 4 lần sai mật khẩu trong 15 phút.",
+      "reCAPTCHA v3 runs invisibly with action and score verification. Registration is always verified; sign-in requires it on the next attempt after four wrong passwords within 15 minutes."
     )
   );
-  field("captchaSiteKey", "reCAPTCHA Site Key");
-  field("captchaSecret", "reCAPTCHA Secret Key", "password");
+  field("captchaSiteKey", "reCAPTCHA v3 Site Key");
+  field("captchaSecret", "reCAPTCHA v3 Secret Key", "password");
+  field(
+    "captchaMinScore",
+    t("Điểm tối thiểu", "Minimum score"),
+    "number",
+    t(
+      "Từ 0 đến 1. Mặc định 0.5; tăng lên nếu muốn chặn nghiêm ngặt hơn.",
+      "From 0 to 1. Default 0.5; increase it for stricter filtering."
+    )
+  );
+  controls.captchaMinScore.min = "0";
+  controls.captchaMinScore.max = "1";
+  controls.captchaMinScore.step = "0.1";
   const save = el("button", t("Lưu cài đặt đăng nhập", "Save sign-in settings"), "btn btn-primary");
   save.type = "submit";
   save.disabled = !canWrite;
@@ -114,7 +126,7 @@ window.renderLoginMethodsSettings = (pane, data, vi, canWrite) => {
       const loginMethods = Object.fromEntries(
         Object.entries(controls).map(([key, input]) => [
           key,
-          input.type === "checkbox" ? input.checked : input.value.trim()
+          input.type === "checkbox" ? input.checked : input.type === "number" ? Number(input.value) : input.value.trim()
         ])
       );
       const result = await App.request("/api/admin/site-settings", { method: "PUT", body: { loginMethods } });

@@ -15,8 +15,9 @@
 
 ## Bổ sung theo yêu cầu
 
-- [x] Google/Facebook login, OTP Telegram thay mật khẩu, Google CAPTCHA và công tắc Website — core 1.26.0; xem [AUTH_METHODS.md](AUTH_METHODS.md).
+- [x] Google/Facebook login, OTP Telegram thay mật khẩu và Google reCAPTCHA v3 — core 1.28.0; xem [AUTH_METHODS.md](AUTH_METHODS.md).
 - [x] P6 Object Storage Drivers — core 1.27.0; xem [OBJECT_STORAGE.md](OBJECT_STORAGE.md).
+- [x] P7 Event Timeline nâng cao — core 1.28.0; xem [EVENT_TIMELINE.md](EVENT_TIMELINE.md).
 
 ## Đã hoàn tất
 
@@ -39,6 +40,7 @@
 - [x] API Management Center
 - [x] Webhook Platform
 - [x] Database & Index Health Manager
+- [x] Event Timeline nâng cao
 
 ## Ưu tiên tiếp theo
 
@@ -162,16 +164,18 @@ Mục tiêu:
 
 ### P7 — Event Timeline nâng cao
 
-**Trạng thái:** FOUNDATION EXISTS
-**Foundation:** Event Bus + CoreEvent.
+**Trạng thái:** DONE — core 1.28.0
+**Foundation tái sử dụng:** Event Bus + CoreEvent.
+**Chi tiết:** [EVENT_TIMELINE.md](EVENT_TIMELINE.md).
 
-Chỉ làm khi cần thêm:
+Đã hoàn tất:
 
 - search/filter nâng cao,
-- correlation/request ID,
+- correlation/request ID tự động từ request context,
 - actor/resource linkage,
 - deep links tới Incident/SystemTask/Audit,
-- retention visualization.
+- retention visualization dùng Data Retention Manager hiện có,
+- index migration và regression test.
 
 Không tạo event store mới.
 

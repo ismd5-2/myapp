@@ -25,7 +25,8 @@ test("social login, Telegram passwordless OTP and server-side CAPTCHA policies",
     usedCaptcha = new Set();
   let googleAudience = "fixture-google-client",
     googleExpires = 300,
-    googleBadSignature = false;
+    googleBadSignature = false,
+    captchaCounter = 0;
   let googlePayload = {},
     facebookProfile = {},
     googleNonce = "",
@@ -41,10 +42,21 @@ test("social login, Telegram passwordless OTP and server-side CAPTCHA policies",
       const token = new URLSearchParams(options.body).get("response");
       const valid = token.startsWith("valid-") && !usedCaptcha.has(token);
       usedCaptcha.add(token);
+      const action = token.startsWith("valid-register")
+        ? "register"
+        : token.startsWith("valid-social_google")
+          ? "social_google"
+          : token.startsWith("valid-social_facebook")
+            ? "social_facebook"
+            : token.startsWith("valid-telegram_login")
+              ? "telegram_login"
+              : "login";
       return response({
         success: valid,
         hostname: token === "valid-wrong-host" ? "evil.invalid" : "127.0.0.1",
-        challenge_ts: new Date(token === "valid-expired" ? Date.now() - 180000 : Date.now()).toISOString()
+        challenge_ts: new Date(token === "valid-expired" ? Date.now() - 180000 : Date.now()).toISOString(),
+        action: token === "valid-wrong-action" ? "register" : action,
+        score: token === "valid-low-score" ? 0.2 : 0.9
       });
     }
     if (value === "https://oauth2.googleapis.com/token") {
@@ -160,7 +172,10 @@ test("social login, Telegram passwordless OTP and server-side CAPTCHA policies",
       return r.payload.data.loginMethods;
     };
     const startGoogle = async c => {
-      const result = await c.request("/api/auth/social/google/start", { redirect: "/profile?tab=activity" });
+      const result = await c.request("/api/auth/social/google/start", {
+        redirect: "/profile?tab=activity",
+        captchaToken: "valid-social_google-" + ++captchaCounter
+      });
       assert.equal(result.status, 200, JSON.stringify(result.payload));
       const url = new URL(result.payload.data.url);
       googleNonce = url.searchParams.get("nonce");
@@ -202,7 +217,8 @@ test("social login, Telegram passwordless OTP and server-side CAPTCHA policies",
         telegramWebhookSecret: "fixture_webhook_secret_1234",
         captchaEnabled: true,
         captchaSiteKey: "fixture-site-key",
-        captchaSecret: "fixture-captcha-secret"
+        captchaSecret: "fixture-captcha-secret",
+        captchaMinScore: 0.5
       });
       assert.equal(s.googleClientSecret, "");
       assert.equal(s.googleClientSecretConfigured, true);
@@ -244,12 +260,19 @@ test("social login, Telegram passwordless OTP and server-side CAPTCHA policies",
         true
       );
       assert.equal((await c.request("/api/auth/login", { identifier: user.email, password })).status, 400);
-      for (const captchaToken of ["invalid", "valid-wrong-host", "valid-expired"]) {
+      for (const captchaToken of [
+        "invalid",
+        "valid-wrong-host",
+        "valid-expired",
+        "valid-wrong-action",
+        "valid-low-score"
+      ]) {
         assert.equal(
           (await c.request("/api/auth/login", { identifier: user.email, password, captchaToken })).status,
           400
         );
       }
+      rateLimit.reset();
       assert.equal(
         (await c.request("/api/auth/login", { identifier: user.email, password, captchaToken: "valid-login" })).status,
         200
@@ -326,7 +349,9 @@ test("social login, Telegram passwordless OTP and server-side CAPTCHA policies",
       assert.match((await callbackGoogle(peer, dupUrl.searchParams.get("state"))).location, /socialError/);
       assert.equal(await SocialIdentity.countDocuments({ user: other._id }), 0);
       facebookProfile = { id: "facebook-subject", name: "Facebook user", email: "facebook@example.invalid" };
-      const fb = await c.request("/api/auth/social/facebook/start", {});
+      const fb = await c.request("/api/auth/social/facebook/start", {
+        captchaToken: "valid-social_facebook-" + ++captchaCounter
+      });
       const fbState = new URL(fb.payload.data.url).searchParams.get("state");
       assert.equal(
         (await c.request("/api/auth/social/facebook/callback?state=" + fbState + "&code=fixture")).location,

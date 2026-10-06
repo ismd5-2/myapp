@@ -1,8 +1,8 @@
 # Trạng thái dự án QuangIT
 
-> Cập nhật gần nhất: 2026-10-05
-> Source tham chiếu khi tạo tài liệu: `9abf0ccea9837b141dbe418616330e919c1d96e8`
-> App version: `1.27.0` (Object Storage S3/R2/MinIO; trạng thái rollout phải đối chiếu CI/CD của commit hiện tại)
+> Cập nhật gần nhất: 2026-10-06
+> Source baseline trước thay đổi: `4ee8c92cdac5540e219e34a2d4010da1bc6c6ce2`
+> App version: `1.28.0` (reCAPTCHA v3, sửa UI/ngôn ngữ và Event Timeline nâng cao; rollout đối chiếu CI/CD commit hiện tại)
 
 ## Nguồn sự thật
 
@@ -29,11 +29,11 @@ Nếu tài liệu lệch source, sửa tài liệu trong cùng PR/commit.
 - Git là source of truth.
 - CI PASS thì auto-merge theo workflow hiện tại; sau merge phải kiểm tra CI main, Deploy Production, health/readiness và Full CI.
 - Không đụng `.well-known/` nếu nhiệm vụ không yêu cầu.
-- Commit production baseline được xác minh: `9abf0cc` (1.26.0, CI/Deploy/Full CI pass, 494 tests; app/MongoDB healthy). Rollout 1.27.0 phải đối chiếu CI/CD commit mới nhất.
+- Baseline trước core 1.28.0 được kiểm tra tại `4ee8c92` (1.27.0, Object Storage; app/MongoDB healthy). Trạng thái rollout 1.28.0 phải đối chiếu CI/CD của commit phát hành hiện tại.
 
 ## Đăng nhập bổ sung theo yêu cầu
 
-Google/Facebook, OTP Telegram thay mật khẩu và CAPTCHA hoàn tất source core 1.26.0; cấu hình/công tắc tại Admin → Website → Đăng nhập và CAPTCHA. Liên kết trong Hồ sơ → Bảo mật, state/browser binding, unique/TTL, máy chủ kiểm tra CAPTCHA sau 4 lần sai, giữ luồng TOTP/phê duyệt hiện có. Mặc định tắt và cần khóa nhà cung cấp để kích hoạt. Xem [AUTH_METHODS.md](AUTH_METHODS.md); rollout/Full CI đối chiếu commit hiện tại. P6 được nâng cấp trong core 1.27.0.
+Google/Facebook và OTP Telegram thay mật khẩu giữ nguyên foundation core 1.26.0. Core 1.28.0 nâng CAPTCHA sang reCAPTCHA v3 invisible, xác minh hostname/action/score phía server và cho admin chỉnh ngưỡng score. Liên kết trong Hồ sơ → Bảo mật, state/browser binding, unique/TTL và luồng TOTP/phê duyệt hiện có được giữ nguyên. Mặc định tắt và cần khóa nhà cung cấp để kích hoạt. Xem [AUTH_METHODS.md](AUTH_METHODS.md).
 
 ## Core platform đã hoàn tất
 
@@ -65,7 +65,7 @@ Google/Facebook, OTP Telegram thay mật khẩu và CAPTCHA hoàn tất source c
 | Notifications | DONE | In-app + push foundation |
 | Backup / Verification | DONE | Backup, verification, offsite foundation |
 | Global Search | DONE | Core search foundation |
-| Event Timeline | FOUNDATION EXISTS | Event Bus + CoreEvent + `/api/admin/core/events`; chưa cần tạo core mới |
+| Event Timeline | DONE | Core 1.28.0: filter/search, request/correlation, actor/resource, deep-link Audit/Incident/SystemTask và retention; xem EVENT_TIMELINE.md |
 
 ## Core hiện có nền nhưng chưa phải trung tâm hoàn chỉnh
 
@@ -125,11 +125,13 @@ Object Storage Drivers hoàn tất core 1.27.0: S3-compatible S3/R2/MinIO, cấu
 
 Theo `docs/ROADMAP.md`, mục chưa hoàn thành có ưu tiên cao nhất hiện tại là:
 
-**P7 — Event Timeline nâng cao (FOUNDATION EXISTS; rà nhu cầu trước khi mở rộng)**
+**P8 — Redis / Distributed Cache (TODO, LOW PRIORITY)**
+
+P7 Event Timeline nâng cao đã hoàn tất trong core 1.28.0 bằng cách mở rộng Event Bus/CoreEvent hiện có; xem [EVENT_TIMELINE.md](EVENT_TIMELINE.md).
 
 Khi người dùng nói “tiếp tục” mà không chỉ định chức năng khác:
 
-1. Xác minh Event Bus/CoreEvent và timeline hiện có, tránh tạo event store trùng.
-2. Đối chiếu nhu cầu search/filter/correlation/deep links của P7; chỉ mở rộng một chức năng khi cần.
-3. Không tự bắt đầu mục tiếp theo trong cùng lượt.
-4. Sau khi hoàn thành + deploy + Full CI PASS, cập nhật file này và `docs/ROADMAP.md`, rồi dừng chờ người dùng.
+1. Xác minh app có thực sự cần distributed cache (nhiều Node instance hoặc memory cache không còn phù hợp) trước khi thêm Redis.
+2. Nếu cần, đặt Redis driver sau Core Cache API; module/addon không gọi Redis trực tiếp.
+3. Chỉ triển khai P8 trong lượt tiếp theo, không tự làm P9 cùng lượt.
+4. Sau khi hoàn thành + deploy + Full CI PASS, cập nhật tài liệu rồi dừng.

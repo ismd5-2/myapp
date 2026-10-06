@@ -28,6 +28,7 @@ window.renderAuditLog = (panel, vi) => {
     ["resource", t("Tài nguyên", "Resource"), "text"],
     ["action", t("Hành động", "Action"), "text"],
     ["actor", t("ID người thực hiện", "Actor ID"), "text"],
+    ["requestId", "Request ID", "text"],
     ["target", t("Đối tượng / key", "Target / key"), "text"],
     ["from", t("Từ thời điểm", "From"), "datetime-local"],
     ["to", t("Đến thời điểm", "To"), "datetime-local"]
@@ -50,6 +51,11 @@ window.renderAuditLog = (panel, vi) => {
   reset.type = "button";
   actions.append(apply, reset);
   form.append(actions);
+  const deepRequestId = new URLSearchParams(location.search).get("requestId");
+  if (deepRequestId && /^[A-Za-z0-9._:-]{1,160}$/.test(deepRequestId)) {
+    inputs.requestId.value = deepRequestId;
+    filters.set("requestId", deepRequestId);
+  }
   panel.append(form);
   const status = node("div", "", "text-muted fs-7 mb-3");
   const statusCount = node("span", "0 " + t("bản ghi", "entries"));
