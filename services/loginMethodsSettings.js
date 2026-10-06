@@ -1,6 +1,9 @@
 const config = require("./config");
 const AppError = require("./appError");
 const crypto = require("crypto");
+
+const CAPTCHA_PROVIDERS = Object.freeze(["recaptcha_v2", "recaptcha_v3", "turnstile"]);
+
 const FIELDS = {
   googleEnabled: ["login_google_enabled", "boolean"],
   googleClientId: ["login_google_client_id", "string"],
@@ -12,10 +15,24 @@ const FIELDS = {
   telegramBotToken: ["telegram_bot_token", "secret"],
   telegramWebhookSecret: ["telegram_webhook_secret", "secret"],
   captchaEnabled: ["login_captcha_enabled", "boolean"],
+  captchaProvider: ["login_captcha_provider", "string"],
+  // Legacy v3 keys stay in place so existing production configuration remains valid.
   captchaSiteKey: ["login_captcha_site_key", "string"],
   captchaSecret: ["login_captcha_secret", "secret"],
-  captchaMinScore: ["login_captcha_min_score", "number"]
+  captchaMinScore: ["login_captcha_min_score", "number"],
+  captchaV2SiteKey: ["login_captcha_v2_site_key", "string"],
+  captchaV2Secret: ["login_captcha_v2_secret", "secret"],
+  captchaTurnstileSiteKey: ["login_captcha_turnstile_site_key", "string"],
+  captchaTurnstileSecret: ["login_captcha_turnstile_secret", "secret"]
 };
+
+function normalizeCaptchaProvider(value) {
+  const provider = String(value || "")
+    .trim()
+    .toLowerCase();
+  return CAPTCHA_PROVIDERS.includes(provider) ? provider : "recaptcha_v3";
+}
+
 function origin() {
   try {
     const url = new URL(config.get("site_url", process.env.APP_URL || ""));
@@ -31,6 +48,7 @@ function origin() {
     throw new AppError(400, "login_methods.origin_invalid");
   }
 }
+
 function fallback(key) {
   return key === "telegram_bot_token"
     ? process.env.TELEGRAM_BOT_TOKEN
@@ -38,18 +56,22 @@ function fallback(key) {
       ? process.env.TELEGRAM_WEBHOOK_SECRET
       : "";
 }
+
 function configured(key) {
   const raw = globalThis.configs?.[key] ?? fallback(key);
   return typeof raw === "string" && raw.length > 0;
 }
+
 function defaultValue(key, type) {
+  if (key === "login_captcha_provider") return "recaptcha_v3";
   if (type === "boolean") return false;
   if (type === "number") return 0.5;
   return fallback(key);
 }
+
 function read(provider) {
   const prefixes = { google: "google", facebook: "facebook", telegram: "telegram", captcha: "captcha" };
-  return Object.fromEntries(
+  const data = Object.fromEntries(
     Object.entries(FIELDS)
       .filter(([field]) => !provider || field.startsWith(prefixes[provider]))
       .map(([field, [key, type]]) => {
@@ -57,8 +79,42 @@ function read(provider) {
         return [field, value ?? defaultValue(key, type)];
       })
   );
+  if (!provider || provider === "captcha") data.captchaProvider = normalizeCaptchaProvider(data.captchaProvider);
+  return data;
 }
+
+function captchaSelection(source = read("captcha")) {
+  const provider = normalizeCaptchaProvider(source.captchaProvider);
+  if (provider === "recaptcha_v2") {
+    return {
+      provider,
+      siteKey: String(source.captchaV2SiteKey || ""),
+      secret: String(source.captchaV2Secret || ""),
+      secretKey: "login_captcha_v2_secret"
+    };
+  }
+  if (provider === "turnstile") {
+    return {
+      provider,
+      siteKey: String(source.captchaTurnstileSiteKey || ""),
+      secret: String(source.captchaTurnstileSecret || ""),
+      secretKey: "login_captcha_turnstile_secret"
+    };
+  }
+  return {
+    provider: "recaptcha_v3",
+    siteKey: String(source.captchaSiteKey || ""),
+    secret: String(source.captchaSecret || ""),
+    secretKey: "login_captcha_secret"
+  };
+}
+
 function publicSettings() {
+  const captcha = read("captcha");
+  const activeCaptcha = captchaSelection(captcha);
+  const captchaReady =
+    captcha.captchaEnabled === true && !!activeCaptcha.siteKey && configured(activeCaptcha.secretKey);
+
   return {
     google:
       config.get("login_google_enabled", false) === true &&
@@ -72,16 +128,12 @@ function publicSettings() {
       config.get("login_telegram_enabled", false) === true &&
       configured("telegram_bot_token") &&
       configured("telegram_webhook_secret"),
-    captcha:
-      config.get("login_captcha_enabled", false) === true &&
-      !!config.get("login_captcha_site_key", "") &&
-      configured("login_captcha_secret"),
-    captchaSiteKey:
-      config.get("login_captcha_enabled", false) === true && configured("login_captcha_secret")
-        ? config.get("login_captcha_site_key", "")
-        : ""
+    captcha: captchaReady,
+    captchaProvider: captchaReady ? activeCaptcha.provider : "",
+    captchaSiteKey: captchaReady ? activeCaptcha.siteKey : ""
   };
 }
+
 function adminSettings() {
   const s = {};
   for (const [field, [key, type]] of Object.entries(FIELDS)) {
@@ -90,6 +142,7 @@ function adminSettings() {
       s[field] = "";
     } else s[field] = config.get(key, defaultValue(key, type));
   }
+  s.captchaProvider = normalizeCaptchaProvider(s.captchaProvider);
   let base = "";
   try {
     base = origin();
@@ -101,11 +154,13 @@ function adminSettings() {
     telegramWebhook: base + "/api/integrations/telegram/webhook/:secret"
   };
 }
+
 function records(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new AppError(400, "errors.validation");
   const next = adminSettings();
   for (const [field, [, type]] of Object.entries(FIELDS))
     if (type === "secret" && next[field + "Configured"]) next[field] = "configured";
+
   const records = [];
   for (const [field, [key, type]] of Object.entries(FIELDS)) {
     if (!Object.hasOwn(input, field)) continue;
@@ -127,19 +182,32 @@ function records(input) {
       public: false
     });
   }
+
+  next.captchaProvider = normalizeCaptchaProvider(next.captchaProvider);
+  if (
+    Object.hasOwn(input, "captchaProvider") &&
+    String(input.captchaProvider || "")
+      .trim()
+      .toLowerCase() !== next.captchaProvider
+  )
+    throw new AppError(400, "errors.validation");
+
+  const selectedCaptcha = captchaSelection(next);
   if (
     (next.googleEnabled && (!next.googleClientId || !next.googleClientSecret)) ||
     (next.facebookEnabled && (!next.facebookAppId || !next.facebookAppSecret)) ||
     (next.telegramEnabled && (!next.telegramBotToken || !next.telegramWebhookSecret)) ||
-    (next.captchaEnabled && (!next.captchaSiteKey || !next.captchaSecret))
+    (next.captchaEnabled && (!selectedCaptcha.siteKey || !selectedCaptcha.secret))
   ) {
     throw new AppError(400, "login_methods.configuration_required");
   }
+
   if (input.telegramWebhookSecret && !/^[a-zA-Z0-9_-]{16,256}$/.test(input.telegramWebhookSecret))
     throw new AppError(400, "login_methods.webhook_secret_invalid");
   if (next.googleEnabled || next.facebookEnabled || next.captchaEnabled || next.telegramEnabled) origin();
   return records;
 }
+
 function fingerprint(provider) {
   const s = read(provider);
   return crypto
@@ -153,9 +221,23 @@ function fingerprint(provider) {
     )
     .digest("hex");
 }
+
 async function update(input) {
   const changes = records(input);
   if (changes.length) await config.setMany(changes);
   return adminSettings();
 }
-module.exports = { records, read, origin, publicSettings, adminSettings, update, fingerprint };
+
+module.exports = {
+  CAPTCHA_PROVIDERS,
+  FIELDS,
+  normalizeCaptchaProvider,
+  captchaSelection,
+  records,
+  read,
+  origin,
+  publicSettings,
+  adminSettings,
+  update,
+  fingerprint
+};

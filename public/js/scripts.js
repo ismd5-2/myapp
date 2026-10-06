@@ -1221,6 +1221,41 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
   refreshNotifications();
 })();
 
+// Keep the Metronic theme switcher on-page and make System mode follow OS changes live.
+(() => {
+  const media = window.matchMedia?.("(prefers-color-scheme: dark)");
+  if (!media) return;
+  const valid = value => ["light", "dark", "system"].includes(value);
+  const preference = () => {
+    const stored = localStorage.getItem("data-bs-theme");
+    if (valid(stored)) return stored;
+    const configured = typeof config !== "undefined" ? config?.site?.theme : "system";
+    return valid(configured) ? configured : "system";
+  };
+  const apply = mode => {
+    const selected = valid(mode) ? mode : "system";
+    const effective = selected === "system" ? (media.matches ? "dark" : "light") : selected;
+    document.documentElement.setAttribute("data-bs-theme-mode", selected);
+    document.documentElement.setAttribute("data-bs-theme", effective);
+  };
+
+  apply(preference());
+  document.addEventListener("click", event => {
+    const item = event.target.closest('[data-kt-element="mode"][data-kt-value]');
+    if (!item) return;
+    event.preventDefault();
+    const mode = item.dataset.ktValue;
+    if (!valid(mode)) return;
+    localStorage.setItem("data-bs-theme", mode);
+    apply(mode);
+  });
+  const syncSystem = () => {
+    if (preference() === "system") apply("system");
+  };
+  if (typeof media.addEventListener === "function") media.addEventListener("change", syncSystem);
+  else media.addListener?.(syncSystem);
+})();
+
 // Show the approval step on initial load without submitting password/2FA again.
 (() => {
   if (location.pathname !== "/auth/login" || new URLSearchParams(location.search).get("approval") !== "1") return;

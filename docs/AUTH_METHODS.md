@@ -1,6 +1,6 @@
-# Đăng nhập Google, Facebook, OTP Telegram và Google CAPTCHA
+# Đăng nhập Google, Facebook, OTP Telegram và CAPTCHA
 
-Core 1.28.0. Cấu hình tại **Admin Dashboard → Website → Đăng nhập và CAPTCHA**; quyền settings.read/write. Mọi chức năng mặc định tắt. Bật khi đã có đủ khóa ứng dụng; để trống ô bí mật khi lưu sẽ giữ giá trị cũ. Khóa lưu trong Config, mã hóa AES-256-GCM bằng TOTP_ENCRYPTION_KEY và được che trong API/UI/audit.
+Core 1.31.0. Cấu hình tại **Admin Dashboard → Website → Đăng nhập và CAPTCHA**; quyền settings.read/write. Mọi chức năng mặc định tắt. Bật khi đã có đủ khóa ứng dụng; để trống ô bí mật khi lưu sẽ giữ giá trị cũ. Khóa lưu trong Config, mã hóa AES-256-GCM bằng TOTP_ENCRYPTION_KEY và được che trong API/UI/audit. CAPTCHA hỗ trợ Google reCAPTCHA v2 Checkbox, Google reCAPTCHA v3 và Cloudflare Turnstile; mỗi loại giữ bộ Site Key/Secret Key riêng.
 
 ## Google và Facebook
 
@@ -30,17 +30,23 @@ OTP 6 số, một lần, hết hạn sau 5 phút và tối đa 5 lần thử; g�
 
 OTP là cách thay mật khẩu, không thay 2FA/phê duyệt đăng nhập. Mật khẩu, passkey, Google, Facebook và OTP đều giữ kiểm tra tài khoản, TOTP, phê duyệt đăng nhập và chính sách phiên chung. User có thể quay về đăng nhập bằng mật khẩu nếu không nhận được mã. Trạng thái liên kết cập nhật qua shared App.socket, scope theo user và dọn listener khi rời fragment; không polling.
 
-## Google reCAPTCHA v3
+## CAPTCHA: reCAPTCHA v2, reCAPTCHA v3 và Cloudflare Turnstile
 
-Dùng **reCAPTCHA v3** với Site Key/Secret Key cho hostname website. CAPTCHA chạy ẩn, không còn checkbox. Admin có thể chỉnh **Điểm tối thiểu** từ 0 đến 1; mặc định `0.5`.
+Admin có thể lưu khóa cho cả ba loại rồi chọn **Loại CAPTCHA đang dùng** mà không ghi đè khóa của loại khác.
 
-- Đăng ký thường luôn thực thi action `register`.
-- Khởi tạo Google/Facebook dùng action `social_google` / `social_facebook` khi CAPTCHA bật vì luồng này có thể tạo tài khoản mới. Liên kết từ phiên đã xác thực không cần CAPTCHA.
+- **Google reCAPTCHA v2 Checkbox:** render widget checkbox khi CAPTCHA thực sự được yêu cầu; máy chủ xác minh `success`, hostname và thời gian challenge.
+- **Google reCAPTCHA v3:** chạy invisible theo action; ngoài `success`, hostname và thời gian challenge, máy chủ kiểm tra `action` và **Điểm tối thiểu** 0–1 (mặc định `0.5`).
+- **Cloudflare Turnstile:** render widget bằng Turnstile và luôn xác minh server-side qua Siteverify; kiểm tra `success`, hostname, action và thời gian challenge. Token do provider quản lý theo cơ chế single-use/expiry.
+
+Phạm vi CAPTCHA:
+
+- Đăng ký thường luôn xác minh action `register`.
 - Đăng nhập mật khẩu: sau 4 lần sai trong 15 phút, lần thử tiếp theo bắt buộc action `login`.
 - Yêu cầu OTP Telegram dùng action `telegram_login` nếu đã chạm ngưỡng sai mật khẩu.
+- **Google/Facebook OAuth không yêu cầu CAPTCHA**; các endpoint start vẫn giữ rate limit, OAuth state/browser binding và kiểm tra provider hiện có.
 - Số lần sai được lưu MongoDB theo HMAC định danh và IP; tải lại trang/đổi trình duyệt không xóa ngưỡng. Đăng nhập mật khẩu đúng xóa bộ đếm tương ứng. TTL dọn sau cửa sổ 15 phút.
 
-Máy chủ gọi `siteverify` và **không tin kết quả từ JavaScript**: bắt buộc `success=true`, hostname đúng, action đúng với endpoint, score là số và không thấp hơn ngưỡng đã cấu hình, challenge không quá 2 phút. Token reCAPTCHA phải được Google xác minh; lỗi provider không làm luồng đăng nhập/đăng ký vượt qua yêu cầu CAPTCHA. Cấu hình bật nhưng thiếu Site Key hoặc Secret Key được xem là chưa khả dụng thay vì render trạng thái nửa cấu hình. CSP chỉ mở nguồn Google cần thiết trên trang auth khi CAPTCHA hoạt động.
+Máy chủ **không tin token từ JavaScript**: mọi token bắt buộc được gửi đến Siteverify của Google hoặc Cloudflare. Lỗi provider không làm luồng đăng nhập/đăng ký vượt qua yêu cầu CAPTCHA. Cấu hình bật nhưng thiếu Site Key/Secret Key của provider đang chọn bị từ chối ở Admin; CSP auth chỉ mở nguồn Google/Cloudflare khi CAPTCHA hoạt động.
 
 ## Dữ liệu và vận hành
 
@@ -50,4 +56,4 @@ Không thêm dependency, port hoặc env bắt buộc. Telegram env hiện có v
 
 CI kiểm tra bằng provider doubles và disposable MongoDB, gồm JWT sai, state/replay, CAPTCHA/quota, OTP/2FA, grants, user isolation, đồng thời và browser/mobile. Sau khi nhập khóa thật, kiểm tra một lượt đăng nhập thực tế với từng provider và user đã liên kết; không dùng khóa production trong CI.
 
-Nguồn nhà cung cấp: [Google OpenID Connect](https://developers.google.com/identity/openid-connect/openid-connect), [reCAPTCHA v3](https://developers.google.com/recaptcha/docs/v3), [siteverify](https://developers.google.com/recaptcha/docs/verify), [Facebook Login](https://developers.facebook.com/docs/facebook-login/manually-build-a-login-flow/), [Telegram deep linking](https://core.telegram.org/bots/features#deep-linking).
+Nguồn nhà cung cấp: [Google OpenID Connect](https://developers.google.com/identity/openid-connect/openid-connect), [reCAPTCHA v2](https://developers.google.com/recaptcha/docs/display), [reCAPTCHA v3](https://developers.google.com/recaptcha/docs/v3), [Google siteverify](https://developers.google.com/recaptcha/docs/verify), [Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/), [Turnstile Siteverify](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/), [Facebook Login](https://developers.facebook.com/docs/facebook-login/manually-build-a-login-flow/), [Telegram deep linking](https://core.telegram.org/bots/features#deep-linking).

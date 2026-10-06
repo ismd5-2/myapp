@@ -1,3 +1,11 @@
+## 2026-10-06 — CAPTCHA providers, social login UI và System theme (core 1.31.0)
+
+- CAPTCHA hỗ trợ Google reCAPTCHA v2 Checkbox, reCAPTCHA v3 và Cloudflare Turnstile; mỗi provider giữ Site Key/Secret Key riêng, secret đi qua Config encryption/Credentials Center.
+- Server-side verification tách đúng provider: v2 kiểm tra success/hostname/time, v3 thêm action + score, Turnstile kiểm tra success/hostname/action/time qua Cloudflare Siteverify.
+- Google/Facebook OAuth start không còn yêu cầu CAPTCHA; hai nút social nằm cùng một hàng, dùng icon Google/Facebook có sẵn trong Metronic.
+- CAPTCHA vẫn áp dụng cho đăng ký, password login sau ngưỡng 4 lần sai/15 phút và Telegram OTP khi cần; CSP auth mở đúng nguồn Google/Cloudflare.
+- Theme menu đổi các link `#` sang `javascript:void(0)`; lựa chọn System lắng nghe `prefers-color-scheme` và đổi light/dark theo hệ điều hành mà không reload.
+
 ## 2026-10-06 — Module Auto-Recovery Permission hardening (core 1.30.1)
 
 - Bổ sung policy an toàn `permissions_empty → cache_rebuild` cho Permission Engine, dùng cùng Repair Tool `autoSafe`, non-destructive, risk low.
