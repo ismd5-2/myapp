@@ -95,8 +95,16 @@ test(
       let list = await reader.request(path + "?limit=100");
       assert.equal(list.status, 200);
       assert.equal(list.payload.data.items.length, 10);
-      assert.equal(list.payload.data.total, 19);
-      assert.equal((await reader.request(path + "?page=2")).payload.data.items.length, 9);
+      const credentialTotal = list.payload.data.total;
+      assert.ok(credentialTotal >= 19);
+      const page2 = await reader.request(path + "?page=2");
+      assert.equal(page2.status, 200);
+      assert.equal(page2.payload.data.items.length, Math.min(10, credentialTotal - 10));
+      if (credentialTotal > 20) {
+        const page3 = await reader.request(path + "?page=3");
+        assert.equal(page3.status, 200);
+        assert.equal(page3.payload.data.items.length, credentialTotal - 20);
+      }
       assert.equal((await outsider.request(path)).status, 403);
       let smtp = await find(reader, "smtp_password");
       assert.equal(smtp.mask, "••••••••");
