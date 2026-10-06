@@ -55,6 +55,24 @@ test("presence counts unique visitors and removes disconnected sockets", () => {
   assert.equal(snapshot.visitors, 0);
 });
 
+test("distributed visitor presence prunes a stale remote socket without dropping an active sibling", () => {
+  analytics.clearPresence();
+  analytics.connectPresence({ socketId: "local-active", visitorId: "visitor-cluster", ip: "127.0.0.1" });
+  analytics.importPresence([
+    {
+      socketId: "remote-stale",
+      visitorId: "visitor-cluster",
+      path: "/old-node",
+      lastActivity: Date.now() - 120000,
+      firstConnectedAt: Date.now() - 180000
+    }
+  ]);
+  const snapshot = analytics.onlineSnapshot();
+  assert.equal(snapshot.visitors, 1);
+  assert.equal(snapshot.connections, 1);
+  analytics.disconnectPresence({ socketId: "local-active", visitorId: "visitor-cluster" });
+});
+
 test("Socket.IO and browser runtime wire realtime analytics without exposing admin room to guests", () => {
   const realtime = read("services/realtime.js");
   const scripts = read("public/js/scripts.js");

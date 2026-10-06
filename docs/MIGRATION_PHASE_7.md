@@ -18,8 +18,8 @@
 - Cron jobs use an atomic running lock to reduce duplicate execution and validate daily HH:MM schedules.
 - Request logging no longer records query strings, preventing reset/verification tokens from leaking into logs.
 - Request completion debug logs include status and duration using the same request ID.
-- Removed stale `package-lock.json`: it predated Nodemailer/QRCode/Socket.IO and was no longer a truthful lock. Docker continues using `npm install`; generate a fresh lock on a networked development/server environment later.
+- Historical note superseded by core 1.31.3: a truthful `package-lock.json` is committed again and Docker/CI now use reproducible `npm ci`.
 
 ## Notes
-- The in-memory rate limiter is appropriate for the current single Node container. If the app is scaled to multiple Node replicas, replace it with a shared Redis-backed limiter.
+- Since core 1.32.0, production rate limits use the shared Redis-backed limiter by default; memory remains an explicit single-process development/fallback mode.
 - Health endpoints intentionally expose only minimal state and no secrets/database details.

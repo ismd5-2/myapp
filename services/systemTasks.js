@@ -69,7 +69,11 @@ async function snapshot(limit = DEFAULT_LIMIT) {
   };
 }
 
-async function publish() {
+async function publish({ distributed = true } = {}) {
+  if (distributed)
+    require("./realtimeCluster")
+      .publish("system-tasks-changed", {})
+      .catch(error => logger.warn("system_tasks.cluster_publish_failed", { error }));
   if (!watchers.size) return;
   let data;
   try {
@@ -223,4 +227,15 @@ function unsubscribe(socket) {
   watchers.delete(socket);
 }
 
-module.exports = { init, snapshot, start, run, subscribe, unsubscribe, notify: publish, serialize, safeMetadata };
+module.exports = {
+  init,
+  snapshot,
+  start,
+  run,
+  subscribe,
+  unsubscribe,
+  notify: publish,
+  notifyLocal: () => publish({ distributed: false }),
+  serialize,
+  safeMetadata
+};

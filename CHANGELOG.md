@@ -1,3 +1,13 @@
+## 2026-10-06 — Distributed Realtime, Presence & Rate Limit (core 1.32.0)
+
+- Hoàn tất P1 production-grade bằng Redis cluster bridge ở realtime facade hiện có: room/user/role/permission/admin/system events phát local rồi relay cross-instance, publisher không tự replay nên không duplicate.
+- Session/user invalidation được gửi qua Redis và áp dụng cả socket đang connected lẫn đang handshake trên mọi Node instance; MongoDB vẫn là nguồn sự thật của AuthSession.
+- User presence và visitor online analytics replicate connect/touch/disconnect giữa các node, có presence sync khi node mới tham gia và stale TTL để dọn ghost connection.
+- Production đổi `RATE_LIMIT_STORE` mặc định từ memory sang Redis; fixed-window quota dùng atomic Lua counter, fallback về memory khi Redis lỗi trừ endpoint fail-closed.
+- Module Registry Realtime hiển thị Redis cluster status/event counters/rate-limit hits; Full CI thêm Redis 8.
+- Regression có fake Redis unit test, Redis thật và bài hai Node process + hai Socket.IO server xác nhận room delivery, permission update, presence, session replace và shared quota.
+- Hướng dẫn kiến trúc/fallback/test tại `docs/DISTRIBUTED_REALTIME.md`.
+
 ## 2026-10-06 — Release Hygiene & Reproducible Workspace (core 1.31.3)
 
 - Hoàn tất P0 production-grade: xác định permission drift đến từ file vật lý được editor/tool tạo ở mode `0600` trong khi Git chỉ lưu `100644/100755`, nên reset không đảm bảo sửa group/other read bits.

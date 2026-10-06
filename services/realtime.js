@@ -15,6 +15,7 @@ const systemHealth = require("./systemHealth");
 const systemTasks = require("./systemTasks");
 const systemUpdates = require("./systemUpdates");
 const sshTerminal = require("./sshTerminal");
+const realtimeCluster = require("./realtimeCluster");
 let io = null;
 const authenticating = new Set();
 
@@ -47,9 +48,28 @@ function notifyReplaced(socket) {
   setTimeout(() => socket.disconnect(true), 500).unref();
 }
 
+function clusterPublish(type, payload = {}) {
+  realtimeCluster
+    .publish(type, payload)
+    .catch(error => logger.warn("realtime.cluster_publish_failed", { error, type }));
+}
+
+function localEmitPermission(grant, event, data) {
+  if (!io) return;
+  for (const socket of io.sockets.sockets.values()) {
+    if (
+      socket.data.userId &&
+      !socket.data.sessionInvalid &&
+      Date.now() < socket.data.expiresAt &&
+      require("./adminPermissions").can(socket.data.user || { role: socket.data.role }, grant)
+    )
+      socket.emit(event, data);
+  }
+}
+
 function broadcastOnline() {
   if (!io) return;
-  emitLocalPermission("analytics.read", "analytics:online", analytics.onlineSnapshot());
+  localEmitPermission("analytics.read", "analytics:online", analytics.onlineSnapshot());
 }
 
 function init(server) {
@@ -58,6 +78,7 @@ function init(server) {
     const trustProxy = app?.get("trust proxy fn") || (() => false);
     const { Server } = require("socket.io");
     io = new Server(server, { cors: { origin: false }, serveClient: true, maxHttpBufferSize: 100_000 });
+    realtimeCluster.setHandler(onClusterMessage);
 
     io.use(async (socket, next) => {
       try {
@@ -273,7 +294,9 @@ function init(server) {
       });
 
       if (!isAdmin && socket.data.visitorId && tracking.enabled()) {
-        analytics.connectPresence(base());
+        const data = base();
+        analytics.connectPresence(data);
+        clusterPublish("visitor-presence-connect", { data });
         broadcastOnline();
       } else if (isAdmin) {
         socket.emit("analytics:online", analytics.onlineSnapshot());
@@ -289,6 +312,7 @@ function init(server) {
           client: payload?.client || {}
         };
         analytics.touchPresence(data);
+        clusterPublish("visitor-presence-touch", { data });
         try {
           await analytics.updateActivity(data);
         } catch (error) {
@@ -300,7 +324,8 @@ function init(server) {
       socket.on("auth:activity", async payload => {
         if (!socket.data.userId) return;
         await userPresence.touch(socket, payload);
-        emitLocalPermission("users.read", "admin:user-presence", {
+        publishUserPresence(socket, payload);
+        localEmitPermission("users.read", "admin:user-presence", {
           userId: socket.data.userId,
           ...userPresence.snapshot(socket.data.userId),
           onlineCount: userPresence.onlineCount()
@@ -334,20 +359,26 @@ function init(server) {
         sshTerminal.close(socket, { emit: false });
         if (socket.data.userId) {
           await userPresence.disconnect(socket);
-          emitLocalPermission("users.read", "admin:user-presence", {
+          clusterPublish("user-presence-disconnect", {
+            data: { userId: socket.data.userId, socketId: socket.id }
+          });
+          localEmitPermission("users.read", "admin:user-presence", {
             userId: socket.data.userId,
             ...userPresence.snapshot(socket.data.userId),
             onlineCount: userPresence.onlineCount()
           });
         }
         if (!isAdmin && socket.data.visitorId && tracking.enabled()) {
-          analytics.disconnectPresence(base());
+          const data = base();
+          analytics.disconnectPresence(data);
+          clusterPublish("visitor-presence-disconnect", { data });
           broadcastOnline();
         }
       });
     });
 
-    logger.info("realtime.socket_enabled");
+    clusterPublish("presence-sync-request", {});
+    logger.info("realtime.socket_enabled", { cluster: realtimeCluster.stats().status });
   } catch (error) {
     logger.warn("realtime.socket_disabled", { reason: error?.message || "socket.io unavailable" });
   }
@@ -388,8 +419,13 @@ function pusherAuth(socketId, channel) {
   return { auth: `${key}:${signature}` };
 }
 
+function localEmitRoom(channel, event, data) {
+  io?.to(channel).emit(event, data);
+}
+
 async function emit(channel, event, data) {
-  if (io) io.to(channel).emit(event, data);
+  localEmitRoom(channel, event, data);
+  await realtimeCluster.publish("emit-room", { channel, event, data });
   try {
     await pusherTrigger(channel, event, data);
   } catch (error) {
@@ -397,7 +433,7 @@ async function emit(channel, event, data) {
   }
 }
 
-function invalidateUserSessions(userId, keepSessionId = null) {
+function localInvalidateUserSessions(userId, keepSessionId = null) {
   if (!userId) return;
   userPresence.invalidate(userId);
   if (!io) return;
@@ -408,7 +444,12 @@ function invalidateUserSessions(userId, keepSessionId = null) {
   }
 }
 
-function invalidateSession(userId, sessionId) {
+function invalidateUserSessions(userId, keepSessionId = null) {
+  localInvalidateUserSessions(userId, keepSessionId);
+  clusterPublish("invalidate-user", { userId: String(userId || ""), keepSessionId });
+}
+
+function localInvalidateSession(userId, sessionId) {
   if (!io) return;
   for (const socket of new Set([...io.sockets.sockets.values(), ...authenticating])) {
     if (socket.data.userId === String(userId) && socket.data.authSessionId === String(sessionId))
@@ -416,37 +457,43 @@ function invalidateSession(userId, sessionId) {
   }
 }
 
+function invalidateSession(userId, sessionId) {
+  localInvalidateSession(userId, sessionId);
+  clusterPublish("invalidate-session", { userId: String(userId || ""), sessionId: String(sessionId || "") });
+}
+
 function approvalChannel(id) {
   return "login-approval-" + String(id);
 }
-function approvalState(id, state) {
+function localApprovalState(id, state) {
   io?.to(approvalChannel(id)).emit("auth:approval-state", { state });
+}
+function approvalState(id, state) {
+  localApprovalState(id, state);
+  clusterPublish("approval-state", { id: String(id || ""), state });
 }
 function userChannel(userId) {
   return `private-user-${userId}`;
 }
 
 function emitLocalPermission(grant, event, data) {
-  if (!io) return;
-  for (const socket of io.sockets.sockets.values()) {
-    if (
-      socket.data.userId &&
-      !socket.data.sessionInvalid &&
-      Date.now() < socket.data.expiresAt &&
-      require("./adminPermissions").can(socket.data.user || { role: socket.data.role }, grant)
-    )
-      socket.emit(event, data);
-  }
+  localEmitPermission(grant, event, data);
+  clusterPublish("emit-permission", { grant, event, data });
 }
 function emitLocalAdmins(event, data) {
   const grant = event === "admin:audit" ? "audit.read" : event === "system:log" ? "system.read" : "users.read";
   emitLocalPermission(grant, event, data);
 }
 
-function emitLocalUser(userId, event, data) {
+function localEmitUser(userId, event, data) {
   io?.to(userChannel(userId)).emit(event, data);
 }
-function updateUserSnapshot(userId, user) {
+function emitLocalUser(userId, event, data) {
+  localEmitUser(userId, event, data);
+  clusterPublish("emit-user", { userId: String(userId || ""), event, data });
+}
+
+function localUpdateUserSnapshot(userId, user) {
   if (!io || !userId || !user) return;
   for (const socket of io.sockets.sockets.values()) {
     if (socket.data.userId !== String(userId)) continue;
@@ -458,16 +505,110 @@ function updateUserSnapshot(userId, user) {
     });
   }
 }
-function emitLocalRoles(roles, event, data) {
+function updateUserSnapshot(userId, user) {
+  localUpdateUserSnapshot(userId, user);
+  clusterPublish("update-user", { userId: String(userId || ""), user });
+}
+
+function localEmitRoles(roles, event, data) {
   if (!io) return;
   for (const socket of io.sockets.sockets.values()) {
     if (socket.data.userId && roles.includes(socket.data.role)) socket.emit(event, data);
+  }
+}
+function emitLocalRoles(roles, event, data) {
+  const safeRoles = Array.isArray(roles) ? roles.map(String) : [];
+  localEmitRoles(safeRoles, event, data);
+  clusterPublish("emit-roles", { roles: safeRoles, event, data });
+}
+
+function publishUserPresence(socket, payload = {}) {
+  clusterPublish("user-presence-touch", {
+    data: {
+      userId: socket.data.userId,
+      socketId: socket.id,
+      path: payload?.path,
+      client: payload?.client || {},
+      ip: socket.data.ip,
+      userAgent: socket.data.userAgent,
+      seenAt: Date.now()
+    }
+  });
+}
+
+async function onClusterMessage(message) {
+  const payload = message?.payload || {};
+  switch (message?.type) {
+    case "emit-room":
+      return localEmitRoom(payload.channel, payload.event, payload.data);
+    case "emit-permission":
+      return localEmitPermission(payload.grant, payload.event, payload.data);
+    case "emit-user":
+      return localEmitUser(payload.userId, payload.event, payload.data);
+    case "emit-roles":
+      return localEmitRoles(Array.isArray(payload.roles) ? payload.roles : [], payload.event, payload.data);
+    case "invalidate-user":
+      return localInvalidateUserSessions(payload.userId, payload.keepSessionId || null);
+    case "invalidate-session":
+      return localInvalidateSession(payload.userId, payload.sessionId);
+    case "update-user":
+      return localUpdateUserSnapshot(payload.userId, payload.user);
+    case "approval-state":
+      return localApprovalState(payload.id, payload.state);
+    case "system-tasks-changed":
+      return systemTasks.notifyLocal?.();
+    case "user-presence-touch": {
+      userPresence.applyTouch(payload.data || {});
+      const userId = String(payload.data?.userId || "");
+      if (userId)
+        localEmitPermission("users.read", "admin:user-presence", {
+          userId,
+          ...userPresence.snapshot(userId),
+          onlineCount: userPresence.onlineCount()
+        });
+      return;
+    }
+    case "user-presence-disconnect": {
+      userPresence.applyDisconnect(payload.data || {});
+      const userId = String(payload.data?.userId || "");
+      if (userId)
+        localEmitPermission("users.read", "admin:user-presence", {
+          userId,
+          ...userPresence.snapshot(userId),
+          onlineCount: userPresence.onlineCount()
+        });
+      return;
+    }
+    case "visitor-presence-connect":
+      analytics.connectPresence(payload.data || {});
+      return broadcastOnline();
+    case "visitor-presence-touch":
+      analytics.touchPresence(payload.data || {});
+      return broadcastOnline();
+    case "visitor-presence-disconnect":
+      analytics.disconnectPresence(payload.data || {});
+      return broadcastOnline();
+    case "presence-sync-request":
+      return clusterPublish("presence-sync-state", {
+        target: message.source,
+        users: userPresence.exportState().slice(0, 2000),
+        visitors: analytics.exportPresence().slice(0, 2000)
+      });
+    case "presence-sync-state":
+      if (payload.target !== realtimeCluster.instanceId) return;
+      for (const item of Array.isArray(payload.users) ? payload.users : []) userPresence.applyTouch(item);
+      analytics.importPresence(payload.visitors || []);
+      broadcastOnline();
+      return;
+    default:
+      return;
   }
 }
 
 function close() {
   systemHealth.stop();
   systemUpdates.close();
+  realtimeCluster.setHandler(null);
   if (io) io.close();
   authenticating.clear();
   io = null;

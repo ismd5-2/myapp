@@ -202,9 +202,17 @@ async function checkCore(id) {
   }
 
   if (id === "realtime") {
-    return realtime.io
-      ? result("healthy", "", { connections: realtime.io.sockets.sockets.size })
-      : result("degraded", "realtime_not_initialized");
+    if (!realtime.io) return result("degraded", "realtime_not_initialized");
+    const cluster = require("./realtimeCluster").stats();
+    const degraded = cluster.configured && !cluster.connected;
+    return result(degraded ? "degraded" : "healthy", degraded ? "redis_unavailable" : "", {
+      connections: realtime.io.sockets.sockets.size,
+      cluster: cluster.status,
+      driver: cluster.driver,
+      published: cluster.published,
+      received: cluster.received,
+      rateLimitHits: cluster.rateLimitHits
+    });
   }
 
   if (id === "analytics") {

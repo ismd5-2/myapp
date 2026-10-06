@@ -124,7 +124,15 @@ function clearPresence() {
 function prunePresence() {
   const cutoff = Date.now() - ONLINE_TTL_MS;
   for (const [visitorId, item] of presence) {
-    if (item.lastActivity < cutoff || !item.sockets.size) presence.delete(visitorId);
+    if (!item.socketActivity)
+      item.socketActivity = new Map([...item.sockets].map(socketId => [socketId, item.lastActivity]));
+    for (const socketId of [...item.sockets]) {
+      if ((item.socketActivity.get(socketId) || 0) < cutoff) {
+        item.sockets.delete(socketId);
+        item.socketActivity.delete(socketId);
+      }
+    }
+    if (!item.sockets.size) presence.delete(visitorId);
   }
 }
 
@@ -135,6 +143,7 @@ function connectPresence({ socketId, visitorId, sessionId = "", userId = null, i
   const current = presence.get(visitorId) || {
     visitorId,
     sockets: new Set(),
+    socketActivity: new Map(),
     firstConnectedAt: Date.now(),
     lastActivity: Date.now(),
     sessionId: "",
@@ -146,6 +155,8 @@ function connectPresence({ socketId, visitorId, sessionId = "", userId = null, i
     userAgent: ""
   };
   current.sockets.add(socketId);
+  if (!current.socketActivity) current.socketActivity = new Map();
+  current.socketActivity.set(socketId, Date.now());
   current.lastActivity = Date.now();
   current.sessionId = sessionId || current.sessionId;
   current.userId = userId || current.userId;
@@ -171,6 +182,7 @@ function touchPresence({
   const current = presence.get(visitorId);
   if (!current) return;
   current.lastActivity = Date.now();
+  current.socketActivity?.set(socketId, current.lastActivity);
   current.path = cleanText(path, 500);
   current.pageTitle = cleanText(pageTitle, 300);
   current.client = normalizeClient(client);
@@ -181,7 +193,70 @@ function disconnectPresence({ socketId, visitorId }) {
   const current = presence.get(visitorId);
   if (!current) return;
   current.sockets.delete(socketId);
+  current.socketActivity?.delete(socketId);
   if (!current.sockets.size) presence.delete(visitorId);
+}
+
+function exportPresence() {
+  prunePresence();
+  const items = [];
+  for (const item of presence.values()) {
+    for (const socketId of item.sockets) {
+      items.push({
+        socketId,
+        visitorId: item.visitorId,
+        sessionId: item.sessionId,
+        userId: item.userId ? String(item.userId) : null,
+        path: item.path,
+        pageTitle: item.pageTitle,
+        client: item.client,
+        ip: item.ip,
+        userAgent: item.userAgent,
+        firstConnectedAt: item.firstConnectedAt,
+        lastActivity: item.socketActivity?.get(socketId) || item.lastActivity
+      });
+    }
+  }
+  return items;
+}
+
+function importPresence(items = []) {
+  for (const value of Array.isArray(items) ? items : []) {
+    if (!value?.visitorId || !value?.socketId) continue;
+    const current = presence.get(value.visitorId) || {
+      visitorId: value.visitorId,
+      sockets: new Set(),
+      socketActivity: new Map(),
+      firstConnectedAt: Number(value.firstConnectedAt) || Date.now(),
+      lastActivity: Number(value.lastActivity) || Date.now(),
+      sessionId: "",
+      userId: null,
+      path: "",
+      pageTitle: "",
+      client: {},
+      ip: "",
+      userAgent: ""
+    };
+    const socketId = String(value.socketId);
+    const activityAt = Number(value.lastActivity) || Date.now();
+    current.sockets.add(socketId);
+    if (!current.socketActivity) current.socketActivity = new Map();
+    current.socketActivity.set(socketId, Math.max(current.socketActivity.get(socketId) || 0, activityAt));
+    current.firstConnectedAt = Math.min(
+      current.firstConnectedAt || Date.now(),
+      Number(value.firstConnectedAt) || Date.now()
+    );
+    current.lastActivity = Math.max(current.lastActivity || 0, Number(value.lastActivity) || 0);
+    current.sessionId = cleanText(value.sessionId, 120) || current.sessionId;
+    current.userId = value.userId || current.userId;
+    current.path = cleanText(value.path, 500);
+    current.pageTitle = cleanText(value.pageTitle, 300);
+    current.client = normalizeClient(value.client || {});
+    current.ip = cleanText(value.ip, 160) || current.ip;
+    current.userAgent = cleanText(value.userAgent, 1000) || current.userAgent;
+    presence.set(value.visitorId, current);
+  }
+  prunePresence();
 }
 
 function onlineSnapshot() {
@@ -445,6 +520,8 @@ module.exports = {
   touchPresence,
   disconnectPresence,
   onlineSnapshot,
+  exportPresence,
+  importPresence,
   clearPresence,
   dashboard,
   visitors,

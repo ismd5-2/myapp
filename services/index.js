@@ -13,6 +13,7 @@ const email = require("./email");
 const totp = require("./totp");
 const backup = require("./backup");
 const cron = require("./cron");
+const realtimeCluster = require("./realtimeCluster");
 const realtime = require("./realtime");
 const notification = require("./notification");
 const notificationPreferences = require("./notificationPreferences");
@@ -68,6 +69,7 @@ module.exports = {
   totp,
   backup,
   cron,
+  realtimeCluster,
   realtime,
   notification,
   notificationPreferences,

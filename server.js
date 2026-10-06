@@ -19,6 +19,11 @@ async function bootstrap() {
     redis: cacheState.distributed?.status,
     fallback: cacheState.fallback
   });
+  const realtimeState = await services.realtimeCluster.init();
+  logger.info("realtime.cluster_initialized", {
+    driver: realtimeState.driver,
+    status: realtimeState.status
+  });
   await mongoose.connect(MONGO_URI);
   logger.info("database.connected");
 
@@ -75,6 +80,7 @@ async function shutdown(signal) {
     await services.addons.stop();
     services.realtime.close?.();
     if (server?.listening) await new Promise(resolve => server.close(resolve));
+    await services.realtimeCluster.stop();
     await services.apiManagement.flush();
     services.apiManagement.stop();
     await services.cache.stop();
