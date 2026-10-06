@@ -1,8 +1,8 @@
 # Trạng thái dự án QuangIT
 
 > Cập nhật gần nhất: 2026-10-06
-> Source baseline trước thay đổi: `0554499e26aa88484c9d7e04f6d5798c7bc5395b`
-> App version: `1.29.0` (Redis / Distributed Cache sau Core Cache API; rollout đối chiếu CI/CD commit hiện tại)
+> Source baseline trước thay đổi: `1d14a89b1fbee7b358f7118bf84fe3ed62336e78`
+> App version: `1.30.0` (Module Auto-Recovery có allowlist an toàn, cooldown/circuit breaker và distributed lease; rollout đối chiếu CI/CD commit hiện tại)
 
 ## Nguồn sự thật
 
@@ -50,7 +50,8 @@ Google/Facebook và OTP Telegram thay mật khẩu giữ nguyên foundation core
 | Object Storage Drivers | DONE | S3/R2/MinIO, encrypted settings, checksum copy giữ local, health và giữ URL; xem OBJECT_STORAGE.md |
 | Data Retention Manager | DONE | 11 nhóm dữ liệu + centralized retention + cleanup job |
 | Module Registry / Dependency Health | DONE | Core/addon health, dependency propagation |
-| Repair Tools | DONE | Cache/auth/index/config/orphan-media repair có SystemTask + Audit |
+| Module Auto-Recovery | DONE | Core 1.30.0: safe allowlist, Mongo lease, cooldown/circuit breaker, SystemTask/Audit/Incident; xem MODULE_AUTO_RECOVERY.md |
+| Repair Tools | DONE | Cache/reconnect/auth/index/config/orphan-media repair có SystemTask + Audit |
 | Database & Index Health | DONE | Collection/index size, ping, connection/operation rate, hourly history 30 ngày, growth; Repair Tools reuse; xem `DATABASE_HEALTH.md` |
 | Core Caching Layer | DONE | Core 1.29.0: L1 memory + Redis L2, TTL/LRU/metrics, anti-stampede, Pub/Sub invalidation, rebuilder và memory fallback; xem CORE_CACHE.md |
 | Webhook Platform | DONE | Outbound endpoint CRUD, HMAC, durable fanout, queued delivery/retry, test/replay, log, quyền/audit/socket; xem `WEBHOOKS.md` |
@@ -123,15 +124,8 @@ Object Storage Drivers hoàn tất core 1.27.0: S3-compatible S3/R2/MinIO, cấu
 
 ## Công việc tiếp theo
 
-Theo `docs/ROADMAP.md`, mục chưa hoàn thành có ưu tiên cao nhất hiện tại là:
+Roadmap P0 → P9 hiện đã hoàn tất tới core 1.30.0.
 
-**P9 — Module Auto-Recovery (TODO, LOW PRIORITY)**
+P9 Module Auto-Recovery dùng Module Registry + Repair Tools + SystemTask hiện có; chỉ low-risk `autoSafe` action được phép tự chạy, có MongoDB lease, cooldown/circuit breaker, Audit + Incident. Xem [MODULE_AUTO_RECOVERY.md](MODULE_AUTO_RECOVERY.md).
 
-P8 Redis / Distributed Cache đã hoàn tất trong core 1.29.0 bằng cách mở rộng Core Cache hiện có thành L1 memory + Redis L2, có Pub/Sub invalidation và memory fallback; xem [CORE_CACHE.md](CORE_CACHE.md).
-
-Khi người dùng nói “tiếp tục” mà không chỉ định chức năng khác:
-
-1. Xác minh Repair Tools/SystemTask/Module Registry hiện có và chỉ chọn action đã chứng minh an toàn.
-2. Thêm circuit breaker/cooldown, Audit + Incident.
-3. Không tự restart/repair destructive action không có guard.
-4. Chỉ triển khai P9 trong lượt tiếp theo rồi dừng.
+Khi người dùng nói “tiếp tục” mà không chỉ định chức năng khác, trước tiên rà soát source/production và đề xuất hoặc bổ sung roadmap mới; không tự phát minh một P10 rồi triển khai ngay trong cùng lượt.

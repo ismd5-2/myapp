@@ -1,3 +1,11 @@
+## 2026-10-06 — Module Auto-Recovery (core 1.30.0)
+
+- Thêm Module Auto-Recovery trên foundation Module Registry + Repair Tools + SystemTask; state/cooldown/circuit breaker/lease lưu MongoDB để nhiều Node instance không chạy recovery trùng nhau.
+- Chỉ Repair Tool `autoSafe: true`, non-destructive và `risk: low` được phép chạy tự động. Policy hiện tại chỉ gồm Redis reconnect và Config cache rebuild.
+- Cần 2 health check lỗi liên tiếp; cooldown 5 phút; circuit breaker mở 30 phút sau 3 recovery thất bại trong cửa sổ 30 phút. Dependency không healthy thì recovery bị chặn.
+- Recovery luôn chạy qua SystemTask, ghi Audit, tích hợp Incident Center; không tự restart process/container, disable addon hoặc chạy cleanup/index/media destructive.
+- Admin → Hệ Thống Nâng Cao → Modules hiển thị policy, trạng thái recovery/circuit và module Manual only; thêm tài liệu MODULE_AUTO_RECOVERY.md và env `MODULE_AUTO_RECOVERY_ENABLED`.
+
 ## 2026-10-06 — Redis / Distributed Cache (core 1.29.0)
 
 - Nâng Core Cache thành kiến trúc L1 memory + Redis L2 mà không đổi API đồng bộ của module/addon; `remember()` đọc Redis khi L1 miss rồi mới gọi producer.

@@ -2,7 +2,7 @@
 
 Đây là hướng dẫn cài **hệ thống lõi QuangIT** từ repository [ismd5/myapp](https://github.com/ismd5/myapp). Addon được cài riêng sau khi hệ thống hoạt động.
 
-**Đối chiếu lần cuối:** 2026-10-06, core **1.29.0**. Cấu hình chuẩn: Node.js 22 trong Docker, MongoDB 8, Redis 8, Docker Compose v2 và Nginx/aaPanel phía trước ứng dụng.
+**Đối chiếu lần cuối:** 2026-10-06, core **1.30.0**. Cấu hình chuẩn: Node.js 22 trong Docker, MongoDB 8, Redis 8, Docker Compose v2 và Nginx/aaPanel phía trước ứng dụng.
 
 > Nếu chuyển hệ thống đang chạy, đọc [phần chuyển VPS](#8-chuyển-hệ-thống-đang-chạy-sang-vps-mới) trước. Giữ dữ liệu và khóa cũ; không tạo tài khoản admin hoặc khóa mã hóa mới trên VPS đích.
 
@@ -139,6 +139,7 @@ Các giá trị phải đúng:
 | `CACHE_DRIVER` | Production Compose mặc định `redis`. Có thể đặt `memory` để tạm chạy một instance không dùng Redis. |
 | `REDIS_URL` | Giữ `redis://redis:6379` khi dùng Redis trong Compose. Không dùng `localhost` trong container app. |
 | `REDIS_PREFIX` | Prefix key Redis; mặc định `app`. Nhiều deployment dùng chung Redis phải dùng prefix khác nhau. |
+| `MODULE_AUTO_RECOVERY_ENABLED` | Mặc định `true`. Chỉ cho phép các Repair Tool low-risk, non-destructive và `autoSafe` chạy tự động; đặt `false` để tắt toàn bộ automatic repair. |
 | `UPDATE_SSH_KEY_PATH` | Khi chưa bật cập nhật trong Admin, dùng `/www/server/app-update/disabled_key` theo bước dưới. |
 | `UPDATE_SSH_FINGERPRINT` | Để trống khi chưa bật updater nội bộ. |
 

@@ -7,10 +7,17 @@ const root = path.resolve(__dirname, "../..");
 const read = file => fs.readFileSync(path.join(root, file), "utf8");
 const repair = require("../../services/repairTools");
 
-test("repair registry exposes five controlled tools with explicit risk metadata", () => {
+test("repair registry exposes controlled tools with explicit risk metadata", () => {
   assert.deepEqual(
     repair.TOOLS.map(item => item.id),
-    ["cache_rebuild", "expired_auth_cleanup", "missing_indexes", "config_repair", "orphan_media_cleanup"]
+    [
+      "cache_rebuild",
+      "cache_reconnect",
+      "expired_auth_cleanup",
+      "missing_indexes",
+      "config_repair",
+      "orphan_media_cleanup"
+    ]
   );
   assert.equal(repair.GRACE_MS, 60 * 60 * 1000);
   for (const item of repair.TOOLS) {

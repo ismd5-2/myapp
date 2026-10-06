@@ -72,6 +72,7 @@ services:
       CACHE_DRIVER: ${CACHE_DRIVER:-redis}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379}
       REDIS_PREFIX: ${REDIS_PREFIX:-app}
+      MODULE_AUTO_RECOVERY_ENABLED: ${MODULE_AUTO_RECOVERY_ENABLED:-true}
       UPDATE_SSH_HOST: ${UPDATE_SSH_HOST:-host.docker.internal}
       UPDATE_SSH_PORT: ${UPDATE_SSH_PORT:-22}
       UPDATE_SSH_USER: ${UPDATE_SSH_USER:-root}
