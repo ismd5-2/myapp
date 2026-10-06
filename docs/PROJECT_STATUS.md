@@ -2,7 +2,7 @@
 
 > Cập nhật gần nhất: 2026-10-06
 > Source baseline trước giai đoạn mới: `6e9abebe3db955f82ee1d695533e2d59df64e3fd`
-> App version: `1.31.1` (sắp xếp lại Admin navigation + roadmap production-grade; rollout đối chiếu CI/CD commit hiện tại)
+> App version: `1.31.2` (sửa Email Outbox: xem chi tiết/gửi ngay/xóa, SMTP error detail, Message-ID đúng domain và Email đã gửi lưu đầy đủ nội dung; rollout đối chiếu CI/CD commit hiện tại)
 
 ## Nguồn sự thật
 
@@ -104,7 +104,7 @@ Object Storage Drivers hoàn tất core 1.27.0: S3-compatible S3/R2/MinIO, cấu
 
 ## Rà soát baseline giai đoạn mới — 2026-10-06
 
-- Production đang chạy đúng commit `6e9abeb` của `origin/main`; app, MongoDB và Redis đều healthy.
+- Production baseline trước rollout 1.31.2 là commit `5920e2f` của `origin/main`; app, MongoDB và Redis đều healthy. Sau merge phải đối chiếu lại commit deploy mới.
 - `/api/system/health` trả `status: ok`; `/api/system/ready` trả MongoDB `up`.
 - 250 dòng log app gần nhất không có error/warn nổi bật tại thời điểm rà soát.
 - Dependency audit trên production image: 0 vulnerability ở ngưỡng moderate trở lên.
@@ -115,6 +115,7 @@ Object Storage Drivers hoàn tất core 1.27.0: S3-compatible S3/R2/MinIO, cấu
 - Redis đã dùng cho distributed cache nhưng Socket.IO/presence/session invalidation/rate limit chưa distributed đầy đủ.
 - Frontend admin có file lớn cần tách dần: `public/js/admin.js` khoảng 4.2k dòng và `core-platform.js` khoảng 2.5k dòng.
 - Admin navigation core 1.31.1: Nhật ký quản trị + Email đã gửi/Hàng đợi email nằm trong **Hệ thống**; Thông báo + Giao diện nằm trong **Website**; deep-link tab cũ vẫn giữ tương thích.
+- Email core 1.31.2: Outbox có xem chi tiết/gửi ngay/xóa, lỗi SMTP hiển thị đầy đủ; queued Message-ID dùng domain người gửi thay `outbox.local`; Email đã gửi lưu full text/HTML cho bản ghi mới.
 
 ## Addon / nền tảng mở rộng đáng chú ý
 

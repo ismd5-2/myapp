@@ -1,5 +1,5 @@
 /**
- * Lịch sử email đã gửi (nội dung đã được lọc bỏ token nhạy cảm).
+ * Lịch sử email đã gửi. Trang quản trị lưu đầy đủ nội dung đã gửi để đối soát và chẩn đoán SMTP.
  */
 const mongoose = require("mongoose");
 

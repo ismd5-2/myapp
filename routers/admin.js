@@ -822,6 +822,31 @@ router.get("/outbox", async (req, res) => {
   const items = await require("../models/EmailOutbox").find({}).sort({ _id: -1 }).limit(100).lean();
   res.apiSuccess(items);
 });
+router.get("/outbox/:id", async (req, res) => {
+  validation.objectId(req.params.id);
+  return res.apiSuccess(await require("../services/emailOutbox").details(req.params.id));
+});
+router.post("/outbox/:id/send-now", async (req, res) => {
+  validation.objectId(req.params.id);
+  const result = await require("../services/emailOutbox").sendNow(req.params.id);
+  await services.audit.record(req, {
+    action: "email.outbox_send_now",
+    resource: "email",
+    target: req.params.id,
+    metadata: result.delivery
+  });
+  return res.apiSuccess(result);
+});
+router.delete("/outbox/:id", async (req, res) => {
+  validation.objectId(req.params.id);
+  const result = await require("../services/emailOutbox").remove(req.params.id);
+  await services.audit.record(req, {
+    action: "email.outbox_delete",
+    resource: "email",
+    target: req.params.id
+  });
+  return res.apiSuccess(result);
+});
 router.post("/outbox/:id/:action", async (req, res) => {
   validation.objectId(req.params.id);
   if (!["retry", "cancel"].includes(req.params.action)) throw new AppError(400, "errors.validation");

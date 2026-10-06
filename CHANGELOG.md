@@ -1,3 +1,11 @@
+## 2026-10-06 — Email outbox controls và lịch sử email đầy đủ (core 1.31.2)
+
+- Sửa Message-ID của email gửi từ hàng đợi: dùng domain của địa chỉ người gửi SMTP thay cho `@outbox.local`, giúp email queue có header hợp lệ hơn khi relay ra Gmail/nhà cung cấp bên ngoài.
+- Hàng đợi email có menu **Thao tác** cho mọi bản ghi: **Xem chi tiết email**, **Gửi ngay**, **Đưa lại vào hàng đợi**, **Hủy gửi** và **Xóa khỏi hàng đợi** tùy trạng thái.
+- **Gửi ngay** thực hiện đồng bộ, trả kết quả SMTP ngay lập tức; khi lỗi hiển thị chi tiết mã lỗi, message, SMTP response code/command/response và lưu cùng bản ghi để chẩn đoán.
+- Modal chi tiết dùng Bootstrap/Metronic, hiển thị nội dung email, trạng thái, số lần thử, lỗi và kết quả SMTP accepted/rejected/response.
+- **Email đã gửi** từ phiên bản này lưu đầy đủ nội dung text/HTML kể cả email bảo mật để admin đối soát. Các email cũ đã bị che nội dung trước 1.31.2 không thể phục hồi lại phần đã xóa.
+
 ## 2026-10-06 — Admin navigation và roadmap giai đoạn mới (core 1.31.1)
 
 - Gom **Nhật ký quản trị**, **Email đã gửi** và **Hàng đợi email** vào nhóm **Hệ thống**; giữ deep-link /admin?tab=audit, /admin?tab=emails và /admin?tab=outbox.

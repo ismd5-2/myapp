@@ -5,7 +5,7 @@ const templates = require("../../services/emailTemplates");
 const config = require("../../services/config");
 const nodemailer = require("nodemailer");
 const EmailLog = require("../../models/EmailLog");
-test("approval email delivers its code but never stores it in email history", async () => {
+test("approval email stores the full delivered body in admin email history", async () => {
   const originalGet = config.get;
   const originalTransport = nodemailer.createTransport;
   const originalCreate = EmailLog.create;
@@ -35,7 +35,8 @@ test("approval email delivers its code but never stores it in email history", as
     assert.match(messages[0].text, /Mã phê duyệt đăng nhập: 123456/);
     assert.match(messages[0].html, /123456/);
     assert.doesNotMatch(messages[0].html, /<script>/);
-    assert.ok(!JSON.stringify(records).includes("123456"));
+    assert.match(records[0].text, /Mã phê duyệt đăng nhập: 123456/);
+    assert.match(records[0].html, /123456/);
     assert.equal(records[0].status, "sent");
     await email.send({ to: "user@example.invalid", subject: "Normal mail", text: "Hello" });
     assert.equal(records[1].text, "Hello", "ordinary email logs remain readable");
