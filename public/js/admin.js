@@ -164,6 +164,7 @@
       updatesCleanup = null,
       sshCleanup = null,
       auditCleanup = null;
+    let viewGeneration = 0;
     window.__adminOperationsCleanup?.();
     window.__adminOperationsCleanup = null;
 
@@ -317,7 +318,7 @@
         body.append(row);
       }
     };
-    const formatted = value => (value == null ? "" : new Date(value).toLocaleString(vi ? "vi-VN" : "en-US"));
+    const formatted = value => (value == null ? "" : App.formatDateTime(value, vi ? "vi-VN" : "en-US"));
     const valueText = value => (typeof value === "string" ? value : JSON.stringify(value));
     const parseValue = (raw, type) => {
       if (type === "string") return raw;
@@ -405,6 +406,7 @@
         request("/api/admin/analytics/dashboard?days=" + days),
         request("/api/admin/analytics/tracking")
       ]);
+      if (tab !== "analytics") return;
 
       const header = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-6");
       const title = node("div");
@@ -493,7 +495,18 @@
 
       const chartCard = node("div", "", "card card-flush border border-gray-200 shadow-sm mb-6");
       const chartHead = node("div", "", "card-header border-0 pt-5");
-      chartHead.append(node("h3", vi ? "Lưu lượng truy cập" : "Traffic", "card-title fw-bold"));
+      const chartTitle = node("div", "", "card-title flex-column align-items-start");
+      chartTitle.append(
+        node("h3", vi ? "Lưu lượng truy cập theo ngày" : "Daily traffic", "fw-bold mb-1"),
+        node(
+          "span",
+          vi
+            ? "Các thẻ phía trên là tổng của khoảng thời gian; biểu đồ thể hiện từng ngày và không giới hạn ở 800."
+            : "Cards above are range totals; the chart shows each day and is not capped at 800.",
+          "text-muted fs-8"
+        )
+      );
+      chartHead.append(chartTitle);
       const chartBody = node("div", "", "card-body pt-2");
       const chartHost = node("div", "", "min-h-250px");
       chartBody.append(chartHost);
@@ -573,7 +586,11 @@
           const line = node("div");
           const top = node("div", "", "d-flex justify-content-between gap-3 fs-7 mb-1");
           top.append(
-            node("span", item._id || "Other", "fw-semibold text-gray-800 text-truncate"),
+            node(
+              "span",
+              item._id === "Other" || !item._id ? (vi ? "Khác" : "Other") : item._id,
+              "fw-semibold text-gray-800 text-break"
+            ),
             node("span", item.count, "text-muted")
           );
           const progress = node("div", "", "progress h-5px");
@@ -1464,6 +1481,7 @@
       const result = await request(
         "/api/admin/users?page=" + page + "&limit=" + TABLE_PAGE_SIZE + "&q=" + encodeURIComponent(query)
       );
+      if (tab !== "users") return;
       userHasMore = page * TABLE_PAGE_SIZE < result.total;
       if (page === 1) {
         summaryHost.replaceChildren();
@@ -3464,6 +3482,18 @@
 
     async function backups() {
       panel.replaceChildren();
+      const formatBytes = value => {
+        const bytes = Number(value || 0);
+        if (!Number.isFinite(bytes) || bytes <= 0) return "—";
+        const units = ["B", "KB", "MB", "GB", "TB"];
+        let size = bytes;
+        let unit = 0;
+        while (size >= 1024 && unit < units.length - 1) {
+          size /= 1024;
+          unit += 1;
+        }
+        return size.toLocaleString(vi ? "vi-VN" : "en-US", { maximumFractionDigits: 1 }) + " " + units[unit];
+      };
       const toolbar = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-5");
       toolbar.dataset.backupToolbar = "1";
       toolbar.append(
@@ -3484,13 +3514,23 @@
       );
       panel.append(toolbar);
 
-      const body = table(["ID", words.time, words.actions]);
+      const body = table([vi ? "Bản sao lưu" : "Backup", words.time, vi ? "Dung lượng" : "Size", words.actions]);
       await window.renderOffsiteSettings(panel, vi);
       const items = await request("/api/admin/backups");
       for (const item of items) {
         const row = document.createElement("tr");
-        cell(row, item.id);
+        const identity = node("div");
+        identity.append(
+          node(
+            "div",
+            (vi ? "Bản sao " : "Backup ") + (item.createdAt ? formatted(item.createdAt) : item.id),
+            "fw-semibold text-gray-900"
+          ),
+          node("div", item.reason || item.id, "text-muted fs-8 text-break")
+        );
+        cell(row, identity);
         cell(row, formatted(item.createdAt));
+        cell(row, formatBytes(item.sizeBytes));
         let actions;
         actions = App.actionMenu(
           [
@@ -3597,7 +3637,12 @@
           { label: words.actions }
         );
 
-        cell(row, actions);
+        const actionCell = node("div", "", "d-flex flex-wrap align-items-center gap-2");
+        const download = node("a", vi ? "Tải xuống" : "Download", "btn btn-sm btn-light-primary");
+        download.href = "/api/admin/backups/" + encodeURIComponent(item.id) + "/download";
+        download.setAttribute("download", "");
+        actionCell.append(download, actions);
+        cell(row, actionCell);
         body.append(row);
       }
       empty(body);
@@ -3616,8 +3661,8 @@
           node(
             "p",
             vi
-              ? "Thư đã gửi và lần gửi thất bại. Nội dung và lỗi được lưu với token nhạy cảm đã che."
-              : "Sent and failed messages. Sensitive tokens are redacted from stored content.",
+              ? "Thư đã gửi và lần gửi thất bại. Email mới được lưu đầy đủ nội dung text/HTML để quản trị viên đối soát."
+              : "Sent and failed messages. New messages retain full text/HTML content for administrator diagnostics.",
             "text-muted mb-6"
           )
         );
@@ -4155,7 +4200,7 @@
       logs: systemLogs,
       emails
     };
-    async function show(next) {
+    async function renderShow(next, generation) {
       stopSystemLogsLive();
       stopTableInfinite();
       window.__layoutEditorCleanup?.();
@@ -4189,25 +4234,34 @@
         } catch (_) {}
         analyticsChart = null;
       }
-      tab = resolveTab(next);
-      if (!tab || !Object.hasOwn(views, tab) || !canView(tab)) {
-        note(vi ? "Bạn chưa được cấp quyền xem mục này." : "You do not have access to this section.", true);
+      const viewId = resolveTab(next);
+      if (!viewId || !Object.hasOwn(views, viewId) || !canView(viewId)) {
+        if (generation === viewGeneration)
+          note(vi ? "Bạn chưa được cấp quyền xem mục này." : "You do not have access to this section.", true);
         return;
       }
+      tab = viewId;
       message.classList.add("d-none");
       panel.replaceChildren();
-      const activeParent = parentTab(tab);
+      const activeParent = parentTab(viewId);
       for (const button of root.querySelectorAll("[data-admin-tab]")) {
         button.classList.toggle("btn-primary", button.dataset.adminTab === activeParent);
         button.classList.toggle("btn-light", button.dataset.adminTab !== activeParent);
       }
       try {
-        await views[tab]();
-        decorateGroup(tab);
+        await views[viewId]();
+        if (generation !== viewGeneration || tab !== viewId) return;
+        decorateGroup(viewId);
       } catch (error) {
-        note(error.message || words.failed, true);
+        if (generation === viewGeneration) note(error.message || words.failed, true);
       }
     }
+
+    function show(next) {
+      const generation = ++viewGeneration;
+      return renderShow(next, generation);
+    }
+
     for (const item of root.querySelectorAll("[data-admin-tab]")) {
       const id = item.dataset.adminTab;
       item.hidden = groups[id] ? !groups[id].tabs.some(([key]) => canView(key)) : !canView(id);

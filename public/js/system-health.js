@@ -17,7 +17,7 @@ window.renderSystemHealth = (panel, vi, openLogs) => {
     not_configured: t("Chưa cấu hình", "Not configured")
   };
   const color = state => (state === "up" ? "success" : state === "down" ? "danger" : "warning");
-  const date = value => (value ? new Date(value).toLocaleString(vi ? "vi-VN" : "en-US") : "—");
+  const date = value => (value ? App.formatDateTime(value, vi ? "vi-VN" : "en-US") : "—");
   const bytes = value => {
     if (!Number.isFinite(value)) return "—";
     let n = value,
@@ -104,11 +104,29 @@ window.renderSystemHealth = (panel, vi, openLogs) => {
       );
     for (const entry of value.items) {
       const row = node("div", "", "border rounded p-3 text-break");
-      row.append(
+      const top = node("div", "", "d-flex flex-wrap align-items-center gap-2");
+      top.append(
         node("span", entry.level, "badge badge-light-" + (entry.level === "error" ? "danger" : "warning")),
-        node("small", " · " + date(entry.time), "text-muted"),
-        node("p", entry.message, "font-monospace fs-7 mt-2 mb-0")
+        node("small", date(entry.time), "text-muted")
       );
+      if (Number(entry.count || 1) > 1) top.append(node("span", "×" + entry.count, "badge badge-light-secondary"));
+      row.append(top, node("p", entry.message || "—", "font-monospace fs-7 mt-2 mb-1"));
+      const context = [
+        entry.statusCode ? "HTTP " + entry.statusCode : "",
+        [entry.method, entry.path].filter(Boolean).join(" "),
+        entry.code,
+        entry.requestId ? "requestId=" + entry.requestId : ""
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      if (context) row.append(node("div", context, "text-muted fs-8 font-monospace"));
+      const detail =
+        entry.detail ||
+        entry.details?.error?.message ||
+        (typeof entry.details?.error === "string" ? entry.details.error : "") ||
+        entry.details?.message ||
+        "";
+      if (detail) row.append(node("div", detail, "text-danger fs-7 mt-2"));
       errorList.append(row);
     }
   }
@@ -322,7 +340,21 @@ window.renderSystemHealth = (panel, vi, openLogs) => {
   };
   const onLog = entry => {
     if (!active() || !data || new Date(entry.time).getTime() < Date.now() - 86400000) return;
-    data.errors.items = [entry, ...data.errors.items].slice(0, 8);
+    const detail =
+      entry.detail ||
+      entry.details?.error?.message ||
+      (typeof entry.details?.error === "string" ? entry.details.error : "") ||
+      entry.details?.message ||
+      "";
+    const key = [entry.level, entry.message, entry.statusCode, entry.method, entry.path, detail].join("|");
+    const existing = data.errors.items.find(
+      item => [item.level, item.message, item.statusCode, item.method, item.path, item.detail || ""].join("|") === key
+    );
+    if (existing) {
+      existing.count = Number(existing.count || 1) + 1;
+      existing.time = entry.time;
+      existing.requestId = entry.requestId || existing.requestId;
+    } else data.errors.items = [{ ...entry, detail, count: 1 }, ...data.errors.items].slice(0, 8);
     renderErrors(data.errors);
   };
   const visible = () => {

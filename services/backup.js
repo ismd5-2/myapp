@@ -91,16 +91,30 @@ function tarSource(output) {
   });
 }
 
+async function directoryBytes(dir) {
+  let total = 0;
+  for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
+    const target = path.join(dir, entry.name);
+    if (entry.isDirectory()) total += await directoryBytes(target);
+    else if (entry.isFile()) total += (await fs.stat(target)).size;
+  }
+  return total;
+}
+
 async function list() {
   await ensureDir(BACKUP_ROOT);
   const entries = await fs.readdir(BACKUP_ROOT, { withFileTypes: true });
   const result = [];
   for (const entry of entries.filter(x => x.isDirectory() && safeBackupId(x.name))) {
+    const dir = path.join(BACKUP_ROOT, entry.name);
+    let item;
     try {
-      result.push(JSON.parse(await fs.readFile(path.join(BACKUP_ROOT, entry.name, "backup.json"), "utf8")));
+      item = JSON.parse(await fs.readFile(path.join(dir, "backup.json"), "utf8"));
     } catch {
-      result.push({ id: entry.name });
+      item = { id: entry.name };
     }
+    item.sizeBytes = await directoryBytes(dir).catch(() => 0);
+    result.push(item);
   }
   return result.sort((a, b) => String(b.id).localeCompare(String(a.id)));
 }

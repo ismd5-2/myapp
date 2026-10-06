@@ -34,7 +34,20 @@ window.renderLoginMethodsSettings = (pane, data, vi, canWrite) => {
       }
     }
     controls[key] = input;
-    wrap.append(label, input);
+    if (type === "password") {
+      const group = el("div", "", "input-group");
+      const toggle = el("button", t("Hiện", "Show"), "btn btn-light");
+      toggle.type = "button";
+      toggle.disabled = !canWrite;
+      toggle.setAttribute("aria-label", t("Hiện hoặc ẩn giá trị bí mật", "Show or hide secret value"));
+      toggle.addEventListener("click", () => {
+        const visible = input.type === "text";
+        input.type = visible ? "password" : "text";
+        toggle.textContent = visible ? t("Hiện", "Show") : t("Ẩn", "Hide");
+      });
+      group.append(input, toggle);
+      wrap.append(label, group);
+    } else wrap.append(label, input);
     if (hint) wrap.append(el("p", hint, "form-text mb-0"));
     container.append(wrap);
     return input;

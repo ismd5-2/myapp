@@ -109,7 +109,7 @@
       const top = document.createElement("span");
       top.className = "d-flex align-items-center gap-2";
       const title = document.createElement("strong");
-      title.className = "text-gray-900 fs-7 text-truncate";
+      title.className = "text-gray-900 fs-7 text-break";
       title.textContent = String(item.title || item.href);
       top.append(title);
 
@@ -121,7 +121,7 @@
       }
 
       const detail = document.createElement("span");
-      detail.className = "text-muted fs-8 text-truncate mt-1";
+      detail.className = "text-muted fs-8 text-break mt-1";
       detail.textContent = String(item.description || item.href);
 
       body.append(top, detail);

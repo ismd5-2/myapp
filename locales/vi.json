@@ -196,7 +196,7 @@
     "sensitive_not_public": "Không thể công khai cấu hình chứa thông tin bí mật"
   },
   "admin": {
-    "core": "Hệ Thống Nâng Cao",
+    "core": "Hệ thống nâng cao",
     "emails": "Email đã gửi",
     "user_updated": "Đã cập nhật tài khoản",
     "self_admin_protected": "Bạn không thể tự xóa quyền admin hoặc vô hiệu hóa chính mình",

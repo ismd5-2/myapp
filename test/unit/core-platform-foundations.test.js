@@ -138,7 +138,7 @@ test("Metronic core platform UI exposes managed core tabs with infinite tables",
   const admin = read("public/js/admin.js");
   const adminView = read("views/themes/default/users/content.ejs");
   assert.match(admin, /core: async/);
-  assert.match(ui, /Hệ Thống Nâng Cao/);
+  assert.match(ui, /Hệ thống nâng cao/);
   assert.match(adminView, /"analytics","users","site","system","core","addons"/);
   assert.match(admin, /\["audit", vi \? "Nhật ký quản trị"/);
   assert.match(admin, /\["emails", vi \? "Email đã gửi"/);

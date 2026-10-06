@@ -44,6 +44,8 @@ function createApp() {
   app.use(cookieParser());
   app.use(middleware.i18n);
   app.use(middleware.response);
+  // Reject common secret/source probes before body parsing, static files, analytics and application routes.
+  app.use(middleware.sensitivePaths);
   const json = express.json({ limit: process.env.JSON_BODY_LIMIT || "4mb" });
   const studioJson = express.json({ limit: process.env.STUDIO_BODY_LIMIT || "16mb" });
   const menuJson = express.json({ limit: process.env.FOOD_MENU_BODY_LIMIT || "16mb" });

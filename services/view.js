@@ -26,6 +26,13 @@ function exists(group, name) {
   const file = viewPath(group, name);
   return Boolean(file && fs.existsSync(file));
 }
+function normalizeCopyright(value) {
+  return String(value || "")
+    .replace(/\bAll right(?:s)? reversed\b/gi, "All rights reserved.")
+    .replace(/\bAll right reserved\b/gi, "All rights reserved.")
+    .trim();
+}
+
 function siteConfig() {
   const c = globalThis.configs || {};
   const url = c.site_url || process.env.APP_URL || "";
@@ -42,7 +49,8 @@ function siteConfig() {
     site_canonical: c.site_canonical || url || "/",
     site_font: c.site_font || "https://fonts.googleapis.com/css?family=Inter:300,400,500,600,700",
     site_og_locale: c.site_og_locale || "vi_VN",
-    site_copyright: c.site_copyright || String(c.app_name || process.env.APP_NAME || "Application").trim(),
+    site_copyright:
+      normalizeCopyright(c.site_copyright) || String(c.app_name || process.env.APP_NAME || "Application").trim(),
     site_theme: ["light", "dark", "system"].includes(c.site_theme) ? c.site_theme : "system",
     site_language: require("./i18n").normalize(c.site_language),
     custom_code_version: Number(c.custom_code_version || 1) || 1,

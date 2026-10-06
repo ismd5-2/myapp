@@ -117,7 +117,8 @@ test("post-login flow sends forced-password users directly to Security", () => {
   assert.match(client, /forcePasswordChange === true/);
   assert.match(client, /\/profile\?tab=security&forcePassword=1/);
   assert.match(client, /location\.replace\(postLoginRedirect\(result, redirect\)\)/);
-  assert.match(client, /location\.href = postLoginRedirect\(result, sessionStorage\.getItem\("auth_2fa_redirect"\)\)/);
+  assert.match(client, /const redirect = sessionStorage\.getItem\("auth_2fa_redirect"\)/);
+  assert.match(client, /location\.href = postLoginRedirect\(result, redirect\)/);
 });
 
 test("forced-password profile renders only password recovery path until the password changes", async () => {

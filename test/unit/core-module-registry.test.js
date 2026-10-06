@@ -85,7 +85,7 @@ test("module registry is available through centralized services, permission and 
 
 test("Metronic Core Platform exposes module health tab and force recheck", () => {
   const ui = read("public/js/core-platform.js");
-  assert.match(ui, /\["modules", t\("Modules", "Modules"\), "modules\.read"\]/);
+  assert.match(ui, /\["modules", t\("Module", "Modules"\), "modules\.read"\]/);
   assert.match(ui, /async function renderModules/);
   assert.match(ui, /\/api\/admin\/core\/modules/);
   assert.match(ui, /\?force=1/);

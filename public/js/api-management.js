@@ -178,7 +178,7 @@ window.renderApiManagement = async (host, vi, has, isActive = () => true) => {
   root.append(summary, wrap);
   const history = node("div", "", "mt-5");
   root.append(history);
-  const fmt = value => (value ? new Date(value).toLocaleString(vi ? "vi-VN" : "en-US") : "—");
+  const fmt = value => (value ? App.formatDateTime(value, vi ? "vi-VN" : "en-US") : "—");
   const act = async fn => {
     try {
       await fn();

@@ -1,0 +1,87 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const root = path.resolve(__dirname, "../..");
+const read = file => fs.readFileSync(path.join(root, file), "utf8");
+
+test("sensitive source probes are rejected before application routing", () => {
+  const middleware = require("../../middleware/sensitivePaths");
+  for (const target of ["/.env", "/.env.local", "/@fs/.env", "/.git/config"]) {
+    let nextCalled = false;
+    const result = {};
+    const req = { path: target, ip: "127.0.0.1", log: { warn() {} } };
+    const res = {
+      set(name, value) {
+        result[name] = value;
+        return this;
+      },
+      status(value) {
+        result.status = value;
+        return this;
+      },
+      type(value) {
+        result.type = value;
+        return this;
+      },
+      send(value) {
+        result.body = value;
+        return this;
+      }
+    };
+    middleware(req, res, () => {
+      nextCalled = true;
+    });
+    assert.equal(nextCalled, false, target);
+    assert.equal(result.status, 404, target);
+    assert.equal(result["Cache-Control"], "no-store", target);
+  }
+
+  let normalNext = false;
+  middleware({ path: "/profile", ip: "127.0.0.1", log: { warn() {} } }, {}, () => {
+    normalNext = true;
+  });
+  assert.equal(normalNext, true);
+});
+
+test("admin bugfix UI includes stale-render guard, loader retry, hidden secrets and stable sidebar icon", () => {
+  const admin = read("public/js/admin.js");
+  const scripts = read("public/js/scripts.js");
+  const loginSettings = read("public/js/login-methods-admin.js");
+  const login = read("views/themes/default/auth/login.ejs");
+  const container = read("views/themes/default/container.ejs");
+  const sidebar = read("views/themes/default/header/sidebar.ejs");
+
+  assert.match(admin, /viewGeneration/);
+  assert.match(admin, /if \(tab !== "analytics"\) return/);
+  assert.match(admin, /if \(tab !== "users"\) return/);
+  assert.doesNotMatch(admin, /showBusy|pendingShow/);
+
+  assert.match(scripts, /dataPageLoaderError|data-page-loader-error/);
+  assert.match(scripts, /Thử lại/);
+  assert.match(container, /data-page-loader-error/);
+  assert.match(container, /12000/);
+
+  assert.match(loginSettings, /type === "password"/);
+  assert.match(loginSettings, /input\.type = visible \? "password" : "text"/);
+  assert.match(login, /name="remember"/);
+  assert.match(login, /Ghi nhớ tôi/);
+
+  assert.match(sidebar, /<svg/);
+  assert.doesNotMatch(sidebar, /ki-black-left-line/);
+});
+
+test("admin human traffic excludes probes/bots and backup/error UI exposes useful details", () => {
+  const analytics = read("services/analytics.js");
+  const backups = read("services/backup.js");
+  const health = read("services/systemHealth.js");
+  const admin = read("public/js/admin.js");
+
+  assert.match(analytics, /isBot: \{ \$ne: true \}/);
+  assert.match(analytics, /path: \{ \$not: traffic\.PROBE_PATH \}/);
+  assert.match(backups, /sizeBytes/);
+  assert.match(admin, /Tải xuống/);
+  assert.match(health, /requestId method path statusCode details/);
+  assert.match(health, /count: 1/);
+});

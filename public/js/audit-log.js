@@ -89,7 +89,7 @@ window.renderAuditLog = (panel, vi) => {
     if (!newest || item._id > newest) newest = item._id;
     const row = node("tr");
     row.dataset.auditId = item._id;
-    row.append(node("td", new Date(item.createdAt).toLocaleString(vi ? "vi-VN" : "en-US"), "fs-7 text-nowrap"));
+    row.append(node("td", App.formatDateTime(item.createdAt, vi ? "vi-VN" : "en-US"), "fs-7 text-nowrap"));
     const actorInfo = item.actorSnapshot || item.actor;
     const actor = node(
       "td",

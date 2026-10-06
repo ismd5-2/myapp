@@ -30,7 +30,7 @@ test("system log socket handlers are singleton across tab and AJAX reloads", () 
   assert.match(admin, /function stopSystemLogsLive\(\)/);
   assert.match(admin, /socket\?\.off\("connect", logConnectHandler\)/);
   assert.match(admin, /socket\?\.off\("system:log", logSocketHandler\)/);
-  assert.match(admin, /async function show\(next\) \{\s*stopSystemLogsLive\(\)/);
+  assert.match(admin, /async function renderShow\(next, generation\) \{\s*stopSystemLogsLive\(\)/);
   assert.match(admin, /window\.__adminPageCleanup\?\.\(\)/);
   assert.match(admin, /window\.__adminPageCleanup = cleanupAdminPage/);
   assert.match(admin, /if \(!root\.isConnected\) cleanupAdminPage\(\)/);

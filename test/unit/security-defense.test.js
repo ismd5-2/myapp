@@ -103,7 +103,7 @@ test("Metronic admin exposes the defense center and automatic cleanup", () => {
   assert.doesNotThrow(() => new Function(ui));
   assert.match(admin, /\["defense", vi \? "Trung tâm phòng thủ" : "Security Defense Center"\]/);
   assert.match(admin, /defense: "security\.read"/);
-  assert.match(ui, /Threat score/);
+  assert.match(ui, /Điểm đe dọa/);
   assert.match(ui, /Cloudflare Edge Defense/);
   assert.match(ui, /Managed Challenge/);
   assert.match(ui, /setInterval/);
