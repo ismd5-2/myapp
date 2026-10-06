@@ -22,6 +22,12 @@ function validate() {
   if (!process.env.MONGO_URI) errors.push("MONGO_URI is required");
   if (!String(process.env.APP_NAME || "").trim()) errors.push("APP_NAME is required");
   if (!String(process.env.APP_URL || "").trim()) errors.push("APP_URL is required");
+  const cacheDriver = String(process.env.CACHE_DRIVER || "memory")
+    .trim()
+    .toLowerCase();
+  if (!["memory", "redis"].includes(cacheDriver)) errors.push("CACHE_DRIVER must be memory or redis");
+  if (cacheDriver === "redis" && !String(process.env.REDIS_URL || "").trim())
+    errors.push("REDIS_URL is required when CACHE_DRIVER=redis");
   if (isWeakSecret(process.env.JWT_SECRET))
     errors.push("JWT_SECRET must be at least 32 characters and must not use a placeholder value");
   // services/secretCrypto.js ném lỗi khi khoá sai định dạng; bắt sớm tại đây để

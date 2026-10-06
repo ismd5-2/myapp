@@ -8,15 +8,17 @@ const root = path.resolve(__dirname, "../..");
 const deployPath = path.join(root, "deploy.sh");
 const source = fs.readFileSync(deployPath, "utf8");
 
-test("deploy script is valid bash and waits for MongoDB before starting app", () => {
+test("deploy script is valid bash and waits for MongoDB and Redis before starting app", () => {
   assert.doesNotThrow(() => execFileSync("bash", ["-n", deployPath]));
   assert.match(source, /ensure_mongodb\(\)/);
   assert.match(source, /wait_for_mongodb_once\(\)/);
   assert.match(source, /docker compose up -d "\$MONGO_SERVICE"/);
   assert.match(source, /docker compose restart "\$MONGO_SERVICE"/);
   assert.match(source, /mongo_diagnostics/);
+  assert.match(source, /ensure_redis\(\)/);
+  assert.match(source, /redis-cli ping/);
 
-  const mongoStep = source.indexOf('echo "[6/8] Checking storage and MongoDB..."');
+  const mongoStep = source.indexOf('echo "[6/8] Checking storage, MongoDB and Redis..."');
   const appStep = source.indexOf('echo "[7/8] Starting application..."');
   assert.ok(mongoStep >= 0 && appStep > mongoStep);
 });
@@ -54,5 +56,5 @@ test("compose rotates Docker json logs for every project service", () => {
   assert.match(compose, /x-default-logging:/);
   assert.match(compose, /max-size: "10m"/);
   assert.match(compose, /max-file: "3"/);
-  assert.equal((compose.match(/logging: \*default-logging/g) || []).length, 3);
+  assert.equal((compose.match(/logging: \*default-logging/g) || []).length, 4);
 });

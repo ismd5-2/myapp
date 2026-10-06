@@ -80,8 +80,11 @@ async function checkCore(id) {
   }
   if (id === "cache") {
     const state = cache.stats();
-    return result("healthy", "", {
+    const degraded = state.distributed?.configured && !state.distributed?.connected;
+    return result(degraded ? "degraded" : "healthy", degraded ? "redis_unavailable" : "", {
       driver: state.driver,
+      fallback: state.fallback,
+      redis: state.distributed?.status,
       entries: state.totalEntries,
       namespaces: state.namespaces,
       hitRate: state.hitRate

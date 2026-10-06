@@ -13,6 +13,12 @@ let shuttingDown = false;
 
 async function bootstrap() {
   env.validate();
+  const cacheState = await services.cache.init();
+  logger.info("cache.initialized", {
+    driver: cacheState.driver,
+    redis: cacheState.distributed?.status,
+    fallback: cacheState.fallback
+  });
   await mongoose.connect(MONGO_URI);
   logger.info("database.connected");
 
@@ -69,6 +75,7 @@ async function shutdown(signal) {
     if (server?.listening) await new Promise(resolve => server.close(resolve));
     await services.apiManagement.flush();
     services.apiManagement.stop();
+    await services.cache.stop();
     await mongoose.disconnect();
     logger.info("server.shutdown_complete");
     clearTimeout(forceTimer);

@@ -1,8 +1,8 @@
 # Trạng thái dự án QuangIT
 
 > Cập nhật gần nhất: 2026-10-06
-> Source baseline trước thay đổi: `4ee8c92cdac5540e219e34a2d4010da1bc6c6ce2`
-> App version: `1.28.0` (reCAPTCHA v3, sửa UI/ngôn ngữ và Event Timeline nâng cao; rollout đối chiếu CI/CD commit hiện tại)
+> Source baseline trước thay đổi: `0554499e26aa88484c9d7e04f6d5798c7bc5395b`
+> App version: `1.29.0` (Redis / Distributed Cache sau Core Cache API; rollout đối chiếu CI/CD commit hiện tại)
 
 ## Nguồn sự thật
 
@@ -52,7 +52,7 @@ Google/Facebook và OTP Telegram thay mật khẩu giữ nguyên foundation core
 | Module Registry / Dependency Health | DONE | Core/addon health, dependency propagation |
 | Repair Tools | DONE | Cache/auth/index/config/orphan-media repair có SystemTask + Audit |
 | Database & Index Health | DONE | Collection/index size, ping, connection/operation rate, hourly history 30 ngày, growth; Repair Tools reuse; xem `DATABASE_HEALTH.md` |
-| Core Caching Layer | DONE | Namespace, TTL, LRU, metrics, anti-stampede, rebuilders |
+| Core Caching Layer | DONE | Core 1.29.0: L1 memory + Redis L2, TTL/LRU/metrics, anti-stampede, Pub/Sub invalidation, rebuilder và memory fallback; xem CORE_CACHE.md |
 | Webhook Platform | DONE | Outbound endpoint CRUD, HMAC, durable fanout, queued delivery/retry, test/replay, log, quyền/audit/socket; xem `WEBHOOKS.md` |
 | Data Import / Export Center | DONE | JSON safe resource, validation/dry-run, actor preview, CAS, partial results, draft-only layout, tasks/audit; xem DATA_TRANSFER.md |
 | Trash / Restore Center | DONE | Feature Flags soft delete, restore/purge, owner-isolated addon registry, retention 30 ngày, audit/socket; xem TRASH.md |
@@ -125,13 +125,13 @@ Object Storage Drivers hoàn tất core 1.27.0: S3-compatible S3/R2/MinIO, cấu
 
 Theo `docs/ROADMAP.md`, mục chưa hoàn thành có ưu tiên cao nhất hiện tại là:
 
-**P8 — Redis / Distributed Cache (TODO, LOW PRIORITY)**
+**P9 — Module Auto-Recovery (TODO, LOW PRIORITY)**
 
-P7 Event Timeline nâng cao đã hoàn tất trong core 1.28.0 bằng cách mở rộng Event Bus/CoreEvent hiện có; xem [EVENT_TIMELINE.md](EVENT_TIMELINE.md).
+P8 Redis / Distributed Cache đã hoàn tất trong core 1.29.0 bằng cách mở rộng Core Cache hiện có thành L1 memory + Redis L2, có Pub/Sub invalidation và memory fallback; xem [CORE_CACHE.md](CORE_CACHE.md).
 
 Khi người dùng nói “tiếp tục” mà không chỉ định chức năng khác:
 
-1. Xác minh app có thực sự cần distributed cache (nhiều Node instance hoặc memory cache không còn phù hợp) trước khi thêm Redis.
-2. Nếu cần, đặt Redis driver sau Core Cache API; module/addon không gọi Redis trực tiếp.
-3. Chỉ triển khai P8 trong lượt tiếp theo, không tự làm P9 cùng lượt.
-4. Sau khi hoàn thành + deploy + Full CI PASS, cập nhật tài liệu rồi dừng.
+1. Xác minh Repair Tools/SystemTask/Module Registry hiện có và chỉ chọn action đã chứng minh an toàn.
+2. Thêm circuit breaker/cooldown, Audit + Incident.
+3. Không tự restart/repair destructive action không có guard.
+4. Chỉ triển khai P9 trong lượt tiếp theo rồi dừng.
