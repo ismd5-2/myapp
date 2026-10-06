@@ -37,6 +37,7 @@ test("approval email stores the full delivered body in admin email history", asy
     assert.doesNotMatch(messages[0].html, /<script>/);
     assert.match(records[0].text, /Mã phê duyệt đăng nhập: 123456/);
     assert.match(records[0].html, /123456/);
+    assert.match(records[0].html, /login-approvals\/0123456789abcdef01234567/);
     assert.equal(records[0].status, "sent");
     await email.send({ to: "user@example.invalid", subject: "Normal mail", text: "Hello" });
     assert.equal(records[1].text, "Hello", "ordinary email logs remain readable");
