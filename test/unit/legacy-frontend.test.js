@@ -55,10 +55,8 @@ test("legacy 404 is a standalone document and error handler renders it directly"
 
 test("legacy language menu uses direct non-AJAX GET links", () => {
   const menu = read("views/themes/default/footer/language.ejs");
-  assert.match(
-    menu,
-    /href="\/change-language\?lang=<%=item.code%>&redirect=<%=encodeURIComponent\(currentPath \|\| '\/'\)%>"/
-  );
+  assert.match(menu, /href="\\/change-language\\?lang=<%=item.code%>&redirect=<%=encodeURIComponent\\(/);
+    assert.match(menu, /typeof currentPath !== 'undefined'/);
   assert.match(menu, /disable-smooth/);
   assert.doesNotMatch(menu, /javascript:void\(0\)/);
 });
