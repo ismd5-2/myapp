@@ -133,7 +133,19 @@ test(
           App.socket?.disconnect();
           await App.request("/api/auth/logout", { method: "POST", body: {} });
         });
-        await page.goto(base + "/auth/login", { waitUntil: "domcontentloaded" });
+
+        // Background authenticated requests can receive 401 immediately after logout and navigate
+        // to /auth/login themselves. Do not race that navigation with a second page.goto().
+        try {
+          await page.waitForFunction(() => location.pathname === "/auth/login", { timeout: 750 });
+        } catch {
+          try {
+            await page.goto(base + "/auth/login", { waitUntil: "domcontentloaded" });
+          } catch (error) {
+            if (!String(error?.message || error).includes("ERR_ABORTED")) throw error;
+            await page.waitForFunction(() => location.pathname === "/auth/login");
+          }
+        }
         await page.waitForSelector("[data-passkey-login]:not([disabled])");
       }
 
