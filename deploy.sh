@@ -2,6 +2,10 @@
 
 set -Eeuo pipefail
 
+# Git checkout creates new files using the current process umask. Pin it so tracked
+# 100644/100755 files are materialized as 0644/0755 instead of inheriting a restrictive SSH umask.
+umask 022
+
 APP_DIR="/www/wwwroot/quangit.pro"
 BRANCH="main"
 LOCK_FILE="/tmp/quangit-deploy.lock"
@@ -41,6 +45,59 @@ if ! flock -n 9; then
 fi
 
 OLD_COMMIT="$(git rev-parse HEAD)"
+
+normalize_source_permissions() {
+    local entry
+    local mode
+    local file
+    local expected
+    local actual
+    local fixed=0
+
+    while IFS= read -r -d '' entry; do
+        mode="${entry%% *}"
+        file="${entry#*$'\t'}"
+        case "$mode" in
+            100644) expected="644" ;;
+            100755) expected="755" ;;
+            *) continue ;;
+        esac
+        actual="$(stat -c '%a' -- "$file" 2>/dev/null || true)"
+        if [ "$actual" != "$expected" ]; then
+            echo "Source permission drift: $file mode=${actual:-missing} expected=$expected; normalizing."
+            chmod "$expected" -- "$file" || return 1
+            fixed=$((fixed + 1))
+        fi
+    done < <(git ls-files -s -z)
+
+    echo "Source permission normalization complete: fixed=$fixed"
+}
+
+verify_source_permissions() {
+    local entry
+    local mode
+    local file
+    local expected
+    local actual
+    local failed=0
+
+    while IFS= read -r -d '' entry; do
+        mode="${entry%% *}"
+        file="${entry#*$'\t'}"
+        case "$mode" in
+            100644) expected="644" ;;
+            100755) expected="755" ;;
+            *) continue ;;
+        esac
+        actual="$(stat -c '%a' -- "$file" 2>/dev/null || true)"
+        if [ "$actual" != "$expected" ]; then
+            echo "ERROR: Tracked source permission drift remains: $file mode=${actual:-missing} expected=$expected"
+            failed=1
+        fi
+    done < <(git ls-files -s -z)
+
+    [ "$failed" -eq 0 ]
+}
 
 docker_root_dir() {
     local root
@@ -261,6 +318,8 @@ ensure_redis() {
 rollback() {
     echo "Rolling back source and application to $OLD_COMMIT..."
     git reset --hard "$OLD_COMMIT"
+    normalize_source_permissions
+    verify_source_permissions
 
     if ! ensure_storage; then
         echo "ERROR: Rollback does not have enough disk space."
@@ -312,7 +371,9 @@ else
 fi
 
 if [ "$OLD_COMMIT" = "$NEW_COMMIT" ]; then
-    echo "Already up to date."
+    echo "Already up to date; verifying checkout hygiene."
+    normalize_source_permissions
+    verify_source_permissions
     exit 0
 fi
 
@@ -330,6 +391,13 @@ fi
 echo "New commit: $NEW_COMMIT"
 echo "[3/8] Updating source..."
 git reset --hard "$NEW_COMMIT"
+normalize_source_permissions
+if ! verify_source_permissions; then
+    echo "ERROR: Source checkout has unreadable or non-reproducible tracked file modes."
+    git reset --hard "$OLD_COMMIT"
+    normalize_source_permissions
+    exit 1
+fi
 
 # Keep the forced-command runtime and its CI helper in sync with the pinned source.
 if [ -d /www/server/app-update ]; then

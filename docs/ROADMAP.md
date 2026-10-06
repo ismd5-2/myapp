@@ -19,20 +19,18 @@
 
 ### P0 — Release Hygiene & Reproducible Workspace
 
-**Trạng thái:** TODO — ưu tiên cao nhất.
+**Trạng thái:** DONE — core 1.31.3.
 
-**Lý do:** production/runtime healthy nhưng source host có permission drift (mode 600) ở một số file và node_modules host lệch dependency so với release image. Kiểm thử phải tái lập được mà không phụ thuộc root hoặc thư mục dependency cũ.
+**Đã hoàn tất:**
 
-Phạm vi:
+- Xác định root cause permission drift: Git chỉ lưu executable bit của file thường nên file được editor/tool tạo ở `0600` vẫn commit dưới `100644`; `git reset --hard` không đảm bảo sửa lại group/other read bits.
+- Deploy pin `umask 022`, tự đối chiếu tracked files với Git index, chuẩn hóa `100644 → 0644` / `100755 → 0755`, verify trước Docker build và làm tương tự khi rollback.
+- Thêm `npm run release:hygiene`: bắt permission drift, package/package-lock version/dependency drift, Docker/CI không dùng `npm ci`, host `node_modules` lọt build context và `.well-known` bị track.
+- `release:check` và Fast CI đều chạy hygiene check; production image tiếp tục cài dependency bằng clean `npm ci --omit=dev`.
+- Đã chuẩn hóa các tracked file mode 600 tồn tại trên production source; test/release chạy trong clean workspace thay vì host `node_modules`.
+- Tài liệu môi trường source checkout / Docker build context / test workspace / runtime image tại [RELEASE_HYGIENE.md](RELEASE_HYGIENE.md).
 
-- Chuẩn hóa quyền đọc file source/test được Git theo dõi; phát hiện và chặn file mode bất thường trước release.
-- Xác định nguyên nhân umask/checkout khiến file mới có thể thành mode 600; không dùng chmod thủ công như giải pháp lâu dài.
-- Không dùng node_modules trên host làm nguồn kiểm thử; preflight/release check phải chạy trên npm ci hoặc image sạch.
-- Thêm check xác nhận package-lock/package.json/image dependency đồng bộ.
-- Giữ .well-known/ ngoài thay đổi ứng dụng.
-- Ghi rõ môi trường nào là source checkout, build context, runtime image và test workspace.
-
-**DONE khi:** một checkout sạch chạy check bằng user không-root; không còn tracked JS/test mode 600; CI và deploy dùng cùng dependency graph; preflight báo rõ drift trước khi build.
+**Kết quả:** checkout sạch kiểm thử bằng non-root, tracked source/test không còn mode 600; dependency graph lấy từ lockfile thống nhất giữa CI và image; deploy báo/repair drift trước build; `.well-known/` vẫn ngoài release scope.
 
 ### P1 — Distributed Realtime, Presence & Rate Limit
 

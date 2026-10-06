@@ -1,3 +1,11 @@
+## 2026-10-06 — Release Hygiene & Reproducible Workspace (core 1.31.3)
+
+- Hoàn tất P0 production-grade: xác định permission drift đến từ file vật lý được editor/tool tạo ở mode `0600` trong khi Git chỉ lưu `100644/100755`, nên reset không đảm bảo sửa group/other read bits.
+- Deploy pin `umask 022`, tự normalize + verify toàn bộ tracked file theo Git index trước Docker build và sau rollback; file drift được báo rõ trước release.
+- Thêm `npm run release:hygiene` vào release check và Fast CI để bắt permission drift, package/package-lock drift, dependency graph lệch, CI/Docker không dùng `npm ci`, host `node_modules` lọt build context và `.well-known` bị track.
+- Chuẩn hóa 11 tracked file đang mode 600 trên production checkout về 644; test/release từ nay dùng clean `npm ci` workspace hoặc image thay vì host `node_modules`.
+- Thêm `docs/RELEASE_HYGIENE.md` mô tả rõ source checkout, Docker build context, test workspace và runtime image.
+
 ## 2026-10-06 — Email outbox controls và lịch sử email đầy đủ (core 1.31.2)
 
 - Sửa Message-ID của email gửi từ hàng đợi: dùng domain của địa chỉ người gửi SMTP thay cho `@outbox.local`, giúp email queue có header hợp lệ hơn khi relay ra Gmail/nhà cung cấp bên ngoài.

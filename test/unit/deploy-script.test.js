@@ -31,6 +31,17 @@ test("deploy accepts only a full target SHA from origin/main history", () => {
   assert.match(source, /git reset --hard "\$NEW_COMMIT"/);
 });
 
+test("deploy pins checkout permissions and verifies tracked files before building", () => {
+  assert.match(source, /umask 022/);
+  assert.match(source, /normalize_source_permissions\(\)/);
+  assert.match(source, /verify_source_permissions\(\)/);
+  assert.match(source, /git ls-files -s -z/);
+  const resetAt = source.indexOf('git reset --hard "$NEW_COMMIT"');
+  const normalizeAt = source.indexOf("normalize_source_permissions", resetAt);
+  const buildAt = source.indexOf('docker compose build "$SERVICE"');
+  assert.ok(resetAt >= 0 && normalizeAt > resetAt && buildAt > normalizeAt);
+});
+
 test("rollback restores MongoDB health before starting the previous app", () => {
   const rollbackStart = source.indexOf("rollback() {");
   const rollbackEnd = source.indexOf("\n}\n\necho", rollbackStart);
