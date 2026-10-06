@@ -12,7 +12,41 @@ window.renderSecurityDefense = async (panel, vi) => {
   const root = document.querySelector("[data-admin-root]");
   const grants = JSON.parse(root?.dataset.adminGrants || "[]");
   const canWrite = grants.includes("*") || grants.includes("security.write");
-  const fmt = value => (value ? new Date(value).toLocaleString(vi ? "vi-VN" : "en-US") : "—");
+  const fmt = value => (value ? App.formatDateTime(value, vi ? "vi-VN" : "en-US") : "—");
+  const eventName = value =>
+    vi
+      ? {
+          "ip.quarantined": "IP bị cách ly",
+          "ip.released": "IP được gỡ cách ly",
+          "attack.critical": "Phát hiện tấn công nghiêm trọng",
+          "attack.detected": "Phát hiện tấn công",
+          "traffic.suspicious": "Phát hiện lưu lượng đáng ngờ",
+          "cloudflare.under_attack_enabled": "Đã bật Cloudflare Under Attack",
+          "cloudflare.under_attack_disabled": "Đã tắt Cloudflare Under Attack"
+        }[value] || value
+      : value;
+  const messageText = value =>
+    vi
+      ? {
+          "Automatic quarantine expired": "Thời gian cách ly tự động đã hết.",
+          "Quarantine released by administrator": "Quản trị viên đã gỡ cách ly.",
+          "Critical traffic anomaly detected": "Phát hiện bất thường lưu lượng ở mức nghiêm trọng.",
+          "Attack pattern detected": "Phát hiện mẫu tấn công.",
+          "Suspicious traffic anomaly detected": "Phát hiện lưu lượng truy cập đáng ngờ.",
+          "Cloudflare Under Attack mode enabled automatically": "Đã tự động bật chế độ Cloudflare Under Attack.",
+          "Cloudflare Under Attack mode disabled after stable recovery":
+            "Đã tắt Cloudflare Under Attack sau khi hệ thống ổn định."
+        }[value] || value
+      : value;
+  const reasonText = value =>
+    vi
+      ? {
+          "Repeated authentication failures and abusive traffic":
+            "Đăng nhập sai nhiều lần kèm lưu lượng có dấu hiệu lạm dụng.",
+          "High request rate across many routes": "Tần suất request cao trên nhiều đường dẫn.",
+          "Excessive abusive traffic": "Lưu lượng lạm dụng vượt ngưỡng."
+        }[value] || value
+      : value;
   const badge = (text, kind = "secondary") => node("span", text, "badge badge-light-" + kind);
   const input = (value = "", type = "text") => {
     const el = document.createElement("input");
@@ -84,7 +118,7 @@ window.renderSecurityDefense = async (panel, vi) => {
 
   const cfCard = node("div", "", "card border border-gray-200 h-100");
   const cfHead = node("div", "", "card-header border-0 pt-5");
-  cfHead.append(node("h3", "Cloudflare Edge Defense", "card-title fw-bold"));
+  cfHead.append(node("h3", t("Phòng thủ biên Cloudflare", "Cloudflare Edge Defense"), "card-title fw-bold"));
   const cfBody = node("div", "", "card-body pt-2");
   const cfForm = document.createElement("form");
   cfBody.append(cfForm);
@@ -136,7 +170,7 @@ window.renderSecurityDefense = async (panel, vi) => {
     return { wrap, check };
   }
 
-  const localEnabled = switchControl(t("Bật Security Defense", "Enable Security Defense"));
+  const localEnabled = switchControl(t("Bật Trung tâm phòng thủ", "Enable Security Defense"));
   const autoLocal = switchControl(t("Tự động throttle/cách ly cục bộ", "Automatic local throttle/quarantine"));
   const perIpRps = input("", "number");
   const globalRps = input("", "number");
@@ -257,12 +291,12 @@ window.renderSecurityDefense = async (panel, vi) => {
     const values = [
       [t("Trạng thái", "Status"), data.state.level.toUpperCase(), stateColor(data.state.level)],
       [
-        t("Threat score", "Threat score"),
+        t("Điểm đe dọa", "Threat score"),
         data.state.score,
         data.state.score >= 90 ? "danger" : data.state.score >= 50 ? "warning" : "success"
       ],
       ["RPS", data.metrics.rps, "primary"],
-      [t("Baseline RPS", "Baseline RPS"), data.metrics.baselineRps, "info"],
+      [t("RPS cơ sở", "Baseline RPS"), data.metrics.baselineRps, "info"],
       [
         t("Loại tấn công", "Attack type"),
         data.metrics.attackType || "none",
@@ -364,7 +398,7 @@ window.renderSecurityDefense = async (panel, vi) => {
     for (const item of items) {
       const tr = node("tr");
       tr.append(node("td", item.ip, "fw-bold font-monospace"));
-      tr.append(node("td", item.reason || "—", "text-muted"));
+      tr.append(node("td", reasonText(item.reason) || "—", "text-muted"));
       const score = node("td");
       score.append(badge(String(item.score || 0), item.score >= 90 ? "danger" : "warning"));
       tr.append(score);
@@ -417,11 +451,14 @@ window.renderSecurityDefense = async (panel, vi) => {
     eventTable.body.replaceChildren();
     for (const item of items) {
       const tr = node("tr");
-      tr.append(node("td", item.type, "fw-bold"));
+      tr.append(node("td", eventName(item.type), "fw-bold"));
       const levelCell = node("td");
       levelCell.append(badge(item.level, eventColor(item.level)));
       tr.append(levelCell, node("td", item.ip || "—", "font-monospace fs-7"), node("td", String(item.score || 0)));
-      tr.append(node("td", item.message || "—", "text-muted"), node("td", fmt(item.createdAt), "text-nowrap"));
+      tr.append(
+        node("td", messageText(item.message) || "—", "text-muted"),
+        node("td", fmt(item.createdAt), "text-nowrap")
+      );
       eventTable.body.append(tr);
     }
     if (!items.length) {

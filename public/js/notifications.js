@@ -175,7 +175,7 @@
     const date = new Date(item.createdAt);
     if (Number.isFinite(date.getTime())) {
       time.dateTime = date.toISOString();
-      time.title = date.toLocaleString(vi ? "vi-VN" : "en-US");
+      time.title = App.formatDateTime(date, vi ? "vi-VN" : "en-US");
     }
     meta.append(node("span", "·"), time);
     content.append(top, body, meta);

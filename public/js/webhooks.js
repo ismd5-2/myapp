@@ -296,7 +296,7 @@ window.renderWebhooks = async (host, vi, has, isActive = () => true) => {
       statusCell,
       node("td", String(item.statusCode || "—")),
       node("td", item.attempts + "/" + item.maxAttempts + " · " + item.durationMs + " ms"),
-      node("td", new Date(item.createdAt).toLocaleString(vi ? "vi-VN" : "en-US"))
+      node("td", App.formatDateTime(item.createdAt, vi ? "vi-VN" : "en-US"))
     );
     const actionCell = node("td");
     const detail = node("details"),

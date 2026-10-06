@@ -22,6 +22,7 @@
     return body;
   };
   const addonI18nCache = new WeakMap();
+  const skeletonTimers = new WeakMap();
 
   function addonRoot(subject) {
     if (subject instanceof Element)
@@ -93,13 +94,41 @@
       skeletonMarkup(options.compact === true);
     if (getComputedStyle(host).position === "static") host.classList.add("app-skeleton-host");
     host.append(overlay);
+    const timer = window.setTimeout(() => {
+      if (!overlay.isConnected) return;
+      overlay.replaceChildren();
+      const state = document.createElement("div");
+      state.className = "alert alert-light-danger d-flex flex-column align-items-start gap-3 m-3";
+      const title = document.createElement("strong");
+      title.textContent =
+        document.documentElement.lang === "vi" ? "Không thể tải nội dung." : "Unable to load content.";
+      const detail = document.createElement("span");
+      detail.textContent =
+        document.documentElement.lang === "vi"
+          ? "Yêu cầu đang mất quá nhiều thời gian. Bạn có thể thử lại."
+          : "The request is taking too long. You can try again.";
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.className = "btn btn-sm btn-danger";
+      retry.textContent = document.documentElement.lang === "vi" ? "Thử lại" : "Try again";
+      retry.addEventListener("click", () => location.reload());
+      state.append(title, detail, retry);
+      overlay.append(state);
+    }, 12_000);
+    skeletonTimers.set(overlay, timer);
     return overlay;
   }
 
   function hideSkeleton(target) {
     const host = skeletonElement(target);
     if (!(host instanceof Element)) return;
-    for (const child of Array.from(host.children)) if (child.dataset?.appSkeletonOverlay === "1") child.remove();
+    for (const child of Array.from(host.children)) {
+      if (child.dataset?.appSkeletonOverlay !== "1") continue;
+      const timer = skeletonTimers.get(child);
+      if (timer) clearTimeout(timer);
+      skeletonTimers.delete(child);
+      child.remove();
+    }
     if (!host.querySelector(":scope > [data-app-skeleton-overlay]")) host.classList.remove("app-skeleton-host");
   }
 
@@ -366,8 +395,48 @@
   const pageLoader = () => document.querySelector(".page-loader");
   let pageLoaderTimer = null;
   let pageLoaderHideTimer = null;
+  let pageLoaderFailTimer = null;
   let pageLoaderShownAt = 0;
   let ajaxLoadToken = 0;
+
+  function clearPageLoaderFailure() {
+    if (pageLoaderFailTimer) {
+      clearTimeout(pageLoaderFailTimer);
+      pageLoaderFailTimer = null;
+    }
+    pageLoader()?.querySelector("[data-page-loader-error]")?.remove();
+  }
+
+  function armPageLoaderFailure() {
+    clearPageLoaderFailure();
+    pageLoaderFailTimer = window.setTimeout(() => {
+      const loader = pageLoader();
+      if (!loader?.classList.contains("show")) return;
+      const state = document.createElement("div");
+      state.dataset.pageLoaderError = "1";
+      state.className =
+        "position-fixed top-50 start-50 translate-middle card shadow-sm border border-danger w-100 mw-500px";
+      const body = document.createElement("div");
+      body.className = "card-body text-center p-8";
+      const title = document.createElement("h3");
+      title.className = "text-danger mb-3";
+      title.textContent = document.documentElement.lang === "vi" ? "Trang tải quá lâu" : "Page load is taking too long";
+      const detail = document.createElement("p");
+      detail.className = "text-muted mb-5";
+      detail.textContent =
+        document.documentElement.lang === "vi"
+          ? "Có thể một tài nguyên hoặc API đang lỗi. Hãy thử tải lại trang."
+          : "A resource or API may have failed. Try loading the page again.";
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.className = "btn btn-primary";
+      retry.textContent = document.documentElement.lang === "vi" ? "Thử lại" : "Try again";
+      retry.addEventListener("click", () => location.reload());
+      body.append(title, detail, retry);
+      state.append(body);
+      loader.append(state);
+    }, 12_000);
+  }
 
   function showPageLoader() {
     if (pageLoaderTimer) {
@@ -385,6 +454,7 @@
     loader.classList.add("show");
     loader.setAttribute("aria-hidden", "false");
     document.body.classList.add("page-loading");
+    armPageLoaderFailure();
   }
 
   function schedulePageLoader(delay = 120) {
@@ -408,6 +478,7 @@
       clearTimeout(pageLoaderHideTimer);
       pageLoaderHideTimer = null;
     }
+    clearPageLoaderFailure();
     const loader = pageLoader();
     if (!loader) return;
 
@@ -464,6 +535,8 @@
     }
   }
 
+  // The initial loader exists before this script runs, so arm the same fail-safe immediately.
+  if (pageLoader()?.classList.contains("show")) armPageLoaderFailure();
   window.addEventListener("load", hidePageLoader, { once: true });
   document.addEventListener(
     "DOMContentLoaded",
@@ -712,6 +785,21 @@
 
   scanLocalTables();
 
+  function formatDateTime(value, locale = document.documentElement.lang === "vi" ? "vi-VN" : "en-US") {
+    if (value == null || value === "") return "";
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return "";
+    return new Intl.DateTimeFormat(locale, {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false
+    }).format(date);
+  }
+
   window.App = Object.assign(window.App || {}, {
     request,
     fetch: request,
@@ -723,6 +811,7 @@
     addonT,
     actionMenu,
     infiniteTable,
+    formatDateTime,
     getData: url => request(url),
     postData: (url, body) => request(url, { method: "POST", body }),
     loadHtml: loadPage,
@@ -921,6 +1010,7 @@ function continueLogin(result) {
     sessionStorage.setItem("auth_2fa_redirect", redirect);
     location.href = "/auth/login?2fa=1";
   } else {
+    sessionStorage.removeItem("auth_login_remember");
     location.href = postLoginRedirect(result, redirect);
   }
 }
@@ -928,6 +1018,8 @@ function continueLogin(result) {
 // Manual email-code entry and automatic approval checks share one in-flight request.
 let loginApprovalInFlight = null;
 let loginApprovalComplete = false;
+const rememberedLogin = () => sessionStorage.getItem("auth_login_remember") === "1";
+
 async function completeLoginApproval(code) {
   if (loginApprovalComplete) return null;
   if (loginApprovalInFlight) {
@@ -943,13 +1035,14 @@ async function completeLoginApproval(code) {
     try {
       const result = await App.request("/api/auth/login/approval", {
         method: "POST",
-        body: { challenge, code: code || undefined }
+        body: { challenge, code: code || undefined, remember: rememberedLogin() }
       });
       if (!result?.data?.requiresLoginApproval) {
         loginApprovalComplete = true;
         const redirect = sessionStorage.getItem("auth_approval_redirect");
         sessionStorage.removeItem("auth_approval_challenge");
         sessionStorage.removeItem("auth_approval_redirect");
+        sessionStorage.removeItem("auth_login_remember");
         location.replace(postLoginRedirect(result, redirect));
       }
       return result;
@@ -1000,7 +1093,7 @@ document.addEventListener("submit", async event => {
         }
         const result = await App.request("/api/auth/login/2fa", {
           method: "POST",
-          body: { challenge, code: data.twoFactorCode }
+          body: { challenge, code: data.twoFactorCode, remember: rememberedLogin() }
         });
         if (result?.data?.requiresLoginApproval) {
           sessionStorage.setItem("auth_approval_challenge", result.data.challenge);
@@ -1014,15 +1107,19 @@ document.addEventListener("submit", async event => {
           return;
         }
         sessionStorage.removeItem("auth_2fa_challenge");
-        location.href = postLoginRedirect(result, sessionStorage.getItem("auth_2fa_redirect"));
+        const redirect = sessionStorage.getItem("auth_2fa_redirect");
         sessionStorage.removeItem("auth_2fa_redirect");
+        sessionStorage.removeItem("auth_login_remember");
+        location.href = postLoginRedirect(result, redirect);
         return;
       }
       if (await window.AuthMethods?.submitTelegram(data)) return;
       const captchaToken = (await window.AuthMethods?.captchaToken()) || "";
+      const remember = data.remember === "on";
+      sessionStorage.setItem("auth_login_remember", remember ? "1" : "0");
       const result = await App.request("/api/auth/login", {
         method: "POST",
-        body: { identifier: data.username, password: data.password, captchaToken }
+        body: { identifier: data.username, password: data.password, captchaToken, remember }
       });
       continueLogin(result);
     } else if (isRegister) {

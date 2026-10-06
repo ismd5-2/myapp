@@ -15,7 +15,7 @@ window.renderCorePlatform = async (panel, vi) => {
     allowed.includes("*") ||
     allowed.includes(grant) ||
     (grant.endsWith(".read") && allowed.includes(grant.replace(/\.read$/, ".write")));
-  const fmt = value => (value ? new Date(value).toLocaleString(vi ? "vi-VN" : "en-US") : "—");
+  const fmt = value => (value ? App.formatDateTime(value, vi ? "vi-VN" : "en-US") : "—");
   const bytes = value => {
     const size = Number(value) || 0;
     if (size < 1024) return size + " B";
@@ -75,11 +75,11 @@ window.renderCorePlatform = async (panel, vi) => {
   const head = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-5");
   const title = node("div");
   title.append(
-    node("h2", t("Hệ Thống Nâng Cao", "Advanced System"), "fs-2 fw-bold mb-1"),
+    node("h2", t("Hệ thống nâng cao", "Advanced System"), "fs-2 fw-bold mb-1"),
     node(
       "div",
       t(
-        "Secrets/credentials, nhập/xuất, thùng rác, API, phân quyền, hàng đợi nền, module health, cache, repair tools, storage, lưu giữ dữ liệu, migration, feature flags và trung tâm sự cố.",
+        "Quản lý bí mật, nhập/xuất dữ liệu, thùng rác, API, phân quyền, hàng đợi, sức khỏe module, bộ nhớ đệm, sửa chữa, lưu trữ, migration, feature flags và sự cố.",
         "Secrets/credentials, import/export, trash, API, permissions, background queue, module health, cache, repair tools, storage, data retention, migrations, feature flags and incident center."
       ),
       "text-muted fs-7"
@@ -90,20 +90,20 @@ window.renderCorePlatform = async (panel, vi) => {
 
   const tabs = [
     ["permissions", t("Phân quyền", "Permissions"), "permissions.read"],
-    ["credentials", t("Secrets / Credentials", "Secrets / Credentials"), "secrets.read"],
+    ["credentials", t("Bí mật / Thông tin xác thực", "Secrets / Credentials"), "secrets.read"],
     ["transfer", t("Nhập / Xuất dữ liệu", "Import / Export"), "transfer.read"],
     ["trash", t("Thùng rác", "Trash"), "trash.read"],
     ["api", t("Quản lý API", "API Management"), "api.read"],
-    ["webhooks", "Webhooks", "webhooks.read"],
-    ["jobs", t("Job & Event", "Jobs & Events"), "jobs.read"],
-    ["modules", t("Modules", "Modules"), "modules.read"],
+    ["webhooks", t("Webhook", "Webhooks"), "webhooks.read"],
+    ["jobs", t("Tác vụ & Sự kiện", "Jobs & Events"), "jobs.read"],
+    ["modules", t("Module", "Modules"), "modules.read"],
     ["cache", t("Bộ nhớ đệm", "Cache"), "cache.read"],
-    ["database", t("Database & Index Health", "Database & Index Health"), "database.read"],
+    ["database", t("Cơ sở dữ liệu & Index", "Database & Index Health"), "database.read"],
     ["repair", t("Sửa chữa", "Repair"), "repair.read"],
-    ["storage", "Storage", "storage.read"],
+    ["storage", t("Lưu trữ", "Storage"), "storage.read"],
     ["retention", t("Lưu giữ dữ liệu", "Data Retention"), "retention.read"],
-    ["migrations", "Migrations", "migrations.read"],
-    ["features", "Feature Flags", "features.read"],
+    ["migrations", t("Di chuyển dữ liệu", "Migrations"), "migrations.read"],
+    ["features", t("Cờ tính năng", "Feature Flags"), "features.read"],
     ["incidents", t("Sự cố", "Incidents"), "incidents.read"]
   ].filter(([, , grant]) => has(grant));
 

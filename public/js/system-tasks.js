@@ -12,7 +12,7 @@ window.renderSystemTasks = (panel, vi) => {
   let focusShown = false;
   const focusTask = new URLSearchParams(location.search).get("task") || "";
   const active = () => !ended && panel.isConnected;
-  const date = value => (value ? new Date(value).toLocaleString(vi ? "vi-VN" : "en-US") : "—");
+  const date = value => (value ? App.formatDateTime(value, vi ? "vi-VN" : "en-US") : "—");
   const duration = item => {
     const start = new Date(item.startedAt || item.createdAt || 0).getTime();
     const end = new Date(item.finishedAt || Date.now()).getTime();

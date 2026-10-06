@@ -13,7 +13,11 @@ const context = vm.createContext({
   URL,
   URLSearchParams,
   location: { origin: "https://quangit.pro", search: "" },
-  sessionStorage: { setItem: (key, value) => storage.set(key, value), getItem: key => storage.get(key) }
+  sessionStorage: {
+    setItem: (key, value) => storage.set(key, value),
+    getItem: key => storage.get(key),
+    removeItem: key => storage.delete(key)
+  }
 });
 vm.runInContext(source.slice(start, end), context);
 const redirect = value => context.safeAuthRedirect(value);
@@ -31,7 +35,7 @@ test("login and 2FA redirects accept only local absolute paths", () => {
   ]) {
     assert.equal(redirect(value), "/", String(value));
   }
-  assert.match(source, /location\.href = postLoginRedirect\(result, sessionStorage\.getItem\("auth_2fa_redirect"\)\)/);
+  assert.match(source, /const redirect = sessionStorage\.getItem\("auth_2fa_redirect"\)/);
   assert.match(source, /location\.href = postLoginRedirect\(result, redirect\)/);
   assert.match(source, /postLoginRedirect[\s\S]*safeAuthRedirect\(fallback\)/);
   assert.match(source, /forcePasswordChange === true[\s\S]*\/profile\?tab=security&forcePassword=1/);

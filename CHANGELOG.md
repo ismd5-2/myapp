@@ -1,3 +1,15 @@
+## 2026-10-07 — Admin audit fixes, analytics cleanup và auth UX (core 1.32.1)
+
+- Sửa race khi chuyển tab Admin: request/render cũ không còn ghi đè tab mới, loại trường hợp khối **Thống kê truy cập** xuất hiện lặp trong tab Người dùng.
+- Global/page skeleton có fail-safe 12 giây với trạng thái lỗi và nút **Thử lại**, không còn treo vô hạn khi resource/API khởi tạo bị lỗi.
+- Chặn sớm các probe source/secret phổ biến như `/.env*`, `/.git`, `/@fs`, `/@id` bằng 404/no-store trước static/analytics/routes; analytics người thật loại bot, crawler, automation và lịch sử URL probe.
+- Googlebot được nhận diện trước Chrome; dashboard không còn tính bot/probe vào browser/device/page/session của người dùng thật.
+- Secret Google/Facebook/Telegram/CAPTCHA hiển thị bằng password input với nút Hiện/Ẩn; backend tiếp tục chỉ trả trạng thái configured, không trả secret thật.
+- Đăng nhập Admin mặc định trở về `/admin`; thêm **Ghi nhớ tôi** và giữ lựa chọn xuyên 2FA/login approval. Không chọn dùng session cookie, chọn dùng persistent cookie.
+- Sao lưu hiển thị tên dễ đọc, dung lượng và nút tải xuống; System Health gom lỗi 24h trùng nhau và hiển thị count, HTTP/method/path/requestId/error detail.
+- Chuẩn hóa ngày giờ có số 0, Việt hóa thêm Defense/Core Platform, đổi `Other` thành `Khác`, giảm text bị cắt, thay icon thu gọn sidebar bằng SVG và sửa typo `All right(s) reversed` khi render copyright.
+- Xác nhận biểu đồ traffic không có cap 800; UI làm rõ card là tổng khoảng thời gian còn biểu đồ là dữ liệu từng ngày.
+
 ## 2026-10-06 — Distributed Realtime, Presence & Rate Limit (core 1.32.0)
 
 - Hoàn tất P1 production-grade bằng Redis cluster bridge ở realtime facade hiện có: room/user/role/permission/admin/system events phát local rồi relay cross-instance, publisher không tự replay nên không duplicate.

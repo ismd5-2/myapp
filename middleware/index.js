@@ -11,6 +11,7 @@ const csrf = require("./csrf");
 const requestContext = require("./requestContext");
 const securityHeaders = require("./securityHeaders");
 const maintenance = require("./maintenance");
+const sensitivePaths = require("./sensitivePaths");
 
 /**
  * Đăng ký các middleware dùng chung cho phần động của ứng dụng.
@@ -45,3 +46,4 @@ module.exports.requestContext = requestContext;
 
 module.exports.securityHeaders = securityHeaders;
 module.exports.maintenance = maintenance;
+module.exports.sensitivePaths = sensitivePaths;

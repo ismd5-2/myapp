@@ -16,6 +16,18 @@ test("analytics tracks frontend pages but excludes APIs and admin traffic", () =
   assert.equal(analyticsMiddleware.shouldTrack(request("/api/system/health")), false);
   assert.equal(analyticsMiddleware.shouldTrack(request("/admin")), false);
   assert.equal(analyticsMiddleware.shouldTrack(request("/", { role: "admin" })), false);
+  assert.equal(analyticsMiddleware.shouldTrack(request("/.env")), false);
+  assert.equal(analyticsMiddleware.shouldTrack(request("/.env.local")), false);
+  assert.equal(analyticsMiddleware.shouldTrack(request("/@fs/.env")), false);
+});
+
+test("analytics identifies Googlebot before Chrome and excludes crawler/automation traffic", () => {
+  const googlebot =
+    "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; Googlebot/2.1; +http://www.google.com/bot.html) Chrome/120.0.0.0 Safari/537.36";
+  assert.equal(analyticsMiddleware.browserInfo(googlebot).name, "Googlebot");
+  assert.equal(analyticsMiddleware.isBot(googlebot), true);
+  assert.equal(analyticsMiddleware.isBot("curl/8.5.0"), true);
+  assert.equal(analyticsMiddleware.shouldTrack({ method: "GET", path: "/", user: null, get: () => googlebot }), false);
 });
 
 test("analytics client metadata is bounded and normalized", () => {

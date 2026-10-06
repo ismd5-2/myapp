@@ -5,6 +5,7 @@ const Visit = require("../models/Visit");
 const Visitor = require("../models/Visitor");
 const Session = require("../models/Session");
 const tracking = require("./analyticsToggle");
+const traffic = require("./trafficClassification");
 
 const ONLINE_TTL_MS = 45 * 1000;
 const presence = new Map();
@@ -296,7 +297,12 @@ function startDate(days) {
 
 async function dashboard(days = 7) {
   const range = startDate(days);
-  const match = { createdAt: { $gte: range.start } };
+  // Historical bot/probe rows stay available for security forensics but never pollute human traffic analytics.
+  const match = {
+    createdAt: { $gte: range.start },
+    isBot: { $ne: true },
+    path: { $not: traffic.PROBE_PATH }
+  };
   const [
     visitorIds,
     sessions,
@@ -311,7 +317,7 @@ async function dashboard(days = 7) {
     daily
   ] = await Promise.all([
     Visit.distinct("visitorId", { ...match, visitorId: { $nin: [null, ""] } }),
-    Session.countDocuments({ lastActivity: { $gte: range.start } }),
+    Visit.distinct("sessionId", { ...match, sessionId: { $nin: [null, ""] } }).then(items => items.length),
     Visit.countDocuments(match),
     Visit.aggregate([
       { $match: { ...match, durationMs: { $gt: 0 } } },
@@ -363,7 +369,11 @@ async function dashboard(days = 7) {
       { $limit: 10 }
     ]),
     Visit.find(match).sort({ createdAt: -1 }).limit(50).populate("userId", "name username email role").lean(),
-    Visitor.find({ lastSeen: { $gte: range.start } })
+    Visitor.find({
+      lastSeen: { $gte: range.start },
+      isBot: { $ne: true },
+      lastPath: { $not: traffic.PROBE_PATH }
+    })
       .sort({ lastSeen: -1 })
       .limit(50)
       .populate("userId", "name username email role")
@@ -435,7 +445,11 @@ function escapeRegex(value) {
 async function visitors({ days = 30, page = 1, limit = 25, query = "" } = {}) {
   const range = startDate(days);
   const safeQuery = cleanText(query, 120);
-  const filter = { lastSeen: { $gte: range.start } };
+  const filter = {
+    lastSeen: { $gte: range.start },
+    isBot: { $ne: true },
+    lastPath: { $not: traffic.PROBE_PATH }
+  };
 
   if (safeQuery) {
     const escaped = escapeRegex(safeQuery);

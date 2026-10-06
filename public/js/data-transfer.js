@@ -243,7 +243,7 @@ window.renderDataTransfer = async (host, vi, has, active) => {
             stats.unchanged +
             " · " +
             t("Hết hạn: ", "Expires: ") +
-            new Date(result.expiresAt).toLocaleString(vi ? "vi-VN" : "en-US"),
+            App.formatDateTime(result.expiresAt, vi ? "vi-VN" : "en-US"),
           "fw-semibold"
         )
       );
@@ -341,7 +341,7 @@ window.renderDataTransfer = async (host, vi, has, active) => {
     for (const item of items) {
       const tr = node("tr");
       tr.append(
-        node("td", new Date(item.createdAt).toLocaleString(vi ? "vi-VN" : "en-US")),
+        node("td", App.formatDateTime(item.createdAt, vi ? "vi-VN" : "en-US")),
         node("td", statusText(item.state)),
         node("td", String(item.summary.total || 0)),
         node("td", String(item.summary.applied || 0))

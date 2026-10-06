@@ -121,6 +121,65 @@ test(
         lastActivityAt: new Date()
       });
 
+      for (const probePath of ["/.env", "/.env.local", "/@fs/.env"]) {
+        const probe = await fetch(base + probePath, {
+          headers: { "user-agent": "Mozilla/5.0 Chrome/140.0 Safari/537.36" }
+        });
+        assert.equal(probe.status, 404, probePath);
+        assert.equal(probe.headers.get("x-analytics-visit-id"), null, probePath);
+      }
+
+      await Visitor.create([
+        {
+          visitorId: "ci-googlebot",
+          ip: "203.0.113.20",
+          userAgent: "Googlebot/2.1",
+          browser: "Googlebot",
+          device: "Other",
+          isBot: true,
+          lastPath: "/",
+          firstSeen: new Date(),
+          lastSeen: new Date()
+        },
+        {
+          visitorId: "ci-probe-history",
+          ip: "203.0.113.21",
+          userAgent: "Mozilla/5.0",
+          browser: "Chrome",
+          device: "Desktop",
+          isBot: false,
+          lastPath: "/.env",
+          firstSeen: new Date(),
+          lastSeen: new Date()
+        }
+      ]);
+      await Visit.create([
+        {
+          visitorId: "ci-googlebot",
+          sessionId: "ci-googlebot-session",
+          ip: "203.0.113.20",
+          path: "/",
+          method: "GET",
+          userAgent: "Googlebot/2.1",
+          browser: "Googlebot",
+          device: "Other",
+          isBot: true,
+          lastActivityAt: new Date()
+        },
+        {
+          visitorId: "ci-probe-history",
+          sessionId: "ci-probe-session",
+          ip: "203.0.113.21",
+          path: "/.env",
+          method: "GET",
+          userAgent: "Mozilla/5.0",
+          browser: "Chrome",
+          device: "Desktop",
+          isBot: false,
+          lastActivityAt: new Date()
+        }
+      ]);
+
       const csrfResult = await fetch(base + "/api/system/csrf-token");
       assert.equal(csrfResult.status, 200);
       const csrf = (await csrfResult.json()).data.csrfToken;
@@ -132,9 +191,34 @@ test(
         body: JSON.stringify({ identifier: "ci_admin", password: "test-admin-password" })
       });
       assert.equal(login.status, 200);
-      const authCookie = login.headers.get("set-cookie")?.match(/auth_token=[^;]+/)?.[0];
+      const loginData = (await login.clone().json()).data;
+      assert.equal(loginData.redirect, "/admin");
+      const loginAuthSetCookie = login.headers.getSetCookie().find(value => value.startsWith("auth_token=")) || "";
+      assert.doesNotMatch(loginAuthSetCookie, /Expires=|Max-Age=/i, "unchecked Remember me must use a session cookie");
+      const authCookie = loginAuthSetCookie.match(/auth_token=[^;]+/)?.[0];
       assert.ok(authCookie, "login must issue an auth cookie");
       let authorized = { ...headers, cookie: csrfCookie + "; " + authCookie };
+
+      const rememberCsrfResponse = await fetch(base + "/api/system/csrf-token");
+      const rememberCsrf = (await rememberCsrfResponse.json()).data.csrfToken;
+      const rememberedLogin = await fetch(base + "/api/auth/login", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-csrf-token": rememberCsrf,
+          cookie: "csrf_token=" + encodeURIComponent(rememberCsrf)
+        },
+        body: JSON.stringify({ identifier: "ci_admin", password: "test-admin-password", remember: true })
+      });
+      assert.equal(rememberedLogin.status, 200);
+      assert.equal((await rememberedLogin.clone().json()).data.redirect, "/admin");
+      const rememberedAuthCookie =
+        rememberedLogin.headers.getSetCookie().find(value => value.startsWith("auth_token=")) || "";
+      assert.match(rememberedAuthCookie, /Expires=/i, "Remember me must persist the auth cookie");
+      const rememberedAuthPair = rememberedAuthCookie.match(/auth_token=[^;]+/)?.[0];
+      assert.ok(rememberedAuthPair);
+      // The second login becomes the active session when single-session policy is enabled by the test baseline.
+      authorized = { ...headers, cookie: csrfCookie + "; " + rememberedAuthPair };
 
       // All delivery is mocked: CI must never contact push providers or real devices.
       const webpush = require("web-push");
@@ -318,6 +402,15 @@ test(
         analyticsData.topPages.some(item => item.path === "/"),
         true
       );
+      assert.equal(
+        analyticsData.topPages.some(item => item.path === "/.env" || item.path.startsWith("/@fs/")),
+        false
+      );
+      assert.equal(
+        analyticsData.browsers.some(item => item._id === "Googlebot"),
+        false
+      );
+      assert.equal(analyticsData.stats.pageViews, 2);
 
       const analyticsVisitors = await fetch(base + "/api/admin/analytics/visitors?days=1&limit=25", {
         headers: authorized
@@ -784,6 +877,11 @@ test(
       const backupCreated = await fetch(base + "/api/admin/backups", { method: "POST", headers: authorized });
       assert.equal(backupCreated.status, 201);
       const backupId = (await backupCreated.json()).data.id;
+      const backupList = await fetch(base + "/api/admin/backups", { headers: authorized });
+      assert.equal(backupList.status, 200);
+      const listedBackup = (await backupList.json()).data.find(item => item.id === backupId);
+      assert.ok(listedBackup);
+      assert.ok(listedBackup.sizeBytes > 0, "backup list exposes its calculated size");
 
       const probeChanged = await fetch(base + "/api/admin/configs/ci_restore_probe", {
         method: "PUT",

@@ -81,7 +81,7 @@ test("avatar, site branding and studio assets use the core storage service", asy
   assert.match(assets, /storage\.list\(NAMESPACE/);
   assert.match(core, /router\.get\("\/storage"/);
   assert.match(core, /router\.get\("\/storage\/files"/);
-  assert.match(ui, /\["storage", "Storage", "storage\.read"\]/);
+  assert.match(ui, /\["storage", t\("Lưu trữ", "Storage"\), "storage\.read"\]/);
   assert.match(ui, /async function renderStorage/);
 });
 

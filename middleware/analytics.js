@@ -5,17 +5,18 @@ const tracking = require("../services/analyticsToggle");
 const Visitor = require("../models/Visitor");
 const Session = require("../models/Session");
 const { getVisitorId, getSessionId } = require("./analyticsIds");
+const traffic = require("../services/trafficClassification");
 
 function browserInfo(userAgent) {
   const patterns = [
+    ["Googlebot", /Googlebot\/([\d.]+)/i],
     ["Edge", /Edg\/([\d.]+)/i],
     ["Opera", /OPR\/([\d.]+)/i],
     ["Samsung Internet", /SamsungBrowser\/([\d.]+)/i],
     ["Chrome", /(?:Chrome|CriOS)\/([\d.]+)/i],
     ["Firefox", /(?:Firefox|FxiOS)\/([\d.]+)/i],
     ["Safari", /Version\/([\d.]+).*Safari/i],
-    ["Dart", /Dart\/([\d.]+)/i],
-    ["Googlebot", /Googlebot\/([\d.]+)/i]
+    ["Dart", /Dart\/([\d.]+)/i]
   ];
   for (const [name, pattern] of patterns) {
     const match = pattern.exec(userAgent);
@@ -45,7 +46,7 @@ function getDevice(userAgent) {
 }
 
 function isBot(userAgent) {
-  return /bot|crawler|spider|slurp|bingpreview|facebookexternalhit|headless/i.test(userAgent);
+  return traffic.isBot(userAgent);
 }
 
 function shouldTrack(req) {
@@ -57,7 +58,9 @@ function shouldTrack(req) {
     path.startsWith("/api/") ||
     path.startsWith("/admin") ||
     path.startsWith("/setup") ||
-    path.startsWith("/socket.io")
+    path.startsWith("/socket.io") ||
+    traffic.isProbePath(path) ||
+    traffic.isBot(req.get?.("user-agent") || "")
   )
     return false;
   return true;

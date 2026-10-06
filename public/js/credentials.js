@@ -85,7 +85,7 @@ window.renderCredentials = async (host, vi, has, alive) => {
   wrap.append(table);
   section.append(toolbar, keyStatus, form, wrap);
   host.replaceChildren(section);
-  const fmt = date => (date ? new Date(date).toLocaleString(vi ? "vi-VN" : "en-US") : "—");
+  const fmt = date => (date ? App.formatDateTime(date, vi ? "vi-VN" : "en-US") : "—");
   const storageText = status =>
     ({
       missing: t("Chưa có", "Not set"),

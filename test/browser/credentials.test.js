@@ -79,7 +79,7 @@ test(
         await page.locator(selector).click();
       };
       await login(owner);
-      assert.equal(await page.$eval('[data-admin-tab="core"]', el => el.textContent), "Hệ Thống Nâng Cao");
+      assert.equal(await page.$eval('[data-admin-tab="core"]', el => el.textContent), "Hệ thống nâng cao");
       assert.equal(await page.$eval('[data-admin-tab="core"]', el => el.classList.contains("btn-primary")), true);
       assert.equal(await page.$eval("[data-admin-subtabs-container]", el => el.classList.contains("d-none")), true);
       await clickStable('[data-admin-tab="system"]');

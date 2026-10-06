@@ -57,30 +57,41 @@ function readPassword(value) {
 
 const router = express.Router();
 
+function loginRedirect(user, requested) {
+  if (typeof requested === "string" && requested.startsWith("/") && !requested.startsWith("//")) return requested;
+  return user?.role === "admin" ? "/admin" : "/";
+}
+
+function authCookieOptions(remember, expiresAt) {
+  return {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    ...(remember === true ? { expires: expiresAt } : {})
+  };
+}
+
 // Password and passkey logins share all account, 2FA, approval and cookie policies.
 async function finishLogin(user, req, res, context = {}) {
   if (maintenancePolicy.enabled() && maintenancePolicy.hasAdminLane(req) && user.role !== "admin")
     return res.apiError(403, "maintenance.admin_only");
+  const redirect = loginRedirect(user, context.redirect);
+  const loginContext = { ...context, redirect };
   if (user.settings?.f2a?.active)
     return res.apiSuccess({
-      ...(context.redirect ? { redirect: context.redirect } : {}),
+      redirect,
       requiresTwoFactor: true,
-      challenge: await authService.createTwoFactorChallenge(user, context)
+      challenge: await authService.createTwoFactorChallenge(user, loginContext)
     });
-  const approval = await services.loginSecurity.begin(user, req, context);
-  if (approval) return res.apiSuccess({ ...approval, ...(context.redirect ? { redirect: context.redirect } : {}) });
-  const { token, expiresAt } = await authService.createSession(user, req, context);
+  const approval = await services.loginSecurity.begin(user, req, loginContext);
+  if (approval) return res.apiSuccess({ ...approval, redirect });
+  const { token, expiresAt } = await authService.createSession(user, req, loginContext);
   csrf.rotateToken(req, res);
-  res.cookie("auth_token", token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    expires: expiresAt
-  });
+  res.cookie("auth_token", token, authCookieOptions(loginContext.remember, expiresAt));
   if (user.role === "admin") maintenancePolicy.clearAdminLane(res);
   return res.apiSuccess({
     user: authService.publicUser(user),
-    ...(context.redirect ? { redirect: context.redirect } : {})
+    redirect
   });
 }
 
@@ -150,7 +161,7 @@ router.post("/login", authLimiter, accountLimiter, async (req, res, next) => {
     }
 
     await services.loginCaptcha.passed(identifier, req);
-    return await finishLogin(user, req, res);
+    return await finishLogin(user, req, res, { remember: req.body?.remember === true });
   } catch (error) {
     return next(error);
   }
@@ -491,21 +502,18 @@ router.post("/login/2fa", sensitiveLimiter, async (req, res, next) => {
     if (maintenancePolicy.enabled() && maintenancePolicy.hasAdminLane(req) && result.user.role !== "admin") {
       return res.apiError(403, "maintenance.admin_only");
     }
+    const redirect = loginRedirect(result.user);
     if (result.requiresLoginApproval)
       return res.apiSuccess({
         requiresLoginApproval: true,
         challenge: result.challenge,
-        expiresAt: result.expiresAt
+        expiresAt: result.expiresAt,
+        redirect
       });
     csrf.rotateToken(req, res);
-    res.cookie("auth_token", result.token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      expires: result.expiresAt
-    });
+    res.cookie("auth_token", result.token, authCookieOptions(req.body?.remember === true, result.expiresAt));
     if (result.user.role === "admin") maintenancePolicy.clearAdminLane(res);
-    return res.apiSuccess({ user: authService.publicUser(result.user) });
+    return res.apiSuccess({ user: authService.publicUser(result.user), redirect });
   } catch (error) {
     if (error.name === "JsonWebTokenError" || error.name === "TokenExpiredError") {
       return res.apiError(401, "auth.two_factor_challenge_invalid");
@@ -675,15 +683,11 @@ router.post("/login/approval", authLimiter, async (req, res, next) => {
     if (maintenancePolicy.enabled() && maintenancePolicy.hasAdminLane(req) && result.user.role !== "admin")
       return res.apiError(403, "maintenance.admin_only");
     const session = await authService.createSession(result.user, req, { passkeyId: result.passkeyId });
+    const redirect = loginRedirect(result.user);
     csrf.rotateToken(req, res);
-    res.cookie("auth_token", session.token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      expires: session.expiresAt
-    });
+    res.cookie("auth_token", session.token, authCookieOptions(req.body?.remember === true, session.expiresAt));
     if (result.user.role === "admin") maintenancePolicy.clearAdminLane(res);
-    return res.apiSuccess({ user: authService.publicUser(result.user) });
+    return res.apiSuccess({ user: authService.publicUser(result.user), redirect });
   } catch (error) {
     return next(error);
   }

@@ -13,7 +13,7 @@ window.renderSystemUpdates = (panel, vi) => {
     return el;
   };
   const short = value => String(value || "").slice(0, 8) || "—";
-  const date = value => (value ? new Date(value).toLocaleString(vi ? "vi-VN" : "en-US") : "—");
+  const date = value => (value ? App.formatDateTime(value, vi ? "vi-VN" : "en-US") : "—");
   const isRunning = data => ["queued", "running"].includes(data?.state?.status);
   const request = (path, options) => App.request("/api/admin/system/updates" + path, options);
 

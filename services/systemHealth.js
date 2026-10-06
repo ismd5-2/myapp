@@ -192,27 +192,41 @@ async function recentErrors() {
       require("../models/SystemLog")
         .find({ time: { $gte: since } })
         .sort({ _id: -1 })
-        .limit(8)
-        .select("time level message statusCode -_id")
+        .limit(50)
+        .select("time level message requestId method path statusCode details -_id")
         .maxTimeMS(2000)
         .lean()
     );
   } catch {
     source = "memory";
-    entries = logger
-      .recent(50)
-      .filter(entry => new Date(entry.time) >= since)
-      .slice(0, 8);
+    entries = logger.recent(50).filter(entry => new Date(entry.time) >= since);
   }
-  return {
-    source,
-    items: entries.map(entry => ({
+  const grouped = new Map();
+  for (const entry of entries) {
+    const details = logger.clean(entry.details || {}) || {};
+    const error = details.error && typeof details.error === "object" ? details.error : {};
+    const detail = String(
+      error.message || details.message || (typeof details.error === "string" ? details.error : "") || ""
+    ).slice(0, 500);
+    const item = {
       time: entry.time,
       level: entry.level,
       message: logger.clean(entry.message),
-      statusCode: entry.statusCode
-    }))
-  };
+      requestId: entry.requestId || "",
+      method: entry.method || "",
+      path: entry.path || "",
+      statusCode: entry.statusCode,
+      code: String(error.code || details.code || "").slice(0, 100),
+      detail,
+      count: 1
+    };
+    const key = [item.level, item.message, item.statusCode, item.method, item.path, item.code, item.detail].join("|");
+    const current = grouped.get(key);
+    if (current) current.count += 1;
+    else grouped.set(key, item);
+    if (grouped.size >= 8) break;
+  }
+  return { source, items: [...grouped.values()] };
 }
 async function snapshot({ force = false } = {}) {
   if (pending) return pending;

@@ -120,11 +120,15 @@
 								</div>
 								<!--end::Input group=-->
 								<!--begin::Wrapper-->
-								<div class="d-flex flex-stack flex-wrap gap-3 fs-base fw-semibold mb-8" data-hide-in-2fa>
-									<button type="button" class="btn btn-link p-0 link-primary" data-resend-verification data-prompt="<%=i18n.t('auth.verification_resend_prompt')%>"><%=i18n.t('auth.verification_resend')%></button>
-									<!--begin::Link-->
+								<div class="d-flex flex-stack flex-wrap gap-3 fs-base fw-semibold mb-4" data-hide-in-2fa>
+									<label class="form-check form-check-custom form-check-solid">
+										<input class="form-check-input" type="checkbox" name="remember" value="on" />
+										<span class="form-check-label text-gray-700"><%=i18n.language === "vi" ? "Ghi nhớ tôi" : "Remember me"%></span>
+									</label>
 									<a href="<%=systemData.dynamicConfig.site_url%>/auth/forgot-password" class="link-primary disable-smooth"><%=i18n.t('forgot_password')%></a>
-									<!--end::Link-->
+								</div>
+								<div class="d-flex justify-content-end mb-8" data-hide-in-2fa>
+									<button type="button" class="btn btn-link p-0 link-primary" data-resend-verification data-prompt="<%=i18n.t('auth.verification_resend_prompt')%>"><%=i18n.t('auth.verification_resend')%></button>
 								</div>
 								<!--end::Wrapper-->
 								<div class="mb-8 d-none" data-login-approval data-wait-title="<%=i18n.t('login_security.wait_title')%>" data-waiting="<%=i18n.t('login_security.waiting')%>" data-invalid="<%=i18n.t('login_security.invalid')%>">

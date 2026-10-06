@@ -85,7 +85,7 @@ window.renderTrash = async (host, vi, has, isActive = () => true) => {
       identity,
       el("td", item.label),
       el("td", item.actorName || item.actor, "text-break fs-8"),
-      el("td", new Date(item.deletedAt).toLocaleString(vi ? "vi-VN" : "en-US"), "fs-8")
+      el("td", App.formatDateTime(item.deletedAt, vi ? "vi-VN" : "en-US"), "fs-8")
     );
     const actions = el("td"),
       definition = resources.find(value => value.resource === item.resource);
