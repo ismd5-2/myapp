@@ -227,11 +227,13 @@ router.post("/repair/:id/run", async (req, res) => {
 });
 
 router.get("/modules", async (req, res) => {
-  return res.apiSuccess(
-    await services.moduleRegistry.snapshot({
-      force: req.query.force === "1"
-    })
-  );
+  const modules = await services.moduleRegistry.snapshot({
+    force: req.query.force === "1"
+  });
+  return res.apiSuccess({
+    ...modules,
+    autoRecovery: await services.moduleAutoRecovery.status()
+  });
 });
 
 router.get("/retention", async (req, res) => {

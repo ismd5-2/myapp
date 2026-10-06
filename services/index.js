@@ -47,6 +47,7 @@ storageManagement.init();
 const retention = require("./retention");
 const moduleRegistry = require("./moduleRegistry");
 const repairTools = require("./repairTools");
+const moduleAutoRecovery = require("./moduleAutoRecovery");
 const addons = require("./addons/native");
 
 module.exports = {
@@ -105,6 +106,7 @@ module.exports = {
   retention,
   moduleRegistry,
   repairTools,
+  moduleAutoRecovery,
   databaseHealth: require("./databaseHealth"),
   addons
 };

@@ -23,7 +23,16 @@ const TOOLS = Object.freeze([
     name: "Rebuild runtime caches",
     description: "Reload Config, Permission Engine, Feature Flags and clear user/addon/module caches.",
     destructive: false,
-    risk: "low"
+    risk: "low",
+    autoSafe: true
+  },
+  {
+    id: "cache_reconnect",
+    name: "Reconnect distributed cache",
+    description: "Ping/reconnect Redis through Core Cache without clearing persistent data.",
+    destructive: false,
+    risk: "low",
+    autoSafe: true
   },
   {
     id: "expired_auth_cleanup",
@@ -328,6 +337,14 @@ async function inspectOrphans() {
 
 async function preview(id) {
   if (id === "cache_rebuild") return { candidateCount: 0, caches: cache.stats().items.map(item => item.namespace) };
+  if (id === "cache_reconnect") {
+    const state = cache.stats();
+    return {
+      candidateCount: state.distributed?.configured && !state.distributed?.connected ? 1 : 0,
+      driver: state.driver,
+      redis: state.distributed?.status || "disabled"
+    };
+  }
   if (id === "expired_auth_cleanup") return inspectExpired();
   if (id === "missing_indexes") return inspectIndexes();
   if (id === "config_repair") return inspectConfig();
@@ -384,6 +401,23 @@ async function rebuildCaches(progress) {
     cleared: result.cleared,
     rebuilt: result.reloaded,
     namespaces: cache.stats().namespaces
+  };
+}
+
+async function reconnectCache(progress) {
+  await progress(25, "redis_reconnect");
+  const state = await cache.snapshot();
+  await progress(90, "redis_checked");
+  if (state.distributed?.configured && !state.distributed?.connected) {
+    const error = new AppError(503, "errors.service_unavailable");
+    error.code = "REDIS_UNAVAILABLE";
+    throw error;
+  }
+  return {
+    driver: state.driver,
+    fallback: state.fallback,
+    redis: state.distributed?.status || "disabled",
+    latencyMs: state.distributed?.latencyMs ?? null
   };
 }
 
@@ -500,6 +534,7 @@ async function run(id, { progress = async () => {} } = {}) {
   const definition = tool(id);
   let result;
   if (definition.id === "cache_rebuild") result = await rebuildCaches(progress);
+  else if (definition.id === "cache_reconnect") result = await reconnectCache(progress);
   else if (definition.id === "expired_auth_cleanup") result = await cleanupExpired(progress);
   else if (definition.id === "missing_indexes") result = await createMissingIndexes(progress);
   else if (definition.id === "config_repair") result = await repairConfig(progress);

@@ -40,6 +40,12 @@ const CORE = Object.freeze([
     dependencies: ["database", "config", "cache", "systemTasks", "storage"],
     critical: false
   },
+  {
+    id: "autoRecovery",
+    name: "Module Auto-Recovery",
+    dependencies: ["database", "repair", "systemTasks", "incidents"],
+    critical: false
+  },
   { id: "cron", name: "Cron Scheduler", dependencies: ["database", "systemTasks", "retention"], critical: false },
   { id: "realtime", name: "Realtime", dependencies: [], critical: false },
   { id: "analytics", name: "Analytics", dependencies: ["database", "config", "realtime"], critical: false },
@@ -178,6 +184,17 @@ async function checkCore(id) {
     return result("healthy", "", { tools: require("./repairTools").TOOLS.length });
   }
 
+  if (id === "autoRecovery") {
+    const state = await require("./moduleAutoRecovery").status();
+    const circuits = state.items.filter(item => item.state === "circuit_open").length;
+    return state.enabled
+      ? result(circuits ? "degraded" : "healthy", circuits ? "circuit_open" : "", {
+          policies: state.safePolicies.length,
+          circuits
+        })
+      : result("disabled", "disabled_by_config", { policies: state.safePolicies.length });
+  }
+
   if (id === "cron") {
     const total = await CronJob.countDocuments({});
     const enabled = await CronJob.countDocuments({ enabled: true });
@@ -219,6 +236,18 @@ async function checkCore(id) {
   }
 
   return result("degraded", "unknown_module");
+}
+
+async function check(id) {
+  const definition = CORE.find(item => item.id === String(id || ""));
+  if (!definition) return null;
+  try {
+    return await checkCore(definition.id);
+  } catch (error) {
+    return result("degraded", "health_check_failed", {
+      error: String(error?.message || error).slice(0, 240)
+    });
+  }
 }
 
 function dependencyState(item, byId) {
@@ -391,6 +420,7 @@ function clear() {
 
 module.exports = {
   CORE,
+  check,
   snapshot,
   clear,
   summarize,

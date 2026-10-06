@@ -43,6 +43,7 @@ async function bootstrap() {
   server = http.createServer(app);
   services.realtime.init(server);
   await services.databaseHealth.init();
+  await services.moduleAutoRecovery.init();
 
   await new Promise((resolve, reject) => {
     server.once("error", reject);
@@ -68,6 +69,7 @@ async function shutdown(signal) {
     await require("./services/emailOutbox").stop();
     await services.cron.stop?.();
     services.databaseHealth.stop();
+    services.moduleAutoRecovery.stop();
     services.webhooks.stop();
     services.jobQueue.stop();
     await services.addons.stop();

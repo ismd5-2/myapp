@@ -1040,6 +1040,26 @@ window.renderCorePlatform = async (panel, vi) => {
         disabled: t("Disabled", "Disabled")
       })[status] || status;
     const byId = new Map(state.items.map(item => [item.id, item]));
+    const recoveryState = new Map((state.autoRecovery?.items || []).map(item => [item.moduleId, item]));
+    const recoveryPolicy = new Map((state.autoRecovery?.safePolicies || []).map(item => [item.moduleId, item]));
+    const recoveryLabel = value =>
+      ({
+        healthy: t("Sẵn sàng", "Ready"),
+        observing: t("Đang quan sát", "Observing"),
+        blocked: t("Bị chặn bởi dependency", "Blocked by dependency"),
+        cooldown: "Cooldown",
+        recovering: t("Đang phục hồi", "Recovering"),
+        circuit_open: t("Circuit mở", "Circuit open")
+      })[value] || value;
+    const recoveryColor = value =>
+      ({
+        healthy: "success",
+        observing: "warning",
+        blocked: "secondary",
+        cooldown: "info",
+        recovering: "primary",
+        circuit_open: "danger"
+      })[value] || "secondary";
     const reasonLabel = reason => {
       if (!reason) return "";
       if (reason.startsWith("dependency:")) {
@@ -1064,7 +1084,8 @@ window.renderCorePlatform = async (panel, vi) => {
           addon_disabled: t("Addon đang tắt", "Addon is disabled"),
           core_incompatible: t("Không tương thích core hiện tại", "Incompatible with current core"),
           addon_last_error: t("Addon có lỗi gần nhất", "Addon has a recorded error"),
-          health_check_failed: t("Health check thất bại", "Health check failed")
+          health_check_failed: t("Health check thất bại", "Health check failed"),
+          circuit_open: t("Circuit breaker đang mở", "Circuit breaker is open")
         }[reason] || reason
       );
     };
@@ -1089,7 +1110,9 @@ window.renderCorePlatform = async (panel, vi) => {
         "lastError",
         "entries",
         "namespaces",
-        "hitRate"
+        "hitRate",
+        "policies",
+        "circuits"
       ];
       const entries = [];
       for (const key of preferred) {
@@ -1130,6 +1153,25 @@ window.renderCorePlatform = async (panel, vi) => {
       ])
     );
 
+    const recovery = state.autoRecovery || {};
+    const circuits = (recovery.items || []).filter(item => item.state === "circuit_open").length;
+    const recovering = (recovery.items || []).filter(item => item.state === "recovering").length;
+    host.append(
+      node(
+        "div",
+        recovery.enabled
+          ? t(
+              `Auto-Recovery đang bật: chỉ ${recovery.safePolicies?.length || 0} policy low-risk được phép tự chạy; cần ${recovery.failuresRequired || 0} lần health check lỗi liên tiếp. Cooldown ${Math.round((recovery.cooldownSeconds || 0) / 60)} phút, circuit breaker mở ${recovery.circuitOpenMinutes || 0} phút sau ${recovery.maxFailuresInWindow || 0} lần recovery thất bại. Hiện có ${recovering} recovery đang chạy và ${circuits} circuit đang mở.`,
+              `Auto-Recovery is enabled: only ${recovery.safePolicies?.length || 0} low-risk policies may run automatically after ${recovery.failuresRequired || 0} consecutive failed health checks. Cooldown is ${Math.round((recovery.cooldownSeconds || 0) / 60)} minutes; the circuit opens for ${recovery.circuitOpenMinutes || 0} minutes after ${recovery.maxFailuresInWindow || 0} failed recoveries. Currently ${recovering} recovery is running and ${circuits} circuit(s) are open.`
+            )
+          : t(
+              "Auto-Recovery đang tắt. Module Registry vẫn tiếp tục giám sát nhưng không tự chạy Repair Tool.",
+              "Auto-Recovery is disabled. Module Registry still monitors health but will not run Repair Tools automatically."
+            ),
+        circuits ? "alert alert-light-danger mb-6" : "alert alert-light-info mb-6"
+      )
+    );
+
     if (state.summary.criticalDegraded) {
       host.append(
         node(
@@ -1149,8 +1191,8 @@ window.renderCorePlatform = async (panel, vi) => {
         node(
           "div",
           t(
-            "Registry chỉ quan sát trạng thái, không tự restart/disable module. Module tùy chọn ở trạng thái Disabled không được xem là sự cố.",
-            "The registry is read-only and never restarts/disables modules automatically. Disabled optional modules are not treated as incidents."
+            "Registry không tự restart/disable module. Auto-Recovery chỉ được gọi các Repair Tool đã đánh dấu low-risk + autoSafe; module Disabled không được xem là sự cố.",
+            "The registry never restarts/disables modules. Auto-Recovery may call only Repair Tools explicitly marked low-risk + autoSafe; Disabled modules are not incidents."
           ),
           "alert alert-light-primary mb-6"
         )
@@ -1164,6 +1206,7 @@ window.renderCorePlatform = async (panel, vi) => {
       t("Phiên bản", "Version"),
       t("Phụ thuộc", "Dependencies"),
       t("Được dùng bởi", "Dependents"),
+      "Auto-Recovery",
       t("Chi tiết", "Details")
     ]);
 
@@ -1221,6 +1264,26 @@ window.renderCorePlatform = async (panel, vi) => {
         );
       } else dependents.append("—");
       tr.append(dependents);
+
+      const recoveryCell = node("td");
+      const policy = recoveryPolicy.get(item.id);
+      const recoveryItem = recoveryState.get(item.id);
+      if (!policy) {
+        recoveryCell.append(node("span", t("Không tự sửa", "Manual only"), "text-muted fs-8"));
+      } else {
+        recoveryCell.append(
+          badge(
+            recoveryItem ? recoveryLabel(recoveryItem.state) : t("Sẵn sàng", "Ready"),
+            recoveryItem ? recoveryColor(recoveryItem.state) : "success"
+          )
+        );
+        recoveryCell.append(node("div", policy.tool, "font-monospace text-muted fs-8 mt-1"));
+        if (recoveryItem?.circuitOpenUntil)
+          recoveryCell.append(
+            node("div", t("Mở đến ", "Open until ") + fmt(recoveryItem.circuitOpenUntil), "text-danger fs-8 mt-1")
+          );
+      }
+      tr.append(recoveryCell);
 
       const details = node("td", detailText(item.details), "text-muted fs-8");
       tr.append(details);

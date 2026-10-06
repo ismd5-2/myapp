@@ -19,6 +19,7 @@
 - [x] P6 Object Storage Drivers — core 1.27.0; xem [OBJECT_STORAGE.md](OBJECT_STORAGE.md).
 - [x] P7 Event Timeline nâng cao — core 1.28.0; xem [EVENT_TIMELINE.md](EVENT_TIMELINE.md).
 - [x] P8 Redis / Distributed Cache — core 1.29.0; xem [CORE_CACHE.md](CORE_CACHE.md).
+- [x] P9 Module Auto-Recovery — core 1.30.0; xem [MODULE_AUTO_RECOVERY.md](MODULE_AUTO_RECOVERY.md).
 
 ## Đã hoàn tất
 
@@ -43,6 +44,7 @@
 - [x] Database & Index Health Manager
 - [x] Event Timeline nâng cao
 - [x] Redis / Distributed Cache
+- [x] Module Auto-Recovery
 
 ## Ưu tiên tiếp theo
 
@@ -198,15 +200,19 @@ Không tạo event store mới.
 
 ### P9 — Module Auto-Recovery
 
-**Trạng thái:** TODO, LOW PRIORITY
+**Trạng thái:** DONE — core 1.30.0
 **Foundation:** Module Registry + Repair Tools + SystemTask.
+**Chi tiết:** [MODULE_AUTO_RECOVERY.md](MODULE_AUTO_RECOVERY.md).
 
-Mục tiêu:
+Đã hoàn tất:
 
-- Chỉ auto-recover action đã chứng minh an toàn.
-- Circuit breaker/cooldown.
-- Audit + Incident.
-- Không tự restart/repair destructive action không có guard.
+- Chỉ cho phép Repair Tool `autoSafe: true`, non-destructive và risk low tự chạy.
+- Policy hiện tại: Redis reconnect và Config cache rebuild; các action destructive/manual-only không được tự chạy.
+- Hai health check lỗi liên tiếp trước recovery, cooldown 5 phút.
+- Circuit breaker mở 30 phút sau 3 recovery thất bại trong cửa sổ 30 phút.
+- State/lease lưu MongoDB để nhiều Node instance không chạy trùng recovery.
+- Mỗi recovery chạy qua SystemTask, ghi Audit và Incident.
+- Không tự restart process/container, disable addon hay chạy repair destructive.
 
 ## Cách cập nhật trạng thái
 
