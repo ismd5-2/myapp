@@ -1,6 +1,6 @@
 {
   "name": "node-web-app",
-  "version": "1.31.2",
+  "version": "1.31.3",
   "description": "Configurable Node.js web application",
   "main": "server.js",
   "scripts": {
@@ -14,7 +14,8 @@
     "test:integration": "node --test --test-concurrency=1 test/integration/*.test.js",
     "test:passkey-browser": "node --test --test-concurrency=1 test/browser/*.test.js",
     "check:static": "node scripts/check-project.js",
-    "release:check": "npm run check && npm run test:e2e && node scripts/release-check.js",
+    "release:hygiene": "node scripts/release-hygiene.js",
+    "release:check": "npm run release:hygiene && npm run check && npm run test:e2e && node scripts/release-check.js",
     "test:e2e": "node --test test/e2e/*.test.js",
     "format": "prettier --write \"{middleware,models,routers,services,scripts,test,examples/addons}/**/*.js\" \"*.js\" \"public/js/*.js\"",
     "format:check": "prettier --check \"{middleware,models,routers,services,scripts,test,examples/addons}/**/*.js\" \"*.js\" \"public/js/*.js\"",

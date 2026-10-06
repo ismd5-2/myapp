@@ -2,7 +2,7 @@
 
 > Cập nhật gần nhất: 2026-10-06
 > Source baseline trước giai đoạn mới: `6e9abebe3db955f82ee1d695533e2d59df64e3fd`
-> App version: `1.31.2` (sửa Email Outbox: xem chi tiết/gửi ngay/xóa, SMTP error detail, Message-ID đúng domain và Email đã gửi lưu đầy đủ nội dung; rollout đối chiếu CI/CD commit hiện tại)
+> App version: `1.31.3` (P0 Release Hygiene: chuẩn hóa tracked file permissions, clean dependency graph và release preflight tái lập được; rollout đối chiếu CI/CD commit hiện tại)
 
 ## Nguồn sự thật
 
@@ -104,13 +104,13 @@ Object Storage Drivers hoàn tất core 1.27.0: S3-compatible S3/R2/MinIO, cấu
 
 ## Rà soát baseline giai đoạn mới — 2026-10-06
 
-- Production baseline trước rollout 1.31.2 là commit `5920e2f` của `origin/main`; app, MongoDB và Redis đều healthy. Sau merge phải đối chiếu lại commit deploy mới.
+- Production baseline trước rollout 1.31.3 là commit `930b245` của `origin/main` (core 1.31.2); app, MongoDB và Redis đều healthy. Sau merge phải đối chiếu lại commit deploy mới.
 - `/api/system/health` trả `status: ok`; `/api/system/ready` trả MongoDB `up`.
 - 250 dòng log app gần nhất không có error/warn nổi bật tại thời điểm rà soát.
 - Dependency audit trên production image: 0 vulnerability ở ngưỡng moderate trở lên.
 - Docker Compose config hợp lệ; runtime app chạy non-root.
-- Source host có permission drift: một số file mới ở mode `600` thay vì `644`, làm check bằng container non-root không đọc được.
-- `node_modules` trên host lệch release image và thiếu dependency S3; không được dùng làm nguồn xác nhận release. Fresh CI/image vẫn là nguồn chuẩn.
+- P0 Release Hygiene core 1.31.3 đã xử lý permission drift: deploy pin `umask 022`, normalize/verify tracked `100644/100755` trước build và rollback; `npm run release:hygiene` chặn drift trong CI/release.
+- Host `node_modules` không còn được xem là nguồn xác nhận release; Docker/CI dùng clean `npm ci` theo package-lock và Docker build context loại host `node_modules`.
 - CSP còn `unsafe-inline` / `unsafe-eval`; đây là security hardening debt đã biết.
 - Redis đã dùng cho distributed cache nhưng Socket.IO/presence/session invalidation/rate limit chưa distributed đầy đủ.
 - Frontend admin có file lớn cần tách dần: `public/js/admin.js` khoảng 4.2k dòng và `core-platform.js` khoảng 2.5k dòng.
@@ -139,8 +139,8 @@ Object Storage Drivers hoàn tất core 1.27.0: S3-compatible S3/R2/MinIO, cấu
 
 ## Công việc tiếp theo
 
-Roadmap core cũ P0 → P9 đã hoàn tất. Giai đoạn mới được định nghĩa trong [ROADMAP.md](ROADMAP.md) theo thứ tự:
+Roadmap core cũ P0 → P9 đã hoàn tất. Giai đoạn production-grade hiện có:
 
-`P0 Release Hygiene → P1 Distributed Realtime → P2 CSP Hardening → P3 Disaster Recovery → P4 SLO/Capacity → P5 Admin Modularization → P6 Addon Lifecycle → P7 Provider Smoke`.
+`P0 Release Hygiene (DONE) → P1 Distributed Realtime → P2 CSP Hardening → P3 Disaster Recovery → P4 SLO/Capacity → P5 Admin Modularization → P6 Addon Lifecycle → P7 Provider Smoke`.
 
-Khi người dùng nói “tiếp tục” mà không chỉ định chức năng khác, bắt đầu từ **P0 Release Hygiene & Reproducible Workspace**; mỗi lượt chỉ triển khai một mục rồi chạy CI/deploy/health theo quy tắc hiện hành.
+Khi người dùng nói “tiếp tục” mà không chỉ định chức năng khác, bắt đầu từ **P1 Distributed Realtime, Presence & Rate Limit**; mỗi lượt chỉ triển khai một mục rồi chạy CI/deploy/health theo quy tắc hiện hành.

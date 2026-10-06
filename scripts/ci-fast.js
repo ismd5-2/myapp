@@ -59,6 +59,7 @@ if (checkableJs.length) {
 }
 
 run(process.execPath, ["scripts/check-project.js"], "Project static checks");
+run(process.execPath, ["scripts/release-hygiene.js"], "Release hygiene");
 
 const broadImpact = [
   "package.json",
