@@ -13,7 +13,8 @@ test("auto-recovery allowlist contains only low-risk non-destructive Repair Tool
     recovery.POLICIES.map(item => [item.moduleId, item.reason, item.tool]),
     [
       ["cache", "redis_unavailable", "cache_reconnect"],
-      ["config", "config_not_loaded", "cache_rebuild"]
+      ["config", "config_not_loaded", "cache_rebuild"],
+      ["permissions", "permissions_empty", "cache_rebuild"]
     ]
   );
 

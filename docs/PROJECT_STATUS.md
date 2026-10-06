@@ -1,8 +1,8 @@
 # Trạng thái dự án QuangIT
 
 > Cập nhật gần nhất: 2026-10-06
-> Source baseline trước thay đổi: `1d14a89b1fbee7b358f7118bf84fe3ed62336e78`
-> App version: `1.30.0` (Module Auto-Recovery có allowlist an toàn, cooldown/circuit breaker và distributed lease; rollout đối chiếu CI/CD commit hiện tại)
+> Source baseline trước thay đổi: `50b8b96356c47864ea4876465e1f50b8c278b210`
+> App version: `1.30.1` (Module Auto-Recovery bổ sung recovery an toàn cho Permission Engine; rollout đối chiếu CI/CD commit hiện tại)
 
 ## Nguồn sự thật
 
@@ -50,7 +50,7 @@ Google/Facebook và OTP Telegram thay mật khẩu giữ nguyên foundation core
 | Object Storage Drivers | DONE | S3/R2/MinIO, encrypted settings, checksum copy giữ local, health và giữ URL; xem OBJECT_STORAGE.md |
 | Data Retention Manager | DONE | 11 nhóm dữ liệu + centralized retention + cleanup job |
 | Module Registry / Dependency Health | DONE | Core/addon health, dependency propagation |
-| Module Auto-Recovery | DONE | Core 1.30.0: safe allowlist, Mongo lease, cooldown/circuit breaker, SystemTask/Audit/Incident; xem MODULE_AUTO_RECOVERY.md |
+| Module Auto-Recovery | DONE | Core 1.30.1: safe allowlist cho Redis/Config/Permission Engine, Mongo lease, cooldown/circuit breaker, SystemTask/Audit/Incident; xem MODULE_AUTO_RECOVERY.md |
 | Repair Tools | DONE | Cache/reconnect/auth/index/config/orphan-media repair có SystemTask + Audit |
 | Database & Index Health | DONE | Collection/index size, ping, connection/operation rate, hourly history 30 ngày, growth; Repair Tools reuse; xem `DATABASE_HEALTH.md` |
 | Core Caching Layer | DONE | Core 1.29.0: L1 memory + Redis L2, TTL/LRU/metrics, anti-stampede, Pub/Sub invalidation, rebuilder và memory fallback; xem CORE_CACHE.md |
@@ -124,7 +124,7 @@ Object Storage Drivers hoàn tất core 1.27.0: S3-compatible S3/R2/MinIO, cấu
 
 ## Công việc tiếp theo
 
-Roadmap P0 → P9 hiện đã hoàn tất tới core 1.30.0.
+Roadmap P0 → P9 hiện đã hoàn tất tới core 1.30.1.
 
 P9 Module Auto-Recovery dùng Module Registry + Repair Tools + SystemTask hiện có; chỉ low-risk `autoSafe` action được phép tự chạy, có MongoDB lease, cooldown/circuit breaker, Audit + Incident. Xem [MODULE_AUTO_RECOVERY.md](MODULE_AUTO_RECOVERY.md).
 

@@ -1,6 +1,6 @@
 # Module Auto-Recovery
 
-Module Auto-Recovery (core 1.30.0) là lớp phục hồi có kiểm soát nằm trên **Module Registry + Repair Tools + SystemTask**. Nó không tự restart process, không gọi Docker và không có quyền chạy tùy ý mọi Repair Tool.
+Module Auto-Recovery (core 1.30.1) là lớp phục hồi có kiểm soát nằm trên **Module Registry + Repair Tools + SystemTask**. Nó không tự restart process, không gọi Docker và không có quyền chạy tùy ý mọi Repair Tool.
 
 ## Nguyên tắc an toàn
 
@@ -10,12 +10,13 @@ Một action chỉ được chạy tự động khi đồng thời thỏa cả b
 - `destructive: false`.
 - `risk: "low"`.
 
-Hiện chỉ có hai policy:
+Hiện có ba policy:
 
 | Module | Health reason | Repair Tool |
 | --- | --- | --- |
 | Core Cache | `redis_unavailable` | `cache_reconnect` |
 | Config | `config_not_loaded` | `cache_rebuild` |
+| Permission Engine | `permissions_empty` | `cache_rebuild` |
 
 Các thao tác cleanup auth, sửa index, sửa Config flag, xóa orphan media, restart process/container, disable addon hoặc thay đổi dữ liệu destructive **không được auto-run**.
 
