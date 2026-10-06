@@ -1,3 +1,9 @@
+## 2026-10-06 — Module Auto-Recovery Permission hardening (core 1.30.1)
+
+- Bổ sung policy an toàn `permissions_empty → cache_rebuild` cho Permission Engine, dùng cùng Repair Tool `autoSafe`, non-destructive, risk low.
+- Permission recovery chỉ chạy khi MongoDB, Config và Core Cache đều healthy; vẫn áp dụng hai lần quan sát lỗi, distributed lease, cooldown và circuit breaker hiện có.
+- Cập nhật unit test/roadmap/tài liệu để allowlist production khớp thiết kế P9.
+
 ## 2026-10-06 — Module Auto-Recovery (core 1.30.0)
 
 - Thêm Module Auto-Recovery trên foundation Module Registry + Repair Tools + SystemTask; state/cooldown/circuit breaker/lease lưu MongoDB để nhiều Node instance không chạy recovery trùng nhau.

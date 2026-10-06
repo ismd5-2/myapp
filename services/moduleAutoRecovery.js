@@ -24,6 +24,12 @@ const POLICIES = Object.freeze([
     reason: "config_not_loaded",
     tool: "cache_rebuild",
     dependencies: ["database", "cache"]
+  },
+  {
+    moduleId: "permissions",
+    reason: "permissions_empty",
+    tool: "cache_rebuild",
+    dependencies: ["database", "config", "cache"]
   }
 ]);
 

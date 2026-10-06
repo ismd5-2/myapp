@@ -200,14 +200,14 @@ Không tạo event store mới.
 
 ### P9 — Module Auto-Recovery
 
-**Trạng thái:** DONE — core 1.30.0
+**Trạng thái:** DONE — core 1.30.1
 **Foundation:** Module Registry + Repair Tools + SystemTask.
 **Chi tiết:** [MODULE_AUTO_RECOVERY.md](MODULE_AUTO_RECOVERY.md).
 
 Đã hoàn tất:
 
 - Chỉ cho phép Repair Tool `autoSafe: true`, non-destructive và risk low tự chạy.
-- Policy hiện tại: Redis reconnect và Config cache rebuild; các action destructive/manual-only không được tự chạy.
+- Policy hiện tại: Redis reconnect, Config cache rebuild và Permission Engine cache rebuild; các action destructive/manual-only không được tự chạy.
 - Hai health check lỗi liên tiếp trước recovery, cooldown 5 phút.
 - Circuit breaker mở 30 phút sau 3 recovery thất bại trong cửa sổ 30 phút.
 - State/lease lưu MongoDB để nhiều Node instance không chạy trùng recovery.
