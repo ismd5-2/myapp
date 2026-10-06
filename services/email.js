@@ -129,7 +129,7 @@ async function verify({ timeoutMs = 5000 } = {}) {
   }
 }
 
-async function send({ to, subject, html, text, sensitive = false, messageId, preformatted = false }) {
+async function send({ to, subject, html, text, messageId, preformatted = false }) {
   const settings = smtpSettings();
   if (!settings.host || !settings.fromEmail) throw new AppError(503, "email_service.smtp_not_configured");
   if (!preformatted) {
@@ -143,9 +143,9 @@ async function send({ to, subject, html, text, sensitive = false, messageId, pre
     from: settings.from,
     to: Array.isArray(to) ? to.map(String) : [String(to || "")],
     subject: String(subject || "").slice(0, 500),
-    // Links may contain reset or verification tokens. Never store the raw token in history.
-    text: sensitive ? "[Security code omitted]" : logger.clean(String(text || ""), "body"),
-    html: sensitive ? "" : logger.clean(String(html || ""), "body")
+    // Email history is admin-only: keep the exact delivered body so administrators can inspect delivery issues.
+    text: String(text || ""),
+    html: String(html || "")
   };
   const record = async details => {
     try {

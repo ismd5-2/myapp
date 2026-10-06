@@ -225,42 +225,76 @@ test(
         assert.equal((await call("/api/core/v1/me", "GET", undefined, null, active.key)).status, 401);
         await User.updateOne({ _id: viewer._id }, { $set: { active: true } });
       });
-      await t.test("forgot password stays neutral and queue retries without exposing security payloads", async () => {
-        assert.equal((await call("/api/auth/password/forgot", "POST", { identifier: owner.email }, null)).status, 200);
-        assert.equal(
-          (await call("/api/auth/password/forgot", "POST", { identifier: "missing@example.invalid" }, null)).status,
-          200
-        );
-        const item = await Outbox.findOne({ kind: "reset" }).select("+payload");
-        assert.ok(item);
-        assert.match(item.payload, /^v1\./);
-        assert.doesNotMatch(item.payload, /token=|owner@example/);
-        const adminList = await call("/api/admin/outbox");
-        assert.ok(adminList.json.data.every(entry => entry.payload === undefined));
-        globalThis.configs = Object.freeze({
-          ...globalThis.configs,
-          smtp_host: "smtp.example.invalid",
-          smtp_from: "test@example.invalid"
-        });
-        const send = email.send;
-        try {
-          email.send = async () => {
-            throw new Error("SMTP offline");
-          };
-          await outbox.tick();
-          const pending = await Outbox.findById(item._id);
-          assert.equal(pending.status, "pending");
-          assert.equal(pending.attempts, 1);
-          await Outbox.updateOne({ _id: item._id }, { $set: { nextAttemptAt: new Date(0) } });
-          email.send = async () => ({ messageId: "test" });
-          await outbox.tick();
-          const sent = await Outbox.findById(item._id).select("+payload");
-          assert.equal(sent.status, "sent");
-          assert.equal(sent.payload, "");
-        } finally {
-          email.send = send;
+      await t.test(
+        "forgot password stays neutral and admins can inspect, send-now and delete outbox mail",
+        async () => {
+          assert.equal(
+            (await call("/api/auth/password/forgot", "POST", { identifier: owner.email }, null)).status,
+            200
+          );
+          assert.equal(
+            (await call("/api/auth/password/forgot", "POST", { identifier: "missing@example.invalid" }, null)).status,
+            200
+          );
+          const item = await Outbox.findOne({ kind: "reset" }).select("+payload");
+          assert.ok(item);
+          assert.match(item.payload, /^v1\./);
+          assert.doesNotMatch(item.payload, /token=|owner@example/);
+          const adminList = await call("/api/admin/outbox");
+          assert.ok(adminList.json.data.every(entry => entry.payload === undefined));
+          const detail = await call("/api/admin/outbox/" + item._id);
+          assert.equal(detail.status, 200);
+          assert.equal(detail.json.data.payload, undefined);
+          assert.match(detail.json.data.message.text, /đặt lại mật khẩu/i);
+          globalThis.configs = Object.freeze({
+            ...globalThis.configs,
+            smtp_host: "smtp.example.invalid",
+            smtp_from: "test@example.invalid"
+          });
+          const send = email.send;
+          try {
+            email.send = async () => {
+              const error = new Error("SMTP offline");
+              error.code = "ECONNECTION";
+              error.command = "CONN";
+              throw error;
+            };
+            await outbox.tick();
+            const pending = await Outbox.findById(item._id);
+            assert.equal(pending.status, "pending");
+            assert.equal(pending.attempts, 1);
+            await assert.rejects(outbox.sendNow(item._id), /ECONNECTION.*SMTP offline/);
+            const failed = await Outbox.findById(item._id);
+            assert.equal(failed.status, "failed");
+            assert.match(failed.lastError, /ECONNECTION.*SMTP offline/);
+
+            let delivered;
+            email.send = async message => {
+              delivered = message;
+              return {
+                messageId: message.messageId,
+                accepted: [message.to],
+                rejected: [],
+                response: "250 2.0.0 queued"
+              };
+            };
+            const sentNow = await call("/api/admin/outbox/" + item._id + "/send-now", "POST", {});
+            assert.equal(sentNow.status, 200);
+            assert.equal(sentNow.json.data.item.status, "sent");
+            assert.equal(sentNow.json.data.delivery.response, "250 2.0.0 queued");
+            assert.match(delivered.messageId, /@example\.invalid>$/);
+            const sent = await Outbox.findById(item._id).select("+payload");
+            assert.equal(sent.payload, "");
+
+            const removed = await call("/api/admin/outbox/" + item._id, "DELETE");
+            assert.equal(removed.status, 200);
+            assert.equal(removed.json.data.deleted, true);
+            assert.equal(await Outbox.exists({ _id: item._id }), null);
+          } finally {
+            email.send = send;
+          }
         }
-      });
+      );
       await t.test("restore requires recent authentication and operation leases reject overlapping work", async () => {
         await AuthSession.collection.updateOne(
           { _id: ownerSession.sessionId },

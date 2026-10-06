@@ -176,14 +176,105 @@
       node(
         "p",
         t(
-          "Theo dõi gửi mail, thử lại hoặc hủy thư đang chờ. Nội dung bảo mật được mã hóa trong hàng đợi.",
-          "Track delivery, retry or cancel pending messages. Security content is encrypted in the queue."
+          "Theo dõi gửi mail, xem nội dung, gửi ngay, thử lại hoặc xóa thư khỏi hàng đợi. Nội dung đang chờ được mã hóa.",
+          "Track delivery, inspect content, send now, retry or delete messages from the outbox. Pending content is encrypted."
         ),
         "text-muted"
       )
     );
-    const list = node("div");
-    host.append(list);
+    const feedback = node("div", "", "alert d-none mb-4"),
+      list = node("div");
+    host.append(feedback, list);
+    const notify = (message, danger = false) => {
+      feedback.textContent = message;
+      feedback.className = "alert alert-" + (danger ? "danger" : "success") + " mb-4";
+    };
+    const statusText = status =>
+      ({
+        pending: t("Đang chờ", "Pending"),
+        running: t("Đang gửi", "Sending"),
+        sent: t("Đã gửi", "Sent"),
+        failed: t("Lỗi", "Failed"),
+        cancelled: t("Đã hủy", "Cancelled"),
+        expired: t("Hết hạn", "Expired")
+      })[status] || status;
+    const showDetail = async id => {
+      const detail = (await App.request("/api/admin/outbox/" + encodeURIComponent(id))).data;
+      let modal = document.getElementById("email-outbox-detail-modal");
+      if (!modal) {
+        modal = node("div", "", "modal fade");
+        modal.id = "email-outbox-detail-modal";
+        modal.tabIndex = -1;
+        modal.innerHTML =
+          '<div class="modal-dialog modal-dialog-scrollable modal-xl"><div class="modal-content">' +
+          '<div class="modal-header"><h2 class="modal-title"></h2><button type="button" class="btn btn-sm btn-icon btn-active-color-primary" data-bs-dismiss="modal" aria-label="Close"><i class="ki-duotone ki-cross fs-1"><span class="path1"></span><span class="path2"></span></i></button></div>' +
+          '<div class="modal-body"></div></div></div>';
+        document.body.append(modal);
+      }
+      const title = modal.querySelector(".modal-title"),
+        body = modal.querySelector(".modal-body");
+      title.textContent = detail.subject || t("Chi tiết email", "Email details");
+      body.replaceChildren();
+      const grid = node("div", "", "row g-4 mb-6");
+      for (const [label, value] of [
+        [t("Người nhận", "Recipient"), detail.to],
+        [t("Trạng thái", "Status"), statusText(detail.status)],
+        [t("Số lần thử", "Attempts"), String(detail.attempts || 0)],
+        [t("Tạo lúc", "Created"), detail.createdAt ? new Date(detail.createdAt).toLocaleString() : ""],
+        [t("Gửi lúc", "Sent"), detail.sentAt ? new Date(detail.sentAt).toLocaleString() : ""]
+      ]) {
+        const col = node("div", "", "col-md-6"),
+          card = node("div", "", "border rounded p-3 h-100");
+        card.append(node("div", label, "text-muted fs-7"), node("div", value || "—", "fw-semibold text-break"));
+        col.append(card);
+        grid.append(col);
+      }
+      body.append(grid);
+      if (detail.lastError || detail.payloadError) {
+        const alert = node(
+          "div",
+          detail.lastError || detail.payloadError,
+          "alert alert-danger d-flex align-items-start text-break"
+        );
+        body.append(alert);
+      }
+      const message = detail.message || detail.delivery || {};
+      if (message.text) {
+        body.append(node("h4", t("Nội dung văn bản", "Text body"), "mt-4 mb-3"));
+        body.append(node("pre", message.text, "bg-light rounded p-4 overflow-auto text-wrap"));
+      }
+      if (message.html) {
+        body.append(node("h4", "HTML", "mt-5 mb-3"));
+        body.append(node("pre", message.html, "bg-light rounded p-4 overflow-auto text-wrap"));
+      }
+      if (!message.text && !message.html)
+        body.append(
+          node(
+            "div",
+            t(
+              "Nội dung email không còn trong hàng đợi. Email cũ đã gửi trước bản cập nhật có thể đã bị ẩn nội dung.",
+              "The message body is no longer in the queue. Older emails sent before this update may have redacted content."
+            ),
+            "alert alert-light"
+          )
+        );
+      if (detail.delivery) {
+        const delivery = detail.delivery;
+        body.append(node("h4", t("Kết quả SMTP", "SMTP result"), "mt-5 mb-3"));
+        for (const [label, value] of [
+          ["Message-ID", delivery.messageId],
+          [t("Đã nhận", "Accepted"), (delivery.accepted || []).join(", ")],
+          [t("Từ chối", "Rejected"), (delivery.rejected || []).join(", ")],
+          [t("Phản hồi", "Response"), delivery.response]
+        ])
+          body.append(node("div", label + ": " + (value || "—"), "text-break mb-2"));
+        if (delivery.error)
+          body.append(
+            node("pre", JSON.stringify(delivery.error, null, 2), "bg-light-danger rounded p-4 overflow-auto")
+          );
+      }
+      bootstrap.Modal.getOrCreateInstance(modal).show();
+    };
     let disposed = false,
       loading = false,
       again = false;
@@ -199,52 +290,118 @@
         if (disposed) return;
         list.replaceChildren();
         for (const item of result.data) {
-          const row = node("div", "", "d-flex justify-content-between gap-4 py-4 border-bottom");
-          const text = node("div");
-          text.append(
-            node("div", item.to + " · " + item.subject, "fw-semibold"),
-            node(
+          const row = node(
               "div",
-              item.status + " · " + item.attempts + "/5" + (item.lastError ? " · " + item.lastError : ""),
-              "text-muted fs-7"
-            )
+              "",
+              "d-flex flex-column flex-md-row justify-content-between gap-4 py-4 border-bottom"
+            ),
+            text = node("div", "", "min-w-0 flex-grow-1"),
+            meta = node("div", "", "d-flex flex-wrap align-items-center gap-2 mt-1");
+          text.append(node("div", item.to + " · " + item.subject, "fw-semibold text-break"));
+          meta.append(
+            node(
+              "span",
+              statusText(item.status),
+              "badge badge-light-" +
+                (item.status === "sent"
+                  ? "success"
+                  : item.status === "failed"
+                    ? "danger"
+                    : item.status === "running"
+                      ? "info"
+                      : item.status === "pending"
+                        ? "warning"
+                        : "secondary")
+            ),
+            node("span", t("Lần thử", "Attempts") + ": " + item.attempts + "/5", "text-muted fs-7")
           );
+          text.append(meta);
+          if (item.lastError) text.append(node("div", item.lastError, "text-danger fs-7 mt-2 text-break"));
           row.append(text);
-          if (["pending", "failed"].includes(item.status))
-            row.append(
-              App.actionMenu(
-                [
-                  {
-                    label: t("Gửi lại", "Retry"),
-                    action: async () => {
-                      try {
-                        await App.request("/api/admin/outbox/" + item._id + "/retry", { method: "POST", body: {} });
-                        App.toast(t("Đã đưa vào hàng đợi.", "Queued for delivery."));
-                        refresh();
-                      } catch (error) {
-                        App.toast(error.message, true);
-                      }
-                    }
-                  },
-                  { divider: true },
-                  {
-                    label: t("Hủy", "Cancel"),
-                    danger: true,
-                    action: async () => {
-                      if (!(await App.confirm(t("Hủy gửi thư này?", "Cancel this message?")))) return;
-                      try {
-                        await App.request("/api/admin/outbox/" + item._id + "/cancel", { method: "POST", body: {} });
-                        App.toast(t("Đã hủy.", "Cancelled."));
-                        refresh();
-                      } catch (error) {
-                        App.toast(error.message, true);
-                      }
-                    }
+          const actions = [
+            {
+              label: t("Xem chi tiết email", "View email details"),
+              action: async () => {
+                try {
+                  await showDetail(item._id);
+                } catch (error) {
+                  notify(error.message, true);
+                }
+              }
+            }
+          ];
+          if (["pending", "failed"].includes(item.status)) {
+            actions.push(
+              {
+                label: t("Gửi ngay", "Send now"),
+                action: async () => {
+                  try {
+                    const result = (
+                      await App.request("/api/admin/outbox/" + item._id + "/send-now", {
+                        method: "POST",
+                        body: {}
+                      })
+                    ).data;
+                    const smtp = result.delivery?.response ? " · " + result.delivery.response : "";
+                    notify(t("Đã gửi email thành công.", "Email sent successfully.") + smtp);
+                    await refresh();
+                    await showDetail(item._id);
+                  } catch (error) {
+                    notify(error.message, true);
+                    await refresh();
+                    try {
+                      await showDetail(item._id);
+                    } catch (_) {}
                   }
-                ],
-                { label: t("Thao tác", "Actions") }
-              )
+                }
+              },
+              {
+                label: t("Đưa lại vào hàng đợi", "Queue for retry"),
+                action: async () => {
+                  try {
+                    await App.request("/api/admin/outbox/" + item._id + "/retry", { method: "POST", body: {} });
+                    notify(t("Đã đưa lại vào hàng đợi.", "Queued for delivery."));
+                    refresh();
+                  } catch (error) {
+                    notify(error.message, true);
+                  }
+                }
+              },
+              {
+                label: t("Hủy gửi", "Cancel delivery"),
+                danger: true,
+                action: async () => {
+                  if (!(await App.confirm(t("Hủy gửi thư này?", "Cancel this message?")))) return;
+                  try {
+                    await App.request("/api/admin/outbox/" + item._id + "/cancel", { method: "POST", body: {} });
+                    notify(t("Đã hủy gửi email.", "Email delivery cancelled."));
+                    refresh();
+                  } catch (error) {
+                    notify(error.message, true);
+                  }
+                }
+              }
             );
+          }
+          actions.push(
+            { divider: true },
+            {
+              label: t("Xóa khỏi hàng đợi", "Delete from outbox"),
+              danger: true,
+              action: async () => {
+                if (!(await App.confirm(t("Xóa email này khỏi hàng đợi?", "Delete this email from the outbox?"))))
+                  return;
+                try {
+                  await App.request("/api/admin/outbox/" + item._id, { method: "DELETE" });
+                  notify(t("Đã xóa khỏi hàng đợi.", "Removed from the outbox."));
+                  refresh();
+                } catch (error) {
+                  notify(error.message, true);
+                }
+              }
+            }
+          );
+          row.append(App.actionMenu(actions, { label: t("Thao tác", "Actions") }));
           list.append(row);
         }
       } catch (error) {
