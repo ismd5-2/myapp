@@ -11,10 +11,23 @@ test("admin view groups website and system tools under compact parent tabs", asy
     lang: "vi",
     t: key => key
   });
-  for (const tab of ["analytics", "users", "site", "system", "audit", "emails", "notifications", "addons", "layout"]) {
+  for (const tab of ["analytics", "users", "site", "system", "core", "addons"]) {
     assert.match(html, new RegExp('data-admin-tab="' + tab + '"'));
   }
-  for (const child of ["languages", "configs", "cron", "backups", "health", "ssh", "logs", "updates"]) {
+  for (const child of [
+    "languages",
+    "configs",
+    "notifications",
+    "layout",
+    "cron",
+    "backups",
+    "health",
+    "ssh",
+    "logs",
+    "updates",
+    "audit",
+    "emails"
+  ]) {
     assert.doesNotMatch(html, new RegExp('data-admin-tab="' + child + '"'));
   }
   assert.match(html, /src="\/js\/system-tasks\.js"/);

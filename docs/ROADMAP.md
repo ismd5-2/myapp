@@ -13,6 +13,155 @@
 - Không tự nhảy sang mục tiếp theo trong cùng lượt.
 - Nếu một mục đã có foundation, nâng foundation đó thành trung tâm hoàn chỉnh thay vì viết lại từ đầu.
 
+## Giai đoạn mới — Production-grade 1.31.x → 2.0
+
+> Baseline rà soát ngày 2026-10-06: core cũ P0–P9 đã hoàn tất. Giai đoạn này ưu tiên độ tin cậy, khả năng scale, bảo mật và khả năng phục hồi thay vì tiếp tục tạo thêm “trung tâm” trùng foundation hiện có.
+
+### P0 — Release Hygiene & Reproducible Workspace
+
+**Trạng thái:** TODO — ưu tiên cao nhất.
+
+**Lý do:** production/runtime healthy nhưng source host có permission drift (mode 600) ở một số file và node_modules host lệch dependency so với release image. Kiểm thử phải tái lập được mà không phụ thuộc root hoặc thư mục dependency cũ.
+
+Phạm vi:
+
+- Chuẩn hóa quyền đọc file source/test được Git theo dõi; phát hiện và chặn file mode bất thường trước release.
+- Xác định nguyên nhân umask/checkout khiến file mới có thể thành mode 600; không dùng chmod thủ công như giải pháp lâu dài.
+- Không dùng node_modules trên host làm nguồn kiểm thử; preflight/release check phải chạy trên npm ci hoặc image sạch.
+- Thêm check xác nhận package-lock/package.json/image dependency đồng bộ.
+- Giữ .well-known/ ngoài thay đổi ứng dụng.
+- Ghi rõ môi trường nào là source checkout, build context, runtime image và test workspace.
+
+**DONE khi:** một checkout sạch chạy check bằng user không-root; không còn tracked JS/test mode 600; CI và deploy dùng cùng dependency graph; preflight báo rõ drift trước khi build.
+
+### P1 — Distributed Realtime, Presence & Rate Limit
+
+**Trạng thái:** TODO.
+
+**Foundation tái sử dụng:** Redis L2/PubSub, Socket.IO, AuthSession, Permission Engine.
+
+**Lý do:** cache đã distributed nhưng Socket.IO rooms, presence, session invalidation và RATE_LIMIT_STORE mặc định vẫn local/memory. Đây là khoảng trống chính nếu chạy nhiều app instance.
+
+Phạm vi:
+
+- Socket.IO Redis adapter hoặc cơ chế tương đương qua Redis hiện có.
+- Distributed user/visitor presence và online count.
+- Session/user invalidation phải tác động mọi instance.
+- Permission change/admin events/system events gửi đúng toàn cluster.
+- Rate limit nhạy cảm chuyển sang shared Redis store với memory fallback rõ ràng.
+- Kiểm thử 2 Node instance + 1 Redis: room delivery, logout/session replace, permission change, presence và rate-limit.
+
+**DONE khi:** hai instance có hành vi realtime/rate-limit giống một instance, không duplicate event và không bỏ sót thu hồi phiên.
+
+### P2 — CSP & Browser Security Hardening
+
+**Trạng thái:** TODO.
+
+**Lý do:** CSP hiện vẫn có script-src unsafe-inline/unsafe-eval và style-src unsafe-inline do Metronic/legacy compatibility.
+
+Phạm vi:
+
+- Đo/report vi phạm trước khi siết policy.
+- Loại unsafe-eval trước.
+- Chuyển inline script cần thiết sang file hoặc nonce/hash.
+- Tách policy chặt cho /admin, /auth, /api khỏi public appearance/custom code.
+- Giữ CAPTCHA Google/Cloudflare đúng nguồn tối thiểu.
+- Rà custom CSS/JS để không buộc nới CSP cho trang quản trị/xác thực.
+- Thêm regression test cho headers, nonce/hash và các trang login/register/admin.
+
+**DONE khi:** admin/auth không còn unsafe-eval; mục tiêu tiếp theo là loại unsafe-inline script mà không phá Metronic/CAPTCHA.
+
+### P3 — Disaster Recovery & Restore Drill
+
+**Trạng thái:** TODO.
+
+**Foundation tái sử dụng:** Backup/Verification, offsite foundation, Object Storage, SystemTask, Audit.
+
+Phạm vi:
+
+- Định nghĩa RPO/RTO thực tế.
+- Backup MongoDB + volume cần thiết + cấu hình/secret metadata an toàn.
+- Offsite backup lifecycle và retention.
+- Restore từ backup/offsite vào môi trường sạch.
+- Kiểm tra checksum/manifest trước restore.
+- Restore drill định kỳ có SystemTask/Audit/Incident nếu fail.
+- Runbook mất VPS, mất Mongo volume, lỗi object storage, rollback version.
+
+**DONE khi:** có thể dựng máy sạch từ tài liệu + backup gần nhất và xác minh health/readiness/dữ liệu bằng quy trình lặp lại được.
+
+### P4 — SLO, Metrics & Capacity
+
+**Trạng thái:** TODO.
+
+**Foundation tái sử dụng:** System Health, Database Health, Incident Center, Event Timeline, Analytics.
+
+Phạm vi:
+
+- Theo dõi p50/p95/p99 latency, error rate, event-loop lag, memory, Mongo/Redis latency.
+- SLO/threshold cho auth, API admin, webhook, job queue và public pages.
+- Capacity dashboard theo request rate/job backlog/socket count.
+- Alert chỉ khi vượt ngưỡng có ý nghĩa; tránh duplicate Incident.
+- Load test có profile rõ: guest traffic, login burst, webhook burst, addon/public share.
+
+**DONE khi:** có baseline hiệu năng, ngưỡng cảnh báo và capacity limit trước khi tối ưu.
+
+### P5 — Admin Frontend Modularization & Information Architecture
+
+**Trạng thái:** TODO; bước sắp xếp menu đầu tiên hoàn tất ở core 1.31.1.
+
+**Baseline:** public/js/admin.js khoảng 4.2k dòng, core-platform.js khoảng 2.5k dòng.
+
+Phạm vi:
+
+- Giữ một entry loader trung tâm, nhưng tách từng group/tab lớn thành module dễ debug.
+- Không tăng số require/mount backend rải rác.
+- Chuẩn hóa Website/System/Hệ Thống Nâng Cao theo information architecture mới.
+- Tận dụng Metronic 8.2.1, dark/system theme, responsive và accessibility.
+- Giữ deep-link /admin?tab=... tương thích.
+- Browser test cho navigation/quyền/subtab/mobile.
+
+**DONE khi:** admin entry chủ yếu điều phối; module độc lập có cleanup rõ; không đổi contract API và deep-link cũ vẫn chạy.
+
+### P6 — Addon Trust, Isolation & Lifecycle
+
+**Trạng thái:** TODO.
+
+**Foundation tái sử dụng:** Addon manager, ZIP inspection, permissions/capabilities, rollback revisions, Module Registry.
+
+Phạm vi:
+
+- Trusted publisher/signature hoặc checksum allowlist cho addon chính thức.
+- Permission/capability diff trước update.
+- Resource budget: upload/body/job/runtime/cron/network phù hợp từng capability.
+- Health/quarantine theo addon, không kéo core xuống.
+- Rollback version + migration compatibility rõ.
+- Audit install/update/enable/disable/permission/data migration.
+- Test addon lỗi, addon treo, addon upgrade fail và rollback.
+
+**DONE khi:** một addon lỗi trong phạm vi capability không làm mất availability của core hoặc addon khác.
+
+### P7 — External Provider & Release Smoke Matrix
+
+**Trạng thái:** TODO.
+
+**Lý do:** CI hiện dùng provider doubles tốt, nhưng Google/Facebook/CAPTCHA/Turnstile với key thật vẫn cần smoke sau cấu hình.
+
+Phạm vi:
+
+- Smoke checklist cho Google OAuth, Facebook OAuth, reCAPTCHA v2/v3, Turnstile, Telegram OTP, SMTP, S3/R2/MinIO.
+- Không đưa secret production vào CI.
+- Browser matrix desktop/mobile cho auth, admin navigation, theme system và i18n.
+- Release candidate smoke trên staging hoặc tài khoản test trước production.
+- Ghi kết quả provider thực tế vào release evidence.
+
+**DONE khi:** mỗi provider bật production có smoke evidence gần nhất và rollback path rõ.
+
+### Thứ tự thực hiện giai đoạn mới
+
+P0 → P1 → P2 → P3 → P4 → P5 → P6 → P7
+
+Ngoại lệ: bug production hoặc lỗ hổng xác nhận được luôn được ưu tiên trước roadmap.
+
 ## Bổ sung theo yêu cầu
 
 - [x] Google/Facebook login, OTP Telegram thay mật khẩu và Google reCAPTCHA v3 — core 1.28.0; xem [AUTH_METHODS.md](AUTH_METHODS.md).

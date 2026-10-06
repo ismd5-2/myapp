@@ -1,3 +1,11 @@
+## 2026-10-06 — Admin navigation và roadmap giai đoạn mới (core 1.31.1)
+
+- Gom **Nhật ký quản trị**, **Email đã gửi** và **Hàng đợi email** vào nhóm **Hệ thống**; giữ deep-link /admin?tab=audit, /admin?tab=emails và /admin?tab=outbox.
+- Chuyển **Thông báo** và **Giao diện** vào nhóm **Website**; giữ deep-link /admin?tab=notifications và /admin?tab=layout.
+- Giảm top-level Admin còn Thống kê, Người dùng, Website, Hệ thống, Hệ Thống Nâng Cao và Tiện ích; quyền truy cập từng tab con vẫn dùng grant hiện tại.
+- Rà baseline production và mở roadmap production-grade mới: release hygiene, distributed realtime/rate limit, CSP hardening, disaster recovery, SLO/capacity, modular hóa Admin, addon lifecycle và provider smoke.
+- Ghi nhận technical debt cần xử lý ở P0: permission drift mode 600 trên source host và node_modules host lệch release image; production image/runtime hiện healthy và dependency audit trả 0 vulnerability.
+
 ## 2026-10-06 — CAPTCHA providers, social login UI và System theme (core 1.31.0)
 
 - CAPTCHA hỗ trợ Google reCAPTCHA v2 Checkbox, reCAPTCHA v3 và Cloudflare Turnstile; mỗi provider giữ Site Key/Secret Key riêng, secret đi qua Config encryption/Credentials Center.

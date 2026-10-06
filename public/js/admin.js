@@ -4017,7 +4017,9 @@
         tabs: [
           ["site", vi ? "Thiết lập website" : "Website settings"],
           ["languages", vi ? "Ngôn ngữ" : "Languages"],
-          ["configs", vi ? "Cấu hình" : "Configs"]
+          ["configs", vi ? "Cấu hình" : "Configs"],
+          ["notifications", vi ? "Thông báo" : "Notifications"],
+          ["layout", vi ? "Giao diện" : "Layout"]
         ]
       },
       system: {
@@ -4028,20 +4030,16 @@
           ["health", vi ? "Sức khỏe hệ thống" : "System health"],
           ["operations", vi ? "Chẩn đoán / cảnh báo" : "Diagnostics / alerts"],
           ["logs", vi ? "Nhật ký hệ thống" : "System logs"],
+          ["audit", vi ? "Nhật ký quản trị" : "Audit logs"],
+          ["emails", vi ? "Email đã gửi" : "Sent emails"],
+          ["outbox", vi ? "Hàng đợi email" : "Email outbox"],
           ["ssh", "SSH Terminal"],
           ["backups", vi ? "Sao lưu" : "Backups"],
           ["cron", "Cron"]
         ]
       }
     };
-    groups.emails = {
-      tabs: [
-        ["emails", vi ? "Lịch sử email" : "Email history"],
-        ["outbox", vi ? "Hàng đợi" : "Outbox"]
-      ]
-    };
     const parentTab = value => {
-      if (["emails", "outbox"].includes(value)) return "emails";
       if (groups.site.tabs.some(([id]) => id === value)) return "site";
       if (groups.system.tabs.some(([id]) => id === value)) return "system";
       return value;
