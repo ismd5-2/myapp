@@ -354,6 +354,7 @@
       outbox: "system",
       ssh: "system",
       backups: "system",
+      "release-smoke": "system",
       cron: "system",
       addons: "addons"
     };
@@ -374,6 +375,7 @@
           ["updates", vi ? "Cập nhật" : "Updates"],
           ["health", vi ? "Sức khỏe hệ thống" : "System health"],
           ["capacity", vi ? "SLO & công suất" : "SLO & capacity"],
+          ["release-smoke", vi ? "Provider & Release Smoke" : "Provider & Release Smoke"],
           ["operations", vi ? "Chẩn đoán / cảnh báo" : "Diagnostics / alerts"],
           ["logs", vi ? "Nhật ký hệ thống" : "System logs"],
           ["audit", vi ? "Nhật ký quản trị" : "Audit logs"],
@@ -400,6 +402,7 @@
       tasks: "system.read",
       health: "system.read",
       capacity: "system.read",
+      "release-smoke": "system.read",
       operations: "system.read",
       logs: "system.read",
       updates: "updates.read",

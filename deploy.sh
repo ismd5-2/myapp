@@ -407,6 +407,7 @@ if [ -d /www/server/app-update ]; then
 fi
 
 echo "[4/8] Building application image..."
+export RELEASE_SHA="$NEW_COMMIT"
 if ! docker compose build "$SERVICE"; then
     echo "Docker build failed."
     git reset --hard "$OLD_COMMIT"

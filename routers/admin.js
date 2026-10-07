@@ -886,6 +886,61 @@ router.post(
     return res.apiSuccess(data);
   }
 );
+
+router.get(
+  "/system/release-smoke",
+  require("../middleware/rateLimit")({ windowMs: 60000, max: 30, scope: "admin-release-smoke" }),
+  async (req, res) => res.apiSuccess(await services.releaseSmoke.snapshot())
+);
+router.post(
+  "/system/release-smoke/run",
+  require("../middleware/rateLimit")({ windowMs: 60000, max: 2, scope: "admin-release-smoke-all" }),
+  async (req, res) => {
+    const result = await services.systemTasks.run(
+      {
+        kind: "release_smoke",
+        title: "Release provider smoke matrix",
+        actor: req.user._id,
+        metadata: services.releaseSmoke.release()
+      },
+      task =>
+        services.releaseSmoke.runRequired({
+          actor: req.user._id,
+          progress: (progress, message) => task.update(progress, message)
+        })
+    );
+    await services.audit.record(req, {
+      action: "system.release_smoke",
+      resource: "system",
+      target: result.release.releaseSha || result.release.coreVersion,
+      metadata: { status: result.status, results: result.results }
+    });
+    return res.apiSuccess(result);
+  }
+);
+router.post(
+  "/system/release-smoke/:provider/run",
+  require("../middleware/rateLimit")({ windowMs: 60000, max: 5, scope: "admin-release-smoke-provider" }),
+  async (req, res) => {
+    const provider = String(req.params.provider || "");
+    if (!services.releaseSmoke.PROVIDERS.some(item => item.id === provider && !item.external))
+      throw new AppError(400, "errors.validation");
+    let result;
+    try {
+      result = await services.releaseSmoke.run(provider, {
+        actor: req.user._id,
+        allowInactive: req.body?.allowInactive === true
+      });
+    } finally {
+      await services.audit.record(req, {
+        action: "system.release_smoke_provider",
+        resource: "provider",
+        target: provider
+      });
+    }
+    return res.apiSuccess(result);
+  }
+);
 router.get("/system/logs", async (req, res) => {
   const limit = validation.integer(req.query.limit, { min: 1, max: 100, fallback: 50 });
   const after = req.query.after ? validation.objectId(req.query.after) : null;

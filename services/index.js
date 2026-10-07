@@ -34,6 +34,7 @@ const systemHealth = require("./systemHealth");
 const sloCapacity = require("./sloCapacity");
 const cspReports = require("./cspReports");
 const disasterRecovery = require("./disasterRecovery");
+const releaseSmoke = require("./releaseSmoke");
 const systemTasks = require("./systemTasks");
 const systemUpdates = require("./systemUpdates");
 const userActivity = require("./userActivity");
@@ -95,6 +96,7 @@ module.exports = {
   sloCapacity,
   cspReports,
   disasterRecovery,
+  releaseSmoke,
   systemTasks,
   systemUpdates,
   userActivity,

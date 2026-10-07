@@ -114,6 +114,7 @@ test("browser webhook CRUD, dialog cancellation, delegated reader and mobile lay
     assert.equal(await Endpoint.countDocuments(), 1, "cancelled delete does not mutate");
     await page.setViewport({ width: 390, height: 844 });
     assert.equal(await page.$eval("#webhook-name", element => element.getBoundingClientRect().right <= 390), true);
+    await page.close();
     const readerPage = await browser.newPage();
     const readerSession = await services.auth.createSession(reader, { get: () => "Browser reader", ip: "127.0.0.1" });
     await readerPage.setCookie(

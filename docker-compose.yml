@@ -28,7 +28,10 @@ services:
       - addons_data:/app/addon-data
 
   app:
-    build: .
+    build:
+      context: .
+      args:
+        RELEASE_SHA: ${RELEASE_SHA:-unknown}
     logging: *default-logging
     restart: unless-stopped
     init: true

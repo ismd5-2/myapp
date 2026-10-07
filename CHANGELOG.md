@@ -1,3 +1,13 @@
+## 2026-10-07 — External Provider & Release Smoke Matrix (core 1.38.0)
+
+- Thêm ProviderSmoke evidence gắn core version + exact deployed commit SHA; evidence cũ/khác commit tự chuyển STALE và không thể làm release ready.
+- Live smoke không đưa secret vào CI: Google OAuth invalid-grant preflight, Facebook app credential validation, reCAPTCHA/Turnstile secret validation, Telegram getMe, SMTP TLS/auth verify và S3/R2/MinIO health roundtrip.
+- Production Chromium smoke kiểm desktop/mobile, vi/en, social-login visibility và CAPTCHA runtime trên domain thật; GitHub browser matrix tiếp tục kiểm auth/admin/theme/i18n bằng MongoDB test riêng.
+- Thêm Admin Hệ thống → Provider & Release Smoke bằng Metronic với PASS/FAIL/STALE/INACTIVE/NOT CONFIGURED, thời gian, source, version/SHA và thao tác smoke từng provider/toàn bộ provider đang bật.
+- Deploy bake RELEASE_SHA từ CI-verified SHA vào Docker image; CLI release:smoke chạy provider smoke, xem readiness và ghi browser-CI evidence sau deploy.
+- Evidence chỉ lưu metadata/error đã sanitize, không lưu OAuth/access token, CAPTCHA secret, SMTP password hay S3 credential. Rollback/fallback từng provider được ghi tại docs/PROVIDER_RELEASE_SMOKE.md.
+- Thêm integration regression chống leak secret/token và Chromium release matrix cho auth/admin/theme/i18n/mobile.
+
 ## 2026-10-07 — Addon Trust, Isolation & Lifecycle (core 1.37.0)
 
 - Hoàn tất P6: addon chính thức được xác minh bằng content SHA-256 ổn định; addon upload phải có checksum allowlist, native code cần duyệt riêng và trust có thể revoke.

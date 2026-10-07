@@ -6,7 +6,9 @@
 #   - Chạy bằng user không phải root.
 FROM node:22-alpine
 
+ARG RELEASE_SHA=unknown
 ENV NODE_ENV=production
+ENV RELEASE_SHA=${RELEASE_SHA}
 
 RUN apk add --no-cache chromium
 ENV BANKING_CHROMIUM_PATH=/usr/bin/chromium-browser

@@ -1349,6 +1349,10 @@
           await loadScript("/js/slo-capacity.js");
           capacityCleanup = window.renderSloCapacity(panel, vi, { canWrite: hasGrant("system.write") });
         },
+        "release-smoke": async () => {
+          await loadScript("/js/release-smoke.js");
+          await window.renderReleaseSmoke(panel, vi, { canWrite: hasGrant("system.write") });
+        },
         operations: async () => {
           await loadScript("/js/admin-operations.js");
           operationsCleanup = await window.renderOperations(panel, vi);
