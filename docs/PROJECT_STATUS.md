@@ -2,7 +2,7 @@
 
 > Cập nhật gần nhất: 2026-10-07
 > Source baseline trước giai đoạn mới: `6e9abebe3db955f82ee1d695533e2d59df64e3fd`
-> App version: `1.32.3` (hotfix CronRun retention history: đồng bộ `retention_cleanup` để lịch sử cron không bị mất; rollout đối chiếu CI/CD commit hiện tại)
+> App version: `1.32.4` (hotfix API Tools TTL index: bỏ duplicate `expiresAt` index, bundled addon API & Email Tools 2.0.2; rollout đối chiếu CI/CD commit hiện tại)
 
 ## Nguồn sự thật
 

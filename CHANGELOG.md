@@ -1,3 +1,9 @@
+## 2026-10-07 — API Tools TTL index hotfix (core 1.32.4)
+
+- Sửa warning Mongoose khi khởi động API Tools: WebhookBox/WebhookEvent không còn khai báo `expiresAt` đồng thời bằng `index: true` và TTL `schema.index()`.
+- Giữ TTL index `expireAfterSeconds: 0` làm nguồn chuẩn duy nhất, tránh duplicate schema index mà không thay đổi thời gian lưu webhook.
+- Bump bundled addon **API & Email Tools** từ `2.0.1` lên `2.0.2` để Addon Manager có thể nâng cấp package đang cài theo đúng backup/digest/rollback lifecycle.
+
 ## 2026-10-07 — Cron retention history hotfix (core 1.32.3)
 
 - Sửa lỗi production `cron.history_failed`: job `retention_cleanup` chạy cleanup thành công nhưng `CronRun` từ chối lưu lịch sử vì enum `task` chưa có `retention_cleanup`.

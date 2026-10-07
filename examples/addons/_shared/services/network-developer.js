@@ -292,7 +292,7 @@ module.exports = host => {
         name: { type: String, required: true, trim: true, maxlength: 120 },
         slug: { type: String, required: true, unique: true, index: true, maxlength: 64 },
         active: { type: Boolean, default: true },
-        expiresAt: { type: Date, required: true, index: true }
+        expiresAt: { type: Date, required: true }
       },
       { timestamps: true, versionKey: false }
     );
@@ -308,7 +308,7 @@ module.exports = host => {
         headers: { type: Schema.Types.Mixed, default: {} },
         body: { type: String, default: "", maxlength: MAX_WEBHOOK_BODY },
         ip: { type: String, default: "", maxlength: 128 },
-        expiresAt: { type: Date, required: true, index: true }
+        expiresAt: { type: Date, required: true }
       },
       { timestamps: true, versionKey: false }
     );
