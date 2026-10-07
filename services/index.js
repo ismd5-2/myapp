@@ -12,6 +12,8 @@ const fragments = require("./fragments");
 const email = require("./email");
 const totp = require("./totp");
 const backup = require("./backup");
+const backupOffsite = require("./backupOffsite");
+const backupVerification = require("./backupVerification");
 const cron = require("./cron");
 const realtimeCluster = require("./realtimeCluster");
 const realtime = require("./realtime");
@@ -31,6 +33,7 @@ const systemAlerts = require("./systemAlerts");
 const systemHealth = require("./systemHealth");
 const sloCapacity = require("./sloCapacity");
 const cspReports = require("./cspReports");
+const disasterRecovery = require("./disasterRecovery");
 const systemTasks = require("./systemTasks");
 const systemUpdates = require("./systemUpdates");
 const userActivity = require("./userActivity");
@@ -70,6 +73,8 @@ module.exports = {
   email,
   totp,
   backup,
+  backupOffsite,
+  backupVerification,
   cron,
   realtimeCluster,
   realtime,
@@ -89,6 +94,7 @@ module.exports = {
   systemHealth,
   sloCapacity,
   cspReports,
+  disasterRecovery,
   systemTasks,
   systemUpdates,
   userActivity,

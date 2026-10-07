@@ -11,6 +11,8 @@ const cronRunSchema = new mongoose.Schema(
       type: String,
       enum: [
         "backup",
+        "backup_verify",
+        "disaster_recovery_drill",
         "http",
         "tmproxy",
         "backup_cleanup",

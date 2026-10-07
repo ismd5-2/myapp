@@ -1,3 +1,14 @@
+## 2026-10-07 — Disaster Recovery & Restore Drill (core 1.36.0)
+
+- Hoàn tất P3 với RPO mặc định 24 giờ, RTO 120 phút và DR Center ngay trong Hệ thống → Sao lưu để hiển thị trạng thái recovery point, drill và offsite thực tế.
+- Backup mới có recovery.json kiểm SHA-256/byte size cho metadata, Mongo manifest, source archive và runtime archive; giữ backward compatibility với backup v2 cũ nhưng chỉ backup mới đạt đầy đủ mới được đánh dấu DR-ready.
+- Runtime backup mở rộng thêm addon-data bên cạnh public/uploads và public/custom; source archive loại các runtime volume, .env, .git, node_modules và backups.
+- Isolated restore verification kiểm MongoDB + source.tar.gz + files.tar.gz, chặn path traversal, symlink và special file; integration test xác nhận archive bị sửa bị chặn trước restore.
+- Offsite S3/R2/MinIO có env fallback cho clean-machine recovery, AES-256-GCM, retention tự động, prune/delete và verify trực tiếp bản mã hóa mà không cần import lâu dài vào local.
+- Thêm task disaster_recovery_drill theo lịch tuần, kết quả đi qua SystemTask/Audit/Event Timeline; lỗi drill dùng alert log để tạo Incident Center. CronRun đồng thời được sửa enum thiếu backup_verify.
+- Thêm CLI npm run dr:restore với dry-run mặc định và confirmation bắt buộc khi apply; tài liệu runbook mất VPS, Mongo volume, object storage và rollback version tại docs/DISASTER_RECOVERY.md.
+- Admin UI tiếp tục dùng Metronic: card RPO/RTO/DR-ready/Offsite, action menu chạy local/offsite drill và quản lý retention/verify/delete bản offsite.
+
 ## 2026-10-07 — CSP & Browser Security Hardening (core 1.35.0)
 
 - Hoàn tất P2: /admin và /auth/* dùng CSP script policy chặt với nonce ngẫu nhiên theo từng request; /api cũng dùng policy chặt; bỏ hoàn toàn unsafe-eval và không còn unsafe-inline trong script-src của các khu vực bảo vệ.

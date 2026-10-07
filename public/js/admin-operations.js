@@ -50,6 +50,7 @@
       ["region", "Region", "text"],
       ["bucket", "Bucket", "text"],
       ["prefix", "Prefix", "text"],
+      ["retentionCount", t("Số bản offsite giữ lại", "Offsite retention count"), "number"],
       ["accessKey", "Access key", "password"],
       ["secretKey", "Secret key", "password"]
     ]) {
@@ -58,6 +59,10 @@
       input.type = type;
       input.id = "offsite-" + key;
       input.autocomplete = type === "password" ? "new-password" : "off";
+      if (type === "number") {
+        input.min = "1";
+        input.max = "365";
+      }
       if (type === "checkbox") input.checked = state[key];
       else input.value = state[key] || "";
       if (type === "password" && state.hasCredentials)
@@ -148,6 +153,47 @@
                               App.toast(error.message, true);
                             }
                           }
+                        },
+                        {
+                          label: t("Kiểm tra phục hồi trực tiếp", "Verify remote restore"),
+                          action: async () => {
+                            try {
+                              await App.request(
+                                "/api/admin/backups/offsite/" + encodeURIComponent(item.id) + "/verify",
+                                { method: "POST", body: {} }
+                              );
+                              App.toast(
+                                t(
+                                  "Bản offsite giải mã và phục hồi cách ly thành công.",
+                                  "The offsite backup decrypted and restored successfully in isolation."
+                                )
+                              );
+                            } catch (error) {
+                              App.toast(error.message, true);
+                            }
+                          }
+                        },
+                        { divider: true },
+                        {
+                          label: t("Xóa bản offsite", "Delete remote backup"),
+                          danger: true,
+                          action: async () => {
+                            if (
+                              !(await App.confirm(
+                                t("Xóa vĩnh viễn bản offsite này?", "Delete this remote backup permanently?")
+                              ))
+                            )
+                              return;
+                            try {
+                              await App.request("/api/admin/backups/offsite/" + encodeURIComponent(item.id), {
+                                method: "DELETE"
+                              });
+                              row.remove();
+                              App.toast(t("Đã xóa bản offsite.", "Remote backup deleted."));
+                            } catch (error) {
+                              App.toast(error.message, true);
+                            }
+                          }
                         }
                       ],
                       { label: t("Thao tác", "Actions") }
@@ -155,6 +201,23 @@
                   );
                   list.append(row);
                 }
+              } catch (error) {
+                App.toast(error.message, true);
+              }
+            }
+          },
+          {
+            label: t("Dọn kho theo retention", "Prune remote retention"),
+            action: async () => {
+              try {
+                const keep = Math.max(1, Math.min(365, Number(controls.retentionCount.value) || 30));
+                const result = await App.request("/api/admin/backups/offsite/prune", {
+                  method: "POST",
+                  body: { keep }
+                });
+                App.toast(
+                  t("Đã dọn kho ngoài VPS: ", "Remote retention pruned: ") + String(result.data?.removed?.length || 0)
+                );
               } catch (error) {
                 App.toast(error.message, true);
               }

@@ -421,32 +421,78 @@ router.patch("/users/:id", async (req, res) => {
   return res.apiSuccess(user);
 });
 
-router.get("/backups/offsite/settings", (req, res) => res.apiSuccess(require("../services/backupOffsite").settings()));
+router.get("/backups/disaster-recovery/status", async (req, res) =>
+  res.apiSuccess(await services.disasterRecovery.status())
+);
+router.post(
+  "/backups/disaster-recovery/drill",
+  require("../middleware/rateLimit")({ windowMs: 60000, max: 5, scope: "admin-dr-drill" }),
+  async (req, res) => {
+    const source = req.body?.source === "offsite" ? "offsite" : "local";
+    const backupId = req.body?.backupId ? String(req.body.backupId) : "";
+    return res.apiSuccess(
+      await services.disasterRecovery.drill({
+        source,
+        backupId,
+        actor: req.user._id,
+        request: req,
+        scheduled: false
+      })
+    );
+  }
+);
+
+router.get("/backups/offsite/settings", (req, res) => res.apiSuccess(services.backupOffsite.settings()));
 router.put("/backups/offsite/settings", async (req, res) => {
-  const result = await require("../services/backupOffsite").update(req.body);
+  const result = await services.backupOffsite.update(req.body);
   await services.audit.record(req, { action: "backup.offsite_settings", resource: "backup" });
   res.apiSuccess(result);
 });
-router.post("/backups/offsite/test", async (req, res) =>
-  res.apiSuccess(await require("../services/backupOffsite").test())
-);
-router.get("/backups/offsite/list", async (req, res) =>
-  res.apiSuccess(await require("../services/backupOffsite").list())
-);
+router.post("/backups/offsite/test", async (req, res) => res.apiSuccess(await services.backupOffsite.test()));
+router.get("/backups/offsite/list", async (req, res) => res.apiSuccess(await services.backupOffsite.list()));
+router.post("/backups/offsite/prune", async (req, res) => {
+  const keep = validation.integer(req.body.keep, { min: 1, max: 365, fallback: null });
+  if (!keep) throw new AppError(400, "errors.validation");
+  const result = await services.backupOffsite.prune(keep);
+  await services.audit.record(req, {
+    action: "backup.offsite_prune",
+    resource: "backup",
+    metadata: { keep, removed: result.removed }
+  });
+  return res.apiSuccess(result);
+});
+router.post("/backups/offsite/:id/verify", async (req, res) => {
+  const result = await services.backupOffsite.verify(req.params.id);
+  await services.audit.record(req, {
+    action: "backup.offsite_verify",
+    resource: "backup",
+    target: req.params.id
+  });
+  return res.apiSuccess(result);
+});
+router.delete("/backups/offsite/:id", async (req, res) => {
+  await services.backupOffsite.remove(req.params.id);
+  await services.audit.record(req, {
+    action: "backup.offsite_delete",
+    resource: "backup",
+    target: req.params.id
+  });
+  return res.apiSuccess(null);
+});
 router.post("/backups/offsite/:id/import", async (req, res) => {
-  const result = await require("../services/backupOffsite").importBackup(req.params.id);
+  const result = await services.backupOffsite.importBackup(req.params.id);
   await services.audit.record(req, { action: "backup.offsite_import", resource: "backup", target: req.params.id });
   res.apiSuccess(result);
 });
 router.post("/backups/:id/offsite", async (req, res) => {
-  const result = await require("../services/backupOffsite").upload(req.params.id);
+  const result = await services.backupOffsite.upload(req.params.id);
   await services.audit.record(req, { action: "backup.offsite_upload", resource: "backup", target: req.params.id });
   res.apiSuccess(result);
 });
 router.post("/backups/:id/verify", async (req, res) => {
   const result = await services.systemTasks.run(
     { kind: "backup_verify", title: "Verify backup " + req.params.id, actor: req.user._id },
-    () => require("../services/backupVerification").verify(req.params.id)
+    () => services.backupVerification.verify(req.params.id)
   );
   await services.audit.record(req, { action: "backup.verify", resource: "backup", target: req.params.id });
   res.apiSuccess(result);
@@ -535,6 +581,7 @@ router.post("/backups/prune", async (req, res) => {
 const CRON_TASKS = [
   "backup",
   "backup_verify",
+  "disaster_recovery_drill",
   "http",
   "tmproxy",
   "backup_cleanup",

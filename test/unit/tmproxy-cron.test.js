@@ -25,7 +25,13 @@ test("TMProxy is available as a first-class cron task without a second scheduler
   assert.match(service, /tmproxy\.getNewProxy\("random"\)/);
   assert.match(service, /name: "TMProxy refresh"/);
   assert.match(service, /intervalMinutes: 60/);
-  assert.match(router, /const CRON_TASKS = \[\s*"backup",\s*"backup_verify",\s*"http",\s*"tmproxy"/);
-  assert.match(frontend, /select\(\["http", "backup", "backup_verify", "tmproxy", \.\.\.cleanupTasks\]/);
+  assert.match(
+    router,
+    /const CRON_TASKS = \[\s*"backup",\s*"backup_verify",\s*"disaster_recovery_drill",\s*"http",\s*"tmproxy"/
+  );
+  assert.match(
+    frontend,
+    /const task = select\(\s*\[\s*"http",\s*"backup",\s*"backup_verify",\s*"disaster_recovery_drill",\s*"tmproxy",\s*\.\.\.cleanupTasks\s*\]/
+  );
   assert.match(frontend, /TMProxy refresh/);
 });

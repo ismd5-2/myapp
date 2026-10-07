@@ -125,7 +125,10 @@ async function runJob(job, scheduled, request) {
     const startedAt = new Date(started);
     let response = "";
     try {
-      if (locked.task === "backup_verify") {
+      if (locked.task === "disaster_recovery_drill") {
+        const source = require("./backupOffsite").settings().enabled ? "offsite" : "local";
+        response = JSON.stringify(await require("./disasterRecovery").drill({ source, scheduled: true }));
+      } else if (locked.task === "backup_verify") {
         const latest = (await backup.list())[0];
         if (!latest) throw new Error("No backup available to verify");
         response = JSON.stringify(await require("./backupVerification").verify(latest.id));
@@ -156,23 +159,25 @@ async function runJob(job, scheduled, request) {
       } else throw new Error("Unsupported cron task");
       locked.lastStatus = "success";
       locked.lastMessage =
-        locked.task === "http"
-          ? "HTTP " + locked.lastHttpStatus
-          : locked.task === "tmproxy"
-            ? "TMProxy refreshed"
-            : locked.task === "backup_cleanup"
-              ? "Old backups cleaned"
-              : locked.task === "audit_cleanup"
-                ? "Old audit logs cleaned"
-                : locked.task === "analytics_cleanup"
-                  ? "Old analytics logs cleaned"
-                  : locked.task === "email_cleanup"
-                    ? "Old email history cleaned"
-                    : locked.task === "system_log_cleanup"
-                      ? "Old system logs cleaned"
-                      : locked.task === "retention_cleanup"
-                        ? "Core retention data cleaned"
-                        : "Completed";
+        locked.task === "disaster_recovery_drill"
+          ? "DR restore drill completed"
+          : locked.task === "http"
+            ? "HTTP " + locked.lastHttpStatus
+            : locked.task === "tmproxy"
+              ? "TMProxy refreshed"
+              : locked.task === "backup_cleanup"
+                ? "Old backups cleaned"
+                : locked.task === "audit_cleanup"
+                  ? "Old audit logs cleaned"
+                  : locked.task === "analytics_cleanup"
+                    ? "Old analytics logs cleaned"
+                    : locked.task === "email_cleanup"
+                      ? "Old email history cleaned"
+                      : locked.task === "system_log_cleanup"
+                        ? "Old system logs cleaned"
+                        : locked.task === "retention_cleanup"
+                          ? "Core retention data cleaned"
+                          : "Completed";
     } catch (error) {
       locked.lastStatus = "failed";
       locked.lastHttpStatus = error.statusCode || null;
@@ -273,6 +278,24 @@ async function init() {
         task: "backup",
         enabled: false,
         schedule: { type: "daily", time: "03:00", timezone: "UTC", intervalMinutes: 1440 }
+      }
+    },
+    { upsert: true, new: true }
+  );
+  await CronJob.findOneAndUpdate(
+    { task: "disaster_recovery_drill" },
+    {
+      $setOnInsert: {
+        name: "Weekly disaster recovery drill",
+        task: "disaster_recovery_drill",
+        enabled: ["1", "true", "yes", "on"].includes(String(process.env.DR_DRILL_ENABLED || "").toLowerCase()),
+        schedule: {
+          type: "weekly",
+          time: "04:30",
+          timezone: "Asia/Ho_Chi_Minh",
+          weekdays: [0],
+          intervalMinutes: 10080
+        }
       }
     },
     { upsert: true, new: true }

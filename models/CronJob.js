@@ -11,6 +11,7 @@ const cronJobSchema = new mongoose.Schema(
       enum: [
         "backup",
         "backup_verify",
+        "disaster_recovery_drill",
         "http",
         "tmproxy",
         "backup_cleanup",

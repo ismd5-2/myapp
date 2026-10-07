@@ -7,31 +7,54 @@ const {
   S3Client,
   PutObjectCommand,
   GetObjectCommand,
+  DeleteObjectCommand,
   ListObjectsV2Command,
   HeadBucketCommand
 } = require("@aws-sdk/client-s3");
 const config = require("./config");
 const operationLock = require("./operationLock");
 const AppError = require("./appError");
+const logger = require("./logger");
 const { safeBackupId } = require("./backupFormat");
+
+function boolEnv(name, fallback = false) {
+  const value = String(process.env[name] || "")
+    .trim()
+    .toLowerCase();
+  if (!value) return fallback;
+  return ["1", "true", "yes", "on"].includes(value);
+}
+
+function safeRetention(value) {
+  const count = Number(value);
+  return Number.isInteger(count) && count >= 1 && count <= 365 ? count : 30;
+}
+
 function settings({ secrets = false } = {}) {
   const secretKey = String(config.get("backup_s3_secret_key", process.env.BACKUP_S3_SECRET_KEY || ""));
   const accessKey = String(config.get("backup_s3_access_key", process.env.BACKUP_S3_ACCESS_KEY || ""));
+  const rawPrefix = String(config.get("backup_s3_prefix", process.env.BACKUP_S3_PREFIX || "app/"));
   return {
-    enabled: config.get("backup_offsite_enabled", false) === true,
+    enabled: config.get("backup_offsite_enabled", boolEnv("BACKUP_OFFSITE_ENABLED")) === true,
     endpoint: String(config.get("backup_s3_endpoint", process.env.BACKUP_S3_ENDPOINT || "")),
     region: String(config.get("backup_s3_region", process.env.BACKUP_S3_REGION || "us-east-1")),
     bucket: String(config.get("backup_s3_bucket", process.env.BACKUP_S3_BUCKET || "")),
-    prefix: String(config.get("backup_s3_prefix", "app/")).replace(/([^/])$/, "$1/"),
+    prefix: rawPrefix.replace(/([^/])$/, "$1/"),
+    retentionCount: safeRetention(
+      config.get("backup_offsite_retention_count", process.env.BACKUP_OFFSITE_RETENTION_COUNT || 30)
+    ),
     accessKey: secrets ? accessKey : "",
     secretKey: secrets ? secretKey : "",
     hasCredentials: !!(accessKey && secretKey)
   };
 }
+
 async function update(input) {
   const next = { ...settings({ secrets: true }), ...input };
   if (!next.secretKey) next.secretKey = settings({ secrets: true }).secretKey;
   if (!next.accessKey) next.accessKey = settings({ secrets: true }).accessKey;
+  next.retentionCount = safeRetention(next.retentionCount);
+
   if (next.endpoint) {
     const url = new URL(next.endpoint);
     if (
@@ -45,25 +68,28 @@ async function update(input) {
     throw new AppError(400, "errors.validation");
   if (next.enabled && (!next.bucket || !next.accessKey || !next.secretKey))
     throw new AppError(400, "errors.validation");
+
   const mapping = {
-    enabled: "backup_offsite_enabled",
-    endpoint: "backup_s3_endpoint",
-    region: "backup_s3_region",
-    bucket: "backup_s3_bucket",
-    prefix: "backup_s3_prefix",
-    accessKey: "backup_s3_access_key",
-    secretKey: "backup_s3_secret_key"
+    enabled: ["backup_offsite_enabled", "boolean"],
+    endpoint: ["backup_s3_endpoint", "string"],
+    region: ["backup_s3_region", "string"],
+    bucket: ["backup_s3_bucket", "string"],
+    prefix: ["backup_s3_prefix", "string"],
+    retentionCount: ["backup_offsite_retention_count", "number"],
+    accessKey: ["backup_s3_access_key", "string"],
+    secretKey: ["backup_s3_secret_key", "string"]
   };
   await config.setMany(
-    Object.entries(mapping).map(([name, key]) => ({
+    Object.entries(mapping).map(([name, [key, type]]) => ({
       key,
       value: next[name],
-      type: name === "enabled" ? "boolean" : "string",
+      type,
       description: "Offsite backup " + name
     }))
   );
   return settings();
 }
+
 function client() {
   const s = settings({ secrets: true });
   if (!s.bucket || !s.accessKey || !s.secretKey) throw new AppError(503, "admin.offsite_not_configured");
@@ -75,25 +101,28 @@ function client() {
     credentials: { accessKeyId: s.accessKey, secretAccessKey: s.secretKey }
   });
 }
+
 function key() {
   const raw = process.env.BACKUP_ENCRYPTION_KEY || process.env.TOTP_ENCRYPTION_KEY;
   if (!/^[a-f0-9]{64}$/i.test(raw || "")) throw new AppError(503, "admin.backup_encryption_key_invalid");
   return Buffer.from(raw, "hex");
 }
+
 async function encrypt(input, output) {
-  const iv = crypto.randomBytes(12),
-    cipher = crypto.createCipheriv("aes-256-gcm", key(), iv);
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", key(), iv);
   await fs.writeFile(output, Buffer.concat([Buffer.from("QITB1"), iv]), { flag: "wx" });
   await pipeline(fsSync.createReadStream(input), cipher, fsSync.createWriteStream(output, { flags: "a" }));
   await fs.appendFile(output, cipher.getAuthTag());
 }
+
 async function decrypt(input, output) {
   const handle = await fs.open(input, "r");
   try {
     const size = (await handle.stat()).size;
     if (size < 33) throw new Error("Invalid encrypted backup");
-    const header = Buffer.alloc(17),
-      tag = Buffer.alloc(16);
+    const header = Buffer.alloc(17);
+    const tag = Buffer.alloc(16);
     await handle.read(header, 0, 17, 0);
     await handle.read(tag, 0, 16, size - 16);
     if (header.subarray(0, 5).toString() !== "QITB1") throw new Error("Invalid encrypted backup");
@@ -111,11 +140,75 @@ async function decrypt(input, output) {
     await handle.close();
   }
 }
+
 const objectKey = id => settings().prefix + id + ".qit.enc";
+
+async function listWithClient(s3) {
+  const current = settings();
+  const items = [];
+  let token;
+  do {
+    const result = await s3.send(
+      new ListObjectsV2Command({
+        Bucket: current.bucket,
+        Prefix: current.prefix,
+        ContinuationToken: token
+      }),
+      { abortSignal: AbortSignal.timeout(30000) }
+    );
+    for (const item of result.Contents || []) {
+      const id = item.Key?.slice(current.prefix.length).replace(/\.qit\.enc$/, "");
+      if (safeBackupId(id)) items.push({ id, bytes: item.Size, at: item.LastModified });
+    }
+    token = result.NextContinuationToken;
+  } while (token);
+  return items.sort((a, b) => new Date(b.at) - new Date(a.at));
+}
+
+async function list() {
+  const s3 = client();
+  try {
+    return await listWithClient(s3);
+  } finally {
+    s3.destroy();
+  }
+}
+
+async function removeUnlocked(id, s3 = null) {
+  if (!safeBackupId(id)) throw new AppError(400, "errors.validation");
+  const own = !s3;
+  const remote = s3 || client();
+  try {
+    await remote.send(new DeleteObjectCommand({ Bucket: settings().bucket, Key: objectKey(id) }), {
+      abortSignal: AbortSignal.timeout(30000)
+    });
+    return true;
+  } finally {
+    if (own) remote.destroy();
+  }
+}
+
+async function pruneUnlocked(keep = settings().retentionCount) {
+  const safeKeep = safeRetention(keep);
+  const s3 = client();
+  try {
+    const items = await listWithClient(s3);
+    const removed = [];
+    for (const item of items.slice(safeKeep)) {
+      await removeUnlocked(item.id, s3);
+      removed.push(item.id);
+    }
+    if (removed.length) logger.info("backup.offsite_pruned", { count: removed.length, keep: safeKeep });
+    return { keep: safeKeep, removed };
+  } finally {
+    s3.destroy();
+  }
+}
+
 async function uploadUnlocked(id) {
   if (!safeBackupId(id)) throw new AppError(400, "errors.validation");
-  const backup = require("./backup"),
-    archive = await backup.archiveUnlocked(id);
+  const backup = require("./backup");
+  const archive = await backup.archiveUnlocked(id);
   if (!archive) throw new AppError(404, "admin.backup_not_found");
   const output = archive.path + "." + crypto.randomUUID() + ".enc";
   const s3 = client();
@@ -127,93 +220,124 @@ async function uploadUnlocked(id) {
         Key: objectKey(id),
         Body: fsSync.createReadStream(output),
         ContentLength: (await fs.stat(output)).size,
-        ContentType: "application/octet-stream"
+        ContentType: "application/octet-stream",
+        Metadata: {
+          format: "qitb1",
+          backupid: id
+        }
       }),
       { abortSignal: AbortSignal.timeout(10 * 60000) }
     );
     await config.set("backup_offsite_last_success", new Date().toISOString(), "string");
-    return { id, encrypted: true, uploadedAt: new Date() };
   } finally {
     s3.destroy();
     await fs.rm(output, { force: true });
   }
+
+  const retention = await pruneUnlocked().catch(error => {
+    logger.warn("backup.offsite_prune_failed", { error: error.message });
+    return { keep: settings().retentionCount, removed: [] };
+  });
+  return { id, encrypted: true, uploadedAt: new Date(), retention };
 }
+
 const upload = id => operationLock.run("offsite", () => uploadUnlocked(id));
-async function list() {
-  const s3 = client(),
-    items = [];
+
+async function downloaded(id, work) {
+  if (!safeBackupId(id)) throw new AppError(400, "errors.validation");
+  const backup = require("./backup");
+  await fs.mkdir(backup.BACKUP_ROOT, { recursive: true });
+  const stage = await fs.mkdtemp(path.join(backup.BACKUP_ROOT, ".offsite-"));
+  const s3 = client();
+  const encrypted = path.join(stage, "download.enc");
+  const archive = path.join(stage, "archive.tar.gz");
   try {
-    let token;
-    do {
-      const result = await s3.send(
-        new ListObjectsV2Command({ Bucket: settings().bucket, Prefix: settings().prefix, ContinuationToken: token }),
-        { abortSignal: AbortSignal.timeout(30000) }
-      );
-      for (const item of result.Contents || []) {
-        const id = item.Key?.slice(settings().prefix.length).replace(/\.qit\.enc$/, "");
-        if (safeBackupId(id)) items.push({ id, bytes: item.Size, at: item.LastModified });
+    const result = await s3.send(new GetObjectCommand({ Bucket: settings().bucket, Key: objectKey(id) }), {
+      abortSignal: AbortSignal.timeout(10 * 60000)
+    });
+    await pipeline(result.Body, fsSync.createWriteStream(encrypted, { flags: "wx" }));
+    await decrypt(encrypted, archive);
+
+    const entries = (await backup.command("tar", ["-tzf", archive])).split("\n").filter(Boolean);
+    if (entries.some(name => name.split("/")[0] !== id || name.split("/").includes("..")))
+      throw new Error("Unsafe backup archive");
+    const listing = (await backup.command("tar", ["-tvzf", archive])).split("\n").filter(Boolean);
+    if (listing.some(line => !["-", "d"].includes(line[0]))) throw new Error("Unsafe backup archive type");
+
+    const extraction = path.join(stage, "extracted");
+    await fs.mkdir(extraction);
+    await backup.command("tar", ["-xzf", archive, "-C", extraction, "--no-same-owner", "--no-same-permissions"]);
+    const directory = path.join(extraction, id);
+
+    async function check(dir) {
+      for (const name of await fs.readdir(dir)) {
+        const file = path.join(dir, name);
+        const stat = await fs.lstat(file);
+        if (stat.isSymbolicLink() || (!stat.isDirectory() && !stat.isFile()))
+          throw new Error("Unsafe backup archive entry");
+        if (stat.isDirectory()) await check(file);
       }
-      token = result.NextContinuationToken;
-    } while (token);
-    return items.sort((a, b) => new Date(b.at) - new Date(a.at));
+    }
+    await check(directory);
+    const validation = await backup.inspectDirectory(directory, id);
+    if (!validation.restorable) throw new Error("Invalid imported backup");
+    return await work(directory, validation);
   } finally {
     s3.destroy();
+    await fs.rm(stage, { recursive: true, force: true });
   }
 }
+
 async function importBackup(id) {
-  if (!safeBackupId(id)) throw new AppError(400, "errors.validation");
-  return operationLock.run("offsite", async () => {
-    const backup = require("./backup");
-    await fs.mkdir(backup.BACKUP_ROOT, { recursive: true });
-    const stage = await fs.mkdtemp(path.join(backup.BACKUP_ROOT, ".offsite-")),
-      s3 = client();
-    const encrypted = path.join(stage, "download.enc"),
-      archive = path.join(stage, "archive.tar.gz");
-    try {
-      const result = await s3.send(new GetObjectCommand({ Bucket: settings().bucket, Key: objectKey(id) }), {
-        abortSignal: AbortSignal.timeout(10 * 60000)
-      });
-      await pipeline(result.Body, fsSync.createWriteStream(encrypted, { flags: "wx" }));
-      await decrypt(encrypted, archive);
-      const entries = (await backup.command("tar", ["-tzf", archive])).split("\n").filter(Boolean);
-      if (entries.some(name => name.split("/")[0] !== id || name.split("/").includes("..")))
-        throw new Error("Unsafe backup archive");
-      const listing = (await backup.command("tar", ["-tvzf", archive])).split("\n").filter(Boolean);
-      if (listing.some(line => !["-", "d"].includes(line[0]))) throw new Error("Unsafe backup archive type");
+  return operationLock.run("offsite", async () =>
+    downloaded(id, async directory => {
+      const backup = require("./backup");
       if ((await backup.inspect(id)).exists) throw new AppError(409, "errors.validation");
-      const extraction = path.join(stage, "extracted");
-      await fs.mkdir(extraction);
-      await backup.command("tar", ["-xzf", archive, "-C", extraction, "--no-same-owner", "--no-same-permissions"]);
-      async function check(dir) {
-        for (const name of await fs.readdir(dir)) {
-          const file = path.join(dir, name),
-            stat = await fs.lstat(file);
-          if (stat.isSymbolicLink() || (!stat.isDirectory() && !stat.isFile()))
-            throw new Error("Unsafe backup archive entry");
-          if (stat.isDirectory()) await check(file);
-        }
-      }
-      await check(extraction);
-      await fs.rename(path.join(extraction, id), path.join(backup.BACKUP_ROOT, id));
+      const target = path.join(backup.BACKUP_ROOT, id);
+      await fs.cp(directory, target, { recursive: true, errorOnExist: true, force: false });
       const validation = await backup.inspect(id);
       if (!validation.restorable) {
-        await fs.rm(path.join(backup.BACKUP_ROOT, id), { recursive: true, force: true });
+        await fs.rm(target, { recursive: true, force: true });
         throw new Error("Invalid imported backup");
       }
       return validation;
-    } finally {
-      s3.destroy();
-      await fs.rm(stage, { recursive: true, force: true });
-    }
-  });
+    })
+  );
 }
+
+async function verify(id) {
+  return operationLock.run("offsite-verify", () =>
+    downloaded(id, directory => require("./backupVerification").perform(id, { directory, source: "offsite" }))
+  );
+}
+
+const prune = keep => operationLock.run("offsite-prune", () => pruneUnlocked(keep));
+const remove = id => operationLock.run("offsite-delete", () => removeUnlocked(id));
+
 async function test() {
   const s3 = client();
   try {
-    await s3.send(new HeadBucketCommand({ Bucket: settings().bucket }), { abortSignal: AbortSignal.timeout(15000) });
+    await s3.send(new HeadBucketCommand({ Bucket: settings().bucket }), {
+      abortSignal: AbortSignal.timeout(15000)
+    });
     return { connected: true };
   } finally {
     s3.destroy();
   }
 }
-module.exports = { settings, update, upload, uploadUnlocked, list, importBackup, test, encrypt, decrypt };
+
+module.exports = {
+  settings,
+  update,
+  upload,
+  uploadUnlocked,
+  list,
+  importBackup,
+  verify,
+  prune,
+  pruneUnlocked,
+  remove,
+  test,
+  encrypt,
+  decrypt
+};

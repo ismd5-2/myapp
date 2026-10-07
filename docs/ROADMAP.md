@@ -72,7 +72,7 @@ Phạm vi:
 
 ### P3 — Disaster Recovery & Restore Drill
 
-**Trạng thái:** TODO.
+**Trạng thái:** DONE — core 1.36.0.
 
 **Foundation tái sử dụng:** Backup/Verification, offsite foundation, Object Storage, SystemTask, Audit.
 
@@ -86,7 +86,7 @@ Phạm vi:
 - Restore drill định kỳ có SystemTask/Audit/Incident nếu fail.
 - Runbook mất VPS, mất Mongo volume, lỗi object storage, rollback version.
 
-**DONE khi:** có thể dựng máy sạch từ tài liệu + backup gần nhất và xác minh health/readiness/dữ liệu bằng quy trình lặp lại được.
+**DONE:** core 1.36.0 — RPO/RTO rõ ràng, recovery.json kiểm checksum toàn bộ DB/source/runtime, backup thêm addon-data, offsite AES-GCM có retention/delete/direct verify, restore drill local/offsite chạy Mongo + source + runtime trong môi trường cách ly qua SystemTask/Audit/Event/Incident, có clean-machine CLI và runbook mất VPS/Mongo/object storage/rollback. Integration test dựng recovery point và phát hiện archive bị sửa trước restore. Chi tiết: [DISASTER_RECOVERY.md](DISASTER_RECOVERY.md).
 
 ### P4 — SLO, Metrics & Capacity
 

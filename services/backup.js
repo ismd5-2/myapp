@@ -19,6 +19,20 @@ const BACKUP_ROOT = path.join(ROOT, "backups");
 const DEFAULT_RETENTION = 14;
 const operationLock = require("./operationLock");
 const INTERNAL = new Set(["operationlocks"]);
+const RUNTIME_DIRS = ["public/uploads", "public/custom", "addon-data"];
+const RECOVERY_MANIFEST_VERSION = 1;
+const REQUIRED_RECOVERY_ENV = ["MONGO_URI", "JWT_SECRET", "TOTP_ENCRYPTION_KEY", "APP_NAME", "APP_URL"];
+const OPTIONAL_RECOVERY_ENV = [
+  "BACKUP_ENCRYPTION_KEY",
+  "BACKUP_S3_ENDPOINT",
+  "BACKUP_S3_REGION",
+  "BACKUP_S3_BUCKET",
+  "BACKUP_S3_PREFIX",
+  "BACKUP_S3_ACCESS_KEY",
+  "BACKUP_S3_SECRET_KEY",
+  "REDIS_URL",
+  "UPDATE_SSH_FINGERPRINT"
+];
 
 function stamp(date = new Date()) {
   return date.toISOString().replace(/:/g, "-").replace(".", "-");
@@ -79,6 +93,9 @@ function tarSource(output) {
       "--exclude=node_modules",
       "--exclude=.git",
       "--exclude=.env",
+      "--exclude=public/uploads",
+      "--exclude=public/custom",
+      "--exclude=addon-data",
       "."
     ];
     const child = spawn("tar", args, { cwd: ROOT, stdio: ["ignore", "ignore", "pipe"] });
@@ -190,14 +207,30 @@ async function createUnlocked({ pruneAfter = true, reason = "manual" } = {}) {
   await fs.mkdir(dir);
   try {
     const database = await exportMongo(path.join(dir, "mongodb"));
-    await tarSource(path.join(dir, "source.tar.gz"));
-    await tarRuntime(path.join(dir, "files.tar.gz"));
-    const files = {
-      bytes: (await fs.stat(path.join(dir, "files.tar.gz"))).size,
-      sha256: await checksumFile(path.join(dir, "files.tar.gz"))
+    const sourcePath = path.join(dir, "source.tar.gz");
+    const filesPath = path.join(dir, "files.tar.gz");
+    await tarSource(sourcePath);
+    await tarRuntime(filesPath);
+    const source = {
+      bytes: (await fs.stat(sourcePath)).size,
+      sha256: await checksumFile(sourcePath)
     };
-    const info = { files, id, createdAt: new Date().toISOString(), reason, database };
+    const files = {
+      bytes: (await fs.stat(filesPath)).size,
+      sha256: await checksumFile(filesPath),
+      paths: [...RUNTIME_DIRS]
+    };
+    const info = {
+      source,
+      files,
+      id,
+      createdAt: new Date().toISOString(),
+      reason,
+      database,
+      recoveryManifest: "recovery.json"
+    };
     await fs.writeFile(path.join(dir, "backup.json"), JSON.stringify(info, null, 2));
+    await writeRecoveryManifest(dir, info);
     if (pruneAfter) await pruneUnlocked();
     return info;
   } catch (error) {
@@ -206,12 +239,13 @@ async function createUnlocked({ pruneAfter = true, reason = "manual" } = {}) {
   }
 }
 
-async function inspect(value) {
-  const id = safeBackupId(value);
+async function inspectDirectory(dir, expectedId = "") {
+  const id = safeBackupId(expectedId || path.basename(dir));
   if (!id) return { exists: false, restorable: false, reason: "invalid_id" };
-  const dir = path.join(BACKUP_ROOT, id);
   try {
     const info = JSON.parse(await fs.readFile(path.join(dir, "backup.json"), "utf8"));
+    if (info.id && info.id !== id) return { exists: true, id, restorable: false, reason: "backup_id_mismatch" };
+
     let manifest = info.database;
     if (!manifest?.collections)
       manifest = JSON.parse(await fs.readFile(path.join(dir, "mongodb", "manifest.json"), "utf8"));
@@ -227,21 +261,43 @@ async function inspect(value) {
         }
       }
     }
-    let filesRestorable = false;
-    if (info.files?.sha256) {
-      const file = path.join(dir, "files.tar.gz");
+
+    const verifyFile = async (filename, metadata) => {
+      if (!metadata?.sha256) return false;
       try {
-        filesRestorable = (await checksumFile(file)) === info.files.sha256;
+        const file = path.join(dir, filename);
+        const stat = await fs.stat(file);
+        return (
+          stat.isFile() &&
+          (metadata.bytes === undefined || stat.size === metadata.bytes) &&
+          (await checksumFile(file)) === metadata.sha256
+        );
       } catch {
-        filesRestorable = false;
+        return false;
       }
+    };
+
+    const filesRestorable = await verifyFile("files.tar.gz", info.files);
+    const sourceRestorable = await verifyFile("source.tar.gz", info.source);
+    const recovery = await verifyRecoveryManifest(dir, id);
+    if (recovery.present && !recovery.valid && validation.restorable) {
+      validation.restorable = false;
+      validation.reason = recovery.reason;
+      if (recovery.artifact) validation.artifact = recovery.artifact;
     }
+
     return {
       filesRestorable,
+      sourceRestorable,
+      recoveryReady: recovery.valid && filesRestorable && sourceRestorable,
+      recovery: recovery.valid ? recovery.manifest : null,
+      recoveryReason: recovery.valid ? null : recovery.reason,
+      source: info.source || null,
       files: info.files || null,
       exists: true,
       id,
       createdAt: info.createdAt,
+      reasonLabel: info.reason || "",
       database: manifest.database,
       collections: manifest.collections || [],
       ...validation,
@@ -252,6 +308,12 @@ async function inspect(value) {
     if (error.code === "ENOENT") return { exists: false, id, restorable: false, reason: "not_found" };
     return { exists: true, id, restorable: false, reason: "invalid_backup" };
   }
+}
+
+async function inspect(value) {
+  const id = safeBackupId(value);
+  if (!id) return { exists: false, restorable: false, reason: "invalid_id" };
+  return inspectDirectory(path.join(BACKUP_ROOT, id), id);
 }
 
 // Đọc tuần tự toàn bộ dữ liệu trước bất kỳ thao tác xóa/ghi DB nào.
@@ -371,9 +433,111 @@ async function checksumFile(file) {
   for await (const chunk of fsSync.createReadStream(file)) sum.update(chunk);
   return sum.digest("hex");
 }
+
+async function artifactMetadata(file, relativePath) {
+  const stat = await fs.stat(file);
+  return {
+    path: relativePath,
+    bytes: stat.size,
+    sha256: await checksumFile(file)
+  };
+}
+
+function recoveryEnvironment() {
+  const map = (names, required) =>
+    names.map(name => ({
+      name,
+      required,
+      configured: Boolean(String(process.env[name] || "").trim())
+    }));
+  return {
+    variables: [...map(REQUIRED_RECOVERY_ENV, true), ...map(OPTIONAL_RECOVERY_ENV, false)],
+    files: [
+      {
+        name: "system_update_key",
+        path: "/run/secrets/system_update_key",
+        required: false,
+        configured: fsSync.existsSync("/run/secrets/system_update_key")
+      }
+    ]
+  };
+}
+
+async function writeRecoveryManifest(dir, info) {
+  const artifacts = await Promise.all(
+    [
+      ["backup.json", "backup.json"],
+      ["mongodb/manifest.json", "mongodb/manifest.json"],
+      ["source.tar.gz", "source.tar.gz"],
+      ["files.tar.gz", "files.tar.gz"]
+    ].map(([relative, label]) => artifactMetadata(path.join(dir, relative), label))
+  );
+  const manifest = {
+    version: RECOVERY_MANIFEST_VERSION,
+    backupId: info.id,
+    createdAt: info.createdAt,
+    application: {
+      name: String(process.env.APP_NAME || "Application"),
+      version: require("../package.json").version,
+      node: process.version
+    },
+    targets: {
+      rpoHours: Math.max(1, Number(process.env.DR_RPO_HOURS || 24) || 24),
+      rtoMinutes: Math.max(15, Number(process.env.DR_RTO_MINUTES || 120) || 120)
+    },
+    database: {
+      name: info.database?.database || mongoose.connection.name,
+      formatVersion: info.database?.formatVersion,
+      encoding: info.database?.encoding,
+      collections: info.database?.collections?.length || 0
+    },
+    runtimePaths: [...(info.files?.paths || RUNTIME_DIRS)],
+    environment: recoveryEnvironment(),
+    artifacts
+  };
+  await fs.writeFile(path.join(dir, "recovery.json"), JSON.stringify(manifest, null, 2));
+  return manifest;
+}
+
+async function verifyRecoveryManifest(dir, expectedId = "") {
+  try {
+    const manifest = JSON.parse(await fs.readFile(path.join(dir, "recovery.json"), "utf8"));
+    if (
+      Number(manifest.version) !== RECOVERY_MANIFEST_VERSION ||
+      !safeBackupId(manifest.backupId) ||
+      (expectedId && manifest.backupId !== expectedId) ||
+      !Array.isArray(manifest.artifacts) ||
+      !manifest.artifacts.length
+    )
+      return { present: true, valid: false, reason: "invalid_recovery_manifest" };
+
+    const allowed = new Set(["backup.json", "mongodb/manifest.json", "source.tar.gz", "files.tar.gz"]);
+    for (const artifact of manifest.artifacts) {
+      if (
+        !allowed.has(artifact.path) ||
+        !Number.isSafeInteger(artifact.bytes) ||
+        artifact.bytes < 0 ||
+        !/^[a-f0-9]{64}$/.test(String(artifact.sha256 || ""))
+      )
+        return { present: true, valid: false, reason: "invalid_recovery_manifest" };
+      const file = path.join(dir, artifact.path);
+      const stat = await fs.stat(file);
+      if (!stat.isFile()) return { present: true, valid: false, reason: "invalid_recovery_artifact" };
+      if (stat.size !== artifact.bytes)
+        return { present: true, valid: false, reason: "recovery_artifact_size_mismatch", artifact: artifact.path };
+      if ((await checksumFile(file)) !== artifact.sha256)
+        return { present: true, valid: false, reason: "recovery_artifact_checksum_mismatch", artifact: artifact.path };
+    }
+    return { present: true, valid: true, reason: null, manifest };
+  } catch (error) {
+    if (error.code === "ENOENT") return { present: false, valid: false, reason: "missing_recovery_manifest" };
+    return { present: true, valid: false, reason: "invalid_recovery_manifest" };
+  }
+}
+
 async function tarRuntime(output) {
-  for (const dir of ["public/uploads", "public/custom"]) await ensureDir(path.join(ROOT, dir));
-  await command("tar", ["-czf", output, "-C", ROOT, "public/uploads", "public/custom"]);
+  for (const dir of RUNTIME_DIRS) await ensureDir(path.join(ROOT, dir));
+  await command("tar", ["-czf", output, "-C", ROOT, ...RUNTIME_DIRS]);
 }
 function command(program, args) {
   return new Promise((resolve, reject) => {
@@ -386,31 +550,72 @@ function command(program, args) {
     child.on("close", code => (code === 0 ? resolve(output) : reject(new Error(error || program + " failed"))));
   });
 }
+
+function normalizedArchivePath(value) {
+  return String(value || "")
+    .replace(/^\.\//, "")
+    .replace(/\/$/, "");
+}
+
+function safeArchivePath(value) {
+  const name = normalizedArchivePath(value);
+  if (!name) return true;
+  return !name.startsWith("/") && !name.split("/").includes("..") && !name.includes("\\");
+}
+
+async function verifyArchive(file, { kind = "runtime", runtimePaths = RUNTIME_DIRS, extract = false } = {}) {
+  const entries = (await command("tar", ["-tzf", file])).split("\n").filter(Boolean);
+  const normalizedRuntime = runtimePaths.map(normalizedArchivePath);
+  for (const raw of entries) {
+    if (!safeArchivePath(raw)) throw new Error("Unsafe backup archive path");
+    const name = normalizedArchivePath(raw);
+    if (!name) continue;
+    if (kind === "runtime") {
+      const allowed = normalizedRuntime.some(root => name === root || name.startsWith(root + "/"));
+      if (!allowed) throw new Error("Unexpected runtime backup path");
+    } else {
+      const blocked = ["backups", "node_modules", ".git", ".env", ...RUNTIME_DIRS].some(
+        root => name === root || name.startsWith(root + "/")
+      );
+      if (blocked) throw new Error("Unexpected source backup path");
+    }
+  }
+  const listing = (await command("tar", ["-tvzf", file])).split("\n").filter(Boolean);
+  if (listing.some(line => !["-", "d"].includes(line[0])))
+    throw new Error("Archive links or special files are not allowed");
+
+  if (!extract) return { entries: entries.length };
+  const stage = await fs.mkdtemp(path.join(BACKUP_ROOT, ".dr-verify-"));
+  try {
+    await command("tar", ["-xzf", file, "-C", stage, "--no-same-owner", "--no-same-permissions"]);
+    async function assertTree(dir) {
+      for (const name of await fs.readdir(dir)) {
+        const target = path.join(dir, name);
+        const stat = await fs.lstat(target);
+        if (stat.isSymbolicLink() || (!stat.isFile() && !stat.isDirectory()))
+          throw new Error("Unsafe extracted backup entry");
+        if (stat.isDirectory()) await assertTree(target);
+      }
+    }
+    await assertTree(stage);
+    return { entries: entries.length };
+  } finally {
+    await fs.rm(stage, { recursive: true, force: true });
+  }
+}
+
 async function restoreRuntime(id) {
   const info = JSON.parse(await fs.readFile(path.join(BACKUP_ROOT, id, "backup.json"), "utf8"));
   const archive = path.join(BACKUP_ROOT, id, "files.tar.gz");
   if (!info.files || (await checksumFile(archive)) !== info.files.sha256)
     throw new Error("Runtime files checksum mismatch");
-  const entries = (await command("tar", ["-tzf", archive])).split("\n").filter(Boolean);
-  if (entries.some(name => !/^public\/(uploads|custom)(?:\/|$)/.test(name) || name.split("/").includes("..")))
-    throw new Error("Unsafe runtime archive");
-  const listing = (await command("tar", ["-tvzf", archive])).split("\n").filter(Boolean);
-  if (listing.some(line => !["-", "d"].includes(line[0])))
-    throw new Error("Archive links or special files are not allowed");
+  const runtimePaths =
+    Array.isArray(info.files.paths) && info.files.paths.length ? info.files.paths : ["public/uploads", "public/custom"];
+  await verifyArchive(archive, { kind: "runtime", runtimePaths });
   const stage = await fs.mkdtemp(path.join(BACKUP_ROOT, ".restore-"));
   try {
     await command("tar", ["-xzf", archive, "-C", stage, "--no-same-owner", "--no-same-permissions"]);
-    async function assertFiles(dir) {
-      for (const name of await fs.readdir(dir)) {
-        const target = path.join(dir, name);
-        const stat = await fs.lstat(target);
-        if (stat.isSymbolicLink() || (!stat.isFile() && !stat.isDirectory()))
-          throw new Error("Unsafe runtime archive entry");
-        if (stat.isDirectory()) await assertFiles(target);
-      }
-    }
-    await assertFiles(stage);
-    for (const directory of ["public/uploads", "public/custom"]) {
+    for (const directory of runtimePaths) {
       const live = path.join(ROOT, directory),
         source = path.join(stage, directory);
       await fs.access(source);
@@ -471,8 +676,12 @@ module.exports = {
   archive,
   archiveUnlocked,
   inspect,
+  inspectDirectory,
+  verifyArchive,
+  verifyRecoveryManifest,
   restore,
   checksumFile,
   command,
-  BACKUP_ROOT
+  BACKUP_ROOT,
+  RUNTIME_DIRS
 };

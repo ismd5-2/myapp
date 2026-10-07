@@ -105,7 +105,10 @@
         "email_cleanup",
         "system_log_cleanup"
       ];
-      const task = select(["http", "backup", "backup_verify", "tmproxy", ...cleanupTasks], "http");
+      const task = select(
+        ["http", "backup", "backup_verify", "disaster_recovery_drill", "tmproxy", ...cleanupTasks],
+        "http"
+      );
       const retentionTaskOption = node("option");
       retentionTaskOption.value = "retention_cleanup";
       task.append(retentionTaskOption);
@@ -113,6 +116,7 @@
         opt.textContent = {
           http: label("Gọi HTTP/HTTPS", "HTTP/HTTPS request"),
           backup_verify: label("Kiểm tra phục hồi backup", "Verify backup restore"),
+          disaster_recovery_drill: label("Diễn tập Disaster Recovery", "Disaster recovery drill"),
           backup: label("Sao lưu dữ liệu", "Database backup"),
           tmproxy: label("Làm mới TMProxy", "Refresh TMProxy"),
           backup_cleanup: label("Xóa bản sao lưu cũ", "Delete old backups"),
@@ -759,6 +763,116 @@
       );
       panel.append(toolbar);
 
+      try {
+        const dr = await request("/api/admin/backups/disaster-recovery/status");
+        const card = node("div", "", "card border border-gray-200 shadow-sm mb-6");
+        const cardBody = node("div", "", "card-body p-5 p-lg-6");
+        const header = node("div", "", "d-flex flex-column flex-lg-row justify-content-between gap-4 mb-5");
+        const intro = node("div");
+        intro.append(
+          node("h3", vi ? "Disaster Recovery" : "Disaster Recovery", "fs-4 fw-bold mb-1"),
+          node(
+            "p",
+            vi
+              ? "Theo dõi RPO/RTO và diễn tập phục hồi đầy đủ MongoDB, source, uploads/custom và addon-data."
+              : "Track RPO/RTO and drill full MongoDB, source, uploads/custom and addon-data recovery.",
+            "text-muted mb-0"
+          )
+        );
+        const runDrill = async source => {
+          try {
+            const result = await request("/api/admin/backups/disaster-recovery/drill", {
+              method: "POST",
+              body: { source }
+            });
+            App.toast(
+              vi
+                ? "DR drill thành công · " + Math.round(result.durationMs / 1000) + " giây"
+                : "DR drill succeeded · " + Math.round(result.durationMs / 1000) + " seconds"
+            );
+            await backups();
+          } catch (error) {
+            App.toast(error.message, true);
+          }
+        };
+        header.append(
+          intro,
+          App.actionMenu(
+            [
+              {
+                label: vi ? "Chạy drill từ backup local" : "Run local restore drill",
+                action: () => runDrill("local")
+              },
+              ...(dr.offsite?.configured
+                ? [
+                    {
+                      label: vi ? "Chạy drill từ backup offsite" : "Run offsite restore drill",
+                      action: () => runDrill("offsite")
+                    }
+                  ]
+                : [])
+            ],
+            { label: vi ? "Diễn tập" : "Run drill" }
+          )
+        );
+        cardBody.append(header);
+
+        const grid = node("div", "", "row g-4");
+        const metric = (label, value, ok, detail) => {
+          const col = node("div", "", "col-12 col-md-6 col-xl-3");
+          const box = node("div", "", "border rounded p-4 h-100");
+          const top = node("div", "", "d-flex align-items-center justify-content-between gap-2 mb-2");
+          top.append(
+            node("span", label, "text-muted fs-7 fw-semibold"),
+            node(
+              "span",
+              ok ? (vi ? "Đạt" : "OK") : vi ? "Cần xử lý" : "Attention",
+              "badge " + (ok ? "badge-light-success" : "badge-light-warning")
+            )
+          );
+          box.append(
+            top,
+            node("div", value, "fs-4 fw-bold text-gray-900"),
+            node("div", detail || "", "text-muted fs-8 mt-1")
+          );
+          col.append(box);
+          return col;
+        };
+        const latest = dr.local?.latest;
+        const lastDrill = dr.drill?.last;
+        grid.append(
+          metric(
+            "RPO",
+            String(dr.targets?.rpoHours || 24) + "h",
+            dr.local?.rpoMet === true,
+            latest?.createdAt ? formatted(latest.createdAt) : vi ? "Chưa có backup DR-ready" : "No DR-ready backup"
+          ),
+          metric(
+            "RTO",
+            String(dr.targets?.rtoMinutes || 120) + "m",
+            lastDrill?.status === "success" && lastDrill?.rtoMet !== false,
+            lastDrill?.checkedAt ? formatted(lastDrill.checkedAt) : vi ? "Chưa chạy drill" : "No drill yet"
+          ),
+          metric(
+            vi ? "Backup gần nhất" : "Latest backup",
+            latest?.recoveryReady ? "DR-ready" : vi ? "Chưa sẵn sàng" : "Not ready",
+            latest?.recoveryReady === true,
+            latest?.application?.version ? "Core " + latest.application.version : latest?.id || "—"
+          ),
+          metric(
+            "Offsite",
+            dr.offsite?.enabled ? (dr.offsite?.configured ? "Ready" : "Config") : vi ? "Tắt" : "Off",
+            dr.offsite?.rpoMet === true && (!dr.offsite?.enabled || dr.offsite?.configured),
+            dr.offsite?.lastSuccess ? formatted(dr.offsite.lastSuccess) : "—"
+          )
+        );
+        cardBody.append(grid);
+        card.append(cardBody);
+        panel.append(card);
+      } catch (error) {
+        note(error.message, true);
+      }
+
       const body = table([vi ? "Bản sao lưu" : "Backup", words.time, vi ? "Dung lượng" : "Size", words.actions]);
       await window.renderOffsiteSettings(panel, vi);
       const items = await request("/api/admin/backups");
@@ -805,7 +919,7 @@
                       input: "select",
                       inputOptions: {
                         database: vi ? "Dữ liệu MongoDB" : "MongoDB data",
-                        files: vi ? "Dữ liệu và tệp tải lên/mã tùy chỉnh" : "Data and uploaded files/custom code"
+                        files: vi ? "Dữ liệu + uploads/custom + addon-data" : "Data + uploads/custom + addon-data"
                       },
                       inputValue: "database",
                       showCancelButton: true
@@ -833,8 +947,8 @@
                   });
                   App.toast(
                     vi
-                      ? "Backup phục hồi thành công trong môi trường kiểm tra."
-                      : "Backup restored successfully in isolation."
+                      ? "Backup đã kiểm tra MongoDB, source và runtime archive trong môi trường cách ly."
+                      : "MongoDB, source and runtime archives verified successfully in isolation."
                   );
                 } catch (error) {
                   App.toast(error.message, true);
