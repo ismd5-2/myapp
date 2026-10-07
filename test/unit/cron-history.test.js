@@ -28,6 +28,21 @@ test("cron execution, admin API and Metronic UI wire run history", () => {
   assert.match(frontend, /data\.cronHistory|cronHistory/);
 });
 
+test("core retention cron is accepted by CronRun history", () => {
+  const mongoose = require("mongoose");
+  const CronRun = require("../../models/CronRun");
+  const now = new Date();
+  const item = new CronRun({
+    job: new mongoose.Types.ObjectId(),
+    jobName: "Cleanup core retention data",
+    task: "retention_cleanup",
+    status: "success",
+    startedAt: now,
+    finishedAt: now
+  });
+  assert.equal(item.validateSync(), undefined);
+});
+
 test("cron response history is bounded at one megabyte end-to-end", () => {
   const http = read("services/cronHttp.js");
   const service = read("services/cron.js");

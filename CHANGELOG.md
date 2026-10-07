@@ -1,3 +1,8 @@
+## 2026-10-07 — Cron retention history hotfix (core 1.32.3)
+
+- Sửa lỗi production `cron.history_failed`: job `retention_cleanup` chạy cleanup thành công nhưng `CronRun` từ chối lưu lịch sử vì enum `task` chưa có `retention_cleanup`.
+- Đồng bộ enum lịch sử với `CronJob`/Retention Manager và thêm unit regression xác nhận bản ghi `retention_cleanup` validate thành công.
+
 ## 2026-10-07 — Passkey + 2FA redirect hotfix (core 1.32.2)
 
 - Sửa regression phát hiện bởi Full CI #46: đăng nhập bằng passkey từ URL có `?redirect=/profile?tab=security` rồi qua 2FA bị rơi về `/`.
