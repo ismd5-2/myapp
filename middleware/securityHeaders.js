@@ -1,28 +1,44 @@
-/** Security headers for both dynamic and static responses. */
+const crypto = require("crypto");
+
 function extra(name) {
   return String(process.env[name] || "")
     .split(/\s+/)
     .filter(Boolean);
 }
-function buildPolicy({ appearance = false, captcha = false } = {}) {
+
+function safeScriptSources(values = [], strictScript = false) {
+  return values.filter(value => {
+    const source = String(value || "").trim();
+    if (!source || source === "'unsafe-eval'") return false;
+    if (strictScript && source === "'unsafe-inline'") return false;
+    return true;
+  });
+}
+
+function buildPolicy({
+  appearance = false,
+  captcha = false,
+  nonce = "",
+  strictScript = false,
+  reportUri = "/api/security/csp-report"
+} = {}) {
   const custom = appearance ? globalThis.configs?.appearance_csp || {} : {};
   const sources = key => (Array.isArray(custom[key]) ? custom[key] : []);
+  const captchaScript = captcha
+    ? ["https://www.google.com/recaptcha/", "https://www.gstatic.com/recaptcha/", "https://challenges.cloudflare.com"]
+    : [];
+  const scriptSources = [
+    "'self'",
+    ...(strictScript ? (nonce ? [`'nonce-${nonce}'`] : []) : ["'unsafe-inline'"]),
+    "'report-sample'",
+    ...captchaScript,
+    ...safeScriptSources(extra("CSP_EXTRA_SCRIPT_SRC"), strictScript),
+    ...safeScriptSources(sources("script"), strictScript)
+  ];
+
   const directives = {
     "default-src": ["'self'"],
-    "script-src": [
-      "'self'",
-      "'unsafe-inline'",
-      "'unsafe-eval'",
-      ...(captcha
-        ? [
-            "https://www.google.com/recaptcha/",
-            "https://www.gstatic.com/recaptcha/",
-            "https://challenges.cloudflare.com"
-          ]
-        : []),
-      ...extra("CSP_EXTRA_SCRIPT_SRC"),
-      ...sources("script")
-    ],
+    "script-src": scriptSources,
     "style-src": [
       "'self'",
       "'unsafe-inline'",
@@ -63,19 +79,45 @@ function buildPolicy({ appearance = false, captcha = false } = {}) {
     "object-src": ["'none'"],
     "base-uri": ["'self'"],
     "form-action": ["'self'", ...sources("form")],
-    "frame-ancestors": ["'none'"]
+    "frame-ancestors": ["'none'"],
+    ...(strictScript ? { "script-src-attr": ["'none'"] } : {})
   };
+
   const parts = Object.entries(directives).map(([name, values]) => `${name} ${values.join(" ")}`);
+  if (reportUri) parts.push(`report-uri ${reportUri}`);
   if (process.env.NODE_ENV === "production") parts.push("upgrade-insecure-requests");
   return parts.join("; ");
 }
+
+function isStrictScriptPath(pathname = "") {
+  return /^(?:\/api(?:\/|$)|\/admin(?:\/|$)|\/auth(?:\/|$)|\/forgot-password(?:\/|$)|\/reset-password(?:\/|$))/.test(
+    pathname
+  );
+}
+
+function isPublicDocumentPath(pathname = "") {
+  if (/^\/(?:api|admin|auth|setup|forgot-password|reset-password|maintenance)(?:\/|$)/.test(pathname)) return false;
+  return !/\.[a-z0-9]{1,8}$/i.test(pathname);
+}
+
 const MODE = String(process.env.CSP_MODE || "enforce").toLowerCase();
+const PUBLIC_REPORT_ONLY = String(process.env.CSP_PUBLIC_REPORT_ONLY || "on").toLowerCase() !== "off";
+
 module.exports = (req, res, next) => {
   const protectedPage = /^\/(?:api|admin|auth|setup|reset-password|forgot-password|maintenance)(?:\/|$)/.test(req.path);
+  const strictScript = isStrictScriptPath(req.path);
+  const nonce = strictScript ? crypto.randomBytes(18).toString("base64") : "";
+
+  req.cspNonce = nonce;
+  res.locals.cspNonce = nonce;
+
   const policy = buildPolicy({
     appearance: !protectedPage,
-    captcha: /^\/auth\/(?:login|register)\/?$/.test(req.path) && globalThis.configs?.login_captcha_enabled === true
+    captcha: /^\/auth\/(?:login|register)\/?$/.test(req.path) && globalThis.configs?.login_captcha_enabled === true,
+    nonce,
+    strictScript
   });
+
   res.set({
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
@@ -83,10 +125,29 @@ module.exports = (req, res, next) => {
     "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
     "Cross-Origin-Opener-Policy": "same-origin"
   });
-  if (MODE === "report-only") res.set("Content-Security-Policy-Report-Only", policy);
-  else if (MODE !== "off") res.set("Content-Security-Policy", policy);
+
+  if (MODE === "report-only") {
+    res.set("Content-Security-Policy-Report-Only", policy);
+  } else if (MODE !== "off") {
+    res.set("Content-Security-Policy", policy);
+
+    if (PUBLIC_REPORT_ONLY && isPublicDocumentPath(req.path)) {
+      res.set(
+        "Content-Security-Policy-Report-Only",
+        buildPolicy({
+          appearance: true,
+          strictScript: true
+        })
+      );
+    }
+  }
+
   if (process.env.NODE_ENV === "production")
     res.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+
   next();
 };
+
 module.exports.buildPolicy = buildPolicy;
+module.exports.isStrictScriptPath = isStrictScriptPath;
+module.exports.safeScriptSources = safeScriptSources;

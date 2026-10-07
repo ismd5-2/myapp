@@ -54,4 +54,7 @@ module.exports = app => {
   app.use("/", pageRoutes);
 };
 // Registered before session, setup and maintenance guards, like static assets.
-module.exports.public = app => app.use(require("./pwa"));
+module.exports.public = app => {
+  app.use(require("./pwa"));
+  app.use("/api/security/csp-report", require("./securityReports"));
+};

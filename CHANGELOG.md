@@ -1,3 +1,13 @@
+## 2026-10-07 — CSP & Browser Security Hardening (core 1.35.0)
+
+- Hoàn tất P2: /admin và /auth/* dùng CSP script policy chặt với nonce ngẫu nhiên theo từng request; /api cũng dùng policy chặt; bỏ hoàn toàn unsafe-eval và không còn unsafe-inline trong script-src của các khu vực bảo vệ.
+- Chặn inline event handler bằng script-src-attr 'none'; chuyển các inline script cần thiết trong container/auth/footer config sang nonce và bỏ handler onload inline còn sót.
+- Tách public appearance/custom code khỏi policy admin/auth; public enforce tạm giữ inline compatibility nhưng có thêm strict Content-Security-Policy-Report-Only để đo bước migration tiếp theo.
+- Thêm CSP report endpoint public 32 KB, sanitize query/hash, aggregate fingerprint và sampled system log; admin đọc snapshot tại GET /api/admin/system/csp-reports.
+- Giữ đúng source tối thiểu cho Google reCAPTCHA và Cloudflare Turnstile, không dùng wildcard domain.
+- Thêm unit regression cho nonce/policy/report collector và Chromium regression thật cho login/register/admin; xác nhận Metronic 8.2.1 hoạt động khi không có unsafe-eval.
+- Tài liệu rollout/rollback và residual risk tại docs/CSP_HARDENING.md.
+
 ## 2026-10-07 — SLO, Metrics & Capacity (core 1.34.0)
 
 - Hoàn tất P4: thêm rolling metrics 15 phút cho Auth, Admin API, Public pages, Webhook và Job Queue với p50/p95/p99, error rate và availability.

@@ -15,7 +15,7 @@
     <meta property="og:url" content="<%=systemData.dynamicConfig.site_url%>" />
     <meta property="og:site_name" content="<%=systemData.dynamicConfig.site_name%>" />
     <meta name="csrf-token" content="<%=csrfToken%>">
-    <script>
+    <script<% if (typeof cspNonce !== "undefined" && cspNonce) { %> nonce="<%=cspNonce%>"<% } %>>
       (() => {
         const configured = <%-JSON.stringify(systemData.dynamicConfig.site_theme || "system")%>;
         let mode = localStorage.getItem("data-bs-theme") || configured;
@@ -28,7 +28,7 @@
     <!--begin::Fonts-->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,400,500,600,700" media="print" onload="this.media='all'" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,400,500,600,700" />
     <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,400,500,600,700" /></noscript>
     <!--end::Fonts-->
     <!--begin::Global Stylesheets Bundle-->
@@ -82,7 +82,7 @@
             </div>
         </div>
     </div>
-    <script>
+    <script<% if (typeof cspNonce !== "undefined" && cspNonce) { %> nonce="<%=cspNonce%>"<% } %>>
       window.setTimeout(() => {
         const loader = document.querySelector(".page-loader.show");
         if (!loader || loader.querySelector("[data-page-loader-error]")) return;
@@ -177,7 +177,7 @@
     <script src="/js/addon-menu.js" defer></script>
     <% } %>
     <!--end::Global Custom Bundle-->
-    <script>
+    <script<% if (typeof cspNonce !== "undefined" && cspNonce) { %> nonce="<%=cspNonce%>"<% } %>>
     
     </script>
     <!--end::Javascript-->

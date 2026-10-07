@@ -787,6 +787,12 @@ router.post(
 );
 
 router.get(
+  "/system/csp-reports",
+  require("../middleware/rateLimit")({ windowMs: 60000, max: 30, scope: "admin-csp-reports" }),
+  (req, res) => res.apiSuccess(services.cspReports.snapshot())
+);
+
+router.get(
   "/system/capacity",
   require("../middleware/rateLimit")({ windowMs: 60000, max: 30, scope: "admin-capacity" }),
   async (req, res) => {

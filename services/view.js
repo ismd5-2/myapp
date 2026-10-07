@@ -73,6 +73,7 @@ function legacyData(req, data = {}, renderContent = "home/content") {
     currentPath: req?.originalUrl || "/",
     t,
     csrfToken: req?.csrfToken ? req.csrfToken() : "",
+    cspNonce: req?.cspNonce || "",
     adminGrants: require("./permissionEngine").effective(user).grants,
     i18n: { language: req?.lang || "vi", t },
     systemData: {

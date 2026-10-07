@@ -54,9 +54,9 @@
 
 ### P2 — CSP & Browser Security Hardening
 
-**Trạng thái:** TODO.
+**Trạng thái:** DONE — core 1.35.0.
 
-**Lý do:** CSP hiện vẫn có script-src unsafe-inline/unsafe-eval và style-src unsafe-inline do Metronic/legacy compatibility.
+**Baseline trước P2:** CSP còn script-src unsafe-inline/unsafe-eval và style-src unsafe-inline do Metronic/legacy compatibility.
 
 Phạm vi:
 
@@ -68,7 +68,7 @@ Phạm vi:
 - Rà custom CSS/JS để không buộc nới CSP cho trang quản trị/xác thực.
 - Thêm regression test cho headers, nonce/hash và các trang login/register/admin.
 
-**DONE khi:** admin/auth không còn unsafe-eval; mục tiêu tiếp theo là loại unsafe-inline script mà không phá Metronic/CAPTCHA.
+**DONE:** core 1.35.0 — admin/auth dùng request nonce, admin/auth/API không còn unsafe-eval hoặc unsafe-inline trong script-src; inline event handler bị chặn, CAPTCHA giữ source tối thiểu, CSP report collector + public report-only candidate được bật, Chromium regression xác nhận login/register/admin không có enforce violation. Public/style inline compatibility được giữ có chủ đích cho bước hardening tiếp theo. Chi tiết: [CSP_HARDENING.md](CSP_HARDENING.md).
 
 ### P3 — Disaster Recovery & Restore Drill
 
