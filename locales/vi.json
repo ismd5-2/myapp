@@ -621,6 +621,9 @@
     "invalid": "Cấu hình bot, lệnh hoặc tin nhắn không hợp lệ.",
     "apiFailed": "Không thể gọi Telegram. Kiểm tra token, Chat ID và kết nối mạng.",
     "httpsRequired": "APP_URL phải dùng HTTPS để đăng ký webhook.",
+    "permissionRequired": "Bot chưa được cấp quyền Telegram cần thiết cho thao tác này. Kiểm tra quyền quản trị trong nhóm hoặc kênh.",
+    "ownerOnly": "Lệnh này chỉ dành cho chủ bot đã được cấu hình.",
+    "reservedCommand": "/id và /bot_status là lệnh hệ thống; hãy dùng tên khác cho lệnh tùy chỉnh.",
     "addCommand": "Thêm lệnh",
     "commandHint": "Nhập lệnh bằng chữ thường, số hoặc dấu gạch dưới, không có dấu /. Tối đa 100 lệnh. Bấm Lưu rồi Đồng bộ lệnh để cập nhật menu Telegram."
   },

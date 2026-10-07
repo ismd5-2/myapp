@@ -127,6 +127,7 @@ Object Storage Drivers hoàn tất core 1.27.0: S3-compatible S3/R2/MinIO, cấu
 
 - Addon architecture kiểu plugin đã tồn tại.
 - Addon host đã expose một số core service an toàn.
+- Bot Telegram 1.1.0: mở rộng media/bình chọn/nút tương tác, gửi nhiều chat, lệnh chủ bot, quyền nhóm/kênh, hồ sơ và nhật ký realtime. Gói mẫu cần cập nhật riêng trên addon đã cài; quyền Telegram thực tế vẫn do quản trị chat cấp. Xem [TELEGRAM_BOT.md](TELEGRAM_BOT.md).
 - Personal Profile addon đã đồng bộ giao diện homepage và production từng chạy version 1.0.3.
 - Banking chỉ được phép dưới dạng addon tách biệt, không nhập vào core.
 - Các addon Upload/File Manager, Notes, Short URL, QR, Profile và các internet utilities tiếp tục tuân theo `docs/ADDONS.md`.

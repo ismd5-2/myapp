@@ -621,6 +621,9 @@
     "invalid": "Invalid bot settings, commands or message.",
     "apiFailed": "Telegram request failed. Check the token, Chat ID and network connection.",
     "httpsRequired": "APP_URL must use HTTPS to register the webhook.",
+    "permissionRequired": "The bot lacks the Telegram permission required for this action. Check its administrator rights in the group or channel.",
+    "ownerOnly": "This command is restricted to configured bot owners.",
+    "reservedCommand": "/id and /bot_status are built-in commands; choose another name for custom commands.",
     "addCommand": "Add command",
     "commandHint": "Use lowercase letters, numbers or underscores, without /. Maximum 100 commands. Save, then Sync commands to update the Telegram menu."
   },

@@ -1,3 +1,10 @@
+## 2026-10-07 — Nâng cấp addon Bot Telegram 1.1.0
+
+- Mở rộng trình gửi văn bản/media, bình chọn, xúc xắc, vị trí, liên hệ, định dạng HTML/MarkdownV2 và nút inline; gửi nhiều chat trả kết quả từng đích.
+- Thêm Telegram User ID chủ bot, lệnh riêng cho chủ bot, callback tương tác, lời chào và danh sách chat từ webhook; giữ cấu hình/lệnh cũ.
+- Bổ sung hồ sơ bot, đề xuất quyền quản trị nhóm/kênh và kiểm tra quyền thực tế trước thao tác ghim/xóa tin, quản lý thành viên, yêu cầu tham gia và link mời.
+- Giao diện Metronic có nhật ký gửi/nhận và Socket.IO riêng cho Admin; API không trả token/secret. Addon cần core >=1.19.0 và cập nhật riêng từ Thư viện Tiện ích sau deploy; không tự gửi tin hoặc thay webhook.
+
 ## 2026-10-08 — P7 browser smoke isolation follow-up (core 1.38.1)
 
 - Chuyển Production Browser smoke sang GitHub Full CI hậu deploy; Chromium kiểm trực tiếp `https://quangit.pro` nhưng không còn chạy trong container production ít RAM/swap.

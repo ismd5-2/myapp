@@ -675,6 +675,8 @@ Sau khi mã hóa Config, rollback về consumer trước 1.25.0 có thể không
 
 ## Google/Facebook, OTP Telegram và CAPTCHA (1.26.0)
 
+Addon **Bot Telegram 1.1.0** dùng token/webhook/collection riêng và cần core >=1.19.0. Sau deploy source, cập nhật addon đang cài qua **Admin → Addon → Tiện ích mẫu**; giữ database và volume `addons_data`. Không thêm dependency/port/env. `APP_URL` HTTPS vẫn cần để đăng ký webhook mở rộng, và mỗi bot chỉ có một webhook nên chọn token riêng với OTP Telegram của core. Cập nhật addon không tự đăng ký lại webhook hay gửi tin. Xem [TELEGRAM_BOT.md](docs/TELEGRAM_BOT.md) cho quyền nhóm/kênh, chủ bot và nhật ký.
+
 Cấu hình tại **Admin Dashboard → Website → Đăng nhập và CAPTCHA**. Tất cả mặc định tắt; nhập khóa nhà cung cấp trước khi bật. Không thêm dependency, port hoặc env bắt buộc. Dùng TOTP_ENCRYPTION_KEY hiện có để mã hóa client/app/CAPTCHA secret và Telegram webhook secret. Giữ khóa, JWT_SECRET và database khi chuyển VPS.
 
 - Google: tạo Web OAuth Client, cấu hình consent screen, nhập Client ID/Secret và callback đúng URL hiển thị (ví dụ https://quangit.pro/api/auth/social/google/callback).

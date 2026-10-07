@@ -266,7 +266,7 @@ Cài **Bot Telegram** trong Thư viện tiện ích rồi bật addon. Bot dùng
 
 Webhook: `POST /share/telegram-bot/webhook`, xác thực header `X-Telegram-Bot-Api-Secret-Token`. Addon bị tắt/gỡ sẽ không xử lý webhook; có thể chọn Tắt webhook trước khi tắt/gỡ để Telegram ngừng gửi lại. Bot tích hợp core cũ vẫn giữ tương thích, nên chọn bot/token riêng hoặc chuyển webhook chủ động.
 
-Bot Telegram 1.0.1 dùng form lệnh, không cần nhập JSON. Nếu đã cài phiên bản cũ, chọn **Cập nhật** trong Thư viện Tiện ích để nhận giao diện mới. Lưu danh sách rỗng sẽ xóa tất cả lệnh; token để trống giữ token hiện tại.
+Bot Telegram **1.1.0** bổ sung media, bình chọn, nút inline, gửi nhiều chat, chủ bot bằng Telegram User ID, lời chào, hồ sơ bot, quyền nhóm/kênh và nhật ký realtime. Yêu cầu core >=1.19.0; cập nhật gói trong Thư viện Tiện ích để nhận tính năng mới. Lưu danh sách rỗng sẽ xóa tất cả lệnh; token để trống giữ token hiện tại. **Đề xuất đầy đủ quyền quản trị** chỉ đặt quyền đề xuất khi mời bot; dùng **Kiểm tra quyền chat** để xem quyền Telegram thực tế đã cấp. Xem [hướng dẫn Bot Telegram](TELEGRAM_BOT.md).
 
 ## Banking (core 1.12.2)
 

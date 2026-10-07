@@ -1,24 +1,120 @@
+<% const tbTr = (vn, en) => lang === 'vi' ? vn : en; %>
 <div data-telegram-bot>
-  <p class="text-muted"><%=t('telegramBot.guide')%></p>
-  <form data-bot-settings class="mb-7" novalidate>
-    <label class="form-label" for="bot-token">Bot Token</label>
-    <input id="bot-token" name="token" type="password" autocomplete="new-password" class="form-control mb-4" placeholder="<%=t('telegramBot.tokenHint')%>">
-    <label class="form-label" for="bot-chat">Chat ID</label>
-    <input id="bot-chat" name="chatId" class="form-control mb-4">
-    <h3 class="fs-4"><%=t('telegramBot.commands')%></h3>
-    <p class="text-muted fs-7"><%=t('telegramBot.commandHint')%></p>
-    <div data-bot-commands class="d-flex flex-column gap-4 mb-4"></div>
-    <button type="button" data-bot-add-command class="btn btn-sm btn-light-primary mb-4"><%=t('telegramBot.addCommand')%></button>
-    <div></div>
-    <button type="submit" class="btn btn-sm btn-primary"><%=t('admin.save')%></button>
-  </form>
-  <div data-bot-actions class="mb-6"></div>
-  <pre data-bot-status class="bg-light rounded p-4 text-wrap"></pre>
-  <form data-bot-send class="mb-6">
-    <label class="form-label" for="bot-text"><%=t('telegramBot.message')%></label>
-    <textarea id="bot-text" name="text" class="form-control mb-3" rows="3" maxlength="4096" required></textarea>
-    <button type="submit" class="btn btn-sm btn-primary"><%=t('telegramBot.send')%></button>
-  </form>
-  <h3 class="fs-4"><%=t('telegramBot.updates')%></h3>
-  <div data-bot-updates></div>
+  <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-5">
+    <div>
+      <h2 class="fs-3"><%=tbTr('Trung tâm Bot Telegram', 'Telegram Bot Console')%></h2>
+      <p class="text-muted mb-2"><%=t('telegramBot.guide')%></p>
+      <p class="text-muted fs-7 mb-0"><%=tbTr('Trong @BotFather, dùng /setprivacy (Group Privacy) để bot nhận các tin nhắn phù hợp. Thêm bot vào nhóm/kênh và cấp từng quyền quản trị cần dùng. Telegram quyết định quyền thực tế; kiểm tra quyền bên dưới trước khi thao tác.', 'In @BotFather, use /setprivacy (Group Privacy) for the messages your bot needs. Add the bot to groups/channels and grant the administrator rights you need. Telegram determines actual access; inspect permissions below before taking action.')%></p>
+    </div>
+    <div data-bot-actions class="d-flex align-items-center gap-3"><span data-bot-action-loading class="d-none spinner-border spinner-border-sm text-primary" aria-hidden="true"></span></div>
+  </div>
+  <div data-bot-loading class="d-flex align-items-center gap-3 py-4" role="status"><span class="spinner-border spinner-border-sm text-primary" aria-hidden="true"></span><%=tbTr('Đang tải dữ liệu bot…', 'Loading bot data…')%></div>
+  <ul class="nav nav-tabs nav-line-tabs mb-6 fs-6" role="tablist" aria-label="Telegram">
+    <% for (const [id, vn, en] of [['settings','Cấu hình & lệnh','Settings & commands'],['compose','Gửi tin & phát tin','Messages & broadcast'],['chats','Nhóm & quyền','Chats & permissions'],['bot','Hồ sơ & webhook','Profile & webhook'],['activity','Nhật ký','Activity']]) { %>
+      <li class="nav-item" role="presentation"><button id="tb-tab-<%=id%>" type="button" class="nav-link <%=id === 'settings' ? 'active' : ''%>" data-bot-tab="<%=id%>" role="tab" aria-controls="tb-panel-<%=id%>" aria-selected="<%=id === 'settings' ? 'true' : 'false'%>"><%=tbTr(vn,en)%></button></li>
+    <% } %>
+  </ul>
+
+  <section id="tb-panel-settings" data-bot-panel="settings" role="tabpanel" aria-labelledby="tb-tab-settings">
+    <div class="card border mb-6"><div class="card-body">
+      <form data-bot-settings novalidate>
+        <h3 class="fs-4 mb-4"><%=tbTr('Kết nối và tự động trả lời', 'Connection & automatic replies')%></h3>
+        <div class="row g-4 mb-4">
+          <div class="col-md-6"><label class="form-label" for="bot-token">Bot Token</label><input id="bot-token" name="token" type="password" autocomplete="new-password" class="form-control" placeholder="<%=t('telegramBot.tokenHint')%>"><div data-bot-token-status class="form-text"></div></div>
+          <div class="col-md-6"><label class="form-label" for="bot-chat"><%=tbTr('Chat ID mặc định', 'Default Chat ID')%></label><input id="bot-chat" name="chatId" class="form-control" maxlength="33" placeholder="-1001234567890 / @channel"><div class="form-text"><%=tbTr('Dùng khi để trống người nhận trong form gửi tin.', 'Used when the recipient is left empty in the message form.')%></div></div>
+          <div class="col-md-8"><label class="form-label" for="bot-owners"><%=tbTr('Telegram User ID của chủ bot', 'Bot owner Telegram User IDs')%></label><textarea id="bot-owners" name="ownerIds" class="form-control" rows="2" placeholder="123456789, 987654321"></textarea><div class="form-text"><%=tbTr('Tối đa 50 User ID, phân cách bằng dấu phẩy hoặc xuống dòng. Lệnh riêng chỉ chấp nhận các User ID này.', 'Up to 50 User IDs, separated by commas or new lines. Owner-only commands accept only these User IDs.')%></div></div>
+          <div class="col-md-4"><label class="form-label" for="bot-default-mode"><%=tbTr('Định dạng mặc định', 'Default formatting')%></label><select id="bot-default-mode" name="parseMode" class="form-select"><option value=""><%=tbTr('Văn bản thuần', 'Plain text')%></option><option value="HTML">HTML</option><option value="MarkdownV2">MarkdownV2</option></select></div>
+        </div>
+        <label class="form-check form-switch form-check-custom form-check-solid mb-4"><input name="autoReply" class="form-check-input" type="checkbox"><span class="form-check-label"><%=tbTr('Tự động trả lời lệnh và lời chào qua webhook', 'Automatically reply to commands and welcomes through the webhook')%></span></label>
+        <label class="form-label" for="bot-welcome"><%=tbTr('Lời chào thành viên mới (tùy chọn)', 'New member welcome (optional)')%></label><textarea id="bot-welcome" name="welcomeText" class="form-control mb-5" rows="3" maxlength="4096"></textarea>
+        <h3 class="fs-4"><%=t('telegramBot.commands')%></h3><p class="text-muted fs-7"><%=t('telegramBot.commandHint')%></p>
+        <p class="text-muted fs-7"><%=tbTr('Bot có sẵn /id để xem Chat ID và User ID; /bot_status dành cho chủ bot. Hai tên id và bot_status được giữ cho lệnh hệ thống.', 'Built-in /id shows Chat ID and User ID; /bot_status is for bot owners. The names id and bot_status are reserved for these commands.')%></p>
+        <div data-bot-commands class="d-flex flex-column gap-4 mb-4"></div>
+        <button type="button" data-bot-add-command class="btn btn-sm btn-light-primary mb-4"><%=t('telegramBot.addCommand')%></button>
+        <div><button type="submit" class="btn btn-sm btn-primary"><%=t('admin.save')%></button></div>
+      </form>
+    </div></div>
+  </section>
+
+  <section id="tb-panel-compose" data-bot-panel="compose" role="tabpanel" aria-labelledby="tb-tab-compose" hidden>
+    <div class="card border mb-6"><div class="card-body">
+      <form data-bot-send novalidate>
+        <h3 class="fs-4 mb-4"><%=tbTr('Soạn tin nhắn', 'Compose message')%></h3>
+        <div class="row g-4 mb-4">
+          <div class="col-md-4"><label class="form-label" for="bot-audience"><%=tbTr('Người nhận', 'Recipients')%></label><select id="bot-audience" name="audience" class="form-select"><option value="single"><%=tbTr('Một chat', 'One chat')%></option><option value="broadcast"><%=tbTr('Phát tin đến các chat đã chọn', 'Broadcast to selected chats')%></option></select></div>
+          <div class="col-md-8" data-single-target><label class="form-label" for="bot-send-chat">Chat ID</label><input id="bot-send-chat" name="chatId" class="form-control" maxlength="33" placeholder="<%=tbTr('Để trống để dùng Chat ID mặc định', 'Leave empty to use the default Chat ID')%>"></div>
+        </div>
+        <div data-broadcast-targets hidden class="mb-5">
+          <label class="form-label" for="bot-broadcast-ids"><%=tbTr('Chat ID nhập thêm', 'Additional Chat IDs')%></label><textarea id="bot-broadcast-ids" name="chatIds" class="form-control mb-2" rows="2" placeholder="-1001234567890, 123456789"></textarea>
+          <p class="text-muted fs-7"><%=tbTr('Chọn chat bên dưới hoặc nhập ID, phân cách bằng dấu phẩy/xuống dòng. Tối đa 20 người nhận mỗi lần. Bot chỉ gửi được tới chat đã cho phép bot liên hệ.', 'Select chats below or enter IDs separated by commas/new lines. Maximum 20 recipients per broadcast. The bot can only contact chats that permit it.')%></p>
+          <div data-bot-target-count class="fw-semibold mb-2"></div>
+          <div class="table-responsive"><table class="table table-row-dashed align-middle fs-7"><thead><tr><th><%=tbTr('Chọn', 'Select')%></th><th><%=tbTr('Chat', 'Chat')%></th><th>Chat ID</th></tr></thead><tbody data-bot-targets></tbody></table></div>
+        </div>
+        <div class="row g-4 mb-4">
+          <div class="col-md-6"><label class="form-label" for="bot-send-type"><%=tbTr('Loại nội dung', 'Content type')%></label><select id="bot-send-type" name="type" class="form-select">
+            <% for (const [value,vn,en] of [['text','Văn bản','Text'],['photo','Ảnh','Photo'],['video','Video','Video'],['document','Tài liệu','Document'],['audio','Âm thanh','Audio'],['voice','Tin nhắn thoại','Voice'],['animation','Ảnh động','Animation'],['poll','Bình chọn','Poll'],['dice','Xúc xắc','Dice'],['location','Vị trí','Location'],['contact','Liên hệ','Contact']]) { %><option value="<%=value%>"><%=tbTr(vn,en)%></option><% } %>
+          </select></div>
+          <div class="col-md-6" data-send-for="text photo video document audio voice animation"><label class="form-label" for="bot-send-mode"><%=tbTr('Định dạng nội dung', 'Content formatting')%></label><select id="bot-send-mode" name="parseMode" class="form-select"><option value=""><%=tbTr('Văn bản thuần', 'Plain text')%></option><option value="HTML">HTML</option><option value="MarkdownV2">MarkdownV2</option></select></div>
+        </div>
+        <div data-send-for="text photo video document audio voice animation" class="mb-4"><label class="form-label" for="bot-text"><%=tbTr('Nội dung / chú thích', 'Message / caption')%></label><textarea id="bot-text" name="text" class="form-control" rows="4" maxlength="4096"></textarea><div class="form-text"><%=tbTr('Chú thích media tối đa 1.024 ký tự. HTML/MarkdownV2 phải đúng cú pháp Telegram.', 'Media captions allow up to 1,024 characters. HTML/MarkdownV2 must follow Telegram syntax.')%></div></div>
+        <div data-send-for="photo video document audio voice animation" hidden class="mb-4"><label class="form-label" for="bot-media"><%=tbTr('URL HTTPS hoặc Telegram file ID', 'HTTPS URL or Telegram file ID')%></label><input id="bot-media" name="media" class="form-control" maxlength="2048"><div class="form-text"><%=tbTr('Telegram tải tệp từ URL công khai; giới hạn tệp phụ thuộc loại nội dung và Telegram.', 'Telegram fetches files from public URLs; size limits depend on the content type and Telegram.')%></div></div>
+        <div data-send-for="poll" hidden class="mb-4">
+          <label class="form-label" for="bot-poll-question"><%=tbTr('Câu hỏi', 'Question')%></label><input id="bot-poll-question" name="question" class="form-control mb-3" maxlength="300">
+          <label class="form-label" for="bot-poll-options"><%=tbTr('Lựa chọn (mỗi dòng một lựa chọn, 2–12)', 'Options (one per line, 2–12)')%></label><textarea id="bot-poll-options" name="options" class="form-control mb-3" rows="4"></textarea>
+          <div class="d-flex flex-wrap gap-5"><label class="form-check"><input name="anonymous" class="form-check-input" type="checkbox" checked><span class="form-check-label"><%=tbTr('Ẩn danh', 'Anonymous')%></span></label><label class="form-check"><input name="multipleAnswers" class="form-check-input" type="checkbox"><span class="form-check-label"><%=tbTr('Cho phép nhiều lựa chọn', 'Allow multiple answers')%></span></label></div>
+        </div>
+        <div data-send-for="dice" hidden class="mb-4"><label class="form-label" for="bot-dice"><%=tbTr('Biểu tượng trò chơi', 'Game emoji')%></label><select id="bot-dice" name="emoji" class="form-select"><% for (const emoji of ['🎲','🎯','🏀','⚽','🎳','🎰']) { %><option value="<%=emoji%>"><%=emoji%></option><% } %></select></div>
+        <div data-send-for="location" hidden class="row g-4 mb-4"><div class="col-md-6"><label class="form-label" for="bot-latitude"><%=tbTr('Vĩ độ', 'Latitude')%></label><input id="bot-latitude" name="latitude" type="number" min="-90" max="90" step="any" class="form-control"></div><div class="col-md-6"><label class="form-label" for="bot-longitude"><%=tbTr('Kinh độ', 'Longitude')%></label><input id="bot-longitude" name="longitude" type="number" min="-180" max="180" step="any" class="form-control"></div></div>
+        <div data-send-for="contact" hidden class="row g-4 mb-4"><div class="col-md-4"><label class="form-label" for="bot-phone"><%=tbTr('Số điện thoại', 'Phone number')%></label><input id="bot-phone" name="phoneNumber" type="tel" class="form-control" maxlength="32" pattern="[+]?[0-9][0-9 -]*[0-9]"></div><div class="col-md-4"><label class="form-label" for="bot-first-name"><%=tbTr('Tên', 'First name')%></label><input id="bot-first-name" name="firstName" class="form-control" maxlength="64"></div><div class="col-md-4"><label class="form-label" for="bot-last-name"><%=tbTr('Họ (tùy chọn)', 'Last name (optional)')%></label><input id="bot-last-name" name="lastName" class="form-control" maxlength="64"></div></div>
+        <div data-send-for="text photo video document audio voice animation poll dice location contact" class="mb-4"><h4 class="fs-6"><%=tbTr('Nút tương tác (tùy chọn)', 'Inline buttons (optional)')%></h4><div data-bot-send-buttons></div></div>
+        <div class="row g-4 mb-4"><div class="col-md-6"><label class="form-label" for="bot-reply-id"><%=tbTr('Trả lời Message ID (tùy chọn)', 'Reply to Message ID (optional)')%></label><input id="bot-reply-id" name="replyToMessageId" class="form-control" type="number" min="1" step="1"></div></div>
+        <div class="d-flex flex-wrap gap-5 mb-5"><label class="form-check"><input name="silent" class="form-check-input" type="checkbox"><span class="form-check-label"><%=tbTr('Gửi im lặng', 'Send silently')%></span></label><label class="form-check"><input name="protectContent" class="form-check-input" type="checkbox"><span class="form-check-label"><%=tbTr('Bảo vệ nội dung khỏi chuyển tiếp', 'Protect content from forwarding')%></span></label></div>
+        <button type="submit" class="btn btn-sm btn-primary" data-bot-send-submit><%=t('telegramBot.send')%></button>
+      </form>
+      <div data-bot-broadcast-report hidden class="mt-5"><h4 class="fs-6"><%=tbTr('Kết quả phát tin gần nhất', 'Latest broadcast results')%></h4><div class="table-responsive"><table class="table table-row-dashed align-middle fs-7"><thead><tr><th>Chat ID</th><th><%=tbTr('Kết quả', 'Result')%></th><th><%=tbTr('Chi tiết', 'Details')%></th></tr></thead><tbody data-bot-broadcast-results></tbody></table></div></div>
+    </div></div>
+  </section>
+
+  <section id="tb-panel-chats" data-bot-panel="chats" role="tabpanel" aria-labelledby="tb-tab-chats" hidden>
+    <div class="card border mb-6"><div class="card-body"><h3 class="fs-4"><%=tbTr('Chat đã ghi nhận', 'Known chats')%></h3><p class="text-muted fs-7"><%=tbTr('Tối đa 100 chat gần đây từ webhook. Mở webhook để bot ghi nhận hoạt động và thành viên.', 'Up to 100 recent chats received through the webhook. Enable the webhook to record activity and memberships.')%></p><div class="table-responsive"><table class="table table-row-dashed align-middle fs-7"><thead><tr><th><%=tbTr('Tên / loại', 'Name / type')%></th><th>Chat ID</th><th><%=tbTr('Trạng thái bot', 'Bot status')%></th><th><%=tbTr('Gần nhất', 'Last seen')%></th><th></th></tr></thead><tbody data-bot-chats></tbody></table></div></div></div>
+    <div class="card border mb-6"><div class="card-body">
+      <h3 class="fs-4"><%=tbTr('Kiểm tra quyền trong chat', 'Inspect chat permissions')%></h3>
+      <form data-bot-inspect class="d-flex flex-wrap gap-3 mb-4"><label class="flex-grow-1"><span class="form-label d-block">Chat ID</span><input name="chatId" class="form-control" maxlength="33" required></label><button type="submit" class="btn btn-sm btn-light-primary align-self-end"><%=tbTr('Kiểm tra quyền', 'Inspect permissions')%></button></form>
+      <div data-bot-chat-status class="text-muted"><%=tbTr('Nhập Chat ID để xem quyền thực tế của bot.', 'Enter a Chat ID to view the bot’s actual rights.')%></div>
+    </div></div>
+    <div class="card border mb-6"><div class="card-body">
+      <h3 class="fs-4 mb-3"><%=tbTr('Quản trị nhóm / kênh', 'Group / channel administration')%></h3><p class="text-muted fs-7"><%=tbTr('Các thao tác chỉ thành công khi Telegram đã cấp quyền tương ứng. Việc thăng chức dùng bộ quyền do addon hỗ trợ và bot chỉ cấp được quyền nó đang có.', 'Actions require the corresponding Telegram rights. Promotion uses the rights supported by this addon; the bot can grant only rights it has.')%></p>
+      <form data-bot-moderate novalidate>
+        <div class="row g-4 mb-4"><div class="col-md-6"><label class="form-label" for="bot-moderate-chat">Chat ID</label><input id="bot-moderate-chat" name="chatId" class="form-control" maxlength="33" required></div><div class="col-md-6"><label class="form-label" for="bot-moderate-action"><%=tbTr('Thao tác', 'Action')%></label><select id="bot-moderate-action" name="action" class="form-select">
+          <% for (const [value,vn,en] of [['pin','Ghim tin nhắn','Pin message'],['unpin','Bỏ ghim tin nhắn','Unpin message'],['invite','Tạo liên kết mời','Create invite link'],['title','Đổi tên chat','Change chat title'],['description','Đổi mô tả chat','Change chat description'],['unban','Bỏ cấm thành viên','Unban member'],['unmute','Cho phép thành viên gửi tin','Unmute member'],['approveJoin','Duyệt yêu cầu tham gia','Approve join request'],['promote','Thăng quản trị viên','Promote administrator'],['demote','Gỡ quản trị viên','Demote administrator'],['mute','Tắt quyền gửi tin','Mute member'],['ban','Cấm thành viên','Ban member'],['declineJoin','Từ chối yêu cầu tham gia','Decline join request'],['delete','Xóa tin nhắn','Delete message'],['leave','Bot rời chat','Leave chat']]) { %><option value="<%=value%>"><%=tbTr(vn,en)%></option><% } %>
+        </select></div></div>
+        <div data-moderate-for="pin unpin delete" class="mb-4"><label class="form-label" for="bot-message-id">Message ID</label><input id="bot-message-id" name="messageId" class="form-control" type="number" min="1" step="1"></div>
+        <div data-moderate-for="ban unban mute unmute promote demote approveJoin declineJoin" hidden class="mb-4"><label class="form-label" for="bot-user-id">Telegram User ID</label><input id="bot-user-id" name="userId" class="form-control" inputmode="numeric" pattern="[1-9][0-9]{0,19}"></div>
+        <div data-moderate-for="ban mute" hidden class="mb-4"><label class="form-label" for="bot-until"><%=tbTr('Đến thời điểm (tùy chọn)', 'Until (optional)')%></label><input id="bot-until" name="untilDate" type="datetime-local" class="form-control"><div class="form-text"><%=tbTr('Để trống để áp dụng vô thời hạn. Thời gian dùng múi giờ thiết bị.', 'Leave empty for indefinite duration. Time uses your device timezone.')%></div></div>
+        <div data-moderate-for="title" hidden class="mb-4"><label class="form-label" for="bot-chat-title"><%=tbTr('Tên chat mới', 'New chat title')%></label><input id="bot-chat-title" name="title" class="form-control" maxlength="128"></div>
+        <div data-moderate-for="description" hidden class="mb-4"><label class="form-label" for="bot-chat-description"><%=tbTr('Mô tả chat', 'Chat description')%></label><textarea id="bot-chat-description" name="description" class="form-control" rows="3" maxlength="255"></textarea></div>
+        <button type="submit" class="btn btn-sm btn-primary"><%=tbTr('Thực hiện', 'Apply action')%></button>
+      </form>
+      <div data-bot-invite hidden class="mt-4"><label class="form-label" for="bot-invite-link"><%=tbTr('Liên kết mời vừa tạo', 'Latest invite link')%></label><input id="bot-invite-link" class="form-control" readonly><div class="form-text"><%=tbTr('Có thể chọn và sao chép liên kết để chia sẻ.', 'Select and copy this link to share it.')%></div></div>
+    </div></div>
+  </section>
+
+  <section id="tb-panel-bot" data-bot-panel="bot" role="tabpanel" aria-labelledby="tb-tab-bot" hidden>
+    <p data-bot-rights-status class="text-muted fs-7"><%=tbTr('Dùng “Đề xuất đầy đủ quyền quản trị” để đặt bộ quyền đề xuất khi mời bot. Quyền thực tế vẫn cần quản trị viên nhóm/kênh cấp trong Telegram.', 'Use “Request full administrator rights” to configure suggested invitation rights. A group/channel administrator must still grant actual access in Telegram.')%></p>
+    <div class="row g-5 mb-6"><div class="col-xl-6"><div class="card border h-100"><div class="card-body"><h3 class="fs-4"><%=tbTr('Thông tin và khả năng của bot', 'Bot information & capabilities')%></h3><div data-bot-status class="text-muted"><%=tbTr('Chọn “Kiểm tra bot” trong menu Thao tác Bot để tải thông tin.', 'Choose “Check bot” from Bot actions to load information.')%></div></div></div></div><div class="col-xl-6"><div class="card border h-100"><div class="card-body"><h3 class="fs-4">Webhook</h3><div data-bot-webhook-status class="text-muted"><%=tbTr('Chọn “Trạng thái webhook” trong menu Thao tác Bot.', 'Choose “Webhook status” from Bot actions.')%></div></div></div></div></div>
+    <div class="card border mb-6"><div class="card-body"><form data-bot-profile novalidate>
+      <h3 class="fs-4 mb-4"><%=tbTr('Cập nhật hồ sơ công khai', 'Update public profile')%></h3>
+      <p data-bot-profile-state class="text-muted fs-7"><%=tbTr('Tải hồ sơ hiện tại từ Telegram trước khi chỉnh sửa.', 'Load the current Telegram profile before editing.')%></p>
+      <label class="form-label" for="bot-profile-name"><%=tbTr('Tên bot', 'Bot name')%></label><input id="bot-profile-name" name="name" class="form-control mb-4" maxlength="64" required disabled>
+      <label class="form-label" for="bot-profile-description"><%=tbTr('Mô tả', 'Description')%></label><textarea id="bot-profile-description" name="description" class="form-control mb-4" rows="4" maxlength="512" disabled></textarea>
+      <label class="form-label" for="bot-profile-short"><%=tbTr('Mô tả ngắn', 'Short description')%></label><textarea id="bot-profile-short" name="shortDescription" class="form-control mb-4" rows="2" maxlength="120" disabled></textarea>
+      <div class="d-flex gap-3"><button type="button" data-bot-profile-load class="btn btn-sm btn-light-primary"><%=tbTr('Tải hồ sơ', 'Load profile')%></button><button type="submit" class="btn btn-sm btn-primary" disabled><%=t('admin.save')%></button></div>
+    </form></div></div>
+  </section>
+
+  <section id="tb-panel-activity" data-bot-panel="activity" role="tabpanel" aria-labelledby="tb-tab-activity" hidden>
+    <p class="text-muted fs-7"><%=tbTr('Hiển thị tối đa 100 sự kiện gần đây mỗi loại; thêm dòng khi cuộn trang. Nhật ký cập nhật qua kết nối thời gian thực.', 'Up to 100 recent events per type; more rows appear as you scroll. History updates through the shared realtime connection.')%></p>
+    <div class="card border mb-6"><div class="card-body"><h3 class="fs-4"><%=t('telegramBot.updates')%></h3><div class="table-responsive"><table class="table table-row-dashed align-middle fs-7"><thead><tr><th><%=tbTr('Thời gian', 'Time')%></th><th>Chat ID / User ID</th><th><%=tbTr('Loại / trạng thái', 'Type / status')%></th><th><%=tbTr('Nội dung', 'Content')%></th></tr></thead><tbody data-bot-updates></tbody></table></div></div></div>
+    <div class="card border mb-6"><div class="card-body"><h3 class="fs-4"><%=tbTr('Lịch sử gửi tin', 'Delivery history')%></h3><div class="table-responsive"><table class="table table-row-dashed align-middle fs-7"><thead><tr><th><%=tbTr('Thời gian', 'Time')%></th><th>Chat ID</th><th><%=tbTr('Loại / trạng thái', 'Type / status')%></th><th><%=tbTr('Nội dung / Message ID', 'Content / Message ID')%></th></tr></thead><tbody data-bot-deliveries></tbody></table></div></div></div>
+  </section>
 </div>

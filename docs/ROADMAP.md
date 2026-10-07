@@ -15,6 +15,8 @@
 
 ## Giai đoạn mới — Production-grade 1.31.x → 2.0
 
+Yêu cầu addon riêng đã bổ sung: **Bot Telegram 1.1.0** — media/bình chọn/nút, gửi nhiều chat, chủ bot, quản trị nhóm/kênh, hồ sơ và realtime. Phạm vi này không thay đổi thứ tự roadmap lõi. Chi tiết vận hành tại [TELEGRAM_BOT.md](TELEGRAM_BOT.md).
+
 > Baseline rà soát ngày 2026-10-06: core cũ P0–P9 đã hoàn tất. Giai đoạn này ưu tiên độ tin cậy, khả năng scale, bảo mật và khả năng phục hồi thay vì tiếp tục tạo thêm “trung tâm” trùng foundation hiện có.
 
 ### P0 — Release Hygiene & Reproducible Workspace
