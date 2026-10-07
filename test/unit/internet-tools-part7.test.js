@@ -68,6 +68,8 @@ test("Webhook Tester bounds retention and redacts credential-bearing request hea
   assert.match(source, /MAX_WEBHOOK_BODY = 64 \* 1024/);
   assert.match(source, /authorization" \? "\[redacted\]"/);
   assert.match(source, /expireAfterSeconds: 0/);
+  assert.doesNotMatch(source, /expiresAt: \{ type: Date, required: true, index: true \}/);
+  assert.equal((source.match(/expireAfterSeconds: 0/g) || []).length, 2);
   assert.match(host, /publicPages\.use\("\/:slug"/);
   assert.match(host, /service\.captureWebhook/);
   assert.match(csrf, /\^\\\/share\\\/webhook\\\//);
