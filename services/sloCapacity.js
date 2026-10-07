@@ -1,0 +1,537 @@
+const mongoose = require("mongoose");
+const os = require("node:os");
+const { monitorEventLoopDelay } = require("node:perf_hooks");
+const Sample = require("../models/SloCapacitySample");
+const CoreJob = require("../models/CoreJob");
+const WebhookDelivery = require("../models/WebhookDelivery");
+const config = require("./config");
+const AppError = require("./appError");
+
+const CONFIG_KEY = "slo_capacity_settings";
+const WINDOW_MS = 15 * 60 * 1000;
+const MAX_SAMPLES = 5000;
+const SNAPSHOT_TTL_MS = 5000;
+const BASELINE_INTERVAL_MS = 5 * 60 * 1000;
+const BACKGROUND_INTERVAL_MS = 60 * 1000;
+const VIEW_INTERVAL_MS = 5000;
+const GROUPS = ["auth", "adminApi", "publicPages", "webhooks", "jobs"];
+
+const DEFAULT_SETTINGS = Object.freeze({
+  minSamples: 20,
+  alertConsecutive: 3,
+  alertCooldownMinutes: 30,
+  slo: {
+    auth: { targetPct: 99.5, p95Ms: 800, errorRatePct: 2 },
+    adminApi: { targetPct: 99, p95Ms: 1200, errorRatePct: 2 },
+    publicPages: { targetPct: 99.5, p95Ms: 800, errorRatePct: 1 },
+    webhooks: { targetPct: 99, p95Ms: 3000, errorRatePct: 5 },
+    jobs: { targetPct: 99, p95Ms: 5000, errorRatePct: 5 }
+  },
+  capacity: {
+    requestRps: 40,
+    jobBacklog: 100,
+    webhookBacklog: 100,
+    socketConnections: 500,
+    eventLoopP95Ms: 100,
+    processRssMb: 1024,
+    mongoLatencyMs: 100,
+    redisLatencyMs: 50
+  }
+});
+
+const buffers = Object.fromEntries(GROUPS.map(name => [name, []]));
+const watchers = new Set();
+const breachState = new Map();
+const loop = monitorEventLoopDelay({ resolution: 20 });
+let backgroundTimer = null;
+let viewerTimer = null;
+let loopTimer = null;
+let cached = null;
+let pending = null;
+let tick = 0;
+let lastLoop = { p50Ms: null, p95Ms: null, p99Ms: null, maxMs: null };
+
+function clone(value) {
+  return JSON.parse(JSON.stringify(value));
+}
+
+function number(value, fallback, min, max) {
+  const result = Number(value);
+  return Number.isFinite(result) && result >= min && result <= max ? result : fallback;
+}
+
+function normalizeSettings(raw = {}) {
+  const next = clone(DEFAULT_SETTINGS);
+  next.minSamples = number(raw.minSamples, next.minSamples, 1, 10000);
+  next.alertConsecutive = number(raw.alertConsecutive, next.alertConsecutive, 1, 20);
+  next.alertCooldownMinutes = number(raw.alertCooldownMinutes, next.alertCooldownMinutes, 1, 1440);
+  for (const name of GROUPS) {
+    const source = raw.slo?.[name] || {};
+    next.slo[name] = {
+      targetPct: number(source.targetPct, next.slo[name].targetPct, 90, 100),
+      p95Ms: number(source.p95Ms, next.slo[name].p95Ms, 10, 120000),
+      errorRatePct: number(source.errorRatePct, next.slo[name].errorRatePct, 0, 100)
+    };
+  }
+  for (const [key, fallback] of Object.entries(next.capacity))
+    next.capacity[key] = number(raw.capacity?.[key], fallback, 1, 1_000_000);
+  return next;
+}
+
+function settings() {
+  return normalizeSettings(config.get(CONFIG_KEY, {}) || {});
+}
+
+async function updateSettings(input = {}) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) throw new AppError(400, "errors.validation");
+  const current = settings();
+  const merged = {
+    ...current,
+    ...input,
+    slo: { ...current.slo, ...(input.slo || {}) },
+    capacity: { ...current.capacity, ...(input.capacity || {}) }
+  };
+  for (const name of GROUPS) merged.slo[name] = { ...current.slo[name], ...(input.slo?.[name] || {}) };
+  const normalized = normalizeSettings(merged);
+  for (const key of ["minSamples", "alertConsecutive", "alertCooldownMinutes"])
+    if (input[key] !== undefined && Number(input[key]) !== normalized[key])
+      throw new AppError(400, "errors.validation");
+  for (const name of GROUPS) {
+    for (const key of ["targetPct", "p95Ms", "errorRatePct"])
+      if (input.slo?.[name]?.[key] !== undefined && Number(input.slo[name][key]) !== normalized.slo[name][key])
+        throw new AppError(400, "errors.validation");
+  }
+  for (const key of Object.keys(current.capacity))
+    if (input.capacity?.[key] !== undefined && Number(input.capacity[key]) !== normalized.capacity[key])
+      throw new AppError(400, "errors.validation");
+  await config.set(CONFIG_KEY, normalized, "json", "SLO and capacity thresholds", false);
+  cached = null;
+  return normalized;
+}
+
+function classify(req) {
+  const path = String(req.path || req.originalUrl || "").split("?")[0];
+  if (path.startsWith("/api/auth/")) return "auth";
+  if (path.startsWith("/api/admin/")) return "adminApi";
+  if (["GET", "HEAD"].includes(req.method) && !path.startsWith("/api/")) return "publicPages";
+  return null;
+}
+
+function prune(name, now = Date.now()) {
+  const items = buffers[name];
+  if (!items) return;
+  const cutoff = now - WINDOW_MS;
+  let first = 0;
+  while (first < items.length && items[first].at < cutoff) first += 1;
+  if (first) items.splice(0, first);
+  if (items.length > MAX_SAMPLES) items.splice(0, items.length - MAX_SAMPLES);
+}
+
+function record(name, durationMs, ok = true, statusCode = 200) {
+  if (!buffers[name]) return;
+  const value = Number(durationMs);
+  if (!Number.isFinite(value) || value < 0) return;
+  buffers[name].push({
+    at: Date.now(),
+    durationMs: Math.round(value * 10) / 10,
+    error: ok !== true,
+    statusCode: Number(statusCode) || 0
+  });
+  prune(name);
+  cached = null;
+}
+
+function recordJob(durationMs, ok = true) {
+  record("jobs", durationMs, ok, ok ? 200 : 500);
+}
+
+function recordWebhook(durationMs, ok = true, statusCode = 0) {
+  record("webhooks", durationMs, ok, statusCode);
+}
+
+function middleware(req, res, next) {
+  const group = classify(req);
+  if (!group) return next();
+  const started = performance.now();
+  res.once("finish", () => {
+    const code = Number(res.statusCode) || 0;
+    record(group, performance.now() - started, code < 500 && code !== 429, code);
+  });
+  next();
+}
+
+function percentile(sorted, value) {
+  if (!sorted.length) return null;
+  const index = Math.max(0, Math.min(sorted.length - 1, Math.ceil((value / 100) * sorted.length) - 1));
+  return Math.round(sorted[index] * 10) / 10;
+}
+
+function summary(name, policy, minSamples) {
+  prune(name);
+  const items = buffers[name];
+  const durations = items.map(item => item.durationMs).sort((a, b) => a - b);
+  const errors = items.filter(item => item.error).length;
+  const errorRatePct = items.length ? Math.round((errors / items.length) * 10000) / 100 : 0;
+  const availabilityPct = items.length ? Math.round((100 - errorRatePct) * 100) / 100 : null;
+  const recent = items.filter(item => item.at >= Date.now() - 60_000).length;
+  const latency = {
+    p50Ms: percentile(durations, 50),
+    p95Ms: percentile(durations, 95),
+    p99Ms: percentile(durations, 99)
+  };
+  const enough = items.length >= minSamples;
+  const breach =
+    enough &&
+    ((latency.p95Ms !== null && latency.p95Ms > policy.p95Ms) ||
+      errorRatePct > policy.errorRatePct ||
+      availabilityPct < policy.targetPct);
+  return {
+    name,
+    samples: items.length,
+    errors,
+    errorRatePct,
+    availabilityPct,
+    ratePerSecond: Math.round((recent / 60) * 100) / 100,
+    latency,
+    policy,
+    status: enough ? (breach ? "breach" : "healthy") : "insufficient"
+  };
+}
+
+async function dependencyMetrics() {
+  const now = new Date();
+  const startedMongo = performance.now();
+  let mongoLatencyMs = null;
+  let mongoStatus = "down";
+  if (mongoose.connection.readyState === 1) {
+    try {
+      await mongoose.connection.db.admin().command({ ping: 1 }, { maxTimeMS: 2000 });
+      mongoLatencyMs = Math.round((performance.now() - startedMongo) * 10) / 10;
+      mongoStatus = "up";
+    } catch {}
+  }
+  let redis = { status: "disabled", latencyMs: null };
+  try {
+    const state = await require("./cache").snapshot();
+    redis = {
+      status: state.distributed?.status || (state.driver === "memory" ? "disabled" : "degraded"),
+      latencyMs: state.distributed?.latencyMs ?? null
+    };
+  } catch {
+    redis = { status: "degraded", latencyMs: null };
+  }
+  const [jobBacklog, jobRunning, oldestJob, webhookBacklog, webhookRunning, oldestWebhook] = await Promise.all([
+    CoreJob.countDocuments({ status: { $in: ["queued", "retry"] } }),
+    CoreJob.countDocuments({ status: "running" }),
+    CoreJob.findOne({ status: { $in: ["queued", "retry"] } })
+      .sort({ runAt: 1 })
+      .select("runAt createdAt")
+      .lean(),
+    WebhookDelivery.countDocuments({ status: { $in: ["queued", "retry"] } }),
+    WebhookDelivery.countDocuments({ status: "running" }),
+    WebhookDelivery.findOne({ status: { $in: ["queued", "retry"] } })
+      .sort({ createdAt: 1 })
+      .select("createdAt")
+      .lean()
+  ]);
+  return {
+    mongodb: { status: mongoStatus, latencyMs: mongoLatencyMs },
+    redis,
+    jobs: {
+      backlog: jobBacklog,
+      running: jobRunning,
+      oldestQueuedSeconds: oldestJob
+        ? Math.max(0, Math.round((now - new Date(oldestJob.runAt || oldestJob.createdAt)) / 1000))
+        : 0
+    },
+    webhooks: {
+      backlog: webhookBacklog,
+      running: webhookRunning,
+      oldestQueuedSeconds: oldestWebhook ? Math.max(0, Math.round((now - new Date(oldestWebhook.createdAt)) / 1000)) : 0
+    }
+  };
+}
+
+function capacityBreaches(capacity, policy) {
+  const checks = [
+    ["requestRps", capacity.requestRatePerSecond, policy.requestRps],
+    ["jobBacklog", capacity.jobs.backlog, policy.jobBacklog],
+    ["webhookBacklog", capacity.webhooks.backlog, policy.webhookBacklog],
+    ["socketConnections", capacity.socketConnections, policy.socketConnections],
+    ["eventLoopP95Ms", capacity.eventLoop.p95Ms, policy.eventLoopP95Ms],
+    ["processRssMb", capacity.process.rssMb, policy.processRssMb],
+    ["mongoLatencyMs", capacity.mongodb.latencyMs, policy.mongoLatencyMs],
+    ["redisLatencyMs", capacity.redis.latencyMs, policy.redisLatencyMs]
+  ];
+  return checks
+    .filter(([, value, limit]) => Number.isFinite(value) && value > limit)
+    .map(([key, value, limit]) => ({ key, value, limit }));
+}
+
+async function current() {
+  const policy = settings();
+  const slo = Object.fromEntries(GROUPS.map(name => [name, summary(name, policy.slo[name], policy.minSamples)]));
+  const deps = await dependencyMetrics();
+  const io = require("./realtime").io;
+  const memory = process.memoryUsage();
+  const requestRatePerSecond =
+    Math.round((slo.auth.ratePerSecond + slo.adminApi.ratePerSecond + slo.publicPages.ratePerSecond) * 100) / 100;
+  const capacity = {
+    requestRatePerSecond,
+    socketConnections: io?.sockets?.sockets?.size || 0,
+    eventLoop: lastLoop,
+    process: {
+      rssMb: Math.round((memory.rss / 1024 / 1024) * 10) / 10,
+      heapUsedMb: Math.round((memory.heapUsed / 1024 / 1024) * 10) / 10,
+      memoryUsedPct: Math.round(((os.totalmem() - os.freemem()) / os.totalmem()) * 1000) / 10
+    },
+    ...deps
+  };
+  const breaches = capacityBreaches(capacity, policy.capacity);
+  const sloBreaches = Object.values(slo).filter(item => item.status === "breach");
+  return {
+    measuredAt: new Date().toISOString(),
+    windowMinutes: WINDOW_MS / 60000,
+    status: sloBreaches.length || breaches.length ? "warning" : "healthy",
+    settings: policy,
+    slo,
+    capacity,
+    breaches
+  };
+}
+
+async function history(hours = 24) {
+  const safeHours = Math.max(1, Math.min(168, Number(hours) || 24));
+  const from = new Date(Date.now() - safeHours * 3600000);
+  const items = await Sample.find({ measuredAt: { $gte: from } })
+    .sort({ measuredAt: 1 })
+    .limit(2016)
+    .lean();
+  const values = items.map(item => item.summary || {});
+  const requestRates = values.map(item => Number(item.capacity?.requestRatePerSecond)).filter(Number.isFinite);
+  const jobBacklogs = values.map(item => Number(item.capacity?.jobs?.backlog)).filter(Number.isFinite);
+  const webhookBacklogs = values.map(item => Number(item.capacity?.webhooks?.backlog)).filter(Number.isFinite);
+  const sockets = values.map(item => Number(item.capacity?.socketConnections)).filter(Number.isFinite);
+  const avg = list => (list.length ? Math.round((list.reduce((a, b) => a + b, 0) / list.length) * 100) / 100 : null);
+  const peak = list => (list.length ? Math.max(...list) : null);
+  return {
+    hours: safeHours,
+    samples: items.length,
+    from,
+    summary: {
+      averageRequestRps: avg(requestRates),
+      peakRequestRps: peak(requestRates),
+      peakJobBacklog: peak(jobBacklogs),
+      peakWebhookBacklog: peak(webhookBacklogs),
+      peakSocketConnections: peak(sockets)
+    },
+    items: items.map(item => ({
+      measuredAt: item.measuredAt,
+      status: item.summary?.status || "unknown",
+      requestRatePerSecond: item.summary?.capacity?.requestRatePerSecond ?? null,
+      jobBacklog: item.summary?.capacity?.jobs?.backlog ?? null,
+      webhookBacklog: item.summary?.capacity?.webhooks?.backlog ?? null,
+      socketConnections: item.summary?.capacity?.socketConnections ?? null,
+      eventLoopP95Ms: item.summary?.capacity?.eventLoop?.p95Ms ?? null
+    }))
+  };
+}
+
+async function snapshot({ force = false, historyHours = 24 } = {}) {
+  if (pending) return pending;
+  if (!force && cached && Date.now() - Date.parse(cached.measuredAt) < SNAPSHOT_TTL_MS) return cached;
+  pending = (async () => {
+    const value = await current();
+    value.baseline = await history(historyHours);
+    cached = value;
+    return value;
+  })();
+  try {
+    return await pending;
+  } finally {
+    pending = null;
+  }
+}
+
+async function persist(value) {
+  const measuredAt = new Date(value.measuredAt);
+  const bucket = new Date(Math.floor(measuredAt.getTime() / BASELINE_INTERVAL_MS) * BASELINE_INTERVAL_MS);
+  const summaryValue = {
+    status: value.status,
+    slo: value.slo,
+    capacity: value.capacity,
+    breaches: value.breaches
+  };
+  await Sample.updateOne(
+    { bucket },
+    { $set: { measuredAt, summary: summaryValue }, $setOnInsert: { bucket } },
+    { upsert: true }
+  );
+}
+
+function severe(breach) {
+  return Number(breach.ratio) >= 2;
+}
+
+async function evaluate(value) {
+  const active = [];
+  for (const [name, item] of Object.entries(value.slo)) {
+    if (item.status !== "breach") continue;
+    const allowedError = Math.max(0.01, Math.min(item.policy.errorRatePct, 100 - item.policy.targetPct));
+    const latencyRatio = item.latency.p95Ms === null ? 0 : item.latency.p95Ms / item.policy.p95Ms;
+    const errorRatio = item.errorRatePct / allowedError;
+    active.push({
+      key: "slo." + name,
+      ratio: Math.max(latencyRatio, errorRatio),
+      details: item
+    });
+  }
+  for (const item of value.breaches)
+    active.push({
+      key: "capacity." + item.key,
+      ...item,
+      ratio: Number(item.value) / Math.max(1, Number(item.limit)),
+      details: item
+    });
+
+  const activeKeys = new Set(active.map(item => item.key));
+  for (const item of active) {
+    const state = breachState.get(item.key) || { streak: 0, lastAlertAt: 0, incidentId: null };
+    state.streak += 1;
+    const waitMs = value.settings.alertCooldownMinutes * 60000;
+    if (state.streak >= value.settings.alertConsecutive && Date.now() - state.lastAlertAt >= waitMs) {
+      const incident = await require("./incidents").capture({
+        message: item.key + ".breach",
+        path: item.key,
+        level: "warn",
+        alert: severe(item),
+        details: item.details
+      });
+      state.lastAlertAt = Date.now();
+      state.incidentId = String(incident._id);
+      require("./eventBus")
+        .emit("slo.threshold.breached", { key: item.key, details: item.details }, { source: "slo-capacity" })
+        .catch(() => {});
+    }
+    breachState.set(item.key, state);
+  }
+
+  for (const [key, state] of breachState) {
+    if (activeKeys.has(key)) continue;
+    if (state.incidentId) {
+      await require("./incidents")
+        .setStatus(state.incidentId, "resolved")
+        .catch(() => {});
+      require("./eventBus")
+        .emit("slo.threshold.recovered", { key }, { source: "slo-capacity" })
+        .catch(() => {});
+    }
+    breachState.delete(key);
+  }
+}
+
+function publish(value) {
+  for (const socket of watchers)
+    if (
+      socket.connected &&
+      require("./adminPermissions").can(socket.data.user || { role: socket.data.role }, "system.read")
+    )
+      socket.emit("system:capacity", value);
+}
+
+async function refresh() {
+  const value = await snapshot({ force: true });
+  publish(value);
+  return value;
+}
+
+function startViewerTimer() {
+  if (viewerTimer || !watchers.size) return;
+  viewerTimer = setInterval(() => refresh().catch(() => {}), VIEW_INTERVAL_MS);
+  viewerTimer.unref?.();
+}
+
+async function subscribe(socket) {
+  if (
+    !require("./adminPermissions").can(socket.data.user || { role: socket.data.role }, "system.read") ||
+    !socket.data.userId
+  )
+    throw new AppError(403, "errors.forbidden");
+  watchers.add(socket);
+  startViewerTimer();
+  return snapshot();
+}
+
+function unsubscribe(socket) {
+  watchers.delete(socket);
+  if (!watchers.size && viewerTimer) {
+    clearInterval(viewerTimer);
+    viewerTimer = null;
+  }
+}
+
+function updateLoop() {
+  const ns = 1e6;
+  lastLoop = {
+    p50Ms: Math.round((loop.percentile(50) / ns) * 10) / 10,
+    p95Ms: Math.round((loop.percentile(95) / ns) * 10) / 10,
+    p99Ms: Math.round((loop.percentile(99) / ns) * 10) / 10,
+    maxMs: Math.round((loop.max / ns) * 10) / 10
+  };
+  loop.reset();
+}
+
+async function background() {
+  const value = await snapshot({ force: true, historyHours: 24 });
+  await evaluate(value);
+  tick += 1;
+  if (tick % 5 === 0) await persist(value);
+}
+
+async function init() {
+  await Sample.init();
+  loop.enable();
+  updateLoop();
+  if (!loopTimer) {
+    loopTimer = setInterval(updateLoop, 10_000);
+    loopTimer.unref?.();
+  }
+  if (!backgroundTimer) {
+    backgroundTimer = setInterval(
+      () => background().catch(error => require("./logger").warn("slo.capacity_failed", { error })),
+      BACKGROUND_INTERVAL_MS
+    );
+    backgroundTimer.unref?.();
+  }
+}
+
+function stop() {
+  if (backgroundTimer) clearInterval(backgroundTimer);
+  if (viewerTimer) clearInterval(viewerTimer);
+  if (loopTimer) clearInterval(loopTimer);
+  backgroundTimer = null;
+  viewerTimer = null;
+  loopTimer = null;
+  watchers.clear();
+  loop.disable();
+}
+
+module.exports = {
+  DEFAULT_SETTINGS,
+  GROUPS,
+  settings,
+  updateSettings,
+  classify,
+  middleware,
+  record,
+  recordJob,
+  recordWebhook,
+  snapshot,
+  refresh,
+  history,
+  subscribe,
+  unsubscribe,
+  init,
+  stop,
+  __test: { normalizeSettings, percentile, summary, capacityBreaches }
+};

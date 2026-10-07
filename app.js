@@ -83,6 +83,8 @@ function createApp() {
   app.use("/uploads", require("./routers/storageMedia"));
   app.use(express.static(path.join(__dirname, "public"), { maxAge: "5m" }));
 
+  // P4 SLO/Capacity: chỉ đo request động; static assets đã được trả trước middleware này.
+  app.use(require("./services/sloCapacity").middleware);
   app.use(require("./services/securityDefense").middleware);
   app.use(require("./services/writeGate").middleware);
   middleware(app);

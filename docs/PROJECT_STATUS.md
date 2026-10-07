@@ -2,7 +2,7 @@
 
 > Cập nhật gần nhất: 2026-10-07
 > Source baseline trước giai đoạn mới: `6e9abebe3db955f82ee1d695533e2d59df64e3fd`
-> App version: `1.32.4` (hotfix API Tools TTL index: bỏ duplicate `expiresAt` index, bundled addon API & Email Tools 2.0.2; rollout đối chiếu CI/CD commit hiện tại)
+> App version: `1.34.0` (P4 SLO, Metrics & Capacity; rollout đối chiếu CI/CD commit hiện tại)
 
 ## Nguồn sự thật
 
@@ -48,7 +48,7 @@ Google/Facebook và OTP Telegram thay mật khẩu giữ nguyên foundation core
 | Security Defense Center | DONE | Threat score, local quarantine/throttle, Cloudflare integration |
 | Core Storage / Media | DONE | Avatar/logo/favicon/PWA/Site Studio dùng storage chung |
 | Object Storage Drivers | DONE | S3/R2/MinIO, encrypted settings, checksum copy giữ local, health và giữ URL; xem OBJECT_STORAGE.md |
-| Data Retention Manager | DONE | 11 nhóm dữ liệu + centralized retention + cleanup job |
+| Data Retention Manager | DONE | 12 nhóm dữ liệu, gồm baseline SLO/capacity + centralized retention + cleanup job |
 | Module Registry / Dependency Health | DONE | Core/addon health, dependency propagation |
 | Module Auto-Recovery | DONE | Core 1.30.1: safe allowlist cho Redis/Config/Permission Engine, Mongo lease, cooldown/circuit breaker, SystemTask/Audit/Incident; xem MODULE_AUTO_RECOVERY.md |
 | Repair Tools | DONE | Cache/reconnect/auth/index/config/orphan-media repair có SystemTask + Audit |
@@ -67,6 +67,7 @@ Google/Facebook và OTP Telegram thay mật khẩu giữ nguyên foundation core
 | Backup / Verification | DONE | Backup, verification, offsite foundation |
 | Global Search | DONE | Core search foundation |
 | Event Timeline | DONE | Core 1.28.0: filter/search, request/correlation, actor/resource, deep-link Audit/Incident/SystemTask và retention; xem EVENT_TIMELINE.md |
+| SLO / Metrics / Capacity | DONE | Core 1.34.0: p50/p95/p99 + error rate cho 5 nhóm dịch vụ, event-loop/RSS/Mongo/Redis, RPS/backlog/socket, baseline 5 phút, threshold/Incident và load-test profiles; xem SLO_CAPACITY.md |
 
 ## Core hiện có nền nhưng chưa phải trung tâm hoàn chỉnh
 
@@ -143,6 +144,6 @@ Object Storage Drivers hoàn tất core 1.27.0: S3-compatible S3/R2/MinIO, cấu
 
 Roadmap core cũ P0 → P9 đã hoàn tất. Giai đoạn production-grade hiện có:
 
-`P0 Release Hygiene (DONE) → P1 Distributed Realtime (DONE) → P2 CSP Hardening → P3 Disaster Recovery → P4 SLO/Capacity → P5 Admin Modularization (DONE) → P6 Addon Lifecycle → P7 Provider Smoke`.
+`P0 Release Hygiene (DONE) → P1 Distributed Realtime (DONE) → P2 CSP Hardening → P3 Disaster Recovery → P4 SLO/Capacity (DONE) → P5 Admin Modularization (DONE) → P6 Addon Lifecycle → P7 Provider Smoke`.
 
 Khi người dùng nói “tiếp tục” mà không chỉ định chức năng khác, bắt đầu từ **P2 CSP & Browser Security Hardening**; mỗi lượt chỉ triển khai một mục rồi chạy CI/deploy/health theo quy tắc hiện hành.

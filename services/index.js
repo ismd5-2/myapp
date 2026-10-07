@@ -29,6 +29,7 @@ const cleanup = require("./cleanup");
 const emailTemplates = require("./emailTemplates");
 const systemAlerts = require("./systemAlerts");
 const systemHealth = require("./systemHealth");
+const sloCapacity = require("./sloCapacity");
 const systemTasks = require("./systemTasks");
 const systemUpdates = require("./systemUpdates");
 const userActivity = require("./userActivity");
@@ -85,6 +86,7 @@ module.exports = {
   emailTemplates,
   systemAlerts,
   systemHealth,
+  sloCapacity,
   systemTasks,
   systemUpdates,
   userActivity,

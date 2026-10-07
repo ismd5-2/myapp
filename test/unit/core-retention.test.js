@@ -19,6 +19,7 @@ test("retention registry owns all historical-data retention defaults", () => {
     "coreEvents",
     "systemTasks",
     "securityDefense",
+    "capacitySamples",
     "userActivity"
   ]);
   assert.equal(retention.normalizeDays(1), 1);
@@ -29,6 +30,7 @@ test("retention registry owns all historical-data retention defaults", () => {
   assert.equal(retention.days("backups"), 30);
   assert.equal(retention.days("audit"), 90);
   assert.equal(retention.days("coreEvents"), 30);
+  assert.equal(retention.days("capacitySamples"), 30);
   assert.equal(retention.days("userActivity"), 90);
 });
 

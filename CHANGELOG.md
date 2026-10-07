@@ -1,3 +1,12 @@
+## 2026-10-07 — SLO, Metrics & Capacity (core 1.34.0)
+
+- Hoàn tất P4: thêm rolling metrics 15 phút cho Auth, Admin API, Public pages, Webhook và Job Queue với p50/p95/p99, error rate và availability.
+- Capacity Center theo dõi request rate, job/webhook backlog, Socket.IO connections, event-loop lag, process RSS/heap, RAM hệ thống cùng MongoDB/Redis latency; giao diện Metronic lazy-load tại Hệ thống → SLO & công suất.
+- Baseline được lưu mỗi 5 phút qua `SloCapacitySample`, quản lý retention tập trung 30 ngày; dashboard tổng hợp baseline 24 giờ trước khi thay đổi threshold/tối ưu.
+- Ngưỡng SLO/capacity cấu hình được với `system.read/system.write`; vi phạm phải lặp liên tiếp mới tạo Incident, dùng fingerprint/cooldown chống trùng và tự resolve + ghi Event Timeline khi phục hồi.
+- Job Queue và Webhook đo trực tiếp tại worker/delivery; static assets không đi qua request metric middleware.
+- Thêm 4 load-test profile `guest/login/webhook/share` có dry-run mặc định và khóa production; thêm unit/browser regression cho routing, metric, retention, lazy-load, quyền và mobile.
+
 ## 2026-10-07 — Admin Frontend Modularization (core 1.33.0)
 
 - Hoàn tất P5: tách `public/js/admin.js` từ khoảng 4.2k dòng thành core loader 616 dòng và 6 module `analytics`, `users`, `website`, `system`, `addons`, `security` để dễ debug và cô lập lifecycle.

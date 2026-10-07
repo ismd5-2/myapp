@@ -30,6 +30,7 @@ async function bootstrap() {
   await services.migrations.init({ autoApply: true });
   await services.config.load();
   await services.retention.init();
+  await services.sloCapacity.init();
   await services.permissionEngine.init();
   await services.featureFlags.init();
   await services.trash.init();
@@ -74,6 +75,7 @@ async function shutdown(signal) {
     await require("./services/emailOutbox").stop();
     await services.cron.stop?.();
     services.databaseHealth.stop();
+    services.sloCapacity.stop();
     services.moduleAutoRecovery.stop();
     services.webhooks.stop();
     services.jobQueue.stop();

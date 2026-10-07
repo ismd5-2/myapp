@@ -34,6 +34,7 @@
     let logSession = 0;
     let auditCleanup = null;
     let healthCleanup = null;
+    let capacityCleanup = null;
     let tasksCleanup = null;
     let updatesCleanup = null;
     let sshCleanup = null;
@@ -1230,6 +1231,10 @@
           await loadScript("/js/system-health.js");
           healthCleanup = window.renderSystemHealth(panel, vi, () => show("logs"));
         },
+        capacity: async () => {
+          await loadScript("/js/slo-capacity.js");
+          capacityCleanup = window.renderSloCapacity(panel, vi, { canWrite: hasGrant("system.write") });
+        },
         operations: async () => {
           await loadScript("/js/admin-operations.js");
           operationsCleanup = await window.renderOperations(panel, vi);
@@ -1253,6 +1258,8 @@
         auditCleanup = null;
         healthCleanup?.();
         healthCleanup = null;
+        capacityCleanup?.();
+        capacityCleanup = null;
         tasksCleanup?.();
         tasksCleanup = null;
         updatesCleanup?.();

@@ -90,7 +90,7 @@ Phạm vi:
 
 ### P4 — SLO, Metrics & Capacity
 
-**Trạng thái:** TODO.
+**Trạng thái:** DONE — core 1.34.0.
 
 **Foundation tái sử dụng:** System Health, Database Health, Incident Center, Event Timeline, Analytics.
 
@@ -102,7 +102,7 @@ Phạm vi:
 - Alert chỉ khi vượt ngưỡng có ý nghĩa; tránh duplicate Incident.
 - Load test có profile rõ: guest traffic, login burst, webhook burst, addon/public share.
 
-**DONE khi:** có baseline hiệu năng, ngưỡng cảnh báo và capacity limit trước khi tối ưu.
+**DONE:** core 1.34.0 — rolling metrics 15 phút cho Auth/Admin API/Public/Webhook/Job, p50/p95/p99 + error rate, event-loop/RSS/Mongo/Redis, backlog/socket/RPS dashboard, baseline 5 phút có retention, threshold cấu hình được, Incident/Event Timeline chống trùng và 4 load-test profile an toàn. Chi tiết: [SLO_CAPACITY.md](SLO_CAPACITY.md).
 
 ### P5 — Admin Frontend Modularization & Information Architecture
 

@@ -85,6 +85,15 @@ const DEFINITIONS = Object.freeze({
     model: () => require("../models/SecurityDefenseEvent"),
     field: "createdAt"
   },
+  capacitySamples: {
+    key: "capacitySamples",
+    label: "SLO / capacity baseline",
+    defaultDays: 30,
+    cronTask: "retention_cleanup",
+    kind: "collection",
+    model: () => require("../models/SloCapacitySample"),
+    field: "measuredAt"
+  },
   userActivity: {
     key: "userActivity",
     label: "User activity",

@@ -787,6 +787,31 @@ router.post(
 );
 
 router.get(
+  "/system/capacity",
+  require("../middleware/rateLimit")({ windowMs: 60000, max: 30, scope: "admin-capacity" }),
+  async (req, res) => {
+    const historyHours = validation.integer(req.query.hours, { min: 1, max: 168, fallback: 24 });
+    return res.apiSuccess(await services.sloCapacity.snapshot({ historyHours }));
+  }
+);
+router.put(
+  "/system/capacity/settings",
+  require("../middleware/recentAuth"),
+  require("../middleware/rateLimit")({ windowMs: 60000, max: 6, scope: "admin-capacity-settings" }),
+  async (req, res) => {
+    const before = services.sloCapacity.settings();
+    const settings = await services.sloCapacity.updateSettings(req.body || {});
+    await services.audit.record(req, {
+      action: "system.capacity_settings",
+      resource: "system",
+      target: "slo-capacity",
+      before,
+      after: settings
+    });
+    return res.apiSuccess(settings);
+  }
+);
+router.get(
   "/system/health",
   require("../middleware/rateLimit")({ windowMs: 60000, max: 30, scope: "admin-health" }),
   async (req, res) =>

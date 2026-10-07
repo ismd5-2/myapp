@@ -12,6 +12,7 @@ const userPresence = require("./userPresence");
 const tracking = require("./analyticsToggle");
 const logger = require("./logger");
 const systemHealth = require("./systemHealth");
+const sloCapacity = require("./sloCapacity");
 const systemTasks = require("./systemTasks");
 const systemUpdates = require("./systemUpdates");
 const sshTerminal = require("./sshTerminal");
@@ -38,6 +39,7 @@ function notifyReplaced(socket) {
   socket.data.role = "guest";
   clearTimeout(socket.data.expiryTimer);
   systemHealth.unsubscribe(socket);
+  sloCapacity.unsubscribe(socket);
   systemTasks.unsubscribe(socket);
   systemUpdates.unsubscribe(socket);
   sshTerminal.close(socket, { emit: false });
@@ -188,6 +190,28 @@ function init(server) {
           const data = await systemHealth.subscribe(socket);
           if (!canAdmin("system.read")) {
             systemHealth.unsubscribe(socket);
+            return ack({ error: "forbidden" });
+          }
+          ack(data);
+        } catch {
+          ack({ error: "unavailable" });
+        }
+      });
+      let lastCapacityWatch = 0;
+      socket.on("system:capacity-watch", async (enabled, ack) => {
+        if (!canAdmin("system.read")) return typeof ack === "function" && ack({ error: "forbidden" });
+        if (enabled !== true) {
+          sloCapacity.unsubscribe(socket);
+          lastCapacityWatch = 0;
+          return;
+        }
+        if (typeof ack !== "function") return;
+        if (Date.now() - lastCapacityWatch < 1000) return ack({ error: "busy" });
+        lastCapacityWatch = Date.now();
+        try {
+          const data = await sloCapacity.subscribe(socket);
+          if (!canAdmin("system.read")) {
+            sloCapacity.unsubscribe(socket);
             return ack({ error: "forbidden" });
           }
           ack(data);
@@ -354,6 +378,7 @@ function init(server) {
       socket.on("disconnect", async () => {
         clearTimeout(socket.data.expiryTimer);
         systemHealth.unsubscribe(socket);
+        sloCapacity.unsubscribe(socket);
         systemTasks.unsubscribe(socket);
         systemUpdates.unsubscribe(socket);
         sshTerminal.close(socket, { emit: false });

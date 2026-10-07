@@ -212,6 +212,7 @@ async function deliver(payload, context) {
     error: failure ? logger.clean(String(failure.message)).slice(0, 500) : "",
     response: safeResponse(result?.response || failure?.responseBody || "")
   };
+  require("./sloCapacity").recordWebhook(history.durationMs, !failure, history.statusCode);
   await Delivery.updateOne(
     { _id: delivery._id },
     {

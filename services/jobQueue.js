@@ -52,6 +52,8 @@ async function claim() {
 
 async function execute(job) {
   running += 1;
+  const started = performance.now();
+  let succeeded = false;
   publish({ id: String(job._id), status: "running" });
   try {
     const handler = handlers.get(job.name);
@@ -73,6 +75,7 @@ async function execute(job) {
         }
       }
     );
+    succeeded = true;
     publish({ id: String(job._id), status: "completed" });
   } catch (error) {
     const terminal = job.attempts >= job.maxAttempts;
@@ -92,6 +95,7 @@ async function execute(job) {
     );
     publish({ id: String(job._id), status: terminal ? "failed" : "retry" });
   } finally {
+    require("./sloCapacity").recordJob(performance.now() - started, succeeded);
     running -= 1;
     schedule(0);
   }
