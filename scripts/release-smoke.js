@@ -25,18 +25,24 @@ async function main() {
     return;
   }
 
-  if (command === "record-browser-ci") {
+  if (command === "record-browser-public" || command === "record-browser-ci") {
     const status = arg("--status");
     const releaseSha = arg("--sha");
     const runId = arg("--run-id");
-    const item = await smoke.recordBrowserCi({
-      status,
-      releaseSha,
-      details: {
-        matrix: ["desktop", "mobile", "auth", "admin", "theme", "i18n"],
-        workflowRunId: runId || null
-      }
-    });
+    const details =
+      command === "record-browser-public"
+        ? {
+            matrix: ["production", "desktop", "mobile", "vi", "en", "captcha"],
+            workflowRunId: runId || null
+          }
+        : {
+            matrix: ["desktop", "mobile", "auth", "admin", "theme", "i18n"],
+            workflowRunId: runId || null
+          };
+    const item =
+      command === "record-browser-public"
+        ? await smoke.recordBrowserPublic({ status, releaseSha, details })
+        : await smoke.recordBrowserCi({ status, releaseSha, details });
     process.stdout.write(
       JSON.stringify(
         {

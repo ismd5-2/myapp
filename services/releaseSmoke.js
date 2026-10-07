@@ -6,6 +6,7 @@ const email = require("./email");
 const storageS3 = require("./storageS3");
 const backupOffsite = require("./backupOffsite");
 const telegram = require("./telegram");
+const publicBrowserSmoke = require("./publicBrowserSmoke");
 const AppError = require("./appError");
 
 const FRESH_MS = 7 * 24 * 60 * 60 * 1000;
@@ -19,7 +20,7 @@ const PROVIDERS = Object.freeze([
   { id: "smtp", label: "SMTP", group: "email" },
   { id: "storage_s3", label: "S3 / R2 / MinIO Media", group: "storage" },
   { id: "backup_offsite", label: "S3 / R2 / MinIO Backup", group: "storage" },
-  { id: "browser_public", label: "Production Browser", group: "browser" },
+  { id: "browser_public", label: "Production Browser", group: "browser", external: true },
   { id: "browser_ci", label: "Admin Browser Matrix", group: "browser", external: true }
 ]);
 
@@ -222,95 +223,12 @@ async function offsiteStorage() {
   return { ...connected, remoteBackups: items.length, latestBackupAt: items[0]?.at || null };
 }
 
-async function publicBrowser() {
-  const puppeteer = require("puppeteer-core");
-  const browser = await puppeteer.launch({
-    executablePath: process.env.BANKING_CHROMIUM_PATH || "/usr/bin/chromium-browser",
-    headless: true,
-    args: ["--no-sandbox", "--disable-dev-shm-usage"]
+async function publicBrowser(options = {}) {
+  return publicBrowserSmoke.run({
+    origin: options.origin || loginSettings.origin(),
+    executablePath: options.executablePath,
+    timeoutMs: options.timeoutMs
   });
-  const origin = loginSettings.origin();
-  const expected = loginSettings.publicSettings();
-  const checks = [];
-  try {
-    for (const [viewportName, viewport] of [
-      ["desktop", { width: 1440, height: 900 }],
-      ["mobile", { width: 390, height: 844 }]
-    ]) {
-      for (const lang of ["vi", "en"]) {
-        const page = await browser.newPage();
-        const pageErrors = [];
-        page.on("pageerror", error => pageErrors.push(String(error.message || error).slice(0, 200)));
-        await page.setViewport(viewport);
-        await page.setCookie({ name: "lang", value: lang, url: origin });
-        const response = await page.goto(origin + "/auth/login", {
-          waitUntil: "domcontentloaded",
-          timeout: 15000
-        });
-        await page.waitForFunction(
-          expectedMethods => {
-            const google = !document.querySelector('[data-social-provider="google"]')?.hidden;
-            const facebook = !document.querySelector('[data-social-provider="facebook"]')?.hidden;
-            return google === expectedMethods.google && facebook === expectedMethods.facebook;
-          },
-          { timeout: 5000 },
-          { google: expected.google, facebook: expected.facebook }
-        );
-        const result = await page.evaluate(() => ({
-          lang: document.documentElement.lang,
-          theme: document.documentElement.getAttribute("data-bs-theme"),
-          overflow: document.body.scrollWidth - document.documentElement.clientWidth,
-          google: !document.querySelector('[data-social-provider="google"]')?.hidden,
-          facebook: !document.querySelector('[data-social-provider="facebook"]')?.hidden
-        }));
-        if (
-          response?.status() !== 200 ||
-          result.lang !== lang ||
-          result.overflow > 1 ||
-          pageErrors.length ||
-          result.google !== expected.google ||
-          result.facebook !== expected.facebook
-        )
-          throw Object.assign(new Error("Production browser login matrix failed"), {
-            code: [viewportName, lang, response?.status(), result.overflow, pageErrors[0] || ""].join(":")
-          });
-        checks.push({
-          viewport: viewportName,
-          lang,
-          theme: result.theme,
-          google: result.google,
-          facebook: result.facebook
-        });
-        await page.close();
-      }
-    }
-
-    if (expected.captcha) {
-      const page = await browser.newPage();
-      const pageErrors = [];
-      page.on("pageerror", error => pageErrors.push(String(error.message || error).slice(0, 200)));
-      const response = await page.goto(origin + "/auth/register", {
-        waitUntil: "domcontentloaded",
-        timeout: 15000
-      });
-      if (expected.captchaProvider === "turnstile") {
-        await page.waitForFunction(() => Boolean(window.turnstile?.render), { timeout: 12000 });
-      } else if (expected.captchaProvider === "recaptcha_v2") {
-        await page.waitForFunction(() => Boolean(window.grecaptcha?.render), { timeout: 12000 });
-      } else {
-        await page.waitForFunction(() => Boolean(window.grecaptcha?.execute), { timeout: 12000 });
-      }
-      if (response?.status() !== 200 || pageErrors.length)
-        throw Object.assign(new Error("Production CAPTCHA browser load failed"), {
-          code: pageErrors[0] || String(response?.status() || 0)
-        });
-      checks.push({ page: "register", captcha: expected.captchaProvider, loaded: true });
-      await page.close();
-    }
-    return { origin, checks };
-  } finally {
-    await browser.close();
-  }
 }
 
 const RUNNERS = {
@@ -322,8 +240,7 @@ const RUNNERS = {
   telegram_otp: telegramOtp,
   smtp,
   storage_s3: mediaStorage,
-  backup_offsite: offsiteStorage,
-  browser_public: publicBrowser
+  backup_offsite: offsiteStorage
 };
 
 async function record(
@@ -394,20 +311,33 @@ async function runRequired({ actor = null, progress = null } = {}) {
   };
 }
 
-async function recordBrowserCi({ status, releaseSha: sha, coreVersion = app.version, details = {} }, actor = null) {
+async function recordBrowserEvidence(
+  provider,
+  { status, releaseSha: sha, coreVersion = app.version, details = {} },
+  actor = null
+) {
   const currentSha = releaseSha();
   if (
+    !["browser_public", "browser_ci"].includes(provider) ||
     !["pass", "fail"].includes(status) ||
     !/^[a-f0-9]{40}$/.test(String(sha || "")) ||
     (currentSha && sha !== currentSha) ||
     coreVersion !== app.version
   )
     throw new AppError(400, "errors.validation");
-  return record("browser_ci", status, details, {
+  return record(provider, status, details, {
     actor,
     source: "github-ci",
     releaseOverride: { coreVersion, releaseSha: sha }
   });
+}
+
+async function recordBrowserPublic(input, actor = null) {
+  return recordBrowserEvidence("browser_public", input, actor);
+}
+
+async function recordBrowserCi(input, actor = null) {
+  return recordBrowserEvidence("browser_ci", input, actor);
 }
 
 async function snapshot() {
@@ -470,6 +400,7 @@ module.exports = {
   state,
   run,
   runRequired,
+  recordBrowserPublic,
   recordBrowserCi,
   snapshot,
   publicBrowser,

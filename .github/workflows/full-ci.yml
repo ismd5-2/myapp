@@ -80,18 +80,35 @@ jobs:
           APP_NAME: Test Application
           APP_URL: http://localhost:3000
 
+      - name: Run production public browser smoke
+        if: github.event_name == 'workflow_run'
+        shell: bash
+        run: |
+          set -o pipefail
+          PUBLIC_SMOKE_ORIGIN="https://quangit.pro" \
+          PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" \
+          npm run release:browser-smoke 2>&1 | tee public-browser-smoke.log
+
       - name: Publish check output
         if: always()
         run: |
           echo "## Full regression checks" >> "$GITHUB_STEP_SUMMARY"
-          echo '\`\`\`text' >> "$GITHUB_STEP_SUMMARY"
+          echo '```text' >> "$GITHUB_STEP_SUMMARY"
           cat check.log >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
-          echo '\`\`\`' >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          if [ -f public-browser-smoke.log ]; then
+            echo "## Production public browser smoke" >> "$GITHUB_STEP_SUMMARY"
+            echo '```text' >> "$GITHUB_STEP_SUMMARY"
+            cat public-browser-smoke.log >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Upload check output
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: full-ci-output-${{ github.run_id }}
-          path: check.log
+          path: |
+            check.log
+            public-browser-smoke.log
           if-no-files-found: ignore

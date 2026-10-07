@@ -86,15 +86,22 @@ test(
         releaseSha: "a".repeat(40),
         details: { workflowRunId: "123", matrix: ["desktop", "mobile", "admin"] }
       });
+      await smoke.recordBrowserPublic({
+        status: "pass",
+        releaseSha: "a".repeat(40),
+        details: { workflowRunId: "123", matrix: ["production", "desktop", "mobile", "captcha"] }
+      });
       let snapshot = await smoke.snapshot();
       assert.equal(snapshot.providers.find(item => item.id === "browser_ci").status, "pass");
+      assert.equal(snapshot.providers.find(item => item.id === "browser_public").status, "pass");
       assert.equal(snapshot.providers.find(item => item.id === "google_oauth").status, "pass");
-      assert.equal(snapshot.ready, false, "live browser evidence is still required");
+      assert.equal(snapshot.ready, true);
 
       process.env.RELEASE_SHA = "b".repeat(40);
       snapshot = await smoke.snapshot();
       assert.equal(snapshot.providers.find(item => item.id === "google_oauth").status, "stale");
       assert.equal(snapshot.providers.find(item => item.id === "browser_ci").status, "stale");
+      assert.equal(snapshot.providers.find(item => item.id === "browser_public").status, "stale");
     } finally {
       global.fetch = originalFetch;
       email.verify = originalVerify;

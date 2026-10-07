@@ -1,13 +1,13 @@
 # External Provider & Release Smoke Matrix
 
-Core release: **1.38.0**
+Core release: **1.38.1**
 
 P7 closes the gap between “CI says the code works” and “the real external provider accepts the production configuration”.
 
 ## Principles
 
 - Production secrets never enter GitHub CI.
-- Live provider smoke runs on the deployed server using the already configured encrypted credentials.
+- Credential-dependent live provider smoke runs on the deployed server using the already configured encrypted credentials; production browser smoke runs from GitHub after deploy so the VPS does not need to spend scarce RAM/swap on Chromium.
 - Evidence stores only sanitized status/metadata, never OAuth tokens, CAPTCHA secrets, SMTP passwords or S3 credentials.
 - Evidence is valid only for the current core version and exact deployed commit SHA.
 - Evidence older than 7 days is STALE.
@@ -33,14 +33,14 @@ Provider evidence therefore records both coreVersion and releaseSha. A smoke res
 | SMTP | SMTP configured | Real SMTP connection/TLS/authentication via Nodemailer verify(). No email is sent by the automatic release smoke. |
 | S3/R2/MinIO media | storage driver = s3 | HeadBucket + temporary put/get/SHA-256/delete roundtrip. |
 | S3/R2/MinIO backup | offsite backup enabled | HeadBucket/list check against the configured backup destination. P3 remains responsible for full encrypted restore drills. |
-| Production Browser | always | Chromium checks the real production login/register pages on desktop/mobile, vi/en, provider button visibility and active CAPTCHA runtime. |
+| Production Browser | always | GitHub post-deploy Chromium checks the real production login/register pages on desktop/mobile, vi/en, provider button visibility and active CAPTCHA runtime; production only stores SHA-bound evidence. |
 | Admin Browser Matrix | always | GitHub CI runs authenticated admin navigation + theme/i18n/mobile regression on disposable MongoDB; successful CI is recorded after deployment as release evidence. |
 
-## Production baseline before P7 rollout
+## Production baseline during P7 rollout
 
-Read-only configuration inspection on 2026-10-07 found Google OAuth enabled, Facebook OAuth enabled, Google reCAPTCHA v2 active, reCAPTCHA v3 configured but inactive, SMTP enabled, while Turnstile, Telegram OTP, media S3 and P3 offsite storage were inactive.
+The first 1.38.0 live smoke correctly exposed that the Google/Facebook values were placeholders, not registered provider credentials. The administrator confirmed those providers are not yet registered, so both social login methods were disabled in production instead of treating placeholder values as release blockers. Google reCAPTCHA v2 and SMTP remain active; reCAPTCHA v3 is configured but inactive, while Turnstile, Telegram OTP, media S3 and P3 offsite storage are inactive.
 
-Therefore the first P7 production release must obtain current PASS evidence for Google OAuth, Facebook OAuth, reCAPTCHA v2, SMTP, Production Browser and Admin Browser Matrix.
+Only providers actually enabled in production are release-blocking. Google/Facebook remain available to configure later and become required immediately when enabled.
 
 ## Evidence model
 
@@ -62,11 +62,16 @@ Run all live providers currently enabled:
 
     npm run release:smoke -- providers
 
-Record verified GitHub browser CI after the exact release has deployed:
+Run public production browser smoke from a runner with Chromium:
 
+    PUBLIC_SMOKE_ORIGIN=https://quangit.pro PASSKEY_BROWSER_BIN=/path/to/chromium npm run release:browser-smoke
+
+Record verified public-browser and admin-browser evidence after the exact release has deployed:
+
+    npm run release:smoke -- record-browser-public --status pass --sha <40-char-sha> --run-id <workflow-run-id>
     npm run release:smoke -- record-browser-ci --status pass --sha <40-char-sha> --run-id <workflow-run-id>
 
-The browser-CI record must use the deployed release SHA.
+Both records must use the exact deployed release SHA and current core version.
 
 ## Browser matrix
 
@@ -105,11 +110,11 @@ If offsite backup storage fails, local backup remains the fallback. Repair provi
 1. GitHub CI/browser matrix passes with no production secrets.
 2. Merge and deploy the exact verified SHA.
 3. Verify /api/system/health and /api/system/ready.
-4. Run npm run release:smoke -- providers inside the deployed app container.
-5. Confirm every enabled live provider is PASS.
-6. Record successful GitHub browser workflow against the deployed SHA.
-7. Confirm Admin Release Smoke reports ready=true.
-8. If a required provider is FAIL/STALE, use its rollback path before considering the release complete.
+4. Run npm run release:smoke -- providers inside the deployed app container; this excludes the external browser checks.
+5. Confirm every enabled credential-dependent live provider is PASS.
+6. Let Full CI run the production public-browser smoke plus the disposable-DB admin browser matrix.
+7. Record both successful browser evidences against the deployed SHA.
+8. Confirm Admin Release Smoke reports ready=true. If a required provider is FAIL/STALE, use its rollback path before considering the release complete.
 
 ## Security notes
 

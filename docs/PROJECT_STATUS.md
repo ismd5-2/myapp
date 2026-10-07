@@ -1,8 +1,8 @@
 # Trạng thái dự án QuangIT
 
-> Cập nhật gần nhất: 2026-10-07
+> Cập nhật gần nhất: 2026-10-08
 > Source baseline trước giai đoạn mới: `6e9abebe3db955f82ee1d695533e2d59df64e3fd`
-> App version: `1.38.0` (P7 External Provider & Release Smoke Matrix release candidate; chờ production evidence sau deploy)
+> App version: `1.38.1` (P7 External Provider & Release Smoke Matrix; production browser smoke chạy trên GitHub runner sau deploy và evidence vẫn khóa theo exact SHA)
 
 ## Nguồn sự thật
 
@@ -147,6 +147,6 @@ Object Storage Drivers hoàn tất core 1.27.0: S3-compatible S3/R2/MinIO, cấu
 
 Roadmap core cũ P0 → P9 đã hoàn tất. Giai đoạn production-grade hiện có:
 
-`P0 Release Hygiene (DONE) → P1 Distributed Realtime (DONE) → P2 CSP Hardening (DONE) → P3 Disaster Recovery (DONE) → P4 SLO/Capacity (DONE) → P5 Admin Modularization (DONE) → P6 Addon Lifecycle (DONE) → P7 Provider Smoke (IN PROGRESS)`.
+`P0 Release Hygiene (DONE) → P1 Distributed Realtime (DONE) → P2 CSP Hardening (DONE) → P3 Disaster Recovery (DONE) → P4 SLO/Capacity (DONE) → P5 Admin Modularization (DONE) → P6 Addon Lifecycle (DONE) → P7 Provider Smoke (DONE)`.
 
-Khi người dùng nói “tiếp tục” mà không chỉ định chức năng khác, hoàn tất **P7 production live evidence** trước; chỉ đánh dấu P7 DONE khi Provider & Release Smoke báo ready=true cho đúng deployed SHA.
+P7 hoàn tất ở core 1.38.1: provider đang bật phải có live PASS evidence, production browser smoke + admin browser matrix chạy trên GitHub runner hậu deploy và chỉ được ghi PASS cho đúng deployed SHA. Google/Facebook có foundation nhưng không là release-blocking khi admin chủ động tắt vì chưa cấu hình credential thật.

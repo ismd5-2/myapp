@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const smoke = require("../../services/releaseSmoke");
+const publicBrowserSmoke = require("../../services/publicBrowserSmoke");
 
 const root = path.resolve(__dirname, "../..");
 const read = file => fs.readFileSync(path.join(root, file), "utf8");
@@ -72,6 +73,10 @@ test("P7 provider catalog and evidence errors stay bounded", () => {
   });
   assert.equal(error.message.length, 300);
   assert.equal(error.code, "E_PROVIDER");
+  assert.equal(smoke.PROVIDERS.find(item => item.id === "browser_public").external, true);
+  assert.equal(smoke.PROVIDERS.find(item => item.id === "browser_ci").external, true);
+  assert.equal(publicBrowserSmoke.normalizeOrigin("https://quangit.pro/path"), "https://quangit.pro");
+  assert.throws(() => publicBrowserSmoke.normalizeOrigin("file:///etc/passwd"));
 });
 
 test("P7 release identity and Admin UI are wired into deploy/runtime", () => {
@@ -84,4 +89,8 @@ test("P7 release identity and Admin UI are wired into deploy/runtime", () => {
   assert.match(read("public/js/admin/system.js"), /release-smoke\.js/);
   assert.match(read("public/js/release-smoke.js"), /Provider & Release Smoke/);
   assert.match(read("package.json"), /release:smoke/);
+  assert.match(read("package.json"), /release:browser-smoke/);
+  assert.match(read(".github/workflows/full-ci.yml"), /Run production public browser smoke/);
+  assert.match(read(".github/workflows/full-ci.yml"), /PUBLIC_SMOKE_ORIGIN="https:\/\/quangit\.pro"/);
+  assert.match(read("scripts/release-smoke.js"), /record-browser-public/);
 });

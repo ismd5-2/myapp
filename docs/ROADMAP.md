@@ -141,7 +141,7 @@ Phạm vi:
 
 ### P7 — External Provider & Release Smoke Matrix
 
-**Trạng thái:** IN PROGRESS — core 1.38.0 release candidate; chờ production live evidence sau deploy.
+**Trạng thái:** DONE — core 1.38.1.
 
 **Lý do:** CI hiện dùng provider doubles tốt, nhưng Google/Facebook/CAPTCHA/Turnstile với key thật vẫn cần smoke sau cấu hình.
 
@@ -153,9 +153,7 @@ Phạm vi:
 - Release candidate smoke trên staging hoặc tài khoản test trước production.
 - Ghi kết quả provider thực tế vào release evidence.
 
-**Triển khai 1.38.0:** ProviderSmoke evidence gắn core version + exact release SHA; live smoke Google/Facebook/CAPTCHA/Telegram/SMTP/S3, production Chromium smoke, GitHub admin browser matrix, Metronic Provider & Release Smoke Center, CLI release:smoke và rollback runbook. Chi tiết: [PROVIDER_RELEASE_SMOKE.md](PROVIDER_RELEASE_SMOKE.md).
-
-**DONE khi:** release 1.38.0 đã deploy, mỗi provider bật production có fresh PASS evidence, browser CI được ghi theo đúng deployed SHA, health/readiness xanh và Release Smoke Center báo ready=true.
+**DONE:** core 1.38.1 — ProviderSmoke evidence gắn core version + exact release SHA; live smoke Google/Facebook/CAPTCHA/Telegram/SMTP/S3; production public-browser smoke chạy hậu deploy trên GitHub runner thay vì ép VPS ít RAM mở Chromium; admin browser matrix dùng disposable MongoDB; Metronic Provider & Release Smoke Center, CLI release:smoke và rollback runbook. Chỉ provider thực sự bật mới release-blocking; configured-but-disabled là INACTIVE. Chi tiết: [PROVIDER_RELEASE_SMOKE.md](PROVIDER_RELEASE_SMOKE.md).
 
 ### Thứ tự thực hiện giai đoạn mới
 

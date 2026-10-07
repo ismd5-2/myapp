@@ -1,3 +1,11 @@
+## 2026-10-08 — P7 browser smoke isolation follow-up (core 1.38.1)
+
+- Chuyển Production Browser smoke sang GitHub Full CI hậu deploy; Chromium kiểm trực tiếp `https://quangit.pro` nhưng không còn chạy trong container production ít RAM/swap.
+- Browser smoke dùng một page, giới hạn renderer, navigation/default timeout và hard deadline; cleanup cưỡng bức Chromium nếu close bị treo.
+- `browser_public` và `browser_ci` là external SHA-bound evidence; CLI chỉ chấp nhận core version + exact deployed `RELEASE_SHA`, tránh dùng PASS của commit khác.
+- Google/Facebook giữ foundation nhưng production đã chủ động tắt vì chưa đăng ký credential thật; configured-but-disabled là INACTIVE và không release-blocking.
+- reCAPTCHA v2/SMTP tiếp tục live smoke trên production; Full CI lưu log public-browser riêng và disposable-DB browser matrix vẫn là regression gate.
+
 ## 2026-10-07 — External Provider & Release Smoke Matrix (core 1.38.0)
 
 - Thêm ProviderSmoke evidence gắn core version + exact deployed commit SHA; evidence cũ/khác commit tự chuyển STALE và không thể làm release ready.

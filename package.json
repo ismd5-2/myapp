@@ -1,6 +1,6 @@
 {
   "name": "node-web-app",
-  "version": "1.38.0",
+  "version": "1.38.1",
   "description": "Configurable Node.js web application",
   "main": "server.js",
   "scripts": {
@@ -22,7 +22,8 @@
     "preflight": "node scripts/preflight.js",
     "load:test": "node scripts/load-test.js",
     "dr:restore": "node scripts/dr-restore.js",
-    "release:smoke": "node scripts/release-smoke.js"
+    "release:smoke": "node scripts/release-smoke.js",
+    "release:browser-smoke": "node scripts/public-browser-smoke.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1146.0",
