@@ -177,9 +177,9 @@ test("advanced event timeline correlates requests, actors and resources with dee
   assert.match(migration, /resource\.type_1_resource\.id_1_createdAt_-1/);
 });
 
-test("addon host receives core platform services from one shared service surface", () => {
+test("addon host receives core platform services through the shared capability surface", () => {
   const source = read("services/addons/native.js");
-  for (const service of ["permissions", "events", "jobs", "features", "incidents"])
+  for (const service of ["permissions", "events", "features", "incidents"])
     assert.match(
       source,
       new RegExp(
@@ -188,11 +188,14 @@ test("addon host receives core platform services from one shared service surface
           {
             permissions: "permissionEngine",
             events: "eventBus",
-            jobs: "jobQueue",
             features: "featureFlags",
             incidents: "incidents"
           }[service] +
           '"\\)'
       )
     );
+  assert.match(source, /permissions\.has\("jobs:enqueue"\)/);
+  assert.match(source, /require\("\.\.\/jobQueue"\)\.enqueue/);
+  assert.match(source, /permissions\.has\("cron:manage"\)/);
+  assert.match(source, /cronTimers\.size >= limits\.cronEntries/);
 });

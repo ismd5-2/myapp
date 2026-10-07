@@ -11,6 +11,20 @@ const schema = new mongoose.Schema(
     settings: { type: mongoose.Schema.Types.Mixed, default: {} },
     presentation: { type: mongoose.Schema.Types.Mixed, default: {} },
     history: { type: [mongoose.Schema.Types.Mixed], default: [] },
+    trust: { type: mongoose.Schema.Types.Mixed, default: {} },
+    health: {
+      type: mongoose.Schema.Types.Mixed,
+      default: () => ({
+        status: "unknown",
+        consecutiveFailures: 0,
+        failureCount: 0,
+        windowStartedAt: null,
+        lastSuccessAt: null,
+        lastFailureAt: null,
+        quarantinedAt: null,
+        lastReason: ""
+      })
+    },
     installedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
     lastError: { type: String, default: "" },
     lastBackup: { type: String, default: "" },

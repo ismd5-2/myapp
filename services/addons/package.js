@@ -6,7 +6,16 @@ const AppError = require("../appError");
 const coreVersion = require("../../package.json").version;
 const MAX_ZIP = 2 * 1024 * 1024;
 const MAX_EXPANDED = 4 * 1024 * 1024;
-const PERMISSIONS = ["storage:own", "storage:large", "storage:shared", "notifications:own", "public:share"];
+const PERMISSIONS = [
+  "storage:own",
+  "storage:large",
+  "storage:shared",
+  "notifications:own",
+  "public:share",
+  "network:outbound",
+  "jobs:enqueue",
+  "cron:manage"
+];
 const fail = () => new AppError(400, "addons.invalid_package");
 function slug(value) {
   return typeof value === "string" && /^[a-z][a-z0-9-]{2,49}$/.test(value);
@@ -140,6 +149,32 @@ function displayDefinition(input) {
     throw fail();
   return { ...(input.template ? { template: input.template } : {}), assets, publicAssets, styles };
 }
+function workerCapabilityScan(files, definition) {
+  if (definition.native) return;
+  const visited = new Set();
+  const queue = [definition.entry];
+  const external = /require\s*\(\s*["'](?!\.{1,2}\/)[^"']+["']\s*\)/;
+  const dynamic = /require\s*\(\s*(?!["'])/;
+  const local = /require\s*\(\s*["'](\.{1,2}\/[^"']+)["']\s*\)/g;
+  const resolveLocal = (from, target) => {
+    const path = require("node:path");
+    const base = path.posix.normalize(path.posix.join(path.posix.dirname(from), target));
+    for (const candidate of [base, base + ".js", base + "/index.js"])
+      if (filePath(candidate) && files.has(candidate)) return candidate;
+    throw fail();
+  };
+  while (queue.length) {
+    const name = queue.shift();
+    if (visited.has(name)) continue;
+    visited.add(name);
+    const content = files.get(name);
+    if (!content || content.length > 1024 * 1024) throw fail();
+    const source = content.toString("utf8");
+    if (external.test(source) || dynamic.test(source)) throw fail();
+    for (const match of source.matchAll(local)) queue.push(resolveLocal(name, match[1]));
+  }
+}
+
 function manifest(input) {
   if (
     !input ||
@@ -162,7 +197,20 @@ function manifest(input) {
     input.permissions.length > 5 ||
     input.permissions.some(value => !PERMISSIONS.includes(value)) ||
     (input.permissions.includes("storage:large") && !input.permissions.includes("storage:own")) ||
+    (input.permissions.some(value => ["jobs:enqueue", "cron:manage"].includes(value)) && input.native === undefined) ||
     new Set(input.permissions).size !== input.permissions.length
+  )
+    throw fail();
+  const dataVersion = input.dataVersion === undefined ? 1 : Number(input.dataVersion);
+  if (!Number.isInteger(dataVersion) || dataVersion < 1 || dataVersion > 1000000) throw fail();
+  const dataCompatibility = input.dataCompatibility === undefined ? [dataVersion] : input.dataCompatibility;
+  if (
+    !Array.isArray(dataCompatibility) ||
+    !dataCompatibility.length ||
+    dataCompatibility.length > 20 ||
+    dataCompatibility.some(value => !Number.isInteger(value) || value < 1 || value > 1000000) ||
+    new Set(dataCompatibility).size !== dataCompatibility.length ||
+    !dataCompatibility.includes(dataVersion)
   )
     throw fail();
   const fields = input.settings || [];
@@ -195,6 +243,8 @@ function manifest(input) {
     ui: input.ui,
     access: input.access,
     permissions: input.permissions,
+    dataVersion,
+    dataCompatibility: [...dataCompatibility].sort((a, b) => a - b),
     settings,
     ...(input.native !== undefined ? { native: nativeDefinition(input.native, input.id) } : {}),
     ...(input.display !== undefined ? { display: displayDefinition(input.display) } : {}),
@@ -312,10 +362,17 @@ async function inspect(buffer) {
   ].filter(Boolean);
   if (referenced.some(name => !files.has(name))) throw fail();
   validateLocales(files, definition.i18n);
+  workerCapabilityScan(files, definition);
+  const contentHash = crypto.createHash("sha256");
+  for (const [name, content] of [...files.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    contentHash.update(String(Buffer.byteLength(name)) + ":" + name + ":" + String(content.length) + ":");
+    contentHash.update(content);
+  }
   return {
     manifest: definition,
     files,
     digest: crypto.createHash("sha256").update(buffer).digest("hex"),
+    contentDigest: contentHash.digest("hex"),
     bytes: buffer.length,
     archive: buffer
   };
@@ -352,4 +409,16 @@ async function archiveDirectory(directory) {
   zip.end();
   return result;
 }
-module.exports = { MAX_ZIP, PERMISSIONS, slug, key, filePath, manifest, settings, decode, inspect, archiveDirectory };
+module.exports = {
+  MAX_ZIP,
+  PERMISSIONS,
+  slug,
+  key,
+  filePath,
+  manifest,
+  settings,
+  decode,
+  inspect,
+  archiveDirectory,
+  workerCapabilityScan
+};

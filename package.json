@@ -1,13 +1,13 @@
 {
   "name": "node-web-app",
-  "version": "1.36.0",
+  "version": "1.37.0",
   "description": "Configurable Node.js web application",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
     "check": "npm run check:static && npm run format:check && npm run test:unit",
-    "check:deploy": "node --check server.js && node --check app.js && node --check routers/index.js && node --check services/realtimeCluster.js && node --check services/realtime.js && node --check services/sloCapacity.js && node --check services/disasterRecovery.js && node --check middleware/rateLimit.js",
+    "check:deploy": "node --check server.js && node --check app.js && node --check routers/index.js && node --check services/realtimeCluster.js && node --check services/realtime.js && node --check services/sloCapacity.js && node --check services/disasterRecovery.js && node --check services/addons/governance.js && node --check services/addons/manager.js && node --check services/addons/native.js && node --check services/addons/runtime.js && node --check middleware/rateLimit.js",
     "ci:fast": "node scripts/ci-fast.js",
     "test": "npm run test:unit && npm run test:integration",
     "test:unit": "node --test test/unit/*.test.js",

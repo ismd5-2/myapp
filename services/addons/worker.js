@@ -29,6 +29,9 @@ const api = Object.freeze({
     remove: (slug, key) => rpc("publicShareRemove", [slug, key])
   }),
   notify: (title, message) => rpc("notify", [title, message]),
+  network: Object.freeze({
+    request: options => rpc("networkRequest", [options])
+  }),
   log: message => rpc("log", [String(message)])
 });
 (async () => {

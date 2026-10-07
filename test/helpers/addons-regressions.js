@@ -62,8 +62,9 @@ module.exports = async ({ base, authorized, actor }) => {
     const archive = sample.toString("base64");
     const inspected = await manager.inspect(archive);
     assert.equal(inspected.installedVersion, null);
-    const item = { archive, digest: parsed.digest, trusted: true };
-    await assert.rejects(manager.install({ ...item, trusted: false }, actor), error => error.statusCode === 400);
+    const item = { archive, digest: parsed.digest };
+    assert.equal(inspected.trust.trusted, true);
+    assert.equal(inspected.trust.source, "official");
     await assert.rejects(manager.install({ ...item, digest: "wrong" }, actor), error => error.statusCode === 400);
     assert.equal((await manager.install(item, actor)).enabled, false);
     await assert.rejects(
@@ -399,10 +400,10 @@ module.exports = async ({ base, authorized, actor }) => {
     const nextVersion = require("semver").inc(parsed.manifest.version, "minor");
     const nextZip = await updatedZip(parsed, nextVersion);
     const next = await pkg.inspect(nextZip);
-    const updated = await manager.install(
-      { archive: nextZip.toString("base64"), digest: next.digest, trusted: true },
-      actor
-    );
+    await require("../../services/addons/governance").approve(next, actor, {
+      allowNative: Boolean(next.manifest.native)
+    });
+    const updated = await manager.install({ archive: nextZip.toString("base64"), digest: next.digest }, actor);
     assert.equal(updated.manifest.version, nextVersion);
     assert.equal(updated.settings.heading, "Configured");
     const snapshot = JSON.parse(await manager.downloadBackup(updated.lastBackup));

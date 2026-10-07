@@ -54,7 +54,7 @@ test("large storage and public sharing remain explicit addon capabilities", () =
   assert.match(pkg, /storage:large"[\s\S]*storage:own/);
   assert.match(runtime, /LARGE_STORAGE_BYTES = 6 \* 1024 \* 1024/);
   assert.match(runtime, /permissions\.has\("storage:large"\)/);
-  assert.match(router, /permissions\.includes\("storage:large"\) \? 2 \* 1024 \* 1024 : 65536/);
+  assert.match(router, /manager\.policy\(doc\.manifest\)\.budget\.bodyBytes/);
   assert.match(pkg, /"public:share"/);
   assert.match(runtime, /publicShareSet/);
   const notesRouter = read("examples/addons/personal-notes/routers/public.js");

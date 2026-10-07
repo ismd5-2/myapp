@@ -14,6 +14,7 @@ const AppError = require("../appError");
 const logger = require("../logger");
 const native = require("./native");
 const addonI18n = require("./i18n");
+const governance = require("./governance");
 const root = () => path.resolve(process.env.ADDON_ROOT || path.join(__dirname, "../../addon-data"));
 
 async function storage(action) {
@@ -116,42 +117,85 @@ async function inspect(archive) {
   return {
     manifest: parsed.manifest,
     digest: parsed.digest,
+    contentDigest: parsed.contentDigest,
     bytes: parsed.bytes,
     installedVersion: current?.manifest.version || null,
-    addedPermissions: parsed.manifest.permissions.filter(
-      permission => !current?.manifest.permissions.includes(permission)
-    )
+    trust: await governance.trustStatus(parsed),
+    capabilityDiff: governance.capabilityDiff(current?.manifest || null, parsed.manifest),
+    migration: governance.migrationCompatibility(current?.manifest || null, parsed.manifest),
+    budget: governance.budget(parsed.manifest)
   };
 }
-async function install({ archive, digest, trusted }, actor, { migration = false, replacing = [] } = {}) {
+async function install(
+  { archive, digest, capabilityApproval },
+  actor,
+  { migration = false, replacing = [], source = "upload" } = {}
+) {
   const parsed = await pkg.inspect(pkg.decode(archive));
-  if (trusted !== true || parsed.digest !== digest) throw new AppError(400, "addons.trust_required");
+  if (parsed.digest !== digest) throw new AppError(400, "addons.invalid_package");
+  const trust = await governance.requireTrusted(parsed);
   return withLease("@addon-registry", () =>
     withLock(parsed.manifest.id, async () => {
       let doc = await Addon.findById(parsed.manifest.id);
       if (doc && !semver.gt(parsed.manifest.version, doc.manifest.version))
         throw new AppError(409, "addons.newer_required");
-      // Validation executes code only after the admin explicitly approves this package digest.
+
+      const capabilityDiff = governance.capabilityDiff(doc?.manifest || null, parsed.manifest);
+      if (!migration && capabilityDiff.requiresApproval && capabilityApproval !== capabilityDiff.fingerprint)
+        throw new AppError(409, "addons.capability_approval_required");
+
+      const compatibility = governance.migrationCompatibility(doc?.manifest || null, parsed.manifest);
       await native.available(parsed.manifest, replacing);
-      await stage(parsed);
       const lastBackup = doc ? await backup(doc) : "";
+      const stagedDirectory = await stage(parsed);
       await native.unload(parsed.manifest.id);
+
+      const candidate = {
+        _id: parsed.manifest.id,
+        digest: parsed.digest,
+        manifest: parsed.manifest,
+        enabled: false
+      };
       try {
-        await native.validate({ _id: parsed.manifest.id, digest: parsed.digest, manifest: parsed.manifest });
+        await native.validate(candidate);
+        if (compatibility.migrationRequired) await native.migrate(candidate, compatibility.from, compatibility.to);
       } catch (error) {
-        if (doc?.enabled) await native.load(doc);
+        await storage(() => fs.rm(stagedDirectory, { recursive: true, force: true })).catch(() => {});
+        if (doc?.enabled && doc.health?.status !== "quarantined") await native.load(doc);
         throw error;
       }
+
+      const trustSnapshot = {
+        source: trust.source,
+        contentDigest: parsed.contentDigest,
+        allowNative: trust.allowNative === true,
+        approvedAt: trust.approvedAt || new Date(),
+        installSource: source
+      };
+
       if (!doc) {
         doc = await Addon.create({
           _id: parsed.manifest.id,
           manifest: parsed.manifest,
           digest: parsed.digest,
+          trust: trustSnapshot,
+          health: {
+            status: "healthy",
+            consecutiveFailures: 0,
+            failureCount: 0,
+            lastSuccessAt: new Date()
+          },
           installedBy: actor,
           settings: pkg.settings(parsed.manifest)
         });
       } else {
-        const previous = { manifest: doc.manifest, digest: doc.digest, settings: doc.settings, backup: lastBackup };
+        const previous = {
+          manifest: doc.manifest,
+          digest: doc.digest,
+          settings: doc.settings,
+          trust: doc.trust,
+          backup: lastBackup
+        };
         const inherited = Object.fromEntries(
           parsed.manifest.settings
             .filter(field => doc.manifest.settings.some(old => old.key === field.key && old.type === field.type))
@@ -161,13 +205,24 @@ async function install({ archive, digest, trusted }, actor, { migration = false,
         doc.manifest = parsed.manifest;
         if (!doc.manifest.native?.homepage) doc.homepage = false;
         doc.digest = parsed.digest;
+        doc.trust = trustSnapshot;
         doc.settings = pkg.settings(parsed.manifest, inherited);
         doc.lastBackup = lastBackup;
         doc.lastBackupArchive = lastBackup.replace(/\.json$/, ".zip");
         doc.lastError = "";
+        doc.health = {
+          ...(doc.health?.toObject?.() || doc.health || {}),
+          status: "healthy",
+          consecutiveFailures: 0,
+          windowStartedAt: null,
+          quarantinedAt: null,
+          lastReason: "",
+          lastSuccessAt: new Date()
+        };
         await doc.save();
       }
       if (doc.enabled) await activate(doc);
+      doc.$locals = { capabilityDiff, compatibility, trust: trustSnapshot };
       return doc;
     })
   );
@@ -175,11 +230,13 @@ async function install({ archive, digest, trusted }, actor, { migration = false,
 async function activate(doc) {
   try {
     await native.load(doc);
+    await governance.markHealthy(doc._id);
   } catch (error) {
     doc.enabled = false;
     doc.lastError = "addons.execution_failed";
     await doc.save();
-    logger.error("addon.activation_failed", { addon: doc._id, error });
+    const health = await governance.markFailure(doc._id, error, "activation");
+    logger.error("addon.activation_failed", { addon: doc._id, error, quarantined: health.quarantined });
     throw new AppError(500, "addons.execution_failed");
   }
 }
@@ -188,6 +245,7 @@ async function enabled(addonId, value) {
   return withLock(addonId, async () => {
     const doc = await get(addonId);
     if (value) {
+      if (doc.health?.status === "quarantined") throw new AppError(409, "addons.quarantined");
       pkg.manifest(doc.manifest);
       await runtime.run(directory(doc._id, doc.digest), doc.manifest, {}, true);
     }
@@ -228,24 +286,40 @@ async function rollback(addonId) {
       pkg.manifest(previous.manifest);
       await native.available(previous.manifest);
       await runtime.run(directory(doc._id, previous.digest), previous.manifest, {}, true);
+
+      const compatibility = governance.migrationCompatibility(doc.manifest, previous.manifest);
       const lastBackup = await backup(doc);
       await native.unload(addonId);
+      const candidate = { _id: addonId, digest: previous.digest, manifest: previous.manifest, enabled: false };
       try {
-        await native.validate({ _id: addonId, digest: previous.digest, manifest: previous.manifest });
+        await native.validate(candidate);
+        if (compatibility.migrationRequired) await native.migrate(candidate, compatibility.from, compatibility.to);
       } catch (error) {
-        if (doc.enabled) await native.load(doc);
+        if (doc.enabled && doc.health?.status !== "quarantined") await native.load(doc);
         throw error;
       }
+
       doc.history = doc.history.slice(0, -1);
       doc.manifest = previous.manifest;
       if (!doc.manifest.native?.homepage) doc.homepage = false;
       doc.digest = previous.digest;
+      doc.trust = previous.trust || doc.trust;
       doc.settings = previous.settings;
       doc.lastBackup = lastBackup;
       doc.lastBackupArchive = lastBackup.replace(/\.json$/, ".zip");
       doc.lastError = "";
+      doc.health = {
+        ...(doc.health?.toObject?.() || doc.health || {}),
+        status: "healthy",
+        consecutiveFailures: 0,
+        windowStartedAt: null,
+        quarantinedAt: null,
+        lastReason: "",
+        lastSuccessAt: new Date()
+      };
       await doc.save();
       if (doc.enabled) await activate(doc);
+      doc.$locals = { compatibility };
       return doc;
     })
   );
@@ -276,7 +350,7 @@ function allowed(doc, user) {
   // The manifest declares a minimum role; an admin may further restrict it.
   const ranks = { user: 1, moderator: 2, admin: 3 };
   const minimum = Math.max(ranks[doc.manifest.access] || 3, ranks[doc.access] || 0);
-  return Boolean(doc.enabled && user && (ranks[user.role] || 0) >= minimum);
+  return Boolean(doc.enabled && doc.health?.status !== "quarantined" && user && (ranks[user.role] || 0) >= minimum);
 }
 async function execute(addonId, request, existingDoc = null) {
   return withLock(addonId, async () => {
@@ -284,14 +358,18 @@ async function execute(addonId, request, existingDoc = null) {
     if (!allowed(doc, request.user)) throw new AppError(404, "addons.not_found");
     try {
       pkg.manifest(doc.manifest);
-      return await runtime.run(directory(doc._id, doc.digest), doc.manifest, {
+      const result = await runtime.run(directory(doc._id, doc.digest), doc.manifest, {
         ...request,
         settings: doc.settings,
         i18n: await addonI18n.bundle(doc, request.lang)
       });
+      await governance.markHealthy(addonId);
+      return result;
     } catch (error) {
       logger.error("addon.execution_failed", { addon: addonId, version: doc.manifest.version, error });
       await Addon.updateOne({ _id: addonId }, { $set: { lastError: "addons.execution_failed" } });
+      const health = await governance.markFailure(addonId, error, "worker");
+      if (health.quarantined) await native.unload(addonId).catch(() => {});
       throw new AppError(error.statusCode || 500, error.i18nKey || "addons.execution_failed");
     }
   });
@@ -310,6 +388,73 @@ async function downloadBackup(name) {
     if (error.code === "ENOENT") throw new AppError(404, "addons.not_found");
     throw error;
   }
+}
+async function approveTrust(archive, actor, options = {}) {
+  const parsed = await pkg.inspect(pkg.decode(archive));
+  return governance.approve(parsed, actor, options);
+}
+async function revokeTrust(contentDigest) {
+  const result = await governance.revoke(contentDigest);
+  const affected = await Addon.find({ "trust.contentDigest": contentDigest }).select("_id manifest.version").lean();
+  if (affected.length) {
+    await Addon.updateMany(
+      { _id: { $in: affected.map(item => item._id) } },
+      {
+        $set: {
+          homepage: false,
+          enabled: false,
+          lastError: "addons.trust_revoked",
+          "health.status": "quarantined",
+          "health.quarantinedAt": new Date(),
+          "health.lastReason": "trust:revoked"
+        }
+      }
+    );
+    await Promise.all(affected.map(item => native.unload(item._id).catch(() => {})));
+  }
+  return { ...result, quarantined: affected.map(item => item._id) };
+}
+async function recover(addonId) {
+  return withLock(addonId, async () => {
+    const doc = await get(addonId);
+    pkg.manifest(doc.manifest);
+    let archive;
+    try {
+      archive = await fs.readFile(path.join(directory(doc._id, doc.digest), ".archive.zip"));
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+      archive = await pkg.archiveDirectory(directory(doc._id, doc.digest));
+    }
+    const parsed = await pkg.inspect(archive);
+    if (parsed.manifest.id !== doc._id || parsed.manifest.version !== doc.manifest.version)
+      throw new AppError(409, "addons.trust_required");
+    const trust = await governance.requireTrusted(parsed);
+    await runtime.run(directory(doc._id, doc.digest), doc.manifest, {}, true);
+    await native.validate({ _id: doc._id, digest: doc.digest, manifest: doc.manifest, enabled: false });
+    doc.trust = {
+      source: trust.source,
+      contentDigest: parsed.contentDigest,
+      allowNative: trust.allowNative === true,
+      approvedAt: trust.approvedAt || new Date(),
+      installSource: "recover"
+    };
+    await doc.save();
+    return governance.recover(addonId);
+  });
+}
+function policy(manifest, currentManifest = null) {
+  const incoming = pkg.manifest(manifest);
+  const current = currentManifest ? pkg.manifest(currentManifest) : null;
+  return {
+    manifest: incoming,
+    budget: governance.budget(incoming),
+    capabilityDiff: governance.capabilityDiff(current, incoming),
+    migration: governance.migrationCompatibility(current, incoming)
+  };
+}
+function adminView(doc) {
+  const value = doc?.toObject ? doc.toObject() : { ...doc };
+  return { ...value, budget: governance.budget(value.manifest || {}) };
 }
 async function presentation(addonId, input) {
   if (
@@ -374,6 +519,68 @@ async function pageData(doc, req) {
       { views: [directory(doc._id, doc.digest)] }
     );
   return { addon, tAddon, addonI18n: addonI18nData };
+}
+async function reconcileGovernance() {
+  const quarantineLegacy = async (doc, reason) => {
+    doc.enabled = false;
+    doc.homepage = false;
+    doc.lastError = "addons.trust_required";
+    doc.health = {
+      ...(doc.health?.toObject?.() || doc.health || {}),
+      status: "quarantined",
+      quarantinedAt: new Date(),
+      lastReason: "trust:" + reason
+    };
+    await doc.save();
+    await native.unload(doc._id).catch(() => {});
+    await require("../audit").record(null, {
+      action: "addon.quarantined",
+      resource: "addon",
+      target: doc._id,
+      metadata: { version: doc.manifest.version, reason }
+    });
+  };
+  const docs = await Addon.find({
+    $or: [{ "trust.contentDigest": { $exists: false } }, { "trust.contentDigest": "" }]
+  });
+  for (const doc of docs) {
+    try {
+      let archive;
+      try {
+        archive = await fs.readFile(path.join(directory(doc._id, doc.digest), ".archive.zip"));
+      } catch (error) {
+        if (error.code !== "ENOENT") throw error;
+        archive = await pkg.archiveDirectory(directory(doc._id, doc.digest));
+      }
+      const parsed = await pkg.inspect(archive);
+      if (parsed.manifest.id !== doc._id || parsed.manifest.version !== doc.manifest.version) {
+        await quarantineLegacy(doc, "identity_mismatch");
+        continue;
+      }
+      const trust = await governance.trustStatus(parsed);
+      if (!trust.trusted) {
+        await quarantineLegacy(doc, "legacy_unverified");
+        continue;
+      }
+      doc.trust = {
+        source: trust.source,
+        contentDigest: parsed.contentDigest,
+        allowNative: trust.allowNative === true,
+        approvedAt: trust.approvedAt || new Date(),
+        installSource: "reconcile"
+      };
+      await doc.save();
+      await require("../audit").record(null, {
+        action: "addon.trust_backfilled",
+        resource: "addon",
+        target: doc._id,
+        metadata: { version: doc.manifest.version, source: trust.source, contentDigest: parsed.contentDigest }
+      });
+    } catch (error) {
+      await quarantineLegacy(doc, "reconcile_failed").catch(() => {});
+      logger.warn("addon.trust_reconcile_failed", { addon: doc._id, error: error?.message });
+    }
+  }
 }
 async function migrateComposites() {
   const groups = require("./groups");
@@ -490,7 +697,7 @@ async function migrateLegacy() {
           trusted: true
         },
         doc.installedBy,
-        { migration: true }
+        { migration: true, source: "legacy-migration" }
       );
       logger.info("addon.legacy_migrated", { addon: doc._id });
     } catch (error) {
@@ -506,6 +713,11 @@ module.exports = {
   get,
   inspect,
   install,
+  approveTrust,
+  revokeTrust,
+  recover,
+  policy,
+  adminView,
   enabled,
   configure,
   access,
@@ -519,6 +731,7 @@ module.exports = {
   homepage,
   display,
   pageData,
+  reconcileGovernance,
   migrateLegacy,
   migrateComposites
 };

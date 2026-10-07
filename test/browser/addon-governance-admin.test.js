@@ -1,0 +1,125 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const mongoose = require("mongoose");
+const puppeteer = require("puppeteer-core");
+const createApp = require("../../app");
+const User = require("../../models/User");
+const Config = require("../../models/Config");
+const Addon = require("../../models/Addon");
+const services = require("../../services");
+const realtimeCluster = require("../../services/realtimeCluster");
+const cache = require("../../services/cache");
+
+test("P6 addon manager shows trust, budget and quarantine recovery on mobile", { timeout: 90000 }, async () => {
+  await mongoose.connect(process.env.MONGO_URI, { dbName: "app_ci_addon_governance_admin" });
+  await mongoose.connection.dropDatabase();
+  const server = createApp().listen(0, "127.0.0.1");
+  let browser;
+  try {
+    await new Promise(resolve => server.once("listening", resolve));
+    const base = "http://localhost:" + server.address().port;
+    await Config.init();
+    await Config.create([
+      { key: "setup_completed", value: true, type: "boolean" },
+      { key: "analytics_enabled", value: false, type: "boolean" },
+      { key: "single_login_session", value: false, type: "boolean" },
+      { key: "site_url", value: base, type: "string" },
+      { key: "site_language", value: "vi", type: "string" }
+    ]);
+    await services.config.load();
+
+    const admin = await User.create({
+      name: "P6 Browser Admin",
+      username: "p6_browser_admin",
+      email: "p6-browser-admin@example.invalid",
+      passwordHash: "unused",
+      role: "admin",
+      settings: { loginAlerts: false }
+    });
+    await Addon.create({
+      _id: "p6-browser-probe",
+      manifest: {
+        apiVersion: 1,
+        id: "p6-browser-probe",
+        name: "P6 Browser Probe",
+        version: "1.0.0",
+        core: ">=1.0.0 <2.0.0",
+        description: "Quarantined P6 browser fixture",
+        entry: "server.js",
+        ui: "ui.js",
+        access: "user",
+        permissions: [],
+        dataVersion: 1,
+        dataCompatibility: [1],
+        settings: []
+      },
+      digest: "a".repeat(64),
+      enabled: false,
+      trust: {
+        source: "checksum",
+        contentDigest: "b".repeat(64),
+        allowNative: false
+      },
+      health: {
+        status: "quarantined",
+        consecutiveFailures: 3,
+        failureCount: 3,
+        quarantinedAt: new Date(),
+        lastReason: "worker:fixture crash"
+      },
+      lastError: "addons.execution_failed"
+    });
+
+    services.realtime.init(server);
+    browser = await puppeteer.launch({
+      executablePath: process.env.PASSKEY_BROWSER_BIN || "/usr/bin/chromium-browser",
+      headless: true,
+      args: ["--no-sandbox", "--disable-dev-shm-usage"]
+    });
+    const page = await browser.newPage();
+    const pageErrors = [];
+    page.on("pageerror", error => pageErrors.push(error.message));
+    const session = await services.auth.createSession(admin, { get: () => "P6 browser", ip: "127.0.0.1" });
+    await page.setCookie(
+      { name: "auth_token", value: session.token, url: base, httpOnly: true },
+      { name: "lang", value: "vi", url: base }
+    );
+
+    await page.goto(base + "/admin?tab=addons", { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => document.body.textContent.includes("P6 Browser Probe"));
+    await page.waitForNetworkIdle({ idleTime: 300 });
+
+    const resources = await page.evaluate(() =>
+      performance.getEntriesByType("resource").map(entry => new URL(entry.name).pathname)
+    );
+    assert.ok(resources.includes("/js/admin/addons.js"));
+    assert.ok(resources.includes("/js/addon-manager.js"));
+    assert.equal(new URL(page.url()).searchParams.get("tab"), "addons");
+
+    const text = await page.evaluate(() => document.body.textContent);
+    assert.match(text, /Cách ly|Quarantined/i);
+    assert.match(text, /Checksum tin cậy|Trusted checksum/i);
+    assert.match(text, /Giới hạn|Budget/i);
+    assert.match(text, /Kiểm tra & khôi phục|Validate & recover/i);
+
+    await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 1 });
+    const layout = await page.evaluate(() => ({
+      viewport: document.documentElement.clientWidth,
+      bodyWidth: document.body.scrollWidth,
+      hasRecovery: [...document.querySelectorAll("button")].some(button =>
+        /Kiểm tra & khôi phục|Validate & recover/i.test(button.textContent)
+      )
+    }));
+    assert.ok(layout.bodyWidth <= layout.viewport + 1);
+    assert.equal(layout.hasRecovery, true);
+    assert.deepEqual(pageErrors, []);
+  } finally {
+    await browser?.close();
+    services.realtime.close();
+    await realtimeCluster.stop();
+    await cache.stop();
+    if (server.listening) await new Promise(resolve => server.close(resolve));
+    await mongoose.connection.dropDatabase().catch(() => {});
+    await mongoose.disconnect();
+  }
+});

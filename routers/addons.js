@@ -26,13 +26,18 @@ function auditAddon(item) {
     access: item.access,
     homepage: item.homepage,
     settings: item.settings,
-    presentation: item.presentation
+    presentation: item.presentation,
+    trust: item.trust,
+    health: item.health
   };
 }
 const administration = express.Router();
 administration.use(noStore);
 administration.use(auth, admin, rateLimit({ windowMs: 60000, max: 40, scope: "addon-admin" }));
-administration.get("/", async (req, res) => res.apiSuccess(await Addon.find().sort({ _id: 1 }).lean()));
+administration.get("/", async (req, res) => {
+  const items = await Addon.find().sort({ _id: 1 }).lean();
+  return res.apiSuccess(items.map(manager.adminView));
+});
 administration.get("/example.zip", async (req, res) => {
   res
     .type("application/zip")
@@ -42,11 +47,11 @@ administration.get("/example.zip", async (req, res) => {
 administration.get("/examples", async (req, res) => {
   const samples = await example.list();
   const installed = await Addon.find({ _id: { $in: samples.map(item => item.id) } })
-    .select("_id manifest.version enabled")
+    .select("_id manifest enabled")
     .lean();
   const byId = new Map(installed.map(item => [item._id, item]));
-  return res.apiSuccess(
-    samples.map(item => {
+  const items = await Promise.all(
+    samples.map(async item => {
       const current = byId.get(item.id);
       const installedVersion = current?.manifest?.version || null;
       const action = !installedVersion
@@ -56,15 +61,20 @@ administration.get("/examples", async (req, res) => {
           : semver.eq(item.version, installedVersion)
             ? "installed"
             : "newer";
+      const policy = manager.policy(await example.manifest(item.id), current?.manifest || null);
       return {
         ...item,
         kind: "addon",
         installedVersion,
         enabled: current?.enabled === true,
-        action
+        action,
+        trust: { trusted: true, source: "official", allowNative: true },
+        capabilityDiff: policy.capabilityDiff,
+        budget: policy.budget
       };
     })
   );
+  return res.apiSuccess(items);
 });
 
 administration.post("/examples/:id/install", async (req, res) => {
@@ -84,13 +94,17 @@ administration.post("/examples/:id/install", async (req, res) => {
     },
     async task => {
       await task.update(20, "Validating and staging addon package");
-      const installed = await manager.install({ archive, digest: info.digest, trusted: true }, req.user._id);
+      const installed = await manager.install(
+        { archive, digest: info.digest, capabilityApproval: req.body.capabilityApproval },
+        req.user._id,
+        { source: "library" }
+      );
       await task.update(95, "Activating addon");
       return installed;
     }
   );
   await audit.record(req, {
-    action: "addon.install",
+    action: current ? "addon.update" : "addon.install",
     resource: "addon",
     target: doc._id,
     before: auditAddon(current),
@@ -99,10 +113,28 @@ administration.post("/examples/:id/install", async (req, res) => {
       source: "library",
       version: doc.manifest.version,
       digest: doc.digest,
-      permissions: doc.manifest.permissions
+      contentDigest: info.contentDigest,
+      trust: info.trust,
+      permissions: doc.manifest.permissions,
+      capabilityDiff: info.capabilityDiff,
+      migration: info.migration
     }
   });
-  return res.apiSuccess(doc);
+  if (current && info.capabilityDiff.requiresApproval)
+    await audit.record(req, {
+      action: "addon.capabilities_approved",
+      resource: "addon",
+      target: doc._id,
+      metadata: { fingerprint: info.capabilityDiff.fingerprint, diff: info.capabilityDiff }
+    });
+  if (info.migration.migrationRequired)
+    await audit.record(req, {
+      action: "addon.data_migration",
+      resource: "addon",
+      target: doc._id,
+      metadata: info.migration
+    });
+  return res.apiSuccess(manager.adminView(doc));
 });
 
 administration.get("/examples/:id.zip", async (req, res) => {
@@ -120,6 +152,44 @@ administration.get("/backups/:name", async (req, res) => {
     .send(await manager.downloadBackup(req.params.name));
 });
 administration.post("/inspect", async (req, res) => res.apiSuccess(await manager.inspect(req.body.archive)));
+administration.post("/trust/approve", async (req, res) => {
+  const info = await manager.inspect(req.body.archive);
+  if (info.trust.source === "official") return res.apiSuccess(info.trust);
+  const record = await manager.approveTrust(req.body.archive, req.user._id, {
+    allowNative: req.body.allowNative === true,
+    label: String(req.body.label || "")
+  });
+  await audit.record(req, {
+    action: "addon.trust_approved",
+    resource: "addon",
+    target: info.manifest.id,
+    metadata: {
+      version: info.manifest.version,
+      contentDigest: info.contentDigest,
+      archiveDigest: info.digest,
+      allowNative: record.allowNative === true,
+      label: record.label
+    }
+  });
+  return res.apiSuccess({
+    trusted: true,
+    source: "checksum",
+    contentDigest: record._id,
+    allowNative: record.allowNative === true,
+    approvedAt: record.approvedAt,
+    label: record.label
+  });
+});
+administration.post("/trust/:digest/revoke", async (req, res) => {
+  const result = await manager.revokeTrust(req.params.digest);
+  await audit.record(req, {
+    action: "addon.trust_revoked",
+    resource: "addon",
+    target: result.addon,
+    metadata: { contentDigest: result._id, version: result.version }
+  });
+  return res.apiSuccess(result);
+});
 administration.post("/install", async (req, res) => {
   const inspected = await manager.inspect(req.body.archive);
   const current = await Addon.findById(inspected.manifest.id).lean();
@@ -138,16 +208,48 @@ administration.post("/install", async (req, res) => {
     }
   );
   await audit.record(req, {
-    action: "addon.install",
+    action: current ? "addon.update" : "addon.install",
     resource: "addon",
     target: doc._id,
     before: auditAddon(current),
     after: auditAddon(doc),
-    metadata: { version: doc.manifest.version, digest: doc.digest, permissions: doc.manifest.permissions }
+    metadata: {
+      source: "upload",
+      version: doc.manifest.version,
+      digest: doc.digest,
+      contentDigest: inspected.contentDigest,
+      trust: inspected.trust,
+      permissions: doc.manifest.permissions,
+      capabilityDiff: inspected.capabilityDiff,
+      migration: inspected.migration
+    }
   });
-  return res.apiSuccess(doc);
+  if (current && inspected.capabilityDiff.requiresApproval)
+    await audit.record(req, {
+      action: "addon.capabilities_approved",
+      resource: "addon",
+      target: doc._id,
+      metadata: { fingerprint: inspected.capabilityDiff.fingerprint, diff: inspected.capabilityDiff }
+    });
+  if (inspected.migration.migrationRequired)
+    await audit.record(req, {
+      action: "addon.data_migration",
+      resource: "addon",
+      target: doc._id,
+      metadata: inspected.migration
+    });
+  return res.apiSuccess(manager.adminView(doc));
 });
-for (const operation of ["enabled", "settings", "presentation", "homepage", "access", "rollback", "uninstall"]) {
+for (const operation of [
+  "enabled",
+  "settings",
+  "presentation",
+  "homepage",
+  "access",
+  "rollback",
+  "recover",
+  "uninstall"
+]) {
   administration.post(`/:id/${operation}`, async (req, res) => {
     const handlers = {
       access: () => manager.access(req.params.id, req.body.access),
@@ -156,6 +258,7 @@ for (const operation of ["enabled", "settings", "presentation", "homepage", "acc
       presentation: () => manager.presentation(req.params.id, req.body.presentation),
       homepage: () => manager.homepage(req.params.id, req.body.homepage),
       rollback: () => manager.rollback(req.params.id),
+      recover: () => manager.recover(req.params.id),
       uninstall: () => manager.uninstall(req.params.id, req.body)
     };
     const before = auditAddon(await Addon.findById(req.params.id).lean());
@@ -175,7 +278,7 @@ for (const operation of ["enabled", "settings", "presentation", "homepage", "acc
         deleteData: req.body.deleteData === true
       }
     });
-    return res.apiSuccess(result);
+    return res.apiSuccess(result?.manifest ? manager.adminView(result) : result);
   });
 }
 const api = express.Router();
@@ -239,7 +342,7 @@ api.post("/:id/run", async (req, res) => {
   if (!manager.allowed(doc, req.user)) throw new AppError(404, "addons.not_found");
 
   const body = req.body;
-  const maxBytes = doc.manifest.permissions.includes("storage:large") ? 2 * 1024 * 1024 : 65536;
+  const maxBytes = manager.policy(doc.manifest).budget.bodyBytes;
   if (!body || typeof body !== "object" || Array.isArray(body) || Buffer.byteLength(JSON.stringify(body)) > maxBytes)
     throw new AppError(400, "errors.validation");
 

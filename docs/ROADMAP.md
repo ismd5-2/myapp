@@ -123,7 +123,7 @@ Phạm vi:
 
 ### P6 — Addon Trust, Isolation & Lifecycle
 
-**Trạng thái:** TODO.
+**Trạng thái:** DONE — core 1.37.0.
 
 **Foundation tái sử dụng:** Addon manager, ZIP inspection, permissions/capabilities, rollback revisions, Module Registry.
 
@@ -137,7 +137,7 @@ Phạm vi:
 - Audit install/update/enable/disable/permission/data migration.
 - Test addon lỗi, addon treo, addon upgrade fail và rollback.
 
-**DONE khi:** một addon lỗi trong phạm vi capability không làm mất availability của core hoặc addon khác.
+**DONE:** core 1.37.0 — content-checksum trust + official source verification, capability fingerprint approval, worker permission isolation, host-mediated network, resource budgets, addon-local health/quarantine, migration compatibility, rollback, lifecycle audit và crash/hang/upgrade-fail regression. Một addon lỗi không làm mất availability của core hoặc addon khác. Chi tiết: [ADDON_TRUST_ISOLATION.md](ADDON_TRUST_ISOLATION.md).
 
 ### P7 — External Provider & Release Smoke Matrix
 

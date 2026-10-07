@@ -240,7 +240,13 @@ async function checkCore(id) {
     const total = await Addon.countDocuments({});
     const enabled = await Addon.countDocuments({ enabled: true });
     const failed = await Addon.countDocuments({ lastError: { $nin: ["", null] } });
-    return result("healthy", "", { total, enabled, failed });
+    const quarantined = await Addon.countDocuments({ "health.status": "quarantined" });
+    return result(quarantined ? "degraded" : "healthy", quarantined ? "addon_quarantined" : "", {
+      total,
+      enabled,
+      failed,
+      quarantined
+    });
   }
 
   return result("degraded", "unknown_module");
@@ -327,7 +333,10 @@ async function coreModules() {
 }
 
 async function addonModules(addonsCore) {
-  const docs = await Addon.find({}).sort({ _id: 1 }).select("_id manifest enabled lastError homepage updatedAt").lean();
+  const docs = await Addon.find({})
+    .sort({ _id: 1 })
+    .select("_id manifest enabled lastError homepage trust health updatedAt")
+    .lean();
 
   return docs.map(doc => {
     const coreRange = String(doc.manifest?.core || "");
@@ -335,13 +344,16 @@ async function addonModules(addonsCore) {
     let status = doc.enabled ? "healthy" : "disabled";
     let reason = doc.enabled ? "" : "addon_disabled";
 
-    if (doc.enabled && !compatible) {
+    if (doc.health?.status === "quarantined") {
+      status = "degraded";
+      reason = "addon_quarantined";
+    } else if (doc.enabled && !compatible) {
       status = "degraded";
       reason = "core_incompatible";
     } else if (doc.enabled && doc.lastError) {
       status = "degraded";
       reason = "addon_last_error";
-    } else if (doc.enabled && addonsCore?.status !== "healthy") {
+    } else if (doc.enabled && addonsCore?.status !== "healthy" && addonsCore?.reason !== "addon_quarantined") {
       status = "degraded";
       reason = "dependency:addons:" + addonsCore.status;
     }
@@ -364,6 +376,11 @@ async function addonModules(addonsCore) {
         homepage: doc.homepage === true,
         permissions: Array.isArray(doc.manifest?.permissions) ? doc.manifest.permissions.length : 0,
         native: Boolean(doc.manifest?.native),
+        trust: doc.trust?.source || "legacy",
+        health: doc.health?.status || "unknown",
+        failures: Number(doc.health?.failureCount || 0),
+        quarantinedAt: doc.health?.quarantinedAt || null,
+        lastReason: doc.health?.lastReason || "",
         lastError: doc.lastError || "",
         updatedAt: doc.updatedAt || null
       }

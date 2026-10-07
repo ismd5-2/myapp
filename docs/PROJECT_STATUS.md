@@ -2,7 +2,7 @@
 
 > Cập nhật gần nhất: 2026-10-07
 > Source baseline trước giai đoạn mới: `6e9abebe3db955f82ee1d695533e2d59df64e3fd`
-> App version: `1.36.0` (P3 Disaster Recovery & Restore Drill; rollout đối chiếu CI/CD commit hiện tại)
+> App version: `1.37.0` (P6 Addon Trust, Isolation & Lifecycle; rollout đối chiếu CI/CD commit hiện tại)
 
 ## Nguồn sự thật
 
@@ -48,6 +48,7 @@ Google/Facebook và OTP Telegram thay mật khẩu giữ nguyên foundation core
 | Security Defense Center | DONE | Threat score, local quarantine/throttle, Cloudflare integration |
 | Browser CSP Hardening | DONE | Core 1.35.0: request nonce cho admin/auth, bỏ unsafe-eval, CSP report collector + Chromium regression; xem CSP_HARDENING.md |
 | Disaster Recovery | DONE | Core 1.36.0: RPO/RTO, recovery manifest, addon-data, offsite retention/direct verify, restore drill và clean-machine runbook; xem DISASTER_RECOVERY.md |
+| Addon Trust & Isolation | DONE | Core 1.37.0: checksum trust, capability diff, worker isolation, budgets, quarantine, migration compatibility và rollback; xem ADDON_TRUST_ISOLATION.md |
 | Core Storage / Media | DONE | Avatar/logo/favicon/PWA/Site Studio dùng storage chung |
 | Object Storage Drivers | DONE | S3/R2/MinIO, encrypted settings, checksum copy giữ local, health và giữ URL; xem OBJECT_STORAGE.md |
 | Data Retention Manager | DONE | 12 nhóm dữ liệu, gồm baseline SLO/capacity + centralized retention + cleanup job |
@@ -146,6 +147,6 @@ Object Storage Drivers hoàn tất core 1.27.0: S3-compatible S3/R2/MinIO, cấu
 
 Roadmap core cũ P0 → P9 đã hoàn tất. Giai đoạn production-grade hiện có:
 
-`P0 Release Hygiene (DONE) → P1 Distributed Realtime (DONE) → P2 CSP Hardening (DONE) → P3 Disaster Recovery (DONE) → P4 SLO/Capacity (DONE) → P5 Admin Modularization (DONE) → P6 Addon Lifecycle → P7 Provider Smoke`.
+`P0 Release Hygiene (DONE) → P1 Distributed Realtime (DONE) → P2 CSP Hardening (DONE) → P3 Disaster Recovery (DONE) → P4 SLO/Capacity (DONE) → P5 Admin Modularization (DONE) → P6 Addon Lifecycle (DONE) → P7 Provider Smoke`.
 
-Khi người dùng nói “tiếp tục” mà không chỉ định chức năng khác, bắt đầu từ **P6 Addon Lifecycle & Compatibility**; mỗi lượt chỉ triển khai một mục rồi chạy CI/deploy/health theo quy tắc hiện hành.
+Khi người dùng nói “tiếp tục” mà không chỉ định chức năng khác, bắt đầu từ **P7 External Provider & Release Smoke Matrix**; mỗi lượt chỉ triển khai một mục rồi chạy CI/deploy/health theo quy tắc hiện hành.

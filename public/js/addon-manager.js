@@ -88,33 +88,138 @@
         });
         const info = await request("/inspect", { archive });
         if (current !== generation || !host.isConnected) return;
+        const trustClass = info.trust?.trusted ? "badge-light-success" : "badge-light-warning";
+        const trustText = info.trust?.trusted
+          ? info.trust.source === "official"
+            ? text("Chính thức · đã xác minh nội dung", "Official · content verified")
+            : text("Checksum đã được tin cậy", "Trusted checksum")
+          : text("Chưa tin cậy", "Untrusted");
+        const meta = node("div", "", "d-flex flex-wrap gap-2 mb-3");
+        meta.append(
+          node("span", trustText, "badge " + trustClass),
+          node("span", text("Data v", "Data v") + info.manifest.dataVersion, "badge badge-light")
+        );
         preview.append(
           node("h4", `${info.manifest.name} · ${info.manifest.version}`, "fs-5"),
           node("p", info.manifest.description),
+          meta,
           node("p", text("Quyền yêu cầu: ", "Requested permissions: ") + (info.manifest.permissions.join(", ") || "—")),
           node("p", text("Phiên bản đang cài: ", "Installed version: ") + (info.installedVersion || "—")),
-          node("div", "SHA-256: " + info.digest, "font-monospace fs-8 text-break mb-3")
+          node("div", "Archive SHA-256: " + info.digest, "font-monospace fs-8 text-break"),
+          node("div", "Content SHA-256: " + info.contentDigest, "font-monospace fs-8 text-break mb-3")
         );
-        const label = node("label", "", "form-check mb-4");
-        const trust = node("input", "", "form-check-input");
-        trust.type = "checkbox";
-        label.append(
-          trust,
+
+        const limits = info.budget || {};
+        preview.append(
           node(
-            "span",
+            "div",
             text(
-              "Tôi tin cậy tác giả và cho phép chạy mã trong gói này.",
-              "I trust the author and approve running this package."
+              `Budget: body ${Math.round((limits.bodyBytes || 0) / 1024)} KiB · upload ${Math.round(
+                (limits.uploadBytes || 0) / 1024
+              )} KiB · runtime ${Math.round((limits.runtimeMs || 0) / 1000)}s`,
+              `Budget: body ${Math.round((limits.bodyBytes || 0) / 1024)} KiB · upload ${Math.round(
+                (limits.uploadBytes || 0) / 1024
+              )} KiB · runtime ${Math.round((limits.runtimeMs || 0) / 1000)}s`
             ),
-            "form-check-label"
+            "text-muted fs-7 mb-3"
           )
         );
-        preview.append(label);
+
+        const diff = info.capabilityDiff || {};
+        const additions = [
+          ...(diff.addedPermissions || []).map(value => text("Quyền mới: ", "New permission: ") + value),
+          ...(diff.addedRoutes || []).map(value => text("Route mới: ", "New route: ") + value),
+          ...(diff.publicAssetsAdded || []).map(value => text("Public asset mới: ", "New public asset: ") + value),
+          ...(diff.accessExpanded ? [text("Mở rộng đối tượng được sử dụng", "Access audience expanded")] : []),
+          ...(diff.nativeAdded ? [text("Thêm native Node code", "Adds native Node code")] : []),
+          ...(diff.homepageAdded ? [text("Có thể thay trang chủ", "Can replace homepage")] : []),
+          ...(diff.dataVersionChanged
+            ? [
+                text(
+                  `Data schema: v${diff.fromDataVersion} → v${diff.toDataVersion}`,
+                  `Data schema: v${diff.fromDataVersion} → v${diff.toDataVersion}`
+                )
+              ]
+            : [])
+        ];
+        if (additions.length) {
+          const warning = node("div", "", "alert alert-warning py-3 px-4 mb-4");
+          warning.append(
+            node("div", text("Thay đổi capability cần duyệt", "Capability changes require approval"), "fw-bold mb-2")
+          );
+          const list = node("ul", "", "mb-0 ps-5");
+          for (const value of additions) list.append(node("li", value));
+          warning.append(list);
+          preview.append(warning);
+        }
+
+        let trustApproval = null;
+        let nativeApproval = null;
+        if (!info.trust?.trusted) {
+          const box = node("div", "", "border rounded p-4 mb-4");
+          const label = node("label", "", "form-check mb-3");
+          trustApproval = node("input", "", "form-check-input");
+          trustApproval.type = "checkbox";
+          label.append(
+            trustApproval,
+            node(
+              "span",
+              text(
+                "Tin cậy chính xác Content SHA-256 này và lưu vào allowlist.",
+                "Trust this exact Content SHA-256 and save it to the allowlist."
+              ),
+              "form-check-label"
+            )
+          );
+          box.append(label);
+          if (info.manifest.native) {
+            const nativeLabel = node("label", "", "form-check");
+            nativeApproval = node("input", "", "form-check-input");
+            nativeApproval.type = "checkbox";
+            nativeLabel.append(
+              nativeApproval,
+              node(
+                "span",
+                text(
+                  "Cho phép gói này chạy native Node code trong tiến trình ứng dụng.",
+                  "Allow this package to run native Node code in the application process."
+                ),
+                "form-check-label text-danger"
+              )
+            );
+            box.append(nativeLabel);
+          }
+          preview.append(box);
+        }
+
         const install = button(
           text("Cài đặt / cập nhật", "Install / update"),
           async () => {
-            if (!trust.checked) return;
-            await request("/install", { archive, digest: info.digest, trusted: true });
+            if (!info.trust?.trusted) {
+              if (!trustApproval?.checked)
+                throw new Error(text("Bạn chưa duyệt checksum nội dung.", "Content checksum is not approved."));
+              if (info.manifest.native && !nativeApproval?.checked)
+                throw new Error(text("Native Node code chưa được duyệt.", "Native Node code is not approved."));
+              await request("/trust/approve", {
+                archive,
+                allowNative: nativeApproval?.checked === true,
+                label: selected.name
+              });
+            }
+
+            let capabilityApproval;
+            if (diff.requiresApproval) {
+              const approved = await App.confirm(
+                text(
+                  "Bản cập nhật yêu cầu capability mới. Xác nhận áp dụng đúng thay đổi đang hiển thị?",
+                  "This update requests new capabilities. Approve the exact changes shown above?"
+                )
+              );
+              if (!approved) return;
+              capabilityApproval = diff.fingerprint;
+            }
+
+            await request("/install", { archive, digest: info.digest, capabilityApproval });
             generation++;
             file.value = "";
             preview.replaceChildren();
@@ -127,10 +232,6 @@
           },
           "primary"
         );
-        install.disabled = true;
-        trust.addEventListener("change", () => {
-          install.disabled = !trust.checked;
-        });
         preview.append(install);
       } catch (error) {
         show(error.message || text("Không đọc được gói ZIP.", "Cannot read ZIP package."), true, installer);
@@ -154,23 +255,78 @@
           )
         );
       for (const item of items) {
-        const card = node("article", "", "border rounded p-5");
-        const heading = node("div", "", "d-flex align-items-center flex-wrap gap-3 mb-3");
+        const card = node("article", "", "card border border-gray-200 shadow-sm");
+        const body = node("div", "", "card-body p-5");
+        const heading = node("div", "", "d-flex align-items-center flex-wrap gap-2 mb-3");
+        const health = item.health?.status || "unknown";
+        const healthLabels = {
+          healthy: text("Khoẻ", "Healthy"),
+          degraded: text("Suy giảm", "Degraded"),
+          quarantined: text("Đã cách ly", "Quarantined"),
+          unknown: text("Chưa kiểm tra", "Unknown")
+        };
+        const healthClasses = {
+          healthy: "badge-light-success",
+          degraded: "badge-light-warning",
+          quarantined: "badge-light-danger",
+          unknown: "badge-light"
+        };
+        const trustSource = item.trust?.source || "legacy";
+        const trustLabels = {
+          official: text("Chính thức", "Official"),
+          checksum: text("Checksum tin cậy", "Trusted checksum"),
+          legacy: text("Legacy", "Legacy")
+        };
         heading.append(
-          node("h3", `${item.manifest.name} · ${item.manifest.version}`, "fs-5 mb-0"),
+          node("h3", `${item.manifest.name} · ${item.manifest.version}`, "fs-5 mb-0 me-2"),
           node(
             "span",
             item.enabled ? text("Đang bật", "Enabled") : text("Đang tắt", "Disabled"),
-            "badge badge-light text-gray-800"
+            "badge badge-light-primary"
+          ),
+          node("span", healthLabels[health] || health, "badge " + (healthClasses[health] || "badge-light")),
+          node(
+            "span",
+            trustLabels[trustSource] || trustSource,
+            "badge " + (["official", "checksum"].includes(trustSource) ? "badge-light-success" : "badge-light-warning")
           )
         );
-        card.append(
+        const budget = item.budget || {};
+        body.append(
           heading,
           node("p", item.manifest.description),
-          node("div", item._id + " · " + item.manifest.permissions.join(", "), "text-muted fs-7 mb-3")
+          node(
+            "div",
+            item._id + " · " + (item.manifest.permissions.join(", ") || "no declared permission"),
+            "text-muted fs-7 mb-2"
+          ),
+          node(
+            "div",
+            text(
+              `Budget: upload ${Math.round((budget.uploadBytes || 0) / 1024 / 1024)} MiB · body ${Math.round(
+                (budget.bodyBytes || 0) / 1024
+              )} KiB · runtime ${Math.round((budget.runtimeMs || 0) / 1000)}s · concurrent ${budget.maxConcurrent || 0}`,
+              `Budget: upload ${Math.round((budget.uploadBytes || 0) / 1024 / 1024)} MiB · body ${Math.round(
+                (budget.bodyBytes || 0) / 1024
+              )} KiB · runtime ${Math.round((budget.runtimeMs || 0) / 1000)}s · concurrent ${budget.maxConcurrent || 0}`
+            ),
+            "text-muted fs-8 mb-3"
+          )
         );
-        if (item.lastError)
-          card.append(
+        card.append(body);
+        if (health === "quarantined") {
+          const alert = node("div", "", "alert alert-danger d-flex flex-column gap-1 py-3 px-4");
+          alert.append(
+            node("div", text("Tiện ích đã được cách ly khỏi core.", "Utility quarantined from core."), "fw-bold"),
+            node(
+              "div",
+              item.health?.lastReason || text("Vượt ngưỡng lỗi an toàn.", "Safety failure threshold exceeded."),
+              "fs-7 text-break"
+            )
+          );
+          body.append(alert);
+        } else if (item.lastError) {
+          body.append(
             node(
               "p",
               text(
@@ -180,6 +336,7 @@
               "text-danger"
             )
           );
+        }
         const accessRow = node("div", "", "d-flex flex-wrap align-items-center gap-3 mb-4");
         const accessLabel = node("label", text("Quyền sử dụng", "Access"), "form-label mb-0");
         const accessSelect = node("select", "", "form-select form-select-sm w-auto");
@@ -206,7 +363,7 @@
           await refresh();
         });
         accessRow.append(accessLabel, accessSelect, saveAccess);
-        card.append(accessRow);
+        body.append(accessRow);
         if (item.manifest.native?.homepage) {
           const row = node("div", "", "border rounded p-3 mb-4");
           row.append(
@@ -229,10 +386,26 @@
           );
           toggle.disabled = !item.enabled && !item.homepage;
           row.append(toggle);
-          card.append(row);
+          body.append(row);
         }
-        const actionItems = [
-          {
+        const actionItems = [];
+        if (health === "quarantined") {
+          actionItems.push({
+            label: text("Kiểm tra & khôi phục", "Validate & recover"),
+            action: async () => {
+              await request(`/${item._id}/recover`, {});
+              pendingNotice = {
+                id: item._id,
+                text: text(
+                  "Tiện ích đã vượt kiểm tra và thoát cách ly.",
+                  "Utility passed validation and left quarantine."
+                )
+              };
+              await refresh();
+            }
+          });
+        } else {
+          actionItems.push({
             label: item.enabled ? text("Tắt tiện ích", "Disable utility") : text("Bật tiện ích", "Enable utility"),
             action: async () => {
               await request(`/${item._id}/enabled`, { enabled: !item.enabled });
@@ -244,9 +417,9 @@
               };
               await refresh();
             }
-          }
-        ];
-        if (item.enabled)
+          });
+        }
+        if (item.enabled && health !== "quarantined")
           actionItems.push({
             label: text("Mở tiện ích", "Open utility"),
             href: "/addons/" + item._id
@@ -282,7 +455,7 @@
             download: true
           });
         const actions = App.actionMenu(actionItems, { label: text("Thao tác", "Actions") });
-        card.append(actions);
+        body.append(actions);
         const appearance = node("details", "", "my-4");
         appearance.append(node("summary", text("Chỉnh giao diện hiển thị", "Edit presentation"), "cursor-pointer"));
         const appearanceForm = node("form", "", "mt-4");
@@ -328,7 +501,7 @@
           }
         });
         appearance.append(appearanceForm);
-        card.append(appearance);
+        body.append(appearance);
         if (pendingNotice?.id === item._id) {
           show(pendingNotice.text, pendingNotice.error === true, actions);
           pendingNotice = null;
@@ -386,7 +559,7 @@
               save.disabled = false;
             }
           });
-          card.append(form);
+          body.append(form);
         }
         const remove = node("details");
         remove.append(node("summary", text("Gỡ tiện ích", "Uninstall utility"), "text-danger cursor-pointer"));
@@ -436,7 +609,7 @@
             "light-danger"
           )
         );
-        card.append(remove);
+        body.append(remove);
         list.append(card);
       }
     }

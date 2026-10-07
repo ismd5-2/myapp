@@ -86,7 +86,8 @@ async function sample(version = "1.0.0", { invalid = false, id = "lifecycle-prob
 }
 async function install(archive, actor) {
   const parsed = await pkg.inspect(archive);
-  return manager.install({ archive: archive.toString("base64"), digest: parsed.digest, trusted: true }, actor);
+  await require("../../services/addons/governance").approve(parsed, actor, { allowNative: true });
+  return manager.install({ archive: archive.toString("base64"), digest: parsed.digest }, actor);
 }
 function imported(directory) {
   return Object.keys(require.cache).some(file => file.startsWith(directory + path.sep));

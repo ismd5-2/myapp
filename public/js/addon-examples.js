@@ -63,7 +63,40 @@
       button.textContent =
         item.action === "update" ? tr("Đang cập nhật…", "Updating…") : tr("Đang cài…", "Installing…");
       try {
-        await request("/examples/" + encodeURIComponent(item.id) + "/install", { method: "POST", body: {} });
+        const diff = item.capabilityDiff || {};
+        let capabilityApproval;
+        if (item.action === "update" && diff.requiresApproval) {
+          const changes = [
+            ...(diff.addedPermissions || []).map(value => "• " + tr("Quyền mới: ", "New permission: ") + value),
+            ...(diff.addedRoutes || []).map(value => "• " + tr("Route mới: ", "New route: ") + value),
+            ...(diff.accessExpanded ? ["• " + tr("Mở rộng đối tượng sử dụng", "Access audience expanded")] : []),
+            ...(diff.nativeAdded ? ["• " + tr("Thêm native Node code", "Adds native Node code")] : []),
+            ...(diff.homepageAdded ? ["• " + tr("Có thể thay trang chủ", "Can replace homepage")] : []),
+            ...(diff.dataVersionChanged
+              ? [
+                  "• " +
+                    tr("Thay đổi data schema", "Data schema change") +
+                    ` v${diff.fromDataVersion} → v${diff.toDataVersion}`
+                ]
+              : [])
+          ];
+          const approved = await App.confirm(
+            tr(
+              "Bản cập nhật yêu cầu capability mới:\n" + changes.join("\n") + "\n\nXác nhận cập nhật?",
+              "This update requests new capabilities:\n" + changes.join("\n") + "\n\nApprove update?"
+            )
+          );
+          if (!approved) {
+            button.disabled = false;
+            button.textContent = old;
+            return;
+          }
+          capabilityApproval = diff.fingerprint;
+        }
+        await request("/examples/" + encodeURIComponent(item.id) + "/install", {
+          method: "POST",
+          body: { capabilityApproval }
+        });
         App.toast(
           item.kind === "group"
             ? tr("Đã cài bộ tiện ích " + item.name + ".", "Installed utility group " + item.name + ".")
@@ -134,12 +167,24 @@
                 : "badge-light-success")
         )
       );
+      if (item.kind === "addon") head.append(node("span", tr("Chính thức", "Official"), "badge badge-light-success"));
       info.append(head, node("p", item.description || "", "text-gray-700 mb-2"));
       if (item.kind === "group" && item.members?.length) {
         const names = item.members.map(member => member.name).join(" · ");
         info.append(node("div", names, "text-muted fs-8 text-truncate mb-2"));
       }
       info.append(node("div", status(item), "text-muted fs-7"));
+      if (item.action === "update" && item.capabilityDiff?.requiresApproval)
+        info.append(
+          node(
+            "div",
+            tr(
+              "Bản cập nhật có capability mới cần duyệt trước khi cài.",
+              "Update has new capabilities requiring approval."
+            ),
+            "text-warning fw-semibold fs-7 mt-2"
+          )
+        );
 
       const controls = node("div", "", "d-flex flex-column flex-sm-row align-items-sm-center gap-3 flex-shrink-0");
       const switchWrap = node("label", "", "form-check form-switch form-check-custom form-check-solid m-0");

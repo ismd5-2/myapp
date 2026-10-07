@@ -7,10 +7,31 @@ const Addon = require("../../models/Addon");
 const AppError = require("../appError");
 const pkg = require("./package");
 const addonI18n = require("./i18n");
+const governance = require("./governance");
 const sessions = new Map();
+
+async function bounded(action, timeoutMs, key = "addons.timeout") {
+  let timer;
+  try {
+    return await Promise.race([
+      Promise.resolve().then(action),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new AppError(504, key)), timeoutMs);
+        timer.unref?.();
+      })
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 function context(doc, directory) {
   const names = new Set();
+  const permissions = new Set(doc.manifest?.permissions || []);
+  const limits = governance.budget(doc.manifest || {});
+  const jobBudget = { windowStartedAt: Date.now(), count: 0 };
+  const cronTimers = new Map();
+  let cronSequence = 0;
   const modelName = name => {
     if (!pkg.key(name)) throw new AppError(400, "addons.invalid_package");
     return `${doc._id}:${name}`;
@@ -18,6 +39,7 @@ function context(doc, directory) {
   const host = {
     id: doc._id,
     directory,
+    budget: Object.freeze({ ...limits }),
     dataRoot: path.resolve(process.env.ADDON_ROOT || path.join(__dirname, "../../addon-data")),
     express: require("express"),
     mongoose,
@@ -72,7 +94,52 @@ function context(doc, directory) {
       realtime: require("../realtime"),
       permissions: require("../permissionEngine"),
       events: require("../eventBus"),
-      jobs: require("../jobQueue"),
+      jobs: permissions.has("jobs:enqueue")
+        ? {
+            enqueue: (name, payload, options = {}) => {
+              const now = Date.now();
+              if (now - jobBudget.windowStartedAt >= 60000) {
+                jobBudget.windowStartedAt = now;
+                jobBudget.count = 0;
+              }
+              if (++jobBudget.count > limits.jobsPerMinute) throw new AppError(429, "addons.budget_exceeded");
+              return require("../jobQueue").enqueue(name, payload, {
+                ...options,
+                dedupeKey: options.dedupeKey
+                  ? "addon:" + doc._id + ":" + String(options.dedupeKey).slice(0, 100)
+                  : undefined
+              });
+            }
+          }
+        : undefined,
+      cron: permissions.has("cron:manage")
+        ? {
+            every(seconds, handler) {
+              const interval = Number(seconds);
+              if (!Number.isInteger(interval) || interval < 5 || interval > 86400 || typeof handler !== "function")
+                throw new AppError(400, "errors.validation");
+              if (cronTimers.size >= limits.cronEntries) throw new AppError(429, "addons.budget_exceeded");
+              const id = "cron-" + ++cronSequence;
+              const timer = setInterval(
+                () =>
+                  Promise.resolve()
+                    .then(handler)
+                    .catch(error => require("../logger").error("addon.cron_failed", { addon: doc._id, error })),
+                interval * 1000
+              );
+              timer.unref?.();
+              cronTimers.set(id, timer);
+              return id;
+            },
+            clear(id) {
+              const timer = cronTimers.get(String(id));
+              if (!timer) return false;
+              clearInterval(timer);
+              cronTimers.delete(String(id));
+              return true;
+            }
+          }
+        : undefined,
       features: require("../featureFlags"),
       incidents: require("../incidents"),
       validation: require("../validation"),
@@ -117,6 +184,8 @@ function context(doc, directory) {
       }
     },
     release() {
+      for (const timer of cronTimers.values()) clearInterval(timer);
+      cronTimers.clear();
       require("../trash").release(String(doc._id));
       for (const name of names) if (mongoose.models[name]) mongoose.deleteModel(name);
       names.clear();
@@ -141,7 +210,7 @@ async function create(doc, directory) {
     if (!instance || typeof instance !== "object") throw new Error("Invalid addon native module");
     for (const route of definition.native.routes)
       if (typeof instance[route.export] !== "function") throw new Error("Missing addon router export");
-    for (const hook of ["init", "stop", "removeData"])
+    for (const hook of ["init", "stop", "removeData", "migrate"])
       if (instance[hook] !== undefined && typeof instance[hook] !== "function")
         throw new Error("Invalid addon lifecycle hook");
     return { digest: doc.digest, host, instance, active: false, closing: false, requests: new Set() };
@@ -172,11 +241,13 @@ async function load(doc, { activate = true } = {}) {
   }
   if (activate && !session.active) {
     if (!session.starting)
-      session.starting = Promise.resolve()
-        .then(() => session.instance.init?.())
-        .then(() => {
-          session.active = true;
-        });
+      session.starting = bounded(
+        () => session.instance.init?.(),
+        Math.min(30000, governance.budget(doc.manifest).runtimeMs),
+        "addons.lifecycle_timeout"
+      ).then(() => {
+        session.active = true;
+      });
     try {
       await session.starting;
     } catch (error) {
@@ -194,7 +265,7 @@ async function unload(id) {
   if (session.closing) return session.closing;
   session.closing = (async () => {
     try {
-      await session.instance.stop?.();
+      await bounded(() => session.instance.stop?.(), 5000, "addons.lifecycle_timeout");
     } catch (error) {
       require("../logger").error("addon.stop_failed", { addon: id, error });
     }
@@ -216,7 +287,19 @@ async function removeData(doc) {
   if (!doc.manifest.native) return;
   const session = await load(doc, { activate: false });
   try {
-    await session.instance.removeData?.();
+    await bounded(() => session.instance.removeData?.(), 30000, "addons.lifecycle_timeout");
+  } finally {
+    await unload(doc._id);
+  }
+}
+
+async function migrate(doc, from, to) {
+  if (from === to) return;
+  if (!doc.manifest.native) throw new AppError(409, "addons.migration_required");
+  const session = await load(doc, { activate: false });
+  try {
+    if (typeof session.instance.migrate !== "function") throw new AppError(409, "addons.migration_required");
+    await bounded(() => session.instance.migrate({ from, to }), 30000, "addons.lifecycle_timeout");
   } finally {
     await unload(doc._id);
   }
@@ -251,8 +334,17 @@ async function middleware(req, res, next) {
       .filter(Boolean);
     const docs = await Addon.find(
       home
-        ? { enabled: true, homepage: true, "manifest.native.homepage": { $exists: true } }
-        : { enabled: true, "manifest.native.routes.prefix": { $in: prefixes } }
+        ? {
+            enabled: true,
+            homepage: true,
+            "health.status": { $ne: "quarantined" },
+            "manifest.native.homepage": { $exists: true }
+          }
+        : {
+            enabled: true,
+            "health.status": { $ne: "quarantined" },
+            "manifest.native.routes.prefix": { $in: prefixes }
+          }
     ).lean();
     const matches = docs.flatMap(doc =>
       home
@@ -273,21 +365,49 @@ async function middleware(req, res, next) {
       if (current.digest !== doc.digest) throw new AppError(409, "addons.busy");
       if (await require("../../models/AddonLock").exists({ _id: doc._id, expiresAt: { $gt: new Date() } }))
         throw new AppError(409, "addons.busy");
+      const limits = governance.budget(current.manifest);
+      const length = Number(req.get("content-length") || 0);
+      if (Number.isFinite(length) && length > limits.uploadBytes) throw new AppError(413, "errors.payload_too_large");
+
       const session = await load(current);
       if (session.closing) throw new AppError(409, "addons.busy");
       let done;
+      let completed = false;
       const completion = new Promise(resolve => {
         done = resolve;
       });
       session.requests.add(completion);
-      const finish = () => {
+      let timer;
+      const finish = error => {
+        if (completed) return;
+        completed = true;
+        clearTimeout(timer);
         session.requests.delete(completion);
-        res.off("finish", finish);
-        res.off("close", finish);
+        res.off("finish", onFinish);
+        res.off("close", onClose);
+        const errorStatus = Number(error?.statusCode || error?.status);
+        const failed =
+          (error && (!Number.isFinite(errorStatus) || errorStatus >= 500)) || (!error && res.statusCode >= 500);
+        if (failed)
+          governance
+            .markFailure(current._id, error || new Error("HTTP " + res.statusCode), "native")
+            .then(result => result.quarantined && unload(current._id).catch(() => {}))
+            .catch(() => {});
+        else governance.markHealthy(current._id).catch(() => {});
         done();
       };
-      res.once("finish", finish);
-      res.once("close", finish);
+      const onFinish = () => finish();
+      const onClose = () => finish();
+      res.once("finish", onFinish);
+      res.once("close", onClose);
+      timer = setTimeout(() => {
+        const error = new AppError(504, "addons.timeout");
+        if (!res.headersSent) res.apiError ? res.apiError(504, "addons.timeout") : res.status(504).end();
+        else if (!res.writableEnded) res.end();
+        finish(error);
+      }, limits.runtimeMs);
+      timer.unref?.();
+
       const originalUrl = req.url;
       const originalBaseUrl = req.baseUrl;
       const remainder = req.url.slice(route.prefix.length);
@@ -297,13 +417,13 @@ async function middleware(req, res, next) {
         session.instance[route.export](req, res, error => {
           req.url = originalUrl;
           req.baseUrl = originalBaseUrl;
-          finish();
+          if (error) finish(error);
           next(error);
         });
       } catch (error) {
         req.url = originalUrl;
         req.baseUrl = originalBaseUrl;
-        finish();
+        finish(error);
         throw error;
       }
     };
@@ -332,11 +452,17 @@ async function init() {
   const manager = require("./manager");
   await manager.migrateLegacy();
   await manager.migrateComposites();
-  for (const doc of await Addon.find({ enabled: true, "manifest.native": { $exists: true } }).lean()) {
+  await manager.reconcileGovernance();
+  for (const doc of await Addon.find({
+    enabled: true,
+    "health.status": { $ne: "quarantined" },
+    "manifest.native": { $exists: true }
+  }).lean()) {
     try {
       await load(doc);
     } catch (error) {
       require("../logger").error("addon.startup_failed", { addon: doc._id, error });
+      await governance.markFailure(doc._id, error, "startup").catch(() => {});
       await Addon.updateOne(
         { _id: doc._id, digest: doc.digest },
         { $set: { enabled: false, lastError: "addons.execution_failed" } }
@@ -347,4 +473,4 @@ async function init() {
 async function stop() {
   await Promise.all([...sessions.keys()].map(unload));
 }
-module.exports = { context, load, unload, validate, removeData, available, middleware, asset, init, stop };
+module.exports = { context, load, unload, validate, migrate, removeData, available, middleware, asset, init, stop };

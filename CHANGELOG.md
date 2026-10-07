@@ -1,3 +1,14 @@
+## 2026-10-07 — Addon Trust, Isolation & Lifecycle (core 1.37.0)
+
+- Hoàn tất P6: addon chính thức được xác minh bằng content SHA-256 ổn định; addon upload phải có checksum allowlist, native code cần duyệt riêng và trust có thể revoke.
+- Update có capability fingerprint cho permission/route/public asset/access/native/homepage/data version; approval cũ không thể áp dụng cho diff khác.
+- Worker addon chạy với Node permission mode, env tối thiểu, filesystem giới hạn package + bootstrap, chặn dynamic/external require và chỉ ra Internet qua host RPC có SSRF guard + request budget.
+- Resource budget gom một chỗ cho upload/body/response/runtime/memory/concurrency/host-call/network/jobs/cron; native hosted cron tự clear khi unload và job enqueue có quota/phút.
+- Health theo addon: 3 lỗi trong 5 phút → quarantine riêng addon, bỏ homepage, unload, Audit + Incident; Module Registry degrade đúng addon, core và addon khác vẫn hoạt động.
+- Data version/compatibility + migrate hook, update fail giữ revision cũ và dọn package stage; rollback validate trước switch.
+- Admin Metronic hiển thị trust/health/budget/hash/capability diff và Validate & recover; Utility Library đánh dấu official + cảnh báo capability update.
+- Regression P6: worker isolation, SSRF/network budget, crash quarantine, legacy fail-closed, upgrade fail, rollback, trust revoke/recover và Chromium mobile. Xem docs/ADDON_TRUST_ISOLATION.md.
+
 ## 2026-10-07 — Disaster Recovery & Restore Drill (core 1.36.0)
 
 - Hoàn tất P3 với RPO mặc định 24 giờ, RTO 120 phút và DR Center ngay trong Hệ thống → Sao lưu để hiển thị trạng thái recovery point, drill và offsite thực tế.

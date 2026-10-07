@@ -18,7 +18,12 @@ const rateLimit = require("../../middleware/rateLimit");
 
 async function install(archive, actor) {
   const parsed = await pkg.inspect(archive);
-  return manager.install({ archive: archive.toString("base64"), digest: parsed.digest, trusted: true }, actor);
+  const trust = await require("../../services/addons/governance").trustStatus(parsed);
+  if (!trust.trusted)
+    await require("../../services/addons/governance").approve(parsed, actor, {
+      allowNative: Boolean(parsed.manifest.native)
+    });
+  return manager.install({ archive: archive.toString("base64"), digest: parsed.digest }, actor);
 }
 async function otherHomepage() {
   const definition = await example.manifest("food-order");
