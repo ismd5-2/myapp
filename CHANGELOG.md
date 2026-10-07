@@ -1,3 +1,11 @@
+## 2026-10-07 — Admin Frontend Modularization (core 1.33.0)
+
+- Hoàn tất P5: tách `public/js/admin.js` từ khoảng 4.2k dòng thành core loader 616 dòng và 6 module `analytics`, `users`, `website`, `system`, `addons`, `security` để dễ debug và cô lập lifecycle.
+- Admin shell chỉ tải `admin.js`; feature module và dependency như System Tasks, Health, Audit, Operations, Layout, Languages, Security Defense, Core Platform chỉ tải khi tab tương ứng được mở.
+- Giữ grant hiện tại, API contract và deep-link `/admin?tab=...`; thêm đồng bộ URL + `popstate`, generation guard và cleanup module khi đổi tab/AJAX navigation.
+- Chuẩn hóa thanh tab/refresh/card theo Metronic 8.2.1 cho mobile: nút `btn-sm`, tab ngang có scroll, spacing responsive và loading spinner thống nhất.
+- Cập nhật regression test để kiểm tra kiến trúc lazy-load thay vì giả định feature code nằm trong một monolith; thêm test chống việc đưa eager scripts/monolith trở lại.
+
 ## 2026-10-07 — API Tools TTL index hotfix (core 1.32.4)
 
 - Sửa warning Mongoose khi khởi động API Tools: WebhookBox/WebhookEvent không còn khai báo `expiresAt` đồng thời bằng `index: true` và TTL `schema.index()`.

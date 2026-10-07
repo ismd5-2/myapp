@@ -11,7 +11,14 @@ test("site settings are centralized and wired into layout defaults", () => {
   const view = read("services/view.js");
   const i18n = read("services/i18n.js");
   const container = read("views/themes/default/container.ejs");
-  const admin = read("public/js/admin.js");
+  const admin =
+    read("public/js/admin.js") +
+    read("public/js/admin/analytics.js") +
+    read("public/js/admin/users.js") +
+    read("public/js/admin/website.js") +
+    read("public/js/admin/system.js") +
+    read("public/js/admin/addons.js") +
+    read("public/js/admin/security.js");
 
   assert.match(service, /app_name/);
   assert.match(service, /siteDescription/);
@@ -35,7 +42,14 @@ test("uploaded site logos persist in a dedicated Docker volume", () => {
 test("site favicon is configurable, persisted and rendered from dynamic config", () => {
   const service = read("services/siteSettings.js");
   const router = read("routers/admin.js");
-  const admin = read("public/js/admin.js");
+  const admin =
+    read("public/js/admin.js") +
+    read("public/js/admin/analytics.js") +
+    read("public/js/admin/users.js") +
+    read("public/js/admin/website.js") +
+    read("public/js/admin/system.js") +
+    read("public/js/admin/addons.js") +
+    read("public/js/admin/security.js");
   const container = read("views/themes/default/container.ejs");
   const favicon = fs.readFileSync(path.join(root, "public/media/logos/favicon.ico"));
 
@@ -70,7 +84,14 @@ test("maintenance page uses configured branding and localized text", () => {
 
 test("custom CSS and JS are editable, formatted and persisted separately", () => {
   const service = read("services/customCode.js");
-  const admin = read("public/js/admin.js");
+  const admin =
+    read("public/js/admin.js") +
+    read("public/js/admin/analytics.js") +
+    read("public/js/admin/users.js") +
+    read("public/js/admin/website.js") +
+    read("public/js/admin/system.js") +
+    read("public/js/admin/addons.js") +
+    read("public/js/admin/security.js");
   const container = read("views/themes/default/container.ejs");
   const compose = read("docker-compose.yml");
 
@@ -111,7 +132,14 @@ test("main page content has spacing below the fixed header", () => {
 });
 
 test("website settings tabs keep save actions and result alerts local to each tab", () => {
-  const admin = read("public/js/admin.js");
+  const admin =
+    read("public/js/admin.js") +
+    read("public/js/admin/analytics.js") +
+    read("public/js/admin/users.js") +
+    read("public/js/admin/website.js") +
+    read("public/js/admin/system.js") +
+    read("public/js/admin/addons.js") +
+    read("public/js/admin/security.js");
 
   for (const tab of ["basic", "announcement", "smtp", "automation", "css", "js"]) {
     assert.match(admin, new RegExp('addTab\\("' + tab + '"'));
@@ -134,7 +162,14 @@ test("website settings tabs keep save actions and result alerts local to each ta
 });
 
 test("site settings use compact pills and expose SMTP plus cleanup automation", () => {
-  const admin = read("public/js/admin.js");
+  const admin =
+    read("public/js/admin.js") +
+    read("public/js/admin/analytics.js") +
+    read("public/js/admin/users.js") +
+    read("public/js/admin/website.js") +
+    read("public/js/admin/system.js") +
+    read("public/js/admin/addons.js") +
+    read("public/js/admin/security.js");
   const router = read("routers/admin.js");
   const email = read("services/email.js");
 

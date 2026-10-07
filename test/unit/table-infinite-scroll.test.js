@@ -17,7 +17,14 @@ test("shared table helper loads ten rows at about seventy percent scroll", () =>
 });
 
 test("admin users and email logs use remote infinite pagination with ten rows", () => {
-  const admin = read("public/js/admin.js");
+  const admin =
+    read("public/js/admin.js") +
+    read("public/js/admin/analytics.js") +
+    read("public/js/admin/users.js") +
+    read("public/js/admin/website.js") +
+    read("public/js/admin/system.js") +
+    read("public/js/admin/addons.js") +
+    read("public/js/admin/security.js");
   assert.match(admin, /const TABLE_PAGE_SIZE = 10/);
   assert.match(admin, /userInfinite = App\.infiniteTable/);
   assert.match(admin, /emailInfinite = App\.infiniteTable/);

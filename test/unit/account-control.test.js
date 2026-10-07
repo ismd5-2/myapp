@@ -98,7 +98,14 @@ test("admin account-control APIs audit changes, revoke sessions and protect the 
 });
 
 test("admin Metronic user editor exposes timed lock, reason, forced password switch and dropdown session actions", () => {
-  const admin = read("public/js/admin.js");
+  const admin =
+    read("public/js/admin.js") +
+    read("public/js/admin/analytics.js") +
+    read("public/js/admin/users.js") +
+    read("public/js/admin/website.js") +
+    read("public/js/admin/system.js") +
+    read("public/js/admin/addons.js") +
+    read("public/js/admin/security.js");
 
   assert.match(admin, /type = "checkbox"/);
   assert.match(admin, /input\("", "datetime-local"\)/);

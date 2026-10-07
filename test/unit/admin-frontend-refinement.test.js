@@ -9,7 +9,14 @@ const root = path.resolve(__dirname, "../..");
 const read = file => fs.readFileSync(path.join(root, file), "utf8");
 
 test("admin analytics and users use compact Metronic dashboard components", () => {
-  const admin = read("public/js/admin.js");
+  const admin =
+    read("public/js/admin.js") +
+    read("public/js/admin/analytics.js") +
+    read("public/js/admin/users.js") +
+    read("public/js/admin/website.js") +
+    read("public/js/admin/system.js") +
+    read("public/js/admin/addons.js") +
+    read("public/js/admin/security.js");
   new vm.Script(admin);
 
   assert.match(admin, /card card-flush border border-gray-200 shadow-sm/);
@@ -42,6 +49,10 @@ test("admin users API exposes aggregate summary and presence updates carry onlin
 test("connection state is presented as a small status dot without infrastructure labels", async () => {
   const files = [
     "public/js/admin.js",
+    "public/js/admin/analytics.js",
+    "public/js/admin/users.js",
+    "public/js/admin/website.js",
+    "public/js/admin/system.js",
     "public/js/system-health.js",
     "public/js/system-tasks.js",
     "public/js/audit-log.js",

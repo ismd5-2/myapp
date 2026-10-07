@@ -30,16 +30,25 @@ test("admin view groups website and system tools under compact parent tabs", asy
   ]) {
     assert.doesNotMatch(html, new RegExp('data-admin-tab="' + child + '"'));
   }
-  assert.match(html, /src="\/js\/system-tasks\.js"/);
-  assert.match(html, /src="\/js\/admin-updates\.js"/);
+  assert.doesNotMatch(html, /src="\/js\/system-tasks\.js"/);
+  assert.doesNotMatch(html, /src="\/js\/admin-updates\.js"/);
   assert.match(html, /src="\/js\/admin\.js"/);
   assert.doesNotMatch(html, /\/users\/list/);
 });
 
 test("admin controller parses, exposes grouped subtabs and wires each protected API without HTML injection", () => {
-  const controllers = ["admin.js", "audit-log.js", "system-tasks.js", "admin-updates.js"].map(file =>
-    fs.readFileSync(path.join(root, "public/js", file), "utf8")
-  );
+  const controllers = [
+    "admin.js",
+    "admin/analytics.js",
+    "admin/users.js",
+    "admin/website.js",
+    "admin/system.js",
+    "admin/addons.js",
+    "admin/security.js",
+    "audit-log.js",
+    "system-tasks.js",
+    "admin-updates.js"
+  ].map(file => fs.readFileSync(path.join(root, "public/js", file), "utf8"));
   for (const controller of controllers) new vm.Script(controller);
   const source = controllers.join("\n");
   for (const child of ["site", "languages", "configs", "tasks", "updates", "health", "logs", "ssh", "backups", "cron"])

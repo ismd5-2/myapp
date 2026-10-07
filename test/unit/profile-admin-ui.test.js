@@ -46,7 +46,14 @@ test("avatar uploads are persisted and JSON body limit supports base64 payloads"
 });
 
 test("admin user and config editors use Metronic cards, switches and spaced actions", () => {
-  const admin = read("public/js/admin.js");
+  const admin =
+    read("public/js/admin.js") +
+    read("public/js/admin/analytics.js") +
+    read("public/js/admin/users.js") +
+    read("public/js/admin/website.js") +
+    read("public/js/admin/system.js") +
+    read("public/js/admin/addons.js") +
+    read("public/js/admin/security.js");
   assert.match(admin, /data\.userEditorHost|userEditorHost/);
   assert.match(admin, /form-check form-switch form-check-custom form-check-solid/);
   assert.match(admin, /d-flex justify-content-end gap-3 mt-6/);

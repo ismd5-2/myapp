@@ -135,7 +135,14 @@ test("Metronic core platform UI exposes managed core tabs with infinite tables",
   assert.match(ui, /App\.actionMenu/);
   assert.match(ui, /App\.infiniteTable/);
   assert.match(ui, /btn btn-sm btn-primary/);
-  const admin = read("public/js/admin.js");
+  const admin =
+    read("public/js/admin.js") +
+    read("public/js/admin/analytics.js") +
+    read("public/js/admin/users.js") +
+    read("public/js/admin/website.js") +
+    read("public/js/admin/system.js") +
+    read("public/js/admin/addons.js") +
+    read("public/js/admin/security.js");
   const adminView = read("views/themes/default/users/content.ejs");
   assert.match(admin, /core: async/);
   assert.match(ui, /Hệ thống nâng cao/);
@@ -144,7 +151,8 @@ test("Metronic core platform UI exposes managed core tabs with infinite tables",
   assert.match(admin, /\["emails", vi \? "Email đã gửi"/);
   assert.match(admin, /\["notifications", vi \? "Thông báo"/);
   assert.match(admin, /\["layout", vi \? "Giao diện"/);
-  assert.match(adminView, /\/js\/core-platform\.js/);
+  assert.doesNotMatch(adminView, /\/js\/core-platform\.js/);
+  assert.match(admin, /loadScript\("\/js\/core-platform\.js"\)/);
 });
 
 test("advanced event timeline correlates requests, actors and resources with deep links", () => {

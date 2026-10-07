@@ -115,7 +115,7 @@ Object Storage Drivers hoàn tất core 1.27.0: S3-compatible S3/R2/MinIO, cấu
 - P1 Distributed Realtime core 1.32.0: Redis cluster bridge relay room/user/role/permission/admin/system events; session invalidation + user/visitor presence cross-instance; production rate limit mặc định Redis atomic với memory fallback.
 - Core 1.32.1: Admin stale-render được khóa bằng generation guard; loader có timeout/retry; secret probe bị chặn trước routing và bị loại khỏi analytics; bot/automation không còn làm bẩn human traffic; Admin login mặc định /admin + Remember me; backup/error details và nhóm Việt hóa/date/sidebar/copyright được hoàn thiện.
 - Core 1.32.2: hotfix passkey login giữ `redirect` và Remember me xuyên bước 2FA/login approval; browser CTAP2 regression cho `/profile?tab=security` đã PASS.
-- Frontend admin có file lớn cần tách dần: `public/js/admin.js` khoảng 4.2k dòng và `core-platform.js` khoảng 2.5k dòng.
+- P5 Admin Frontend Modularization core 1.33.0: `public/js/admin.js` giảm từ khoảng 4.2k xuống 616 dòng; tách analytics/users/website/system/addons/security, lazy-load dependency theo tab, cleanup lifecycle riêng, giữ deep-link `/admin?tab=...` và API contract.
 - Admin navigation core 1.31.1: Nhật ký quản trị + Email đã gửi/Hàng đợi email nằm trong **Hệ thống**; Thông báo + Giao diện nằm trong **Website**; deep-link tab cũ vẫn giữ tương thích.
 - Email core 1.31.2: Outbox có xem chi tiết/gửi ngay/xóa, lỗi SMTP hiển thị đầy đủ; queued Message-ID dùng domain người gửi thay `outbox.local`; Email đã gửi lưu full text/HTML cho bản ghi mới.
 
@@ -143,6 +143,6 @@ Object Storage Drivers hoàn tất core 1.27.0: S3-compatible S3/R2/MinIO, cấu
 
 Roadmap core cũ P0 → P9 đã hoàn tất. Giai đoạn production-grade hiện có:
 
-`P0 Release Hygiene (DONE) → P1 Distributed Realtime (DONE) → P2 CSP Hardening → P3 Disaster Recovery → P4 SLO/Capacity → P5 Admin Modularization → P6 Addon Lifecycle → P7 Provider Smoke`.
+`P0 Release Hygiene (DONE) → P1 Distributed Realtime (DONE) → P2 CSP Hardening → P3 Disaster Recovery → P4 SLO/Capacity → P5 Admin Modularization (DONE) → P6 Addon Lifecycle → P7 Provider Smoke`.
 
 Khi người dùng nói “tiếp tục” mà không chỉ định chức năng khác, bắt đầu từ **P2 CSP & Browser Security Hardening**; mỗi lượt chỉ triển khai một mục rồi chạy CI/deploy/health theo quy tắc hiện hành.

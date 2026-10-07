@@ -106,9 +106,9 @@ Phạm vi:
 
 ### P5 — Admin Frontend Modularization & Information Architecture
 
-**Trạng thái:** TODO; bước sắp xếp menu đầu tiên hoàn tất ở core 1.31.1.
+**Trạng thái:** DONE — core 1.33.0.
 
-**Baseline:** public/js/admin.js khoảng 4.2k dòng, core-platform.js khoảng 2.5k dòng.
+**Baseline trước P5:** public/js/admin.js khoảng 4.2k dòng; sau P5 entry core còn khoảng 616 dòng và feature được tách theo module lazy-load.
 
 Phạm vi:
 
@@ -119,7 +119,7 @@ Phạm vi:
 - Giữ deep-link /admin?tab=... tương thích.
 - Browser test cho navigation/quyền/subtab/mobile.
 
-**DONE khi:** admin entry chủ yếu điều phối; module độc lập có cleanup rõ; không đổi contract API và deep-link cũ vẫn chạy.
+**DONE:** core 1.33.0 — admin entry chỉ điều phối/helper/quyền/lifecycle; 6 module feature có cleanup riêng, dependency theo tab được lazy-load, deep-link `/admin?tab=...` và API contract giữ nguyên.
 
 ### P6 — Addon Trust, Isolation & Lifecycle
 

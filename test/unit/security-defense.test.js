@@ -98,7 +98,14 @@ test("security admin API is permission-gated and auditable", () => {
 
 test("Metronic admin exposes the defense center and automatic cleanup", () => {
   const ui = read("public/js/security-defense.js");
-  const admin = read("public/js/admin.js");
+  const admin =
+    read("public/js/admin.js") +
+    read("public/js/admin/analytics.js") +
+    read("public/js/admin/users.js") +
+    read("public/js/admin/website.js") +
+    read("public/js/admin/system.js") +
+    read("public/js/admin/addons.js") +
+    read("public/js/admin/security.js");
   const view = read("views/themes/default/users/content.ejs");
   assert.doesNotThrow(() => new Function(ui));
   assert.match(admin, /\["defense", vi \? "Trung tâm phòng thủ" : "Security Defense Center"\]/);
@@ -108,5 +115,6 @@ test("Metronic admin exposes the defense center and automatic cleanup", () => {
   assert.match(ui, /Managed Challenge/);
   assert.match(ui, /setInterval/);
   assert.match(ui, /clearInterval/);
-  assert.match(view, /\/js\/security-defense\.js/);
+  assert.doesNotMatch(view, /\/js\/security-defense\.js/);
+  assert.match(admin, /loadScript\("\/js\/security-defense\.js"\)/);
 });
