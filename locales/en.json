@@ -1926,7 +1926,17 @@
       "current_window": "current window ",
       "slo_capacity_thresholds_saved": "SLO/capacity thresholds saved.",
       "admin_api": "Admin API",
-      "job_queue": "Job queue"
+      "job_queue": "Job queue",
+      "cluster_nodes": "Cluster nodes",
+      "node": "Node",
+      "release": "Version / SHA",
+      "cluster_summary": "{{active}}/{{expected}} active nodes; {{missing}} missing",
+      "histogram_note": "Latency uses histograms; RSS and event-loop use the highest per-node value. Shared backlog is counted once.",
+      "node_active": "Active",
+      "node_stale": "Stale heartbeat",
+      "redis_up": "Connected",
+      "redis_fallback": "Local fallback",
+      "cpu_budget": "Per-node CPU threshold"
     },
     "system_health": {
       "operational": "Operational",

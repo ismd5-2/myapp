@@ -6,6 +6,7 @@ const CoreJob = require("../models/CoreJob");
 const WebhookDelivery = require("../models/WebhookDelivery");
 const config = require("./config");
 const AppError = require("./appError");
+const clusterCapacity = require("./clusterCapacity");
 
 const CONFIG_KEY = "slo_capacity_settings";
 const WINDOW_MS = 15 * 60 * 1000;
@@ -34,13 +35,19 @@ const DEFAULT_SETTINGS = Object.freeze({
     socketConnections: 500,
     eventLoopP95Ms: 100,
     processRssMb: 1024,
+    processCpuPct: 80,
     mongoLatencyMs: 100,
     redisLatencyMs: 50
   }
 });
 
 const buffers = Object.fromEntries(GROUPS.map(name => [name, []]));
+const distributions = Object.fromEntries(GROUPS.map(name => [name, new Map()]));
 const watchers = new Set();
+let latestLocal = null;
+let lastCpu = process.cpuUsage();
+let lastCpuAt = performance.now();
+let backgroundPending = false;
 const breachState = new Map();
 const loop = monitorEventLoopDelay({ resolution: 20 });
 let backgroundTimer = null;
@@ -131,6 +138,15 @@ function record(name, durationMs, ok = true, statusCode = 200) {
   if (!buffers[name]) return;
   const value = Number(durationMs);
   if (!Number.isFinite(value) || value < 0) return;
+  const bucket = Math.floor(Date.now() / 10000) * 10000;
+  const distribution = distributions[name];
+  for (const at of distribution.keys()) if (at < bucket - WINDOW_MS + 10000) distribution.delete(at);
+  if (!distribution.has(bucket))
+    distribution.set(bucket, { histogram: clusterCapacity.BOUNDS.map(() => 0), count: 0, errors: 0 });
+  const metric = distribution.get(bucket);
+  metric.count += 1;
+  metric.errors += ok === true ? 0 : 1;
+  metric.histogram[clusterCapacity.BOUNDS.findIndex(bound => value <= bound)] += 1;
   buffers[name].push({
     at: Date.now(),
     durationMs: Math.round(value * 10) / 10,
@@ -168,32 +184,39 @@ function percentile(sorted, value) {
 
 function summary(name, policy, minSamples) {
   prune(name);
-  const items = buffers[name];
-  const durations = items.map(item => item.durationMs).sort((a, b) => a - b);
-  const errors = items.filter(item => item.error).length;
-  const errorRatePct = items.length ? Math.round((errors / items.length) * 10000) / 100 : 0;
-  const availabilityPct = items.length ? Math.round((100 - errorRatePct) * 100) / 100 : null;
-  const recent = items.filter(item => item.at >= Date.now() - 60_000).length;
+  const bucket = Math.floor(Date.now() / 10000) * 10000;
+  const distribution = distributions[name];
+  for (const at of distribution.keys()) if (at < bucket - WINDOW_MS + 10000) distribution.delete(at);
+  const values = [...distribution.entries()];
+  const histogram = clusterCapacity.BOUNDS.map((_, i) => values.reduce((sum, [, item]) => sum + item.histogram[i], 0));
+  const samples = values.reduce((sum, [, item]) => sum + item.count, 0);
+  const errors = values.reduce((sum, [, item]) => sum + item.errors, 0);
+  const errorRatePct = samples ? Math.round((errors / samples) * 10000) / 100 : 0;
+  const availabilityPct = samples ? 100 - errorRatePct : null;
+  const recent = values.filter(([at]) => at >= bucket - 50000).reduce((sum, [, item]) => sum + item.count, 0);
   const latency = {
-    p50Ms: percentile(durations, 50),
-    p95Ms: percentile(durations, 95),
-    p99Ms: percentile(durations, 99)
+    p50Ms: clusterCapacity.percentile(histogram, 50),
+    p95Ms: clusterCapacity.percentile(histogram, 95),
+    p99Ms: clusterCapacity.percentile(histogram, 99)
   };
-  const enough = items.length >= minSamples;
+  const enough = samples >= minSamples;
+  const overflow = histogram.at(-1) > 0;
   const breach =
     enough &&
-    ((latency.p95Ms !== null && latency.p95Ms > policy.p95Ms) ||
+    ((latency.p95Ms ?? (overflow ? Infinity : 0)) > policy.p95Ms ||
       errorRatePct > policy.errorRatePct ||
       availabilityPct < policy.targetPct);
   return {
     name,
-    samples: items.length,
+    samples,
     errors,
     errorRatePct,
     availabilityPct,
     ratePerSecond: Math.round((recent / 60) * 100) / 100,
     latency,
     policy,
+    histogram,
+    overflow,
     status: enough ? (breach ? "breach" : "healthy") : "insufficient"
   };
 }
@@ -260,6 +283,7 @@ function capacityBreaches(capacity, policy) {
     ["socketConnections", capacity.socketConnections, policy.socketConnections],
     ["eventLoopP95Ms", capacity.eventLoop.p95Ms, policy.eventLoopP95Ms],
     ["processRssMb", capacity.process.rssMb, policy.processRssMb],
+    ["processCpuPct", capacity.process.cpuPct, policy.processCpuPct],
     ["mongoLatencyMs", capacity.mongodb.latencyMs, policy.mongoLatencyMs],
     ["redisLatencyMs", capacity.redis.latencyMs, policy.redisLatencyMs]
   ];
@@ -274,6 +298,11 @@ async function current() {
   const deps = await dependencyMetrics();
   const io = require("./realtime").io;
   const memory = process.memoryUsage();
+  const cpu = process.cpuUsage(lastCpu);
+  const cpuAt = performance.now();
+  const cpuPct = Math.round(((cpu.user + cpu.system) / Math.max(1, (cpuAt - lastCpuAt) * 1000)) * 1000) / 10;
+  lastCpu = process.cpuUsage();
+  lastCpuAt = cpuAt;
   const requestRatePerSecond =
     Math.round((slo.auth.ratePerSecond + slo.adminApi.ratePerSecond + slo.publicPages.ratePerSecond) * 100) / 100;
   const capacity = {
@@ -281,21 +310,26 @@ async function current() {
     socketConnections: io?.sockets?.sockets?.size || 0,
     eventLoop: lastLoop,
     process: {
+      cpuPct,
       rssMb: Math.round((memory.rss / 1024 / 1024) * 10) / 10,
       heapUsedMb: Math.round((memory.heapUsed / 1024 / 1024) * 10) / 10,
       memoryUsedPct: Math.round(((os.totalmem() - os.freemem()) / os.totalmem()) * 1000) / 10
     },
     ...deps
   };
-  const breaches = capacityBreaches(capacity, policy.capacity);
-  const sloBreaches = Object.values(slo).filter(item => item.status === "breach");
-  return {
+  latestLocal = {
     measuredAt: new Date().toISOString(),
     windowMinutes: WINDOW_MS / 60000,
-    status: sloBreaches.length || breaches.length ? "warning" : "healthy",
     settings: policy,
     slo,
-    capacity,
+    capacity
+  };
+  const cluster = await clusterCapacity.snapshot(latestLocal);
+  const breaches = capacityBreaches(cluster.capacity, policy.capacity);
+  const sloBreaches = Object.values(cluster.slo).filter(item => item.status === "breach");
+  return {
+    ...cluster,
+    status: sloBreaches.length || breaches.length || cluster.cluster.status !== "healthy" ? "warning" : "healthy",
     breaches
   };
 }
@@ -375,10 +409,11 @@ function severe(breach) {
 
 async function evaluate(value) {
   const active = [];
+  if (value.cluster?.status === "degraded") active.push({ key: "cluster.degraded", ratio: 1, details: value.cluster });
   for (const [name, item] of Object.entries(value.slo)) {
     if (item.status !== "breach") continue;
     const allowedError = Math.max(0.01, Math.min(item.policy.errorRatePct, 100 - item.policy.targetPct));
-    const latencyRatio = item.latency.p95Ms === null ? 0 : item.latency.p95Ms / item.policy.p95Ms;
+    const latencyRatio = (item.latency.p95Ms ?? (item.overflow ? 120000 : 0)) / item.policy.p95Ms;
     const errorRatio = item.errorRatePct / allowedError;
     active.push({
       key: "slo." + name,
@@ -482,14 +517,28 @@ function updateLoop() {
 }
 
 async function background() {
-  const value = await snapshot({ force: true, historyHours: 24 });
-  await evaluate(value);
-  tick += 1;
-  if (tick % 5 === 0) await persist(value);
+  if (backgroundPending) return;
+  backgroundPending = true;
+  try {
+    const value = await snapshot({ force: true, historyHours: 24 });
+    tick += 1;
+    if (tick % 5 === 0) await clusterCapacity.persist(latestLocal);
+    const owner = await clusterCapacity.coordinator();
+    if (!owner) return;
+    breachState.clear();
+    for (const [key, state] of Object.entries(owner.breaches || {})) breachState.set(key, state);
+    await evaluate(value);
+    const fenced = await clusterCapacity.saveBreaches(breachState);
+    if (fenced.matchedCount !== 1) return;
+    if (tick % 5 === 0) await persist(value);
+  } finally {
+    backgroundPending = false;
+  }
 }
 
 async function init() {
   await Sample.init();
+  await clusterCapacity.init();
   loop.enable();
   updateLoop();
   if (!loopTimer) {
@@ -502,6 +551,7 @@ async function init() {
       BACKGROUND_INTERVAL_MS
     );
     backgroundTimer.unref?.();
+    background().catch(error => require("./logger").warn("slo.capacity_failed", { error }));
   }
 }
 

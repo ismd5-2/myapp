@@ -74,6 +74,78 @@ function broadcastOnline() {
   localEmitPermission("analytics.read", "analytics:online", analytics.onlineSnapshot());
 }
 
+async function resyncCluster() {
+  await require("./cache").resync();
+  if (!io) return;
+  const sockets = [...new Set([...io.sockets.sockets.values(), ...authenticating])];
+  for (let i = 0; i < sockets.length; i += 16) {
+    await Promise.all(
+      sockets.slice(i, i + 16).map(async socket => {
+        if (!socket.data.authToken || socket.data.sessionInvalid) return;
+        let verified;
+        try {
+          verified = await auth.verifySession(socket.data.authToken);
+        } catch (error) {
+          // DB/network failures must retry reconciliation; only known auth failures revoke.
+          if (
+            ![401, 403].includes(Number(error.statusCode)) &&
+            !["TokenExpiredError", "JsonWebTokenError", "NotBeforeError"].includes(error.name)
+          )
+            throw error;
+          notifyReplaced(socket);
+          return;
+        }
+        try {
+          accountControl.assertAccess(verified.user, { allowPasswordChange: true });
+        } catch {
+          notifyReplaced(socket);
+          return;
+        }
+        if (verified.user.accountControl?.forcePasswordChange) {
+          notifyReplaced(socket);
+          return;
+        }
+        const user = verified.user;
+        socket.data.user = user;
+        socket.data.role = user.role;
+        socket.data.expiresAt = verified.expiresAt.getTime();
+        if (user.role !== "admin") socket.leave(adminChannel());
+        socket.emit("permissions:changed", {
+          grants: require("./permissionEngine").effective(user).grants,
+          roles: user.permissions?.roles || []
+        });
+        if (!require("./adminPermissions").can(user, "system.read")) {
+          systemHealth.unsubscribe(socket);
+          sloCapacity.unsubscribe(socket);
+          systemTasks.unsubscribe(socket);
+          systemUpdates.unsubscribe(socket);
+        }
+        sshTerminal.close(socket, { emit: false });
+      })
+    );
+  }
+  for (const item of userPresence.exportState())
+    if (!io.sockets.sockets.has(item.socketId)) userPresence.applyDisconnect(item);
+  for (const item of analytics.exportPresence())
+    if (!io.sockets.sockets.has(item.socketId)) analytics.disconnectPresence(item);
+  // Refresh only locally owned live presence; peers never re-export stale replicas.
+  for (const socket of io.sockets.sockets.values())
+    if (socket.data.userId && !socket.data.sessionInvalid) {
+      const state = userPresence.snapshot(socket.data.userId);
+      const payload = { path: state.path || "/", client: state.client || {} };
+      userPresence.applyTouch({
+        userId: socket.data.userId,
+        socketId: socket.id,
+        ...payload,
+        ip: socket.data.ip,
+        userAgent: socket.data.userAgent
+      });
+      publishUserPresence(socket, payload);
+    }
+  await realtimeCluster.publish("presence-sync-request", {});
+  broadcastOnline();
+}
+
 function init(server) {
   try {
     const app = server.listeners("request").find(listener => typeof listener.get === "function");
@@ -81,6 +153,7 @@ function init(server) {
     const { Server } = require("socket.io");
     io = new Server(server, { cors: { origin: false }, serveClient: true, maxHttpBufferSize: 100_000 });
     realtimeCluster.setHandler(onClusterMessage);
+    realtimeCluster.setReconnectHandler(resyncCluster);
 
     io.use(async (socket, next) => {
       try {
@@ -616,8 +689,14 @@ async function onClusterMessage(message) {
     case "presence-sync-request":
       return clusterPublish("presence-sync-state", {
         target: message.source,
-        users: userPresence.exportState().slice(0, 2000),
-        visitors: analytics.exportPresence().slice(0, 2000)
+        users: userPresence
+          .exportState()
+          .filter(item => io?.sockets.sockets.has(item.socketId))
+          .slice(0, 2000),
+        visitors: analytics
+          .exportPresence()
+          .filter(item => io?.sockets.sockets.has(item.socketId))
+          .slice(0, 2000)
       });
     case "presence-sync-state":
       if (payload.target !== realtimeCluster.instanceId) return;
@@ -634,6 +713,7 @@ function close() {
   systemHealth.stop();
   systemUpdates.close();
   realtimeCluster.setHandler(null);
+  realtimeCluster.setReconnectHandler(null);
   if (io) io.close();
   authenticating.clear();
   io = null;
@@ -642,6 +722,7 @@ function close() {
 module.exports = {
   init,
   close,
+  resyncCluster,
   emit,
   userChannel,
   adminChannel,

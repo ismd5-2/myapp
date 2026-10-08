@@ -122,6 +122,10 @@ if (addonSlugs.size) {
 
 const featureMap = [
   {
+    match: /slo.capacity|sloCapacity|clusterCapacity|ClusterCapacity/i,
+    tests: ["test/unit/slo-capacity.test.js", "test/unit/cluster-capacity.test.js"]
+  },
+  {
     match: /auth|login|password|totp|2fa|two-factor|passkey|session-policy|sessionPolicy|accountControl/i,
     tests: [
       "test/unit/auth-links.test.js",

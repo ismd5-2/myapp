@@ -12,6 +12,7 @@ const pending = new Map();
 const metrics = new Map();
 const rebuilders = new Map();
 const remoteRebuilds = new Map();
+const generations = new Map();
 const syncContext = new AsyncLocalStorage();
 const redis = createRedisDriver();
 
@@ -191,6 +192,7 @@ function has(namespace, key) {
 }
 
 function removeLocal(namespace, key) {
+  generations.set(namespace, (generations.get(namespace) || 0) + 1);
   return stores.get(namespace)?.delete(key) === true;
 }
 
@@ -205,6 +207,7 @@ function remove(namespaceValue, keyValue) {
 }
 
 function clearLocal(namespace) {
+  generations.set(namespace, (generations.get(namespace) || 0) + 1);
   const count = stores.get(namespace)?.size || 0;
   stores.get(namespace)?.clear();
   for (const key of pending.keys()) if (key.startsWith(namespace + ":")) pending.delete(key);
@@ -242,11 +245,13 @@ async function remember(namespaceValue, keyValue, producer, options = {}) {
   const pendingKey = namespace + ":" + key;
   if (pending.has(pendingKey)) return pending.get(pendingKey);
 
+  const generation = generations.get(namespace) || 0;
+  generations.set(namespace, generation);
   const task = Promise.resolve()
     .then(async () => {
       if (redis.ready()) {
         const remote = await redis.get(namespace, key);
-        if (remote.found) {
+        if (remote.found && generation === (generations.get(namespace) || 0)) {
           syncContext.run({ remote: true }, () =>
             set(namespace, key, remote.value, {
               ...options,
@@ -257,10 +262,13 @@ async function remember(namespaceValue, keyValue, producer, options = {}) {
         }
       }
       const value = await producer();
-      if (value !== undefined || options.cacheUndefined === true) set(namespace, key, value, options);
+      if (generation === (generations.get(namespace) || 0) && (value !== undefined || options.cacheUndefined === true))
+        set(namespace, key, value, options);
       return value;
     })
-    .finally(() => pending.delete(pendingKey));
+    .finally(() => {
+      if (pending.get(pendingKey) === task) pending.delete(pendingKey);
+    });
 
   pending.set(pendingKey, task);
   return task;
@@ -317,7 +325,17 @@ function scheduleRemoteRebuild(namespace) {
   return task;
 }
 
+async function resync() {
+  return syncContext.run({ remote: true }, async () => {
+    for (const namespace of new Set([...stores.keys(), ...generations.keys(), ...rebuilders.keys()]))
+      clearLocal(namespace);
+    const ordered = [...rebuilders.entries()].sort((a, b) => a[1].priority - b[1].priority);
+    for (const [, entry] of ordered) await entry.handler();
+  });
+}
+
 async function onRemoteInvalidation(message) {
+  if (message?.op === "resync") return resync();
   let namespace;
   try {
     namespace = normalizeNamespace(message?.namespace);
@@ -419,6 +437,7 @@ module.exports = {
   sweep,
   rebuild,
   rebuildAll,
+  resync,
   init,
   stop,
   snapshot,
