@@ -4,12 +4,16 @@
 > Source baseline rà soát sau P0–P7: `158e1ae2f2fa0bddf53c84377a2037a66134ca71`
 > App version: `1.40.1` (R1 Distributed Migration & Compatibility Gate; rollout/evidence kiểm theo commit hiện tại)
 
-## R1 Distributed Migration — core 1.40.1
+## R1 Distributed Migration — DONE, core 1.40.1
 
 - Implementation: Mongo lease chung cho apply/batch/rollback; owner/run token/heartbeat và CAS cho từng migration.
 - Startup chờ runner rồi kiểm checksum/schema; failed/interrupted không tự replay; destructive/unknown yêu cầu maintenance explicit.
 - Readiness/schema check, SystemTask/Event/Incident/Audit, Admin owner/compatibility/recovery và CLI phục hồi khi startup bị chặn.
-- Chi tiết/giới hạn: [DISTRIBUTED_MIGRATIONS.md](DISTRIBUTED_MIGRATIONS.md). Chỉ DONE sau test/CI/merge/deploy/health/Full CI đúng SHA. R2–R8 chưa triển khai.
+- R1 [#204](https://github.com/ismd5/myapp/pull/204), deployment rollback gate [#205](https://github.com/ismd5/myapp/pull/205), browser synchronization [#206](https://github.com/ismd5/myapp/pull/206); core 1.40.1 release `096acd881f833c01f297989e3ebfa4acd015f7cc`. PR CI [37725170886](https://github.com/ismd5/myapp/actions/runs/37725170886), Credential Browser CI [37725170935](https://github.com/ismd5/myapp/actions/runs/37725170935), main CI [37725340767](https://github.com/ismd5/myapp/actions/runs/37725340767), Deploy Production [37725370160](https://github.com/ismd5/myapp/actions/runs/37725370160), Full CI [37725547293](https://github.com/ismd5/myapp/actions/runs/37725547293) đều PASS.
+- Full CI: 505 unit, 2 E2E, 68 integration và 27 browser tests; production public browser smoke PASS. Hai process kiểm heartbeat thật, serialization, crash sau side effect không replay, recovery up/down, stale completion, drift/schema mismatch và destructive gate. Rollback shell/CLI được kiểm trên doubles và Mongo cách ly.
+- Production core 1.40.1/exact RELEASE_SHA; app/Mongo/Redis healthy, health ok, readiness true với migrations compatible. Cả 5 migration applied/không drift. Gate rollback đọc manifest artifact cũ đối chiếu Mongo production PASS; không thử rollback/restore thật trên production.
+- Live reCAPTCHA v2/SMTP và browser evidence PASS đúng release; không gửi email/tin nhắn trong smoke. Evidence này gắn commit phát hành nêu trên; commit mới vẫn phải kiểm CI/runtime/evidence đúng SHA.
+- Chi tiết/giới hạn: [DISTRIBUTED_MIGRATIONS.md](DISTRIBUTED_MIGRATIONS.md). DONE sau test/CI/merge/deploy/health/Full CI đúng SHA. R2–R8 chưa triển khai.
 
 ## R0 Async Ownership — DONE, core 1.39.0
 
@@ -44,7 +48,7 @@ Nếu tài liệu lệch source, sửa tài liệu trong cùng PR/commit.
 - Chưa kiểm deployed SHA/Full CI mới nhất, ProviderSmoke database, Redis, log container, backup/drill thật: không có SSH trong phiên rà soát. Health/readiness không thay thế các bằng chứng này.
 - Phát hiện ưu tiên: CoreJob/SystemTask startup recovery toàn cục; migration chỉ khóa process; release evidence chưa tự ghi từ pipeline; production thiếu SHA làm lỏng matching; SLO bucket chung có thể ghi đè khi nhiều node.
 - Báo cáo và phạm vi: [AUDIT_POST_P0_P7_2026-10-08.md](AUDIT_POST_P0_P7_2026-10-08.md).
-- Tại thời điểm audit, R0–R7 đều PLANNED. Sau audit đã bổ sung R8 load balancer; trạng thái hiện tại xem mục R0 ở đầu tài liệu và [ROADMAP.md](ROADMAP.md). Mục kế tiếp khi nói “tiếp tục”: **R1 Distributed Migration & Compatibility Gate**.
+- Tại thời điểm audit, R0–R7 đều PLANNED. Sau audit đã bổ sung R8 load balancer; trạng thái hiện tại xem mục R0 ở đầu tài liệu và [ROADMAP.md](ROADMAP.md). Mục kế tiếp khi nói “tiếp tục”: **R2 Automated Release Evidence**.
 - Lượt rà soát chỉ cập nhật tài liệu; không triển khai R0, không thay provider/cron/addon đã cài hoặc dữ liệu production.
 
 ## Production hiện tại
@@ -176,13 +180,13 @@ Object Storage Drivers hoàn tất core 1.27.0: S3-compatible S3/R2/MinIO, cấu
 
 - Chủ dự án yêu cầu xây theo hướng hỗ trợ load balancing.
 - Quyết định: một codebase, nhiều app instance; Mongo/Redis và dữ liệu runtime dùng chung. Thử hai container cùng VPS trước, nhiều VPS sau.
-- Tài liệu mục tiêu: [LOAD_BALANCING_ARCHITECTURE.md](LOAD_BALANCING_ARCHITECTURE.md); roadmap mở rộng R0–R8; R0 đã DONE, R1 là mục kế tiếp.
+- Tài liệu mục tiêu: [LOAD_BALANCING_ARCHITECTURE.md](LOAD_BALANCING_ARCHITECTURE.md); roadmap mở rộng R0–R8; R0/R1 đã DONE, R2 là mục kế tiếp.
 - R0/R1 xử lý async/migration trước scale; R4/R6/R7 bổ sung metrics/addon distribution/storage nhiều node; R8 rollout proxy/Compose/drain/rolling deployment sau gate.
 - Compose hiện host port cố định 3000, volume local; Socket.IO giữ polling mặc định. Chưa cấu hình hoặc kiểm chứng LB production, không ghi load-balancing-ready.
 
 ## Công việc tiếp theo
 
-R0 đã DONE. R1 có implementation core 1.40.1; đóng đủ gate trước khi chuyển **R2 Automated Release Evidence**. Các mục dưới đây là lịch sử foundation đã có; xem roadmap mới ở đầu ROADMAP.md.
+R0/R1 đã DONE. Mục kế tiếp là **R2 Automated Release Evidence**; chưa tự triển khai trong lượt R1. Các mục dưới đây là lịch sử foundation đã có; xem roadmap mới ở đầu ROADMAP.md.
 
 
 Roadmap core cũ P0 → P9 đã hoàn tất. Giai đoạn production-grade hiện có:

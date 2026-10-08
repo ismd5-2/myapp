@@ -41,3 +41,7 @@ Test hai process với database UUID cách ly: một runner; timeout/wait; heart
 ## Gate tự động rollback deployment
 
 Deploy chờ health/readiness tối đa 180 × 2s để không cắt migration sau 30s. Khi rollback source, dừng app mới, tạo manifest ID/checksum của OLD_COMMIT từ Git rồi chạy CLI read-only trên Mongo thực tế bằng image mới. Chỉ reset/build/start artifact cũ nếu toàn bộ history applied, checksum khớp, không có migration mới hơn target và target không còn pending. Failed/running/interrupted, DB unavailable hoặc manifest lỗi chặn auto rollback và giữ worker dừng; operator dùng runbook để đối soát/forward fix/checkpoint. Không tự rollback dữ liệu. Build/check thất bại trước khi startup chưa chạy hook mới, vẫn giữ app cũ theo flow hiện có. Rollback được phép pin RELEASE_SHA của artifact cũ.
+
+## Evidence phát hành 2026-10-08
+
+R1 DONE ở core 1.40.1, PR #204/#205/#206, release `096acd881f833c01f297989e3ebfa4acd015f7cc`. CI/deploy/runtime/Full CI [37725547293](https://github.com/ismd5/myapp/actions/runs/37725547293) PASS, gồm browser matrix và public browser smoke. Migration history production khớp checksum, readiness migrations compatible; gate rollback kiểm manifest với Mongo production ở chế độ read-only PASS. Provider/browser evidence đúng SHA được xác nhận sau deploy. Chi tiết tại PROJECT_STATUS.md. R2 là mục tiếp theo; chưa bật load balancing.
