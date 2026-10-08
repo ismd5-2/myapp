@@ -110,4 +110,4 @@ Chỉ lập sizing và triển khai theo nhu cầu sau: dự phòng load balance
 - Nginx load balancing: https://nginx.org/en/docs/http/load_balancing.html
 - Nginx WebSocket proxying: https://nginx.org/en/docs/http/websocket.html
 
-Roadmap triển khai nằm trong [ROADMAP.md](ROADMAP.md). Tiếp theo vẫn là R0; R8 mới là bước rollout load balancer sau các prerequisite.
+Roadmap triển khai nằm trong [ROADMAP.md](ROADMAP.md). R0/R1/R2 và R4 foundation đã triển khai; R3 full DR còn BLOCKED. Tiếp theo là R5; R8 là bước rollout load balancer sau prerequisite. R4 chỉ giám sát expected count, không thay membership/routing readiness gate của R8.

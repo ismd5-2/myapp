@@ -14,11 +14,13 @@ window.renderSloCapacity = (panel, vi, options = {}) => {
   };
   const active = () => !ended && panel.isConnected;
   const number = (value, digits = 1) =>
-    Number.isFinite(Number(value))
+    value !== null && value !== undefined && Number.isFinite(Number(value))
       ? Number(value).toLocaleString(vi ? "vi-VN" : "en-US", { maximumFractionDigits: digits })
       : "—";
-  const ms = value => (Number.isFinite(Number(value)) ? number(value) + " ms" : "—");
-  const pct = value => (Number.isFinite(Number(value)) ? number(value, 2) + "%" : "—");
+  const ms = value =>
+    value !== null && value !== undefined && Number.isFinite(Number(value)) ? number(value) + " ms" : "—";
+  const pct = value =>
+    value !== null && value !== undefined && Number.isFinite(Number(value)) ? number(value, 2) + "%" : "—";
   const statusClass = status =>
     status === "healthy" ? "success" : status === "breach" || status === "warning" ? "danger" : "warning";
   const statusLabel = status =>
@@ -178,6 +180,7 @@ window.renderSloCapacity = (panel, vi, options = {}) => {
   addField("capacity.webhookBacklog", App.t("frontend.slo_capacity.webhook_backlog"));
   addField("capacity.socketConnections", App.t("frontend.slo_capacity.socket_connections_2"));
   addField("capacity.eventLoopP95Ms", App.t("frontend.slo_capacity.event_loop_p95"), "ms");
+  addField("capacity.processCpuPct", App.t("frontend.slo_capacity.cpu_budget"), "%");
   addField("capacity.processRssMb", App.t("frontend.slo_capacity.process_rss"), "MB");
   addField("capacity.mongoLatencyMs", App.t("frontend.slo_capacity.mongo_latency"), "ms");
   addField("capacity.redisLatencyMs", App.t("frontend.slo_capacity.redis_latency"), "ms");
@@ -207,7 +210,33 @@ window.renderSloCapacity = (panel, vi, options = {}) => {
   settingsBody.append(settingsForm);
   settingsCard.append(settingsBody);
 
-  panel.replaceChildren(header, alertHost, kpis, sloCard, capacityGrid, baseline, settingsCard);
+  const clusterCard = node("section", "", "card border mb-6");
+  const clusterBody = node("div", "", "card-body p-4 p-lg-6");
+  const clusterStatus = node("div", "", "text-muted fs-7 mb-4");
+  clusterBody.append(node("h3", App.t("frontend.slo_capacity.cluster_nodes"), "fs-4 fw-bold"), clusterStatus);
+  const clusterWrap = node("div", "", "table-responsive");
+  const clusterTable = node("table", "", "table table-row-bordered align-middle fs-7");
+  const clusterHead = node("thead"),
+    clusterHeadRow = node("tr");
+  for (const label of [
+    App.t("frontend.slo_capacity.node"),
+    App.t("login_security.state"),
+    App.t("frontend.slo_capacity.release"),
+    "RPS",
+    App.t("frontend.slo_capacity.socket_connections"),
+    "RSS (MB)",
+    "CPU (%)",
+    "Redis",
+    App.t("login_security.time")
+  ])
+    clusterHeadRow.append(node("th", label));
+  clusterHead.append(clusterHeadRow);
+  const clusterRows = node("tbody");
+  clusterTable.append(clusterHead, clusterRows);
+  clusterWrap.append(clusterTable);
+  clusterBody.append(clusterWrap);
+  clusterCard.append(clusterBody);
+  panel.replaceChildren(header, alertHost, kpis, clusterCard, sloCard, capacityGrid, baseline, settingsCard);
 
   const getPath = (obj, path) => path.split(".").reduce((value, part) => value?.[part], obj);
   const setPath = (obj, path, value) => {
@@ -234,6 +263,39 @@ window.renderSloCapacity = (panel, vi, options = {}) => {
   };
   function render(value) {
     if (!active() || !value?.capacity) return;
+    clusterRows.replaceChildren();
+    if (value.cluster) {
+      clusterStatus.textContent =
+        App.t("frontend.slo_capacity.cluster_summary", {
+          active: value.cluster.activeNodes,
+          expected: value.cluster.expectedNodes,
+          missing: value.cluster.missingNodes
+        }) +
+        " · " +
+        App.t("frontend.slo_capacity.histogram_note");
+      for (const item of value.cluster.nodes || []) {
+        const row = node("tr");
+        for (const text of [
+          item.label || item.instanceId,
+          App.t(item.state === "active" ? "frontend.slo_capacity.node_active" : "frontend.slo_capacity.node_stale"),
+          (item.release?.coreVersion || "—") + " / " + (item.release?.releaseSha?.slice(0, 7) || "—"),
+          number(item.capacity?.requestRatePerSecond, 2),
+          number(item.capacity?.socketConnections, 0),
+          number(item.capacity?.process?.rssMb),
+          number(item.capacity?.process?.cpuPct),
+          App.t(
+            item.transport?.connected
+              ? "frontend.slo_capacity.redis_up"
+              : item.transport?.configured
+                ? "frontend.slo_capacity.redis_fallback"
+                : "activity.disabled"
+          ),
+          new Date(item.measuredAt).toLocaleString(vi ? "vi-VN" : "en-US")
+        ])
+          row.append(node("td", text, "text-break"));
+        clusterRows.append(row);
+      }
+    }
     alertHost.replaceChildren();
     if (value.status !== "healthy") {
       const warning = node(

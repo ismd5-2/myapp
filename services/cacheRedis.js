@@ -51,7 +51,7 @@ function createRedisDriver(options = {}) {
   }
 
   function ready() {
-    return enabled() && Boolean(client?.isReady);
+    return enabled() && Boolean(client?.isReady && subscriber?.isReady);
   }
 
   function key(namespace, cacheKey) {
@@ -155,6 +155,7 @@ function createRedisDriver(options = {}) {
     }
     if (ready()) return stats();
     if (initPromise) return initPromise;
+    if (client || subscriber) return stats();
 
     initPromise = (async () => {
       try {
@@ -175,6 +176,14 @@ function createRedisDriver(options = {}) {
 
         subscriber = client.duplicate();
         subscriber.on?.("error", onClientError);
+        let firstReady = true;
+        subscriber.on?.("ready", () => {
+          if (firstReady) {
+            firstReady = false;
+            return;
+          }
+          Promise.resolve(invalidationHandler?.({ op: "resync" })).catch(recordError);
+        });
         await connectBounded(subscriber);
         await subscriber.subscribe(channel, raw => {
           try {

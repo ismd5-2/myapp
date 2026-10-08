@@ -1926,7 +1926,17 @@
       "current_window": "cửa sổ hiện tại ",
       "slo_capacity_thresholds_saved": "Đã lưu ngưỡng SLO/công suất.",
       "admin_api": "Admin API",
-      "job_queue": "Job queue"
+      "job_queue": "Job queue",
+      "cluster_nodes": "Các node trong hệ thống",
+      "node": "Node",
+      "release": "Phiên bản / SHA",
+      "cluster_summary": "{{active}}/{{expected}} node hoạt động; thiếu {{missing}} node",
+      "histogram_note": "Độ trễ theo histogram; RSS và event-loop lấy mức cao nhất mỗi node. Backlog dùng chung chỉ tính một lần.",
+      "node_active": "Đang hoạt động",
+      "node_stale": "Mất heartbeat",
+      "redis_up": "Đã kết nối",
+      "redis_fallback": "Fallback cục bộ",
+      "cpu_budget": "Ngưỡng CPU mỗi node"
     },
     "system_health": {
       "operational": "Hoạt động",

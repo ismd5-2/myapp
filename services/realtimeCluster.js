@@ -32,6 +32,13 @@ function createRealtimeCluster(options = {}) {
   let lastConnectedAt = null;
   let lastMessageAt = null;
   let lastError = null;
+  let reconnectHandler = null;
+  let resyncPending = null;
+  let needsResync = true;
+  let resyncEpoch = 0;
+  let resyncTimer = null;
+  let lastResyncAt = null;
+  let resyncStatus = "pending";
   const counters = {
     published: 0,
     received: 0,
@@ -78,6 +85,39 @@ function createRealtimeCluster(options = {}) {
     handler = typeof value === "function" ? value : null;
   }
 
+  async function resync() {
+    if (!ready() || !reconnectHandler || !needsResync) return;
+    if (resyncPending) return resyncPending;
+    const epoch = resyncEpoch;
+    resyncStatus = "running";
+    resyncPending = Promise.resolve()
+      .then(reconnectHandler)
+      .then(() => {
+        needsResync = !ready() || epoch !== resyncEpoch;
+        resyncStatus = needsResync ? "pending" : "ready";
+        lastResyncAt = new Date().toISOString();
+      })
+      .catch(error => {
+        resyncStatus = "failed";
+        recordError(error);
+      })
+      .finally(() => {
+        resyncPending = null;
+      });
+    return resyncPending;
+  }
+
+  function setReconnectHandler(value) {
+    reconnectHandler = typeof value === "function" ? value : null;
+    if (resyncTimer) clearInterval(resyncTimer);
+    resyncTimer = null;
+    if (reconnectHandler && enabled()) {
+      resyncTimer = setInterval(() => resync().catch(recordError), 5000);
+      resyncTimer.unref?.();
+      resync().catch(recordError);
+    }
+  }
+
   async function init({ onMessage } = {}) {
     if (onMessage) setHandler(onMessage);
     if (!enabled()) return stats();
@@ -105,6 +145,18 @@ function createRealtimeCluster(options = {}) {
 
         subscriber = client.duplicate();
         subscriber.on?.("error", recordError);
+        for (const event of ["reconnecting", "end"])
+          subscriber.on?.(event, () => {
+            resyncEpoch += 1;
+            needsResync = true;
+            resyncStatus = "pending";
+          });
+        subscriber.on?.("ready", () => {
+          resyncEpoch += 1;
+          needsResync = true;
+          lastConnectedAt = new Date().toISOString();
+          resync().catch(recordError);
+        });
         await connectBounded(subscriber);
         await subscriber.subscribe(channel, raw => {
           try {
@@ -121,6 +173,7 @@ function createRealtimeCluster(options = {}) {
         await client.ping();
         lastConnectedAt = new Date().toISOString();
         lastError = null;
+        await resync();
       } catch (error) {
         recordError(error);
         try {
@@ -198,6 +251,9 @@ function createRealtimeCluster(options = {}) {
   }
 
   async function stop() {
+    setReconnectHandler(null);
+    await resyncPending;
+    needsResync = true;
     try {
       await subscriber?.unsubscribe?.(channel);
     } catch {}
@@ -221,6 +277,8 @@ function createRealtimeCluster(options = {}) {
       instanceId,
       lastConnectedAt,
       lastMessageAt,
+      resyncStatus: enabled() ? resyncStatus : "disabled",
+      lastResyncAt,
       lastError,
       ...counters
     };
@@ -235,6 +293,7 @@ function createRealtimeCluster(options = {}) {
     stats,
     ready,
     setHandler,
+    setReconnectHandler,
     get instanceId() {
       return instanceId;
     }

@@ -1,5 +1,13 @@
 ## 1.43.0 — 2026-10-08
 
+## 1.44.0 — 2026-10-08
+
+- R4: SLO/Capacity theo node và cluster, histogram percentile, shared backlog, CPU/RSS budgets, heartbeat/release/fallback view với i18n.
+- Lịch sử node không ghi đè bucket chung; Mongo lease giữ coordinator alert và cluster history.
+- Redis reconnect đối chiếu missed config/permission/session invalidation và local presence; giữ giới hạn Pub/Sub/outage explicit.
+- Hai process với Mongo/Redis riêng và guest capacity report; chưa rollout load balancer.
+
+
 - JavaScript frontend lõi dùng khóa i18n chung, bổ sung hơn 1.500 nội dung vào từ điển quản lý được trong Admin; bao gồm thẻ CI, quản trị, tiện ích, thông báo, tìm kiếm và studio.
 - Nhúng dictionary hiện tại trước khi UI chạy, làm mới sau lưu ngôn ngữ và khi điều hướng AJAX; hỗ trợ ngôn ngữ mới, biến và fallback, không polling. Resolve bundle theo một snapshot để tránh đọc runtime locale cho từng khóa.
 - Escape bản dịch trong HTML, nhúng JSON an toàn và dùng bản dịch cho thông báo push dự phòng. Giữ mã API, định dạng và tài nguyên thư viện riêng.

@@ -19,10 +19,14 @@ function reply(requestId, data = null, error = null) {
 async function start() {
   await realtimeCluster.init();
   await mongoose.connect(process.env.MONGO_URI);
+  await require("../../services/clusterCapacity").init();
 
   server = http.createServer((req, res) => {
-    res.statusCode = 200;
-    res.end("ok");
+    req.path = req.url.split("?")[0];
+    require("../../services/sloCapacity").middleware(req, res, () => {
+      res.statusCode = 200;
+      res.end("ok");
+    });
   });
   realtime.init(server);
   await new Promise((resolve, reject) => {
@@ -41,6 +45,38 @@ process.on("message", async message => {
   const requestId = message?.requestId;
   try {
     switch (message?.action) {
+      case "coordinator": {
+        const owner = await require("../../services/clusterCapacity").coordinator();
+        return reply(requestId, owner?.owner || null);
+      }
+      case "capacity": {
+        const slo = require("../../services/sloCapacity");
+        for (let i = 0; i < (message.count || 0); i++) slo.record("auth", message.duration || 10);
+        return reply(requestId, await slo.snapshot({ force: true }));
+      }
+      case "persist-capacity": {
+        const slo = require("../../services/sloCapacity");
+        const value = await slo.snapshot({ force: true });
+        const Node = require("../../models/ClusterCapacityNode");
+        const local = await Node.findById(realtimeCluster.instanceId).lean();
+        await require("../../services/clusterCapacity").persist(local.summary);
+        return reply(requestId, value);
+      }
+      case "socket-state":
+        return reply(
+          requestId,
+          [...realtime.io.sockets.sockets.values()]
+            .filter(socket => socket.data.userId)
+            .map(socket => ({ role: socket.data.role, invalid: socket.data.sessionInvalid }))
+        );
+      case "cluster-stop":
+        await realtimeCluster.stop();
+        return reply(requestId, realtimeCluster.stats());
+      case "cluster-start":
+        await realtimeCluster.init();
+        realtimeCluster.setReconnectHandler(realtime.resyncCluster);
+        await realtime.resyncCluster();
+        return reply(requestId, realtimeCluster.stats());
       case "emit-user":
         realtime.emitLocalUser(message.userId, message.event, message.data);
         return reply(requestId, true);
