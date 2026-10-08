@@ -1,3 +1,8 @@
+## 1.41.1 — 2026-10-08
+
+- Full CI explicitly dispatches Release Evidence instead of relying on a fourth/deeper workflow_run callback in the auto-merge pipeline. The host recorder waits for actual run completion before verifying outcomes; failed/cancelled runs still cannot supply PASS.
+- Keep the recorder token read-only; Full CI receives Actions write solely for dispatch. Document the auto-merge callback boundary observed after #212.
+
 ## 1.41.0 — 2026-10-08
 
 - Automate exact-SHA release evidence after deploy: live providers run on VPS, Full CI validates the checkout and production browser identity, and a post-completion workflow verifies real GitHub job outcomes before recording evidence.
