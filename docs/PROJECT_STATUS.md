@@ -4,13 +4,17 @@
 > Source baseline rà soát sau P0–P7: `158e1ae2f2fa0bddf53c84377a2037a66134ca71`
 > App version: `1.41.0` (R2; rollout/evidence kiểm theo commit hiện tại)
 
-## R2 Automated Release Evidence — triển khai, chờ CI/rollout
+## R2 Automated Release Evidence — DONE, core 1.41.0
 
-- Core 1.41.0 nối deploy → health/identity → live providers → Full CI/public browser → GitHub-verified evidence → release gate.
-- UNKNOWN SHA fail-closed; evidence ràng buộc SHA/version/environment, verified source và timestamp run thật. Provider transport đọc stream có byte cap/abort.
-- Tái sử dụng ProviderSmoke/Incident và UI hiện có. Không bật provider chưa cấu hình; không gửi email/tin nhắn trong smoke.
-- Manual deploy cần host Actions token để dispatch; thiếu token chặn hoàn tất rõ ràng. Production baseline 1.40.3 có runtime healthy nhưng evidence SHA cũ; không dùng baseline đó chứng nhận R2.
-- Chi tiết: [AUTOMATED_RELEASE_EVIDENCE.md](AUTOMATED_RELEASE_EVIDENCE.md). Chưa ghi DONE trước CI/deploy/Full CI/evidence đúng release.
+- [PR #211](https://github.com/ismd5/myapp/pull/211), release `a8805c0979b5113869365299283bcd217d50992e`.
+- PR CI [37747949843](https://github.com/ismd5/myapp/actions/runs/37747949843), main CI [37748260512](https://github.com/ismd5/myapp/actions/runs/37748260512), Deploy Production [37748306772](https://github.com/ismd5/myapp/actions/runs/37748306772), Full CI/public browser [37748569877](https://github.com/ismd5/myapp/actions/runs/37748569877) và tự động Release Evidence [37749314182](https://github.com/ismd5/myapp/actions/runs/37749314182) đều completed/success.
+- Runtime kiểm 2026-10-08 15:23 Việt Nam: health ok, readiness true/Mongo up/migrations compatible; core 1.41.0 và exact SHA nêu trên. ProviderSmoke `ready=true/state=ready`; reCAPTCHA v2/SMTP source live và hai browser source github-ci, verified=true, run 37748569877/attempt 1 đều PASS đúng SHA. Không ghi PASS thủ công.
+- Pipeline nối deploy → health/identity → live providers → Full CI/public browser → GitHub-verified evidence → release gate. UNKNOWN SHA, sai SHA/version/environment, manual, stale/future hoặc skipped evidence không đủ để ready; gate lỗi tạo Incident.
+- Validation: clean npm ci; release:check có 511 unit/2 E2E, không skip; Mongo cách ly kiểm evidence/Incident; Full CI gồm integration/browser trên runner và browser production. Transport dùng chung byte cap khi đọc stream, abort body chậm và kiểm UTF-8/JSON.
+- Không bật provider chưa đăng ký; smoke không gửi email/tin nhắn. Manual deploy cần host Actions read/write token để dispatch; thiếu token đã được kiểm fail-closed, không tự cấu hình token hoặc báo manual path ready.
+- Dọn dependency test và Docker dangling image/cache theo routine hiện có khi đĩa thấp; không prune volume. VPS còn khoảng 2.1 GB trống sau rollout.
+- Evidence này thuộc commit phát hành nêu trên; commit tài liệu/kế tiếp phải tự chạy pipeline và có evidence cho SHA mới. Chi tiết: [AUTOMATED_RELEASE_EVIDENCE.md](AUTOMATED_RELEASE_EVIDENCE.md).
+- R3–R8 chưa triển khai; mục kế tiếp là **R3 Verified Recovery Operations**. Không tự bắt đầu R3 trong lượt này.
 
 ## Ngôn ngữ lưu file — core 1.40.3
 
@@ -27,7 +31,7 @@ Admin language data moved to locales/runtime/managed.json; legacy Config records
 - Full CI: 505 unit, 2 E2E, 68 integration và 27 browser tests; production public browser smoke PASS. Hai process kiểm heartbeat thật, serialization, crash sau side effect không replay, recovery up/down, stale completion, drift/schema mismatch và destructive gate. Rollback shell/CLI được kiểm trên doubles và Mongo cách ly.
 - Production core 1.40.1/exact RELEASE_SHA; app/Mongo/Redis healthy, health ok, readiness true với migrations compatible. Cả 5 migration applied/không drift. Gate rollback đọc manifest artifact cũ đối chiếu Mongo production PASS; không thử rollback/restore thật trên production.
 - Live reCAPTCHA v2/SMTP và browser evidence PASS đúng release; không gửi email/tin nhắn trong smoke. Evidence này gắn commit phát hành nêu trên; commit mới vẫn phải kiểm CI/runtime/evidence đúng SHA.
-- Chi tiết/giới hạn: [DISTRIBUTED_MIGRATIONS.md](DISTRIBUTED_MIGRATIONS.md). DONE sau test/CI/merge/deploy/health/Full CI đúng SHA. R2–R8 chưa triển khai.
+- Chi tiết/giới hạn: [DISTRIBUTED_MIGRATIONS.md](DISTRIBUTED_MIGRATIONS.md). DONE sau test/CI/merge/deploy/health/Full CI đúng SHA. R2 xem mục hiện tại ở đầu tài liệu; R3–R8 chưa triển khai.
 
 ## R0 Async Ownership — DONE, core 1.39.0
 
@@ -37,7 +41,7 @@ Admin language data moved to locales/runtime/managed.json; legacy Config records
 - Full CI: 501 unit, 2 E2E, 66 integration; browser matrix và production public browser smoke PASS. Hai process cùng Mongo kiểm heartbeat thật 20s, startup/reclaim/stale writes/timer/shutdown.
 - Runtime sau deploy: core 1.39.0/exact RELEASE_SHA trên container, app/Mongo/Redis healthy; health ok, readiness true. Live required provider smoke PASS; không gửi email/tin nhắn trong smoke. Đây là evidence cho commit phát hành nêu trên; commit sau vẫn phải kiểm pipeline/runtime đúng SHA.
 - SystemTask registry giữ ngoài backup/restore để không thay lease đang sống; CoreJob vẫn được backup.
-- Hướng dẫn/giới hạn: [ASYNC_OWNERSHIP.md](ASYNC_OWNERSHIP.md). R1 xem mục hiện tại ở đầu tài liệu; R2–R8 chưa triển khai.
+- Hướng dẫn/giới hạn: [ASYNC_OWNERSHIP.md](ASYNC_OWNERSHIP.md). R1 xem mục hiện tại ở đầu tài liệu; R2 xem mục hiện tại ở đầu tài liệu; R3–R8 chưa triển khai.
 
 ## Nguồn sự thật
 
@@ -62,7 +66,7 @@ Nếu tài liệu lệch source, sửa tài liệu trong cùng PR/commit.
 - Chưa kiểm deployed SHA/Full CI mới nhất, ProviderSmoke database, Redis, log container, backup/drill thật: không có SSH trong phiên rà soát. Health/readiness không thay thế các bằng chứng này.
 - Phát hiện ưu tiên: CoreJob/SystemTask startup recovery toàn cục; migration chỉ khóa process; release evidence chưa tự ghi từ pipeline; production thiếu SHA làm lỏng matching; SLO bucket chung có thể ghi đè khi nhiều node.
 - Báo cáo và phạm vi: [AUDIT_POST_P0_P7_2026-10-08.md](AUDIT_POST_P0_P7_2026-10-08.md).
-- Tại thời điểm audit, R0–R7 đều PLANNED. Sau audit đã bổ sung R8 load balancer; trạng thái hiện tại xem mục R0 ở đầu tài liệu và [ROADMAP.md](ROADMAP.md). Mục kế tiếp khi nói “tiếp tục”: **R2 Automated Release Evidence**.
+- Tại thời điểm audit, R0–R7 đều PLANNED. Sau audit đã bổ sung R8 load balancer; trạng thái hiện tại xem mục R0 ở đầu tài liệu và [ROADMAP.md](ROADMAP.md). Mục kế tiếp khi nói “tiếp tục”: **R3 Verified Recovery Operations**.
 - Lượt rà soát chỉ cập nhật tài liệu; không triển khai R0, không thay provider/cron/addon đã cài hoặc dữ liệu production.
 
 ## Production hiện tại
@@ -194,13 +198,13 @@ Object Storage Drivers hoàn tất core 1.27.0: S3-compatible S3/R2/MinIO, cấu
 
 - Chủ dự án yêu cầu xây theo hướng hỗ trợ load balancing.
 - Quyết định: một codebase, nhiều app instance; Mongo/Redis và dữ liệu runtime dùng chung. Thử hai container cùng VPS trước, nhiều VPS sau.
-- Tài liệu mục tiêu: [LOAD_BALANCING_ARCHITECTURE.md](LOAD_BALANCING_ARCHITECTURE.md); roadmap mở rộng R0–R8; R0/R1 đã DONE, R2 là mục kế tiếp.
+- Tài liệu mục tiêu: [LOAD_BALANCING_ARCHITECTURE.md](LOAD_BALANCING_ARCHITECTURE.md); roadmap mở rộng R0–R8; R0/R1/R2 đã DONE, R3 là mục kế tiếp.
 - R0/R1 xử lý async/migration trước scale; R4/R6/R7 bổ sung metrics/addon distribution/storage nhiều node; R8 rollout proxy/Compose/drain/rolling deployment sau gate.
 - Compose hiện host port cố định 3000, volume local; Socket.IO giữ polling mặc định. Chưa cấu hình hoặc kiểm chứng LB production, không ghi load-balancing-ready.
 
 ## Công việc tiếp theo
 
-R0/R1 đã DONE. Mục kế tiếp là **R2 Automated Release Evidence**; chưa tự triển khai trong lượt R1. Các mục dưới đây là lịch sử foundation đã có; xem roadmap mới ở đầu ROADMAP.md.
+R0/R1/R2 đã DONE. Mục kế tiếp là **R3 Verified Recovery Operations**; chưa tự triển khai trong lượt R1. Các mục dưới đây là lịch sử foundation đã có; xem roadmap mới ở đầu ROADMAP.md.
 
 
 Roadmap core cũ P0 → P9 đã hoàn tất. Giai đoạn production-grade hiện có:
