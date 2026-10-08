@@ -9,9 +9,11 @@ function live() {
 
 function ready() {
   const mongoReady = mongoose.connection.readyState === 1;
+  const migration = require("./migrations").readiness();
+  const compatible = !migration.initialized || migration.ready;
   return {
-    ready: mongoReady,
-    checks: { mongodb: mongoReady ? "up" : "down" },
+    ready: mongoReady && compatible,
+    checks: { mongodb: mongoReady ? "up" : "down", ...(migration.initialized ? { migrations: migration.reason } : {}) },
     timestamp: new Date().toISOString()
   };
 }

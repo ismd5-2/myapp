@@ -70,6 +70,7 @@ async function shutdown(signal) {
   forceTimer.unref();
 
   try {
+    services.migrations.stop();
     services.jobQueue.stop();
     require("./services/operationalMonitor").stop();
     services.securityDefense.stop();

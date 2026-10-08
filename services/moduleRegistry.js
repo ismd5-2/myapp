@@ -125,11 +125,11 @@ async function checkCore(id) {
 
   if (id === "migrations") {
     const items = await migrations.list();
-    const failed = items.filter(item => item.status === "failed").length;
+    const failed = items.filter(item => ["failed", "interrupted"].includes(item.status)).length;
     const drift = items.filter(item => item.drift).length;
     const pendingCount = items.filter(item => item.status !== "applied").length;
-    return failed || drift
-      ? result("degraded", failed ? "migration_failed" : "migration_drift", {
+    return failed || drift || pendingCount
+      ? result("degraded", failed ? "migration_failed" : drift ? "migration_drift" : "migration_pending", {
           total: items.length,
           failed,
           drift,
