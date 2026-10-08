@@ -4,6 +4,10 @@
 > Source baseline rà soát sau P0–P7: `158e1ae2f2fa0bddf53c84377a2037a66134ca71`
 > App version: `1.40.1` (R1 Distributed Migration & Compatibility Gate; rollout/evidence kiểm theo commit hiện tại)
 
+## Ngôn ngữ lưu file — core 1.40.2
+
+Admin language data moved to locales/runtime/managed.json; legacy Config records import before deletion, persistent Compose bind mount and runtime backups. Shared filesystem prerequisite for load balancing. Release gates must be verified against the exact deployed SHA; no load balancer rollout in this change.
+
 ## R1 Distributed Migration — DONE, core 1.40.1
 
 - Implementation: Mongo lease chung cho apply/batch/rollback; owner/run token/heartbeat và CAS cho từng migration.

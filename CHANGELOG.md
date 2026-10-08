@@ -1,5 +1,9 @@
 ## 2026-10-08 — R1 release browser synchronization
 
+## 1.40.2 — 2026-10-08
+
+- Admin language edits and custom keys now persist in locales/runtime/managed.json instead of Config. Import existing language records before deleting them, atomically write and retain locale data through Docker rebuilds and backup/restore. Shared filesystem required across app nodes.
+
 - Browser database-health chờ socket/tải ban đầu và kết quả lọc trước assertion; Object Storage dùng locator click chờ bounding box ổn định và xác nhận tab active.
 - Giữ nguyên assertion tenant/quyền/hủy/draft/listener; Credential Browser CI thêm database dashboard để bắt lỗi trước merge.
 - Không đổi behavior ứng dụng hoặc core version (1.40.1).

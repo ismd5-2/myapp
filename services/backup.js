@@ -19,7 +19,7 @@ const BACKUP_ROOT = path.join(ROOT, "backups");
 const DEFAULT_RETENTION = 14;
 const operationLock = require("./operationLock");
 const INTERNAL = new Set(["operationlocks", "systemtasks"]);
-const RUNTIME_DIRS = ["public/uploads", "public/custom", "addon-data"];
+const RUNTIME_DIRS = ["public/uploads", "public/custom", "addon-data", "locales/runtime"];
 const RECOVERY_MANIFEST_VERSION = 1;
 const REQUIRED_RECOVERY_ENV = ["MONGO_URI", "JWT_SECRET", "TOTP_ENCRYPTION_KEY", "APP_NAME", "APP_URL"];
 const OPTIONAL_RECOVERY_ENV = [
@@ -96,6 +96,7 @@ function tarSource(output) {
       "--exclude=public/uploads",
       "--exclude=public/custom",
       "--exclude=addon-data",
+      "--exclude=locales/runtime",
       "."
     ];
     const child = spawn("tar", args, { cwd: ROOT, stdio: ["ignore", "ignore", "pipe"] });

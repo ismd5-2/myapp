@@ -11,7 +11,7 @@ const read = file => fs.readFileSync(path.join(root, file), "utf8");
 
 test("P3 backup covers durable runtime volumes and excludes them from source archive", () => {
   const source = read("services/backup.js");
-  assert.match(source, /RUNTIME_DIRS = \["public\/uploads", "public\/custom", "addon-data"\]/);
+  assert.match(source, /RUNTIME_DIRS = \["public\/uploads", "public\/custom", "addon-data", "locales\/runtime"\]/);
   assert.match(source, /"--exclude=\.env"/);
   assert.match(source, /"--exclude=public\/uploads"/);
   assert.match(source, /"--exclude=public\/custom"/);

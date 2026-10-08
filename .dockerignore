@@ -17,3 +17,5 @@ coverage
 .github
 # Installed code and snapshots persist only in the dedicated Docker volume.
 addon-data
+
+locales/runtime/

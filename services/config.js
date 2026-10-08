@@ -11,6 +11,7 @@ const AppError = require("./appError");
 const Config = require("../models/Config");
 const cache = require("./cache");
 const credentials = require("./credentialProviders");
+const localeStore = require("./localeStore");
 
 const CACHE_NAMESPACE = "config";
 cache.configure(CACHE_NAMESPACE, { ttlMs: 0, maxEntries: 2 });
@@ -80,8 +81,10 @@ function normalizeValue(value, type) {
 
 async function load() {
   const documents = await Config.find({}).lean();
+  const imported = localeStore.importLegacy(documents);
+  for (const item of imported) await Config.deleteOne({ _id: item._id, value: item.value });
   const configs = {};
-  for (const item of documents) configs[item.key] = item.value;
+  for (const item of documents) if (!localeStore.isLegacyKey(item.key)) configs[item.key] = item.value;
   const frozen = Object.freeze(configs);
   cache.set(CACHE_NAMESPACE, "all", frozen);
   globalThis.configs = frozen;
@@ -117,6 +120,7 @@ async function getPublic() {
 
 async function set(key, value, type = "string", description = "", isPublic = false) {
   const normalizedKey = normalizeKey(key);
+  if (localeStore.isLegacyKey(normalizedKey)) throw new AppError(400, "languages.invalid");
   if (!normalizedKey) {
     throw new AppError(400, "config.key_required");
   }
@@ -142,6 +146,7 @@ async function setMany(entries = []) {
   const normalized = [];
   for (const item of entries) {
     const key = normalizeKey(item.key);
+    if (localeStore.isLegacyKey(key)) throw new AppError(400, "languages.invalid");
     if (!key) throw new AppError(400, "config.key_required");
     const type = item.type || "string";
     if (item.public && isSensitiveKey(key)) throw new AppError(400, "config.sensitive_not_public");

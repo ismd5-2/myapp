@@ -102,6 +102,7 @@ router.post("/", async (req, res, next) => {
 router.put("/:key", async (req, res, next) => {
   try {
     const key = readKeyParam(req);
+    if (/^language_(?:[a-z]{2}|keys)$/.test(key)) throw new AppError(400, "languages.invalid");
     const { value, type, description, public: isPublic } = req.body || {};
 
     const config = await Config.findOne({ key });

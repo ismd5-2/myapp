@@ -28,6 +28,9 @@ test(
   "Mongo-backed admin login, CSRF, config CRUD and logout",
   { skip: !isolated && "requires the disposable app_ci MongoDB" },
   async () => {
+    const previousLocaleDir = process.env.LOCALES_RUNTIME_DIR;
+    const localeDir = await fs.mkdtemp(path.join(require("os").tmpdir(), "locales-admin-"));
+    process.env.LOCALES_RUNTIME_DIR = localeDir;
     await mongoose.connect(uri, { serverSelectionTimeoutMS: 15000 });
     const server = createApp().listen(0, "127.0.0.1");
     let uploadedAvatarFile = null;
@@ -744,6 +747,26 @@ test(
       const removed = await fetch(base + "/api/admin/configs/ci_flag", { method: "DELETE", headers: authorized });
       assert.equal(removed.status, 200);
 
+      // Import the old language Config before the editor writes any new file data.
+      const Config = require("../../models/Config");
+      await Config.create({
+        key: "language_en",
+        type: "object",
+        value: { code: "en", name: "English", messages: { login: "Log in" } }
+      });
+      await Config.create({
+        key: "language_keys",
+        type: "array",
+        value: [{ key: "legacy.imported", values: { vi: "Đã chuyển", en: "Imported" } }]
+      });
+      await require("../../services/config").refresh();
+      assert.equal(await Config.countDocuments({ key: /^language_(?:[a-z]{2}|keys)$/ }), 0);
+      assert.equal(require("../../services/i18n").translate("en", "legacy.imported"), "Imported");
+      assert.equal(
+        JSON.parse(await fs.readFile(path.join(localeDir, "managed.json"), "utf8")).languages.en.messages.login,
+        "Log in"
+      );
+
       // Backup/restore/rollback smoke test against the disposable CI database.
       const languageEndpoint = base + "/api/admin/languages";
       assert.equal((await fetch(languageEndpoint)).status, 401);
@@ -762,6 +785,11 @@ test(
         (await fetch(languageEndpoint, { method: "POST", headers: authorized, body: JSON.stringify(languageInput) }))
           .status,
         409
+      );
+      assert.equal(await require("../../models/Config").countDocuments({ key: /^language_(?:[a-z]{2}|keys)$/ }), 0);
+      assert.equal(
+        JSON.parse(await fs.readFile(path.join(localeDir, "managed.json"), "utf8")).languages.fr.messages.login,
+        "Connexion"
       );
       const frenchLogin = await fetch(base + "/auth/login", { headers: { cookie: "lang=fr" } });
       const frenchHtml = await frenchLogin.text();
@@ -1419,6 +1447,9 @@ test(
       await mongoose.connection.dropDatabase();
       await mongoose.disconnect();
       delete globalThis.configs;
+      await fs.rm(localeDir, { recursive: true, force: true });
+      if (previousLocaleDir === undefined) delete process.env.LOCALES_RUNTIME_DIR;
+      else process.env.LOCALES_RUNTIME_DIR = previousLocaleDir;
     }
   }
 );
