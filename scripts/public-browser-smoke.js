@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 const browserSmoke = require("../services/publicBrowserSmoke");
+const app = require("../package.json");
 const { requestJson } = require("../services/authHttp");
 
 async function main() {
@@ -9,7 +10,12 @@ async function main() {
   if (!/^[a-f0-9]{40}$/.test(String(sha || ""))) throw new Error("PUBLIC_SMOKE_SHA is required");
   async function checkIdentity() {
     const { data } = await requestJson(new URL("/api/system/ready", origin), { cache: "no-store" });
-    if (!data.ready || data.release?.releaseSha !== sha || data.release?.environment !== "production")
+    if (
+      !data.ready ||
+      data.release?.releaseSha !== sha ||
+      data.release?.coreVersion !== app.version ||
+      data.release?.environment !== "production"
+    )
       throw new Error("public_smoke_release_mismatch");
   }
   await checkIdentity();
@@ -24,6 +30,7 @@ async function main() {
       {
         status: "pass",
         releaseSha: sha,
+        coreVersion: app.version,
         durationMs: Date.now() - startedAt,
         origin: result.origin,
         expected: result.expected,
