@@ -16,12 +16,20 @@ permissions:
 jobs:
   merge:
     name: Merge after Fast CI
-    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request'
+    if: github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 3
 
     steps:
+      - name: Ensure sensitive-change label
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/labels/full-ci-required" >/dev/null 2>&1 ||
+            gh api --method POST "repos/$GITHUB_REPOSITORY/labels" -f name=full-ci-required -f color=B60205 -f description="Major auth, permissions, migration or recovery change: Full CI before merge" >/dev/null
+
       - name: Merge eligible pull request
+        if: github.event.workflow_run.event == 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
