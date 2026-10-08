@@ -1,6 +1,6 @@
 # R1 — Distributed Migration & Compatibility Gate
 
-Core **1.40.0**. Migration Manager dùng MongoDB; không thêm env/secret/provider.
+Core **1.40.1**. Migration Manager dùng MongoDB; không thêm env/secret/provider.
 
 ## Ownership và startup
 
@@ -37,3 +37,7 @@ Lease và CAS bảo vệ trạng thái migration, không cưỡng bức dừng n
 ## Kiểm chứng
 
 Test hai process với database UUID cách ly: một runner; timeout/wait; heartbeat thật; serialized rollback; crash sau side effect không auto replay; recovery explicit; stale completion; checksum drift; source cũ gặp schema mới; destructive/failed hook bị chặn. Không thử destructive migration hoặc restore trên production.
+
+## Gate tự động rollback deployment
+
+Deploy chờ health/readiness tối đa 180 × 2s để không cắt migration sau 30s. Khi rollback source, dừng app mới, tạo manifest ID/checksum của OLD_COMMIT từ Git rồi chạy CLI read-only trên Mongo thực tế bằng image mới. Chỉ reset/build/start artifact cũ nếu toàn bộ history applied, checksum khớp, không có migration mới hơn target và target không còn pending. Failed/running/interrupted, DB unavailable hoặc manifest lỗi chặn auto rollback và giữ worker dừng; operator dùng runbook để đối soát/forward fix/checkpoint. Không tự rollback dữ liệu. Build/check thất bại trước khi startup chưa chạy hook mới, vẫn giữ app cũ theo flow hiện có. Rollback được phép pin RELEASE_SHA của artifact cũ.

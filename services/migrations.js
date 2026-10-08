@@ -57,21 +57,11 @@ function discover() {
 async function inspect({ recoveryId } = {}) {
   const files = discover();
   const records = await CoreMigration.find({}).lean();
-  const known = new Map(files.map(file => [file.id, file]));
-  for (const record of records) {
-    const file = known.get(record.migrationId);
-    if (!file) throw conflict("migration_schema_newer_than_source");
-    if (record.checksum !== file.checksum) throw conflict("migration_checksum_drift");
-    if (record.status !== "applied" && record.migrationId !== recoveryId) throw conflict("migration_recovery_required");
-  }
-  return {
-    files,
-    records,
-    pending: files.filter(
-      file => !records.some(record => record.migrationId === file.id && record.status === "applied")
-    )
-  };
+  const result = require("./migrationCompatibility").evaluate(files, records, { recoveryId });
+  if (result.reason) throw conflict(result.reason);
+  return { files, records, pending: result.pending };
 }
+
 async function list() {
   const files = discover(),
     records = await CoreMigration.find({}).lean();
@@ -296,7 +286,7 @@ async function applyOne(id, options = {}) {
     if (
       file.compatibility !== "backward-compatible" &&
       options.confirmation !== "MIGRATE " + id &&
-      options.confirmation !== "RECOVER " + id
+      !(current && ["failed", "interrupted"].includes(current.status) && options.confirmation === "RECOVER " + id)
     )
       throw conflict("migration_maintenance_required");
     state = { initialized: true, ready: false, reason: "migration_running" };

@@ -316,6 +316,30 @@ ensure_redis() {
 }
 
 rollback() {
+    # Stop new hooks before checking the previous artifact against the actual DB history.
+    # A failed/partial/newer migration requires operator recovery, never automatic old-source startup.
+    docker compose stop "$SERVICE" || return 1
+    local manifest file hash check_status=0
+    manifest="$(mktemp /tmp/quangit-migration-rollback.XXXXXX)" || return 1
+    if ! git ls-tree -r --name-only "$OLD_COMMIT" migrations | while IFS= read -r file; do
+        case "$file" in
+            migrations/[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]_*.js|migrations/[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-*.js)
+                hash="$(git show "$OLD_COMMIT:$file" | sha256sum)" || exit 1
+                printf '%s %s\n' "$(basename "$file" .js)" "${hash%% *}"
+                ;;
+        esac
+    done > "$manifest"; then
+        rm -f "$manifest"
+        return 1
+    fi
+    chmod 0644 "$manifest"
+    docker compose run --rm --no-deps -T -v "$manifest:/tmp/migration-rollback-manifest:ro" "$SERVICE" node scripts/check-migration-rollback.js /tmp/migration-rollback-manifest || check_status=$?
+    rm -f "$manifest"
+    if [ "$check_status" -ne 0 ]; then
+        echo "ERROR: Automatic rollback blocked by migration compatibility. Keep workers stopped; review partial effects and use the migration recovery runbook."
+        return 1
+    fi
+    export RELEASE_SHA="$OLD_COMMIT"
     echo "Rolling back source and application to $OLD_COMMIT..."
     git reset --hard "$OLD_COMMIT"
     normalize_source_permissions
@@ -447,13 +471,13 @@ fi
 
 echo "[8/8] Checking health and readiness..."
 HEALTH_OK=false
-for i in {1..15}; do
+for i in {1..180}; do
     if curl --silent --fail http://127.0.0.1:3000/api/system/health >/dev/null &&
        curl --silent --fail http://127.0.0.1:3000/api/system/ready >/dev/null; then
         HEALTH_OK=true
         break
     fi
-    echo "Health/readiness attempt $i/15..."
+    echo "Health/readiness attempt $i/180..."
     sleep 2
 done
 
