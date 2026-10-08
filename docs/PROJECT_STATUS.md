@@ -1,5 +1,9 @@
 # Trạng thái dự án QuangIT
 
+## Tối ưu CI — 2026-10-09
+
+Bỏ runner Auto Merge trên main, tránh Credential Browser trùng Full CI, nhãn không liên quan không hủy/restart Full CI và artifact giữ 7 ngày. Không đổi core 1.45.0 hoặc gate bắt buộc. Chi tiết: [CI_POLICY.md](CI_POLICY.md). Trạng thái merge/deploy xác nhận theo Git/CI/runtime.
+
 ## R5 End-to-End Quality & Browser Security — core 1.45.0
 
 Account fragment scripts externalized with managed i18n; profile strict CSP, correct public report nonce, document reload at CSP scope boundaries, verification bootstrap and System theme fixes. Unsaved profile changes require confirmation; outbox uses toast and cleans up owned detail modal/listeners.

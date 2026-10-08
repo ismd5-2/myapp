@@ -48,3 +48,27 @@ test("major change merge requires actual current-head Full CI", () => {
   assert.match(merge, /Run full checks.*success/);
   assert.match(merge, /--match-head-commit "\$HEAD_SHA"/);
 });
+
+test("CI efficiency preserves mandatory release gates", () => {
+  const merge = read(".github/workflows/auto-merge.yml");
+  assert.ok(
+    merge.includes(
+      "if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request'"
+    )
+  );
+  const full = read(".github/workflows/full-ci.yml");
+  assert.ok(full.includes("(github.event.action != 'labeled' || github.event.label.name == 'full-ci-required')"));
+  assert.ok(full.includes("github.event.label.name != 'full-ci-required' && github.run_id"));
+  assert.ok(full.includes("cancel-in-progress: true"));
+  assert.ok(full.includes("'Ignored label' || 'Full CI'"));
+  assert.ok(merge.includes('select(.display_title == ("Full CI " + .head_sha))'));
+  const credential = read(".github/workflows/credentials-browser.yml");
+  assert.ok(credential.includes("github.event.pull_request.draft == false"));
+  assert.ok(credential.includes("!contains(github.event.pull_request.labels.*.name, 'full-ci-required')"));
+  assert.ok(full.includes("npm run test:passkey-browser"));
+  assert.ok(read("package.json").includes("node --test --test-concurrency=1 test/browser/*.test.js"));
+  for (const file of ["credentials", "login-methods", "object-storage", "database-health"]) {
+    assert.ok(fs.existsSync(path.join(root, `test/browser/${file}.test.js`)));
+  }
+  assert.ok(read("scripts/ci-fast.js").includes('add("test/unit/ci-auto-merge.test.js")'));
+});

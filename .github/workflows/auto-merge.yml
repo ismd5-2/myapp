@@ -16,7 +16,7 @@ permissions:
 jobs:
   merge:
     name: Merge after Fast CI
-    if: github.event.workflow_run.conclusion == 'success'
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 3
 
@@ -66,7 +66,8 @@ jobs:
           fi
           if printf '%s' "$PR_JSON" | jq -e '.labels | any(.name == "full-ci-required")' >/dev/null; then
             RUNS="$(gh api "repos/$REPO/actions/workflows/full-ci.yml/runs?event=pull_request&head_sha=$HEAD_SHA&per_page=100")"
-            RUN_ID="$(printf '%s' "$RUNS" | jq -r '[.workflow_runs[]] | sort_by(.id) | last | select(.status == "completed" and .conclusion == "success") | .id')"
+            # Ignore no-op label events, but never ignore a failed actual regression run.
+            RUN_ID="$(printf '%s' "$RUNS" | jq -r '[.workflow_runs[] | select(.display_title == ("Full CI " + .head_sha))] | sort_by(.id) | last | select(.status == "completed" and .conclusion == "success") | .id')"
             if [ -z "$RUN_ID" ] || [ "$RUN_ID" = "null" ]; then
               echo "Current PR head requires completed successful Full CI."
               exit 0

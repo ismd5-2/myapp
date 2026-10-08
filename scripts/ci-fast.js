@@ -84,6 +84,10 @@ const add = (...files) => {
   }
 };
 
+if (changed.some(file => file.startsWith(".github/workflows/") || file === "scripts/ci-fast.js")) {
+  add("test/unit/ci-auto-merge.test.js");
+}
+
 for (const file of changed) {
   if (file.startsWith("test/unit/") && file.endsWith(".test.js")) add(file);
 }

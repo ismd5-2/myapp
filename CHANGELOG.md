@@ -1,5 +1,9 @@
 ## 1.45.0 — 2026-10-08
 
+## CI efficiency — 2026-10-09
+
+Avoid duplicate credential browser runners on Full CI PRs and auto-merge runners on main CI. Unrelated labels no longer cancel/restart Full CI; diagnostics retain 7 days. Required checks and deployment identity gates remain intact.
+
 - R5: kiểm thử browser các luồng đăng ký/xác minh/quên mật khẩu, profile/session, outbox và share, dùng lại passkey/2FA/backup/addon lifecycle/Studio.
 - Script các tab Hồ sơ chuyển sang file và App.t; CSP chặt trên profile, nonce đúng cho public report và trang xác minh email. Đổi nhóm CSP tải document mới để code tùy chỉnh không đi tiếp vào admin.
 - Giữ lựa chọn theme System xuyên khởi tạo Metronic và theo thay đổi OS; xác nhận khi rời tên hồ sơ chưa lưu.
