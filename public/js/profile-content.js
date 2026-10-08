@@ -25,8 +25,7 @@
         try {
           const result = await App.request(section(action));
           const payload = result?.data || result;
-          if (typeof payload?.html !== "string" || !payload.html.trim())
-            throw new Error(App.t("admin.request_failed"));
+          if (typeof payload?.html !== "string" || !payload.html.trim()) throw new Error(App.t("admin.request_failed"));
           if (id !== requestId || !root.isConnected) return;
           window.__accountActivityCleanup?.();
           host.innerHTML = payload.html;
