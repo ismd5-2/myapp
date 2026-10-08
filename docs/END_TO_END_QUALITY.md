@@ -1,5 +1,7 @@
 # R5 — End-to-End Quality & Browser Security
 
+Policy update 2026-10-09: Full CI is owner-requested only. R5 Full CI below is historical acceptance under the previous policy; no automatic PR/label/schedule regression run remains.
+
 Core 1.45.0, 2026-10-08. Reuse the existing browser/integration suite; no second test app, queue, storage system or polling loop. The matrix is prioritized scenario coverage, not every combination of every feature/browser/device/provider.
 
 ## Acceptance matrix

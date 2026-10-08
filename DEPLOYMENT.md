@@ -1,14 +1,18 @@
 # Cài đặt và chuyển QuangIT sang VPS mới
 
+## Full CI chỉ theo yêu cầu — 2026-10-09
+
+Quyết định mới của chủ repository thay thế quy tắc Full CI tuần/labeled PR/thay đổi lớn trước đây: chỉ dispatch khi có yêu cầu rõ hoặc thao tác bấm nút của chủ repository. Fast CI, test liên quan và deploy checks vẫn giữ. Lịch sử R4/R5 ghi nhận kiểm thử đã thực hiện theo quy tắc cũ, không phải chỉ dẫn để tự chạy lại.
+
 ## Phát triển và kiểm thử tại VPS — 2026-10-09, core 1.45.0
 
-Mặc định dùng branch/worktree riêng trên VPS để sửa và chạy test trước khi commit/push lên GitHub. Test phải có container/database/volume/khóa riêng, cổng loopback; không mount writable dữ liệu production. Kiểm tài nguyên, chạy tuần tự và không chạy test nặng cùng build/deploy. VPS hiện tại khoảng 2 GB RAM: Full CI vẫn chạy trên GitHub khi local không đủ tài nguyên theo [CI_POLICY.md](docs/CI_POLICY.md).
+Mặc định dùng branch/worktree riêng trên VPS để sửa và chạy test trước khi commit/push lên GitHub. Test phải có container/database/volume/khóa riêng, cổng loopback; không mount writable dữ liệu production. Kiểm tài nguyên, chạy tuần tự và không chạy test nặng cùng build/deploy. VPS hiện tại khoảng 2 GB RAM: Full CI chỉ chạy khi chủ repository yêu cầu rõ, kể cả khi local không đủ tài nguyên theo [CI_POLICY.md](docs/CI_POLICY.md).
 
 Chỉ deploy source đã lưu Git và qua CI bắt buộc bằng pipeline/deploy.sh hiện có; local PASS không bypass gate SHA. Không sửa thử tại `/www/wwwroot/quangit.pro`. Quy trình đầy đủ được lưu trong `AGENTS.md`; không cần env/volume/key production mới hoặc cài self-hosted runner.
 
 ## R5 browser/CSP — core 1.45.0, 2026-10-08
 
-Deploy đầy đủ source và assets mới `public/js/profile-*.js`; không chép riêng template Hồ sơ. Không cần env/volume/key mới. Giữ CSP_MODE=enforce và CSP_PUBLIC_REPORT_ONLY=on: profile/admin/auth chặt, public/share/addon vẫn đo candidate trước khi enforce thêm. X-Requested-Page qua proxy cần giữ X-App-CSP-Scope để frontend tải document mới khi đổi nhóm CSP; không strip header này. Full CI bắt buộc trước merge R5; mỗi deploy kiểm health/readiness/SHA và provider smoke hiện có. Chi tiết phạm vi/test: [END_TO_END_QUALITY.md](docs/END_TO_END_QUALITY.md).
+Deploy đầy đủ source và assets mới `public/js/profile-*.js`; không chép riêng template Hồ sơ. Không cần env/volume/key mới. Giữ CSP_MODE=enforce và CSP_PUBLIC_REPORT_ONLY=on: profile/admin/auth chặt, public/share/addon vẫn đo candidate trước khi enforce thêm. X-Requested-Page qua proxy cần giữ X-App-CSP-Scope để frontend tải document mới khi đổi nhóm CSP; không strip header này. R5 đã chạy Full CI theo quy tắc cũ; từ 2026-10-09 Full CI chỉ chạy khi chủ repository yêu cầu rõ; mỗi deploy kiểm health/readiness/SHA và provider smoke hiện có. Chi tiết phạm vi/test: [END_TO_END_QUALITY.md](docs/END_TO_END_QUALITY.md).
 
 ## R4 observability — đối chiếu core 1.44.0, 2026-10-08
 
@@ -30,15 +34,15 @@ Hệ thống nâng cao → Quản lý cập nhật → Chạy Full CI kiểm SHA
 
 Thiếu token thì nút báo chưa cấu hình; link Mở GitHub Actions vẫn dùng được khi đăng nhập GitHub. Chỉ token Actions đọc không đủ để dispatch. Trạng thái Requested/Unknown/Skipped không phải PASS; chứng nhận release phải qua recorder xác minh đúng SHA. deploy.sh đồng bộ system-ci.php và verify-release-evidence.php vào host runtime; không mount Docker socket hoặc GitHub token vào app. Trạng thái tự đẩy qua Socket.IO khi CI đang chạy và trang đang mở; có nút cập nhật thủ công.
 
-## CI cadence — 2026-10-08
+## CI cadence — 2026-10-09
 
 - Mỗi thay đổi: test liên quan và Fast CI trên commit mới nhất trước merge.
 - Mỗi deploy: health/readiness, kiểm đúng runtime SHA và smoke provider hiện có.
-- Full CI: mỗi thứ Hai 04:15 Việt Nam (cron UTC Chủ nhật 21:15), khi yêu cầu “test toàn bộ”, hoặc trước merge thay đổi lớn về đăng nhập, phân quyền, migration, backup/restore.
-- PR thay đổi lớn phải gắn nhãn full-ci-required trước khi đủ điều kiện merge; chờ Full CI thực sự completed/success trên head mới nhất. Skipped không phải PASS.
+- Full CI chỉ chạy khi chủ repository yêu cầu rõ “chạy Full CI” hoặc “test toàn bộ”, hoặc chủ động bấm Chạy Full CI/Run workflow. Không tự chạy theo lịch, PR, nhãn, deploy hoặc độ lớn/rủi ro thay đổi. “Tiếp tục”, “triển khai”, “test liên quan” không phải yêu cầu Full CI.
+- Chỉ gắn nhãn full-ci-required khi chủ repository yêu cầu Full CI trước merge. Nhãn chỉ chặn merge chờ kết quả, không dispatch workflow. Dispatch trên main với sha=head đầy đủ và production=false; kiểm completed/success cho đúng SHA đã checkout. Nếu yêu cầu mới đến sau Fast CI, agent kiểm kết quả rồi merge bằng công cụ hiện có; callback manual không tự merge. Không coi skipped là PASS.
 - Full CI pre-merge kiểm source trên môi trường riêng, không ghi certification cho SHA chưa deploy.
 - Full CI thủ công trên main: SHA đầy đủ hoặc để trống lấy main hiện tại; production=true kiểm browser production và ghi evidence. SHA chưa deploy dùng production=false.
-- Deploy thường không gọi Full CI. Health/readiness có thể PASS khi certification awaiting_evidence; không mượn evidence SHA cũ. Lịch GitHub có thể chạy trễ.
+- Deploy thường không gọi Full CI. Health/readiness có thể PASS khi certification awaiting_evidence; không mượn evidence SHA cũ. Không có lịch Full CI tự động.
 
 
 Đây là hướng dẫn cài **hệ thống lõi QuangIT** từ repository [ismd5/myapp](https://github.com/ismd5/myapp). Addon được cài riêng sau khi hệ thống hoạt động.
@@ -319,7 +323,7 @@ Workflow [CI](.github/workflows/ci.yml) chạy kiểm tra nhanh: PR kiểm tra c
 
 Workflow [Deploy Production](.github/workflows/deploy.yml) đợi CI nhanh trên commit vừa push vào `main` thành công, triển khai đúng SHA và bỏ qua lượt chạy cũ nếu `main` đã tiến thêm. Trên VPS, script chạy `npm run check:deploy`, sau đó kiểm tra MongoDB, health và readiness; khi khởi động/health lỗi, script thử rollback code/app.
 
-Sau deploy giữ health/readiness và runtime/provider checks. Full CI chạy theo [CI_POLICY.md](docs/CI_POLICY.md): hàng tuần, khi yêu cầu test toàn bộ, hoặc trước merge thay đổi lớn về đăng nhập/phân quyền/migration/backup-restore. GitHub → Actions → Full CI → Run workflow nhận SHA cụ thể (để trống lấy main); production=true kiểm browser production và ghi certification, production=false dành cho SHA chưa deploy. Full CI lỗi không tự rollback VPS.
+Sau deploy giữ health/readiness và runtime/provider checks. Full CI chạy theo [CI_POLICY.md](docs/CI_POLICY.md): chỉ khi chủ repository yêu cầu rõ hoặc chủ động bấm nút chạy. GitHub → Actions → Full CI → Run workflow nhận SHA cụ thể (để trống lấy main); production=true kiểm browser production và ghi certification, production=false dành cho SHA chưa deploy. Full CI lỗi không tự rollback VPS.
 
 Trong GitHub → repository → **Settings → Secrets and variables → Actions**, cấu hình:
 
