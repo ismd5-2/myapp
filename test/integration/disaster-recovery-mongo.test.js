@@ -11,6 +11,7 @@ const AuditLog = require("../../models/AuditLog");
 const CoreEvent = require("../../models/CoreEvent");
 const realtimeCluster = require("../../services/realtimeCluster");
 const cache = require("../../services/cache");
+const { execFileSync } = require("node:child_process");
 
 const uri = process.env.MONGO_URI || "";
 const canRun = /^mongodb:\/\/(?:127\.0\.0\.1|localhost|mongodb):27017\/app_ci$/.test(uri);
@@ -22,12 +23,32 @@ test(
     await mongoose.connect(uri, { dbName: "app_ci_p3_disaster_recovery" });
     await mongoose.connection.dropDatabase();
     let backupId = "";
+    const localeDir = path.join(__dirname, "../../locales/runtime");
+    const localeFiles = ["managed.json", ".write-lock", ".managed-recovery-probe"];
+    const originals = new Map();
+    await fs.mkdir(localeDir, { recursive: true });
+    for (const name of localeFiles)
+      originals.set(
+        name,
+        await fs.readFile(path.join(localeDir, name)).catch(error => {
+          if (error.code === "ENOENT") return null;
+          throw error;
+        })
+      );
+    const localeData = {
+      version: 1,
+      languages: { vi: { code: "vi", name: "Tiếng Việt", messages: { login: "Bản dịch backup" } } },
+      keys: []
+    };
     try {
       await mongoose.connection.db.collection("dr_probe").insertMany([
         { key: "alpha", value: 1 },
         { key: "beta", value: 2 }
       ]);
 
+      await fs.writeFile(path.join(localeDir, "managed.json"), JSON.stringify(localeData));
+      await fs.writeFile(path.join(localeDir, ".write-lock"), "transient lock");
+      await fs.writeFile(path.join(localeDir, ".managed-recovery-probe"), "uncommitted draft");
       const created = await backup.create({ pruneAfter: false, reason: "p3-integration" });
       backupId = created.id;
 
@@ -36,9 +57,29 @@ test(
       assert.equal(inspected.recoveryReady, true);
       assert.equal(inspected.sourceRestorable, true);
       assert.equal(inspected.filesRestorable, true);
-      assert.deepEqual(inspected.recovery.runtimePaths, ["public/uploads", "public/custom", "addon-data"]);
+      assert.deepEqual(inspected.recovery.runtimePaths, [
+        "public/uploads",
+        "public/custom",
+        "addon-data",
+        "locales/runtime"
+      ]);
       assert.equal(inspected.recovery.targets.rpoHours, Number(process.env.DR_RPO_HOURS || 24));
       assert.equal(inspected.recovery.targets.rtoMinutes, Number(process.env.DR_RTO_MINUTES || 120));
+
+      const runtimeArchive = path.join(backup.BACKUP_ROOT, backupId, "files.tar.gz");
+      const entries = execFileSync("tar", ["-tzf", runtimeArchive], { encoding: "utf8" }).split("\n");
+      assert.ok(entries.includes("locales/runtime/managed.json"));
+      assert.equal(entries.includes("locales/runtime/.write-lock"), false);
+      assert.equal(
+        entries.some(entry => entry.includes(".managed-")),
+        false
+      );
+      assert.deepEqual(
+        JSON.parse(
+          execFileSync("tar", ["-xOzf", runtimeArchive, "locales/runtime/managed.json"], { encoding: "utf8" })
+        ),
+        localeData
+      );
 
       const recoveryFile = path.join(backup.BACKUP_ROOT, backupId, "recovery.json");
       const recoveryText = await fs.readFile(recoveryFile, "utf8");
@@ -80,6 +121,10 @@ test(
       assert.equal(tampered.reason, "recovery_artifact_size_mismatch");
       assert.equal(tampered.artifact, "source.tar.gz");
     } finally {
+      for (const [name, original] of originals) {
+        if (original === null) await fs.rm(path.join(localeDir, name), { force: true });
+        else await fs.writeFile(path.join(localeDir, name), original);
+      }
       if (backupId) await backup.remove(backupId).catch(() => {});
       await realtimeCluster.stop().catch(() => {});
       await cache.stop().catch(() => {});

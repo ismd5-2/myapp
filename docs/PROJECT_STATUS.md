@@ -4,7 +4,9 @@
 > Source baseline rà soát sau P0–P7: `158e1ae2f2fa0bddf53c84377a2037a66134ca71`
 > App version: `1.40.1` (R1 Distributed Migration & Compatibility Gate; rollout/evidence kiểm theo commit hiện tại)
 
-## Ngôn ngữ lưu file — core 1.40.2
+## Ngôn ngữ lưu file — core 1.40.3
+
+PR #209 deployed 1.40.2: runtime checksum matches legacy Config and no language_* Config records remain. Backup recovery follow-up excludes writer locks/drafts and verifies translation content in the runtime archive.
 
 Admin language data moved to locales/runtime/managed.json; legacy Config records import before deletion, persistent Compose bind mount and runtime backups. Shared filesystem prerequisite for load balancing. Release gates must be verified against the exact deployed SHA; no load balancer rollout in this change.
 

@@ -538,7 +538,15 @@ async function verifyRecoveryManifest(dir, expectedId = "") {
 
 async function tarRuntime(output) {
   for (const dir of RUNTIME_DIRS) await ensureDir(path.join(ROOT, dir));
-  await command("tar", ["-czf", output, "-C", ROOT, ...RUNTIME_DIRS]);
+  await command("tar", [
+    "-czf",
+    output,
+    "--exclude=locales/runtime/.write-lock",
+    "--exclude=locales/runtime/.managed-*",
+    "-C",
+    ROOT,
+    ...RUNTIME_DIRS
+  ]);
 }
 function command(program, args) {
   return new Promise((resolve, reject) => {
