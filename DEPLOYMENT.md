@@ -794,3 +794,12 @@ New recovery points include exact release identity and locales/runtime. Older re
 Existing administrator schedules are preserved. Newly seeded/enabled-by-env drill only starts eligible with a fresh valid point and resource preflight; scheduled runs recheck. Capacity reservation is an estimate (at least 512 MiB or ten times compressed size, 128 MiB free host memory), not a cgroup or expansion guarantee.
 
 Offsite/escrow setup, isolation evidence and clean-host exercise: [docs/VERIFIED_RECOVERY_OPERATIONS.md](docs/VERIFIED_RECOVERY_OPERATIONS.md). R3 full disaster-recovery readiness remains BLOCKED until those real operational checks complete.
+
+
+## R6 addon package/node readiness — core 1.46.0, 2026-10-08
+
+Immutable ZIP archives now persist in Mongo AddonPackage as well as local addon-data; include this collection in database backups. New nodes hydrate an exact registry digest and fail closed for missing/mismatched/untrusted packages. Do not purge archives referenced by current/history/backup revisions. The backend reports AddonNode state every 5 seconds; 20-second-old reports are stale. Admin Addons compatibility report exposes missing nodes and package state.
+
+Single-node addon-data volumes remain unchanged. For CLUSTER_EXPECTED_NODES > 1, existing trusted in-process native addons are blocked unless actual mutable storage is shared and ADDON_SHARED_STORAGE=true is explicitly supplied in the deployment environment. This flag asserts operator configuration; it does not provision or verify shared storage. A Compose named volume on one VPS is not shared with another VPS. Keep expected nodes at 1 until shared storage and R8 balancing are separately verified.
+
+Process JSON prototype is opt-in and never installed automatically; no blanket native containment guarantee. Recovery backup downloads remain node-local. See [ADDON_COMPATIBILITY_CONTAINMENT.md](docs/ADDON_COMPATIBILITY_CONTAINMENT.md) for limits, archive retention and targeted VPS evidence. Full CI remains manual only on owner request.

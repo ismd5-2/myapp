@@ -81,6 +81,7 @@ async function stage(parsed) {
   } finally {
     await storage(() => fs.rm(temp, { recursive: true, force: true }));
   }
+  await require("./replicas").retain(parsed);
   return target;
 }
 async function backup(doc) {
@@ -146,6 +147,7 @@ async function install(
 
       const compatibility = governance.migrationCompatibility(doc?.manifest || null, parsed.manifest);
       await native.available(parsed.manifest, replacing);
+      if (doc) await require("./replicas").ensure(doc);
       const lastBackup = doc ? await backup(doc) : "";
       const stagedDirectory = await stage(parsed);
       await native.unload(parsed.manifest.id);
@@ -154,6 +156,7 @@ async function install(
         _id: parsed.manifest.id,
         digest: parsed.digest,
         manifest: parsed.manifest,
+        trust: { source: trust.source, contentDigest: parsed.contentDigest, allowNative: trust.allowNative },
         enabled: false
       };
       try {
@@ -247,6 +250,7 @@ async function enabled(addonId, value) {
     if (value) {
       if (doc.health?.status === "quarantined") throw new AppError(409, "addons.quarantined");
       pkg.manifest(doc.manifest);
+      await require("./replicas").ensure(doc);
       await runtime.run(directory(doc._id, doc.digest), doc.manifest, {}, true);
     }
     doc.enabled = value;
@@ -285,12 +289,24 @@ async function rollback(addonId) {
       if (!previous) throw new AppError(409, "addons.no_previous");
       pkg.manifest(previous.manifest);
       await native.available(previous.manifest);
+      await require("./replicas").ensure({
+        _id: doc._id,
+        digest: previous.digest,
+        manifest: previous.manifest,
+        trust: previous.trust || doc.trust
+      });
       await runtime.run(directory(doc._id, previous.digest), previous.manifest, {}, true);
 
       const compatibility = governance.migrationCompatibility(doc.manifest, previous.manifest);
       const lastBackup = await backup(doc);
       await native.unload(addonId);
-      const candidate = { _id: addonId, digest: previous.digest, manifest: previous.manifest, enabled: false };
+      const candidate = {
+        _id: addonId,
+        digest: previous.digest,
+        manifest: previous.manifest,
+        trust: previous.trust || doc.trust,
+        enabled: false
+      };
       try {
         await native.validate(candidate);
         if (compatibility.migrationRequired) await native.migrate(candidate, compatibility.from, compatibility.to);
@@ -356,9 +372,11 @@ async function execute(addonId, request, existingDoc = null) {
   return withLock(addonId, async () => {
     const doc = await get(addonId); // Recheck access after acquiring the lifecycle lock.
     if (!allowed(doc, request.user)) throw new AppError(404, "addons.not_found");
+    pkg.manifest(doc.manifest);
+    const location = await require("./replicas").ensure(doc); // A local replica outage is not a global addon failure.
     try {
-      pkg.manifest(doc.manifest);
-      const result = await runtime.run(directory(doc._id, doc.digest), doc.manifest, {
+      const executor = doc.manifest.native?.execution === "process" ? require("./processRunner") : runtime;
+      const result = await executor.run(location, doc.manifest, {
         ...request,
         settings: doc.settings,
         i18n: await addonI18n.bundle(doc, request.lang)
@@ -377,6 +395,7 @@ async function execute(addonId, request, existingDoc = null) {
 async function asset(addonId, user) {
   const doc = await get(addonId);
   if (!allowed(doc, user)) throw new AppError(404, "addons.not_found");
+  await require("./replicas").ensure(doc);
   return fs.readFile(path.join(directory(doc._id, doc.digest), doc.manifest.ui), "utf8");
 }
 async function downloadBackup(name) {
@@ -430,7 +449,13 @@ async function recover(addonId) {
       throw new AppError(409, "addons.trust_required");
     const trust = await governance.requireTrusted(parsed);
     await runtime.run(directory(doc._id, doc.digest), doc.manifest, {}, true);
-    await native.validate({ _id: doc._id, digest: doc.digest, manifest: doc.manifest, enabled: false });
+    await native.validate({
+      _id: doc._id,
+      digest: doc.digest,
+      manifest: doc.manifest,
+      trust: { source: trust.source, contentDigest: parsed.contentDigest, allowNative: trust.allowNative },
+      enabled: false
+    });
     doc.trust = {
       source: trust.source,
       contentDigest: parsed.contentDigest,
@@ -454,7 +479,11 @@ function policy(manifest, currentManifest = null) {
 }
 function adminView(doc) {
   const value = doc?.toObject ? doc.toObject() : { ...doc };
-  return { ...value, budget: governance.budget(value.manifest || {}) };
+  return {
+    ...value,
+    budget: governance.budget(value.manifest || {}),
+    containment: require("./replicas").mode(value.manifest || {})
+  };
 }
 async function presentation(addonId, input) {
   if (
@@ -504,6 +533,7 @@ function display(doc) {
   };
 }
 async function pageData(doc, req) {
+  await require("./replicas").ensure(doc);
   const addon = display(doc);
   addon.revision = doc.digest;
   addon.styles = (doc.manifest.display?.styles || []).map(name => `/api/addons/${doc._id}/assets/${name}`);

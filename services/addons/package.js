@@ -40,6 +40,8 @@ function nativeDefinition(input, id) {
   if (input === undefined) return undefined;
   if (!input || !filePath(input.entry) || !input.entry.endsWith(".js") || !Array.isArray(input.routes)) throw fail();
   if (input.routes.length > 8) throw fail();
+  if (input.execution !== undefined && !["in_process", "process"].includes(input.execution)) throw fail();
+  if (input.execution === "process" && input.homepage) throw fail();
   const prefixes = new Set();
   const routes = input.routes.map(route => {
     const prefix = route?.prefix;
@@ -68,7 +70,12 @@ function nativeDefinition(input, id) {
     (!key(input.homepage) || !routes.some(route => route.public && route.export === input.homepage))
   )
     throw fail();
-  return { entry: input.entry, routes, ...(input.homepage ? { homepage: input.homepage } : {}) };
+  return {
+    entry: input.entry,
+    routes,
+    ...(input.execution ? { execution: input.execution } : {}),
+    ...(input.homepage ? { homepage: input.homepage } : {})
+  };
 }
 function i18nDefinition(input) {
   if (input === undefined) return undefined;

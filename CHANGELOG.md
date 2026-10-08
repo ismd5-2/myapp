@@ -1,3 +1,11 @@
+## 1.46.0 — 2026-10-08
+
+- R6: báo cáo tương thích addon/core/dataVersion/capabilities/hash/history và trạng thái từng node trong Admin, i18n vi/en.
+- Gói ZIP immutable theo digest trong Mongo; node tự hydrate/verify/reconcile revision, disable và quarantine. Thiếu/sai gói chặn cục bộ; native mutable files multi-node cần shared storage operator assertion.
+- Process JSON prototype opt-in và host API nhỏ; timeout/heap/output/concurrency budgets, kill/reap và hủy lifecycle. Giữ native hiện tại là trusted in-process; không hứa OS sandbox.
+- Kiểm lỗi CPU/heap/socket/timer thực, hai Node roots/Mongo riêng, migration fail/rollback, priority lifecycle và browser Admin mobile vi/en trên VPS. Không bulk-update addon production; không chạy Full CI khi chưa có yêu cầu.
+- Hướng dẫn triển khai/retention và giới hạn: docs/ADDON_COMPATIBILITY_CONTAINMENT.md. R7/R8 chưa bắt đầu.
+
 ## 1.45.0 — 2026-10-08
 
 ## Full CI on explicit owner request — 2026-10-09

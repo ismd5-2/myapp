@@ -202,6 +202,52 @@ function context(doc, directory) {
 
 async function create(doc, directory) {
   const definition = pkg.manifest(doc.manifest);
+  if (definition.native.execution === "process") {
+    const runner = require("./processRunner");
+    await runner.run(directory, definition, {}, { phase: "validate" });
+    const instance = {};
+    for (const route of definition.native.routes)
+      instance[route.export] = (req, res, next) => {
+        runner
+          .run(
+            directory,
+            definition,
+            {
+              method: req.method,
+              path: req.url,
+              query: req.query,
+              body: req.body || {},
+              lang: req.lang,
+              settings: doc.settings || {},
+              user: req.user ? { id: String(req.user._id || req.user.id), role: req.user.role } : null
+            },
+            { route: route.export }
+          )
+          .then(value => {
+            if (res.writableEnded || res.destroyed) return;
+            if (res.apiSuccess) res.apiSuccess(value);
+            else res.json(value);
+          })
+          .catch(next);
+      };
+    instance.init = () => runner.run(directory, definition, {}, { phase: "init" });
+    instance.removeData = () => runner.run(directory, definition, {}, { phase: "removeData" });
+    instance.migrate = input => runner.run(directory, definition, input, { phase: "migrate" });
+    return {
+      digest: doc.digest,
+      revision: governance.fingerprint({ digest: doc.digest, settings: doc.settings, trust: doc.trust }),
+      host: {
+        release() {
+          runner.cancel(doc._id);
+          addonI18n.clear(doc._id);
+        }
+      },
+      instance,
+      active: false,
+      closing: false,
+      requests: new Set()
+    };
+  }
   const host = context(doc, directory);
   try {
     const factory = require(path.join(directory, definition.native.entry));
@@ -213,7 +259,15 @@ async function create(doc, directory) {
     for (const hook of ["init", "stop", "removeData", "migrate"])
       if (instance[hook] !== undefined && typeof instance[hook] !== "function")
         throw new Error("Invalid addon lifecycle hook");
-    return { digest: doc.digest, host, instance, active: false, closing: false, requests: new Set() };
+    return {
+      digest: doc.digest,
+      revision: governance.fingerprint({ digest: doc.digest, settings: doc.settings, trust: doc.trust }),
+      host,
+      instance,
+      active: false,
+      closing: false,
+      requests: new Set()
+    };
   } catch (error) {
     host.release();
     throw error;
@@ -222,10 +276,14 @@ async function create(doc, directory) {
 
 async function load(doc, { activate = true } = {}) {
   if (!doc.manifest.native) return null;
+  await require("./replicas").ensure(doc);
   if (activate && !doc.enabled) throw new AppError(404, "addons.not_found");
   let session = sessions.get(doc._id) && (await sessions.get(doc._id));
   if (session?.closing) throw new AppError(409, "addons.busy");
-  if (session && session.digest !== doc.digest) {
+  if (
+    session &&
+    session.revision !== governance.fingerprint({ digest: doc.digest, settings: doc.settings, trust: doc.trust })
+  ) {
     await unload(doc._id);
     session = null;
   }
@@ -264,6 +322,7 @@ async function unload(id) {
   const session = await pending;
   if (session.closing) return session.closing;
   session.closing = (async () => {
+    require("./processRunner").cancel(id);
     try {
       await bounded(() => session.instance.stop?.(), 5000, "addons.lifecycle_timeout");
     } catch (error) {
@@ -358,7 +417,11 @@ async function middleware(req, res, next) {
     const manager = require("./manager");
     const dispatch = async () => {
       const current = await manager.get(doc._id);
-      if (!current.enabled || (!route.public && !manager.allowed(current, req.user)))
+      if (
+        !current.enabled ||
+        current.health?.status === "quarantined" ||
+        (!route.public && !manager.allowed(current, req.user))
+      )
         throw new AppError(404, "addons.not_found");
       if (home && !current.homepage) return next();
       // A replacement must be selected by a fresh request, never by a stale route descriptor.
@@ -445,32 +508,36 @@ async function asset(doc, name, user) {
     (!doc.manifest.display.publicAssets.includes(name) && !require("./manager").allowed(doc, user))
   )
     throw new AppError(404, "addons.not_found");
+  await require("./replicas").ensure(doc);
   return fs.readFile(path.join(require("./manager").directory(doc._id, doc.digest), name));
 }
 
 async function init() {
   const manager = require("./manager");
-  await manager.migrateLegacy();
-  await manager.migrateComposites();
-  await manager.reconcileGovernance();
-  for (const doc of await Addon.find({
-    enabled: true,
-    "health.status": { $ne: "quarantined" },
-    "manifest.native": { $exists: true }
-  }).lean()) {
-    try {
-      await load(doc);
-    } catch (error) {
-      require("../logger").error("addon.startup_failed", { addon: doc._id, error });
-      await governance.markFailure(doc._id, error, "startup").catch(() => {});
-      await Addon.updateOne(
-        { _id: doc._id, digest: doc.digest },
-        { $set: { enabled: false, lastError: "addons.execution_failed" } }
-      );
-    }
+  // Legacy file migrations are a single-node preparation step before any R8 rollout.
+  if ((Number(process.env.CLUSTER_EXPECTED_NODES) || 1) === 1) {
+    await manager.migrateLegacy();
+    await manager.migrateComposites();
+    await manager.reconcileGovernance();
   }
+  await require("./reconcile").start();
 }
 async function stop() {
+  await require("./reconcile").stop();
+  require("./processRunner").stop();
   await Promise.all([...sessions.keys()].map(unload));
 }
-module.exports = { context, load, unload, validate, migrate, removeData, available, middleware, asset, init, stop };
+module.exports = {
+  context,
+  load,
+  unload,
+  sessionIds: () => [...sessions.keys()],
+  validate,
+  migrate,
+  removeData,
+  available,
+  middleware,
+  asset,
+  init,
+  stop
+};

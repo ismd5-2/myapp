@@ -63,7 +63,7 @@ const LEGACY_COMPONENTS = new Set([
   "pastebin"
 ]);
 
-const BUILDABLE = new Set([...PUBLIC_EXAMPLES, ...LEGACY_COMPONENTS]);
+const BUILDABLE = new Set([...PUBLIC_EXAMPLES, ...LEGACY_COMPONENTS, "process-probe"]);
 const directory = id => path.join(__dirname, "../../examples/addons", id);
 
 async function contents(base, prefix = "") {

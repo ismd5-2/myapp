@@ -582,7 +582,17 @@
     "examples": "Thư viện Tiện ích",
     "examples_description": "Cài đặt, cập nhật, tìm kiếm và bật/tắt các tiện ích có sẵn. Các chức năng tương tự được gom thành một bộ để dễ sử dụng.",
     "back_to_manager": "Quay lại Quản lý tiện ích",
-    "group_install_required": "Hãy cài đầy đủ các chức năng của bộ tiện ích trước khi bật."
+    "group_install_required": "Hãy cài đầy đủ các chức năng của bộ tiện ích trước khi bật.",
+    "package_mismatch": "Package hoặc nội dung không khớp checksum.",
+    "package_missing": "Node chưa có package đúng revision.",
+    "shared_storage_required": "Native nhiều node cần shared storage đã cấu hình.",
+    "replica_ready": "Sẵn sàng",
+    "replica_blocked": "Bị chặn",
+    "replica_disabled": "Đã tắt",
+    "replica_quarantined": "Cách ly",
+    "replica_busy": "Đang thay đổi",
+    "replica_stale": "Báo cáo cũ",
+    "replica_unknown": "Chưa xác nhận"
   },
   "files": {
     "invalid_name": "Tên không hợp lệ (tối đa 180 ký tự, không chứa dấu / hoặc ký tự điều khiển).",
@@ -2347,6 +2357,27 @@
       "no_results": "No results",
       "search_failed": "Search failed",
       "search": "Tìm kiếm"
+    },
+    "r6": {
+      "report": "Tương thích & trạng thái node",
+      "nodes": "Node đang báo cáo: {{active}}/{{expected}}; thiếu: {{missing}}",
+      "package": "Package / SHA-256",
+      "compatibility": "Tương thích core / dữ liệu",
+      "containment": "Cách chạy / lưu trữ",
+      "node_state": "Trạng thái node",
+      "compatible": "Tương thích",
+      "incompatible": "Không tương thích",
+      "data_version": "Data version: {{value}}",
+      "mode_worker": "Worker: có giới hạn tài nguyên",
+      "mode_in_process": "Native trusted: chạy cùng core",
+      "mode_process": "Process riêng: thử nghiệm JSON API",
+      "storage_mongo": "Dữ liệu qua MongoDB",
+      "storage_local": "File cục bộ: một node",
+      "storage_shared_asserted": "Shared storage: quản trị xác nhận cấu hình",
+      "storage_blocked": "Bị chặn: cần shared storage",
+      "sample_count": "Đã đối chiếu {{value}} gói mẫu. Không tự cập nhật tiện ích đang cài.",
+      "limits": "Native cùng core không phải sandbox. Process riêng giới hạn lỗi thực thi; heap limit không phải giới hạn tổng RAM/CPU của hệ điều hành. Node stale/unknown không chứng minh traffic đã sẵn sàng.",
+      "no_permissions": "Không khai báo quyền"
     }
   }
 }

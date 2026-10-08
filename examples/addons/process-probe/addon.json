@@ -1,0 +1,27 @@
+{
+  "apiVersion": 1,
+  "id": "process-probe",
+  "name": "Process Runner Probe",
+  "version": "1.0.0",
+  "core": ">=1.46.0 <2.0.0",
+  "description": "Experimental native JSON process prototype; install explicitly, never auto-enabled.",
+  "entry": "server.js",
+  "ui": "ui.js",
+  "access": "admin",
+  "permissions": [
+    "storage:own"
+  ],
+  "settings": [],
+  "dataVersion": 1,
+  "native": {
+    "entry": "native.js",
+    "execution": "process",
+    "routes": [
+      {
+        "prefix": "/api/addons/process-probe",
+        "export": "api",
+        "public": false
+      }
+    ]
+  }
+}
