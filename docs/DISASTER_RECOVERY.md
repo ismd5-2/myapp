@@ -1,6 +1,8 @@
 # Disaster Recovery & Restore Drill
 
-Core release: **1.36.0**
+Core foundation: **1.36.0**; R3 follow-up **1.42.0**.
+
+Current operational verification/status and explicit offsite/escrow/RTO limits: [VERIFIED_RECOVERY_OPERATIONS.md](VERIFIED_RECOVERY_OPERATIONS.md).
 
 P3 biến hệ thống Backup hiện có thành một quy trình Disaster Recovery có thể kiểm chứng lặp lại, thay vì chỉ lưu file sao lưu.
 
@@ -18,7 +20,7 @@ Mỗi backup mới có:
 
 1. mongodb/: MongoDB Typed EJSON NDJSON; số document, số byte và SHA-256 cho từng collection.
 2. source.tar.gz: source ứng dụng; loại trừ .env, .git, node_modules, backups và runtime volume.
-3. files.tar.gz: public/uploads, public/custom và addon-data.
+3. files.tar.gz: public/uploads, public/custom, addon-data và locales/runtime cho backup mới.
 4. backup.json: metadata backup.
 5. recovery.json: manifest Disaster Recovery cấp cao.
 
@@ -77,7 +79,8 @@ DR drill kiểm tra toàn bộ chuỗi:
 8. restore Mongo vào database tạm có tên ngẫu nhiên;
 9. đếm lại document;
 10. xóa database/staging tạm;
-11. đo thời gian và đối chiếu RTO.
+11. đối chiếu BSON sau restore, inventory file và giải mã giá trị mã hóa;
+12. đo thời gian verification và đối chiếu target drill. Full-service RTO cần clean-host exercise riêng, không suy ra từ verification.
 
 Kết quả đi qua SystemTask, Audit Log, Event Timeline và Incident Center khi drill fail (alert=true).
 
@@ -87,7 +90,7 @@ Không có dữ liệu production nào bị thay đổi trong restore drill.
 
 Cron task mới: disaster_recovery_drill.
 
-Seed mặc định mỗi Chủ nhật lúc 04:30, timezone Asia/Ho_Chi_Minh. Task chỉ tự bật khi DR_DRILL_ENABLED=true.
+Seed mặc định mỗi Chủ nhật lúc 04:30, timezone Asia/Ho_Chi_Minh. Task mới chỉ tự bật khi DR_DRILL_ENABLED=true, recovery point trong RPO hợp lệ và resource preflight đạt; không thay lựa chọn job đã tồn tại.
 
 Nếu offsite đang bật, scheduled drill ưu tiên bản offsite mới nhất. Nếu không, dùng local backup mới nhất.
 

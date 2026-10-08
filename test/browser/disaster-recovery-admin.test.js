@@ -71,6 +71,10 @@ test("Disaster Recovery Center deep-links, lazy-loads and stays usable on mobile
     const metrics = await page.$$eval(".card .fs-4.fw-bold", nodes => nodes.map(node => node.textContent.trim()));
     assert.ok(metrics.some(value => /24h/i.test(value)));
     assert.ok(metrics.some(value => /120m/i.test(value)));
+    const recoveryText = await page.$eval("body", element => element.textContent);
+    assert.match(recoveryText, /RTO toàn dịch vụ: chưa đo/);
+    assert.match(recoveryText, /Chưa xác nhận lưu khóa ngoài VPS/);
+    assert.match(recoveryText, /Chưa cấu hình backup ngoài VPS/);
 
     await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 1 });
     const layout = await page.evaluate(() => ({

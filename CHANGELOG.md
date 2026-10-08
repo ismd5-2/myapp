@@ -1,3 +1,10 @@
+## 1.42.0 — 2026-10-08
+
+- R3: verify restored BSON content, source version, extracted runtime paths/content and credential decryptability; reject incomplete/duplicate recovery manifests.
+- Recovery reports distinguish checksum-ready, latest-point drilled, local/offsite RPO and unmeasured full-service RTO. Offsite disabled and external escrow unverified remain explicit blockers.
+- New backup manifests include release identity; independent local/offsite drill records carry point/digest/date/scope. Admin displays drill duration and aggregate evidence; CLI dr-operations.js reports/runs isolated drills.
+- New scheduled jobs/runs require a valid fresh point and conservative resource preflight; preserve administrator schedules. Real copied local backup restored in an isolated Mongo container; operational full DR remains blocked on offsite/escrow/clean-host exercise.
+
 ## 1.41.1 — 2026-10-08
 
 - Full CI explicitly dispatches Release Evidence instead of relying on a fourth/deeper workflow_run callback in the auto-merge pipeline. The host recorder waits for actual run completion before verifying outcomes; failed/cancelled runs still cannot supply PASS.

@@ -844,29 +844,74 @@
           metric(
             "RPO",
             String(dr.targets?.rpoHours || 24) + "h",
-            dr.local?.rpoMet === true,
+            dr.local?.verifiedRpoMet === true,
             latest?.createdAt ? formatted(latest.createdAt) : vi ? "Chưa có backup DR-ready" : "No DR-ready backup"
           ),
           metric(
-            "RTO",
+            vi ? "Thời gian drill" : "Drill duration",
             String(dr.targets?.rtoMinutes || 120) + "m",
-            lastDrill?.status === "success" && lastDrill?.rtoMet !== false,
+            lastDrill?.evidenceVersion === 2 && lastDrill?.status === "success" && lastDrill?.rtoMet === true,
             lastDrill?.checkedAt ? formatted(lastDrill.checkedAt) : vi ? "Chưa chạy drill" : "No drill yet"
           ),
           metric(
             vi ? "Backup gần nhất" : "Latest backup",
-            latest?.recoveryReady ? "DR-ready" : vi ? "Chưa sẵn sàng" : "Not ready",
-            latest?.recoveryReady === true,
+            dr.local?.verified ? (vi ? "Đã drill" : "Drilled") : vi ? "Chưa drill" : "Not drilled",
+            dr.local?.verified === true,
             latest?.application?.version ? "Core " + latest.application.version : latest?.id || "—"
           ),
           metric(
             "Offsite",
-            dr.offsite?.enabled ? (dr.offsite?.configured ? "Ready" : "Config") : vi ? "Tắt" : "Off",
-            dr.offsite?.rpoMet === true && (!dr.offsite?.enabled || dr.offsite?.configured),
+            dr.offsite?.state === "verified" ? (vi ? "Đã xác minh" : "Verified") : vi ? "Chưa xác minh" : "Unverified",
+            dr.offsite?.rpoMet === true,
             dr.offsite?.lastSuccess ? formatted(dr.offsite.lastSuccess) : "—"
           )
         );
         cardBody.append(grid);
+        cardBody.append(
+          node(
+            "p",
+            vi
+              ? "RTO toàn dịch vụ: chưa đo. Khóa giải mã tại VPS không chứng minh khóa đã được lưu độc lập ngoài VPS."
+              : "Full service RTO: not measured. Decryptability on this VPS does not prove external key escrow.",
+            "text-muted mt-4 mb-2"
+          )
+        );
+        const blockerLabels = {
+          local_recovery_point_missing_or_stale: vi ? "Backup local thiếu hoặc quá cũ" : "Local point missing or stale",
+          latest_local_point_not_drilled: vi ? "Backup mới nhất chưa được drill" : "Latest local point not drilled",
+          offsite_not_configured: vi ? "Chưa cấu hình backup ngoài VPS" : "Offsite not configured",
+          offsite_recovery_point_not_verified_or_stale: vi
+            ? "Backup ngoài VPS chưa xác minh hoặc quá cũ"
+            : "Offsite point unverified or stale",
+          external_key_escrow_unverified: vi ? "Chưa xác nhận lưu khóa ngoài VPS" : "External key escrow unverified",
+          full_service_rto_not_measured: vi
+            ? "Chưa đo thời gian phục hồi toàn dịch vụ"
+            : "Full service RTO not measured"
+        };
+        cardBody.append(
+          node(
+            "div",
+            (dr.operations?.blockers || []).map(code => blockerLabels[code] || code).join(" · "),
+            "text-warning fw-semibold"
+          )
+        );
+        const evidence = dr.local?.evidence;
+        if (evidence?.evidenceVersion === 2 && evidence.status === "success")
+          cardBody.append(
+            node(
+              "p",
+              (vi ? "Bằng chứng: " : "Evidence: ") +
+                evidence.backupId +
+                " · " +
+                evidence.collections +
+                " collections · " +
+                evidence.documents +
+                " documents · " +
+                evidence.credentials?.encrypted +
+                (vi ? " giá trị mã hóa giải mã được" : " decrypted encrypted values"),
+              "text-muted mt-3 mb-0"
+            )
+          );
         card.append(cardBody);
         panel.append(card);
       } catch (error) {

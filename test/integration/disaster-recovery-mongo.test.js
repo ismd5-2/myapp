@@ -46,6 +46,11 @@ test(
         { key: "beta", value: 2 }
       ]);
 
+      await mongoose.connection.db.collection("configs").insertOne({
+        key: "smtp_password",
+        value: require("../../services/secretCrypto").encrypt("isolated-dr-probe"),
+        type: "string"
+      });
       await fs.writeFile(path.join(localeDir, "managed.json"), JSON.stringify(localeData));
       await fs.writeFile(path.join(localeDir, ".write-lock"), "transient lock");
       await fs.writeFile(path.join(localeDir, ".managed-recovery-probe"), "uncommitted draft");
@@ -104,11 +109,43 @@ test(
       assert.ok(restored.documents >= 2);
       assert.ok(restored.sourceArchive.entries > 0);
       assert.ok(restored.runtimeArchive.entries >= 3);
+      assert.equal(restored.evidenceVersion, 2);
+      assert.equal(restored.scope, "isolated-data-files-credentials");
+      assert.equal(restored.serviceRecovery, "not_tested");
+      assert.equal(restored.credentials.status, "verified");
+      assert.ok(restored.credentials.encrypted >= 1);
+      assert.equal(JSON.stringify(restored).includes("isolated-dr-probe"), false);
+      assert.ok(restored.runtimeArchive.paths.every(item => /^[a-f0-9]{64}$/.test(item.sha256)));
+      assert.ok(restored.runtimeArchive.paths.find(item => item.path === "locales/runtime").files >= 1);
+      const previousKey = process.env.TOTP_ENCRYPTION_KEY;
+      try {
+        process.env.TOTP_ENCRYPTION_KEY = "d".repeat(64);
+        await assert.rejects(verification.verify(backupId), /decryptability failed/);
+      } finally {
+        process.env.TOTP_ENCRYPTION_KEY = previousKey;
+      }
+      assert.equal(
+        (await mongoose.connection.db.admin().listDatabases()).databases.some(item =>
+          item.name.startsWith("app_verify_")
+        ),
+        false
+      );
+      const incomplete = { ...recovery, artifacts: recovery.artifacts.slice(1) };
+      await fs.writeFile(recoveryFile, JSON.stringify(incomplete));
+      assert.equal((await backup.inspect(backupId)).recoveryReady, false);
+      await fs.writeFile(recoveryFile, recoveryText);
 
       const drill = await disasterRecovery.drill({ source: "local", backupId, scheduled: false });
       assert.equal(drill.status, "success");
       assert.equal(drill.recoveryReady, true);
       assert.equal(drill.rtoMet, true);
+      const report = await disasterRecovery.status();
+      assert.equal(report.local.verified, true);
+      assert.equal(report.local.verifiedRpoMet, true);
+      assert.equal(report.offsite.rpoMet, false);
+      assert.equal(report.escrow.state, "unknown");
+      assert.equal(report.operations.state, "blocked");
+      assert.equal(report.operations.serviceRto.state, "unknown");
       assert.equal(await SystemTask.countDocuments({ kind: "disaster_recovery_drill", status: "success" }), 1);
       assert.equal(await AuditLog.countDocuments({ action: "disaster_recovery.drill", target: backupId }), 1);
       assert.equal(await CoreEvent.countDocuments({ name: "disaster_recovery.drill.completed" }), 1);

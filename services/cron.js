@@ -282,13 +282,20 @@ async function init() {
     },
     { upsert: true, new: true }
   );
+  const requestedDrill = ["1", "true", "yes", "on"].includes(String(process.env.DR_DRILL_ENABLED || "").toLowerCase());
+  const drillEligible = requestedDrill
+    ? await require("./disasterRecovery")
+        .status()
+        .then(report => report.operations.scheduledDrillEligible)
+        .catch(() => false)
+    : false;
   await CronJob.findOneAndUpdate(
     { task: "disaster_recovery_drill" },
     {
       $setOnInsert: {
         name: "Weekly disaster recovery drill",
         task: "disaster_recovery_drill",
-        enabled: ["1", "true", "yes", "on"].includes(String(process.env.DR_DRILL_ENABLED || "").toLowerCase()),
+        enabled: drillEligible,
         schedule: {
           type: "weekly",
           time: "04:30",

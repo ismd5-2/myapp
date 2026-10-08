@@ -290,7 +290,7 @@ async function inspectDirectory(dir, expectedId = "") {
     return {
       filesRestorable,
       sourceRestorable,
-      recoveryReady: recovery.valid && filesRestorable && sourceRestorable,
+      recoveryReady: validation.restorable && recovery.valid && filesRestorable && sourceRestorable,
       recovery: recovery.valid ? recovery.manifest : null,
       recoveryReason: recovery.valid ? null : recovery.reason,
       source: info.source || null,
@@ -480,6 +480,7 @@ async function writeRecoveryManifest(dir, info) {
     application: {
       name: String(process.env.APP_NAME || "Application"),
       version: require("../package.json").version,
+      release: require("./releaseIdentity").current(),
       node: process.version
     },
     targets: {
@@ -508,7 +509,8 @@ async function verifyRecoveryManifest(dir, expectedId = "") {
       !safeBackupId(manifest.backupId) ||
       (expectedId && manifest.backupId !== expectedId) ||
       !Array.isArray(manifest.artifacts) ||
-      !manifest.artifacts.length
+      manifest.artifacts.length !== 4 ||
+      new Set(manifest.artifacts.map(item => item.path)).size !== 4
     )
       return { present: true, valid: false, reason: "invalid_recovery_manifest" };
 
@@ -575,6 +577,12 @@ function safeArchivePath(value) {
 async function verifyArchive(file, { kind = "runtime", runtimePaths = RUNTIME_DIRS, extract = false } = {}) {
   const entries = (await command("tar", ["-tzf", file])).split("\n").filter(Boolean);
   const normalizedRuntime = runtimePaths.map(normalizedArchivePath);
+  if (
+    kind === "runtime" &&
+    (new Set(normalizedRuntime).size !== normalizedRuntime.length ||
+      normalizedRuntime.some(root => !RUNTIME_DIRS.includes(root)))
+  )
+    throw new Error("Unsupported runtime backup directory");
   for (const raw of entries) {
     if (!safeArchivePath(raw)) throw new Error("Unsafe backup archive path");
     const name = normalizedArchivePath(raw);
@@ -607,7 +615,39 @@ async function verifyArchive(file, { kind = "runtime", runtimePaths = RUNTIME_DI
       }
     }
     await assertTree(stage);
-    return { entries: entries.length };
+    // Hash extracted content, not only the compressed tar. Never retain paths/contents in reports.
+    const inventory = async dir => {
+      let files = 0,
+        bytes = 0;
+      const digest = crypto.createHash("sha256");
+      async function walk(current) {
+        for (const name of (await fs.readdir(current)).sort()) {
+          const target = path.join(current, name);
+          const stat = await fs.lstat(target);
+          if (stat.isDirectory()) await walk(target);
+          else {
+            files++;
+            bytes += stat.size;
+            digest.update(JSON.stringify([path.relative(dir, target), stat.size, await checksumFile(target)]));
+          }
+        }
+      }
+      await walk(dir);
+      return { files, bytes, sha256: digest.digest("hex") };
+    };
+    const result = { entries: entries.length, ...(await inventory(stage)) };
+    if (kind === "runtime") {
+      result.paths = [];
+      for (const root of normalizedRuntime) {
+        const target = path.join(stage, root);
+        if (!(await fs.stat(target)).isDirectory()) throw new Error("Missing runtime backup directory");
+        result.paths.push({ path: root, ...(await inventory(target)) });
+      }
+    } else {
+      const pkg = JSON.parse(await fs.readFile(path.join(stage, "package.json"), "utf8"));
+      result.applicationVersion = pkg.version;
+    }
+    return result;
   } finally {
     await fs.rm(stage, { recursive: true, force: true });
   }

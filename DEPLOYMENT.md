@@ -2,7 +2,7 @@
 
 Đây là hướng dẫn cài **hệ thống lõi QuangIT** từ repository [ismd5/myapp](https://github.com/ismd5/myapp). Addon được cài riêng sau khi hệ thống hoạt động.
 
-**Đối chiếu R2 release evidence:** 2026-10-08, core **1.41.1** (các bước nền giữ cấu hình Node/Mongo/Redis hiện có). Cấu hình chuẩn: Node.js 22 trong Docker, MongoDB 8, Redis 8, Docker Compose v2 và Nginx/aaPanel phía trước ứng dụng.
+**Đối chiếu R3 recovery operations:** 2026-10-08, core **1.42.0** (các bước nền giữ cấu hình Node/Mongo/Redis hiện có). Cấu hình chuẩn: Node.js 22 trong Docker, MongoDB 8, Redis 8, Docker Compose v2 và Nginx/aaPanel phía trước ứng dụng.
 
 > Nếu chuyển hệ thống đang chạy, đọc [phần chuyển VPS](#8-chuyển-hệ-thống-đang-chạy-sang-vps-mới) trước. Giữ dữ liệu và khóa cũ; không tạo tài khoản admin hoặc khóa mã hóa mới trên VPS đích.
 
@@ -732,3 +732,20 @@ Cập nhật thủ công/updater cần host GitHub Actions token có read/write 
 Lỗi provider sau startup giữ app healthy đang chạy, không tự rollback schema/data. Sửa provider hoặc dùng fallback đã cấu hình rồi chạy lại gate; rollback source vẫn phải qua compatibility gate R1. Hướng dẫn chi tiết và giới hạn: [AUTOMATED_RELEASE_EVIDENCE.md](docs/AUTOMATED_RELEASE_EVIDENCE.md), [PROVIDER_RELEASE_SMOKE.md](docs/PROVIDER_RELEASE_SMOKE.md).
 
 **Follow-up 1.41.1:** Full CI dùng Actions write để dispatch Release Evidence ở bước cuối `always()`. Bộ ghi ở VPS chờ run completed (tối đa 60 giây) rồi xác minh GitHub API bằng token Actions read. Cách này chạy được trong chuỗi auto-merge/CI/deploy sử dụng workflow_dispatch, tránh giới hạn workflow_run quá sâu. Không dùng outcome đang in-progress làm PASS.
+
+
+## R3 recovery operations — checked 2026-10-08, core 1.42.0
+
+Before changing backup/drill schedules, run:
+```sh
+docker compose exec -T app node scripts/dr-operations.js report
+docker compose exec -T app node scripts/dr-operations.js drill --source local
+```
+
+A successful isolated drill measures data/file/credential verification, not full-service RTO. Offsite disabled is BLOCKED; local key availability does not prove external escrow. Keep JWT_SECRET, TOTP_ENCRYPTION_KEY and a separate BACKUP_ENCRYPTION_KEY outside this VPS, then test independent retrieval on a clean host. No secret is included in evidence.
+
+New recovery points include exact release identity and locales/runtime. Older recovery points remain inspectable but do not contain changes made after their creation. Daily backup and retention are independent policies; age cleanup can remove a point before the next weekly drill. Do not call the newest backup verified until its exact ID/manifest digest has a fresh version-2 drill.
+
+Existing administrator schedules are preserved. Newly seeded/enabled-by-env drill only starts eligible with a fresh valid point and resource preflight; scheduled runs recheck. Capacity reservation is an estimate (at least 512 MiB or ten times compressed size, 128 MiB free host memory), not a cgroup or expansion guarantee.
+
+Offsite/escrow setup, isolation evidence and clean-host exercise: [docs/VERIFIED_RECOVERY_OPERATIONS.md](docs/VERIFIED_RECOVERY_OPERATIONS.md). R3 full disaster-recovery readiness remains BLOCKED until those real operational checks complete.
