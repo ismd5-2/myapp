@@ -10,7 +10,7 @@ window.renderReleaseSmoke = async (panel, vi, options = {}) => {
   };
   const request = async (path, options) => (await App.request(path, options)).data;
   const fmt = value => (value ? new Date(value).toLocaleString(vi ? "vi-VN" : "en-US") : "—");
-  const shortSha = value => (value ? String(value).slice(0, 9) : "—");
+  const shortSha = value => (value ? String(value).slice(0, 9) : "UNKNOWN");
   const statusMeta = status =>
     ({
       pass: [t("PASS", "PASS"), "success"],
@@ -48,9 +48,7 @@ window.renderReleaseSmoke = async (panel, vi, options = {}) => {
   panel.replaceChildren(header, notice, releaseCard, providerHost);
 
   function showNotice(message, error = false) {
-    notice.replaceChildren();
-    const alert = node("div", message, "alert py-3 px-4 " + (error ? "alert-danger" : "alert-success"));
-    notice.append(alert);
+    App.toast(message, error);
   }
 
   function renderRelease(data) {
@@ -65,7 +63,13 @@ window.renderReleaseSmoke = async (panel, vi, options = {}) => {
     const meta = statusMeta(data.ready ? "pass" : "stale");
     const badge = node(
       "span",
-      data.ready ? t("Sẵn sàng release", "Release ready") : t("Thiếu bằng chứng", "Evidence required"),
+      data.ready
+        ? t("Sẵn sàng release", "Release ready")
+        : data.state === "unknown"
+          ? t("Không xác định SHA", "UNKNOWN SHA")
+          : data.state === "failed"
+            ? t("Release thất bại", "Release failed")
+            : t("Đang chờ bằng chứng", "Awaiting evidence"),
       "badge badge-light-" + meta[1] + " fs-7"
     );
     top.append(left, badge);

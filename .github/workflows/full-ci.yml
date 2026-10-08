@@ -1,4 +1,5 @@
 name: Full CI
+run-name: Full CI ${{ github.event_name == 'workflow_dispatch' && inputs.sha || github.event.workflow_run.head_sha }}
 
 on:
   workflow_run:
@@ -10,8 +11,8 @@ on:
     inputs:
       sha:
         description: Commit SHA to validate
-        required: false
-        default: main
+        required: true
+        default: ""
         type: string
 
 permissions:
@@ -56,6 +57,13 @@ jobs:
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && inputs.sha || github.event.workflow_run.head_sha }}
 
+      - name: Validate release checkout
+        env:
+          EXPECTED_SHA: ${{ github.event_name == 'workflow_dispatch' && inputs.sha || github.event.workflow_run.head_sha }}
+        run: |
+          [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [ "$(git rev-parse HEAD)" = "$EXPECTED_SHA" ]
+
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -81,11 +89,11 @@ jobs:
           APP_URL: http://localhost:3000
 
       - name: Run production public browser smoke
-        if: github.event_name == 'workflow_run'
         shell: bash
         run: |
           set -o pipefail
           PUBLIC_SMOKE_ORIGIN="https://quangit.pro" \
+          PUBLIC_SMOKE_SHA="$(git rev-parse HEAD)" \
           PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" \
           npm run release:browser-smoke 2>&1 | tee public-browser-smoke.log
 
