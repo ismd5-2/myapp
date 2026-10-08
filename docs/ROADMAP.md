@@ -1,5 +1,11 @@
 # Roadmap lõi QuangIT
 
+## CI cadence — 2026-10-08
+
+Test liên quan + Fast CI trước merge; health/readiness mỗi deploy. Full CI hàng tuần, khi yêu cầu test toàn bộ hoặc trước merge thay đổi lớn về đăng nhập/phân quyền/migration/backup-restore. Chi tiết và nhãn bắt buộc: [CI_POLICY.md](CI_POLICY.md). Certification vẫn gắn đúng SHA và có thể awaiting_evidence.
+
+
+
 > Roadmap này dùng cho Codex/ChatGPT xác định việc tiếp theo.
 > Source/Git/CI luôn có ưu tiên cao hơn tài liệu nếu có khác biệt.
 

@@ -169,6 +169,7 @@ test(
       );
     }
     assert.equal(JSON.parse(verify(run, jobs).stdout).status, "pass");
+    assert.equal(JSON.parse(verify({ ...run, event: "schedule" }, jobs).stdout).status, "pass");
     for (const patch of [
       { display_title: "Full CI " + "b".repeat(40) },
       { status: "in_progress" },
@@ -190,7 +191,7 @@ test(
   }
 );
 
-test("R2 manual deploy dispatches only after identity/provider checks and propagates failures", () => {
+test("routine deploy retains identity/provider checks without Full CI dispatch", () => {
   const source = require("node:fs").readFileSync(require("node:path").resolve(__dirname, "../../deploy.sh"), "utf8");
   const functionBody = source.slice(
     source.indexOf("verify_release_evidence() {"),
@@ -219,12 +220,12 @@ test("R2 manual deploy dispatches only after identity/provider checks and propag
   const manual = invoke("", 0, 0);
   assert.equal(manual.status, 0);
   assert.match(manual.stdout, /deploy-check --sha a{40}/);
-  assert.match(manual.stdout, /php:scripts\/verify-release-evidence.php dispatch a{40}/);
+  assert.doesNotMatch(manual.stdout, /php:/);
   assert.doesNotMatch(invoke("1", 0, 0).stdout, /php:/);
   const providerFail = invoke("", 1, 0);
   assert.notEqual(providerFail.status, 0);
   assert.doesNotMatch(providerFail.stdout, /php:/);
-  assert.notEqual(invoke("", 0, 1).status, 0);
+  assert.equal(invoke("", 0, 1).status, 0);
 });
 
 test(

@@ -56,9 +56,3 @@ jobs:
             git show "$QUANGIT_CI_VERIFIED_SHA:deploy.sh" > "$DEPLOY_SCRIPT"
             chmod 700 "$DEPLOY_SCRIPT"
             "$DEPLOY_SCRIPT" --target "$QUANGIT_CI_VERIFIED_SHA"
-
-      - name: Start full regression checks
-        if: github.event_name == 'workflow_dispatch'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh workflow run full-ci.yml --repo "$GITHUB_REPOSITORY" --ref main -f sha="$QUANGIT_CI_VERIFIED_SHA"

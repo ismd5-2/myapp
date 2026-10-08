@@ -1,5 +1,12 @@
 ## 1.42.0 — 2026-10-08
 
+## 2026-10-08 — CI cadence
+
+- Test liên quan + Fast CI trước merge; health/readiness mỗi deploy.
+- Full CI mỗi thứ Hai 04:15 Việt Nam, khi test toàn bộ hoặc PR lớn có nhãn full-ci-required; merge chờ đúng head.
+- Deploy thường không dispatch Full CI; certification gắn đúng SHA và chờ lịch kiểm toàn bộ.
+
+
 - R3: verify restored BSON content, source version, extracted runtime paths/content and credential decryptability; reject incomplete/duplicate recovery manifests.
 - Recovery reports distinguish checksum-ready, latest-point drilled, local/offsite RPO and unmeasured full-service RTO. Offsite disabled and external escrow unverified remain explicit blockers.
 - New backup manifests include release identity; independent local/offsite drill records carry point/digest/date/scope. Admin displays drill duration and aggregate evidence; CLI dr-operations.js reports/runs isolated drills.

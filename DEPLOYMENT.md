@@ -1,8 +1,19 @@
 # Cài đặt và chuyển QuangIT sang VPS mới
 
+## CI cadence — 2026-10-08
+
+- Mỗi thay đổi: test liên quan và Fast CI trên commit mới nhất trước merge.
+- Mỗi deploy: health/readiness, kiểm đúng runtime SHA và smoke provider hiện có.
+- Full CI: mỗi thứ Hai 04:15 Việt Nam (cron UTC Chủ nhật 21:15), khi yêu cầu “test toàn bộ”, hoặc trước merge thay đổi lớn về đăng nhập, phân quyền, migration, backup/restore.
+- PR thay đổi lớn phải gắn nhãn full-ci-required trước khi đủ điều kiện merge; chờ Full CI thực sự completed/success trên head mới nhất. Skipped không phải PASS.
+- Full CI pre-merge kiểm source trên môi trường riêng, không ghi certification cho SHA chưa deploy.
+- Full CI thủ công trên main: SHA đầy đủ hoặc để trống lấy main hiện tại; production=true kiểm browser production và ghi evidence. SHA chưa deploy dùng production=false.
+- Deploy thường không gọi Full CI. Health/readiness có thể PASS khi certification awaiting_evidence; không mượn evidence SHA cũ. Lịch GitHub có thể chạy trễ.
+
+
 Đây là hướng dẫn cài **hệ thống lõi QuangIT** từ repository [ismd5/myapp](https://github.com/ismd5/myapp). Addon được cài riêng sau khi hệ thống hoạt động.
 
-**Đối chiếu R3 recovery operations:** 2026-10-08, core **1.42.0** (các bước nền giữ cấu hình Node/Mongo/Redis hiện có). Cấu hình chuẩn: Node.js 22 trong Docker, MongoDB 8, Redis 8, Docker Compose v2 và Nginx/aaPanel phía trước ứng dụng.
+**Đối chiếu R3 recovery operations và CI cadence:** 2026-10-08, core **1.42.0** (các bước nền giữ cấu hình Node/Mongo/Redis hiện có). Cấu hình chuẩn: Node.js 22 trong Docker, MongoDB 8, Redis 8, Docker Compose v2 và Nginx/aaPanel phía trước ứng dụng.
 
 > Nếu chuyển hệ thống đang chạy, đọc [phần chuyển VPS](#8-chuyển-hệ-thống-đang-chạy-sang-vps-mới) trước. Giữ dữ liệu và khóa cũ; không tạo tài khoản admin hoặc khóa mã hóa mới trên VPS đích.
 
@@ -278,7 +289,7 @@ Workflow [CI](.github/workflows/ci.yml) chạy kiểm tra nhanh: PR kiểm tra c
 
 Workflow [Deploy Production](.github/workflows/deploy.yml) đợi CI nhanh trên commit vừa push vào `main` thành công, triển khai đúng SHA và bỏ qua lượt chạy cũ nếu `main` đã tiến thêm. Trên VPS, script chạy `npm run check:deploy`, sau đó kiểm tra MongoDB, health và readiness; khi khởi động/health lỗi, script thử rollback code/app.
 
-Sau khi workflow triển khai báo thành công, [Full CI](.github/workflows/full-ci.yml) chạy `release:check`, integration và browser trên SHA ghi trong lượt Deploy Production. Có thể chạy riêng bằng GitHub → Actions → **Full CI → Run workflow**; lượt chạy thủ công hiện kiểm tra `main`. Full CI thất bại không tự rollback VPS: xem log, sửa lỗi hoặc chọn bản rollback đã được xác minh. Trước thay đổi nhạy cảm hoặc cài thủ công, vẫn chạy kiểm tra đầy đủ trên source theo phần 5.1.
+Sau deploy giữ health/readiness và runtime/provider checks. Full CI chạy theo [CI_POLICY.md](docs/CI_POLICY.md): hàng tuần, khi yêu cầu test toàn bộ, hoặc trước merge thay đổi lớn về đăng nhập/phân quyền/migration/backup-restore. GitHub → Actions → Full CI → Run workflow nhận SHA cụ thể (để trống lấy main); production=true kiểm browser production và ghi certification, production=false dành cho SHA chưa deploy. Full CI lỗi không tự rollback VPS.
 
 Trong GitHub → repository → **Settings → Secrets and variables → Actions**, cấu hình:
 
@@ -642,7 +653,7 @@ Không đưa cấu hình bí mật thực tế vào tài liệu. Các hướng d
 - Giới hạn mỗi request: 30 giây, envelope 8 KiB, response 1 MiB; mặc định 5 lần thử. Bên nhận xác minh HMAC/raw body và chống xử lý trùng theo event ID.
 - Backend phục hồi fanout pending và delivery chưa được xếp job khi khởi động/mỗi 5 giây. UI chỉ dùng Socket.IO theo quyền. Module Registry báo thiếu worker nếu `webhook.deliver` chưa đăng ký.
 - Retention `webhookDeliveries` mặc định 30 ngày cho delivery đã kết thúc; cấu hình và chạy cleanup bằng Data Retention Manager.
-- Sau deploy kiểm tra readiness, tab Webhooks, Module Registry, CI và Full CI. Xem [WEBHOOKS.md](docs/WEBHOOKS.md) cho API, header chữ ký và các trạng thái.
+- Sau deploy kiểm tra readiness, tab Webhooks, Module Registry, Fast CI; Full CI theo docs/CI_POLICY.md. Xem [WEBHOOKS.md](docs/WEBHOOKS.md) cho API, header chữ ký và các trạng thái.
 
 ## Database & Index Health (1.21.0)
 
@@ -727,7 +738,7 @@ Deploy Production chạy live provider smoke bên trong container sau health/rea
 
 Deploy success của runtime chưa đồng nghĩa release ready. Kiểm cuối bằng `docker compose exec -T app node scripts/release-smoke.js gate --sha <full-sha>`; FAIL/STALE/UNKNOWN tạo Incident và không trả success. Manual browser PASS không đủ để ready. Health/readiness công khai trả release identity an toàn và vẫn mô tả khả năng phục vụ ứng dụng.
 
-Cập nhật thủ công/updater cần host GitHub Actions token có read/write để yêu cầu Full CI: `UPDATE_GITHUB_TOKEN_FILE` (mặc định `/www/server/app-update/github-token`). Giữ file chỉ đọc bởi tài khoản vận hành, ngoài repo/backup được chia sẻ. Thiếu token/quyền thì manual deploy báo lỗi và chờ bằng chứng, không tự coi pass. Có thể retry workflow Release Evidence với run_id đã completed; server tự xác minh, không nhận flag PASS từ người dùng.
+Deploy thường không yêu cầu Full CI hoặc Actions write token. Updater vẫn cần token Actions read để xác minh Fast CI đúng SHA theo phần 7. Chỉ yêu cầu Full CI thủ công qua PHP mới cần host Actions read/write token (UPDATE_GITHUB_TOKEN_FILE); thiếu quyền thì dispatch đó báo lỗi. Có thể retry Release Evidence bằng run_id đã completed; server xác minh run/jobs thật, không nhận PASS thủ công.
 
 Lỗi provider sau startup giữ app healthy đang chạy, không tự rollback schema/data. Sửa provider hoặc dùng fallback đã cấu hình rồi chạy lại gate; rollback source vẫn phải qua compatibility gate R1. Hướng dẫn chi tiết và giới hạn: [AUTOMATED_RELEASE_EVIDENCE.md](docs/AUTOMATED_RELEASE_EVIDENCE.md), [PROVIDER_RELEASE_SMOKE.md](docs/PROVIDER_RELEASE_SMOKE.md).
 
