@@ -1,0 +1,123 @@
+<?php
+declare(strict_types=1);
+/** Host-only GitHub verification. No provider credentials or GitHub token leave the VPS. */
+function releaseEvidenceApi(string $path, ?array $body = null): array
+{
+    $repository = getenv('UPDATE_GITHUB_REPOSITORY') ?: 'ismd5/myapp';
+    if (!preg_match('~^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$~', $repository)) {
+        throw new RuntimeException('invalid_repository');
+    }
+    $file = getenv('UPDATE_GITHUB_TOKEN_FILE') ?: '/www/server/app-update/github-token';
+    $token = trim((string) (getenv('QUANGIT_EVIDENCE_GITHUB_TOKEN') ?: (is_file($file) ? file_get_contents($file) : '')));
+    if ($token === '' || preg_match('/[\r\n]/', $token)) {
+        throw new RuntimeException('github_evidence_token_missing');
+    }
+    $context = stream_context_create(['http' => [
+        'method' => $body === null ? 'GET' : 'POST', 'timeout' => 15, 'ignore_errors' => true,
+        'header' => "Accept: application/vnd.github+json\r\nUser-Agent: QuangIT-Release\r\nAuthorization: Bearer " . $token . "\r\nContent-Type: application/json\r\n",
+        'content' => $body === null ? '' : json_encode($body)
+    ], 'ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]);
+    $response = @file_get_contents('https://api.github.com/repos/' . $repository . $path, false, $context, 0, 524289);
+    if ($response === false || strlen($response) > 524288 ||
+        !preg_match('~^HTTP/\S+ 2[0-9]{2}~', $http_response_header[0] ?? '')) {
+        throw new RuntimeException('github_evidence_unavailable');
+    }
+    return $response === '' ? [] : (json_decode($response, true) ?: []);
+}
+
+function verifyReleaseEvidence(array $run, array $jobs, string $sha, string $repository, int $now): array
+{
+    if (!preg_match('/^[0-9a-f]{40}$/', $sha) ||
+        ($run['display_title'] ?? '') !== 'Full CI ' . $sha ||
+        ($run['path'] ?? '') !== '.github/workflows/full-ci.yml' ||
+        ($run['head_branch'] ?? '') !== 'main' ||
+        ($run['repository']['full_name'] ?? '') !== $repository ||
+        !in_array($run['event'] ?? '', ['workflow_run', 'workflow_dispatch'], true) ||
+        ($run['status'] ?? '') !== 'completed') {
+        throw new RuntimeException('unrelated_or_incomplete_full_ci');
+    }
+    $finished = strtotime($run['updated_at'] ?? '') ?: 0;
+    if ($finished > $now + 60 || $now - $finished > 7 * 86400) {
+        throw new RuntimeException('stale_full_ci');
+    }
+    if (($run['conclusion'] ?? '') !== 'success') {
+        return ['status' => 'fail', 'runId' => (string) $run['id'], 'attempt' => (int) $run['run_attempt']];
+    }
+    if (($jobs['total_count'] ?? 0) !== count($jobs['jobs'] ?? []) || count($jobs['jobs'] ?? []) !== 1) {
+        throw new RuntimeException('incomplete_job_evidence');
+    }
+    $job = $jobs['jobs'][0];
+    if (($job['name'] ?? '') !== 'Full regression checks' || ($job['status'] ?? '') !== 'completed') {
+        throw new RuntimeException('incomplete_job_evidence');
+    }
+    $steps = [];
+    foreach ($job['steps'] ?? [] as $step) {
+        $steps[$step['name']] = $step['conclusion'] ?? '';
+    }
+    // A failed/cancelled run never supplies PASS, including skipped browser checks.
+    $pass = ($run['conclusion'] ?? '') === 'success' && ($job['conclusion'] ?? '') === 'success';
+    foreach (['Validate release checkout', 'Run full checks', 'Run production public browser smoke'] as $name) {
+        $pass = $pass && ($steps[$name] ?? '') === 'success';
+    }
+    return ['status' => $pass ? 'pass' : 'fail', 'runId' => (string) $run['id'], 'attempt' => (int) $run['run_attempt']];
+}
+
+function releaseEvidenceCommand(array $parts): string
+{
+    $process = proc_open($parts, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, '/www/wwwroot/quangit.pro');
+    if (!is_resource($process)) throw new RuntimeException('evidence_command_failed');
+    fclose($pipes[0]);
+    $output = stream_get_contents($pipes[1]);
+    $error = stream_get_contents($pipes[2]);
+    fclose($pipes[1]); fclose($pipes[2]);
+    $status = proc_close($process);
+    if ($status !== 0) throw new RuntimeException('release_evidence_gate_failed');
+    return trim($output);
+}
+
+function releaseEvidenceMain(array $argv): void
+{
+    $mode = $argv[1] ?? '';
+    if ($mode === 'dispatch') {
+        $sha = $argv[2] ?? '';
+        if (!preg_match('/^[0-9a-f]{40}$/', $sha)) throw new RuntimeException('invalid_release_sha');
+        releaseEvidenceApi('/actions/workflows/full-ci.yml/dispatches', ['ref' => 'main', 'inputs' => ['sha' => $sha]]);
+        echo json_encode(['state' => 'awaiting_browser', 'releaseSha' => $sha]) . PHP_EOL;
+        return;
+    }
+    $id = $argv[2] ?? '';
+    if ($mode !== 'record' || !preg_match('/^[1-9][0-9]*$/', $id)) throw new RuntimeException('invalid_run_id');
+    $runtime = json_decode(releaseEvidenceCommand(['docker', 'compose', 'exec', '-T', 'app', 'node', 'scripts/release-smoke.js', 'identity']), true);
+    $sha = $runtime['releaseSha'] ?? '';
+    if (!preg_match('/^[0-9a-f]{40}$/', $sha) || ($runtime['environment'] ?? '') !== 'production') {
+        throw new RuntimeException('unknown_production_identity');
+    }
+    $run = releaseEvidenceApi('/actions/runs/' . $id);
+    $attempt = (int) ($run['run_attempt'] ?? 0);
+    if ($attempt < 1) throw new RuntimeException('invalid_run_attempt');
+    $jobs = releaseEvidenceApi('/actions/runs/' . $id . '/attempts/' . $attempt . '/jobs?per_page=100');
+    $repository = getenv('UPDATE_GITHUB_REPOSITORY') ?: 'ismd5/myapp';
+    $evidence = verifyReleaseEvidence($run, $jobs, $sha, $repository, time());
+    $runs = releaseEvidenceApi('/actions/workflows/full-ci.yml/runs?per_page=20');
+    $found = false;
+    foreach ($runs['workflow_runs'] ?? [] as $candidate) {
+        if (($candidate['display_title'] ?? '') === 'Full CI ' . $sha) {
+            $found = true;
+            if ((string) $candidate['id'] !== $id) throw new RuntimeException('superseded_full_ci');
+            break;
+        }
+    }
+    if (!$found) throw new RuntimeException('missing_latest_run_evidence');
+    echo releaseEvidenceCommand(['docker', 'compose', 'exec', '-T', 'app', 'node', 'scripts/release-smoke.js',
+        'record-verified-run', '--sha', $sha, '--run-id', $id, '--attempt', (string) $attempt,
+        '--status', $evidence['status'], '--completed-at', $run['updated_at']]) . PHP_EOL;
+}
+
+if (isset($_SERVER['SCRIPT_FILENAME']) && realpath($_SERVER['SCRIPT_FILENAME']) === __FILE__) {
+    try {
+        releaseEvidenceMain($argv);
+    } catch (Throwable $error) {
+        fwrite(STDERR, 'Release evidence: ' . $error->getMessage() . PHP_EOL);
+        exit(1);
+    }
+}

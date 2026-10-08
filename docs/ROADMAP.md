@@ -18,7 +18,7 @@
 > Rà soát ngày 2026-10-08 tại source `158e1ae2f2fa0bddf53c84377a2037a66134ca71`, core 1.38.1.
 > Báo cáo: [AUDIT_POST_P0_P7_2026-10-08.md](AUDIT_POST_P0_P7_2026-10-08.md).
 > P0–P7 giữ trạng thái foundation đã hoàn tất theo source/tài liệu; readiness của release hiện tại phải xác nhận riêng bằng runtime/CI/evidence đúng SHA.
-> R0 DONE — core 1.39.0, PR #203; CI/deploy/health/Full CI đã PASS cho commit phát hành. Evidence xem PROJECT_STATUS. R1 DONE — core 1.40.1, PR #204/#205/#206; CI/deploy/health/Full CI PASS. R2–R8 vẫn PLANNED; mục tiếp theo là R2.
+> R0 DONE — core 1.39.0, PR #203; CI/deploy/health/Full CI đã PASS cho commit phát hành. Evidence xem PROJECT_STATUS. R1 DONE — core 1.40.1, PR #204/#205/#206; CI/deploy/health/Full CI PASS. R2 đã IMPLEMENTED ở core 1.41.0, chờ CI/rollout/evidence đúng SHA; R3–R8 vẫn PLANNED.
 
 **Định hướng đã chọn ngày 2026-10-08:** QuangIT phải hỗ trợ nhiều app instance sau load balancer, từ hai container trên một VPS tới nhiều VPS. Kiến trúc và acceptance gate: [LOAD_BALANCING_ARCHITECTURE.md](LOAD_BALANCING_ARCHITECTURE.md). Giữ một codebase; Mongo/Redis/storage dùng chung. R0/R1 là bước đầu, R4/R6/R7 cần đáp ứng boundary nhiều node trước R8 rollout; R2/R3/R5 cung cấp release, recovery và user-journey evidence. Không scale production khi các gate chưa đạt.
 
@@ -66,7 +66,7 @@ Chi tiết: [ASYNC_OWNERSHIP.md](ASYNC_OWNERSHIP.md). Lease/heartbeat/fencing ch
 
 ### R2 — Automated Release Evidence & Provider Boundaries
 
-**Trạng thái:** PLANNED. **Nguồn:** F03/F04/F06. **Phụ thuộc:** xác nhận release identity thực tế.
+**Trạng thái:** IMPLEMENTED, chờ CI/rollout đúng SHA — core 1.41.0; [AUTOMATED_RELEASE_EVIDENCE.md](AUTOMATED_RELEASE_EVIDENCE.md). **Nguồn:** F03/F04/F06. **Phụ thuộc:** xác nhận release identity thực tế.
 
 - Orchestrate deploy → health/readiness → live provider smoke tại VPS → Full CI/browser → ghi evidence → ready.
 - Ghi evidence tự động từ run thật đã PASS, ràng buộc đúng SHA/version/environment; run cũ không làm ready cho release mới.

@@ -2,7 +2,15 @@
 
 > Cập nhật gần nhất: 2026-10-08
 > Source baseline rà soát sau P0–P7: `158e1ae2f2fa0bddf53c84377a2037a66134ca71`
-> App version: `1.40.3` (Ngôn ngữ lưu file; rollout/evidence kiểm theo commit hiện tại)
+> App version: `1.41.0` (R2; rollout/evidence kiểm theo commit hiện tại)
+
+## R2 Automated Release Evidence — triển khai, chờ CI/rollout
+
+- Core 1.41.0 nối deploy → health/identity → live providers → Full CI/public browser → GitHub-verified evidence → release gate.
+- UNKNOWN SHA fail-closed; evidence ràng buộc SHA/version/environment, verified source và timestamp run thật. Provider transport đọc stream có byte cap/abort.
+- Tái sử dụng ProviderSmoke/Incident và UI hiện có. Không bật provider chưa cấu hình; không gửi email/tin nhắn trong smoke.
+- Manual deploy cần host Actions token để dispatch; thiếu token chặn hoàn tất rõ ràng. Production baseline 1.40.3 có runtime healthy nhưng evidence SHA cũ; không dùng baseline đó chứng nhận R2.
+- Chi tiết: [AUTOMATED_RELEASE_EVIDENCE.md](AUTOMATED_RELEASE_EVIDENCE.md). Chưa ghi DONE trước CI/deploy/Full CI/evidence đúng release.
 
 ## Ngôn ngữ lưu file — core 1.40.3
 

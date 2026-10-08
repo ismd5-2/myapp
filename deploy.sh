@@ -46,6 +46,15 @@ fi
 
 OLD_COMMIT="$(git rev-parse HEAD)"
 
+verify_release_evidence() {
+    # Provider failure blocks release completion but never rolls back schema/data automatically.
+    docker compose exec -T "$SERVICE" node scripts/release-smoke.js deploy-check --sha "$NEW_COMMIT" || return 1
+    if [ "${QUANGIT_DEPLOY_WORKFLOW:-}" != "1" ]; then
+        php scripts/verify-release-evidence.php dispatch "$NEW_COMMIT" || return 1
+    fi
+    echo "Runtime and live providers verified; release awaits verified Full CI/browser evidence."
+}
+
 normalize_source_permissions() {
     local entry
     local mode
@@ -398,6 +407,7 @@ if [ "$OLD_COMMIT" = "$NEW_COMMIT" ]; then
     echo "Already up to date; verifying checkout hygiene."
     normalize_source_permissions
     verify_source_permissions
+    verify_release_evidence
     exit 0
 fi
 
@@ -488,8 +498,10 @@ if [ "$HEALTH_OK" != true ]; then
     exit 1
 fi
 
+verify_release_evidence
+
 echo "======================================"
-echo " DEPLOY SUCCESS"
+echo " DEPLOY SUCCESS (release evidence pending)"
 echo " $OLD_COMMIT"
 echo "       ↓"
 echo " $NEW_COMMIT"

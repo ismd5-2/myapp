@@ -8,6 +8,9 @@ const backupOffsite = require("./backupOffsite");
 const telegram = require("./telegram");
 const publicBrowserSmoke = require("./publicBrowserSmoke");
 const AppError = require("./appError");
+const identity = require("./releaseIdentity");
+const { requestJson } = require("./authHttp");
+const incidents = require("./incidents");
 
 const FRESH_MS = 7 * 24 * 60 * 60 * 1000;
 const PROVIDERS = Object.freeze([
@@ -25,13 +28,10 @@ const PROVIDERS = Object.freeze([
 ]);
 
 function releaseSha() {
-  const value = String(process.env.RELEASE_SHA || "")
-    .trim()
-    .toLowerCase();
-  return /^[a-f0-9]{40}$/.test(value) ? value : "";
+  return identity.current().releaseSha;
 }
 function release() {
-  return { coreVersion: app.version, releaseSha: releaseSha() };
+  return identity.current();
 }
 function safeError(error) {
   const clean = require("./logger").clean(error);
@@ -42,28 +42,8 @@ function safeError(error) {
   };
 }
 
-async function requestJson(url, options = {}) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 8000);
-  try {
-    const response = await fetch(url, { ...options, redirect: "error", signal: controller.signal });
-    const body = await response.text();
-    if (Buffer.byteLength(body) > 65536) throw new Error("provider_response_too_large");
-    let data = {};
-    try {
-      data = body ? JSON.parse(body) : {};
-    } catch {
-      throw new Error("provider_invalid_json");
-    }
-    return { status: response.status, ok: response.ok, data };
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 function state() {
   const login = loginSettings.adminSettings();
-  const publicLogin = loginSettings.publicSettings();
   const smtpSettings = email.smtpSettings();
   const storage = storageS3.settings();
   const offsite = backupOffsite.settings();
@@ -71,12 +51,12 @@ function state() {
   return {
     google_oauth: {
       configured: Boolean(login.googleClientId && login.googleClientSecretConfigured),
-      enabled: publicLogin.google === true,
+      enabled: login.googleEnabled === true,
       details: { callback: login.googleCallback }
     },
     facebook_oauth: {
       configured: Boolean(login.facebookAppId && login.facebookAppSecretConfigured),
-      enabled: publicLogin.facebook === true,
+      enabled: login.facebookEnabled === true,
       details: { callback: login.facebookCallback }
     },
     recaptcha_v2: {
@@ -96,7 +76,7 @@ function state() {
     },
     telegram_otp: {
       configured: Boolean(login.telegramBotTokenConfigured && login.telegramWebhookSecretConfigured),
-      enabled: publicLogin.telegram === true,
+      enabled: login.telegramEnabled === true,
       details: { webhook: login.telegramWebhook }
     },
     smtp: {
@@ -247,11 +227,18 @@ async function record(
   provider,
   status,
   details,
-  { actor = null, source = "live", startedAt = new Date(), error = null, releaseOverride = null } = {}
+  {
+    actor = null,
+    source = "live",
+    startedAt = new Date(),
+    error = null,
+    releaseOverride = null,
+    evidenceCompletedAt = null
+  } = {}
 ) {
   if (!PROVIDERS.some(item => item.id === provider)) throw new AppError(400, "errors.validation");
   const rel = releaseOverride || release();
-  const completedAt = new Date();
+  const completedAt = evidenceCompletedAt ? new Date(evidenceCompletedAt) : new Date();
   return ProviderSmoke.create({
     provider,
     status,
@@ -313,7 +300,7 @@ async function runRequired({ actor = null, progress = null } = {}) {
 
 async function recordBrowserEvidence(
   provider,
-  { status, releaseSha: sha, coreVersion = app.version, details = {} },
+  { status, releaseSha: sha, coreVersion = app.version, details = {}, evidenceCompletedAt = null },
   actor = null
 ) {
   const currentSha = releaseSha();
@@ -322,13 +309,19 @@ async function recordBrowserEvidence(
     !["pass", "fail"].includes(status) ||
     !/^[a-f0-9]{40}$/.test(String(sha || "")) ||
     (currentSha && sha !== currentSha) ||
-    coreVersion !== app.version
+    (process.env.NODE_ENV === "production" && !currentSha) ||
+    coreVersion !== app.version ||
+    (evidenceCompletedAt &&
+      (!Number.isFinite(new Date(evidenceCompletedAt).getTime()) ||
+        Date.now() - new Date(evidenceCompletedAt).getTime() > FRESH_MS ||
+        new Date(evidenceCompletedAt).getTime() > Date.now()))
   )
     throw new AppError(400, "errors.validation");
   return record(provider, status, details, {
     actor,
-    source: "github-ci",
-    releaseOverride: { coreVersion, releaseSha: sha }
+    source: details.verified === true ? "github-ci" : "manual",
+    releaseOverride: { coreVersion, releaseSha: sha },
+    evidenceCompletedAt
   });
 }
 
@@ -353,9 +346,18 @@ async function snapshot() {
     const configState = current[descriptor.id];
     const evidence = latest.get(descriptor.id) || null;
     const sameVersion = evidence?.coreVersion === rel.coreVersion;
-    const sameRelease = !rel.releaseSha || evidence?.releaseSha === rel.releaseSha;
+    const sameRelease = Boolean(rel.releaseSha && evidence?.releaseSha === rel.releaseSha);
+    const sameEnvironment = evidence?.environment === rel.environment;
+    const verifiedSource =
+      !descriptor.external || (evidence?.source === "github-ci" && evidence?.details?.verified === true);
     const fresh = Boolean(
-      evidence && sameVersion && sameRelease && now - new Date(evidence.completedAt).getTime() <= FRESH_MS
+      evidence &&
+      sameVersion &&
+      sameRelease &&
+      sameEnvironment &&
+      verifiedSource &&
+      now >= new Date(evidence.completedAt).getTime() &&
+      now - new Date(evidence.completedAt).getTime() <= FRESH_MS
     );
     let status = "not_configured";
     if (configState.configured && !configState.enabled) status = "inactive";
@@ -383,14 +385,41 @@ async function snapshot() {
     };
   });
   const required = providers.filter(item => item.enabled);
+  const ready = rel.identity === "known" && required.length > 0 && required.every(item => item.status === "pass");
   return {
     checkedAt: new Date().toISOString(),
     release: rel,
     freshnessHours: FRESH_MS / 3600000,
-    ready: required.length > 0 && required.every(item => item.status === "pass"),
+    ready,
+    state:
+      rel.identity === "unknown"
+        ? "unknown"
+        : ready
+          ? "ready"
+          : required.some(item => item.status === "fail")
+            ? "failed"
+            : "awaiting_evidence",
     required: required.map(item => item.id),
     providers
   };
+}
+
+async function gate() {
+  const result = await snapshot();
+  if (!result.ready) {
+    await incidents.capture({
+      level: result.state === "failed" ? "error" : "warn",
+      message: "Release evidence not ready",
+      path: "/release/" + (result.release.releaseSha || "unknown"),
+      error: {
+        code: result.state,
+        message: result.required.filter(id => result.providers.find(p => p.id === id)?.status !== "pass").join(",")
+      },
+      release: result.release,
+      rollbackRunbook: "docs/PROVIDER_RELEASE_SMOKE.md"
+    });
+  }
+  return result;
 }
 
 module.exports = {
@@ -403,6 +432,7 @@ module.exports = {
   recordBrowserPublic,
   recordBrowserCi,
   snapshot,
+  gate,
   publicBrowser,
   safeError
 };

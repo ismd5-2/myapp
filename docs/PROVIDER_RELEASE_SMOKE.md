@@ -1,6 +1,6 @@
 # External Provider & Release Smoke Matrix
 
-Core release: **1.38.1**
+Core foundation: **1.38.1**; R2 automation: **1.41.0**. See [AUTOMATED_RELEASE_EVIDENCE.md](AUTOMATED_RELEASE_EVIDENCE.md).
 
 P7 closes the gap between “CI says the code works” and “the real external provider accepts the production configuration”.
 
@@ -64,14 +64,14 @@ Run all live providers currently enabled:
 
 Run public production browser smoke from a runner with Chromium:
 
-    PUBLIC_SMOKE_ORIGIN=https://quangit.pro PASSKEY_BROWSER_BIN=/path/to/chromium npm run release:browser-smoke
+    PUBLIC_SMOKE_ORIGIN=https://quangit.pro PUBLIC_SMOKE_SHA=<full-sha> PASSKEY_BROWSER_BIN=/path/to/chromium npm run release:browser-smoke
 
-Record verified public-browser and admin-browser evidence after the exact release has deployed:
+Legacy manual browser assertions (diagnostic only; cannot satisfy the R2 release gate):
 
     npm run release:smoke -- record-browser-public --status pass --sha <40-char-sha> --run-id <workflow-run-id>
     npm run release:smoke -- record-browser-ci --status pass --sha <40-char-sha> --run-id <workflow-run-id>
 
-Both records must use the exact deployed release SHA and current core version.
+Both records must use the exact deployed release SHA and current core version. The R2 pipeline records verified evidence automatically after reading completed Full CI metadata and required job outcomes from GitHub.
 
 ## Browser matrix
 
@@ -113,7 +113,7 @@ If offsite backup storage fails, local backup remains the fallback. Repair provi
 4. Run npm run release:smoke -- providers inside the deployed app container; this excludes the external browser checks.
 5. Confirm every enabled credential-dependent live provider is PASS.
 6. Let Full CI run the production public-browser smoke plus the disposable-DB admin browser matrix.
-7. Record both successful browser evidences against the deployed SHA.
+7. Release Evidence automatically verifies completed Full CI and records both browser results against the deployed SHA; skipped/unverified steps cannot supply PASS.
 8. Confirm Admin Release Smoke reports ready=true. If a required provider is FAIL/STALE, use its rollback path before considering the release complete.
 
 ## Security notes

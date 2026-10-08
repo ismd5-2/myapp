@@ -1,3 +1,10 @@
+## 1.41.0 — 2026-10-08
+
+- Automate exact-SHA release evidence after deploy: live providers run on VPS, Full CI validates the checkout and production browser identity, and a post-completion workflow verifies real GitHub job outcomes before recording evidence.
+- Release readiness rejects UNKNOWN identity, wrong version/SHA/environment, unverified manual browser results and stale/future evidence; failed gates create Incidents. Runtime health exposes safe release identity separately from certification.
+- Share streamed provider response limits/abort between auth and smoke; enforce 64 KiB while reading and validate UTF-8/JSON.
+- Manual/updater deploys run provider checks and dispatch Full CI when the host Actions token is configured; missing token blocks completion explicitly. Dashboard shows release state and uses action toasts.
+
 ## 2026-10-08 — R1 release browser synchronization
 
 ## 1.40.3 — 2026-10-08

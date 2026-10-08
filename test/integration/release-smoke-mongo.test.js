@@ -84,18 +84,37 @@ test(
       await smoke.recordBrowserCi({
         status: "pass",
         releaseSha: "a".repeat(40),
-        details: { workflowRunId: "123", matrix: ["desktop", "mobile", "admin"] }
+        details: { verified: true, workflowRunId: "123", matrix: ["desktop", "mobile", "admin"] }
       });
       await smoke.recordBrowserPublic({
         status: "pass",
         releaseSha: "a".repeat(40),
-        details: { workflowRunId: "123", matrix: ["production", "desktop", "mobile", "captcha"] }
+        details: { verified: true, workflowRunId: "123", matrix: ["production", "desktop", "mobile", "captcha"] }
       });
       let snapshot = await smoke.snapshot();
       assert.equal(snapshot.providers.find(item => item.id === "browser_ci").status, "pass");
       assert.equal(snapshot.providers.find(item => item.id === "browser_public").status, "pass");
       assert.equal(snapshot.providers.find(item => item.id === "google_oauth").status, "pass");
       assert.equal(snapshot.ready, true);
+
+      await ProviderSmoke.updateOne({ provider: "smtp" }, { $set: { status: "fail" } });
+      snapshot = await smoke.gate();
+      assert.equal(snapshot.ready, false);
+      assert.equal(snapshot.state, "failed");
+      assert.equal(await require("../../models/Incident").countDocuments({ title: "Release evidence not ready" }), 1);
+      await ProviderSmoke.updateOne({ provider: "smtp" }, { $set: { status: "pass" } });
+      const originalNodeEnv = process.env.NODE_ENV;
+      await config.setMany([{ key: "site_url", value: "https://example.test", type: "string" }]);
+      process.env.NODE_ENV = "production";
+      delete process.env.RELEASE_SHA;
+      snapshot = await smoke.gate();
+      assert.equal(snapshot.state, "unknown");
+      assert.equal(snapshot.ready, false);
+      await assert.rejects(
+        smoke.recordBrowserCi({ status: "pass", releaseSha: "a".repeat(40), details: { verified: true } })
+      );
+      if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = originalNodeEnv;
 
       process.env.RELEASE_SHA = "b".repeat(40);
       snapshot = await smoke.snapshot();

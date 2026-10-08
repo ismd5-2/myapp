@@ -2,7 +2,7 @@
 
 Đây là hướng dẫn cài **hệ thống lõi QuangIT** từ repository [ismd5/myapp](https://github.com/ismd5/myapp). Addon được cài riêng sau khi hệ thống hoạt động.
 
-**Đối chiếu R0 ownership/shutdown:** 2026-10-08, core **1.40.1** (các bước nền giữ cấu hình Node/Mongo/Redis hiện có). Cấu hình chuẩn: Node.js 22 trong Docker, MongoDB 8, Redis 8, Docker Compose v2 và Nginx/aaPanel phía trước ứng dụng.
+**Đối chiếu R2 release evidence:** 2026-10-08, core **1.41.0** (các bước nền giữ cấu hình Node/Mongo/Redis hiện có). Cấu hình chuẩn: Node.js 22 trong Docker, MongoDB 8, Redis 8, Docker Compose v2 và Nginx/aaPanel phía trước ứng dụng.
 
 > Nếu chuyển hệ thống đang chạy, đọc [phần chuyển VPS](#8-chuyển-hệ-thống-đang-chạy-sang-vps-mới) trước. Giữ dữ liệu và khóa cũ; không tạo tài khoản admin hoặc khóa mã hóa mới trên VPS đích.
 
@@ -720,3 +720,13 @@ Writer dùng exclusive file lock + atomic rename/fsync; lỗi ghi không xóa d�
 Rollback về core trước 1.40.2 không đọc managed.json: cần khôi phục các Config language_* từ backup trước chuyển đổi trong maintenance, giữ bản sao locales/runtime; không tự rollback và xóa file dịch. LOCALES_RUNTIME_DIR chỉ dùng cho test/môi trường tự quản lý; khi đổi đường dẫn phải tự mount và sao lưu tương ứng.
 
 Backup runtime loại .write-lock và .managed-* để không khôi phục khóa hoặc bản ghi chưa commit.
+
+## R2 — Bằng chứng release tự động (1.41.0)
+
+Deploy Production chạy live provider smoke bên trong container sau health/readiness và đối chiếu runtime SHA. Full CI kiểm exact checkout cùng production public browser; Release Evidence xác minh run/jobs thật qua GitHub API rồi ghi ProviderSmoke cho SHA/version/environment đó. Không cần cài thêm Chromium trên host; secret provider tiếp tục ở VPS. Token GitHub ngắn hạn của workflow chỉ có Actions read, không lưu vào file.
+
+Deploy success của runtime chưa đồng nghĩa release ready. Kiểm cuối bằng `docker compose exec -T app node scripts/release-smoke.js gate --sha <full-sha>`; FAIL/STALE/UNKNOWN tạo Incident và không trả success. Manual browser PASS không đủ để ready. Health/readiness công khai trả release identity an toàn và vẫn mô tả khả năng phục vụ ứng dụng.
+
+Cập nhật thủ công/updater cần host GitHub Actions token có read/write để yêu cầu Full CI: `UPDATE_GITHUB_TOKEN_FILE` (mặc định `/www/server/app-update/github-token`). Giữ file chỉ đọc bởi tài khoản vận hành, ngoài repo/backup được chia sẻ. Thiếu token/quyền thì manual deploy báo lỗi và chờ bằng chứng, không tự coi pass. Có thể retry workflow Release Evidence với run_id đã completed; server tự xác minh, không nhận flag PASS từ người dùng.
+
+Lỗi provider sau startup giữ app healthy đang chạy, không tự rollback schema/data. Sửa provider hoặc dùng fallback đã cấu hình rồi chạy lại gate; rollback source vẫn phải qua compatibility gate R1. Hướng dẫn chi tiết và giới hạn: [AUTOMATED_RELEASE_EVIDENCE.md](docs/AUTOMATED_RELEASE_EVIDENCE.md), [PROVIDER_RELEASE_SMOKE.md](docs/PROVIDER_RELEASE_SMOKE.md).
