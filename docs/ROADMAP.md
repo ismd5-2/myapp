@@ -2,6 +2,8 @@
 
 ## Công cụ CI thủ công — core 1.42.1
 
+Hướng dẫn cấu hình token và sử dụng nút: [CAUHINHFULLCI.MD](CAUHINHFULLCI.MD).
+
 Hệ thống nâng cao → Quản lý cập nhật: Chạy Full CI cho bản đang chạy, trạng thái và link log; không tự bắt đầu R4. Cần host token Actions đọc/ghi, không đưa token vào browser/container.
 
 ## CI cadence — 2026-10-08

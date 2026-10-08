@@ -2,6 +2,8 @@
 
 ## Full CI trong Hệ thống nâng cao — core 1.42.1
 
+Hướng dẫn cấu hình token và sử dụng nút: [CAUHINHFULLCI.MD](CAUHINHFULLCI.MD).
+
 Quản lý cập nhật có nút Chạy Full CI cho exact runtime SHA, trạng thái qua Socket.IO và link log. Dùng updater SSH forced-command, quyền updates.write/recent-auth/rate-limit/audit; duplicate và pending không được báo PASS. Host cần GitHub token Actions đọc/ghi; thiếu token hiển thị hướng dẫn và link chạy trực tiếp. Không dispatch Fast CI/deploy từ nút này. Full CI production evidence vẫn được GitHub-verified riêng.
 
 ## CI cadence — 2026-10-08
