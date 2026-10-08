@@ -1,5 +1,9 @@
 ## 2026-10-08 — R1 release browser synchronization
 
+## 1.40.3 — 2026-10-08
+
+- Verify locale data in disaster recovery archives and exclude transient locale writer locks/drafts from backups.
+
 ## 1.40.2 — 2026-10-08
 
 - Admin language edits and custom keys now persist in locales/runtime/managed.json instead of Config. Import existing language records before deleting them, atomically write and retain locale data through Docker rebuilds and backup/restore. Shared filesystem required across app nodes.
