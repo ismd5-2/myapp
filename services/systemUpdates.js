@@ -43,6 +43,8 @@ function allowed(command) {
     command === "status" ||
     command === "history" ||
     command === "deploy" ||
+    command === "ci-status" ||
+    /^ci-run [0-9a-f]{40}$/.test(command) ||
     /^rollback [0-9a-f]{40}$/i.test(command)
   );
 }
@@ -156,7 +158,9 @@ function metaPayload(data) {
     canFastForward: data?.canFastForward === true,
     behind: Number(data?.behind || 0),
     changes: Array.isArray(data?.changes) ? data.changes : [],
-    versions: Array.isArray(data?.versions) ? data.versions : []
+    versions: Array.isArray(data?.versions) ? data.versions : [],
+    ci: data?.ci || null,
+    fullCi: data?.fullCi || null
   };
 }
 
@@ -271,9 +275,35 @@ async function refreshAndPublish() {
     const data = await status();
     await publishChanges(data);
     if (["queued", "running"].includes(data?.state?.status) && watchers.size) startTimer();
+    else if (ciRunning(data) && watchers.size) startTimer();
     else stopTimer();
   } finally {
     busy = false;
+  }
+}
+
+function ciRunning(data) {
+  return ["requested", "queued", "in_progress", "waiting", "pending"].includes(data?.fullCi?.status);
+}
+
+async function ciStatus() {
+  const data = await run("ci-status");
+  const snapshot = await status();
+  await publishChanges(snapshot);
+  if (ciRunning(snapshot) && watchers.size) startTimer();
+  return data;
+}
+
+async function ciTrigger() {
+  const sha = require("./releaseIdentity").current().releaseSha;
+  if (!sha) throw new AppError(409, "errors.validation");
+  try {
+    const data = await run("ci-run " + sha);
+    await refreshAndPublish();
+    return data;
+  } catch (error) {
+    if (error.message === "token_missing") throw new AppError(503, "system.ci_token_missing");
+    throw new AppError(503, "system.ci_request_failed");
   }
 }
 
@@ -302,6 +332,7 @@ async function subscribe(socket) {
 
   watchers.add(socket);
   if (["queued", "running"].includes(data?.state?.status)) startTimer();
+  if (ciRunning(data)) startTimer();
   return data;
 }
 
@@ -324,6 +355,8 @@ module.exports = {
   status,
   check,
   trigger,
+  ciStatus,
+  ciTrigger,
   subscribe,
   unsubscribe,
   close,

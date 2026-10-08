@@ -1,0 +1,139 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const vm = require("node:vm");
+const { spawnSync } = require("node:child_process");
+const root = path.resolve(__dirname, "../..");
+const sha = "a".repeat(40);
+const phpAvailable = spawnSync("php", ["-v"]).status === 0;
+
+test("CI permissions reuse updates.read/write and forbid users from requesting CI", () => {
+  const permissions = require("../../services/adminPermissions");
+  const admin = require("../../middleware/admin");
+  assert.equal(permissions.forRequest({ originalUrl: "/api/admin/system/updates/ci", method: "GET" }), "updates.read");
+  assert.equal(
+    permissions.forRequest({ originalUrl: "/api/admin/system/updates/ci", method: "POST" }),
+    "updates.write"
+  );
+  let status;
+  admin(
+    { originalUrl: "/api/admin/system/updates/ci", method: "POST", user: { role: "user" } },
+    {
+      apiError(code) {
+        status = code;
+      }
+    },
+    () => assert.fail("user was allowed")
+  );
+  assert.equal(status, 403);
+  const service = require("../../services/systemUpdates");
+  assert.equal(service.allowed("ci-run " + sha), true);
+  assert.equal(service.allowed("ci-status"), true);
+  for (const value of [
+    "ci-run HEAD",
+    "ci-run " + sha + ";id",
+    "ci-run " + sha.toUpperCase(),
+    "ci-run",
+    "ci-status; id"
+  ])
+    assert.equal(service.allowed(value), false);
+});
+
+test(
+  "Full CI host dispatch deduplicates requests, separates SHAs and never borrows old PASS",
+  { skip: !phpAvailable },
+  () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "system-ci-"));
+    try {
+      const result = spawnSync("php", ["test/fixtures/system-ci.php"], {
+        cwd: root,
+        encoding: "utf8",
+        env: { ...process.env, SYSTEM_CI_STATE_FILE: path.join(dir, "ci.json") }
+      });
+      assert.equal(result.status, 0, result.stderr);
+      assert.match(result.stdout, /host CI assertions passed/);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+);
+
+test("Full CI UI sends one test request, renders status and cleans up socket subscriptions", async () => {
+  const elements = [];
+  class Element {
+    constructor(tag) {
+      this.tag = tag;
+      this.children = [];
+      this.events = {};
+      this.style = {};
+      this.dataset = {};
+      this.classList = { add() {}, remove() {}, toggle() {} };
+      elements.push(this);
+    }
+    append(...nodes) {
+      this.children.push(...nodes);
+    }
+    prepend(...nodes) {
+      this.children.unshift(...nodes);
+    }
+    replaceChildren(...nodes) {
+      this.children = nodes;
+    }
+    setAttribute() {}
+    querySelectorAll() {
+      return [];
+    }
+    addEventListener(event, fn) {
+      this.events[event] = fn;
+    }
+  }
+  const requests = [];
+  const listeners = new Map();
+  const socket = {
+    connected: false,
+    on(name, fn) {
+      listeners.set(name, fn);
+    },
+    off(name) {
+      listeners.delete(name);
+    },
+    emit() {}
+  };
+  const state = { available: true, fullCi: { available: true, sha, status: "not_run" } };
+  const App = {
+    socket,
+    formatDateTime: value => value,
+    toast() {},
+    ensureRecentAuth: async () => true,
+    request: async (url, options) => {
+      requests.push({ url, options });
+      return {
+        data:
+          options?.method === "POST" ? { started: true, fullCi: { available: true, sha, status: "requested" } } : state
+      };
+    }
+  };
+  const context = { window: { App }, App, document: { createElement: tag => new Element(tag) } };
+  vm.runInNewContext(fs.readFileSync(path.join(root, "public/js/admin-updates.js"), "utf8"), context);
+  const cleanup = context.window.renderSystemUpdates(new Element("panel"), true);
+  await new Promise(resolve => setImmediate(resolve));
+  const run = elements.find(el => el.tag === "button" && el.textContent === "Chạy Full CI");
+  assert.ok(run);
+  assert.equal(run.disabled, false);
+  await run.events.click();
+  const post = requests.filter(r => r.options?.method === "POST");
+  assert.equal(post.length, 1);
+  assert.equal(post[0].url, "/api/admin/system/updates/ci");
+  assert.equal(post[0].options.body.confirm, "FULL_CI");
+  assert.equal(run.disabled, true);
+  assert.ok(elements.some(el => String(el.textContent).includes("Đã yêu cầu, đang chờ GitHub")));
+  listeners.get("system:updates:meta")({
+    fullCi: { available: false, sha, status: "unavailable", reason: "token_missing" }
+  });
+  assert.equal(run.disabled, true);
+  assert.ok(elements.some(el => String(el.textContent).includes("quyền Actions đọc/ghi")));
+  cleanup();
+  assert.equal(listeners.size, 0);
+});

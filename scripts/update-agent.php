@@ -7,6 +7,7 @@ const RUNTIME_DIR = '/www/server/app-update';
 const STATE_DIR = '/www/backup/app-updates';
 const STATE_FILE = STATE_DIR . '/current.json';
 const HISTORY_FILE = STATE_DIR . '/history.jsonl';
+require_once __DIR__ . '/system-ci.php';
 
 if (!is_dir(STATE_DIR)) {
     mkdir(STATE_DIR, 0700, true);
@@ -185,6 +186,7 @@ function snapshot(bool $fetch = false): array
     return [
         'configured' => true,
         'ci' => releaseCiStatus($latest['sha']),
+        'fullCi' => systemCiStatus($current['sha']),
         'checkedAt' => gmdate('c'),
         'current' => $current + ['version' => versionAt($current['sha'])],
         'latest' => $latest + ['version' => versionAt($latest['sha'])],
@@ -307,6 +309,8 @@ function syncRuntime(): void
     foreach ([
         APP_DIR . '/scripts/update-agent.php' => RUNTIME_DIR . '/update-agent.php',
         APP_DIR . '/scripts/verify-release-ci.php' => RUNTIME_DIR . '/verify-release-ci.php',
+        APP_DIR . '/scripts/system-ci.php' => RUNTIME_DIR . '/system-ci.php',
+        APP_DIR . '/scripts/verify-release-evidence.php' => RUNTIME_DIR . '/verify-release-evidence.php',
         APP_DIR . '/deploy.sh' => RUNTIME_DIR . '/deploy.sh'
     ] as $source => $target) {
         if (!is_file($source)) {
@@ -433,6 +437,17 @@ try {
     }
     if ($command === 'history') {
         outputJson(['history' => history(50), 'state' => refreshState()]);
+    }
+    if (preg_match('/^ci-run ([0-9a-f]{40})$/', $command, $match)) {
+        $target = $match[1];
+        if (git(['rev-parse', 'HEAD']) !== $target) throw new RuntimeException('release_identity_mismatch');
+        $runtimeSha = command(['docker', 'compose', 'exec', '-T', 'app', 'node', '-e',
+            'process.stdout.write(require("./services/releaseIdentity").current().releaseSha)']);
+        if ($runtimeSha !== $target) throw new RuntimeException('release_identity_mismatch');
+        outputJson(systemCiDispatch($target));
+    }
+    if ($command === 'ci-status') {
+        outputJson(['fullCi' => systemCiStatus(git(['rev-parse', 'HEAD']), true)]);
     }
     if ($command === 'deploy') {
         fetchMain();

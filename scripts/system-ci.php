@@ -1,0 +1,130 @@
+<?php
+declare(strict_types=1);
+require_once __DIR__ . '/verify-release-evidence.php';
+
+/** Host-only Full CI control; never accepts a repository, workflow, ref or token from the browser. */
+function systemCiFile(): string
+{
+    return (getenv('SYSTEM_CI_STATE_FILE') ?: '/www/backup/app-updates/full-ci.json');
+}
+
+function systemCiRead(): array
+{
+    $raw = is_file(systemCiFile()) ? file_get_contents(systemCiFile()) : '';
+    return json_decode((string) $raw, true) ?: [];
+}
+
+function systemCiWrite(array $data): void
+{
+    $file = systemCiFile();
+    if (!is_dir(dirname($file))) mkdir(dirname($file), 0700, true);
+    $temp = $file . '.next';
+    file_put_contents($temp, json_encode($data), LOCK_EX);
+    chmod($temp, 0600);
+    rename($temp, $file);
+}
+
+function systemCiNormalize(array $runs, string $sha, array $request = [], ?int $now = null): array
+{
+    $now ??= time();
+    $matches = array_values(array_filter($runs, static fn(array $run): bool =>
+        ($run['head_branch'] ?? '') === 'main' &&
+        ($run['path'] ?? '') === '.github/workflows/full-ci.yml' &&
+        ($run['display_title'] ?? '') === 'Full CI ' . $sha &&
+        in_array($run['event'] ?? '', ['schedule', 'workflow_dispatch'], true)
+    ));
+    usort($matches, static fn(array $a, array $b): int => ($b['id'] ?? 0) <=> ($a['id'] ?? 0));
+    $run = $matches[0] ?? null;
+    $pending = ($request['sha'] ?? '') === $sha &&
+        (int) ($request['requestedAt'] ?? 0) > 0 &&
+        (!$run || (int) ($run['id'] ?? 0) <= (int) ($request['previousRunId'] ?? 0));
+    $base = ['available' => true, 'sha' => $sha, 'checkedAt' => gmdate('c', $now)];
+    if ($pending) {
+        return $base + [
+            'status' => $now - (int) $request['requestedAt'] < 120 ? 'requested' : 'unknown',
+            'conclusion' => null,
+            'requestedAt' => gmdate('c', (int) $request['requestedAt']),
+            'reason' => 'waiting_for_github'
+        ];
+    }
+    if (!$run) return $base + ['status' => 'not_run', 'conclusion' => null];
+    $repository = getenv('UPDATE_GITHUB_REPOSITORY') ?: 'ismd5/myapp';
+    // Build the URL ourselves; GitHub response fields are never used as arbitrary links.
+    return $base + [
+        'runId' => (int) $run['id'],
+        'status' => (string) ($run['status'] ?? 'unknown'),
+        'conclusion' => ($run['status'] ?? '') === 'completed' ? ($run['conclusion'] ?? null) : null,
+        'startedAt' => $run['created_at'] ?? null,
+        'finishedAt' => ($run['status'] ?? '') === 'completed' ? ($run['updated_at'] ?? null) : null,
+        'url' => 'https://github.com/' . $repository . '/actions/runs/' . (int) $run['id']
+    ];
+}
+
+function systemCiStatus(string $sha, bool $force = false, ?callable $api = null, bool $persist = true): array
+{
+    if (!preg_match('/^[0-9a-f]{40}$/', $sha)) throw new RuntimeException('invalid_target');
+    $cache = systemCiRead();
+    if (($cache['sha'] ?? '') !== $sha) $cache = [];
+    if (!$force && ($cache['sha'] ?? '') === $sha && time() - (int) ($cache['fetchedAt'] ?? 0) < 15)
+        return $cache['result'] ?? [];
+    $api ??= 'releaseEvidenceApi';
+    try {
+        $data = $api('/actions/workflows/full-ci.yml/runs?per_page=20');
+        $result = systemCiNormalize($data['workflow_runs'] ?? [], $sha, $cache);
+    } catch (Throwable $e) {
+        $result = [
+            'available' => false, 'sha' => $sha, 'status' => 'unavailable', 'conclusion' => null,
+            'reason' => $e->getMessage() === 'github_evidence_token_missing' ? 'token_missing' : 'github_unavailable'
+        ];
+    }
+    if ($persist) {
+        $file = systemCiFile();
+        if (!is_dir(dirname($file))) mkdir(dirname($file), 0700, true);
+        $lock = fopen($file . '.lock', 'c');
+        chmod($file . '.lock', 0600);
+        if ($lock && flock($lock, LOCK_EX | LOCK_NB)) {
+            $latest = systemCiRead();
+            if (($latest['sha'] ?? '') === $sha) $cache = $latest;
+            if ($result['available']) $result = systemCiNormalize($data['workflow_runs'] ?? [], $sha, $cache);
+            systemCiWrite(array_merge($cache, ['sha' => $sha, 'fetchedAt' => time(), 'result' => $result]));
+            flock($lock, LOCK_UN);
+        } elseif ($result['available']) {
+            $result = systemCiNormalize($data['workflow_runs'] ?? [], $sha, systemCiRead());
+        }
+        if ($lock) fclose($lock);
+    }
+    return $result;
+}
+
+function systemCiDispatch(string $sha, ?callable $api = null): array
+{
+    if (!preg_match('/^[0-9a-f]{40}$/', $sha)) throw new RuntimeException('invalid_target');
+    $file = systemCiFile();
+    if (!is_dir(dirname($file))) mkdir(dirname($file), 0700, true);
+    $lock = fopen($file . '.lock', 'c');
+    chmod($file . '.lock', 0600);
+    if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) throw new RuntimeException('full_ci_busy');
+    $api ??= 'releaseEvidenceApi';
+    try {
+        $status = systemCiStatus($sha, true, $api, false);
+        if (!$status['available']) throw new RuntimeException($status['reason']);
+        if (in_array($status['status'], ['requested', 'queued', 'in_progress', 'waiting', 'pending'], true))
+            return ['started' => false, 'fullCi' => $status];
+        // Reserve before dispatch so an ambiguous HTTP timeout cannot cause an immediate duplicate.
+        $request = ['sha' => $sha, 'requestedAt' => time(), 'previousRunId' => max((int) ($status['runId'] ?? 0), (int) (systemCiRead()['previousRunId'] ?? 0))];
+        systemCiWrite($request);
+        try {
+            $api('/actions/workflows/full-ci.yml/dispatches', [
+                'ref' => 'main', 'inputs' => ['sha' => $sha, 'production' => true]
+            ]);
+        } catch (Throwable $e) {
+            throw new RuntimeException('full_ci_dispatch_unconfirmed');
+        }
+        $result = systemCiNormalize([], $sha, $request);
+        systemCiWrite($request + ['result' => $result, 'fetchedAt' => time()]);
+        return ['started' => true, 'fullCi' => $result];
+    } finally {
+        flock($lock, LOCK_UN);
+        fclose($lock);
+    }
+}

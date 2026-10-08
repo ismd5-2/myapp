@@ -75,7 +75,9 @@
   "light": "Light",
   "dark": "Dark",
   "system": {
-    "unsupported_language": "Unsupported language"
+    "unsupported_language": "Unsupported language",
+    "ci_token_missing": "Configure a host GitHub token with Actions read/write permission.",
+    "ci_request_failed": "Unable to confirm CI request. Refresh status or check GitHub Actions; verify token Actions read/write permission."
   },
   "language": "Language",
   "mode": "Mode",

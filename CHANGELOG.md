@@ -1,5 +1,12 @@
 ## 1.42.0 — 2026-10-08
 
+## 2026-10-08 — Admin Full CI control (core 1.42.1)
+
+- Thêm Chạy Full CI, cập nhật trạng thái và link log tại Hệ thống nâng cao → Quản lý cập nhật; giữ exact runtime SHA, không deploy.
+- Dùng updater SSH forced-command và host GitHub token; quyền updates.write, recent auth, rate limit và audit. Chặn duplicate/pending, không mượn PASS cũ; thiếu token hiển thị hướng dẫn.
+- Trạng thái Socket.IO chỉ cho người có updates.read; GitHub certification vẫn qua verifier hiện có.
+
+
 ## 2026-10-08 — CI cadence
 
 - Test liên quan + Fast CI trước merge; health/readiness mỗi deploy.

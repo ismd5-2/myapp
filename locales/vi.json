@@ -75,7 +75,9 @@
   "light": "Sáng",
   "dark": "Tối",
   "system": {
-    "unsupported_language": "Ngôn ngữ không được hỗ trợ"
+    "unsupported_language": "Ngôn ngữ không được hỗ trợ",
+    "ci_token_missing": "Cần cấu hình token GitHub có quyền Actions đọc/ghi trên máy chủ.",
+    "ci_request_failed": "Không thể xác nhận yêu cầu CI. Cập nhật trạng thái hoặc xem GitHub Actions; kiểm tra quyền Actions đọc/ghi của token."
   },
   "language": "Ngôn ngữ",
   "mode": "Chế độ",
