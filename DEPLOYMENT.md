@@ -1,5 +1,11 @@
 # Cài đặt và chuyển QuangIT sang VPS mới
 
+## Phát triển và kiểm thử tại VPS — 2026-10-09, core 1.45.0
+
+Mặc định dùng branch/worktree riêng trên VPS để sửa và chạy test trước khi commit/push lên GitHub. Test phải có container/database/volume/khóa riêng, cổng loopback; không mount writable dữ liệu production. Kiểm tài nguyên, chạy tuần tự và không chạy test nặng cùng build/deploy. VPS hiện tại khoảng 2 GB RAM: Full CI vẫn chạy trên GitHub khi local không đủ tài nguyên theo [CI_POLICY.md](docs/CI_POLICY.md).
+
+Chỉ deploy source đã lưu Git và qua CI bắt buộc bằng pipeline/deploy.sh hiện có; local PASS không bypass gate SHA. Không sửa thử tại `/www/wwwroot/quangit.pro`. Quy trình đầy đủ được lưu trong `AGENTS.md`; không cần env/volume/key production mới hoặc cài self-hosted runner.
+
 ## R5 browser/CSP — core 1.45.0, 2026-10-08
 
 Deploy đầy đủ source và assets mới `public/js/profile-*.js`; không chép riêng template Hồ sơ. Không cần env/volume/key mới. Giữ CSP_MODE=enforce và CSP_PUBLIC_REPORT_ONLY=on: profile/admin/auth chặt, public/share/addon vẫn đo candidate trước khi enforce thêm. X-Requested-Page qua proxy cần giữ X-App-CSP-Scope để frontend tải document mới khi đổi nhóm CSP; không strip header này. Full CI bắt buộc trước merge R5; mỗi deploy kiểm health/readiness/SHA và provider smoke hiện có. Chi tiết phạm vi/test: [END_TO_END_QUALITY.md](docs/END_TO_END_QUALITY.md).

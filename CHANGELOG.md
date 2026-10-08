@@ -1,5 +1,9 @@
 ## 1.45.0 — 2026-10-08
 
+## VPS-first development — 2026-10-09
+
+Record owner-selected workflow: develop and run isolated targeted tests on the VPS before committing/pushing a stable branch to GitHub. Preserve required CI, exact-SHA deployment and production data boundaries; no new runner or runtime configuration.
+
 ## CI efficiency — 2026-10-09
 
 Avoid duplicate credential browser runners on Full CI PRs and auto-merge runners on main CI. Unrelated labels no longer cancel/restart Full CI; diagnostics retain 7 days. Required checks and deployment identity gates remain intact.
