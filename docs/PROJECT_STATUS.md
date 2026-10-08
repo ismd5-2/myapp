@@ -2,9 +2,9 @@
 
 > Cập nhật gần nhất: 2026-10-08
 > Source baseline rà soát sau P0–P7: `158e1ae2f2fa0bddf53c84377a2037a66134ca71`
-> App version: `1.40.0` (R1 Distributed Migration & Compatibility Gate; rollout/evidence kiểm theo commit hiện tại)
+> App version: `1.40.1` (R1 Distributed Migration & Compatibility Gate; rollout/evidence kiểm theo commit hiện tại)
 
-## R1 Distributed Migration — core 1.40.0
+## R1 Distributed Migration — core 1.40.1
 
 - Implementation: Mongo lease chung cho apply/batch/rollback; owner/run token/heartbeat và CAS cho từng migration.
 - Startup chờ runner rồi kiểm checksum/schema; failed/interrupted không tự replay; destructive/unknown yêu cầu maintenance explicit.
@@ -182,7 +182,7 @@ Object Storage Drivers hoàn tất core 1.27.0: S3-compatible S3/R2/MinIO, cấu
 
 ## Công việc tiếp theo
 
-R0 đã DONE. R1 có implementation core 1.40.0; đóng đủ gate trước khi chuyển **R2 Automated Release Evidence**. Các mục dưới đây là lịch sử foundation đã có; xem roadmap mới ở đầu ROADMAP.md.
+R0 đã DONE. R1 có implementation core 1.40.1; đóng đủ gate trước khi chuyển **R2 Automated Release Evidence**. Các mục dưới đây là lịch sử foundation đã có; xem roadmap mới ở đầu ROADMAP.md.
 
 
 Roadmap core cũ P0 → P9 đã hoàn tất. Giai đoạn production-grade hiện có:

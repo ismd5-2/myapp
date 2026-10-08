@@ -1,3 +1,10 @@
+## 2026-10-08 — R1 deployment rollback compatibility (core 1.40.1)
+
+- Auto rollback kiểm manifest ID/checksum của artifact cũ với Mongo history thực tế trước khi reset/build/start; failed/interrupted/running/newer schema hoặc DB unavailable chặn rollback và giữ app dừng cho operator recovery.
+- Startup và rollback dùng chung compatibility validator; CLI rollback check chỉ đọc, không chạy migration hoặc tự sửa history.
+- Health/readiness deploy chờ tối đa 6 phút, thay 30s để phù hợp migration runner; rollback pin RELEASE_SHA của artifact cũ.
+- Regression thực thi rollback shell bằng doubles và kiểm CLI với Mongo cách ly.
+
 ## 2026-10-08 — R1 Distributed Migration & Compatibility Gate (core 1.40.0)
 
 - Apply/batch/rollback dùng lease Mongo chung, migration owner/run token/heartbeat và CAS; startup nhiều instance chỉ có một runner.
