@@ -29,3 +29,6 @@
         lang: "<%=i18n.language || systemData.systemConfig.app.lang%>"
     };
 </script>
+
+<script type="application/json" data-core-i18n><%- JSON.stringify({lang: i18n.language, messages: i18n.messages || {}}).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029') %></script>
+<script src="/js/i18n.js"></script>
