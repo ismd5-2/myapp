@@ -122,8 +122,8 @@ function context(doc, directory) {
               const id = "cron-" + ++cronSequence;
               const timer = setInterval(
                 () =>
-                  Promise.resolve()
-                    .then(handler)
+                  require("../addonTimer")
+                    .run(String(doc._id) + ":" + id, interval, handler)
                     .catch(error => require("../logger").error("addon.cron_failed", { addon: doc._id, error })),
                 interval * 1000
               );

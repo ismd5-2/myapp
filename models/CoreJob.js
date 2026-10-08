@@ -17,6 +17,8 @@ const coreJobSchema = new mongoose.Schema(
     runAt: { type: Date, default: Date.now, index: true },
     lockedAt: { type: Date, default: null },
     workerId: { type: String, default: "" },
+    runToken: { type: String, default: "" },
+    leaseUntil: { type: Date, default: null },
     lastError: { type: String, default: "", maxlength: 2000 },
     result: { type: mongoose.Schema.Types.Mixed, default: null },
     finishedAt: { type: Date, default: null },
@@ -28,5 +30,7 @@ const coreJobSchema = new mongoose.Schema(
 coreJobSchema.index({ dedupeKey: 1 }, { unique: true, partialFilterExpression: { dedupeKey: { $type: "string" } } });
 
 coreJobSchema.index({ status: 1, runAt: 1, priority: -1, createdAt: 1 });
+
+coreJobSchema.index({ status: 1, leaseUntil: 1 });
 
 module.exports = mongoose.model("CoreJob", coreJobSchema);

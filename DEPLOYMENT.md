@@ -2,13 +2,19 @@
 
 Đây là hướng dẫn cài **hệ thống lõi QuangIT** từ repository [ismd5/myapp](https://github.com/ismd5/myapp). Addon được cài riêng sau khi hệ thống hoạt động.
 
-**Đối chiếu lần cuối:** 2026-10-06, core **1.30.0**. Cấu hình chuẩn: Node.js 22 trong Docker, MongoDB 8, Redis 8, Docker Compose v2 và Nginx/aaPanel phía trước ứng dụng.
+**Đối chiếu R0 ownership/shutdown:** 2026-10-08, core **1.39.0** (các bước nền giữ cấu hình Node/Mongo/Redis hiện có). Cấu hình chuẩn: Node.js 22 trong Docker, MongoDB 8, Redis 8, Docker Compose v2 và Nginx/aaPanel phía trước ứng dụng.
 
 > Nếu chuyển hệ thống đang chạy, đọc [phần chuyển VPS](#8-chuyển-hệ-thống-đang-chạy-sang-vps-mới) trước. Giữ dữ liệu và khóa cũ; không tạo tài khoản admin hoặc khóa mã hóa mới trên VPS đích.
 
 - **Cài mới:** làm phần 1–6, sau đó kiểm tra phần 9.
 - **Chuyển VPS:** làm phần 8; chuẩn bị Docker/Git/HTTPS theo phần 2, 3 và 6.1.
 - **Cập nhật sau này:** dùng phần 7; phục hồi/rollback ở phần 10.
+
+## R0: cập nhật ownership của tác vụ nền
+
+Không có env/key mới. Lease 120 giây, heartbeat 20 giây; đồng bộ đồng hồ host. Migration chỉ thêm index, không reset công việc đang chạy. Giữ graceful SIGTERM/Compose stop grace hiện có. SystemTask và OperationLock là trạng thái thực thi hiện tại, giữ ngoài backup/restore; CoreJob vẫn được sao lưu.
+
+Trước rollback source cũ, dừng/drain worker và kiểm job đang chạy; không chạy mixed-version nhiều node vì source cũ còn global startup reset. R0 chưa tự bật load balancing. Xem [ASYNC_OWNERSHIP.md](docs/ASYNC_OWNERSHIP.md).
 
 ## 1. Cần chuẩn bị
 

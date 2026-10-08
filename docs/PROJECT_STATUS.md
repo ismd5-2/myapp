@@ -2,7 +2,15 @@
 
 > Cập nhật gần nhất: 2026-10-08
 > Source baseline rà soát sau P0–P7: `158e1ae2f2fa0bddf53c84377a2037a66134ca71`
-> App version: `1.38.1` (P7 External Provider & Release Smoke Matrix; production browser smoke chạy trên GitHub runner sau deploy và evidence vẫn khóa theo exact SHA)
+> App version: `1.39.0` (R0 Async Ownership & Safe Restart; rollout/evidence kiểm theo commit hiện tại)
+
+## R0 Async Ownership — core 1.39.0
+
+- Implementation: lease 120s/heartbeat 20s, worker/run token và expiry CAS cho CoreJob/SystemTask; startup chỉ recover expired, grace cho legacy.
+- Shutdown dừng claim/drain trước Mongo disconnect; addon host timers có slot và execution lease.
+- Mongo multi-process regression đã PASS trong môi trường cách ly; CI/merge/deploy/Full CI của release phải xác nhận riêng trước DONE.
+- SystemTask registry giữ ngoài backup/restore để không thay lease đang sống; CoreJob vẫn được backup.
+- Hướng dẫn/giới hạn: [ASYNC_OWNERSHIP.md](ASYNC_OWNERSHIP.md). R1–R8 chưa triển khai.
 
 ## Nguồn sự thật
 
@@ -159,13 +167,13 @@ Object Storage Drivers hoàn tất core 1.27.0: S3-compatible S3/R2/MinIO, cấu
 
 - Chủ dự án yêu cầu xây theo hướng hỗ trợ load balancing.
 - Quyết định: một codebase, nhiều app instance; Mongo/Redis và dữ liệu runtime dùng chung. Thử hai container cùng VPS trước, nhiều VPS sau.
-- Tài liệu mục tiêu: [LOAD_BALANCING_ARCHITECTURE.md](LOAD_BALANCING_ARCHITECTURE.md); roadmap mở rộng R0–R8, R0 vẫn là việc kế tiếp.
+- Tài liệu mục tiêu: [LOAD_BALANCING_ARCHITECTURE.md](LOAD_BALANCING_ARCHITECTURE.md); roadmap mở rộng R0–R8; R0 đang được triển khai, R1 là mục kế tiếp sau khi R0 đóng gate.
 - R0/R1 xử lý async/migration trước scale; R4/R6/R7 bổ sung metrics/addon distribution/storage nhiều node; R8 rollout proxy/Compose/drain/rolling deployment sau gate.
 - Compose hiện host port cố định 3000, volume local; Socket.IO giữ polling mặc định. Chưa cấu hình hoặc kiểm chứng LB production, không ghi load-balancing-ready.
 
 ## Công việc tiếp theo
 
-Giai đoạn **R0–R8** đã lập kế hoạch sau rà soát ngày 2026-10-08. Bắt đầu **R0 Async Ownership & Safe Restart** khi chủ repository yêu cầu triển khai hoặc nói “tiếp tục”. Các mục dưới đây là lịch sử foundation đã có; xem roadmap mới ở đầu ROADMAP.md.
+R0 có implementation core 1.39.0; hoàn tất CI/deploy/Full CI để đóng R0, rồi mục kế tiếp là **R1 Distributed Migration & Compatibility Gate**. Các mục dưới đây là lịch sử foundation đã có; xem roadmap mới ở đầu ROADMAP.md.
 
 
 Roadmap core cũ P0 → P9 đã hoàn tất. Giai đoạn production-grade hiện có:

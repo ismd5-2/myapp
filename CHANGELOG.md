@@ -1,3 +1,11 @@
+## 2026-10-08 — R0 Async Ownership & Safe Restart (core 1.39.0)
+
+- CoreJob/SystemTask dùng worker/run token, lease/heartbeat và expiry CAS; startup không reset công việc của node còn sống.
+- Recover lease hết hạn, legacy grace, cooperative signal/idempotency contract; timeout job FAILED thay tự replay handler chưa xác nhận dừng.
+- Shutdown dừng claim và drain trước Mongo disconnect; addon host cron dùng slot + execution lease chống duplicate/overlap.
+- SystemTask registry cùng OperationLock giữ ngoài restore; không upsert stale completion. Migration index additive, không reset running work.
+- Regression heartbeat/DB loss và hai process trên MongoDB cách ly; xem docs/ASYNC_OWNERSHIP.md cho at-least-once/native/rollback limits.
+
 ## 2026-10-07 — Nâng cấp addon Bot Telegram 1.1.0
 
 - Mở rộng trình gửi văn bản/media, bình chọn, xúc xắc, vị trí, liên hệ, định dạng HTML/MarkdownV2 và nút inline; gửi nhiều chat trả kết quả từng đích.

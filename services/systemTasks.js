@@ -5,6 +5,9 @@ require("../models/User");
 const AppError = require("./appError");
 const logger = require("./logger");
 
+const lease = require("./asyncLease");
+const live = new Map();
+let recoveryTimer = null;
 const watchers = new Set();
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 100;
@@ -30,6 +33,8 @@ function serialize(doc) {
     status: value.status,
     progress: value.progress,
     message: value.message || "",
+    workerId: value.workerId || "",
+    leaseUntil: value.leaseUntil || null,
     actor: value.actor
       ? {
           id: String(value.actor._id || value.actor),
@@ -91,19 +96,48 @@ async function publish({ distributed = true } = {}) {
   }
 }
 
-async function init() {
-  const now = new Date();
-  await SystemTask.updateMany(
-    { status: "running" },
+async function recoverExpired() {
+  const result = await SystemTask.updateMany(
+    { status: "running", ...lease.expired() },
     {
       $set: {
         status: "failed",
         progress: 100,
-        message: "interrupted_by_restart",
-        finishedAt: now
+        message: "worker_lease_expired",
+        finishedAt: new Date(),
+        workerId: "",
+        runToken: "",
+        leaseUntil: null
       }
     }
   );
+  if (result.modifiedCount) await publish();
+}
+async function init() {
+  await recoverExpired();
+  if (!recoveryTimer) {
+    recoveryTimer = setInterval(
+      () => recoverExpired().catch(error => logger.warn("system_tasks.recover_failed", { error })),
+      20_000
+    );
+    recoveryTimer.unref?.();
+  }
+}
+async function stop({ timeoutMs = 1000 } = {}) {
+  clearInterval(recoveryTimer);
+  recoveryTimer = null;
+  let timeout;
+  try {
+    await Promise.race([
+      Promise.allSettled([...live.values()].map(item => item.done)),
+      new Promise(resolve => {
+        timeout = setTimeout(resolve, timeoutMs);
+      })
+    ]);
+  } finally {
+    clearTimeout(timeout);
+  }
+  await Promise.allSettled([...live.values()].map(item => item.fail(new Error("worker_shutdown"))));
 }
 
 async function start({ kind, title, actor = null, metadata = {} }) {
@@ -121,8 +155,19 @@ async function start({ kind, title, actor = null, metadata = {} }) {
     progress: 1,
     actor: actor || null,
     metadata: safeMetadata(metadata),
-    startedAt: new Date()
+    startedAt: new Date(),
+    ...lease.identity()
   });
+  const guard = lease.monitor(SystemTask, doc, { onLost: () => finish().catch(() => {}) });
+  let resolveDone;
+  const done = new Promise(resolve => {
+    resolveDone = resolve;
+  });
+  const finish = async () => {
+    await guard.close();
+    live.delete(String(doc._id));
+    resolveDone();
+  };
   await publish();
   require("./eventBus")
     .emit(
@@ -136,54 +181,71 @@ async function start({ kind, title, actor = null, metadata = {} }) {
       }
     )
     .catch(() => {});
-  return {
+  const handle = {
     id: String(doc._id),
+    signal: guard.signal,
+    assertLease: guard.assert,
     async update(progress, message = "") {
+      guard.assert();
       const percent = Math.min(99, Math.max(1, Number(progress) || 1));
-      await SystemTask.updateOne(
-        { _id: doc._id, status: "running" },
-        { $set: { progress: percent, message: String(message || "").slice(0, 500) } }
-      );
+      const result = await SystemTask.updateOne(guard.filter(), {
+        $set: { progress: percent, message: String(message || "").slice(0, 500) }
+      });
+      if (result.matchedCount !== 1) {
+        guard.abort();
+        throw new Error("async_lease_lost");
+      }
       await publish();
     },
     async success(message = "completed", metadataPatch = {}) {
-      await SystemTask.updateOne(
-        { _id: doc._id },
-        {
+      try {
+        guard.assert();
+        const result = await SystemTask.updateOne(guard.filter(), {
           $set: {
-            kind: doc.kind,
-            title: doc.title,
-            actor: doc.actor,
-            startedAt: doc.startedAt,
             status: "success",
             progress: 100,
-            message: String(message || "completed").slice(0, 500),
+            message: String(message).slice(0, 500),
             finishedAt: new Date(),
-            metadata: { ...safeMetadata(doc.metadata), ...safeMetadata(metadataPatch) }
+            metadata: { ...safeMetadata(doc.metadata), ...safeMetadata(metadataPatch) },
+            workerId: "",
+            runToken: "",
+            leaseUntil: null
           }
-        },
-        { upsert: true }
-      );
-      await publish();
-      require("./eventBus")
-        .emit(
-          "system_task.completed",
-          { id: String(doc._id), kind: doc.kind, status: "success" },
-          {
-            source: "system-tasks",
-            actor: doc.actor,
-            resource: { type: "system-task", id: String(doc._id) },
-            webhooks: false
-          }
-        )
-        .catch(() => {});
+        });
+        if (result.matchedCount !== 1) throw new Error("async_lease_lost");
+        await publish();
+        require("./eventBus")
+          .emit(
+            "system_task.completed",
+            { id: String(doc._id), kind: doc.kind, status: "success" },
+            {
+              source: "system-tasks",
+              actor: doc.actor,
+              resource: { type: "system-task", id: String(doc._id) },
+              webhooks: false
+            }
+          )
+          .catch(() => {});
+      } finally {
+        await finish();
+      }
     },
     async fail(error) {
       const message = String(error?.message || error || "failed").slice(0, 500);
-      await SystemTask.updateOne(
-        { _id: doc._id, status: "running" },
-        { $set: { status: "failed", progress: 100, message, finishedAt: new Date() } }
-      );
+      const result = await SystemTask.updateOne(guard.filter(), {
+        $set: {
+          status: "failed",
+          progress: 100,
+          message,
+          finishedAt: new Date(),
+          workerId: "",
+          runToken: "",
+          leaseUntil: null
+        }
+      });
+      guard.abort(message);
+      await finish();
+      if (!result.matchedCount) return;
       await publish();
       require("./eventBus")
         .emit(
@@ -199,6 +261,8 @@ async function start({ kind, title, actor = null, metadata = {} }) {
         .catch(() => {});
     }
   };
+  live.set(String(doc._id), { done, fail: handle.fail });
+  return handle;
 }
 
 async function run(info, work) {
@@ -229,6 +293,8 @@ function unsubscribe(socket) {
 
 module.exports = {
   init,
+  stop,
+  recoverExpired,
   snapshot,
   start,
   run,

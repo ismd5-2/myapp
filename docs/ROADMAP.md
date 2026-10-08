@@ -18,7 +18,7 @@
 > Rà soát ngày 2026-10-08 tại source `158e1ae2f2fa0bddf53c84377a2037a66134ca71`, core 1.38.1.
 > Báo cáo: [AUDIT_POST_P0_P7_2026-10-08.md](AUDIT_POST_P0_P7_2026-10-08.md).
 > P0–P7 giữ trạng thái foundation đã hoàn tất theo source/tài liệu; readiness của release hiện tại phải xác nhận riêng bằng runtime/CI/evidence đúng SHA.
-> R0–R8 đều **PLANNED**, chưa triển khai. Khi người dùng nói “tiếp tục”, bắt đầu **R0**.
+> R0 có implementation core 1.39.0; rollout/evidence xem PROJECT_STATUS. R1–R8 vẫn PLANNED. Chỉ tiếp tục R1 sau khi R0 đóng đủ gate.
 
 **Định hướng đã chọn ngày 2026-10-08:** QuangIT phải hỗ trợ nhiều app instance sau load balancer, từ hai container trên một VPS tới nhiều VPS. Kiến trúc và acceptance gate: [LOAD_BALANCING_ARCHITECTURE.md](LOAD_BALANCING_ARCHITECTURE.md). Giữ một codebase; Mongo/Redis/storage dùng chung. R0/R1 là bước đầu, R4/R6/R7 cần đáp ứng boundary nhiều node trước R8 rollout; R2/R3/R5 cung cấp release, recovery và user-journey evidence. Không scale production khi các gate chưa đạt.
 
@@ -38,7 +38,9 @@ Mục tiêu là củng cố foundation hiện có trước khi thêm trung tâm 
 
 ### R0 — Async Ownership & Safe Restart
 
-**Trạng thái:** PLANNED. **Nguồn:** F01 trong báo cáo.
+**Trạng thái:** IMPLEMENTED — core 1.39.0; CI/deploy/Full CI còn phải xác nhận trước DONE. **Nguồn:** F01 trong báo cáo.
+
+Chi tiết: [ASYNC_OWNERSHIP.md](ASYNC_OWNERSHIP.md). Lease/heartbeat/fencing cho CoreJob/SystemTask, drain shutdown và host addon timer slot đã triển khai. Không hứa exactly-once external side effects; singleton addon hooks ngoài host API vẫn cần kiểm riêng.
 
 - Nâng CoreJob và SystemTask hiện có; không tạo queue/task center thứ hai.
 - Owner/run token, leaseUntil/heartbeat; chỉ reclaim lease hết hạn.
