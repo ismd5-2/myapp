@@ -1,10 +1,17 @@
 # Trạng thái dự án QuangIT
 
+## R5 End-to-End Quality & Browser Security — core 1.45.0
+
+Account fragment scripts externalized with managed i18n; profile strict CSP, correct public report nonce, document reload at CSP scope boundaries, verification bootstrap and System theme fixes. Unsaved profile changes require confirmation; outbox uses toast and cleans up owned detail modal/listeners.
+
+Executable browser coverage adds registration/verification/reset, profile/draft/session/tenant boundaries, repeated-tab/reconnect, desktop/mobile vi/en/theme, custom-code-to-admin boundary, outbox and published addon share. Existing passkey/2FA/backup/addon lifecycle/Studio suites reused. Matrix and limits: [END_TO_END_QUALITY.md](END_TO_END_QUALITY.md). CI/deploy/readiness and certification must match the actual release SHA; implementation alone is not production ready. Public/share/addon strict candidate remains report-only pending per-page compatibility evidence. R3 full DR BLOCKED; R6–R8 not implemented.
+
+
 ## R4 Cluster Observability & Resilience — core 1.44.0
 
 Node heartbeat + immutable per-instance history, merged latency histogram/counters, single shared backlog read, maximum per-node resource budget và bảng node dùng i18n. Mongo coordinator giữ streak/cooldown và một writer lịch sử tổng. Redis reconnect nạp lại L1, đối chiếu session/quyền và local-only presence sync; không hứa replay event hay revoke tức thì trong outage. Chi tiết: [CLUSTER_OBSERVABILITY.md](CLUSTER_OBSERVABILITY.md).
 
-R4 implementation hoàn tất; acceptance hai Node process/Mongo/Redis và guest capacity profile được kiểm trong CI. Release/deploy evidence phải đối chiếu đúng SHA hiện tại. Không scale production; R3 full DR vẫn BLOCKED, R5–R8 chưa triển khai.
+R4 implementation hoàn tất; acceptance hai Node process/Mongo/Redis và guest capacity profile được kiểm trong CI. Release/deploy evidence phải đối chiếu đúng SHA hiện tại. Không scale production; R3 full DR vẫn BLOCKED, R5 xem mục hiện tại; R6–R8 chưa triển khai.
 
 
 ## Frontend i18n — core 1.43.0
@@ -28,7 +35,7 @@ Test liên quan + Fast CI trước merge; health/readiness mỗi deploy. Full CI
 
 > Cập nhật gần nhất: 2026-10-08
 > Source baseline rà soát sau P0–P7: `158e1ae2f2fa0bddf53c84377a2037a66134ca71`
-> App version: `1.44.0` (R4; rollout/evidence kiểm theo commit hiện tại)
+> App version: `1.45.0` (R5; rollout/evidence kiểm theo commit hiện tại)
 
 ## R3 Verified Recovery Operations — local verified; full DR BLOCKED, core 1.42.0
 
@@ -39,7 +46,7 @@ Test liên quan + Fast CI trước merge; health/readiness mỗi deploy. Full CI
 - Daily backup and weekly drill were already enabled; choices preserved. Newly seeded/scheduled drill requires valid point within RPO and resource preflight. Local count retention 14 plus age cleanup 3 days; do not treat an old drill as proof of an existing backup.
 - Offsite not configured; independent retrieval of externally escrowed JWT/TOTP/backup keys has no evidence. Fresh-host provisioning/build/startup/admin-login RTO not measured. These are explicit operational blockers, not test-double PASS.
 - Details and setup: [VERIFIED_RECOVERY_OPERATIONS.md](VERIFIED_RECOVERY_OPERATIONS.md). Snapshot evidence above belongs to 1.41.1; rollout/health/Full CI and new-point drills for 1.42.0 must use actual current release identity.
-- R3 implementation/local recovery is complete; R3 full disaster recovery remains BLOCKED until offsite/escrow/clean-host exercise. R4 xem mục hiện tại; R5–R8 not started.
+- R3 implementation/local recovery is complete; R3 full disaster recovery remains BLOCKED until offsite/escrow/clean-host exercise. R4 xem mục hiện tại; R5 xem mục hiện tại; R6–R8 not started.
 
 
 ## R2 Automated Release Evidence — DONE, foundation 1.41.0; follow-up 1.41.1
@@ -106,7 +113,7 @@ Nếu tài liệu lệch source, sửa tài liệu trong cùng PR/commit.
 - Chưa kiểm deployed SHA/Full CI mới nhất, ProviderSmoke database, Redis, log container, backup/drill thật: không có SSH trong phiên rà soát. Health/readiness không thay thế các bằng chứng này.
 - Phát hiện ưu tiên: CoreJob/SystemTask startup recovery toàn cục; migration chỉ khóa process; release evidence chưa tự ghi từ pipeline; production thiếu SHA làm lỏng matching; SLO bucket chung có thể ghi đè khi nhiều node.
 - Báo cáo và phạm vi: [AUDIT_POST_P0_P7_2026-10-08.md](AUDIT_POST_P0_P7_2026-10-08.md).
-- Tại thời điểm audit, R0–R7 đều PLANNED. Sau audit đã bổ sung R8 load balancer; trạng thái hiện tại xem mục R0 ở đầu tài liệu và [ROADMAP.md](ROADMAP.md). Mục kế tiếp khi nói “tiếp tục”: **R5 End-to-End Quality & Browser Security**; R3 operational blockers vẫn giữ.
+- Tại thời điểm audit, R0–R7 đều PLANNED. Sau audit đã bổ sung R8 load balancer; trạng thái hiện tại xem mục R0 ở đầu tài liệu và [ROADMAP.md](ROADMAP.md). Mục kế tiếp khi nói “tiếp tục”: **R6 Addon Compatibility & Stronger Containment**; R3 operational blockers vẫn giữ.
 - Lượt rà soát chỉ cập nhật tài liệu; không triển khai R0, không thay provider/cron/addon đã cài hoặc dữ liệu production.
 
 ## Production hiện tại
@@ -244,8 +251,7 @@ Object Storage Drivers hoàn tất core 1.27.0: S3-compatible S3/R2/MinIO, cấu
 
 ## Công việc tiếp theo
 
-R0/R1/R2 đã DONE. Mục kế tiếp là **R3 Verified Recovery Operations**; chưa tự triển khai trong lượt R1. Các mục dưới đây là lịch sử foundation đã có; xem roadmap mới ở đầu ROADMAP.md.
-
+R0/R1/R2 đã DONE, R4/R5 implementation có acceptance suite; CI/runtime đúng SHA quyết định release ready. R3 full DR vẫn BLOCKED. Mục tiếp theo là **R6 Addon Compatibility & Stronger Containment**; không tự bắt đầu R6 trong lượt R5.
 
 Roadmap core cũ P0 → P9 đã hoàn tất. Giai đoạn production-grade hiện có:
 

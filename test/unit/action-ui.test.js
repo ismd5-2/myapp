@@ -1,3 +1,4 @@
+const { viewSource } = require("../helpers/view-source");
 const { localizedSource } = require("../helpers/frontend-i18n");
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -5,7 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const root = path.resolve(__dirname, "../..");
-const read = file => localizedSource(fs.readFileSync(path.join(root, file), "utf8"));
+const read = file => localizedSource(viewSource(file));
 
 test("shared UI helpers provide Metronic dropdown actions and nearby result alerts", () => {
   const scripts = read("public/js/scripts.js");

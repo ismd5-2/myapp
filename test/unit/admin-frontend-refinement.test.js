@@ -1,3 +1,4 @@
+const { viewSource } = require("../helpers/view-source");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -6,7 +7,7 @@ const vm = require("node:vm");
 const ejs = require("ejs");
 
 const root = path.resolve(__dirname, "../..");
-const read = file => fs.readFileSync(path.join(root, file), "utf8");
+const read = file => viewSource(file);
 
 test("admin analytics and users use compact Metronic dashboard components", () => {
   const admin =

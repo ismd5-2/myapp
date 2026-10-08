@@ -1,10 +1,11 @@
+const { viewSource } = require("../helpers/view-source");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
 
 const root = path.resolve(__dirname, "../..");
-const read = file => fs.readFileSync(path.join(root, file), "utf8");
+const read = file => viewSource(file);
 
 test("TOTP secrets use authenticated encryption and a dedicated key", () => {
   const previous = process.env.TOTP_ENCRYPTION_KEY;

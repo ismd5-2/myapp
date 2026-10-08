@@ -1,9 +1,10 @@
+const { viewSource } = require("../helpers/view-source");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
 const root = path.resolve(__dirname, "../..");
-const read = p => fs.readFileSync(path.join(root, p), "utf8");
+const read = p => viewSource(p);
 
 test("container.ejs is the active Metronic shell", () => {
   const layout = read("views/themes/default/container.ejs");

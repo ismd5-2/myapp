@@ -1,3 +1,4 @@
+const { viewSource } = require("../helpers/view-source");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -8,7 +9,7 @@ const userService = require("../../services/user");
 const accountControl = require("../../services/accountControl");
 
 const root = path.resolve(__dirname, "../..");
-const read = file => fs.readFileSync(path.join(root, file), "utf8");
+const read = file => viewSource(file);
 
 test("account control schema stores timed locks and forced password state without leaking admin reason to safe user", () => {
   const until = new Date(Date.now() + 60 * 60 * 1000);

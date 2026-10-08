@@ -1,3 +1,10 @@
+## 1.45.0 — 2026-10-08
+
+- R5: kiểm thử browser các luồng đăng ký/xác minh/quên mật khẩu, profile/session, outbox và share, dùng lại passkey/2FA/backup/addon lifecycle/Studio.
+- Script các tab Hồ sơ chuyển sang file và App.t; CSP chặt trên profile, nonce đúng cho public report và trang xác minh email. Đổi nhóm CSP tải document mới để code tùy chỉnh không đi tiếp vào admin.
+- Giữ lựa chọn theme System xuyên khởi tạo Metronic và theo thay đổi OS; xác nhận khi rời tên hồ sơ chưa lưu.
+- Outbox dùng toast và hủy modal/listener khi rời tab; response chi tiết cũ không dựng lại modal. Giữ public/share/addon candidate ở report-only và embed được phép.
+
 ## 1.43.0 — 2026-10-08
 
 ## 1.44.0 — 2026-10-08

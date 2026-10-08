@@ -388,7 +388,19 @@
     "avatar_too_large": "Avatar exceeds the 2 MB limit.",
     "avatar_updated": "Avatar updated.",
     "password_description": "Change your sign-in password. Other signed-in sessions will be revoked.",
-    "current_password": "Current password"
+    "current_password": "Current password",
+    "discard_changes": "You have unsaved changes. Discard them and continue?",
+    "unlink_provider": "Unlink {{provider}}?",
+    "link_provider": "Link your account to {{provider}}?",
+    "provider_linked": " · Linked",
+    "provider_not_linked": " · Not linked",
+    "unlink": "Unlink",
+    "link": "Link",
+    "unlinked": "Account unlinked.",
+    "telegram_open": "Open the Telegram bot to confirm linking",
+    "telegram_hint": "The link expires in 5 minutes. Press Start in the private bot chat.",
+    "linked": "Account linked.",
+    "link_failed": "Linking failed. The provider account may already belong to another account."
   },
   "modal": {
     "test_body": "Modal loader is working."

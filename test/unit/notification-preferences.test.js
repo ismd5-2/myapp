@@ -1,3 +1,4 @@
+const { viewSource } = require("../helpers/view-source");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -8,7 +9,7 @@ const Notification = require("../../models/Notification");
 const preferences = require("../../services/notificationPreferences");
 
 const root = path.resolve(__dirname, "../..");
-const read = file => fs.readFileSync(path.join(root, file), "utf8");
+const read = file => viewSource(file);
 
 test("notification preference defaults preserve legacy push behavior without enabling optional email", () => {
   const enabled = preferences.effective({ settings: { notification: true } });

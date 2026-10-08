@@ -20,6 +20,6 @@ test("Metronic theme links do not navigate and System follows OS color-scheme ch
   assert.match(scripts, /localStorage\.setItem\("data-bs-theme", mode\)/);
   assert.match(scripts, /data-bs-theme-mode/);
   assert.match(scripts, /media\.addEventListener\("change", syncSystem\)/);
-  assert.match(scripts, /if \(preference\(\) === "system"\) apply\("system"\)/);
+  assert.match(scripts, /if \(selectedPreference === "system"\) apply\("system"\)/);
   assert.match(scripts, /event\.preventDefault\(\)/);
 });

@@ -1,10 +1,17 @@
 # Roadmap lõi QuangIT
 
+## R5 End-to-End Quality & Browser Security — core 1.45.0
+
+Account fragment scripts externalized with managed i18n; profile strict CSP, correct public report nonce, document reload at CSP scope boundaries, verification bootstrap and System theme fixes. Unsaved profile changes require confirmation; outbox uses toast and cleans up owned detail modal/listeners.
+
+Executable browser coverage adds registration/verification/reset, profile/draft/session/tenant boundaries, repeated-tab/reconnect, desktop/mobile vi/en/theme, custom-code-to-admin boundary, outbox and published addon share. Existing passkey/2FA/backup/addon lifecycle/Studio suites reused. Matrix and limits: [END_TO_END_QUALITY.md](END_TO_END_QUALITY.md). CI/deploy/readiness and certification must match the actual release SHA; implementation alone is not production ready. Public/share/addon strict candidate remains report-only pending per-page compatibility evidence. R3 full DR BLOCKED; R6–R8 not implemented.
+
+
 ## R4 Cluster Observability & Resilience — core 1.44.0
 
 Node heartbeat + immutable per-instance history, merged latency histogram/counters, single shared backlog read, maximum per-node resource budget và bảng node dùng i18n. Mongo coordinator giữ streak/cooldown và một writer lịch sử tổng. Redis reconnect nạp lại L1, đối chiếu session/quyền và local-only presence sync; không hứa replay event hay revoke tức thì trong outage. Chi tiết: [CLUSTER_OBSERVABILITY.md](CLUSTER_OBSERVABILITY.md).
 
-R4 implementation hoàn tất; acceptance hai Node process/Mongo/Redis và guest capacity profile được kiểm trong CI. Release/deploy evidence phải đối chiếu đúng SHA hiện tại. Không scale production; R3 full DR vẫn BLOCKED, R5–R8 chưa triển khai.
+R4 implementation hoàn tất; acceptance hai Node process/Mongo/Redis và guest capacity profile được kiểm trong CI. Release/deploy evidence phải đối chiếu đúng SHA hiện tại. Không scale production; R3 full DR vẫn BLOCKED, R5 xem mục hiện tại; R6–R8 chưa triển khai.
 
 
 ## Frontend i18n — core 1.43.0
@@ -44,7 +51,7 @@ Test liên quan + Fast CI trước merge; health/readiness mỗi deploy. Full CI
 > Rà soát ngày 2026-10-08 tại source `158e1ae2f2fa0bddf53c84377a2037a66134ca71`, core 1.38.1.
 > Báo cáo: [AUDIT_POST_P0_P7_2026-10-08.md](AUDIT_POST_P0_P7_2026-10-08.md).
 > P0–P7 giữ trạng thái foundation đã hoàn tất theo source/tài liệu; readiness của release hiện tại phải xác nhận riêng bằng runtime/CI/evidence đúng SHA.
-> R0 DONE — core 1.39.0, PR #203; CI/deploy/health/Full CI đã PASS cho commit phát hành. Evidence xem PROJECT_STATUS. R1 DONE — core 1.40.1, PR #204/#205/#206; CI/deploy/health/Full CI PASS. R2 DONE — foundation 1.41.0, PR #211; follow-up 1.41.1 dùng dispatcher explicit để hỗ trợ chuỗi auto-merge; CI/deploy/health/Full CI/automatic Release Evidence PASS tại `a8805c0979b5113869365299283bcd217d50992e`. R3 local verification implemented/verified; full DR BLOCKED pending offsite/escrow/clean-host evidence. R4 xem mục hiện tại; R5–R8 PLANNED.
+> R0 DONE — core 1.39.0, PR #203; CI/deploy/health/Full CI đã PASS cho commit phát hành. Evidence xem PROJECT_STATUS. R1 DONE — core 1.40.1, PR #204/#205/#206; CI/deploy/health/Full CI PASS. R2 DONE — foundation 1.41.0, PR #211; follow-up 1.41.1 dùng dispatcher explicit để hỗ trợ chuỗi auto-merge; CI/deploy/health/Full CI/automatic Release Evidence PASS tại `a8805c0979b5113869365299283bcd217d50992e`. R3 local verification implemented/verified; full DR BLOCKED pending offsite/escrow/clean-host evidence. R4 xem mục hiện tại; R5 xem mục hiện tại; R6–R8 PLANNED.
 
 **Định hướng đã chọn ngày 2026-10-08:** QuangIT phải hỗ trợ nhiều app instance sau load balancer, từ hai container trên một VPS tới nhiều VPS. Kiến trúc và acceptance gate: [LOAD_BALANCING_ARCHITECTURE.md](LOAD_BALANCING_ARCHITECTURE.md). Giữ một codebase; Mongo/Redis/storage dùng chung. R0/R1 là bước đầu, R4/R6/R7 cần đáp ứng boundary nhiều node trước R8 rollout; R2/R3/R5 cung cấp release, recovery và user-journey evidence. Không scale production khi các gate chưa đạt.
 
@@ -135,7 +142,7 @@ Chi tiết: [ASYNC_OWNERSHIP.md](ASYNC_OWNERSHIP.md). Lease/heartbeat/fencing ch
 
 ### R5 — End-to-End Quality & Browser Security
 
-**Trạng thái:** PLANNED. **Foundation:** P2/P5/P7 và frontend hiện có.
+**Trạng thái:** IMPLEMENTED — core 1.45.0; acceptance suite và giới hạn tại [END_TO_END_QUALITY.md](END_TO_END_QUALITY.md), release gate theo exact SHA. **Foundation:** P2/P5/P7 và frontend hiện có.
 
 - Ma trận ưu tiên: login/register/forgot → email/2FA/passkey/session replace; profile; admin quyền; outbox; backup; addon install/update; share và Site Studio.
 - Desktop/mobile, vi/en, light/dark/system, deep-link/back/reconnect; cleanup shared socket không trùng listener.

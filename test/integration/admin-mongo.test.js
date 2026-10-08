@@ -690,7 +690,10 @@ test(
       assert.match(profileHtml, /data-account-tab="security"/);
       assert.match(profileHtml, /data-initial-account-tab="security"/);
       assert.match(profileHtml, /id="two-factor-card"/);
-      assert.match(profileHtml, /\/api\/fragments\/section\/settings\//);
+      assert.match(profileHtml, /src="\/js\/profile-content\.js"/);
+      const accountScript = await fetch(base + "/js/profile-content.js", { headers: authorized });
+      assert.equal(accountScript.status, 200);
+      assert.match(await accountScript.text(), /\/api\/fragments\/section\/settings\//);
       const security = await fetch(base + "/api/fragments/section/settings/security", { headers: authorized });
       assert.equal(security.status, 200);
       assert.match((await security.json()).data.html, /id="two-factor-card"/);

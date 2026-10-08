@@ -232,12 +232,10 @@
         "text-muted"
       )
     );
-    const feedback = node("div", "", "alert d-none mb-4"),
-      list = node("div");
-    host.append(feedback, list);
+    const list = node("div");
+    host.append(list);
     const notify = (message, danger = false) => {
-      feedback.textContent = message;
-      feedback.className = "alert alert-" + (danger ? "danger" : "success") + " mb-4";
+      if (!disposed && host.isConnected) App.toast(message, danger);
     };
     const statusText = status =>
       ({
@@ -248,11 +246,16 @@
         cancelled: App.t("frontend.admin_operations.cancelled"),
         expired: App.t("frontend.admin_operations.expired")
       })[status] || status;
+    let detailModal = null;
+    let detailGeneration = 0;
     const showDetail = async id => {
+      const generation = ++detailGeneration;
       const detail = (await App.request("/api/admin/outbox/" + encodeURIComponent(id))).data;
-      let modal = document.getElementById("email-outbox-detail-modal");
+      if (disposed || !host.isConnected || generation !== detailGeneration) return;
+      let modal = detailModal;
       if (!modal) {
         modal = node("div", "", "modal fade");
+        detailModal = modal;
         modal.id = "email-outbox-detail-modal";
         modal.tabIndex = -1;
         modal.innerHTML =
@@ -468,6 +471,20 @@
     await refresh();
     return () => {
       disposed = true;
+      detailGeneration += 1;
+      if (detailModal) {
+        const modal = detailModal;
+        detailModal = null;
+        const instance = bootstrap.Modal.getInstance(modal);
+        const remove = () => {
+          instance?.dispose();
+          modal.remove();
+        };
+        if (modal.classList.contains("show")) {
+          modal.addEventListener("hidden.bs.modal", remove, { once: true });
+          instance?.hide();
+        } else remove();
+      }
       App.socket?.off("email:outbox", refresh);
       App.socket?.off("connect", refresh);
     };
