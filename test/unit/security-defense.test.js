@@ -1,10 +1,11 @@
+const { localizedSource } = require("../helpers/frontend-i18n");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
 const root = path.resolve(__dirname, "../..");
-const read = file => fs.readFileSync(path.join(root, file), "utf8");
+const read = file => localizedSource(fs.readFileSync(path.join(root, file), "utf8"));
 
 test("security defense scores abusive IP behavior without payload signatures", () => {
   const defense = require("../../services/securityDefense");
@@ -108,7 +109,7 @@ test("Metronic admin exposes the defense center and automatic cleanup", () => {
     read("public/js/admin/security.js");
   const view = read("views/themes/default/users/content.ejs");
   assert.doesNotThrow(() => new Function(ui));
-  assert.match(admin, /\["defense", vi \? "Trung tâm phòng thủ" : "Security Defense Center"\]/);
+  assert.match(admin, /\["defense", App\.t\("frontend.admin.security_defense_center"\)\]/);
   assert.match(admin, /defense: "security\.read"/);
   assert.match(ui, /Điểm đe dọa/);
   assert.match(ui, /Cloudflare Edge Defense/);

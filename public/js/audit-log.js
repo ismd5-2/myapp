@@ -1,6 +1,5 @@
 /** Admin history: filtered cursor pagination, private socket invalidation and reconnect sync. */
 window.renderAuditLog = (panel, vi) => {
-  const t = (vn, en) => (vi ? vn : en);
   const node = (tag, text = "", cls = "") => {
     const element = document.createElement(tag);
     element.textContent = text;
@@ -19,19 +18,19 @@ window.renderAuditLog = (panel, vi) => {
   const form = node("form", "", "row g-3 mb-5"),
     inputs = {};
   const heading = node("div", "", "d-flex align-items-center justify-content-between gap-3 mb-5");
-  heading.append(node("h2", t("Nhật ký thay đổi quản trị", "Admin change history"), "fs-2 fw-bold mb-0"));
+  heading.append(node("h2", App.t("frontend.audit_log.admin_change_history"), "fs-2 fw-bold mb-0"));
   const statusDot = node("span", "", "bullet bullet-dot bg-warning h-10px w-10px");
-  statusDot.setAttribute("aria-label", t("Đang kết nối", "Connecting"));
+  statusDot.setAttribute("aria-label", App.t("frontend.audit_log.connecting"));
   heading.append(statusDot);
   panel.replaceChildren(heading);
   for (const [key, title, type] of [
-    ["resource", t("Tài nguyên", "Resource"), "text"],
-    ["action", t("Hành động", "Action"), "text"],
-    ["actor", t("ID người thực hiện", "Actor ID"), "text"],
-    ["requestId", "Request ID", "text"],
-    ["target", t("Đối tượng / key", "Target / key"), "text"],
-    ["from", t("Từ thời điểm", "From"), "datetime-local"],
-    ["to", t("Đến thời điểm", "To"), "datetime-local"]
+    ["resource", App.t("admin.resource"), "text"],
+    ["action", App.t("admin.action"), "text"],
+    ["actor", App.t("frontend.audit_log.actor_id"), "text"],
+    ["requestId", App.t("frontend.audit_log.request_id"), "text"],
+    ["target", App.t("frontend.audit_log.target_key"), "text"],
+    ["from", App.t("frontend.audit_log.from"), "datetime-local"],
+    ["to", App.t("frontend.audit_log.to"), "datetime-local"]
   ]) {
     const col = node("div", "", "col-12 col-md-4");
     const label = node("label", title, "form-label fs-7"),
@@ -45,9 +44,9 @@ window.renderAuditLog = (panel, vi) => {
     inputs[key] = input;
   }
   const actions = node("div", "", "col-12 d-flex gap-2");
-  const apply = node("button", t("Lọc", "Filter"), "btn btn-primary btn-sm");
+  const apply = node("button", App.t("frontend.audit_log.filter"), "btn btn-primary btn-sm");
   apply.type = "submit";
-  const reset = node("button", t("Xóa bộ lọc", "Clear filters"), "btn btn-light btn-sm");
+  const reset = node("button", App.t("frontend.audit_log.clear_filters"), "btn btn-light btn-sm");
   reset.type = "button";
   actions.append(apply, reset);
   form.append(actions);
@@ -58,7 +57,7 @@ window.renderAuditLog = (panel, vi) => {
   }
   panel.append(form);
   const status = node("div", "", "text-muted fs-7 mb-3");
-  const statusCount = node("span", "0 " + t("bản ghi", "entries"));
+  const statusCount = node("span", "0 " + App.t("frontend.audit_log.entries"));
   status.setAttribute("aria-live", "polite");
   status.append(statusCount);
   panel.append(status);
@@ -69,10 +68,10 @@ window.renderAuditLog = (panel, vi) => {
   const head = node("thead"),
     tr = node("tr", "", "text-muted fw-bold fs-7");
   for (const title of [
-    t("Thời gian", "Time"),
-    t("Người thực hiện", "Actor"),
-    t("Hành động / Đối tượng", "Action / Target"),
-    t("Chi tiết", "Details")
+    App.t("login_security.time"),
+    App.t("admin.actor"),
+    App.t("frontend.audit_log.action_target"),
+    App.t("login_security.details")
   ])
     tr.append(node("th", title));
   head.append(tr);
@@ -93,7 +92,7 @@ window.renderAuditLog = (panel, vi) => {
     const actorInfo = item.actorSnapshot || item.actor;
     const actor = node(
       "td",
-      actorInfo?.name || actorInfo?.email || t("Hệ thống / tài khoản đã xóa", "System / deleted account"),
+      actorInfo?.name || actorInfo?.email || App.t("frontend.audit_log.system_deleted_account"),
       "fs-7 text-break"
     );
     if (actorInfo?.id || actorInfo?._id) {
@@ -107,7 +106,7 @@ window.renderAuditLog = (panel, vi) => {
     row.append(target);
     const cell = node("td"),
       details = node("details"),
-      summary = node("summary", t("Xem thay đổi", "View changes"), "text-primary cursor-pointer fs-7");
+      summary = node("summary", App.t("frontend.audit_log.view_changes"), "text-primary cursor-pointer fs-7");
     details.append(summary);
     const content = node("div", "", "mt-3 text-break");
     content.style.overflowWrap = "anywhere";
@@ -115,7 +114,11 @@ window.renderAuditLog = (panel, vi) => {
       const changeWrap = node("div", "", "table-responsive"),
         changes = node("table", "", "table table-sm table-bordered fs-7");
       const titleRow = node("tr");
-      for (const title of [t("Trường", "Field"), t("Trước", "Before"), t("Sau", "After")])
+      for (const title of [
+        App.t("frontend.audit_log.field"),
+        App.t("frontend.audit_log.before"),
+        App.t("frontend.audit_log.after")
+      ])
         titleRow.append(node("th", title));
       const changeHead = node("thead");
       changeHead.append(titleRow);
@@ -140,15 +143,12 @@ window.renderAuditLog = (panel, vi) => {
       content.append(
         node(
           "p",
-          t(
-            "Không có giá trị trước/sau: bản ghi cũ, hành động không đổi dữ liệu hoặc giá trị không thay đổi.",
-            "No before/after values: legacy entry, non-mutating action or unchanged values."
-          ),
+          App.t("frontend.audit_log.no_before_after_values_legacy_entry_non_mutating_action_or_unchan"),
           "text-muted fs-7"
         )
       );
     if (item.metadata) {
-      content.append(node("h4", t("Thông tin bổ sung", "Additional information"), "fs-7"));
+      content.append(node("h4", App.t("frontend.audit_log.additional_information"), "fs-7"));
       const pre = node("pre", value(item.metadata), "text-break fs-7");
       pre.style.whiteSpace = "pre-wrap";
       content.append(pre);
@@ -198,11 +198,8 @@ window.renderAuditLog = (panel, vi) => {
         cursor = result.nextCursor;
       }
       statusDot.className = "bullet bullet-dot h-10px w-10px " + (socket?.connected ? "bg-success" : "bg-danger");
-      statusDot.setAttribute(
-        "aria-label",
-        socket?.connected ? t("Đã kết nối", "Connected") : t("Mất kết nối", "Disconnected")
-      );
-      statusCount.textContent = seen.size + t(" bản ghi", " entries");
+      statusDot.setAttribute("aria-label", socket?.connected ? App.t("activity.realtime") : App.t("activity.offline"));
+      statusCount.textContent = seen.size + App.t("frontend.audit_log.entries_2");
     } catch (error) {
       if (active() && run === generation) window.App.toast(error.message, true);
     } finally {
@@ -249,7 +246,7 @@ window.renderAuditLog = (panel, vi) => {
   const disconnect = () => {
     if (!active()) return;
     statusDot.className = "bullet bullet-dot bg-danger h-10px w-10px";
-    statusDot.setAttribute("aria-label", t("Mất kết nối", "Disconnected"));
+    statusDot.setAttribute("aria-label", App.t("activity.offline"));
   };
   const visible = () => {
     if (!document.hidden) sync();

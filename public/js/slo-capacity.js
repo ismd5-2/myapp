@@ -1,6 +1,5 @@
 /** P4 SLO/Capacity dashboard: realtime metrics, baseline and editable thresholds. */
 window.renderSloCapacity = (panel, vi, options = {}) => {
-  const t = (vn, en) => (vi ? vn : en);
   const canWrite = options.canWrite === true;
   const socket = window.App?.socket;
   let ended = false;
@@ -24,10 +23,10 @@ window.renderSloCapacity = (panel, vi, options = {}) => {
     status === "healthy" ? "success" : status === "breach" || status === "warning" ? "danger" : "warning";
   const statusLabel = status =>
     ({
-      healthy: t("Đạt", "Healthy"),
-      breach: t("Vi phạm", "Breached"),
-      warning: t("Cần chú ý", "Attention"),
-      insufficient: t("Đang lấy baseline", "Building baseline")
+      healthy: App.t("frontend.slo_capacity.healthy"),
+      breach: App.t("frontend.slo_capacity.breached"),
+      warning: App.t("frontend.slo_capacity.attention"),
+      insufficient: App.t("frontend.slo_capacity.building_baseline")
     })[status] ||
     status ||
     "—";
@@ -35,19 +34,16 @@ window.renderSloCapacity = (panel, vi, options = {}) => {
   const header = node("div", "", "d-flex flex-column flex-lg-row justify-content-between gap-4 mb-6");
   const heading = node("div");
   heading.append(
-    node("h2", t("SLO, hiệu năng & công suất", "SLO, performance & capacity"), "fs-2 fw-bold mb-1"),
+    node("h2", App.t("frontend.slo_capacity.slo_performance_capacity"), "fs-2 fw-bold mb-1"),
     node(
       "div",
-      t(
-        "Theo dõi 15 phút gần nhất và baseline lưu định kỳ. Cảnh báo chỉ tạo sau nhiều lần vượt ngưỡng liên tiếp.",
-        "Tracks the latest 15 minutes with persisted baselines. Alerts require consecutive threshold breaches."
-      ),
+      App.t("frontend.slo_capacity.tracks_the_latest_15_minutes_with_persisted_baselines_alerts_requ"),
       "text-muted fs-7"
     )
   );
   const actions = node("div", "", "d-flex align-items-center gap-3 align-self-start");
   const connection = node("span", "", "bullet bullet-dot bg-warning h-10px w-10px");
-  const refresh = node("button", t("Làm mới", "Refresh"), "btn btn-sm btn-light-primary");
+  const refresh = node("button", App.t("login_security.refresh"), "btn btn-sm btn-light-primary");
   refresh.type = "button";
   actions.append(connection, refresh);
   header.append(heading, actions);
@@ -56,10 +52,10 @@ window.renderSloCapacity = (panel, vi, options = {}) => {
   const kpis = node("div", "", "row g-4 mb-6");
   const kpiRefs = {};
   for (const [key, label] of [
-    ["requestRps", t("Request / giây", "Requests / sec")],
-    ["jobBacklog", t("Job đang chờ", "Job backlog")],
-    ["sockets", t("Socket đang kết nối", "Socket connections")],
-    ["eventLoop", t("Event-loop p95", "Event-loop p95")]
+    ["requestRps", App.t("frontend.slo_capacity.requests_sec")],
+    ["jobBacklog", App.t("frontend.slo_capacity.job_backlog")],
+    ["sockets", App.t("frontend.slo_capacity.socket_connections")],
+    ["eventLoop", App.t("frontend.slo_capacity.event_loop_p95")]
   ]) {
     const col = node("div", "", "col-6 col-xl-3");
     const card = node("div", "", "card border h-100");
@@ -74,20 +70,20 @@ window.renderSloCapacity = (panel, vi, options = {}) => {
 
   const sloCard = node("section", "", "card border mb-6");
   const sloBody = node("div", "", "card-body p-4 p-lg-6");
-  sloBody.append(node("h3", t("Mục tiêu dịch vụ (SLO)", "Service level objectives"), "fs-4 fw-bold mb-4"));
+  sloBody.append(node("h3", App.t("frontend.slo_capacity.service_level_objectives"), "fs-4 fw-bold mb-4"));
   const tableWrap = node("div", "", "table-responsive");
   const table = node("table", "", "table table-row-bordered align-middle gy-3 mb-0");
   const thead = document.createElement("thead");
   const hr = document.createElement("tr");
   for (const label of [
-    t("Nhóm", "Group"),
+    App.t("frontend.slo_capacity.group"),
     "SLO",
     "p50",
     "p95",
     "p99",
-    t("Lỗi", "Errors"),
-    t("Mẫu", "Samples"),
-    t("Trạng thái", "Status")
+    App.t("frontend.api_management.errors_2"),
+    App.t("frontend.slo_capacity.samples"),
+    App.t("login_security.state")
   ])
     hr.append(node("th", label, "text-muted fw-semibold fs-7"));
   thead.append(hr);
@@ -102,8 +98,8 @@ window.renderSloCapacity = (panel, vi, options = {}) => {
   for (const [key, label] of [
     ["mongodb", "MongoDB"],
     ["redis", "Redis"],
-    ["memory", t("Tiến trình Node.js", "Node.js process")],
-    ["queues", t("Hàng đợi", "Queues")]
+    ["memory", App.t("frontend.slo_capacity.node_js_process")],
+    ["queues", App.t("frontend.slo_capacity.queues")]
   ]) {
     const col = node("div", "", "col-12 col-md-6 col-xl-3");
     const card = node("div", "", "card border h-100");
@@ -119,14 +115,14 @@ window.renderSloCapacity = (panel, vi, options = {}) => {
 
   const baseline = node("section", "", "card border mb-6");
   const baselineBody = node("div", "", "card-body p-4 p-lg-6");
-  baselineBody.append(node("h3", t("Baseline 24 giờ", "24-hour baseline"), "fs-4 fw-bold mb-4"));
+  baselineBody.append(node("h3", App.t("frontend.slo_capacity.24_hour_baseline"), "fs-4 fw-bold mb-4"));
   const baselineGrid = node("div", "", "row g-4");
   const baselineRefs = {};
   for (const [key, label] of [
-    ["avgRps", t("RPS trung bình", "Average RPS")],
-    ["peakRps", t("RPS cao nhất", "Peak RPS")],
-    ["peakJobs", t("Job backlog cao nhất", "Peak job backlog")],
-    ["peakSockets", t("Socket cao nhất", "Peak sockets")]
+    ["avgRps", App.t("frontend.slo_capacity.average_rps")],
+    ["peakRps", App.t("frontend.slo_capacity.peak_rps")],
+    ["peakJobs", App.t("frontend.slo_capacity.peak_job_backlog")],
+    ["peakSockets", App.t("frontend.slo_capacity.peak_sockets")]
   ]) {
     const col = node("div", "", "col-6 col-xl-3");
     const box = node("div", "", "border rounded p-4 h-100");
@@ -143,13 +139,10 @@ window.renderSloCapacity = (panel, vi, options = {}) => {
   const settingsCard = node("section", "", "card border");
   const settingsBody = node("div", "", "card-body p-4 p-lg-6");
   settingsBody.append(
-    node("h3", t("Ngưỡng SLO & công suất", "SLO & capacity thresholds"), "fs-4 fw-bold mb-1"),
+    node("h3", App.t("frontend.slo_capacity.slo_capacity_thresholds"), "fs-4 fw-bold mb-1"),
     node(
       "p",
-      t(
-        "Các giá trị này là giới hạn cảnh báo, không phải giới hạn cứng chặn traffic.",
-        "These values are alert thresholds, not hard traffic limits."
-      ),
+      App.t("frontend.slo_capacity.these_values_are_alert_thresholds_not_hard_traffic_limits"),
       "text-muted fs-7 mb-5"
     )
   );
@@ -177,41 +170,39 @@ window.renderSloCapacity = (panel, vi, options = {}) => {
     settingsForm.append(col);
     fields.set(key, input);
   };
-  addField("minSamples", t("Mẫu tối thiểu", "Minimum samples"));
-  addField("alertConsecutive", t("Số lần vượt liên tiếp", "Consecutive breaches"));
-  addField("alertCooldownMinutes", t("Cooldown cảnh báo", "Alert cooldown"), t("phút", "min"));
-  addField("capacity.requestRps", t("Request/giây", "Requests/sec"));
-  addField("capacity.jobBacklog", t("Job backlog", "Job backlog"));
-  addField("capacity.webhookBacklog", t("Webhook backlog", "Webhook backlog"));
-  addField("capacity.socketConnections", t("Socket connections", "Socket connections"));
-  addField("capacity.eventLoopP95Ms", t("Event-loop p95", "Event-loop p95"), "ms");
-  addField("capacity.processRssMb", t("RSS tiến trình", "Process RSS"), "MB");
-  addField("capacity.mongoLatencyMs", t("Mongo latency", "Mongo latency"), "ms");
-  addField("capacity.redisLatencyMs", t("Redis latency", "Redis latency"), "ms");
+  addField("minSamples", App.t("frontend.slo_capacity.minimum_samples"));
+  addField("alertConsecutive", App.t("frontend.slo_capacity.consecutive_breaches"));
+  addField("alertCooldownMinutes", App.t("frontend.slo_capacity.alert_cooldown"), App.t("frontend.slo_capacity.min"));
+  addField("capacity.requestRps", App.t("frontend.slo_capacity.requests_sec_2"));
+  addField("capacity.jobBacklog", App.t("frontend.slo_capacity.job_backlog_2"));
+  addField("capacity.webhookBacklog", App.t("frontend.slo_capacity.webhook_backlog"));
+  addField("capacity.socketConnections", App.t("frontend.slo_capacity.socket_connections_2"));
+  addField("capacity.eventLoopP95Ms", App.t("frontend.slo_capacity.event_loop_p95"), "ms");
+  addField("capacity.processRssMb", App.t("frontend.slo_capacity.process_rss"), "MB");
+  addField("capacity.mongoLatencyMs", App.t("frontend.slo_capacity.mongo_latency"), "ms");
+  addField("capacity.redisLatencyMs", App.t("frontend.slo_capacity.redis_latency"), "ms");
 
   const sloHeading = node("div", "", "col-12 mt-6");
-  sloHeading.append(node("h4", t("Ngưỡng theo nhóm dịch vụ", "Per-service thresholds"), "fs-6 fw-bold mb-0"));
+  sloHeading.append(node("h4", App.t("frontend.slo_capacity.per_service_thresholds"), "fs-6 fw-bold mb-0"));
   settingsForm.append(sloHeading);
   for (const [name, label] of [
     ["auth", "Auth"],
-    ["adminApi", "Admin API"],
-    ["publicPages", t("Trang công khai", "Public pages")],
+    ["adminApi", App.t("frontend.slo_capacity.admin_api")],
+    ["publicPages", App.t("frontend.slo_capacity.public_pages")],
     ["webhooks", "Webhooks"],
-    ["jobs", "Job queue"]
+    ["jobs", App.t("frontend.slo_capacity.job_queue")]
   ]) {
     addField("slo." + name + ".targetPct", label + " SLO", "%", "0.1");
     addField("slo." + name + ".p95Ms", label + " p95", "ms");
-    addField("slo." + name + ".errorRatePct", label + " " + t("lỗi", "errors"), "%", "0.1");
+    addField("slo." + name + ".errorRatePct", label + " " + App.t("frontend.api_management.errors"), "%", "0.1");
   }
   const settingsResult = node("div", "", "col-12");
   if (canWrite) {
-    const save = node("button", t("Lưu ngưỡng", "Save thresholds"), "btn btn-sm btn-primary");
+    const save = node("button", App.t("frontend.admin_operations.save_thresholds"), "btn btn-sm btn-primary");
     save.type = "submit";
     settingsResult.append(save);
   } else
-    settingsResult.append(
-      node("div", t("Bạn chỉ có quyền xem cấu hình.", "You have read-only access."), "text-muted fs-7")
-    );
+    settingsResult.append(node("div", App.t("frontend.slo_capacity.you_have_read_only_access"), "text-muted fs-7"));
   settingsForm.append(settingsResult);
   settingsBody.append(settingsForm);
   settingsCard.append(settingsBody);
@@ -236,10 +227,10 @@ window.renderSloCapacity = (panel, vi, options = {}) => {
 
   const groupLabels = {
     auth: "Auth",
-    adminApi: "Admin API",
-    publicPages: t("Trang công khai", "Public pages"),
+    adminApi: App.t("frontend.slo_capacity.admin_api"),
+    publicPages: App.t("frontend.slo_capacity.public_pages"),
     webhooks: "Webhooks",
-    jobs: "Job queue"
+    jobs: App.t("frontend.slo_capacity.job_queue")
   };
   function render(value) {
     if (!active() || !value?.capacity) return;
@@ -247,10 +238,7 @@ window.renderSloCapacity = (panel, vi, options = {}) => {
     if (value.status !== "healthy") {
       const warning = node(
         "div",
-        t(
-          "Có SLO hoặc ngưỡng công suất đang vượt giới hạn. Incident chỉ được tạo khi tình trạng lặp lại đủ số lần cấu hình.",
-          "One or more SLO/capacity thresholds are exceeded. Incidents are created only after the configured consecutive breaches."
-        ),
+        App.t("frontend.slo_capacity.one_or_more_slo_capacity_thresholds_are_exceeded_incidents_are_cr"),
         "alert alert-warning mb-0"
       );
       alertHost.append(warning);
@@ -283,23 +271,23 @@ window.renderSloCapacity = (panel, vi, options = {}) => {
     }
 
     capacityRefs.mongodb.value.textContent = ms(value.capacity.mongodb?.latencyMs);
-    capacityRefs.mongodb.detail.textContent = t("Ngưỡng: ", "Threshold: ") + ms(value.settings.capacity.mongoLatencyMs);
+    capacityRefs.mongodb.detail.textContent =
+      App.t("frontend.slo_capacity.threshold") + ms(value.settings.capacity.mongoLatencyMs);
     capacityRefs.redis.value.textContent =
-      value.capacity.redis?.status === "disabled" ? t("Tắt", "Disabled") : ms(value.capacity.redis?.latencyMs);
-    capacityRefs.redis.detail.textContent = t("Ngưỡng: ", "Threshold: ") + ms(value.settings.capacity.redisLatencyMs);
+      value.capacity.redis?.status === "disabled" ? App.t("activity.disabled") : ms(value.capacity.redis?.latencyMs);
+    capacityRefs.redis.detail.textContent =
+      App.t("frontend.slo_capacity.threshold") + ms(value.settings.capacity.redisLatencyMs);
     capacityRefs.memory.value.textContent = number(value.capacity.process?.rssMb) + " MB";
     capacityRefs.memory.detail.textContent =
-      t("Heap: ", "Heap: ") +
+      App.t("frontend.slo_capacity.heap") +
       number(value.capacity.process?.heapUsedMb) +
       " MB · " +
-      t("RAM hệ thống: ", "System RAM: ") +
+      App.t("frontend.slo_capacity.system_ram") +
       pct(value.capacity.process?.memoryUsedPct);
     capacityRefs.queues.value.textContent =
       number(value.capacity.jobs?.backlog, 0) + " / " + number(value.capacity.webhooks?.backlog, 0);
     capacityRefs.queues.detail.textContent =
-      t("Job / Webhook · job cũ nhất ", "Job / Webhook · oldest job ") +
-      number(value.capacity.jobs?.oldestQueuedSeconds, 0) +
-      "s";
+      App.t("frontend.slo_capacity.job_webhook_oldest_job") + number(value.capacity.jobs?.oldestQueuedSeconds, 0) + "s";
 
     const base = value.baseline?.summary || {};
     baselineRefs.avgRps.textContent = number(base.averageRequestRps, 2);
@@ -307,12 +295,12 @@ window.renderSloCapacity = (panel, vi, options = {}) => {
     baselineRefs.peakJobs.textContent = number(base.peakJobBacklog, 0);
     baselineRefs.peakSockets.textContent = number(base.peakSocketConnections, 0);
     baselineMeta.textContent =
-      t("Số snapshot baseline: ", "Baseline snapshots: ") +
+      App.t("frontend.slo_capacity.baseline_snapshots") +
       number(value.baseline?.samples, 0) +
       " · " +
-      t("cửa sổ hiện tại ", "current window ") +
+      App.t("frontend.slo_capacity.current_window") +
       number(value.windowMinutes, 0) +
-      t(" phút", " min");
+      App.t("frontend.core_platform.min");
     renderSettings(value.settings);
   }
 
@@ -339,7 +327,7 @@ window.renderSloCapacity = (panel, vi, options = {}) => {
     try {
       await App.request("/api/admin/system/capacity/settings", { method: "PUT", body: payload });
       settingsRendered = false;
-      App.toast(t("Đã lưu ngưỡng SLO/công suất.", "SLO/capacity thresholds saved."));
+      App.toast(App.t("frontend.slo_capacity.slo_capacity_thresholds_saved"));
       await load();
     } catch (error) {
       App.toast(error.message, true);

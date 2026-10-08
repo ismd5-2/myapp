@@ -65,7 +65,7 @@
         const cardHead = node("div", "", "card-header border-0 pt-5");
         const cardTitle = node("div", "", "card-title d-flex align-items-center gap-2");
         cardTitle.append(
-          node("h3", vi ? "Danh sách người dùng" : "User list", "fw-bold mb-0"),
+          node("h3", App.t("frontend.users.user_list"), "fw-bold mb-0"),
           node("span", "0", "badge badge-light-primary")
         );
         const countBadge = cardTitle.lastElementChild;
@@ -76,7 +76,7 @@
         const t = node("table", "", "table table-row-dashed align-middle gy-5 mb-0");
         const thead = node("thead");
         const header = node("tr", "", "fw-semibold text-muted text-uppercase fs-7");
-        [words.users, vi ? "Trực tuyến" : "Online", words.role, words.status, words.access, words.actions].forEach(
+        [words.users, App.t("frontend.users.online"), words.role, words.status, words.access, words.actions].forEach(
           value => header.append(node("th", value))
         );
         thead.append(header);
@@ -171,27 +171,24 @@
         };
         const presence = activity.presence || {};
         const stateNode = detail(
-          vi ? "Trạng thái" : "Status",
+          App.t("login_security.state"),
           presence.online
             ? "Online"
             : "Offline" + (activity.lastSeenAt ? " · " + durationText(Date.now() - new Date(activity.lastSeenAt)) : "")
         );
         const pathNode = detail(
-          vi ? "URL hiện tại / cuối cùng" : "Current / last URL",
+          App.t("frontend.users.current_last_url"),
           presence.online ? presence.path : activity.lastPath
         );
         stateNode.dataset.presenceStateUserId = user._id;
         pathNode.dataset.presencePathUserId = user._id;
-        detail(vi ? "Đăng nhập lần cuối" : "Last login", formatted(activity.lastLoginAt));
-        detail(vi ? "IP đăng nhập" : "Login IP", activity.lastLoginIp);
+        detail(App.t("frontend.users.last_login"), formatted(activity.lastLoginAt));
+        detail(App.t("frontend.users.login_ip"), activity.lastLoginIp);
         detail(
-          vi ? "Trình duyệt" : "Browser",
+          App.t("frontend.analytics.browser"),
           (activity.browser?.name || "") + " " + (activity.browser?.version || "")
         );
-        detail(
-          vi ? "Vị trí theo múi giờ trình duyệt" : "Browser timezone",
-          (presence.client || activity.lastClient)?.timezone
-        );
+        detail(App.t("frontend.users.browser_timezone"), (presence.client || activity.lastClient)?.timezone);
         cardBody.append(info);
         const form = document.createElement("form");
         form.className = "border-top pt-6";
@@ -235,7 +232,7 @@
 
         const adminGrants = (await request("/api/admin/permissions")).grants;
         const grantBox = node("div", "", "col-12");
-        grantBox.append(node("h4", vi ? "Quyền quản trị được giao" : "Delegated administration", "fs-5"));
+        grantBox.append(node("h4", App.t("frontend.users.delegated_administration"), "fs-5"));
         const grantInputs = [];
         if (root.dataset.adminRole === "admin")
           for (const grant of adminGrants) {
@@ -248,7 +245,7 @@
             grantInputs.push({ grant, control });
           }
         grid.append(grantBox);
-        form.append(node("h4", vi ? "Thông tin tài khoản" : "Account information", "fw-bold mb-5"), grid);
+        form.append(node("h4", App.t("frontend.users.account_information"), "fw-bold mb-5"), grid);
         const actions = node("div", "", "d-flex justify-content-end gap-3 mt-6");
         actions.append(button(words.cancel, () => editorHost.replaceChildren(), "btn btn-light"));
         const save = node("button", words.save, "btn btn-primary");
@@ -290,13 +287,11 @@
         });
         cardBody.append(form);
         const security = node("div", "", "border-top pt-6 mt-6");
-        security.append(node("h4", vi ? "Bảo mật tài khoản" : "Account security", "fw-bold mb-4"));
+        security.append(node("h4", App.t("frontend.users.account_security"), "fw-bold mb-4"));
         const passwordForm = document.createElement("form");
         passwordForm.className = "d-flex flex-wrap gap-3 align-items-end mb-5";
         const passwordField = node("div", "", "flex-grow-1");
-        passwordField.append(
-          node("label", vi ? "Mật khẩu mới (ít nhất 8 ký tự)" : "New password (8 characters minimum)", "form-label")
-        );
+        passwordField.append(node("label", App.t("frontend.users.new_password_8_characters_minimum"), "form-label"));
         const newPassword = input("", "password");
         newPassword.className = "form-control";
         newPassword.minLength = 8;
@@ -305,18 +300,13 @@
         newPassword.autocomplete = "new-password";
         passwordField.append(newPassword);
         passwordForm.append(passwordField);
-        const reset = node("button", vi ? "Đổi mật khẩu" : "Change password", "btn btn-light-warning");
+        const reset = node("button", App.t("pages.change_password"), "btn btn-light-warning");
         reset.type = "submit";
         reset.disabled = String(user._id) === String(root.dataset.adminUserId);
         passwordForm.append(reset);
         passwordForm.addEventListener("submit", async event => {
           event.preventDefault();
-          if (
-            !(await App.confirm(
-              vi ? "Đổi mật khẩu và đăng xuất user khỏi các thiết bị?" : "Change password and sign out this user?"
-            ))
-          )
-            return;
+          if (!(await App.confirm(App.t("frontend.users.change_password_and_sign_out_this_user")))) return;
           reset.disabled = true;
           perform(
             async () => {
@@ -340,23 +330,19 @@
             "span",
             factor.enrolled
               ? factor.active
-                ? "2FA · " + (vi ? "Đang bật" : "Enabled")
-                : "2FA · " + (vi ? "Tạm tắt" : "Paused")
-              : vi
-                ? "User chưa đăng ký 2FA"
-                : "User has not enrolled in 2FA",
+                ? "2FA · " + App.t("frontend.addon_examples.enabled")
+                : "2FA · " + App.t("frontend.users.paused")
+              : App.t("frontend.users.user_has_not_enrolled_in_2fa"),
             "badge badge-light-info fs-7"
           )
         );
         if (factor.enrolled) {
           const toggle = button(
-            factor.active ? (vi ? "Tạm tắt 2FA" : "Pause 2FA") : vi ? "Bật lại 2FA" : "Resume 2FA",
+            factor.active ? App.t("frontend.users.pause_2fa") : App.t("frontend.users.resume_2fa"),
             async () => {
               if (
                 !(await App.confirm(
-                  vi
-                    ? "Đổi trạng thái 2FA và đăng xuất user? Mã xác thực đã đăng ký sẽ được giữ lại."
-                    : "Change 2FA status and sign out this user? The enrolled authenticator will be kept."
+                  App.t("frontend.users.change_2fa_status_and_sign_out_this_user_the_enrolled_authenticat")
                 ))
               )
                 return;
@@ -389,17 +375,15 @@
         const advanced = node("div", "", "border-top pt-6 mt-6");
         const advancedHead = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4");
         const advancedTitle = node("div");
-        advancedTitle.append(
-          node("h4", vi ? "Kiểm soát tài khoản nâng cao" : "Advanced account controls", "fw-bold mb-0")
-        );
+        advancedTitle.append(node("h4", App.t("frontend.users.advanced_account_controls"), "fw-bold mb-0"));
         const advancedBadges = node("div", "", "d-flex flex-wrap gap-2");
         if (locked)
           advancedBadges.append(
-            node("span", (vi ? "Khóa đến " : "Locked until ") + formatted(lockedUntilDate), "badge badge-light-danger")
+            node("span", App.t("frontend.users.locked_until") + formatted(lockedUntilDate), "badge badge-light-danger")
           );
         if (control.forcePasswordChange === true)
           advancedBadges.append(
-            node("span", vi ? "Buộc đổi mật khẩu" : "Password change required", "badge badge-light-warning")
+            node("span", App.t("frontend.users.password_change_required"), "badge badge-light-warning")
           );
         advancedHead.append(advancedTitle, advancedBadges);
         advanced.append(advancedHead);
@@ -407,7 +391,7 @@
         if (locked && control.lockReason) {
           const reasonAlert = node("div", "", "alert alert-light-danger d-flex flex-column mb-5");
           reasonAlert.append(
-            node("span", vi ? "Lý do khóa" : "Lock reason", "fw-bold mb-1"),
+            node("span", App.t("frontend.users.lock_reason"), "fw-bold mb-1"),
             node("span", control.lockReason, "text-gray-700")
           );
           advanced.append(reasonAlert);
@@ -417,7 +401,7 @@
         const controlGrid = node("div", "", "row g-4 align-items-end");
 
         const untilCol = node("div", "", "col-lg-4");
-        untilCol.append(node("label", vi ? "Khóa đến" : "Lock until", "form-label fw-semibold"));
+        untilCol.append(node("label", App.t("frontend.users.lock_until"), "form-label fw-semibold"));
         const lockUntil = input("", "datetime-local");
         lockUntil.className = "form-control";
         if (locked) {
@@ -427,24 +411,20 @@
         lockUntil.disabled = isSelf;
         untilCol.append(
           lockUntil,
-          node(
-            "div",
-            vi ? "Để trống nếu không muốn khóa tài khoản." : "Leave empty when no temporary lock is needed.",
-            "form-text"
-          )
+          node("div", App.t("frontend.users.leave_empty_when_no_temporary_lock_is_needed"), "form-text")
         );
 
         const reasonCol = node("div", "", "col-lg-4");
-        reasonCol.append(node("label", vi ? "Lý do khóa" : "Lock reason", "form-label fw-semibold"));
+        reasonCol.append(node("label", App.t("frontend.users.lock_reason"), "form-label fw-semibold"));
         const lockReason = input(locked ? control.lockReason || "" : "");
         lockReason.className = "form-control";
         lockReason.maxLength = 500;
-        lockReason.placeholder = vi ? "Bắt buộc khi đặt thời gian khóa" : "Required when setting a lock";
+        lockReason.placeholder = App.t("frontend.users.required_when_setting_a_lock");
         lockReason.disabled = isSelf;
         reasonCol.append(lockReason);
 
         const forceCol = node("div", "", "col-lg-4");
-        forceCol.append(node("label", vi ? "Đăng nhập kế tiếp" : "Next login", "form-label fw-semibold d-block"));
+        forceCol.append(node("label", App.t("frontend.users.next_login"), "form-label fw-semibold d-block"));
         const forceWrap = node("label", "", "form-check form-switch form-check-custom form-check-solid mt-2");
         const forcePassword = document.createElement("input");
         forcePassword.type = "checkbox";
@@ -453,7 +433,7 @@
         forcePassword.disabled = isSelf;
         forceWrap.append(
           forcePassword,
-          node("span", vi ? "Buộc đổi mật khẩu" : "Require password change", "form-check-label fw-semibold")
+          node("span", App.t("frontend.users.require_password_change"), "form-check-label fw-semibold")
         );
         forceCol.append(forceWrap);
 
@@ -461,7 +441,7 @@
         controlForm.append(controlGrid);
 
         const controlActions = node("div", "", "d-flex flex-wrap justify-content-end gap-3 mt-5");
-        const saveControl = node("button", vi ? "Lưu kiểm soát" : "Save controls", "btn btn-sm btn-primary");
+        const saveControl = node("button", App.t("frontend.users.save_controls"), "btn btn-sm btn-primary");
         saveControl.type = "submit";
         saveControl.disabled = isSelf;
         controlActions.append(saveControl);
@@ -470,9 +450,9 @@
           const menuItems = [];
           if (locked) {
             menuItems.push({
-              label: vi ? "Mở khóa tài khoản" : "Unlock account",
+              label: App.t("frontend.users.unlock_account"),
               action: async () => {
-                if (!(await App.confirm(vi ? "Mở khóa tài khoản này?" : "Unlock this account?"))) return;
+                if (!(await App.confirm(App.t("frontend.users.unlock_this_account")))) return;
                 await perform(
                   async () => {
                     await request("/api/admin/users/" + encodeURIComponent(user._id) + "/account-control", {
@@ -481,35 +461,29 @@
                     });
                     await users(1, search.value.trim());
                   },
-                  vi ? "Đã mở khóa tài khoản" : "Account unlocked",
+                  App.t("frontend.users.account_unlocked"),
                   () => panel.querySelector("[data-user-toolbar]")
                 );
               }
             });
           }
           menuItems.push({
-            label: vi ? "Thu hồi toàn bộ phiên" : "Revoke all sessions",
+            label: App.t("frontend.users.revoke_all_sessions"),
             danger: true,
             action: async () => {
-              if (
-                !(await App.confirm(
-                  vi
-                    ? "Đăng xuất user khỏi tất cả thiết bị ngay lập tức?"
-                    : "Sign this user out from every device immediately?"
-                ))
-              )
+              if (!(await App.confirm(App.t("frontend.users.sign_this_user_out_from_every_device_immediately"))))
                 return;
               await perform(
                 () =>
                   request("/api/admin/users/" + encodeURIComponent(user._id) + "/revoke-sessions", {
                     method: "POST"
                   }),
-                vi ? "Đã thu hồi toàn bộ phiên" : "All sessions revoked",
+                App.t("frontend.users.all_sessions_revoked"),
                 advanced
               );
             }
           });
-          controlActions.append(App.actionMenu(menuItems, { label: vi ? "Thao tác khác" : "More actions" }));
+          controlActions.append(App.actionMenu(menuItems, { label: App.t("frontend.users.more_actions") }));
         }
         controlForm.append(controlActions);
         controlForm.addEventListener("submit", event => {
@@ -518,7 +492,7 @@
           const untilValue = lockUntil.value.trim();
           const reasonValue = lockReason.value.trim();
           if (untilValue && !reasonValue) {
-            App.toast(vi ? "Hãy nhập lý do khóa tài khoản." : "Enter a lock reason.", true);
+            App.toast(App.t("frontend.users.enter_a_lock_reason"), true);
             return;
           }
           const payload = { forcePasswordChange: forcePassword.checked };
@@ -537,7 +511,7 @@
               });
               await users(1, search.value.trim());
             },
-            vi ? "Đã lưu kiểm soát tài khoản" : "Account controls saved",
+            App.t("frontend.users.account_controls_saved"),
             () => panel.querySelector("[data-user-toolbar]")
           ).finally(() => {
             saveControl.disabled = false;
@@ -560,15 +534,15 @@
       if (page === 1) {
         summaryHost.replaceChildren();
         const summaryCards = [
-          [vi ? "Tổng tài khoản" : "Total accounts", result.summary?.total || 0, "primary", "people"],
-          [vi ? "Đang online" : "Online now", result.summary?.online || 0, "success", "pulse"],
+          [App.t("frontend.users.total_accounts"), result.summary?.total || 0, "primary", "people"],
+          [App.t("frontend.analytics.online_now"), result.summary?.online || 0, "success", "pulse"],
           [
             "Admin / Moderator",
             (result.summary?.admins || 0) + " / " + (result.summary?.moderators || 0),
             "info",
             "shield-tick"
           ],
-          [vi ? "Bị hạn chế" : "Restricted", result.summary?.restricted || 0, "warning", "lock-2"]
+          [App.t("frontend.users.restricted"), result.summary?.restricted || 0, "warning", "lock-2"]
         ];
         for (const [label, value, colorName, iconName] of summaryCards) {
           const col = node("div", "", "col-6 col-xl-3");
@@ -581,7 +555,7 @@
           symbol.append(symbolLabel);
           top.append(node("span", label, "text-muted fw-semibold fs-7"), symbol);
           const valueNode = node("div", value, "fs-2x fw-bold text-gray-900");
-          if (label === (vi ? "Đang online" : "Online now")) valueNode.dataset.usersOnlineCount = "1";
+          if (label === App.t("frontend.analytics.online_now")) valueNode.dataset.usersOnlineCount = "1";
           cardBody.append(top, valueNode);
           card.append(cardBody);
           col.append(card);
@@ -641,7 +615,7 @@
           )
         );
         const statusText =
-          { active: words.active, disabled: vi ? "Đã vô hiệu" : "Disabled", banned: vi ? "Đã cấm" : "Banned" }[
+          { active: words.active, disabled: App.t("frontend.users.disabled"), banned: App.t("frontend.users.banned") }[
             user.status
           ] || user.status;
         cell(row, node("span", statusText, "badge badge-light-" + (user.status === "active" ? "success" : "danger")));
@@ -665,14 +639,14 @@
           access.append(
             node(
               "span",
-              (vi ? "Khóa đến " : "Locked until ") + formatted(rowLockUntil),
+              App.t("frontend.users.locked_until") + formatted(rowLockUntil),
               "badge badge-light-danger text-wrap"
             )
           );
         }
         if (user.accountControl?.forcePasswordChange === true) {
           access.append(
-            node("span", vi ? "Buộc đổi mật khẩu" : "Password change required", "badge badge-light-warning text-wrap")
+            node("span", App.t("frontend.users.password_change_required"), "badge badge-light-warning text-wrap")
           );
         }
         cell(row, access);

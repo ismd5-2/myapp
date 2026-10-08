@@ -90,7 +90,7 @@
     overlay.setAttribute("role", "status");
     overlay.setAttribute("aria-live", "polite");
     overlay.innerHTML =
-      `<span class="visually-hidden">${options.label || "Loading..."}</span>` +
+      `<span class="visually-hidden">${App.escapeHtml(options.label || App.t("frontend.scripts.loading"))}</span>` +
       skeletonMarkup(options.compact === true);
     if (getComputedStyle(host).position === "static") host.classList.add("app-skeleton-host");
     host.append(overlay);
@@ -100,17 +100,13 @@
       const state = document.createElement("div");
       state.className = "alert alert-light-danger d-flex flex-column align-items-start gap-3 m-3";
       const title = document.createElement("strong");
-      title.textContent =
-        document.documentElement.lang === "vi" ? "Không thể tải nội dung." : "Unable to load content.";
+      title.textContent = App.t("frontend.scripts.unable_to_load_content");
       const detail = document.createElement("span");
-      detail.textContent =
-        document.documentElement.lang === "vi"
-          ? "Yêu cầu đang mất quá nhiều thời gian. Bạn có thể thử lại."
-          : "The request is taking too long. You can try again.";
+      detail.textContent = App.t("frontend.scripts.the_request_is_taking_too_long_you_can_try_again");
       const retry = document.createElement("button");
       retry.type = "button";
       retry.className = "btn btn-sm btn-danger";
-      retry.textContent = document.documentElement.lang === "vi" ? "Thử lại" : "Try again";
+      retry.textContent = App.t("frontend.scripts.try_again");
       retry.addEventListener("click", () => location.reload());
       state.append(title, detail, retry);
       overlay.append(state);
@@ -164,7 +160,7 @@
     const host = root.querySelector("[data-addon-mount]") || root.querySelector(".card-body") || root;
     const count = (addonRequestCounts.get(host) || 0) + 1;
     addonRequestCounts.set(host, count);
-    if (count === 1) showSkeleton(host, { compact: true, label: "Loading..." });
+    if (count === 1) showSkeleton(host, { compact: true, label: App.t("frontend.scripts.loading") });
     return () => {
       const next = Math.max(0, (addonRequestCounts.get(host) || 1) - 1);
       if (next) addonRequestCounts.set(host, next);
@@ -218,6 +214,7 @@
     "/plugins/global/plugins.bundle.js",
     "/js/scripts.bundle.js",
     "/socket.io/socket.io.js",
+    "/js/i18n.js",
     "/js/scripts.js",
     "/js/vendor/simplewebauthn.js",
     "/js/passkeys.js",
@@ -289,6 +286,7 @@
 
   async function hydratePage(target, url) {
     markAddonHydrating(target);
+    await App.refreshTranslations();
     await executePageScripts(target);
     reinitializePageComponents();
     window.dispatchEvent(
@@ -420,17 +418,14 @@
       body.className = "card-body text-center p-8";
       const title = document.createElement("h3");
       title.className = "text-danger mb-3";
-      title.textContent = document.documentElement.lang === "vi" ? "Trang tải quá lâu" : "Page load is taking too long";
+      title.textContent = App.t("frontend.scripts.page_load_is_taking_too_long");
       const detail = document.createElement("p");
       detail.className = "text-muted mb-5";
-      detail.textContent =
-        document.documentElement.lang === "vi"
-          ? "Có thể một tài nguyên hoặc API đang lỗi. Hãy thử tải lại trang."
-          : "A resource or API may have failed. Try loading the page again.";
+      detail.textContent = App.t("frontend.scripts.a_resource_or_api_may_have_failed_try_loading_the_page_again");
       const retry = document.createElement("button");
       retry.type = "button";
       retry.className = "btn btn-primary";
-      retry.textContent = document.documentElement.lang === "vi" ? "Thử lại" : "Try again";
+      retry.textContent = App.t("frontend.scripts.try_again");
       retry.addEventListener("click", () => location.reload());
       body.append(title, detail, retry);
       state.append(body);
@@ -587,7 +582,7 @@
     const toggle = document.createElement("button");
     toggle.type = "button";
     toggle.className = options.toggleClass || "btn btn-sm btn-light-primary dropdown-toggle";
-    toggle.textContent = options.label || "Thao tác";
+    toggle.textContent = options.label || App.t("frontend.scripts.thao_t_c");
     toggle.setAttribute("data-bs-toggle", "dropdown");
     toggle.setAttribute("aria-expanded", "false");
 
@@ -652,13 +647,7 @@
     spinner.setAttribute("aria-hidden", "true");
     const label = document.createElement("span");
     label.className = "text-muted fs-7";
-    label.textContent =
-      options.loadingText ||
-      (String(document.documentElement.lang || "")
-        .toLowerCase()
-        .startsWith("vi")
-        ? "Đang tải thêm dữ liệu..."
-        : "Loading more data...");
+    label.textContent = options.loadingText || App.t("frontend.scripts.loading_more_data");
     status.append(spinner, label);
     const host = table?.closest(".table-responsive") || table || target;
     host.insertAdjacentElement("afterend", status);
@@ -820,24 +809,24 @@
       reinitializePageComponents();
     },
     loadModal: async (type, action, data = {}) => {
-      if (!type || !action) throw new Error("Modal type and action are required");
+      if (!type || !action) throw new Error(App.t("frontend.scripts.modal_type_and_action_are_required"));
       const body = data && typeof data === "object" ? data : {};
       const result = await request("/api/fragments/modal", {
         method: "POST",
         body: { ...body, type, action }
       });
       const payload = result?.data || result;
-      if (!payload?.html) throw new Error("Invalid modal response");
+      if (!payload?.html) throw new Error(App.t("frontend.scripts.invalid_modal_response"));
       const host = document.querySelector(".app-modals");
-      if (!host) throw new Error("Modal host not found");
+      if (!host) throw new Error(App.t("frontend.scripts.modal_host_not_found"));
       const wrapper = document.createElement("div");
       wrapper.innerHTML = payload.html.trim();
       const element = wrapper.firstElementChild;
-      if (!element) throw new Error("Modal HTML is empty");
+      if (!element) throw new Error(App.t("frontend.scripts.modal_html_is_empty"));
       host.appendChild(element);
       if (!window.bootstrap?.Modal) {
         element.remove();
-        throw new Error("Bootstrap Modal is unavailable");
+        throw new Error(App.t("frontend.scripts.bootstrap_modal_is_unavailable"));
       }
       const modal = window.bootstrap.Modal.getOrCreateInstance(element);
       element.addEventListener(
@@ -1167,12 +1156,7 @@ if (location.pathname === "/auth/login" && sessionStorage.getItem("auth_session_
   sessionStorage.removeItem("auth_session_replaced");
   const form = document.querySelector("#kt_sign_in_form");
   if (form) {
-    App.toast(
-      document.documentElement.lang === "vi"
-        ? "Phiên đăng nhập đã kết thúc. Vui lòng đăng nhập lại."
-        : "Your login session has ended. Please sign in again.",
-      true
-    );
+    App.toast(App.t("frontend.scripts.your_login_session_has_ended_please_sign_in_again"), true);
   }
 }
 

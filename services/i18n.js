@@ -80,14 +80,27 @@ function customKeys() {
 }
 
 function bundle(lang) {
-  return {
-    ...Object.fromEntries(
-      [...flattenKeys(dictionaries[DEFAULT]), ...customKeys().map(item => item.key)].map(key => [
-        key,
-        resolve(lang, key)
-      ])
-    )
-  };
+  // Resolve the managed state once for the whole page, rather than stat/read it per key.
+  const normalized = normalize(lang);
+  const language = languages().find(item => item.code === normalized);
+  const custom = new Map(customKeys().map(item => [item.key, item]));
+  const keys = new Set([...flattenKeys(dictionaries[DEFAULT]), ...custom.keys()]);
+  return Object.fromEntries(
+    [...keys].map(key => {
+      const definition = custom.get(key);
+      const value = definition
+        ? (language?.customMessages?.[key] ??
+          definition.values[normalized] ??
+          definition.values[DEFAULT] ??
+          definition.values[FALLBACK] ??
+          Object.values(definition.values)[0])
+        : (getPath(language?.messages, key) ??
+          getPath(dictionaries[normalized], key) ??
+          getPath(dictionaries[DEFAULT], key) ??
+          getPath(dictionaries[FALLBACK], key));
+      return [key, value];
+    })
+  );
 }
 
 function getPath(object, key) {

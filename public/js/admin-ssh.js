@@ -1,6 +1,5 @@
 /** Admin SSH terminal. */
 window.renderSshTerminal = (panel, vi) => {
-  const t = (vn, en) => (vi ? vn : en);
   const node = (tag, text = "", cls = "") => {
     const el = document.createElement(tag);
     el.textContent = text;
@@ -37,8 +36,8 @@ window.renderSshTerminal = (panel, vi) => {
 
   const header = node("div", "", "d-flex flex-wrap justify-content-between align-items-start gap-3 mb-5");
   const heading = node("div");
-  heading.append(node("h2", t("SSH Terminal", "SSH Terminal"), "fs-2 fw-bold mb-0"));
-  const status = node("span", t("Chưa kết nối", "Disconnected"), "badge badge-light-secondary");
+  heading.append(node("h2", App.t("admin.ssh"), "fs-2 fw-bold mb-0"));
+  const status = node("span", App.t("frontend.admin_ssh.disconnected"), "badge badge-light-secondary");
   header.append(heading, status);
 
   const notice = node("div", "", "alert d-none mb-5");
@@ -58,24 +57,21 @@ window.renderSshTerminal = (panel, vi) => {
   const fingerprint = input("text", "");
   fingerprint.placeholder = "SHA256:...";
   left.append(
-    field(t("Host", "Host"), host),
-    field(t("Cổng", "Port"), port),
-    field(t("Tên đăng nhập", "Username"), username),
+    field(App.t("frontend.admin_ssh.host"), host),
+    field(App.t("frontend.admin_ssh.port"), port),
+    field(App.t("setup.username"), username),
     field(
-      t("Host key fingerprint (khuyến nghị)", "Host key fingerprint (recommended)"),
+      App.t("frontend.admin_ssh.host_key_fingerprint_recommended"),
       fingerprint,
-      t(
-        "Để trống ở lần đầu để xem fingerprint, sau đó dán lại giá trị này khi kết nối các lần sau.",
-        "Leave blank on first connection to observe the fingerprint, then pin it for later connections."
-      )
+      App.t("frontend.admin_ssh.leave_blank_on_first_connection_to_observe_the_fingerprint_then_p")
     )
   );
 
   const authType = document.createElement("select");
   authType.className = "form-select";
   for (const [value, label] of [
-    ["password", t("Mật khẩu", "Password")],
-    ["key", t("Private key", "Private key")]
+    ["password", App.t("setup.password")],
+    ["key", App.t("frontend.admin_ssh.private_key")]
   ]) {
     const opt = node("option", label);
     opt.value = value;
@@ -85,9 +81,9 @@ window.renderSshTerminal = (panel, vi) => {
   const privateKey = textarea(7);
   privateKey.placeholder = "-----BEGIN OPENSSH PRIVATE KEY-----";
   const passphrase = input("password", "");
-  const passwordWrap = field(t("Mật khẩu SSH", "SSH password"), password);
-  const keyWrap = field(t("Private key", "Private key"), privateKey);
-  const passphraseWrap = field(t("Passphrase của private key", "Private key passphrase"), passphrase);
+  const passwordWrap = field(App.t("frontend.admin_ssh.ssh_password"), password);
+  const keyWrap = field(App.t("frontend.admin_ssh.private_key"), privateKey);
+  const passphraseWrap = field(App.t("frontend.admin_ssh.private_key_passphrase"), passphrase);
   keyWrap.classList.add("d-none");
   passphraseWrap.classList.add("d-none");
   authType.addEventListener("change", () => {
@@ -96,14 +92,14 @@ window.renderSshTerminal = (panel, vi) => {
     keyWrap.classList.toggle("d-none", !keyMode);
     passphraseWrap.classList.toggle("d-none", !keyMode);
   });
-  right.append(field(t("Xác thực", "Authentication"), authType), passwordWrap, keyWrap, passphraseWrap);
+  right.append(field(App.t("frontend.admin_ssh.authentication"), authType), passwordWrap, keyWrap, passphraseWrap);
   grid.append(left, right);
   form.append(grid);
 
   const actionRow = node("div", "", "d-flex flex-wrap gap-2 mt-5");
-  const connectButton = node("button", t("Kết nối SSH", "Connect SSH"), "btn btn-primary");
+  const connectButton = node("button", App.t("frontend.admin_ssh.connect_ssh"), "btn btn-primary");
   connectButton.type = "submit";
-  const disconnectButton = node("button", t("Ngắt kết nối", "Disconnect"), "btn btn-light-danger");
+  const disconnectButton = node("button", App.t("frontend.admin_ssh.disconnect"), "btn btn-light-danger");
   disconnectButton.type = "button";
   disconnectButton.disabled = true;
   actionRow.append(connectButton, disconnectButton);
@@ -121,9 +117,9 @@ window.renderSshTerminal = (panel, vi) => {
   );
   transportStatus.setAttribute(
     "aria-label",
-    socket?.connected ? t("Đã kết nối", "Connected") : t("Mất kết nối", "Disconnected")
+    socket?.connected ? App.t("activity.realtime") : App.t("activity.offline")
   );
-  terminalHead.append(node("div", t("Terminal", "Terminal"), "fw-bold"), transportStatus);
+  terminalHead.append(node("div", App.t("frontend.admin_ssh.terminal"), "fw-bold"), transportStatus);
   const terminal = node("pre", "", "m-0 p-5 bg-dark text-light font-monospace overflow-auto");
   terminal.style.minHeight = "360px";
   terminal.style.maxHeight = "55vh";
@@ -134,9 +130,9 @@ window.renderSshTerminal = (panel, vi) => {
   const commandForm = document.createElement("form");
   commandForm.className = "d-flex gap-2 p-4 border-top";
   const command = input("text", "");
-  command.placeholder = t("Nhập lệnh rồi nhấn Enter…", "Enter a command and press Enter…");
+  command.placeholder = App.t("frontend.admin_ssh.enter_a_command_and_press_enter");
   command.disabled = true;
-  const send = node("button", t("Gửi", "Send"), "btn btn-primary");
+  const send = node("button", App.t("frontend.admin_ssh.send"), "btn btn-primary");
   send.type = "submit";
   send.disabled = true;
   commandForm.append(command, send);
@@ -155,7 +151,7 @@ window.renderSshTerminal = (panel, vi) => {
   };
   const setConnected = value => {
     connected = value;
-    status.textContent = value ? t("Đã kết nối", "Connected") : t("Chưa kết nối", "Disconnected");
+    status.textContent = value ? App.t("activity.realtime") : App.t("frontend.admin_ssh.disconnected");
     status.className = "badge " + (value ? "badge-light-success" : "badge-light-secondary");
     connectButton.disabled = value;
     disconnectButton.disabled = !value;
@@ -184,23 +180,23 @@ window.renderSshTerminal = (panel, vi) => {
     setConnected(false);
     const reason =
       state.reason === "idle_timeout"
-        ? t("Phiên SSH đã đóng do không hoạt động 30 phút.", "SSH session closed after 30 minutes of inactivity.")
+        ? App.t("frontend.admin_ssh.ssh_session_closed_after_30_minutes_of_inactivity")
         : state.reason === "remote_closed"
-          ? t("Máy chủ SSH đã đóng kết nối.", "The SSH server closed the connection.")
-          : t("Đã ngắt kết nối SSH.", "SSH disconnected.");
+          ? App.t("frontend.admin_ssh.the_ssh_server_closed_the_connection")
+          : App.t("frontend.admin_ssh.ssh_disconnected");
     showNotice(reason, state.reason !== "disconnected");
   };
   const onSocketConnect = () => {
     if (!active()) return;
     transportStatus.className = "bullet bullet-dot bg-success h-10px w-10px";
-    transportStatus.setAttribute("aria-label", t("Đã kết nối", "Connected"));
+    transportStatus.setAttribute("aria-label", App.t("activity.realtime"));
   };
   const onSocketDisconnect = () => {
     if (!active()) return;
     transportStatus.className = "bullet bullet-dot bg-danger h-10px w-10px";
-    transportStatus.setAttribute("aria-label", t("Mất kết nối", "Disconnected"));
+    transportStatus.setAttribute("aria-label", App.t("activity.offline"));
     setConnected(false);
-    showNotice(t("Kết nối đã ngắt; phiên SSH cũng được đóng.", "Connection lost; the SSH session was closed."), true);
+    showNotice(App.t("frontend.admin_ssh.connection_lost_the_ssh_session_was_closed"), true);
   };
 
   socket?.on("connect", onSocketConnect);
@@ -210,10 +206,10 @@ window.renderSshTerminal = (panel, vi) => {
 
   form.addEventListener("submit", event => {
     event.preventDefault();
-    if (!socket?.connected) return showNotice(t("Kết nối chưa sẵn sàng.", "Connection is not ready."), true);
+    if (!socket?.connected) return showNotice(App.t("frontend.admin_ssh.connection_is_not_ready"), true);
     clearNotice();
     connectButton.disabled = true;
-    append(t("\n[Đang kết nối SSH…]\n", "\n[Connecting SSH…]\n"));
+    append(App.t("frontend.admin_ssh.connecting_ssh"));
     const payload = {
       host: host.value.trim(),
       port: Number(port.value),
@@ -229,13 +225,13 @@ window.renderSshTerminal = (panel, vi) => {
         setConnected(false);
         connectButton.disabled = false;
         const messages = {
-          authentication_failed: t("SSH từ chối xác thực.", "SSH authentication failed."),
-          timeout: t("Kết nối SSH quá thời gian chờ.", "SSH connection timed out."),
-          host_key_mismatch: t("Host key fingerprint không khớp.", "Host key fingerprint mismatch."),
-          busy: t("Hãy chờ trước khi kết nối lại.", "Please wait before reconnecting."),
-          forbidden: t("Bạn không có quyền sử dụng SSH.", "You are not allowed to use SSH.")
+          authentication_failed: App.t("frontend.admin_ssh.ssh_authentication_failed"),
+          timeout: App.t("frontend.admin_ssh.ssh_connection_timed_out"),
+          host_key_mismatch: App.t("frontend.admin_ssh.host_key_fingerprint_mismatch"),
+          busy: App.t("frontend.admin_ssh.please_wait_before_reconnecting"),
+          forbidden: App.t("frontend.admin_ssh.you_are_not_allowed_to_use_ssh")
         };
-        return showNotice(messages[result?.error] || t("Không thể kết nối SSH.", "Unable to connect SSH."), true);
+        return showNotice(messages[result?.error] || App.t("frontend.admin_ssh.unable_to_connect_ssh"), true);
       }
       observedFingerprint = result.fingerprint || "";
       setConnected(true);
@@ -244,15 +240,12 @@ window.renderSshTerminal = (panel, vi) => {
       passphrase.value = "";
       if (!fingerprint.value && observedFingerprint) fingerprint.value = observedFingerprint;
       append(
-        t(
-          "\n[Đã kết nối " + result.username + "@" + result.host + ":" + result.port + "]\n",
-          "\n[Connected to " + result.username + "@" + result.host + ":" + result.port + "]\n"
-        )
+        App.t("frontend.admin_ssh.connected_to", { username: result.username, host: result.host, port: result.port })
       );
       showNotice(
         observedFingerprint
-          ? t("Đã kết nối. Host fingerprint: ", "Connected. Host fingerprint: ") + observedFingerprint
-          : t("Đã kết nối SSH.", "SSH connected.")
+          ? App.t("frontend.admin_ssh.connected_host_fingerprint") + observedFingerprint
+          : App.t("frontend.admin_ssh.ssh_connected")
       );
     });
   });
@@ -260,8 +253,8 @@ window.renderSshTerminal = (panel, vi) => {
   disconnectButton.addEventListener("click", () => {
     socket?.emit("ssh:disconnect");
     setConnected(false);
-    append(t("\n[Đã ngắt kết nối]\n", "\n[Disconnected]\n"));
-    showNotice(t("Đã ngắt kết nối SSH.", "SSH disconnected."));
+    append(App.t("frontend.admin_ssh.disconnected_2"));
+    showNotice(App.t("frontend.admin_ssh.ssh_disconnected"));
   });
 
   commandForm.addEventListener("submit", event => {

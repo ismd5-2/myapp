@@ -1,21 +1,18 @@
 /** Full website studio: one draft, isolated previews, explicit publication and revision conflicts. */
 (() => {
   const BLOCKS = {
-    hero: '<section class="card border-0 bg-light-primary mb-8"><div class="card-body p-10"><span class="badge badge-primary mb-4">{{siteName}}</span><h1 class="display-4 fw-bold">Ý tưởng của bạn bắt đầu tại đây</h1><p class="fs-3 text-muted">Thay nội dung, hình ảnh và lời kêu gọi hành động.</p><a class="btn btn-primary" href="/p/lien-he">Liên hệ</a></div></section>',
-    cards:
-      '<section class="row g-5 mb-8"><div class="col-md-4"><div class="card h-100"><div class="card-body"><h2>Tính năng 1</h2><p>Nội dung giới thiệu</p></div></div></div><div class="col-md-4"><div class="card h-100"><div class="card-body"><h2>Tính năng 2</h2><p>Nội dung giới thiệu</p></div></div></div><div class="col-md-4"><div class="card h-100"><div class="card-body"><h2>Tính năng 3</h2><p>Nội dung giới thiệu</p></div></div></div></section>',
-    image:
-      '<figure class="mb-8"><img class="img-fluid rounded" src="/media/logos/logo-2.svg" alt="Hình ảnh"><figcaption class="text-muted mt-3">Chú thích hình ảnh</figcaption></figure>',
-    faq: '<section class="card mb-8"><div class="card-body"><h2>Câu hỏi thường gặp</h2><details class="border rounded p-4 mb-3"><summary class="fw-bold">Câu hỏi thứ nhất</summary><p class="mt-3">Câu trả lời</p></details><details class="border rounded p-4"><summary class="fw-bold">Câu hỏi thứ hai</summary><p class="mt-3">Câu trả lời</p></details></div></section>',
-    contact:
-      '<section class="card mb-8"><div class="card-body"><h2>Liên hệ</h2><p>Địa chỉ và thông tin liên hệ của bạn.</p><a class="btn btn-light-primary" href="mailto:contact@example.com">Gửi email</a></div></section>',
+    hero: App.t("frontend.layout_editor.preset_4"),
+    cards: App.t("frontend.layout_editor.preset_6"),
+    image: App.t("frontend.layout_editor.preset_8"),
+    faq: App.t("frontend.layout_editor.preset_9"),
+    contact: App.t("frontend.layout_editor.preset_11"),
     menu: '<nav class="d-flex align-items-center flex-wrap gap-4 p-4"><a class="fw-bold fs-3" href="/">{{siteName}}</a>{{navigation}}</nav>',
     footer:
       '<footer class="border-top py-8"><div class="d-flex flex-wrap justify-content-between gap-4"><span>© {{year}} {{siteName}}</span><nav class="d-flex gap-3">{{navigation}}</nav></div></footer>'
   };
   window.renderLayoutEditor = async (panel, vi) => {
     window.__layoutEditorCleanup?.();
-    const t = (vn, en) => (vi ? vn : en);
+
     const el = (tag, value = "", cls = "") => {
       const n = document.createElement(tag);
       n.textContent = value;
@@ -44,7 +41,7 @@
       history = el("div"),
       preview = el("div", "", "mt-6 overflow-auto");
     const frame = el("iframe", "", "border rounded bg-white");
-    frame.title = t("Xem trước giao diện", "Appearance preview");
+    frame.title = App.t("frontend.layout_editor.appearance_preview");
     frame.style.width = "100%";
     frame.style.height = "650px";
     preview.hidden = true;
@@ -62,9 +59,9 @@
     source.dataset.studioSource = "1";
     const dirtyStatus = () => {
       status.textContent =
-        t("Phiên bản ", "Revision ") +
+        App.t("frontend.layout_editor.revision") +
         state.revision +
-        (dirty ? t(" · Chưa lưu", " · Unsaved") : t(" · Đã lưu nháp", " · Draft saved"));
+        (dirty ? App.t("frontend.layout_editor.unsaved") : App.t("frontend.layout_editor.draft_saved"));
     };
     const changed = () => {
       dirty = true;
@@ -141,9 +138,9 @@
       }
     };
     const renderHistory = () => {
-      history.replaceChildren(el("h3", t("Lịch sử phiên bản", "Version history"), "fs-5 mt-8"));
+      history.replaceChildren(el("h3", App.t("frontend.layout_editor.version_history"), "fs-5 mt-8"));
       if (!state.history.length)
-        history.append(el("p", t("Chưa có phiên bản trước.", "No previous versions."), "text-muted"));
+        history.append(el("p", App.t("frontend.layout_editor.no_previous_versions"), "text-muted"));
       for (const version of state.history) {
         const row = el("div", "", "d-flex align-items-center justify-content-between border-bottom py-3 gap-4");
         row.append(el("span", new Date(version.at).toLocaleString() + (version.note ? " · " + version.note : "")));
@@ -152,29 +149,26 @@
             App.actionMenu(
               [
                 {
-                  label: t("Khôi phục vào nháp", "Restore as draft"),
+                  label: App.t("frontend.layout_editor.restore_as_draft"),
                   action: () =>
                     run(async () => {
-                      if (
-                        !(await App.confirm(t("Thay bản nháp bằng phiên bản này?", "Replace draft with this version?")))
-                      )
-                        return;
+                      if (!(await App.confirm(App.t("frontend.layout_editor.replace_draft_with_this_version")))) return;
                       state = await request("/restore", { revision: state.revision, id: version.id });
                       draft = structuredClone(state.draft);
                       dirty = false;
                       render();
                       renderHistory();
-                      App.toast(t("Đã khôi phục vào bản nháp.", "Restored as draft."));
+                      App.toast(App.t("frontend.layout_editor.restored_as_draft"));
                     })
                 }
               ],
-              { label: t("Thao tác", "Actions") }
+              { label: App.t("login_security.actions") }
             )
           );
         history.append(row);
       }
       history.append(
-        button(t("Xem thêm phiên bản", "Load more versions"), async () => {
+        button(App.t("frontend.layout_editor.load_more_versions"), async () => {
           const last = state.history.at(-1);
           const oldest = last ? last.at + "~" + last.id : null;
           const items = await request("/history" + (oldest ? "?before=" + encodeURIComponent(oldest) : ""));
@@ -195,7 +189,7 @@
       dirty = false;
       dirtyStatus();
       renderHistory();
-      App.toast(t("Đã lưu bản nháp.", "Draft saved."));
+      App.toast(App.t("frontend.layout_editor.draft_saved_2"));
     }
     async function showPreview(edit = false) {
       syncVisual();
@@ -239,23 +233,20 @@
     const header = el("div", "", "d-flex flex-wrap justify-content-between align-items-center gap-4 mb-5");
     const title = el("div");
     title.append(
-      el("h2", t("Studio giao diện", "Website studio"), "fw-bold fs-2"),
+      el("h2", App.t("frontend.layout_editor.website_studio"), "fw-bold fs-2"),
       el(
         "p",
-        t(
-          "HTML đầy đủ, CSS/JavaScript, trang riêng, menu, tài nguyên và thiết kế. Lưu nháp → xem trước → xuất bản.",
-          "Full HTML, CSS/JavaScript, custom pages, menus, assets and design. Save draft → preview → publish."
-        ),
+        App.t("frontend.layout_editor.full_html_css_javascript_custom_pages_menus_assets_and_design_sav"),
         "text-muted mb-2"
       ),
       status
     );
     header.append(title);
     const publish = button(
-      t("Xuất bản", "Publish"),
+      App.t("frontend.layout_editor.publish"),
       async () => {
-        if (!(await App.confirm(t("Xuất bản toàn bộ giao diện này?", "Publish this entire website design?")))) return;
-        const note = await App.prompt(t("Ghi chú phiên bản (có thể để trống)", "Version note (optional)"), "");
+        if (!(await App.confirm(App.t("frontend.layout_editor.publish_this_entire_website_design")))) return;
+        const note = await App.prompt(App.t("frontend.layout_editor.version_note_optional"), "");
         if (note === null) return;
         syncVisual();
         if (dirty) await save();
@@ -264,7 +255,7 @@
         dirty = false;
         dirtyStatus();
         renderHistory();
-        App.toast(t("Đã xuất bản giao diện.", "Appearance published."));
+        App.toast(App.t("frontend.layout_editor.appearance_published"));
       },
       "primary"
     );
@@ -272,9 +263,9 @@
     header.append(publish);
     host.append(header, navigation, content);
     const mainActions = [
-      { label: t("Lưu nháp", "Save draft"), action: () => run(save) },
+      { label: App.t("frontend.layout_editor.save_draft"), action: () => run(save) },
       {
-        label: t("Xem trước toàn trang", "Preview entire page"),
+        label: App.t("frontend.layout_editor.preview_entire_page"),
         action: () =>
           run(async () => {
             syncVisual();
@@ -287,7 +278,7 @@
           })
       },
       {
-        label: t("Xuất cấu hình JSON", "Export JSON"),
+        label: App.t("frontend.layout_editor.export_json"),
         action: () => {
           const blob = new Blob([JSON.stringify({ format: "app-appearance-v1", draft }, null, 2)], {
             type: "application/json"
@@ -301,7 +292,7 @@
         }
       },
       {
-        label: t("Nhập cấu hình JSON", "Import JSON"),
+        label: App.t("frontend.layout_editor.import_json"),
         action: () => {
           const n = el("input");
           n.type = "file";
@@ -311,11 +302,9 @@
               if (!n.files[0]) return;
               const value = JSON.parse(await n.files[0].text());
               if (value.format !== "app-appearance-v1" || !value.draft)
-                throw new Error(t("Cấu hình không hợp lệ.", "Invalid configuration."));
+                throw new Error(App.t("frontend.layout_editor.invalid_configuration"));
               if (
-                !(await App.confirm(
-                  t("Thay nội dung nháp bằng cấu hình nhập?", "Replace this draft with the imported configuration?")
-                ))
+                !(await App.confirm(App.t("frontend.layout_editor.replace_this_draft_with_the_imported_configuration")))
               )
                 return;
               const result = await request("/preview", { draft: value.draft });
@@ -327,10 +316,10 @@
         }
       },
       {
-        label: t("Tải lại nháp", "Reload draft"),
+        label: App.t("frontend.layout_editor.reload_draft"),
         action: () =>
           run(async () => {
-            if (dirty && !(await App.confirm(t("Bỏ thay đổi chưa lưu?", "Discard unsaved changes?")))) return;
+            if (dirty && !(await App.confirm(App.t("frontend.layout_editor.discard_unsaved_changes")))) return;
             state = await request();
             draft = structuredClone(state.draft);
             dirty = false;
@@ -341,16 +330,11 @@
       },
       { divider: true },
       {
-        label: t("Tắt toàn bộ tùy chỉnh", "Disable customizations"),
+        label: App.t("frontend.layout_editor.disable_customizations"),
         danger: true,
         action: () =>
           run(async () => {
-            if (
-              !(await App.confirm(
-                t("Tạo nháp dùng lại giao diện mặc định?", "Prepare a draft using the original theme?")
-              ))
-            )
-              return;
+            if (!(await App.confirm(App.t("frontend.layout_editor.prepare_a_draft_using_the_original_theme")))) return;
             for (const k of ["header", "footer", "homepage"]) draft[k].enabled = false;
             draft.css = "";
             draft.js = "";
@@ -379,24 +363,24 @@
           ? mainActions
           : mainActions.filter(item =>
               [
-                t("Xem trước toàn trang", "Preview entire page"),
-                t("Xuất cấu hình JSON", "Export JSON"),
-                t("Tải lại nháp", "Reload draft")
+                App.t("frontend.layout_editor.preview_entire_page"),
+                App.t("frontend.layout_editor.export_json"),
+                App.t("frontend.layout_editor.reload_draft")
               ].includes(item.label)
             ),
-        { label: t("Thao tác bản nháp", "Draft actions") }
+        { label: App.t("frontend.layout_editor.draft_actions") }
       )
     );
     const autoLabel = el("label", "", "form-check");
-    autoLabel.append(autosave, el("span", t("Tự lưu sau khi sửa", "Autosave after editing"), "form-check-label"));
+    autoLabel.append(autosave, el("span", App.t("frontend.layout_editor.autosave_after_editing"), "form-check-label"));
     autosave.disabled = !allowed("layout.write");
     actions.append(autoLabel);
     host.append(actions);
     const previewControls = el("div", "", "d-flex flex-wrap align-items-center gap-3 mb-3");
     for (const [width, label] of [
-      ["100%", t("Máy tính", "Desktop")],
-      ["768px", t("Máy tính bảng", "Tablet")],
-      ["390px", t("Điện thoại", "Mobile")]
+      ["100%", App.t("frontend.layout_editor.desktop")],
+      ["768px", App.t("frontend.layout_editor.tablet")],
+      ["390px", App.t("frontend.layout_editor.mobile")]
     ])
       previewControls.append(
         button(label, () => {
@@ -412,12 +396,12 @@
     );
     customWidth.style.width = "120px";
     customWidth.placeholder = "px";
-    customWidth.setAttribute("aria-label", t("Chiều rộng xem trước", "Preview width"));
+    customWidth.setAttribute("aria-label", App.t("frontend.layout_editor.preview_width"));
     previewControls.append(customWidth);
     const scriptLabel = el("label", "", "form-check");
     scriptLabel.append(
       runScripts,
-      el("span", t("Chạy JavaScript trong xem trước", "Run JavaScript in preview"), "form-check-label")
+      el("span", App.t("frontend.layout_editor.run_javascript_in_preview"), "form-check-label")
     );
     previewControls.append(scriptLabel);
     host.append(previewControls, preview, history);
@@ -426,16 +410,16 @@
       navigation.replaceChildren();
       content.replaceChildren();
       const tabs = [
-        ["homepage", t("Trang chủ", "Homepage")],
+        ["homepage", App.t("frontend.layout_editor.homepage")],
         ["header", "Header"],
         ["footer", "Footer"],
         ["css", "CSS"],
         ["js", "JavaScript"],
         ["head", "Head / SEO"],
-        ["pages", t("Trang riêng", "Pages")],
-        ["navigation", "Menu"],
-        ["design", t("Thiết kế", "Design")],
-        ["assets", t("Tài nguyên", "Assets")]
+        ["pages", App.t("frontend.layout_editor.pages")],
+        ["navigation", App.t("frontend.layout_editor.menu")],
+        ["design", App.t("frontend.layout_editor.design")],
+        ["assets", App.t("frontend.layout_editor.assets")]
       ];
       for (const p of draft.pages) tabs.push(["page:" + p.slug, p.title || p.slug]);
       if (!tabs.some(([id]) => id === slot)) slot = "homepage";
@@ -455,15 +439,12 @@
         if (isHtml() && allowed("layout.write")) {
           const item = section();
           field(
-            t("Bật nội dung tùy chỉnh", "Enable custom content"),
+            App.t("frontend.layout_editor.enable_custom_content"),
             input(item.enabled, value => (item.enabled = value), "checkbox")
           );
           if (allowed("layout.code"))
             field(
-              t(
-                "HTML đầy đủ: script, iframe, form, SVG, class và style tùy ý",
-                "Full HTML: scripts, frames, forms, SVG, arbitrary classes and styles"
-              ),
+              App.t("frontend.layout_editor.full_html_scripts_frames_forms_svg_arbitrary_classes_and_styles"),
               input(
                 item.mode === "full",
                 value => {
@@ -474,15 +455,15 @@
             );
           if (slot.startsWith("page:")) {
             field(
-              t("Tiêu đề", "Title"),
+              App.t("addons.public_note_title"),
               input(item.title, value => (item.title = value))
             );
             field(
-              t("Mô tả SEO", "SEO description"),
+              App.t("frontend.layout_editor.seo_description"),
               input(item.description, value => (item.description = value))
             );
             field(
-              t("Chỉ người đăng nhập", "Authenticated visitors only"),
+              App.t("frontend.layout_editor.authenticated_visitors_only"),
               input(
                 item.visibility === "authenticated",
                 value => (item.visibility = value ? "authenticated" : "public"),
@@ -497,10 +478,10 @@
           canvas = false;
           setSource(source.value);
         };
-        field((isHtml() ? "HTML" : slot.toUpperCase()) + t(" · Mã nguồn", " · Source"), source);
+        field((isHtml() ? "HTML" : slot.toUpperCase()) + App.t("frontend.layout_editor.source"), source);
         const editorActions = [
           {
-            label: t("Định dạng", "Format"),
+            label: App.t("frontend.layout_editor.format"),
             action: () =>
               run(async () => {
                 const result = await request("/format", {
@@ -512,22 +493,22 @@
               })
           },
           {
-            label: t("Tìm và thay thế", "Find and replace"),
+            label: App.t("frontend.layout_editor.find_and_replace"),
             action: () =>
               run(async () => {
-                const find = await App.prompt(t("Tìm nội dung", "Find text"), "");
+                const find = await App.prompt(App.t("frontend.layout_editor.find_text"), "");
                 if (!find) return;
-                const value = await App.prompt(t("Thay bằng", "Replace with"), "");
+                const value = await App.prompt(App.t("frontend.layout_editor.replace_with"), "");
                 if (value === null) return;
                 source.value = source.value.split(find).join(value);
                 setSource(source.value);
               })
           },
-          { label: t("Xem trước", "Preview"), action: () => run(() => showPreview(false)) }
+          { label: App.t("frontend.layout_editor.preview"), action: () => run(() => showPreview(false)) }
         ];
         if (isHtml()) {
           editorActions.push({
-            label: t("Chỉnh sửa trực quan", "Visual editing"),
+            label: App.t("frontend.layout_editor.visual_editing"),
             action: () => run(() => showPreview(true))
           });
           const templates = App.actionMenu(
@@ -540,7 +521,7 @@
                 source.value = getSource();
               }
             })),
-            { label: t("Chèn khối mẫu", "Insert block") }
+            { label: App.t("frontend.layout_editor.insert_block") }
           );
           content.append(templates);
         }
@@ -548,8 +529,8 @@
           App.actionMenu(
             allowed("layout.write")
               ? editorActions
-              : editorActions.filter(item => item.label === t("Xem trước", "Preview")),
-            { label: t("Công cụ chỉnh sửa", "Editing tools") }
+              : editorActions.filter(item => item.label === App.t("frontend.layout_editor.preview")),
+            { label: App.t("frontend.layout_editor.editing_tools") }
           )
         );
         content.append(
@@ -562,10 +543,10 @@
         if (isHtml() && allowed("layout.write")) {
           const tools = el("div", "", "d-flex flex-wrap gap-3 mt-4");
           for (const [label, cmd] of [
-            [t("Đậm", "Bold"), "bold"],
-            [t("Nghiêng", "Italic"), "italic"],
-            [t("Hoàn tác", "Undo"), "undo"],
-            [t("Làm lại", "Redo"), "redo"]
+            [App.t("frontend.layout_editor.bold"), "bold"],
+            [App.t("frontend.layout_editor.italic"), "italic"],
+            [App.t("frontend.layout_editor.undo"), "undo"],
+            [App.t("frontend.layout_editor.redo"), "redo"]
           ])
             tools.append(
               button(label, () => {
@@ -576,7 +557,7 @@
               })
             );
           tools.append(
-            button(t("Di chuyển khối lên", "Move block up"), () => {
+            button(App.t("frontend.layout_editor.move_block_up"), () => {
               if (canvas && selected?.previousElementSibling) {
                 selected.parentElement.insertBefore(selected, selected.previousElementSibling);
                 syncVisual();
@@ -584,7 +565,7 @@
             })
           );
           tools.append(
-            button(t("Di chuyển khối xuống", "Move block down"), () => {
+            button(App.t("frontend.layout_editor.move_block_down"), () => {
               if (canvas && selected?.nextElementSibling) {
                 selected.parentElement.insertBefore(selected.nextElementSibling, selected);
                 syncVisual();
@@ -602,17 +583,17 @@
             "color"
           );
           color.style.width = "60px";
-          color.setAttribute("aria-label", t("Màu phần tử", "Element color"));
+          color.setAttribute("aria-label", App.t("frontend.layout_editor.element_color"));
           tools.append(color);
           tools.append(
-            button(t("Sửa thuộc tính phần tử", "Edit element attributes"), async () => {
+            button(App.t("frontend.layout_editor.edit_element_attributes"), async () => {
               if (!canvas || !selected) return;
               const attr = await App.prompt(
-                t("Tên thuộc tính (class, style, href, src…)", "Attribute name (class, style, href, src…)"),
+                App.t("frontend.layout_editor.attribute_name_class_style_href_src"),
                 "class"
               );
               if (!attr) return;
-              const value = await App.prompt(t("Giá trị", "Value"), selected.getAttribute(attr) || "");
+              const value = await App.prompt(App.t("admin.value"), selected.getAttribute(attr) || "");
               if (value === null) return;
               selected.setAttribute(attr, value);
               syncVisual();
@@ -622,14 +603,14 @@
         }
       } else if (slot === "design") {
         for (const [key, label, type] of [
-          ["primary", t("Màu chủ đạo", "Primary color"), "color"],
-          ["background", t("Màu nền", "Background"), "text"],
-          ["color", t("Màu chữ", "Text color"), "text"],
-          ["font", t("Font chữ", "Font family"), "text"],
-          ["radius", t("Bo góc (px/rem)", "Radius (px/rem)"), "text"],
-          ["width", t("Chiều rộng nội dung (px/%)", "Content width (px/%)"), "text"],
-          ["bodyClass", t("Class cho body", "Body classes"), "text"],
-          ["toolbar", t("Hiện menu tài khoản trong header", "Show account toolbar"), "checkbox"]
+          ["primary", App.t("frontend.layout_editor.primary_color"), "color"],
+          ["background", App.t("frontend.layout_editor.background"), "text"],
+          ["color", App.t("frontend.layout_editor.text_color"), "text"],
+          ["font", App.t("frontend.layout_editor.font_family"), "text"],
+          ["radius", App.t("frontend.layout_editor.radius_px_rem"), "text"],
+          ["width", App.t("frontend.layout_editor.content_width_px"), "text"],
+          ["bodyClass", App.t("frontend.layout_editor.body_classes"), "text"],
+          ["toolbar", App.t("frontend.layout_editor.show_account_toolbar"), "checkbox"]
         ])
           field(
             label,
@@ -638,7 +619,7 @@
         if (allowed("layout.code"))
           for (const key of ["script", "style", "img", "font", "connect", "frame", "media", "form"])
             field(
-              t("Nguồn bên ngoài: ", "External sources: ") + key + " (https://cdn.example.com, https:)",
+              App.t("frontend.layout_editor.external_sources") + key + " (https://cdn.example.com, https:)",
               input(
                 (draft.design.csp[key] || []).join(" "),
                 value => (draft.design.csp[key] = value.split(/\s+/).filter(Boolean))
@@ -646,11 +627,11 @@
             );
       } else if (slot === "pages") {
         content.append(
-          button(t("Thêm trang", "Add page"), async () => {
-            const slug = await App.prompt(t("Đường dẫn: /p/ten-trang", "Path: /p/page-name"), "");
+          button(App.t("frontend.layout_editor.add_page"), async () => {
+            const slug = await App.prompt(App.t("frontend.layout_editor.path_p_page_name"), "");
             if (!slug) return;
             if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || draft.pages.some(p => p.slug === slug))
-              throw new Error(t("Tên trang không hợp lệ hoặc đã có.", "Invalid or duplicate page name."));
+              throw new Error(App.t("frontend.layout_editor.invalid_or_duplicate_page_name"));
             draft.pages.push({
               slug,
               title: slug,
@@ -660,7 +641,9 @@
               html:
                 '<section class="card"><div class="card-body"><h1>' +
                 slug +
-                "</h1><p>Nội dung trang</p></div></section>",
+                "</h1><p>" +
+                App.escapeHtml(App.t("frontend.layout_editor.page_content")) +
+                "</p></div></section>",
               visibility: "public"
             });
             changed();
@@ -675,20 +658,20 @@
             App.actionMenu(
               [
                 {
-                  label: t("Sửa", "Edit"),
+                  label: App.t("admin.edit"),
                   action: () => {
                     slot = "page:" + page.slug;
                     render();
                   }
                 },
                 {
-                  label: t("Nhân bản", "Duplicate"),
+                  label: App.t("frontend.layout_editor.duplicate"),
                   action: () =>
                     run(async () => {
-                      const slug = await App.prompt(t("Tên trang mới", "New page name"), page.slug + "-copy");
+                      const slug = await App.prompt(App.t("frontend.layout_editor.new_page_name"), page.slug + "-copy");
                       if (!slug) return;
                       if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || draft.pages.some(p => p.slug === slug))
-                        throw new Error(t("Tên trang không hợp lệ hoặc đã có.", "Invalid or duplicate page name."));
+                        throw new Error(App.t("frontend.layout_editor.invalid_or_duplicate_page_name"));
                       draft.pages.push({ ...page, slug });
                       changed();
                       render();
@@ -696,27 +679,26 @@
                 },
                 { divider: true },
                 {
-                  label: t("Xóa khỏi nháp", "Remove from draft"),
+                  label: App.t("frontend.layout_editor.remove_from_draft"),
                   danger: true,
                   action: () =>
                     run(async () => {
-                      if (!(await App.confirm(t("Xóa trang này khỏi bản nháp?", "Remove this page from the draft?"))))
-                        return;
+                      if (!(await App.confirm(App.t("frontend.layout_editor.remove_this_page_from_the_draft")))) return;
                       draft.pages = draft.pages.filter(p => p !== page);
                       changed();
                       render();
                     })
                 }
               ],
-              { label: t("Thao tác", "Actions") }
+              { label: App.t("login_security.actions") }
             )
           );
           content.append(row);
         }
       } else if (slot === "navigation") {
         content.append(
-          button(t("Thêm mục menu", "Add menu item"), () => {
-            draft.navigation.push({ label: "Menu", href: "/", newTab: false });
+          button(App.t("frontend.layout_editor.add_menu_item"), () => {
+            draft.navigation.push({ label: App.t("frontend.layout_editor.menu"), href: "/", newTab: false });
             changed();
             render();
           })
@@ -724,17 +706,17 @@
         draft.navigation.forEach((item, index) => {
           const row = el("div", "", "border rounded p-4 my-4");
           field(
-            t("Tên", "Label"),
+            App.t("frontend.layout_editor.label"),
             input(item.label, value => (item.label = value)),
             row
           );
           field(
-            t("Liên kết", "Link"),
+            App.t("frontend.layout_editor.link"),
             input(item.href, value => (item.href = value)),
             row
           );
           field(
-            t("Mở tab mới", "Open new tab"),
+            App.t("frontend.layout_editor.open_new_tab"),
             input(item.newTab, value => (item.newTab = value), "checkbox"),
             row
           );
@@ -742,7 +724,7 @@
             App.actionMenu(
               [
                 {
-                  label: t("Lên", "Move up"),
+                  label: App.t("frontend.layout_editor.move_up"),
                   action: () => {
                     if (index) {
                       [draft.navigation[index - 1], draft.navigation[index]] = [item, draft.navigation[index - 1]];
@@ -752,7 +734,7 @@
                   }
                 },
                 {
-                  label: t("Xuống", "Move down"),
+                  label: App.t("frontend.layout_editor.move_down"),
                   action: () => {
                     if (index + 1 < draft.navigation.length) {
                       [draft.navigation[index + 1], draft.navigation[index]] = [item, draft.navigation[index + 1]];
@@ -763,7 +745,7 @@
                 },
                 { divider: true },
                 {
-                  label: t("Xóa", "Remove"),
+                  label: App.t("passkey.remove"),
                   danger: true,
                   action: () => {
                     draft.navigation.splice(index, 1);
@@ -772,7 +754,7 @@
                   }
                 }
               ],
-              { label: t("Thao tác", "Actions") }
+              { label: App.t("login_security.actions") }
             )
           );
           content.append(row);
@@ -780,9 +762,9 @@
       } else if (slot === "assets") {
         const file = el("input", "", "form-control");
         file.type = "file";
-        field(t("Tải ảnh, font, video hoặc tệp lên", "Upload images, fonts, videos or files"), file);
+        field(App.t("frontend.layout_editor.upload_images_fonts_videos_or_files"), file);
         content.append(
-          button(t("Tải lên", "Upload"), async () => {
+          button(App.t("frontend.layout_editor.upload"), async () => {
             const f = file.files[0];
             if (!f) return;
             const base64 = await new Promise((resolve, reject) => {
@@ -794,7 +776,7 @@
             const result = (
               await App.request("/api/admin/site-assets", { method: "POST", body: { name: f.name, base64 } })
             ).data;
-            await App.prompt(t("Đường dẫn tài nguyên", "Asset URL"), result.url);
+            await App.prompt(App.t("frontend.layout_editor.asset_url"), result.url);
             render();
           })
         );
@@ -808,21 +790,21 @@
                 App.actionMenu(
                   [
                     {
-                      label: t("Sao chép URL", "Copy URL"),
+                      label: App.t("frontend.layout_editor.copy_url"),
                       action: () =>
                         run(async () => {
                           await navigator.clipboard.writeText(item.url);
-                          App.toast(t("Đã sao chép.", "Copied."));
+                          App.toast(App.t("frontend.layout_editor.copied"));
                         })
                     },
-                    { label: t("Mở", "Open"), href: item.url, target: "_blank" },
+                    { label: App.t("frontend.core_platform.open"), href: item.url, target: "_blank" },
                     { divider: true },
                     {
-                      label: t("Xóa", "Delete"),
+                      label: App.t("admin.delete"),
                       danger: true,
                       action: () =>
                         run(async () => {
-                          if (!(await App.confirm(t("Xóa tài nguyên này?", "Delete this asset?")))) return;
+                          if (!(await App.confirm(App.t("frontend.layout_editor.delete_this_asset")))) return;
                           await App.request("/api/admin/site-assets/" + encodeURIComponent(item.name), {
                             method: "DELETE"
                           });
@@ -830,7 +812,7 @@
                         })
                     }
                   ],
-                  { label: t("Thao tác", "Actions") }
+                  { label: App.t("login_security.actions") }
                 )
               );
               content.append(row);
@@ -863,10 +845,7 @@
     };
     const updated = data => {
       if (data.revision <= state.revision || !host.isConnected) return;
-      status.textContent = t(
-        "Có phiên bản mới từ phiên khác. Tải lại nháp trước khi lưu.",
-        "Another session changed this draft. Reload before saving."
-      );
+      status.textContent = App.t("frontend.layout_editor.another_session_changed_this_draft_reload_before_saving");
     };
     const connected = () => {
       if (host.isConnected)

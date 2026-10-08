@@ -1,10 +1,11 @@
+const { localizedSource } = require("../helpers/frontend-i18n");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
 const root = path.resolve(__dirname, "../..");
-const read = file => fs.readFileSync(path.join(root, file), "utf8");
+const read = file => localizedSource(fs.readFileSync(path.join(root, file), "utf8"));
 
 test("retention registry owns all historical-data retention defaults", () => {
   const retention = require("../../services/retention");
@@ -93,7 +94,7 @@ test("Retention Manager is exposed through permissions, API, SystemTask and Metr
   assert.match(router, /services\.systemTasks\.run/);
   assert.match(router, /action: "retention\.update"/);
   assert.match(router, /action: "retention\.run"/);
-  assert.match(ui, /\["retention", t\("Lưu giữ dữ liệu", "Data Retention"\), "retention\.read"\]/);
+  assert.match(ui, /\["retention", App\.t\("frontend.core_platform.data_retention"\), "retention\.read"\]/);
   assert.match(ui, /async function renderRetention/);
   assert.match(ui, /Ước tính có thể giải phóng/);
   assert.match(ui, /App\.actionMenu/);

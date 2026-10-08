@@ -1,3 +1,4 @@
+const { localizedSource } = require("../helpers/frontend-i18n");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -5,7 +6,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const root = path.resolve(__dirname, "../..");
-const read = file => fs.readFileSync(path.join(root, file), "utf8");
+const read = file => localizedSource(fs.readFileSync(path.join(root, file), "utf8"));
 
 test("sample addon catalog installs directly while manual ZIP upload remains available", () => {
   const router = read("routers/addons.js");

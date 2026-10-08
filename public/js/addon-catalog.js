@@ -7,7 +7,6 @@
 
     const list = root.querySelector("[data-addon-list]");
     const vi = root.dataset.lang === "vi";
-    const text = (vn, en) => (vi ? vn : en);
 
     const setQuickMenu = async (item, toggle, label) => {
       const desired = toggle.checked;
@@ -19,19 +18,19 @@
         });
         item.userEnabled = desired;
         label.textContent = desired
-          ? text("Hiện ở menu nhanh", "Shown in quick menu")
-          : text("Ẩn khỏi menu nhanh", "Hidden from quick menu");
+          ? App.t("frontend.addon_catalog.shown_in_quick_menu")
+          : App.t("frontend.addon_catalog.hidden_from_quick_menu");
         window.dispatchEvent(new CustomEvent("addons:changed"));
         App.toast(
           desired
-            ? text("Đã thêm vào menu nhanh.", "Added to quick menu.")
-            : text("Đã ẩn khỏi menu nhanh.", "Hidden from quick menu.")
+            ? App.t("frontend.addon_catalog.added_to_quick_menu")
+            : App.t("frontend.addon_catalog.hidden_from_quick_menu_2")
         );
       } catch (error) {
         toggle.checked = !desired;
         label.textContent = toggle.checked
-          ? text("Hiện ở menu nhanh", "Shown in quick menu")
-          : text("Ẩn khỏi menu nhanh", "Hidden from quick menu");
+          ? App.t("frontend.addon_catalog.shown_in_quick_menu")
+          : App.t("frontend.addon_catalog.hidden_from_quick_menu");
         App.toast(error.message, true);
       } finally {
         toggle.disabled = false;
@@ -44,7 +43,7 @@
         const items = response.data || [];
 
         if (!items.length) {
-          list.textContent = text("Chưa có tiện ích nào khả dụng.", "No utilities are available.");
+          list.textContent = App.t("frontend.addon_catalog.no_utilities_are_available");
           return;
         }
 
@@ -64,7 +63,7 @@
           if (item.kind === "group" && item.members?.length) {
             const badge = document.createElement("span");
             badge.className = "badge badge-light-primary flex-shrink-0";
-            badge.textContent = item.members.length + " " + text("chức năng", "tools");
+            badge.textContent = item.members.length + " " + App.t("frontend.addon_catalog.tools");
             top.append(badge);
           }
 
@@ -81,19 +80,19 @@
           toggle.type = "checkbox";
           toggle.className = "form-check-input";
           toggle.checked = item.userEnabled === true;
-          toggle.setAttribute("aria-label", text("Hiển thị tại menu nhanh", "Show in quick menu"));
+          toggle.setAttribute("aria-label", App.t("frontend.addon_catalog.show_in_quick_menu"));
           const quickLabel = document.createElement("span");
           quickLabel.className = "form-check-label fw-semibold fs-7";
           quickLabel.textContent = toggle.checked
-            ? text("Hiện ở menu nhanh", "Shown in quick menu")
-            : text("Ẩn khỏi menu nhanh", "Hidden from quick menu");
+            ? App.t("frontend.addon_catalog.shown_in_quick_menu")
+            : App.t("frontend.addon_catalog.hidden_from_quick_menu");
           quick.append(toggle, quickLabel);
           toggle.addEventListener("change", () => setQuickMenu(item, toggle, quickLabel));
 
           const link = document.createElement("a");
           link.className = "btn btn-sm btn-primary align-self-start";
           link.href = item.href || "/addons/" + encodeURIComponent(item.id);
-          link.textContent = text("Mở tiện ích", "Open utility");
+          link.textContent = App.t("frontend.addon_catalog.open_utility");
 
           actions.append(quick, link);
           card.append(top, description, actions);

@@ -1,4 +1,5 @@
-"use strict";
+const { localizedSource } = require("../helpers/frontend-i18n");
+("use strict");
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -7,7 +8,7 @@ const path = require("node:path");
 const service = require("../../services/sloCapacity");
 
 const root = path.join(__dirname, "..", "..");
-const read = file => fs.readFileSync(path.join(root, file), "utf8");
+const read = file => localizedSource(fs.readFileSync(path.join(root, file), "utf8"));
 
 test("P4 classifies only the SLO request groups and ignores static/API noise", () => {
   assert.equal(service.classify({ method: "POST", path: "/api/auth/login" }), "auth");
@@ -97,7 +98,7 @@ test("P4 is wired once through service index, app lifecycle, workers, realtime, 
   assert.match(capacity, /slo\.threshold\.recovered/);
   assert.match(admin, /"\/system\/capacity"/);
   assert.match(admin, /"\/system\/capacity\/settings"/);
-  assert.match(shell, /\["capacity", vi \? "SLO & công suất"/);
+  assert.match(shell, /\["capacity", App\.t\("frontend.admin.slo_capacity"\)/);
   assert.match(system, /loadScript\("\/js\/slo-capacity\.js"\)/);
   assert.match(ui, /window\.renderSloCapacity/);
 });

@@ -5,63 +5,33 @@
   if (!root || root.dataset.ready || !window.App) return;
   root.dataset.ready = "1";
   const vi = document.documentElement.lang.startsWith("vi");
-  const words = vi
-    ? {
-        empty: "Chưa có thông báo.",
-        unread: "Chưa đọc",
-        read: "Đã đọc",
-        system: "Hệ thống",
-        justNow: "Vừa xong",
-        caughtUp: "Bạn đã đọc tất cả thông báo",
-        unreadCount: count => `${count} thông báo chưa đọc`,
-        enable: "Bật thông báo đẩy",
-        disable: "Tắt thông báo đẩy",
-        unsupported:
-          "Trình duyệt này chưa hỗ trợ thông báo đẩy. Trên iPhone, hãy mở ứng dụng đã thêm vào màn hình chính.",
-        denied: "Thông báo đang bị chặn. Hãy cho phép trong cài đặt quyền của trình duyệt.",
-        enabled: "Đã bật thông báo đẩy cho phiên đăng nhập này.",
-        disabled: "Đã tắt thông báo đẩy.",
-        failed: "Không thể tải thông báo. Vui lòng thử lại."
-      }
-    : {
-        empty: "No notifications yet.",
-        unread: "Unread",
-        read: "Read",
-        system: "System",
-        justNow: "Just now",
-        caughtUp: "You are all caught up",
-        unreadCount: count => `${count} unread notifications`,
-        enable: "Enable push notifications",
-        disable: "Disable push notifications",
-        unsupported: "Push is unavailable in this browser. On iPhone, open the app added to your home screen.",
-        denied: "Notifications are blocked. Allow them in your browser permissions.",
-        enabled: "Push enabled for this login session.",
-        disabled: "Push disabled.",
-        failed: "Unable to load notifications. Try again."
-      };
-  const approvalWords = vi
-    ? {
-        approve: "Chấp nhận",
-        reject: "Từ chối",
-        details: "Chi tiết",
-        confirm: "Xác nhận quyết định phê duyệt đăng nhập?",
-        decided: "Đã xử lý yêu cầu đăng nhập.",
-        approved: "Đã chấp nhận",
-        rejected: "Đã từ chối",
-        consumed: "Đã đăng nhập",
-        expired: "Đã hết hạn"
-      }
-    : {
-        approve: "Accept",
-        reject: "Reject",
-        details: "Details",
-        confirm: "Confirm this login approval decision?",
-        decided: "Login request processed.",
-        approved: "Accepted",
-        rejected: "Rejected",
-        consumed: "Signed in",
-        expired: "Expired"
-      };
+  const words = {
+    empty: App.t("frontend.notifications.no_notifications_yet"),
+    unread: App.t("frontend.notifications.unread"),
+    read: App.t("frontend.notifications.read"),
+    system: App.t("admin.system"),
+    justNow: App.t("frontend.notifications.just_now"),
+    caughtUp: App.t("frontend.notifications.you_are_all_caught_up"),
+    unreadCount: count => App.t("frontend.notifications.unread_notifications", { count: count }),
+    enable: App.t("notifications.enable_push"),
+    disable: App.t("frontend.notifications.disable_push_notifications"),
+    unsupported: App.t("frontend.notifications.push_is_unavailable_in_this_browser_on_iphone_open_the_app_added_"),
+    denied: App.t("frontend.notifications.notifications_are_blocked_allow_them_in_your_browser_permissions"),
+    enabled: App.t("frontend.notifications.push_enabled_for_this_login_session"),
+    disabled: App.t("frontend.notifications.push_disabled"),
+    failed: App.t("frontend.notifications.unable_to_load_notifications_try_again")
+  };
+  const approvalWords = {
+    approve: App.t("frontend.notifications.accept"),
+    reject: App.t("login_security.reject"),
+    details: App.t("login_security.details"),
+    confirm: App.t("frontend.notifications.confirm_this_login_approval_decision"),
+    decided: App.t("frontend.notifications.login_request_processed"),
+    approved: App.t("login_security.approved"),
+    rejected: App.t("login_security.rejected"),
+    consumed: App.t("login_security.consumed"),
+    expired: App.t("login_security.expired")
+  };
   const list = root.querySelector("[data-notification-list]");
   const count = root.querySelector("[data-notification-count]");
   const status = root.querySelector("[data-notification-status]");

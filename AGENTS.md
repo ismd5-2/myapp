@@ -32,6 +32,9 @@ Khi chủ repository nói **“tiếp tục”** mà không chỉ định chức
 
 ## Frontend
 
+- Text hiển thị trong JavaScript frontend lõi dùng App.t(key, vars), định nghĩa tại locales/vi.json và locales/en.json để sửa được qua Quản lý ngôn ngữ. Không thêm helper vi ? chữ Việt : chữ Anh hoặc từ điển riêng trong JS.
+- Giữ mã API, CSS selector, locale/date format và dữ liệu người dùng ngoài bản dịch. Chèn bản dịch vào HTML phải escape; dùng textContent cho text thông thường. Hướng dẫn và phạm vi kiểm tra: docs/FRONTEND_I18N.md.
+
 - Dùng template Bootstrap Metronic **V8.2.1**.
 - Tận dụng tối đa element và component có sẵn trong Metronic trước khi viết giao diện riêng.
 - Tuân theo quy ước thao tác trong `docs/UI_CONVENTIONS.md`.

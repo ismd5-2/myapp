@@ -1,6 +1,5 @@
 /** System update manager UI. Initial snapshot followed by incremental updates. */
 window.renderSystemUpdates = (panel, vi) => {
-  const t = (vn, en) => (vi ? vn : en);
   const socket = window.App?.socket;
   let disposed = false;
   let state = {};
@@ -20,20 +19,17 @@ window.renderSystemUpdates = (panel, vi) => {
   const header = node("div", "", "d-flex flex-wrap justify-content-between align-items-start gap-3 mb-5");
   const title = node("div");
   title.append(
-    node("h2", t("Quản lý cập nhật", "Update management"), "fs-2 fw-bold mb-1"),
+    node("h2", App.t("frontend.admin_updates.update_management"), "fs-2 fw-bold mb-1"),
     node(
       "div",
-      t(
-        "Kiểm tra phiên bản mới, theo dõi triển khai và quay lại phiên bản gần đây.",
-        "Check for new versions, follow deployments and roll back to a recent version."
-      ),
+      App.t("frontend.admin_updates.check_for_new_versions_follow_deployments_and_roll_back_to_a_rece"),
       "text-muted"
     )
   );
   const actions = node("div", "", "d-flex flex-wrap gap-2");
-  const checkButton = node("button", t("Kiểm tra cập nhật", "Check for updates"), "btn btn-sm btn-light-primary");
+  const checkButton = node("button", App.t("frontend.admin_updates.check_for_updates"), "btn btn-sm btn-light-primary");
   checkButton.type = "button";
-  const deployButton = node("button", t("Cập nhật ngay", "Deploy update"), "btn btn-sm btn-primary");
+  const deployButton = node("button", App.t("frontend.admin_updates.deploy_update"), "btn btn-sm btn-primary");
   deployButton.type = "button";
   actions.append(checkButton, deployButton);
   header.append(title, actions);
@@ -41,10 +37,10 @@ window.renderSystemUpdates = (panel, vi) => {
   const ciCard = node("div", "", "card border mb-5");
   const ciBody = node("div", "", "card-body");
   const ciButtons = node("div", "", "d-flex flex-wrap gap-2 mt-4");
-  const ciRun = node("button", t("Chạy Full CI", "Run Full CI"), "btn btn-sm btn-primary");
-  const ciRefresh = node("button", t("Cập nhật trạng thái CI", "Refresh CI status"), "btn btn-sm btn-light-primary");
+  const ciRun = node("button", App.t("frontend.admin_updates.run_full_ci"), "btn btn-sm btn-primary");
+  const ciRefresh = node("button", App.t("frontend.admin_updates.refresh_ci_status"), "btn btn-sm btn-light-primary");
   ciRun.type = ciRefresh.type = "button";
-  const ciLink = node("a", t("Mở GitHub Actions", "Open GitHub Actions"), "btn btn-sm btn-light");
+  const ciLink = node("a", App.t("frontend.admin_updates.open_github_actions"), "btn btn-sm btn-light");
   ciLink.href = "https://github.com/ismd5/myapp/actions/workflows/full-ci.yml";
   ciLink.target = "_blank";
   ciLink.rel = "noopener noreferrer";
@@ -54,13 +50,10 @@ window.renderSystemUpdates = (panel, vi) => {
   const ciHelp = node("div", "", "text-muted fs-7 mt-2 text-break");
   ciButtons.append(ciRun, ciRefresh, ciLink);
   ciBody.append(
-    node("h3", t("Kiểm thử toàn hệ thống", "Full system tests"), "fw-bold mb-2"),
+    node("h3", App.t("frontend.admin_updates.full_system_tests"), "fw-bold mb-2"),
     node(
       "div",
-      t(
-        "Kiểm thử bản đang chạy bằng GitHub Actions; không triển khai lại ứng dụng.",
-        "Test the running release with GitHub Actions; no deployment."
-      ),
+      App.t("frontend.admin_updates.test_the_running_release_with_github_actions_no_deployment"),
       "text-muted"
     ),
     ciInfo,
@@ -73,49 +66,40 @@ window.renderSystemUpdates = (panel, vi) => {
   const patchCi = data => {
     state.fullCi = data || null;
     const labels = {
-      requested: t("Đã yêu cầu, đang chờ GitHub", "Requested, waiting for GitHub"),
-      queued: t("Đang chờ chạy", "Queued"),
-      in_progress: t("Đang kiểm thử", "Running tests"),
-      waiting: t("Đang chờ", "Waiting"),
-      pending: t("Đang chờ", "Pending"),
-      not_run: t("Chưa có Full CI cho commit này", "No Full CI for this commit"),
-      unknown: t(
-        "Chưa xác nhận được lượt chạy; cập nhật trạng thái hoặc xem GitHub",
-        "Run not confirmed; refresh status or check GitHub"
-      ),
-      unavailable: t("Chưa kết nối được GitHub CI", "GitHub CI is unavailable")
+      requested: App.t("frontend.admin_updates.requested_waiting_for_github"),
+      queued: App.t("frontend.admin_updates.queued"),
+      in_progress: App.t("frontend.admin_updates.running_tests"),
+      waiting: App.t("frontend.admin_updates.waiting"),
+      pending: App.t("frontend.admin_operations.pending"),
+      not_run: App.t("frontend.admin_updates.no_full_ci_for_this_commit"),
+      unknown: App.t("frontend.admin_updates.run_not_confirmed_refresh_status_or_check_github"),
+      unavailable: App.t("frontend.admin_updates.github_ci_is_unavailable")
     };
     const conclusion = {
       success: "PASS",
       failure: "FAIL",
-      cancelled: t("Đã hủy", "Cancelled"),
-      skipped: t("Đã bỏ qua", "Skipped"),
-      timed_out: t("Hết thời gian", "Timed out")
+      cancelled: App.t("frontend.admin_operations.cancelled"),
+      skipped: App.t("frontend.admin_updates.skipped"),
+      timed_out: App.t("frontend.admin_updates.timed_out")
     };
     ciInfo.textContent =
       (data?.status === "completed"
-        ? conclusion[data.conclusion] || t("Không xác định", "Unknown")
-        : labels[data?.status] || t("Đang tải trạng thái CI", "Loading CI status")) +
+        ? conclusion[data.conclusion] || App.t("frontend.admin_updates.unknown")
+        : labels[data?.status] || App.t("frontend.admin_updates.loading_ci_status")) +
       (data?.sha ? " · " + short(data.sha) : "") +
       (data?.finishedAt ? " · " + date(data.finishedAt) : "");
     ciHelp.textContent =
       data?.reason === "token_missing"
-        ? t(
-            "Cần cấu hình token GitHub cho ismd5/myapp có quyền Actions đọc/ghi tại /www/server/app-update/github-token. Bạn có thể chạy trực tiếp qua GitHub Actions.",
-            "Configure a GitHub token with Actions read/write at /www/server/app-update/github-token, or run directly through GitHub Actions."
-          )
-        : t(
-            "Full CI PASS là kết quả kiểm thử; chứng nhận release chỉ được ghi sau khi server xác minh đúng commit.",
-            "Full CI PASS is a test result; release certification requires server verification of the exact commit."
-          );
+        ? App.t("frontend.admin_updates.configure_a_github_token_with_actions_read_write_at_www_server_ap")
+        : App.t("frontend.admin_updates.full_ci_pass_is_a_test_result_release_certification_requires_serv");
     ciErrors.replaceChildren();
     if (data?.status === "completed") {
       const reasons = {
-        failure: t("Thất bại", "Failed"),
-        timed_out: t("Hết thời gian", "Timed out"),
-        cancelled: t("Đã hủy", "Cancelled"),
-        action_required: t("Cần xử lý trên GitHub", "Action required"),
-        startup_failure: t("Không khởi động được CI", "CI failed to start")
+        failure: App.t("frontend.admin_updates.failed"),
+        timed_out: App.t("frontend.admin_updates.timed_out"),
+        cancelled: App.t("frontend.admin_operations.cancelled"),
+        action_required: App.t("frontend.admin_updates.action_required"),
+        startup_failure: App.t("frontend.admin_updates.ci_failed_to_start")
       };
       for (const failure of (data.failures || []).slice(0, 10)) {
         const row = node("div", "", "mb-2");
@@ -124,11 +108,11 @@ window.renderSystemUpdates = (panel, vi) => {
             "div",
             [failure.job, failure.step].filter(Boolean).join(" → ") +
               " · " +
-              (reasons[failure.conclusion] || t("Thất bại", "Failed"))
+              (reasons[failure.conclusion] || App.t("frontend.admin_updates.failed"))
           )
         );
         if (/^https:\/\/github\.com\/ismd5\/myapp\/actions\/runs\/\d+\/job\/\d+$/.test(failure.url || "")) {
-          const link = node("a", t("Xem log lỗi", "View failure log"));
+          const link = node("a", App.t("frontend.admin_updates.view_failure_log"));
           link.href = failure.url;
           link.target = "_blank";
           link.rel = "noopener noreferrer";
@@ -138,13 +122,7 @@ window.renderSystemUpdates = (panel, vi) => {
       }
       if (data.failureDetailsUnavailable)
         ciErrors.append(
-          node(
-            "div",
-            t(
-              "Chưa lấy được bước lỗi từ GitHub. Mở log CI để xem thông báo lỗi chi tiết.",
-              "Failed step details are unavailable. Open CI logs for the detailed error message."
-            )
-          )
+          node("div", App.t("frontend.admin_updates.failed_step_details_are_unavailable_open_ci_logs_for_the_detailed"))
         );
     }
     ciRun.disabled =
@@ -156,8 +134,8 @@ window.renderSystemUpdates = (panel, vi) => {
       ? data.url
       : "https://github.com/ismd5/myapp/actions/workflows/full-ci.yml";
     ciLink.textContent = data?.url
-      ? t("Xem lượt chạy / log CI", "View CI run / logs")
-      : t("Mở GitHub Actions", "Open GitHub Actions");
+      ? App.t("frontend.admin_updates.view_ci_run_logs")
+      : App.t("frontend.admin_updates.open_github_actions");
   };
   ciRun.addEventListener("click", async () => {
     if (ciSubmitting || !(await App.ensureRecentAuth())) return;
@@ -170,11 +148,11 @@ window.renderSystemUpdates = (panel, vi) => {
       if (!disposed) patchCi(data.fullCi);
       App.toast(
         data.started
-          ? t("Đã yêu cầu Full CI.", "Full CI requested.")
-          : t("Full CI đã có lượt chạy đang chờ hoặc đang chạy.", "Full CI is already requested or running.")
+          ? App.t("frontend.admin_updates.full_ci_requested")
+          : App.t("frontend.admin_updates.full_ci_is_already_requested_or_running")
       );
     } catch (error) {
-      App.toast(error.message || t("Không thể yêu cầu Full CI.", "Unable to request Full CI."), true);
+      App.toast(error.message || App.t("frontend.admin_updates.unable_to_request_full_ci"), true);
     } finally {
       ciSubmitting = false;
       if (!disposed) patchCi(state.fullCi);
@@ -186,7 +164,7 @@ window.renderSystemUpdates = (panel, vi) => {
       const response = await request("/ci");
       if (!disposed) patchCi((response?.data || response).fullCi);
     } catch (error) {
-      App.toast(error.message || t("Không thể đọc trạng thái CI.", "Unable to read CI status."), true);
+      App.toast(error.message || App.t("frontend.admin_updates.unable_to_read_ci_status"), true);
     } finally {
       if (!disposed) ciRefresh.disabled = false;
     }
@@ -228,16 +206,16 @@ window.renderSystemUpdates = (panel, vi) => {
   };
 
   summary.append(
-    makeSummaryCard("current", t("Phiên bản hiện tại", "Current version")),
-    makeSummaryCard("latest", t("Bản mới nhất", "Latest version")),
-    makeSummaryCard("behind", t("Số commit chênh lệch", "Commits behind")),
-    makeSummaryCard("checked", t("Lần kiểm tra", "Last checked"))
+    makeSummaryCard("current", App.t("frontend.admin_updates.current_version")),
+    makeSummaryCard("latest", App.t("frontend.admin_updates.latest_version")),
+    makeSummaryCard("behind", App.t("frontend.admin_updates.commits_behind")),
+    makeSummaryCard("checked", App.t("frontend.admin_updates.last_checked"))
   );
 
   const badge = (text, color) => node("span", text, "badge badge-light-" + color);
 
-  const progressTitle = node("h3", t("Trạng thái triển khai", "Deployment status"), "fw-bold mb-4");
-  const progressEmpty = node("div", t("Chưa có tác vụ cập nhật.", "No update job has run yet."), "text-muted");
+  const progressTitle = node("h3", App.t("frontend.admin_updates.deployment_status"), "fw-bold mb-4");
+  const progressEmpty = node("div", App.t("frontend.admin_updates.no_update_job_has_run_yet"), "text-muted");
   const progressJob = node("div", "", "d-none");
   const progressTop = node("div", "", "d-flex flex-wrap justify-content-between align-items-center gap-3");
   const progressName = node("div", "", "fw-bold text-gray-900");
@@ -252,36 +230,39 @@ window.renderSystemUpdates = (panel, vi) => {
   progressDetails.className = "mt-4 d-none";
   const progressSummary = document.createElement("summary");
   progressSummary.className = "fw-semibold cursor-pointer";
-  progressSummary.textContent = t("Xem log triển khai", "View deployment log");
+  progressSummary.textContent = App.t("frontend.admin_updates.view_deployment_log");
   const progressLog = node("pre", "", "bg-light rounded p-4 mt-3 fs-8 overflow-auto");
   progressLog.style.maxHeight = "320px";
   progressDetails.append(progressSummary, progressLog);
   progressJob.append(progressTop, progressWrap, progressMessage, progressStarted, progressDetails);
   progressBody.append(progressTitle, progressEmpty, progressJob);
 
-  const changesTitle = node("h3", t("Nội dung bản mới", "What's new"), "fw-bold mb-4");
+  const changesTitle = node("h3", App.t("frontend.admin_updates.what_s_new"), "fw-bold mb-4");
   const changesList = node("div", "", "d-flex flex-column gap-3");
-  const changesEmpty = node("div", t("Không có commit mới.", "No new commits."), "text-muted d-none");
+  const changesEmpty = node("div", App.t("frontend.admin_updates.no_new_commits"), "text-muted d-none");
   changesBody.append(changesTitle, changesEmpty, changesList);
 
   versionsBody.append(
-    node("h3", t("Phiên bản gần đây", "Recent versions"), "fw-bold mb-1"),
+    node("h3", App.t("frontend.admin_updates.recent_versions"), "fw-bold mb-1"),
     node(
       "div",
-      t(
-        "Chỉ các commit gần đây trên nhánh main mới được phép rollback.",
-        "Only recent commits from the main branch can be rolled back."
-      ),
+      App.t("frontend.admin_updates.only_recent_commits_from_the_main_branch_can_be_rolled_back"),
       "text-muted fs-7 mb-4"
     )
   );
-  const versionsEmpty = node("div", t("Chưa có dữ liệu phiên bản.", "No version data."), "text-muted d-none");
+  const versionsEmpty = node("div", App.t("frontend.admin_updates.no_version_data"), "text-muted d-none");
   const versionsWrap = node("div", "", "table-responsive");
   const versionsTable = document.createElement("table");
   versionsTable.className = "table table-row-bordered align-middle gy-3";
   const versionsHead = document.createElement("thead");
   const versionsHeadRow = document.createElement("tr");
-  for (const label of [t("Version", "Version"), "Commit", t("Nội dung", "Subject"), t("Thời gian", "Time"), ""])
+  for (const label of [
+    App.t("frontend.admin_updates.version"),
+    "Commit",
+    App.t("frontend.admin_updates.subject"),
+    App.t("login_security.time"),
+    ""
+  ])
     versionsHeadRow.append(node("th", label, "fw-bold text-muted"));
   versionsHead.append(versionsHeadRow);
   const versionsRows = document.createElement("tbody");
@@ -289,12 +270,8 @@ window.renderSystemUpdates = (panel, vi) => {
   versionsWrap.append(versionsTable);
   versionsBody.append(versionsEmpty, versionsWrap);
 
-  const historyTitle = node("h3", t("Lịch sử triển khai", "Deployment history"), "fw-bold mb-4");
-  const historyEmpty = node(
-    "div",
-    t("Chưa có lịch sử triển khai từ trình quản lý này.", "No managed deployment history yet."),
-    "text-muted"
-  );
+  const historyTitle = node("h3", App.t("frontend.admin_updates.deployment_history"), "fw-bold mb-4");
+  const historyEmpty = node("div", App.t("frontend.admin_updates.no_managed_deployment_history_yet"), "text-muted");
   const historyList = node("div", "", "d-flex flex-column gap-3");
   const historyIds = new Set();
   historyBody.append(historyTitle, historyEmpty, historyList);
@@ -304,10 +281,7 @@ window.renderSystemUpdates = (panel, vi) => {
     unavailable.classList.toggle("d-none", ok);
     unavailable.textContent = ok
       ? ""
-      : t(
-          "Updater nội bộ chưa được cấu hình hoặc không kết nối được host.",
-          "The internal updater is not configured or cannot reach the host."
-        );
+      : App.t("frontend.admin_updates.the_internal_updater_is_not_configured_or_cannot_reach_the_host");
     checkButton.disabled = !ok || isRunning(state);
     deployButton.disabled = !ok || !state.updateAvailable || state.ci?.verified === false || isRunning(state);
     deployButton.classList.toggle("d-none", !state.updateAvailable);
@@ -325,8 +299,8 @@ window.renderSystemUpdates = (panel, vi) => {
     summaryRefs.latest.sub.textContent = short(latest.sha);
     summaryRefs.behind.value.textContent = String(data.behind || 0);
     summaryRefs.behind.sub.textContent = data.updateAvailable
-      ? t("Có bản cập nhật", "Update available")
-      : t("Đã đồng bộ", "Up to date");
+      ? App.t("frontend.admin_updates.update_available")
+      : App.t("frontend.admin_updates.up_to_date");
     summaryRefs.checked.value.textContent = date(data.checkedAt);
     summaryRefs.checked.sub.textContent = "";
   };
@@ -350,23 +324,18 @@ window.renderSystemUpdates = (panel, vi) => {
   const rollback = async item => {
     if (
       !(await App.confirm(
-        t(
-          "Khôi phục mã nguồn về " +
-            short(item.sha) +
-            "? Hệ thống sẽ tự tạo backup dữ liệu trước khi rollback và dịch vụ có thể gián đoạn ngắn.",
-          "Roll back source to " +
-            short(item.sha) +
-            "? A data backup will be created first and service may be briefly interrupted."
-        )
+        App.t("frontend.admin_updates.roll_back_source_to_a_data_backup_will_be_created_first_and_servi", {
+          value: short(item.sha)
+        })
       ))
     )
       return;
     try {
       if (!(await App.ensureRecentAuth())) return;
       await request("/rollback", { method: "POST", body: { commit: item.sha, confirm: "ROLLBACK" } });
-      App.toast(t("Đã bắt đầu rollback.", "Rollback started."));
+      App.toast(App.t("frontend.admin_updates.rollback_started"));
     } catch (error) {
-      App.toast(error.message || t("Không thể rollback.", "Rollback failed."), true);
+      App.toast(error.message || App.t("frontend.admin_updates.rollback_failed"), true);
     }
   };
 
@@ -386,9 +355,9 @@ window.renderSystemUpdates = (panel, vi) => {
       );
       const action = document.createElement("td");
       if (item.sha === currentSha) {
-        action.append(badge(t("Đang dùng", "Current"), "success"));
+        action.append(badge(App.t("frontend.admin_updates.current"), "success"));
       } else {
-        const button = node("button", t("Rollback", "Rollback"), "btn btn-sm btn-light-warning");
+        const button = node("button", App.t("frontend.admin_updates.rollback"), "btn btn-sm btn-light-warning");
         button.type = "button";
         button.dataset.rollback = item.sha;
         button.disabled = isRunning(state);
@@ -420,21 +389,25 @@ window.renderSystemUpdates = (panel, vi) => {
     progressJob.classList.remove("d-none");
     const color = job.status === "success" ? "success" : job.status === "failed" ? "danger" : "primary";
     progressName.textContent =
-      (job.action === "rollback" ? t("Rollback", "Rollback") : t("Triển khai", "Deploy")) + " · " + short(job.target);
+      (job.action === "rollback" ? App.t("frontend.admin_updates.rollback") : App.t("frontend.admin_updates.deploy")) +
+      " · " +
+      short(job.target);
     progressBadge.className = "badge badge-light-" + color;
     progressBadge.textContent =
       job.status === "success"
-        ? t("Thành công", "Success")
+        ? App.t("frontend.admin_updates.success")
         : job.status === "failed"
-          ? t("Thất bại", "Failed")
-          : t("Đang chạy", "Running");
+          ? App.t("frontend.admin_updates.failed")
+          : App.t("frontend.admin_updates.running");
 
     const percent = Math.min(100, Math.max(0, Number(job.progress) || 0));
     progressBar.className = "progress-bar bg-" + color;
     progressBar.style.width = percent + "%";
     progressMessage.textContent = (job.message || "") + " · " + percent + "%";
     progressStarted.textContent =
-      t("Bắt đầu: ", "Started: ") + date(job.startedAt) + (job.backupId ? " · Backup: " + job.backupId : "");
+      App.t("frontend.admin_updates.started") +
+      date(job.startedAt) +
+      (job.backupId ? " · Backup: " + job.backupId : "");
     updateControls();
   };
 
@@ -455,14 +428,19 @@ window.renderSystemUpdates = (panel, vi) => {
     top.append(
       node(
         "div",
-        (item.action === "rollback" ? t("Rollback", "Rollback") : t("Triển khai", "Deploy")) +
+        (item.action === "rollback"
+          ? App.t("frontend.admin_updates.rollback")
+          : App.t("frontend.admin_updates.deploy")) +
           " · " +
           short(item.fromCommit) +
           " → " +
           short(item.toCommit),
         "fw-semibold text-gray-900"
       ),
-      badge(item.status === "success" ? t("Thành công", "Success") : t("Thất bại", "Failed"), color)
+      badge(
+        item.status === "success" ? App.t("frontend.admin_updates.success") : App.t("frontend.admin_updates.failed"),
+        color
+      )
     );
     row.append(top);
     row.append(
@@ -525,24 +503,23 @@ window.renderSystemUpdates = (panel, vi) => {
     try {
       const response = await request("/check", { method: "POST", body: {} });
       applyMeta(response?.data || response);
-      App.toast(t("Đã kiểm tra cập nhật.", "Update check completed."));
+      App.toast(App.t("frontend.admin_updates.update_check_completed"));
     } catch (error) {
-      App.toast(error.message || t("Không thể kiểm tra cập nhật.", "Update check failed."), true);
+      App.toast(error.message || App.t("frontend.admin_updates.update_check_failed"), true);
     } finally {
       if (!disposed) updateControls();
     }
   });
 
   deployButton.addEventListener("click", async () => {
-    if (!(await App.confirm(t("Triển khai bản mới nhất lên production?", "Deploy the latest version to production?"))))
-      return;
+    if (!(await App.confirm(App.t("frontend.admin_updates.deploy_the_latest_version_to_production")))) return;
     if (!(await App.ensureRecentAuth())) return;
     deployButton.disabled = true;
     try {
       await request("/deploy", { method: "POST", body: { confirm: "DEPLOY" } });
-      App.toast(t("Đã bắt đầu cập nhật.", "Deployment started."));
+      App.toast(App.t("frontend.admin_updates.deployment_started"));
     } catch (error) {
-      App.toast(error.message || t("Không thể bắt đầu cập nhật.", "Unable to start deployment."), true);
+      App.toast(error.message || App.t("frontend.admin_updates.unable_to_start_deployment"), true);
       updateControls();
     }
   });

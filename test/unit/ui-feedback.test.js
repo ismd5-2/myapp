@@ -8,9 +8,10 @@ const source = fs.readFileSync(path.join(root, "public/js/ui-feedback.js"), "utf
 
 function setup(fire, target = null) {
   const body = {};
-  const window = { Swal: { fire } };
+  const window = { App: { ...require("../helpers/frontend-i18n").frontendApp }, Swal: { fire } };
   vm.runInNewContext(source, {
     window,
+    App: window.App,
     document: { documentElement: { lang: "vi" }, body, querySelector: () => target },
     setTimeout,
     clearTimeout
@@ -137,9 +138,10 @@ test("toast lifecycle keeps safe text, pauses timers, dismisses and follows nati
   let activeDialog = null,
     observerCallback,
     nextTimer = 0;
-  const window = {};
+  const window = { App: { ...require("../helpers/frontend-i18n").frontendApp } };
   vm.runInNewContext(source, {
     window,
+    App: window.App,
     document: {
       body,
       documentElement: { lang: "vi" },

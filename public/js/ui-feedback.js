@@ -2,7 +2,7 @@
 /** Shared feedback for application pages and standalone addon pages. */
 (() => {
   const vi = () => document.documentElement.lang !== "en";
-  const label = (vn, en) => (vi() ? vn : en);
+
   let toastHost = null;
   let toastObserver = null;
   let dialogQueue = Promise.resolve();
@@ -24,7 +24,7 @@
     if (!toastHost) {
       toastHost = document.createElement("div");
       toastHost.className = "app-toast-host";
-      toastHost.setAttribute("aria-label", label("Thông báo", "Notifications"));
+      toastHost.setAttribute("aria-label", App.t("notifications.center"));
       if (typeof toastHost.showPopover === "function") toastHost.setAttribute("popover", "manual");
       positionToasts(toastHost);
       const currentHost = toastHost;
@@ -51,7 +51,7 @@
     const close = document.createElement("button");
     close.type = "button";
     close.className = "app-toast-close";
-    close.setAttribute("aria-label", label("Đóng thông báo", "Dismiss notification"));
+    close.setAttribute("aria-label", App.t("frontend.ui_feedback.dismiss_notification"));
     close.textContent = "×";
     let timer;
     function dismiss() {
@@ -110,11 +110,11 @@
       try {
         await ensureDialogAssets();
       } catch (_) {
-        toast(label("Không thể mở hộp thoại. Vui lòng tải lại trang.", "Unable to open dialog. Please reload."), true);
+        toast(App.t("frontend.ui_feedback.unable_to_open_dialog_please_reload"), true);
         return { isConfirmed: false };
       }
       if (!window.Swal?.fire) {
-        toast(label("Không thể mở hộp thoại. Vui lòng tải lại trang.", "Unable to open dialog. Please reload."), true);
+        toast(App.t("frontend.ui_feedback.unable_to_open_dialog_please_reload"), true);
         return { isConfirmed: false };
       }
       const target = document.querySelector("dialog[open]") || document.querySelector(".modal.show") || document.body;
@@ -123,8 +123,8 @@
         text: "",
         heightAuto: false,
         buttonsStyling: false,
-        confirmButtonText: label("Đồng ý", "OK"),
-        cancelButtonText: label("Hủy", "Cancel"),
+        confirmButtonText: App.t("frontend.ui_feedback.ok"),
+        cancelButtonText: App.t("common.cancel"),
         customClass: {
           confirmButton: "btn btn-primary",
           cancelButton: "btn btn-light",

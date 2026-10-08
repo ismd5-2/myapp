@@ -1,3 +1,10 @@
+## 1.43.0 — 2026-10-08
+
+- JavaScript frontend lõi dùng khóa i18n chung, bổ sung hơn 1.500 nội dung vào từ điển quản lý được trong Admin; bao gồm thẻ CI, quản trị, tiện ích, thông báo, tìm kiếm và studio.
+- Nhúng dictionary hiện tại trước khi UI chạy, làm mới sau lưu ngôn ngữ và khi điều hướng AJAX; hỗ trợ ngôn ngữ mới, biến và fallback, không polling. Resolve bundle theo một snapshot để tránh đọc runtime locale cho từng khóa.
+- Escape bản dịch trong HTML, nhúng JSON an toàn và dùng bản dịch cho thông báo push dự phòng. Giữ mã API, định dạng và tài nguyên thư viện riêng.
+- Thêm kiểm tra frontend key/parity, managed override/ngôn ngữ thứ ba, nội suy/HTML và refresh; Fast CI chạy guard cho thay đổi frontend.
+
 ## 1.42.2 — 2026-10-08
 
 - Thẻ Full CI hiển thị job/bước thất bại và link log khi FAIL, timeout hoặc hủy. Lấy đúng run/attempt; xóa lỗi khi lượt chạy thay đổi hoặc PASS.

@@ -1,7 +1,6 @@
 "use strict";
 
 window.renderSecurityDefense = async (panel, vi) => {
-  const t = (vn, en) => (vi ? vn : en);
   const node = (tag, text = "", cls = "") => {
     const el = document.createElement(tag);
     el.textContent = text;
@@ -14,39 +13,37 @@ window.renderSecurityDefense = async (panel, vi) => {
   const canWrite = grants.includes("*") || grants.includes("security.write");
   const fmt = value => (value ? App.formatDateTime(value, vi ? "vi-VN" : "en-US") : "—");
   const eventName = value =>
-    vi
-      ? {
-          "ip.quarantined": "IP bị cách ly",
-          "ip.released": "IP được gỡ cách ly",
-          "attack.critical": "Phát hiện tấn công nghiêm trọng",
-          "attack.detected": "Phát hiện tấn công",
-          "traffic.suspicious": "Phát hiện lưu lượng đáng ngờ",
-          "cloudflare.under_attack_enabled": "Đã bật Cloudflare Under Attack",
-          "cloudflare.under_attack_disabled": "Đã tắt Cloudflare Under Attack"
-        }[value] || value
-      : value;
+    ({
+      "ip.quarantined": App.t("frontend.security_defense.ip_quarantined"),
+      "ip.released": App.t("frontend.security_defense.ip_released"),
+      "attack.critical": App.t("frontend.security_defense.attack_critical"),
+      "attack.detected": App.t("frontend.security_defense.attack_detected"),
+      "traffic.suspicious": App.t("frontend.security_defense.traffic_suspicious"),
+      "cloudflare.under_attack_enabled": App.t("frontend.security_defense.cloudflare_under_attack_enabled"),
+      "cloudflare.under_attack_disabled": App.t("frontend.security_defense.cloudflare_under_attack_disabled")
+    })[value] || value;
   const messageText = value =>
-    vi
-      ? {
-          "Automatic quarantine expired": "Thời gian cách ly tự động đã hết.",
-          "Quarantine released by administrator": "Quản trị viên đã gỡ cách ly.",
-          "Critical traffic anomaly detected": "Phát hiện bất thường lưu lượng ở mức nghiêm trọng.",
-          "Attack pattern detected": "Phát hiện mẫu tấn công.",
-          "Suspicious traffic anomaly detected": "Phát hiện lưu lượng truy cập đáng ngờ.",
-          "Cloudflare Under Attack mode enabled automatically": "Đã tự động bật chế độ Cloudflare Under Attack.",
-          "Cloudflare Under Attack mode disabled after stable recovery":
-            "Đã tắt Cloudflare Under Attack sau khi hệ thống ổn định."
-        }[value] || value
-      : value;
+    ({
+      "Automatic quarantine expired": App.t("frontend.security_defense.automatic_quarantine_expired"),
+      "Quarantine released by administrator": App.t("frontend.security_defense.quarantine_released_by_administrator"),
+      "Critical traffic anomaly detected": App.t("frontend.security_defense.critical_traffic_anomaly_detected"),
+      "Attack pattern detected": App.t("frontend.security_defense.attack_pattern_detected"),
+      "Suspicious traffic anomaly detected": App.t("frontend.security_defense.suspicious_traffic_anomaly_detected"),
+      "Cloudflare Under Attack mode enabled automatically": App.t(
+        "frontend.security_defense.cloudflare_under_attack_mode_enabled_automatically"
+      ),
+      "Cloudflare Under Attack mode disabled after stable recovery": App.t(
+        "frontend.security_defense.cloudflare_under_attack_mode_disabled_after_stable_recovery"
+      )
+    })[value] || value;
   const reasonText = value =>
-    vi
-      ? {
-          "Repeated authentication failures and abusive traffic":
-            "Đăng nhập sai nhiều lần kèm lưu lượng có dấu hiệu lạm dụng.",
-          "High request rate across many routes": "Tần suất request cao trên nhiều đường dẫn.",
-          "Excessive abusive traffic": "Lưu lượng lạm dụng vượt ngưỡng."
-        }[value] || value
-      : value;
+    ({
+      "Repeated authentication failures and abusive traffic": App.t(
+        "frontend.security_defense.repeated_authentication_failures_and_abusive_traffic"
+      ),
+      "High request rate across many routes": App.t("frontend.security_defense.high_request_rate_across_many_routes"),
+      "Excessive abusive traffic": App.t("frontend.security_defense.excessive_abusive_traffic")
+    })[value] || value;
   const badge = (text, kind = "secondary") => node("span", text, "badge badge-light-" + kind);
   const input = (value = "", type = "text") => {
     const el = document.createElement("input");
@@ -81,17 +78,14 @@ window.renderSecurityDefense = async (panel, vi) => {
   const header = node("div", "", "d-flex flex-wrap align-items-start justify-content-between gap-4 mb-6");
   const title = node("div");
   title.append(
-    node("h2", t("Trung tâm phòng thủ", "Security Defense Center"), "fs-2 fw-bold mb-1"),
+    node("h2", App.t("frontend.admin.security_defense_center"), "fs-2 fw-bold mb-1"),
     node(
       "div",
-      t(
-        "Phát hiện bất thường, tự giới hạn/cách ly và nâng mức bảo vệ Cloudflare khi cần.",
-        "Detect anomalies, automatically throttle/quarantine, and escalate Cloudflare protection when needed."
-      ),
+      App.t("frontend.security_defense.detect_anomalies_automatically_throttle_quarantine_and_escalate_c"),
       "text-muted fs-7"
     )
   );
-  const refresh = node("button", t("Làm mới", "Refresh"), "btn btn-sm btn-light-primary");
+  const refresh = node("button", App.t("login_security.refresh"), "btn btn-sm btn-light-primary");
   refresh.type = "button";
   header.append(title, refresh);
   panel.replaceChildren(header);
@@ -107,7 +101,7 @@ window.renderSecurityDefense = async (panel, vi) => {
 
   const settingsCard = node("div", "", "card border border-gray-200 h-100");
   const settingsHead = node("div", "", "card-header border-0 pt-5");
-  settingsHead.append(node("h3", t("Chính sách tự động", "Automatic policy"), "card-title fw-bold"));
+  settingsHead.append(node("h3", App.t("frontend.security_defense.automatic_policy"), "card-title fw-bold"));
   const settingsBody = node("div", "", "card-body pt-2");
   const settingsForm = document.createElement("form");
   settingsBody.append(settingsForm);
@@ -118,7 +112,7 @@ window.renderSecurityDefense = async (panel, vi) => {
 
   const cfCard = node("div", "", "card border border-gray-200 h-100");
   const cfHead = node("div", "", "card-header border-0 pt-5");
-  cfHead.append(node("h3", t("Phòng thủ biên Cloudflare", "Cloudflare Edge Defense"), "card-title fw-bold"));
+  cfHead.append(node("h3", App.t("frontend.security_defense.cloudflare_edge_defense"), "card-title fw-bold"));
   const cfBody = node("div", "", "card-body pt-2");
   const cfForm = document.createElement("form");
   cfBody.append(cfForm);
@@ -129,7 +123,7 @@ window.renderSecurityDefense = async (panel, vi) => {
 
   const quarantineCard = node("div", "", "card border border-gray-200 mb-6");
   const quarantineHead = node("div", "", "card-header border-0 pt-5");
-  const qTitle = node("h3", t("IP đang cách ly", "Quarantined IPs"), "card-title fw-bold");
+  const qTitle = node("h3", App.t("frontend.security_defense.quarantined_ips"), "card-title fw-bold");
   quarantineHead.append(qTitle);
   const quarantineBody = node("div", "", "card-body pt-0");
   quarantineCard.append(quarantineHead, quarantineBody);
@@ -137,28 +131,28 @@ window.renderSecurityDefense = async (panel, vi) => {
 
   const eventCard = node("div", "", "card border border-gray-200");
   const eventHead = node("div", "", "card-header border-0 pt-5");
-  eventHead.append(node("h3", t("Dòng thời gian phòng thủ", "Defense timeline"), "card-title fw-bold"));
+  eventHead.append(node("h3", App.t("frontend.security_defense.defense_timeline"), "card-title fw-bold"));
   const eventBody = node("div", "", "card-body pt-0");
   eventCard.append(eventHead, eventBody);
   panel.append(eventCard);
 
   const quarantineTable = tableShell([
     "IP",
-    t("Lý do", "Reason"),
-    t("Điểm", "Score"),
-    t("Chế độ", "Mode"),
-    t("Hết hạn", "Expires"),
-    t("Thao tác", "Actions")
+    App.t("frontend.security_defense.reason"),
+    App.t("frontend.security_defense.score"),
+    App.t("mode"),
+    App.t("login_security.expires"),
+    App.t("login_security.actions")
   ]);
   quarantineBody.append(quarantineTable.wrap);
 
   const eventTable = tableShell([
-    t("Sự kiện", "Event"),
-    t("Mức", "Level"),
+    App.t("frontend.core_platform.event"),
+    App.t("frontend.security_defense.level"),
     "IP",
-    t("Điểm", "Score"),
-    t("Nội dung", "Message"),
-    t("Thời gian", "Time")
+    App.t("frontend.security_defense.score"),
+    App.t("frontend.security_defense.message"),
+    App.t("login_security.time")
   ]);
   eventBody.append(eventTable.wrap);
 
@@ -170,8 +164,8 @@ window.renderSecurityDefense = async (panel, vi) => {
     return { wrap, check };
   }
 
-  const localEnabled = switchControl(t("Bật Trung tâm phòng thủ", "Enable Security Defense"));
-  const autoLocal = switchControl(t("Tự động throttle/cách ly cục bộ", "Automatic local throttle/quarantine"));
+  const localEnabled = switchControl(App.t("frontend.security_defense.enable_security_defense"));
+  const autoLocal = switchControl(App.t("frontend.security_defense.automatic_local_throttle_quarantine"));
   const perIpRps = input("", "number");
   const globalRps = input("", "number");
   const quarantineMinutes = input("", "number");
@@ -179,7 +173,7 @@ window.renderSecurityDefense = async (panel, vi) => {
   const allowlist = document.createElement("textarea");
   allowlist.className = "form-control";
   allowlist.rows = 3;
-  allowlist.placeholder = t("Mỗi IP một dòng", "One IP per line");
+  allowlist.placeholder = App.t("frontend.security_defense.one_ip_per_line");
 
   const localGrid = node("div", "", "row g-4");
   const switches = node("div", "", "col-12 d-flex flex-column gap-3");
@@ -187,30 +181,30 @@ window.renderSecurityDefense = async (panel, vi) => {
   localGrid.append(
     switches,
     field("RPS / IP", perIpRps, "col-md-6"),
-    field(t("RPS toàn hệ thống", "Global RPS"), globalRps, "col-md-6"),
-    field(t("Cách ly (phút)", "Quarantine (minutes)"), quarantineMinutes, "col-md-6"),
-    field(t("Phục hồi ổn định (phút)", "Stable recovery (minutes)"), recoveryMinutes, "col-md-6"),
-    field(t("IP cho phép", "IP allowlist"), allowlist, "col-12")
+    field(App.t("frontend.security_defense.global_rps"), globalRps, "col-md-6"),
+    field(App.t("frontend.security_defense.quarantine_minutes"), quarantineMinutes, "col-md-6"),
+    field(App.t("frontend.security_defense.stable_recovery_minutes"), recoveryMinutes, "col-md-6"),
+    field(App.t("frontend.security_defense.ip_allowlist"), allowlist, "col-12")
   );
-  const saveLocal = node("button", t("Lưu chính sách", "Save policy"), "btn btn-sm btn-primary");
+  const saveLocal = node("button", App.t("frontend.security_defense.save_policy"), "btn btn-sm btn-primary");
   saveLocal.type = "submit";
-  const resetBaseline = node("button", t("Học lại baseline", "Reset baseline"), "btn btn-sm btn-light");
+  const resetBaseline = node("button", App.t("frontend.security_defense.reset_baseline"), "btn btn-sm btn-light");
   resetBaseline.type = "button";
   settingsForm.append(localGrid, node("div", "", "d-flex justify-content-end gap-2 mt-5"));
   settingsForm.lastElementChild.append(resetBaseline, saveLocal);
 
-  const cfEnabled = switchControl(t("Bật tích hợp Cloudflare", "Enable Cloudflare integration"));
-  const cfAuto = switchControl(t("Tự bật Under Attack khi Critical", "Auto-enable Under Attack on Critical"));
-  const cfEdge = switchControl(t("Đưa IP cách ly lên Cloudflare", "Mirror quarantined IPs to Cloudflare"));
+  const cfEnabled = switchControl(App.t("frontend.security_defense.enable_cloudflare_integration"));
+  const cfAuto = switchControl(App.t("frontend.security_defense.auto_enable_under_attack_on_critical"));
+  const cfEdge = switchControl(App.t("frontend.security_defense.mirror_quarantined_ips_to_cloudflare"));
   const zoneId = input();
-  zoneId.placeholder = "32-character Zone ID";
+  zoneId.placeholder = App.t("frontend.security_defense.32_character_zone_id");
   const apiToken = input("", "password");
-  apiToken.placeholder = t("Để trống để giữ token hiện tại", "Leave blank to keep current token");
+  apiToken.placeholder = App.t("frontend.security_defense.leave_blank_to_keep_current_token");
   const edgeMode = document.createElement("select");
   edgeMode.className = "form-select";
   for (const [value, label] of [
-    ["managed_challenge", "Managed Challenge"],
-    ["block", "Block"]
+    ["managed_challenge", App.t("frontend.security_defense.managed_challenge")],
+    ["block", App.t("frontend.security_defense.block")]
   ]) {
     const option = node("option", label);
     option.value = value;
@@ -222,15 +216,19 @@ window.renderSecurityDefense = async (panel, vi) => {
   cfSwitches.append(cfEnabled.wrap, cfAuto.wrap, cfEdge.wrap);
   cfGrid.append(
     cfSwitches,
-    field("Zone ID", zoneId, "col-12"),
-    field("API Token", apiToken, "col-12"),
-    field(t("Chế độ IP", "IP action"), edgeMode, "col-12")
+    field(App.t("frontend.security_defense.zone_id"), zoneId, "col-12"),
+    field(App.t("frontend.security_defense.api_token"), apiToken, "col-12"),
+    field(App.t("frontend.security_defense.ip_action"), edgeMode, "col-12")
   );
-  const saveCf = node("button", t("Lưu Cloudflare", "Save Cloudflare"), "btn btn-sm btn-primary");
+  const saveCf = node("button", App.t("frontend.security_defense.save_cloudflare"), "btn btn-sm btn-primary");
   saveCf.type = "submit";
-  const testCf = node("button", t("Kiểm tra kết nối", "Test connection"), "btn btn-sm btn-light-primary");
+  const testCf = node("button", App.t("frontend.admin_operations.test_connection"), "btn btn-sm btn-light-primary");
   testCf.type = "button";
-  const underAttack = node("button", t("Bật Under Attack", "Enable Under Attack"), "btn btn-sm btn-light-danger");
+  const underAttack = node(
+    "button",
+    App.t("frontend.security_defense.enable_under_attack"),
+    "btn btn-sm btn-light-danger"
+  );
   underAttack.type = "button";
   cfForm.append(cfGrid, node("div", "", "d-flex flex-wrap justify-content-end gap-2 mt-5"));
   cfForm.lastElementChild.append(testCf, underAttack, saveCf);
@@ -246,23 +244,23 @@ window.renderSecurityDefense = async (panel, vi) => {
   const manualMode = document.createElement("select");
   manualMode.className = "form-select";
   for (const [value, label] of [
-    ["local", t("Chỉ local", "Local only")],
-    ["managed_challenge", "Cloudflare Managed Challenge"],
-    ["block", "Cloudflare Block"]
+    ["local", App.t("frontend.security_defense.local_only")],
+    ["managed_challenge", App.t("frontend.security_defense.cloudflare_managed_challenge")],
+    ["block", App.t("frontend.security_defense.cloudflare_block")]
   ]) {
     const option = node("option", label);
     option.value = value;
     manualMode.append(option);
   }
   const manualReason = input();
-  manualReason.placeholder = t("Lý do cách ly", "Quarantine reason");
-  const submitQ = node("button", t("Cách ly IP", "Quarantine IP"), "btn btn-sm btn-danger");
+  manualReason.placeholder = App.t("frontend.security_defense.quarantine_reason");
+  const submitQ = node("button", App.t("frontend.security_defense.quarantine_ip"), "btn btn-sm btn-danger");
   submitQ.type = "submit";
   manualGrid.append(
     field("IP", manualIp, "col-lg-3"),
-    field(t("Phút", "Minutes"), manualMinutes, "col-lg-2"),
-    field(t("Chế độ", "Mode"), manualMode, "col-lg-3"),
-    field(t("Lý do", "Reason"), manualReason, "col-lg-3")
+    field(App.t("minutes"), manualMinutes, "col-lg-2"),
+    field(App.t("mode"), manualMode, "col-lg-3"),
+    field(App.t("frontend.security_defense.reason"), manualReason, "col-lg-3")
   );
   const actionCol = node("div", "", "col-lg-1");
   actionCol.append(submitQ);
@@ -289,21 +287,25 @@ window.renderSecurityDefense = async (panel, vi) => {
     stateHost.replaceChildren();
     const row = node("div", "", "row g-4 mb-6");
     const values = [
-      [t("Trạng thái", "Status"), data.state.level.toUpperCase(), stateColor(data.state.level)],
+      [App.t("login_security.state"), data.state.level.toUpperCase(), stateColor(data.state.level)],
       [
-        t("Điểm đe dọa", "Threat score"),
+        App.t("frontend.security_defense.threat_score"),
         data.state.score,
         data.state.score >= 90 ? "danger" : data.state.score >= 50 ? "warning" : "success"
       ],
       ["RPS", data.metrics.rps, "primary"],
-      [t("RPS cơ sở", "Baseline RPS"), data.metrics.baselineRps, "info"],
+      [App.t("frontend.security_defense.baseline_rps"), data.metrics.baselineRps, "info"],
       [
-        t("Loại tấn công", "Attack type"),
+        App.t("frontend.security_defense.attack_type"),
         data.metrics.attackType || "none",
         data.metrics.attackType === "none" ? "success" : "warning"
       ],
-      [t("IP hiện tại", "Current IPs"), data.metrics.uniqueIps, "primary"],
-      [t("IP cách ly", "Quarantined IPs"), data.metrics.quarantined, data.metrics.quarantined ? "danger" : "success"]
+      [App.t("frontend.security_defense.current_ips"), data.metrics.uniqueIps, "primary"],
+      [
+        App.t("frontend.security_defense.quarantined_ips_2"),
+        data.metrics.quarantined,
+        data.metrics.quarantined ? "danger" : "success"
+      ]
     ];
     for (const [label, value, color] of values) {
       const col = node("div", "", "col-6 col-xl-2");
@@ -322,7 +324,7 @@ window.renderSecurityDefense = async (panel, vi) => {
     const scoreCard = node("div", "", "card border border-gray-200 mb-6");
     const body = node("div", "", "card-body p-5");
     body.append(
-      node("div", t("Mức đe dọa tổng hợp", "Aggregate threat level"), "fw-bold mb-3"),
+      node("div", App.t("frontend.security_defense.aggregate_threat_level"), "fw-bold mb-3"),
       (() => {
         const progress = node("div", "", "progress h-8px mb-3");
         const bar = node("div", "", "progress-bar");
@@ -333,10 +335,7 @@ window.renderSecurityDefense = async (panel, vi) => {
       })(),
       node(
         "div",
-        t(
-          "Điểm được tính từ spike traffic, RPS, lỗi auth/404/429/5xx và số IP có hành vi bất thường.",
-          "Score combines traffic spikes, RPS, auth/404/429/5xx errors, and abusive IP count."
-        ),
+        App.t("frontend.security_defense.score_combines_traffic_spikes_rps_auth_404_429_5xx_errors_and_abu"),
         "text-muted fs-7"
       )
     );
@@ -347,10 +346,7 @@ window.renderSecurityDefense = async (panel, vi) => {
     if (!data.state.cloudflareProxyObserved) {
       const alert = node(
         "div",
-        t(
-          "Chưa thấy dấu hiệu request đi qua Cloudflare trong 15 phút gần đây. Hãy kiểm tra proxy DNS và nên khóa origin 80/443 chỉ cho Cloudflare ở firewall/Nginx.",
-          "No recent Cloudflare proxy signal was observed. Verify proxied DNS and restrict origin ports 80/443 to Cloudflare at the firewall/Nginx layer."
-        ),
+        App.t("frontend.security_defense.no_recent_cloudflare_proxy_signal_was_observed_verify_proxied_dns"),
         "alert alert-light-warning mb-0"
       );
       alertHost.append(alert);
@@ -358,10 +354,7 @@ window.renderSecurityDefense = async (panel, vi) => {
       alertHost.append(
         node(
           "div",
-          t(
-            "Hệ thống đang ở mức CRITICAL. Local Defense đã hoạt động và Cloudflare sẽ được nâng cấp nếu Auto Under Attack bật.",
-            "CRITICAL traffic anomaly detected. Local Defense is active and Cloudflare will escalate when Auto Under Attack is enabled."
-          ),
+          App.t("frontend.security_defense.critical_traffic_anomaly_detected_local_defense_is_active_and_clo"),
           "alert alert-light-danger mb-0"
         )
       );
@@ -385,11 +378,11 @@ window.renderSecurityDefense = async (panel, vi) => {
     zoneId.value = cf.zoneId || "";
     edgeMode.value = cf.edgeMode || "managed_challenge";
     apiToken.placeholder = cf.hasToken
-      ? t("Token đã lưu · để trống để giữ nguyên", "Token saved · leave blank to keep")
-      : t("Cloudflare API Token", "Cloudflare API Token");
+      ? App.t("frontend.security_defense.token_saved_leave_blank_to_keep")
+      : App.t("frontend.security_defense.cloudflare_api_token");
     underAttack.textContent = cf.managedUnderAttack
-      ? t("Tắt Under Attack", "Disable Under Attack")
-      : t("Bật Under Attack", "Enable Under Attack");
+      ? App.t("frontend.security_defense.disable_under_attack")
+      : App.t("frontend.security_defense.enable_under_attack");
     underAttack.className = cf.managedUnderAttack ? "btn btn-sm btn-light-success" : "btn btn-sm btn-light-danger";
   }
 
@@ -416,14 +409,14 @@ window.renderSecurityDefense = async (panel, vi) => {
           App.actionMenu(
             [
               {
-                label: t("Gỡ cách ly", "Release"),
+                label: App.t("frontend.security_defense.release"),
                 action: async () => {
                   try {
                     await request("/api/admin/security-defense/quarantine/release", {
                       method: "POST",
                       body: { ip: item.ip }
                     });
-                    App.toast(t("Đã gỡ cách ly IP.", "IP released."));
+                    App.toast(App.t("frontend.security_defense.ip_released"));
                     await load(false);
                   } catch (error) {
                     App.toast(error.message, true);
@@ -431,7 +424,7 @@ window.renderSecurityDefense = async (panel, vi) => {
                 }
               }
             ],
-            { label: t("Thao tác", "Actions") }
+            { label: App.t("login_security.actions") }
           )
         );
       } else actions.append("—");
@@ -440,7 +433,7 @@ window.renderSecurityDefense = async (panel, vi) => {
     }
     if (!items.length) {
       const tr = node("tr");
-      const td = node("td", t("Không có IP nào đang cách ly.", "No quarantined IPs."), "text-center text-muted py-8");
+      const td = node("td", App.t("frontend.security_defense.no_quarantined_ips"), "text-center text-muted py-8");
       td.colSpan = 6;
       tr.append(td);
       quarantineTable.body.append(tr);
@@ -463,7 +456,7 @@ window.renderSecurityDefense = async (panel, vi) => {
     }
     if (!items.length) {
       const tr = node("tr");
-      const td = node("td", t("Chưa có sự kiện phòng thủ.", "No defense events yet."), "text-center text-muted py-8");
+      const td = node("td", App.t("frontend.security_defense.no_defense_events_yet"), "text-center text-muted py-8");
       td.colSpan = 6;
       tr.append(td);
       eventTable.body.append(tr);
@@ -500,7 +493,7 @@ window.renderSecurityDefense = async (panel, vi) => {
             .filter(Boolean)
         }
       });
-      App.toast(t("Đã lưu chính sách phòng thủ.", "Defense policy saved."));
+      App.toast(App.t("frontend.security_defense.defense_policy_saved"));
       await load(true);
     } catch (error) {
       App.toast(error.message, true);
@@ -513,7 +506,7 @@ window.renderSecurityDefense = async (panel, vi) => {
     if (!canWrite) return;
     try {
       await request("/api/admin/security-defense/baseline/reset", { method: "POST", body: {} });
-      App.toast(t("Đã đặt lại baseline traffic.", "Traffic baseline reset."));
+      App.toast(App.t("frontend.security_defense.traffic_baseline_reset"));
       await load(false);
     } catch (error) {
       App.toast(error.message, true);
@@ -537,7 +530,7 @@ window.renderSecurityDefense = async (panel, vi) => {
         }
       });
       apiToken.value = "";
-      App.toast(t("Đã lưu cấu hình Cloudflare.", "Cloudflare settings saved."));
+      App.toast(App.t("frontend.security_defense.cloudflare_settings_saved"));
       await load(true);
     } catch (error) {
       App.toast(error.message, true);
@@ -550,10 +543,7 @@ window.renderSecurityDefense = async (panel, vi) => {
     testCf.disabled = true;
     try {
       const result = await request("/api/admin/security-defense/cloudflare/test", { method: "POST", body: {} });
-      App.toast(
-        t("Cloudflare kết nối thành công · Security Level: ", "Cloudflare connected · Security Level: ") +
-          result.securityLevel
-      );
+      App.toast(App.t("frontend.security_defense.cloudflare_connected_security_level") + result.securityLevel);
     } catch (error) {
       App.toast(error.message, true);
     } finally {
@@ -567,10 +557,7 @@ window.renderSecurityDefense = async (panel, vi) => {
     if (
       enabled &&
       !(await App.confirm(
-        t(
-          "Bật Cloudflare Under Attack cho toàn zone? Chế độ này có thể challenge cả API traffic.",
-          "Enable Cloudflare Under Attack for the whole zone? This may challenge API traffic."
-        )
+        App.t("frontend.security_defense.enable_cloudflare_under_attack_for_the_whole_zone_this_may_challe")
       ))
     )
       return;
@@ -582,8 +569,8 @@ window.renderSecurityDefense = async (panel, vi) => {
       });
       App.toast(
         enabled
-          ? t("Đã bật Under Attack.", "Under Attack enabled.")
-          : t("Đã tắt Under Attack.", "Under Attack disabled.")
+          ? App.t("frontend.security_defense.under_attack_enabled")
+          : App.t("frontend.security_defense.under_attack_disabled")
       );
       await load(true);
     } catch (error) {
@@ -609,7 +596,7 @@ window.renderSecurityDefense = async (panel, vi) => {
       });
       manualIp.value = "";
       manualReason.value = "";
-      App.toast(t("Đã cách ly IP.", "IP quarantined."));
+      App.toast(App.t("frontend.security_defense.ip_quarantined"));
       await load(false);
     } catch (error) {
       App.toast(error.message, true);

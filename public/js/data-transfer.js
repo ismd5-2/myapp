@@ -1,6 +1,5 @@
 "use strict";
 window.renderDataTransfer = async (host, vi, has, active) => {
-  const t = (vn, en) => (vi ? vn : en);
   const node = (tag, text = "", cls = "") => {
     const el = document.createElement(tag);
     el.textContent = text;
@@ -20,26 +19,23 @@ window.renderDataTransfer = async (host, vi, has, active) => {
   const root = node("div");
   root.dataset.dataTransfer = "";
   root.append(
-    node("h3", t("Nhập / Xuất dữ liệu", "Import / Export"), "fs-3 fw-bold"),
+    node("h3", App.t("frontend.core_platform.import_export"), "fs-3 fw-bold"),
     node(
       "p",
-      t(
-        "Gói JSON tối đa 2 MB, 500 mục. Nhập sẽ tạo hoặc cập nhật theo khóa, không xóa mục khác. Layout chỉ vào bản nháp; xem trước và xuất bản tại Appearance.",
-        "JSON packages up to 2 MB, 500 entries. Import creates or updates by key and keeps other entries. Layout goes to draft; preview and publish in Appearance."
-      ),
+      App.t("frontend.data_transfer.json_packages_up_to_2_mb_500_entries_import_creates_or_updates_by"),
       "text-muted"
     )
   );
   const labels = {
-    configs: t("Cấu hình SEO / Analytics", "SEO / Analytics configuration"),
-    roles: t("Roles tùy chỉnh", "Custom roles"),
-    features: "Feature Flags",
-    site: t("Thiết lập website", "Website settings"),
-    layout: t("Khối layout an toàn", "Safe layout blocks")
+    configs: App.t("frontend.data_transfer.seo_analytics_configuration"),
+    roles: App.t("frontend.data_transfer.custom_roles"),
+    features: App.t("frontend.data_transfer.feature_flags"),
+    site: App.t("frontend.admin.website_settings"),
+    layout: App.t("frontend.data_transfer.safe_layout_blocks")
   };
   const exportCard = node("div", "", "card border mb-5");
   const exportBody = node("div", "", "card-body");
-  exportBody.append(node("h4", t("Xuất dữ liệu", "Export"), "fw-semibold mb-4"));
+  exportBody.append(node("h4", App.t("frontend.data_transfer.export"), "fw-semibold mb-4"));
   const choices = node("div", "", "d-flex flex-wrap gap-5 mb-4"),
     checks = [];
   for (const resource of catalog.resources) {
@@ -52,7 +48,7 @@ window.renderDataTransfer = async (host, vi, has, active) => {
     choices.append(label);
     checks.push(checkbox);
   }
-  const exportButton = node("button", t("Tải gói JSON", "Download JSON"), "btn btn-sm btn-light-primary");
+  const exportButton = node("button", App.t("frontend.data_transfer.download_json"), "btn btn-sm btn-light-primary");
   exportButton.type = "button";
   exportButton.dataset.transferExport = "";
   exportButton.disabled = !checks.length;
@@ -61,7 +57,7 @@ window.renderDataTransfer = async (host, vi, has, active) => {
   root.append(exportCard);
   const importCard = node("div", "", "card border mb-5"),
     importBody = node("div", "", "card-body");
-  importBody.append(node("h4", t("Nhập dữ liệu", "Import"), "fw-semibold mb-4"));
+  importBody.append(node("h4", App.t("frontend.data_transfer.import"), "fw-semibold mb-4"));
   const writable = catalog.resources.filter(resource => resource.writable);
   const file = node("input", "", "form-control mb-4");
   file.type = "file";
@@ -72,10 +68,10 @@ window.renderDataTransfer = async (host, vi, has, active) => {
   source.id = "data-transfer-source";
   source.dataset.transferSource = "";
   source.spellcheck = false;
-  const previewButton = node("button", t("Kiểm tra & xem trước", "Validate & preview"), "btn btn-sm btn-primary");
+  const previewButton = node("button", App.t("frontend.data_transfer.validate_preview"), "btn btn-sm btn-primary");
   previewButton.type = "button";
   previewButton.dataset.transferPreview = "";
-  const applyButton = node("button", t("Áp dụng import", "Apply import"), "btn btn-sm btn-danger");
+  const applyButton = node("button", App.t("frontend.data_transfer.apply_import"), "btn btn-sm btn-danger");
   applyButton.type = "button";
   applyButton.dataset.transferApply = "";
   applyButton.hidden = true;
@@ -83,14 +79,14 @@ window.renderDataTransfer = async (host, vi, has, active) => {
   actions.append(previewButton, applyButton);
   const preview = node("div", "", "mt-5");
   preview.dataset.transferResult = "";
-  const fileLabel = node("label", t("Chọn file JSON", "Choose JSON file"), "form-label");
+  const fileLabel = node("label", App.t("frontend.data_transfer.choose_json_file"), "form-label");
   fileLabel.htmlFor = file.id;
-  const sourceLabel = node("label", t("Hoặc dán nội dung gói JSON", "Or paste JSON package"), "form-label");
+  const sourceLabel = node("label", App.t("frontend.data_transfer.or_paste_json_package"), "form-label");
   sourceLabel.htmlFor = source.id;
   importBody.append(
     node(
       "p",
-      t("Có thể nhập: ", "Can import: ") + writable.map(resource => labels[resource.key]).join(", "),
+      App.t("frontend.data_transfer.can_import") + writable.map(resource => labels[resource.key]).join(", "),
       "text-muted"
     ),
     fileLabel,
@@ -105,11 +101,11 @@ window.renderDataTransfer = async (host, vi, has, active) => {
   const historyCard = node("div", "", "card border"),
     historyBody = node("div", "", "card-body");
   const historyHead = node("div", "", "d-flex justify-content-between align-items-center mb-4");
-  const refreshButton = node("button", t("Làm mới", "Refresh"), "btn btn-sm btn-light");
+  const refreshButton = node("button", App.t("login_security.refresh"), "btn btn-sm btn-light");
   refreshButton.type = "button";
   refreshButton.dataset.transferRefresh = "";
   historyHead.append(
-    node("h4", t("Preview / import của bạn", "Your previews / imports"), "fw-semibold mb-0"),
+    node("h4", App.t("frontend.data_transfer.your_previews_imports"), "fw-semibold mb-0"),
     refreshButton
   );
   const tableWrap = node("div", "", "table-responsive"),
@@ -117,10 +113,10 @@ window.renderDataTransfer = async (host, vi, has, active) => {
   const thead = node("thead"),
     header = node("tr");
   for (const label of [
-    t("Thời gian", "Time"),
-    t("Trạng thái", "State"),
-    t("Mục", "Entries"),
-    t("Đã áp dụng", "Applied"),
+    App.t("login_security.time"),
+    App.t("frontend.data_transfer.state"),
+    App.t("frontend.data_transfer.entries"),
+    App.t("frontend.data_transfer.applied"),
     "SystemTask"
   ])
     header.append(node("th", label, "text-muted fw-semibold"));
@@ -143,10 +139,10 @@ window.renderDataTransfer = async (host, vi, has, active) => {
   source.addEventListener("input", invalidate);
   const statusText = value =>
     ({
-      preview: t("Đã kiểm tra", "Validated"),
-      applying: t("Đang nhập", "Importing"),
-      success: t("Hoàn tất", "Completed"),
-      failed: t("Đã dừng", "Stopped")
+      preview: App.t("frontend.data_transfer.validated"),
+      applying: App.t("frontend.data_transfer.importing"),
+      success: App.t("frontend.data_transfer.completed"),
+      failed: App.t("frontend.data_transfer.stopped")
     })[value] || value;
   const run = async work => {
     if (busy || !live()) return;
@@ -171,14 +167,14 @@ window.renderDataTransfer = async (host, vi, has, active) => {
       invalidate();
       const selected = file.files[0];
       if (!selected) return;
-      if (selected.size > catalog.maxBytes) throw new Error(t("File vượt 2 MB.", "File exceeds 2 MB."));
+      if (selected.size > catalog.maxBytes) throw new Error(App.t("frontend.data_transfer.file_exceeds_2_mb"));
       source.value = await selected.text();
     })
   );
   exportButton.addEventListener("click", () =>
     run(async () => {
       const selected = checks.filter(el => el.checked).map(el => el.value);
-      if (!selected.length) throw new Error(t("Chọn ít nhất một loại dữ liệu.", "Select at least one resource."));
+      if (!selected.length) throw new Error(App.t("frontend.data_transfer.select_at_least_one_resource"));
       const bundle = await request("/export", { method: "POST", body: { resources: selected } });
       if (!live()) return;
       const url = URL.createObjectURL(new Blob([JSON.stringify(bundle)], { type: "application/json" }));
@@ -189,7 +185,7 @@ window.renderDataTransfer = async (host, vi, has, active) => {
       anchor.click();
       anchor.remove();
       setTimeout(() => URL.revokeObjectURL(url), 0);
-      App.toast(t("Đã xuất gói JSON.", "JSON exported."));
+      App.toast(App.t("frontend.data_transfer.json_exported"));
     })
   );
   previewButton.addEventListener("click", () =>
@@ -201,7 +197,7 @@ window.renderDataTransfer = async (host, vi, has, active) => {
         if (new Blob([source.value]).size > catalog.maxBytes) throw new Error();
         bundle = JSON.parse(source.value);
       } catch {
-        throw new Error(t("JSON không hợp lệ hoặc vượt 2 MB.", "Invalid JSON or exceeds 2 MB."));
+        throw new Error(App.t("frontend.data_transfer.invalid_json_or_exceeds_2_mb"));
       }
       const result = await request("/preview", { method: "POST", body: bundle });
       if (!live()) return;
@@ -216,16 +212,13 @@ window.renderDataTransfer = async (host, vi, has, active) => {
                 error.row +
                 ": " +
                 (error.error === "protected"
-                  ? t("Mục hệ thống hoặc đang trong Thùng rác.", "Built-in or trashed record.")
-                  : t(
-                      "Sai trường, kiểu dữ liệu, khóa trùng hoặc giá trị không hợp lệ.",
-                      "Invalid fields, types, duplicate key or values."
-                    ))
+                  ? App.t("frontend.data_transfer.built_in_or_trashed_record")
+                  : App.t("frontend.data_transfer.invalid_fields_types_duplicate_key_or_values"))
             )
           )
         );
-        preview.append(node("h5", t("Chi tiết kiểm tra", "Validation details")), list);
-        App.toast(t("Gói chưa hợp lệ; chưa có dữ liệu được nhập.", "Invalid package; no data imported."), true);
+        preview.append(node("h5", App.t("frontend.data_transfer.validation_details")), list);
+        App.toast(App.t("frontend.data_transfer.invalid_package_no_data_imported"), true);
         return;
       }
       plan = result;
@@ -233,16 +226,16 @@ window.renderDataTransfer = async (host, vi, has, active) => {
       preview.append(
         node(
           "p",
-          t("Tạo mới: ", "Create: ") +
+          App.t("frontend.data_transfer.create") +
             stats.create +
             " · " +
-            t("Cập nhật: ", "Update: ") +
+            App.t("frontend.data_transfer.update") +
             stats.update +
             " · " +
-            t("Giữ nguyên: ", "Unchanged: ") +
+            App.t("frontend.data_transfer.unchanged") +
             stats.unchanged +
             " · " +
-            t("Hết hạn: ", "Expires: ") +
+            App.t("frontend.data_transfer.expires") +
             App.formatDateTime(result.expiresAt, vi ? "vi-VN" : "en-US"),
           "fw-semibold"
         )
@@ -251,9 +244,11 @@ window.renderDataTransfer = async (host, vi, has, active) => {
         detailTable = node("table", "", "table table-row-dashed gy-4");
       const head = node("thead"),
         row = node("tr");
-      [t("Tài nguyên / Khóa", "Resource / Key"), t("Thay đổi", "Change"), t("Trước / Sau", "Before / After")].forEach(
-        label => row.append(node("th", label))
-      );
+      [
+        App.t("frontend.data_transfer.resource_key"),
+        App.t("frontend.data_transfer.change"),
+        App.t("frontend.data_transfer.before_after")
+      ].forEach(label => row.append(node("th", label)));
       head.append(row);
       const body = node("tbody");
       detailTable.append(head, body);
@@ -274,16 +269,16 @@ window.renderDataTransfer = async (host, vi, has, active) => {
             );
           content.style.whiteSpace = "pre-wrap";
           content.style.maxWidth = "40rem";
-          details.append(node("summary", t("Xem chi tiết", "Details")), content);
+          details.append(node("summary", App.t("frontend.data_transfer.details")), content);
           last.append(details);
           tr.append(
             first,
             node(
               "td",
               {
-                create: t("Tạo mới", "Create"),
-                update: t("Cập nhật", "Update"),
-                unchanged: t("Giữ nguyên", "Unchanged")
+                create: App.t("admin.create"),
+                update: App.t("frontend.addon_examples.update"),
+                unchanged: App.t("frontend.data_transfer.unchanged_2")
               }[item.action]
             ),
             last
@@ -299,7 +294,7 @@ window.renderDataTransfer = async (host, vi, has, active) => {
         loadMore: append
       });
       applyButton.hidden = false;
-      App.toast(t("Đã kiểm tra; chưa thay đổi dữ liệu.", "Validated; no data changed."));
+      App.toast(App.t("frontend.data_transfer.validated_no_data_changed"));
       await loadHistory();
     })
   );
@@ -307,16 +302,9 @@ window.renderDataTransfer = async (host, vi, has, active) => {
     run(async () => {
       if (!plan || new Date(plan.expiresAt) <= new Date()) {
         invalidate();
-        throw new Error(t("Preview hết hạn; kiểm tra lại.", "Preview expired; validate again."));
+        throw new Error(App.t("frontend.data_transfer.preview_expired_validate_again"));
       }
-      if (
-        !(await App.confirm(
-          t(
-            "Áp dụng các thay đổi đã xem trước? Layout sẽ lưu nháp.",
-            "Apply reviewed changes? Layout will be saved as draft."
-          )
-        ))
-      )
+      if (!(await App.confirm(App.t("frontend.data_transfer.apply_reviewed_changes_layout_will_be_saved_as_draft"))))
         return;
       const id = plan.id;
       try {
@@ -324,7 +312,9 @@ window.renderDataTransfer = async (host, vi, has, active) => {
         if (!live()) return;
         applyButton.hidden = true;
         plan = null;
-        App.toast(t("Đã áp dụng ", "Applied ") + result.applied + t(" mục.", " entries."));
+        App.toast(
+          App.t("frontend.data_transfer.applied_2") + result.applied + App.t("frontend.data_transfer.entries_2")
+        );
       } catch (error) {
         plan = null;
         applyButton.hidden = true;

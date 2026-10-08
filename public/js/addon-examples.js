@@ -7,7 +7,7 @@
     root.dataset.ready = "1";
 
     const vi = root.dataset.lang === "vi";
-    const tr = (vn, en) => (vi ? vn : en);
+
     const list = root.querySelector("[data-example-list]");
     const search = root.querySelector("[data-example-search]");
 
@@ -22,33 +22,32 @@
     function status(item) {
       if (item.kind === "group") {
         if (item.action === "install")
-          return tr(
-            "Đã cài " + item.installedCount + "/" + item.total + " chức năng",
-            item.installedCount + "/" + item.total + " tools installed"
-          );
-        if (item.action === "update") return tr("Có chức năng cần cập nhật", "Some tools have updates");
-        if (item.action === "newer") return tr("Đang dùng bản mới hơn", "Newer component version installed");
-        return tr("Đã cài đủ " + item.total + " chức năng", "All " + item.total + " tools installed");
+          return App.t("frontend.addon_examples.tools_installed", {
+            installedCount: item.installedCount,
+            total: item.total
+          });
+        if (item.action === "update") return App.t("frontend.addon_examples.some_tools_have_updates");
+        if (item.action === "newer") return App.t("frontend.addon_examples.newer_component_version_installed");
+        return App.t("frontend.addon_examples.all_tools_installed", { total: item.total });
       }
-      if (item.action === "install") return tr("Chưa cài", "Not installed");
+      if (item.action === "install") return App.t("frontend.addon_examples.not_installed");
       if (item.action === "update")
-        return tr(
-          "Đang cài " + item.installedVersion + " · có bản " + item.version,
-          "Installed " + item.installedVersion + " · " + item.version + " available"
-        );
+        return App.t("frontend.addon_examples.installed_available", {
+          installedVersion: item.installedVersion,
+          version: item.version
+        });
       if (item.action === "newer")
-        return tr(
-          "Đang cài bản mới hơn: " + item.installedVersion,
-          "A newer version is installed: " + item.installedVersion
-        );
-      return tr("Đã cài bản " + item.installedVersion, "Installed " + item.installedVersion);
+        return App.t("frontend.addon_examples.a_newer_version_is_installed", {
+          installedVersion: item.installedVersion
+        });
+      return App.t("frontend.addon_examples.installed", { installedVersion: item.installedVersion });
     }
 
     function primaryLabel(item) {
-      if (item.action === "install") return tr("Cài đặt", "Install");
-      if (item.action === "update") return tr("Cập nhật", "Update");
-      if (item.action === "newer") return tr("Đang dùng bản mới hơn", "Newer version installed");
-      return tr("Đã cài đặt", "Installed");
+      if (item.action === "install") return App.t("frontend.addon_examples.install");
+      if (item.action === "update") return App.t("frontend.addon_examples.update");
+      if (item.action === "newer") return App.t("frontend.addon_examples.newer_version_installed");
+      return App.t("frontend.addon_examples.installed_2");
     }
 
     function fullyInstalled(item) {
@@ -61,30 +60,33 @@
       button.disabled = true;
       const old = button.textContent;
       button.textContent =
-        item.action === "update" ? tr("Đang cập nhật…", "Updating…") : tr("Đang cài…", "Installing…");
+        item.action === "update"
+          ? App.t("frontend.addon_examples.updating")
+          : App.t("frontend.addon_examples.installing");
       try {
         const diff = item.capabilityDiff || {};
         let capabilityApproval;
         if (item.action === "update" && diff.requiresApproval) {
           const changes = [
-            ...(diff.addedPermissions || []).map(value => "• " + tr("Quyền mới: ", "New permission: ") + value),
-            ...(diff.addedRoutes || []).map(value => "• " + tr("Route mới: ", "New route: ") + value),
-            ...(diff.accessExpanded ? ["• " + tr("Mở rộng đối tượng sử dụng", "Access audience expanded")] : []),
-            ...(diff.nativeAdded ? ["• " + tr("Thêm native Node code", "Adds native Node code")] : []),
-            ...(diff.homepageAdded ? ["• " + tr("Có thể thay trang chủ", "Can replace homepage")] : []),
+            ...(diff.addedPermissions || []).map(
+              value => "• " + App.t("frontend.addon_examples.new_permission") + value
+            ),
+            ...(diff.addedRoutes || []).map(value => "• " + App.t("frontend.addon_examples.new_route") + value),
+            ...(diff.accessExpanded ? ["• " + App.t("frontend.addon_examples.access_audience_expanded")] : []),
+            ...(diff.nativeAdded ? ["• " + App.t("frontend.addon_examples.adds_native_node_code")] : []),
+            ...(diff.homepageAdded ? ["• " + App.t("frontend.addon_examples.can_replace_homepage")] : []),
             ...(diff.dataVersionChanged
               ? [
                   "• " +
-                    tr("Thay đổi data schema", "Data schema change") +
+                    App.t("frontend.addon_examples.data_schema_change") +
                     ` v${diff.fromDataVersion} → v${diff.toDataVersion}`
                 ]
               : [])
           ];
           const approved = await App.confirm(
-            tr(
-              "Bản cập nhật yêu cầu capability mới:\n" + changes.join("\n") + "\n\nXác nhận cập nhật?",
-              "This update requests new capabilities:\n" + changes.join("\n") + "\n\nApprove update?"
-            )
+            App.t("frontend.addon_examples.this_update_requests_new_capabilities_approve_update", {
+              value: changes.join("\n")
+            })
           );
           if (!approved) {
             button.disabled = false;
@@ -99,14 +101,14 @@
         });
         App.toast(
           item.kind === "group"
-            ? tr("Đã cài bộ tiện ích " + item.name + ".", "Installed utility group " + item.name + ".")
+            ? App.t("frontend.addon_examples.installed_utility_group", { name: item.name })
             : item.action === "update"
-              ? tr("Đã cập nhật " + item.name + ".", "Updated " + item.name + ".")
-              : tr("Đã cài " + item.name + ".", "Installed " + item.name + ".")
+              ? App.t("frontend.addon_examples.updated", { name: item.name })
+              : App.t("frontend.addon_examples.installed_3", { name: item.name })
         );
         await refresh();
       } catch (error) {
-        App.toast(error.message || tr("Không thể cài tiện ích.", "Unable to install utility."), true);
+        App.toast(error.message || App.t("frontend.addon_examples.unable_to_install_utility"), true);
         button.disabled = false;
         button.textContent = old;
       }
@@ -122,11 +124,13 @@
             : "/" + encodeURIComponent(item.id) + "/enabled";
         await request(path, { method: "POST", body: { enabled: desired } });
         item.enabled = desired;
-        label.textContent = desired ? tr("Đang bật", "Enabled") : tr("Đã tắt", "Disabled");
-        App.toast(desired ? tr("Đã bật tiện ích.", "Utility enabled.") : tr("Đã tắt tiện ích.", "Utility disabled."));
+        label.textContent = desired ? App.t("frontend.addon_examples.enabled") : App.t("common.disabled");
+        App.toast(
+          desired ? App.t("frontend.addon_examples.utility_enabled") : App.t("frontend.addon_examples.utility_disabled")
+        );
       } catch (error) {
         toggle.checked = !desired;
-        label.textContent = toggle.checked ? tr("Đang bật", "Enabled") : tr("Đã tắt", "Disabled");
+        label.textContent = toggle.checked ? App.t("frontend.addon_examples.enabled") : App.t("common.disabled");
         App.toast(error.message, true);
       } finally {
         toggle.disabled = false;
@@ -155,10 +159,10 @@
         node(
           "span",
           item.kind === "group"
-            ? tr(item.total + " chức năng", item.total + " tools")
+            ? App.t("frontend.addon_examples.tools", { total: item.total })
             : item.action === "install"
-              ? tr("Thư viện", "Library")
-              : tr("Đã cài", "Installed"),
+              ? App.t("frontend.addon_examples.library")
+              : App.t("frontend.addon_examples.installed_4"),
           "badge " +
             (item.kind === "group"
               ? "badge-light-primary"
@@ -167,7 +171,8 @@
                 : "badge-light-success")
         )
       );
-      if (item.kind === "addon") head.append(node("span", tr("Chính thức", "Official"), "badge badge-light-success"));
+      if (item.kind === "addon")
+        head.append(node("span", App.t("frontend.addon_examples.official"), "badge badge-light-success"));
       info.append(head, node("p", item.description || "", "text-gray-700 mb-2"));
       if (item.kind === "group" && item.members?.length) {
         const names = item.members.map(member => member.name).join(" · ");
@@ -178,10 +183,7 @@
         info.append(
           node(
             "div",
-            tr(
-              "Bản cập nhật có capability mới cần duyệt trước khi cài.",
-              "Update has new capabilities requiring approval."
-            ),
+            App.t("frontend.addon_examples.update_has_new_capabilities_requiring_approval"),
             "text-warning fw-semibold fs-7 mt-2"
           )
         );
@@ -193,14 +195,14 @@
       toggle.className = "form-check-input";
       toggle.checked = item.enabled === true;
       toggle.disabled = !fullyInstalled(item);
-      toggle.setAttribute("aria-label", tr("Bật/tắt tiện ích " + item.name, "Toggle utility " + item.name));
+      toggle.setAttribute("aria-label", App.t("frontend.addon_examples.toggle_utility", { name: item.name }));
       const switchLabel = node(
         "span",
         toggle.checked
-          ? tr("Đang bật", "Enabled")
+          ? App.t("frontend.addon_examples.enabled")
           : fullyInstalled(item)
-            ? tr("Đã tắt", "Disabled")
-            : tr("Cài trước", "Install first"),
+            ? App.t("common.disabled")
+            : App.t("frontend.addon_examples.install_first"),
         "form-check-label fw-semibold text-nowrap"
       );
       switchWrap.append(toggle, switchLabel);
@@ -220,7 +222,7 @@
         ...(item.kind === "addon"
           ? [
               {
-                label: tr("Tải ZIP", "Download ZIP"),
+                label: App.t("frontend.addon_examples.download_zip"),
                 href: "/api/admin/addons/examples/" + encodeURIComponent(item.id) + ".zip",
                 download: item.filename || true
               }
@@ -229,13 +231,14 @@
         ...(fullyInstalled(item)
           ? [
               {
-                label: tr("Mở Quản lý tiện ích", "Open utility manager"),
+                label: App.t("frontend.addon_examples.open_utility_manager"),
                 href: "/admin?tab=addons"
               }
             ]
           : [])
       ];
-      if (menuItems.length) actions.append(button, App.actionMenu(menuItems, { label: tr("Thao tác", "Actions") }));
+      if (menuItems.length)
+        actions.append(button, App.actionMenu(menuItems, { label: App.t("login_security.actions") }));
       else actions.append(button);
 
       controls.append(switchWrap, actions);
@@ -258,11 +261,7 @@
       let empty = list.querySelector("[data-search-empty]");
       if (!visible && query) {
         if (!empty) {
-          empty = node(
-            "div",
-            tr("Không tìm thấy tiện ích phù hợp.", "No matching utilities found."),
-            "alert alert-light mb-0"
-          );
+          empty = node("div", App.t("frontend.addon_examples.no_matching_utilities_found"), "alert alert-light mb-0");
           empty.dataset.searchEmpty = "1";
           list.append(empty);
         }
@@ -270,14 +269,14 @@
     }
 
     async function refresh() {
-      App.skeleton.show(list, { compact: true, label: tr("Đang tải Thư viện Tiện ích…", "Loading Utility Library…") });
+      App.skeleton.show(list, { compact: true, label: App.t("frontend.addon_examples.loading_utility_library") });
       try {
         const items = await request("/examples");
         if (!root.isConnected) return;
         list.replaceChildren(...items.map(card));
         if (!items.length)
           list.append(
-            node("div", tr("Thư viện chưa có tiện ích.", "The library has no utilities."), "alert alert-light mb-0")
+            node("div", App.t("frontend.addon_examples.the_library_has_no_utilities"), "alert alert-light mb-0")
           );
         filter();
       } finally {

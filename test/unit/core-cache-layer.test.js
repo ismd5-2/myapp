@@ -1,10 +1,11 @@
+const { localizedSource } = require("../helpers/frontend-i18n");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
 const root = path.resolve(__dirname, "../..");
-const read = file => fs.readFileSync(path.join(root, file), "utf8");
+const read = file => localizedSource(fs.readFileSync(path.join(root, file), "utf8"));
 const cache = require("../../services/cache");
 
 function ns(name) {
@@ -156,7 +157,7 @@ test("cache management is permission-gated, audited and exposed in Core Platform
   assert.match(router, /router\.post\("\/cache\/rebuild"/);
   assert.match(router, /action: "cache\.rebuild"/);
   assert.match(services, /const cache = require\("\.\/cache"\)/);
-  assert.match(ui, /\["cache", t\("Bộ nhớ đệm", "Cache"\), "cache\.read"\]/);
+  assert.match(ui, /\["cache", App\.t\("frontend.core_platform.cache"\), "cache\.read"\]/);
   assert.match(ui, /async function renderCache/);
   assert.match(ui, /Rebuild tất cả/);
   assert.match(ui, /\/api\/admin\/core\/cache\/rebuild/);

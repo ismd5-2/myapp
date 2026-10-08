@@ -4,7 +4,7 @@
   if (!form || !["/auth/login", "/auth/register"].includes(location.pathname)) return;
 
   const vi = document.documentElement.lang !== "en";
-  const t = (vn, en) => (vi ? vn : en);
+
   const methods = form.querySelector("[data-login-methods]");
   const captchaBox = form.querySelector("[data-auth-captcha]");
   let settings = {};
@@ -22,7 +22,7 @@
     settings.captcha && !extraMode() && (force || form.id === "kt_sign_up_form" || settings.captchaRequired);
 
   function captchaError() {
-    return new Error(t("Không tải được CAPTCHA. Vui lòng thử lại.", "CAPTCHA could not load. Please retry."));
+    return new Error(App.t("frontend.login_methods.captcha_could_not_load_please_retry"));
   }
 
   function providerReady(provider) {
@@ -170,16 +170,14 @@
     await ready;
     if (!needsCaptcha(force)) return "";
     if (!/^(?:login|register|telegram_login)$/.test(action))
-      throw new Error(t("Hành động CAPTCHA không hợp lệ.", "Invalid CAPTCHA action."));
+      throw new Error(App.t("frontend.login_methods.invalid_captcha_action"));
 
     const provider = settings.captchaProvider || "recaptcha_v3";
     if (provider === "recaptcha_v3") {
       await loadCaptcha(provider);
       const token = await window.grecaptcha.execute(settings.captchaSiteKey, { action });
       if (typeof token !== "string" || !token)
-        throw new Error(
-          t("Không thể xác minh CAPTCHA. Vui lòng thử lại.", "CAPTCHA verification failed. Please retry.")
-        );
+        throw new Error(App.t("frontend.login_methods.captcha_verification_failed_please_retry"));
       return token;
     }
 
@@ -187,7 +185,7 @@
     const token =
       provider === "turnstile" ? window.turnstile.getResponse(widgetId) : window.grecaptcha.getResponse(widgetId);
     if (typeof token !== "string" || !token)
-      throw new Error(t("Vui lòng hoàn tất CAPTCHA trước.", "Please complete the CAPTCHA first."));
+      throw new Error(App.t("frontend.login_methods.please_complete_the_captcha_first"));
     return token;
   }
 
@@ -229,8 +227,7 @@
     try {
       await ready;
       const identifier = form.querySelector('[name="username"]').value.trim();
-      if (!identifier)
-        throw new Error(t("Nhập email hoặc tên đăng nhập trước.", "Enter your email or username first."));
+      if (!identifier) throw new Error(App.t("frontend.login_methods.enter_your_email_or_username_first"));
       const result = await App.request("/api/auth/login/telegram/request", {
         method: "POST",
         body: { identifier, captchaToken: await captchaToken(false, "telegram_login") }
@@ -281,20 +278,14 @@
   if (params.has("socialError")) {
     const key = params.get("socialError");
     const messages = {
-      "login_methods.link_required": t(
-        "Email đã có tài khoản. Hãy đăng nhập tài khoản đó và liên kết Google/Facebook trong Hồ sơ → Bảo mật.",
-        "This email already has an account. Sign in and link Google/Facebook in Profile → Security."
+      "login_methods.link_required": App.t(
+        "frontend.login_methods.this_email_already_has_an_account_sign_in_and_link_google_faceboo"
       ),
-      "login_methods.email_required": t(
-        "Nhà cung cấp không trả email. Hãy đăng ký tài khoản trước rồi liên kết trong Hồ sơ → Bảo mật.",
-        "The provider did not return an email. Register an account first, then link it in Profile → Security."
+      "login_methods.email_required": App.t(
+        "frontend.login_methods.the_provider_did_not_return_an_email_register_an_account_first_th"
       ),
-      "login_methods.cancelled": t("Đã hủy đăng nhập.", "Sign-in cancelled.")
+      "login_methods.cancelled": App.t("login_methods.cancelled")
     };
-    App.toast(
-      messages[key] ||
-        t("Đăng nhập mạng xã hội chưa thành công. Vui lòng thử lại.", "Social sign-in failed. Please retry."),
-      true
-    );
+    App.toast(messages[key] || App.t("login_methods.social_failed"), true);
   }
 })();

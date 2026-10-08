@@ -14,121 +14,63 @@
     if (!root || root.dataset.ready) return;
     root.dataset.ready = "1";
     const vi = root.dataset.lang === "vi";
-    const words = vi
-      ? {
-          analytics: "Thống kê",
-          users: "Người dùng",
-          admins: "Quản trị viên",
-          site: "Website",
-          configs: "Cấu hình",
-          cron: "Tác vụ",
-          backups: "Bản sao lưu",
-          logs: "Nhật ký hệ thống",
-          emails: "Email đã gửi",
-          key: "Khóa",
-          value: "Giá trị",
-          type: "Kiểu",
-          description: "Mô tả",
-          public: "Công khai",
-          name: "Tên",
-          role: "Vai trò",
-          status: "Trạng thái",
-          login: "Đăng nhập",
-          actions: "Thao tác",
-          save: "Lưu",
-          create: "Tạo",
-          edit: "Sửa",
-          remove: "Xóa",
-          run: "Chạy",
-          inspect: "Kiểm tra",
-          restore: "Khôi phục",
-          time: "Thời gian",
-          actor: "Người thực hiện",
-          target: "Đối tượng",
-          search: "Tìm người dùng",
-          more: "Tải thêm",
-          empty: "Không có dữ liệu",
-          yes: "Có",
-          no: "Không",
-          saved: "Đã lưu",
-          removed: "Đã xóa",
-          created: "Đã tạo",
-          failed: "Yêu cầu thất bại",
-          confirm: "Xác nhận xóa?",
-          maintenance: "Hãy bật chế độ bảo trì trước khi khôi phục.",
-          prompt: "Nhập chính xác chuỗi xác nhận sau để khôi phục:",
-          backup: "Sao lưu ngay",
-          cancel: "Hủy",
-          enable: "Bật",
-          disable: "Tắt",
-          next: "Lần chạy tiếp theo",
-          history: "Lịch sử",
-          response: "Phản hồi",
-          active: "Hoạt động",
-          inactive: "Tạm khóa",
-          editUser: "Chỉnh sửa người dùng",
-          access: "Quyền truy cập",
-          secretSet: "Đã thiết lập (ẩn)",
-          secretEmpty: "Chưa thiết lập",
-          secretKeep: "Để trống nếu không muốn đổi"
-        }
-      : {
-          analytics: "Analytics",
-          users: "Users",
-          admins: "Admins",
-          site: "Website",
-          configs: "Configs",
-          cron: "Jobs",
-          backups: "Backups",
-          logs: "System logs",
-          emails: "Sent emails",
-          key: "Key",
-          value: "Value",
-          type: "Type",
-          description: "Description",
-          public: "Public",
-          name: "Name",
-          role: "Role",
-          status: "Status",
-          login: "Login",
-          actions: "Actions",
-          save: "Save",
-          create: "Create",
-          edit: "Edit",
-          remove: "Delete",
-          run: "Run",
-          inspect: "Inspect",
-          restore: "Restore",
-          time: "Time",
-          actor: "Actor",
-          target: "Target",
-          search: "Search users",
-          more: "Load more",
-          empty: "No data",
-          yes: "Yes",
-          no: "No",
-          saved: "Saved",
-          removed: "Deleted",
-          created: "Created",
-          failed: "Request failed",
-          confirm: "Confirm deletion?",
-          maintenance: "Enable maintenance mode before restoring.",
-          prompt: "Type this exact confirmation to restore:",
-          backup: "Back up now",
-          cancel: "Cancel",
-          enable: "Enable",
-          disable: "Disable",
-          next: "Next run",
-          history: "History",
-          response: "Response",
-          active: "Active",
-          inactive: "Inactive",
-          editUser: "Edit user",
-          access: "Access",
-          secretSet: "Set (hidden)",
-          secretEmpty: "Not set",
-          secretKeep: "Leave empty to keep the current value"
-        };
+    const words = {
+      analytics: App.t("admin.analytics"),
+      users: App.t("admin.users"),
+      admins: App.t("admin.admins"),
+      site: App.t("admin.site"),
+      configs: App.t("admin.configs"),
+      cron: App.t("frontend.admin.jobs"),
+      backups: App.t("admin.backups"),
+      logs: App.t("admin.logs"),
+      emails: App.t("admin.emails"),
+      key: App.t("frontend.admin.key"),
+      value: App.t("admin.value"),
+      type: App.t("admin.type"),
+      description: App.t("admin.description_label"),
+      public: App.t("admin.public"),
+      name: App.t("admin.name"),
+      role: App.t("profile.role"),
+      status: App.t("login_security.state"),
+      login: App.t("admin.login_permission"),
+      actions: App.t("login_security.actions"),
+      save: App.t("admin.save"),
+      create: App.t("frontend.admin.create"),
+      edit: App.t("admin.edit"),
+      remove: App.t("admin.delete"),
+      run: App.t("admin.run"),
+      inspect: App.t("admin.inspect"),
+      restore: App.t("admin.restore"),
+      time: App.t("login_security.time"),
+      actor: App.t("admin.actor"),
+      target: App.t("admin.target"),
+      search: App.t("frontend.admin.search_users"),
+      more: App.t("activity.load_more"),
+      empty: App.t("frontend.admin.no_data"),
+      yes: App.t("common.yes"),
+      no: App.t("common.no"),
+      saved: App.t("admin.saved"),
+      removed: App.t("admin.deleted"),
+      created: App.t("admin.created"),
+      failed: App.t("admin.request_failed"),
+      confirm: App.t("admin.confirm_delete"),
+      maintenance: App.t("frontend.admin.enable_maintenance_mode_before_restoring"),
+      prompt: App.t("frontend.admin.type_this_exact_confirmation_to_restore"),
+      backup: App.t("frontend.admin.back_up_now"),
+      cancel: App.t("common.cancel"),
+      enable: App.t("frontend.admin.enable"),
+      disable: App.t("frontend.admin.disable"),
+      next: App.t("admin.next_run"),
+      history: App.t("frontend.admin.history"),
+      response: App.t("frontend.admin_operations.response"),
+      active: App.t("frontend.admin.active"),
+      inactive: App.t("frontend.admin.inactive"),
+      editUser: App.t("frontend.admin.edit_user"),
+      access: App.t("frontend.admin.access"),
+      secretSet: App.t("frontend.admin.set_hidden"),
+      secretEmpty: App.t("frontend.admin.not_set"),
+      secretKeep: App.t("frontend.admin.leave_empty_to_keep_the_current_value")
+    };
     const panel = root.querySelector("[data-admin-panel]");
     const subtabs = root.querySelector("[data-admin-subtabs-container]");
     const message = root.querySelector("[data-admin-message]");
@@ -245,17 +187,17 @@
       if (type === "null") return null;
       if (type === "number") {
         const number = Number(raw);
-        if (!raw.trim() || !Number.isFinite(number)) throw new Error("Invalid number");
+        if (!raw.trim() || !Number.isFinite(number)) throw new Error(App.t("frontend.admin.invalid_number"));
         return number;
       }
       if (type === "boolean") {
-        if (raw !== "true" && raw !== "false") throw new Error("Use true or false");
+        if (raw !== "true" && raw !== "false") throw new Error(App.t("frontend.admin.use_true_or_false"));
         return raw === "true";
       }
       const parsed = JSON.parse(raw);
-      if (type === "array" && !Array.isArray(parsed)) throw new Error("Expected array");
+      if (type === "array" && !Array.isArray(parsed)) throw new Error(App.t("frontend.admin.expected_array"));
       if (type === "object" && (parsed === null || Array.isArray(parsed) || typeof parsed !== "object"))
-        throw new Error("Expected object");
+        throw new Error(App.t("frontend.admin.expected_object"));
       return parsed;
     };
     async function summary() {
@@ -314,7 +256,7 @@
           () => {
             lazyScripts.delete(src);
             script.remove();
-            reject(new Error((vi ? "Không thể tải mô-đun quản trị: " : "Unable to load admin module: ") + src));
+            reject(new Error(App.t("frontend.admin.unable_to_load_admin_module") + src));
           },
           { once: true }
         );
@@ -361,28 +303,28 @@
     const groups = {
       site: {
         tabs: [
-          ["site", vi ? "Thiết lập website" : "Website settings"],
-          ["languages", vi ? "Ngôn ngữ" : "Languages"],
-          ["configs", vi ? "Cấu hình" : "Configs"],
-          ["notifications", vi ? "Thông báo" : "Notifications"],
-          ["layout", vi ? "Giao diện" : "Layout"]
+          ["site", App.t("frontend.admin.website_settings")],
+          ["languages", App.t("admin.languages")],
+          ["configs", App.t("admin.configs")],
+          ["notifications", App.t("notifications.center")],
+          ["layout", App.t("admin.layout")]
         ]
       },
       system: {
         tabs: [
-          ["defense", vi ? "Trung tâm phòng thủ" : "Security Defense Center"],
-          ["tasks", vi ? "Trung tâm tác vụ" : "Task center"],
-          ["updates", vi ? "Cập nhật" : "Updates"],
-          ["health", vi ? "Sức khỏe hệ thống" : "System health"],
-          ["capacity", vi ? "SLO & công suất" : "SLO & capacity"],
-          ["release-smoke", vi ? "Provider & Release Smoke" : "Provider & Release Smoke"],
-          ["operations", vi ? "Chẩn đoán / cảnh báo" : "Diagnostics / alerts"],
-          ["logs", vi ? "Nhật ký hệ thống" : "System logs"],
-          ["audit", vi ? "Nhật ký quản trị" : "Audit logs"],
-          ["emails", vi ? "Email đã gửi" : "Sent emails"],
-          ["outbox", vi ? "Hàng đợi email" : "Email outbox"],
+          ["defense", App.t("frontend.admin.security_defense_center")],
+          ["tasks", App.t("admin.tasks")],
+          ["updates", App.t("frontend.admin.updates")],
+          ["health", App.t("admin.health")],
+          ["capacity", App.t("frontend.admin.slo_capacity")],
+          ["release-smoke", App.t("frontend.admin.provider_release_smoke")],
+          ["operations", App.t("frontend.admin.diagnostics_alerts")],
+          ["logs", App.t("admin.logs")],
+          ["audit", App.t("frontend.admin.audit_logs")],
+          ["emails", App.t("admin.emails")],
+          ["outbox", App.t("frontend.admin_operations.email_outbox")],
           ["ssh", "SSH Terminal"],
-          ["backups", vi ? "Sao lưu" : "Backups"],
+          ["backups", App.t("frontend.admin.backups")],
           ["cron", "Cron"]
         ]
       }
@@ -478,10 +420,7 @@
       const host = node("div", "", "d-flex flex-column align-items-center justify-content-center py-15");
       const spinner = node("span", "", "spinner-border text-primary mb-4");
       spinner.setAttribute("role", "status");
-      host.append(
-        spinner,
-        node("span", vi ? "Đang tải mô-đun quản trị…" : "Loading admin module…", "text-muted fw-semibold")
-      );
+      host.append(spinner, node("span", App.t("frontend.admin.loading_admin_module"), "text-muted fw-semibold"));
       panel.append(host);
     }
 
@@ -525,10 +464,10 @@
 
     async function createModule(name) {
       const src = moduleSources[name];
-      if (!src) throw new Error("Unknown admin module: " + name);
+      if (!src) throw new Error(App.t("frontend.admin.unknown_admin_module") + name);
       if (!moduleRegistry.factories[name]) await loadScript(src);
       const factory = moduleRegistry.factories[name];
-      if (typeof factory !== "function") throw new Error("Admin module did not register: " + name);
+      if (typeof factory !== "function") throw new Error(App.t("frontend.admin.admin_module_did_not_register") + name);
       return factory(context);
     }
 
@@ -544,8 +483,7 @@
       cleanupActiveView();
       const viewId = resolveTab(next);
       if (!viewId || !Object.hasOwn(viewModules, viewId) || !canView(viewId)) {
-        if (generation === viewGeneration)
-          note(vi ? "Bạn chưa được cấp quyền xem mục này." : "You do not have access to this section.", true);
+        if (generation === viewGeneration) note(App.t("frontend.admin.you_do_not_have_access_to_this_section"), true);
         return;
       }
       tab = viewId;
@@ -567,7 +505,8 @@
           return;
         }
         const renderer = instance?.views?.[viewId];
-        if (typeof renderer !== "function") throw new Error("Admin view did not register: " + viewId);
+        if (typeof renderer !== "function")
+          throw new Error(App.t("frontend.admin.admin_view_did_not_register") + viewId);
         activeInstance = instance;
         await renderer();
         if (generation !== viewGeneration || tab !== viewId) return;

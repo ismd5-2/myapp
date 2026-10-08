@@ -1,3 +1,4 @@
+const { localizedSource } = require("../helpers/frontend-i18n");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -5,7 +6,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const root = path.resolve(__dirname, "../..");
-const read = file => fs.readFileSync(path.join(root, file), "utf8");
+const read = file => localizedSource(fs.readFileSync(path.join(root, file), "utf8"));
 
 test("permission engine keeps legacy grants and adds core platform grants", () => {
   const permissions = require("../../services/permissionEngine");
@@ -147,10 +148,10 @@ test("Metronic core platform UI exposes managed core tabs with infinite tables",
   assert.match(admin, /core: async/);
   assert.match(ui, /Hệ thống nâng cao/);
   assert.match(adminView, /"analytics","users","site","system","core","addons"/);
-  assert.match(admin, /\["audit", vi \? "Nhật ký quản trị"/);
-  assert.match(admin, /\["emails", vi \? "Email đã gửi"/);
-  assert.match(admin, /\["notifications", vi \? "Thông báo"/);
-  assert.match(admin, /\["layout", vi \? "Giao diện"/);
+  assert.match(admin, /\["audit", App\.t\("frontend.admin.audit_logs"\)/);
+  assert.match(admin, /\["emails", App\.t\("admin.emails"\)/);
+  assert.match(admin, /\["notifications", App\.t\("notifications.center"\)/);
+  assert.match(admin, /\["layout", App\.t\("admin.layout"\)/);
   assert.doesNotMatch(adminView, /\/js\/core-platform\.js/);
   assert.match(admin, /loadScript\("\/js\/core-platform\.js"\)/);
 });

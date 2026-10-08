@@ -1,5 +1,10 @@
 # Roadmap lõi QuangIT
 
+## Frontend i18n — core 1.43.0
+
+Text trong JS frontend lõi chuyển sang App.t; hơn 1.500 nội dung mới được chỉnh tại Quản lý ngôn ngữ. Dictionary nhúng trước UI, refresh sau lưu/điều hướng AJAX; hỗ trợ ngôn ngữ thứ ba và escape khi chèn HTML. Guard kiểm khóa, parity và managed override. Phạm vi và cách chỉnh: [FRONTEND_I18N.md](FRONTEND_I18N.md). Đây là yêu cầu i18n riêng, không bắt đầu R4.
+
+
 ## Công cụ CI thủ công — core 1.42.2
 
 Hướng dẫn cấu hình token và sử dụng nút: [CAUHINHFULLCI.MD](CAUHINHFULLCI.MD).

@@ -1,5 +1,10 @@
 # Trạng thái dự án QuangIT
 
+## Frontend i18n — core 1.43.0
+
+Text trong JS frontend lõi chuyển sang App.t; hơn 1.500 nội dung mới được chỉnh tại Quản lý ngôn ngữ. Dictionary nhúng trước UI, refresh sau lưu/điều hướng AJAX; hỗ trợ ngôn ngữ thứ ba và escape khi chèn HTML. Guard kiểm khóa, parity và managed override. Phạm vi và cách chỉnh: [FRONTEND_I18N.md](FRONTEND_I18N.md). Đây là yêu cầu i18n riêng, không bắt đầu R4.
+
+
 ## Full CI trong Hệ thống nâng cao — core 1.42.2
 
 Hướng dẫn cấu hình token và sử dụng nút: [CAUHINHFULLCI.MD](CAUHINHFULLCI.MD).
@@ -16,7 +21,7 @@ Test liên quan + Fast CI trước merge; health/readiness mỗi deploy. Full CI
 
 > Cập nhật gần nhất: 2026-10-08
 > Source baseline rà soát sau P0–P7: `158e1ae2f2fa0bddf53c84377a2037a66134ca71`
-> App version: `1.42.2` (R3; rollout/evidence kiểm theo commit hiện tại)
+> App version: `1.43.0` (R3; rollout/evidence kiểm theo commit hiện tại)
 
 ## R3 Verified Recovery Operations — local verified; full DR BLOCKED, core 1.42.0
 
