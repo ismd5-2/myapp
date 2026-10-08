@@ -137,7 +137,8 @@ test(
           selector
         );
         interaction = selector + " (click)";
-        await page.click(selector);
+        // Provider state may rerender the button after the hit-target check; resolve it again on retry.
+        await page.locator(selector).click();
       };
       const go = async path => {
         await page.goto(base + path, { waitUntil: "domcontentloaded" });
