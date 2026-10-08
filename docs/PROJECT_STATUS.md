@@ -155,9 +155,17 @@ Object Storage Drivers hoàn tất core 1.27.0: S3-compatible S3/R2/MinIO, cấu
 - Data table theo `docs/UI_CONVENTIONS.md`.
 - Service/router mới ưu tiên nối qua `services/index.js` / `routers/index.js`, tránh require/mount rải rác.
 
+## Định hướng Load Balancing — 2026-10-08
+
+- Chủ dự án yêu cầu xây theo hướng hỗ trợ load balancing.
+- Quyết định: một codebase, nhiều app instance; Mongo/Redis và dữ liệu runtime dùng chung. Thử hai container cùng VPS trước, nhiều VPS sau.
+- Tài liệu mục tiêu: [LOAD_BALANCING_ARCHITECTURE.md](LOAD_BALANCING_ARCHITECTURE.md); roadmap mở rộng R0–R8, R0 vẫn là việc kế tiếp.
+- R0/R1 xử lý async/migration trước scale; R4/R6/R7 bổ sung metrics/addon distribution/storage nhiều node; R8 rollout proxy/Compose/drain/rolling deployment sau gate.
+- Compose hiện host port cố định 3000, volume local; Socket.IO giữ polling mặc định. Chưa cấu hình hoặc kiểm chứng LB production, không ghi load-balancing-ready.
+
 ## Công việc tiếp theo
 
-Giai đoạn **R0–R7** đã lập kế hoạch sau rà soát ngày 2026-10-08. Bắt đầu **R0 Async Ownership & Safe Restart** khi chủ repository yêu cầu triển khai hoặc nói “tiếp tục”. Các mục dưới đây là lịch sử foundation đã có; xem roadmap mới ở đầu ROADMAP.md.
+Giai đoạn **R0–R8** đã lập kế hoạch sau rà soát ngày 2026-10-08. Bắt đầu **R0 Async Ownership & Safe Restart** khi chủ repository yêu cầu triển khai hoặc nói “tiếp tục”. Các mục dưới đây là lịch sử foundation đã có; xem roadmap mới ở đầu ROADMAP.md.
 
 
 Roadmap core cũ P0 → P9 đã hoàn tất. Giai đoạn production-grade hiện có:

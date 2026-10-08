@@ -13,12 +13,14 @@
 - Không tự nhảy sang mục tiếp theo trong cùng lượt.
 - Nếu một mục đã có foundation, nâng foundation đó thành trung tâm hoàn chỉnh thay vì viết lại từ đầu.
 
-## Giai đoạn tiếp theo — R0–R7: Reliability & Product Quality
+## Giai đoạn tiếp theo — R0–R8: Load Balancing, Reliability & Product Quality
 
 > Rà soát ngày 2026-10-08 tại source `158e1ae2f2fa0bddf53c84377a2037a66134ca71`, core 1.38.1.
 > Báo cáo: [AUDIT_POST_P0_P7_2026-10-08.md](AUDIT_POST_P0_P7_2026-10-08.md).
 > P0–P7 giữ trạng thái foundation đã hoàn tất theo source/tài liệu; readiness của release hiện tại phải xác nhận riêng bằng runtime/CI/evidence đúng SHA.
-> R0–R7 đều **PLANNED**, chưa triển khai. Khi người dùng nói “tiếp tục”, bắt đầu **R0**.
+> R0–R8 đều **PLANNED**, chưa triển khai. Khi người dùng nói “tiếp tục”, bắt đầu **R0**.
+
+**Định hướng đã chọn ngày 2026-10-08:** QuangIT phải hỗ trợ nhiều app instance sau load balancer, từ hai container trên một VPS tới nhiều VPS. Kiến trúc và acceptance gate: [LOAD_BALANCING_ARCHITECTURE.md](LOAD_BALANCING_ARCHITECTURE.md). Giữ một codebase; Mongo/Redis/storage dùng chung. R0/R1 là bước đầu, R4/R6/R7 cần đáp ứng boundary nhiều node trước R8 rollout; R2/R3/R5 cung cấp release, recovery và user-journey evidence. Không scale production khi các gate chưa đạt.
 
 Mục tiêu là củng cố foundation hiện có trước khi thêm trung tâm mới. R0/R1 chặn mở rộng nhiều app instance; R2 chuẩn hóa release; R3 có thể làm song song về mặt lập kế hoạch nhưng vẫn triển khai từng mục theo AGENTS.md.
 
@@ -32,6 +34,7 @@ Mục tiêu là củng cố foundation hiện có trước khi thêm trung tâm 
 | R5 | End-to-End Quality & Browser Security | Các luồng dùng thường xuyên ổn định trên mobile, quyền và theme/ngôn ngữ | Trung bình |
 | R6 | Addon Compatibility & Stronger Containment | Cập nhật tiện ích có ma trận tương thích và giới hạn native được thể hiện đúng | Trung bình |
 | R7 | Storage Lifecycle & Reversible Migration | Chuyển storage có thể tiếp tục/phục hồi, đối soát file và tránh xóa nhầm | Trung bình |
+| R8 | Load Balancer Rollout & Rolling Deployment | Hai app node phục vụ nhất quán, rồi mở rộng nhiều VPS có kiểm chứng | Sau prerequisite |
 
 ### R0 — Async Ownership & Safe Restart
 
@@ -41,6 +44,7 @@ Mục tiêu là củng cố foundation hiện có trước khi thêm trung tâm 
 - Owner/run token, leaseUntil/heartbeat; chỉ reclaim lease hết hạn.
 - Fencing/CAS khi cập nhật kết quả; worker cũ không ghi đè worker mới.
 - Ngừng claim khi shutdown, drain có thời hạn; không đóng Mongo trước khi xử lý trạng thái đang chạy.
+- Kiểm singleton/background hooks của addon: timer khởi tạo ở nhiều node phải có ownership chung hoặc policy explicit.
 - Dedupe/idempotency theo nghiệp vụ cho side effect; mô tả at-least-once và trường hợp kết quả bên ngoài không xác định.
 - Hiển thị owner/lease/recovery reason vừa đủ cho quản trị debug, dùng UI có sẵn.
 
@@ -113,6 +117,7 @@ Mục tiêu là củng cố foundation hiện có trước khi thêm trung tâm 
 **Trạng thái:** PLANNED. **Nguồn:** F07. **Foundation:** P6 trust/lifecycle/Module Registry.
 
 - Inventory gói mẫu và gói đang cài: core version/dataVersion/capability/hash/update state.
+- Phân phối package theo digest và reconcile install/update/disable/quarantine/rollback trên mọi node; node thiếu package/version không nhận addon traffic. Mutable addon-data phải có nguồn dùng chung.
 - Regression install/enable/update/migration fail/rollback/uninstall cho addon ưu tiên, không tự cập nhật mọi gói đã cài.
 - Hiển thị rõ worker containment so với native trusted in-process.
 - Thử process runner riêng cho native cần isolation mạnh; prototype một addon và host API nhỏ trước, không rewrite tất cả.
@@ -124,6 +129,7 @@ Mục tiêu là củng cố foundation hiện có trước khi thêm trung tâm 
 
 **Trạng thái:** PLANNED. **Foundation:** Core Storage/S3/DR/Repair Tools.
 
+- Phân loại public media/private addon files/addon-data/custom assets cho same-host và multi-host; Docker named volume không shared giữa VPS. Upload tại A phải đọc đúng tại B.
 - Đối soát local/remote/reference, thiếu/orphan media và checksum; dry-run trước thao tác sửa/xóa.
 - Migration local ↔ S3 hoặc đổi target có resume/checkpoint/verification; giữ URL và bản nguồn đến khi đối soát thành công.
 - Không xóa object chỉ vì một lần scan không thấy reference; grace period/manifest/approval cho purge.
@@ -132,7 +138,21 @@ Mục tiêu là củng cố foundation hiện có trước khi thêm trung tâm 
 
 **Đóng việc khi:** gián đoạn migration chạy tiếp được, target lỗi không mất source, checksum mismatch bị chặn, rollback có kế hoạch, kiểm cách ly tài khoản và URL cũ.
 
-### Sau R0–R7: ứng viên, chưa đưa vào triển khai
+### R8 — Load Balancer Rollout & Rolling Deployment
+
+**Trạng thái:** PLANNED theo yêu cầu ngày 2026-10-08. **Phụ thuộc:** R0/R1; các boundary R2–R7 liên quan phải đạt gate trong [LOAD_BALANCING_ARCHITECTURE.md](LOAD_BALANCING_ARCHITECTURE.md).
+
+- LB-A: profile Compose/proxy chạy hai app node trên một VPS ở staging, sửa xung đột host port cố định; cùng Mongo/Redis/volumes.
+- Nginx aaPanel tiếp tục làm HTTPS/reverse proxy; HTTP balancing và Socket.IO affinity/upgrade được test riêng. Không tắt polling mặc định để né affinity.
+- Trust proxy chain/IP/quota/cookie HTTPS, per-node readiness/drain và removal from upstream phải được kiểm chứng; Docker health không tự tích hợp LB.
+- Deploy từng node theo artifact/SHA, schema compatibility; node sai release/thiếu addon chưa ready.
+- LB-B: nhiều VPS chỉ sau shared storage + addon distribution; test mất node, reconnect, quyền/session, job ownership và rollback.
+- HA Mongo/Redis/LB là milestone hạ tầng riêng theo sizing; không tuyên bố hai container cùng host là HA.
+- Khi thay đổi runtime/proxy/volume/deploy phải cập nhật DEPLOYMENT.md/CHANGELOG và có setup/runbook thực tế trong PR triển khai.
+
+**Đóng việc khi:** staging hai node qua LB đạt các gate API/auth/socket/jobs/file/addon/metrics; failure/drain/rolling update có evidence; production rollout đúng topology được yêu cầu và resource budget. Chỉ ghi LB-A/LB-B DONE cho milestone thực sự đã chạy; chưa tự mua/thêm VPS hoặc đăng ký provider.
+
+### Sau R0–R8: ứng viên, chưa đưa vào triển khai
 
 - Workflow Automation nhẹ: nối Event Bus → điều kiện → action đã allowlist qua Job Queue/Webhook/Notification; chỉ xét sau idempotency/permissions/budget. Không tạo scheduler/event bus mới.
 - API Developer Portal: tài liệu contract/scopes, ví dụ, sandbox test; kiểm source lại trước để tránh trùng API Management.
