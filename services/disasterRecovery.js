@@ -8,6 +8,9 @@ const systemTasks = require("./systemTasks");
 const audit = require("./audit");
 const eventBus = require("./eventBus");
 const AppError = require("./appError");
+const fs = require("fs/promises");
+const os = require("os");
+const path = require("path");
 const { safeBackupId } = require("./backupFormat");
 
 function bounded(value, fallback, min, max) {
@@ -24,7 +27,40 @@ function targets() {
 
 function ageHours(value) {
   const time = new Date(value || 0).getTime();
-  return Number.isFinite(time) && time > 0 ? Math.max(0, (Date.now() - time) / 3600000) : null;
+  return Number.isFinite(time) && time > 0 ? (Date.now() - time) / 3600000 : null;
+}
+
+function fresh(value, hours) {
+  const age = ageHours(value);
+  return age !== null && age >= 0 && age <= hours;
+}
+
+function matchesDrill(point, drill, source, digest) {
+  return Boolean(
+    point?.recoveryReady &&
+    drill?.evidenceVersion === 2 &&
+    drill.status === "success" &&
+    drill.source === source &&
+    drill.backupId === point.id &&
+    drill.recoveryDigest === digest &&
+    drill.scope === "isolated-data-files-credentials" &&
+    drill.rtoMet === true &&
+    fresh(drill.checkedAt, 168)
+  );
+}
+
+async function resources(sizeBytes = 0) {
+  const stat = await fs.statfs(backup.BACKUP_ROOT);
+  const freeBytes = Number(stat.bavail) * Number(stat.bsize);
+  // Conservative reservation, not a guarantee for arbitrary compression ratios.
+  const requiredBytes = Math.max(512 * 1024 * 1024, sizeBytes * 10);
+  const freeMemoryBytes = os.freemem();
+  return {
+    freeBytes,
+    requiredBytes,
+    freeMemoryBytes,
+    sufficient: freeBytes >= requiredBytes && freeMemoryBytes >= 128 * 1024 * 1024
+  };
 }
 
 async function status() {
@@ -32,11 +68,49 @@ async function status() {
   const items = await backup.list();
   const latest = items[0] ? await backup.inspect(items[0].id) : null;
   const offsite = backupOffsite.settings();
-  const drillJob = await CronJob.findOne({ task: "disaster_recovery_drill" }).lean();
-  const latestAge = latest ? ageHours(latest.createdAt) : null;
+  const jobs = await CronJob.find({ task: { $in: ["backup", "backup_cleanup", "disaster_recovery_drill"] } })
+    .select("name task enabled schedule cleanup nextRunAt lastRunAt lastStatus lastMessage")
+    .lean();
+  const drillJob = jobs.find(job => job.task === "disaster_recovery_drill");
   const lastDrill = config.get("dr_last_drill", null);
-  const lastOffsite = config.get("backup_offsite_last_success", null);
-
+  const localDrill = config.get("dr_last_local_drill", null);
+  const offsiteDrill = config.get("dr_last_offsite_drill", null);
+  const digest = latest?.recoveryReady
+    ? await backup.checksumFile(path.join(backup.BACKUP_ROOT, latest.id, "recovery.json"))
+    : null;
+  const localVerified = matchesDrill(latest, localDrill, "local", digest);
+  let remoteInventory = null,
+    remoteError = null;
+  if (offsite.enabled && offsite.bucket && offsite.hasCredentials) {
+    try {
+      remoteInventory = await backupOffsite.list();
+    } catch {
+      remoteError = "inventory_unavailable";
+    }
+  }
+  const remote = remoteInventory?.[0];
+  const remoteVerified = Boolean(
+    remote &&
+    offsiteDrill?.evidenceVersion === 2 &&
+    offsiteDrill.status === "success" &&
+    offsiteDrill.backupId === remote.id &&
+    offsiteDrill.source === "offsite" &&
+    offsiteDrill.recoveryReady &&
+    offsiteDrill.scope === "isolated-data-files-credentials" &&
+    /^[a-f0-9]{64}$/.test(offsiteDrill.recoveryDigest || "") &&
+    offsiteDrill.rtoMet &&
+    fresh(offsiteDrill.checkedAt, 168) &&
+    new Date(remote.at).getTime() <= new Date(offsiteDrill.checkedAt).getTime()
+  );
+  const capacity = await resources(items[0]?.sizeBytes).catch(() => ({ sufficient: false, error: "unknown" }));
+  const localRpoMet = latest?.recoveryReady === true && fresh(latest.createdAt, policy.rpoHours);
+  const blockers = [];
+  if (!localRpoMet) blockers.push("local_recovery_point_missing_or_stale");
+  if (!localVerified) blockers.push("latest_local_point_not_drilled");
+  if (!offsite.enabled || !offsite.bucket || !offsite.hasCredentials) blockers.push("offsite_not_configured");
+  else if (!remoteVerified || !fresh(offsiteDrill?.recoveryCreatedAt, policy.rpoHours))
+    blockers.push("offsite_recovery_point_not_verified_or_stale");
+  blockers.push("external_key_escrow_unverified", "full_service_rto_not_measured");
   return {
     checkedAt: new Date().toISOString(),
     targets: policy,
@@ -46,35 +120,57 @@ async function status() {
         ? {
             id: latest.id,
             createdAt: latest.createdAt,
-            ageHours: latestAge,
+            ageHours: ageHours(latest.createdAt),
             restorable: latest.restorable,
             recoveryReady: latest.recoveryReady,
             filesRestorable: latest.filesRestorable,
             sourceRestorable: latest.sourceRestorable,
-            application: latest.recovery?.application || null
+            application: latest.recovery?.application || null,
+            runtimePaths: latest.recovery?.runtimePaths || []
           }
         : null,
-      rpoMet: latestAge !== null && latestAge <= policy.rpoHours && latest?.recoveryReady === true
+      rpoMet: localRpoMet,
+      verified: localVerified,
+      verifiedRpoMet: localRpoMet && localVerified,
+      evidence: localDrill
     },
     offsite: {
       enabled: offsite.enabled,
       configured: Boolean(offsite.bucket && offsite.hasCredentials),
       retentionCount: offsite.retentionCount,
-      lastSuccess: lastOffsite,
-      ageHours: ageHours(lastOffsite),
-      rpoMet: !offsite.enabled || (ageHours(lastOffsite) !== null && ageHours(lastOffsite) <= policy.rpoHours)
+      lastSuccess: config.get("backup_offsite_last_success", null),
+      latest: remote || null,
+      count: remoteInventory?.length ?? null,
+      error: remoteError,
+      state:
+        !offsite.enabled || !offsite.bucket || !offsite.hasCredentials
+          ? "blocked"
+          : remoteVerified
+            ? "verified"
+            : "unknown",
+      ageHours: ageHours(offsiteDrill?.recoveryCreatedAt),
+      rpoMet: remoteVerified && fresh(offsiteDrill?.recoveryCreatedAt, policy.rpoHours),
+      evidence: offsiteDrill
+    },
+    escrow: {
+      state: "unknown",
+      externallyVerified: false,
+      requiredKeys: ["JWT_SECRET", "TOTP_ENCRYPTION_KEY", "BACKUP_ENCRYPTION_KEY (if separate)"],
+      note: "Local key availability/decryptability does not prove external escrow."
+    },
+    operations: {
+      state: "blocked",
+      blockers,
+      schedules: jobs,
+      retentionCount: Number(process.env.BACKUP_RETENTION_COUNT || 14),
+      resources: capacity,
+      serviceRto: { state: "unknown", minutes: null },
+      scheduledDrillEligible: localRpoMet && capacity.sufficient
     },
     drill: {
       last: lastDrill,
-      scheduled: drillJob
-        ? {
-            enabled: drillJob.enabled,
-            nextRunAt: drillJob.nextRunAt,
-            lastRunAt: drillJob.lastRunAt,
-            lastStatus: drillJob.lastStatus,
-            lastMessage: drillJob.lastMessage
-          }
-        : null
+      scheduled: drillJob || null,
+      rtoScope: "isolated verification; excludes VPS provisioning, build, startup and login"
     }
   };
 }
@@ -112,6 +208,14 @@ async function drill({ source = "local", backupId = "", actor = null, request = 
         await task.update(10, "Selecting recovery point");
         selectedId = await chooseBackup(normalizedSource, backupId);
 
+        if (scheduled) {
+          const report = await status();
+          if (!report.operations.scheduledDrillEligible)
+            throw new Error("Scheduled recovery drill blocked: recovery point or resource budget");
+          if (normalizedSource === "offsite" && !report.offsite.configured)
+            throw new Error("Scheduled recovery drill blocked: offsite configuration");
+        }
+
         await task.update(25, "Validating manifests and encrypted backup");
         const verification =
           normalizedSource === "offsite"
@@ -121,6 +225,8 @@ async function drill({ source = "local", backupId = "", actor = null, request = 
         await task.update(90, "Checking recovery objectives");
         const durationMs = Date.now() - started;
         const result = {
+          ...verification,
+          evidenceVersion: 2,
           status: "success",
           source: normalizedSource,
           backupId: selectedId,
@@ -142,6 +248,7 @@ async function drill({ source = "local", backupId = "", actor = null, request = 
           });
 
         await config.set("dr_last_drill", result, "object", "Last disaster recovery drill");
+        await config.set("dr_last_" + normalizedSource + "_drill", result, "object", "Verified recovery point");
         await audit.record(request, {
           action: "disaster_recovery.drill",
           resource: "backup",
@@ -184,6 +291,9 @@ async function drill({ source = "local", backupId = "", actor = null, request = 
           error: String(error?.message || error || "failed").slice(0, 500)
         };
         await config.set("dr_last_drill", failed, "object", "Last disaster recovery drill").catch(() => {});
+        await config
+          .set("dr_last_" + normalizedSource + "_drill", failed, "object", "Failed recovery point")
+          .catch(() => {});
         await audit
           .record(request, {
             action: "disaster_recovery.drill",
@@ -216,4 +326,4 @@ async function drill({ source = "local", backupId = "", actor = null, request = 
   );
 }
 
-module.exports = { targets, status, drill, chooseBackup, ageHours };
+module.exports = { targets, status, drill, chooseBackup, ageHours, fresh, matchesDrill, resources };

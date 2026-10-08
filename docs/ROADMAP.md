@@ -18,7 +18,7 @@
 > Rà soát ngày 2026-10-08 tại source `158e1ae2f2fa0bddf53c84377a2037a66134ca71`, core 1.38.1.
 > Báo cáo: [AUDIT_POST_P0_P7_2026-10-08.md](AUDIT_POST_P0_P7_2026-10-08.md).
 > P0–P7 giữ trạng thái foundation đã hoàn tất theo source/tài liệu; readiness của release hiện tại phải xác nhận riêng bằng runtime/CI/evidence đúng SHA.
-> R0 DONE — core 1.39.0, PR #203; CI/deploy/health/Full CI đã PASS cho commit phát hành. Evidence xem PROJECT_STATUS. R1 DONE — core 1.40.1, PR #204/#205/#206; CI/deploy/health/Full CI PASS. R2 DONE — foundation 1.41.0, PR #211; follow-up 1.41.1 dùng dispatcher explicit để hỗ trợ chuỗi auto-merge; CI/deploy/health/Full CI/automatic Release Evidence PASS tại `a8805c0979b5113869365299283bcd217d50992e`. R3–R8 vẫn PLANNED; mục tiếp theo là R3.
+> R0 DONE — core 1.39.0, PR #203; CI/deploy/health/Full CI đã PASS cho commit phát hành. Evidence xem PROJECT_STATUS. R1 DONE — core 1.40.1, PR #204/#205/#206; CI/deploy/health/Full CI PASS. R2 DONE — foundation 1.41.0, PR #211; follow-up 1.41.1 dùng dispatcher explicit để hỗ trợ chuỗi auto-merge; CI/deploy/health/Full CI/automatic Release Evidence PASS tại `a8805c0979b5113869365299283bcd217d50992e`. R3 local verification implemented/verified; full DR BLOCKED pending offsite/escrow/clean-host evidence. R4–R8 PLANNED.
 
 **Định hướng đã chọn ngày 2026-10-08:** QuangIT phải hỗ trợ nhiều app instance sau load balancer, từ hai container trên một VPS tới nhiều VPS. Kiến trúc và acceptance gate: [LOAD_BALANCING_ARCHITECTURE.md](LOAD_BALANCING_ARCHITECTURE.md). Giữ một codebase; Mongo/Redis/storage dùng chung. R0/R1 là bước đầu, R4/R6/R7 cần đáp ứng boundary nhiều node trước R8 rollout; R2/R3/R5 cung cấp release, recovery và user-journey evidence. Không scale production khi các gate chưa đạt.
 
@@ -80,7 +80,12 @@ Chi tiết: [ASYNC_OWNERSHIP.md](ASYNC_OWNERSHIP.md). Lease/heartbeat/fencing ch
 
 ### R3 — Verified Recovery Operations
 
-**Trạng thái:** PLANNED. **Nguồn:** F08. **Foundation:** P3/backup/offsite/drill/retention.
+**Trạng thái:** LOCAL VERIFIED / full DR BLOCKED — core 1.42.0. **Nguồn:** F08. **Foundation:** P3/backup/offsite/drill/retention.
+
+- Actual backup 2026-10-08T09-40-40-682Z-105831 (snapshot 1.41.1) restored on an isolated fresh Mongo container/runtime extraction; 75 collections, 6083 documents, all four runtime roots and seven encrypted values verified. See [R3_RECOVERY_EVIDENCE.json](R3_RECOVERY_EVIDENCE.json).
+- Manifest completeness, restored BSON checksum, file inventory, credential decryptability, evidence freshness/identity and scheduled resource gate implemented.
+- Offsite unconfigured, external key retrieval unverified, full-service RTO not measured: **BLOCKED**, not DONE. Existing backup/drill schedules retained.
+- Runbook/status semantics: [VERIFIED_RECOVERY_OPERATIONS.md](VERIFIED_RECOVERY_OPERATIONS.md). No production restore/delete was used for testing.
 
 - Kiểm kê backup mới nhất, cron, manifest, retention, key escrow và provider offsite trước.
 - Có báo cáo recovery point/RPO/RTO cùng kết quả drill và ngày kiểm tra.

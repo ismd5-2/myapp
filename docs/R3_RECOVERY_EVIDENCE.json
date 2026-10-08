@@ -1,0 +1,71 @@
+{
+  "scenario": "lost Mongo volume and runtime directories",
+  "isolatedMongo": "fresh disposable container; no production network or mounts",
+  "sourceBackupReadOnly": true,
+  "result": {
+    "id": "2026-10-08T09-40-40-682Z-105831",
+    "source": "local",
+    "checkedAt": "2026-10-08T09:47:39.651Z",
+    "collections": 75,
+    "documents": 6083,
+    "evidenceVersion": 2,
+    "recoveryReady": true,
+    "recoveryCreatedAt": "2026-10-08T09:40:48.567Z",
+    "recoveryDigest": "ab5c04aefe3c075002806803426e43c6706057582ce26e9f61e3a3370798ca39",
+    "application": {
+      "name": "app",
+      "version": "1.41.1",
+      "node": "v22.23.3"
+    },
+    "credentials": {
+      "encrypted": 7,
+      "legacyPlaintext": 1,
+      "status": "verified"
+    },
+    "scope": "isolated-data-files-credentials",
+    "serviceRecovery": "not_tested",
+    "sourceArchive": {
+      "entries": 3736,
+      "files": 3293,
+      "bytes": 97893750,
+      "sha256": "8a92eebc45a88575cfceedb036aed0c9e788c29b7b328e7e7d5a9603f0c942e7",
+      "applicationVersion": "1.41.1"
+    },
+    "runtimeArchive": {
+      "entries": 1047,
+      "files": 747,
+      "bytes": 19382755,
+      "sha256": "cb5aa358ea97bb399ce562b03daa8f77f379c57ce1336db71d8ae703c2169612",
+      "paths": [
+        {
+          "path": "public/uploads",
+          "files": 2,
+          "bytes": 268388,
+          "sha256": "9ac34838d321f17f9334a94727e119ccb6e8aca16cff7cd8ad9ff28b08454a94"
+        },
+        {
+          "path": "public/custom",
+          "files": 2,
+          "bytes": 117,
+          "sha256": "de9cb3d166ed4d247296b5c22cda3abe8682c7a8dd65298c04863681c0ec13ea"
+        },
+        {
+          "path": "addon-data",
+          "files": 742,
+          "bytes": 19081673,
+          "sha256": "9cedfea0c165d4bc5e8ba258dc8989b779959622e94e3f89b20a9297f4d0fe83"
+        },
+        {
+          "path": "locales/runtime",
+          "files": 1,
+          "bytes": 32577,
+          "sha256": "4d5e1f8fb6efa7793693e9264ec1b04e34fcebf0a9bfd5fa006533ab04f5a8c7"
+        }
+      ]
+    },
+    "success": true,
+    "durationMs": 24826
+  },
+  "tempRemaining": 0,
+  "targetNonVerificationDocuments": 0
+}

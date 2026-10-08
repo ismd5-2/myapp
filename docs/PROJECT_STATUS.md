@@ -2,7 +2,19 @@
 
 > Cập nhật gần nhất: 2026-10-08
 > Source baseline rà soát sau P0–P7: `158e1ae2f2fa0bddf53c84377a2037a66134ca71`
-> App version: `1.41.1` (R2; rollout/evidence kiểm theo commit hiện tại)
+> App version: `1.42.0` (R3; rollout/evidence kiểm theo commit hiện tại)
+
+## R3 Verified Recovery Operations — local verified; full DR BLOCKED, core 1.42.0
+
+- Reused Backup/Verification/SystemTask/Audit/Incident. Restored typed BSON checksum and extracted file inventory now checked; credential decryptability verified without printing plaintext.
+- Recovery manifests require all four unique artifacts; source package version must match snapshot. New recovery manifests include safe exact release identity.
+- Local and offsite evidence stored separately and tied to recovery point/digest/date. Old drills cannot certify a new backup. Offsite disabled is BLOCKED, not RPO PASS; full-service RTO remains UNKNOWN rather than inferred from short verification time.
+- Actual local snapshot `2026-10-08T09-40-40-682Z-105831` (core 1.41.1) restored on a separate mongo:8 container with network none, read-only copied backup, no production database/runtime mounts. 75 collections/6083 documents, uploads/custom/addon-data/locales-runtime and 7 encrypted values verified. Evidence: [R3_RECOVERY_EVIDENCE.json](R3_RECOVERY_EVIDENCE.json).
+- Daily backup and weekly drill were already enabled; choices preserved. Newly seeded/scheduled drill requires valid point within RPO and resource preflight. Local count retention 14 plus age cleanup 3 days; do not treat an old drill as proof of an existing backup.
+- Offsite not configured; independent retrieval of externally escrowed JWT/TOTP/backup keys has no evidence. Fresh-host provisioning/build/startup/admin-login RTO not measured. These are explicit operational blockers, not test-double PASS.
+- Details and setup: [VERIFIED_RECOVERY_OPERATIONS.md](VERIFIED_RECOVERY_OPERATIONS.md). Snapshot evidence above belongs to 1.41.1; rollout/health/Full CI and new-point drills for 1.42.0 must use actual current release identity.
+- R3 implementation/local recovery is complete; R3 full disaster recovery remains BLOCKED until offsite/escrow/clean-host exercise. R4–R8 not started.
+
 
 ## R2 Automated Release Evidence — DONE, foundation 1.41.0; follow-up 1.41.1
 

@@ -8,8 +8,41 @@ const backup = require("./backup");
 const config = require("./config");
 const operationLock = require("./operationLock");
 const AppError = require("./appError");
+const secretCrypto = require("./secretCrypto");
+const credentialProviders = require("./credentialProviders");
+
+// Only aggregate counts leave the isolated database; plaintext never enters logs or reports.
+function checkSecrets(doc, counters, collection = "") {
+  const ciphertext = /^v1\.[^.]+\.[^.]+\.[^.]+$/;
+  const required = [
+    ...(collection === "users" ? [doc.settings?.f2a?.secret, doc.settings?.f2a?.pendingSecret] : []),
+    ...(collection === "webhookendpoints" ? [doc.secretEncrypted] : []),
+    ...(collection === "emailoutboxes" ? [doc.payload] : []),
+    ...(collection === "loginflows" ? [doc.verifier] : []),
+    ...(collection === "pushconfigs" ? [doc.privateKey] : [])
+  ];
+  if (credentialProviders.keys.has(doc.key) && String(doc.value || "").startsWith("v1.")) required.push(doc.value);
+  if (required.some(value => value && !ciphertext.test(value)))
+    throw new Error("Recovery credential decryptability failed");
+  const visit = value => {
+    if (typeof value === "string" && ciphertext.test(value)) {
+      try {
+        if (!secretCrypto.decrypt(value)) throw new Error("Empty decrypted value");
+        counters.encrypted++;
+      } catch {
+        throw new Error("Recovery credential decryptability failed");
+      }
+    } else if (value && typeof value === "object") {
+      for (const child of Object.values(value)) visit(child);
+    }
+  };
+  visit(doc);
+  if (credentialProviders.keys.has(doc.key) && doc.value && !String(doc.value).startsWith("v1."))
+    counters.legacyPlaintext++;
+}
 
 async function perform(id, { directory = path.join(backup.BACKUP_ROOT, id), source = "local" } = {}, lease) {
+  const started = Date.now();
   const info = await backup.inspectDirectory(directory, id);
   if (!info.restorable) throw new AppError(409, "admin.backup_not_restorable");
 
@@ -37,6 +70,9 @@ async function perform(id, { directory = path.join(backup.BACKUP_ROOT, id), sour
     });
   }
 
+  if (info.recoveryReady && sourceArchive.applicationVersion !== info.recovery.application.version)
+    throw new Error("Recovery source version mismatch");
+
   const dbName = "app_verify_" + crypto.randomUUID().replace(/-/g, "");
   const connection = await mongoose
     .createConnection(process.env.MONGO_URI, { dbName, serverSelectionTimeoutMS: 10000 })
@@ -47,7 +83,14 @@ async function perform(id, { directory = path.join(backup.BACKUP_ROOT, id), sour
     checkedAt: new Date().toISOString(),
     collections: 0,
     documents: 0,
+    evidenceVersion: 2,
     recoveryReady: info.recoveryReady,
+    recoveryCreatedAt: info.createdAt,
+    recoveryDigest: info.recoveryReady ? await backup.checksumFile(path.join(directory, "recovery.json")) : null,
+    application: info.recovery?.application || null,
+    credentials: { encrypted: 0, legacyPlaintext: 0, status: "not_applicable" },
+    scope: "isolated-data-files-credentials",
+    serviceRecovery: "not_tested",
     sourceArchive,
     runtimeArchive,
     success: false
@@ -72,10 +115,26 @@ async function perform(id, { directory = path.join(backup.BACKUP_ROOT, id), sour
       if (batch.length) await connection.db.collection(item.name).insertMany(batch);
       const count = await connection.db.collection(item.name).countDocuments();
       if (count !== item.documents) throw new Error("Restore verification count mismatch");
+      // Re-read the restored BSON, preserving EJSON types and insertion order.
+      const digest = crypto.createHash("sha256");
+      let bytes = 0;
+      for await (const doc of connection.db.collection(item.name).find({})) {
+        lease?.assert();
+        const line = Buffer.from(EJSON.stringify(doc, { relaxed: false }) + "\n");
+        digest.update(line);
+        bytes += line.length;
+        checkSecrets(doc, result.credentials, item.name);
+      }
+      if (item.sha256 && (digest.digest("hex") !== item.sha256 || bytes !== item.bytes))
+        throw new Error("Restored database content checksum mismatch");
       result.collections++;
       result.documents += count;
     }
+    lease?.assert();
+    result.credentials.status = result.credentials.encrypted ? "verified" : "not_applicable";
     result.success = true;
+    result.checkedAt = new Date().toISOString();
+    result.durationMs = Date.now() - started;
     await config.set("backup_last_verification", result, "object", "Isolated restore verification");
     return result;
   } finally {
@@ -88,4 +147,4 @@ async function verify(id, options = {}) {
   return operationLock.run("verify", lease => perform(id, options, lease));
 }
 
-module.exports = { verify, perform };
+module.exports = { verify, perform, checkSecrets };
