@@ -30,18 +30,21 @@ test("deploy accepts main CI from push or workflow dispatch while excluding pull
   assert.match(deploy, /QUANGIT_CI_VERIFIED_SHA/);
 });
 
-test("dispatched main CI explicitly continues deploy and full regression with exact SHA", () => {
-  const ci = read(".github/workflows/ci.yml");
+test("routine deployment defers Full CI to weekly, manual or labeled PR runs", () => {
   const deploy = read(".github/workflows/deploy.yml");
   const full = read(".github/workflows/full-ci.yml");
-
-  assert.match(ci, /actions: write/);
-  assert.match(ci, /gh workflow run deploy\.yml --repo "\$GITHUB_REPOSITORY" --ref main -f sha="\$GITHUB_SHA"/);
-  assert.match(deploy, /workflow_dispatch:/);
-  assert.match(deploy, /QUANGIT_CI_VERIFIED_SHA/);
-  assert.match(
-    deploy,
-    /gh workflow run full-ci\.yml --repo "\$GITHUB_REPOSITORY" --ref main -f sha="\$QUANGIT_CI_VERIFIED_SHA"/
-  );
-  assert.match(full, /ref: \$\{\{ github\.event_name == 'workflow_dispatch' && inputs\.sha/);
+  assert.doesNotMatch(deploy, /gh workflow run full-ci/);
+  assert.doesNotMatch(full, /workflow_run:/);
+  assert.match(full, /cron: "15 21 \* \* 0"/);
+  assert.match(full, /workflow_dispatch:/);
+  assert.match(full, /full-ci-required/);
+  assert.match(full, /github\.event\.pull_request\.head\.sha \|\| inputs\.sha \|\| github\.sha/);
+  assert.match(full, /if: always\(\) && github\.event_name != 'pull_request'/);
+});
+test("major change merge requires actual current-head Full CI", () => {
+  const merge = read(".github/workflows/auto-merge.yml");
+  assert.match(merge, /full-ci-required/);
+  assert.match(merge, /head_sha=\$HEAD_SHA/);
+  assert.match(merge, /Run full checks.*success/);
+  assert.match(merge, /--match-head-commit "\$HEAD_SHA"/);
 });

@@ -1,35 +1,40 @@
 name: Full CI
-run-name: Full CI ${{ github.event_name == 'workflow_dispatch' && inputs.sha || github.event.workflow_run.head_sha }}
+run-name: Full CI ${{ github.event.pull_request.head.sha || inputs.sha || github.sha }}
 
 on:
-  workflow_run:
-    workflows:
-      - Deploy Production
-    types:
-      - completed
+  schedule:
+    - cron: "15 21 * * 0" # Monday 04:15 Asia/Ho_Chi_Minh
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
   workflow_dispatch:
     inputs:
       sha:
-        description: Commit SHA to validate
-        required: true
+        description: Exact SHA; empty selects current main
+        required: false
         default: ""
         type: string
+      production:
+        description: Check production browser and record release evidence
+        required: true
+        default: true
+        type: boolean
 
 permissions:
   contents: read
   actions: write
 
 concurrency:
-  group: full-ci-${{ github.event_name == 'workflow_dispatch' && github.ref || github.event.workflow_run.head_sha }}
+  group: full-ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
   full:
     name: Full regression checks
     if: >
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' &&
-       github.event.workflow_run.head_branch == 'main')
+      github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.draft == false &&
+       contains(github.event.pull_request.labels.*.name, 'full-ci-required'))
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -56,11 +61,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.sha || github.event.workflow_run.head_sha }}
+          ref: ${{ github.event.pull_request.head.sha || inputs.sha || github.sha }}
 
       - name: Validate release checkout
         env:
-          EXPECTED_SHA: ${{ github.event_name == 'workflow_dispatch' && inputs.sha || github.event.workflow_run.head_sha }}
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || inputs.sha || github.sha }}
         run: |
           [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]
           [ "$(git rev-parse HEAD)" = "$EXPECTED_SHA" ]
@@ -90,6 +95,7 @@ jobs:
           APP_URL: http://localhost:3000
 
       - name: Run production public browser smoke
+        if: github.event_name != 'pull_request' && (github.event_name == 'schedule' || inputs.production)
         shell: bash
         run: |
           set -o pipefail
@@ -123,7 +129,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Request verified release evidence
-        if: always()
+        if: always() && github.event_name != 'pull_request' && (github.event_name == 'schedule' || inputs.production)
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run release-evidence.yml --repo "$GITHUB_REPOSITORY" --ref main -f run_id="$GITHUB_RUN_ID"

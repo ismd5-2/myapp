@@ -33,5 +33,5 @@ For the final release use an annotated semantic tag such as `git tag -a v1.0.0 -
 - A release must be built from a clean Git commit/tag.
 - Do not hand-edit or fabricate `package-lock.json`; generate it with `npm install` on a networked development/server environment and commit it once dependencies are resolved.
 - Keep secrets in `.env`/deployment configuration only.
-- Run `npm run release:check` before creating a ZIP or deploying.
+- Run `npm run release:check` before creating a ZIP. Routine deployment requires related tests and Fast CI; Full CI follows [CI_POLICY.md](docs/CI_POLICY.md).
 - Record user-visible/operational changes in `CHANGELOG.md`.

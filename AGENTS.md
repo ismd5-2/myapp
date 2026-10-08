@@ -27,7 +27,7 @@ Khi chủ repository nói **“tiếp tục”** mà không chỉ định chức
 - Chọn mục chưa hoàn thành có độ ưu tiên cao nhất trong `docs/ROADMAP.md`.
 - Rà source trước để chắc chức năng đó chưa tồn tại hoặc chưa hoàn chỉnh; tận dụng foundation có sẵn, không tạo hệ thống trùng.
 - **Mỗi lượt chỉ triển khai một chức năng lõi.**
-- Hoàn tất test/CI/merge/deploy/health/Full CI cho chức năng đó, cập nhật `docs/PROJECT_STATUS.md` và `docs/ROADMAP.md`, rồi **dừng và chờ chủ repository nói “tiếp tục”**.
+- Hoàn tất test liên quan/Fast CI/merge/deploy/health/readiness cho chức năng đó; Full CI theo docs/CI_POLICY.md, cập nhật `docs/PROJECT_STATUS.md` và `docs/ROADMAP.md`, rồi **dừng và chờ chủ repository nói “tiếp tục”**.
 - Không tự bắt đầu mục roadmap kế tiếp trong cùng lượt.
 
 ## Frontend
@@ -64,7 +64,7 @@ Khi chủ repository nói **“tiếp tục”** mà không chỉ định chức
 - Git là nguồn chuẩn; tham khảo `RELEASE.md`.
 - Không sửa lockfile thủ công; dùng công cụ quản lý dependency để tạo hoặc cập nhật.
 - Không commit bí mật, kể cả trong môi trường dev.
-- Chạy `npm run release:check` trước khi đóng ZIP hoặc triển khai.
+- Chạy `npm run release:check` trước khi đóng ZIP. Deploy thường dùng test liên quan + Fast CI; Full CI theo docs/CI_POLICY.md.
 - Cập nhật `CHANGELOG.md` khi thay đổi hành vi người dùng hoặc vận hành.
 
 ## Hướng dẫn cài đặt VPS
@@ -86,6 +86,17 @@ Khi chủ repository nói **“tiếp tục”** mà không chỉ định chức
 - Vẫn tránh in hoặc sao chép giá trị bí mật khi không cần thiết cho yêu cầu; không commit bí mật theo quy tắc phát hành ở trên. Đây không phải yêu cầu công khai mọi bí mật, và không tự động áp dụng cho môi trường production.
 
 ## CI và merge
+
+## CI cadence — 2026-10-08
+
+- Mỗi thay đổi: test liên quan và Fast CI trên commit mới nhất trước merge.
+- Mỗi deploy: health/readiness, kiểm đúng runtime SHA và smoke provider hiện có.
+- Full CI: mỗi thứ Hai 04:15 Việt Nam (cron UTC Chủ nhật 21:15), khi yêu cầu “test toàn bộ”, hoặc trước merge thay đổi lớn về đăng nhập, phân quyền, migration, backup/restore.
+- PR thay đổi lớn phải gắn nhãn full-ci-required trước khi đủ điều kiện merge; chờ Full CI thực sự completed/success trên head mới nhất. Skipped không phải PASS.
+- Full CI pre-merge kiểm source trên môi trường riêng, không ghi certification cho SHA chưa deploy.
+- Full CI thủ công trên main: SHA đầy đủ hoặc để trống lấy main hiện tại; production=true kiểm browser production và ghi evidence. SHA chưa deploy dùng production=false.
+- Deploy thường không gọi Full CI. Health/readiness có thể PASS khi certification awaiting_evidence; không mượn evidence SHA cũ. Lịch GitHub có thể chạy trễ.
+
 
 - Chủ repository đã cho phép **tự động merge các thay đổi được yêu cầu sau khi CI pass, không cần hỏi lại**.
 - Kiểm tra CI bắt buộc đã chạy và pass trên commit mới nhất của PR trước khi merge; không coi CI chưa chạy hoặc bị bỏ qua là pass.

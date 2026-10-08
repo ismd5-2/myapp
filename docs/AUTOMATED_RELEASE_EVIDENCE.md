@@ -4,10 +4,12 @@ Core **1.41.1** (foundation 1.41.0), 2026-10-08. Reuses ProviderSmoke, Incident 
 
 ## Pipeline
 
+Current cadence: [CI_POLICY.md](CI_POLICY.md). Routine deploy keeps health/readiness and provider checks. Full CI is weekly, requested, or required before major sensitive changes. Certification can remain awaiting_evidence while serving readiness is healthy.
+
 1. Deploy Production pins the CI-verified SHA, builds the image and waits for health/readiness.
 2. deploy.sh runs deploy-check inside the running app container: runtime SHA must equal the target, readiness must be true, and enabled live providers must PASS. Provider secrets stay on the VPS. SMTP only verifies connectivity/auth; Telegram only calls getMe.
 3. Full CI checks out that exact SHA and validates the checkout, runs release/integration/browser regression on disposable databases, then runs the real production public browser matrix. Runtime SHA/environment are checked before and after the public browser run.
-4. Full CI explicitly dispatches Release Evidence at its final always step. The host recorder waits up to 60 seconds for the run to complete before verification. This avoids the workflow_run depth limit in the repository auto-merge → CI → Deploy → Full CI chain. Full CI uses Actions write only to dispatch; the recorder token has Actions read and is passed to SSH without being written to disk.
+4. Scheduled/manual production Full CI explicitly dispatches Release Evidence at its final always step. The host recorder waits up to 60 seconds for the run to complete before verification. This avoids the workflow_run depth limit in the repository auto-merge → CI → Deploy → Full CI chain. Full CI uses Actions write only to dispatch; the recorder token has Actions read and is passed to SSH without being written to disk.
 5. The host PHP verifier independently reads run metadata and attempt-specific jobs from GitHub. It requires the expected workflow path, repository/main branch, SHA-bound run title, completed/fresh run, latest matching run ID and all required successful steps. Skipped checks never count as PASS. A failed/cancelled run records FAIL.
 6. Only verified browser evidence is accepted by the release gate. Evidence keeps the workflow completion timestamp, attempt/run ID, runtime core version, SHA and environment; recording an old run does not refresh it.
 7. The final gate evaluates all currently enabled providers and browser checks. ready=true is separate from process/load-balancer readiness.
@@ -16,7 +18,7 @@ Missing/invalid SHA reports UNKNOWN and cannot be release-ready. Different SHA/v
 
 ## Manual deploy and retries
 
-Manual/updater deploys run the same live-provider gate, including the already-up-to-date path, then request Full CI through the host verifier. They need the existing host GitHub token file (UPDATE_GITHUB_TOKEN_FILE; default /www/server/app-update/github-token) with repository Actions read/write permission. If absent or insufficient, dispatch fails explicitly and the release remains awaiting evidence; there is no fallback that claims success. CI deploys use their existing post-Deploy Full CI trigger.
+Manual/updater and CI deploys keep the runtime/provider checks without dispatching Full CI. Routine deploy does not require a host Actions token. Explicit PHP Full CI dispatch still requires the host token with Actions read/write and fails explicitly if absent. Scheduled/manual production runs certify only the deployed SHA; labeled PR runs skip production browser and the recorder.
 
 Recheck without deploying:
 

@@ -32,7 +32,7 @@ function verifyReleaseEvidence(array $run, array $jobs, string $sha, string $rep
         ($run['path'] ?? '') !== '.github/workflows/full-ci.yml' ||
         ($run['head_branch'] ?? '') !== 'main' ||
         ($run['repository']['full_name'] ?? '') !== $repository ||
-        !in_array($run['event'] ?? '', ['workflow_run', 'workflow_dispatch'], true) ||
+        !in_array($run['event'] ?? '', ['workflow_run', 'workflow_dispatch', 'schedule'], true) ||
         ($run['status'] ?? '') !== 'completed') {
         throw new RuntimeException('unrelated_or_incomplete_full_ci');
     }
