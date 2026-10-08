@@ -1,8 +1,10 @@
 # Trạng thái dự án QuangIT
 
-## Full CI trong Hệ thống nâng cao — core 1.42.1
+## Full CI trong Hệ thống nâng cao — core 1.42.2
 
 Hướng dẫn cấu hình token và sử dụng nút: [CAUHINHFULLCI.MD](CAUHINHFULLCI.MD).
+
+Khi Full CI FAIL, thẻ CI hiển thị job và bước thất bại, lý do thất bại/hết thời gian/hủy và link log của job. Chi tiết gắn đúng lượt chạy và lần chạy lại (attempt), không mượn lỗi cũ. Nếu GitHub chưa trả được bước lỗi, giữ kết quả FAIL và hướng dẫn mở log. Nội dung exception và stack trace đầy đủ xem trong log GitHub; không tải raw log vào ứng dụng.
 
 Quản lý cập nhật có nút Chạy Full CI cho exact runtime SHA, trạng thái qua Socket.IO và link log. Dùng updater SSH forced-command, quyền updates.write/recent-auth/rate-limit/audit; duplicate và pending không được báo PASS. Host cần GitHub token Actions đọc/ghi; thiếu token hiển thị hướng dẫn và link chạy trực tiếp. Không dispatch Fast CI/deploy từ nút này. Full CI production evidence vẫn được GitHub-verified riêng.
 
@@ -14,7 +16,7 @@ Test liên quan + Fast CI trước merge; health/readiness mỗi deploy. Full CI
 
 > Cập nhật gần nhất: 2026-10-08
 > Source baseline rà soát sau P0–P7: `158e1ae2f2fa0bddf53c84377a2037a66134ca71`
-> App version: `1.42.1` (R3; rollout/evidence kiểm theo commit hiện tại)
+> App version: `1.42.2` (R3; rollout/evidence kiểm theo commit hiện tại)
 
 ## R3 Verified Recovery Operations — local verified; full DR BLOCKED, core 1.42.0
 

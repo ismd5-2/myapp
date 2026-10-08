@@ -1,3 +1,8 @@
+## 1.42.2 — 2026-10-08
+
+- Thẻ Full CI hiển thị job/bước thất bại và link log khi FAIL, timeout hoặc hủy. Lấy đúng run/attempt; xóa lỗi khi lượt chạy thay đổi hoặc PASS.
+- Không mất kết quả FAIL nếu API lấy chi tiết gặp lỗi; báo chưa lấy được bước lỗi và giữ link log. Không đưa raw log hoặc lỗi API nội bộ ra browser.
+
 ## 1.42.0 — 2026-10-08
 
 ## 2026-10-08 — Admin Full CI control (core 1.42.1)

@@ -52,12 +52,63 @@ function systemCiNormalize(array $runs, string $sha, array $request = [], ?int $
     // Build the URL ourselves; GitHub response fields are never used as arbitrary links.
     return $base + [
         'runId' => (int) $run['id'],
+        'attempt' => max(1, (int) ($run['run_attempt'] ?? 1)),
         'status' => (string) ($run['status'] ?? 'unknown'),
         'conclusion' => ($run['status'] ?? '') === 'completed' ? ($run['conclusion'] ?? null) : null,
         'startedAt' => $run['created_at'] ?? null,
         'finishedAt' => ($run['status'] ?? '') === 'completed' ? ($run['updated_at'] ?? null) : null,
         'url' => 'https://github.com/' . $repository . '/actions/runs/' . (int) $run['id']
     ];
+}
+
+/** Only bounded job/step metadata is exposed; raw logs may contain secrets. */
+function systemCiFailures(array $result, callable $api): array
+{
+    if (($result['status'] ?? '') !== 'completed' ||
+        !in_array($result['conclusion'] ?? '', ['failure', 'timed_out', 'cancelled', 'startup_failure', 'action_required'], true)) return $result;
+    $result['failures'] = [];
+    try {
+        $data = $api('/actions/runs/' . $result['runId'] . '/attempts/' . $result['attempt'] . '/jobs?per_page=100');
+        foreach ($data['jobs'] ?? [] as $job) {
+            if ((int) ($job['run_id'] ?? 0) !== $result['runId'] ||
+                (int) ($job['run_attempt'] ?? 0) !== $result['attempt'] ||
+                !in_array($job['conclusion'] ?? '', ['failure', 'timed_out', 'cancelled', 'action_required'], true)) continue;
+            $steps = array_values(array_filter($job['steps'] ?? [], static fn(array $step): bool =>
+                in_array($step['conclusion'] ?? '', ['failure', 'timed_out', 'cancelled'], true)));
+            if (!$steps) $steps = [['name' => '', 'conclusion' => $job['conclusion']]];
+            foreach ($steps as $step) {
+                $clean = static function($value): string {
+                    $text = preg_replace('/[\x00-\x1f\x7f]/', ' ', (string) $value);
+                    preg_match('/^.{0,240}/us', $text, $match);
+                    return $match[0] ?? '';
+                };
+                $result['failures'][] = [
+                    'job' => $clean($job['name'] ?? 'Job'),
+                    'step' => $clean($step['name'] ?? ''),
+                    'conclusion' => $step['conclusion'],
+                    'url' => $result['url'] . '/job/' . max(0, (int) ($job['id'] ?? 0))
+                ];
+                if (count($result['failures']) >= 10) break 2;
+            }
+        }
+        $result['failureDetailsUnavailable'] = !$result['failures'];
+    } catch (Throwable $e) {
+        // A details lookup must never erase the known FAIL or expose API credentials/errors.
+        $result['failureDetailsUnavailable'] = true;
+    }
+    return $result;
+}
+
+function systemCiPreserveFailures(array $result, array $previous): array
+{
+    if (isset($previous['failures']) &&
+        ($result['runId'] ?? null) === ($previous['runId'] ?? null) &&
+        ($result['attempt'] ?? null) === ($previous['attempt'] ?? null) &&
+        ($result['conclusion'] ?? null) === ($previous['conclusion'] ?? null)) {
+        $result['failures'] = $previous['failures'];
+        $result['failureDetailsUnavailable'] = $previous['failureDetailsUnavailable'];
+    }
+    return $result;
 }
 
 function systemCiStatus(string $sha, bool $force = false, ?callable $api = null, bool $persist = true): array
@@ -70,7 +121,7 @@ function systemCiStatus(string $sha, bool $force = false, ?callable $api = null,
     $api ??= 'releaseEvidenceApi';
     try {
         $data = $api('/actions/workflows/full-ci.yml/runs?per_page=20');
-        $result = systemCiNormalize($data['workflow_runs'] ?? [], $sha, $cache);
+        $result = systemCiFailures(systemCiNormalize($data['workflow_runs'] ?? [], $sha, $cache), $api);
     } catch (Throwable $e) {
         $result = [
             'available' => false, 'sha' => $sha, 'status' => 'unavailable', 'conclusion' => null,
@@ -85,11 +136,11 @@ function systemCiStatus(string $sha, bool $force = false, ?callable $api = null,
         if ($lock && flock($lock, LOCK_EX | LOCK_NB)) {
             $latest = systemCiRead();
             if (($latest['sha'] ?? '') === $sha) $cache = $latest;
-            if ($result['available']) $result = systemCiNormalize($data['workflow_runs'] ?? [], $sha, $cache);
+            if ($result['available']) $result = systemCiPreserveFailures(systemCiNormalize($data['workflow_runs'] ?? [], $sha, $cache), $result);
             systemCiWrite(array_merge($cache, ['sha' => $sha, 'fetchedAt' => time(), 'result' => $result]));
             flock($lock, LOCK_UN);
         } elseif ($result['available']) {
-            $result = systemCiNormalize($data['workflow_runs'] ?? [], $sha, systemCiRead());
+            $result = systemCiPreserveFailures(systemCiNormalize($data['workflow_runs'] ?? [], $sha, systemCiRead()), $result);
         }
         if ($lock) fclose($lock);
     }

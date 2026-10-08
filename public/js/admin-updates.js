@@ -50,6 +50,7 @@ window.renderSystemUpdates = (panel, vi) => {
   ciLink.rel = "noopener noreferrer";
   const ciInfo = node("div", "", "text-gray-800 mt-3");
   ciInfo.setAttribute("aria-live", "polite");
+  const ciErrors = node("div", "", "text-danger fs-7 mt-3 text-break");
   const ciHelp = node("div", "", "text-muted fs-7 mt-2 text-break");
   ciButtons.append(ciRun, ciRefresh, ciLink);
   ciBody.append(
@@ -63,6 +64,7 @@ window.renderSystemUpdates = (panel, vi) => {
       "text-muted"
     ),
     ciInfo,
+    ciErrors,
     ciHelp,
     ciButtons
   );
@@ -106,6 +108,45 @@ window.renderSystemUpdates = (panel, vi) => {
             "Full CI PASS là kết quả kiểm thử; chứng nhận release chỉ được ghi sau khi server xác minh đúng commit.",
             "Full CI PASS is a test result; release certification requires server verification of the exact commit."
           );
+    ciErrors.replaceChildren();
+    if (data?.status === "completed") {
+      const reasons = {
+        failure: t("Thất bại", "Failed"),
+        timed_out: t("Hết thời gian", "Timed out"),
+        cancelled: t("Đã hủy", "Cancelled"),
+        action_required: t("Cần xử lý trên GitHub", "Action required"),
+        startup_failure: t("Không khởi động được CI", "CI failed to start")
+      };
+      for (const failure of (data.failures || []).slice(0, 10)) {
+        const row = node("div", "", "mb-2");
+        row.append(
+          node(
+            "div",
+            [failure.job, failure.step].filter(Boolean).join(" → ") +
+              " · " +
+              (reasons[failure.conclusion] || t("Thất bại", "Failed"))
+          )
+        );
+        if (/^https:\/\/github\.com\/ismd5\/myapp\/actions\/runs\/\d+\/job\/\d+$/.test(failure.url || "")) {
+          const link = node("a", t("Xem log lỗi", "View failure log"));
+          link.href = failure.url;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          row.append(link);
+        }
+        ciErrors.append(row);
+      }
+      if (data.failureDetailsUnavailable)
+        ciErrors.append(
+          node(
+            "div",
+            t(
+              "Chưa lấy được bước lỗi từ GitHub. Mở log CI để xem thông báo lỗi chi tiết.",
+              "Failed step details are unavailable. Open CI logs for the detailed error message."
+            )
+          )
+        );
+    }
     ciRun.disabled =
       ciSubmitting ||
       state.available === false ||
