@@ -17,10 +17,11 @@ services:
       - -c
       - >-
         mkdir -p /app/addon-data/staging /app/addon-data/packages /app/addon-data/backups
-        /app/backups /app/public/uploads/avatars /app/public/uploads/site /app/public/custom
+        /app/locales/runtime /app/backups /app/public/uploads/avatars /app/public/uploads/site /app/public/custom
         && chown -R node:node
-        /app/addon-data /app/backups /app/public/uploads/avatars /app/public/uploads/site /app/public/custom
+        /app/locales/runtime /app/addon-data /app/backups /app/public/uploads/avatars /app/public/uploads/site /app/public/custom
     volumes:
+      - ./locales/runtime:/app/locales/runtime
       - backups_data:/app/backups
       - avatars_data:/app/public/uploads/avatars
       - site_uploads_data:/app/public/uploads/site
@@ -107,6 +108,7 @@ services:
       retries: 3
       start_period: 20s
     volumes:
+      - ./locales/runtime:/app/locales/runtime
       - backups_data:/app/backups
       - avatars_data:/app/public/uploads/avatars
       - site_uploads_data:/app/public/uploads/site

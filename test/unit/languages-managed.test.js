@@ -7,11 +7,14 @@ const view = require("../../services/view");
 
 test("managed language CRUD, fallbacks, current auth footer and default protection", async () => {
   const before = globalThis.configs;
-  const originalSet = config.set;
+  const store = require("../../services/localeStore");
+  const originalRead = store.read;
+  const originalUpdate = store.update;
+  let state = { version: 1, languages: {}, keys: [] };
+  store.read = () => state;
+  store.update = callback => callback(state);
   globalThis.configs = { site_language: "vi" };
-  config.set = async (key, value) => {
-    globalThis.configs = { ...globalThis.configs, [key]: value };
-  };
+
   try {
     await languages.save({ code: "en", name: "English", messages: { login: "Log in" } });
     assert.equal(i18n.translate("en", "password"), i18n.baseDictionary("en").password);
@@ -39,7 +42,8 @@ test("managed language CRUD, fallbacks, current auth footer and default protecti
     );
     assert.throws(() => languages.validate({ code: "xx", name: "X", messages: { login: [] } }), { statusCode: 400 });
   } finally {
-    config.set = originalSet;
+    store.read = originalRead;
+    store.update = originalUpdate;
     globalThis.configs = before;
   }
 });

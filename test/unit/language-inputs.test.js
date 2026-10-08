@@ -47,21 +47,13 @@ test("editor schema returns raw references, immutable keys and variables without
 });
 
 test("new custom keys preserve namespaces, translations and template variables", async () => {
-  const config = require("../../services/config");
-  const Config = require("../../models/Config");
+  const store = require("../../services/localeStore");
   const previous = globalThis.configs;
-  const originalWrite = Config.findOneAndUpdate;
-  const originalRefresh = config.refresh;
-  let stored;
-  Config.findOneAndUpdate = async (filter, update) => {
-    assert.equal(filter.key, "language_keys");
-    assert.equal(update.$set.type, "array");
-    stored = update.$set.value;
-    return { value: stored };
-  };
-  config.refresh = async () => {
-    globalThis.configs = { ...globalThis.configs, language_keys: stored };
-  };
+  const originalRead = store.read;
+  const originalUpdate = store.update;
+  const state = { version: 1, languages: {}, keys: [] };
+  store.read = () => state;
+  store.update = callback => callback(state);
   globalThis.configs = {};
   try {
     await languages.addKey({
@@ -83,7 +75,7 @@ test("new custom keys preserve namespaces, translations and template variables",
         { key: nested, value: i18n.translate("en", nested) }
       ]
     });
-    globalThis.configs.language_en = item;
+    state.languages.en = item;
     assert.equal(i18n.translate("en", "system"), "Country");
     assert.equal(typeof i18n.translate("en", nested), "string");
     assert.equal(languages.schema().languages.find(row => row.code === "en").values.system, "Country");
@@ -123,10 +115,8 @@ test("new custom keys preserve namespaces, translations and template variables",
         languages.validate({ code: "en", name: "English", translations: [{ key: "custom.welcome", value: "Hello" }] }),
       { statusCode: 400 }
     );
-    Config.findOneAndUpdate = async () => {
-      const error = new Error("Concurrent update");
-      error.code = 11000;
-      throw error;
+    store.update = () => {
+      throw Object.assign(new Error("Busy locale writer"), { statusCode: 409 });
     };
     await assert.rejects(
       languages.addKey({
@@ -140,7 +130,7 @@ test("new custom keys preserve namespaces, translations and template variables",
     );
   } finally {
     globalThis.configs = previous;
-    Config.findOneAndUpdate = originalWrite;
-    config.refresh = originalRefresh;
+    store.read = originalRead;
+    store.update = originalUpdate;
   }
 });

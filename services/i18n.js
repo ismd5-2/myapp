@@ -4,6 +4,7 @@
 const fs = require("fs");
 const path = require("path");
 const logger = require("./logger");
+const localeStore = require("./localeStore");
 
 const SUPPORTED = Object.freeze(["vi", "en"]);
 const BUILTINS = { vi: "Tiếng Việt", en: "English" };
@@ -51,7 +52,10 @@ function languages() {
   const records = new Map(
     Object.entries(BUILTINS).map(([code, name]) => [code, { code, name, messages: dictionaries[code] }])
   );
-  for (const [key, value] of Object.entries(globalThis.configs || {})) {
+  for (const [key, value] of Object.entries(localeStore.read().languages).map(([code, value]) => [
+    `language_${code}`,
+    value
+  ])) {
     if (!/^language_[a-z]{2}$/.test(key) || !value || typeof value !== "object") continue;
     const code = key.slice(9);
     if (value.deleted) records.delete(code);
@@ -71,7 +75,7 @@ function dictionary(lang) {
 }
 
 function customKeys() {
-  const rows = globalThis.configs?.language_keys;
+  const rows = localeStore.read().keys;
   return Array.isArray(rows) ? rows : [];
 }
 

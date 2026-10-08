@@ -708,3 +708,13 @@ Khi startup bị chặn, dừng worker/traffic ở mọi node, giữ Mongo/Redis
 
 
 R1 core 1.40.1 bổ sung gate tự động rollback: dừng app mới rồi kiểm Mongo history với manifest migration từ OLD_COMMIT trước khi reset/build/start source cũ. Gate chạy read-only bằng image mới; failed/running/interrupted, drift, newer schema, target pending hoặc DB không truy cập được sẽ chặn rollback, giữ worker dừng và yêu cầu operator làm runbook. Không tự rollback dữ liệu. Deploy health/readiness chờ tối đa 6 phút; không chạy mixed-version hoặc thêm node khi các gate LB chưa hoàn tất.
+
+## Bản dịch quản trị — core 1.40.2, 2026-10-08
+
+Chỉnh sửa Ngôn ngữ lưu tại `locales/runtime/managed.json` (languages theo mã và keys cho khóa tự thêm); `locales/vi.json` và `en.json` là fallback gốc của release. Compose bind-mount `./locales/runtime` và cấp quyền node qua addon-permissions. File này không đưa vào Git/image và không bị deploy ghi đè; sao lưu runtime đã bao gồm thư mục này. Chuyển VPS phải mang theo thư mục và quyền ghi.
+
+Khi startup/cache config refresh, dữ liệu `language_vi`, `language_en`, `language_keys` và các mã khác được nhập vào file trước khi xóa đúng bản ghi DB đã đọc. File có sẵn được ưu tiên; retry không ghi đè chỉnh sửa mới. Config chung từ chối các key này; `site_language` vẫn là lựa chọn ngôn ngữ mặc định.
+
+Writer dùng exclusive file lock + atomic rename/fsync; lỗi ghi không xóa dữ liệu DB. Nếu process bị kill khi đang ghi và để lại `.write-lock`, dừng mọi writer/app node, giữ bản sao managed.json, kiểm JSON rồi xóa lock và restart. Không xóa lock khi còn writer sống. Các node LB cần mount cùng filesystem hỗ trợ exclusive create/atomic rename; thư mục riêng từng VPS chưa đồng bộ. Không dùng file cấu hình ngôn ngữ trong database nữa.
+
+Rollback về core trước 1.40.2 không đọc managed.json: cần khôi phục các Config language_* từ backup trước chuyển đổi trong maintenance, giữ bản sao locales/runtime; không tự rollback và xóa file dịch. LOCALES_RUNTIME_DIR chỉ dùng cho test/môi trường tự quản lý; khi đổi đường dẫn phải tự mount và sao lưu tương ứng.

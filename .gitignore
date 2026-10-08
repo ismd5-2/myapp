@@ -12,3 +12,5 @@ tmp/
 *.zip
 *.tar.gz
 addon-data/
+
+locales/runtime/
