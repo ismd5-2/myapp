@@ -61,6 +61,9 @@ test(
         await page.goto(base + "/admin?tab=core", { waitUntil: "domcontentloaded" });
         await page.locator('[data-core-tab="database"]').click();
         await page.waitForSelector("[data-database-health] table");
+        await page.waitForFunction(
+          () => App.socket?.connected && document.querySelector("[data-database-refresh]")?.disabled === false
+        );
         await page.locator('[data-database-health] input[type="search"]').fill("browser_fixture");
         assert.ok((await page.$eval("[data-database-health]", el => el.textContent)).includes("browser_fixture"));
         if (user === owner) {
@@ -79,6 +82,11 @@ test(
         await page.screenshot({ path: process.env.DATABASE_HEALTH_SCREENSHOT, fullPage: true });
       }
       await page.locator('[data-database-health] input[type="search"]').fill("browser_fixture");
+      await page.waitForFunction(
+        () =>
+          document.querySelector('[data-database-health] input[type="search"]')?.value === "browser_fixture" &&
+          document.querySelectorAll("[data-database-health] details").length === 1
+      );
       assert.equal(await page.$$eval("[data-database-health] details", items => items.length), 1);
       await page.locator("[data-database-refresh]").click();
       await page.waitForFunction(() => !document.querySelector("[data-database-refresh]").disabled);

@@ -1,3 +1,9 @@
+## 2026-10-08 — R1 release browser synchronization
+
+- Browser database-health chờ socket/tải ban đầu và kết quả lọc trước assertion; Object Storage dùng locator click chờ bounding box ổn định và xác nhận tab active.
+- Giữ nguyên assertion tenant/quyền/hủy/draft/listener; Credential Browser CI thêm database dashboard để bắt lỗi trước merge.
+- Không đổi behavior ứng dụng hoặc core version (1.40.1).
+
 ## 2026-10-08 — R1 deployment rollback compatibility (core 1.40.1)
 
 - Auto rollback kiểm manifest ID/checksum của artifact cũ với Mongo history thực tế trước khi reset/build/start; failed/interrupted/running/newer schema hoặc DB unavailable chặn rollback và giữ app dừng cho operator recovery.
