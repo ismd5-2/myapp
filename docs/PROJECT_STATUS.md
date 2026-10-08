@@ -1,5 +1,9 @@
 # Trạng thái dự án QuangIT
 
+## Quy trình VPS trước, GitHub sau — 2026-10-09
+
+Chủ repository chọn làm và kiểm thử trong branch/worktree riêng trên VPS, gom sửa ổn định rồi commit/push lên GitHub. Quy tắc lưu ở AGENTS.md, CI_POLICY.md và DEPLOYMENT.md. Giữ CI/merge/deploy exact-SHA hiện có; không bắt đầu R6 hoặc đổi runner/billing. Core vẫn 1.45.0.
+
 ## Tối ưu CI — 2026-10-09
 
 Bỏ runner Auto Merge trên main, tránh Credential Browser trùng Full CI, nhãn không liên quan không hủy/restart Full CI và artifact giữ 7 ngày. Không đổi core 1.45.0 hoặc gate bắt buộc. Chi tiết: [CI_POLICY.md](CI_POLICY.md). Trạng thái merge/deploy xác nhận theo Git/CI/runtime.

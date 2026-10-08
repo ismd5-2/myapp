@@ -1,5 +1,19 @@
 # Quy tắc kiểm thử và triển khai
 
+## Quy trình mặc định: làm và kiểm thử trên VPS — 2026-10-09
+
+Theo lựa chọn của chủ repository: làm và kiểm thử trên VPS, sau đó lưu lên GitHub.
+
+1. Tạo branch/worktree riêng trên VPS từ main đã đối chiếu; giữ `/www/wwwroot/quangit.pro` cho bản đang triển khai. Không sửa thử trực tiếp checkout production.
+2. Sửa mã, chạy syntax/format/static và test liên quan ngay tại worktree; sửa lỗi và chạy lại ở VPS trước khi push. Gom một thay đổi hoàn chỉnh, tránh push từng lần thử.
+3. Test dùng container, MongoDB/Redis, volume, port loopback và khóa test riêng; không dùng database hoặc writable volume production. Kiểm RAM/disk trước; chạy tuần tự, giới hạn tài nguyên và không chạy đồng thời bộ test nặng với build/deploy. Với VPS 2 vCPU/khoảng 2 GB hiện tại, chỉ chạy nhóm phù hợp; Full CI theo CI_POLICY vẫn dùng GitHub khi tài nguyên local không đủ, ghi rõ phần chưa kiểm local.
+4. Khi local checks đạt, cập nhật tài liệu/CHANGELOG, commit và push nhánh ổn định lên GitHub; mở PR. CI bắt buộc vẫn phải completed/success trên head mới nhất trước merge. Local PASS không thay thế chứng nhận GitHub hoặc bypass branch protection.
+5. CI PASS thì merge theo quyền đã được cấp; deploy bằng pipeline/deploy.sh hiện có từ commit main đã kiểm chứng. Giữ runtime SHA, health/readiness, provider smoke và phương án rollback hiện có. Không tự đổi sang deploy mã chưa lưu Git hoặc bỏ gate.
+6. Báo rõ local tests, CI, commit/PR và runtime sau deploy; cleanup chỉ container/volume test thuộc công việc khi dùng xong. Giữ công việc chưa commit trong worktree để tiếp tục nếu bị dừng.
+
+GitHub là nơi lưu mã nguồn/lịch sử và kiểm tra cuối; VPS là nơi phát triển và kiểm thử trước push. Không cần cài self-hosted runner hoặc mở public port test. Chi tiết CI: `CI_POLICY.md`.
+
+
 ## Tối ưu chi phí CI — 2026-10-09
 
 - Credential Browser không cấp runner cho draft hoặc PR đã có `full-ci-required`: bốn file browser này vẫn chạy trong Full CI; merge cần Full CI completed/success đúng head. Skipped không phải bằng chứng PASS.
