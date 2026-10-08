@@ -70,6 +70,7 @@ async function shutdown(signal) {
   forceTimer.unref();
 
   try {
+    services.jobQueue.stop();
     require("./services/operationalMonitor").stop();
     services.securityDefense.stop();
     await require("./services/emailOutbox").stop();
@@ -78,8 +79,10 @@ async function shutdown(signal) {
     services.sloCapacity.stop();
     services.moduleAutoRecovery.stop();
     services.webhooks.stop();
-    services.jobQueue.stop();
+    await services.jobQueue.drain({ timeoutMs: 3000 });
     await services.addons.stop();
+    await require("./services/addonTimer").stop();
+    await services.systemTasks.stop({ timeoutMs: 1000 });
     services.realtime.close?.();
     if (server?.listening) await new Promise(resolve => server.close(resolve));
     await services.realtimeCluster.stop();

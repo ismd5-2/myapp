@@ -1,26 +1,24 @@
 const crypto = require("crypto");
 const CoreJob = require("../models/CoreJob");
 const AppError = require("./appError");
-
+const lease = require("./asyncLease");
 const handlers = new Map();
-const workerId = crypto.randomUUID();
 const CONCURRENCY = Math.max(1, Math.min(8, Number(process.env.JOB_QUEUE_CONCURRENCY || 2)));
-let running = 0;
-let timer = null;
-let stopped = true;
+const active = new Map();
+let timer = null,
+  draining = null,
+  stopped = true;
 
 function register(name, handler) {
   const key = String(name || "").trim();
   if (!/^[a-z][a-z0-9_.:-]{2,120}$/i.test(key) || typeof handler !== "function") throw new Error("Invalid job handler");
   handlers.set(key, handler);
 }
-
 function publish(payload = {}) {
   try {
     require("./realtime").emitLocalPermission?.("jobs.read", "core:jobs", payload);
   } catch {}
 }
-
 function schedule(delay = 200) {
   if (stopped || timer) return;
   timer = setTimeout(
@@ -32,108 +30,147 @@ function schedule(delay = 200) {
   );
   timer.unref?.();
 }
-
+async function recoverExpired() {
+  const base = { status: "running", ...lease.expired() };
+  const fields = { lastError: "worker_lease_expired", lockedAt: null, workerId: "", runToken: "", leaseUntil: null };
+  await CoreJob.updateMany(
+    { ...base, $expr: { $gte: ["$attempts", "$maxAttempts"] } },
+    { $set: { ...fields, status: "failed", finishedAt: new Date() } }
+  );
+  await CoreJob.updateMany(
+    { ...base, $expr: { $lt: ["$attempts", "$maxAttempts"] } },
+    { $set: { ...fields, status: "retry", runAt: new Date() } }
+  );
+}
 async function claim() {
+  if (stopped || (await require("./operationLock").active())) return null;
   const names = [...handlers.keys()];
   if (!names.length) return null;
   return CoreJob.findOneAndUpdate(
-    {
-      name: { $in: names },
-      status: { $in: ["queued", "retry"] },
-      runAt: { $lte: new Date() }
-    },
-    {
-      $set: { status: "running", lockedAt: new Date(), workerId },
-      $inc: { attempts: 1 }
-    },
+    { name: { $in: names }, status: { $in: ["queued", "retry"] }, runAt: { $lte: new Date() } },
+    { $set: { status: "running", lockedAt: new Date(), ...lease.identity() }, $inc: { attempts: 1 } },
     { new: true, sort: { priority: -1, runAt: 1, createdAt: 1 } }
   ).lean();
 }
-
-async function execute(job) {
-  running += 1;
+async function execute(job, guard) {
   const started = performance.now();
-  let succeeded = false;
+  let succeeded = false,
+    deadline,
+    onAbort;
   publish({ id: String(job._id), status: "running" });
   try {
-    const handler = handlers.get(job.name);
-    const result = await handler(job.payload || {}, {
-      id: String(job._id),
-      attempt: job.attempts,
-      maxAttempts: job.maxAttempts
+    guard.assert();
+    deadline = setTimeout(() => guard.abort("job_runtime_timeout"), 300_000);
+    deadline.unref?.();
+    const result = await Promise.race([
+      Promise.resolve().then(() =>
+        handlers.get(job.name)(job.payload || {}, {
+          id: String(job._id),
+          attempt: job.attempts,
+          maxAttempts: job.maxAttempts,
+          idempotencyKey: String(job._id),
+          signal: guard.signal,
+          assertLease: guard.assert
+        })
+      ),
+      new Promise((_, reject) => {
+        onAbort = () => reject(guard.signal.reason);
+        guard.signal.addEventListener("abort", onAbort, { once: true });
+        if (guard.signal.aborted) onAbort();
+      })
+    ]);
+    guard.assert();
+    const updated = await CoreJob.updateOne(guard.filter(), {
+      $set: {
+        status: "completed",
+        result: result === undefined ? null : result,
+        lastError: "",
+        lockedAt: null,
+        workerId: "",
+        runToken: "",
+        leaseUntil: null,
+        finishedAt: new Date()
+      }
     });
-    await CoreJob.updateOne(
-      { _id: job._id, status: "running", workerId },
-      {
-        $set: {
-          status: "completed",
-          result: result === undefined ? null : result,
-          lastError: "",
-          lockedAt: null,
-          workerId: "",
-          finishedAt: new Date()
-        }
-      }
-    );
-    succeeded = true;
-    publish({ id: String(job._id), status: "completed" });
+    succeeded = updated.matchedCount === 1;
+    if (succeeded) publish({ id: String(job._id), status: "completed" });
   } catch (error) {
-    const terminal = job.attempts >= job.maxAttempts;
+    const terminal = job.attempts >= job.maxAttempts || error?.code === "job_runtime_timeout";
     const retryDelay = Math.min(300000, 1000 * 2 ** Math.max(0, job.attempts - 1));
-    await CoreJob.updateOne(
-      { _id: job._id, status: "running", workerId },
-      {
-        $set: {
-          status: terminal ? "failed" : "retry",
-          lastError: String(error?.message || error || "Job failed").slice(0, 2000),
-          lockedAt: null,
-          workerId: "",
-          runAt: terminal ? job.runAt : new Date(Date.now() + retryDelay),
-          finishedAt: terminal ? new Date() : null
-        }
+    // Token/expiry fencing prevents stale workers from completing or retrying newer runs.
+    const updated = await CoreJob.updateOne(guard.filter(), {
+      $set: {
+        status: terminal ? "failed" : "retry",
+        lastError: String(error?.message || error).slice(0, 2000),
+        lockedAt: null,
+        workerId: "",
+        runToken: "",
+        leaseUntil: null,
+        runAt: terminal ? job.runAt : new Date(Date.now() + retryDelay),
+        finishedAt: terminal ? new Date() : null
       }
-    );
-    publish({ id: String(job._id), status: terminal ? "failed" : "retry" });
+    });
+    if (updated.matchedCount) publish({ id: String(job._id), status: terminal ? "failed" : "retry" });
   } finally {
+    clearTimeout(deadline);
+    guard.signal.removeEventListener("abort", onAbort);
+    await guard.close();
     require("./sloCapacity").recordJob(performance.now() - started, succeeded);
-    running -= 1;
     schedule(0);
   }
 }
-
-async function drain() {
-  if (stopped) return;
-  while (running < CONCURRENCY) {
-    const job = await claim();
-    if (!job) break;
-    execute(job).catch(() => {});
-  }
-  schedule(running ? 250 : 1500);
+function drain() {
+  if (draining) return draining;
+  draining = (async () => {
+    if (stopped) return;
+    await recoverExpired();
+    while (!stopped && active.size < CONCURRENCY) {
+      const job = await claim();
+      if (!job) break;
+      const guard = lease.monitor(CoreJob, job);
+      const work = execute(job, guard)
+        .catch(error => console.warn("job_execute_failed", error?.message))
+        .finally(() => {
+          active.delete(work);
+          schedule(0);
+        });
+      active.set(work, guard);
+      if (stopped) guard.abort("worker_shutdown");
+    }
+  })().finally(() => {
+    draining = null;
+    schedule(active.size ? 250 : 1500);
+  });
+  return draining;
 }
-
 async function init() {
   await CoreJob.init();
-  await CoreJob.updateMany(
-    { status: "running" },
-    {
-      $set: {
-        status: "retry",
-        workerId: "",
-        lockedAt: null,
-        runAt: new Date(),
-        lastError: "worker_restarted"
-      }
-    }
-  );
+  await recoverExpired();
   register("core.echo", async payload => ({ message: String(payload?.message || "").slice(0, 500) }));
   stopped = false;
   schedule(0);
 }
-
 function stop() {
   stopped = true;
-  if (timer) clearTimeout(timer);
+  clearTimeout(timer);
   timer = null;
+}
+async function waitForActive({ timeoutMs = 5000 } = {}) {
+  stop();
+  await draining;
+  let timeout;
+  try {
+    await Promise.race([
+      Promise.allSettled([...active.keys()]),
+      new Promise(resolve => {
+        timeout = setTimeout(resolve, timeoutMs);
+      })
+    ]);
+  } finally {
+    clearTimeout(timeout);
+  }
+  for (const guard of active.values()) guard.abort("worker_shutdown");
+  await Promise.allSettled([...active.keys()]);
 }
 
 async function enqueue(name, payload = {}, options = {}) {
@@ -177,7 +214,7 @@ async function list({ page = 1, limit = 10, status = "", name = "" } = {}) {
       .sort({ _id: -1 })
       .skip((safePage - 1) * safeLimit)
       .limit(safeLimit)
-      .select("-payload")
+      .select("-payload -runToken")
       .lean(),
     CoreJob.countDocuments(filter)
   ]);
@@ -222,4 +259,15 @@ function registered() {
   return [...handlers.keys()].sort();
 }
 
-module.exports = { init, stop, register, registered, enqueue, list, retry, cancel };
+module.exports = {
+  init,
+  stop,
+  drain: waitForActive,
+  recoverExpired,
+  register,
+  registered,
+  enqueue,
+  list,
+  retry,
+  cancel
+};

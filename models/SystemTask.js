@@ -16,6 +16,9 @@ const systemTaskSchema = new mongoose.Schema(
     actor: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null, index: true },
     metadata: { type: mongoose.Schema.Types.Mixed, default: {} },
     startedAt: { type: Date, default: Date.now, required: true, index: true },
+    workerId: { type: String, default: "" },
+    runToken: { type: String, default: "" },
+    leaseUntil: { type: Date, default: null },
     finishedAt: { type: Date, default: null }
   },
   { timestamps: true, versionKey: false }
@@ -23,5 +26,7 @@ const systemTaskSchema = new mongoose.Schema(
 
 systemTaskSchema.index({ createdAt: -1 });
 systemTaskSchema.index({ status: 1, createdAt: -1 });
+
+systemTaskSchema.index({ status: 1, leaseUntil: 1 });
 
 module.exports = mongoose.model("SystemTask", systemTaskSchema);
