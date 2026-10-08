@@ -1,7 +1,7 @@
 # Trạng thái dự án QuangIT
 
 > Cập nhật gần nhất: 2026-10-08
-> Source baseline trước giai đoạn mới: `6e9abebe3db955f82ee1d695533e2d59df64e3fd`
+> Source baseline rà soát sau P0–P7: `158e1ae2f2fa0bddf53c84377a2037a66134ca71`
 > App version: `1.38.1` (P7 External Provider & Release Smoke Matrix; production browser smoke chạy trên GitHub runner sau deploy và evidence vẫn khóa theo exact SHA)
 
 ## Nguồn sự thật
@@ -18,6 +18,17 @@ Thứ tự ưu tiên khi có khác biệt:
 6. Lịch sử hội thoại.
 
 Nếu tài liệu lệch source, sửa tài liệu trong cùng PR/commit.
+
+## Rà soát sau P0–P7 — 2026-10-08
+
+- Source review baseline: `158e1ae2f2fa0bddf53c84377a2037a66134ca71` (#200), core 1.38.1.
+- P7 #198/#199 đã merge; CI PR #199 và #200 đã kiểm completed/success trên head tương ứng. Không lấy run skipped làm PASS.
+- HTTP production khoảng 08:16 giờ Việt Nam: health ok, readiness true, MongoDB up.
+- Chưa kiểm deployed SHA/Full CI mới nhất, ProviderSmoke database, Redis, log container, backup/drill thật: không có SSH trong phiên rà soát. Health/readiness không thay thế các bằng chứng này.
+- Phát hiện ưu tiên: CoreJob/SystemTask startup recovery toàn cục; migration chỉ khóa process; release evidence chưa tự ghi từ pipeline; production thiếu SHA làm lỏng matching; SLO bucket chung có thể ghi đè khi nhiều node.
+- Báo cáo và phạm vi: [AUDIT_POST_P0_P7_2026-10-08.md](AUDIT_POST_P0_P7_2026-10-08.md).
+- Giai đoạn mới **R0–R7 đều PLANNED** trong [ROADMAP.md](ROADMAP.md). Mục kế tiếp khi nói “tiếp tục”: **R0 Async Ownership & Safe Restart**.
+- Lượt rà soát chỉ cập nhật tài liệu; không triển khai R0, không thay provider/cron/addon đã cài hoặc dữ liệu production.
 
 ## Production hiện tại
 
@@ -145,6 +156,9 @@ Object Storage Drivers hoàn tất core 1.27.0: S3-compatible S3/R2/MinIO, cấu
 - Service/router mới ưu tiên nối qua `services/index.js` / `routers/index.js`, tránh require/mount rải rác.
 
 ## Công việc tiếp theo
+
+Giai đoạn **R0–R7** đã lập kế hoạch sau rà soát ngày 2026-10-08. Bắt đầu **R0 Async Ownership & Safe Restart** khi chủ repository yêu cầu triển khai hoặc nói “tiếp tục”. Các mục dưới đây là lịch sử foundation đã có; xem roadmap mới ở đầu ROADMAP.md.
+
 
 Roadmap core cũ P0 → P9 đã hoàn tất. Giai đoạn production-grade hiện có:
 

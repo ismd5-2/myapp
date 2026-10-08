@@ -13,7 +13,134 @@
 - Không tự nhảy sang mục tiếp theo trong cùng lượt.
 - Nếu một mục đã có foundation, nâng foundation đó thành trung tâm hoàn chỉnh thay vì viết lại từ đầu.
 
-## Giai đoạn mới — Production-grade 1.31.x → 2.0
+## Giai đoạn tiếp theo — R0–R7: Reliability & Product Quality
+
+> Rà soát ngày 2026-10-08 tại source `158e1ae2f2fa0bddf53c84377a2037a66134ca71`, core 1.38.1.
+> Báo cáo: [AUDIT_POST_P0_P7_2026-10-08.md](AUDIT_POST_P0_P7_2026-10-08.md).
+> P0–P7 giữ trạng thái foundation đã hoàn tất theo source/tài liệu; readiness của release hiện tại phải xác nhận riêng bằng runtime/CI/evidence đúng SHA.
+> R0–R7 đều **PLANNED**, chưa triển khai. Khi người dùng nói “tiếp tục”, bắt đầu **R0**.
+
+Mục tiêu là củng cố foundation hiện có trước khi thêm trung tâm mới. R0/R1 chặn mở rộng nhiều app instance; R2 chuẩn hóa release; R3 có thể làm song song về mặt lập kế hoạch nhưng vẫn triển khai từng mục theo AGENTS.md.
+
+| Thứ tự | Mục | Kết quả người dùng nhận được | Ưu tiên |
+| --- | --- | --- | --- |
+| R0 | Async Ownership & Safe Restart | Tác vụ không bị instance mới lấy lại khi worker cũ còn chạy; trạng thái task chính xác | Cao |
+| R1 | Distributed Migration & Compatibility Gate | Startup/upgrade nhiều instance không chạy migration đồng thời | Cao |
+| R2 | Automated Release Evidence | Deploy, provider và browser có bằng chứng tự động cho đúng release | Cao |
+| R3 | Verified Recovery Operations | Biết bản sao lưu nào thực sự khôi phục được và còn đạt RPO/RTO | Cao về vận hành |
+| R4 | Cluster Observability & Resilience | Số liệu toàn hệ thống đúng, phát hiện node thiếu và tình trạng fallback | Trung bình |
+| R5 | End-to-End Quality & Browser Security | Các luồng dùng thường xuyên ổn định trên mobile, quyền và theme/ngôn ngữ | Trung bình |
+| R6 | Addon Compatibility & Stronger Containment | Cập nhật tiện ích có ma trận tương thích và giới hạn native được thể hiện đúng | Trung bình |
+| R7 | Storage Lifecycle & Reversible Migration | Chuyển storage có thể tiếp tục/phục hồi, đối soát file và tránh xóa nhầm | Trung bình |
+
+### R0 — Async Ownership & Safe Restart
+
+**Trạng thái:** PLANNED. **Nguồn:** F01 trong báo cáo.
+
+- Nâng CoreJob và SystemTask hiện có; không tạo queue/task center thứ hai.
+- Owner/run token, leaseUntil/heartbeat; chỉ reclaim lease hết hạn.
+- Fencing/CAS khi cập nhật kết quả; worker cũ không ghi đè worker mới.
+- Ngừng claim khi shutdown, drain có thời hạn; không đóng Mongo trước khi xử lý trạng thái đang chạy.
+- Dedupe/idempotency theo nghiệp vụ cho side effect; mô tả at-least-once và trường hợp kết quả bên ngoài không xác định.
+- Hiển thị owner/lease/recovery reason vừa đủ cho quản trị debug, dùng UI có sẵn.
+
+**Đóng việc khi:** hai process cùng Mongo; B restart không làm job/task của A đổi sai; worker chết được reclaim; lease mất ngăn stale completion; shutdown/crash/hang/retry đều có regression. Không hứa exactly-once cho SMTP/HTTP bên ngoài.
+
+### R1 — Distributed Migration & Compatibility Gate
+
+**Trạng thái:** PLANNED. **Nguồn:** F02. **Phụ thuộc:** R0 có thể cung cấp pattern lease, nhưng migration phải có lease riêng.
+
+- Dùng Mongo lease/owner cho apply và rollback thay biến busy đơn thuần.
+- Một runner áp dụng migration; app khác chờ/check compatibility có timeout rõ.
+- Checksum drift chặn release; phân loại backward-compatible/destructive.
+- Failed/interrupted migration có trạng thái và recovery runbook; không tự rollback dữ liệu khi không có đường down an toàn.
+- Dùng lại Migration Manager, SystemTask, Audit và Incident.
+
+**Đóng việc khi:** hai instance startup cùng lúc chỉ một runner thực thi; crash giữa migration có recovery có kiểm soát; rollback/checksum/schema mismatch được kiểm chứng trên DB cách ly.
+
+### R2 — Automated Release Evidence & Provider Boundaries
+
+**Trạng thái:** PLANNED. **Nguồn:** F03/F04/F06. **Phụ thuộc:** xác nhận release identity thực tế.
+
+- Orchestrate deploy → health/readiness → live provider smoke tại VPS → Full CI/browser → ghi evidence → ready.
+- Ghi evidence tự động từ run thật đã PASS, ràng buộc đúng SHA/version/environment; run cũ không làm ready cho release mới.
+- Production thiếu SHA phải báo UNKNOWN/not-ready; có thể giữ dev mode riêng.
+- Kiểm tra trạng thái provider bật/tắt hiện tại; không tự bật Google/Facebook hoặc dịch vụ chưa đăng ký.
+- Stream body với byte cap/abort cho provider request; tái sử dụng HTTP boundary hiện có.
+- Fail/STALE tạo Incident, trạng thái release và rollback runbook; giữ secret trên VPS.
+- Live provider smoke chứng minh credential/connectivity; browser doubles không được gọi là OAuth user-flow thật. Luồng người dùng thật cần test account cấu hình riêng.
+
+**Đóng việc khi:** release mới tự có live/provider/browser evidence đúng SHA; stale run, missing SHA, provider fail, body lớn/chậm và manual deploy được kiểm tra; không gửi email thật hoặc tác động chat trong smoke tự động.
+
+### R3 — Verified Recovery Operations
+
+**Trạng thái:** PLANNED. **Nguồn:** F08. **Foundation:** P3/backup/offsite/drill/retention.
+
+- Kiểm kê backup mới nhất, cron, manifest, retention, key escrow và provider offsite trước.
+- Có báo cáo recovery point/RPO/RTO cùng kết quả drill và ngày kiểm tra.
+- Kiểm thử mất VPS/volume trên môi trường cách ly: Mongo, uploads, custom code, addon-data và credential decryptability.
+- Nếu offsite chưa cấu hình, báo giới hạn rõ và chuẩn bị setup; không tự đăng ký provider, không coi local backup là offsite.
+- Chỉ bật lịch drill sau khi recovery point hợp lệ và đủ tài nguyên; giữ lựa chọn quản trị hiện có.
+
+**Đóng việc khi:** backup thật được restore/drill cách ly với bằng chứng; hoặc ghi rõ BLOCKED phần offsite/escrow chưa có, không đánh dấu DONE vận hành bằng test doubles. Không restore/xóa production để thử.
+
+### R4 — Cluster Observability & Resilience
+
+**Trạng thái:** PLANNED. **Nguồn:** F05. **Phụ thuộc:** R0/R1 trước thử scale thực tế.
+
+- Sample theo instance + bucket, aggregate toàn cluster và per-node view.
+- Semantics rõ cho RPS/counters/socket/shared Mongo backlog; percentile dùng dữ liệu phân phối, không cộng các p95.
+- Redis outage/reconnect/missed invalidation: kiểm permission/session/presence và resync; fallback có trạng thái rõ.
+- SLO/Incident dedupe, alert ngưỡng có ý nghĩa, budget CPU/RAM/backlog và retention.
+- Load profile dùng lại P4; đo trên staging/runner, không burst production.
+
+**Đóng việc khi:** hai node khác tải không ghi đè history, shared backlog không bị nhân đôi; node chết/Redis lỗi/reconnect có regression và capacity report giải thích được.
+
+### R5 — End-to-End Quality & Browser Security
+
+**Trạng thái:** PLANNED. **Foundation:** P2/P5/P7 và frontend hiện có.
+
+- Ma trận ưu tiên: login/register/forgot → email/2FA/passkey/session replace; profile; admin quyền; outbox; backup; addon install/update; share và Site Studio.
+- Desktop/mobile, vi/en, light/dark/system, deep-link/back/reconnect; cleanup shared socket không trùng listener.
+- Kiểm tra API error chuẩn hóa, tránh stale render/mất draft và dữ liệu tài khoản khác.
+- Public/profile/share/addon CSP trước hết report; chuyển inline script hợp lý rồi enforce theo trang, giữ custom JS và embed được phép.
+- Giữ Metronic, App.actionMenu/App.toast/App.confirm, accessibility và không thêm polling mặc định.
+
+**Đóng việc khi:** các user journey ưu tiên có browser/integration evidence, không chỉ test nội dung source; không lỗi JS/horizontal overflow/mất draft; tenant/permission/session boundary có regression.
+
+### R6 — Addon Compatibility & Stronger Containment
+
+**Trạng thái:** PLANNED. **Nguồn:** F07. **Foundation:** P6 trust/lifecycle/Module Registry.
+
+- Inventory gói mẫu và gói đang cài: core version/dataVersion/capability/hash/update state.
+- Regression install/enable/update/migration fail/rollback/uninstall cho addon ưu tiên, không tự cập nhật mọi gói đã cài.
+- Hiển thị rõ worker containment so với native trusted in-process.
+- Thử process runner riêng cho native cần isolation mạnh; prototype một addon và host API nhỏ trước, không rewrite tất cả.
+- Test CPU loop, heap pressure, network hang, leaked timers/listeners và core availability; budget và lifecycle audit dùng foundation hiện có.
+
+**Đóng việc khi:** compatibility report và update/rollback evidence cho gói ưu tiên; guarantee native được ghi đúng. Process isolation chỉ DONE khi core sống trong thử nghiệm lỗi thực sự.
+
+### R7 — Storage Lifecycle & Reversible Migration
+
+**Trạng thái:** PLANNED. **Foundation:** Core Storage/S3/DR/Repair Tools.
+
+- Đối soát local/remote/reference, thiếu/orphan media và checksum; dry-run trước thao tác sửa/xóa.
+- Migration local ↔ S3 hoặc đổi target có resume/checkpoint/verification; giữ URL và bản nguồn đến khi đối soát thành công.
+- Không xóa object chỉ vì một lần scan không thấy reference; grace period/manifest/approval cho purge.
+- Quota và quyền cho private addon files; tách media công khai khỏi file chia sẻ có password/expiry.
+- Tác vụ dài dùng SystemTask và lease/operation lock đã chuẩn hóa.
+
+**Đóng việc khi:** gián đoạn migration chạy tiếp được, target lỗi không mất source, checksum mismatch bị chặn, rollback có kế hoạch, kiểm cách ly tài khoản và URL cũ.
+
+### Sau R0–R7: ứng viên, chưa đưa vào triển khai
+
+- Workflow Automation nhẹ: nối Event Bus → điều kiện → action đã allowlist qua Job Queue/Webhook/Notification; chỉ xét sau idempotency/permissions/budget. Không tạo scheduler/event bus mới.
+- API Developer Portal: tài liệu contract/scopes, ví dụ, sandbox test; kiểm source lại trước để tránh trùng API Management.
+- Cải tiến addon theo nhu cầu thực tế, dựa trên compatibility và user journey đã kiểm chứng.
+
+Không đưa “Xuất và xóa dữ liệu cá nhân” vào giai đoạn này. Banking giữ riêng addon theo AGENTS.md, không nhập vào core. Không tự triển khai ứng viên nếu người dùng chưa yêu cầu.
+
+## Giai đoạn đã hoàn tất — Production-grade 1.31.x → 2.0
 
 Yêu cầu addon riêng đã bổ sung: **Bot Telegram 1.1.0** — media/bình chọn/nút, gửi nhiều chat, chủ bot, quản trị nhóm/kênh, hồ sơ và realtime. Phạm vi này không thay đổi thứ tự roadmap lõi. Chi tiết vận hành tại [TELEGRAM_BOT.md](TELEGRAM_BOT.md).
 
