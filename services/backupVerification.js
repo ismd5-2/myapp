@@ -13,7 +13,7 @@ const credentialProviders = require("./credentialProviders");
 
 // Only aggregate counts leave the isolated database; plaintext never enters logs or reports.
 function checkSecrets(doc, counters, collection = "") {
-  const ciphertext = /^v1\.[^.]+\.[^.]+\.[^.]+$/;
+  const ciphertext = /^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{2,}$/;
   const required = [
     ...(collection === "users" ? [doc.settings?.f2a?.secret, doc.settings?.f2a?.pendingSecret] : []),
     ...(collection === "webhookendpoints" ? [doc.secretEncrypted] : []),

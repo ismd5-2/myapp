@@ -44,7 +44,7 @@ test("restored credentials decrypt without exposing plaintext, and wrong/corrupt
     assert.equal(JSON.stringify(counters).includes("recovery-private-probe"), false);
     checkSecrets({ key: "smtp_password", value: "legacy" }, counters);
     assert.equal(counters.legacyPlaintext, 1);
-    checkSecrets({ note: "v1.release" }, counters);
+    checkSecrets({ note: "v1.release", version: "v1.2.3.4" }, counters);
     assert.throws(
       () => checkSecrets({ settings: { f2a: { secret: "broken" } } }, counters, "users"),
       /decryptability failed/
