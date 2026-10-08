@@ -2,7 +2,7 @@
 
 Đây là hướng dẫn cài **hệ thống lõi QuangIT** từ repository [ismd5/myapp](https://github.com/ismd5/myapp). Addon được cài riêng sau khi hệ thống hoạt động.
 
-**Đối chiếu R0 ownership/shutdown:** 2026-10-08, core **1.39.0** (các bước nền giữ cấu hình Node/Mongo/Redis hiện có). Cấu hình chuẩn: Node.js 22 trong Docker, MongoDB 8, Redis 8, Docker Compose v2 và Nginx/aaPanel phía trước ứng dụng.
+**Đối chiếu R0 ownership/shutdown:** 2026-10-08, core **1.40.0** (các bước nền giữ cấu hình Node/Mongo/Redis hiện có). Cấu hình chuẩn: Node.js 22 trong Docker, MongoDB 8, Redis 8, Docker Compose v2 và Nginx/aaPanel phía trước ứng dụng.
 
 > Nếu chuyển hệ thống đang chạy, đọc [phần chuyển VPS](#8-chuyển-hệ-thống-đang-chạy-sang-vps-mới) trước. Giữ dữ liệu và khóa cũ; không tạo tài khoản admin hoặc khóa mã hóa mới trên VPS đích.
 
@@ -697,3 +697,11 @@ Sau khi bật bằng khóa thật, kiểm tra một tài khoản thử với t�
 ## Object Storage (core 1.27.0)
 
 Mặc định local; Admin → Hệ Thống Nâng Cao → Storage cấu hình S3/R2/MinIO và kiểm tra đọc/ghi/xóa trước chuyển driver. Xem [docs/OBJECT_STORAGE.md](docs/OBJECT_STORAGE.md) cho endpoint, quyền bucket, copy/checksum và giới hạn. Không thêm dependency/env/port bắt buộc. Giữ TOTP_ENCRYPTION_KEY, Config MongoDB, bucket/prefix và local fallback khi chuyển VPS. Core backup không chứa object remote; cần backup bucket riêng. Source trước 1.27.0 chỉ chạy sau khi phục hồi toàn bộ media về local và đổi driver local. UI chặn đổi target khi S3 hoạt động.
+
+## R1 distributed migration — core 1.40.0, đối chiếu 2026-10-08
+
+Startup chờ Mongo migration lease tối đa 180s, kiểm toàn bộ checksum/schema trước khi listen hoặc chạy job/cron/addon. Running hết lease thành INTERRUPTED; failed/interrupted không tự apply lại. Không có env/key mới; OperationLock/CoreMigration lease 120s, heartbeat 20s. Readiness thêm checks.migrations.
+
+Release đầu R1 phải dừng instance cũ trước khi chạy runner mới; không chạy mixed-version với source trước R1. Chưa bật LB. Migration lịch sử giữ nguyên checksum; metadata compatibility được phân loại trong manager. Migration mới cần backward-compatible/destructive; destructive/unknown chỉ chạy trong maintenance đã đối soát.
+
+Khi startup bị chặn, dừng worker/traffic ở mọi node, giữ Mongo/Redis, kiểm checkpoint và side effect rồi dùng image/env hiện tại với `docker compose run --rm --no-deps app node scripts/migrations.js list`. Apply/recovery/rollback chỉ theo [docs/DISTRIBUTED_MIGRATIONS.md](docs/DISTRIBUTED_MIGRATIONS.md), không sửa checksum để bỏ qua drift hoặc tự replay failed hook. Sau rollback về artifact cũ phải đối chiếu schema và health/readiness; không chạy restore song song migration. CoreMigration backup cùng schema; OperationLock/SystemTask giữ ngoài restore.

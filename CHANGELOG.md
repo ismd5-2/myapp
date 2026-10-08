@@ -1,3 +1,11 @@
+## 2026-10-08 — R1 Distributed Migration & Compatibility Gate (core 1.40.0)
+
+- Apply/batch/rollback dùng lease Mongo chung, migration owner/run token/heartbeat và CAS; startup nhiều instance chỉ có một runner.
+- Startup kiểm toàn bộ checksum/schema và chặn failed/interrupted/destructive/unknown; không tự replay side effect sau crash.
+- Readiness thể hiện compatibility; Admin có owner/lease/phân loại và xác nhận maintenance/recovery; CLI dùng khi startup bị chặn.
+- Dùng lại SystemTask/Event/Incident/Audit; giữ nguyên checksum migration lịch sử. Runbook và giới hạn native/rollback tại docs/DISTRIBUTED_MIGRATIONS.md.
+- Chốt R0 DONE bằng CI/deploy/runtime/Full CI và live provider/browser evidence của PR #203.
+
 ## 2026-10-08 — R0 Async Ownership & Safe Restart (core 1.39.0)
 
 - CoreJob/SystemTask dùng worker/run token, lease/heartbeat và expiry CAS; startup không reset công việc của node còn sống.

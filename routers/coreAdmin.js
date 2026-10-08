@@ -307,7 +307,7 @@ router.get("/migrations", async (req, res) => {
 
 router.post("/migrations/apply", async (req, res) => {
   const items = req.body?.id
-    ? [await services.migrations.applyOne(String(req.body.id))]
+    ? [await services.migrations.applyOne(String(req.body.id), { confirmation: String(req.body.confirmation || "") })]
     : await services.migrations.applyPending();
   await services.audit.record(req, {
     action: "migration.apply",
@@ -318,7 +318,7 @@ router.post("/migrations/apply", async (req, res) => {
 });
 
 router.post("/migrations/rollback-last", async (req, res) => {
-  const result = await services.migrations.rollbackLast();
+  const result = await services.migrations.rollbackLast({ confirmation: String(req.body?.confirmation || "") });
   await services.audit.record(req, {
     action: "migration.rollback",
     resource: "migration",

@@ -27,3 +27,7 @@ Migration chỉ thêm index status/leaseUntil; không reset job/task. Trước r
 
 Unit heartbeat/ownership loss/DB error; integration hai process cùng Mongo kiểm startup B, worker crash/reclaim, stable idempotency, stale task/job completion, addon slot/overlap và hung-handler shutdown. Dùng DB app_ci_r0_ownership riêng, không tác động production.
 
+
+## Evidence phát hành 2026-10-08
+
+R0 DONE tại core 1.39.0, PR #203, commit `e7a3a8a925215cbeebb8c3669ebc9c0fb793276a`. CI/deploy/health/Full CI đã PASS; Full CI run [37719263550](https://github.com/ismd5/myapp/actions/runs/37719263550) bao gồm browser matrix và production public browser smoke. Live required provider smoke PASS sau deploy. Chi tiết và giới hạn evidence tại PROJECT_STATUS.md. R1 là mục tiếp theo, load balancing chưa bật.

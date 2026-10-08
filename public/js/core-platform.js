@@ -2035,7 +2035,7 @@ window.renderCorePlatform = async (panel, vi) => {
     const items = await request("/api/admin/core/migrations");
     if (destroyed || current !== "migrations") return;
     const pending = items.filter(item => item.status !== "applied").length;
-    const failed = items.filter(item => item.status === "failed").length;
+    const failed = items.filter(item => ["failed", "interrupted"].includes(item.status)).length;
     const drift = items.filter(item => item.drift).length;
     host.append(
       summary([
@@ -2075,7 +2075,25 @@ window.renderCorePlatform = async (panel, vi) => {
         )
           return;
         try {
-          await request("/api/admin/core/migrations/rollback-last", { method: "POST", body: {} });
+          const last = [...items]
+            .filter(
+              item =>
+                item.status === "applied" ||
+                (["failed", "interrupted"].includes(item.status) && item.direction === "down")
+            )
+            .sort((a, b) => b.id.localeCompare(a.id))[0];
+          let confirmation = "";
+          if (last && (!last.rollbackSafe || last.status !== "applied")) {
+            const expected = (last.status === "applied" ? "ROLLBACK " : "RECOVER ") + last.id;
+            confirmation = await App.prompt(
+              t(
+                "Dừng các worker và đối soát dữ liệu trước. Nhập: ",
+                "Stop workers and review partial effects first. Enter: "
+              ) + expected
+            );
+            if (confirmation !== expected) return;
+          }
+          await request("/api/admin/core/migrations/rollback-last", { method: "POST", body: { confirmation } });
           App.toast(t("Đã rollback migration.", "Migration rolled back."));
           await show("migrations");
         } catch (error) {
@@ -2109,17 +2127,36 @@ window.renderCorePlatform = async (panel, vi) => {
         )
       );
       if (item.error) state.append(node("div", item.error, "text-danger fs-8 mt-1"));
+      state.append(node("div", item.compatibility || "unknown", "text-muted fs-8 mt-1"));
+      if (item.workerId)
+        state.append(node("div", item.workerId + " · " + (item.leaseUntil || ""), "text-muted fs-8 mt-1"));
       tr.append(
         state,
         node("td", item.executionMs ? item.executionMs + " ms" : "—"),
         node("td", item.checksum.slice(0, 12) + "…", "font-monospace fs-8")
       );
       const actions = node("td");
-      if (has("migrations.write") && item.status !== "applied") {
+      if (
+        has("migrations.write") &&
+        !item.drift &&
+        ["pending", "failed", "interrupted"].includes(item.status) &&
+        item.direction !== "down"
+      ) {
         const button = node("button", t("Áp dụng", "Apply"), "btn btn-sm btn-light-primary");
         button.addEventListener("click", async () => {
           try {
-            await request("/api/admin/core/migrations/apply", { method: "POST", body: { id: item.id } });
+            let confirmation = "";
+            if (item.status !== "pending" || item.compatibility !== "backward-compatible") {
+              const expected = (item.status === "pending" ? "MIGRATE " : "RECOVER ") + item.id;
+              confirmation = await App.prompt(
+                t(
+                  "Dừng các worker và đối soát dữ liệu trước. Nhập: ",
+                  "Stop workers and review partial effects first. Enter: "
+                ) + expected
+              );
+              if (confirmation !== expected) return;
+            }
+            await request("/api/admin/core/migrations/apply", { method: "POST", body: { id: item.id, confirmation } });
             App.toast(t("Migration đã được áp dụng.", "Migration applied."));
             await show("migrations");
           } catch (error) {
