@@ -80,7 +80,13 @@ test(
           {},
           selector
         );
-        await page.click(selector);
+        await page.locator(selector).click();
+        if (selector.startsWith("[data-core-tab="))
+          await page.waitForFunction(
+            selector => document.querySelector(selector)?.classList.contains("active"),
+            {},
+            selector
+          );
       };
       const set = (field, value) =>
         page.$eval(
