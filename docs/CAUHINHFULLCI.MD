@@ -1,8 +1,10 @@
 # Cấu hình nút Full CI cho QuangIT
 
-Đối chiếu ngày **2026-10-08**, core **1.42.1**. Áp dụng cho repo **ismd5/myapp**, VPS aaPanel và ứng dụng tại `/www/wwwroot/quangit.pro`.
+Đối chiếu ngày **2026-10-08**, core **1.42.2**. Áp dụng cho repo **ismd5/myapp**, VPS aaPanel và ứng dụng tại `/www/wwwroot/quangit.pro`.
 
 Sau khi cấu hình một lần, vào **Hệ thống nâng cao → Quản lý cập nhật → Chạy Full CI** để kiểm thử bản đang chạy. Nút không triển khai lại ứng dụng.
+
+Khi Full CI FAIL, thẻ CI hiển thị job và bước thất bại, lý do thất bại/hết thời gian/hủy và link log của job. Chi tiết gắn đúng lượt chạy và lần chạy lại (attempt), không mượn lỗi cũ. Nếu GitHub chưa trả được bước lỗi, giữ kết quả FAIL và hướng dẫn mở log. Nội dung exception và stack trace đầy đủ xem trong log GitHub; không tải raw log vào ứng dụng.
 
 ## 1. Tạo token trên GitHub
 

@@ -134,6 +134,36 @@ test("Full CI UI sends one test request, renders status and cleans up socket sub
   });
   assert.equal(run.disabled, true);
   assert.ok(elements.some(el => String(el.textContent).includes("quyền Actions đọc/ghi")));
+  listeners.get("system:updates:meta")({
+    fullCi: {
+      available: true,
+      sha,
+      status: "completed",
+      conclusion: "failure",
+      failures: [
+        {
+          job: "Full regression checks",
+          step: "<script>Run full checks</script>",
+          conclusion: "failure",
+          url: "https://github.com/ismd5/myapp/actions/runs/12/job/100"
+        }
+      ]
+    }
+  });
+  const errors = elements.find(el => el.className === "text-danger fs-7 mt-3 text-break");
+  assert.match(
+    errors.children[0].children[0].textContent,
+    /Full regression checks → <script>Run full checks<\/script> · Thất bại/
+  );
+  assert.equal(errors.children[0].children[1].href, "https://github.com/ismd5/myapp/actions/runs/12/job/100");
+  listeners.get("system:updates:meta")({
+    fullCi: { available: true, sha, status: "completed", conclusion: "failure", failureDetailsUnavailable: true }
+  });
+  assert.match(errors.children[0].textContent, /Chưa lấy được bước lỗi/);
+  listeners.get("system:updates:meta")({
+    fullCi: { available: true, sha, status: "completed", conclusion: "success" }
+  });
+  assert.equal(errors.children.length, 0);
   cleanup();
   assert.equal(listeners.size, 0);
 });

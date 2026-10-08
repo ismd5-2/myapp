@@ -1,8 +1,10 @@
 # Cài đặt và chuyển QuangIT sang VPS mới
 
-## Nút Full CI trong quản trị — core 1.42.1
+## Nút Full CI trong quản trị — core 1.42.2
 
 Hướng dẫn cấu hình token và sử dụng nút: [CAUHINHFULLCI.MD](docs/CAUHINHFULLCI.MD).
+
+Khi Full CI FAIL, thẻ CI hiển thị job và bước thất bại, lý do thất bại/hết thời gian/hủy và link log của job. Chi tiết gắn đúng lượt chạy và lần chạy lại (attempt), không mượn lỗi cũ. Nếu GitHub chưa trả được bước lỗi, giữ kết quả FAIL và hướng dẫn mở log. Nội dung exception và stack trace đầy đủ xem trong log GitHub; không tải raw log vào ứng dụng.
 
 Hệ thống nâng cao → Quản lý cập nhật → Chạy Full CI kiểm SHA đang chạy, không deploy. Cần updater SSH theo phần 7 và host token GitHub fine-grained cho repository ismd5/myapp, quyền Actions đọc/ghi (Contents đọc để updater kiểm version). Dùng trình soạn thảo lưu token tại /www/server/app-update/github-token, chmod 600; không nhập token vào shell history, Git hoặc .env của container. Nếu đang dùng UPDATE_GITHUB_TOKEN_FILE, giữ đường dẫn đó trong môi trường host forced-command.
 
@@ -21,7 +23,7 @@ Thiếu token thì nút báo chưa cấu hình; link Mở GitHub Actions vẫn d
 
 Đây là hướng dẫn cài **hệ thống lõi QuangIT** từ repository [ismd5/myapp](https://github.com/ismd5/myapp). Addon được cài riêng sau khi hệ thống hoạt động.
 
-**Đối chiếu R3 recovery operations và CI cadence:** 2026-10-08, core **1.42.1** (các bước nền giữ cấu hình Node/Mongo/Redis hiện có). Cấu hình chuẩn: Node.js 22 trong Docker, MongoDB 8, Redis 8, Docker Compose v2 và Nginx/aaPanel phía trước ứng dụng.
+**Đối chiếu R3 recovery operations và CI cadence:** 2026-10-08, core **1.42.2** (các bước nền giữ cấu hình Node/Mongo/Redis hiện có). Cấu hình chuẩn: Node.js 22 trong Docker, MongoDB 8, Redis 8, Docker Compose v2 và Nginx/aaPanel phía trước ứng dụng.
 
 > Nếu chuyển hệ thống đang chạy, đọc [phần chuyển VPS](#8-chuyển-hệ-thống-đang-chạy-sang-vps-mới) trước. Giữ dữ liệu và khóa cũ; không tạo tài khoản admin hoặc khóa mã hóa mới trên VPS đích.
 

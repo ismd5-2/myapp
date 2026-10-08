@@ -1,8 +1,10 @@
 # Roadmap lõi QuangIT
 
-## Công cụ CI thủ công — core 1.42.1
+## Công cụ CI thủ công — core 1.42.2
 
 Hướng dẫn cấu hình token và sử dụng nút: [CAUHINHFULLCI.MD](CAUHINHFULLCI.MD).
+
+Khi Full CI FAIL, thẻ CI hiển thị job và bước thất bại, lý do thất bại/hết thời gian/hủy và link log của job. Chi tiết gắn đúng lượt chạy và lần chạy lại (attempt), không mượn lỗi cũ. Nếu GitHub chưa trả được bước lỗi, giữ kết quả FAIL và hướng dẫn mở log. Nội dung exception và stack trace đầy đủ xem trong log GitHub; không tải raw log vào ứng dụng.
 
 Hệ thống nâng cao → Quản lý cập nhật: Chạy Full CI cho bản đang chạy, trạng thái và link log; không tự bắt đầu R4. Cần host token Actions đọc/ghi, không đưa token vào browser/container.
 

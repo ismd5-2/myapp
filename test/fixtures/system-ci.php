@@ -41,4 +41,36 @@ $fail=function($path,$body=null) use ($run) {
 };
 try { systemCiDispatch($sha,$fail); must(false); } catch (RuntimeException $e) { must($e->getMessage()==="full_ci_dispatch_unconfirmed"); }
 must(systemCiDispatch($sha,$api)["started"] === false);
+systemCiWrite([]);
+$failed = array_merge($run, ['conclusion'=>'failure', 'run_attempt'=>2]);
+$detailApi = function($path) use ($failed) {
+ if (str_contains($path, '/jobs?')) {
+  must($path === '/actions/runs/12/attempts/2/jobs?per_page=100');
+  return ['jobs'=>[
+   ['run_id'=>12,'run_attempt'=>1,'id'=>99,'name'=>'Old attempt','conclusion'=>'failure'],
+   ['run_id'=>12,'run_attempt'=>2,'id'=>100,'name'=>'Full regression checks','conclusion'=>'failure',
+    'steps'=>[['name'=>'Run full checks','conclusion'=>'failure'],['name'=>'Cleanup','conclusion'=>'success']]]
+  ]];
+ }
+ return ['workflow_runs'=>[$failed]];
+};
+$details=systemCiStatus($sha,true,$detailApi);
+must($details['conclusion']==='failure' && count($details['failures'])===1);
+must($details['failures'][0]['step']==='Run full checks');
+must($details['failures'][0]['url']==='https://github.com/ismd5/myapp/actions/runs/12/job/100');
+must(systemCiStatus($sha,false,$detailApi)['failures']===$details['failures']);
+$unavailable=systemCiStatus($sha,true,function($path) use ($failed) {
+ if(str_contains($path,'/jobs?')) throw new RuntimeException('private API error');
+ return ['workflow_runs'=>[$failed]];
+});
+must($unavailable['conclusion']==='failure' && $unavailable['failureDetailsUnavailable']===true);
+must(systemCiPreserveFailures(systemCiNormalize([$run],$sha),$details)['conclusion']==='success');
+must(!isset(systemCiPreserveFailures(systemCiNormalize([$run],$sha),$details)['failures']));
+$pendingResult=systemCiPreserveFailures(systemCiNormalize([$failed],$sha,['sha'=>$sha,'requestedAt'=>time(),'previousRunId'=>12]),$details);
+must($pendingResult['status']==='requested' && !isset($pendingResult['failures']));
+$bounded=systemCiFailures(systemCiNormalize([$failed],$sha),function() {
+ return ['jobs'=>[['run_id'=>12,'run_attempt'=>2,'id'=>100,'name'=>str_repeat('ễ',300).'\n','conclusion'=>'failure']]];
+});
+must($bounded['failures'][0]['job']===str_repeat('ễ',240));
+must(json_encode($bounded)!==false);
 echo "host CI assertions passed";
