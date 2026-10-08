@@ -528,7 +528,8 @@ async function background() {
     breachState.clear();
     for (const [key, state] of Object.entries(owner.breaches || {})) breachState.set(key, state);
     await evaluate(value);
-    await clusterCapacity.saveBreaches(breachState);
+    const fenced = await clusterCapacity.saveBreaches(breachState);
+    if (fenced.matchedCount !== 1) return;
     if (tick % 5 === 0) await persist(value);
   } finally {
     backgroundPending = false;
