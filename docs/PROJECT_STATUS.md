@@ -2,7 +2,7 @@
 
 > Cập nhật gần nhất: 2026-10-08
 > Source baseline rà soát sau P0–P7: `158e1ae2f2fa0bddf53c84377a2037a66134ca71`
-> App version: `1.40.1` (R1 Distributed Migration & Compatibility Gate; rollout/evidence kiểm theo commit hiện tại)
+> App version: `1.40.3` (Ngôn ngữ lưu file; rollout/evidence kiểm theo commit hiện tại)
 
 ## Ngôn ngữ lưu file — core 1.40.3
 
