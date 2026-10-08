@@ -1,5 +1,9 @@
 # Roadmap lõi QuangIT
 
+## Công cụ CI thủ công — core 1.42.1
+
+Hệ thống nâng cao → Quản lý cập nhật: Chạy Full CI cho bản đang chạy, trạng thái và link log; không tự bắt đầu R4. Cần host token Actions đọc/ghi, không đưa token vào browser/container.
+
 ## CI cadence — 2026-10-08
 
 Test liên quan + Fast CI trước merge; health/readiness mỗi deploy. Full CI hàng tuần, khi yêu cầu test toàn bộ hoặc trước merge thay đổi lớn về đăng nhập/phân quyền/migration/backup-restore. Chi tiết và nhãn bắt buộc: [CI_POLICY.md](CI_POLICY.md). Certification vẫn gắn đúng SHA và có thể awaiting_evidence.

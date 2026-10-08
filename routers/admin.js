@@ -798,6 +798,27 @@ router.post(
     return res.apiSuccess(data);
   }
 );
+router.get(
+  "/system/updates/ci",
+  require("../middleware/rateLimit")({ windowMs: 60000, max: 6, scope: "admin-ci-status" }),
+  async (req, res) => res.apiSuccess(await services.systemUpdates.ciStatus())
+);
+router.post(
+  "/system/updates/ci",
+  require("../middleware/recentAuth"),
+  require("../middleware/rateLimit")({ windowMs: 60000, max: 2, scope: "admin-ci-run" }),
+  async (req, res) => {
+    if (req.body?.confirm !== "FULL_CI") throw new AppError(400, "errors.validation");
+    const result = await services.systemUpdates.ciTrigger();
+    await services.audit.record(req, {
+      action: "system.full_ci_requested",
+      resource: "system",
+      target: result.fullCi?.sha || "",
+      metadata: { started: result.started === true, runId: result.fullCi?.runId || null }
+    });
+    return res.apiSuccess(result, result.started ? 202 : 200);
+  }
+);
 router.post(
   "/system/updates/deploy",
   require("../middleware/recentAuth"),

@@ -1,5 +1,11 @@
 # Cài đặt và chuyển QuangIT sang VPS mới
 
+## Nút Full CI trong quản trị — core 1.42.1
+
+Hệ thống nâng cao → Quản lý cập nhật → Chạy Full CI kiểm SHA đang chạy, không deploy. Cần updater SSH theo phần 7 và host token GitHub fine-grained cho repository ismd5/myapp, quyền Actions đọc/ghi (Contents đọc để updater kiểm version). Dùng trình soạn thảo lưu token tại /www/server/app-update/github-token, chmod 600; không nhập token vào shell history, Git hoặc .env của container. Nếu đang dùng UPDATE_GITHUB_TOKEN_FILE, giữ đường dẫn đó trong môi trường host forced-command.
+
+Thiếu token thì nút báo chưa cấu hình; link Mở GitHub Actions vẫn dùng được khi đăng nhập GitHub. Chỉ token Actions đọc không đủ để dispatch. Trạng thái Requested/Unknown/Skipped không phải PASS; chứng nhận release phải qua recorder xác minh đúng SHA. deploy.sh đồng bộ system-ci.php và verify-release-evidence.php vào host runtime; không mount Docker socket hoặc GitHub token vào app. Trạng thái tự đẩy qua Socket.IO khi CI đang chạy và trang đang mở; có nút cập nhật thủ công.
+
 ## CI cadence — 2026-10-08
 
 - Mỗi thay đổi: test liên quan và Fast CI trên commit mới nhất trước merge.
@@ -13,7 +19,7 @@
 
 Đây là hướng dẫn cài **hệ thống lõi QuangIT** từ repository [ismd5/myapp](https://github.com/ismd5/myapp). Addon được cài riêng sau khi hệ thống hoạt động.
 
-**Đối chiếu R3 recovery operations và CI cadence:** 2026-10-08, core **1.42.0** (các bước nền giữ cấu hình Node/Mongo/Redis hiện có). Cấu hình chuẩn: Node.js 22 trong Docker, MongoDB 8, Redis 8, Docker Compose v2 và Nginx/aaPanel phía trước ứng dụng.
+**Đối chiếu R3 recovery operations và CI cadence:** 2026-10-08, core **1.42.1** (các bước nền giữ cấu hình Node/Mongo/Redis hiện có). Cấu hình chuẩn: Node.js 22 trong Docker, MongoDB 8, Redis 8, Docker Compose v2 và Nginx/aaPanel phía trước ứng dụng.
 
 > Nếu chuyển hệ thống đang chạy, đọc [phần chuyển VPS](#8-chuyển-hệ-thống-đang-chạy-sang-vps-mới) trước. Giữ dữ liệu và khóa cũ; không tạo tài khoản admin hoặc khóa mã hóa mới trên VPS đích.
 

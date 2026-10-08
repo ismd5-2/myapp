@@ -1,5 +1,9 @@
 # Trạng thái dự án QuangIT
 
+## Full CI trong Hệ thống nâng cao — core 1.42.1
+
+Quản lý cập nhật có nút Chạy Full CI cho exact runtime SHA, trạng thái qua Socket.IO và link log. Dùng updater SSH forced-command, quyền updates.write/recent-auth/rate-limit/audit; duplicate và pending không được báo PASS. Host cần GitHub token Actions đọc/ghi; thiếu token hiển thị hướng dẫn và link chạy trực tiếp. Không dispatch Fast CI/deploy từ nút này. Full CI production evidence vẫn được GitHub-verified riêng.
+
 ## CI cadence — 2026-10-08
 
 Test liên quan + Fast CI trước merge; health/readiness mỗi deploy. Full CI hàng tuần, khi yêu cầu test toàn bộ hoặc trước merge thay đổi lớn về đăng nhập/phân quyền/migration/backup-restore. Chi tiết và nhãn bắt buộc: [CI_POLICY.md](CI_POLICY.md). Certification vẫn gắn đúng SHA và có thể awaiting_evidence.
@@ -8,7 +12,7 @@ Test liên quan + Fast CI trước merge; health/readiness mỗi deploy. Full CI
 
 > Cập nhật gần nhất: 2026-10-08
 > Source baseline rà soát sau P0–P7: `158e1ae2f2fa0bddf53c84377a2037a66134ca71`
-> App version: `1.42.0` (R3; rollout/evidence kiểm theo commit hiện tại)
+> App version: `1.42.1` (R3; rollout/evidence kiểm theo commit hiện tại)
 
 ## R3 Verified Recovery Operations — local verified; full DR BLOCKED, core 1.42.0
 

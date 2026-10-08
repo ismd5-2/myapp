@@ -38,6 +38,119 @@ window.renderSystemUpdates = (panel, vi) => {
   actions.append(checkButton, deployButton);
   header.append(title, actions);
 
+  const ciCard = node("div", "", "card border mb-5");
+  const ciBody = node("div", "", "card-body");
+  const ciButtons = node("div", "", "d-flex flex-wrap gap-2 mt-4");
+  const ciRun = node("button", t("Chạy Full CI", "Run Full CI"), "btn btn-sm btn-primary");
+  const ciRefresh = node("button", t("Cập nhật trạng thái CI", "Refresh CI status"), "btn btn-sm btn-light-primary");
+  ciRun.type = ciRefresh.type = "button";
+  const ciLink = node("a", t("Mở GitHub Actions", "Open GitHub Actions"), "btn btn-sm btn-light");
+  ciLink.href = "https://github.com/ismd5/myapp/actions/workflows/full-ci.yml";
+  ciLink.target = "_blank";
+  ciLink.rel = "noopener noreferrer";
+  const ciInfo = node("div", "", "text-gray-800 mt-3");
+  ciInfo.setAttribute("aria-live", "polite");
+  const ciHelp = node("div", "", "text-muted fs-7 mt-2 text-break");
+  ciButtons.append(ciRun, ciRefresh, ciLink);
+  ciBody.append(
+    node("h3", t("Kiểm thử toàn hệ thống", "Full system tests"), "fw-bold mb-2"),
+    node(
+      "div",
+      t(
+        "Kiểm thử bản đang chạy bằng GitHub Actions; không triển khai lại ứng dụng.",
+        "Test the running release with GitHub Actions; no deployment."
+      ),
+      "text-muted"
+    ),
+    ciInfo,
+    ciHelp,
+    ciButtons
+  );
+  ciCard.append(ciBody);
+  let ciSubmitting = false;
+  const patchCi = data => {
+    state.fullCi = data || null;
+    const labels = {
+      requested: t("Đã yêu cầu, đang chờ GitHub", "Requested, waiting for GitHub"),
+      queued: t("Đang chờ chạy", "Queued"),
+      in_progress: t("Đang kiểm thử", "Running tests"),
+      waiting: t("Đang chờ", "Waiting"),
+      pending: t("Đang chờ", "Pending"),
+      not_run: t("Chưa có Full CI cho commit này", "No Full CI for this commit"),
+      unknown: t(
+        "Chưa xác nhận được lượt chạy; cập nhật trạng thái hoặc xem GitHub",
+        "Run not confirmed; refresh status or check GitHub"
+      ),
+      unavailable: t("Chưa kết nối được GitHub CI", "GitHub CI is unavailable")
+    };
+    const conclusion = {
+      success: "PASS",
+      failure: "FAIL",
+      cancelled: t("Đã hủy", "Cancelled"),
+      skipped: t("Đã bỏ qua", "Skipped"),
+      timed_out: t("Hết thời gian", "Timed out")
+    };
+    ciInfo.textContent =
+      (data?.status === "completed"
+        ? conclusion[data.conclusion] || t("Không xác định", "Unknown")
+        : labels[data?.status] || t("Đang tải trạng thái CI", "Loading CI status")) +
+      (data?.sha ? " · " + short(data.sha) : "") +
+      (data?.finishedAt ? " · " + date(data.finishedAt) : "");
+    ciHelp.textContent =
+      data?.reason === "token_missing"
+        ? t(
+            "Cần cấu hình token GitHub cho ismd5/myapp có quyền Actions đọc/ghi tại /www/server/app-update/github-token. Bạn có thể chạy trực tiếp qua GitHub Actions.",
+            "Configure a GitHub token with Actions read/write at /www/server/app-update/github-token, or run directly through GitHub Actions."
+          )
+        : t(
+            "Full CI PASS là kết quả kiểm thử; chứng nhận release chỉ được ghi sau khi server xác minh đúng commit.",
+            "Full CI PASS is a test result; release certification requires server verification of the exact commit."
+          );
+    ciRun.disabled =
+      ciSubmitting ||
+      state.available === false ||
+      !data?.available ||
+      ["requested", "queued", "in_progress", "waiting", "pending"].includes(data?.status);
+    ciLink.href = /^https:\/\/github\.com\/ismd5\/myapp\/actions\/runs\/\d+$/.test(data?.url || "")
+      ? data.url
+      : "https://github.com/ismd5/myapp/actions/workflows/full-ci.yml";
+    ciLink.textContent = data?.url
+      ? t("Xem lượt chạy / log CI", "View CI run / logs")
+      : t("Mở GitHub Actions", "Open GitHub Actions");
+  };
+  ciRun.addEventListener("click", async () => {
+    if (ciSubmitting || !(await App.ensureRecentAuth())) return;
+    if (ciSubmitting || disposed) return;
+    ciSubmitting = true;
+    patchCi(state.fullCi);
+    try {
+      const response = await request("/ci", { method: "POST", body: { confirm: "FULL_CI" } });
+      const data = response?.data || response;
+      if (!disposed) patchCi(data.fullCi);
+      App.toast(
+        data.started
+          ? t("Đã yêu cầu Full CI.", "Full CI requested.")
+          : t("Full CI đã có lượt chạy đang chờ hoặc đang chạy.", "Full CI is already requested or running.")
+      );
+    } catch (error) {
+      App.toast(error.message || t("Không thể yêu cầu Full CI.", "Unable to request Full CI."), true);
+    } finally {
+      ciSubmitting = false;
+      if (!disposed) patchCi(state.fullCi);
+    }
+  });
+  ciRefresh.addEventListener("click", async () => {
+    ciRefresh.disabled = true;
+    try {
+      const response = await request("/ci");
+      if (!disposed) patchCi((response?.data || response).fullCi);
+    } catch (error) {
+      App.toast(error.message || t("Không thể đọc trạng thái CI.", "Unable to read CI status."), true);
+    } finally {
+      if (!disposed) ciRefresh.disabled = false;
+    }
+  });
+
   const unavailable = node("div", "", "alert alert-warning d-none mb-5");
   const summary = node("div", "", "row g-4 mb-5");
 
@@ -57,7 +170,7 @@ window.renderSystemUpdates = (panel, vi) => {
   const historyBody = node("div", "", "card-body");
   historyCard.append(historyBody);
 
-  panel.replaceChildren(header, unavailable, summary, progressCard, changesCard, versionsCard, historyCard);
+  panel.replaceChildren(header, unavailable, summary, ciCard, progressCard, changesCard, versionsCard, historyCard);
 
   const summaryRefs = {};
   const makeSummaryCard = (key, label) => {
@@ -345,6 +458,7 @@ window.renderSystemUpdates = (panel, vi) => {
     patchSummary(state);
     patchChanges(state.changes);
     patchVersions(state.versions, state.current?.sha);
+    patchCi(state.fullCi);
     updateControls();
   };
 
@@ -361,6 +475,7 @@ window.renderSystemUpdates = (panel, vi) => {
       text: String(state.state?.log || "")
     });
     prependHistory(state.history);
+    patchCi(state.fullCi);
     updateControls();
   };
 
