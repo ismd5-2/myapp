@@ -497,11 +497,31 @@
 
   const nextPaint = () => new Promise(resolve => requestAnimationFrame(() => resolve()));
 
+  let renderedUrl = location.pathname + location.search;
+  window.addEventListener("app:section-loaded", () => {
+    renderedUrl = location.pathname + location.search;
+  });
+  async function confirmProfileDraft(target = document) {
+    const form = target.querySelector("[data-profile-form]");
+    if (!form || form.elements.name.value === form.dataset.originalName) return true;
+    return App.confirm(App.t("profile.discard_changes"));
+  }
+
   async function loadPage(url, push = true) {
+    if (!(await confirmProfileDraft())) {
+      if (!push) history.pushState({ url: renderedUrl }, "", renderedUrl);
+      return;
+    }
     const loaderToken = schedulePageLoader();
     try {
       const response = await fetch(url, { headers: { "X-Requested-Page": "ajax" }, credentials: "same-origin" });
+      if (loaderToken !== ajaxLoadToken) return;
       const analyticsVisitId = response.headers.get("x-analytics-visit-id") || "";
+      const scope = document.querySelector('meta[name="app-csp-scope"]')?.content;
+      if (scope && response.headers.get("x-app-csp-scope") !== scope) {
+        location.assign(url);
+        return;
+      }
       if (loaderToken !== ajaxLoadToken) return;
       if (!response.ok) {
         location.href = url;
@@ -523,6 +543,7 @@
       if (loaderToken !== ajaxLoadToken) return;
       window.App?.setAnalyticsVisitId?.(analyticsVisitId, url);
       if (push) history.pushState({ url }, "", url);
+      renderedUrl = url;
       window.scrollTo({ top: 0, behavior: "smooth" });
       await nextPaint();
     } finally {
@@ -791,6 +812,7 @@
 
   window.App = Object.assign(window.App || {}, {
     request,
+    confirmProfileDraft,
     fetch: request,
     changeLanguage,
     loadPage,
@@ -1313,14 +1335,20 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
     const configured = typeof config !== "undefined" ? config?.site?.theme : "system";
     return valid(configured) ? configured : "system";
   };
+  let selectedPreference = document.documentElement.getAttribute("data-bs-theme-mode") || preference();
   const apply = mode => {
     const selected = valid(mode) ? mode : "system";
+    selectedPreference = selected;
+    localStorage.setItem("data-bs-theme", selected);
     const effective = selected === "system" ? (media.matches ? "dark" : "light") : selected;
     document.documentElement.setAttribute("data-bs-theme-mode", selected);
     document.documentElement.setAttribute("data-bs-theme", effective);
   };
 
-  apply(preference());
+  apply(selectedPreference);
+  // Metronic initializes at DOMContentLoaded; restore the chosen mode after its effective-color write.
+  if (document.readyState === "loading")
+    document.addEventListener("DOMContentLoaded", () => apply(selectedPreference), { once: true });
   document.addEventListener("click", event => {
     const item = event.target.closest('[data-kt-element="mode"][data-kt-value]');
     if (!item) return;
@@ -1331,7 +1359,7 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
     apply(mode);
   });
   const syncSystem = () => {
-    if (preference() === "system") apply("system");
+    if (selectedPreference === "system") apply("system");
   };
   if (typeof media.addEventListener === "function") media.addEventListener("change", syncSystem);
   else media.addListener?.(syncSystem);

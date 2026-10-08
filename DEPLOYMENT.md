@@ -1,5 +1,9 @@
 # Cài đặt và chuyển QuangIT sang VPS mới
 
+## R5 browser/CSP — core 1.45.0, 2026-10-08
+
+Deploy đầy đủ source và assets mới `public/js/profile-*.js`; không chép riêng template Hồ sơ. Không cần env/volume/key mới. Giữ CSP_MODE=enforce và CSP_PUBLIC_REPORT_ONLY=on: profile/admin/auth chặt, public/share/addon vẫn đo candidate trước khi enforce thêm. X-Requested-Page qua proxy cần giữ X-App-CSP-Scope để frontend tải document mới khi đổi nhóm CSP; không strip header này. Full CI bắt buộc trước merge R5; mỗi deploy kiểm health/readiness/SHA và provider smoke hiện có. Chi tiết phạm vi/test: [END_TO_END_QUALITY.md](docs/END_TO_END_QUALITY.md).
+
 ## R4 observability — đối chiếu core 1.44.0, 2026-10-08
 
 Compose thêm CLUSTER_EXPECTED_NODES (mặc định 1, 1..64) và CLUSTER_NODE_LABEL (không chứa bí mật). Giữ một node production hiện tại; chỉ đặt 2 khi rollout R8 có gate. Mongo tạo ba collection ClusterCapacityNode/Sample/Coordinator với unique instance/bucket và TTL 24 giờ/30 ngày cho node/history; không drop/change index lịch sử cũ. Xem [CLUSTER_OBSERVABILITY.md](docs/CLUSTER_OBSERVABILITY.md) về heartbeat, histogram, budget và outage/resync.

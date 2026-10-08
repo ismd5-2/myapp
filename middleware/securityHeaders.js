@@ -90,7 +90,7 @@ function buildPolicy({
 }
 
 function isStrictScriptPath(pathname = "") {
-  return /^(?:\/api(?:\/|$)|\/admin(?:\/|$)|\/auth(?:\/|$)|\/forgot-password(?:\/|$)|\/reset-password(?:\/|$))/.test(
+  return /^(?:\/api(?:\/|$)|\/admin(?:\/|$)|\/auth(?:\/|$)|\/profile(?:\/|$)|\/forgot-password(?:\/|$)|\/reset-password(?:\/|$))/.test(
     pathname
   );
 }
@@ -106,7 +106,7 @@ const PUBLIC_REPORT_ONLY = String(process.env.CSP_PUBLIC_REPORT_ONLY || "on").to
 module.exports = (req, res, next) => {
   const protectedPage = /^\/(?:api|admin|auth|setup|reset-password|forgot-password|maintenance)(?:\/|$)/.test(req.path);
   const strictScript = isStrictScriptPath(req.path);
-  const nonce = strictScript ? crypto.randomBytes(18).toString("base64") : "";
+  const nonce = crypto.randomBytes(18).toString("base64");
 
   req.cspNonce = nonce;
   res.locals.cspNonce = nonce;
@@ -123,7 +123,12 @@ module.exports = (req, res, next) => {
     "X-Frame-Options": "DENY",
     "Referrer-Policy": "strict-origin-when-cross-origin",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
-    "Cross-Origin-Opener-Policy": "same-origin"
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "X-App-CSP-Scope": strictScript
+      ? req.path === "/profile" || req.path.startsWith("/profile/")
+        ? "profile"
+        : "protected"
+      : "appearance"
   });
 
   if (MODE === "report-only") {
@@ -136,6 +141,7 @@ module.exports = (req, res, next) => {
         "Content-Security-Policy-Report-Only",
         buildPolicy({
           appearance: true,
+          nonce,
           strictScript: true
         })
       );

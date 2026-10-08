@@ -1,3 +1,4 @@
+const { viewSource } = require("../helpers/view-source");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -5,7 +6,7 @@ const path = require("node:path");
 const ejs = require("ejs");
 
 const root = path.resolve(__dirname, "../..");
-const read = file => fs.readFileSync(path.join(root, file), "utf8");
+const read = file => viewSource(file);
 const activity = require("../../services/userActivity");
 
 test("personal activity metadata keeps only bounded non-secret account context", () => {

@@ -97,3 +97,18 @@ test("CSP report collector strips query strings and aggregates fingerprints", ()
   assert.equal(snapshot.items[0].source, "https://quangit.pro/js/login-methods.js");
   assert.doesNotMatch(JSON.stringify(snapshot), /secret/);
 });
+
+test("profile enforces strict script policy and public report shares the rendered nonce", () => {
+  const profile = mockRes();
+  securityHeaders({ path: "/profile" }, profile, () => {});
+  assert.equal(profile.headers["X-App-CSP-Scope"], "profile");
+  assert.doesNotMatch(profile.headers["Content-Security-Policy"], /script-src [^;]*'unsafe-inline'/);
+  for (const path of ["/", "/share/notes/example", "/addons/notes"]) {
+    const res = mockRes();
+    securityHeaders({ path }, res, () => {});
+    assert.equal(res.headers["X-App-CSP-Scope"], "appearance");
+    assert.ok(res.locals.cspNonce);
+    assert.ok(res.headers["Content-Security-Policy-Report-Only"].includes("'nonce-" + res.locals.cspNonce + "'"));
+    assert.match(res.headers["Content-Security-Policy"], /script-src [^;]*'unsafe-inline'/);
+  }
+});

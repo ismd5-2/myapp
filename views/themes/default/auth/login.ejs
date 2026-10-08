@@ -18,7 +18,8 @@
 			(() => {
 				const configured = <%-JSON.stringify(systemData.dynamicConfig.site_theme || "system")%>;
 				let mode = localStorage.getItem("data-bs-theme") || configured;
-				if (mode === "system") mode = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+				document.documentElement.setAttribute("data-bs-theme-mode", mode);
+      if (mode === "system") mode = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 				document.documentElement.setAttribute("data-bs-theme", mode);
 			})();
 		</script>

@@ -4,10 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title><%=t("pages.verify_email")%> - <%=systemData.dynamicConfig.site_name%></title>
-  <script>
+  <script nonce="<%=cspNonce%>">
     (() => {
       const configured = <%-JSON.stringify(systemData.dynamicConfig.site_theme || "system")%>;
       let mode = localStorage.getItem("data-bs-theme") || configured;
+      document.documentElement.setAttribute("data-bs-theme-mode", mode);
       if (mode === "system") mode = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
       document.documentElement.setAttribute("data-bs-theme", mode);
     })();
@@ -33,9 +34,10 @@
   <% if (token) { %>
   <script src="/plugins/global/plugins.bundle.js"></script>
   <link rel="stylesheet" href="/css/ui-feedback.css">
+  <%-include("../footer/config")%>
   <script src="/js/ui-feedback.js"></script>
   <script src="<%=systemData.dynamicConfig.site_url%>/js/scripts.js"></script>
-  <script>
+  <script nonce="<%=cspNonce%>">
   "use strict";
   App.request("/api/auth/email/verification/confirm", { method: "POST", body: { token: <%-JSON.stringify(token)%> } })
     .then(() => { App.toast(<%-JSON.stringify(t("auth.email_verified"))%>); document.querySelector("#verify-status").textContent = <%-JSON.stringify(t("auth.email_verified"))%>; })

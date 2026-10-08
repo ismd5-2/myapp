@@ -19,7 +19,7 @@
 </div>
 <% } %>
 <!-- ================= ĐỔI MẬT KHẨU ================= -->
-<div class="card mb-5 mb-xl-10" data-password-card>
+<div class="card mb-5 mb-xl-10" data-password-card data-force-password-change="<%=mustChangePassword ? "1" : "0"%>">
   <div class="card-header border-0 pt-5">
     <div class="card-title">
       <div>
@@ -52,49 +52,7 @@
   </div>
 </div>
 
-<script>
-"use strict";
-/* Xử lý form đổi mật khẩu: kiểm tra trùng khớp phía client rồi gọi API đổi mật khẩu.
-   Server sẽ thu hồi tất cả phiên khác nhưng giữ lại phiên hiện tại. */
-(() => {
-  const card = document.querySelector("[data-password-card]");
-  if (!card || card.dataset.bound === "1") return;
-  card.dataset.bound = "1";
-
-  const form = card.querySelector("[data-password-form]");
-  const message = card.querySelector("[data-password-message]");
-
-  /** Hiển thị thông báo thành công (xanh) hoặc lỗi (đỏ) trên đầu thẻ. */
-  const show = (text, isError = false) => {
-    App.toast(text, isError);
-  };
-
-  form?.addEventListener("submit", async event => {
-    event.preventDefault();
-    const button = form.querySelector('[type="submit"]');
-    const data = Object.fromEntries(new FormData(form).entries());
-
-    if (data.newPassword !== data.confirmPassword) {
-      show(<%-JSON.stringify(t("auth.password_mismatch"))%>, true);
-      return;
-    }
-
-    button.disabled = true;
-    try {
-      await App.request("/api/auth/password/change", { method: "POST", body: data });
-      form.reset();
-      show(<%-JSON.stringify(t("auth.password_changed_current_session"))%>);
-      if (<%=mustChangePassword ? "true" : "false"%>) {
-        window.setTimeout(() => location.replace("/profile?tab=security"), 250);
-      }
-    } catch (error) {
-      show(error.message || <%-JSON.stringify(t("admin.request_failed"))%>, true);
-    } finally {
-      button.disabled = false;
-    }
-  });
-})();
-</script>
+<script src="/js/profile-settings.js"></script>
 
 <% if (!mustChangePassword) { %>
 <!-- ================= XÁC THỰC HAI LỚP (2FA) ================= -->
@@ -152,133 +110,7 @@
   </div>
 </div>
 
-<script>
-(() => {
-  const card = document.querySelector("#two-factor-card");
-  if (!card || card.dataset.bound === "1") return;
-  card.dataset.bound = "1";
-  const errorBox = card.querySelector("[data-2fa-error]");
-  let errorTimer = null;
-  const hideError = () => {
-    if (!errorBox) return;
-    errorBox.classList.add("d-none");
-    errorBox.textContent = "";
-  };
-  const showError = error => {
-    if (!errorBox) return;
-    clearTimeout(errorTimer);
-    App.toast(error?.message || <%-JSON.stringify(t("security.request_failed"))%>, true);
-    errorTimer = setTimeout(hideError, 3000);
-  };
-  const retryAfterError = button => {
-    setTimeout(() => {
-      button.disabled = false;
-      card.querySelector("[data-2fa-confirm-code]")?.focus();
-    }, 3000);
-  };
-  card.querySelector("[data-2fa-setup]")?.addEventListener("click", async event => {
-    event.currentTarget.disabled = true;
-    try {
-      const response = await App.request("/api/auth/2fa/setup", { method: "POST" });
-      const data = response?.data || response;
-      card.querySelector("[data-2fa-secret]").value = data.secret || "";
-      const qr = card.querySelector("[data-2fa-qr]");
-      if (data.qrCode) qr.src = data.qrCode; else qr.classList.add("d-none");
-      card.querySelector("[data-2fa-setup-panel]").classList.remove("d-none");
-    } catch (error) { showError(error); }
-    finally { event.currentTarget.disabled = false; }
-  });
-  card.querySelector("[data-2fa-confirm]")?.addEventListener("click", async event => {
-    const button = event.currentTarget;
-    button.disabled = true;
-    hideError();
-    try {
-      const codeInput = card.querySelector("[data-2fa-confirm-code]");
-      const code = codeInput.value.trim();
-      const response = await App.request("/api/auth/2fa/confirm", { method: "POST", body: { code } });
-      const data = response?.data || response;
-      const recovery = card.querySelector("[data-2fa-recovery]");
-      card.querySelector("[data-2fa-recovery-codes]").textContent = (data.recoveryCodes || []).join("\n");
-      prepareRecoveryDownload((data.recoveryCodes || []).join("\n"));
-      recovery.classList.remove("d-none");
-      card.querySelector("[data-2fa-setup-panel]").classList.add("d-none");
-      card.querySelector("[data-2fa-setup]").classList.add("d-none");
-      button.disabled = false;
-    } catch (error) {
-      showError(error);
-      retryAfterError(button);
-    }
-  });
-  card.querySelector("[data-2fa-copy-recovery]")?.addEventListener("click", async () => {
-    const codes = card.querySelector("[data-2fa-recovery-codes]")?.textContent || "";
-    try {
-      await navigator.clipboard.writeText(codes);
-      App.toast(<%-JSON.stringify(t("security.recovery_codes_copied"))%>);
-    } catch (error) { showError(error); }
-  });
-  let recoveryDownloadUrl = null;
-  let recoveryDownloadTimer = null;
-  let recoveryDownloadRemaining = 0;
-  const downloadButton = card.querySelector("[data-2fa-download-recovery]");
-  const downloadLabel = <%-JSON.stringify(t("security.download_recovery_codes"))%>;
-  const downloadSecondsLabel = <%-JSON.stringify(t("security.download_seconds"))%>;
-  const downloadExpiredLabel = <%-JSON.stringify(t("security.download_expired"))%>;
-  const expireRecoveryDownload = () => {
-    if (recoveryDownloadTimer) clearInterval(recoveryDownloadTimer);
-    recoveryDownloadTimer = null;
-    if (recoveryDownloadUrl) URL.revokeObjectURL(recoveryDownloadUrl);
-    recoveryDownloadUrl = null;
-    recoveryDownloadRemaining = 0;
-    if (downloadButton) {
-      downloadButton.disabled = true;
-      downloadButton.textContent = downloadExpiredLabel;
-    }
-  };
-  const prepareRecoveryDownload = codes => {
-    expireRecoveryDownload();
-    if (!downloadButton || !codes) return;
-    const blob = new Blob([codes + "\n"], { type: "text/plain;charset=utf-8" });
-    recoveryDownloadUrl = URL.createObjectURL(blob);
-    recoveryDownloadRemaining = 60;
-    downloadButton.disabled = false;
-    downloadButton.textContent = downloadLabel + ": " + recoveryDownloadRemaining + " " + downloadSecondsLabel;
-    recoveryDownloadTimer = setInterval(() => {
-      recoveryDownloadRemaining -= 1;
-      if (recoveryDownloadRemaining <= 0) return expireRecoveryDownload();
-      downloadButton.textContent = downloadLabel + ": " + recoveryDownloadRemaining + " " + downloadSecondsLabel;
-    }, 1000);
-  };
-  downloadButton?.addEventListener("click", () => {
-    if (!recoveryDownloadUrl || downloadButton.disabled) return;
-    const link = document.createElement("a");
-    link.href = recoveryDownloadUrl;
-    link.download = "app-2fa-recovery-codes.txt";
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    downloadButton.disabled = true;
-    if (recoveryDownloadTimer) clearInterval(recoveryDownloadTimer);
-    recoveryDownloadTimer = null;
-    const urlToRevoke = recoveryDownloadUrl;
-    recoveryDownloadUrl = null;
-    window.setTimeout(() => URL.revokeObjectURL(urlToRevoke), 1000);
-  });
-  card.querySelector("[data-2fa-recovery-saved]")?.addEventListener("click", () => {
-    expireRecoveryDownload();
-    const codes = card.querySelector("[data-2fa-recovery-codes]");
-    if (codes) codes.textContent = "";
-    location.reload();
-  });
-  card.querySelector("[data-2fa-disable]")?.addEventListener("click", async event => {
-    event.currentTarget.disabled = true;
-    try {
-      const code = card.querySelector("[data-2fa-disable-code]").value.trim();
-      await App.request("/api/auth/2fa/disable", { method: "POST", body: { code } });
-      location.reload();
-    } catch (error) { showError(error); event.currentTarget.disabled = false; }
-  });
-})();
-</script>
+<script src="/js/profile-settings-2.js"></script>
 
 <%- include("login-methods") %>
 <%- include("api-keys") %>

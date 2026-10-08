@@ -388,7 +388,19 @@
     "avatar_too_large": "Ảnh đại diện vượt quá 2 MB.",
     "avatar_updated": "Đã cập nhật ảnh đại diện.",
     "password_description": "Đổi mật khẩu đăng nhập. Các phiên đăng nhập khác sẽ bị thu hồi.",
-    "current_password": "Mật khẩu hiện tại"
+    "current_password": "Mật khẩu hiện tại",
+    "discard_changes": "Bạn có thay đổi chưa lưu. Bỏ thay đổi và tiếp tục?",
+    "unlink_provider": "Gỡ liên kết {{provider}}?",
+    "link_provider": "Liên kết tài khoản với {{provider}}?",
+    "provider_linked": " · Đã liên kết",
+    "provider_not_linked": " · Chưa liên kết",
+    "unlink": "Gỡ liên kết",
+    "link": "Liên kết",
+    "unlinked": "Đã gỡ liên kết.",
+    "telegram_open": "Mở bot Telegram để xác nhận liên kết",
+    "telegram_hint": "Liên kết có hiệu lực trong 5 phút. Bấm Start trong cuộc trò chuyện riêng với bot.",
+    "linked": "Đã liên kết tài khoản.",
+    "link_failed": "Không thể liên kết. Tài khoản nhà cung cấp có thể đã được liên kết với tài khoản khác."
   },
   "modal": {
     "test_body": "Trình tải modal đang hoạt động."
