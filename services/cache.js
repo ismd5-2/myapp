@@ -246,6 +246,7 @@ async function remember(namespaceValue, keyValue, producer, options = {}) {
   if (pending.has(pendingKey)) return pending.get(pendingKey);
 
   const generation = generations.get(namespace) || 0;
+  generations.set(namespace, generation);
   const task = Promise.resolve()
     .then(async () => {
       if (redis.ready()) {
@@ -326,7 +327,8 @@ function scheduleRemoteRebuild(namespace) {
 
 async function resync() {
   return syncContext.run({ remote: true }, async () => {
-    for (const namespace of stores.keys()) clearLocal(namespace);
+    for (const namespace of new Set([...stores.keys(), ...generations.keys(), ...rebuilders.keys()]))
+      clearLocal(namespace);
     const ordered = [...rebuilders.entries()].sort((a, b) => a[1].priority - b[1].priority);
     for (const [, entry] of ordered) await entry.handler();
   });

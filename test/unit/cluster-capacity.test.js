@@ -116,3 +116,59 @@ test("resync rejects a failed rebuild, retries, and fences producers started bef
   await cache.resync();
   assert.equal(cache.get("r4-race", "value"), "fresh");
 });
+
+test("a Redis reconnect during reconciliation cannot certify the older epoch", async () => {
+  const { EventEmitter } = require("node:events");
+  const clients = [];
+  class Redis extends EventEmitter {
+    constructor() {
+      super();
+      clients.push(this);
+      this.isReady = false;
+    }
+    async connect() {
+      this.isReady = true;
+      this.emit("ready");
+    }
+    duplicate() {
+      return new Redis();
+    }
+    async subscribe() {}
+    async unsubscribe() {}
+    async ping() {}
+    destroy() {
+      this.isReady = false;
+    }
+  }
+  const driver = require("../../services/realtimeCluster").createRealtimeCluster({
+    env: { REALTIME_DRIVER: "redis", REDIS_URL: "redis://fixture" },
+    createClient: () => new Redis()
+  });
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  let finish,
+    calls = 0;
+  const reconcile = async () => {
+    if (++calls === 1)
+      await new Promise(resolve => {
+        finish = resolve;
+      });
+  };
+  try {
+    await driver.init();
+    driver.setReconnectHandler(reconcile);
+    await flush();
+    clients[1].isReady = false;
+    clients[1].emit("reconnecting");
+    clients[1].isReady = true;
+    clients[1].emit("ready");
+    finish();
+    await flush();
+    assert.equal(driver.stats().resyncStatus, "pending");
+    driver.setReconnectHandler(reconcile);
+    await flush();
+    assert.equal(calls, 2);
+    assert.equal(driver.stats().resyncStatus, "ready");
+  } finally {
+    await driver.stop();
+  }
+});
