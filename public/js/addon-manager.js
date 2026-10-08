@@ -3,7 +3,7 @@
   window.renderAddonManager = async (panel, vi) => {
     const host = document.createElement("div");
     panel.replaceChildren(host);
-    const text = (vn, en) => (vi ? vn : en);
+
     const node = (tag, content = "", classes = "") => {
       const element = document.createElement(tag);
       element.textContent = content;
@@ -33,39 +33,33 @@
       });
       return btn;
     };
-    host.append(node("h2", text("Quản lý tiện ích", "Utility manager"), "mb-4"), notice);
+    host.append(node("h2", App.t("frontend.addon_manager.utility_manager"), "mb-4"), notice);
     host.append(
       node(
         "p",
-        text(
-          "Chỉ cài mã từ nguồn bạn tin cậy. Tiện ích có mã server và JavaScript giao diện; quyền khai báo không phải sandbox.",
-          "Install trusted code only. Utilities include server and browser JavaScript; declared permissions are not a sandbox."
-        ),
+        App.t("frontend.addon_manager.install_trusted_code_only_utilities_include_server_and_browser_ja"),
         "text-gray-700"
       )
     );
     const links = node("div", "", "d-flex flex-wrap gap-2 mb-5");
-    const examples = node("a", text("Tiện ích mẫu", "Example utilities"), "btn btn-sm btn-light-primary");
+    const examples = node("a", App.t("frontend.addon_manager.example_utilities"), "btn btn-sm btn-light-primary");
     examples.href = "/addons/examples";
-    const utilities = node("a", text("Mở danh sách tiện ích", "Open utilities"), "btn btn-sm btn-light-primary");
+    const utilities = node("a", App.t("frontend.addon_manager.open_utilities"), "btn btn-sm btn-light-primary");
     utilities.href = "/addons";
     links.append(examples, utilities);
     host.append(links);
     const installer = node("div", "", "border rounded p-5 mb-6");
-    installer.append(node("h3", text("Cài mới / cập nhật từ ZIP", "Install / update ZIP"), "fs-5"));
+    installer.append(node("h3", App.t("frontend.addon_manager.install_update_zip"), "fs-5"));
     const file = node("input", "", "form-control form-control-sm mb-3");
     file.type = "file";
     file.accept = ".zip,application/zip";
-    file.setAttribute("aria-label", text("Gói tiện ích ZIP, tối đa 2 MiB", "Utility ZIP, up to 2 MiB"));
+    file.setAttribute("aria-label", App.t("frontend.addon_manager.utility_zip_up_to_2_mib"));
     const preview = node("div");
     installer.append(
       file,
       node(
         "p",
-        text(
-          "Tối đa 2 MiB. Gói mới được cài ở trạng thái tắt; cập nhật sẽ sao lưu trước.",
-          "Up to 2 MiB. New utilities start disabled; updates create a backup first."
-        ),
+        App.t("frontend.addon_manager.up_to_2_mib_new_utilities_start_disabled_updates_create_a_backup_"),
         "text-muted fs-7"
       ),
       preview
@@ -79,7 +73,7 @@
       const selected = file.files[0];
       if (!selected) return;
       try {
-        if (selected.size > 2 * 1024 * 1024) throw new Error(text("Gói vượt quá 2 MiB.", "Package exceeds 2 MiB."));
+        if (selected.size > 2 * 1024 * 1024) throw new Error(App.t("frontend.addon_manager.package_exceeds_2_mib"));
         const archive = await new Promise((resolve, reject) => {
           const reader = new FileReader();
           reader.onload = () => resolve(String(reader.result).split(",")[1]);
@@ -91,61 +85,65 @@
         const trustClass = info.trust?.trusted ? "badge-light-success" : "badge-light-warning";
         const trustText = info.trust?.trusted
           ? info.trust.source === "official"
-            ? text("Chính thức · đã xác minh nội dung", "Official · content verified")
-            : text("Checksum đã được tin cậy", "Trusted checksum")
-          : text("Chưa tin cậy", "Untrusted");
+            ? App.t("frontend.addon_manager.official_content_verified")
+            : App.t("frontend.addon_manager.trusted_checksum")
+          : App.t("frontend.addon_manager.untrusted");
         const meta = node("div", "", "d-flex flex-wrap gap-2 mb-3");
         meta.append(
           node("span", trustText, "badge " + trustClass),
-          node("span", text("Data v", "Data v") + info.manifest.dataVersion, "badge badge-light")
+          node("span", App.t("frontend.addon_manager.data_v") + info.manifest.dataVersion, "badge badge-light")
         );
         preview.append(
           node("h4", `${info.manifest.name} · ${info.manifest.version}`, "fs-5"),
           node("p", info.manifest.description),
           meta,
-          node("p", text("Quyền yêu cầu: ", "Requested permissions: ") + (info.manifest.permissions.join(", ") || "—")),
-          node("p", text("Phiên bản đang cài: ", "Installed version: ") + (info.installedVersion || "—")),
-          node("div", "Archive SHA-256: " + info.digest, "font-monospace fs-8 text-break"),
-          node("div", "Content SHA-256: " + info.contentDigest, "font-monospace fs-8 text-break mb-3")
+          node(
+            "p",
+            App.t("frontend.addon_manager.requested_permissions") + (info.manifest.permissions.join(", ") || "—")
+          ),
+          node("p", App.t("frontend.addon_manager.installed_version") + (info.installedVersion || "—")),
+          node("div", App.t("frontend.addon_manager.archive_sha_256") + info.digest, "font-monospace fs-8 text-break"),
+          node(
+            "div",
+            App.t("frontend.addon_manager.content_sha_256") + info.contentDigest,
+            "font-monospace fs-8 text-break mb-3"
+          )
         );
 
         const limits = info.budget || {};
         preview.append(
           node(
             "div",
-            text(
-              `Budget: body ${Math.round((limits.bodyBytes || 0) / 1024)} KiB · upload ${Math.round(
-                (limits.uploadBytes || 0) / 1024
-              )} KiB · runtime ${Math.round((limits.runtimeMs || 0) / 1000)}s`,
-              `Budget: body ${Math.round((limits.bodyBytes || 0) / 1024)} KiB · upload ${Math.round(
-                (limits.uploadBytes || 0) / 1024
-              )} KiB · runtime ${Math.round((limits.runtimeMs || 0) / 1000)}s`
-            ),
+            App.t("frontend.addon_manager.budget_body_kib_upload_kib_runtime_s", {
+              value: Math.round((limits.bodyBytes || 0) / 1024),
+              value2: Math.round((limits.uploadBytes || 0) / 1024),
+              value3: Math.round((limits.runtimeMs || 0) / 1000)
+            }),
             "text-muted fs-7 mb-3"
           )
         );
 
         const diff = info.capabilityDiff || {};
         const additions = [
-          ...(diff.addedPermissions || []).map(value => text("Quyền mới: ", "New permission: ") + value),
-          ...(diff.addedRoutes || []).map(value => text("Route mới: ", "New route: ") + value),
-          ...(diff.publicAssetsAdded || []).map(value => text("Public asset mới: ", "New public asset: ") + value),
-          ...(diff.accessExpanded ? [text("Mở rộng đối tượng được sử dụng", "Access audience expanded")] : []),
-          ...(diff.nativeAdded ? [text("Thêm native Node code", "Adds native Node code")] : []),
-          ...(diff.homepageAdded ? [text("Có thể thay trang chủ", "Can replace homepage")] : []),
+          ...(diff.addedPermissions || []).map(value => App.t("frontend.addon_examples.new_permission") + value),
+          ...(diff.addedRoutes || []).map(value => App.t("frontend.addon_examples.new_route") + value),
+          ...(diff.publicAssetsAdded || []).map(value => App.t("frontend.addon_manager.new_public_asset") + value),
+          ...(diff.accessExpanded ? [App.t("frontend.addon_manager.access_audience_expanded")] : []),
+          ...(diff.nativeAdded ? [App.t("frontend.addon_examples.adds_native_node_code")] : []),
+          ...(diff.homepageAdded ? [App.t("frontend.addon_examples.can_replace_homepage")] : []),
           ...(diff.dataVersionChanged
             ? [
-                text(
-                  `Data schema: v${diff.fromDataVersion} → v${diff.toDataVersion}`,
-                  `Data schema: v${diff.fromDataVersion} → v${diff.toDataVersion}`
-                )
+                App.t("frontend.addon_manager.data_schema_v_v", {
+                  fromDataVersion: diff.fromDataVersion,
+                  toDataVersion: diff.toDataVersion
+                })
               ]
             : [])
         ];
         if (additions.length) {
           const warning = node("div", "", "alert alert-warning py-3 px-4 mb-4");
           warning.append(
-            node("div", text("Thay đổi capability cần duyệt", "Capability changes require approval"), "fw-bold mb-2")
+            node("div", App.t("frontend.addon_manager.capability_changes_require_approval"), "fw-bold mb-2")
           );
           const list = node("ul", "", "mb-0 ps-5");
           for (const value of additions) list.append(node("li", value));
@@ -164,10 +162,7 @@
             trustApproval,
             node(
               "span",
-              text(
-                "Tin cậy chính xác Content SHA-256 này và lưu vào allowlist.",
-                "Trust this exact Content SHA-256 and save it to the allowlist."
-              ),
+              App.t("frontend.addon_manager.trust_this_exact_content_sha_256_and_save_it_to_the_allowlist"),
               "form-check-label"
             )
           );
@@ -180,10 +175,7 @@
               nativeApproval,
               node(
                 "span",
-                text(
-                  "Cho phép gói này chạy native Node code trong tiến trình ứng dụng.",
-                  "Allow this package to run native Node code in the application process."
-                ),
+                App.t("frontend.addon_manager.allow_this_package_to_run_native_node_code_in_the_application_pro"),
                 "form-check-label text-danger"
               )
             );
@@ -193,13 +185,13 @@
         }
 
         const install = button(
-          text("Cài đặt / cập nhật", "Install / update"),
+          App.t("frontend.addon_manager.install_update"),
           async () => {
             if (!info.trust?.trusted) {
               if (!trustApproval?.checked)
-                throw new Error(text("Bạn chưa duyệt checksum nội dung.", "Content checksum is not approved."));
+                throw new Error(App.t("frontend.addon_manager.content_checksum_is_not_approved"));
               if (info.manifest.native && !nativeApproval?.checked)
-                throw new Error(text("Native Node code chưa được duyệt.", "Native Node code is not approved."));
+                throw new Error(App.t("frontend.addon_manager.native_node_code_is_not_approved"));
               await request("/trust/approve", {
                 archive,
                 allowNative: nativeApproval?.checked === true,
@@ -210,10 +202,7 @@
             let capabilityApproval;
             if (diff.requiresApproval) {
               const approved = await App.confirm(
-                text(
-                  "Bản cập nhật yêu cầu capability mới. Xác nhận áp dụng đúng thay đổi đang hiển thị?",
-                  "This update requests new capabilities. Approve the exact changes shown above?"
-                )
+                App.t("frontend.addon_manager.this_update_requests_new_capabilities_approve_the_exact_changes_s")
               );
               if (!approved) return;
               capabilityApproval = diff.fingerprint;
@@ -223,18 +212,14 @@
             generation++;
             file.value = "";
             preview.replaceChildren();
-            show(
-              text("Đã cài đặt. Bạn có thể bật tiện ích bên dưới.", "Installed. You can enable the utility below."),
-              false,
-              install
-            );
+            show(App.t("frontend.addon_manager.installed_you_can_enable_the_utility_below"), false, install);
             await refresh();
           },
           "primary"
         );
         preview.append(install);
       } catch (error) {
-        show(error.message || text("Không đọc được gói ZIP.", "Cannot read ZIP package."), true, installer);
+        show(error.message || App.t("frontend.addon_manager.cannot_read_zip_package"), true, installer);
       }
     });
     const list = node("div", "", "d-flex flex-column gap-5");
@@ -247,10 +232,7 @@
         list.append(
           node(
             "p",
-            text(
-              "Chưa có tiện ích. Mở Thư viện Tiện ích để cài đặt.",
-              "No utilities installed. Open the Utility Library to install one."
-            ),
+            App.t("frontend.addon_manager.no_utilities_installed_open_the_utility_library_to_install_one"),
             "text-muted"
           )
         );
@@ -260,10 +242,10 @@
         const heading = node("div", "", "d-flex align-items-center flex-wrap gap-2 mb-3");
         const health = item.health?.status || "unknown";
         const healthLabels = {
-          healthy: text("Khoẻ", "Healthy"),
-          degraded: text("Suy giảm", "Degraded"),
-          quarantined: text("Đã cách ly", "Quarantined"),
-          unknown: text("Chưa kiểm tra", "Unknown")
+          healthy: App.t("frontend.addon_manager.healthy"),
+          degraded: App.t("frontend.addon_manager.degraded"),
+          quarantined: App.t("frontend.addon_manager.quarantined"),
+          unknown: App.t("frontend.addon_manager.unknown")
         };
         const healthClasses = {
           healthy: "badge-light-success",
@@ -273,15 +255,15 @@
         };
         const trustSource = item.trust?.source || "legacy";
         const trustLabels = {
-          official: text("Chính thức", "Official"),
-          checksum: text("Checksum tin cậy", "Trusted checksum"),
-          legacy: text("Legacy", "Legacy")
+          official: App.t("frontend.addon_examples.official"),
+          checksum: App.t("frontend.addon_manager.trusted_checksum_2"),
+          legacy: App.t("frontend.addon_manager.legacy")
         };
         heading.append(
           node("h3", `${item.manifest.name} · ${item.manifest.version}`, "fs-5 mb-0 me-2"),
           node(
             "span",
-            item.enabled ? text("Đang bật", "Enabled") : text("Đang tắt", "Disabled"),
+            item.enabled ? App.t("frontend.addon_examples.enabled") : App.t("frontend.addon_manager.disabled"),
             "badge badge-light-primary"
           ),
           node("span", healthLabels[health] || health, "badge " + (healthClasses[health] || "badge-light")),
@@ -302,14 +284,12 @@
           ),
           node(
             "div",
-            text(
-              `Budget: upload ${Math.round((budget.uploadBytes || 0) / 1024 / 1024)} MiB · body ${Math.round(
-                (budget.bodyBytes || 0) / 1024
-              )} KiB · runtime ${Math.round((budget.runtimeMs || 0) / 1000)}s · concurrent ${budget.maxConcurrent || 0}`,
-              `Budget: upload ${Math.round((budget.uploadBytes || 0) / 1024 / 1024)} MiB · body ${Math.round(
-                (budget.bodyBytes || 0) / 1024
-              )} KiB · runtime ${Math.round((budget.runtimeMs || 0) / 1000)}s · concurrent ${budget.maxConcurrent || 0}`
-            ),
+            App.t("frontend.addon_manager.budget_upload_mib_body_kib_runtime_s_concurrent", {
+              value: Math.round((budget.uploadBytes || 0) / 1024 / 1024),
+              value2: Math.round((budget.bodyBytes || 0) / 1024),
+              value3: Math.round((budget.runtimeMs || 0) / 1000),
+              value4: budget.maxConcurrent || 0
+            }),
             "text-muted fs-8 mb-3"
           )
         );
@@ -317,10 +297,10 @@
         if (health === "quarantined") {
           const alert = node("div", "", "alert alert-danger d-flex flex-column gap-1 py-3 px-4");
           alert.append(
-            node("div", text("Tiện ích đã được cách ly khỏi core.", "Utility quarantined from core."), "fw-bold"),
+            node("div", App.t("frontend.addon_manager.utility_quarantined_from_core"), "fw-bold"),
             node(
               "div",
-              item.health?.lastReason || text("Vượt ngưỡng lỗi an toàn.", "Safety failure threshold exceeded."),
+              item.health?.lastReason || App.t("frontend.addon_manager.safety_failure_threshold_exceeded"),
               "fs-7 text-break"
             )
           );
@@ -329,24 +309,21 @@
           body.append(
             node(
               "p",
-              text(
-                "Lần chạy gần nhất có lỗi. Xem Nhật ký hệ thống, lọc theo mã tiện ích: ",
-                "An execution failed. Check System logs for utility: "
-              ) + item._id,
+              App.t("frontend.addon_manager.an_execution_failed_check_system_logs_for_utility") + item._id,
               "text-danger"
             )
           );
         }
         const accessRow = node("div", "", "d-flex flex-wrap align-items-center gap-3 mb-4");
-        const accessLabel = node("label", text("Quyền sử dụng", "Access"), "form-label mb-0");
+        const accessLabel = node("label", App.t("frontend.addon_manager.access"), "form-label mb-0");
         const accessSelect = node("select", "", "form-select form-select-sm w-auto");
         accessSelect.id = "addon-access-" + item._id;
         accessLabel.htmlFor = accessSelect.id;
         const rank = { user: 1, moderator: 2, admin: 3 };
         for (const [value, label] of [
-          ["user", text("User và Moderator", "User and Moderator")],
-          ["moderator", text("Chỉ Moderator", "Moderator only")],
-          ["admin", text("Chỉ Admin", "Admin only")]
+          ["user", App.t("frontend.addon_manager.user_and_moderator")],
+          ["moderator", App.t("frontend.addon_manager.moderator_only")],
+          ["admin", App.t("frontend.addon_manager.admin_only")]
         ]) {
           const option = node("option", label);
           option.value = value;
@@ -354,11 +331,11 @@
           accessSelect.append(option);
         }
         accessSelect.value = rank[item.access] > rank[item.manifest.access] ? item.access : item.manifest.access;
-        const saveAccess = button(text("Lưu quyền", "Save access"), async () => {
+        const saveAccess = button(App.t("frontend.addon_manager.save_access"), async () => {
           await request(`/${item._id}/access`, { access: accessSelect.value });
           pendingNotice = {
             id: item._id,
-            text: text("Đã cập nhật quyền. Admin luôn được sử dụng.", "Access updated. Admin always retains access.")
+            text: App.t("frontend.addon_manager.access_updated_admin_always_retains_access")
           };
           await refresh();
         });
@@ -367,18 +344,12 @@
         if (item.manifest.native?.homepage) {
           const row = node("div", "", "border rounded p-3 mb-4");
           row.append(
-            node(
-              "p",
-              text(
-                "Trang chủ chung cho mọi người, kể cả khách chưa đăng nhập. Khi tắt tiện ích, trang chủ gốc được khôi phục.",
-                "Shared homepage for everyone, including guests. Disabling the utility restores the original home."
-              )
-            )
+            node("p", App.t("frontend.addon_manager.shared_homepage_for_everyone_including_guests_disabling_the_utili"))
           );
           const toggle = button(
             item.homepage
-              ? text("Bỏ làm trang chủ", "Restore original home")
-              : text("Cho phép làm trang chủ", "Use as shared homepage"),
+              ? App.t("frontend.addon_manager.restore_original_home")
+              : App.t("frontend.addon_manager.use_as_shared_homepage"),
             async () => {
               await request(`/${item._id}/homepage`, { homepage: !item.homepage });
               await refresh();
@@ -391,29 +362,28 @@
         const actionItems = [];
         if (health === "quarantined") {
           actionItems.push({
-            label: text("Kiểm tra & khôi phục", "Validate & recover"),
+            label: App.t("frontend.addon_manager.validate_recover"),
             action: async () => {
               await request(`/${item._id}/recover`, {});
               pendingNotice = {
                 id: item._id,
-                text: text(
-                  "Tiện ích đã vượt kiểm tra và thoát cách ly.",
-                  "Utility passed validation and left quarantine."
-                )
+                text: App.t("frontend.addon_manager.utility_passed_validation_and_left_quarantine")
               };
               await refresh();
             }
           });
         } else {
           actionItems.push({
-            label: item.enabled ? text("Tắt tiện ích", "Disable utility") : text("Bật tiện ích", "Enable utility"),
+            label: item.enabled
+              ? App.t("frontend.addon_manager.disable_utility")
+              : App.t("frontend.addon_manager.enable_utility"),
             action: async () => {
               await request(`/${item._id}/enabled`, { enabled: !item.enabled });
               pendingNotice = {
                 id: item._id,
                 text: item.enabled
-                  ? text("Đã tắt tiện ích.", "Utility disabled.")
-                  : text("Đã bật tiện ích.", "Utility enabled.")
+                  ? App.t("frontend.addon_examples.utility_disabled")
+                  : App.t("frontend.addon_examples.utility_enabled")
               };
               await refresh();
             }
@@ -421,49 +391,46 @@
         }
         if (item.enabled && health !== "quarantined")
           actionItems.push({
-            label: text("Mở tiện ích", "Open utility"),
+            label: App.t("frontend.addon_catalog.open_utility"),
             href: "/addons/" + item._id
           });
         if (item.history.length)
           actionItems.push({
-            label: text("Quay lại bản trước", "Roll back"),
+            label: App.t("frontend.addon_manager.roll_back"),
             action: async () => {
               if (
                 !(await App.confirm(
-                  text(
-                    "Quay lại mã và cấu hình phiên bản trước? Dữ liệu hiện tại được giữ nguyên.",
-                    "Restore the previous code and settings? Current data will be kept."
-                  )
+                  App.t("frontend.addon_manager.restore_the_previous_code_and_settings_current_data_will_be_kept")
                 ))
               )
                 return;
               await request(`/${item._id}/rollback`, {});
-              pendingNotice = { id: item._id, text: text("Đã quay lại bản trước.", "Rolled back.") };
+              pendingNotice = { id: item._id, text: App.t("frontend.addon_manager.rolled_back") };
               await refresh();
             }
           });
         if (item.lastBackup)
           actionItems.push({
-            label: text("Tải bản sao lưu", "Download backup"),
+            label: App.t("frontend.addon_manager.download_backup"),
             href: "/api/admin/addons/backups/" + encodeURIComponent(item.lastBackup),
             download: true
           });
         if (item.lastBackupArchive)
           actionItems.push({
-            label: text("Tải gói code đã sao lưu", "Download recovery ZIP"),
+            label: App.t("frontend.addon_manager.download_recovery_zip"),
             href: "/api/admin/addons/backups/" + encodeURIComponent(item.lastBackupArchive),
             download: true
           });
-        const actions = App.actionMenu(actionItems, { label: text("Thao tác", "Actions") });
+        const actions = App.actionMenu(actionItems, { label: App.t("login_security.actions") });
         body.append(actions);
         const appearance = node("details", "", "my-4");
-        appearance.append(node("summary", text("Chỉnh giao diện hiển thị", "Edit presentation"), "cursor-pointer"));
+        appearance.append(node("summary", App.t("frontend.addon_manager.edit_presentation"), "cursor-pointer"));
         const appearanceForm = node("form", "", "mt-4");
         const appearanceInputs = {};
         for (const [key, label, max] of [
-          ["name", text("Tên hiển thị (để trống dùng tên gốc)", "Display name (empty uses package name)"), 100],
-          ["description", text("Mô tả hiển thị", "Display description"), 1000],
-          ["html", text("Nội dung đầu trang (HTML)", "Page introduction (HTML)"), 65536]
+          ["name", App.t("frontend.addon_manager.display_name_empty_uses_package_name"), 100],
+          ["description", App.t("frontend.addon_manager.display_description"), 1000],
+          ["html", App.t("frontend.addon_manager.page_introduction_html"), 65536]
         ]) {
           const control = node(key === "name" ? "input" : "textarea", "", "form-control form-control-sm mb-3");
           control.id = `addon-presentation-${item._id}-${key}`;
@@ -475,14 +442,18 @@
           appearanceForm.append(caption, control);
           appearanceInputs[key] = control;
         }
-        const saveAppearance = node("button", text("Lưu giao diện", "Save presentation"), "btn btn-sm btn-primary");
+        const saveAppearance = node(
+          "button",
+          App.t("frontend.addon_manager.save_presentation"),
+          "btn btn-sm btn-primary"
+        );
         saveAppearance.type = "submit";
         appearanceForm.append(saveAppearance);
         appearanceForm.append(
-          button(text("Dùng giao diện gốc", "Use package defaults"), async () => {
+          button(App.t("frontend.addon_manager.use_package_defaults"), async () => {
             await request(`/${item._id}/presentation`, { presentation: { name: "", description: "", html: "" } });
             for (const control of Object.values(appearanceInputs)) control.value = "";
-            show(text("Đã khôi phục giao diện gốc.", "Package presentation restored."), false, saveAppearance);
+            show(App.t("frontend.addon_manager.package_presentation_restored"), false, saveAppearance);
           })
         );
         appearanceForm.addEventListener("submit", async event => {
@@ -493,7 +464,7 @@
               Object.entries(appearanceInputs).map(([key, control]) => [key, control.value])
             );
             await request(`/${item._id}/presentation`, { presentation });
-            show(text("Đã lưu giao diện.", "Presentation saved."), false, saveAppearance);
+            show(App.t("frontend.addon_manager.presentation_saved"), false, saveAppearance);
           } catch (error) {
             show(error.message, true, saveAppearance);
           } finally {
@@ -531,7 +502,7 @@
           form.append(wrapper);
         }
         if (controls.size) {
-          const save = node("button", text("Lưu cấu hình", "Save settings"), "btn btn-sm btn-primary");
+          const save = node("button", App.t("frontend.addon_manager.save_settings"), "btn btn-sm btn-primary");
           save.type = "submit";
           form.append(save);
           form.addEventListener("submit", async event => {
@@ -552,7 +523,7 @@
                 })
               );
               await request(`/${item._id}/settings`, { settings });
-              show(text("Đã lưu cấu hình.", "Settings saved."), false, save);
+              show(App.t("frontend.addon_manager.settings_saved"), false, save);
             } catch (error) {
               show(error.message, true, save);
             } finally {
@@ -562,45 +533,35 @@
           body.append(form);
         }
         const remove = node("details");
-        remove.append(node("summary", text("Gỡ tiện ích", "Uninstall utility"), "text-danger cursor-pointer"));
+        remove.append(node("summary", App.t("frontend.addon_manager.uninstall_utility"), "text-danger cursor-pointer"));
         const choice = node("label", "", "form-check my-4"),
           deleteData = node("input", "", "form-check-input");
         deleteData.type = "checkbox";
         choice.append(
           deleteData,
-          node(
-            "span",
-            text("Xóa cả dữ liệu (mặc định giữ lại)", "Also delete data (kept by default)"),
-            "form-check-label"
-          )
+          node("span", App.t("frontend.addon_manager.also_delete_data_kept_by_default"), "form-check-label")
         );
         remove.append(choice);
         if (item._id === "file-manager")
           remove.append(
             node(
               "p",
-              text(
-                "File nhị phân không nằm trong bản sao lưu tiện ích. Hãy tạo bản sao lưu MongoDB ở mục Sao lưu trước khi xóa dữ liệu.",
-                "Binary files are not included in utility snapshots. Create a MongoDB backup from Backups before deleting data."
-              ),
+              App.t("frontend.addon_manager.binary_files_are_not_included_in_utility_snapshots_create_a_mongo"),
               "text-gray-700"
             )
           );
         remove.append(
           button(
-            text("Gỡ cài đặt", "Uninstall"),
+            App.t("frontend.addon_manager.uninstall"),
             async () => {
               const confirmation = await App.prompt(
-                text(
-                  "Tắt tiện ích trước, sau đó nhập mã để gỡ: ",
-                  "Disable first, then enter the utility ID to uninstall: "
-                ) + item._id
+                App.t("frontend.addon_manager.disable_first_then_enter_the_utility_id_to_uninstall") + item._id
               );
               if (confirmation !== item._id) return;
               const result = await request(`/${item._id}/uninstall`, { confirmation, deleteData: deleteData.checked });
               pendingNotice = {
                 id: null,
-                text: text("Đã gỡ tiện ích. Bản sao lưu: ", "Utility uninstalled. Backup: ") + result.backup
+                text: App.t("frontend.addon_manager.utility_uninstalled_backup") + result.backup
               };
               await refresh();
               show(pendingNotice.text, false, list);

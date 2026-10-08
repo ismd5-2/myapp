@@ -1,10 +1,11 @@
+const { localizedSource } = require("../helpers/frontend-i18n");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
 const root = path.resolve(__dirname, "../..");
-const read = file => fs.readFileSync(path.join(root, file), "utf8");
+const read = file => localizedSource(fs.readFileSync(path.join(root, file), "utf8"));
 const repair = require("../../services/repairTools");
 
 test("repair registry exposes controlled tools with explicit risk metadata", () => {
@@ -103,7 +104,7 @@ test("repair API is permission-gated and all mutations run through SystemTask an
 
 test("Metronic Repair tab previews candidates and confirms destructive actions", () => {
   const ui = read("public/js/core-platform.js");
-  assert.match(ui, /\["repair", t\("Sửa chữa", "Repair"\), "repair\.read"\]/);
+  assert.match(ui, /\["repair", App\.t\("frontend.core_platform.repair"\), "repair\.read"\]/);
   assert.match(ui, /async function renderRepair/);
   assert.match(ui, /\/api\/admin\/core\/repair/);
   assert.match(ui, /await App\.confirm/);

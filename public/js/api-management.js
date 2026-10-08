@@ -1,6 +1,5 @@
 "use strict";
 window.renderApiManagement = async (host, vi, has, isActive = () => true) => {
-  const t = (vn, en) => (vi ? vn : en);
   const node = (tag, text = "", cls = "") => {
     const el = document.createElement(tag);
     el.textContent = text;
@@ -32,10 +31,7 @@ window.renderApiManagement = async (host, vi, has, isActive = () => true) => {
   root.append(
     node(
       "p",
-      t(
-        "Quản lý key cho ứng dụng tích hợp. Mỗi key có scope, hạn dùng và quota riêng. Thống kê 24 giờ; lịch sử theo giờ lưu 30 ngày.",
-        "Manage integration keys with scopes, expiry and per-key quotas. 24-hour metrics; hourly history retained for 30 days."
-      ),
+      App.t("frontend.api_management.manage_integration_keys_with_scopes_expiry_and_per_key_quotas_24_"),
       "text-muted"
     ),
     docs
@@ -47,18 +43,14 @@ window.renderApiManagement = async (host, vi, has, isActive = () => true) => {
   secret.readOnly = true;
   secret.id = "api-management-secret";
   secret.autocomplete = "off";
-  const secretLabel = node(
-    "label",
-    t("Key mới — sao chép ngay, chỉ hiển thị lần này", "New key — copy now, shown only once"),
-    "form-label"
-  );
+  const secretLabel = node("label", App.t("frontend.api_management.new_key_copy_now_shown_only_once"), "form-label");
   secretLabel.htmlFor = secret.id;
-  const hide = node("button", t("Ẩn key", "Hide key"), "btn btn-sm btn-light mt-3");
+  const hide = node("button", App.t("frontend.api_management.hide_key"), "btn btn-sm btn-light mt-3");
   hide.type = "button";
   hide.addEventListener("click", () => {
     secret.value = "";
     secretBox.hidden = true;
-    App.toast(t("Đã ẩn key.", "Key hidden."));
+    App.toast(App.t("frontend.api_management.key_hidden"));
   });
   secretBody.append(secretLabel, secret, hide);
   secretBox.append(secretBody);
@@ -72,10 +64,10 @@ window.renderApiManagement = async (host, vi, has, isActive = () => true) => {
   const form = node("form", "", "card card-body border mb-5");
   const controls = {};
   for (const [key, label, type] of [
-    ["user", t("ID tài khoản chủ key (trống = tài khoản của bạn)", "Owner account ID (blank = your account)"), "text"],
-    ["name", t("Tên ứng dụng / key", "Application / key name"), "text"],
-    ["expiresAt", t("Hết hạn (không bắt buộc)", "Expiry (optional)"), "datetime-local"],
-    ["rateLimit", t("Số request / phút (1–10000)", "Requests / minute (1–10000)"), "number"]
+    ["user", App.t("frontend.api_management.owner_account_id_blank_your_account"), "text"],
+    ["name", App.t("frontend.api_management.application_key_name"), "text"],
+    ["expiresAt", App.t("frontend.api_management.expiry_optional"), "datetime-local"],
+    ["rateLimit", App.t("frontend.api_management.requests_minute_1_10000"), "number"]
   ]) {
     const labelNode = node("label", label, "form-label mt-3");
     const control = node("input", "", "form-control");
@@ -108,10 +100,10 @@ window.renderApiManagement = async (host, vi, has, isActive = () => true) => {
     scopeBox.append(label);
     scopeInputs.push(input);
   }
-  const save = node("button", t("Tạo key", "Create key"), "btn btn-sm btn-primary");
+  const save = node("button", App.t("frontend.api_management.create_key"), "btn btn-sm btn-primary");
   save.type = "submit";
   save.dataset.apiManagementSave = "";
-  const cancel = node("button", t("Hủy sửa", "Cancel edit"), "btn btn-sm btn-light ms-3");
+  const cancel = node("button", App.t("frontend.api_management.cancel_edit"), "btn btn-sm btn-light ms-3");
   cancel.type = "button";
   cancel.hidden = true;
   const actions = node("div");
@@ -125,34 +117,34 @@ window.renderApiManagement = async (host, vi, has, isActive = () => true) => {
     controls.rateLimit.value = "120";
     scopeInputs.forEach(input => (input.checked = input.value === "profile.read"));
     cancel.hidden = true;
-    save.textContent = t("Tạo key", "Create key");
+    save.textContent = App.t("frontend.api_management.create_key");
   };
   cancel.addEventListener("click", reset);
   const toolbar = node("div", "", "d-flex flex-wrap gap-3 mb-4");
   const status = node("select", "", "form-select form-select-sm w-auto");
-  status.setAttribute("aria-label", t("Trạng thái key", "Key status"));
+  status.setAttribute("aria-label", App.t("frontend.api_management.key_status"));
   for (const [value, label] of [
-    ["", t("Tất cả key", "All keys")],
-    ["active", t("Hoạt động", "Active")],
-    ["expired", t("Hết hạn", "Expired")],
-    ["revoked", t("Đã thu hồi", "Revoked")]
+    ["", App.t("frontend.api_management.all_keys")],
+    ["active", App.t("frontend.admin.active")],
+    ["expired", App.t("frontend.admin_operations.expired")],
+    ["revoked", App.t("frontend.api_keys.revoked")]
   ]) {
     const option = node("option", label);
     option.value = value;
     status.append(option);
   }
   const owner = node("input", "", "form-control form-control-sm w-auto");
-  owner.placeholder = t("Lọc theo ID tài khoản", "Filter by owner ID");
+  owner.placeholder = App.t("frontend.api_management.filter_by_owner_id");
   owner.maxLength = 24;
   owner.setAttribute("aria-label", owner.placeholder);
   const scopeFilter = node("select", "", "form-select form-select-sm w-auto");
-  scopeFilter.setAttribute("aria-label", "Scope");
+  scopeFilter.setAttribute("aria-label", App.t("frontend.api_management.scope"));
   for (const scope of ["", ...state.scopes]) {
-    const option = node("option", scope || t("Mọi scope", "All scopes"));
+    const option = node("option", scope || App.t("frontend.api_management.all_scopes"));
     option.value = scope;
     scopeFilter.append(option);
   }
-  const refresh = node("button", t("Làm mới", "Refresh"), "btn btn-sm btn-light-primary");
+  const refresh = node("button", App.t("login_security.refresh"), "btn btn-sm btn-light-primary");
   refresh.type = "button";
   refresh.dataset.apiManagementRefresh = "";
   toolbar.append(status, owner, scopeFilter, refresh);
@@ -163,13 +155,13 @@ window.renderApiManagement = async (host, vi, has, isActive = () => true) => {
   const head = node("thead"),
     headings = node("tr");
   [
-    t("Key / tài khoản", "Key / owner"),
-    "Scope",
-    t("Trạng thái / hạn dùng", "Status / expiry"),
-    t("Quota / phút", "Quota / minute"),
-    t("Dùng lần cuối", "Last used"),
-    t("24 giờ", "24 hours"),
-    t("Thao tác", "Actions")
+    App.t("frontend.api_management.key_owner"),
+    App.t("frontend.api_management.scope"),
+    App.t("frontend.api_management.status_expiry"),
+    App.t("frontend.api_management.quota_minute"),
+    App.t("frontend.api_management.last_used"),
+    App.t("frontend.api_management.24_hours"),
+    App.t("login_security.actions")
   ].forEach(label => headings.append(node("th", label)));
   head.append(headings);
   const body = node("tbody");
@@ -192,13 +184,13 @@ window.renderApiManagement = async (host, vi, has, isActive = () => true) => {
     identity.append(
       node("div", item.name, "fw-bold"),
       node("code", item.prefix),
-      node("div", item.user?.username || t("Tài khoản đã xóa", "Deleted owner"), "text-muted fs-8"),
+      node("div", item.user?.username || App.t("frontend.api_management.deleted_owner"), "text-muted fs-8"),
       node("small", item.user?._id || "", "text-muted")
     );
     const stateLabel = {
-      active: t("Hoạt động", "Active"),
-      expired: t("Hết hạn", "Expired"),
-      revoked: t("Thu hồi", "Revoked")
+      active: App.t("frontend.admin.active"),
+      expired: App.t("frontend.admin_operations.expired"),
+      revoked: App.t("frontend.api_management.revoked")
     }[item.status];
     const stateCell = node("td");
     stateCell.append(
@@ -218,7 +210,7 @@ window.renderApiManagement = async (host, vi, has, isActive = () => true) => {
           " / " +
           metric.errors +
           " " +
-          t("lỗi", "errors") +
+          App.t("frontend.api_management.errors") +
           " / " +
           metric.limited +
           " 429 / " +
@@ -230,24 +222,26 @@ window.renderApiManagement = async (host, vi, has, isActive = () => true) => {
     const cell = node("td");
     const menu = [
       {
-        label: t("Lịch sử sử dụng", "Usage history"),
+        label: App.t("frontend.api_management.usage_history"),
         action: () =>
           act(async () => {
             const hours = await request("/" + item._id + "/usage");
             if (!live()) return;
             historyInfinite?.destroy();
-            history.replaceChildren(node("h3", item.name + " — " + t("Lịch sử theo giờ", "Hourly history"), "fs-5"));
+            history.replaceChildren(
+              node("h3", item.name + " — " + App.t("frontend.api_management.hourly_history"), "fs-5")
+            );
             const historyWrap = node("div", "", "table-responsive"),
               ht = node("table", "", "table table-row-dashed fs-8"),
               hb = node("tbody");
             const hh = node("thead"),
               hr = node("tr");
             [
-              t("Giờ", "Hour"),
-              t("Requests", "Requests"),
-              t("Lỗi", "Errors"),
+              App.t("frontend.api_management.hour"),
+              App.t("frontend.api_management.requests"),
+              App.t("frontend.api_management.errors_2"),
               "429",
-              t("Trung bình (ms)", "Average (ms)")
+              App.t("frontend.api_management.average_ms")
             ].forEach(label => hr.append(node("th", label)));
             hh.append(hr);
             let shown = 0;
@@ -275,15 +269,15 @@ window.renderApiManagement = async (host, vi, has, isActive = () => true) => {
               hasMore: () => shown < hours.length,
               loadMore: async () => appendHours()
             });
-            if (!hours.length) history.append(node("p", t("Chưa có lượt sử dụng.", "No usage yet."), "text-muted"));
-            App.toast(t("Đã tải lịch sử sử dụng.", "Usage history loaded."));
+            if (!hours.length) history.append(node("p", App.t("frontend.api_management.no_usage_yet"), "text-muted"));
+            App.toast(App.t("frontend.api_management.usage_history_loaded"));
           })
       }
     ];
     if (writable && item.status !== "revoked")
       menu.push(
         {
-          label: t("Sửa cấu hình", "Edit settings"),
+          label: App.t("frontend.api_management.edit_settings"),
           action: () => {
             editing = item._id;
             controls.user.value = item.user?._id || "";
@@ -297,44 +291,41 @@ window.renderApiManagement = async (host, vi, has, isActive = () => true) => {
               : "";
             scopeInputs.forEach(input => (input.checked = item.scopes.includes(input.value)));
             cancel.hidden = false;
-            save.textContent = t("Lưu thay đổi", "Save changes");
+            save.textContent = App.t("addons.public_note_save");
           }
         },
         {
-          label: t("Xoay key", "Rotate key"),
+          label: App.t("frontend.api_management.rotate_key"),
           action: () =>
             act(async () => {
               if (
                 !(await App.confirm(
-                  t(
-                    "Xoay key? Key đang dùng sẽ mất hiệu lực ngay.",
-                    "Rotate this key? The current credential stops working immediately."
-                  )
+                  App.t("frontend.api_management.rotate_this_key_the_current_credential_stops_working_immediately")
                 )) ||
                 !live()
               )
                 return;
               showSecret(await request("/" + item._id + "/rotate", { method: "POST", body: {} }));
-              App.toast(t("Đã xoay key.", "Key rotated."));
+              App.toast(App.t("frontend.api_management.key_rotated"));
               await load(true);
             })
         },
         { divider: true },
         {
-          label: t("Thu hồi", "Revoke"),
+          label: App.t("frontend.api_keys.revoke"),
           danger: true,
           action: () =>
             act(async () => {
-              if (!(await App.confirm(t("Thu hồi key này?", "Revoke this key?"))) || !live()) return;
+              if (!(await App.confirm(App.t("frontend.api_keys.revoke_this_key"))) || !live()) return;
               await request("/" + item._id, { method: "DELETE" });
               secret.value = "";
               secretBox.hidden = true;
-              App.toast(t("Đã thu hồi key.", "Key revoked."));
+              App.toast(App.t("frontend.api_keys.key_revoked"));
               await load(true);
             })
         }
       );
-    cell.append(App.actionMenu(menu, { label: t("Thao tác", "Actions") }));
+    cell.append(App.actionMenu(menu, { label: App.t("login_security.actions") }));
     tr.append(cell);
     body.append(tr);
     rows++;
@@ -371,7 +362,7 @@ window.renderApiManagement = async (host, vi, has, isActive = () => true) => {
       }
       total = result.total;
       result.items.forEach(add);
-      summary.textContent = t("Đã tải ", "Loaded ") + rows + " / " + total;
+      summary.textContent = App.t("frontend.api_management.loaded") + rows + " / " + total;
     } finally {
       loading = false;
       refresh.disabled = false;
@@ -398,7 +389,7 @@ window.renderApiManagement = async (host, vi, has, isActive = () => true) => {
         if (!live()) return;
         if (item.key) showSecret(item);
         reset();
-        App.toast(t("Đã lưu key.", "Key saved."));
+        App.toast(App.t("frontend.api_management.key_saved"));
         await load(true);
       } finally {
         save.disabled = false;

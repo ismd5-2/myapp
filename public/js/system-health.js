@@ -1,6 +1,5 @@
 /** Metronic admin health view; one initial fetch, subsequent snapshots arrive through App.socket. */
 window.renderSystemHealth = (panel, vi, openLogs) => {
-  const t = (vn, en) => (vi ? vn : en);
   const node = (tag, text = "", cls = "") => {
     const item = document.createElement(tag);
     item.textContent = text;
@@ -8,13 +7,13 @@ window.renderSystemHealth = (panel, vi, openLogs) => {
     return item;
   };
   const labels = {
-    up: t("Hoạt động", "Operational"),
-    warning: t("Cần chú ý", "Attention needed"),
-    down: t("Có sự cố", "Unavailable"),
-    unknown: t("Chưa xác định", "Unknown"),
-    unchecked: t("Chưa kiểm tra", "Not checked"),
-    checking: t("Đang kiểm tra", "Checking"),
-    not_configured: t("Chưa cấu hình", "Not configured")
+    up: App.t("frontend.system_health.operational"),
+    warning: App.t("frontend.system_health.attention_needed"),
+    down: App.t("frontend.system_health.unavailable"),
+    unknown: App.t("frontend.system_health.unknown"),
+    unchecked: App.t("frontend.system_health.not_checked"),
+    checking: App.t("frontend.system_health.checking"),
+    not_configured: App.t("frontend.system_health.not_configured")
   };
   const color = state => (state === "up" ? "success" : state === "down" ? "danger" : "warning");
   const date = value => (value ? App.formatDateTime(value, vi ? "vi-VN" : "en-US") : "—");
@@ -51,12 +50,12 @@ window.renderSystemHealth = (panel, vi, openLogs) => {
   const active = () => !ended && panel.isConnected;
   const header = node("div", "", "d-flex flex-wrap justify-content-between gap-3 mb-5");
   const title = node("div");
-  title.append(node("h2", t("Trung tâm sức khỏe hệ thống", "System health center"), "fs-2 fw-bold"));
-  const summary = node("span", t("Đang kiểm tra…", "Checking…"), "badge badge-light-warning");
+  title.append(node("h2", App.t("frontend.system_health.system_health_center"), "fs-2 fw-bold"));
+  const summary = node("span", App.t("frontend.system_health.checking_2"), "badge badge-light-warning");
   const updated = node("p", "", "text-muted fs-7 mt-3 mb-0");
   const connection = node("span", "", "bullet bullet-dot bg-warning h-10px w-10px");
   connection.dataset.healthConnection = "1";
-  connection.setAttribute("aria-label", t("Đang kết nối", "Connecting"));
+  connection.setAttribute("aria-label", App.t("frontend.audit_log.connecting"));
   title.append(summary, updated);
   const actions = node("div", "", "d-flex align-items-center gap-3");
   actions.append(connection);
@@ -67,8 +66,8 @@ window.renderSystemHealth = (panel, vi, openLogs) => {
     ["mongodb", "MongoDB"],
     ["smtp", "SMTP"],
     ["cpu", "CPU"],
-    ["memory", t("RAM / Bộ nhớ", "RAM / Memory")],
-    ["disk", t("Ổ đĩa", "Disk")]
+    ["memory", App.t("frontend.system_health.ram_memory")],
+    ["disk", App.t("frontend.system_health.disk")]
   ]) {
     const col = node("div", "", "col-12 col-md-6 col-xl-4");
     const card = node("section", "", "card border h-100 shadow-sm");
@@ -89,9 +88,7 @@ window.renderSystemHealth = (panel, vi, openLogs) => {
   const runtime = node("section", "", "border rounded p-5 mb-5");
   runtime.dataset.healthRuntime = "1";
   const errors = node("section", "", "border rounded p-5");
-  errors.append(
-    node("h3", t("Lỗi và cảnh báo trong 24 giờ gần đây", "Errors and warnings in the last 24 hours"), "fs-5")
-  );
+  errors.append(node("h3", App.t("frontend.system_health.errors_and_warnings_in_the_last_24_hours"), "fs-5"));
   const errorList = node("div", "", "d-flex flex-column gap-3");
   errors.append(errorList);
   panel.replaceChildren(header, diskAlert, grid, runtime, errors);
@@ -99,9 +96,7 @@ window.renderSystemHealth = (panel, vi, openLogs) => {
   function renderErrors(value) {
     errorList.replaceChildren();
     if (!value.items.length)
-      errorList.append(
-        node("p", t("Không có lỗi hoặc cảnh báo gần đây.", "No recent errors or warnings."), "text-muted mb-0")
-      );
+      errorList.append(node("p", App.t("frontend.system_health.no_recent_errors_or_warnings"), "text-muted mb-0"));
     for (const entry of value.items) {
       const row = node("div", "", "border rounded p-3 text-break");
       const top = node("div", "", "d-flex flex-wrap align-items-center gap-2");
@@ -135,7 +130,7 @@ window.renderSystemHealth = (panel, vi, openLogs) => {
     data = value;
     summary.textContent = labels[value.status] || labels.unknown;
     summary.className = "badge badge-light-" + color(value.status);
-    updated.textContent = t("Kiểm tra lúc: ", "Checked: ") + date(value.checkedAt);
+    updated.textContent = App.t("frontend.system_health.checked") + date(value.checkedAt);
     for (const key of Object.keys(cards)) {
       const part = value[key],
         card = cards[key];
@@ -146,50 +141,36 @@ window.renderSystemHealth = (panel, vi, openLogs) => {
       if (key === "mongodb")
         line(
           part.status === "up"
-            ? t("Độ trễ ping: ", "Ping latency: ") + part.latencyMs + " ms"
-            : t(
-                "Không kết nối được MongoDB hoặc ping quá thời gian chờ.",
-                "MongoDB is disconnected or its ping timed out."
-              )
+            ? App.t("frontend.system_health.ping_latency") + part.latencyMs + " ms"
+            : App.t("frontend.system_health.mongodb_is_disconnected_or_its_ping_timed_out")
         );
       if (key === "smtp") {
-        if (part.checkedAt) line(t("Kiểm tra gần nhất: ", "Last check: ") + date(part.checkedAt));
-        if (part.latencyMs !== null) line(t("Thời gian kiểm tra: ", "Check duration: ") + part.latencyMs + " ms");
+        if (part.checkedAt) line(App.t("frontend.system_health.last_check") + date(part.checkedAt));
+        if (part.latencyMs !== null) line(App.t("frontend.system_health.check_duration") + part.latencyMs + " ms");
         if (part.status === "unchecked")
-          line(
-            t(
-              "Chọn Kiểm tra SMTP trong menu Thao tác. Kết quả có hiệu lực 10 phút.",
-              "Choose Check SMTP in Actions. Results remain current for 10 minutes."
-            )
-          );
+          line(App.t("frontend.system_health.choose_check_smtp_in_actions_results_remain_current_for_10_minute"));
         if (part.reason && part.status === "down")
           line(
             part.reason === "authentication_failed"
-              ? t(
-                  "SMTP từ chối xác thực; kiểm tra tài khoản và mật khẩu.",
-                  "SMTP rejected authentication; check the credentials."
-                )
-              : t(
-                  "Không kết nối được SMTP; kiểm tra cấu hình và mạng.",
-                  "SMTP connection failed; check settings and network."
-                )
+              ? App.t("frontend.system_health.smtp_rejected_authentication_check_the_credentials")
+              : App.t("frontend.system_health.smtp_connection_failed_check_settings_and_network")
           );
       }
       if (key === "cpu") {
         line(
-          t("Đang sử dụng: ", "Usage: ") +
+          App.t("frontend.system_health.usage") +
             (Number.isFinite(part.usagePercent) ? part.usagePercent.toLocaleString(vi ? "vi-VN" : "en-US") + "%" : "—")
         );
         addProgress(card.details, part.usagePercent, part.level);
-        line(t("Số CPU logic: ", "Logical CPUs: ") + part.cores);
+        line(App.t("frontend.system_health.logical_cpus") + part.cores);
         line(
-          t("Load average 1 / 5 / 15 phút: ", "Load average 1 / 5 / 15 min: ") +
+          App.t("frontend.system_health.load_average_1_5_15_min") +
             (Array.isArray(part.loadAverage) ? part.loadAverage.join(" / ") : "—")
         );
       }
       if (key === "memory") {
         line(
-          t("Đã sử dụng: ", "Used: ") +
+          App.t("frontend.system_health.used") +
             bytes(part.usedBytes) +
             " / " +
             bytes(part.totalBytes) +
@@ -197,7 +178,7 @@ window.renderSystemHealth = (panel, vi, openLogs) => {
             part.usedPercent +
             "%)"
         );
-        line(t("Khả dụng: ", "Available: ") + bytes(part.availableBytes));
+        line(App.t("frontend.system_health.available") + bytes(part.availableBytes));
         addProgress(card.details, part.usedPercent, part.level);
         if (part.swapTotalBytes > 0)
           line(
@@ -211,10 +192,10 @@ window.renderSystemHealth = (panel, vi, openLogs) => {
           );
       }
       if (key === "disk") {
-        if (part.status === "unknown") line(t("Không đọc được dung lượng ổ đĩa.", "Disk capacity is unavailable."));
+        if (part.status === "unknown") line(App.t("frontend.system_health.disk_capacity_is_unavailable"));
         else {
           line(
-            t("Còn trống: ", "Available: ") +
+            App.t("frontend.system_health.available_2") +
               bytes(part.availableBytes) +
               " / " +
               bytes(part.totalBytes) +
@@ -222,7 +203,7 @@ window.renderSystemHealth = (panel, vi, openLogs) => {
               part.availablePercent +
               "%)"
           );
-          line(t("Đã sử dụng: ", "Used: ") + bytes(part.usedBytes) + " (" + part.usedPercent + "%)");
+          line(App.t("frontend.system_health.used") + bytes(part.usedBytes) + " (" + part.usedPercent + "%)");
           addProgress(card.details, part.usedPercent, part.level);
         }
       }
@@ -235,41 +216,32 @@ window.renderSystemHealth = (panel, vi, openLogs) => {
       const alertClass = diskLevel === "critical" ? "danger" : diskLevel === "warning" ? "warning" : "info";
       const diskMessage =
         diskLevel === "critical"
-          ? t(
-              "Ổ đĩa đã sử dụng từ 90% trở lên. Cần giải phóng dung lượng ngay để tránh gián đoạn dịch vụ.",
-              "Disk usage is at or above 90%. Free space immediately to avoid service interruption."
-            )
+          ? App.t("frontend.system_health.disk_usage_is_at_or_above_90_free_space_immediately_to_avoid_serv")
           : diskLevel === "warning"
-            ? t(
-                "Ổ đĩa đã sử dụng từ 80% trở lên. Nên dọn log, cache hoặc backup không cần thiết.",
-                "Disk usage is at or above 80%. Consider cleaning logs, cache, or unnecessary backups."
-              )
-            : t(
-                "Ổ đĩa đã sử dụng từ 70% trở lên. Hệ thống đang theo dõi sát dung lượng.",
-                "Disk usage is at or above 70%. Storage is being monitored closely."
-              );
+            ? App.t("frontend.system_health.disk_usage_is_at_or_above_80_consider_cleaning_logs_cache_or_unne")
+            : App.t("frontend.system_health.disk_usage_is_at_or_above_70_storage_is_being_monitored_closely");
       diskAlert.className = "alert alert-" + alertClass + " d-flex align-items-center gap-3 mb-5";
       diskAlert.textContent = diskMessage + " (" + value.disk.usedPercent + "%)";
       if (lastDiskLevel !== null && lastDiskLevel !== diskLevel) App.toast(diskMessage, diskLevel === "critical");
     }
     lastDiskLevel = diskLevel;
 
-    runtime.replaceChildren(node("h3", t("Tiến trình ứng dụng", "Application process"), "fs-5"));
+    runtime.replaceChildren(node("h3", App.t("frontend.system_health.application_process"), "fs-5"));
     const uptime =
       Math.floor(value.runtime.uptimeSeconds / 3600) +
-      t(" giờ ", " hours ") +
+      App.t("frontend.system_health.hours") +
       Math.floor((value.runtime.uptimeSeconds % 3600) / 60) +
-      t(" phút", " minutes");
+      App.t("frontend.system_health.minutes");
     runtime.append(
       node(
         "p",
-        t("Phiên bản: ", "Version: ") + value.runtime.version + " · Node.js " + value.runtime.nodeVersion,
+        App.t("frontend.system_health.version") + value.runtime.version + " · Node.js " + value.runtime.nodeVersion,
         "mb-2"
       ),
-      node("p", t("Thời gian hoạt động: ", "Uptime: ") + uptime, "mb-2"),
+      node("p", App.t("frontend.system_health.uptime") + uptime, "mb-2"),
       node(
         "p",
-        t("Bộ nhớ tiến trình: ", "Process memory: ") +
+        App.t("frontend.system_health.process_memory") +
           bytes(value.runtime.rssBytes) +
           " · Heap: " +
           bytes(value.runtime.heapUsedBytes),
@@ -288,16 +260,13 @@ window.renderSystemHealth = (panel, vi, openLogs) => {
         const ok = result.smtp.status === "up";
         App.toast(
           ok
-            ? t("SMTP kết nối thành công.", "SMTP connection succeeded.")
+            ? App.t("frontend.system_health.smtp_connection_succeeded")
             : result.smtp.status === "not_configured"
-              ? t("SMTP chưa được cấu hình.", "SMTP is not configured.")
-              : t(
-                  "Không xác nhận được kết nối SMTP. Xem trạng thái để biết chi tiết.",
-                  "SMTP connection was not confirmed. See its status for details."
-                ),
+              ? App.t("frontend.system_health.smtp_is_not_configured")
+              : App.t("frontend.system_health.smtp_connection_was_not_confirmed_see_its_status_for_details"),
           !ok
         );
-      } else if (active() && path.includes("refresh=1")) App.toast(t("Đã cập nhật trạng thái.", "Status updated."));
+      } else if (active() && path.includes("refresh=1")) App.toast(App.t("frontend.system_health.status_updated"));
     } catch (error) {
       if (active()) App.toast(error.message, true);
     } finally {
@@ -307,36 +276,36 @@ window.renderSystemHealth = (panel, vi, openLogs) => {
   actions.append(
     App.actionMenu(
       [
-        { label: t("Làm mới", "Refresh"), action: () => load("/api/admin/system/health?refresh=1") },
+        { label: App.t("login_security.refresh"), action: () => load("/api/admin/system/health?refresh=1") },
         {
-          label: t("Kiểm tra SMTP", "Check SMTP"),
+          label: App.t("frontend.system_health.check_smtp"),
           action: () => load("/api/admin/system/health/smtp", { method: "POST", body: {} })
         },
-        { label: t("Xem nhật ký hệ thống", "Open system logs"), action: openLogs }
+        { label: App.t("frontend.system_health.open_system_logs"), action: openLogs }
       ],
-      { label: t("Thao tác", "Actions") }
+      { label: App.t("login_security.actions") }
     )
   );
   function watch() {
     if (!active() || !socket?.connected || document.hidden) return;
     connection.className = "bullet bullet-dot bg-warning h-10px w-10px";
-    connection.setAttribute("aria-label", t("Đang kết nối", "Connecting"));
+    connection.setAttribute("aria-label", App.t("frontend.audit_log.connecting"));
     socket.emit("system:health-watch", true, result => {
       if (!active()) return;
       if (result?.error) {
         connection.className = "bullet bullet-dot bg-danger h-10px w-10px";
-        connection.setAttribute("aria-label", t("Mất kết nối", "Disconnected"));
+        connection.setAttribute("aria-label", App.t("activity.offline"));
         return;
       }
       render(result);
       connection.className = "bullet bullet-dot bg-success h-10px w-10px";
-      connection.setAttribute("aria-label", t("Đã kết nối", "Connected"));
+      connection.setAttribute("aria-label", App.t("activity.realtime"));
     });
   }
   const disconnected = () => {
     if (!active()) return;
     connection.className = "bullet bullet-dot bg-danger h-10px w-10px";
-    connection.setAttribute("aria-label", t("Mất kết nối", "Disconnected"));
+    connection.setAttribute("aria-label", App.t("activity.offline"));
   };
   const onLog = entry => {
     if (!active() || !data || new Date(entry.time).getTime() < Date.now() - 86400000) return;

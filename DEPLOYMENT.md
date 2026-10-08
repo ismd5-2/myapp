@@ -1,5 +1,10 @@
 # Cài đặt và chuyển QuangIT sang VPS mới
 
+## Frontend i18n — core 1.43.0
+
+Bản dịch JS frontend lấy từ từ điển được quản lý tại locales/runtime; giữ volume này khi deploy/chuyển VPS. Không cần token hoặc biến môi trường mới. Sau lưu tại Quản lý ngôn ngữ, mở lại trang hoặc tải lại để áp dụng lên các thành phần đang mở; nội dung mới dựng dùng dictionary được refresh. Hướng dẫn: [FRONTEND_I18N.md](docs/FRONTEND_I18N.md).
+
+
 ## Nút Full CI trong quản trị — core 1.42.2
 
 Hướng dẫn cấu hình token và sử dụng nút: [CAUHINHFULLCI.MD](docs/CAUHINHFULLCI.MD).

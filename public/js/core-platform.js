@@ -1,7 +1,6 @@
 "use strict";
 
 window.renderCorePlatform = async (panel, vi) => {
-  const t = (vn, en) => (vi ? vn : en);
   const node = (tag, text = "", cls = "") => {
     const el = document.createElement(tag);
     el.textContent = text;
@@ -75,13 +74,10 @@ window.renderCorePlatform = async (panel, vi) => {
   const head = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-5");
   const title = node("div");
   title.append(
-    node("h2", t("Hệ thống nâng cao", "Advanced System"), "fs-2 fw-bold mb-1"),
+    node("h2", App.t("admin.core"), "fs-2 fw-bold mb-1"),
     node(
       "div",
-      t(
-        "Quản lý bí mật, nhập/xuất dữ liệu, thùng rác, API, phân quyền, hàng đợi, sức khỏe module, bộ nhớ đệm, sửa chữa, lưu trữ, migration, feature flags và sự cố.",
-        "Secrets/credentials, import/export, trash, API, permissions, background queue, module health, cache, repair tools, storage, data retention, migrations, feature flags and incident center."
-      ),
+      App.t("frontend.core_platform.secrets_credentials_import_export_trash_api_permissions_backgroun"),
       "text-muted fs-7"
     )
   );
@@ -89,22 +85,22 @@ window.renderCorePlatform = async (panel, vi) => {
   panel.append(head);
 
   const tabs = [
-    ["permissions", t("Phân quyền", "Permissions"), "permissions.read"],
-    ["credentials", t("Bí mật / Thông tin xác thực", "Secrets / Credentials"), "secrets.read"],
-    ["transfer", t("Nhập / Xuất dữ liệu", "Import / Export"), "transfer.read"],
-    ["trash", t("Thùng rác", "Trash"), "trash.read"],
-    ["api", t("Quản lý API", "API Management"), "api.read"],
-    ["webhooks", t("Webhook", "Webhooks"), "webhooks.read"],
-    ["jobs", t("Tác vụ & Sự kiện", "Jobs & Events"), "jobs.read"],
-    ["modules", t("Module", "Modules"), "modules.read"],
-    ["cache", t("Bộ nhớ đệm", "Cache"), "cache.read"],
-    ["database", t("Cơ sở dữ liệu & Index", "Database & Index Health"), "database.read"],
-    ["repair", t("Sửa chữa", "Repair"), "repair.read"],
-    ["storage", t("Lưu trữ", "Storage"), "storage.read"],
-    ["retention", t("Lưu giữ dữ liệu", "Data Retention"), "retention.read"],
-    ["migrations", t("Di chuyển dữ liệu", "Migrations"), "migrations.read"],
-    ["features", t("Cờ tính năng", "Feature Flags"), "features.read"],
-    ["incidents", t("Sự cố", "Incidents"), "incidents.read"]
+    ["permissions", App.t("frontend.core_platform.permissions"), "permissions.read"],
+    ["credentials", App.t("frontend.core_platform.secrets_credentials"), "secrets.read"],
+    ["transfer", App.t("frontend.core_platform.import_export"), "transfer.read"],
+    ["trash", App.t("frontend.core_platform.trash"), "trash.read"],
+    ["api", App.t("frontend.core_platform.api_management"), "api.read"],
+    ["webhooks", App.t("frontend.core_platform.webhooks"), "webhooks.read"],
+    ["jobs", App.t("frontend.core_platform.jobs_events"), "jobs.read"],
+    ["modules", App.t("frontend.core_platform.modules"), "modules.read"],
+    ["cache", App.t("frontend.core_platform.cache"), "cache.read"],
+    ["database", App.t("frontend.core_platform.database_index_health"), "database.read"],
+    ["repair", App.t("frontend.core_platform.repair"), "repair.read"],
+    ["storage", App.t("frontend.core_platform.storage"), "storage.read"],
+    ["retention", App.t("frontend.core_platform.data_retention"), "retention.read"],
+    ["migrations", App.t("frontend.core_platform.migrations"), "migrations.read"],
+    ["features", App.t("frontend.core_platform.feature_flags"), "features.read"],
+    ["incidents", App.t("frontend.core_platform.incidents"), "incidents.read"]
   ].filter(([, , grant]) => has(grant));
 
   const nav = node("div", "", "nav nav-tabs nav-line-tabs nav-line-tabs-2x fs-6 fw-semibold mb-6");
@@ -132,26 +128,23 @@ window.renderCorePlatform = async (panel, vi) => {
 
   async function renderDatabase() {
     const toolbar = node("div", "", "d-flex flex-wrap gap-3 mb-5");
-    const refresh = node("button", t("Làm mới", "Refresh"), "btn btn-sm btn-light-primary");
+    const refresh = node("button", App.t("login_security.refresh"), "btn btn-sm btn-light-primary");
     refresh.dataset.databaseRefresh = "1";
     toolbar.append(refresh);
     if (has("repair.write")) {
-      const repairButton = node("button", t("Sửa index an toàn", "Repair indexes"), "btn btn-sm btn-primary");
+      const repairButton = node("button", App.t("frontend.core_platform.repair_indexes"), "btn btn-sm btn-primary");
       repairButton.dataset.databaseRepair = "1";
       repairButton.addEventListener("click", async () => {
         if (
           !(await App.confirm(
-            t(
-              "Tạo index thiếu và sửa TTL? Index dư hoặc xung đột sẽ được giữ nguyên.",
-              "Create missing indexes and repair TTL? Extra or conflicting indexes will be preserved."
-            )
+            App.t("frontend.core_platform.create_missing_indexes_and_repair_ttl_extra_or_conflicting_indexe")
           ))
         )
           return;
         repairButton.disabled = true;
         try {
           await request("/api/admin/core/repair/missing_indexes/run", { method: "POST" });
-          App.toast(t("Đã chạy sửa index.", "Index repair completed."));
+          App.toast(App.t("frontend.core_platform.index_repair_completed"));
           await reload(true);
         } catch (error) {
           App.toast(error.message, true);
@@ -213,31 +206,26 @@ window.renderCorePlatform = async (panel, vi) => {
       const stamp = node("div", "", "d-flex flex-wrap gap-3 align-items-center mb-4");
       stamp.append(
         badge(state.status, state.status === "healthy" ? "success" : "warning"),
-        node("span", t("Đo lúc: ", "Measured: ") + fmt(state.checkedAt), "text-muted fs-7")
+        node("span", App.t("frontend.core_platform.measured") + fmt(state.checkedAt), "text-muted fs-7")
       );
       resultHost.append(stamp);
       const total = state.totals;
       resultHost.append(
         summary([
           [
-            t("Kết nối MongoDB", "MongoDB connection"),
-            state.connection.connected
-              ? String(state.connection.pingMs ?? "—") + " ms"
-              : t("Mất kết nối", "Disconnected"),
+            App.t("frontend.core_platform.mongodb_connection"),
+            state.connection.connected ? String(state.connection.pingMs ?? "—") + " ms" : App.t("activity.offline"),
             state.connection.connected ? "success" : "danger"
           ],
-          [t("Documents", "Documents"), total?.documents ?? "—"],
-          [t("Dung lượng lưu trữ", "Storage size"), total ? bytes(total.storageBytes) : "—", "info"],
-          [t("Dung lượng index", "Index size"), total ? bytes(total.indexBytes) : "—", "warning"]
+          [App.t("frontend.core_platform.documents"), total?.documents ?? "—"],
+          [App.t("frontend.core_platform.storage_size"), total ? bytes(total.storageBytes) : "—", "info"],
+          [App.t("frontend.core_platform.index_size"), total ? bytes(total.indexBytes) : "—", "warning"]
         ])
       );
       resultHost.append(
         node(
           "p",
-          t(
-            "Lấy mẫu mỗi 5 phút; lịch sử theo giờ trong 30 ngày. Số document từ thống kê MongoDB, không quét nội dung. Số liệu operation/kết nối áp dụng toàn MongoDB instance.",
-            "Samples every 5 minutes; hourly history for 30 days. Document counts come from MongoDB statistics, without scanning records. Operations and connections cover the MongoDB instance."
-          ),
+          App.t("frontend.core_platform.samples_every_5_minutes_hourly_history_for_30_days_document_count"),
           "text-muted fs-7"
         )
       );
@@ -247,7 +235,7 @@ window.renderCorePlatform = async (panel, vi) => {
         operationBox.append(
           node(
             "p",
-            t("Kết nối hiện tại / còn khả dụng: ", "Current / available connections: ") +
+            App.t("frontend.core_platform.current_available_connections") +
               (ops.connections.current ?? "—") +
               " / " +
               (ops.connections.available ?? "—"),
@@ -258,7 +246,7 @@ window.renderCorePlatform = async (panel, vi) => {
           operationBox.append(
             node(
               "p",
-              t("Operation/giây (trung bình giữa hai mẫu): ", "Operations/second (average between samples): ") +
+              App.t("frontend.core_platform.operations_second_average_between_samples") +
                 Object.entries(ops.perSecond)
                   .map(([k, v]) => k + ": " + Number(v).toFixed(2))
                   .join(" · "),
@@ -269,10 +257,7 @@ window.renderCorePlatform = async (panel, vi) => {
           operationBox.append(
             node(
               "p",
-              t(
-                "Chờ mẫu thứ hai để tính operation/giây.",
-                "Waiting for a second sample to calculate operations/second."
-              ),
+              App.t("frontend.core_platform.waiting_for_a_second_sample_to_calculate_operations_second"),
               "text-muted"
             )
           );
@@ -280,46 +265,40 @@ window.renderCorePlatform = async (panel, vi) => {
         operationBox.append(
           node(
             "p",
-            t("Chưa có số liệu serverStatus: ", "serverStatus unavailable: ") +
+            App.t("frontend.core_platform.serverstatus_unavailable") +
               ops.reason +
-              t(
-                ". Dashboard vẫn hoạt động với quyền đọc database hiện có.",
-                ". The dashboard still works with existing database read privileges."
-              ),
+              App.t("frontend.core_platform.the_dashboard_still_works_with_existing_database_read_privileges"),
             "text-muted"
           )
         );
       operationBox.append(
         node(
           "p",
-          t(
-            "Chưa thu thập slow-query/profiler; dashboard không bật profiling tự động.",
-            "Slow-query/profiler data is not collected; the dashboard does not enable profiling automatically."
-          ),
+          App.t("frontend.core_platform.slow_query_profiler_data_is_not_collected_the_dashboard_does_not_"),
           "text-muted fs-7 mb-0"
         )
       );
-      resultHost.append(card(t("Sức khỏe operation & kết nối", "Operation & connection health"), operationBox));
+      resultHost.append(card(App.t("frontend.core_platform.operation_connection_health"), operationBox));
       const indexes = state.indexes;
       const indexBox = node("div");
       if (indexes) {
         indexBox.append(
           summary([
-            [t("Index thiếu / cần sửa", "Missing / repairable"), indexes.candidateCount],
-            [t("TTL lệch", "TTL drift"), indexes.ttlDriftCount, "warning"],
-            [t("Xung đột", "Conflicts"), indexes.conflictCount, "danger"],
-            [t("Index dư (giữ nguyên)", "Extra indexes (preserved)"), indexes.extraCount, "info"]
+            [App.t("frontend.core_platform.missing_repairable"), indexes.candidateCount],
+            [App.t("frontend.core_platform.ttl_drift"), indexes.ttlDriftCount, "warning"],
+            [App.t("frontend.core_platform.conflicts"), indexes.conflictCount, "danger"],
+            [App.t("frontend.core_platform.extra_indexes_preserved"), indexes.extraCount, "info"]
           ])
         );
         indexBox.append(
           smallTable(
             [
-              t("Model / collection", "Model / collection"),
-              t("Thiếu", "Missing"),
+              App.t("frontend.core_platform.model_collection"),
+              App.t("frontend.core_platform.missing"),
               "TTL",
-              t("Xung đột", "Conflict"),
-              t("Dư", "Extra"),
-              t("Trạng thái", "Status")
+              App.t("frontend.core_platform.conflict"),
+              App.t("frontend.core_platform.extra"),
+              App.t("login_security.state")
             ],
             indexes.models,
             item => [
@@ -328,15 +307,15 @@ window.renderCorePlatform = async (panel, vi) => {
               item.ttlDrift,
               item.conflicts,
               item.extra,
-              item.error ? t("Không kiểm tra được", "Check unavailable") : "—"
+              item.error ? App.t("frontend.core_platform.check_unavailable") : "—"
             ]
           )
         );
-      } else indexBox.append(node("p", t("Chưa có kết quả kiểm tra index.", "Index inspection unavailable.")));
-      resultHost.append(card(t("Index health", "Index health"), indexBox));
+      } else indexBox.append(node("p", App.t("frontend.core_platform.index_inspection_unavailable")));
+      resultHost.append(card(App.t("frontend.core_platform.index_health"), indexBox));
       const filter = input("search");
       filter.className = "form-control form-control-sm mb-4";
-      filter.placeholder = t("Tìm collection", "Search collections");
+      filter.placeholder = App.t("frontend.core_platform.search_collections");
       filter.setAttribute("aria-label", filter.placeholder);
       filter.value = searchValue;
       const collectionsBox = node("div");
@@ -346,7 +325,14 @@ window.renderCorePlatform = async (panel, vi) => {
         collectionsTable.firstElementChild?._disposeTable?.();
         collectionsTable.replaceChildren(
           smallTable(
-            ["Collection", "Documents", t("Dữ liệu", "Data"), "Storage", "Index", t("Chi tiết index", "Index details")],
+            [
+              "Collection",
+              "Documents",
+              App.t("frontend.core_platform.data"),
+              "Storage",
+              "Index",
+              App.t("frontend.core_platform.index_details")
+            ],
             state.collections.filter(item => item.name.toLowerCase().includes(filter.value.toLowerCase())),
             item => {
               const details = node("details");
@@ -357,7 +343,11 @@ window.renderCorePlatform = async (panel, vi) => {
                   else expanded.delete(item.name);
                 }
               });
-              const title = node("summary", item.available === false ? item.reason : t("Xem", "View"), "text-primary");
+              const title = node(
+                "summary",
+                item.available === false ? item.reason : App.t("frontend.core_platform.view"),
+                "text-primary"
+              );
               details.append(title);
               (item.indexes || []).forEach(index =>
                 details.append(node("div", index.name + ": " + bytes(index.bytes), "font-monospace fs-8 my-2"))
@@ -377,13 +367,13 @@ window.renderCorePlatform = async (panel, vi) => {
       filter.addEventListener("input", showCollections);
       collectionsBox.append(filter, collectionsTable);
       showCollections();
-      resultHost.append(card(t("Dung lượng collection & index", "Collection & index size"), collectionsBox));
+      resultHost.append(card(App.t("frontend.core_platform.collection_index_size"), collectionsBox));
       const trend = node("div");
       trend.append(
         node(
           "p",
           state.growth
-            ? t("So với mẫu khoảng 24 giờ trước: ", "Compared with the sample around 24 hours ago: ") +
+            ? App.t("frontend.core_platform.compared_with_the_sample_around_24_hours_ago") +
                 state.growth.documents +
                 " documents · " +
                 (state.growth.storageBytes < 0 ? "−" : "+") +
@@ -394,10 +384,7 @@ window.renderCorePlatform = async (panel, vi) => {
                 " index (" +
                 fmt(state.growth.baselineAt) +
                 ")"
-            : t(
-                "Cần lịch sử tối thiểu 24 giờ để tính mức tăng trưởng.",
-                "At least 24 hours of history is needed to calculate growth."
-              ),
+            : App.t("frontend.core_platform.at_least_24_hours_of_history_is_needed_to_calculate_growth"),
           "text-muted fs-7"
         )
       );
@@ -407,7 +394,7 @@ window.renderCorePlatform = async (panel, vi) => {
       );
       trend.append(
         smallTable(
-          [t("Mẫu theo ngày", "Daily sample"), "Documents", "Storage", "Index"],
+          [App.t("frontend.core_platform.daily_sample"), "Documents", "Storage", "Index"],
           [...daily.values()].reverse(),
           item => [
             fmt(item.measuredAt),
@@ -417,11 +404,11 @@ window.renderCorePlatform = async (panel, vi) => {
           ]
         )
       );
-      resultHost.append(card(t("Xu hướng tăng trưởng (30 ngày)", "Growth trend (30 days)"), trend));
+      resultHost.append(card(App.t("frontend.core_platform.growth_trend_30_days"), trend));
       if (state.warnings.length)
         resultHost.append(
           card(
-            t("Số liệu chưa đầy đủ", "Incomplete metrics"),
+            App.t("frontend.core_platform.incomplete_metrics"),
             node("div", state.warnings.map(item => item.metric + ": " + item.reason).join(" · "), "text-warning fs-7")
           )
         );
@@ -457,11 +444,11 @@ window.renderCorePlatform = async (panel, vi) => {
 
     host.append(
       summary([
-        [t("Quyền hệ thống", "System grants"), state.grants.length],
-        [t("Role tùy chỉnh", "Custom roles"), state.roles.length, "info"],
-        [t("Role đang gán", "Assigned roles"), state.effective.roles.length, "success"],
+        [App.t("frontend.core_platform.system_grants"), state.grants.length],
+        [App.t("frontend.core_platform.custom_roles"), state.roles.length, "info"],
+        [App.t("frontend.core_platform.assigned_roles"), state.effective.roles.length, "success"],
         [
-          t("Quyền hiệu lực", "Effective grants"),
+          App.t("frontend.core_platform.effective_grants"),
           state.effective.grants.includes("*") ? "ALL" : state.effective.grants.length,
           "warning"
         ]
@@ -489,11 +476,11 @@ window.renderCorePlatform = async (panel, vi) => {
       descInput.className = "form-control";
       descInput.rows = 2;
       grid.append(
-        field(t("Mã role", "Role key"), keyInput),
-        field(t("Tên role", "Role name"), nameInput),
-        field(t("Mô tả", "Description"), descInput, "col-12")
+        field(App.t("frontend.core_platform.role_key"), keyInput),
+        field(App.t("frontend.core_platform.role_name"), nameInput),
+        field(App.t("admin.description_label"), descInput, "col-12")
       );
-      form.append(grid, node("div", t("Quyền của role", "Role grants"), "fw-bold mt-5 mb-3"));
+      form.append(grid, node("div", App.t("frontend.core_platform.role_grants"), "fw-bold mt-5 mb-3"));
 
       const grantsGrid = node("div", "", "row g-2");
       for (const grant of state.grants) {
@@ -509,10 +496,10 @@ window.renderCorePlatform = async (panel, vi) => {
       form.append(grantsGrid);
 
       const actions = node("div", "", "d-flex justify-content-end gap-2 mt-5");
-      const reset = node("button", t("Hủy chỉnh sửa", "Cancel edit"), "btn btn-sm btn-light");
+      const reset = node("button", App.t("frontend.core_platform.cancel_edit"), "btn btn-sm btn-light");
       reset.type = "button";
       reset.classList.add("d-none");
-      const save = node("button", t("Lưu role", "Save role"), "btn btn-sm btn-primary");
+      const save = node("button", App.t("frontend.core_platform.save_role"), "btn btn-sm btn-primary");
       save.type = "submit";
       actions.append(reset, save);
       form.append(actions);
@@ -528,7 +515,7 @@ window.renderCorePlatform = async (panel, vi) => {
         descInput.value = "";
         for (const check of grantBoxes.values()) check.checked = false;
         reset.classList.add("d-none");
-        save.textContent = t("Lưu role", "Save role");
+        save.textContent = App.t("frontend.core_platform.save_role");
       };
       const edit = role => {
         editing = role.key;
@@ -538,7 +525,7 @@ window.renderCorePlatform = async (panel, vi) => {
         descInput.value = role.description || "";
         for (const [grant, check] of grantBoxes) check.checked = (role.grants || []).includes(grant);
         reset.classList.remove("d-none");
-        save.textContent = t("Cập nhật role", "Update role");
+        save.textContent = App.t("frontend.core_platform.update_role");
         form.scrollIntoView({ behavior: "smooth", block: "start" });
       };
       reset.addEventListener("click", clear);
@@ -558,7 +545,7 @@ window.renderCorePlatform = async (panel, vi) => {
               : "/api/admin/core/permissions/roles",
             { method: editing ? "PATCH" : "POST", body: payload }
           );
-          App.toast(t("Đã lưu role.", "Role saved."));
+          App.toast(App.t("frontend.core_platform.role_saved"));
           await show("permissions");
         } catch (error) {
           App.toast(error.message, true);
@@ -572,13 +559,13 @@ window.renderCorePlatform = async (panel, vi) => {
 
     const rolesCard = node("div", "", "card border border-gray-200 mb-6");
     const rolesHead = node("div", "", "card-header border-0 pt-5");
-    rolesHead.append(node("h3", t("Danh sách role", "Role list"), "card-title fw-bold"));
+    rolesHead.append(node("h3", App.t("frontend.core_platform.role_list"), "card-title fw-bold"));
     const rolesBody = node("div", "", "card-body pt-0");
     const roleTable = tableShell([
-      t("Role", "Role"),
-      t("Mô tả", "Description"),
-      t("Quyền", "Grants"),
-      t("Thao tác", "Actions")
+      App.t("frontend.core_platform.role"),
+      App.t("admin.description_label"),
+      App.t("frontend.core_platform.grants"),
+      App.t("login_security.actions")
     ]);
     for (const role of state.roles) {
       const tr = node("tr");
@@ -594,20 +581,20 @@ window.renderCorePlatform = async (panel, vi) => {
           App.actionMenu(
             [
               {
-                label: t("Sửa", "Edit"),
+                label: App.t("admin.edit"),
                 action: () => host._editRole?.(role)
               },
               { divider: true },
               {
-                label: t("Xóa", "Delete"),
+                label: App.t("admin.delete"),
                 danger: true,
                 action: async () => {
-                  if (!(await App.confirm(t("Xóa role này?", "Delete this role?")))) return;
+                  if (!(await App.confirm(App.t("frontend.core_platform.delete_this_role")))) return;
                   try {
                     await request("/api/admin/core/permissions/roles/" + encodeURIComponent(role.key), {
                       method: "DELETE"
                     });
-                    App.toast(t("Đã xóa role.", "Role deleted."));
+                    App.toast(App.t("frontend.core_platform.role_deleted"));
                     await show("permissions");
                   } catch (error) {
                     App.toast(error.message, true);
@@ -615,7 +602,7 @@ window.renderCorePlatform = async (panel, vi) => {
                 }
               }
             ],
-            { label: t("Thao tác", "Actions") }
+            { label: App.t("login_security.actions") }
           )
         );
       } else actions.append("—");
@@ -631,14 +618,14 @@ window.renderCorePlatform = async (panel, vi) => {
       if (destroyed || current !== "permissions") return;
       const card = node("div", "", "card border border-gray-200");
       const cardHead = node("div", "", "card-header border-0 pt-5");
-      cardHead.append(node("h3", t("Gán role cho người dùng", "Assign roles to user"), "card-title fw-bold"));
+      cardHead.append(node("h3", App.t("frontend.core_platform.assign_roles_to_user"), "card-title fw-bold"));
       const cardBody = node("div", "", "card-body pt-2");
       const formAssign = document.createElement("form");
       const grid = node("div", "", "row g-4 align-items-end");
       const select = document.createElement("select");
       select.className = "form-select";
       select.required = true;
-      select.append(node("option", t("Chọn người dùng", "Choose user")));
+      select.append(node("option", App.t("frontend.core_platform.choose_user")));
       select.firstElementChild.value = "";
       for (const user of usersResult.items) {
         const option = node("option", (user.name || user.username || user.email) + " · " + user.email);
@@ -646,9 +633,9 @@ window.renderCorePlatform = async (panel, vi) => {
         option.dataset.roles = JSON.stringify(user.permissions?.roles || []);
         select.append(option);
       }
-      grid.append(field(t("Người dùng", "User"), select, "col-lg-6"));
+      grid.append(field(App.t("notifications.user_sender"), select, "col-lg-6"));
       const rolesWrap = node("div", "", "col-lg-6");
-      rolesWrap.append(node("label", t("Role tùy chỉnh", "Custom roles"), "form-label fw-semibold"));
+      rolesWrap.append(node("label", App.t("frontend.core_platform.custom_roles"), "form-label fw-semibold"));
       const roleSelect = document.createElement("select");
       roleSelect.className = "form-select";
       roleSelect.multiple = true;
@@ -660,12 +647,12 @@ window.renderCorePlatform = async (panel, vi) => {
       }
       rolesWrap.append(
         roleSelect,
-        node("div", t("Giữ Ctrl/⌘ để chọn nhiều role.", "Hold Ctrl/⌘ to select multiple roles."), "form-text")
+        node("div", App.t("frontend.core_platform.hold_ctrl_to_select_multiple_roles"), "form-text")
       );
       grid.append(rolesWrap);
       formAssign.append(grid);
       const actions = node("div", "", "d-flex justify-content-end mt-4");
-      const save = node("button", t("Lưu phân quyền", "Save assignment"), "btn btn-sm btn-primary");
+      const save = node("button", App.t("frontend.core_platform.save_assignment"), "btn btn-sm btn-primary");
       save.type = "submit";
       actions.append(save);
       formAssign.append(actions);
@@ -681,7 +668,7 @@ window.renderCorePlatform = async (panel, vi) => {
             method: "PATCH",
             body: { roles: [...roleSelect.selectedOptions].map(option => option.value) }
           });
-          App.toast(t("Đã cập nhật role người dùng.", "User roles updated."));
+          App.toast(App.t("frontend.core_platform.user_roles_updated"));
           await show("permissions");
         } catch (error) {
           App.toast(error.message, true);
@@ -699,21 +686,21 @@ window.renderCorePlatform = async (panel, vi) => {
     const card = node("div", "", "card border border-gray-200 mb-6");
     const cardHead = node("div", "", "card-header border-0 pt-5");
     const title = node("div", "", "card-title");
-    title.append(node("h3", t("Hàng đợi nền", "Background queue"), "fw-bold mb-0"));
+    title.append(node("h3", App.t("frontend.core_platform.background_queue"), "fw-bold mb-0"));
     const tools = node("div", "", "card-toolbar gap-2");
-    const refresh = node("button", t("Làm mới", "Refresh"), "btn btn-sm btn-light-primary");
-    const testJob = node("button", t("Test queue", "Test queue"), "btn btn-sm btn-primary");
+    const refresh = node("button", App.t("login_security.refresh"), "btn btn-sm btn-light-primary");
+    const testJob = node("button", App.t("frontend.core_platform.test_queue"), "btn btn-sm btn-primary");
     testJob.hidden = !has("jobs.write");
     tools.append(refresh, testJob);
     cardHead.append(title, tools);
     const cardBody = node("div", "", "card-body pt-0");
     const jobTable = tableShell([
-      t("Tác vụ", "Job"),
-      t("Trạng thái", "Status"),
-      t("Lần chạy", "Attempts"),
-      t("Lịch chạy", "Run at"),
-      t("Lỗi gần nhất", "Last error"),
-      t("Thao tác", "Actions")
+      App.t("frontend.core_platform.job"),
+      App.t("login_security.state"),
+      App.t("frontend.core_platform.attempts"),
+      App.t("frontend.core_platform.run_at"),
+      App.t("frontend.core_platform.last_error"),
+      App.t("login_security.actions")
     ]);
     cardBody.append(jobTable.wrap);
     card.append(cardHead, cardBody);
@@ -747,11 +734,11 @@ window.renderCorePlatform = async (panel, vi) => {
       const items = [];
       if (has("jobs.write") && ["failed", "cancelled"].includes(job.status)) {
         items.push({
-          label: t("Chạy lại", "Retry"),
+          label: App.t("frontend.core_platform.retry"),
           action: async () => {
             try {
               await request("/api/admin/core/jobs/" + job._id + "/retry", { method: "POST" });
-              App.toast(t("Đã đưa job vào hàng đợi.", "Job queued."));
+              App.toast(App.t("frontend.core_platform.job_queued"));
               await loadJobs(true);
             } catch (error) {
               App.toast(error.message, true);
@@ -761,12 +748,12 @@ window.renderCorePlatform = async (panel, vi) => {
       }
       if (has("jobs.write") && ["queued", "retry"].includes(job.status)) {
         items.push({
-          label: t("Hủy", "Cancel"),
+          label: App.t("common.cancel"),
           danger: true,
           action: async () => {
             try {
               await request("/api/admin/core/jobs/" + job._id + "/cancel", { method: "POST" });
-              App.toast(t("Đã hủy job.", "Job cancelled."));
+              App.toast(App.t("frontend.core_platform.job_cancelled"));
               await loadJobs(true);
             } catch (error) {
               App.toast(error.message, true);
@@ -774,7 +761,7 @@ window.renderCorePlatform = async (panel, vi) => {
           }
         });
       }
-      actions.append(items.length ? App.actionMenu(items, { label: t("Thao tác", "Actions") }) : "—");
+      actions.append(items.length ? App.actionMenu(items, { label: App.t("login_security.actions") }) : "—");
       tr.append(actions);
       jobTable.body.append(tr);
       jobRows += 1;
@@ -807,9 +794,9 @@ window.renderCorePlatform = async (panel, vi) => {
       try {
         await request("/api/admin/core/jobs/test", {
           method: "POST",
-          body: { message: "Queue test " + new Date().toISOString() }
+          body: { message: App.t("frontend.core_platform.queue_test") + new Date().toISOString() }
         });
-        App.toast(t("Đã tạo test job.", "Test job created."));
+        App.toast(App.t("frontend.core_platform.test_job_created"));
         await loadJobs(true);
       } catch (error) {
         App.toast(error.message, true);
@@ -820,17 +807,14 @@ window.renderCorePlatform = async (panel, vi) => {
     const eventHead = node("div", "", "card-header border-0 pt-5");
     const eventTitle = node("div", "", "card-title flex-column align-items-start");
     eventTitle.append(
-      node("h3", t("Event Timeline", "Event Timeline"), "fw-bold mb-1"),
+      node("h3", App.t("frontend.core_platform.event_timeline"), "fw-bold mb-1"),
       node(
         "div",
-        t(
-          "Tìm theo event, request/correlation ID, actor và resource; mở nhanh bản ghi liên quan.",
-          "Search by event, request/correlation ID, actor and resource; jump to linked records."
-        ),
+        App.t("frontend.core_platform.search_by_event_request_correlation_id_actor_and_resource_jump_to"),
         "text-gray-600 fs-7"
       )
     );
-    const eventRefresh = node("button", t("Làm mới", "Refresh"), "btn btn-sm btn-light-primary");
+    const eventRefresh = node("button", App.t("login_security.refresh"), "btn btn-sm btn-light-primary");
     eventHead.append(eventTitle, eventRefresh);
     const eventBody = node("div", "", "card-body pt-0");
 
@@ -848,42 +832,42 @@ window.renderCorePlatform = async (panel, vi) => {
       from: input("datetime-local"),
       to: input("datetime-local")
     };
-    eventFilters.q.placeholder = t("Tìm event / ID / resource", "Search event / ID / resource");
+    eventFilters.q.placeholder = App.t("frontend.core_platform.search_event_id_resource");
     eventFilters.name.placeholder = "incident.status.updated";
     eventFilters.source.placeholder = "incidents";
-    eventFilters.requestId.placeholder = "Request ID";
-    eventFilters.correlationId.placeholder = "Correlation ID";
-    eventFilters.actor.placeholder = t("ObjectId người dùng", "User ObjectId");
+    eventFilters.requestId.placeholder = App.t("frontend.core_platform.request_id");
+    eventFilters.correlationId.placeholder = App.t("frontend.core_platform.correlation_id");
+    eventFilters.actor.placeholder = App.t("frontend.core_platform.user_objectid");
     eventFilters.resourceType.placeholder = "incident, system-task";
-    eventFilters.resourceId.placeholder = t("ID tài nguyên", "Resource ID");
+    eventFilters.resourceId.placeholder = App.t("frontend.core_platform.resource_id");
     eventForm.append(
-      field(t("Tìm nhanh", "Quick search"), eventFilters.q, "col-12 col-xl-4"),
-      field(t("Tên event", "Event name"), eventFilters.name, "col-md-6 col-xl-4"),
-      field(t("Nguồn", "Source"), eventFilters.source, "col-md-6 col-xl-4"),
-      field("Request ID", eventFilters.requestId, "col-md-6 col-xl-4"),
-      field("Correlation ID", eventFilters.correlationId, "col-md-6 col-xl-4"),
-      field(t("Actor", "Actor"), eventFilters.actor, "col-md-6 col-xl-4"),
-      field(t("Loại resource", "Resource type"), eventFilters.resourceType, "col-md-6 col-xl-3"),
-      field(t("Resource ID", "Resource ID"), eventFilters.resourceId, "col-md-6 col-xl-3"),
-      field(t("Từ", "From"), eventFilters.from, "col-md-6 col-xl-3"),
-      field(t("Đến", "To"), eventFilters.to, "col-md-6 col-xl-3")
+      field(App.t("frontend.core_platform.quick_search"), eventFilters.q, "col-12 col-xl-4"),
+      field(App.t("frontend.core_platform.event_name"), eventFilters.name, "col-md-6 col-xl-4"),
+      field(App.t("frontend.core_platform.source"), eventFilters.source, "col-md-6 col-xl-4"),
+      field(App.t("frontend.core_platform.request_id"), eventFilters.requestId, "col-md-6 col-xl-4"),
+      field(App.t("frontend.core_platform.correlation_id"), eventFilters.correlationId, "col-md-6 col-xl-4"),
+      field(App.t("frontend.core_platform.actor"), eventFilters.actor, "col-md-6 col-xl-4"),
+      field(App.t("frontend.core_platform.resource_type"), eventFilters.resourceType, "col-md-6 col-xl-3"),
+      field(App.t("frontend.core_platform.resource_id_2"), eventFilters.resourceId, "col-md-6 col-xl-3"),
+      field(App.t("frontend.core_platform.from"), eventFilters.from, "col-md-6 col-xl-3"),
+      field(App.t("frontend.core_platform.to"), eventFilters.to, "col-md-6 col-xl-3")
     );
     const eventFilterActions = node("div", "", "col-12 d-flex flex-wrap gap-2");
-    const eventApply = node("button", t("Áp dụng bộ lọc", "Apply filters"), "btn btn-sm btn-primary");
+    const eventApply = node("button", App.t("frontend.core_platform.apply_filters"), "btn btn-sm btn-primary");
     eventApply.type = "submit";
-    const eventReset = node("button", t("Xóa bộ lọc", "Clear filters"), "btn btn-sm btn-light");
+    const eventReset = node("button", App.t("frontend.audit_log.clear_filters"), "btn btn-sm btn-light");
     eventReset.type = "button";
     eventFilterActions.append(eventApply, eventReset);
     eventForm.append(eventFilterActions);
 
     const eventRetention = node("div");
     const eventTable = tableShell([
-      t("Sự kiện", "Event"),
-      t("Actor / Resource", "Actor / Resource"),
-      t("Correlation", "Correlation"),
-      t("Payload", "Payload"),
-      t("Thời gian", "Time"),
-      t("Liên kết", "Links")
+      App.t("frontend.core_platform.event"),
+      App.t("frontend.core_platform.actor_resource"),
+      App.t("frontend.core_platform.correlation"),
+      App.t("frontend.core_platform.payload"),
+      App.t("login_security.time"),
+      App.t("frontend.core_platform.links")
     ]);
     eventBody.append(eventForm, eventRetention, eventTable.wrap);
     eventCard.append(eventHead, eventBody);
@@ -917,14 +901,18 @@ window.renderCorePlatform = async (panel, vi) => {
       const retention = result.retention || {};
       eventRetention.replaceChildren(
         summary([
-          [t("Đang hiển thị", "Filtered events"), result.total, "primary"],
-          [t("Lưu giữ", "Retention"), String(retention.days || 0) + "d", "info"],
+          [App.t("frontend.core_platform.filtered_events"), result.total, "primary"],
+          [App.t("frontend.core_platform.retention"), String(retention.days || 0) + "d", "info"],
           [
-            t("Chờ retention dọn", "Pending retention"),
+            App.t("frontend.core_platform.pending_retention"),
             retention.expiring || 0,
             retention.expiring ? "warning" : "success"
           ],
-          [t("Event cũ nhất", "Oldest event"), retention.oldestAt ? fmt(retention.oldestAt) : "—", "secondary"]
+          [
+            App.t("frontend.core_platform.oldest_event"),
+            retention.oldestAt ? fmt(retention.oldestAt) : "—",
+            "secondary"
+          ]
         ])
       );
       for (const item of result.items) {
@@ -938,7 +926,7 @@ window.renderCorePlatform = async (panel, vi) => {
         const relation = node("td");
         const actorName = item.actor?.name || item.actor?.email || "";
         if (actorName) relation.append(node("div", actorName, "fw-semibold"));
-        else relation.append(node("div", t("Hệ thống", "System"), "text-gray-600"));
+        else relation.append(node("div", App.t("admin.system"), "text-gray-600"));
         if (item.resource?.type || item.resource?.id)
           relation.append(
             node(
@@ -960,7 +948,11 @@ window.renderCorePlatform = async (panel, vi) => {
 
         const payload = node("td");
         const details = document.createElement("details");
-        const payloadSummary = node("summary", t("Xem payload", "View payload"), "text-primary cursor-pointer fs-7");
+        const payloadSummary = node(
+          "summary",
+          App.t("frontend.core_platform.view_payload"),
+          "text-primary cursor-pointer fs-7"
+        );
         const pre = node("pre", JSON.stringify(item.payload || {}, null, 2), "bg-light rounded p-3 mt-2 mb-0 fs-8");
         pre.style.whiteSpace = "pre-wrap";
         pre.style.maxWidth = "420px";
@@ -973,26 +965,26 @@ window.renderCorePlatform = async (panel, vi) => {
         if (item.requestId)
           links.push(
             eventLink(
-              t("Mở Audit cùng Request ID", "Open Audit for Request ID"),
+              App.t("frontend.core_platform.open_audit_for_request_id"),
               "/admin?tab=audit&requestId=" + encodeURIComponent(item.requestId)
             )
           );
         if (item.resource?.type === "incident" && item.resource.id)
           links.push(
             eventLink(
-              t("Mở Incident", "Open Incident"),
+              App.t("frontend.core_platform.open_incident"),
               "/admin?tab=core&coreTab=incidents&focus=" + encodeURIComponent(item.resource.id)
             )
           );
         if (item.resource?.type === "system-task" && item.resource.id)
           links.push(
             eventLink(
-              t("Mở System Task", "Open System Task"),
+              App.t("frontend.core_platform.open_system_task"),
               "/admin?tab=tasks&task=" + encodeURIComponent(item.resource.id)
             )
           );
         const actions = node("td");
-        actions.append(links.length ? App.actionMenu(links, { label: t("Mở", "Open") }) : "—");
+        actions.append(links.length ? App.actionMenu(links, { label: App.t("frontend.core_platform.open") }) : "—");
         tr.append(identity, relation, correlation, payload, node("td", fmt(item.createdAt), "text-nowrap"), actions);
         eventTable.body.append(tr);
         eventRows += 1;
@@ -1035,21 +1027,21 @@ window.renderCorePlatform = async (panel, vi) => {
       })[status] || "secondary";
     const statusLabel = status =>
       ({
-        healthy: t("Healthy", "Healthy"),
-        degraded: t("Degraded", "Degraded"),
-        disabled: t("Disabled", "Disabled")
+        healthy: App.t("frontend.core_platform.healthy"),
+        degraded: App.t("frontend.core_platform.degraded"),
+        disabled: App.t("frontend.core_platform.disabled")
       })[status] || status;
     const byId = new Map(state.items.map(item => [item.id, item]));
     const recoveryState = new Map((state.autoRecovery?.items || []).map(item => [item.moduleId, item]));
     const recoveryPolicy = new Map((state.autoRecovery?.safePolicies || []).map(item => [item.moduleId, item]));
     const recoveryLabel = value =>
       ({
-        healthy: t("Sẵn sàng", "Ready"),
-        observing: t("Đang quan sát", "Observing"),
-        blocked: t("Bị chặn bởi dependency", "Blocked by dependency"),
+        healthy: App.t("frontend.core_platform.ready"),
+        observing: App.t("frontend.core_platform.observing"),
+        blocked: App.t("frontend.core_platform.blocked_by_dependency"),
         cooldown: "Cooldown",
-        recovering: t("Đang phục hồi", "Recovering"),
-        circuit_open: t("Circuit mở", "Circuit open")
+        recovering: App.t("frontend.core_platform.recovering"),
+        circuit_open: App.t("frontend.core_platform.circuit_open")
       })[value] || value;
     const recoveryColor = value =>
       ({
@@ -1064,28 +1056,28 @@ window.renderCorePlatform = async (panel, vi) => {
       if (!reason) return "";
       if (reason.startsWith("dependency:")) {
         const [, id, status] = reason.split(":");
-        return t("Phụ thuộc lỗi: ", "Dependency issue: ") + id + " (" + status + ")";
+        return App.t("frontend.core_platform.dependency_issue") + id + " (" + status + ")";
       }
       return (
         {
-          database_disconnected: t("MongoDB chưa kết nối", "MongoDB disconnected"),
-          config_not_loaded: t("Config chưa được nạp", "Config not loaded"),
-          permissions_empty: t("Không có permission grant", "No permission grants"),
-          no_job_handlers: t("Không có job handler", "No job handlers"),
-          migration_failed: t("Có migration thất bại", "Migration failed"),
-          migration_drift: t("Checksum migration bị lệch", "Migration checksum drift"),
-          storage_driver_unsupported: t("Storage driver chưa được hỗ trợ", "Storage driver is not supported"),
-          storage_unavailable: t("Storage không khả dụng", "Storage unavailable"),
-          retention_invalid: t("Retention config không hợp lệ", "Invalid retention config"),
-          realtime_not_initialized: t("Realtime chưa khởi tạo", "Realtime not initialized"),
-          disabled_by_config: t("Đã tắt trong cấu hình", "Disabled by configuration"),
-          smtp_not_configured: t("SMTP chưa cấu hình", "SMTP is not configured"),
-          addon_errors_present: t("Có addon đang báo lỗi", "One or more addons report errors"),
-          addon_disabled: t("Addon đang tắt", "Addon is disabled"),
-          core_incompatible: t("Không tương thích core hiện tại", "Incompatible with current core"),
-          addon_last_error: t("Addon có lỗi gần nhất", "Addon has a recorded error"),
-          health_check_failed: t("Health check thất bại", "Health check failed"),
-          circuit_open: t("Circuit breaker đang mở", "Circuit breaker is open")
+          database_disconnected: App.t("frontend.core_platform.mongodb_disconnected"),
+          config_not_loaded: App.t("frontend.core_platform.config_not_loaded"),
+          permissions_empty: App.t("frontend.core_platform.no_permission_grants"),
+          no_job_handlers: App.t("frontend.core_platform.no_job_handlers"),
+          migration_failed: App.t("frontend.core_platform.migration_failed"),
+          migration_drift: App.t("frontend.core_platform.migration_checksum_drift"),
+          storage_driver_unsupported: App.t("frontend.core_platform.storage_driver_is_not_supported"),
+          storage_unavailable: App.t("frontend.core_platform.storage_unavailable"),
+          retention_invalid: App.t("frontend.core_platform.invalid_retention_config"),
+          realtime_not_initialized: App.t("frontend.core_platform.realtime_not_initialized"),
+          disabled_by_config: App.t("frontend.core_platform.disabled_by_configuration"),
+          smtp_not_configured: App.t("frontend.core_platform.smtp_is_not_configured"),
+          addon_errors_present: App.t("frontend.core_platform.one_or_more_addons_report_errors"),
+          addon_disabled: App.t("frontend.core_platform.addon_is_disabled"),
+          core_incompatible: App.t("frontend.core_platform.incompatible_with_current_core"),
+          addon_last_error: App.t("frontend.core_platform.addon_has_a_recorded_error"),
+          health_check_failed: App.t("frontend.core_platform.health_check_failed"),
+          circuit_open: App.t("frontend.core_platform.circuit_breaker_is_open")
         }[reason] || reason
       );
     };
@@ -1125,10 +1117,10 @@ window.renderCorePlatform = async (panel, vi) => {
     const toolbar = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-6");
     const meta = node("div");
     meta.append(
-      node("div", "Core v" + state.coreVersion, "fw-bold text-gray-900"),
-      node("div", t("Kiểm tra lúc ", "Checked at ") + fmt(state.checkedAt), "text-muted fs-8")
+      node("div", App.t("frontend.core_platform.core_v") + state.coreVersion, "fw-bold text-gray-900"),
+      node("div", App.t("frontend.core_platform.checked_at") + fmt(state.checkedAt), "text-muted fs-8")
     );
-    const refresh = node("button", t("Kiểm tra lại", "Recheck"), "btn btn-sm btn-light-primary");
+    const refresh = node("button", App.t("frontend.core_platform.recheck"), "btn btn-sm btn-light-primary");
     refresh.type = "button";
     refresh.addEventListener("click", async () => {
       refresh.disabled = true;
@@ -1146,10 +1138,14 @@ window.renderCorePlatform = async (panel, vi) => {
 
     host.append(
       summary([
-        [t("Tổng module", "Total modules"), state.summary.total, "primary"],
-        [t("Healthy", "Healthy"), state.summary.healthy, "success"],
-        [t("Degraded", "Degraded"), state.summary.degraded, state.summary.degraded ? "danger" : "success"],
-        [t("Disabled", "Disabled"), state.summary.disabled, "secondary"]
+        [App.t("frontend.core_platform.total_modules"), state.summary.total, "primary"],
+        [App.t("frontend.core_platform.healthy"), state.summary.healthy, "success"],
+        [
+          App.t("frontend.core_platform.degraded"),
+          state.summary.degraded,
+          state.summary.degraded ? "danger" : "success"
+        ],
+        [App.t("frontend.core_platform.disabled"), state.summary.disabled, "secondary"]
       ])
     );
 
@@ -1160,14 +1156,16 @@ window.renderCorePlatform = async (panel, vi) => {
       node(
         "div",
         recovery.enabled
-          ? t(
-              `Auto-Recovery đang bật: chỉ ${recovery.safePolicies?.length || 0} policy low-risk được phép tự chạy; cần ${recovery.failuresRequired || 0} lần health check lỗi liên tiếp. Cooldown ${Math.round((recovery.cooldownSeconds || 0) / 60)} phút, circuit breaker mở ${recovery.circuitOpenMinutes || 0} phút sau ${recovery.maxFailuresInWindow || 0} lần recovery thất bại. Hiện có ${recovering} recovery đang chạy và ${circuits} circuit đang mở.`,
-              `Auto-Recovery is enabled: only ${recovery.safePolicies?.length || 0} low-risk policies may run automatically after ${recovery.failuresRequired || 0} consecutive failed health checks. Cooldown is ${Math.round((recovery.cooldownSeconds || 0) / 60)} minutes; the circuit opens for ${recovery.circuitOpenMinutes || 0} minutes after ${recovery.maxFailuresInWindow || 0} failed recoveries. Currently ${recovering} recovery is running and ${circuits} circuit(s) are open.`
-            )
-          : t(
-              "Auto-Recovery đang tắt. Module Registry vẫn tiếp tục giám sát nhưng không tự chạy Repair Tool.",
-              "Auto-Recovery is disabled. Module Registry still monitors health but will not run Repair Tools automatically."
-            ),
+          ? App.t("frontend.core_platform.auto_recovery_is_enabled_only_low_risk_policies_may_run_automatic", {
+              value: recovery.safePolicies?.length || 0,
+              value2: recovery.failuresRequired || 0,
+              value3: Math.round((recovery.cooldownSeconds || 0) / 60),
+              value4: recovery.circuitOpenMinutes || 0,
+              value5: recovery.maxFailuresInWindow || 0,
+              recovering: recovering,
+              circuits: circuits
+            })
+          : App.t("frontend.core_platform.auto_recovery_is_disabled_module_registry_still_monitors_health_b"),
         circuits ? "alert alert-light-danger mb-6" : "alert alert-light-info mb-6"
       )
     );
@@ -1176,13 +1174,9 @@ window.renderCorePlatform = async (panel, vi) => {
       host.append(
         node(
           "div",
-          t(
-            "Có " +
-              state.summary.criticalDegraded +
-              " module lõi quan trọng đang Degraded. Kiểm tra dependency/reason trước khi tiếp tục deploy hoặc repair.",
-            state.summary.criticalDegraded +
-              " critical core module(s) are Degraded. Inspect dependency/reason before deploy or repair."
-          ),
+          App.t("frontend.core_platform.critical_core_module_s_are_degraded_inspect_dependency_reason_bef", {
+            criticalDegraded: state.summary.criticalDegraded
+          }),
           "alert alert-light-danger mb-6"
         )
       );
@@ -1190,24 +1184,21 @@ window.renderCorePlatform = async (panel, vi) => {
       host.append(
         node(
           "div",
-          t(
-            "Registry không tự restart/disable module. Auto-Recovery chỉ được gọi các Repair Tool đã đánh dấu low-risk + autoSafe; module Disabled không được xem là sự cố.",
-            "The registry never restarts/disables modules. Auto-Recovery may call only Repair Tools explicitly marked low-risk + autoSafe; Disabled modules are not incidents."
-          ),
+          App.t("frontend.core_platform.the_registry_never_restarts_disables_modules_auto_recovery_may_ca"),
           "alert alert-light-primary mb-6"
         )
       );
     }
 
     const shell = tableShell([
-      t("Module", "Module"),
-      t("Loại", "Type"),
-      t("Trạng thái", "Status"),
-      t("Phiên bản", "Version"),
-      t("Phụ thuộc", "Dependencies"),
-      t("Được dùng bởi", "Dependents"),
+      App.t("frontend.core_platform.module"),
+      App.t("frontend.core_platform.type"),
+      App.t("login_security.state"),
+      App.t("frontend.core_platform.version"),
+      App.t("frontend.core_platform.dependencies"),
+      App.t("frontend.core_platform.dependents"),
       "Auto-Recovery",
-      t("Chi tiết", "Details")
+      App.t("login_security.details")
     ]);
 
     for (const item of state.items) {
@@ -1215,7 +1206,7 @@ window.renderCorePlatform = async (panel, vi) => {
       const identity = node("td");
       const nameLine = node("div", "", "d-flex align-items-center flex-wrap gap-2");
       nameLine.append(node("span", item.name, "fw-bold text-gray-900"));
-      if (item.critical) nameLine.append(badge(t("Critical", "Critical"), "danger"));
+      if (item.critical) nameLine.append(badge(App.t("frontend.core_platform.critical"), "danger"));
       identity.append(nameLine, node("code", item.id, "fs-8 text-muted"));
       tr.append(identity);
 
@@ -1269,18 +1260,22 @@ window.renderCorePlatform = async (panel, vi) => {
       const policy = recoveryPolicy.get(item.id);
       const recoveryItem = recoveryState.get(item.id);
       if (!policy) {
-        recoveryCell.append(node("span", t("Không tự sửa", "Manual only"), "text-muted fs-8"));
+        recoveryCell.append(node("span", App.t("frontend.core_platform.manual_only"), "text-muted fs-8"));
       } else {
         recoveryCell.append(
           badge(
-            recoveryItem ? recoveryLabel(recoveryItem.state) : t("Sẵn sàng", "Ready"),
+            recoveryItem ? recoveryLabel(recoveryItem.state) : App.t("frontend.core_platform.ready"),
             recoveryItem ? recoveryColor(recoveryItem.state) : "success"
           )
         );
         recoveryCell.append(node("div", policy.tool, "font-monospace text-muted fs-8 mt-1"));
         if (recoveryItem?.circuitOpenUntil)
           recoveryCell.append(
-            node("div", t("Mở đến ", "Open until ") + fmt(recoveryItem.circuitOpenUntil), "text-danger fs-8 mt-1")
+            node(
+              "div",
+              App.t("frontend.core_platform.open_until") + fmt(recoveryItem.circuitOpenUntil),
+              "text-danger fs-8 mt-1"
+            )
           );
       }
       tr.append(recoveryCell);
@@ -1299,7 +1294,7 @@ window.renderCorePlatform = async (panel, vi) => {
 
     const ttl = value => {
       const ms = Number(value) || 0;
-      if (!ms) return t("Không hết hạn", "No expiry");
+      if (!ms) return App.t("frontend.core_platform.no_expiry");
       if (ms < 60000) return Math.round(ms / 1000) + "s";
       if (ms < 3600000) return Math.round(ms / 60000) + "m";
       return Math.round((ms / 3600000) * 10) / 10 + "h";
@@ -1309,36 +1304,33 @@ window.renderCorePlatform = async (panel, vi) => {
     const driverLabel =
       state.driver === "redis"
         ? state.fallback
-          ? t("Redis · đang fallback memory", "Redis · memory fallback")
+          ? App.t("frontend.core_platform.redis_memory_fallback")
           : "Redis + L1 memory"
-        : t("Memory cục bộ", "Local memory");
+        : App.t("frontend.core_platform.local_memory");
     const toolbar = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-6");
     const info = node("div");
     info.append(
-      node("div", "Core Cache · " + driverLabel, "fw-bold text-gray-900"),
+      node("div", App.t("frontend.core_platform.core_cache") + driverLabel, "fw-bold text-gray-900"),
       node(
         "div",
-        t(
-          "L1 memory giữ API đồng bộ; Redis L2 chia sẻ cache và invalidation giữa nhiều Node instance.",
-          "L1 memory preserves the synchronous API; Redis L2 shares cache and invalidation across Node instances."
-        ),
+        App.t("frontend.core_platform.l1_memory_preserves_the_synchronous_api_redis_l2_shares_cache_and"),
         "text-muted fs-8"
       )
     );
     toolbar.append(info);
 
     if (has("cache.write")) {
-      const rebuildAll = node("button", t("Rebuild tất cả", "Rebuild all"), "btn btn-sm btn-primary");
+      const rebuildAll = node("button", App.t("frontend.core_platform.rebuild_all"), "btn btn-sm btn-primary");
       rebuildAll.type = "button";
       rebuildAll.addEventListener("click", async () => {
-        if (!(await App.confirm(t("Xóa và nạp lại toàn bộ cache lõi?", "Clear and rebuild all core caches?")))) return;
+        if (!(await App.confirm(App.t("frontend.core_platform.clear_and_rebuild_all_core_caches")))) return;
         rebuildAll.disabled = true;
         try {
           const result = await request("/api/admin/core/cache/rebuild", { method: "POST", body: {} });
           App.toast(
-            t("Đã rebuild cache: ", "Cache rebuilt: ") +
+            App.t("frontend.core_platform.cache_rebuilt") +
               (result.result?.reloaded?.length || 0) +
-              t(" namespace được nạp lại.", " namespace(s) reloaded.")
+              App.t("frontend.core_platform.namespace_s_reloaded")
           );
           await show("cache");
         } catch (error) {
@@ -1353,19 +1345,19 @@ window.renderCorePlatform = async (panel, vi) => {
 
     host.append(
       summary([
-        [t("Driver", "Driver"), driverLabel, "primary"],
+        [App.t("frontend.core_platform.driver"), driverLabel, "primary"],
         [
           "Redis",
           redis.configured
             ? redis.connected
-              ? t("Đã kết nối", "Connected")
-              : t("Fallback memory", "Memory fallback")
-            : t("Tắt", "Disabled"),
+              ? App.t("activity.realtime")
+              : App.t("frontend.core_platform.memory_fallback")
+            : App.t("activity.disabled"),
           redis.connected ? "success" : redis.configured ? "warning" : "secondary"
         ],
-        [t("L1 entries", "L1 entries"), state.totalEntries, "info"],
+        [App.t("frontend.core_platform.l1_entries"), state.totalEntries, "info"],
         [
-          t("L1 hit rate", "L1 hit rate"),
+          App.t("frontend.core_platform.l1_hit_rate"),
           state.hitRate == null ? "—" : state.hitRate + "%",
           state.hitRate == null || state.hitRate >= 50 ? "success" : "warning"
         ]
@@ -1373,25 +1365,28 @@ window.renderCorePlatform = async (panel, vi) => {
     );
 
     const cacheNote = redis.configured
-      ? t(
-          `Redis L2: ${redis.hits || 0} hit / ${redis.misses || 0} miss · ${redis.writes || 0} write · ${redis.invalidations || 0} invalidation · latency ${redis.latencyMs ?? "—"} ms. Có ${state.namespaces} namespace L1.`,
-          `Redis L2: ${redis.hits || 0} hit / ${redis.misses || 0} miss · ${redis.writes || 0} writes · ${redis.invalidations || 0} invalidations · latency ${redis.latencyMs ?? "—"} ms. There are ${state.namespaces} L1 namespaces.`
-        )
-      : t(
-          `Đang dùng memory-only với ${state.namespaces} namespace. Bật CACHE_DRIVER=redis để chia sẻ cache giữa nhiều Node instance.`,
-          `Using memory-only with ${state.namespaces} namespaces. Enable CACHE_DRIVER=redis to share cache across Node instances.`
-        );
+      ? App.t("frontend.core_platform.redis_l2_hit_miss_writes_invalidations_latency_ms_there_are_l1_na", {
+          value: redis.hits || 0,
+          value2: redis.misses || 0,
+          value3: redis.writes || 0,
+          value4: redis.invalidations || 0,
+          value5: redis.latencyMs ?? "—",
+          namespaces: state.namespaces
+        })
+      : App.t("frontend.core_platform.using_memory_only_with_namespaces_enable_cache_driver_redis_to_sh", {
+          namespaces: state.namespaces
+        });
     host.append(node("div", cacheNote, "alert alert-light-primary mb-6"));
 
     const shell = tableShell([
       "Namespace",
-      t("Entries", "Entries"),
+      App.t("frontend.core_platform.entries"),
       "TTL",
-      t("Giới hạn", "Limit"),
-      t("Hits / Misses", "Hits / Misses"),
-      t("Hit rate", "Hit rate"),
-      t("Evict / Expire", "Evict / Expire"),
-      t("Thao tác", "Actions")
+      App.t("frontend.core_platform.limit"),
+      App.t("frontend.core_platform.hits_misses"),
+      App.t("frontend.core_platform.hit_rate"),
+      App.t("frontend.core_platform.evict_expire"),
+      App.t("login_security.actions")
     ]);
 
     for (const item of state.items || []) {
@@ -1411,7 +1406,7 @@ window.renderCorePlatform = async (panel, vi) => {
           App.actionMenu(
             [
               {
-                label: t("Rebuild namespace", "Rebuild namespace"),
+                label: App.t("frontend.core_platform.rebuild_namespace"),
                 action: async () => {
                   try {
                     const result = await request("/api/admin/core/cache/rebuild", {
@@ -1420,8 +1415,8 @@ window.renderCorePlatform = async (panel, vi) => {
                     });
                     App.toast(
                       result.result?.reloaded
-                        ? t("Đã clear và nạp lại cache.", "Cache cleared and reloaded.")
-                        : t("Đã clear cache; sẽ tự nạp khi dùng.", "Cache cleared; it will refill on demand.")
+                        ? App.t("frontend.core_platform.cache_cleared_and_reloaded")
+                        : App.t("frontend.core_platform.cache_cleared_it_will_refill_on_demand")
                     );
                     await show("cache");
                   } catch (error) {
@@ -1430,7 +1425,7 @@ window.renderCorePlatform = async (panel, vi) => {
                 }
               }
             ],
-            { label: t("Thao tác", "Actions") }
+            { label: App.t("login_security.actions") }
           )
         );
       } else actions.append("—");
@@ -1448,10 +1443,10 @@ window.renderCorePlatform = async (panel, vi) => {
     const toolbar = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-6");
     const meta = node("div");
     meta.append(
-      node("div", t("Công cụ sửa chữa có kiểm soát", "Controlled repair tools"), "fw-bold text-gray-900"),
-      node("div", t("Preview lúc ", "Preview at ") + fmt(state.checkedAt), "text-muted fs-8")
+      node("div", App.t("frontend.core_platform.controlled_repair_tools"), "fw-bold text-gray-900"),
+      node("div", App.t("frontend.core_platform.preview_at") + fmt(state.checkedAt), "text-muted fs-8")
     );
-    const refresh = node("button", t("Quét lại", "Rescan"), "btn btn-sm btn-light-primary");
+    const refresh = node("button", App.t("frontend.core_platform.rescan"), "btn btn-sm btn-light-primary");
     refresh.type = "button";
     refresh.addEventListener("click", async () => {
       try {
@@ -1466,31 +1461,36 @@ window.renderCorePlatform = async (panel, vi) => {
 
     host.append(
       summary([
-        [t("Tổng công cụ", "Tools"), state.summary.total, "primary"],
-        [t("Sẵn sàng", "Ready"), state.summary.ready, "success"],
-        [t("Có lỗi preview", "Preview errors"), state.summary.degraded, state.summary.degraded ? "danger" : "success"],
-        [t("Candidate", "Candidates"), state.summary.candidates, state.summary.candidates ? "warning" : "success"]
+        [App.t("frontend.core_platform.tools"), state.summary.total, "primary"],
+        [App.t("frontend.core_platform.ready"), state.summary.ready, "success"],
+        [
+          App.t("frontend.core_platform.preview_errors"),
+          state.summary.degraded,
+          state.summary.degraded ? "danger" : "success"
+        ],
+        [
+          App.t("frontend.core_platform.candidates"),
+          state.summary.candidates,
+          state.summary.candidates ? "warning" : "success"
+        ]
       ])
     );
 
     host.append(
       node(
         "div",
-        t(
-          "Mở tab chỉ quét preview. Chỉ khi chọn Chạy công cụ và xác nhận thì hệ thống mới sửa/xóa dữ liệu. Tạo index chỉ tạo index thiếu, không drop index dư.",
-          "Opening this tab only scans previews. Data changes happen only after Run + confirmation. Index repair creates missing indexes only and never drops extras."
-        ),
+        App.t("frontend.core_platform.opening_this_tab_only_scans_previews_data_changes_happen_only_aft"),
         "alert alert-light-primary mb-6"
       )
     );
 
     const shell = tableShell([
-      t("Công cụ", "Tool"),
-      t("Risk", "Risk"),
-      t("Trạng thái", "Status"),
-      t("Candidate", "Candidates"),
-      t("Preview", "Preview"),
-      t("Thao tác", "Actions")
+      App.t("frontend.core_platform.tool"),
+      App.t("frontend.core_platform.risk"),
+      App.t("login_security.state"),
+      App.t("frontend.core_platform.candidates"),
+      App.t("frontend.core_platform.preview"),
+      App.t("login_security.actions")
     ]);
 
     const previewText = item => {
@@ -1501,32 +1501,38 @@ window.renderCorePlatform = async (panel, vi) => {
           Object.entries(p.details || {})
             .filter(([, value]) => Number(value) > 0)
             .map(([key, value]) => key + ": " + value)
-            .join(" · ") || t("Không có bản ghi hết hạn", "No expired records")
+            .join(" · ") || App.t("frontend.core_platform.no_expired_records")
         );
       if (item.id === "missing_indexes")
         return (
-          t("Thiếu: ", "Missing: ") +
+          App.t("frontend.core_platform.missing_2") +
           Math.max(0, Number(p.candidateCount || 0) - Number(p.ttlDriftCount || 0)) +
           " · " +
-          t("TTL drift: ", "TTL drift: ") +
+          App.t("frontend.core_platform.ttl_drift_2") +
           (p.ttlDriftCount || 0) +
           " · " +
-          t("Conflict chỉ báo cáo: ", "Conflicts reported only: ") +
+          App.t("frontend.core_platform.conflicts_reported_only") +
           (p.conflictCount || 0) +
           " · " +
-          t("Index dư chỉ báo cáo: ", "Extra reported only: ") +
+          App.t("frontend.core_platform.extra_reported_only") +
           (p.extraCount || 0)
         );
       if (item.id === "config_repair")
         return (
-          t("Sensitive public: ", "Sensitive public: ") +
+          App.t("frontend.core_platform.sensitive_public") +
           (p.unsafePublic?.length || 0) +
           " · " +
-          t("Sai type: ", "Invalid types: ") +
+          App.t("frontend.core_platform.invalid_types") +
           (p.invalid?.length || 0)
         );
       if (item.id === "orphan_media_cleanup")
-        return bytes(p.bytes || 0) + " · " + t("grace ", "grace ") + (p.graceMinutes || 60) + t(" phút", " min");
+        return (
+          bytes(p.bytes || 0) +
+          " · " +
+          App.t("frontend.core_platform.grace") +
+          (p.graceMinutes || 60) +
+          App.t("frontend.core_platform.min")
+        );
       return "—";
     };
 
@@ -1542,7 +1548,8 @@ window.renderCorePlatform = async (panel, vi) => {
 
       const risk = node("td");
       risk.append(badge(item.risk, item.risk === "medium" ? "warning" : "secondary"));
-      if (item.destructive) risk.append(node("div", t("Có xóa dữ liệu", "Deletes data"), "text-danger fs-8 mt-1"));
+      if (item.destructive)
+        risk.append(node("div", App.t("frontend.core_platform.deletes_data"), "text-danger fs-8 mt-1"));
       tr.append(risk);
 
       const status = node("td");
@@ -1558,15 +1565,12 @@ window.renderCorePlatform = async (panel, vi) => {
           App.actionMenu(
             [
               {
-                label: t("Chạy công cụ", "Run tool"),
+                label: App.t("frontend.core_platform.run_tool"),
                 danger: item.destructive === true,
                 action: async () => {
                   const warning = item.destructive
-                    ? t(
-                        "Công cụ này có thể xóa vĩnh viễn dữ liệu/file đã được xác định là hết hạn hoặc mồ côi. Tiếp tục?",
-                        "This tool may permanently delete expired or orphaned data/files. Continue?"
-                      )
-                    : t("Chạy công cụ sửa chữa này ngay?", "Run this repair tool now?");
+                    ? App.t("frontend.core_platform.this_tool_may_permanently_delete_expired_or_orphaned_data_files_c")
+                    : App.t("frontend.core_platform.run_this_repair_tool_now");
                   if (!(await App.confirm(warning))) return;
                   try {
                     const result = await request("/api/admin/core/repair/" + encodeURIComponent(item.id) + "/run", {
@@ -1577,7 +1581,7 @@ window.renderCorePlatform = async (panel, vi) => {
                       item.id === "missing_indexes"
                         ? Number(result.created || 0) + Number(result.ttlUpdated || 0)
                         : (result.deleted ?? result.created ?? result.repaired ?? "OK");
-                    App.toast(t("Repair hoàn tất: ", "Repair completed: ") + changed);
+                    App.toast(App.t("frontend.core_platform.repair_completed") + changed);
                     await show("repair");
                   } catch (error) {
                     App.toast(error.message, true);
@@ -1585,7 +1589,7 @@ window.renderCorePlatform = async (panel, vi) => {
                 }
               }
             ],
-            { label: t("Thao tác", "Actions") }
+            { label: App.t("login_security.actions") }
           )
         );
       } else actions.append("—");
@@ -1607,11 +1611,11 @@ window.renderCorePlatform = async (panel, vi) => {
 
     host.append(
       summary([
-        [t("Storage driver", "Storage driver"), state.driver, "primary"],
-        [t("Tổng file", "Total files"), state.files, "info"],
-        [t("Dung lượng uploads", "Upload size"), bytes(state.bytes), "success"],
+        [App.t("frontend.core_platform.storage_driver"), state.driver, "primary"],
+        [App.t("frontend.core_platform.total_files"), state.files, "info"],
+        [App.t("frontend.core_platform.upload_size"), bytes(state.bytes), "success"],
         [
-          t("Dung lượng đĩa đã dùng", "Disk used"),
+          App.t("frontend.core_platform.disk_used"),
           state.disk?.usedPercent == null ? "—" : state.disk.usedPercent + "%",
           state.disk?.usedPercent >= 90 ? "danger" : state.disk?.usedPercent >= 80 ? "warning" : "success"
         ]
@@ -1620,14 +1624,11 @@ window.renderCorePlatform = async (panel, vi) => {
 
     const form = node("form", "", "card mb-6");
     const body = node("div", "", "card-body");
-    body.append(node("h3", t("Object Storage: S3 / R2 / MinIO", "Object Storage: S3 / R2 / MinIO"), "fs-4 mb-5"));
+    body.append(node("h3", App.t("frontend.core_platform.object_storage_s3_r2_minio"), "fs-4 mb-5"));
     body.append(
       node(
         "p",
-        t(
-          "Sao chép giữ file local và kiểm tra checksum. Chuyển sang S3 sẽ giữ URL /uploads; object chưa có sẽ đọc local. Bucket nên dành riêng cho media công khai.",
-          "Copy retains local files and verifies checksums. S3 keeps /uploads URLs and falls back to local for missing objects. Use a bucket dedicated to public media."
-        ),
+        App.t("frontend.core_platform.copy_retains_local_files_and_verifies_checksums_s3_keeps_uploads_"),
         "text-muted text-break"
       )
     );
@@ -1639,8 +1640,8 @@ window.renderCorePlatform = async (panel, vi) => {
       ["region", "Region"],
       ["bucket", "Bucket"],
       ["prefix", "Prefix"],
-      ["accessKey", "Access key"],
-      ["secretKey", "Secret key"]
+      ["accessKey", App.t("frontend.core_platform.access_key")],
+      ["secretKey", App.t("frontend.core_platform.secret_key")]
     ]) {
       const wrap = node("div", "", "col-12 col-lg-6"),
         labelEl = node("label", label, "form-label fw-semibold");
@@ -1659,7 +1660,7 @@ window.renderCorePlatform = async (panel, vi) => {
         if (input.type === "password") {
           input.autocomplete = "new-password";
           input.placeholder = settings[field + "Configured"]
-            ? t("Đã cấu hình; để trống để giữ", "Configured; blank keeps existing")
+            ? App.t("frontend.core_platform.configured_blank_keeps_existing")
             : "";
         }
       }
@@ -1671,7 +1672,7 @@ window.renderCorePlatform = async (panel, vi) => {
     }
     body.append(grid);
     const actions = node("div", "", "d-flex flex-wrap gap-3 mt-6");
-    const save = node("button", t("Lưu cấu hình", "Save settings"), "btn btn-sm btn-primary");
+    const save = node("button", App.t("frontend.addon_manager.save_settings"), "btn btn-sm btn-primary");
     save.type = "submit";
     save.dataset.storageSave = "1";
     save.disabled = !has("storage.write");
@@ -1681,29 +1682,26 @@ window.renderCorePlatform = async (panel, vi) => {
         App.actionMenu(
           [
             {
-              label: t("Kiểm tra đọc/ghi/xóa", "Test read/write/delete"),
+              label: App.t("frontend.core_platform.test_read_write_delete"),
               action: async () => {
                 try {
                   await request("/api/admin/core/storage/test", { method: "POST", body: {} });
-                  App.toast(t("Kết nối và đọc/ghi/xóa thành công.", "Connection and read/write/delete passed."));
+                  App.toast(App.t("frontend.core_platform.connection_and_read_write_delete_passed"));
                 } catch (e) {
                   App.toast(e.message, true);
                 }
               }
             },
             {
-              label: t("Xem trước và sao chép local", "Preview and copy local"),
+              label: App.t("frontend.core_platform.preview_and_copy_local"),
               action: async () => {
                 try {
                   const preview = await request("/api/admin/core/storage/copy-preview");
                   if (
                     !(await App.confirm(
-                      t("Sao chép ", "Copy ") +
+                      App.t("frontend.core_platform.copy") +
                         preview.files +
-                        t(
-                          " file (giữ local, không ghi đè xung đột)?",
-                          " files (retain local; do not overwrite conflicts)?"
-                        )
+                        App.t("frontend.core_platform.files_retain_local_do_not_overwrite_conflicts")
                     ))
                   )
                     return;
@@ -1712,10 +1710,7 @@ window.renderCorePlatform = async (panel, vi) => {
                     body: { version: preview.version }
                   });
                   App.toast(
-                    t(
-                      "Đã tạo tác vụ sao chép. Theo dõi tại Hàng đợi nền / System Tasks. ID: ",
-                      "Copy queued. Track it in Background Queue / System Tasks. ID: "
-                    ) + job._id
+                    App.t("frontend.core_platform.copy_queued_track_it_in_background_queue_system_tasks_id") + job._id
                   );
                 } catch (e) {
                   App.toast(e.message, true);
@@ -1723,7 +1718,7 @@ window.renderCorePlatform = async (panel, vi) => {
               }
             }
           ],
-          { label: t("Thao tác", "Actions") }
+          { label: App.t("login_security.actions") }
         )
       );
     body.append(actions);
@@ -1750,12 +1745,7 @@ window.renderCorePlatform = async (panel, vi) => {
       if (!has("storage.write")) return;
       if (
         inputs.driver.value !== settings.driver &&
-        !(await App.confirm(
-          t(
-            "Đổi driver lưu trữ? Kiểm tra kết nối sẽ chạy trước khi lưu.",
-            "Change storage driver? Connection checks run before saving."
-          )
-        ))
+        !(await App.confirm(App.t("frontend.core_platform.change_storage_driver_connection_checks_run_before_saving")))
       )
         return;
       save.disabled = true;
@@ -1767,7 +1757,7 @@ window.renderCorePlatform = async (panel, vi) => {
             ...Object.fromEntries(Object.entries(inputs).map(([key, input]) => [key, input.value]))
           }
         });
-        App.toast(t("Đã lưu Storage.", "Storage saved."));
+        App.toast(App.t("frontend.core_platform.storage_saved"));
         await show("storage");
       } catch (e) {
         App.toast(e.message, true);
@@ -1779,11 +1769,11 @@ window.renderCorePlatform = async (panel, vi) => {
     });
 
     const namespaceShell = tableShell([
-      t("Namespace", "Namespace"),
-      t("Số file", "Files"),
-      t("Dung lượng", "Size"),
-      t("Tỷ lệ", "Share"),
-      t("Thao tác", "Actions")
+      App.t("frontend.core_platform.namespace"),
+      App.t("frontend.core_platform.files"),
+      App.t("frontend.core_platform.size"),
+      App.t("frontend.core_platform.share"),
+      App.t("login_security.actions")
     ]);
     host.append(namespaceShell.wrap);
 
@@ -1800,17 +1790,19 @@ window.renderCorePlatform = async (panel, vi) => {
       const card = node("div", "", "card border border-gray-200");
       const body = node("div", "", "card-body p-5");
       body.append(
-        node("h3", t("File trong ", "Files in ") + result.namespace, "fs-4 fw-bold mb-4"),
+        node("h3", App.t("frontend.core_platform.files_in") + result.namespace, "fs-4 fw-bold mb-4"),
         node(
           "div",
-          t(
-            "Danh sách tối đa 100 file mới nhất. Xóa file vẫn thực hiện tại module sở hữu để tránh tạo tham chiếu mồ côi.",
-            "Up to 100 files are shown. Deletion remains in the owning module to avoid orphaned references."
-          ),
+          App.t("frontend.core_platform.up_to_100_files_are_shown_deletion_remains_in_the_owning_module_t"),
           "text-muted fs-7 mb-4"
         )
       );
-      const shell = tableShell([t("Tên file", "File"), t("Dung lượng", "Size"), t("Cập nhật", "Modified"), "URL"]);
+      const shell = tableShell([
+        App.t("frontend.core_platform.file"),
+        App.t("frontend.core_platform.size"),
+        App.t("frontend.core_platform.modified"),
+        "URL"
+      ]);
       for (const item of result.items) {
         const tr = node("tr");
         tr.append(
@@ -1831,7 +1823,7 @@ window.renderCorePlatform = async (panel, vi) => {
         const tr = node("tr");
         const td = node(
           "td",
-          t("Namespace này chưa có file.", "This namespace has no files."),
+          App.t("frontend.core_platform.this_namespace_has_no_files"),
           "text-center text-muted py-6"
         );
         td.colSpan = 4;
@@ -1853,7 +1845,7 @@ window.renderCorePlatform = async (panel, vi) => {
         node("td", share + "%")
       );
       const actions = node("td");
-      const open = node("button", t("Xem file", "View files"), "btn btn-sm btn-light-primary");
+      const open = node("button", App.t("frontend.core_platform.view_files"), "btn btn-sm btn-light-primary");
       open.type = "button";
       open.addEventListener("click", () => showFiles(item.namespace).catch(error => App.toast(error.message, true)));
       actions.append(open);
@@ -1863,7 +1855,7 @@ window.renderCorePlatform = async (panel, vi) => {
 
     if (!(state.namespaces || []).length) {
       const tr = node("tr");
-      const td = node("td", t("Chưa có dữ liệu upload.", "No uploaded data yet."), "text-center text-muted py-8");
+      const td = node("td", App.t("frontend.core_platform.no_uploaded_data_yet"), "text-center text-muted py-8");
       td.colSpan = 5;
       tr.append(td);
       namespaceShell.body.append(tr);
@@ -1881,44 +1873,41 @@ window.renderCorePlatform = async (panel, vi) => {
 
     host.append(
       summary([
-        [t("Nhóm dữ liệu", "Data groups"), items.length, "primary"],
-        [t("Bản ghi/file chờ dọn", "Cleanup candidates"), totalCandidates, totalCandidates ? "warning" : "success"],
-        [t("Ước tính có thể giải phóng", "Estimated reclaimable"), bytes(totalBytes), totalBytes ? "info" : "success"],
-        [t("Khoảng lưu giữ", "Retention range"), shortest + "–" + longest + "d", "primary"]
+        [App.t("frontend.core_platform.data_groups"), items.length, "primary"],
+        [App.t("frontend.core_platform.cleanup_candidates"), totalCandidates, totalCandidates ? "warning" : "success"],
+        [App.t("frontend.core_platform.estimated_reclaimable"), bytes(totalBytes), totalBytes ? "info" : "success"],
+        [App.t("frontend.core_platform.retention_range"), shortest + "–" + longest + "d", "primary"]
       ])
     );
 
     host.append(
       node(
         "div",
-        t(
-          "Retention Manager là nguồn cấu hình số ngày lưu giữ duy nhất. Các Cron cleanup cũ vẫn giữ lịch chạy nhưng lấy số ngày từ đây. Dung lượng có thể giải phóng là ước tính theo dữ liệu hiện tại.",
-          "Retention Manager is the single source of truth for retention days. Existing cleanup Cron jobs keep their schedules but read retention days from here. Reclaimable storage is an estimate based on current data."
-        ),
+        App.t("frontend.core_platform.retention_manager_is_the_single_source_of_truth_for_retention_day"),
         "alert alert-light-primary mb-6"
       )
     );
 
     const shell = tableShell([
-      t("Dữ liệu", "Data"),
-      t("Lưu giữ", "Retention"),
-      t("Ngưỡng xóa", "Cutoff"),
-      t("Chờ dọn", "Candidates"),
-      t("Ước tính", "Estimate"),
-      t("Scheduler", "Scheduler"),
-      t("Thao tác", "Actions")
+      App.t("frontend.core_platform.data"),
+      App.t("frontend.core_platform.retention"),
+      App.t("frontend.core_platform.cutoff"),
+      App.t("frontend.core_platform.candidates_2"),
+      App.t("frontend.core_platform.estimate"),
+      App.t("frontend.core_platform.scheduler"),
+      App.t("login_security.actions")
     ]);
 
     const labels = {
-      backups: t("Bản sao lưu", "Backups"),
-      audit: t("Nhật ký quản trị", "Audit logs"),
-      analytics: t("Thống kê truy cập", "Analytics"),
-      emails: t("Lịch sử email", "Email history"),
-      systemLogs: t("Log hệ thống", "System logs"),
-      coreEvents: t("Core Events", "Core Events"),
-      systemTasks: t("System Tasks", "System Tasks"),
-      securityDefense: t("Sự kiện phòng thủ", "Security defense events"),
-      userActivity: t("Hoạt động bảo mật user", "User security activity")
+      backups: App.t("admin.backups"),
+      audit: App.t("frontend.admin.audit_logs"),
+      analytics: App.t("frontend.core_platform.analytics"),
+      emails: App.t("frontend.core_platform.email_history"),
+      systemLogs: App.t("frontend.core_platform.system_logs"),
+      coreEvents: App.t("frontend.core_platform.core_events"),
+      systemTasks: App.t("frontend.core_platform.system_tasks"),
+      securityDefense: App.t("frontend.core_platform.security_defense_events"),
+      userActivity: App.t("frontend.core_platform.user_security_activity")
     };
 
     for (const item of items) {
@@ -1939,7 +1928,7 @@ window.renderCorePlatform = async (panel, vi) => {
       daysInput.style.width = "105px";
       daysInput.disabled = !has("retention.write");
       const daysWrap = node("div", "", "d-flex align-items-center gap-2");
-      daysWrap.append(daysInput, node("span", t("ngày", "days"), "text-muted fs-7"));
+      daysWrap.append(daysInput, node("span", App.t("frontend.core_platform.days"), "text-muted fs-7"));
       retentionCell.append(daysWrap);
       tr.append(
         retentionCell,
@@ -1954,13 +1943,13 @@ window.renderCorePlatform = async (panel, vi) => {
         const timezone = item.scheduler.schedule?.timezone || "UTC";
         scheduler.append(
           badge(
-            (item.scheduler.enabled ? t("Bật", "Enabled") : t("Tắt", "Disabled")) + " · " + time,
+            (item.scheduler.enabled ? App.t("activity.enabled") : App.t("activity.disabled")) + " · " + time,
             item.scheduler.enabled ? "success" : "secondary"
           ),
           node("div", timezone, "text-muted fs-8 mt-1")
         );
       } else {
-        scheduler.append(badge(t("Chưa có job", "No job"), "warning"));
+        scheduler.append(badge(App.t("frontend.core_platform.no_job"), "warning"));
       }
       tr.append(scheduler);
 
@@ -1970,11 +1959,11 @@ window.renderCorePlatform = async (panel, vi) => {
           App.actionMenu(
             [
               {
-                label: t("Lưu số ngày", "Save retention"),
+                label: App.t("frontend.core_platform.save_retention"),
                 action: async () => {
                   const value = Number(daysInput.value);
                   if (!Number.isInteger(value) || value < 1 || value > 3650) {
-                    App.toast(t("Số ngày phải từ 1 đến 3650.", "Retention must be between 1 and 3650 days."), true);
+                    App.toast(App.t("frontend.core_platform.retention_must_be_between_1_and_3650_days"), true);
                     return;
                   }
                   try {
@@ -1982,7 +1971,7 @@ window.renderCorePlatform = async (panel, vi) => {
                       method: "PUT",
                       body: { days: value }
                     });
-                    App.toast(t("Đã cập nhật thời gian lưu giữ.", "Retention updated."));
+                    App.toast(App.t("frontend.core_platform.retention_updated"));
                     await show("retention");
                   } catch (error) {
                     App.toast(error.message, true);
@@ -1991,14 +1980,11 @@ window.renderCorePlatform = async (panel, vi) => {
               },
               { divider: true },
               {
-                label: t("Dọn ngay dữ liệu cũ", "Clean old data now"),
+                label: App.t("frontend.core_platform.clean_old_data_now"),
                 danger: true,
                 action: async () => {
                   const ok = await App.confirm(
-                    t(
-                      "Xóa vĩnh viễn dữ liệu của nhóm này cũ hơn thời hạn lưu giữ hiện tại?",
-                      "Permanently delete data in this group older than the current retention period?"
-                    )
+                    App.t("frontend.core_platform.permanently_delete_data_in_this_group_older_than_the_current_rete")
                   );
                   if (!ok) return;
                   try {
@@ -2012,7 +1998,7 @@ window.renderCorePlatform = async (panel, vi) => {
                         : result?.deleted && typeof result.deleted === "object"
                           ? Object.values(result.deleted).reduce((sum, value) => sum + Number(value || 0), 0)
                           : 0;
-                    App.toast(t("Đã dọn dữ liệu cũ: ", "Old data cleaned: ") + deleted);
+                    App.toast(App.t("frontend.core_platform.old_data_cleaned") + deleted);
                     await show("retention");
                   } catch (error) {
                     App.toast(error.message, true);
@@ -2020,7 +2006,7 @@ window.renderCorePlatform = async (panel, vi) => {
                 }
               }
             ],
-            { label: t("Thao tác", "Actions") }
+            { label: App.t("login_security.actions") }
           )
         );
       } else actions.append("—");
@@ -2039,23 +2025,19 @@ window.renderCorePlatform = async (panel, vi) => {
     const drift = items.filter(item => item.drift).length;
     host.append(
       summary([
-        [t("Tổng migration", "Total migrations"), items.length],
-        [t("Chờ áp dụng", "Pending"), pending, "warning"],
-        [t("Thất bại", "Failed"), failed, "danger"],
-        [t("Checksum lệch", "Checksum drift"), drift, drift ? "danger" : "success"]
+        [App.t("frontend.core_platform.total_migrations"), items.length],
+        [App.t("frontend.core_platform.pending"), pending, "warning"],
+        [App.t("frontend.admin_updates.failed"), failed, "danger"],
+        [App.t("frontend.core_platform.checksum_drift"), drift, drift ? "danger" : "success"]
       ])
     );
 
     if (has("migrations.write")) {
       const toolbar = node("div", "", "d-flex flex-wrap gap-2 justify-content-end mb-5");
-      const apply = node(
-        "button",
-        t("Áp dụng migration đang chờ", "Apply pending migrations"),
-        "btn btn-sm btn-primary"
-      );
+      const apply = node("button", App.t("frontend.core_platform.apply_pending_migrations"), "btn btn-sm btn-primary");
       const rollback = node(
         "button",
-        t("Rollback migration cuối", "Rollback last migration"),
+        App.t("frontend.core_platform.rollback_last_migration"),
         "btn btn-sm btn-light-danger"
       );
       toolbar.append(apply, rollback);
@@ -2063,17 +2045,14 @@ window.renderCorePlatform = async (panel, vi) => {
       apply.addEventListener("click", async () => {
         try {
           await request("/api/admin/core/migrations/apply", { method: "POST", body: {} });
-          App.toast(t("Migration đã được áp dụng.", "Migrations applied."));
+          App.toast(App.t("frontend.core_platform.migrations_applied"));
           await show("migrations");
         } catch (error) {
           App.toast(error.message, true);
         }
       });
       rollback.addEventListener("click", async () => {
-        if (
-          !(await App.confirm(t("Rollback migration đã áp dụng gần nhất?", "Rollback the latest applied migration?")))
-        )
-          return;
+        if (!(await App.confirm(App.t("frontend.core_platform.rollback_the_latest_applied_migration")))) return;
         try {
           const last = [...items]
             .filter(
@@ -2086,15 +2065,12 @@ window.renderCorePlatform = async (panel, vi) => {
           if (last && (!last.rollbackSafe || last.status !== "applied")) {
             const expected = (last.status === "applied" ? "ROLLBACK " : "RECOVER ") + last.id;
             confirmation = await App.prompt(
-              t(
-                "Dừng các worker và đối soát dữ liệu trước. Nhập: ",
-                "Stop workers and review partial effects first. Enter: "
-              ) + expected
+              App.t("frontend.core_platform.stop_workers_and_review_partial_effects_first_enter") + expected
             );
             if (confirmation !== expected) return;
           }
           await request("/api/admin/core/migrations/rollback-last", { method: "POST", body: { confirmation } });
-          App.toast(t("Đã rollback migration.", "Migration rolled back."));
+          App.toast(App.t("frontend.core_platform.migration_rolled_back"));
           await show("migrations");
         } catch (error) {
           App.toast(error.message, true);
@@ -2104,11 +2080,11 @@ window.renderCorePlatform = async (panel, vi) => {
 
     const shell = tableShell([
       "Migration",
-      t("Mô tả", "Description"),
-      t("Trạng thái", "Status"),
-      t("Thời gian chạy", "Execution"),
-      t("Checksum", "Checksum"),
-      t("Thao tác", "Actions")
+      App.t("admin.description_label"),
+      App.t("login_security.state"),
+      App.t("frontend.core_platform.execution"),
+      App.t("frontend.core_platform.checksum"),
+      App.t("login_security.actions")
     ]);
     for (const item of items) {
       const tr = node("tr");
@@ -2142,22 +2118,19 @@ window.renderCorePlatform = async (panel, vi) => {
         ["pending", "failed", "interrupted"].includes(item.status) &&
         item.direction !== "down"
       ) {
-        const button = node("button", t("Áp dụng", "Apply"), "btn btn-sm btn-light-primary");
+        const button = node("button", App.t("frontend.core_platform.apply"), "btn btn-sm btn-light-primary");
         button.addEventListener("click", async () => {
           try {
             let confirmation = "";
             if (item.status !== "pending" || item.compatibility !== "backward-compatible") {
               const expected = (item.status === "pending" ? "MIGRATE " : "RECOVER ") + item.id;
               confirmation = await App.prompt(
-                t(
-                  "Dừng các worker và đối soát dữ liệu trước. Nhập: ",
-                  "Stop workers and review partial effects first. Enter: "
-                ) + expected
+                App.t("frontend.core_platform.stop_workers_and_review_partial_effects_first_enter") + expected
               );
               if (confirmation !== expected) return;
             }
             await request("/api/admin/core/migrations/apply", { method: "POST", body: { id: item.id, confirmation } });
-            App.toast(t("Migration đã được áp dụng.", "Migration applied."));
+            App.toast(App.t("frontend.core_platform.migration_applied"));
             await show("migrations");
           } catch (error) {
             App.toast(error.message, true);
@@ -2176,11 +2149,11 @@ window.renderCorePlatform = async (panel, vi) => {
     if (destroyed || current !== "features") return;
     host.append(
       summary([
-        [t("Tổng flags", "Total flags"), items.length],
-        [t("Đang bật", "Enabled"), items.filter(item => item.enabled).length, "success"],
-        [t("Đang tắt", "Disabled"), items.filter(item => !item.enabled).length, "secondary"],
+        [App.t("frontend.core_platform.total_flags"), items.length],
+        [App.t("frontend.addon_examples.enabled"), items.filter(item => item.enabled).length, "success"],
+        [App.t("frontend.addon_manager.disabled"), items.filter(item => !item.enabled).length, "secondary"],
         [
-          t("Rollout một phần", "Partial rollout"),
+          App.t("frontend.core_platform.partial_rollout"),
           items.filter(item => item.enabled && item.rollout < 100).length,
           "warning"
         ]
@@ -2209,23 +2182,23 @@ window.renderCorePlatform = async (panel, vi) => {
       const enabled = input("checkbox");
       enabled.className = "form-check-input";
       const enabledWrap = node("label", "", "form-check form-switch form-check-custom form-check-solid mt-8");
-      enabledWrap.append(enabled, node("span", t("Bật feature", "Feature enabled"), "form-check-label fw-semibold"));
+      enabledWrap.append(
+        enabled,
+        node("span", App.t("frontend.core_platform.feature_enabled"), "form-check-label fw-semibold")
+      );
       const roles = input();
       roles.placeholder = "admin, moderator, beta-tester";
       const users = document.createElement("textarea");
       users.className = "form-control";
       users.rows = 2;
-      users.placeholder = t(
-        "Mỗi User ID một dòng hoặc cách nhau bằng dấu phẩy",
-        "User IDs separated by newline or comma"
-      );
+      users.placeholder = App.t("frontend.core_platform.user_ids_separated_by_newline_or_comma");
       grid.append(
         field("Key", key),
-        field(t("Tên", "Name"), name),
-        field(t("Mô tả", "Description"), description, "col-12"),
-        field(t("Rollout (%)", "Rollout (%)"), rollout, "col-md-4"),
-        field(t("Role được phép", "Allowed roles"), roles, "col-md-8"),
-        field(t("User được ưu tiên bật", "Explicit users"), users, "col-12"),
+        field(App.t("admin.name"), name),
+        field(App.t("admin.description_label"), description, "col-12"),
+        field(App.t("frontend.core_platform.rollout"), rollout, "col-md-4"),
+        field(App.t("frontend.core_platform.allowed_roles"), roles, "col-md-8"),
+        field(App.t("frontend.core_platform.explicit_users"), users, "col-12"),
         (() => {
           const col = node("div", "", "col-12");
           col.append(enabledWrap);
@@ -2234,9 +2207,9 @@ window.renderCorePlatform = async (panel, vi) => {
       );
       form.append(grid);
       const actions = node("div", "", "d-flex justify-content-end gap-2 mt-5");
-      const cancel = node("button", t("Hủy chỉnh sửa", "Cancel edit"), "btn btn-sm btn-light d-none");
+      const cancel = node("button", App.t("frontend.core_platform.cancel_edit"), "btn btn-sm btn-light d-none");
       cancel.type = "button";
-      const save = node("button", t("Lưu flag", "Save flag"), "btn btn-sm btn-primary");
+      const save = node("button", App.t("frontend.core_platform.save_flag"), "btn btn-sm btn-primary");
       save.type = "submit";
       actions.append(cancel, save);
       form.append(actions);
@@ -2255,7 +2228,7 @@ window.renderCorePlatform = async (panel, vi) => {
         users.value = "";
         enabled.checked = false;
         cancel.classList.add("d-none");
-        save.textContent = t("Lưu flag", "Save flag");
+        save.textContent = App.t("frontend.core_platform.save_flag");
       };
       editFn = item => {
         editing = item.key;
@@ -2268,7 +2241,7 @@ window.renderCorePlatform = async (panel, vi) => {
         users.value = (item.users || []).join("\n");
         enabled.checked = item.enabled === true;
         cancel.classList.remove("d-none");
-        save.textContent = t("Cập nhật flag", "Update flag");
+        save.textContent = App.t("frontend.core_platform.update_flag");
         form.scrollIntoView({ behavior: "smooth", block: "start" });
       };
       cancel.addEventListener("click", clear);
@@ -2294,7 +2267,7 @@ window.renderCorePlatform = async (panel, vi) => {
                 .filter(Boolean)
             }
           });
-          App.toast(t("Đã lưu feature flag.", "Feature flag saved."));
+          App.toast(App.t("frontend.core_platform.feature_flag_saved"));
           await show("features");
         } catch (error) {
           App.toast(error.message, true);
@@ -2305,12 +2278,12 @@ window.renderCorePlatform = async (panel, vi) => {
     }
 
     const shell = tableShell([
-      t("Feature", "Feature"),
-      t("Trạng thái", "Status"),
+      App.t("frontend.core_platform.feature"),
+      App.t("login_security.state"),
       "Rollout",
-      t("Role", "Roles"),
-      t("Cập nhật", "Updated"),
-      t("Thao tác", "Actions")
+      App.t("frontend.core_platform.roles"),
+      App.t("addons.public_share_updated"),
+      App.t("login_security.actions")
     ]);
     for (const item of items) {
       const tr = node("tr");
@@ -2323,12 +2296,15 @@ window.renderCorePlatform = async (panel, vi) => {
       tr.append(identity);
       const status = node("td");
       status.append(
-        badge(item.enabled ? t("Bật", "Enabled") : t("Tắt", "Disabled"), item.enabled ? "success" : "secondary")
+        badge(
+          item.enabled ? App.t("activity.enabled") : App.t("activity.disabled"),
+          item.enabled ? "success" : "secondary"
+        )
       );
       tr.append(
         status,
         node("td", item.rollout + "%"),
-        node("td", (item.roles || []).join(", ") || t("Tất cả", "All")),
+        node("td", (item.roles || []).join(", ") || App.t("admin.all")),
         node("td", fmt(item.updatedAt))
       );
       const actions = node("td");
@@ -2336,19 +2312,16 @@ window.renderCorePlatform = async (panel, vi) => {
         actions.append(
           App.actionMenu(
             [
-              { label: t("Sửa", "Edit"), action: () => editFn?.(item) },
+              { label: App.t("admin.edit"), action: () => editFn?.(item) },
               { divider: true },
               {
-                label: t("Xóa", "Delete"),
+                label: App.t("admin.delete"),
                 danger: true,
                 action: async () => {
-                  if (
-                    !(await App.confirm(t("Đưa feature flag này vào thùng rác?", "Move this feature flag to trash?")))
-                  )
-                    return;
+                  if (!(await App.confirm(App.t("frontend.core_platform.move_this_feature_flag_to_trash")))) return;
                   try {
                     await request("/api/admin/core/features/" + encodeURIComponent(item.key), { method: "DELETE" });
-                    App.toast(t("Đã đưa feature flag vào thùng rác.", "Feature flag moved to trash."));
+                    App.toast(App.t("frontend.core_platform.feature_flag_moved_to_trash"));
                     await show("features");
                   } catch (error) {
                     App.toast(error.message, true);
@@ -2356,7 +2329,7 @@ window.renderCorePlatform = async (panel, vi) => {
                 }
               }
             ],
-            { label: t("Thao tác", "Actions") }
+            { label: App.t("login_security.actions") }
           )
         );
       } else actions.append("—");
@@ -2371,10 +2344,10 @@ window.renderCorePlatform = async (panel, vi) => {
     const status = document.createElement("select");
     status.className = "form-select form-select-sm w-auto";
     for (const [value, label] of [
-      ["", t("Tất cả trạng thái", "All statuses")],
-      ["open", t("Đang mở", "Open")],
-      ["resolved", t("Đã xử lý", "Resolved")],
-      ["ignored", t("Bỏ qua", "Ignored")]
+      ["", App.t("frontend.core_platform.all_statuses")],
+      ["open", App.t("frontend.core_platform.open_2")],
+      ["resolved", App.t("frontend.core_platform.resolved")],
+      ["ignored", App.t("frontend.core_platform.ignored")]
     ]) {
       const option = node("option", label);
       option.value = value;
@@ -2383,7 +2356,7 @@ window.renderCorePlatform = async (panel, vi) => {
     const severity = document.createElement("select");
     severity.className = "form-select form-select-sm w-auto";
     for (const [value, label] of [
-      ["", t("Mọi mức độ", "All severities")],
+      ["", App.t("frontend.core_platform.all_severities")],
       ["critical", "Critical"],
       ["error", "Error"],
       ["warning", "Warning"]
@@ -2392,7 +2365,7 @@ window.renderCorePlatform = async (panel, vi) => {
       option.value = value;
       severity.append(option);
     }
-    const refresh = node("button", t("Làm mới", "Refresh"), "btn btn-sm btn-light-primary");
+    const refresh = node("button", App.t("login_security.refresh"), "btn btn-sm btn-light-primary");
     toolbar.append(status, severity, refresh);
     host.append(toolbar);
 
@@ -2400,13 +2373,13 @@ window.renderCorePlatform = async (panel, vi) => {
     host.append(summaryHost);
 
     const shell = tableShell([
-      t("Sự cố", "Incident"),
-      t("Mức độ", "Severity"),
-      t("Trạng thái", "Status"),
-      t("Số lần", "Count"),
-      t("Lần cuối", "Last seen"),
-      t("Chi tiết", "Details"),
-      t("Thao tác", "Actions")
+      App.t("frontend.core_platform.incident"),
+      App.t("frontend.core_platform.severity"),
+      App.t("login_security.state"),
+      App.t("frontend.core_platform.count"),
+      App.t("frontend.core_platform.last_seen"),
+      App.t("login_security.details"),
+      App.t("login_security.actions")
     ]);
     host.append(shell.wrap);
 
@@ -2442,7 +2415,11 @@ window.renderCorePlatform = async (panel, vi) => {
 
       const detailsCell = node("td");
       const details = document.createElement("details");
-      const detailsSummary = node("summary", t("Xem mẫu lỗi", "View sample"), "text-primary cursor-pointer fs-7");
+      const detailsSummary = node(
+        "summary",
+        App.t("frontend.core_platform.view_sample"),
+        "text-primary cursor-pointer fs-7"
+      );
       const pre = node("pre", JSON.stringify(item.sample || {}, null, 2), "bg-light rounded p-3 mt-2 mb-0 fs-8");
       pre.style.whiteSpace = "pre-wrap";
       pre.style.maxWidth = "520px";
@@ -2456,12 +2433,18 @@ window.renderCorePlatform = async (panel, vi) => {
       if (has("incidents.write")) {
         const menu = [];
         if (item.status !== "resolved")
-          menu.push({ label: t("Đánh dấu đã xử lý", "Resolve"), action: () => changeIncident(item._id, "resolved") });
+          menu.push({
+            label: App.t("frontend.core_platform.resolve"),
+            action: () => changeIncident(item._id, "resolved")
+          });
         if (item.status !== "ignored")
-          menu.push({ label: t("Bỏ qua", "Ignore"), action: () => changeIncident(item._id, "ignored") });
+          menu.push({
+            label: App.t("frontend.core_platform.ignore"),
+            action: () => changeIncident(item._id, "ignored")
+          });
         if (item.status !== "open")
-          menu.push({ label: t("Mở lại", "Reopen"), action: () => changeIncident(item._id, "open") });
-        actions.append(App.actionMenu(menu, { label: t("Thao tác", "Actions") }));
+          menu.push({ label: App.t("frontend.core_platform.reopen"), action: () => changeIncident(item._id, "open") });
+        actions.append(App.actionMenu(menu, { label: App.t("login_security.actions") }));
       } else actions.append("—");
       tr.append(actions);
       shell.body.append(tr);
@@ -2486,10 +2469,10 @@ window.renderCorePlatform = async (panel, vi) => {
       total = result.total;
       summaryHost.replaceChildren(
         summary([
-          [t("Đang mở", "Open"), result.summary.open, result.summary.open ? "danger" : "success"],
+          [App.t("frontend.core_platform.open_2"), result.summary.open, result.summary.open ? "danger" : "success"],
           ["Critical", result.summary.critical, result.summary.critical ? "danger" : "success"],
-          [t("Theo bộ lọc", "Filtered"), result.total, "primary"],
-          [t("Đã tải", "Loaded"), Math.min(rows + result.items.length, result.total), "info"]
+          [App.t("frontend.core_platform.filtered"), result.total, "primary"],
+          [App.t("frontend.core_platform.loaded"), Math.min(rows + result.items.length, result.total), "info"]
         ])
       );
       result.items.forEach(add);
@@ -2498,7 +2481,7 @@ window.renderCorePlatform = async (panel, vi) => {
     async function changeIncident(id, next) {
       try {
         await request("/api/admin/core/incidents/" + id, { method: "PATCH", body: { status: next } });
-        App.toast(t("Đã cập nhật sự cố.", "Incident updated."));
+        App.toast(App.t("frontend.core_platform.incident_updated"));
         await load(true);
       } catch (error) {
         App.toast(error.message, true);
@@ -2555,11 +2538,7 @@ window.renderCorePlatform = async (panel, vi) => {
       if (!destroyed) {
         App.toast(error.message, true);
         host.append(
-          node(
-            "div",
-            t("Không thể tải dữ liệu nền tảng lõi.", "Unable to load core platform data."),
-            "alert alert-light-danger"
-          )
+          node("div", App.t("frontend.core_platform.unable_to_load_core_platform_data"), "alert alert-light-danger")
         );
       }
     }
@@ -2569,7 +2548,7 @@ window.renderCorePlatform = async (panel, vi) => {
     host.append(
       node(
         "div",
-        t("Bạn chưa được cấp quyền xem nền tảng lõi.", "You do not have access to the core platform."),
+        App.t("frontend.core_platform.you_do_not_have_access_to_the_core_platform"),
         "alert alert-light-warning"
       )
     );

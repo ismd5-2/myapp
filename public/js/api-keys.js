@@ -44,8 +44,8 @@ function initApiKeys() {
               (item.active
                 ? item.expiresAt
                   ? new Date(item.expiresAt).toLocaleString()
-                  : t("Không đặt hạn", "No expiry")
-                : t("Đã thu hồi", "Revoked"))
+                  : App.t("frontend.api_keys.no_expiry")
+                : App.t("frontend.api_keys.revoked"))
           )
         );
         row.append(
@@ -53,9 +53,9 @@ function initApiKeys() {
             "small",
             (item.rateLimit || 120) +
               " " +
-              t("request/phút", "requests/minute") +
+              App.t("frontend.api_keys.requests_minute") +
               " · " +
-              t("Lần dùng cuối: ", "Last used: ") +
+              App.t("frontend.api_keys.last_used") +
               (item.lastUsedAt ? new Date(item.lastUsedAt).toLocaleString() : "—"),
             "text-muted fs-8"
           )
@@ -65,15 +65,14 @@ function initApiKeys() {
             App.actionMenu(
               [
                 {
-                  label: t("Đổi key", "Rotate key"),
+                  label: App.t("frontend.api_keys.rotate_key"),
                   action: async () => {
-                    if (!(await App.confirm(t("Đổi key và vô hiệu hóa key cũ?", "Rotate and invalidate this key?"))))
-                      return;
+                    if (!(await App.confirm(App.t("frontend.api_keys.rotate_and_invalidate_this_key")))) return;
                     try {
                       const result = await request("/" + item.id + "/rotate", { method: "POST", body: {} });
                       showKey(result.data.key);
                       await refresh();
-                      App.toast(t("Đã đổi key.", "Key rotated."));
+                      App.toast(App.t("frontend.api_keys.key_rotated"));
                     } catch (error) {
                       App.toast(error.message, true);
                     }
@@ -81,21 +80,21 @@ function initApiKeys() {
                 },
                 { divider: true },
                 {
-                  label: t("Thu hồi", "Revoke"),
+                  label: App.t("frontend.api_keys.revoke"),
                   danger: true,
                   action: async () => {
-                    if (!(await App.confirm(t("Thu hồi key này?", "Revoke this key?")))) return;
+                    if (!(await App.confirm(App.t("frontend.api_keys.revoke_this_key")))) return;
                     try {
                       await request("/" + item.id, { method: "DELETE" });
                       await refresh();
-                      App.toast(t("Đã thu hồi key.", "Key revoked."));
+                      App.toast(App.t("frontend.api_keys.key_revoked"));
                     } catch (error) {
                       App.toast(error.message, true);
                     }
                   }
                 }
               ],
-              { label: t("Thao tác", "Actions") }
+              { label: App.t("login_security.actions") }
             )
           );
         list.append(row);
@@ -142,7 +141,7 @@ function initApiKeys() {
       });
       showKey(result.data.key);
       await refresh();
-      App.toast(t("Đã tạo key.", "Key created."));
+      App.toast(App.t("frontend.api_keys.key_created"));
     } catch (error) {
       App.toast(error.message, true);
     } finally {

@@ -9,6 +9,17 @@ test("push worker displays an alert and opens only the authenticated same-origin
     opened = [];
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../../public/sw.js"), "utf8"), {
     URL,
+    fetch: async () => ({
+      ok: true,
+      json: async () => ({
+        data: {
+          messages: {
+            "frontend.notifications.new_notification": "Alerte",
+            "frontend.notifications.open_app_to_read": "Ouvrez l’application"
+          }
+        }
+      })
+    }),
     self: {
       location: { origin: "https://example.com" },
       addEventListener: (name, fn) => {
@@ -62,5 +73,7 @@ test("push worker displays an alert and opens only the authenticated same-origin
     }
   });
   await work;
-  assert.equal(shown.length, 2, "malformed payload still gets a safe generic notification");
+  assert.equal(shown.length, 2, "malformed payload still gets a localized notification");
+  assert.equal(shown[1][0], "Alerte");
+  assert.equal(shown[1][1].body, "Ouvrez l’application");
 });

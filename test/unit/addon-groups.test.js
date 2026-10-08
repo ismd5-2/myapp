@@ -1,3 +1,4 @@
+const { localizedSource } = require("../helpers/frontend-i18n");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -6,7 +7,7 @@ const pkg = require("../../services/addons/package");
 const example = require("../../services/addons/example");
 
 const root = path.resolve(__dirname, "../..");
-const read = file => fs.readFileSync(path.join(root, file), "utf8");
+const read = file => localizedSource(fs.readFileSync(path.join(root, file), "utf8"));
 
 test("40 Internet functions are consolidated into seven real composites plus Internet Toolbox", () => {
   const groups = require("../../services/addons/groups").list();

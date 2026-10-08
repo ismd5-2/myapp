@@ -93,6 +93,7 @@ if (
 ) {
   add(
     "test/unit/frontend.test.js",
+    "test/unit/frontend-i18n.test.js",
     "test/unit/action-ui.test.js",
     "test/unit/loading-ui.test.js",
     "test/unit/page-loader.test.js",

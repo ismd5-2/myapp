@@ -11,11 +11,11 @@
     if (status.recent) return true;
     const vi = document.documentElement.lang !== "en";
     const result = await Swal.fire({
-      title: vi ? "Xác thực lại" : "Confirm your identity",
+      title: App.t("frontend.admin_operations.confirm_your_identity"),
       html: '<input id="admin-reauth-password" type="password" class="form-control mb-3" autocomplete="current-password" placeholder="Password"><input id="admin-reauth-code" class="form-control" autocomplete="one-time-code" placeholder="2FA / recovery code">',
       showCancelButton: true,
-      confirmButtonText: vi ? "Xác thực" : "Confirm",
-      cancelButtonText: vi ? "Hủy" : "Cancel",
+      confirmButtonText: App.t("frontend.admin_operations.confirm"),
+      cancelButtonText: App.t("common.cancel"),
       focusConfirm: false,
       preConfirm: async () => {
         try {
@@ -36,23 +36,20 @@
     return result.isConfirmed;
   };
   window.renderOffsiteSettings = async (panel, vi) => {
-    const t = (a, b) => (vi ? a : b);
     const state = (await App.request("/api/admin/backups/offsite/settings")).data;
     const details = node("details", "", "border rounded p-4 mb-5");
-    details.append(
-      node("summary", t("Backup ngoài VPS (S3 / R2 / MinIO)", "Offsite backup (S3 / R2 / MinIO)"), "fw-bold")
-    );
+    details.append(node("summary", App.t("frontend.admin_operations.offsite_backup_s3_r2_minio"), "fw-bold"));
     const form = node("form", "", "mt-4"),
       controls = {};
     for (const [key, label, type] of [
-      ["enabled", t("Tự gửi backup mới lên kho ngoài VPS", "Upload new backups automatically"), "checkbox"],
+      ["enabled", App.t("frontend.admin_operations.upload_new_backups_automatically"), "checkbox"],
       ["endpoint", "Endpoint (HTTPS)", "url"],
       ["region", "Region", "text"],
       ["bucket", "Bucket", "text"],
       ["prefix", "Prefix", "text"],
-      ["retentionCount", t("Số bản offsite giữ lại", "Offsite retention count"), "number"],
-      ["accessKey", "Access key", "password"],
-      ["secretKey", "Secret key", "password"]
+      ["retentionCount", App.t("frontend.admin_operations.offsite_retention_count"), "number"],
+      ["accessKey", App.t("frontend.admin_operations.access_key"), "password"],
+      ["secretKey", App.t("frontend.admin_operations.secret_key"), "password"]
     ]) {
       const wrap = node("div", "", "mb-3"),
         input = node("input", "", type === "checkbox" ? "form-check-input" : "form-control");
@@ -66,7 +63,7 @@
       if (type === "checkbox") input.checked = state[key];
       else input.value = state[key] || "";
       if (type === "password" && state.hasCredentials)
-        input.placeholder = t("Đã cấu hình; để trống để giữ", "Configured; leave blank to keep");
+        input.placeholder = App.t("frontend.admin_operations.configured_leave_blank_to_keep");
       const labelNode = node("label", label, "form-label me-3");
       labelNode.htmlFor = input.id;
       wrap.append(labelNode, input);
@@ -76,14 +73,11 @@
     form.append(
       node(
         "p",
-        t(
-          "Bản sao được mã hóa trước khi tải lên. Giữ khóa BACKUP_ENCRYPTION_KEY hoặc TOTP_ENCRYPTION_KEY khi chuyển VPS.",
-          "Snapshots are encrypted before upload. Preserve BACKUP_ENCRYPTION_KEY or TOTP_ENCRYPTION_KEY when moving VPS."
-        ),
+        App.t("frontend.admin_operations.snapshots_are_encrypted_before_upload_preserve_backup_encryption_"),
         "text-muted fs-7"
       )
     );
-    const submit = node("button", t("Lưu cấu hình", "Save settings"), "btn btn-sm btn-primary");
+    const submit = node("button", App.t("frontend.addon_manager.save_settings"), "btn btn-sm btn-primary");
     submit.type = "submit";
     form.onsubmit = async event => {
       event.preventDefault();
@@ -98,7 +92,7 @@
             ])
           )
         });
-        App.toast(t("Đã lưu kho backup.", "Backup destination saved."));
+        App.toast(App.t("frontend.admin_operations.backup_destination_saved"));
       } catch (error) {
         App.toast(error.message, true);
       } finally {
@@ -109,18 +103,18 @@
       actions = App.actionMenu(
         [
           {
-            label: t("Kiểm tra kết nối", "Test connection"),
+            label: App.t("frontend.admin_operations.test_connection"),
             action: async () => {
               try {
                 await App.request("/api/admin/backups/offsite/test", { method: "POST", body: {} });
-                App.toast(t("Kết nối thành công.", "Connection successful."));
+                App.toast(App.t("frontend.admin_operations.connection_successful"));
               } catch (error) {
                 App.toast(error.message, true);
               }
             }
           },
           {
-            label: t("Xem backup từ xa", "List remote backups"),
+            label: App.t("frontend.admin_operations.list_remote_backups"),
             action: async () => {
               try {
                 const result = await App.request("/api/admin/backups/offsite/list");
@@ -132,10 +126,10 @@
                     App.actionMenu(
                       [
                         {
-                          label: t("Tải về kho backup cục bộ", "Import into local backups"),
+                          label: App.t("frontend.admin_operations.import_into_local_backups"),
                           action: async () => {
                             if (
-                              !(await App.confirm(t("Tải bản sao này về VPS?", "Download this snapshot to the VPS?")))
+                              !(await App.confirm(App.t("frontend.admin_operations.download_this_snapshot_to_the_vps")))
                             )
                               return;
                             try {
@@ -144,10 +138,7 @@
                                 { method: "POST", body: {} }
                               );
                               App.toast(
-                                t(
-                                  "Đã tải về. Mở lại Sao lưu để kiểm tra và phục hồi.",
-                                  "Imported. Reload Backups to inspect and restore."
-                                )
+                                App.t("frontend.admin_operations.imported_reload_backups_to_inspect_and_restore")
                               );
                             } catch (error) {
                               App.toast(error.message, true);
@@ -155,7 +146,7 @@
                           }
                         },
                         {
-                          label: t("Kiểm tra phục hồi trực tiếp", "Verify remote restore"),
+                          label: App.t("frontend.admin_operations.verify_remote_restore"),
                           action: async () => {
                             try {
                               await App.request(
@@ -163,9 +154,8 @@
                                 { method: "POST", body: {} }
                               );
                               App.toast(
-                                t(
-                                  "Bản offsite giải mã và phục hồi cách ly thành công.",
-                                  "The offsite backup decrypted and restored successfully in isolation."
+                                App.t(
+                                  "frontend.admin_operations.the_offsite_backup_decrypted_and_restored_successfully_in_isolati"
                                 )
                               );
                             } catch (error) {
@@ -175,12 +165,12 @@
                         },
                         { divider: true },
                         {
-                          label: t("Xóa bản offsite", "Delete remote backup"),
+                          label: App.t("frontend.admin_operations.delete_remote_backup"),
                           danger: true,
                           action: async () => {
                             if (
                               !(await App.confirm(
-                                t("Xóa vĩnh viễn bản offsite này?", "Delete this remote backup permanently?")
+                                App.t("frontend.admin_operations.delete_this_remote_backup_permanently")
                               ))
                             )
                               return;
@@ -189,14 +179,14 @@
                                 method: "DELETE"
                               });
                               row.remove();
-                              App.toast(t("Đã xóa bản offsite.", "Remote backup deleted."));
+                              App.toast(App.t("frontend.admin_operations.remote_backup_deleted"));
                             } catch (error) {
                               App.toast(error.message, true);
                             }
                           }
                         }
                       ],
-                      { label: t("Thao tác", "Actions") }
+                      { label: App.t("login_security.actions") }
                     )
                   );
                   list.append(row);
@@ -207,7 +197,7 @@
             }
           },
           {
-            label: t("Dọn kho theo retention", "Prune remote retention"),
+            label: App.t("frontend.admin_operations.prune_remote_retention"),
             action: async () => {
               try {
                 const keep = Math.max(1, Math.min(365, Number(controls.retentionCount.value) || 30));
@@ -216,7 +206,7 @@
                   body: { keep }
                 });
                 App.toast(
-                  t("Đã dọn kho ngoài VPS: ", "Remote retention pruned: ") + String(result.data?.removed?.length || 0)
+                  App.t("frontend.admin_operations.remote_retention_pruned") + String(result.data?.removed?.length || 0)
                 );
               } catch (error) {
                 App.toast(error.message, true);
@@ -224,7 +214,7 @@
             }
           }
         ],
-        { label: t("Thao tác kho backup", "Backup destination actions") }
+        { label: App.t("frontend.admin_operations.backup_destination_actions") }
       );
     form.append(submit, actions);
     details.append(form, list);
@@ -235,13 +225,10 @@
       host = node("div");
     panel.replaceChildren(host);
     host.append(
-      node("h2", t("Hàng đợi email", "Email outbox"), "fs-2"),
+      node("h2", App.t("frontend.admin_operations.email_outbox"), "fs-2"),
       node(
         "p",
-        t(
-          "Theo dõi gửi mail, xem nội dung, gửi ngay, thử lại hoặc xóa thư khỏi hàng đợi. Nội dung đang chờ được mã hóa.",
-          "Track delivery, inspect content, send now, retry or delete messages from the outbox. Pending content is encrypted."
-        ),
+        App.t("frontend.admin_operations.track_delivery_inspect_content_send_now_retry_or_delete_messages_"),
         "text-muted"
       )
     );
@@ -254,12 +241,12 @@
     };
     const statusText = status =>
       ({
-        pending: t("Đang chờ", "Pending"),
-        running: t("Đang gửi", "Sending"),
-        sent: t("Đã gửi", "Sent"),
-        failed: t("Lỗi", "Failed"),
-        cancelled: t("Đã hủy", "Cancelled"),
-        expired: t("Hết hạn", "Expired")
+        pending: App.t("frontend.admin_operations.pending"),
+        running: App.t("frontend.admin_operations.sending"),
+        sent: App.t("frontend.admin_operations.sent"),
+        failed: App.t("frontend.admin_operations.failed"),
+        cancelled: App.t("frontend.admin_operations.cancelled"),
+        expired: App.t("frontend.admin_operations.expired")
       })[status] || status;
     const showDetail = async id => {
       const detail = (await App.request("/api/admin/outbox/" + encodeURIComponent(id))).data;
@@ -276,15 +263,18 @@
       }
       const title = modal.querySelector(".modal-title"),
         body = modal.querySelector(".modal-body");
-      title.textContent = detail.subject || t("Chi tiết email", "Email details");
+      title.textContent = detail.subject || App.t("frontend.admin_operations.email_details");
       body.replaceChildren();
       const grid = node("div", "", "row g-4 mb-6");
       for (const [label, value] of [
-        [t("Người nhận", "Recipient"), detail.to],
-        [t("Trạng thái", "Status"), statusText(detail.status)],
-        [t("Số lần thử", "Attempts"), String(detail.attempts || 0)],
-        [t("Tạo lúc", "Created"), detail.createdAt ? new Date(detail.createdAt).toLocaleString() : ""],
-        [t("Gửi lúc", "Sent"), detail.sentAt ? new Date(detail.sentAt).toLocaleString() : ""]
+        [App.t("frontend.admin_operations.recipient"), detail.to],
+        [App.t("login_security.state"), statusText(detail.status)],
+        [App.t("frontend.admin_operations.attempts"), String(detail.attempts || 0)],
+        [
+          App.t("frontend.admin_operations.created"),
+          detail.createdAt ? new Date(detail.createdAt).toLocaleString() : ""
+        ],
+        [App.t("frontend.admin_operations.sent_2"), detail.sentAt ? new Date(detail.sentAt).toLocaleString() : ""]
       ]) {
         const col = node("div", "", "col-md-6"),
           card = node("div", "", "border rounded p-3 h-100");
@@ -303,7 +293,7 @@
       }
       const message = detail.message || detail.delivery || {};
       if (message.text) {
-        body.append(node("h4", t("Nội dung văn bản", "Text body"), "mt-4 mb-3"));
+        body.append(node("h4", App.t("frontend.admin_operations.text_body"), "mt-4 mb-3"));
         body.append(node("pre", message.text, "bg-light rounded p-4 overflow-auto text-wrap"));
       }
       if (message.html) {
@@ -314,21 +304,18 @@
         body.append(
           node(
             "div",
-            t(
-              "Nội dung email không còn trong hàng đợi. Email cũ đã gửi trước bản cập nhật có thể đã bị ẩn nội dung.",
-              "The message body is no longer in the queue. Older emails sent before this update may have redacted content."
-            ),
+            App.t("frontend.admin_operations.the_message_body_is_no_longer_in_the_queue_older_emails_sent_befo"),
             "alert alert-light"
           )
         );
       if (detail.delivery) {
         const delivery = detail.delivery;
-        body.append(node("h4", t("Kết quả SMTP", "SMTP result"), "mt-5 mb-3"));
+        body.append(node("h4", App.t("frontend.admin_operations.smtp_result"), "mt-5 mb-3"));
         for (const [label, value] of [
           ["Message-ID", delivery.messageId],
-          [t("Đã nhận", "Accepted"), (delivery.accepted || []).join(", ")],
-          [t("Từ chối", "Rejected"), (delivery.rejected || []).join(", ")],
-          [t("Phản hồi", "Response"), delivery.response]
+          [App.t("frontend.admin_operations.accepted"), (delivery.accepted || []).join(", ")],
+          [App.t("frontend.admin_operations.rejected"), (delivery.rejected || []).join(", ")],
+          [App.t("frontend.admin_operations.response"), delivery.response]
         ])
           body.append(node("div", label + ": " + (value || "—"), "text-break mb-2"));
         if (delivery.error)
@@ -376,14 +363,14 @@
                         ? "warning"
                         : "secondary")
             ),
-            node("span", t("Lần thử", "Attempts") + ": " + item.attempts + "/5", "text-muted fs-7")
+            node("span", App.t("frontend.admin_operations.attempts_2") + ": " + item.attempts + "/5", "text-muted fs-7")
           );
           text.append(meta);
           if (item.lastError) text.append(node("div", item.lastError, "text-danger fs-7 mt-2 text-break"));
           row.append(text);
           const actions = [
             {
-              label: t("Xem chi tiết email", "View email details"),
+              label: App.t("frontend.admin_operations.view_email_details"),
               action: async () => {
                 try {
                   await showDetail(item._id);
@@ -396,7 +383,7 @@
           if (["pending", "failed"].includes(item.status)) {
             actions.push(
               {
-                label: t("Gửi ngay", "Send now"),
+                label: App.t("frontend.admin_operations.send_now"),
                 action: async () => {
                   try {
                     const result = (
@@ -406,7 +393,7 @@
                       })
                     ).data;
                     const smtp = result.delivery?.response ? " · " + result.delivery.response : "";
-                    notify(t("Đã gửi email thành công.", "Email sent successfully.") + smtp);
+                    notify(App.t("frontend.admin_operations.email_sent_successfully") + smtp);
                     await refresh();
                     await showDetail(item._id);
                   } catch (error) {
@@ -419,11 +406,11 @@
                 }
               },
               {
-                label: t("Đưa lại vào hàng đợi", "Queue for retry"),
+                label: App.t("frontend.admin_operations.queue_for_retry"),
                 action: async () => {
                   try {
                     await App.request("/api/admin/outbox/" + item._id + "/retry", { method: "POST", body: {} });
-                    notify(t("Đã đưa lại vào hàng đợi.", "Queued for delivery."));
+                    notify(App.t("frontend.admin_operations.queued_for_delivery"));
                     refresh();
                   } catch (error) {
                     notify(error.message, true);
@@ -431,13 +418,13 @@
                 }
               },
               {
-                label: t("Hủy gửi", "Cancel delivery"),
+                label: App.t("frontend.admin_operations.cancel_delivery"),
                 danger: true,
                 action: async () => {
-                  if (!(await App.confirm(t("Hủy gửi thư này?", "Cancel this message?")))) return;
+                  if (!(await App.confirm(App.t("frontend.admin_operations.cancel_this_message")))) return;
                   try {
                     await App.request("/api/admin/outbox/" + item._id + "/cancel", { method: "POST", body: {} });
-                    notify(t("Đã hủy gửi email.", "Email delivery cancelled."));
+                    notify(App.t("frontend.admin_operations.email_delivery_cancelled"));
                     refresh();
                   } catch (error) {
                     notify(error.message, true);
@@ -449,14 +436,13 @@
           actions.push(
             { divider: true },
             {
-              label: t("Xóa khỏi hàng đợi", "Delete from outbox"),
+              label: App.t("frontend.admin_operations.delete_from_outbox"),
               danger: true,
               action: async () => {
-                if (!(await App.confirm(t("Xóa email này khỏi hàng đợi?", "Delete this email from the outbox?"))))
-                  return;
+                if (!(await App.confirm(App.t("frontend.admin_operations.delete_this_email_from_the_outbox")))) return;
                 try {
                   await App.request("/api/admin/outbox/" + item._id, { method: "DELETE" });
-                  notify(t("Đã xóa khỏi hàng đợi.", "Removed from the outbox."));
+                  notify(App.t("frontend.admin_operations.removed_from_the_outbox"));
                   refresh();
                 } catch (error) {
                   notify(error.message, true);
@@ -464,7 +450,7 @@
               }
             }
           );
-          row.append(App.actionMenu(actions, { label: t("Thao tác", "Actions") }));
+          row.append(App.actionMenu(actions, { label: App.t("login_security.actions") }));
           list.append(row);
         }
       } catch (error) {
@@ -490,16 +476,16 @@
     const t = (a, b) => (vi ? a : b),
       host = node("div");
     panel.replaceChildren(host);
-    host.append(node("h2", t("Chẩn đoán và cảnh báo vận hành", "Diagnostics and operations alerts"), "fs-2"));
+    host.append(node("h2", App.t("frontend.admin_operations.diagnostics_and_operations_alerts"), "fs-2"));
     const form = node("form", "", "border rounded p-5 mb-5"),
       state = (await App.request("/api/admin/system/monitor")).data,
       controls = {};
     for (const [key, label] of [
-      ["enabled", t("Bật giám sát định kỳ", "Enable scheduled monitoring")],
-      ["backupHours", t("Cảnh báo khi backup quá (giờ)", "Backup age threshold (hours)")],
-      ["certificateDays", t("Cảnh báo HTTPS trước (ngày)", "Certificate threshold (days)")],
-      ["diskPercent", t("Ngưỡng dung lượng ổ đĩa (%)", "Disk usage threshold (%)")],
-      ["memoryPercent", t("Ngưỡng RAM (%)", "Memory usage threshold (%)")]
+      ["enabled", App.t("frontend.admin_operations.enable_scheduled_monitoring")],
+      ["backupHours", App.t("frontend.admin_operations.backup_age_threshold_hours")],
+      ["certificateDays", App.t("frontend.admin_operations.certificate_threshold_days")],
+      ["diskPercent", App.t("frontend.admin_operations.disk_usage_threshold")],
+      ["memoryPercent", App.t("frontend.admin_operations.memory_usage_threshold")]
     ]) {
       const labelNode = node("label", label, "form-label d-block"),
         input = node("input", "", key === "enabled" ? "form-check-input mb-4" : "form-control mb-4");
@@ -514,7 +500,7 @@
       controls[key] = input;
       form.append(labelNode, input);
     }
-    const submit = node("button", t("Lưu ngưỡng", "Save thresholds"), "btn btn-sm btn-primary");
+    const submit = node("button", App.t("frontend.admin_operations.save_thresholds"), "btn btn-sm btn-primary");
     submit.type = "submit";
     form.append(submit);
     host.append(form);
@@ -531,7 +517,7 @@
             ])
           )
         });
-        App.toast(t("Đã lưu giám sát.", "Monitoring saved."));
+        App.toast(App.t("frontend.admin_operations.monitoring_saved"));
       } catch (error) {
         App.toast(error.message, true);
       } finally {
@@ -541,10 +527,7 @@
     host.append(
       node(
         "p",
-        t(
-          "Đặt email nhận cảnh báo trong Nhật ký hệ thống. Giám sát chạy mỗi 5 phút khi được bật.",
-          "Set the alert recipient in System logs. Monitoring runs every 5 minutes when enabled."
-        ),
+        App.t("frontend.admin_operations.set_the_alert_recipient_in_system_logs_monitoring_runs_every_5_mi"),
         "text-muted"
       )
     );
@@ -558,7 +541,7 @@
             "p",
             new Date(data.checkedAt).toLocaleString() +
               " · " +
-              (data.issues.join(", ") || t("Không có cảnh báo", "No alerts")),
+              (data.issues.join(", ") || App.t("frontend.admin_operations.no_alerts")),
             "fw-semibold"
           )
         );
@@ -568,37 +551,37 @@
       App.actionMenu(
         [
           {
-            label: t("Kiểm tra vận hành ngay", "Check operations now"),
+            label: App.t("frontend.admin_operations.check_operations_now"),
             action: async () => {
               try {
                 show((await App.request("/api/admin/system/monitor/check", { method: "POST", body: {} })).data);
-                App.toast(t("Đã kiểm tra.", "Check completed."));
+                App.toast(App.t("frontend.admin_operations.check_completed"));
               } catch (error) {
                 App.toast(error.message, true);
               }
             }
           },
           {
-            label: t("Kiểm tra cài đặt", "Run installation preflight"),
+            label: App.t("frontend.admin_operations.run_installation_preflight"),
             action: async () => {
               try {
                 const report = (await App.request("/api/admin/system/preflight")).data;
                 checks.replaceChildren();
                 for (const item of report.checks)
                   checks.append(node("p", item.status.toUpperCase() + " · " + item.name + " · " + item.detail));
-                App.toast(t("Đã kiểm tra cấu hình.", "Configuration checked."));
+                App.toast(App.t("frontend.admin_operations.configuration_checked"));
               } catch (error) {
                 App.toast(error.message, true);
               }
             }
           },
           {
-            label: t("Tải báo cáo chẩn đoán", "Download diagnostics"),
+            label: App.t("frontend.admin_operations.download_diagnostics"),
             href: "/api/admin/system/diagnostics",
             download: true
           }
         ],
-        { label: t("Công cụ vận hành", "Operations tools") }
+        { label: App.t("frontend.admin_operations.operations_tools") }
       ),
       result,
       checks

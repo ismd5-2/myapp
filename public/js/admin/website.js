@@ -197,7 +197,6 @@
     }
 
     async function site() {
-      const label = (viText, enText) => (vi ? viText : enText);
       panel.replaceChildren();
 
       const [data, codeData, smtpData, siteCronJobs, emailTemplates] = await Promise.all([
@@ -210,12 +209,8 @@
 
       const header = node("div", "", "mb-6");
       header.append(
-        node("h2", label("Cài đặt website", "Site settings"), "fs-2 fw-bold mb-1"),
-        node(
-          "p",
-          label("Mỗi tab có nút lưu và thông báo kết quả riêng.", "Each tab has its own save action and result alert."),
-          "text-muted mb-0"
-        )
+        node("h2", App.t("admin.site_settings"), "fs-2 fw-bold mb-1"),
+        node("p", App.t("frontend.website.each_tab_has_its_own_save_action_and_result_alert"), "text-muted mb-0")
       );
       panel.append(header);
 
@@ -258,13 +253,13 @@
         return pane;
       };
 
-      const basicPane = addTab("basic", label("Cơ bản", "General"));
-      const loginPane = addTab("login", label("Đăng nhập và CAPTCHA", "Sign-in and CAPTCHA"));
+      const basicPane = addTab("basic", App.t("frontend.website.general"));
+      const loginPane = addTab("login", App.t("frontend.login_methods_admin.sign_in_and_captcha"));
       window.renderLoginMethodsSettings(loginPane, data.loginMethods, vi, hasGrant("settings.write"));
-      const announcementPane = addTab("announcement", label("Thông báo", "Announcement"));
+      const announcementPane = addTab("announcement", App.t("site_announcement.default_title"));
       const smtpPane = addTab("smtp", "SMTP");
-      const emailPane = addTab("email", label("Mẫu email", "Email templates"));
-      const automationPane = addTab("automation", label("Tự động", "Automation"));
+      const emailPane = addTab("email", App.t("frontend.website.email_templates"));
+      const automationPane = addTab("automation", App.t("frontend.website.automation"));
       const cssPane = addTab("css", "CSS");
       const jsPane = addTab("js", "JS");
 
@@ -286,7 +281,7 @@
       const basicForm = document.createElement("form");
       const basicCard = node("div", "", "card border border-gray-200 shadow-sm");
       const basicHead = node("div", "", "card-header border-0 pt-6");
-      basicHead.append(node("h3", label("Thông tin website", "Website details"), "card-title fw-bold"));
+      basicHead.append(node("h3", App.t("frontend.website.website_details"), "card-title fw-bold"));
       const basicBody = node("div", "", "card-body pt-2 p-6 p-lg-8");
       const basicGrid = node("div", "", "row g-6");
 
@@ -302,7 +297,7 @@
       appName.className = "form-control";
       appName.maxLength = 120;
       appName.required = true;
-      addBasicControl(label("Tên ứng dụng", "Application name"), appName);
+      addBasicControl(App.t("setup.app_name"), appName);
 
       const availableLanguages = await request("/api/system/languages");
       const language = select(
@@ -312,30 +307,28 @@
       language.className = "form-select";
       for (const option of language.options)
         option.textContent = availableLanguages.find(item => item.code === option.value)?.name || option.value;
-      addBasicControl(label("Ngôn ngữ mặc định", "Default language"), language);
+      addBasicControl(App.t("admin.default_language"), language);
 
       const description = document.createElement("textarea");
       description.className = "form-control";
       description.rows = 4;
       description.maxLength = 500;
       description.value = data.description || "";
-      addBasicControl(label("Mô tả website", "Site description"), description, "col-12");
+      addBasicControl(App.t("admin.site_description"), description, "col-12");
 
       const theme = select(["system", "light", "dark"], data.theme || "system");
       theme.className = "form-select";
       for (const option of theme.options) {
         option.textContent = {
-          system: label("Theo hệ thống", "System"),
-          light: label("Sáng", "Light"),
-          dark: label("Tối", "Dark")
+          system: App.t("frontend.website.system"),
+          light: App.t("light"),
+          dark: App.t("dark")
         }[option.value];
       }
-      addBasicControl(label("Giao diện mặc định", "Default theme"), theme);
+      addBasicControl(App.t("admin.default_theme"), theme);
 
       const maintenanceCol = node("div", "", "col-md-6");
-      maintenanceCol.append(
-        node("label", label("Chế độ bảo trì", "Maintenance mode"), "form-label fw-semibold d-block")
-      );
+      maintenanceCol.append(node("label", App.t("admin.maintenance_mode"), "form-label fw-semibold d-block"));
       const maintenanceWrap = node("label", "", "form-check form-switch form-check-custom form-check-solid mt-2");
       const maintenance = document.createElement("input");
       maintenance.type = "checkbox";
@@ -343,16 +336,13 @@
       maintenance.checked = data.maintenance === true;
       maintenanceWrap.append(
         maintenance,
-        node("span", label("Bật bảo trì", "Enable maintenance"), "form-check-label fw-semibold")
+        node("span", App.t("frontend.website.enable_maintenance"), "form-check-label fw-semibold")
       );
       maintenanceCol.append(
         maintenanceWrap,
         node(
           "div",
-          label(
-            "Khi bật, user/guest chỉ thấy trang bảo trì; admin đã đăng nhập vẫn hoạt động bình thường.",
-            "When enabled, users/guests only see maintenance; signed-in admins continue normally."
-          ),
+          App.t("frontend.website.when_enabled_users_guests_only_see_maintenance_signed_in_admins_c"),
           "form-text"
         )
       );
@@ -360,7 +350,7 @@
 
       const emailVerificationCol = node("div", "", "col-md-6");
       emailVerificationCol.append(
-        node("label", label("Xác minh tài khoản mới", "New account verification"), "form-label fw-semibold d-block")
+        node("label", App.t("frontend.website.new_account_verification"), "form-label fw-semibold d-block")
       );
       const emailVerificationWrap = node("label", "", "form-check form-switch form-check-custom form-check-solid mt-2");
       const requireEmailVerification = document.createElement("input");
@@ -371,7 +361,7 @@
         requireEmailVerification,
         node(
           "span",
-          label("Yêu cầu xác minh email khi tạo tài khoản", "Require email verification for new accounts"),
+          App.t("frontend.website.require_email_verification_for_new_accounts"),
           "form-check-label fw-semibold"
         )
       );
@@ -379,10 +369,7 @@
         emailVerificationWrap,
         node(
           "div",
-          label(
-            "Chỉ áp dụng cho tài khoản tạo mới khi tùy chọn này đang bật. Cần cấu hình SMTP để gửi liên kết xác minh.",
-            "Only applies to accounts created while this option is enabled. SMTP must be configured to send the verification link."
-          ),
+          App.t("frontend.website.only_applies_to_accounts_created_while_this_option_is_enabled_smt"),
           "form-text"
         )
       );
@@ -396,20 +383,13 @@
       singleLoginSession.checked = data.singleLoginSession !== false;
       sessionsWrap.append(
         singleLoginSession,
-        node(
-          "span",
-          label("Chỉ một phiên đăng nhập duy nhất", "Only one active login session"),
-          "form-check-label fw-semibold"
-        )
+        node("span", App.t("frontend.website.only_one_active_login_session"), "form-check-label fw-semibold")
       );
       sessionsCol.append(
         sessionsWrap,
         node(
           "div",
-          label(
-            "Bật: giữ phiên còn hiệu lực mới nhất, đăng xuất các phiên cũ. Tắt: cho phép nhiều phiên và user tự đăng xuất từng phiên tại Bảo mật.",
-            "On: keep the latest valid session and sign out older sessions. Off: allow multiple sessions; users can sign out individual sessions in Security."
-          ),
+          App.t("frontend.website.on_keep_the_latest_valid_session_and_sign_out_older_sessions_off_"),
           "form-text"
         )
       );
@@ -430,13 +410,13 @@
       logoInput.accept = "image/jpeg,image/png,image/webp";
       logoInput.className = "d-none";
       const chooseLogo = button(
-        label("Chọn logo mới", "Choose new logo"),
+        App.t("frontend.website.choose_new_logo"),
         () => logoInput.click(),
         "btn btn-light-primary"
       );
       logoActions.append(
         chooseLogo,
-        node("span", label("JPEG, PNG hoặc WebP · tối đa 2 MB", "JPEG, PNG or WebP · max 2 MB"), "text-muted fs-8")
+        node("span", App.t("frontend.website.jpeg_png_or_webp_max_2_mb"), "text-muted fs-8")
       );
       logoBox.append(logoPreviewWrap, logoActions, logoInput);
       logoCol.append(logoBox);
@@ -457,14 +437,11 @@
       faviconInput.accept = ".ico,image/x-icon,image/vnd.microsoft.icon";
       faviconInput.className = "d-none";
       const chooseFavicon = button(
-        label("Chọn favicon.ico mới", "Choose new favicon.ico"),
+        App.t("frontend.website.choose_new_favicon_ico"),
         () => faviconInput.click(),
         "btn btn-light-primary"
       );
-      faviconActions.append(
-        chooseFavicon,
-        node("span", label("ICO · tối đa 512 KB", "ICO · max 512 KB"), "text-muted fs-8")
-      );
+      faviconActions.append(chooseFavicon, node("span", App.t("frontend.website.ico_max_512_kb"), "text-muted fs-8"));
       faviconBox.append(faviconPreviewWrap, faviconActions, faviconInput);
       faviconCol.append(faviconBox);
       basicGrid.append(faviconCol);
@@ -473,14 +450,7 @@
       maintenanceNotice.classList.toggle("d-none", !maintenance.checked);
       maintenanceNotice.append(
         node("i", "", "ki-duotone ki-shield-tick fs-2x me-4"),
-        node(
-          "div",
-          label(
-            "Lối đăng nhập quản trị khi bảo trì: /login?admin=1",
-            "Admin sign-in path during maintenance: /login?admin=1"
-          ),
-          "fw-semibold"
-        )
+        node("div", App.t("frontend.website.admin_sign_in_path_during_maintenance_login_admin_1"), "fw-semibold")
       );
       maintenance.addEventListener("change", () => maintenanceNotice.classList.toggle("d-none", !maintenance.checked));
 
@@ -492,11 +462,7 @@
         if (!file) return;
         clearLocal(basicAlert);
         if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 2 * 1024 * 1024) {
-          showLocal(
-            basicAlert,
-            label("Logo không hợp lệ hoặc vượt quá 2 MB.", "Invalid logo or file exceeds 2 MB."),
-            true
-          );
+          showLocal(basicAlert, App.t("frontend.website.invalid_logo_or_file_exceeds_2_mb"), true);
           logoInput.value = "";
           return;
         }
@@ -509,7 +475,7 @@
               body: { data: reader.result }
             });
             logoPreview.src = updated.logo;
-            showLocal(basicAlert, label("Đã cập nhật logo.", "Logo updated."));
+            showLocal(basicAlert, App.t("admin.site_logo_saved"));
           } catch (error) {
             showLocal(basicAlert, error.message || words.failed, true);
           } finally {
@@ -546,7 +512,7 @@
           };
           image.onerror = () => {
             URL.revokeObjectURL(objectUrl);
-            reject(new Error(label("Không thể đọc favicon.ico.", "Unable to decode favicon.ico.")));
+            reject(new Error(App.t("frontend.website.unable_to_decode_favicon_ico")));
           };
           image.src = objectUrl;
         });
@@ -556,11 +522,7 @@
         if (!file) return;
         clearLocal(basicAlert);
         if (!file.name.toLowerCase().endsWith(".ico") || file.size > 512 * 1024) {
-          showLocal(
-            basicAlert,
-            label("Favicon phải là file .ico và không vượt quá 512 KB.", "Favicon must be an .ico file up to 512 KB."),
-            true
-          );
+          showLocal(basicAlert, App.t("frontend.website.favicon_must_be_an_ico_file_up_to_512_kb"), true);
           faviconInput.value = "";
           return;
         }
@@ -594,7 +556,7 @@
               ?.getRegistration?.()
               .then(registration => registration?.update())
               .catch(() => {});
-            showLocal(basicAlert, label("Đã cập nhật favicon và icon PWA.", "Favicon and PWA icons updated."));
+            showLocal(basicAlert, App.t("frontend.website.favicon_and_pwa_icons_updated"));
           } catch (error) {
             showLocal(basicAlert, error.message || words.failed, true);
           } finally {
@@ -628,7 +590,7 @@
               singleLoginSession: singleLoginSession.checked
             }
           });
-          showLocal(basicAlert, label("Đã lưu cài đặt cơ bản.", "General settings saved."));
+          showLocal(basicAlert, App.t("frontend.website.general_settings_saved"));
         } catch (error) {
           showLocal(basicAlert, error.message || words.failed, true);
         } finally {
@@ -647,13 +609,10 @@
       const announcementHead = node("div", "", "card-header border-0 pt-6");
       const announcementTitleBox = node("div", "", "card-title flex-column align-items-start");
       announcementTitleBox.append(
-        node("h3", label("Thông báo khách truy cập", "Visitor announcement"), "fw-bold mb-1"),
+        node("h3", App.t("frontend.website.visitor_announcement"), "fw-bold mb-1"),
         node(
           "span",
-          label(
-            "Hiển thị bằng modal AJAX và cho phép khách ẩn trong 1 hoặc 3 ngày.",
-            "Loaded as an AJAX modal and can be hidden for 1 or 3 days."
-          ),
+          App.t("frontend.website.loaded_as_an_ajax_modal_and_can_be_hidden_for_1_or_3_days"),
           "text-muted fs-7"
         )
       );
@@ -668,7 +627,7 @@
       const announcementSwitch = node("label", "", "form-check form-switch form-check-custom form-check-solid");
       announcementSwitch.append(
         announcementEnabled,
-        node("span", label("Bật thông báo", "Enable announcement"), "form-check-label fw-semibold")
+        node("span", App.t("frontend.website.enable_announcement"), "form-check-label fw-semibold")
       );
       const announcementSwitchCol = node("div", "", "col-12");
       announcementSwitchCol.append(announcementSwitch);
@@ -678,7 +637,7 @@
       announcementTitle.className = "form-control";
       announcementTitle.maxLength = 160;
       const titleCol = node("div", "", "col-12");
-      titleCol.append(node("label", label("Tiêu đề", "Title"), "form-label fw-semibold"), announcementTitle);
+      titleCol.append(node("label", App.t("addons.public_note_title"), "form-label fw-semibold"), announcementTitle);
       announcementGrid.append(titleCol);
 
       const announcementContent = document.createElement("textarea");
@@ -688,16 +647,9 @@
       announcementContent.value = data.announcement?.content || "";
       const contentCol = node("div", "", "col-12");
       contentCol.append(
-        node("label", label("Nội dung", "Content"), "form-label fw-semibold"),
+        node("label", App.t("addons.public_note_content"), "form-label fw-semibold"),
         announcementContent,
-        node(
-          "div",
-          label(
-            "Nội dung được hiển thị dạng văn bản an toàn và giữ nguyên xuống dòng.",
-            "Content is rendered as safe text and preserves line breaks."
-          ),
-          "form-text"
-        )
+        node("div", App.t("frontend.website.content_is_rendered_as_safe_text_and_preserves_line_breaks"), "form-text")
       );
       announcementGrid.append(contentCol);
 
@@ -705,7 +657,7 @@
       announcementAlert.dataset.siteSettingsAlert = "announcement";
       const announcementActions = node("div", "", "d-flex flex-wrap justify-content-between gap-3 mt-6");
       const previewAnnouncement = button(
-        label("Xem thử modal", "Preview modal"),
+        App.t("frontend.website.preview_modal"),
         async () => {
           clearLocal(announcementAlert);
           previewAnnouncement.disabled = true;
@@ -741,7 +693,7 @@
               announcementContent: announcementContent.value.trim()
             }
           });
-          showLocal(announcementAlert, label("Đã lưu thông báo website.", "Visitor announcement saved."));
+          showLocal(announcementAlert, App.t("frontend.website.visitor_announcement_saved"));
         } catch (error) {
           showLocal(announcementAlert, error.message || words.failed, true);
         } finally {
@@ -763,10 +715,7 @@
         node("h3", "SMTP", "fw-bold mb-1"),
         node(
           "span",
-          label(
-            "Cấu hình máy chủ gửi email cho xác minh tài khoản, quên mật khẩu và thông báo.",
-            "Configure the mail server used for verification, password recovery and notifications."
-          ),
+          App.t("frontend.website.configure_the_mail_server_used_for_verification_password_recovery"),
           "text-muted fs-7"
         )
       );
@@ -798,28 +747,25 @@
       const smtpUsername = input(smtpData.username || "");
       smtpUsername.className = "form-control";
       smtpUsername.autocomplete = "username";
-      smtpField(label("Tên đăng nhập", "Username"), smtpUsername);
+      smtpField(App.t("setup.username"), smtpUsername);
 
       const smtpPassword = input("", "password");
       smtpPassword.placeholder = smtpData.hasPassword
-        ? label("Để trống để giữ mật khẩu hiện tại", "Leave blank to keep current password")
+        ? App.t("frontend.website.leave_blank_to_keep_current_password")
         : "";
       smtpPassword.className = "form-control";
       smtpPassword.autocomplete = "new-password";
-      smtpField(label("Mật khẩu", "Password"), smtpPassword);
+      smtpField(App.t("setup.password"), smtpPassword);
 
       const smtpFromName = input(smtpData.fromName || "", "text");
       smtpFromName.className = "form-control";
       smtpFromName.maxLength = 120;
       smtpFromName.placeholder = data.appName || "Website";
       smtpField(
-        label("Tên người gửi", "Sender name"),
+        App.t("frontend.website.sender_name"),
         smtpFromName,
         "col-md-6",
-        label(
-          "Tên hiển thị trong hộp thư người nhận, ví dụ tên website của bạn.",
-          "Display name shown in the recipient inbox, for example your website name."
-        )
+        App.t("frontend.website.display_name_shown_in_the_recipient_inbox_for_example_your_websit")
       );
 
       const smtpFromEmail = input(smtpData.fromEmail || "", "email");
@@ -828,13 +774,10 @@
       smtpFromEmail.maxLength = 320;
       smtpFromEmail.placeholder = "noreply@example.com";
       smtpField(
-        label("Email người gửi", "Sender email"),
+        App.t("frontend.website.sender_email"),
         smtpFromEmail,
         "col-md-6",
-        label(
-          "Email phải được nhà cung cấp SMTP cho phép gửi.",
-          "This address must be authorized by your SMTP provider."
-        )
+        App.t("frontend.website.this_address_must_be_authorized_by_your_smtp_provider")
       );
 
       const senderPreviewCol = node("div", "", "col-12");
@@ -845,9 +788,9 @@
       senderPreviewCol.append(senderPreview);
       smtpGrid.append(senderPreviewCol);
       const updateSenderPreview = () => {
-        const name = smtpFromName.value.trim() || data.appName || label("Website", "Website");
+        const name = smtpFromName.value.trim() || data.appName || App.t("admin.site");
         const email = smtpFromEmail.value.trim() || "noreply@example.com";
-        senderPreviewText.textContent = label("Xem trước Gmail: ", "Gmail preview: ") + name + " • " + email;
+        senderPreviewText.textContent = App.t("frontend.website.gmail_preview") + name + " • " + email;
       };
       smtpFromName.addEventListener("input", updateSenderPreview);
       smtpFromEmail.addEventListener("input", updateSenderPreview);
@@ -859,11 +802,7 @@
       smtpSecure.className = "form-check-input";
       smtpSecureWrap.append(
         smtpSecure,
-        node(
-          "span",
-          label("SSL/TLS trực tiếp (thường port 465)", "Direct SSL/TLS (usually port 465)"),
-          "form-check-label fw-semibold"
-        )
+        node("span", App.t("frontend.website.direct_ssl_tls_usually_port_465"), "form-check-label fw-semibold")
       );
       secureCol.append(smtpSecureWrap);
       smtpGrid.append(secureCol);
@@ -872,24 +811,21 @@
       smtpTestTo.className = "form-control";
       smtpTestTo.placeholder = "you@example.com";
       smtpField(
-        label("Email nhận thư thử", "Test recipient"),
+        App.t("frontend.website.test_recipient"),
         smtpTestTo,
         "col-md-6",
-        label(
-          "Nút Gửi thử sẽ lưu cấu hình hiện tại trước khi gửi.",
-          "Test will save the current settings before sending."
-        )
+        App.t("frontend.website.test_will_save_the_current_settings_before_sending")
       );
 
       const smtpAlert = localAlert();
       smtpAlert.dataset.siteSettingsAlert = "smtp";
       const smtpActions = node("div", "", "d-flex flex-wrap justify-content-between gap-3 mt-6");
       const testSmtp = button(
-        label("Lưu & gửi thử", "Save & send test"),
+        App.t("frontend.website.save_send_test"),
         async () => {
           clearLocal(smtpAlert);
           if (!smtpTestTo.value.trim()) {
-            showLocal(smtpAlert, label("Hãy nhập email nhận thư thử.", "Enter a test recipient."), true);
+            showLocal(smtpAlert, App.t("frontend.website.enter_a_test_recipient"), true);
             return;
           }
           testSmtp.disabled = true;
@@ -910,7 +846,7 @@
               method: "POST",
               body: { to: smtpTestTo.value.trim() }
             });
-            showLocal(smtpAlert, label("Đã lưu SMTP và gửi thư thử thành công.", "SMTP saved and test email sent."));
+            showLocal(smtpAlert, App.t("frontend.website.smtp_saved_and_test_email_sent"));
           } catch (error) {
             showLocal(smtpAlert, error.message || words.failed, true);
           } finally {
@@ -942,7 +878,7 @@
               fromEmail: smtpFromEmail.value.trim()
             }
           });
-          showLocal(smtpAlert, label("Đã lưu cấu hình SMTP.", "SMTP settings saved."));
+          showLocal(smtpAlert, App.t("frontend.website.smtp_settings_saved"));
         } catch (error) {
           showLocal(smtpAlert, error.message || words.failed, true);
         } finally {
@@ -959,21 +895,18 @@
       emailPane.append(
         node(
           "div",
-          label(
-            "Biến: {{name}}, {{appName}}, {{link}}, {{expiry}}, {{time}}, {{message}}, {{ip}}, {{userAgent}}. {{code}} chỉ dùng trong nội dung mẫu mã phê duyệt đăng nhập và bắt buộc giữ lại.",
-            "Variables: {{name}}, {{appName}}, {{link}}, {{expiry}}, {{time}}, {{message}}, {{ip}}, {{userAgent}}. {{code}} is required and allowed only in the login approval body."
-          ),
+          App.t("frontend.website.variables_is_required_and_allowed_only_in_the_login_approval_body"),
           "alert alert-light-primary mb-5"
         )
       );
       for (const [kind, titleText] of [
-        ["welcome", label("Chào mừng tài khoản", "Account welcome")],
-        ["verification", label("Xác minh email", "Email verification")],
-        ["reset", label("Quên mật khẩu", "Password recovery")],
-        ["login_alert", label("Cảnh báo đăng nhập mới", "New login alert")],
-        ["login_approval", label("Mã phê duyệt đăng nhập", "Login approval code")],
-        ["smtp_test", label("Kiểm tra SMTP", "SMTP test")],
-        ["critical", label("Sự cố nghiêm trọng", "Critical system error")]
+        ["welcome", App.t("frontend.website.account_welcome")],
+        ["verification", App.t("frontend.website.email_verification")],
+        ["reset", App.t("frontend.website.password_recovery")],
+        ["login_alert", App.t("frontend.website.new_login_alert")],
+        ["login_approval", App.t("frontend.website.login_approval_code")],
+        ["smtp_test", App.t("frontend.website.smtp_test")],
+        ["critical", App.t("frontend.website.critical_system_error")]
       ]) {
         const template = emailTemplates[kind] || {};
         const card = node("div", "", "card border border-gray-200 shadow-sm mb-5");
@@ -986,7 +919,7 @@
         subject.maxLength = 200;
         subject.required = true;
         const subjectField = node("div", "", "mb-4");
-        subjectField.append(node("label", label("Tiêu đề", "Subject"), "form-label fw-semibold"), subject);
+        subjectField.append(node("label", App.t("frontend.system.subject"), "form-label fw-semibold"), subject);
         const content = document.createElement("textarea");
         content.className = "form-control";
         content.rows = 6;
@@ -994,17 +927,17 @@
         content.required = true;
         content.value = template.body || "";
         const contentField = node("div", "", "mb-4");
-        contentField.append(node("label", label("Nội dung", "Body"), "form-label fw-semibold"), content);
+        contentField.append(node("label", App.t("frontend.website.body"), "form-label fw-semibold"), content);
         const alertBox = localAlert();
         alertBox.dataset.siteSettingsAlert = "email-" + kind;
         const previewFrame = document.createElement("iframe");
         previewFrame.className = "w-100 border rounded d-none mt-4";
         previewFrame.style.height = "250px";
         previewFrame.setAttribute("sandbox", "");
-        previewFrame.title = label("Xem trước email", "Email preview");
+        previewFrame.title = App.t("frontend.website.email_preview");
         const actionRow = node("div", "", "d-flex justify-content-end gap-2");
         const previewBtn = button(
-          label("Xem trước", "Preview"),
+          App.t("frontend.layout_editor.preview"),
           async () => {
             previewBtn.disabled = true;
             clearLocal(alertBox);
@@ -1037,7 +970,7 @@
               method: "PUT",
               body: { subject: subject.value, body: content.value }
             });
-            showLocal(alertBox, label("Đã lưu mẫu email.", "Email template saved."));
+            showLocal(alertBox, App.t("frontend.website.email_template_saved"));
           } catch (error) {
             showLocal(alertBox, error.message || words.failed, true);
           } finally {
@@ -1054,13 +987,10 @@
       const automationHead = node("div", "", "card-header border-0 pt-6");
       const automationTitle = node("div", "", "card-title flex-column align-items-start");
       automationTitle.append(
-        node("h3", label("Tự động dọn dẹp", "Automatic cleanup"), "fw-bold mb-1"),
+        node("h3", App.t("frontend.website.automatic_cleanup"), "fw-bold mb-1"),
         node(
           "span",
-          label(
-            "Các tác vụ này chạy bằng Cron scheduler chung của ứng dụng.",
-            "These jobs run through the application's shared Cron scheduler."
-          ),
+          App.t("frontend.website.these_jobs_run_through_the_application_s_shared_cron_scheduler"),
           "text-muted fs-7"
         )
       );
@@ -1074,21 +1004,21 @@
         {
           task: "backup_cleanup",
           name: "Cleanup old backups",
-          label: label("Xóa bản sao lưu cũ", "Delete old backups"),
+          label: App.t("frontend.system.delete_old_backups"),
           days: 30,
           time: "03:30"
         },
         {
           task: "audit_cleanup",
           name: "Cleanup audit logs",
-          label: label("Xóa nhật ký quản trị cũ", "Delete old admin logs"),
+          label: App.t("frontend.website.delete_old_admin_logs"),
           days: 90,
           time: "03:40"
         },
         {
           task: "analytics_cleanup",
           name: "Cleanup analytics logs",
-          label: label("Xóa nhật ký thống kê truy cập cũ", "Delete old analytics logs"),
+          label: App.t("frontend.website.delete_old_analytics_logs"),
           days: 90,
           time: "03:50"
         }
@@ -1102,16 +1032,12 @@
         const boxTitle = node("div");
         boxTitle.append(
           node("div", spec.label, "fw-bold text-gray-900"),
-          node(
-            "div",
-            label("Dữ liệu cũ hơn số ngày lưu giữ sẽ bị xóa.", "Data older than the retention period will be deleted."),
-            "text-muted fs-8"
-          )
+          node("div", App.t("frontend.website.data_older_than_the_retention_period_will_be_deleted"), "text-muted fs-8")
         );
         const enabledWrap = node("label", "", "form-check form-switch form-check-custom form-check-solid");
         const cleanupEnabled = input(job?.enabled === true, "checkbox");
         cleanupEnabled.className = "form-check-input";
-        enabledWrap.append(cleanupEnabled, node("span", label("Bật", "Enabled"), "form-check-label fw-semibold"));
+        enabledWrap.append(cleanupEnabled, node("span", App.t("activity.enabled"), "form-check-label fw-semibold"));
         boxTop.append(boxTitle, enabledWrap);
 
         const row = node("div", "", "row g-4");
@@ -1120,17 +1046,17 @@
         daysInput.className = "form-control";
         daysInput.min = "1";
         daysInput.max = "3650";
-        daysCol.append(node("label", label("Lưu giữ (ngày)", "Retention days"), "form-label fw-semibold"), daysInput);
+        daysCol.append(node("label", App.t("frontend.system.retention_days"), "form-label fw-semibold"), daysInput);
 
         const timeCol = node("div", "", "col-md-4");
         const timeInput = input(job?.schedule?.time || spec.time, "time");
         timeInput.className = "form-control";
-        timeCol.append(node("label", label("Giờ chạy", "Run at"), "form-label fw-semibold"), timeInput);
+        timeCol.append(node("label", App.t("frontend.system.run_at"), "form-label fw-semibold"), timeInput);
 
         const zoneCol = node("div", "", "col-md-4");
         const zoneInput = select(["Asia/Ho_Chi_Minh", "UTC"], job?.schedule?.timezone || "Asia/Ho_Chi_Minh");
         zoneInput.className = "form-select";
-        zoneCol.append(node("label", label("Múi giờ", "Time zone"), "form-label fw-semibold"), zoneInput);
+        zoneCol.append(node("label", App.t("frontend.system.time_zone"), "form-label fw-semibold"), zoneInput);
 
         row.append(daysCol, timeCol, zoneCol);
         box.append(boxTop, row);
@@ -1175,7 +1101,7 @@
               item.job = created;
             }
           }
-          showLocal(automationAlert, label("Đã lưu lịch tự động dọn dẹp.", "Cleanup schedules saved."));
+          showLocal(automationAlert, App.t("frontend.website.cleanup_schedules_saved"));
         } catch (error) {
           showLocal(automationAlert, error.message || words.failed, true);
         } finally {
@@ -1192,18 +1118,11 @@
         ["js", jsPane]
       ]) {
         pane.append(
-          node(
-            "p",
-            label(
-              "Chỉnh sửa và xuất bản CSS/JS cùng bố cục trong Studio giao diện.",
-              "Edit and publish CSS/JS with the layout in Website studio."
-            ),
-            "text-muted"
-          )
+          node("p", App.t("frontend.website.edit_and_publish_css_js_with_the_layout_in_website_studio"), "text-muted")
         );
         pane.append(
           button(
-            label("Mở Studio", "Open studio"),
+            App.t("frontend.website.open_studio"),
             () => {
               history.replaceState({}, "", "/admin?tab=layout&editor=" + type);
               show("layout");
@@ -1217,18 +1136,18 @@
 
     async function notifications() {
       panel.replaceChildren();
-      heading(vi ? "Gửi thông báo" : "Send notification");
+      heading(App.t("frontend.website.send_notification"));
       const form = node("form");
       const search = input("");
-      search.placeholder = vi ? "Tên, username hoặc email" : "Name, username or email";
+      search.placeholder = App.t("frontend.website.name_username_or_email");
       field(form, words.search, search);
       const recipients = node("select", "", "form-select");
       recipients.required = true;
-      field(form, vi ? "Người nhận" : "Recipient", recipients);
+      field(form, App.t("frontend.admin_operations.recipient"), recipients);
       async function findUsers() {
         const result = await request("/api/admin/users?limit=100&q=" + encodeURIComponent(search.value.trim()));
         recipients.replaceChildren();
-        const placeholder = node("option", vi ? "Chọn người nhận" : "Choose recipient");
+        const placeholder = node("option", App.t("frontend.website.choose_recipient"));
         placeholder.value = "";
         recipients.append(placeholder);
         for (const user of result.items) {
@@ -1243,17 +1162,17 @@
       const title = input("");
       title.maxLength = 160;
       title.required = true;
-      field(form, vi ? "Tiêu đề" : "Title", title);
+      field(form, App.t("addons.public_note_title"), title);
       const messageInput = node("textarea", "", "form-control");
       messageInput.rows = 5;
       messageInput.maxLength = 2000;
       messageInput.required = true;
-      field(form, vi ? "Nội dung" : "Message", messageInput);
+      field(form, App.t("frontend.security_defense.message"), messageInput);
       const url = input("/");
       url.maxLength = 500;
       url.placeholder = "/profile";
-      field(form, vi ? "Đường dẫn trong website" : "Path within this website", url);
-      const send = node("button", vi ? "Gửi thông báo" : "Send notification", "btn btn-primary");
+      field(form, App.t("frontend.website.path_within_this_website"), url);
+      const send = node("button", App.t("frontend.website.send_notification"), "btn btn-primary");
       send.type = "submit";
       form.append(send);
       form.addEventListener("submit", async event => {
@@ -1270,11 +1189,7 @@
               url: url.value.trim() || "/"
             }
           });
-          note(
-            vi
-              ? "Đã lưu thông báo cho người nhận. Push được gửi nếu thiết bị đủ điều kiện."
-              : "Notification saved for the recipient. Push is sent to eligible devices."
-          );
+          note(App.t("frontend.website.notification_saved_for_the_recipient_push_is_sent_to_eligible_dev"));
           title.value = "";
           messageInput.value = "";
         } catch (error) {

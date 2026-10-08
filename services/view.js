@@ -75,7 +75,7 @@ function legacyData(req, data = {}, renderContent = "home/content") {
     csrfToken: req?.csrfToken ? req.csrfToken() : "",
     cspNonce: req?.cspNonce || "",
     adminGrants: require("./permissionEngine").effective(user).grants,
-    i18n: { language: req?.lang || "vi", t },
+    i18n: { language: req?.lang || "vi", t, messages: require("./i18n").bundle(req?.lang || "vi") },
     systemData: {
       dynamicConfig: { ...siteConfig(), ...(data.pageDescription ? { site_description: data.pageDescription } : {}) },
       systemConfig: {

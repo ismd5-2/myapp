@@ -1,3 +1,4 @@
+const { localizedSource } = require("../helpers/frontend-i18n");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
@@ -65,7 +66,7 @@ test("storage centralizes image signature detection", () => {
 
 test("avatar, site branding and studio assets use the core storage service", async () => {
   const root = path.resolve(__dirname, "../..");
-  const read = file => fs.readFile(path.join(root, file), "utf8");
+  const read = file => fs.readFile(path.join(root, file), "utf8").then(localizedSource);
   const [auth, site, assets, core, ui] = await Promise.all([
     read("services/auth.js"),
     read("services/siteSettings.js"),
@@ -81,7 +82,7 @@ test("avatar, site branding and studio assets use the core storage service", asy
   assert.match(assets, /storage\.list\(NAMESPACE/);
   assert.match(core, /router\.get\("\/storage"/);
   assert.match(core, /router\.get\("\/storage\/files"/);
-  assert.match(ui, /\["storage", t\("Lưu trữ", "Storage"\), "storage\.read"\]/);
+  assert.match(ui, /\["storage", App\.t\("frontend.core_platform.storage"\), "storage\.read"\]/);
   assert.match(ui, /async function renderStorage/);
 });
 

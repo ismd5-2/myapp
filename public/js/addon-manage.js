@@ -7,7 +7,6 @@
 
     const list = root.querySelector("[data-addon-manage-list]");
     const vi = root.dataset.lang === "vi";
-    const text = (vn, en) => (vi ? vn : en);
 
     const setEnabled = async (id, enabled) => {
       await App.request("/api/addons/" + encodeURIComponent(id) + "/enabled", {
@@ -25,7 +24,7 @@
           list.append(
             Object.assign(document.createElement("div"), {
               className: "p-6 text-gray-600",
-              textContent: text("Chưa có tiện ích nào khả dụng.", "No utilities are available.")
+              textContent: App.t("frontend.addon_catalog.no_utilities_are_available")
             })
           );
           return;
@@ -53,10 +52,10 @@
           toggle.type = "checkbox";
           toggle.className = "form-check-input";
           toggle.checked = item.userEnabled === true;
-          toggle.setAttribute("aria-label", text("Bật tiện ích " + item.name, "Enable utility " + item.name));
+          toggle.setAttribute("aria-label", App.t("frontend.addon_manage.enable_utility", { name: item.name }));
           const label = document.createElement("span");
           label.className = "form-check-label fw-semibold";
-          label.textContent = toggle.checked ? text("Đang bật", "Enabled") : text("Đã tắt", "Disabled");
+          label.textContent = toggle.checked ? App.t("frontend.addon_examples.enabled") : App.t("common.disabled");
           wrap.append(toggle, label);
 
           toggle.addEventListener("change", async () => {
@@ -65,14 +64,16 @@
             App.clearActionNotice(wrap);
             try {
               await setEnabled(item.id, desired);
-              label.textContent = desired ? text("Đang bật", "Enabled") : text("Đã tắt", "Disabled");
+              label.textContent = desired ? App.t("frontend.addon_examples.enabled") : App.t("common.disabled");
               App.actionNotice(
                 wrap,
-                desired ? text("Đã bật tiện ích.", "Utility enabled.") : text("Đã tắt tiện ích.", "Utility disabled.")
+                desired
+                  ? App.t("frontend.addon_examples.utility_enabled")
+                  : App.t("frontend.addon_examples.utility_disabled")
               );
             } catch (error) {
               toggle.checked = !desired;
-              label.textContent = toggle.checked ? text("Đang bật", "Enabled") : text("Đã tắt", "Disabled");
+              label.textContent = toggle.checked ? App.t("frontend.addon_examples.enabled") : App.t("common.disabled");
               App.actionNotice(wrap, error.message, true);
             } finally {
               toggle.disabled = false;

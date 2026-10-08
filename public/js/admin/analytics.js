@@ -80,13 +80,13 @@
 
       const header = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-6");
       const title = node("div");
-      title.append(node("h2", vi ? "Thống kê truy cập" : "Traffic analytics", "fs-2 fw-bold mb-0"));
+      title.append(node("h2", App.t("frontend.analytics.traffic_analytics"), "fs-2 fw-bold mb-0"));
       const ranges = node("div", "", "d-flex flex-wrap gap-1 bg-light rounded p-1");
       for (const item of [
-        [1, vi ? "Hôm nay" : "Today"],
-        [7, "7 " + (vi ? "ngày" : "days")],
-        [15, "15 " + (vi ? "ngày" : "days")],
-        [30, "30 " + (vi ? "ngày" : "days")]
+        [1, App.t("frontend.analytics.today")],
+        [7, "7 " + App.t("frontend.core_platform.days")],
+        [15, "15 " + App.t("frontend.core_platform.days")],
+        [30, "30 " + App.t("frontend.core_platform.days")]
       ]) {
         ranges.append(
           button(
@@ -104,14 +104,14 @@
       );
       analyticsConnection.setAttribute(
         "aria-label",
-        window.App?.socket?.connected ? (vi ? "Đã kết nối" : "Connected") : vi ? "Mất kết nối" : "Disconnected"
+        window.App?.socket?.connected ? App.t("activity.realtime") : App.t("activity.offline")
       );
       const switchWrap = node("label", "", "form-check form-switch form-check-custom form-check-solid");
       const trackingSwitch = input(tracking.enabled, "checkbox");
       trackingSwitch.className = "form-check-input";
       trackingSwitch.setAttribute("role", "switch");
-      trackingSwitch.setAttribute("aria-label", vi ? "Bật thống kê truy cập" : "Enable traffic analytics");
-      const switchLabel = node("span", vi ? "Thu thập thống kê" : "Collect analytics", "form-check-label fw-semibold");
+      trackingSwitch.setAttribute("aria-label", App.t("frontend.analytics.enable_traffic_analytics"));
+      const switchLabel = node("span", App.t("frontend.analytics.collect_analytics"), "form-check-label fw-semibold");
       switchWrap.append(trackingSwitch, switchLabel);
       trackingSwitch.addEventListener("change", async () => {
         trackingSwitch.disabled = true;
@@ -119,12 +119,8 @@
           await request("/api/admin/analytics/tracking", { method: "PUT", body: { enabled: trackingSwitch.checked } });
           note(
             trackingSwitch.checked
-              ? vi
-                ? "Đã bật thống kê."
-                : "Analytics enabled."
-              : vi
-                ? "Đã tắt thống kê."
-                : "Analytics disabled."
+              ? App.t("frontend.analytics.analytics_enabled")
+              : App.t("frontend.analytics.analytics_disabled")
           );
           await analyticsDashboard(days);
         } catch (error) {
@@ -140,11 +136,11 @@
 
       const stats = node("div", "", "row g-4 mb-6");
       const cards = [
-        [vi ? "Đang online" : "Online now", data.online?.visitors || 0, "success", "people"],
-        [vi ? "Người truy cập" : "Visitors", data.stats?.visitors || 0, "primary", "profile-user"],
-        [vi ? "Phiên truy cập" : "Sessions", data.stats?.sessions || 0, "info", "abstract-26"],
-        [vi ? "Lượt xem trang" : "Page views", data.stats?.pageViews || 0, "warning", "eye"],
-        [vi ? "Ở lại trung bình" : "Avg. time", durationText(data.stats?.averageDurationMs), "dark", "time"]
+        [App.t("frontend.analytics.online_now"), data.online?.visitors || 0, "success", "people"],
+        [App.t("frontend.analytics.visitors"), data.stats?.visitors || 0, "primary", "profile-user"],
+        [App.t("frontend.analytics.sessions"), data.stats?.sessions || 0, "info", "abstract-26"],
+        [App.t("frontend.analytics.page_views"), data.stats?.pageViews || 0, "warning", "eye"],
+        [App.t("frontend.analytics.avg_time"), durationText(data.stats?.averageDurationMs), "dark", "time"]
       ];
       for (const [label, value, colorName, iconName] of cards) {
         const col = node("div", "", "col-6 col-xl");
@@ -167,12 +163,10 @@
       const chartHead = node("div", "", "card-header border-0 pt-5");
       const chartTitle = node("div", "", "card-title flex-column align-items-start");
       chartTitle.append(
-        node("h3", vi ? "Lưu lượng truy cập theo ngày" : "Daily traffic", "fw-bold mb-1"),
+        node("h3", App.t("frontend.analytics.daily_traffic"), "fw-bold mb-1"),
         node(
           "span",
-          vi
-            ? "Các thẻ phía trên là tổng của khoảng thời gian; biểu đồ thể hiện từng ngày và không giới hạn ở 800."
-            : "Cards above are range totals; the chart shows each day and is not capped at 800.",
+          App.t("frontend.analytics.cards_above_are_range_totals_the_chart_shows_each_day_and_is_not_"),
           "text-muted fs-8"
         )
       );
@@ -189,8 +183,8 @@
           dataLabels: { enabled: false },
           stroke: { curve: "smooth", width: 2 },
           series: [
-            { name: vi ? "Lượt xem" : "Page views", data: data.daily.map(item => item.pageViews) },
-            { name: vi ? "Người truy cập" : "Visitors", data: data.daily.map(item => item.visitors) }
+            { name: App.t("frontend.analytics.page_views_2"), data: data.daily.map(item => item.pageViews) },
+            { name: App.t("frontend.analytics.visitors"), data: data.daily.map(item => item.visitors) }
           ],
           xaxis: { categories: data.daily.map(item => item.date) },
           legend: { position: "top" }
@@ -210,7 +204,7 @@
       const pagesCol = node("div", "", "col-xl-8");
       const pagesCard = node("div", "", "card card-flush border border-gray-200 shadow-sm h-100");
       const pagesHead = node("div", "", "card-header border-0 pt-5");
-      pagesHead.append(node("h3", vi ? "URL được truy cập nhiều nhất" : "Top pages", "card-title fw-bold"));
+      pagesHead.append(node("h3", App.t("frontend.analytics.top_pages"), "card-title fw-bold"));
       const pagesBody = node("div", "", "card-body pt-2 p-0");
       const pagesWrap = node("div", "", "table-responsive");
       const pagesTable = node("table", "", "table table-row-dashed align-middle gy-4 mb-0");
@@ -218,10 +212,10 @@
         phr = node("tr", "", "text-muted fs-7 text-uppercase");
       [
         "#",
-        vi ? "URL" : "URL",
-        vi ? "Lượt xem" : "Views",
-        vi ? "Người" : "Visitors",
-        vi ? "Ở lại TB" : "Avg. time"
+        App.t("frontend.analytics.url"),
+        App.t("frontend.analytics.views"),
+        App.t("frontend.analytics.visitors_2"),
+        App.t("frontend.analytics.avg_time_2")
       ].forEach(x => phr.append(node("th", x)));
       ph.append(phr);
       pagesTable.append(ph);
@@ -246,7 +240,7 @@
       const breakdownCol = node("div", "", "col-xl-4");
       const breakdownCard = node("div", "", "card card-flush border border-gray-200 shadow-sm h-100");
       const breakdownBody = node("div", "", "card-body p-5");
-      breakdownBody.append(node("h3", vi ? "Thiết bị & trình duyệt" : "Devices & browsers", "fw-bold mb-5"));
+      breakdownBody.append(node("h3", App.t("frontend.analytics.devices_browsers"), "fw-bold mb-5"));
       const addBreakdown = (caption, items) => {
         const values = (items || []).slice(0, 6);
         const total = values.reduce((sum, item) => sum + Number(item.count || 0), 0) || 1;
@@ -258,7 +252,7 @@
           top.append(
             node(
               "span",
-              item._id === "Other" || !item._id ? (vi ? "Khác" : "Other") : item._id,
+              item._id === "Other" || !item._id ? App.t("frontend.analytics.other") : item._id,
               "fw-semibold text-gray-800 text-break"
             ),
             node("span", item.count, "text-muted")
@@ -272,9 +266,9 @@
         }
         breakdownBody.append(wrap);
       };
-      addBreakdown(vi ? "Trình duyệt" : "Browsers", data.browsers);
-      addBreakdown(vi ? "Thiết bị" : "Devices", data.devices);
-      addBreakdown(vi ? "Hệ điều hành" : "Operating systems", data.operatingSystems);
+      addBreakdown(App.t("frontend.analytics.browsers"), data.browsers);
+      addBreakdown(App.t("frontend.analytics.devices"), data.devices);
+      addBreakdown(App.t("frontend.analytics.operating_systems"), data.operatingSystems);
       breakdownCard.append(breakdownBody);
       breakdownCol.append(breakdownCard);
       row.append(breakdownCol);
@@ -284,16 +278,19 @@
       const onlineHead = node("div", "", "card-header border-0 pt-5");
       const onlineTitle = node("h3", "", "card-title fw-bold");
       const onlineCount = node("span", "", "badge badge-light-success ms-3");
-      onlineTitle.append(document.createTextNode(vi ? "Đang truy cập website" : "Currently online"), onlineCount);
+      onlineTitle.append(document.createTextNode(App.t("frontend.analytics.currently_online")), onlineCount);
       onlineHead.append(onlineTitle);
       const onlineBodyWrap = node("div", "", "card-body pt-0 p-0");
       const onlineTableWrap = node("div", "", "table-responsive");
       const onlineTable = node("table", "", "table table-row-dashed align-middle gy-4 mb-0");
       const oh = node("thead"),
         ohr = node("tr", "", "text-muted fs-7 text-uppercase");
-      [vi ? "Visitor / IP" : "Visitor / IP", "URL", vi ? "Thiết bị" : "Device", vi ? "Hoạt động" : "Activity"].forEach(
-        x => ohr.append(node("th", x))
-      );
+      [
+        App.t("frontend.analytics.visitor_ip"),
+        "URL",
+        App.t("frontend.analytics.device"),
+        App.t("pages.activity")
+      ].forEach(x => ohr.append(node("th", x)));
       oh.append(ohr);
       onlineTable.append(oh);
       const onlineBody = node("tbody");
@@ -337,7 +334,7 @@
         analyticsConnection.className = "bullet bullet-dot h-10px w-10px " + (connected ? "bg-success" : "bg-danger");
         analyticsConnection.setAttribute(
           "aria-label",
-          connected ? (vi ? "Đã kết nối" : "Connected") : vi ? "Mất kết nối" : "Disconnected"
+          connected ? App.t("activity.realtime") : App.t("activity.offline")
         );
       };
       analyticsOnlineHandler = event => {
@@ -354,11 +351,11 @@
       const visitorCard = node("div", "", "card card-flush border border-gray-200 shadow-sm mb-6");
       const visitorHead = node("div", "", "card-header border-0 pt-5");
       const visitorTitle = node("div", "", "card-title");
-      visitorTitle.append(node("h3", vi ? "Khách truy cập" : "Visitors", "fw-bold mb-0"));
+      visitorTitle.append(node("h3", App.t("frontend.analytics.visitors_3"), "fw-bold mb-0"));
       const visitorSearchWrap = node("div", "", "card-toolbar w-100 w-md-300px");
       const visitorSearch = input("", "search");
       visitorSearch.className = "form-control form-control-sm form-control-solid";
-      visitorSearch.placeholder = vi ? "Tìm IP, Visitor ID, trình duyệt..." : "Search IP, Visitor ID, browser...";
+      visitorSearch.placeholder = App.t("frontend.analytics.search_ip_visitor_id_browser");
       visitorSearchWrap.append(visitorSearch);
       visitorHead.append(visitorTitle, visitorSearchWrap);
       const visitorBodyWrap = node("div", "", "card-body pt-0 p-0");
@@ -367,10 +364,10 @@
       const vh = node("thead"),
         vhr = node("tr", "", "text-muted fs-7 text-uppercase");
       [
-        vi ? "IP / Visitor" : "IP / Visitor",
-        vi ? "Trình duyệt" : "Browser",
-        vi ? "Thiết bị" : "Device",
-        vi ? "Lần cuối" : "Last seen",
+        App.t("frontend.analytics.ip_visitor"),
+        App.t("frontend.analytics.browser"),
+        App.t("frontend.analytics.device"),
+        App.t("frontend.core_platform.last_seen"),
         words.actions
       ].forEach(x => vhr.append(node("th", x)));
       vh.append(vhr);
@@ -400,7 +397,7 @@
         const dh = node("div", "", "card-header border-0 pt-5");
         const dt = node("div", "", "card-title flex-column align-items-start");
         dt.append(
-          node("h3", vi ? "Thông tin theo IP" : "IP visitor details", "fw-bold mb-1"),
+          node("h3", App.t("frontend.analytics.ip_visitor_details"), "fw-bold mb-1"),
           node("span", visitor.ip || "—", "text-muted font-monospace fs-7")
         );
         dh.append(
@@ -429,18 +426,18 @@
         const meta = node("div", "", "row g-4 mb-6");
         const pairs = [
           ["IP", visitor.ip],
-          [vi ? "Số Visitor ID" : "Visitor IDs", visitor.visitorCount || visitorIds.length || 1],
-          [vi ? "Tài khoản đã nhận diện" : "Known accounts", accounts.length ? accounts.join(", ") : "Guest"],
+          [App.t("frontend.analytics.visitor_ids"), visitor.visitorCount || visitorIds.length || 1],
+          [App.t("frontend.analytics.known_accounts"), accounts.length ? accounts.join(", ") : "Guest"],
           [
-            vi ? "Trình duyệt gần nhất" : "Latest browser",
+            App.t("frontend.analytics.latest_browser"),
             (visitor.browser || "Other") + (visitor.browserVersion ? " " + visitor.browserVersion : "")
           ],
           ["OS", (visitor.os || "Other") + (visitor.osVersion ? " " + visitor.osVersion : "")],
-          [vi ? "Thiết bị gần nhất" : "Latest device", visitor.device],
-          [vi ? "Ngôn ngữ" : "Language", visitor.language],
-          [vi ? "URL cuối" : "Last URL", visitor.lastPath],
-          [vi ? "Lần đầu" : "First seen", formatted(visitor.firstSeen)],
-          [vi ? "Lần cuối" : "Last seen", formatted(visitor.lastSeen)]
+          [App.t("frontend.analytics.latest_device"), visitor.device],
+          [App.t("language"), visitor.language],
+          [App.t("frontend.analytics.last_url"), visitor.lastPath],
+          [App.t("frontend.analytics.first_seen"), formatted(visitor.firstSeen)],
+          [App.t("frontend.core_platform.last_seen"), formatted(visitor.lastSeen)]
         ];
         for (const [key, value] of pairs) {
           const col = node("div", "", "col-md-6 col-xl-4");
@@ -454,7 +451,7 @@
 
         const idsLabel = node(
           "div",
-          vi ? "Các Visitor ID thuộc IP này" : "Visitor IDs on this IP",
+          App.t("frontend.analytics.visitor_ids_on_this_ip"),
           "text-muted fs-8 text-uppercase mb-2"
         );
         const idsWrap = node("div", "", "d-flex flex-wrap gap-2 mb-5");
@@ -466,32 +463,28 @@
         db.append(idsLabel, idsWrap);
 
         db.append(
-          node("div", vi ? "User-Agent gần nhất" : "Latest User-Agent", "text-muted fs-8 text-uppercase mb-1"),
+          node("div", App.t("frontend.analytics.latest_user_agent"), "text-muted fs-8 text-uppercase mb-1"),
           node("div", visitor.userAgent || "—", "font-monospace fs-8 text-break mb-5")
         );
         db.append(
-          node(
-            "div",
-            vi ? "Thông tin client gần nhất" : "Latest client information",
-            "text-muted fs-8 text-uppercase mb-1"
-          )
+          node("div", App.t("frontend.analytics.latest_client_information"), "text-muted fs-8 text-uppercase mb-1")
         );
         const clientPre = node("pre", JSON.stringify(visitor.client || {}, null, 2), "bg-light p-4 rounded fs-8 mb-6");
         clientPre.style.whiteSpace = "pre-wrap";
         db.append(clientPre);
 
-        db.append(node("h4", vi ? "Lịch sử truy cập của IP" : "IP visit history", "fw-bold mb-4"));
+        db.append(node("h4", App.t("frontend.analytics.ip_visit_history"), "fw-bold mb-4"));
         const vw = node("div", "", "table-responsive");
         const vt = node("table", "", "table table-sm table-row-dashed align-middle");
         const vth = node("thead"),
           vthr = node("tr", "", "text-muted fs-7 text-uppercase");
         [
           words.time,
-          "Visitor ID",
+          App.t("frontend.analytics.visitor_id"),
           "URL",
-          vi ? "Ở lại" : "Duration",
+          App.t("frontend.analytics.duration"),
           "HTTP",
-          vi ? "Nguồn" : "Referrer",
+          App.t("frontend.analytics.referrer"),
           words.actions
         ].forEach(x => vthr.append(node("th", x)));
         vth.append(vthr);
@@ -511,7 +504,7 @@
           cell(
             tr,
             button(
-              vi ? "Xem" : "View",
+              App.t("frontend.core_platform.view"),
               () => {
                 const existing = tr.nextElementSibling?.dataset?.visitDetail === String(visit._id);
                 if (existing) {
@@ -584,11 +577,13 @@
           badges.append(
             node(
               "span",
-              (visitor.visitorCount || visitor.visitorIds?.length || 1) + " " + (vi ? "Visitor ID" : "Visitor IDs"),
+              (visitor.visitorCount || visitor.visitorIds?.length || 1) +
+                " " +
+                App.t("frontend.analytics.visitor_ids_2"),
               "badge badge-light-primary"
             )
           );
-          if (visitor.isBot) badges.append(node("span", "Bot", "badge badge-light-warning"));
+          if (visitor.isBot) badges.append(node("span", App.t("frontend.analytics.bot"), "badge badge-light-warning"));
           identity.append(badges);
           cell(tr, identity);
           cell(tr, (visitor.browser || "Other") + (visitor.browserVersion ? " " + visitor.browserVersion : ""));
@@ -597,7 +592,7 @@
           cell(
             tr,
             button(
-              vi ? "Chi tiết" : "Details",
+              App.t("login_security.details"),
               () => showVisitorDetail(visitor).catch(error => note(error.message, true)),
               "btn btn-sm btn-light-primary"
             )

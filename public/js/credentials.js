@@ -1,7 +1,6 @@
 "use strict";
 
 window.renderCredentials = async (host, vi, has, alive) => {
-  const t = (vn, en) => (vi ? vn : en);
   const node = (tag, text = "", cls = "") => {
     const el = document.createElement(tag);
     el.textContent = text;
@@ -19,27 +18,24 @@ window.renderCredentials = async (host, vi, has, alive) => {
   const live = () => !destroyed && host.isConnected && alive();
   const section = node("section");
   section.dataset.credentials = "1";
-  section.append(node("h3", t("Secrets / Credentials Center", "Secrets / Credentials Center"), "fs-3 mb-3"));
+  section.append(node("h3", App.t("frontend.credentials.secrets_credentials_center"), "fs-3 mb-3"));
   section.append(
     node(
       "p",
-      t(
-        "Giá trị luôn được che. Cập nhật bằng credential mới do nhà cung cấp cấp. Kiểm tra cục bộ chỉ xác nhận định dạng và khả năng đọc; kiểm tra nhà cung cấp xác nhận quyền truy cập. Khóa môi trường và khóa do module quản lý dùng quy trình riêng.",
-        "Values remain masked. Supply a new credential issued by the provider. Local checks verify format and readability; provider checks verify access. Environment and module-managed keys use their own lifecycle."
-      ),
+      App.t("frontend.credentials.values_remain_masked_supply_a_new_credential_issued_by_the_provid"),
       "text-muted fs-7 mb-5"
     )
   );
   const toolbar = node("div", "", "d-flex flex-wrap gap-3 mb-5");
   const search = node("input", "", "form-control form-control-sm w-auto");
   search.type = "search";
-  search.placeholder = t("Tìm provider / module", "Find provider / module");
+  search.placeholder = App.t("frontend.credentials.find_provider_module");
   search.setAttribute("aria-label", search.placeholder);
   search.dataset.credentialsSearch = "1";
   const provider = node("select", "", "form-select form-select-sm w-auto");
-  provider.setAttribute("aria-label", t("Nhà cung cấp", "Provider"));
+  provider.setAttribute("aria-label", App.t("frontend.credentials.provider"));
   provider.dataset.credentialsProvider = "1";
-  const refresh = node("button", t("Làm mới", "Refresh"), "btn btn-sm btn-light-primary");
+  const refresh = node("button", App.t("login_security.refresh"), "btn btn-sm btn-light-primary");
   refresh.type = "button";
   refresh.dataset.credentialsRefresh = "1";
   toolbar.append(search, provider, refresh);
@@ -48,7 +44,7 @@ window.renderCredentials = async (host, vi, has, alive) => {
   form.hidden = true;
   form.dataset.credentialsForm = "1";
   const formTitle = node("h4", "", "fs-5 mb-4");
-  const label = node("label", t("Credential mới", "New credential"), "form-label");
+  const label = node("label", App.t("frontend.credentials.new_credential"), "form-label");
   label.htmlFor = "credential-new-value";
   const value = node("input", "", "form-control mb-4");
   value.id = "credential-new-value";
@@ -57,10 +53,10 @@ window.renderCredentials = async (host, vi, has, alive) => {
   value.required = true;
   value.maxLength = 1000;
   value.dataset.credentialValue = "1";
-  const save = node("button", t("Lưu", "Save"), "btn btn-sm btn-primary");
+  const save = node("button", App.t("admin.save"), "btn btn-sm btn-primary");
   save.type = "submit";
   save.dataset.credentialSave = "1";
-  const cancel = node("button", t("Hủy", "Cancel"), "btn btn-sm btn-light");
+  const cancel = node("button", App.t("common.cancel"), "btn btn-sm btn-light");
   cancel.type = "button";
   cancel.dataset.credentialCancel = "1";
   const buttons = node("div", "", "d-flex gap-2");
@@ -72,12 +68,12 @@ window.renderCredentials = async (host, vi, has, alive) => {
   const head = node("thead");
   const headers = node("tr", "", "text-muted fw-semibold fs-7");
   [
-    t("Provider / module", "Provider / module"),
-    t("Credential", "Credential"),
-    t("Lưu trữ", "Storage"),
-    t("Cập nhật", "Updated"),
-    t("Kiểm tra", "Validation"),
-    t("Thao tác", "Actions")
+    App.t("frontend.credentials.provider_module"),
+    App.t("frontend.credentials.credential"),
+    App.t("frontend.core_platform.storage"),
+    App.t("addons.public_share_updated"),
+    App.t("frontend.credentials.validation"),
+    App.t("login_security.actions")
   ].forEach(text => headers.append(node("th", text)));
   head.append(headers);
   const body = node("tbody");
@@ -88,18 +84,18 @@ window.renderCredentials = async (host, vi, has, alive) => {
   const fmt = date => (date ? App.formatDateTime(date, vi ? "vi-VN" : "en-US") : "—");
   const storageText = status =>
     ({
-      missing: t("Chưa có", "Not set"),
-      encrypted: t("Đã mã hóa", "Encrypted"),
-      legacy: t("Chưa mã hóa", "Legacy plaintext"),
-      environment: t("Môi trường", "Environment")
+      missing: App.t("frontend.credentials.not_set"),
+      encrypted: App.t("frontend.credentials.encrypted"),
+      legacy: App.t("frontend.credentials.legacy_plaintext"),
+      environment: App.t("frontend.credentials.environment")
     })[status] || status;
   const statusText = status =>
     ({
-      unverified: t("Chưa kiểm tra", "Unchecked"),
-      stale: t("Cần kiểm tra lại", "Check again"),
-      valid: t("Hợp lệ", "Valid"),
-      invalid: t("Không hợp lệ / chưa kết nối", "Invalid / unavailable"),
-      managed: t("Quản lý riêng", "Managed elsewhere")
+      unverified: App.t("frontend.credentials.unchecked"),
+      stale: App.t("frontend.credentials.check_again"),
+      valid: App.t("frontend.credentials.valid"),
+      invalid: App.t("frontend.credentials.invalid_unavailable"),
+      managed: App.t("frontend.credentials.managed_elsewhere")
     })[status] || status;
   const closeForm = () => {
     value.value = "";
@@ -111,21 +107,15 @@ window.renderCredentials = async (host, vi, has, alive) => {
     if (!live()) return;
     selected = item;
     value.value = "";
-    formTitle.textContent = t("Cập nhật / thay khóa: ", "Update / replace: ") + item.provider + " — " + item.label;
+    formTitle.textContent = App.t("frontend.credentials.update_replace") + item.provider + " — " + item.label;
     form.hidden = false;
     value.focus();
   };
   const act = async (item, action) => {
     const message =
       action === "protect"
-        ? t(
-            "Mã hóa credential hiện có? Giá trị sử dụng được giữ nguyên.",
-            "Encrypt the existing credential? Its usable value stays the same."
-          )
-        : t(
-            "Kiểm tra credential đã lưu? Kiểm tra nhà cung cấp sẽ gọi dịch vụ tương ứng.",
-            "Validate the saved credential? Provider validation contacts the corresponding service."
-          );
+        ? App.t("frontend.credentials.encrypt_the_existing_credential_its_usable_value_stays_the_same")
+        : App.t("frontend.credentials.validate_the_saved_credential_provider_validation_contacts_the_co");
     if (!(await App.confirm(message)) || !live()) return;
     try {
       const result = await request("/" + encodeURIComponent(item.id) + "/" + action, {
@@ -133,7 +123,7 @@ window.renderCredentials = async (host, vi, has, alive) => {
         body: { version: item.version }
       });
       if (!live()) return;
-      if (action === "protect") App.toast(t("Đã mã hóa credential.", "Credential encrypted."));
+      if (action === "protect") App.toast(App.t("frontend.credentials.credential_encrypted"));
       else App.toast(statusText(result.status), result.status === "invalid");
       await load();
     } catch (error) {
@@ -162,22 +152,26 @@ window.renderCredentials = async (host, vi, has, alive) => {
         node(
           "div",
           item.validationMode === "provider"
-            ? t("Nhà cung cấp", "Provider")
+            ? App.t("frontend.credentials.provider")
             : item.validationMode === "local"
-              ? t("Cục bộ", "Local")
-              : t("Theo module / máy chủ", "Module / server"),
+              ? App.t("frontend.credentials.local")
+              : App.t("frontend.credentials.module_server"),
           "text-muted fs-8"
         ),
         node("div", fmt(item.validation.checkedAt), "text-muted fs-8")
       );
       const actions = node("td");
       if (has("secrets.write") && item.editable) {
-        const options = [{ label: t("Cập nhật / thay khóa", "Update / replace"), action: () => edit(item) }];
-        if (item.configured) options.push({ label: t("Kiểm tra", "Validate"), action: () => act(item, "validate") });
+        const options = [{ label: App.t("frontend.credentials.update_replace_2"), action: () => edit(item) }];
+        if (item.configured)
+          options.push({ label: App.t("frontend.credentials.validate"), action: () => act(item, "validate") });
         if (item.canProtect)
-          options.push({ label: t("Mã hóa bản ghi cũ", "Encrypt legacy value"), action: () => act(item, "protect") });
-        actions.append(App.actionMenu(options, { label: t("Thao tác", "Actions") }));
-      } else actions.append(node("span", t("Chỉ xem", "Read only"), "text-muted fs-7"));
+          options.push({
+            label: App.t("frontend.credentials.encrypt_legacy_value"),
+            action: () => act(item, "protect")
+          });
+        actions.append(App.actionMenu(options, { label: App.t("login_security.actions") }));
+      } else actions.append(node("span", App.t("frontend.credentials.read_only"), "text-muted fs-7"));
       row.append(group, credential, storage, node("td", fmt(item.updatedAt), "fs-7"), validation, actions);
       body.append(row);
     }
@@ -203,7 +197,7 @@ window.renderCredentials = async (host, vi, has, alive) => {
       page = nextPage;
       total = result.total;
       const prior = provider.value;
-      provider.replaceChildren(node("option", t("Tất cả provider", "All providers")));
+      provider.replaceChildren(node("option", App.t("frontend.credentials.all_providers")));
       provider.firstChild.value = "";
       for (const name of result.providers) {
         const option = node("option", name);
@@ -212,14 +206,8 @@ window.renderCredentials = async (host, vi, has, alive) => {
       }
       provider.value = prior;
       keyStatus.textContent = result.encryptionReady
-        ? t(
-            "Mã hóa AES-256-GCM sẵn sàng. Khóa môi trường không có lịch sử thời gian cập nhật trong ứng dụng.",
-            "AES-256-GCM encryption ready. Environment key update times are not tracked by the app."
-          )
-        : t(
-            "Cần khóa mã hóa hợp lệ để cập nhật credential. Kiểm tra cấu hình máy chủ.",
-            "A valid encryption key is required to update credentials. Check server configuration."
-          );
+        ? App.t("frontend.credentials.aes_256_gcm_encryption_ready_environment_key_update_times_are_not")
+        : App.t("frontend.credentials.a_valid_encryption_key_is_required_to_update_credentials_check_se");
       append(result.items);
     } catch (error) {
       if (live()) App.toast(error.message, true);
@@ -239,9 +227,7 @@ window.renderCredentials = async (host, vi, has, alive) => {
     save.disabled = true;
     try {
       if (
-        !(await App.confirm(
-          t("Thay credential đang dùng bằng giá trị mới?", "Replace the current credential with the new value?")
-        )) ||
+        !(await App.confirm(App.t("frontend.credentials.replace_the_current_credential_with_the_new_value"))) ||
         !live()
       )
         return;
@@ -251,7 +237,7 @@ window.renderCredentials = async (host, vi, has, alive) => {
       });
       if (!live()) return;
       closeForm();
-      App.toast(t("Đã cập nhật credential.", "Credential updated."));
+      App.toast(App.t("frontend.credentials.credential_updated"));
       await load();
     } catch (error) {
       if (live()) App.toast(error.message, true);

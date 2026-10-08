@@ -1,6 +1,5 @@
 "use strict";
 window.renderLoginMethodsSettings = (pane, data, vi, canWrite) => {
-  const t = (vn, en) => (vi ? vn : en);
   const el = (tag, text = "", cls = "") => {
     const node = document.createElement(tag);
     node.textContent = text;
@@ -11,7 +10,7 @@ window.renderLoginMethodsSettings = (pane, data, vi, canWrite) => {
   pane.replaceChildren();
   const form = el("form", "", "card");
   const body = el("div", "", "card-body");
-  body.append(el("h3", t("Đăng nhập và CAPTCHA", "Sign-in and CAPTCHA"), "mb-5"));
+  body.append(el("h3", App.t("frontend.login_methods_admin.sign_in_and_captcha"), "mb-5"));
   const controls = {};
 
   const field = (key, title, type = "text", hint = "", container = body) => {
@@ -29,21 +28,23 @@ window.renderLoginMethodsSettings = (pane, data, vi, canWrite) => {
       if (type === "password") {
         input.autocomplete = "new-password";
         input.placeholder = data[key + "Configured"]
-          ? t("Đã cấu hình; để trống để giữ nguyên", "Configured; leave blank to keep")
+          ? App.t("frontend.login_methods_admin.configured_leave_blank_to_keep")
           : "";
       }
     }
     controls[key] = input;
     if (type === "password") {
       const group = el("div", "", "input-group");
-      const toggle = el("button", t("Hiện", "Show"), "btn btn-light");
+      const toggle = el("button", App.t("frontend.login_methods_admin.show"), "btn btn-light");
       toggle.type = "button";
       toggle.disabled = !canWrite;
-      toggle.setAttribute("aria-label", t("Hiện hoặc ẩn giá trị bí mật", "Show or hide secret value"));
+      toggle.setAttribute("aria-label", App.t("frontend.login_methods_admin.show_or_hide_secret_value"));
       toggle.addEventListener("click", () => {
         const visible = input.type === "text";
         input.type = visible ? "password" : "text";
-        toggle.textContent = visible ? t("Hiện", "Show") : t("Ẩn", "Hide");
+        toggle.textContent = visible
+          ? App.t("frontend.login_methods_admin.show")
+          : App.t("frontend.login_methods_admin.hide");
       });
       group.append(input, toggle);
       wrap.append(label, group);
@@ -75,54 +76,57 @@ window.renderLoginMethodsSettings = (pane, data, vi, canWrite) => {
     return select;
   };
 
-  field("googleEnabled", t("Bật đăng nhập Google", "Enable Google sign-in"), "checkbox");
-  field("googleClientId", "Google Client ID");
-  field("googleClientSecret", "Google Client Secret", "password");
-  body.append(el("p", "Google callback: " + data.googleCallback, "form-text text-break mb-8"));
+  field("googleEnabled", App.t("frontend.login_methods_admin.enable_google_sign_in"), "checkbox");
+  field("googleClientId", App.t("frontend.login_methods_admin.google_client_id"));
+  field("googleClientSecret", App.t("frontend.login_methods_admin.google_client_secret"), "password");
+  body.append(
+    el("p", App.t("frontend.login_methods_admin.google_callback") + data.googleCallback, "form-text text-break mb-8")
+  );
 
-  field("facebookEnabled", t("Bật đăng nhập Facebook", "Enable Facebook sign-in"), "checkbox");
-  field("facebookAppId", "Facebook App ID");
-  field("facebookAppSecret", "Facebook App Secret", "password");
-  body.append(el("p", "Facebook callback: " + data.facebookCallback, "form-text text-break mb-8"));
+  field("facebookEnabled", App.t("frontend.login_methods_admin.enable_facebook_sign_in"), "checkbox");
+  field("facebookAppId", App.t("frontend.login_methods_admin.facebook_app_id"));
+  field("facebookAppSecret", App.t("frontend.login_methods_admin.facebook_app_secret"), "password");
+  body.append(
+    el(
+      "p",
+      App.t("frontend.login_methods_admin.facebook_callback") + data.facebookCallback,
+      "form-text text-break mb-8"
+    )
+  );
 
   field(
     "telegramEnabled",
-    t("Bật đăng nhập bằng OTP Telegram", "Enable Telegram OTP sign-in"),
+    App.t("frontend.login_methods_admin.enable_telegram_otp_sign_in"),
     "checkbox",
-    t(
-      "Chỉ tài khoản đã liên kết Telegram trong Hồ sơ → Bảo mật mới nhận được OTP.",
-      "Only accounts linked in Profile → Security can receive OTP."
-    )
+    App.t("frontend.login_methods_admin.only_accounts_linked_in_profile_security_can_receive_otp")
   );
-  field("telegramBotToken", "Telegram Bot Token", "password");
+  field("telegramBotToken", App.t("frontend.login_methods_admin.telegram_bot_token"), "password");
   field(
     "telegramWebhookSecret",
-    "Telegram Webhook Secret",
+    App.t("frontend.login_methods_admin.telegram_webhook_secret"),
     "password",
-    t(
-      "Chuỗi ngẫu nhiên 16–256 ký tự, gồm chữ, số, dấu _ hoặc -. Lưu trước khi cài webhook.",
-      "Random 16–256 character string using letters, digits, _ or -. Save before installing the webhook."
-    )
+    App.t("frontend.login_methods_admin.random_16_256_character_string_using_letters_digits_or_save_befor")
   );
 
-  const install = el("button", t("Cài webhook Telegram", "Install Telegram webhook"), "btn btn-light-primary mb-8");
+  const install = el(
+    "button",
+    App.t("frontend.login_methods_admin.install_telegram_webhook"),
+    "btn btn-light-primary mb-8"
+  );
   install.type = "button";
   install.disabled = !canWrite;
   install.dataset.telegramWebhookInstall = "1";
   install.addEventListener("click", async () => {
     if (
       !(await App.confirm(
-        t(
-          "Cài webhook cho bot Telegram đã cấu hình? Webhook hiện tại của bot sẽ được thay thế.",
-          "Install the configured Telegram bot webhook? Its existing webhook will be replaced."
-        )
+        App.t("frontend.login_methods_admin.install_the_configured_telegram_bot_webhook_its_existing_webhook_")
       ))
     )
       return;
     install.disabled = true;
     try {
       await App.request("/api/admin/site-settings/telegram-webhook", { method: "POST" });
-      App.toast(t("Đã cài webhook Telegram.", "Telegram webhook installed."));
+      App.toast(App.t("frontend.login_methods_admin.telegram_webhook_installed"));
     } catch (error) {
       App.toast(error.message, true);
     } finally {
@@ -132,40 +136,31 @@ window.renderLoginMethodsSettings = (pane, data, vi, canWrite) => {
   body.append(install);
 
   body.append(el("div", "", "separator separator-dashed my-8"));
-  body.append(el("h4", t("Bảo vệ bằng CAPTCHA", "CAPTCHA protection"), "mb-4"));
+  body.append(el("h4", App.t("frontend.login_methods_admin.captcha_protection"), "mb-4"));
   body.append(
     el(
       "div",
-      t(
-        "CAPTCHA chỉ áp dụng cho đăng ký, đăng nhập mật khẩu khi đạt ngưỡng lỗi và OTP Telegram khi cần. Google/Facebook OAuth không yêu cầu CAPTCHA.",
-        "CAPTCHA applies to registration, password sign-in after the failure threshold, and Telegram OTP when required. Google/Facebook OAuth does not require CAPTCHA."
-      ),
+      App.t("frontend.login_methods_admin.captcha_applies_to_registration_password_sign_in_after_the_failur"),
       "alert alert-light-info mb-6"
     )
   );
 
   field(
     "captchaEnabled",
-    t("Bật CAPTCHA", "Enable CAPTCHA"),
+    App.t("frontend.login_methods_admin.enable_captcha"),
     "checkbox",
-    t(
-      "Đăng ký luôn xác minh; đăng nhập mật khẩu bắt buộc từ lần thử tiếp theo sau 4 lần sai trong 15 phút.",
-      "Registration is always verified; password sign-in requires CAPTCHA on the next attempt after four failures within 15 minutes."
-    )
+    App.t("frontend.login_methods_admin.registration_is_always_verified_password_sign_in_requires_captcha")
   );
 
   const provider = selectField(
     "captchaProvider",
-    t("Loại CAPTCHA đang dùng", "Active CAPTCHA provider"),
+    App.t("frontend.login_methods_admin.active_captcha_provider"),
     [
-      ["recaptcha_v2", "Google reCAPTCHA v2 Checkbox"],
-      ["recaptcha_v3", "Google reCAPTCHA v3"],
-      ["turnstile", "Cloudflare Turnstile"]
+      ["recaptcha_v2", App.t("frontend.login_methods_admin.google_recaptcha_v2_checkbox")],
+      ["recaptcha_v3", App.t("frontend.login_methods_admin.google_recaptcha_v3")],
+      ["turnstile", App.t("frontend.login_methods_admin.cloudflare_turnstile")]
     ],
-    t(
-      "Có thể lưu key riêng cho cả ba loại và đổi provider mà không ghi đè key của loại khác.",
-      "Keys are stored separately for all three providers, so switching does not overwrite another provider."
-    )
+    App.t("frontend.login_methods_admin.keys_are_stored_separately_for_all_three_providers_so_switching_d")
   );
 
   const makeSection = (id, title) => {
@@ -176,30 +171,33 @@ window.renderLoginMethodsSettings = (pane, data, vi, canWrite) => {
     return section;
   };
 
-  const v2 = makeSection("recaptcha_v2", "Google reCAPTCHA v2 Checkbox");
-  field("captchaV2SiteKey", "reCAPTCHA v2 Site Key", "text", "", v2);
-  field("captchaV2Secret", "reCAPTCHA v2 Secret Key", "password", "", v2);
+  const v2 = makeSection("recaptcha_v2", App.t("frontend.login_methods_admin.google_recaptcha_v2_checkbox"));
+  field("captchaV2SiteKey", App.t("frontend.login_methods_admin.recaptcha_v2_site_key"), "text", "", v2);
+  field("captchaV2Secret", App.t("frontend.login_methods_admin.recaptcha_v2_secret_key"), "password", "", v2);
 
-  const v3 = makeSection("recaptcha_v3", "Google reCAPTCHA v3");
-  field("captchaSiteKey", "reCAPTCHA v3 Site Key", "text", "", v3);
-  field("captchaSecret", "reCAPTCHA v3 Secret Key", "password", "", v3);
+  const v3 = makeSection("recaptcha_v3", App.t("frontend.login_methods_admin.google_recaptcha_v3"));
+  field("captchaSiteKey", App.t("frontend.login_methods_admin.recaptcha_v3_site_key"), "text", "", v3);
+  field("captchaSecret", App.t("frontend.login_methods_admin.recaptcha_v3_secret_key"), "password", "", v3);
   field(
     "captchaMinScore",
-    t("Điểm tối thiểu", "Minimum score"),
+    App.t("frontend.login_methods_admin.minimum_score"),
     "number",
-    t(
-      "Từ 0 đến 1. Mặc định 0.5; tăng lên nếu muốn chặn nghiêm ngặt hơn.",
-      "From 0 to 1. Default 0.5; increase it for stricter filtering."
-    ),
+    App.t("frontend.login_methods_admin.from_0_to_1_default_0_5_increase_it_for_stricter_filtering"),
     v3
   );
   controls.captchaMinScore.min = "0";
   controls.captchaMinScore.max = "1";
   controls.captchaMinScore.step = "0.1";
 
-  const turnstile = makeSection("turnstile", "Cloudflare Turnstile");
-  field("captchaTurnstileSiteKey", "Turnstile Site Key", "text", "", turnstile);
-  field("captchaTurnstileSecret", "Turnstile Secret Key", "password", "", turnstile);
+  const turnstile = makeSection("turnstile", App.t("frontend.login_methods_admin.cloudflare_turnstile"));
+  field("captchaTurnstileSiteKey", App.t("frontend.login_methods_admin.turnstile_site_key"), "text", "", turnstile);
+  field(
+    "captchaTurnstileSecret",
+    App.t("frontend.login_methods_admin.turnstile_secret_key"),
+    "password",
+    "",
+    turnstile
+  );
 
   const syncCaptchaSections = () => {
     for (const section of body.querySelectorAll("[data-captcha-provider-section]"))
@@ -208,7 +206,7 @@ window.renderLoginMethodsSettings = (pane, data, vi, canWrite) => {
   provider.addEventListener("change", syncCaptchaSections);
   syncCaptchaSections();
 
-  const save = el("button", t("Lưu cài đặt đăng nhập", "Save sign-in settings"), "btn btn-primary");
+  const save = el("button", App.t("frontend.login_methods_admin.save_sign_in_settings"), "btn btn-primary");
   save.type = "submit";
   save.disabled = !canWrite;
   save.dataset.loginMethodsSave = "1";
@@ -229,7 +227,7 @@ window.renderLoginMethodsSettings = (pane, data, vi, canWrite) => {
       );
       const result = await App.request("/api/admin/site-settings", { method: "PUT", body: { loginMethods } });
       window.renderLoginMethodsSettings(pane, result.data.loginMethods, vi, canWrite);
-      App.toast(t("Đã lưu cài đặt đăng nhập.", "Sign-in settings saved."));
+      App.toast(App.t("frontend.login_methods_admin.sign_in_settings_saved"));
     } catch (error) {
       App.toast(error.message, true);
       save.disabled = false;

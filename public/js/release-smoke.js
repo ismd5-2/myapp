@@ -1,6 +1,5 @@
 /** P7 provider/release smoke evidence dashboard. */
 window.renderReleaseSmoke = async (panel, vi, options = {}) => {
-  const t = (vn, en) => (vi ? vn : en);
   const canWrite = options.canWrite === true;
   const node = (tag, text = "", cls = "") => {
     const el = document.createElement(tag);
@@ -13,31 +12,28 @@ window.renderReleaseSmoke = async (panel, vi, options = {}) => {
   const shortSha = value => (value ? String(value).slice(0, 9) : "UNKNOWN");
   const statusMeta = status =>
     ({
-      pass: [t("PASS", "PASS"), "success"],
-      fail: [t("FAIL", "FAIL"), "danger"],
-      stale: [t("STALE", "STALE"), "warning"],
-      inactive: [t("Không hoạt động", "INACTIVE"), "secondary"],
-      not_configured: [t("Chưa cấu hình", "NOT CONFIGURED"), "secondary"]
+      pass: [App.t("frontend.release_smoke.pass"), "success"],
+      fail: [App.t("frontend.release_smoke.fail"), "danger"],
+      stale: [App.t("frontend.release_smoke.stale"), "warning"],
+      inactive: [App.t("frontend.release_smoke.inactive"), "secondary"],
+      not_configured: [App.t("frontend.release_smoke.not_configured"), "secondary"]
     })[status] || [String(status || "—").toUpperCase(), "secondary"];
 
   const header = node("div", "", "d-flex flex-column flex-lg-row justify-content-between gap-4 mb-6");
   const heading = node("div");
   heading.append(
-    node("h2", "Provider & Release Smoke", "fs-2 fw-bold mb-1"),
+    node("h2", App.t("frontend.release_smoke.provider_release_smoke"), "fs-2 fw-bold mb-1"),
     node(
       "div",
-      t(
-        "Bằng chứng kiểm tra provider thật và browser matrix theo đúng release đang chạy.",
-        "Live provider evidence and browser matrix for the exact running release."
-      ),
+      App.t("frontend.release_smoke.live_provider_evidence_and_browser_matrix_for_the_exact_running_r"),
       "text-muted fs-7"
     )
   );
   const actions = node("div", "", "d-flex flex-wrap gap-2 align-self-start");
-  const runAll = node("button", t("Chạy smoke đang dùng", "Run active smoke"), "btn btn-sm btn-primary");
+  const runAll = node("button", App.t("frontend.release_smoke.run_active_smoke"), "btn btn-sm btn-primary");
   runAll.type = "button";
   runAll.disabled = !canWrite;
-  const refresh = node("button", t("Làm mới", "Refresh"), "btn btn-sm btn-light-primary");
+  const refresh = node("button", App.t("login_security.refresh"), "btn btn-sm btn-light-primary");
   refresh.type = "button";
   actions.append(runAll, refresh);
   header.append(heading, actions);
@@ -56,7 +52,7 @@ window.renderReleaseSmoke = async (panel, vi, options = {}) => {
     const top = node("div", "", "d-flex flex-column flex-md-row justify-content-between gap-4");
     const left = node("div");
     left.append(
-      node("div", t("Release đang chạy", "Running release"), "text-muted fs-7 fw-semibold"),
+      node("div", App.t("frontend.release_smoke.running_release"), "text-muted fs-7 fw-semibold"),
       node("div", "Core " + data.release.coreVersion, "fs-3 fw-bold"),
       node("div", "SHA " + shortSha(data.release.releaseSha), "font-monospace text-muted fs-7")
     );
@@ -64,12 +60,12 @@ window.renderReleaseSmoke = async (panel, vi, options = {}) => {
     const badge = node(
       "span",
       data.ready
-        ? t("Sẵn sàng release", "Release ready")
+        ? App.t("frontend.release_smoke.release_ready")
         : data.state === "unknown"
-          ? t("Không xác định SHA", "UNKNOWN SHA")
+          ? App.t("frontend.release_smoke.unknown_sha")
           : data.state === "failed"
-            ? t("Release thất bại", "Release failed")
-            : t("Đang chờ bằng chứng", "Awaiting evidence"),
+            ? App.t("frontend.release_smoke.release_failed")
+            : App.t("frontend.release_smoke.awaiting_evidence"),
       "badge badge-light-" + meta[1] + " fs-7"
     );
     top.append(left, badge);
@@ -77,12 +73,9 @@ window.renderReleaseSmoke = async (panel, vi, options = {}) => {
       top,
       node(
         "div",
-        t(
-          "Evidence chỉ hợp lệ cho đúng core/version + commit hiện tại và tối đa " + data.freshnessHours + " giờ.",
-          "Evidence must match the current core/version + commit and be no older than " +
-            data.freshnessHours +
-            " hours."
-        ),
+        App.t("frontend.release_smoke.evidence_must_match_the_current_core_version_commit_and_be_no_old", {
+          freshnessHours: data.freshnessHours
+        }),
         "text-muted fs-8 mt-3"
       )
     );
@@ -107,10 +100,10 @@ window.renderReleaseSmoke = async (panel, vi, options = {}) => {
 
       const details = node("div", "", "row g-2 mb-3");
       for (const [label, value] of [
-        [t("Cấu hình", "Configured"), item.configured ? t("Có", "Yes") : t("Không", "No")],
-        [t("Đang dùng", "Active"), item.enabled ? t("Có", "Yes") : t("Không", "No")],
-        [t("Lần smoke", "Last smoke"), item.evidence ? fmt(item.evidence.completedAt) : "—"],
-        [t("Thời gian", "Duration"), item.evidence ? Math.round(item.evidence.durationMs) + " ms" : "—"]
+        [App.t("frontend.release_smoke.configured"), item.configured ? App.t("common.yes") : App.t("common.no")],
+        [App.t("frontend.release_smoke.active"), item.enabled ? App.t("common.yes") : App.t("common.no")],
+        [App.t("frontend.release_smoke.last_smoke"), item.evidence ? fmt(item.evidence.completedAt) : "—"],
+        [App.t("frontend.release_smoke.duration"), item.evidence ? Math.round(item.evidence.durationMs) + " ms" : "—"]
       ]) {
         const metric = node("div", "", "col-6");
         metric.append(node("div", label, "text-muted fs-8"), node("div", value, "fw-semibold fs-7"));
@@ -130,7 +123,7 @@ window.renderReleaseSmoke = async (panel, vi, options = {}) => {
         body.append(
           node(
             "div",
-            t("Evidence: ", "Evidence: ") +
+            App.t("frontend.release_smoke.evidence") +
               item.evidence.source +
               " · core " +
               item.evidence.coreVersion +
@@ -142,7 +135,7 @@ window.renderReleaseSmoke = async (panel, vi, options = {}) => {
       }
 
       if (canWrite && !item.external && item.configured) {
-        const run = node("button", t("Chạy kiểm tra", "Run smoke"), "btn btn-sm btn-light-primary");
+        const run = node("button", App.t("frontend.release_smoke.run_smoke"), "btn btn-sm btn-light-primary");
         run.type = "button";
         run.addEventListener("click", async () => {
           run.disabled = true;
@@ -151,7 +144,7 @@ window.renderReleaseSmoke = async (panel, vi, options = {}) => {
               method: "POST",
               body: { allowInactive: !item.enabled }
             });
-            showNotice(t("Smoke hoàn tất: ", "Smoke completed: ") + item.label);
+            showNotice(App.t("frontend.release_smoke.smoke_completed") + item.label);
             await load();
           } catch (error) {
             showNotice(error.message, true);
@@ -195,8 +188,8 @@ window.renderReleaseSmoke = async (panel, vi, options = {}) => {
       });
       showNotice(
         result.status === "pass"
-          ? t("Tất cả provider đang dùng đã PASS.", "All active providers passed.")
-          : t("Có provider FAIL. Xem chi tiết bên dưới.", "One or more providers failed."),
+          ? App.t("frontend.release_smoke.all_active_providers_passed")
+          : App.t("frontend.release_smoke.one_or_more_providers_failed"),
         result.status !== "pass"
       );
       await load();

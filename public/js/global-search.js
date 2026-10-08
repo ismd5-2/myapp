@@ -20,9 +20,9 @@
       ? new window.KTSearch(root, { layout: "inline", keypress: false, enter: false, showOnFocus: false })
       : null;
   const labels = {
-    hint: root.dataset.searchHint || "Search",
-    empty: root.dataset.searchEmpty || "No results",
-    error: root.dataset.searchError || "Search failed"
+    hint: root.dataset.searchHint || App.t("frontend.global_search.search"),
+    empty: root.dataset.searchEmpty || App.t("frontend.global_search.no_results"),
+    error: root.dataset.searchError || App.t("frontend.global_search.search_failed")
   };
 
   let timer = null;

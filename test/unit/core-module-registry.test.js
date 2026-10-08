@@ -1,10 +1,11 @@
+const { localizedSource } = require("../helpers/frontend-i18n");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
 const root = path.resolve(__dirname, "../..");
-const read = file => fs.readFileSync(path.join(root, file), "utf8");
+const read = file => localizedSource(fs.readFileSync(path.join(root, file), "utf8"));
 const registry = require("../../services/moduleRegistry");
 
 test("module registry declares unique core modules with valid dependency references", () => {
@@ -85,7 +86,7 @@ test("module registry is available through centralized services, permission and 
 
 test("Metronic Core Platform exposes module health tab and force recheck", () => {
   const ui = read("public/js/core-platform.js");
-  assert.match(ui, /\["modules", t\("Module", "Modules"\), "modules\.read"\]/);
+  assert.match(ui, /\["modules", App\.t\("frontend.core_platform.modules"\), "modules\.read"\]/);
   assert.match(ui, /async function renderModules/);
   assert.match(ui, /\/api\/admin\/core\/modules/);
   assert.match(ui, /\?force=1/);

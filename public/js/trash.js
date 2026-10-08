@@ -1,6 +1,5 @@
 "use strict";
 window.renderTrash = async (host, vi, has, isActive = () => true) => {
-  const t = (vn, en) => (vi ? vn : en);
   const el = (tag, text = "", cls = "") => {
     const node = document.createElement(tag);
     node.textContent = text;
@@ -19,19 +18,12 @@ window.renderTrash = async (host, vi, has, isActive = () => true) => {
   const root = el("div");
   root.dataset.trashCenter = "";
   root.append(
-    el(
-      "p",
-      t(
-        "Khôi phục dữ liệu hoặc xóa vĩnh viễn. Mặc định tự dọn sau 30 ngày; thời gian giữ được quản lý tại Lưu giữ dữ liệu. Resource addon chỉ hiển thị dữ liệu của chính bạn.",
-        "Restore records or delete permanently. Default retention is 30 days, configured in Data Retention. Addon resources show only your own records."
-      ),
-      "text-muted"
-    )
+    el("p", App.t("frontend.trash.restore_records_or_delete_permanently_default_retention_is_30_day"), "text-muted")
   );
   const toolbar = el("div", "", "d-flex flex-wrap gap-3 mb-5"),
     filter = el("select", "", "form-select form-select-sm w-auto");
-  filter.setAttribute("aria-label", t("Loại dữ liệu", "Resource"));
-  const refresh = el("button", t("Làm mới", "Refresh"), "btn btn-sm btn-light-primary");
+  filter.setAttribute("aria-label", App.t("frontend.trash.resource"));
+  const refresh = el("button", App.t("login_security.refresh"), "btn btn-sm btn-light-primary");
   refresh.type = "button";
   refresh.dataset.trashRefresh = "";
   toolbar.append(filter, refresh);
@@ -42,11 +34,11 @@ window.renderTrash = async (host, vi, has, isActive = () => true) => {
     head = el("thead"),
     tr = el("tr");
   [
-    t("Dữ liệu", "Record"),
-    t("Loại", "Resource"),
-    t("Người xóa", "Deleted by"),
-    t("Thời gian", "Time"),
-    t("Thao tác", "Actions")
+    App.t("frontend.trash.record"),
+    App.t("frontend.trash.resource_2"),
+    App.t("frontend.trash.deleted_by"),
+    App.t("login_security.time"),
+    App.t("login_security.actions")
   ].forEach(label => tr.append(el("th", label)));
   head.append(tr);
   const body = el("tbody");
@@ -66,7 +58,7 @@ window.renderTrash = async (host, vi, has, isActive = () => true) => {
     const row = el("tr"),
       identity = el("td"),
       details = el("details"),
-      summary = el("summary", t("Xem bản ghi", "View snapshot"), "text-primary cursor-pointer fs-8");
+      summary = el("summary", App.t("frontend.trash.view_snapshot"), "text-primary cursor-pointer fs-8");
     const pre = el("pre", JSON.stringify(item.snapshot, null, 2), "bg-light rounded p-3 mt-2 fs-8");
     pre.style.maxWidth = "400px";
     pre.style.whiteSpace = "pre-wrap";
@@ -94,47 +86,35 @@ window.renderTrash = async (host, vi, has, isActive = () => true) => {
       const menu = [];
       if (definition.available)
         menu.push({
-          label: t("Khôi phục", "Restore"),
+          label: App.t("admin.restore"),
           action: () =>
             run(async () => {
               if (
-                !(await App.confirm(
-                  t("Khôi phục bản ghi cùng cấu hình trước khi xóa?", "Restore this record with its previous settings?")
-                )) ||
+                !(await App.confirm(App.t("frontend.trash.restore_this_record_with_its_previous_settings"))) ||
                 !live()
               )
                 return;
               await request(base + "/restore", { method: "POST", body: {} });
-              App.toast(t("Đã khôi phục.", "Record restored."));
+              App.toast(App.t("frontend.trash.record_restored"));
               await load(true);
             })
         });
       else
         actions.append(
-          el(
-            "small",
-            t("Addon đang tắt; bật lại để khôi phục.", "Addon disabled; enable it to restore."),
-            "text-muted d-block mb-2"
-          )
+          el("small", App.t("frontend.trash.addon_disabled_enable_it_to_restore"), "text-muted d-block mb-2")
         );
       menu.push({
-        label: t("Xóa vĩnh viễn", "Delete forever"),
+        label: App.t("frontend.trash.delete_forever"),
         danger: true,
         action: () =>
           run(async () => {
-            if (
-              !(await App.confirm(
-                t("Xóa vĩnh viễn? Không thể khôi phục sau thao tác này.", "Delete forever? This cannot be undone.")
-              )) ||
-              !live()
-            )
-              return;
+            if (!(await App.confirm(App.t("frontend.trash.delete_forever_this_cannot_be_undone"))) || !live()) return;
             await request(base, { method: "DELETE" });
-            App.toast(t("Đã xóa vĩnh viễn.", "Record permanently deleted."));
+            App.toast(App.t("frontend.trash.record_permanently_deleted"));
             await load(true);
           })
       });
-      actions.append(App.actionMenu(menu, { label: t("Thao tác", "Actions") }));
+      actions.append(App.actionMenu(menu, { label: App.t("login_security.actions") }));
     } else actions.append("—");
     row.append(actions);
     body.append(row);
@@ -156,7 +136,7 @@ window.renderTrash = async (host, vi, has, isActive = () => true) => {
       if (reset && snapshot === next && rows === result.items.length) return;
       resources = result.resources;
       const value = filter.value;
-      filter.replaceChildren(el("option", t("Mọi loại dữ liệu", "All resources")));
+      filter.replaceChildren(el("option", App.t("frontend.trash.all_resources")));
       filter.firstChild.value = "";
       for (const resource of resources) {
         const option = el("option", resource.label);
@@ -172,8 +152,8 @@ window.renderTrash = async (host, vi, has, isActive = () => true) => {
       total = result.total;
       result.items.forEach(append);
       count.textContent = total
-        ? t("Đã tải ", "Loaded ") + rows + " / " + total
-        : t("Thùng rác trống hoặc bạn chưa có quyền trên resource.", "Trash is empty or you have no resource access.");
+        ? App.t("frontend.api_management.loaded") + rows + " / " + total
+        : App.t("frontend.trash.trash_is_empty_or_you_have_no_resource_access");
     } finally {
       loading = false;
       refresh.disabled = false;

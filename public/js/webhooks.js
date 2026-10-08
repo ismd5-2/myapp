@@ -1,6 +1,5 @@
 "use strict";
 window.renderWebhooks = async (host, vi, has, isActive = () => true) => {
-  const t = (vn, en) => (vi ? vn : en);
   const node = (tag, text = "", cls = "") => {
     const el = document.createElement(tag);
     el.textContent = text;
@@ -21,10 +20,7 @@ window.renderWebhooks = async (host, vi, has, isActive = () => true) => {
   host.append(
     node(
       "p",
-      t(
-        "Gửi sự kiện của hệ thống đến HTTP/HTTPS endpoint. Mỗi lần gửi được ký HMAC và có lịch sử riêng.",
-        "Send system events to HTTP/HTTPS endpoints with HMAC signatures and delivery history."
-      ),
+      App.t("frontend.webhooks.send_system_events_to_http_https_endpoints_with_hmac_signatures_a"),
       "text-muted"
     )
   );
@@ -33,11 +29,11 @@ window.renderWebhooks = async (host, vi, has, isActive = () => true) => {
   const grid = node("div", "", "row g-4");
   const controls = {};
   for (const [key, label, type, value] of [
-    ["name", t("Tên endpoint", "Endpoint name"), "text", ""],
+    ["name", App.t("frontend.webhooks.endpoint_name"), "text", ""],
     ["url", "URL (HTTP/HTTPS)", "url", ""],
-    ["events", t("Sự kiện, phân cách bằng dấu phẩy", "Events, comma separated"), "text", ""],
-    ["timeoutSeconds", t("Timeout (1–30 giây)", "Timeout (1–30 seconds)"), "number", "10"],
-    ["maxAttempts", t("Số lần thử tối đa (1–10)", "Maximum attempts (1–10)"), "number", "5"]
+    ["events", App.t("frontend.webhooks.events_comma_separated"), "text", ""],
+    ["timeoutSeconds", App.t("frontend.webhooks.timeout_1_30_seconds"), "number", "10"],
+    ["maxAttempts", App.t("frontend.webhooks.maximum_attempts_1_10"), "number", "5"]
   ]) {
     const col = node("div", "", key === "events" ? "col-12" : "col-md-6");
     const control = node("input", "", "form-control");
@@ -68,10 +64,10 @@ window.renderWebhooks = async (host, vi, has, isActive = () => true) => {
   const enabled = node("input", "", "form-check-input me-3");
   enabled.type = "checkbox";
   enabled.checked = true;
-  enabledLabel.append(enabled, node("span", t("Bật endpoint", "Enable endpoint"), "form-check-label"));
-  const save = node("button", t("Tạo endpoint", "Create endpoint"), "btn btn-sm btn-primary");
+  enabledLabel.append(enabled, node("span", App.t("frontend.webhooks.enable_endpoint"), "form-check-label"));
+  const save = node("button", App.t("frontend.webhooks.create_endpoint"), "btn btn-sm btn-primary");
   save.type = "submit";
-  const cancel = node("button", t("Hủy sửa", "Cancel edit"), "btn btn-sm btn-light");
+  const cancel = node("button", App.t("frontend.api_management.cancel_edit"), "btn btn-sm btn-light");
   cancel.type = "button";
   cancel.hidden = true;
   const actions = node("div", "", "d-flex gap-2 justify-content-end mt-5");
@@ -79,7 +75,7 @@ window.renderWebhooks = async (host, vi, has, isActive = () => true) => {
   form.append(
     grid,
     known,
-    node("div", t("Sự kiện hiện có: ", "Available events: ") + state.events.join(", "), "form-text text-break mt-3"),
+    node("div", App.t("frontend.webhooks.available_events") + state.events.join(", "), "form-text text-break mt-3"),
     enabledLabel,
     actions
   );
@@ -92,7 +88,7 @@ window.renderWebhooks = async (host, vi, has, isActive = () => true) => {
     controls.maxAttempts.value = "5";
     enabled.checked = true;
     cancel.hidden = true;
-    save.textContent = t("Tạo endpoint", "Create endpoint");
+    save.textContent = App.t("frontend.webhooks.create_endpoint");
   }
   cancel.addEventListener("click", reset);
   async function mutate(path, options, message) {
@@ -107,12 +103,7 @@ window.renderWebhooks = async (host, vi, has, isActive = () => true) => {
     }
   }
   async function secretNotice(secret) {
-    await App.alert(
-      t(
-        "Lưu khóa ký này ngay. Hệ thống chỉ hiển thị một lần: ",
-        "Save this signing secret now. It is shown only once: "
-      ) + secret
-    );
+    await App.alert(App.t("frontend.webhooks.save_this_signing_secret_now_it_is_shown_only_once") + secret);
   }
   form.addEventListener("submit", async event => {
     event.preventDefault();
@@ -130,7 +121,7 @@ window.renderWebhooks = async (host, vi, has, isActive = () => true) => {
         enabled: enabled.checked
       };
       const result = await request(editing ? "/" + editing : "", { method: editing ? "PATCH" : "POST", body });
-      App.toast(t("Đã lưu endpoint.", "Endpoint saved."));
+      App.toast(App.t("frontend.webhooks.endpoint_saved"));
       reset();
       if (result.secret) await secretNotice(result.secret);
       await refresh();
@@ -153,43 +144,43 @@ window.renderWebhooks = async (host, vi, has, isActive = () => true) => {
     return { wrap, body };
   }
   const endpointTable = shell([
-    t("Endpoint", "Endpoint"),
-    t("Sự kiện", "Events"),
-    t("Trạng thái", "Status"),
-    t("Thao tác", "Actions")
+    App.t("frontend.webhooks.endpoint"),
+    App.t("frontend.webhooks.events"),
+    App.t("login_security.state"),
+    App.t("login_security.actions")
   ]);
-  host.append(node("h3", t("Endpoint đã đăng ký", "Registered endpoints"), "fw-bold fs-4"), endpointTable.wrap);
+  host.append(node("h3", App.t("frontend.webhooks.registered_endpoints"), "fw-bold fs-4"), endpointTable.wrap);
   const toolbar = node("div", "", "d-flex flex-wrap gap-3 align-items-center mb-4");
   const status = node("select", "", "form-select form-select-sm w-auto");
   for (const [value, label] of [
-    ["", t("Tất cả trạng thái", "All statuses")],
-    ["queued", t("Chờ gửi", "Queued")],
-    ["running", t("Đang gửi", "Running")],
-    ["retry", t("Chờ thử lại", "Retry")],
-    ["delivered", t("Thành công", "Delivered")],
-    ["failed", t("Thất bại", "Failed")],
-    ["cancelled", t("Đã hủy", "Cancelled")]
+    ["", App.t("frontend.core_platform.all_statuses")],
+    ["queued", App.t("frontend.webhooks.queued")],
+    ["running", App.t("frontend.webhooks.running")],
+    ["retry", App.t("frontend.webhooks.retry")],
+    ["delivered", App.t("frontend.webhooks.delivered")],
+    ["failed", App.t("frontend.admin_updates.failed")],
+    ["cancelled", App.t("frontend.admin_operations.cancelled")]
   ]) {
     const option = node("option", label);
     option.value = value;
     status.append(option);
   }
   const endpointFilter = node("select", "", "form-select form-select-sm w-auto");
-  const refreshButton = node("button", t("Làm mới", "Refresh"), "btn btn-sm btn-light-primary");
+  const refreshButton = node("button", App.t("login_security.refresh"), "btn btn-sm btn-light-primary");
   toolbar.append(endpointFilter, status, refreshButton);
-  host.append(node("h3", t("Lịch sử gửi", "Delivery history"), "fw-bold fs-4"), toolbar);
+  host.append(node("h3", App.t("frontend.webhooks.delivery_history"), "fw-bold fs-4"), toolbar);
   const deliveryTable = shell([
-    t("Sự kiện / endpoint", "Event / endpoint"),
-    t("Trạng thái", "Status"),
+    App.t("frontend.webhooks.event_endpoint"),
+    App.t("login_security.state"),
     "HTTP",
-    t("Lần thử / thời gian", "Attempts / duration"),
-    t("Thời điểm", "Time"),
-    t("Thao tác", "Actions")
+    App.t("frontend.webhooks.attempts_duration"),
+    App.t("frontend.webhooks.time"),
+    App.t("login_security.actions")
   ]);
   host.append(deliveryTable.wrap);
   const pagination = node("div", "", "d-flex justify-content-end gap-3 align-items-center");
-  const prev = node("button", t("Trước", "Previous"), "btn btn-sm btn-light");
-  const next = node("button", t("Sau", "Next"), "btn btn-sm btn-light");
+  const prev = node("button", App.t("frontend.webhooks.previous"), "btn btn-sm btn-light");
+  const next = node("button", App.t("frontend.webhooks.next"), "btn btn-sm btn-light");
   const pageLabel = node("span", "", "text-muted fs-7");
   pagination.append(prev, pageLabel, next);
   host.append(pagination);
@@ -199,7 +190,7 @@ window.renderWebhooks = async (host, vi, has, isActive = () => true) => {
     identity.append(node("div", item.name, "fw-bold"), node("div", item.url, "text-muted fs-7 text-break"));
     const badge = node(
       "span",
-      item.enabled ? t("Bật", "Enabled") : t("Tắt", "Disabled"),
+      item.enabled ? App.t("activity.enabled") : App.t("activity.disabled"),
       "badge badge-light-" + (item.enabled ? "success" : "secondary")
     );
     const statusCell = node("td");
@@ -211,7 +202,7 @@ window.renderWebhooks = async (host, vi, has, isActive = () => true) => {
         App.actionMenu(
           [
             {
-              label: t("Sửa", "Edit"),
+              label: App.t("admin.edit"),
               action: () => {
                 editing = item._id;
                 Object.keys(controls).forEach(key => {
@@ -219,60 +210,52 @@ window.renderWebhooks = async (host, vi, has, isActive = () => true) => {
                 });
                 enabled.checked = item.enabled;
                 cancel.hidden = false;
-                save.textContent = t("Lưu thay đổi", "Save changes");
+                save.textContent = App.t("addons.public_note_save");
                 createCard.scrollIntoView({ behavior: "smooth" });
               }
             },
             {
-              label: t("Gửi thử", "Test"),
+              label: App.t("frontend.webhooks.test"),
               disabled: !item.enabled,
-              action: () =>
-                mutate("/" + item._id + "/test", { method: "POST" }, t("Đã xếp lịch gửi thử.", "Test queued."))
+              action: () => mutate("/" + item._id + "/test", { method: "POST" }, App.t("frontend.webhooks.test_queued"))
             },
             {
-              label: item.enabled ? t("Tắt", "Disable") : t("Bật", "Enable"),
+              label: item.enabled ? App.t("frontend.admin.disable") : App.t("frontend.admin.enable"),
               action: () =>
                 mutate(
                   "/" + item._id,
                   { method: "PATCH", body: { enabled: !item.enabled } },
-                  t("Đã cập nhật.", "Updated.")
+                  App.t("frontend.webhooks.updated")
                 )
             },
             {
-              label: t("Đổi khóa ký", "Rotate signing secret"),
+              label: App.t("frontend.webhooks.rotate_signing_secret"),
               action: async () => {
                 if (
                   !(await App.confirm(
-                    t(
-                      "Đổi khóa ký? Cập nhật khóa ở bên nhận để tiếp tục xác minh.",
-                      "Rotate signing secret? Update the receiver secret to continue verification."
-                    )
+                    App.t("frontend.webhooks.rotate_signing_secret_update_the_receiver_secret_to_continue_veri")
                   ))
                 )
                   return;
                 const result = await mutate(
                   "/" + item._id + "/rotate",
                   { method: "POST" },
-                  t("Đã đổi khóa ký.", "Signing secret rotated.")
+                  App.t("frontend.webhooks.signing_secret_rotated")
                 );
                 if (result) await secretNotice(result.secret);
               }
             },
             { divider: true },
             {
-              label: t("Xóa", "Delete"),
+              label: App.t("admin.delete"),
               danger: true,
               action: async () => {
-                if (
-                  await App.confirm(
-                    t("Xóa endpoint? Lịch sử gửi vẫn được giữ.", "Delete endpoint? Delivery history is retained.")
-                  )
-                )
-                  await mutate("/" + item._id, { method: "DELETE" }, t("Đã xóa endpoint.", "Endpoint deleted."));
+                if (await App.confirm(App.t("frontend.webhooks.delete_endpoint_delivery_history_is_retained")))
+                  await mutate("/" + item._id, { method: "DELETE" }, App.t("frontend.webhooks.endpoint_deleted"));
               }
             }
           ],
-          { label: t("Thao tác", "Actions") }
+          { label: App.t("login_security.actions") }
         )
       );
     row.append(actionCell);
@@ -300,7 +283,7 @@ window.renderWebhooks = async (host, vi, has, isActive = () => true) => {
     );
     const actionCell = node("td");
     const detail = node("details"),
-      summary = node("summary", t("Chi tiết", "Details"), "text-primary cursor-pointer fs-7");
+      summary = node("summary", App.t("login_security.details"), "text-primary cursor-pointer fs-7");
     detail.append(summary);
     let fetched = false;
     detail.addEventListener("toggle", async () => {
@@ -339,22 +322,15 @@ window.renderWebhooks = async (host, vi, has, isActive = () => true) => {
       ["failed", "cancelled"].includes(item.status) &&
       item.lastError !== "Webhook payload exceeds 8 KiB"
     ) {
-      const retry = node("button", t("Gửi lại", "Replay"), "btn btn-sm btn-light-primary mt-2");
+      const retry = node("button", App.t("frontend.webhooks.replay"), "btn btn-sm btn-light-primary mt-2");
       retry.addEventListener("click", async () => {
-        if (
-          !(await App.confirm(
-            t(
-              "Gửi lại sự kiện? Bên nhận cần chống xử lý trùng.",
-              "Replay event? The receiver should deduplicate processing."
-            )
-          ))
-        )
+        if (!(await App.confirm(App.t("frontend.webhooks.replay_event_the_receiver_should_deduplicate_processing"))))
           return;
         retry.disabled = true;
         await mutate(
           "/deliveries/" + item._id + "/retry",
           { method: "POST" },
-          t("Đã xếp lịch gửi lại.", "Replay queued.")
+          App.t("frontend.webhooks.replay_queued")
         );
         retry.disabled = false;
       });
@@ -390,7 +366,7 @@ window.renderWebhooks = async (host, vi, has, isActive = () => true) => {
         endpointTable.body.replaceChildren();
         endpoints.items.forEach(endpointRow);
         endpointFilter.replaceChildren();
-        const all = node("option", t("Tất cả endpoint", "All endpoints"));
+        const all = node("option", App.t("frontend.webhooks.all_endpoints"));
         all.value = "";
         endpointFilter.append(all);
         endpoints.items.forEach(item => {

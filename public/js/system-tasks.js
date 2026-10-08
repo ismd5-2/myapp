@@ -1,6 +1,5 @@
 /** Admin background task center. */
 window.renderSystemTasks = (panel, vi) => {
-  const t = (vn, en) => (vi ? vn : en);
   const node = (tag, text = "", cls = "") => {
     const el = document.createElement(tag);
     el.textContent = text;
@@ -25,31 +24,31 @@ window.renderSystemTasks = (panel, vi) => {
   };
   const statusInfo = status =>
     ({
-      running: [t("Đang chạy", "Running"), "primary"],
-      success: [t("Thành công", "Success"), "success"],
-      failed: [t("Thất bại", "Failed"), "danger"]
-    })[status] || [t("Không xác định", "Unknown"), "secondary"];
+      running: [App.t("frontend.admin_updates.running"), "primary"],
+      success: [App.t("frontend.admin_updates.success"), "success"],
+      failed: [App.t("frontend.admin_updates.failed"), "danger"]
+    })[status] || [App.t("frontend.admin_updates.unknown"), "secondary"];
   const kindLabel = kind =>
     ({
-      backup: t("Sao lưu", "Backup"),
-      restore: t("Khôi phục", "Restore"),
-      addon_install: t("Cài tiện ích", "Addon install"),
-      admin_export: t("Xuất dữ liệu quản trị", "Admin export")
+      backup: App.t("frontend.system_tasks.backup"),
+      restore: App.t("admin.restore"),
+      addon_install: App.t("frontend.system_tasks.addon_install"),
+      admin_export: App.t("frontend.system_tasks.admin_export")
     })[kind] || kind;
 
   const header = node("div", "", "d-flex flex-wrap justify-content-between align-items-start gap-3 mb-5");
   const heading = node("div");
-  heading.append(node("h2", t("Trung tâm tác vụ nền", "Background task center"), "fs-2 fw-bold mb-0"));
+  heading.append(node("h2", App.t("frontend.system_tasks.background_task_center"), "fs-2 fw-bold mb-0"));
   const connection = node("span", "", "bullet bullet-dot bg-warning h-10px w-10px");
   header.append(heading, connection);
 
   const summary = node("div", "", "row g-4 mb-5");
   const summaryCards = {};
   for (const [key, label] of [
-    ["running", t("Đang chạy", "Running")],
-    ["cron", t("Cron đang chạy", "Cron running")],
-    ["queue", t("Hàng đợi analytics", "Analytics queue")],
-    ["failed", t("Lỗi 24 giờ", "Failed in 24h")]
+    ["running", App.t("frontend.admin_updates.running")],
+    ["cron", App.t("frontend.system_tasks.cron_running")],
+    ["queue", App.t("frontend.system_tasks.analytics_queue")],
+    ["failed", App.t("frontend.system_tasks.failed_in_24h")]
   ]) {
     const col = node("div", "", "col-6 col-xl-3");
     const card = node("div", "", "card border h-100");
@@ -65,7 +64,7 @@ window.renderSystemTasks = (panel, vi) => {
   const card = node("section", "", "card border shadow-sm");
   const cardHead = node("div", "", "card-header border-0 pt-5");
   const title = node("div", "", "card-title flex-column align-items-start");
-  title.append(node("h3", t("Tác vụ gần đây", "Recent tasks"), "fw-bold mb-0"));
+  title.append(node("h3", App.t("frontend.system_tasks.recent_tasks"), "fw-bold mb-0"));
   cardHead.append(title);
   const body = node("div", "", "card-body pt-0");
   const list = node("div", "", "d-flex flex-column gap-3");
@@ -87,7 +86,7 @@ window.renderSystemTasks = (panel, vi) => {
       list.append(
         node(
           "div",
-          t("Chưa có tác vụ nền nào được ghi nhận.", "No background tasks have been recorded yet."),
+          App.t("frontend.system_tasks.no_background_tasks_have_been_recorded_yet"),
           "text-muted py-8 text-center"
         )
       );
@@ -114,8 +113,8 @@ window.renderSystemTasks = (panel, vi) => {
       );
       const meta = node("div", "", "text-muted fs-7");
       meta.append(
-        document.createTextNode(t("Bắt đầu: ", "Started: ") + date(item.startedAt)),
-        document.createTextNode(" · " + t("Thời lượng: ", "Duration: ") + duration(item))
+        document.createTextNode(App.t("frontend.admin_updates.started") + date(item.startedAt)),
+        document.createTextNode(" · " + App.t("frontend.system_tasks.duration") + duration(item))
       );
       if (item.actor?.name || item.actor?.email)
         meta.append(document.createTextNode(" · " + (item.actor.name || item.actor.email)));
@@ -137,7 +136,7 @@ window.renderSystemTasks = (panel, vi) => {
 
       const bottom = node("div", "", "d-flex justify-content-between gap-3 mt-2 fs-7");
       bottom.append(
-        node("span", item.message || t("Đang xử lý…", "Processing…"), "text-muted text-break"),
+        node("span", item.message || App.t("frontend.system_tasks.processing"), "text-muted text-break"),
         node("span", percent + "%", "fw-semibold text-gray-700")
       );
       row.append(bottom);
@@ -148,23 +147,23 @@ window.renderSystemTasks = (panel, vi) => {
   const subscribe = () => {
     if (!active() || !socket?.connected || document.hidden) return;
     connection.className = "bullet bullet-dot bg-warning h-10px w-10px";
-    connection.setAttribute("aria-label", t("Đang kết nối", "Connecting"));
+    connection.setAttribute("aria-label", App.t("frontend.audit_log.connecting"));
     socket.emit("system:tasks-watch", true, result => {
       if (!active()) return;
       if (result?.error) {
         connection.className = "bullet bullet-dot bg-danger h-10px w-10px";
-        connection.setAttribute("aria-label", t("Mất kết nối", "Disconnected"));
+        connection.setAttribute("aria-label", App.t("activity.offline"));
         return;
       }
       render(result);
       connection.className = "bullet bullet-dot bg-success h-10px w-10px";
-      connection.setAttribute("aria-label", t("Đã kết nối", "Connected"));
+      connection.setAttribute("aria-label", App.t("activity.realtime"));
     });
   };
   const disconnected = () => {
     if (!active()) return;
     connection.className = "bullet bullet-dot bg-danger h-10px w-10px";
-    connection.setAttribute("aria-label", t("Mất kết nối", "Disconnected"));
+    connection.setAttribute("aria-label", App.t("activity.offline"));
   };
   const visible = () => {
     if (document.hidden) socket?.emit("system:tasks-watch", false);

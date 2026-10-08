@@ -103,6 +103,7 @@ test("Full CI UI sends one test request, renders status and cleans up socket sub
   };
   const state = { available: true, fullCi: { available: true, sha, status: "not_run" } };
   const App = {
+    ...require("../helpers/frontend-i18n").frontendApp,
     socket,
     formatDateTime: value => value,
     toast() {},

@@ -1,3 +1,4 @@
+const { localizedSource } = require("../helpers/frontend-i18n");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const email = require("../../services/email");
@@ -103,7 +104,7 @@ test("SMTP admin UI exposes two sender fields and Gmail-style preview", () => {
     "public/js/admin/addons.js",
     "public/js/admin/security.js"
   ]
-    .map(file => fs.readFileSync(path.join(root, file), "utf8"))
+    .map(file => localizedSource(fs.readFileSync(path.join(root, file), "utf8")))
     .join("\n");
   const router = fs.readFileSync(path.join(root, "routers/admin.js"), "utf8");
 
