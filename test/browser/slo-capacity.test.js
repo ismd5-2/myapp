@@ -66,7 +66,7 @@ test(
       assert.equal(loaded.includes("/js/system-health.js"), false);
       assert.equal(new URL(page.url()).searchParams.get("tab"), "capacity");
       assert.ok(await page.$('[data-admin-subtab="capacity"]'));
-      assert.equal(await page.$$eval("tbody tr", rows => rows.length), 5);
+      assert.equal(await page.$$eval("[data-slo-groups] tr", rows => rows.length), 5);
       assert.equal(await page.$eval("[data-capacity-settings] input", input => input.disabled), false);
 
       const api = await page.evaluate(async () => (await App.request("/api/admin/system/capacity?hours=24")).data);
@@ -75,6 +75,10 @@ test(
       assert.ok(api.slo.adminApi);
       assert.ok(api.capacity.mongodb);
       assert.ok(api.capacity.redis);
+      assert.equal(api.cluster.activeNodes, 1);
+      assert.equal(api.cluster.latencyMethod, "histogram-upper-bound");
+      assert.equal(await page.$$eval("[data-cluster-nodes] tr", rows => rows.length), 1);
+      assert.ok(await page.$('[data-setting="capacity.processCpuPct"]'));
 
       await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 1 });
       const geometry = await page.evaluate(() => ({

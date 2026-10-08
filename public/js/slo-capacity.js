@@ -90,6 +90,7 @@ window.renderSloCapacity = (panel, vi, options = {}) => {
     hr.append(node("th", label, "text-muted fw-semibold fs-7"));
   thead.append(hr);
   const tbody = document.createElement("tbody");
+  tbody.dataset.sloGroups = "1";
   table.append(thead, tbody);
   tableWrap.append(table);
   sloBody.append(tableWrap);
@@ -232,6 +233,7 @@ window.renderSloCapacity = (panel, vi, options = {}) => {
     clusterHeadRow.append(node("th", label));
   clusterHead.append(clusterHeadRow);
   const clusterRows = node("tbody");
+  clusterRows.dataset.clusterNodes = "1";
   clusterTable.append(clusterHead, clusterRows);
   clusterWrap.append(clusterTable);
   clusterBody.append(clusterWrap);
