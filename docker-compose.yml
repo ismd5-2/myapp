@@ -47,6 +47,7 @@ services:
       NODE_ENV: production
       PORT: 3000
       ADDON_ROOT: /app/addon-data
+      ADDON_SHARED_STORAGE: ${ADDON_SHARED_STORAGE:-false}
       MONGO_URI: ${MONGO_URI:?MONGO_URI must be set in .env}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set in .env}
       TOTP_ENCRYPTION_KEY: ${TOTP_ENCRYPTION_KEY:?TOTP_ENCRYPTION_KEY must be set in .env}

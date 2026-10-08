@@ -582,7 +582,17 @@
     "examples": "Utility Library",
     "examples_description": "Install, update, search, and enable bundled utilities. Related tools are grouped together to reduce clutter.",
     "back_to_manager": "Back to Utility manager",
-    "group_install_required": "Install every tool in this utility group before enabling it."
+    "group_install_required": "Install every tool in this utility group before enabling it.",
+    "package_mismatch": "Package identity or content checksum mismatch.",
+    "package_missing": "Node has no package for this revision.",
+    "shared_storage_required": "Multi-node native requires configured shared storage.",
+    "replica_ready": "Ready",
+    "replica_blocked": "Blocked",
+    "replica_disabled": "Disabled",
+    "replica_quarantined": "Quarantined",
+    "replica_busy": "Changing",
+    "replica_stale": "Stale report",
+    "replica_unknown": "Unknown"
   },
   "files": {
     "invalid_name": "Invalid name (maximum 180 characters, no slashes or control characters).",
@@ -2347,6 +2357,27 @@
       "no_results": "No results",
       "search_failed": "Search failed",
       "search": "Search"
+    },
+    "r6": {
+      "report": "Compatibility & node status",
+      "nodes": "Reporting nodes: {{active}}/{{expected}}; missing: {{missing}}",
+      "package": "Package / SHA-256",
+      "compatibility": "Core / data compatibility",
+      "containment": "Execution / storage",
+      "node_state": "Node status",
+      "compatible": "Compatible",
+      "incompatible": "Incompatible",
+      "data_version": "Data version: {{value}}",
+      "mode_worker": "Worker: resource bounded",
+      "mode_in_process": "Trusted native: runs with core",
+      "mode_process": "Separate process: experimental JSON API",
+      "storage_mongo": "Data via MongoDB",
+      "storage_local": "Local files: single node",
+      "storage_shared_asserted": "Shared storage: operator asserts configuration",
+      "storage_blocked": "Blocked: shared storage required",
+      "sample_count": "Compared {{value}} example packages. Installed addons are not automatically updated.",
+      "limits": "In-process native is not a sandbox. Separate processes contain execution faults; heap limits are not OS RAM/CPU quotas. Stale/unknown nodes do not prove traffic readiness.",
+      "no_permissions": "No declared permissions"
     }
   }
 }

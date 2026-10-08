@@ -31,6 +31,7 @@ function capabilitySnapshot(manifest = {}) {
     access: manifest.access || "admin",
     permissions: [...(manifest.permissions || [])].sort(),
     native: Boolean(manifest.native),
+    execution: !manifest.native ? "worker" : manifest.native.execution || "in_process",
     homepage: Boolean(manifest.native?.homepage),
     routes: (manifest.native?.routes || [])
       .map(route => `${route.public ? "public" : "private"}:${route.prefix}`)
@@ -66,6 +67,7 @@ function capabilityDiff(currentManifest, incomingManifest) {
     nativeAdded,
     homepageAdded,
     dataVersionChanged,
+    executionChanged: Boolean(before && before.execution !== after.execution),
     fromDataVersion: before?.dataVersion || null,
     toDataVersion: after.dataVersion
   };
@@ -77,6 +79,7 @@ function capabilityDiff(currentManifest, incomingManifest) {
       accessExpanded ||
       nativeAdded ||
       homepageAdded ||
+      change.executionChanged ||
       dataVersionChanged)
   );
   return {
@@ -91,7 +94,7 @@ function capabilityDiff(currentManifest, incomingManifest) {
 function budget(manifest = {}) {
   const permissions = new Set(manifest.permissions || []);
   const large = permissions.has("storage:large");
-  const native = Boolean(manifest.native);
+  const native = Boolean(manifest.native && manifest.native.execution !== "process");
   return {
     uploadBytes: native ? 32 * 1024 * 1024 : large ? 8 * 1024 * 1024 : 1024 * 1024,
     bodyBytes: native ? 4 * 1024 * 1024 : large ? 2 * 1024 * 1024 : 64 * 1024,

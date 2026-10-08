@@ -38,6 +38,9 @@ administration.get("/", async (req, res) => {
   const items = await Addon.find().sort({ _id: 1 }).lean();
   return res.apiSuccess(items.map(manager.adminView));
 });
+administration.get("/compatibility", async (req, res) =>
+  res.apiSuccess(await require("../services/addons/replicas").report())
+);
 administration.get("/example.zip", async (req, res) => {
   res
     .type("application/zip")

@@ -112,6 +112,26 @@ test("P6 addon manager shows trust, budget and quarantine recovery on mobile", {
     }));
     assert.ok(layout.bodyWidth <= layout.viewport + 1);
     assert.equal(layout.hasRecovery, true);
+    for (const lang of ["vi", "en"]) {
+      await page.setCookie({ name: "lang", value: lang, url: base });
+      await page.goto(base + "/admin?tab=addons", { waitUntil: "domcontentloaded" });
+      await page.waitForFunction(() =>
+        [...document.querySelectorAll("button")].some(b => b.textContent === App.t("frontend.r6.report"))
+      );
+      await page.evaluate(() =>
+        [...document.querySelectorAll("button")].find(b => b.textContent === App.t("frontend.r6.report")).click()
+      );
+      await page.waitForFunction(() => document.querySelector("#addon-compatibility-report tbody tr"));
+      const report = await page.evaluate(() => ({
+        text: document.querySelector("#addon-compatibility-report").textContent,
+        mode: App.t("frontend.r6.mode_worker"),
+        viewport: document.documentElement.clientWidth,
+        width: document.body.scrollWidth
+      }));
+      assert.ok(report.text.includes("p6-browser-probe") && report.text.includes(report.mode));
+      assert.ok(!report.text.includes("frontend.r6."));
+      assert.ok(report.width <= report.viewport + 1);
+    }
     assert.deepEqual(pageErrors, []);
   } finally {
     await browser?.close();

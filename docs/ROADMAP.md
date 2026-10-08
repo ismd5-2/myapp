@@ -166,7 +166,9 @@ Chi tiết: [ASYNC_OWNERSHIP.md](ASYNC_OWNERSHIP.md). Lease/heartbeat/fencing ch
 
 ### R6 — Addon Compatibility & Stronger Containment
 
-**Trạng thái:** PLANNED. **Nguồn:** F07. **Foundation:** P6 trust/lifecycle/Module Registry.
+**Trạng thái:** DONE — core 1.46.0 (process JSON prototype, không phải sandbox native toàn bộ). **Nguồn:** F07. **Foundation:** P6 trust/lifecycle/Module Registry.
+
+**Chi tiết/evidence:** [ADDON_COMPATIBILITY_CONTAINMENT.md](ADDON_COMPATIBILITY_CONTAINMENT.md). Hai process/roots riêng kiểm digest và lifecycle; native mutable files cần shared storage operator assertion, chưa chứng nhận multi-VPS. Full CI chỉ theo yêu cầu; R6 dùng VPS targeted tests + Fast CI. R7/R8 chưa bắt đầu.
 
 - Inventory gói mẫu và gói đang cài: core version/dataVersion/capability/hash/update state.
 - Phân phối package theo digest và reconcile install/update/disable/quarantine/rollback trên mọi node; node thiếu package/version không nhận addon traffic. Mutable addon-data phải có nguồn dùng chung.

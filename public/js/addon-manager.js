@@ -1,5 +1,24 @@
 /** Admin addon manager. */
+
 (() => {
+  const modeKeys = {
+    worker: "frontend.r6.mode_worker",
+    in_process: "frontend.r6.mode_in_process",
+    process: "frontend.r6.mode_process"
+  };
+  const storageKeys = {
+    mongo: "frontend.r6.storage_mongo",
+    local: "frontend.r6.storage_local",
+    shared_asserted: "frontend.r6.storage_shared_asserted",
+    blocked: "frontend.r6.storage_blocked"
+  };
+  const replicaKeys = Object.fromEntries(
+    ["ready", "blocked", "disabled", "quarantined", "busy", "stale", "unknown"].map(state => [
+      state,
+      "addons.replica_" + state
+    ])
+  );
+
   window.renderAddonManager = async (panel, vi) => {
     const host = document.createElement("div");
     panel.replaceChildren(host);
@@ -47,7 +66,75 @@
     const utilities = node("a", App.t("frontend.addon_manager.open_utilities"), "btn btn-sm btn-light-primary");
     utilities.href = "/addons";
     links.append(examples, utilities);
-    host.append(links);
+    const compatibility = node("section", "", "card border mb-5 d-none");
+    compatibility.id = "addon-compatibility-report";
+    const reportButton = button(App.t("frontend.r6.report"), async () => {
+      const report = await request("/compatibility");
+      if (!host.isConnected) return;
+      compatibility.classList.remove("d-none");
+      const body = node("div", "", "card-body p-4");
+      body.append(node("h3", App.t("frontend.r6.report"), "fs-5"));
+      body.append(
+        node(
+          "p",
+          App.t("frontend.r6.nodes", {
+            active: report.activeNodes,
+            expected: report.expectedNodes,
+            missing: report.missingNodes
+          }),
+          "text-muted"
+        )
+      );
+      const wrap = node("div", "", "table-responsive");
+      const table = node("table", "", "table table-row-dashed align-middle fs-7");
+      const head = node("tr");
+      for (const label of [
+        App.t("frontend.r6.package"),
+        App.t("frontend.r6.compatibility"),
+        App.t("frontend.r6.containment"),
+        App.t("frontend.r6.node_state")
+      ])
+        head.append(node("th", label));
+      const thead = node("thead");
+      thead.append(head);
+      table.append(thead);
+      const tbody = node("tbody");
+      for (const item of report.installed) {
+        const row = node("tr");
+        const packageCell = node("td");
+        packageCell.append(
+          node("div", item.id + " · " + item.version),
+          node("div", item.digest, "text-break text-muted fs-8")
+        );
+        const compatible = node("td");
+        compatible.append(
+          node(
+            "div",
+            item.core + " · " + App.t(item.compatible ? "frontend.r6.compatible" : "frontend.r6.incompatible")
+          ),
+          node("div", App.t("frontend.r6.data_version", { value: item.dataVersion }))
+        );
+        const containment = node("td", App.t(modeKeys[item.mode]));
+        containment.append(node("div", App.t(storageKeys[item.storage]), "text-muted"));
+        const states = node("td");
+        if (!item.nodes.length) states.append(node("div", App.t("addons.replica_unknown")));
+        for (const replica of item.nodes) {
+          const line = node("div", replica.node.slice(0, 8) + " · " + App.t(replicaKeys[replica.state]), "text-break");
+          if (replica.reason) line.append(node("div", App.t(replica.reason), "text-danger fs-8"));
+          states.append(line);
+        }
+        row.append(packageCell, compatible, containment, states);
+        tbody.append(row);
+      }
+      table.append(tbody);
+      wrap.append(table);
+      body.append(wrap);
+      body.append(node("p", App.t("frontend.r6.sample_count", { value: report.examples.length }), "text-muted fs-7"));
+      body.append(node("p", App.t("frontend.r6.limits"), "text-muted fs-7 mb-0"));
+      compatibility.replaceChildren(body);
+    });
+    links.append(reportButton);
+    host.append(links, compatibility);
     const installer = node("div", "", "border rounded p-5 mb-6");
     installer.append(node("h3", App.t("frontend.addon_manager.install_update_zip"), "fs-5"));
     const file = node("input", "", "form-control form-control-sm mb-3");
@@ -273,13 +360,20 @@
             "badge " + (["official", "checksum"].includes(trustSource) ? "badge-light-success" : "badge-light-warning")
           )
         );
+        heading.append(
+          node(
+            "span",
+            App.t(modeKeys[item.containment || (item.manifest.native ? "in_process" : "worker")]),
+            "badge badge-light-info"
+          )
+        );
         const budget = item.budget || {};
         body.append(
           heading,
           node("p", item.manifest.description),
           node(
             "div",
-            item._id + " · " + (item.manifest.permissions.join(", ") || "no declared permission"),
+            item._id + " · " + (item.manifest.permissions.join(", ") || App.t("frontend.r6.no_permissions")),
             "text-muted fs-7 mb-2"
           ),
           node(
