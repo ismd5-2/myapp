@@ -1,5 +1,5 @@
 name: Full CI
-run-name: Full CI ${{ github.event.pull_request.head.sha || inputs.sha || github.sha }}
+run-name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci-required' && 'Ignored label' || 'Full CI' }} ${{ github.event.pull_request.head.sha || inputs.sha || github.sha }}
 
 on:
   schedule:
@@ -25,7 +25,8 @@ permissions:
   actions: write
 
 concurrency:
-  group: full-ci-${{ github.event.pull_request.number || github.ref }}
+  # Unrelated labels must not cancel a running head check.
+  group: full-ci-${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci-required' && github.run_id || github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -34,6 +35,7 @@ jobs:
     if: >
       github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
       (github.event.pull_request.draft == false &&
+       (github.event.action != 'labeled' || github.event.label.name == 'full-ci-required') &&
        contains(github.event.pull_request.labels.*.name, 'full-ci-required'))
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -127,6 +129,7 @@ jobs:
             check.log
             public-browser-smoke.log
           if-no-files-found: ignore
+          retention-days: 7
 
       - name: Request verified release evidence
         if: always() && github.event_name != 'pull_request' && (github.event_name == 'schedule' || inputs.production)
