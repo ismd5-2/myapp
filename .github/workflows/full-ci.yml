@@ -17,6 +17,7 @@ on:
 
 permissions:
   contents: read
+  actions: write
 
 concurrency:
   group: full-ci-${{ github.event_name == 'workflow_dispatch' && github.ref || github.event.workflow_run.head_sha }}
@@ -120,3 +121,9 @@ jobs:
             check.log
             public-browser-smoke.log
           if-no-files-found: ignore
+
+      - name: Request verified release evidence
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run release-evidence.yml --repo "$GITHUB_REPOSITORY" --ref main -f run_id="$GITHUB_RUN_ID"

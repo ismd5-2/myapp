@@ -2,7 +2,7 @@
 
 Đây là hướng dẫn cài **hệ thống lõi QuangIT** từ repository [ismd5/myapp](https://github.com/ismd5/myapp). Addon được cài riêng sau khi hệ thống hoạt động.
 
-**Đối chiếu R2 release evidence:** 2026-10-08, core **1.41.0** (các bước nền giữ cấu hình Node/Mongo/Redis hiện có). Cấu hình chuẩn: Node.js 22 trong Docker, MongoDB 8, Redis 8, Docker Compose v2 và Nginx/aaPanel phía trước ứng dụng.
+**Đối chiếu R2 release evidence:** 2026-10-08, core **1.41.1** (các bước nền giữ cấu hình Node/Mongo/Redis hiện có). Cấu hình chuẩn: Node.js 22 trong Docker, MongoDB 8, Redis 8, Docker Compose v2 và Nginx/aaPanel phía trước ứng dụng.
 
 > Nếu chuyển hệ thống đang chạy, đọc [phần chuyển VPS](#8-chuyển-hệ-thống-đang-chạy-sang-vps-mới) trước. Giữ dữ liệu và khóa cũ; không tạo tài khoản admin hoặc khóa mã hóa mới trên VPS đích.
 
@@ -730,3 +730,5 @@ Deploy success của runtime chưa đồng nghĩa release ready. Kiểm cuối b
 Cập nhật thủ công/updater cần host GitHub Actions token có read/write để yêu cầu Full CI: `UPDATE_GITHUB_TOKEN_FILE` (mặc định `/www/server/app-update/github-token`). Giữ file chỉ đọc bởi tài khoản vận hành, ngoài repo/backup được chia sẻ. Thiếu token/quyền thì manual deploy báo lỗi và chờ bằng chứng, không tự coi pass. Có thể retry workflow Release Evidence với run_id đã completed; server tự xác minh, không nhận flag PASS từ người dùng.
 
 Lỗi provider sau startup giữ app healthy đang chạy, không tự rollback schema/data. Sửa provider hoặc dùng fallback đã cấu hình rồi chạy lại gate; rollback source vẫn phải qua compatibility gate R1. Hướng dẫn chi tiết và giới hạn: [AUTOMATED_RELEASE_EVIDENCE.md](docs/AUTOMATED_RELEASE_EVIDENCE.md), [PROVIDER_RELEASE_SMOKE.md](docs/PROVIDER_RELEASE_SMOKE.md).
+
+**Follow-up 1.41.1:** Full CI dùng Actions write để dispatch Release Evidence ở bước cuối `always()`. Bộ ghi ở VPS chờ run completed (tối đa 60 giây) rồi xác minh GitHub API bằng token Actions read. Cách này chạy được trong chuỗi auto-merge/CI/deploy sử dụng workflow_dispatch, tránh giới hạn workflow_run quá sâu. Không dùng outcome đang in-progress làm PASS.

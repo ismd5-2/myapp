@@ -92,7 +92,15 @@ function releaseEvidenceMain(array $argv): void
     if (!preg_match('/^[0-9a-f]{40}$/', $sha) || ($runtime['environment'] ?? '') !== 'production') {
         throw new RuntimeException('unknown_production_identity');
     }
-    $run = releaseEvidenceApi('/actions/runs/' . $id);
+    // Full CI dispatches the recorder before its post-job cleanup finishes.
+    // Only a completed run can supply evidence; never trust an in-progress success claim.
+    $deadline = time() + 60;
+    do {
+        $run = releaseEvidenceApi('/actions/runs/' . $id);
+        if (($run['status'] ?? '') === 'completed') break;
+        if (time() >= $deadline) throw new RuntimeException('full_ci_completion_timeout');
+        sleep(2);
+    } while (true);
     $attempt = (int) ($run['run_attempt'] ?? 0);
     if ($attempt < 1) throw new RuntimeException('invalid_run_attempt');
     $jobs = releaseEvidenceApi('/actions/runs/' . $id . '/attempts/' . $attempt . '/jobs?per_page=100');

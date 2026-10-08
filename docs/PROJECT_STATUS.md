@@ -2,10 +2,12 @@
 
 > Cập nhật gần nhất: 2026-10-08
 > Source baseline rà soát sau P0–P7: `158e1ae2f2fa0bddf53c84377a2037a66134ca71`
-> App version: `1.41.0` (R2; rollout/evidence kiểm theo commit hiện tại)
+> App version: `1.41.1` (R2; rollout/evidence kiểm theo commit hiện tại)
 
-## R2 Automated Release Evidence — DONE, core 1.41.0
+## R2 Automated Release Evidence — DONE, foundation 1.41.0; follow-up 1.41.1
 
+- Core 1.41.1: Full CI dispatch recorder ở bước cuối, host chờ completed trước khi xác minh. Luồng auto-merge dùng nhiều workflow_dispatch khiến callback workflow_run cuối không được kích hoạt trong rollout tài liệu #212; dispatcher explicit tránh giới hạn độ sâu, vẫn kiểm run/jobs thật và không nhận PASS của run đang chạy.
+- Bằng chứng foundation 1.41.0 bên dưới; readiness của mỗi follow-up phải kiểm đúng SHA qua pipeline/ProviderSmoke hiện tại.
 - [PR #211](https://github.com/ismd5/myapp/pull/211), release `a8805c0979b5113869365299283bcd217d50992e`.
 - PR CI [37747949843](https://github.com/ismd5/myapp/actions/runs/37747949843), main CI [37748260512](https://github.com/ismd5/myapp/actions/runs/37748260512), Deploy Production [37748306772](https://github.com/ismd5/myapp/actions/runs/37748306772), Full CI/public browser [37748569877](https://github.com/ismd5/myapp/actions/runs/37748569877) và tự động Release Evidence [37749314182](https://github.com/ismd5/myapp/actions/runs/37749314182) đều completed/success.
 - Runtime kiểm 2026-10-08 15:23 Việt Nam: health ok, readiness true/Mongo up/migrations compatible; core 1.41.0 và exact SHA nêu trên. ProviderSmoke `ready=true/state=ready`; reCAPTCHA v2/SMTP source live và hai browser source github-ci, verified=true, run 37748569877/attempt 1 đều PASS đúng SHA. Không ghi PASS thủ công.
