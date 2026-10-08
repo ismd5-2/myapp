@@ -123,7 +123,7 @@ Mở [Full CI trên GitHub Actions](https://github.com/ismd5/myapp/actions/workf
 
 Chỉ để SHA trống khi muốn kiểm main hiện tại; main có thể khác bản đang deploy. Với SHA chưa deploy, dùng `production=false` để chỉ kiểm source.
 
-Lịch Full CI giữ thứ Hai **04:15 giờ Việt Nam**; chạy thủ công không sửa lịch tuần. Quy tắc test/merge/deploy tại [CI_POLICY.md](CI_POLICY.md).
+Full CI chỉ chạy khi chủ repository yêu cầu rõ hoặc chủ động bấm nút; không còn lịch tuần và trigger PR/nhãn. Quy tắc test/merge/deploy tại [CI_POLICY.md](CI_POLICY.md).
 
 ## Tài liệu đối chiếu
 

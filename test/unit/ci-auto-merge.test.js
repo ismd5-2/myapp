@@ -30,20 +30,30 @@ test("deploy accepts main CI from push or workflow dispatch while excluding pull
   assert.match(deploy, /QUANGIT_CI_VERIFIED_SHA/);
 });
 
-test("routine deployment defers Full CI to weekly, manual or labeled PR runs", () => {
-  const deploy = read(".github/workflows/deploy.yml");
+test("Full CI runs only on explicit dispatch, never schedule, PR, push or deploy", () => {
   const full = read(".github/workflows/full-ci.yml");
-  assert.doesNotMatch(deploy, /gh workflow run full-ci/);
-  assert.doesNotMatch(full, /workflow_run:/);
-  assert.match(full, /cron: "15 21 \* \* 0"/);
-  assert.match(full, /workflow_dispatch:/);
-  assert.match(full, /full-ci-required/);
-  assert.match(full, /github\.event\.pull_request\.head\.sha \|\| inputs\.sha \|\| github\.sha/);
-  assert.match(full, /if: always\(\) && github\.event_name != 'pull_request'/);
+  const triggers = full.split("on:\n")[1].split("permissions:")[0];
+  assert.match(triggers, /workflow_dispatch:/);
+  assert.doesNotMatch(triggers, /schedule:|pull_request:|push:|workflow_run:|cron:/);
+  assert.ok(full.includes("if: github.event_name == 'workflow_dispatch'"));
+  assert.ok(full.includes("ref: ${{ inputs.sha || github.sha }}"));
+  assert.ok(full.includes("if: always() && inputs.production"));
+  for (const file of [
+    ".github/workflows/deploy.yml",
+    ".github/workflows/ci.yml",
+    ".github/workflows/auto-merge.yml",
+    "deploy.sh"
+  ]) {
+    assert.doesNotMatch(read(file), /gh workflow run full-ci|verify-release-evidence\.php dispatch/);
+  }
 });
-test("major change merge requires actual current-head Full CI", () => {
+test("owner-requested Full CI gate verifies the tested SHA, not dispatch branch SHA", () => {
   const merge = read(".github/workflows/auto-merge.yml");
   assert.match(merge, /full-ci-required/);
+  assert.ok(merge.includes("event=workflow_dispatch"));
+  assert.ok(merge.includes('--arg sha "$HEAD_SHA"'));
+  assert.ok(merge.includes('("Full CI " + $sha)'));
+  assert.ok(!merge.includes("Ensure sensitive-change label"));
   assert.match(merge, /head_sha=\$HEAD_SHA/);
   assert.match(merge, /Run full checks.*success/);
   assert.match(merge, /--match-head-commit "\$HEAD_SHA"/);
@@ -57,11 +67,7 @@ test("CI efficiency preserves mandatory release gates", () => {
     )
   );
   const full = read(".github/workflows/full-ci.yml");
-  assert.ok(full.includes("(github.event.action != 'labeled' || github.event.label.name == 'full-ci-required')"));
-  assert.ok(full.includes("github.event.label.name != 'full-ci-required' && github.run_id"));
   assert.ok(full.includes("cancel-in-progress: true"));
-  assert.ok(full.includes("'Ignored label' || 'Full CI'"));
-  assert.ok(merge.includes('select(.display_title == ("Full CI " + .head_sha))'));
   const credential = read(".github/workflows/credentials-browser.yml");
   assert.ok(credential.includes("github.event.pull_request.draft == false"));
   assert.ok(credential.includes("!contains(github.event.pull_request.labels.*.name, 'full-ci-required')"));

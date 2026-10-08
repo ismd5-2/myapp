@@ -21,13 +21,6 @@ jobs:
     timeout-minutes: 3
 
     steps:
-      - name: Ensure sensitive-change label
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api "repos/$GITHUB_REPOSITORY/labels/full-ci-required" >/dev/null 2>&1 ||
-            gh api --method POST "repos/$GITHUB_REPOSITORY/labels" -f name=full-ci-required -f color=B60205 -f description="Major auth, permissions, migration or recovery change: Full CI before merge" >/dev/null
-
       - name: Merge eligible pull request
         if: github.event.workflow_run.event == 'pull_request'
         env:
@@ -65,9 +58,9 @@ jobs:
             exit 0
           fi
           if printf '%s' "$PR_JSON" | jq -e '.labels | any(.name == "full-ci-required")' >/dev/null; then
-            RUNS="$(gh api "repos/$REPO/actions/workflows/full-ci.yml/runs?event=pull_request&head_sha=$HEAD_SHA&per_page=100")"
-            # Ignore no-op label events, but never ignore a failed actual regression run.
-            RUN_ID="$(printf '%s' "$RUNS" | jq -r '[.workflow_runs[] | select(.display_title == ("Full CI " + .head_sha))] | sort_by(.id) | last | select(.status == "completed" and .conclusion == "success") | .id')"
+            RUNS="$(gh api "repos/$REPO/actions/workflows/full-ci.yml/runs?event=workflow_dispatch&per_page=100")"
+            # This label records an explicit owner request; dispatch SHA is in run-name, not workflow head_sha.
+            RUN_ID="$(printf '%s' "$RUNS" | jq -r --arg sha "$HEAD_SHA" '[.workflow_runs[] | select(.head_branch == "main" and .display_title == ("Full CI " + $sha))] | sort_by(.id) | last | select(.status == "completed" and .conclusion == "success") | .id')"
             if [ -z "$RUN_ID" ] || [ "$RUN_ID" = "null" ]; then
               echo "Current PR head requires completed successful Full CI."
               exit 0

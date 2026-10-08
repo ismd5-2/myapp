@@ -1,5 +1,9 @@
 # Trạng thái dự án QuangIT
 
+## Full CI chỉ theo yêu cầu — 2026-10-09
+
+Quyết định mới của chủ repository thay thế quy tắc Full CI tuần/labeled PR/thay đổi lớn trước đây: chỉ dispatch khi có yêu cầu rõ hoặc thao tác bấm nút của chủ repository. Fast CI, test liên quan và deploy checks vẫn giữ. Lịch sử R4/R5 ghi nhận kiểm thử đã thực hiện theo quy tắc cũ, không phải chỉ dẫn để tự chạy lại.
+
 ## Quy trình VPS trước, GitHub sau — 2026-10-09
 
 Chủ repository chọn làm và kiểm thử trong branch/worktree riêng trên VPS, gom sửa ổn định rồi commit/push lên GitHub. Quy tắc lưu ở AGENTS.md, CI_POLICY.md và DEPLOYMENT.md. Giữ CI/merge/deploy exact-SHA hiện có; không bắt đầu R6 hoặc đổi runner/billing. Core vẫn 1.45.0.
@@ -35,9 +39,9 @@ Khi Full CI FAIL, thẻ CI hiển thị job và bước thất bại, lý do th�
 
 Quản lý cập nhật có nút Chạy Full CI cho exact runtime SHA, trạng thái qua Socket.IO và link log. Dùng updater SSH forced-command, quyền updates.write/recent-auth/rate-limit/audit; duplicate và pending không được báo PASS. Host cần GitHub token Actions đọc/ghi; thiếu token hiển thị hướng dẫn và link chạy trực tiếp. Không dispatch Fast CI/deploy từ nút này. Full CI production evidence vẫn được GitHub-verified riêng.
 
-## CI cadence — 2026-10-08
+## CI cadence — 2026-10-09
 
-Test liên quan + Fast CI trước merge; health/readiness mỗi deploy. Full CI hàng tuần, khi yêu cầu test toàn bộ hoặc trước merge thay đổi lớn về đăng nhập/phân quyền/migration/backup-restore. Chi tiết và nhãn bắt buộc: [CI_POLICY.md](CI_POLICY.md). Certification vẫn gắn đúng SHA và có thể awaiting_evidence.
+Test liên quan + Fast CI trước merge; health/readiness mỗi deploy. Full CI chỉ chạy khi chủ repository yêu cầu rõ hoặc chủ động bấm nút chạy; không có lịch tuần hoặc trigger PR/nhãn. Chi tiết: [CI_POLICY.md](CI_POLICY.md). Certification vẫn gắn đúng SHA và có thể awaiting_evidence.
 
 
 

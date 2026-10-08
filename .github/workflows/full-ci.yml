@@ -1,12 +1,8 @@
 name: Full CI
-run-name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci-required' && 'Ignored label' || 'Full CI' }} ${{ github.event.pull_request.head.sha || inputs.sha || github.sha }}
+run-name: Full CI ${{ inputs.sha || github.sha }}
 
+# Only an explicit owner request may dispatch this workflow.
 on:
-  schedule:
-    - cron: "15 21 * * 0" # Monday 04:15 Asia/Ho_Chi_Minh
-  pull_request:
-    branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review, labeled]
   workflow_dispatch:
     inputs:
       sha:
@@ -25,18 +21,13 @@ permissions:
   actions: write
 
 concurrency:
-  # Unrelated labels must not cancel a running head check.
-  group: full-ci-${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci-required' && github.run_id || github.event.pull_request.number || github.ref }}
+  group: full-ci-${{ inputs.sha || github.sha }}
   cancel-in-progress: true
 
 jobs:
   full:
     name: Full regression checks
-    if: >
-      github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
-      (github.event.pull_request.draft == false &&
-       (github.event.action != 'labeled' || github.event.label.name == 'full-ci-required') &&
-       contains(github.event.pull_request.labels.*.name, 'full-ci-required'))
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -63,11 +54,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || inputs.sha || github.sha }}
+          ref: ${{ inputs.sha || github.sha }}
 
       - name: Validate release checkout
         env:
-          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || inputs.sha || github.sha }}
+          EXPECTED_SHA: ${{ inputs.sha || github.sha }}
         run: |
           [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]
           [ "$(git rev-parse HEAD)" = "$EXPECTED_SHA" ]
@@ -97,7 +88,7 @@ jobs:
           APP_URL: http://localhost:3000
 
       - name: Run production public browser smoke
-        if: github.event_name != 'pull_request' && (github.event_name == 'schedule' || inputs.production)
+        if: inputs.production
         shell: bash
         run: |
           set -o pipefail
@@ -132,7 +123,7 @@ jobs:
           retention-days: 7
 
       - name: Request verified release evidence
-        if: always() && github.event_name != 'pull_request' && (github.event_name == 'schedule' || inputs.production)
+        if: always() && inputs.production
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run release-evidence.yml --repo "$GITHUB_REPOSITORY" --ref main -f run_id="$GITHUB_RUN_ID"

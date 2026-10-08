@@ -49,7 +49,7 @@ OLD_COMMIT="$(git rev-parse HEAD)"
 verify_release_evidence() {
     # Provider failure blocks release completion but never rolls back schema/data automatically.
     docker compose exec -T "$SERVICE" node scripts/release-smoke.js deploy-check --sha "$NEW_COMMIT" || return 1
-    echo "Runtime and live providers verified; Full CI/browser certification awaits the weekly or requested run."
+    echo "Runtime and live providers verified; Full CI/browser certification awaits an explicitly requested run."
 }
 
 normalize_source_permissions() {

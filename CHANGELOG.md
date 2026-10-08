@@ -1,5 +1,9 @@
 ## 1.45.0 — 2026-10-08
 
+## Full CI on explicit owner request — 2026-10-09
+
+Remove weekly and PR/label Full CI triggers. Manual dispatch and Admin button remain; only an explicit owner request authorizes a full suite. Keep targeted VPS checks, Fast CI and deploy/readiness gates. Optional requested pre-merge Full CI matches tested SHA via run title rather than the main workflow SHA.
+
 ## VPS-first development — 2026-10-09
 
 Record owner-selected workflow: develop and run isolated targeted tests on the VPS before committing/pushing a stable branch to GitHub. Preserve required CI, exact-SHA deployment and production data boundaries; no new runner or runtime configuration.
