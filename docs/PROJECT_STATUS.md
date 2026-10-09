@@ -1,5 +1,10 @@
 # Trạng thái dự án QuangIT
 
+## R7 follow-up — 2026-10-09, core 1.47.1
+
+R7 1.47.0 merged in PR #226 and deployed at main 32f9fce2a761c4be9784de4dab9e342cfa732adf, with exact-head Fast CI and Credential Browser CI successful. Runtime reported 1.47.0 and current-SHA SMTP/reCAPTCHA smoke PASS. Follow-up adds Job Queue fencing to storage lifecycle/transition/legacy copy and stream abort, with isolated VPS regression tests. Final CI/deploy for 1.47.1 must be checked on its final SHA. Production installed addons are preserved; R8 remains unstarted. Full CI only on explicit owner request.
+
+
 ## R7 Storage Lifecycle & Reversible Migration — core 1.47.0
 
 Đối soát local/remote/reference, manifest bền vững, migration local ↔ S3/retarget có checkpoint/resume và giữ nguồn/URL; cutover riêng có crash recovery và rollback chỉ khi hai kho chưa thay đổi. Purge từ hai scan cách nhau 24 giờ, recheck reference/hash/age, manifest approval và conditional delete; legacy cleanup không được bypass.

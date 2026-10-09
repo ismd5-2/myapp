@@ -1,5 +1,10 @@
 # Roadmap lõi QuangIT
 
+## Hiện tại — R7 DONE, core 1.47.1
+
+R7 storage lifecycle/reversible migration đã triển khai 1.47.0 qua PR #226. Bản 1.47.1 bổ sung fencing theo timeout/mất lease/worker shutdown, đóng stream bị treo và resume từ manifest; kiểm riêng trên VPS trước Fast CI. Kết quả CI/deploy phải khớp SHA cuối cùng. Không chạy Full CI khi chưa được yêu cầu; R8 chưa bắt đầu. Các mục phiên bản cũ bên dưới là lịch sử.
+
+
 ## Full CI chỉ theo yêu cầu — 2026-10-09
 
 Quyết định mới của chủ repository thay thế quy tắc Full CI tuần/labeled PR/thay đổi lớn trước đây: chỉ dispatch khi có yêu cầu rõ hoặc thao tác bấm nút của chủ repository. Fast CI, test liên quan và deploy checks vẫn giữ. Lịch sử R4/R5 ghi nhận kiểm thử đã thực hiện theo quy tắc cũ, không phải chỉ dẫn để tự chạy lại.
