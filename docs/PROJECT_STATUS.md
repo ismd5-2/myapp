@@ -1,8 +1,15 @@
 # Trạng thái dự án QuangIT
 
+## R8 LB-A — core 1.48.0, 2026-10-09
+
+Profile hai node cùng VPS riêng và controller rolling/rollback đã triển khai; acceptance/evidence và giới hạn xem [LB_A_ROLLING_DEPLOYMENT.md](LB_A_ROLLING_DEPLOYMENT.md). Production giữ một node; LB-B multi-VPS và LB-C HA chưa triển khai. R3 full DR còn BLOCKED. Chỉ đánh dấu release deployed sau khi exact-head CI và runtime đúng merged SHA; Full CI không được yêu cầu, không chạy.
+
+R7 1.47.1 đã merged PR #227, main/runtime 12b165f6e5058d8daca4b800a0c2ad88ec3ead16; health/readiness và SMTP/reCAPTCHA current-SHA PASS trước bắt đầu R8. 14 addon installed giữ nguyên, không bulk-update.
+
+
 ## R7 follow-up — 2026-10-09, core 1.47.1
 
-R7 1.47.0 merged in PR #226 and deployed at main 32f9fce2a761c4be9784de4dab9e342cfa732adf, with exact-head Fast CI and Credential Browser CI successful. Runtime reported 1.47.0 and current-SHA SMTP/reCAPTCHA smoke PASS. Follow-up adds Job Queue fencing to storage lifecycle/transition/legacy copy and stream abort, with isolated VPS regression tests. Final CI/deploy for 1.47.1 must be checked on its final SHA. Production installed addons are preserved; R8 remains unstarted. Full CI only on explicit owner request.
+R7 1.47.0 merged in PR #226 and deployed at main 32f9fce2a761c4be9784de4dab9e342cfa732adf, with exact-head Fast CI and Credential Browser CI successful. Runtime reported 1.47.0 and current-SHA SMTP/reCAPTCHA smoke PASS. Follow-up adds Job Queue fencing to storage lifecycle/transition/legacy copy and stream abort, with isolated VPS regression tests. 1.47.1 merged PR #227 and runtime verified at 12b165f6e5058d8daca4b800a0c2ad88ec3ead16. Production installed addons are preserved; R8 status is in the current section. Full CI only on explicit owner request.
 
 
 ## R7 Storage Lifecycle & Reversible Migration — core 1.47.0

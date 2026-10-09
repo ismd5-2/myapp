@@ -1,5 +1,10 @@
 # Cài đặt và chuyển QuangIT sang VPS mới
 
+## R8 LB-A — core 1.48.0
+
+Dùng [LB_A_ROLLING_DEPLOYMENT.md](docs/LB_A_ROLLING_DEPLOYMENT.md) cho profile riêng, proxy trust, admission, drain, immutable images và rollback. Production hiện vẫn một node và pipeline deploy.sh hiện có; không trộn staging compose với production hoặc tự chuyển dữ liệu/volume. TRUST_PROXY mặc định 1 giữ topology một proxy; LB-A cần CIDR gateway thực. Readiness addon có thể chặn node thiếu/busy/stale; kiểm ready và SHA sau deploy. Full CI vẫn owner-request only.
+
+
 ## Full CI chỉ theo yêu cầu — 2026-10-09
 
 Quyết định mới của chủ repository thay thế quy tắc Full CI tuần/labeled PR/thay đổi lớn trước đây: chỉ dispatch khi có yêu cầu rõ hoặc thao tác bấm nút của chủ repository. Fast CI, test liên quan và deploy checks vẫn giữ. Lịch sử R4/R5 ghi nhận kiểm thử đã thực hiện theo quy tắc cũ, không phải chỉ dẫn để tự chạy lại.

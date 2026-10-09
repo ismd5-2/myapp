@@ -4,6 +4,12 @@ const AddonNode = require("../../models/AddonNode");
 const replicas = require("./replicas");
 let timer, running;
 const blocked = new Map();
+let state = { initialized: false, ready: true, reason: "not_initialized" };
+let checkedAt = 0;
+function readiness() {
+  if (state.initialized && Date.now() - checkedAt > 15000) return { ...state, ready: false, reason: "stale" };
+  return { ...state };
+}
 async function tick() {
   if (running) return running;
   running = (async () => {
@@ -42,6 +48,9 @@ async function tick() {
       { $set: { checkedAt: new Date(), items } },
       { upsert: true }
     );
+    checkedAt = Date.now();
+    const unavailable = items.some(i => ["blocked", "busy"].includes(i.state));
+    state = { initialized: true, ready: !unavailable, reason: unavailable ? "unavailable" : "ready" };
     return items;
   })();
   try {
@@ -65,7 +74,8 @@ async function stop() {
   timer = null;
   if (running) await running;
   await AddonNode.deleteOne({ _id: require("../realtimeCluster").instanceId });
+  state = { initialized: true, ready: false, reason: "stopped" };
   replicas.clear();
   blocked.clear();
 }
-module.exports = { tick, start, stop };
+module.exports = { tick, start, stop, readiness };

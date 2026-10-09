@@ -1,0 +1,115 @@
+# Separate project/volumes: never combine this file with production docker-compose.yml.
+x-app: &app
+  profiles: ["lb-a"]
+  restart: unless-stopped
+  init: true
+  command: ["node", "server.js"]
+  stop_grace_period: 20s
+  mem_limit: ${LB_APP_MEMORY:-384m}
+  cpus: 0.6
+  security_opt: ["no-new-privileges:true"]
+  environment: &environment
+    NODE_ENV: production
+    PORT: 3000
+    APP_NAME: ${APP_NAME:?APP_NAME required}
+    APP_URL: ${APP_URL:?APP_URL required}
+    JWT_SECRET: ${JWT_SECRET:?JWT_SECRET required}
+    TOTP_ENCRYPTION_KEY: ${TOTP_ENCRYPTION_KEY:?TOTP key required}
+    MONGO_URI: mongodb://mongo:27017/app_lb_a
+    REDIS_URL: redis://redis:6379
+    REDIS_PREFIX: lb-a
+    CACHE_DRIVER: redis
+    REALTIME_DRIVER: redis
+    RATE_LIMIT_STORE: redis
+    CLUSTER_EXPECTED_NODES: 2
+    TRUST_PROXY: ${TRUST_PROXY:-172.30.88.1/32}
+    ADDON_ROOT: /app/addon-data
+    STORAGE_SHARED_LOCAL: "true"
+    CUSTOM_ASSETS_SHARED: "true"
+    ADDON_SHARED_STORAGE: "true"
+    NODE_OPTIONS: ${LB_NODE_OPTIONS:-}
+    LOG_LEVEL: info
+  volumes:
+    - media:/app/public/uploads
+    - custom:/app/public/custom
+    - addons:/app/addon-data
+    - locales:/app/locales/runtime
+    - backups:/app/backups
+  depends_on:
+    permissions: {condition: service_completed_successfully}
+    mongo: {condition: service_healthy}
+    redis: {condition: service_healthy}
+  healthcheck:
+    test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/system/ready').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+    interval: 10s
+    timeout: 5s
+    retries: 3
+  logging: &logging
+    driver: json-file
+    options: {max-size: "5m", max-file: "2"}
+services:
+  app-a:
+    <<: *app
+    image: ${LB_IMAGE_A:?pinned image ID/digest required}
+    ports: ["127.0.0.1:${LB_PORT_A:-13001}:3000"]
+    environment:
+      <<: *environment
+      CLUSTER_NODE_LABEL: lb-a
+  app-b:
+    <<: *app
+    image: ${LB_IMAGE_B:?pinned image ID/digest required}
+    ports: ["127.0.0.1:${LB_PORT_B:-13002}:3000"]
+    environment:
+      <<: *environment
+      CLUSTER_NODE_LABEL: lb-b
+  permissions:
+    profiles: ["lb-a"]
+    image: ${LB_IMAGE_A}
+    user: "0:0"
+    mem_limit: 128m
+    logging: *logging
+    command: ["sh", "-c", "mkdir -p /app/public/uploads/avatars /app/public/uploads/site /app/public/custom /app/addon-data/staging /app/addon-data/packages /app/addon-data/backups /app/locales/runtime /app/backups && chown -R node:node /app/public/uploads /app/public/custom /app/addon-data /app/locales/runtime /app/backups"]
+    volumes:
+      - media:/app/public/uploads
+      - custom:/app/public/custom
+      - addons:/app/addon-data
+      - locales:/app/locales/runtime
+      - backups:/app/backups
+  mongo:
+    profiles: ["lb-a"]
+    image: mongo:8
+    mem_limit: 320m
+    cpus: 0.5
+    command: ["mongod", "--wiredTigerCacheSizeGB", "0.25"]
+    volumes: ["mongo:/data/db"]
+    logging: *logging
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  redis:
+    profiles: ["lb-a"]
+    image: redis:8-alpine
+    mem_limit: 64m
+    cpus: 0.2
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "32mb", "--maxmemory-policy", "noeviction"]
+    volumes: ["redis:/data"]
+    logging: *logging
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+networks:
+  default:
+    ipam:
+      config: [{subnet: "${LB_SUBNET:-172.30.88.0/24}"}]
+volumes:
+  mongo:
+  redis:
+  media:
+  custom:
+  addons:
+  locales:
+  backups:

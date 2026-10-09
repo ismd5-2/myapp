@@ -34,12 +34,13 @@ function createApp() {
   app.set("view engine", "ejs");
   app.set("views", path.join(__dirname, "views"));
   // Chạy sau đúng 1 lớp reverse proxy (nginx) -> req.ip là IP thật của client.
-  app.set("trust proxy", 1);
+  app.set("trust proxy", require("./services/nodeLifecycle").trustProxy());
 
   // Hai middleware này cố tình đứng trước express.static: trước đây file tĩnh,
   // /sw.js và manifest được trả về mà KHÔNG có nosniff/X-Frame-Options/HSTS.
   app.use(requestContext);
   app.use(securityHeaders);
+  app.use(require("./services/nodeLifecycle").middleware);
 
   app.use(cookieParser());
   app.use(middleware.i18n);

@@ -1,8 +1,13 @@
 # Roadmap lõi QuangIT
 
-## Hiện tại — R7 DONE, core 1.47.1
+## Hiện tại — R8 LB-A, core 1.48.0
 
-R7 storage lifecycle/reversible migration đã triển khai 1.47.0 qua PR #226. Bản 1.47.1 bổ sung fencing theo timeout/mất lease/worker shutdown, đóng stream bị treo và resume từ manifest; kiểm riêng trên VPS trước Fast CI. Kết quả CI/deploy phải khớp SHA cuối cùng. Không chạy Full CI khi chưa được yêu cầu; R8 chưa bắt đầu. Các mục phiên bản cũ bên dưới là lịch sử.
+R7 1.47.1 hoàn tất qua PR #227 và runtime 12b165f6e5058d8daca4b800a0c2ad88ec3ead16. R8 triển khai profile LB-A hai node cùng VPS và controller rolling/rollback; xem [LB_A_ROLLING_DEPLOYMENT.md](LB_A_ROLLING_DEPLOYMENT.md) về acceptance và giới hạn. Production giữ một node, LB-B/LB-C chưa triển khai; R8 toàn bộ chưa DONE. R3 full DR còn BLOCKED. Full CI chỉ khi chủ repository yêu cầu rõ; exact-SHA CI/deploy gates vẫn giữ.
+
+
+## Mốc R7 DONE, core 1.47.1
+
+R7 storage lifecycle/reversible migration đã triển khai 1.47.0 qua PR #226. Bản 1.47.1 bổ sung fencing theo timeout/mất lease/worker shutdown, đóng stream bị treo và resume từ manifest; kiểm riêng trên VPS trước Fast CI. Kết quả CI/deploy phải khớp SHA cuối cùng. Không chạy Full CI khi chưa được yêu cầu; R8 xem mục hiện tại. Các mục phiên bản cũ bên dưới là lịch sử.
 
 
 ## Full CI chỉ theo yêu cầu — 2026-10-09
@@ -201,7 +206,7 @@ Chi tiết: [ASYNC_OWNERSHIP.md](ASYNC_OWNERSHIP.md). Lease/heartbeat/fencing ch
 
 ### R8 — Load Balancer Rollout & Rolling Deployment
 
-**Trạng thái:** PLANNED theo yêu cầu ngày 2026-10-08. **Phụ thuộc:** R0/R1; các boundary R2–R7 liên quan phải đạt gate trong [LOAD_BALANCING_ARCHITECTURE.md](LOAD_BALANCING_ARCHITECTURE.md).
+**Trạng thái:** LB-A staging và tooling đã triển khai/kiểm trên VPS (1.48.0); exact-SHA GitHub/deploy gates vẫn bắt buộc. LB-B/HA chưa triển khai; production giữ một node. **Phụ thuộc:** R0/R1; các boundary R2–R7 liên quan phải đạt gate trong [LOAD_BALANCING_ARCHITECTURE.md](LOAD_BALANCING_ARCHITECTURE.md).
 
 - LB-A: profile Compose/proxy chạy hai app node trên một VPS ở staging, sửa xung đột host port cố định; cùng Mongo/Redis/volumes.
 - Nginx aaPanel tiếp tục làm HTTPS/reverse proxy; HTTP balancing và Socket.IO affinity/upgrade được test riêng. Không tắt polling mặc định để né affinity.
