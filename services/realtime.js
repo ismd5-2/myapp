@@ -15,6 +15,7 @@ const systemHealth = require("./systemHealth");
 const sloCapacity = require("./sloCapacity");
 const systemTasks = require("./systemTasks");
 const systemUpdates = require("./systemUpdates");
+const loadBalancer = require("./loadBalancer");
 const sshTerminal = require("./sshTerminal");
 const realtimeCluster = require("./realtimeCluster");
 let io = null;
@@ -42,6 +43,7 @@ function notifyReplaced(socket) {
   sloCapacity.unsubscribe(socket);
   systemTasks.unsubscribe(socket);
   systemUpdates.unsubscribe(socket);
+  loadBalancer.unsubscribe(socket);
   sshTerminal.close(socket, { emit: false });
   socket.leave(userChannel(socket.data.userId));
   socket.leave(adminChannel());
@@ -119,6 +121,7 @@ async function resyncCluster() {
           sloCapacity.unsubscribe(socket);
           systemTasks.unsubscribe(socket);
           systemUpdates.unsubscribe(socket);
+          loadBalancer.unsubscribe(socket);
         }
         sshTerminal.close(socket, { emit: false });
       })
@@ -328,6 +331,29 @@ function init(server) {
         }
       });
 
+      let lastLbWatch = 0;
+      socket.on("system:loadbalancer-watch", async (enabled, ack) => {
+        if (enabled !== true) {
+          loadBalancer.unsubscribe(socket);
+          lastLbWatch = 0;
+          return;
+        }
+        if (typeof ack !== "function") return;
+        if (!canAdmin("loadbalancer.read")) return ack({ error: "forbidden" });
+        if (Date.now() - lastLbWatch < 1000) return ack({ error: "busy" });
+        lastLbWatch = Date.now();
+        try {
+          const data = await loadBalancer.subscribe(socket);
+          if (!canAdmin("loadbalancer.read")) {
+            loadBalancer.unsubscribe(socket);
+            return ack({ error: "forbidden" });
+          }
+          ack(data);
+        } catch {
+          ack({ error: "unavailable" });
+        }
+      });
+
       let lastSshConnect = 0;
       socket.on("ssh:connect", async (payload, ack) => {
         if (typeof ack !== "function") return;
@@ -453,6 +479,7 @@ function init(server) {
         sloCapacity.unsubscribe(socket);
         systemTasks.unsubscribe(socket);
         systemUpdates.unsubscribe(socket);
+        loadBalancer.unsubscribe(socket);
         sshTerminal.close(socket, { emit: false });
         if (socket.data.userId) {
           await userPresence.disconnect(socket);
@@ -711,6 +738,7 @@ async function onClusterMessage(message) {
 function close() {
   systemHealth.stop();
   systemUpdates.close();
+  loadBalancer.close();
   realtimeCluster.setHandler(null);
   realtimeCluster.setReconnectHandler(null);
   if (io) io.close();

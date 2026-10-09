@@ -8,6 +8,7 @@ const AppError = require("../services/appError");
 
 const router = express.Router();
 router.use(auth, admin);
+router.use("/load-balancer", require("./loadBalancer"));
 
 router.get("/api-management", async (req, res) => res.apiSuccess(await services.apiManagement.list(req.query)));
 router.post("/api-management", async (req, res) =>

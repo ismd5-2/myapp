@@ -1,5 +1,10 @@
 # Trạng thái dự án QuangIT
 
+## Admin Load Balancing — core 1.49.0, 2026-10-09
+
+Tab Hệ thống nâng cao có inventory máy, heartbeat/CPU/RAM/socket/release, controller readiness/routing, bật/tắt sang máy chính và sync/drain/resume theo pinned image. Inventory dùng CAS, quyền loadbalancer.read/write, recent-auth, audit và socket riêng. Điều khiển chỉ khi host manifest cố định và watch/proxy đã chạy; không báo bật khi chưa có hạ tầng. Production giữ topology đang có; LB-B/HA chưa triển khai. Xem [ADMIN_LOAD_BALANCING.md](ADMIN_LOAD_BALANCING.md). CI/deploy/runtime phải kiểm đúng release cuối; Full CI không được yêu cầu.
+
+
 ## R8 LB-A — core 1.48.0, 2026-10-09
 
 Profile hai node cùng VPS riêng và controller rolling/rollback đã triển khai; acceptance/evidence và giới hạn xem [LB_A_ROLLING_DEPLOYMENT.md](LB_A_ROLLING_DEPLOYMENT.md). Production giữ một node; LB-B multi-VPS và LB-C HA chưa triển khai. R3 full DR còn BLOCKED. Chỉ đánh dấu release deployed sau khi exact-head CI và runtime đúng merged SHA; Full CI không được yêu cầu, không chạy.

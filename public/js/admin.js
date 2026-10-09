@@ -358,6 +358,7 @@
       defense: "security.read"
     };
     const corePlatformGrants = [
+      "loadbalancer.read",
       "secrets.read",
       "modules.read",
       "cache.read",

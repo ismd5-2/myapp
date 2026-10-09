@@ -1,0 +1,122 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const puppeteer = require("puppeteer-core");
+const mongoose = require("mongoose");
+const createApp = require("../../app");
+const User = require("../../models/User");
+const services = require("../../services");
+test(
+  "Admin LB inventory, delegated reader, vi/en mobile and cancel controls without polling",
+  { timeout: 90000 },
+  async () => {
+    assert.match(process.env.MONGO_URI || "", /^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/);
+    await mongoose.connect(process.env.MONGO_URI, { dbName: "app_ci_lb_browser" });
+    await mongoose.connection.dropDatabase();
+    const server = createApp().listen(0, "127.0.0.1");
+    let browser;
+    const original = services.systemUpdates.run,
+      previousUrl = process.env.APP_URL;
+    let actions = 0;
+    services.systemUpdates.run = async command => {
+      if (command === "lb-status")
+        return {
+          available: true,
+          configured: true,
+          controllerFresh: true,
+          proxyActive: true,
+          scope: "staging",
+          mode: "balanced",
+          primary: "a",
+          revision: "a".repeat(64),
+          nodes: [{ id: "a", port: 13001, sha: "b".repeat(40), version: "1.49.0", ready: true, routed: true }],
+          history: []
+        };
+      if (command.startsWith("lb-control ")) {
+        actions++;
+        return { accepted: true, job: { status: "queued" } };
+      }
+      throw new Error("unexpected command");
+    };
+    try {
+      await new Promise(resolve => server.once("listening", resolve));
+      const base = "http://localhost:" + server.address().port;
+      process.env.APP_URL = base;
+      globalThis.configs = Object.freeze({
+        setup_completed: true,
+        analytics_enabled: false,
+        single_login_session: false,
+        site_url: base,
+        site_language: "vi"
+      });
+      const [admin, reader] = await User.create(
+        ["admin", "reader"].map(name => ({
+          name,
+          username: "lb_" + name,
+          email: name + "@example.invalid",
+          passwordHash: "unused",
+          role: name === "admin" ? "admin" : "user",
+          permissions: { admin: name === "reader" ? ["loadbalancer.read"] : [] },
+          settings: { loginAlerts: false }
+        }))
+      );
+      services.realtime.init(server);
+      browser = await puppeteer.launch({
+        executablePath: process.env.PASSKEY_BROWSER_BIN || "/usr/bin/chromium-browser",
+        headless: true,
+        args: ["--no-sandbox", "--disable-dev-shm-usage"]
+      });
+      const page = await browser.newPage(),
+        errors = [];
+      page.on("pageerror", e => errors.push(e.message));
+      for (const [user, lang] of [
+        [admin, "vi"],
+        [reader, "en"]
+      ]) {
+        const session = await services.auth.createSession(user, { get: () => "Browser LB test", ip: "127.0.0.1" });
+        await page.setCookie(
+          { name: "auth_token", value: session.token, url: base, httpOnly: true },
+          { name: "lang", value: lang, url: base }
+        );
+        await page.goto(base + "/admin?tab=core", { waitUntil: "domcontentloaded" });
+        await page.locator('[data-core-tab="loadbalancer"]').click();
+        await page.waitForSelector("[data-lb-inventory] table");
+        await page.waitForFunction(() => App.socket?.connected);
+        if (user === admin) {
+          await page.locator('[data-lb-field="id"]').fill("server-a");
+          await page.locator('[data-lb-field="name"]').fill("<img src=x onerror=alert(1)>");
+          await page.locator('[data-lb-field="address"]').fill("10.0.0.2");
+          await page.locator("[data-lb-add]").click();
+          await page.waitForFunction(() => document.querySelector("[data-lb-inventory]").textContent.includes("<img"));
+          assert.equal(await page.$("[data-lb-inventory] img"), null);
+          await page.locator("[data-lb-save]").click();
+          await page.waitForFunction(() => document.querySelector("[data-lb-save]")?.disabled === false);
+          await page.locator("[data-lb-toggle]").click();
+          await page.waitForSelector(".swal2-popup", { visible: true });
+          await page.locator(".swal2-cancel").click();
+          assert.equal(actions, 0);
+          await page.locator('[data-core-tab="permissions"]').click();
+          await page.locator('[data-core-tab="loadbalancer"]').click();
+          await page.waitForFunction(() => document.querySelector("[data-lb-inventory]")?.textContent.includes("<img"));
+          await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+        } else {
+          assert.equal(await page.$eval("[data-lb-save]", el => el.hidden), true);
+          assert.equal(await page.$eval("[data-lb-toggle]", el => el.disabled), true);
+          assert.equal(await page.$('[data-core-tab="permissions"]'), null);
+        }
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), true);
+      }
+      assert.deepEqual(errors, []);
+    } finally {
+      await browser?.close();
+      services.systemUpdates.run = original;
+      services.loadBalancer.close();
+      services.realtime.close();
+      server.closeAllConnections();
+      await new Promise(resolve => server.close(resolve));
+      await mongoose.connection.dropDatabase();
+      await mongoose.disconnect();
+      if (previousUrl === undefined) delete process.env.APP_URL;
+      else process.env.APP_URL = previousUrl;
+    }
+  }
+);

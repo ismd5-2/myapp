@@ -11,6 +11,8 @@ function lbCommand($args) {
     return implode("\n", $out);
 }
 function lbValidate($c) {
+    if (isset($c['enabled']) && !is_bool($c['enabled'])) throw new RuntimeException('invalid_enabled');
+    if (isset($c['primary']) && !in_array($c['primary'], ['a','b'], true)) throw new RuntimeException('invalid_primary');
     if (!in_array($c['environment'] ?? '', ['staging', 'production'], true)) throw new RuntimeException('environment_required');
     if (!preg_match('/^[a-z][a-z0-9-]{2,40}$/', $c['project'] ?? '') || $c['project'] === 'quangitpro')
         throw new RuntimeException('separate_project_required');
@@ -110,7 +112,12 @@ function lbApplied($c, $ready, $old = []) {
 }
 function lbTick($c, $start = false) {
     $ready = [];
-    foreach ($c['nodes'] as $id => $n) $ready[$id] = empty($n['excluded']) && lbProbe($n);
+    $probes = [];
+    foreach ($c['nodes'] as $id => $n) {
+        $probes[$id] = lbProbe($n);
+        $ready[$id] = empty($n['excluded']) && $probes[$id] &&
+            (($c['enabled'] ?? true) || $id === ($c['primary'] ?? 'a'));
+    }
     $path = $c['stateDir'].'/nginx.conf';
     $next = lbConfig($c, $ready);
     $before = is_file($path) ? file_get_contents($path) : null;
@@ -125,7 +132,7 @@ function lbTick($c, $start = false) {
         catch (Throwable $e) { $old=lbListeners($c); lbNginx($c,'reload'); lbApplied($c,$ready,$old); }
     }
     if ($start) { lbNginx($c, 'start'); lbApplied($c, $ready); }
-    lbAtomic($c['stateDir'].'/status.json', json_encode(['checkedAt'=>gmdate('c'), 'ready'=>$ready])."\n");
+    lbAtomic($c['stateDir'].'/status.json', json_encode(['checkedAt'=>gmdate('c'), 'ready'=>$ready, 'probes'=>$probes])."\n");
     return $ready;
 }
 function lbCompose($c, $tail) {
@@ -211,9 +218,35 @@ function lbMain($argv) {
         $c = lbValidate(json_decode(file_get_contents($path), true));
         switch ($operation) {
             case 'start': $result = lbTick($c, true); break;
-            case 'sync': $result = lbTick($c); break;
+            case 'sync':
+                if(isset($argv[3]) && $argv[3]!==hash('sha256',json_encode($c))) throw new RuntimeException('revision_conflict');
+                $result = lbTick($c); break;
             case 'stop': $result = lbNginx($c, 'quit'); break;
-            case 'drain': $result = lbDrain($path, $c, $argv[3] ?? ''); break;
+            case 'mode':
+                $mode=$argv[3] ?? ''; $primary=$argv[4] ?? '';
+                if (!in_array($mode,['balanced','single'],true) || !in_array($primary,['a','b'],true))
+                    throw new RuntimeException('invalid_mode');
+                if (($argv[5] ?? '') !== hash('sha256',json_encode($c))) throw new RuntimeException('revision_conflict');
+                if ($mode==='balanced') {
+                    foreach($c['nodes'] as $n) {
+                        if(!empty($n['excluded']) || !lbProbe($n)) throw new RuntimeException('two_ready_nodes_required');
+                        if($c['environment']==='production') lbCommand(['php',__DIR__.'/verify-release-ci.php',$n['sha']]);
+                    }
+                } elseif (!empty($c['nodes'][$primary]['excluded']) || !lbProbe($c['nodes'][$primary]))
+                    throw new RuntimeException('healthy_primary_required');
+                $old=$c; $c['enabled']=$mode==='balanced'; $c['primary']=$primary;
+                try { $result=lbTick($c); lbSave($path,$c); }
+                catch(Throwable $e) { lbTick($old); throw $e; }
+                break;
+            case 'drain':
+                if(isset($argv[4]) && $argv[4]!==hash('sha256',json_encode($c))) throw new RuntimeException('revision_conflict');
+                if(!($c['enabled'] ?? true) && ($argv[3] ?? '')===($c['primary'] ?? 'a')) throw new RuntimeException('healthy_peer_required');
+                $result = lbDrain($path, $c, $argv[3] ?? ''); break;
+            case 'resume':
+                if(($argv[4] ?? '')!==hash('sha256',json_encode($c))) throw new RuntimeException('revision_conflict');
+                $id=$argv[3] ?? ''; $n=$c['nodes'][$id] ?? null;
+                if(!$n) throw new RuntimeException('invalid_node');
+                $result=lbReplace($path,$c,$id,$n['image'],$n['sha'],$n['version']); break;
             case 'replace':
                 $result = lbReplace($path, $c, $argv[3] ?? '', $argv[4] ?? '', $argv[5] ?? '', $argv[6] ?? '');
                 break;
