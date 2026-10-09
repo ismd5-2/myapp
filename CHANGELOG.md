@@ -607,6 +607,13 @@ Avoid duplicate credential browser runners on Full CI PRs and auto-merge runners
 
 # Changelog
 
+## 1.49.0 — 2026-10-09
+
+- Add Admin Load Balancing inventory, live node telemetry, controller readiness/routing and operation history.
+- Add guarded balancing/single-primary mode, readiness sync, drain and pinned-image resume through the existing forced-command host agent.
+- Require dedicated permissions, recent authentication and revision checks; refuse an unprepared controller. Inventory does not provision servers or change proxy/storage/secrets.
+
+
 ## 1.12.1 — Fix menu save payload failures — 2026-10-02
 
 - Initialize cookie, localization and API response helpers before body parsing so oversized JSON/form requests return localized 413 JSON instead of crashing into 500. Malformed JSON returns 400.

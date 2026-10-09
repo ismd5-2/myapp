@@ -44,6 +44,8 @@ function allowed(command) {
     command === "history" ||
     command === "deploy" ||
     command === "ci-status" ||
+    command === "lb-status" ||
+    /^lb-control [A-Za-z0-9_-]{1,2048}$/.test(command) ||
     /^ci-run [0-9a-f]{40}$/.test(command) ||
     /^rollback [0-9a-f]{40}$/i.test(command)
   );
@@ -352,6 +354,7 @@ function close() {
 
 module.exports = {
   available,
+  run,
   status,
   check,
   trigger,

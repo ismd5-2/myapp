@@ -1,5 +1,10 @@
 # Roadmap lõi QuangIT
 
+## Bổ sung Admin Load Balancing — core 1.49.0
+
+Theo yêu cầu ngày 2026-10-09: tab Load Balancing quản lý inventory, theo dõi node và điều khiển LB-A đã được host chuẩn bị qua forced-command agent. Inventory không tự triển khai VPS; LB-B và HA chưa DONE. Chi tiết [ADMIN_LOAD_BALANCING.md](ADMIN_LOAD_BALANCING.md).
+
+
 ## Hiện tại — R8 LB-A, core 1.48.0
 
 R7 1.47.1 hoàn tất qua PR #227 và runtime 12b165f6e5058d8daca4b800a0c2ad88ec3ead16. R8 triển khai profile LB-A hai node cùng VPS và controller rolling/rollback; xem [LB_A_ROLLING_DEPLOYMENT.md](LB_A_ROLLING_DEPLOYMENT.md) về acceptance và giới hạn. Production giữ một node, LB-B/LB-C chưa triển khai; R8 toàn bộ chưa DONE. R3 full DR còn BLOCKED. Full CI chỉ khi chủ repository yêu cầu rõ; exact-SHA CI/deploy gates vẫn giữ.

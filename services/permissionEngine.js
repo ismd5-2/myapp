@@ -25,6 +25,8 @@ const CORE_GRANTS = [
   "system.write",
   "updates.read",
   "updates.write",
+  "loadbalancer.read",
+  "loadbalancer.write",
   "cron.read",
   "cron.write",
   "analytics.read",
@@ -229,6 +231,7 @@ function forRequest(req) {
   if (url === "/api/admin/core/data-transfer/export") return "transfer.read";
   const read = ["GET", "HEAD"].includes(req.method) || /\/layout\/preview$/.test(url);
   const modules = [
+    [/\/core\/load-balancer/, "loadbalancer"],
     [/\/core\/credentials/, "secrets"],
     [/\/core\/data-transfer/, "transfer"],
     [/\/core\/trash/, "trash"],

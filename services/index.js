@@ -99,6 +99,7 @@ module.exports = {
   releaseSmoke,
   systemTasks,
   systemUpdates,
+  loadBalancer: require("./loadBalancer"),
   userActivity,
   globalSearch,
   accountControl,

@@ -310,6 +310,8 @@ function syncRuntime(): void
         APP_DIR . '/scripts/update-agent.php' => RUNTIME_DIR . '/update-agent.php',
         APP_DIR . '/scripts/verify-release-ci.php' => RUNTIME_DIR . '/verify-release-ci.php',
         APP_DIR . '/scripts/system-ci.php' => RUNTIME_DIR . '/system-ci.php',
+        APP_DIR . '/scripts/load-balancer-agent.php' => RUNTIME_DIR . '/load-balancer-agent.php',
+        APP_DIR . '/scripts/lb-a.php' => RUNTIME_DIR . '/lb-a.php',
         APP_DIR . '/scripts/verify-release-evidence.php' => RUNTIME_DIR . '/verify-release-evidence.php',
         APP_DIR . '/deploy.sh' => RUNTIME_DIR . '/deploy.sh'
     ] as $source => $target) {
@@ -429,6 +431,10 @@ if (($argv[1] ?? '') === '--worker') {
 
 try {
     $command = trim((string) getenv('SSH_ORIGINAL_COMMAND'));
+    if (strpos($command, 'lb-') === 0) {
+        require_once __DIR__ . '/load-balancer-agent.php';
+        outputJson(lbPanelDispatch($command));
+    }
     if ($command === 'check') {
         outputJson(snapshot(true));
     }
