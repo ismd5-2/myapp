@@ -1,3 +1,4 @@
+const job = require("./storageJobContext");
 /** Durable manifests preserve source bytes; activating a verified target is a separate action. */
 const crypto = require("node:crypto");
 const fs = require("node:fs/promises");
@@ -109,6 +110,7 @@ async function reconcile(settings, version) {
   const local = settings.driver === "s3" ? new Map((await io.localRows(settings)).map(f => [f.url, f])) : new Map();
   const urls = new Set(files.map(f => f.url));
   for (const file of files) {
+    job.check();
     const fallback = local.get(file.url);
     file.localHash = fallback ? await io.checksum({ ...settings, driver: "local" }, fallback) : null;
     file.state = !managed(file) ? "unclassified" : refs.has(file.url) ? "referenced" : "orphan";
@@ -116,6 +118,7 @@ async function reconcile(settings, version) {
     if (managed(file) && !refs.has(file.url)) {
       const id = observationId(version, file);
       const now = new Date();
+      job.check();
       const observation = await Observation.findOneAndUpdate(
         { _id: id },
         {
@@ -130,6 +133,7 @@ async function reconcile(settings, version) {
         now - observation.firstSeenAt >= GRACE_MS &&
         now - new Date(file.modifiedAt) >= GRACE_MS;
     } else {
+      job.check();
       await Observation.deleteMany({ version, url: file.url });
       file.eligible = false;
     }
@@ -242,13 +246,16 @@ async function migrate(plan, lease, task, actor) {
     throw new AppError(409, "storage.conflict");
   for (let i = 0; i < plan.files.length; i++) {
     lease.assert();
+    job.check();
     await management.assertActor(actor);
     await requireSource(plan);
     await io.copy(source, target, plan.files[i]);
+    job.check();
     plan.verified = i + 1;
     await plan.save();
     await task.update(Math.round(((i + 1) * 99) / Math.max(1, plan.files.length)), "verified:" + plan.verified);
   }
+  job.check();
   plan.status = "copied";
   plan.error = "";
   await plan.save();
@@ -258,6 +265,7 @@ async function purge(plan, lease, task, actor) {
   const source = s3.unpack(plan.source);
   for (let i = 0; i < plan.files.length; i++) {
     lease.assert();
+    job.check();
     await management.assertActor(actor);
     await requireSource(plan);
     const file = plan.files[i];
@@ -283,20 +291,27 @@ async function purge(plan, lease, task, actor) {
       const head = await s3.head(file.namespace, file.name, source);
       if (!file.etag || head?.ETag !== file.etag || Date.now() - new Date(head.LastModified) < GRACE_MS)
         throw new AppError(409, "storage.source_changed");
+      job.check();
       await s3.remove(file.namespace, file.name, source, file.etag);
     }
-    if (localHash) await fs.unlink(io.filePath(source, file));
+    if (localHash) {
+      job.check();
+      await fs.unlink(io.filePath(source, file));
+    }
+    job.check();
     plan.verified = i + 1;
     await plan.save();
     await task.update(Math.round(((i + 1) * 99) / Math.max(1, plan.files.length)), "deleted:" + plan.verified);
   }
+  job.check();
   plan.status = "purged";
   await plan.save();
 }
-async function execute({ id, actor, confirmation, manifestHash }) {
+async function executeImpl({ id, actor, confirmation, manifestHash }) {
   return lock.run(
     "storage-lifecycle",
     async lease => {
+      job.bindLease(lease);
       await management.assertActor(actor);
       const plan = await get(id);
       if (["committed", "rolled_back", "purged", "committing", "rolling_back"].includes(plan.status))
@@ -307,12 +322,14 @@ async function execute({ id, actor, confirmation, manifestHash }) {
         { kind: "storage." + plan.kind, title: "Storage " + plan.kind, actor, metadata: { manifest: id } },
         async task => {
           try {
+            job.check();
             plan.status = "running";
             plan.error = "";
             await plan.save();
             if (plan.kind === "scan") {
               plan.files = await reconcile(s3.unpack(plan.source), plan.sourceVersion);
               plan.manifestHash = io.identity(plan.files);
+              job.check();
               plan.status = "scanned";
               await plan.save();
             } else if (plan.kind === "migration") await migrate(plan, lease, task, actor);
@@ -364,6 +381,7 @@ async function transition(req, id, input = {}, rollback = false) {
   return lock.run(
     "storage-transition",
     async lease => {
+      job.bindLease(lease);
       const plan = await get(id);
       if (plan.kind !== "migration" || input.confirmation !== id || input.manifestHash !== plan.manifestHash)
         throw new AppError(400, "storage.confirm_manifest");
@@ -375,6 +393,7 @@ async function transition(req, id, input = {}, rollback = false) {
         expected &&
         s3.settings().version === expected
       ) {
+        job.check();
         plan.status = rollback ? "rolled_back" : "committed";
         await plan.save();
         await record(req, "transition_recovered", plan);
@@ -392,6 +411,7 @@ async function transition(req, id, input = {}, rollback = false) {
         await verify(plan, s3.unpack(plan.target));
       }
       lease.assert();
+      job.check();
       const destination = rollback ? plan.source : plan.target;
       if (
         destination.driver === "local" &&
@@ -405,11 +425,14 @@ async function transition(req, id, input = {}, rollback = false) {
       if (s3.settings().version !== (rollback ? plan.committedVersion : plan.sourceVersion))
         throw new AppError(409, "storage.stale");
       lease.assert();
+      job.check();
       if (rollback) plan.rollbackVersion = s3.versionFor(destination);
       else plan.committedVersion = s3.versionFor(destination);
       plan.status = rollback ? "rolling_back" : "committing";
       await plan.save(); // Crash-safe intent fences writes until the same transition is recovered.
+      job.check();
       await config.set("storage_active_target", destination, "object", "", false);
+      job.check();
       plan.status = rollback ? "rolled_back" : "committed";
       await plan.save();
       await record(req, rollback ? "rolled_back" : "committed", plan);
@@ -439,7 +462,7 @@ async function enqueueTransition(req, id, input = {}, rollback = false) {
   await record(req, "transition_queued", plan);
   return job;
 }
-async function executeTransition({ id, actor, confirmation, manifestHash, rollback }) {
+async function executeTransitionImpl({ id, actor, confirmation, manifestHash, rollback }) {
   const user = await management.assertActor(actor);
   return tasks.run(
     {
@@ -453,6 +476,12 @@ async function executeTransition({ id, actor, confirmation, manifestHash, rollba
       return transition({ user }, id, { confirmation, manifestHash }, rollback === true);
     }
   );
+}
+async function execute(payload, context = {}) {
+  return job.run(context, () => executeImpl(payload));
+}
+async function executeTransition(payload, context = {}) {
+  return job.run(context, () => executeTransitionImpl(payload));
 }
 function init() {
   queue.register("storage.lifecycle", execute);

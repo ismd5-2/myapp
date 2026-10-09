@@ -1,3 +1,4 @@
+const job = require("./storageJobContext");
 /** Public media only. Private addon bytes never enter these drivers. */
 const fs = require("node:fs/promises");
 const { constants, createReadStream } = require("node:fs");
@@ -25,10 +26,12 @@ function filePath(settings, file) {
   return path.join(localRoot(settings), storage.namespace(file.namespace), storage.filename(file.name));
 }
 async function safeParents(file, root, create = false) {
+  job.check();
   const relative = path.relative(root, path.dirname(file));
   if (relative.startsWith("..") || path.isAbsolute(relative)) throw new AppError(400, "errors.validation");
   if (create) await fs.mkdir(root, { recursive: true });
   for (const component of ["", ...relative.split(path.sep).filter(Boolean)]) {
+    job.check();
     root = path.join(root, component);
     if (create) await fs.mkdir(root, { recursive: true });
     const stat = await fs.lstat(root);
@@ -36,6 +39,7 @@ async function safeParents(file, root, create = false) {
   }
 }
 async function localRows(settings) {
+  job.check();
   const rows = [];
   const root = localRoot(settings);
   const walk = async (directory, relative = "") => {
@@ -47,6 +51,7 @@ async function localRows(settings) {
       throw error;
     }
     for (const entry of entries) {
+      job.check();
       if (entry.name.startsWith(".")) continue; // Retained generations are never public namespace objects.
       if (entry.isSymbolicLink()) throw new AppError(409, "storage.conflict");
       const rel = relative ? relative + "/" + entry.name : entry.name;
@@ -77,19 +82,24 @@ async function localRows(settings) {
   return rows;
 }
 async function read(settings, file) {
+  job.check();
   if (settings.driver === "s3" && file.origin !== "local") {
     const object = await s3.open(file.namespace, file.name, {}, settings);
     if (!object) throw new AppError(409, "storage.source_changed");
+    const unwatch = job.watch(object.Body);
     const chunks = [];
     let size = 0;
     try {
       for await (const chunk of object.Body) {
+        job.check();
         size += chunk.length;
         if (size > LIMIT) throw new AppError(413, "errors.payload_too_large");
         chunks.push(chunk);
       }
+      job.check();
       return Buffer.concat(chunks);
     } finally {
+      unwatch();
       object.Body.destroy?.();
     }
   }
@@ -101,12 +111,14 @@ async function read(settings, file) {
     if (!stat.isFile() || stat.size > LIMIT) throw new AppError(413, "errors.payload_too_large");
     const buffer = await handle.readFile();
     if (buffer.length > LIMIT) throw new AppError(413, "errors.payload_too_large");
+    job.check();
     return buffer;
   } finally {
     await handle.close();
   }
 }
 async function checksum(settings, file) {
+  job.check();
   if (settings.driver === "s3" && file.origin !== "local") {
     const object = await s3.open(file.namespace, file.name, {}, settings);
     if (!object) return null;
@@ -124,6 +136,7 @@ async function checksum(settings, file) {
   }
 }
 async function inventory(settings, fallback = true) {
+  job.check();
   const local = settings.driver === "s3" && !fallback ? [] : await localRows(settings);
   const rows = new Map(local.map(f => [f.url, f]));
   if (settings.driver === "s3") {
@@ -150,6 +163,7 @@ async function inventory(settings, fallback = true) {
   if (rows.size > 10000) throw new AppError(413, "storage.copy_limit");
   const out = [];
   for (const row of rows.values()) {
+    job.check();
     row.hash = await checksum(settings, row);
     if (!row.hash) throw new AppError(409, "storage.source_changed");
     out.push(row);
@@ -157,9 +171,11 @@ async function inventory(settings, fallback = true) {
   return out.sort((a, b) => a.url.localeCompare(b.url));
 }
 async function copy(source, target, file) {
+  job.check();
   const buffer = await read(source, file);
   if (buffer.length !== file.bytes || hash(buffer) !== file.hash) throw new AppError(409, "storage.source_changed");
   const prior = await checksum(target, { ...file, origin: target.driver });
+  job.check();
   if (prior) {
     if (prior !== file.hash) throw new AppError(409, "storage.conflict");
     return;
@@ -173,8 +189,10 @@ async function copy(source, target, file) {
       "." + path.basename(destination) + "." + crypto.randomUUID() + ".tmp"
     );
     try {
+      job.check();
       await fs.writeFile(temporary, buffer, { flag: "wx", mode: 0o644 });
       // Link publishes atomically and refuses replacement; no partial media is ever served.
+      job.check();
       await fs.link(temporary, destination);
     } finally {
       await fs.rm(temporary, { force: true });

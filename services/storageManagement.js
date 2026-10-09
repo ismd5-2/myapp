@@ -1,3 +1,4 @@
+const job = require("./storageJobContext");
 const fs = require("node:fs/promises");
 const crypto = require("node:crypto");
 const path = require("node:path");
@@ -101,10 +102,11 @@ async function assertActor(id) {
   if (!adminPermissions.can(actor, "storage.write")) throw new AppError(403, "errors.forbidden");
   return actor;
 }
-async function copy({ actor, version }) {
+async function copyImpl({ actor, version }) {
   return lock.run(
     "storage-copy",
     async lease => {
+      job.bindLease(lease);
       await config.load();
       await require("./storageLifecycle").assertNoTransition();
       const s = s3.settings(true);
@@ -116,6 +118,7 @@ async function copy({ actor, version }) {
         const result = { copied: 0, identical: 0, files: files.length, bytes: 0, retainsLocal: true };
         for (let i = 0; i < files.length; i++) {
           lease.assert();
+          job.check();
           await assertActor(actor);
           if (s3.settings().version !== version) throw new AppError(409, "storage.stale");
           const file = files[i],
@@ -167,6 +170,9 @@ async function enqueue(req, input) {
     { actor: String(req.user._id), version: input.version },
     { createdBy: req.user._id, maxAttempts: 1 }
   );
+}
+async function copy(payload, context = {}) {
+  return job.run(context, () => copyImpl(payload));
 }
 function init() {
   require("./storageLifecycle").init();

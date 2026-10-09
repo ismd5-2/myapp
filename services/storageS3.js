@@ -1,3 +1,4 @@
+const job = require("./storageJobContext");
 const crypto = require("crypto");
 const {
   S3Client,
@@ -101,13 +102,20 @@ function conflict(error) {
   return [409, 412].includes(error?.$metadata?.httpStatusCode);
 }
 async function call(Command, input, s = settings(true)) {
+  job.check();
   const c = client(s);
   let result;
   try {
-    return (result = await c.send(new Command({ Bucket: s.bucket, ...input }), {
-      abortSignal: AbortSignal.timeout(30000)
-    }));
+    result = await c.send(new Command({ Bucket: s.bucket, ...input }), {
+      abortSignal: job.signal()
+        ? AbortSignal.any([AbortSignal.timeout(30000), job.signal()])
+        : AbortSignal.timeout(30000)
+    });
+    job.check();
+    return result;
   } catch (error) {
+    result?.Body?.destroy?.();
+    job.check();
     if (missing(error) || conflict(error) || [304, 416].includes(error?.$metadata?.httpStatusCode)) throw error;
     throw new AppError(503, "errors.storage_unavailable");
   } finally {
@@ -176,6 +184,7 @@ async function scan(prefix = "", limit = 10000, s = settings(true)) {
   let token;
   let truncated = false;
   do {
+    job.check();
     const result = await call(
       ListObjectsV2Command,
       { Prefix: s.prefix + prefix, MaxKeys: Math.min(1000, limit - files.length), ContinuationToken: token },
@@ -209,22 +218,27 @@ async function health(s = settings(true), roundtrip = false) {
       if (actual !== crypto.createHash("sha256").update(buffer).digest("hex"))
         throw new AppError(503, "errors.storage_unavailable");
     } finally {
-      await call(DeleteObjectCommand, { Key: key(ns, name, s) }, s);
+      await job.run({}, () => call(DeleteObjectCommand, { Key: key(ns, name, s) }, s));
     }
   }
   return { connected: true, roundtrip, durationMs: Date.now() - started };
 }
 async function digest(stream, maxBytes = 100 * 1024 * 1024) {
   const hash = crypto.createHash("sha256");
+  const unwatch = job.watch(stream);
   let bytes = 0;
   try {
+    job.check();
     for await (const chunk of stream) {
+      job.check();
       bytes += chunk.length;
       if (bytes > maxBytes) throw new AppError(413, "errors.payload_too_large");
       hash.update(chunk);
     }
+    job.check();
     return hash.digest("hex");
   } finally {
+    unwatch();
     stream?.destroy?.();
   }
 }

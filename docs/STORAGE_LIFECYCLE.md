@@ -63,3 +63,9 @@ VPS isolated Mongo/container checks:
 Fast CI must complete successfully on the exact PR head before merge. Deploy health/readiness/runtime SHA/provider smoke must match the merged release. Full CI is only on an explicit owner request and was not requested for R7. R8 is not started. R3 full DR remains blocked; no remote backup or multi-VPS production certification is claimed.
 
 VPS validation: 535 unit cases (532 PASS, 3 PHP-dependent cases skipped because the helper image lacks PHP); final related unit/Mongo checks 15/15 PASS and Admin browser 1/1 PASS. Static checks, locale parity, full formatting check and release hygiene PASS. GitHub Fast CI runs its own exact-head checks, including PHP on the Ubuntu runner; these counts are local evidence, not a Full CI run.
+
+## R7 job fencing — 1.47.1
+
+Storage jobs inherit the Job Queue abort signal and lease assertions through awaited I/O. Timeout, lease loss or worker shutdown stops subsequent copies/deletes and pointer publication; open checksum/media bodies are closed. An already sent provider request can finish. Retained source bytes and immutable manifests allow explicit resume with checksum/reference/age verification. An aborted transition intent remains fenced until the same transition is recovered. This does not add cancellation of an already running job through the Admin API (queue cancellation remains queued/retry only).
+
+Validation: isolated Mongo/S3 fixture tests exercise abort after first PUT, stopped activation between saved intent and pointer write, abort during first DELETE and explicit resume; unit tests interrupt a stalled body and check independent concurrent contexts and both leases. No Full CI was dispatched.

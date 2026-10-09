@@ -1,3 +1,9 @@
+## 1.47.1 — 2026-10-09
+
+- R7 follow-up: storage lifecycle, target transition and legacy copy honor Job Queue timeout, lost lease and worker shutdown before subsequent I/O or pointer publication.
+- Abort closes stalled checksum/media streams. Completed provider operations remain in the manifest for explicit resume; an already sent request can finish.
+- Isolated VPS tests cover partial-copy resume, aborted activation intent recovery, purge stopping after the in-flight deletion, stream abort and lease assertions. Full CI remains owner-request only.
+
 ## 1.47.0 — 2026-10-09
 
 - R7: đối soát local/S3/reference, manifest/checksum, missing/orphan/unclassified và báo cáo storage same-host/multi-host.

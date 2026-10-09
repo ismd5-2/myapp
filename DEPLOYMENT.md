@@ -818,3 +818,9 @@ Purge chỉ dùng manifest từ hai dry-run scans cách nhau ít nhất 24 giờ
 Rollback nhanh yêu cầu source/target giữ nguyên manifest; có upload mới thì chuẩn bị reverse migration mới. Rollback code trước 1.47.0 cần phục hồi cấu hình/media tương thích trước, vì code cũ không đọc active generation pointer. File Manager example 1.3.1 yêu cầu core >=1.47.0 và thêm thời điểm hết hạn link; cập nhật riêng addon nếu cần UI expiry, không bulk-update installed addons.
 
 Phát triển/kiểm trên worktree và Mongo/container riêng ở VPS, Fast CI trước merge, deploy/health/readiness/provider smoke theo exact SHA. Full CI chỉ khi chủ repository yêu cầu; R7 không tự dispatch.
+
+## R7 job fencing — 1.47.1
+
+Storage jobs inherit the Job Queue abort signal and lease assertions through awaited I/O. Timeout, lease loss or worker shutdown stops subsequent copies/deletes and pointer publication; open checksum/media bodies are closed. An already sent provider request can finish. Retained source bytes and immutable manifests allow explicit resume with checksum/reference/age verification. An aborted transition intent remains fenced until the same transition is recovered. This does not add cancellation of an already running job through the Admin API (queue cancellation remains queued/retry only).
+
+Validation: isolated Mongo/S3 fixture tests exercise abort after first PUT, stopped activation between saved intent and pointer write, abort during first DELETE and explicit resume; unit tests interrupt a stalled body and check independent concurrent contexts and both leases. No Full CI was dispatched.
