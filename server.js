@@ -58,7 +58,22 @@ async function bootstrap() {
   logger.info("server.started", { host: HOST, port: PORT, env: process.env.NODE_ENV || "development" });
 }
 
+function beginDrain() {
+  require("./services/nodeLifecycle").beginDrain();
+  services.jobQueue.stop();
+  services.cron.pause();
+  services.webhooks.stop();
+  services.moduleAutoRecovery.stop();
+  require("./services/operationalMonitor").stop();
+  require("./services/emailOutbox")
+    .stop()
+    .catch(error => logger.warn("node.drain_outbox", { error }));
+  for (const socket of services.realtime.io?.sockets.sockets.values() || []) socket.conn.close();
+  logger.info("node.draining");
+}
+
 async function shutdown(signal) {
+  beginDrain();
   if (shuttingDown) return;
   shuttingDown = true;
   logger.info("server.shutdown_started", { signal });
@@ -100,6 +115,7 @@ async function shutdown(signal) {
   }
 }
 
+process.on("SIGUSR2", beginDrain);
 process.on("SIGTERM", () => shutdown("SIGTERM"));
 process.on("SIGINT", () => shutdown("SIGINT"));
 process.on("unhandledRejection", error => logger.error("process.unhandled_rejection", { error, alert: true }));
@@ -115,4 +131,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { bootstrap, shutdown };
+module.exports = { bootstrap, shutdown, beginDrain };

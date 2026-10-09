@@ -157,13 +157,12 @@ function init(server) {
 
     io.use(async (socket, next) => {
       try {
+        if (require("./nodeLifecycle").isDraining()) throw new Error("node_draining");
         socket.data.visitorId = cookieValue(socket.handshake.headers.cookie, "visitor_id") || "";
         socket.data.sessionId = cookieValue(socket.handshake.headers.cookie, "session_id") || "";
         socket.data.userId = null;
         socket.data.role = "guest";
-        socket.data.ip = String(socket.handshake.headers["x-forwarded-for"] || socket.handshake.address || "")
-          .split(",")[0]
-          .trim();
+        socket.data.ip = require("proxy-addr")(socket.request, trustProxy);
         socket.data.userAgent = String(socket.handshake.headers["user-agent"] || "");
 
         const token =

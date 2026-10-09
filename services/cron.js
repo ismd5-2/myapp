@@ -393,6 +393,11 @@ async function init() {
   }
   await tick();
 }
+function pause() {
+  stopping = true;
+  if (timer) clearInterval(timer);
+  timer = null;
+}
 async function stop({ timeoutMs = 5000 } = {}) {
   stopping = true;
   if (timer) clearInterval(timer);
@@ -423,4 +428,4 @@ async function drain(excludeJobId) {
     clearTimeout(deadline);
   }
 }
-module.exports = { drain, init, stop, tick, execute, recoverExpired, nextRun: schedule.nextRun, validTime };
+module.exports = { pause, drain, init, stop, tick, execute, recoverExpired, nextRun: schedule.nextRun, validTime };

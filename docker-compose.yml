@@ -46,6 +46,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: 3000
+      TRUST_PROXY: ${TRUST_PROXY:-1}
       ADDON_ROOT: /app/addon-data
       STORAGE_SHARED_LOCAL: ${STORAGE_SHARED_LOCAL:-false}
       CUSTOM_ASSETS_SHARED: ${CUSTOM_ASSETS_SHARED:-false}

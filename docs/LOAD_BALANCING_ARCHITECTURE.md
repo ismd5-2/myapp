@@ -1,8 +1,13 @@
 # Kiến trúc QuangIT hỗ trợ Load Balancing
 
+## Thực thi R8 LB-A — core 1.48.0
+
+Profile cùng VPS và controller đã triển khai: [LB_A_ROLLING_DEPLOYMENT.md](LB_A_ROLLING_DEPLOYMENT.md). HTTP/socket admission theo exact release, addon readiness, shared media/state, drain và immutable rolling/rollback có kiểm staging riêng. Production vẫn một node. Topology multi-VPS/HA bên dưới là mục tiêu LB-B/LB-C, chưa triển khai/chứng nhận; shared flags không chứng minh storage xuyên host.
+
+
 > Quyết định theo yêu cầu của Quang ngày 2026-10-08.
 > Baseline đối chiếu: `077d9ed58efe16ccd88519c3c1b16b159149219b`, core 1.38.1.
-> Đây là kiến trúc mục tiêu và kế hoạch; chưa cấu hình load balancer hoặc scale production.
+> Phần mục tiêu bên dưới là baseline; LB-A staging có triển khai ở mục hiện tại, production chưa scale.
 
 ## Mục tiêu và phạm vi
 

@@ -1,3 +1,9 @@
+## 1.48.0 — 2026-10-09
+
+- R8 LB-A: isolated two-node Compose profile, shared same-host volumes, HTTP balancing and Socket.IO affinity, host-only drain and immutable-image rolling/rollback controller.
+- Readiness now includes drain and cached addon reconcile state; proxy trust applies consistently to HTTP and sockets. SHA/core/addon admission, all-unready 503 and reload handoff guard keep incompatible nodes outside routing.
+- Targeted staging acceptance and foundation regressions run on the VPS before GitHub; Full CI remains owner-request only. Production remains one node; multi-VPS/HA and R3 full DR are not certified. Runbook: docs/LB_A_ROLLING_DEPLOYMENT.md.
+
 ## 1.47.1 — 2026-10-09
 
 - R7 follow-up: storage lifecycle, target transition and legacy copy honor Job Queue timeout, lost lease and worker shutdown before subsequent I/O or pointer publication.
