@@ -10,6 +10,7 @@ const schema = new mongoose.Schema(
     key: { type: String, required: true },
     passwordHash: { type: String, default: "" },
     allowEdit: { type: Boolean, default: false },
+    expiresAt: { type: Date, default: null },
     data: { type: mongoose.Schema.Types.Mixed, required: true }
   },
   { timestamps: true, versionKey: false }

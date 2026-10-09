@@ -43,6 +43,6 @@ test("File Manager public routes keep private and public downloads separated", (
 
 test("File Manager sample declares public sharing without broad storage access", () => {
   const manifest = JSON.parse(read("examples/addons/file-manager/addon.json"));
-  assert.equal(manifest.version, "1.3.0");
+  assert.equal(manifest.version, "1.3.1");
   assert.deepEqual(manifest.permissions, ["public:share"]);
 });

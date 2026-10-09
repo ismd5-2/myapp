@@ -1,12 +1,20 @@
 # Trạng thái dự án QuangIT
 
+## R7 Storage Lifecycle & Reversible Migration — core 1.47.0
+
+Đối soát local/remote/reference, manifest bền vững, migration local ↔ S3/retarget có checkpoint/resume và giữ nguồn/URL; cutover riêng có crash recovery và rollback chỉ khi hai kho chưa thay đổi. Purge từ hai scan cách nhau 24 giờ, recheck reference/hash/age, manifest approval và conditional delete; legacy cleanup không được bypass.
+
+Private File Manager giữ Mongo/owner/quota/lease; example 1.3.1 thêm expiry và host enforcement. Không bulk-update addon hay tự chuyển production sang S3. Shared flags chỉ là operator assertions, không chứng nhận filesystem xuyên VPS. Chi tiết/evidence: [STORAGE_LIFECYCLE.md](STORAGE_LIFECYCLE.md).
+
+Kiểm riêng trên VPS gồm SIGKILL/resume, target lỗi/checksum/recovery, hai Node roots upload A/read B, reverse local generations, purge/grants/private files và browser Admin mobile vi/en. Fast CI phải PASS exact PR head trước merge; runtime/health/readiness/provider smoke phải khớp merged SHA sau deploy. Full CI chưa được yêu cầu, không chạy. R8 chưa bắt đầu; R3 full DR vẫn BLOCKED.
+
 ## R6 Addon Compatibility & Stronger Containment — core 1.46.0
 
 Báo cáo Admin/API cho installed/examples, core/dataVersion/capability/hash/history và node readiness; immutable ZIP theo digest trong Mongo, local verification và backend reconcile. Node thiếu/sai gói bị chặn cục bộ; multi-node native file storage phải được operator xác nhận shared. Không bulk-update 14 addon production.
 
 Process JSON prototype opt-in, host API nhỏ và child reaping đã kiểm CPU loop/heap allocation/socket hang/timer-listener leak với HTTP host còn sống. Hai Node roots riêng/Mongo riêng kiểm hydrate/update/migration fail/rollback/disable/quarantine/recover; official URL Shortener, Quick Share và Personal Profile kiểm lifecycle; browser Admin mobile vi/en. Giữ native trusted in-process, không hứa OS sandbox hay cross-VPS mutable storage. Chi tiết/evidence và giới hạn: [ADDON_COMPATIBILITY_CONTAINMENT.md](ADDON_COMPATIBILITY_CONTAINMENT.md).
 
-Kiểm VPS trước push và Fast CI trước merge; Full CI không được yêu cầu, không chạy. Rollout/health/provider smoke phải đối chiếu exact merged SHA; certification có thể awaiting_evidence. R7/R8 chưa bắt đầu; R3 full DR còn BLOCKED.
+Kiểm VPS trước push và Fast CI trước merge; Full CI không được yêu cầu, không chạy. Rollout/health/provider smoke phải đối chiếu exact merged SHA; certification có thể awaiting_evidence. R7 xem mục hiện tại; R8 chưa bắt đầu; R3 full DR còn BLOCKED.
 
 ## Full CI chỉ theo yêu cầu — 2026-10-09
 

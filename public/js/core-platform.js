@@ -1732,7 +1732,10 @@ window.renderCorePlatform = async (panel, vi) => {
       dirty = true;
     });
     const refreshStorage = () => {
-      if (!destroyed && current === "storage" && !dirty && !save.disabled) show("storage");
+      if (!destroyed && current === "storage") {
+        if (dirty) refreshLifecycle().catch(e => App.toast(e.message, true));
+        else if (!has("storage.write") || !save.disabled) show("storage");
+      }
     };
     App.socket?.on("core:storage", refreshStorage);
     App.socket?.on("connect", refreshStorage);
@@ -1767,6 +1770,187 @@ window.renderCorePlatform = async (panel, vi) => {
         inputs.secretKey.value = "";
       }
     });
+
+    const lifecycleHost = node("div", "", "mb-6");
+    lifecycleHost.dataset.storageLifecycle = "1";
+    host.append(lifecycleHost);
+    const lifecycleLabels = {
+      scan: "frontend.core_platform.lifecycle_scan",
+      migration: "frontend.core_platform.lifecycle_migration",
+      purge: "frontend.core_platform.lifecycle_purge",
+      public_media: "frontend.core_platform.lifecycle_public_media",
+      private_files: "frontend.core_platform.lifecycle_private_files",
+      addon_data: "frontend.core_platform.lifecycle_addon_data",
+      custom_assets: "frontend.core_platform.lifecycle_custom_assets",
+      local: "frontend.core_platform.lifecycle_local",
+      shared: "frontend.core_platform.lifecycle_shared",
+      shared_asserted: "frontend.core_platform.lifecycle_shared_asserted",
+      blocked: "frontend.core_platform.lifecycle_blocked",
+      draft: "frontend.core_platform.lifecycle_draft",
+      running: "frontend.core_platform.lifecycle_running",
+      failed: "frontend.core_platform.lifecycle_failed",
+      scanned: "frontend.core_platform.lifecycle_scanned",
+      copied: "frontend.core_platform.lifecycle_copied",
+      committing: "frontend.core_platform.lifecycle_committing",
+      committed: "frontend.core_platform.lifecycle_committed",
+      rolling_back: "frontend.core_platform.lifecycle_rolling_back",
+      rolled_back: "frontend.core_platform.lifecycle_rolled_back",
+      purged: "frontend.core_platform.lifecycle_purged"
+    };
+    const lifecycleLabel = value => (lifecycleLabels[value] ? App.t(lifecycleLabels[value]) : value);
+    async function lifecycleRequest(path, body) {
+      return request("/api/admin/core/storage/lifecycle" + path, { method: "POST", body });
+    }
+    async function refreshLifecycle() {
+      const result = await request("/api/admin/core/storage/lifecycle");
+      if (destroyed || current !== "storage" || generation !== storageGeneration) return;
+      lifecycleHost.replaceChildren();
+      const card = node("div", "", "card");
+      const body = node("div", "", "card-body");
+      body.append(node("h3", App.t("frontend.core_platform.lifecycle_title"), "fs-4 mb-4"));
+      body.append(node("p", App.t("frontend.core_platform.lifecycle_help"), "text-muted text-break"));
+      const classes = tableShell([
+        App.t("frontend.core_platform.lifecycle_resource"),
+        App.t("frontend.core_platform.storage_driver"),
+        App.t("frontend.core_platform.status")
+      ]);
+      for (const item of result.classifications) {
+        const tr = node("tr");
+        tr.append(
+          node("td", lifecycleLabel(item.id)),
+          node("td", item.backend),
+          node("td", lifecycleLabel(item.state))
+        );
+        classes.body.append(tr);
+      }
+      body.append(classes.wrap);
+      const controls = [
+        {
+          label: App.t("frontend.core_platform.lifecycle_refresh"),
+          action: () => refreshLifecycle().catch(e => App.toast(e.message, true))
+        }
+      ];
+      async function createPlan(kind) {
+        try {
+          const target = Object.fromEntries(Object.entries(inputs).map(([key, input]) => [key, input.value]));
+          if (kind === "migration" && !(await App.confirm(App.t("frontend.core_platform.lifecycle_prepare_confirm"))))
+            return;
+          const plan = await lifecycleRequest(kind === "purge" ? "/purge-preview" : "/plans", {
+            kind,
+            version: settings.version,
+            ...(kind === "migration" ? { target } : {})
+          });
+          if (kind === "scan") await lifecycleRequest("/" + plan.id + "/run", {});
+          if (kind === "migration") {
+            inputs.accessKey.value = "";
+            inputs.secretKey.value = "";
+          }
+          App.toast(App.t("frontend.core_platform.lifecycle_created", { id: plan.id }));
+          await refreshLifecycle();
+        } catch (e) {
+          App.toast(e.message, true);
+        }
+      }
+      if (has("storage.write"))
+        controls.push(
+          { label: App.t("frontend.core_platform.lifecycle_scan"), action: () => createPlan("scan") },
+          { label: App.t("frontend.core_platform.lifecycle_prepare"), action: () => createPlan("migration") },
+          { label: App.t("frontend.core_platform.lifecycle_purge_preview"), action: () => createPlan("purge") }
+        );
+      const controlMenu = App.actionMenu(controls, { label: App.t("login_security.actions") });
+      controlMenu.dataset.lifecycleControls = "1";
+      body.append(controlMenu);
+      const plans = tableShell([
+        App.t("frontend.core_platform.lifecycle_manifest"),
+        App.t("frontend.core_platform.status"),
+        App.t("frontend.core_platform.files"),
+        App.t("frontend.core_platform.lifecycle_progress"),
+        App.t("login_security.actions")
+      ]);
+      for (const plan of result.items) {
+        const tr = node("tr"),
+          info = node("td", "", "text-break");
+        info.append(node("div", lifecycleLabel(plan.kind), "fw-bold"), node("div", plan.id, "fs-7 font-monospace"));
+        info.append(node("div", plan.manifestHash || "—", "fs-8 font-monospace"));
+        info.append(node("div", App.t("frontend.core_platform.lifecycle_counts", plan.counts), "fs-7 text-muted"));
+        if (plan.target)
+          info.append(
+            node(
+              "div",
+              plan.target.driver + " · " + (plan.target.bucket || "") + " · " + (plan.target.prefix || ""),
+              "fs-7"
+            )
+          );
+        const status = node("td", lifecycleLabel(plan.status));
+        if (plan.error) status.append(node("div", App.t(plan.error), "fs-7 text-danger"));
+        tr.append(
+          info,
+          status,
+          node("td", String(plan.files) + " · " + bytes(plan.bytes)),
+          node("td", String(plan.verified) + "/" + plan.files)
+        );
+        const actions = node("td"),
+          menu = [];
+        async function act(operation) {
+          try {
+            let confirmation = "",
+              manifestHash = "";
+            if (operation !== "run" || plan.kind === "purge") {
+              const value = await App.prompt(App.t("frontend.core_platform.lifecycle_confirm_id", { id: plan.id }), "");
+              if (value == null) return;
+              if (value !== plan.id) {
+                App.toast(App.t("storage.confirm_manifest"), true);
+                return;
+              }
+              confirmation = plan.id;
+              manifestHash = plan.manifestHash;
+            }
+            await lifecycleRequest("/" + plan.id + "/" + operation, { confirmation, manifestHash });
+            App.toast(App.t("frontend.core_platform.lifecycle_accepted"));
+            if (operation === "commit" || operation === "rollback") await show("storage");
+            else await refreshLifecycle();
+          } catch (e) {
+            App.toast(e.message, true);
+          }
+        }
+        if (has("storage.write")) {
+          if (["draft", "failed", "running"].includes(plan.status))
+            menu.push({
+              label: App.t(
+                plan.kind === "purge"
+                  ? "frontend.core_platform.lifecycle_delete"
+                  : "frontend.core_platform.lifecycle_run"
+              ),
+              action: () => act("run")
+            });
+          if (["copied", "committing"].includes(plan.status))
+            menu.push({
+              label: App.t("frontend.core_platform.lifecycle_commit"),
+              action: () => act("commit")
+            });
+          if (["committed", "rolling_back"].includes(plan.status))
+            menu.push({
+              label: App.t("frontend.core_platform.lifecycle_rollback"),
+              action: () => act("rollback")
+            });
+        }
+        if (menu.length) actions.append(App.actionMenu(menu, { label: App.t("login_security.actions") }));
+        else actions.textContent = "—";
+        tr.append(actions);
+        plans.body.append(tr);
+      }
+      if (!result.items.length) {
+        const tr = node("tr"),
+          td = node("td", App.t("frontend.core_platform.lifecycle_empty"), "text-center text-muted");
+        td.colSpan = 5;
+        tr.append(td);
+        plans.body.append(tr);
+      }
+      body.append(plans.wrap);
+      card.append(body);
+      lifecycleHost.append(card);
+    }
+    await refreshLifecycle();
 
     const namespaceShell = tableShell([
       App.t("frontend.core_platform.namespace"),

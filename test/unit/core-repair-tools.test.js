@@ -54,11 +54,11 @@ test("expired auth cleanup excludes SecurityQuarantine lifecycle records", () =>
   assert.doesNotMatch(source, /\["SecurityQuarantine"/);
 });
 
-test("orphan media cleanup is bounded to Core Storage avatars/site and has one-hour grace", () => {
+test("legacy orphan cleanup cannot bypass durable storage manifests", async () => {
   const source = read("services/repairTools.js");
   assert.match(source, /\["avatars", "site"\]\.includes\(parts\[0\]\)/);
   assert.match(source, /Date\.now\(\) - GRACE_MS/);
-  assert.match(source, /storage\.remove\(item\.url/);
+  await assert.rejects(repair.run("orphan_media_cleanup"), error => error.statusCode === 409);
   assert.match(source, /User\.find\(\{ avatar:/);
   assert.match(source, /Config\.find\(\{\}\)/);
   assert.match(source, /SiteLayout\.find\(\{\}\)/);

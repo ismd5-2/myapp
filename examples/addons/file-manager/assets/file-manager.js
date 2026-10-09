@@ -94,6 +94,9 @@
         '<div class="mb-5 d-none" data-share-password-wrap><label class="form-label fw-semibold">' +
         t("Mật khẩu", "Password") +
         '</label><input type="password" minlength="4" maxlength="128" class="form-control form-control-sm" autocomplete="new-password" data-share-password><div class="form-text" data-share-password-help></div></div>' +
+        '<div class="mb-5"><label class="form-label fw-semibold">' +
+        t("Hết hạn (để trống nếu không giới hạn)", "Expires (blank for no limit)") +
+        '</label><input type="datetime-local" class="form-control form-control-sm" data-share-expiry></div>' +
         '<div class="border rounded p-3 d-none" data-share-link-wrap><div class="text-muted fs-8 mb-1">' +
         t("Liên kết chia sẻ", "Share link") +
         '</div><div class="fw-semibold text-primary text-break" data-share-link></div></div><div class="alert d-none mt-4 mb-0" data-share-status role="status"></div></div>' +
@@ -158,7 +161,10 @@
             body: {
               slug: shareModalElement.querySelector("[data-share-slug]").value,
               passwordMode,
-              password
+              password,
+              expiresAt: shareModalElement.querySelector("[data-share-expiry]").value
+                ? new Date(shareModalElement.querySelector("[data-share-expiry]").value).toISOString()
+                : null
             }
           });
           shareExisting = result;
@@ -231,6 +237,10 @@
       const suggestedSlug = normalizeSlug(item.name);
       slugInput.value = shareExisting?.slug || (suggestedSlug.length >= 3 ? suggestedSlug : "shared-file");
       protectedInput.checked = shareExisting?.protected === true;
+      const expiration = shareExisting?.expiresAt ? new Date(shareExisting.expiresAt) : null;
+      shareModalElement.querySelector("[data-share-expiry]").value = expiration
+        ? new Date(expiration.getTime() - expiration.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+        : "";
       if (shareExisting) {
         linkNode.textContent = location.origin + shareExisting.url;
         linkWrap.classList.remove("d-none");

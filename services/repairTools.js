@@ -59,7 +59,8 @@ const TOOLS = Object.freeze([
   {
     id: "orphan_media_cleanup",
     name: "Cleanup orphan Core Storage media",
-    description: "Delete unreferenced files under avatars/site only after a one-hour safety grace period.",
+    description:
+      "Use the Storage lifecycle manifest with two scans, 24-hour grace and explicit approval; this legacy action cannot delete media.",
     destructive: true,
     risk: "medium"
   }
@@ -286,7 +287,7 @@ async function referencedMedia() {
   return refs;
 }
 
-async function storageFiles(directory = storage.ROOT, relative = "", output = []) {
+async function storageFiles(directory = storage.localRoot(), relative = "", output = []) {
   let entries;
   try {
     entries = await fs.readdir(directory, { withFileTypes: true });
@@ -330,7 +331,8 @@ async function inspectOrphans() {
   return {
     candidateCount: candidates.length,
     bytes: candidates.reduce((sum, item) => sum + item.bytes, 0),
-    graceMinutes: GRACE_MS / 60000,
+    graceMinutes: 24 * 60,
+    requiresManifest: true,
     files: candidates.slice(0, 100)
   };
 }
@@ -509,25 +511,9 @@ async function repairConfig(progress) {
   };
 }
 
-async function cleanupOrphans(progress) {
-  const candidates = await orphanCandidates();
-  let deleted = 0;
-  let bytes = 0;
-  let done = 0;
-  for (const item of candidates) {
-    const removed = await storage.remove(item.url, { namespace: item.namespace });
-    if (removed.deleted) {
-      deleted += 1;
-      bytes += item.bytes;
-    }
-    done += 1;
-    await progress(10 + Math.round((done / Math.max(1, candidates.length)) * 80), "cleanup_media");
-  }
-  return {
-    deleted,
-    bytes,
-    graceMinutes: GRACE_MS / 60000
-  };
+async function cleanupOrphans() {
+  // The old single-scan action cannot substitute for a persisted R7 purge manifest.
+  throw new AppError(409, "storage.manifest_required");
 }
 
 async function run(id, { progress = async () => {} } = {}) {
@@ -557,6 +543,7 @@ module.exports = {
   inspect,
   preview,
   run,
+  referencedMedia,
   collectUrls,
   valueMatchesType
 };

@@ -105,13 +105,20 @@ test(
       await services.storageManagement.copy({ actor: String(owner._id), version: preview.version });
       remote.setFailure(403);
       let denied = await client.request(root + "/settings", "PUT", { ...settings, driver: "s3" });
-      assert.equal(denied.status, 503);
+      assert.equal(denied.status, 409);
       assert.equal(services.storage.driver(), "local");
       assert.ok(!JSON.stringify(denied.payload).includes("provider-secret-fixture"));
       remote.setFailure(0);
-      updated = await client.request(root + "/settings", "PUT", { ...settings, driver: "s3" });
-      assert.equal(updated.status, 200);
-      settings = updated.payload.data;
+      const lifecycle = require("../../services/storageLifecycle");
+      const req = { user: owner, ip: "127.0.0.1", get: () => "storage-test" };
+      const plan = await lifecycle.prepare(req, {
+        kind: "migration",
+        version: settings.version,
+        target: { driver: "s3" }
+      });
+      const verified = await lifecycle.execute({ id: plan.id, actor: String(owner._id) });
+      await lifecycle.transition(req, plan.id, { confirmation: plan.id, manifestHash: verified.manifestHash });
+      settings = s3.settings();
       assert.equal(
         (await client.request(root + "/settings", "PUT", { ...settings, bucket: "other-bucket" })).status,
         409

@@ -10,6 +10,7 @@ const email = require("./email");
 const audit = require("./audit");
 const realtime = require("./realtime");
 const AppError = require("./appError");
+const operationLock = require("./operationLock");
 
 const contexts = {
   smtp_password: ["smtp_host", "smtp_port", "smtp_username", "smtp_secure", "smtp_from_email", "smtp_from"],
@@ -41,14 +42,17 @@ function provider(id) {
 }
 async function snapshots() {
   const ids = [...new Set([...providers.keys, ...Object.values(contexts).flat()])];
-  const documents = await Config.find({ key: { $in: ids } }).lean();
+  const documents = await Config.find({ key: { $in: [...ids, "storage_active_target"] } }).lean();
   const byKey = new Map(documents.map(item => [item.key, item]));
   return providers.PROVIDERS.map(item => {
-    const doc = byKey.get(item.id);
+    const active = byKey.get("storage_active_target");
+    const field = { storage_s3_access_key: "accessKey", storage_s3_secret_key: "secretKey" }[item.id];
+    const managedTarget = Boolean(active && field);
+    const doc = managedTarget ? { ...active, value: active.value[field] } : byKey.get(item.id);
     const raw = doc ? doc.value : (item.env ? process.env[item.env] : "") || "";
     const dependencies = (contexts[item.id] || []).map(key => [key, byKey.get(key)?.value, byKey.get(key)?.updatedAt]);
     const envs = (contextEnvs[item.id] || []).map(key => [key, process.env[key]]);
-    return { item, doc, raw, version: revision([item.id, raw, doc?.updatedAt, dependencies, envs]) };
+    return { item, doc, raw, managedTarget, version: revision([item.id, raw, doc?.updatedAt, dependencies, envs]) };
   });
 }
 function safe(snapshot, check, canWrite) {
@@ -73,8 +77,8 @@ function safe(snapshot, check, canWrite) {
     source,
     storage,
     updatedAt: doc?.updatedAt || null,
-    editable: canWrite && providers.encryptionReady(),
-    canProtect: canWrite && providers.encryptionReady() && storage === "legacy",
+    editable: !snapshot.managedTarget && canWrite && providers.encryptionReady(),
+    canProtect: !snapshot.managedTarget && canWrite && providers.encryptionReady() && storage === "legacy",
     version,
     validationMode: item.mode,
     validation: {
@@ -179,6 +183,7 @@ function validateValue(id, value) {
   return value;
 }
 async function persist(req, current, value, action) {
+  if (current.managedTarget) throw new AppError(409, "storage.credentials_managed");
   const encrypted = providers.encode(value);
   const filter = current.doc
     ? { _id: current.doc._id, value: current.doc.value, updatedAt: current.doc.updatedAt }
@@ -205,17 +210,31 @@ async function persist(req, current, value, action) {
   realtime.emitLocalPermission("secrets.read", "admin:credentials", {});
   return { updated: true };
 }
+async function storageCredential(id, work) {
+  if (!["storage_s3_access_key", "storage_s3_secret_key"].includes(id)) return work();
+  return operationLock.run(
+    "storage-credential",
+    async () => {
+      await config.load();
+      await require("./storageLifecycle").assertNoTransition();
+      return work();
+    },
+    { key: "storage" }
+  );
+}
 async function update(req, id, input = {}) {
   requireGrant(req, "secrets.write");
   const value = validateValue(id, input.value);
-  return persist(req, await snapshot(id, input.version), value, "credential.update");
+  return storageCredential(id, async () => persist(req, await snapshot(id, input.version), value, "credential.update"));
 }
 async function protect(req, id, input = {}) {
   requireGrant(req, "secrets.write");
-  const current = await snapshot(id, input.version);
-  if (!current.doc || !current.raw || String(current.raw).startsWith("v1."))
-    throw new AppError(409, "errors.validation");
-  return persist(req, current, providers.decode(current.raw), "credential.protect");
+  return storageCredential(id, async () => {
+    const current = await snapshot(id, input.version);
+    if (!current.doc || !current.raw || String(current.raw).startsWith("v1."))
+      throw new AppError(409, "errors.validation");
+    return persist(req, current, providers.decode(current.raw), "credential.protect");
+  });
 }
 async function providerJson(url, options = {}) {
   const response = await fetch(url, { ...options, redirect: "error", signal: AbortSignal.timeout(5000) });
