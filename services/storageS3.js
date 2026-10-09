@@ -10,6 +10,7 @@ const {
 } = require("@aws-sdk/client-s3");
 const config = require("./config");
 const AppError = require("./appError");
+const secretCrypto = require("./secretCrypto");
 const FIELDS = {
   driver: "storage_driver",
   endpoint: "storage_s3_endpoint",
@@ -19,17 +20,27 @@ const FIELDS = {
   accessKey: "storage_s3_access_key",
   secretKey: "storage_s3_secret_key"
 };
-function settings(secrets = false) {
+function settings(includeSecrets = false) {
   const raw = {},
     out = {};
+  const pointer = config.get("storage_active_target", null);
   for (const [field, key] of Object.entries(FIELDS)) {
     const fallback =
       field === "driver" ? "local" : field === "region" ? "us-east-1" : field === "prefix" ? "media/" : "";
     const secret = ["accessKey", "secretKey"].includes(field);
-    raw[field] = String((secret ? globalThis.configs?.[key] : config.get(key, fallback)) || "");
-    out[field] = secret ? (secrets ? String(config.get(key, "") || "") : "") : raw[field];
-    if (secret && !secrets) out[field + "Configured"] = !!raw[field];
+    raw[field] = String(
+      pointer ? pointer[field] || "" : (secret ? globalThis.configs?.[key] : config.get(key, fallback)) || ""
+    );
+    out[field] = secret
+      ? includeSecrets
+        ? pointer
+          ? secretCrypto.decrypt(raw[field])
+          : String(config.get(key, "") || "")
+        : ""
+      : raw[field];
+    if (secret && !includeSecrets) out[field + "Configured"] = !!raw[field];
   }
+  out.localGeneration = raw.localGeneration = pointer?.localGeneration || "";
   out.configured = !!(raw.bucket && raw.accessKey && raw.secretKey);
   out.version = crypto
     .createHmac("sha256", process.env.JWT_SECRET || "storage-settings")
@@ -149,10 +160,16 @@ async function open(ns, name, options = {}, s = settings(true)) {
     throw error;
   }
 }
-async function remove(ns, name, s = settings(true)) {
+async function remove(ns, name, s = settings(true), etag = "") {
   const exists = await head(ns, name, s);
-  await call(DeleteObjectCommand, { Key: key(ns, name, s) }, s);
-  return !!exists;
+  try {
+    await call(DeleteObjectCommand, { Key: key(ns, name, s), ...(etag ? { IfMatch: etag } : {}) }, s);
+    return !!exists;
+  } catch (error) {
+    if (conflict(error)) throw new AppError(409, "storage.conflict");
+    if (missing(error)) return false;
+    throw error;
+  }
 }
 async function scan(prefix = "", limit = 10000, s = settings(true)) {
   const files = [];
@@ -167,7 +184,7 @@ async function scan(prefix = "", limit = 10000, s = settings(true)) {
     for (const object of result.Contents || []) {
       const relative = object.Key?.slice(s.prefix.length);
       if (!relative || relative.startsWith(".") || relative.endsWith("/")) continue;
-      files.push({ relative, bytes: object.Size, modifiedAt: object.LastModified });
+      files.push({ relative, bytes: object.Size, modifiedAt: object.LastModified, etag: object.ETag });
     }
     token = result.NextContinuationToken;
     if (result.IsTruncated && !token) throw new AppError(503, "errors.storage_unavailable");
@@ -211,4 +228,35 @@ async function digest(stream, maxBytes = 100 * 1024 * 1024) {
     stream?.destroy?.();
   }
 }
-module.exports = { FIELDS, settings, validate, put, head, open, remove, scan, health, digest };
+function pack(s) {
+  return Object.fromEntries(
+    [...Object.keys(FIELDS), "localGeneration"].map(field => [
+      field,
+      ["accessKey", "secretKey"].includes(field) ? secretCrypto.encrypt(s[field]) : s[field] || ""
+    ])
+  );
+}
+function unpack(s) {
+  return { ...s, accessKey: secretCrypto.decrypt(s.accessKey), secretKey: secretCrypto.decrypt(s.secretKey) };
+}
+function versionFor(raw) {
+  return crypto
+    .createHmac("sha256", process.env.JWT_SECRET || "storage-settings")
+    .update(JSON.stringify(raw))
+    .digest("hex");
+}
+module.exports = {
+  versionFor,
+  pack,
+  unpack,
+  FIELDS,
+  settings,
+  validate,
+  put,
+  head,
+  open,
+  remove,
+  scan,
+  health,
+  digest
+};

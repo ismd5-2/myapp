@@ -1,3 +1,4 @@
+const lifecycle = require("../services/storageLifecycle");
 const express = require("express");
 const auth = require("../middleware/auth");
 const admin = require("../middleware/admin");
@@ -277,6 +278,22 @@ router.post("/retention/:key/run", async (req, res) => {
   return res.apiSuccess(result);
 });
 
+router.get("/storage/lifecycle", async (req, res) => res.apiSuccess(await lifecycle.snapshot()));
+router.post("/storage/lifecycle/plans", async (req, res) =>
+  res.apiSuccess(await lifecycle.prepare(req, req.body), 201)
+);
+router.post("/storage/lifecycle/purge-preview", async (req, res) =>
+  res.apiSuccess(await lifecycle.preparePurge(req, req.body), 201)
+);
+router.post("/storage/lifecycle/:id/run", async (req, res) =>
+  res.apiSuccess(await lifecycle.enqueue(req, req.params.id, req.body), 202)
+);
+router.post("/storage/lifecycle/:id/commit", async (req, res) =>
+  res.apiSuccess(await lifecycle.enqueueTransition(req, req.params.id, req.body), 202)
+);
+router.post("/storage/lifecycle/:id/rollback", async (req, res) =>
+  res.apiSuccess(await lifecycle.enqueueTransition(req, req.params.id, req.body, true), 202)
+);
 router.get("/storage/settings", (req, res) => res.apiSuccess(require("../services/storageS3").settings()));
 router.put("/storage/settings", async (req, res) =>
   res.apiSuccess(await services.storageManagement.update(req, req.body))

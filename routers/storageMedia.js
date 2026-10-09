@@ -4,6 +4,11 @@ const storage = require("../services/storage");
 const s3 = require("../services/storageS3");
 const router = express.Router();
 router.use(async (req, res, next) => {
+  try {
+    storage.assertTopology();
+  } catch {
+    return res.sendStatus(503);
+  }
   if (!["GET", "HEAD"].includes(req.method) || storage.driver() === "local") return next();
   let parsed;
   try {
@@ -39,5 +44,5 @@ router.use(async (req, res, next) => {
     res.sendStatus(code === 304 ? 304 : code === 416 ? 416 : 503);
   }
 });
-router.use(express.static(storage.ROOT, { maxAge: "5m", dotfiles: "deny" }));
+router.use((req, res, next) => express.static(storage.localRoot(), { maxAge: "5m", dotfiles: "deny" })(req, res, next));
 module.exports = router;

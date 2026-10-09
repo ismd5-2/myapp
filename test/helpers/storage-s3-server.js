@@ -6,6 +6,8 @@ async function start() {
   const objects = new Map();
   let failure = 0;
   let signed = 0;
+  let afterPut = () => {};
+  let beforeDelete = () => {};
   const server = http.createServer(async (req, res) => {
     if (!req.headers.authorization?.startsWith("AWS4-HMAC-SHA256")) {
       res.writeHead(403);
@@ -63,9 +65,16 @@ async function start() {
         etag = '"' + crypto.createHash("md5").update(body).digest("hex") + '"';
       objects.set(key, { body, etag, sha: req.headers["x-amz-meta-sha256"] });
       res.writeHead(200, { etag });
-      return res.end();
+      res.end();
+      afterPut(key);
+      return;
     }
     if (req.method === "DELETE") {
+      beforeDelete(key, req.headers["if-match"]);
+      if (req.headers["if-match"] && objects.get(key)?.etag !== req.headers["if-match"]) {
+        res.writeHead(412, { "content-type": "application/xml" });
+        return res.end("<Error><Code>PreconditionFailed</Code></Error>");
+      }
       objects.delete(key);
       res.writeHead(204);
       return res.end();
@@ -106,6 +115,12 @@ async function start() {
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   return {
     objects,
+    setBeforeDelete: fn => {
+      beforeDelete = fn;
+    },
+    setAfterPut: fn => {
+      afterPut = fn;
+    },
     endpoint: "http://127.0.0.1:" + server.address().port,
     setFailure: value => {
       failure = value;

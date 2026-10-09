@@ -1,3 +1,12 @@
+## 1.47.0 — 2026-10-09
+
+- R7: đối soát local/S3/reference, manifest/checksum, missing/orphan/unclassified và báo cáo storage same-host/multi-host.
+- Migration local ↔ S3 và đổi target có checkpoint/resume, source retention, local generation mới, bước kích hoạt riêng và khôi phục pointer khi gián đoạn. Giữ URL; chặn rollback nhanh sau khi file thay đổi.
+- Purge cần hai lần scan cách nhau 24 giờ, manifest/xác nhận, recheck reference/hash/age và conditional remote delete; khóa lối cleanup một scan cũ.
+- File Manager example 1.3.1 thêm expiry link, giữ Mongo/owner/quota/password và khóa mutation hiện có. Host kiểm expiry; không bulk-update addon.
+- Admin Metronic/i18n vi/en, socket giữ draft; Credentials Center phản ánh key active target, rotation tại Storage.
+- Kiểm trên VPS riêng; Fast CI/exact-SHA deploy giữ nguyên, Full CI chỉ khi được yêu cầu. Hướng dẫn/giới hạn: docs/STORAGE_LIFECYCLE.md. R8 chưa bắt đầu.
+
 ## 1.46.0 — 2026-10-08
 
 - R6: báo cáo tương thích addon/core/dataVersion/capabilities/hash/history và trạng thái từng node trong Admin, i18n vi/en.

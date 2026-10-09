@@ -11,9 +11,20 @@ const ROOT = path.resolve(process.env.STORAGE_ROOT || path.resolve(__dirname, ".
 const MAX_LIST = 1000;
 
 function driver() {
-  return String(config.get("storage_driver", "local") || "local")
-    .trim()
-    .toLowerCase();
+  return s3.settings().driver;
+}
+function localRoot() {
+  const generation = s3.settings().localGeneration || "";
+  if (generation && !/^[a-f0-9-]{36}$/.test(generation)) throw new AppError(503, "errors.storage_unavailable");
+  return generation ? path.join(ROOT, ".r7", generation) : ROOT;
+}
+function assertTopology() {
+  if (
+    driver() === "local" &&
+    Number(process.env.CLUSTER_EXPECTED_NODES || 1) > 1 &&
+    process.env.STORAGE_SHARED_LOCAL !== "true"
+  )
+    throw new AppError(503, "storage.shared_local_required");
 }
 
 function assertLocal() {
@@ -21,6 +32,7 @@ function assertLocal() {
 }
 
 async function writeAllowed() {
+  assertTopology();
   if (!["local", "s3"].includes(driver())) throw new AppError(503, "errors.storage_unavailable");
 }
 
@@ -48,7 +60,7 @@ function filename(value) {
 }
 
 function directory(ns) {
-  return path.join(ROOT, ...namespace(ns).split("/"));
+  return path.join(localRoot(), ...namespace(ns).split("/"));
 }
 
 function filePath(ns, name) {
@@ -183,7 +195,7 @@ async function walk(dir, relative = "", result = { files: 0, bytes: 0, namespace
   }
 
   for (const entry of entries) {
-    if (entry.isSymbolicLink()) continue;
+    if (entry.isSymbolicLink() || entry.name.startsWith(".")) continue;
     const nextRelative = relative ? relative + "/" + entry.name : entry.name;
     const target = path.join(dir, entry.name);
     if (entry.isDirectory()) {
@@ -230,11 +242,11 @@ async function stats() {
     };
   }
   assertLocal();
-  await fs.mkdir(ROOT, { recursive: true });
-  const result = await walk(ROOT);
+  await fs.mkdir(localRoot(), { recursive: true });
+  const result = await walk(localRoot());
   let disk = null;
   try {
-    const stat = await fs.statfs(ROOT);
+    const stat = await fs.statfs(localRoot());
     const totalBytes = stat.blocks * stat.bsize;
     const availableBytes = stat.bavail * stat.bsize;
     disk = {
@@ -246,7 +258,7 @@ async function stats() {
   } catch {}
   return {
     driver: "local",
-    root: ROOT,
+    root: localRoot(),
     files: result.files,
     bytes: result.bytes,
     namespaces: [...result.namespaces.values()].sort((a, b) => b.bytes - a.bytes),
@@ -274,7 +286,18 @@ function imageExtension(buffer, mime) {
 }
 
 async function mutate(work) {
-  const result = Lock.db.readyState !== 1 ? await work() : await lock.run("storage-write", work, { key: "storage" });
+  const result =
+    Lock.db.readyState !== 1
+      ? await work()
+      : await lock.run(
+          "storage-write",
+          async () => {
+            await config.load();
+            await require("./storageLifecycle").assertNoTransition();
+            return work();
+          },
+          { key: "storage" }
+        );
   require("./realtime").emitLocalPermission("storage.read", "core:storage", {});
   return result;
 }
@@ -283,6 +306,8 @@ const remove = (...args) => mutate(() => removeUnlocked(...args));
 
 module.exports = {
   ROOT,
+  localRoot,
+  assertTopology,
   driver,
   namespace,
   filename,

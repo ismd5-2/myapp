@@ -152,6 +152,7 @@ module.exports = host => {
       INVALID_SHARE_SLUG: [400, "files.share_invalid_slug"],
       SHARE_SLUG_TAKEN: [409, "files.share_slug_taken"],
       INVALID_SHARE_PASSWORD: [400, "files.share_invalid_password"],
+      INVALID_SHARE_EXPIRY: [400, "files.share_invalid_expiry"],
       INVALID_SHARE_DATA: [400, "errors.validation"]
     };
     const mapped = map[error?.message];
@@ -168,6 +169,7 @@ module.exports = host => {
       slug: share.slug,
       url: "/share/files/" + share.slug,
       protected: Boolean(share.passwordHash),
+      expiresAt: share.expiresAt || null,
       updatedAt: share.updatedAt
     };
   }
@@ -196,7 +198,8 @@ module.exports = host => {
         {
           passwordMode: input.passwordMode,
           password: input.password,
-          allowEdit: false
+          allowEdit: false,
+          ...(Object.hasOwn(input, "expiresAt") ? { expiresAt: input.expiresAt } : {})
         }
       );
     } catch (error) {

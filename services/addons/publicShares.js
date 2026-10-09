@@ -100,11 +100,17 @@ async function set(addon, owner, shareSlug, key, value, options = {}) {
       .lean());
   const nextPasswordHash = await passwordHash(previousForKey?.passwordHash, options);
   const allowEdit = options.allowEdit === true;
+  let expiresAt = previousForKey?.expiresAt || null;
+  if (Object.hasOwn(options, "expiresAt")) {
+    expiresAt = options.expiresAt ? new Date(options.expiresAt) : null;
+    if (expiresAt && (!Number.isFinite(expiresAt.getTime()) || expiresAt <= new Date()))
+      throw new Error("INVALID_SHARE_EXPIRY");
+  }
 
   if (current) {
     return AddonPublicShare.findOneAndUpdate(
       { _id: id, owner: String(owner), key },
-      { $set: { data, passwordHash: nextPasswordHash, allowEdit } },
+      { $set: { data, passwordHash: nextPasswordHash, allowEdit, expiresAt } },
       { new: true }
     ).lean();
   }
@@ -119,6 +125,7 @@ async function set(addon, owner, shareSlug, key, value, options = {}) {
         key,
         passwordHash: nextPasswordHash,
         allowEdit,
+        expiresAt,
         data
       })
     ).toObject();
@@ -136,7 +143,10 @@ async function remove(addon, owner, shareSlug, key) {
 
 async function find(addon, shareSlug) {
   if (!slug(shareSlug)) return null;
-  return AddonPublicShare.findById(`${addon}:${shareSlug}`).lean();
+  return AddonPublicShare.findOne({
+    _id: `${addon}:${shareSlug}`,
+    $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }]
+  }).lean();
 }
 
 async function findByKey(addon, owner, key) {
@@ -152,7 +162,8 @@ async function removeByKey(addon, owner, key) {
 }
 
 async function verifyPassword(share, password) {
-  if (!share?.passwordHash) return true;
+  if (!share || (share.expiresAt && new Date(share.expiresAt) <= new Date())) return false;
+  if (!share.passwordHash) return true;
   return typeof password === "string" && password.length <= 128 && bcrypt.compare(password, share.passwordHash);
 }
 

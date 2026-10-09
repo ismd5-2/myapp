@@ -219,6 +219,13 @@ for (const group of featureMap) {
   if (group.match.test(changedText)) add(...group.tests);
 }
 
+if (
+  changed.some(file =>
+    /^(services\/storage|models\/Storage|models\/AddonPublicShare|services\/addons\/publicShares)/.test(file)
+  )
+) {
+  add("test/unit/storage-lifecycle.test.js");
+}
 const coreSourceChanged = changed.some(file => /^(models|routers|services|middleware)\/.+\.js$/.test(file));
 
 if (coreSourceChanged && tests.size === 0) {

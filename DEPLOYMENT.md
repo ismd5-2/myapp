@@ -803,3 +803,18 @@ Immutable ZIP archives now persist in Mongo AddonPackage as well as local addon-
 Single-node addon-data volumes remain unchanged. For CLUSTER_EXPECTED_NODES > 1, existing trusted in-process native addons are blocked unless actual mutable storage is shared and ADDON_SHARED_STORAGE=true is explicitly supplied in the deployment environment. This flag asserts operator configuration; it does not provision or verify shared storage. A Compose named volume on one VPS is not shared with another VPS. Keep expected nodes at 1 until shared storage and R8 balancing are separately verified.
 
 Process JSON prototype is opt-in and never installed automatically; no blanket native containment guarantee. Recovery backup downloads remain node-local. See [ADDON_COMPATIBILITY_CONTAINMENT.md](docs/ADDON_COMPATIBILITY_CONTAINMENT.md) for limits, archive retention and targeted VPS evidence. Full CI remains manual only on owner request.
+
+
+## R7 Storage Lifecycle — core 1.47.0, 2026-10-09
+
+Hướng dẫn chuẩn: [docs/STORAGE_LIFECYCLE.md](docs/STORAGE_LIFECYCLE.md). Không thêm service/port/dependency. Save settings không chuyển driver/active S3 target; dùng Prepare target → Copy / resume → Activate verified target. URL giữ nguyên; source không tự xóa. Gián đoạn cutover/rollback chặn mutation đến khi retry đúng manifest; chờ lease cũ hết hạn, không xóa record để bypass.
+
+Sau cutover, Config non-public storage_active_target (key mã hóa bằng TOTP_ENCRYPTION_KEY) là nguồn chuẩn; giữ Mongo/private files/manifests, khóa và toàn bộ uploads gồm hidden .r7 generations khi chuyển máy. Xoay key active tại Storage; Credential Center phản ánh metadata đúng key và chặn sửa legacy key. Local backup lưu uploads tree; remote bucket vẫn cần backup riêng.
+
+STORAGE_SHARED_LOCAL=false và CUSTOM_ASSETS_SHARED=false được truyền từ Compose theo mặc định. CLUSTER_EXPECTED_NODES > 1 chặn media local nếu chưa xác nhận filesystem thật dùng chung; addon-data cần ADDON_SHARED_STORAGE=true theo R6. Flags chỉ xác nhận hạ tầng operator; named Docker volumes trên nhiều VPS không dùng chung. Không tăng số node trước khi kiểm storage xuyên host và R8.
+
+Purge chỉ dùng manifest từ hai dry-run scans cách nhau ít nhất 24 giờ, xác nhận UUID/hash và recheck từng file; có thể dừng sau một phần, không tạo transaction rollback cho file đã xóa. Dừng sửa reference/publish và không sửa filesystem/bucket bên ngoài app trong lúc purge/migration. Remote purge cần conditional Delete If-Match; lỗi provider dừng thao tác. Legacy Repair orphan cleanup bị chặn.
+
+Rollback nhanh yêu cầu source/target giữ nguyên manifest; có upload mới thì chuẩn bị reverse migration mới. Rollback code trước 1.47.0 cần phục hồi cấu hình/media tương thích trước, vì code cũ không đọc active generation pointer. File Manager example 1.3.1 yêu cầu core >=1.47.0 và thêm thời điểm hết hạn link; cập nhật riêng addon nếu cần UI expiry, không bulk-update installed addons.
+
+Phát triển/kiểm trên worktree và Mongo/container riêng ở VPS, Fast CI trước merge, deploy/health/readiness/provider smoke theo exact SHA. Full CI chỉ khi chủ repository yêu cầu; R7 không tự dispatch.

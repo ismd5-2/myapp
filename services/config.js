@@ -26,7 +26,7 @@ const ALLOWED_TYPES = ["string", "number", "boolean", "array", "object", "null"]
 const SENSITIVE_KEY_PATTERN = /(pass(word)?|secret|token|api[_-]?key|private[_-]?key|credential)/i;
 
 function isSensitiveKey(key) {
-  return credentials.keys.has(key) || SENSITIVE_KEY_PATTERN.test(String(key || ""));
+  return key === "storage_active_target" || credentials.keys.has(key) || SENSITIVE_KEY_PATTERN.test(String(key || ""));
 }
 
 /**

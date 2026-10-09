@@ -181,7 +181,9 @@ Chi tiết: [ASYNC_OWNERSHIP.md](ASYNC_OWNERSHIP.md). Lease/heartbeat/fencing ch
 
 ### R7 — Storage Lifecycle & Reversible Migration
 
-**Trạng thái:** PLANNED. **Foundation:** Core Storage/S3/DR/Repair Tools.
+**Trạng thái:** DONE — core 1.47.0 (implementation; rollout đối chiếu exact SHA). **Foundation:** Core Storage/S3/DR/Repair Tools.
+
+**Chi tiết/evidence và giới hạn:** [STORAGE_LIFECYCLE.md](STORAGE_LIFECYCLE.md). Shared flags không provision filesystem; giữ production một node, R8 chưa bắt đầu.
 
 - Phân loại public media/private addon files/addon-data/custom assets cho same-host và multi-host; Docker named volume không shared giữa VPS. Upload tại A phải đọc đúng tại B.
 - Đối soát local/remote/reference, thiếu/orphan media và checksum; dry-run trước thao tác sửa/xóa.

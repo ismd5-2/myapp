@@ -74,6 +74,8 @@ test(
           selector => {
             const el = document.querySelector(selector);
             if (!el || el.disabled) return false;
+            // Socket reconciliation can replace the card after the first scroll.
+            el.scrollIntoView({ block: "center", behavior: "instant" });
             const r = el.getBoundingClientRect();
             return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
           },
@@ -152,6 +154,25 @@ test(
       await set("secretKey", "unsaved-secret-fixture");
       await page.evaluate(() => App.socket.emitReserved("core:storage", {}));
       assert.equal(await page.$eval("#storage-setting-secretKey", el => el.value), "unsaved-secret-fixture");
+      // R7 preparation cancellation is awaited; scan is queued, never purges.
+      let plansCreated = 0;
+      page.on("request", r => {
+        if (r.url().endsWith("/storage/lifecycle/plans") && r.method() === "POST") plansCreated++;
+      });
+      await click("[data-lifecycle-controls] .dropdown-toggle");
+      await click("[data-lifecycle-controls] .dropdown-menu.show button:nth-child(3)");
+      await page.waitForSelector(".swal2-popup", { visible: true });
+      await click(".swal2-cancel");
+      await page.waitForSelector(".swal2-popup", { hidden: true });
+      assert.equal(plansCreated, 0);
+      await click("[data-lifecycle-controls] .dropdown-toggle");
+      await click("[data-lifecycle-controls] .dropdown-menu.show button:nth-child(2)");
+      await page.waitForFunction(() =>
+        document.querySelector("[data-storage-lifecycle]")?.innerText.includes("Đã chuẩn bị")
+      );
+      assert.equal(plansCreated, 1);
+      assert.equal(await page.$eval("#storage-setting-secretKey", el => el.value), "unsaved-secret-fixture");
+      assert.equal(await page.evaluate(() => App.socket.listeners("core:storage").length), 1);
       await page.setViewport({ width: 390, height: 844 });
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
       if (process.env.STORAGE_SCREENSHOT)
@@ -170,6 +191,11 @@ test(
       assert.equal(await page.$eval("[data-storage-save]", el => el.disabled), true);
       assert.equal(await page.$eval("#storage-setting-secretKey", el => el.disabled), true);
       assert.equal(await page.$("[data-storage-save] + .dropdown"), null);
+      assert.equal(await page.$$eval("[data-lifecycle-controls] .dropdown-menu button", els => els.length), 1);
+      await page.setCookie({ name: "lang", value: "en", url: base });
+      await page.goto(base + "/admin?tab=core", { waitUntil: "domcontentloaded" });
+      await page.waitForSelector("[data-storage-lifecycle]");
+      assert.ok(await page.$eval("[data-storage-lifecycle]", el => el.innerText.includes("Storage Lifecycle")));
       assert.deepEqual(errors, []);
     } catch (error) {
       error.message += " (last browser interaction: " + interaction + ")";

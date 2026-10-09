@@ -18,6 +18,8 @@ async function update(req, input = {}) {
   return lock.run(
     "storage-settings",
     async () => {
+      await config.load();
+      await require("./storageLifecycle").assertNoTransition();
       const prior = s3.settings(true);
       if (input.version !== prior.version) throw new AppError(409, "storage.stale");
       const next = { ...prior };
@@ -29,8 +31,8 @@ async function update(req, input = {}) {
       }
       s3.validate(next);
       if (
-        prior.driver === "s3" &&
-        ["driver", "endpoint", "bucket", "prefix"].some(field => next[field] !== prior[field])
+        next.driver !== prior.driver ||
+        (prior.driver === "s3" && ["endpoint", "bucket", "prefix"].some(field => next[field] !== prior[field]))
       )
         throw new AppError(409, "storage.active_target");
       if (next.driver === "s3") await s3.health(next, true);
@@ -38,6 +40,8 @@ async function update(req, input = {}) {
         Object.entries(s3.FIELDS).map(([field, key]) => ({ key, value: next[field], type: "string", public: false }))
       );
       await audit.record(req, { action: "storage.settings", resource: "storage", metadata: { driver: next.driver } });
+      if (config.get("storage_active_target", null))
+        await config.set("storage_active_target", s3.pack(next), "object", "", false);
       notify();
       return s3.settings();
     },
@@ -47,7 +51,7 @@ async function update(req, input = {}) {
 function notify() {
   realtime.emitLocalPermission("storage.read", "core:storage", {});
 }
-async function localFiles(dir = storage.ROOT, relative = "", files = []) {
+async function localFiles(dir = storage.localRoot(), relative = "", files = []) {
   let entries;
   try {
     entries = await fs.readdir(dir, { withFileTypes: true });
@@ -56,7 +60,7 @@ async function localFiles(dir = storage.ROOT, relative = "", files = []) {
     throw error;
   }
   for (const entry of entries) {
-    if (entry.isSymbolicLink()) continue;
+    if (entry.isSymbolicLink() || entry.name.startsWith(".")) continue;
     const rel = relative ? relative + "/" + entry.name : entry.name;
     const target = path.join(dir, entry.name);
     if (entry.isDirectory()) {
@@ -101,6 +105,8 @@ async function copy({ actor, version }) {
   return lock.run(
     "storage-copy",
     async lease => {
+      await config.load();
+      await require("./storageLifecycle").assertNoTransition();
       const s = s3.settings(true);
       if (s.version !== version) throw new AppError(409, "storage.stale");
       const req = { user: await assertActor(actor), ip: "", get: () => "" };
@@ -163,6 +169,7 @@ async function enqueue(req, input) {
   );
 }
 function init() {
+  require("./storageLifecycle").init();
   queue.register("storage.copy", copy);
 }
-module.exports = { update, preview, copy, enqueue, init, localFiles };
+module.exports = { assertActor, notify, update, preview, copy, enqueue, init, localFiles };
