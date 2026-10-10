@@ -1,0 +1,23 @@
+{
+  "screen": {
+    "title": "AI Voice Studio",
+    "description": "Tạo giọng đọc tiếng Việt bằng Kokoro chạy trên VPS 2."
+  },
+  "form": {
+    "text": "Văn bản",
+    "placeholder": "Nhập tối đa 700 ký tự tiếng Việt...",
+    "voice": "Giọng đọc",
+    "speed": "Tốc độ",
+    "format": "Định dạng",
+    "generate": "Tạo giọng nói",
+    "download": "Tải âm thanh"
+  },
+  "status": {
+    "idle": "Nhập văn bản để bắt đầu.",
+    "loading": "Đang tải giọng đọc...",
+    "generating": "Đang tạo âm thanh...",
+    "ready": "Đã tạo âm thanh thành công.",
+    "unavailable": "Dịch vụ giọng nói tạm thời không khả dụng.",
+    "invalid": "Vui lòng nhập từ 1 đến 700 ký tự."
+  }
+}

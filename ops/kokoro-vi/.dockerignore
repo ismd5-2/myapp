@@ -1,0 +1,5 @@
+cache/
+.env
+*.tar.gz
+__pycache__/
+.git/

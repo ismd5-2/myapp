@@ -1,3 +1,9 @@
+## 1.50.7 — 2026-10-11 (AI Voice Studio + Kokoro-Vietnamese staging)
+- Triển khai Docker Kokoro tiếng Việt CPU/ONNX trên VPS2; một mẫu WAV 24 kHz đã tạo thành công và API liệt kê 14 giọng.
+- Bổ sung addon AI Voice Studio độc lập: Metronic, i18n vi/en, speech proxy có xác thực, chọn giọng/tốc độ và MP3/WAV.
+- Cấu hình tùy chọn KOKORO_VI_URL/KOKORO_VI_TOKEN và private SSH bridge; xem docs/KOKORO_TTS_VPS2.md.
+- Chưa tự bật addon trên production, cần xác minh Fast CI, bridge VPS1, browser và runtime smoke. Không chạy Full CI. R8 giữ tạm dừng.
+
 ## 1.50.6 — 2026-10-10
 
 - Chuyển cấu hình OSINT về Admin Dashboard → Tiện ích → Kết nối OSINT, quản lý Sherlock, SpiderFoot, theHarvester, Amass và API Epieos trong cùng một trang Metronic responsive/i18n.
