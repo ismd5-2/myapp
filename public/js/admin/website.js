@@ -40,7 +40,14 @@
       const message = node("div", "", "text-gray-700 text-break lh-lg");
       message.style.whiteSpace = "pre-wrap";
       const destination = node("div", "", "text-muted fs-7 mt-4 text-break");
-      body.append(badge, sender, title, message, destination);
+      body.append(
+        node("h4", App.t("notice_editor.preview"), "fs-6 fw-semibold text-gray-700 mb-4"),
+        badge,
+        sender,
+        title,
+        message,
+        destination
+      );
       card.append(body);
       return {
         card,
@@ -668,7 +675,7 @@
       const announcementSwitch = node("label", "", "form-check form-switch form-check-custom form-check-solid");
       announcementSwitch.append(
         announcementEnabled,
-        node("span", App.t("frontend.website.enable_announcement"), "form-check-label fw-semibold")
+        node("span", App.t("frontend.website.enable_announcement"), "form-check-label fw-semibold text-gray-800")
       );
       const announcementSwitchCol = node("div", "", "col-12");
       announcementSwitchCol.append(announcementSwitch);
@@ -702,7 +709,7 @@
       reshow.type = "checkbox";
       reshow.className = "form-check-input";
       const reshowLabel = node("label", "", "form-check form-check-custom form-check-solid align-items-start");
-      reshowLabel.append(reshow, node("span", App.t("notice_editor.reshow"), "form-check-label"));
+      reshowLabel.append(reshow, node("span", App.t("notice_editor.reshow"), "form-check-label text-gray-800"));
       const reshowCol = node("div", "", "col-12");
       reshowCol.append(reshowLabel, node("div", App.t("notice_editor.reshow_help"), "form-text"));
       announcementGrid.append(reshowCol);
