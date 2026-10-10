@@ -1,3 +1,7 @@
+## Trình soạn thông báo — core 1.50.2, 2026-10-10
+
+Không thêm env/service/volume/dependency hoặc migration. Giữ Config/Notification hiện có. Chỉnh chữ thông báo chung giữ thời gian ẩn của khách; reshow/bật lại đổi version, client nhận ở lần tải cấu hình kế tiếp. API gửi cũ mặc định messages; system dùng preferences hệ thống và tên/logo website. Xem [docs/NOTIFICATION_COMPOSER.md](docs/NOTIFICATION_COMPOSER.md). Deploy exact-SHA/health/readiness/provider smoke theo pipeline; không tự chạy Full CI.
+
 ## R8 LB-B staging — 2026-10-10, baseline core 1.50.0
 
 [LB_B_MULTI_VPS.md](docs/LB_B_MULTI_VPS.md) documents the separate two-VPS profile, verified NFS writable paths, SSH-only database/app forwards, exact per-daemon image selection and test cleanup. Optional node dockerHost/envFile/composeFile belong to the fixed host manifest; Admin inventory does not provision them. Keep production Compose/data/manifest unchanged until its own rollout is requested and exact-SHA gates pass. Two app nodes do not provide HA for the shared Mongo/Redis/NFS/proxy. Full CI remains explicit-request only.

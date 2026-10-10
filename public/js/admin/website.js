@@ -29,6 +29,51 @@
     const TABLE_PAGE_SIZE = ctx.TABLE_PAGE_SIZE;
     let editingKey = null;
     let layoutCleanup = null;
+    // Both composers use text nodes, so the preview cannot execute pasted HTML.
+    function messagePreview() {
+      const card = node("aside", "", "card bg-light border border-gray-200 h-100");
+      card.dataset.notificationPreview = "1";
+      const body = node("div", "", "card-body p-5");
+      const badge = node("span", App.t("notice_editor.preview"), "badge badge-light-primary mb-4");
+      const sender = node("div", "", "text-muted fs-7 mb-2 text-break");
+      const title = node("h3", "", "fw-bold fs-4 text-break");
+      const message = node("div", "", "text-gray-700 text-break lh-lg");
+      message.style.whiteSpace = "pre-wrap";
+      const destination = node("div", "", "text-muted fs-7 mt-4 text-break");
+      body.append(badge, sender, title, message, destination);
+      card.append(body);
+      return {
+        card,
+        update(values) {
+          sender.textContent = values.sender || "";
+          title.textContent = values.title || App.t("site_announcement.default_title");
+          message.textContent = values.message || App.t("notice_editor.preview_empty");
+          destination.textContent = values.url || "";
+          badge.textContent = values.status || App.t("notice_editor.preview");
+          badge.className = "badge badge-light-" + (values.type || "primary") + " mb-4";
+        }
+      };
+    }
+
+    function countCharacters(control, max) {
+      const counter = node("div", "", "form-text text-end");
+      counter.dataset.characterCount = "1";
+      const update = () => {
+        counter.textContent = App.t("notice_editor.characters", { count: control.value.length, max });
+      };
+      control.addEventListener("input", update);
+      update();
+      return { counter, update };
+    }
+
+    function labelled(caption, control) {
+      const wrapper = node("div", "", "mb-5");
+      const label = node("label", caption, "form-label fw-semibold d-block");
+      label.append(control);
+      wrapper.append(label);
+      return wrapper;
+    }
+
     async function configs() {
       editingKey = null;
       panel.replaceChildren();
@@ -610,11 +655,7 @@
       const announcementTitleBox = node("div", "", "card-title flex-column align-items-start");
       announcementTitleBox.append(
         node("h3", App.t("frontend.website.visitor_announcement"), "fw-bold mb-1"),
-        node(
-          "span",
-          App.t("frontend.website.loaded_as_an_ajax_modal_and_can_be_hidden_for_1_or_3_days"),
-          "text-muted fs-7"
-        )
+        node("span", App.t("notice_editor.announcement_help"), "text-muted fs-7")
       );
       announcementHead.append(announcementTitleBox);
       const announcementBody = node("div", "", "card-body pt-2 p-6 p-lg-8");
@@ -645,13 +686,51 @@
       announcementContent.rows = 6;
       announcementContent.maxLength = 5000;
       announcementContent.value = data.announcement?.content || "";
+      const titleCount = countCharacters(announcementTitle, 160);
+      const contentCount = countCharacters(announcementContent, 5000);
+      titleCol.append(titleCount.counter);
       const contentCol = node("div", "", "col-12");
       contentCol.append(
         node("label", App.t("addons.public_note_content"), "form-label fw-semibold"),
         announcementContent,
+        contentCount.counter,
         node("div", App.t("frontend.website.content_is_rendered_as_safe_text_and_preserves_line_breaks"), "form-text")
       );
       announcementGrid.append(contentCol);
+
+      const reshow = input();
+      reshow.type = "checkbox";
+      reshow.className = "form-check-input";
+      const reshowLabel = node("label", "", "form-check form-check-custom form-check-solid align-items-start");
+      reshowLabel.append(reshow, node("span", App.t("notice_editor.reshow"), "form-check-label"));
+      const reshowCol = node("div", "", "col-12");
+      reshowCol.append(reshowLabel, node("div", App.t("notice_editor.reshow_help"), "form-text"));
+      announcementGrid.append(reshowCol);
+      const announcementPreview = messagePreview();
+      const updateAnnouncementPreview = () => {
+        announcementContent.required = announcementEnabled.checked;
+        announcementContent.setCustomValidity(
+          announcementEnabled.checked && !announcementContent.value.trim()
+            ? App.t("notice_editor.content_required")
+            : ""
+        );
+        reshow.disabled = !announcementEnabled.checked;
+        announcementPreview.update({
+          title: announcementTitle.value.trim(),
+          message: announcementContent.value.trim(),
+          status: App.t(announcementEnabled.checked ? "notice_editor.enabled" : "notice_editor.disabled"),
+          type: announcementEnabled.checked ? "success" : "secondary"
+        });
+      };
+      for (const control of [announcementTitle, announcementContent, announcementEnabled])
+        control.addEventListener("input", updateAnnouncementPreview);
+      updateAnnouncementPreview();
+      const announcementColumns = node("div", "", "row g-6");
+      const announcementEditorCol = node("div", "", "col-12 col-xl-8");
+      const announcementPreviewCol = node("div", "", "col-12 col-xl-4");
+      announcementEditorCol.append(announcementGrid);
+      announcementPreviewCol.append(announcementPreview.card);
+      announcementColumns.append(announcementEditorCol, announcementPreviewCol);
 
       const announcementAlert = localAlert();
       announcementAlert.dataset.siteSettingsAlert = "announcement";
@@ -673,35 +752,49 @@
             previewAnnouncement.disabled = false;
           }
         },
-        "btn btn-light-primary"
+        "btn btn-light-primary btn-sm"
       );
-      const saveAnnouncement = node("button", words.save, "btn btn-primary");
+      const saveAnnouncement = node("button", words.save, "btn btn-primary btn-sm");
       saveAnnouncement.type = "submit";
       saveAnnouncement.dataset.siteSettingsSave = "announcement";
       announcementActions.append(previewAnnouncement, saveAnnouncement);
 
       announcementForm.addEventListener("submit", async event => {
         event.preventDefault();
+        if (saveAnnouncement.disabled) return;
+        updateAnnouncementPreview();
+        if (!announcementForm.reportValidity()) return;
         clearLocal(announcementAlert);
-        saveAnnouncement.disabled = true;
+        const controls = [...announcementForm.querySelectorAll("input, textarea, button")];
+        const disabled = controls.map(control => control.disabled);
+        const draft = {
+          announcementEnabled: announcementEnabled.checked,
+          announcementTitle: announcementTitle.value.trim(),
+          announcementContent: announcementContent.value.trim(),
+          announcementReshow: announcementEnabled.checked && reshow.checked
+        };
+        controls.forEach(control => {
+          control.disabled = true;
+        });
         try {
           await request("/api/admin/site-settings", {
             method: "PUT",
-            body: {
-              announcementEnabled: announcementEnabled.checked,
-              announcementTitle: announcementTitle.value.trim(),
-              announcementContent: announcementContent.value.trim()
-            }
+            body: draft
           });
-          showLocal(announcementAlert, App.t("frontend.website.visitor_announcement_saved"));
+          reshow.checked = false;
+          if (panel.contains(announcementForm))
+            showLocal(announcementAlert, App.t("frontend.website.visitor_announcement_saved"));
         } catch (error) {
           showLocal(announcementAlert, error.message || words.failed, true);
         } finally {
-          saveAnnouncement.disabled = false;
+          controls.forEach((control, index) => {
+            control.disabled = disabled[index];
+          });
+          updateAnnouncementPreview();
         }
       });
 
-      announcementBody.append(announcementGrid, announcementAlert, announcementActions);
+      announcementBody.append(announcementColumns, announcementAlert, announcementActions);
       announcementCard.append(announcementHead, announcementBody);
       announcementForm.append(announcementCard);
       announcementPane.append(announcementForm);
@@ -1137,68 +1230,184 @@
     async function notifications() {
       panel.replaceChildren();
       heading(App.t("frontend.website.send_notification"));
-      const form = node("form");
+      panel.append(node("p", App.t("notice_editor.delivery_help"), "text-muted mb-6"));
+      const columns = node("div", "", "row g-6");
+      const editorCol = node("div", "", "col-12 col-xl-8");
+      const previewCol = node("div", "", "col-12 col-xl-4");
+      const card = node("div", "", "card border border-gray-200");
+      const form = node("form", "", "card-body p-5 p-lg-7");
+      form.dataset.notificationComposer = "1";
+      const preview = messagePreview();
       const search = input("");
       search.placeholder = App.t("frontend.website.name_username_or_email");
-      field(form, words.search, search);
+      const searchRow = node("div", "", "d-flex flex-wrap gap-3 align-items-end mb-5");
+      const searchField = labelled(words.search, search);
+      searchField.className = "flex-grow-1";
       const recipients = node("select", "", "form-select");
       recipients.required = true;
-      field(form, App.t("frontend.admin_operations.recipient"), recipients);
-      async function findUsers() {
-        const result = await request("/api/admin/users?limit=100&q=" + encodeURIComponent(search.value.trim()));
-        recipients.replaceChildren();
-        const placeholder = node("option", App.t("frontend.website.choose_recipient"));
-        placeholder.value = "";
-        recipients.append(placeholder);
-        for (const user of result.items) {
-          const option = node("option", (user.name || user.username) + " · " + user.email);
-          option.value = user._id;
-          recipients.append(option);
-        }
-      }
-      form.append(
-        button(words.search, () => findUsers().catch(error => note(error.message, true)), "btn btn-light-primary mb-4")
-      );
+      const searchStatus = node("div", "", "text-muted fs-7 mb-4");
+      searchStatus.setAttribute("role", "status");
+      let searchVersion = 0;
+      let sending = false;
+      const category = select(["system", "messages"], "system");
+      category.options[0].textContent = App.t("notice_editor.system_sender");
+      category.options[1].textContent = App.t("notice_editor.admin_sender");
+      const typeLabels = {
+        info: App.t("notice_editor.type_info"),
+        success: App.t("notice_editor.type_success"),
+        warning: App.t("notice_editor.type_warning"),
+        danger: App.t("notice_editor.type_danger")
+      };
+      const type = select(["info", "success", "warning", "danger"], "info");
+      for (const option of type.options) option.textContent = typeLabels[option.value];
       const title = input("");
       title.maxLength = 160;
       title.required = true;
-      field(form, App.t("addons.public_note_title"), title);
       const messageInput = node("textarea", "", "form-control");
-      messageInput.rows = 5;
+      messageInput.rows = 6;
       messageInput.maxLength = 2000;
       messageInput.required = true;
-      field(form, App.t("frontend.security_defense.message"), messageInput);
       const url = input("/");
       url.maxLength = 500;
       url.placeholder = "/profile";
-      field(form, App.t("frontend.website.path_within_this_website"), url);
-      const send = node("button", App.t("frontend.website.send_notification"), "btn btn-primary");
+      const titleCount = countCharacters(title, 160);
+      const messageCount = countCharacters(messageInput, 2000);
+      const updatePreview = () => {
+        title.setCustomValidity(title.value && !title.value.trim() ? App.t("errors.validation") : "");
+        messageInput.setCustomValidity(
+          messageInput.value && !messageInput.value.trim() ? App.t("notice_editor.content_required") : ""
+        );
+        const path = url.value.trim() || "/";
+        url.setCustomValidity(
+          !path.startsWith("/") || path.startsWith("//") || /[\\\x00-\x20\x7f]/.test(path)
+            ? App.t("notice_editor.invalid_path")
+            : ""
+        );
+        preview.update({
+          sender: category.selectedOptions[0]?.textContent,
+          title: title.value.trim(),
+          message: messageInput.value.trim(),
+          url: path,
+          type: type.value,
+          status: typeLabels[type.value]
+        });
+      };
+      for (const control of [category, type, title, messageInput, url])
+        control.addEventListener("input", updatePreview);
+      updatePreview();
+      const searchButton = button(words.search, () => findUsers(), "btn btn-light-primary btn-sm");
+      searchRow.append(searchField, searchButton);
+      form.append(searchRow, searchStatus, labelled(App.t("frontend.admin_operations.recipient"), recipients));
+      const options = node("div", "", "row g-4");
+      for (const [caption, control] of [
+        ["notice_editor.sender", category],
+        ["notice_editor.type", type]
+      ]) {
+        const col = node("div", "", "col-12 col-md-6");
+        col.append(labelled(App.t(caption), control));
+        options.append(col);
+      }
+      const titleField = labelled(App.t("addons.public_note_title"), title);
+      titleField.append(titleCount.counter);
+      const messageField = labelled(App.t("frontend.security_defense.message"), messageInput);
+      messageField.append(messageCount.counter);
+      form.append(options, titleField, messageField, labelled(App.t("frontend.website.path_within_this_website"), url));
+      const actions = node("div", "", "d-flex flex-wrap justify-content-end gap-3 mt-6");
+      const send = node("button", App.t("frontend.website.send_notification"), "btn btn-primary btn-sm");
       send.type = "submit";
-      form.append(send);
-      form.addEventListener("submit", async event => {
-        event.preventDefault();
-        if (!form.reportValidity()) return;
+      actions.append(send);
+      form.append(actions);
+      card.append(form);
+      editorCol.append(card);
+      previewCol.append(preview.card);
+      columns.append(editorCol, previewCol);
+      panel.append(columns);
+
+      async function findUsers() {
+        if (sending) return;
+        const version = ++searchVersion;
+        const selected = recipients.value;
+        searchButton.disabled = true;
+        recipients.disabled = true;
         send.disabled = true;
+        searchStatus.textContent = App.t("notice_editor.searching");
         try {
-          await request("/api/admin/notifications", {
-            method: "POST",
-            body: {
-              userId: recipients.value,
-              title: title.value.trim(),
-              message: messageInput.value.trim(),
-              url: url.value.trim() || "/"
+          const result = await request("/api/admin/users?limit=100&q=" + encodeURIComponent(search.value.trim()));
+          if (version !== searchVersion || !panel.contains(form)) return;
+          recipients.replaceChildren();
+          const placeholder = node("option", App.t("frontend.website.choose_recipient"));
+          placeholder.value = "";
+          recipients.append(placeholder);
+          for (const user of result.items) {
+            const option = node("option", (user.name || user.username) + " · " + user.email);
+            option.value = user._id;
+            recipients.append(option);
+          }
+          if ([...recipients.options].some(option => option.value === selected)) recipients.value = selected;
+          searchStatus.textContent = App.t(
+            result.items.length ? "notice_editor.search_results" : "notice_editor.no_users",
+            {
+              count: result.items.length
             }
-          });
-          note(App.t("frontend.website.notification_saved_for_the_recipient_push_is_sent_to_eligible_dev"));
-          title.value = "";
-          messageInput.value = "";
+          );
         } catch (error) {
-          note(error.message, true);
+          if (version === searchVersion && panel.contains(form)) {
+            searchStatus.textContent = App.t("notice_editor.search_failed");
+            note(error.message, true);
+          }
         } finally {
-          send.disabled = false;
+          if (version === searchVersion) {
+            searchButton.disabled = false;
+            recipients.disabled = false;
+            send.disabled = false;
+          }
+        }
+      }
+      search.addEventListener("keydown", event => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          if (!searchButton.disabled) findUsers();
         }
       });
-      panel.append(form);
+      form.addEventListener("submit", async event => {
+        event.preventDefault();
+        if (sending || send.disabled) return;
+        updatePreview();
+        if (!form.reportValidity()) return;
+        const draft = {
+          userId: recipients.value,
+          category: category.value,
+          type: type.value,
+          title: title.value.trim(),
+          message: messageInput.value.trim(),
+          url: url.value.trim() || "/"
+        };
+        const recipient = recipients.selectedOptions[0]?.textContent || "";
+        sending = true;
+        const controls = [...form.querySelectorAll("input, select, textarea, button")];
+        controls.forEach(control => {
+          control.disabled = true;
+        });
+        try {
+          if (!(await App.confirm(App.t("notice_editor.confirm_send", { recipient })))) return;
+          if (!panel.contains(form)) return;
+          await request("/api/admin/notifications", { method: "POST", body: draft });
+          if (!panel.contains(form)) return;
+          note(App.t("notice_editor.saved"));
+          title.value = "";
+          messageInput.value = "";
+          titleCount.update();
+          messageCount.update();
+          updatePreview();
+        } catch (error) {
+          if (panel.contains(form)) note(error.message, true);
+        } finally {
+          sending = false;
+          controls.forEach(control => {
+            control.disabled = false;
+          });
+        }
+      });
       await findUsers();
     }
 

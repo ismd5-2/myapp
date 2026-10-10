@@ -34,35 +34,19 @@ router.post(
   "/notifications",
   require("../middleware/rateLimit")({ windowMs: 60000, max: 20, scope: "admin-notify" }),
   async (req, res) => {
-    validation.objectId(req.body?.userId);
-    const title = validation.text(req.body?.title, { min: 1, max: 160 });
-    const message = validation.text(req.body?.message, { min: 1, max: 2000 });
-    const url = req.body?.url || "/";
-    if (
-      !title ||
-      !message ||
-      typeof url !== "string" ||
-      url.length > 500 ||
-      !url.startsWith("/") ||
-      url.startsWith("//") ||
-      /[\\\x00-\x20\x7f]/.test(url)
-    )
-      throw new AppError(400, "errors.validation");
-    if (!(await User.exists({ _id: req.body.userId }))) throw new AppError(404, "errors.user_not_found");
+    const draft = require("../services/notificationDraft").normalize(req.body || {});
+    if (!(await User.exists({ _id: draft.userId }))) throw new AppError(404, "errors.user_not_found");
     const item = await services.notification.create({
-      userId: req.body.userId,
-      senderId: req.user._id,
-      category: "messages",
-      title,
-      message,
-      data: { url },
+      ...draft,
+      senderId: draft.category === "system" ? null : req.user._id,
+      data: { url: draft.url },
       lang: req.lang
     });
     await services.audit.record(req, {
       action: "notification.send",
       resource: "notification",
       target: item.id,
-      metadata: { userId: req.body.userId }
+      metadata: { userId: draft.userId, category: draft.category, type: draft.type }
     });
     return res.apiSuccess(item, 201);
   }
