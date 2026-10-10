@@ -10,8 +10,8 @@
       <form data-voice-form>
         <div class="mb-5">
           <label for="voice-input" class="form-label required"><%= tAddon("form.text") %></label>
-          <textarea id="voice-input" name="input" class="form-control form-control-solid" rows="5" required maxlength="700" placeholder="<%= tAddon("form.placeholder") %>"></textarea>
-          <div class="text-end text-muted fs-8 mt-2" data-voice-count>0/700</div>
+          <textarea id="voice-input" name="input" class="form-control form-control-solid" rows="5" required maxlength="20000" placeholder="<%= tAddon("form.placeholder") %>"></textarea>
+          <div class="text-end text-muted fs-8 mt-2" data-voice-count>0/20000</div>
         </div>
         <div class="row g-5 mb-6">
           <div class="col-12 col-lg-4">
@@ -44,4 +44,10 @@
       </div>
     </div>
   </div>
+  <div class="card shadow-sm mt-6"><div class="card-body">
+    <h3><%= tAddon("screen.apiTitle") %></h3>
+    <p class="text-muted"><%= tAddon("screen.apiDescription") %></p>
+    <a class="btn btn-sm btn-light-primary" href="/profile?tab=security"><%= tAddon("screen.createApiKey") %></a>
+    <a class="btn btn-sm btn-light" href="/api/core/openapi.json" target="_blank" rel="noopener">OpenAPI</a>
+  </div></div>
 </section>

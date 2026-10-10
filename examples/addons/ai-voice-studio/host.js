@@ -2,6 +2,7 @@
 module.exports = host => {
   const api = host.express.Router();
   api.use(host.middleware.auth);
+  const externalApi = host.express.Router();
 
   const error = (res, code, message) => res.status(code).json({ status: "failed", code, message, data: null });
 
@@ -19,7 +20,7 @@ module.exports = host => {
         ...(options.headers || {}),
         Authorization: "Bearer " + token
       },
-      signal: AbortSignal.timeout(150000)
+      signal: AbortSignal.timeout(600000)
     });
     if (!response.ok) {
       const err = new Error("tts_upstream");
@@ -29,7 +30,10 @@ module.exports = host => {
     return response;
   }
 
-  api.get("/voices", async (req, res) => {
+  const endpoints = host.express.Router();
+  api.use(endpoints);
+  externalApi.use(endpoints);
+  endpoints.get("/voices", async (req, res) => {
     try {
       const response = await upstream("/v1/voices");
       const data = await response.json();
@@ -39,14 +43,14 @@ module.exports = host => {
     }
   });
 
-  api.post("/speech", async (req, res) => {
+  endpoints.post("/speech", async (req, res) => {
     const input = String(req.body?.input || "").trim();
     const voice = String(req.body?.voice || "diem_trinh");
     const speed = Number(req.body?.speed ?? 1);
     const format = String(req.body?.response_format || "mp3");
     if (
       !input ||
-      input.length > 700 ||
+      input.length > 20000 ||
       !/^[a-z_]{3,30}$/.test(voice) ||
       !Number.isFinite(speed) ||
       speed < 0.65 ||
@@ -62,9 +66,9 @@ module.exports = host => {
         body: JSON.stringify({ model: "kokoro-vi", input, voice, speed, response_format: format })
       });
       const claimed = Number(response.headers.get("content-length") || 0);
-      if (claimed > 12000000) return error(res, 502, "tts_too_large");
+      if (claimed > 40000000) return error(res, 502, "tts_too_large");
       const audio = Buffer.from(await response.arrayBuffer());
-      if (audio.length > 12000000) return error(res, 502, "tts_too_large");
+      if (audio.length > 40000000) return error(res, 502, "tts_too_large");
       res.set("Cache-Control", "private, no-store");
       res.set("Content-Disposition", 'attachment; filename="quangit-voice.' + format + '"');
       res.type(format === "mp3" ? "audio/mpeg" : "audio/wav").send(audio);
@@ -73,5 +77,5 @@ module.exports = host => {
     }
   });
 
-  return { api };
+  return { api, externalApi };
 };

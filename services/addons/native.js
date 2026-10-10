@@ -510,7 +510,51 @@ async function stop() {
   require("./processRunner").stop();
   await Promise.all([...sessions.keys()].map(unload));
 }
+/** Executed by the authenticated API-key gateway only, never by a public URL. */
+async function external(doc, req, res, next) {
+  const session = await load(doc);
+  if (session.closing) throw new AppError(409, "addons.busy");
+  const handler = session.instance.externalApi;
+  if (typeof handler !== "function") throw new AppError(404, "addons.not_found");
+  if (await require("../../models/AddonLock").exists({ _id: doc._id, expiresAt: { $gt: new Date() } }))
+    throw new AppError(409, "addons.busy");
+
+  let done;
+  const pending = new Promise(resolve => {
+    done = resolve;
+  });
+  session.requests.add(pending);
+  let finished = false;
+  let timer;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    clearTimeout(timer);
+    res.off("finish", finish);
+    res.off("close", finish);
+    session.requests.delete(pending);
+    done();
+  };
+  res.once("finish", finish);
+  res.once("close", finish);
+  timer = setTimeout(() => {
+    if (!res.headersSent) res.apiError ? res.apiError(504, "addons.timeout") : res.status(504).end();
+    else if (!res.writableEnded) res.end();
+    finish();
+  }, 630000);
+  timer.unref?.();
+  try {
+    handler(req, res, error => {
+      finish();
+      next(error || new AppError(404, "addons.not_found"));
+    });
+  } catch (error) {
+    finish();
+    throw error;
+  }
+}
 module.exports = {
+  external,
   context,
   load,
   unload,

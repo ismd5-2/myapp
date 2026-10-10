@@ -43,6 +43,43 @@ paths["/me"].patch.requestBody = {
     }
   }
 };
+for (const [route, method, summary] of [
+  ["/addons", "get", "List enabled addons"],
+  ["/addons/{id}/run", "post", "Run an enabled addon worker"],
+  ["/addons/ai-voice-studio/voices", "get", "List Kokoro Vietnamese voices"],
+  ["/addons/ai-voice-studio/speech", "post", "Generate speech as MP3 or WAV"]
+]) {
+  paths[route] ||= {};
+  paths[route][method] = {
+    summary,
+    "x-required-scope": "addons.invoke",
+    parameters: route.includes("{id}") ? [{ in: "path", name: "id", required: true, schema: { type: "string" } }] : [],
+    responses: {
+      200: { description: "JSON response or audio/mpeg or audio/wav" },
+      401: { description: "Invalid API key" },
+      403: { description: "Scope, role or user addon permission denied" },
+      404: { description: "Addon not available" },
+      503: { description: "TTS service unavailable" }
+    }
+  };
+}
+paths["/addons/ai-voice-studio/speech"].post.requestBody = {
+  required: true,
+  content: {
+    "application/json": {
+      schema: {
+        type: "object",
+        required: ["input"],
+        properties: {
+          input: { type: "string", minLength: 1, maxLength: 20000 },
+          voice: { type: "string", default: "diem_trinh" },
+          speed: { type: "number", default: 1 },
+          response_format: { type: "string", enum: ["mp3", "wav"], default: "mp3" }
+        }
+      }
+    }
+  }
+};
 router.get("/openapi.json", (req, res) =>
   res.json({
     openapi: "3.0.3",
@@ -58,7 +95,12 @@ router.get("/openapi.json", (req, res) =>
     paths
   })
 );
-router.use("/v1", middleware.apiKeyAuth, services.apiManagement.observe, services.apiManagement.limiter);
+router.use("/v1", middleware.apiKeyAuth, services.apiManagement.observe, (req, res, next) =>
+  req.path === "/v1/addons" || req.path.startsWith("/v1/addons/")
+    ? next() // No per-key request quota for addon APIs; provider capacity still applies.
+    : services.apiManagement.limiter(req, res, next)
+);
+router.use("/v1/addons", scopes.requireScope("addons.invoke"), require("./addonApi"));
 router.get("/v1/me", scopes.requireScope("profile.read"), (req, res) => res.apiSuccess(req.user));
 router.patch("/v1/me", scopes.requireScope("profile.write"), async (req, res) => {
   const name = validation.text(req.body?.name, { min: 1, max: 200 });

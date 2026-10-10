@@ -120,7 +120,10 @@ function initApiKeys() {
         input.value = scope;
         input.name = "scope";
         input.checked = scope === "profile.read";
-        label.append(input, el("span", scope, "form-check-label"));
+        label.append(
+          input,
+          el("span", scope === "addons.invoke" ? App.t("frontend.api_keys.addons_scope") : scope, "form-check-label")
+        );
         host.append(label);
       }
     })

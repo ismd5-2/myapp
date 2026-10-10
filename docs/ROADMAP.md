@@ -1,3 +1,7 @@
+## Public API Key cho addon — core 1.50.8, 2026-10-11
+
+Dự kiến mở quyền addons.invoke cho API Key cá nhân, gateway chung /api/core/v1/addons/:id/run và externalApi opt-in, hỗ trợ TTS MP3/WAV. Không tính hạn mức phút cho addon APIs nhưng vẫn giới hạn kỹ thuật và global protection. Trạng thái cần Fast CI/merge/deploy và VPS2 model rebuild + live authenticated browser/API smoke mới DONE. R8 vẫn tạm dừng, không Full CI. Hướng dẫn: [ADDON_EXTERNAL_API.md](ADDON_EXTERNAL_API.md).
+
 ## Kokoro Vietnamese / AI Voice Studio — 2026-10-11
 
 DONE (VPS2): Docker CPU/ONNX, startup, health, danh sách 14 giọng, một request tạo WAV tiếng Việt. IN PROGRESS (QuangIT): PR #239 native addon Metronic i18n vi/en, API proxy, targeted tests PASS. PENDING: Fast CI/merge, SSH bridge riêng giữa hai VPS, xác thực token từ container QuangIT, MP3 và giọng thứ hai, addon lifecycle và browser, deploy exact SHA/health. Không Full CI, không thay R8. Runbook [KOKORO_TTS_VPS2.md](KOKORO_TTS_VPS2.md).

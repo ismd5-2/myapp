@@ -6,6 +6,7 @@ const SCOPES = [
   "notifications.read",
   "notifications.write",
   "config.read",
+  "addons.invoke",
   "health.read",
   "backups.read",
   "users.read"
