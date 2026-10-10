@@ -13,6 +13,8 @@ const AppError = require("./appError");
 const logger = require("./logger");
 const notificationPreferences = require("./notificationPreferences");
 const sessionPolicy = require("./sessionPolicy");
+const notificationService = require("./notification");
+const i18n = require("./i18n");
 
 function subject() {
   try {
@@ -113,7 +115,20 @@ async function status(userId, sessionId) {
     subscribed: Boolean(await Subscription.exists({ user: userId, session: sessionId, expiresAt: { $gt: new Date() } }))
   };
 }
-async function deliver(userId, { category = "system" } = {}) {
+function pushText(value, maxLength, maxBytes) {
+  let text = "";
+  let bytes = 0;
+  for (const character of String(value || "")) {
+    const size = Buffer.byteLength(JSON.stringify(character)) - 2;
+    if (text.length + character.length > maxLength || bytes + size > maxBytes) return text + "…";
+    text += character;
+    bytes += size;
+  }
+  return text;
+}
+
+async function deliver(userId, { category = "system", notification } = {}) {
+  if (notification && String(notification.user) !== String(userId)) throw new AppError(400, "errors.validation");
   const user = await User.findById(userId).select("+activeSessionId").lean();
   if (
     !user ||
@@ -144,11 +159,20 @@ async function deliver(userId, { category = "system" } = {}) {
         return;
       }
       try {
-        // Generic lock-screen text avoids leaking private message contents on shared devices.
-        const payload =
-          item.language === "en"
-            ? { title: "New notification", body: "Open the app to view your notification." }
-            : { title: "Thông báo mới", body: "Mở ứng dụng để xem thông báo của bạn." };
+        const content = notification ? notificationService.serialize(notification, item.language) : {};
+        // Keep the encrypted Web Push payload below the provider size limit, including JSON escaping.
+        const payload = {
+          title: pushText(
+            content.title || i18n.translate(item.language, "frontend.notifications.new_notification"),
+            160,
+            640
+          ),
+          body: pushText(
+            content.message || i18n.translate(item.language, "frontend.notifications.open_app_to_read"),
+            2000,
+            2700
+          )
+        };
         await webpush.sendNotification({ endpoint: item.endpoint, keys: item.keys }, JSON.stringify(payload), {
           vapidDetails,
           TTL: 60,

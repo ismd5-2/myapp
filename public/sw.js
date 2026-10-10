@@ -93,9 +93,9 @@ self.addEventListener("push", event => {
     (async () => {
       const fallback = typeof data.title === "string" && typeof data.body === "string" ? {} : await pushTranslations();
       return self.registration.showNotification(
-        typeof data.title === "string" ? data.title.slice(0, 100) : fallback.title,
+        typeof data.title === "string" ? data.title.slice(0, 160) : fallback.title,
         {
-          body: typeof data.body === "string" ? data.body.slice(0, 200) : fallback.body,
+          body: typeof data.body === "string" ? data.body.slice(0, 2000) : fallback.body,
           icon: "/pwa/icon-192.png",
           tag: "app-inbox",
           data: { url: "/profile?notifications=1" }
