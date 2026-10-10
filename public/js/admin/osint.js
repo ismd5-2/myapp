@@ -5,7 +5,7 @@
     const host = document.createElement("section");
     host.dataset.adminOsint = "";
     panel.replaceChildren(host);
-    const t = key => App.t("osint." + key);
+    const t = key => App.t(["osint", key].join("."));
     const names = [
       ["sherlock", "Sherlock"],
       ["spiderfoot", "SpiderFoot"],
