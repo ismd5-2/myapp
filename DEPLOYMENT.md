@@ -1,3 +1,7 @@
+## OSINT workers — 1.50.0, 2026-10-10
+
+Optional OSINT CLI containers are deployed separately from core, with no public ports or Docker socket. See [docs/OSINT_ADDONS.md](docs/OSINT_ADDONS.md) for key/network/resource configuration and Epieos API limitations. Preserve the worker key when moving VPS; addon encrypted credentials still need the core TOTP_ENCRYPTION_KEY. Workers and the four upstream tools have their own licenses; source URLs/version pins are in ops/osint/Dockerfile.*.
+
 # Cài đặt và chuyển QuangIT sang VPS mới
 
 ## R8 LB-A — core 1.48.0

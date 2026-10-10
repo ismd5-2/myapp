@@ -1,0 +1,85 @@
+name: quangit-osint
+services:
+  osint-sherlock:
+    image: quangit-osint-sherlock:1.0.0
+    build:
+      context: .
+      dockerfile: Dockerfile.sherlock
+    restart: unless-stopped
+    init: true
+    mem_limit: 320m
+    memswap_limit: 384m
+    cpus: 0.5
+    pids_limit: 80
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    secrets: [osint_key]
+    networks: [app]
+    logging:
+      driver: json-file
+      options: {max-size: 5m, max-file: "2"}
+  osint-spiderfoot:
+    image: quangit-osint-spiderfoot:1.0.0
+    build:
+      context: .
+      dockerfile: Dockerfile.spiderfoot
+    restart: unless-stopped
+    init: true
+    mem_limit: 320m
+    memswap_limit: 384m
+    cpus: 0.5
+    pids_limit: 80
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    secrets: [osint_key]
+    networks: [app]
+    logging:
+      driver: json-file
+      options: {max-size: 5m, max-file: "2"}
+  osint-theharvester:
+    image: quangit-osint-theharvester:1.0.0
+    build:
+      context: .
+      dockerfile: Dockerfile.theharvester
+    restart: unless-stopped
+    init: true
+    mem_limit: 320m
+    memswap_limit: 384m
+    cpus: 0.5
+    pids_limit: 80
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    secrets: [osint_key]
+    networks: [app]
+    logging:
+      driver: json-file
+      options: {max-size: 5m, max-file: "2"}
+  osint-amass:
+    image: quangit-osint-amass:1.0.0
+    build:
+      context: .
+      dockerfile: Dockerfile.amass
+    restart: unless-stopped
+    init: true
+    mem_limit: 320m
+    memswap_limit: 384m
+    cpus: 0.5
+    pids_limit: 80
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    secrets: [osint_key]
+    networks: [app]
+    logging:
+      driver: json-file
+      options: {max-size: 5m, max-file: "2"}
+secrets:
+  osint_key:
+    file: ${OSINT_KEY_FILE:?Set OSINT_KEY_FILE to a host key file}
+networks:
+  app:
+    external: true
+    name: ${OSINT_APP_NETWORK:-quangitpro_default}

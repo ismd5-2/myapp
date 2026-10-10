@@ -1,3 +1,8 @@
+## 1.50.0 — 2026-10-10
+
+- Five installable OSINT addons with owner-isolated history, cancellation, JSON export and managed i18n. Four bounded CLI worker containers; Epieos requires an official API contract.
+- Scoped native queue handler registration and release with abort propagation. Existing addons remain unchanged.
+
 ## 1.48.0 — 2026-10-09
 
 - R8 LB-A: isolated two-node Compose profile, shared same-host volumes, HTTP balancing and Socket.IO affinity, host-only drain and immutable-image rolling/rollback controller.

@@ -255,6 +255,12 @@ async function cancel(id) {
   return result.toObject();
 }
 
+function unregister(name, handler) {
+  if (handlers.get(name) !== handler) return false;
+  handlers.delete(name);
+  return true;
+}
+
 function registered() {
   return [...handlers.keys()].sort();
 }
@@ -265,6 +271,7 @@ module.exports = {
   drain: waitForActive,
   recoverExpired,
   register,
+  unregister,
   registered,
   enqueue,
   list,

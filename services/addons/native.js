@@ -29,7 +29,6 @@ function context(doc, directory) {
   const names = new Set();
   const permissions = new Set(doc.manifest?.permissions || []);
   const limits = governance.budget(doc.manifest || {});
-  const jobBudget = { windowStartedAt: Date.now(), count: 0 };
   const cronTimers = new Map();
   let cronSequence = 0;
   const modelName = name => {
@@ -94,24 +93,7 @@ function context(doc, directory) {
       realtime: require("../realtime"),
       permissions: require("../permissionEngine"),
       events: require("../eventBus"),
-      jobs: permissions.has("jobs:enqueue")
-        ? {
-            enqueue: (name, payload, options = {}) => {
-              const now = Date.now();
-              if (now - jobBudget.windowStartedAt >= 60000) {
-                jobBudget.windowStartedAt = now;
-                jobBudget.count = 0;
-              }
-              if (++jobBudget.count > limits.jobsPerMinute) throw new AppError(429, "addons.budget_exceeded");
-              return require("../jobQueue").enqueue(name, payload, {
-                ...options,
-                dedupeKey: options.dedupeKey
-                  ? "addon:" + doc._id + ":" + String(options.dedupeKey).slice(0, 100)
-                  : undefined
-              });
-            }
-          }
-        : undefined,
+      jobs: permissions.has("jobs:enqueue") ? require("./jobs")(doc._id, limits) : undefined,
       cron: permissions.has("cron:manage")
         ? {
             every(seconds, handler) {
@@ -184,6 +166,7 @@ function context(doc, directory) {
       }
     },
     release() {
+      host.services.jobs?.release();
       for (const timer of cronTimers.values()) clearInterval(timer);
       cronTimers.clear();
       require("../trash").release(String(doc._id));
