@@ -1,0 +1,15 @@
+[Unit]
+Description=QuangIT private Kokoro TTS tunnel (VPS1 -> VPS2)
+After=network-online.target docker.service
+Wants=network-online.target
+ConditionPathExists=/usr/bin/ssh
+
+[Service]
+Type=simple
+User=root
+ExecStart=/usr/bin/ssh -N -o BatchMode=yes -o StrictHostKeyChecking=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -L 172.17.0.1:18988:127.0.0.1:8888 root@160.250.180.38
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
