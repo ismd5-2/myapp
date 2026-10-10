@@ -4,6 +4,7 @@ const path = require("node:path");
 const { ZipFile } = require("yazl");
 
 const PUBLIC_EXAMPLES = new Set([
+  "ai-voice-studio",
   "osint",
   "personal-notes",
   "personal-profile",
