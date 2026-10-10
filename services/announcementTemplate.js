@@ -1,6 +1,12 @@
 const { fork } = require("node:child_process");
 const path = require("node:path");
 const ejs = require("ejs");
+const crypto = require("node:crypto");
+const cache = require("./cache");
+const NAMESPACE = "announcement-template";
+cache.configure(NAMESPACE, { ttlMs: 15000, maxEntries: 20 });
+const pending = new Map();
+let active = 0;
 const i18n = require("./i18n");
 const AppError = require("./appError");
 const MAX_CONTENT = 64000;
@@ -17,7 +23,13 @@ function render(source, lang = "vi") {
   validate(source);
   const messages = i18n.bundle(lang);
   const site = { name: String(globalThis.configs?.app_name || process.env.APP_NAME || "Application") };
-  return new Promise((resolve, reject) => {
+  const key = crypto.createHash("sha256").update(JSON.stringify({ source, lang, messages, site })).digest("hex");
+  const cached = cache.get(NAMESPACE, key);
+  if (cached) return Promise.resolve(cached);
+  if (pending.has(key)) return pending.get(key);
+  if (active >= 2) return Promise.reject(new AppError(503, "announcement_template.busy"));
+  active++;
+  const promise = new Promise((resolve, reject) => {
     const child = fork(path.join(__dirname, "announcementTemplateWorker.js"), [], {
       env: { NODE_ENV: "production" },
       execArgv: ["--max-old-space-size=64"],
@@ -36,6 +48,16 @@ function render(source, lang = "vi") {
     child.on("exit", () => finish(true));
     child.on("message", result => finish(result.error, result.html));
     child.send({ source, lang, messages, site });
-  });
+  })
+    .then(html => {
+      cache.set(NAMESPACE, key, html);
+      return html;
+    })
+    .finally(() => {
+      active--;
+      pending.delete(key);
+    });
+  pending.set(key, promise);
+  return promise;
 }
 module.exports = { MAX_CONTENT, validate, render };

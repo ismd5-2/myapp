@@ -148,6 +148,12 @@ async function save(input, creating = false) {
     if (input.translations === undefined)
       item.customMessages = i18n.languages().find(row => row.code === item.code)?.customMessages || {};
     const previous = state.languages[item.code];
+    if (
+      !creating &&
+      input.translationRevision !== undefined &&
+      input.translationRevision !== (previous?.translation?.revision || 0)
+    )
+      throw new AppError(409, "languages.key_conflict");
     state.languages[item.code] = {
       ...item,
       translation: previous?.translation,

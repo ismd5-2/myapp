@@ -16,6 +16,8 @@ window.renderLanguageEditor = async (panel, vi) => {
   let items = schema.languages,
     selected = null,
     values = {},
+    initialValues = {},
+    editingRevision = 0,
     dirty = false,
     page = 0,
     saving = false;
@@ -167,6 +169,7 @@ window.renderLanguageEditor = async (panel, vi) => {
       input.rows = 2;
       input.maxLength = 10000;
       input.dataset.translationKey = item.key;
+      input.disabled = saving;
       input.value = values[item.key] || "";
       input.placeholder = item[selected === "en" ? "en" : "vi"];
       const check = () => {
@@ -214,6 +217,8 @@ window.renderLanguageEditor = async (panel, vi) => {
     keyForm.hidden = true;
     selected = item?.code || null;
     values = { ...item?.values };
+    initialValues = { ...values };
+    editingRevision = item?.translation?.revision || 0;
     dirty = false;
     page = 0;
     autoWrap.hidden = Boolean(item);
@@ -490,6 +495,7 @@ window.renderLanguageEditor = async (panel, vi) => {
           code: code.value,
           name: name.value,
           autoTranslate: !selected && autoTranslate.checked,
+          translationRevision: editingRevision,
           translations: schema.keys.map(item => ({ key: item.key, value: values[item.key] || "" }))
         }
       });
@@ -503,6 +509,7 @@ window.renderLanguageEditor = async (panel, vi) => {
       App.toast(App.t("frontend.language_editor.language_saved"));
     } catch (error) {
       App.toast(error.message, true);
+      await refreshStatus();
     } finally {
       saving = false;
       for (const input of form.querySelectorAll("input, textarea, select, button"))
@@ -573,8 +580,20 @@ window.renderLanguageEditor = async (panel, vi) => {
     try {
       const fresh = await request("/schema");
       if (!root.isConnected) return;
+      const current = fresh.languages.find(item => item.code === selected);
+      if (current) {
+        for (const key of new Set([...Object.keys(values), ...Object.keys(current.values)]))
+          if ((values[key] || "") === (initialValues[key] || "")) values[key] = current.values[key] || "";
+        initialValues = { ...current.values };
+        editingRevision = current.translation?.revision || 0;
+      }
       items = fresh.languages;
       schema = fresh;
+      if (current) {
+        for (const input of rows.querySelectorAll("textarea[data-translation-key]"))
+          input.value = values[input.dataset.translationKey] || "";
+        updateCounter();
+      }
       drawList();
       await App.refreshTranslations();
     } catch (error) {

@@ -2596,7 +2596,8 @@
     "current_language": "Ngôn ngữ hiện tại",
     "invalid": "Template EJS không hợp lệ hoặc vượt giới hạn thời gian xử lý.",
     "example": "Chèn ví dụ",
-    "replace": "Thay nội dung hiện tại bằng template ví dụ?"
+    "replace": "Thay nội dung hiện tại bằng template ví dụ?",
+    "busy": "Khung thông báo đang bận xử lý. Vui lòng thử lại."
   },
   "language_auto": {
     "settings": "Dịch tự động",

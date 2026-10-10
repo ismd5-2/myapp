@@ -108,6 +108,10 @@ test("worker checkpoints translations, preserves manual edits, and rejects stale
     translation.translate = async () => "这是通知";
     await translation.run({ code: "zh", keys: ["custom.notice"], generation: "v1" });
     assert.equal(i18n.translate("zh", "custom.notice"), "这是通知");
+    await assert.rejects(languages.save({ code: "zh", name: "中文", translations: [], translationRevision: 0 }), {
+      statusCode: 409
+    });
+    assert.equal(state.languages.zh.customMessages["custom.notice"], "这是通知");
     delete state.languages.zh.customMessages;
     state.languages.zh.translationGeneration = "v2";
     assert.equal((await translation.run({ code: "zh", keys: ["custom.notice"], generation: "v1" })).obsolete, true);

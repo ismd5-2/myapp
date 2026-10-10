@@ -82,7 +82,7 @@ async function update(input = {}) {
   const announcementContent = String(input.announcementContent ?? current.announcement.content).trim();
   const announcementFormat = input.announcementFormat ?? current.announcement.format;
   if (!["text", "template"].includes(announcementFormat)) throw new AppError(400, "admin.site_announcement_invalid");
-  if (announcementFormat === "template") announcementTemplate.validate(announcementContent);
+  if (announcementFormat === "template") await announcementTemplate.render(announcementContent, language);
   if (
     announcementTitle.length > 160 ||
     announcementContent.length > (announcementFormat === "template" ? announcementTemplate.MAX_CONTENT : 5000)

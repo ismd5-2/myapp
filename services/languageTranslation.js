@@ -233,6 +233,7 @@ async function run(payload, context = {}) {
           for (const part of parts.slice(0, -1)) target = target[part] ||= {};
           target[parts.at(-1)] = value;
         }
+        language.translation = { ...language.translation, revision: (language.translation?.revision || 0) + 1 };
         translated++;
       });
     }

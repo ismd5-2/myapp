@@ -82,6 +82,16 @@ async function main() {
         res.end(JSON.stringify(payload));
         return;
       }
+      if (url.pathname === "/fixture/translation") {
+        const target = state.languages[input.code];
+        let messages = target.messages;
+        const parts = input.key.split(".");
+        for (const part of parts.slice(0, -1)) messages = messages[part] ||= {};
+        messages[parts.at(-1)] = "Automatic translation";
+        target.translation = { revision: 1, status: "running" };
+        res.end("{}");
+        return;
+      }
       if (url.pathname === "/api/admin/languages/schema") {
         res.end(JSON.stringify(languages.schema()));
         return;
@@ -149,6 +159,33 @@ async function main() {
         await page.click("[data-language-save]");
         await page.waitForFunction(() => document.querySelector("[data-language-code]").disabled);
         assert.equal(jobs.at(-1).code, "de");
+        const keys = await page.evaluate(() =>
+          [...document.querySelectorAll("textarea[data-translation-key]")]
+            .filter(input => !input.placeholder.includes("{{"))
+            .slice(0, 2)
+            .map(input => input.dataset.translationKey)
+        );
+        await page.focus('textarea[data-translation-key="' + keys[0] + '"]');
+        await page.type('textarea[data-translation-key="' + keys[0] + '"]', "Manual draft");
+        await page.evaluate(async key => {
+          await fetch("/fixture/translation", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ code: "de", key })
+          });
+          handlers["admin:languages"]();
+        }, keys[1]);
+        await page.waitForFunction(
+          key =>
+            document.querySelector('textarea[data-translation-key="' + key + '"]').value === "Automatic translation",
+          {},
+          keys[1]
+        );
+        assert.equal(
+          await page.$eval('textarea[data-translation-key="' + keys[0] + '"]', input => input.value),
+          "Manual draft"
+        );
+        assert.equal(await page.evaluate(() => document.activeElement.dataset.translationKey), keys[0]);
       }
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
       await page.evaluate(() => document.getElementById("panel").replaceChildren());

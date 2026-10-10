@@ -2596,7 +2596,8 @@
     "current_language": "Current language",
     "invalid": "Invalid EJS template or rendering time limit exceeded.",
     "example": "Insert example",
-    "replace": "Replace current content with the example template?"
+    "replace": "Replace current content with the example template?",
+    "busy": "The announcement renderer is busy. Please try again."
   },
   "language_auto": {
     "settings": "Automatic translation",
