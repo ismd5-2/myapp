@@ -196,7 +196,8 @@ test("addon host receives core platform services through the shared capability s
       )
     );
   assert.match(source, /permissions\.has\("jobs:enqueue"\)/);
-  assert.match(source, /require\("\.\.\/jobQueue"\)\.enqueue/);
+  assert.match(source, /require\("\.\/jobs"\)\(doc\._id, limits\)/);
+  assert.match(read("services/addons/jobs.js"), /queue\.enqueue/);
   assert.match(source, /permissions\.has\("cron:manage"\)/);
   assert.match(source, /cronTimers\.size >= limits\.cronEntries/);
 });

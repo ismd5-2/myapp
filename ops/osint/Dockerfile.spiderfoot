@@ -1,0 +1,17 @@
+FROM python:3.11-slim-bookworm
+RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
+RUN mkdir /opt/spiderfoot && curl -fsSL https://github.com/smicallef/spiderfoot/archive/refs/tags/v4.0.tar.gz | tar xz --strip-components=1 -C /opt/spiderfoot \
+    && sed -i 's/pyyaml>=5.4.1,<6/pyyaml==6.0.2/' /opt/spiderfoot/requirements.txt \
+    && pip install --no-cache-dir -r /opt/spiderfoot/requirements.txt \
+    && mkdir -p /opt/spiderfoot/cache /opt/spiderfoot/logs \
+    && chown -R 1000:1000 /opt/spiderfoot \
+    && python /opt/spiderfoot/sf.py --version
+RUN sed -i "s/'verify': True/'verify': False/; s/'fetchcerts': True/'fetchcerts': False/" /opt/spiderfoot/modules/sfp_crt.py
+ENV OSINT_TOOL=spiderfoot OSINT_VERSION=4.0
+WORKDIR /opt/worker
+COPY --chmod=644 worker.py ./
+RUN useradd -u 1000 -m worker
+USER worker
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+EXPOSE 8765
+CMD ["python", "worker.py"]

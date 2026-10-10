@@ -1,3 +1,7 @@
+## 5 addon OSINT — core 1.50.0, 2026-10-10
+
+Thêm 5 gói độc lập 1.0.0, worker CLI riêng, hàng đợi scoped, lịch sử theo owner và socket, i18n Metronic. Phạm vi/giới hạn và vận hành: [OSINT_ADDONS.md](OSINT_ADDONS.md). Epieos chờ API chính thức, không chứng nhận tra cứu thật. CI/deploy/runtime cần exact-SHA; Full CI không được yêu cầu. Không thay trạng thái R8/LB-B/HA.
+
 # Trạng thái dự án QuangIT
 
 ## Admin Load Balancing — core 1.49.0, 2026-10-09

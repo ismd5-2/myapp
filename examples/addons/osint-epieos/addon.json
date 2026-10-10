@@ -1,0 +1,34 @@
+{
+  "apiVersion": 1,
+  "id": "osint-epieos",
+  "name": "Epieos",
+  "version": "1.0.0",
+  "core": ">=1.50.0 <2.0.0",
+  "description": "Kết nối API Epieos chính thức để tra email và số điện thoại; cần được nhà cung cấp cấp API.",
+  "entry": "server.js",
+  "ui": "ui.js",
+  "access": "admin",
+  "permissions": [
+    "jobs:enqueue",
+    "cron:manage",
+    "network:outbound"
+  ],
+  "settings": [],
+  "dataVersion": 1,
+  "native": {
+    "entry": "host.js",
+    "routes": [
+      {
+        "prefix": "/api/addons/osint-epieos",
+        "export": "api",
+        "public": false
+      }
+    ]
+  },
+  "display": {
+    "template": "views/osint.ejs",
+    "assets": [],
+    "publicAssets": [],
+    "styles": []
+  }
+}

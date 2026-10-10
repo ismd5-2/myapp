@@ -1,0 +1,11 @@
+FROM python:3.11-slim-bookworm
+COPY install-amass.py /tmp/install-amass.py
+RUN python /tmp/install-amass.py && amass -version
+ENV OSINT_TOOL=amass OSINT_VERSION=4.2.0
+WORKDIR /opt/worker
+COPY --chmod=644 worker.py ./
+RUN useradd -u 1000 -m worker
+USER worker
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+EXPOSE 8765
+CMD ["python", "worker.py"]
