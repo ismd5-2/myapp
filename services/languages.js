@@ -3,6 +3,8 @@ const config = require("./config");
 const i18n = require("./i18n");
 const AppError = require("./appError");
 const localeStore = require("./localeStore");
+const translation = require("./languageTranslation");
+const crypto = require("node:crypto");
 
 function flatten(value, prefix = "", result = {}) {
   for (const [key, child] of Object.entries(value || {})) {
@@ -24,12 +26,14 @@ function schema() {
   }
   return {
     defaultLanguage: i18n.normalize(config.get("site_language", "vi")),
+    translation: translation.settings(),
     keys: Object.keys(vi)
       .sort()
       .map(key => ({ key, vi: vi[key], en: en[key], variables: variables(vi[key]) })),
     languages: i18n.languages().map(item => ({
       code: item.code,
       name: item.name,
+      translation: translation.status(item.code),
       values: {
         ...flatten(item.messages),
         ...Object.fromEntries(
@@ -134,16 +138,25 @@ function validate(input) {
 }
 
 async function save(input, creating = false) {
-  return localeStore.update(state => {
+  if (input.autoTranslate !== undefined && typeof input.autoTranslate !== "boolean")
+    throw new AppError(400, "languages.invalid");
+  const saved = localeStore.update(state => {
     const item = validate(input);
     const exists = i18n.languages().some(row => row.code === item.code);
     if (creating && exists) throw new AppError(409, "languages.exists");
     if (!creating && !exists) throw new AppError(404, "errors.not_found");
     if (input.translations === undefined)
       item.customMessages = i18n.languages().find(row => row.code === item.code)?.customMessages || {};
-    state.languages[item.code] = item;
+    const previous = state.languages[item.code];
+    state.languages[item.code] = {
+      ...item,
+      translation: previous?.translation,
+      translationGeneration: creating ? crypto.randomUUID() : previous?.translationGeneration || "builtin"
+    };
     return item;
   });
+  if (creating && input.autoTranslate !== false) await translation.queueMissing(saved.code);
+  return saved;
 }
 
 async function remove(code) {
@@ -156,7 +169,9 @@ async function remove(code) {
   });
 }
 async function addKey(input) {
-  return localeStore.update(state => {
+  if (input.autoTranslate !== undefined && typeof input.autoTranslate !== "boolean")
+    throw new AppError(400, "languages.invalid");
+  const saved = localeStore.update(state => {
     const key = typeof input?.key === "string" ? input.key.trim() : "";
     if (
       !/^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)*$/.test(key) ||
@@ -186,11 +201,14 @@ async function addKey(input) {
             .map(name => "{{" + name + "}}")
             .join(", ")
         });
-    const item = { key, values };
+    const item = { key, values, sourceLanguage: values.vi ? "vi" : Object.keys(values)[0] };
     const next = [...existing, item];
     if (Buffer.byteLength(JSON.stringify(next)) > 256 * 1024) throw new AppError(400, "languages.invalid");
     state.keys = next;
     return item;
   });
+  if (input.autoTranslate !== false)
+    for (const { code } of i18n.languages()) await translation.queueMissing(code, [saved.key]);
+  return saved;
 }
 module.exports = { validate, save, remove, schema, fromInputs, addKey };

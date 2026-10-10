@@ -97,7 +97,10 @@ test("admin language save reaches frontend bundle and safely embeds script-like 
     await languages.save({ code: "vi", name: "Vietnamese", translations: [{ key, value: malicious }] });
     const app = setup({ lang: "vi", messages: i18n.bundle("vi") });
     assert.equal(app.t(key), malicious);
-    await languages.save({ code: "fr", name: "Français", translations: [{ key, value: "Tests complets" }] }, true);
+    await languages.save(
+      { code: "fr", name: "Français", translations: [{ key, value: "Tests complets" }], autoTranslate: false },
+      true
+    );
     assert.equal(setup({ lang: "fr", messages: i18n.bundle("fr") }).t(key), "Tests complets");
     const view = require("../../services/view");
     const ejs = require("ejs");

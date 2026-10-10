@@ -4,6 +4,7 @@
 const config = require("./config");
 const AppError = require("./appError");
 const storage = require("./storage");
+const announcementTemplate = require("./announcementTemplate");
 
 const THEMES = ["light", "dark", "system"];
 
@@ -37,6 +38,9 @@ function get() {
     },
     theme: normalizeTheme(value("site_theme", "system")),
     language: normalizeLanguage(value("site_language", "vi")),
+    languages: require("./i18n")
+      .languages()
+      .map(({ code, name }) => ({ code, name })),
     maintenance: value("maintenance", false) === true,
     requireEmailVerification: value("require_email_verification", false) === true,
     singleLoginSession: require("./sessionPolicy").singleSession(),
@@ -45,6 +49,7 @@ function get() {
       enabled: value("site_announcement_enabled", false) === true,
       title: String(value("site_announcement_title", "") || ""),
       content: String(value("site_announcement_content", "") || ""),
+      format: value("site_announcement_format", "text") === "template" ? "template" : "text",
       version: Number(value("site_announcement_version", 1)) || 1
     }
   };
@@ -75,7 +80,13 @@ async function update(input = {}) {
     input.announcementEnabled === undefined ? current.announcement.enabled : input.announcementEnabled === true;
   const announcementTitle = String(input.announcementTitle ?? current.announcement.title).trim();
   const announcementContent = String(input.announcementContent ?? current.announcement.content).trim();
-  if (announcementTitle.length > 160 || announcementContent.length > 5000) {
+  const announcementFormat = input.announcementFormat ?? current.announcement.format;
+  if (!["text", "template"].includes(announcementFormat)) throw new AppError(400, "admin.site_announcement_invalid");
+  if (announcementFormat === "template") announcementTemplate.validate(announcementContent);
+  if (
+    announcementTitle.length > 160 ||
+    announcementContent.length > (announcementFormat === "template" ? announcementTemplate.MAX_CONTENT : 5000)
+  ) {
     throw new AppError(400, "admin.site_announcement_invalid");
   }
 
@@ -136,6 +147,7 @@ async function update(input = {}) {
       description: "Visitor announcement content",
       public: true
     },
+    { key: "site_announcement_format", value: announcementFormat, type: "string", description: "Announcement format" },
     {
       key: "site_announcement_version",
       value: announcementVersion,

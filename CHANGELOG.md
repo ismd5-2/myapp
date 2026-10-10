@@ -1,3 +1,9 @@
+## 1.50.3 — 2026-10-10
+
+- Thông báo website hỗ trợ EJS/HTML/CSS/JS, i18n t/App.t, template ví dụ và ngôn ngữ xem trước trong khung riêng; giữ text mode/snooze.
+- Tự động dịch key mới sang ngôn ngữ đã cài và dịch key còn thiếu khi thêm ngôn ngữ. Google Cloud/MyMemory/auto fallback, key mã hóa, checkpoint giữ bản dịch thủ công, pause quota và resume 24 giờ, trạng thái socket.
+- Targeted tests trên VPS 2, Fast CI/exact-SHA deploy. Không Full CI. Xem docs/ANNOUNCEMENT_TEMPLATE_I18N.md.
+
 ## 1.50.2 — 2026-10-10
 
 - Cải thiện Website → Thông báo và Thiết lập website → Thông báo với preview, đếm ký tự và validation; chọn gửi dưới tên hệ thống/quản trị viên và mức thông báo.

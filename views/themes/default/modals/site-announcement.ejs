@@ -13,7 +13,11 @@
         </button>
       </div>
       <div class="modal-body py-8">
-        <div class="fs-5 text-gray-700 lh-lg" style="white-space: pre-line"><%=announcement.content%></div>
+        <% if (announcement.format === "template") { %>
+          <iframe class="w-100 border-0" height="380" title="<%=announcement.title || t("site_announcement.default_title")%>" sandbox="allow-scripts" data-announcement-document="<%=announcement.document%>"></iframe>
+        <% } else { %>
+          <div class="fs-5 text-gray-700 lh-lg" style="white-space: pre-line"><%=announcement.content%></div>
+        <% } %>
       </div>
       <div class="modal-footer border-0 pt-0 d-flex flex-wrap justify-content-between gap-3">
         <button type="button" class="btn btn-light" data-bs-dismiss="modal"><%=t("site_announcement.close")%></button>

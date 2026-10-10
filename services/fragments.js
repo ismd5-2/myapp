@@ -3,6 +3,7 @@
  */
 const AppError = require("./appError");
 const view = require("./view");
+const announcementTemplate = require("./announcementTemplate");
 
 const sections = new Map();
 const modals = new Map();
@@ -89,13 +90,19 @@ registerModal("home", "test", {
 
 registerModal("site", "announcement", {
   view: "site-announcement",
-  data: req => {
+  data: async req => {
     const configs = globalThis.configs || {};
     const enabled = configs.site_announcement_enabled === true;
     const preview = req.user?.role === "admin" && req.body?.preview === true;
     if (!enabled && !preview) throw new AppError(404, "errors.fragment_not_found");
+    const format = preview ? req.body?.format || "text" : configs.site_announcement_format || "text";
+    if (!["text", "template"].includes(format)) throw new AppError(400, "admin.site_announcement_invalid");
+    const content = preview ? String(req.body?.content || "") : String(configs.site_announcement_content || "");
+    const lang = preview ? require("./i18n").normalize(req.body?.language, req.lang) : req.lang;
     return {
       announcement: {
+        format,
+        document: format === "template" ? await announcementTemplate.render(content, lang) : "",
         title: preview ? String(req.body?.title || "") : String(configs.site_announcement_title || ""),
         content: preview ? String(req.body?.content || "") : String(configs.site_announcement_content || ""),
         version: Number(configs.site_announcement_version || 1) || 1,
