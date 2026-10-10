@@ -1,0 +1,23 @@
+{
+  "screen": {
+    "title": "AI Voice Studio",
+    "description": "Generate Vietnamese speech using Kokoro on VPS 2."
+  },
+  "form": {
+    "text": "Text",
+    "placeholder": "Enter up to 700 Vietnamese characters...",
+    "voice": "Voice",
+    "speed": "Speed",
+    "format": "Format",
+    "generate": "Generate speech",
+    "download": "Download audio"
+  },
+  "status": {
+    "idle": "Enter text to begin.",
+    "loading": "Loading voices...",
+    "generating": "Generating audio...",
+    "ready": "Audio generated successfully.",
+    "unavailable": "Voice service is temporarily unavailable.",
+    "invalid": "Please enter 1 to 700 characters."
+  }
+}
