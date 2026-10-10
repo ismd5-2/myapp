@@ -4,11 +4,7 @@ const path = require("node:path");
 const { ZipFile } = require("yazl");
 
 const PUBLIC_EXAMPLES = new Set([
-  "osint-sherlock",
-  "osint-spiderfoot",
-  "osint-epieos",
-  "osint-theharvester",
-  "osint-amass",
+  "osint",
   "personal-notes",
   "personal-profile",
   "url-shortener",
@@ -27,6 +23,11 @@ const PUBLIC_EXAMPLES = new Set([
 ]);
 
 const LEGACY_COMPONENTS = new Set([
+  "osint-sherlock",
+  "osint-spiderfoot",
+  "osint-epieos",
+  "osint-theharvester",
+  "osint-amass",
   "qr-studio",
   "domain-dns",
   "ssl-checker",

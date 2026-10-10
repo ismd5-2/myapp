@@ -1,0 +1,4 @@
+{
+  "osint.js": "../_shared/osint.js",
+  "ui.js": "../_shared/osint-ui.js"
+}

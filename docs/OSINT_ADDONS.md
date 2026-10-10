@@ -1,3 +1,18 @@
+# OSINT hợp nhất — core 1.50.1
+Ngày 2026-10-10. Cài một gói osint 1.0.0 trong Tiện ích mẫu, mở OSINT và chọn một trong năm tab. Chỉ một mục menu/cài/bật/tắt; mỗi công cụ vẫn có lịch sử, cấu hình và một lượt active theo owner riêng. Minimum role admin và phạm vi nguồn dữ liệu bên dưới giữ nguyên; Epieos chưa có API live.
+
+## Chuyển từ năm gói 1.0.0
+
+Sau deploy đúng SHA, chạy trong container app: node scripts/consolidate-osint.js --sha FULL_MERGED_SHA. Script chỉ dùng MONGO_URI runtime, từ chối nếu SHA khác hoặc scan cũ chưa idle. Chờ/dừng scan cũ trong UI rồi chạy lại. Script cài gói chung, tắt năm gói cũ, copy Settings/Scan sang collection tách theo tool, giữ nguyên ciphertext/owner/ObjectId/result/ngày TTL, kiểm từng trường và ghi checkpoint. Chuyển menu của các tài khoản đã bật ít nhất một công cụ; không tự bật cho tài khoản chưa dùng. Bật gói chung rồi uninstall năm gói cũ với deleteData=false. Dữ liệu nguồn và ZIP backup được giữ; rerun bỏ qua checkpoint để không phục hồi lịch sử người dùng đã xóa sau cutover. Script kiểm addon không liên quan giữ nguyên digest/enabled.
+
+Gói chung dùng API /api/addons/osint/tools/TOOL và trang /addons/osint. Năm ZIP legacy giữ source cho rollback, không xuất hiện trong catalog công khai. Để rollback: tắt osint, cài lại ZIP backup qua manager và bật gói cũ; không xóa dữ liệu osint cho tới khi xác nhận. Tra cứu mới sau cutover nằm ở collection chung riêng từng tool; rollback về nguồn cũ không tự đồng bộ các kết quả mới này. Không tự động chuyển database khi chỉ deploy core, cần chạy script một lần cho hệ thống cũ. Cài mới chỉ cần gói osint và cấu hình khóa worker tại bốn tab.
+
+## Acceptance hợp nhất
+
+Targeted unit/standalone ZIP/catalog PASS; isolated Mongo kiểm năm handler/model, owner/tool isolation, encrypted settings, cancel/failure/stop và history download; migration kiểm ciphertext/owner/result/menu/originals/checkpoint-rerun. Browser vi/en 390/1280 kiểm năm tab Bootstrap, đúng API, AJAX, safe text và cleanup 10 socket listeners. Những kiểm tra này dùng provider mô phỏng, không thay chứng nhận live nguồn bên dưới. Full CI không được yêu cầu. CI/deploy/current-SHA readiness và provider smoke kiểm khi phát hành.
+
+## Lịch sử bản năm gói
+
 # 5 tiện ích OSINT — core 1.50.0
 Ngày 2026-10-10. Gói mẫu độc lập 1.0.0: Sherlock, SpiderFoot, theHarvester, OWASP Amass và Epieos.
 
