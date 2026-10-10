@@ -192,15 +192,10 @@ module.exports = (host, endpoints, upstream, error) => {
         }
       });
     },
-    async stop() {
+    stop() {
+      // Core reload/validation releases this observer; provider jobs are durable and independent.
       stopped = true;
       if (timer) host.services.cron.clear(timer);
-      const rows = await Job.find({ status: { $in: ["queued", "running"] }, expiresAt: { $gt: new Date() } }).lean();
-      for (const row of rows)
-        await upstream("/v1/jobs/" + row.providerId + "/cancel", {
-          method: "POST",
-          signal: AbortSignal.timeout(5000)
-        }).catch(() => {});
     },
     async removeData() {
       const rows = await Job.find({ expiresAt: { $gt: new Date() } }).lean();

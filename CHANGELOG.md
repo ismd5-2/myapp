@@ -1,3 +1,7 @@
+## 1.50.10 — 2026-10-11
+
+- AI Voice Studio 1.2.1 giữ job provider khi core reload/validation/restart; chỉ cancel owner hoặc deleteData huỷ job.
+
 ## 1.50.9 — 2026-10-11
 
 - AI Voice Studio 1.2.0: TTS async API/UI, owner isolation, cancel/resume, SQLite/checkpoints và file TTL 24h; resource admission và streaming dài. Không quota tổng lượt/ký tự; không thay R8/HA.
