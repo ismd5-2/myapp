@@ -33,7 +33,8 @@ const SITE_FIELDS = Object.freeze({
   language: ["site_language", "string", 10],
   announcementEnabled: ["site_announcement_enabled", "boolean"],
   announcementTitle: ["site_announcement_title", "string", 160],
-  announcementContent: ["site_announcement_content", "string", 5000]
+  announcementContent: ["site_announcement_content", "string", 64000],
+  announcementFormat: ["site_announcement_format", "string", 10]
 });
 function invalid(code = 400) {
   throw new AppError(code, "errors.validation");
@@ -449,7 +450,8 @@ async function exportBundle(req, resources) {
               language: value.language,
               announcementEnabled: value.announcement.enabled,
               announcementTitle: value.announcement.title,
-              announcementContent: value.announcement.content
+              announcementContent: value.announcement.content,
+              announcementFormat: value.announcement.format
             }
           ];
         } else {

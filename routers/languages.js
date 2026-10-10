@@ -3,8 +3,27 @@ const middleware = require("../middleware");
 const languages = require("../services/languages");
 const i18n = require("../services/i18n");
 const audit = require("../services/audit");
+const translation = require("../services/languageTranslation");
 const router = express.Router();
 router.use(middleware.auth, middleware.admin);
+router.put("/translation/settings", async (req, res, next) => {
+  try {
+    const item = await translation.configure(req.body);
+    await audit.record(req, { action: "language.translation.settings", resource: "language" });
+    res.apiSuccess(item);
+  } catch (error) {
+    next(error);
+  }
+});
+router.post("/:code/translate", async (req, res, next) => {
+  try {
+    const item = await translation.retry(req.params.code);
+    await audit.record(req, { action: "language.translation.retry", resource: "language", target: req.params.code });
+    res.apiSuccess(item);
+  } catch (error) {
+    next(error);
+  }
+});
 router.get("/schema", (req, res) => res.apiSuccess(languages.schema()));
 router.post("/keys", async (req, res, next) => {
   try {

@@ -1,3 +1,7 @@
+## Thông báo template / dịch tự động — core 1.50.3, 2026-10-10
+
+Bổ sung template EJS/HTML/CSS/JS + i18n và dịch tự động key/ngôn ngữ mới qua Job Queue. Checkpoint, manual edit/source/generation guard, quota resume 24 giờ; Google Cloud/MyMemory/auto fallback. Giới hạn/test: [ANNOUNCEMENT_TEMPLATE_I18N.md](ANNOUNCEMENT_TEMPLATE_I18N.md). CI/deploy cần exact-SHA; không chứng nhận chất lượng dịch máy hoặc Google live khi chưa có key. Không thay trạng thái R8/HA, không Full CI.
+
 ## Trình soạn thông báo — core 1.50.2, 2026-10-10
 
 Cải thiện hai màn Website/Thông báo và Thiết lập website/Thông báo: preview an toàn, counter, validation, system/admin sender, giữ draft và chống submit trùng. Chỉnh nội dung giữ thời gian ẩn; reshow/re-enable đổi version. Chi tiết/test và giới hạn: [NOTIFICATION_COMPOSER.md](NOTIFICATION_COMPOSER.md). CI/deploy/runtime phải đối chiếu SHA cuối; Full CI không được yêu cầu. R8 vẫn tạm dừng theo issue #232.

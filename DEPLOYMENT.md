@@ -1,3 +1,7 @@
+## Thông báo template / dịch tự động — core 1.50.3, 2026-10-10
+
+Không thêm dependency/env/service/volume hoặc schema migration. Dùng Config private, credential encryption hiện có, locales/runtime và CoreJob. Giữ TOTP_ENCRYPTION_KEY/locale runtime khi backup hoặc chuyển VPS. Cấu hình Google Cloud API key và MyMemory email/provider tại Quản lý ngôn ngữ → Dịch tự động; auto mặc định dùng MyMemory nếu chưa có Google key. Quota pause tiếp tục sau 24 giờ; không backfill các ngôn ngữ cũ khi deploy. Template chỉ dành admin tin cậy, context/process giới hạn và iframe allow-scripts; không hạ CSP. [Hướng dẫn và giới hạn](docs/ANNOUNCEMENT_TEMPLATE_I18N.md). Deploy exact-SHA/health/readiness/provider smoke theo pipeline; không tự Full CI.
+
 ## Trình soạn thông báo — core 1.50.2, 2026-10-10
 
 Không thêm env/service/volume/dependency hoặc migration. Giữ Config/Notification hiện có. Chỉnh chữ thông báo chung giữ thời gian ẩn của khách; reshow/bật lại đổi version, client nhận ở lần tải cấu hình kế tiếp. API gửi cũ mặc định messages; system dùng preferences hệ thống và tên/logo website. Xem [docs/NOTIFICATION_COMPOSER.md](docs/NOTIFICATION_COMPOSER.md). Deploy exact-SHA/health/readiness/provider smoke theo pipeline; không tự chạy Full CI.

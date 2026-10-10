@@ -106,6 +106,7 @@ module.exports = {
   permissionEngine,
   eventBus,
   jobQueue,
+  languageTranslation: require("./languageTranslation"),
   webhooks: require("./webhooks"),
   apiManagement: require("./apiManagement"),
   trash: require("./trash"),

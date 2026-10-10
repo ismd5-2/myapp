@@ -3,6 +3,13 @@ const secretCrypto = require("./secretCrypto");
 const AppError = require("./appError");
 
 const PROVIDERS = [
+  {
+    id: "translation_google_api_key",
+    provider: "Google Cloud Translation",
+    module: "languages",
+    label: "API key",
+    mode: "local"
+  },
   { id: "storage_s3_access_key", provider: "Object Storage", module: "storage", label: "Access key", mode: "local" },
   { id: "storage_s3_secret_key", provider: "Object Storage", module: "storage", label: "Secret key", mode: "local" },
   {

@@ -18,7 +18,10 @@ test("managed language CRUD, fallbacks, current auth footer and default protecti
   try {
     await languages.save({ code: "en", name: "English", messages: { login: "Log in" } });
     assert.equal(i18n.translate("en", "password"), i18n.baseDictionary("en").password);
-    await languages.save({ code: "fr", name: "Français", messages: { login: "Connexion" } }, true);
+    await languages.save(
+      { code: "fr", name: "Français", messages: { login: "Connexion" }, autoTranslate: false },
+      true
+    );
     assert.equal(i18n.normalize("fr-FR"), "fr");
     assert.equal(i18n.translate("fr", "login"), "Connexion");
     assert.equal(i18n.translate("fr", "email"), i18n.translate("vi", "email"));

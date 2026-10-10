@@ -2585,5 +2585,40 @@
     "search_failed": "Không tải được danh sách người nhận. Thử tìm lại.",
     "confirm_send": "Gửi thông báo này tới {{recipient}}?",
     "saved": "Đã lưu thông báo. Các kênh gửi tuân theo tùy chọn của người nhận."
+  },
+  "announcement_template": {
+    "format": "Định dạng nội dung",
+    "text": "Văn bản",
+    "mode": "EJS / HTML / CSS / JavaScript",
+    "help": "Template hỗ trợ t(\"key\"), lang, site.name; CSS trong <style>, JavaScript trong <script>. Mã chạy trong khung thông báo riêng. Không có include hoặc dữ liệu tài khoản.",
+    "preview_help": "Nhấn Xem trước để chạy template bằng ngôn ngữ đã chọn.",
+    "preview_language": "Ngôn ngữ xem trước",
+    "current_language": "Ngôn ngữ hiện tại",
+    "invalid": "Template EJS không hợp lệ hoặc vượt giới hạn thời gian xử lý.",
+    "example": "Chèn ví dụ",
+    "replace": "Thay nội dung hiện tại bằng template ví dụ?",
+    "busy": "Khung thông báo đang bận xử lý. Vui lòng thử lại."
+  },
+  "language_auto": {
+    "settings": "Dịch tự động",
+    "provider": "Dịch vụ dịch",
+    "auto": "Tự động: Google → MyMemory",
+    "google": "Google Cloud Translation",
+    "mymemory": "MyMemory",
+    "google_key": "Google Cloud Translation API key",
+    "key_configured": "Đã cấu hình; để trống để giữ key",
+    "key_empty": "Chưa có key Google",
+    "email": "Email MyMemory (không bắt buộc)",
+    "help": "Nhập nội dung ở một ngôn ngữ nguồn, để trống các bản dịch cần tự tạo. Chỉ dịch phần còn thiếu; không ghi đè bản dịch đã nhập. Nội dung nguồn được gửi đến dịch vụ đã chọn. MyMemory có hạn mức; khi hết, hệ thống tiếp tục sau 24 giờ.",
+    "new_key": "Tự động dịch key mới sang các ngôn ngữ đã thêm",
+    "new_language": "Tự động dịch các key còn thiếu khi thêm ngôn ngữ",
+    "queued": "Đang chờ dịch",
+    "running": "Đang dịch",
+    "paused": "Tạm dừng do hạn mức",
+    "failed": "Dịch lỗi; kiểm tra dịch vụ rồi thử lại",
+    "completed": "Đã dịch",
+    "missing": "Còn thiếu {{count}} bản dịch",
+    "retry": "Dịch phần còn thiếu",
+    "started": "Đã đưa phần còn thiếu vào hàng đợi dịch."
   }
 }

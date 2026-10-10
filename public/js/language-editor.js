@@ -16,6 +16,8 @@ window.renderLanguageEditor = async (panel, vi) => {
   let items = schema.languages,
     selected = null,
     values = {},
+    initialValues = {},
+    editingRevision = 0,
     dirty = false,
     page = 0,
     saving = false;
@@ -37,6 +39,13 @@ window.renderLanguageEditor = async (panel, vi) => {
     wrap.append(node("span", caption, "form-label d-block"), control);
     target.append(wrap);
   };
+  const autoTranslate = node("input", "", "form-check-input");
+  autoTranslate.type = "checkbox";
+  autoTranslate.checked = true;
+  autoTranslate.dataset.autoTranslate = "language";
+  const autoWrap = node("label", "", "form-check d-flex gap-3 col-12");
+  autoWrap.append(autoTranslate, node("span", App.t("language_auto.new_language"), "form-check-label text-gray-800"));
+  metadata.append(autoWrap);
   const code = node("input", "", "form-control");
   code.required = true;
   code.pattern = "[a-z]{2}";
@@ -160,6 +169,7 @@ window.renderLanguageEditor = async (panel, vi) => {
       input.rows = 2;
       input.maxLength = 10000;
       input.dataset.translationKey = item.key;
+      input.disabled = saving;
       input.value = values[item.key] || "";
       input.placeholder = item[selected === "en" ? "en" : "vi"];
       const check = () => {
@@ -207,8 +217,12 @@ window.renderLanguageEditor = async (panel, vi) => {
     keyForm.hidden = true;
     selected = item?.code || null;
     values = { ...item?.values };
+    initialValues = { ...values };
+    editingRevision = item?.translation?.revision || 0;
     dirty = false;
     page = 0;
+    autoWrap.hidden = Boolean(item);
+    autoTranslate.checked = true;
     code.value = item?.code || "";
     code.disabled = Boolean(item);
     name.value = item?.name || "";
@@ -243,6 +257,19 @@ window.renderLanguageEditor = async (panel, vi) => {
             (item.code === schema.defaultLanguage ? App.t("frontend.language_editor.default") : "")
         )
       );
+      const progress = node("div", "", "text-muted fs-7 w-100");
+      progress.dataset.translationStatus = item.code;
+      const state = item.translation || {};
+      const statusLabels = {
+        queued: App.t("language_auto.queued"),
+        running: App.t("language_auto.running"),
+        paused: App.t("language_auto.paused"),
+        failed: App.t("language_auto.failed"),
+        completed: App.t("language_auto.completed")
+      };
+      progress.textContent =
+        (statusLabels[state.status] || "") + " · " + App.t("language_auto.missing", { count: state.missing || 0 });
+      row.append(progress);
       row.append(
         App.actionMenu(
           [
@@ -252,6 +279,19 @@ window.renderLanguageEditor = async (panel, vi) => {
                 if (!saving && (await canDiscard())) {
                   open(item);
                   name.focus();
+                }
+              }
+            },
+            {
+              label: App.t("language_auto.retry"),
+              action: async () => {
+                if (saving) return;
+                try {
+                  await request("/" + item.code + "/translate", { method: "POST" });
+                  App.toast(App.t("language_auto.started"));
+                  await refreshStatus();
+                } catch (error) {
+                  App.toast(error.message, true);
                 }
               }
             },
@@ -308,6 +348,13 @@ window.renderLanguageEditor = async (panel, vi) => {
   const keyFields = node("div", "", "row g-4 mb-5");
   const keySave = node("button", App.t("frontend.language_editor.save_key_and_translations"), "btn btn-sm btn-primary");
   keySave.type = "submit";
+  const keyAuto = node("input", "", "form-check-input");
+  keyAuto.type = "checkbox";
+  keyAuto.checked = true;
+  keyAuto.dataset.autoTranslate = "key";
+  const keyAutoWrap = node("label", "", "form-check d-flex gap-3 mb-4");
+  keyAutoWrap.append(keyAuto, node("span", App.t("language_auto.new_key"), "form-check-label text-gray-800"));
+  keyForm.append(keyAutoWrap);
   keyForm.append(node("h3", App.t("frontend.language_editor.add_translation_key"), "fs-3 mb-5"));
   field(App.t("frontend.language_editor.new_key"), key, keyForm, "d-block mb-4");
   keyForm.append(
@@ -372,6 +419,7 @@ window.renderLanguageEditor = async (panel, vi) => {
         method: "POST",
         body: {
           key: key.value,
+          autoTranslate: keyAuto.checked,
           translations: [...keyFields.querySelectorAll("textarea")].map(input => ({
             code: input.dataset.newKeyLanguage,
             value: input.value
@@ -446,6 +494,8 @@ window.renderLanguageEditor = async (panel, vi) => {
         body: {
           code: code.value,
           name: name.value,
+          autoTranslate: !selected && autoTranslate.checked,
+          translationRevision: editingRevision,
           translations: schema.keys.map(item => ({ key: item.key, value: values[item.key] || "" }))
         }
       });
@@ -459,6 +509,7 @@ window.renderLanguageEditor = async (panel, vi) => {
       App.toast(App.t("frontend.language_editor.language_saved"));
     } catch (error) {
       App.toast(error.message, true);
+      await refreshStatus();
     } finally {
       saving = false;
       for (const input of form.querySelectorAll("input, textarea, select, button"))
@@ -469,6 +520,110 @@ window.renderLanguageEditor = async (panel, vi) => {
       draw();
     }
   });
+  const translationForm = node("form", "", "card card-body border mb-6");
+  translationForm.append(node("h3", App.t("language_auto.settings"), "fs-4"));
+  const provider = node("select", "", "form-select");
+  for (const [value, key] of [
+    ["auto", "language_auto.auto"],
+    ["google", "language_auto.google"],
+    ["mymemory", "language_auto.mymemory"]
+  ]) {
+    const option = node("option", App.t(key));
+    option.value = value;
+    provider.append(option);
+  }
+  provider.value = schema.translation?.provider || "auto";
+  const googleKey = node("input", "", "form-control");
+  googleKey.type = "password";
+  googleKey.autocomplete = "new-password";
+  googleKey.placeholder = App.t(
+    schema.translation?.hasGoogleKey ? "language_auto.key_configured" : "language_auto.key_empty"
+  );
+  const email = node("input", "", "form-control");
+  email.type = "email";
+  email.value = schema.translation?.email || "";
+  field(App.t("language_auto.provider"), provider, translationForm, "d-block mb-3");
+  field(App.t("language_auto.google_key"), googleKey, translationForm, "d-block mb-3");
+  field(App.t("language_auto.email"), email, translationForm, "d-block mb-3");
+  translationForm.append(node("p", App.t("language_auto.help"), "text-muted fs-7"));
+  const settingsSave = node("button", App.t("admin.save"), "btn btn-sm btn-primary align-self-start");
+  settingsSave.type = "submit";
+  translationForm.append(settingsSave);
+  root.insertBefore(translationForm, list);
+  translationForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (saving || !translationForm.reportValidity()) return;
+    saving = true;
+    const controls = [...translationForm.querySelectorAll("input, select, button")];
+    controls.forEach(item => (item.disabled = true));
+    try {
+      schema.translation = await request("/translation/settings", {
+        method: "PUT",
+        body: { provider: provider.value, googleKey: googleKey.value, email: email.value }
+      });
+      googleKey.value = "";
+      googleKey.placeholder = App.t(
+        schema.translation.hasGoogleKey ? "language_auto.key_configured" : "language_auto.key_empty"
+      );
+      App.toast(App.t("frontend.language_editor.language_saved"));
+    } catch (error) {
+      App.toast(error.message, true);
+    } finally {
+      saving = false;
+      controls.forEach(item => (item.disabled = false));
+    }
+  });
+  let refreshing = false,
+    refreshAgain = false;
+  async function refreshStatus() {
+    if (!root.isConnected) return;
+    if (refreshing) {
+      refreshAgain = true;
+      return;
+    }
+    refreshing = true;
+    try {
+      const fresh = await request("/schema");
+      if (!root.isConnected) return;
+      const current = fresh.languages.find(item => item.code === selected);
+      if (current) {
+        for (const key of new Set([...Object.keys(values), ...Object.keys(current.values)]))
+          if ((values[key] || "") === (initialValues[key] || "")) values[key] = current.values[key] || "";
+        initialValues = { ...current.values };
+        editingRevision = current.translation?.revision || 0;
+      }
+      items = fresh.languages;
+      schema = fresh;
+      if (current) {
+        for (const input of rows.querySelectorAll("textarea[data-translation-key]"))
+          input.value = values[input.dataset.translationKey] || "";
+        updateCounter();
+      }
+      drawList();
+      await App.refreshTranslations();
+    } catch (error) {
+      if (root.isConnected) App.toast(error.message, true);
+    } finally {
+      refreshing = false;
+      if (refreshAgain) {
+        refreshAgain = false;
+        void refreshStatus();
+      }
+    }
+  }
+  const onLanguages = () => {
+    void refreshStatus();
+  };
+  App.socket?.on("admin:languages", onLanguages);
+  App.socket?.on("connect", onLanguages);
+  const observer = new MutationObserver(() => {
+    if (!root.isConnected) {
+      App.socket?.off("admin:languages", onLanguages);
+      App.socket?.off("connect", onLanguages);
+      observer.disconnect();
+    }
+  });
+  observer.observe(panel, { childList: true });
   drawList();
   open(items[0] || null);
 };

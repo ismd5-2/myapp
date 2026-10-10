@@ -2585,5 +2585,40 @@
     "search_failed": "Unable to load recipients. Try searching again.",
     "confirm_send": "Send this notification to {{recipient}}?",
     "saved": "Notification saved. Delivery channels follow the recipient’s preferences."
+  },
+  "announcement_template": {
+    "format": "Content format",
+    "text": "Plain text",
+    "mode": "EJS / HTML / CSS / JavaScript",
+    "help": "Templates support t(\"key\"), lang and site.name; CSS inside <style>, JavaScript inside <script>. Code runs in a separate announcement frame. Includes and account data are unavailable.",
+    "preview_help": "Select Preview to run the template in the chosen language.",
+    "preview_language": "Preview language",
+    "current_language": "Current language",
+    "invalid": "Invalid EJS template or rendering time limit exceeded.",
+    "example": "Insert example",
+    "replace": "Replace current content with the example template?",
+    "busy": "The announcement renderer is busy. Please try again."
+  },
+  "language_auto": {
+    "settings": "Automatic translation",
+    "provider": "Translation provider",
+    "auto": "Automatic: Google → MyMemory",
+    "google": "Google Cloud Translation",
+    "mymemory": "MyMemory",
+    "google_key": "Google Cloud Translation API key",
+    "key_configured": "Configured; leave empty to keep the key",
+    "key_empty": "No Google key configured",
+    "email": "MyMemory email (optional)",
+    "help": "Enter source text in one language and leave translations empty to generate them. Only missing entries are translated; existing translations are preserved. Source text is sent to the selected provider. MyMemory has a quota; processing resumes after 24 hours when exhausted.",
+    "new_key": "Automatically translate new keys into added languages",
+    "new_language": "Automatically translate missing keys when adding a language",
+    "queued": "Waiting for translation",
+    "running": "Translating",
+    "paused": "Paused due to quota",
+    "failed": "Translation failed; check the provider and retry",
+    "completed": "Translated",
+    "missing": "{{count}} translations missing",
+    "retry": "Translate missing entries",
+    "started": "Missing translations added to the queue."
   }
 }

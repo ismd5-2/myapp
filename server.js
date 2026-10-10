@@ -41,6 +41,7 @@ async function bootstrap() {
   require("./services/operationalMonitor").start();
   await services.systemTasks.init();
   await services.webhooks.init();
+  services.languageTranslation.init();
   await services.jobQueue.init();
   await services.cron.init();
   await services.addons.init();

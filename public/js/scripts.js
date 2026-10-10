@@ -846,6 +846,13 @@
       const element = wrapper.firstElementChild;
       if (!element) throw new Error(App.t("frontend.scripts.modal_html_is_empty"));
       host.appendChild(element);
+      for (const frame of element.querySelectorAll("iframe[data-announcement-document]")) {
+        const doc = new DOMParser().parseFromString(frame.dataset.announcementDocument, "text/html");
+        const nonce = document.querySelector("script[nonce]")?.nonce || "";
+        for (const script of doc.querySelectorAll("script")) script.setAttribute("nonce", nonce);
+        frame.srcdoc = "<!doctype html>" + doc.documentElement.outerHTML;
+        frame.removeAttribute("data-announcement-document");
+      }
       if (!window.bootstrap?.Modal) {
         element.remove();
         throw new Error(App.t("frontend.scripts.bootstrap_modal_is_unavailable"));

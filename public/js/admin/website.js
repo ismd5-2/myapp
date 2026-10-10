@@ -66,7 +66,10 @@
       const counter = node("div", "", "form-text text-end");
       counter.dataset.characterCount = "1";
       const update = () => {
-        counter.textContent = App.t("notice_editor.characters", { count: control.value.length, max });
+        counter.textContent = App.t("notice_editor.characters", {
+          count: control.value.length,
+          max: typeof max === "function" ? max() : max
+        });
       };
       control.addEventListener("input", update);
       update();
@@ -681,6 +684,25 @@
       announcementSwitchCol.append(announcementSwitch);
       announcementGrid.append(announcementSwitchCol);
 
+      const announcementFormat = document.createElement("select");
+      announcementFormat.className = "form-select";
+      announcementFormat.dataset.announcementFormat = "1";
+      for (const [value, key] of [
+        ["text", "announcement_template.text"],
+        ["template", "announcement_template.mode"]
+      ]) {
+        const option = node("option", App.t(key));
+        option.value = value;
+        announcementFormat.append(option);
+      }
+      announcementFormat.value = data.announcement?.format || "text";
+      const formatCol = node("label", "", "col-12");
+      formatCol.append(
+        node("span", App.t("announcement_template.format"), "form-label"),
+        announcementFormat,
+        node("p", App.t("announcement_template.help"), "form-text")
+      );
+      announcementGrid.append(formatCol);
       const announcementTitle = input(data.announcement?.title || "");
       announcementTitle.className = "form-control";
       announcementTitle.maxLength = 160;
@@ -694,7 +716,7 @@
       announcementContent.maxLength = 5000;
       announcementContent.value = data.announcement?.content || "";
       const titleCount = countCharacters(announcementTitle, 160);
-      const contentCount = countCharacters(announcementContent, 5000);
+      const contentCount = countCharacters(announcementContent, () => announcementContent.maxLength);
       titleCol.append(titleCount.counter);
       const contentCol = node("div", "", "col-12");
       contentCol.append(
@@ -713,8 +735,27 @@
       const reshowCol = node("div", "", "col-12");
       reshowCol.append(reshowLabel, node("div", App.t("notice_editor.reshow_help"), "form-text"));
       announcementGrid.append(reshowCol);
+      const previewLanguage = document.createElement("select");
+      previewLanguage.className = "form-select";
+      previewLanguage.dataset.announcementLanguage = "1";
+      for (const item of data.languages || []) {
+        const option = node("option", item.name);
+        option.value = item.code;
+        previewLanguage.append(option);
+      }
+      if (!previewLanguage.options.length) {
+        const option = node("option", App.t("announcement_template.current_language"));
+        option.value = "";
+        previewLanguage.append(option);
+      }
+      const languageCol = node("label", "", "col-12");
+      languageCol.append(node("span", App.t("announcement_template.preview_language"), "form-label"), previewLanguage);
+      announcementGrid.append(languageCol);
       const announcementPreview = messagePreview();
       const updateAnnouncementPreview = () => {
+        announcementContent.maxLength = announcementFormat.value === "template" ? 64000 : 5000;
+        contentCount.update();
+        announcementContent.classList.toggle("font-monospace", announcementFormat.value === "template");
         announcementContent.required = announcementEnabled.checked;
         announcementContent.setCustomValidity(
           announcementEnabled.checked && !announcementContent.value.trim()
@@ -724,12 +765,15 @@
         reshow.disabled = !announcementEnabled.checked;
         announcementPreview.update({
           title: announcementTitle.value.trim(),
-          message: announcementContent.value.trim(),
+          message:
+            announcementFormat.value === "template"
+              ? App.t("announcement_template.preview_help")
+              : announcementContent.value.trim(),
           status: App.t(announcementEnabled.checked ? "notice_editor.enabled" : "notice_editor.disabled"),
           type: announcementEnabled.checked ? "success" : "secondary"
         });
       };
-      for (const control of [announcementTitle, announcementContent, announcementEnabled])
+      for (const control of [announcementTitle, announcementContent, announcementEnabled, announcementFormat])
         control.addEventListener("input", updateAnnouncementPreview);
       updateAnnouncementPreview();
       const announcementColumns = node("div", "", "row g-6");
@@ -742,6 +786,18 @@
       const announcementAlert = localAlert();
       announcementAlert.dataset.siteSettingsAlert = "announcement";
       const announcementActions = node("div", "", "d-flex flex-wrap justify-content-between gap-3 mt-6");
+      const insertExample = button(
+        App.t("announcement_template.example"),
+        async () => {
+          if (saveAnnouncement.disabled) return;
+          if (announcementContent.value.trim() && !(await App.confirm(App.t("announcement_template.replace")))) return;
+          announcementFormat.value = "template";
+          announcementContent.value =
+            '<style>.notice{padding:16px;border-radius:12px;background:#eef6ff;color:#173b68}</style>\n<div class="notice"><h3><%= t("system.modal_notification") %></h3><p><%= site.name %></p><button id="notice-action"><%= t("site_announcement.close") %></button></div>\n<script>document.getElementById("notice-action").addEventListener("click", function(){ this.textContent = App.t("site_announcement.close"); });</script>';
+          announcementContent.dispatchEvent(new Event("input", { bubbles: true }));
+        },
+        "btn btn-sm btn-light"
+      );
       const previewAnnouncement = button(
         App.t("frontend.website.preview_modal"),
         async () => {
@@ -751,7 +807,9 @@
             await App.loadModal("site", "announcement", {
               preview: true,
               title: announcementTitle.value.trim(),
-              content: announcementContent.value.trim()
+              content: announcementContent.value.trim(),
+              format: announcementFormat.value,
+              language: previewLanguage.value
             });
           } catch (error) {
             showLocal(announcementAlert, error.message || words.failed, true);
@@ -764,7 +822,7 @@
       const saveAnnouncement = node("button", words.save, "btn btn-primary btn-sm");
       saveAnnouncement.type = "submit";
       saveAnnouncement.dataset.siteSettingsSave = "announcement";
-      announcementActions.append(previewAnnouncement, saveAnnouncement);
+      announcementActions.append(insertExample, previewAnnouncement, saveAnnouncement);
 
       announcementForm.addEventListener("submit", async event => {
         event.preventDefault();
@@ -772,12 +830,13 @@
         updateAnnouncementPreview();
         if (!announcementForm.reportValidity()) return;
         clearLocal(announcementAlert);
-        const controls = [...announcementForm.querySelectorAll("input, textarea, button")];
+        const controls = [...announcementForm.querySelectorAll("input, textarea, select, button")];
         const disabled = controls.map(control => control.disabled);
         const draft = {
           announcementEnabled: announcementEnabled.checked,
           announcementTitle: announcementTitle.value.trim(),
           announcementContent: announcementContent.value.trim(),
+          announcementFormat: announcementFormat.value,
           announcementReshow: announcementEnabled.checked && reshow.checked
         };
         controls.forEach(control => {
