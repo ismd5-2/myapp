@@ -870,7 +870,7 @@
         }
         const bridge = doc.createElement("script");
         bridge.textContent =
-          '(function(){function measure(){parent.postMessage({type:"quangit:announcement:size",height:Math.ceil(Math.max(document.body.scrollHeight,document.body.getBoundingClientRect().height))},"*")}if(window.ResizeObserver)new ResizeObserver(measure).observe(document.body);addEventListener("load",measure);addEventListener("message",function(e){if(e.source!==parent||!e.data||e.data.type!=="quangit:announcement:theme")return;var r=document.documentElement;r.setAttribute("data-bs-theme",e.data.mode);r.style.colorScheme=e.data.mode;r.style.setProperty("--announcement-bg",e.data.background);r.style.setProperty("--announcement-text",e.data.foreground);r.style.setProperty("--announcement-panel",e.data.panel)});measure()})();';
+          '(function(){function measure(){parent.postMessage({type:"app:announcement:size",height:Math.ceil(Math.max(document.body.scrollHeight,document.body.getBoundingClientRect().height))},"*")}if(window.ResizeObserver)new ResizeObserver(measure).observe(document.body);addEventListener("load",measure);addEventListener("message",function(e){if(e.source!==parent||!e.data||e.data.type!=="app:announcement:theme")return;var r=document.documentElement;r.setAttribute("data-bs-theme",e.data.mode);r.style.colorScheme=e.data.mode;r.style.setProperty("--announcement-bg",e.data.background);r.style.setProperty("--announcement-text",e.data.foreground);r.style.setProperty("--announcement-panel",e.data.panel)});measure()})();';
         doc.body.appendChild(bridge);
         for (const script of doc.querySelectorAll("script")) script.setAttribute("nonce", nonce);
         const sendTheme = () => {
@@ -878,7 +878,7 @@
           const mode = document.documentElement.getAttribute("data-bs-theme") === "dark" ? "dark" : "light";
           frame.contentWindow?.postMessage(
             {
-              type: "quangit:announcement:theme",
+              type: "app:announcement:theme",
               mode,
               background: style.backgroundColor,
               foreground: style.color,
@@ -888,7 +888,7 @@
           );
         };
         const resize = event => {
-          if (event.source !== frame.contentWindow || event.data?.type !== "quangit:announcement:size") return;
+          if (event.source !== frame.contentWindow || event.data?.type !== "app:announcement:size") return;
           const height = Number(event.data.height);
           if (!Number.isFinite(height) || height < 0) return;
           frame.style.height =

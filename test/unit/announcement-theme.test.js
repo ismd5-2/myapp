@@ -12,9 +12,9 @@ test("announcement iframe uses responsive height and live Metronic palette witho
   assert.match(modal, /sandbox="allow-scripts"/);
   assert.doesNotMatch(modal, /height="380"/);
   assert.match(modal, /announcement-frame/);
-  assert.match(script, /quangit:announcement:size/);
+  assert.match(script, /app:announcement:size/);
   assert.match(script, /event.source !== frame.contentWindow/);
-  assert.match(script, /quangit:announcement:theme/);
+  assert.match(script, /app:announcement:theme/);
   assert.match(script, /observer.disconnect\(\)/);
   assert.match(script, /--announcement-bg/);
   assert.match(css, /\[data-site-announcement\] \.announcement-frame/);
