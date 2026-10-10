@@ -298,7 +298,8 @@
       backups: "system",
       "release-smoke": "system",
       cron: "system",
-      addons: "addons"
+      addons: "addons",
+      osint: "addons"
     };
     const groups = {
       site: {
@@ -308,6 +309,12 @@
           ["configs", App.t("admin.configs")],
           ["notifications", App.t("notifications.center")],
           ["layout", App.t("admin.layout")]
+        ]
+      },
+      addons: {
+        tabs: [
+          ["addons", App.t("admin.addons")],
+          ["osint", App.t("osint.adminTitle")]
         ]
       },
       system: {
@@ -355,6 +362,7 @@
       outbox: "email.read",
       notifications: "notifications.write",
       addons: "addons.manage",
+      osint: "addons.manage",
       defense: "security.read"
     };
     const corePlatformGrants = [
@@ -385,6 +393,7 @@
     const parentTab = value => {
       if (groups.site.tabs.some(([id]) => id === value)) return "site";
       if (groups.system.tabs.some(([id]) => id === value)) return "system";
+      if (groups.addons.tabs.some(([id]) => id === value)) return "addons";
       return value;
     };
     const resolveTab = value =>

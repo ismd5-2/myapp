@@ -2509,6 +2509,18 @@
     "request_failed": "Không thể nhận thao tác. Kiểm tra controller và máy còn lại."
   },
   "osint": {
+    "adminSharedTitle": "Khóa chung của 4 worker",
+    "adminSharedHelp": "Chỉ dùng khi cài mới hoặc đổi khóa. Nhập một lần để lưu khóa mã hóa cho Sherlock, SpiderFoot, theHarvester và Amass. Không ảnh hưởng Epieos.",
+    "adminSharedKey": "Nhập khóa worker chung",
+    "adminApplyAll": "Lưu khóa cho cả 4 worker",
+    "adminApplyConfirm": "Thay khóa kết nối của cả 4 worker OSINT? Chỉ thực hiện khi các worker đang dùng đúng khóa này.",
+    "adminApplied": "Đã cập nhật {{count}}/{{total}} worker.",
+    "adminTitle": "Kết nối OSINT",
+    "adminIntro": "Quản lý tập trung kết nối của 4 worker nội bộ và API Epieos. Khóa hiện tại được giữ nếu để trống ô khóa mới.",
+    "adminWorkerHelp": "Bốn worker chạy trên mạng Docker nội bộ; chỉ thay khóa khi cần. Khóa được lưu mã hóa và không hiển thị lại.",
+    "adminHeader": "Header xác thực",
+    "adminLoading": "Đang tải cấu hình…",
+    "adminMissing": "Không tải được cấu hình. Kiểm tra tiện ích OSINT đã được cài và bật trong Quản lý tiện ích.",
     "target": "Thông tin cần tra cứu",
     "start": "Bắt đầu tra cứu",
     "refresh": "Làm mới",

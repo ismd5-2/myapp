@@ -1,3 +1,9 @@
+## 1.50.6 — 2026-10-10
+
+- Chuyển cấu hình OSINT về Admin Dashboard → Tiện ích → Kết nối OSINT, quản lý Sherlock, SpiderFoot, theHarvester, Amass và API Epieos trong cùng một trang Metronic responsive/i18n.
+- Giữ nguyên endpoint/quyền admin và các token đang mã hóa; nút khóa dùng chung cho 4 worker chỉ ghi khi admin xác nhận. Có trạng thái worker, lưu riêng, xóa khóa và làm mới qua AJAX.
+- Trang /addons/osint ẩn cấu hình cũ, chỉ còn tra cứu/lịch sử (kể cả ZIP tiện ích đã cài). Không tự đổi khóa, migration, hoặc gọi API Epieos khi chưa cấu hình.
+- Targeted unit/static VPS trước push, Fast CI và deploy exact-SHA. Không Full CI; R8 vẫn tạm dừng.
 ## 1.50.5 — 2026-10-10
 
 - Sửa popup thông báo HTML ở dark mode: khung sandbox nhận màu Metronic, tự co chiều cao nội dung thay vì khoảng trắng 380px; giữ giới hạn scroll trên điện thoại.

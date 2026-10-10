@@ -2509,6 +2509,18 @@
     "request_failed": "The operation could not be accepted. Check the controller and peer node."
   },
   "osint": {
+    "adminSharedTitle": "Shared key for four workers",
+    "adminSharedHelp": "For initial setup or key rotation only. Enter the shared key once for Sherlock, SpiderFoot, theHarvester and Amass. Epieos is unchanged.",
+    "adminSharedKey": "Enter shared worker key",
+    "adminApplyAll": "Apply key to all four workers",
+    "adminApplyConfirm": "Replace the connection key for all four OSINT workers? Continue only if the workers already use this key.",
+    "adminApplied": "Updated {{count}}/{{total}} workers.",
+    "adminTitle": "OSINT connections",
+    "adminIntro": "Centrally manage four internal workers and the Epieos API. Leave the new key empty to keep the saved key.",
+    "adminWorkerHelp": "The four workers run on the internal Docker network. Credentials are encrypted and never displayed again.",
+    "adminHeader": "Authentication header",
+    "adminLoading": "Loading settings…",
+    "adminMissing": "Cannot load settings. Make sure the unified OSINT addon is installed and enabled.",
     "target": "Search target",
     "start": "Start lookup",
     "refresh": "Refresh",
