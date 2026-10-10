@@ -153,7 +153,7 @@ async function create({
 
   if (channel.push === true && !skipPush && canDeliverExternally(recipient.user)) {
     try {
-      await require("./push").deliver(userId, { category: safeCategory });
+      await require("./push").deliver(userId, { category: safeCategory, notification: item });
     } catch (error) {
       logger.warn("push.dispatch_failed", { code: error.code, statusCode: error.statusCode });
     }

@@ -1,3 +1,9 @@
+## 1.50.4 — 2026-10-10
+
+- Web Push hiển thị tiêu đề và nội dung thật trên thanh thông báo thay câu mở ứng dụng; dịch thông báo hệ thống theo ngôn ngữ subscription.
+- Giữ preferences/session/recipient isolation và liên kết inbox cùng origin; tăng giới hạn worker, cắt payload dài theo byte JSON mà không làm hỏng Unicode.
+- Targeted unit/static VPS 2, Fast CI và deploy exact SHA; không Full CI. Mở lại ứng dụng để worker cập nhật; thông báo đã nhận không thay đổi.
+
 ## 1.50.3 — 2026-10-10
 
 - Thông báo website hỗ trợ EJS/HTML/CSS/JS, i18n t/App.t, template ví dụ và ngôn ngữ xem trước trong khung riêng; giữ text mode/snooze.

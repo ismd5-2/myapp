@@ -39,13 +39,14 @@ test("push worker displays an alert and opens only the authenticated same-origin
   });
   let work;
   handlers.push({
-    data: { json: () => ({ title: "New alert", body: "Open app", url: "https://evil.invalid" }) },
+    data: { json: () => ({ title: "New alert", body: "Chi tiết thông báo ".repeat(30), url: "https://evil.invalid" }) },
     waitUntil: promise => {
       work = promise;
     }
   });
   await work;
   assert.equal(shown[0][0], "New alert");
+  assert.equal(shown[0][1].body, "Chi tiết thông báo ".repeat(30));
   assert.equal(shown[0][1].data.url, "/profile?notifications=1");
   let closed = false;
   handlers.notificationclick({

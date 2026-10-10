@@ -1,3 +1,7 @@
+## Chi tiết Web Push — core 1.50.4, 2026-10-10
+
+Push gửi tiêu đề/nội dung từ chính notification đã tạo, dùng serializer i18n theo subscription và giữ lọc tài khoản/preferences/session. Worker hiển thị tối đa 160/2000 ký tự; payload có giới hạn byte JSON cho Unicode/escaping và dấu … khi cắt. Android có thể thu gọn nội dung; chạm thông báo vẫn mở inbox cùng origin. Targeted VPS 2: 12 unit PASS, static parity 2468 key; Fast CI và deploy exact SHA kiểm trước hoàn tất. Không Full CI hoặc tự gửi push thật. R8 giữ tạm dừng.
+
 ## Thông báo template / dịch tự động — core 1.50.3, 2026-10-10
 
 Bổ sung template EJS/HTML/CSS/JS + i18n và dịch tự động key/ngôn ngữ mới qua Job Queue. Checkpoint, manual edit/source/generation guard, quota resume 24 giờ; Google Cloud/MyMemory/auto fallback. Giới hạn/test: [ANNOUNCEMENT_TEMPLATE_I18N.md](ANNOUNCEMENT_TEMPLATE_I18N.md). CI/deploy cần exact-SHA; không chứng nhận chất lượng dịch máy hoặc Google live khi chưa có key. Không thay trạng thái R8/HA, không Full CI.
