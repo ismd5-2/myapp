@@ -1,0 +1,47 @@
+<section data-addon-page="ai-voice-studio">
+  <div class="card shadow-sm">
+    <div class="card-header">
+      <div class="card-title">
+        <h2><%= tAddon("screen.title") %></h2>
+      </div>
+    </div>
+    <div class="card-body">
+      <p class="text-muted mb-7"><%= tAddon("screen.description") %></p>
+      <form data-voice-form>
+        <div class="mb-5">
+          <label for="voice-input" class="form-label required"><%= tAddon("form.text") %></label>
+          <textarea id="voice-input" name="input" class="form-control form-control-solid" rows="5" required maxlength="700" placeholder="<%= tAddon("form.placeholder") %>"></textarea>
+          <div class="text-end text-muted fs-8 mt-2" data-voice-count>0/700</div>
+        </div>
+        <div class="row g-5 mb-6">
+          <div class="col-12 col-lg-4">
+            <label for="voice-name" class="form-label"><%= tAddon("form.voice") %></label>
+            <select id="voice-name" name="voice" class="form-select form-select-solid"><option><%= tAddon("status.loading") %></option></select>
+          </div>
+          <div class="col-6 col-lg-4">
+            <label for="voice-speed" class="form-label"><%= tAddon("form.speed") %></label>
+            <select id="voice-speed" name="speed" class="form-select form-select-solid">
+              <option value="0.8">0.8×</option>
+              <option value="1" selected>1×</option>
+              <option value="1.2">1.2×</option>
+              <option value="1.5">1.5×</option>
+            </select>
+          </div>
+          <div class="col-6 col-lg-4">
+            <label for="voice-format" class="form-label"><%= tAddon("form.format") %></label>
+            <select id="voice-format" name="response_format" class="form-select form-select-solid">
+              <option value="mp3">MP3</option>
+              <option value="wav">WAV</option>
+            </select>
+          </div>
+        </div>
+        <button class="btn btn-primary btn-sm" type="submit"><%= tAddon("form.generate") %></button>
+      </form>
+      <div class="mt-7">
+        <div class="text-muted fs-7 mb-3" data-voice-status role="status"><%= tAddon("status.idle") %></div>
+        <audio class="w-100" controls hidden data-voice-player></audio>
+        <a class="btn btn-light-primary btn-sm mt-4" hidden data-voice-download><%= tAddon("form.download") %></a>
+      </div>
+    </div>
+  </div>
+</section>
