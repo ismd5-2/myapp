@@ -1,3 +1,8 @@
+## Cấu hình tập trung từ 1.50.6
+
+Vào Admin Dashboard → Tiện ích → Kết nối OSINT (/admin?tab=osint). Bốn worker nội bộ và Epieos nằm trong một trang, sử dụng API admin-only của tiện ích OSINT đã cài, không chuyển hoặc ghi đè các key hiện có. Bấm từng tab để xem trạng thái, endpoint cố định dạng http://osint-TOOL:8765/, trường khóa để trống nhằm giữ khóa cũ, và Lưu hoặc Xóa khóa khi cần. Nếu cần khởi tạo/đổi khóa cho toàn bộ bốn worker, nhập một lần tại “Khóa chung của 4 worker” rồi xác nhận: ứng dụng ghi mã hóa cho từng tool, không thay khóa Docker hay khóa trên host và không động tới Epieos. Khóa nhập phải trùng khóa worker đang sử dụng (file /www/server/app-update/osint/key). Nếu một bước lưu lỗi, giao diện thông báo số worker đã lưu; có thể retry sau khi xử lý lỗi. Người không có quyền admin không có quyền đọc/ghi cấu hình.
+
+Trang /addons/osint chỉ thực hiện tra cứu và xem lịch sử, cấu hình cũ ẩn với bản ZIP đã cài. Khi đóng gói/cài mới, JS trong examples/addons/_shared/osint-ui.js cũng không khởi tạo biểu mẫu. Việc thay đổi giao diện core không yêu cầu cài lại addon hay migrate DB. Epieos vẫn cần endpoint/API chính thức theo hợp đồng của nhà cung cấp.
 # OSINT hợp nhất — core 1.50.1
 Ngày 2026-10-10. Cài một gói osint 1.0.0 trong Tiện ích mẫu, mở OSINT và chọn một trong năm tab. Chỉ một mục menu/cài/bật/tắt; mỗi công cụ vẫn có lịch sử, cấu hình và một lượt active theo owner riêng. Minimum role admin và phạm vi nguồn dữ liệu bên dưới giữ nguyên; Epieos chưa có API live.
 

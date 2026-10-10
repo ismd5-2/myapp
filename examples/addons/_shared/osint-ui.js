@@ -271,7 +271,7 @@
     App.socket?.on("osint:changed", invalidate);
     App.socket?.on("connect", reconnect);
     window.addEventListener("pagehide", cleanup, { once: true });
-    void Promise.all([refresh(), settings()]).catch(error => {
+    void Promise.all([refresh(), ...(id === "osint" ? [] : [settings()])]).catch(error => {
       if (!disposed) App.toast(error.message, true);
     });
   }

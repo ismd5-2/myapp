@@ -1,3 +1,6 @@
+## OSINT admin centralized connections — core 1.50.6, 2026-10-10
+
+Đưa cấu hình worker/API Epieos vào Admin Dashboard > Tiện ích, chỉ dùng API của addon đang cài; ẩn cấu hình khỏi giao diện tra cứu và giữ dữ liệu/mã khóa đã lưu. Fast CI và exact-SHA deploy trước khi đánh dấu ready. OSINT live search Epieos còn chờ API chính thức. Không Full CI, R8 giữ tạm dừng.
 ## Khắc phục theme popup trên điện thoại — core 1.50.5, 2026-10-10
 
 Patch độc lập cho iframe thông báo dark mode, resize theo nội dung và lựa chọn sáng/tối/hệ thống trên mobile. R8 tiếp tục tạm dừng theo yêu cầu. Chưa chứng nhận deploy cho đến khi Fast CI/exact-SHA hoàn tất; không chạy Full CI.

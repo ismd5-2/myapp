@@ -372,3 +372,5 @@ body.page-loading {
     [data-site-announcement] .modal-footer { justify-content: flex-start !important; }
     [data-site-announcement] .modal-footer [data-announcement-snooze] { flex: 1 1 auto; }
 }
+/* OSINT connection credentials are managed in Admin Dashboard > Addons > OSINT. */
+[data-addon-page="osint"] [data-osint] > details { display: none !important; }
