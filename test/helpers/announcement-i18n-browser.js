@@ -174,6 +174,7 @@ async function main() {
             body: JSON.stringify({ code: "de", key })
           });
           handlers["admin:languages"]();
+          handlers["connect"]();
         }, keys[1]);
         await page.waitForFunction(
           key =>
@@ -189,7 +190,7 @@ async function main() {
       }
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
       await page.evaluate(() => document.getElementById("panel").replaceChildren());
-      await page.waitForFunction(() => !handlers["admin:languages"]);
+      await page.waitForFunction(() => !handlers["admin:languages"] && !handlers["connect"]);
       assert.deepEqual(errors, []);
       await page.close();
     }

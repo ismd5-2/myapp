@@ -573,9 +573,14 @@ window.renderLanguageEditor = async (panel, vi) => {
       controls.forEach(item => (item.disabled = false));
     }
   });
-  let refreshing = false;
+  let refreshing = false,
+    refreshAgain = false;
   async function refreshStatus() {
-    if (!root.isConnected || refreshing) return;
+    if (!root.isConnected) return;
+    if (refreshing) {
+      refreshAgain = true;
+      return;
+    }
     refreshing = true;
     try {
       const fresh = await request("/schema");
@@ -600,15 +605,21 @@ window.renderLanguageEditor = async (panel, vi) => {
       if (root.isConnected) App.toast(error.message, true);
     } finally {
       refreshing = false;
+      if (refreshAgain) {
+        refreshAgain = false;
+        void refreshStatus();
+      }
     }
   }
   const onLanguages = () => {
     void refreshStatus();
   };
   App.socket?.on("admin:languages", onLanguages);
+  App.socket?.on("connect", onLanguages);
   const observer = new MutationObserver(() => {
     if (!root.isConnected) {
       App.socket?.off("admin:languages", onLanguages);
+      App.socket?.off("connect", onLanguages);
       observer.disconnect();
     }
   });
