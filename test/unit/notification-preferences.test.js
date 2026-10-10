@@ -89,7 +89,20 @@ test("notification delivery core filters hidden inbox rows and gates email/push 
 test("security/admin/addon notification producers use their explicit categories", () => {
   assert.match(read("services/loginSecurity.js"), /category: "security"/);
   assert.match(read("services/loginSecurity.js"), /skipEmail: true/);
-  assert.match(read("routers/admin.js"), /category: "messages"/);
+  assert.equal(
+    require("../../services/notificationDraft").normalize({ userId: "a".repeat(24), title: "Test", message: "Test" })
+      .category,
+    "messages"
+  );
+  assert.equal(
+    require("../../services/notificationDraft").normalize({
+      userId: "a".repeat(24),
+      title: "Test",
+      message: "Test",
+      category: "system"
+    }).category,
+    "system"
+  );
   assert.match(read("services/addons/runtime.js"), /category: "addons"/);
   assert.match(read("services/addons/native.js"), /category: "addons"/);
 });

@@ -1,3 +1,7 @@
+## Trình soạn thông báo — core 1.50.2, 2026-10-10
+
+Cải thiện hai màn Website/Thông báo và Thiết lập website/Thông báo: preview an toàn, counter, validation, system/admin sender, giữ draft và chống submit trùng. Chỉnh nội dung giữ thời gian ẩn; reshow/re-enable đổi version. Chi tiết/test và giới hạn: [NOTIFICATION_COMPOSER.md](NOTIFICATION_COMPOSER.md). CI/deploy/runtime phải đối chiếu SHA cuối; Full CI không được yêu cầu. R8 vẫn tạm dừng theo issue #232.
+
 ## OSINT hợp nhất — core 1.50.1, 2026-10-10
 
 Theo yêu cầu chủ repository, một addon osint 1.0.0 thay năm gói riêng; năm tab dùng controller/model/job riêng trong một lifecycle. Chuyển cấu hình mã hóa, lịch sử/owner và menu qua script có checkpoint; uninstall gói cũ giữ dữ liệu/backup. Epieos vẫn chờ API chính thức. Kiểm migration Mongo, owner/tool isolation, cancel/disable và browser vi/en 390/1280; Fast CI/deploy phải đối chiếu exact SHA. Không chạy Full CI, không thay trạng thái R8/HA hoặc 14 addon khác. Xem [OSINT_ADDONS.md](OSINT_ADDONS.md).

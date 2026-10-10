@@ -79,11 +79,18 @@ async function update(input = {}) {
     throw new AppError(400, "admin.site_announcement_invalid");
   }
 
-  const announcementChanged =
-    announcementEnabled !== current.announcement.enabled ||
-    announcementTitle !== current.announcement.title ||
-    announcementContent !== current.announcement.content;
-  const announcementVersion = announcementChanged ? Date.now() : current.announcement.version;
+  if (
+    (input.announcementEnabled !== undefined && typeof input.announcementEnabled !== "boolean") ||
+    (input.announcementReshow !== undefined && typeof input.announcementReshow !== "boolean") ||
+    (announcementEnabled && !announcementContent)
+  )
+    throw new AppError(400, "admin.site_announcement_invalid");
+
+  // Editing text preserves visitors' snooze choice. Re-enable or explicit republish resets it.
+  const announcementChanged = announcementEnabled !== current.announcement.enabled || input.announcementReshow === true;
+  const announcementVersion = announcementChanged
+    ? Math.max(Date.now(), current.announcement.version + 1)
+    : current.announcement.version;
 
   const loginRecords =
     input.loginMethods === undefined ? [] : require("./loginMethodsSettings").records(input.loginMethods);

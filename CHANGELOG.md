@@ -1,3 +1,9 @@
+## 1.50.2 — 2026-10-10
+
+- Cải thiện Website → Thông báo và Thiết lập website → Thông báo với preview, đếm ký tự và validation; chọn gửi dưới tên hệ thống/quản trị viên và mức thông báo.
+- Giữ draft khi lỗi, chặn gửi/lưu trùng; thông báo chung giữ thời gian ẩn khi chỉnh chữ và có Hiện lại chủ động. Gửi theo preferences của người nhận, không báo đã nhận push từ kết quả lưu.
+- Targeted unit/browser tại VPS 2, Fast CI và deploy exact-SHA; không chạy Full CI. Xem docs/NOTIFICATION_COMPOSER.md.
+
 ## 1.50.1 — 2026-10-10
 
 - Gộp Sherlock, SpiderFoot, Epieos, theHarvester, Amass thành một tiện ích OSINT với năm tab Metronic, model/job riêng và socket theo tool.

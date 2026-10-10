@@ -2558,5 +2558,32 @@
     "busy": "Bạn đang có lượt tra cứu chưa hoàn tất.",
     "finished": "Lượt tra cứu đã kết thúc hoặc chưa có kết quả để tải.",
     "workerFailed": "Tra cứu không hoàn tất: worker lỗi, quá thời gian, nguồn dữ liệu không khả dụng hoặc ứng dụng khởi động lại. Hãy kiểm tra kết nối và thử lại."
+  },
+  "notice_editor": {
+    "preview": "Xem trước",
+    "preview_empty": "Nội dung thông báo sẽ xuất hiện tại đây.",
+    "characters": "{{count}}/{{max}} ký tự",
+    "announcement_help": "Hiển thị khi khách truy cập website. Khách có thể ẩn trong 1 hoặc 3 ngày.",
+    "content_required": "Vui lòng nhập nội dung thông báo.",
+    "enabled": "Đang bật",
+    "disabled": "Đang tắt",
+    "reshow": "Hiện lại cho người đã ẩn thông báo",
+    "reshow_help": "Chỉnh nội dung vẫn giữ thời gian ẩn đã chọn. Chọn mục này để hiện lại sau khi lưu; bật lại thông báo cũng đặt lại thời gian ẩn.",
+    "delivery_help": "Gửi cho một tài khoản. Kênh trong ứng dụng, email và push tuân theo tùy chọn của người nhận; lưu thành công không có nghĩa mọi thiết bị đã nhận push.",
+    "system_sender": "Hệ thống — tên và logo website",
+    "admin_sender": "Quản trị viên — tài khoản đang đăng nhập",
+    "sender": "Gửi dưới tên",
+    "type": "Mức thông báo",
+    "type_info": "Thông tin",
+    "type_success": "Thành công",
+    "type_warning": "Cảnh báo",
+    "type_danger": "Quan trọng",
+    "invalid_path": "Nhập đường dẫn trong website, ví dụ /profile.",
+    "searching": "Đang tìm người nhận…",
+    "search_results": "Tìm thấy {{count}} tài khoản (tối đa 100).",
+    "no_users": "Không tìm thấy tài khoản phù hợp.",
+    "search_failed": "Không tải được danh sách người nhận. Thử tìm lại.",
+    "confirm_send": "Gửi thông báo này tới {{recipient}}?",
+    "saved": "Đã lưu thông báo. Các kênh gửi tuân theo tùy chọn của người nhận."
   }
 }

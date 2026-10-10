@@ -2558,5 +2558,32 @@
     "busy": "You already have an unfinished lookup.",
     "finished": "Lookup finished or no completed result is available.",
     "workerFailed": "Lookup did not complete: worker error, timeout, unavailable source or application restart. Check the connection and try again."
+  },
+  "notice_editor": {
+    "preview": "Preview",
+    "preview_empty": "Your notification message will appear here.",
+    "characters": "{{count}}/{{max}} characters",
+    "announcement_help": "Displayed to website visitors. Visitors can hide it for 1 or 3 days.",
+    "content_required": "Please enter a notification message.",
+    "enabled": "Enabled",
+    "disabled": "Disabled",
+    "reshow": "Show again to visitors who hid this announcement",
+    "reshow_help": "Editing text preserves the chosen snooze period. Select this to show it again after saving; re-enabling the announcement also resets snoozes.",
+    "delivery_help": "Send to one account. In-app, email and push delivery follow the recipient’s preferences; successful saving does not guarantee push delivery to every device.",
+    "system_sender": "System — website name and logo",
+    "admin_sender": "Administrator — signed-in account",
+    "sender": "Send as",
+    "type": "Notification level",
+    "type_info": "Information",
+    "type_success": "Success",
+    "type_warning": "Warning",
+    "type_danger": "Important",
+    "invalid_path": "Enter a path within this website, such as /profile.",
+    "searching": "Searching for recipients…",
+    "search_results": "Found {{count}} accounts (up to 100).",
+    "no_users": "No matching accounts found.",
+    "search_failed": "Unable to load recipients. Try searching again.",
+    "confirm_send": "Send this notification to {{recipient}}?",
+    "saved": "Notification saved. Delivery channels follow the recipient’s preferences."
   }
 }
