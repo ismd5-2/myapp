@@ -1,3 +1,7 @@
+## AI Voice Studio / Kokoro-Vietnamese — 2026-10-11, core 1.50.7
+
+VPS2 160.250.180.38 chạy Kokoro CPU ONNX: Docker healthy, model đã nạp, API 14 giọng và một mẫu WAV 24 kHz PASS. Dịch vụ chỉ mở localhost:8888. PR #239 chứa addon Metronic i18n vi/en, proxy nội bộ và runbook. Targeted tests 3/3 PASS. Chưa chứng nhận kết nối VPS1→VPS2, MP3, kiểm thử nhiều giọng, frontend hoặc production integration; cần Fast CI trên head cuối, merge/deploy đúng SHA, cấu hình tunnel/token, cài/bật addon và health/readiness sau triển khai. R8 không thay đổi, không Full CI. Xem [KOKORO_TTS_VPS2.md](KOKORO_TTS_VPS2.md).
+
 ## OSINT cấu hình tập trung — core 1.50.6, 2026-10-10
 
 Thêm thẻ Kết nối OSINT trong Admin Dashboard > Tiện ích, tận dụng endpoint /api/addons/osint/tools/:tool/settings sẵn có và Mongo token mã hóa. Quản lý 4 worker + Epieos, lưu/cập nhật/xóa riêng hoặc áp dụng khóa chung cho 4 worker sau xác nhận; giữ nguyên cài đặt hiện có. Trang tra cứu ẩn form cấu hình ngay cả với ZIP cũ, bản ZIP mới không render form. API vẫn admin-only, Epieos chưa chứng nhận live. Targeted test và CI/deploy/runtime đúng SHA; không Full CI, không tác động R8.
