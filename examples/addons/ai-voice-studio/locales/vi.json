@@ -8,7 +8,7 @@
   },
   "form": {
     "text": "Văn bản",
-    "placeholder": "Nhập tối đa 20.000 ký tự tiếng Việt...",
+    "placeholder": "Nhập tối đa 200.000 ký tự tiếng Việt...",
     "voice": "Giọng đọc",
     "speed": "Tốc độ",
     "format": "Định dạng",
@@ -21,6 +21,18 @@
     "generating": "Đang tạo âm thanh...",
     "ready": "Đã tạo âm thanh thành công.",
     "unavailable": "Dịch vụ giọng nói tạm thời không khả dụng.",
-    "invalid": "Vui lòng nhập từ 1 đến 20.000 ký tự."
+    "invalid": "Vui lòng nhập từ 1 đến 200.000 ký tự."
+  },
+  "jobs": {
+    "queued": "Đang chờ xử lý",
+    "running": "Đang tạo âm thanh",
+    "completed": "Đã hoàn tất",
+    "failed": "Xử lý thất bại",
+    "cancelled": "Đã huỷ",
+    "cancel": "Huỷ tác vụ",
+    "resume": "Tiếp tục",
+    "confirmCancel": "Huỷ tác vụ tạo giọng nói này?",
+    "expires": "Lưu đến:",
+    "progress": "Tiến độ"
   }
 }

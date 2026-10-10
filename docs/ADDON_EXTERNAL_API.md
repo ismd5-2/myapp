@@ -48,3 +48,8 @@ OpenAPI tổng hợp: `GET /api/core/openapi.json`.
 - VPS1: triển khai core mới qua Fast CI + release pipeline theo SHA, không chạy Full CI trừ khi chủ repo yêu cầu.
 - Addon `ai-voice-studio` cần được nâng từ 1.0.0 lên 1.1.0 qua installer chuẩn từ ZIP ví dụ, không sửa trực tiếp package immutable trong Mongo.
 - Smoke trên API key thật: scope thiếu 403, key sai 401, chưa bật addon 403, role không đủ 404, tạo âm thanh 200, thoát user disabled; UI Metronic trên mobile.
+
+
+## TTS async — core 1.50.9 / addon 1.2.0, 2026-10-11
+
+Issue #241: queue/checkpoint/TTL/private streaming, mount jobs volume và runbook cập nhật riêng addon/provider tại [TTS_ASYNC_JOBS.md](TTS_ASYNC_JOBS.md). API đồng bộ giữ 20.000 ký tự; async tối đa 200.000/request, không quota theo tài khoản; bảo vệ CPU/đĩa/concurrency vẫn áp dụng.

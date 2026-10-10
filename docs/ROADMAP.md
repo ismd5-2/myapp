@@ -1,3 +1,7 @@
+## Issue #241 — 2026-10-11
+
+TTS async triển khai trong core 1.50.9 / addon 1.2.0, implementation DONE; CI và rollout evidence exact SHA ghi tại Issue #241/PR tương ứng. [Runbook](TTS_ASYNC_JOBS.md). Không mở lại R8/HA.
+
 ## Public API Key cho addon — core 1.50.8, 2026-10-11
 
 Dự kiến mở quyền addons.invoke cho API Key cá nhân, gateway chung /api/core/v1/addons/:id/run và externalApi opt-in, hỗ trợ TTS MP3/WAV. Không tính hạn mức phút cho addon APIs nhưng vẫn giới hạn kỹ thuật và global protection. Trạng thái cần Fast CI/merge/deploy và VPS2 model rebuild + live authenticated browser/API smoke mới DONE. R8 vẫn tạm dừng, không Full CI. Hướng dẫn: [ADDON_EXTERNAL_API.md](ADDON_EXTERNAL_API.md).

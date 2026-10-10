@@ -861,3 +861,8 @@ Hệ thống nâng cao → Load Balancing. Deploy đồng bộ scripts/load-bala
 ## OSINT hợp nhất — core 1.50.1, 2026-10-10
 
 Catalog dùng một gói osint thay năm gói riêng. Worker/key/network không đổi. Sau deploy exact-SHA trên hệ thống đã có năm gói, chờ hoặc hủy scan cũ, rồi docker compose exec -T app node scripts/consolidate-osint.js --sha FULL_MERGED_SHA. Migration giữ lịch sử/owner/ciphertext và menu, uninstall legacy giữ data/ZIP backup; xem docs/OSINT_ADDONS.md về checkpoint/rollback. Cài mới chỉ cài osint và cấu hình trong từng tab. Không bulk-update addon khác.
+
+
+## TTS async — core 1.50.9 / addon 1.2.0, 2026-10-11
+
+Issue #241: queue/checkpoint/TTL/private streaming, mount jobs volume và runbook cập nhật riêng addon/provider tại [TTS_ASYNC_JOBS.md](docs/TTS_ASYNC_JOBS.md). API đồng bộ giữ 20.000 ký tự; async tối đa 200.000/request, không quota theo tài khoản; bảo vệ CPU/đĩa/concurrency vẫn áp dụng.

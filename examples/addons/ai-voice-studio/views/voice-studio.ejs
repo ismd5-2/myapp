@@ -10,8 +10,8 @@
       <form data-voice-form>
         <div class="mb-5">
           <label for="voice-input" class="form-label required"><%= tAddon("form.text") %></label>
-          <textarea id="voice-input" name="input" class="form-control form-control-solid" rows="5" required maxlength="20000" placeholder="<%= tAddon("form.placeholder") %>"></textarea>
-          <div class="text-end text-muted fs-8 mt-2" data-voice-count>0/20000</div>
+          <textarea id="voice-input" name="input" class="form-control form-control-solid" rows="5" required maxlength="200000" placeholder="<%= tAddon("form.placeholder") %>"></textarea>
+          <div class="text-end text-muted fs-8 mt-2" data-voice-count>0/200000</div>
         </div>
         <div class="row g-5 mb-6">
           <div class="col-12 col-lg-4">
@@ -39,8 +39,8 @@
       </form>
       <div class="mt-7">
         <div class="text-muted fs-7 mb-3" data-voice-status role="status"><%= tAddon("status.idle") %></div>
-        <audio class="w-100" controls hidden data-voice-player></audio>
-        <a class="btn btn-light-primary btn-sm mt-4" hidden data-voice-download><%= tAddon("form.download") %></a>
+        <div data-voice-jobs></div>
+
       </div>
     </div>
   </div>

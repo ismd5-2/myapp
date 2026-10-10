@@ -70,7 +70,10 @@ test("Kokoro addon validates request before network access", async () => {
   let counter = 0;
   const { externalApi } = require("../../examples/addons/ai-voice-studio/host")({
     express: { Router: () => (++counter === 3 ? endpoints : router()) },
-    middleware: { auth() {} }
+    middleware: { auth() {} },
+    mongoose: require("mongoose"),
+    model: () => ({}),
+    services: {}
   });
   assert.ok(externalApi);
   const invalid = response();
@@ -87,7 +90,10 @@ test("Kokoro addon private TTS proxy returns audio without exposing token", asyn
   let counter = 0;
   const { externalApi } = require("../../examples/addons/ai-voice-studio/host")({
     express: { Router: () => (++counter === 3 ? endpoints : router()) },
-    middleware: { auth() {} }
+    middleware: { auth() {} },
+    mongoose: require("mongoose"),
+    model: () => ({}),
+    services: {}
   });
   assert.ok(externalApi);
   let authorization;

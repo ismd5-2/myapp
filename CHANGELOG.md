@@ -1,3 +1,7 @@
+## 1.50.9 — 2026-10-11
+
+- AI Voice Studio 1.2.0: TTS async API/UI, owner isolation, cancel/resume, SQLite/checkpoints và file TTL 24h; resource admission và streaming dài. Không quota tổng lượt/ký tự; không thay R8/HA.
+
 ## 1.50.8 — 2026-10-11 (API Key cho addon)
 - Mở API Key cá nhân cho addon qua scope addons.invoke, tái sử dụng key có hash, rotate/revoke, expiration, usage/audit.
 - Gateway /api/core/v1/addons và /:id/run, native addon opt-in externalApi: 4 lớp key/scope/role/user-addon enabled, không bypass cookie routes.
