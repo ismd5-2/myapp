@@ -1,6 +1,6 @@
 ## Issue #241 — 2026-10-11
 
-TTS async triển khai trong core 1.50.9 / addon 1.2.0, implementation DONE; CI và rollout evidence exact SHA ghi tại Issue #241/PR tương ứng. [Runbook](TTS_ASYNC_JOBS.md). Không mở lại R8/HA.
+TTS async triển khai trong core 1.50.10 / addon 1.2.1, implementation DONE; CI và rollout evidence exact SHA ghi tại Issue #241/PR tương ứng. [Runbook](TTS_ASYNC_JOBS.md). Không mở lại R8/HA.
 
 ## Public API Key cho addon — core 1.50.8, 2026-10-11
 

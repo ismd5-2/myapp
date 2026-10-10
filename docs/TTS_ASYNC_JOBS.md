@@ -1,6 +1,6 @@
 # TTS async jobs — Issue #241
 
-Ngày 2026-10-11; core 1.50.9; AI Voice Studio 1.2.0. Không thay R8/HA. Full CI chỉ theo yêu cầu rõ.
+Ngày 2026-10-11; core 1.50.10; AI Voice Studio 1.2.1. Không thay R8/HA. Full CI chỉ theo yêu cầu rõ.
 
 ## API và cách dùng
 
@@ -24,7 +24,7 @@ Provider mặc định: tối đa 32 job queued/running toàn hệ thống, disk
 
 TTL cố định 24 giờ từ lúc tạo, gồm văn bản/checkpoint/âm thanh. Core Mongo mapping có TTL; provider tự dọn file và DB record mỗi vòng worker. ID ngẫu nhiên, file chỉ qua bridge private, truy vấn Mongo luôn owner + expiry. Uninstall không xóa dữ liệu giữ mapping theo lifecycle cũ; deleteData huỷ job và xóa mapping, provider files hết hạn tự dọn.
 
-Huỷ hợp tác tại ranh giới đoạn; đoạn đang chạy có thể mất thêm vài giây. Huỷ trong khi ghép không công bố file; ffmpeg có timeout 180 giây. Resume không kéo dài TTL. Khởi động lại provider chuyển running về queued, dùng lại các đoạn đã checkpoint; đoạn chưa checkpoint có thể sinh lại. Một replica provider duy nhất trên volume này; chưa hỗ trợ HA hay nhiều worker chung SQLite. Stop addon dừng đồng bộ và huỷ các job active; resume bằng thao tác người dùng.
+Huỷ hợp tác tại ranh giới đoạn; đoạn đang chạy có thể mất thêm vài giây. Huỷ trong khi ghép không công bố file; ffmpeg có timeout 180 giây. Resume không kéo dài TTL. Khởi động lại provider chuyển running về queued, dùng lại các đoạn đã checkpoint; đoạn chưa checkpoint có thể sinh lại. Một replica provider duy nhất trên volume này; chưa hỗ trợ HA hay nhiều worker chung SQLite. Stop/reload/validation addon chỉ dừng observer/routes; provider jobs tiếp tục bền vững, được đọc lại khi addon bật/nạp lại. Chỉ cancel của owner hoặc deleteData huỷ job. Khởi động lại core không huỷ job.
 
 Giao diện Metronic i18n vi/en dùng App.socket, sự kiện addon:ai-voice-studio:job chỉ gửi tới private-user owner. HTTP tải đầu/khi reconnect; không polling trình duyệt. Listener và fetch dọn khi rời trang. Âm thanh tải/preload=none và có nút huỷ/tiếp tục.
 
@@ -32,7 +32,7 @@ Giao diện Metronic i18n vi/en dùng App.socket, sự kiện addon:ai-voice-stu
 
 1. Đợi Fast CI exact head PASS, merge, deploy core bằng pipeline/deploy.sh exact merged SHA.
 2. Trên VPS2 sao chép ops/kokoro-vi/api.py, jobs.py, Dockerfile, docker-compose.yml từ đúng SHA vào /opt/quangit-tts; giữ .env, vendor, cache. Tạo jobs/ mode 700, mount ./jobs:/data/jobs. KOKORO_JOB_ROOT mặc định /data/jobs. Build và restart api; giữ một uvicorn worker.
-3. Cập nhật riêng AI Voice Studio lên 1.2.0 từ example ZIP bằng manager; capability approval cron:manage theo fingerprint đã kiểm, không bulk-update addon khác. Mapping model mới additive; không thay collection cũ.
+3. Cập nhật riêng AI Voice Studio lên 1.2.1 từ example ZIP bằng manager; capability approval cron:manage theo fingerprint đã kiểm, không bulk-update addon khác. Mapping model mới additive; không thay collection cũ.
 4. Kiểm model loaded, core health/readiness/runtime SHA, provider smoke SMTP/reCAPTCHA và authenticated TTS jobs/audio/owner isolation/browser.
 5. Rollback core/addon bằng backup manager và core SHA trước; giữ jobs volume/SQLite để có thể tiếp tục khi phục hồi provider mới. Provider cũ không xử lý job async; không xóa volume. Stop admission trước khi đổi topology. Không coi evidence cũ là chứng nhận SHA mới.
 

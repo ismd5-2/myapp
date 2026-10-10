@@ -1,3 +1,7 @@
+## TTS lifecycle follow-up — core 1.50.10 / addon 1.2.1
+
+Production acceptance của 1.50.9 phát hiện native stop/reload huỷ job provider. Stop mới chỉ giải phóng observer/cron, giữ job độc lập và checkpoint; cancel owner/deleteData vẫn huỷ. Chạy targeted regression và Fast CI trên head mới; production acceptance/rollout exact SHA theo Issue #241, không mượn evidence 1.50.9.
+
 ## TTS async / Issue #241 — core 1.50.9, 2026-10-11
 
 Implementation: addon 1.2.0 owner-scoped jobs/API/socket, provider queue single-worker bền vững, chunk checkpoint/cancel/resume/TTL và disk streaming. Targeted Node cuối 7/7, Python queue 6/6, browser vi/en 390/1280 và real Mongo/Kokoro owner isolation/WAV/MP3/>20k admission/cancel PASS trên VPS2. Local Fast CI: 568 PASS, 0 FAIL, 5 SKIP môi trường (không tính skip là PASS); final targeted/static/hygiene PASS sau sửa revision chống response cũ. Benchmark 972 ký tự/5 đoạn, SIGKILL sau đoạn 1 rồi phục hồi: 81,86s, WAV 3.184.878 byte, RAM sample peak 1.117,18 MiB/CPU 154,84% với budget 1,5 CPU. CI/merge/deploy exact SHA và production acceptance được đối chiếu tại GitHub Issue #241/PR tương ứng, không dùng evidence bản trước. Không Full CI, R8/HA giữ PAUSED. Runbook [TTS_ASYNC_JOBS.md](TTS_ASYNC_JOBS.md).

@@ -44,7 +44,7 @@ function fixture() {
     progress: 0,
     expiresAt: Date.now() / 1000 + 86400
   };
-  create(
+  const lifecycle = create(
     { mongoose, model: () => model, services: { realtime: { emitLocalUser: (...args) => emissions.push(args) } } },
     { get: (name, fn) => (routes["GET " + name] = fn), post: (name, fn) => (routes["POST " + name] = fn) },
     async (path, options) => {
@@ -64,7 +64,7 @@ function fixture() {
       return this;
     }
   });
-  return { routes, calls, emissions, store, response, provider };
+  return { routes, calls, emissions, store, response, provider, lifecycle };
 }
 test("long jobs return immediately and emit only to their owner", async () => {
   const f = fixture(),
@@ -112,4 +112,12 @@ test("late provider responses cannot revert a newer job state", async () => {
   await f.routes["GET /jobs/:id"]({ user: { _id: "c".repeat(24) }, params: { id: "a".repeat(24) } }, res);
   assert.equal(res.body.data.status, "completed");
   assert.equal(res.body.data.revision, 10);
+});
+
+test("core addon observer stop does not cancel durable provider jobs", async () => {
+  const f = fixture();
+  await f.routes["POST /jobs"]({ user: { _id: "c".repeat(24) }, body: { input: "Xin chào" } }, f.response());
+  await f.lifecycle.stop();
+  assert.equal(f.calls.length, 1);
+  assert.equal(f.store[0].status, "queued");
 });
