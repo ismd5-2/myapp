@@ -16,6 +16,7 @@ services:
       - '127.0.0.1:8888:8888'
     volumes:
       - ./cache:/data/hf
+      - ./jobs:/data/jobs
     mem_limit: 2700m
     cpus: 2.0
     pids_limit: 160

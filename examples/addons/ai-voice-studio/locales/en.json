@@ -8,7 +8,7 @@
   },
   "form": {
     "text": "Text",
-    "placeholder": "Enter up to 20,000 Vietnamese characters...",
+    "placeholder": "Enter up to 200,000 Vietnamese characters...",
     "voice": "Voice",
     "speed": "Speed",
     "format": "Format",
@@ -21,6 +21,18 @@
     "generating": "Generating audio...",
     "ready": "Audio generated successfully.",
     "unavailable": "Voice service is temporarily unavailable.",
-    "invalid": "Please enter 1 to 20,000 characters."
+    "invalid": "Please enter 1 to 200,000 characters."
+  },
+  "jobs": {
+    "queued": "Queued",
+    "running": "Generating audio",
+    "completed": "Completed",
+    "failed": "Failed",
+    "cancelled": "Cancelled",
+    "cancel": "Cancel job",
+    "resume": "Resume",
+    "confirmCancel": "Cancel this speech job?",
+    "expires": "Available until:",
+    "progress": "Progress"
   }
 }

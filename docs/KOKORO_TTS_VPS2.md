@@ -61,7 +61,7 @@ Compose chuyển hai biến vào container app. Chỉ khi bridge có health OK, 
 - `addon.json`/native entry/user route tự bật/tắt theo lifecycle addons, không nạp middleware vào `server.js`.
 - Giao diện Metronic, i18n `vi/en`, AJAX với CSRF, MP3/WAV và lựa chọn 14 giọng; tốc độ 0.8/1/1.2/1.5.
 - URL `/api/addons/ai-voice-studio/voices`, `/api/addons/ai-voice-studio/speech` yêu cầu đăng nhập. Client không nhìn thấy Bearer Token.
-- Chỉ một request được xử lý đồng thời trong container model; giới hạn văn bản 700 ký tự; nên làm hàng đợi/quota nếu nhiều người dùng.
+- Chỉ một request được xử lý đồng thời trong container model; API đồng bộ nhận 20.000 ký tự; async nhận 200.000 ký tự/request và dùng hàng đợi resource admission (không quota tài khoản).
 
 ## Kiểm thử còn cần
 
@@ -69,3 +69,8 @@ Compose chuyển hai biến vào container app. Chỉ khi bridge có health OK, 
 2. Test `mp3`, giọng thứ hai, đầu vào lỗi, timeout, service VPS2 restart và thao tác sau restart.
 3. Chạy targeted test của addon và Fast CI trên đúng PR head; Full CI chỉ khi chủ repo yêu cầu.
 4. Merge khi Fast CI PASS; deploy theo release identity; xác nhận /health, /ready, phiên bản/SHA và addon frontend thực tế.
+
+
+## TTS async — core 1.50.9 / addon 1.2.0, 2026-10-11
+
+Issue #241: queue/checkpoint/TTL/private streaming, mount jobs volume và runbook cập nhật riêng addon/provider tại [TTS_ASYNC_JOBS.md](TTS_ASYNC_JOBS.md). API đồng bộ giữ 20.000 ký tự; async tối đa 200.000/request, không quota theo tài khoản; bảo vệ CPU/đĩa/concurrency vẫn áp dụng.

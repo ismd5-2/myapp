@@ -20,11 +20,12 @@ module.exports = host => {
         ...(options.headers || {}),
         Authorization: "Bearer " + token
       },
-      signal: AbortSignal.timeout(600000)
+      signal: options.signal || AbortSignal.timeout(600000)
     });
     if (!response.ok) {
       const err = new Error("tts_upstream");
-      err.status = response.status === 401 ? 503 : 502;
+      err.status =
+        response.status === 401 ? 503 : [400, 404, 409, 503].includes(response.status) ? response.status : 502;
       throw err;
     }
     return response;
@@ -77,5 +78,6 @@ module.exports = host => {
     }
   });
 
-  return { api, externalApi };
+  const jobs = require("./jobs")(host, endpoints, upstream, error);
+  return { api, externalApi, ...jobs };
 };

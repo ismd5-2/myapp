@@ -6,6 +6,6 @@ RUN pip install --no-cache-dir 'torch==2.5.1+cpu' --index-url https://download.p
 RUN pip install --no-cache-dir 'fastapi>=0.115,<1' 'uvicorn>=0.30,<1' 'numpy>=1.24,<3' 'onnxruntime>=1.20,<2' 'soundfile>=0.12,<1' 'huggingface_hub>=0.27,<2' 'vig2p>=0.1.0'
 COPY vendor/Kokoro-Vietnamese-main/ /app/vendor/kokoro/
 RUN pip install --no-cache-dir --no-deps /app/vendor/kokoro
-COPY api.py /app/api.py
+COPY api.py jobs.py /app/
 EXPOSE 8888
 CMD ["uvicorn", "api:app", "--host", "0.0.0.0", "--port", "8888", "--workers", "1", "--no-access-log"]

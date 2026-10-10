@@ -11,7 +11,8 @@ from pathlib import Path
 import soundfile as sf
 import torch
 from fastapi import Depends, FastAPI, Header, HTTPException
-from fastapi.responses import Response
+from fastapi.responses import Response, FileResponse
+from jobs import Jobs, JobError
 from huggingface_hub import hf_hub_download
 from kokoro_vietnamese.core import DEFAULT_HF_REPO_ID, SAMPLE_RATE, VOICES, merge_audio_chunks
 from kokoro_vietnamese.onnx_cli import KokoroVietnameseONNX
@@ -133,4 +134,64 @@ def startup():
                 import logging
                 logging.exception('Model warmup failed')
     threading.Thread(target=init, daemon=True).start()
+    job_queue.start()
 
+
+
+class JobRequest(SpeechRequest):
+    input: str = Field(min_length=1, max_length=200000)
+
+
+def synthesize_piece(text, payload):
+    with _lock:
+        engine = get_engine()
+        engine.voicepack = load_voice(payload['voice'])
+        part, _ = engine.synthesize(text, speed=payload['speed'])
+        if not len(part):
+            raise ValueError('No audio generated')
+        out = io.BytesIO()
+        sf.write(out, part, SAMPLE_RATE, format='WAV', subtype='PCM_16')
+        return out.getvalue()
+
+
+job_queue = Jobs(os.getenv('KOKORO_JOB_ROOT', '/data/jobs'), split_safe, synthesize_piece)
+
+
+def job_call(action):
+    try:
+        return action()
+    except JobError as exc:
+        raise HTTPException(exc.status, exc.message) from exc
+
+
+@app.post('/v1/jobs', dependencies=[Depends(authorize)], status_code=202)
+def create_job(payload: JobRequest):
+    if not payload.input.strip() or payload.model != 'kokoro-vi' or payload.voice not in VOICES or payload.response_format not in ('wav', 'mp3'):
+        raise HTTPException(400, 'tts_invalid_input')
+    return job_call(lambda: job_queue.create(payload.model_dump()))
+
+
+@app.get('/v1/jobs/{ident}', dependencies=[Depends(authorize)])
+def get_job(ident: str):
+    return job_call(lambda: job_queue.get(ident))
+
+
+@app.post('/v1/jobs/{ident}/cancel', dependencies=[Depends(authorize)])
+def cancel_job(ident: str):
+    return job_call(lambda: job_queue.action(ident, 'cancel'))
+
+
+@app.post('/v1/jobs/{ident}/resume', dependencies=[Depends(authorize)])
+def resume_job(ident: str):
+    return job_call(lambda: job_queue.action(ident, 'resume'))
+
+
+@app.get('/v1/jobs/{ident}/audio', dependencies=[Depends(authorize)])
+def job_audio(ident: str):
+    path = job_call(lambda: job_queue.output(ident))
+    return FileResponse(path, media_type='audio/mpeg' if path.suffix == '.mp3' else 'audio/wav', filename=path.name, headers={'Cache-Control': 'private, no-store'})
+
+
+@app.on_event('shutdown')
+def shutdown():
+    job_queue.stop()

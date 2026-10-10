@@ -1,90 +1,191 @@
-/** Metronic form uses addon-scoped i18n, CSRF, and private authenticated API. */
+/** Async jobs use the shared authenticated socket; HTTP loads/reconciles once. */
 (() => {
-  function csrf() {
-    const match = document.cookie.match(/(?:^|;\s*)csrf_token=([^;]*)/);
-    return match ? decodeURIComponent(match[1]) : document.querySelector('meta[name="csrf-token"]')?.content || "";
-  }
-
   async function init(root) {
     if (!root || root.dataset.voiceStudioReady) return;
     root.dataset.voiceStudioReady = "1";
     const t = key => App.addonT(root, key);
     const form = root.querySelector("[data-voice-form]");
-    const select = form.elements.namedItem("voice");
-    const generate = form.querySelector('[type="submit"]');
-    const player = root.querySelector("[data-voice-player]");
-    const download = root.querySelector("[data-voice-download]");
-    const status = root.querySelector("[data-voice-status]");
-    const counter = root.querySelector("[data-voice-count]");
     const text = form.elements.namedItem("input");
-    let objectUrl = "";
-
-    text.addEventListener("input", () => {
-      counter.textContent = String(text.value.length) + "/20000";
-    });
-
-    try {
-      const response = await fetch("/api/addons/ai-voice-studio/voices", { credentials: "same-origin" });
+    const select = form.elements.namedItem("voice");
+    const button = form.querySelector('[type="submit"]');
+    const status = root.querySelector("[data-voice-status]");
+    const list = root.querySelector("[data-voice-jobs]");
+    const base = "/api/addons/ai-voice-studio";
+    const jobs = new Map();
+    const pendingEvents = new Map();
+    const controller = new AbortController();
+    let syncing = false,
+      disposed = false;
+    async function api(path, body) {
+      const csrf = document.cookie.match(/(?:^|;\s*)csrf_token=([^;]*)/);
+      const response = await fetch(base + path, {
+        credentials: "same-origin",
+        signal: controller.signal,
+        method: body ? "POST" : "GET",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf ? decodeURIComponent(csrf[1]) : "" },
+        body: body ? JSON.stringify(body) : undefined
+      });
       const json = await response.json();
-      if (!response.ok || !json.data?.voices?.length) throw new Error("tts_unavailable");
+      if (!response.ok) throw new Error(json.message);
+      return json.data;
+    }
+    function render() {
+      if (disposed) return;
+      const completed = new Map(
+        [...list.children].filter(node => node.dataset.completed).map(node => [node.dataset.job, node])
+      );
+      list.replaceChildren();
+      for (const job of [...jobs.values()].sort((a, b) => b.id.localeCompare(a.id))) {
+        if (job.status === "completed" && completed.has(job.id)) {
+          list.append(completed.get(job.id));
+          continue;
+        }
+        const row = document.createElement("div");
+        row.dataset.job = job.id;
+        if (job.status === "completed") row.dataset.completed = "1";
+        row.className = "border rounded p-4 mb-3";
+        const label = document.createElement("div");
+        label.className = "fs-7 mb-2";
+        label.textContent =
+          job.id.slice(-8) + " · " + t("jobs." + job.status) + " · " + job.completedChunks + "/" + job.totalChunks;
+        row.append(label);
+        const progress = document.createElement("progress");
+        progress.className = "w-100";
+        progress.max = 100;
+        progress.value = job.progress || 0;
+        progress.setAttribute("aria-label", t("jobs.progress"));
+        row.append(progress);
+        if (job.status === "completed") {
+          const audio = document.createElement("audio");
+          audio.controls = true;
+          audio.preload = "none";
+          audio.className = "w-100 mt-3";
+          audio.src = base + "/jobs/" + job.id + "/audio";
+          const link = document.createElement("a");
+          link.className = "btn btn-sm btn-light-primary mt-3";
+          link.href = audio.src;
+          link.textContent = t("form.download");
+          row.append(audio, link);
+        } else if (["queued", "running", "failed", "cancelled"].includes(job.status)) {
+          const action = ["queued", "running"].includes(job.status) ? "cancel" : "resume";
+          const actionButton = document.createElement("button");
+          actionButton.className = "btn btn-sm btn-light mt-3";
+          actionButton.textContent = t("jobs." + action);
+          actionButton.addEventListener("click", async () => {
+            if (action === "cancel" && !(await App.confirm(t("jobs.confirmCancel")))) return;
+            actionButton.disabled = true;
+            try {
+              const value = await api("/jobs/" + job.id + "/" + action, {});
+              jobs.set(value.id, value);
+              render();
+            } catch (_) {
+              App.toast(t("status.unavailable"), true);
+              actionButton.disabled = false;
+            }
+          });
+          row.append(actionButton);
+        }
+        const expiry = document.createElement("div");
+        expiry.className = "text-muted fs-8 mt-2";
+        expiry.textContent = t("jobs.expires") + " " + new Date(job.expiresAt).toLocaleString();
+        row.append(expiry);
+        list.append(row);
+      }
+    }
+    const onJob = value => {
+      if (disposed || (jobs.get(value.id)?.revision ?? -1) > (value.revision ?? 0)) return;
+      if (syncing) {
+        if ((pendingEvents.get(value.id)?.revision ?? -1) <= (value.revision ?? 0)) pendingEvents.set(value.id, value);
+      } else {
+        jobs.set(value.id, value);
+        render();
+      }
+    };
+    async function sync() {
+      if (syncing || disposed) return;
+      syncing = true;
+      try {
+        const rows = await api("/jobs");
+        if (disposed) return;
+        jobs.clear();
+        rows.forEach(row => jobs.set(row.id, row));
+        pendingEvents.forEach(row => {
+          if ((jobs.get(row.id)?.revision ?? -1) <= (row.revision ?? 0)) jobs.set(row.id, row);
+        });
+        pendingEvents.clear();
+        render();
+      } catch (_) {
+        if (!disposed) App.toast(t("status.unavailable"), true);
+      } finally {
+        syncing = false;
+      }
+    }
+    const socket = App.socket;
+    socket?.on("addon:ai-voice-studio:job", onJob);
+    socket?.on("connect", sync);
+    const cleanup = () => {
+      if (disposed) return;
+      disposed = true;
+      controller.abort();
+      socket?.off("addon:ai-voice-studio:job", onJob);
+      socket?.off("connect", sync);
+      observer.disconnect();
+      window.removeEventListener("pagehide", cleanup);
+    };
+    const observer = new MutationObserver(() => {
+      if (!root.isConnected) cleanup();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    window.addEventListener("pagehide", cleanup, { once: true });
+    text.addEventListener(
+      "input",
+      () => {
+        root.querySelector("[data-voice-count]").textContent = text.value.length + "/200000";
+      },
+      { signal: controller.signal }
+    );
+    try {
+      const data = await api("/voices");
       select.replaceChildren();
-      json.data.voices.forEach(voice => {
+      data.voices.forEach(voice => {
         const option = document.createElement("option");
         option.value = voice.id;
         option.textContent = voice.name;
-        if (voice.id === "diem_trinh") option.selected = true;
+        option.selected = voice.id === "diem_trinh";
         select.append(option);
       });
+      await sync();
     } catch (_) {
-      status.textContent = t("status.unavailable");
-      generate.disabled = true;
+      if (!disposed) {
+        status.textContent = t("status.unavailable");
+        button.disabled = true;
+      }
     }
-
-    form.addEventListener("submit", async event => {
-      event.preventDefault();
-      const input = text.value.trim();
-      if (!input || input.length > 20000) return App.toast(t("status.invalid"), true);
-      generate.disabled = true;
-      status.textContent = t("status.generating");
-      try {
-        const response_format = form.elements.namedItem("response_format").value;
-        const response = await fetch("/api/addons/ai-voice-studio/speech", {
-          method: "POST",
-          credentials: "same-origin",
-          headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf() },
-          body: JSON.stringify({
-            input,
+    form.addEventListener(
+      "submit",
+      async event => {
+        event.preventDefault();
+        if (!text.value.trim() || text.value.length > 200000) return App.toast(t("status.invalid"), true);
+        button.disabled = true;
+        try {
+          const job = await api("/jobs", {
+            input: text.value,
             voice: select.value,
             speed: Number(form.elements.namedItem("speed").value),
-            response_format
-          })
-        });
-        if (!response.ok) throw new Error("tts_unavailable");
-        const blob = await response.blob();
-        if (objectUrl) URL.revokeObjectURL(objectUrl);
-        objectUrl = URL.createObjectURL(blob);
-        player.src = objectUrl;
-        player.hidden = false;
-        download.href = objectUrl;
-        download.download = "quangit-voice." + response_format;
-        download.hidden = false;
-        status.textContent = t("status.ready");
-        App.toast(t("status.ready"));
-      } catch (_) {
-        status.textContent = t("status.unavailable");
-        App.toast(t("status.unavailable"), true);
-      } finally {
-        generate.disabled = false;
-      }
-    });
-    window.addEventListener(
-      "pagehide",
-      () => {
-        if (objectUrl) URL.revokeObjectURL(objectUrl);
+            response_format: form.elements.namedItem("response_format").value
+          });
+          jobs.set(job.id, job);
+          render();
+          status.textContent = t("jobs.queued");
+          App.toast(t("jobs.queued"));
+        } catch (_) {
+          if (!disposed) App.toast(t("status.unavailable"), true);
+        } finally {
+          button.disabled = false;
+        }
       },
-      { once: true }
+      { signal: controller.signal }
     );
   }
-
   window.QuangVoiceStudio = { init };
 })();

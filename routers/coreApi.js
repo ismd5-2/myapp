@@ -47,7 +47,13 @@ for (const [route, method, summary] of [
   ["/addons", "get", "List enabled addons"],
   ["/addons/{id}/run", "post", "Run an enabled addon worker"],
   ["/addons/ai-voice-studio/voices", "get", "List Kokoro Vietnamese voices"],
-  ["/addons/ai-voice-studio/speech", "post", "Generate speech as MP3 or WAV"]
+  ["/addons/ai-voice-studio/speech", "post", "Generate speech as MP3 or WAV"],
+  ["/addons/ai-voice-studio/jobs", "post", "Queue long speech (202); no usage quota, resource admission applies"],
+  ["/addons/ai-voice-studio/jobs", "get", "List your retained speech jobs"],
+  ["/addons/ai-voice-studio/jobs/{id}", "get", "Read your speech job progress"],
+  ["/addons/ai-voice-studio/jobs/{id}/audio", "get", "Stream your completed audio"],
+  ["/addons/ai-voice-studio/jobs/{id}/cancel", "post", "Cancel your job between chunks"],
+  ["/addons/ai-voice-studio/jobs/{id}/resume", "post", "Resume your retained checkpoint"]
 ]) {
   paths[route] ||= {};
   paths[route][method] = {
@@ -80,6 +86,12 @@ paths["/addons/ai-voice-studio/speech"].post.requestBody = {
     }
   }
 };
+paths["/addons/ai-voice-studio/jobs"].post.requestBody = JSON.parse(
+  JSON.stringify(paths["/addons/ai-voice-studio/speech"].post.requestBody)
+);
+paths["/addons/ai-voice-studio/jobs"].post.requestBody.content["application/json"].schema.properties.input.maxLength =
+  200000;
+paths["/addons/ai-voice-studio/jobs"].post.responses[202] = { description: "Accepted; data.id identifies your job" };
 router.get("/openapi.json", (req, res) =>
   res.json({
     openapi: "3.0.3",
