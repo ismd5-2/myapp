@@ -1,3 +1,7 @@
+## Kokoro-Vietnamese / AI Voice Studio — core 1.50.7, 2026-10-11
+
+TTS chạy riêng bằng Docker trên VPS2 (CPU/ONNX, private loopback 8888). Khi cài addon AI Voice Studio, cấu hình KOKORO_VI_URL/KOKORO_VI_TOKEN trong .env của QuangIT, dùng SSH tunnel từ VPS1; giữ token, model cache và known_hosts khi chuyển máy. Xem [docs/KOKORO_TTS_VPS2.md](docs/KOKORO_TTS_VPS2.md) về cài mới, rollback, private bridge và smoke. Không công khai API 8888. Chưa bật addon production khi chưa đủ Fast CI, bridge/health và exact-SHA. Không chạy Full CI, R8 không liên quan.
+
 ## Thông báo template / dịch tự động — core 1.50.3, 2026-10-10
 
 Không thêm dependency/env/service/volume hoặc schema migration. Dùng Config private, credential encryption hiện có, locales/runtime và CoreJob. Giữ TOTP_ENCRYPTION_KEY/locale runtime khi backup hoặc chuyển VPS. Cấu hình Google Cloud API key và MyMemory email/provider tại Quản lý ngôn ngữ → Dịch tự động; auto mặc định dùng MyMemory nếu chưa có Google key. Quota pause tiếp tục sau 24 giờ; không backfill các ngôn ngữ cũ khi deploy. Template chỉ dành admin tin cậy, context/process giới hạn và iframe allow-scripts; không hạ CSP. [Hướng dẫn và giới hạn](docs/ANNOUNCEMENT_TEMPLATE_I18N.md). Deploy exact-SHA/health/readiness/provider smoke theo pipeline; không tự Full CI.
