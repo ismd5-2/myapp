@@ -849,7 +849,63 @@
       for (const frame of element.querySelectorAll("iframe[data-announcement-document]")) {
         const doc = new DOMParser().parseFromString(frame.dataset.announcementDocument, "text/html");
         const nonce = document.querySelector("script[nonce]")?.nonce || "";
+        const modalColors = getComputedStyle(element.querySelector(".modal-content"));
+        const initialMode = document.documentElement.getAttribute("data-bs-theme") === "dark" ? "dark" : "light";
+        doc.documentElement.style.colorScheme = initialMode;
+        doc.documentElement.style.setProperty("--announcement-bg", modalColors.backgroundColor);
+        doc.documentElement.style.setProperty("--announcement-text", modalColors.color);
+        doc.documentElement.style.setProperty("--announcement-panel", initialMode === "dark" ? "#23304a" : "#eef6ff");
+        const css = doc.createElement("style");
+        css.textContent =
+          "html{background:var(--announcement-bg);color:var(--announcement-text)}body{margin:0;background:transparent;color:inherit}";
+        doc.head.prepend(css);
+        const legacyTitle = doc.querySelector(".notice h3");
+        if (legacyTitle?.textContent.trim() === "system.modal_notification")
+          legacyTitle.textContent = App.t("site_announcement.default_title");
+        for (const style of doc.querySelectorAll("style")) {
+          style.textContent = style.textContent.replace(
+            /background:\s*#eef6ff\s*;\s*color:\s*#173b68/gi,
+            "background:var(--announcement-panel);color:var(--announcement-text)"
+          );
+        }
+        const bridge = doc.createElement("script");
+        bridge.textContent =
+          '(function(){function measure(){parent.postMessage({type:"quangit:announcement:size",height:Math.ceil(Math.max(document.body.scrollHeight,document.body.getBoundingClientRect().height))},"*")}if(window.ResizeObserver)new ResizeObserver(measure).observe(document.body);addEventListener("load",measure);addEventListener("message",function(e){if(e.source!==parent||!e.data||e.data.type!=="quangit:announcement:theme")return;var r=document.documentElement;r.setAttribute("data-bs-theme",e.data.mode);r.style.colorScheme=e.data.mode;r.style.setProperty("--announcement-bg",e.data.background);r.style.setProperty("--announcement-text",e.data.foreground);r.style.setProperty("--announcement-panel",e.data.panel)});measure()})();';
+        doc.body.appendChild(bridge);
         for (const script of doc.querySelectorAll("script")) script.setAttribute("nonce", nonce);
+        const sendTheme = () => {
+          const style = getComputedStyle(element.querySelector(".modal-content"));
+          const mode = document.documentElement.getAttribute("data-bs-theme") === "dark" ? "dark" : "light";
+          frame.contentWindow?.postMessage(
+            {
+              type: "quangit:announcement:theme",
+              mode,
+              background: style.backgroundColor,
+              foreground: style.color,
+              panel: mode === "dark" ? "#23304a" : "#eef6ff"
+            },
+            "*"
+          );
+        };
+        const resize = event => {
+          if (event.source !== frame.contentWindow || event.data?.type !== "quangit:announcement:size") return;
+          const height = Number(event.data.height);
+          if (!Number.isFinite(height) || height < 0) return;
+          frame.style.height =
+            Math.min(Math.max(100, Math.ceil(height + 2)), Math.max(140, window.innerHeight * 0.58)) + "px";
+        };
+        const observer = new MutationObserver(sendTheme);
+        observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-bs-theme"] });
+        window.addEventListener("message", resize);
+        frame.addEventListener("load", sendTheme);
+        element.addEventListener(
+          "hidden.bs.modal",
+          () => {
+            window.removeEventListener("message", resize);
+            observer.disconnect();
+          },
+          { once: true }
+        );
         frame.srcdoc = "<!doctype html>" + doc.documentElement.outerHTML;
         frame.removeAttribute("data-announcement-document");
       }
@@ -1350,6 +1406,11 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
     const effective = selected === "system" ? (media.matches ? "dark" : "light") : selected;
     document.documentElement.setAttribute("data-bs-theme-mode", selected);
     document.documentElement.setAttribute("data-bs-theme", effective);
+    document.querySelectorAll('[data-kt-element="mode"][data-kt-value]').forEach(item => {
+      const active = item.dataset.ktValue === selected;
+      item.classList.toggle("active", active);
+      if (item.matches("[data-theme-mobile-option]")) item.setAttribute("aria-pressed", String(active));
+    });
   };
 
   apply(selectedPreference);

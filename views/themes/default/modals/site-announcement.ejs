@@ -14,7 +14,7 @@
       </div>
       <div class="modal-body py-8">
         <% if (announcement.format === "template") { %>
-          <iframe class="w-100 border-0" height="380" title="<%=announcement.title || t("site_announcement.default_title")%>" sandbox="allow-scripts" data-announcement-document="<%=announcement.document%>"></iframe>
+          <iframe class="w-100 border-0 announcement-frame" height="160" title="<%=announcement.title || t("site_announcement.default_title")%>" sandbox="allow-scripts" data-announcement-document="<%=announcement.document%>"></iframe>
         <% } else { %>
           <div class="fs-5 text-gray-700 lh-lg" style="white-space: pre-line"><%=announcement.content%></div>
         <% } %>

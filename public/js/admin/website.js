@@ -793,7 +793,7 @@
           if (announcementContent.value.trim() && !(await App.confirm(App.t("announcement_template.replace")))) return;
           announcementFormat.value = "template";
           announcementContent.value =
-            '<style>.notice{padding:16px;border-radius:12px;background:#eef6ff;color:#173b68}</style>\n<div class="notice"><h3><%= t("system.modal_notification") %></h3><p><%= site.name %></p><button id="notice-action"><%= t("site_announcement.close") %></button></div>\n<script>document.getElementById("notice-action").addEventListener("click", function(){ this.textContent = App.t("site_announcement.close"); });</script>';
+            '<style>.notice{padding:16px;border-radius:12px;background:var(--announcement-panel,#eef6ff);color:var(--announcement-text,#173b68)}</style>\n<div class="notice"><h3><%= t("system.modal_notification") %></h3><p><%= site.name %></p><button id="notice-action"><%= t("site_announcement.close") %></button></div>\n<script>document.getElementById("notice-action").addEventListener("click", function(){ this.textContent = App.t("site_announcement.close"); });</script>';
           announcementContent.dispatchEvent(new Event("input", { bubbles: true }));
         },
         "btn btn-sm btn-light"

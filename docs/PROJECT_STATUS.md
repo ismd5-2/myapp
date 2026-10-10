@@ -1,3 +1,7 @@
+## Khắc phục popup dark mode / mobile theme — core 1.50.5, 2026-10-10
+
+Bổ sung theme/auto-height cho iframe template thông báo và nút chuyển sáng/tối/hệ thống trong menu tài khoản trên điện thoại. Bảo toàn template/snooze, sửa hiển thị mẫu mặc định và key tùy chỉnh chưa tồn tại. Targeted tests VPS; Fast CI, merge, deploy và runtime chỉ xác nhận theo SHA sau khi hoàn tất. R8 giữ tạm dừng; không Full CI.
+
 ## Chi tiết Web Push — core 1.50.4, 2026-10-10
 
 Push gửi tiêu đề/nội dung từ chính notification đã tạo, dùng serializer i18n theo subscription và giữ lọc tài khoản/preferences/session. Worker hiển thị tối đa 160/2000 ký tự; payload có giới hạn byte JSON cho Unicode/escaping và dấu … khi cắt. Android có thể thu gọn nội dung; chạm thông báo vẫn mở inbox cùng origin. Targeted VPS 2: 12 unit PASS, static parity 2468 key; Fast CI và deploy exact SHA kiểm trước hoàn tất. Không Full CI hoặc tự gửi push thật. R8 giữ tạm dừng.

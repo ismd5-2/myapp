@@ -1,3 +1,7 @@
+## Khắc phục theme popup trên điện thoại — core 1.50.5, 2026-10-10
+
+Patch độc lập cho iframe thông báo dark mode, resize theo nội dung và lựa chọn sáng/tối/hệ thống trên mobile. R8 tiếp tục tạm dừng theo yêu cầu. Chưa chứng nhận deploy cho đến khi Fast CI/exact-SHA hoàn tất; không chạy Full CI.
+
 ## Chi tiết Web Push — core 1.50.4, 2026-10-10
 
 Push gửi tiêu đề/nội dung từ chính notification đã tạo, dùng serializer i18n theo subscription và giữ lọc tài khoản/preferences/session. Worker hiển thị tối đa 160/2000 ký tự; payload có giới hạn byte JSON cho Unicode/escaping và dấu … khi cắt. Android có thể thu gọn nội dung; chạm thông báo vẫn mở inbox cùng origin. Targeted VPS 2: 12 unit PASS, static parity 2468 key; Fast CI và deploy exact SHA kiểm trước hoàn tất. Không Full CI hoặc tự gửi push thật. R8 giữ tạm dừng.
