@@ -1,3 +1,7 @@
+## R8 LB-B cross-host staging — 2026-10-10
+
+Baseline 1.50.0/59afebc trên hai VPS đã đạt targeted acceptance HTTP/auth/socket/jobs/shared media/addon/drain/app loss/rolling rollback; 133 HTTP observer probes zero errors. Tooling Docker SSH và runbook ở [LB_B_MULTI_VPS.md](LB_B_MULTI_VPS.md). Production một node; đây là LB-B staging, không phải HA hoặc chứng nhận exact-SHA release mới. LB-C/infra outage/capacity/R3 full DR còn mở; R8 toàn bộ chưa DONE. Full CI không được yêu cầu.
+
 ## 5 addon OSINT — core 1.50.0, 2026-10-10
 
 Thêm 5 gói độc lập 1.0.0, worker CLI riêng, hàng đợi scoped, lịch sử theo owner và socket, i18n Metronic. Phạm vi/giới hạn và vận hành: [OSINT_ADDONS.md](OSINT_ADDONS.md). Epieos chờ API chính thức, không chứng nhận tra cứu thật. CI/deploy/runtime cần exact-SHA; Full CI không được yêu cầu. Không thay trạng thái R8/LB-B/HA.

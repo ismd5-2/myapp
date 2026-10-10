@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const WS = require("ws");
-const base = "http://127.0.0.1:13000";
+const base = process.env.R8_SOCKET_BASE || "http://127.0.0.1:13000";
 const fixture = "/fixture";
 const pause = ms => new Promise(r => setTimeout(r, ms));
 async function connect(token) {

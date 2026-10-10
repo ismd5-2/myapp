@@ -1,0 +1,86 @@
+# Explicit two-host staging profile. Each app runs on its selected Docker daemon.
+# Use a verified shared filesystem for ALL writable paths. Never overlay production Compose.
+x-app: &app
+  profiles: ["lb-a"]
+  restart: unless-stopped
+  init: true
+  command: ["node", "server.js"]
+  stop_grace_period: 20s
+  mem_limit: ${LB_APP_MEMORY:-256m}
+  cpus: 0.6
+  security_opt: ["no-new-privileges:true", "label=disable"]
+  environment: &env
+    NODE_ENV: production
+    PORT: 3000
+    APP_NAME: ${APP_NAME:?required}
+    APP_URL: ${APP_URL:?required}
+    JWT_SECRET: ${JWT_SECRET:?required}
+    TOTP_ENCRYPTION_KEY: ${TOTP_ENCRYPTION_KEY:?required}
+    MONGO_URI: mongodb://mongo:27017/app_lb_a
+    REDIS_URL: redis://redis:6379
+    REDIS_PREFIX: lb-a
+    CACHE_DRIVER: redis
+    REALTIME_DRIVER: redis
+    RATE_LIMIT_STORE: redis
+    CLUSTER_EXPECTED_NODES: 2
+    TRUST_PROXY: ${TRUST_PROXY:-172.30.89.1/32}
+    ADDON_ROOT: /app/addon-data
+    STORAGE_SHARED_LOCAL: "true"
+    CUSTOM_ASSETS_SHARED: "true"
+    ADDON_SHARED_STORAGE: "true"
+    NODE_OPTIONS: --max-old-space-size=160
+  volumes:
+    - ${LB_SHARED_ROOT:?verified shared root required}/media:/app/public/uploads
+    - ${LB_SHARED_ROOT}/custom:/app/public/custom
+    - ${LB_SHARED_ROOT}/addons:/app/addon-data
+    - ${LB_SHARED_ROOT}/locales:/app/locales/runtime
+    - ${LB_SHARED_ROOT}/backups:/app/backups
+  healthcheck:
+    test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/system/ready').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+    interval: 10s
+    timeout: 5s
+    retries: 3
+  logging: &logging
+    driver: json-file
+    options: {max-size: "5m", max-file: "2"}
+services:
+  app-a:
+    <<: *app
+    image: ${LB_IMAGE_A:?pinned image required}
+    ports: ["127.0.0.1:13001:3000"]
+    extra_hosts: ["mongo:172.30.89.1", "redis:172.30.89.1"]
+    environment:
+      <<: *env
+      CLUSTER_NODE_LABEL: lb-a
+  app-b:
+    <<: *app
+    image: ${LB_IMAGE_B:?pinned image required}
+    ports: ["127.0.0.1:13002:3000"]
+    environment:
+      <<: *env
+      CLUSTER_NODE_LABEL: lb-b
+  mongo:
+    profiles: ["lb-a"]
+    image: mongo:8
+    mem_limit: 512m
+    cpus: 0.5
+    command: ["mongod", "--wiredTigerCacheSizeGB", "0.25"]
+    ports: ["127.0.0.1:14317:27017"]
+    volumes: ["mongo:/data/db"]
+    logging: *logging
+  redis:
+    profiles: ["lb-a"]
+    image: redis:8-alpine
+    mem_limit: 64m
+    cpus: 0.2
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "32mb", "--maxmemory-policy", "noeviction"]
+    ports: ["127.0.0.1:14379:6379"]
+    volumes: ["redis:/data"]
+    logging: *logging
+networks:
+  default:
+    external: true
+    name: quangit-r8-multi_default
+volumes:
+  mongo:
+  redis:

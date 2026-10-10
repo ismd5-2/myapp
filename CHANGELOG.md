@@ -1,3 +1,9 @@
+## R8 LB-B host tooling — 2026-10-10 (core baseline 1.50.0)
+
+- Add explicit SSH Docker transport and per-node Compose env/immutable image selection to the host controller; retain local LB-A behavior.
+- Add isolated two-VPS profile, NFS/SSH runbook and targeted cross-host acceptance. Shared-file/session/addon/socket/job/app-loss and rolling/rollback tests passed against the 1.50.0 baseline; 133 light HTTP probes had zero errors.
+- Replacement SHA is synthetic with unchanged core source. Production topology is unchanged; HA and infrastructure outages are not certified. Full CI was not requested or run.
+
 ## 1.50.0 — 2026-10-10
 
 - Five installable OSINT addons with owner-isolated history, cancellation, JSON export and managed i18n. Four bounded CLI worker containers; Epieos requires an official API contract.
