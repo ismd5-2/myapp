@@ -359,3 +359,16 @@ body.page-loading {
         white-space: nowrap;
     }
 }
+
+/* Announcement templates follow the Metronic palette and fit mobile viewports. */
+[data-site-announcement] .announcement-frame {
+    display: block;
+    background: var(--bs-body-bg);
+    border-radius: 0.475rem;
+    max-width: 100%;
+}
+@media (max-width: 575.98px) {
+    [data-site-announcement] .modal-body { padding: 1rem; }
+    [data-site-announcement] .modal-footer { justify-content: flex-start !important; }
+    [data-site-announcement] .modal-footer [data-announcement-snooze] { flex: 1 1 auto; }
+}

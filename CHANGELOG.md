@@ -1,3 +1,10 @@
+## 1.50.5 — 2026-10-10
+
+- Sửa popup thông báo HTML ở dark mode: khung sandbox nhận màu Metronic, tự co chiều cao nội dung thay vì khoảng trắng 380px; giữ giới hạn scroll trên điện thoại.
+- Mẫu thông báo cũ nền xanh tự thích ứng sáng/tối, hiển thị tiêu đề mặc định khi key system.modal_notification chưa được tạo. Template tùy chỉnh không bị ghi đè trong database.
+- Chế độ sáng/tối/hệ thống có thêm lựa chọn trong menu tài khoản trên mobile và nút Metronic ở header dùng click; đồng bộ trạng thái đang chọn.
+- Targeted unit/syntax được kiểm trên worktree VPS; Fast CI và deploy/health cần xác nhận exact-SHA. Không chạy Full CI.
+
 ## 1.50.4 — 2026-10-10
 
 - Web Push hiển thị tiêu đề và nội dung thật trên thanh thông báo thay câu mở ứng dụng; dịch thông báo hệ thống theo ngôn ngữ subscription.
