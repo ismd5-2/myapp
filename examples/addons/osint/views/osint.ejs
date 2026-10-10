@@ -1,0 +1,15 @@
+<% const tools = [["sherlock", "Sherlock"], ["spiderfoot", "SpiderFoot"], ["epieos", "Epieos"], ["theharvester", "theHarvester"], ["amass", "OWASP Amass"]]; %>
+<ul class="nav nav-tabs nav-line-tabs flex-wrap mb-6" role="tablist">
+  <% tools.forEach(([tool, name], i) => { %>
+  <li class="nav-item" role="presentation">
+    <button type="button" class="nav-link <%=i === 0 ? 'active' : ''%>" id="osint-tab-<%=tool%>" data-bs-toggle="tab" data-bs-target="#osint-panel-<%=tool%>" role="tab" aria-controls="osint-panel-<%=tool%>" aria-selected="<%=i === 0%>"><%=name%></button>
+  </li>
+  <% }); %>
+</ul>
+<div class="tab-content">
+  <% tools.forEach(([tool, name], i) => { %>
+  <section id="osint-panel-<%=tool%>" class="tab-pane fade <%=i === 0 ? 'show active' : ''%>" role="tabpanel" aria-labelledby="osint-tab-<%=tool%>">
+    <div data-osint data-osint-tool="<%=tool%>" data-osint-role="<%=user.role%>"></div>
+  </section>
+  <% }); %>
+</div>

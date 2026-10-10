@@ -1,3 +1,9 @@
+## 1.50.1 — 2026-10-10
+
+- Gộp Sherlock, SpiderFoot, Epieos, theHarvester, Amass thành một tiện ích OSINT với năm tab Metronic, model/job riêng và socket theo tool.
+- Chuyển cấu hình mã hóa/lịch sử/menu qua script exact-SHA có checkpoint; giữ source data/backup khi gỡ năm gói cũ. Catalog chỉ có OSINT; addon khác giữ nguyên. Epieos vẫn cần API chính thức.
+- Targeted unit/Mongo migration/lifecycle/browser; Fast CI trước merge, deploy checks theo SHA, không chạy Full CI.
+
 ## R8 LB-B host tooling — 2026-10-10 (core baseline 1.50.0)
 
 - Add explicit SSH Docker transport and per-node Compose env/immutable image selection to the host controller; retain local LB-A behavior.

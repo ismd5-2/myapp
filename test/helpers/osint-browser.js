@@ -19,9 +19,13 @@ async function main() {
         await page.setContent(
           "<style>" +
             bootstrap +
-            '</style><section class="card" data-addon-page="osint-sherlock" data-lang="' +
+            '</style><section class="card" data-addon-page="osint" data-lang="' +
             lang +
-            '"><div class="card-body"><div data-osint data-osint-role="admin"></div></div></section>'
+            '"><div class="card-body">' +
+            require("ejs").render(fs.readFileSync("examples/addons/osint/views/osint.ejs", "utf8"), {
+              user: { role: "admin" }
+            }) +
+            "</div></section>"
         );
         await page.evaluate(messages => {
           const listeners = {};
@@ -78,12 +82,19 @@ async function main() {
           };
           window.listenerCount = () => Object.values(listeners).reduce((sum, list) => sum + list.size, 0);
         }, messages);
+        await page.addScriptTag({ path: "public/default/plugins/global/plugins.bundle.js" });
+        await page.addScriptTag({ path: "public/default/js/scripts.bundle.js" });
         await page.addScriptTag({ content: source });
         await page.waitForFunction(
           () => document.querySelector('input[name="target"]') && document.querySelector("table")
         );
         assert.equal(await page.evaluate(() => window.xss), undefined);
         assert.equal(await page.evaluate(() => document.querySelector("td img")), null);
+        assert.equal(await page.$$eval("[data-osint]", nodes => nodes.length), 5);
+        await page.click("#osint-tab-amass");
+        await page.waitForSelector("#osint-panel-amass.active");
+        await page.click("#osint-tab-sherlock");
+        await page.waitForSelector("#osint-panel-sherlock.active");
         await page.type('input[name="target"]', "quang");
         const prevented = await page.evaluate(() => {
           const form = document.querySelector('input[name="target"]').form;
@@ -95,7 +106,11 @@ async function main() {
           await page.evaluate(() => window.calls.find(call => call.url.endsWith("/scans")).body.target),
           "quang"
         );
-        assert.equal(await page.evaluate(() => window.listenerCount()), 2);
+        assert.equal(
+          await page.evaluate(() => window.calls.find(call => call.url.endsWith("/scans")).url),
+          "/api/addons/osint/tools/sherlock/scans"
+        );
+        assert.equal(await page.evaluate(() => window.listenerCount()), 10);
         await page.evaluate(() => document.querySelector("[data-addon-page]").remove());
         await page.waitForFunction(() => window.listenerCount() === 0);
         await page.close();

@@ -66,20 +66,16 @@ test("scoped job handlers abort on release and cannot unregister another registr
   assert(!queue.registered().includes(name));
   assert.equal(signal, undefined);
 });
-test("all five packages are catalogued, standalone, admin by default and core compatible", async () => {
+test("one OSINT package replaces five catalog entries and bundles all controllers", async () => {
   const catalog = await examples.list();
-  for (const tool of ["sherlock", "spiderfoot", "epieos", "theharvester", "amass"]) {
-    const id = "osint-" + tool;
-    assert(catalog.some(item => item.id === id));
-    const manifest = await examples.manifest(id);
-    assert.equal(manifest.access, "admin");
-    assert(manifest.permissions.includes("jobs:enqueue"));
-    const archive = await examples(id);
-    assert(archive.length > 1000);
-    // The normal inspector validates all bundled entry/UI/view files.
-    const result = await pkg.inspect(archive);
-    assert.equal(result.manifest.id, id);
-  }
+  assert.equal(catalog.filter(item => item.id.startsWith("osint")).length, 1);
+  assert(catalog.some(item => item.id === "osint"));
+  const manifest = await examples.manifest("osint");
+  assert.equal(manifest.access, "admin");
+  assert(manifest.permissions.includes("jobs:enqueue"));
+  const result = await pkg.inspect(await examples("osint"));
+  assert.equal(result.manifest.id, "osint");
+  assert.equal(result.manifest.native.routes[0].prefix, "/api/addons/osint");
 });
 test("OSINT frontend strings have managed vi/en parity and no polling loop", () => {
   const root = path.resolve(__dirname, "../..");

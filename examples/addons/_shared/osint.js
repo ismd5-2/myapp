@@ -50,14 +50,16 @@ async function boundedJson(response, limit = 1024 * 1024) {
   return JSON.parse(Buffer.concat(chunks).toString("utf8"));
 }
 
-module.exports = host => {
-  const tool = host.id.replace(/^osint-/, "");
+module.exports = (host, selectedTool) => {
+  const tool = selectedTool || host.id.replace(/^osint-/, "");
+  const unified = host.id === "osint";
+  const modelName = name => (unified ? tool + "_" + name : name);
   if (!TYPES[tool]) throw new Error("Unknown OSINT addon");
   const { AppError, secrets, realtime, jobs, cron } = host.services;
   const fail = (status, key) => new AppError(status, "osint." + key);
   const schema = host.mongoose.Schema;
   const Settings = host.model(
-    "Settings",
+    modelName("Settings"),
     new schema({
       _id: { type: String, default: "worker" },
       endpoint: { type: String, default: tool === "epieos" ? "" : "http://osint-" + tool + ":8765/" },
@@ -69,7 +71,7 @@ module.exports = host => {
     })
   );
   const Scan = host.model(
-    "Scan",
+    modelName("Scan"),
     new schema({
       owner: { type: String, required: true, index: true },
       activeKey: { type: String },
@@ -90,7 +92,7 @@ module.exports = host => {
     enabled = false;
   const owner = req => String(req.user._id || req.user.id);
   const readSettings = async () => (await Settings.findById("worker").select("+token").lean()) || {};
-  const changed = userId => realtime.emitLocalUser(userId, "osint:changed", { addon: host.id });
+  const changed = userId => realtime.emitLocalUser(userId, "osint:changed", { addon: host.id, tool });
   const update = async (scan, status, fields = {}) => {
     const terminal = ["completed", "failed", "cancelled"].includes(status);
     const value = await Scan.findOneAndUpdate(
@@ -263,7 +265,7 @@ module.exports = host => {
         action: "osint.configure",
         resource: "addon",
         target: host.id,
-        metadata: { addon: host.id }
+        metadata: { addon: host.id, tool }
       });
       res.apiSuccess({ saved: true });
     })
@@ -358,11 +360,12 @@ module.exports = host => {
   );
   return {
     api,
+    reconcile,
     async init() {
       await Promise.all([Settings.init(), Scan.init()]);
       enabled = true;
-      jobName = jobs.register("scan", execute);
-      timer = cron.every(10, () => reconcile());
+      jobName = jobs.register(unified ? "scan_" + tool : "scan", execute);
+      if (!unified) timer = cron.every(10, () => reconcile());
     },
     async stop() {
       enabled = false;

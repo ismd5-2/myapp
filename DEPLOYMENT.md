@@ -841,3 +841,7 @@ Validation: isolated Mongo/S3 fixture tests exercise abort after first PUT, stop
 ## Admin Load Balancing — 1.49.0, 2026-10-09
 
 Hệ thống nâng cao → Load Balancing. Deploy đồng bộ scripts/load-balancer-agent.php và lb-a.php vào forced-command runtime; không mở Docker socket cho app. Host binding cố định /www/server/app-update/load-balancer.json phải thuộc root, chmod 600; manifest dùng controller profile riêng đã chạy, supervised watch/proxy và private ports. Chưa có manifest thì Admin báo chưa cấu hình và từ chối bật. Inventory không tự tạo node/proxy/volume hoặc đăng ký multi-VPS. Xem docs/ADMIN_LOAD_BALANCING.md và docs/LB_A_ROLLING_DEPLOYMENT.md; cần acceptance topology thực trước chuyển domain.
+
+## OSINT hợp nhất — core 1.50.1, 2026-10-10
+
+Catalog dùng một gói osint thay năm gói riêng. Worker/key/network không đổi. Sau deploy exact-SHA trên hệ thống đã có năm gói, chờ hoặc hủy scan cũ, rồi docker compose exec -T app node scripts/consolidate-osint.js --sha FULL_MERGED_SHA. Migration giữ lịch sử/owner/ciphertext và menu, uninstall legacy giữ data/ZIP backup; xem docs/OSINT_ADDONS.md về checkpoint/rollback. Cài mới chỉ cài osint và cấu hình trong từng tab. Không bulk-update addon khác.

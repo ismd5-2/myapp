@@ -1,3 +1,7 @@
+## OSINT hợp nhất — core 1.50.1, 2026-10-10
+
+Theo yêu cầu chủ repository, một addon osint 1.0.0 thay năm gói riêng; năm tab dùng controller/model/job riêng trong một lifecycle. Chuyển cấu hình mã hóa, lịch sử/owner và menu qua script có checkpoint; uninstall gói cũ giữ dữ liệu/backup. Epieos vẫn chờ API chính thức. Kiểm migration Mongo, owner/tool isolation, cancel/disable và browser vi/en 390/1280; Fast CI/deploy phải đối chiếu exact SHA. Không chạy Full CI, không thay trạng thái R8/HA hoặc 14 addon khác. Xem [OSINT_ADDONS.md](OSINT_ADDONS.md).
+
 ## R8 LB-B cross-host staging — 2026-10-10
 
 Baseline 1.50.0/59afebc trên hai VPS đã đạt targeted acceptance HTTP/auth/socket/jobs/shared media/addon/drain/app loss/rolling rollback; 133 HTTP observer probes zero errors. Tooling Docker SSH và runbook ở [LB_B_MULTI_VPS.md](LB_B_MULTI_VPS.md). Production một node; đây là LB-B staging, không phải HA hoặc chứng nhận exact-SHA release mới. LB-C/infra outage/capacity/R3 full DR còn mở; R8 toàn bộ chưa DONE. Full CI không được yêu cầu.
