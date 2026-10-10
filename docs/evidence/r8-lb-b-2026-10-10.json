@@ -1,0 +1,37 @@
+{
+    "checkedAt": "2026-10-10T07:00:15+00:00",
+    "milestone": "LB-B cross-host staging",
+    "pass": [
+        "HTTP balances both nodes; same Mongo-backed session authorizes A/B and LB",
+        "HTTP avatar upload at A reads identical bytes at B from verified cross-host shared filesystem",
+        "Official addon package active on A/B; native data shared and owner isolated",
+        "TLS edge + inner LB preserve HTTPS/Secure/HttpOnly auth cookies despite forged client headers",
+        "Wrong release removed from HTTP/socket upstreams; no eligible node returns 503",
+        "Missing addon package makes readiness fail and controller withdraws routing; digest restoration recovers",
+        "Polling + WebSocket upgrade, private cross-node event, drain transport close and reconnect to peer PASS",
+        "Surviving node completes queued storage scan once; drained node recreated and returns ready",
+        "Abrupt node loss removed within bounded probe window; peer serves API/media; restart recovers",
+        "Unready replacement excluded; previous pinned artifact automatically recreated and ready",
+        "Sequential immutable-image SHA replacement and rollback: 133 light HTTP probes, zero errors",
+        "Mongo session revocation enforced on both nodes"
+    ],
+    "artifactNote": "core 1.50.0 exact baseline image plus synthetic replacement SHA; no production certification; shared infrastructure remains a single point of failure",
+    "baselineSha": "59afebc77c3ac9a1b70b8843a47f0662fb84afbf",
+    "observer": {
+        "requests": 133,
+        "errors": 0
+    },
+    "socket": {
+        "polling": true,
+        "upgrade": true,
+        "privateEvent": true,
+        "reconnect": true,
+        "oldOwner": "a",
+        "newOwner": "b"
+    },
+    "testedFileSha256": {
+        "scripts/lb-a.php": "bc7824404c6a1393ac8ae583d4f31149493207e8648a048f75449335a4ee5cd8",
+        "test/integration/lb-b-stage.php": "be17d9f54a83225d95217bf4272f11a23fc9878d2a3040751ab2200a10b3fd39",
+        "deploy/compose.lb-b.yml": "7274f071137530df144c72599b598503364399978cae34989e838f4e99d80365"
+    }
+}

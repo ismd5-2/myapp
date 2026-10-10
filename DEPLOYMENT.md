@@ -1,3 +1,7 @@
+## R8 LB-B staging — 2026-10-10, baseline core 1.50.0
+
+[LB_B_MULTI_VPS.md](docs/LB_B_MULTI_VPS.md) documents the separate two-VPS profile, verified NFS writable paths, SSH-only database/app forwards, exact per-daemon image selection and test cleanup. Optional node dockerHost/envFile/composeFile belong to the fixed host manifest; Admin inventory does not provision them. Keep production Compose/data/manifest unchanged until its own rollout is requested and exact-SHA gates pass. Two app nodes do not provide HA for the shared Mongo/Redis/NFS/proxy. Full CI remains explicit-request only.
+
 ## OSINT workers — 1.50.0, 2026-10-10
 
 Optional OSINT CLI containers are deployed separately from core, with no public ports or Docker socket. See [docs/OSINT_ADDONS.md](docs/OSINT_ADDONS.md) for key/network/resource configuration and Epieos API limitations. Preserve the worker key when moving VPS; addon encrypted credentials still need the core TOTP_ENCRYPTION_KEY. Workers and the four upstream tools have their own licenses; source URLs/version pins are in ops/osint/Dockerfile.*.

@@ -1,3 +1,7 @@
+## R8 LB-B cross-host staging — 2026-10-10
+
+Hai app trên hai VPS với Mongo/Redis staging chung qua SSH và NFSv4 đã kiểm thực tế trên baseline core 1.50.0/SHA 59afebc77c3ac9a1b70b8843a47f0662fb84afbf. HTTP/auth/file/addon/owner isolation/TLS cookies/SHA admission/socket drain-reconnect/job một lần/app loss/replacement recovery/session revoke PASS. Rolling/rollback cùng source với synthetic SHA: 133 request, zero errors. Controller Docker SSH, profile và acceptance/runbook bổ sung; GitHub CI/merge phải kiểm exact head, evidence baseline không chứng nhận release mới. Production vẫn một app; HA/infra outage/R3 full DR và R8 toàn bộ chưa DONE. Xem [LB_B_MULTI_VPS.md](LB_B_MULTI_VPS.md). Không chạy Full CI.
+
 ## 5 addon OSINT — core 1.50.0, 2026-10-10
 
 Thêm 5 gói độc lập 1.0.0, worker CLI riêng, hàng đợi scoped, lịch sử theo owner và socket, i18n Metronic. Phạm vi/giới hạn và vận hành: [OSINT_ADDONS.md](OSINT_ADDONS.md). Epieos chờ API chính thức, không chứng nhận tra cứu thật. CI/deploy/runtime cần exact-SHA; Full CI không được yêu cầu. Không thay trạng thái R8/LB-B/HA.

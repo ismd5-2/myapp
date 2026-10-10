@@ -21,6 +21,12 @@ function lbValidate($c) {
     if (!is_int($c['port']) || $c['port'] < 1024 || $c['port'] > 65535) throw new RuntimeException('invalid_lb_port');
     if (array_keys($c['nodes'] ?? []) !== ['a', 'b']) throw new RuntimeException('two_explicit_nodes_required');
     foreach ($c['nodes'] as $id => $n) {
+        if (isset($n['dockerHost']) &&
+            !preg_match('/^ssh:\/\/[a-z_][a-z0-9_-]*@(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?::[0-9]{1,5})?$/', $n['dockerHost']))
+            throw new RuntimeException('invalid_docker_host: '.$id);
+        foreach (['composeFile','envFile'] as $key)
+            if (isset($n[$key]) && ($n[$key][0] !== '/' || preg_match('/[\s;{}]/', $n[$key])))
+                throw new RuntimeException('absolute_safe_path_required: '.$id.'.'.$key);
         if (!is_int($n['port']) || $n['port'] < 1024 || $n['port'] > 65535 ||
             !preg_match('/^[a-f0-9]{40}$/', $n['sha'] ?? '') || !preg_match('/^\d+\.\d+\.\d+$/', $n['version'] ?? '') ||
             !preg_match('/^(sha256:[a-f0-9]{64}|[a-zA-Z0-9._\/:\-]+@sha256:[a-f0-9]{64})$/', $n['image'] ?? ''))
@@ -135,12 +141,28 @@ function lbTick($c, $start = false) {
     lbAtomic($c['stateDir'].'/status.json', json_encode(['checkedAt'=>gmdate('c'), 'ready'=>$ready, 'probes'=>$probes])."\n");
     return $ready;
 }
+function lbDockerPrefix($c, $id) {
+    $args = ['docker'];
+    if (!empty($c['nodes'][$id]['dockerHost'])) {
+        // Docker SSH transport uses the operator's pinned known_hosts; no public daemon port.
+        $args = ['timeout','180','docker','--host',$c['nodes'][$id]['dockerHost']];
+    }
+    return $args;
+}
+function lbDocker($c, $id, $tail) {
+    return lbCommand(array_merge(lbDockerPrefix($c, $id), $tail));
+}
 function lbCompose($c, $tail) {
+    $service = end($tail);
+    $id = $service === 'app-b' ? 'b' : 'a';
+    $node = $c['nodes'][$id];
+
     // A transient override pins each service to its own immutable image. No secrets copied into state.
     $f = $c['stateDir'].'/images.yml';
     lbAtomic($f, "services:\n  app-a:\n    image: ".$c['nodes']['a']['image']."\n  app-b:\n    image: ".$c['nodes']['b']['image']."\n");
-    return lbCommand(array_merge(['docker','compose','--project-name',$c['project'],'--env-file',$c['envFile'],
-        '-f',$c['composeFile'],'-f',$f,'--profile','lb-a'], $tail));
+    return lbCommand(array_merge(lbDockerPrefix($c, $id), ['compose','--project-name',$c['project'],
+        '--env-file',$node['envFile'] ?? $c['envFile'],
+        '-f',$node['composeFile'] ?? $c['composeFile'],'-f',$f,'--profile','lb-a'], $tail));
 }
 function lbSave($path, $c) { lbAtomic($path, json_encode($c, JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES)."\n"); }
 function lbDrain($path, &$c, $id) {
@@ -152,20 +174,20 @@ function lbDrain($path, &$c, $id) {
     lbTick($c); // Remove from both upstreams before stopping claims and disconnecting sockets.
     $container = trim(lbCompose($c, ['ps','-q','app-'.$id]));
     if (!preg_match('/^[a-f0-9]{12,64}$/', $container)) throw new RuntimeException('container_not_found');
-    lbCommand(['docker','kill','--signal=SIGUSR2',$container]);
+    lbDocker($c, $id, ['kill','--signal=SIGUSR2',$container]);
     usleep(500000);
     return lbTick($c);
 }
-function lbImage($image, $sha) {
+function lbImage($image, $sha, $c = null, $id = 'a') {
     if (!preg_match('/^(sha256:[a-f0-9]{64}|[a-zA-Z0-9._\/:\-]+@sha256:[a-f0-9]{64})$/', $image))
         throw new RuntimeException('immutable_image_required');
-    $doc = json_decode(lbCommand(['docker','image','inspect',$image]), true);
+    $doc = json_decode($c ? lbDocker($c, $id, ['image','inspect',$image]) : lbCommand(['docker','image','inspect',$image]), true);
     if (!in_array('RELEASE_SHA='.$sha, $doc[0]['Config']['Env'] ?? [], true)) throw new RuntimeException('artifact_sha_mismatch');
 }
 function lbReplace($path, &$c, $id, $image, $sha, $version) {
     if (!isset($c['nodes'][$id])) throw new RuntimeException('invalid_node');
     if (!preg_match('/^[a-f0-9]{40}$/', $sha) || !preg_match('/^\d+\.\d+\.\d+$/', $version)) throw new RuntimeException('invalid_release');
-    lbImage($image, $sha);
+    lbImage($image, $sha, $c, $id);
     if ($c['environment'] === 'production')
         lbCommand(['php', __DIR__.'/verify-release-ci.php', $sha]);
     lbDrain($path, $c, $id);

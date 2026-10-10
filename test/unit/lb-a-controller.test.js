@@ -9,8 +9,10 @@ test(
     skip: php.error?.code === "ENOENT" && "PHP CLI unavailable in this environment"
   },
   () => {
-    const result = spawnSync("php", [path.join(__dirname, "../helpers/lb-a-controller.php")], { encoding: "utf8" });
-    assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /PASS:/);
+    for (const fixture of ["lb-a-controller.php", "lb-b-controller.php"]) {
+      const result = spawnSync("php", [path.join(__dirname, "../helpers", fixture)], { encoding: "utf8" });
+      assert.equal(result.status, 0, result.stderr);
+      assert.match(result.stdout, /PASS:/);
+    }
   }
 );
