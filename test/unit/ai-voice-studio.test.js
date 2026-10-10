@@ -11,19 +11,37 @@ function router() {
   return {
     routes,
     use() {},
-    get(name, fn) { routes["GET " + name] = fn; },
-    post(name, fn) { routes["POST " + name] = fn; }
+    get(name, fn) {
+      routes["GET " + name] = fn;
+    },
+    post(name, fn) {
+      routes["POST " + name] = fn;
+    }
   };
 }
 
 function response() {
   return {
     code: 200,
-    status(n) { this.code = n; return this; },
-    set() { return this; },
-    type(value) { this.contentType = value; return this; },
-    json(value) { this.body = value; return this; },
-    send(value) { this.body = value; return this; }
+    status(n) {
+      this.code = n;
+      return this;
+    },
+    set() {
+      return this;
+    },
+    type(value) {
+      this.contentType = value;
+      return this;
+    },
+    json(value) {
+      this.body = value;
+      return this;
+    },
+    send(value) {
+      this.body = value;
+      return this;
+    }
   };
 }
 
@@ -35,10 +53,11 @@ test("Kokoro addon manifest, locales and ZIP example", async () => {
   const vi = JSON.parse(fs.readFileSync(path.join(directory, "locales/vi.json"), "utf8"));
   const en = JSON.parse(fs.readFileSync(path.join(directory, "locales/en.json"), "utf8"));
   const keys = dict => {
-    const walk = (data, prefix = "") => Object.entries(data).flatMap(([key, value]) => {
-      const name = prefix ? prefix + "." + key : key;
-      return typeof value === "string" ? [name] : walk(value, name);
-    });
+    const walk = (data, prefix = "") =>
+      Object.entries(data).flatMap(([key, value]) => {
+        const name = prefix ? prefix + "." + key : key;
+        return typeof value === "string" ? [name] : walk(value, name);
+      });
     return walk(dict).sort();
   };
   assert.deepEqual(keys(vi), keys(en));
@@ -80,7 +99,10 @@ test("Kokoro addon private TTS proxy returns audio without exposing token", asyn
   };
   try {
     const out = response();
-    await api.routes["POST /speech"]({ body: { input: "Xin chào QuangIT!", voice: "diem_trinh", speed: 1, response_format: "wav" } }, out);
+    await api.routes["POST /speech"](
+      { body: { input: "Xin chào QuangIT!", voice: "diem_trinh", speed: 1, response_format: "wav" } },
+      out
+    );
     assert.equal(out.code, 200);
     assert.equal(out.body.toString(), "RIFF");
     assert.equal(out.contentType, "audio/wav");

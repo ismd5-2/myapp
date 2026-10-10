@@ -77,9 +77,13 @@
         generate.disabled = false;
       }
     });
-    window.addEventListener("pagehide", () => {
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    }, { once: true });
+    window.addEventListener(
+      "pagehide",
+      () => {
+        if (objectUrl) URL.revokeObjectURL(objectUrl);
+      },
+      { once: true }
+    );
   }
 
   window.QuangVoiceStudio = { init };

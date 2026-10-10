@@ -3,8 +3,7 @@ module.exports = host => {
   const api = host.express.Router();
   api.use(host.middleware.auth);
 
-  const error = (res, code, message) =>
-    res.status(code).json({ status: "failed", code, message, data: null });
+  const error = (res, code, message) => res.status(code).json({ status: "failed", code, message, data: null });
 
   async function upstream(path, options = {}) {
     const base = String(process.env.KOKORO_VI_URL || "").replace(/\/$/, "");
@@ -45,9 +44,15 @@ module.exports = host => {
     const voice = String(req.body?.voice || "diem_trinh");
     const speed = Number(req.body?.speed ?? 1);
     const format = String(req.body?.response_format || "mp3");
-    if (!input || input.length > 700 || !/^[a-z_]{3,30}$/.test(voice)
-        || !Number.isFinite(speed) || speed < 0.65 || speed > 1.5
-        || !["mp3", "wav"].includes(format))
+    if (
+      !input ||
+      input.length > 700 ||
+      !/^[a-z_]{3,30}$/.test(voice) ||
+      !Number.isFinite(speed) ||
+      speed < 0.65 ||
+      speed > 1.5 ||
+      !["mp3", "wav"].includes(format)
+    )
       return error(res, 400, "tts_invalid_input");
 
     try {
