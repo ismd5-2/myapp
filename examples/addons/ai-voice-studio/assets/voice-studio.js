@@ -20,7 +20,7 @@
     let objectUrl = "";
 
     text.addEventListener("input", () => {
-      counter.textContent = String(text.value.length) + "/700";
+      counter.textContent = String(text.value.length) + "/20000";
     });
 
     try {
@@ -43,7 +43,7 @@
     form.addEventListener("submit", async event => {
       event.preventDefault();
       const input = text.value.trim();
-      if (!input || input.length > 700) return App.toast(t("status.invalid"), true);
+      if (!input || input.length > 20000) return App.toast(t("status.invalid"), true);
       generate.disabled = true;
       status.textContent = t("status.generating");
       try {

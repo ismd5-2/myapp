@@ -1,3 +1,7 @@
+## API addon / AI Voice Studio — 2026-10-11, core 1.50.8
+
+Thêm API key scope addons.invoke và gateway chung cho addon đã cài/bật và do chủ key bật; native opt-in externalApi; tách khỏi cookie API. TTS addon 1.1.0 có endpoint voices/speech MP3/WAV qua API key, chia văn bản dài, không quota theo key và giới hạn kỹ thuật 20.000 ký tự/request. Cần Fast CI, deploy/exact SHA, upgrade addon đã cài, build lại VPS2, authenticated smoke thật và browser trước khi gọi DONE; không Full CI, không tác động R8. Xem [ADDON_EXTERNAL_API.md](ADDON_EXTERNAL_API.md).
+
 ## AI Voice Studio / Kokoro-Vietnamese — 2026-10-11, core 1.50.7
 
 VPS2 160.250.180.38 chạy Kokoro CPU ONNX: Docker healthy, model đã nạp, API 14 giọng và một mẫu WAV 24 kHz PASS. Dịch vụ chỉ mở localhost:8888. PR #239 chứa addon Metronic i18n vi/en, proxy nội bộ và runbook. Targeted tests 3/3 PASS. Chưa chứng nhận kết nối VPS1→VPS2, MP3, kiểm thử nhiều giọng, frontend hoặc production integration; cần Fast CI trên head cuối, merge/deploy đúng SHA, cấu hình tunnel/token, cài/bật addon và health/readiness sau triển khai. R8 không thay đổi, không Full CI. Xem [KOKORO_TTS_VPS2.md](KOKORO_TTS_VPS2.md).

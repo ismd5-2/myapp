@@ -66,13 +66,15 @@ test("Kokoro addon manifest, locales and ZIP example", async () => {
 });
 
 test("Kokoro addon validates request before network access", async () => {
-  const api = router();
-  require("../../examples/addons/ai-voice-studio/host")({
-    express: { Router: () => api },
+  const endpoints = router();
+  let counter = 0;
+  const { externalApi } = require("../../examples/addons/ai-voice-studio/host")({
+    express: { Router: () => (++counter === 3 ? endpoints : router()) },
     middleware: { auth() {} }
   });
+  assert.ok(externalApi);
   const invalid = response();
-  await api.routes["POST /speech"]({ body: { input: "", voice: "diem_trinh" } }, invalid);
+  await endpoints.routes["POST /speech"]({ body: { input: "", voice: "diem_trinh" } }, invalid);
   assert.equal(invalid.code, 400);
   assert.equal(invalid.body.status, "failed");
 });
@@ -81,11 +83,13 @@ test("Kokoro addon private TTS proxy returns audio without exposing token", asyn
   const previousUrl = process.env.KOKORO_VI_URL;
   const previousToken = process.env.KOKORO_VI_TOKEN;
   const previousFetch = global.fetch;
-  const api = router();
-  require("../../examples/addons/ai-voice-studio/host")({
-    express: { Router: () => api },
+  const endpoints = router();
+  let counter = 0;
+  const { externalApi } = require("../../examples/addons/ai-voice-studio/host")({
+    express: { Router: () => (++counter === 3 ? endpoints : router()) },
     middleware: { auth() {} }
   });
+  assert.ok(externalApi);
   let authorization;
   process.env.KOKORO_VI_URL = "http://127.0.0.1:18988";
   process.env.KOKORO_VI_TOKEN = "test-private-token";
@@ -99,7 +103,7 @@ test("Kokoro addon private TTS proxy returns audio without exposing token", asyn
   };
   try {
     const out = response();
-    await api.routes["POST /speech"](
+    await endpoints.routes["POST /speech"](
       { body: { input: "Xin chào QuangIT!", voice: "diem_trinh", speed: 1, response_format: "wav" } },
       out
     );

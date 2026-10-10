@@ -1,11 +1,14 @@
 {
   "screen": {
     "title": "AI Voice Studio",
-    "description": "Generate Vietnamese speech using Kokoro on VPS 2."
+    "description": "Generate Vietnamese speech using Kokoro on VPS 2.",
+    "apiTitle": "Developer API",
+    "apiDescription": "Create an API key with addons.invoke scope under Security to call MP3/WAV from other apps. No per-account request quota.",
+    "createApiKey": "Manage API keys"
   },
   "form": {
     "text": "Text",
-    "placeholder": "Enter up to 700 Vietnamese characters...",
+    "placeholder": "Enter up to 20,000 Vietnamese characters...",
     "voice": "Voice",
     "speed": "Speed",
     "format": "Format",
@@ -18,6 +21,6 @@
     "generating": "Generating audio...",
     "ready": "Audio generated successfully.",
     "unavailable": "Voice service is temporarily unavailable.",
-    "invalid": "Please enter 1 to 700 characters."
+    "invalid": "Please enter 1 to 20,000 characters."
   }
 }

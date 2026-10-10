@@ -1144,7 +1144,8 @@
       "revoke": "Thu hồi",
       "revoke_this_key": "Thu hồi key này?",
       "key_revoked": "Đã thu hồi key.",
-      "key_created": "Đã tạo key."
+      "key_created": "Đã tạo key.",
+      "addons_scope": "Gọi API của các tiện ích đã bật (không hạn mức lượt gọi theo key)"
     },
     "api_management": {
       "manage_integration_keys_with_scopes_expiry_and_per_key_quotas_24_": "Quản lý key cho ứng dụng tích hợp. Mỗi key có scope, hạn dùng và quota riêng. Thống kê 24 giờ; lịch sử theo giờ lưu 30 ngày.",

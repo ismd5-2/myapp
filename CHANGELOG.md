@@ -1,3 +1,10 @@
+## 1.50.8 — 2026-10-11 (API Key cho addon)
+- Mở API Key cá nhân cho addon qua scope addons.invoke, tái sử dụng key có hash, rotate/revoke, expiration, usage/audit.
+- Gateway /api/core/v1/addons và /:id/run, native addon opt-in externalApi: 4 lớp key/scope/role/user-addon enabled, không bypass cookie routes.
+- AI Voice Studio 1.1.0 mở /voices và /speech MP3/WAV cho API Key; không tính hạn mức request/phút cho API addon. TTS xử lý nhiều đoạn, 20.000 ký tự/request vì tài nguyên VPS2; không giới hạn tổng lượt gọi hoặc tổng ký tự theo key.
+- Các core API endpoint khác vẫn giữ quota như cũ, không bỏ bảo vệ chống quá tải/DDoS. Xem docs/ADDON_EXTERNAL_API.md.
+- Targeted test và Fast CI; không chạy Full CI. R8 không thay đổi.
+
 ## 1.50.7 — 2026-10-11 (AI Voice Studio + Kokoro-Vietnamese staging)
 - Triển khai Docker Kokoro tiếng Việt CPU/ONNX trên VPS2; một mẫu WAV 24 kHz đã tạo thành công và API liệt kê 14 giọng.
 - Bổ sung addon AI Voice Studio độc lập: Metronic, i18n vi/en, speech proxy có xác thực, chọn giọng/tốc độ và MP3/WAV.

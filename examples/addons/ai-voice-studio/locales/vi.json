@@ -1,11 +1,14 @@
 {
   "screen": {
     "title": "AI Voice Studio",
-    "description": "Tạo giọng đọc tiếng Việt bằng Kokoro chạy trên VPS 2."
+    "description": "Tạo giọng đọc tiếng Việt bằng Kokoro chạy trên VPS 2.",
+    "apiTitle": "API cho lập trình viên",
+    "apiDescription": "Tạo API Key cá nhân với quyền addons.invoke trong mục Bảo mật để gọi MP3/WAV từ ứng dụng khác. Không giới hạn số lượt gọi theo tài khoản.",
+    "createApiKey": "Quản lý API Key"
   },
   "form": {
     "text": "Văn bản",
-    "placeholder": "Nhập tối đa 700 ký tự tiếng Việt...",
+    "placeholder": "Nhập tối đa 20.000 ký tự tiếng Việt...",
     "voice": "Giọng đọc",
     "speed": "Tốc độ",
     "format": "Định dạng",
@@ -18,6 +21,6 @@
     "generating": "Đang tạo âm thanh...",
     "ready": "Đã tạo âm thanh thành công.",
     "unavailable": "Dịch vụ giọng nói tạm thời không khả dụng.",
-    "invalid": "Vui lòng nhập từ 1 đến 700 ký tự."
+    "invalid": "Vui lòng nhập từ 1 đến 20.000 ký tự."
   }
 }

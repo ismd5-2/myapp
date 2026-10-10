@@ -2,6 +2,7 @@
 import hmac
 import io
 import os
+import re
 import subprocess
 import threading
 from functools import lru_cache
@@ -12,7 +13,7 @@ import torch
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import Response
 from huggingface_hub import hf_hub_download
-from kokoro_vietnamese.core import DEFAULT_HF_REPO_ID, SAMPLE_RATE, VOICES
+from kokoro_vietnamese.core import DEFAULT_HF_REPO_ID, SAMPLE_RATE, VOICES, merge_audio_chunks
 from kokoro_vietnamese.onnx_cli import KokoroVietnameseONNX
 from pydantic import BaseModel, Field
 
@@ -50,10 +51,26 @@ def authorize(authorization: str = Header(default='')):
 
 class SpeechRequest(BaseModel):
     model: str = 'kokoro-vi'
-    input: str = Field(min_length=1, max_length=700)
+    input: str = Field(min_length=1, max_length=20000)
     voice: str = 'diem_trinh'
     speed: float = Field(default=1.0, ge=0.65, le=1.5)
     response_format: str = 'wav'
+
+
+def split_safe(text: str, max_chars: int = 230) -> list[str]:
+    normalized = re.sub(r'\s+', ' ', text.strip())
+    result = []
+    while normalized:
+        if len(normalized) <= max_chars:
+            result.append(normalized)
+            break
+        # Avoid cutting words and keep every segment safely below Kokoro's phoneme limit.
+        bound = normalized.rfind(' ', 100, max_chars + 1)
+        if bound < 100:
+            bound = max_chars
+        result.append(normalized[:bound].strip())
+        normalized = normalized[bound:].strip()
+    return result
 
 
 @app.get('/health')
@@ -79,7 +96,12 @@ def speech(payload: SpeechRequest):
         with _lock:
             engine = get_engine()
             engine.voicepack = load_voice(payload.voice)
-            audio, _ = engine.synthesize(payload.input, speed=payload.speed)
+            chunks = []
+            for piece in split_safe(payload.input):
+                part, _ = engine.synthesize(piece, speed=payload.speed)
+                if len(part):
+                    chunks.append(part)
+            audio = merge_audio_chunks(chunks, round(SAMPLE_RATE * 0.05))
         if len(audio) == 0:
             raise HTTPException(422, 'No audio generated')
         output = io.BytesIO()

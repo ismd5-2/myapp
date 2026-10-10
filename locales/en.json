@@ -1144,7 +1144,8 @@
       "revoke": "Revoke",
       "revoke_this_key": "Revoke this key?",
       "key_revoked": "Key revoked.",
-      "key_created": "Key created."
+      "key_created": "Key created.",
+      "addons_scope": "Invoke enabled addon APIs (no per-key request quota)"
     },
     "api_management": {
       "manage_integration_keys_with_scopes_expiry_and_per_key_quotas_24_": "Manage integration keys with scopes, expiry and per-key quotas. 24-hour metrics; hourly history retained for 30 days.",

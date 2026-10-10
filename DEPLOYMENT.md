@@ -1,3 +1,7 @@
+## API Key cho addon và Kokoro 1.1.0 — core 1.50.8, 2026-10-11
+
+Addon gateway dùng chung API Key hash sẵn có, scope addons.invoke; không thêm bảng DB hoặc env. Chỉ mở native externalApi khi addon bật và chủ key cũng bật. Không quota theo key cho đường /api/core/v1/addons, giữ chống quá tải chung. Update Kokoro VPS2 từ ops/kokoro-vi/api.py bằng Docker Compose riêng và nâng AI Voice Studio từ 1.0.0 lên ZIP 1.1.0 qua addon manager; không sửa package immutable. Rollback doc + smoke: [docs/ADDON_EXTERNAL_API.md](docs/ADDON_EXTERNAL_API.md). Không Full CI; giữ R8.
+
 ## Kokoro-Vietnamese / AI Voice Studio — core 1.50.7, 2026-10-11
 
 TTS chạy riêng bằng Docker trên VPS2 (CPU/ONNX, private loopback 8888). Khi cài addon AI Voice Studio, cấu hình KOKORO_VI_URL/KOKORO_VI_TOKEN trong .env của QuangIT, dùng SSH tunnel từ VPS1; giữ token, model cache và known_hosts khi chuyển máy. Xem [docs/KOKORO_TTS_VPS2.md](docs/KOKORO_TTS_VPS2.md) về cài mới, rollback, private bridge và smoke. Không công khai API 8888. Chưa bật addon production khi chưa đủ Fast CI, bridge/health và exact-SHA. Không chạy Full CI, R8 không liên quan.
