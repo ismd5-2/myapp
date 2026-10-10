@@ -1,3 +1,7 @@
+## Kokoro Vietnamese / AI Voice Studio — 2026-10-11
+
+DONE (VPS2): Docker CPU/ONNX, startup, health, danh sách 14 giọng, một request tạo WAV tiếng Việt. IN PROGRESS (QuangIT): PR #239 native addon Metronic i18n vi/en, API proxy, targeted tests PASS. PENDING: Fast CI/merge, SSH bridge riêng giữa hai VPS, xác thực token từ container QuangIT, MP3 và giọng thứ hai, addon lifecycle và browser, deploy exact SHA/health. Không Full CI, không thay R8. Runbook [KOKORO_TTS_VPS2.md](KOKORO_TTS_VPS2.md).
+
 ## OSINT admin centralized connections — core 1.50.6, 2026-10-10
 
 Đưa cấu hình worker/API Epieos vào Admin Dashboard > Tiện ích, chỉ dùng API của addon đang cài; ẩn cấu hình khỏi giao diện tra cứu và giữ dữ liệu/mã khóa đã lưu. Fast CI và exact-SHA deploy trước khi đánh dấu ready. OSINT live search Epieos còn chờ API chính thức. Không Full CI, R8 giữ tạm dừng.
