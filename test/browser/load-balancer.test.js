@@ -65,13 +65,16 @@ test(
         headless: true,
         args: ["--no-sandbox", "--disable-dev-shm-usage"]
       });
-      const page = await browser.newPage(),
-        errors = [];
-      page.on("pageerror", e => errors.push(e.message));
+      const errors = [];
       for (const [user, lang] of [
         [admin, "vi"],
         [reader, "en"]
       ]) {
+        // Separate browser contexts keep the previous user's active socket/session
+        // from observing a replacement auth cookie during account switching.
+        const context = await browser.createBrowserContext();
+        const page = await context.newPage();
+        page.on("pageerror", e => errors.push(e.message));
         const session = await services.auth.createSession(user, { get: () => "Browser LB test", ip: "127.0.0.1" });
         await page.setCookie(
           { name: "auth_token", value: session.token, url: base, httpOnly: true },
@@ -104,6 +107,7 @@ test(
           assert.equal(await page.$('[data-core-tab="permissions"]'), null);
         }
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), true);
+        await context.close();
       }
       assert.deepEqual(errors, []);
     } finally {
