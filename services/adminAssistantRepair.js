@@ -16,7 +16,7 @@ function allowedPath(value) {
   return (
     typeof value === "string" &&
     /^(?:public\/js|services|models|routers|test\/unit)\/[a-zA-Z0-9-]+(?:\.test)?\.js$/.test(value) &&
-    !/(?:auth|secret|credential|permission|session|adminAssistant|admin-assistant|systemUpdates|system-updates|releaseIdentity|config|index|rateLimit|apiManagement|csrf|security|password|totp|passkey|login|api[-]?key|apiScopes|(?:^|\/)(?:user|app)\.js$|(?:^|\/)(?:ci-|system-ci|admin-updates|release-|deploy|core-platform|health|systemHealth))/i.test(
+    !/(?:auth|secret|credential|permission|session|adminAssistant|admin-assistant|systemUpdates|systemCi|ciProgress|system-updates|releaseIdentity|config|index|rateLimit|apiManagement|csrf|security|password|totp|passkey|login|api[-]?key|apiScopes|(?:^|\/)(?:user|app)\.js$|(?:^|\/)(?:ci-|system-ci|admin-updates|release-|deploy|core-platform|health|systemHealth))/i.test(
       value
     )
   );

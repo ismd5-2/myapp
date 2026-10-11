@@ -9,7 +9,10 @@
   window.__adminPageCleanup?.();
 
   function init() {
-    App.ensureRecentAuth = window.ensureRecentAdminAuth;
+    App.ensureRecentAuth = async () => {
+      await loadScript("/js/admin-operations.js");
+      return window.ensureRecentAdminAuth();
+    };
     const root = document.querySelector("[data-admin-root]");
     if (!root || root.dataset.ready) return;
     root.dataset.ready = "1";

@@ -71,7 +71,10 @@ test("CI efficiency preserves mandatory release gates", () => {
   const credential = read(".github/workflows/credentials-browser.yml");
   assert.ok(credential.includes("github.event.pull_request.draft == false"));
   assert.ok(credential.includes("!contains(github.event.pull_request.labels.*.name, 'full-ci-required')"));
-  assert.ok(full.includes("npm run test:passkey-browser"));
+  assert.ok(full.includes("node scripts/ci-live-reporter.js checks"));
+  const runner = read("scripts/ci-live-reporter.js");
+  for (const command of ["npm run release:check", "npm run test:integration", "npm run test:passkey-browser"])
+    assert.ok(runner.includes(command), command);
   assert.ok(read("package.json").includes("node --test --test-concurrency=1 test/browser/*.test.js"));
   for (const file of ["credentials", "login-methods", "object-storage", "database-health"]) {
     assert.ok(fs.existsSync(path.join(root, `test/browser/${file}.test.js`)));

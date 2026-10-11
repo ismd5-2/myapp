@@ -33,6 +33,9 @@ test("repair path and input scope exclude traversal, secret/auth and infrastruct
     "services/totp.js",
     "public/js/app.js",
     "public/js/admin-updates.js",
+    "services/systemCiLive.js",
+    "models/SystemCiLive.js",
+    "routers/ciProgress.js",
     "test/unit/system-ci.test.js",
     "routers/index.js"
   ])

@@ -3,7 +3,7 @@ declare(strict_types=1);
 /** Fixed branch-only repair worker. Generated code runs in a disposable unprivileged Docker sandbox. */
 function patchPathAllowed(string $path): bool {
     return (bool) preg_match('~^(?:public/js|services|models|routers|test/unit)/[a-zA-Z0-9-]+(?:\.test)?\.js$~D', $path) &&
-        !preg_match('~auth|secret|credential|permission|session|adminAssistant|admin-assistant|systemUpdates|system-updates|releaseIdentity|config|index|rateLimit|apiManagement|csrf|security|password|totp|passkey|login|api[-]?key|apiScopes|(?:^|\/)(?:user|app)\.js$|(?:^|\/)(?:ci-|system-ci|admin-updates|release-|deploy|core-platform|health|systemHealth)~i', $path);
+        !preg_match('~auth|secret|credential|permission|session|adminAssistant|admin-assistant|systemUpdates|systemCi|ciProgress|system-updates|releaseIdentity|config|index|rateLimit|apiManagement|csrf|security|password|totp|passkey|login|api[-]?key|apiScopes|(?:^|\/)(?:user|app)\.js$|(?:^|\/)(?:ci-|system-ci|admin-updates|release-|deploy|core-platform|health|systemHealth)~i', $path);
 }
 function patchDir(): string { return STATE_DIR . '/assistant-patches'; }
 function patchId(string $id): void { if (!preg_match('/^[a-f0-9]{24}$/D', $id)) throw new RuntimeException('invalid_patch_id'); }

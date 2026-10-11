@@ -1,3 +1,10 @@
+## [1.55.1] - 2026-10-12
+
+- Fix Run Full CI on a cold Admin page by lazily resolving recent-auth before dispatch, showing request errors and blocking duplicate clicks.
+- Show current-attempt GitHub jobs/steps, timings and filtered live test output over permission-scoped Socket.IO; preserve newer progress against delayed HTTP responses.
+- Add release-bound GitHub OIDC telemetry with bounded/redacted tails, Mongo sequence fencing and 24-hour retention; keep original test commands/results/artifacts and CI evidence gates.
+- Refresh stale integration assertions for the existing Web Push content and announcement-format upgrades.
+
 ## [1.55.0] - 2026-10-11
 
 - Add AI code repair: optional automatic file selection, structured replacement review, administrator confirmation, isolated branch checks and GitHub PR publication.
