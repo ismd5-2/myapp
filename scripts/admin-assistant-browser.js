@@ -6,7 +6,10 @@ const puppeteer = require("puppeteer-core");
 async function main() {
   const app = express();
   app.use(express.json());
-  let posts = 0;
+  let posts = 0,
+    previews = 0,
+    executions = 0,
+    items = [];
   app.get("/", (_req, res) =>
     res.send('<meta name="viewport" content="width=device-width,initial-scale=1"><div id="host"></div>')
   );
@@ -17,6 +20,26 @@ async function main() {
   app.get("/api/admin/core/assistant/snapshot", (_req, res) =>
     res.json({ data: { collectedAt: new Date().toISOString(), readiness: { ready: true } } })
   );
+  app.get("/api/admin/core/assistant/actions", (_req, res) => res.json({ data: items }));
+  app.post("/api/admin/core/assistant/actions/preview", (req, res) => {
+    previews++;
+    items = [
+      {
+        _id: "b".repeat(24),
+        action: req.body.action,
+        status: "prepared",
+        preview: { scope: "fixture", target: "<img src=x onerror=window.injected=true>" },
+        expiresAt: new Date(Date.now() + 60000).toISOString()
+      }
+    ];
+    setTimeout(() => res.json({ data: items[0] }), 50);
+  });
+  app.post("/api/admin/core/assistant/actions/:id/execute", (req, res) => {
+    assert.equal(req.body.confirmed, true);
+    executions++;
+    items[0].status = "succeeded";
+    setTimeout(() => res.json({ data: items[0] }), 50);
+  });
   app.post("/api/admin/core/assistant/chat", (_req, res) => {
     posts++;
     setTimeout(
@@ -42,6 +65,7 @@ async function main() {
   try {
     for (const lang of ["vi", "en"])
       for (const width of [390, 1280]) {
+        items = [];
         const page = await browser.newPage();
         await page.setViewport({ width, height: 800 });
         const messages = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../locales/" + lang + ".json")));
@@ -51,6 +75,16 @@ async function main() {
             t: key => key.split(".").reduce((v, k) => v?.[k], messages) || key,
             formatDateTime: value => value,
             toast: () => {},
+            confirm: async () => window.confirmAnswer === true,
+            socket: {
+              listeners: new Map(),
+              on(event, fn) {
+                this.listeners.set(event, fn);
+              },
+              off(event, fn) {
+                if (this.listeners.get(event) === fn) this.listeners.delete(event);
+              }
+            },
             request: async (url, options = {}) => {
               const res = await fetch(url, {
                 method: options.method || "GET",
@@ -77,10 +111,49 @@ async function main() {
         assert.equal(posts, before + 1);
         assert.equal(await page.$("#host img"), null);
         assert.equal(await page.evaluate(() => window.injected), undefined);
+        const beforePreview = previews,
+          beforeExecute = executions;
+        await page.evaluate(label => {
+          const el = [...document.querySelectorAll("button")].find(el => el.textContent === label);
+          el.click();
+          el.click();
+        }, messages.admin_ai.preview);
+        await page.waitForFunction(
+          label => [...document.querySelectorAll("button")].some(el => el.textContent === label),
+          {},
+          messages.admin_ai.execute
+        );
+        assert.equal(previews, beforePreview + 1);
+        assert.equal(executions, beforeExecute);
+        await page.evaluate(label => {
+          [...document.querySelectorAll("button")].find(el => el.textContent === label).click();
+        }, messages.admin_ai.execute);
+        await page.waitForFunction(
+          label => [...document.querySelectorAll("button")].some(el => el.textContent === label && !el.disabled),
+          {},
+          messages.admin_ai.execute
+        );
+        assert.equal(executions, beforeExecute);
+        await page.evaluate(label => {
+          window.confirmAnswer = true;
+          const el = [...document.querySelectorAll("button")].find(el => el.textContent === label);
+          el.click();
+          el.click();
+        }, messages.admin_ai.execute);
+        await page.waitForFunction(
+          label => document.querySelector("#host").textContent.includes(label),
+          {},
+          messages.admin_ai.action_succeeded
+        );
+        assert.equal(executions, beforeExecute + 1);
+        assert.equal(await page.$("#host img"), null);
         await page.evaluate(() => disposeAI());
+        assert.equal(await page.evaluate(() => App.socket.listeners.size), 0);
         await page.close();
       }
-    console.log("PASS: UI vi/en at 390/1280, duplicate-submit guard, text-only output and cleanup");
+    console.log(
+      "PASS: UI vi/en at 390/1280, duplicate-submit guard, text-only output, preview-only, cancel, double confirmation and socket cleanup"
+    );
   } finally {
     await browser.close();
     server.close();

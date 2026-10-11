@@ -1,3 +1,7 @@
+## Trợ lý AI giai đoạn 2 — 1.52.0 / 2026-10-11
+
+Deploy đồng bộ admin-assistant-actions.php/status.php/update-agent.php qua pipeline. Không thêm dependency, service, Docker socket hoặc public port. Giữ Mongo AdminAssistantAction (TTL 30 ngày), history/settings và root-only receipts /www/backup/app-updates/assistant-actions khi backup/rollback. Host restart chỉ TTS cố định, kiểm release/container ID và receipt chống replay. Preview 10 phút, execute cần recent-auth 5 phút và xác nhận admin; unknown không tự chạy lại. Xem [docs/ADMIN_AI_ASSISTANT.md](docs/ADMIN_AI_ASSISTANT.md). Giai đoạn 3 chờ yêu cầu tiếp tục; không tự Full CI.
+
 ## Trợ lý AI giai đoạn 1 — 1.51.0 / 2026-10-11
 
 Cấu hình tại /admin?tab=core&coreTab=assistant, mặc định tắt. API key mã hóa bằng TOTP_ENCRYPTION_KEY hiện có; giữ khóa này và Mongo khi chuyển VPS/restore. Không cần Docker socket, service mới hoặc public port. Deploy đồng bộ admin-assistant-status.php và update-agent.php vào forced-command host agent; assistant-status chỉ đọc tên/image/trạng thái 30 container, timeout 6s. Chỉ gửi dữ liệu chẩn đoán đã chọn; OpenAI API cần key/model access/billing. Xem docs/ADMIN_AI_ASSISTANT.md.

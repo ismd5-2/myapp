@@ -42,6 +42,7 @@ function allowed(command) {
     command === "check" ||
     command === "status" ||
     command === "assistant-status" ||
+    /^assistant-restart-tts [a-f0-9]{24} [a-f0-9]{40} [a-f0-9]{12}$/.test(command) ||
     command === "history" ||
     command === "deploy" ||
     command === "ci-status" ||

@@ -1,3 +1,9 @@
+# 1.52.0 — 2026-10-11
+
+- Trợ lý AI đề xuất thao tác; admin xem trước và xác nhận riêng để reload cache, kiểm tra Redis hoặc restart TTS.
+- Thêm recent-auth, scope/release/container binding, lịch sử riêng, audit trước thực thi và chống chạy trùng. Timeout/crash báo chưa xác định, không tự retry.
+- Giai đoạn 3 chờ chủ repository. Live OpenAI cần key; restart production chỉ khi admin xác nhận.
+
 # 1.51.0 — 2026-10-11
 
 - Thêm Trợ lý AI trong Hệ thống nâng cao: phân tích health/readiness/tài nguyên/log đã lọc, chỉ admin, key OpenAI mã hóa và lịch sử riêng.

@@ -5,6 +5,16 @@ const message = new mongoose.Schema(
     content: { type: String, maxlength: 24000 },
     at: { type: Date, default: Date.now },
     evidenceAt: Date,
+    proposals: {
+      type: [
+        {
+          action: { type: String, enum: require("../services/adminAssistantCatalog").ids },
+          reason: { type: String, maxlength: 500 },
+          _id: false
+        }
+      ],
+      default: []
+    },
     usage: { type: mongoose.Schema.Types.Mixed }
   },
   { _id: false }
