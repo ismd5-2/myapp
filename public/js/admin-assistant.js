@@ -15,6 +15,7 @@ window.renderAdminAssistant = async (host, valid = () => host.isConnected) => {
   const request = async (path, options) => (await App.request("/api/admin/core/assistant" + path, options)).data;
   let disposed = false,
     busy = false,
+    chatAvailable = false,
     conversationId = "",
     generation = 0;
   const alive = () => !disposed && valid();
@@ -23,6 +24,8 @@ window.renderAdminAssistant = async (host, valid = () => host.isConnected) => {
     generation++;
     App.socket?.off("admin:assistant:actions", syncActions);
     App.socket?.off("connect", syncActions);
+    App.socket?.off("admin:assistant:briefs", syncBriefs);
+    App.socket?.off("connect", syncBriefs);
   };
   host.replaceChildren();
   host.append(node("h3", t("title"), "fw-bold mb-3"), node("p", t("scope_hint"), "text-muted mb-5"));
@@ -105,6 +108,158 @@ window.renderAdminAssistant = async (host, valid = () => host.isConnected) => {
   const actionList = node("div", "", "d-flex flex-column gap-3");
   operations.append(controls, actionList);
   host.append(operations);
+  const development = node("section", "", "card card-body border border-gray-200 mt-5");
+  development.append(node("h4", t("development")), node("p", t("development_hint"), "text-muted"));
+  const briefForm = node("form");
+  briefForm.dataset.assistantBrief = "form";
+  const briefFields = {};
+  for (const name of ["issueUrl", "title", "kind", "description", "expected", "actual"]) {
+    const group = node("div", "", "mb-3");
+    const control = node(
+      name === "kind" ? "select" : ["description", "expected", "actual"].includes(name) ? "textarea" : "input",
+      "",
+      "form-control form-control-sm"
+    );
+    control.name = name;
+    control.setAttribute("aria-label", t("brief_" + name));
+    if (name === "kind") {
+      for (const value of ["bug", "enhancement"]) {
+        const option = node("option", t("brief_" + value));
+        option.value = value;
+        control.append(option);
+      }
+    } else {
+      control.maxLength = { issueUrl: 150, title: 200, description: 8000, expected: 2000, actual: 2000 }[name];
+      control.required = name === "title" || name === "description";
+      if (control.tagName === "TEXTAREA") control.rows = name === "description" ? 4 : 2;
+    }
+    const label = node("label", t("brief_" + name), "form-label d-block");
+    label.append(control);
+    group.append(label);
+    briefForm.append(group);
+    briefFields[name] = control;
+  }
+  const createBrief = button("brief_create", "btn btn-sm btn-primary");
+  createBrief.type = "submit";
+  briefForm.append(createBrief);
+  const briefControls = node("div", "", "d-flex flex-wrap gap-3 my-4");
+  const briefHistory = node("select", "", "form-select form-select-sm w-auto mw-100");
+  briefHistory.dataset.assistantBrief = "history";
+  briefHistory.setAttribute("aria-label", t("brief_history"));
+  const exportBrief = button("brief_export");
+  exportBrief.disabled = true;
+  briefControls.append(briefHistory, exportBrief);
+  const briefOutput = node("div");
+  briefOutput.dataset.assistantBrief = "output";
+  development.append(briefForm, briefControls, briefOutput);
+  host.append(development);
+  let currentBrief = null,
+    briefBusy = false,
+    briefGeneration = 0,
+    briefListGeneration = 0;
+  function showBrief(item) {
+    currentBrief = item;
+    briefHistory.value = item._id;
+    exportBrief.disabled = false;
+    briefOutput.replaceChildren();
+    briefOutput.append(node("h5", item.source.title), node("p", t("brief_pending"), "text-muted"));
+    for (const name of ["issueUrl", "description", "expected", "actual"]) {
+      if (!item.source[name]) continue;
+      const text = node("p", t("brief_" + name) + ": " + item.source[name]);
+      text.style.whiteSpace = "pre-wrap";
+      text.style.overflowWrap = "anywhere";
+      briefOutput.append(text);
+    }
+    briefOutput.append(
+      node("p", t("brief_baseline") + " " + App.formatDateTime(item.baseline.capturedAt), "text-muted")
+    );
+    const baseline = node("pre", JSON.stringify(item.baseline.release, null, 2), "fs-7");
+    baseline.style.whiteSpace = "pre-wrap";
+    baseline.style.overflowWrap = "anywhere";
+    briefOutput.append(baseline);
+    const steps = node("ol", "", "ps-5");
+    for (const step of item.workflow) steps.append(node("li", t("brief_step_" + step), "mb-2"));
+    briefOutput.append(steps);
+  }
+  async function loadBriefs() {
+    const seq = ++briefListGeneration;
+    const items = await request("/briefs");
+    if (!alive() || seq !== briefListGeneration) return;
+    const selected = currentBrief?._id || "";
+    briefHistory.replaceChildren();
+    const empty = node("option", t("brief_history"));
+    empty.value = "";
+    briefHistory.append(empty);
+    for (const item of items) {
+      const option = node("option", item.source.title);
+      option.value = item._id;
+      briefHistory.append(option);
+    }
+    briefHistory.value = selected;
+  }
+  function syncBriefs() {
+    if (alive() && !briefBusy) loadBriefs().catch(notice);
+  }
+  App.socket?.on("admin:assistant:briefs", syncBriefs);
+  App.socket?.on("connect", syncBriefs);
+  briefForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (briefBusy) return;
+    briefBusy = true;
+    createBrief.disabled = true;
+    briefHistory.disabled = true;
+    const seq = ++briefGeneration;
+    try {
+      const body = Object.fromEntries(
+        Object.entries(briefFields).map(([name, control]) => [name, control.value.trim()])
+      );
+      const item = await request("/briefs", { method: "POST", body });
+      if (!alive() || seq !== briefGeneration) return;
+      showBrief(item);
+      App.toast(t("brief_saved"));
+    } catch (error) {
+      notice(error);
+    } finally {
+      briefBusy = false;
+      if (alive()) {
+        createBrief.disabled = false;
+        briefHistory.disabled = false;
+        loadBriefs().catch(notice);
+      }
+    }
+  });
+  briefHistory.addEventListener("change", async () => {
+    if (briefBusy) return;
+    const value = briefHistory.value,
+      seq = ++briefGeneration;
+    if (!value) {
+      currentBrief = null;
+      exportBrief.disabled = true;
+      briefOutput.replaceChildren();
+      return;
+    }
+    exportBrief.disabled = true;
+    try {
+      const item = await request("/briefs/" + encodeURIComponent(value));
+      if (alive() && seq === briefGeneration) showBrief(item);
+    } catch (error) {
+      notice(error);
+    }
+  });
+  exportBrief.addEventListener("click", () => {
+    if (!currentBrief || !alive()) return;
+    const content = {
+      ...currentBrief,
+      workflow: currentBrief.workflow.map(step => ({ step, status: "pending", instructions: t("brief_step_" + step) })),
+      notice: t("brief_pending")
+    };
+    const url = URL.createObjectURL(new Blob([JSON.stringify(content, null, 2)], { type: "application/json" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "development-" + currentBrief._id + ".json";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
   let actionBusy = false,
     listGeneration = 0;
   async function loadActions() {
@@ -207,11 +362,11 @@ window.renderAdminAssistant = async (host, valid = () => host.isConnected) => {
   };
   function setBusy(value) {
     busy = value;
-    send.disabled = value;
+    send.disabled = value || !chatAvailable;
     newChat.disabled = value;
     threads.disabled = value;
-    message.disabled = value;
-    waiting.textContent = value ? t("thinking") : "";
+    message.disabled = value || !chatAvailable;
+    waiting.textContent = value ? t("thinking") : chatAvailable ? "" : t("manual_chat_hint");
   }
   async function loadHistory() {
     const items = await request("/conversations");
@@ -277,6 +432,8 @@ window.renderAdminAssistant = async (host, valid = () => host.isConnected) => {
       key.value = "";
       clear.checked = false;
       configured.textContent = t(result.configured ? "configured" : "missing_key");
+      chatAvailable = result.enabled && result.configured;
+      setBusy(busy);
       App.toast(t("saved"));
     } catch (error) {
       notice(error);
@@ -286,7 +443,7 @@ window.renderAdminAssistant = async (host, valid = () => host.isConnected) => {
   });
   chatForm.addEventListener("submit", async event => {
     event.preventDefault();
-    if (busy || !message.value.trim()) return;
+    if (busy || !chatAvailable || !message.value.trim()) return;
     const text = message.value.trim(),
       currentGeneration = ++generation;
     setBusy(true);
@@ -312,10 +469,13 @@ window.renderAdminAssistant = async (host, valid = () => host.isConnected) => {
     if (!alive()) return cleanup;
     model.value = result.model;
     enabled.checked = result.enabled;
+    chatAvailable = result.enabled && result.configured;
+    setBusy(busy);
     configured.textContent = t(result.configured ? "configured" : "missing_key");
     await loadHistory();
     if (alive()) await loadSnapshot();
     if (alive()) await loadActions();
+    if (alive()) await loadBriefs();
   } catch (error) {
     notice(error);
   }

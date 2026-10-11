@@ -1,5 +1,5 @@
-# Trợ lý quản trị — giai đoạn 2
-Ngày: 2026-10-11. Core 1.52.0. Chỉ role admin.
+# Trợ lý quản trị — giai đoạn 3 foundation
+Ngày: 2026-10-11. Core 1.53.0. Chỉ role admin.
 
 Mở /admin?tab=core&coreTab=assistant (Hệ thống nâng cao → Trợ lý AI).
 Cấu hình OpenAI giữ cơ chế giai đoạn 1: mặc định tắt, model gpt-6-astra có thể đổi,
@@ -71,4 +71,42 @@ OpenAI live và thao tác restart production chỉ chứng nhận khi có reques
 stub provider/host fixture không phải bằng chứng đó.
 
 Giai đoạn 2 implementation hoàn tất; CI/deploy và runtime được đối chiếu theo PR
-phát hành. Giai đoạn 3 PENDING, chờ chủ repository báo tiếp tục. R8/HA PAUSED.
+phát hành. Giai đoạn 3 foundation không cần key xem mục dưới; AI/patch tự động PENDING. R8/HA PAUSED.
+
+## Hỗ trợ phát triển khi chưa có API key
+
+Panel Hỗ trợ phát triển nằm cùng trang Trợ lý AI. Nhập loại bug/enhancement, tiêu đề,
+mô tả/các bước tái hiện, kết quả hiện tại/mong đợi; tùy chọn URL issue thuộc
+https://github.com/ismd5/myapp/issues/<number>. URL là tham chiếu do admin nhập:
+backend không truy cập URL, không đồng bộ/trích xuất nội dung GitHub.
+
+Bấm Lập hồ sơ công việc để lưu hồ sơ theo mẫu (manual_template), không phải phân tích
+AI hoặc bản vá. Backend không gọi OpenAI, shell, GitHub, test runner hoặc deploy.
+Checklist gồm rà scope/source, tái hiện test cách ly, branch/worktree, patch, test/Fast CI,
+chuẩn bị rollback, CI đúng head, deploy qua pipeline và verify đúng runtime SHA.
+Các bước đều PENDING; thao tác ở ngoài phải có evidence riêng trước đánh dấu hoàn tất.
+Full CI chỉ theo yêu cầu rõ của chủ dự án.
+
+Baseline capture release/version/SHA, readiness/checks và thời điểm tạo, không tự lấy
+raw logs/source/env. Khi mở hồ sơ cũ phải đối chiếu runtime/source lại; readiness tại
+lúc tạo không xác nhận issue được sửa hay release tương lai ready.
+Input giới hạn, dùng redaction hiện có + loại bỏ API key lưu Mongo trước persistence;
+redaction không bảo đảm nhận diện mọi bí mật không có nhãn. Người dùng vẫn phải
+rà nội dung trước chia sẻ hồ sơ. Không ghi nội dung issue vào audit.
+
+Chỉ admin, owner-scoped list/detail, limit 100 hồ sơ còn hiệu lực, list 30 mới nhất.
+TTL 30 ngày và filter expiry trên API (không phụ thuộc thời gian Mongo TTL monitor).
+Socket invalidation riêng owner và sync khi reconnect, không polling. Audit failure
+xóa hồ sơ vừa tạo và báo lỗi. Nội dung render textContent, JSON download tên cố định
+theo ID; xuất checklist theo ngôn ngữ giao diện. Hồ sơ bất biến; tạo mới để thay phạm vi.
+
+Mongo collection AdminAssistantBrief là dữ liệu mới cần giữ cùng settings/conversation/
+action khi backup. Không thêm service, port hoặc dependency. Rollback core trước vẫn giữ
+collection, không xóa dữ liệu. Export JSON không chứa owner ID, key hoặc prompt gửi provider.
+Kiểm riêng: test/unit/admin-assistant-development.test.js,
+scripts/admin-assistant-development-acceptance.js (ADMIN_AI_TEST_MONGO bắt đầu bằng admin_ai_test),
+scripts/admin-assistant-browser.js (vi/en, 390/1280, có/không key).
+
+Phạm vi giai đoạn 3 hiện tại: chuẩn bị hồ sơ/checklist và chuyển tiếp công việc.
+Phân tích AI, sinh/review patch tự động chưa triển khai; chứng nhận live AI còn PENDING;
+API key hiện tại trả HTTP 429 credit_balance_exhausted. Không coi mock là PASS live.
