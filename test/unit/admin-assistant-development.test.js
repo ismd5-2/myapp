@@ -14,6 +14,10 @@ test("brief rejects arbitrary URLs, shell fields and unbounded input", () => {
     service.validate({ ...input, issueUrl: "https://github.com/ismd5/myapp/issues/241" }).title,
     input.title
   );
+  assert.equal(
+    service.validate({ ...input, issueUrl: "https://github.com/isbase64/myapp/issues/1" }).title,
+    input.title
+  );
   for (const value of [
     null,
     [],
@@ -24,6 +28,7 @@ test("brief rejects arbitrary URLs, shell fields and unbounded input", () => {
     { ...input, issueUrl: "http://127.0.0.1/private" },
     { ...input, issueUrl: "https://github.com/other/myapp/issues/241" },
     { ...input, issueUrl: "https://github.com/ismd5/myapp/issues/241?token=private" },
+    { ...input, issueUrl: "https://github.com/isbase64/myapp/issues/1?token=private" },
     { ...input, title: 123 }
   ])
     assert.throws(

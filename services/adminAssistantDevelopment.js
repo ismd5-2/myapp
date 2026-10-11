@@ -26,7 +26,10 @@ function validate(body) {
   if (!result.title || !result.description || !["bug", "enhancement"].includes(body.kind))
     throw new AppError(400, "admin_ai.invalid_brief");
   // References are supplied by the administrator, not fetched or verified.
-  if (result.issueUrl && !/^https:\/\/github\.com\/ismd5\/myapp\/issues\/[1-9][0-9]{0,9}$/.test(result.issueUrl))
+  if (
+    result.issueUrl &&
+    !/^https:\/\/github\.com\/(?:isbase64|ismd5)\/myapp\/issues\/[1-9][0-9]{0,9}$/.test(result.issueUrl)
+  )
     throw new AppError(400, "admin_ai.invalid_brief");
   result.kind = body.kind;
   return result;
