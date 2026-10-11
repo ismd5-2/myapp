@@ -1,3 +1,10 @@
+## Hồ sơ tiến độ trợ lý quản trị — core 1.54.0, 2026-10-11
+
+AdminAssistantBrief bổ sung revision/progress, không thêm dependency/port/service.
+Giữ Mongo collection khi backup/rollback. Hồ sơ cũ thiếu revision xem như 0,
+TTL không gia hạn khi ghi tiến độ. Các trạng thái do admin tự báo và không thay
+gate CI, runtime SHA hay certification của pipeline. Xem docs/ADMIN_AI_ASSISTANT.md.
+
 ## Trợ lý quản trị giai đoạn 3 foundation — 1.53.0 / 2026-10-11
 
 Hỗ trợ phát triển dùng được khi AI tắt hoặc không có API key. Deploy bằng pipeline

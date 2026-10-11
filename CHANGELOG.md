@@ -1,3 +1,8 @@
+## [1.54.0] - 2026-10-11
+
+- Admin assistant: append manual development progress/evidence per workflow step without an API key; preserve earlier records, require commit SHA for completion reports and export the history.
+- Owner/expiry checks, revision CAS and audit gate protect updates; status is administrator supplied and does not certify CI or deployment.
+
 # 1.53.0 — 2026-10-11
 
 - Thêm Hỗ trợ phát triển trong Trợ lý AI: nhập nội dung issue, lưu hồ sơ riêng, checklist kiểm thử/CI/triển khai và tải JSON; dùng được không cần API key.

@@ -64,6 +64,15 @@ async function main() {
     briefs.push(item);
     setTimeout(() => res.json({ data: item }), 100);
   });
+
+  app.post("/api/admin/core/assistant/briefs/:id/progress", (req, res) => {
+    const item = briefs.find(value => value._id === req.params.id);
+    assert.equal(req.body.revision, item.revision || 0);
+    item.revision = (item.revision || 0) + 1;
+    item.progress ||= [];
+    item.progress.push({ ...req.body, recordedAt: new Date().toISOString(), verification: "administrator_supplied" });
+    setTimeout(() => res.json({ data: item }), 100);
+  });
   app.post("/api/admin/core/assistant/chat", (_req, res) => {
     posts++;
     setTimeout(
@@ -182,6 +191,50 @@ async function main() {
           await page.waitForFunction(() =>
             document.querySelector('[data-assistant-brief="output"]').textContent.includes("Reproduce issue")
           );
+
+          await page.select('[data-assistant-progress="form"] [name="step"]', "test");
+          await page.select('[data-assistant-progress="form"] [name="status"]', "reported_complete");
+          assert.equal(
+            await page.$eval('[data-assistant-progress="form"] [name="releaseSha"]', el => el.required),
+            true
+          );
+          await page.type('[data-assistant-progress="form"] [name="releaseSha"]', "b".repeat(40));
+          await page.type(
+            '[data-assistant-progress="form"] [name="note"]',
+            "<img src=x onerror=window.injected=true> regression evidence"
+          );
+          await page.$eval('[data-assistant-progress="form"]', el => {
+            el.requestSubmit();
+            el.requestSubmit();
+          });
+          await page.waitForFunction(() =>
+            document.querySelector('[data-assistant-brief="output"]').textContent.includes("regression evidence")
+          );
+          assert.equal(briefs[0].progress.length, 1);
+          assert.equal(briefs[0].revision, 1);
+          assert.equal(posts, postsBeforeBrief);
+          assert.equal(await page.$("#host img"), null);
+          assert(
+            await page.$eval(
+              '[data-assistant-brief="output"]',
+              (el, label) => el.textContent.includes(label),
+              messages.admin_ai.progress_status_reported_complete
+            )
+          );
+          await page.evaluate(() => {
+            window.briefExport = null;
+          });
+          await page.evaluate(
+            label => [...document.querySelectorAll("button")].find(el => el.textContent === label).click(),
+            messages.admin_ai.brief_export
+          );
+          await page.waitForFunction(() => window.briefExport);
+          assert.equal(
+            await page.evaluate(() => window.briefExport.workflow.find(step => step.step === "test").status),
+            "reported_complete"
+          );
+          assert.equal(await page.evaluate(() => window.briefExport.progress.length), 1);
+          assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
           if (!keyAvailable) {
             if (process.env.ADMIN_AI_SCREENSHOT_DIR && lang === "vi")
               await page.screenshot({

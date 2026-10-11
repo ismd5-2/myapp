@@ -2706,7 +2706,7 @@
     "brief_history": "Saved briefs",
     "brief_export": "Download JSON brief",
     "brief_saved": "Development brief saved.",
-    "brief_pending": "This is a template brief, without AI analysis or a patch. Every step below is pending. Recheck source, runtime and evidence for the current SHA before starting work.",
+    "brief_pending": "Template brief. Status and evidence are administrator supplied and do not replace test/CI results or runtime verification.",
     "brief_baseline": "Release captured when the brief was created:",
     "brief_step_review": "Read AGENTS.md, PROJECT_STATUS.md, ROADMAP.md and relevant source; confirm issue scope, administrator-supplied input and acceptance criteria.",
     "brief_step_reproduce": "Reproduce in an isolated test environment; record steps, actual and expected results. Keep test data and volumes isolated from production.",
@@ -2718,6 +2718,20 @@
     "brief_step_rollback": "Before deploying, record the previous SHA/image and rollback runbook; check schema/data compatibility and avoid deleting data or replaying operations with unknown outcomes.",
     "invalid_brief": "Invalid brief. Check title, description, lengths and issue link under ismd5/myapp.",
     "brief_limit": "The limit of 100 active briefs has been reached. Briefs are retained for 30 days.",
-    "manual_chat_hint": "AI chat needs to be enabled with an API key. System evidence, confirmed operations and development briefs below remain available."
+    "manual_chat_hint": "AI chat needs to be enabled with an API key. System evidence, confirmed operations and development briefs below remain available.",
+    "progress_step": "Work step",
+    "progress_status": "Reported status",
+    "progress_releaseSha": "Commit SHA (40 characters, required for completion reports)",
+    "progress_note": "Evidence / notes",
+    "progress_save": "Record progress",
+    "progress_saved": "Progress recorded",
+    "progress_hint": "Administrator-supplied evidence; the system does not run or certify tests, CI or deployment. Each save appends a record and preserves earlier history.",
+    "progress_status_pending": "Pending",
+    "progress_status_in_progress": "In progress",
+    "progress_status_blocked": "Blocked",
+    "progress_status_reported_complete": "Administrator reports completion",
+    "invalid_progress": "Invalid progress. Check the step, notes and commit SHA.",
+    "progress_conflict": "The brief changed. It has been refreshed; review your input and save again.",
+    "progress_limit": "This brief has reached 100 progress records."
   }
 }

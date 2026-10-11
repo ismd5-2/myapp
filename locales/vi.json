@@ -2706,7 +2706,7 @@
     "brief_history": "Hồ sơ đã lưu",
     "brief_export": "Tải hồ sơ JSON",
     "brief_saved": "Đã lưu hồ sơ công việc.",
-    "brief_pending": "Đây là hồ sơ theo mẫu, chưa có phân tích AI hoặc bản vá. Các bước bên dưới đều chưa thực hiện. Khi bắt đầu xử lý phải kiểm tra lại source, runtime và bằng chứng theo SHA mới.",
+    "brief_pending": "Hồ sơ theo mẫu. Trạng thái và bằng chứng do quản trị viên ghi nhận, không thay thế kết quả test/CI hoặc xác minh runtime.",
     "brief_baseline": "Phiên bản tại thời điểm lập hồ sơ:",
     "brief_step_review": "Đọc AGENTS.md, PROJECT_STATUS.md, ROADMAP.md và source liên quan; xác nhận phạm vi issue, đầu vào do quản trị viên cung cấp và tiêu chí nghiệm thu.",
     "brief_step_reproduce": "Tái hiện trên môi trường test cách ly; lưu bước thực hiện, kết quả hiện tại và kết quả mong đợi. Không dùng dữ liệu/volume production để kiểm thử.",
@@ -2718,6 +2718,20 @@
     "brief_step_rollback": "Trước deploy, ghi SHA/image bản cũ và phương án rollback theo runbook; kiểm tra tương thích schema/dữ liệu, không tự xóa dữ liệu hoặc phát lại thao tác chưa rõ kết quả.",
     "invalid_brief": "Hồ sơ không hợp lệ. Kiểm tra tiêu đề, mô tả, độ dài và liên kết issue thuộc ismd5/myapp.",
     "brief_limit": "Đã đạt giới hạn 100 hồ sơ còn hiệu lực. Hồ sơ được giữ 30 ngày.",
-    "manual_chat_hint": "AI trò chuyện cần được bật và có API key. Anh vẫn dùng được dữ liệu hệ thống, thao tác có xác nhận và hồ sơ phát triển bên dưới."
+    "manual_chat_hint": "AI trò chuyện cần được bật và có API key. Anh vẫn dùng được dữ liệu hệ thống, thao tác có xác nhận và hồ sơ phát triển bên dưới.",
+    "progress_step": "Bước công việc",
+    "progress_status": "Trạng thái tự ghi nhận",
+    "progress_releaseSha": "SHA commit (40 ký tự, bắt buộc khi báo hoàn tất)",
+    "progress_note": "Bằng chứng / ghi chú",
+    "progress_save": "Ghi tiến độ",
+    "progress_saved": "Đã lưu tiến độ",
+    "progress_hint": "Nội dung do quản trị viên cung cấp; hệ thống không tự chạy hoặc chứng nhận test, CI hay triển khai. Mỗi lần lưu thêm một bản ghi, giữ lịch sử cũ.",
+    "progress_status_pending": "Chưa thực hiện",
+    "progress_status_in_progress": "Đang thực hiện",
+    "progress_status_blocked": "Đang bị chặn",
+    "progress_status_reported_complete": "Quản trị viên báo hoàn tất",
+    "invalid_progress": "Tiến độ không hợp lệ. Kiểm tra bước, ghi chú và SHA commit.",
+    "progress_conflict": "Hồ sơ đã thay đổi. Đã tải lại; hãy rà nội dung rồi lưu lại.",
+    "progress_limit": "Hồ sơ đã đủ 100 bản ghi tiến độ."
   }
 }

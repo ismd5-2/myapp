@@ -1,3 +1,7 @@
+## Tiến độ hồ sơ phát triển — core 1.54.0, 2026-10-11
+
+Bổ sung lịch sử tiến độ do admin tự ghi nhận cho từng bước của hồ sơ, dùng không cần API key. Bản ghi append-only, owner/expiry, CAS revision chống lưu trùng hoặc ghi đè, audit trước cập nhật, che thông tin nhạy cảm và socket invalidation. Trạng thái reported_complete cần SHA 40hex và ghi chú; không là chứng nhận test/CI/deploy. Baseline vẫn giữ nguyên, không tự chạy provider/shell. VPS targeted 21 PASS; Mongo owner/expiry/concurrent CAS/history PASS; browser vi/en 390/1280 có/không key PASS. Local Fast CI 591 PASS, 0 FAIL, 5 SKIP do PHP CLI thiếu trong test container (không tính SKIP là PASS). GitHub CI/deploy/runtime đúng SHA phải kiểm trước báo deployed. Full CI không được yêu cầu; R8/HA PAUSED. [Runbook](ADMIN_AI_ASSISTANT.md).
+
 # Quy tắc làm việc với QuangIT
 
 ## Full CI chỉ theo yêu cầu — 2026-10-09

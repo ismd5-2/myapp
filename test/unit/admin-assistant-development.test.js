@@ -128,3 +128,86 @@ test("brief routes reject moderators and validate before writing", async t => {
   assert.equal((await send("moderator")).status, 403);
   assert.equal((await send("admin")).status, 400);
 });
+
+test("progress validates bounded evidence, exact SHA and allowed statuses", () => {
+  const body = { revision: 0, step: "test", status: "in_progress", note: "test command and result" };
+  assert.equal(service.validateProgress(body).note, body.note);
+  for (const invalid of [
+    null,
+    [],
+    { ...body, command: "sh" },
+    { ...body, revision: -1 },
+    { ...body, revision: 0.5 },
+    { ...body, step: "shell" },
+    { ...body, status: "passed" },
+    { ...body, note: "" },
+    { ...body, note: "x".repeat(4001) },
+    { ...body, releaseSha: "main" },
+    { ...body, status: "reported_complete" }
+  ])
+    assert.throws(
+      () => service.validateProgress(invalid),
+      e => e.statusCode === 400
+    );
+  assert.equal(
+    service.validateProgress({ ...body, status: "reported_complete", releaseSha: "a".repeat(40) }).releaseSha.length,
+    40
+  );
+});
+test("progress is owner scoped, append-only, CAS guarded and audited before update", async t => {
+  const req = { user: { _id: "a".repeat(24), role: "admin" } },
+    id = "c".repeat(24);
+  const body = {
+    revision: 0,
+    step: "test",
+    status: "reported_complete",
+    note: "Authorization: Bearer private123",
+    releaseSha: "b".repeat(40)
+  };
+  t.mock.method(Brief, "findOne", () => ({ select: () => ({ lean: async () => ({ _id: id, progress: [] }) }) }));
+  t.mock.method(Settings, "findById", () => ({ select: () => ({ lean: async () => null }) }));
+  const order = [];
+  t.mock.method(audit, "record", async () => {
+    order.push("audit");
+    return {};
+  });
+  let filter, update;
+  const mutation = t.mock.method(Brief, "findOneAndUpdate", (f, u) => {
+    order.push("update");
+    filter = f;
+    update = u;
+    return { select: () => ({ lean: async () => ({ _id: id, revision: 1, progress: [u.$push.progress] }) }) };
+  });
+  const emit = t.mock.method(realtime, "emitLocalUser", () => {});
+  t.mock.method(global, "fetch", () => {
+    throw Error("no network");
+  });
+  const saved = await service.recordProgress(req, id, body);
+  assert.deepEqual(order, ["audit", "update"]);
+  assert.equal(filter.owner, req.user._id);
+  assert(filter.expiresAt.$gt instanceof Date);
+  assert.deepEqual(filter.$or, [{ revision: 0 }, { revision: { $exists: false } }]);
+  assert.equal(update.$inc.revision, 1);
+  assert.deepEqual(Object.keys(update), ["$push", "$inc"]);
+  assert.equal(saved.progress[0].verification, "administrator_supplied");
+  assert.doesNotMatch(saved.progress[0].note, /private123/);
+  assert.equal(emit.mock.calls[0].arguments[0], req.user._id);
+  await assert.rejects(service.recordProgress(req, id, { ...body, revision: 1 }), e => e.statusCode === 409);
+  assert.equal(mutation.mock.calls.length, 1);
+});
+test("audit failure and lost CAS prevent recording progress", async t => {
+  const req = { user: { _id: "a".repeat(24), role: "admin" } },
+    id = "c".repeat(24);
+  const body = { revision: 0, step: "review", status: "blocked", note: "needs source" };
+  t.mock.method(Brief, "findOne", () => ({
+    select: () => ({ lean: async () => ({ _id: id, revision: 0, progress: [] }) })
+  }));
+  t.mock.method(Settings, "findById", () => ({ select: () => ({ lean: async () => null }) }));
+  const log = t.mock.method(audit, "record", async () => null);
+  const mutate = t.mock.method(Brief, "findOneAndUpdate", () => ({ select: () => ({ lean: async () => null }) }));
+  await assert.rejects(service.recordProgress(req, id, body), e => e.i18nKey === "admin_ai.audit_unavailable");
+  assert.equal(mutate.mock.calls.length, 0);
+  log.mock.mockImplementation(async () => ({}));
+  await assert.rejects(service.recordProgress(req, id, body), e => e.i18nKey === "admin_ai.progress_conflict");
+  await assert.rejects(service.recordProgress({ user: { role: "moderator" } }, id, body), e => e.statusCode === 403);
+});
