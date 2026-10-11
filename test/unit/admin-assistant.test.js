@@ -31,7 +31,7 @@ test("evidence redacts configured secrets, free-form headers, keys and personal 
     globalThis.configs = previous;
   }
 });
-test("Responses request has fixed URL, no model tools, no provider storage and bounded output", async () => {
+test("Responses request has fixed URL, proposal-only tool, no provider storage and bounded output", async () => {
   let url, options;
   const result = await service.provider(
     { apiKey: "provider-test-secret", model: "configured-model" },
@@ -53,11 +53,14 @@ test("Responses request has fixed URL, no model tools, no provider storage and b
   assert.equal(url, "https://api.openai.com/v1/responses");
   const body = JSON.parse(options.body);
   assert.equal(body.store, false);
-  assert.equal(body.tools, undefined);
+  assert.equal(body.tools.length, 1);
+  assert.equal(body.tools[0].name, "propose_admin_action");
+  assert.equal(body.tools[0].strict, true);
+  assert.equal(body.parallel_tool_calls, false);
   assert.equal(body.max_output_tokens, 2200);
   assert.equal(body.model, "configured-model");
   assert.equal(options.redirect, "error");
-  assert.match(body.instructions, /no tools/i);
+  assert.match(body.instructions, /NEVER executes/);
   assert.match(body.instructions, /untrusted/i);
   assert.equal(result.content, "[REDACTED] observation");
   assert.equal(result.usage.inputTokens, 12);
@@ -124,4 +127,93 @@ test("host inventory uses one fixed read-only command and no Docker secret field
     assert.equal(updates.allowed(cmd), false);
   assert.match(source, /'timeout', '6', 'docker', 'ps'/);
   assert.doesNotMatch(source, /'(?:Command|Labels|Env)'/);
+});
+
+test("model tool calls yield validated proposals and never operational execution", async t => {
+  const repair = require("../../services/repairTools");
+  t.mock.method(repair, "run", () => {
+    throw Error("must never execute");
+  });
+  const response = output => async () => ({ ok: true, json: async () => ({ status: "completed", output }) });
+  const call = (action, extra = {}) => ({
+    type: "function_call",
+    name: "propose_admin_action",
+    arguments: JSON.stringify({ action, reason: "Requested by user", ...extra })
+  });
+  const proposal = await service.provider(
+    { apiKey: "fixture", model: "fixture" },
+    [],
+    {},
+    response([call("cache_rebuild")])
+  );
+  assert.equal(proposal.proposals[0].action, "cache_rebuild");
+  for (const output of [
+    [call("deploy")],
+    [call("cache_rebuild", { command: "sh" })],
+    [call("cache_rebuild"), call("restart_tts")],
+    [{ ...call("cache_rebuild"), name: "execute" }],
+    [{ ...call("cache_rebuild"), arguments: "{" }]
+  ]) {
+    await assert.rejects(
+      service.provider({ apiKey: "fixture", model: "fixture" }, [], {}, response(output)),
+      e => e.i18nKey === "admin_ai.incomplete"
+    );
+  }
+});
+test("host restart accepts only a bounded receipt ID and exact release SHA", () => {
+  const updates = require("../../services/systemUpdates");
+  const cmd = "assistant-restart-tts " + "a".repeat(24) + " " + "b".repeat(40) + " " + "1".repeat(12);
+  assert(updates.allowed(cmd));
+  for (const value of [
+    cmd + ";id",
+    cmd + " app",
+    "assistant-restart-tts app",
+    cmd.replace("a".repeat(24), "../receipt"),
+    "docker restart redis"
+  ])
+    assert(!updates.allowed(value));
+});
+test("execution routes require recent authentication and strict admin middleware", () => {
+  const source = require("node:fs").readFileSync(require.resolve("../../routers/adminAssistant"), "utf8");
+  assert.match(source, /service.assertAdmin\(req\)/);
+  assert.match(source, /"\/actions\/:id\/execute",\s*recentAuth/);
+});
+
+test("actual execution route blocks stale sessions and moderators before any effect", async t => {
+  const express = require("express");
+  const actions = require("../../services/adminAssistantActions");
+  const Session = require("../../models/AuthSession");
+  let effects = 0,
+    fresh = false;
+  t.mock.method(Session, "findOne", () => ({
+    select: () => ({ lean: async () => ({ createdAt: new Date(Date.now() - (fresh ? 1000 : 600000)) }) })
+  }));
+  t.mock.method(actions, "execute", async () => {
+    effects++;
+    return { status: "succeeded" };
+  });
+  const app = express();
+  app.use(express.json(), (req, res, next) => {
+    req.user = { role: req.get("x-fixture-role"), _id: "a".repeat(24) };
+    req.authSessionId = "b".repeat(24);
+    res.apiSuccess = value => res.json(value);
+    next();
+  });
+  app.use(require("../../routers/adminAssistant"));
+  app.use((error, _req, res, _next) => res.status(error.statusCode || 500).json({ key: error.i18nKey }));
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise(resolve => server.once("listening", resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const send = role =>
+    fetch("http://127.0.0.1:" + server.address().port + "/actions/" + "c".repeat(24) + "/execute", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-fixture-role": role },
+      body: JSON.stringify({ confirmed: true })
+    });
+  assert.equal((await send("admin")).status, 403);
+  fresh = true;
+  assert.equal((await send("moderator")).status, 403);
+  assert.equal(effects, 0);
+  assert.equal((await send("admin")).status, 200);
+  assert.equal(effects, 1);
 });

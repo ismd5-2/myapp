@@ -21,6 +21,8 @@ window.renderAdminAssistant = async (host, valid = () => host.isConnected) => {
   const cleanup = () => {
     disposed = true;
     generation++;
+    App.socket?.off("admin:assistant:actions", syncActions);
+    App.socket?.off("connect", syncActions);
   };
   host.replaceChildren();
   host.append(node("h3", t("title"), "fw-bold mb-3"), node("p", t("scope_hint"), "text-muted mb-5"));
@@ -87,6 +89,98 @@ window.renderAdminAssistant = async (host, valid = () => host.isConnected) => {
   waiting.setAttribute("role", "status");
   chatForm.append(message, send, waiting);
   host.append(transcript, chatForm);
+  const operations = node("div", "", "card card-body border border-gray-200 mt-5");
+  operations.append(node("h4", t("operations")), node("p", t("operations_hint"), "text-muted"));
+  const controls = node("div", "", "d-flex flex-wrap gap-3 mb-4");
+  const choice = node("select", "", "form-select form-select-sm w-auto mw-100");
+  choice.setAttribute("aria-label", t("operations"));
+  for (const action of ["cache_rebuild", "cache_reconnect", "restart_tts"]) {
+    const option = node("option", t(action));
+    option.value = action;
+    choice.append(option);
+  }
+  const prepare = button("preview"),
+    reloadActions = button("action_history");
+  controls.append(choice, prepare, reloadActions);
+  const actionList = node("div", "", "d-flex flex-column gap-3");
+  operations.append(controls, actionList);
+  host.append(operations);
+  let actionBusy = false,
+    listGeneration = 0;
+  async function loadActions() {
+    const seq = ++listGeneration;
+    const items = await request("/actions");
+    if (!alive() || seq !== listGeneration) return;
+    actionList.replaceChildren();
+    for (const item of items) {
+      const card = node("details", "", "border rounded p-3");
+      card.append(node("summary", t(item.action) + " · " + t("action_" + item.status), "fw-semibold cursor-pointer"));
+      card.append(node("p", t("impact_" + item.action), "text-muted mt-3"));
+      const data = node("pre", JSON.stringify({ preview: item.preview, result: item.result }, null, 2), "fs-7");
+      data.style.whiteSpace = "pre-wrap";
+      data.style.overflowWrap = "anywhere";
+      card.append(data);
+      if (item.status === "unknown") card.append(node("p", t("unknown_hint"), "text-muted"));
+      if (item.status === "prepared" && new Date(item.expiresAt).getTime() > Date.now()) {
+        card.open = true;
+        const confirm = button("execute", "btn btn-sm btn-warning");
+        confirm.disabled = actionBusy;
+        confirm.addEventListener("click", async () => {
+          if (actionBusy) return;
+          actionBusy = true;
+          confirm.disabled = true;
+          try {
+            const accepted = await App.confirm(
+              t("confirm_action") +
+                "\n" +
+                t(item.action) +
+                "\n" +
+                t("impact_" + item.action) +
+                "\n" +
+                JSON.stringify(item.preview, null, 2)
+            );
+            if (!accepted || !alive()) return;
+            const result = await request("/actions/" + encodeURIComponent(item._id) + "/execute", {
+              method: "POST",
+              body: { confirmed: true }
+            });
+            if (alive()) App.toast(t("action_" + result.status), result.status !== "succeeded");
+          } catch (error) {
+            notice(error);
+          } finally {
+            actionBusy = false;
+            if (alive()) loadActions().catch(notice);
+          }
+        });
+        card.append(confirm);
+      }
+      actionList.append(card);
+    }
+  }
+  async function previewAction(action) {
+    if (actionBusy) return;
+    actionBusy = true;
+    prepare.disabled = true;
+    try {
+      await request("/actions/preview", { method: "POST", body: { action } });
+      if (alive()) App.toast(t("preview_ready"));
+    } catch (error) {
+      notice(error);
+    } finally {
+      actionBusy = false;
+      if (alive()) {
+        prepare.disabled = false;
+        await loadActions().catch(notice);
+      }
+    }
+  }
+  function syncActions() {
+    if (alive() && !actionBusy) loadActions().catch(notice);
+  }
+  prepare.addEventListener("click", () => previewAction(choice.value));
+  reloadActions.addEventListener("click", syncActions);
+  App.socket?.on("admin:assistant:actions", syncActions);
+  App.socket?.on("connect", syncActions);
   const addMessage = item => {
     const card = node("div", "", "card border border-gray-200");
     const body = node("div", "", "card-body p-4");
@@ -101,6 +195,13 @@ window.renderAdminAssistant = async (host, valid = () => host.isConnected) => {
       body.append(
         node("div", t("tokens") + ": " + (item.usage.inputTokens + item.usage.outputTokens), "text-muted fs-7")
       );
+    for (const proposal of item.proposals || []) {
+      body.append(node("p", proposal.reason, "text-muted mt-3"));
+      const proposed = button("preview");
+      proposed.textContent = t("preview") + ": " + t(proposal.action);
+      proposed.addEventListener("click", () => previewAction(proposal.action));
+      body.append(proposed);
+    }
     card.append(body);
     transcript.append(card);
   };
@@ -214,6 +315,7 @@ window.renderAdminAssistant = async (host, valid = () => host.isConnected) => {
     configured.textContent = t(result.configured ? "configured" : "missing_key");
     await loadHistory();
     if (alive()) await loadSnapshot();
+    if (alive()) await loadActions();
   } catch (error) {
     notice(error);
   }

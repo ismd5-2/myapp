@@ -435,6 +435,10 @@ try {
         require_once __DIR__ . '/load-balancer-agent.php';
         outputJson(lbPanelDispatch($command));
     }
+    if (preg_match('/^assistant-restart-tts ([a-f0-9]{24}) ([a-f0-9]{40}) ([a-f0-9]{12})$/', $command, $match)) {
+        require_once __DIR__ . '/admin-assistant-actions.php';
+        outputJson(adminAssistantRestartTts($match[1], $match[2], $match[3]));
+    }
     if ($command === 'assistant-status') {
         require_once __DIR__ . '/admin-assistant-status.php';
         outputJson(adminAssistantHostStatus());

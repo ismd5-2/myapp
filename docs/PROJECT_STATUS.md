@@ -1,6 +1,10 @@
+## Trợ lý quản trị AI — giai đoạn 2, core 1.52.0, 2026-10-11
+
+Giai đoạn 2: proposal-only function, preview/confirmation riêng, allowlist cache rebuild/Redis check/TTS restart; recent-auth, owner/CAS/lease, audit trước chạy và receipt chống replay. Host bind release/container ID, unknown không tự chạy lại. VPS targeted 12 unit PASS; Mongo/browser vi-en 390-1280/PHP stub acceptance PASS; local Fast CI 582 PASS, 0 FAIL, 5 SKIP môi trường (không tính là PASS); Fast CI và pipeline/runtime exact SHA phải đối chiếu trước báo deployed. OpenAI live và production restart PENDING tới request thật; không dùng fixture làm bằng chứng. Giai đoạn 3 PENDING, chờ chủ repository báo tiếp tục. Không Full CI; R8/HA PAUSED. [Runbook](ADMIN_AI_ASSISTANT.md).
+
 ## Trợ lý quản trị AI — giai đoạn 1, core 1.51.0, 2026-10-11
 
-Implementation giai đoạn 1 DONE: admin-only, health/tài nguyên/log và Docker inventory fixed-command, OpenAI Responses không tools/store, key mã hóa, history owner/TTL và lease chống request trùng. VPS targeted 8 unit PASS; Mongo acceptance/vi-en 390-1280 browser/PHP syntax và host Docker read PASS. Local Fast CI 578 PASS, 0 FAIL, 5 SKIP môi trường (không tính là PASS). CI/merge/deploy exact SHA và health/readiness được đối chiếu tại PR phát hành trước khi gọi deployed. OpenAI live PENDING khi chưa có API key; giai đoạn 2/3 PENDING, chờ chủ repository báo tiếp tục. Không Full CI; R8/HA PAUSED. [Runbook](ADMIN_AI_ASSISTANT.md).
+Implementation giai đoạn 1 DONE: admin-only, health/tài nguyên/log và Docker inventory fixed-command, OpenAI Responses không tools/store, key mã hóa, history owner/TTL và lease chống request trùng. VPS targeted 8 unit PASS; Mongo acceptance/vi-en 390-1280 browser/PHP syntax và host Docker read PASS. Local Fast CI 578 PASS, 0 FAIL, 5 SKIP môi trường (không tính là PASS). CI/merge/deploy exact SHA và health/readiness được đối chiếu tại PR phát hành trước khi gọi deployed. OpenAI live PENDING khi chưa có API key; giai đoạn 2 xem mục hiện tại; giai đoạn 3 PENDING, chờ chủ repository báo tiếp tục. Không Full CI; R8/HA PAUSED. [Runbook](ADMIN_AI_ASSISTANT.md).
 
 ## TTS cùng máy QuangIT — 2026-10-11
 
