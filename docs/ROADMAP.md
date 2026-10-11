@@ -1,3 +1,7 @@
+## Trợ lý quản trị AI — giai đoạn 1, core 1.51.0, 2026-10-11
+
+Implementation giai đoạn 1 DONE: admin-only, health/tài nguyên/log và Docker inventory fixed-command, OpenAI Responses không tools/store, key mã hóa, history owner/TTL và lease chống request trùng. VPS targeted 8 unit PASS; Mongo acceptance/vi-en 390-1280 browser/PHP syntax và host Docker read PASS. Local Fast CI 578 PASS, 0 FAIL, 5 SKIP môi trường (không tính là PASS). CI/merge/deploy exact SHA và health/readiness được đối chiếu tại PR phát hành trước khi gọi deployed. OpenAI live PENDING khi chưa có API key; giai đoạn 2/3 PENDING, chờ chủ repository báo tiếp tục. Không Full CI; R8/HA PAUSED. [Runbook](ADMIN_AI_ASSISTANT.md).
+
 ## TTS cùng máy QuangIT — 2026-10-11
 
 Theo yêu cầu chuyển TTS từ VPS2 sang VPS1, dùng Compose riêng tại /opt/quangit-tts trên VPS1; giữ core 1.50.10 / addon 1.2.1. URL app giữ http://host.docker.internal:18988 nhưng đích là container local bind Docker gateway, thay SSH tunnel. Hướng dẫn tài nguyên, chuyển queue nhất quán và rollback: [TTS_VPS1.md](TTS_VPS1.md). R8/HA giữ PAUSED; không Full CI.

@@ -1,3 +1,7 @@
+## Trợ lý AI giai đoạn 1 — 1.51.0 / 2026-10-11
+
+Cấu hình tại /admin?tab=core&coreTab=assistant, mặc định tắt. API key mã hóa bằng TOTP_ENCRYPTION_KEY hiện có; giữ khóa này và Mongo khi chuyển VPS/restore. Không cần Docker socket, service mới hoặc public port. Deploy đồng bộ admin-assistant-status.php và update-agent.php vào forced-command host agent; assistant-status chỉ đọc tên/image/trạng thái 30 container, timeout 6s. Chỉ gửi dữ liệu chẩn đoán đã chọn; OpenAI API cần key/model access/billing. Xem docs/ADMIN_AI_ASSISTANT.md.
+
 ## TTS cùng máy QuangIT — 2026-10-11
 
 Theo yêu cầu chuyển TTS từ VPS2 sang VPS1, dùng Compose riêng tại /opt/quangit-tts trên VPS1; giữ core 1.50.10 / addon 1.2.1. URL app giữ http://host.docker.internal:18988 nhưng đích là container local bind Docker gateway, thay SSH tunnel. Hướng dẫn tài nguyên, chuyển queue nhất quán và rollback: [docs/TTS_VPS1.md](docs/TTS_VPS1.md). R8/HA giữ PAUSED; không Full CI.

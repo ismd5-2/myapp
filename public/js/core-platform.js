@@ -85,6 +85,7 @@ window.renderCorePlatform = async (panel, vi) => {
   panel.append(head);
 
   const tabs = [
+    ...(root?.dataset.adminRole === "admin" ? [["assistant", App.t("admin_ai.title"), "system.read"]] : []),
     ["permissions", App.t("frontend.core_platform.permissions"), "permissions.read"],
     ["credentials", App.t("frontend.core_platform.secrets_credentials"), "secrets.read"],
     ["loadbalancer", App.t("loadbalancer.title"), "loadbalancer.read"],
@@ -3042,7 +3043,11 @@ window.renderCorePlatform = async (panel, vi) => {
     setActive(id);
     host.replaceChildren();
     try {
-      if (id === "permissions") await renderPermissions();
+      if (id === "assistant") {
+        const dispose = await window.renderAdminAssistant(host, () => !destroyed && current === "assistant");
+        if (destroyed || current !== id || !host.isConnected) dispose?.();
+        else activeCleanup = dispose;
+      } else if (id === "permissions") await renderPermissions();
       else if (id === "credentials") {
         const dispose = await window.renderCredentials(host, vi, has, () => !destroyed && current === "credentials");
         if (destroyed || current !== id || !host.isConnected) dispose?.();

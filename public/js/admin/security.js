@@ -11,6 +11,7 @@
         },
         core: async () => {
           await ctx.loadScripts([
+            "/js/admin-assistant.js",
             "/js/credentials.js",
             "/js/data-transfer.js",
             "/js/trash.js",

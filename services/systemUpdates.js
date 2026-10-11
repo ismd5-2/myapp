@@ -41,6 +41,7 @@ function allowed(command) {
   return (
     command === "check" ||
     command === "status" ||
+    command === "assistant-status" ||
     command === "history" ||
     command === "deploy" ||
     command === "ci-status" ||
