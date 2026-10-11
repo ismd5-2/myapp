@@ -435,6 +435,10 @@ try {
         require_once __DIR__ . '/load-balancer-agent.php';
         outputJson(lbPanelDispatch($command));
     }
+    if ($command === 'assistant-status') {
+        require_once __DIR__ . '/admin-assistant-status.php';
+        outputJson(adminAssistantHostStatus());
+    }
     if ($command === 'check') {
         outputJson(snapshot(true));
     }

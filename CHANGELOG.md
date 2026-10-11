@@ -1,3 +1,8 @@
+# 1.51.0 — 2026-10-11
+
+- Thêm Trợ lý AI trong Hệ thống nâng cao: phân tích health/readiness/tài nguyên/log đã lọc, chỉ admin, key OpenAI mã hóa và lịch sử riêng.
+- Giai đoạn 1 chỉ đọc, không shell/tools hoặc thao tác vận hành. Live OpenAI cần key và billing; giai đoạn tiếp theo chờ chủ repository.
+
 ## 1.50.10 — 2026-10-11
 
 ## Vận hành TTS — 2026-10-11

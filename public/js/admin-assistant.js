@@ -1,0 +1,221 @@
+"use strict";
+window.renderAdminAssistant = async (host, valid = () => host.isConnected) => {
+  const t = key => App.t(`admin_ai.${key}`);
+  const node = (tag, text = "", cls = "") => {
+    const el = document.createElement(tag);
+    el.textContent = text;
+    el.className = cls;
+    return el;
+  };
+  const button = (key, cls = "btn btn-sm btn-light-primary") => {
+    const el = node("button", t(key), cls);
+    el.type = "button";
+    return el;
+  };
+  const request = async (path, options) => (await App.request("/api/admin/core/assistant" + path, options)).data;
+  let disposed = false,
+    busy = false,
+    conversationId = "",
+    generation = 0;
+  const alive = () => !disposed && valid();
+  const cleanup = () => {
+    disposed = true;
+    generation++;
+  };
+  host.replaceChildren();
+  host.append(node("h3", t("title"), "fw-bold mb-3"), node("p", t("scope_hint"), "text-muted mb-5"));
+  const settingsCard = node("details", "", "card border border-gray-200 mb-5");
+  settingsCard.append(node("summary", t("settings"), "card-header py-4 fw-semibold cursor-pointer"));
+  const form = node("form", "", "card-body");
+  const grid = node("div", "", "row g-4");
+  const field = (key, control) => {
+    const col = node("div", "", "col-md-6");
+    col.append(node("label", t(key), "form-label"), control);
+    grid.append(col);
+    control.setAttribute("aria-label", t(key));
+    return control;
+  };
+  const model = field("model", node("input", "", "form-control form-control-sm"));
+  model.maxLength = 100;
+  const key = field("api_key", node("input", "", "form-control form-control-sm"));
+  key.type = "password";
+  key.autocomplete = "new-password";
+  key.maxLength = 512;
+  key.placeholder = t("key_hint");
+  const enabled = node("input", "", "form-check-input");
+  enabled.type = "checkbox";
+  const enabledLabel = node("label", "", "form-check form-switch d-flex gap-3 my-4");
+  enabledLabel.append(enabled, node("span", t("enabled")));
+  const clear = node("input", "", "form-check-input");
+  clear.type = "checkbox";
+  const clearLabel = node("label", "", "form-check d-flex gap-3 my-4");
+  clearLabel.append(clear, node("span", t("clear_key")));
+  const save = button("save", "btn btn-sm btn-primary");
+  save.type = "submit";
+  const configured = node("p", "", "text-muted fs-7 mb-3");
+  form.append(grid, enabledLabel, clearLabel, configured, save);
+  settingsCard.append(form);
+  host.append(settingsCard);
+  const toolbar = node("div", "", "d-flex flex-wrap align-items-center gap-3 mb-4");
+  const refresh = button("refresh");
+  const newChat = button("new_chat");
+  const threads = node("select", "", "form-select form-select-sm w-auto mw-100");
+  threads.setAttribute("aria-label", t("history"));
+  toolbar.append(refresh, newChat, threads);
+  host.append(toolbar);
+  const status = node("div", "", "text-muted fs-7 mb-4");
+  host.append(status);
+  const snapshotCard = node("details", "", "card border border-gray-200 mb-5");
+  snapshotCard.append(node("summary", t("evidence"), "card-header py-4 fw-semibold cursor-pointer"));
+  const evidenceText = node("pre", "", "card-body fs-7 mb-0");
+  evidenceText.style.whiteSpace = "pre-wrap";
+  evidenceText.style.overflowWrap = "anywhere";
+  snapshotCard.append(evidenceText);
+  host.append(snapshotCard);
+  const transcript = node("div", "", "d-flex flex-column gap-4 mb-5");
+  transcript.setAttribute("aria-live", "polite");
+  const chatForm = node("form", "", "card card-body border border-gray-200");
+  const message = node("textarea", "", "form-control mb-3");
+  message.rows = 3;
+  message.maxLength = 4000;
+  message.required = true;
+  message.placeholder = t("prompt");
+  message.setAttribute("aria-label", t("message"));
+  const send = button("send", "btn btn-sm btn-primary align-self-start");
+  send.type = "submit";
+  const waiting = node("span", "", "text-muted fs-7 mt-3");
+  waiting.setAttribute("role", "status");
+  chatForm.append(message, send, waiting);
+  host.append(transcript, chatForm);
+  const addMessage = item => {
+    const card = node("div", "", "card border border-gray-200");
+    const body = node("div", "", "card-body p-4");
+    body.append(node("div", t(item.role === "user" ? "you" : "assistant"), "fw-bold mb-2"));
+    const text = node("div", item.content);
+    text.style.whiteSpace = "pre-wrap";
+    text.style.overflowWrap = "anywhere";
+    body.append(text);
+    if (item.evidenceAt)
+      body.append(node("div", t("evidence_at") + " " + App.formatDateTime(item.evidenceAt), "text-muted fs-7 mt-3"));
+    if (item.usage)
+      body.append(
+        node("div", t("tokens") + ": " + (item.usage.inputTokens + item.usage.outputTokens), "text-muted fs-7")
+      );
+    card.append(body);
+    transcript.append(card);
+  };
+  function setBusy(value) {
+    busy = value;
+    send.disabled = value;
+    newChat.disabled = value;
+    threads.disabled = value;
+    message.disabled = value;
+    waiting.textContent = value ? t("thinking") : "";
+  }
+  async function loadHistory() {
+    const items = await request("/conversations");
+    if (!alive()) return;
+    threads.replaceChildren();
+    const empty = node("option", t("new_chat"));
+    empty.value = "";
+    threads.append(empty);
+    for (const item of items) {
+      const option = node("option", item.title || t("history"));
+      option.value = item._id;
+      threads.append(option);
+    }
+    threads.value = conversationId;
+  }
+  async function loadSnapshot() {
+    refresh.disabled = true;
+    try {
+      const evidence = await request("/snapshot");
+      if (!alive()) return;
+      status.textContent = t("evidence_at") + " " + App.formatDateTime(evidence.collectedAt);
+      evidenceText.textContent = JSON.stringify(evidence, null, 2);
+    } finally {
+      if (alive()) refresh.disabled = false;
+    }
+  }
+  const notice = error => {
+    if (alive()) App.toast(error.message, true);
+  };
+  refresh.addEventListener("click", () => loadSnapshot().catch(notice));
+  newChat.addEventListener("click", () => {
+    if (busy) return;
+    generation++;
+    conversationId = "";
+    threads.value = "";
+    transcript.replaceChildren();
+    message.focus();
+  });
+  threads.addEventListener("change", async () => {
+    if (busy) return;
+    const currentGeneration = ++generation;
+    const value = threads.value;
+    conversationId = value;
+    transcript.replaceChildren();
+    if (!value) return;
+    try {
+      const item = await request("/conversations/" + encodeURIComponent(value));
+      if (alive() && currentGeneration === generation) item.messages.forEach(addMessage);
+    } catch (error) {
+      notice(error);
+    }
+  });
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (save.disabled) return;
+    save.disabled = true;
+    try {
+      const result = await request("/settings", {
+        method: "PUT",
+        body: { enabled: enabled.checked, model: model.value.trim(), apiKey: key.value, clearKey: clear.checked }
+      });
+      if (!alive()) return;
+      key.value = "";
+      clear.checked = false;
+      configured.textContent = t(result.configured ? "configured" : "missing_key");
+      App.toast(t("saved"));
+    } catch (error) {
+      notice(error);
+    } finally {
+      if (alive()) save.disabled = false;
+    }
+  });
+  chatForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (busy || !message.value.trim()) return;
+    const text = message.value.trim(),
+      currentGeneration = ++generation;
+    setBusy(true);
+    try {
+      const result = await request("/chat", {
+        method: "POST",
+        body: { message: text, conversationId: conversationId || undefined }
+      });
+      if (!alive() || currentGeneration !== generation) return;
+      conversationId = result.conversationId;
+      addMessage({ role: "user", content: text });
+      addMessage({ role: "assistant", ...result });
+      message.value = "";
+      await loadHistory();
+    } catch (error) {
+      notice(error);
+    } finally {
+      if (alive()) setBusy(false);
+    }
+  });
+  try {
+    const result = await request("/settings");
+    if (!alive()) return cleanup;
+    model.value = result.model;
+    enabled.checked = result.enabled;
+    configured.textContent = t(result.configured ? "configured" : "missing_key");
+    await loadHistory();
+    if (alive()) await loadSnapshot();
+  } catch (error) {
+    notice(error);
+  }
+  return cleanup;
+};
