@@ -1,3 +1,5 @@
+> Topology hiện tại chuyển sang VPS1 theo yêu cầu ngày 2026-10-11. Xem [TTS_VPS1.md](TTS_VPS1.md); phần VPS2/tunnel bên dưới là hướng dẫn topology cũ và rollback.
+
 # Kokoro-Vietnamese: VPS 2 và addon AI Voice Studio
 
 Ngày: 2026-10-11. Đây là tính năng TTS độc lập, không liên quan R8/load balancing.

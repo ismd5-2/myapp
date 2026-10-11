@@ -1,3 +1,5 @@
+> Provider hiện chạy cùng máy QuangIT trên VPS1; đường dẫn /opt/quangit-tts và volume jobs/cache giữ nguyên. Xem [TTS_VPS1.md](TTS_VPS1.md) khi chuyển queue hoặc rollback về VPS2.
+
 # TTS async jobs — Issue #241
 
 Ngày 2026-10-11; core 1.50.10; AI Voice Studio 1.2.1. Không thay R8/HA. Full CI chỉ theo yêu cầu rõ.

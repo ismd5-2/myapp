@@ -5,20 +5,28 @@ services:
       context: .
       dockerfile: Dockerfile
     container_name: quangit-kokoro-vi-api
+    image: ${KOKORO_IMAGE:-quangit-kokoro-vi-api:latest}
     restart: unless-stopped
+    stop_grace_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     env_file:
       - .env
     environment:
       HF_HOME: /data/hf
-      OMP_NUM_THREADS: '2'
-      OPENBLAS_NUM_THREADS: '2'
+      OMP_NUM_THREADS: ${KOKORO_THREADS:-2}
+      OPENBLAS_NUM_THREADS: ${KOKORO_THREADS:-2}
     ports:
-      - '127.0.0.1:8888:8888'
+      - '${KOKORO_BIND:-127.0.0.1}:${KOKORO_PORT:-8888}:8888'
     volumes:
       - ./cache:/data/hf
       - ./jobs:/data/jobs
-    mem_limit: 2700m
-    cpus: 2.0
+    mem_limit: ${KOKORO_MEM_LIMIT:-2700m}
+    memswap_limit: ${KOKORO_MEMSWAP_LIMIT:-2700m}
+    cpus: ${KOKORO_CPUS:-2.0}
     pids_limit: 160
     security_opt:
       - no-new-privileges:true

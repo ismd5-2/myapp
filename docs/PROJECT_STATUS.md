@@ -1,3 +1,7 @@
+## TTS cùng máy QuangIT — 2026-10-11
+
+Theo yêu cầu chuyển TTS từ VPS2 sang VPS1, dùng Compose riêng tại /opt/quangit-tts trên VPS1; giữ core 1.50.10 / addon 1.2.1. URL app giữ http://host.docker.internal:18988 nhưng đích là container local bind Docker gateway, thay SSH tunnel. Hướng dẫn tài nguyên, chuyển queue nhất quán và rollback: [TTS_VPS1.md](TTS_VPS1.md). R8/HA giữ PAUSED; không Full CI.
+
 ## TTS lifecycle follow-up — core 1.50.10 / addon 1.2.1
 
 Production acceptance của 1.50.9 phát hiện native stop/reload huỷ job provider. Stop mới chỉ giải phóng observer/cron, giữ job độc lập và checkpoint; cancel owner/deleteData vẫn huỷ. Chạy targeted regression và Fast CI trên head mới; production acceptance/rollout exact SHA theo Issue #241, không mượn evidence 1.50.9.

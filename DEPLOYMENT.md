@@ -1,3 +1,7 @@
+## TTS cùng máy QuangIT — 2026-10-11
+
+Theo yêu cầu chuyển TTS từ VPS2 sang VPS1, dùng Compose riêng tại /opt/quangit-tts trên VPS1; giữ core 1.50.10 / addon 1.2.1. URL app giữ http://host.docker.internal:18988 nhưng đích là container local bind Docker gateway, thay SSH tunnel. Hướng dẫn tài nguyên, chuyển queue nhất quán và rollback: [docs/TTS_VPS1.md](docs/TTS_VPS1.md). R8/HA giữ PAUSED; không Full CI.
+
 ## API Key cho addon và Kokoro 1.1.0 — core 1.50.8, 2026-10-11
 
 Addon gateway dùng chung API Key hash sẵn có, scope addons.invoke; không thêm bảng DB hoặc env. Chỉ mở native externalApi khi addon bật và chủ key cũng bật. Không quota theo key cho đường /api/core/v1/addons, giữ chống quá tải chung. Update Kokoro VPS2 từ ops/kokoro-vi/api.py bằng Docker Compose riêng và nâng AI Voice Studio từ 1.0.0 lên ZIP 1.1.0 qua addon manager; không sửa package immutable. Rollback doc + smoke: [docs/ADDON_EXTERNAL_API.md](docs/ADDON_EXTERNAL_API.md). Không Full CI; giữ R8.
