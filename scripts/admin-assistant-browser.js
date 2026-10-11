@@ -13,6 +13,9 @@ async function main() {
     items = [],
     briefs = [],
     configured = true;
+  let patches = [],
+    repairPosts = 0,
+    repairApplies = 0;
   app.get("/", (_req, res) =>
     res.send(
       '<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/plugins/global/plugins.bundle.css"><link rel="stylesheet" href="/css/style.bundle.css"><div id="host" class="container py-5"></div>'
@@ -88,6 +91,29 @@ async function main() {
       100
     );
   });
+  app.get("/api/admin/core/assistant/briefs/:id/patches", (_req, res) => res.json({ data: patches }));
+  app.post("/api/admin/core/assistant/briefs/:id/patches", (req, res) => {
+    repairPosts++;
+    assert.deepEqual(req.body.paths, ["public/js/notes.js"]);
+    patches = [
+      {
+        _id: "e".repeat(24),
+        baseSha: "a".repeat(40),
+        status: "proposed",
+        summary: "repair fixture",
+        createdAt: new Date().toISOString(),
+        files: [{ path: "public/js/notes.js", before: "old", content: "<img src=x onerror=window.injected=true>" }]
+      }
+    ];
+    setTimeout(() => res.json({ data: patches[0] }), 100);
+  });
+  app.get("/api/admin/core/assistant/patches/:id", (_req, res) => res.json({ data: patches[0] }));
+  app.post("/api/admin/core/assistant/patches/:id/apply", (req, res) => {
+    assert.equal(req.body.confirmed, true);
+    repairApplies++;
+    patches[0].status = "running";
+    setTimeout(() => res.json({ data: patches[0] }), 100);
+  });
   const server = app.listen(0, "127.0.0.1");
   await new Promise(resolve => server.once("listening", resolve));
   server.unref();
@@ -100,6 +126,7 @@ async function main() {
     for (const keyAvailable of [true, false])
       for (const lang of ["vi", "en"])
         for (const width of [390, 1280]) {
+          patches = [];
           items = [];
           briefs = [];
           configured = keyAvailable;
@@ -113,6 +140,7 @@ async function main() {
               formatDateTime: value => value,
               toast: () => {},
               confirm: async () => window.confirmAnswer === true,
+              ensureRecentAuth: async () => true,
               socket: {
                 listeners: new Map(),
                 on(event, fn) {
@@ -247,6 +275,52 @@ async function main() {
             await page.close();
             continue;
           }
+          const repairBefore = repairPosts,
+            applyBefore = repairApplies;
+          await page.type("[data-assistant-repair-paths]", "public/js/notes.js");
+          await page.$eval("[data-assistant-repair-generate]", el => {
+            el.click();
+            el.click();
+          });
+          await page.waitForFunction(() =>
+            document.querySelector('[data-assistant-repair="panel"]').textContent.includes("repair fixture")
+          );
+          assert.equal(repairPosts, repairBefore + 1);
+          assert.equal(await page.$("#host img"), null);
+          await page.evaluate(() => {
+            App.confirm = () =>
+              new Promise(resolve => {
+                window.resolvePatchConfirm = resolve;
+              });
+          });
+          await page.click("[data-assistant-repair-apply]");
+          await page.waitForFunction(() => typeof window.resolvePatchConfirm === "function");
+          await page.select('[data-assistant-brief="history"]', "");
+          await page.evaluate(() => window.resolvePatchConfirm(true));
+          await new Promise(resolve => setTimeout(resolve, 150));
+          assert.equal(repairApplies, applyBefore, "changing briefs while confirming must not apply a repair");
+          await page.evaluate(() => {
+            App.confirm = async () => window.confirmAnswer === true;
+          });
+          await page.select('[data-assistant-brief="history"]', "d".repeat(24));
+          await page.waitForFunction(
+            () => document.querySelector("[data-assistant-repair-history]").options.length === 2
+          );
+          await page.select("[data-assistant-repair-history]", "e".repeat(24));
+          await page.waitForFunction(() => !document.querySelector("[data-assistant-repair-apply]").disabled);
+          await page.evaluate(() => (window.confirmAnswer = false));
+          await page.click("[data-assistant-repair-apply]");
+          await new Promise(resolve => setTimeout(resolve, 100));
+          assert.equal(repairApplies, applyBefore);
+          await page.evaluate(() => (window.confirmAnswer = true));
+          await page.$eval("[data-assistant-repair-apply]", el => {
+            el.click();
+            el.click();
+          });
+          await new Promise(resolve => setTimeout(resolve, 250));
+          assert.equal(repairApplies, applyBefore + 1);
+          assert.equal(await page.$eval("[data-assistant-repair-apply]", el => el.disabled), true);
+          await page.evaluate(() => (window.confirmAnswer = false));
           await page.type("textarea", "Check status");
           const before = posts;
           await page.$eval("textarea", el => {
@@ -298,7 +372,7 @@ async function main() {
           await page.close();
         }
     console.log(
-      "PASS: UI vi/en at 390/1280, duplicate-submit guard, text-only output, preview-only, cancel, double confirmation, key-free briefs/export/history and socket cleanup"
+      "PASS: UI vi/en at 390/1280, duplicate-submit guard, text-only output, preview-only, cancel, double confirmation, key-free briefs/export/history, repair review/cancel/duplicate guards and socket cleanup"
     );
   } finally {
     await browser.close();

@@ -42,6 +42,8 @@ function allowed(command) {
     command === "check" ||
     command === "status" ||
     command === "assistant-status" ||
+    /^assistant-patch [a-f0-9]{24} [a-f0-9]{40}$/.test(command) ||
+    /^assistant-patch-status [a-f0-9]{24}$/.test(command) ||
     /^assistant-restart-tts [a-f0-9]{24} [a-f0-9]{40} [a-f0-9]{12}$/.test(command) ||
     command === "history" ||
     command === "deploy" ||
@@ -53,7 +55,13 @@ function allowed(command) {
   );
 }
 
-async function run(command) {
+async function run(command, input = "") {
+  if (
+    typeof input !== "string" ||
+    Buffer.byteLength(input) > 196608 ||
+    (input && !command.startsWith("assistant-patch "))
+  )
+    throw new AppError(400, "errors.validation");
   if (!allowed(command)) throw new AppError(400, "errors.validation");
   const config = settings();
   if (!(await available())) throw new AppError(503, "errors.service_unavailable");
@@ -80,6 +88,7 @@ async function run(command) {
             clearTimeout(timeout);
             return finish(error);
           }
+          if (input) stream.end(input);
           let output = "";
           let stderr = "";
           stream.on("data", chunk => {
@@ -298,12 +307,12 @@ async function ciStatus() {
   return data;
 }
 
-async function ciTrigger() {
+async function ciTrigger({ runCommand = run, refresh = refreshAndPublish } = {}) {
   const sha = require("./releaseIdentity").current().releaseSha;
   if (!sha) throw new AppError(409, "errors.validation");
   try {
-    const data = await run("ci-run " + sha);
-    await refreshAndPublish();
+    const data = await runCommand("ci-run " + sha);
+    await refresh().catch(() => {});
     return data;
   } catch (error) {
     if (error.message === "token_missing") throw new AppError(503, "system.ci_token_missing");

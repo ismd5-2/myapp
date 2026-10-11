@@ -1,3 +1,19 @@
+## AI sửa mã — core 1.55.0, 2026-10-11
+
+Pipeline đồng bộ scripts/admin-assistant-patch.php vào host agent. Không thêm port,
+Docker socket hoặc secret vào app. Worker root chỉ quản lý Git/Docker theo command
+cố định; generated code chạy sandbox không mạng và không secret, user không root.
+VPS cần >=3 GiB trống trước nhận job, Git/Docker/PHP CLI/timeout, mạng ra registry/npm
+khi build trusted test runner. Một job một lúc, test không song song với deploy.
+
+Host token /www/server/app-update/github-token: isbase64/myapp, Contents read,
+Actions read/write và thêm Pull requests read/write nếu muốn tự mở PR; file mode600.
+Push vẫn dùng khóa Deploy key VPS→GitHub. Không sao chép/in token. Token thiếu quyền
+PR giữ nhánh đã kiểm thử và trả compare link để tạo PR thủ công, không bypass CI.
+OpenAI key có số dư cần thiết để tạo bản sửa thật; subscription ChatGPT không thay API.
+Giữ Mongo AdminAssistantPatch và /www/backup/app-updates/assistant-patches khi backup/
+rollback. Không tự xóa host receipt/log hoặc worktree thất bại. Xem runbook.
+
 ## Hồ sơ tiến độ trợ lý quản trị — core 1.54.0, 2026-10-11
 
 AdminAssistantBrief bổ sung revision/progress, không thêm dependency/port/service.

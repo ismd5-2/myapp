@@ -316,4 +316,16 @@ async function chat(req, body = {}) {
     );
   }
 }
-module.exports = { assertAdmin, settings, saveSettings, snapshot, history, conversation, chat, redact, safe, provider };
+module.exports = {
+  assertAdmin,
+  settings,
+  saveSettings,
+  snapshot,
+  history,
+  conversation,
+  chat,
+  redact,
+  safe,
+  provider,
+  readSettings
+};

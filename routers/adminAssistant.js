@@ -4,6 +4,7 @@ const recentAuth = require("../middleware/recentAuth");
 const rateLimit = require("../middleware/rateLimit");
 const actions = require("../services/adminAssistantActions");
 const development = require("../services/adminAssistantDevelopment");
+const repair = require("../services/adminAssistantRepair");
 const router = express.Router();
 // Parent coreAdmin supplies auth and permission engine; retain a strict admin role gate.
 router.use((req, res, next) => {
@@ -45,5 +46,19 @@ router.post(
   "/briefs/:id/progress",
   rateLimit({ windowMs: 60000, max: 20, scope: "admin-ai-progress", keyBy: req => String(req.user._id) }),
   async (req, res) => res.apiSuccess(await development.recordProgress(req, req.params.id, req.body))
+);
+router.get("/briefs/:id/patches", async (req, res) => res.apiSuccess(await repair.history(req, req.params.id)));
+router.post(
+  "/briefs/:id/patches",
+  recentAuth,
+  rateLimit({ windowMs: 60000, max: 2, scope: "admin-ai-patch", keyBy: req => String(req.user._id) }),
+  async (req, res) => res.apiSuccess(await repair.generate(req, req.params.id, req.body))
+);
+router.get("/patches/:id", async (req, res) => res.apiSuccess(await repair.status(req, req.params.id)));
+router.post(
+  "/patches/:id/apply",
+  recentAuth,
+  rateLimit({ windowMs: 60000, max: 2, scope: "admin-ai-patch-apply", keyBy: req => String(req.user._id) }),
+  async (req, res) => res.apiSuccess(await repair.apply(req, req.params.id, req.body))
 );
 module.exports = router;
