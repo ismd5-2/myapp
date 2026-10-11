@@ -219,7 +219,9 @@ async function customPages(user, t) {
   const project = await require("./siteLayout").publicProject();
   return (project.pages || [])
     .filter(item => item.enabled && /^[a-zA-Z0-9-]{1,100}$/.test(item.slug || ""))
-    .filter(item => item.visibility !== "authenticated" || Boolean(user))
+    .filter(
+      item => !item.visibility || item.visibility === "public" || (item.visibility === "authenticated" && Boolean(user))
+    )
     .map(item => ({
       id: "custom-page-" + item.slug,
       title: String(item.title || item.slug),
