@@ -28,6 +28,12 @@ test("repair path and input scope exclude traversal, secret/auth and infrastruct
     "services/auth.js",
     "services/secretCrypto.js",
     "public/js/admin-assistant.js",
+    "models/User.js",
+    "models/ApiKey.js",
+    "services/totp.js",
+    "public/js/app.js",
+    "public/js/admin-updates.js",
+    "test/unit/system-ci.test.js",
     "routers/index.js"
   ])
     assert.equal(service.allowedPath(value), false, value);

@@ -3,7 +3,7 @@ declare(strict_types=1);
 /** Fixed branch-only repair worker. Generated code runs in a disposable unprivileged Docker sandbox. */
 function patchPathAllowed(string $path): bool {
     return (bool) preg_match('~^(?:public/js|services|models|routers|test/unit)/[a-zA-Z0-9-]+(?:\.test)?\.js$~D', $path) &&
-        !preg_match('~auth|secret|credential|permission|session|adminAssistant|admin-assistant|systemUpdates|system-updates|releaseIdentity|config|index|rateLimit|apiManagement|csrf|security~i', $path);
+        !preg_match('~auth|secret|credential|permission|session|adminAssistant|admin-assistant|systemUpdates|system-updates|releaseIdentity|config|index|rateLimit|apiManagement|csrf|security|password|totp|passkey|login|api[-]?key|apiScopes|(?:^|\/)(?:user|app)\.js$|(?:^|\/)(?:ci-|system-ci|admin-updates|release-|deploy|core-platform|health|systemHealth)~i', $path);
 }
 function patchDir(): string { return STATE_DIR . '/assistant-patches'; }
 function patchId(string $id): void { if (!preg_match('/^[a-f0-9]{24}$/D', $id)) throw new RuntimeException('invalid_patch_id'); }
@@ -25,7 +25,7 @@ function patchStatus(string $id): array {
 function patchCommand(array $parts, string $cwd, ?string $log = null): string {
     if (($parts[0] ?? '') !== 'timeout') array_unshift($parts, 'timeout', '60');
     $cmd = implode(' ', array_map('escapeshellarg', $parts));
-    if ($log !== null) $cmd .= ' >> ' . escapeshellarg($log) . ' 2>&1';
+    if ($log !== null) $cmd = 'ulimit -f 32768; ' . $cmd . ' >> ' . escapeshellarg($log) . ' 2>&1';
     $process = proc_open($cmd, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $cwd);
     if (!is_resource($process)) throw new RuntimeException('patch_command_failed');
     fclose($pipes[0]); $out = stream_get_contents($pipes[1]); $err = stream_get_contents($pipes[2]);
@@ -140,7 +140,7 @@ function patchWorker(string $id): void {
         $boundary = 'set -eu; test "$(id -u)" = 1000; test ! -S /var/run/docker.sock; test ! -e /run/secrets/system_update_key; test ! -e /www/server/app-update/github-token; if touch /app/.quangit-ai-write-probe 2>/dev/null; then exit 1; fi; node -e ' . escapeshellarg('if(Object.keys(require("os").networkInterfaces()).some(x=>x!=="lo"))process.exit(1)') . '; echo PATCH_SANDBOX_BOUNDARIES_PASS; ';
         $script = $boundary . 'cp -R /source/. /workspace/; rm -f /workspace/.git; ln -s /app/node_modules /workspace/node_modules; cd /workspace; git init -q; git config user.name Fixture; git config user.email fixture@localhost; git add -A; git commit -qm snapshot; ' . $syntax . '; ' . $format . '; node scripts/check-project.js; node scripts/release-hygiene.js; node --test --test-concurrency=1 test/unit/*.test.js';
         patchCommand(['timeout', '600', 'docker', 'run', '--rm', '--name', $container, '--network=none', '--read-only',
-            '--user=1000:1000', '--cap-drop=ALL', '--security-opt=no-new-privileges', '--pids-limit=128',
+            '--user=1000:1000', '--log-driver=none', '--cap-drop=ALL', '--security-opt=no-new-privileges', '--pids-limit=128',
             '--memory=768m', '--cpus=1', '--tmpfs=/workspace:rw,size=256m,uid=1000,gid=1000,mode=0700',
             '--tmpfs=/tmp:rw,size=64m,uid=1000,gid=1000', '--mount=type=bind,src=' . $tree . ',dst=/source,readonly',
             '-e', 'NODE_ENV=test', '-e', 'HOME=/tmp', '-e', 'JWT_SECRET=ci-only-long-random-secret-value-not-for-production',

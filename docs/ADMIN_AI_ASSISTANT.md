@@ -157,7 +157,7 @@ worker, giữ deploy lock trong lúc test. Nhánh ai/repair-<id> ở worktree ri
 reset/ghi checkout production. Hooks Git tắt. Runner build từ image/manifests baseline
 đã tin cậy trước khi chạy generated code. Sandbox user 1000, network none, rootfs
 read-only, drop ALL capabilities, no-new-privileges, pids128, RAM768MB/1CPU, tmpfs riêng,
-source mount read-only; không mount Docker socket, token, env hoặc DB/volume production.
+source mount read-only, log-driver none và cap log host tối đa 32 MiB; không mount Docker socket, token, env hoặc DB/volume production.
 Syntax/Prettier/static/hygiene/unit checks phải đạt. Kiểm main còn đúng base mới push.
 
 PR chỉ được mở sau checks PASS; GitHub Fast CI exact head mới merge, main CI/pipeline
