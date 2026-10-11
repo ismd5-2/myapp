@@ -148,6 +148,10 @@ async function status() {
   }
   try {
     last = normalized(await run("status"));
+    if (last.fullCi)
+      last.fullCi.live = await require("./systemCiLive")
+        .snapshot(last.fullCi)
+        .catch(() => null);
     return last;
   } catch (error) {
     logger.warn("system_updates.status_failed", { error });
@@ -312,6 +316,11 @@ async function ciTrigger({ runCommand = run, refresh = refreshAndPublish } = {})
   if (!sha) throw new AppError(409, "errors.validation");
   try {
     const data = await runCommand("ci-run " + sha);
+    if (last && data.fullCi) {
+      last = { ...last, fullCi: data.fullCi };
+      await publishChanges(last);
+    }
+    if (watchers.size && ciRunning(data)) startTimer();
     await refresh().catch(() => {});
     return data;
   } catch (error) {
@@ -371,6 +380,7 @@ module.exports = {
   trigger,
   ciStatus,
   ciTrigger,
+  refreshAndPublish,
   subscribe,
   unsubscribe,
   close,

@@ -19,6 +19,7 @@ on:
 permissions:
   contents: read
   actions: write
+  id-token: write
 
 concurrency:
   group: full-ci-${{ inputs.sha || github.sha }}
@@ -76,9 +77,15 @@ jobs:
         id: project-check
         shell: bash
         run: |
-          set -o pipefail
-          (npm run release:check && npm run test:integration && PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" npm run test:passkey-browser) 2>&1 | tee check.log
+          if [ -f scripts/ci-live-reporter.js ]; then
+            node scripts/ci-live-reporter.js checks
+          else
+            set -o pipefail
+            (npm run release:check && npm run test:integration && PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" npm run test:passkey-browser) 2>&1 | tee check.log
+          fi
         env:
+          CI_LIVE_PRODUCTION: ${{ inputs.production }}
+          CI_LIVE_AUDIENCE: https://quangit.pro/api/system/ci-progress
           NODE_ENV: test
           MONGO_URI: mongodb://127.0.0.1:27017/app_ci
           REDIS_URL: redis://127.0.0.1:6379
@@ -91,11 +98,16 @@ jobs:
         if: inputs.production
         shell: bash
         run: |
-          set -o pipefail
-          PUBLIC_SMOKE_ORIGIN="https://quangit.pro" \
-          PUBLIC_SMOKE_SHA="$(git rev-parse HEAD)" \
-          PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" \
-          npm run release:browser-smoke 2>&1 | tee public-browser-smoke.log
+          if [ -f scripts/ci-live-reporter.js ]; then
+            node scripts/ci-live-reporter.js browser
+          else
+            set -o pipefail
+            PUBLIC_SMOKE_ORIGIN="https://quangit.pro" PUBLIC_SMOKE_SHA="$(git rev-parse HEAD)" \
+              PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" npm run release:browser-smoke 2>&1 | tee public-browser-smoke.log
+          fi
+        env:
+          CI_LIVE_PRODUCTION: "true"
+          CI_LIVE_AUDIENCE: https://quangit.pro/api/system/ci-progress
 
       - name: Publish check output
         if: always()

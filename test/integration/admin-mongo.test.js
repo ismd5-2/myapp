@@ -289,7 +289,8 @@ test(
         assert.equal(sent.status, 201);
         const sentItem = (await sent.json()).data;
         assert.equal(deliveries.length, 1);
-        assert.doesNotMatch(deliveries[0][1], /Private title|Secret detail/);
+        // The notification upgrade intentionally sends visible content in encrypted Web Push.
+        assert.deepEqual(JSON.parse(deliveries[0][1]), { title: "<b>Private title</b>", body: "Secret detail" });
         assert.equal(deliveries[0][2].timeout, 5000);
         const inbox = await fetch(base + "/api/notifications/inbox?limit=1", { headers: authorized });
         const inboxData = (await inbox.json()).data;

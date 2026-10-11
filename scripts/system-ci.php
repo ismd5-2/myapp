@@ -103,8 +103,44 @@ function systemCiFailures(array $result, callable $api): array
     return $result;
 }
 
+/** Bounded metadata for every current-attempt job/step, including queued/running states. */
+function systemCiJobs(array $result, callable $api): array
+{
+    if (!isset($result['runId'])) return $result;
+    $result['jobs'] = [];
+    try {
+        $data = $api('/actions/runs/' . $result['runId'] . '/attempts/' . $result['attempt'] . '/jobs?per_page=100');
+        $clean = static function($value): string {
+            $text = preg_replace('/[\x00-\x1f\x7f]/', ' ', (string) $value);
+            preg_match('/^.{0,240}/us', $text, $match);
+            return $match[0] ?? '';
+        };
+        foreach (array_slice($data['jobs'] ?? [], 0, 3) as $job) {
+            if ((int) ($job['run_id'] ?? 0) !== $result['runId'] ||
+                (int) ($job['run_attempt'] ?? 0) !== $result['attempt']) continue;
+            $steps = [];
+            foreach (array_slice($job['steps'] ?? [], 0, 40) as $step) {
+                $steps[] = ['number'=>(int) ($step['number'] ?? 0), 'name'=>$clean($step['name'] ?? ''),
+                    'status'=>$clean($step['status'] ?? 'pending'), 'conclusion'=>$step['conclusion'] ?? null,
+                    'startedAt'=>$step['started_at'] ?? null, 'finishedAt'=>$step['completed_at'] ?? null];
+            }
+            $result['jobs'][] = ['id'=>(int) ($job['id'] ?? 0), 'name'=>$clean($job['name'] ?? ''),
+                'status'=>$clean($job['status'] ?? 'pending'), 'conclusion'=>$job['conclusion'] ?? null,
+                'steps'=>$steps];
+        }
+        $result['jobDetailsUnavailable'] = false;
+    } catch (Throwable $e) { $result['jobDetailsUnavailable'] = true; }
+    return $result;
+}
+
 function systemCiPreserveFailures(array $result, array $previous): array
 {
+    if (isset($previous['jobs']) && ($result['runId'] ?? null) === ($previous['runId'] ?? null) &&
+        ($result['attempt'] ?? null) === ($previous['attempt'] ?? null) &&
+        ($result['status'] ?? null) === ($previous['status'] ?? null)) {
+        $result['jobs'] = $previous['jobs'];
+        $result['jobDetailsUnavailable'] = $previous['jobDetailsUnavailable'] ?? false;
+    }
     if (isset($previous['failures']) &&
         ($result['runId'] ?? null) === ($previous['runId'] ?? null) &&
         ($result['attempt'] ?? null) === ($previous['attempt'] ?? null) &&
@@ -125,7 +161,7 @@ function systemCiStatus(string $sha, bool $force = false, ?callable $api = null,
     $api ??= 'releaseEvidenceApi';
     try {
         $data = $api('/actions/workflows/full-ci.yml/runs?per_page=20');
-        $result = systemCiFailures(systemCiNormalize($data['workflow_runs'] ?? [], $sha, $cache), $api);
+        $result = systemCiJobs(systemCiFailures(systemCiNormalize($data['workflow_runs'] ?? [], $sha, $cache), $api), $api);
     } catch (Throwable $e) {
         $result = [
             'available' => false, 'sha' => $sha, 'status' => 'unavailable', 'conclusion' => null,

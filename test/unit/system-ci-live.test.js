@@ -1,0 +1,60 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
+const jwt = require("jsonwebtoken");
+const live = require("../../services/systemCiLive");
+const reporter = require("../../scripts/ci-live-reporter");
+const sha = "a".repeat(40);
+test("CI progress verifies RSA signature, audience, expiry, repo/workflow/ref/run/attempt and deployed SHA", () => {
+  const { privateKey, publicKey } = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const key = { ...publicKey.export({ format: "jwk" }), kid: "fixture" };
+  const values = {
+    repository: "isbase64/myapp",
+    repository_id: "1414460988",
+    workflow_ref: "isbase64/myapp/.github/workflows/full-ci.yml@refs/heads/main",
+    ref: "refs/heads/main",
+    event_name: "workflow_dispatch",
+    sha,
+    run_id: "123",
+    run_attempt: "1"
+  };
+  const sign = (change = {}, options = {}) =>
+    jwt.sign({ ...values, ...change }, privateKey, {
+      algorithm: "RS256",
+      keyid: "fixture",
+      issuer: "https://token.actions.githubusercontent.com",
+      audience: live.AUDIENCE,
+      expiresIn: 300,
+      ...options
+    });
+  assert.equal(live.claims(sign(), [key], sha).run_id, "123");
+  for (const field of [
+    "repository",
+    "repository_id",
+    "workflow_ref",
+    "ref",
+    "event_name",
+    "sha",
+    "run_id",
+    "run_attempt"
+  ])
+    assert.throws(() => live.claims(sign({ [field]: "wrong" }), [key], sha), field);
+  assert.throws(() => live.claims(sign({}, { audience: "wrong" }), [key], sha));
+  assert.throws(() => live.claims(sign({}, { expiresIn: -60 }), [key], sha));
+  assert.throws(() => live.claims(sign(), [{ ...key, kid: "other" }], sha));
+  assert.throws(() => live.claims(jwt.sign(values, "fixture-secret"), [key], sha));
+});
+test("CI log packets are bounded, filtered and redact credential-bearing test lines", () => {
+  const text =
+    "ok 1 - test\n  error: password=example-secret\n# token: eyJaaaaaaaaaaaaaaaaaa\nhttps://user:password@example.invalid/";
+  const data = live.packet({ sha, sequence: 1, phase: "checks", text });
+  assert.doesNotMatch(data.text, /example-secret|eyJ|user:password/);
+  for (const change of [{ phase: "deploy" }, { sha: "main" }, { sequence: -1 }, { text: "a".repeat(16385) }])
+    assert.throws(() => live.packet({ sha, sequence: 1, phase: "checks", text: "", ...change }));
+  const output = reporter.filter(
+    "app private raw output\nok 1 - fixture\n# Subtest: safe\n  error: secret=value\n  error: fixture-env-value",
+    { JWT_SECRET: "fixture-env-value" }
+  );
+  assert.match(output, /ok 1/);
+  assert.doesNotMatch(output, /app private|secret=value|fixture-env-value/);
+});

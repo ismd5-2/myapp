@@ -89,4 +89,15 @@ must(systemCiRead()['repository']==='isbase64/myapp');
 file_put_contents(systemCiFile(),json_encode(['sha'=>$sha,'fetchedAt'=>time(),
  'result'=>['available'=>true,'sha'=>$sha,'status'=>'completed','conclusion'=>'success']]));
 must(systemCiRead()===[]);
+$progress = systemCiJobs(systemCiNormalize([$next], $sha), function() {
+ return ['jobs'=>[
+  ['run_id'=>13,'run_attempt'=>1,'id'=>201,'name'=>'Regression','status'=>'in_progress',
+   'steps'=>[['number'=>7,'name'=>'Run full checks','status'=>'in_progress','started_at'=>'2026-10-11T00:00:00Z']]],
+  ['run_id'=>13,'run_attempt'=>2,'id'=>202,'name'=>'Wrong attempt']
+ ]];
+});
+must(count($progress['jobs'])===1 && $progress['jobs'][0]['steps'][0]['status']==='in_progress');
+must($progress['jobs'][0]['steps'][0]['number']===7);
+$down=systemCiJobs($progress,function(){throw new RuntimeException('private error');});
+must($down['jobDetailsUnavailable']===true && $down['status']==='in_progress');
 echo "host CI assertions passed";

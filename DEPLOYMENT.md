@@ -1,3 +1,7 @@
+## Admin Full CI realtime — 1.55.1, 2026-10-12
+
+Nút Chạy Full CI dùng host token Actions read/write và SSH updater hiện có; không cần vào GitHub. Full CI thêm id-token:write để gửi log kiểm thử đã lọc qua OIDC, không cần thêm secret. Callback audience phải khớp APP_URL HTTPS của app với CI_LIVE_AUDIENCE ở workflow. Các scope repo/workflow/main/SHA đã pin, đổi repo/domain cần cập nhật đồng bộ; log có TTL 24 giờ và chỉ updates.read xem được. Runbook [docs/ADMIN_FULL_CI.md](docs/ADMIN_FULL_CI.md). Telemetry không thay chứng nhận GitHub CI/recorder.
+
 ## AI sửa mã — core 1.55.0, 2026-10-11
 
 Pipeline đồng bộ scripts/admin-assistant-patch.php vào host agent. Không thêm port,
