@@ -307,6 +307,7 @@ function runDeploy(string $target, string $logFile): void
 function syncRuntime(): void
 {
     foreach ([
+        APP_DIR . '/scripts/admin-assistant-patch.php' => RUNTIME_DIR . '/admin-assistant-patch.php',
         APP_DIR . '/scripts/update-agent.php' => RUNTIME_DIR . '/update-agent.php',
         APP_DIR . '/scripts/verify-release-ci.php' => RUNTIME_DIR . '/verify-release-ci.php',
         APP_DIR . '/scripts/system-ci.php' => RUNTIME_DIR . '/system-ci.php',
@@ -438,6 +439,15 @@ try {
     if (preg_match('/^assistant-restart-tts ([a-f0-9]{24}) ([a-f0-9]{40}) ([a-f0-9]{12})$/', $command, $match)) {
         require_once __DIR__ . '/admin-assistant-actions.php';
         outputJson(adminAssistantRestartTts($match[1], $match[2], $match[3]));
+    }
+    if (preg_match('/^assistant-patch-status ([a-f0-9]{24})$/', $command, $match)) {
+        require_once __DIR__ . '/admin-assistant-patch.php';
+        outputJson(patchStatus($match[1]));
+    }
+    if (preg_match('/^assistant-patch ([a-f0-9]{24}) ([a-f0-9]{40})$/', $command, $match)) {
+        require_once __DIR__ . '/admin-assistant-patch.php';
+        $input = file_get_contents('php://stdin', false, null, 0, 196609);
+        outputJson(patchStart($match[1], $match[2], (string) $input));
     }
     if ($command === 'assistant-status') {
         require_once __DIR__ . '/admin-assistant-status.php';

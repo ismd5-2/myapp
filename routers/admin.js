@@ -16,6 +16,7 @@ const auth = require("../middleware/auth");
 const admin = require("../middleware/admin");
 const services = require("../services");
 const validation = require("../services/validation");
+const releaseIdentity = require("../services/releaseIdentity");
 const AppError = require("../services/appError");
 const AuditLog = require("../models/AuditLog");
 const cronSchedule = require("../services/cronSchedule");
@@ -793,6 +794,13 @@ router.post(
   require("../middleware/rateLimit")({ windowMs: 60000, max: 2, scope: "admin-ci-run" }),
   async (req, res) => {
     if (req.body?.confirm !== "FULL_CI") throw new AppError(400, "errors.validation");
+    const confirmed = await services.audit.record(req, {
+      action: "system.full_ci_request_confirmed",
+      resource: "system",
+      target: releaseIdentity.current().releaseSha || "",
+      metadata: { confirmation: "FULL_CI" }
+    });
+    if (!confirmed) throw new AppError(503, "errors.service_unavailable");
     const result = await services.systemUpdates.ciTrigger();
     await services.audit.record(req, {
       action: "system.full_ci_requested",

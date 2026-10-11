@@ -1,5 +1,5 @@
-# Trợ lý quản trị — giai đoạn 3 foundation
-Ngày: 2026-10-11. Core 1.54.0. Chỉ role admin.
+# Trợ lý quản trị — chẩn đoán, thao tác và sửa mã
+Ngày: 2026-10-11. Core 1.55.0. Chỉ role admin.
 
 Mở /admin?tab=core&coreTab=assistant (Hệ thống nâng cao → Trợ lý AI).
 Cấu hình OpenAI giữ cơ chế giai đoạn 1: mặc định tắt, model gpt-6-astra có thể đổi,
@@ -130,3 +130,46 @@ Audit yêu cầu không là receipt thành công khi CAS thất bại. Socket ri
 đồng bộ cả lịch sử và hồ sơ đang mở khi reconnect, không polling.
 JSON export chứa lịch sử và trạng thái tự ghi nhận từng bước. Schema mới tương thích
 hồ sơ cũ; rollback giữ collection và lịch sử, bản cũ không hiển thị progress.
+
+## AI sửa mã — 1.55.0
+
+Trong hồ sơ, để trống File cần sửa để AI chọn từ danh mục file, hoặc nhập mỗi dòng
+một đường dẫn. AI chọn rồi đọc tối đa 5 file JavaScript hiện có: public/js, services,
+models, routers, test/unit; mỗi file <=48 KB, tổng <=96 KB. File auth/secret/permission/
+session/config/agent/CI/deploy/dependency, symlink, tạo/xóa file và migrations nằm
+ngoài phạm vi này. Không hỗ trợ mọi loại thay đổi; phạm vi không phù hợp báo lỗi.
+
+Responses dùng structured text.format json_schema, store:false, không tools/shell.
+Kiểm schema, paths, source SHA256, bounds và bí mật được nhận diện trước lưu.
+Chỉ gửi issue đã che dữ liệu và các file được chọn, không env/DB/log/SSH key.
+Bản sửa lưu riêng owner, TTL 7 ngày, tối đa 20 bản còn hiệu lực. AI tắt hoặc key
+trống chặn tạo; 429 hiển thị lỗi hạn mức. Ngày 2026-10-11 key thật vẫn trả
+credit_balance_exhausted, nên live AI PENDING; không coi provider fixture là PASS live.
+
+Xem Trước/Sau → Áp dụng và kiểm thử → xác nhận. Recent-auth, owner/expiry, audit trước
+CAS và exact runtime SHA là bắt buộc. Baseline hồ sơ lịch sử không thay source release
+hiện tại. Mỗi bản sửa chỉ nộp host một lần; mất SSH response là UNKNOWN, Refresh để
+đọc receipt, không tự replay. Chỉ nhận stdin JSON có bounds vào forced command:
+assistant-patch <24hex> <40hex>, assistant-patch-status <24hex>.
+
+Host kiểm tracked blob/hash/mode, release checkout/runtime và disk >=3 GiB; chỉ một
+worker, giữ deploy lock trong lúc test. Nhánh ai/repair-<id> ở worktree riêng, không
+reset/ghi checkout production. Hooks Git tắt. Runner build từ image/manifests baseline
+đã tin cậy trước khi chạy generated code. Sandbox user 1000, network none, rootfs
+read-only, drop ALL capabilities, no-new-privileges, pids128, RAM768MB/1CPU, tmpfs riêng,
+source mount read-only; không mount Docker socket, token, env hoặc DB/volume production.
+Syntax/Prettier/static/hygiene/unit checks phải đạt. Kiểm main còn đúng base mới push.
+
+PR chỉ được mở sau checks PASS; GitHub Fast CI exact head mới merge, main CI/pipeline
+mới deploy. Không tự dispatch Full CI. Token host thêm Pull requests read/write trên
+isbase64/myapp để tạo PR; Contents read và Actions read/write vẫn giữ, push dùng Deploy
+key riêng hiện có. PR API lỗi/không đủ quyền => branch_pushed, mở liên kết compare để
+tạo PR thủ công; không giả vờ đã merge/deploy. Published chỉ nghĩa PR đã mở.
+
+Receipt/log/manifest tạm ở /www/backup/app-updates/assistant-patches (root-only).
+Không trả raw test log ra frontend. Runner container/image và manifest bị gỡ khi worker
+xong; worktree thất bại giữ để chẩn đoán, không tự xóa source chưa kiểm được. Giữ Mongo
+AdminAssistantPatch và host receipt khi backup/rollback; TTL Mongo không tự xóa log,
+nhánh hoặc worktree host. Dọn job cũ do quản trị viên kiểm tra và thực hiện riêng.
+Socket riêng owner cập nhật tiến độ khi app sống; sau restart có thể Refresh receipt.
+Full CI/browser certification, kiểm provider và live AI là những bằng chứng riêng.

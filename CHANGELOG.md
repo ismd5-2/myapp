@@ -1,3 +1,9 @@
+## [1.55.0] - 2026-10-11
+
+- Add AI code repair: optional automatic file selection, structured replacement review, administrator confirmation, isolated branch checks and GitHub PR publication.
+- Protect repair jobs with owner/expiry, audit, CAS, source hashes, fixed host commands, replay receipts and a disposable unprivileged Docker sandbox.
+- Gate Admin Full CI dispatch on audit persistence and preserve a successful dispatch response when status refresh fails; add Chromium coverage of the Full CI UI.
+
 ## [1.54.0] - 2026-10-11
 
 - Admin assistant: append manual development progress/evidence per workflow step without an API key; preserve earlier records, require commit SHA for completion reports and export the history.

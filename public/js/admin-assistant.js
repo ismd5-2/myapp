@@ -22,6 +22,9 @@ window.renderAdminAssistant = async (host, valid = () => host.isConnected) => {
   const cleanup = () => {
     disposed = true;
     generation++;
+    patchGeneration++;
+    App.socket?.off("admin:assistant:patches", syncPatches);
+    App.socket?.off("connect", syncPatches);
     App.socket?.off("admin:assistant:actions", syncActions);
     App.socket?.off("connect", syncActions);
     App.socket?.off("admin:assistant:briefs", syncBriefs);
@@ -237,8 +240,177 @@ window.renderAdminAssistant = async (host, valid = () => host.isConnected) => {
       }
     }
   });
+
+  const repairCard = node("div", "", "border-top pt-4 mt-4");
+  repairCard.hidden = true;
+  repairCard.dataset.assistantRepair = "panel";
+  repairCard.append(node("h4", t("patch_title")), node("p", t("patch_scope"), "text-muted fs-7"));
+  const repairPaths = node("textarea", "", "form-control form-control-sm mb-3");
+  repairPaths.dataset.assistantRepairPaths = "";
+  repairPaths.rows = 3;
+  repairPaths.maxLength = 600;
+  repairPaths.setAttribute("aria-label", t("patch_paths"));
+  repairPaths.placeholder = t("patch_paths_hint");
+  const repairTools = node("div", "", "d-flex flex-wrap gap-3 mb-3");
+  const generatePatch = button("patch_generate", "btn btn-sm btn-primary");
+  const applyPatch = button("patch_apply");
+  const refreshPatch = button("patch_refresh");
+  const patchHistory = node("select", "", "form-select form-select-sm w-auto mw-100");
+  patchHistory.dataset.assistantRepairHistory = "";
+  patchHistory.setAttribute("aria-label", t("patch_history"));
+  const patchOutput = node("div", "", "fs-7");
+  repairTools.append(generatePatch, patchHistory, refreshPatch, applyPatch);
+  repairCard.append(repairPaths, repairTools, patchOutput);
+  development.append(repairCard);
+  let currentPatch = null,
+    patchBusy = false,
+    patchGeneration = 0;
+  function showPatch(item) {
+    currentPatch = item;
+    patchHistory.value = item?._id || "";
+    applyPatch.disabled = patchBusy || item?.status !== "proposed";
+    patchOutput.replaceChildren();
+    if (!item) return;
+    patchOutput.append(node("p", t("patch_status_" + item.status) + " · " + item.baseSha, "fw-semibold"));
+    if (item.summary) patchOutput.append(node("p", item.summary));
+    if (item.result?.code)
+      patchOutput.append(
+        node(
+          "p",
+          item.result.code.startsWith("admin_ai.") ? App.t(item.result.code) : t("patch_result_" + item.result.code),
+          "text-muted"
+        )
+      );
+    if (item.result?.checks) patchOutput.append(node("p", t("patch_checks_" + item.result.checks)));
+    if (
+      /^https:\/\/github\.com\/isbase64\/myapp\/(?:pull\/[1-9][0-9]*|compare\/main\.\.\.ai\/repair-[a-f0-9]{24})$/.test(
+        item.result?.url || ""
+      )
+    ) {
+      const link = node("a", t("patch_open"));
+      link.href = item.result.url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      patchOutput.append(link);
+    }
+    for (const file of item.files || []) {
+      const detail = node("details", "", "border rounded p-3 mb-3");
+      detail.append(node("summary", file.path, "fw-semibold"));
+      for (const [label, content] of [
+        ["patch_before", file.before],
+        ["patch_after", file.content]
+      ]) {
+        const text = node("pre", content, "fs-7 mb-3");
+        text.style.whiteSpace = "pre-wrap";
+        text.style.overflowWrap = "anywhere";
+        detail.append(node("h5", t(label), "mt-3"), text);
+      }
+      patchOutput.append(detail);
+    }
+  }
+  async function syncPatches() {
+    if (!alive() || patchBusy || !currentBrief) return;
+    const seq = ++patchGeneration,
+      briefId = currentBrief._id;
+    try {
+      const list = await request("/briefs/" + encodeURIComponent(briefId) + "/patches");
+      if (!alive() || seq !== patchGeneration || currentBrief?._id !== briefId) return;
+      const selected = currentPatch?._id || "";
+      patchHistory.replaceChildren();
+      const empty = node("option", t("patch_history"));
+      empty.value = "";
+      patchHistory.append(empty);
+      for (const item of list) {
+        const option = node("option", App.formatDateTime(item.createdAt) + " · " + t("patch_status_" + item.status));
+        option.value = item._id;
+        patchHistory.append(option);
+      }
+      patchHistory.value = selected;
+      if (selected) {
+        const item = await request("/patches/" + encodeURIComponent(selected));
+        if (alive() && seq === patchGeneration && currentBrief?._id === briefId) showPatch(item);
+      }
+    } catch (error) {
+      if (alive() && seq === patchGeneration) notice(error);
+    }
+  }
+  async function repairAction(action) {
+    if (patchBusy || !currentBrief) return;
+    patchBusy = true;
+    generatePatch.disabled = applyPatch.disabled = patchHistory.disabled = true;
+    const briefId = currentBrief._id,
+      patchId = currentPatch?._id,
+      seq = ++patchGeneration;
+    try {
+      if (!(await App.ensureRecentAuth()) || !alive() || currentBrief?._id !== briefId || seq !== patchGeneration)
+        return;
+      let item;
+      if (action === "generate") {
+        if (!chatAvailable) {
+          App.toast(t("not_configured"), true);
+          return;
+        }
+        const values = repairPaths.value
+          .split(/\r?\n/)
+          .map(value => value.trim())
+          .filter(Boolean);
+        item = await request("/briefs/" + encodeURIComponent(briefId) + "/patches", {
+          method: "POST",
+          body: { paths: values }
+        });
+      } else {
+        if (!currentPatch || currentPatch.status !== "proposed" || !(await App.confirm(t("patch_confirm")))) return;
+        if (currentBrief?._id !== briefId || currentPatch?._id !== patchId || seq !== patchGeneration) return;
+        item = await request("/patches/" + encodeURIComponent(patchId) + "/apply", {
+          method: "POST",
+          body: { confirmed: true }
+        });
+      }
+      if (alive() && seq === patchGeneration && currentBrief?._id === briefId) {
+        showPatch(item);
+        App.toast(t(action === "generate" ? "patch_generated" : "patch_started"));
+      }
+    } catch (error) {
+      if (alive()) notice(error);
+    } finally {
+      patchBusy = false;
+      if (alive()) {
+        generatePatch.disabled = patchHistory.disabled = false;
+        applyPatch.disabled = currentPatch?.status !== "proposed";
+        syncPatches();
+      }
+    }
+  }
+  generatePatch.addEventListener("click", () => repairAction("generate"));
+  generatePatch.dataset.assistantRepairGenerate = "";
+  applyPatch.dataset.assistantRepairApply = "";
+  applyPatch.addEventListener("click", () => repairAction("apply"));
+  refreshPatch.addEventListener("click", syncPatches);
+  patchHistory.addEventListener("change", async () => {
+    const id = patchHistory.value,
+      seq = ++patchGeneration;
+    if (!id) {
+      showPatch(null);
+      return;
+    }
+    try {
+      const item = await request("/patches/" + encodeURIComponent(id));
+      if (alive() && seq === patchGeneration) showPatch(item);
+    } catch (error) {
+      if (alive()) notice(error);
+    }
+  });
+  App.socket?.on("admin:assistant:patches", syncPatches);
+  App.socket?.on("connect", syncPatches);
+
   function showBrief(item) {
+    if (currentBrief?._id !== item._id) {
+      patchGeneration++;
+      showPatch(null);
+    }
     currentBrief = item;
+    repairCard.hidden = false;
+    syncPatches();
     progressForm.hidden = false;
     briefHistory.value = item._id;
     exportBrief.disabled = false;
@@ -350,6 +522,9 @@ window.renderAdminAssistant = async (host, valid = () => host.isConnected) => {
       seq = ++briefGeneration;
     if (!value) {
       currentBrief = null;
+      patchGeneration++;
+      repairCard.hidden = true;
+      showPatch(null);
       progressForm.hidden = true;
       exportBrief.disabled = true;
       briefOutput.replaceChildren();
