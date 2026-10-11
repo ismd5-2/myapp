@@ -1,3 +1,11 @@
+## Trợ lý quản trị giai đoạn 3 foundation — 1.53.0 / 2026-10-11
+
+Hỗ trợ phát triển dùng được khi AI tắt hoặc không có API key. Deploy bằng pipeline
+hiện có; không service/port/dependency mới. Giữ collection AdminAssistantBrief
+(owner/TTL 30 ngày) cùng dữ liệu trợ lý khi backup/rollback; rollback không xóa
+hồ sơ. Baseline capture không thay chứng nhận release exact-SHA. Live AI hiện
+PENDING vì provider quota; không tự Full CI. Xem docs/ADMIN_AI_ASSISTANT.md.
+
 ## Trợ lý AI giai đoạn 2 — 1.52.0 / 2026-10-11
 
 Deploy đồng bộ admin-assistant-actions.php/status.php/update-agent.php qua pipeline. Không thêm dependency, service, Docker socket hoặc public port. Giữ Mongo AdminAssistantAction (TTL 30 ngày), history/settings và root-only receipts /www/backup/app-updates/assistant-actions khi backup/rollback. Host restart chỉ TTS cố định, kiểm release/container ID và receipt chống replay. Preview 10 phút, execute cần recent-auth 5 phút và xác nhận admin; unknown không tự chạy lại. Xem [docs/ADMIN_AI_ASSISTANT.md](docs/ADMIN_AI_ASSISTANT.md). Giai đoạn 3 chờ yêu cầu tiếp tục; không tự Full CI.

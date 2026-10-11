@@ -1,0 +1,99 @@
+/* Development handoff only. No AI, arbitrary URL fetching, shell or deploy. */
+const Brief = require("../models/AdminAssistantBrief");
+const Settings = require("../models/AdminAssistantSettings");
+const assistant = require("./adminAssistant");
+const secretCrypto = require("./secretCrypto");
+const health = require("./health");
+const audit = require("./audit");
+const realtime = require("./realtime");
+const AppError = require("./appError");
+const workflow = Object.freeze(["review", "reproduce", "patch", "test", "rollback", "ci", "deploy", "verify"]);
+const limits = { issueUrl: 150, title: 200, description: 8000, expected: 2000, actual: 2000 };
+function validate(body) {
+  if (
+    !body ||
+    typeof body !== "object" ||
+    Array.isArray(body) ||
+    Object.keys(body).some(key => ![...Object.keys(limits), "kind"].includes(key))
+  )
+    throw new AppError(400, "admin_ai.invalid_brief");
+  const result = {};
+  for (const [key, max] of Object.entries(limits)) {
+    if (body[key] !== undefined && (typeof body[key] !== "string" || body[key].length > max))
+      throw new AppError(400, "admin_ai.invalid_brief");
+    result[key] = (body[key] || "").trim();
+  }
+  if (!result.title || !result.description || !["bug", "enhancement"].includes(body.kind))
+    throw new AppError(400, "admin_ai.invalid_brief");
+  // References are supplied by the administrator, not fetched or verified.
+  if (result.issueUrl && !/^https:\/\/github\.com\/ismd5\/myapp\/issues\/[1-9][0-9]{0,9}$/.test(result.issueUrl))
+    throw new AppError(400, "admin_ai.invalid_brief");
+  result.kind = body.kind;
+  return result;
+}
+async function sanitizeSource(source) {
+  const stored = await Settings.findById("openai").select("+apiKey").lean();
+  const key = stored?.apiKey ? secretCrypto.decrypt(stored.apiKey) : "";
+  return Object.fromEntries(
+    Object.entries(source).map(([name, value]) => [
+      name,
+      (key ? assistant.redact(value).split(key).join("[REDACTED]") : assistant.redact(value)).slice(
+        0,
+        limits[name] || 100
+      )
+    ])
+  );
+}
+async function create(req, body) {
+  assistant.assertAdmin(req);
+  const source = validate(body);
+  if ((await Brief.countDocuments({ owner: req.user._id, expiresAt: { $gt: new Date() } })) >= 100)
+    throw new AppError(409, "admin_ai.brief_limit");
+  const live = health.live(),
+    ready = health.ready();
+  const item = await Brief.create({
+    owner: req.user._id,
+    source: await sanitizeSource(source),
+    baseline: {
+      capturedAt: new Date().toISOString(),
+      release: assistant.safe(live.release),
+      ready: ready.ready === true,
+      checks: assistant.safe(ready.checks),
+      sourceVerification: "administrator_supplied",
+      checksCompleted: false
+    },
+    workflow: [...workflow]
+  });
+  const entry = await audit.record(req, {
+    action: "admin_ai.brief_created",
+    resource: "admin-assistant",
+    target: item._id,
+    metadata: { mode: "manual_template", releaseSha: live.release?.releaseSha }
+  });
+  if (!entry) {
+    await Brief.deleteOne({ _id: item._id, owner: req.user._id });
+    throw new AppError(503, "admin_ai.audit_unavailable");
+  }
+  realtime.emitLocalUser(String(req.user._id), "admin:assistant:briefs", {});
+  const result = item.toObject();
+  delete result.owner;
+  return result;
+}
+async function history(req) {
+  assistant.assertAdmin(req);
+  return Brief.find({ owner: req.user._id, expiresAt: { $gt: new Date() } })
+    .select("source.title source.issueUrl baseline.release createdAt expiresAt")
+    .sort({ createdAt: -1 })
+    .limit(30)
+    .lean();
+}
+async function find(req, value) {
+  assistant.assertAdmin(req);
+  if (!/^[a-f0-9]{24}$/i.test(String(value || ""))) throw new AppError(404, "errors.not_found");
+  const result = await Brief.findOne({ _id: String(value), owner: req.user._id, expiresAt: { $gt: new Date() } })
+    .select("-owner")
+    .lean();
+  if (!result) throw new AppError(404, "errors.not_found");
+  return result;
+}
+module.exports = { validate, create, history, find, workflow };

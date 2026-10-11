@@ -68,7 +68,7 @@ async function readSettings() {
 async function settings(req) {
   assertAdmin(req);
   const { apiKey, ...item } = await readSettings();
-  return { ...item, configured: Boolean(apiKey), stage: 2 };
+  return { ...item, configured: Boolean(apiKey), stage: 3 };
 }
 async function saveSettings(req, body = {}) {
   assertAdmin(req);
@@ -308,7 +308,7 @@ async function chat(req, body = {}) {
       target: value,
       metadata: { model: options.model, collectedAt: evidence.collectedAt, usage: result.usage }
     });
-    return { conversationId: value, ...result, evidenceAt: evidence.collectedAt, stage: 2 };
+    return { conversationId: value, ...result, evidenceAt: evidence.collectedAt, stage: 3 };
   } finally {
     await Conversation.updateOne(
       { _id: item._id, owner: req.user._id, "lease.token": token },

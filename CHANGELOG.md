@@ -1,3 +1,9 @@
+# 1.53.0 — 2026-10-11
+
+- Thêm Hỗ trợ phát triển trong Trợ lý AI: nhập nội dung issue, lưu hồ sơ riêng, checklist kiểm thử/CI/triển khai và tải JSON; dùng được không cần API key.
+- Gắn baseline phiên bản/thời điểm tạo; mọi bước là chưa thực hiện. Không tự phân tích AI, tạo bản vá hoặc deploy.
+- Thêm giới hạn input, redaction, owner/expiry filtering, audit và cập nhật Socket.IO; giữ quy trình CI/merge/deploy hiện có.
+
 # 1.52.0 — 2026-10-11
 
 - Trợ lý AI đề xuất thao tác; admin xem trước và xác nhận riêng để reload cache, kiểm tra Redis hoặc restart TTS.

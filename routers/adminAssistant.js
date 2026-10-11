@@ -3,6 +3,7 @@ const service = require("../services/adminAssistant");
 const recentAuth = require("../middleware/recentAuth");
 const rateLimit = require("../middleware/rateLimit");
 const actions = require("../services/adminAssistantActions");
+const development = require("../services/adminAssistantDevelopment");
 const router = express.Router();
 // Parent coreAdmin supplies auth and permission engine; retain a strict admin role gate.
 router.use((req, res, next) => {
@@ -31,5 +32,12 @@ router.post(
   recentAuth,
   rateLimit({ windowMs: 60000, max: 5, scope: "admin-ai-execute", keyBy: req => String(req.user._id) }),
   async (req, res) => res.apiSuccess(await actions.execute(req, req.params.id, req.body))
+);
+router.get("/briefs", async (req, res) => res.apiSuccess(await development.history(req)));
+router.get("/briefs/:id", async (req, res) => res.apiSuccess(await development.find(req, req.params.id)));
+router.post(
+  "/briefs",
+  rateLimit({ windowMs: 60000, max: 10, scope: "admin-ai-brief", keyBy: req => String(req.user._id) }),
+  async (req, res) => res.apiSuccess(await development.create(req, req.body))
 );
 module.exports = router;
