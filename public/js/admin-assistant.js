@@ -157,8 +157,89 @@ window.renderAdminAssistant = async (host, valid = () => host.isConnected) => {
     briefBusy = false,
     briefGeneration = 0,
     briefListGeneration = 0;
+
+  const progressForm = node("form", "", "border-top pt-4 mt-4");
+  progressForm.dataset.assistantProgress = "form";
+  progressForm.hidden = true;
+  const progressFields = {};
+  for (const name of ["step", "status", "releaseSha", "note"]) {
+    const control = node(
+      name === "step" || name === "status" ? "select" : name === "note" ? "textarea" : "input",
+      "",
+      "form-control form-control-sm"
+    );
+    control.name = name;
+    control.setAttribute("aria-label", t("progress_" + name));
+    if (name === "step" || name === "status") {
+      const values =
+        name === "step"
+          ? ["review", "reproduce", "patch", "test", "rollback", "ci", "deploy", "verify"]
+          : ["pending", "in_progress", "blocked", "reported_complete"];
+      for (const value of values) {
+        const option = node("option", t(name === "step" ? "brief_step_" + value : "progress_status_" + value));
+        option.value = value;
+        control.append(option);
+      }
+    } else {
+      control.maxLength = name === "note" ? 4000 : 40;
+      control.required = name === "note";
+      if (name === "note") control.rows = 3;
+      else control.pattern = "[a-f0-9]{40}";
+    }
+    const label = node("label", t("progress_" + name), "form-label d-block mb-3");
+    label.append(control);
+    progressForm.append(label);
+    progressFields[name] = control;
+  }
+  const saveProgress = button("progress_save", "btn btn-sm btn-primary");
+  saveProgress.type = "submit";
+  progressForm.append(node("p", t("progress_hint"), "text-muted fs-7"), saveProgress);
+  development.append(progressForm);
+  progressFields.status.addEventListener("change", () => {
+    progressFields.releaseSha.required = progressFields.status.value === "reported_complete";
+  });
+  progressForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (briefBusy || !currentBrief) return;
+    briefBusy = true;
+    saveProgress.disabled = true;
+    createBrief.disabled = true;
+    briefHistory.disabled = true;
+    const seq = ++briefGeneration,
+      id = currentBrief._id;
+    const body = {
+      revision: currentBrief.revision || 0,
+      ...Object.fromEntries(Object.entries(progressFields).map(([name, control]) => [name, control.value.trim()]))
+    };
+    if (!body.releaseSha) delete body.releaseSha;
+    try {
+      const item = await request("/briefs/" + encodeURIComponent(id) + "/progress", { method: "POST", body });
+      if (!alive() || seq !== briefGeneration) return;
+      showBrief(item);
+      progressFields.note.value = "";
+      App.toast(t("progress_saved"));
+    } catch (error) {
+      notice(error);
+      // Refresh on conflicts without replacing the unsaved evidence input.
+      try {
+        const item = await request("/briefs/" + encodeURIComponent(id));
+        if (alive() && seq === briefGeneration) showBrief(item);
+      } catch (refreshError) {
+        notice(refreshError);
+      }
+    } finally {
+      briefBusy = false;
+      if (alive()) {
+        saveProgress.disabled = false;
+        createBrief.disabled = false;
+        briefHistory.disabled = false;
+        syncBriefs();
+      }
+    }
+  });
   function showBrief(item) {
     currentBrief = item;
+    progressForm.hidden = false;
     briefHistory.value = item._id;
     exportBrief.disabled = false;
     briefOutput.replaceChildren();
@@ -178,8 +259,33 @@ window.renderAdminAssistant = async (host, valid = () => host.isConnected) => {
     baseline.style.overflowWrap = "anywhere";
     briefOutput.append(baseline);
     const steps = node("ol", "", "ps-5");
-    for (const step of item.workflow) steps.append(node("li", t("brief_step_" + step), "mb-2"));
+
+    for (const step of item.workflow) {
+      const latest = (item.progress || []).filter(entry => entry.step === step).at(-1);
+      steps.append(
+        node("li", t("brief_step_" + step) + " · " + t("progress_status_" + (latest?.status || "pending")), "mb-2")
+      );
+    }
+
     briefOutput.append(steps);
+    for (const entry of item.progress || []) {
+      const text = node(
+        "p",
+        t("brief_step_" + entry.step) +
+          " · " +
+          t("progress_status_" + entry.status) +
+          "\n" +
+          App.formatDateTime(entry.recordedAt) +
+          "\n" +
+          (entry.releaseSha || "") +
+          "\n" +
+          entry.note,
+        "border rounded p-3 fs-7"
+      );
+      text.style.whiteSpace = "pre-wrap";
+      text.style.overflowWrap = "anywhere";
+      briefOutput.append(text);
+    }
   }
   async function loadBriefs() {
     const seq = ++briefListGeneration;
@@ -198,7 +304,17 @@ window.renderAdminAssistant = async (host, valid = () => host.isConnected) => {
     briefHistory.value = selected;
   }
   function syncBriefs() {
-    if (alive() && !briefBusy) loadBriefs().catch(notice);
+    if (!alive() || briefBusy) return;
+    loadBriefs().catch(notice);
+    if (currentBrief) {
+      const id = currentBrief._id,
+        seq = ++briefGeneration;
+      request("/briefs/" + encodeURIComponent(id))
+        .then(item => {
+          if (alive() && !briefBusy && seq === briefGeneration && currentBrief?._id === id) showBrief(item);
+        })
+        .catch(notice);
+    }
   }
   App.socket?.on("admin:assistant:briefs", syncBriefs);
   App.socket?.on("connect", syncBriefs);
@@ -234,6 +350,7 @@ window.renderAdminAssistant = async (host, valid = () => host.isConnected) => {
       seq = ++briefGeneration;
     if (!value) {
       currentBrief = null;
+      progressForm.hidden = true;
       exportBrief.disabled = true;
       briefOutput.replaceChildren();
       return;
@@ -250,7 +367,12 @@ window.renderAdminAssistant = async (host, valid = () => host.isConnected) => {
     if (!currentBrief || !alive()) return;
     const content = {
       ...currentBrief,
-      workflow: currentBrief.workflow.map(step => ({ step, status: "pending", instructions: t("brief_step_" + step) })),
+      workflow: currentBrief.workflow.map(step => ({
+        step,
+        status: (currentBrief.progress || []).filter(entry => entry.step === step).at(-1)?.status || "pending",
+        verification: "administrator_supplied",
+        instructions: t("brief_step_" + step)
+      })),
       notice: t("brief_pending")
     };
     const url = URL.createObjectURL(new Blob([JSON.stringify(content, null, 2)], { type: "application/json" }));

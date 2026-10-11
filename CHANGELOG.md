@@ -1,3 +1,8 @@
+## [1.54.0] - 2026-10-11
+
+- Admin assistant: append manual development progress/evidence per workflow step without an API key; preserve earlier records, require commit SHA for completion reports and export the history.
+- Owner/expiry checks, revision CAS and audit gate protect updates; status is administrator supplied and does not certify CI or deployment.
+
 ## [1.53.1] - 2026-10-11
 
 - Point host CI verification and Admin Actions links to isbase64/myapp; scope cached CI results and dispatch reservations to the repository so old evidence cannot carry over.

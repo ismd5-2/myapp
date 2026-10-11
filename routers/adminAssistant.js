@@ -40,4 +40,10 @@ router.post(
   rateLimit({ windowMs: 60000, max: 10, scope: "admin-ai-brief", keyBy: req => String(req.user._id) }),
   async (req, res) => res.apiSuccess(await development.create(req, req.body))
 );
+
+router.post(
+  "/briefs/:id/progress",
+  rateLimit({ windowMs: 60000, max: 20, scope: "admin-ai-progress", keyBy: req => String(req.user._id) }),
+  async (req, res) => res.apiSuccess(await development.recordProgress(req, req.params.id, req.body))
+);
 module.exports = router;

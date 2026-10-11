@@ -99,4 +99,68 @@ async function find(req, value) {
   if (!result) throw new AppError(404, "errors.not_found");
   return result;
 }
-module.exports = { validate, create, history, find, workflow };
+
+function validateProgress(body) {
+  const statuses = ["pending", "in_progress", "blocked", "reported_complete"];
+  if (
+    !body ||
+    typeof body !== "object" ||
+    Array.isArray(body) ||
+    Object.keys(body).some(key => !["revision", "step", "status", "note", "releaseSha"].includes(key)) ||
+    !Number.isSafeInteger(body.revision) ||
+    body.revision < 0 ||
+    body.revision > 100 ||
+    !workflow.includes(body.step) ||
+    !statuses.includes(body.status) ||
+    typeof body.note !== "string" ||
+    !body.note.trim() ||
+    body.note.length > 4000 ||
+    (body.releaseSha !== undefined &&
+      (typeof body.releaseSha !== "string" || !/^[a-f0-9]{40}$/.test(body.releaseSha))) ||
+    (body.status === "reported_complete" && !body.releaseSha)
+  )
+    throw new AppError(400, "admin_ai.invalid_progress");
+  return { step: body.step, status: body.status, note: body.note.trim(), releaseSha: body.releaseSha || "" };
+}
+async function recordProgress(req, id, body) {
+  assistant.assertAdmin(req);
+  const source = validateProgress(body);
+  const current = await find(req, id);
+  if ((current.revision || 0) !== body.revision) throw new AppError(409, "admin_ai.progress_conflict");
+  const progress = current.progress || [];
+  if (progress.length >= 100) throw new AppError(409, "admin_ai.progress_limit");
+  const sanitized = await sanitizeSource({ description: source.note });
+  const entry = {
+    ...source,
+    note: sanitized.description.slice(0, 4000),
+    recordedAt: new Date(),
+    verification: "administrator_supplied"
+  };
+  // Audit attempts before mutation. A failed CAS remains an attempted update, never a completion receipt.
+  const logged = await audit.record(req, {
+    action: "admin_ai.brief_progress_requested",
+    resource: "admin-assistant",
+    target: id,
+    metadata: { step: source.step, status: source.status, revision: body.revision, releaseSha: source.releaseSha }
+  });
+  if (!logged) throw new AppError(503, "admin_ai.audit_unavailable");
+  const result = await Brief.findOneAndUpdate(
+    {
+      _id: current._id,
+      owner: req.user._id,
+      expiresAt: { $gt: new Date() },
+      ...(body.revision === 0
+        ? { $or: [{ revision: 0 }, { revision: { $exists: false } }] }
+        : { revision: body.revision }),
+      "progress.99": { $exists: false }
+    },
+    { $push: { progress: entry }, $inc: { revision: 1 } },
+    { new: true, runValidators: true }
+  )
+    .select("-owner")
+    .lean();
+  if (!result) throw new AppError(409, "admin_ai.progress_conflict");
+  realtime.emitLocalUser(String(req.user._id), "admin:assistant:briefs", {});
+  return result;
+}
+module.exports = { validate, create, history, find, workflow, validateProgress, recordProgress };

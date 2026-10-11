@@ -12,6 +12,25 @@ const schema = new mongoose.Schema(
     },
     baseline: { type: mongoose.Schema.Types.Mixed, required: true },
     workflow: { type: [String], required: true },
+    revision: { type: Number, default: 0 },
+    progress: {
+      type: [
+        {
+          _id: false,
+          step: {
+            type: String,
+            enum: ["review", "reproduce", "patch", "test", "rollback", "ci", "deploy", "verify"],
+            required: true
+          },
+          status: { type: String, enum: ["pending", "in_progress", "blocked", "reported_complete"], required: true },
+          note: { type: String, maxlength: 4000, required: true },
+          releaseSha: { type: String, maxlength: 40 },
+          recordedAt: { type: Date, required: true },
+          verification: { type: String, enum: ["administrator_supplied"], required: true }
+        }
+      ],
+      default: []
+    },
     mode: { type: String, enum: ["manual_template"], default: "manual_template" },
     expiresAt: { type: Date, default: () => new Date(Date.now() + 30 * 86400000), index: { expires: 0 } }
   },

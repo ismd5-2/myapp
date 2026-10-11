@@ -1,5 +1,5 @@
 # Trợ lý quản trị — giai đoạn 3 foundation
-Ngày: 2026-10-11. Core 1.53.1. Chỉ role admin.
+Ngày: 2026-10-11. Core 1.54.0. Chỉ role admin.
 
 Mở /admin?tab=core&coreTab=assistant (Hệ thống nâng cao → Trợ lý AI).
 Cấu hình OpenAI giữ cơ chế giai đoạn 1: mặc định tắt, model gpt-6-astra có thể đổi,
@@ -84,7 +84,7 @@ Bấm Lập hồ sơ công việc để lưu hồ sơ theo mẫu (manual_templat
 AI hoặc bản vá. Backend không gọi OpenAI, shell, GitHub, test runner hoặc deploy.
 Checklist gồm rà scope/source, tái hiện test cách ly, branch/worktree, patch, test/Fast CI,
 chuẩn bị rollback, CI đúng head, deploy qua pipeline và verify đúng runtime SHA.
-Các bước đều PENDING; thao tác ở ngoài phải có evidence riêng trước đánh dấu hoàn tất.
+Các bước khởi tạo PENDING; tiến độ do quản trị viên ghi nhận, không thay thế evidence được kiểm độc lập.
 Full CI chỉ theo yêu cầu rõ của chủ dự án.
 
 Baseline capture release/version/SHA, readiness/checks và thời điểm tạo, không tự lấy
@@ -98,7 +98,7 @@ Chỉ admin, owner-scoped list/detail, limit 100 hồ sơ còn hiệu lực, lis
 TTL 30 ngày và filter expiry trên API (không phụ thuộc thời gian Mongo TTL monitor).
 Socket invalidation riêng owner và sync khi reconnect, không polling. Audit failure
 xóa hồ sơ vừa tạo và báo lỗi. Nội dung render textContent, JSON download tên cố định
-theo ID; xuất checklist theo ngôn ngữ giao diện. Hồ sơ bất biến; tạo mới để thay phạm vi.
+theo ID; xuất checklist theo ngôn ngữ giao diện. Phạm vi và baseline bất biến; tạo mới để thay phạm vi. Tiến độ được thêm vào lịch sử, không sửa/xóa bản ghi cũ.
 
 Mongo collection AdminAssistantBrief là dữ liệu mới cần giữ cùng settings/conversation/
 action khi backup. Không thêm service, port hoặc dependency. Rollback core trước vẫn giữ
@@ -110,3 +110,23 @@ scripts/admin-assistant-browser.js (vi/en, 390/1280, có/không key).
 Phạm vi giai đoạn 3 hiện tại: chuẩn bị hồ sơ/checklist và chuyển tiếp công việc.
 Phân tích AI, sinh/review patch tự động chưa triển khai; chứng nhận live AI còn PENDING;
 API key hiện tại trả HTTP 429 credit_balance_exhausted. Không coi mock là PASS live.
+
+
+## Ghi tiến độ không cần API key — 1.54.0
+
+Chọn hồ sơ → chọn bước và trạng thái → nhập ghi chú/bằng chứng → Ghi tiến độ.
+Trạng thái gồm pending, in_progress, blocked và reported_complete (admin báo hoàn tất).
+Báo hoàn tất phải kèm SHA commit 40hex và ghi chú; SHA là tham chiếu được nhập,
+backend không truy cập GitHub hoặc kiểm chứng commit/test/CI/runtime. Không dùng
+trạng thái này làm gate merge/deploy hay release certification. Baseline giữ nguyên.
+
+POST /api/admin/core/assistant/briefs/:id/progress nhận revision, step, status,
+note (1–4000 ký tự), releaseSha tùy chọn trừ reported_complete bắt buộc.
+Lịch sử tối đa 100 bản ghi, TTL giữ theo hồ sơ gốc, không gia hạn khi cập nhật.
+CAS revision cùng owner/expiry chặn lưu trùng/ghi đè; hồ sơ cũ thiếu revision
+được xử lý như 0. Xung đột trả 409, UI tải hồ sơ mới và giữ ghi chú chưa lưu.
+Audit metadata ghi yêu cầu trước CAS, không chứa note; audit failure chặn mutation.
+Audit yêu cầu không là receipt thành công khi CAS thất bại. Socket riêng owner
+đồng bộ cả lịch sử và hồ sơ đang mở khi reconnect, không polling.
+JSON export chứa lịch sử và trạng thái tự ghi nhận từng bước. Schema mới tương thích
+hồ sơ cũ; rollback giữ collection và lịch sử, bản cũ không hiển thị progress.
