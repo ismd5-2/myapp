@@ -1,5 +1,5 @@
 # Trợ lý quản trị — giai đoạn 3 foundation
-Ngày: 2026-10-11. Core 1.53.0. Chỉ role admin.
+Ngày: 2026-10-11. Core 1.53.1. Chỉ role admin.
 
 Mở /admin?tab=core&coreTab=assistant (Hệ thống nâng cao → Trợ lý AI).
 Cấu hình OpenAI giữ cơ chế giai đoạn 1: mặc định tắt, model gpt-6-astra có thể đổi,
@@ -77,7 +77,7 @@ phát hành. Giai đoạn 3 foundation không cần key xem mục dưới; AI/pa
 
 Panel Hỗ trợ phát triển nằm cùng trang Trợ lý AI. Nhập loại bug/enhancement, tiêu đề,
 mô tả/các bước tái hiện, kết quả hiện tại/mong đợi; tùy chọn URL issue thuộc
-https://github.com/ismd5/myapp/issues/<number>. URL là tham chiếu do admin nhập:
+https://github.com/isbase64/myapp/issues/<number> hoặc repository cũ ismd5/myapp. URL là tham chiếu do admin nhập:
 backend không truy cập URL, không đồng bộ/trích xuất nội dung GitHub.
 
 Bấm Lập hồ sơ công việc để lưu hồ sơ theo mẫu (manual_template), không phải phân tích

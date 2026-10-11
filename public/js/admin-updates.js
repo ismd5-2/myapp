@@ -41,7 +41,7 @@ window.renderSystemUpdates = (panel, vi) => {
   const ciRefresh = node("button", App.t("frontend.admin_updates.refresh_ci_status"), "btn btn-sm btn-light-primary");
   ciRun.type = ciRefresh.type = "button";
   const ciLink = node("a", App.t("frontend.admin_updates.open_github_actions"), "btn btn-sm btn-light");
-  ciLink.href = "https://github.com/ismd5/myapp/actions/workflows/full-ci.yml";
+  ciLink.href = "https://github.com/isbase64/myapp/actions/workflows/full-ci.yml";
   ciLink.target = "_blank";
   ciLink.rel = "noopener noreferrer";
   const ciInfo = node("div", "", "text-gray-800 mt-3");
@@ -111,7 +111,7 @@ window.renderSystemUpdates = (panel, vi) => {
               (reasons[failure.conclusion] || App.t("frontend.admin_updates.failed"))
           )
         );
-        if (/^https:\/\/github\.com\/ismd5\/myapp\/actions\/runs\/\d+\/job\/\d+$/.test(failure.url || "")) {
+        if (/^https:\/\/github\.com\/isbase64\/myapp\/actions\/runs\/\d+\/job\/\d+$/.test(failure.url || "")) {
           const link = node("a", App.t("frontend.admin_updates.view_failure_log"));
           link.href = failure.url;
           link.target = "_blank";
@@ -130,9 +130,9 @@ window.renderSystemUpdates = (panel, vi) => {
       state.available === false ||
       !data?.available ||
       ["requested", "queued", "in_progress", "waiting", "pending"].includes(data?.status);
-    ciLink.href = /^https:\/\/github\.com\/ismd5\/myapp\/actions\/runs\/\d+$/.test(data?.url || "")
+    ciLink.href = /^https:\/\/github\.com\/isbase64\/myapp\/actions\/runs\/\d+$/.test(data?.url || "")
       ? data.url
-      : "https://github.com/ismd5/myapp/actions/workflows/full-ci.yml";
+      : "https://github.com/isbase64/myapp/actions/workflows/full-ci.yml";
     ciLink.textContent = data?.url
       ? App.t("frontend.admin_updates.view_ci_run_logs")
       : App.t("frontend.admin_updates.open_github_actions");

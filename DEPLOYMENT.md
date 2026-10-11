@@ -1,3 +1,30 @@
+## Chuyển repository — 2026-10-11, core 1.53.1
+
+Repository hiện tại: isbase64/myapp (private). Đã sao chép 226 nhánh với exact SHA từ
+repository cũ; issues, PR discussion, Actions runs/secrets và cấu hình bảo vệ nhánh
+không được sao chép bằng git push. Giữ repository cũ để đọc lịch sử, không xóa.
+Work đang chờ từ PR cũ #248 được mở lại thành PR mới #1 (draft, core 1.54.0).
+
+VPS1 đã dùng origin git@github-quangit-isbase64:isbase64/myapp.git và khóa riêng
+/root/.ssh/quangit_isbase64_ed25519, Deploy key có write để làm/push trên VPS.
+legacy-ismd5 giữ remote cũ. Không thay khóa SSH chung hoặc khóa updater.
+Core 1.53.1 mặc định host verifier/CI API vào repository mới; nếu host đặt
+UPDATE_GITHUB_REPOSITORY riêng thì phải cập nhật override tương ứng.
+Cache Full CI cũ thiếu repository hoặc khác repository bị bỏ qua, không dùng làm
+PASS/reservation. Không chạy Full CI chỉ để migration.
+
+Tạo fine-grained token bằng tài khoản isbase64, chỉ myapp: Contents read và Actions
+read/write. Thay token bằng editor tại /www/server/app-update/github-token, mode 600;
+không sao chép/in token, không thêm vào source/.env. Token cũ không tự có quyền repo mới.
+Nếu muốn deploy tự động, cấu hình SERVER_HOST, SERVER_USER, SERVER_PORT và
+SERVER_SSH_KEY tại Actions secrets repository mới theo phần 7.1. Secret cũ không thể
+đọc ngược bằng API để copy; nhập lại giá trị từ nguồn quản trị hoặc dùng khóa mới.
+Khóa Actions → VPS phải khác khóa Deploy key VPS → GitHub.
+
+Giữ gate: Fast CI exact PR head → merge → main CI exact merged SHA → pipeline/deploy.sh
+→ runtime/health/readiness và provider smoke exact SHA. Thiếu token/secrets thì ghi
+BLOCKED/PENDING, không bypass. Kiểm lại branch protection theo gói tài khoản mới.
+
 ## Trợ lý quản trị giai đoạn 3 foundation — 1.53.0 / 2026-10-11
 
 Hỗ trợ phát triển dùng được khi AI tắt hoặc không có API key. Deploy bằng pipeline
@@ -79,7 +106,7 @@ Hướng dẫn cấu hình token và sử dụng nút: [CAUHINHFULLCI.MD](docs/C
 
 Khi Full CI FAIL, thẻ CI hiển thị job và bước thất bại, lý do thất bại/hết thời gian/hủy và link log của job. Chi tiết gắn đúng lượt chạy và lần chạy lại (attempt), không mượn lỗi cũ. Nếu GitHub chưa trả được bước lỗi, giữ kết quả FAIL và hướng dẫn mở log. Nội dung exception và stack trace đầy đủ xem trong log GitHub; không tải raw log vào ứng dụng.
 
-Hệ thống nâng cao → Quản lý cập nhật → Chạy Full CI kiểm SHA đang chạy, không deploy. Cần updater SSH theo phần 7 và host token GitHub fine-grained cho repository ismd5/myapp, quyền Actions đọc/ghi (Contents đọc để updater kiểm version). Dùng trình soạn thảo lưu token tại /www/server/app-update/github-token, chmod 600; không nhập token vào shell history, Git hoặc .env của container. Nếu đang dùng UPDATE_GITHUB_TOKEN_FILE, giữ đường dẫn đó trong môi trường host forced-command.
+Hệ thống nâng cao → Quản lý cập nhật → Chạy Full CI kiểm SHA đang chạy, không deploy. Cần updater SSH theo phần 7 và host token GitHub fine-grained cho repository isbase64/myapp, quyền Actions đọc/ghi (Contents đọc để updater kiểm version). Dùng trình soạn thảo lưu token tại /www/server/app-update/github-token, chmod 600; không nhập token vào shell history, Git hoặc .env của container. Nếu đang dùng UPDATE_GITHUB_TOKEN_FILE, giữ đường dẫn đó trong môi trường host forced-command.
 
 Thiếu token thì nút báo chưa cấu hình; link Mở GitHub Actions vẫn dùng được khi đăng nhập GitHub. Chỉ token Actions đọc không đủ để dispatch. Trạng thái Requested/Unknown/Skipped không phải PASS; chứng nhận release phải qua recorder xác minh đúng SHA. deploy.sh đồng bộ system-ci.php và verify-release-evidence.php vào host runtime; không mount Docker socket hoặc GitHub token vào app. Trạng thái tự đẩy qua Socket.IO khi CI đang chạy và trang đang mở; có nút cập nhật thủ công.
 
@@ -94,7 +121,7 @@ Thiếu token thì nút báo chưa cấu hình; link Mở GitHub Actions vẫn d
 - Deploy thường không gọi Full CI. Health/readiness có thể PASS khi certification awaiting_evidence; không mượn evidence SHA cũ. Không có lịch Full CI tự động.
 
 
-Đây là hướng dẫn cài **hệ thống lõi QuangIT** từ repository [ismd5/myapp](https://github.com/ismd5/myapp). Addon được cài riêng sau khi hệ thống hoạt động.
+Đây là hướng dẫn cài **hệ thống lõi QuangIT** từ repository [isbase64/myapp](https://github.com/isbase64/myapp). Addon được cài riêng sau khi hệ thống hoạt động.
 
 **Đối chiếu R3 recovery operations và CI cadence:** 2026-10-08, core **1.42.2** (các bước nền giữ cấu hình Node/Mongo/Redis hiện có). Cấu hình chuẩn: Node.js 22 trong Docker, MongoDB 8, Redis 8, Docker Compose v2 và Nginx/aaPanel phía trước ứng dụng.
 
@@ -117,7 +144,7 @@ Trước rollback source cũ, dừng/drain worker và kiểm job đang chạy; k
 | VPS | Khuyến nghị Ubuntu 24.04 LTS hoặc 22.04 LTS, x86_64 có AVX đáp ứng yêu cầu MongoDB 8, 2 vCPU, RAM 4 GB, SSD 30 GB trở lên. Đây là mức khởi điểm, tăng theo dữ liệu/lưu lượng; cần thêm dung lượng để giữ backup và build image. |
 | Quyền máy chủ | SSH bằng root hoặc tài khoản sudo; biết cổng SSH thực tế. |
 | Tên miền | Ví dụ `quangit.pro`, quyền chỉnh DNS và cấp chứng chỉ HTTPS. |
-| GitHub | Quyền đọc repository riêng tư `ismd5/myapp` và thêm Deploy key. Quyền quản lý Actions secrets nếu bật triển khai tự động. |
+| GitHub | Quyền đọc repository riêng tư `isbase64/myapp` và thêm Deploy key. Quyền quản lý Actions secrets nếu bật triển khai tự động. |
 | Email | SMTP và địa chỉ gửi nếu dùng xác minh email, quên mật khẩu hoặc mã phê duyệt đăng nhập. |
 | Khi chuyển VPS | Backup MongoDB, các volume file, `.env` cũ, commit đang chạy và phương án quay lại VPS cũ. |
 
@@ -190,7 +217,7 @@ Lần đầu kết nối, đối chiếu fingerprint với [khóa SSH GitHub ch�
 
 ```bash
 install -d -m 0755 /www/wwwroot
-git clone git@github-quangit:ismd5/myapp.git /www/wwwroot/quangit.pro
+git clone git@github-quangit:isbase64/myapp.git /www/wwwroot/quangit.pro
 cd /www/wwwroot/quangit.pro
 git switch main
 git rev-parse HEAD
@@ -421,7 +448,7 @@ chmod 0400 /www/server/app-update/id_ed25519
 ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub -E sha256
 ```
 
-Cập nhật/rollback thủ công còn cần kiểm tra workflow **CI** (`ci.yml`, hiện là kiểm tra nhanh) cho đúng commit trong repository riêng tư. Tạo GitHub fine-grained token chỉ đọc repository `ismd5/myapp`, quyền **Actions: read** và **Contents: read**; lưu bằng trình soạn thảo vào `/www/server/app-update/github-token`, rồi `chmod 600 /www/server/app-update/github-token`. Token nằm trên host, không mount vào container app, không đưa vào `.env`, shell history hoặc Git. Giữ token còn hiệu lực; agent chặn cập nhật nếu thiếu token, GitHub không truy cập được hoặc CI chưa pass. GitHub Actions tự động truyền SHA đã được xác nhận nên không cần token host này. Có thể đổi đường dẫn bằng `UPDATE_GITHUB_TOKEN_FILE` trong môi trường **host agent**.
+Cập nhật/rollback thủ công còn cần kiểm tra workflow **CI** (`ci.yml`, hiện là kiểm tra nhanh) cho đúng commit trong repository riêng tư. Tạo GitHub fine-grained token chỉ đọc repository `isbase64/myapp`, quyền **Actions: read** và **Contents: read**; lưu bằng trình soạn thảo vào `/www/server/app-update/github-token`, rồi `chmod 600 /www/server/app-update/github-token`. Token nằm trên host, không mount vào container app, không đưa vào `.env`, shell history hoặc Git. Giữ token còn hiệu lực; agent chặn cập nhật nếu thiếu token, GitHub không truy cập được hoặc CI chưa pass. GitHub Actions tự động truyền SHA đã được xác nhận nên không cần token host này. Có thể đổi đường dẫn bằng `UPDATE_GITHUB_TOKEN_FILE` trong môi trường **host agent**.
 
 Không tạo lại/ghi đè khóa nếu đã có updater. Nếu PHP ở đường dẫn khác `/usr/bin/php`, sửa đường dẫn forced-command cho đúng.
 

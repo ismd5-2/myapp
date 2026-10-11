@@ -1,3 +1,7 @@
+## Chuyển GitHub sang isbase64/myapp — core 1.53.1, 2026-10-11
+
+Mã/lịch sử và 226 nhánh đã sao chép sang repository private isbase64/myapp, origin VPS dùng khóa riêng qua alias github-quangit-isbase64; legacy-ismd5 giữ repository cũ. Main baseline e67f199 (1.53.0); tiến độ phát triển 1.54.0 vẫn ở PR #1 dạng draft, chưa merge/deploy. Bản 1.53.1 đổi host CI verifier và liên kết Admin CI sang repository mới, cách ly cache/reservation theo repository. Issue URL chấp nhận repository mới và cũ để giữ hồ sơ lịch sử, không fetch. VPS targeted 26 PASS, local Fast CI 593 PASS/0 FAIL/0 SKIP (PHP 8.4 riêng). Token host hiện chưa truy cập repo mới (404); Actions deployment secrets và exact-head GitHub CI/runtime phải kiểm trước gọi migration/deploy hoàn tất. Full CI không chạy; R8/HA PAUSED.
+
 # Quy tắc làm việc với QuangIT
 
 ## Full CI chỉ theo yêu cầu — 2026-10-09
