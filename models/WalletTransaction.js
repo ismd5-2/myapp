@@ -8,7 +8,7 @@ const schema = new mongoose.Schema(
     type: { type: String, enum: ["credit", "debit"], required: true },
     source: {
       type: String,
-      enum: ["admin_adjustment", "deposit", "order_payment", "order_refund"],
+      enum: ["admin_adjustment", "deposit", "order_payment", "order_refund", "affiliate_payment", "affiliate_reversal"],
       default: "admin_adjustment"
     },
     sourceId: { type: mongoose.Schema.Types.ObjectId, default: null },
@@ -28,5 +28,13 @@ schema.index({ sourceId: 1 }, { unique: true, partialFilterExpression: { source:
 schema.index(
   { source: 1, sourceId: 1 },
   { unique: true, partialFilterExpression: { source: { $in: ["order_payment", "order_refund"] } } }
+);
+schema.index(
+  { sourceId: 1, source: 1 },
+  {
+    name: "affiliate_ledger_unique",
+    unique: true,
+    partialFilterExpression: { source: { $in: ["affiliate_payment", "affiliate_reversal"] } }
+  }
 );
 module.exports = mongoose.model("WalletTransaction", schema);

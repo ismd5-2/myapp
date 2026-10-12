@@ -177,6 +177,7 @@ function page(pageName, title, options = {}) {
         pageName !== "admin" &&
         !pageName.startsWith("wallet/") &&
         !pageName.startsWith("shop/") &&
+        !pageName.startsWith("affiliate/") &&
         !AUTH_MAP[pageName]
       )
         data.siteLayout = await require("./siteLayout").published({ user: req.user, title: resolvedTitle });

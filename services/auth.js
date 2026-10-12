@@ -102,6 +102,7 @@ async function createSession(user, req, { passkeyId = null } = {}) {
   const current = await User.findById(user._id).select("active status permissions emailVerification accountControl");
   accountControl.assertAccess(current, { allowPasswordChange: true });
   user.accountControl = current.accountControl;
+  if (req.cookies?.affiliate_ref) await require("./affiliate").attach(user._id, req);
 
   const token = jwt.sign(
     {

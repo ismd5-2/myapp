@@ -44,6 +44,12 @@ router.get(
   page("shop/content", req => req.t("shop.title"))
 );
 
+router.get(
+  "/affiliate",
+  middleware.pageAuth,
+  page("affiliate/content", req => req.t("affiliate.title"))
+);
+
 const appName = () => process.env.APP_NAME || "Application";
 const title = (req, key) => `${req.t(key)} - ${appName()}`;
 

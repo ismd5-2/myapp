@@ -90,7 +90,7 @@ function buildPolicy({
 }
 
 function isStrictScriptPath(pathname = "") {
-  return /^(?:\/api(?:\/|$)|\/admin(?:\/|$)|\/auth(?:\/|$)|\/profile(?:\/|$)|\/wallet(?:\/|$)|\/shop(?:\/|$)|\/forgot-password(?:\/|$)|\/reset-password(?:\/|$))/.test(
+  return /^(?:\/api(?:\/|$)|\/admin(?:\/|$)|\/auth(?:\/|$)|\/profile(?:\/|$)|\/wallet(?:\/|$)|\/shop(?:\/|$)|\/affiliate(?:\/|$)|\/forgot-password(?:\/|$)|\/reset-password(?:\/|$))/.test(
     pathname
   );
 }
@@ -105,7 +105,9 @@ const PUBLIC_REPORT_ONLY = String(process.env.CSP_PUBLIC_REPORT_ONLY || "on").to
 
 module.exports = (req, res, next) => {
   const protectedPage =
-    /^\/(?:api|admin|auth|wallet|shop|setup|reset-password|forgot-password|maintenance)(?:\/|$)/.test(req.path);
+    /^\/(?:api|admin|auth|wallet|shop|affiliate|setup|reset-password|forgot-password|maintenance)(?:\/|$)/.test(
+      req.path
+    );
   const strictScript = isStrictScriptPath(req.path);
   const nonce = crypto.randomBytes(18).toString("base64");
 

@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 const schema = new mongoose.Schema(
   {
     user: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
+    affiliateRevision: { type: Number, default: 0 },
     reference: { type: String, required: true, unique: true },
     total: { type: Number, required: true },
     currency: { type: String, default: "VND" },

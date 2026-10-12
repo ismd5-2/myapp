@@ -24,6 +24,10 @@ module.exports = app => {
   app.use("/api/addons", addons.api);
   app.use("/addons", addons.pages);
 
+  const affiliate = require("./affiliate");
+  app.use(affiliate.links);
+  app.use("/api/affiliate", affiliate.api);
+  app.use("/api/admin/affiliate", affiliate.admin);
   const commerce = require("./commerce");
   app.use("/api/shop", commerce.api);
   app.use("/api/admin/commerce", commerce.admin);
