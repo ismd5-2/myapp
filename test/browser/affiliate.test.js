@@ -1,0 +1,262 @@
+const test = require("node:test"),
+  assert = require("node:assert/strict"),
+  mongoose = require("mongoose"),
+  puppeteer = require("puppeteer-core"),
+  crypto = require("crypto"),
+  fs = require("fs");
+const createApp = require("../../app"),
+  User = require("../../models/User"),
+  Referral = require("../../models/AffiliateReferral"),
+  Commission = require("../../models/AffiliateCommission"),
+  Session = require("../../models/AuthSession"),
+  Transaction = require("../../models/WalletTransaction"),
+  services = require("../../services"),
+  affiliate = require("../../services/affiliate"),
+  commerce = require("../../services/commerce");
+test(
+  "affiliate Metronic vi/en mobile/desktop: policy forms, approval, live settlement, cancellations, reauth and lost committed response",
+  { timeout: 240000 },
+  async () => {
+    const uri = process.env.WALLET_MONGO_URI || "";
+    assert.match(uri, /^mongodb:\/\/127\.0\.0\.1:2701[78]\/app_ci(?:_wallet)?$/);
+    await mongoose.connect(uri, { dbName: "app_ci_affiliate_browser" });
+    await mongoose.connection.dropDatabase();
+    const server = createApp().listen(0, "127.0.0.1");
+    let browser;
+    const oldUrl = process.env.APP_URL;
+    try {
+      await new Promise(r => server.once("listening", r));
+      const base = "http://localhost:" + server.address().port;
+      process.env.APP_URL = base;
+      globalThis.configs = Object.freeze({
+        setup_completed: true,
+        analytics_enabled: false,
+        single_login_session: false,
+        site_url: base,
+        site_language: "vi"
+      });
+      services.realtime.init(server);
+      const users = await User.create(
+        ["admin", "referrer", "buyer", "reader"].map(name => ({
+          name,
+          username: "affiliate_browser_" + name,
+          email: name + "@example.invalid",
+          passwordHash: "unused",
+          role: name === "admin" ? "admin" : "user",
+          permissions: { admin: name === "reader" ? ["affiliate.read"] : [] },
+          settings: { loginAlerts: false }
+        }))
+      );
+      await User.updateOne(
+        { _id: users[1]._id },
+        { $set: { passwordHash: await require("bcrypt").hash("Test-only12345", 10) } }
+      );
+      const sessions = [];
+      for (const u of users)
+        sessions.push(await services.auth.createSession(u, { get: () => "Affiliate browser", ip: "127.0.0.1" }));
+      const req = { user: users[0], lang: "vi" },
+        buyer = { user: users[2], lang: "vi" };
+      await Referral.create({
+        buyer: users[2]._id,
+        referrer: users[1]._id,
+        expiresAt: new Date(Date.now() + 30 * 86400000)
+      });
+      const product = await commerce.saveProduct(req, null, {
+        sku: "affiliate_browser",
+        name: "Product <img onerror=attack()>",
+        description: "Public",
+        kind: "digital",
+        price: 100,
+        active: true,
+        delivery: "private",
+        addon: "",
+        days: 0,
+        requirePurchase: false
+      });
+      await services.wallet.adjust(req, String(users[2]._id), {
+        type: "credit",
+        amount: 10000,
+        reason: "Isolated",
+        idempotencyKey: crypto.randomUUID()
+      });
+      browser = await puppeteer.launch({
+        executablePath: process.env.BANKING_CHROMIUM_PATH || "/usr/bin/chromium-browser",
+        headless: true,
+        args: ["--no-sandbox", "--disable-dev-shm-usage"]
+      });
+      fs.mkdirSync("/tmp/m4-shots", { recursive: true });
+      const pageFor = async (context, index, lang, width) => {
+        const isolated = await browser.createBrowserContext();
+        const p = await isolated.newPage();
+        await p.setViewport({ width, height: 850 });
+        await p.setCookie(
+          { name: "auth_token", value: sessions[index].token, url: base, httpOnly: true },
+          { name: "lang", value: lang, url: base }
+        );
+        return p;
+      };
+      for (const lang of ["vi", "en"])
+        for (const width of [390, 1280]) {
+          const context = await browser.createBrowserContext(),
+            admin = await pageFor(context, 0, lang, width),
+            owner = await pageFor(context, 1, lang, width),
+            errors = [];
+          admin.on("pageerror", e => errors.push(e.message));
+          owner.on("pageerror", e => errors.push(e.message));
+          await admin.goto(base + "/admin?tab=affiliate", { waitUntil: "domcontentloaded" });
+          await admin.waitForSelector("[data-affiliate-settings]");
+          if (lang === "vi" && width === 390) {
+            await admin.locator('[data-affiliate-settings] input[name="enabled"]').click();
+            await admin.locator('[data-affiliate-settings] input[name="windowDays"]').fill("30");
+            await admin.locator("[data-affiliate-settings] button[type=submit]").click();
+            await admin.locator(".swal2-confirm").click();
+            await admin.waitForFunction(
+              () =>
+                document.querySelector("[data-affiliate-settings]")?.dataset.affiliateRevision === "1" &&
+                !Swal.isVisible()
+            );
+            await admin.$eval('[data-affiliate-product] select[name="mode"]', e => {
+              e.focus();
+              e.value = "fixed";
+              e.dispatchEvent(new Event("change", { bubbles: true }));
+            });
+            await admin.locator('[data-affiliate-product] input[name="value"]').fill("10");
+            await admin.locator("[data-affiliate-product] button[type=submit]").click();
+            await admin.locator(".swal2-confirm").click();
+            await admin.waitForFunction(
+              () =>
+                !Swal.isVisible() &&
+                document.querySelector("[data-affiliate-product]")?.dataset.affiliateRevision === "1"
+            );
+          }
+          const cart = await commerce.getCart(buyer);
+          await commerce.setCart(buyer, { revision: cart.revision, items: [{ productId: product.id, quantity: 1 }] });
+          const q = await commerce.getCart(buyer);
+          const order = (
+            await commerce.checkout(buyer, {
+              revision: q.revision,
+              quoteHash: q.quoteHash,
+              idempotencyKey: crypto.randomUUID()
+            })
+          ).order;
+          const c = await Commission.findOne({ order: order.id }).lean();
+          assert.equal(c.amount, 10);
+          await owner.goto(base + "/affiliate", { waitUntil: "domcontentloaded" });
+          await owner.waitForSelector("[data-affiliate-link]");
+          assert.ok(await owner.$('[data-affiliate-commission="' + c._id + '"]'));
+          assert.equal(await owner.$("[data-affiliate-transfer]"), null);
+          if (lang === "vi" && width === 390) {
+            const client = await require("../helpers/core-client").httpClient(base);
+            const ownSummary = await affiliate.summary({ user: users[1] });
+            await client.request(ownSummary.path);
+            const signup = await client.request("/api/auth/register", "POST", {
+              name: "Realtime signup",
+              username: "affiliate_realtime_signup",
+              email: "realtime_signup@example.invalid",
+              password: "Test-only12345"
+            });
+            assert.equal(signup.status, 201);
+            await owner.waitForFunction(() =>
+              document
+                .querySelector("[data-affiliate-host]")
+                ?.textContent.includes(App.t("affiliate.stats", { clicks: 1, users: 2 }))
+            );
+            await affiliate.savePolicy(req, "global", { enabled: false, windowDays: 30, revision: 1 });
+            await owner.waitForFunction(() =>
+              document.querySelector("[data-affiliate-host]")?.textContent.includes(App.t("affiliate.disabled_hint"))
+            );
+            await affiliate.savePolicy(req, "global", { enabled: true, windowDays: 30, revision: 2 });
+            await owner.waitForFunction(() =>
+              document.querySelector("[data-affiliate-host]")?.textContent.includes(App.t("affiliate.enabled_hint"))
+            );
+          }
+
+          await admin.waitForSelector(
+            '[data-affiliate-commission="' + c._id + '"] [data-affiliate-decision="approve"]'
+          );
+          await admin
+            .locator('[data-affiliate-commission="' + c._id + '"] [data-affiliate-decision="approve"]')
+            .click();
+          await admin.locator(".swal2-input").fill("Review <img onerror=attack()>");
+          await admin.locator(".swal2-confirm").click();
+          await admin.waitForFunction(() => Swal.isVisible() && !Swal.getInput());
+          await admin.locator(".swal2-confirm").click();
+          await owner.waitForSelector("[data-affiliate-transfer]");
+          assert.equal(await owner.$("[data-affiliate-commission] img"), null);
+          await owner.locator("[data-affiliate-transfer]").click();
+          await owner.locator(".swal2-cancel").click();
+          await owner.waitForFunction(() => !Swal.isVisible());
+          assert.equal((await Commission.findById(c._id)).status, "available");
+          if (lang === "en" && width === 1280) {
+            await Session.updateMany({ user: users[1]._id }, { $set: { reauthenticatedAt: new Date(0) } });
+            await owner.locator("[data-affiliate-transfer]").click();
+            await owner.locator(".swal2-confirm").click();
+            await owner.waitForSelector("[data-recent-auth-password]", { visible: true });
+            await owner.locator(".swal2-cancel").click();
+            await owner.waitForFunction(
+              () => !Swal.isVisible() && !document.querySelector("[data-affiliate-transfer]")?.disabled
+            );
+            assert.equal((await Commission.findById(c._id)).status, "available");
+            await owner.evaluate(() => {
+              const original = App.request;
+              let once = true;
+              App.request = async (url, options) => {
+                const r = await original(url, options);
+                if (once && /\/transfer$/.test(url)) {
+                  once = false;
+                  throw new Error("Lost committed response");
+                }
+                return r;
+              };
+            });
+          }
+          await owner.locator("[data-affiliate-transfer]").click();
+          await owner.locator(".swal2-confirm").click();
+          if (lang === "en" && width === 1280) {
+            await owner.waitForSelector("[data-recent-auth-password]", { visible: true });
+            await owner.locator("[data-recent-auth-password]").fill("Test-only12345");
+            await owner.locator(".swal2-confirm").click();
+          }
+          await owner.waitForFunction(() => !Swal.isVisible() && !document.querySelector("[data-affiliate-transfer]"));
+          assert.equal((await Commission.findById(c._id)).status, "paid");
+          assert.equal((await services.wallet.get(users[1]._id)).balance, 10);
+          assert.equal(await Transaction.countDocuments({ source: "affiliate_payment", sourceId: c._id }), 1);
+          if (lang === "en" && width === 1280) {
+            await owner.reload({ waitUntil: "domcontentloaded" });
+            await owner.waitForSelector("[data-affiliate-link]");
+            assert.equal(await owner.$("[data-affiliate-transfer]"), null);
+          }
+          assert.ok(
+            (await owner.$eval("[data-affiliate-host]", e => e.textContent)).includes("Review <img onerror=attack()>")
+          );
+          await owner.screenshot({ path: "/tmp/m4-shots/user-" + lang + "-" + width + ".png", fullPage: true });
+          await admin.screenshot({ path: "/tmp/m4-shots/admin-" + lang + "-" + width + ".png", fullPage: true });
+          await commerce.refund(req, order.id, { reason: "Full refund" });
+          await owner.waitForFunction(() =>
+            document.querySelector("[data-affiliate-commission]")?.textContent.includes("Full refund")
+          );
+          assert.equal((await services.wallet.get(users[1]._id)).balance, 0);
+          assert.deepEqual(errors, []);
+          const read = await pageFor(context, 3, lang, width);
+          await read.goto(base + "/admin?tab=affiliate", { waitUntil: "domcontentloaded" });
+          await read.waitForFunction(() =>
+            document.querySelector("[data-admin-panel]")?.textContent.includes("Full refund")
+          );
+          assert.equal(await read.$("[data-affiliate-settings]"), null);
+          assert.equal(await read.$("[data-affiliate-decision]"), null);
+          await admin.browserContext().close();
+          await owner.browserContext().close();
+          await read.browserContext().close();
+          await context.close();
+        }
+    } finally {
+      await browser?.close();
+      services.realtime.close();
+      await new Promise(r => server.close(r));
+      await mongoose.connection.dropDatabase();
+      await mongoose.disconnect();
+      if (oldUrl === undefined) delete process.env.APP_URL;
+      else process.env.APP_URL = oldUrl;
+    }
+  }
+);

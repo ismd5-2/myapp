@@ -17,6 +17,7 @@ test(
     await mongoose.connect(uri, { dbName: "app_ci_commerce_browser" });
     await mongoose.connection.dropDatabase();
     const server = createApp().listen(0, "127.0.0.1");
+    require("node:fs").mkdirSync("/tmp/m3-shots", { recursive: true });
     let browser;
     const oldUrl = process.env.APP_URL;
     try {

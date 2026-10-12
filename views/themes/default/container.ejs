@@ -6,7 +6,7 @@
     <base href="">
     <title><%=systemData.dynamicConfig.site_title%></title>
     <meta charset="utf-8" />
-    <meta name="app-csp-scope" content="<%= /^\/(?:admin|wallet|shop)(?:\/|$)/.test(currentPath.split("?")[0]) ? "protected" : /^\/profile(?:\/|$)/.test(currentPath.split("?")[0]) ? "profile" : "appearance" %>" />
+    <meta name="app-csp-scope" content="<%= /^\/(?:admin|wallet|shop|affiliate)(?:\/|$)/.test(currentPath.split("?")[0]) ? "protected" : /^\/profile(?:\/|$)/.test(currentPath.split("?")[0]) ? "profile" : "appearance" %>" />
     <meta name="description" content="<%=systemData.dynamicConfig.site_description%>" />
     <meta name="keywords" content="<%=systemData.dynamicConfig.site_keywords%>" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -40,11 +40,11 @@
     <!--end::Global Stylesheets Bundle-->
     <!--begin::Custom Stylesheets Bundle-->
     <link href="<%=systemData.dynamicConfig.site_url%>/css/custom.css" rel="stylesheet" type="text/css" data-app-core-style="custom" />
-    <% if (systemData.render_content !== "users/content" && !systemData.render_content.startsWith("wallet/") && !systemData.render_content.startsWith("shop/")) { %>
+    <% if (systemData.render_content !== "users/content" && !systemData.render_content.startsWith("wallet/") && !systemData.render_content.startsWith("shop/") && !systemData.render_content.startsWith("affiliate/")) { %>
     <link href="<%=systemData.dynamicConfig.site_url%>/custom/custom.css?v=<%=systemData.dynamicConfig.custom_code_version%>" rel="stylesheet" type="text/css" />
     <% } %>
     <!--end::Custom Stylesheets Bundle-->
-  <% if (systemData.render_content !== "users/content" && !systemData.render_content.startsWith("wallet/") && !systemData.render_content.startsWith("shop/") && typeof siteLayout !== "undefined") { %><%-siteLayout.head || ""%><% } %>
+  <% if (systemData.render_content !== "users/content" && !systemData.render_content.startsWith("wallet/") && !systemData.render_content.startsWith("shop/") && !systemData.render_content.startsWith("affiliate/") && typeof siteLayout !== "undefined") { %><%-siteLayout.head || ""%><% } %>
   <%-include('pwa/head')%>
 </head>
 <!--end::Head-->
@@ -117,7 +117,7 @@
         <!--begin::Page-->
         <div class="app-page flex-column flex-column-fluid" id="kt_app_page">
             <!--begin::Aside-->
-            <% if (typeof siteLayout !== "undefined" && siteLayout.header !== null && siteLayout.header !== undefined && systemData.render_content !== "users/content" && !systemData.render_content.startsWith("wallet/") && !systemData.render_content.startsWith("shop/")) { %>
+            <% if (typeof siteLayout !== "undefined" && siteLayout.header !== null && siteLayout.header !== undefined && systemData.render_content !== "users/content" && !systemData.render_content.startsWith("wallet/") && !systemData.render_content.startsWith("shop/") && !systemData.render_content.startsWith("affiliate/")) { %>
             <div id="kt_app_header" class="app-header"><div class="app-container container-fluid d-flex align-items-center justify-content-between gap-3"><div><%-siteLayout.header%></div><% if (siteLayout.design?.toolbar !== false) { %><div class="app-navbar flex-shrink-0"><% if (systemData.loggedin) { %><%-include('header/user-toolbar')%><% } else { %><%-include('header/guest-toolbar')%><% } %></div><% } %></div></div>
             <% } else { %><%-include('header/content')%><% } %>
             <!--end::Aside-->
@@ -141,7 +141,7 @@
 							<!--end::Content-->
 					</div>
 					<!--end::Content wrapper-->
-                    <% if (typeof siteLayout !== "undefined" && siteLayout.footer !== null && siteLayout.footer !== undefined && systemData.render_content !== "users/content" && !systemData.render_content.startsWith("wallet/") && !systemData.render_content.startsWith("shop/")) { %>
+                    <% if (typeof siteLayout !== "undefined" && siteLayout.footer !== null && siteLayout.footer !== undefined && systemData.render_content !== "users/content" && !systemData.render_content.startsWith("wallet/") && !systemData.render_content.startsWith("shop/") && !systemData.render_content.startsWith("affiliate/")) { %>
                     <div class="app-footer"><div class="app-container container-fluid d-flex flex-wrap align-items-center justify-content-between gap-3 py-3"><div><%-siteLayout.footer%></div><%-include("footer/language")%></div></div>
                     <% } else if (systemData.render_content !== "home/content") { %>
                     <%-include('footer/content')%>
@@ -171,7 +171,7 @@
     <script src="<%=systemData.dynamicConfig.site_url%>/js/scripts.js" defer></script>
     <script src="/js/passkeys.js" defer></script>
     <script src="/js/recent-auth.js" defer></script>
-    <% if (systemData.render_content !== "users/content" && !systemData.render_content.startsWith("wallet/") && !systemData.render_content.startsWith("shop/")) { %>
+    <% if (systemData.render_content !== "users/content" && !systemData.render_content.startsWith("wallet/") && !systemData.render_content.startsWith("shop/") && !systemData.render_content.startsWith("affiliate/")) { %>
     <script src="<%=systemData.dynamicConfig.site_url%>/custom/custom.js?v=<%=systemData.dynamicConfig.custom_code_version%>" defer></script>
     <% } %>
     <% if (systemData.loggedin && systemData.dataUser.accountControl?.forcePasswordChange !== true) { %>

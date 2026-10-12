@@ -1,3 +1,11 @@
+## 1.59.0 — 2026-10-12
+
+- Thêm giới thiệu một cấp với link/click/token máy chủ và attribution bất biến trước signup, thời hạn 30 ngày mặc định.
+- Admin chính sách hoa hồng từng sản phẩm % hoặc VND mỗi đơn vị; snapshot khi checkout, duyệt/từ chối và chủ hoa hồng quyết toán vào ví.
+- Refund hủy/thu hồi và bù trừ phần hoa hồng đã tiêu mà không làm ví âm; cùng transaction, audit/notice/replay/order fence.
+- Metronic vi/en, socket theo owner/grant, read/write/recent-auth/CSRF; mặc định OFF, không nạp/rút ngân hàng.
+- Migration M4 additive có compatibility metadata và enforcement floor; hướng dẫn backup/forward recovery cùng ghi chú maintenance M3 gốc.
+
 ## [1.58.0] - 2026-10-12
 
 - Add digital products, internal service plans and installed-addon products, owner cart/revision quotes and wallet checkout with immutable order snapshots.

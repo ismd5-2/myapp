@@ -13,6 +13,7 @@ const Addon = require("../models/Addon"),
   Audit = require("../models/AuditLog"),
   Notification = require("../models/Notification");
 const wallet = require("./wallet"),
+  affiliate = require("./affiliate"),
   access = require("./commerceAccess"),
   permissions = require("./adminPermissions"),
   realtime = require("./realtime"),
@@ -83,6 +84,7 @@ function productView(p, admin = false) {
   };
 }
 async function prepare() {
+  await affiliate.prepare();
   await Promise.all(
     [Product, Cart, Order, Entitlement, Policy, Addon, UserAddon, Wallet, Transaction, Audit, Notification].map(m =>
       m.init()
@@ -441,6 +443,7 @@ async function checkout(req, input) {
         { session }
       )
     )[0].toObject();
+    const commission = await affiliate.onCheckout(req, order, session);
     for (const item of snapshots) {
       await Entitlement.create(
         [
@@ -472,10 +475,11 @@ async function checkout(req, input) {
     if (emptied.modifiedCount !== 1) throw new AppError(409, "shop.stale");
     await audit(req, "checkout", _id, { total: order.total, reference }, session);
     await orderNotice(req, order, "paid", session);
-    return { order: orderView(order), replayed: false, posted };
+    return { order: orderView(order), replayed: false, posted, commission };
   });
   if (!result.replayed) {
     changed(req.user._id);
+    if (result.commission) await affiliate.publish(result.commission.c, req, null, result.commission.n);
     await wallet.publish(
       { user: req.user._id, sequence: result.posted.result.transaction.sequence },
       result.posted.notice,
@@ -483,6 +487,7 @@ async function checkout(req, input) {
     );
   }
   delete result.posted;
+  delete result.commission;
   return result;
 }
 async function orders(req, query = {}, admin = false) {
@@ -541,12 +546,15 @@ async function refund(req, orderId, input) {
       },
       { session }
     );
+    const commission = await affiliate.onRefund(req, order, session);
     await audit(req, "refund", order._id, { total: order.total, reason: order.refundReason }, session);
     await orderNotice(req, order, "refunded", session);
-    return { order: orderView(order, true), replayed: false, posted, userId: order.user };
+    return { order: orderView(order, true), replayed: false, posted, commission, userId: order.user };
   });
   if (!result.replayed) {
     changed(result.userId);
+    if (result.commission)
+      await affiliate.publish(result.commission.c, req, result.commission.posted, result.commission.n);
     await wallet.publish(
       { user: result.userId, sequence: result.posted.result.transaction.sequence },
       result.posted.notice,
@@ -554,6 +562,7 @@ async function refund(req, orderId, input) {
     );
   }
   delete result.posted;
+  delete result.commission;
   delete result.userId;
   return result;
 }
