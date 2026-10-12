@@ -12,7 +12,13 @@ function getCookie(req, name) {
   if (!cookies) return null;
   for (const part of cookies.split(";")) {
     const [key, ...value] = part.trim().split("=");
-    if (key === name) return decodeURIComponent(value.join("="));
+    if (key === name) {
+      try {
+        return decodeURIComponent(value.join("="));
+      } catch {
+        return null;
+      }
+    }
   }
   return null;
 }
@@ -27,16 +33,20 @@ function cookieOptions(maxAge) {
   };
 }
 
+function validId(value) {
+  return typeof value === "string" && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value);
+}
+
 function getVisitorId(req, res) {
   let visitorId = getCookie(req, "visitor_id");
-  if (!visitorId) visitorId = generateId();
+  if (!validId(visitorId)) visitorId = generateId();
   res.cookie("visitor_id", visitorId, cookieOptions(1000 * 60 * 60 * 24 * 365));
   return visitorId;
 }
 
 function getSessionId(req, res) {
   let sessionId = getCookie(req, "session_id");
-  if (!sessionId) sessionId = generateId();
+  if (!validId(sessionId)) sessionId = generateId();
   // Sliding 30-minute analytics session.
   res.cookie("session_id", sessionId, cookieOptions(1000 * 60 * 30));
   return sessionId;

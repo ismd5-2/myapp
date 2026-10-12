@@ -13,7 +13,14 @@ const audit = require("../services/audit");
 const validation = require("../services/validation");
 
 const router = express.Router();
-router.use(auth, admin);
+router.use(
+  (req, res, next) => {
+    res.set("Cache-Control", "no-store");
+    next();
+  },
+  auth,
+  admin
+);
 
 router.get("/tracking", (req, res) => res.apiSuccess({ enabled: tracking.enabled() }));
 router.put("/tracking", async (req, res, next) => {
@@ -139,22 +146,7 @@ router.get("/devices", async (req, res, next) => {
 
 router.get("/sources", async (req, res, next) => {
   try {
-    const range = analytics.startDate(days(req, 30));
-    const sources = await Visit.aggregate([
-      { $match: { createdAt: { $gte: range.start } } },
-      { $group: { _id: "$referer", count: { $sum: 1 } } },
-      { $sort: { count: -1 } }
-    ]);
-    const result = { direct: 0, google: 0, facebook: 0, zalo: 0, other: 0 };
-    for (const item of sources) {
-      const referer = String(item._id || "").toLowerCase();
-      if (!referer) result.direct += item.count;
-      else if (referer.includes("google.")) result.google += item.count;
-      else if (referer.includes("facebook.com") || referer.includes("fb.com")) result.facebook += item.count;
-      else if (referer.includes("zalo.me") || referer.includes("zaloapp.com")) result.zalo += item.count;
-      else result.other += item.count;
-    }
-    return res.apiSuccess({ sources: result, raw: sources });
+    return res.apiSuccess(await analytics.sources(days(req, 30)));
   } catch (error) {
     next(error);
   }

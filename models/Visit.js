@@ -35,6 +35,7 @@ const visitSchema = new mongoose.Schema(
     visitorId: { type: String, index: true },
     sessionId: { type: String, index: true },
     userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", index: true, default: null },
+    source: { type: mongoose.Schema.Types.Mixed, default: null },
     ip: { type: String, trim: true },
     host: { type: String, trim: true },
     protocol: { type: String, trim: true },

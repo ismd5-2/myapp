@@ -5,6 +5,7 @@ const Visit = require("../models/Visit");
 const Visitor = require("../models/Visitor");
 const Session = require("../models/Session");
 const tracking = require("./analyticsToggle");
+const attribution = require("./analyticsAttribution");
 const traffic = require("./trafficClassification");
 
 const ONLINE_TTL_MS = 45 * 1000;
@@ -72,17 +73,23 @@ async function updateActivity({
     lastPath: cleanText(path, 500),
     client: normalizedClient
   };
-  if (userId) visitorUpdate.userId = userId;
+  visitorUpdate.userId = userId;
 
   const tasks = [];
-  if (visitorId) tasks.push(Visitor.updateOne({ visitorId }, { $set: visitorUpdate }));
+  if (visitorId)
+    tasks.push(
+      Visitor.updateOne(
+        { visitorId },
+        { $set: visitorUpdate, ...(userId ? { $addToSet: { knownUserIds: userId } } : {}) }
+      )
+    );
   if (sessionId) {
     const sessionUpdate = {
       lastActivity: now,
       currentPath: cleanText(path, 500),
       client: normalizedClient
     };
-    if (userId) sessionUpdate.userId = userId;
+    sessionUpdate.userId = userId;
     tasks.push(Session.updateOne({ sessionId }, { $set: sessionUpdate }));
   }
   if (visitId) {
@@ -118,6 +125,24 @@ async function endVisit({ visitorId, sessionId, visitId, userId = null, path = "
   );
 }
 
+function identity(user) {
+  if (!user?._id) return null;
+  return {
+    _id: String(user._id),
+    name: cleanText(user.name, 200),
+    username: cleanText(user.username, 100),
+    email: cleanText(user.email, 200),
+    role: cleanText(user.role, 40)
+  };
+}
+function setSource(visitorId, sessionId, source, at = source?.observedAt) {
+  const value = presence.get(visitorId),
+    time = new Date(at || 0).getTime();
+  if (value && value.sessionId === sessionId && time >= (value.sourceSeenAt || 0)) {
+    value.source = source;
+    value.sourceSeenAt = time;
+  }
+}
 function clearPresence() {
   presence.clear();
 }
@@ -137,7 +162,7 @@ function prunePresence() {
   }
 }
 
-function connectPresence({ socketId, visitorId, sessionId = "", userId = null, ip = "", userAgent = "" }) {
+function connectPresence({ socketId, visitorId, sessionId = "", userId = null, user = null, ip = "", userAgent = "" }) {
   if (!tracking.enabled()) return;
   if (!visitorId || !socketId) return;
   prunePresence();
@@ -160,7 +185,9 @@ function connectPresence({ socketId, visitorId, sessionId = "", userId = null, i
   current.socketActivity.set(socketId, Date.now());
   current.lastActivity = Date.now();
   current.sessionId = sessionId || current.sessionId;
-  current.userId = userId || current.userId;
+  current.identityAt = Date.now();
+  current.userId = userId;
+  current.user = identity(userId ? user : null);
   current.ip = cleanText(ip, 160) || current.ip;
   current.userAgent = cleanText(userAgent, 1000) || current.userAgent;
   presence.set(visitorId, current);
@@ -171,6 +198,7 @@ function touchPresence({
   visitorId,
   sessionId = "",
   userId = null,
+  user = null,
   ip = "",
   userAgent = "",
   path = "",
@@ -179,7 +207,7 @@ function touchPresence({
 }) {
   if (!tracking.enabled()) return;
   if (!visitorId || !socketId) return;
-  connectPresence({ socketId, visitorId, sessionId, userId, ip, userAgent });
+  connectPresence({ socketId, visitorId, sessionId, userId, user, ip, userAgent });
   const current = presence.get(visitorId);
   if (!current) return;
   current.lastActivity = Date.now();
@@ -208,6 +236,8 @@ function exportPresence() {
         visitorId: item.visitorId,
         sessionId: item.sessionId,
         userId: item.userId ? String(item.userId) : null,
+        user: item.user || null,
+        source: item.source || null,
         path: item.path,
         pageTitle: item.pageTitle,
         client: item.client,
@@ -248,13 +278,18 @@ function importPresence(items = []) {
       Number(value.firstConnectedAt) || Date.now()
     );
     current.lastActivity = Math.max(current.lastActivity || 0, Number(value.lastActivity) || 0);
-    current.sessionId = cleanText(value.sessionId, 120) || current.sessionId;
-    current.userId = value.userId || current.userId;
-    current.path = cleanText(value.path, 500);
-    current.pageTitle = cleanText(value.pageTitle, 300);
-    current.client = normalizeClient(value.client || {});
-    current.ip = cleanText(value.ip, 160) || current.ip;
-    current.userAgent = cleanText(value.userAgent, 1000) || current.userAgent;
+    if (activityAt >= (current.identityAt || 0)) {
+      current.sessionId = cleanText(value.sessionId, 120) || current.sessionId;
+      current.userId = value.userId || null;
+      current.user = identity(value.userId ? value.user : null);
+      current.identityAt = activityAt;
+      if (value.source) current.source = value.source;
+      current.path = cleanText(value.path, 500);
+      current.pageTitle = cleanText(value.pageTitle, 300);
+      current.client = normalizeClient(value.client || {});
+      current.ip = cleanText(value.ip, 160) || current.ip;
+      current.userAgent = cleanText(value.userAgent, 1000) || current.userAgent;
+    }
     presence.set(value.visitorId, current);
   }
   prunePresence();
@@ -269,6 +304,8 @@ function onlineSnapshot() {
       visitorId: item.visitorId,
       sessionId: item.sessionId,
       userId: item.userId ? String(item.userId) : null,
+      user: item.user || null,
+      source: item.source || null,
       path: item.path,
       pageTitle: item.pageTitle,
       connectedAt: new Date(item.firstConnectedAt),
@@ -432,7 +469,11 @@ async function dashboard(days = 7) {
     browsers,
     devices,
     operatingSystems,
-    recentVisits,
+    recentVisits: recentVisits.map(v => ({
+      ...v,
+      referer: attribution.sanitizeReferer(v.referer),
+      source: attribution.historical(v)
+    })),
     recentVisitors,
     daily: dailySeries
   };
@@ -453,9 +494,26 @@ async function visitors({ days = 30, page = 1, limit = 25, query = "" } = {}) {
 
   if (safeQuery) {
     const escaped = escapeRegex(safeQuery);
-    filter.$or = ["visitorId", "ip", "browser", "os", "device", "lastPath"].map(field => ({
+    const accountIds = (
+      await require("../models/User")
+        .find({ $or: ["name", "username", "email"].map(k => ({ [k]: new RegExp(escaped, "i") })) })
+        .select("_id")
+        .limit(100)
+        .lean()
+    ).map(u => u._id);
+    filter.$or = [
+      "visitorId",
+      "ip",
+      "browser",
+      "os",
+      "device",
+      "lastPath",
+      "lastSource.kind",
+      "lastSource.affiliateName"
+    ].map(field => ({
       [field]: new RegExp(escaped, "i")
     }));
+    filter.$or.push({ userId: { $in: accountIds } }, { knownUserIds: { $in: accountIds } });
   }
 
   const skip = (page - 1) * limit;
@@ -471,6 +529,10 @@ async function visitors({ days = 30, page = 1, limit = 25, query = "" } = {}) {
         visitorId: { $first: "$visitorId" },
         visitorIds: { $addToSet: "$visitorId" },
         userIds: { $addToSet: "$userId" },
+        currentUserId: { $first: "$userId" },
+        knownUserSets: { $push: { $ifNull: ["$knownUserIds", []] } },
+        sources: { $addToSet: "$lastSource" },
+        lastSource: { $first: "$lastSource" },
         browser: { $first: "$browser" },
         browserVersion: { $first: "$browserVersion" },
         os: { $first: "$os" },
@@ -491,17 +553,59 @@ async function visitors({ days = 30, page = 1, limit = 25, query = "" } = {}) {
         groupKey: "$_id"
       }
     },
+    {
+      $addFields: {
+        userIds: {
+          $setUnion: [
+            "$userIds",
+            { $reduce: { input: "$knownUserSets", initialValue: [], in: { $setUnion: ["$$value", "$$this"] } } }
+          ]
+        }
+      }
+    },
     { $sort: { lastSeen: -1 } },
     {
       $facet: {
-        items: [{ $skip: skip }, { $limit: limit }],
+        items: [
+          { $skip: skip },
+          { $limit: limit },
+          {
+            $lookup: {
+              from: "visits",
+              let: { ids: "$visitorIds" },
+              pipeline: [
+                { $match: { $expr: { $and: [{ $in: ["$visitorId", "$$ids"] }, { $ne: ["$userId", null] }] } } },
+                { $group: { _id: "$userId" } },
+                { $limit: 100 }
+              ],
+              as: "historicalUsers"
+            }
+          },
+          { $addFields: { userIds: { $setUnion: ["$userIds", "$historicalUsers._id"] } } },
+          {
+            $lookup: {
+              from: "users",
+              let: { ids: "$userIds" },
+              pipeline: [
+                { $match: { $expr: { $in: ["$_id", "$$ids"] } } },
+                { $project: { _id: 1, name: 1, username: 1, email: 1, role: 1 } }
+              ],
+              as: "users"
+            }
+          }
+        ],
         meta: [{ $count: "total" }]
       }
     }
   ]);
 
   return {
-    items: result?.items || [],
+    items: (result?.items || []).map(item => ({
+      ...item,
+      currentUser: item.users?.find(u => String(u._id) === String(item.currentUserId)) || null,
+      sources: (item.sources || []).filter(Boolean),
+      lastSource: item.lastSource || { kind: "unknown", evidence: "legacy" }
+    })),
     page,
     limit,
     total: result?.meta?.[0]?.total || 0,
@@ -510,22 +614,65 @@ async function visitors({ days = 30, page = 1, limit = 25, query = "" } = {}) {
 }
 
 async function visitorVisits(visitorId, limit = 100) {
-  return Visit.find({ visitorId: cleanText(visitorId, 100) })
+  const rows = await Visit.find({ visitorId: cleanText(visitorId, 100) })
     .sort({ createdAt: -1 })
     .limit(limit)
     .populate("userId", "name username email role")
     .lean();
+  return rows.map(v => ({ ...v, referer: attribution.sanitizeReferer(v.referer), source: attribution.historical(v) }));
 }
 
 async function visitorVisitsByIp(ip, limit = 200) {
-  return Visit.find({ ip: cleanText(ip, 160) })
+  const rows = await Visit.find({ ip: cleanText(ip, 160) })
     .sort({ createdAt: -1 })
     .limit(limit)
     .populate("userId", "name username email role")
     .lean();
+  return rows.map(v => ({ ...v, referer: attribution.sanitizeReferer(v.referer), source: attribution.historical(v) }));
 }
 
+async function sources(days = 30) {
+  const range = startDate(days),
+    rows = await Visit.aggregate([
+      { $match: { createdAt: { $gte: range.start }, isBot: { $ne: true }, path: { $not: traffic.PROBE_PATH } } },
+      {
+        $group: {
+          _id: {
+            kind: "$source.kind",
+            host: "$source.host",
+            evidence: "$source.evidence",
+            affiliateUserId: "$source.affiliateUserId",
+            affiliateName: "$source.affiliateName",
+            campaign: "$source.campaign",
+            campaignSource: "$source.campaignSource",
+            legacyHost: { $cond: [{ $ifNull: ["$source.kind", false] }, "", "$host"] },
+            legacyProtocol: { $cond: [{ $ifNull: ["$source.kind", false] }, "", "$protocol"] },
+            referer: { $cond: [{ $ifNull: ["$source.kind", false] }, "", "$referer"] }
+          },
+          count: { $sum: 1 }
+        }
+      }
+    ]);
+  const counts = { affiliate: 0, google: 0, facebook: 0, zalo: 0, direct: 0, other: 0, unknown: 0 },
+    details = [];
+  for (const row of rows) {
+    const source = row._id.kind
+      ? row._id
+      : attribution.historical({
+          referer: row._id.referer,
+          host: row._id.legacyHost,
+          protocol: row._id.legacyProtocol
+        });
+    const kind = Object.hasOwn(counts, source.kind) ? source.kind : "unknown";
+    counts[kind] += row.count;
+    details.push({ source: { ...source, kind, referer: undefined }, count: row.count });
+  }
+  return { sources: counts, details: details.sort((a, b) => b.count - a.count) };
+}
 module.exports = {
+  identity,
+  setSource,
+  sources,
   ONLINE_TTL_MS,
   normalizeClient,
   updateActivity,

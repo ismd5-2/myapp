@@ -1,0 +1,173 @@
+const test = require("node:test"),
+  assert = require("node:assert/strict"),
+  mongoose = require("mongoose"),
+  crypto = require("crypto");
+const createApp = require("../../app"),
+  services = require("../../services"),
+  Visit = require("../../models/Visit"),
+  Visitor = require("../../models/Visitor"),
+  Session = require("../../models/Session"),
+  User = require("../../models/User"),
+  Account = require("../../models/AffiliateAccount"),
+  analytics = require("../../services/analytics"),
+  writer = require("../../services/analyticsWriter");
+test(
+  "HTTP analytics recognizes authenticated accounts, keeps shared IP history separate and records reliable session sources",
+  { timeout: 60000 },
+  async () => {
+    const uri = process.env.WALLET_MONGO_URI || "";
+    assert.match(uri, /^mongodb:\/\/127\.0\.0\.1:2701[78]\/app_ci(?:_wallet)?$/);
+    await mongoose.connect(uri, { dbName: "app_ci_analytics_v2" });
+    await mongoose.connection.dropDatabase();
+    let server;
+    try {
+      globalThis.configs = Object.freeze({
+        setup_completed: true,
+        analytics_enabled: true,
+        single_login_session: false
+      });
+      const [admin, member, referrer] = await User.create(
+        ["Admin", "Member", "Referrer"].map(name => ({
+          name,
+          username: "analytics_" + name.toLowerCase(),
+          email: name.toLowerCase() + "@example.invalid",
+          passwordHash: "unused",
+          role: name === "Admin" ? "admin" : "user",
+          settings: { loginAlerts: false }
+        }))
+      );
+      const sa = await services.auth.createSession(admin, { get: () => "Test", ip: "127.0.0.1" }),
+        sm = await services.auth.createSession(member, { get: () => "Test", ip: "127.0.0.1" });
+      server = createApp().listen(0, "127.0.0.1");
+      await new Promise(r => server.once("listening", r));
+      const base = "http://127.0.0.1:" + server.address().port;
+      function client() {
+        const jar = {};
+        return {
+          jar,
+          async get(path, headers = {}) {
+            const r = await fetch(base + path, {
+              redirect: "manual",
+              headers: {
+                "user-agent": "Mozilla/5.0 Chrome/130.0.0.0 Safari/537.36",
+                cookie: Object.entries(jar)
+                  .map(([k, v]) => k + "=" + v)
+                  .join("; "),
+                ...headers
+              }
+            });
+            for (const c of r.headers.getSetCookie()) {
+              const p = c.split(";")[0],
+                i = p.indexOf("=");
+              jar[p.slice(0, i)] = p.slice(i + 1);
+            }
+            await r.text();
+            return r;
+          }
+        };
+      }
+      async function flush() {
+        for (let i = 0; i < 300; i++) {
+          if (!writer.stats().active && !writer.stats().pending) return;
+          await new Promise(r => setTimeout(r, 10));
+        }
+        throw Error("Analytics writer did not drain");
+      }
+      const one = client();
+      await one.get("/", { referer: "https://www.google.com/search?q=secret" });
+      await flush();
+      const first = await Visit.findOne({ visitorId: one.jar.visitor_id }).lean();
+      assert.equal(first.userId, null);
+      assert.equal(first.source.kind, "google");
+      assert.equal(first.referer, "https://www.google.com/search");
+      await one.get("/", { referer: base + "/profile" });
+      await flush();
+      assert.equal((await Session.findOne({ sessionId: one.jar.session_id })).source.kind, "google");
+      one.jar.auth_token = sa.token;
+      await one.get("/", { referer: base + "/auth/login" });
+      await flush();
+      assert.equal(String((await Visitor.findOne({ visitorId: one.jar.visitor_id })).userId), String(admin._id));
+      delete one.jar.auth_token;
+      await one.get("/", { referer: base + "/profile" });
+      await flush();
+      assert.equal((await Visitor.findOne({ visitorId: one.jar.visitor_id })).userId, null);
+      assert.equal((await Visit.findById(first._id)).userId, null);
+      const two = client();
+      two.jar.auth_token = sm.token;
+      await two.get("/?utm_source=facebook&utm_campaign=launch");
+      await flush();
+      const ref = await Account.create({ user: referrer._id, code: crypto.randomBytes(12).toString("hex") }),
+        three = client();
+      await three.get("/r/" + ref.code, { referer: "https://l.facebook.com/l.php?u=hidden" });
+      await three.get("/auth/register", { referer: "https://l.facebook.com/l.php?u=hidden" });
+      await flush();
+      const affiliateVisits = await Visit.find({ visitorId: three.jar.visitor_id }).lean();
+      assert.equal(affiliateVisits.length, 2);
+      assert.ok(
+        affiliateVisits.every(v => v.source.kind === "affiliate" && v.source.affiliateUserId === String(referrer._id))
+      );
+      const groups = await analytics.visitors({ days: 1 });
+      assert.equal(groups.items.length, 1);
+      const users = groups.items[0].users.map(u => String(u._id));
+      assert.ok(users.includes(String(admin._id)));
+      assert.ok(users.includes(String(member._id)));
+      assert.equal(users.includes(String(referrer._id)), false);
+      assert.equal(groups.items[0].visitorCount, 3);
+      assert.equal(groups.items[0].currentUser, null);
+      assert.equal((await analytics.visitors({ days: 1, query: "member@example.invalid" })).items.length, 1);
+      analytics.connectPresence({ socketId: "late", visitorId: one.jar.visitor_id, sessionId: one.jar.session_id });
+      const currentSession = await Session.findOne({ sessionId: one.jar.session_id }).lean();
+      analytics.setSource(one.jar.visitor_id, one.jar.session_id, currentSession.source, currentSession.lastVisitAt);
+      await require("../../services/analyticsRecorder").record({
+        now: new Date(Date.now() - 60000),
+        visitorId: one.jar.visitor_id,
+        sessionId: one.jar.session_id,
+        userId: admin._id,
+        path: "/late",
+        ip: "127.0.0.1",
+        userAgent: "Chrome",
+        browser: { name: "Chrome", version: "130" },
+        os: { name: "Other", version: "" },
+        device: "Desktop",
+        bot: false,
+        language: "vi",
+        host: new URL(base).host,
+        protocol: "http",
+        referer: "",
+        headers: {},
+        statusCode: 200,
+        visitId: new mongoose.Types.ObjectId(),
+        sourceInput: { path: "/late", host: new URL(base).host, protocol: "http", query: { utm_source: "facebook" } }
+      });
+      assert.equal((await Session.findOne({ sessionId: one.jar.session_id })).source.kind, "google");
+      assert.equal((await Visitor.findOne({ visitorId: one.jar.visitor_id })).userId, null);
+      assert.equal(analytics.onlineSnapshot().items[0].source.kind, "google");
+      const totals = await analytics.sources(1);
+      assert.equal(totals.sources.google, 4);
+      assert.equal(totals.sources.facebook, 2);
+      assert.equal(totals.sources.affiliate, 2);
+      const history = await analytics.visitorVisits(one.jar.visitor_id);
+      assert.ok(history.some(v => v.userId?.name === "Admin"));
+      assert.ok(history.some(v => v.userId === null));
+      await Visit.create({
+        visitorId: "legacy",
+        sessionId: "legacy",
+        ip: "127.0.0.2",
+        path: "/",
+        referer: "",
+        createdAt: new Date()
+      });
+      assert.equal((await analytics.sources(1)).sources.unknown, 1);
+      const prior = await Visit.countDocuments();
+      await one.get("/api/system/health");
+      await one.get("/admin");
+      await flush();
+      assert.equal(await Visit.countDocuments(), prior);
+    } finally {
+      await new Promise(r => server?.close(r));
+      await mongoose.connection.dropDatabase();
+      await mongoose.disconnect();
+      analytics.clearPresence();
+    }
+  }
+);

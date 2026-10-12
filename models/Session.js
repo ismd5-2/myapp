@@ -36,6 +36,8 @@ const sessionSchema = new mongoose.Schema(
     sessionId: { type: String, required: true, unique: true, index: true },
     visitorId: { type: String, required: true, index: true },
     userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", index: true, default: null },
+    source: { type: mongoose.Schema.Types.Mixed, default: null },
+    lastVisitAt: { type: Date, default: null },
     ip: { type: String, trim: true },
     userAgent: { type: String, trim: true },
     currentPath: { type: String, trim: true },

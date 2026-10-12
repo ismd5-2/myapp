@@ -2185,7 +2185,7 @@
       "visitor_ip": "Visitor / IP",
       "device": "Device",
       "visitors_3": "Visitors",
-      "search_ip_visitor_id_browser": "Search IP, Visitor ID, browser...",
+      "search_ip_visitor_id_browser": "Search IP, account, source or browser",
       "ip_visitor": "IP / Visitor",
       "browser": "Browser",
       "ip_visitor_details": "IP visitor details",
@@ -3004,5 +3004,22 @@
     "notice_available": "Commission {{amount}} for order {{reference}} is available.",
     "notice_paid": "Commission {{amount}} for order {{reference}} has been settled.",
     "notice_canceled": "Commission for order {{reference}} was canceled or adjusted after a refund."
+  },
+  "analytics_v2": {
+    "guest": "Guest / signed out",
+    "account": "Account",
+    "accounts": "Identified accounts",
+    "current_account": "Account at the latest visit",
+    "source": "Traffic source",
+    "sources_seen": "Sources observed at this IP",
+    "source_title": "Traffic sources (page views)",
+    "source_hint": "Direct / no referrer may mean a typed URL, bookmark or a link that hides its referrer; these cannot be distinguished reliably. A shared IP can represent several people, not one account.",
+    "affiliate": "Affiliate link",
+    "google": "Google",
+    "facebook": "Facebook",
+    "zalo": "Zalo",
+    "direct": "Direct / no referrer",
+    "other": "Other website / campaign",
+    "unknown": "Unknown source"
   }
 }
