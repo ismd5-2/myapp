@@ -1,3 +1,10 @@
+## 1.61.0 — 2026-10-13
+
+- Thêm robots.txt, sitemap.xml chỉ chứa trang chủ công khai và canonical HTTP Link cho cả homepage addon.
+- Loại trang tài khoản/API/quản trị khỏi indexing bằng X-Robots-Tag; giữ nguyên quyền truy cập.
+- Hỗ trợ tệp xác minh Google Search Console theo config có allowlist tên/nội dung; tài khoản/xác minh/gửi yêu cầu Google thực tế vẫn cần hoàn tất.
+- Không thêm dependency/env/port/migration; bổ sung HTTP regression và runbook.
+
 ## 1.60.0 — 2026-10-12
 
 - Sửa tên tài khoản xác thực trong thống kê online/IP/lịch sử; đăng xuất và phản hồi chậm không giữ hoặc ghi đè sai danh tính.

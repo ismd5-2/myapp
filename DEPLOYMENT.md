@@ -1,3 +1,7 @@
+## Google indexing 1.61.0 — 2026-10-13
+
+Dùng site_url (nếu có) hoặc APP_URL hiện tại làm origin canonical/sitemap; không lấy Host từ request. Giữ URL HTTPS chính thức chính xác. robots.txt và sitemap.xml đăng ký trước guards; sitemap trả 503 khi chưa setup/origin hợp lệ. Không thêm env/service/port/migration. Google Search Console: URL-prefix HTTPS, tệp HTML do Google cấp có thể phục vụ qua config google_search_console_verification (string chỉ tên google<hex>.html), giữ config này qua backup/update để duy trì xác minh. Chưa có token thì không tạo chứng nhận giả. Gửi /sitemap.xml và inspect trang chủ trên tài khoản đã xác minh; Google tự quyết định index. Runbook [docs/GOOGLE_INDEXING.md](docs/GOOGLE_INDEXING.md). Full CI chỉ theo yêu cầu.
+
 ## Thống kê 1.60.0 — 2026-10-12
 
 Không thêm env/service/port/dependency hay migration; giữ cookie visitor/session và cấu hình bật/tắt thống kê hiện có. Các trường source/knownUserIds/lastVisitAt là additive; dữ liệu cũ chỉ suy ra nguồn từ referrer có bằng chứng, không gán ngược danh tính. Backup/restore giữ visits, visitors, sessions như hiện có. Deploy bằng CI/pipeline chuẩn, kiểm exact runtime SHA và health/readiness; Full CI chỉ theo yêu cầu. Hướng dẫn đối chiếu nhận diện/nguồn và giới hạn direct: [docs/ANALYTICS_ATTRIBUTION.md](docs/ANALYTICS_ATTRIBUTION.md).
