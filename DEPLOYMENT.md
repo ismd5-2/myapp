@@ -1,3 +1,7 @@
+## Thống kê 1.60.0 — 2026-10-12
+
+Không thêm env/service/port/dependency hay migration; giữ cookie visitor/session và cấu hình bật/tắt thống kê hiện có. Các trường source/knownUserIds/lastVisitAt là additive; dữ liệu cũ chỉ suy ra nguồn từ referrer có bằng chứng, không gán ngược danh tính. Backup/restore giữ visits, visitors, sessions như hiện có. Deploy bằng CI/pipeline chuẩn, kiểm exact runtime SHA và health/readiness; Full CI chỉ theo yêu cầu. Hướng dẫn đối chiếu nhận diện/nguồn và giới hạn direct: [docs/ANALYTICS_ATTRIBUTION.md](docs/ANALYTICS_ATTRIBUTION.md).
+
 ## Affiliate M4 — 1.59.0, 2026-10-12
 
 Giữ Mongo replica/volume/khóa của M1–M3, không thêm env/service/port/dependency. Chương trình mặc định OFF, chính sách hoa hồng sản phẩm Off; Admin đặt chính sách thật trước khi dùng. Backup thêm toàn bộ affiliate collections cùng ví/đơn/audit/notice/migration. Migration M4 khai báo backward-compatible và tự tạo index; gate chặn downgrade về M3 không biết clawback/debt/refund. Giữ file/checksum migration M3 đã apply; cài mới từ trước M3 cần maintenance CLI như [docs/AFFILIATE_M4.md](docs/AFFILIATE_M4.md). Phục hồi bằng forward M4 hoặc checkpoint đồng bộ, không xóa marker/ledger hoặc reset debt. Pipeline exact SHA, health/readiness/provider smoke vẫn giữ; Full CI chỉ theo yêu cầu.

@@ -1,3 +1,10 @@
+## 1.60.0 — 2026-10-12
+
+- Sửa tên tài khoản xác thực trong thống kê online/IP/lịch sử; đăng xuất và phản hồi chậm không giữ hoặc ghi đè sai danh tính.
+- Thêm nguồn affiliate cùng tên người gửi link, Google, Facebook, Zalo, website khác và direct/unknown; giữ nguồn phiên khi chuyển trang nội bộ.
+- Thống kê realtime theo quyền, tìm kiếm tài khoản/nguồn, Metronic Việt/Anh; phân biệt lịch sử tài khoản chung IP và dữ liệu khách.
+- Bổ sung kiểm thử Mongo/Chromium và runbook; không thêm dependency, env, port hoặc migration.
+
 ## 1.59.0 — 2026-10-12
 
 - Thêm giới thiệu một cấp với link/click/token máy chủ và attribution bất biến trước signup, thời hạn 30 ngày mặc định.

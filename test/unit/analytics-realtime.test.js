@@ -9,14 +9,14 @@ const read = file => localizedSource(fs.readFileSync(path.join(root, file), "utf
 const analytics = require("../../services/analytics");
 const analyticsMiddleware = require("../../middleware/analytics");
 
-test("analytics tracks frontend pages but excludes APIs and admin traffic", () => {
+test("analytics tracks public pages for all accounts but excludes APIs and administration pages", () => {
   const request = (path, user = null) => ({ method: "GET", path, user });
   assert.equal(analyticsMiddleware.shouldTrack(request("/")), true);
   assert.equal(analyticsMiddleware.shouldTrack(request("/profile")), true);
   assert.equal(analyticsMiddleware.shouldTrack(request("/auth/login")), true);
   assert.equal(analyticsMiddleware.shouldTrack(request("/api/system/health")), false);
   assert.equal(analyticsMiddleware.shouldTrack(request("/admin")), false);
-  assert.equal(analyticsMiddleware.shouldTrack(request("/", { role: "admin" })), false);
+  assert.equal(analyticsMiddleware.shouldTrack(request("/", { role: "admin" })), true);
   assert.equal(analyticsMiddleware.shouldTrack(request("/.env")), false);
   assert.equal(analyticsMiddleware.shouldTrack(request("/.env.local")), false);
   assert.equal(analyticsMiddleware.shouldTrack(request("/@fs/.env")), false);

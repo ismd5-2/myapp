@@ -2185,7 +2185,7 @@
       "visitor_ip": "Visitor / IP",
       "device": "Thiết bị",
       "visitors_3": "Khách truy cập",
-      "search_ip_visitor_id_browser": "Tìm IP, Visitor ID, trình duyệt...",
+      "search_ip_visitor_id_browser": "Tìm IP, tài khoản, nguồn hoặc trình duyệt",
       "ip_visitor": "IP / Visitor",
       "browser": "Trình duyệt",
       "ip_visitor_details": "Thông tin theo IP",
@@ -3004,5 +3004,22 @@
     "notice_available": "Hoa hồng {{amount}} cho đơn {{reference}} đã khả dụng.",
     "notice_paid": "Hoa hồng {{amount}} cho đơn {{reference}} đã quyết toán.",
     "notice_canceled": "Hoa hồng cho đơn {{reference}} đã hủy hoặc điều chỉnh do hoàn tiền."
+  },
+  "analytics_v2": {
+    "guest": "Khách / chưa đăng nhập",
+    "account": "Tài khoản",
+    "accounts": "Tài khoản đã nhận diện",
+    "current_account": "Tài khoản ở lần truy cập gần nhất",
+    "source": "Nguồn truy cập",
+    "sources_seen": "Các nguồn đã ghi nhận tại IP này",
+    "source_title": "Nguồn truy cập (lượt xem)",
+    "source_hint": "Trực tiếp / không có nguồn gửi có thể là gõ URL, bookmark hoặc link bị ẩn Referer; không thể phân biệt chắc chắn. IP dùng chung có thể có nhiều người, không đồng nhất IP với một tài khoản.",
+    "affiliate": "Link affiliate",
+    "google": "Google",
+    "facebook": "Facebook",
+    "zalo": "Zalo",
+    "direct": "Trực tiếp / không có nguồn gửi",
+    "other": "Website / chiến dịch khác",
+    "unknown": "Chưa xác định nguồn"
   }
 }

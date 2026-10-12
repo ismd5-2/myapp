@@ -27,6 +27,20 @@
     const loadScript = ctx.loadScript;
     const loadScripts = ctx.loadScripts;
     const TABLE_PAGE_SIZE = ctx.TABLE_PAGE_SIZE;
+    const at = (key, vars) => App.t(["analytics_v2", key].join("."), vars);
+    const accountName = u => (u ? u.name || u.username || u.email || String(u._id || "") : at("guest"));
+    const sourceText = source => {
+      const kinds = ["affiliate", "google", "facebook", "zalo", "direct", "other", "unknown"];
+      const kind = kinds.includes(source?.kind) ? source.kind : "unknown";
+      const extra =
+        kind === "affiliate"
+          ? source.affiliateName || source.affiliateUserId
+          : kind === "other"
+            ? source.host || source.campaignSource
+            : "";
+      return at(kind) + (extra ? " · " + extra : "");
+    };
+    let analyticsDataCleanup = null;
     let analyticsOnlineHandler = null;
     let analyticsConnectHandler = null;
     let analyticsDisconnectHandler = null;
@@ -38,6 +52,8 @@
     let sshCleanup = null;
     const stopSystemLogsLive = () => {};
     async function analyticsDashboard(days = 7) {
+      analyticsDataCleanup?.();
+      analyticsDataCleanup = null;
       stopSystemLogsLive();
       window.__layoutEditorCleanup?.();
       auditCleanup?.();
@@ -134,6 +150,7 @@
       header.append(title, controls);
       panel.append(header);
 
+      const statValues = [];
       const stats = node("div", "", "row g-4 mb-6");
       const cards = [
         [App.t("frontend.analytics.online_now"), data.online?.visitors || 0, "success", "people"],
@@ -152,7 +169,9 @@
         symbolLabel.append(node("i", "", "ki-duotone ki-" + iconName + " fs-2 text-" + colorName));
         symbol.append(symbolLabel);
         top.append(node("div", label, "text-muted fw-semibold fs-7"), symbol);
-        body.append(top, node("div", value, "fs-2x fw-bold text-gray-900"));
+        const number = node("div", value, "fs-2x fw-bold text-gray-900");
+        statValues.push(number);
+        body.append(top, number);
         card.append(body);
         col.append(card);
         stats.append(col);
@@ -220,16 +239,20 @@
       ph.append(phr);
       pagesTable.append(ph);
       const pb = node("tbody");
-      for (const [index, item] of (data.topPages || []).entries()) {
-        const tr = node("tr");
-        cell(tr, node("span", index + 1, "badge badge-light-secondary"));
-        cell(tr, node("span", item.path || "/", "fw-semibold text-gray-900 text-break"));
-        cell(tr, item.pageViews);
-        cell(tr, item.uniqueVisitors);
-        cell(tr, durationText(item.averageDurationMs));
-        pb.append(tr);
+      function renderTopPages(items) {
+        pb.replaceChildren();
+        for (const [index, item] of (items || []).entries()) {
+          const tr = node("tr");
+          cell(tr, node("span", index + 1, "badge badge-light-secondary"));
+          cell(tr, node("span", item.path || "/", "fw-semibold text-gray-900 text-break"));
+          cell(tr, item.pageViews);
+          cell(tr, item.uniqueVisitors);
+          cell(tr, durationText(item.averageDurationMs));
+          pb.append(tr);
+        }
+        empty(pb);
       }
-      empty(pb);
+      renderTopPages(data.topPages);
       pagesTable.append(pb);
       pagesWrap.append(pagesTable);
       pagesBody.append(pagesWrap);
@@ -274,6 +297,26 @@
       row.append(breakdownCol);
       panel.append(row);
 
+      const sourceCard = node("div", "", "card card-body mb-6");
+      sourceCard.dataset.analyticsSources = "1";
+      sourceCard.append(node("h3", at("source_title"), "fs-4"), node("p", at("source_hint"), "text-muted fs-7"));
+      const sourceBody = node("div", "", "row g-3");
+      sourceCard.append(sourceBody);
+      panel.append(sourceCard);
+      async function refreshSources() {
+        const result = await request("/api/admin/analytics/sources?days=" + days);
+        if (!ctx.isActive("analytics")) return;
+        sourceBody.replaceChildren();
+        for (const [kind, count] of Object.entries(result.sources)) {
+          const cell = node("div", "", "col-6 col-md-3");
+          cell.append(node("div", at(kind), "text-muted fs-7"), node("strong", count, "fs-4"));
+          sourceBody.append(cell);
+        }
+        const refs = (result.details || []).filter(x => x.source.kind === "affiliate");
+        for (const item of refs)
+          sourceBody.append(node("p", sourceText(item.source) + " · " + item.count, "text-break fs-7 mb-0"));
+      }
+      await refreshSources();
       const onlineCard = node("div", "", "card card-flush border border-gray-200 shadow-sm mb-6");
       const onlineHead = node("div", "", "card-header border-0 pt-5");
       const onlineTitle = node("h3", "", "card-title fw-bold");
@@ -288,6 +331,7 @@
       [
         App.t("frontend.analytics.visitor_ip"),
         "URL",
+        at("source"),
         App.t("frontend.analytics.device"),
         App.t("pages.activity")
       ].forEach(x => ohr.append(node("th", x)));
@@ -303,15 +347,18 @@
       const renderOnline = snapshot => {
         onlineBody.replaceChildren();
         onlineCount.textContent = String(snapshot?.visitors || 0);
+        if (statValues[0]) statValues[0].textContent = String(snapshot?.visitors || 0);
         for (const item of snapshot?.items || []) {
           const tr = node("tr");
           const who = node("div");
           who.append(
-            node("div", item.visitorId || "—", "fw-semibold fs-7 text-gray-900"),
+            node("div", accountName(item.user), "fw-semibold fs-7 text-gray-900"),
+            node("div", item.visitorId || "—", "text-muted fs-8 text-break"),
             node("div", item.ip || "—", "text-muted fs-8")
           );
           cell(tr, who);
           cell(tr, item.path || "/");
+          cell(tr, sourceText(item.source));
           const device = node("div");
           device.append(
             node("div", item.client?.platform || "—", "fw-semibold"),
@@ -365,6 +412,8 @@
         vhr = node("tr", "", "text-muted fs-7 text-uppercase");
       [
         App.t("frontend.analytics.ip_visitor"),
+        at("accounts"),
+        at("source"),
         App.t("frontend.analytics.browser"),
         App.t("frontend.analytics.device"),
         App.t("frontend.core_platform.last_seen"),
@@ -384,7 +433,8 @@
       const detailHost = node("div", "", "mb-6");
       panel.append(detailHost);
 
-      let visitorPage = 1;
+      let visitorPage = 1,
+        visitorRead = 0;
       async function showVisitorDetail(visitor) {
         detailHost.replaceChildren();
 
@@ -407,6 +457,7 @@
         const db = node("div", "", "card-body pt-2");
 
         const accounts = [
+          ...(visitor.users || []).map(accountName),
           ...new Set(
             (visits || [])
               .flatMap(item => {
@@ -426,8 +477,14 @@
         const meta = node("div", "", "row g-4 mb-6");
         const pairs = [
           ["IP", visitor.ip],
+          [at("current_account"), accountName(visitor.currentUser)],
+          [at("source"), sourceText(visitor.lastSource)],
+          [at("sources_seen"), [...new Set((visitor.sources || []).map(sourceText))].join(", ") || at("unknown")],
           [App.t("frontend.analytics.visitor_ids"), visitor.visitorCount || visitorIds.length || 1],
-          [App.t("frontend.analytics.known_accounts"), accounts.length ? accounts.join(", ") : "Guest"],
+          [
+            App.t("frontend.analytics.known_accounts"),
+            accounts.length ? [...new Set(accounts)].join(", ") : at("guest")
+          ],
           [
             App.t("frontend.analytics.latest_browser"),
             (visitor.browser || "Other") + (visitor.browserVersion ? " " + visitor.browserVersion : "")
@@ -484,7 +541,8 @@
           "URL",
           App.t("frontend.analytics.duration"),
           "HTTP",
-          App.t("frontend.analytics.referrer"),
+          at("account"),
+          at("source"),
           words.actions
         ].forEach(x => vthr.append(node("th", x)));
         vth.append(vthr);
@@ -500,7 +558,8 @@
           cell(tr, visit.path || "/");
           cell(tr, durationText(visit.durationMs));
           cell(tr, visit.statusCode || "—");
-          cell(tr, visit.referer || "Direct");
+          cell(tr, accountName(visit.userId));
+          cell(tr, sourceText(visit.source));
           cell(
             tr,
             button(
@@ -514,7 +573,7 @@
                 const detailRow = node("tr");
                 detailRow.dataset.visitDetail = String(visit._id);
                 const detailCell = node("td");
-                detailCell.colSpan = 7;
+                detailCell.colSpan = 8;
                 const payload = {
                   visitorId: visit.visitorId,
                   sessionId: visit.sessionId,
@@ -525,6 +584,7 @@
                   path: visit.path,
                   pageTitle: visit.pageTitle,
                   referer: visit.referer,
+                  source: visit.source,
                   statusCode: visit.statusCode,
                   browser: visit.browser,
                   browserVersion: visit.browserVersion,
@@ -563,10 +623,12 @@
       }
 
       async function loadVisitors(page = 1) {
+        const turn = ++visitorRead;
         const q = visitorSearch.value.trim();
         const result = await request(
           "/api/admin/analytics/visitors?days=" + days + "&page=" + page + "&limit=25&q=" + encodeURIComponent(q)
         );
+        if (turn !== visitorRead || !ctx.isActive("analytics")) return;
         if (page === 1) visitorBody.replaceChildren();
 
         for (const visitor of result.items || []) {
@@ -586,6 +648,12 @@
           if (visitor.isBot) badges.append(node("span", App.t("frontend.analytics.bot"), "badge badge-light-warning"));
           identity.append(badges);
           cell(tr, identity);
+          const accounts = node("div");
+          accounts.append(node("div", accountName(visitor.currentUser), "fw-semibold"));
+          for (const user of visitor.users || [])
+            accounts.append(node("div", accountName(user), "text-muted fs-8 text-break"));
+          cell(tr, accounts);
+          cell(tr, sourceText(visitor.lastSource));
           cell(tr, (visitor.browser || "Other") + (visitor.browserVersion ? " " + visitor.browserVersion : ""));
           cell(tr, (visitor.device || "Other") + " · " + (visitor.os || "Other"));
           cell(tr, formatted(visitor.lastSeen));
@@ -620,11 +688,71 @@
         searchTimer = setTimeout(() => loadVisitors(1).catch(error => note(error.message, true)), 300);
       });
       await loadVisitors(1);
+      let liveTimer = null,
+        loading = false,
+        dirty = false,
+        disposed = false;
+      const refreshLive = async () => {
+        if (disposed || !ctx.isActive("analytics")) return;
+        dirty = true;
+        if (loading) return;
+        loading = true;
+        try {
+          do {
+            dirty = false;
+            await loadVisitors(1);
+            await refreshSources();
+            const fresh = await request("/api/admin/analytics/dashboard?days=" + days);
+            if (disposed || !ctx.isActive("analytics")) return;
+            const values = [
+              fresh.online?.visitors || 0,
+              fresh.stats.visitors,
+              fresh.stats.sessions,
+              fresh.stats.pageViews,
+              durationText(fresh.stats.averageDurationMs)
+            ];
+            values.forEach((v, i) => {
+              if (statValues[i]) statValues[i].textContent = String(v);
+            });
+            renderOnline(fresh.online);
+            renderTopPages(fresh.topPages);
+            breakdownBody.replaceChildren(node("h3", App.t("frontend.analytics.devices_browsers"), "fw-bold mb-5"));
+            addBreakdown(App.t("frontend.analytics.browsers"), fresh.browsers);
+            addBreakdown(App.t("frontend.analytics.devices"), fresh.devices);
+            addBreakdown(App.t("frontend.analytics.operating_systems"), fresh.operatingSystems);
+            if (analyticsChart)
+              analyticsChart.updateSeries([
+                { name: App.t("frontend.analytics.page_views_2"), data: fresh.daily.map(x => x.pageViews) },
+                { name: App.t("frontend.analytics.visitors"), data: fresh.daily.map(x => x.visitors) }
+              ]);
+          } while (dirty && !disposed);
+        } catch (e) {
+          if (!disposed) note(e.message, true);
+        } finally {
+          loading = false;
+        }
+      };
+      const changed = () => {
+        clearTimeout(liveTimer);
+        liveTimer = setTimeout(refreshLive, 200);
+      };
+      window.App?.socket?.on("analytics:changed", changed);
+      window.App?.socket?.on("connect", changed);
+      analyticsDataCleanup = () => {
+        disposed = true;
+        clearTimeout(liveTimer);
+        clearTimeout(searchTimer);
+        visitorRead++;
+        window.App?.socket?.off("analytics:changed", changed);
+        window.App?.socket?.off("connect", changed);
+      };
     }
 
     return {
       views: { analytics: analyticsDashboard },
       cleanup() {
+        analyticsDataCleanup?.();
+        analyticsDataCleanup = null;
         if (analyticsOnlineHandler) window.removeEventListener("analytics:online", analyticsOnlineHandler);
         if (analyticsConnectHandler) window.App?.socket?.off("connect", analyticsConnectHandler);
         if (analyticsDisconnectHandler) window.App?.socket?.off("disconnect", analyticsDisconnectHandler);

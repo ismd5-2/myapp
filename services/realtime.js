@@ -411,6 +411,7 @@ function init(server) {
         visitorId: socket.data.visitorId,
         sessionId: socket.data.sessionId,
         userId: socket.data.userId,
+        user: analytics.identity(socket.data.userId ? socket.data.user : null),
         ip: socket.data.ip,
         userAgent: socket.data.userAgent
       });
@@ -425,7 +426,18 @@ function init(server) {
       }
 
       const handleActivity = async payload => {
-        if (isAdmin || !socket.data.visitorId || !tracking.enabled()) return;
+        if (!socket.data.visitorId || !tracking.enabled()) return;
+        if (
+          !require("../middleware/analytics").shouldTrack({
+            method: "GET",
+            path: String(payload?.path || "/"),
+            get: () => socket.data.userAgent
+          })
+        ) {
+          analytics.disconnectPresence(base());
+          broadcastOnline();
+          return;
+        }
         const data = {
           ...base(),
           visitId: String(payload?.visitId || ""),
@@ -437,6 +449,11 @@ function init(server) {
         clusterPublish("visitor-presence-touch", { data });
         try {
           await analytics.updateActivity(data);
+          const session = await require("../models/Session")
+            .findOne({ sessionId: data.sessionId, visitorId: data.visitorId })
+            .select("source")
+            .lean();
+          if (session?.source) analytics.setSource(data.visitorId, data.sessionId, session.source);
         } catch (error) {
           logger.error("analytics.socket_activity_failed", { error });
         }
@@ -458,7 +475,15 @@ function init(server) {
       socket.on("analytics:heartbeat", handleActivity);
       socket.on("analytics:page", handleActivity);
       socket.on("analytics:leave", async payload => {
-        if (isAdmin || !socket.data.visitorId) return;
+        if (
+          !socket.data.visitorId ||
+          !require("../middleware/analytics").shouldTrack({
+            method: "GET",
+            path: String(payload?.path || "/"),
+            get: () => socket.data.userAgent
+          })
+        )
+          return;
         const data = {
           ...base(),
           visitId: String(payload?.visitId || ""),

@@ -1,3 +1,13 @@
+## Thống kê danh tính và nguồn — core 1.60.0, 2026-10-12
+
+Sửa nhận diện bằng tài khoản đã xác thực trên từng lượt truy cập và phiên realtime; đăng xuất xóa danh tính hiện tại nhưng giữ lịch sử tài khoản đã thấy. IP có thể dùng chung, không đồng nhất IP với một người; lượt khách cũ không được gắn ngược vào tài khoản. Nhận diện cả Admin trên trang công khai, vẫn loại trang quản trị/API/bot/tài nguyên.
+
+Nguồn phiên gồm affiliate (link hợp lệ và tên người giới thiệu), Google, Facebook, Zalo, website khác, trực tiếp/không có referrer và không xác định. Link affiliate được thống kê dù chương trình hoa hồng OFF; không thay attribution tài chính. Giữ nguồn khi chuyển trang nội bộ, loại query/credential khỏi referrer, kiểm domain chính xác và chống phản hồi chậm ghi đè nguồn/danh tính mới. Direct không đủ bằng chứng phân biệt tự gõ URL, bookmark hay trình duyệt che referrer.
+
+Metronic vi/en, bảng IP/tài khoản/lịch sử/nguồn, tìm theo tên/email/nguồn và Socket.IO theo quyền. Kiểm thử Mongo xác thực/đăng xuất/chung IP/affiliate/legacy/response ordering và Chromium vi/en 390/1280 PASS trên VPS2. Fast CI và exact-head GitHub/main/deploy/runtime là gate riêng, evidence ghi trong PR phát hành. Không Full CI; R8/HA PAUSED. Runbook [ANALYTICS_ATTRIBUTION.md](docs/ANALYTICS_ATTRIBUTION.md).
+
+M4 đã hoàn tất: PR #11, main/runtime db1098fca075ddfe9c8f3ff7fda52571f8fe1a57 (1.59.0), main CI 38269039315 và Deploy Production 38269088913 PASS, health/readiness và browser production vi/en 390/1280 PASS.
+
 ## Giới thiệu / M4 — core 1.59.0, 2026-10-12
 
 Affiliate một cấp: link riêng, lượt mở link/tài khoản/đơn hợp lệ; cookie HttpOnly token ngẫu nhiên với record máy chủ, thời hạn mặc định 30 ngày. Link phải được mở trước khi tạo tài khoản; gắn một lần ở đăng ký hoặc phiên đầu chung cho password/social/passkey. Không gắn lại tài khoản cũ, tự giới thiệu hoặc tái sử dụng click đã nhận tài khoản. Không tính nạp tiền; chỉ checkout đơn fulfilled. Admin cấu hình phần trăm (basis point nguyên) hoặc VND mỗi đơn vị theo sản phẩm, cap theo tiền dòng và snapshot chính sách khi mua. Pending → Admin approve/cancel → available → chủ hoa hồng quyết toán vào ví.

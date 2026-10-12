@@ -34,6 +34,9 @@ const visitorSchema = new mongoose.Schema(
   {
     visitorId: { type: String, required: true, unique: true, index: true },
     userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", index: true, default: null },
+    lastSource: { type: mongoose.Schema.Types.Mixed, default: null },
+    knownUserIds: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
+    lastVisitAt: { type: Date, default: null },
     ip: { type: String, trim: true, index: true },
     userAgent: { type: String, trim: true },
     browser: { type: String, default: "Other" },
