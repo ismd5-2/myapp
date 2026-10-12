@@ -67,6 +67,7 @@ module.exports = app => {
 };
 // Registered before session, setup and maintenance guards, like static assets.
 module.exports.public = app => {
+  app.use(require("./seo"));
   app.use("/api/system/ci-progress", require("./ciProgress"));
   app.use(require("./pwa"));
   app.use("/api/security/csp-report", require("./securityReports"));

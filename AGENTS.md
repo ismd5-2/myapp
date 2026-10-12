@@ -1,3 +1,11 @@
+## Google indexing — core 1.61.0, 2026-10-13
+
+Public robots.txt và sitemap.xml hoạt động độc lập guard đăng nhập, canonical Link header cho trang chủ core/addon với origin từ site_url/APP_URL tin cậy. Sitemap chỉ liệt kê trang chủ công khai; không đoán các URL cần đăng nhập hoặc tiện ích chưa được đánh giá. X-Robots-Tag noindex/nofollow cho API/quản trị/xác thực/hồ sơ/ví/cửa hàng/affiliate; bảo vệ quyền truy cập hiện có giữ nguyên.
+
+Tệp xác minh Google tùy chọn từ config google_search_console_verification: tên google<hex>.html hợp lệ, nội dung cố định chính xác, không nhận arbitrary HTML/path. Mặc định chưa cấu hình. Không thêm dependency/env/port/migration. Kiểm thử HTTP thực gồm Host injection, fallback origin, sitemap whitelist, private noindex, verification match/404 và setup chưa xong.
+
+Triển khai kỹ thuật và Search Console là hai bước riêng: tài khoản/xác minh/gửi sitemap/request indexing vẫn PENDING tới khi có thao tác Google thực tế. Google quyết định việc lập chỉ mục; sitemap hoặc HTTP200 không chứng nhận đã index. Full CI không được yêu cầu; R8/HA PAUSED. Runbook [GOOGLE_INDEXING.md](docs/GOOGLE_INDEXING.md). CI/runtime evidence ghi trong PR phát hành.
+
 ## Thống kê danh tính và nguồn — core 1.60.0, 2026-10-12
 
 Sửa nhận diện bằng tài khoản đã xác thực trên từng lượt truy cập và phiên realtime; đăng xuất xóa danh tính hiện tại nhưng giữ lịch sử tài khoản đã thấy. IP có thể dùng chung, không đồng nhất IP với một người; lượt khách cũ không được gắn ngược vào tài khoản. Nhận diện cả Admin trên trang công khai, vẫn loại trang quản trị/API/bot/tài nguyên.
