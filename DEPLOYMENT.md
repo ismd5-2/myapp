@@ -1,3 +1,7 @@
+## Ví M1 — core 1.56.0, 2026-10-12
+
+Compose MongoDB chạy replica set một node app-rs, vẫn giữ volume mongodb_data. Healthcheck mount deploy/mongo-init.js, tự initiate duy nhất khi chưa có config và chờ writable primary. Không thêm port public/secret/dependency. Backup database trước recreate Mongo; giữ cả số dư và ledger khi backup/restore. URI nội bộ hiện có tự phát hiện replica; Mongo ngoài Compose cần replica set/mongos trước ghi ví. Đây không phải HA. Có reconnect ngắn khi chuyển standalone; rollback giữ volume/collection, không xóa oplog/local. Chi tiết API/đối soát/kiểm thử: [docs/WALLET_M1.md](docs/WALLET_M1.md). Full CI vẫn chỉ theo yêu cầu.
+
 ## Admin Full CI realtime — 1.55.1, 2026-10-12
 
 Nút Chạy Full CI dùng host token Actions read/write và SSH updater hiện có; không cần vào GitHub. Full CI thêm id-token:write để gửi log kiểm thử đã lọc qua OIDC, không cần thêm secret. Callback audience phải khớp APP_URL HTTPS của app với CI_LIVE_AUDIENCE ở workflow. Các scope repo/workflow/main/SHA đã pin, đổi repo/domain cần cập nhật đồng bộ; log có TTL 24 giờ và chỉ updates.read xem được. Runbook [docs/ADMIN_FULL_CI.md](docs/ADMIN_FULL_CI.md). Telemetry không thay chứng nhận GitHub CI/recorder.

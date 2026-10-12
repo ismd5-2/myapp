@@ -1,4 +1,4 @@
-<section data-admin-root data-admin-role="<%=(typeof user !== 'undefined' ? user.role : 'admin')%>" data-admin-grants="<%=JSON.stringify(typeof adminGrants !== 'undefined' ? adminGrants : [])%>" data-lang="<%=lang%>">
+<section data-admin-root data-admin-user-id="<%=String(typeof user !== 'undefined' ? user._id : '')%>" data-admin-role="<%=(typeof user !== 'undefined' ? user.role : 'admin')%>" data-admin-grants="<%=JSON.stringify(typeof adminGrants !== 'undefined' ? adminGrants : [])%>" data-lang="<%=lang%>">
   <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-5">
     <div><h1><%=t("nav.admin")%></h1><p class="text-muted"><%=t("admin.description")%></p></div>
     <button class="btn btn-sm btn-light-primary align-self-start align-self-md-auto" type="button" data-admin-refresh><%=t("admin.refresh")%></button>
@@ -6,7 +6,7 @@
   <div class="alert d-none" role="status" data-admin-message></div>
   <div class="row g-3 mb-5" data-admin-summary></div>
   <div class="d-flex flex-nowrap overflow-auto gap-2 mb-5 pb-2" role="tablist">
-    <% for (const tab of ["analytics","users","site","system","core","addons"]) { %>
+    <% for (const tab of ["analytics","users","wallets","site","system","core","addons"]) { %>
       <button type="button" class="btn btn-sm text-nowrap flex-shrink-0 <%=tab === "analytics" ? "btn-primary" : "btn-light"%>" data-admin-tab="<%=tab%>"><%=t("admin." + tab)%></button>
     <% } %>
   </div>

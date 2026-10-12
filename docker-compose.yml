@@ -143,19 +143,21 @@ services:
 
   mongodb:
     image: mongo:8
+    command: ["mongod", "--replSet", "app-rs", "--bind_ip_all", "--oplogSize", "128"]
     logging: *default-logging
     restart: unless-stopped
     stop_grace_period: 30s
     security_opt:
       - no-new-privileges:true
     healthcheck:
-      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      test: ["CMD", "mongosh", "--quiet", "/opt/app/mongo-init.js"]
       interval: 10s
       timeout: 5s
       retries: 5
       start_period: 10s
     volumes:
       - mongodb_data:/data/db
+      - ./deploy/mongo-init.js:/opt/app/mongo-init.js:ro
 
 volumes:
   mongodb_data:
