@@ -1,3 +1,9 @@
+## [1.56.0] - 2026-10-12
+
+- Add VND user wallets and an append-only ledger; atomic balance/ledger/audit/in-app-notification writes, replay protection and concurrent debit safety.
+- Add Metronic user wallet and permission-scoped Admin wallet adjustment/history, recent-auth, i18n and Socket.IO invalidation.
+- Enable a single-node MongoDB replica set on the existing Compose volume for transactions; add isolated replica integration/browser tests and deployment/rollback guidance.
+
 ## [1.55.2] - 2026-10-12
 
 - Preserve open Storage Lifecycle actions during realtime status refresh.

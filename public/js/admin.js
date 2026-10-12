@@ -273,6 +273,7 @@
     const moduleSources = {
       analytics: "/js/admin/analytics.js",
       users: "/js/admin/users.js",
+      wallets: "/js/admin/wallets.js",
       website: "/js/admin/website.js",
       system: "/js/admin/system.js",
       addons: "/js/admin/addons.js",
@@ -281,6 +282,7 @@
     const viewModules = {
       analytics: "analytics",
       users: "users",
+      wallets: "wallets",
       site: "website",
       languages: "website",
       configs: "website",
@@ -347,6 +349,7 @@
     const viewGrant = {
       analytics: "analytics.read",
       users: "users.read",
+      wallets: "wallets.read",
       site: "settings.read",
       languages: "languages.read",
       configs: "settings.read",

@@ -24,6 +24,8 @@ module.exports = app => {
   app.use("/api/addons", addons.api);
   app.use("/addons", addons.pages);
 
+  app.use("/api/wallet", require("./wallet").api);
+  app.use("/api/admin/wallets", require("./wallet").admin);
   app.use("/api/auth", authRoutes);
   app.use("/api/core", require("./coreApi"));
 

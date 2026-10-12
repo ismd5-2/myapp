@@ -26,6 +26,12 @@ const { page } = require("../services/view");
 
 const router = express.Router();
 
+router.get(
+  "/wallet",
+  middleware.pageAuth,
+  page("wallet/content", req => req.t("wallet.my_wallet"))
+);
+
 const appName = () => process.env.APP_NAME || "Application";
 const title = (req, key) => `${req.t(key)} - ${appName()}`;
 
