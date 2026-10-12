@@ -1,3 +1,7 @@
+## Nạp tiền M2 — core 1.57.0, 2026-10-12
+
+Giữ MongoDB replica app-rs và volume hiện có của M1. Không thêm port, secret hay dependency. Sau deploy, Admin > Yêu cầu nạp tiền cấu hình hướng dẫn thanh toán thật, min/max và thời hạn rồi bật nạp tiền. Mặc định OFF, không tự nhập dữ liệu ngân hàng từ app cũ. Snapshot yêu cầu cũ không đổi khi sửa cấu hình. Backup phải bao gồm walletdeposits cùng wallets, wallettransactions, auditlogs, notifications và configs. Khi rollback về M1, giữ dữ liệu và replica; yêu cầu nạp tạm không có giao diện/API, không xóa giao dịch source=deposit hoặc index sourceId. Khôi phục M2 trên cùng dữ liệu để tiếp tục; không cộng tay lại một khoản đã duyệt. Hướng dẫn [docs/WALLET_M2.md](docs/WALLET_M2.md); Full CI chỉ theo yêu cầu.
+
 ## Ví M1 — core 1.56.0, 2026-10-12
 
 Compose MongoDB chạy replica set một node app-rs, vẫn giữ volume mongodb_data. Healthcheck mount deploy/mongo-init.js, tự initiate duy nhất khi chưa có config và chờ writable primary. Không thêm port public/secret/dependency. Backup database trước recreate Mongo; giữ cả số dư và ledger khi backup/restore. URI nội bộ hiện có tự phát hiện replica; Mongo ngoài Compose cần replica set/mongos trước ghi ví. Đây không phải HA. Có reconnect ngắn khi chuyển standalone; rollback giữ volume/collection, không xóa oplog/local. Chi tiết API/đối soát/kiểm thử: [docs/WALLET_M1.md](docs/WALLET_M1.md). Full CI vẫn chỉ theo yêu cầu.

@@ -1,3 +1,10 @@
+## [1.57.0] - 2026-10-12
+
+- Add manual deposit requests, unique payment references, owner history and immutable amount/payment instructions/deadline snapshots.
+- Add permission-scoped Admin deposit configuration and recent-auth approval/rejection; credit the wallet, ledger, request status, audit and in-app notifications in one transaction.
+- Protect creation retries, concurrent reviews, first-wallet creation races and expired requests; reuse M1 wallet posting and add Mongo/Chromium acceptance.
+- Deposits remain disabled until real payment instructions are configured and explicitly enabled; automatic payment providers are outside M2.
+
 ## [1.56.0] - 2026-10-12
 
 - Add VND user wallets and an append-only ledger; atomic balance/ledger/audit/in-app-notification writes, replay protection and concurrent debit safety.
