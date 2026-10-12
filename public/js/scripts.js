@@ -218,6 +218,7 @@
     "/js/scripts.js",
     "/js/vendor/simplewebauthn.js",
     "/js/passkeys.js",
+    "/js/recent-auth.js",
     "/js/pwa.js",
     "/js/notifications.js",
     "/js/global-search.js"

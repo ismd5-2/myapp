@@ -4,9 +4,11 @@ const express = require("express");
 const manager = require("../../services/addons/manager");
 const native = require("../../services/addons/native");
 const UserAddon = require("../../models/UserAddon");
+const commerceAccess = require("../../services/commerceAccess");
 const scopes = require("../../services/apiScopes");
 
 const saved = {
+  enforce: commerceAccess.enforce,
   get: manager.get,
   allowed: manager.allowed,
   execute: manager.execute,
@@ -17,6 +19,10 @@ const saved = {
 test("External addon API requires declared scope, role, enabled addon and owner opt-in", async () => {
   let ownerEnabled = false;
   let available = true;
+  let paidAllowed = true;
+  commerceAccess.enforce = async () => {
+    if (!paidAllowed) throw new (require("../../services/appError"))(403, "shop.purchase_required");
+  };
   const doc = {
     _id: "ai-voice-studio",
     enabled: true,
@@ -51,6 +57,9 @@ test("External addon API requires declared scope, role, enabled addon and owner 
     available = false;
     assert.equal((await request()).status, 404, "unavailable addon denied");
     available = true;
+    paidAllowed = false;
+    assert.equal((await request()).status, 403, "paid addon requires entitlement even with owner opt-in");
+    paidAllowed = true;
     const reply = await request();
     assert.equal(reply.status, 200);
     assert.deepEqual(await reply.json(), { audio: "/voices" });
@@ -66,5 +75,6 @@ test("External addon API requires declared scope, role, enabled addon and owner 
     Object.assign(manager, { get: saved.get, allowed: saved.allowed, execute: saved.execute });
     UserAddon.exists = saved.exists;
     native.external = saved.external;
+    commerceAccess.enforce = saved.enforce;
   }
 });

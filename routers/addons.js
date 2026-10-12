@@ -288,7 +288,10 @@ const api = express.Router();
 api.use(noStore);
 api.use(auth, rateLimit({ windowMs: 60000, max: 60, scope: "addon-api" }));
 api.get("/", async (req, res) => {
-  const items = (await Addon.find({ enabled: true }).lean()).filter(doc => manager.allowed(doc, req.user));
+  const items = await require("../services/commerceAccess").filter(
+    (await Addon.find({ enabled: true }).lean()).filter(doc => manager.allowed(doc, req.user)),
+    req.user
+  );
   const ids = items.map(doc => doc._id);
   const preferences = ids.length
     ? await UserAddon.find({ user: req.user._id, addon: { $in: ids } })
@@ -316,6 +319,7 @@ api.post("/:id/enabled", async (req, res) => {
 
   const doc = await manager.get(req.params.id);
   if (!manager.allowed(doc, req.user)) throw new AppError(404, "addons.not_found");
+  await require("../services/commerceAccess").enforce(doc._id, req.user);
 
   const enabled = req.body.enabled === true;
   const update = { enabled };
@@ -343,6 +347,7 @@ api.get("/:id/ui.js", async (req, res) =>
 api.post("/:id/run", async (req, res) => {
   const doc = await manager.get(req.params.id);
   if (!manager.allowed(doc, req.user)) throw new AppError(404, "addons.not_found");
+  await require("../services/commerceAccess").enforce(doc._id, req.user);
 
   const body = req.body;
   const maxBytes = manager.policy(doc.manifest).budget.bodyBytes;
@@ -380,6 +385,7 @@ pages.get("/:id", async (req, res, next) => {
   try {
     const doc = await manager.get(req.params.id);
     if (!manager.allowed(doc, req.user)) throw new AppError(404, "addons.not_found");
+    await require("../services/commerceAccess").enforce(doc._id, req.user);
 
     await UserAddon.findOneAndUpdate(
       { user: req.user._id, addon: doc._id },
