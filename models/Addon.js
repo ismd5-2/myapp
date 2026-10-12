@@ -5,6 +5,7 @@ const schema = new mongoose.Schema(
     _id: { type: String },
     manifest: { type: mongoose.Schema.Types.Mixed, required: true },
     digest: { type: String, required: true },
+    commerceRevision: { type: Number, default: 0 },
     enabled: { type: Boolean, default: false },
     homepage: { type: Boolean, default: false },
     access: { type: String, enum: ["user", "moderator", "admin"], default: null },

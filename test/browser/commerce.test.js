@@ -1,0 +1,232 @@
+const test = require("node:test"),
+  assert = require("node:assert/strict"),
+  mongoose = require("mongoose"),
+  puppeteer = require("puppeteer-core"),
+  crypto = require("crypto");
+const createApp = require("../../app"),
+  User = require("../../models/User"),
+  Order = require("../../models/CommerceOrder"),
+  services = require("../../services"),
+  commerce = require("../../services/commerce");
+test(
+  "shop Metronic vi/en 390/1280: product form, cart, wallet purchase, private text, realtime, cancellation, refund and lost response retry",
+  { timeout: 240000 },
+  async () => {
+    const uri = process.env.WALLET_MONGO_URI || "";
+    assert.match(uri, /^mongodb:\/\/127\.0\.0\.1:2701[78]\/app_ci(?:_wallet)?$/);
+    await mongoose.connect(uri, { dbName: "app_ci_commerce_browser" });
+    await mongoose.connection.dropDatabase();
+    const server = createApp().listen(0, "127.0.0.1");
+    let browser;
+    const oldUrl = process.env.APP_URL;
+    try {
+      await new Promise(resolve => server.once("listening", resolve));
+      const base = "http://localhost:" + server.address().port;
+      process.env.APP_URL = base;
+      globalThis.configs = Object.freeze({
+        setup_completed: true,
+        analytics_enabled: false,
+        single_login_session: false,
+        site_url: base,
+        site_language: "vi"
+      });
+      services.realtime.init(server);
+      const users = await User.create(
+        ["admin", "owner", "reader"].map(name => ({
+          name,
+          username: "shop_browser_" + name,
+          email: name + "@example.invalid",
+          passwordHash: "unused",
+          role: name === "admin" ? "admin" : "user",
+          permissions: { admin: name === "reader" ? ["commerce.read"] : [] },
+          settings: { loginAlerts: false }
+        }))
+      );
+      await User.updateOne(
+        { _id: users[1]._id },
+        { $set: { passwordHash: await require("bcrypt").hash("Test-only12345", 10) } }
+      );
+      const sessions = [];
+      for (const u of users)
+        sessions.push(await services.auth.createSession(u, { get: () => "Shop browser", ip: "127.0.0.1" }));
+      await services.wallet.adjust({ user: users[0] }, String(users[1]._id), {
+        type: "credit",
+        amount: 10000,
+        reason: "Isolated test",
+        idempotencyKey: crypto.randomUUID()
+      });
+      const p = await commerce.saveProduct({ user: users[0] }, null, {
+        sku: "browser_product",
+        name: "Product",
+        description: "Public product",
+        kind: "digital",
+        price: 100,
+        active: true,
+        delivery: "<img src=x onerror=window.shopXss=true> PRIVATE DELIVERY",
+        addon: "",
+        days: 0,
+        requirePurchase: false
+      });
+      browser = await puppeteer.launch({
+        executablePath: process.env.PASSKEY_BROWSER_BIN || "/usr/bin/chromium-browser",
+        headless: true,
+        args: ["--no-sandbox", "--disable-dev-shm-usage"]
+      });
+      const errors = [];
+      for (const lang of ["vi", "en"])
+        for (const width of [390, 1280]) {
+          const ac = await browser.createBrowserContext(),
+            admin = await ac.newPage();
+          await admin.setViewport({ width, height: 850 });
+          admin.on("pageerror", e => errors.push(e.message));
+          await admin.setCookie(
+            { name: "auth_token", value: sessions[0].token, url: base, httpOnly: true },
+            { name: "lang", value: lang, url: base }
+          );
+          await admin.goto(base + "/admin?tab=commerce", { waitUntil: "domcontentloaded" });
+          await admin.waitForSelector("[data-shop-product-form]");
+          if (lang === "vi" && width === 390) {
+            await admin.locator('[name="sku"]').fill("browser_created");
+            await admin.locator('[name="name"]').fill("Created through UI");
+            await admin.locator('[name="delivery"]').fill("Private receipt");
+            await admin.locator("[data-shop-save]").click();
+            await admin.waitForFunction(() =>
+              Array.from(document.querySelectorAll("[data-shop-product]")).some(e =>
+                e.textContent.includes("Created through UI")
+              )
+            );
+          }
+          const context = await browser.createBrowserContext(),
+            page = await context.newPage();
+          await page.setViewport({ width, height: 850 });
+          page.on("pageerror", e => errors.push(e.message));
+          await page.setCookie(
+            { name: "auth_token", value: sessions[1].token, url: base, httpOnly: true },
+            { name: "lang", value: lang, url: base }
+          );
+          await page.goto(base + "/shop", { waitUntil: "domcontentloaded" });
+          await page.waitForSelector('[data-shop-product="' + p.id + '"]');
+          assert.equal((await page.$eval("[data-shop-host]", e => e.textContent)).includes("PRIVATE DELIVERY"), false);
+          await page.locator('[data-shop-product="' + p.id + '"] [data-shop-add]').click();
+          await page.waitForFunction(() => !document.querySelector("[data-shop-add]")?.disabled);
+          await page.locator('[data-shop-tab="cart"]').click();
+          await page.waitForSelector("[data-shop-cart-item]");
+          await page.locator("[data-shop-checkout]").click();
+          await page.waitForSelector(".swal2-cancel");
+          await page.locator(".swal2-cancel").click();
+          await page.waitForFunction(
+            () => !Swal.isVisible() && !document.querySelector("[data-shop-checkout]").disabled
+          );
+          assert.equal(await Order.countDocuments({ status: "fulfilled" }), 0);
+          if (lang === "vi" && width === 390) {
+            await page.locator("[data-shop-checkout]").click();
+            await page.waitForSelector(".swal2-confirm", { visible: true });
+            const current = await commerce.getCart({ user: users[1] });
+            await commerce.setCart(
+              { user: users[1] },
+              { revision: current.revision, items: [{ productId: p.id, quantity: 2 }] }
+            );
+            await page.locator(".swal2-confirm").click();
+            await page.waitForFunction(
+              () => !Swal.isVisible() && !document.querySelector("[data-shop-checkout]").disabled
+            );
+            assert.equal(await Order.countDocuments({ status: "fulfilled" }), 0);
+            assert.equal((await services.wallet.get(users[1]._id)).balance, 10000);
+            const newer = await commerce.getCart({ user: users[1] });
+            await commerce.setCart(
+              { user: users[1] },
+              { revision: newer.revision, items: [{ productId: p.id, quantity: 1 }] }
+            );
+            await page.waitForFunction(() =>
+              document.querySelector("[data-shop-cart-item]")?.textContent.includes("100")
+            );
+          }
+
+          if (lang === "en" && width === 1280) {
+            await require("../../models/AuthSession").updateMany(
+              { user: users[1]._id },
+              { $set: { reauthenticatedAt: new Date(0) } }
+            );
+            await page.locator("[data-shop-checkout]").click();
+            await page.locator(".swal2-confirm").click();
+            await page.waitForSelector("[data-recent-auth-password]", { visible: true });
+            await page.locator(".swal2-cancel").click();
+            await page.waitForFunction(
+              () => !Swal.isVisible() && !document.querySelector("[data-shop-checkout]").disabled
+            );
+            assert.equal(await Order.countDocuments({ status: "fulfilled" }), 0);
+          }
+          if (lang === "en" && width === 1280)
+            await page.evaluate(() => {
+              const original = App.request;
+              let once = true;
+              App.request = async (url, opts) => {
+                const data = await original(url, opts);
+                if (once && url === "/api/shop/checkout") {
+                  once = false;
+                  throw new Error("Lost committed response");
+                }
+                return data;
+              };
+            });
+          await page.locator("[data-shop-checkout]").click();
+          await page.locator(".swal2-confirm").click();
+          if (lang === "en" && width === 1280) {
+            await page.waitForSelector("[data-recent-auth-password]", { visible: true });
+            await page.locator("[data-recent-auth-password]").fill("Test-only12345");
+            await page.locator(".swal2-confirm").click();
+          }
+          if (lang === "en" && width === 1280) {
+            await page.waitForFunction(() => Object.keys(sessionStorage).some(k => k.startsWith("shop-checkout:")));
+            await page.waitForFunction(() => !document.querySelector("[data-shop-checkout]")?.disabled);
+            const count = await Order.countDocuments();
+            await page.reload({ waitUntil: "domcontentloaded" });
+            await page.waitForSelector('[data-shop-tab="cart"]');
+            await page.locator('[data-shop-tab="cart"]').click();
+            await page.waitForSelector("[data-shop-checkout]");
+            await page.locator("[data-shop-checkout]").click();
+            await page.waitForSelector("[data-shop-order]");
+            assert.equal(await Order.countDocuments(), count);
+          } else await page.waitForSelector("[data-shop-order]");
+          const order = await Order.findOne({ user: users[1]._id, status: "fulfilled" }).sort({ _id: -1 }).lean();
+          assert.ok(order);
+          await page.waitForSelector('[data-shop-order="' + order._id + '"] [data-shop-delivery]');
+          assert.equal(await page.evaluate(() => Boolean(window.shopXss)), false);
+          assert.equal(await page.$eval("[data-shop-delivery]", e => Boolean(e.querySelector("img"))), false);
+          await page.screenshot({ path: "/tmp/m3-shots/user-" + lang + "-" + width + ".png", fullPage: true });
+          await admin.locator('[data-shop-tab="orders"]').click();
+          await admin.waitForSelector('[data-shop-order="' + order._id + '"] [data-shop-refund]');
+          await admin.locator('[data-shop-order="' + order._id + '"] [data-shop-refund]').click();
+          await admin.waitForSelector(".swal2-input", { visible: true });
+          await admin.locator(".swal2-input").fill("Browser refund");
+          await admin.locator(".swal2-confirm").click();
+          await admin.waitForFunction(() => Swal.isVisible() && !Swal.getInput()?.offsetParent);
+          await admin.locator(".swal2-confirm").click();
+          await page.waitForFunction(
+            id => document.querySelector('[data-shop-order="' + id + '"]')?.textContent.includes("Browser refund"),
+            {},
+            String(order._id)
+          );
+          assert.equal(await page.$('[data-shop-order="' + order._id + '"] [data-shop-delivery]'), null);
+          await admin.screenshot({ path: "/tmp/m3-shots/admin-" + lang + "-" + width + ".png", fullPage: true });
+          await ac.close();
+          await context.close();
+        }
+      const reader = await browser.newPage();
+      await reader.setCookie({ name: "auth_token", value: sessions[2].token, url: base, httpOnly: true });
+      await reader.goto(base + "/admin?tab=commerce", { waitUntil: "domcontentloaded" });
+      await reader.waitForSelector("[data-shop-product]");
+      assert.equal(await reader.$("[data-shop-product-form]"), null);
+      assert.deepEqual(errors, []);
+      assert.equal((await services.wallet.get(users[1]._id)).balance, 10000);
+    } finally {
+      if (oldUrl === undefined) delete process.env.APP_URL;
+      else process.env.APP_URL = oldUrl;
+      await browser?.close();
+      services.realtime.close();
+      await new Promise(resolve => server.close(resolve));
+      await mongoose.connection.dropDatabase();
+      await mongoose.disconnect();
+    }
+  }
+);

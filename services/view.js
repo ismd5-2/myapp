@@ -173,7 +173,12 @@ function page(pageName, title, options = {}) {
       }
       const mapped = PAGE_MAP[pageName] || AUTH_MAP[pageName] || pageName;
       const data = legacyData(req, { ...customData, title: resolvedTitle }, mapped);
-      if (pageName !== "admin" && !pageName.startsWith("wallet/") && !AUTH_MAP[pageName])
+      if (
+        pageName !== "admin" &&
+        !pageName.startsWith("wallet/") &&
+        !pageName.startsWith("shop/") &&
+        !AUTH_MAP[pageName]
+      )
         data.siteLayout = await require("./siteLayout").published({ user: req.user, title: resolvedTitle });
       const ajax = req.get("X-Requested-Page") === "ajax";
       const html =

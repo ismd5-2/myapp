@@ -372,6 +372,7 @@ async function execute(addonId, request, existingDoc = null) {
   return withLock(addonId, async () => {
     const doc = await get(addonId); // Recheck access after acquiring the lifecycle lock.
     if (!allowed(doc, request.user)) throw new AppError(404, "addons.not_found");
+    await require("../commerceAccess").enforce(doc._id, request.user);
     pkg.manifest(doc.manifest);
     const location = await require("./replicas").ensure(doc); // A local replica outage is not a global addon failure.
     try {
@@ -395,6 +396,7 @@ async function execute(addonId, request, existingDoc = null) {
 async function asset(addonId, user) {
   const doc = await get(addonId);
   if (!allowed(doc, user)) throw new AppError(404, "addons.not_found");
+  await require("../commerceAccess").enforce(doc._id, user);
   await require("./replicas").ensure(doc);
   return fs.readFile(path.join(directory(doc._id, doc.digest), doc.manifest.ui), "utf8");
 }
@@ -533,6 +535,7 @@ function display(doc) {
   };
 }
 async function pageData(doc, req) {
+  await require("../commerceAccess").enforce(doc._id, req.user);
   await require("./replicas").ensure(doc);
   const addon = display(doc);
   addon.revision = doc.digest;

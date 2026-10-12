@@ -38,6 +38,12 @@ router.get(
   page("wallet/deposits", req => req.t("deposits.title"))
 );
 
+router.get(
+  "/shop",
+  middleware.pageAuth,
+  page("shop/content", req => req.t("shop.title"))
+);
+
 const appName = () => process.env.APP_NAME || "Application";
 const title = (req, key) => `${req.t(key)} - ${appName()}`;
 

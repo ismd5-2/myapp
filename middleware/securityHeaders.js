@@ -90,7 +90,7 @@ function buildPolicy({
 }
 
 function isStrictScriptPath(pathname = "") {
-  return /^(?:\/api(?:\/|$)|\/admin(?:\/|$)|\/auth(?:\/|$)|\/profile(?:\/|$)|\/wallet(?:\/|$)|\/forgot-password(?:\/|$)|\/reset-password(?:\/|$))/.test(
+  return /^(?:\/api(?:\/|$)|\/admin(?:\/|$)|\/auth(?:\/|$)|\/profile(?:\/|$)|\/wallet(?:\/|$)|\/shop(?:\/|$)|\/forgot-password(?:\/|$)|\/reset-password(?:\/|$))/.test(
     pathname
   );
 }
@@ -104,9 +104,8 @@ const MODE = String(process.env.CSP_MODE || "enforce").toLowerCase();
 const PUBLIC_REPORT_ONLY = String(process.env.CSP_PUBLIC_REPORT_ONLY || "on").toLowerCase() !== "off";
 
 module.exports = (req, res, next) => {
-  const protectedPage = /^\/(?:api|admin|auth|wallet|setup|reset-password|forgot-password|maintenance)(?:\/|$)/.test(
-    req.path
-  );
+  const protectedPage =
+    /^\/(?:api|admin|auth|wallet|shop|setup|reset-password|forgot-password|maintenance)(?:\/|$)/.test(req.path);
   const strictScript = isStrictScriptPath(req.path);
   const nonce = crypto.randomBytes(18).toString("base64");
 

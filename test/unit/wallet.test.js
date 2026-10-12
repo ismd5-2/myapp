@@ -61,7 +61,7 @@ test("wallet serializer hides request keys, fingerprints and actor identities fr
           fields.sourceId === 1 && options.unique && options.partialFilterExpression?.source === "deposit"
       )
   );
-  assert.equal(Transaction.schema.indexes().filter(([, options]) => options.unique).length, 3);
+  assert.equal(Transaction.schema.indexes().filter(([, options]) => options.unique).length, 4);
 });
 test("wallet permissions are separate from users and general system grants", () => {
   assert.equal(

@@ -12,6 +12,7 @@ async function authorize(req, res, next) {
   try {
     const doc = await manager.get(req.params.id);
     if (!manager.allowed(doc, req.user)) throw new AppError(404, "addons.not_found");
+    await require("../services/commerceAccess").enforce(doc._id, req.user);
     const selected = await UserAddon.exists({ user: req.user._id, addon: doc._id, enabled: true });
     if (!selected) throw new AppError(403, "errors.forbidden");
     req.externalAddon = doc;
@@ -25,8 +26,9 @@ router.get("/", async (req, res) => {
   const docs = await Addon.find({ enabled: true, "health.status": { $ne: "quarantined" } }).lean();
   const owned = await UserAddon.find({ user: req.user._id, enabled: true }).select("addon").lean();
   const enabled = new Set(owned.map(item => item.addon));
+  const accessible = await require("../services/commerceAccess").filter(docs, req.user);
   res.apiSuccess({
-    items: docs
+    items: accessible
       .filter(doc => manager.allowed(doc, req.user) && enabled.has(doc._id))
       .map(doc => ({
         id: doc._id,

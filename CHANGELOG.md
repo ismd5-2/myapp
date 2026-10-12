@@ -1,3 +1,11 @@
+## [1.58.0] - 2026-10-12
+
+- Add digital products, internal service plans and installed-addon products, owner cart/revision quotes and wallet checkout with immutable order snapshots.
+- Commit payment, fulfillment/entitlements, cart clearing, audit and notices together; preserve checkout keys across lost responses and reload, reject stale quotes and block overdrafts.
+- Add full Admin refunds with atomic wallet credits and entitlement revocation; protect payment/refund source IDs against duplicate posting.
+- Add explicit paid-addon policy and enforce it across protected addon entry points and API-key calls; existing free addons retain their behavior.
+- Add shared user recent-auth helper, Metronic vi/en shop/Admin UI, Mongo acceptance and Chromium purchase/refund regressions.
+
 ## [1.57.0] - 2026-10-12
 
 - Add manual deposit requests, unique payment references, owner history and immutable amount/payment instructions/deadline snapshots.

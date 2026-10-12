@@ -9,6 +9,8 @@ cache.configure(ROLE_CACHE, { ttlMs: 0, maxEntries: 500 });
 const CORE_GRANTS = [
   "users.read",
   "users.write",
+  "commerce.read",
+  "commerce.write",
   "deposits.read",
   "deposits.write",
   "wallets.read",
@@ -256,6 +258,7 @@ function forRequest(req) {
     [/\/layout(?:\/|$)|\/site-assets/, "layout"],
     [/\/site-code/, "layout"],
     [/\/languages/, "languages"],
+    [/\/commerce/, "commerce"],
     [/\/deposits/, "deposits"],
     [/\/wallets/, "wallets"],
     [/\/users/, "users"],

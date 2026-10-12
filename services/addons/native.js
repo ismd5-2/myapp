@@ -406,6 +406,13 @@ async function middleware(req, res, next) {
         (!route.public && !manager.allowed(current, req.user))
       )
         throw new AppError(404, "addons.not_found");
+      if (
+        route.public &&
+        !route.prefix.startsWith("/share/") &&
+        (await require("../../models/CommerceAddonPolicy").findById(current._id).lean())?.required
+      )
+        throw new AppError(403, "shop.addon_public");
+      if (!route.public) await require("../commerceAccess").enforce(current._id, req.user);
       if (home && !current.homepage) return next();
       // A replacement must be selected by a fresh request, never by a stale route descriptor.
       if (current.digest !== doc.digest) throw new AppError(409, "addons.busy");
@@ -491,6 +498,7 @@ async function asset(doc, name, user) {
     (!doc.manifest.display.publicAssets.includes(name) && !require("./manager").allowed(doc, user))
   )
     throw new AppError(404, "addons.not_found");
+  if (!doc.manifest.display.publicAssets.includes(name)) await require("../commerceAccess").enforce(doc._id, user);
   await require("./replicas").ensure(doc);
   return fs.readFile(path.join(require("./manager").directory(doc._id, doc.digest), name));
 }
@@ -512,6 +520,7 @@ async function stop() {
 }
 /** Executed by the authenticated API-key gateway only, never by a public URL. */
 async function external(doc, req, res, next) {
+  await require("../commerceAccess").enforce(doc._id, req.user);
   const session = await load(doc);
   if (session.closing) throw new AppError(409, "addons.busy");
   const handler = session.instance.externalApi;

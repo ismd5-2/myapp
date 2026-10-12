@@ -24,6 +24,9 @@ module.exports = app => {
   app.use("/api/addons", addons.api);
   app.use("/addons", addons.pages);
 
+  const commerce = require("./commerce");
+  app.use("/api/shop", commerce.api);
+  app.use("/api/admin/commerce", commerce.admin);
   const deposits = require("./walletDeposits");
   app.use("/api/wallet/deposits", deposits.api);
   app.use("/api/admin/deposits", deposits.admin);
