@@ -201,7 +201,9 @@ test(
       await page.setCookie({ name: "lang", value: "en", url: base });
       await page.goto(base + "/admin?tab=core", { waitUntil: "domcontentloaded" });
       await page.waitForSelector("[data-storage-lifecycle]");
-      assert.ok(await page.$eval("[data-storage-lifecycle]", el => el.innerText.includes("Storage Lifecycle")));
+      await page.waitForFunction(() =>
+        document.querySelector("[data-storage-lifecycle]")?.innerText.includes("Storage Lifecycle")
+      );
       assert.deepEqual(errors, []);
     } catch (error) {
       error.message += " (last browser interaction: " + interaction + ")";
