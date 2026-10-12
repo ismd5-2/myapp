@@ -20,3 +20,13 @@ Giữ marker xác minh trong configs khi backup/restore/deploy. Không thêm env
 Nguồn chính thức: https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap ; https://developers.google.com/search/docs/crawling-indexing/consolidate-duplicate-urls ; https://support.google.com/webmasters/answer/9008080
 
 VPS2 acceptance: targeted HTTP 1/1 PASS; Fast CI 632/632 PASS, 0 FAIL/0 SKIP; syntax/format/static/hygiene PASS. Exact-head CI/main/pipeline/runtime results ghi riêng trong PR phát hành. Search Console chưa xác minh/gửi yêu cầu, không coi deployed là đã index.
+
+## Search Console acceptance — 2026-10-13 (Asia/Ho_Chi_Minh)
+
+Thuộc tính https://quangit.pro/ tự xác minh qua nhà cung cấp tên miền sau khi chủ tài khoản đăng nhập. Không cần thêm config marker HTML; không thay/xóa DNS đã xác minh.
+
+URL Inspection trang chủ báo URL nằm trên Google / Trang đã lập chỉ mục. Yêu cầu cập nhật chỉ mục đã được chấp nhận, URL vào hàng đợi ưu tiên; không gửi lặp lại. Đây là xác nhận từ Google, khác với HTTP200 của ứng dụng.
+
+Sitemap đã được gửi. Báo cáo đầu tiên ghi Không thể tìm nạp; Google Live Test lúc 00:56 xác nhận crawl allowed Có, page fetch Thành công. Origin log cũng ghi Googlebot thực tải robots/sitemap HTTP200 và Google-InspectionTool tải root HTTP200. Đã gửi lại một lần sau Live Test; trạng thái xử lý sitemap cần kiểm riêng, không coi HTTP200 hoặc submitted là Success.
+
+Baseline kỹ thuật PR #13: core1.61.0, runtime f04ec0907574974e2f7cd2595f651fe8219f3015, Fast CI632/632; exact-head/main/deploy/health/readiness và Googlebot-UA smoke PASS. Evidence cuối (bao gồm sitemap report) nằm trong PR #13 và PR hồ sơ acceptance. Full CI không chạy.

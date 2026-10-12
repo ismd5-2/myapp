@@ -4,7 +4,7 @@ Public robots.txt và sitemap.xml hoạt động độc lập guard đăng nhậ
 
 Tệp xác minh Google tùy chọn từ config google_search_console_verification: tên google<hex>.html hợp lệ, nội dung cố định chính xác, không nhận arbitrary HTML/path. Mặc định chưa cấu hình. Không thêm dependency/env/port/migration. Kiểm thử HTTP thực gồm Host injection, fallback origin, sitemap whitelist, private noindex, verification match/404 và setup chưa xong.
 
-Triển khai kỹ thuật và Search Console là hai bước riêng: tài khoản/xác minh/gửi sitemap/request indexing vẫn PENDING tới khi có thao tác Google thực tế. Google quyết định việc lập chỉ mục; sitemap hoặc HTTP200 không chứng nhận đã index. Full CI không được yêu cầu; R8/HA PAUSED. Runbook [GOOGLE_INDEXING.md](GOOGLE_INDEXING.md). CI/runtime evidence ghi trong PR phát hành.
+Search Console acceptance ngày 2026-10-13: thuộc tính HTTPS tự xác minh bằng nhà cung cấp tên miền; URL Inspection báo trang chủ đã lập chỉ mục (URL nằm trên Google), và yêu cầu cập nhật chỉ mục đã được Google nhận vào hàng đợi. Sitemap đã gửi; báo cáo ban đầu không thể tìm nạp, nhưng Live Test lúc 00:56 (Asia/Ho_Chi_Minh) xác nhận crawl allowed Có và page fetch Thành công. Đã gửi lại một lần; trạng thái xử lý sitemap cần đối chiếu riêng, không gộp với kết quả trang chủ. Google quyết định việc lập chỉ mục; sitemap hoặc HTTP200 không chứng nhận đã index. Full CI không được yêu cầu; R8/HA PAUSED. Runbook [GOOGLE_INDEXING.md](GOOGLE_INDEXING.md). CI/runtime evidence ghi trong PR phát hành.
 
 ## Thống kê danh tính và nguồn — core 1.60.0, 2026-10-12
 
