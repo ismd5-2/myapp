@@ -6,7 +6,8 @@ const schema = new mongoose.Schema(
     actor: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
     sequence: { type: Number, required: true, min: 1, validate: Number.isSafeInteger },
     type: { type: String, enum: ["credit", "debit"], required: true },
-    source: { type: String, enum: ["admin_adjustment"], default: "admin_adjustment" },
+    source: { type: String, enum: ["admin_adjustment", "deposit"], default: "admin_adjustment" },
+    sourceId: { type: mongoose.Schema.Types.ObjectId, default: null },
     currency: { type: String, enum: ["VND"], default: "VND" },
     amount: { type: Number, required: true, min: 1, max: 1_000_000_000_000, validate: Number.isSafeInteger },
     balanceBefore: { type: Number, required: true, min: 0, validate: Number.isSafeInteger },
@@ -19,4 +20,5 @@ const schema = new mongoose.Schema(
 );
 schema.index({ actor: 1, idempotencyKey: 1 }, { unique: true });
 schema.index({ user: 1, sequence: -1 }, { unique: true });
+schema.index({ sourceId: 1 }, { unique: true, partialFilterExpression: { source: "deposit" } });
 module.exports = mongoose.model("WalletTransaction", schema);

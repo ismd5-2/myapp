@@ -24,6 +24,9 @@ module.exports = app => {
   app.use("/api/addons", addons.api);
   app.use("/addons", addons.pages);
 
+  const deposits = require("./walletDeposits");
+  app.use("/api/wallet/deposits", deposits.api);
+  app.use("/api/admin/deposits", deposits.admin);
   app.use("/api/wallet", require("./wallet").api);
   app.use("/api/admin/wallets", require("./wallet").admin);
   app.use("/api/auth", authRoutes);

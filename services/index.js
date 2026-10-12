@@ -61,6 +61,7 @@ module.exports = {
   cache,
   user,
   userPresence,
+  walletDeposits: require("./walletDeposits"),
   wallet: require("./wallet"),
   auth,
   socialLogin: require("./socialLogin"),

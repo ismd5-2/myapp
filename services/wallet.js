@@ -146,6 +146,77 @@ async function publish(entry, notice, req) {
     logger.warn("wallet.realtime_failed", { error: error.message });
   }
 }
+// Internal posting primitive. Caller owns the transaction and policy checks.
+async function postInSession(req, values, session) {
+  const identity = { actor: values.actor, idempotencyKey: values.idempotencyKey };
+  const existing = await Transaction.findOne(identity).select("+fingerprint").session(session).lean();
+  if (existing) {
+    return { result: replay(existing, values), notice: null };
+  }
+  const target = await User.findById(values.user)
+    .select("settings.notification settings.notificationPreferences")
+    .session(session)
+    .lean();
+  if (!target) throw new AppError(404, "errors.user_not_found");
+  let account = await Wallet.findOne({ user: values.user }).session(session).lean();
+  if (!account) account = (await Wallet.create([{ user: values.user }], { session }))[0].toObject();
+  const balance = account.balance + (values.type === "credit" ? values.amount : -values.amount);
+  if (balance < 0) throw new AppError(409, "wallet.insufficient_balance");
+  if (!Number.isSafeInteger(balance) || balance > MAX_BALANCE) throw new AppError(409, "wallet.balance_limit");
+  const revision = account.revision + 1;
+  const changed = await Wallet.updateOne(
+    { _id: account._id, revision: account.revision },
+    { $set: { balance, revision } },
+    { session, runValidators: true }
+  );
+  if (changed.modifiedCount !== 1) throw new AppError(409, "wallet.concurrent_change");
+  const entry = (
+    await Transaction.create(
+      [{ ...values, sequence: revision, balanceBefore: account.balance, balanceAfter: balance }],
+      { session }
+    )
+  )[0];
+  await Audit.create(
+    [
+      {
+        actor: values.actor,
+        action: "wallet." + values.type,
+        resource: "wallet",
+        target: values.user,
+        requestId: String(req.id || req.requestId || "").slice(0, 160),
+        before: { balance: account.balance, revision: account.revision },
+        after: { balance, revision },
+        metadata: {
+          transactionId: String(entry._id),
+          amount: values.amount,
+          currency: "VND",
+          reason: values.reason
+        }
+      }
+    ],
+    { session }
+  );
+  const notice = (
+    await Notification.create(
+      [
+        {
+          user: values.user,
+          type: "info",
+          category: "account",
+          source: "system",
+          visible: preferences.effective(target).account.inApp,
+          titleKey: "wallet.notice_title",
+          messageKey: "wallet.notice_" + values.type,
+          params: { amount: values.amount, balance, reason: values.reason },
+          data: { url: "/wallet", transactionId: String(entry._id) },
+          dedupeKey: "wallet:" + entry._id
+        }
+      ],
+      { session }
+    )
+  )[0];
+  return { result: { transaction: serialize(entry, true), replayed: false }, notice };
+}
 async function adjust(req, userId, input) {
   if (!permissions.can(req.user, "wallets.write")) throw new AppError(403, "errors.forbidden");
   const values = validate(String(userId), String(req.user._id), input);
@@ -162,74 +233,9 @@ async function adjust(req, userId, input) {
         async () => {
           result = null;
           notice = null;
-          const existing = await Transaction.findOne(identity).select("+fingerprint").session(session).lean();
-          if (existing) {
-            result = replay(existing, values);
-            return;
-          }
-          const target = await User.findById(values.user)
-            .select("settings.notification settings.notificationPreferences")
-            .session(session)
-            .lean();
-          if (!target) throw new AppError(404, "errors.user_not_found");
-          let account = await Wallet.findOne({ user: values.user }).session(session).lean();
-          if (!account) account = (await Wallet.create([{ user: values.user }], { session }))[0].toObject();
-          const balance = account.balance + (values.type === "credit" ? values.amount : -values.amount);
-          if (balance < 0) throw new AppError(409, "wallet.insufficient_balance");
-          if (!Number.isSafeInteger(balance) || balance > MAX_BALANCE) throw new AppError(409, "wallet.balance_limit");
-          const revision = account.revision + 1;
-          const changed = await Wallet.updateOne(
-            { _id: account._id, revision: account.revision },
-            { $set: { balance, revision } },
-            { session, runValidators: true }
-          );
-          if (changed.modifiedCount !== 1) throw new AppError(409, "wallet.concurrent_change");
-          const entry = (
-            await Transaction.create(
-              [{ ...values, sequence: revision, balanceBefore: account.balance, balanceAfter: balance }],
-              { session }
-            )
-          )[0];
-          await Audit.create(
-            [
-              {
-                actor: values.actor,
-                action: "wallet." + values.type,
-                resource: "wallet",
-                target: values.user,
-                requestId: String(req.id || req.requestId || "").slice(0, 160),
-                before: { balance: account.balance, revision: account.revision },
-                after: { balance, revision },
-                metadata: {
-                  transactionId: String(entry._id),
-                  amount: values.amount,
-                  currency: "VND",
-                  reason: values.reason
-                }
-              }
-            ],
-            { session }
-          );
-          notice = (
-            await Notification.create(
-              [
-                {
-                  user: values.user,
-                  type: "info",
-                  category: "account",
-                  source: "system",
-                  visible: preferences.effective(target).account.inApp,
-                  titleKey: "wallet.notice_title",
-                  messageKey: "wallet.notice_" + values.type,
-                  params: { amount: values.amount, balance, reason: values.reason },
-                  data: { url: "/wallet", transactionId: String(entry._id) },
-                  dedupeKey: "wallet:" + entry._id
-                }
-              ],
-              { session }
-            )
-          )[0];
-          result = { transaction: serialize(entry, true), replayed: false };
+          const posted = await postInSession(req, values, session);
+          result = posted.result;
+          notice = posted.notice;
         },
         { readConcern: { level: "snapshot" }, writeConcern: { w: "majority" }, maxCommitTimeMS: 10000 }
       );
@@ -258,4 +264,4 @@ async function adjust(req, userId, input) {
   }
   throw new AppError(409, "wallet.concurrent_change");
 }
-module.exports = { get, history, list, adjust, validate, serialize, MAX_BALANCE };
+module.exports = { get, history, list, adjust, validate, serialize, MAX_BALANCE, postInSession, publish };
