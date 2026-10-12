@@ -1,3 +1,9 @@
+## [1.55.2] - 2026-10-12
+
+- Preserve open Storage Lifecycle actions during realtime status refresh.
+- Close Redis cache/realtime clients after release smoke/evidence CLI commands, including failed gates.
+- Cover menu refresh and PASS/FAIL evidence command exit with browser and Mongo/Redis regressions.
+
 ## [1.55.1] - 2026-10-12
 
 - Fix Run Full CI on a cold Admin page by lazily resolving recent-auth before dispatch, showing request errors and blocking duplicate clicks.

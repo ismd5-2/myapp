@@ -2152,11 +2152,14 @@ window.renderCorePlatform = async (panel, vi) => {
     async function refreshLifecycle() {
       const result = await request("/api/admin/core/storage/lifecycle");
       if (destroyed || current !== "storage" || generation !== storageGeneration) return;
-      lifecycleHost.replaceChildren();
-      const card = node("div", "", "card");
-      const body = node("div", "", "card-body");
-      body.append(node("h3", App.t("frontend.core_platform.lifecycle_title"), "fs-4 mb-4"));
-      body.append(node("p", App.t("frontend.core_platform.lifecycle_help"), "text-muted text-break"));
+      // Keep controls connected so realtime updates cannot close an open Bootstrap menu.
+      const existingControls = lifecycleHost.querySelector("[data-lifecycle-controls]");
+      const card = lifecycleHost.firstElementChild || node("div", "", "card");
+      const body = card.firstElementChild || node("div", "", "card-body");
+      if (!existingControls) {
+        body.append(node("h3", App.t("frontend.core_platform.lifecycle_title"), "fs-4 mb-4"));
+        body.append(node("p", App.t("frontend.core_platform.lifecycle_help"), "text-muted text-break"));
+      }
       const classes = tableShell([
         App.t("frontend.core_platform.lifecycle_resource"),
         App.t("frontend.core_platform.storage_driver"),
@@ -2171,7 +2174,10 @@ window.renderCorePlatform = async (panel, vi) => {
         );
         classes.body.append(tr);
       }
-      body.append(classes.wrap);
+      classes.wrap.dataset.lifecycleClasses = "1";
+      const priorClasses = body.querySelector("[data-lifecycle-classes]");
+      if (priorClasses) priorClasses.replaceWith(classes.wrap);
+      else body.append(classes.wrap);
       const controls = [
         {
           label: App.t("frontend.core_platform.lifecycle_refresh"),
@@ -2205,9 +2211,9 @@ window.renderCorePlatform = async (panel, vi) => {
           { label: App.t("frontend.core_platform.lifecycle_prepare"), action: () => createPlan("migration") },
           { label: App.t("frontend.core_platform.lifecycle_purge_preview"), action: () => createPlan("purge") }
         );
-      const controlMenu = App.actionMenu(controls, { label: App.t("login_security.actions") });
+      const controlMenu = existingControls || App.actionMenu(controls, { label: App.t("login_security.actions") });
       controlMenu.dataset.lifecycleControls = "1";
-      body.append(controlMenu);
+      if (!existingControls) body.append(controlMenu);
       const plans = tableShell([
         App.t("frontend.core_platform.lifecycle_manifest"),
         App.t("frontend.core_platform.status"),
@@ -2294,9 +2300,12 @@ window.renderCorePlatform = async (panel, vi) => {
         tr.append(td);
         plans.body.append(tr);
       }
-      body.append(plans.wrap);
-      card.append(body);
-      lifecycleHost.append(card);
+      plans.wrap.dataset.lifecyclePlans = "1";
+      const priorPlans = body.querySelector("[data-lifecycle-plans]");
+      if (priorPlans) priorPlans.replaceWith(plans.wrap);
+      else body.append(plans.wrap);
+      if (!body.parentNode) card.append(body);
+      if (!card.parentNode) lifecycleHost.append(card);
     }
     await refreshLifecycle();
 

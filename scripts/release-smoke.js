@@ -3,6 +3,8 @@ const mongoose = require("mongoose");
 const config = require("../services/config");
 const smoke = require("../services/releaseSmoke");
 const identity = require("../services/releaseIdentity");
+const cache = require("../services/cache");
+const realtimeCluster = require("../services/realtimeCluster");
 const { requestJson } = require("../services/authHttp");
 
 function arg(name) {
@@ -129,5 +131,7 @@ main()
     process.exitCode = 1;
   })
   .finally(async () => {
+    // Failed gates publish incidents through Redis even without a Socket.IO server.
+    await Promise.allSettled([cache.stop(), realtimeCluster.stop()]);
     await mongoose.disconnect().catch(() => {});
   });
