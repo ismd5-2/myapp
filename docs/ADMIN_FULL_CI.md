@@ -11,3 +11,7 @@ Callback POST /api/system/ci-progress dùng GitHub OIDC RS256, issuer/JWKS cố 
 SystemCiLive lưu mỗi SHA/run/attempt, unique index, TTL 24 giờ, CAS sequence loại gói trùng/cũ, 2 tail tối đa 16 KiB mỗi tail và che dòng chứa credential. Endpoint rate limit 40/phút/IP; chỉ người có updates.read nhận trạng thái/log qua socket. Callback được đăng ký trước session/maintenance để CI không phụ thuộc cookie hay chế độ bảo trì. AI code repair không được sửa các file CI/telemetry này.
 
 Validation trước push: browser thật cold lazy load, authenticated API/audit, double click, vi/en 390/1280, row persistence/text-only/socket PASS; RSA signature/scope/expiry/redaction/bounds và Mongo callback CAS/TTL PASS. Hai assertion integration cũ cập nhật theo upgrade Web Push nội dung thật và announcementFormat. Fast CI/GitHub/runtime/Full CI exact SHA ghi tại PR phát hành; không mượn evidence của 1.55.0.
+
+## Khắc phục regression — 2026-10-12
+
+Full CI 38167373386 thất bại ở dropdown Storage Lifecycle bị socket refresh thay thế. Giữ controls kết nối DOM, chỉ cập nhật bảng trạng thái. Release Evidence 38168022959 timeout do Redis publisher mở khi gate FAIL; release-smoke CLI đóng cache/realtime cluster sau xử lý, chờ kết nối đang khởi tạo. Không tăng timeout hoặc đổi FAIL thành PASS. Kiểm thử CLI dùng Mongo/Redis riêng, xác nhận exit code 0/1/0 và evidence đúng SHA.

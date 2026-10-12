@@ -940,3 +940,7 @@ Catalog dùng một gói osint thay năm gói riêng. Worker/key/network không 
 ## TTS async — core 1.50.10 / addon 1.2.1, 2026-10-11
 
 Issue #241: queue/checkpoint/TTL/private streaming, mount jobs volume và runbook cập nhật riêng addon/provider tại [TTS_ASYNC_JOBS.md](docs/TTS_ASYNC_JOBS.md). API đồng bộ giữ 20.000 ký tự; async tối đa 200.000/request, không quota theo tài khoản; bảo vệ CPU/đĩa/concurrency vẫn áp dụng.
+
+### Release Evidence CLI shutdown — 2026-10-12
+
+Release smoke/evidence commands close their Redis cache and realtime clients before exit, including an incident emitted by a failed gate. The SSH workflow keeps its 3-minute timeout and exact-SHA gates. After deploying this patch through the normal pipeline, dispatch the explicitly requested Full CI for the deployed SHA with production=true and verify both Full CI and Release Evidence. A successful deploy/readiness check alone does not certify the new Full CI.

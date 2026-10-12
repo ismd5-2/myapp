@@ -251,6 +251,8 @@ function createRealtimeCluster(options = {}) {
   }
 
   async function stop() {
+    // A CLI incident publisher may still be opening its Redis connections.
+    await initPromise;
     setReconnectHandler(null);
     await resyncPending;
     needsResync = true;

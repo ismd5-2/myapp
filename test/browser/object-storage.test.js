@@ -68,20 +68,6 @@ test(
       };
       const click = async selector => {
         interaction = selector;
-        await page.waitForSelector(selector, { visible: true });
-        await page.$eval(selector, el => el.scrollIntoView({ block: "center", behavior: "instant" }));
-        await page.waitForFunction(
-          selector => {
-            const el = document.querySelector(selector);
-            if (!el || el.disabled) return false;
-            // Socket reconciliation can replace the card after the first scroll.
-            el.scrollIntoView({ block: "center", behavior: "instant" });
-            const r = el.getBoundingClientRect();
-            return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
-          },
-          {},
-          selector
-        );
         await page.locator(selector).click();
         if (selector.startsWith("[data-core-tab="))
           await page.waitForFunction(
@@ -152,7 +138,9 @@ test(
       assert.equal(services.storage.driver(), "local");
       // A shared socket refresh must preserve a draft, including secret input.
       await set("secretKey", "unsaved-secret-fixture");
-      await page.evaluate(() => App.socket.emitReserved("core:storage", {}));
+      await page.evaluate(() => {
+        App.socket.emitReserved("core:storage", {});
+      });
       assert.equal(await page.$eval("#storage-setting-secretKey", el => el.value), "unsaved-secret-fixture");
       // R7 preparation cancellation is awaited; scan is queued, never purges.
       let plansCreated = 0;
@@ -160,6 +148,24 @@ test(
         if (r.url().endsWith("/storage/lifecycle/plans") && r.method() === "POST") plansCreated++;
       });
       await click("[data-lifecycle-controls] .dropdown-toggle");
+      interaction = "socket lifecycle refresh";
+      await page.evaluate(async () => {
+        const host = document.querySelector("[data-storage-lifecycle]");
+        const controls = host.querySelector("[data-lifecycle-controls]");
+        await new Promise(resolve => {
+          const observer = new MutationObserver(() => {
+            observer.disconnect();
+            resolve();
+          });
+          observer.observe(host.querySelector(".card-body"), { childList: true });
+          App.socket.emitReserved("core:storage", {});
+        });
+        if (
+          host.querySelector("[data-lifecycle-controls]") !== controls ||
+          !controls.querySelector(".dropdown-menu.show")
+        )
+          throw new Error("Socket refresh replaced or closed the open lifecycle action menu");
+      });
       await click("[data-lifecycle-controls] .dropdown-menu.show button:nth-child(3)");
       await page.waitForSelector(".swal2-popup", { visible: true });
       await click(".swal2-cancel");

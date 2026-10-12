@@ -131,3 +131,60 @@ test(
     }
   }
 );
+
+test(
+  "release evidence CLI exits after PASS and FAIL with Redis incident publication",
+  { skip: !isolated && "requires disposable app_ci MongoDB", timeout: 60000 },
+  async () => {
+    const { spawnSync } = require("node:child_process");
+    const Config = require("../../models/Config");
+    const sha = "c".repeat(40);
+    const dbName = "app_ci_release_cli";
+    await mongoose.connect(uri, { dbName });
+    await mongoose.connection.dropDatabase();
+    try {
+      await Config.create({ key: "site_url", value: "https://example.test", type: "string" });
+      const env = {
+        ...process.env,
+        NODE_ENV: "production",
+        RELEASE_SHA: sha,
+        MONGO_URI: uri.replace(/app_ci$/, dbName),
+        CACHE_DRIVER: "redis",
+        REALTIME_DRIVER: "redis",
+        REDIS_URL: process.env.REDIS_URL || "redis://127.0.0.1:6379",
+        REDIS_PREFIX: "release-cli-" + process.pid
+      };
+      for (const status of ["pass", "fail", "pass"]) {
+        const child = spawnSync(
+          process.execPath,
+          [
+            "scripts/release-smoke.js",
+            "record-verified-run",
+            "--sha",
+            sha,
+            "--run-id",
+            "123",
+            "--attempt",
+            "1",
+            "--status",
+            status,
+            "--completed-at",
+            new Date().toISOString()
+          ],
+          { env, encoding: "utf8", timeout: 15000 }
+        );
+        assert.equal(child.error, undefined, child.stderr + child.stdout);
+        assert.equal(child.status, status === "pass" ? 0 : 1, child.stderr + child.stdout);
+        const result = JSON.parse(child.stdout);
+        assert.equal(result.ready, status === "pass");
+        assert.equal(result.state, status === "pass" ? "ready" : "failed");
+        assert.equal(result.release.releaseSha, sha);
+      }
+      assert.equal(await ProviderSmoke.countDocuments(), 6);
+      assert.equal(await require("../../models/Incident").countDocuments({ title: "Release evidence not ready" }), 1);
+    } finally {
+      await mongoose.connection.dropDatabase();
+      await mongoose.disconnect();
+    }
+  }
+);
