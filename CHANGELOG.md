@@ -1,3 +1,9 @@
+## QuangIT Mobile M2 — 2026-10-13
+
+- Nâng trang /app thành dashboard Metronic bằng dữ liệu thật từ wallet, cart, affiliate, addons (AJAX, partial failure không giả balance=0).
+- Mobile <992px: ẩn chuông header, bottom Notifications mở inbox fullscreen dùng lại notification center và Web Push; nút đóng, Esc/keyboard, safe-area, đồng bộ badge. Desktop giữ dropdown cũ.
+- i18n vi/en, targeted tests và runbook docs/MOBILE_DASHBOARD_M2.md. Không thêm API/database/dependency, không chạy Full CI.
+
 ## Mobile M1 authenticated home — 2026-10-13
 
 - Thêm `/app` dùng Metronic Mobile Shell riêng, không thay homepage `/` đang do profile/custom content phục vụ.

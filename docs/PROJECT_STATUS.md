@@ -1,3 +1,7 @@
+## QuangIT Mobile M2 — 2026-10-13
+
+Dashboard /app hiển thị dữ liệu ví/cart/referral/addon đã bật từ API hiện có, từng widget có trạng thái lỗi độc lập. Thông báo fullscreen mobile qua reparent inbox gốc, ẩn chuông header mobile; desktop không thay đổi. Unit/Fast CI, GitHub merge/deploy cần đối chiếu PR. M3 addons nâng cao và Android device test chưa hoàn thành. R8 vẫn PAUSED.
+
 ## M1 home route completion — 2026-10-13
 
 Phát hiện trang `/` production do profile/custom standalone render nên Mobile Shell không có ở root. Bổ sung `/app` authenticated trên Metronic, PWA/TWA start tại `/app`, bottom Home trỏ đúng trang; giữ trang `/` công khai và menu desktop. CSP/noindex/private, kiểm thử và CI theo PR tiếp theo. M2 dashboard dữ liệu thật chưa thực hiện.

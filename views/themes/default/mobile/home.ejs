@@ -1,25 +1,102 @@
-<section data-mobile-home class="pb-4">
-  <div class="card card-flush bg-light-primary mb-5">
-    <div class="card-body p-6">
-      <h1 class="fs-2 fw-bold text-gray-900 mb-2"><%=t('mobile.home_title')%></h1>
-      <p class="text-gray-700 mb-0"><%=t('mobile.home_intro')%></p>
+<section class="mobile-dashboard pb-5" data-mobile-dashboard>
+  <div class="d-flex align-items-center justify-content-between gap-3 mb-5">
+    <div>
+      <div class="text-muted fs-7 mb-1"><%=t('mobile.home_intro')%></div>
+      <h1 class="fs-2 fw-bold text-gray-900 mb-0"><%=t('mobile.home_title')%></h1>
+    </div>
+    <a class="btn btn-sm btn-icon btn-light-primary flex-shrink-0" href="/profile" aria-label="<%=t('mobile.account')%>">
+      <i class="ki-duotone ki-profile-circle fs-2" aria-hidden="true"><span class="path1"></span><span class="path2"></span></i>
+    </a>
+  </div>
+
+  <div class="card border-0 shadow-sm mobile-dashboard-wallet mb-5">
+    <div class="card-body p-5 p-sm-7">
+      <div class="d-flex justify-content-between align-items-center gap-3 mb-2">
+        <span class="fs-6 fw-semibold"><%=t('wallet.balance')%></span>
+        <i class="ki-duotone ki-wallet fs-2x" aria-hidden="true"></i>
+      </div>
+      <div class="fs-1 fw-bolder mb-2" data-mobile-wallet-balance role="status" aria-live="polite">—</div>
+      <p class="fs-8 mb-4" data-mobile-wallet-status><%=t('mobile.loading')%></p>
+      <div class="d-flex flex-wrap gap-2">
+        <a href="/wallet/deposits" class="btn btn-sm btn-primary">
+          <i class="ki-duotone ki-plus fs-3" aria-hidden="true"></i><%=t('mobile.deposit')%>
+        </a>
+        <a href="/wallet" class="btn btn-sm btn-light">
+          <i class="ki-duotone ki-time fs-3" aria-hidden="true"></i><%=t('wallet.history')%>
+        </a>
+      </div>
     </div>
   </div>
-  <div class="row g-4">
-    <% for (const link of [
-      { href: '/wallet', icon: 'ki-wallet', label: 'wallet.my_wallet' },
-      { href: '/shop', icon: 'ki-basket', label: 'shop.title' },
-      { href: '/affiliate', icon: 'ki-gift', label: 'affiliate.title' },
-      { href: '/addons/manage', icon: 'ki-element-4', label: 'mobile.addons' }
-    ]) { %>
-    <div class="col-6 col-lg-3">
-      <a href="<%=link.href%>" class="card card-flush border border-gray-200 h-100 text-decoration-none text-gray-900">
-        <div class="card-body p-5 d-flex flex-column gap-3">
-          <i class="ki-duotone <%=link.icon%> text-primary fs-2x" aria-hidden="true"></i>
-          <span class="fs-6 fw-bold"><%=t(link.label)%></span>
+
+  <div class="row g-4 mb-6">
+    <div class="col-6">
+      <a href="/shop" class="card border border-gray-200 h-100 text-gray-900 text-decoration-none">
+        <div class="card-body p-4 p-sm-5">
+          <div class="d-flex align-items-center justify-content-between mb-3">
+            <span class="symbol symbol-40px"><span class="symbol-label bg-light-primary">
+              <i class="ki-duotone ki-basket text-primary fs-2" aria-hidden="true"></i>
+            </span></span>
+            <i class="ki-duotone ki-arrow-right fs-4 text-muted" aria-hidden="true"></i>
+          </div>
+          <strong class="fs-3 d-block" data-mobile-cart-count>—</strong>
+          <div class="text-muted fs-7"><%=t('mobile.cart_items')%></div>
+          <span class="fs-8 text-muted d-block mt-2" data-mobile-cart-status><%=t('mobile.loading')%></span>
         </div>
       </a>
     </div>
+    <div class="col-6">
+      <a href="/affiliate" class="card border border-gray-200 h-100 text-gray-900 text-decoration-none">
+        <div class="card-body p-4 p-sm-5">
+          <div class="d-flex align-items-center justify-content-between mb-3">
+            <span class="symbol symbol-40px"><span class="symbol-label bg-light-success">
+              <i class="ki-duotone ki-gift text-success fs-2" aria-hidden="true"></i>
+            </span></span>
+            <i class="ki-duotone ki-arrow-right fs-4 text-muted" aria-hidden="true"></i>
+          </div>
+          <strong class="fs-3 d-block" data-mobile-referrals>—</strong>
+          <div class="text-muted fs-7"><%=t('mobile.referrals')%></div>
+          <span class="fs-8 text-muted d-block mt-2" data-mobile-affiliate-status><%=t('mobile.loading')%></span>
+        </div>
+      </a>
+    </div>
+  </div>
+
+  <div class="d-flex align-items-center justify-content-between mb-4 gap-2">
+    <h2 class="fs-4 fw-bold text-gray-900 mb-0"><%=t('mobile.quick_access')%></h2>
+  </div>
+  <div class="row g-3 mb-7 mobile-dashboard-shortcuts">
+    <% for (const item of [
+      { href: '/wallet', icon: 'ki-wallet', label: 'wallet.my_wallet' },
+      { href: '/affiliate', icon: 'ki-gift', label: 'affiliate.title' },
+      { href: '/shop', icon: 'ki-basket', label: 'shop.title' },
+      { href: '/addons/manage', icon: 'ki-element-4', label: 'mobile.addons' }
+    ]) { %>
+      <div class="col-3">
+        <a href="<%=item.href%>" class="d-flex flex-column align-items-center gap-2 text-decoration-none text-gray-900 text-center mobile-dashboard-shortcut">
+          <span class="symbol symbol-50px"><span class="symbol-label bg-light-primary rounded-3">
+            <i class="ki-duotone <%=item.icon%> text-primary fs-2x" aria-hidden="true"></i>
+          </span></span>
+          <span class="fw-semibold fs-8"><%=t(item.label)%></span>
+        </a>
+      </div>
     <% } %>
+  </div>
+
+  <div class="card border border-gray-200 mb-5">
+    <div class="card-header border-0 min-h-60px px-5">
+      <h2 class="card-title fs-4 fw-bold"><%=t('mobile.my_addons')%></h2>
+      <div class="card-toolbar">
+        <a href="/addons/manage" class="btn btn-sm btn-light-primary"><%=t('mobile.view_all')%></a>
+      </div>
+    </div>
+    <div class="card-body px-5 pt-0 pb-4">
+      <div data-mobile-addons-list aria-live="polite">
+        <p class="text-muted fs-7 mb-0"><%=t('mobile.loading')%></p>
+      </div>
+      <div class="d-flex align-items-center gap-2 mt-3">
+        <span class="text-muted fs-8" data-mobile-addons-status></span>
+        <button type="button" class="btn btn-sm btn-light-primary ms-auto" data-mobile-dashboard-retry hidden><%=t('mobile.retry')%></button>
+      </div>
+    </div>
   </div>
 </section>

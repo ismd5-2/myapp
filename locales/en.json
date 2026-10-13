@@ -3181,6 +3181,20 @@
     "guest": "Welcome",
     "more": "Open more navigation",
     "home_title": "QuangIT Home",
-    "home_intro": "Welcome to QuangIT Mobile. Your familiar tools and services are one tap away."
+    "home_intro": "Welcome to QuangIT Mobile. Your familiar tools and services are one tap away.",
+    "loading": "Loading data…",
+    "wallet_updated": "Your actual wallet balance",
+    "unavailable": "Unable to load data",
+    "cart_items": "Items in your cart",
+    "referrals": "Referred users",
+    "affiliate_clicks": "{{count}} clicks",
+    "deposit": "Add funds",
+    "quick_access": "Quick access",
+    "my_addons": "Your addons",
+    "view_all": "View all",
+    "addons_empty": "You have no enabled addons yet.",
+    "addons_count": "{{count}} enabled addons",
+    "retry": "Retry",
+    "close": "Close"
   }
 }

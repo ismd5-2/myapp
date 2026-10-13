@@ -1,0 +1,130 @@
+"use strict";
+/** M2: read-only dashboard, reuses existing authenticated user endpoints. */
+(() => {
+  if (window.__quangitMobileDashboard) return;
+  window.__quangitMobileDashboard = true;
+  const t = (key, vars) => App.t(["mobile", key].join("."), vars);
+  const money = value =>
+    new Intl.NumberFormat(document.documentElement.lang || "vi", {
+      style: "currency",
+      currency: "VND",
+      maximumFractionDigits: 0
+    }).format(value);
+  let generation = 0;
+  let busy = false;
+  const node = (tag, text, className) => {
+    const el = document.createElement(tag);
+    el.textContent = text || "";
+    if (className) el.className = className;
+    return el;
+  };
+  const read = async url => (await App.request(url)).data;
+  const active = (host, token) => token === generation && host.isConnected && location.pathname === "/app";
+  const text = (host, selector, value) => {
+    const el = host.querySelector(selector);
+    if (el) el.textContent = value;
+  };
+
+  async function load() {
+    const host = document.querySelector("[data-mobile-dashboard]");
+    if (!host || busy) return;
+    const token = ++generation;
+    busy = true;
+    const retry = host.querySelector("[data-mobile-dashboard-retry]");
+    retry.hidden = true;
+    const endpoints = ["/api/wallet", "/api/shop/cart", "/api/affiliate", "/api/addons"];
+    const settled = await Promise.allSettled(endpoints.map(read));
+    busy = false;
+    if (!active(host, token)) return;
+    const [wallet, cart, affiliate, addons] = settled;
+    const validNumber = value => typeof value === "number" && Number.isFinite(value) && value >= 0;
+    let failures = 0;
+
+    if (wallet.status === "fulfilled" && validNumber(wallet.value?.balance)) {
+      text(host, "[data-mobile-wallet-balance]", money(wallet.value.balance));
+      text(host, "[data-mobile-wallet-status]", t("wallet_updated"));
+    } else {
+      failures++;
+      text(host, "[data-mobile-wallet-balance]", "—");
+      text(host, "[data-mobile-wallet-status]", t("unavailable"));
+    }
+    if (cart.status === "fulfilled" && Array.isArray(cart.value?.items)) {
+      const quantity = cart.value.items.reduce((total, item) => total + (Number(item.quantity) || 0), 0);
+      text(host, "[data-mobile-cart-count]", String(quantity));
+      text(host, "[data-mobile-cart-status]", money(cart.value.total || 0));
+    } else {
+      failures++;
+      text(host, "[data-mobile-cart-count]", "—");
+      text(host, "[data-mobile-cart-status]", t("unavailable"));
+    }
+    if (affiliate.status === "fulfilled" && validNumber(affiliate.value?.users)) {
+      text(host, "[data-mobile-referrals]", String(affiliate.value.users));
+      text(host, "[data-mobile-affiliate-status]", t("affiliate_clicks", { count: affiliate.value.clicks || 0 }));
+    } else {
+      failures++;
+      text(host, "[data-mobile-referrals]", "—");
+      text(host, "[data-mobile-affiliate-status]", t("unavailable"));
+    }
+
+    const list = host.querySelector("[data-mobile-addons-list]");
+    list.replaceChildren();
+    if (addons.status === "fulfilled" && Array.isArray(addons.value)) {
+      const enabled = addons.value
+        .filter(
+          item =>
+            item.userEnabled === true &&
+            typeof item.name === "string" &&
+            typeof item.href === "string" &&
+            /^\/addons\/[a-z0-9-]+$/i.test(item.href)
+        )
+        .sort((a, b) => new Date(b.lastOpenedAt || 0) - new Date(a.lastOpenedAt || 0));
+      for (const item of enabled.slice(0, 4)) {
+        const link = node(
+          "a",
+          "",
+          "d-flex align-items-center gap-3 py-3 text-gray-900 text-decoration-none border-bottom"
+        );
+        link.href = item.href;
+        const icon = node("span", "", "symbol symbol-40px flex-shrink-0");
+        const iconBody = node("span", "", "symbol-label bg-light-primary rounded-3");
+        const iconGlyph = node("i", "", "ki-duotone ki-element-4 fs-2 text-primary");
+        iconGlyph.setAttribute("aria-hidden", "true");
+        iconBody.append(iconGlyph);
+        icon.append(iconBody);
+        const words = node("span", "", "flex-grow-1 min-w-0");
+        words.append(node("strong", item.name, "d-block fs-6 text-truncate"));
+        if (item.description) words.append(node("span", item.description, "text-muted fs-8 d-block text-truncate"));
+        const arrow = node("i", "", "ki-duotone ki-arrow-right fs-3 text-muted");
+        arrow.setAttribute("aria-hidden", "true");
+        link.append(icon, words, arrow);
+        list.append(link);
+      }
+      if (!enabled.length) list.append(node("p", t("addons_empty"), "text-muted fs-7 mb-0"));
+      text(host, "[data-mobile-addons-status]", t("addons_count", { count: enabled.length }));
+    } else {
+      failures++;
+      list.append(node("p", t("unavailable"), "text-muted fs-7 mb-0"));
+      text(host, "[data-mobile-addons-status]", "");
+    }
+    retry.hidden = failures === 0;
+  }
+
+  // The AJAX router hydrates the fragment and fires app:page-loaded. No duplicate polling.
+  window.addEventListener("app:page-loaded", event => {
+    generation++;
+    busy = false;
+    if (new URL(event.detail?.url || location.href, location.origin).pathname === "/app") load();
+  });
+  window.addEventListener("wallet:changed", load);
+  window.addEventListener("shop:changed", load);
+  window.addEventListener("affiliate:changed", load);
+  window.addEventListener("addons:changed", load);
+  document.addEventListener("click", event => {
+    if (event.target.closest("[data-mobile-dashboard-retry]")) load();
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && location.pathname === "/app") load();
+  });
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", load, { once: true });
+  else load();
+})();

@@ -5,7 +5,8 @@
   </button>
   <div class="dropdown-menu dropdown-menu-end notification-menu p-0 shadow border">
     <div class="d-flex justify-content-between align-items-center gap-3 px-5 pt-5 pb-3">
-      <h3 class="fs-4 fw-bold mb-0"><%=t('notifications.center')%></h3>
+      <h3 class="fs-4 fw-bold mb-0" id="mobile-notifications-heading"><%=t('notifications.center')%></h3>
+      <button type="button" class="btn btn-sm btn-light-primary d-lg-none" data-mobile-notification-close aria-label="<%=t('mobile.close')%>"><i class="ki-duotone ki-arrow-left fs-2" aria-hidden="true"></i><%=t('mobile.close')%></button>
       <button class="btn btn-sm btn-light-primary text-nowrap" type="button" data-notification-read-all><%=t('notifications.read_all')%></button>
     </div>
     <div data-notification-status class="text-muted fs-7 px-5 pb-3 mb-0" role="status" aria-live="polite"></div>
