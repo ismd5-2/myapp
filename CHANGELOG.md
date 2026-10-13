@@ -1,3 +1,8 @@
+## Android QA Debug first-run Bubblewrap fix (2026-10-14)
+
+- Fix failed QA Debug #3: `bubblewrap updateConfig` waited interactively to install JDK, exited 130. Seed standard Bubblewrap config non-interactively from GitHub JDK+SDK before update.
+- Add tests and VPS 3 (quangit3) Docker-JDK17 guide for stable keystore + SHA256 + GitHub Secrets. No key generated or accessed. No Full CI.
+
 ## Admin Mobile & infinite-scroll hotfix — 2026-10-14
 
 - Thống kê > Danh sách khách truy cập tự tải thêm khi cuộn 80%, bỏ nút Tải thêm; Người dùng/Email đổi 70% → 80% với helper chung.

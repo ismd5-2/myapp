@@ -52,9 +52,11 @@ jobs:
         run: |
           set -euo pipefail
           BW="$RUNNER_TEMP/mobile-bubblewrap/node_modules/.bin/bubblewrap"
-          "$BW" updateConfig --jdkPath="$JAVA_HOME" --androidSdkPath="$ANDROID_HOME"
+          # updateConfig initializes Bubblewrap interactively on a fresh runner,
+          # even with --jdkPath/--androidSdkPath. Pre-seed the documented config.
+          node scripts/mobile-bubblewrap-config.js
           cd android/twa
-          "$BW" update --skipVersionUpgrade
+          CI=1 "$BW" update --skipVersionUpgrade
           test -f gradlew
           chmod +x gradlew
 

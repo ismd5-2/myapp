@@ -1,3 +1,7 @@
+## Android QA debug #3 root cause (2026-10-14)
+
+SDK/setup-android v4 PASS; failure from Bubblewrap updateConfig interactive JDK prompt (exit 130). Patched runner Bubblewrap config, added tests and docs/ANDROID_KEYSTORE_VPS3.md. QA Android build must be rerun manually after merge before claiming APK ready.
+
 ## Admin mobile UI + infinite pagination — 2026-10-14
 
 Auto-load Admin Thống kê khách truy cập, Users, Emails khi cuộn 80% bằng helper; dropup ngôn ngữ trên footer; Font Awesome KPI Thống kê/Users; fingerprint TWA badge wrap. Chi tiết docs/ADMIN_MOBILE_SCROLL_FIX.md. Backend và R8/HA không đổi.
