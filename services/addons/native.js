@@ -10,6 +10,11 @@ const addonI18n = require("./i18n");
 const governance = require("./governance");
 const sessions = new Map();
 
+// Mongo omits empty Mixed objects; hydrated documents restore defaults while lean rows do not.
+function revision(doc) {
+  return governance.fingerprint({ digest: doc.digest, settings: doc.settings ?? {}, trust: doc.trust ?? {} });
+}
+
 async function bounded(action, timeoutMs, key = "addons.timeout") {
   let timer;
   try {
@@ -233,7 +238,7 @@ async function create(doc, directory) {
     instance.migrate = input => runner.run(directory, definition, input, { phase: "migrate" });
     return {
       digest: doc.digest,
-      revision: governance.fingerprint({ digest: doc.digest, settings: doc.settings, trust: doc.trust }),
+      revision: revision(doc),
       host: {
         release() {
           runner.cancel(doc._id);
@@ -259,7 +264,7 @@ async function create(doc, directory) {
         throw new Error("Invalid addon lifecycle hook");
     return {
       digest: doc.digest,
-      revision: governance.fingerprint({ digest: doc.digest, settings: doc.settings, trust: doc.trust }),
+      revision: revision(doc),
       host,
       instance,
       active: false,
@@ -278,10 +283,7 @@ async function load(doc, { activate = true } = {}) {
   if (activate && !doc.enabled) throw new AppError(404, "addons.not_found");
   let session = sessions.get(doc._id) && (await sessions.get(doc._id));
   if (session?.closing) throw new AppError(409, "addons.busy");
-  if (
-    session &&
-    session.revision !== governance.fingerprint({ digest: doc.digest, settings: doc.settings, trust: doc.trust })
-  ) {
+  if (session && session.revision !== revision(doc)) {
     await unload(doc._id);
     session = null;
   }
@@ -578,6 +580,7 @@ async function external(doc, req, res, next) {
   }
 }
 module.exports = {
+  revision,
   external,
   context,
   load,

@@ -107,6 +107,7 @@ async function setup(dbName) {
     users[0]._id
   );
   await manager.enabled("website-crawler", true);
+  await require("../../services/addons/reconcile").start();
   const Job = mongoose.model("website-crawler:CrawlJob");
   const request = () => ({
     requestId: crypto.randomUUID(),

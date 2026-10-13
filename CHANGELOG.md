@@ -1,3 +1,8 @@
+## 1.63.2 — 2026-10-13
+
+- Chuẩn hóa fingerprint native addon giữa document Mongoose và snapshot lean khi Mongo bỏ settings/trust rỗng, tránh reload giả mỗi 5 giây làm ngắt crawler.
+- Giữ reload khi digest/settings/trust thật thay đổi; bổ sung regression API/Mongo với reconcile thật khi job đang chạy. Website Crawler vẫn 1.1.0.
+
 ## 1.63.1 — 2026-10-13
 
 - Website Crawler 1.1.0 chỉ tải tài nguyên cùng origin và giữ nguyên URL tài nguyên nhúng ngoài; chặn redirect tài nguyên sang domain khác.

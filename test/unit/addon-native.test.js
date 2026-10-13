@@ -75,3 +75,21 @@ test("public addon aliases are bounded and cannot replace authenticated addon la
     })
   );
 });
+
+test("native revision treats omitted empty Mongo defaults and hydrated metadata alike without hiding real changes", () => {
+  const Addon = require("../../models/Addon"),
+    native = require("../../services/addons/native");
+  const row = {
+    _id: "website-crawler",
+    manifest: { id: "website-crawler" },
+    digest: "a".repeat(64),
+    trust: { source: "official", allowNative: true }
+  };
+  const document = new Addon(row);
+  assert.deepEqual(document.settings, {});
+  assert.equal(native.revision(document), native.revision(row));
+  assert.equal(native.revision({ ...row, settings: {} }), native.revision(row));
+  assert.notEqual(native.revision({ ...row, settings: { mode: "new" } }), native.revision(row));
+  assert.notEqual(native.revision({ ...row, trust: { ...row.trust, allowNative: false } }), native.revision(row));
+  assert.notEqual(native.revision({ ...row, digest: "b".repeat(64) }), native.revision(row));
+});
