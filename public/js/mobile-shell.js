@@ -12,7 +12,7 @@
   function activeTab(value) {
     const url = new URL(value || location.href, location.origin);
     const path = url.pathname.replace(/\/+$/, "") || "/";
-    if (path === "/") return "home";
+    if (path === "/" || path === "/app") return "home";
     if (path === "/addons" || path.startsWith("/addons/")) return "addons";
     if (path === "/profile") {
       return url.searchParams.get("tab") === "notifications" || url.searchParams.has("notifications")

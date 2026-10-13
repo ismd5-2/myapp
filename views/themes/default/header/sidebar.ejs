@@ -9,7 +9,8 @@
     <div class="app-sidebar-wrapper">
       <div class="scroll-y my-5 mx-3">
         <div class="menu menu-column menu-rounded menu-sub-indention fw-semibold fs-6" data-kt-menu="true">
-          <div class="menu-item"><a class="menu-link" href="/"><span class="menu-icon"><i class="ki-duotone ki-home fs-2"></i></span><span class="menu-title"><%=t("nav.home")%></span></a></div>
+          <div class="menu-item d-lg-none"><a class="menu-link" href="<%=systemData.loggedin ? "/app" : "/"%>"><span class="menu-icon"><i class="ki-duotone ki-home fs-2"></i></span><span class="menu-title"><%=t("nav.home")%></span></a></div>
+          <div class="menu-item d-none d-lg-block"><a class="menu-link" href="/"><span class="menu-icon"><i class="ki-duotone ki-home fs-2"></i></span><span class="menu-title"><%=t("nav.home")%></span></a></div>
           <% if (systemData.loggedin) { %>
           <div class="menu-item"><a class="menu-link" href="/profile"><span class="menu-icon"><i class="ki-duotone ki-profile-circle fs-2"></i></span><span class="menu-title"><%=t("nav.profile")%></span></a></div>
           <div class="menu-item"><a class="menu-link" href="/wallet"><span class="menu-icon"><i class="ki-duotone ki-wallet fs-2"></i></span><span class="menu-title"><%=t("wallet.my_wallet")%></span></a></div>

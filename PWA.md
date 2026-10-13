@@ -1,7 +1,7 @@
 # Installable web application
 
 The public manifest uses the configured application name, description and language.
-Its stable identity, start URL and scope are `/`. The application requires a valid
+Its stable identity and scope are `/`; the launch URL is `/app` (authenticated mobile home). The application requires a valid
 HTTPS certificate in production.
 
 On supported Android Chrome devices, open the site, interact with it, then choose

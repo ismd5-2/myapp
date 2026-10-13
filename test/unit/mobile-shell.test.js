@@ -25,6 +25,7 @@ test("mobile bottom nav is present only for signed-in, non-restricted sessions",
   assert.equal((logged.match(/data-mobile-tab=/g) || []).length, 4);
   assert.match(logged, /data-mobile-tab="notifications" aria-label="mobile.notifications"/);
   assert.match(logged, /href="\/addons\/manage"/);
+  assert.match(logged, /href="\/app"/);
   assert.match(logged, /aria-label="mobile.navigation"/);
   assert.match(logged, /aria-haspopup="dialog"/);
 });
@@ -108,6 +109,8 @@ test("mobile bar follows AJAX navigation, profile tabs and browser history", () 
   assert.equal(stopped, true);
   assert.equal(bell.clicked, 1);
   assert.equal(bell.focused, 1);
+  events["app:page-loaded"]({ detail: { url: "/app" } });
+  assert.deepEqual(selected(), ["home"]);
   events["app:page-loaded"]({ detail: { url: "/addons/manage" } });
   assert.deepEqual(selected(), ["addons"]);
   events["app:page-loaded"]({ detail: { url: "/profile?tab=notifications" } });
@@ -122,6 +125,26 @@ test("mobile bar follows AJAX navigation, profile tabs and browser history", () 
   assert.deepEqual(selected(), ["home"]);
   assert.equal(links[0].classList.contains("active"), true);
   assert.equal(links[1].classList.contains("active"), false);
+});
+
+test("authenticated app route is separate from public homepage and is protected from indexing", async () => {
+  const root = path.resolve(__dirname, "../..");
+  const route = fs.readFileSync(path.join(root, "routers/pages.js"), "utf8");
+  const view = fs.readFileSync(path.join(root, "services/view.js"), "utf8");
+  const seo = require("../../services/seoValidation");
+  const headers = require("../../middleware/securityHeaders");
+  const ejsHome = path.join(root, "views/themes/default/mobile/home.ejs");
+  const html = await ejs.renderFile(ejsHome, { t: key => key });
+  assert.ok(route.includes('"/app",'));
+  assert.match(route, /middleware.pageAuth/);
+  assert.ok(view.includes('!pageName.startsWith("mobile/")'));
+  assert.match(html, /data-mobile-home/);
+  assert.match(html, /mobile.home_title/);
+  assert.match(html, /href="\/wallet"/);
+  assert.equal(seo.PRIVATE.test("/app"), true);
+  assert.equal(headers.isStrictScriptPath("/app"), true);
+  const manifest = fs.readFileSync(path.join(root, "routers/pwa.js"), "utf8");
+  assert.match(manifest, /start_url: "\/app"/);
 });
 
 test("mobile shell is loaded once and stays scoped to mobile without breaking desktop", () => {

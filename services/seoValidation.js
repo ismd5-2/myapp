@@ -1,7 +1,7 @@
 const AppError = require("./appError");
 const MAX_BYTES = 128 * 1024;
 const PRIVATE =
-  /^\/(?:api|admin|auth|setup|profile|settings|wallet|shop|affiliate|r|files|notes|share|addons|login|register|logout|forgot-password|reset-password|change-language)(?:\/|$)/i;
+  /^\/(?:api|app|admin|auth|setup|profile|settings|wallet|shop|affiliate|r|files|notes|share|addons|login|register|logout|forgot-password|reset-password|change-language)(?:\/|$)/i;
 const invalid = () => {
   throw new AppError(400, "seo_manager.invalid");
 };

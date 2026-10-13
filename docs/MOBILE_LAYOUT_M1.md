@@ -3,11 +3,13 @@
 ## Scope
 
 Mobile Shell cho website trên điện thoại và Android TWA, sử dụng Bootstrap/Metronic 8.2.1 và chung API hiện tại.
-Chỉ sửa EJS/CSS/JS/i18n, không thêm database/API, package, dependency, container hoặc cổng.
+Bổ sung duy nhất SSR GET /app (pageAuth + Metronic), không thêm API, database, package, dependency, container hoặc cổng; mọi endpoint/logic nghiệp vụ hiện tại không đổi.
 
+- Trang `/app` yêu cầu đăng nhập, render Metronic riêng thay vì homepage `/` do addon/profile tùy biến phục vụ;
+  guest chuyển về login rồi quay lại `/app`. Bản TWA/WebAPK mở `/app`, không sửa trang `/` public.
 - Dưới 992px: mobile brand/header gọn, logo + tên website + lời chào; menu drawer Metronic cũ mở bằng nút đầu trang,
   giữ tìm kiếm, thông báo, đổi light/dark/system và avatar/account menu.
-- Khi đăng nhập hợp lệ và không bị yêu cầu đổi mật khẩu, bottom bar 4 tab: Trang chủ `/`,
+- Khi đăng nhập hợp lệ và không bị yêu cầu đổi mật khẩu, bottom bar 4 tab: Trang chủ `/app` (không thay trang `/` công khai),
   Tiện ích `/addons/manage`, Thông báo (mở trung tâm thông báo Metronic hiện có), Tài khoản `/profile`.
   Guest và tài khoản đang buộc đổi mật khẩu **không hiện** bottom bar.
 - Sử dụng `app:page-loaded` (URL event, vì history push sau event), `app:section-loaded`, và `popstate`

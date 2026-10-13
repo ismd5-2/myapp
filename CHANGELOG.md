@@ -1,3 +1,9 @@
+## Mobile M1 authenticated home — 2026-10-13
+
+- Thêm `/app` dùng Metronic Mobile Shell riêng, không thay homepage `/` đang do profile/custom content phục vụ.
+- Bottom nav Home, logo mobile và PWA/TWA start URL dùng `/app`; sidebar desktop vẫn trỏ `/`.
+- Bảo vệ route bằng pageAuth, CSP nghiêm ngặt và SEO noindex; chỉ trang mới, không thay API/dữ liệu.
+
 ## QuangIT Mobile M1 – 2026-10-13
 
 - Thêm mobile header/brand Metronic và bottom navigation 4 mục cho tài khoản hợp lệ dưới 992px, hỗ trợ safe-area và responsive 320/390px.

@@ -3,6 +3,7 @@
 ## Kiến trúc và phạm vi
 
 Android package ID cố định `pro.quangit.app`; nguồn website HTTPS: `https://quangit.pro/`.
+Launch TWA/WebAPK tại `/app` (cần đăng nhập), khác homepage `/` công khai.
 Nguồn Bubblewrap: `android/twa/twa-manifest.json`. Không có mã nguồn Android native tự cập nhật từ server.
 
 Ứng dụng TWA dùng Chrome mở website cùng origin. HTML / CSS / JavaScript / addon web / API

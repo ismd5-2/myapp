@@ -3179,6 +3179,8 @@
     "account": "Account",
     "welcome": "Welcome back",
     "guest": "Welcome",
-    "more": "Open more navigation"
+    "more": "Open more navigation",
+    "home_title": "QuangIT Home",
+    "home_intro": "Welcome to QuangIT Mobile. Your familiar tools and services are one tap away."
   }
 }

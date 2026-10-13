@@ -26,6 +26,13 @@ const { page } = require("../services/view");
 
 const router = express.Router();
 
+// Authenticated mobile home is separate from the public website homepage.
+router.get(
+  "/app",
+  middleware.pageAuth,
+  page("mobile/home", req => req.t("mobile.home_title"))
+);
+
 router.get(
   "/wallet",
   middleware.pageAuth,
