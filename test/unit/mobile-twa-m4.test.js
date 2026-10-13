@@ -18,6 +18,9 @@ test("Android TWA workflow is manual and separates QA debug from release signing
   const workflow = fs.readFileSync(path.join(root, ".github/workflows/android-twa.yml"), "utf8");
   assert.match(workflow, /workflow_dispatch:/);
   assert.doesNotMatch(workflow, /^\s+(?:push|pull_request|schedule):/m);
+  assert.match(workflow, /android-actions\/setup-android@v4/);
+  assert.match(workflow, /packages: "platform-tools"/);
+  assert.doesNotMatch(workflow, /setup-android@v3/);
   assert.match(workflow, /qa_debug/);
   assert.match(workflow, /release_signed/);
   assert.match(workflow, /node scripts\/mobile-twa-check\.js --live/);

@@ -35,6 +35,8 @@ Nginx aaPanel phải include `ops/mobile/nginx-sw.conf` vào
 nginx -t trước khi reload, bảo đảm `/sw.js` bypass cache .js 60 giây.
 File snippet này được lưu trong repository để phục hồi sau này.
 
+**Hướng dẫn tạo khóa ký cố định và cấu hình GitHub Secrets:** [ANDROID_SIGNING_KEY_SETUP.md](ANDROID_SIGNING_KEY_SETUP.md).
+
 ## Đóng gói Android — chỉ chạy thủ công
 
 GitHub Actions → **Android TWA Package (manual)** → Run workflow.

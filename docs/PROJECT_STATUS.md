@@ -1,3 +1,7 @@
+## Android SDK + Push toolbar hotfix — 2026-10-14
+
+Lượt Android QA debug #1/#2 fail ở setup-android@v3 do sdkmanager tools đã ngừng phát hành, sửa v4 với packages: platform-tools; Push nhỏ cạnh Đọc tất cả. Bổ sung signing guide. APK debug vẫn chờ workflow thủ công chạy lại sau merge.
+
 ## M4 Android QA — 2026-10-14
 
 Sửa push control ở đầu Thông báo, fix double-active footer khi đóng overlay. Thêm manual Android TWA Packaging + preflight + Nginx SW cache bypass. Android real-device/signed keystore/Play publishing là gate chưa nghiệm thu. Xem docs/MOBILE_M4.md; R8/HA paused.

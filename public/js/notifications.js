@@ -291,7 +291,13 @@
   const supported =
     window.isSecureContext && "Notification" in window && "serviceWorker" in navigator && "PushManager" in window;
   function updateToggle() {
-    toggle.textContent = subscribed ? words.disable : words.enable;
+    const full = subscribed ? words.disable : words.enable;
+    toggle.setAttribute("aria-label", full);
+    toggle.title = full;
+    toggle.querySelector("[data-push-label-full]").textContent = full;
+    toggle.querySelector("[data-push-label-short]").textContent = subscribed
+      ? App.t("notifications.push_short_disable")
+      : App.t("notifications.push_short_enable");
   }
   if (!supported) {
     toggle.disabled = true;

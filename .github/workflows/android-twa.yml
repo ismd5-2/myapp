@@ -36,7 +36,11 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - uses: android-actions/setup-android@v3
+      # Google stopped distributing the legacy "tools" SDK package.
+      # v3's default requests it and fails at sdkmanager before Gradle starts.
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: "platform-tools"
 
       - name: Verify TWA/PWA endpoints and update policy
         run: node scripts/mobile-twa-check.js --live

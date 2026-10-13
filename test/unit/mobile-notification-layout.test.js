@@ -13,7 +13,7 @@ test("push notification controls are above status and list, only once", async ()
   });
   const positions = [
     "data-notification-read-all",
-    "data-notification-push-controls",
+    "data-push-toggle",
     "data-notification-status",
     "data-notification-list"
   ].map(key => html.indexOf(key));
@@ -27,7 +27,18 @@ test("push notification controls are above status and list, only once", async ()
   );
   assert.equal((html.match(/data-push-toggle/g) || []).length, 1);
   assert.equal((html.match(/data-push-status/g) || []).length, 1);
+  assert.match(html, /notification-toolbar-actions/);
+  assert.match(html, /data-push-label-short/);
+  assert.match(html, /data-push-label-full/);
   assert.doesNotMatch(html, /data-notification-more/);
+  const js = fs.readFileSync(path.join(root, "public/js/notifications.js"), "utf8");
+  assert.match(js, /toggle.setAttribute\("aria-label", full\)/);
+  assert.match(js, /notifications.push_short_enable/);
+  assert.match(js, /notifications.push_short_disable/);
+  for (const lang of ["vi", "en"]) {
+    const config = JSON.parse(fs.readFileSync(path.join(root, "locales/" + lang + ".json"), "utf8")).notifications;
+    assert.ok(config.push_short_enable && config.push_short_disable);
+  }
 });
 
 test("mobile navigation highlights only the active route, never the focused notification tab", () => {
