@@ -596,7 +596,8 @@
     "replica_quarantined": "Quarantined",
     "replica_busy": "Changing",
     "replica_stale": "Stale report",
-    "replica_unknown": "Unknown"
+    "replica_unknown": "Unknown",
+    "enable_first": "Enable the addon before pinning."
   },
   "files": {
     "invalid_name": "Invalid name (maximum 180 characters, no slashes or control characters).",
@@ -3197,5 +3198,38 @@
     "retry": "Retry",
     "close": "Close",
     "admin": "Admin"
+  },
+  "mobile_addons": {
+    "title": "Your addons",
+    "subtitle": "Search, pin and quickly open addons you can use.",
+    "search_label": "Search addons",
+    "search_placeholder": "Name or description",
+    "category": "Category",
+    "filter": "Filter addons",
+    "category_all": "All categories",
+    "category_productivity": "Personal & notes",
+    "category_developer": "Website tools",
+    "category_research": "Research & OSINT",
+    "category_media": "Audio & images",
+    "category_other": "Other",
+    "scope_all": "All",
+    "scope_enabled": "Enabled",
+    "scope_pinned": "Pinned",
+    "pinned": "Pinned favorites",
+    "recent": "Recently opened",
+    "results": "Addons",
+    "count": "{{count}} addons",
+    "no_results": "No matching addons found.",
+    "not_available": "Unable to load addons.",
+    "enable": "Enable addon",
+    "disable": "Disable addon",
+    "pin": "Pin",
+    "unpin": "Unpin",
+    "pin_first": "Enable the addon before pinning",
+    "open": "Open addon",
+    "pinned_saved": "Pin updated",
+    "enabled_saved": "Addon updated",
+    "try_again": "Retry",
+    "load": "Loading addons…"
   }
 }

@@ -1,15 +1,60 @@
 <section data-addon-manage data-lang="<%=lang%>">
-  <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-5">
-    <div>
-      <h1 class="mb-1"><%=t("addons.manage")%></h1>
-      <p class="text-gray-600 mb-0"><%=t("addons.manage_description")%></p>
+  <!-- M3.2 Mobile: uses the same permission-filtered API as the desktop manager. -->
+  <div class="d-lg-none" data-mobile-addon-explorer>
+    <div class="mb-5">
+      <h1 class="fs-2 fw-bold mb-1"><%=t('mobile_addons.title')%></h1>
+      <p class="text-gray-600 fs-7 mb-0"><%=t('mobile_addons.subtitle')%></p>
     </div>
-    <a href="/addons" class="btn btn-sm btn-light-primary"><%=t("addons.all")%></a>
+    <div class="card border border-gray-200 mb-4">
+      <div class="card-body p-4">
+        <label class="form-label fw-semibold" for="mobile-addon-search"><%=t('mobile_addons.search_label')%></label>
+        <div class="position-relative mb-4">
+          <i class="fa-solid fa-magnifying-glass position-absolute top-50 translate-middle-y ms-4 text-muted" aria-hidden="true"></i>
+          <input id="mobile-addon-search" type="search" class="form-control form-control-sm ps-10" placeholder="<%=t('mobile_addons.search_placeholder')%>" data-mobile-addon-search autocomplete="off" />
+        </div>
+        <label class="form-label fw-semibold" for="mobile-addon-category"><%=t('mobile_addons.category')%></label>
+        <select id="mobile-addon-category" class="form-select form-select-sm" data-mobile-addon-category>
+          <% for (const key of ['all','productivity','developer','research','media','other']) { %>
+            <option value="<%=key%>"><%=t('mobile_addons.category_'+key)%></option>
+          <% } %>
+        </select>
+      </div>
+    </div>
+    <div class="d-flex gap-2 mb-5 mobile-addon-scopes" role="group" aria-label="<%=t('mobile_addons.filter')%>">
+      <% for (const key of ['all','enabled','pinned']) { %>
+        <button type="button" class="btn btn-sm <%=key==='all'?'btn-primary':'btn-light-primary'%> flex-fill" data-mobile-addon-scope="<%=key%>" aria-pressed="<%=key==='all'?'true':'false'%>"><%=t('mobile_addons.scope_'+key)%></button>
+      <% } %>
+    </div>
+    <section data-mobile-addon-pinned-section class="mb-6" hidden>
+      <h2 class="fs-4 fw-bold mb-3"><i class="fa-solid fa-thumbtack text-primary me-2" aria-hidden="true"></i><%=t('mobile_addons.pinned')%></h2>
+      <div class="row g-3" data-mobile-addon-pinned-list></div>
+    </section>
+    <section data-mobile-addon-recent-section class="mb-6" hidden>
+      <h2 class="fs-4 fw-bold mb-3"><i class="fa-solid fa-clock-rotate-left text-primary me-2" aria-hidden="true"></i><%=t('mobile_addons.recent')%></h2>
+      <div class="row g-3" data-mobile-addon-recent-list></div>
+    </section>
+    <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
+      <h2 class="fs-4 fw-bold mb-0"><%=t('mobile_addons.results')%></h2>
+      <span class="text-muted fs-8" data-mobile-addon-count aria-live="polite"></span>
+    </div>
+    <div data-mobile-addon-status class="text-muted fs-7 mb-3" role="status" aria-live="polite"></div>
+    <div class="row g-3 mb-5" data-mobile-addon-results></div>
   </div>
-  <div class="card card-flush bg-body">
-    <div class="card-body p-0">
-      <div data-addon-manage-list></div>
+
+  <!-- Keep the existing Metronic desktop management unchanged. -->
+  <div class="d-none d-lg-block">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-5">
+      <div>
+        <h1 class="mb-1"><%=t("addons.manage")%></h1>
+        <p class="text-gray-600 mb-0"><%=t("addons.manage_description")%></p>
+      </div>
+      <a href="/addons" class="btn btn-sm btn-light-primary"><%=t("addons.all")%></a>
+    </div>
+    <div class="card card-flush bg-body">
+      <div class="card-body p-0">
+        <div data-addon-manage-list></div>
+      </div>
     </div>
   </div>
 </section>
-<script src="/js/addon-manage.js"></script>
+<script src="/js/addon-manage.js?v=<%=String(process.env.RELEASE_SHA || 'dev').slice(0, 12)%>"></script>

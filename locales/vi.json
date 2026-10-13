@@ -596,7 +596,8 @@
     "replica_quarantined": "Cách ly",
     "replica_busy": "Đang thay đổi",
     "replica_stale": "Báo cáo cũ",
-    "replica_unknown": "Chưa xác nhận"
+    "replica_unknown": "Chưa xác nhận",
+    "enable_first": "Hãy bật tiện ích trước khi ghim."
   },
   "files": {
     "invalid_name": "Tên không hợp lệ (tối đa 180 ký tự, không chứa dấu / hoặc ký tự điều khiển).",
@@ -3197,5 +3198,38 @@
     "retry": "Thử lại",
     "close": "Đóng",
     "admin": "Quản trị"
+  },
+  "mobile_addons": {
+    "title": "Tiện ích của bạn",
+    "subtitle": "Tìm kiếm, ghim và truy cập nhanh các tiện ích được phép sử dụng.",
+    "search_label": "Tìm tiện ích",
+    "search_placeholder": "Tên hoặc mô tả tiện ích",
+    "category": "Danh mục",
+    "filter": "Lọc tiện ích",
+    "category_all": "Tất cả danh mục",
+    "category_productivity": "Cá nhân & ghi chú",
+    "category_developer": "Công cụ website",
+    "category_research": "Tra cứu & OSINT",
+    "category_media": "Âm thanh & hình ảnh",
+    "category_other": "Khác",
+    "scope_all": "Tất cả",
+    "scope_enabled": "Đã bật",
+    "scope_pinned": "Đã ghim",
+    "pinned": "Ghim yêu thích",
+    "recent": "Mở gần đây",
+    "results": "Danh sách tiện ích",
+    "count": "{{count}} tiện ích",
+    "no_results": "Không tìm thấy tiện ích phù hợp.",
+    "not_available": "Không thể tải danh sách tiện ích.",
+    "enable": "Bật tiện ích",
+    "disable": "Tắt tiện ích",
+    "pin": "Ghim",
+    "unpin": "Bỏ ghim",
+    "pin_first": "Bật tiện ích trước khi ghim",
+    "open": "Mở tiện ích",
+    "pinned_saved": "Đã cập nhật ghim",
+    "enabled_saved": "Đã cập nhật tiện ích",
+    "try_again": "Thử lại",
+    "load": "Đang tải tiện ích…"
   }
 }

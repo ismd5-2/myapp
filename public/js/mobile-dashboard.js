@@ -90,7 +90,11 @@
             typeof item.href === "string" &&
             /^\/addons\/[a-z0-9-]+$/i.test(item.href)
         )
-        .sort((a, b) => new Date(b.lastOpenedAt || 0) - new Date(a.lastOpenedAt || 0));
+        .sort(
+          (a, b) =>
+            Number(b.pinned === true) - Number(a.pinned === true) ||
+            new Date(b.lastOpenedAt || 0) - new Date(a.lastOpenedAt || 0)
+        );
       for (const item of enabled.slice(0, 4)) {
         const link = node(
           "a",
@@ -105,6 +109,11 @@
         iconBody.append(iconGlyph);
         icon.append(iconBody);
         const words = node("span", "", "flex-grow-1 min-w-0");
+        if (item.pinned === true) {
+          const pinned = node("i", "", "fa-solid fa-thumbtack fs-7 text-primary ms-2");
+          pinned.setAttribute("aria-hidden", "true");
+          iconBody.append(pinned);
+        }
         words.append(node("strong", item.name, "d-block fs-6 text-truncate"));
         if (item.description) words.append(node("span", item.description, "text-muted fs-8 d-block text-truncate"));
         const arrow = node("i", "", "fa-solid fa-arrow-right fs-5 text-muted");

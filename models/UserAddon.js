@@ -26,6 +26,10 @@ const userAddonSchema = new mongoose.Schema(
     lastOpenedAt: {
       type: Date,
       default: null
+    },
+    pinned: {
+      type: Boolean,
+      default: false
     }
   },
   { timestamps: true, versionKey: false }
