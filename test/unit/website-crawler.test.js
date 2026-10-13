@@ -5,7 +5,13 @@ const fs = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
 const yauzl = require("yauzl");
-const { normalize, crawl: crawlEngine } = require("../../examples/addons/website-crawler/crawler");
+const {
+  normalize,
+  filename,
+  availableFilename,
+  LIMITS,
+  crawl: crawlEngine
+} = require("../../examples/addons/website-crawler/crawler");
 const {
   client,
   publicIp,
@@ -186,20 +192,25 @@ test("crawl real HTTP login/POST, linked pages, nested CSS/modules/CDN, robots a
         headers: { "x-private": "private" },
         login: { url: "/login", body: "username=u&password=p" },
         maxDepth: 1,
+        maxAssets: 1,
+        externalAssets: true,
         delayMs: 100
       });
       const result = await crawl(config, directory, { transport: client(config, resolver) });
       assert.equal(result.status, "partial");
       assert.equal(result.pages, 2);
-      assert.equal(result.assets, 6);
+      assert.equal(result.assets, 5);
       assert.equal(seen.find(x => x.url === "/").method, "POST");
       assert.equal(seen.find(x => x.url === "/child").method, "GET");
       assert.ok(!seen.some(x => ["/private", "/deep", "/logout"].includes(x.url)));
-      assert.equal(seen.find(x => x.url === "/img.png").headers["x-private"], undefined);
+      assert.ok(!seen.some(x => x.url === "/img.png"));
       const raw = await fs.readFile(path.join(directory, "raw/index.html"), "utf8"),
         offline = await fs.readFile(path.join(directory, "site/index.html"), "utf8");
       assert.match(raw, /href="\/child"/);
-      assert.match(offline, /href="pages\//);
+      assert.match(offline, /href="child\/index.html"/);
+      assert.match(offline, /http:\/\/cdn.test:[0-9]+\/img.png/);
+      assert.ok(await fs.stat(path.join(directory, "site/a.css")));
+      assert.ok(await fs.stat(path.join(directory, "site/app.js")));
       const manifest = JSON.parse(await fs.readFile(path.join(directory, "manifest.json")));
       assert.equal(manifest.complete, false);
       assert.ok(manifest.files.some(x => x.error === "robots_denied"));
@@ -244,6 +255,7 @@ test("crawl cancellation and page/resource limits produce explicit partial archi
       assert.equal(result.status, "partial");
       assert.equal(result.limited, true);
       assert.equal(result.pages, 1);
+      assert.equal(result.assets, 5);
       const controller = new AbortController();
       const e = new Error("cancelled");
       e.code = "cancelled";
@@ -269,3 +281,57 @@ const libraries = {
 };
 const transform = (...args) => transformEngine(...[...args.slice(0, 4), args[4] || null, libraries]);
 const crawl = (config, directory, options = {}) => crawlEngine(config, directory, { ...options, libraries });
+
+test("original filenames, readable query variants, safe percent/Unicode paths and external URLs unchanged", async () => {
+  assert.equal(filename("https://quangit.pro/css/style.css?v=123", "css"), "css/style.css");
+  assert.equal(filename("https://quangit.pro/js/app.js", "js"), "js/app.js");
+  assert.equal(filename("https://quangit.pro/about", "page"), "about/index.html");
+  const occupied = new Map([["css/style.css", "https://quangit.pro/css/style.css?v=1"]]);
+  const variant = availableFilename("css/style.css", "https://quangit.pro/css/style.css?v=2", occupied);
+  assert.equal(variant, "__variants__/v%3D2/css/style.css");
+  assert.equal(filename("https://quangit.pro/img/caf%C3%A9%20x.png", "asset"), "img/café x.png");
+  assert.ok(!filename("https://quangit.pro/%2E%2E%2Fsecret.css", "css").includes("../"));
+  const external = "https://YouTube.com/css/style.css?x=1#test";
+  const html =
+    '<link rel="stylesheet" href="' + external + '" integrity="original"><link rel="stylesheet" href="/css/style.css">';
+  const output = (
+    await transform(
+      html,
+      "page",
+      "https://quangit.pro/",
+      "index.html",
+      new Map([["https://quangit.pro/css/style.css", "css/style.css"]])
+    )
+  ).text;
+  assert.ok(output.includes(external));
+  assert.match(output, /integrity="original"/);
+  assert.match(output, /href="css\/style.css"/);
+});
+test("more than 1000 same-origin asset references are queued without an asset-count ceiling", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "crawler-many-"));
+  const controller = new AbortController();
+  let pending = 0;
+  try {
+    const config = normalize({ url: "https://quangit.pro/", maxAssets: 1, respectRobots: false });
+    assert.equal(config.maxAssets, undefined);
+    assert.equal(LIMITS.assets, undefined);
+    await crawl(config, dir, {
+      signal: controller.signal,
+      transport: async url => ({
+        url,
+        status: 200,
+        headers: { "content-type": "text/html" },
+        body: Buffer.from(Array.from({ length: 1005 }, (_, i) => '<img src="/img/' + i + '.png">').join(""))
+      }),
+      progress: async x => {
+        pending = x.queued;
+        const e = new Error("cancelled");
+        e.code = "cancelled";
+        controller.abort(e);
+      }
+    });
+    assert.equal(pending, 1005);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});

@@ -1,13 +1,12 @@
 /** Sequential bounded crawl produces originals, offline mirror and an honest manifest. */
 const fs = require("node:fs/promises");
 const path = require("node:path");
-const crypto = require("node:crypto");
 const { setTimeout: delay } = require("node:timers/promises");
 const { pipeline } = require("node:stream/promises");
 const { createWriteStream } = require("node:fs");
 const { safeUrl, fail, headers, client } = require("./http");
 const { transform, robotsAllowed } = require("./transform");
-const LIMITS = { pages: 100, assets: 1000, bytes: 100 * 1024 * 1024, file: 5 * 1024 * 1024, runtime: 240000 };
+const LIMITS = { pages: 100, bytes: 100 * 1024 * 1024, file: 5 * 1024 * 1024, runtime: 240000 };
 
 function normalize(body) {
   if (!body || typeof body !== "object" || Array.isArray(body)) fail("invalid_input");
@@ -65,10 +64,9 @@ function normalize(body) {
     login,
     maxPages: integer(body.maxPages, 25, 1, LIMITS.pages),
     maxDepth: integer(body.maxDepth, 2, 0, 10),
-    maxAssets: integer(body.maxAssets, 500, 1, LIMITS.assets),
     maxBytes: integer(body.maxBytes, 50 * 1024 * 1024, 1024, LIMITS.bytes),
     delayMs: integer(body.delayMs, 200, 100, 5000),
-    externalAssets: body.externalAssets !== false,
+    externalAssets: false,
     respectRobots: body.respectRobots !== false,
     exclude
   };
@@ -77,19 +75,44 @@ function displayUrl(value) {
   const u = new URL(value);
   return u.origin + u.pathname;
 }
-function filename(url, kind, entry = false) {
-  if (entry) return "index.html";
-  const ext =
-    kind === "page"
-      ? ".html"
-      : kind === "css"
-        ? ".css"
-        : kind === "js"
-          ? ".js"
-          : path.extname(new URL(url).pathname).match(/^\.[a-zA-Z0-9]{1,8}$/)?.[0] || ".bin";
-  return (
-    (kind === "page" ? "pages/" : "assets/") + crypto.createHash("sha256").update(url).digest("hex").slice(0, 24) + ext
-  );
+function filename(url, kind) {
+  const target = new URL(url);
+  const segments = target.pathname
+    .split("/")
+    .filter(Boolean)
+    .map(segment => {
+      let decoded;
+      try {
+        decoded = decodeURIComponent(segment);
+      } catch {
+        decoded = segment;
+      }
+      if (!/[\/\\]/.test(decoded) && decoded !== "." && decoded !== "..") segment = decoded;
+      return segment
+        .replace(/[<>:"\\|?*\x00-\x1f]/g, c => "%" + c.charCodeAt(0).toString(16).toUpperCase())
+        .replace(/\.$/, "%2E");
+    });
+  if (segments.some(x => x === "." || x === "..")) fail("invalid_path");
+  if (!segments.length || target.pathname.endsWith("/")) segments.push(kind === "page" ? "index.html" : "index");
+  else if (kind === "page" && !path.posix.extname(segments.at(-1))) segments.push("index.html");
+  return segments.join("/");
+}
+function availableFilename(file, url, occupied) {
+  const conflict = candidate =>
+    [...occupied].some(
+      ([existing, source]) =>
+        source !== url &&
+        (existing === candidate || existing.startsWith(candidate + "/") || candidate.startsWith(existing + "/"))
+    );
+  if (!conflict(file)) return file;
+  const label = encodeURIComponent(new URL(url).search.slice(1) || "path-conflict").slice(0, 160);
+  let version = 0,
+    candidate;
+  do {
+    candidate = path.posix.join("__variants__" + (version ? "-" + version : ""), label, file);
+    version++;
+  } while (conflict(candidate));
+  return candidate;
 }
 async function crawl(
   config,
@@ -102,9 +125,9 @@ async function crawl(
   const pending = [{ url: config.url, kind: "page", depth: 0, entry: true }],
     scheduled = new Set([config.url]);
   const records = [],
-    files = new Map();
+    files = new Map(),
+    occupied = new Map();
   let pages = 1,
-    assets = 0,
     bytes = 0,
     done = 0,
     limited = false,
@@ -155,7 +178,7 @@ async function crawl(
           signal: effective,
           method: item.entry ? config.method : "GET",
           body: item.entry ? config.body : "",
-          sameOrigin: item.kind === "page",
+          sameOrigin: true,
           maxBytes: Math.min(LIMITS.file, config.maxBytes - bytes)
         });
         const record = { ...item, finalUrl: response.url, status: response.status, bytes: response.body.length };
@@ -180,7 +203,8 @@ async function crawl(
           else if (/javascript|ecmascript/.test(type)) item.kind = "js";
         }
         record.kind = item.kind;
-        record.file = filename(item.url, item.kind, item.entry);
+        record.file = availableFilename(filename(item.url, item.kind), item.url, occupied);
+        occupied.set(record.file, item.url);
         const raw = path.join(directory, "raw", record.file);
         await fs.mkdir(path.dirname(raw), { recursive: true, mode: 0o700 });
         await fs.writeFile(raw, response.body, { mode: 0o600 });
@@ -204,14 +228,13 @@ async function crawl(
               isPage = ref.kind === "page";
             if (config.exclude.some(x => sub.pathname.startsWith(x))) continue;
             if (isPage && (sub.origin !== origin || item.depth >= config.maxDepth)) continue;
-            if (!isPage && sub.origin !== origin && !config.externalAssets) continue;
-            if ((isPage && pages >= config.maxPages) || (!isPage && assets >= config.maxAssets)) {
+            if (sub.origin !== origin) continue;
+            if (isPage && pages >= config.maxPages) {
               limited = true;
               continue;
             }
             scheduled.add(ref.url);
             if (isPage) pages++;
-            else assets++;
             pending.push({ ...ref, depth: isPage ? item.depth + 1 : item.depth });
           }
         }
@@ -315,4 +338,4 @@ async function crawl(
     archive: true
   };
 }
-module.exports = { LIMITS, normalize, displayUrl, filename, crawl };
+module.exports = { LIMITS, normalize, displayUrl, filename, availableFilename, crawl };

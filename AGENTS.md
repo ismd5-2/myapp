@@ -1,3 +1,9 @@
+## Website Crawler — core 1.63.1 / addon 1.1.0, 2026-10-13
+
+Theo yêu cầu mới: chỉ tài nguyên cùng origin; URL ngoài giữ nguyên, redirect ngoài không được fetch. ZIP giữ tên/cây thư mục gốc, không hash; query/path collisions dùng thư mục biến thể dễ đọc. Bỏ trần số tài nguyên và hai field maxAssets/externalAssets; giữ budget byte/time/page hiện có, loader có version cho SPA. ZIP đã tạo trước đây không đổi. Full CI không yêu cầu, R8 PAUSED. Runbook WEBSITE_CRAWLER.md; acceptance/CI/runtime evidence ghi tại PR phát hành.
+
+VPS1 acceptance: Fast CI 645 unit PASS/0 FAIL/0 SKIP; original paths/Unicode/query collision/off-origin retention and >1000 references without count ceiling PASS. Real installed-addon Mongo/API and Chromium vi/en 390/1280 PASS, including removed options, socket/form/owner/secrets/download/cancel/delete/disable regression. GitHub/main/deploy/runtime evidence are recorded separately in the release PR.
+
 ## Website Crawler — core 1.63.0, 2026-10-13
 
 Tiện ích riêng crawl HTML/JS/CSS và tài nguyên khai báo, trang con cùng origin, GET/POST, headers/cookie/Basic/Bearer và request đăng nhập tùy chọn; ZIP raw/offline/manifest. Job Mongo/queue với owner/replay, credentials mã hóa/xóa ở terminal, public DNS pinning, origin isolation, giới hạn tài nguyên, hủy/xóa/24h cleanup và Socket.IO chung. Metronic vi/en. Không chạy JS/browser hay lấy backend/database; không chứng nhận bypass CAPTCHA/MFA/WAF. Runbook [WEBSITE_CRAWLER.md](docs/WEBSITE_CRAWLER.md). Full CI không yêu cầu; R8 PAUSED. Kiểm thử và CI/runtime evidence cuối ghi tại PR phát hành.

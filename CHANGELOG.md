@@ -1,3 +1,9 @@
+## 1.63.1 — 2026-10-13
+
+- Website Crawler 1.1.0 chỉ tải tài nguyên cùng origin và giữ nguyên URL tài nguyên nhúng ngoài; chặn redirect tài nguyên sang domain khác.
+- ZIP giữ tên file và cây thư mục gốc thay hash; query/file-directory collisions tách thư mục biến thể dễ đọc.
+- Bỏ trần số tài nguyên và tùy chọn tải CDN, vẫn giữ budget số trang/dung lượng/thời gian tác vụ; loader version xử lý SPA đang mở bản cũ.
+
 ## 1.63.0 — 2026-10-13
 
 - Thêm Website Crawler riêng trong kho tiện ích: HTTP HTML/JS/CSS/trang con, headers/cookie/GET/POST/Basic/Bearer/login request, ZIP source gốc và đường dẫn offline.

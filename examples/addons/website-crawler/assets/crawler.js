@@ -192,10 +192,8 @@
             : null,
           maxPages: Number(value("maxPages")),
           maxDepth: Number(value("maxDepth")),
-          maxAssets: Number(value("maxAssets")),
           maxBytes: Number(value("maxMiB")) * 1048576,
           delayMs: Number(value("delayMs")),
-          externalAssets: field("externalAssets").checked,
           respectRobots: field("respectRobots").checked,
           exclude: value("exclude")
             .split(/\r?\n/)
@@ -238,5 +236,5 @@
     }
     await load();
   }
-  window.QuangWebsiteCrawler = { init };
+  window.QuangWebsiteCrawler = { init, version: "1.1.0" };
 })();

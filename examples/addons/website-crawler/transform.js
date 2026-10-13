@@ -11,7 +11,10 @@ function absolute(value, base) {
   }
 }
 function relative(file, target) {
-  return path.relative(path.dirname(file), target) || path.basename(target);
+  return (path.relative(path.dirname(file), target) || path.basename(target))
+    .split("/")
+    .map(segment => encodeURIComponent(segment))
+    .join("/");
 }
 function css(text, visit, libraries) {
   const values = libraries.postcssValueParser;
@@ -128,6 +131,8 @@ async function transform(text, kind, base, file, files = null, libraries) {
     if (!url) return value;
     refs.push({ url, kind: type });
     if (!files) return value;
+    if (new URL(url).origin !== new URL(base).origin)
+      return /^(https?:|\/\/)/i.test(value) ? value : new URL(value, actualBase).href;
     const target = files.get(url);
     const hash = (() => {
       try {

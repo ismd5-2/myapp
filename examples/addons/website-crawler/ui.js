@@ -3,7 +3,7 @@
     const root = document.querySelector('[data-addon-page="website-crawler"]');
     if (!root || root.dataset.crawlerLoader) return;
     root.dataset.crawlerLoader = "1";
-    if (window.QuangWebsiteCrawler) return window.QuangWebsiteCrawler.init(root);
+    if (window.QuangWebsiteCrawler?.version === "1.1.0") return window.QuangWebsiteCrawler.init(root);
     const script = document.createElement("script");
     script.src = "/api/addons/website-crawler/assets/assets/crawler.js";
     script.addEventListener("load", () => window.QuangWebsiteCrawler?.init(root), { once: true });

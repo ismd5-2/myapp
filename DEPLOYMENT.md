@@ -1,3 +1,7 @@
+## Website Crawler 1.1.0 — core 1.63.1, 2026-10-13
+
+Sau deploy core, cập nhật gói Website Crawler lên 1.1.0 qua kho tiện ích; không thêm dependency/env/port/migration. Giữ collection/file/khóa như 1.63.0; ZIP cũ giữ nguyên. Jobs mới bỏ giới hạn số tài nguyên, chỉ tải cùng origin và giữ tên/path gốc; budget byte/time/page vẫn hiện có.
+
 ## Website Crawler — 1.63.0, 2026-10-13
 
 Rebuild image bằng package-lock mới (htmlparser2/dom-serializer/postcss-value-parser/es-module-lexer). Không thêm env/port/service/migration. Cài/bật Website Crawler từ /addons/examples; giữ TOTP_ENCRYPTION_KEY và addon Mongo/file data hiện có. Mutable file retention 24h cần addon đang bật để cleanup; shared-storage rule R8 giữ nguyên. Tắt addon trước rollback core dưới 1.63.0. Hướng dẫn [docs/WEBSITE_CRAWLER.md](docs/WEBSITE_CRAWLER.md).
