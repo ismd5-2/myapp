@@ -1,0 +1,80 @@
+# QuangIT — Điều hướng loadPage dùng chung toàn domain (2026-10-14)
+
+## Tổng quan
+
+- Trung tâm: `public/js/scripts.js` → `App.navigate(url, options)` và
+  `App.loadPage(url)`. Chỉ **một** delegated click listener trên document,
+  tự bắt cả anchor tạo động từ Metronic, addons, menu, dashboard, profile,
+  wallet, shop và affiliate. Không cần gọi `loadPage` tại mỗi component.
+- Cùng origin/HTTP(S), trang GET trả **fragment HTML** qua header
+  `X-Requested-Page: ajax` thì chèn vào
+  `#kt_app_content_container`, nạp script riêng của trang,
+  khởi tạo lại Metronic components, phát `app:page-loaded`.
+- `App.navigate('/admin?tab=users')` dùng cho nút do JS tạo ra, đặc biệt
+  notification links và Core Platform event actions. `App.loadPage` vẫn
+  tồn tại để tương thích, `App.loadHtml` giữ API cũ.
+- URL có query/hash, nút back/forward, scroll tới anchor và
+  `document.title` phản ánh trang mới. Server trả header
+  `X-App-Page-Title` trên fragment (URL-encoded để tiêu đề tiếng Việt an toàn qua HTTP headers).
+- AbortController hủy request cũ khi chuyển liên tiếp; guard không
+  tiếp tục execute/hydrate script cũ khi điều hướng mới đến.
+  Loader có delay và token để tránh nhấp nháy/race.
+- Khi backend trả 401/403, redirect, JSON/full document hoặc CSP scope
+  không khớp: **fallback sang điều hướng native**. Không gắn HTML lỗi vào
+  vùng nội dung, không bỏ qua phân quyền/cookie/csrf.
+
+## Ngoại lệ cần tải trang theo cách truyền thống
+
+Không dùng SPA cho các URL:
+- Khác origin; non-HTTP(S); `/api/*` và tài nguyên tĩnh
+  (`/js/*`, `/css/*`, `/media/*`, `/plugins/*`, `/assets/*`,
+  `/uploads/*`, `/storage/*`, font/hình/zip/pdf/csv/APK...);
+- `/auth/*`, `/logout`, `/change-language`, `/share/url/*`,
+  `/.well-known/*`, sitemap/robots/service worker;
+- Link có `download`, `target=_blank`, `disable-smooth`,
+  `data-native-navigation` hoặc `data-no-ajax`, ctrl/shift/cmd/alt click,
+  link `#anchor` dùng native scroll;
+- OAuth/Telegram redirect, login/logout, chuyển/đổi phiên, mật khẩu/2FA,
+  avatar/hồ sơ yêu cầu làm mới metadata/layout sau thay đổi, refresh do
+  định danh giỏ hàng thay đổi.
+
+Các lựa chọn này **không** được tự ý xóa bởi addon hoặc tính năng mới.
+
+## Chuẩn frontend cho tính năng mới
+
+Nếu cần link tới trang nội bộ, luôn dùng:
+
+```html
+<a href="/addons/manage">Quản lý tiện ích</a>
+```
+
+Tất cả menu Metronic và link tạo sau AJAX tự được bắt bởi listener chung.
+Nếu action là button JS (không phải `<a>`), dùng:
+
+```javascript
+await App.navigate("/profile?tab=security");
+```
+
+Nếu cần tải file/đăng nhập/chuyển OAuth hoặc tác vụ đổi cookie, dùng link
+thường hoặc `App.navigate(url,{native:true})`. Tuyệt đối không dùng
+`history.pushState` thay cho loadPage để render **một trang khác**.
+
+## Kiểm thử
+
+- `node --test test/unit/global-navigation.test.js test/unit/legacy-frontend.test.js test/unit/page-loader.test.js`
+- Chromium: `node --test test/browser/global-navigation.browser.test.js`, yêu cầu
+  `CHROME_PATH` khi Chromium không ở đường dẫn chuẩn.
+- Fixture đo các luồng: anchor động, GET nội bộ, title, hash, Back/Forward,
+  request chậm bị hủy, không chuyển API/auth/tệp tải thành AJAX.
+- Fast CI tự động khi thay đổi code. **Full CI chỉ chạy nếu chủ dự án yêu cầu.**
+
+### Lưu ý phạm vi
+
+Đã rà soát `public/js` first-party và template links chính. Không sửa
+JS đã minify của Metronic/vendor hay bản sao third-party; đổi routing tại
+điểm đăng ký chung tránh phải can thiệp từng addon. Một số trang đơn lẻ
+không hỗ trợ SSR fragment sẽ fallback sang native document theo
+Content-Type/CSP nhằm tránh giao diện bị lỗi.
+
+Native TWA/PWA sử dụng cùng router và tiếp tục áp dụng website updates khi
+mở lại, không đòi build APK Android.

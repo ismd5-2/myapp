@@ -166,7 +166,7 @@
             if (row.dataset.notificationId === String(item.id)) paintRead(row, true);
           updateCount(unread - 1);
         }
-        if (path) location.assign(path);
+        if (path) await App.navigate(path);
       } catch (error) {
         App.toast(error.message || words.failed, true);
       } finally {

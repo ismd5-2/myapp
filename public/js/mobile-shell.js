@@ -112,7 +112,7 @@
     syncBadge();
   }
 
-  // app:page-loaded fires before scripts.js updates history.
+  // app:page-loaded now fires after the router commits history.
   window.addEventListener("app:page-loaded", event => {
     closeNotifications(false);
     render(event.detail?.url);

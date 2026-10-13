@@ -1,3 +1,10 @@
+## Global AJAX navigation — 2026-10-14
+
+- Chuẩn hóa toàn bộ same-origin page link sang `App.navigate`/`App.loadPage` tại một delegated event listener; bao phủ link tạo động/menu Metronic/addons.
+- Navigation JS notifications/Core Platform dùng API chung; ngoại lệ auth/API/download/OAuth/language/assets vẫn native.
+- Sửa history Back/Forward, hash/URL/title đồng bộ, hủy request/hydration cũ và fallback CSP/non-HTML khi cần.
+- Version script theo RELEASE_SHA; unit và Chromium kiểm thử luồng, docs/GLOBAL_AJAX_NAVIGATION.md. Không Full CI.
+
 ## Android TWA signed release #6 hotfix — 2026-10-14
 
 - Signed release workflow #6 failed after Bubblewrap generation: legacy Bubblewrap SDK validation requires `ANDROID_HOME/bin` or `tools`, missing from modern runner.

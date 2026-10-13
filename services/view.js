@@ -185,6 +185,8 @@ function page(pageName, title, options = {}) {
       const ajax = req.get("X-Requested-Page") === "ajax";
       const html =
         ajax && !AUTH_MAP[pageName] ? await renderPage(pageName, data) : await renderPageFull(pageName, data);
+      if (ajax && !AUTH_MAP[pageName] && typeof resolvedTitle === "string")
+        res.set("X-App-Page-Title", encodeURIComponent(resolvedTitle.replace(/[\r\n]/g, " ").slice(0, 180)));
       return res.send(html);
     } catch (error) {
       next(error);
@@ -205,6 +207,8 @@ function content(title, options, renderer) {
       );
       data.siteLayout = await require("./siteLayout").published({ user: req.user, title: data.title });
       const body = await renderer(data, req);
+      if (req.get("X-Requested-Page") === "ajax" && typeof data.title === "string")
+        res.set("X-App-Page-Title", encodeURIComponent(data.title.replace(/[\r\n]/g, " ").slice(0, 180)));
       res.send(req.get("X-Requested-Page") === "ajax" ? body : await renderLayout(body, data));
     } catch (error) {
       next(error);
