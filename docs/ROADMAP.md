@@ -1,3 +1,10 @@
+## Android M4 signing and QA (2026-10-14)
+
+- [x] Fix Bubblewrap interactive first-run on GitHub Actions QA.
+- [x] Document VPS3 Docker JDK 17 key creation, fingerprint and secrets.
+- [ ] Rerun manual Android QA Debug until APK artifact is verified.
+- [ ] User generates and backs up permanent keystore on VPS3; configure SHA-256 and GitHub Actions Secrets; signed build gate.
+
 ## Admin mobile refinements — 2026-10-14
 
 - [x] Infinite scroll 80% cho Admin Thống kê khách truy cập/Người dùng/Email logs.

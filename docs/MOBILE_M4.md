@@ -37,6 +37,8 @@ File snippet này được lưu trong repository để phục hồi sau này.
 
 **Hướng dẫn tạo khóa ký cố định và cấu hình GitHub Secrets:** [ANDROID_SIGNING_KEY_SETUP.md](ANDROID_SIGNING_KEY_SETUP.md).
 
+Hướng dẫn riêng cho VPS 3: [ANDROID_KEYSTORE_VPS3.md](ANDROID_KEYSTORE_VPS3.md).
+
 ## Đóng gói Android — chỉ chạy thủ công
 
 GitHub Actions → **Android TWA Package (manual)** → Run workflow.

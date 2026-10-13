@@ -1043,3 +1043,7 @@ GitHub manual workflow setup-android@v4 installs platform-tools only, not remove
 ## Admin mobile infinite scroll 80%
 
 Chỉ cập nhật CSS/JS/EJS front-end. Không sửa API/backend/database/env. Admin Thống kê Visitors/Users/Email dùng App.infiniteTable ở mốc 80%, dọn listener khi rời tab. CSS ngôn ngữ/tổng quan trong mobile-shell.css. Xem docs/ADMIN_MOBILE_SCROLL_FIX.md.
+
+## Android QA Bubblewrap config hotfix
+
+Github Actions first-run Bubblewrap config seeded by `scripts/mobile-bubblewrap-config.js` (no interactive JDK install prompt). Docs: `docs/ANDROID_KEYSTORE_VPS3.md`. Does not deploy native APK automatically, no backend changes.
