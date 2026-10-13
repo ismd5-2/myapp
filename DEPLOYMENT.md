@@ -1035,3 +1035,7 @@ Frontend-only EJS/CSS/JS và locale vi/en, không migration/service/port.
 ## M4 Android TWA readiness
 
 Nginx aaPanel SW cache bypass: copy `ops/mobile/nginx-sw.conf` to `/www/server/panel/vhost/nginx/extension/quangit.pro/mobile-sw.conf`; `nginx -t` then reload. Verify `/sw.js` is no-store, `node scripts/mobile-twa-check.js --live`. See `docs/MOBILE_M4.md`.
+
+## Android SDK fix & keystore setup
+
+GitHub manual workflow setup-android@v4 installs platform-tools only, not removed legacy tools. Push button is next to Read all (mobile compact). Follow docs/ANDROID_SIGNING_KEY_SETUP.md for fixed keystore + secrets; avoid storing key on production.

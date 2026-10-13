@@ -444,7 +444,9 @@
     "preferences_load_failed": "Unable to load notification preferences.",
     "preferences_save_failed": "Unable to save notification preferences.",
     "security_required": "Required security notifications cannot be disabled.",
-    "loading_more": "Loading more notifications…"
+    "loading_more": "Loading more notifications…",
+    "push_short_enable": "Enable push",
+    "push_short_disable": "Disable push"
   },
   "search": {
     "open": "Quick search",

@@ -1,3 +1,9 @@
+## Android SDK & Push toolbar hotfix — 2026-10-14
+
+- GitHub Android packaging: cập nhật setup-android v4 và `platform-tools` (Google đã ngừng gói `tools`).
+- Notifications: thu gọn nút bật/tắt Push, đặt cạnh Đọc tất cả, sử dụng text i18n ngắn trên màn hình nhỏ.
+- Hướng dẫn tạo keystore cố định, GitHub Secrets, SHA-256 Digital Asset Links: docs/ANDROID_SIGNING_KEY_SETUP.md. Không Full CI.
+
 ## QuangIT Mobile M4 preparation — 2026-10-14
 
 - Nút bật Push chuyển lên đầu hộp thư; fix double active bottom tabs do touch hover/focus.

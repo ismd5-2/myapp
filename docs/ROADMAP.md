@@ -1,3 +1,10 @@
+## Android TWA signing readiness — 2026-10-14
+
+- [x] Fix workflow Android SDK legacy tools; push controls gọn cạnh Đọc tất cả.
+- [x] Hướng dẫn tạo keystore cố định và cấu hình Digital Asset Links + GitHub Secrets.
+- [ ] Chạy lại Android QA debug workflow, xác minh APK và artifact.
+- [ ] Tạo/reuse keystore signing cố định, test release_signed và Android thực trước phát hành.
+
 ## QuangIT Mobile M4 — 2026-10-14
 
 - [x] M4 desktop/phone regression, push button top, notification toggle single active.

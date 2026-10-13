@@ -444,7 +444,9 @@
     "preferences_load_failed": "Không thể tải tùy chọn thông báo.",
     "preferences_save_failed": "Không thể lưu tùy chọn thông báo.",
     "security_required": "Không thể tắt thông báo bảo mật bắt buộc.",
-    "loading_more": "Đang tải thêm thông báo…"
+    "loading_more": "Đang tải thêm thông báo…",
+    "push_short_enable": "Bật Push",
+    "push_short_disable": "Tắt Push"
   },
   "search": {
     "open": "Tìm kiếm nhanh",

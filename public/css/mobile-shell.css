@@ -407,3 +407,22 @@ body.mobile-notifications-open .modal.show {
   flex: 1 1 0;
   min-width: 0;
 }
+
+
+/* Compact Push + Read all share one row; on narrow phones the actions
+   form a second row, never a full-width footer beneath notifications. */
+.notification-toolbar-actions .btn {
+  padding: 0.4rem 0.65rem;
+  font-size: 0.8rem;
+  line-height: 1.25;
+  min-height: 32px;
+}
+.notification-toolbar-actions .notification-push-button {
+  min-width: 0;
+}
+[data-push-status]:empty { display: none; }
+@media (max-width: 575.98px) {
+  .notification-toolbar #mobile-notifications-heading { flex-basis: 100%; }
+  .notification-toolbar-actions { width: 100%; min-width: 0; }
+  .notification-toolbar-actions .btn { flex: 1 1 0; min-width: 0; }
+}
