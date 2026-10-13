@@ -5,7 +5,7 @@
       <h1 class="fs-2 fw-bold text-gray-900 mb-0"><%=t('mobile.home_title')%></h1>
     </div>
     <a class="btn btn-sm btn-icon btn-light-primary flex-shrink-0" href="/profile" aria-label="<%=t('mobile.account')%>">
-      <i class="ki-duotone ki-profile-circle fs-2" aria-hidden="true"><span class="path1"></span><span class="path2"></span></i>
+      <i class="fa-solid fa-user fs-2" aria-hidden="true"><span class="path1"></span><span class="path2"></span></i>
     </a>
   </div>
 
@@ -13,16 +13,16 @@
     <div class="card-body p-5 p-sm-7">
       <div class="d-flex justify-content-between align-items-center gap-3 mb-2">
         <span class="fs-6 fw-semibold"><%=t('wallet.balance')%></span>
-        <i class="ki-duotone ki-wallet fs-2x" aria-hidden="true"></i>
+        <i class="fa-solid fa-wallet fs-2x" aria-hidden="true"></i>
       </div>
       <div class="fs-1 fw-bolder mb-2" data-mobile-wallet-balance role="status" aria-live="polite">—</div>
       <p class="fs-8 mb-4" data-mobile-wallet-status><%=t('mobile.loading')%></p>
       <div class="d-flex flex-wrap gap-2">
         <a href="/wallet/deposits" class="btn btn-sm btn-primary">
-          <i class="ki-duotone ki-plus fs-3" aria-hidden="true"></i><%=t('mobile.deposit')%>
+          <i class="fa-solid fa-plus fs-3" aria-hidden="true"></i><%=t('mobile.deposit')%>
         </a>
         <a href="/wallet" class="btn btn-sm btn-light">
-          <i class="ki-duotone ki-time fs-3" aria-hidden="true"></i><%=t('wallet.history')%>
+          <i class="fa-solid fa-clock-rotate-left fs-3" aria-hidden="true"></i><%=t('wallet.history')%>
         </a>
       </div>
     </div>
@@ -34,9 +34,9 @@
         <div class="card-body p-4 p-sm-5">
           <div class="d-flex align-items-center justify-content-between mb-3">
             <span class="symbol symbol-40px"><span class="symbol-label bg-light-primary">
-              <i class="ki-duotone ki-basket text-primary fs-2" aria-hidden="true"></i>
+              <i class="fa-solid fa-cart-shopping text-primary fs-2" aria-hidden="true"></i>
             </span></span>
-            <i class="ki-duotone ki-arrow-right fs-4 text-muted" aria-hidden="true"></i>
+            <i class="fa-solid fa-arrow-right fs-4 text-muted" aria-hidden="true"></i>
           </div>
           <strong class="fs-3 d-block" data-mobile-cart-count>—</strong>
           <div class="text-muted fs-7"><%=t('mobile.cart_items')%></div>
@@ -49,9 +49,9 @@
         <div class="card-body p-4 p-sm-5">
           <div class="d-flex align-items-center justify-content-between mb-3">
             <span class="symbol symbol-40px"><span class="symbol-label bg-light-success">
-              <i class="ki-duotone ki-gift text-success fs-2" aria-hidden="true"></i>
+              <i class="fa-solid fa-gift text-success fs-2" aria-hidden="true"></i>
             </span></span>
-            <i class="ki-duotone ki-arrow-right fs-4 text-muted" aria-hidden="true"></i>
+            <i class="fa-solid fa-arrow-right fs-4 text-muted" aria-hidden="true"></i>
           </div>
           <strong class="fs-3 d-block" data-mobile-referrals>—</strong>
           <div class="text-muted fs-7"><%=t('mobile.referrals')%></div>
@@ -66,15 +66,15 @@
   </div>
   <div class="row g-3 mb-7 mobile-dashboard-shortcuts">
     <% for (const item of [
-      { href: '/wallet', icon: 'ki-wallet', label: 'wallet.my_wallet' },
-      { href: '/affiliate', icon: 'ki-gift', label: 'affiliate.title' },
-      { href: '/shop', icon: 'ki-basket', label: 'shop.title' },
-      { href: '/addons/manage', icon: 'ki-element-4', label: 'mobile.addons' }
+      { href: '/wallet', icon: 'fa-wallet', label: 'wallet.my_wallet' },
+      { href: '/affiliate', icon: 'fa-gift', label: 'affiliate.title' },
+      { href: '/shop', icon: 'fa-cart-shopping', label: 'shop.title' },
+      { href: '/addons/manage', icon: 'fa-table-cells-large', label: 'mobile.addons' }
     ]) { %>
       <div class="col-3">
         <a href="<%=item.href%>" class="d-flex flex-column align-items-center gap-2 text-decoration-none text-gray-900 text-center mobile-dashboard-shortcut">
           <span class="symbol symbol-50px"><span class="symbol-label bg-light-primary rounded-3">
-            <i class="ki-duotone <%=item.icon%> text-primary fs-2x" aria-hidden="true"></i>
+            <i class="fa-solid <%=item.icon%> text-primary fs-2x" aria-hidden="true"></i>
           </span></span>
           <span class="fw-semibold fs-8"><%=t(item.label)%></span>
         </a>

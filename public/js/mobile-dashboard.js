@@ -18,6 +18,19 @@
     if (className) el.className = className;
     return el;
   };
+  // Built-in Font Awesome icons ship with Metronic; no extra dependency.
+  function addonIcon(item) {
+    const name = String(item.id || "") + " " + String(item.name || "");
+    if (/profile|personal|hồ sơ/i.test(name)) return "fa-user";
+    if (/crawl|scrap|website/i.test(name)) return "fa-globe";
+    if (/osint|sherlock|search|tra cứu/i.test(name)) return "fa-magnifying-glass";
+    if (/voice|audio|tts|speech|giọng/i.test(name)) return "fa-microphone";
+    if (/qr|barcode/i.test(name)) return "fa-qrcode";
+    if (/url|link|short|liên kết/i.test(name)) return "fa-link";
+    if (/file|upload|storage|tệp/i.test(name)) return "fa-folder-open";
+    if (/note|ghi chú/i.test(name)) return "fa-note-sticky";
+    return "fa-table-cells-large";
+  }
   const read = async url => (await App.request(url)).data;
   const active = (host, token) => token === generation && host.isConnected && location.pathname === "/app";
   const text = (host, selector, value) => {
@@ -87,14 +100,14 @@
         link.href = item.href;
         const icon = node("span", "", "symbol symbol-40px flex-shrink-0");
         const iconBody = node("span", "", "symbol-label bg-light-primary rounded-3");
-        const iconGlyph = node("i", "", "ki-duotone ki-element-4 fs-2 text-primary");
+        const iconGlyph = node("i", "", "fa-solid " + addonIcon(item) + " fs-2 text-primary");
         iconGlyph.setAttribute("aria-hidden", "true");
         iconBody.append(iconGlyph);
         icon.append(iconBody);
         const words = node("span", "", "flex-grow-1 min-w-0");
         words.append(node("strong", item.name, "d-block fs-6 text-truncate"));
         if (item.description) words.append(node("span", item.description, "text-muted fs-8 d-block text-truncate"));
-        const arrow = node("i", "", "ki-duotone ki-arrow-right fs-3 text-muted");
+        const arrow = node("i", "", "fa-solid fa-arrow-right fs-5 text-muted");
         arrow.setAttribute("aria-hidden", "true");
         link.append(icon, words, arrow);
         list.append(link);

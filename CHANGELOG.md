@@ -1,3 +1,10 @@
+## QuangIT Mobile M3.1 — 2026-10-14
+
+- Khắc phục wrapper Metronic thu hẹp/lệch trên mobile, footer 4 tab user và 5 tab admin.
+- Dùng Font Awesome có sẵn để hiển thị icon ví/cart/affiliate/addon, thay glyph KeenIcons trống.
+- Notification overlay trên footer, bấm tab để toggle, bỏ nút Đóng, desktop không đổi.
+- Test 320/390/1280 và tài liệu docs/MOBILE_M31.md; không chạy Full CI.
+
 ## QuangIT Mobile M2 — 2026-10-13
 
 - Nâng trang /app thành dashboard Metronic bằng dữ liệu thật từ wallet, cart, affiliate, addons (AJAX, partial failure không giả balance=0).
