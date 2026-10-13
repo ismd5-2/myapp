@@ -1,3 +1,7 @@
+## M4 Android QA — 2026-10-14
+
+Sửa push control ở đầu Thông báo, fix double-active footer khi đóng overlay. Thêm manual Android TWA Packaging + preflight + Nginx SW cache bypass. Android real-device/signed keystore/Play publishing là gate chưa nghiệm thu. Xem docs/MOBILE_M4.md; R8/HA paused.
+
 ## Mobile hotfix — 2026-10-14
 
 Mô tả tiện ích Dashboard xuống dòng, notification cursor paging tự động sau 80% scroll; không còn nút Xem thêm. Test 320/390/1280 và Fast CI/PR theo docs/MOBILE_NOTIFICATION_SCROLL_WRAP.md. Không Full CI.
