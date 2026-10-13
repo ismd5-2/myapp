@@ -1,3 +1,9 @@
+## QuangIT Mobile M2 — 2026-10-13
+
+- [x] M2: Dashboard dùng số dư ví, cart, affiliate và addon từ API thật; notification overlay fullscreen trên mobile và giữ desktop.
+- [ ] M3: tìm kiếm/khám phá tiện ích cá nhân, quản lý chi tiết addon mobile.
+- [ ] M4: QA thiết bị thật/TWA, dark-light/safe area, stress và nghiệm thu UX.
+
 ## QuangIT Mobile M1 — đường dẫn khởi chạy
 
 - [x] M1 Home route: `/app` được bảo vệ, dùng Metronic Shell, PWA/TWA khởi chạy tại đây; `/` homepage công khai không đổi.

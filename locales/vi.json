@@ -3181,6 +3181,20 @@
     "guest": "Chào mừng bạn",
     "more": "Mở menu chức năng khác",
     "home_title": "Trang chủ QuangIT",
-    "home_intro": "Chào mừng bạn đến với QuangIT Mobile. Các tiện ích và công cụ quen thuộc luôn ở đây."
+    "home_intro": "Chào mừng bạn đến với QuangIT Mobile. Các tiện ích và công cụ quen thuộc luôn ở đây.",
+    "loading": "Đang tải dữ liệu…",
+    "wallet_updated": "Số dư thực tế trong ví của bạn",
+    "unavailable": "Chưa thể tải dữ liệu",
+    "cart_items": "Sản phẩm trong giỏ",
+    "referrals": "Người dùng giới thiệu",
+    "affiliate_clicks": "{{count}} lượt nhấp",
+    "deposit": "Nạp tiền",
+    "quick_access": "Truy cập nhanh",
+    "my_addons": "Tiện ích của bạn",
+    "view_all": "Xem tất cả",
+    "addons_empty": "Bạn chưa bật tiện ích nào.",
+    "addons_count": "{{count}} tiện ích đã bật",
+    "retry": "Thử lại",
+    "close": "Đóng"
   }
 }

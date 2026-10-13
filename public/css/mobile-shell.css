@@ -164,3 +164,124 @@
     font-size: 0.67rem;
   }
 }
+
+/* M2 dashboard: Metronic color tokens work in light/dark modes. */
+.mobile-dashboard-wallet {
+  color: #fff;
+  background: linear-gradient(125deg, var(--bs-primary), #3456ac);
+  border-radius: 1rem;
+}
+.mobile-dashboard-wallet [data-mobile-wallet-status],
+.mobile-dashboard-wallet .fs-6 {
+  color: rgba(255, 255, 255, .9);
+}
+.mobile-dashboard-wallet .btn.btn-light {
+  background: rgba(255, 255, 255, .95);
+  color: #263c65;
+}
+.mobile-dashboard-shortcut:focus-visible {
+  outline: 2px solid var(--bs-primary);
+  outline-offset: 4px;
+  border-radius: .5rem;
+}
+.mobile-dashboard-shortcut .symbol-label {
+  transition: transform .15s ease;
+}
+.mobile-dashboard-shortcut:hover .symbol-label {
+  transform: translateY(-2px);
+}
+.mobile-shell-notification-dot {
+  position: absolute;
+  top: 3px;
+  right: 22%;
+  border-radius: 50%;
+  width: 8px;
+  height: 8px;
+  background: var(--bs-danger);
+}
+.mobile-shell-notification-dot[hidden] {
+  display: none !important;
+}
+
+@media (max-width: 991.98px) {
+  /* The bottom tab owns notifications on mobile; the old bell stays on desktop. */
+  body[data-mobile-shell="true"] #kt_app_header [data-notification-center] > [data-notification-toggle] {
+    display: none !important;
+  }
+  body[data-mobile-shell="true"] #kt_app_header [data-notification-center] {
+    width: 0;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  .mobile-shell-tab {
+    position: relative;
+  }
+  body.mobile-notifications-open {
+    overflow: hidden;
+  }
+  .mobile-notifications-layer {
+    position: fixed;
+    inset: 0;
+    z-index: 1200;
+    display: flex;
+    flex-direction: column;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    background: var(--bs-body-bg);
+  }
+  .mobile-notifications-layer .notification-menu {
+    /* Reparenting the actual dropdown retains inbox actions and socket updates. */
+    display: flex !important;
+    flex-direction: column;
+    position: static !important;
+    inset: auto !important;
+    transform: none !important;
+    flex: 1 1 auto;
+    width: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+    height: 100%;
+    min-height: 0;
+    border: 0 !important;
+    border-radius: 0;
+    margin: 0;
+    padding: 0;
+    box-shadow: none !important;
+    background: var(--bs-body-bg);
+    overflow: hidden;
+  }
+  .mobile-notifications-layer [data-notification-list] {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none !important;
+    overflow-y: auto !important;
+    overscroll-behavior: contain;
+  }
+  .mobile-notifications-layer [data-notification-read-all] {
+    max-width: 44vw;
+  }
+  .mobile-notifications-layer .notification-menu > .p-4 {
+    flex: 0 0 auto;
+    padding-bottom: 1rem !important;
+    max-height: 29vh;
+    overflow-y: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mobile-dashboard-shortcut .symbol-label {
+    transition: none;
+  }
+}
+
+/* Confirmation/approval dialogs must render above the fullscreen inbox. */
+body.mobile-notifications-open .swal2-container,
+body.mobile-notifications-open .modal.show {
+  z-index: 1300 !important;
+}
+@media (max-width: 991.98px) {
+  .mobile-notifications-layer .notification-menu > .d-flex:first-child {
+    flex-wrap: wrap;
+    gap: .75rem !important;
+  }
+}

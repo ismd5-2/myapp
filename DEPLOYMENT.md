@@ -1006,3 +1006,10 @@ Hướng dẫn nghiệm thu: [docs/MOBILE_LAYOUT_M1.md](docs/MOBILE_LAYOUT_M1.md
 `/app` là trang home authenticated Metronic; app manifest TWA/PWA dùng `start_url: /app`.
 Khách chưa đăng nhập được redirect đến `/auth/login?redirect=/app`. Home public `/`
 vẫn giữ nguyên (có thể do addon/profile tùy biến). CSP protected và SEO noindex áp dụng `/app`.
+
+## Mobile Dashboard M2
+
+Thêm `public/js/mobile-dashboard.js` và sửa `public/css/mobile-shell.css`, template /app,
+mobile nav/header notification và i18n. Dữ liệu từ 4 API user hiện hữu, không migration/port/env.
+Sau deploy kiểm redirect guest `/app`, home khi đã login, modal thông báo fullscreen trên điện thoại,
+center dropdown desktop và chức năng dark/light. Chi tiết `docs/MOBILE_DASHBOARD_M2.md`.

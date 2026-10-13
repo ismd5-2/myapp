@@ -1,0 +1,149 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+const ejs = require("ejs");
+
+const root = path.join(__dirname, "../..");
+const source = fs.readFileSync(path.join(root, "public/js/mobile-dashboard.js"), "utf8");
+
+test("M2 dashboard renders accessible wallet, cart, referrals, addons and existing routes", async () => {
+  const html = await ejs.renderFile(path.join(root, "views/themes/default/mobile/home.ejs"), { t: key => key });
+  for (const marker of [
+    "data-mobile-dashboard",
+    "data-mobile-wallet-balance",
+    "data-mobile-cart-count",
+    "data-mobile-referrals",
+    "data-mobile-addons-list",
+    "data-mobile-dashboard-retry"
+  ])
+    assert.ok(html.includes(marker), marker);
+  for (const href of ["/wallet", "/wallet/deposits", "/affiliate", "/shop", "/addons/manage"])
+    assert.ok(html.includes('href="' + href + '"'), href);
+  assert.match(html, /aria-live="polite"/);
+  assert.doesNotMatch(html, /\b0\s*(?:₫|VND)\b/);
+  const shell = fs.readFileSync(path.join(root, "views/themes/default/container.ejs"), "utf8");
+  assert.match(shell, /\/js\/mobile-dashboard\.js/);
+  assert.match(shell, /systemData\.loggedin/);
+});
+
+test("dashboard uses existing authenticated APIs and does not duplicate polling or write endpoints", () => {
+  for (const endpoint of ["/api/wallet", "/api/shop/cart", "/api/affiliate", "/api/addons"])
+    assert.ok(source.includes(endpoint), endpoint);
+  assert.doesNotMatch(source, /setInterval|setTimeout|fetch\(/);
+  assert.doesNotMatch(source, /\.innerHTML\s*=/);
+  const views = fs.readFileSync(path.join(root, "views/themes/default/header/notifications.ejs"), "utf8");
+  assert.match(views, /data-mobile-notification-close/);
+  const style = fs.readFileSync(path.join(root, "public/css/mobile-shell.css"), "utf8");
+  assert.match(style, /data-notification-toggle/);
+  assert.match(style, /mobile-notifications-layer/);
+  assert.match(style, /height: 100%/);
+  for (const lang of ["vi", "en"]) {
+    const mobile = JSON.parse(fs.readFileSync(path.join(root, "locales", lang + ".json"), "utf8")).mobile;
+    for (const key of [
+      "loading",
+      "unavailable",
+      "cart_items",
+      "my_addons",
+      "addons_empty",
+      "deposit",
+      "retry",
+      "close"
+    ])
+      assert.ok(mobile[key], lang + " " + key);
+  }
+});
+
+async function renderDashboard(reply) {
+  const events = {};
+  const elements = new Map();
+  const create = () => ({
+    children: [],
+    textContent: "",
+    hidden: false,
+    isConnected: true,
+    append(...items) {
+      this.children.push(...items);
+    },
+    replaceChildren(...items) {
+      this.children = items;
+    },
+    setAttribute() {}
+  });
+  const list = create();
+  const retry = create();
+  const host = {
+    isConnected: true,
+    querySelector(selector) {
+      if (selector === "[data-mobile-addons-list]") return list;
+      if (selector === "[data-mobile-dashboard-retry]") return retry;
+      if (!elements.has(selector)) elements.set(selector, create());
+      return elements.get(selector);
+    }
+  };
+  const context = {
+    window: {
+      addEventListener(name, cb) {
+        events[name] = cb;
+      }
+    },
+    document: {
+      documentElement: { lang: "vi" },
+      readyState: "complete",
+      hidden: false,
+      querySelector(selector) {
+        return selector === "[data-mobile-dashboard]" ? host : null;
+      },
+      createElement: create,
+      addEventListener(name, cb) {
+        events[name] = cb;
+      }
+    },
+    location: { pathname: "/app", origin: "https://quangit.pro", href: "https://quangit.pro/app" },
+    URL,
+    Intl,
+    App: {
+      t(key, vars) {
+        return key + (vars?.count === undefined ? "" : ":" + vars.count);
+      },
+      async request(url) {
+        if (reply[url] instanceof Error) throw reply[url];
+        return { data: reply[url] };
+      }
+    }
+  };
+  new vm.Script(source).runInNewContext(context);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  return { host, list, retry, elements, events };
+}
+
+test("M2 shows real financial figures, enabled addons only, and independent unavailable states", async () => {
+  const reply = {
+    "/api/wallet": { balance: 135000 },
+    "/api/shop/cart": { total: 56000, items: [{ quantity: 2 }, { quantity: 1 }] },
+    "/api/affiliate": { users: 4, clicks: 15 },
+    "/api/addons": [
+      { userEnabled: true, id: "qr", name: "Tạo QR", href: "/addons/qr", description: "QR" },
+      { userEnabled: false, id: "disabled", name: "Ẩn", href: "/addons/disabled" },
+      { userEnabled: true, id: "blocked", name: "Sai", href: "https://evil.test/phishing" }
+    ]
+  };
+  const ok = await renderDashboard(reply);
+  assert.match(ok.elements.get("[data-mobile-wallet-balance]").textContent, /135/);
+  assert.equal(ok.elements.get("[data-mobile-cart-count]").textContent, "3");
+  assert.equal(ok.elements.get("[data-mobile-referrals]").textContent, "4");
+  assert.equal(ok.list.children.length, 1);
+  assert.equal(ok.list.children[0].href, "/addons/qr");
+  assert.equal(ok.retry.hidden, true);
+  const broken = await renderDashboard({
+    ...reply,
+    "/api/wallet": new Error("offline"),
+    "/api/addons": new Error("offline")
+  });
+  assert.equal(broken.elements.get("[data-mobile-wallet-balance]").textContent, "—");
+  assert.equal(broken.elements.get("[data-mobile-wallet-status]").textContent, "mobile.unavailable");
+  assert.equal(broken.elements.get("[data-mobile-cart-count]").textContent, "3");
+  assert.equal(broken.retry.hidden, false);
+});

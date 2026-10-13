@@ -38,7 +38,7 @@
     <link href="<%=systemData.dynamicConfig.site_url%>/css/style.bundle.css" rel="stylesheet" type="text/css" data-app-core-style="theme" />
     <link href="/css/notifications.css" rel="stylesheet" type="text/css" data-app-core-style="notifications" />
     <!--end::Global Stylesheets Bundle-->
-    <link href="/css/mobile-shell.css" rel="stylesheet" type="text/css" data-app-core-style="mobile-shell" />
+    <link href="/css/mobile-shell.css?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>" rel="stylesheet" type="text/css" data-app-core-style="mobile-shell" />
     <!--begin::Custom Stylesheets Bundle-->
     <link href="<%=systemData.dynamicConfig.site_url%>/css/custom.css" rel="stylesheet" type="text/css" data-app-core-style="custom" />
     <% if (systemData.render_content !== "users/content" && !systemData.render_content.startsWith("wallet/") && !systemData.render_content.startsWith("shop/") && !systemData.render_content.startsWith("affiliate/")) { %>
@@ -171,7 +171,10 @@
     <script src="/js/ui-feedback.js"></script>
     <script src="/js/vendor/simplewebauthn.js" defer></script>
     <script src="<%=systemData.dynamicConfig.site_url%>/js/scripts.js" defer></script>
-    <script src="/js/mobile-shell.js" defer></script>
+    <script src="/js/mobile-shell.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>" defer></script>
+    <% if (systemData.loggedin && systemData.dataUser.accountControl?.forcePasswordChange !== true) { %>
+    <script src="/js/mobile-dashboard.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>" defer></script>
+    <% } %>
     <script src="/js/passkeys.js" defer></script>
     <script src="/js/recent-auth.js" defer></script>
     <% if (systemData.render_content !== "users/content" && !systemData.render_content.startsWith("wallet/") && !systemData.render_content.startsWith("shop/") && !systemData.render_content.startsWith("affiliate/")) { %>

@@ -9,9 +9,10 @@
       <i class="ki-duotone ki-element-4 fs-2" aria-hidden="true"><span class="path1"></span><span class="path2"></span></i>
       <span><%=t('mobile.addons')%></span>
     </a>
-    <button type="button" class="mobile-shell-tab" data-mobile-tab="notifications" aria-label="<%=t('mobile.notifications')%>" aria-haspopup="dialog">
+    <button type="button" class="mobile-shell-tab" data-mobile-tab="notifications" aria-expanded="false" aria-label="<%=t('mobile.notifications')%>" aria-haspopup="dialog">
       <i class="ki-duotone ki-notification-on fs-2" aria-hidden="true"><span class="path1"></span><span class="path2"></span></i>
       <span><%=t('mobile.notifications')%></span>
+      <span class="mobile-shell-notification-dot" data-mobile-notification-count aria-hidden="true" hidden></span>
     </button>
     <a href="/profile" class="mobile-shell-tab" data-mobile-tab="profile">
       <i class="ki-duotone ki-profile-circle fs-2" aria-hidden="true"><span class="path1"></span><span class="path2"></span></i>
