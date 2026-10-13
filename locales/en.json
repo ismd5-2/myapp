@@ -443,7 +443,8 @@
     "preferences_saved": "Notification preferences saved.",
     "preferences_load_failed": "Unable to load notification preferences.",
     "preferences_save_failed": "Unable to save notification preferences.",
-    "security_required": "Required security notifications cannot be disabled."
+    "security_required": "Required security notifications cannot be disabled.",
+    "loading_more": "Loading more notifications…"
   },
   "search": {
     "open": "Quick search",

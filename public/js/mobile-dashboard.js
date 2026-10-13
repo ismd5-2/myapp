@@ -99,7 +99,7 @@
         const link = node(
           "a",
           "",
-          "d-flex align-items-center gap-3 py-3 text-gray-900 text-decoration-none border-bottom"
+          "d-flex align-items-start gap-3 py-3 text-gray-900 text-decoration-none border-bottom"
         );
         link.href = item.href;
         const icon = node("span", "", "symbol symbol-40px flex-shrink-0");
@@ -114,8 +114,8 @@
           pinned.setAttribute("aria-hidden", "true");
           iconBody.append(pinned);
         }
-        words.append(node("strong", item.name, "d-block fs-6 text-truncate"));
-        if (item.description) words.append(node("span", item.description, "text-muted fs-8 d-block text-truncate"));
+        words.append(node("strong", item.name, "d-block fs-6 mobile-addon-wrap"));
+        if (item.description) words.append(node("span", item.description, "text-muted fs-8 d-block mobile-addon-wrap"));
         const arrow = node("i", "", "fa-solid fa-arrow-right fs-5 text-muted");
         arrow.setAttribute("aria-hidden", "true");
         link.append(icon, words, arrow);

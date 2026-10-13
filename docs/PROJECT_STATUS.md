@@ -1,3 +1,7 @@
+## Mobile hotfix — 2026-10-14
+
+Mô tả tiện ích Dashboard xuống dòng, notification cursor paging tự động sau 80% scroll; không còn nút Xem thêm. Test 320/390/1280 và Fast CI/PR theo docs/MOBILE_NOTIFICATION_SCROLL_WRAP.md. Không Full CI.
+
 ## QuangIT Mobile M3.2 — 2026-10-14
 
 M3.2 xây UI khám phá addon mobile trên /addons/manage; tìm kiếm, lọc nhóm, ghim theo tài khoản, recent theo lastOpenedAt và Dashboard ưu tiên ghim. Không thay desktop hay core addon. Kiểm thử + deploy xác nhận theo PR. R8/HA PAUSED, M4 Android QA vẫn chờ APK ký.

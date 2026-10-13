@@ -1,3 +1,9 @@
+## Mobile M3.2 hotfix — 2026-10-14
+
+- Dashboard: mô tả addon xuống nhiều dòng, cả URL dài, không tràn mobile.
+- Notifications: bỏ nút Xem thêm, tự tải theo cursor khi cuộn qua 80%, chặn request trùng, có trạng thái tải vi/en.
+- Dùng version release SHA cho notifications.js, bảo đảm cập nhật PWA/TWA khi mở lại. Không sửa backend.
+
 ## QuangIT Mobile M3.2 — 2026-10-14
 
 - Thêm giao diện Tiện ích mobile: tìm kiếm không phân biệt dấu, lọc danh mục, tất cả/đã bật/đã ghim, ghim yêu thích và mở gần đây.

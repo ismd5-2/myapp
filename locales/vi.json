@@ -443,7 +443,8 @@
     "preferences_saved": "Đã lưu tùy chọn thông báo.",
     "preferences_load_failed": "Không thể tải tùy chọn thông báo.",
     "preferences_save_failed": "Không thể lưu tùy chọn thông báo.",
-    "security_required": "Không thể tắt thông báo bảo mật bắt buộc."
+    "security_required": "Không thể tắt thông báo bảo mật bắt buộc.",
+    "loading_more": "Đang tải thêm thông báo…"
   },
   "search": {
     "open": "Tìm kiếm nhanh",

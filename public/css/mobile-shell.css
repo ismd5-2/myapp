@@ -393,3 +393,15 @@ body.mobile-notifications-open .modal.show {
     font-size: clamp(0.68rem, 2.65vw, 0.8rem);
   }
 }
+
+/* Allow the full addon description to wrap within the mobile dashboard card. */
+.mobile-dashboard [data-mobile-addons-list] .mobile-addon-wrap {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  min-width: 0;
+}
+.mobile-dashboard [data-mobile-addons-list] a > .flex-grow-1 {
+  flex: 1 1 0;
+  min-width: 0;
+}
