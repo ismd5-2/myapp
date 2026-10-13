@@ -80,6 +80,12 @@ test("notification tab toggles non-modal screen without disabling footer navigat
     },
     focus() {
       this.focused = true;
+    },
+    getAttribute(key) {
+      return this.attributes[key] || null;
+    },
+    blur() {
+      this.blurred = true;
     }
   }));
   let overlay = null,
@@ -181,12 +187,14 @@ test("notification tab toggles non-modal screen without disabling footer navigat
   assert.equal(root.inert, false);
   assert.deepEqual(active(), ["home"]);
   assert.equal(links[2].attributes["aria-expanded"], "false");
-  assert.equal(links[2].focused, true);
+  assert.equal(links[0].focused, true);
+  assert.equal(links[2].focused, undefined);
   links[2].listeners.click({ preventDefault() {} });
   nav.listeners.click({ target: { closest: q => (q === "a[href]" ? {} : null) } });
   assert.equal(root.inert, false);
   events["app:page-loaded"]({ detail: { url: "/addons/manage" } });
   assert.deepEqual(active(), ["addons"]);
+  assert.equal(active().length, 1);
   events["app:page-loaded"]({ detail: { url: "/admin" } });
   assert.deepEqual(active(), ["admin"]);
   events["app:page-loaded"]({ detail: { url: "/profile?tab=notifications" } });

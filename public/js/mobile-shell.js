@@ -43,7 +43,16 @@
     if (root) root.inert = rootWasInert;
     notificationTab?.setAttribute("aria-expanded", "false");
     render(location.href);
-    if (restoreFocus) notificationTab?.focus();
+    // A touch tap can leave the notification tab hovered/focused after closing,
+    // producing a second highlight beside the true active navigation item.
+    if (restoreFocus) {
+      const activeLink = [...nav.querySelectorAll("[data-mobile-tab]")].find(
+        link => link.getAttribute("aria-current") === "page"
+      );
+      (activeLink || notificationTab)?.focus({ preventScroll: true });
+    } else if (document.activeElement === notificationTab) {
+      notificationTab.blur();
+    }
   }
   function openNotifications() {
     if (!mobile.matches || !inbox || !menu || overlay) return;

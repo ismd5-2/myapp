@@ -1,3 +1,10 @@
+## QuangIT Mobile M4 — 2026-10-14
+
+- [x] M4 desktop/phone regression, push button top, notification toggle single active.
+- [x] M4 TWA preflight source/live, manual debug APK and signed release workflow, SW cache bypass config tracked in repo.
+- [ ] Android signed keystore + DAL fingerprint configuration, trusted fullscreen on real Android device.
+- [ ] Publish signed AAB (manual approval & store review); no Full CI automatically.
+
 ## Mobile M3.2 maintenance — 2026-10-14
 
 - [x] Hotfix responsive mô tả addon và notification infinite scrolling 80% với cursor/backpressure.

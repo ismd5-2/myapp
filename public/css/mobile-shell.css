@@ -131,10 +131,12 @@
     background: var(--bs-primary-light);
   }
 
-  .mobile-shell-tab:hover,
-  .mobile-shell-tab:focus-visible {
-    color: var(--bs-primary);
-    background: var(--bs-primary-light);
+  /* Keyboard focus remains visible but never looks like a second active tab.
+     Touch screens can retain :hover after the user taps Notifications. */
+  @media (hover: hover) and (pointer: fine) {
+    .mobile-shell-tab:not(.active):not([aria-current="page"]):hover {
+      color: var(--bs-primary);
+    }
   }
 
   .mobile-shell-tab:focus-visible {

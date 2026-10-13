@@ -1,3 +1,9 @@
+## QuangIT Mobile M4 preparation — 2026-10-14
+
+- Nút bật Push chuyển lên đầu hộp thư; fix double active bottom tabs do touch hover/focus.
+- Thêm kiểm tra TWA source/live, Nginx SW no-cache snippet và GitHub manual Android QA APK/signed APK+AAB workflow.
+- TWA/PWA cập nhật web theo website; build native manual, không tự publish, không Full CI.
+
 ## Mobile M3.2 hotfix — 2026-10-14
 
 - Dashboard: mô tả addon xuống nhiều dòng, cả URL dài, không tràn mobile.

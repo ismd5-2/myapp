@@ -1031,3 +1031,7 @@ Runbook và kiểm thử: docs/MOBILE_M32.md.
 
 Frontend-only EJS/CSS/JS và locale vi/en, không migration/service/port.
 `notifications.js` dùng RELEASE_SHA query cho cache. Xem `docs/MOBILE_NOTIFICATION_SCROLL_WRAP.md`.
+
+## M4 Android TWA readiness
+
+Nginx aaPanel SW cache bypass: copy `ops/mobile/nginx-sw.conf` to `/www/server/panel/vhost/nginx/extension/quangit.pro/mobile-sw.conf`; `nginx -t` then reload. Verify `/sw.js` is no-store, `node scripts/mobile-twa-check.js --live`. See `docs/MOBILE_M4.md`.

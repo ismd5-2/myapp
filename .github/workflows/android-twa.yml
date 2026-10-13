@@ -1,0 +1,111 @@
+name: Android TWA Package (manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_mode:
+        description: "QA debug APK (unverified TWA) or signed release APK+AAB"
+        required: true
+        type: choice
+        default: qa_debug
+        options:
+          - qa_debug
+          - release_signed
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-twa-${{ github.ref }}-${{ inputs.build_mode }}
+  cancel-in-progress: false
+
+jobs:
+  android:
+    name: Package ${{ inputs.build_mode }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Verify TWA/PWA endpoints and update policy
+        run: node scripts/mobile-twa-check.js --live
+
+      - name: Install isolated Bubblewrap CLI
+        run: npm install --prefix "$RUNNER_TEMP/mobile-bubblewrap" --no-audit --no-fund @bubblewrap/cli@1.27.0
+
+      - name: Regenerate Android project from tracked manifest
+        run: |
+          set -euo pipefail
+          BW="$RUNNER_TEMP/mobile-bubblewrap/node_modules/.bin/bubblewrap"
+          "$BW" updateConfig --jdkPath="$JAVA_HOME" --androidSdkPath="$ANDROID_HOME"
+          cd android/twa
+          "$BW" update --skipVersionUpgrade
+          test -f gradlew
+          chmod +x gradlew
+
+      - name: Build installable QA APK (debug key, not verified TWA)
+        if: inputs.build_mode == 'qa_debug'
+        run: |
+          set -euo pipefail
+          cd android/twa
+          ./gradlew --no-daemon assembleDebug
+          test -s app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Build signed APK and AAB (requires permanent signing secrets)
+        if: inputs.build_mode == 'release_signed'
+        env:
+          TWA_KEYSTORE_BASE64: ${{ secrets.ANDROID_TWA_KEYSTORE_BASE64 }}
+          BUBBLEWRAP_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_TWA_KEYSTORE_PASSWORD }}
+          BUBBLEWRAP_KEY_PASSWORD: ${{ secrets.ANDROID_TWA_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$TWA_KEYSTORE_BASE64" || { echo "Missing ANDROID_TWA_KEYSTORE_BASE64"; exit 1; }
+          test -n "$BUBBLEWRAP_KEYSTORE_PASSWORD" || { echo "Missing ANDROID_TWA_KEYSTORE_PASSWORD"; exit 1; }
+          test -n "$BUBBLEWRAP_KEY_PASSWORD" || { echo "Missing ANDROID_TWA_KEY_PASSWORD"; exit 1; }
+          printf '%s' "$TWA_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/android.keystore"
+          chmod 600 "$RUNNER_TEMP/android.keystore"
+          cd android/twa
+          "$RUNNER_TEMP/mobile-bubblewrap/node_modules/.bin/bubblewrap" build             --signingKeyPath="$RUNNER_TEMP/android.keystore" --signingKeyAlias="android"
+          test -s app-release-signed.apk
+          test -s app-release-bundle.aab
+
+      - name: Check package and artifact hashes
+        run: |
+          set -euo pipefail
+          if [ "${{ inputs.build_mode }}" = "qa_debug" ]; then
+            APK="android/twa/app/build/outputs/apk/debug/app-debug.apk"
+          else
+            APK="android/twa/app-release-signed.apk"
+          fi
+          test -s "$APK"
+          sha256sum "$APK"
+          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify --verbose "$APK"
+
+      - uses: actions/upload-artifact@v4
+        if: inputs.build_mode == 'qa_debug'
+        with:
+          name: quangit-twa-qa-debug
+          path: android/twa/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 7
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: inputs.build_mode == 'release_signed'
+        with:
+          name: quangit-twa-signed
+          path: |
+            android/twa/app-release-signed.apk
+            android/twa/app-release-bundle.aab
+          retention-days: 7
+          if-no-files-found: error
