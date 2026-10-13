@@ -1,3 +1,10 @@
+## QuangIT Mobile M3.2 — 2026-10-14
+
+- Thêm giao diện Tiện ích mobile: tìm kiếm không phân biệt dấu, lọc danh mục, tất cả/đã bật/đã ghim, ghim yêu thích và mở gần đây.
+- Thêm thuộc tính UserAddon.pinned và API user pin được bảo vệ bằng auth + policy, dùng dữ liệu thật.
+- Dashboard ưu tiên tiện ích ghim; desktop giữ nguyên trình quản lý cũ.
+- Chromium 320/390/1280, unit và tài liệu docs/MOBILE_M32.md. Không Full CI.
+
 ## QuangIT Mobile M3.1 — 2026-10-14
 
 - Khắc phục wrapper Metronic thu hẹp/lệch trên mobile, footer 4 tab user và 5 tab admin.

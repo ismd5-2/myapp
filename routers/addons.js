@@ -295,7 +295,7 @@ api.get("/", async (req, res) => {
   const ids = items.map(doc => doc._id);
   const preferences = ids.length
     ? await UserAddon.find({ user: req.user._id, addon: { $in: ids } })
-        .select("addon enabled lastOpenedAt")
+        .select("addon enabled lastOpenedAt pinned")
         .lean()
     : [];
   const preferenceByAddon = new Map(preferences.map(item => [item.addon, item]));
@@ -309,6 +309,7 @@ api.get("/", async (req, res) => {
       version: doc.manifest.version,
       href: "/addons/" + encodeURIComponent(doc._id),
       userEnabled: preferenceByAddon.get(doc._id)?.enabled === true,
+      pinned: preferenceByAddon.get(doc._id)?.pinned === true,
       lastOpenedAt: preferenceByAddon.get(doc._id)?.lastOpenedAt || null
     }))
   );
@@ -323,7 +324,6 @@ api.post("/:id/enabled", async (req, res) => {
 
   const enabled = req.body.enabled === true;
   const update = { enabled };
-  if (enabled) update.lastOpenedAt = new Date();
 
   const preference = await UserAddon.findOneAndUpdate(
     { user: req.user._id, addon: doc._id },
@@ -336,6 +336,22 @@ api.post("/:id/enabled", async (req, res) => {
     enabled: preference.enabled === true,
     lastOpenedAt: preference.lastOpenedAt || null
   });
+});
+
+// Per-user pin preference. Authorization follows the existing addon policy.
+api.post("/:id/pinned", async (req, res) => {
+  if (typeof req.body?.pinned !== "boolean") throw new AppError(400, "errors.validation");
+  const doc = await manager.get(req.params.id);
+  if (!manager.allowed(doc, req.user)) throw new AppError(404, "addons.not_found");
+  await require("../services/commerceAccess").enforce(doc._id, req.user);
+  const preference = await UserAddon.findOne({ user: req.user._id, addon: doc._id }).select("enabled pinned").lean();
+  if (req.body.pinned && preference?.enabled !== true) throw new AppError(409, "addons.enable_first");
+  const result = await UserAddon.findOneAndUpdate(
+    { user: req.user._id, addon: doc._id },
+    { $set: { pinned: req.body.pinned } },
+    { upsert: true, new: true, setDefaultsOnInsert: true }
+  ).lean();
+  return res.apiSuccess({ id: doc._id, pinned: result.pinned === true });
 });
 
 api.get("/:id/ui.js", async (req, res) =>

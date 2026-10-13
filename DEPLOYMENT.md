@@ -1019,3 +1019,10 @@ center dropdown desktop và chức năng dark/light. Chi tiết `docs/MOBILE_DAS
 Chỉ thay các file EJS/CSS/JS/i18n. Không migration, không server package hay port.
 /app giữ JWT cookie; footer 5 tab chỉ khi role=admin.
 docs/MOBILE_M31.md ghi acceptance, desktop regression và rollback.
+
+## Mobile M3.2
+
+MongoDB UserAddon thêm field `pinned` default false (Mongoose tự áp dụng, không migration).
+API có POST /api/addons/:id/pinned với auth và checks quyền addon có sẵn; không cần env, port hay dependency mới.
+Trang /addons/manage hiển thị mobile explorer ở <992px, desktop vẫn dùng addon-manage cũ.
+Runbook và kiểm thử: docs/MOBILE_M32.md.

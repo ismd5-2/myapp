@@ -1,3 +1,8 @@
+## QuangIT Mobile M3.2 — 2026-10-14
+
+- [x] M3.2: mobile addon search, categories, enabled/pinned filter, favorite pin server-side và recent history, icon đúng.
+- [ ] M4: Android TWA thực tế, giao diện điện thoại/dark-light/back, publish APK/AAB và OTA acceptance.
+
 ## QuangIT Mobile M3.1 — 2026-10-14
 
 - [x] M3.1 responsive mobile, icon, notification toggle không che footer, admin 5 tab.

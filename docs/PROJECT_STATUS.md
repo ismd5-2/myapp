@@ -1,3 +1,7 @@
+## QuangIT Mobile M3.2 — 2026-10-14
+
+M3.2 xây UI khám phá addon mobile trên /addons/manage; tìm kiếm, lọc nhóm, ghim theo tài khoản, recent theo lastOpenedAt và Dashboard ưu tiên ghim. Không thay desktop hay core addon. Kiểm thử + deploy xác nhận theo PR. R8/HA PAUSED, M4 Android QA vẫn chờ APK ký.
+
 ## QuangIT Mobile M3.1 — 2026-10-14
 
 Bản vá responsive Metronic dashboard; icon trong bundle sẵn có; footer user 4/admin 5; Notifications giữ footer và toggle bằng tab, không close button. Unit/Chromium trên worktree và CI/deploy theo PR. Không Full CI. M3.2 addon discovery/pin/history vẫn chưa làm.
