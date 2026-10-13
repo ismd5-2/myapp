@@ -3143,5 +3143,32 @@
     "history_missing": "Không tìm thấy phiên bản khôi phục",
     "page_not_public": "URL chưa trả HTML HTTP 200 công khai. Kiểm tra trang và chuyển hướng trước khi xuất bản.",
     "check_failed": "Không thể kiểm tra URL công khai lúc này."
+  },
+  "mobile_app": {
+    "title": "Ứng dụng Android",
+    "intro": "Ứng dụng TWA hiển thị phiên bản web mới khi mở lại; không cài lại APK cho thay đổi HTML/CSS/JavaScript.",
+    "network": "Nội dung web lấy trực tiếp từ máy chủ (network-first)",
+    "version": "Phiên bản website đang chạy",
+    "package": "Mã ứng dụng Android (không thể đổi sau khi ký)",
+    "fingerprints": "SHA-256 của chứng chỉ ký ứng dụng (mỗi dòng một giá trị)",
+    "fingerprint_help": "Lấy SHA-256 từ chứng chỉ ký Android và từ Google Play App Signing nếu phát hành qua Play. Chỉ thêm fingerprint thực, không nhập khóa bí mật. Tối đa 5.",
+    "verify_ready": "Đã có fingerprint — cần xác minh lại trên thiết bị",
+    "verify_missing": "Chưa cấu hình fingerprint. TWA chưa được xác thực, có thể mở ở Custom Tab.",
+    "reopen": "Áp dụng bản web mới: khi mở lại ứng dụng",
+    "check": "Kiểm tra bản cập nhật: khi mở ứng dụng",
+    "sw": "Không bắt buộc tải lại khi đang nhập liệu; service worker chờ các phiên cũ đóng.",
+    "native": "Thay đổi mã Android/native hoặc plugin vẫn cần phát hành APK/AAB mới.",
+    "rollback_title": "Khôi phục khi phiên bản web có lỗi",
+    "rollback_text": "TWA hiển thị website đang chạy. Để khôi phục mã web, mở Cập nhật hệ thống và chọn một bản phát hành đã xác minh. Thao tác rollback ảnh hưởng cả người dùng website.",
+    "rollback_button": "Mở quản lý bản phát hành",
+    "assetlinks": "Kiểm tra Digital Asset Links",
+    "manifest": "Xem Web Manifest",
+    "version_api": "Kiểm tra API phiên bản",
+    "save": "Lưu chứng chỉ ký",
+    "saved": "Đã lưu chứng chỉ liên kết Android.",
+    "invalid": "Mỗi SHA-256 phải gồm 32 nhóm hex, phân cách bằng dấu hai chấm.",
+    "confirm": "Thay đổi chứng chỉ đã xác thực có thể khiến TWA mất xác minh. Xác nhận lưu?",
+    "source": "Chưa tạo APK/AAB hay ký Android trong Admin; cần build TWA và kiểm tra trên điện thoại.",
+    "unknown": "Chưa xác định"
   }
 }

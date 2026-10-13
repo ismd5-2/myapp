@@ -280,6 +280,7 @@
       website: "/js/admin/website.js",
       seo: "/js/admin/seo.js",
       system: "/js/admin/system.js",
+      mobileApp: "/js/admin/mobile-app.js",
       addons: "/js/admin/addons.js",
       security: "/js/admin/security.js"
     };
@@ -300,6 +301,7 @@
       core: "security",
       tasks: "system",
       updates: "system",
+      mobileApp: "mobileApp",
       health: "system",
       capacity: "system",
       operations: "system",
@@ -344,6 +346,7 @@
           ["defense", App.t("frontend.admin.security_defense_center")],
           ["tasks", App.t("admin.tasks")],
           ["updates", App.t("frontend.admin.updates")],
+          ["mobileApp", App.t("mobile_app.title")],
           ["health", App.t("admin.health")],
           ["capacity", App.t("frontend.admin.slo_capacity")],
           ["release-smoke", App.t("frontend.admin.provider_release_smoke")],
@@ -382,6 +385,7 @@
       operations: "system.read",
       logs: "system.read",
       updates: "updates.read",
+      mobileApp: "settings.read",
       backups: "backups.read",
       cron: "cron.read",
       audit: "audit.read",

@@ -984,3 +984,12 @@ Issue #241: queue/checkpoint/TTL/private streaming, mount jobs volume và runboo
 ### Release Evidence CLI shutdown — 2026-10-12
 
 Release smoke/evidence commands close their Redis cache and realtime clients before exit, including an incident emitted by a failed gate. The SSH workflow keeps its 3-minute timeout and exact-SHA gates. After deploying this patch through the normal pipeline, dispatch the explicitly requested Full CI for the deployed SHA with production=true and verify both Full CI and Release Evidence. A successful deploy/readiness check alone does not certify the new Full CI.
+
+
+## Android TWA / PWA và OTA
+
+Không thêm service/port/env/bí mật cho backend. Admin → Hệ thống nâng cao → Ứng dụng Android
+quản lý fingerprint của chữ ký Android trong configs (key mobile_android_twa);
+site public cung cấp `/.well-known/assetlinks.json` và `/api/mobile/version` không cache.
+Thực hiện build/sign trên máy riêng; chỉ thay web qua pipeline hiện có.
+Chi tiết: [docs/MOBILE_TWA.md](docs/MOBILE_TWA.md).

@@ -1,3 +1,10 @@
+## Android TWA/PWA & Mobile App — 2026-10-13
+
+- Thêm khung cấu hình Bubblewrap TWA cho Android (package `pro.quangit.app`), hỗ trợ cập nhật web khi mở lại mà không cài lại APK.
+- Thêm endpoint Digital Asset Links chỉ phát fingerprint thực; chưa ký/build APK.
+- Thêm Admin → Hệ thống nâng cao → Ứng dụng Android (settings.read/write), thiết lập SHA-256, xem release hiện tại, deep-link đến rollback website đã có, i18n vi/en và unit/HTTP tests.
+- Không bổ sung dependency, port, migration hoặc tự chạy Full CI. Web rollback ảnh hưởng cả website; native vẫn phải phát hành bản mới. Runbook docs/MOBILE_TWA.md.
+
 ## Full CI navigation assertion — 2026-10-13
 
 Full CI xác nhận 38412786092 phát hiện assertion cũ yêu cầu ví/nạp tiền/affiliate ở menu chính sau thay đổi nhóm Người dùng. Cập nhật kiểm tra HTML render thật cho parent/child và đưa các bài Admin/core-platform vào Fast CI khi frontend đổi. Giữ hành vi menu đã yêu cầu; không đổi nghiệp vụ. VPS1 Fast CI 18/18 PASS. Full-unit local 642 PASS, bốn assertion deploy bị thiếu Bash trong container; sau bổ sung Bash, ba file liên quan 14/14 PASS. Không còn assertion chưa xử lý. CI/Full CI/runtime evidence theo PR phát hành; R8 PAUSED.

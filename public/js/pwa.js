@@ -7,6 +7,14 @@
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker
       .register("/sw.js", { scope: "/", updateViaCache: "none" })
+      .then(registration => {
+        // Once per launch: discover a new worker without reloading active forms.
+        // The existing worker waits for old clients to close before activation.
+        const key = "quangit_pwa_launch_checked";
+        if (sessionStorage.getItem(key)) return;
+        sessionStorage.setItem(key, "1");
+        return registration.update();
+      })
       .catch(error => console.warn("PWA registration failed", error));
   }
 

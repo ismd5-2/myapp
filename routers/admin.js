@@ -17,6 +17,7 @@ const admin = require("../middleware/admin");
 const services = require("../services");
 const validation = require("../services/validation");
 const releaseIdentity = require("../services/releaseIdentity");
+const mobileApp = require("../services/mobileApp");
 const AppError = require("../services/appError");
 const AuditLog = require("../models/AuditLog");
 const cronSchedule = require("../services/cronSchedule");
@@ -52,6 +53,20 @@ router.post(
     return res.apiSuccess(item, 201);
   }
 );
+
+router.get("/mobile-app", (req, res) => res.apiSuccess(mobileApp.status()));
+router.put("/mobile-app", async (req, res) => {
+  const before = mobileApp.get();
+  const after = await mobileApp.update(req.body || {});
+  await services.audit.record(req, {
+    action: "mobile-app.twa-binding",
+    resource: "mobile-app",
+    before,
+    after,
+    metadata: { packageName: after.packageName, fingerprints: after.fingerprints.length }
+  });
+  return res.apiSuccess(mobileApp.status());
+});
 
 router.get("/site-settings", (req, res) => {
   return res.apiSuccess(services.siteSettings.get());

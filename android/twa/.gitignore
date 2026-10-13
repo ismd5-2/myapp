@@ -1,0 +1,14 @@
+*.keystore
+*.jks
+*.apk
+*.aab
+.gradle/
+build/
+app/
+gradle/
+gradlew
+gradlew.bat
+gradle.properties
+local.properties
+settings.gradle
+build.gradle

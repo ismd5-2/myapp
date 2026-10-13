@@ -9,6 +9,7 @@ const storage = require("../services/storage");
 const s3 = require("../services/storageS3");
 const { pipeline } = require("node:stream/promises");
 const router = express.Router();
+const mobileApp = require("../services/mobileApp");
 
 const PUBLIC = path.join(__dirname, "..", "public");
 
@@ -36,6 +37,21 @@ async function sendIcon(res, key, fallback) {
   res.set("Cache-Control", "no-cache");
   res.type("image/png").sendFile(configuredIcon(key, fallback));
 }
+
+// Digital Asset Links stays empty until real app-signing fingerprints are configured.
+router.get("/.well-known/assetlinks.json", (req, res) => {
+  res.set("Cache-Control", "no-store").type("application/json").send(mobileApp.assetLinks());
+});
+// Public diagnostics only. Navigations and assets are still network-first.
+router.get("/api/mobile/version", (req, res) => {
+  const { currentRelease, checkMode, applyMode, webContent } = mobileApp.status();
+  res.set("Cache-Control", "no-store").type("application/json").send({
+    status: true,
+    code: 200,
+    message: "successful",
+    data: { currentRelease, checkMode, applyMode, webContent }
+  });
+});
 
 // Public installation metadata must not depend on a login session.
 router.get("/manifest.webmanifest", (req, res) => {
