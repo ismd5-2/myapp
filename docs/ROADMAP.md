@@ -1,3 +1,9 @@
+## Android QA Debug #4 follow-up (2026-10-14)
+
+- [x] Fix minSdkVersion mismatch (API 23 -> 24) and add regression test.
+- [ ] Manually rerun `qa_debug` using merged main and confirm Gradle build, APK signature verification and GitHub artifact.
+- [ ] Test debug APK on physical Android 7+ device; signed APK needs stable keystore and SHA-256.
+
 ## Android M4 signing and QA (2026-10-14)
 
 - [x] Fix Bubblewrap interactive first-run on GitHub Actions QA.

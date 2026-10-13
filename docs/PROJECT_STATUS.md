@@ -1,3 +1,7 @@
+## Android TWA QA Debug #4 – minimum SDK (2026-10-14)
+
+QA Debug run 38458624704 passed Bubblewrap generation but failed `:app:processDebugMainManifest` due to androidbrowserhelper 2.7.4 minSdk API 24 vs project API 23. Updated TWA manifest to minSdk 24, preflight asserts >=24; APK not yet confirmed until manual rerun.
+
 ## Android QA debug #3 root cause (2026-10-14)
 
 SDK/setup-android v4 PASS; failure from Bubblewrap updateConfig interactive JDK prompt (exit 130). Patched runner Bubblewrap config, added tests and docs/ANDROID_KEYSTORE_VPS3.md. QA Android build must be rerun manually after merge before claiming APK ready.

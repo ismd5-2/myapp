@@ -1047,3 +1047,7 @@ Chỉ cập nhật CSS/JS/EJS front-end. Không sửa API/backend/database/env. 
 ## Android QA Bubblewrap config hotfix
 
 Github Actions first-run Bubblewrap config seeded by `scripts/mobile-bubblewrap-config.js` (no interactive JDK install prompt). Docs: `docs/ANDROID_KEYSTORE_VPS3.md`. Does not deploy native APK automatically, no backend changes.
+
+## Android QA Debug #4
+
+TWA minSdkVersion changed from 23 to 24 for Android Browser Helper 2.7.4, without changing the backend or other native app identity. Run GitHub Android TWA Package manually with `qa_debug` on updated main to validate APK artifact.
