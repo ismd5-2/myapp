@@ -1,3 +1,9 @@
+## Android TWA signed release #6 hotfix — 2026-10-14
+
+- Signed release workflow #6 failed after Bubblewrap generation: legacy Bubblewrap SDK validation requires `ANDROID_HOME/bin` or `tools`, missing from modern runner.
+- Build the generated Android project using Gradle; sign aligned APK with SDK apksigner and AAB with JDK jarsigner, verify signatures.
+- Add keytool/alias preflight, no secret printing, and regression tests with isolated mock toolchains. QA Debug #5 previously PASS. No Full CI.
+
 ## Android TWA QA Debug #4 – minimum SDK fix (2026-10-14)
 
 - Android Debug build previously failed in `:app:processDebugMainManifest`: generated minSdkVersion 23 below Android Browser Helper 2.7.4 minimum API 24.

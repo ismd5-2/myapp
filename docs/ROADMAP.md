@@ -1,3 +1,10 @@
+## Android release signing QA #6 — 2026-10-14
+
+- [x] Diagnose signed release failure (Bubblewrap CLI obsolete SDK root path validation).
+- [x] Replace Bubblewrap build with Gradle + supported signing tools, validate keystore alias and signatures, add unit smoke tests.
+- [ ] Run fresh manual `release_signed` workflow on merged main and verify signed APK/AAB artifacts.
+- [ ] Test signed release TWA/assetlinks on real Android and archive stable keystore backup.
+
 ## Android QA Debug #4 follow-up (2026-10-14)
 
 - [x] Fix minSdkVersion mismatch (API 23 -> 24) and add regression test.

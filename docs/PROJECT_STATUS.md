@@ -1,3 +1,7 @@
+## Android signed release #6 – 2026-10-14
+
+QA Debug #5 PASS with APK artifact; release_signed #6 failed because Bubblewrap build validates obsolete SDK bin/tools paths. Switched release to Gradle assembleRelease/bundleRelease, SDK zipalign/apksigner, JDK keytool/jarsigner with signature verification. Fresh release_signed run needed on merged main before declaring APK/AAB ready.
+
 ## Android TWA QA Debug #4 – minimum SDK (2026-10-14)
 
 QA Debug run 38458624704 passed Bubblewrap generation but failed `:app:processDebugMainManifest` due to androidbrowserhelper 2.7.4 minSdk API 24 vs project API 23. Updated TWA manifest to minSdk 24, preflight asserts >=24; APK not yet confirmed until manual rerun.

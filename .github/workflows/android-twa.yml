@@ -81,10 +81,9 @@ jobs:
           test -n "$BUBBLEWRAP_KEY_PASSWORD" || { echo "Missing ANDROID_TWA_KEY_PASSWORD"; exit 1; }
           printf '%s' "$TWA_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/android.keystore"
           chmod 600 "$RUNNER_TEMP/android.keystore"
-          cd android/twa
-          "$RUNNER_TEMP/mobile-bubblewrap/node_modules/.bin/bubblewrap" build             --signingKeyPath="$RUNNER_TEMP/android.keystore" --signingKeyAlias="android"
-          test -s app-release-signed.apk
-          test -s app-release-bundle.aab
+          # Bubblewrap only generates the project. Its build command expects
+          # obsolete Android SDK root/bin; Gradle + SDK/JDK sign with no hacks.
+          bash scripts/android-twa-release-sign.sh
 
       - name: Check package and artifact hashes
         run: |

@@ -1051,3 +1051,7 @@ Github Actions first-run Bubblewrap config seeded by `scripts/mobile-bubblewrap-
 ## Android QA Debug #4
 
 TWA minSdkVersion changed from 23 to 24 for Android Browser Helper 2.7.4, without changing the backend or other native app identity. Run GitHub Android TWA Package manually with `qa_debug` on updated main to validate APK artifact.
+
+## Android release_signed build #6
+
+Bubblewrap only regenerates Android project. `scripts/android-twa-release-sign.sh` invokes Gradle assembleRelease/bundleRelease, signs APK with apksigner and AAB with jarsigner, validates secrets via keytool and checks signatures. No backend or secret name change; docs/MOBILE_M4.md details QA #6. Android workflow remains manual.
