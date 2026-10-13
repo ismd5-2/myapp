@@ -20,6 +20,10 @@ function checkSource() {
   assert.equal(twa.fullScopeUrl, HOST + "/");
   assert.equal(twa.webManifestUrl, HOST + "/manifest.webmanifest");
   assert.equal(twa.signingKey.alias, "android");
+  assert.ok(
+    Number.isInteger(twa.minSdkVersion) && twa.minSdkVersion >= 24,
+    "Android Browser Helper 2.7.4 requires minSdkVersion >= 24"
+  );
   assert.ok(twa.appVersionCode > 0 && Number.isSafeInteger(twa.appVersionCode));
   assert.ok(/^\d+\.\d+\.\d+$/.test(twa.appVersion));
   for (const key of ["iconUrl", "maskableIconUrl"]) assert.ok(twa[key].startsWith(HOST + "/pwa/"), key);

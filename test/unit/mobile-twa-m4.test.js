@@ -10,6 +10,7 @@ test("TWA M4 source checks hold package, launch and offline policy constant", ()
   const twa = preflight.checkSource();
   assert.equal(twa.packageId, "pro.quangit.app");
   assert.equal(twa.startUrl, "/app");
+  assert.equal(twa.minSdkVersion, 24); // androidbrowserhelper 2.7.4 minimum API level
   assert.equal(twa.appVersionCode, 1);
   assert.equal(twa.fullScopeUrl, "https://quangit.pro/");
 });

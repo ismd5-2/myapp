@@ -1,3 +1,9 @@
+## Android TWA QA Debug #4 – minimum SDK fix (2026-10-14)
+
+- Android Debug build previously failed in `:app:processDebugMainManifest`: generated minSdkVersion 23 below Android Browser Helper 2.7.4 minimum API 24.
+- Raise `android/twa/twa-manifest.json` minSdkVersion to 24, with preflight/test guard, keeping package/signature/version code unchanged.
+- No Full CI, no backend changes, rerun manual QA Debug on merged main to verify Gradle build and artifact.
+
 ## Android QA Debug first-run Bubblewrap fix (2026-10-14)
 
 - Fix failed QA Debug #3: `bubblewrap updateConfig` waited interactively to install JDK, exited 130. Seed standard Bubblewrap config non-interactively from GitHub JDK+SDK before update.

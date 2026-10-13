@@ -1,3 +1,15 @@
+
+## QA Debug #4 – minSdkVersion compatibility
+
+The `androidbrowserhelper:2.7.4` dependency requires Android API **24** or newer.
+The source `android/twa/twa-manifest.json` now declares `minSdkVersion: 24`,
+so Bubblewrap does not regenerate a Gradle project with API 23.
+The static preflight fails if this is lowered below 24. No `tools:overrideLibrary`
+workaround is used because it can cause runtime crashes. This sets the Android
+minimum to Android 7.0; it does not affect web/PWA users or update policy.
+
+QA rerun must be a **new manual workflow dispatch** from the merged `main` commit,
+not a rerun of the failing commit. The APK artifact is not yet confirmed.
 # QuangIT Mobile M4 — Android packaging và nghiệm thu (2026-10-14)
 
 ## Phạm vi hiện tại
