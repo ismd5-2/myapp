@@ -91,3 +91,37 @@ Workflow **không** chạy cùng CI/merge/deploy và **không** publish Play Sto
 
 **Trạng thái M4 được coi là packaging-ready** nếu workflow và web preflight PASS;
 **không coi là đã test trên Android thật hoặc đã phát hành Play Store** trước gate trên.
+
+## Release signed #6 — Android SDK layout compatibility (2026-10-14)
+
+Workflow #6 (`38461072693`) was **release_signed**. QA Debug #5
+(`38460302995`) **PASS** and produced `quangit-twa-qa-debug` artifact.
+In #6, setup-android, Bubblewrap installation, TWA/PWA preflight and
+project generation all passed. The release signing step failed:
+
+```
+cli ERROR The provided androidSdk isn't correct.
+```
+
+Bubblewrap's `build` command in `@bubblewrap/core@1.27.0` validates
+legacy `$ANDROID_HOME/bin` or `$ANDROID_HOME/tools`. Current GitHub
+runners put SDK manager under `cmdline-tools/<version>/bin`. This is
+**not evidence that the user's keystore or password is wrong**.
+
+The workflow now delegates native compilation/signing to
+`scripts/android-twa-release-sign.sh` after Bubblewrap successfully
+regenerates the Android project:
+
+- Gradle `assembleRelease bundleRelease`;
+- fail-fast check of the existing keystore and `android` alias through
+  JDK keytool without printing passwords;
+- align the unsigned APK with installed SDK zipalign, sign with apksigner;
+- sign the AAB using JDK jarsigner;
+- verify the signed APK and AAB before artifact upload.
+
+No obsolete SDK `tools` directory or bypass symlink is installed,
+and no signing key is generated or changed. GitHub runner obtains
+passwords from the three existing repository Secrets. Never echo passwords.
+Re-run **a new** `release_signed` workflow on merged `main`. The
+new signed APK/AAB must not be considered available until the workflow
+and artifact verification succeed.
