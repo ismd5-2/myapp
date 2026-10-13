@@ -1,3 +1,7 @@
+## Website Crawler — 1.63.0, 2026-10-13
+
+Rebuild image bằng package-lock mới (htmlparser2/dom-serializer/postcss-value-parser/es-module-lexer). Không thêm env/port/service/migration. Cài/bật Website Crawler từ /addons/examples; giữ TOTP_ENCRYPTION_KEY và addon Mongo/file data hiện có. Mutable file retention 24h cần addon đang bật để cleanup; shared-storage rule R8 giữ nguyên. Tắt addon trước rollback core dưới 1.63.0. Hướng dẫn [docs/WEBSITE_CRAWLER.md](docs/WEBSITE_CRAWLER.md).
+
 ## SEO manager — 1.62.0, 2026-10-13
 
 Sau nâng cấp, vào Admin → Website → SEO; tính năng mặc định OFF, metadata công khai giữ nguyên cho tới khi quản trị xuất bản. Cấp seo.read/seo.write cho người được ủy quyền. Giữ collection siteseos và auditlogs trong backup Mongo, cùng JWT_SECRET hiện có; không cần env/dependency/port/migration mới. Mongo replica set transaction hiện tại được sử dụng. Lưu nháp/xem trước/xuất bản và rollback được mô tả tại [docs/SEO_MANAGEMENT.md](docs/SEO_MANAGEMENT.md). CI/runtime evidence đúng SHA ghi tại PR phát hành.

@@ -1,3 +1,9 @@
+## 1.63.0 — 2026-10-13
+
+- Thêm Website Crawler riêng trong kho tiện ích: HTTP HTML/JS/CSS/trang con, headers/cookie/GET/POST/Basic/Bearer/login request, ZIP source gốc và đường dẫn offline.
+- Tác vụ riêng theo tài khoản, Socket.IO/Metronic/i18n, hủy/xóa/cleanup; credentials mã hóa và giới hạn origin, public-DNS pinning/redirect/body bounds.
+- Thêm parser dependencies trực tiếp và host library getters lazy; không thêm env/port/service/migration. Runbook docs/WEBSITE_CRAWLER.md.
+
 ## 1.62.0 — 2026-10-13
 
 - Thêm Admin → Website → SEO: metadata toàn site/từng trang, locales, canonical/hreflang, Open Graph/Twitter, robots/sitemap, redirects, verification/schema, diagnostics, import/export và version restore.

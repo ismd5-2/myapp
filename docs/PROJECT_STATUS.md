@@ -1,3 +1,9 @@
+## Website Crawler — core 1.63.0, 2026-10-13
+
+Tiện ích riêng crawl HTML/JS/CSS và tài nguyên khai báo, trang con cùng origin, GET/POST, headers/cookie/Basic/Bearer và request đăng nhập tùy chọn; ZIP raw/offline/manifest. Job Mongo/queue với owner/replay, credentials mã hóa/xóa ở terminal, public DNS pinning, origin isolation, giới hạn tài nguyên, hủy/xóa/24h cleanup và Socket.IO chung. Metronic vi/en. Không chạy JS/browser hay lấy backend/database; không chứng nhận bypass CAPTCHA/MFA/WAF. Runbook [WEBSITE_CRAWLER.md](WEBSITE_CRAWLER.md). Full CI không yêu cầu; R8 PAUSED. Kiểm thử và CI/runtime evidence cuối ghi tại PR phát hành.
+
+VPS1 isolated acceptance: Fast CI 643 unit PASS/0 FAIL/0 SKIP, syntax/format/static/hygiene PASS; real installed-addon Mongo/API/queue/socket/CSRF/owner/replay/secret-erasure/download/cancel/delete/disable PASS; Chromium vi/en 390/1280 real forms, realtime, secret clearing, delete-cancel and XSS text PASS; mobile visual QA checked. GitHub/main/runtime identity are separate gates recorded in the release PR.
+
 ## Quản lý SEO — core 1.62.0, 2026-10-13
 
 Admin → Website → SEO: metadata toàn site/từng trang và Việt–Anh, canonical/hreflang/OG/Twitter, robots/sitemap, redirect nội bộ, xác minh nhà cung cấp, schema/JSON-LD, kiểm tra HTML công khai thật, import/export và lịch sử phục hồi. Metadata áp dụng phía máy chủ cho core/standalone addon; mặc định OFF giữ baseline đang chạy. Không tự chứng nhận Google index hay thứ hạng.

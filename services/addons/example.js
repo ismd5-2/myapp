@@ -19,6 +19,7 @@ const PUBLIC_EXAMPLES = new Set([
   "media-studio",
   "api-tools",
   "website-inspector",
+  "website-crawler",
   "quick-share",
   "internet-toolbox"
 ]);
