@@ -1,3 +1,7 @@
+## Admin mobile UI + infinite pagination — 2026-10-14
+
+Auto-load Admin Thống kê khách truy cập, Users, Emails khi cuộn 80% bằng helper; dropup ngôn ngữ trên footer; Font Awesome KPI Thống kê/Users; fingerprint TWA badge wrap. Chi tiết docs/ADMIN_MOBILE_SCROLL_FIX.md. Backend và R8/HA không đổi.
+
 ## Android SDK + Push toolbar hotfix — 2026-10-14
 
 Lượt Android QA debug #1/#2 fail ở setup-android@v3 do sdkmanager tools đã ngừng phát hành, sửa v4 với packages: platform-tools; Push nhỏ cạnh Đọc tất cả. Bổ sung signing guide. APK debug vẫn chờ workflow thủ công chạy lại sau merge.

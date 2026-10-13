@@ -1,3 +1,10 @@
+## Admin Mobile & infinite-scroll hotfix — 2026-10-14
+
+- Thống kê > Danh sách khách truy cập tự tải thêm khi cuộn 80%, bỏ nút Tải thêm; Người dùng/Email đổi 70% → 80% với helper chung.
+- Footer mobile: menu ngôn ngữ mở lên trên, giữ khoảng trống bottom nav.
+- KPI Thống kê/Người dùng thay icon KeenIcons không thấy bằng Font Awesome Metronic; cảnh báo TWA fingerprint xuống dòng.
+- Unit/Chromium 320/390/1280, tài liệu docs/ADMIN_MOBILE_SCROLL_FIX.md; không chạy Full CI.
+
 ## Android SDK & Push toolbar hotfix — 2026-10-14
 
 - GitHub Android packaging: cập nhật setup-android v4 và `platform-tools` (Google đã ngừng gói `tools`).

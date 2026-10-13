@@ -43,7 +43,7 @@
         const searchIcon = node(
           "i",
           "",
-          "ki-duotone ki-magnifier fs-3 position-absolute top-50 translate-middle-y ms-4"
+          "fa-solid fa-magnifying-glass fs-5 position-absolute top-50 translate-middle-y ms-4"
         );
         const search = input(query, "search");
         search.className = "form-control form-control-solid ps-12";
@@ -115,7 +115,7 @@
       if (!userInfinite) {
         userInfinite = App.infiniteTable({
           target: body,
-          threshold: 0.7,
+          threshold: 0.8,
           hasMore: () => ctx.isActive("users") && userHasMore,
           loadMore: async () => {
             const nextPage = userPage + 1;
@@ -534,15 +534,15 @@
       if (page === 1) {
         summaryHost.replaceChildren();
         const summaryCards = [
-          [App.t("frontend.users.total_accounts"), result.summary?.total || 0, "primary", "people"],
-          [App.t("frontend.analytics.online_now"), result.summary?.online || 0, "success", "pulse"],
+          [App.t("frontend.users.total_accounts"), result.summary?.total || 0, "primary", "fa-users"],
+          [App.t("frontend.analytics.online_now"), result.summary?.online || 0, "success", "fa-wifi"],
           [
             "Admin / Moderator",
             (result.summary?.admins || 0) + " / " + (result.summary?.moderators || 0),
             "info",
-            "shield-tick"
+            "fa-shield-halved"
           ],
-          [App.t("frontend.users.restricted"), result.summary?.restricted || 0, "warning", "lock-2"]
+          [App.t("frontend.users.restricted"), result.summary?.restricted || 0, "warning", "fa-lock"]
         ];
         for (const [label, value, colorName, iconName] of summaryCards) {
           const col = node("div", "", "col-6 col-xl-3");
@@ -551,7 +551,7 @@
           const top = node("div", "", "d-flex align-items-center justify-content-between gap-3 mb-3");
           const symbol = node("span", "", "symbol symbol-40px");
           const symbolLabel = node("span", "", "symbol-label bg-light-" + colorName);
-          symbolLabel.append(node("i", "", "ki-duotone ki-" + iconName + " fs-2 text-" + colorName));
+          symbolLabel.append(node("i", "", "fa-solid " + iconName + " fs-2 text-" + colorName));
           symbol.append(symbolLabel);
           top.append(node("span", label, "text-muted fw-semibold fs-7"), symbol);
           const valueNode = node("div", value, "fs-2x fw-bold text-gray-900");

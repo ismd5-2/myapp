@@ -1,3 +1,9 @@
+## Admin mobile refinements — 2026-10-14
+
+- [x] Infinite scroll 80% cho Admin Thống kê khách truy cập/Người dùng/Email logs.
+- [x] Footer language dropup mobile, sửa KPI icons Thống kê/Users và fingerprint badge responsive.
+- [ ] Nghiệm thu lần cuối trên thiết bị Android thật (dark/light, bottom nav 5 tab).
+
 ## Android TWA signing readiness — 2026-10-14
 
 - [x] Fix workflow Android SDK legacy tools; push controls gọn cạnh Đọc tất cả.
