@@ -71,7 +71,7 @@ test("Android TWA packaging and Admin mobile view use consistent package and i18
   const root = path.join(__dirname, "../..");
   const twa = JSON.parse(fs.readFileSync(path.join(root, "android/twa/twa-manifest.json"), "utf8"));
   assert.equal(twa.packageId, app.PACKAGE_NAME);
-  assert.equal(twa.startUrl, "/");
+  assert.equal(twa.startUrl, "/app");
   assert.equal(twa.host, "quangit.pro");
   const admin = fs.readFileSync(path.join(root, "public/js/admin.js"), "utf8");
   const view = fs.readFileSync(path.join(root, "public/js/admin/mobile-app.js"), "utf8");

@@ -1,3 +1,8 @@
+## QuangIT Mobile M1 — đường dẫn khởi chạy
+
+- [x] M1 Home route: `/app` được bảo vệ, dùng Metronic Shell, PWA/TWA khởi chạy tại đây; `/` homepage công khai không đổi.
+- [ ] M2: thay nội dung chào/shortcut tạm ở `/app` bằng Dashboard thật theo mockup.
+
 ## QuangIT Mobile – roadmap 2026-10-13
 
 - [x] M1: Mobile Shell (header, bottom nav, safe area, AJAX history, theme Metronic, vi/en); acceptance/CI/deploy xác nhận theo PR.

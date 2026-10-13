@@ -1,3 +1,7 @@
+## M1 home route completion — 2026-10-13
+
+Phát hiện trang `/` production do profile/custom standalone render nên Mobile Shell không có ở root. Bổ sung `/app` authenticated trên Metronic, PWA/TWA start tại `/app`, bottom Home trỏ đúng trang; giữ trang `/` công khai và menu desktop. CSP/noindex/private, kiểm thử và CI theo PR tiếp theo. M2 dashboard dữ liệu thật chưa thực hiện.
+
 ## QuangIT Mobile M1 – 2026-10-13
 
 Đã xây mã giao diện Metronic Mobile Shell: header gọn, bottom nav Home/Addons/Notifications/Account; giữ AJAX hiện có, cập nhật active theo history/profile tab; scope logged-in trên màn hình dưới 992px, safe-area/dark-light/i18n, desktop và backend không đổi. Acceptance/CI/deploy cần đối chiếu SHA trên PR. M2 Dashboard chưa triển khai, R8 PAUSED, không Full CI. Runbook MOBILE_LAYOUT_M1.md.

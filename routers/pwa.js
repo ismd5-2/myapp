@@ -65,7 +65,7 @@ router.get("/manifest.webmanifest", (req, res) => {
     short_name: name,
     description: String(c.siteDescription || c.site_description || name),
     lang: c.site_language === "en" ? "en" : "vi",
-    start_url: "/",
+    start_url: "/app",
     scope: "/",
     display: "standalone",
     background_color: "#ffffff",

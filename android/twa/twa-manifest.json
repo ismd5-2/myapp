@@ -7,7 +7,7 @@
   "themeColor": "#1b84ff",
   "backgroundColor": "#ffffff",
   "enableNotifications": true,
-  "startUrl": "/",
+  "startUrl": "/app",
   "iconUrl": "https://quangit.pro/pwa/icon-512.png",
   "maskableIconUrl": "https://quangit.pro/pwa/icon-512.png",
   "splashScreenFadeOutDuration": 300,

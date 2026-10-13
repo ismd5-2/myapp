@@ -1000,3 +1000,9 @@ Mobile UI là EJS/CSS/JS tĩnh: `views/themes/default/mobile/nav.ejs`, `public/c
 `public/js/mobile-shell.js`. Không cần biến môi trường, migration hay Docker service mới.
 Áp dụng bằng luồng CI/deploy website hiện tại; kiểm mobile <992px và desktop sau deploy.
 Hướng dẫn nghiệm thu: [docs/MOBILE_LAYOUT_M1.md](docs/MOBILE_LAYOUT_M1.md).
+
+## Mobile app launch route
+
+`/app` là trang home authenticated Metronic; app manifest TWA/PWA dùng `start_url: /app`.
+Khách chưa đăng nhập được redirect đến `/auth/login?redirect=/app`. Home public `/`
+vẫn giữ nguyên (có thể do addon/profile tùy biến). CSP protected và SEO noindex áp dụng `/app`.

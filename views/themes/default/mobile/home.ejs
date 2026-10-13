@@ -1,0 +1,25 @@
+<section data-mobile-home class="pb-4">
+  <div class="card card-flush bg-light-primary mb-5">
+    <div class="card-body p-6">
+      <h1 class="fs-2 fw-bold text-gray-900 mb-2"><%=t('mobile.home_title')%></h1>
+      <p class="text-gray-700 mb-0"><%=t('mobile.home_intro')%></p>
+    </div>
+  </div>
+  <div class="row g-4">
+    <% for (const link of [
+      { href: '/wallet', icon: 'ki-wallet', label: 'wallet.my_wallet' },
+      { href: '/shop', icon: 'ki-basket', label: 'shop.title' },
+      { href: '/affiliate', icon: 'ki-gift', label: 'affiliate.title' },
+      { href: '/addons/manage', icon: 'ki-element-4', label: 'mobile.addons' }
+    ]) { %>
+    <div class="col-6 col-lg-3">
+      <a href="<%=link.href%>" class="card card-flush border border-gray-200 h-100 text-decoration-none text-gray-900">
+        <div class="card-body p-5 d-flex flex-column gap-3">
+          <i class="ki-duotone <%=link.icon%> text-primary fs-2x" aria-hidden="true"></i>
+          <span class="fs-6 fw-bold"><%=t(link.label)%></span>
+        </div>
+      </a>
+    </div>
+    <% } %>
+  </div>
+</section>
