@@ -1026,3 +1026,8 @@ MongoDB UserAddon thêm field `pinned` default false (Mongoose tự áp dụng, 
 API có POST /api/addons/:id/pinned với auth và checks quyền addon có sẵn; không cần env, port hay dependency mới.
 Trang /addons/manage hiển thị mobile explorer ở <992px, desktop vẫn dùng addon-manage cũ.
 Runbook và kiểm thử: docs/MOBILE_M32.md.
+
+## Mobile notifications infinite scroll hotfix
+
+Frontend-only EJS/CSS/JS và locale vi/en, không migration/service/port.
+`notifications.js` dùng RELEASE_SHA query cho cache. Xem `docs/MOBILE_NOTIFICATION_SCROLL_WRAP.md`.

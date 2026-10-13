@@ -36,7 +36,7 @@
   const count = root.querySelector("[data-notification-count]");
   const status = root.querySelector("[data-notification-status]");
   const pushStatus = root.querySelector("[data-push-status]");
-  const more = root.querySelector("[data-notification-more]");
+  const loadingMore = root.querySelector("[data-notification-loading]");
   const toggle = root.querySelector("[data-push-toggle]");
   const request = async (url, options) => (await App.request(url, options)).data;
   let nextCursor = null,
@@ -234,10 +234,10 @@
     } else list.append(box);
   }
   async function refresh(append = false) {
-    if (loading || opening.size) return;
+    if (loading || opening.size || (append && !nextCursor)) return;
     loading = true;
     const started = revision;
-    more.disabled = true;
+    if (append) loadingMore.hidden = false;
     try {
       const result = await request(
         "/api/notifications/inbox?limit=20" + (append && nextCursor ? "&before=" + encodeURIComponent(nextCursor) : "")
@@ -255,15 +255,23 @@
       }
       updateCount(result.unread);
       nextCursor = result.nextCursor;
-      more.hidden = !nextCursor;
     } catch (error) {
       App.toast(error.message || words.failed, true);
     } finally {
       loading = false;
-      more.disabled = false;
+      loadingMore.hidden = true;
     }
   }
-  more.addEventListener("click", () => refresh(true));
+  // The inbox list is the scroll container on mobile AND desktop. Load the
+  // next cursor when the user passes 80% of the available scroll range.
+  list.addEventListener(
+    "scroll",
+    () => {
+      const remaining = list.scrollHeight - list.clientHeight;
+      if (remaining > 0 && list.scrollTop / remaining >= 0.8 && nextCursor && !loading) refresh(true);
+    },
+    { passive: true }
+  );
   root.querySelector("[data-notification-toggle]").addEventListener("click", () => refresh());
   root.querySelector("[data-notification-read-all]").addEventListener("click", async event => {
     const button = event.currentTarget;

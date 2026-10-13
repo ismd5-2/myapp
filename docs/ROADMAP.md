@@ -1,3 +1,8 @@
+## Mobile M3.2 maintenance — 2026-10-14
+
+- [x] Hotfix responsive mô tả addon và notification infinite scrolling 80% với cursor/backpressure.
+- [ ] M4: Android TWA device QA, phát hành APK/AAB nếu đủ điều kiện.
+
 ## QuangIT Mobile M3.2 — 2026-10-14
 
 - [x] M3.2: mobile addon search, categories, enabled/pinned filter, favorite pin server-side và recent history, icon đúng.
