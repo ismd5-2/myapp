@@ -153,11 +153,11 @@
       const statValues = [];
       const stats = node("div", "", "row g-4 mb-6");
       const cards = [
-        [App.t("frontend.analytics.online_now"), data.online?.visitors || 0, "success", "people"],
-        [App.t("frontend.analytics.visitors"), data.stats?.visitors || 0, "primary", "profile-user"],
-        [App.t("frontend.analytics.sessions"), data.stats?.sessions || 0, "info", "abstract-26"],
-        [App.t("frontend.analytics.page_views"), data.stats?.pageViews || 0, "warning", "eye"],
-        [App.t("frontend.analytics.avg_time"), durationText(data.stats?.averageDurationMs), "dark", "time"]
+        [App.t("frontend.analytics.online_now"), data.online?.visitors || 0, "success", "fa-users"],
+        [App.t("frontend.analytics.visitors"), data.stats?.visitors || 0, "primary", "fa-user-group"],
+        [App.t("frontend.analytics.sessions"), data.stats?.sessions || 0, "info", "fa-layer-group"],
+        [App.t("frontend.analytics.page_views"), data.stats?.pageViews || 0, "warning", "fa-eye"],
+        [App.t("frontend.analytics.avg_time"), durationText(data.stats?.averageDurationMs), "dark", "fa-clock"]
       ];
       for (const [label, value, colorName, iconName] of cards) {
         const col = node("div", "", "col-6 col-xl");
@@ -166,7 +166,7 @@
         const top = node("div", "", "d-flex align-items-center justify-content-between gap-3 mb-4");
         const symbol = node("span", "", "symbol symbol-40px");
         const symbolLabel = node("span", "", "symbol-label bg-light-" + colorName);
-        symbolLabel.append(node("i", "", "ki-duotone ki-" + iconName + " fs-2 text-" + colorName));
+        symbolLabel.append(node("i", "", "fa-solid " + iconName + " fs-2 text-" + colorName));
         symbol.append(symbolLabel);
         top.append(node("div", label, "text-muted fw-semibold fs-7"), symbol);
         const number = node("div", value, "fs-2x fw-bold text-gray-900");
@@ -425,8 +425,6 @@
       visitorTable.append(visitorBody);
       visitorTableWrap.append(visitorTable);
       visitorBodyWrap.append(visitorTableWrap);
-      const moreHost = node("div", "", "p-4 pt-0");
-      visitorBodyWrap.append(moreHost);
       visitorCard.append(visitorHead, visitorBodyWrap);
       panel.append(visitorCard);
 
@@ -434,7 +432,9 @@
       panel.append(detailHost);
 
       let visitorPage = 1,
-        visitorRead = 0;
+        visitorRead = 0,
+        visitorHasMore = false,
+        visitorInfinite = null;
       async function showVisitorDetail(visitor) {
         detailHost.replaceChildren();
 
@@ -669,17 +669,8 @@
         }
 
         empty(visitorBody);
-        moreHost.replaceChildren();
         visitorPage = page;
-        if (page * result.limit < result.total) {
-          moreHost.append(
-            button(
-              words.more,
-              () => loadVisitors(visitorPage + 1).catch(error => note(error.message, true)),
-              "btn btn-sm btn-light-primary"
-            )
-          );
-        }
+        visitorHasMore = page * result.limit < result.total;
       }
 
       let searchTimer = null;
@@ -688,6 +679,14 @@
         searchTimer = setTimeout(() => loadVisitors(1).catch(error => note(error.message, true)), 300);
       });
       await loadVisitors(1);
+      // The same cursor/offset pagination helper used by Users and Email logs.
+      // At 80% scroll the next 25 visitors append; no manual "Xem thêm" button.
+      visitorInfinite = App.infiniteTable({
+        target: visitorBody,
+        threshold: 0.8,
+        hasMore: () => ctx.isActive("analytics") && visitorHasMore,
+        loadMore: () => loadVisitors(visitorPage + 1)
+      });
       let liveTimer = null,
         loading = false,
         dirty = false,
@@ -740,6 +739,8 @@
       window.App?.socket?.on("connect", changed);
       analyticsDataCleanup = () => {
         disposed = true;
+        visitorInfinite?.destroy();
+        visitorInfinite = null;
         clearTimeout(liveTimer);
         clearTimeout(searchTimer);
         visitorRead++;

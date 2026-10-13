@@ -1049,7 +1049,7 @@
       if (!emailInfinite) {
         emailInfinite = App.infiniteTable({
           target: body,
-          threshold: 0.7,
+          threshold: 0.8,
           hasMore: () => ctx.isActive("emails") && Boolean(emailCursor),
           loadMore: () => emails(emailCursor)
         });

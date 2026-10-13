@@ -38,7 +38,9 @@
       const stateBadge = node(
         "span",
         data.verificationReady ? t("verify_ready") : t("verify_missing"),
-        "badge " + (data.verificationReady ? "badge-light-success" : "badge-light-warning") + " mb-4"
+        "badge mobile-app-verification-badge " +
+          (data.verificationReady ? "badge-light-success" : "badge-light-warning") +
+          " mb-4"
       );
       content.append(stateBadge);
 
@@ -102,7 +104,9 @@
           data.fingerprints = result.fingerprints;
           fingerprints.value = result.fingerprints.join("\n");
           stateBadge.className =
-            "badge " + (result.verificationReady ? "badge-light-success" : "badge-light-warning") + " mb-4";
+            "badge mobile-app-verification-badge " +
+            (result.verificationReady ? "badge-light-success" : "badge-light-warning") +
+            " mb-4";
           stateBadge.textContent = result.verificationReady ? t("verify_ready") : t("verify_missing");
           App.toast(t("saved"));
         } catch (error) {

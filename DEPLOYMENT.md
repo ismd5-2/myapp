@@ -1039,3 +1039,7 @@ Nginx aaPanel SW cache bypass: copy `ops/mobile/nginx-sw.conf` to `/www/server/p
 ## Android SDK fix & keystore setup
 
 GitHub manual workflow setup-android@v4 installs platform-tools only, not removed legacy tools. Push button is next to Read all (mobile compact). Follow docs/ANDROID_SIGNING_KEY_SETUP.md for fixed keystore + secrets; avoid storing key on production.
+
+## Admin mobile infinite scroll 80%
+
+Chỉ cập nhật CSS/JS/EJS front-end. Không sửa API/backend/database/env. Admin Thống kê Visitors/Users/Email dùng App.infiniteTable ở mốc 80%, dọn listener khi rời tab. CSS ngôn ngữ/tổng quan trong mobile-shell.css. Xem docs/ADMIN_MOBILE_SCROLL_FIX.md.

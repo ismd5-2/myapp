@@ -426,3 +426,25 @@ body.mobile-notifications-open .modal.show {
   .notification-toolbar-actions { width: 100%; min-width: 0; }
   .notification-toolbar-actions .btn { flex: 1 1 0; min-width: 0; }
 }
+
+/* Admin mobile: keep language selector and dropdown above the fixed tab bar. */
+@media (max-width: 991.98px) {
+  body[data-mobile-shell="true"] #kt_app_footer {
+    padding-bottom: calc(var(--mobile-bottom-nav-height) + 16px) !important;
+  }
+  body[data-mobile-shell="true"] .mobile-language-dropdown .dropdown-menu {
+    max-height: min(40vh, 280px);
+    overflow-y: auto;
+  }
+}
+/* Bootstrap badge defaults to nowrap; a long TWA warning must wrap inside its card. */
+.mobile-app-verification-badge {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  text-align: start;
+  line-height: 1.5;
+}

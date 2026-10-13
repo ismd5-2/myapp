@@ -1,4 +1,4 @@
-<div class="dropdown">
+<div class="dropup mobile-language-dropdown">
   <button type="button" class="btn btn-sm btn-light dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" aria-label="<%=t('admin.languages')%>"><%=(languages.find(item => item.code === lang) || languages[0]).name%></button>
   <ul class="dropdown-menu dropdown-menu-end">
     <% for (const item of languages) { %>
