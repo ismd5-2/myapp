@@ -1,3 +1,9 @@
+## Admin navigation — 2026-10-13
+
+Theo yêu cầu: gom Ví người dùng, Yêu cầu nạp tiền, Giới thiệu và hoa hồng vào nhóm Người dùng, cùng tab danh sách tài khoản. Giữ deep-link, quyền riêng và lazy module hiện có; tài khoản chỉ có quyền ví/nạp tiền/affiliate vẫn mở được nhóm. Không thay nghiệp vụ tiền hoặc dữ liệu. Full CI không được yêu cầu; R8 PAUSED.
+
+VPS1: Fast CI 20/20 PASS, targeted Admin menu/module 4/4 PASS; Chromium Admin lazy-load/deep-link/mobile/grants PASS. CI/main/runtime evidence theo PR phát hành.
+
 ## 1.63.2 — 2026-10-13
 
 - Chuẩn hóa fingerprint native addon giữa document Mongoose và snapshot lean khi Mongo bỏ settings/trust rỗng, tránh reload giả mỗi 5 giây làm ngắt crawler.

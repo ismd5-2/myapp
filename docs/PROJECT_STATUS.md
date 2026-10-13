@@ -1,3 +1,9 @@
+## Admin navigation — 2026-10-13
+
+Theo yêu cầu: gom Ví người dùng, Yêu cầu nạp tiền, Giới thiệu và hoa hồng vào nhóm Người dùng, cùng tab danh sách tài khoản. Giữ deep-link, quyền riêng và lazy module hiện có; tài khoản chỉ có quyền ví/nạp tiền/affiliate vẫn mở được nhóm. Không thay nghiệp vụ tiền hoặc dữ liệu. Full CI không được yêu cầu; R8 PAUSED.
+
+VPS1: Fast CI 20/20 PASS, targeted Admin menu/module 4/4 PASS; Chromium Admin lazy-load/deep-link/mobile/grants PASS. CI/main/runtime evidence theo PR phát hành.
+
 ## Native addon revision — core 1.63.2, 2026-10-13
 
 Runtime probe identified empty settings minimized out of Mongo: hydrated document.settings={} but lean reconcile snapshot lacks settings. Previous fingerprints differed, causing reload every 5s and interrupting longer crawler jobs. Canonical revision normalizes absent settings/trust to empty objects and preserves actual digest/settings/trust changes. Website Crawler remains 1.1.0 with original-path/origin-only/no asset-count ceiling behavior. Runbook WEBSITE_CRAWLER.md; targeted/Fast CI/runtime evidence in release PR, no Full CI, R8 PAUSED.

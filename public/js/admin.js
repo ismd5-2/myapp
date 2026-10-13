@@ -315,6 +315,14 @@
       osint: "addons"
     };
     const groups = {
+      users: {
+        tabs: [
+          ["users", App.t("admin.users")],
+          ["wallets", App.t("admin.wallets")],
+          ["deposits", App.t("admin.deposits")],
+          ["affiliate", App.t("admin.affiliate")]
+        ]
+      },
       site: {
         tabs: [
           ["site", App.t("frontend.admin.website_settings")],
@@ -410,6 +418,7 @@
           ? corePlatformGrants.some(hasGrant)
           : hasGrant(viewGrant[id] || "system.read");
     const parentTab = value => {
+      if (groups.users.tabs.some(([id]) => id === value)) return "users";
       if (groups.site.tabs.some(([id]) => id === value)) return "site";
       if (groups.system.tabs.some(([id]) => id === value)) return "system";
       if (groups.addons.tabs.some(([id]) => id === value)) return "addons";
