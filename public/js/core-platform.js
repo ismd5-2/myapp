@@ -1235,7 +1235,7 @@ window.renderCorePlatform = async (panel, vi) => {
     };
     const eventLink = (label, url) => ({
       label,
-      action: () => location.assign(url)
+      action: () => App.navigate(url).catch(() => location.assign(url))
     });
     const loadEvents = async reset => {
       if (reset) {

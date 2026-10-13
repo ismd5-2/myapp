@@ -1055,3 +1055,7 @@ TWA minSdkVersion changed from 23 to 24 for Android Browser Helper 2.7.4, withou
 ## Android release_signed build #6
 
 Bubblewrap only regenerates Android project. `scripts/android-twa-release-sign.sh` invokes Gradle assembleRelease/bundleRelease, signs APK with apksigner and AAB with jarsigner, validates secrets via keytool and checks signatures. No backend or secret name change; docs/MOBILE_M4.md details QA #6. Android workflow remains manual.
+
+## Global AJAX navigation
+
+`App.navigate(url)` is central for same-origin page navigation. HTML anchors auto-intercept via `scripts.js`; native-only routes, GET downloads, OAuth, auth and language stay full reload. Route script version uses RELEASE_SHA; no migrations/ports/env changes. See docs/GLOBAL_AJAX_NAVIGATION.md.

@@ -1,3 +1,7 @@
+## Global AJAX navigation — 2026-10-14
+
+Chuẩn hóa chuyển trang nội bộ vào App.navigate/loadPage dùng cho web/PWA/TWA/Admin/Addons/Shop. Single listener, query/hash/back, title header, abort stale requests and fallback native for auth/download/CSP. Regression in test/unit/global-navigation.test.js + test/browser/global-navigation.browser.test.js. Xem docs/GLOBAL_AJAX_NAVIGATION.md; R8/HA paused.
+
 ## Android signed release #6 – 2026-10-14
 
 QA Debug #5 PASS with APK artifact; release_signed #6 failed because Bubblewrap build validates obsolete SDK bin/tools paths. Switched release to Gradle assembleRelease/bundleRelease, SDK zipalign/apksigner, JDK keytool/jarsigner with signature verification. Fresh release_signed run needed on merged main before declaring APK/AAB ready.

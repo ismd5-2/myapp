@@ -1,3 +1,11 @@
+## Global loadPage navigation — 2026-10-14
+
+- [x] Standardize same-domain anchors and JS navigation with App.navigate/loadPage centrally.
+- [x] Fix hash/Back/Forward, title, stale requests and CSP/full document fallback.
+- [x] Keep auth, file downloads, external, language, OAuth as full-page exceptions.
+- [x] Add unit + Chromium regressions; do not run Full CI.
+- [ ] Device acceptance on real Android PWA/TWA and complex addon page lifecycle after deploy.
+
 ## Android release signing QA #6 — 2026-10-14
 
 - [x] Diagnose signed release failure (Bubblewrap CLI obsolete SDK root path validation).

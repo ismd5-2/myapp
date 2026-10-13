@@ -234,9 +234,10 @@
     }
   }
 
-  async function executePageScripts(target) {
+  async function executePageScripts(target, isCurrent = () => true) {
     const scripts = Array.from(target.querySelectorAll("script"));
     for (const oldScript of scripts) {
+      if (!isCurrent() || !oldScript.isConnected) return;
       if (isGlobalScript(oldScript)) {
         oldScript.remove();
         continue;
@@ -285,10 +286,12 @@
     } catch (_) {}
   }
 
-  async function hydratePage(target, url) {
+  async function hydratePage(target, url, isCurrent = () => true) {
     markAddonHydrating(target);
     await App.refreshTranslations();
-    await executePageScripts(target);
+    if (!isCurrent()) return;
+    await executePageScripts(target, isCurrent);
+    if (!isCurrent()) return;
     reinitializePageComponents();
     window.dispatchEvent(
       new CustomEvent("app:page-loaded", {
@@ -498,9 +501,67 @@
 
   const nextPaint = () => new Promise(resolve => requestAnimationFrame(() => resolve()));
 
-  let renderedUrl = location.pathname + location.search;
+  // The only client-side route policy for links, dynamic JS actions and history.
+  // State-mutating paths, attachments and pages without AJAX fragments stay native.
+  const NATIVE_PAGE_PATHS = new Set([
+    "/change-language",
+    "/logout",
+    "/robots.txt",
+    "/sw.js",
+    "/manifest.webmanifest",
+    "/sitemap.xml"
+  ]);
+  const NATIVE_PAGE_PREFIXES = [
+    "/api/",
+    "/auth/",
+    "/.well-known/",
+    "/share/url/",
+    "/download/",
+    "/export/",
+    "/uploads/",
+    "/media/",
+    "/plugins/",
+    "/js/",
+    "/css/",
+    "/assets/",
+    "/storage/"
+  ];
+  const DOWNLOAD_EXTENSION =
+    /\.(?:pdf|zip|csv|xlsx?|docx?|png|jpe?g|gif|webp|svg|mp[34]|webm|txt|json|xml|apk|aab|ico|woff2?|ttf)$/i;
+
+  function routeUrl(value) {
+    try {
+      return new URL(value, location.href);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function canLoadPage(value) {
+    const url = routeUrl(value);
+    if (!url || !["http:", "https:"].includes(url.protocol) || url.origin !== location.origin) return false;
+    const path = url.pathname.toLowerCase();
+    if (NATIVE_PAGE_PATHS.has(path) || NATIVE_PAGE_PREFIXES.some(prefix => path.startsWith(prefix))) return false;
+    if (path.startsWith("/sitemap") || DOWNLOAD_EXTENSION.test(path)) return false;
+    return Boolean(document.querySelector("#kt_app_content_container"));
+  }
+
+  function scrollToFragment(hash) {
+    if (!hash || hash === "#") {
+      window.scrollTo({ top: 0, behavior: "instant" });
+      return;
+    }
+    let id = hash.slice(1);
+    try {
+      id = decodeURIComponent(id);
+    } catch (_) {}
+    const target = document.getElementById(id) || document.getElementsByName(id)[0];
+    target?.scrollIntoView?.();
+  }
+
+  let renderedUrl = location.pathname + location.search + location.hash;
   window.addEventListener("app:section-loaded", () => {
-    renderedUrl = location.pathname + location.search;
+    renderedUrl = location.pathname + location.search + location.hash;
   });
   async function confirmProfileDraft(target = document) {
     const form = target.querySelector("[data-profile-form]");
@@ -508,48 +569,107 @@
     return App.confirm(App.t("profile.discard_changes"));
   }
 
-  async function loadPage(url, push = true) {
+  let pageFetchController = null;
+
+  async function loadPage(url, push = true, replace = false) {
+    const next = routeUrl(url);
+    if (!canLoadPage(next?.href)) {
+      if (next) location.assign(next.href);
+      return false;
+    }
+    const path = next.pathname + next.search;
+    const href = path + next.hash;
+    const current = routeUrl(renderedUrl);
+    // Only skip a fetch when the content already matches the rendered route.
+    // popstate changes location before this handler; comparing location here
+    // would leave the previous page visible when pressing Back/Forward.
+    if (current && current.pathname + current.search === path) {
+      pageFetchController?.abort();
+      if (replace) history.replaceState({ url: href }, "", href);
+      else if (push && location.hash !== next.hash) history.pushState({ url: href }, "", href);
+      scrollToFragment(next.hash);
+      renderedUrl = href;
+      return true;
+    }
     if (!(await confirmProfileDraft())) {
       if (!push) history.pushState({ url: renderedUrl }, "", renderedUrl);
-      return;
+      return false;
     }
+
+    pageFetchController?.abort();
+    const controller = new AbortController();
+    pageFetchController = controller;
     const loaderToken = schedulePageLoader();
     try {
-      const response = await fetch(url, { headers: { "X-Requested-Page": "ajax" }, credentials: "same-origin" });
-      if (loaderToken !== ajaxLoadToken) return;
-      const analyticsVisitId = response.headers.get("x-analytics-visit-id") || "";
+      const response = await fetch(path, {
+        headers: { "X-Requested-Page": "ajax", Accept: "text/html" },
+        credentials: "same-origin",
+        signal: controller.signal
+      });
+      if (loaderToken !== ajaxLoadToken || controller.signal.aborted) return false;
       const scope = document.querySelector('meta[name="app-csp-scope"]')?.content;
-      if (scope && response.headers.get("x-app-csp-scope") !== scope) {
-        location.assign(url);
-        return;
+      const type = response.headers.get("content-type") || "";
+      if (
+        response.redirected ||
+        !response.ok ||
+        (scope && response.headers.get("x-app-csp-scope") !== scope) ||
+        !type.includes("text/html")
+      ) {
+        // Auth, maintenance, login, permissions, or a different CSP shell.
+        location.assign(response.redirected ? response.url : next.href);
+        return false;
       }
-      if (loaderToken !== ajaxLoadToken) return;
-      if (!response.ok) {
-        location.href = url;
-        return;
-      }
+
       const html = await response.text();
-      if (loaderToken !== ajaxLoadToken) return;
+      if (loaderToken !== ajaxLoadToken || controller.signal.aborted) return false;
       if (/^\s*<!doctype html/i.test(html) || /^\s*<html[\s>]/i.test(html)) {
-        location.href = url;
-        return;
+        location.assign(next.href);
+        return false;
       }
       const target = document.querySelector("#kt_app_content_container");
       if (!target) {
-        location.href = url;
-        return;
+        location.assign(next.href);
+        return false;
       }
+
+      // Commit the browser URL before firing app:page-loaded so tabs, menu
+      // highlights and feature mounts all see the same route.
+      if (replace) history.replaceState({ url: href }, "", href);
+      else if (push) history.pushState({ url: href }, "", href);
+      renderedUrl = href;
       target.innerHTML = html;
-      await hydratePage(target, url);
-      if (loaderToken !== ajaxLoadToken) return;
-      window.App?.setAnalyticsVisitId?.(analyticsVisitId, url);
-      if (push) history.pushState({ url }, "", url);
-      renderedUrl = url;
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      await hydratePage(target, href, () => !controller.signal.aborted && loaderToken === ajaxLoadToken);
+      if (loaderToken !== ajaxLoadToken || controller.signal.aborted) return false;
+      window.App?.setAnalyticsVisitId?.(response.headers.get("x-analytics-visit-id") || "", href);
+      const pageTitle = response.headers.get("x-app-page-title");
+      if (pageTitle) {
+        try {
+          document.title = decodeURIComponent(pageTitle);
+        } catch (_) {
+          document.title = pageTitle;
+        }
+      }
+      scrollToFragment(next.hash);
       await nextPaint();
+      return true;
+    } catch (error) {
+      if (error.name === "AbortError" || controller.signal.aborted) return false;
+      throw error;
     } finally {
+      if (pageFetchController === controller) pageFetchController = null;
       hidePageLoader(loaderToken);
     }
+  }
+
+  function navigate(value, options = {}) {
+    const url = routeUrl(value);
+    if (!url) return Promise.resolve(false);
+    if (!canLoadPage(url.href) || options.native === true) {
+      if (options.replace) location.replace(url.href);
+      else location.assign(url.href);
+      return Promise.resolve(false);
+    }
+    return loadPage(url.pathname + url.search + url.hash, options.push !== false, options.replace === true);
   }
 
   // The initial loader exists before this script runs, so arm the same fail-safe immediately.
@@ -564,39 +684,39 @@
   );
 
   document.addEventListener("click", event => {
-    const link = event.target.closest("a[href]");
+    const element = event.target instanceof Element ? event.target : event.target?.parentElement;
+    const link = element?.closest("a[href]");
     if (
-      !link ||
-      link.classList.contains("disable-smooth") ||
-      link.hasAttribute("download") ||
-      link.target ||
+      event.defaultPrevented ||
+      event.button !== 0 ||
       event.metaKey ||
-      event.ctrlKey
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey ||
+      !link ||
+      link.hasAttribute("download") ||
+      link.classList.contains("disable-smooth") ||
+      link.hasAttribute("data-native-navigation") ||
+      link.hasAttribute("data-no-ajax") ||
+      (link.target && link.target !== "_self") ||
+      link.hasAttribute("data-bs-toggle") ||
+      link.hasAttribute("data-kt-menu-trigger") ||
+      link.closest("[contenteditable='true']")
     )
       return;
-    const url = new URL(link.href, location.href);
-    if (
-      !["http:", "https:"].includes(url.protocol) ||
-      url.origin !== location.origin ||
-      url.pathname.startsWith("/api/")
-    )
-      return;
-    const fullPageRoutes = new Set([
-      "/auth/login",
-      "/auth/register",
-      "/auth/forgot-password",
-      "/auth/reset-password",
-      "/auth/verify-email"
-    ]);
-    if (fullPageRoutes.has(url.pathname)) return;
+
+    const raw = link.getAttribute("href") || "";
+    if (!raw || raw === "#" || raw.startsWith("#")) return;
+    const url = routeUrl(link.href);
+    if (!url || !canLoadPage(url.href)) return;
     event.preventDefault();
-    loadPage(url.pathname + url.search).catch(() => {
-      location.href = url.href;
-    });
+    navigate(url.href).catch(() => location.assign(url.href));
   });
-  window.addEventListener("popstate", () =>
-    loadPage(location.pathname + location.search, false).catch(() => location.reload())
-  );
+
+  window.addEventListener("popstate", () => {
+    navigate(location.href, { push: false }).catch(() => location.reload());
+  });
+
   function actionMenu(items = [], options = {}) {
     const wrap = document.createElement("div");
     wrap.className = "dropdown d-inline-block";
@@ -817,6 +937,8 @@
     fetch: request,
     changeLanguage,
     loadPage,
+    navigate,
+    canLoadPage,
     showPageLoader,
     hidePageLoader,
     skeleton: { show: showSkeleton, hide: hideSkeleton },

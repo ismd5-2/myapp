@@ -1,0 +1,156 @@
+"use strict";
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+const http = require("node:http");
+const puppeteer = require("puppeteer-core");
+const source = fs.readFileSync(path.join(__dirname, "../../public/js/scripts.js"));
+let hit = [];
+const html = page =>
+  '<section data-route="' +
+  page +
+  '"><h2>' +
+  page +
+  '</h2><a href="/wallet" id="walletLink">wallet</a><a href="/app" id="appLink">app</a><a href="/slow" id="slowLink">slow</a><a href="/auth/login" id="loginLink">login</a><a href="#target" id="anchor">anchor</a><a href="/wallet" id="nativeLink" data-native-navigation>native</a><div id="target">Target</div></section>';
+const base =
+  '<!doctype html><html><head><title>Home</title></head><body data-app-authenticated="false"><div id="kt_app_content_container">' +
+  html("home") +
+  '</div><div class="page-loader" style="display:none"></div><script>window.config={analytics:{enabled:false},site:{theme:"light",name:"QuangIT"}};window.App={t:k=>k,refreshTranslations:async()=>{},confirm:async()=>true,escapeHtml:s=>s};</script><script src="/js/scripts.js"></script></body></html>';
+const server = http.createServer((req, res) => {
+  const path = new URL(req.url, "http://localhost").pathname;
+  const ajax = req.headers["x-requested-page"] === "ajax";
+  hit.push({ path, ajax });
+  if (path === "/js/scripts.js") {
+    res.setHeader("content-type", "application/javascript");
+    res.end(source);
+    return;
+  }
+  if (path === "/auth/login") {
+    res.setHeader("content-type", "text/html");
+    res.end('<h1 id="loginNative">Login full document</h1>');
+    return;
+  }
+  if (path === "/api/test") {
+    res.setHeader("content-type", "application/json");
+    res.end('{"ok":true}');
+    return;
+  }
+  if (path === "/download/file.zip") {
+    res.setHeader("content-type", "application/zip");
+    res.end("zip");
+    return;
+  }
+  if (path === "/slow" && ajax) {
+    setTimeout(() => {
+      res.setHeader("content-type", "text/html");
+      res.end(html("slow"));
+    }, 350);
+    return;
+  }
+  if (ajax) {
+    res.setHeader("content-type", "text/html");
+    res.setHeader("x-app-page-title", encodeURIComponent("Trang mới " + path));
+    res.end(html(path));
+    return;
+  }
+  res.setHeader("content-type", "text/html");
+  res.end(base);
+});
+const browserExecutable =
+  process.env.CHROME_PATH ||
+  (fs.existsSync("/usr/bin/chromium-browser") ? "/usr/bin/chromium-browser" : "/usr/bin/chromium");
+test(
+  "same-domain routes use loadPage and preserve history, auth fallback and race safety",
+  { skip: !fs.existsSync(browserExecutable) },
+  async () => {
+    await new Promise(r => server.listen(0, "127.0.0.1", r));
+    const browser = await puppeteer.launch({
+      executablePath: browserExecutable,
+      headless: true,
+      args: ["--no-sandbox", "--disable-dev-shm-usage"]
+    });
+    try {
+      for (const width of [390, 1280]) {
+        hit = [];
+        const page = await browser.newPage();
+        await page.setViewport({ width, height: 800, deviceScaleFactor: 1 });
+        const errors = [];
+        page.on("pageerror", e => errors.push(e.message));
+        await page.goto("http://127.0.0.1:" + server.address().port + "/", { waitUntil: "networkidle0" });
+        assert.equal(await page.evaluate(() => typeof App.loadPage), "function");
+        assert.equal(await page.evaluate(() => typeof App.navigate), "function");
+        const policy = await page.evaluate(() => ({
+          wallet: App.canLoadPage("/wallet"),
+          admin: App.canLoadPage("/admin?tab=users"),
+          external: App.canLoadPage("https://example.org/test"),
+          api: App.canLoadPage("/api/test"),
+          auth: App.canLoadPage("/auth/login"),
+          lang: App.canLoadPage("/change-language?lang=en"),
+          download: App.canLoadPage("/download/file.zip"),
+          css: App.canLoadPage("/css/test.css"),
+          share: App.canLoadPage("/share/url/demo")
+        }));
+        assert.deepEqual(policy, {
+          wallet: true,
+          admin: true,
+          external: false,
+          api: false,
+          auth: false,
+          lang: false,
+          download: false,
+          css: false,
+          share: false
+        });
+        await page.click("#walletLink");
+        await page.waitForFunction(
+          () => location.pathname === "/wallet" && document.querySelector('[data-route="/wallet"]')
+        );
+        assert.equal(await page.title(), "Trang mới /wallet");
+        const walletLoads = hit.filter(x => x.path === "/wallet" && x.ajax).length;
+        assert.equal(walletLoads, 1);
+        await page.evaluate(() => App.navigate("/admin?tab=users#target"));
+        await page.waitForFunction(
+          () => location.pathname === "/admin" && document.querySelector('[data-route="/admin"]')
+        );
+        assert.equal(await page.evaluate(() => location.search), "?tab=users");
+        assert.equal(await page.evaluate(() => location.hash), "#target");
+        const beforeAnchor = hit.length;
+        await page.evaluate(() => App.navigate("/admin?tab=users#different"));
+        assert.equal(hit.length, beforeAnchor);
+        await page.goBack({ waitUntil: "domcontentloaded" }).catch(() => {});
+        await page.waitForFunction(() => location.hash === "#target");
+        await page.goBack({ waitUntil: "domcontentloaded" }).catch(() => {});
+        await page.waitForFunction(
+          () => location.pathname === "/wallet" && document.querySelector('[data-route="/wallet"]')
+        );
+        await page.evaluate(() => {
+          App.navigate("/slow").catch(() => {});
+          setTimeout(() => App.navigate("/app").catch(() => {}), 50);
+        });
+        await page.waitForFunction(() => location.pathname === "/app" && document.querySelector('[data-route="/app"]'));
+        await new Promise(r => setTimeout(r, 500));
+        assert.equal(await page.evaluate(() => document.querySelector("[data-route]").dataset.route), "/app");
+        const native = await page.evaluate(() => App.canLoadPage("/auth/login"));
+        assert.equal(native, false);
+        await page.click("#loginLink");
+        await page.waitForSelector("#loginNative");
+        assert.deepEqual(errors, [], JSON.stringify(errors));
+        console.log(
+          JSON.stringify({
+            status: "PASS",
+            width,
+            policy,
+            ajaxVisits: hit.filter(x => x.ajax).map(x => x.path),
+            lastUrl: page.url(),
+            title: "titles updated, history and redirects working"
+          })
+        );
+        await page.close();
+      }
+    } finally {
+      await browser.close();
+      await new Promise(r => server.close(r));
+    }
+  }
+);
