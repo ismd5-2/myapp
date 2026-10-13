@@ -1,3 +1,7 @@
+## Full CI browser repair — 2026-10-13
+
+Lượt 38404455617 trên c153952: unit 646/646, e2e 2/2 và integration 84/84 PASS; browser 42/45 với ba lỗi. Ví/nạp tiền tự tạo thư mục ảnh; affiliate chờ network idle và xác minh request policy/HTTP trước checkout, dùng PASSKEY_BROWSER_BIN chung và assertion commission rõ. Giữ kiểm tra số tiền, ledger, replay, quyền và XSS. Timeout Full CI tăng 15→25 phút để đủ thời gian khi ba bài chạy hết ma trận. Không đổi nghiệp vụ hoặc dữ liệu production. R8 PAUSED. VPS1: Fast CI 6/6 PASS; ba bài Chromium vi/en 390/1280 3/3 PASS trên replica Mongo riêng (223.97s), không FAIL/SKIP. Full CI xác nhận trên main sau rollout để áp dụng timeout workflow mới và kiểm browser production; CI/runtime evidence theo PR phát hành.
+
 ## Native addon revision — core 1.63.2, 2026-10-13
 
 Runtime probe identified empty settings minimized out of Mongo: hydrated document.settings={} but lean reconcile snapshot lacks settings. Previous fingerprints differed, causing reload every 5s and interrupting longer crawler jobs. Canonical revision normalizes absent settings/trust to empty objects and preserves actual digest/settings/trust changes. Website Crawler remains 1.1.0 with original-path/origin-only/no asset-count ceiling behavior. Runbook WEBSITE_CRAWLER.md; targeted/Fast CI/runtime evidence in release PR, no Full CI, R8 PAUSED.

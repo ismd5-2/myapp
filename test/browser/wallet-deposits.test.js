@@ -21,6 +21,7 @@ test(
     let browser;
     const oldUrl = process.env.APP_URL;
     try {
+      require("node:fs").mkdirSync("/tmp/m2-shots", { recursive: true });
       await new Promise(resolve => server.once("listening", resolve));
       const base = "http://localhost:" + server.address().port;
       process.env.APP_URL = base;

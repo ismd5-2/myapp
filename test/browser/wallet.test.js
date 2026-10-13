@@ -19,6 +19,7 @@ test(
     let browser;
     const previousUrl = process.env.APP_URL;
     try {
+      require("node:fs").mkdirSync("/tmp/wallet-shots", { recursive: true });
       await new Promise(resolve => server.once("listening", resolve));
       const base = "http://localhost:" + server.address().port;
       process.env.APP_URL = base;
