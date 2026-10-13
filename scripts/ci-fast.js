@@ -101,7 +101,10 @@ if (
     "test/unit/action-ui.test.js",
     "test/unit/loading-ui.test.js",
     "test/unit/page-loader.test.js",
-    "test/unit/admin-frontend-refinement.test.js"
+    "test/unit/admin-frontend-refinement.test.js",
+    "test/unit/admin-page.test.js",
+    "test/unit/admin-modularization.test.js",
+    "test/unit/core-platform-foundations.test.js"
   );
 }
 

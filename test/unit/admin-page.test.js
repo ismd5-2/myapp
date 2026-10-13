@@ -15,6 +15,9 @@ test("admin view groups website and system tools under compact parent tabs", asy
     assert.match(html, new RegExp('data-admin-tab="' + tab + '"'));
   }
   for (const child of [
+    "wallets",
+    "deposits",
+    "affiliate",
     "languages",
     "configs",
     "notifications",

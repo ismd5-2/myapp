@@ -118,7 +118,7 @@ test("core administration API is centralized and audited", () => {
   assert.match(router, /services\.audit\.record/);
 });
 
-test("Metronic core platform UI exposes managed core tabs with infinite tables", () => {
+test("Metronic core platform UI exposes managed core tabs with infinite tables", async () => {
   const ui = read("public/js/core-platform.js");
   new vm.Script(ui);
   for (const id of [
@@ -144,13 +144,16 @@ test("Metronic core platform UI exposes managed core tabs with infinite tables",
     read("public/js/admin/system.js") +
     read("public/js/admin/addons.js") +
     read("public/js/admin/security.js");
-  const adminView = read("views/themes/default/users/content.ejs");
+  const adminView = await require("ejs").renderFile(path.join(root, "views/themes/default/users/content.ejs"), {
+    lang: "vi",
+    t: key => key
+  });
   assert.match(admin, /core: async/);
   assert.match(ui, /Hệ thống nâng cao/);
-  assert.match(
-    adminView,
-    /"analytics","users","wallets","deposits","commerce","affiliate","site","system","core","addons"/
-  );
+  for (const id of ["analytics", "users", "commerce", "site", "system", "core", "addons"])
+    assert.match(adminView, new RegExp('data-admin-tab="' + id + '"'));
+  for (const id of ["wallets", "deposits", "affiliate"])
+    assert.doesNotMatch(adminView, new RegExp('data-admin-tab="' + id + '"'));
   assert.match(admin, /\["audit", App\.t\("frontend.admin.audit_logs"\)/);
   assert.match(admin, /\["emails", App\.t\("admin.emails"\)/);
   assert.match(admin, /\["notifications", App\.t\("notifications.center"\)/);
