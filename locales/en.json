@@ -3143,5 +3143,32 @@
     "history_missing": "Restore revision not found",
     "page_not_public": "URL does not return public HTML HTTP 200. Check pages and redirects before publishing.",
     "check_failed": "Cannot check the public URL right now."
+  },
+  "mobile_app": {
+    "title": "Android app",
+    "intro": "TWA loads the latest website version when relaunched, without reinstalling the APK for HTML/CSS/JavaScript changes.",
+    "network": "Web content loads from the server (network-first)",
+    "version": "Running website release",
+    "package": "Android package ID (immutable after signing)",
+    "fingerprints": "App-signing certificate SHA-256 (one per line)",
+    "fingerprint_help": "Use the real Android signing certificate and Google Play App Signing SHA-256 when publishing to Play. Do not enter private keys. Maximum 5.",
+    "verify_ready": "Certificate configured — verify on a device",
+    "verify_missing": "No signing certificate configured. TWA is unverified and may open in a Custom Tab.",
+    "reopen": "Apply web updates: on the next launch",
+    "check": "Check for updates: on app launch",
+    "sw": "No forced reload during forms; service worker waits for old clients to close.",
+    "native": "Native Android code and plugins still require a new APK/AAB release.",
+    "rollback_title": "Recover from a broken web release",
+    "rollback_text": "TWA displays the running website. Use System Updates to roll back to a verified web release. This affects website users too.",
+    "rollback_button": "Open release management",
+    "assetlinks": "Check Digital Asset Links",
+    "manifest": "View Web Manifest",
+    "version_api": "Check version API",
+    "save": "Save signing certificate",
+    "saved": "Android association certificate saved.",
+    "invalid": "Each SHA-256 must contain 32 hex pairs separated by colons.",
+    "confirm": "Replacing a verified certificate can break TWA verification. Save this change?",
+    "source": "No signed Android APK/AAB has been built here yet; TWA build and physical-device verification are still required.",
+    "unknown": "Unknown"
   }
 }

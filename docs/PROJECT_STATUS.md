@@ -1,3 +1,7 @@
+## Android TWA/PWA — 2026-10-13
+
+Bổ sung network-first open/update, manifest Bubblewrap mẫu, dynamic assetlinks theo SHA-256 ký được cấu hình, API version không cache, Admin Mobile App i18n và hướng rollback tới release website. Cần ký/build APK/AAB và test Android thật sau khi có keystore + fingerprint; không tuyên bố đã phát hành app. Test local/CI/merge/deploy đối chiếu theo PR. Không Full CI; R8 vẫn PAUSED.
+
 ## Full CI navigation assertion — 2026-10-13
 
 Full CI xác nhận 38412786092 phát hiện assertion cũ yêu cầu ví/nạp tiền/affiliate ở menu chính sau thay đổi nhóm Người dùng. Cập nhật kiểm tra HTML render thật cho parent/child và đưa các bài Admin/core-platform vào Fast CI khi frontend đổi. Giữ hành vi menu đã yêu cầu; không đổi nghiệp vụ. VPS1 Fast CI 18/18 PASS. Full-unit local 642 PASS, bốn assertion deploy bị thiếu Bash trong container; sau bổ sung Bash, ba file liên quan 14/14 PASS. Không còn assertion chưa xử lý. CI/Full CI/runtime evidence theo PR phát hành; R8 PAUSED.

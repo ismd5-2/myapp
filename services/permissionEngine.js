@@ -264,6 +264,7 @@ function forRequest(req) {
     [/\/core\/repair/, "repair"],
     [/\/core\/cache/, "cache"],
     [/\/layout(?:\/|$)|\/site-assets/, "layout"],
+    [/\/mobile-app(?:\/|$)/, "settings"],
     [/\/site-code/, "layout"],
     [/\/languages/, "languages"],
     [/\/affiliate/, "affiliate"],

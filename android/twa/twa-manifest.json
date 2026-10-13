@@ -1,0 +1,29 @@
+{
+  "packageId": "pro.quangit.app",
+  "host": "quangit.pro",
+  "name": "QuangIT",
+  "launcherName": "QuangIT",
+  "display": "standalone",
+  "themeColor": "#1b84ff",
+  "backgroundColor": "#ffffff",
+  "enableNotifications": true,
+  "startUrl": "/",
+  "iconUrl": "https://quangit.pro/pwa/icon-512.png",
+  "maskableIconUrl": "https://quangit.pro/pwa/icon-512.png",
+  "splashScreenFadeOutDuration": 300,
+  "orientation": "default",
+  "fallbackType": "customtabs",
+  "minSdkVersion": 23,
+  "webManifestUrl": "https://quangit.pro/manifest.webmanifest",
+  "fullScopeUrl": "https://quangit.pro/",
+  "appVersionCode": 1,
+  "appVersion": "1.0.0",
+  "generatorApp": "bubblewrap",
+  "signingKey": {
+    "path": "./android.keystore",
+    "alias": "android"
+  },
+  "shortcuts": [],
+  "additionalTrustedOrigins": [],
+  "retainedBundles": []
+}

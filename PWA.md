@@ -35,3 +35,11 @@ Validation after deployment:
 
 CI validates the public endpoints, icon dimensions, manifest linkage and the worker's
 network-only behavior. Actual WebAPK installation still needs a physical Android check.
+
+
+## Android Trusted Web Activity
+
+Có cấu hình Android TWA mẫu ở `android/twa/twa-manifest.json`, xác thực theo
+`/.well-known/assetlinks.json` (rỗng đến khi Admin nhập fingerprint ký thật).
+Frontend nhận thay đổi khi mở lại từ server (network-first); Android native không OTA.
+Hướng dẫn build, xác thực và rollback ở [docs/MOBILE_TWA.md](docs/MOBILE_TWA.md).

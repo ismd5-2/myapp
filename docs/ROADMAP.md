@@ -1,3 +1,9 @@
+## Android TWA/PWA — 2026-10-13
+
+- [x] Thiết kế bundle Android/Bubblewrap, public assetlinks, API version và quản lý Mobile App (chỉ quản lý cấu hình/cert, không tự build).
+- [ ] Build/sign APK & AAB ở máy build riêng; nhập fingerprint SHA-256 thật; kiểm fullscreen TWA trên Android thực và đăng Google Play khi chủ repository sẵn sàng.
+- [ ] Sau deploy web: chứng thực OTA khi đóng/mở lại và rollback bản web qua Updates, kiểm health/readiness/prod smoke. Không Full CI trừ khi có yêu cầu.
+
 ## Full CI navigation assertion — 2026-10-13
 
 Full CI xác nhận 38412786092 phát hiện assertion cũ yêu cầu ví/nạp tiền/affiliate ở menu chính sau thay đổi nhóm Người dùng. Cập nhật kiểm tra HTML render thật cho parent/child và đưa các bài Admin/core-platform vào Fast CI khi frontend đổi. Giữ hành vi menu đã yêu cầu; không đổi nghiệp vụ. VPS1 Fast CI 18/18 PASS. Full-unit local 642 PASS, bốn assertion deploy bị thiếu Bash trong container; sau bổ sung Bash, ba file liên quan 14/14 PASS. Không còn assertion chưa xử lý. CI/Full CI/runtime evidence theo PR phát hành; R8 PAUSED.
