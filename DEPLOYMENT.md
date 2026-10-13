@@ -1,3 +1,7 @@
+## Native addon revision — core 1.63.2, 2026-10-13
+
+Deploy core bình thường, không cần env/dependency/port/migration hoặc cập nhật lại Website Crawler 1.1.0. Canonical metadata revision loại reload giả giữa Mongoose và lean snapshot; thay đổi digest/settings/trust thật vẫn reload. Giữ ZIP/data/khóa hiện có.
+
 ## Website Crawler 1.1.0 — core 1.63.1, 2026-10-13
 
 Sau deploy core, cập nhật gói Website Crawler lên 1.1.0 qua kho tiện ích; không thêm dependency/env/port/migration. Giữ collection/file/khóa như 1.63.0; ZIP cũ giữ nguyên. Jobs mới bỏ giới hạn số tài nguyên, chỉ tải cùng origin và giữ tên/path gốc; budget byte/time/page vẫn hiện có.

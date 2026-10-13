@@ -1,4 +1,4 @@
-# Website Crawler — core 1.63.1 / addon 1.1.0
+# Website Crawler — core 1.63.2 / addon 1.1.0
 
 Ngày đối chiếu: 2026-10-13. Tiện ích riêng trong examples/addons/website-crawler, cài từ /addons/examples; không nạp router/model/job khi chưa cài và bật. Mở /addons/website-crawler. Dùng Metronic V8.2.1, bản dịch addon Việt/Anh và toast/menu chuẩn.
 
@@ -42,3 +42,7 @@ VPS acceptance: Fast CI 643/643 PASS (0 FAIL/0 SKIP); isolated installed-addon M
 Không tải origin ngoài dù client cũ gửi externalAssets=true. Bỏ maxAssets ở chuẩn hóa/queue/UI; client cũ gửi maxAssets cũng không giới hạn tác vụ. Chỉ giới hạn số trang/độ sâu, tổng byte, từng response và runtime hiện có; không gọi là crawl không giới hạn dung lượng. URL query đầu tiên giữ đường dẫn gốc; query khác trùng đường dẫn hoặc xung đột file/thư mục được tách vào __variants__/query-readable/path/name, vẫn giữ basename, không dùng hash. Đường dẫn nguy hiểm/ký tự không hợp lệ được escape; link offline encode đúng Unicode/space/percent. ZIP cũ giữ nguyên; ZIP mới dùng cách đặt tên mới. Loader có version để SPA đang mở không tái dùng UI cũ thiếu field đã bỏ.
 
 Bản 1.1.0: Fast CI 645/645 PASS (0 FAIL/0 SKIP); Mongo/API và Chromium Việt/Anh 390/1280 PASS; kiểm original path/Unicode/query collision/origin-only, bỏ field cũ và >1000 tham chiếu không chặn số lượng. CI/runtime evidence cuối ghi ở PR phát hành.
+
+Core 1.63.2 chuẩn hóa revision cho metadata settings/trust thiếu trong lean Mongo so với document có default rỗng, tránh reload giả và ngắt crawl khi đồng bộ định kỳ. Digest/settings/trust thay đổi thật vẫn reload. Addon 1.1.0 và ZIP/path rules không đổi.
+
+Core 1.63.2 VPS acceptance: Fast CI 646/646 PASS, 0 FAIL/0 SKIP; Mongo/API reconcile while a job is running and Chromium vi/en 390/1280 with periodic reconcile enabled PASS. Final production crawl/CI identity evidence remains a separate gate in the release PR.

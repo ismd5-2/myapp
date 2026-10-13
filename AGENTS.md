@@ -1,3 +1,9 @@
+## Native addon revision — core 1.63.2, 2026-10-13
+
+Runtime probe identified empty settings minimized out of Mongo: hydrated document.settings={} but lean reconcile snapshot lacks settings. Previous fingerprints differed, causing reload every 5s and interrupting longer crawler jobs. Canonical revision normalizes absent settings/trust to empty objects and preserves actual digest/settings/trust changes. Website Crawler remains 1.1.0 with original-path/origin-only/no asset-count ceiling behavior. Runbook WEBSITE_CRAWLER.md; targeted/Fast CI/runtime evidence in release PR, no Full CI, R8 PAUSED.
+
+VPS1 acceptance: Fast CI 646 unit PASS/0 FAIL/0 SKIP; isolated installed-addon Mongo/API with real reconcile during an active job PASS; Chromium vi/en 390/1280 PASS with periodic reconcile enabled. Real metadata probe on 1.63.1 confirmed hydrated settings={} versus missing lean settings and unequal old revisions. Final CI/main/runtime proof is recorded separately at the release PR.
+
 ## Website Crawler — core 1.63.1 / addon 1.1.0, 2026-10-13
 
 Theo yêu cầu mới: chỉ tài nguyên cùng origin; URL ngoài giữ nguyên, redirect ngoài không được fetch. ZIP giữ tên/cây thư mục gốc, không hash; query/path collisions dùng thư mục biến thể dễ đọc. Bỏ trần số tài nguyên và hai field maxAssets/externalAssets; giữ budget byte/time/page hiện có, loader có version cho SPA. ZIP đã tạo trước đây không đổi. Full CI không yêu cầu, R8 PAUSED. Runbook WEBSITE_CRAWLER.md; acceptance/CI/runtime evidence ghi tại PR phát hành.

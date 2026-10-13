@@ -62,6 +62,8 @@ test(
       assert.equal(second.status, 202);
       const sid = second.payload.data.id;
       await h.until(async () => (await h.Job.findById(sid).lean()).status === "running", 10000);
+      await require("../../services/addons/reconcile").tick();
+      assert.equal((await h.Job.findById(sid).lean()).status, "running");
       await one.request(p + "/" + sid + "/cancel", "POST", {});
       await h.until(async () => (await h.Job.findById(sid).lean()).status === "cancelled", 10000);
       assert.equal((await h.Job.findById(sid).select("+secret").lean()).secret, "");
