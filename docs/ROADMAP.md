@@ -1,3 +1,11 @@
+## Quản lý SEO — core 1.62.0, 2026-10-13
+
+Admin → Website → SEO: metadata toàn site/từng trang và Việt–Anh, canonical/hreflang/OG/Twitter, robots/sitemap, redirect nội bộ, xác minh nhà cung cấp, schema/JSON-LD, kiểm tra HTML công khai thật, import/export và lịch sử phục hồi. Metadata áp dụng phía máy chủ cho core/standalone addon; mặc định OFF giữ baseline đang chạy. Không tự chứng nhận Google index hay thứ hạng.
+
+Lưu nháp → xem trước → xuất bản; receipt HMAC 5 phút ràng buộc chủ/phiên/revision/hash, quyền seo.read/write, CSRF/recent-auth, revision CAS/receipt retry và Mongo transaction với audit. Private URLs không được quản lý; inspector public-DNS, không cookie/redirect. Socket giới hạn quyền, giữ bản nháp khi có thay đổi từ phiên khác. Runbook [SEO_MANAGEMENT.md](SEO_MANAGEMENT.md). Test/CI/runtime evidence cuối ghi tại PR phát hành; Full CI không được yêu cầu; R8/HA PAUSED.
+
+VPS2 acceptance: Fast CI 637 unit PASS/0 FAIL/0 SKIP; syntax/format/static/hygiene PASS. SEO unit/HTTP 6 PASS, real-Mongo transaction/API PASS (CAS/replay/proof/CSRF/recent-auth/audit rollback/private/sitemap/restore), Chromium vi/en 390/1280 PASS (save/preview/cancel/publish/import/reader/realtime conflict/XSS); mobile visual QA checked. CI/deploy/runtime evidence is recorded separately in the release PR.
+
 ## Google indexing — core 1.61.0, 2026-10-13
 
 Public robots.txt và sitemap.xml hoạt động độc lập guard đăng nhập, canonical Link header cho trang chủ core/addon với origin từ site_url/APP_URL tin cậy. Sitemap chỉ liệt kê trang chủ công khai; không đoán các URL cần đăng nhập hoặc tiện ích chưa được đánh giá. X-Robots-Tag noindex/nofollow cho API/quản trị/xác thực/hồ sơ/ví/cửa hàng/affiliate; bảo vệ quyền truy cập hiện có giữ nguyên.

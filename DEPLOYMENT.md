@@ -1,3 +1,7 @@
+## SEO manager — 1.62.0, 2026-10-13
+
+Sau nâng cấp, vào Admin → Website → SEO; tính năng mặc định OFF, metadata công khai giữ nguyên cho tới khi quản trị xuất bản. Cấp seo.read/seo.write cho người được ủy quyền. Giữ collection siteseos và auditlogs trong backup Mongo, cùng JWT_SECRET hiện có; không cần env/dependency/port/migration mới. Mongo replica set transaction hiện tại được sử dụng. Lưu nháp/xem trước/xuất bản và rollback được mô tả tại [docs/SEO_MANAGEMENT.md](docs/SEO_MANAGEMENT.md). CI/runtime evidence đúng SHA ghi tại PR phát hành.
+
 ## Google indexing 1.61.0 — 2026-10-13
 
 Dùng site_url (nếu có) hoặc APP_URL hiện tại làm origin canonical/sitemap; không lấy Host từ request. Giữ URL HTTPS chính thức chính xác. robots.txt và sitemap.xml đăng ký trước guards; sitemap trả 503 khi chưa setup/origin hợp lệ. Không thêm env/service/port/migration. Google Search Console: URL-prefix HTTPS, tệp HTML do Google cấp có thể phục vụ qua config google_search_console_verification (string chỉ tên google<hex>.html), giữ config này qua backup/update để duy trì xác minh. Chưa có token thì không tạo chứng nhận giả. Gửi /sitemap.xml và inspect trang chủ trên tài khoản đã xác minh; Google tự quyết định index. Runbook [docs/GOOGLE_INDEXING.md](docs/GOOGLE_INDEXING.md). Full CI chỉ theo yêu cầu.

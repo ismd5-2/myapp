@@ -1,0 +1,755 @@
+"use strict";
+(() => {
+  window.AdminModuleRegistry.define("seo", ctx => {
+    const { App, panel, node, button, input, select, field, request, hasGrant, note } = ctx;
+    const t = (key, vars) => App.t(["seo_manager", key].join("."), vars);
+    const clone = x => JSON.parse(JSON.stringify(x));
+    const writer = hasGrant("seo.write");
+    let state,
+      draft,
+      dirty = false,
+      busy = false,
+      disposed = false,
+      token = "",
+      active = "overview",
+      selected = "/",
+      pendingKey = null,
+      pendingKind = "",
+      remoteRevision = 0,
+      loadId = 0,
+      draftEpoch = 0;
+    const mark = () => {
+      draftEpoch++;
+      dirty = true;
+      token = "";
+      pendingKey = null;
+      updateStatus();
+    };
+    let status, publishButton, stale;
+    const area = value => {
+      const a = node("textarea", "", "form-control form-control-sm font-monospace");
+      a.rows = 4;
+      a.value = value || "";
+      return a;
+    };
+    function control(host, key, value, set, kind = "text", options = null) {
+      const c = options ? select(options, value) : kind === "textarea" ? area(value) : input(value, kind);
+      c.dataset.seoField = key;
+      c.disabled = !writer;
+      field(host, t(key === "title" ? "meta_title" : key), c);
+      c.addEventListener(kind === "checkbox" ? "change" : "input", () => {
+        if (busy) return;
+        set(kind === "checkbox" ? c.checked : c.value);
+        mark();
+      });
+      return c;
+    }
+    function updateStatus() {
+      if (status) status.textContent = t(dirty ? "unsaved" : "revision", { revision: state?.revision || 0 });
+      if (publishButton) publishButton.disabled = !writer || busy || dirty || !token;
+      if (stale) stale.classList.toggle("d-none", remoteRevision <= (state?.revision || 0));
+    }
+    async function load(force = false) {
+      if (disposed || !ctx.isActive("seo")) return;
+      if (dirty && !force) {
+        remoteRevision = Math.max(remoteRevision, (state?.revision || 0) + 1);
+        updateStatus();
+        return;
+      }
+      const epoch = draftEpoch;
+      const id = ++loadId,
+        data = await request("/api/admin/seo");
+      if (disposed || id !== loadId || !ctx.isActive("seo")) return;
+      if (epoch !== draftEpoch) {
+        remoteRevision = Math.max(remoteRevision, data.revision);
+        updateStatus();
+        return;
+      }
+      state = data;
+      draft = clone(data.draft);
+      dirty = false;
+      token = "";
+      pendingKey = null;
+      render();
+    }
+    async function action(kind, extra = {}) {
+      if (!writer || busy) return;
+      busy = true;
+      updateStatus();
+      const buttons = [...panel.querySelectorAll("button,input,textarea,select")];
+      buttons.forEach(c => (c.disabled = true));
+      try {
+        if (kind === "publish") {
+          if (dirty || !token) return;
+          if (!(await App.ensureRecentAuth())) return;
+          if (!(await App.confirm(t("confirm_publish")))) return;
+          if (disposed) return;
+        }
+        if (kind === "restore" && !(await App.confirm(t("confirm_restore")))) return;
+        const signature = kind + ":" + JSON.stringify(extra);
+        if (pendingKind !== signature) {
+          pendingKey = null;
+          pendingKind = signature;
+        }
+        pendingKey ||= crypto.randomUUID();
+        const data = await request("/api/admin/seo/" + kind, {
+          method: "POST",
+          body: {
+            revision: state.revision,
+            requestId: pendingKey,
+            ...(kind === "save" ? { draft } : {}),
+            ...(kind === "publish" ? { previewReceipt: token } : {}),
+            ...extra
+          }
+        });
+        if (disposed) return;
+        state = data;
+        draft = clone(data.draft);
+        dirty = false;
+        token = "";
+        pendingKey = null;
+        note(t(kind === "publish" ? "published" : kind === "restore" ? "restored" : "saved"));
+        render();
+      } catch (e) {
+        if (!disposed) note(e.message, true);
+      } finally {
+        busy = false;
+        if (!disposed) {
+          buttons.forEach(c => {
+            if (c.isConnected) c.disabled = !writer;
+          });
+          updateStatus();
+        }
+      }
+    }
+    async function preview(path = selected) {
+      if (busy) return;
+      busy = true;
+      updateStatus();
+      const controls = [...panel.querySelectorAll("input,textarea,select,button")].map(c => [c, c.disabled]);
+      controls.forEach(([c]) => (c.disabled = true));
+      try {
+        const p = await request("/api/admin/seo/preview", {
+          method: "POST",
+          body: { revision: state.revision, draft, path }
+        });
+        if (disposed) return;
+        token = p.receipt;
+        const host = panel.querySelector("[data-seo-preview]");
+        host.replaceChildren();
+        host.append(
+          node("h3", t("search_preview"), "fs-5"),
+          node("div", p.metadata.canonical, "text-success text-break fs-7"),
+          node("h4", p.metadata.title, "text-primary fs-4 mt-2 text-break"),
+          node("p", p.metadata.description, "text-gray-700 text-break")
+        );
+        const share = node("div", "", "card border p-4 mt-4");
+        share.append(
+          node("h4", t("share_preview"), "fs-6"),
+          node("strong", p.metadata.ogTitle, "text-break"),
+          node("p", p.metadata.ogDescription, "text-muted text-break")
+        );
+        if (p.metadata.image) share.append(node("code", p.metadata.image, "text-break"));
+        host.append(share);
+        const code = area(p.head);
+        code.readOnly = true;
+        code.rows = 10;
+        code.dataset.seoPreviewHead = "1";
+        field(host, t("generated_head"), code);
+        if (!p.saved) host.append(node("p", t("save_before_publish"), "form-text"));
+        else if (!p.receipt) host.append(node("p", t("page_not_public"), "form-text"));
+        note(t("preview_ready"));
+        updateStatus();
+      } catch (e) {
+        if (!disposed) note(e.message, true);
+      } finally {
+        busy = false;
+        if (!disposed)
+          controls.forEach(([c, disabled]) => {
+            if (c.isConnected) c.disabled = disabled;
+          });
+        updateStatus();
+      }
+    }
+    function pageDefaults(path) {
+      return {
+        path,
+        title: "",
+        description: "",
+        keywords: "",
+        author: "",
+        canonical: "",
+        image: "",
+        ogTitle: "",
+        ogDescription: "",
+        ogType: "website",
+        index: true,
+        follow: true,
+        sitemap: true,
+        lastmod: "",
+        alternates: [],
+        schema: null
+      };
+    }
+    function render() {
+      if (disposed) return;
+      panel.replaceChildren();
+      const toolbar = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-5");
+      const title = node("div");
+      title.append(node("h2", t("title"), "fs-2 fw-bold mb-1"));
+      status = node("span", "", "text-muted fs-7");
+      title.append(status);
+      toolbar.append(title);
+      const actions = node("div", "", "d-flex flex-wrap gap-2");
+      if (writer) {
+        const save = button(t("save_draft"), () => action("save"), "btn btn-sm btn-light-primary");
+        save.dataset.seoSave = "1";
+        actions.append(save);
+      }
+      const previewAction = button(
+        t("preview"),
+        () => {
+          activate("preview");
+          preview();
+        },
+        "btn btn-sm btn-light-primary"
+      );
+      previewAction.dataset.seoPreviewAction = "1";
+      actions.append(previewAction);
+      if (writer) {
+        publishButton = button(t("publish"), () => action("publish"), "btn btn-sm btn-primary");
+        publishButton.dataset.seoPublish = "1";
+        actions.append(publishButton);
+      }
+      const reload = button(t("reload"), async () => {
+        if (!dirty || (await App.confirm(t("confirm_reload")))) await load(true);
+      });
+      actions.append(reload);
+      toolbar.append(actions);
+      panel.append(toolbar);
+      stale = node("div", "", "card border-warning p-4 mb-5 d-none");
+      stale.append(node("p", t("remote_changed"), "mb-0"));
+      panel.append(stale);
+      const nav = node("div", "", "nav nav-pills flex-nowrap overflow-auto gap-2 mb-5");
+      const panes = node("div"),
+        tabs = {};
+      function tab(id) {
+        const b = button(t(id), () => activate(id), "btn btn-sm btn-light-primary text-nowrap");
+        b.dataset.seoTab = id;
+        nav.append(b);
+        const host = node("section", "", "card border border-gray-200 p-5 p-lg-7 d-none");
+        host.dataset.seoPane = id;
+        panes.append(host);
+        tabs[id] = { button: b, pane: host };
+        return host;
+      }
+      function activate(id) {
+        active = id;
+        Object.entries(tabs).forEach(([k, v]) => {
+          v.button.classList.toggle("btn-primary", k === id);
+          v.button.classList.toggle("btn-light-primary", k !== id);
+          v.pane.classList.toggle("d-none", k !== id);
+        });
+      }
+      panel.append(nav, panes);
+      const overview = tab("overview");
+      overview.append(
+        node("p", t("workflow"), "text-muted"),
+        node("p", t("scope_hint"), "text-muted"),
+        node("p", t("provider_hint"), "text-muted")
+      );
+      control(overview, "enabled", draft.enabled, v => (draft.enabled = v), "checkbox");
+      const stats = node("div", "", "row g-4 mb-5");
+      for (const [key, value] of [
+        ["managed_pages", draft.pages.length],
+        ["redirects", draft.redirects.length],
+        ["published_revision", state.publishedRevision],
+        ["history", state.history.length]
+      ]) {
+        const box = node("div", "", "col-6 col-lg-3");
+        const card = node("div", "", "bg-light rounded p-4 h-100");
+        card.append(node("span", t(key), "text-muted fs-7 d-block"), node("strong", String(value), "fs-2"));
+        box.append(card);
+        stats.append(box);
+      }
+      overview.append(stats);
+      const urls = node("div", "", "d-flex flex-wrap gap-3");
+      for (const [label, href] of [
+        ["sitemap", "/sitemap.xml"],
+        ["robots", "/robots.txt"],
+        ["website", "/"]
+      ]) {
+        const a = node("a", t(label), "btn btn-sm btn-light");
+        a.href = href;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        urls.append(a);
+      }
+      overview.append(urls);
+      const global = tab("global"),
+        g = draft.global;
+      for (const k of [
+        "siteName",
+        "title",
+        "titleTemplate",
+        "description",
+        "keywords",
+        "author",
+        "image",
+        "twitterSite"
+      ])
+        control(global, k, g[k], v => (g[k] = v), k === "description" ? "textarea" : "text");
+      global.append(node("p", t("template_hint"), "form-text"));
+      control(global, "twitterCard", g.twitterCard, v => (g.twitterCard = v), "text", [
+        "summary",
+        "summary_large_image"
+      ]);
+      control(global, "maxImagePreview", g.maxImagePreview, v => (g.maxImagePreview = v), "text", [
+        "none",
+        "standard",
+        "large"
+      ]);
+      for (const k of ["index", "follow"]) control(global, k, g[k], v => (g[k] = v), "checkbox");
+      for (const lang of ["vi", "en"]) {
+        const box = node("div", "", "border rounded p-4 my-4");
+        box.append(node("h3", t(lang), "fs-6"));
+        g.locales[lang] ||= {};
+        for (const k of ["title", "description"])
+          control(
+            box,
+            k,
+            g.locales[lang][k] || "",
+            v => (g.locales[lang][k] = v),
+            k === "description" ? "textarea" : "text"
+          );
+        global.append(box);
+      }
+      const pages = tab("pages");
+      const addBar = node("div", "", "d-flex flex-wrap gap-3 mb-5");
+      const newPath = input("");
+      newPath.placeholder = t("path");
+      newPath.dataset.seoNewPath = "1";
+      newPath.disabled = !writer;
+      if (writer)
+        addBar.append(
+          newPath,
+          button(
+            t("add_page"),
+            () => {
+              const path = newPath.value.trim();
+              if (!path || draft.pages.some(p => p.path === path)) {
+                note(t("invalid"), true);
+                return;
+              }
+              draft.pages.push(pageDefaults(path));
+              selected = path;
+              mark();
+              render();
+            },
+            "btn btn-sm btn-primary"
+          )
+        );
+      pages.append(addBar);
+      const search = input("");
+      search.placeholder = t("search_pages");
+      search.dataset.seoSearch = "1";
+      pages.append(search);
+      const listing = node("div", "", "table-responsive mt-4"),
+        table = node("table", "", "table table-row-dashed align-middle");
+      const th = node("thead"),
+        tr = node("tr");
+      for (const key of ["path", "title", "index", "sitemap", "actions"])
+        tr.append(node("th", t(key === "title" ? "meta_title" : key)));
+      th.append(tr);
+      table.append(th);
+      const tbody = node("tbody");
+      table.append(tbody);
+      listing.append(table);
+      pages.append(listing);
+      const more = node("div", "", "d-flex gap-2 justify-content-end mb-4");
+      pages.append(more);
+      let pageNumber = 1;
+      const pageEditor = node("div", "", "border rounded p-5 mt-5");
+      pages.append(pageEditor);
+      function editPage(p) {
+        selected = p.path;
+        pageEditor.replaceChildren();
+        pageEditor.append(node("h3", p.path, "fs-5 text-break mb-5"));
+        for (const k of [
+          "path",
+          "title",
+          "description",
+          "keywords",
+          "author",
+          "canonical",
+          "image",
+          "ogTitle",
+          "ogDescription",
+          "lastmod"
+        ])
+          control(
+            pageEditor,
+            k,
+            p[k] || "",
+            v => {
+              p[k] = v;
+              if (k === "path") selected = v;
+            },
+            ["description", "ogDescription"].includes(k) ? "textarea" : "text"
+          );
+        control(pageEditor, "ogType", p.ogType || "website", v => (p.ogType = v), "text", ["website", "article"]);
+        for (const k of ["index", "follow", "sitemap"])
+          control(pageEditor, k, p[k] !== false, v => (p[k] = v), "checkbox");
+        const alternate = control(
+          pageEditor,
+          "alternates",
+          JSON.stringify(p.alternates || [], null, 2),
+          v => {
+            try {
+              p.alternates = JSON.parse(v);
+            } catch {
+              p.alternates = v;
+            }
+          },
+          "textarea"
+        );
+        alternate.rows = 5;
+        const sch = control(
+          pageEditor,
+          "schema_json",
+          typeof p.schema === "string" ? p.schema : JSON.stringify(p.schema || null, null, 2),
+          v => (p.schema = v),
+          "textarea"
+        );
+        sch.rows = 8;
+        pageEditor.append(node("p", t("page_hint"), "form-text"));
+      }
+      function renderPages() {
+        tbody.replaceChildren();
+        more.replaceChildren();
+        const q = search.value.toLowerCase(),
+          items = draft.pages.filter(p => (p.path + " " + p.title).toLowerCase().includes(q));
+        const count = Math.max(1, Math.ceil(items.length / 10));
+        pageNumber = Math.min(pageNumber, count);
+        for (const p of items.slice((pageNumber - 1) * 10, pageNumber * 10)) {
+          const row = node("tr");
+          for (const value of [
+            p.path,
+            p.title,
+            p.index !== false ? t("yes") : t("no"),
+            p.sitemap !== false ? t("yes") : t("no")
+          ])
+            row.append(node("td", value, "text-break"));
+          const cell = node("td");
+          const entries = [
+            { label: t("edit"), action: () => editPage(p) },
+            {
+              label: t("preview"),
+              action: () => {
+                selected = p.path;
+                activate("preview");
+                preview(p.path);
+              }
+            }
+          ];
+          if (writer)
+            entries.push(
+              { divider: true },
+              {
+                label: t("remove"),
+                danger: true,
+                action: async () => {
+                  if (await App.confirm(t("confirm_remove"))) {
+                    draft.pages = draft.pages.filter(x => x !== p);
+                    mark();
+                    render();
+                  }
+                }
+              }
+            );
+          cell.append(App.actionMenu(entries, { label: t("actions") }));
+          row.append(cell);
+          tbody.append(row);
+        }
+        if (!items.length) {
+          const row = node("tr"),
+            cell = node("td", t("empty"), "text-muted");
+          cell.colSpan = 5;
+          row.append(cell);
+          tbody.append(row);
+        }
+        if (pageNumber > 1)
+          more.append(
+            button(t("previous"), () => {
+              pageNumber--;
+              renderPages();
+            })
+          );
+        more.append(node("span", pageNumber + " / " + count, "align-self-center text-muted"));
+        if (pageNumber < count)
+          more.append(
+            button(t("next"), () => {
+              pageNumber++;
+              renderPages();
+            })
+          );
+      }
+      search.addEventListener("input", () => {
+        pageNumber = 1;
+        renderPages();
+      });
+      renderPages();
+      const chosen = draft.pages.find(p => p.path === selected) || draft.pages[0];
+      if (chosen) editPage(chosen);
+      const robots = tab("robots");
+      control(robots, "robots_text", draft.robots, v => (draft.robots = v), "textarea").rows = 14;
+      robots.append(node("p", t("robots_hint"), "form-text"));
+      const redirects = tab("redirects");
+      redirects.append(node("p", t("redirect_hint"), "form-text"));
+      const redForm = node("div", "", "row g-3 mb-5");
+      const from = input(""),
+        to = input(""),
+        code = select([301, 302, 307, 308], 301);
+      from.dataset.seoRedirectFrom = "1";
+      to.dataset.seoRedirectTo = "1";
+      code.dataset.seoRedirectStatus = "1";
+      for (const [key, c] of [
+        ["from", from],
+        ["to", to],
+        ["status", code]
+      ]) {
+        const col = node("div", "", "col-md-4");
+        c.disabled = !writer;
+        field(col, t(key), c);
+        redForm.append(col);
+      }
+      if (writer)
+        redForm.append(
+          button(
+            t("add_redirect"),
+            () => {
+              draft.redirects.push({ from: from.value.trim(), to: to.value.trim(), status: Number(code.value) });
+              mark();
+              render();
+            },
+            "btn btn-sm btn-primary"
+          )
+        );
+      redirects.append(redForm);
+      const redList = node("div");
+      redirects.append(redList);
+      for (const r of draft.redirects) {
+        const row = node(
+          "div",
+          "",
+          "d-flex flex-wrap align-items-center justify-content-between border-bottom py-3 gap-3"
+        );
+        row.append(node("code", r.from + " → " + r.to + " (" + r.status + ")", "text-break"));
+        if (writer)
+          row.append(
+            button(t("remove"), async () => {
+              if (await App.confirm(t("confirm_remove"))) {
+                draft.redirects = draft.redirects.filter(x => x !== r);
+                mark();
+                render();
+              }
+            })
+          );
+        redList.append(row);
+      }
+      const verify = tab("verification");
+      for (const k of ["google", "bing", "yandex", "pinterest", "googleFile"])
+        control(verify, k, draft.verification[k], v => (draft.verification[k] = v));
+      verify.append(node("p", t("verification_hint"), "form-text"));
+      const providers = node("div", "", "d-flex flex-wrap gap-3");
+      for (const [key, url] of [
+        ["google_console", "https://search.google.com/search-console"],
+        ["bing_console", "https://www.bing.com/webmasters/"]
+      ]) {
+        const a = node("a", t(key), "btn btn-sm btn-light-primary");
+        a.href = url;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        providers.append(a);
+      }
+      verify.append(providers);
+      const schema = tab("schema"),
+        s = draft.schema;
+      control(schema, "schema_type", s.type, v => (s.type = v), "text", [
+        "none",
+        "Person",
+        "Organization",
+        "LocalBusiness"
+      ]);
+      control(schema, "schema_name", s.name, v => (s.name = v));
+      control(schema, "schema_logo", s.logo, v => (s.logo = v));
+      control(
+        schema,
+        "same_as",
+        (s.sameAs || []).join("\n"),
+        v =>
+          (s.sameAs = v
+            .split(/\r?\n/)
+            .map(x => x.trim())
+            .filter(Boolean)),
+        "textarea"
+      );
+      schema.append(node("p", t("schema_hint"), "form-text"));
+      const previewPane = tab("preview");
+      const options = select([...new Set(["/", ...draft.pages.map(p => p.path)])], selected);
+      options.dataset.seoPreviewPath = "1";
+      options.disabled = false;
+      previewPane.append(
+        options,
+        button(
+          t("preview"),
+          () => {
+            selected = options.value;
+            preview(selected);
+          },
+          "btn btn-sm btn-light-primary mt-3 mb-5"
+        )
+      );
+      const previewHost = node("div");
+      previewHost.dataset.seoPreview = "1";
+      previewPane.append(previewHost);
+      const history = tab("history");
+      history.append(node("p", t("history_hint"), "form-text"));
+      for (const version of state.history) {
+        const row = node(
+          "div",
+          "",
+          "d-flex flex-wrap align-items-center justify-content-between border-bottom py-3 gap-3"
+        );
+        row.append(
+          node(
+            "div",
+            t("revision", { revision: version.revision }) +
+              " · " +
+              new Date(version.at).toLocaleString(App.lang || "vi") +
+              " · " +
+              (version.note || "")
+          )
+        );
+        if (writer) row.append(button(t("restore"), () => action("restore", { restoreRevision: version.revision })));
+        history.append(row);
+      }
+      if (!state.history.length) history.append(node("p", t("empty"), "text-muted"));
+      const tools = tab("tools");
+      tools.append(node("p", t("audit_hint"), "form-text"));
+      const toolBar = node("div", "", "d-flex flex-wrap gap-3 mb-4"),
+        auditHost = node("div");
+      const checkPath = input("/");
+      checkPath.dataset.seoCheckPath = "1";
+      checkPath.disabled = false;
+      toolBar.append(checkPath);
+      async function check(kind) {
+        if (busy) return;
+        busy = true;
+        try {
+          const result = await request(
+            "/api/admin/seo/" + kind + (kind === "check" ? "?path=" + encodeURIComponent(checkPath.value) : "")
+          );
+          if (disposed) return;
+          auditHost.replaceChildren();
+          if (kind === "check") {
+            auditHost.append(node("h3", t("score", { score: result.score }), "fs-4"));
+            for (const x of result.checks) {
+              const row = node("div", "", "d-flex justify-content-between gap-3 border-bottom py-3");
+              row.append(
+                node("span", t("check_" + x.code), "fw-semibold"),
+                node(
+                  "span",
+                  (x.pass ? t("pass") : t("attention")) + " · " + String(x.value),
+                  "text-break " + (x.pass ? "text-success" : "text-warning")
+                )
+              );
+              auditHost.append(row);
+            }
+          } else {
+            for (const x of result.items)
+              auditHost.append(
+                node("p", x.path + " · HTTP " + x.status + " · " + (x.valid ? t("pass") : t("attention")), "text-break")
+              );
+          }
+        } catch (e) {
+          if (!disposed) note(e.message, true);
+        } finally {
+          busy = false;
+          updateStatus();
+        }
+      }
+      toolBar.append(
+        button(t("check_page"), () => check("check"), "btn btn-sm btn-light-primary"),
+        button(t("check_crawlers"), () => check("diagnostics"), "btn btn-sm btn-light-primary")
+      );
+      const exp = node("a", t("export"), "btn btn-sm btn-light");
+      exp.href = "/api/admin/seo/export";
+      exp.download = "website-seo.json";
+      toolBar.append(exp);
+      if (writer) {
+        const file = input("", "file");
+        file.accept = ".json,application/json";
+        file.dataset.seoImport = "1";
+        field(tools, t("import"), file);
+        file.addEventListener("change", async () => {
+          if (busy) return;
+          busy = true;
+          updateStatus();
+          try {
+            const f = file.files[0];
+            if (!f) return;
+            if (f.size > 128 * 1024) throw Error(t("too_large"));
+            const data = JSON.parse(await f.text());
+            if (data.format !== "website-seo-v1" || !data.draft) throw Error(t("invalid"));
+            const normalized = await request("/api/admin/seo/validate", {
+              method: "POST",
+              body: { draft: data.draft }
+            });
+            if (disposed) return;
+            draft = normalized;
+            mark();
+            render();
+            note(t("imported"));
+          } catch (e) {
+            if (!disposed) note(e.message, true);
+          } finally {
+            busy = false;
+            updateStatus();
+          }
+        });
+      }
+      tools.append(toolBar, auditHost);
+      activate(active);
+      updateStatus();
+    }
+    async function changed(data = {}) {
+      remoteRevision = Math.max(remoteRevision, Number(data.revision) || 0);
+      if (disposed || !ctx.isActive("seo") || busy) return;
+      if (dirty) {
+        updateStatus();
+        return;
+      }
+      try {
+        await load(true);
+      } catch (e) {
+        if (!disposed) note(e.message, true);
+      }
+    }
+    return {
+      views: {
+        seo: async () => {
+          await load(true);
+          App.socket?.on("seo:changed", changed);
+          App.socket?.on("connect", changed);
+        }
+      },
+      cleanup() {
+        disposed = true;
+        loadId++;
+        App.socket?.off("seo:changed", changed);
+        App.socket?.off("connect", changed);
+      }
+    };
+  });
+})();

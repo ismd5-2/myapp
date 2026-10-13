@@ -1,3 +1,9 @@
+## 1.62.0 — 2026-10-13
+
+- Thêm Admin → Website → SEO: metadata toàn site/từng trang, locales, canonical/hreflang, Open Graph/Twitter, robots/sitemap, redirects, verification/schema, diagnostics, import/export và version restore.
+- Draft/preview/publish với receipt owner/session/expiry, CAS/retry, quyền riêng và atomic audit; SSR áp dụng core/standalone addon, giữ metadata cũ khi OFF.
+- Collection siteseos cần được giữ trong backup Mongo; không thêm dependency/env/port/migration. Runbook docs/SEO_MANAGEMENT.md.
+
 ## 1.61.0 — 2026-10-13
 
 - Thêm robots.txt, sitemap.xml chỉ chứa trang chủ công khai và canonical HTTP Link cho cả homepage addon.
