@@ -41,6 +41,7 @@ module.exports = app => {
 
   app.use("/api/admin/languages", require("./languages"));
   app.use("/api/admin/layout", require("./siteLayout"));
+  app.use("/api/admin/seo", require("./seoAdmin"));
   app.use("/api/admin/site-assets", require("./siteAssets"));
   app.use("/api/admin/core/webhooks", require("./webhooks"));
   app.use("/api/admin/core", require("./coreAdmin"));

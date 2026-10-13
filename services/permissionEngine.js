@@ -17,6 +17,8 @@ const CORE_GRANTS = [
   "deposits.write",
   "wallets.read",
   "wallets.write",
+  "seo.read",
+  "seo.write",
   "settings.read",
   "settings.write",
   "layout.read",
@@ -237,8 +239,12 @@ function forRequest(req) {
   if (url === "/admin" || url === "/api/admin" || url === "/api/admin/" || url === "/api/admin/permissions")
     return null;
   if (url === "/api/admin/core/data-transfer/export") return "transfer.read";
-  const read = ["GET", "HEAD"].includes(req.method) || /\/layout\/preview$/.test(url);
+  const read =
+    ["GET", "HEAD"].includes(req.method) ||
+    /\/layout\/preview$/.test(url) ||
+    /^\/api\/admin\/seo\/(?:preview|validate)$/.test(url);
   const modules = [
+    [/^\/api\/admin\/seo(?:\/|$)/, "seo"],
     [/\/core\/load-balancer/, "loadbalancer"],
     [/\/core\/credentials/, "secrets"],
     [/\/core\/data-transfer/, "transfer"],

@@ -278,6 +278,7 @@
       affiliate: "/js/admin/affiliate.js",
       commerce: "/js/admin/commerce.js",
       website: "/js/admin/website.js",
+      seo: "/js/admin/seo.js",
       system: "/js/admin/system.js",
       addons: "/js/admin/addons.js",
       security: "/js/admin/security.js"
@@ -290,6 +291,7 @@
       affiliate: "affiliate",
       commerce: "commerce",
       site: "website",
+      seo: "seo",
       languages: "website",
       configs: "website",
       notifications: "website",
@@ -316,6 +318,7 @@
       site: {
         tabs: [
           ["site", App.t("frontend.admin.website_settings")],
+          ["seo", App.t("seo_manager.title")],
           ["languages", App.t("admin.languages")],
           ["configs", App.t("admin.configs")],
           ["notifications", App.t("notifications.center")],
@@ -360,6 +363,7 @@
       affiliate: "affiliate.read",
       commerce: "commerce.read",
       site: "settings.read",
+      seo: "seo.read",
       languages: "languages.read",
       configs: "settings.read",
       layout: "layout.read",
