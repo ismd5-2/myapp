@@ -285,3 +285,85 @@ body.mobile-notifications-open .modal.show {
     gap: .75rem !important;
   }
 }
+
+/* M3.1: remove desktop sidebar offsets and clamped wrappers on narrow viewports. */
+@media (max-width: 991.98px) {
+  body[data-mobile-shell="true"] {
+    --mobile-bottom-nav-height: calc(66px + env(safe-area-inset-bottom, 0px));
+    max-width: 100%;
+    overflow-x: clip;
+  }
+  body[data-mobile-shell="true"] #kt_app_root,
+  body[data-mobile-shell="true"] #kt_app_page,
+  body[data-mobile-shell="true"] #kt_app_wrapper,
+  body[data-mobile-shell="true"] #kt_app_main,
+  body[data-mobile-shell="true"] #kt_app_content,
+  body[data-mobile-shell="true"] #kt_app_content_container {
+    box-sizing: border-box;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    margin-inline-start: 0 !important;
+    margin-inline-end: 0 !important;
+  }
+  body[data-mobile-shell="true"] #kt_app_wrapper {
+    padding-inline-start: 0 !important;
+  }
+  body[data-mobile-shell="true"] #kt_app_content_container {
+    padding-inline: 16px !important;
+    margin-inline: 0 !important;
+  }
+  body[data-mobile-shell="true"] #kt_app_header,
+  body[data-mobile-shell="true"] #kt_app_header_container {
+    box-sizing: border-box;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin-inline: 0 !important;
+  }
+  body[data-mobile-shell="true"] .mobile-dashboard {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+  body[data-mobile-shell="true"] .mobile-dashboard .card,
+  body[data-mobile-shell="true"] .mobile-dashboard .col-6,
+  body[data-mobile-shell="true"] .mobile-dashboard .col-3,
+  body[data-mobile-shell="true"] .mobile-dashboard [data-mobile-addons-list] {
+    min-width: 0;
+    max-width: 100%;
+  }
+  body[data-mobile-shell="true"] #kt_app_main {
+    padding-bottom: var(--mobile-bottom-nav-height);
+  }
+  body[data-mobile-shell="true"] .mobile-shell-bottom {
+    z-index: 1250;
+    height: var(--mobile-bottom-nav-height);
+    box-sizing: border-box;
+    width: 100%;
+  }
+  body[data-mobile-shell="true"] .mobile-notifications-layer {
+    bottom: var(--mobile-bottom-nav-height);
+    padding-bottom: 0;
+    z-index: 1200;
+  }
+  body[data-mobile-shell="true"] .mobile-shell-bottom-inner {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  body[data-mobile-shell="true"] [data-mobile-nav-count="5"] .mobile-shell-bottom-inner {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  body[data-mobile-shell="true"] .mobile-shell-tab {
+    min-width: 0;
+    font-size: clamp(.62rem, 2.45vw, .75rem);
+  }
+  body[data-mobile-shell="true"] .mobile-dashboard-shortcut .symbol-label .fa-solid,
+  body[data-mobile-shell="true"] .mobile-dashboard .symbol-label .fa-solid {
+    line-height: 1;
+  }
+  body[data-mobile-shell="true"] .mobile-dashboard .mobile-dashboard-wallet {
+    width: 100%;
+  }
+  body[data-mobile-shell="true"] #kt_app_scrolltop {
+    bottom: calc(var(--mobile-bottom-nav-height) + 18px);
+  }
+}

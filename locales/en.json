@@ -3195,6 +3195,7 @@
     "addons_empty": "You have no enabled addons yet.",
     "addons_count": "{{count}} enabled addons",
     "retry": "Retry",
-    "close": "Close"
+    "close": "Close",
+    "admin": "Admin"
   }
 }

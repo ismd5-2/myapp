@@ -1,23 +1,30 @@
 <% if (systemData.loggedin && systemData.dataUser.accountControl?.forcePasswordChange !== true) { %>
-<nav class="mobile-shell-bottom d-lg-none" data-mobile-bottom-nav aria-label="<%=t('mobile.navigation')%>">
+<%
+  const isAdmin = systemData.dataUser.role === 'admin';
+  const entries = [
+    { key: 'home', href: '/app', icon: 'fa-house', label: 'mobile.home' },
+    { key: 'addons', href: '/addons/manage', icon: 'fa-table-cells-large', label: 'mobile.addons' },
+    { key: 'notifications', icon: 'fa-bell', label: 'mobile.notifications' },
+    { key: 'profile', href: '/profile', icon: 'fa-user', label: 'mobile.account' }
+  ];
+  if (isAdmin) entries.push({ key: 'admin', href: '/admin', icon: 'fa-gear', label: 'mobile.admin' });
+%>
+<nav class="mobile-shell-bottom d-lg-none" data-mobile-bottom-nav data-mobile-nav-count="<%=entries.length%>" aria-label="<%=t('mobile.navigation')%>">
   <div class="mobile-shell-bottom-inner">
-    <a href="/app" class="mobile-shell-tab" data-mobile-tab="home">
-      <i class="ki-duotone ki-home fs-2" aria-hidden="true"></i>
-      <span><%=t('mobile.home')%></span>
-    </a>
-    <a href="/addons/manage" class="mobile-shell-tab" data-mobile-tab="addons">
-      <i class="ki-duotone ki-element-4 fs-2" aria-hidden="true"><span class="path1"></span><span class="path2"></span></i>
-      <span><%=t('mobile.addons')%></span>
-    </a>
-    <button type="button" class="mobile-shell-tab" data-mobile-tab="notifications" aria-expanded="false" aria-label="<%=t('mobile.notifications')%>" aria-haspopup="dialog">
-      <i class="ki-duotone ki-notification-on fs-2" aria-hidden="true"><span class="path1"></span><span class="path2"></span></i>
-      <span><%=t('mobile.notifications')%></span>
-      <span class="mobile-shell-notification-dot" data-mobile-notification-count aria-hidden="true" hidden></span>
-    </button>
-    <a href="/profile" class="mobile-shell-tab" data-mobile-tab="profile">
-      <i class="ki-duotone ki-profile-circle fs-2" aria-hidden="true"><span class="path1"></span><span class="path2"></span></i>
-      <span><%=t('mobile.account')%></span>
-    </a>
+    <% for (const entry of entries) { %>
+      <% if (entry.key === 'notifications') { %>
+        <button type="button" class="mobile-shell-tab" data-mobile-tab="notifications" aria-expanded="false" aria-label="<%=t(entry.label)%>" aria-haspopup="dialog">
+          <i class="fa-solid <%=entry.icon%> fs-2" aria-hidden="true"></i>
+          <span><%=t(entry.label)%></span>
+          <span class="mobile-shell-notification-dot" data-mobile-notification-count aria-hidden="true" hidden></span>
+        </button>
+      <% } else { %>
+        <a href="<%=entry.href%>" class="mobile-shell-tab" data-mobile-tab="<%=entry.key%>">
+          <i class="fa-solid <%=entry.icon%> fs-2" aria-hidden="true"></i>
+          <span><%=t(entry.label)%></span>
+        </a>
+      <% } %>
+    <% } %>
   </div>
 </nav>
 <% } %>

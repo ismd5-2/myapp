@@ -35,11 +35,15 @@ test("dashboard uses existing authenticated APIs and does not duplicate polling 
   assert.doesNotMatch(source, /setInterval|setTimeout|fetch\(/);
   assert.doesNotMatch(source, /\.innerHTML\s*=/);
   const views = fs.readFileSync(path.join(root, "views/themes/default/header/notifications.ejs"), "utf8");
-  assert.match(views, /data-mobile-notification-close/);
+  assert.doesNotMatch(views, /data-mobile-notification-close/);
   const style = fs.readFileSync(path.join(root, "public/css/mobile-shell.css"), "utf8");
   assert.match(style, /data-notification-toggle/);
   assert.match(style, /mobile-notifications-layer/);
   assert.match(style, /height: 100%/);
+  assert.match(style, /bottom: var\(--mobile-bottom-nav-height\)/);
+  const icons = fs.readFileSync(path.join(root, "public/plugins/global/plugins.bundle.css"), "utf8");
+  for (const key of ["fa-wallet", "fa-cart-shopping", "fa-bell", "fa-gear", "fa-qrcode", "fa-globe", "fa-microphone"])
+    assert.ok(icons.includes("." + key + ":before"), key);
   for (const lang of ["vi", "en"]) {
     const mobile = JSON.parse(fs.readFileSync(path.join(root, "locales", lang + ".json"), "utf8")).mobile;
     for (const key of [
@@ -136,6 +140,7 @@ test("M2 shows real financial figures, enabled addons only, and independent unav
   assert.equal(ok.elements.get("[data-mobile-referrals]").textContent, "4");
   assert.equal(ok.list.children.length, 1);
   assert.equal(ok.list.children[0].href, "/addons/qr");
+  assert.match(ok.list.children[0].children[0].children[0].children[0].className, /fa-qrcode/);
   assert.equal(ok.retry.hidden, true);
   const broken = await renderDashboard({
     ...reply,

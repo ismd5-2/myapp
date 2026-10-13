@@ -3195,6 +3195,7 @@
     "addons_empty": "Bạn chưa bật tiện ích nào.",
     "addons_count": "{{count}} tiện ích đã bật",
     "retry": "Thử lại",
-    "close": "Đóng"
+    "close": "Đóng",
+    "admin": "Quản trị"
   }
 }

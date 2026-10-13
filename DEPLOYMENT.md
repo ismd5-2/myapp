@@ -1013,3 +1013,9 @@ Thêm `public/js/mobile-dashboard.js` và sửa `public/css/mobile-shell.css`, t
 mobile nav/header notification và i18n. Dữ liệu từ 4 API user hiện hữu, không migration/port/env.
 Sau deploy kiểm redirect guest `/app`, home khi đã login, modal thông báo fullscreen trên điện thoại,
 center dropdown desktop và chức năng dark/light. Chi tiết `docs/MOBILE_DASHBOARD_M2.md`.
+
+## Mobile M3.1
+
+Chỉ thay các file EJS/CSS/JS/i18n. Không migration, không server package hay port.
+/app giữ JWT cookie; footer 5 tab chỉ khi role=admin.
+docs/MOBILE_M31.md ghi acceptance, desktop regression và rollback.

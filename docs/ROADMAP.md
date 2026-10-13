@@ -1,3 +1,9 @@
+## QuangIT Mobile M3.1 — 2026-10-14
+
+- [x] M3.1 responsive mobile, icon, notification toggle không che footer, admin 5 tab.
+- [ ] M3.2 tìm kiếm/phân loại/ghim tiện ích và lịch sử mở trên mobile.
+- [ ] M4 kiểm thử APK TWA và Android thật.
+
 ## QuangIT Mobile M2 — 2026-10-13
 
 - [x] M2: Dashboard dùng số dư ví, cart, affiliate và addon từ API thật; notification overlay fullscreen trên mobile và giữ desktop.

@@ -1,3 +1,7 @@
+## QuangIT Mobile M3.1 — 2026-10-14
+
+Bản vá responsive Metronic dashboard; icon trong bundle sẵn có; footer user 4/admin 5; Notifications giữ footer và toggle bằng tab, không close button. Unit/Chromium trên worktree và CI/deploy theo PR. Không Full CI. M3.2 addon discovery/pin/history vẫn chưa làm.
+
 ## QuangIT Mobile M2 — 2026-10-13
 
 Dashboard /app hiển thị dữ liệu ví/cart/referral/addon đã bật từ API hiện có, từng widget có trạng thái lỗi độc lập. Thông báo fullscreen mobile qua reparent inbox gốc, ẩn chuông header mobile; desktop không thay đổi. Unit/Fast CI, GitHub merge/deploy cần đối chiếu PR. M3 addons nâng cao và Android device test chưa hoàn thành. R8 vẫn PAUSED.
