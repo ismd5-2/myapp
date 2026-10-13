@@ -240,9 +240,11 @@ function forRequest(req) {
     return null;
   if (url === "/api/admin/core/data-transfer/export") return "transfer.read";
   const read =
-    ["GET", "HEAD"].includes(req.method) || /\/layout\/preview$/.test(url) || /\/seo\/(?:preview|validate)$/.test(url);
+    ["GET", "HEAD"].includes(req.method) ||
+    /\/layout\/preview$/.test(url) ||
+    /^\/api\/admin\/seo\/(?:preview|validate)$/.test(url);
   const modules = [
-    [/\/seo(?:\/|$)/, "seo"],
+    [/^\/api\/admin\/seo(?:\/|$)/, "seo"],
     [/\/core\/load-balancer/, "loadbalancer"],
     [/\/core\/credentials/, "secrets"],
     [/\/core\/data-transfer/, "transfer"],

@@ -115,6 +115,8 @@ test("SEO preview proof is owner/session/revision/config bound and permission fa
     assert.equal(p.forRequest({ method: "POST", originalUrl: "/api/admin/seo/" + action }), "seo.read");
   for (const action of ["save", "restore", "publish"])
     assert.equal(p.forRequest({ method: "POST", originalUrl: "/api/admin/seo/" + action }), "seo.write");
+  assert.equal(p.forRequest({ method: "GET", originalUrl: "/api/admin/addons/seo" }), "addons.manage");
+  assert.equal(p.forRequest({ method: "POST", originalUrl: "/api/admin/core/jobs/seo/validate" }), "jobs.write");
   assert.ok(p.grants().includes("seo.read"));
   assert.ok(p.grants().includes("seo.write"));
 });
