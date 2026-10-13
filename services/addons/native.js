@@ -43,6 +43,21 @@ function context(doc, directory) {
     express: require("express"),
     mongoose,
     libraries: {
+      get htmlparser2() {
+        return require("htmlparser2");
+      },
+      get domSerializer() {
+        return require("dom-serializer");
+      },
+      get postcssValueParser() {
+        return require("postcss-value-parser");
+      },
+      get esModuleLexer() {
+        return require("es-module-lexer");
+      },
+      get yazl() {
+        return require("yazl");
+      },
       get qrcode() {
         return require("qrcode");
       },
