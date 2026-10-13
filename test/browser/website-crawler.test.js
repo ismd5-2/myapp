@@ -28,6 +28,8 @@ test(
           page.on("pageerror", e => errors.push(e.message));
           await page.goto(h.base + "/addons/website-crawler", { waitUntil: "domcontentloaded" });
           await page.waitForSelector("[data-crawler-start]");
+          assert.equal(await page.$("[name=maxAssets]"), null);
+          assert.equal(await page.$("[name=externalAssets]"), null);
           assert.ok(!(await page.$eval('[data-addon-page="website-crawler"]', e => e.innerText)).includes("tAddon("));
           await page.locator('[name="url"]').fill(h.target);
           await page.locator('[name="auth"]').fill("bearer");
