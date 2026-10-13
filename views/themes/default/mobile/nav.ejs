@@ -1,0 +1,22 @@
+<% if (systemData.loggedin && systemData.dataUser.accountControl?.forcePasswordChange !== true) { %>
+<nav class="mobile-shell-bottom d-lg-none" data-mobile-bottom-nav aria-label="<%=t('mobile.navigation')%>">
+  <div class="mobile-shell-bottom-inner">
+    <a href="/" class="mobile-shell-tab" data-mobile-tab="home">
+      <i class="ki-duotone ki-home fs-2" aria-hidden="true"></i>
+      <span><%=t('mobile.home')%></span>
+    </a>
+    <a href="/addons/manage" class="mobile-shell-tab" data-mobile-tab="addons">
+      <i class="ki-duotone ki-element-4 fs-2" aria-hidden="true"><span class="path1"></span><span class="path2"></span></i>
+      <span><%=t('mobile.addons')%></span>
+    </a>
+    <button type="button" class="mobile-shell-tab" data-mobile-tab="notifications" aria-label="<%=t('mobile.notifications')%>" aria-haspopup="dialog">
+      <i class="ki-duotone ki-notification-on fs-2" aria-hidden="true"><span class="path1"></span><span class="path2"></span></i>
+      <span><%=t('mobile.notifications')%></span>
+    </button>
+    <a href="/profile" class="mobile-shell-tab" data-mobile-tab="profile">
+      <i class="ki-duotone ki-profile-circle fs-2" aria-hidden="true"><span class="path1"></span><span class="path2"></span></i>
+      <span><%=t('mobile.account')%></span>
+    </a>
+  </div>
+</nav>
+<% } %>

@@ -1,3 +1,10 @@
+## QuangIT Mobile – roadmap 2026-10-13
+
+- [x] M1: Mobile Shell (header, bottom nav, safe area, AJAX history, theme Metronic, vi/en); acceptance/CI/deploy xác nhận theo PR.
+- [ ] M2: Dashboard di động theo mockup, ví/cart/affiliate và truy cập nhanh, dữ liệu thật.
+- [ ] M3: Mobile addon discovery, tìm kiếm và UX cho tiện ích động.
+- [ ] M4: Android QA màn hình thật và nghiệm thu TWA/OTA, dark/light, back/forward.
+
 ## Android TWA/PWA — 2026-10-13
 
 - [x] Thiết kế bundle Android/Bubblewrap, public assetlinks, API version và quản lý Mobile App (chỉ quản lý cấu hình/cert, không tự build).

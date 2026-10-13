@@ -9,7 +9,7 @@
     <meta name="app-csp-scope" content="<%= /^\/(?:admin|wallet|shop|affiliate)(?:\/|$)/.test(currentPath.split("?")[0]) ? "protected" : /^\/profile(?:\/|$)/.test(currentPath.split("?")[0]) ? "profile" : "appearance" %>" />
     <meta name="description" content="<%=systemData.dynamicConfig.site_description%>" />
     <meta name="keywords" content="<%=systemData.dynamicConfig.site_keywords%>" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta property="og:locale" content="vi_VN" />
     <meta property="og:type" content="article" />
     <meta property="og:title" content="<%=systemData.dynamicConfig.site_title%>" />
@@ -38,6 +38,7 @@
     <link href="<%=systemData.dynamicConfig.site_url%>/css/style.bundle.css" rel="stylesheet" type="text/css" data-app-core-style="theme" />
     <link href="/css/notifications.css" rel="stylesheet" type="text/css" data-app-core-style="notifications" />
     <!--end::Global Stylesheets Bundle-->
+    <link href="/css/mobile-shell.css" rel="stylesheet" type="text/css" data-app-core-style="mobile-shell" />
     <!--begin::Custom Stylesheets Bundle-->
     <link href="<%=systemData.dynamicConfig.site_url%>/css/custom.css" rel="stylesheet" type="text/css" data-app-core-style="custom" />
     <% if (systemData.render_content !== "users/content" && !systemData.render_content.startsWith("wallet/") && !systemData.render_content.startsWith("shop/") && !systemData.render_content.startsWith("affiliate/")) { %>
@@ -50,7 +51,7 @@
 <!--end::Head-->
 <!--begin::Body-->
 
-<body id="kt_app_body" data-kt-app-layout="dark-sidebar" data-kt-app-header-fixed="true" data-kt-app-sidebar-minimize="on" data-kt-app-sidebar-enabled="true" data-kt-app-sidebar-fixed="true" data-kt-app-sidebar-hoverable="true" data-kt-app-sidebar-push-header="true" data-kt-app-sidebar-push-toolbar="true" data-kt-app-sidebar-push-footer="true" data-kt-app-toolbar-enabled="true" data-kt-app-page-loading-enabled="true" data-app-authenticated="<%=systemData.loggedin ? "true" : "false"%>" class="app-default page-loading <%=typeof siteLayout !== 'undefined' && systemData.render_content !== 'users/content' ? siteLayout.design?.bodyClass || '' : ''%>">
+<body id="kt_app_body" data-kt-app-layout="dark-sidebar" data-kt-app-header-fixed="true" data-kt-app-sidebar-minimize="on" data-kt-app-sidebar-enabled="true" data-kt-app-sidebar-fixed="true" data-kt-app-sidebar-hoverable="true" data-kt-app-sidebar-push-header="true" data-kt-app-sidebar-push-toolbar="true" data-kt-app-sidebar-push-footer="true" data-kt-app-toolbar-enabled="true" data-kt-app-page-loading-enabled="true" data-app-authenticated="<%=systemData.loggedin ? "true" : "false"%>" data-mobile-shell="<%=systemData.loggedin && systemData.dataUser.accountControl?.forcePasswordChange !== true ? "true" : "false"%>" class="app-default page-loading <%=typeof siteLayout !== 'undefined' && systemData.render_content !== 'users/content' ? siteLayout.design?.bodyClass || '' : ''%>">
     <noscript><%=t("legacy.javascript_required")%></noscript>
     <!--begin::Skeleton loader-->
     <div class="page-loader show" aria-hidden="false" role="status" aria-live="polite">
@@ -153,6 +154,7 @@
         </div>
         <!--end::Page-->
     </div>
+    <%-include("mobile/nav")%>
     <div class="app-modals"></div>
     <!--end::Root-->
     <!--end::Main-->
@@ -169,6 +171,7 @@
     <script src="/js/ui-feedback.js"></script>
     <script src="/js/vendor/simplewebauthn.js" defer></script>
     <script src="<%=systemData.dynamicConfig.site_url%>/js/scripts.js" defer></script>
+    <script src="/js/mobile-shell.js" defer></script>
     <script src="/js/passkeys.js" defer></script>
     <script src="/js/recent-auth.js" defer></script>
     <% if (systemData.render_content !== "users/content" && !systemData.render_content.startsWith("wallet/") && !systemData.render_content.startsWith("shop/") && !systemData.render_content.startsWith("affiliate/")) { %>

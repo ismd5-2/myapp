@@ -993,3 +993,10 @@ quản lý fingerprint của chữ ký Android trong configs (key mobile_android
 site public cung cấp `/.well-known/assetlinks.json` và `/api/mobile/version` không cache.
 Thực hiện build/sign trên máy riêng; chỉ thay web qua pipeline hiện có.
 Chi tiết: [docs/MOBILE_TWA.md](docs/MOBILE_TWA.md).
+
+## Mobile Shell M1
+
+Mobile UI là EJS/CSS/JS tĩnh: `views/themes/default/mobile/nav.ejs`, `public/css/mobile-shell.css`,
+`public/js/mobile-shell.js`. Không cần biến môi trường, migration hay Docker service mới.
+Áp dụng bằng luồng CI/deploy website hiện tại; kiểm mobile <992px và desktop sau deploy.
+Hướng dẫn nghiệm thu: [docs/MOBILE_LAYOUT_M1.md](docs/MOBILE_LAYOUT_M1.md).

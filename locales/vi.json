@@ -3170,5 +3170,15 @@
     "confirm": "Thay đổi chứng chỉ đã xác thực có thể khiến TWA mất xác minh. Xác nhận lưu?",
     "source": "Chưa tạo APK/AAB hay ký Android trong Admin; cần build TWA và kiểm tra trên điện thoại.",
     "unknown": "Chưa xác định"
+  },
+  "mobile": {
+    "navigation": "Điều hướng QuangIT Mobile",
+    "home": "Trang chủ",
+    "addons": "Tiện ích",
+    "notifications": "Thông báo",
+    "account": "Tài khoản",
+    "welcome": "Chào mừng trở lại",
+    "guest": "Chào mừng bạn",
+    "more": "Mở menu chức năng khác"
   }
 }

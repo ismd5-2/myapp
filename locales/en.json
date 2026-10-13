@@ -3170,5 +3170,15 @@
     "confirm": "Replacing a verified certificate can break TWA verification. Save this change?",
     "source": "No signed Android APK/AAB has been built here yet; TWA build and physical-device verification are still required.",
     "unknown": "Unknown"
+  },
+  "mobile": {
+    "navigation": "QuangIT Mobile navigation",
+    "home": "Home",
+    "addons": "Addons",
+    "notifications": "Notifications",
+    "account": "Account",
+    "welcome": "Welcome back",
+    "guest": "Welcome",
+    "more": "Open more navigation"
   }
 }
