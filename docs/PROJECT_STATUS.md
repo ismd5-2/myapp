@@ -1,3 +1,7 @@
+## QuangIT Mobile M1 – 2026-10-13
+
+Đã xây mã giao diện Metronic Mobile Shell: header gọn, bottom nav Home/Addons/Notifications/Account; giữ AJAX hiện có, cập nhật active theo history/profile tab; scope logged-in trên màn hình dưới 992px, safe-area/dark-light/i18n, desktop và backend không đổi. Acceptance/CI/deploy cần đối chiếu SHA trên PR. M2 Dashboard chưa triển khai, R8 PAUSED, không Full CI. Runbook MOBILE_LAYOUT_M1.md.
+
 ## Android TWA/PWA — 2026-10-13
 
 Bổ sung network-first open/update, manifest Bubblewrap mẫu, dynamic assetlinks theo SHA-256 ký được cấu hình, API version không cache, Admin Mobile App i18n và hướng rollback tới release website. Cần ký/build APK/AAB và test Android thật sau khi có keystore + fingerprint; không tuyên bố đã phát hành app. Test local/CI/merge/deploy đối chiếu theo PR. Không Full CI; R8 vẫn PAUSED.

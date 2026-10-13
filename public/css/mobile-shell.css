@@ -1,0 +1,166 @@
+/* QuangIT Mobile M1: persistent Metronic header + bottom bar, desktop unchanged. */
+.mobile-shell-bottom {
+  display: none;
+}
+
+.mobile-shell-logo {
+  display: block;
+  max-width: 34px;
+  max-height: 34px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}
+
+.mobile-shell-brand-text {
+  max-width: clamp(72px, 27vw, 190px);
+}
+
+@media (max-width: 991.98px) {
+  #kt_app_header .mobile-shell-drawer {
+    width: 34px;
+    height: 38px;
+    flex-shrink: 0;
+  }
+
+  #kt_app_header .mobile-shell-brand {
+    flex: 1 1 auto;
+    overflow: hidden;
+  }
+
+  #kt_app_header .mobile-shell-brand-text {
+    overflow: hidden;
+  }
+
+  body[data-mobile-shell="true"] #kt_app_header {
+    background-color: var(--bs-body-bg);
+    border-bottom: 1px solid var(--bs-gray-200);
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.035);
+  }
+
+  body[data-mobile-shell="true"] #kt_app_header_container {
+    padding-inline: 14px;
+    gap: 4px;
+    min-height: 64px;
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+
+  body[data-mobile-shell="true"] #kt_app_header_wrapper {
+    flex: 0 0 auto;
+    min-width: 0;
+  }
+
+  body[data-mobile-shell="true"] #kt_app_header .app-navbar {
+    gap: 2px;
+    align-items: center;
+  }
+
+  body[data-mobile-shell="true"] #kt_app_header .app-navbar-item {
+    margin-inline: 0 !important;
+  }
+
+  /* The sidebar hamburger already exposes all desktop destinations on phones. */
+  body[data-mobile-shell="true"] #kt_app_header_menu_toggle,
+  body[data-mobile-shell="true"] #kt_app_header [data-pwa-install] {
+    display: none !important;
+  }
+
+  body[data-mobile-shell="true"] #kt_app_content {
+    padding-top: 1rem;
+  }
+
+  body[data-mobile-shell="true"] #kt_app_main {
+    padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  }
+
+  body[data-mobile-shell="true"] .mobile-shell-bottom {
+    display: block;
+    position: fixed;
+    z-index: 102;
+    bottom: 0;
+    inset-inline: 0;
+    background: var(--bs-body-bg);
+    border-top: 1px solid var(--bs-gray-200);
+    box-shadow: 0 -5px 22px rgba(0, 0, 0, 0.06);
+    padding: 6px max(10px, env(safe-area-inset-right, 0px)) calc(6px + env(safe-area-inset-bottom, 0px))
+      max(10px, env(safe-area-inset-left, 0px));
+  }
+
+  .mobile-shell-bottom-inner {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+    max-width: 540px;
+    margin-inline: auto;
+  }
+
+  .mobile-shell-tab {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    min-height: 54px;
+    gap: 3px;
+    border-radius: 11px;
+    padding: 5px 2px;
+    color: var(--bs-gray-600);
+    text-decoration: none;
+    width: 100%;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 0.72rem;
+    font-weight: 600;
+    line-height: 1.2;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .mobile-shell-tab span {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .mobile-shell-tab.active,
+  .mobile-shell-tab[aria-current="page"] {
+    color: var(--bs-primary);
+    background: var(--bs-primary-light);
+  }
+
+  .mobile-shell-tab:hover,
+  .mobile-shell-tab:focus-visible {
+    color: var(--bs-primary);
+    background: var(--bs-primary-light);
+  }
+
+  .mobile-shell-tab:focus-visible {
+    outline: 2px solid var(--bs-primary);
+    outline-offset: -2px;
+  }
+
+  body[data-mobile-shell="true"] #kt_app_scrolltop {
+    bottom: calc(90px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (max-width: 359.98px) {
+  body[data-mobile-shell="true"] #kt_app_header .mobile-shell-brand-text > .text-muted {
+    display: none;
+  }
+
+  body[data-mobile-shell="true"] #kt_app_header .mobile-shell-brand-text {
+    max-width: 68px;
+  }
+
+  body[data-mobile-shell="true"] #kt_app_header_container {
+    padding-inline: 8px;
+  }
+
+  .mobile-shell-tab {
+    font-size: 0.67rem;
+  }
+}

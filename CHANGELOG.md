@@ -1,3 +1,9 @@
+## QuangIT Mobile M1 – 2026-10-13
+
+- Thêm mobile header/brand Metronic và bottom navigation 4 mục cho tài khoản hợp lệ dưới 992px, hỗ trợ safe-area và responsive 320/390px.
+- Đồng bộ active tab với AJAX/history/profile tabs, tái sử dụng drawer và theme light/dark/system hiện có.
+- Chỉ EJS/CSS/JS/i18n; desktop, API/auth, addon và backend giữ nguyên. Test/runbook: docs/MOBILE_LAYOUT_M1.md. Full CI không yêu cầu.
+
 ## Android TWA/PWA & Mobile App — 2026-10-13
 
 - Thêm khung cấu hình Bubblewrap TWA cho Android (package `pro.quangit.app`), hỗ trợ cập nhật web khi mở lại mà không cài lại APK.

@@ -1,17 +1,11 @@
-<!--begin::Sidebar mobile toggle-->
-<div class="d-flex align-items-center d-lg-none ms-n3 me-1 me-md-2" title="Show sidebar menu">
-    <div class="btn btn-icon btn-active-color-primary w-35px h-35px" id="kt_app_sidebar_mobile_toggle">
-        <i class="ki-duotone ki-abstract-14 fs-2 fs-md-1">
-            <span class="path1"></span>
-            <span class="path2"></span>
-        </i>
-    </div>
-</div>
-<!--end::Sidebar mobile toggle-->
-<!--begin::Mobile logo-->
-<div class="d-flex align-items-center flex-grow-1 flex-lg-grow-0">
-    <a href="/" class="d-lg-none">
-        <img alt="Logo" src="<%=systemData.dynamicConfig.site_logo%>" class="h-30px" />
-    </a>
-</div>
-<!--end::Mobile logo-->
+<!-- Mobile brand: sidebar drawer remains available for routes outside the four main tabs. -->
+<button type="button" class="btn btn-icon btn-active-light-primary d-lg-none mobile-shell-drawer ms-n2 me-2" id="kt_app_sidebar_mobile_toggle" aria-label="<%=t('mobile.more')%>" title="<%=t('mobile.more')%>">
+  <i class="ki-duotone ki-abstract-14 fs-2" aria-hidden="true"><span class="path1"></span><span class="path2"></span></i>
+</button>
+<a href="/" class="mobile-shell-brand d-flex d-lg-none align-items-center gap-2 text-decoration-none text-gray-900 min-w-0">
+  <img alt="" src="<%=systemData.dynamicConfig.site_logo%>" class="mobile-shell-logo" />
+  <span class="mobile-shell-brand-text d-flex flex-column min-w-0">
+    <span class="fw-bold fs-5 text-truncate"><%=systemData.dynamicConfig.site_name || systemData.dynamicConfig.site_title%></span>
+    <span class="text-muted fs-8 text-truncate"><%=t(systemData.loggedin ? 'mobile.welcome' : 'mobile.guest')%></span>
+  </span>
+</a>
