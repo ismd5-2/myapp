@@ -80,7 +80,7 @@ test(
         idempotencyKey: crypto.randomUUID()
       });
       browser = await puppeteer.launch({
-        executablePath: process.env.BANKING_CHROMIUM_PATH || "/usr/bin/chromium-browser",
+        executablePath: process.env.PASSKEY_BROWSER_BIN || process.env.BANKING_CHROMIUM_PATH || "/usr/bin/chromium",
         headless: true,
         args: ["--no-sandbox", "--disable-dev-shm-usage"]
       });
@@ -105,9 +105,13 @@ test(
           owner.on("pageerror", e => errors.push(e.message));
           await admin.goto(base + "/admin?tab=affiliate", { waitUntil: "domcontentloaded" });
           await admin.waitForSelector("[data-affiliate-settings]");
+          await admin.waitForNetworkIdle({ idleTime: 300 });
           if (lang === "vi" && width === 390) {
             await admin.locator('[data-affiliate-settings] input[name="enabled"]').click();
             await admin.locator('[data-affiliate-settings] input[name="windowDays"]').fill("30");
+            const globalSaved = admin.waitForResponse(
+              r => r.url().endsWith("/api/admin/affiliate/policies/global") && r.request().method() === "PUT"
+            );
             await admin.locator("[data-affiliate-settings] button[type=submit]").click();
             await admin.locator(".swal2-confirm").click();
             await admin.waitForFunction(
@@ -115,12 +119,15 @@ test(
                 document.querySelector("[data-affiliate-settings]")?.dataset.affiliateRevision === "1" &&
                 !Swal.isVisible()
             );
-            await admin.$eval('[data-affiliate-product] select[name="mode"]', e => {
-              e.focus();
-              e.value = "fixed";
-              e.dispatchEvent(new Event("change", { bubbles: true }));
-            });
+            const globalResponse = await globalSaved;
+            assert.equal(globalResponse.status(), 200);
+            assert.equal(JSON.parse(globalResponse.request().postData()).enabled, true);
+            await admin.waitForNetworkIdle({ idleTime: 300 });
+            await admin.select('[data-affiliate-product] select[name="mode"]', "fixed");
             await admin.locator('[data-affiliate-product] input[name="value"]').fill("10");
+            const productSaved = admin.waitForResponse(
+              r => r.url().endsWith("/api/admin/affiliate/policies/" + product.id) && r.request().method() === "PUT"
+            );
             await admin.locator("[data-affiliate-product] button[type=submit]").click();
             await admin.locator(".swal2-confirm").click();
             await admin.waitForFunction(
@@ -128,6 +135,15 @@ test(
                 !Swal.isVisible() &&
                 document.querySelector("[data-affiliate-product]")?.dataset.affiliateRevision === "1"
             );
+            const productResponse = await productSaved;
+            assert.equal(productResponse.status(), 200);
+            assert.deepEqual(JSON.parse(productResponse.request().postData()), {
+              revision: 0,
+              mode: "fixed",
+              value: 10
+            });
+            await admin.waitForNetworkIdle({ idleTime: 300 });
+            assert.equal((await affiliate.settings()).enabled, true);
           }
           const cart = await commerce.getCart(buyer);
           await commerce.setCart(buyer, { revision: cart.revision, items: [{ productId: product.id, quantity: 1 }] });
@@ -140,6 +156,7 @@ test(
             })
           ).order;
           const c = await Commission.findOne({ order: order.id }).lean();
+          assert.ok(c, "Checkout must create a commission after the confirmed policy saves");
           assert.equal(c.amount, 10);
           await owner.goto(base + "/affiliate", { waitUntil: "domcontentloaded" });
           await owner.waitForSelector("[data-affiliate-link]");

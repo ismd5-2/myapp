@@ -1,3 +1,7 @@
+## Full CI execution budget — 2026-10-13
+
+Job Full regression checks tối đa 25 phút; vẫn chỉ chạy theo yêu cầu chủ repository. Ngân sách đủ cho release checks, integration và toàn bộ ma trận Chromium khi các bài wallet/deposit/affiliate chạy đến cuối. Không bỏ qua assertion hoặc coi skipped là PASS.
+
 # Quy tắc kiểm thử và triển khai
 
 ## Full CI chỉ theo yêu cầu — 2026-10-09

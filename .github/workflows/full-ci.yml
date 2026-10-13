@@ -30,7 +30,7 @@ jobs:
     name: Full regression checks
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
 
     services:
       mongodb:
