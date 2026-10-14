@@ -4,7 +4,7 @@
 
 | Phần | Mục tiêu | Issue | Phụ thuộc | Tình trạng |
 | --- | --- | --- | --- | --- |
-| N1 | Kiểm kê route, layout, CSP | [#41](https://github.com/isbase64/myapp/issues/41) | — | PLANNED |
+| N1 | Kiểm kê route, layout, CSP | [#41](https://github.com/isbase64/myapp/issues/41) | — | PR_REVIEW |
 | N2 | Backend HTML fragment contract | [#42](https://github.com/isbase64/myapp/issues/42) | N1 | PLANNED |
 | N3 | App.navigate/loadPage frontend lifecycle | [#43](https://github.com/isbase64/myapp/issues/43) | N1, N2 | PLANNED |
 | N4 | Protected Admin, Mobile, Wallet, Shop | [#44](https://github.com/isbase64/myapp/issues/44) | N3 | PLANNED |
@@ -877,3 +877,5 @@ Khi hoàn thành một mục:
 3. Nếu phát hiện foundation mới làm thay đổi thứ tự ưu tiên, cập nhật roadmap và nêu lý do.
 4. Mục tiếp theo trở thành mục chưa DONE có priority cao nhất.
 5. Dừng; không tự triển khai mục kế tiếp nếu người dùng chưa yêu cầu.
+
+N1 source inventory và ma trận nghiệm thu đã lập trên baseline d2be114; xem [NAVIGATION_N1_INVENTORY.md](NAVIGATION_N1_INVENTORY.md) và [NAVIGATION_N1_TEST_MATRIX.md](NAVIGATION_N1_TEST_MATRIX.md). PR_REVIEW, chưa nghiệm thu installed-addon/staging/Android; N2–N8 vẫn PLANNED. Không đổi runtime.
