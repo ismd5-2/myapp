@@ -2,16 +2,16 @@
 
 **Trạng thái: PLANNED.** [Epic #40](https://github.com/isbase64/myapp/issues/40) · [Lộ trình chi tiết và hướng dẫn Codex](NAVIGATION_N1_N8.md).
 
-| Phần | Mục tiêu | Issue | Phụ thuộc | Tình trạng |
-| --- | --- | --- | --- | --- |
-| N1 | Kiểm kê route, layout, CSP | [#41](https://github.com/isbase64/myapp/issues/41) | — | PR_REVIEW |
-| N2 | Backend HTML fragment contract | [#42](https://github.com/isbase64/myapp/issues/42) | N1 | PLANNED |
-| N3 | App.navigate/loadPage frontend lifecycle | [#43](https://github.com/isbase64/myapp/issues/43) | N1, N2 | PLANNED |
-| N4 | Protected Admin, Mobile, Wallet, Shop | [#44](https://github.com/isbase64/myapp/issues/44) | N3 | PLANNED |
-| N5 | Profile, Public và Personal Profile | [#45](https://github.com/isbase64/myapp/issues/45) | N3 | PLANNED |
-| N6 | Addons tự động tích hợp loadPage | [#46](https://github.com/isbase64/myapp/issues/46) | N2, N3, N5 | PLANNED |
-| N7 | Cross-layout/CSP an toàn và UX | [#47](https://github.com/isbase64/myapp/issues/47) | N4, N5, N6 | PLANNED |
-| N8 | QA, staging, production rollout/rollback | [#48](https://github.com/isbase64/myapp/issues/48) | N1–N7 | PLANNED |
+| Phần | Mục tiêu                                 | Issue                                              | Phụ thuộc  | Tình trạng |
+| ---- | ---------------------------------------- | -------------------------------------------------- | ---------- | ---------- |
+| N1   | Kiểm kê route, layout, CSP               | [#41](https://github.com/isbase64/myapp/issues/41) | —          | VERIFIED   |
+| N2   | Backend HTML fragment contract           | [#42](https://github.com/isbase64/myapp/issues/42) | N1         | PR_REVIEW  |
+| N3   | App.navigate/loadPage frontend lifecycle | [#43](https://github.com/isbase64/myapp/issues/43) | N1, N2     | PLANNED    |
+| N4   | Protected Admin, Mobile, Wallet, Shop    | [#44](https://github.com/isbase64/myapp/issues/44) | N3         | PLANNED    |
+| N5   | Profile, Public và Personal Profile      | [#45](https://github.com/isbase64/myapp/issues/45) | N3         | PLANNED    |
+| N6   | Addons tự động tích hợp loadPage         | [#46](https://github.com/isbase64/myapp/issues/46) | N2, N3, N5 | PLANNED    |
+| N7   | Cross-layout/CSP an toàn và UX           | [#47](https://github.com/isbase64/myapp/issues/47) | N4, N5, N6 | PLANNED    |
+| N8   | QA, staging, production rollout/rollback | [#48](https://github.com/isbase64/myapp/issues/48) | N1–N7      | PLANNED    |
 
 **Quy tắc:** mỗi N# = một Issue và PR riêng để giao Codex; kiểm tra baseline từ PR #35, giữ native fallback khi khác CSP/layout/auth/download, dùng Metronic 8.2.1 + i18n, test liên quan + Fast CI; **không chạy Full CI hoặc deploy production nếu chưa được yêu cầu/duyệt**. N8 có thể xây test matrix sớm nhưng chỉ đóng khi các bước phụ thuộc đã được nghiệm thu.
 
@@ -256,6 +256,7 @@ DONE (VPS2): Docker CPU/ONNX, startup, health, danh sách 14 giọng, một requ
 ## OSINT admin centralized connections — core 1.50.6, 2026-10-10
 
 Đưa cấu hình worker/API Epieos vào Admin Dashboard > Tiện ích, chỉ dùng API của addon đang cài; ẩn cấu hình khỏi giao diện tra cứu và giữ dữ liệu/mã khóa đã lưu. Fast CI và exact-SHA deploy trước khi đánh dấu ready. OSINT live search Epieos còn chờ API chính thức. Không Full CI, R8 giữ tạm dừng.
+
 ## Khắc phục theme popup trên điện thoại — core 1.50.5, 2026-10-10
 
 Patch độc lập cho iframe thông báo dark mode, resize theo nội dung và lựa chọn sáng/tối/hệ thống trên mobile. R8 tiếp tục tạm dừng theo yêu cầu. Chưa chứng nhận deploy cho đến khi Fast CI/exact-SHA hoàn tất; không chạy Full CI.
@@ -290,16 +291,13 @@ Thêm 5 gói độc lập 1.0.0, worker CLI riêng, hàng đợi scoped, lịch 
 
 Theo yêu cầu ngày 2026-10-09: tab Load Balancing quản lý inventory, theo dõi node và điều khiển LB-A đã được host chuẩn bị qua forced-command agent. Inventory không tự triển khai VPS; LB-B và HA chưa DONE. Chi tiết [ADMIN_LOAD_BALANCING.md](ADMIN_LOAD_BALANCING.md).
 
-
 ## Hiện tại — R8 LB-A, core 1.48.0
 
 R7 1.47.1 hoàn tất qua PR #227 và runtime 12b165f6e5058d8daca4b800a0c2ad88ec3ead16. R8 triển khai profile LB-A hai node cùng VPS và controller rolling/rollback; xem [LB_A_ROLLING_DEPLOYMENT.md](LB_A_ROLLING_DEPLOYMENT.md) về acceptance và giới hạn. Production giữ một node, LB-B/LB-C chưa triển khai; R8 toàn bộ chưa DONE. R3 full DR còn BLOCKED. Full CI chỉ khi chủ repository yêu cầu rõ; exact-SHA CI/deploy gates vẫn giữ.
 
-
 ## Mốc R7 DONE, core 1.47.1
 
 R7 storage lifecycle/reversible migration đã triển khai 1.47.0 qua PR #226. Bản 1.47.1 bổ sung fencing theo timeout/mất lease/worker shutdown, đóng stream bị treo và resume từ manifest; kiểm riêng trên VPS trước Fast CI. Kết quả CI/deploy phải khớp SHA cuối cùng. Không chạy Full CI khi chưa được yêu cầu; R8 xem mục hiện tại. Các mục phiên bản cũ bên dưới là lịch sử.
-
 
 ## Full CI chỉ theo yêu cầu — 2026-10-09
 
@@ -319,18 +317,15 @@ Account fragment scripts externalized with managed i18n; profile strict CSP, cor
 
 Executable browser coverage adds registration/verification/reset, profile/draft/session/tenant boundaries, repeated-tab/reconnect, desktop/mobile vi/en/theme, custom-code-to-admin boundary, outbox and published addon share. Existing passkey/2FA/backup/addon lifecycle/Studio suites reused. Matrix and limits: [END_TO_END_QUALITY.md](END_TO_END_QUALITY.md). CI/deploy/readiness and certification must match the actual release SHA; implementation alone is not production ready. Public/share/addon strict candidate remains report-only pending per-page compatibility evidence. R3 full DR BLOCKED; R6–R8 not implemented.
 
-
 ## R4 Cluster Observability & Resilience — core 1.44.0
 
 Node heartbeat + immutable per-instance history, merged latency histogram/counters, single shared backlog read, maximum per-node resource budget và bảng node dùng i18n. Mongo coordinator giữ streak/cooldown và một writer lịch sử tổng. Redis reconnect nạp lại L1, đối chiếu session/quyền và local-only presence sync; không hứa replay event hay revoke tức thì trong outage. Chi tiết: [CLUSTER_OBSERVABILITY.md](CLUSTER_OBSERVABILITY.md).
 
 R4 implementation hoàn tất; acceptance hai Node process/Mongo/Redis và guest capacity profile được kiểm trong CI. Release/deploy evidence phải đối chiếu đúng SHA hiện tại. Không scale production; R3 full DR vẫn BLOCKED, R5 xem mục hiện tại; R6–R8 chưa triển khai.
 
-
 ## Frontend i18n — core 1.43.0
 
 Text trong JS frontend lõi chuyển sang App.t; hơn 1.500 nội dung mới được chỉnh tại Quản lý ngôn ngữ. Dictionary nhúng trước UI, refresh sau lưu/điều hướng AJAX; hỗ trợ ngôn ngữ thứ ba và escape khi chèn HTML. Guard kiểm khóa, parity và managed override. Phạm vi và cách chỉnh: [FRONTEND_I18N.md](FRONTEND_I18N.md). Đây là yêu cầu i18n riêng, không bắt đầu R4.
-
 
 ## Công cụ CI thủ công — core 1.42.2
 
@@ -343,8 +338,6 @@ Hệ thống nâng cao → Quản lý cập nhật: Chạy Full CI cho bản đa
 ## CI cadence — 2026-10-09
 
 Test liên quan + Fast CI trước merge; health/readiness mỗi deploy. Full CI chỉ chạy khi chủ repository yêu cầu rõ hoặc chủ động bấm nút chạy; không có lịch tuần hoặc trigger PR/nhãn. Chi tiết: [CI_POLICY.md](CI_POLICY.md). Certification vẫn gắn đúng SHA và có thể awaiting_evidence.
-
-
 
 > Roadmap này dùng cho Codex/ChatGPT xác định việc tiếp theo.
 > Source/Git/CI luôn có ưu tiên cao hơn tài liệu nếu có khác biệt.
@@ -370,17 +363,17 @@ Test liên quan + Fast CI trước merge; health/readiness mỗi deploy. Full CI
 
 Mục tiêu là củng cố foundation hiện có trước khi thêm trung tâm mới. R0/R1 chặn mở rộng nhiều app instance; R2 chuẩn hóa release; R3 có thể làm song song về mặt lập kế hoạch nhưng vẫn triển khai từng mục theo AGENTS.md.
 
-| Thứ tự | Mục | Kết quả người dùng nhận được | Ưu tiên |
-| --- | --- | --- | --- |
-| R0 | Async Ownership & Safe Restart | Tác vụ không bị instance mới lấy lại khi worker cũ còn chạy; trạng thái task chính xác | Cao |
-| R1 | Distributed Migration & Compatibility Gate | Startup/upgrade nhiều instance không chạy migration đồng thời | Cao |
-| R2 | Automated Release Evidence | Deploy, provider và browser có bằng chứng tự động cho đúng release | Cao |
-| R3 | Verified Recovery Operations | Biết bản sao lưu nào thực sự khôi phục được và còn đạt RPO/RTO | Cao về vận hành |
-| R4 | Cluster Observability & Resilience | Số liệu toàn hệ thống đúng, phát hiện node thiếu và tình trạng fallback | Trung bình |
-| R5 | End-to-End Quality & Browser Security | Các luồng dùng thường xuyên ổn định trên mobile, quyền và theme/ngôn ngữ | Trung bình |
-| R6 | Addon Compatibility & Stronger Containment | Cập nhật tiện ích có ma trận tương thích và giới hạn native được thể hiện đúng | Trung bình |
-| R7 | Storage Lifecycle & Reversible Migration | Chuyển storage có thể tiếp tục/phục hồi, đối soát file và tránh xóa nhầm | Trung bình |
-| R8 | Load Balancer Rollout & Rolling Deployment | Hai app node phục vụ nhất quán, rồi mở rộng nhiều VPS có kiểm chứng | Sau prerequisite |
+| Thứ tự | Mục                                        | Kết quả người dùng nhận được                                                           | Ưu tiên          |
+| ------ | ------------------------------------------ | -------------------------------------------------------------------------------------- | ---------------- |
+| R0     | Async Ownership & Safe Restart             | Tác vụ không bị instance mới lấy lại khi worker cũ còn chạy; trạng thái task chính xác | Cao              |
+| R1     | Distributed Migration & Compatibility Gate | Startup/upgrade nhiều instance không chạy migration đồng thời                          | Cao              |
+| R2     | Automated Release Evidence                 | Deploy, provider và browser có bằng chứng tự động cho đúng release                     | Cao              |
+| R3     | Verified Recovery Operations               | Biết bản sao lưu nào thực sự khôi phục được và còn đạt RPO/RTO                         | Cao về vận hành  |
+| R4     | Cluster Observability & Resilience         | Số liệu toàn hệ thống đúng, phát hiện node thiếu và tình trạng fallback                | Trung bình       |
+| R5     | End-to-End Quality & Browser Security      | Các luồng dùng thường xuyên ổn định trên mobile, quyền và theme/ngôn ngữ               | Trung bình       |
+| R6     | Addon Compatibility & Stronger Containment | Cập nhật tiện ích có ma trận tương thích và giới hạn native được thể hiện đúng         | Trung bình       |
+| R7     | Storage Lifecycle & Reversible Migration   | Chuyển storage có thể tiếp tục/phục hồi, đối soát file và tránh xóa nhầm               | Trung bình       |
+| R8     | Load Balancer Rollout & Rolling Deployment | Hai app node phục vụ nhất quán, rồi mở rộng nhiều VPS có kiểm chứng                    | Sau prerequisite |
 
 ### R0 — Async Ownership & Safe Restart
 
@@ -878,4 +871,6 @@ Khi hoàn thành một mục:
 4. Mục tiếp theo trở thành mục chưa DONE có priority cao nhất.
 5. Dừng; không tự triển khai mục kế tiếp nếu người dùng chưa yêu cầu.
 
-N1 source inventory và ma trận nghiệm thu đã lập trên baseline d2be114; xem [NAVIGATION_N1_INVENTORY.md](NAVIGATION_N1_INVENTORY.md) và [NAVIGATION_N1_TEST_MATRIX.md](NAVIGATION_N1_TEST_MATRIX.md). PR_REVIEW, chưa nghiệm thu installed-addon/staging/Android; N2–N8 vẫn PLANNED. Không đổi runtime.
+N2 backend contract v1: [NAVIGATION_N2_CONTRACT.md](NAVIGATION_N2_CONTRACT.md). Source/HTTP/installed-addon test trên database riêng; N1 PR #50 đã được chủ repo duyệt và merge tại 1aac501, N3–N8 chưa triển khai. Không Full CI hoặc deploy trong N2.
+
+N1 source inventory và ma trận nghiệm thu đã lập trên baseline d2be114; xem [NAVIGATION_N1_INVENTORY.md](NAVIGATION_N1_INVENTORY.md) và [NAVIGATION_N1_TEST_MATRIX.md](NAVIGATION_N1_TEST_MATRIX.md). N1 đã duyệt/merge; chưa nghiệm thu installed-addon/staging/Android; N2 PR_REVIEW, N3–N8 PLANNED. Không đổi runtime.

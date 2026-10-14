@@ -12,16 +12,16 @@ QuangIT đã có router `App.navigate()/App.loadPage()` từ PR #35. Tuy nhiên 
 
 ## Tổng quan và Issue cho Codex
 
-| Phần | Nội dung | GitHub Issue | Điều kiện bắt đầu | Tình trạng |
-| --- | --- | --- | --- | --- |
-| **N1** | Kiểm kê route, layout, CSP, auth và điểm điều hướng | [#41](https://github.com/isbase64/myapp/issues/41) | Không | PR_REVIEW |
-| **N2** | Hợp đồng backend HTML fragment, title, scope, redirect | [#42](https://github.com/isbase64/myapp/issues/42) | N1 | PLANNED |
-| **N3** | Router chung App.navigate/loadPage, history và lifecycle | [#43](https://github.com/isbase64/myapp/issues/43) | N1 + N2 | PLANNED |
-| **N4** | Protected: Admin/Mobile/Wallet/Shop/Cart/Affiliate | [#44](https://github.com/isbase64/myapp/issues/44) | N3 | PLANNED |
-| **N5** | Profile/Public và addon Personal Profile standalone | [#45](https://github.com/isbase64/myapp/issues/45) | N3 | PLANNED |
-| **N6** | Tự onboarding addons vào navigation contract | [#46](https://github.com/isbase64/myapp/issues/46) | N2 + N3 + N5 | PLANNED |
-| **N7** | Chuyển layout/CSP an toàn, UX và native fallback | [#47](https://github.com/isbase64/myapp/issues/47) | N4 + N5 + N6 | PLANNED |
-| **N8** | QA, staging, production smoke, giám sát và rollback | [#48](https://github.com/isbase64/myapp/issues/48) | N1–N7 nghiệm thu | PLANNED |
+| Phần   | Nội dung                                                 | GitHub Issue                                       | Điều kiện bắt đầu | Tình trạng |
+| ------ | -------------------------------------------------------- | -------------------------------------------------- | ----------------- | ---------- |
+| **N1** | Kiểm kê route, layout, CSP, auth và điểm điều hướng      | [#41](https://github.com/isbase64/myapp/issues/41) | Không             | VERIFIED   |
+| **N2** | Hợp đồng backend HTML fragment, title, scope, redirect   | [#42](https://github.com/isbase64/myapp/issues/42) | N1                | PR_REVIEW  |
+| **N3** | Router chung App.navigate/loadPage, history và lifecycle | [#43](https://github.com/isbase64/myapp/issues/43) | N1 + N2           | PLANNED    |
+| **N4** | Protected: Admin/Mobile/Wallet/Shop/Cart/Affiliate       | [#44](https://github.com/isbase64/myapp/issues/44) | N3                | PLANNED    |
+| **N5** | Profile/Public và addon Personal Profile standalone      | [#45](https://github.com/isbase64/myapp/issues/45) | N3                | PLANNED    |
+| **N6** | Tự onboarding addons vào navigation contract             | [#46](https://github.com/isbase64/myapp/issues/46) | N2 + N3 + N5      | PLANNED    |
+| **N7** | Chuyển layout/CSP an toàn, UX và native fallback         | [#47](https://github.com/isbase64/myapp/issues/47) | N4 + N5 + N6      | PLANNED    |
+| **N8** | QA, staging, production smoke, giám sát và rollback      | [#48](https://github.com/isbase64/myapp/issues/48) | N1–N7 nghiệm thu  | PLANNED    |
 
 ```text
 N1 (#41) → N2 (#42) → N3 (#43) ┬→ N4 (#44) ─────┐
@@ -118,10 +118,13 @@ Tạo test matrix unit/HTTP/Chromium cho path/query/hash, auth/logout/permission
 > Trong repo `isbase64/myapp`, thực hiện Issue **[N#]** theo #40 và `docs/NAVIGATION_N1_N8.md`. Chỉ triển khai phạm vi N#, kiểm tra baseline main, tôn trọng mọi phụ thuộc/chính sách CSP/permission. Test liên quan và Fast CI; **không Full CI** nếu tôi chưa yêu cầu. Tạo PR liên kết Issue, đính kèm acceptance evidence, không tự merge/deploy khi chưa được chấp thuận.
 
 ## Liên kết
+
 - [Epic #40](https://github.com/isbase64/myapp/issues/40)
 - [Chính sách điều hướng hiện hữu](GLOBAL_AJAX_NAVIGATION.md)
 - [Roadmap dự án](ROADMAP.md)
 
 Không có lịch thời gian áp đặt cho từng phần; Codex chỉ bắt đầu khi chủ repo giao Issue tương ứng.
 
-N1 source inventory và ma trận nghiệm thu đã lập trên baseline d2be114; xem [NAVIGATION_N1_INVENTORY.md](NAVIGATION_N1_INVENTORY.md) và [NAVIGATION_N1_TEST_MATRIX.md](NAVIGATION_N1_TEST_MATRIX.md). PR_REVIEW, chưa nghiệm thu installed-addon/staging/Android; N2–N8 vẫn PLANNED. Không đổi runtime.
+N2 backend contract v1: [NAVIGATION_N2_CONTRACT.md](NAVIGATION_N2_CONTRACT.md). Source/HTTP/installed-addon test trên database riêng; N1 PR #50 đã được chủ repo duyệt và merge tại 1aac501, N3–N8 chưa triển khai. Không Full CI hoặc deploy trong N2.
+
+N1 source inventory và ma trận nghiệm thu đã lập trên baseline d2be114; xem [NAVIGATION_N1_INVENTORY.md](NAVIGATION_N1_INVENTORY.md) và [NAVIGATION_N1_TEST_MATRIX.md](NAVIGATION_N1_TEST_MATRIX.md). N1 đã duyệt/merge; chưa nghiệm thu installed-addon/staging/Android; N2 PR_REVIEW, N3–N8 PLANNED. Không đổi runtime.

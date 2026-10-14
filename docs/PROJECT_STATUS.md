@@ -1,3 +1,11 @@
+## Navigation N1 approval — 2026-10-14
+
+Chủ repo đã duyệt N1/N2. N1 PR #50 merged tại 1aac50110296954b6325360ec62d2966fe7721f8; Fast CI 38546699735 PASS. N2 đang cập nhật main và kiểm Fast CI trước merge. Không Full CI; nghiệm thu runtime theo pipeline riêng.
+
+## Navigation N2 backend contract — 2026-10-14
+
+Issue #42: tập trung metadata fragment/document/native, metronic/standalone layout, target, scope compatibility, UTF-8 title và no-store/Vary trong services/pageNavigation.js; view/native addon helpers dùng chung. Giữ auth/permission/CSP/CSRF/API/download/OAuth/SEO; bổ sung header-derived container meta, không đổi router frontend (N3). Targeted 49 PASS và real Mongo/JWT/installed Personal Profile 77 HTTP probes PASS; Fast CI/Chromium/exact-head evidence tại PR. PR_REVIEW; N1 PR #50 chưa merge, VPS2 offline; không Full CI/deploy. /setup scope thực là appearance, sửa kết luận mismatch chưa chính xác ở N1. Xem docs/NAVIGATION_N2_CONTRACT.md.
+
 ## Navigation N1 audit — 2026-10-14
 
 Issue #41: 414 core method/path registrations, 46 native example manifests; shell/CSP/guard/SSR/callers/lifecycle và native route pairs. Docs-only diagnostics: 47 targeted PASS, baseline Chromium 390/1280 PASS, 132 isolated HTTP cases và 14 scope/standalone pair checks PASS; Fast CI evidence tại PR. PR_REVIEW; VPS2 offline, authenticated installed-addon/Android acceptance chưa chứng nhận. Không runtime changes, Full CI, merge/deploy thủ công. Xem docs/NAVIGATION_N1_INVENTORY.md và docs/NAVIGATION_N1_TEST_MATRIX.md.
@@ -207,6 +215,7 @@ VPS2 160.250.180.38 chạy Kokoro CPU ONNX: Docker healthy, model đã nạp, AP
 ## OSINT cấu hình tập trung — core 1.50.6, 2026-10-10
 
 Thêm thẻ Kết nối OSINT trong Admin Dashboard > Tiện ích, tận dụng endpoint /api/addons/osint/tools/:tool/settings sẵn có và Mongo token mã hóa. Quản lý 4 worker + Epieos, lưu/cập nhật/xóa riêng hoặc áp dụng khóa chung cho 4 worker sau xác nhận; giữ nguyên cài đặt hiện có. Trang tra cứu ẩn form cấu hình ngay cả với ZIP cũ, bản ZIP mới không render form. API vẫn admin-only, Epieos chưa chứng nhận live. Targeted test và CI/deploy/runtime đúng SHA; không Full CI, không tác động R8.
+
 ## Khắc phục popup dark mode / mobile theme — core 1.50.5, 2026-10-10
 
 Bổ sung theme/auto-height cho iframe template thông báo và nút chuyển sáng/tối/hệ thống trong menu tài khoản trên điện thoại. Bảo toàn template/snooze, sửa hiển thị mẫu mặc định và key tùy chỉnh chưa tồn tại. Targeted tests VPS; Fast CI, merge, deploy và runtime chỉ xác nhận theo SHA sau khi hoàn tất. R8 giữ tạm dừng; không Full CI.
@@ -241,18 +250,15 @@ Thêm 5 gói độc lập 1.0.0, worker CLI riêng, hàng đợi scoped, lịch 
 
 Tab Hệ thống nâng cao có inventory máy, heartbeat/CPU/RAM/socket/release, controller readiness/routing, bật/tắt sang máy chính và sync/drain/resume theo pinned image. Inventory dùng CAS, quyền loadbalancer.read/write, recent-auth, audit và socket riêng. Điều khiển chỉ khi host manifest cố định và watch/proxy đã chạy; không báo bật khi chưa có hạ tầng. Production giữ topology đang có; LB-B/HA chưa triển khai. Xem [ADMIN_LOAD_BALANCING.md](ADMIN_LOAD_BALANCING.md). CI/deploy/runtime phải kiểm đúng release cuối; Full CI không được yêu cầu.
 
-
 ## R8 LB-A — core 1.48.0, 2026-10-09
 
 Profile hai node cùng VPS riêng và controller rolling/rollback đã triển khai; acceptance/evidence và giới hạn xem [LB_A_ROLLING_DEPLOYMENT.md](LB_A_ROLLING_DEPLOYMENT.md). Production giữ một node; LB-B multi-VPS và LB-C HA chưa triển khai. R3 full DR còn BLOCKED. Chỉ đánh dấu release deployed sau khi exact-head CI và runtime đúng merged SHA; Full CI không được yêu cầu, không chạy.
 
 R7 1.47.1 đã merged PR #227, main/runtime 12b165f6e5058d8daca4b800a0c2ad88ec3ead16; health/readiness và SMTP/reCAPTCHA current-SHA PASS trước bắt đầu R8. 14 addon installed giữ nguyên, không bulk-update.
 
-
 ## R7 follow-up — 2026-10-09, core 1.47.1
 
 R7 1.47.0 merged in PR #226 and deployed at main 32f9fce2a761c4be9784de4dab9e342cfa732adf, with exact-head Fast CI and Credential Browser CI successful. Runtime reported 1.47.0 and current-SHA SMTP/reCAPTCHA smoke PASS. Follow-up adds Job Queue fencing to storage lifecycle/transition/legacy copy and stream abort, with isolated VPS regression tests. 1.47.1 merged PR #227 and runtime verified at 12b165f6e5058d8daca4b800a0c2ad88ec3ead16. Production installed addons are preserved; R8 status is in the current section. Full CI only on explicit owner request.
-
 
 ## R7 Storage Lifecycle & Reversible Migration — core 1.47.0
 
@@ -288,18 +294,15 @@ Account fragment scripts externalized with managed i18n; profile strict CSP, cor
 
 Executable browser coverage adds registration/verification/reset, profile/draft/session/tenant boundaries, repeated-tab/reconnect, desktop/mobile vi/en/theme, custom-code-to-admin boundary, outbox and published addon share. Existing passkey/2FA/backup/addon lifecycle/Studio suites reused. Matrix and limits: [END_TO_END_QUALITY.md](END_TO_END_QUALITY.md). CI/deploy/readiness and certification must match the actual release SHA; implementation alone is not production ready. Public/share/addon strict candidate remains report-only pending per-page compatibility evidence. R3 full DR BLOCKED; R6 xem mục hiện tại; R7–R8 not implemented.
 
-
 ## R4 Cluster Observability & Resilience — core 1.44.0
 
 Node heartbeat + immutable per-instance history, merged latency histogram/counters, single shared backlog read, maximum per-node resource budget và bảng node dùng i18n. Mongo coordinator giữ streak/cooldown và một writer lịch sử tổng. Redis reconnect nạp lại L1, đối chiếu session/quyền và local-only presence sync; không hứa replay event hay revoke tức thì trong outage. Chi tiết: [CLUSTER_OBSERVABILITY.md](CLUSTER_OBSERVABILITY.md).
 
 R4 implementation hoàn tất; acceptance hai Node process/Mongo/Redis và guest capacity profile được kiểm trong CI. Release/deploy evidence phải đối chiếu đúng SHA hiện tại. Không scale production; R3 full DR vẫn BLOCKED, R5 xem mục hiện tại; R6 xem mục hiện tại; R7–R8 chưa triển khai.
 
-
 ## Frontend i18n — core 1.43.0
 
 Text trong JS frontend lõi chuyển sang App.t; hơn 1.500 nội dung mới được chỉnh tại Quản lý ngôn ngữ. Dictionary nhúng trước UI, refresh sau lưu/điều hướng AJAX; hỗ trợ ngôn ngữ thứ ba và escape khi chèn HTML. Guard kiểm khóa, parity và managed override. Phạm vi và cách chỉnh: [FRONTEND_I18N.md](FRONTEND_I18N.md). Đây là yêu cầu i18n riêng, không bắt đầu R4.
-
 
 ## Full CI trong Hệ thống nâng cao — core 1.42.2
 
@@ -312,8 +315,6 @@ Quản lý cập nhật có nút Chạy Full CI cho exact runtime SHA, trạng t
 ## CI cadence — 2026-10-09
 
 Test liên quan + Fast CI trước merge; health/readiness mỗi deploy. Full CI chỉ chạy khi chủ repository yêu cầu rõ hoặc chủ động bấm nút chạy; không có lịch tuần hoặc trigger PR/nhãn. Chi tiết: [CI_POLICY.md](CI_POLICY.md). Certification vẫn gắn đúng SHA và có thể awaiting_evidence.
-
-
 
 > Cập nhật gần nhất: 2026-10-08
 > Source baseline rà soát sau P0–P7: `158e1ae2f2fa0bddf53c84377a2037a66134ca71`
@@ -329,7 +330,6 @@ Test liên quan + Fast CI trước merge; health/readiness mỗi deploy. Full CI
 - Offsite not configured; independent retrieval of externally escrowed JWT/TOTP/backup keys has no evidence. Fresh-host provisioning/build/startup/admin-login RTO not measured. These are explicit operational blockers, not test-double PASS.
 - Details and setup: [VERIFIED_RECOVERY_OPERATIONS.md](VERIFIED_RECOVERY_OPERATIONS.md). Snapshot evidence above belongs to 1.41.1; rollout/health/Full CI and new-point drills for 1.42.0 must use actual current release identity.
 - R3 implementation/local recovery is complete; R3 full disaster recovery remains BLOCKED until offsite/escrow/clean-host exercise. R4 xem mục hiện tại; R5 xem mục hiện tại; R6 xem mục hiện tại; R7–R8 not started.
-
 
 ## R2 Automated Release Evidence — DONE, foundation 1.41.0; follow-up 1.41.1
 
@@ -416,40 +416,40 @@ Google/Facebook và OTP Telegram thay mật khẩu giữ nguyên foundation core
 
 ## Core platform đã hoàn tất
 
-| Chức năng | Trạng thái | Ghi chú chính |
-| --- | --- | --- |
-| Permission Engine | DONE | Custom roles/grants, effective permission, realtime permission update |
-| Event Bus | DONE | Persistent CoreEvent, listener + job integration |
-| Persistent Job Queue | DONE | Retry/backoff, concurrency, delay, cancel, persistent state |
-| Migration Manager | DONE | Ordered migration, checksum, drift, apply/rollback |
-| Feature Flags | DONE | User/role targeting + deterministic rollout |
-| Incident Center | DONE | Fingerprint, count, reopen/resolve/ignore |
-| Security Defense Center | DONE | Threat score, local quarantine/throttle, Cloudflare integration |
-| Browser CSP Hardening | DONE | Core 1.35.0: request nonce cho admin/auth, bỏ unsafe-eval, CSP report collector + Chromium regression; xem CSP_HARDENING.md |
-| Disaster Recovery | DONE | Core 1.36.0: RPO/RTO, recovery manifest, addon-data, offsite retention/direct verify, restore drill và clean-machine runbook; xem DISASTER_RECOVERY.md |
-| Addon Trust & Isolation | DONE | Core 1.37.0: checksum trust, capability diff, worker isolation, budgets, quarantine, migration compatibility và rollback; xem ADDON_TRUST_ISOLATION.md |
-| Core Storage / Media | DONE | Avatar/logo/favicon/PWA/Site Studio dùng storage chung |
-| Object Storage Drivers | DONE | S3/R2/MinIO, encrypted settings, checksum copy giữ local, health và giữ URL; xem OBJECT_STORAGE.md |
-| Data Retention Manager | DONE | 12 nhóm dữ liệu, gồm baseline SLO/capacity + centralized retention + cleanup job |
-| Module Registry / Dependency Health | DONE | Core/addon health, dependency propagation |
-| Module Auto-Recovery | DONE | Core 1.30.1: safe allowlist cho Redis/Config/Permission Engine, Mongo lease, cooldown/circuit breaker, SystemTask/Audit/Incident; xem MODULE_AUTO_RECOVERY.md |
-| Repair Tools | DONE | Cache/reconnect/auth/index/config/orphan-media repair có SystemTask + Audit |
-| Database & Index Health | DONE | Collection/index size, ping, connection/operation rate, hourly history 30 ngày, growth; Repair Tools reuse; xem `DATABASE_HEALTH.md` |
-| Core Caching Layer | DONE | Core 1.29.0: L1 memory + Redis L2, TTL/LRU/metrics, anti-stampede, Pub/Sub invalidation, rebuilder và memory fallback; xem CORE_CACHE.md |
-| Webhook Platform | DONE | Outbound endpoint CRUD, HMAC, durable fanout, queued delivery/retry, test/replay, log, quyền/audit/socket; xem `WEBHOOKS.md` |
-| Data Import / Export Center | DONE | JSON safe resource, validation/dry-run, actor preview, CAS, partial results, draft-only layout, tasks/audit; xem DATA_TRANSFER.md |
-| Trash / Restore Center | DONE | Feature Flags soft delete, restore/purge, owner-isolated addon registry, retention 30 ngày, audit/socket; xem TRASH.md |
-| API Management Center | DONE | Scoped key lifecycle, shared quota, hourly usage 30 ngày, audit/admin UI; xem API_MANAGEMENT.md |
-| Secrets / Credentials Center | DONE | Inventory provider/module, masked, encrypted Config, update/protect/CAS, local/provider validation, grants/audit/socket; xem CREDENTIALS.md |
-| Audit Log | DONE | Core mutations mới ghi audit |
-| System Tasks | DONE | Tác vụ dài/repair chạy qua SystemTask |
-| Cron Scheduler | DONE | HTTP jobs + cleanup + retention |
-| Realtime | DONE | Socket.IO shared runtime |
-| Notifications | DONE | In-app + push foundation |
-| Backup / Verification | DONE | Backup, verification, offsite foundation |
-| Global Search | DONE | Core search foundation |
-| Event Timeline | DONE | Core 1.28.0: filter/search, request/correlation, actor/resource, deep-link Audit/Incident/SystemTask và retention; xem EVENT_TIMELINE.md |
-| SLO / Metrics / Capacity | DONE | Core 1.34.0: p50/p95/p99 + error rate cho 5 nhóm dịch vụ, event-loop/RSS/Mongo/Redis, RPS/backlog/socket, baseline 5 phút, threshold/Incident và load-test profiles; xem SLO_CAPACITY.md |
+| Chức năng                           | Trạng thái | Ghi chú chính                                                                                                                                                                            |
+| ----------------------------------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Permission Engine                   | DONE       | Custom roles/grants, effective permission, realtime permission update                                                                                                                    |
+| Event Bus                           | DONE       | Persistent CoreEvent, listener + job integration                                                                                                                                         |
+| Persistent Job Queue                | DONE       | Retry/backoff, concurrency, delay, cancel, persistent state                                                                                                                              |
+| Migration Manager                   | DONE       | Ordered migration, checksum, drift, apply/rollback                                                                                                                                       |
+| Feature Flags                       | DONE       | User/role targeting + deterministic rollout                                                                                                                                              |
+| Incident Center                     | DONE       | Fingerprint, count, reopen/resolve/ignore                                                                                                                                                |
+| Security Defense Center             | DONE       | Threat score, local quarantine/throttle, Cloudflare integration                                                                                                                          |
+| Browser CSP Hardening               | DONE       | Core 1.35.0: request nonce cho admin/auth, bỏ unsafe-eval, CSP report collector + Chromium regression; xem CSP_HARDENING.md                                                              |
+| Disaster Recovery                   | DONE       | Core 1.36.0: RPO/RTO, recovery manifest, addon-data, offsite retention/direct verify, restore drill và clean-machine runbook; xem DISASTER_RECOVERY.md                                   |
+| Addon Trust & Isolation             | DONE       | Core 1.37.0: checksum trust, capability diff, worker isolation, budgets, quarantine, migration compatibility và rollback; xem ADDON_TRUST_ISOLATION.md                                   |
+| Core Storage / Media                | DONE       | Avatar/logo/favicon/PWA/Site Studio dùng storage chung                                                                                                                                   |
+| Object Storage Drivers              | DONE       | S3/R2/MinIO, encrypted settings, checksum copy giữ local, health và giữ URL; xem OBJECT_STORAGE.md                                                                                       |
+| Data Retention Manager              | DONE       | 12 nhóm dữ liệu, gồm baseline SLO/capacity + centralized retention + cleanup job                                                                                                         |
+| Module Registry / Dependency Health | DONE       | Core/addon health, dependency propagation                                                                                                                                                |
+| Module Auto-Recovery                | DONE       | Core 1.30.1: safe allowlist cho Redis/Config/Permission Engine, Mongo lease, cooldown/circuit breaker, SystemTask/Audit/Incident; xem MODULE_AUTO_RECOVERY.md                            |
+| Repair Tools                        | DONE       | Cache/reconnect/auth/index/config/orphan-media repair có SystemTask + Audit                                                                                                              |
+| Database & Index Health             | DONE       | Collection/index size, ping, connection/operation rate, hourly history 30 ngày, growth; Repair Tools reuse; xem `DATABASE_HEALTH.md`                                                     |
+| Core Caching Layer                  | DONE       | Core 1.29.0: L1 memory + Redis L2, TTL/LRU/metrics, anti-stampede, Pub/Sub invalidation, rebuilder và memory fallback; xem CORE_CACHE.md                                                 |
+| Webhook Platform                    | DONE       | Outbound endpoint CRUD, HMAC, durable fanout, queued delivery/retry, test/replay, log, quyền/audit/socket; xem `WEBHOOKS.md`                                                             |
+| Data Import / Export Center         | DONE       | JSON safe resource, validation/dry-run, actor preview, CAS, partial results, draft-only layout, tasks/audit; xem DATA_TRANSFER.md                                                        |
+| Trash / Restore Center              | DONE       | Feature Flags soft delete, restore/purge, owner-isolated addon registry, retention 30 ngày, audit/socket; xem TRASH.md                                                                   |
+| API Management Center               | DONE       | Scoped key lifecycle, shared quota, hourly usage 30 ngày, audit/admin UI; xem API_MANAGEMENT.md                                                                                          |
+| Secrets / Credentials Center        | DONE       | Inventory provider/module, masked, encrypted Config, update/protect/CAS, local/provider validation, grants/audit/socket; xem CREDENTIALS.md                                              |
+| Audit Log                           | DONE       | Core mutations mới ghi audit                                                                                                                                                             |
+| System Tasks                        | DONE       | Tác vụ dài/repair chạy qua SystemTask                                                                                                                                                    |
+| Cron Scheduler                      | DONE       | HTTP jobs + cleanup + retention                                                                                                                                                          |
+| Realtime                            | DONE       | Socket.IO shared runtime                                                                                                                                                                 |
+| Notifications                       | DONE       | In-app + push foundation                                                                                                                                                                 |
+| Backup / Verification               | DONE       | Backup, verification, offsite foundation                                                                                                                                                 |
+| Global Search                       | DONE       | Core search foundation                                                                                                                                                                   |
+| Event Timeline                      | DONE       | Core 1.28.0: filter/search, request/correlation, actor/resource, deep-link Audit/Incident/SystemTask và retention; xem EVENT_TIMELINE.md                                                 |
+| SLO / Metrics / Capacity            | DONE       | Core 1.34.0: p50/p95/p99 + error rate cho 5 nhóm dịch vụ, event-loop/RSS/Mongo/Redis, RPS/backlog/socket, baseline 5 phút, threshold/Incident và load-test profiles; xem SLO_CAPACITY.md |
 
 ## Core hiện có nền nhưng chưa phải trung tâm hoàn chỉnh
 

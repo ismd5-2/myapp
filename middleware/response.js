@@ -5,6 +5,7 @@
  * Message được dịch theo ngôn ngữ của request nếu khoá i18n tồn tại.
  */
 const i18n = require("../services/i18n");
+const navigation = require("../services/pageNavigation");
 
 module.exports = (req, res, next) => {
   const localize = (message, vars = {}) => {
@@ -18,5 +19,5 @@ module.exports = (req, res, next) => {
   res.apiError = (code = 500, error = "errors.internal", vars = {}) =>
     res.status(code).json({ status: false, code, message: localize(error, vars), data: null });
 
-  next();
+  navigation.middleware(req, res, next);
 };
