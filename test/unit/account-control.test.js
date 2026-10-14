@@ -135,7 +135,23 @@ test("forced-password profile renders only password recovery path until the pass
   const container = read("views/themes/default/container.ejs");
   assert.match(content, /data-force-password-change/);
   assert.match(content, /forcePasswordChange \? "security"/);
-  assert.match(content, /if \(forcePasswordChange\) action = "security"/);
+  for (const initialAccountTab of ["profile", "security", "notifications", "activity", "unknown"]) {
+    const forced = await ejs.renderFile(path.join(root, "views/themes/default/account/content.ejs"), {
+      initialAccountTab,
+      t: key => key,
+      systemData: { dataUser: { accountControl: { forcePasswordChange: true }, settings: { f2a: { active: false } } } }
+    });
+    assert.match(forced, /data-initial-account-tab="security"/);
+    assert.match(forced, /data-password-form/);
+    assert.match(forced, /auth\.password_change_required_title/);
+    assert.doesNotMatch(forced, /id="two-factor-card"|login-security/);
+    for (const tab of ["profile", "notifications", "activity"]) {
+      const anchor = forced.match(new RegExp('<a[^>]+data-account-tab="' + tab + '"[^>]*>'));
+      assert.ok(anchor);
+      assert.match(anchor[0], /d-none/);
+      assert.match(anchor[0], /aria-selected="false"/);
+    }
+  }
   assert.match(toolbar, /forcePasswordChange !== true/);
   assert.match(container, /forcePasswordChange !== true/);
 
