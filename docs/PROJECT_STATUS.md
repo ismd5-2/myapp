@@ -1,3 +1,7 @@
+## Navigation N7 transitions — 2026-10-14
+
+N7: Issue #47, PR_REVIEW trên N6 fc9a08d + dependency N4 eefa784 (merge checkpoint 9373616); N3/N4/N5/N6 PR #52–#55 vẫn chưa merge. Same scope/shell + contract v1 dùng AJAX; khác dùng native với loader theo Website Cơ bản, draft guards và pageshow cleanup. Personal Profile mẫu 1.0.5, không tự cập nhật package đã cài. Ma trận/acceptance/rollback: [NAVIGATION_N7_TRANSITIONS.md](NAVIGATION_N7_TRANSITIONS.md), evidence cuối tại PR. Main/runtime vẫn N2 728362d. Không Full CI/deploy; N8 chưa triển khai.
+
 ## Navigation N6 Addons — 2026-10-14
 
 N6 Addons: [NAVIGATION_N6_ADDONS.md](NAVIGATION_N6_ADDONS.md), Issue #46, PR_REVIEW trên N5 5bc457d (phụ thuộc PR #54 và PR #52 chưa merge). Metadata route từ catalog được phép, owned mount/unmount API, registry socket đồng bộ và addon mẫu mới không đăng ký router. Main/runtime vẫn N2 728362d; N4 PR #53 là sibling không nằm trong N6. Evidence kiểm thử/Fast CI cuối ở PR riêng; không Full CI/deploy. N7–N8 chưa triển khai.

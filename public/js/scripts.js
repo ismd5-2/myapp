@@ -443,6 +443,7 @@
       if (loader.querySelector("[data-page-loader-error]")) return;
       const state = document.createElement("div");
       state.dataset.pageLoaderError = "1";
+      state.setAttribute("role", "alert");
       state.className = "app-page-loader-warning card shadow-sm border border-warning";
       const body = document.createElement("div");
       body.className = "card-body text-center p-5";
@@ -520,6 +521,7 @@
   }
 
   function hidePageLoader(token = null) {
+    if (nativeDeparture) return;
     if (token !== null && token !== ajaxLoadToken) return;
     if (token !== null) ajaxLoadToken++;
     if (pageLoaderTimer) {
@@ -560,6 +562,11 @@
 
   const nextPaint = () => new Promise(resolve => requestAnimationFrame(() => resolve()));
 
+  const documentNavigationPolicy = Object.freeze({
+    scope: document.querySelector('meta[name="app-csp-scope"]')?.content || "",
+    layout: document.querySelector('meta[name="app-layout"]')?.content || ""
+  });
+
   // The only client-side route policy for links, dynamic JS actions and history.
   // State-mutating paths, attachments and pages without AJAX fragments stay native.
   const NATIVE_PAGE_PATHS = new Set([
@@ -599,7 +606,8 @@
 
   function routeUrl(value) {
     try {
-      return new URL(value, location.href);
+      const url = new URL(value, location.href);
+      return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password ? url : null;
     } catch (_) {
       return null;
     }
@@ -640,6 +648,35 @@
     if (!form || form.elements.name.value === form.dataset.originalName) return true;
     return App.confirm(App.t("profile.discard_changes"));
   }
+
+  let nativeDeparture = false;
+  function nativeFeedback(url) {
+    return (
+      url.origin === location.origin &&
+      !(url.pathname === location.pathname && url.search === location.search && url.hash) &&
+      !NATIVE_PAGE_PREFIXES.filter(prefix => prefix !== "/auth/").some(
+        prefix => url.pathname === prefix.slice(0, -1) || url.pathname.startsWith(prefix)
+      ) &&
+      !DOWNLOAD_EXTENSION.test(url.pathname) &&
+      !url.pathname.startsWith("/sitemap") &&
+      !["/sw.js", "/manifest.webmanifest", "/robots.txt"].includes(url.pathname)
+    );
+  }
+  function nativeDepart(value, replace = false, attachment = false) {
+    const url = routeUrl(value);
+    if (!url) return false;
+    nativeDeparture = !attachment && nativeFeedback(url);
+    // Retain the current document behind the selected full-page Metronic/Skeleton loader.
+    if (nativeDeparture) showPageLoader(false);
+    else hidePageLoader();
+    if (replace) location.replace(url.href);
+    else location.assign(url.href);
+    return false;
+  }
+  window.addEventListener("pageshow", () => {
+    nativeDeparture = false;
+    hidePageLoader();
+  });
 
   let pageFetchController = null;
   let navigationGeneration = 0;
@@ -934,14 +971,12 @@
   async function loadPageRequest(url, push, replace, restoreScroll, generation) {
     const next = routeUrl(url);
     if (!canLoadPage(next?.href)) {
-      if (next) location.assign(next.href);
+      if (next) return navigate(next.href, { native: true, replace });
       return false;
     }
     const nativeFallback = (response = null) => {
       const href = response?.redirected ? response.url : next.href;
-      if (replace) location.replace(href);
-      else location.assign(href);
-      return false;
+      return nativeDepart(href, replace, response?.headers.has("content-disposition"));
     };
     const path = next.pathname + next.search;
     const href = path + next.hash;
@@ -966,12 +1001,12 @@
       return false;
     }
 
+    nativeDeparture = false;
     pageFetchController?.abort();
     const controller = new AbortController();
     pageFetchController = controller;
     const loaderToken = schedulePageLoader();
-    const scope = document.querySelector('meta[name="app-csp-scope"]')?.content || "";
-    const layout = document.querySelector('meta[name="app-layout"]')?.content || "";
+    const { scope, layout } = documentNavigationPolicy;
     try {
       const response = await fetch(path, {
         headers: {
@@ -1050,7 +1085,7 @@
       return nativeFallback();
     } finally {
       if (pageFetchController === controller) pageFetchController = null;
-      hidePageLoader(loaderToken);
+      if (!nativeDeparture) hidePageLoader(loaderToken);
     }
   }
 
@@ -1058,9 +1093,13 @@
     const url = routeUrl(value);
     if (!url) return Promise.resolve(false);
     if (!canLoadPage(url.href) || options.native === true) {
-      if (options.replace) location.replace(url.href);
-      else location.assign(url.href);
-      return Promise.resolve(false);
+      const generation = ++navigationGeneration;
+      pageFetchController?.abort();
+      if (!nativeFeedback(url)) return Promise.resolve(nativeDepart(url.href, options.replace));
+      return (async () => {
+        if (!(await confirmPageNavigation(url.href)) || generation !== navigationGeneration) return false;
+        return nativeDepart(url.href, options.replace);
+      })();
     }
     return loadPage(
       url.pathname + url.search + url.hash,
@@ -1094,8 +1133,6 @@
       !link ||
       link.hasAttribute("download") ||
       link.classList.contains("disable-smooth") ||
-      link.hasAttribute("data-native-navigation") ||
-      link.hasAttribute("data-no-ajax") ||
       (link.target && link.target !== "_self") ||
       link.hasAttribute("data-bs-toggle") ||
       link.hasAttribute("data-kt-menu-trigger") ||
@@ -1106,7 +1143,18 @@
     const raw = link.getAttribute("href") || "";
     if (!raw || raw === "#" || raw.startsWith("#")) return;
     const url = routeUrl(link.href);
-    if (!url || !canLoadPage(url.href)) return;
+    if (!url) return;
+    if (!canLoadPage(url.href) || link.hasAttribute("data-native-navigation") || link.hasAttribute("data-no-ajax")) {
+      // Feedback only: the browser keeps ownership of native anchors and later cancellation.
+      if (nativeFeedback(url))
+        queueMicrotask(() => {
+          if (!event.defaultPrevented) {
+            nativeDeparture = true;
+            showPageLoader(false);
+          }
+        });
+      return;
+    }
     event.preventDefault();
     navigate(url.href).catch(() => location.assign(url.href));
   });

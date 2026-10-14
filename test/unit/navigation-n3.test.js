@@ -79,10 +79,15 @@ function fixture() {
       hides++;
     },
     confirmProfileDraft: async () => true,
+    showPageLoader: () => {},
     hydratePage: async () => {},
     window: {
       addEventListener: (name, fn) => {
-        callbacks[name] = fn;
+        const previous = callbacks[name];
+        callbacks[name] = (...args) => {
+          previous?.(...args);
+          fn(...args);
+        };
       },
       dispatchEvent() {},
       scrollTo() {},
@@ -180,6 +185,8 @@ test("N3 refuses malformed contracts, documents, attachments and guarded statuse
     assert.equal(f.target.innerHTML, "");
     assert.equal(f.changes.length, 0);
     assert.deepEqual(f.assigned, ["https://example.test/wallet"]);
+    assert.equal(f.hides() > 0, Boolean(bad.headers?.["content-disposition"]));
+    f.callbacks.pageshow({ persisted: false });
     assert.ok(f.hides() > 0);
   }
 });
@@ -279,4 +286,48 @@ test("N3 waits for active hydration before replacing DOM, then discards its stal
   assert.equal(await old, false);
   assert.equal(await latest, true);
   assert.equal(f.target.innerHTML, "<h1>latest DOM</h1>");
+});
+
+test("N7 rejects unsafe native destinations and never fetches resources/OAuth/external links", async () => {
+  const f = fixture();
+  for (const url of ["javascript:alert(1)", "data:text/html,bad", "https://user:secret@example.test/app"]) {
+    assert.equal(await f.api.navigate(url, { native: true }), false);
+  }
+  assert.equal(f.assigned.length, 0);
+  for (const url of ["/api/export", "/download/a.zip", "/auth/google", "https://elsewhere.test/"]) {
+    assert.equal(await f.api.navigate(url), false);
+  }
+  assert.equal(f.requests.length, 0);
+  assert.equal(f.assigned.length, 4);
+});
+test("N7 native commands respect cancellation and a newer confirmation wins", async () => {
+  const f = fixture();
+  f.context.confirmProfileDraft = async () => false;
+  assert.equal(await f.api.navigate("/profile", { native: true }), false);
+  assert.equal(f.assigned.length, 0);
+  const old = deferred(),
+    latest = deferred();
+  let count = 0;
+  f.context.confirmProfileDraft = () => (++count === 1 ? old.promise : latest.promise);
+  const first = f.api.navigate("/profile", { native: true });
+  const second = f.api.navigate("/addons/manage", { native: true, replace: true });
+  latest.resolve(true);
+  await second;
+  old.resolve(true);
+  await first;
+  assert.deepEqual(f.assigned, ["https://example.test/addons/manage"]);
+  assert.equal(f.requests.length, 0);
+});
+
+test("N7 DOM meta tampering cannot promote a different scope into the active document", async () => {
+  const f = fixture(),
+    original = f.document.querySelector;
+  f.document.querySelector = selector =>
+    selector.includes("app-csp-scope") ? { content: "appearance" } : original(selector);
+  const navigation = f.api.navigate("/addons/manage");
+  await tick();
+  assert.equal(f.requests[0].options.headers["X-App-From-Scope"], "protected");
+  f.requests[0].pending.resolve(response({ headers: { "x-app-csp-scope": "appearance" }, html: "<h1>forged</h1>" }));
+  assert.equal(await navigation, false);
+  assert.equal(f.target.innerHTML, "");
 });

@@ -134,14 +134,18 @@ test(
           await page.evaluate(() => {
             window.oldSample = document.querySelector("[data-n6-sample]");
           });
-          await page.click("[data-n6-static]");
+          // Fragment mounts before the departure overlay finishes its minimum display time.
+          await page.waitForFunction(() => !document.body.classList.contains("page-loading"));
+          await page.locator("[data-n6-static]").click();
           await page.waitForFunction(
             () => location.search === "?panel=static" && document.querySelector("[data-n6-dynamic-link]")
           );
           assert.equal(await page.evaluate(() => window.n6Boot), boot);
           assert.equal(await page.evaluate(() => window.oldSample.dataset.disposed), "yes");
           assert.equal(await page.evaluate(() => App.socket.listeners("n6:probe").length), 1);
-          await page.click("[data-n6-dynamic-link]");
+          // Fragment mounts before the departure overlay finishes its minimum display time.
+          await page.waitForFunction(() => !document.body.classList.contains("page-loading"));
+          await page.locator("[data-n6-dynamic-link]").click();
           await page.waitForFunction(
             () => location.search === "?panel=dynamic" && document.querySelector("[data-n6-dynamic-link]")
           );

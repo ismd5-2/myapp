@@ -20,7 +20,7 @@ QuangIT đã có router `App.navigate()/App.loadPage()` từ PR #35. Tuy nhiên 
 | **N4** | Protected: Admin/Mobile/Wallet/Shop/Cart/Affiliate       | [#44](https://github.com/isbase64/myapp/issues/44) | N3                | PR_REVIEW    |
 | **N5** | Profile/Public và addon Personal Profile standalone      | [#45](https://github.com/isbase64/myapp/issues/45) | N3                | PR_REVIEW    |
 | **N6** | Tự onboarding addons vào navigation contract             | [#46](https://github.com/isbase64/myapp/issues/46) | N2 + N3 + N5      | PR_REVIEW    |
-| **N7** | Chuyển layout/CSP an toàn, UX và native fallback         | [#47](https://github.com/isbase64/myapp/issues/47) | N4 + N5 + N6      | PLANNED    |
+| **N7** | Chuyển layout/CSP an toàn, UX và native fallback         | [#47](https://github.com/isbase64/myapp/issues/47) | N4 + N5 + N6      | PR_REVIEW    |
 | **N8** | QA, staging, production smoke, giám sát và rollback      | [#48](https://github.com/isbase64/myapp/issues/48) | N1–N7 nghiệm thu  | PLANNED    |
 
 ```text
@@ -131,9 +131,12 @@ N1 source inventory và ma trận nghiệm thu đã lập trên baseline d2be114
 
 N3 router/lifecycle: [NAVIGATION_N3_ROUTER.md](NAVIGATION_N3_ROUTER.md), Issue #43, PR_REVIEW. N2 PR #51 đã merge/deploy tại 728362d, Fast CI/main CI/deploy và health/readiness PASS. N3 không tự merge/deploy, không Full CI; N4–N8 chưa triển khai.
 
-N5 Public/Profile: [NAVIGATION_N5_PUBLIC_PROFILE.md](NAVIGATION_N5_PUBLIC_PROFILE.md), Issue #45, PR_REVIEW trên N3 a53e14e (phụ thuộc PR #52 chưa merge). N4 PR #53 là nhánh sibling PR_REVIEW, không nằm trong N5. Ma trận AJAX/native, installed-addon evidence và rollback ghi ở PR riêng; không Full CI/deploy. N6 xem mục bên dưới; N7–N8 chưa triển khai.
+N5 Public/Profile: [NAVIGATION_N5_PUBLIC_PROFILE.md](NAVIGATION_N5_PUBLIC_PROFILE.md), Issue #45, PR_REVIEW trên N3 a53e14e (phụ thuộc PR #52 chưa merge). N4 PR #53 là nhánh sibling PR_REVIEW, không nằm trong N5. Ma trận AJAX/native, installed-addon evidence và rollback ghi ở PR riêng; không Full CI/deploy. N6 xem mục bên dưới; N7 xem mục bên dưới; N8 chưa triển khai.
 
 
-N6 Addons: [NAVIGATION_N6_ADDONS.md](NAVIGATION_N6_ADDONS.md), Issue #46, PR_REVIEW trên N5 5bc457d (phụ thuộc PR #54 và PR #52 chưa merge). Metadata route từ catalog được phép, owned mount/unmount API, registry socket đồng bộ và addon mẫu mới không đăng ký router. Main/runtime vẫn N2 728362d; N4 PR #53 là sibling không nằm trong N6. Evidence kiểm thử/Fast CI cuối ở PR riêng; không Full CI/deploy. N7–N8 chưa triển khai.
+N6 Addons: [NAVIGATION_N6_ADDONS.md](NAVIGATION_N6_ADDONS.md), Issue #46, PR_REVIEW trên N5 5bc457d (phụ thuộc PR #54 và PR #52 chưa merge). Metadata route từ catalog được phép, owned mount/unmount API, registry socket đồng bộ và addon mẫu mới không đăng ký router. Main/runtime vẫn N2 728362d; N4 PR #53 là sibling không nằm trong N6. Evidence kiểm thử/Fast CI cuối ở PR riêng; không Full CI/deploy. N7 xem mục bên dưới; N8 chưa triển khai.
 
 N4 protected navigation: [NAVIGATION_N4_PROTECTED.md](NAVIGATION_N4_PROTECTED.md), Issue #44, PR_REVIEW trên N3 a53e14e (phụ thuộc PR #52 chưa merge). N4-only diff, browser/Fast CI evidence và rollback ghi trong PR riêng. N5–N8 chưa triển khai; không Full CI hoặc tự deploy.
+
+
+N7: Issue #47, PR_REVIEW trên N6 fc9a08d + dependency N4 eefa784 (merge checkpoint 9373616); N3/N4/N5/N6 PR #52–#55 vẫn chưa merge. Same scope/shell + contract v1 dùng AJAX; khác dùng native với loader theo Website Cơ bản, draft guards và pageshow cleanup. Personal Profile mẫu 1.0.5, không tự cập nhật package đã cài. Ma trận/acceptance/rollback: [NAVIGATION_N7_TRANSITIONS.md](NAVIGATION_N7_TRANSITIONS.md), evidence cuối tại PR. Main/runtime vẫn N2 728362d. Không Full CI/deploy; N8 chưa triển khai.

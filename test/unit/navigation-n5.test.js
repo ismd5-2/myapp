@@ -57,6 +57,8 @@ function fixture({ layout = "standalone", app, stored = "dark", blocked = false 
         return stored;
       }
     },
+    setTimeout: () => 1,
+    clearTimeout() {},
     queueMicrotask: fn => queued.push(fn)
   });
   vm.runInContext(source, context);

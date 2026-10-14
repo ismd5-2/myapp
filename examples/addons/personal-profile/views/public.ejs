@@ -36,9 +36,10 @@
   <link rel="stylesheet" href="/plugins/global/plugins.bundle.css">
   <link rel="stylesheet" href="/css/style.bundle.css">
   <link rel="stylesheet" href="/css/home.css">
+  <link rel="stylesheet" href="/css/custom.css">
   <link rel="stylesheet" href="/api/addons/personal-profile/assets/assets/profile.css">
 </head>
-<body class="profile-public" style="--profile-accent:<%= profile.accent %>">
+<body data-page-loader-mode="<%=systemData.dynamicConfig.site_page_loader%>" class="profile-public" style="--profile-accent:<%= profile.accent %>">
   <main class="profile-page container py-5 py-lg-8">
     <nav class="d-flex flex-wrap justify-content-center gap-3 mb-5" aria-label="<%=t('mobile.navigation')%>">
       <a href="<%= user ? '/app' : '/' %>" class="btn btn-sm btn-light-primary" data-standalone-navigation data-native-navigation><%=t("mobile.home")%></a>
@@ -243,9 +244,18 @@
       </div>
     </section>
   </main>
-  <div class="page-loader flex-column" data-standalone-navigation-status aria-hidden="true">
-    <span class="spinner-border text-primary mb-4" aria-hidden="true"></span>
-    <span class="text-muted" role="status"><%=t("common.loading")%></span>
+  <div class="page-loader flex-column" data-standalone-navigation-status role="status" aria-live="polite" aria-label="<%=t("common.loading")%>" aria-hidden="true"
+    data-slow-title="<%=t("frontend.scripts.page_loader_server_slow")%>"
+    data-slow-detail="<%=t("frontend.scripts.page_loader_server_slow_detail")%>"
+    data-reload="<%=t("frontend.scripts.page_loader_reload")%>"
+    data-wait="<%=t("frontend.scripts.page_loader_wait_more")%>">
+    <div class="app-loader-metronic" role="status"><span class="spinner-border text-primary mb-4" aria-hidden="true"></span><span class="text-muted"><%=t("common.loading")%></span></div>
+    <div class="app-skeleton-page" aria-hidden="true"><div class="app-skeleton-main"><div class="app-skeleton-card">
+      <div class="app-skeleton-shape app-skeleton-title"></div>
+      <div class="app-skeleton-shape app-skeleton-line"></div>
+      <div class="app-skeleton-shape app-skeleton-line"></div>
+      <div class="app-skeleton-shape app-skeleton-detail-chart"></div>
+    </div></div></div>
   </div>
   <script src="/js/home.js"></script>
 </body>
