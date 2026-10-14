@@ -3244,5 +3244,20 @@
     "enabled_saved": "Addon updated",
     "try_again": "Retry",
     "load": "Loading addons…"
+  },
+  "public_profile": {
+    "title": "Personal profile",
+    "preview": "Preview",
+    "private_preview": "Private preview — not published",
+    "back_editor": "Back to editor",
+    "links": "Personal links",
+    "information": "Information",
+    "skills": "Skills",
+    "open_youtube": "Open YouTube",
+    "muted_video": "Video starts muted. You can enable sound in the player.",
+    "made_by": "Made by",
+    "with": "with",
+    "manage": "Manage profile",
+    "love": "love"
   }
 }

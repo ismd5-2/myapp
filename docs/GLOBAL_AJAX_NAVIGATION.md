@@ -91,3 +91,7 @@ mở lại, không đòi build APK Android.
 ## N3 — Contract và lifecycle (2026-10-14)
 
 Router gửi X-App-From-Layout/Scope và chỉ mount contract N2 version 1, fragment, Metronic, target cố định, scope matching và HTML 200 không attachment/document. Nonce được chụp từ document lúc bootstrap; script mới không dùng nonce response. Request trùng dùng chung Promise; stale confirmations/responses/hydration không commit trang mới. Cleanup page-scoped qua App.onPageCleanup/App.pageLifecycle trước DOM replacement; shared shell/socket/inbox vẫn tồn tại. History scroll/focus/menu/title vi/en được đồng bộ, kể cả replace và native fallback. /r/:code, setup/auth aliases, API roots/custom/PWA native trước fetch. Chi tiết/evidence/ngoại lệ/rollback: [NAVIGATION_N3_ROUTER.md](NAVIGATION_N3_ROUTER.md). Không Full CI hoặc deploy trong PR N3.
+
+## N5 — Public/Profile và standalone
+
+Profile tabs dùng các URL SSR thường với router N3; các trang Public Metronic cùng appearance dùng AJAX khi contract v1 phù hợp. Personal Profile 1.0.4 khai báo standalone/native và có bootstrap nhẹ App.navigate/loadPage chỉ điều hướng native, theme/vi/en/page-loader; không fetch/mount Protected HTML. Site / do addon chọn vẫn native, cùng CSS/SEO/preview guards. Xem [NAVIGATION_N5_PUBLIC_PROFILE.md](NAVIGATION_N5_PUBLIC_PROFILE.md) cho ma trận, test và rollout/rollback. Không Full CI/deploy trong N5.

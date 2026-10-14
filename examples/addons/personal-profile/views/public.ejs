@@ -1,6 +1,10 @@
 <!doctype html>
-<html lang="<%= lang %>" data-bs-theme="<%= systemData.dynamicConfig.site_theme === 'dark' ? 'dark' : 'light' %>">
+<html lang="<%= lang %>" data-bs-theme="<%= systemData.dynamicConfig.site_theme === 'dark' ? 'dark' : 'light' %>" data-bs-theme-mode="<%= systemData.dynamicConfig.site_theme || 'system' %>">
 <head>
+  <meta name="app-layout" content="standalone">
+  <meta name="app-csp-scope" content="<%= cspScope || 'appearance' %>">
+  <meta name="app-navigation-mode" content="native">
+  <script src="/js/standalone-navigation.js"></script>
   <%
     const siteLogo = systemData.dynamicConfig.site_logo || "/media/logos/logo-2.svg";
     const siteUrl = systemData.dynamicConfig.site_url || "/";
@@ -36,14 +40,18 @@
 </head>
 <body class="profile-public" style="--profile-accent:<%= profile.accent %>">
   <main class="profile-page container py-5 py-lg-8">
+    <nav class="d-flex flex-wrap justify-content-center gap-3 mb-5" aria-label="<%=t('mobile.navigation')%>">
+      <a href="<%= user ? '/app' : '/' %>" class="btn btn-sm btn-light-primary" data-standalone-navigation data-native-navigation><%=t("mobile.home")%></a>
+      <a href="<%= user ? '/profile' : '/auth/login' %>" class="btn btn-sm btn-light-primary" data-standalone-navigation data-native-navigation><%=t(user ? "mobile.account" : "pages.login_title")%></a>
+    </nav>
     <% if (preview) { %>
       <div class="profile-preview card border-0 shadow-sm mb-6 reveal">
         <div class="card-body py-4 px-5 d-flex flex-wrap align-items-center justify-content-between gap-3">
           <div class="d-flex align-items-center gap-3">
-            <span class="badge badge-light-warning">Preview</span>
-            <span class="text-gray-700 fw-semibold">Bản xem trước riêng tư — chưa xuất bản</span>
+            <span class="badge badge-light-warning"><%=t("public_profile.preview")%></span>
+            <span class="text-gray-700 fw-semibold"><%=t("public_profile.private_preview")%></span>
           </div>
-          <a href="/addons/personal-profile" class="btn btn-sm btn-light-primary">Quay lại chỉnh sửa</a>
+          <a href="/addons/personal-profile" data-standalone-navigation data-native-navigation class="btn btn-sm btn-light-primary"><%=t("public_profile.back_editor")%></a>
         </div>
       </div>
     <% } %>
@@ -106,7 +114,7 @@
                   <% } %>
 
                   <% if (visibleLinks.length) { %>
-                    <nav class="portfolio-socials d-flex flex-wrap justify-content-center justify-content-lg-start gap-3" aria-label="Liên kết cá nhân">
+                    <nav class="portfolio-socials d-flex flex-wrap justify-content-center justify-content-lg-start gap-3" aria-label="<%=t("public_profile.links")%>">
                       <% for (const item of visibleLinks) { %>
                         <a
                           href="<%= item.url %>"
@@ -134,7 +142,7 @@
                     <div class="card-body p-7">
                       <div class="d-flex align-items-center gap-3 mb-6">
                         <span class="profile-section-icon"><i class="fas fa-address-card"></i></span>
-                        <h2 class="fs-3 fw-bold mb-0">Thông tin</h2>
+                        <h2 class="fs-3 fw-bold mb-0"><%=t("public_profile.information")%></h2>
                       </div>
                       <dl class="mb-0">
                         <% for (const item of visibleInfo) { %>
@@ -153,7 +161,7 @@
                     <div class="card-body p-7">
                       <div class="d-flex align-items-center gap-3 mb-6">
                         <span class="profile-section-icon"><i class="fas fa-chart-line"></i></span>
-                        <h2 class="fs-3 fw-bold mb-0">Kỹ năng</h2>
+                        <h2 class="fs-3 fw-bold mb-0"><%=t("public_profile.skills")%></h2>
                       </div>
                       <% for (const item of visibleSkills) { %>
                         <div class="mb-5">
@@ -194,7 +202,7 @@
                         <h2 class="fs-3 fw-bold mb-0"><%= video.title %></h2>
                       </div>
                       <a href="<%= video.url %>" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-light-primary">
-                        Mở YouTube <i class="fas fa-arrow-up-right-from-square ms-2"></i>
+                        <%=t("public_profile.open_youtube")%> <i class="fas fa-arrow-up-right-from-square ms-2"></i>
                       </a>
                     </div>
                     <div class="ratio ratio-16x9 profile-video">
@@ -209,7 +217,7 @@
                     </div>
                     <% if(video.autoplay) { %>
                       <p class="text-muted fs-7 mt-3 mb-0">
-                        Video tự phát ở chế độ tắt tiếng. Bạn có thể bật âm thanh trực tiếp trong trình phát.
+                        <%=t("public_profile.muted_video")%>
                       </p>
                     <% } %>
                   </div>
@@ -221,20 +229,24 @@
 
         <footer class="portfolio-footer reveal text-center">
           <div class="text-muted fw-semibold fs-7">
-            Made by
+            <%=t("public_profile.made_by")%>
             <a href="<%= siteUrl %>" class="link-primary fw-bold"><%= profile.name %></a>
-            with <span class="portfolio-heart" aria-label="love">♥</span>
+            <%=t("public_profile.with")%> <span class="portfolio-heart" aria-label="<%=t("public_profile.love")%>">♥</span>
             <span class="mx-2">·</span>
             &copy; <%= new Date().getFullYear() %>
             <% if (user) { %>
               <span class="mx-2">·</span>
-              <a href="/addons/personal-profile" class="link-primary">Quản lý Profile</a>
+              <a href="/addons/personal-profile" class="link-primary"><%=t("public_profile.manage")%></a>
             <% } %>
           </div>
         </footer>
       </div>
     </section>
   </main>
+  <div class="page-loader flex-column" data-standalone-navigation-status aria-hidden="true">
+    <span class="spinner-border text-primary mb-4" aria-hidden="true"></span>
+    <span class="text-muted" role="status"><%=t("common.loading")%></span>
+  </div>
   <script src="/js/home.js"></script>
 </body>
 </html>

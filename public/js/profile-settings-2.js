@@ -4,6 +4,7 @@
       const card = document.querySelector("#two-factor-card");
       if (!card || card.dataset.bound === "1") return;
       card.dataset.bound = "1";
+      let disposed = false;
       const errorBox = card.querySelector("[data-2fa-error]");
       let errorTimer = null;
       const hideError = () => {
@@ -12,13 +13,14 @@
         errorBox.textContent = "";
       };
       const showError = error => {
-        if (!errorBox) return;
+        if (!errorBox || disposed) return;
         clearTimeout(errorTimer);
         App.toast(error?.message || App.t("security.request_failed"), true);
         errorTimer = setTimeout(hideError, 3000);
       };
       const retryAfterError = button => {
         setTimeout(() => {
+          if (disposed) return;
           button.disabled = false;
           card.querySelector("[data-2fa-confirm-code]")?.focus();
         }, 3000);
@@ -87,7 +89,13 @@
           downloadButton.textContent = downloadExpiredLabel;
         }
       };
+      App.onPageCleanup?.(() => {
+        disposed = true;
+        clearTimeout(errorTimer);
+        expireRecoveryDownload();
+      });
       const prepareRecoveryDownload = codes => {
+        if (disposed) return;
         expireRecoveryDownload();
         if (!downloadButton || !codes) return;
         const blob = new Blob([codes + "\n"], { type: "text/plain;charset=utf-8" });

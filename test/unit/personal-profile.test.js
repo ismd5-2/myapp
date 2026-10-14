@@ -67,6 +67,8 @@ test("public profile escapes user content, hides disabled rows and renders video
     path.resolve(__dirname, "../../examples/addons/personal-profile/views/public.ejs"),
     {
       profile,
+      t: key => require("../../services/i18n").translate("vi", key),
+      cspScope: "appearance",
       lang: "vi",
       preview: true,
       user: null,

@@ -68,7 +68,7 @@ test("profile initial tab is server rendered and profile/security/notifications/
   assert.match(content, /data-account-tab="notifications"/);
   assert.match(content, /data-account-tab="activity"/);
   assert.match(content, /accountInitialTab === "notifications" \? "notifications"/);
-  assert.match(content, /\["profile", "security", "notifications", "activity"\]\.includes\(action\)/);
-  assert.match(content, /let currentTab = \["security", "notifications", "activity"\]\.includes/);
+  assert.match(content, /href="\/profile\?tab=security"/);
+  assert.doesNotMatch(content, /profile-content\.js|history\.pushState|\/api\/fragments\/section/);
   assert.doesNotMatch(content, /showTab\(new URLSearchParams\(location\.search\)/);
 });

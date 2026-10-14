@@ -3244,5 +3244,20 @@
     "enabled_saved": "Đã cập nhật tiện ích",
     "try_again": "Thử lại",
     "load": "Đang tải tiện ích…"
+  },
+  "public_profile": {
+    "title": "Profile cá nhân",
+    "preview": "Xem trước",
+    "private_preview": "Bản xem trước riêng tư — chưa xuất bản",
+    "back_editor": "Quay lại chỉnh sửa",
+    "links": "Liên kết cá nhân",
+    "information": "Thông tin",
+    "skills": "Kỹ năng",
+    "open_youtube": "Mở YouTube",
+    "muted_video": "Video tự phát ở chế độ tắt tiếng. Bạn có thể bật âm thanh trực tiếp trong trình phát.",
+    "made_by": "Được tạo bởi",
+    "with": "với",
+    "manage": "Quản lý Profile",
+    "love": "tình yêu"
   }
 }

@@ -63,28 +63,40 @@ module.exports = host => {
   api.get(
     "/preview",
     policy,
-    host.view.document("views/public.ejs", "Xem trước Profile", async req => ({
-      profile: await service.preview(req.user),
-      preview: true,
-      embed: v.embed
-    }))
+    host.view.document(
+      "views/public.ejs",
+      req => req.t("public_profile.preview"),
+      async req => ({
+        profile: await service.preview(req.user),
+        preview: true,
+        embed: v.embed
+      })
+    )
   );
   publicPages.use(policy);
   publicPages.get(
     "/",
-    host.view.document("views/public.ejs", "Profile cá nhân", async () => ({
-      profile: await service.home(),
-      preview: false,
-      embed: v.embed
-    }))
+    host.view.document(
+      "views/public.ejs",
+      req => req.t("public_profile.title"),
+      async () => ({
+        profile: await service.home(),
+        preview: false,
+        embed: v.embed
+      })
+    )
   );
   publicPages.get(
     "/:slug",
-    host.view.document("views/public.ejs", "Profile cá nhân", async req => ({
-      profile: await service.public(req.params.slug),
-      preview: false,
-      embed: v.embed
-    }))
+    host.view.document(
+      "views/public.ejs",
+      req => req.t("public_profile.title"),
+      async req => ({
+        profile: await service.public(req.params.slug),
+        preview: false,
+        embed: v.embed
+      })
+    )
   );
   return {
     api,

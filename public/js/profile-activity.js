@@ -7,6 +7,8 @@
       if (!root) return;
 
       const socket = window.App?.socket;
+      const controller = new AbortController();
+      let unregisterCleanup = () => {};
       const list = root.querySelector("[data-activity-list]");
       const empty = root.querySelector("[data-activity-empty]");
       const moreWrap = root.querySelector("[data-activity-more-wrap]");
@@ -156,7 +158,7 @@
       };
       const load = async (append = false) => {
         const cursor = append && nextCursor ? "&before=" + encodeURIComponent(nextCursor) : "";
-        const response = await App.request("/api/auth/activity?limit=25" + cursor);
+        const response = await App.request("/api/auth/activity?limit=25" + cursor, { signal: controller.signal });
         renderPage(response?.data || response, append);
         loaded = true;
         root.dataset.activityLoaded = "1";
@@ -190,7 +192,7 @@
         try {
           await load(true);
         } catch (error) {
-          App.toast(error.message || words.requestFailed, true);
+          if (!disposed) App.toast(error.message || words.requestFailed, true);
         } finally {
           if (!disposed) more.disabled = false;
         }
@@ -203,17 +205,23 @@
       if (socket?.connected) onConnect();
       else onDisconnect();
 
-      load(false).catch(error => App.toast(error.message || words.requestFailed, true));
+      load(false).catch(error => {
+        if (!disposed) App.toast(error.message || words.requestFailed, true);
+      });
 
-      window.__accountActivityCleanup = () => {
+      const cleanup = () => {
+        unregisterCleanup();
         if (disposed) return;
         disposed = true;
+        controller.abort();
         socket?.off("connect", onConnect);
         socket?.off("disconnect", onDisconnect);
         socket?.off("account:activity", onActivity);
         window.removeEventListener("app:page-loaded", onPageLoaded);
-        if (window.__accountActivityCleanup) window.__accountActivityCleanup = null;
+        if (window.__accountActivityCleanup === cleanup) window.__accountActivityCleanup = null;
       };
+      window.__accountActivityCleanup = cleanup;
+      unregisterCleanup = App.onPageCleanup?.(cleanup) || (() => {});
     })();
   };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initialize, { once: true });
