@@ -1,18 +1,18 @@
 <!-- N3–N7 approval/merge batch: PR #52–#56, owner approval 2026-10-15; runtime evidence is tracked separately. -->
 ## Roadmap chuẩn hóa điều hướng toàn domain — N1–N8 (Codex) · 2026-10-14
 
-**Trạng thái: N3–N7 MERGED; N8 PLANNED.** [Epic #40](https://github.com/isbase64/myapp/issues/40) · [Lộ trình chi tiết và hướng dẫn Codex](NAVIGATION_N1_N8.md).
+**Trạng thái: N3–N7 DEPLOYED; N8 PR_REVIEW / DEVICE_PENDING.** [Epic #40](https://github.com/isbase64/myapp/issues/40) · [Lộ trình chi tiết và hướng dẫn Codex](NAVIGATION_N1_N8.md).
 
 | Phần | Mục tiêu                                 | Issue                                              | Phụ thuộc  | Tình trạng |
 | ---- | ---------------------------------------- | -------------------------------------------------- | ---------- | ---------- |
 | N1   | Kiểm kê route, layout, CSP               | [#41](https://github.com/isbase64/myapp/issues/41) | —          | VERIFIED   |
 | N2   | Backend HTML fragment contract           | [#42](https://github.com/isbase64/myapp/issues/42) | N1         | DEPLOYED   |
-| N3   | App.navigate/loadPage frontend lifecycle | [#43](https://github.com/isbase64/myapp/issues/43) | N1, N2     | MERGED  |
-| N4   | Protected Admin, Mobile, Wallet, Shop    | [#44](https://github.com/isbase64/myapp/issues/44) | N3         | MERGED    |
-| N5   | Profile, Public và Personal Profile      | [#45](https://github.com/isbase64/myapp/issues/45) | N3         | MERGED    |
-| N6   | Addons tự động tích hợp loadPage         | [#46](https://github.com/isbase64/myapp/issues/46) | N2, N3, N5 | MERGED    |
-| N7   | Cross-layout/CSP an toàn và UX           | [#47](https://github.com/isbase64/myapp/issues/47) | N4, N5, N6 | MERGED    |
-| N8   | QA, staging, production rollout/rollback | [#48](https://github.com/isbase64/myapp/issues/48) | N1–N7      | PLANNED    |
+| N3   | App.navigate/loadPage frontend lifecycle | [#43](https://github.com/isbase64/myapp/issues/43) | N1, N2     | DEPLOYED  |
+| N4   | Protected Admin, Mobile, Wallet, Shop    | [#44](https://github.com/isbase64/myapp/issues/44) | N3         | DEPLOYED    |
+| N5   | Profile, Public và Personal Profile      | [#45](https://github.com/isbase64/myapp/issues/45) | N3         | DEPLOYED    |
+| N6   | Addons tự động tích hợp loadPage         | [#46](https://github.com/isbase64/myapp/issues/46) | N2, N3, N5 | DEPLOYED    |
+| N7   | Cross-layout/CSP an toàn và UX           | [#47](https://github.com/isbase64/myapp/issues/47) | N4, N5, N6 | DEPLOYED    |
+| N8   | QA, staging, production rollout/rollback | [#48](https://github.com/isbase64/myapp/issues/48) | N1–N7      | PR_REVIEW    |
 
 **Quy tắc:** mỗi N# = một Issue và PR riêng để giao Codex; kiểm tra baseline từ PR #35, giữ native fallback khi khác CSP/layout/auth/download, dùng Metronic 8.2.1 + i18n, test liên quan + Fast CI; **không chạy Full CI hoặc deploy production nếu chưa được yêu cầu/duyệt**. N8 có thể xây test matrix sớm nhưng chỉ đóng khi các bước phụ thuộc đã được nghiệm thu.
 
@@ -887,3 +887,6 @@ N4 protected navigation: [NAVIGATION_N4_PROTECTED.md](NAVIGATION_N4_PROTECTED.md
 
 
 N7: Issue #47, PR_REVIEW trên N6 fc9a08d + dependency N4 eefa784 (merge checkpoint 9373616); N3/N4/N5/N6 PR #52–#55 vẫn chưa merge. Same scope/shell + contract v1 dùng AJAX; khác dùng native với loader theo Website Cơ bản, draft guards và pageshow cleanup. Personal Profile mẫu 1.0.5, không tự cập nhật package đã cài. Ma trận/acceptance/rollback: [NAVIGATION_N7_TRANSITIONS.md](NAVIGATION_N7_TRANSITIONS.md), evidence cuối tại PR. Main/runtime vẫn N2 728362d. Không Full CI/deploy; N8 chưa triển khai.
+
+
+N8 acceptance (2026-10-15): [NAVIGATION_N8_ACCEPTANCE.md](NAVIGATION_N8_ACCEPTANCE.md). N1–N7 verified/merged, main/runtime 700a635, N8 isolated regression, bounded resource soak, guest canary/asset hashes and rollback drill evidence in its PR. VPS2 offline; isolated VPS1 alternative, no production DB QA. Physical Android/PWA/TWA owner acceptance remains pending; do not close Issue #48/Epic #40 or claim device certification. No Full CI or automatic installed-package upgrade.

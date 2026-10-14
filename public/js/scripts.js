@@ -286,30 +286,44 @@
   }
 
   function reinitializePageComponents() {
+    const util = window.KTUtil,
+      on = util?.on;
+    // Metronic 8.2.1 binds this body delegate during initial bundle bootstrap,
+    // but KTApp.init repeats it unconditionally. Keep that original delegate
+    // while still running all per-element plugin initialization for new fragments.
+    if (on)
+      util.on = function (element, selector, event, ...args) {
+        if (element === document.body && selector === '[data-kt-card-action="remove"]' && event === "click") return;
+        return on.call(this, element, selector, event, ...args);
+      };
     try {
-      window.KTComponents?.init?.();
-    } catch (_) {}
-    try {
-      window.KTMenu?.createInstances?.();
-    } catch (_) {}
-    try {
-      window.KTDrawer?.createInstances?.();
-    } catch (_) {}
-    try {
-      window.KTScroll?.createInstances?.();
-    } catch (_) {}
-    try {
-      window.KTSticky?.createInstances?.();
-    } catch (_) {}
-    try {
-      window.KTSwapper?.createInstances?.();
-    } catch (_) {}
-    try {
-      window.KTToggle?.createInstances?.();
-    } catch (_) {}
-    try {
-      window.KTApp?.init?.();
-    } catch (_) {}
+      try {
+        window.KTComponents?.init?.();
+      } catch (_) {}
+      try {
+        window.KTMenu?.createInstances?.();
+      } catch (_) {}
+      try {
+        window.KTDrawer?.createInstances?.();
+      } catch (_) {}
+      try {
+        window.KTScroll?.createInstances?.();
+      } catch (_) {}
+      try {
+        window.KTSticky?.createInstances?.();
+      } catch (_) {}
+      try {
+        window.KTSwapper?.createInstances?.();
+      } catch (_) {}
+      try {
+        window.KTToggle?.createInstances?.();
+      } catch (_) {}
+      try {
+        if (!window.KTComponents?.init) window.KTApp?.init?.();
+      } catch (_) {}
+    } finally {
+      if (on) util.on = on;
+    }
   }
 
   async function hydratePage(target, url, isCurrent = () => true) {

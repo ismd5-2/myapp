@@ -1,3 +1,7 @@
+## Navigation N8 — PR_REVIEW / DEVICE_PENDING · 2026-10-15
+
+N1–N7 đã merge, main/runtime 700a635f551759fedb82101c556a1eb02ed7055f; main CI 38607597171 và Deploy Production 38607655503 PASS, health/readiness và source asset hashes đã xác minh qua HTTPS. N8 bổ sung QA/diagnostics/runbook và sửa hẹp Metronic refresh đăng ký trùng card-remove body delegate; vendor/CSP/routing policy/financial backend giữ nguyên. Bản sửa N8 chưa deploy; runtime vẫn baseline N7. Tổng hợp ma trận và evidence tại [NAVIGATION_N8_ACCEPTANCE.md](NAVIGATION_N8_ACCEPTANCE.md) cùng PR N8. VPS2 offline, dùng Mongo/Chromium cô lập VPS1, không dùng DB/volume production cho QA. Chờ nghiệm thu thiết bị Android/PWA/TWA thật; Issue #48/Epic #40 vẫn mở. Không Full CI; không tự nâng cấp package Personal Profile đang cài.
+
 ## Navigation N3–N7 approval and merge — 2026-10-15
 
 Chủ repository duyệt N3–N7 và yêu cầu merge PR #52–#56. Giữ lịch sử dependency bằng merge commits; cập nhật nhánh N5/N6/N7 từ main, giải quyết xung đột tài liệu và giữ cả addon lifecycle/draft guards. Source N7 không đổi so với bản 1e34a0b đã kiểm thử; chỉ đồng bộ lịch sử/tài liệu. Fast CI phải PASS trên head mới trước merge. Evidence cuối tại PR #56. N8 vẫn PLANNED; không chạy Full CI hoặc tự thay package Personal Profile đã cài. Main CI/deploy/runtime SHA và health/readiness là chứng nhận riêng, không suy ra từ PR merge.
