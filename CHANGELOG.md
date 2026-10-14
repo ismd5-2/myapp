@@ -1,3 +1,9 @@
+## Navigation N8 acceptance tooling — 2026-10-15
+
+- Prevent repeated Metronic 8.2.1 card-remove body delegates during fragment refresh while retaining initial delegation and per-element plugins; restore the vendor API after refresh, without modifying vendor bundles.
+- Add a guest-only release/SHA/asset-hash canary, negative certification tests, bounded repeated-navigation resource regression and isolated core rollback drill. Reuse N1–N7 route/security/browser suites.
+- Document route coverage, native exceptions, current cache bounds, staging/canary gates, safe rollback and pending real Android acceptance in docs/NAVIGATION_N8_ACCEPTANCE.md. No routing policy/security/schema/vendor change, Full CI or automatic addon upgrade.
+
 ## Navigation N7 safe cross-document UX — 2026-10-14
 
 - Preserve same-scope Metronic AJAX and native transitions across CSP/layout; retain selected loader during native handoff and reset it on pageshow.

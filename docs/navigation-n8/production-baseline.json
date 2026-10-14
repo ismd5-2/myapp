@@ -1,0 +1,59 @@
+{
+  "expectedSha": "700a635f551759fedb82101c556a1eb02ed7055f",
+  "origin": "https://quangit.pro",
+  "time": "2026-10-14T18:28:28.066Z",
+  "results": [
+    {
+      "endpoint": "health",
+      "status": 200,
+      "sha": "700a635f551759fedb82101c556a1eb02ed7055f"
+    },
+    {
+      "endpoint": "ready",
+      "status": 200,
+      "sha": "700a635f551759fedb82101c556a1eb02ed7055f"
+    },
+    {
+      "asset": "/js/scripts.js",
+      "sha256": "6131051aef8e12c0ca18426a3c10bff391e5791cfc88b9278103b9a4f75eebc9",
+      "cacheControl": "max-age=60"
+    },
+    {
+      "asset": "/js/standalone-navigation.js",
+      "sha256": "af0d4aadbf00c1736035b25d971b63adc50b2fa9044a27a6247b81738c463dd7",
+      "cacheControl": "max-age=60"
+    },
+    {
+      "asset": "/css/custom.css",
+      "sha256": "79041046637ad563af8f640aa978088d70d7355b24e718361ed5e1e41d84e724",
+      "cacheControl": "max-age=60"
+    },
+    {
+      "asset": "/sw.js",
+      "sha256": "f745ee0bd288f3268a0477521e478abad2ce1c60ad273fa7032ef3bb287816dc",
+      "cacheControl": "no-cache, no-store, must-revalidate"
+    },
+    {
+      "coreDocument": "/auth/login",
+      "scriptRevision": null,
+      "cachePolicy": "bounded-unversioned-byte-verified"
+    },
+    {
+      "lang": "vi",
+      "guestAjax": 401,
+      "guestDocument": 302
+    },
+    {
+      "lang": "en",
+      "guestAjax": 401,
+      "guestDocument": 302
+    },
+    {
+      "homepage": "document",
+      "scope": "appearance",
+      "layout": null,
+      "standaloneAdapter": false,
+      "canonical": "<https://quangit.pro/>; rel=\"canonical\""
+    }
+  ]
+}
