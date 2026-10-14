@@ -7,6 +7,7 @@ const storage = require("./storage");
 const announcementTemplate = require("./announcementTemplate");
 
 const THEMES = ["light", "dark", "system"];
+const PAGE_LOADERS = ["metronic", "skeleton"];
 
 function value(key, fallback) {
   return config.get(key, fallback);
@@ -37,6 +38,9 @@ function get() {
       version: Number(value("pwa_icon_version", 1)) || 1
     },
     theme: normalizeTheme(value("site_theme", "system")),
+    pageLoader: PAGE_LOADERS.includes(value("site_page_loader", "skeleton"))
+      ? value("site_page_loader", "skeleton")
+      : "skeleton",
     language: normalizeLanguage(value("site_language", "vi")),
     languages: require("./i18n")
       .languages()
@@ -64,6 +68,9 @@ async function update(input = {}) {
   if (description.length > 500) throw new AppError(400, "admin.site_settings_invalid");
 
   const theme = normalizeTheme(input.theme ?? current.theme);
+  const pageLoader = input.pageLoader ?? current.pageLoader;
+  if (typeof pageLoader !== "string" || !PAGE_LOADERS.includes(pageLoader))
+    throw new AppError(400, "admin.site_settings_invalid");
   const language = normalizeLanguage(input.language ?? current.language);
   const maintenance = input.maintenance === undefined ? current.maintenance : input.maintenance === true;
   const requireEmailVerification =
@@ -112,6 +119,7 @@ async function update(input = {}) {
     { key: "site_title", value: appName, type: "string", description: "Site title" },
     { key: "siteDescription", value: description, type: "string", description: "Site description" },
     { key: "site_theme", value: theme, type: "string", description: "Default site theme" },
+    { key: "site_page_loader", value: pageLoader, type: "string", description: "Global page loading effect" },
     { key: "site_language", value: language, type: "string", description: "Default site language" },
     { key: "maintenance", value: maintenance, type: "boolean", description: "Maintenance mode" },
     {

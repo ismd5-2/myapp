@@ -393,3 +393,85 @@ body.page-loading {
 }
 /* OSINT connection credentials are managed in Admin Dashboard > Addons > OSINT. */
 [data-addon-page="osint"] [data-osint] > details { display: none !important; }
+
+/* Website > Basic: Metronic spinner or refined skeleton, both live in .page-loader. */
+.page-loader > .app-loader-metronic { display: none; }
+[data-page-loader-mode="metronic"] .page-loader > .app-loader-metronic {
+    display: flex;
+    width: 100%;
+    min-height: 100%;
+    align-self: center;
+    margin: 0 auto;
+}
+[data-page-loader-mode="metronic"] .page-loader > .app-skeleton-page { display: none; }
+.app-loader-logo {
+    display: block;
+    max-width: min(190px, 54vw);
+    max-height: 76px;
+    width: auto;
+    height: auto;
+    object-fit: contain;
+}
+.page-loader .app-page-loader-warning {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: min(430px, calc(100% - 2rem));
+    max-width: 100%;
+    z-index: 5;
+    background: var(--bs-body-bg);
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+.page-loader:has(.app-page-loader-warning) > .app-skeleton-page,
+.page-loader:has(.app-page-loader-warning) > .app-loader-metronic {
+    opacity: .14;
+}
+.page-loader.app-route-loader .app-loader-metronic { min-height: 100%; }
+
+/* Enhanced skeleton: softer cards, consistent spacing, and phone-sized tiles. */
+.app-skeleton-page { max-width: 1280px; }
+.app-skeleton-card {
+    box-shadow: 0 3px 18px rgba(12, 25, 45, .035);
+    border-radius: 1rem;
+}
+.app-skeleton-tile {
+    background: var(--bs-body-bg);
+    border-radius: .9rem;
+    box-shadow: 0 2px 12px rgba(10, 20, 30, .025);
+}
+.app-skeleton-header { border-radius: .8rem; }
+.app-skeleton-shape { border-radius: .55rem; }
+.app-skeleton-nav:nth-child(3) { width: 86%; }
+.app-skeleton-nav:nth-child(4) { width: 74%; }
+.app-skeleton-nav:nth-child(5) { width: 93%; }
+.app-skeleton-nav:nth-child(6) { width: 65%; }
+.app-skeleton-thumb { aspect-ratio: 16 / 6; }
+@media (max-width: 575.98px) {
+    .app-skeleton-grid { grid-template-columns: minmax(0, 1fr); }
+    .app-skeleton-thumb { aspect-ratio: 16 / 4; }
+    .app-skeleton-tile:nth-child(n+3) { display: none; }
+    .app-skeleton-card { padding: 1rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .app-loader-metronic .spinner-border { animation: none; border-right-color: transparent; }
+}
+/* Dashboard-like skeleton: compact KPI figures and a large data section. */
+.app-skeleton-tile-head { display: flex; align-items: center; gap: .85rem; margin-bottom: 1.05rem; }
+.app-skeleton-icon { width: 36px; height: 36px; border-radius: .75rem; flex: 0 0 auto; }
+.app-skeleton-caption { width: 42%; height: 13px; }
+.app-skeleton-metric { width: 58%; height: 26px; margin-bottom: .6rem; }
+.app-skeleton-detail { border-top: 1px solid var(--bs-border-color); margin-top: 1.5rem; padding-top: 1.25rem; }
+.app-skeleton-detail .app-skeleton-line { height: 16px; width: min(215px, 45%); }
+.app-skeleton-detail-chart { height: clamp(110px, 15vw, 210px); margin-top: 1.25rem; opacity: .6; }
+.app-skeleton-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+[data-bs-theme="light"] {
+    --app-skeleton-base: #e9edf4;
+    --app-skeleton-highlight: rgba(255,255,255,.64);
+}
+[data-bs-theme="dark"] {
+    --app-skeleton-base: #303844;
+    --app-skeleton-highlight: rgba(255,255,255,.065);
+}
+.app-skeleton-shape::after { animation-duration: 1.7s; }

@@ -1,3 +1,9 @@
+## Website loading mode selector — 2026-10-14
+
+- Admin Dashboard → Website → Cơ bản: choose Metronic logo + spinner or improved Skeleton (dark/light/mobile). Saved via existing site-settings API as site_page_loader, default skeleton for compatibility.
+- Long-loading warning after 12 seconds now supports Reload page or Wait longer (timer restarts without canceling the request). Same for first paint and AJAX transitions.
+- Added bilingual labels, regression tests and docs/PAGE_LOADER_MODES.md. No Full CI.
+
 ## AJAX route loading scope — 2026-10-14
 
 - Sửa loader của loadPage: giữ header/sidebar và footer mobile thay vì che trắng toàn màn hình; vẫn giữ skeleton toàn trang cho initial load.

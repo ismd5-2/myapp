@@ -1908,7 +1908,11 @@
       "modal_host_not_found": "Modal host not found",
       "modal_html_is_empty": "Modal HTML is empty",
       "bootstrap_modal_is_unavailable": "Bootstrap Modal is unavailable",
-      "loading": "Đang tải…"
+      "loading": "Đang tải…",
+      "page_loader_server_slow": "Máy chủ đang phản hồi chậm",
+      "page_loader_server_slow_detail": "Trang tải lâu hơn dự kiến. Bạn có thể tải lại trang hoặc tiếp tục chờ máy chủ.",
+      "page_loader_wait_more": "Chờ thêm",
+      "page_loader_reload": "Tải lại trang"
     },
     "security_defense": {
       "detect_anomalies_automatically_throttle_quarantine_and_escalate_c": "Phát hiện bất thường, tự giới hạn/cách ly và nâng mức bảo vệ Cloudflare khi cần.",
@@ -2435,7 +2439,13 @@
       "name_username_or_email": "Tên, username hoặc email",
       "choose_recipient": "Chọn người nhận",
       "path_within_this_website": "Đường dẫn trong website",
-      "notification_saved_for_the_recipient_push_is_sent_to_eligible_dev": "Đã lưu thông báo cho người nhận. Push được gửi nếu thiết bị đủ điều kiện."
+      "notification_saved_for_the_recipient_push_is_sent_to_eligible_dev": "Đã lưu thông báo cho người nhận. Push được gửi nếu thiết bị đủ điều kiện.",
+      "page_loader_mode": "Hiệu ứng tải trang",
+      "page_loader_explanation": "Áp dụng cho lần tải đầu tiên và khi chuyển trang bằng loadPage. Có thể thay đổi bất kỳ lúc nào.",
+      "page_loader_metronic": "Metronic mặc định",
+      "page_loader_metronic_hint": "Logo website, vòng xoay và trạng thái tải. Có Tải lại / Chờ thêm nếu máy chủ phản hồi chậm.",
+      "page_loader_skeleton": "Skeleton cải tiến",
+      "page_loader_skeleton_hint": "Khung chờ mô phỏng bố cục trang, shimmer nhẹ, tự thích ứng điện thoại và dark mode."
     },
     "global_search": {
       "no_results": "No results",

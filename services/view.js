@@ -52,6 +52,7 @@ function siteConfig() {
     site_copyright:
       normalizeCopyright(c.site_copyright) || String(c.app_name || process.env.APP_NAME || "Application").trim(),
     site_theme: ["light", "dark", "system"].includes(c.site_theme) ? c.site_theme : "system",
+    site_page_loader: c.site_page_loader === "metronic" ? "metronic" : "skeleton",
     site_language: require("./i18n").normalize(c.site_language),
     custom_code_version: Number(c.custom_code_version || 1) || 1,
     site_announcement_enabled: c.site_announcement_enabled === true,

@@ -7,14 +7,16 @@ const vm = require("node:vm");
 const root = path.resolve(__dirname, "../..");
 const read = file => fs.readFileSync(path.join(root, file), "utf8");
 
-test("page loader starts as an opaque skeleton overlay and supports progressive hide", () => {
+test("page loader supports Metronic and skeleton effects with progressive hide", () => {
   const container = read("views/themes/default/container.ejs");
   const css = read("public/css/custom.css");
 
   assert.match(container, /class="page-loader show" aria-hidden="false"/);
   assert.match(container, /app-skeleton-page/);
   assert.match(container, /app-skeleton-grid/);
-  assert.doesNotMatch(container, /spinner-border/);
+  assert.match(container, /app-loader-metronic/);
+  assert.match(container, /data-page-loader-mode/);
+  assert.match(container, /spinner-border/);
   assert.match(css, /\.page-loader\s*\{/);
   assert.match(css, /position:\s*fixed\s*!important/);
   assert.match(css, /inset:\s*0\s*!important/);
