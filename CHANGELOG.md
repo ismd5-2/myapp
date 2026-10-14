@@ -1,3 +1,9 @@
+## Docker D2 read-only details, stats and logs — 2026-10-15 (PR; not deployed)
+
+- Add per-container detail/stats (immutable ID, image ID, restart count, Docker CPU%/memory with sample timestamp) and gated docker.logs tail/follow/download, no lifecycle commands.
+- Fixed host agent allowlist/limits (timeout/96KB logs), Socket.IO permission/revocation/watch cleanup, Metronic vi/en pause/search/autoscroll with bounded buffering and gap warning.
+- No migrations, port or env changes. See docs/DOCKER_ADMIN_D2.md; full CI not run, production agent not updated.
+
 ## Docker D1 inventory read-only — 2026-10-15 (PR, not deployed)
 
 - Add Docker inventory tab under System Advanced: text-only searchable Metronic table, state/project filters, 10-row infinite paging, vi/en and safe AJAX lifecycle.

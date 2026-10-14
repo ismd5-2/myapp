@@ -1,3 +1,7 @@
+## Docker D2 — implementation in standalone PR, not deployed (2026-10-15)
+
+Following merged D1 PR #64, D2 Issue #60 adds per-container image ID/restartCount/CPU/RAM sampled metrics, log tail/follow/download with docker.logs permission and bounded read-only agent commands; Metronic vi/en, Socket.IO cleanup and no browser polling. Host scripts still require separate approved sync. No D3/D4/D5 features; no Full CI. Test/PR head evidence in PR discussion. See [DOCKER_ADMIN_D2.md](DOCKER_ADMIN_D2.md).
+
 ## Docker D1 — source ready for PR review, runtime not deployed (2026-10-15)
 
 Chỉ triển khai phạm vi Issue #59 trong Epic #58: inventory đọc Docker có quyền riêng, trang Admin Docker, host agent read-only và Socket.IO chung. Không bật restart/rebuild/log/multi-VPS. Tests/Fast CI được ghi tại PR sau khi chạy. Chưa cài host scripts vào production, chưa có runtime/Android evidence. Xem [DOCKER_ADMIN_D1.md](DOCKER_ADMIN_D1.md).

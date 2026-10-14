@@ -1,3 +1,7 @@
+## Docker D2 read-only details/log viewer — 2026-10-15 (NOT DEPLOYED)
+
+After D2 PR review/merge, sync scripts/update-agent.php and **new** scripts/docker-observe.php to the configured SSH forced-command updater on the Docker host before web deploy. Preserve D1 docker-inventory.php and SSH fingerprint/key permissions. No socket mount, env, port, volume or data migration. Details/log routes remain unavailable until agent scripts match; verify correct runtime SHA, permission gates and health/readiness, then read-only test only. Roll back web and host bundle consistently if needed. See docs/DOCKER_ADMIN_D2.md. No Full CI without owner request.
+
 ## Docker D1 read-only inventory — 2026-10-15 (NOT DEPLOYED)
 
 Agent bundle now adds scripts/docker-inventory.php and dispatcher allowlist in scripts/update-agent.php. Deploy these two host scripts **together** after PR review/merge via the existing forced-command updater synchronization. Web deployed before agent reports offline; never synthesize live data. No Docker socket mount, new SSH access, env, volume, migration or port. Check exact host/web SHA, docker ps -a count, role denial and health/readiness with only read commands. Rollback/web-only remains safe; see docs/DOCKER_ADMIN_D1.md.

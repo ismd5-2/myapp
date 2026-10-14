@@ -1,3 +1,7 @@
+## Docker D2 — REVIEW / NOT DEPLOYED · 2026-10-15
+
+Issue [#60](https://github.com/isbase64/myapp/issues/60) on top of D1 merge: read-only per-container details, Docker CPU/RAM sampling, bounded stdout/stderr tail and Socket.IO viewer with docker.logs, pause/search/download, vi/en, lifecycle cleanup. D3–D5 remain PLANNED; no host script rollout or production writes. Evidence in D2 PR. [Runbook](DOCKER_ADMIN_D2.md).
+
 ## Docker management D1 — REVIEW / NOT DEPLOYED · 2026-10-15
 
 Epic [#58](https://github.com/isbase64/myapp/issues/58), D1 [#59](https://github.com/isbase64/myapp/issues/59): PR riêng cho inventory read-only, docker.read, host agent 100/page, API, Socket.IO watch và Metronic vi/en. Local test + Fast CI/PR evidence theo Issue/PR, chưa cấp quyền thao tác D2–D4, D5 multi-host vẫn PLANNED. Chưa đồng bộ host agent hay deploy production. Runbook: [DOCKER_ADMIN_D1.md](DOCKER_ADMIN_D1.md).
