@@ -453,6 +453,14 @@ try {
         require_once __DIR__ . '/docker-inventory.php';
         outputJson(dockerInventoryHost((int) $match[1]));
     }
+    if (preg_match('/^docker-detail ([a-f0-9]{64})$/', $command, $match)) {
+        require_once __DIR__ . '/docker-observe.php';
+        outputJson(dockerObserveDetail($match[1]));
+    }
+    if (preg_match('/^docker-logs ([a-f0-9]{64}) (50|100|200|500) (0|[1-9][0-9]{0,11})$/', $command, $match)) {
+        require_once __DIR__ . '/docker-observe.php';
+        outputJson(dockerObserveLogs($match[1], (int) $match[2], (int) $match[3]));
+    }
     if ($command === 'assistant-status') {
         require_once __DIR__ . '/admin-assistant-status.php';
         outputJson(adminAssistantHostStatus());

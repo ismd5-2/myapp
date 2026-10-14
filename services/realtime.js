@@ -16,6 +16,7 @@ const sloCapacity = require("./sloCapacity");
 const systemTasks = require("./systemTasks");
 const systemUpdates = require("./systemUpdates");
 const dockerInventory = require("./dockerInventory");
+const dockerObserve = require("./dockerObserve");
 const loadBalancer = require("./loadBalancer");
 const sshTerminal = require("./sshTerminal");
 const realtimeCluster = require("./realtimeCluster");
@@ -45,6 +46,7 @@ function notifyReplaced(socket) {
   systemTasks.unsubscribe(socket);
   systemUpdates.unsubscribe(socket);
   dockerInventory.unsubscribe(socket);
+  dockerObserve.unsubscribe(socket);
   loadBalancer.unsubscribe(socket);
   sshTerminal.close(socket, { emit: false });
   socket.leave(userChannel(socket.data.userId));
@@ -124,6 +126,7 @@ async function resyncCluster() {
           systemTasks.unsubscribe(socket);
           systemUpdates.unsubscribe(socket);
           dockerInventory.unsubscribe(socket);
+          dockerObserve.unsubscribe(socket);
           loadBalancer.unsubscribe(socket);
         }
         sshTerminal.close(socket, { emit: false });
@@ -357,6 +360,29 @@ function init(server) {
         }
       });
 
+      let lastDockerLogWatch = 0;
+      socket.on("system:docker-log-watch", async (payload, ack) => {
+        if (payload === null) {
+          dockerObserve.unsubscribe(socket);
+          lastDockerLogWatch = 0;
+          return;
+        }
+        if (typeof ack !== "function") return;
+        if (!canAdmin("docker.logs")) return ack({ error: "forbidden" });
+        if (Date.now() - lastDockerLogWatch < 1000) return ack({ error: "busy" });
+        lastDockerLogWatch = Date.now();
+        try {
+          const data = await dockerObserve.subscribe(socket, payload);
+          if (!canAdmin("docker.logs")) {
+            dockerObserve.unsubscribe(socket);
+            return ack({ error: "forbidden" });
+          }
+          ack(data);
+        } catch {
+          ack({ error: "unavailable" });
+        }
+      });
+
       let lastLbWatch = 0;
       socket.on("system:loadbalancer-watch", async (enabled, ack) => {
         if (enabled !== true) {
@@ -531,6 +557,7 @@ function init(server) {
         systemTasks.unsubscribe(socket);
         systemUpdates.unsubscribe(socket);
         dockerInventory.unsubscribe(socket);
+        dockerObserve.unsubscribe(socket);
         loadBalancer.unsubscribe(socket);
         sshTerminal.close(socket, { emit: false });
         if (socket.data.userId) {
@@ -791,6 +818,7 @@ function close() {
   systemHealth.stop();
   systemUpdates.close();
   dockerInventory.close();
+  dockerObserve.close();
   loadBalancer.close();
   realtimeCluster.setHandler(null);
   realtimeCluster.setReconnectHandler(null);

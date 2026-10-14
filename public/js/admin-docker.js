@@ -1,6 +1,6 @@
 "use strict";
 /** D1 read-only Metronic Docker inventory; no commands that change container state. */
-window.renderDockerInventory = panel => {
+window.renderDockerInventory = (panel, options = {}) => {
   const socket = window.App?.socket;
   const t = key => App.t(`docker_inventory.${key}`);
   const el = (tag, value = "", cls = "") => {
@@ -16,6 +16,8 @@ window.renderDockerInventory = panel => {
   let shown = 0;
   let infinite = null;
   const active = () => !disposed && panel.isConnected;
+  let detailCleanup = null;
+  const detailHost = el("div");
 
   const heading = el("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-4 mb-5");
   const title = el("div");
@@ -72,7 +74,12 @@ window.renderDockerInventory = panel => {
   const warning = el("p", "", "text-warning fs-7 mt-3 d-none");
   body.append(filters, count, scroll, warning);
   card.append(body);
-  panel.replaceChildren(heading, info, card);
+  panel.replaceChildren(heading, info, card, detailHost);
+  function openDetail(id, logs) {
+    detailCleanup?.();
+    detailCleanup = window.renderDockerDetail(detailHost, id, { logs, canLogs: Boolean(options.canLogs) });
+    detailHost.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
 
   function fillSelect(control, options) {
     const old = control.value;
@@ -114,6 +121,13 @@ window.renderDockerInventory = panel => {
         el("span", [item.project, item.service].filter(Boolean).join(" / ") || "—", "text-break"),
         el("span", t(item.group?.replace("-", "_") || "external"))
       ];
+      if (typeof window.renderDockerDetail === "function") {
+        const actions = [{ label: App.t("docker_observe.details"), action: () => openDetail(item.containerId, false) }];
+        if (options.canLogs)
+          actions.push({ label: App.t("docker_observe.logs"), action: () => openDetail(item.containerId, true) });
+        const menu = App.actionMenu(actions, { label: App.t("login_security.actions") });
+        cells[0].append(menu);
+      }
       cells.forEach(content => {
         const td = el("td", "", "fs-7");
         td.append(content);
@@ -215,6 +229,8 @@ window.renderDockerInventory = panel => {
 
   return () => {
     disposed = true;
+    detailCleanup?.();
+    detailCleanup = null;
     requestSeq++;
     infinite?.destroy();
     socket?.emit("system:docker-inventory-watch", false);

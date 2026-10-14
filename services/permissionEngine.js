@@ -32,6 +32,7 @@ const CORE_GRANTS = [
   "email.read",
   "email.write",
   "docker.read",
+  "docker.logs",
   "system.read",
   "system.write",
   "updates.read",
