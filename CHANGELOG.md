@@ -1,3 +1,10 @@
+## Navigation N7 safe cross-document UX — 2026-10-14
+
+- Preserve same-scope Metronic AJAX and native transitions across CSP/layout; retain selected loader during native handoff and reset it on pageshow.
+- Apply existing draft guards to explicit native page commands, keep browser ownership of native anchors/resources and reject unsafe programmatic destinations.
+- Personal Profile sample 1.0.5 supports configured Metronic/Skeleton feedback, translated timeout actions and accessible status. No CSP/session/service-worker/financial changes, automatic addon updates, Full CI or deployment.
+- Real scope/shell matrix, fault/PWA/auth smoke, regression and Fast CI evidence in the N7 PR; docs/NAVIGATION_N7_TRANSITIONS.md contains before/after and rollback.
+
 ## Navigation N6 Addons — 2026-10-14
 
 Issue #46: additive authorized route metadata, owned App.mountAddon lifecycle and identifier-free registry synchronization. New independently installed sample verifies automatic menu/static/dynamic navigation without an addon router declaration. Preserve N2/N3 scope/CSP/auth/commerce/native behavior and legacy addons. Separate review branch on N5/N3; targeted/Fast CI evidence in PR. No Full CI or deployment. See docs/NAVIGATION_N6_ADDONS.md.

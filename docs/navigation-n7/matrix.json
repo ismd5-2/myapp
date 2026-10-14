@@ -1,0 +1,578 @@
+[
+  {
+    "width": 390,
+    "lang": "vi",
+    "theme": "light",
+    "mode": "skeleton",
+    "from": "/app",
+    "to": "/wallet",
+    "navigation": "ajax"
+  },
+  {
+    "width": 390,
+    "lang": "vi",
+    "theme": "light",
+    "mode": "skeleton",
+    "from": "/app",
+    "to": "/profile?tab=security",
+    "navigation": "native"
+  },
+  {
+    "width": 390,
+    "lang": "vi",
+    "theme": "light",
+    "mode": "skeleton",
+    "from": "/app",
+    "to": "/addons/navigation-sample",
+    "navigation": "native"
+  },
+  {
+    "width": 390,
+    "lang": "vi",
+    "theme": "light",
+    "mode": "skeleton",
+    "from": "/app",
+    "to": "/share/personal-profile/n7-owner",
+    "navigation": "native"
+  },
+  {
+    "width": 390,
+    "lang": "vi",
+    "theme": "light",
+    "mode": "skeleton",
+    "from": "/profile",
+    "to": "/wallet",
+    "navigation": "native"
+  },
+  {
+    "width": 390,
+    "lang": "vi",
+    "theme": "light",
+    "mode": "skeleton",
+    "from": "/profile",
+    "to": "/profile?tab=security",
+    "navigation": "ajax"
+  },
+  {
+    "width": 390,
+    "lang": "vi",
+    "theme": "light",
+    "mode": "skeleton",
+    "from": "/profile",
+    "to": "/addons/navigation-sample",
+    "navigation": "native"
+  },
+  {
+    "width": 390,
+    "lang": "vi",
+    "theme": "light",
+    "mode": "skeleton",
+    "from": "/profile",
+    "to": "/share/personal-profile/n7-owner",
+    "navigation": "native"
+  },
+  {
+    "width": 390,
+    "lang": "vi",
+    "theme": "light",
+    "mode": "skeleton",
+    "from": "/addons/manage",
+    "to": "/wallet",
+    "navigation": "native"
+  },
+  {
+    "width": 390,
+    "lang": "vi",
+    "theme": "light",
+    "mode": "skeleton",
+    "from": "/addons/manage",
+    "to": "/profile?tab=security",
+    "navigation": "native"
+  },
+  {
+    "width": 390,
+    "lang": "vi",
+    "theme": "light",
+    "mode": "skeleton",
+    "from": "/addons/manage",
+    "to": "/addons/navigation-sample",
+    "navigation": "ajax"
+  },
+  {
+    "width": 390,
+    "lang": "vi",
+    "theme": "light",
+    "mode": "skeleton",
+    "from": "/addons/manage",
+    "to": "/share/personal-profile/n7-owner",
+    "navigation": "native"
+  },
+  {
+    "width": 390,
+    "lang": "vi",
+    "theme": "light",
+    "mode": "skeleton",
+    "from": "/",
+    "to": "/wallet",
+    "navigation": "native"
+  },
+  {
+    "width": 390,
+    "lang": "vi",
+    "theme": "light",
+    "mode": "skeleton",
+    "from": "/",
+    "to": "/profile?tab=security",
+    "navigation": "native"
+  },
+  {
+    "width": 390,
+    "lang": "vi",
+    "theme": "light",
+    "mode": "skeleton",
+    "from": "/",
+    "to": "/addons/navigation-sample",
+    "navigation": "native"
+  },
+  {
+    "width": 390,
+    "lang": "vi",
+    "theme": "light",
+    "mode": "skeleton",
+    "from": "/",
+    "to": "/share/personal-profile/n7-owner",
+    "navigation": "native"
+  },
+  {
+    "width": 390,
+    "lang": "en",
+    "theme": "dark",
+    "mode": "metronic",
+    "from": "/app",
+    "to": "/wallet",
+    "navigation": "ajax"
+  },
+  {
+    "width": 390,
+    "lang": "en",
+    "theme": "dark",
+    "mode": "metronic",
+    "from": "/app",
+    "to": "/profile?tab=security",
+    "navigation": "native"
+  },
+  {
+    "width": 390,
+    "lang": "en",
+    "theme": "dark",
+    "mode": "metronic",
+    "from": "/app",
+    "to": "/addons/navigation-sample",
+    "navigation": "native"
+  },
+  {
+    "width": 390,
+    "lang": "en",
+    "theme": "dark",
+    "mode": "metronic",
+    "from": "/app",
+    "to": "/share/personal-profile/n7-owner",
+    "navigation": "native"
+  },
+  {
+    "width": 390,
+    "lang": "en",
+    "theme": "dark",
+    "mode": "metronic",
+    "from": "/profile",
+    "to": "/wallet",
+    "navigation": "native"
+  },
+  {
+    "width": 390,
+    "lang": "en",
+    "theme": "dark",
+    "mode": "metronic",
+    "from": "/profile",
+    "to": "/profile?tab=security",
+    "navigation": "ajax"
+  },
+  {
+    "width": 390,
+    "lang": "en",
+    "theme": "dark",
+    "mode": "metronic",
+    "from": "/profile",
+    "to": "/addons/navigation-sample",
+    "navigation": "native"
+  },
+  {
+    "width": 390,
+    "lang": "en",
+    "theme": "dark",
+    "mode": "metronic",
+    "from": "/profile",
+    "to": "/share/personal-profile/n7-owner",
+    "navigation": "native"
+  },
+  {
+    "width": 390,
+    "lang": "en",
+    "theme": "dark",
+    "mode": "metronic",
+    "from": "/addons/manage",
+    "to": "/wallet",
+    "navigation": "native"
+  },
+  {
+    "width": 390,
+    "lang": "en",
+    "theme": "dark",
+    "mode": "metronic",
+    "from": "/addons/manage",
+    "to": "/profile?tab=security",
+    "navigation": "native"
+  },
+  {
+    "width": 390,
+    "lang": "en",
+    "theme": "dark",
+    "mode": "metronic",
+    "from": "/addons/manage",
+    "to": "/addons/navigation-sample",
+    "navigation": "ajax"
+  },
+  {
+    "width": 390,
+    "lang": "en",
+    "theme": "dark",
+    "mode": "metronic",
+    "from": "/addons/manage",
+    "to": "/share/personal-profile/n7-owner",
+    "navigation": "native"
+  },
+  {
+    "width": 390,
+    "lang": "en",
+    "theme": "dark",
+    "mode": "metronic",
+    "from": "/",
+    "to": "/wallet",
+    "navigation": "native"
+  },
+  {
+    "width": 390,
+    "lang": "en",
+    "theme": "dark",
+    "mode": "metronic",
+    "from": "/",
+    "to": "/profile?tab=security",
+    "navigation": "native"
+  },
+  {
+    "width": 390,
+    "lang": "en",
+    "theme": "dark",
+    "mode": "metronic",
+    "from": "/",
+    "to": "/addons/navigation-sample",
+    "navigation": "native"
+  },
+  {
+    "width": 390,
+    "lang": "en",
+    "theme": "dark",
+    "mode": "metronic",
+    "from": "/",
+    "to": "/share/personal-profile/n7-owner",
+    "navigation": "native"
+  },
+  {
+    "width": 1280,
+    "lang": "vi",
+    "theme": "dark",
+    "mode": "metronic",
+    "from": "/app",
+    "to": "/wallet",
+    "navigation": "ajax"
+  },
+  {
+    "width": 1280,
+    "lang": "vi",
+    "theme": "dark",
+    "mode": "metronic",
+    "from": "/app",
+    "to": "/profile?tab=security",
+    "navigation": "native"
+  },
+  {
+    "width": 1280,
+    "lang": "vi",
+    "theme": "dark",
+    "mode": "metronic",
+    "from": "/app",
+    "to": "/addons/navigation-sample",
+    "navigation": "native"
+  },
+  {
+    "width": 1280,
+    "lang": "vi",
+    "theme": "dark",
+    "mode": "metronic",
+    "from": "/app",
+    "to": "/share/personal-profile/n7-owner",
+    "navigation": "native"
+  },
+  {
+    "width": 1280,
+    "lang": "vi",
+    "theme": "dark",
+    "mode": "metronic",
+    "from": "/profile",
+    "to": "/wallet",
+    "navigation": "native"
+  },
+  {
+    "width": 1280,
+    "lang": "vi",
+    "theme": "dark",
+    "mode": "metronic",
+    "from": "/profile",
+    "to": "/profile?tab=security",
+    "navigation": "ajax"
+  },
+  {
+    "width": 1280,
+    "lang": "vi",
+    "theme": "dark",
+    "mode": "metronic",
+    "from": "/profile",
+    "to": "/addons/navigation-sample",
+    "navigation": "native"
+  },
+  {
+    "width": 1280,
+    "lang": "vi",
+    "theme": "dark",
+    "mode": "metronic",
+    "from": "/profile",
+    "to": "/share/personal-profile/n7-owner",
+    "navigation": "native"
+  },
+  {
+    "width": 1280,
+    "lang": "vi",
+    "theme": "dark",
+    "mode": "metronic",
+    "from": "/addons/manage",
+    "to": "/wallet",
+    "navigation": "native"
+  },
+  {
+    "width": 1280,
+    "lang": "vi",
+    "theme": "dark",
+    "mode": "metronic",
+    "from": "/addons/manage",
+    "to": "/profile?tab=security",
+    "navigation": "native"
+  },
+  {
+    "width": 1280,
+    "lang": "vi",
+    "theme": "dark",
+    "mode": "metronic",
+    "from": "/addons/manage",
+    "to": "/addons/navigation-sample",
+    "navigation": "ajax"
+  },
+  {
+    "width": 1280,
+    "lang": "vi",
+    "theme": "dark",
+    "mode": "metronic",
+    "from": "/addons/manage",
+    "to": "/share/personal-profile/n7-owner",
+    "navigation": "native"
+  },
+  {
+    "width": 1280,
+    "lang": "vi",
+    "theme": "dark",
+    "mode": "metronic",
+    "from": "/",
+    "to": "/wallet",
+    "navigation": "native"
+  },
+  {
+    "width": 1280,
+    "lang": "vi",
+    "theme": "dark",
+    "mode": "metronic",
+    "from": "/",
+    "to": "/profile?tab=security",
+    "navigation": "native"
+  },
+  {
+    "width": 1280,
+    "lang": "vi",
+    "theme": "dark",
+    "mode": "metronic",
+    "from": "/",
+    "to": "/addons/navigation-sample",
+    "navigation": "native"
+  },
+  {
+    "width": 1280,
+    "lang": "vi",
+    "theme": "dark",
+    "mode": "metronic",
+    "from": "/",
+    "to": "/share/personal-profile/n7-owner",
+    "navigation": "native"
+  },
+  {
+    "width": 1280,
+    "lang": "en",
+    "theme": "light",
+    "mode": "skeleton",
+    "from": "/app",
+    "to": "/wallet",
+    "navigation": "ajax"
+  },
+  {
+    "width": 1280,
+    "lang": "en",
+    "theme": "light",
+    "mode": "skeleton",
+    "from": "/app",
+    "to": "/profile?tab=security",
+    "navigation": "native"
+  },
+  {
+    "width": 1280,
+    "lang": "en",
+    "theme": "light",
+    "mode": "skeleton",
+    "from": "/app",
+    "to": "/addons/navigation-sample",
+    "navigation": "native"
+  },
+  {
+    "width": 1280,
+    "lang": "en",
+    "theme": "light",
+    "mode": "skeleton",
+    "from": "/app",
+    "to": "/share/personal-profile/n7-owner",
+    "navigation": "native"
+  },
+  {
+    "width": 1280,
+    "lang": "en",
+    "theme": "light",
+    "mode": "skeleton",
+    "from": "/profile",
+    "to": "/wallet",
+    "navigation": "native"
+  },
+  {
+    "width": 1280,
+    "lang": "en",
+    "theme": "light",
+    "mode": "skeleton",
+    "from": "/profile",
+    "to": "/profile?tab=security",
+    "navigation": "ajax"
+  },
+  {
+    "width": 1280,
+    "lang": "en",
+    "theme": "light",
+    "mode": "skeleton",
+    "from": "/profile",
+    "to": "/addons/navigation-sample",
+    "navigation": "native"
+  },
+  {
+    "width": 1280,
+    "lang": "en",
+    "theme": "light",
+    "mode": "skeleton",
+    "from": "/profile",
+    "to": "/share/personal-profile/n7-owner",
+    "navigation": "native"
+  },
+  {
+    "width": 1280,
+    "lang": "en",
+    "theme": "light",
+    "mode": "skeleton",
+    "from": "/addons/manage",
+    "to": "/wallet",
+    "navigation": "native"
+  },
+  {
+    "width": 1280,
+    "lang": "en",
+    "theme": "light",
+    "mode": "skeleton",
+    "from": "/addons/manage",
+    "to": "/profile?tab=security",
+    "navigation": "native"
+  },
+  {
+    "width": 1280,
+    "lang": "en",
+    "theme": "light",
+    "mode": "skeleton",
+    "from": "/addons/manage",
+    "to": "/addons/navigation-sample",
+    "navigation": "ajax"
+  },
+  {
+    "width": 1280,
+    "lang": "en",
+    "theme": "light",
+    "mode": "skeleton",
+    "from": "/addons/manage",
+    "to": "/share/personal-profile/n7-owner",
+    "navigation": "native"
+  },
+  {
+    "width": 1280,
+    "lang": "en",
+    "theme": "light",
+    "mode": "skeleton",
+    "from": "/",
+    "to": "/wallet",
+    "navigation": "native"
+  },
+  {
+    "width": 1280,
+    "lang": "en",
+    "theme": "light",
+    "mode": "skeleton",
+    "from": "/",
+    "to": "/profile?tab=security",
+    "navigation": "native"
+  },
+  {
+    "width": 1280,
+    "lang": "en",
+    "theme": "light",
+    "mode": "skeleton",
+    "from": "/",
+    "to": "/addons/navigation-sample",
+    "navigation": "native"
+  },
+  {
+    "width": 1280,
+    "lang": "en",
+    "theme": "light",
+    "mode": "skeleton",
+    "from": "/",
+    "to": "/share/personal-profile/n7-owner",
+    "navigation": "native"
+  }
+]
