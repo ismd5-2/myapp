@@ -786,6 +786,88 @@
     pageLifecycleController = new AbortController();
   }
 
+  const pageNavigationGuards = new Set();
+  const formDrafts = new WeakMap();
+
+  function addNavigationGuard(guard) {
+    pageNavigationGuards.add(guard);
+    let unregisterCleanup = () => {};
+    const unregister = () => {
+      pageNavigationGuards.delete(guard);
+      unregisterCleanup();
+    };
+    unregisterCleanup = onPageCleanup(unregister);
+    return unregister;
+  }
+
+  async function confirmPageNavigation(next) {
+    if (!(await confirmProfileDraft())) return false;
+    for (const guard of [...pageNavigationGuards]) {
+      if ((await guard(next)) === false) return false;
+    }
+    return true;
+  }
+
+  // Opt-in to current UI drafts only; receipt/idempotency state is never cleared or rewritten.
+  function watchFormDraft(form) {
+    if (formDrafts.has(form)) return formDrafts.get(form);
+    const snapshot = () =>
+      JSON.stringify(
+        [...form.querySelectorAll("input,textarea,select")]
+          .filter(el => !["hidden", "button", "submit", "reset"].includes(el.type))
+          .map(el => [
+            el.name,
+            el.type,
+            el.type === "file"
+              ? [...el.files].map(file => [file.name, file.size, file.lastModified])
+              : ["checkbox", "radio"].includes(el.type)
+                ? el.checked
+                : el.multiple
+                  ? [...el.selectedOptions].map(option => option.value)
+                  : el.value
+          ])
+      );
+    let baseline = snapshot(),
+      touched = false,
+      destroyed = false;
+    const changed = () => {
+      touched = true;
+    };
+    const isDirty = () => !destroyed && form.isConnected && touched && snapshot() !== baseline;
+    form.addEventListener("input", changed);
+    form.addEventListener("change", changed);
+    const unregisterGuard = addNavigationGuard(() => !isDirty() || App.confirm(App.t("profile.discard_changes")));
+    let unregisterCleanup = () => {};
+    const draft = {
+      isDirty,
+      checkpoint: snapshot,
+      markClean(saved = snapshot()) {
+        baseline = saved;
+        touched = touched && snapshot() !== baseline;
+      },
+      destroy() {
+        if (destroyed) return;
+        destroyed = true;
+        form.removeEventListener("input", changed);
+        form.removeEventListener("change", changed);
+        unregisterGuard();
+        unregisterCleanup();
+        formDrafts.delete(form);
+      }
+    };
+    unregisterCleanup = onPageCleanup(draft.destroy);
+    formDrafts.set(form, draft);
+    return draft;
+  }
+
+  function markFormClean(form, checkpoint) {
+    formDrafts.get(form)?.markClean(checkpoint);
+  }
+
+  function formDraftSnapshot(form) {
+    return formDrafts.get(form)?.checkpoint();
+  }
+
   function rememberPageScroll() {
     const state = history.state || {};
     history.replaceState({ ...state, appNavigation: { scroll: [scrollX, scrollY] } }, "", location.href);
@@ -877,7 +959,7 @@
       renderedUrl = href;
       return true;
     }
-    const confirmed = await confirmProfileDraft();
+    const confirmed = await confirmPageNavigation(next.href);
     if (generation !== navigationGeneration) return false;
     if (!confirmed) {
       if (!push) history.pushState({ ...history.state, url: renderedUrl }, "", renderedUrl);
@@ -1258,6 +1340,12 @@
     onPageCleanup,
     mountAddon,
     unmountAddon: subject => addonMounts.get(addonRoot(subject))?.dispose(),
+
+    addNavigationGuard,
+    confirmPageNavigation,
+    watchFormDraft,
+    markFormClean,
+    formDraftSnapshot,
     pageLifecycle: () => ({ signal: pageLifecycleController.signal, onCleanup: onPageCleanup }),
     showPageLoader,
     hidePageLoader,

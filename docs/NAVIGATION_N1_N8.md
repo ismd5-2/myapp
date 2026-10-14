@@ -135,3 +135,5 @@ N5 Public/Profile: [NAVIGATION_N5_PUBLIC_PROFILE.md](NAVIGATION_N5_PUBLIC_PROFIL
 
 
 N6 Addons: [NAVIGATION_N6_ADDONS.md](NAVIGATION_N6_ADDONS.md), Issue #46, PR_REVIEW trên N5 5bc457d (phụ thuộc PR #54 và PR #52 chưa merge). Metadata route từ catalog được phép, owned mount/unmount API, registry socket đồng bộ và addon mẫu mới không đăng ký router. Main/runtime vẫn N2 728362d; N4 PR #53 là sibling không nằm trong N6. Evidence kiểm thử/Fast CI cuối ở PR riêng; không Full CI/deploy. N7–N8 chưa triển khai.
+
+N4 protected navigation: [NAVIGATION_N4_PROTECTED.md](NAVIGATION_N4_PROTECTED.md), Issue #44, PR_REVIEW trên N3 a53e14e (phụ thuộc PR #52 chưa merge). N4-only diff, browser/Fast CI evidence và rollback ghi trong PR riêng. N5–N8 chưa triển khai; không Full CI hoặc tự deploy.
