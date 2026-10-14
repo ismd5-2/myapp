@@ -1,3 +1,6 @@
+## Docker management D1 — REVIEW / NOT DEPLOYED · 2026-10-15
+
+Epic [#58](https://github.com/isbase64/myapp/issues/58), D1 [#59](https://github.com/isbase64/myapp/issues/59): PR riêng cho inventory read-only, docker.read, host agent 100/page, API, Socket.IO watch và Metronic vi/en. Local test + Fast CI/PR evidence theo Issue/PR, chưa cấp quyền thao tác D2–D4, D5 multi-host vẫn PLANNED. Chưa đồng bộ host agent hay deploy production. Runbook: [DOCKER_ADMIN_D1.md](DOCKER_ADMIN_D1.md).
 <!-- N3–N7 approval/merge batch: PR #52–#56, owner approval 2026-10-15; runtime evidence is tracked separately. -->
 ## Roadmap chuẩn hóa điều hướng toàn domain — N1–N8 (Codex) · 2026-10-14
 

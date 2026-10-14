@@ -37,6 +37,7 @@
     let capacityCleanup = null;
     let tasksCleanup = null;
     let updatesCleanup = null;
+    let dockerCleanup = null;
     let sshCleanup = null;
     let operationsCleanup = null;
     function stopSystemLogsLive() {
@@ -1322,6 +1323,10 @@
         },
         emails,
         logs: systemLogs,
+        docker: async () => {
+          await loadScript("/js/admin-docker.js");
+          dockerCleanup = window.renderDockerInventory(panel);
+        },
         tasks: async () => {
           await loadScript("/js/system-tasks.js");
           tasksCleanup = window.renderSystemTasks(panel, vi);
@@ -1371,6 +1376,8 @@
         tasksCleanup = null;
         updatesCleanup?.();
         updatesCleanup = null;
+        dockerCleanup?.();
+        dockerCleanup = null;
         sshCleanup?.();
         sshCleanup = null;
         if (typeof operationsCleanup === "function") operationsCleanup();

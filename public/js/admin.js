@@ -302,6 +302,7 @@
       defense: "security",
       core: "security",
       tasks: "system",
+      docker: "system",
       updates: "system",
       mobileApp: "mobileApp",
       health: "system",
@@ -347,6 +348,7 @@
         tabs: [
           ["defense", App.t("frontend.admin.security_defense_center")],
           ["tasks", App.t("admin.tasks")],
+          ["docker", App.t("docker_inventory.title")],
           ["updates", App.t("frontend.admin.updates")],
           ["mobileApp", App.t("mobile_app.title")],
           ["health", App.t("admin.health")],
@@ -381,6 +383,7 @@
       configs: "settings.read",
       layout: "layout.read",
       tasks: "system.read",
+      docker: "docker.read",
       health: "system.read",
       capacity: "system.read",
       "release-smoke": "system.read",

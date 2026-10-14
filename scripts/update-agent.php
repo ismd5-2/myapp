@@ -449,6 +449,10 @@ try {
         $input = file_get_contents('php://stdin', false, null, 0, 196609);
         outputJson(patchStart($match[1], $match[2], (string) $input));
     }
+    if (preg_match('/^docker-inventory (0|[1-9][0-9]{0,4})$/', $command, $match)) {
+        require_once __DIR__ . '/docker-inventory.php';
+        outputJson(dockerInventoryHost((int) $match[1]));
+    }
     if ($command === 'assistant-status') {
         require_once __DIR__ . '/admin-assistant-status.php';
         outputJson(adminAssistantHostStatus());

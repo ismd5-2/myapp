@@ -1,3 +1,8 @@
+## Docker D1 inventory read-only — 2026-10-15 (PR, not deployed)
+
+- Add Docker inventory tab under System Advanced: text-only searchable Metronic table, state/project filters, 10-row infinite paging, vi/en and safe AJAX lifecycle.
+- Read-only SSH host agent with bounded 100-row pages, Docker State health/uptime/exit code, no env/mounts/secrets; HTTP permission docker.read and shared Socket.IO watcher.
+- Host/offline disclosure and >2,000-row explicit partial indicator; no lifecycle operations, host deployment, Full CI or production changes. See docs/DOCKER_ADMIN_D1.md.
 ## Navigation N8 acceptance tooling — 2026-10-15
 
 - Prevent repeated Metronic 8.2.1 card-remove body delegates during fragment refresh while retaining initial delegation and per-element plugins; restore the vendor API after refresh, without modifying vendor bundles.
