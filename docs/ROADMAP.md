@@ -1,3 +1,22 @@
+## Roadmap chuẩn hóa điều hướng toàn domain — N1–N8 (Codex) · 2026-10-14
+
+**Trạng thái: PLANNED.** [Epic #40](https://github.com/isbase64/myapp/issues/40) · [Lộ trình chi tiết và hướng dẫn Codex](NAVIGATION_N1_N8.md).
+
+| Phần | Mục tiêu | Issue | Phụ thuộc | Tình trạng |
+| --- | --- | --- | --- | --- |
+| N1 | Kiểm kê route, layout, CSP | [#41](https://github.com/isbase64/myapp/issues/41) | — | PLANNED |
+| N2 | Backend HTML fragment contract | [#42](https://github.com/isbase64/myapp/issues/42) | N1 | PLANNED |
+| N3 | App.navigate/loadPage frontend lifecycle | [#43](https://github.com/isbase64/myapp/issues/43) | N1, N2 | PLANNED |
+| N4 | Protected Admin, Mobile, Wallet, Shop | [#44](https://github.com/isbase64/myapp/issues/44) | N3 | PLANNED |
+| N5 | Profile, Public và Personal Profile | [#45](https://github.com/isbase64/myapp/issues/45) | N3 | PLANNED |
+| N6 | Addons tự động tích hợp loadPage | [#46](https://github.com/isbase64/myapp/issues/46) | N2, N3, N5 | PLANNED |
+| N7 | Cross-layout/CSP an toàn và UX | [#47](https://github.com/isbase64/myapp/issues/47) | N4, N5, N6 | PLANNED |
+| N8 | QA, staging, production rollout/rollback | [#48](https://github.com/isbase64/myapp/issues/48) | N1–N7 | PLANNED |
+
+**Quy tắc:** mỗi N# = một Issue và PR riêng để giao Codex; kiểm tra baseline từ PR #35, giữ native fallback khi khác CSP/layout/auth/download, dùng Metronic 8.2.1 + i18n, test liên quan + Fast CI; **không chạy Full CI hoặc deploy production nếu chưa được yêu cầu/duyệt**. N8 có thể xây test matrix sớm nhưng chỉ đóng khi các bước phụ thuộc đã được nghiệm thu.
+
+---
+
 ## Website page loader options — 2026-10-14
 
 - [x] Two user-editable page-loading effects under Website → Basic and validated DB-backed persistence.
