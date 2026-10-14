@@ -656,6 +656,117 @@
     return () => pageCleanups.delete(cleanup);
   }
 
+  // Opt-in owned resources, one mount per rendered addon root. No eval or script URLs.
+  const addonMounts = new WeakMap();
+  window.addEventListener("pageshow", event => {
+    if (event.persisted && addonMounts.get(addonRoot())?.signal.aborted) location.reload();
+  });
+  function mountAddon(subject, factory) {
+    const root = addonRoot(subject);
+    if (!root?.isConnected || typeof factory !== "function") throw new TypeError("Invalid addon mount");
+    if (addonMounts.has(root)) return addonMounts.get(root);
+    const controller = new AbortController(),
+      cleanups = new Set();
+    let disposed = false,
+      unregister;
+    const active = () => !disposed && root.isConnected;
+    const own = cleanup => {
+      if (typeof cleanup !== "function") throw new TypeError("Invalid addon cleanup");
+      if (disposed) cleanup();
+      else cleanups.add(cleanup);
+      return () => cleanups.delete(cleanup);
+    };
+    const dispose = () => {
+      if (disposed) return;
+      disposed = true;
+      controller.abort();
+      unregister?.();
+      for (const cleanup of cleanups) {
+        try {
+          cleanup();
+        } catch (error) {
+          console.error("Addon cleanup failed", error);
+        }
+      }
+      cleanups.clear();
+      root.querySelector("[data-addon-mount]")?.replaceChildren();
+    };
+    const ctx = {
+      root,
+      signal: controller.signal,
+      isActive: active,
+      onCleanup: own,
+      dispose,
+      t: (key, vars) => addonT(root, key, vars),
+      navigate: (...args) => (active() ? navigate(...args) : Promise.resolve(false)),
+      listen(target, event, handler, options) {
+        const guarded = (...args) => {
+          if (active()) return handler(...args);
+        };
+        if (!active()) return () => {};
+        target.addEventListener(event, guarded, options);
+        const off = () => target.removeEventListener(event, guarded, options);
+        own(off);
+        return off;
+      },
+      onSocket(event, handler) {
+        const socket = window.App.socket;
+        const guarded = (...args) => {
+          if (active()) return handler(...args);
+        };
+        if (!active() || !socket) return () => {};
+        socket.on(event, guarded);
+        const off = () => socket.off(event, guarded);
+        own(off);
+        return off;
+      },
+      interval(handler, delay) {
+        if (!active()) return () => {};
+        const timer = setInterval(() => {
+          if (active()) handler();
+        }, delay);
+        const off = () => clearInterval(timer);
+        own(off);
+        return off;
+      },
+      async request(url, options = {}) {
+        if (!active()) throw new DOMException("Unmounted addon", "AbortError");
+        // Mutations keep existing CSRF/replay/unknown-result semantics. Abort only reads.
+        const read = ["GET", "HEAD"].includes(String(options.method || "GET").toUpperCase());
+        const signal = read
+          ? options.signal
+            ? AbortSignal.any([controller.signal, options.signal])
+            : controller.signal
+          : options.signal;
+        const result = await request(url, { ...options, signal });
+        if (!active()) throw new DOMException("Unmounted addon", "AbortError");
+        return result;
+      }
+    };
+    addonMounts.set(root, ctx);
+    unregister = onPageCleanup(dispose);
+    ctx.listen(window, "pagehide", dispose);
+    try {
+      const result = factory(ctx);
+      if (result && typeof result.then === "function")
+        result
+          .then(cleanup => {
+            if (typeof cleanup === "function") own(cleanup);
+          })
+          .catch(error => {
+            if (active()) {
+              dispose();
+              console.error("Addon mount failed", error);
+            }
+          });
+      else if (typeof result === "function") own(result);
+    } catch (error) {
+      dispose();
+      throw error;
+    }
+    return ctx;
+  }
+
   function unmountPage(target, nextUrl) {
     window.dispatchEvent(
       new CustomEvent("app:page-unloading", {
@@ -1227,6 +1338,8 @@
     navigate,
     canLoadPage,
     onPageCleanup,
+    mountAddon,
+    unmountAddon: subject => addonMounts.get(addonRoot(subject))?.dispose(),
     addNavigationGuard,
     confirmPageNavigation,
     watchFormDraft,
@@ -1739,6 +1852,33 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
     ...(approvalMode ? { transports: ["websocket"] } : {})
   });
   window.App.socket = socket;
+  let addonCatalogGeneration = 0;
+  async function refreshAddonRegistry() {
+    if (!isAuthenticated) return;
+    const generation = ++addonCatalogGeneration;
+    const root = document.querySelector("[data-addon-page]");
+    window.dispatchEvent(new Event("addons:changed"));
+    if (!root) return;
+    try {
+      const response = await App.request("/api/addons");
+      if (
+        generation !== addonCatalogGeneration ||
+        !root.isConnected ||
+        root !== document.querySelector("[data-addon-page]")
+      )
+        return;
+      const item = (response?.data || []).find(item => item.id === root.dataset.addonPage);
+      if (!item || item.navigation?.revision !== root.dataset.addonRevision) {
+        App.unmountAddon(root);
+        root.querySelector("[data-addon-mount]")?.replaceChildren();
+        await App.navigate("/addons/manage", { replace: true });
+      }
+    } catch (_) {
+      // A failed synchronization cannot assert revocation; server guards still fail closed.
+    }
+  }
+  socket.on("addons:registry-changed", refreshAddonRegistry);
+  socket.on("connect", refreshAddonRegistry);
   window.App.setAnalyticsVisitId = (visitId, path = location.pathname) => {
     if (trackingEnabled && socket.connected && activeVisitId) socket.emit("analytics:leave", analyticsPayload());
     activeVisitId = String(visitId || "");

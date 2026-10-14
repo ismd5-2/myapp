@@ -1,3 +1,7 @@
+## Navigation N6 Addons — 2026-10-14
+
+N6 Addons: [NAVIGATION_N6_ADDONS.md](NAVIGATION_N6_ADDONS.md), Issue #46, PR_REVIEW trên N5 5bc457d (phụ thuộc PR #54 và PR #52 chưa merge). Metadata route từ catalog được phép, owned mount/unmount API, registry socket đồng bộ và addon mẫu mới không đăng ký router. Main/runtime vẫn N2 728362d; N4 PR #53 là sibling không nằm trong N6. Evidence kiểm thử/Fast CI cuối ở PR riêng; không Full CI/deploy. N7–N8 chưa triển khai.
+
 ## Navigation N5 Public/Profile — 2026-10-14
 
 Issue #45, PR_REVIEW phụ thuộc N3 PR #52 (a53e14e, chưa merge). Profile tabs dùng router/history N3 qua link SSR hiện có; cleanup Activity/observer/recovery download. Personal Profile mẫu 1.0.4 có standalone/native metadata và bootstrap tối thiểu, vi/en/theme/Metronic feedback; không ép AJAX chéo CSP/layout. Installed-addon Mongo/HTTP và Chromium evidence/Fast CI cuối trong PR riêng. N4 PR #53 sibling đã PASS CI; main/runtime vẫn N2 728362d. Không Full CI, không tự merge/deploy hoặc đổi package đã cài. Xem NAVIGATION_N5_PUBLIC_PROFILE.md.

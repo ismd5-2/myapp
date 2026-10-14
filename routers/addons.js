@@ -308,6 +308,7 @@ api.get("/", async (req, res) => {
       description: manager.display(doc).description,
       version: doc.manifest.version,
       href: "/addons/" + encodeURIComponent(doc._id),
+      navigation: require("../services/addons/navigation")(doc),
       userEnabled: preferenceByAddon.get(doc._id)?.enabled === true,
       pinned: preferenceByAddon.get(doc._id)?.pinned === true,
       lastOpenedAt: preferenceByAddon.get(doc._id)?.lastOpenedAt || null
