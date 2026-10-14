@@ -1,3 +1,9 @@
+## Navigation N5 Public/Profile — 2026-10-14
+
+- Account tabs use their existing SSR links and common N3 navigation/history; clean up Activity reads/listeners, Home observers and recovery-download resources on departure.
+- Personal Profile example 1.0.4 declares its standalone/native contract, adds a native-only bootstrap with shared theme preference and Metronic loading feedback, and translates public/preview interface labels in vi/en.
+- Preserve CSP boundaries, SEO, addon resources, preview/owner guards and auth/identity reloads. Route matrix, isolated installed-addon/browser evidence and rollout/rollback in docs/NAVIGATION_N5_PUBLIC_PROFILE.md. Depends on N3; no Full CI or production deployment.
+
 ## Navigation N3 frontend router and lifecycle — 2026-10-14
 
 - Consume the N2 fragment contract before mounting; preserve native auth/CSP/layout/document/download/error transitions, including replacement history.

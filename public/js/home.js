@@ -38,4 +38,5 @@
   );
 
   reveal.forEach(element => observer.observe(element));
+  window.App?.onPageCleanup?.(() => observer.disconnect());
 })();

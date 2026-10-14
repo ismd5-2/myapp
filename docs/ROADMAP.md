@@ -7,8 +7,8 @@
 | N1   | Kiểm kê route, layout, CSP               | [#41](https://github.com/isbase64/myapp/issues/41) | —          | VERIFIED   |
 | N2   | Backend HTML fragment contract           | [#42](https://github.com/isbase64/myapp/issues/42) | N1         | DEPLOYED   |
 | N3   | App.navigate/loadPage frontend lifecycle | [#43](https://github.com/isbase64/myapp/issues/43) | N1, N2     | PR_REVIEW  |
-| N4   | Protected Admin, Mobile, Wallet, Shop    | [#44](https://github.com/isbase64/myapp/issues/44) | N3         | PLANNED    |
-| N5   | Profile, Public và Personal Profile      | [#45](https://github.com/isbase64/myapp/issues/45) | N3         | PLANNED    |
+| N4   | Protected Admin, Mobile, Wallet, Shop    | [#44](https://github.com/isbase64/myapp/issues/44) | N3         | PR_REVIEW    |
+| N5   | Profile, Public và Personal Profile      | [#45](https://github.com/isbase64/myapp/issues/45) | N3         | PR_REVIEW    |
 | N6   | Addons tự động tích hợp loadPage         | [#46](https://github.com/isbase64/myapp/issues/46) | N2, N3, N5 | PLANNED    |
 | N7   | Cross-layout/CSP an toàn và UX           | [#47](https://github.com/isbase64/myapp/issues/47) | N4, N5, N6 | PLANNED    |
 | N8   | QA, staging, production rollout/rollback | [#48](https://github.com/isbase64/myapp/issues/48) | N1–N7      | PLANNED    |
@@ -876,3 +876,5 @@ N2 backend contract v1: [NAVIGATION_N2_CONTRACT.md](NAVIGATION_N2_CONTRACT.md). 
 N1 source inventory và ma trận nghiệm thu đã lập trên baseline d2be114; xem [NAVIGATION_N1_INVENTORY.md](NAVIGATION_N1_INVENTORY.md) và [NAVIGATION_N1_TEST_MATRIX.md](NAVIGATION_N1_TEST_MATRIX.md). N1 đã duyệt/merge; chưa nghiệm thu installed-addon/staging/Android; N2 PR_REVIEW, N3–N8 PLANNED. Không đổi runtime.
 
 N3 router/lifecycle: [NAVIGATION_N3_ROUTER.md](NAVIGATION_N3_ROUTER.md), Issue #43, PR_REVIEW. N2 PR #51 đã merge/deploy tại 728362d, Fast CI/main CI/deploy và health/readiness PASS. N3 không tự merge/deploy, không Full CI; N4–N8 chưa triển khai.
+
+N5 Public/Profile: [NAVIGATION_N5_PUBLIC_PROFILE.md](NAVIGATION_N5_PUBLIC_PROFILE.md), Issue #45, PR_REVIEW trên N3 a53e14e (phụ thuộc PR #52 chưa merge). N4 PR #53 là nhánh sibling PR_REVIEW, không nằm trong N5. Ma trận AJAX/native, installed-addon evidence và rollback ghi ở PR riêng; không Full CI/deploy. N6–N8 chưa triển khai.

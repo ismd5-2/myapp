@@ -1,3 +1,7 @@
+## Navigation N5 Public/Profile — 2026-10-14
+
+Issue #45, PR_REVIEW phụ thuộc N3 PR #52 (a53e14e, chưa merge). Profile tabs dùng router/history N3 qua link SSR hiện có; cleanup Activity/observer/recovery download. Personal Profile mẫu 1.0.4 có standalone/native metadata và bootstrap tối thiểu, vi/en/theme/Metronic feedback; không ép AJAX chéo CSP/layout. Installed-addon Mongo/HTTP và Chromium evidence/Fast CI cuối trong PR riêng. N4 PR #53 sibling đã PASS CI; main/runtime vẫn N2 728362d. Không Full CI, không tự merge/deploy hoặc đổi package đã cài. Xem NAVIGATION_N5_PUBLIC_PROFILE.md.
+
 ## Navigation N3 router/lifecycle — 2026-10-14
 
 Issue #43, PR_REVIEW trên main 728362d sau N1/N2 đã merge. N2 Fast CI 38547193639, main CI 38547292897, deploy 38547331772 PASS; health/readiness runtime đúng SHA và read-only smoke 5/5 PASS. N3 dùng contract N2 fail-closed, request dedupe/confirmation generation/abort/hydration serialization, document nonce capture, page cleanup registry và adapter cleanup hiện hữu, history scroll/focus/menu/title. Unit/HTTP regression 74 PASS; Chromium N3 12 viewport/language/theme combinations + native/loader cases, existing navigation/loader PASS. Final exact-head Fast CI/GitHub/browser evidence ghi tại PR. Không Full CI, không tự merge/deploy N3; N4–N8 chưa triển khai. Xem NAVIGATION_N3_ROUTER.md.
