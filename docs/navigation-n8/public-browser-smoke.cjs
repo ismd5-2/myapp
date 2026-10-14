@@ -36,8 +36,13 @@ async function main() {
           }, theme);
           await page.setViewport({ width, height: 844 });
           await page.setCookie({ name: "lang", value: lang, url: origin });
-          const home = await page.goto(origin + "/", { waitUntil: "networkidle0" });
+          const home = await page.goto(origin + "/", { waitUntil: "domcontentloaded" });
           assert.equal(home.status(), 200);
+          await page.waitForFunction(() =>
+            [...document.querySelectorAll('link[rel="stylesheet"]')]
+              .filter(link => new URL(link.href).origin === location.origin)
+              .every(link => Boolean(link.sheet))
+          );
           assert.equal(
             await page.evaluate(() => document.body.scrollWidth <= innerWidth + 1),
             true,
@@ -48,12 +53,15 @@ async function main() {
             lang: document.documentElement.lang,
             theme: document.documentElement.dataset.bsTheme || null
           }));
-          const login = await page.goto(origin + "/auth/login", { waitUntil: "networkidle0" });
+          const login = await page.goto(origin + "/auth/login", { waitUntil: "domcontentloaded" });
           assert.equal(login.status(), 200);
+          await page.waitForFunction(
+            () => typeof window.App?.navigate === "function" && !document.querySelector(".page-loader.show")
+          );
           assert.equal(await page.evaluate(() => document.documentElement.lang), lang);
           assert.equal(await page.evaluate(() => document.documentElement.dataset.bsTheme), theme);
           assert.equal(await page.evaluate(() => document.body.scrollWidth <= innerWidth + 1), true, "login overflow");
-          await page.goto(origin + "/app", { waitUntil: "networkidle0" });
+          await page.goto(origin + "/app", { waitUntil: "domcontentloaded" });
           assert.match(page.url(), /\/auth\/login/);
           assert.equal(await page.$("[data-mobile-dashboard]"), null);
           assert.deepEqual(errors, []);

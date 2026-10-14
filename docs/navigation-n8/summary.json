@@ -1,0 +1,55 @@
+{
+  "time": "2026-10-14T18:34:02.995Z",
+  "baselineSha": "700a635f551759fedb82101c556a1eb02ed7055f",
+  "coreFixCommit": "5773e117ded85e351e056dd7585c9866cc4632f9",
+  "candidateDeployed": false,
+  "fullCiRun": false,
+  "environment": {
+    "vps2": "offline",
+    "staging": "VPS1 isolated disposable Mongo/Chromium, no production DB/volumes",
+    "mongoMiB": 512,
+    "nodeMiB": 640
+  },
+  "baselineNavigationRegression": {
+    "tests": 53,
+    "pass": 53,
+    "fail": 0,
+    "skipped": 0,
+    "durationMs": 759038.335855
+  },
+  "postFixRelatedBrowsers": [
+    "N3 actual CSP/contract: viewport/language/theme, history, lifecycle, races and native fallback",
+    "N4 protected real-server navigation: responsive vi/en themes, history, drafts and grants"
+  ],
+  "postFixUnits": {
+    "tests": 17,
+    "pass": 17,
+    "fail": 0,
+    "skipped": 0,
+    "durationMs": 452.763508
+  },
+  "postFixSoak": {
+    "tests": 1,
+    "pass": 1,
+    "fail": 0,
+    "skipped": 0,
+    "durationMs": 52927.460795
+  },
+  "negativeControl": "PASS: unfixed baseline reproduces duplicate delegate failure",
+  "migrationRollbackGates": {
+    "tests": 4,
+    "pass": 4,
+    "fail": 0,
+    "skipped": 0,
+    "durationMs": 4280.63809
+  },
+  "rollbackLegs": 3,
+  "productionGuestConfigurations": 12,
+  "notes": [
+    "Initial N8 DOM measurements retained Puppeteer ElementHandles; handles are now disposed before GC.",
+    "Initial card test waited for a vendor cancel button that is not rendered; final real dialog test focuses Confirm and cancels with Escape, preserving all exactly-once/cancel assertions.",
+    "Post-fix N3/N4 passed; initial aggregate had that superseded card fixture failure. Clean final N8 rerun and current units are recorded separately.",
+    "Production evidence certifies baseline N7, not the undeployed N8 compatibility fix.",
+    "Physical Android/PWA/TWA acceptance pending; N8/Epic remain open."
+  ]
+}

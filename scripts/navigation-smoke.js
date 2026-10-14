@@ -45,6 +45,23 @@ async function probe(origin, expectedSha, { root = path.resolve(__dirname, "..")
     assert.ok(!/immutable/i.test(cacheControl) && (!maxAge || Number(maxAge[1]) <= 300), asset + " cache bound");
     results.push({ asset, sha256: actual, cacheControl });
   }
+  const login = await get("/auth/login");
+  assert.equal(login.status, 200);
+  const loginHtml = await login.text();
+  const scriptSources = [...loginHtml.matchAll(/<script\b[^>]*\bsrc=["']([^"']+)["'][^>]*>/gi)];
+  const coreScript = scriptSources
+    .map(match => new URL(match[1], base.origin))
+    .find(url => url.pathname === "/js/scripts.js");
+  assert.ok(coreScript, "login must load the core router");
+  assert.equal(coreScript.origin, base.origin);
+  const revision = coreScript.searchParams.get("v");
+  if (revision !== null)
+    assert.equal(revision, expectedSha.slice(0, 12), "HTML asset revision must match deployed SHA");
+  results.push({
+    coreDocument: "/auth/login",
+    scriptRevision: revision,
+    cachePolicy: revision === null ? "bounded-unversioned-byte-verified" : "release-revision-byte-verified"
+  });
   for (const lang of ["vi", "en"]) {
     const response = await get("/app", { "X-Requested-Page": "ajax", Cookie: "lang=" + lang });
     assert.equal(response.status, 401, "guest AJAX cannot receive protected content");

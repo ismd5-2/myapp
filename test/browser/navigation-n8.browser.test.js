@@ -176,7 +176,9 @@ test(
           };
         });
         await page.locator("#n8-card-remove").click();
-        await page.locator(".swal2-cancel").click();
+        await page.waitForFunction(() => Swal.isVisible());
+        await page.focus(".swal2-confirm");
+        await page.keyboard.press("Escape");
         await page.waitForFunction(() => !Swal.isVisible());
         assert.equal(
           await page.evaluate(() => window.n8CardConfirmations),

@@ -22,6 +22,14 @@ test("N8 guest smoke fails closed for wrong release, stale assets, long caches a
         })
       );
     }
+    if (req.url === "/auth/login") {
+      res.setHeader("content-type", "text/html");
+      return res.end(
+        '<html><script src="/js/scripts.js' +
+          (fault === "unversioned" ? "" : "?v=" + (fault === "version" ? "old" : sha.slice(0, 12))) +
+          '"></script></html>'
+      );
+    }
     if (req.url === "/app") {
       if (req.headers["x-requested-page"]) {
         res.writeHead(401, { "x-app-page-mode": "native" });
@@ -53,11 +61,19 @@ test("N8 guest smoke fails closed for wrong release, stale assets, long caches a
     const result = await probe(origin, sha);
     assert.equal(result.results.filter(item => item.asset).length, 4);
     assert.ok(requests.every(item => item.method === "GET" && !item.cookie.includes("auth_token")));
-    for (const next of ["sha", "unready", "stale", "cache", "redirect"]) {
+    for (const next of ["sha", "unready", "stale", "cache", "redirect", "version"]) {
       fault = next;
       await assert.rejects(probe(origin, sha), undefined, next + " must reject certification");
     }
-    assert.ok(!requests.some(item => item.url === "/must-not-follow" || item.url === "/auth/login"));
+    assert.ok(!requests.some(item => item.url === "/must-not-follow"));
+    assert.equal(
+      requests.filter(item => item.url === "/auth/login").length,
+      2,
+      "only explicit login probes, never followed auth redirects"
+    );
+    fault = "unversioned";
+    const bounded = await probe(origin, sha);
+    assert.equal(bounded.results.find(item => item.coreDocument).cachePolicy, "bounded-unversioned-byte-verified");
     await assert.rejects(probe(origin + "/private", sha));
     await assert.rejects(probe(origin, "short"));
     await assert.rejects(probe("file:///tmp/private", sha));

@@ -1,0 +1,211 @@
+{
+  "origin": "https://quangit.pro",
+  "guestOnly": true,
+  "time": "2026-10-14T18:32:33.011Z",
+  "matrix": [
+    {
+      "width": 320,
+      "lang": "vi",
+      "theme": "light",
+      "home": 200,
+      "publicDocument": {
+        "lang": "vi",
+        "theme": "light"
+      },
+      "login": 200,
+      "protected": "native auth redirect",
+      "errors": 0,
+      "cspViolations": 0,
+      "blockedPostPaths": [
+        "/socket.io/"
+      ]
+    },
+    {
+      "width": 320,
+      "lang": "vi",
+      "theme": "dark",
+      "home": 200,
+      "publicDocument": {
+        "lang": "vi",
+        "theme": "light"
+      },
+      "login": 200,
+      "protected": "native auth redirect",
+      "errors": 0,
+      "cspViolations": 0,
+      "blockedPostPaths": [
+        "/socket.io/"
+      ]
+    },
+    {
+      "width": 320,
+      "lang": "en",
+      "theme": "light",
+      "home": 200,
+      "publicDocument": {
+        "lang": "en",
+        "theme": "light"
+      },
+      "login": 200,
+      "protected": "native auth redirect",
+      "errors": 0,
+      "cspViolations": 0,
+      "blockedPostPaths": [
+        "/socket.io/"
+      ]
+    },
+    {
+      "width": 320,
+      "lang": "en",
+      "theme": "dark",
+      "home": 200,
+      "publicDocument": {
+        "lang": "en",
+        "theme": "light"
+      },
+      "login": 200,
+      "protected": "native auth redirect",
+      "errors": 0,
+      "cspViolations": 0,
+      "blockedPostPaths": [
+        "/socket.io/"
+      ]
+    },
+    {
+      "width": 390,
+      "lang": "vi",
+      "theme": "light",
+      "home": 200,
+      "publicDocument": {
+        "lang": "vi",
+        "theme": "light"
+      },
+      "login": 200,
+      "protected": "native auth redirect",
+      "errors": 0,
+      "cspViolations": 0,
+      "blockedPostPaths": [
+        "/socket.io/"
+      ]
+    },
+    {
+      "width": 390,
+      "lang": "vi",
+      "theme": "dark",
+      "home": 200,
+      "publicDocument": {
+        "lang": "vi",
+        "theme": "light"
+      },
+      "login": 200,
+      "protected": "native auth redirect",
+      "errors": 0,
+      "cspViolations": 0,
+      "blockedPostPaths": [
+        "/socket.io/"
+      ]
+    },
+    {
+      "width": 390,
+      "lang": "en",
+      "theme": "light",
+      "home": 200,
+      "publicDocument": {
+        "lang": "en",
+        "theme": "light"
+      },
+      "login": 200,
+      "protected": "native auth redirect",
+      "errors": 0,
+      "cspViolations": 0,
+      "blockedPostPaths": [
+        "/socket.io/"
+      ]
+    },
+    {
+      "width": 390,
+      "lang": "en",
+      "theme": "dark",
+      "home": 200,
+      "publicDocument": {
+        "lang": "en",
+        "theme": "light"
+      },
+      "login": 200,
+      "protected": "native auth redirect",
+      "errors": 0,
+      "cspViolations": 0,
+      "blockedPostPaths": [
+        "/socket.io/"
+      ]
+    },
+    {
+      "width": 1280,
+      "lang": "vi",
+      "theme": "light",
+      "home": 200,
+      "publicDocument": {
+        "lang": "vi",
+        "theme": "light"
+      },
+      "login": 200,
+      "protected": "native auth redirect",
+      "errors": 0,
+      "cspViolations": 0,
+      "blockedPostPaths": [
+        "/socket.io/"
+      ]
+    },
+    {
+      "width": 1280,
+      "lang": "vi",
+      "theme": "dark",
+      "home": 200,
+      "publicDocument": {
+        "lang": "vi",
+        "theme": "light"
+      },
+      "login": 200,
+      "protected": "native auth redirect",
+      "errors": 0,
+      "cspViolations": 0,
+      "blockedPostPaths": [
+        "/socket.io/"
+      ]
+    },
+    {
+      "width": 1280,
+      "lang": "en",
+      "theme": "light",
+      "home": 200,
+      "publicDocument": {
+        "lang": "en",
+        "theme": "light"
+      },
+      "login": 200,
+      "protected": "native auth redirect",
+      "errors": 0,
+      "cspViolations": 0,
+      "blockedPostPaths": [
+        "/socket.io/"
+      ]
+    },
+    {
+      "width": 1280,
+      "lang": "en",
+      "theme": "dark",
+      "home": 200,
+      "publicDocument": {
+        "lang": "en",
+        "theme": "light"
+      },
+      "login": 200,
+      "protected": "native auth redirect",
+      "errors": 0,
+      "cspViolations": 0,
+      "blockedPostPaths": [
+        "/socket.io/"
+      ]
+    }
+  ]
+}
