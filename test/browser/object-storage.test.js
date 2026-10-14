@@ -231,6 +231,8 @@ test(
       await click('[data-core-tab="storage"]');
       await page.waitForSelector("[data-storage-save]");
       assert.equal(await page.$eval("#storage-setting-secretKey", el => el.value), "");
+      // AJAX exposes the form before its asynchronous lifecycle initialization completes.
+      await page.waitForFunction(() => App.socket.listeners("core:storage").length === 1);
       assert.equal(await page.evaluate(() => App.socket.listeners("core:storage").length), 1);
       assert.deepEqual(errors, []);
       await page.close();
