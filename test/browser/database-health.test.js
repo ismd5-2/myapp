@@ -59,10 +59,20 @@ test(
           { name: "lang", value: "vi", url: base }
         );
         await page.goto(base + "/admin?tab=core", { waitUntil: "domcontentloaded" });
+        // Wait until the initial Metronic overlay releases actual tab clicks.
+        await page.waitForFunction(
+          () =>
+            !document.querySelector(".page-loader.show") &&
+            document.readyState === "complete" &&
+            document.querySelector("[data-core-tab].active")
+        );
         await page.locator('[data-core-tab="database"]').click();
         await page.waitForSelector("[data-database-health] table");
         await page.waitForFunction(
-          () => App.socket?.connected && document.querySelector("[data-database-refresh]")?.disabled === false
+          () =>
+            App.socket?.connected &&
+            document.querySelector("[data-database-refresh]")?.disabled === false &&
+            !document.querySelector(".page-loader.show")
         );
         await page.locator('[data-database-health] input[type="search"]').fill("browser_fixture");
         assert.ok((await page.$eval("[data-database-health]", el => el.textContent)).includes("browser_fixture"));
