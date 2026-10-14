@@ -1,7 +1,8 @@
 "use strict";
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const path = require("node:path");
+const pathModule = require("node:path");
+const path = pathModule;
 const test = require("node:test");
 const http = require("node:http");
 const puppeteer = require("puppeteer-core");
@@ -14,13 +15,23 @@ const html = page =>
   page +
   '</h2><a href="/wallet" id="walletLink">wallet</a><a href="/app" id="appLink">app</a><a href="/slow" id="slowLink">slow</a><a href="/auth/login" id="loginLink">login</a><a href="#target" id="anchor">anchor</a><a href="/wallet" id="nativeLink" data-native-navigation>native</a><div id="target">Target</div></section>';
 const base =
-  '<!doctype html><html><head><title>Home</title></head><body data-app-authenticated="false"><div id="kt_app_content_container">' +
+  '<!doctype html><html><head><title>Home</title><link rel="stylesheet" href="/css/custom.css"></head><body data-app-authenticated="false">' +
+  '<header id="test-nav" style="position:fixed;top:0;left:0;right:0;height:64px;z-index:200;background:teal">Header</header>' +
+  '<main id="kt_app_content" style="margin-top:64px"><div id="kt_app_content_container">' +
   html("home") +
-  '</div><div class="page-loader" style="display:none"></div><script>window.config={analytics:{enabled:false},site:{theme:"light",name:"QuangIT"}};window.App={t:k=>k,refreshTranslations:async()=>{},confirm:async()=>true,escapeHtml:s=>s};</script><script src="/js/scripts.js"></script></body></html>';
+  "</div></main>" +
+  '<footer data-mobile-bottom-nav style="position:fixed;bottom:0;height:60px;left:0;right:0;background:teal;z-index:200">Footer</footer>' +
+  '<div class="page-loader" style="display:none"><div class="app-skeleton-page"><div class="app-skeleton-header"></div><div class="app-skeleton-shell"><div class="app-skeleton-sidebar"></div><div class="app-skeleton-main"></div></div></div></div>' +
+  '<script>window.config={analytics:{enabled:false},site:{theme:"light",name:"QuangIT"}};window.App={t:k=>k,refreshTranslations:async()=>{},confirm:async()=>true,escapeHtml:s=>s};</script><script src="/js/scripts.js"></script></body></html>';
 const server = http.createServer((req, res) => {
   const path = new URL(req.url, "http://localhost").pathname;
   const ajax = req.headers["x-requested-page"] === "ajax";
   hit.push({ path, ajax });
+  if (path === "/css/custom.css") {
+    res.setHeader("content-type", "text/css");
+    res.end(fs.readFileSync(pathModule.join(__dirname, "../../public/css/custom.css")));
+    return;
+  }
   if (path === "/js/scripts.js") {
     res.setHeader("content-type", "application/javascript");
     res.end(source);
@@ -123,6 +134,31 @@ test(
         await page.goBack({ waitUntil: "domcontentloaded" }).catch(() => {});
         await page.waitForFunction(
           () => location.pathname === "/wallet" && document.querySelector('[data-route="/wallet"]')
+        );
+        // A delayed AJAX route must not overlay the fixed header or mobile footer.
+        const loadingView = await page.evaluate(async () => {
+          App.navigate("/slow").catch(() => {});
+          await new Promise(resolve => setTimeout(resolve, 190));
+          const loader = document.querySelector(".page-loader");
+          const box = loader.getBoundingClientRect();
+          const header = document.querySelector("#test-nav").getBoundingClientRect();
+          const footer = document.querySelector("[data-mobile-bottom-nav]").getBoundingClientRect();
+          return {
+            shown: loader.classList.contains("show"),
+            partial: loader.classList.contains("app-route-loader"),
+            top: box.top,
+            bottom: box.bottom,
+            headerBottom: header.bottom,
+            footerTop: footer.top
+          };
+        });
+        assert.equal(loadingView.shown, true, JSON.stringify(loadingView));
+        assert.equal(loadingView.partial, true, JSON.stringify(loadingView));
+        assert.ok(loadingView.top >= loadingView.headerBottom, JSON.stringify(loadingView));
+        assert.ok(loadingView.bottom <= loadingView.footerTop + 1, JSON.stringify(loadingView));
+        await page.waitForFunction(() => document.querySelector('[data-route="slow"]'));
+        await page.waitForFunction(
+          () => !document.querySelector(".page-loader").classList.contains("app-route-loader")
         );
         await page.evaluate(() => {
           App.navigate("/slow").catch(() => {});

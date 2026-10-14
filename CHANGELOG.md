@@ -1,3 +1,10 @@
+## AJAX route loading scope — 2026-10-14
+
+- Sửa loader của loadPage: giữ header/sidebar và footer mobile thay vì che trắng toàn màn hình; vẫn giữ skeleton toàn trang cho initial load.
+- CSS custom.css version RELEASE_SHA để PWA/TWA nhận giao diện mới.
+- Ghi rõ giới hạn homepage Personal Profile độc lập và các nhóm CSP trong docs/GLOBAL_AJAX_NAVIGATION.md; không bỏ kiểm tra CSP.
+- Browser Chromium 390px/1280px PASS; không Full CI.
+
 ## Global AJAX navigation — 2026-10-14
 
 - Chuẩn hóa toàn bộ same-origin page link sang `App.navigate`/`App.loadPage` tại một delegated event listener; bao phủ link tạo động/menu Metronic/addons.

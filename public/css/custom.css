@@ -88,6 +88,25 @@
     pointer-events: auto;
 }
 
+/* During loadPage, preserve the app chrome. Use the existing Metronic
+   skeleton only over the content region, not the entire viewport. */
+.page-loader.app-route-loader {
+    inset: var(--app-route-top, 70px) var(--app-route-right, 0px) var(--app-route-bottom, 0px) var(--app-route-left, 0px) !important;
+    z-index: 80 !important;
+    overflow: hidden;
+}
+.page-loader.app-route-loader .app-skeleton-page {
+    min-height: 100%;
+    padding: 1.25rem;
+}
+.page-loader.app-route-loader .app-skeleton-header,
+.page-loader.app-route-loader .app-skeleton-sidebar {
+    display: none;
+}
+.page-loader.app-route-loader .app-skeleton-shell {
+    display: block;
+}
+
 .app-skeleton-page {
     width: min(1440px, 100%);
     min-height: 100vh;

@@ -40,7 +40,7 @@
     <!--end::Global Stylesheets Bundle-->
     <link href="/css/mobile-shell.css?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>" rel="stylesheet" type="text/css" data-app-core-style="mobile-shell" />
     <!--begin::Custom Stylesheets Bundle-->
-    <link href="<%=systemData.dynamicConfig.site_url%>/css/custom.css" rel="stylesheet" type="text/css" data-app-core-style="custom" />
+    <link href="<%=systemData.dynamicConfig.site_url%>/css/custom.css?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>" rel="stylesheet" type="text/css" data-app-core-style="custom" />
     <% if (systemData.render_content !== "users/content" && !systemData.render_content.startsWith("wallet/") && !systemData.render_content.startsWith("shop/") && !systemData.render_content.startsWith("affiliate/")) { %>
     <link href="<%=systemData.dynamicConfig.site_url%>/custom/custom.css?v=<%=systemData.dynamicConfig.custom_code_version%>" rel="stylesheet" type="text/css" />
     <% } %>

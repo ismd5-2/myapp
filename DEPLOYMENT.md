@@ -1059,3 +1059,7 @@ Bubblewrap only regenerates Android project. `scripts/android-twa-release-sign.s
 ## Global AJAX navigation
 
 `App.navigate(url)` is central for same-origin page navigation. HTML anchors auto-intercept via `scripts.js`; native-only routes, GET downloads, OAuth, auth and language stay full reload. Route script version uses RELEASE_SHA; no migrations/ports/env changes. See docs/GLOBAL_AJAX_NAVIGATION.md.
+
+## loadPage visual overlay scope
+
+Ajax route loading uses app-route-loader CSS anchored to #kt_app_content, keeping Metronic header/sidebar/mobile footer visible. css/custom.css cache bust via RELEASE_SHA. Full-screen skeleton remains on first document load. CSP/standalone pages still use native navigation; see docs/GLOBAL_AJAX_NAVIGATION.md.

@@ -1,3 +1,7 @@
+## LoadPage visual feedback / CSP audit — 2026-10-14
+
+Confirmed public homepage is standalone Personal Profile and CSP scopes cause protected/profile/appearance native reload; do not bypass CSP. Content-only AJAX skeleton preserves app chrome. Details docs/GLOBAL_AJAX_NAVIGATION.md.
+
 ## Global AJAX navigation — 2026-10-14
 
 Chuẩn hóa chuyển trang nội bộ vào App.navigate/loadPage dùng cho web/PWA/TWA/Admin/Addons/Shop. Single listener, query/hash/back, title header, abort stale requests and fallback native for auth/download/CSP. Regression in test/unit/global-navigation.test.js + test/browser/global-navigation.browser.test.js. Xem docs/GLOBAL_AJAX_NAVIGATION.md; R8/HA paused.
