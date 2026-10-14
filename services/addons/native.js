@@ -7,6 +7,7 @@ const Addon = require("../../models/Addon");
 const AppError = require("../appError");
 const pkg = require("./package");
 const addonI18n = require("./i18n");
+const navigation = require("../pageNavigation");
 const governance = require("./governance");
 const sessions = new Map();
 
@@ -160,8 +161,11 @@ function context(doc, directory) {
               tAddon: await addonI18n.translator(doc, req.lang),
               addonI18n: { language: req.lang, messages }
             });
-            res.send(
-              await ejs.renderFile(path.join(directory, name), data, { views: [path.join(directory, "views")] })
+            return navigation.sendHtml(
+              req,
+              res,
+              await ejs.renderFile(path.join(directory, name), data, { views: [path.join(directory, "views")] }),
+              { layout: "standalone" }
             );
           } catch (error) {
             next(error);

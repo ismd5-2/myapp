@@ -7,6 +7,7 @@ const path = require("path");
 const fs = require("fs");
 const crypto = require("crypto");
 const ejs = require("ejs");
+const navigation = require("./pageNavigation");
 
 const ROOT = path.join(__dirname, "..", "views");
 const THEME = path.join(ROOT, "themes", "default");
@@ -75,6 +76,7 @@ function legacyData(req, data = {}, renderContent = "home/content") {
     t,
     csrfToken: req?.csrfToken ? req.csrfToken() : "",
     cspNonce: req?.cspNonce || "",
+    cspScope: req?.res?.get?.("X-App-CSP-Scope") || null,
     adminGrants: require("./permissionEngine").effective(user).grants,
     i18n: { language: req?.lang || "vi", t, messages: require("./i18n").bundle(req?.lang || "vi") },
     systemData: {
@@ -183,12 +185,14 @@ function page(pageName, title, options = {}) {
         !AUTH_MAP[pageName]
       )
         data.siteLayout = await require("./siteLayout").published({ user: req.user, title: resolvedTitle });
-      const ajax = req.get("X-Requested-Page") === "ajax";
-      const html =
-        ajax && !AUTH_MAP[pageName] ? await renderPage(pageName, data) : await renderPageFull(pageName, data);
-      if (ajax && !AUTH_MAP[pageName] && typeof resolvedTitle === "string")
-        res.set("X-App-Page-Title", encodeURIComponent(resolvedTitle.replace(/[\r\n]/g, " ").slice(0, 180)));
-      return res.send(html);
+      const standalone = Boolean(AUTH_MAP[pageName]) || pageName === "maintenance";
+      const partial = navigation.fragment(req, res, !standalone && !["setup", "404", "500"].includes(pageName));
+      const html = partial ? await renderPage(pageName, data) : await renderPageFull(pageName, data);
+      return navigation.sendHtml(req, res, html, {
+        partial,
+        title: resolvedTitle,
+        layout: standalone ? "standalone" : "metronic"
+      });
     } catch (error) {
       next(error);
     }
@@ -208,9 +212,11 @@ function content(title, options, renderer) {
       );
       data.siteLayout = await require("./siteLayout").published({ user: req.user, title: data.title });
       const body = await renderer(data, req);
-      if (req.get("X-Requested-Page") === "ajax" && typeof data.title === "string")
-        res.set("X-App-Page-Title", encodeURIComponent(data.title.replace(/[\r\n]/g, " ").slice(0, 180)));
-      res.send(req.get("X-Requested-Page") === "ajax" ? body : await renderLayout(body, data));
+      const partial = navigation.fragment(req, res);
+      return navigation.sendHtml(req, res, partial ? body : await renderLayout(body, data), {
+        partial,
+        title: data.title
+      });
     } catch (error) {
       next(error);
     }

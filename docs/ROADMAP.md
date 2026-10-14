@@ -5,7 +5,7 @@
 | Phần | Mục tiêu | Issue | Phụ thuộc | Tình trạng |
 | --- | --- | --- | --- | --- |
 | N1 | Kiểm kê route, layout, CSP | [#41](https://github.com/isbase64/myapp/issues/41) | — | PLANNED |
-| N2 | Backend HTML fragment contract | [#42](https://github.com/isbase64/myapp/issues/42) | N1 | PLANNED |
+| N2 | Backend HTML fragment contract | [#42](https://github.com/isbase64/myapp/issues/42) | N1 | PR_REVIEW |
 | N3 | App.navigate/loadPage frontend lifecycle | [#43](https://github.com/isbase64/myapp/issues/43) | N1, N2 | PLANNED |
 | N4 | Protected Admin, Mobile, Wallet, Shop | [#44](https://github.com/isbase64/myapp/issues/44) | N3 | PLANNED |
 | N5 | Profile, Public và Personal Profile | [#45](https://github.com/isbase64/myapp/issues/45) | N3 | PLANNED |
@@ -877,3 +877,5 @@ Khi hoàn thành một mục:
 3. Nếu phát hiện foundation mới làm thay đổi thứ tự ưu tiên, cập nhật roadmap và nêu lý do.
 4. Mục tiếp theo trở thành mục chưa DONE có priority cao nhất.
 5. Dừng; không tự triển khai mục kế tiếp nếu người dùng chưa yêu cầu.
+
+N2 backend contract v1: [NAVIGATION_N2_CONTRACT.md](NAVIGATION_N2_CONTRACT.md). Source/HTTP/installed-addon test trên database riêng; N1 PR #50 vẫn chờ review, N3–N8 chưa triển khai. Không Full CI hoặc deploy trong N2.

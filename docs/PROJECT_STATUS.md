@@ -1,3 +1,7 @@
+## Navigation N2 backend contract — 2026-10-14
+
+Issue #42: tập trung metadata fragment/document/native, metronic/standalone layout, target, scope compatibility, UTF-8 title và no-store/Vary trong services/pageNavigation.js; view/native addon helpers dùng chung. Giữ auth/permission/CSP/CSRF/API/download/OAuth/SEO; bổ sung header-derived container meta, không đổi router frontend (N3). Targeted 49 PASS và real Mongo/JWT/installed Personal Profile 77 HTTP probes PASS; Fast CI/Chromium/exact-head evidence tại PR. PR_REVIEW; N1 PR #50 chưa merge, VPS2 offline; không Full CI/deploy. /setup scope thực là appearance, sửa kết luận mismatch chưa chính xác ở N1. Xem docs/NAVIGATION_N2_CONTRACT.md.
+
 ## Website loading modes — 2026-10-14
 
 Add Metronic default / enhanced Skeleton options to Admin Website → Basic, stored in configs site_page_loader. Shared .page-loader renders both effects with a bilingual timeout alert, Reload / Wait longer. Includes responsive/light-dark styles and route support. Docs/PAGE_LOADER_MODES.md, automated browser/unit tests.

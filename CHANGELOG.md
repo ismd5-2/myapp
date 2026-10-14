@@ -1,3 +1,9 @@
+## Navigation N2 backend fragment contract — 2026-10-14
+
+- Centralize GET/HEAD navigation headers, layout/scope compatibility, UTF-8 title, fragment target and document/native fallback in page render helpers.
+- Preserve full SSR, auth/API/download/OAuth/SEO and existing guards; declare standalone addon documents, isolate negotiated cache variants, reject disguised full HTML/non-HTML success fragments.
+- Metronic shell exposes actual scope/layout/target metadata; unit/HTTP and disposable-Mongo installed-addon regressions. Frontend consumer/lifecycle remains N3. No Full CI/deploy.
+
 ## Website loading mode selector — 2026-10-14
 
 - Admin Dashboard → Website → Cơ bản: choose Metronic logo + spinner or improved Skeleton (dark/light/mobile). Saved via existing site-settings API as site_page_loader, default skeleton for compatibility.

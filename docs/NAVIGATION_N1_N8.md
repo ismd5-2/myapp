@@ -15,7 +15,7 @@ QuangIT đã có router `App.navigate()/App.loadPage()` từ PR #35. Tuy nhiên 
 | Phần | Nội dung | GitHub Issue | Điều kiện bắt đầu | Tình trạng |
 | --- | --- | --- | --- | --- |
 | **N1** | Kiểm kê route, layout, CSP, auth và điểm điều hướng | [#41](https://github.com/isbase64/myapp/issues/41) | Không | PLANNED |
-| **N2** | Hợp đồng backend HTML fragment, title, scope, redirect | [#42](https://github.com/isbase64/myapp/issues/42) | N1 | PLANNED |
+| **N2** | Hợp đồng backend HTML fragment, title, scope, redirect | [#42](https://github.com/isbase64/myapp/issues/42) | N1 | PR_REVIEW |
 | **N3** | Router chung App.navigate/loadPage, history và lifecycle | [#43](https://github.com/isbase64/myapp/issues/43) | N1 + N2 | PLANNED |
 | **N4** | Protected: Admin/Mobile/Wallet/Shop/Cart/Affiliate | [#44](https://github.com/isbase64/myapp/issues/44) | N3 | PLANNED |
 | **N5** | Profile/Public và addon Personal Profile standalone | [#45](https://github.com/isbase64/myapp/issues/45) | N3 | PLANNED |
@@ -123,3 +123,5 @@ Tạo test matrix unit/HTTP/Chromium cho path/query/hash, auth/logout/permission
 - [Roadmap dự án](ROADMAP.md)
 
 Không có lịch thời gian áp đặt cho từng phần; Codex chỉ bắt đầu khi chủ repo giao Issue tương ứng.
+
+N2 backend contract v1: [NAVIGATION_N2_CONTRACT.md](NAVIGATION_N2_CONTRACT.md). Source/HTTP/installed-addon test trên database riêng; N1 PR #50 vẫn chờ review, N3–N8 chưa triển khai. Không Full CI hoặc deploy trong N2.

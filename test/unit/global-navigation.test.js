@@ -48,8 +48,8 @@ test("history and async lifecycle only hydrate active route, preserve fragment a
   assert.match(src, /scrollToFragment\(next\.hash\)/);
   assert.match(src, /document\.title = decodeURIComponent\(pageTitle\)/);
   const server = read("services/view.js");
-  assert.match(server, /res\.set\("X-App-Page-Title", encodeURIComponent\(resolvedTitle/);
-  assert.match(server, /res\.set\("X-App-Page-Title", encodeURIComponent\(data\.title/);
+  assert.match(server, /navigation\.sendHtml\(req, res,/);
+  assert.match(read("services/pageNavigation.js"), /res\.set\("X-App-Page-Title", encoded\(title, 180\)\)/);
 });
 
 test("JS-rendered actions use App.navigate; security/identity transitions stay full-document", () => {
