@@ -94,7 +94,6 @@
       } catch (_) {}
       activeInstance = null;
       window.removeEventListener("app:page-loaded", handleAdminPageLoaded);
-      window.removeEventListener("popstate", handlePopState);
       if (window.__adminPageCleanup === cleanupAdminPage) window.__adminPageCleanup = null;
     }
 
@@ -474,6 +473,7 @@
       if (url.searchParams.get("tab") === viewId) return;
       url.searchParams.set("tab", viewId);
       history.replaceState(history.state, "", url);
+      window.dispatchEvent(new CustomEvent("app:section-loaded", { detail: { url: url.href, container: panel } }));
     }
 
     const context = {
@@ -513,7 +513,36 @@
       if (!moduleRegistry.factories[name]) await loadScript(src);
       const factory = moduleRegistry.factories[name];
       if (typeof factory !== "function") throw new Error(App.t("frontend.admin.admin_module_did_not_register") + name);
-      return factory(context);
+      const controller = new AbortController(),
+        generation = viewGeneration;
+      const afterRead = async promise => {
+        const value = await promise;
+        if (disposed || generation !== viewGeneration) throw new DOMException("View disposed", "AbortError");
+        return value;
+      };
+      const moduleContext = {
+        ...context,
+        loadScript: src => afterRead(loadScript(src)),
+        loadScripts: sources => afterRead(loadScripts(sources)),
+        request: async (url, options = {}) => {
+          // Cancel page-owned reads; writes keep the existing unknown-result/idempotency behavior.
+          if (!["GET", "HEAD"].includes(String(options.method || "GET").toUpperCase())) return request(url, options);
+          const result = await request(url, { ...options, signal: options.signal || controller.signal });
+          if (disposed || generation !== viewGeneration) throw new DOMException("View disposed", "AbortError");
+          return result;
+        }
+      };
+      const instance = factory(moduleContext);
+      let cleaned = false;
+      return {
+        ...instance,
+        cleanup() {
+          if (cleaned) return;
+          cleaned = true;
+          controller.abort();
+          instance?.cleanup?.();
+        }
+      };
     }
 
     function cleanupActiveView() {
@@ -535,6 +564,7 @@
       message.classList.add("d-none");
       const activeParent = parentTab(viewId);
       for (const item of root.querySelectorAll("[data-admin-tab]")) {
+        item.setAttribute("aria-selected", String(item.dataset.adminTab === activeParent));
         item.classList.toggle("btn-primary", item.dataset.adminTab === activeParent);
         item.classList.toggle("btn-light", item.dataset.adminTab !== activeParent);
       }
@@ -556,6 +586,8 @@
         await renderer();
         if (generation !== viewGeneration || tab !== viewId) return;
         decorateGroup(viewId);
+        root.dataset.adminView = viewId;
+        window.dispatchEvent(new CustomEvent("app:admin-view-loaded", { detail: { tab: viewId, container: panel } }));
       } catch (error) {
         if (activeInstance === instance) activeInstance = null;
         try {
@@ -569,16 +601,17 @@
     }
 
     function show(next, syncUrl = true) {
+      if (syncUrl) {
+        const viewId = resolveTab(next);
+        if (!viewId || !Object.hasOwn(viewModules, viewId) || !canView(viewId)) return Promise.resolve(false);
+        const url = new URL(location.href);
+        url.searchParams.set("tab", viewId);
+        if (viewId !== "core") url.searchParams.delete("coreTab");
+        return App.navigate(url.href);
+      }
       const generation = ++viewGeneration;
-      return renderShow(next, generation, syncUrl);
+      return renderShow(next, generation, true);
     }
-
-    function handlePopState() {
-      if (!root.isConnected) return;
-      const requested = new URLSearchParams(location.search).get("tab");
-      if (requested) show(requested, false);
-    }
-    window.addEventListener("popstate", handlePopState);
 
     for (const item of root.querySelectorAll("[data-admin-tab]")) {
       const id = item.dataset.adminTab;
@@ -587,7 +620,8 @@
     root
       .querySelectorAll("[data-admin-tab]")
       .forEach(item => item.addEventListener("click", () => show(item.dataset.adminTab)));
-    root.querySelector("[data-admin-refresh]")?.addEventListener("click", () => {
+    root.querySelector("[data-admin-refresh]")?.addEventListener("click", async () => {
+      if (!(await App.confirmPageNavigation(location.href)) || disposed) return;
       summary().catch(error => note(error.message, true));
       show(tab, false);
     });
@@ -599,7 +633,7 @@
         : canView("analytics")
           ? "analytics"
           : Object.keys(viewModules).find(canView);
-    show(initial || "layout");
+    show(initial || "layout", false);
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init, { once: true });
   else init();

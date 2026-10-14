@@ -110,7 +110,12 @@ window.renderCorePlatform = async (panel, vi) => {
     const button = node("button", label, "nav-link");
     button.type = "button";
     button.dataset.coreTab = id;
-    button.addEventListener("click", () => show(id));
+    button.addEventListener("click", () => {
+      const url = new URL(location.href);
+      url.searchParams.set("tab", "core");
+      url.searchParams.set("coreTab", id);
+      App.navigate(url.href);
+    });
     nav.append(button);
   }
   panel.append(nav, host);
@@ -214,11 +219,17 @@ window.renderCorePlatform = async (panel, vi) => {
       node("h3", t("history"), "fs-4 my-5"),
       historyHost
     );
+    const editorSnapshot = () => JSON.stringify(Object.values(controls).map(control => control.value));
+    let editorBaseline = editorSnapshot();
+    const unregisterDraftGuard = App.addNavigationGuard?.(
+      () => !valid() || (!dirty && editorSnapshot() === editorBaseline) || App.confirm(App.t("profile.discard_changes"))
+    );
     function clearEditor() {
       editing = "";
       for (const control of Object.values(controls)) control.value = "";
       controls.id.disabled = false;
       add.textContent = t("add");
+      editorBaseline = editorSnapshot();
     }
     function renderInventory() {
       const shell = tableShell([t("name"), t("address"), t("instanceId"), t("slot"), t("actions")]);
@@ -238,6 +249,7 @@ window.renderCorePlatform = async (panel, vi) => {
                     for (const [key, control] of Object.entries(controls)) control.value = item[key] || "";
                     controls.id.disabled = true;
                     add.textContent = t("update");
+                    editorBaseline = editorSnapshot();
                   }
                 },
                 {
@@ -466,6 +478,7 @@ window.renderCorePlatform = async (panel, vi) => {
     App.socket?.on("connect", subscribe);
     activeCleanup = () => {
       disposed = true;
+      unregisterDraftGuard?.();
       App.socket?.off("system:loadbalancer", accept);
       App.socket?.off("connect", subscribe);
       App.socket?.emit("system:loadbalancer-watch", false);

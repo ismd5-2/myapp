@@ -7,6 +7,7 @@ window.renderLoginMethodsSettings = (pane, data, vi, canWrite) => {
     return node;
   };
 
+  pane.__loginMethodsDraft?.destroy();
   pane.replaceChildren();
   const form = el("form", "", "card");
   const body = el("div", "", "card-body");
@@ -213,11 +214,16 @@ window.renderLoginMethodsSettings = (pane, data, vi, canWrite) => {
   body.append(save);
   form.append(body);
   pane.append(form);
+  pane.__loginMethodsDraft = App.watchFormDraft?.(form);
 
   form.addEventListener("submit", async event => {
     event.preventDefault();
     if (!canWrite) return;
     save.disabled = true;
+    const disabled = Object.values(controls).map(control => control.disabled);
+    Object.values(controls).forEach(control => {
+      control.disabled = true;
+    });
     try {
       const loginMethods = Object.fromEntries(
         Object.entries(controls).map(([key, input]) => [
@@ -232,6 +238,9 @@ window.renderLoginMethodsSettings = (pane, data, vi, canWrite) => {
       App.toast(error.message, true);
       save.disabled = false;
     } finally {
+      Object.values(controls).forEach((control, i) => {
+        control.disabled = disabled[i];
+      });
       for (const input of Object.values(controls)) if (input.type === "password") input.value = "";
     }
   });

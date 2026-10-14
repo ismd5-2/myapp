@@ -2,12 +2,20 @@
 (() => {
   window.AdminModuleRegistry.define("security", ctx => {
     let cleanup = null;
+    let disposed = false;
+    const own = value => {
+      if (disposed) value?.();
+      else {
+        cleanup = value;
+        window.__adminOperationsCleanup = value;
+      }
+    };
     return {
       views: {
         defense: async () => {
           await ctx.loadScript("/js/security-defense.js");
-          cleanup = await window.renderSecurityDefense(ctx.panel, ctx.vi);
-          window.__adminOperationsCleanup = cleanup;
+          if (disposed || !ctx.isActive("defense")) return;
+          own(await window.renderSecurityDefense(ctx.panel, ctx.vi));
         },
         core: async () => {
           await ctx.loadScripts([
@@ -19,11 +27,12 @@
             "/js/webhooks.js"
           ]);
           await ctx.loadScript("/js/core-platform.js");
-          cleanup = await window.renderCorePlatform(ctx.panel, ctx.vi);
-          window.__adminOperationsCleanup = cleanup;
+          if (disposed || !ctx.isActive("core")) return;
+          own(await window.renderCorePlatform(ctx.panel, ctx.vi));
         }
       },
       cleanup() {
+        disposed = true;
         if (typeof cleanup === "function") cleanup();
         if (window.__adminOperationsCleanup === cleanup) window.__adminOperationsCleanup = null;
         cleanup = null;

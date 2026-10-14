@@ -86,11 +86,27 @@ test(
           );
           await admin.goto(base + "/admin?tab=commerce", { waitUntil: "domcontentloaded" });
           await admin.waitForSelector("[data-shop-product-form]");
+          await admin.waitForNetworkIdle({ idleTime: 300 });
           if (lang === "vi" && width === 390) {
             await admin.locator('[name="sku"]').fill("browser_created");
             await admin.locator('[name="name"]').fill("Created through UI");
             await admin.locator('[name="delivery"]').fill("Private receipt");
+            // The fixed mobile footer is outside viewport intersection checks.
+            // Scroll the real submit button clear of the footer, then verify its hit target.
+            await admin.$eval("[data-shop-save]", el => el.scrollIntoView({ block: "center" }));
+            assert.equal(
+              await admin.$eval("[data-shop-save]", el => {
+                const r = el.getBoundingClientRect();
+                return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+              }),
+              true
+            );
+            const saved = admin.waitForResponse(
+              response =>
+                response.url().endsWith("/api/admin/commerce/products") && response.request().method() === "POST"
+            );
             await admin.locator("[data-shop-save]").click();
+            assert.equal((await saved).status(), 200);
             await admin.waitForFunction(() =>
               Array.from(document.querySelectorAll("[data-shop-product]")).some(e =>
                 e.textContent.includes("Created through UI")

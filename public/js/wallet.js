@@ -28,6 +28,7 @@
       revision = -1,
       loadingMore = false;
     const base = admin ? "/api/admin/wallets/" + userId : "/api/wallet";
+    let formDraft = null;
     host.replaceChildren();
     const summary = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-6");
     const balance = node("strong", "", "fs-1 fw-bold text-primary");
@@ -192,6 +193,7 @@
       } catch (_) {
         pending = null;
       }
+      formDraft = App.watchFormDraft?.(form);
       const unlock = () => {
         sessionStorage.removeItem(storageKey);
         pending = null;
@@ -232,6 +234,7 @@
           unlock();
           amount.value = "";
           reason.value = "";
+          formDraft?.markClean();
           App.toast(t("adjusted"));
           await refresh();
         } catch (error) {
@@ -254,6 +257,7 @@
       refresh,
       cleanup() {
         disposed = true;
+        formDraft?.destroy();
         App.socket?.off(admin ? "admin:wallet-changed" : "wallet:changed", changed);
         App.socket?.off("connect", reconnected);
       }
