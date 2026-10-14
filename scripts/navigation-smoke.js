@@ -42,7 +42,11 @@ async function probe(origin, expectedSha, { root = path.resolve(__dirname, "..")
     assert.equal(actual, expected, asset + " must match this checkout; stale content is a failure");
     const cacheControl = response.headers.get("cache-control") || "";
     const maxAge = /(?:^|,)\s*max-age=(\d+)/i.exec(cacheControl);
-    assert.ok(!/immutable/i.test(cacheControl) && (!maxAge || Number(maxAge[1]) <= 300), asset + " cache bound");
+    assert.ok(
+      !/immutable/i.test(cacheControl) &&
+        (/no-cache|no-store/i.test(cacheControl) || (maxAge && Number(maxAge[1]) <= 300)),
+      asset + " cache bound"
+    );
     results.push({ asset, sha256: actual, cacheControl });
   }
   const login = await get("/auth/login");

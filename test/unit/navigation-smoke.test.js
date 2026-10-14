@@ -46,7 +46,10 @@ test("N8 guest smoke fails closed for wrong release, stale assets, long caches a
       res.writeHead(302, { location: "/must-not-follow" });
       return res.end();
     }
-    res.setHeader("cache-control", fault === "cache" ? "public, max-age=31536000, immutable" : "public, max-age=300");
+    res.setHeader(
+      "cache-control",
+      fault === "unbounded" ? "" : fault === "cache" ? "public, max-age=31536000, immutable" : "public, max-age=300"
+    );
     if (fault === "stale") return res.end("old asset");
     try {
       res.end(await fs.readFile(path.join(root, "public", req.url)));
@@ -61,7 +64,7 @@ test("N8 guest smoke fails closed for wrong release, stale assets, long caches a
     const result = await probe(origin, sha);
     assert.equal(result.results.filter(item => item.asset).length, 4);
     assert.ok(requests.every(item => item.method === "GET" && !item.cookie.includes("auth_token")));
-    for (const next of ["sha", "unready", "stale", "cache", "redirect", "version"]) {
+    for (const next of ["sha", "unready", "stale", "cache", "unbounded", "redirect", "version"]) {
       fault = next;
       await assert.rejects(probe(origin, sha), undefined, next + " must reject certification");
     }
