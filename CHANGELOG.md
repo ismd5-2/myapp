@@ -1,3 +1,10 @@
+## Navigation N4 protected pages — 2026-10-14
+
+- Route Admin/Core/Shop tabs and Mobile Cart through the existing navigation/history contract.
+- Abort stale Admin/Mobile reads; register Deposits cleanup and dispose late helper instances.
+- Guard opted-in unsaved forms with vi/en discard confirmation and save checkpoints; retain payment, receipt/idempotency, auth, permission and CSRF behavior.
+- Add protected real-server responsive/history/draft/session tests and rollback notes in docs/NAVIGATION_N4_PROTECTED.md. Depends on N3 PR #52; no Full CI or automatic production deployment.
+
 ## Navigation N3 frontend router and lifecycle — 2026-10-14
 
 - Consume the N2 fragment contract before mounting; preserve native auth/CSP/layout/document/download/error transitions, including replacement history.
