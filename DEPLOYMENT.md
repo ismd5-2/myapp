@@ -1063,3 +1063,7 @@ Bubblewrap only regenerates Android project. `scripts/android-twa-release-sign.s
 ## loadPage visual overlay scope
 
 Ajax route loading uses app-route-loader CSS anchored to #kt_app_content, keeping Metronic header/sidebar/mobile footer visible. css/custom.css cache bust via RELEASE_SHA. Full-screen skeleton remains on first document load. CSP/standalone pages still use native navigation; see docs/GLOBAL_AJAX_NAVIGATION.md.
+
+## Admin selectable page loaders
+
+`site_page_loader` is stored in the existing configs collection (`metronic` or `skeleton`), defaulting to skeleton when unset. EJS `body[data-page-loader-mode]` controls the same global `.page-loader`; AJAX routes use the same selection. No migration or new ports/env vars. See docs/PAGE_LOADER_MODES.md.

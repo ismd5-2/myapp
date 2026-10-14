@@ -1908,7 +1908,11 @@
       "modal_host_not_found": "Modal host not found",
       "modal_html_is_empty": "Modal HTML is empty",
       "bootstrap_modal_is_unavailable": "Bootstrap Modal is unavailable",
-      "loading": "Loading…"
+      "loading": "Loading…",
+      "page_loader_server_slow": "The server is taking longer than expected",
+      "page_loader_server_slow_detail": "This page is still loading. You can reload it or wait a little longer.",
+      "page_loader_wait_more": "Wait longer",
+      "page_loader_reload": "Reload page"
     },
     "security_defense": {
       "detect_anomalies_automatically_throttle_quarantine_and_escalate_c": "Detect anomalies, automatically throttle/quarantine, and escalate Cloudflare protection when needed.",
@@ -2435,7 +2439,13 @@
       "name_username_or_email": "Name, username or email",
       "choose_recipient": "Choose recipient",
       "path_within_this_website": "Path within this website",
-      "notification_saved_for_the_recipient_push_is_sent_to_eligible_dev": "Notification saved for the recipient. Push is sent to eligible devices."
+      "notification_saved_for_the_recipient_push_is_sent_to_eligible_dev": "Notification saved for the recipient. Push is sent to eligible devices.",
+      "page_loader_mode": "Page loading effect",
+      "page_loader_explanation": "Applies to first load and AJAX loadPage transitions. You can switch at any time.",
+      "page_loader_metronic": "Default Metronic",
+      "page_loader_metronic_hint": "Site logo, spinner and loading message. Reload / Wait longer if the server responds slowly.",
+      "page_loader_skeleton": "Enhanced skeleton",
+      "page_loader_skeleton_hint": "Layout-shaped placeholders with subtle shimmer, responsive and dark mode ready."
     },
     "global_search": {
       "no_results": "No results",

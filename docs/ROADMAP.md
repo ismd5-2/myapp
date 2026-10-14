@@ -1,3 +1,10 @@
+## Website page loader options — 2026-10-14
+
+- [x] Two user-editable page-loading effects under Website → Basic and validated DB-backed persistence.
+- [x] Timeout warning 12s with Reload/Wait; improved skeleton on phones/dark mode.
+- [x] Regression coverage for both modes and viewports; Fast CI, no Full CI.
+- [ ] Owner visual acceptance of chosen mode on physical Android/PWA after deploy.
+
 ## Complete cross-layout navigation — 2026-10-14
 
 - [x] Keep header/sidebar/mobile footer visible on AJAX route loading and test 390/1280.

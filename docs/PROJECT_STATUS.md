@@ -1,3 +1,7 @@
+## Website loading modes — 2026-10-14
+
+Add Metronic default / enhanced Skeleton options to Admin Website → Basic, stored in configs site_page_loader. Shared .page-loader renders both effects with a bilingual timeout alert, Reload / Wait longer. Includes responsive/light-dark styles and route support. Docs/PAGE_LOADER_MODES.md, automated browser/unit tests.
+
 ## LoadPage visual feedback / CSP audit — 2026-10-14
 
 Confirmed public homepage is standalone Personal Profile and CSP scopes cause protected/profile/appearance native reload; do not bypass CSP. Content-only AJAX skeleton preserves app chrome. Details docs/GLOBAL_AJAX_NAVIGATION.md.

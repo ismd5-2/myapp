@@ -6,12 +6,13 @@ const path = require("node:path");
 const root = path.resolve(__dirname, "../..");
 const read = file => fs.readFileSync(path.join(root, file), "utf8");
 
-test("global page loader uses skeleton shimmer instead of a spinner", () => {
+test("global page loader allows both skeleton shimmer and Metronic spinner", () => {
   const layout = read("views/themes/default/container.ejs");
   const css = read("public/css/custom.css");
   assert.match(layout, /page-loader show/);
   assert.match(layout, /app-skeleton-grid/);
-  assert.doesNotMatch(layout, /spinner-border/);
+  assert.match(layout, /app-loader-metronic/);
+  assert.match(layout, /spinner-border/);
   assert.match(css, /@keyframes app-skeleton-shimmer/);
   assert.match(css, /prefers-reduced-motion/);
 });

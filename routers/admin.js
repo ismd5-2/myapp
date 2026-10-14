@@ -83,6 +83,7 @@ router.put("/site-settings", async (req, res) => {
     metadata: {
       appName: settings.appName,
       theme: settings.theme,
+      pageLoader: settings.pageLoader,
       language: settings.language,
       maintenance: settings.maintenance,
       requireEmailVerification: settings.requireEmailVerification,

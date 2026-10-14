@@ -51,11 +51,17 @@
 <!--end::Head-->
 <!--begin::Body-->
 
-<body id="kt_app_body" data-kt-app-layout="dark-sidebar" data-kt-app-header-fixed="true" data-kt-app-sidebar-minimize="on" data-kt-app-sidebar-enabled="true" data-kt-app-sidebar-fixed="true" data-kt-app-sidebar-hoverable="true" data-kt-app-sidebar-push-header="true" data-kt-app-sidebar-push-toolbar="true" data-kt-app-sidebar-push-footer="true" data-kt-app-toolbar-enabled="true" data-kt-app-page-loading-enabled="true" data-app-authenticated="<%=systemData.loggedin ? "true" : "false"%>" data-mobile-shell="<%=systemData.loggedin && systemData.dataUser.accountControl?.forcePasswordChange !== true ? "true" : "false"%>" class="app-default page-loading <%=typeof siteLayout !== 'undefined' && systemData.render_content !== 'users/content' ? siteLayout.design?.bodyClass || '' : ''%>">
+<body id="kt_app_body" data-kt-app-layout="dark-sidebar" data-kt-app-header-fixed="true" data-kt-app-sidebar-minimize="on" data-kt-app-sidebar-enabled="true" data-kt-app-sidebar-fixed="true" data-kt-app-sidebar-hoverable="true" data-kt-app-sidebar-push-header="true" data-kt-app-sidebar-push-toolbar="true" data-kt-app-sidebar-push-footer="true" data-kt-app-toolbar-enabled="true" data-kt-app-page-loading-enabled="true" data-app-authenticated="<%=systemData.loggedin ? "true" : "false"%>" data-page-loader-mode="<%=systemData.dynamicConfig.site_page_loader%>" data-mobile-shell="<%=systemData.loggedin && systemData.dataUser.accountControl?.forcePasswordChange !== true ? "true" : "false"%>" class="app-default page-loading <%=typeof siteLayout !== 'undefined' && systemData.render_content !== 'users/content' ? siteLayout.design?.bodyClass || '' : ''%>">
     <noscript><%=t("legacy.javascript_required")%></noscript>
-    <!--begin::Skeleton loader-->
+    <!--begin::Page loader-->
     <div class="page-loader show" aria-hidden="false" role="status" aria-live="polite">
-        <span class="visually-hidden"><%=t("legacy.loading")%></span>
+        <div class="app-loader-metronic flex-column justify-content-center align-items-center gap-4 px-4" role="presentation">
+            <img src="<%=systemData.dynamicConfig.site_logo%>" alt="" class="app-loader-logo" />
+            <div class="d-flex align-items-center gap-3">
+                <span class="spinner-border text-primary" role="presentation"></span>
+                <span class="text-muted fw-semibold"><%=t("legacy.loading")%></span>
+            </div>
+        </div>
         <div class="app-skeleton-page" aria-hidden="true">
             <div class="app-skeleton-shape app-skeleton-header"></div>
             <div class="app-skeleton-shell">
@@ -74,44 +80,66 @@
                         <div class="app-skeleton-grid">
                             <% for (let i = 0; i < 4; i++) { %>
                             <div class="app-skeleton-tile">
-                                <div class="app-skeleton-shape app-skeleton-thumb"></div>
+                                <div class="app-skeleton-tile-head"><div class="app-skeleton-shape app-skeleton-icon"></div><div class="app-skeleton-shape app-skeleton-caption"></div></div>
+                                <div class="app-skeleton-shape app-skeleton-metric"></div>
                                 <div class="app-skeleton-shape app-skeleton-line"></div>
                                 <div class="app-skeleton-shape app-skeleton-line app-skeleton-line-short"></div>
                             </div>
                             <% } %>
                         </div>
+                        <div class="app-skeleton-detail"><div class="app-skeleton-shape app-skeleton-line app-skeleton-line-short"></div><div class="app-skeleton-shape app-skeleton-detail-chart"></div></div>
                     </div>
                 </main>
             </div>
         </div>
     </div>
     <script<% if (typeof cspNonce !== "undefined" && cspNonce) { %> nonce="<%=cspNonce%>"<% } %>>
-      window.setTimeout(() => {
-        const loader = document.querySelector(".page-loader.show");
-        if (!loader || loader.querySelector("[data-page-loader-error]")) return;
-        const box = document.createElement("div");
-        box.dataset.pageLoaderError = "1";
-        box.className = "position-fixed top-50 start-50 translate-middle card shadow-sm border border-danger w-100 mw-500px";
-        const vi = document.documentElement.lang === "vi";
-        const body = document.createElement("div");
-        body.className = "card-body text-center p-8";
-        const title = document.createElement("h3");
-        title.className = "text-danger mb-3";
-        title.textContent = vi ? "Trang tải quá lâu" : "Page load is taking too long";
-        const detail = document.createElement("p");
-        detail.className = "text-muted mb-5";
-        detail.textContent = vi ? "Có thể một tài nguyên hoặc API đang lỗi." : "A resource or API may have failed.";
-        const retry = document.createElement("button");
-        retry.type = "button";
-        retry.className = "btn btn-primary";
-        retry.textContent = vi ? "Thử lại" : "Try again";
-        retry.addEventListener("click", () => location.reload());
-        body.append(title, detail, retry);
-        box.append(body);
-        loader.append(box);
-      }, 12000);
+      // First-paint fallback even if scripts.js or another resource hangs.
+      (() => {
+        const messages = <%-JSON.stringify({
+          title: t("frontend.scripts.page_loader_server_slow"),
+          detail: t("frontend.scripts.page_loader_server_slow_detail"),
+          reload: t("frontend.scripts.page_loader_reload"),
+          wait: t("frontend.scripts.page_loader_wait_more")
+        }).replace(/</g, "\\u003c")%>;
+        function warn() {
+          const loader = document.querySelector(".page-loader.show");
+          if (!loader || loader.querySelector("[data-page-loader-error]")) return;
+          const box = document.createElement("div");
+          box.dataset.pageLoaderError = "1";
+          box.className = "app-page-loader-warning card shadow-sm border border-warning";
+          const body = document.createElement("div");
+          body.className = "card-body p-5 text-center";
+          const title = document.createElement("h3");
+          title.className = "fs-5 mb-3";
+          title.textContent = messages.title;
+          const detail = document.createElement("p");
+          detail.className = "text-muted fs-7 mb-4";
+          detail.textContent = messages.detail;
+          const actions = document.createElement("div");
+          actions.className = "d-flex gap-2 flex-wrap justify-content-center";
+          const reload = document.createElement("button");
+          reload.type = "button";
+          reload.className = "btn btn-sm btn-primary";
+          reload.textContent = messages.reload;
+          reload.addEventListener("click", () => location.reload());
+          const wait = document.createElement("button");
+          wait.type = "button";
+          wait.className = "btn btn-sm btn-light-primary";
+          wait.textContent = messages.wait;
+          wait.addEventListener("click", () => {
+            box.remove();
+            window.__pageLoaderStartupTimer = window.setTimeout(warn, 12000);
+          });
+          actions.append(reload, wait);
+          body.append(title, detail, actions);
+          box.append(body);
+          loader.append(box);
+        }
+        window.__pageLoaderStartupTimer = window.setTimeout(warn, 12000);
+      })();
     </script>
-    <!--end::Skeleton loader-->
+    <!--end::Page loader-->
     <!--begin::Main-->
     <!--begin::Root-->
     <div class="d-flex flex-column flex-root app-root" id="kt_app_root">

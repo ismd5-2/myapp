@@ -382,6 +382,54 @@
       }
       addBasicControl(App.t("admin.default_theme"), theme);
 
+      const loaderGroup = node("fieldset", "", "col-12");
+      loaderGroup.append(
+        node("legend", App.t("frontend.website.page_loader_mode"), "form-label fw-semibold fs-6"),
+        node("div", App.t("frontend.website.page_loader_explanation"), "text-muted fs-8 mb-3")
+      );
+      const loaderChoices = node("div", "", "row g-3");
+      const pageLoaderMode = { value: data.pageLoader === "metronic" ? "metronic" : "skeleton" };
+      for (const [mode, titleKey, hintKey, icon] of [
+        [
+          "metronic",
+          App.t("frontend.website.page_loader_metronic"),
+          App.t("frontend.website.page_loader_metronic_hint"),
+          "fa-spinner"
+        ],
+        [
+          "skeleton",
+          App.t("frontend.website.page_loader_skeleton"),
+          App.t("frontend.website.page_loader_skeleton_hint"),
+          "fa-layer-group"
+        ]
+      ]) {
+        const col = node("div", "", "col-12 col-md-6");
+        const choice = node(
+          "label",
+          "",
+          "d-flex gap-3 align-items-start border border-gray-300 rounded-3 p-4 h-100 cursor-pointer"
+        );
+        const radio = document.createElement("input");
+        radio.type = "radio";
+        radio.name = "sitePageLoaderMode";
+        radio.value = mode;
+        radio.className = "form-check-input flex-shrink-0 mt-1";
+        radio.checked = pageLoaderMode.value === mode;
+        radio.addEventListener("change", () => {
+          pageLoaderMode.value = radio.value;
+        });
+        choice.append(
+          radio,
+          node("i", "", "fa-solid " + icon + " text-primary fs-2"),
+          node("div", "", "d-flex flex-column gap-1")
+        );
+        choice.lastChild.append(node("span", titleKey, "fw-semibold"), node("span", hintKey, "fs-8 text-muted"));
+        col.append(choice);
+        loaderChoices.append(col);
+      }
+      loaderGroup.append(loaderChoices);
+      basicGrid.append(loaderGroup);
+
       const maintenanceCol = node("div", "", "col-md-6");
       maintenanceCol.append(node("label", App.t("admin.maintenance_mode"), "form-label fw-semibold d-block"));
       const maintenanceWrap = node("label", "", "form-check form-switch form-check-custom form-check-solid mt-2");
@@ -639,12 +687,14 @@
               appName: appName.value.trim(),
               description: description.value.trim(),
               theme: theme.value,
+              pageLoader: pageLoaderMode.value,
               language: language.value,
               maintenance: maintenance.checked,
               requireEmailVerification: requireEmailVerification.checked,
               singleLoginSession: singleLoginSession.checked
             }
           });
+          document.body.dataset.pageLoaderMode = pageLoaderMode.value;
           showLocal(basicAlert, App.t("frontend.website.general_settings_saved"));
         } catch (error) {
           showLocal(basicAlert, error.message || words.failed, true);

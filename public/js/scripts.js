@@ -71,11 +71,13 @@
         { length: rows },
         () => `
         <div class="app-skeleton-tile">
-          <div class="app-skeleton-shape app-skeleton-thumb"></div>
+          <div class="app-skeleton-tile-head"><div class="app-skeleton-shape app-skeleton-icon"></div><div class="app-skeleton-shape app-skeleton-caption"></div></div>
+                                <div class="app-skeleton-shape app-skeleton-metric"></div>
           <div class="app-skeleton-shape app-skeleton-line"></div>
           <div class="app-skeleton-shape app-skeleton-line app-skeleton-line-short"></div>
         </div>`
       ).join("")}</div>
+      <div class="app-skeleton-detail"><div class="app-skeleton-shape app-skeleton-line app-skeleton-line-short"></div><div class="app-skeleton-shape app-skeleton-detail-chart"></div></div>
     </div>`;
   }
 
@@ -89,9 +91,18 @@
     overlay.className = "app-skeleton-local";
     overlay.setAttribute("role", "status");
     overlay.setAttribute("aria-live", "polite");
+    const metronic = document.body.dataset.pageLoaderMode === "metronic";
     overlay.innerHTML =
-      `<span class="visually-hidden">${App.escapeHtml(options.label || App.t("frontend.scripts.loading"))}</span>` +
-      skeletonMarkup(options.compact === true);
+      '<span class="visually-hidden">' +
+      App.escapeHtml(options.label || App.t("frontend.scripts.loading")) +
+      "</span>" +
+      (metronic
+        ? '<div class="app-loader-metronic d-flex justify-content-center align-items-center gap-3 py-8">' +
+          '<span class="spinner-border text-primary" aria-hidden="true"></span>' +
+          '<span class="fw-semibold text-muted">' +
+          App.escapeHtml(App.t("frontend.scripts.loading")) +
+          "</span></div>"
+        : skeletonMarkup(options.compact === true));
     if (getComputedStyle(host).position === "static") host.classList.add("app-skeleton-host");
     host.append(overlay);
     const timer = window.setTimeout(() => {
@@ -414,24 +425,35 @@
     pageLoaderFailTimer = window.setTimeout(() => {
       const loader = pageLoader();
       if (!loader?.classList.contains("show")) return;
+      if (loader.querySelector("[data-page-loader-error]")) return;
       const state = document.createElement("div");
       state.dataset.pageLoaderError = "1";
-      state.className =
-        "position-fixed top-50 start-50 translate-middle card shadow-sm border border-danger w-100 mw-500px";
+      state.className = "app-page-loader-warning card shadow-sm border border-warning";
       const body = document.createElement("div");
-      body.className = "card-body text-center p-8";
+      body.className = "card-body text-center p-5";
       const title = document.createElement("h3");
-      title.className = "text-danger mb-3";
-      title.textContent = App.t("frontend.scripts.page_load_is_taking_too_long");
+      title.className = "fs-5 mb-3";
+      title.textContent = App.t("frontend.scripts.page_loader_server_slow");
       const detail = document.createElement("p");
-      detail.className = "text-muted mb-5";
-      detail.textContent = App.t("frontend.scripts.a_resource_or_api_may_have_failed_try_loading_the_page_again");
+      detail.className = "text-muted fs-7 mb-4";
+      detail.textContent = App.t("frontend.scripts.page_loader_server_slow_detail");
+      const actions = document.createElement("div");
+      actions.className = "d-flex justify-content-center flex-wrap gap-2";
       const retry = document.createElement("button");
       retry.type = "button";
-      retry.className = "btn btn-primary";
-      retry.textContent = App.t("frontend.scripts.try_again");
+      retry.className = "btn btn-sm btn-primary";
+      retry.textContent = App.t("frontend.scripts.page_loader_reload");
       retry.addEventListener("click", () => location.reload());
-      body.append(title, detail, retry);
+      const wait = document.createElement("button");
+      wait.type = "button";
+      wait.className = "btn btn-sm btn-light-primary";
+      wait.textContent = App.t("frontend.scripts.page_loader_wait_more");
+      wait.addEventListener("click", () => {
+        state.remove();
+        armPageLoaderFailure();
+      });
+      actions.append(retry, wait);
+      body.append(title, detail, actions);
       state.append(body);
       loader.append(state);
     }, 12_000);
@@ -494,6 +516,10 @@
       pageLoaderHideTimer = null;
     }
     clearPageLoaderFailure();
+    if (window.__pageLoaderStartupTimer) {
+      clearTimeout(window.__pageLoaderStartupTimer);
+      window.__pageLoaderStartupTimer = null;
+    }
     const loader = pageLoader();
     if (!loader) return;
 
