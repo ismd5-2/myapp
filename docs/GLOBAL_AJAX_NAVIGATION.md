@@ -26,6 +26,7 @@
 ## Ngoại lệ cần tải trang theo cách truyền thống
 
 Không dùng SPA cho các URL:
+
 - Khác origin; non-HTTP(S); `/api/*` và tài nguyên tĩnh
   (`/js/*`, `/css/*`, `/media/*`, `/plugins/*`, `/assets/*`,
   `/uploads/*`, `/storage/*`, font/hình/zip/pdf/csv/APK...);
@@ -84,5 +85,9 @@ mở lại, không đòi build APK Android.
 - `quangit.pro/` đang được addon Personal Profile xuất thành **trang HTML độc lập**; trang này không có Metronic shell hoặc `App.loadPage`. Vì vậy điều hướng qua nó vẫn native.
 - Frontend phân nhóm CSP `protected` (/app, /admin, /wallet, /shop, /affiliate), `profile` và `appearance` (/addons và trang công khai). Đổi nhóm CSP yêu cầu tải document mới; **không được tắt guard để ép AJAX** vì sẽ phá bảo vệ và thực thi JS của addons.
 - Với các route có fragment HTML và CSP phù hợp, `loadPage` giữ nguyên document/toolbar/footer. Khi AJAX chậm >120ms, skeleton **chỉ phủ content**, tránh hiệu ứng toàn trang trắng; skeleton khi khởi động/refresh đầu tiên vẫn toàn màn hình.
-- Muốn loại bỏ *mọi* native reload, phải thiết kế lại nhóm CSP/layout addon + public-home và kiểm thử bảo mật trước. Đây là phần kiến trúc riêng, không phải chỉ đổi event click.
+- Muốn loại bỏ _mọi_ native reload, phải thiết kế lại nhóm CSP/layout addon + public-home và kiểm thử bảo mật trước. Đây là phần kiến trúc riêng, không phải chỉ đổi event click.
 - Test Chromium 390px/1280px xác nhận spinner scoped không che header/footer, loader tắt khi hydrate; các route protected/appearance khác scope vẫn fallback native theo thiết kế.
+
+## N3 — Contract và lifecycle (2026-10-14)
+
+Router gửi X-App-From-Layout/Scope và chỉ mount contract N2 version 1, fragment, Metronic, target cố định, scope matching và HTML 200 không attachment/document. Nonce được chụp từ document lúc bootstrap; script mới không dùng nonce response. Request trùng dùng chung Promise; stale confirmations/responses/hydration không commit trang mới. Cleanup page-scoped qua App.onPageCleanup/App.pageLifecycle trước DOM replacement; shared shell/socket/inbox vẫn tồn tại. History scroll/focus/menu/title vi/en được đồng bộ, kể cả replace và native fallback. /r/:code, setup/auth aliases, API roots/custom/PWA native trước fetch. Chi tiết/evidence/ngoại lệ/rollback: [NAVIGATION_N3_ROUTER.md](NAVIGATION_N3_ROUTER.md). Không Full CI hoặc deploy trong PR N3.

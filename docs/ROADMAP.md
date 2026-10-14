@@ -5,8 +5,8 @@
 | Phần | Mục tiêu                                 | Issue                                              | Phụ thuộc  | Tình trạng |
 | ---- | ---------------------------------------- | -------------------------------------------------- | ---------- | ---------- |
 | N1   | Kiểm kê route, layout, CSP               | [#41](https://github.com/isbase64/myapp/issues/41) | —          | VERIFIED   |
-| N2   | Backend HTML fragment contract           | [#42](https://github.com/isbase64/myapp/issues/42) | N1         | PR_REVIEW  |
-| N3   | App.navigate/loadPage frontend lifecycle | [#43](https://github.com/isbase64/myapp/issues/43) | N1, N2     | PLANNED    |
+| N2   | Backend HTML fragment contract           | [#42](https://github.com/isbase64/myapp/issues/42) | N1         | DEPLOYED   |
+| N3   | App.navigate/loadPage frontend lifecycle | [#43](https://github.com/isbase64/myapp/issues/43) | N1, N2     | PR_REVIEW  |
 | N4   | Protected Admin, Mobile, Wallet, Shop    | [#44](https://github.com/isbase64/myapp/issues/44) | N3         | PLANNED    |
 | N5   | Profile, Public và Personal Profile      | [#45](https://github.com/isbase64/myapp/issues/45) | N3         | PLANNED    |
 | N6   | Addons tự động tích hợp loadPage         | [#46](https://github.com/isbase64/myapp/issues/46) | N2, N3, N5 | PLANNED    |
@@ -874,3 +874,5 @@ Khi hoàn thành một mục:
 N2 backend contract v1: [NAVIGATION_N2_CONTRACT.md](NAVIGATION_N2_CONTRACT.md). Source/HTTP/installed-addon test trên database riêng; N1 PR #50 đã được chủ repo duyệt và merge tại 1aac501, N3–N8 chưa triển khai. Không Full CI hoặc deploy trong N2.
 
 N1 source inventory và ma trận nghiệm thu đã lập trên baseline d2be114; xem [NAVIGATION_N1_INVENTORY.md](NAVIGATION_N1_INVENTORY.md) và [NAVIGATION_N1_TEST_MATRIX.md](NAVIGATION_N1_TEST_MATRIX.md). N1 đã duyệt/merge; chưa nghiệm thu installed-addon/staging/Android; N2 PR_REVIEW, N3–N8 PLANNED. Không đổi runtime.
+
+N3 router/lifecycle: [NAVIGATION_N3_ROUTER.md](NAVIGATION_N3_ROUTER.md), Issue #43, PR_REVIEW. N2 PR #51 đã merge/deploy tại 728362d, Fast CI/main CI/deploy và health/readiness PASS. N3 không tự merge/deploy, không Full CI; N4–N8 chưa triển khai.

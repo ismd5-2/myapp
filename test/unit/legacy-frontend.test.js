@@ -65,7 +65,7 @@ test("legacy language menu uses direct non-AJAX GET links", () => {
 test("AJAX navigation falls back to full page for HTTP errors", () => {
   const script = read("public/js/scripts.js");
   assert.match(script, /!response\.ok/);
-  assert.match(script, /location\.assign\(response\.redirected \? response\.url : next\.href\)/);
+  assert.match(script, /return nativeFallback\(response\)/);
 });
 
 test("auth pages bypass smooth AJAX navigation", () => {
@@ -133,7 +133,8 @@ test("modal service exposes request data and generated id to legacy EJS", () => 
 test("AJAX page navigation hydrates fragment scripts and reinitializes Metronic", () => {
   const script = read("public/js/scripts.js");
   assert.match(script, /executePageScripts/);
-  assert.match(script, /await hydratePage\(target, href, /);
+  assert.match(script, /hydrationPromise = hydratePage\(target, href, /);
+  assert.match(script, /await hydrationPromise/);
   assert.match(script, /GLOBAL_SCRIPT_PATHS/);
   assert.match(script, /KTComponents\?\.init/);
   assert.match(script, /KTMenu\?\.createInstances/);

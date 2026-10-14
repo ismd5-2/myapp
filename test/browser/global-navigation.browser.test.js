@@ -15,7 +15,7 @@ const html = page =>
   page +
   '</h2><a href="/wallet" id="walletLink">wallet</a><a href="/app" id="appLink">app</a><a href="/slow" id="slowLink">slow</a><a href="/auth/login" id="loginLink">login</a><a href="#target" id="anchor">anchor</a><a href="/wallet" id="nativeLink" data-native-navigation>native</a><div id="target">Target</div></section>';
 const base =
-  '<!doctype html><html><head><title>Home</title><link rel="stylesheet" href="/css/custom.css"></head><body data-app-authenticated="false">' +
+  '<!doctype html><html><head><meta name="app-layout" content="metronic"><meta name="app-csp-scope" content="protected"><title>Home</title><link rel="stylesheet" href="/css/custom.css"></head><body data-app-authenticated="false">' +
   '<header id="test-nav" style="position:fixed;top:0;left:0;right:0;height:64px;z-index:200;background:teal">Header</header>' +
   '<main id="kt_app_content" style="margin-top:64px"><div id="kt_app_content_container">' +
   html("home") +
@@ -27,6 +27,16 @@ const server = http.createServer((req, res) => {
   const path = new URL(req.url, "http://localhost").pathname;
   const ajax = req.headers["x-requested-page"] === "ajax";
   hit.push({ path, ajax });
+  if (ajax && !path.startsWith("/api/") && !path.startsWith("/auth/") && !path.startsWith("/download/")) {
+    for (const [key, value] of Object.entries({
+      "X-App-Page-Version": "1",
+      "X-App-Page-Mode": "fragment",
+      "X-App-Layout": "metronic",
+      "X-App-CSP-Scope": "protected",
+      "X-App-Fragment-Target": "#kt_app_content_container"
+    }))
+      res.setHeader(key, value);
+  }
   if (path === "/css/custom.css") {
     res.setHeader("content-type", "text/css");
     res.end(fs.readFileSync(pathModule.join(__dirname, "../../public/css/custom.css")));
@@ -126,9 +136,10 @@ test(
         );
         assert.equal(await page.evaluate(() => location.search), "?tab=users");
         assert.equal(await page.evaluate(() => location.hash), "#target");
-        const beforeAnchor = hit.length;
+        // Hash navigation must not fetch another page; incidental favicon/assets are independent.
+        const beforeAnchor = hit.filter(x => x.ajax).length;
         await page.evaluate(() => App.navigate("/admin?tab=users#different"));
-        assert.equal(hit.length, beforeAnchor);
+        assert.equal(hit.filter(x => x.ajax).length, beforeAnchor);
         await page.goBack({ waitUntil: "domcontentloaded" }).catch(() => {});
         await page.waitForFunction(() => location.hash === "#target");
         await page.goBack({ waitUntil: "domcontentloaded" }).catch(() => {});

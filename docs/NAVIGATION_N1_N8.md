@@ -15,8 +15,8 @@ QuangIT đã có router `App.navigate()/App.loadPage()` từ PR #35. Tuy nhiên 
 | Phần   | Nội dung                                                 | GitHub Issue                                       | Điều kiện bắt đầu | Tình trạng |
 | ------ | -------------------------------------------------------- | -------------------------------------------------- | ----------------- | ---------- |
 | **N1** | Kiểm kê route, layout, CSP, auth và điểm điều hướng      | [#41](https://github.com/isbase64/myapp/issues/41) | Không             | VERIFIED   |
-| **N2** | Hợp đồng backend HTML fragment, title, scope, redirect   | [#42](https://github.com/isbase64/myapp/issues/42) | N1                | PR_REVIEW  |
-| **N3** | Router chung App.navigate/loadPage, history và lifecycle | [#43](https://github.com/isbase64/myapp/issues/43) | N1 + N2           | PLANNED    |
+| **N2** | Hợp đồng backend HTML fragment, title, scope, redirect   | [#42](https://github.com/isbase64/myapp/issues/42) | N1                | DEPLOYED   |
+| **N3** | Router chung App.navigate/loadPage, history và lifecycle | [#43](https://github.com/isbase64/myapp/issues/43) | N1 + N2           | PR_REVIEW  |
 | **N4** | Protected: Admin/Mobile/Wallet/Shop/Cart/Affiliate       | [#44](https://github.com/isbase64/myapp/issues/44) | N3                | PLANNED    |
 | **N5** | Profile/Public và addon Personal Profile standalone      | [#45](https://github.com/isbase64/myapp/issues/45) | N3                | PLANNED    |
 | **N6** | Tự onboarding addons vào navigation contract             | [#46](https://github.com/isbase64/myapp/issues/46) | N2 + N3 + N5      | PLANNED    |
@@ -128,3 +128,5 @@ Không có lịch thời gian áp đặt cho từng phần; Codex chỉ bắt đ
 N2 backend contract v1: [NAVIGATION_N2_CONTRACT.md](NAVIGATION_N2_CONTRACT.md). Source/HTTP/installed-addon test trên database riêng; N1 PR #50 đã được chủ repo duyệt và merge tại 1aac501, N3–N8 chưa triển khai. Không Full CI hoặc deploy trong N2.
 
 N1 source inventory và ma trận nghiệm thu đã lập trên baseline d2be114; xem [NAVIGATION_N1_INVENTORY.md](NAVIGATION_N1_INVENTORY.md) và [NAVIGATION_N1_TEST_MATRIX.md](NAVIGATION_N1_TEST_MATRIX.md). N1 đã duyệt/merge; chưa nghiệm thu installed-addon/staging/Android; N2 PR_REVIEW, N3–N8 PLANNED. Không đổi runtime.
+
+N3 router/lifecycle: [NAVIGATION_N3_ROUTER.md](NAVIGATION_N3_ROUTER.md), Issue #43, PR_REVIEW. N2 PR #51 đã merge/deploy tại 728362d, Fast CI/main CI/deploy và health/readiness PASS. N3 không tự merge/deploy, không Full CI; N4–N8 chưa triển khai.

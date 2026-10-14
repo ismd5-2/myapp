@@ -489,12 +489,15 @@
     const loaded = () => {
       if (!page.isConnected) cleanup();
     };
+    let unregisterCleanup = () => {};
     function cleanup() {
+      unregisterCleanup();
       view.cleanup();
       window.removeEventListener("app:page-loaded", loaded);
       if (window.__shopCleanup === cleanup) window.__shopCleanup = null;
     }
     window.__shopCleanup = cleanup;
+    unregisterCleanup = App.onPageCleanup?.(cleanup) || (() => {});
     window.addEventListener("app:page-loaded", loaded);
     view.refresh().catch(e => App.toast(e.message, true));
   }

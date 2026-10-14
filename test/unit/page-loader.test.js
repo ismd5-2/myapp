@@ -32,7 +32,7 @@ test("AJAX navigation delays the loader and waits for a paint after hydration", 
   assert.match(scripts, /function schedulePageLoader\(delay = 120\)/);
   assert.match(scripts, /const loaderToken = schedulePageLoader\(\)/);
   assert.match(scripts, /loaderToken !== ajaxLoadToken/);
-  assert.match(scripts, /await hydratePage\(target, href, /);
+  assert.match(scripts, /hydrationPromise = hydratePage\(target, href, /);
   assert.match(scripts, /await nextPaint\(\)/);
   assert.match(scripts, /hidePageLoader\(loaderToken\)/);
   assert.match(scripts, /showPageLoader\(true\)/);
