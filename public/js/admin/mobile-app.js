@@ -5,6 +5,7 @@
     const t = key => App.t(["mobile_app", key].join("."));
     const writer = hasGrant("settings.write");
     let disposed = false;
+    let formDraft = null;
     const fingerprintPattern = /^(?:[A-F0-9]{2}:){31}[A-F0-9]{2}$/;
 
     async function mobileApp() {
@@ -76,6 +77,7 @@
       form.append(name, hint, save);
       content.append(form);
 
+      formDraft = App.watchFormDraft?.(form);
       form.addEventListener("submit", async event => {
         event.preventDefault();
         if (!writer || disposed) return;
@@ -91,6 +93,7 @@
         if (!(await App.confirm(t("confirm")))) return;
         if (disposed) return;
         save.disabled = true;
+        const checkpoint = formDraft?.checkpoint();
         try {
           const result = await request("/api/admin/mobile-app", {
             method: "PUT",
@@ -102,7 +105,10 @@
             }
           });
           data.fingerprints = result.fingerprints;
-          fingerprints.value = result.fingerprints.join("\n");
+          if (!formDraft || formDraft.checkpoint() === checkpoint) {
+            fingerprints.value = result.fingerprints.join("\n");
+            formDraft?.markClean();
+          } else formDraft.markClean(checkpoint);
           stateBadge.className =
             "badge mobile-app-verification-badge " +
             (result.verificationReady ? "badge-light-success" : "badge-light-warning") +
@@ -149,6 +155,7 @@
       views: { mobileApp },
       cleanup() {
         disposed = true;
+        formDraft?.destroy();
       }
     };
   });

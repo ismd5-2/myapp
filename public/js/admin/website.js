@@ -29,6 +29,8 @@
     const TABLE_PAGE_SIZE = ctx.TABLE_PAGE_SIZE;
     let editingKey = null;
     let layoutCleanup = null;
+    let disposed = false;
+    const formDrafts = [];
     // Both composers use text nodes, so the preview cannot execute pasted HTML.
     function messagePreview() {
       const card = node("aside", "", "card bg-light border border-gray-200 h-100");
@@ -262,6 +264,7 @@
         hasGrant("email.read") ? request("/api/admin/email-templates") : {}
       ]);
 
+      if (disposed || !ctx.isActive("site")) return;
       const header = node("div", "", "mb-6");
       header.append(
         node("h2", App.t("admin.site_settings"), "fs-2 fw-bold mb-1"),
@@ -679,6 +682,7 @@
       basicForm.addEventListener("submit", async event => {
         event.preventDefault();
         clearLocal(basicAlert);
+        const checkpoint = App.formDraftSnapshot?.(basicForm);
         saveBasic.disabled = true;
         try {
           await request("/api/admin/site-settings", {
@@ -694,6 +698,7 @@
               singleLoginSession: singleLoginSession.checked
             }
           });
+          App.markFormClean?.(basicForm, checkpoint);
           document.body.dataset.pageLoaderMode = pageLoaderMode.value;
           showLocal(basicAlert, App.t("frontend.website.general_settings_saved"));
         } catch (error) {
@@ -898,6 +903,7 @@
             body: draft
           });
           reshow.checked = false;
+          App.markFormClean?.(announcementForm);
           if (panel.contains(announcementForm))
             showLocal(announcementAlert, App.t("frontend.website.visitor_announcement_saved"));
         } catch (error) {
@@ -1038,6 +1044,7 @@
             return;
           }
           testSmtp.disabled = true;
+          const checkpoint = App.formDraftSnapshot?.(smtpForm);
           try {
             await request("/api/admin/smtp", {
               method: "PUT",
@@ -1051,6 +1058,7 @@
                 fromEmail: smtpFromEmail.value.trim()
               }
             });
+            App.markFormClean?.(smtpForm, checkpoint);
             await request("/api/admin/smtp/test", {
               method: "POST",
               body: { to: smtpTestTo.value.trim() }
@@ -1073,6 +1081,7 @@
       smtpForm.addEventListener("submit", async event => {
         event.preventDefault();
         clearLocal(smtpAlert);
+        const checkpoint = App.formDraftSnapshot?.(smtpForm);
         saveSmtp.disabled = true;
         try {
           await request("/api/admin/smtp", {
@@ -1087,6 +1096,7 @@
               fromEmail: smtpFromEmail.value.trim()
             }
           });
+          App.markFormClean?.(smtpForm, checkpoint);
           showLocal(smtpAlert, App.t("frontend.website.smtp_settings_saved"));
         } catch (error) {
           showLocal(smtpAlert, error.message || words.failed, true);
@@ -1173,12 +1183,14 @@
         form.addEventListener("submit", async event => {
           event.preventDefault();
           saveBtn.disabled = true;
+          const checkpoint = App.formDraftSnapshot?.(form);
           clearLocal(alertBox);
           try {
             await request("/api/admin/email-templates/" + kind, {
               method: "PUT",
               body: { subject: subject.value, body: content.value }
             });
+            App.markFormClean?.(form, checkpoint);
             showLocal(alertBox, App.t("frontend.website.email_template_saved"));
           } catch (error) {
             showLocal(alertBox, error.message || words.failed, true);
@@ -1332,13 +1344,14 @@
         pane.append(
           button(
             App.t("frontend.website.open_studio"),
-            () => {
-              history.replaceState({}, "", "/admin?tab=layout&editor=" + type);
-              show("layout");
-            },
+            () => App.navigate("/admin?tab=layout&editor=" + type),
             "btn btn-primary"
           )
         );
+      }
+      for (const form of panel.querySelectorAll("form")) {
+        const draft = App.watchFormDraft?.(form);
+        if (draft) formDrafts.push(draft);
       }
       activateTab("basic");
     }
@@ -1533,16 +1546,25 @@
     };
     const layout = async () => {
       await loadScript("/js/layout-editor.js");
-      layoutCleanup = await window.renderLayoutEditor(panel, vi);
+      if (disposed || !ctx.isActive("layout")) return;
+      const cleanup = await window.renderLayoutEditor(panel, vi);
+      if (disposed || !ctx.isActive("layout")) {
+        cleanup?.();
+        return;
+      }
+      layoutCleanup = cleanup;
       return layoutCleanup;
     };
     const siteView = async () => {
       await loadScript("/js/login-methods-admin.js");
+      if (disposed || !ctx.isActive("site")) return;
       return site();
     };
     return {
       views: { site: siteView, configs, notifications, languages, layout },
       cleanup() {
+        disposed = true;
+        formDrafts.forEach(draft => draft.destroy());
         window.__layoutEditorCleanup?.();
         if (typeof layoutCleanup === "function") layoutCleanup();
         layoutCleanup = null;

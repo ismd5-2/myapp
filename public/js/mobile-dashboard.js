@@ -12,6 +12,7 @@
     }).format(value);
   let generation = 0;
   let busy = false;
+  let dashboardController = null;
   const node = (tag, text, className) => {
     const el = document.createElement(tag);
     el.textContent = text || "";
@@ -31,7 +32,7 @@
     if (/note|ghi chú/i.test(name)) return "fa-note-sticky";
     return "fa-table-cells-large";
   }
-  const read = async url => (await App.request(url)).data;
+  const read = async (url, signal) => (await App.request(url, { signal })).data;
   const active = (host, token) => token === generation && host.isConnected && location.pathname === "/app";
   const text = (host, selector, value) => {
     const el = host.querySelector(selector);
@@ -43,12 +44,15 @@
     if (!host || busy) return;
     const token = ++generation;
     busy = true;
+    const controller = new AbortController();
+    dashboardController = controller;
     const retry = host.querySelector("[data-mobile-dashboard-retry]");
     retry.hidden = true;
     const endpoints = ["/api/wallet", "/api/shop/cart", "/api/affiliate", "/api/addons"];
-    const settled = await Promise.allSettled(endpoints.map(read));
-    busy = false;
+    const settled = await Promise.allSettled(endpoints.map(url => read(url, controller.signal)));
     if (!active(host, token)) return;
+    if (dashboardController === controller) dashboardController = null;
+    busy = false;
     const [wallet, cart, affiliate, addons] = settled;
     const validNumber = value => typeof value === "number" && Number.isFinite(value) && value >= 0;
     let failures = 0;
@@ -132,7 +136,14 @@
   }
 
   // The AJAX router hydrates the fragment and fires app:page-loaded. No duplicate polling.
+  window.addEventListener("app:page-unloading", () => {
+    generation++;
+    dashboardController?.abort();
+    dashboardController = null;
+    busy = false;
+  });
   window.addEventListener("app:page-loaded", event => {
+    dashboardController?.abort();
     generation++;
     busy = false;
     if (new URL(event.detail?.url || location.href, location.origin).pathname === "/app") load();

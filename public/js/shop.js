@@ -48,14 +48,17 @@
       refreshing = null,
       dirty = false,
       busy = false,
-      view = admin ? "products" : "catalog",
+      view = new URLSearchParams(location.search).get(admin ? "shopTab" : "tab") || (admin ? "products" : "catalog"),
       cart = null,
       products = [],
       orders = [],
       next = null,
       addons = [],
       editing = null;
+    if (!(admin ? ["products", "orders"] : ["catalog", "cart", "orders"]).includes(view))
+      view = admin ? "products" : "catalog";
     const base = admin ? "/api/admin/commerce" : "/api/shop";
+    let productDraft = null;
     const storageKey = "shop-checkout:" + userId;
     let pending = null;
     try {
@@ -66,9 +69,9 @@
       body = node("div");
     for (const key of admin ? ["products", "orders"] : ["catalog", "cart", "orders"]) {
       const b = button(t(key), () => {
-        view = key;
-        editing = null;
-        render();
+        const url = new URL(location.href);
+        url.searchParams.set(admin ? "shopTab" : "tab", key);
+        App.navigate(url.href);
       });
       b.dataset.shopTab = key;
       tabs.append(b);
@@ -76,6 +79,15 @@
     const reload = button(t("refresh"), () => refresh().catch(fail));
     tabs.append(reload);
     host.append(tabs, body);
+    function syncTabs() {
+      for (const tab of tabs.querySelectorAll("[data-shop-tab]")) {
+        const active = tab.dataset.shopTab === view;
+        tab.classList.toggle("btn-primary", active);
+        tab.classList.toggle("btn-light-primary", !active);
+        tab.setAttribute("aria-pressed", String(active));
+      }
+    }
+    syncTabs();
     const fail = e => {
       if (!disposed) App.toast(e.message || t("failed"), true);
     };
@@ -242,10 +254,21 @@
             requirePurchase: fields.kind.value === "addon" && fields.requirePurchase.checked,
             ...(target ? { revision: target.revision } : {})
           };
-          await request(base + "/products" + (target ? "/" + target.id : ""), {
-            method: target ? "PUT" : "POST",
-            body: data
+          const disabled = Object.values(fields).map(control => control.disabled);
+          Object.values(fields).forEach(control => {
+            control.disabled = true;
           });
+          try {
+            await request(base + "/products" + (target ? "/" + target.id : ""), {
+              method: target ? "PUT" : "POST",
+              body: data
+            });
+          } finally {
+            Object.values(fields).forEach((control, i) => {
+              control.disabled = disabled[i];
+            });
+          }
+          productDraft?.markClean();
           editing = null;
           App.toast(t("saved"));
           await refresh();
@@ -258,10 +281,13 @@
         }
       });
       body.append(form);
+      productDraft = App.watchFormDraft?.(form);
     }
     function render() {
       if (disposed) return;
+      syncTabs();
       const form = body.querySelector("[data-shop-product-form]");
+      if (productDraft?.isDirty()) return;
       if (
         admin &&
         view === "products" &&
@@ -269,6 +295,8 @@
         document.activeElement.tagName !== "BUTTON"
       )
         return;
+      productDraft?.destroy();
+      productDraft = null;
       body.replaceChildren();
       if (pending && !admin)
         body.append(node("p", App.t("shop.pending_hint", { amount: money(pending.displayTotal) }), "text-muted mb-5"));
@@ -288,7 +316,12 @@
             card.append(node("span", t(p.active ? "active" : "inactive"), "badge badge-light align-self-start"));
             if (write)
               card.append(
-                button(t("edit"), () => {
+                button(t("edit"), async () => {
+                  if (busy || disposed) return;
+                  if (productDraft?.isDirty() && !(await App.confirm(App.t("profile.discard_changes")))) return;
+                  if (disposed) return;
+                  productDraft?.destroy();
+                  productDraft = null;
                   editing = p;
                   render();
                   body.querySelector("input")?.focus();
@@ -474,6 +507,7 @@
       refresh,
       cleanup() {
         disposed = true;
+        productDraft?.destroy();
         App.socket?.off(admin ? "admin:commerce-changed" : "shop:changed", changed);
         App.socket?.off("connect", changed);
       }

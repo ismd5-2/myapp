@@ -92,6 +92,13 @@ test(
           await page.locator("[data-lb-add]").click();
           await page.waitForFunction(() => document.querySelector("[data-lb-inventory]").textContent.includes("<img"));
           assert.equal(await page.$("[data-lb-inventory] img"), null);
+          await page.locator('[data-core-tab="permissions"]').click();
+          await page.waitForSelector(".swal2-cancel", { visible: true });
+          await page.locator(".swal2-cancel").click();
+          await page.waitForFunction(() => !Swal.isVisible());
+          assert.equal(new URL(page.url()).searchParams.get("coreTab"), "loadbalancer");
+          assert.ok(await page.$eval("[data-lb-inventory]", el => el.textContent.includes("<img")));
+          assert.equal(actions, 0);
           await page.locator("[data-lb-save]").click();
           await page.waitForFunction(() => document.querySelector("[data-lb-save]")?.disabled === false);
           await page.locator("[data-lb-toggle]").click();

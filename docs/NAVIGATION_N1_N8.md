@@ -132,3 +132,5 @@ N1 source inventory và ma trận nghiệm thu đã lập trên baseline d2be114
 N3 router/lifecycle: [NAVIGATION_N3_ROUTER.md](NAVIGATION_N3_ROUTER.md), Issue #43, PR_REVIEW. N2 PR #51 đã merge/deploy tại 728362d, Fast CI/main CI/deploy và health/readiness PASS. N3 không tự merge/deploy, không Full CI; N4–N8 chưa triển khai.
 
 N5 Public/Profile: [NAVIGATION_N5_PUBLIC_PROFILE.md](NAVIGATION_N5_PUBLIC_PROFILE.md), Issue #45, PR_REVIEW trên N3 a53e14e (phụ thuộc PR #52 chưa merge). N4 PR #53 là nhánh sibling PR_REVIEW, không nằm trong N5. Ma trận AJAX/native, installed-addon evidence và rollback ghi ở PR riêng; không Full CI/deploy. N6–N8 chưa triển khai.
+
+N4 protected navigation: [NAVIGATION_N4_PROTECTED.md](NAVIGATION_N4_PROTECTED.md), Issue #44, PR_REVIEW trên N3 a53e14e (phụ thuộc PR #52 chưa merge). N4-only diff, browser/Fast CI evidence và rollback ghi trong PR riêng. N5–N8 chưa triển khai; không Full CI hoặc tự deploy.
