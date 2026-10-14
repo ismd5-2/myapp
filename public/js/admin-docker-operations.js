@@ -1,0 +1,152 @@
+"use strict";
+/** D3 operations, opened only by an explicitly granted administrator. */
+window.renderDockerOperations = (host, changed) => {
+  const t = key => App.t(`docker_operate.${key}`);
+  const el = (tag, value = "", cls = "") => {
+    const node = document.createElement(tag);
+    node.textContent = String(value ?? "");
+    if (cls) node.className = cls;
+    return node;
+  };
+  const card = el("section", "", "card border mt-6");
+  const body = el("div", "", "card-body p-4 p-lg-6");
+  const title = el("div", "", "d-flex align-items-center justify-content-between gap-3 mb-4");
+  title.append(el("h3", t("history"), "fw-bold fs-4"));
+  const refresh = el("button", t("refresh"), "btn btn-sm btn-light");
+  refresh.type = "button";
+  title.append(refresh);
+  const status = el("p", t("history_hint"), "text-muted fs-7");
+  const wrapper = el("div", "", "table-responsive");
+  const table = el("table", "", "table table-row-dashed align-middle");
+  const head = el("thead");
+  const tr = el("tr");
+  for (const key of ["action", "target", "host", "status", "time", "actions"]) {
+    tr.append(el("th", t(key), "text-muted fw-semibold"));
+  }
+  head.append(tr);
+  const rows = el("tbody");
+  table.append(head, rows);
+  wrapper.append(table);
+  body.append(title, status, wrapper);
+  card.append(body);
+  host.replaceChildren(card);
+
+  let disposed = false;
+  let pending = false;
+  const socket = window.App?.socket;
+  const onUpdate = () => {
+    void loadHistory();
+  };
+  const active = () => !disposed && host.isConnected;
+  function show(items) {
+    if (!active()) return;
+    rows.replaceChildren();
+    if (!items.length) {
+      const row = el("tr");
+      const cell = el("td", t("empty"), "text-muted");
+      cell.colSpan = 6;
+      row.append(cell);
+      rows.append(row);
+    }
+    for (const item of items.slice(0, 10)) {
+      const row = el("tr");
+      const target = item.preview || {};
+      for (const value of [
+        t(item.action),
+        target.name || "—",
+        target.host || "—",
+        t(item.status),
+        item.startedAt ? App.formatDateTime(item.startedAt) : App.formatDateTime(item.createdAt)
+      ])
+        row.append(el("td", value, "fs-7 text-break"));
+      const actions = el("td");
+      if (["unknown", "running"].includes(item.status)) {
+        const check = el("button", t("reconcile"), "btn btn-sm btn-light-primary");
+        check.type = "button";
+        check.addEventListener("click", async () => {
+          check.disabled = true;
+          try {
+            const data = (await App.request("/api/admin/core/docker/operations/" + item._id)).data;
+            if (active()) App.toast(t(data.status));
+            await loadHistory();
+          } catch {
+            if (active()) App.toast(t("unknown"), true);
+          } finally {
+            check.disabled = false;
+          }
+        });
+        actions.append(check);
+      }
+      row.append(actions);
+      rows.append(row);
+    }
+  }
+  async function loadHistory() {
+    if (!active()) return;
+    try {
+      const items = (await App.request("/api/admin/core/docker/operations")).data;
+      if (active()) show(items || []);
+    } catch {
+      if (active()) status.textContent = t("history_unavailable");
+    }
+  }
+  async function run(item, action) {
+    if (!active() || pending) return;
+    pending = true;
+    let preview = null;
+    try {
+      preview = (
+        await App.request("/api/admin/core/docker/operations/preview", {
+          method: "POST",
+          body: { containerId: item.containerId, action }
+        })
+      ).data;
+      if (!active()) return;
+      const impact = t(preview.preview.impact);
+      const message =
+        t("confirm") +
+        "\n" +
+        [
+          t("host") + ": " + preview.preview.host,
+          t("target") + ": " + preview.preview.name,
+          t("action") + ": " + t(action),
+          t("status") + ": " + preview.preview.state,
+          t("impact") + ": " + impact
+        ].join("\n");
+      if (!(await App.confirm(message)) || !active()) return;
+      if (!(await App.ensureRecentAuth()) || !active()) return;
+      const result = (
+        await App.request("/api/admin/core/docker/operations/" + preview._id + "/execute", {
+          method: "POST",
+          body: { confirmed: true }
+        })
+      ).data;
+      if (active()) {
+        App.toast(t(result.status), result.status !== "succeeded");
+        await loadHistory();
+        if (typeof changed === "function") await changed();
+      }
+    } catch {
+      if (active()) {
+        App.toast(t(preview ? "unknown" : "unavailable"), true);
+        await loadHistory(); // Persistent owner history is the recovery path, never retry blindly.
+      }
+    } finally {
+      pending = false;
+    }
+  }
+  refresh.addEventListener("click", loadHistory);
+  socket?.on("connect", onUpdate);
+  socket?.on("system:docker-operation", onUpdate);
+  void loadHistory();
+  return {
+    run,
+    cleanup() {
+      disposed = true;
+      refresh.removeEventListener("click", loadHistory);
+      socket?.off("connect", onUpdate);
+      socket?.off("system:docker-operation", onUpdate);
+      host.replaceChildren();
+    }
+  };
+};

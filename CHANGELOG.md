@@ -1,3 +1,9 @@
+## Docker D3 controlled lifecycle — 2026-10-15 (PR; not deployed)
+
+- Add strict allowlisted Docker Start/Stop/Restart with admin preview, confirmation/recent-auth, release/ID/state fences, host deploy lock, durable receipts, audit and owner history/status reconcile.
+- Metronic vi/en action menu, recent-auth, unknown/no-auto-retry recovery. Policy file defaults deny; no production agent/policy installation, no Full CI or D4/D5.
+- Isolated real Docker sandbox start/restart/stop passed and cleaned. See docs/DOCKER_ADMIN_D3.md.
+
 ## Docker D2 read-only details, stats and logs — 2026-10-15 (PR; not deployed)
 
 - Add per-container detail/stats (immutable ID, image ID, restart count, Docker CPU%/memory with sample timestamp) and gated docker.logs tail/follow/download, no lifecycle commands.

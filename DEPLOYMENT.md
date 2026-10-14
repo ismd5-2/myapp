@@ -1,3 +1,7 @@
+## Docker D3 host operations — 2026-10-15 (NOT DEPLOYED)
+
+After explicit PR acceptance and merge, sync scripts/update-agent.php and **scripts/docker-operation.php** together to the existing forced-command SSH host; preserve D1 inventory and D2 observe scripts, release/SSH controls and /tmp/quangit-deploy.lock. Policy at /www/backup/app-updates/docker-operations/policy.json must be host-owned, mode 0600 and explicitly contain immutable full IDs; **missing policy denies all operations**. Do not automatically populate production policy or restart app/database/cache for acceptance. History and receipts are host-persisted to recover after app restart. Source PR does not deploy agent or enable operations; see docs/DOCKER_ADMIN_D3.md for rollout/rollback and isolation limits. Full CI only by owner request.
+
 ## Docker D2 read-only details/log viewer — 2026-10-15 (NOT DEPLOYED)
 
 After D2 PR review/merge, sync scripts/update-agent.php and **new** scripts/docker-observe.php to the configured SSH forced-command updater on the Docker host before web deploy. Preserve D1 docker-inventory.php and SSH fingerprint/key permissions. No socket mount, env, port, volume or data migration. Details/log routes remain unavailable until agent scripts match; verify correct runtime SHA, permission gates and health/readiness, then read-only test only. Roll back web and host bundle consistently if needed. See docs/DOCKER_ADMIN_D2.md. No Full CI without owner request.

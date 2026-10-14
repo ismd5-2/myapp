@@ -44,6 +44,9 @@ function allowed(command) {
     command === "assistant-status" ||
     /^docker-inventory (0|[1-9][0-9]{0,4})$/.test(command) ||
     /^docker-detail [a-f0-9]{64}$/.test(command) ||
+    /^docker-operation-preview [a-f0-9]{64} (start|stop|restart)$/.test(command) ||
+    /^docker-operation-execute [a-f0-9]{24} [a-f0-9]{40} [a-f0-9]{64} (start|stop|restart)$/.test(command) ||
+    /^docker-operation-receipt [a-f0-9]{24}$/.test(command) ||
     /^docker-logs [a-f0-9]{64} (50|100|200|500) (0|[1-9][0-9]{0,11})$/.test(command) ||
     /^assistant-patch [a-f0-9]{24} [a-f0-9]{40}$/.test(command) ||
     /^assistant-patch-status [a-f0-9]{24}$/.test(command) ||
