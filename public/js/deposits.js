@@ -41,6 +41,7 @@
       cursor = null,
       generation = 0;
     const base = admin ? "/api/admin/deposits" : "/api/wallet/deposits";
+    let formDraft = null;
     host.replaceChildren();
     const settingsHost = node("div"),
       listHost = node("div");
@@ -191,12 +192,14 @@
       save.type = "submit";
       save.dataset.depositSubmit = "1";
       form.append(save);
+      formDraft = App.watchFormDraft?.(form);
       let sending = false;
       form.addEventListener("submit", async event => {
         event.preventDefault();
         if (sending || disposed) return;
         sending = true;
         save.disabled = true;
+        const checkpoint = formDraft?.checkpoint();
         try {
           let payload;
           if (admin) {
@@ -234,6 +237,7 @@
             hint.textContent = "";
             rows([response.deposit], true);
           }
+          formDraft?.markClean(admin ? checkpoint : undefined);
           App.toast(t("saved"));
           await refresh();
         } catch (error) {
@@ -294,10 +298,11 @@
     return {
       async init() {
         await buildSettings();
-        await refresh();
+        if (!disposed) await refresh();
       },
       cleanup() {
         disposed = true;
+        formDraft?.destroy();
         generation++;
         App.socket?.off(admin ? "admin:deposit-changed" : "deposit:changed", changed);
         App.socket?.off("connect", changed);
@@ -314,14 +319,19 @@
     const loaded = () => {
       if (!page.isConnected) cleanup();
     };
+    let unregisterCleanup = () => {};
     function cleanup() {
+      unregisterCleanup();
       view.cleanup();
       window.removeEventListener("app:page-loaded", loaded);
       if (window.__depositCleanup === cleanup) window.__depositCleanup = null;
     }
     window.__depositCleanup = cleanup;
+    unregisterCleanup = App.onPageCleanup?.(cleanup) || (() => {});
     window.addEventListener("app:page-loaded", loaded);
-    view.init().catch(error => App.toast(error.message, true));
+    view.init().catch(error => {
+      if (page.isConnected) App.toast(error.message, true);
+    });
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init, { once: true });
   else init();

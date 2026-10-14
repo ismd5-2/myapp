@@ -107,12 +107,14 @@ async function renderDashboard(reply) {
     },
     location: { pathname: "/app", origin: "https://quangit.pro", href: "https://quangit.pro/app" },
     URL,
+    AbortController,
     Intl,
     App: {
       t(key, vars) {
         return key + (vars?.count === undefined ? "" : ":" + vars.count);
       },
-      async request(url) {
+      async request(url, options) {
+        if (typeof reply === "function") return reply(url, options);
         if (reply[url] instanceof Error) throw reply[url];
         return { data: reply[url] };
       }
@@ -120,7 +122,7 @@ async function renderDashboard(reply) {
   };
   new vm.Script(source).runInNewContext(context);
   await new Promise(resolve => setTimeout(resolve, 0));
-  return { host, list, retry, elements, events };
+  return { host, list, retry, elements, events, context };
 }
 
 test("M2 shows real financial figures, enabled addons only, and independent unavailable states", async () => {
@@ -151,4 +153,39 @@ test("M2 shows real financial figures, enabled addons only, and independent unav
   assert.equal(broken.elements.get("[data-mobile-wallet-status]").textContent, "mobile.unavailable");
   assert.equal(broken.elements.get("[data-mobile-cart-count]").textContent, "3");
   assert.equal(broken.retry.hidden, false);
+});
+
+test("N4 cancels page-owned dashboard reads and an old completion cannot unlock a newer batch", async () => {
+  const pending = [];
+  const dashboard = await renderDashboard(
+    (url, options) => new Promise(resolve => pending.push({ url, options, resolve }))
+  );
+  assert.equal(pending.length, 4);
+  dashboard.events["app:page-unloading"]();
+  assert.ok(pending.every(request => request.options.signal.aborted));
+  dashboard.events["app:page-loaded"]({ detail: { url: "/app" } });
+  assert.equal(pending.length, 8);
+  const finish = (requests, balance) =>
+    requests.forEach(request =>
+      request.resolve({
+        data:
+          request.url === "/api/wallet"
+            ? { balance }
+            : request.url === "/api/shop/cart"
+              ? { items: [], total: 0 }
+              : request.url === "/api/affiliate"
+                ? { users: 0, clicks: 0 }
+                : []
+      })
+    );
+  finish(pending.slice(0, 4), 1);
+  await new Promise(resolve => setImmediate(resolve));
+  dashboard.events["wallet:changed"]();
+  assert.equal(pending.length, 8, "stale response must not allow a duplicate batch");
+  finish(pending.slice(4, 8), 2);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(dashboard.elements.get("[data-mobile-wallet-balance]").textContent, /2/);
+  dashboard.events["affiliate:changed"]();
+  assert.equal(pending.length, 12, "current completion releases the busy flag");
+  finish(pending.slice(8), 3);
 });

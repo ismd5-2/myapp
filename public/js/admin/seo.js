@@ -25,6 +25,9 @@
       pendingKey = null;
       updateStatus();
     };
+    const unregisterGuard = App.addNavigationGuard?.(
+      () => disposed || !dirty || App.confirm(App.t("profile.discard_changes"))
+    );
     let status, publishButton, stale;
     const area = value => {
       const a = node("textarea", "", "form-control form-control-sm font-monospace");
@@ -746,6 +749,7 @@
       },
       cleanup() {
         disposed = true;
+        unregisterGuard?.();
         loadId++;
         App.socket?.off("seo:changed", changed);
         App.socket?.off("connect", changed);

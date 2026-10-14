@@ -23,6 +23,7 @@
       data = null,
       rows = [],
       next = null;
+    const formDrafts = [];
     const base = admin ? "/api/admin/affiliate" : "/api/affiliate";
     const header = node("div", "", "mb-5"),
       body = node("div");
@@ -54,6 +55,11 @@
       if (busy) return;
       busy = true;
       render();
+      const controls = [...header.querySelectorAll("input,select,button")];
+      const disabled = controls.map(control => control.disabled);
+      controls.forEach(control => {
+        control.disabled = true;
+      });
       try {
         const result = await fn();
         if (result !== false) App.toast(t("saved"));
@@ -61,12 +67,16 @@
         fail(e);
       } finally {
         busy = false;
+        controls.forEach((control, i) => {
+          control.disabled = disabled[i];
+        });
         await refresh().catch(fail);
       }
     }
     function policyForms() {
       if (!write) return;
       const form = node("form", "", "card card-body mb-5");
+      const settingsRevision = data.settings.revision;
       form.dataset.affiliateSettings = "1";
       form.dataset.affiliateRevision = String(data.settings.revision);
       form.append(node("h2", t("settings"), "fs-4"));
@@ -80,14 +90,17 @@
       form.addEventListener("submit", async e => {
         e.preventDefault();
         if (busy) return;
-        const values = { enabled: enabled.checked, windowDays: Number(days.value), revision: data.settings.revision };
+        const values = { enabled: enabled.checked, windowDays: Number(days.value), revision: settingsRevision };
         if (!(await App.confirm(t("confirm_policy")))) return;
         await action(async () => {
           if (!(await App.ensureRecentAuth())) return false;
           await request(base + "/policies/global", { method: "PUT", body: values });
+          App.markFormClean?.(form);
         });
       });
       header.append(form);
+      const globalDraft = App.watchFormDraft?.(form);
+      if (globalDraft) formDrafts.push(globalDraft);
       for (const p of data.products) {
         const policy = data.policies.find(x => x._id === String(p._id)) || { mode: "off", value: 0, revision: 0 },
           f = node("form", "", "card card-body mb-4");
@@ -133,9 +146,12 @@
           await action(async () => {
             if (!(await App.ensureRecentAuth())) return false;
             await request(base + "/policies/" + target, { method: "PUT", body: values });
+            App.markFormClean?.(f);
           });
         });
         header.append(f);
+        const productDraft = App.watchFormDraft?.(f);
+        if (productDraft) formDrafts.push(productDraft);
       }
       if (data.nextProducts)
         header.append(
@@ -157,13 +173,14 @@
         );
     }
     function render() {
-      if (disposed) return;
+      if (disposed || formDrafts.some(draft => draft.isDirty())) return;
       if (
         admin &&
         header.contains(document.activeElement) &&
         ["INPUT", "SELECT"].includes(document.activeElement.tagName)
       )
         return;
+      formDrafts.splice(0).forEach(draft => draft.destroy());
       header.replaceChildren();
       body.replaceChildren();
       if (admin && data) {
@@ -319,6 +336,7 @@
       refresh,
       cleanup() {
         disposed = true;
+        formDrafts.splice(0).forEach(draft => draft.destroy());
         App.socket?.off(topic, event);
         App.socket?.off("connect", event);
       }
