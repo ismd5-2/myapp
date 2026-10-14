@@ -1,6 +1,6 @@
 # N7 — Safe transitions across shell and CSP
 
-Issue [#47](https://github.com/isbase64/myapp/issues/47). N7 integrates N4 PR #53 with N6 PR #55 (which includes N5 #54 and N3 #52) in a separate worktree. These dependencies are still Draft/unmerged; main/production remains N2 728362d. No production deployment or Full CI.
+Issue [#47](https://github.com/isbase64/myapp/issues/47), PR [#56](https://github.com/isbase64/myapp/pull/56). Owner approved merging N3–N7 on 2026-10-15. Dependencies #52–#55 are integrated in order with merge commits; exact-head checks and final merge/runtime evidence are recorded in PR #56. No Full CI or automatic installed-package update. Earlier acceptance used main N2 728362d as its baseline.
 
 ## Decision and route pairs
 
@@ -53,7 +53,7 @@ Verified on the N7 candidate: 24 targeted units PASS; 64/64 route pairs PASS (12
 
 ## Rollout / rollback
 
-Review dependencies before N7. Deploy only through the approved pipeline on tested main; no automatic architecture deployment, migration or installed-package replacement.
+Merge approved dependencies before N7. Deploy only through the approved pipeline on tested main; no automatic architecture deployment, migration or installed-package replacement.
 
 The core native helper remains compatible with older installed Personal Profile packages; the additional loader variants require separately approving the 1.0.5 package upgrade after the matching core assets are deployed. Installed package code/digest stays immutable until an explicit addon update.
 

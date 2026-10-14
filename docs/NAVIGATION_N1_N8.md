@@ -1,6 +1,7 @@
+<!-- N3–N7 approval/merge batch: PR #52–#56, owner approval 2026-10-15; runtime evidence is tracked separately. -->
 # Roadmap N1–N8: Chuẩn hóa điều hướng toàn bộ QuangIT
 
-**Ngày lập:** 2026-10-14 · **Trạng thái:** PLANNED · **Repository:** [isbase64/myapp](https://github.com/isbase64/myapp) · **Codex Epic:** [#40](https://github.com/isbase64/myapp/issues/40)
+**Ngày lập:** 2026-10-14 · **Trạng thái:** N3–N7 MERGED; N8 PLANNED · **Repository:** [isbase64/myapp](https://github.com/isbase64/myapp) · **Codex Epic:** [#40](https://github.com/isbase64/myapp/issues/40)
 
 > Đây là **kế hoạch** và hướng dẫn Codex, chưa phải xác nhận đã triển khai. Mỗi bước phải có PR, test, CI và nghiệm thu riêng. Không gộp cả N1–N8 trong một PR lớn.
 
@@ -16,11 +17,11 @@ QuangIT đã có router `App.navigate()/App.loadPage()` từ PR #35. Tuy nhiên 
 | ------ | -------------------------------------------------------- | -------------------------------------------------- | ----------------- | ---------- |
 | **N1** | Kiểm kê route, layout, CSP, auth và điểm điều hướng      | [#41](https://github.com/isbase64/myapp/issues/41) | Không             | VERIFIED   |
 | **N2** | Hợp đồng backend HTML fragment, title, scope, redirect   | [#42](https://github.com/isbase64/myapp/issues/42) | N1                | DEPLOYED   |
-| **N3** | Router chung App.navigate/loadPage, history và lifecycle | [#43](https://github.com/isbase64/myapp/issues/43) | N1 + N2           | PR_REVIEW  |
-| **N4** | Protected: Admin/Mobile/Wallet/Shop/Cart/Affiliate       | [#44](https://github.com/isbase64/myapp/issues/44) | N3                | PR_REVIEW    |
-| **N5** | Profile/Public và addon Personal Profile standalone      | [#45](https://github.com/isbase64/myapp/issues/45) | N3                | PR_REVIEW    |
-| **N6** | Tự onboarding addons vào navigation contract             | [#46](https://github.com/isbase64/myapp/issues/46) | N2 + N3 + N5      | PR_REVIEW    |
-| **N7** | Chuyển layout/CSP an toàn, UX và native fallback         | [#47](https://github.com/isbase64/myapp/issues/47) | N4 + N5 + N6      | PR_REVIEW    |
+| **N3** | Router chung App.navigate/loadPage, history và lifecycle | [#43](https://github.com/isbase64/myapp/issues/43) | N1 + N2           | MERGED  |
+| **N4** | Protected: Admin/Mobile/Wallet/Shop/Cart/Affiliate       | [#44](https://github.com/isbase64/myapp/issues/44) | N3                | MERGED    |
+| **N5** | Profile/Public và addon Personal Profile standalone      | [#45](https://github.com/isbase64/myapp/issues/45) | N3                | MERGED    |
+| **N6** | Tự onboarding addons vào navigation contract             | [#46](https://github.com/isbase64/myapp/issues/46) | N2 + N3 + N5      | MERGED    |
+| **N7** | Chuyển layout/CSP an toàn, UX và native fallback         | [#47](https://github.com/isbase64/myapp/issues/47) | N4 + N5 + N6      | MERGED    |
 | **N8** | QA, staging, production smoke, giám sát và rollback      | [#48](https://github.com/isbase64/myapp/issues/48) | N1–N7 nghiệm thu  | PLANNED    |
 
 ```text
