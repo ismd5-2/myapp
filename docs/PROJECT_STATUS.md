@@ -1,3 +1,7 @@
+## Navigation N1 audit — 2026-10-14
+
+Issue #41: 414 core method/path registrations, 46 native example manifests; shell/CSP/guard/SSR/callers/lifecycle và native route pairs. Docs-only diagnostics: 47 targeted PASS, baseline Chromium 390/1280 PASS, 132 isolated HTTP cases và 14 scope/standalone pair checks PASS; Fast CI evidence tại PR. PR_REVIEW; VPS2 offline, authenticated installed-addon/Android acceptance chưa chứng nhận. Không runtime changes, Full CI, merge/deploy thủ công. Xem docs/NAVIGATION_N1_INVENTORY.md và docs/NAVIGATION_N1_TEST_MATRIX.md.
+
 ## Website loading modes — 2026-10-14
 
 Add Metronic default / enhanced Skeleton options to Admin Website → Basic, stored in configs site_page_loader. Shared .page-loader renders both effects with a bilingual timeout alert, Reload / Wait longer. Includes responsive/light-dark styles and route support. Docs/PAGE_LOADER_MODES.md, automated browser/unit tests.

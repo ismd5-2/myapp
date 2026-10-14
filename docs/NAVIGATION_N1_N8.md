@@ -14,7 +14,7 @@ QuangIT đã có router `App.navigate()/App.loadPage()` từ PR #35. Tuy nhiên 
 
 | Phần | Nội dung | GitHub Issue | Điều kiện bắt đầu | Tình trạng |
 | --- | --- | --- | --- | --- |
-| **N1** | Kiểm kê route, layout, CSP, auth và điểm điều hướng | [#41](https://github.com/isbase64/myapp/issues/41) | Không | PLANNED |
+| **N1** | Kiểm kê route, layout, CSP, auth và điểm điều hướng | [#41](https://github.com/isbase64/myapp/issues/41) | Không | PR_REVIEW |
 | **N2** | Hợp đồng backend HTML fragment, title, scope, redirect | [#42](https://github.com/isbase64/myapp/issues/42) | N1 | PLANNED |
 | **N3** | Router chung App.navigate/loadPage, history và lifecycle | [#43](https://github.com/isbase64/myapp/issues/43) | N1 + N2 | PLANNED |
 | **N4** | Protected: Admin/Mobile/Wallet/Shop/Cart/Affiliate | [#44](https://github.com/isbase64/myapp/issues/44) | N3 | PLANNED |
@@ -123,3 +123,5 @@ Tạo test matrix unit/HTTP/Chromium cho path/query/hash, auth/logout/permission
 - [Roadmap dự án](ROADMAP.md)
 
 Không có lịch thời gian áp đặt cho từng phần; Codex chỉ bắt đầu khi chủ repo giao Issue tương ứng.
+
+N1 source inventory và ma trận nghiệm thu đã lập trên baseline d2be114; xem [NAVIGATION_N1_INVENTORY.md](NAVIGATION_N1_INVENTORY.md) và [NAVIGATION_N1_TEST_MATRIX.md](NAVIGATION_N1_TEST_MATRIX.md). PR_REVIEW, chưa nghiệm thu installed-addon/staging/Android; N2–N8 vẫn PLANNED. Không đổi runtime.
