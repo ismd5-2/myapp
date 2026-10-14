@@ -3,6 +3,9 @@ const auth = require("../middleware/auth");
 const admin = require("../middleware/admin");
 const inventory = require("../services/dockerInventory");
 const observe = require("../services/dockerObserve");
+const operations = require("../services/dockerOperations");
+const recentAuth = require("../middleware/recentAuth");
+const rateLimit = require("../middleware/rateLimit");
 
 const router = express.Router();
 router.use(auth, admin);
@@ -17,5 +20,18 @@ router.get("/containers/:id/logs", async (req, res) =>
 );
 router.get("/containers/:id/download", async (req, res) =>
   observe.download(req, res, req.params.id, req.query.tail ?? 100)
+);
+router.get("/operations", async (req, res) => res.apiSuccess(await operations.history(req)));
+router.get("/operations/:id", async (req, res) => res.apiSuccess(await operations.status(req, req.params.id)));
+router.post(
+  "/operations/preview",
+  rateLimit({ windowMs: 60000, max: 5, scope: "docker-operation-preview", keyBy: req => String(req.user._id) }),
+  async (req, res) => res.apiSuccess(await operations.prepare(req, req.body || {}), 201)
+);
+router.post(
+  "/operations/:id/execute",
+  recentAuth,
+  rateLimit({ windowMs: 60000, max: 3, scope: "docker-operation-execute", keyBy: req => String(req.user._id) }),
+  async (req, res) => res.apiSuccess(await operations.execute(req, req.params.id, req.body || {}))
 );
 module.exports = router;

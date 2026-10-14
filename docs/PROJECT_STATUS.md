@@ -1,3 +1,7 @@
+## Docker D3 — source implementation, sandbox-tested; NOT deployed (2026-10-15)
+
+D3 Issue #61 adds controlled start/stop/restart atop merged D1/D2 with docker.operate, protected HTTP preview/execute/history/reconcile, explicit host policy, durable receipts and deploy lock. Real isolated test container Start/Restart/Stop PASS on VPS1 and removed afterward. Admin/browser acceptance/host production policy+scripts remain pending; no Full CI or production actions. Evidence in [DOCKER_ADMIN_D3.md](DOCKER_ADMIN_D3.md) and PR/Issue #61.
+
 ## Docker D2 — implementation in standalone PR, not deployed (2026-10-15)
 
 Following merged D1 PR #64, D2 Issue #60 adds per-container image ID/restartCount/CPU/RAM sampled metrics, log tail/follow/download with docker.logs permission and bounded read-only agent commands; Metronic vi/en, Socket.IO cleanup and no browser polling. Host scripts still require separate approved sync. No D3/D4/D5 features; no Full CI. Test/PR head evidence in PR discussion. See [DOCKER_ADMIN_D2.md](DOCKER_ADMIN_D2.md).

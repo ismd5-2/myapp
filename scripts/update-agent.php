@@ -461,6 +461,18 @@ try {
         require_once __DIR__ . '/docker-observe.php';
         outputJson(dockerObserveLogs($match[1], (int) $match[2], (int) $match[3]));
     }
+    if (preg_match('/^docker-operation-preview ([a-f0-9]{64}) (start|stop|restart)$/', $command, $match)) {
+        require_once __DIR__ . '/docker-operation.php';
+        outputJson(dockerOpPreview($match[1], $match[2]));
+    }
+    if (preg_match('/^docker-operation-execute ([a-f0-9]{24}) ([a-f0-9]{40}) ([a-f0-9]{64}) (start|stop|restart)$/', $command, $match)) {
+        require_once __DIR__ . '/docker-operation.php';
+        outputJson(dockerOpExecute($match[1], $match[2], $match[3], $match[4]));
+    }
+    if (preg_match('/^docker-operation-receipt ([a-f0-9]{24})$/', $command, $match)) {
+        require_once __DIR__ . '/docker-operation.php';
+        outputJson(dockerOpReceipt($match[1]));
+    }
     if ($command === 'assistant-status') {
         require_once __DIR__ . '/admin-assistant-status.php';
         outputJson(adminAssistantHostStatus());

@@ -1,0 +1,195 @@
+"use strict";
+/** D3: host-policy gated, two-stage operations with durable receipts and explicit uncertainty. */
+const Operation = require("../models/DockerOperation");
+const permissions = require("./permissionEngine");
+const updater = require("./systemUpdates");
+const identity = require("./releaseIdentity");
+const audit = require("./audit");
+const locks = require("./operationLock");
+const AppError = require("./appError");
+
+const ACTIONS = new Set(["start", "stop", "restart"]);
+const FULL_ID = /^[a-f0-9]{64}$/;
+const OBJECT_ID = /^[a-f0-9]{24}$/;
+const STATES = new Set(["succeeded", "failed", "unknown"]);
+function publish(req) {
+  // Only an owner-scoped invalidation event; detailed history stays behind authenticated HTTP.
+  try {
+    require("./realtime").emitLocalUser(String(req.user._id), "system:docker-operation", {});
+  } catch {}
+}
+
+function grant(req) {
+  if (req.user?.role !== "admin" || !permissions.can(req.user, "docker.operate"))
+    throw new AppError(403, "errors.forbidden");
+}
+function valid(id, action) {
+  if (!FULL_ID.test(String(id || "")) || !ACTIONS.has(action)) throw new AppError(400, "errors.validation");
+}
+function validateId(id) {
+  if (!OBJECT_ID.test(String(id || ""))) throw new AppError(404, "errors.not_found");
+  return id;
+}
+async function owned(req, id) {
+  grant(req);
+  const item = await Operation.findOne({ _id: validateId(id), owner: req.user._id }).lean();
+  if (!item) throw new AppError(404, "errors.not_found");
+  return item;
+}
+async function history(req) {
+  grant(req);
+  return Operation.find({ owner: req.user._id }).sort({ createdAt: -1 }).limit(30).lean();
+}
+async function prepare(req, input = {}) {
+  grant(req);
+  valid(input.containerId, input.action);
+  const releaseSha = identity.current().releaseSha;
+  if (!releaseSha) throw new AppError(409, "errors.service_unavailable");
+  if (!(await updater.available())) throw new AppError(503, "errors.service_unavailable");
+  const preview = await updater.run("docker-operation-preview " + input.containerId + " " + input.action);
+  if (
+    preview?.containerId !== input.containerId ||
+    preview?.action !== input.action ||
+    !preview?.host ||
+    !preview?.name ||
+    !preview?.checkedAt ||
+    !preview?.impact
+  )
+    throw new AppError(409, "errors.validation");
+  const doc = await Operation.create({
+    owner: req.user._id,
+    action: input.action,
+    preview: {
+      containerId: preview.containerId,
+      host: String(preview.host).slice(0, 160),
+      name: String(preview.name).slice(0, 200),
+      project: String(preview.project || "").slice(0, 160),
+      service: String(preview.service || "").slice(0, 160),
+      state: String(preview.state || "unknown").slice(0, 30),
+      impact: preview.impact,
+      critical: preview.critical === true,
+      checkedAt: preview.checkedAt
+    },
+    releaseSha,
+    expiresAt: new Date(Date.now() + 5 * 60000)
+  });
+  const entry = await audit.record(req, {
+    action: "docker.operation_prepared",
+    resource: "docker",
+    target: doc._id,
+    metadata: { action: doc.action, ...doc.preview }
+  });
+  if (!entry) {
+    await Operation.deleteOne({ _id: doc._id });
+    throw new AppError(503, "errors.service_unavailable");
+  }
+  publish(req);
+  return doc.toObject();
+}
+async function execute(req, id, body = {}) {
+  const before = await owned(req, id);
+  if (body.confirmed !== true) throw new AppError(400, "errors.validation");
+  if (STATES.has(before.status)) return before;
+  if (before.status !== "prepared" || new Date(before.expiresAt) <= new Date())
+    throw new AppError(409, "errors.validation");
+  if (before.releaseSha !== identity.current().releaseSha) throw new AppError(409, "errors.service_unavailable");
+  return locks.run(
+    "docker-operation",
+    async guard => {
+      const item = await Operation.findOneAndUpdate(
+        { _id: before._id, owner: req.user._id, status: "prepared", expiresAt: { $gt: new Date() } },
+        { $set: { status: "running", startedAt: new Date() } },
+        { new: true }
+      ).lean();
+      if (!item) throw new AppError(409, "errors.validation");
+      let status = "failed";
+      let result = { code: "not_started" };
+      let attempted = false;
+      try {
+        guard.assert();
+        const entry = await audit.record(req, {
+          action: "docker.operation_confirmed",
+          resource: "docker",
+          target: item._id,
+          metadata: { action: item.action, ...item.preview }
+        });
+        if (!entry) throw new Error("audit_unavailable");
+        guard.assert();
+        attempted = true;
+        const raw = await updater.run(
+          "docker-operation-execute " +
+            item._id +
+            " " +
+            item.releaseSha +
+            " " +
+            item.preview.containerId +
+            " " +
+            item.action
+        );
+        status = STATES.has(raw?.status) ? raw.status : "unknown";
+        result = {
+          code: String(raw?.code || "outcome_unknown").slice(0, 80),
+          host: item.preview.host,
+          state: String(raw?.state || "unknown").slice(0, 30),
+          finishedAt: raw?.finishedAt || null
+        };
+        guard.assert();
+      } catch {
+        status = attempted ? "unknown" : "failed";
+        result = { code: attempted ? "outcome_unknown" : "not_started" };
+      }
+      await Operation.updateOne(
+        { _id: item._id, owner: req.user._id, status: "running" },
+        { $set: { status, result, finishedAt: new Date() } }
+      );
+      await audit.record(req, {
+        action: "docker.operation_" + status,
+        resource: "docker",
+        target: item._id,
+        metadata: { action: item.action, ...item.preview, result }
+      });
+      publish(req);
+      return owned(req, item._id);
+    },
+    { key: "docker-operations" }
+  );
+}
+async function status(req, id) {
+  const item = await owned(req, id);
+  if (!["running", "unknown"].includes(item.status)) return item;
+  let receipt;
+  try {
+    receipt = await updater.run("docker-operation-receipt " + id);
+  } catch {
+    return { ...item, status: "unknown", result: { code: "host_unreachable" } };
+  }
+  if (receipt?.requestId !== String(item._id) || !STATES.has(receipt.status))
+    return { ...item, status: "unknown", result: { code: "receipt_unavailable" } };
+  if (receipt.containerId !== item.preview.containerId || receipt.action !== item.action)
+    return { ...item, status: "unknown", result: { code: "receipt_mismatch" } };
+  if (["running", "unknown"].includes(item.status)) {
+    await Operation.updateOne(
+      { _id: item._id, owner: req.user._id, status: { $in: ["running", "unknown"] } },
+      {
+        $set: {
+          status: receipt.status,
+          result: {
+            code: String(receipt.code || "outcome_unknown").slice(0, 80),
+            state: String(receipt.state || "unknown").slice(0, 30),
+            host: item.preview.host
+          },
+          finishedAt: new Date()
+        }
+      }
+    );
+    await audit.record(req, {
+      action: "docker.operation_reconciled",
+      resource: "docker",
+      target: item._id,
+      metadata: { status: receipt.status, host: item.preview.host, action: item.action }
+    });
+  }
+  publish(req);
+  return owned(req, id);
+}
+module.exports = { prepare, execute, history, status, grant, valid };

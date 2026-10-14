@@ -18,6 +18,8 @@ window.renderDockerInventory = (panel, options = {}) => {
   const active = () => !disposed && panel.isConnected;
   let detailCleanup = null;
   const detailHost = el("div");
+  const operationHost = el("div");
+  let operationUI = null;
 
   const heading = el("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-4 mb-5");
   const title = el("div");
@@ -74,7 +76,10 @@ window.renderDockerInventory = (panel, options = {}) => {
   const warning = el("p", "", "text-warning fs-7 mt-3 d-none");
   body.append(filters, count, scroll, warning);
   card.append(body);
-  panel.replaceChildren(heading, info, card, detailHost);
+  panel.replaceChildren(heading, info, card, operationHost, detailHost);
+  if (options.canOperate && typeof window.renderDockerOperations === "function") {
+    operationUI = window.renderDockerOperations(operationHost, () => reload());
+  }
   function openDetail(id, logs) {
     detailCleanup?.();
     detailCleanup = window.renderDockerDetail(detailHost, id, { logs, canLogs: Boolean(options.canLogs) });
@@ -125,6 +130,19 @@ window.renderDockerInventory = (panel, options = {}) => {
         const actions = [{ label: App.t("docker_observe.details"), action: () => openDetail(item.containerId, false) }];
         if (options.canLogs)
           actions.push({ label: App.t("docker_observe.logs"), action: () => openDetail(item.containerId, true) });
+        if (operationUI) {
+          const allowedActions =
+            item.state === "running"
+              ? ["stop", "restart"]
+              : ["exited", "created"].includes(item.state)
+                ? ["start"]
+                : [];
+          for (const action of allowedActions)
+            actions.push({
+              label: App.t(`docker_operate.${action}`),
+              action: () => operationUI.run(item, action)
+            });
+        }
         const menu = App.actionMenu(actions, { label: App.t("login_security.actions") });
         cells[0].append(menu);
       }
@@ -231,6 +249,8 @@ window.renderDockerInventory = (panel, options = {}) => {
     disposed = true;
     detailCleanup?.();
     detailCleanup = null;
+    operationUI?.cleanup();
+    operationUI = null;
     requestSeq++;
     infinite?.destroy();
     socket?.emit("system:docker-inventory-watch", false);
