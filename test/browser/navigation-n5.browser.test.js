@@ -247,7 +247,8 @@ test(
                   window.n5Pending = App.navigate("/profile?tab=security");
                 });
                 await page.waitForSelector(".swal2-cancel");
-                await page.click(".swal2-cancel");
+                // Wait for the animated Metronic/SweetAlert button to stabilize before clicking.
+                await page.locator(".swal2-cancel").click();
                 await page.evaluate(() => window.n5Pending);
                 assert.equal(new URL(page.url()).searchParams.get("tab"), null);
                 await page.$eval('[data-profile-form] [name="name"]', el => {

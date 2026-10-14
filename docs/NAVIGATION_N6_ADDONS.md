@@ -80,3 +80,5 @@ Final local and exact-head GitHub evidence is recorded in the separate PR. Tests
 ## Rollout / rollback
 
 Review and merge N3 and N5 dependencies before N6. Deploy only through the existing approved pipeline after CI on the final main commit. No schema migration or automatic addon upgrade is required. Reverting N6 removes the additive metadata/owned API/registry bridge; do not deploy a third-party package that requires mountAddon against a core without N6. The included fixture is test-only. Reconcile installed package revisions separately when approving an addon upgrade.
+
+Legacy regression note: the N5 draft-cancel browser interaction now uses a Puppeteer locator to wait for the animated SweetAlert button to stabilize. The original cancellation/history/guard assertions are unchanged; the complete installed Personal Profile matrix passes after this test-only correction.
