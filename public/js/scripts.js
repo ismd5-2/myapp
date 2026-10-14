@@ -437,7 +437,7 @@
     }, 12_000);
   }
 
-  function showPageLoader() {
+  function showPageLoader(route = false) {
     if (pageLoaderTimer) {
       clearTimeout(pageLoaderTimer);
       pageLoaderTimer = null;
@@ -448,6 +448,22 @@
     }
     const loader = pageLoader();
     if (!loader) return;
+    // Keep the Metronic header, sidebar and mobile footer visible during
+    // AJAX transitions; the full-screen skeleton is for the first load only.
+    loader.classList.toggle("app-route-loader", route);
+    if (route) {
+      const content = document.querySelector("#kt_app_content");
+      const rect = content?.getBoundingClientRect();
+      const footer = document.querySelector("[data-mobile-bottom-nav]");
+      const footerRect = footer?.getBoundingClientRect();
+      const footerTop = footer && getComputedStyle(footer).display !== "none" ? footerRect.top : innerHeight;
+      if (rect) {
+        loader.style.setProperty("--app-route-top", Math.max(0, rect.top) + "px");
+        loader.style.setProperty("--app-route-left", Math.max(0, rect.left) + "px");
+        loader.style.setProperty("--app-route-right", Math.max(0, innerWidth - rect.right) + "px");
+        loader.style.setProperty("--app-route-bottom", Math.max(0, innerHeight - footerTop) + "px");
+      }
+    }
     pageLoaderShownAt = performance.now();
     loader.style.display = "flex";
     loader.classList.add("show");
@@ -461,7 +477,7 @@
     if (pageLoaderTimer) clearTimeout(pageLoaderTimer);
     pageLoaderTimer = window.setTimeout(() => {
       pageLoaderTimer = null;
-      if (token === ajaxLoadToken) showPageLoader();
+      if (token === ajaxLoadToken) showPageLoader(true);
     }, delay);
     return token;
   }
@@ -484,7 +500,9 @@
     const generation = ajaxLoadToken;
     const hide = () => {
       if (generation !== ajaxLoadToken) return;
-      loader.classList.remove("show");
+      loader.classList.remove("show", "app-route-loader");
+      for (const prop of ["--app-route-top", "--app-route-left", "--app-route-right", "--app-route-bottom"])
+        loader.style.removeProperty(prop);
       loader.style.display = "none";
       loader.setAttribute("aria-hidden", "true");
       document.body.classList.remove("page-loading");

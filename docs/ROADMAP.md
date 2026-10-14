@@ -1,3 +1,10 @@
+## Complete cross-layout navigation — 2026-10-14
+
+- [x] Keep header/sidebar/mobile footer visible on AJAX route loading and test 390/1280.
+- [x] Audit Personal Profile standalone homepage and protected/profile/appearance CSP boundaries.
+- [ ] Plan secure unified app shell/CSP compatibility for profile/addon routes before claiming 100% same-domain AJAX.
+- [ ] Validate exact user-reported route pair in authenticated PWA/TWA.
+
 ## Global loadPage navigation — 2026-10-14
 
 - [x] Standardize same-domain anchors and JS navigation with App.navigate/loadPage centrally.

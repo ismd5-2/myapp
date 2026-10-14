@@ -33,5 +33,8 @@ test("AJAX navigation delays the loader and waits for a paint after hydration", 
   assert.match(scripts, /await hydratePage\(target, href, /);
   assert.match(scripts, /await nextPaint\(\)/);
   assert.match(scripts, /hidePageLoader\(loaderToken\)/);
+  assert.match(scripts, /showPageLoader\(true\)/);
+  assert.match(scripts, /loader\.classList\.toggle\("app-route-loader", route\)/);
+  assert.match(read("public/css/custom.css"), /\.page-loader\.app-route-loader/);
   assert.doesNotMatch(scripts, /async function loadPage\(url, push = true\) \{\s*showPageLoader\(\)/);
 });
