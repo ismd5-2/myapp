@@ -1,3 +1,6 @@
+## Docker D1 — source ready for PR review, runtime not deployed (2026-10-15)
+
+Chỉ triển khai phạm vi Issue #59 trong Epic #58: inventory đọc Docker có quyền riêng, trang Admin Docker, host agent read-only và Socket.IO chung. Không bật restart/rebuild/log/multi-VPS. Tests/Fast CI được ghi tại PR sau khi chạy. Chưa cài host scripts vào production, chưa có runtime/Android evidence. Xem [DOCKER_ADMIN_D1.md](DOCKER_ADMIN_D1.md).
 ## Navigation N8 — PR_REVIEW / DEVICE_PENDING · 2026-10-15
 
 N1–N7 đã merge, main/runtime 700a635f551759fedb82101c556a1eb02ed7055f; main CI 38607597171 và Deploy Production 38607655503 PASS, health/readiness và source asset hashes đã xác minh qua HTTPS. N8 bổ sung QA/diagnostics/runbook và sửa hẹp Metronic refresh đăng ký trùng card-remove body delegate; vendor/CSP/routing policy/financial backend giữ nguyên. Bản sửa N8 chưa deploy; runtime vẫn baseline N7. Tổng hợp ma trận và evidence tại [NAVIGATION_N8_ACCEPTANCE.md](NAVIGATION_N8_ACCEPTANCE.md) cùng PR N8. VPS2 offline, dùng Mongo/Chromium cô lập VPS1, không dùng DB/volume production cho QA. Chờ nghiệm thu thiết bị Android/PWA/TWA thật; Issue #48/Epic #40 vẫn mở. Không Full CI; không tự nâng cấp package Personal Profile đang cài.

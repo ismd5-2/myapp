@@ -1,3 +1,6 @@
+## Docker D1 read-only inventory — 2026-10-15 (NOT DEPLOYED)
+
+Agent bundle now adds scripts/docker-inventory.php and dispatcher allowlist in scripts/update-agent.php. Deploy these two host scripts **together** after PR review/merge via the existing forced-command updater synchronization. Web deployed before agent reports offline; never synthesize live data. No Docker socket mount, new SSH access, env, volume, migration or port. Check exact host/web SHA, docker ps -a count, role denial and health/readiness with only read commands. Rollback/web-only remains safe; see docs/DOCKER_ADMIN_D1.md.
 ## Native addon revision — core 1.63.2, 2026-10-13
 
 Deploy core bình thường, không cần env/dependency/port/migration hoặc cập nhật lại Website Crawler 1.1.0. Canonical metadata revision loại reload giả giữa Mongoose và lean snapshot; thay đổi digest/settings/trust thật vẫn reload. Giữ ZIP/data/khóa hiện có.

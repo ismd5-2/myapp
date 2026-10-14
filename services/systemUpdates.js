@@ -42,6 +42,7 @@ function allowed(command) {
     command === "check" ||
     command === "status" ||
     command === "assistant-status" ||
+    /^docker-inventory (0|[1-9][0-9]{0,4})$/.test(command) ||
     /^assistant-patch [a-f0-9]{24} [a-f0-9]{40}$/.test(command) ||
     /^assistant-patch-status [a-f0-9]{24}$/.test(command) ||
     /^assistant-restart-tts [a-f0-9]{24} [a-f0-9]{40} [a-f0-9]{12}$/.test(command) ||
