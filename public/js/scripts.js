@@ -221,6 +221,7 @@
     const target = `/change-language?lang=${encodeURIComponent(lang)}&redirect=${encodeURIComponent(current)}`;
     location.assign(target);
   }
+  const activeDocumentNonce = document.currentScript?.nonce || document.querySelector("script[nonce]")?.nonce || "";
   const GLOBAL_SCRIPT_PATHS = [
     "/plugins/global/plugins.bundle.js",
     "/js/scripts.bundle.js",
@@ -232,7 +233,11 @@
     "/js/recent-auth.js",
     "/js/pwa.js",
     "/js/notifications.js",
-    "/js/global-search.js"
+    "/js/global-search.js",
+    "/js/ui-feedback.js",
+    "/js/mobile-shell.js",
+    "/js/mobile-dashboard.js",
+    "/js/addon-menu.js"
   ];
 
   function isGlobalScript(script) {
@@ -257,10 +262,20 @@
       for (const { name, value } of Array.from(oldScript.attributes)) {
         script.setAttribute(name, value);
       }
+      // Rebind to the nonce authorized by the active document.
+      const nonce = activeDocumentNonce;
+      script.removeAttribute("nonce");
+      if (nonce) script.nonce = nonce;
       if (oldScript.src) {
         await new Promise((resolve, reject) => {
-          script.addEventListener("load", resolve, { once: true });
-          script.addEventListener("error", reject, { once: true });
+          const timeout = window.setTimeout(() => finish(new Error("Page script timeout")), 12_000);
+          function finish(error) {
+            clearTimeout(timeout);
+            if (error) reject(error);
+            else resolve();
+          }
+          script.addEventListener("load", () => finish(), { once: true });
+          script.addEventListener("error", () => finish(new Error("Page script failed")), { once: true });
           oldScript.replaceWith(script);
         });
       } else {
@@ -553,7 +568,13 @@
     "/robots.txt",
     "/sw.js",
     "/manifest.webmanifest",
-    "/sitemap.xml"
+    "/sitemap.xml",
+    "/setup",
+    "/login",
+    "/register",
+    "/forgot-password",
+    "/reset-password",
+    "/verify-email"
   ]);
   const NATIVE_PAGE_PREFIXES = [
     "/api/",
@@ -568,7 +589,10 @@
     "/js/",
     "/css/",
     "/assets/",
-    "/storage/"
+    "/storage/",
+    "/custom/",
+    "/pwa/",
+    "/r/"
   ];
   const DOWNLOAD_EXTENSION =
     /\.(?:pdf|zip|csv|xlsx?|docx?|png|jpe?g|gif|webp|svg|mp[34]|webm|txt|json|xml|apk|aab|ico|woff2?|ttf)$/i;
@@ -585,7 +609,11 @@
     const url = routeUrl(value);
     if (!url || !["http:", "https:"].includes(url.protocol) || url.origin !== location.origin) return false;
     const path = url.pathname.toLowerCase();
-    if (NATIVE_PAGE_PATHS.has(path) || NATIVE_PAGE_PREFIXES.some(prefix => path.startsWith(prefix))) return false;
+    if (
+      NATIVE_PAGE_PATHS.has(path) ||
+      NATIVE_PAGE_PREFIXES.some(prefix => path === prefix.slice(0, -1) || path.startsWith(prefix))
+    )
+      return false;
     if (path.startsWith("/sitemap") || DOWNLOAD_EXTENSION.test(path)) return false;
     return Boolean(document.querySelector("#kt_app_content_container"));
   }
@@ -614,29 +642,134 @@
   }
 
   let pageFetchController = null;
+  let navigationGeneration = 0;
+  let pendingPage = null;
+  let hydrationPromise = Promise.resolve();
+  let hydrating = false;
+  let pageLifecycleController = new AbortController();
+  const pageCleanups = new Set();
 
-  async function loadPage(url, push = true, replace = false) {
+  // Persistent shell resources (App.socket, inbox, mobile tabs) stay shared.
+  function onPageCleanup(cleanup) {
+    if (typeof cleanup !== "function") throw new TypeError("Page cleanup must be a function");
+    pageCleanups.add(cleanup);
+    return () => pageCleanups.delete(cleanup);
+  }
+
+  function unmountPage(target, nextUrl) {
+    window.dispatchEvent(
+      new CustomEvent("app:page-unloading", {
+        detail: { url: renderedUrl, nextUrl, container: target }
+      })
+    );
+    pageLifecycleController.abort();
+    const cleanups = [...pageCleanups];
+    pageCleanups.clear();
+    for (const cleanup of cleanups) {
+      try {
+        cleanup();
+      } catch (error) {
+        console.error("Page cleanup failed", error);
+      }
+    }
+    pageLifecycleController = new AbortController();
+  }
+
+  function rememberPageScroll() {
+    const state = history.state || {};
+    history.replaceState({ ...state, appNavigation: { scroll: [scrollX, scrollY] } }, "", location.href);
+  }
+
+  function finishPageNavigation(next, restoreScroll = null, focus = true) {
+    if (focus) {
+      let anchor = null;
+      try {
+        anchor = next.hash ? document.getElementById(decodeURIComponent(next.hash.slice(1))) : null;
+      } catch (_) {}
+      const heading =
+        anchor ||
+        document.querySelector("#kt_app_content_container h1, #kt_app_content_container h2") ||
+        document.querySelector("#kt_app_content_container");
+      if (heading) {
+        if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
+        heading.focus({ preventScroll: true });
+      }
+    }
+    if (Array.isArray(restoreScroll) && restoreScroll.length === 2 && restoreScroll.every(Number.isFinite))
+      window.scrollTo({ left: restoreScroll[0], top: restoreScroll[1], behavior: "instant" });
+    else scrollToFragment(next.hash);
+    for (const link of document.querySelectorAll("#kt_app_sidebar .menu-link[href], #kt_app_header .menu-link[href]")) {
+      const url = routeUrl(link.href);
+      if (!url || url.origin !== location.origin || link.getAttribute("href")?.startsWith("#")) continue;
+      const active = url.pathname === next.pathname && (!url.search || url.search === next.search);
+      link.classList.toggle("active", active);
+      if (active) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    }
+  }
+
+  if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+  rememberPageScroll();
+  let scrollFrame = null;
+  window.addEventListener(
+    "scroll",
+    () => {
+      if (scrollFrame !== null) return;
+      scrollFrame = requestAnimationFrame(() => {
+        scrollFrame = null;
+        if (!hydrating && location.pathname + location.search + location.hash === renderedUrl) rememberPageScroll();
+      });
+    },
+    { passive: true }
+  );
+
+  function loadPage(url, push = true, replace = false, restoreScroll = null) {
+    const next = routeUrl(url);
+    const key = next?.href + "|" + push + "|" + replace;
+    if (pendingPage?.key === key) return pendingPage.promise;
+    const generation = ++navigationGeneration;
+    const promise = loadPageRequest(url, push, replace, restoreScroll, generation);
+    pendingPage = { key, promise };
+    promise
+      .finally(() => {
+        if (pendingPage?.promise === promise) pendingPage = null;
+      })
+      .catch(() => {});
+    return promise;
+  }
+
+  async function loadPageRequest(url, push, replace, restoreScroll, generation) {
     const next = routeUrl(url);
     if (!canLoadPage(next?.href)) {
       if (next) location.assign(next.href);
       return false;
     }
+    const nativeFallback = (response = null) => {
+      const href = response?.redirected ? response.url : next.href;
+      if (replace) location.replace(href);
+      else location.assign(href);
+      return false;
+    };
     const path = next.pathname + next.search;
     const href = path + next.hash;
     const current = routeUrl(renderedUrl);
     // Only skip a fetch when the content already matches the rendered route.
     // popstate changes location before this handler; comparing location here
     // would leave the previous page visible when pressing Back/Forward.
-    if (current && current.pathname + current.search === path) {
+    if (!hydrating && current && current.pathname + current.search === path) {
       pageFetchController?.abort();
-      if (replace) history.replaceState({ url: href }, "", href);
+      hidePageLoader();
+      if (push || replace) rememberPageScroll();
+      if (replace) history.replaceState({ ...history.state, url: href }, "", href);
       else if (push && location.hash !== next.hash) history.pushState({ url: href }, "", href);
-      scrollToFragment(next.hash);
+      finishPageNavigation(next, restoreScroll, Boolean(next.hash));
       renderedUrl = href;
       return true;
     }
-    if (!(await confirmProfileDraft())) {
-      if (!push) history.pushState({ url: renderedUrl }, "", renderedUrl);
+    const confirmed = await confirmProfileDraft();
+    if (generation !== navigationGeneration) return false;
+    if (!confirmed) {
+      if (!push) history.pushState({ ...history.state, url: renderedUrl }, "", renderedUrl);
       return false;
     }
 
@@ -644,47 +777,61 @@
     const controller = new AbortController();
     pageFetchController = controller;
     const loaderToken = schedulePageLoader();
+    const scope = document.querySelector('meta[name="app-csp-scope"]')?.content || "";
+    const layout = document.querySelector('meta[name="app-layout"]')?.content || "";
     try {
       const response = await fetch(path, {
-        headers: { "X-Requested-Page": "ajax", Accept: "text/html" },
+        headers: {
+          "X-Requested-Page": "ajax",
+          Accept: "text/html",
+          "X-App-From-Layout": layout,
+          "X-App-From-Scope": scope
+        },
         credentials: "same-origin",
         signal: controller.signal
       });
       if (loaderToken !== ajaxLoadToken || controller.signal.aborted) return false;
-      const scope = document.querySelector('meta[name="app-csp-scope"]')?.content;
       const type = response.headers.get("content-type") || "";
       if (
         response.redirected ||
         !response.ok ||
-        (scope && response.headers.get("x-app-csp-scope") !== scope) ||
-        !type.includes("text/html")
+        response.status !== 200 ||
+        !["protected", "profile", "appearance"].includes(scope) ||
+        response.headers.get("x-app-csp-scope") !== scope ||
+        layout !== "metronic" ||
+        response.headers.get("x-app-layout") !== layout ||
+        response.headers.get("x-app-page-version") !== "1" ||
+        response.headers.get("x-app-page-mode") !== "fragment" ||
+        response.headers.get("x-app-fragment-target") !== "#kt_app_content_container" ||
+        response.headers.has("content-disposition") ||
+        !/^text\/html(?:;|$)/i.test(type)
       ) {
         // Auth, maintenance, login, permissions, or a different CSP shell.
-        location.assign(response.redirected ? response.url : next.href);
-        return false;
+        return nativeFallback(response);
       }
 
       const html = await response.text();
       if (loaderToken !== ajaxLoadToken || controller.signal.aborted) return false;
-      if (/^\s*<!doctype html/i.test(html) || /^\s*<html[\s>]/i.test(html)) {
-        location.assign(next.href);
-        return false;
+      if (/<!doctype\s+html\b|<html(?:\s|>)/i.test(html)) {
+        return nativeFallback();
       }
       const target = document.querySelector("#kt_app_content_container");
       if (!target) {
-        location.assign(next.href);
-        return false;
+        return nativeFallback();
       }
 
+      // External scripts already inserted cannot reliably be cancelled by removing their nodes.
+      // Let their old DOM finish hydration, then clean it before committing the latest page.
+      await hydrationPromise;
+      if (loaderToken !== ajaxLoadToken || controller.signal.aborted) return false;
+      if (push || replace) rememberPageScroll();
+      unmountPage(target, href);
       // Commit the browser URL before firing app:page-loaded so tabs, menu
       // highlights and feature mounts all see the same route.
-      if (replace) history.replaceState({ url: href }, "", href);
+      if (replace) history.replaceState({ ...history.state, url: href }, "", href);
       else if (push) history.pushState({ url: href }, "", href);
       renderedUrl = href;
       target.innerHTML = html;
-      await hydratePage(target, href, () => !controller.signal.aborted && loaderToken === ajaxLoadToken);
-      if (loaderToken !== ajaxLoadToken || controller.signal.aborted) return false;
-      window.App?.setAnalyticsVisitId?.(response.headers.get("x-analytics-visit-id") || "", href);
       const pageTitle = response.headers.get("x-app-page-title");
       if (pageTitle) {
         try {
@@ -693,12 +840,21 @@
           document.title = pageTitle;
         }
       }
-      scrollToFragment(next.hash);
+      hydrating = true;
+      hydrationPromise = hydratePage(target, href, () => !controller.signal.aborted && loaderToken === ajaxLoadToken);
+      try {
+        await hydrationPromise;
+      } finally {
+        hydrating = false;
+      }
+      if (loaderToken !== ajaxLoadToken || controller.signal.aborted) return false;
+      window.App?.setAnalyticsVisitId?.(response.headers.get("x-analytics-visit-id") || "", href);
+      finishPageNavigation(next, restoreScroll);
       await nextPaint();
       return true;
     } catch (error) {
       if (error.name === "AbortError" || controller.signal.aborted) return false;
-      throw error;
+      return nativeFallback();
     } finally {
       if (pageFetchController === controller) pageFetchController = null;
       hidePageLoader(loaderToken);
@@ -713,7 +869,12 @@
       else location.assign(url.href);
       return Promise.resolve(false);
     }
-    return loadPage(url.pathname + url.search + url.hash, options.push !== false, options.replace === true);
+    return loadPage(
+      url.pathname + url.search + url.hash,
+      options.push !== false,
+      options.replace === true,
+      options.scroll
+    );
   }
 
   // The initial loader exists before this script runs, so arm the same fail-safe immediately.
@@ -757,8 +918,8 @@
     navigate(url.href).catch(() => location.assign(url.href));
   });
 
-  window.addEventListener("popstate", () => {
-    navigate(location.href, { push: false }).catch(() => location.reload());
+  window.addEventListener("popstate", event => {
+    navigate(location.href, { push: false, scroll: event.state?.appNavigation?.scroll }).catch(() => location.reload());
   });
 
   function actionMenu(items = [], options = {}) {
@@ -983,6 +1144,8 @@
     loadPage,
     navigate,
     canLoadPage,
+    onPageCleanup,
+    pageLifecycle: () => ({ signal: pageLifecycleController.signal, onCleanup: onPageCleanup }),
     showPageLoader,
     hidePageLoader,
     skeleton: { show: showSkeleton, hide: hideSkeleton },

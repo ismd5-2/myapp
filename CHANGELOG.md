@@ -1,3 +1,10 @@
+## Navigation N3 frontend router and lifecycle — 2026-10-14
+
+- Consume the N2 fragment contract before mounting; preserve native auth/CSP/layout/document/download/error transitions, including replacement history.
+- Deduplicate pending navigation, ignore stale confirmations/responses, serialize active script hydration, and capture the active document nonce before new fragments.
+- Add page-scoped cleanup/signal, reuse Admin/Wallet/Shop/Affiliate cleanup, avoid repeated Wallet init and persistent shell scripts; keep shared sockets and business logic.
+- Preserve query/hash/history scroll, heading/anchor focus, menu active and translated titles before page-loaded. Extend unit/Chromium coverage at 320/390/1280, vi/en, dark/light and both loader modes. No Full CI or production deployment in N3.
+
 ## Navigation N2 backend fragment contract — 2026-10-14
 
 - Centralize GET/HEAD navigation headers, layout/scope compatibility, UTF-8 title, fragment target and document/native fallback in page render helpers.

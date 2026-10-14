@@ -83,7 +83,9 @@
     let viewGeneration = 0;
     let activeInstance = null;
 
+    let unregisterCleanup = () => {};
     function cleanupAdminPage() {
+      unregisterCleanup();
       if (disposed) return;
       disposed = true;
       viewGeneration += 1;
@@ -101,6 +103,7 @@
     }
 
     window.__adminPageCleanup = cleanupAdminPage;
+    unregisterCleanup = App.onPageCleanup?.(cleanupAdminPage) || (() => {});
     window.addEventListener("app:page-loaded", handleAdminPageLoaded);
     const node = (tag, text = "", cls = "") => {
       const item = document.createElement(tag);

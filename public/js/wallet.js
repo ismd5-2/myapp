@@ -269,16 +269,21 @@
     const loaded = () => {
       if (!page.isConnected) cleanup();
     };
+    let unregisterCleanup = () => {};
     function cleanup() {
+      unregisterCleanup();
       view.cleanup();
       window.removeEventListener("app:page-loaded", loaded);
       if (window.__walletCleanup === cleanup) window.__walletCleanup = null;
     }
     window.__walletCleanup = cleanup;
+    unregisterCleanup = App.onPageCleanup?.(cleanup) || (() => {});
     window.addEventListener("app:page-loaded", loaded);
     view.refresh().catch(error => App.toast(error.message, true));
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init, { once: true });
   else init();
+  if (window.__walletInit) window.removeEventListener("app:page-loaded", window.__walletInit);
+  window.__walletInit = init;
   window.addEventListener("app:page-loaded", init);
 })();

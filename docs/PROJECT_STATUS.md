@@ -1,3 +1,7 @@
+## Navigation N3 router/lifecycle — 2026-10-14
+
+Issue #43, PR_REVIEW trên main 728362d sau N1/N2 đã merge. N2 Fast CI 38547193639, main CI 38547292897, deploy 38547331772 PASS; health/readiness runtime đúng SHA và read-only smoke 5/5 PASS. N3 dùng contract N2 fail-closed, request dedupe/confirmation generation/abort/hydration serialization, document nonce capture, page cleanup registry và adapter cleanup hiện hữu, history scroll/focus/menu/title. Unit/HTTP regression 74 PASS; Chromium N3 12 viewport/language/theme combinations + native/loader cases, existing navigation/loader PASS. Final exact-head Fast CI/GitHub/browser evidence ghi tại PR. Không Full CI, không tự merge/deploy N3; N4–N8 chưa triển khai. Xem NAVIGATION_N3_ROUTER.md.
+
 ## Navigation N1 approval — 2026-10-14
 
 Chủ repo đã duyệt N1/N2. N1 PR #50 merged tại 1aac50110296954b6325360ec62d2966fe7721f8; Fast CI 38546699735 PASS. N2 đang cập nhật main và kiểm Fast CI trước merge. Không Full CI; nghiệm thu runtime theo pipeline riêng.
