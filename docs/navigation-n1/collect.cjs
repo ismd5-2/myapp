@@ -175,7 +175,18 @@ const out = {
   core: rows,
   nativeExamples: manifests
 };
-fs.writeFileSync("docs/navigation-n1/routes.json", JSON.stringify(out, null, 2) + "\n");
+fs.writeFileSync(
+  "docs/navigation-n1/routes.json",
+  '{\n  "baseline": ' +
+    JSON.stringify(out.baseline) +
+    ',\n  "provenance": ' +
+    JSON.stringify(out.provenance) +
+    ',\n  "core": [\n' +
+    out.core.map(row => "    " + JSON.stringify(row)).join(",\n") +
+    '\n  ],\n  "nativeExamples": [\n' +
+    out.nativeExamples.map(row => "    " + JSON.stringify(row)).join(",\n") +
+    "\n  ]\n}\n"
+);
 console.log(
   JSON.stringify({
     coreRoutes: rows.length,
