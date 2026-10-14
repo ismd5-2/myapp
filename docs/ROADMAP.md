@@ -9,7 +9,7 @@
 | N3   | App.navigate/loadPage frontend lifecycle | [#43](https://github.com/isbase64/myapp/issues/43) | N1, N2     | PR_REVIEW  |
 | N4   | Protected Admin, Mobile, Wallet, Shop    | [#44](https://github.com/isbase64/myapp/issues/44) | N3         | PR_REVIEW    |
 | N5   | Profile, Public và Personal Profile      | [#45](https://github.com/isbase64/myapp/issues/45) | N3         | PR_REVIEW    |
-| N6   | Addons tự động tích hợp loadPage         | [#46](https://github.com/isbase64/myapp/issues/46) | N2, N3, N5 | PLANNED    |
+| N6   | Addons tự động tích hợp loadPage         | [#46](https://github.com/isbase64/myapp/issues/46) | N2, N3, N5 | PR_REVIEW    |
 | N7   | Cross-layout/CSP an toàn và UX           | [#47](https://github.com/isbase64/myapp/issues/47) | N4, N5, N6 | PLANNED    |
 | N8   | QA, staging, production rollout/rollback | [#48](https://github.com/isbase64/myapp/issues/48) | N1–N7      | PLANNED    |
 
@@ -877,4 +877,7 @@ N1 source inventory và ma trận nghiệm thu đã lập trên baseline d2be114
 
 N3 router/lifecycle: [NAVIGATION_N3_ROUTER.md](NAVIGATION_N3_ROUTER.md), Issue #43, PR_REVIEW. N2 PR #51 đã merge/deploy tại 728362d, Fast CI/main CI/deploy và health/readiness PASS. N3 không tự merge/deploy, không Full CI; N4–N8 chưa triển khai.
 
-N5 Public/Profile: [NAVIGATION_N5_PUBLIC_PROFILE.md](NAVIGATION_N5_PUBLIC_PROFILE.md), Issue #45, PR_REVIEW trên N3 a53e14e (phụ thuộc PR #52 chưa merge). N4 PR #53 là nhánh sibling PR_REVIEW, không nằm trong N5. Ma trận AJAX/native, installed-addon evidence và rollback ghi ở PR riêng; không Full CI/deploy. N6–N8 chưa triển khai.
+N5 Public/Profile: [NAVIGATION_N5_PUBLIC_PROFILE.md](NAVIGATION_N5_PUBLIC_PROFILE.md), Issue #45, PR_REVIEW trên N3 a53e14e (phụ thuộc PR #52 chưa merge). N4 PR #53 là nhánh sibling PR_REVIEW, không nằm trong N5. Ma trận AJAX/native, installed-addon evidence và rollback ghi ở PR riêng; không Full CI/deploy. N6 xem mục bên dưới; N7–N8 chưa triển khai.
+
+
+N6 Addons: [NAVIGATION_N6_ADDONS.md](NAVIGATION_N6_ADDONS.md), Issue #46, PR_REVIEW trên N5 5bc457d (phụ thuộc PR #54 và PR #52 chưa merge). Metadata route từ catalog được phép, owned mount/unmount API, registry socket đồng bộ và addon mẫu mới không đăng ký router. Main/runtime vẫn N2 728362d; N4 PR #53 là sibling không nằm trong N6. Evidence kiểm thử/Fast CI cuối ở PR riêng; không Full CI/deploy. N7–N8 chưa triển khai.

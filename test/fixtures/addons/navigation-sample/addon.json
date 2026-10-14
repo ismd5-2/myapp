@@ -1,0 +1,30 @@
+{
+  "apiVersion": 1,
+  "id": "navigation-sample",
+  "name": "Navigation sample",
+  "description": "N6 developer fixture",
+  "version": "1.0.0",
+  "core": ">=1.63.0 <2.0.0",
+  "entry": "server.js",
+  "ui": "ui.js",
+  "access": "user",
+  "permissions": [],
+  "settings": [],
+  "display": {
+    "template": "views/page.ejs",
+    "styles": [
+      "assets/page.css"
+    ],
+    "assets": [
+      "assets/page.css"
+    ]
+  },
+  "i18n": {
+    "default": "vi",
+    "fallback": "en",
+    "locales": {
+      "vi": "locales/vi.json",
+      "en": "locales/en.json"
+    }
+  }
+}

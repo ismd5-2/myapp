@@ -1,3 +1,7 @@
+## Navigation N6 Addons — 2026-10-14
+
+Issue #46: additive authorized route metadata, owned App.mountAddon lifecycle and identifier-free registry synchronization. New independently installed sample verifies automatic menu/static/dynamic navigation without an addon router declaration. Preserve N2/N3 scope/CSP/auth/commerce/native behavior and legacy addons. Separate review branch on N5/N3; targeted/Fast CI evidence in PR. No Full CI or deployment. See docs/NAVIGATION_N6_ADDONS.md.
+
 ## Navigation N5 Public/Profile — 2026-10-14
 
 - Account tabs use their existing SSR links and common N3 navigation/history; clean up Activity reads/listeners, Home observers and recovery-download resources on departure.

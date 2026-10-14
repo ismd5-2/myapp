@@ -15,6 +15,10 @@ const logger = require("../logger");
 const native = require("./native");
 const addonI18n = require("./i18n");
 const governance = require("./governance");
+function registryChanged() {
+  // Identifier-free: every client must re-read its own authorized catalog.
+  require("./navigation").changed();
+}
 const root = () => path.resolve(process.env.ADDON_ROOT || path.join(__dirname, "../../addon-data"));
 
 async function storage(action) {
@@ -225,6 +229,7 @@ async function install(
         await doc.save();
       }
       if (doc.enabled) await activate(doc);
+      registryChanged();
       doc.$locals = { capabilityDiff, compatibility, trust: trustSnapshot };
       return doc;
     })
@@ -261,6 +266,7 @@ async function enabled(addonId, value) {
       await native.unload(addonId);
       addonI18n.clear(addonId);
     }
+    registryChanged();
     return doc;
   });
 }
@@ -278,6 +284,7 @@ async function access(addonId, value) {
     const doc = await get(addonId);
     doc.access = value;
     await doc.save();
+    registryChanged();
     return doc;
   });
 }
@@ -335,6 +342,7 @@ async function rollback(addonId) {
       };
       await doc.save();
       if (doc.enabled) await activate(doc);
+      registryChanged();
       doc.$locals = { compatibility };
       return doc;
     })
@@ -354,6 +362,7 @@ async function uninstall(addonId, { deleteData = false, confirmation } = {}) {
     await storage(() => fs.rm(path.join(root(), "packages", addonId), { recursive: true, force: true }));
     addonI18n.clear(addonId);
     await Promise.all([Addon.deleteOne({ _id: addonId }), UserAddon.deleteMany({ addon: addonId })]);
+    registryChanged();
     return {
       deleted: true,
       dataRetained: !deleteData,
@@ -432,6 +441,7 @@ async function revokeTrust(contentDigest) {
       }
     );
     await Promise.all(affected.map(item => native.unload(item._id).catch(() => {})));
+    registryChanged();
   }
   return { ...result, quarantined: affected.map(item => item._id) };
 }
@@ -539,6 +549,7 @@ async function pageData(doc, req) {
   await require("./replicas").ensure(doc);
   const addon = display(doc);
   addon.revision = doc.digest;
+  addon.navigation = require("./navigation")(doc);
   addon.styles = (doc.manifest.display?.styles || []).map(name => `/api/addons/${doc._id}/assets/${name}`);
   addon.content = "";
   addon.language = req.lang;

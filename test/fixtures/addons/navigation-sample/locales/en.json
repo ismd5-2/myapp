@@ -1,0 +1,8 @@
+{
+  "title": "Addon navigation",
+  "static": "Static link",
+  "dynamic": "Dynamic link",
+  "profile": "Profile",
+  "external": "External page",
+  "timer": "Clock"
+}

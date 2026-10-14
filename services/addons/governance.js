@@ -224,6 +224,7 @@ async function markFailure(addonId, error, phase = "runtime") {
   if (quarantined) doc.homepage = false;
   await doc.save();
   if (quarantined) {
+    require("./navigation").changed();
     logger.error("addon.quarantined", { addon: addonId, version: doc.manifest?.version, phase, failures });
     await require("../audit").record(null, {
       action: "addon.quarantined",

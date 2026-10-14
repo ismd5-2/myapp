@@ -1,6 +1,7 @@
 <section class="card" data-addon-page="<%=addon.id%>" data-addon-revision="<%=addon.revision || ''%>" data-lang="<%=lang%>">
   <div class="card-header"><h1 class="card-title"><%=addon.name%></h1></div>
   <div class="card-body"><p class="text-gray-700"><%=addon.description%></p><div data-addon-intro><%-addon.intro || ""%></div><div data-addon-mount><%-addon.content || ""%></div></div>
+  <script type="application/json" data-addon-navigation-json><%-JSON.stringify(addon.navigation || {}).replace(/</g, "\\u003c")%></script>
   <script type="application/json" data-addon-i18n-json><%-JSON.stringify(addon.i18n || {}).replace(/</g, "\\u003c")%></script>
 </section>
 <% for (const href of addon.styles || []) { %><link rel="stylesheet" href="<%=href%>"><% } %>
