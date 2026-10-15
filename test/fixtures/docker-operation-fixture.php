@@ -16,9 +16,13 @@ function writeJson(string $file, array $value): void {
 function git(array $args): string { return str_repeat('c', 40); }
 function command(array $args): string {
     $dir = (string) getenv('D3_FIXTURE_DIR');
-    $id = str_repeat('a', 64);
+    $id = is_file($dir . '/id') ? trim((string) file_get_contents($dir . '/id')) : str_repeat('a', 64);
     if (($args[3] ?? '') === 'inspect') {
-        return $id . '|/d3-worker|d3-sandbox|worker|' . trim((string) file_get_contents($dir . '/state'));
+        $project = is_file($dir . '/project') ? trim((string) file_get_contents($dir . '/project')) : 'd3-sandbox';
+        $service = is_file($dir . '/service') ? trim((string) file_get_contents($dir . '/service')) : 'worker';
+        $oneShot = is_file($dir . '/one-shot') ? 'true' : 'false';
+        return $id . '|/d3-worker|' . $project . '|' . $service . '|' .
+            trim((string) file_get_contents($dir . '/state')) . '|' . $oneShot;
     }
     if (in_array(($args[3] ?? ''), ['start', 'stop', 'restart'], true) && end($args) === $id) {
         $count = (int) file_get_contents($dir . '/counter');
@@ -29,9 +33,10 @@ function command(array $args): string {
     throw new RuntimeException('unexpected_fixture_command');
 }
 require __DIR__ . '/../../scripts/docker-operation.php';
-$id = str_repeat('a', 64);
+$id = is_file($fixture . '/id') ? trim((string) file_get_contents($fixture . '/id')) : str_repeat('a', 64);
 $action = $argv[1] ?? 'preview';
 if ($action === 'preview') $result = dockerOpPreview($id, $argv[2] ?? 'start');
+elseif ($action === 'approval') $result = dockerOpApproval($id, str_repeat('c', 40), $argv[2] ?? 'grant');
 elseif ($action === 'receipt') $result = dockerOpReceipt($argv[2] ?? str_repeat('b', 24));
 elseif ($action === 'execute') $result = dockerOpExecute($argv[2] ?? str_repeat('b', 24), str_repeat('c', 40), $id, $argv[3] ?? 'start');
 else throw new RuntimeException('invalid_fixture_action');

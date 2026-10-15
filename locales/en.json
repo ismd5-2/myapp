@@ -32,6 +32,15 @@
     "service_recreated": "Recreates service and may interrupt connectivity"
   },
   "docker_operate": {
+    "explicit_policy_active": "The host is using an explicit manual policy; access must be managed through that policy.",
+    "approval_required": "This critical service needs one-time approval. Choose 'Enable operations' from its menu; no VPS policy file editing needed.",
+    "approve": "Enable operations",
+    "revoke": "Revoke permission",
+    "approve_confirm": "Approve Start/Stop/Restart for this critical service, including after Docker recreation? Each actual operation still requires confirmation.",
+    "revoke_confirm": "Revoke operations permission for this service?",
+    "approved": "Service approved. Choose the operation again to proceed.",
+    "revoked": "Service permission revoked.",
+    "auto_hint": "Regular Compose containers are discovered automatically. Critical services require one-time approval here.",
     "policy_not_configured": "Docker Start/Stop/Restart host policy is not configured. See docs/DOCKER_ADMIN_D3.md; no operation was executed.",
     "not_allowlisted": "This container/action is not approved by the host policy. Check the immutable ID, name, project, service and allowed action.",
     "invalid_state": "Container state changed. Refresh the inventory before trying again.",

@@ -32,6 +32,15 @@
     "service_recreated": "Recreate service; kết nối bị gián đoạn"
   },
   "docker_operate": {
+    "explicit_policy_active": "Máy chủ đang dùng policy thủ công; quyền cần được quản lý theo policy đó.",
+    "approval_required": "Container quan trọng chưa được cấp quyền. Trong menu của container, chọn 'Cho phép thao tác' một lần; không cần sửa file trên VPS.",
+    "approve": "Cho phép thao tác",
+    "revoke": "Thu hồi quyền",
+    "approve_confirm": "Cho phép Start/Stop/Restart cho dịch vụ quan trọng này kể cả sau khi Docker recreate? Thao tác thực tế vẫn cần xác nhận.",
+    "revoke_confirm": "Thu hồi quyền thao tác của dịch vụ này?",
+    "approved": "Đã cho phép dịch vụ; chọn lại thao tác cần thực hiện.",
+    "revoked": "Đã thu hồi quyền thao tác.",
+    "auto_hint": "Container Compose thông thường tự được nhận diện; dịch vụ quan trọng cần cấp quyền một lần ngay tại đây.",
     "policy_not_configured": "Chưa cấu hình danh sách container được phép Start/Stop/Restart trên máy chủ. Xem docs/DOCKER_ADMIN_D3.md; chưa có thao tác nào được thực hiện.",
     "not_allowlisted": "Container này chưa được cho phép thao tác trên máy chủ. Kiểm tra ID, tên, project, service và quyền trong policy.",
     "invalid_state": "Trạng thái container đã thay đổi. Hãy làm mới danh sách trước khi thực hiện lại.",

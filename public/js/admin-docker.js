@@ -136,6 +136,21 @@ window.renderDockerInventory = (panel, options = {}) => {
         if (options.canLogs)
           actions.push({ label: App.t("docker_observe.logs"), action: () => openDetail(item.containerId, true) });
         if (operationUI) {
+          const critical =
+            item.project === "quangitpro" ||
+            /(?:^|[-_])(mongo|redis|mysql|postgres|database|cache|app|proxy|nginx|traefik|gateway|storage|backup|agent)(?:[-_]|$)/i.test(
+              item.service
+            );
+          if (critical && item.project && item.service && item.group !== "one-shot") {
+            actions.push({
+              label: App.t("docker_operate.approve"),
+              action: () => operationUI.approval(item, "grant")
+            });
+            actions.push({
+              label: App.t("docker_operate.revoke"),
+              action: () => operationUI.approval(item, "revoke")
+            });
+          }
           const allowedActions =
             item.state === "running"
               ? ["stop", "restart"]

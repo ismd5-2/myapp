@@ -23,6 +23,12 @@ router.get("/containers/:id/download", async (req, res) =>
   observe.download(req, res, req.params.id, req.query.tail ?? 100)
 );
 router.get("/operations", async (req, res) => res.apiSuccess(await operations.history(req)));
+router.post(
+  "/operations/approval",
+  recentAuth,
+  rateLimit({ windowMs: 60000, max: 4, scope: "docker-operation-approval", keyBy: req => String(req.user._id) }),
+  async (req, res) => res.apiSuccess(await operations.approval(req, req.body || {}))
+);
 router.get("/operations/:id", async (req, res) => res.apiSuccess(await operations.status(req, req.params.id)));
 router.post(
   "/operations/preview",

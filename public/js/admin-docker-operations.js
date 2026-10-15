@@ -15,7 +15,7 @@ window.renderDockerOperations = (host, changed) => {
   const refresh = el("button", t("refresh"), "btn btn-sm btn-light");
   refresh.type = "button";
   title.append(refresh);
-  const status = el("p", t("history_hint"), "text-muted fs-7");
+  const status = el("p", t("auto_hint") + " " + t("history_hint"), "text-muted fs-7");
   const wrapper = el("div", "", "table-responsive");
   const table = el("table", "", "table table-row-dashed align-middle");
   const head = el("thead");
@@ -102,7 +102,7 @@ window.renderDockerOperations = (host, changed) => {
         })
       ).data;
       if (!active()) return;
-      status.textContent = t("history_hint");
+      status.textContent = t("auto_hint") + " " + t("history_hint");
       status.classList.remove("text-danger");
       const impact = t(preview.preview.impact);
       const message =
@@ -143,12 +143,37 @@ window.renderDockerOperations = (host, changed) => {
       pending = false;
     }
   }
+  async function approval(item, mode) {
+    if (!active() || pending || !["grant", "revoke"].includes(mode)) return;
+    pending = true;
+    try {
+      const label = t(mode === "grant" ? "approve_confirm" : "revoke_confirm");
+      const target = [item.project, item.service, item.name].filter(Boolean).join(" / ");
+      if (!(await App.confirm(label + "\n" + target)) || !active()) return;
+      if (!(await App.ensureRecentAuth()) || !active()) return;
+      const result = (
+        await App.request("/api/admin/core/docker/operations/approval", {
+          method: "POST",
+          body: { containerId: item.containerId, mode, confirmed: true }
+        })
+      ).data;
+      if (!active()) return;
+      App.toast(t(result.status));
+      await loadHistory();
+      if (typeof changed === "function") await changed();
+    } catch (error) {
+      if (active()) App.toast([403, 409].includes(error?.status) ? error.message : t("unavailable"), true);
+    } finally {
+      pending = false;
+    }
+  }
   refresh.addEventListener("click", loadHistory);
   socket?.on("connect", onUpdate);
   socket?.on("system:docker-operation", onUpdate);
   void loadHistory();
   return {
     run,
+    approval,
     cleanup() {
       disposed = true;
       refresh.removeEventListener("click", loadHistory);

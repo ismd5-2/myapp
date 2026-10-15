@@ -63,14 +63,92 @@ test("D3 allowlist SSH accepts only immutable target/receipt/actions", () => {
   assert.throws(() => service.valid(id, "prune"));
 });
 
-test("D3 host defaults deny if policy absent and disallows unlisted actions", () => {
+test("D3 auto-discovers ordinary Compose services, explicit policy remains restrictive", () => {
   sandbox(({ run, dir, policy }) => {
-    assert.equal(run("preview", "start").action, "start");
+    assert.equal(run("preview", "start").policy, "explicit");
     fs.unlinkSync(path.join(dir, "policy.json"));
-    assert.throws(() => run("preview", "start"));
+    assert.equal(run("preview", "start").policy, "automatic");
     fs.writeFileSync(path.join(dir, "policy.json"), JSON.stringify({ ...policy, targets: [] }));
     assert.throws(() => run("preview", "start"));
   });
+});
+
+test("D3 critical targets remain denied until one-time approval; revoke and one-shot fail closed", () => {
+  sandbox(({ run, dir }) => {
+    fs.unlinkSync(path.join(dir, "policy.json"));
+    fs.writeFileSync(path.join(dir, "project"), "quangitpro");
+    assert.throws(() => run("preview", "start"), /critical_target_blocked/);
+    assert.equal(run("approval", "grant").status, "approved");
+    const preview = run("preview", "start");
+    assert.equal(preview.critical, true);
+    assert.equal(preview.policy, "approved");
+    assert.equal(run("approval", "grant").status, "approved");
+    const approvals = JSON.parse(fs.readFileSync(path.join(dir, "approvals.json"), "utf8"));
+    assert.equal(approvals.targets.length, 1, "idempotent grant");
+    assert.equal(approvals.targets[0].project, "quangitpro");
+    fs.writeFileSync(path.join(dir, "id"), "f".repeat(64));
+    assert.equal(run("preview", "start").policy, "approved", "approval survives immutable container ID change");
+    assert.equal(run("approval", "revoke").status, "revoked");
+    assert.throws(() => run("preview", "start"), /critical_target_blocked/);
+    fs.writeFileSync(path.join(dir, "one-shot"), "");
+    assert.throws(() => run("approval", "grant"), /one_shot_blocked/);
+    fs.unlinkSync(path.join(dir, "one-shot"));
+    fs.unlinkSync(path.join(dir, "project"));
+    fs.writeFileSync(path.join(dir, "service"), "app");
+    assert.throws(() => run("preview", "start"), /critical_target_blocked/);
+    fs.writeFileSync(path.join(dir, "service"), "worker");
+    fs.writeFileSync(path.join(dir, "project"), "");
+    assert.throws(() => run("preview", "start"), /operation_not_allowlisted/);
+  });
+});
+
+test("D3 approvals require admin, audit, host SHA and fixed SSH command; no Docker command in approval", async t => {
+  const user = { _id: requestId, role: "admin" };
+  const req = { user };
+  await assert.rejects(
+    service.approval({ user: { role: "user" } }, { containerId: id, mode: "grant", confirmed: true }),
+    error => error.statusCode === 403
+  );
+  await assert.rejects(
+    service.approval(req, { containerId: id, mode: "remove", confirmed: true }),
+    error => error.statusCode === 400
+  );
+  const approved = "docker-operation-approval " + id + " " + sha + " grant";
+  assert.equal(updater.allowed(approved), true);
+  assert.equal(updater.allowed("docker-operation-approval " + id + " " + sha + " revoke"), true);
+  assert.equal(updater.allowed(approved + ";exit"), false);
+  assert.equal(updater.allowed("docker-operation-approval " + id + " " + sha + " update"), false);
+  t.mock.method(release, "current", () => ({ releaseSha: sha }));
+  t.mock.method(updater, "available", async () => true);
+  t.mock.method(locks, "run", async (_name, fn) => fn({ assert() {} }));
+  const commands = [];
+  t.mock.method(updater, "run", async command => {
+    commands.push(command);
+    return { status: "approved", host: "fixture", project: "quangitpro", service: "app" };
+  });
+  t.mock.method(audit, "record", async () => null);
+  await assert.rejects(
+    service.approval(req, { containerId: id, mode: "grant", confirmed: true }),
+    error => error.statusCode === 503
+  );
+  assert.deepEqual(commands, [], "audit fails closed before contacting host");
+  audit.record.mock.mockImplementation(async () => ({ _id: requestId }));
+  const result = await service.approval(req, { containerId: id, mode: "grant", confirmed: true });
+  assert.equal(result.status, "approved");
+  assert.deepEqual(commands, [approved]);
+});
+
+test("D3 policy approval endpoint requires recent-auth; UI uses the shared Metronic confirmation", () => {
+  const routes = fs.readFileSync(path.join(__dirname, "../../routers/dockerInventory.js"), "utf8");
+  const frontend = fs.readFileSync(path.join(__dirname, "../../public/js/admin-docker-operations.js"), "utf8");
+  const inventory = fs.readFileSync(path.join(__dirname, "../../public/js/admin-docker.js"), "utf8");
+  assert.match(routes, /"\/operations\/approval",\s*recentAuth/);
+  assert.match(frontend, /await App\.confirm/);
+  assert.match(frontend, /await App\.ensureRecentAuth/);
+  assert.match(frontend, /confirmed: true/);
+  assert.match(frontend, /async function approval/);
+  assert.match(inventory, /docker_operate\.approve/);
+  assert.match(inventory, /docker_operate\.revoke/);
 });
 
 test("D3 fake host start/stop/restart only once per receipt, survives request replay", () => {

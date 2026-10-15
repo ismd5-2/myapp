@@ -154,6 +154,43 @@ async function execute(req, id, body = {}) {
     { key: "docker-operations" }
   );
 }
+async function approval(req, input = {}) {
+  grant(req);
+  if (
+    input.confirmed !== true ||
+    !FULL_ID.test(String(input.containerId || "")) ||
+    !["grant", "revoke"].includes(input.mode)
+  )
+    throw new AppError(400, "errors.validation");
+  const sha = identity.current().releaseSha;
+  if (!sha || !(await updater.available())) throw new AppError(503, "errors.service_unavailable");
+  return locks.run(
+    "docker-operation",
+    async guard => {
+      guard.assert();
+      const logged = await audit.record(req, {
+        action: "docker.operation_approval_requested",
+        resource: "docker",
+        target: input.containerId,
+        metadata: { mode: input.mode }
+      });
+      if (!logged) throw new AppError(503, "errors.service_unavailable");
+      guard.assert();
+      const result = await updater.run("docker-operation-approval " + input.containerId + " " + sha + " " + input.mode);
+      if (result?.status !== (input.mode === "grant" ? "approved" : "revoked"))
+        throw new AppError(503, "errors.service_unavailable");
+      await audit.record(req, {
+        action: "docker.operation_approval_" + result.status,
+        resource: "docker",
+        target: input.containerId,
+        metadata: { mode: input.mode, host: result.host, project: result.project, service: result.service }
+      });
+      publish(req);
+      return result;
+    },
+    { key: "docker-operations" }
+  );
+}
 async function status(req, id) {
   const item = await owned(req, id);
   if (!["running", "unknown"].includes(item.status)) return item;
@@ -192,4 +229,4 @@ async function status(req, id) {
   publish(req);
   return owned(req, id);
 }
-module.exports = { prepare, execute, history, status, grant, valid };
+module.exports = { prepare, execute, history, status, approval, grant, valid };
