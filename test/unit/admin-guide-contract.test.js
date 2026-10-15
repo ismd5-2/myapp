@@ -17,7 +17,10 @@ test("every current System and Advanced System registration has an in-depth vi/e
 test("new System view without a vi/en guide fails immediately", () => {
   const project = clone();
   assert.ok(project.admin.includes('["cron", "Cron"]'));
-  project.admin = project.admin.replace('["cron", "Cron"]', '["futureOps", App.t("future.ops")],\n          ["cron", "Cron"]');
+  project.admin = project.admin.replace(
+    '["cron", "Cron"]',
+    '["futureOps", App.t("future.ops")],\n          ["cron", "Cron"]'
+  );
   assert.throws(() => checkAdminGuides(project), /system_guide\.futureOps/);
 });
 
