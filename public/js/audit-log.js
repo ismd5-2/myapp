@@ -63,17 +63,21 @@ window.renderAuditLog = (panel, vi) => {
   panel.append(status);
   const wrap = node("div", "", "table-responsive"),
     table = node("table", "", "table table-row-dashed align-middle gs-0 gy-4");
-  table.style.minWidth = "860px";
-  table.style.tableLayout = "fixed";
+  table.style.minWidth = "0";
+  table.style.tableLayout = "auto";
+  table.classList.add("w-100");
   const head = node("thead"),
     tr = node("tr", "", "text-muted fw-bold fs-7");
-  for (const title of [
+  for (const [index, title] of [
     App.t("login_security.time"),
     App.t("admin.actor"),
     App.t("frontend.audit_log.action_target"),
     App.t("login_security.details")
-  ])
-    tr.append(node("th", title));
+  ].entries()) {
+    const th = node("th", title);
+    if (index !== 2) th.classList.add("d-none", "d-md-table-cell");
+    tr.append(th);
+  }
   head.append(tr);
   const body = node("tbody");
   table.append(head, body);
@@ -88,12 +92,13 @@ window.renderAuditLog = (panel, vi) => {
     if (!newest || item._id > newest) newest = item._id;
     const row = node("tr");
     row.dataset.auditId = item._id;
-    row.append(node("td", App.formatDateTime(item.createdAt, vi ? "vi-VN" : "en-US"), "fs-7 text-nowrap"));
+    const timestamp = App.formatDateTime(item.createdAt, vi ? "vi-VN" : "en-US");
+    row.append(node("td", timestamp, "fs-7 text-nowrap d-none d-md-table-cell"));
     const actorInfo = item.actorSnapshot || item.actor;
     const actor = node(
       "td",
       actorInfo?.name || actorInfo?.email || App.t("frontend.audit_log.system_deleted_account"),
-      "fs-7 text-break"
+      "fs-7 text-break d-none d-md-table-cell"
     );
     if (actorInfo?.id || actorInfo?._id) {
       const small = node("small", actorInfo.email || actorInfo.id || actorInfo._id, "d-block text-muted");
@@ -101,10 +106,25 @@ window.renderAuditLog = (panel, vi) => {
       actor.append(small);
     }
     row.append(actor);
-    const target = node("td", item.action, "fs-7 text-break");
-    target.append(node("small", item.resource + (item.target ? " · " + item.target : ""), "d-block text-muted"));
+    const target = node("td", "", "fs-7 text-break");
+    const actionLabel =
+      window.QuangLogFormatter?.auditAction(item.action, key => App.t(`log_format.${key}`)) || item.action;
+    const actionText = node("div", actionLabel, "fw-semibold text-break");
+    actionText.title = item.action;
+    actionText.style.overflowWrap = "anywhere";
+    target.append(actionText);
+    const targetText = node("small", item.resource + (item.target ? " · " + item.target : ""), "d-block text-muted");
+    targetText.style.overflowWrap = "anywhere";
+    targetText.title = item.target || "";
+    target.append(targetText);
+    const mobileMeta = node(
+      "small",
+      timestamp + " · " + (actorInfo?.name || actorInfo?.email || App.t("frontend.audit_log.system_deleted_account")),
+      "d-block d-md-none text-muted mt-2"
+    );
+    target.append(mobileMeta);
     row.append(target);
-    const cell = node("td"),
+    const cell = node("td", "", "d-none d-md-table-cell"),
       details = node("details"),
       summary = node("summary", App.t("frontend.audit_log.view_changes"), "text-primary cursor-pointer fs-7");
     details.append(summary);
@@ -159,6 +179,8 @@ window.renderAuditLog = (panel, vi) => {
     if (item.userAgent) content.append(node("small", item.userAgent, "text-muted d-block"));
     details.append(content);
     cell.append(details);
+    target.append(details.cloneNode(true));
+    target.lastElementChild.classList.add("d-md-none", "mt-2");
     row.append(cell);
     if (prepend) body.prepend(row);
     else body.append(row);

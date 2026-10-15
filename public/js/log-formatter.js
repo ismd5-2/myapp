@@ -15,9 +15,45 @@
     "cache.initialization_failed": "cache_failed",
     "cache.initialize_failed": "cache_failed",
     "cache.failed": "cache_failed",
+    "realtime.cluster_initialized": "realtime_cluster_initialized",
+    "realtime.socket_enabled": "realtime_socket_enabled",
+    "realtime.socket_disabled": "realtime_socket_disabled",
+    "realtime.cluster_publish_failed": "realtime_cluster_publish_failed",
+    "realtime.handshake_failed": "realtime_handshake_failed",
+    "realtime.pusher_failed": "realtime_pusher_failed",
+    "database.connected": "database_connected",
+    "server.started": "server_started",
+    "server.startup_failed": "server_startup_failed",
+    "server.shutdown_started": "server_shutdown_started",
+    "server.shutdown_complete": "server_shutdown_complete",
+    "server.shutdown_failed": "server_shutdown_failed",
+    "server.shutdown_timeout": "server_shutdown_timeout",
+    "node.draining": "node_draining",
+    "process.unhandled_rejection": "process_unhandled_rejection",
+    "process.uncaught_exception": "process_uncaught_exception",
+    "system.log_store_failed": "system_log_store_failed",
+    "system.alert_failed": "system_alert_failed",
+    "incident.capture_failed": "incident_capture_failed",
     "request.completed": "request_completed",
     "request.failed": "request_failed",
     "request.rejected": "request_rejected"
+  };
+  const auditEvents = {
+    "docker.operation_approval_approved": "audit_docker_approval_approved",
+    "docker.operation_approval_requested": "audit_docker_approval_requested",
+    "docker.operation_approval_revoked": "audit_docker_approval_revoked",
+    "docker.operation_prepared": "audit_docker_operation_prepared",
+    "docker.operation_confirmed": "audit_docker_operation_confirmed",
+    "docker.operation_succeeded": "audit_docker_operation_succeeded",
+    "docker.operation_failed": "audit_docker_operation_failed",
+    "docker.operation_reconciled": "audit_docker_operation_reconciled",
+    "docker.build_prepared": "audit_docker_build_prepared",
+    "docker.build_confirmed": "audit_docker_build_confirmed",
+    "docker.build_succeeded": "audit_docker_build_succeeded",
+    "docker.build_failed": "audit_docker_build_failed",
+    "docker.build_reconciled": "audit_docker_build_reconciled",
+    "system.full_ci_requested": "audit_full_ci_requested",
+    "system.full_ci_request_confirmed": "audit_full_ci_confirmed"
   };
   const excluded = new Set([
     "time",
@@ -72,6 +108,11 @@
     return event ? t(event) : log.message;
   }
 
+  function auditAction(action, t) {
+    const key = auditEvents[action];
+    return key ? t(key) : String(action ?? "");
+  }
+
   function summary(log) {
     if (log.message.startsWith("cache.") && log.meta.redis != null) return "redis: " + String(log.meta.redis);
     const values = [];
@@ -123,5 +164,5 @@
     if (details) line.append(element("span", "(" + details + ")", "text-muted fs-7 text-break"));
     return line;
   }
-  window.QuangLogFormatter = Object.freeze({ parse, time, translate, summary, row });
+  window.QuangLogFormatter = Object.freeze({ parse, time, translate, auditAction, summary, row });
 })();

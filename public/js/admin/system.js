@@ -1316,7 +1316,7 @@
           return backups();
         },
         audit: async () => {
-          await loadScript("/js/audit-log.js");
+          await loadScripts(["/js/log-formatter.js", "/js/audit-log.js"]);
           return audit();
         },
         emails,

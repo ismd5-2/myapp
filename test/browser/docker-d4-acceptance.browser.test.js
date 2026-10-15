@@ -114,6 +114,8 @@ test(
             lines: [
               '2026-10-15T04:29:37.167Z {"time":"2026-10-15T04:29:37.167Z","level":"info","message":"cache.initialized","driver":"redis","redis":"up","fallback":false}',
               '2026-10-15T04:29:38.167Z {"time":"2026-10-15T04:29:38.167Z","level":"error","message":"cache.failed","redis":"unknown"}',
+              '2026-10-15T04:29:39.167Z {"time":"2026-10-15T04:29:39.167Z","level":"info","message":"realtime.socket_enabled","cluster":"up"}',
+              '2026-10-15T04:29:40.167Z {"time":"2026-10-15T04:29:40.167Z","level":"info","message":"server.started","port":3000}',
               "2026-10-15T04:29:39.167Z <img src=x onerror=window.d4BrowserInjection++>"
             ]
           };
@@ -206,6 +208,12 @@ test(
         const prettyLog = await page.$eval('[data-docker-log="1"]', el => el.textContent);
         assert(prettyLog.includes("04:29:37 15/10/2026"));
         assert(prettyLog.includes(lang === "vi" ? "Hệ thống Cache đã khởi tạo" : "Cache system initialized"));
+        assert(
+          prettyLog.includes(
+            lang === "vi" ? "Kết nối thời gian thực đã được kích hoạt" : "Realtime connections enabled"
+          )
+        );
+        assert(prettyLog.includes(lang === "vi" ? "Máy chủ ứng dụng đã khởi động" : "Application server started"));
         assert.equal(await page.$('[data-docker-log="1"] img'), null);
         assert.equal(
           await page.$eval('[data-docker-log="1"]', el => el.querySelectorAll(".text-info").length > 0),
@@ -297,6 +305,34 @@ test(
             fullPage: true
           });
         }
+        // Admin audit uses translated action titles and a single readable action column on phones.
+        await page.goto(base + "/admin?tab=audit", { waitUntil: "domcontentloaded" });
+        await page.waitForFunction(
+          () =>
+            typeof window.renderAuditLog === "function" && document.querySelectorAll("tr[data-audit-id]").length > 0,
+          { timeout: 12000 }
+        );
+        const audit = await page.evaluate(() => {
+          const table = document.querySelector("tr[data-audit-id]")?.closest("table");
+          const actions = [...document.querySelectorAll("tr[data-audit-id]")].map(
+            row => row.cells[2]?.textContent || ""
+          );
+          return {
+            actions,
+            mobile: innerWidth < 500,
+            horizontalOverflow: document.documentElement.scrollWidth > innerWidth + 1,
+            condensed: table?.querySelectorAll("thead th.d-none.d-md-table-cell").length === 3,
+            detail: Boolean(document.querySelector("tr[data-audit-id] td:nth-child(3) details.d-md-none"))
+          };
+        });
+        assert(audit.condensed && audit.detail, "Audit renders a dedicated compact mobile detail");
+        assert.equal(audit.horizontalOverflow, false, "Audit must not overflow the viewport");
+        assert(
+          audit.actions.some(value =>
+            value.includes(lang === "vi" ? "Đã xác nhận Build Docker" : "Docker build confirmed")
+          ),
+          "Audit action must be translated"
+        );
         assert.deepEqual(errors, [], "Chromium JS runtime errors");
         console.log(
           JSON.stringify({
