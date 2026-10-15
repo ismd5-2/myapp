@@ -3447,5 +3447,167 @@
     "with": "với",
     "manage": "Quản lý Profile",
     "love": "tình yêu"
+  },
+  "core_help": {
+    "title": "Hướng dẫn Hệ Thống Nâng Cao",
+    "open": "Hướng dẫn sử dụng",
+    "intro": "Hướng dẫn từ A–Z theo từng chức năng, từ chuẩn bị đến xác nhận kết quả và xử lý lỗi.",
+    "find": "Tìm chức năng...",
+    "overview": "Chọn một chức năng ở danh mục bên trái để đọc hướng dẫn.",
+    "back": "Mở chức năng",
+    "index": "Danh mục hướng dẫn",
+    "prepare": "Trước khi bắt đầu",
+    "steps": "Các bước thực hiện",
+    "check": "Cách kiểm tra kết quả",
+    "fix": "Khi có lỗi",
+    "warning": "Lưu ý an toàn",
+    "empty": "Không tìm thấy chức năng phù hợp.",
+    "all": "Xem tất cả hướng dẫn",
+    "related": "Nhóm Docker, CI, log và sao lưu nằm ở mục Quản trị hệ thống riêng, không nằm trong Hệ Thống Nâng Cao.",
+    "version": "Hướng dẫn phản ánh các chức năng hiện có; tùy quyền được cấp, một số nút có thể bị ẩn.",
+    "assistant": {
+      "summary": "Trợ lý AI quản trị: hỗ trợ phân tích và chuẩn bị thao tác kỹ thuật; chỉ những quyền và tác vụ được hệ thống cho phép mới được thực hiện.",
+      "prepare": "Đăng nhập tài khoản admin; kiểm tra cấu hình dịch vụ AI và phạm vi quyền hiện có.",
+      "steps": "Mở Trợ lý AI trong Hệ Thống Nâng Cao.\nMô tả mục tiêu, phạm vi máy hoặc module, và triệu chứng cụ thể.\nXem kỹ kết quả chẩn đoán, giải thích và tác động được đề xuất.\nKiểm tra bản xem trước hoặc bước xác nhận của thao tác nếu giao diện cung cấp.\nChỉ chấp thuận hành động khi đã xác định đúng môi trường và có phương án khôi phục.",
+      "check": "Đối chiếu kết quả với log, trạng thái hệ thống hoặc thay đổi thực tế; không coi câu trả lời AI là bằng chứng thao tác thành công.",
+      "fix": "Nếu trợ lý không phản hồi, kiểm tra cấu hình API, quyền và tình trạng dịch vụ; chuyển sang các công cụ chẩn đoán thủ công.",
+      "warning": "Không chia sẻ token, khóa bí mật hoặc thông tin cá nhân trong nội dung yêu cầu. Không để AI tự quyết định deploy hoặc sửa dữ liệu production."
+    },
+    "permissions": {
+      "summary": "Tạo vai trò tùy chỉnh, quản lý tập quyền và xem quyền thực tế được gán cho người dùng.",
+      "prepare": "Cần quyền permissions.read để xem; permissions.write để sửa. Chuẩn bị danh sách tài khoản và quyền tối thiểu.",
+      "steps": "Mở Phân quyền và kiểm tra các quyền hệ thống, vai trò tùy chỉnh và quyền hiệu lực.\nTạo vai trò mới bằng mã, tên, mô tả và tập quyền phù hợp.\nLưu và xác nhận vai trò xuất hiện trong danh sách.\nGán hoặc thu hồi vai trò cho tài khoản cần quản lý.\nKiểm tra lại quyền hiệu lực của tài khoản sau khi cập nhật.\nChỉ sửa hoặc xóa vai trò khi đã đánh giá người dùng đang sử dụng.",
+      "check": "Dùng một tài khoản thử nghiệm để xác nhận có thể xem/ghi đúng module và không thấy chức năng ngoài phạm vi.",
+      "fix": "Nếu bị từ chối, kiểm tra quyền của người thao tác, phiên đăng nhập mới và quyền thực tế sau thay đổi.",
+      "warning": "Áp dụng nguyên tắc quyền tối thiểu; không vô tình cấp quyền hệ thống hay quyền ghi cho người chỉ cần đọc."
+    },
+    "credentials": {
+      "summary": "Quản lý các thông tin xác thực và bí mật dùng bởi những module được hỗ trợ, kiểm tra trạng thái cấu hình mà không cần đưa bí mật lên giao diện công khai.",
+      "prepare": "Cần quyền secrets.read hoặc secrets.write; xác định dịch vụ và nơi tiêu thụ khóa trước khi sửa.",
+      "steps": "Vào Thông tin xác thực/Bí mật.\nKiểm tra trạng thái đã cấu hình và những mục cần bổ sung.\nChọn loại credential tương ứng và nhập giá trị mới trong biểu mẫu được bảo vệ.\nLưu cấu hình theo quyền cho phép; giá trị bị che sẽ không được suy đoán.\nKiểm tra kết nối dịch vụ sử dụng credential nếu có chức năng kiểm tra.\nThay khóa theo quy trình xoay khóa của nhà cung cấp khi hết hạn hoặc nghi ngờ lộ.",
+      "check": "Xác minh module liên quan hoạt động và không tạo lỗi xác thực mới trong nhật ký.",
+      "fix": "Nếu kết nối thất bại, kiểm tra phạm vi, thời hạn, endpoint và quyền của khóa tại bên cung cấp.",
+      "warning": "Không sao chép bí mật vào log, URL, tin nhắn hoặc ảnh chụp màn hình; không dùng khóa production ở môi trường thử nghiệm."
+    },
+    "loadbalancer": {
+      "summary": "Quản lý danh sách máy, theo dõi heartbeat/ready và điều khiển cân bằng tải A/B khi máy chủ đã được cấu hình.",
+      "prepare": "Cần loadbalancer.read để xem, loadbalancer.write để thao tác, xác thực lại khi được yêu cầu. Controller và manifest trên host phải sẵn sàng.",
+      "steps": "Vào Load Balancing để xem trạng thái mode, node, readiness, version/SHA và lịch sử.\nThêm hoặc chỉnh sửa thông tin máy trong inventory rồi lưu; thao tác này không tự cài VPS.\nKiểm tra topology, SHA và trạng thái sẵn sàng của hai slot A/B.\nĐể bật cân bằng tải, bật công tắc và xác nhận tác vụ nếu controller cho phép.\nĐể tắt, chọn máy chính A/B rồi chuyển sang chế độ một máy; không chọn node chưa ready.\nVới thao tác drain, restore hoặc đồng bộ, theo dõi queued/running/success/failed trong lịch sử.",
+      "check": "Đối chiếu kết quả controller, routing và readiness; trạng thái 'đã nhận yêu cầu' không phải 'đã hoàn thành'.",
+      "fix": "Nếu báo not configured, stale hoặc không ready, kiểm tra manifest host, controller, heartbeat, revision và phiên bản ứng dụng.",
+      "warning": "Inventory nhiều VPS không đồng nghĩa hệ thống đã hỗ trợ HA nhiều VPS. Không thực hiện drain máy cuối đang phục vụ lưu lượng."
+    },
+    "transfer": {
+      "summary": "Nhập và xuất dữ liệu qua giao diện quản trị, theo các phạm vi và định dạng mà module hỗ trợ.",
+      "prepare": "Cần transfer.read để xem hoặc xuất và transfer.write cho thao tác thay đổi dữ liệu; chuẩn bị bản sao lưu trước khi nhập.",
+      "steps": "Vào Nhập / Xuất và chọn loại tài nguyên được hỗ trợ.\nChọn phạm vi và bộ lọc cần xuất.\nTải file xuất, xác minh cấu trúc và lưu ở vị trí an toàn.\nKhi nhập, chọn file đúng định dạng và xem bước kiểm tra/bản xem trước nếu có.\nXác nhận nhập sau khi kiểm tra tác động và trường xung đột.\nKiểm tra lại số lượng bản ghi và nhật ký thao tác.",
+      "check": "So sánh kết quả với dữ liệu nguồn, đặc biệt bản ghi bị bỏ qua hoặc phát sinh xung đột.",
+      "fix": "Nếu nhập lỗi, kiểm tra schema, mã hóa, kích thước file, quyền thao tác và phiên bản dữ liệu.",
+      "warning": "Không nhập trực tiếp dữ liệu lạ vào production khi chưa có backup hoặc quy trình khôi phục."
+    },
+    "trash": {
+      "summary": "Xem và xử lý dữ liệu được chuyển vào thùng rác thay vì xóa vĩnh viễn ở những phân hệ có hỗ trợ.",
+      "prepare": "Cần trash.read để xem và trash.write để khôi phục/xóa khi hệ thống cho phép.",
+      "steps": "Vào Thùng rác và chọn loại tài nguyên hoặc bộ lọc tương ứng.\nTìm bản ghi cần xử lý và kiểm tra thời gian, người thao tác cùng nội dung liên quan.\nChọn Khôi phục khi cần đưa tài nguyên về trạng thái hoạt động.\nKiểm tra xung đột hoặc bản ghi đã tồn tại trước khi xác nhận.\nChỉ chọn xóa vĩnh viễn nếu đúng bản ghi và đã xem xét chính sách lưu trữ.",
+      "check": "Trở lại module gốc để xác nhận tài nguyên đã được phục hồi; kiểm tra nhật ký tác vụ.",
+      "fix": "Nếu không thấy bản ghi, kiểm tra quyền, bộ lọc và giới hạn lưu giữ; dữ liệu đã bị xóa vĩnh viễn có thể không phục hồi.",
+      "warning": "Xóa vĩnh viễn là thao tác không thể đảo ngược từ thùng rác; sao lưu trước với dữ liệu quan trọng."
+    },
+    "api": {
+      "summary": "Quản trị các tài nguyên, chính sách và quyền liên quan API theo chức năng đang được hệ thống công bố.",
+      "prepare": "Cần api.read để xem và api.write để chỉnh sửa; xác định đối tượng tích hợp và mức truy cập cần thiết.",
+      "steps": "Mở Quản lý API để xem danh sách và trạng thái tài nguyên.\nKiểm tra thông tin endpoint, quyền truy cập, giới hạn và cấu hình hiện có.\nThêm hoặc cập nhật mục được giao diện hỗ trợ.\nRà soát phạm vi truy cập trước khi lưu.\nDùng yêu cầu thử nghiệm với tài khoản/khóa có quyền tối thiểu.\nTheo dõi mã phản hồi và nhật ký để xác nhận cấu hình.",
+      "check": "Kiểm tra yêu cầu hợp lệ thành công và yêu cầu không đủ quyền bị từ chối.",
+      "fix": "Nếu API lỗi 401/403/429, kiểm tra thông tin xác thực, scope, grant, rate limit và URL.",
+      "warning": "Không đưa API key vào URL hoặc mã frontend công khai; thay key khi nghi ngờ lộ."
+    },
+    "webhooks": {
+      "summary": "Cấu hình việc gửi hoặc tiếp nhận sự kiện qua Webhook mà QuangIT hỗ trợ.",
+      "prepare": "Cần webhooks.read/webhooks.write; chuẩn bị HTTPS endpoint của đối tác và cơ chế xác minh chữ ký nếu được hỗ trợ.",
+      "steps": "Vào Webhooks, xem danh sách endpoint và sự kiện đang đăng ký.\nTạo hoặc chỉnh endpoint, chọn loại sự kiện cần xử lý.\nCấu hình xác thực và bí mật ký theo hướng dẫn của dịch vụ nhận.\nLưu và dùng thao tác kiểm tra/gửi thử nếu giao diện có.\nQuan sát kết quả gửi, mã phản hồi và lịch sử thử lại.\nTắt endpoint không còn sử dụng.",
+      "check": "Đảm bảo phía nhận xác minh chữ ký, xử lý trùng sự kiện và trả phản hồi phù hợp.",
+      "fix": "Nếu giao nhận thất bại, kiểm tra HTTPS, tường lửa, timeout, response code và secret.",
+      "warning": "Không cấu hình URL nội bộ hoặc endpoint không tin cậy; không tiết lộ bí mật ký."
+    },
+    "jobs": {
+      "summary": "Theo dõi hàng đợi tác vụ nền và dòng sự kiện; xem lỗi, thử lại, hủy tác vụ và lọc theo request/correlation ID.",
+      "prepare": "Cần jobs.read để xem, jobs.write để thực hiện các thao tác được cấp; xác định tác vụ có thể chạy lại an toàn.",
+      "steps": "Vào Jobs & Events, xem trạng thái hàng đợi và danh sách tác vụ.\nLọc theo trạng thái, tên job, thời gian hoặc dấu vết yêu cầu khi có.\nMở chi tiết để xem số lần chạy, thời điểm thực hiện và lỗi gần nhất.\nVới job thất bại, xác định nguyên nhân trước khi bấm Thử lại.\nChỉ hủy job khi hiểu tác động của việc dừng.\nTra dòng sự kiện bằng event, request ID hoặc correlation ID để đối chiếu.",
+      "check": "Sau thao tác, theo dõi queued/running/success/failed và sự kiện tương ứng, không chỉ dựa vào thông báo đã nhận lệnh.",
+      "fix": "Nếu hàng đợi dừng, kiểm tra Redis/worker, quyền và lỗi handler; không thử lại liên tục khi lỗi nguồn chưa được giải quyết.",
+      "warning": "Tác vụ có thể thay đổi dữ liệu nhiều lần nếu không idempotent; kiểm tra trước khi retry."
+    },
+    "modules": {
+      "summary": "Xem tình trạng của các module hệ thống, các phụ thuộc, cảnh báo và chính sách tự khôi phục có kiểm soát.",
+      "prepare": "Cần modules.read; cần quyền ghi thích hợp khi điều chỉnh chính sách được hỗ trợ.",
+      "steps": "Mở Modules và xem thống kê healthy/degraded/disabled/blocked.\nKiểm tra module có lỗi cùng các dịch vụ phụ thuộc.\nMở thông tin module để xem nguyên nhân suy giảm, trạng thái kiểm tra và heartbeat.\nRà soát chính sách khôi phục tự động, trạng thái circuit breaker và lịch sử.\nChỉ kích hoạt biện pháp khắc phục ở module được hỗ trợ và sau khi kiểm tra rủi ro.\nĐọc lại trạng thái và nhật ký sau xử lý.",
+      "check": "Xác nhận module đạt ready/healthy và các phụ thuộc không còn báo lỗi; riêng heartbeat không đảm bảo readiness.",
+      "fix": "Nếu circuit breaker mở, xem nguyên nhân và thời gian khôi phục; kiểm tra Mongo, cache, storage hoặc cấu hình phụ thuộc.",
+      "warning": "Không ép khôi phục bằng cách bỏ qua cơ chế chặn lỗi hoặc thực hiện hành động rủi ro cao ở production."
+    },
+    "cache": {
+      "summary": "Giám sát cache L1 nội bộ, Redis L2 và chỉ số hit/miss; tái dựng cache khi thay đổi dữ liệu cần đồng bộ.",
+      "prepare": "Cần cache.read để xem và cache.write để tái dựng; hiểu phạm vi namespace và tải tăng sau khi xóa cache.",
+      "steps": "Mở Cache để xem driver, trạng thái Redis, fallback, dung lượng và hit rate.\nKiểm tra từng namespace, số entry, TTL và các thống kê hit/miss.\nNếu thay đổi cấu hình hoặc dữ liệu khiến cache cũ, chọn chức năng rebuild phù hợp.\nĐọc hộp thoại xác nhận trước khi làm mới toàn bộ core cache.\nChờ kết quả rebuild và kiểm tra lại cache/worker.",
+      "check": "Xác minh namespace được nạp lại, Redis kết nối đúng và dịch vụ trả dữ liệu cập nhật.",
+      "fix": "Nếu hiển thị memory fallback, kiểm tra Redis, cấu hình driver và network trước khi cho rằng dữ liệu đã được chia sẻ giữa các VPS.",
+      "warning": "Rebuild có thể tạo tải lên DB; tránh xóa toàn bộ cache liên tục trong giờ cao điểm."
+    },
+    "database": {
+      "summary": "Theo dõi sức khỏe MongoDB, số tài liệu, chỉ số, kết nối, các cảnh báo TTL và index còn thiếu.",
+      "prepare": "Cần database.read để xem; thao tác sửa index yêu cầu quyền ghi và đánh giá tác động.",
+      "steps": "Mở Database & Index Health.\nXem trạng thái kết nối, dung lượng, số tài liệu và kích thước index.\nĐọc biểu đồ theo mẫu đo, tỷ lệ thao tác và tình trạng kết nối nếu có dữ liệu.\nKiểm tra cảnh báo index thiếu, sai TTL hoặc xung đột.\nChỉ chọn sửa index khi đã xem trước các thay đổi và tác động ghi.\nTải lại thông tin để đối chiếu sau khi thực hiện.",
+      "check": "Xác nhận trạng thái kết nối và index mong đợi; chỉ số tốc độ thao tác cần đủ hai lần lấy mẫu.",
+      "fix": "Nếu serverStatus bị giới hạn, kiểm tra quyền tài khoản DB; nếu sửa index thất bại, xem kết quả và xung đột index hiện có.",
+      "warning": "Không xóa index lạ hoặc sửa trực tiếp trên production khi chưa kiểm tra query plan, hiệu năng và bản sao lưu."
+    },
+    "repair": {
+      "summary": "Dùng các công cụ sửa chữa có kiểm soát: quét trước, xem ứng viên, rủi ro và chỉ thực thi sau xác nhận.",
+      "prepare": "Cần repair.read để xem trước và repair.write để chạy; sao lưu trước các tác vụ thay đổi dữ liệu.",
+      "steps": "Mở Repair, hệ thống chỉ quét và lập preview chứ chưa thay đổi dữ liệu.\nNhấn Quét lại khi cần cập nhật trạng thái.\nĐọc loại công cụ, mức rủi ro, số ứng viên và giải thích preview.\nChọn đúng công cụ sửa chữa đang hỗ trợ và xem hộp thoại xác nhận.\nThực thi một lần; kiểm tra kết quả thực và cảnh báo nếu có.\nQuét lại hoặc mở module liên quan để xác nhận vấn đề đã được giải quyết.",
+      "check": "Xác nhận số lỗi giảm, module liên quan bình thường và không xuất hiện tác động ngoài dự kiến.",
+      "fix": "Nếu công cụ degraded hoặc không ready, xem lỗi preview và quyền; không cố chạy cưỡng bức.",
+      "warning": "Không coi quét preview là đã sửa xong; luôn có backup và kế hoạch hoàn nguyên với thao tác ghi."
+    },
+    "storage": {
+      "summary": "Quản lý driver lưu trữ, kiểm tra S3/R2/MinIO, sao chép dữ liệu và các thao tác vòng đời tệp có kiểm soát.",
+      "prepare": "Cần storage.read/write phù hợp. Chuẩn bị endpoint, bucket, vùng, khóa truy cập và backup tệp.",
+      "steps": "Mở Storage, kiểm tra driver hiện tại, số tệp và dung lượng.\nKhi cấu hình object storage, nhập thông số phù hợp rồi dùng Test read/write/delete nếu có.\nLưu cấu hình và xác nhận kết nối; ô secret bỏ trống có thể giữ giá trị đã cấu hình.\nDùng Preview copy trước khi Copy dữ liệu local; kiểm tra xung đột và checksum.\nTheo dõi tác vụ sao chép trong Jobs & Events cho tới khi hoàn tất.\nVới thao tác lifecycle, tạo preview/plan, đánh giá phạm vi rồi mới xác nhận.",
+      "check": "Kiểm tra checksum/tệp sau sao chép, khả năng truy cập và trạng thái job thay vì chỉ thông báo queued.",
+      "fix": "Nếu lưu lỗi, kiểm tra credential, quyền bucket, vùng, endpoint và policy. Khi sao chép lỗi, kiểm tra job và tệp xung đột.",
+      "warning": "Chuyển driver hoặc xóa tệp có thể ảnh hưởng website; không xóa bản gốc trước khi xác minh toàn vẹn."
+    },
+    "retention": {
+      "summary": "Quản lý thời gian lưu trữ của từng nhóm dữ liệu, xem ứng viên dọn dẹp và trạng thái lịch chạy.",
+      "prepare": "Cần retention.read để xem và retention.write nếu thay đổi lịch hoặc chính sách; hiểu yêu cầu pháp lý, kiểm toán.",
+      "steps": "Mở Data Retention để xem nhóm dữ liệu và thời hạn lưu.\nKiểm tra cutoff, số ứng viên, dung lượng có thể giải phóng và tác vụ scheduler.\nRà soát từng nhóm như audit, analytics, email history, system logs và jobs.\nChỉ điều chỉnh thời hạn hoặc thực thi cleanup theo chức năng và quyền được cung cấp.\nXác nhận khối lượng dọn dẹp và theo dõi job/log tới khi kết thúc.",
+      "check": "Kiểm tra dữ liệu trong phạm vi cần giữ vẫn còn; đối chiếu dung lượng hoặc số bản ghi sau dọn dẹp.",
+      "fix": "Nếu không có ứng viên, kiểm tra cutoff, lịch chạy và điều kiện giữ; nếu job lỗi, xem hàng đợi tác vụ.",
+      "warning": "Dọn dẹp dữ liệu có thể không đảo ngược. Giữ backup phù hợp và không làm mất nhật ký bắt buộc."
+    },
+    "migrations": {
+      "summary": "Theo dõi lịch sử migration, pending, failed và checksum drift; chạy hoặc hoàn tác migration có kiểm soát.",
+      "prepare": "Cần migrations.read/write, backup DB, biết phiên bản mã đang chạy; nên chặn worker ghi khi quy trình yêu cầu.",
+      "steps": "Mở Migrations, xem tổng số, pending, failed và checksum drift.\nĐọc mô tả, checksum và trạng thái của từng migration.\nXác minh bản sao lưu và ứng dụng đúng revision trước khi Apply pending.\nChỉ chạy migration được hỗ trợ sau khi kiểm tra rủi ro.\nNếu cần rollback migration cuối, xem cảnh báo và đánh giá phần thay đổi đã áp dụng.\nĐối chiếu trạng thái migration và health sau thao tác.",
+      "check": "Xác nhận tất cả migration mục tiêu hoàn tất và không có drift mới; kiểm tra nghiệp vụ chịu ảnh hưởng.",
+      "fix": "Nếu checksum drift, dừng và đối chiếu mã nguồn migration với lịch sử; không sửa checksum thủ công để bỏ qua lỗi.",
+      "warning": "Rollback migration không đảm bảo khôi phục dữ liệu nếu đã có ghi mới; cần backup và kế hoạch restore độc lập."
+    },
+    "features": {
+      "summary": "Quản lý feature flags theo trạng thái bật/tắt, tỷ lệ rollout, vai trò và danh sách người dùng được phép.",
+      "prepare": "Cần features.read/write; chuẩn bị kế hoạch rollout và phương án tắt nhanh.",
+      "steps": "Mở Feature Flags và tìm cờ của tính năng muốn quản lý.\nXem mô tả, trạng thái, % rollout, vai trò và người dùng được phép.\nTạo hoặc chỉnh sửa cờ qua các trường mà biểu mẫu hỗ trợ.\nBắt đầu với phạm vi nhỏ, ví dụ tài khoản thử hoặc một tỷ lệ rollout thấp.\nLưu, xác nhận và kiểm tra giao diện/tính năng bằng tài khoản đủ và không đủ điều kiện.\nTăng dần phạm vi hoặc tắt cờ khi gặp lỗi.",
+      "check": "Kiểm tra tập người dùng dự kiến được bật và số liệu lỗi trong log; xác nhận đối tượng ngoài rollout không bị ảnh hưởng.",
+      "fix": "Nếu người dùng không thấy tính năng, kiểm tra role, danh sách user, tỷ lệ rollout và trạng thái cờ.",
+      "warning": "Flag chỉ điều khiển chức năng đã được code hỗ trợ; không thay thế migration, deploy hay cơ chế phân quyền bảo mật."
+    },
+    "incidents": {
+      "summary": "Theo dõi sự cố theo mức nghiêm trọng, số lần lặp và trạng thái mở/đã xử lý/bỏ qua.",
+      "prepare": "Cần incidents.read để xem và incidents.write để đổi trạng thái; xác định người phụ trách xử lý sự cố.",
+      "steps": "Mở Incidents và lọc theo trạng thái hoặc mức nghiêm trọng.\nXem loại sự cố, số lần xuất hiện, lần cuối và mẫu lỗi.\nTra request ID, nguồn và log liên quan để xác định nguyên nhân gốc.\nKhắc phục nguyên nhân bằng module thích hợp.\nChỉ đánh dấu Resolved sau khi đã xác nhận lỗi không tái diễn.\nDùng Ignore với cảnh báo đã đánh giá; Reopen khi sự cố xuất hiện lại.",
+      "check": "Kiểm tra số lượng sự cố mở và theo dõi log/health sau xử lý, không dùng việc đổi trạng thái làm bằng chứng sửa lỗi.",
+      "fix": "Nếu sự cố tái diễn, mở lại và đối chiếu dấu vết với thời điểm deploy, cache và các dịch vụ phụ thuộc.",
+      "warning": "Không bỏ qua cảnh báo nghiêm trọng chỉ để làm sạch dashboard; lưu bằng chứng khi xử lý sự cố."
+    }
   }
 }
