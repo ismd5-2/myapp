@@ -1,0 +1,66 @@
+name: Docker D4 Browser Acceptance
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/docker-d4-acceptance.yml"
+      - "test/browser/docker-d4-acceptance.browser.test.js"
+      - "public/js/admin-docker*.js"
+      - "services/dockerBuild.js"
+      - "services/realtime.js"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-d4-browser-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browser:
+    name: Real Chromium Docker Admin smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      mongodb:
+        image: mongo:7
+        ports: ["27017:27017"]
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping:1})'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install Node dependencies
+        run: npm ci --ignore-scripts --prefer-offline --no-audit
+      - name: Run isolated Docker Admin browser acceptance (no Docker host mutations)
+        env:
+          NODE_ENV: test
+          MONGO_URI: mongodb://127.0.0.1:27017/app_ci
+          JWT_SECRET: docker-browser-ci-isolated-secret-only-not-prod
+          TOTP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+          APP_NAME: QuangIT Browser Acceptance
+          APP_URL: http://localhost:3000
+          DOCKER_BROWSER_SCREENSHOTS: "1"
+        run: |
+          set -o pipefail
+          PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium || command -v chromium-browser)" \
+            node --test --test-concurrency=1 test/browser/docker-d4-acceptance.browser.test.js \
+            2>&1 | tee docker-d4-browser.log
+      - name: Upload Chromium evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: docker-d4-browser-${{ github.run_id }}
+          path: |
+            docker-d4-browser.log
+            test-results/docker-d4-*.png
+          retention-days: 14
+          if-no-files-found: ignore
