@@ -99,3 +99,49 @@ test("single formatter is loaded for both Docker and system logs; raw download a
       assert.equal(typeof keys[name], "string");
   }
 });
+
+test("startup and realtime events are readable in vi/en, and original event remains traceable", () => {
+  for (const lang of ["vi", "en"]) {
+    const dictionary = require("../../locales/" + lang + ".json").log_format;
+    const t = key => dictionary[key];
+    for (const [event, label] of [
+      [
+        "realtime.socket_enabled",
+        lang === "vi" ? "Kết nối thời gian thực đã được kích hoạt" : "Realtime connections enabled"
+      ],
+      ["server.started", lang === "vi" ? "Máy chủ ứng dụng đã khởi động" : "Application server started"],
+      ["database.connected", lang === "vi" ? "Đã kết nối cơ sở dữ liệu" : "Database connected"],
+      [
+        "realtime.cluster_initialized",
+        lang === "vi" ? "Hệ thống đồng bộ thời gian thực đã khởi tạo" : "Realtime cluster initialized"
+      ]
+    ]) {
+      const item = log.parse({ time: "2026-10-15T04:59:07Z", level: "info", message: event });
+      assert.equal(log.translate(item, t), label);
+      assert.equal(log.row(item, t).children[2].textContent, label);
+      assert.match(log.row(item, t, { raw: true }).children[0].textContent, new RegExp(event.replace(".", "\\.")));
+    }
+    assert.equal(log.translate(log.parse({ message: "unknown.plugin_state" }), t), "unknown.plugin_state");
+    for (const [event, key] of [
+      ["docker.operation_approval_approved", "audit_docker_approval_approved"],
+      ["docker.operation_approval_requested", "audit_docker_approval_requested"],
+      ["system.full_ci_requested", "audit_full_ci_requested"],
+      ["system.full_ci_request_confirmed", "audit_full_ci_confirmed"]
+    ])
+      assert.equal(log.auditAction(event, t), dictionary[key], event);
+    assert.equal(log.auditAction("some.unregistered_action", t), "some.unregistered_action");
+  }
+});
+
+test("mobile Audit UI uses compact single-column table and localized actions, preserves filters and details", () => {
+  const audit = fs.readFileSync(path.join(root, "public/js/audit-log.js"), "utf8");
+  const system = fs.readFileSync(path.join(root, "public/js/admin/system.js"), "utf8");
+  assert.doesNotMatch(audit, /minWidth\s*=\s*"860px"/);
+  assert.match(audit, /d-none", "d-md-table-cell"/);
+  assert.match(audit, /d-md-none/);
+  assert.match(audit, /overflowWrap\s*=\s*"anywhere"/);
+  assert.match(audit, /QuangLogFormatter\?\.auditAction/);
+  assert.match(audit, /details\.cloneNode\(true\)/);
+  assert.match(audit, /window\.App\.infiniteTable/);
+  assert.match(system, /loadScripts\(\["\/js\/log-formatter\.js", "\/js\/audit-log\.js"\]\)/);
+});
