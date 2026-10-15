@@ -1,3 +1,9 @@
+## Docker D4 Compose build jobs — 2026-10-15 (PR; not deployed)
+
+- Add strict `docker.deploy` permission and two-stage preview/confirm for build-only or Build & Update; no git pull, no direct production release bypass.
+- Durable host worker receipts/log, owner job history/SystemTask link, per-job Socket.IO progress, preflight disk/memory/locks, immutable source/image/container fence, health rollback attempt and result evidence.
+- Metronic vi/en controls and security; test sandbox successful, production policy absent/deny all; no D5 or Full CI. See docs/DOCKER_ADMIN_D4.md.
+
 ## Docker D3 controlled lifecycle — 2026-10-15 (PR; not deployed)
 
 - Add strict allowlisted Docker Start/Stop/Restart with admin preview, confirmation/recent-auth, release/ID/state fences, host deploy lock, durable receipts, audit and owner history/status reconcile.

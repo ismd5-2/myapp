@@ -20,6 +20,8 @@ window.renderDockerInventory = (panel, options = {}) => {
   const detailHost = el("div");
   const operationHost = el("div");
   let operationUI = null;
+  const buildHost = el("div");
+  let buildUI = null;
 
   const heading = el("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-4 mb-5");
   const title = el("div");
@@ -76,9 +78,12 @@ window.renderDockerInventory = (panel, options = {}) => {
   const warning = el("p", "", "text-warning fs-7 mt-3 d-none");
   body.append(filters, count, scroll, warning);
   card.append(body);
-  panel.replaceChildren(heading, info, card, operationHost, detailHost);
+  panel.replaceChildren(heading, info, card, operationHost, buildHost, detailHost);
   if (options.canOperate && typeof window.renderDockerOperations === "function") {
     operationUI = window.renderDockerOperations(operationHost, () => reload());
+  }
+  if (options.canDeploy && typeof window.renderDockerBuild === "function") {
+    buildUI = window.renderDockerBuild(buildHost, () => reload());
   }
   function openDetail(id, logs) {
     detailCleanup?.();
@@ -141,6 +146,23 @@ window.renderDockerInventory = (panel, options = {}) => {
             actions.push({
               label: App.t(`docker_operate.${action}`),
               action: () => operationUI.run(item, action)
+            });
+        }
+        if (
+          buildUI &&
+          item.project &&
+          item.service &&
+          item.group !== "one-shot" &&
+          !/^(mongodb|redis|mysql|postgres|database|cache)$/.test(item.service)
+        ) {
+          actions.push({
+            label: App.t("docker_build.build"),
+            action: () => buildUI.run(item, "build")
+          });
+          if (item.state === "running")
+            actions.push({
+              label: App.t("docker_build.update"),
+              action: () => buildUI.run(item, "update")
             });
         }
         const menu = App.actionMenu(actions, { label: App.t("login_security.actions") });
@@ -251,6 +273,8 @@ window.renderDockerInventory = (panel, options = {}) => {
     detailCleanup = null;
     operationUI?.cleanup();
     operationUI = null;
+    buildUI?.cleanup();
+    buildUI = null;
     requestSeq++;
     infinite?.destroy();
     socket?.emit("system:docker-inventory-watch", false);

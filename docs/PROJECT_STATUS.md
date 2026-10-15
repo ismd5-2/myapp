@@ -1,3 +1,7 @@
+## Docker D4 — isolated sandbox tested; NOT DEPLOYED (2026-10-15)
+
+On main `1b0cf8d`, post-merge D3 27/27 regression PASS. D4 Issue #62 implements host-policy gated Compose build-only/update with source SHA, resource checks, async receipt/log worker and SystemTask registry, Docker image/health-based rollback. Sandbox build-only kept container ID; update recreated and kept volume; intentional build failure unchanged; unhealthy image rolled back to healthy prior image and kept volume. Production agent/policy, browser/mobile QA, runtime release and Full CI pending/not requested. See docs/DOCKER_ADMIN_D4.md and D4 PR.
+
 ## Docker D3 — source implementation, sandbox-tested; NOT deployed (2026-10-15)
 
 D3 Issue #61 adds controlled start/stop/restart atop merged D1/D2 with docker.operate, protected HTTP preview/execute/history/reconcile, explicit host policy, durable receipts and deploy lock. Real isolated test container Start/Restart/Stop PASS on VPS1 and removed afterward. Admin/browser acceptance/host production policy+scripts remain pending; no Full CI or production actions. Evidence in [DOCKER_ADMIN_D3.md](DOCKER_ADMIN_D3.md) and PR/Issue #61.

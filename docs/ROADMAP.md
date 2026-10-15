@@ -1,3 +1,7 @@
+## Docker D4 — CODE_IMPLEMENTED / SANDBOX_TESTED / PR_REVIEW · 2026-10-15
+
+Issue [#62](https://github.com/isbase64/myapp/issues/62) on merged D1–D3. Separate Compose build-only vs Build & Update with default-deny host policy, source SHA/ID fences, async host worker durable receipt/log, SystemTask linkage, resource/deploy locks, healthcheck and image rollback. Live sandbox build/update/build-fail/health-fail rollback PASS; volume preserved, test cleaned. Host production agent/policy not installed; D5 PLANNED; Full CI not run. [Runbook](DOCKER_ADMIN_D4.md).
+
 ## Docker D3 — IMPLEMENTED / PR_REVIEW / NOT DEPLOYED · 2026-10-15
 
 Issue [#61](https://github.com/isbase64/myapp/issues/61) on merged D1/D2: admin-only allowlisted Start/Stop/Restart with preview/confirmation/recent-auth, immutable ID, host policy default-deny, durable receipts, deploy lock, owner audit/history/reconcile, Metronic vi/en. Isolated real Docker start/restart/stop PASS with no production changes. D4–D5 remain PLANNED; PR/CI acceptance separate. [Runbook](DOCKER_ADMIN_D3.md).

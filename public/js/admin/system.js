@@ -1324,10 +1324,16 @@
         emails,
         logs: systemLogs,
         docker: async () => {
-          await loadScripts(["/js/admin-docker.js", "/js/admin-docker-detail.js", "/js/admin-docker-operations.js"]);
+          await loadScripts([
+            "/js/admin-docker.js",
+            "/js/admin-docker-detail.js",
+            "/js/admin-docker-operations.js",
+            "/js/admin-docker-build.js"
+          ]);
           dockerCleanup = window.renderDockerInventory(panel, {
             canLogs: hasGrant("docker.logs"),
-            canOperate: hasGrant("docker.operate")
+            canOperate: hasGrant("docker.operate"),
+            canDeploy: hasGrant("docker.deploy")
           });
         },
         tasks: async () => {
