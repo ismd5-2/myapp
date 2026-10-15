@@ -209,6 +209,36 @@ window.renderDockerBuild = (host, changed) => {
       pending = false;
     }
   }
+  async function approval(item, mode, action) {
+    if (!live() || pending || !["build", "update"].includes(mode) || !["grant", "revoke"].includes(action)) return;
+    pending = true;
+    try {
+      const label = t(action === "grant" ? "approval_confirm" : "revoke_confirm");
+      if (!(await App.confirm(label + "\n" + item.project + " / " + item.service + " · " + t(mode))) || !live()) return;
+      if (!(await App.ensureRecentAuth()) || !live()) return;
+      const result = (
+        await App.request("/api/admin/core/docker/build/approval", {
+          method: "POST",
+          body: { project: item.project, service: item.service, mode, action, confirmed: true }
+        })
+      ).data;
+      if (!live()) return;
+      hint.textContent = t(result.status);
+      hint.classList.remove("text-danger");
+      App.toast(t(result.status));
+      await history();
+      if (typeof changed === "function") await changed();
+    } catch (error) {
+      if (live()) {
+        const message = [403, 409].includes(error?.status) ? error.message : t("unavailable");
+        hint.textContent = message;
+        hint.classList.add("text-danger", "text-break");
+        App.toast(message, true);
+      }
+    } finally {
+      pending = false;
+    }
+  }
   function cleanup() {
     disposed = true;
     seq++;
@@ -227,5 +257,5 @@ window.renderDockerBuild = (host, changed) => {
   socket?.on("connect", onConnect);
   document.addEventListener("visibilitychange", onVisibility);
   void history();
-  return { run, cleanup };
+  return { run, approval, cleanup };
 };

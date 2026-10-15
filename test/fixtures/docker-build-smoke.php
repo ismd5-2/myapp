@@ -14,6 +14,10 @@ function readJson(string $file): ?array {
     $v = is_file($file) ? json_decode((string) file_get_contents($file), true) : null;
     return is_array($v) ? $v : null;
 }
+function writeJson(string $file, array $value): void {
+    file_put_contents($file, json_encode($value, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+    chmod($file, 0600);
+}
 function git(array $args): string {
     return (string) getenv('D4_RELEASE');
 }
@@ -21,6 +25,8 @@ require __DIR__ . '/../../scripts/docker-build-agent.php';
 $mode = (string) ($argv[1] ?? '');
 $id = (string) ($argv[2] ?? str_repeat('a', 24));
 if ($mode === 'preview') $result = d4Preview('d4-sandbox', 'worker', $argv[2] ?? 'build');
+elseif ($mode === 'approval') $result = d4Approval('d4-sandbox', 'worker', $argv[2] ?? 'build', git(['rev-parse', 'HEAD']), $argv[3] ?? 'grant');
+elseif ($mode === 'policy') $result = d4Policy('d4-sandbox', 'worker', $argv[2] ?? 'build');
 elseif ($mode === 'seed') {
     $preview = d4Preview('d4-sandbox', 'worker', $argv[3] ?? 'build');
     $result = $preview + ['jobId' => $id, 'status' => 'queued',

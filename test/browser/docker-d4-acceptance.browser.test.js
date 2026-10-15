@@ -40,6 +40,7 @@ test(
     let server, browser;
     let previewCount = 0,
       startCount = 0,
+      approvalCount = 0,
       lastJobId = "",
       hostStatus = "queued";
     const failures = [];
@@ -57,6 +58,17 @@ test(
             nextOffset: null,
             collectedAt: new Date().toISOString(),
             containers: [target]
+          };
+        }
+        if (command.startsWith("docker-build-approval ")) {
+          approvalCount++;
+          const args = command.split(" ");
+          return {
+            status: args.at(-1) === "grant" ? "approved" : "revoked",
+            host,
+            project: args[1],
+            service: args[2],
+            mode: args[3]
           };
         }
         if (command.startsWith("docker-build-preview ")) {
@@ -194,6 +206,41 @@ test(
           true,
           "Docker admin page must fit viewport without horizontal clipping"
         );
+
+        // Real managed approvals: cancellation never reaches the host; grant/revoke use audit + recent auth.
+        const approvalsBefore = approvalCount;
+        await page.locator("tbody tr .dropdown-toggle").click();
+        await page.evaluate(() => {
+          const label = App.t("docker_build.approve_build");
+          [...document.querySelectorAll("tbody tr .dropdown-item")].find(el => el.textContent === label).click();
+        });
+        await page.waitForSelector(".swal2-popup", { visible: true });
+        await page.locator(".swal2-cancel").click();
+        await page.waitForFunction(() => !Swal.isVisible());
+        assert.equal(approvalCount, approvalsBefore, "cancel must not grant Build authority");
+
+        await page.evaluate(() => {
+          App.ensureRecentAuth = async () => true;
+        });
+        await page.locator("tbody tr .dropdown-toggle").click();
+        await page.evaluate(() => {
+          const label = App.t("docker_build.approve_build");
+          [...document.querySelectorAll("tbody tr .dropdown-item")].find(el => el.textContent === label).click();
+        });
+        await page.waitForSelector(".swal2-popup", { visible: true });
+        await page.locator(".swal2-confirm").click();
+        await page.waitForFunction(() => document.body.textContent.includes(App.t("docker_build.approved")));
+        assert.equal(approvalCount, approvalsBefore + 1, "approved exactly once");
+        // Revoke also requires a separate confirmation.
+        await page.locator("tbody tr .dropdown-toggle").click();
+        await page.evaluate(() => {
+          const label = App.t("docker_build.revoke_build");
+          [...document.querySelectorAll("tbody tr .dropdown-item")].find(el => el.textContent === label).click();
+        });
+        await page.waitForSelector(".swal2-popup", { visible: true });
+        await page.locator(".swal2-confirm").click();
+        await page.waitForFunction(() => document.body.textContent.includes(App.t("docker_build.revoked")));
+        assert.equal(approvalCount, approvalsBefore + 2, "revoked exactly once");
 
         // Real Docker log pane must show the shared Metronic formatter and preserve raw toggle.
         await page.locator("tbody tr .dropdown-toggle").click();

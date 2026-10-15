@@ -41,6 +41,12 @@ router.post(
   rateLimit({ windowMs: 60000, max: 3, scope: "docker-operation-execute", keyBy: req => String(req.user._id) }),
   async (req, res) => res.apiSuccess(await operations.execute(req, req.params.id, req.body || {}))
 );
+router.post(
+  "/build/approval",
+  recentAuth,
+  rateLimit({ windowMs: 60000, max: 4, scope: "docker-build-approval", keyBy: req => String(req.user._id) }),
+  async (req, res) => res.apiSuccess(await builds.approval(req, req.body || {}))
+);
 router.get("/build/jobs", async (req, res) => res.apiSuccess(await builds.history(req)));
 router.get("/build/jobs/:id", async (req, res) => res.apiSuccess(await builds.status(req, req.params.id)));
 router.post(

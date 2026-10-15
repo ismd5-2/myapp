@@ -44,6 +44,9 @@ function allowed(command) {
     command === "assistant-status" ||
     /^docker-inventory (0|[1-9][0-9]{0,4})$/.test(command) ||
     /^docker-detail [a-f0-9]{64}$/.test(command) ||
+    /^docker-build-approval [a-z0-9][a-z0-9_-]{1,35} [a-z0-9][a-z0-9_-]{0,35} (build|update) [a-f0-9]{40} (grant|revoke)$/.test(
+      command
+    ) ||
     /^docker-build-preview [a-z0-9][a-z0-9_-]{1,35} [a-z0-9][a-z0-9_-]{0,35} (build|update)$/.test(command) ||
     /^docker-build-start [a-f0-9]{24} [a-f0-9]{40} [a-z0-9][a-z0-9_-]{1,35} [a-z0-9][a-z0-9_-]{0,35} (build|update) [a-f0-9]{40} (none|sha256:[a-f0-9]{64}) (none|[a-f0-9]{64})$/.test(
       command
@@ -79,6 +82,21 @@ function hostFailure(command, reason) {
     if (["operation_not_allowlisted", "one_shot_blocked"].includes(reason))
       return new AppError(403, "docker_operate.not_allowlisted");
     if (reason === "invalid_target_state") return new AppError(409, "docker_operate.invalid_state");
+  }
+  if (command.startsWith("docker-build-approval ")) {
+    if (reason === "explicit_build_policy_active") return new AppError(409, "docker_build.explicit_policy_active");
+    if (reason === "managed_build_source_unavailable")
+      return new AppError(409, "docker_build.managed_source_unavailable");
+    if (
+      [
+        "critical_build_blocked",
+        "not_a_buildable_image_service",
+        "context_mismatch",
+        "update_requires_healthcheck",
+        "source_dirty_or_unpinned"
+      ].includes(reason)
+    )
+      return new AppError(403, "docker_build.not_eligible");
   }
   if (command.startsWith("docker-build-preview ")) {
     if (reason === "build_policy_not_configured") return new AppError(409, "docker_build.policy_not_configured");

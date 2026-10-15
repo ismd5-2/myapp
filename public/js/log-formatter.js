@@ -52,6 +52,9 @@
     "docker.build_succeeded": "audit_docker_build_succeeded",
     "docker.build_failed": "audit_docker_build_failed",
     "docker.build_reconciled": "audit_docker_build_reconciled",
+    "docker.build_approval_requested": "audit_docker_build_approval_requested",
+    "docker.build_approval_approved": "audit_docker_build_approval_approved",
+    "docker.build_approval_revoked": "audit_docker_build_approval_revoked",
     "system.full_ci_requested": "audit_full_ci_requested",
     "system.full_ci_request_confirmed": "audit_full_ci_confirmed"
   };

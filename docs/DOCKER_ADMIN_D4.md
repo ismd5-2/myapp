@@ -12,7 +12,16 @@ Epic [#58](https://github.com/isbase64/myapp/issues/58), Issue [#62](https://git
 - **Job:** Mongo DockerBuildJob owner-scoped + liên kết SystemTask, host receipt/log JSON độc lập app. Host job được ghi trước khi tạo worker PHP nền; request ID duy nhất, không tự replay sau mất SSH/kết nối. `status` từ receipt và log qua HTTP, Socket.IO `system:docker-build` (server read ~5s khi có subscriber); tìm lại lịch sử/đối soát sau reconnect. Log host có ring buffer **128 KiB** (đọc stdout/stderr và vẫn để build chạy, báo `[D4 LOG TRUNCATED]` nếu bùng nổ); chỉ lấy 12KB cuối trên transport, redact/control-strip tại Node trước khi gửi UI, textContent. Không khẳng định có thể lọc mọi secret do ứng dụng/BuildKit đã ghi.
 - **Preflight/lock:** host policy allowlist **mặc định không tồn tại = deny**; source Git SHA 40hex và tracked/untracked (không ignored) working tree sạch; xác thực image ID + container ID trong preview và **trước worker**, root Compose/context, disk >=1 GiB, inodes >=1k, MemAvailable >=350MiB. Worker duy nhất, cùng khóa `/tmp/quangit-deploy.lock`, timeout cho build và recreate; lỗi resource/lock không đụng service.
 
-## Chính sách host (chỉ tạo sau khi duyệt)
+## D4 quản lý quyền Build trực tiếp trong Admin Dashboard (mới)
+
+- Trong **Hệ thống nâng cao → Docker**, với dịch vụ Compose không quan trọng, dùng menu **Cho phép Build image** hoặc **Cho phép Build & cập nhật**. Host tự đọc project/service, `compose.yml`, `build.context`, `image`, healthcheck, source Git đã commit sạch. **Không cần tạo/sửa JSON thủ công**.
+- Khi bấm cho phép, backend kiểm tra `docker.deploy`, admin, confirm + recentAuth + CSRF/rate limit, ghi audit trước khi gọi fixed host command. Host kiểm tra release SHA, lấy khóa deploy, và ghi nguyên tử `/www/backup/app-updates/docker-build/approvals.json` (0600, root-owned). Bản ghi gồm project/service, đường dẫn và image lấy từ host; browser không truyền đường dẫn/flags.
+- Chỉ nhận source thuộc **`/opt/quangit-docker-builds/<project>/`** với `compose.yml`, Git commit sạch và **build context bằng chính source root**. **Bắt buộc host đã có mã nguồn này**: tự duyệt quyền không tạo/copy Git repo, không tự git pull, không tự trust Dockerfile tùy ý. Chỉ project owner đã audit và staging hợp lệ mới thêm vào thư mục này.
+- Production `quangitpro`, service app/database/cache/proxy/agent/init không thể sử dụng cơ chế self-service. Để cập nhật app production, dùng Updates/Release CI pipeline. Dự án chưa có source dưới `/opt/quangit-docker-builds` sẽ nhận lỗi có hướng dẫn, **không cấp quyền/ngầm build**.
+- Menu **Thu hồi quyền cập nhật** chỉ rút `allowUpdate`; **Thu hồi toàn bộ quyền Build** rút cả hai. Khi Git/Compose thay đổi, host vẫn chặn source dirty, image/context mismatch, SHA đổi trong lúc preview/worker; mỗi Build thật tiếp tục yêu cầu preview và confirm.
+- Nếu chủ máy đã dùng `policy.json` thủ công, file đó **ưu tiên tuyệt đối**; thao tác phê duyệt trong Dashboard không được ghi đè. D4 không mở rộng nguồn sang `/www/wwwroot` hay Docker Compose production.
+
+## Chính sách host thủ công (chế độ tương thích ưu tiên khi file tồn tại)
 
 Host đọc `/www/backup/app-updates/docker-build/policy.json` do root quản lý, mode 0600, thư mục 0700. Chưa tạo file này trên VPS production. Source ngoài APP_DIR phải nằm dưới `/opt/quangit-docker-builds/<project>` (hoặc test override **chỉ trong fixture, không phải host production**).
 
