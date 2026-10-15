@@ -99,18 +99,18 @@ test(
           throw new Error("details_not_in_qa_scope");
         throw new Error("unexpected_host_command:" + command);
       };
+      server = createApp().listen(0, "127.0.0.1");
+      await new Promise(resolve => server.once("listening", resolve));
+      const base = "http://localhost:" + server.address().port;
+      process.env.APP_URL = base;
       globalThis.configs = Object.freeze({
         setup_completed: true,
         analytics_enabled: false,
         single_login_session: false,
         site_language: "vi",
-        site_url: "http://localhost:3000",
+        site_url: base,
         site_theme: "light"
       });
-      server = createApp().listen(0, "127.0.0.1");
-      await new Promise(resolve => server.once("listening", resolve));
-      const base = "http://localhost:" + server.address().port;
-      process.env.APP_URL = base;
       const admin = await User.create({
         name: "D4 QA Admin",
         username: "d4_qa_admin",
