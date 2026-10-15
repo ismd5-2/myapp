@@ -187,3 +187,11 @@ test("D4 Metronic UI explicitly confirms and requires recent-auth before startin
   assert.match(ui, /socket\?\.off\("system:docker-build"/);
   assert.doesNotMatch(ui, /innerHTML|setInterval|eval\(/);
 });
+
+test("D4 worker limits burst stdout/stderr log bytes without killing successful build process", () => {
+  const fixture = path.join(__dirname, "../fixtures/docker-build-log-fixture.php");
+  const value = JSON.parse(execFileSync("php", [fixture], { encoding: "utf8" }));
+  assert(value.bytes <= 131072);
+  assert.equal(value.truncated, true);
+  assert.equal(value.stderr, true);
+});
