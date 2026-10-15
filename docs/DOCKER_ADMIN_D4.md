@@ -33,6 +33,10 @@ Ví dụ chỉ dành cho Compose service test trong môi trường cô lập:
 
 Yêu cầu `compose.yml` nằm trong `projectDir` và service có `build.context` đúng `projectDir`, `image` đúng `imageRef`. Mặc định **không có service nào được phép**. Không mở Docker socket vào ứng dụng và không nhận lệnh shell/flags từ trình duyệt. Admin cập nhật policy tại host ngoài Git và cần đánh giá bảo mật Dockerfile/compose (bao gồm BuildKit secrets, context, bind mounts), disk và HA trước khi cho phép.
 
+## Xử lý lỗi Build policy
+
+Nếu build policy chưa được cấu hình, API trả HTTP 409 có i18n. Service không nằm trong allowlist hoặc bị chặn cập nhật production trả HTTP 403. Giao diện hiển thị lý do mà không khởi chạy Build. Những lỗi host không xác định vẫn giữ cảnh báo 5xx. Không tự tạo policy hay mở quyền Docker trên production.
+
 ## Triển khai và rollback
 
 **Source PR D4 không triển khai production.** Sau merge được phê duyệt, đồng bộ `scripts/update-agent.php` **và** `scripts/docker-build-agent.php` tới updater forced-command host `/www/server/app-update` cùng phiên bản, giữ lại các script D1–D3, SSH fingerprint và permissions. Worker gọi runtime updater độc lập: nếu thiếu file host, queue sẽ thành unknown chứ không tự chạy lại. Mọi policy phải được quản trị rõ ràng. D4 không yêu cầu env, port, volume production hay migration.

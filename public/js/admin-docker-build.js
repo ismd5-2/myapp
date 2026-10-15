@@ -169,6 +169,8 @@ window.renderDockerBuild = (host, changed) => {
         })
       ).data;
       if (!live()) return;
+      hint.textContent = t("hint");
+      hint.classList.remove("text-danger");
       const p = staged.preview;
       const lines = [
         t("confirm"),
@@ -192,9 +194,15 @@ window.renderDockerBuild = (host, changed) => {
       await history();
       await detail(staged._id);
       if (typeof changed === "function") void changed();
-    } catch {
+    } catch (error) {
       if (live()) {
-        App.toast(t(staged ? "unknown" : "unavailable"), true);
+        const message =
+          !staged && [403, 409].includes(error?.status) ? error.message : t(staged ? "unknown" : "unavailable");
+        if (!staged && [403, 409].includes(error?.status)) {
+          hint.textContent = message;
+          hint.classList.add("text-danger", "text-break");
+        }
+        App.toast(message, true);
         await history(); // Check persisted owner history, never auto-reissue build.
       }
     } finally {
