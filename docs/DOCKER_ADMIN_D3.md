@@ -34,6 +34,10 @@ Ví dụ dành riêng cho **container test**, phải thay mọi giá trị bằn
 
 Bảo vệ thư mục 0700/file 0600, owner root; **không thêm** project/name wildcard. Khi container recreate (ID đổi), quyền cũ không còn hiệu lực. Init/permissions one-shot bị chặn kể cả policy ghi tên. Với dịch vụ app/database/cache/production, policy phải khai báo `allowCritical: true` **cùng các trường chính xác** và giao diện hiển thị cảnh báo tác động trước thao tác. Đừng thêm phần này nếu chưa có phương án HA/backup/rollback được chủ VPS phê duyệt.
 
+## Xử lý lỗi policy trên Admin Dashboard
+
+Nếu host chưa có policy.json thì API preview trả HTTP 409 và thông báo vi/en thay vì HTTP 500. Container/action không nằm trong allowlist trả HTTP 403. Trạng thái container không phù hợp trả HTTP 409. Lỗi SSH bất thường vẫn giữ cảnh báo 5xx. Dashboard hiển thị thông báo ngay trong mục Docker và không thực thi thao tác nào. Không tự mở quyền cho container production hoặc tạo policy.
+
 ## Deploy và rollback
 
 **D3 PR chỉ chứa source, KHÔNG tự đồng bộ host production**. Sau phê duyệt PR, đồng bộ phiên bản tương ứng của `scripts/update-agent.php` **và** `scripts/docker-operation.php` tới host updater đã cấu hình forced-command; giữ các file D1/D2, SSH fingerprint, các quyền file và lock deploy hiện tại. Chưa có policy thì mọi thao tác sẽ bị từ chối ở bước preview, tránh thay đổi Docker ngoài ý muốn. Không mount Docker socket, không thêm port, env hay volume production.

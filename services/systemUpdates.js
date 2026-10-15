@@ -66,6 +66,21 @@ function allowed(command) {
   );
 }
 
+function hostFailure(command, reason) {
+  if (command.startsWith("docker-operation-preview ")) {
+    if (reason === "operation_policy_not_configured") return new AppError(409, "docker_operate.policy_not_configured");
+    if (["operation_not_allowlisted", "critical_target_blocked", "one_shot_blocked"].includes(reason))
+      return new AppError(403, "docker_operate.not_allowlisted");
+    if (reason === "invalid_target_state") return new AppError(409, "docker_operate.invalid_state");
+  }
+  if (command.startsWith("docker-build-preview ")) {
+    if (reason === "build_policy_not_configured") return new AppError(409, "docker_build.policy_not_configured");
+    if (["service_not_allowlisted", "critical_build_blocked", "use_existing_release_pipeline"].includes(reason))
+      return new AppError(403, "docker_build.not_allowlisted");
+  }
+  return Object.assign(new Error(reason), { code: "UPDATE_AGENT_FAILED" });
+}
+
 async function run(command, input = "") {
   if (
     typeof input !== "string" ||
@@ -121,7 +136,7 @@ async function run(command, input = "") {
             }
             if (data?.error || code !== 0) {
               const reason = String(data?.error || stderr || "update_agent_failed").slice(0, 500);
-              return finish(Object.assign(new Error(reason), { code: "UPDATE_AGENT_FAILED" }));
+              return finish(hostFailure(command, reason));
             }
             finish(null, data);
           });
@@ -397,6 +412,7 @@ module.exports = {
   close,
   settings,
   allowed,
+  hostFailure,
   metaPayload,
   statePayload,
   logPatch,

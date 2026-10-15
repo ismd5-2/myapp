@@ -102,6 +102,8 @@ window.renderDockerOperations = (host, changed) => {
         })
       ).data;
       if (!active()) return;
+      status.textContent = t("history_hint");
+      status.classList.remove("text-danger");
       const impact = t(preview.preview.impact);
       const message =
         t("confirm") +
@@ -126,9 +128,15 @@ window.renderDockerOperations = (host, changed) => {
         await loadHistory();
         if (typeof changed === "function") await changed();
       }
-    } catch {
+    } catch (error) {
       if (active()) {
-        App.toast(t(preview ? "unknown" : "unavailable"), true);
+        const knownRejection = !preview && [403, 409].includes(error?.status);
+        const message = knownRejection ? error.message : t(preview ? "unknown" : "unavailable");
+        if (knownRejection) {
+          status.textContent = message;
+          status.classList.add("text-danger", "text-break");
+        }
+        App.toast(message, true);
         await loadHistory(); // Persistent owner history is the recovery path, never retry blindly.
       }
     } finally {

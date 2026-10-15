@@ -1,5 +1,7 @@
 {
   "docker_build": {
+    "policy_not_configured": "Docker Build/Update host policy is not configured. See docs/DOCKER_ADMIN_D4.md; no build was started.",
+    "not_allowlisted": "This service is not approved for Build/Update. Review the host policy or use the QuangIT release pipeline.",
     "history": "Docker Build/Rebuild",
     "hint": "Host allowlist only. No source pull; release deployment remains in the existing pipeline.",
     "refresh": "Refresh",
@@ -30,6 +32,9 @@
     "service_recreated": "Recreates service and may interrupt connectivity"
   },
   "docker_operate": {
+    "policy_not_configured": "Docker Start/Stop/Restart host policy is not configured. See docs/DOCKER_ADMIN_D3.md; no operation was executed.",
+    "not_allowlisted": "This container/action is not approved by the host policy. Check the immutable ID, name, project, service and allowed action.",
+    "invalid_state": "Container state changed. Refresh the inventory before trying again.",
     "unavailable": "Container/host is not allowlisted or unavailable",
     "history": "Docker operation history",
     "history_hint": "Explicit confirmation required. No automatic retry after a connection loss.",
