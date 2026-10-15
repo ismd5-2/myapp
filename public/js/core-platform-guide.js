@@ -89,11 +89,17 @@ window.renderCorePlatformGuide = (host, topics, requestedId) => {
   if (active) {
     addSection("summary", active[1]);
     addSection("prepare", t("prepare"));
+    addSection("controls", t("controls"));
+    addSection("states", t("states"));
     addSection("steps", t("steps"), true);
+    addSection("scenario", t("scenario"));
     addSection("check", t("check"));
     addSection("fix", t("fix"));
+    addSection("checklist", t("checklist"));
     const caution = create("div", "", "alert alert-light-warning mb-6");
-    caution.append(create("h4", t("warning"), "fw-bold fs-5 mb-2"), create("div", t(active[0] + ".warning"), "mb-0"));
+    caution.append(create("h4", t("warning"), "fw-bold fs-5 mb-2"));
+    const warningText = t(active[0] + ".warning");
+    warningText.split("\\n").filter(Boolean).forEach(line => caution.append(create("p", line, "mb-2")));
     body.append(caution);
   }
 
@@ -112,7 +118,7 @@ window.renderCorePlatformGuide = (host, topics, requestedId) => {
     if (active?.[0] === id) link.setAttribute("aria-current", "page");
     link.addEventListener("click", event => navigate(link.href, event));
     listing.append(link);
-    return { link, searchText: label.toLocaleLowerCase() };
+    return { link, searchText: (id + " " + label).toLocaleLowerCase() };
   });
   search.addEventListener("input", () => {
     const query = search.value.trim().toLocaleLowerCase();
@@ -120,6 +126,7 @@ window.renderCorePlatformGuide = (host, topics, requestedId) => {
     for (const item of items) {
       const matched = item.searchText.includes(query);
       item.link.hidden = !matched;
+      item.link.classList.toggle("d-none", !matched);
       if (matched) visible += 1;
     }
     empty.classList.toggle("d-none", visible > 0);
