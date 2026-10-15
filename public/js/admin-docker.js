@@ -168,8 +168,27 @@ window.renderDockerInventory = (panel, options = {}) => {
           item.project &&
           item.service &&
           item.group !== "one-shot" &&
-          !/^(mongodb|redis|mysql|postgres|database|cache)$/.test(item.service)
+          item.project !== "quangitpro" &&
+          !/(?:^|[-_])(app|mongo|redis|mysql|postgres|database|cache|proxy|nginx|traefik|gateway|storage|backup|agent|init|permissions)(?:[-_]|$)/i.test(
+            item.service
+          )
         ) {
+          actions.push({
+            label: App.t("docker_build.approve_build"),
+            action: () => buildUI.approval(item, "build", "grant")
+          });
+          actions.push({
+            label: App.t("docker_build.approve_update"),
+            action: () => buildUI.approval(item, "update", "grant")
+          });
+          actions.push({
+            label: App.t("docker_build.revoke_build"),
+            action: () => buildUI.approval(item, "build", "revoke")
+          });
+          actions.push({
+            label: App.t("docker_build.revoke_update"),
+            action: () => buildUI.approval(item, "update", "revoke")
+          });
           actions.push({
             label: App.t("docker_build.build"),
             action: () => buildUI.run(item, "build")

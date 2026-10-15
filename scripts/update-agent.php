@@ -482,6 +482,10 @@ try {
         require_once __DIR__ . '/docker-operation.php';
         outputJson(dockerOpReceipt($match[1]));
     }
+    if (preg_match('/^docker-build-approval ([a-z0-9][a-z0-9_-]{1,35}) ([a-z0-9][a-z0-9_-]{0,35}) (build|update) ([a-f0-9]{40}) (grant|revoke)$/', $command, $match)) {
+        require_once __DIR__ . '/docker-build-agent.php';
+        outputJson(d4Approval($match[1], $match[2], $match[3], $match[4], $match[5]));
+    }
     if (preg_match('/^docker-build-preview ([a-z0-9][a-z0-9_-]{1,35}) ([a-z0-9][a-z0-9_-]{0,35}) (build|update)$/', $command, $match)) {
         require_once __DIR__ . '/docker-build-agent.php';
         outputJson(d4Preview($match[1], $match[2], $match[3]));

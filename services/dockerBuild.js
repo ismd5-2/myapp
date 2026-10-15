@@ -50,6 +50,56 @@ async function history(req) {
   grant(req);
   return Job.find({ owner: req.user._id }).sort({ createdAt: -1 }).limit(30).lean();
 }
+async function approval(req, body = {}) {
+  grant(req);
+  check(body.project, body.service, body.mode);
+  if (!["grant", "revoke"].includes(body.action) || body.confirmed !== true)
+    throw new AppError(400, "errors.validation");
+  const releaseSha = identity.current().releaseSha;
+  if (!releaseSha || !(await updater.available())) throw new AppError(503, "errors.service_unavailable");
+  return locks.run(
+    "docker-build-approval",
+    async guard => {
+      guard.assert();
+      const logged = await audit.record(req, {
+        action: "docker.build_approval_requested",
+        resource: "docker-build",
+        target: body.project + "/" + body.service,
+        metadata: { mode: body.mode, action: body.action }
+      });
+      if (!logged) throw new AppError(503, "errors.service_unavailable");
+      guard.assert();
+      const result = await updater.run(
+        "docker-build-approval " +
+          body.project +
+          " " +
+          body.service +
+          " " +
+          body.mode +
+          " " +
+          releaseSha +
+          " " +
+          body.action
+      );
+      if (
+        result?.status !== (body.action === "grant" ? "approved" : "revoked") ||
+        result?.project !== body.project ||
+        result?.service !== body.service ||
+        result?.mode !== body.mode
+      )
+        throw new AppError(503, "errors.service_unavailable");
+      await audit.record(req, {
+        action: "docker.build_approval_" + result.status,
+        resource: "docker-build",
+        target: body.project + "/" + body.service,
+        metadata: { mode: body.mode, host: result.host }
+      });
+      notice(req);
+      return result;
+    },
+    { key: "docker-build-start" }
+  );
+}
 async function prepare(req, body = {}) {
   grant(req);
   check(body.project, body.service, body.mode);
@@ -356,4 +406,4 @@ function close() {
   if (timer) clearInterval(timer);
   timer = null;
 }
-module.exports = { prepare, start, status, history, watch, unwatch, close, grant, check, scrub };
+module.exports = { prepare, approval, start, status, history, watch, unwatch, close, grant, check, scrub };

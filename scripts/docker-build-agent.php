@@ -23,9 +23,21 @@ function d4Run(array $args, string $cwd = ''): string {
 function d4Policy(string $project, string $service, string $mode): array {
     d4Valid($project, $service, $mode);
     $file = d4Dir() . '/policy.json';
-    if (!is_file($file) || is_link($file)) throw new RuntimeException('build_policy_not_configured');
-    $policy = readJson($file);
-    foreach ((array) ($policy['targets'] ?? []) as $entry) {
+    if (is_link($file)) throw new RuntimeException('build_policy_invalid');
+    if (is_file($file)) {
+        $policy = readJson($file);
+        if (!is_array($policy) || !is_array($policy['targets'] ?? null))
+            throw new RuntimeException('build_policy_invalid');
+    } else {
+        // Operator-approved project/service, never source paths or image refs from the browser.
+        $path = d4Dir() . '/approvals.json';
+        if (is_link($path)) throw new RuntimeException('build_policy_invalid');
+        $policy = readJson($path);
+        if (is_file($path) && (!is_array($policy) || !is_array($policy['targets'] ?? null)))
+            throw new RuntimeException('build_policy_invalid');
+        $policy ??= ['targets' => []];
+    }
+    foreach ($policy['targets'] as $entry) {
         if (!is_array($entry) || ($entry['project'] ?? '') !== $project ||
             ($entry['service'] ?? '') !== $service ||
             ($entry['allowBuild'] ?? false) !== true ||
@@ -50,6 +62,96 @@ function d4Policy(string $project, string $service, string $mode): array {
             'compose' => $compose, 'imageRef' => $image, 'mode' => $mode];
     }
     throw new RuntimeException('service_not_allowlisted');
+}
+function d4ManagedSource(string $project, string $service, string $mode): array {
+    d4Valid($project, $service, $mode);
+    // No production or critical infrastructure in the managed self-service build pool.
+    if ($project === 'quangitpro' ||
+        preg_match('/(?:^|[-_])(app|mongo|redis|mysql|postgres|database|cache|proxy|nginx|traefik|gateway|storage|backup|agent|init|permissions)(?:[-_]|$)/i', $service))
+        throw new RuntimeException('critical_build_blocked');
+    $root = defined('D4_TEST_ROOT') ? D4_TEST_ROOT . '/source' : '/opt/quangit-docker-builds/' . $project;
+    if (!is_dir($root) || realpath($root) !== $root || is_link($root))
+        throw new RuntimeException('managed_build_source_unavailable');
+    $compose = $root . '/compose.yml';
+    if (!is_file($compose) || is_link($compose) || realpath($compose) !== $compose)
+        throw new RuntimeException('compose_unavailable');
+    $entry = ['project' => $project, 'service' => $service,
+        'projectDir' => $root, 'compose' => $compose, 'mode' => $mode];
+    $raw = d4Run(d4Compose($entry, ['config', '--format', 'json']));
+    $config = json_decode($raw, true);
+    $svc = $config['services'][$service] ?? null;
+    if (!is_array($svc) || !isset($svc['build']) || !is_string($svc['image'] ?? null))
+        throw new RuntimeException('not_a_buildable_image_service');
+    $image = $svc['image'];
+    $context = is_array($svc['build']) ? ($svc['build']['context'] ?? '') : $svc['build'];
+    if (!preg_match('/^[a-z0-9][a-z0-9_.:\\/-]{2,150}$/', $image) || strpos($image, '@') !== false ||
+        realpath((string) $context) !== $root)
+        throw new RuntimeException('context_mismatch');
+    if ($mode === 'update' && empty($svc['healthcheck']))
+        throw new RuntimeException('update_requires_healthcheck');
+    // A clean, pinned source prevents opportunistic changes after approval.
+    d4Source($entry);
+    return $entry + ['imageRef' => $image];
+}
+function d4Approval(string $project, string $service, string $mode, string $release, string $action): array {
+    d4Valid($project, $service, $mode);
+    if (!preg_match('/^[a-f0-9]{40}$/', $release) ||
+        !in_array($action, ['grant', 'revoke'], true))
+        throw new RuntimeException('invalid_build_approval');
+    $dir = d4Dir();
+    $lock = fopen($dir . '/start.lock', 'c');
+    if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) throw new RuntimeException('build_host_busy');
+    $deploy = null;
+    try {
+        $deploy = fopen(defined('D4_DEPLOY_LOCK') ? D4_DEPLOY_LOCK : '/tmp/quangit-deploy.lock', 'c');
+        if (!$deploy || !flock($deploy, LOCK_EX | LOCK_NB)) throw new RuntimeException('deploy_or_worker_busy');
+        if (git(['rev-parse', 'HEAD']) !== $release) throw new RuntimeException('release_changed');
+        $manual = $dir . '/policy.json';
+        if (is_file($manual) || is_link($manual)) throw new RuntimeException('explicit_build_policy_active');
+        $path = $dir . '/approvals.json';
+        if (is_link($path)) throw new RuntimeException('build_policy_invalid');
+        $policy = readJson($path);
+        if (is_file($path) && (!is_array($policy) || !is_array($policy['targets'] ?? null)))
+            throw new RuntimeException('build_policy_invalid');
+        $entries = $policy['targets'] ?? [];
+        if (count($entries) > 100) throw new RuntimeException('build_policy_invalid');
+        $previous = null;
+        $other = [];
+        foreach ($entries as $entry) {
+            if (!is_array($entry)) throw new RuntimeException('build_policy_invalid');
+            if (($entry['project'] ?? '') === $project && ($entry['service'] ?? '') === $service)
+                $previous = $entry;
+            else $other[] = $entry;
+        }
+        if ($action === 'grant') {
+            $source = d4ManagedSource($project, $service, $mode);
+            $entry = ['project' => $project, 'service' => $service,
+                'projectDir' => $source['projectDir'], 'imageRef' => $source['imageRef'],
+                'allowBuild' => true, 'allowUpdate' => $mode === 'update' ||
+                    (($previous['imageRef'] ?? '') === $source['imageRef'] &&
+                     ($previous['allowUpdate'] ?? false) === true)];
+            $other[] = $entry;
+        } elseif ($previous && $mode === 'update' && ($previous['allowBuild'] ?? false) === true) {
+            $previous['allowUpdate'] = false;
+            $other[] = $previous;
+        }
+        if (count($other) > 100) throw new RuntimeException('build_policy_full');
+        $tmp = tempnam($dir, '.d4-approval-');
+        if (!$tmp) throw new RuntimeException('storage_unavailable');
+        chmod($tmp, 0600);
+        try {
+            writeJson($tmp, ['targets' => $other]);
+            if (!rename($tmp, $path)) throw new RuntimeException('storage_unavailable');
+        } finally {
+            if (is_file($tmp)) unlink($tmp);
+        }
+        return ['status' => $action === 'grant' ? 'approved' : 'revoked',
+            'host' => (string) gethostname(), 'project' => $project, 'service' => $service,
+            'mode' => $mode];
+    } finally {
+        if (is_resource($deploy)) { flock($deploy, LOCK_UN); fclose($deploy); }
+        flock($lock, LOCK_UN); fclose($lock);
+    }
 }
 function d4Compose(array $entry, array $rest): array {
     return array_merge(['timeout', '110', 'docker', 'compose', '--project-directory', $entry['projectDir'],
