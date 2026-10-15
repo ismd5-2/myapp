@@ -1,0 +1,47 @@
+TAP version 13
+# Subtest: N3 actual CSP/contract: viewport/language/theme, history, lifecycle, races and native fallback
+ok 1 - N3 actual CSP/contract: viewport/language/theme, history, lifecycle, races and native fallback
+  duration_ms: 35430.984949
+  type: 'test'
+# Subtest: N5 real public/profile/installed standalone: AJAX vs native, CSP/SEO, guest/auth, themes and history
+ok 2 - N5 real public/profile/installed standalone: AJAX vs native, CSP/SEO, guest/auth, themes and history
+  duration_ms: 189347.358713
+  type: 'test'
+# Subtest: N6 installed new addon: automatic menu/static/dynamic navigation, owned cleanup, revocation, guards and native fallback vi/en 390/1280
+ok 3 - N6 installed new addon: automatic menu/static/dynamic navigation, owned cleanup, revocation, guards and native fallback vi/en 390/1280
+  duration_ms: 61821.012494
+  type: 'test'
+# Subtest: N7 real scope/shell pair matrix, native handoff, faults, security and mobile PWA smoke
+    # Subtest: scope pairs
+    ok 1 - scope pairs
+      duration_ms: 263119.136721
+      type: 'test'
+    # Subtest: faults and PWA guards
+    ok 2 - faults and PWA guards
+      duration_ms: 46450.512835
+      type: 'test'
+    1..2
+ok 4 - N7 real scope/shell pair matrix, native handoff, faults, security and mobile PWA smoke
+  duration_ms: 313914.584782
+  type: 'test'
+# Subtest: N8 repeated real navigation retains shell/socket and bounded post-GC resources
+ok 5 - N8 repeated real navigation retains shell/socket and bounded post-GC resources
+  duration_ms: 54279.667752
+  type: 'test'
+# Subtest: Metronic and skeleton loader select correctly and support wait/reload on mobile and desktop
+ok 6 - Metronic and skeleton loader select correctly and support wait/reload on mobile and desktop
+  duration_ms: 6290.143354
+  type: 'test'
+# Subtest: N4 protected real-server navigation: responsive vi/en themes, history, drafts and grants
+ok 7 - N4 protected real-server navigation: responsive vi/en themes, history, drafts and grants
+  duration_ms: 170952.617585
+  type: 'test'
+1..7
+# tests 9
+# suites 0
+# pass 9
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 846419.937901

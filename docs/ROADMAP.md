@@ -16,7 +16,7 @@ Epic [#58](https://github.com/isbase64/myapp/issues/58), D1 [#59](https://github
 <!-- N3–N7 approval/merge batch: PR #52–#56, owner approval 2026-10-15; runtime evidence is tracked separately. -->
 ## Roadmap chuẩn hóa điều hướng toàn domain — N1–N8 (Codex) · 2026-10-14
 
-**Trạng thái: N3–N7 DEPLOYED; N8 PR_REVIEW / DEVICE_PENDING.** [Epic #40](https://github.com/isbase64/myapp/issues/40) · [Lộ trình chi tiết và hướng dẫn Codex](NAVIGATION_N1_N8.md).
+**Trạng thái: N1–N7 DEPLOYED; N8 WEB_ACCEPTED / ANDROID_SEPARATE.** [Epic #40](https://github.com/isbase64/myapp/issues/40) · [Lộ trình chi tiết và hướng dẫn Codex](NAVIGATION_N1_N8.md).
 
 | Phần | Mục tiêu                                 | Issue                                              | Phụ thuộc  | Tình trạng |
 | ---- | ---------------------------------------- | -------------------------------------------------- | ---------- | ---------- |
@@ -27,7 +27,7 @@ Epic [#58](https://github.com/isbase64/myapp/issues/58), D1 [#59](https://github
 | N5   | Profile, Public và Personal Profile      | [#45](https://github.com/isbase64/myapp/issues/45) | N3         | DEPLOYED    |
 | N6   | Addons tự động tích hợp loadPage         | [#46](https://github.com/isbase64/myapp/issues/46) | N2, N3, N5 | DEPLOYED    |
 | N7   | Cross-layout/CSP an toàn và UX           | [#47](https://github.com/isbase64/myapp/issues/47) | N4, N5, N6 | DEPLOYED    |
-| N8   | QA, staging, production rollout/rollback | [#48](https://github.com/isbase64/myapp/issues/48) | N1–N7      | PR_REVIEW    |
+| N8   | QA, staging, production rollout/rollback | [#48](https://github.com/isbase64/myapp/issues/48) | N1–N7      | WEB_ACCEPTED |
 
 **Quy tắc:** mỗi N# = một Issue và PR riêng để giao Codex; kiểm tra baseline từ PR #35, giữ native fallback khi khác CSP/layout/auth/download, dùng Metronic 8.2.1 + i18n, test liên quan + Fast CI; **không chạy Full CI hoặc deploy production nếu chưa được yêu cầu/duyệt**. N8 có thể xây test matrix sớm nhưng chỉ đóng khi các bước phụ thuộc đã được nghiệm thu.
 
@@ -887,21 +887,9 @@ Khi hoàn thành một mục:
 4. Mục tiếp theo trở thành mục chưa DONE có priority cao nhất.
 5. Dừng; không tự triển khai mục kế tiếp nếu người dùng chưa yêu cầu.
 
-N2 backend contract v1: [NAVIGATION_N2_CONTRACT.md](NAVIGATION_N2_CONTRACT.md). Source/HTTP/installed-addon test trên database riêng; N1 PR #50 đã được chủ repo duyệt và merge tại 1aac501, N3–N8 chưa triển khai. Không Full CI hoặc deploy trong N2.
 
-N1 source inventory và ma trận nghiệm thu đã lập trên baseline d2be114; xem [NAVIGATION_N1_INVENTORY.md](NAVIGATION_N1_INVENTORY.md) và [NAVIGATION_N1_TEST_MATRIX.md](NAVIGATION_N1_TEST_MATRIX.md). N1 đã duyệt/merge; chưa nghiệm thu installed-addon/staging/Android; N2 PR_REVIEW, N3–N8 PLANNED. Không đổi runtime.
+## Nghiệm thu hiện tại — 16/10/2026
 
-N3 router/lifecycle: [NAVIGATION_N3_ROUTER.md](NAVIGATION_N3_ROUTER.md), Issue #43, PR_REVIEW. N2 PR #51 đã merge/deploy tại 728362d, Fast CI/main CI/deploy và health/readiness PASS. N3 không tự merge/deploy, không Full CI; N4–N8 chưa triển khai.
+[Báo cáo nghiệm thu 16/10/2026](NAVIGATION_FINAL_ACCEPTANCE_20261016.md). N1–N7 đã merge/deploy; N8 PR #57 đã merge/deploy ngày 15/10. Trạng thái PR_REVIEW trong các snapshot triển khai cũ không còn là trạng thái hiện tại. Kiểm thử web mới, SHA, runtime và giới hạn được ghi ở báo cáo trên; không nâng nhãn bằng chứng baseline thành kết quả mới. Theo hướng ứng dụng Android thực thụ của chủ repository, nghiệm thu thiết bị được theo dõi riêng; Android/PWA/TWA thật chưa được chứng nhận.
 
-N5 Public/Profile: [NAVIGATION_N5_PUBLIC_PROFILE.md](NAVIGATION_N5_PUBLIC_PROFILE.md), Issue #45, PR_REVIEW trên N3 a53e14e (phụ thuộc PR #52 chưa merge). N4 PR #53 là nhánh sibling PR_REVIEW, không nằm trong N5. Ma trận AJAX/native, installed-addon evidence và rollback ghi ở PR riêng; không Full CI/deploy. N6 xem mục bên dưới; N7 xem mục bên dưới; N8 chưa triển khai.
-
-
-N6 Addons: [NAVIGATION_N6_ADDONS.md](NAVIGATION_N6_ADDONS.md), Issue #46, PR_REVIEW trên N5 5bc457d (phụ thuộc PR #54 và PR #52 chưa merge). Metadata route từ catalog được phép, owned mount/unmount API, registry socket đồng bộ và addon mẫu mới không đăng ký router. Main/runtime vẫn N2 728362d; N4 PR #53 là sibling không nằm trong N6. Evidence kiểm thử/Fast CI cuối ở PR riêng; không Full CI/deploy. N7 xem mục bên dưới; N8 chưa triển khai.
-
-N4 protected navigation: [NAVIGATION_N4_PROTECTED.md](NAVIGATION_N4_PROTECTED.md), Issue #44, PR_REVIEW trên N3 a53e14e (phụ thuộc PR #52 chưa merge). N4-only diff, browser/Fast CI evidence và rollback ghi trong PR riêng. N5–N8 chưa triển khai; không Full CI hoặc tự deploy.
-
-
-N7: Issue #47, PR_REVIEW trên N6 fc9a08d + dependency N4 eefa784 (merge checkpoint 9373616); N3/N4/N5/N6 PR #52–#55 vẫn chưa merge. Same scope/shell + contract v1 dùng AJAX; khác dùng native với loader theo Website Cơ bản, draft guards và pageshow cleanup. Personal Profile mẫu 1.0.5, không tự cập nhật package đã cài. Ma trận/acceptance/rollback: [NAVIGATION_N7_TRANSITIONS.md](NAVIGATION_N7_TRANSITIONS.md), evidence cuối tại PR. Main/runtime vẫn N2 728362d. Không Full CI/deploy; N8 chưa triển khai.
-
-
-N8 acceptance (2026-10-15): [NAVIGATION_N8_ACCEPTANCE.md](NAVIGATION_N8_ACCEPTANCE.md). N1–N7 verified/merged, main/runtime 700a635, N8 isolated regression, bounded resource soak, guest canary/asset hashes and rollback drill evidence in its PR. VPS2 offline; isolated VPS1 alternative, no production DB QA. Physical Android/PWA/TWA owner acceptance remains pending; do not close Issue #48/Epic #40 or claim device certification. No Full CI or automatic installed-package upgrade.
+Android native và gate thiết bị thật được theo dõi riêng tại [#81](https://github.com/isbase64/myapp/issues/81); chưa có chứng nhận Android/PWA/TWA thật.

@@ -1,0 +1,397 @@
+{
+    "time": "2026-10-15T18:26:21+00:00",
+    "testedSourceSha": "92e70a38394b8a4fbd970f389a9003744b3e122c",
+    "scope": "web navigation N1-N8; physical Android is separate and unverified",
+    "fullCiRun": false,
+    "productionQaDbAccess": false,
+    "environment": {
+        "vps2": "offline",
+        "staging": "isolated VPS1",
+        "mongoMiB": 384,
+        "nodeChromiumMiB": 640,
+        "testConcurrency": 1
+    },
+    "checks": {
+        "units": {
+            "tests": 42,
+            "pass": 42,
+            "fail": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0,
+            "duration_ms": 4587.777395
+        },
+        "http": {
+            "tests": 2,
+            "pass": 2,
+            "fail": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0,
+            "duration_ms": 11716.463578
+        },
+        "browser": {
+            "tests": 9,
+            "pass": 9,
+            "fail": 0,
+            "cancelled": 0,
+            "skipped": 0,
+            "todo": 0,
+            "duration_ms": 846419.937901
+        }
+    },
+    "inventory": {
+        "coreRoutes": 428,
+        "nativeManifests": 46,
+        "coreSources": 34
+    },
+    "soak": [
+        {
+            "width": 320,
+            "lang": "vi",
+            "theme": "light",
+            "role": "user",
+            "navigations": 40,
+            "delta": {
+                "nodes": 0,
+                "handlers": 0,
+                "heapBytes": 96048
+            }
+        },
+        {
+            "width": 390,
+            "lang": "en",
+            "theme": "dark",
+            "role": "user",
+            "navigations": 40,
+            "delta": {
+                "nodes": 0,
+                "handlers": 0,
+                "heapBytes": 96420
+            }
+        },
+        {
+            "width": 1280,
+            "lang": "en",
+            "theme": "light",
+            "role": "admin",
+            "navigations": 40,
+            "delta": {
+                "nodes": 0,
+                "handlers": 0,
+                "heapBytes": 100356
+            }
+        }
+    ],
+    "rollback": {
+        "database": "app_ci_navigation_n8_rollback",
+        "migrationArtifactsIdentical": true,
+        "legs": [
+            {
+                "releaseSha": "92e70a38394b8a4fbd970f389a9003744b3e122c",
+                "health": 200,
+                "ready": true,
+                "authenticatedRoutes": 3,
+                "retainedData": true,
+                "scriptMatchesArtifact": true
+            },
+            {
+                "releaseSha": "b28b2ea620458d7eb05d7ad197c760084ca8846a",
+                "health": 200,
+                "ready": true,
+                "authenticatedRoutes": 3,
+                "retainedData": true,
+                "scriptMatchesArtifact": true
+            },
+            {
+                "releaseSha": "92e70a38394b8a4fbd970f389a9003744b3e122c",
+                "health": 200,
+                "ready": true,
+                "authenticatedRoutes": 3,
+                "retainedData": true,
+                "scriptMatchesArtifact": true
+            }
+        ],
+        "limitation": "Core HTTP/session/data drill, not production deploy failure injection or installed-addon downgrade"
+    },
+    "physicalAndroidAccepted": false,
+    "legacyTwaAccepted": false,
+    "browserRunIntegrity": "First run discarded (diagnostic viewport and no outbound network). Full final browser run used original assertions/timeouts, fresh browser/Mongo, outbound network, no diagnostic connection.",
+    "routePairs": {
+        "total": 64,
+        "ajax": 12,
+        "native": 52
+    },
+    "androidFollowup": "https://github.com/isbase64/myapp/issues/81",
+    "productionBefore": {
+        "expectedSha": "b28b2ea620458d7eb05d7ad197c760084ca8846a",
+        "origin": "https://quangit.pro",
+        "time": "2026-10-15T18:01:20.507Z",
+        "results": [
+            {
+                "endpoint": "health",
+                "status": 200,
+                "sha": "b28b2ea620458d7eb05d7ad197c760084ca8846a"
+            },
+            {
+                "endpoint": "ready",
+                "status": 200,
+                "sha": "b28b2ea620458d7eb05d7ad197c760084ca8846a"
+            },
+            {
+                "asset": "/js/scripts.js",
+                "sha256": "207edce0802c7a206166ef784b142602c56dfc1a3b56ef8121612ccf8597f436",
+                "cacheControl": "max-age=60"
+            },
+            {
+                "asset": "/js/standalone-navigation.js",
+                "sha256": "af0d4aadbf00c1736035b25d971b63adc50b2fa9044a27a6247b81738c463dd7",
+                "cacheControl": "max-age=60"
+            },
+            {
+                "asset": "/css/custom.css",
+                "sha256": "79041046637ad563af8f640aa978088d70d7355b24e718361ed5e1e41d84e724",
+                "cacheControl": "max-age=60"
+            },
+            {
+                "asset": "/sw.js",
+                "sha256": "f745ee0bd288f3268a0477521e478abad2ce1c60ad273fa7032ef3bb287816dc",
+                "cacheControl": "no-cache, no-store, must-revalidate"
+            },
+            {
+                "coreDocument": "/auth/login",
+                "scriptRevision": null,
+                "cachePolicy": "bounded-unversioned-byte-verified"
+            },
+            {
+                "lang": "vi",
+                "guestAjax": 401,
+                "guestDocument": 302
+            },
+            {
+                "lang": "en",
+                "guestAjax": 401,
+                "guestDocument": 302
+            },
+            {
+                "homepage": "document",
+                "scope": "appearance",
+                "layout": null,
+                "standaloneAdapter": false,
+                "canonical": "<https://quangit.pro/>; rel=\"canonical\""
+            }
+        ]
+    },
+    "productionGuestBefore": {
+        "origin": "https://quangit.pro",
+        "guestOnly": true,
+        "time": "2026-10-15T18:27:10.628Z",
+        "matrix": [
+            {
+                "width": 320,
+                "lang": "vi",
+                "theme": "light",
+                "home": 200,
+                "publicDocument": {
+                    "lang": "vi",
+                    "theme": null
+                },
+                "login": 200,
+                "protected": "native auth redirect",
+                "errors": 0,
+                "cspViolations": 0,
+                "blockedPostPaths": [
+                    "/socket.io/"
+                ]
+            },
+            {
+                "width": 320,
+                "lang": "vi",
+                "theme": "dark",
+                "home": 200,
+                "publicDocument": {
+                    "lang": "vi",
+                    "theme": null
+                },
+                "login": 200,
+                "protected": "native auth redirect",
+                "errors": 0,
+                "cspViolations": 0,
+                "blockedPostPaths": [
+                    "/socket.io/"
+                ]
+            },
+            {
+                "width": 320,
+                "lang": "en",
+                "theme": "light",
+                "home": 200,
+                "publicDocument": {
+                    "lang": "vi",
+                    "theme": null
+                },
+                "login": 200,
+                "protected": "native auth redirect",
+                "errors": 0,
+                "cspViolations": 0,
+                "blockedPostPaths": [
+                    "/socket.io/"
+                ]
+            },
+            {
+                "width": 320,
+                "lang": "en",
+                "theme": "dark",
+                "home": 200,
+                "publicDocument": {
+                    "lang": "vi",
+                    "theme": null
+                },
+                "login": 200,
+                "protected": "native auth redirect",
+                "errors": 0,
+                "cspViolations": 0,
+                "blockedPostPaths": [
+                    "/socket.io/"
+                ]
+            },
+            {
+                "width": 390,
+                "lang": "vi",
+                "theme": "light",
+                "home": 200,
+                "publicDocument": {
+                    "lang": "vi",
+                    "theme": null
+                },
+                "login": 200,
+                "protected": "native auth redirect",
+                "errors": 0,
+                "cspViolations": 0,
+                "blockedPostPaths": [
+                    "/socket.io/"
+                ]
+            },
+            {
+                "width": 390,
+                "lang": "vi",
+                "theme": "dark",
+                "home": 200,
+                "publicDocument": {
+                    "lang": "vi",
+                    "theme": null
+                },
+                "login": 200,
+                "protected": "native auth redirect",
+                "errors": 0,
+                "cspViolations": 0,
+                "blockedPostPaths": [
+                    "/socket.io/"
+                ]
+            },
+            {
+                "width": 390,
+                "lang": "en",
+                "theme": "light",
+                "home": 200,
+                "publicDocument": {
+                    "lang": "vi",
+                    "theme": null
+                },
+                "login": 200,
+                "protected": "native auth redirect",
+                "errors": 0,
+                "cspViolations": 0,
+                "blockedPostPaths": [
+                    "/socket.io/"
+                ]
+            },
+            {
+                "width": 390,
+                "lang": "en",
+                "theme": "dark",
+                "home": 200,
+                "publicDocument": {
+                    "lang": "vi",
+                    "theme": null
+                },
+                "login": 200,
+                "protected": "native auth redirect",
+                "errors": 0,
+                "cspViolations": 0,
+                "blockedPostPaths": [
+                    "/socket.io/"
+                ]
+            },
+            {
+                "width": 1280,
+                "lang": "vi",
+                "theme": "light",
+                "home": 200,
+                "publicDocument": {
+                    "lang": "vi",
+                    "theme": null
+                },
+                "login": 200,
+                "protected": "native auth redirect",
+                "errors": 0,
+                "cspViolations": 0,
+                "blockedPostPaths": [
+                    "/socket.io/"
+                ]
+            },
+            {
+                "width": 1280,
+                "lang": "vi",
+                "theme": "dark",
+                "home": 200,
+                "publicDocument": {
+                    "lang": "vi",
+                    "theme": null
+                },
+                "login": 200,
+                "protected": "native auth redirect",
+                "errors": 0,
+                "cspViolations": 0,
+                "blockedPostPaths": [
+                    "/socket.io/"
+                ]
+            },
+            {
+                "width": 1280,
+                "lang": "en",
+                "theme": "light",
+                "home": 200,
+                "publicDocument": {
+                    "lang": "vi",
+                    "theme": null
+                },
+                "login": 200,
+                "protected": "native auth redirect",
+                "errors": 0,
+                "cspViolations": 0,
+                "blockedPostPaths": [
+                    "/socket.io/"
+                ]
+            },
+            {
+                "width": 1280,
+                "lang": "en",
+                "theme": "dark",
+                "home": 200,
+                "publicDocument": {
+                    "lang": "vi",
+                    "theme": null
+                },
+                "login": 200,
+                "protected": "native auth redirect",
+                "errors": 0,
+                "cspViolations": 0,
+                "blockedPostPaths": [
+                    "/socket.io/"
+                ]
+            }
+        ]
+    },
+    "acceptedDistinctTests": 53
+}

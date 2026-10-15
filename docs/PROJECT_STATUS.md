@@ -13,9 +13,9 @@ Following merged D1 PR #64, D2 Issue #60 adds per-container image ID/restartCoun
 ## Docker D1 — source ready for PR review, runtime not deployed (2026-10-15)
 
 Chỉ triển khai phạm vi Issue #59 trong Epic #58: inventory đọc Docker có quyền riêng, trang Admin Docker, host agent read-only và Socket.IO chung. Không bật restart/rebuild/log/multi-VPS. Tests/Fast CI được ghi tại PR sau khi chạy. Chưa cài host scripts vào production, chưa có runtime/Android evidence. Xem [DOCKER_ADMIN_D1.md](DOCKER_ADMIN_D1.md).
-## Navigation N8 — PR_REVIEW / DEVICE_PENDING · 2026-10-15
+## Navigation N1–N8 — WEB_ACCEPTED / ANDROID_SEPARATE · 2026-10-16
 
-N1–N7 đã merge, main/runtime 700a635f551759fedb82101c556a1eb02ed7055f; main CI 38607597171 và Deploy Production 38607655503 PASS, health/readiness và source asset hashes đã xác minh qua HTTPS. N8 bổ sung QA/diagnostics/runbook và sửa hẹp Metronic refresh đăng ký trùng card-remove body delegate; vendor/CSP/routing policy/financial backend giữ nguyên. Bản sửa N8 chưa deploy; runtime vẫn baseline N7. Tổng hợp ma trận và evidence tại [NAVIGATION_N8_ACCEPTANCE.md](NAVIGATION_N8_ACCEPTANCE.md) cùng PR N8. VPS2 offline, dùng Mongo/Chromium cô lập VPS1, không dùng DB/volume production cho QA. Chờ nghiệm thu thiết bị Android/PWA/TWA thật; Issue #48/Epic #40 vẫn mở. Không Full CI; không tự nâng cấp package Personal Profile đang cài.
+N1–N7 đã merge/deploy; N8 PR #57 đã merge/deploy ngày 15/10 (SHA 2c7a2b8). [Báo cáo nghiệm thu 16/10/2026](NAVIGATION_FINAL_ACCEPTANCE_20261016.md). Nghiệm thu lại source hiện tại bằng unit/HTTP/Chromium cô lập, resource soak, rollback và production canary theo đúng SHA. Gate Android/PWA/TWA thật trước đây vẫn chưa thực hiện; được tách khỏi nghiệm thu web để bàn ứng dụng Android native theo yêu cầu mới, không đánh dấu thiết bị PASS. Không Full CI, không tự nâng package Personal Profile. Các mục triển khai cũ phía dưới là lịch sử, không phải trạng thái runtime hiện tại.
 
 ## Navigation N3–N7 approval and merge — 2026-10-15
 
@@ -585,3 +585,5 @@ Roadmap core cũ P0 → P9 đã hoàn tất. Giai đoạn production-grade hiệ
 `P0 Release Hygiene (DONE) → P1 Distributed Realtime (DONE) → P2 CSP Hardening (DONE) → P3 Disaster Recovery (DONE) → P4 SLO/Capacity (DONE) → P5 Admin Modularization (DONE) → P6 Addon Lifecycle (DONE) → P7 Provider Smoke (DONE)`.
 
 P7 hoàn tất ở core 1.38.1: provider đang bật phải có live PASS evidence, production browser smoke + admin browser matrix chạy trên GitHub runner hậu deploy và chỉ được ghi PASS cho đúng deployed SHA. Google/Facebook có foundation nhưng không là release-blocking khi admin chủ động tắt vì chưa cấu hình credential thật.
+
+Android native và gate thiết bị thật được theo dõi riêng tại [#81](https://github.com/isbase64/myapp/issues/81); chưa có chứng nhận Android/PWA/TWA thật.

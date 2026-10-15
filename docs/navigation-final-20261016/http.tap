@@ -1,0 +1,18 @@
+TAP version 13
+# Subtest: rollback CLI reads actual history and blocks partial, newer, drifted or missing target schema
+ok 1 - rollback CLI reads actual history and blocks partial, newer, drifted or missing target schema
+  duration_ms: 3788.606775
+  type: 'test'
+# Subtest: N2 navigation contract: real sessions, published pages, installed standalone addon, guards and unchanged native/API transports
+ok 2 - N2 navigation contract: real sessions, published pages, installed standalone addon, guards and unchanged native/API transports
+  duration_ms: 5541.872878
+  type: 'test'
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 11716.463578

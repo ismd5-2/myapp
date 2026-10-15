@@ -1,0 +1,31 @@
+{
+  "database": "app_ci_navigation_n8_rollback",
+  "migrationArtifactsIdentical": true,
+  "legs": [
+    {
+      "releaseSha": "92e70a38394b8a4fbd970f389a9003744b3e122c",
+      "health": 200,
+      "ready": true,
+      "authenticatedRoutes": 3,
+      "retainedData": true,
+      "scriptMatchesArtifact": true
+    },
+    {
+      "releaseSha": "b28b2ea620458d7eb05d7ad197c760084ca8846a",
+      "health": 200,
+      "ready": true,
+      "authenticatedRoutes": 3,
+      "retainedData": true,
+      "scriptMatchesArtifact": true
+    },
+    {
+      "releaseSha": "92e70a38394b8a4fbd970f389a9003744b3e122c",
+      "health": 200,
+      "ready": true,
+      "authenticatedRoutes": 3,
+      "retainedData": true,
+      "scriptMatchesArtifact": true
+    }
+  ],
+  "limitation": "Core HTTP/session/data drill, not production deploy failure injection or installed-addon downgrade"
+}
