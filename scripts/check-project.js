@@ -26,7 +26,9 @@ if (JSON.stringify(viKeys) !== JSON.stringify(enKeys)) fail("Locale keys differ 
 else ok(`Locale parity (${viKeys.length} keys)`);
 try {
   const coverage = require("./check-admin-guides").checkAdminGuides();
-  ok("Complete vi/en Admin guides for " + coverage.system + " System and " + coverage.advanced + " Advanced System tabs");
+  ok(
+    "Complete vi/en Admin guides for " + coverage.system + " System and " + coverage.advanced + " Advanced System tabs"
+  );
 } catch (error) {
   fail(error.message);
 }
