@@ -93,10 +93,7 @@ window.renderCorePlatformGuide = (host, topics, requestedId) => {
     addSection("check", t("check"));
     addSection("fix", t("fix"));
     const caution = create("div", "", "alert alert-light-warning mb-6");
-    caution.append(
-      create("h4", t("warning"), "fw-bold fs-5 mb-2"),
-      create("div", t(active[0] + ".warning"), "mb-0")
-    );
+    caution.append(create("h4", t("warning"), "fw-bold fs-5 mb-2"), create("div", t(active[0] + ".warning"), "mb-0"));
     body.append(caution);
   }
 
