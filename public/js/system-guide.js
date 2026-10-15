@@ -71,6 +71,7 @@ window.renderSystemGuide = (panel, permittedTopics, requestedId) => {
     for (const entry of links) {
       const match = entry.searchable.includes(query);
       entry.item.hidden = !match;
+      entry.item.classList.toggle("d-none", !match);
       if (match) visible++;
     }
     noMatches.classList.toggle("d-none", visible > 0);
@@ -109,10 +110,7 @@ window.renderSystemGuide = (panel, permittedTopics, requestedId) => {
         .filter(Boolean);
       if (variant === "plain" || variant === "warning") {
         const body = el("div", "", "text-gray-800 lh-lg");
-        for (const [i, line] of lines.entries()) {
-          if (i) body.append(el("p", "", "mb-2"));
-          body.append(el("p", line, "mb-2"));
-        }
+        for (const line of lines) body.append(el("p", line, "mb-2"));
         section.append(body);
       } else {
         const list = el(variant === "ordered" ? "ol" : "ul", "", "ps-6 mb-0 text-gray-800 lh-lg");
