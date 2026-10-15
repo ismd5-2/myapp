@@ -18,11 +18,12 @@ test("D3 policy absence is a localized 409 rejection, not an internal 500", () =
   assert.doesNotMatch(error.message, /\.json|\/www\//);
 });
 test("D3 allowlist/critical/one-shot denies, invalid state rejects without retry", () => {
-  for (const reason of ["operation_not_allowlisted", "critical_target_blocked", "one_shot_blocked"]) {
+  for (const reason of ["operation_not_allowlisted", "one_shot_blocked"]) {
     const error = updater.hostFailure(operation, reason);
     assert.equal(error.statusCode, 403);
     assert.equal(error.i18nKey, "docker_operate.not_allowlisted");
   }
+  assert.equal(updater.hostFailure(operation, "critical_target_blocked").i18nKey, "docker_operate.approval_required");
   const error = updater.hostFailure(operation, "invalid_target_state");
   assert.equal(error.statusCode, 409);
   assert.equal(error.i18nKey, "docker_operate.invalid_state");

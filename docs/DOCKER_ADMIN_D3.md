@@ -10,9 +10,16 @@ Epic #58 · Issue [#61](https://github.com/isbase64/myapp/issues/61) · Phụ th
 - Host forced-command chỉ cho phép docker-operation-preview ID ACTION; docker-operation-execute REQUEST_ID RELEASE_SHA ID ACTION; docker-operation-receipt REQUEST_ID. Action chỉ start/stop/restart, không nhận tên tùy ý, flags hoặc shell. Host tự kiểm ID thực 64hex/Compose project/service/label hiện tại, file policy cụ thể, release SHA, trạng thái thích hợp, khóa tác vụ + khóa deploy.
 - Receipt được ghi **trước khi gọi Docker** trong directory host, độc lập web app. Nếu host mất tiến trình, receipt running trả unknown; cùng requestId không được chạy lại. Timeout/SSH mất kết nối chỉ là unknown, cần đối soát lại; không phát lệnh tự động. Restart chính app có thể gián đoạn kết nối, kết quả vẫn ở host.
 
-## Host policy an toàn (mặc định không cho thao tác)
+## Đăng ký tự động không cần sửa JSON (mới)
 
-D3 **không tạo file policy tại production và mặc định DENY toàn bộ**. Sau khi xem xét dịch vụ được phép, chủ VPS cấu hình file JSON chỉ có root truy cập tại:
+- Mỗi lần **preview** Start/Stop/Restart, host dùng `docker inspect` để phát hiện **container Compose có project/service/name hợp lệ**, không phụ thuộc ID cũ. Các dịch vụ Compose thông thường tự được phép vào bước preview; việc thực thi vẫn cần quyền `docker.operate` của admin, xác nhận, recentAuth, audit, lock và kiểm tra lại ID/state/SHA.
+- **Production project `quangitpro`, cơ sở dữ liệu, cache, proxy, gateway, storage và agent** được phát hiện nhưng **không tự cấp quyền**. Trong Admin → Docker → menu container chọn **Cho phép thao tác** một lần (sau xác thực gần đây). Approval trên host lưu `approvals.json`, gắn chính xác project/service/name; vẫn áp dụng sau khi container recreate, không tự thao tác Docker. Menu **Thu hồi quyền** để vô hiệu hóa.
+- **Container one-shot/init/permissions và container không có Compose labels hợp lệ** không được tự cấp quyền. Không hỗ trợ `rm`, `prune`, xóa volume. Nếu host đã có `policy.json` thủ công thì policy đó **được ưu tiên** và tiếp tục phải khớp ID cụ thể.
+- `/www/backup/app-updates/docker-operations/approvals.json` do host tạo nguyên tử, `0600`, không phải file cần quản trị viên chỉnh tay. Tự nhận diện **không** có nghĩa tự cho phép restart production. Không tác động chính sách Build/Update D4 (cần image/context/source rõ ràng).
+
+## Host policy thủ công (chỉ dành cho chế độ tương thích; mặc định tự nhận diện Compose)
+
+Trường hợp muốn quản lý allowlist bất biến thủ công, chủ VPS **có thể** tạo file JSON sau; nếu không có file này, chế độ tự nhận diện Compose ở trên có hiệu lực và vẫn chặn critical cho tới khi được phê duyệt trong Admin:
 
 `/www/backup/app-updates/docker-operations/policy.json`
 

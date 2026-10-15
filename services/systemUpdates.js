@@ -49,6 +49,7 @@ function allowed(command) {
       command
     ) ||
     /^docker-build-status [a-f0-9]{24}$/.test(command) ||
+    /^docker-operation-approval [a-f0-9]{64} [a-f0-9]{40} (grant|revoke)$/.test(command) ||
     /^docker-operation-preview [a-f0-9]{64} (start|stop|restart)$/.test(command) ||
     /^docker-operation-execute [a-f0-9]{24} [a-f0-9]{40} [a-f0-9]{64} (start|stop|restart)$/.test(command) ||
     /^docker-operation-receipt [a-f0-9]{24}$/.test(command) ||
@@ -67,9 +68,15 @@ function allowed(command) {
 }
 
 function hostFailure(command, reason) {
+  if (command.startsWith("docker-operation-approval ")) {
+    if (reason === "explicit_policy_active") return new AppError(409, "docker_operate.explicit_policy_active");
+    if (["one_shot_blocked", "operation_not_allowlisted", "approval_not_required"].includes(reason))
+      return new AppError(403, "docker_operate.not_allowlisted");
+  }
   if (command.startsWith("docker-operation-preview ")) {
     if (reason === "operation_policy_not_configured") return new AppError(409, "docker_operate.policy_not_configured");
-    if (["operation_not_allowlisted", "critical_target_blocked", "one_shot_blocked"].includes(reason))
+    if (reason === "critical_target_blocked") return new AppError(403, "docker_operate.approval_required");
+    if (["operation_not_allowlisted", "one_shot_blocked"].includes(reason))
       return new AppError(403, "docker_operate.not_allowlisted");
     if (reason === "invalid_target_state") return new AppError(409, "docker_operate.invalid_state");
   }

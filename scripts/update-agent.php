@@ -466,6 +466,10 @@ try {
         require_once __DIR__ . '/docker-observe.php';
         outputJson(dockerObserveLogs($match[1], (int) $match[2], (int) $match[3]));
     }
+    if (preg_match('/^docker-operation-approval ([a-f0-9]{64}) ([a-f0-9]{40}) (grant|revoke)$/', $command, $match)) {
+        require_once __DIR__ . '/docker-operation.php';
+        outputJson(dockerOpApproval($match[1], $match[2], $match[3]));
+    }
     if (preg_match('/^docker-operation-preview ([a-f0-9]{64}) (start|stop|restart)$/', $command, $match)) {
         require_once __DIR__ . '/docker-operation.php';
         outputJson(dockerOpPreview($match[1], $match[2]));
