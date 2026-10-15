@@ -99,7 +99,10 @@ window.renderCorePlatformGuide = (host, topics, requestedId) => {
     const caution = create("div", "", "alert alert-light-warning mb-6");
     caution.append(create("h4", t("warning"), "fw-bold fs-5 mb-2"));
     const warningText = t(active[0] + ".warning");
-    warningText.split("\n").filter(Boolean).forEach(line => caution.append(create("p", line, "mb-2")));
+    warningText
+      .split("\n")
+      .filter(Boolean)
+      .forEach(line => caution.append(create("p", line, "mb-2")));
     body.append(caution);
   }
 
