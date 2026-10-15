@@ -32,7 +32,7 @@ const tabIds = [
   "features",
   "incidents"
 ];
-const sections = ["summary", "prepare", "steps", "check", "fix", "warning"];
+const sections = ["summary", "prepare", "controls", "states", "steps", "scenario", "check", "fix", "checklist", "warning"];
 
 test("all advanced-system tabs have complete Vietnamese and English A-Z help", () => {
   for (const [locale, dict] of Object.entries({ vi, en })) {
@@ -45,7 +45,12 @@ test("all advanced-system tabs have complete Vietnamese and English A-Z help", (
           locale + ":" + id + "." + field + " missing"
         );
       }
-      assert.ok(dict[id].steps.split("\n").length >= 3, locale + ":" + id + " needs concrete steps");
+      assert.ok(dict[id].steps.split("\n").length >= 8, locale + ":" + id + " needs detailed steps");
+      assert.ok(dict[id].controls.split("\n").length >= 4, locale + ":" + id + " needs real controls");
+      assert.ok(dict[id].states.split("\n").length >= 4, locale + ":" + id + " needs states");
+      assert.ok(dict[id].fix.split("\n").length >= 3, locale + ":" + id + " needs troubleshooting");
+      assert.ok(dict[id].checklist.split("\n").length >= 4, locale + ":" + id + " needs checklist");
+      assert.ok(dict[id].scenario.trim().length >= 110, locale + ":" + id + " needs concrete scenario");
     }
     for (const field of [
       "title",
@@ -55,9 +60,13 @@ test("all advanced-system tabs have complete Vietnamese and English A-Z help", (
       "index",
       "back",
       "prepare",
+      "controls",
+      "states",
       "steps",
+      "scenario",
       "check",
       "fix",
+      "checklist",
       "warning",
       "empty",
       "related",
@@ -85,5 +94,9 @@ test("guide content uses translation service and DOM text instead of HTML inject
   assert.match(help, /el\.textContent = text/);
   assert.doesNotMatch(help, /innerHTML|insertAdjacentHTML|dangerouslySetInnerHTML/);
   assert.match(help, /const search = create\("input"/);
+  for (const section of ["controls", "states", "scenario", "checklist"]) {
+    assert.ok(help.includes('addSection("' + section + '"'), section + " must render");
+  }
+  assert.match(help, /link\\.classList\\.toggle\\("d-none", !matched\\)/);
   assert.match(help, /t\(active\[0\] \+ "\.warning"\)/);
 });
