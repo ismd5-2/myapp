@@ -23,6 +23,7 @@ window.renderDockerBuild = (host, changed) => {
   refresh.type = "button";
   header.append(refresh);
   const hint = el("p", t("hint"), "text-muted fs-7 mb-4");
+  hint.dataset.dockerBuildHint = "1";
   const scroll = el("div", "", "table-responsive");
   const table = el("table", "", "table table-row-dashed align-middle gy-3");
   const head = el("thead");

@@ -229,7 +229,12 @@ test(
         });
         await page.waitForSelector(".swal2-popup", { visible: true });
         await page.locator(".swal2-confirm").click();
-        await page.waitForFunction(() => document.body.textContent.includes(App.t("docker_build.approved")));
+        await page.waitForFunction(
+          () => document.querySelector('[data-docker-build-hint="1"]')?.textContent === App.t("docker_build.approved")
+        );
+        const grantedDeadline = Date.now() + 10000;
+        while (approvalCount < approvalsBefore + 1 && Date.now() < grantedDeadline)
+          await new Promise(resolve => setTimeout(resolve, 30));
         assert.equal(approvalCount, approvalsBefore + 1, "approved exactly once");
         // Revoke also requires a separate confirmation.
         await page.locator("tbody tr .dropdown-toggle").click();
@@ -239,7 +244,12 @@ test(
         });
         await page.waitForSelector(".swal2-popup", { visible: true });
         await page.locator(".swal2-confirm").click();
-        await page.waitForFunction(() => document.body.textContent.includes(App.t("docker_build.revoked")));
+        await page.waitForFunction(
+          () => document.querySelector('[data-docker-build-hint="1"]')?.textContent === App.t("docker_build.revoked")
+        );
+        const revokedDeadline = Date.now() + 10000;
+        while (approvalCount < approvalsBefore + 2 && Date.now() < revokedDeadline)
+          await new Promise(resolve => setTimeout(resolve, 30));
         assert.equal(approvalCount, approvalsBefore + 2, "revoked exactly once");
 
         // Real Docker log pane must show the shared Metronic formatter and preserve raw toggle.
