@@ -172,6 +172,7 @@ test(
           "Docker admin page must fit viewport without horizontal clipping"
         );
 
+        const startsBefore = startCount;
         // Open actual Bootstrap dropdown and cancel an actual SweetAlert modal.
         await page.locator("tbody tr .dropdown-toggle").click();
         await page.evaluate(() => {
@@ -185,7 +186,7 @@ test(
         assert(modal.includes("d4-sandbox") && modal.includes("worker"));
         await page.locator(".swal2-cancel").click();
         await page.waitForFunction(() => !Swal.isVisible());
-        assert.equal(startCount, 0, "cancel must never execute");
+        assert.equal(startCount, startsBefore, "cancel must never execute");
 
         // Second time: user explicitly confirms. Recent-auth is already fresh; no live production grants.
         await page.evaluate(() => {
