@@ -8,7 +8,18 @@ const path = require("node:path");
 
 const root = path.resolve(__dirname, "..");
 const systemFields = ["purpose", "prerequisites", "controls", "steps", "scenario", "verification", "errors", "safety"];
-const coreFields = ["summary", "prepare", "controls", "states", "steps", "scenario", "check", "fix", "checklist", "warning"];
+const coreFields = [
+  "summary",
+  "prepare",
+  "controls",
+  "states",
+  "steps",
+  "scenario",
+  "check",
+  "fix",
+  "checklist",
+  "warning"
+];
 
 function readProject() {
   const read = relative => fs.readFileSync(path.join(root, relative), "utf8");
@@ -34,7 +45,10 @@ function extractEntries(source, expression, section) {
 }
 
 function lines(value) {
-  return value.split("\n").map(line => line.trim()).filter(Boolean).length;
+  return value
+    .split("\n")
+    .map(line => line.trim())
+    .filter(Boolean).length;
 }
 
 function verifyContent(errors, lang, section, id, guide, keys, checks) {
@@ -65,11 +79,9 @@ function verifyContent(errors, lang, section, id, guide, keys, checks) {
 
 function checkAdminGuides(project = readProject()) {
   const errors = [];
-  const system = extractEntries(
-    project.admin,
-    /system:\s*\{\s*tabs:\s*\[([\s\S]*?)\]\s*\}/,
-    "Hệ Thống"
-  ).filter(id => id !== "systemGuide");
+  const system = extractEntries(project.admin, /system:\s*\{\s*tabs:\s*\[([\s\S]*?)\]\s*\}/, "Hệ Thống").filter(
+    id => id !== "systemGuide"
+  );
   const advanced = extractEntries(
     project.core,
     /const tabs = \[([\s\S]*?)\]\.filter\(\(\[, , grant\]\) => has\(grant\)\)/,
@@ -88,7 +100,7 @@ function checkAdminGuides(project = readProject()) {
   const viewRegistry = project.admin.match(/const viewModules = \{([\s\S]*?)\n    \};/);
   if (!viewRegistry) errors.push("Hệ Thống: không xác định được viewModules");
   for (const id of system) {
-    const viewPattern = new RegExp('(?:^|\\n)\\s*(?:"' + id + '"|' + id + ')\\s*:', "m");
+    const viewPattern = new RegExp('(?:^|\\n)\\s*(?:"' + id + '"|' + id + ")\\s*:", "m");
     if (viewRegistry && !viewPattern.test(viewRegistry[1])) {
       errors.push("Hệ Thống." + id + ": chưa đăng ký renderer trong viewModules");
     }
@@ -109,18 +121,25 @@ function checkAdminGuides(project = readProject()) {
     }
   }
 
-  if (!project.admin.includes('parentTab(viewId) === "system" && viewId !== "systemGuide"') ||
-      !project.admin.includes('App.t("system_guide.open")') ||
-      !project.admin.includes('systemGuideTopics: groups.system.tabs.filter')) {
+  if (
+    !project.admin.includes('parentTab(viewId) === "system" && viewId !== "systemGuide"') ||
+    !project.admin.includes('App.t("system_guide.open")') ||
+    !project.admin.includes("systemGuideTopics: groups.system.tabs.filter")
+  ) {
     errors.push("Hệ Thống: thiếu cơ chế tự gắn nút hướng dẫn theo quyền cho mọi tab");
   }
-  if (!project.core.includes('helpButton.addEventListener("click"') ||
-      !project.core.includes('url.searchParams.set("guide", current)') ||
-      !project.core.includes('const available = tabs.filter(([tab]) => tab !== "guide")')) {
+  if (
+    !project.core.includes('helpButton.addEventListener("click"') ||
+    !project.core.includes('url.searchParams.set("guide", current)') ||
+    !project.core.includes('const available = tabs.filter(([tab]) => tab !== "guide")')
+  ) {
     errors.push("Hệ Thống Nâng Cao: thiếu nút hướng dẫn tự động theo coreTab và quyền");
   }
-  if (!project.systemGuide.includes("App.navigate") || !project.coreGuide.includes("App.navigate") ||
-      /innerHTML|insertAdjacentHTML/.test(project.systemGuide + project.coreGuide)) {
+  if (
+    !project.systemGuide.includes("App.navigate") ||
+    !project.coreGuide.includes("App.navigate") ||
+    /innerHTML|insertAdjacentHTML/.test(project.systemGuide + project.coreGuide)
+  ) {
     errors.push("Hướng dẫn: chỉ sử dụng App.navigate và textContent (không HTML injection)");
   }
 
@@ -156,8 +175,11 @@ if (require.main === module) {
   try {
     const result = checkAdminGuides();
     process.stdout.write(
-      "OK: Admin guides " + result.system + " System + " + result.advanced +
-      " Advanced System, fully documented in vi/en with contextual navigation\n"
+      "OK: Admin guides " +
+        result.system +
+        " System + " +
+        result.advanced +
+        " Advanced System, fully documented in vi/en with contextual navigation\n"
     );
   } catch (error) {
     process.stderr.write(error.message + "\n");
