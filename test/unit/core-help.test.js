@@ -97,6 +97,6 @@ test("guide content uses translation service and DOM text instead of HTML inject
   for (const section of ["controls", "states", "scenario", "checklist"]) {
     assert.ok(help.includes('addSection("' + section + '"'), section + " must render");
   }
-  assert.match(help, /link\\.classList\\.toggle\\("d-none", !matched\\)/);
+  assert.ok(help.includes('link.classList.toggle("d-none", !matched)'));
   assert.match(help, /t\(active\[0\] \+ "\.warning"\)/);
 });
