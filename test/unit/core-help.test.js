@@ -32,7 +32,18 @@ const tabIds = [
   "features",
   "incidents"
 ];
-const sections = ["summary", "prepare", "controls", "states", "steps", "scenario", "check", "fix", "checklist", "warning"];
+const sections = [
+  "summary",
+  "prepare",
+  "controls",
+  "states",
+  "steps",
+  "scenario",
+  "check",
+  "fix",
+  "checklist",
+  "warning"
+];
 
 test("all advanced-system tabs have complete Vietnamese and English A-Z help", () => {
   for (const [locale, dict] of Object.entries({ vi, en })) {
