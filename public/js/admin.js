@@ -315,6 +315,7 @@
       ssh: "system",
       backups: "system",
       "release-smoke": "system",
+      systemGuide: "system",
       cron: "system",
       addons: "addons",
       osint: "addons"
@@ -361,7 +362,8 @@
           ["outbox", App.t("frontend.admin_operations.email_outbox")],
           ["ssh", "SSH Terminal"],
           ["backups", App.t("frontend.admin.backups")],
-          ["cron", "Cron"]
+          ["cron", "Cron"],
+          ["systemGuide", App.t("system_guide.title")]
         ]
       }
     };
@@ -423,6 +425,8 @@
     const canView = id =>
       id === "ssh"
         ? allowedGrants.includes("*")
+        : id === "systemGuide"
+          ? groups.system.tabs.some(([key]) => key !== "systemGuide" && canView(key))
         : id === "core"
           ? corePlatformGrants.some(hasGrant)
           : hasGrant(viewGrant[id] || "system.read");
@@ -503,6 +507,7 @@
       durationText,
       hasGrant,
       canView,
+      systemGuideTopics: groups.system.tabs.filter(([key]) => key !== "systemGuide" && canView(key)),
       isActive: id => tab === id && root.isConnected && !disposed,
       show: (id, syncUrl = true) => show(id, syncUrl),
       loadScript,
@@ -589,6 +594,17 @@
         await renderer();
         if (generation !== viewGeneration || tab !== viewId) return;
         decorateGroup(viewId);
+        if (parentTab(viewId) === "system" && viewId !== "systemGuide") {
+          const toolbar = node("div", "", "d-flex justify-content-end align-items-center mb-5");
+          const guideLink = node("a", App.t("system_guide.open"), "btn btn-sm btn-light-primary");
+          guideLink.href = "/admin?tab=systemGuide&guide=" + encodeURIComponent(viewId);
+          guideLink.addEventListener("click", event => {
+            event.preventDefault();
+            App.navigate(guideLink.href);
+          });
+          toolbar.append(guideLink);
+          panel.prepend(toolbar);
+        }
         root.dataset.adminView = viewId;
         window.dispatchEvent(new CustomEvent("app:admin-view-loaded", { detail: { tab: viewId, container: panel } }));
       } catch (error) {
@@ -610,6 +626,7 @@
         const url = new URL(location.href);
         url.searchParams.set("tab", viewId);
         if (viewId !== "core") url.searchParams.delete("coreTab");
+        if (viewId !== "systemGuide" && viewId !== "core") url.searchParams.delete("guide");
         return App.navigate(url.href);
       }
       const generation = ++viewGeneration;
