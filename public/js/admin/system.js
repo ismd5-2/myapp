@@ -1310,6 +1310,10 @@
 
     return {
       views: {
+        systemGuide: async () => {
+          await loadScript("/js/system-guide.js");
+          window.renderSystemGuide(panel, ctx.systemGuideTopics, new URLSearchParams(location.search).get("guide"));
+        },
         cron,
         backups: async () => {
           await loadScript("/js/admin-operations.js");
