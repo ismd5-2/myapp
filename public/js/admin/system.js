@@ -1116,6 +1116,8 @@
     }
     async function systemLogs() {
       const session = ++logSession;
+      await loadScript("/js/log-formatter.js");
+      if (session !== logSession || !ctx.isActive("logs")) return;
       panel.replaceChildren();
 
       const title = node("div", "", "mb-6");
@@ -1218,11 +1220,7 @@
         const item = node("div", "", "border border-gray-200 rounded p-3");
         item.dataset.logKey = key;
         const top = node("div", "", "d-flex flex-wrap gap-3 align-items-center mb-2");
-        top.append(
-          node("span", entry.level, "badge badge-light-" + (entry.level === "error" ? "danger" : "warning")),
-          node("small", formatted(entry.time), "text-muted"),
-          node("strong", entry.message, "text-gray-900")
-        );
+        top.append(window.QuangLogFormatter.row(entry, key => App.t(`log_format.${key}`)));
         item.append(top);
         if (entry.requestId) item.append(node("div", "ID: " + entry.requestId, "text-muted fs-8"));
         if (entry.error?.message) item.append(node("div", entry.error.message, "font-monospace fs-7 text-break"));
@@ -1325,6 +1323,7 @@
         logs: systemLogs,
         docker: async () => {
           await loadScripts([
+            "/js/log-formatter.js",
             "/js/admin-docker.js",
             "/js/admin-docker-detail.js",
             "/js/admin-docker-operations.js",
