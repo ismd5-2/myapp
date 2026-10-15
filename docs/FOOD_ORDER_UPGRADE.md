@@ -1,6 +1,6 @@
 # Menu & Đặt món — nâng cấp toàn diện
 
-Yêu cầu chủ dự án ngày 2026-10-16: nâng cấp toàn diện, chia giai đoạn và triển khai lần lượt. Baseline source b28b2ea, addon mẫu 1.8.2. Không chạy Full CI nếu chưa được yêu cầu.
+Yêu cầu chủ dự án ngày 2026-10-16: nâng cấp toàn diện, chia giai đoạn và triển khai lần lượt. Baseline source 92e70a3, addon mẫu 1.8.2. Không chạy Full CI nếu chưa được yêu cầu.
 
 ## Rà soát baseline
 
@@ -35,4 +35,4 @@ Core và package addon đã cài là hai bản riêng. Merge source không tự 
 
 - Unit: test/unit/food-order-recovery.test.js — loss/reload/replay, double submit, storage failure/corruption, rejection vs unknown, immutable request.
 - Browser: test/browser/food-order-recovery.browser.test.js — render template và JavaScript thật, HTTP fixture mô phỏng server nhận đơn nhưng gateway mất phản hồi, vi/en ở 390 và 1280px. Fixture không chứng nhận Mongo/runtime production.
-- Fast CI và trạng thái PR/runtime: ghi kết quả thực tế sau khi chạy.
+- VPS Fast CI: 53/53 PASS, 0 FAIL/0 SKIP; static/format/hygiene PASS. Browser fixture 4 combinations PASS. PR/runtime gates tracked separately.

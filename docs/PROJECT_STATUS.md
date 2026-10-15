@@ -1,6 +1,6 @@
 ## Food order F1 — local tests PASS / release pending · 2026-10-16
 
-Comprehensive upgrade requested; six phases in [FOOD_ORDER_UPGRADE.md](FOOD_ORDER_UPGRADE.md). F1 sample addon 1.9.0 adds exact-request recovery across same-tab reload, in-flight dedupe and durable receipt before clearing recovery. Unit 6/6 and Chromium fixture vi/en at 390/1280 PASS. Installed package/runtime not updated. F2–F6 PLANNED; Fast CI/PR gates pending; no Full CI.
+Comprehensive upgrade requested; six phases in [FOOD_ORDER_UPGRADE.md](FOOD_ORDER_UPGRADE.md). F1 sample addon 1.9.0 adds exact-request recovery across same-tab reload, in-flight dedupe and durable receipt before clearing recovery. Unit 6/6 and Chromium fixture vi/en at 390/1280 PASS. Installed package/runtime not updated. F2–F6 PLANNED; VPS Fast CI 53/53 PASS, static/format/hygiene PASS; PR gates pending; no Full CI.
 
 ## Docker D4 — isolated sandbox tested; NOT DEPLOYED (2026-10-15)
 
