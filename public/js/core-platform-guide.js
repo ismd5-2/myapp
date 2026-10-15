@@ -9,7 +9,7 @@ window.renderCorePlatformGuide = (host, topics, requestedId) => {
     el.textContent = text;
     return el;
   };
-  const t = key => App.t("core_help." + key);
+  const t = key => App.t(["core_help", key].join("."));
   const route = (tab, guide) => {
     const url = new URL(location.href);
     url.searchParams.set("tab", "core");
