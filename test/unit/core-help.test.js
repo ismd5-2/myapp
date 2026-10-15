@@ -81,7 +81,7 @@ test("contextual guides navigate through the existing authenticated core view", 
 });
 
 test("guide content uses translation service and DOM text instead of HTML injection", () => {
-  assert.match(help, /App\.t\("core_help\." \+ key\)/);
+  assert.match(help, /App\\.t\\(\\["core_help", key\\]\\.join\\("\\."\\)\\)/);
   assert.match(help, /el\.textContent = text/);
   assert.doesNotMatch(help, /innerHTML|insertAdjacentHTML|dangerouslySetInnerHTML/);
   assert.match(help, /const search = create\("input"/);
