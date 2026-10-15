@@ -199,11 +199,14 @@ test(
         });
         await page.waitForSelector(".swal2-popup", { visible: true });
         await page.locator(".swal2-confirm").click();
+        const deadline = Date.now() + 10000;
+        while (startCount === startsBefore && Date.now() < deadline)
+          await new Promise(resolve => setTimeout(resolve, 50));
+        assert.equal(startCount, startsBefore + 1, "one actual execute per confirmation");
         await page.waitForFunction(() => document.body.textContent.includes(App.t("docker_build.queued")));
         await page.waitForFunction(() =>
           [...document.querySelectorAll("button")].some(el => el.textContent === App.t("docker_build.view"))
         );
-        assert.equal(startCount, previewCount / 2, "one actual execute per confirmation");
         assert.equal(startCount, width === 1280 ? 1 : 2);
         const stored = await Job.findOne({ owner: admin._id }).sort({ createdAt: -1 }).lean();
         assert.equal(stored.status, "queued");
