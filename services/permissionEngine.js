@@ -34,6 +34,7 @@ const CORE_GRANTS = [
   "docker.read",
   "docker.logs",
   "docker.operate",
+  "docker.deploy",
   "system.read",
   "system.write",
   "updates.read",

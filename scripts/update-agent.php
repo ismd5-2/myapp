@@ -426,6 +426,11 @@ function runWorker(array $argv): void
     exit(0);
 }
 
+if (($argv[1] ?? '') === '--docker-build-worker') {
+    require_once __DIR__ . '/docker-build-agent.php';
+    d4Worker((string) ($argv[2] ?? ''));
+    exit(0);
+}
 if (($argv[1] ?? '') === '--worker') {
     runWorker($argv);
 }
@@ -472,6 +477,18 @@ try {
     if (preg_match('/^docker-operation-receipt ([a-f0-9]{24})$/', $command, $match)) {
         require_once __DIR__ . '/docker-operation.php';
         outputJson(dockerOpReceipt($match[1]));
+    }
+    if (preg_match('/^docker-build-preview ([a-z0-9][a-z0-9_-]{1,35}) ([a-z0-9][a-z0-9_-]{0,35}) (build|update)$/', $command, $match)) {
+        require_once __DIR__ . '/docker-build-agent.php';
+        outputJson(d4Preview($match[1], $match[2], $match[3]));
+    }
+    if (preg_match('/^docker-build-start ([a-f0-9]{24}) ([a-f0-9]{40}) ([a-z0-9][a-z0-9_-]{1,35}) ([a-z0-9][a-z0-9_-]{0,35}) (build|update) ([a-f0-9]{40}) (none|sha256:[a-f0-9]{64}) (none|[a-f0-9]{64})$/', $command, $match)) {
+        require_once __DIR__ . '/docker-build-agent.php';
+        outputJson(d4Start($match[1], $match[2], $match[3], $match[4], $match[5], $match[6], $match[7], $match[8]));
+    }
+    if (preg_match('/^docker-build-status ([a-f0-9]{24})$/', $command, $match)) {
+        require_once __DIR__ . '/docker-build-agent.php';
+        outputJson(d4Status($match[1]));
     }
     if ($command === 'assistant-status') {
         require_once __DIR__ . '/admin-assistant-status.php';
