@@ -81,7 +81,19 @@ window.renderCorePlatform = async (panel, vi) => {
       "text-muted fs-7"
     )
   );
-  head.append(title);
+  const helpButton = node("button", App.t("core_help.open"), "btn btn-sm btn-light-primary");
+  helpButton.type = "button";
+  const helpIcon = node("i", "", "ki-duotone ki-book-open fs-4 me-1");
+  helpButton.prepend(helpIcon);
+  helpButton.addEventListener("click", () => {
+    if (!current || current === "guide") return;
+    const url = new URL(location.href);
+    url.searchParams.set("tab", "core");
+    url.searchParams.set("coreTab", "guide");
+    url.searchParams.set("guide", current);
+    App.navigate(url.href);
+  });
+  head.append(title, helpButton);
   panel.append(head);
 
   const tabs = [
@@ -104,6 +116,7 @@ window.renderCorePlatform = async (panel, vi) => {
     ["features", App.t("frontend.core_platform.feature_flags"), "features.read"],
     ["incidents", App.t("frontend.core_platform.incidents"), "incidents.read"]
   ].filter(([, , grant]) => has(grant));
+  if (tabs.length) tabs.push(["guide", App.t("core_help.title"), null]);
 
   const nav = node("div", "", "nav nav-tabs nav-line-tabs nav-line-tabs-2x fs-6 fw-semibold mb-6");
   for (const [id, label] of tabs) {
@@ -114,6 +127,7 @@ window.renderCorePlatform = async (panel, vi) => {
       const url = new URL(location.href);
       url.searchParams.set("tab", "core");
       url.searchParams.set("coreTab", id);
+      if (id !== "guide") url.searchParams.delete("guide");
       App.navigate(url.href);
     });
     nav.append(button);
@@ -122,6 +136,7 @@ window.renderCorePlatform = async (panel, vi) => {
 
   function setActive(id) {
     current = id;
+    helpButton.hidden = id === "guide";
     nav
       .querySelectorAll("[data-core-tab]")
       .forEach(item => item.classList.toggle("active", item.dataset.coreTab === id));
@@ -3065,7 +3080,11 @@ window.renderCorePlatform = async (panel, vi) => {
     setActive(id);
     host.replaceChildren();
     try {
-      if (id === "assistant") {
+      if (id === "guide") {
+        const available = tabs.filter(([tab]) => tab !== "guide");
+        const topic = new URLSearchParams(location.search).get("guide");
+        window.renderCorePlatformGuide(host, available, topic);
+      } else if (id === "assistant") {
         const dispose = await window.renderAdminAssistant(host, () => !destroyed && current === "assistant");
         if (destroyed || current !== id || !host.isConnected) dispose?.();
         else activeCleanup = dispose;

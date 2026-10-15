@@ -3447,5 +3447,167 @@
     "with": "with",
     "manage": "Manage profile",
     "love": "love"
+  },
+  "core_help": {
+    "title": "Advanced System Guide",
+    "open": "User guide",
+    "intro": "End-to-end guides for each feature: preparation, operation, verification, and troubleshooting.",
+    "find": "Find a feature...",
+    "overview": "Choose a feature from the index to read its guide.",
+    "back": "Open feature",
+    "index": "Guide index",
+    "prepare": "Before you start",
+    "steps": "Step-by-step",
+    "check": "Verify the result",
+    "fix": "Troubleshooting",
+    "warning": "Safety notes",
+    "empty": "No matching features.",
+    "all": "View all guides",
+    "related": "Docker, CI, logs, and backup tools live in separate System Administration sections, not Advanced System.",
+    "version": "Guides reflect existing capabilities; some controls may be hidden depending on permissions.",
+    "assistant": {
+      "summary": "Admin AI Assistant helps analyze technical issues and prepare actions; actual operations remain limited by system capabilities and permissions.",
+      "prepare": "Sign in as an admin and verify that the AI service is configured.",
+      "steps": "Open AI Assistant under Advanced System.\nDescribe the goal, target environment, and exact symptoms.\nReview diagnostics, explanations, and the proposed impact.\nInspect any available preview or confirmation before authorizing an operation.\nApprove an action only when the environment and rollback path are clear.",
+      "check": "Verify outcomes against logs or live status; an AI reply alone does not prove an operation succeeded.",
+      "fix": "If the assistant fails, inspect API configuration, permissions, and service health; use manual diagnostics as needed.",
+      "warning": "Never include secrets or personal data in prompts. Do not delegate uncontrolled production deployment or data changes."
+    },
+    "permissions": {
+      "summary": "Create custom roles, manage system grants, and review users' effective permissions.",
+      "prepare": "permissions.read is required to view; permissions.write to modify. Prepare a least-privilege permission matrix.",
+      "steps": "Open Permissions and inspect system grants, custom roles, and effective grants.\nCreate a role with its key, name, description, and suitable grants.\nSave and verify the role appears in the list.\nAssign or remove roles for the appropriate account.\nRecheck the account's effective permissions.\nReview role dependencies before editing or deleting a role.",
+      "check": "Use a test account to verify the expected read/write access and absence of unrelated permissions.",
+      "fix": "If an action is denied, verify operator grants, recent authentication, and the account's effective roles.",
+      "warning": "Grant least privilege. Avoid broad write or system access for read-only staff."
+    },
+    "credentials": {
+      "summary": "Manage supported module credentials and inspect configured status without exposing secret values publicly.",
+      "prepare": "Requires secrets.read or secrets.write. Identify the consuming service and key rotation policy first.",
+      "steps": "Open Secrets / Credentials.\nReview configured and missing entries.\nSelect the credential type and enter a new value in the protected form.\nSave using the proper access level; masked values must not be reconstructed.\nRun a connection test in the consuming module when available.\nRotate keys with the provider when expired or compromised.",
+      "check": "Verify the related service works and authentication errors have not increased.",
+      "fix": "For failed connections, check the provider's key scope, expiration, endpoint, and permissions.",
+      "warning": "Never copy secrets into logs, URLs, messages, or screenshots; separate staging and production keys."
+    },
+    "loadbalancer": {
+      "summary": "Manage host inventory, heartbeat/readiness, and A/B traffic routing when a controller has been configured.",
+      "prepare": "loadbalancer.read views status; loadbalancer.write controls changes. Complete recent authentication and host-controller setup first.",
+      "steps": "Open Load Balancing and inspect routing mode, nodes, readiness, SHA, and history.\nAdd or update host inventory; saving inventory does not provision a VPS.\nCheck the A/B topology, pinned SHA, and ready status.\nEnable load balancing only when both nodes satisfy admission checks.\nTo disable balancing, choose ready primary A or B and switch to single mode.\nFor drain, restore, or synchronization, track the job from queued/running to its final state.",
+      "check": "Confirm controller history, routing, and readiness; accepted requests are not completed jobs.",
+      "fix": "For not-configured, stale, or unready responses, inspect host manifests, the controller, heartbeats, revision, and application versions.",
+      "warning": "Multi-VPS inventory is not proof of multi-VPS high availability. Never drain the only ready traffic-serving node."
+    },
+    "transfer": {
+      "summary": "Import and export supported resources using the formats and scopes exposed by the admin module.",
+      "prepare": "Requires transfer.read for viewing/exporting and transfer.write for mutations. Back up data before importing.",
+      "steps": "Open Import / Export and select a supported resource.\nChoose the desired export scope and filters.\nDownload the export and verify its structure; store it securely.\nFor import, choose a compatible file and review any validation or preview step.\nConfirm only after assessing conflicts and effects.\nCheck record counts and operation logs.",
+      "check": "Compare results with source data, especially skipped records and conflicts.",
+      "fix": "For failures, verify schema, encoding, file size, permissions, and data version.",
+      "warning": "Never import untrusted data directly into production without backup and rollback procedures."
+    },
+    "trash": {
+      "summary": "Inspect and manage soft-deleted resources supported by the trash module.",
+      "prepare": "Requires trash.read to view and trash.write to restore/delete when allowed.",
+      "steps": "Open Trash and select the relevant resource type or filters.\nFind the record and inspect its timestamp, actor, and details.\nChoose Restore to return the resource to active use.\nCheck for existing-data conflicts before confirming.\nUse permanent deletion only after reviewing the retention policy.",
+      "check": "Return to the original module to verify restoration and inspect operation logs.",
+      "fix": "If an item is missing, check permissions, filters, and retention. Permanently deleted data may be unrecoverable.",
+      "warning": "Permanent deletion cannot be undone through Trash; back up critical records first."
+    },
+    "api": {
+      "summary": "Administer API resources, policies, and permissions available through the API Management module.",
+      "prepare": "api.read is required to view, api.write to modify. Identify clients and minimum necessary access.",
+      "steps": "Open API Management and inspect current resources and status.\nReview endpoints, permissions, limits, and available configuration.\nCreate or update supported entries.\nReview the access scope before saving.\nTest with a least-privilege credential.\nInspect response codes and logs.",
+      "check": "Confirm authorized requests work and unauthorized requests are rejected.",
+      "fix": "For 401/403/429, verify authentication, scopes, grants, rate limits, and endpoints.",
+      "warning": "Do not expose API keys in URLs or public frontend source. Rotate compromised keys."
+    },
+    "webhooks": {
+      "summary": "Configure supported webhook event delivery or receiving endpoints.",
+      "prepare": "Requires webhooks.read/webhooks.write. Prepare a trusted HTTPS endpoint and signature validation where supported.",
+      "steps": "Open Webhooks and inspect registered endpoints and events.\nCreate or edit an endpoint and select relevant events.\nConfigure authentication and signing secrets as supported.\nSave and use a test action when available.\nInspect delivery responses and retry history.\nDisable unused endpoints.",
+      "check": "Ensure the recipient validates signatures, handles duplicates, and returns suitable HTTP responses.",
+      "fix": "For failed deliveries, check HTTPS, firewall, timeouts, HTTP status, and secret configuration.",
+      "warning": "Avoid untrusted or internal destination URLs and never disclose webhook signing secrets."
+    },
+    "jobs": {
+      "summary": "Monitor background jobs and event history; inspect failures, retry/cancel, and trace request/correlation IDs.",
+      "prepare": "jobs.read views queue data; jobs.write grants permitted operations. Verify whether a job can safely be rerun.",
+      "steps": "Open Jobs & Events and inspect queue status and jobs.\nFilter by status, job type, time, or request trace when supported.\nOpen details for attempts, scheduled time, and last error.\nDiagnose failures before pressing Retry.\nCancel only when you understand the side effects.\nUse event IDs, request IDs, or correlation IDs to trace execution.",
+      "check": "Track queued/running/success/failed and the corresponding events; accepted is not completed.",
+      "fix": "For stalled queues, inspect Redis/workers, permissions, and handler errors. Avoid repeated retries of a persistent failure.",
+      "warning": "Some jobs are not idempotent; repeated execution may alter data more than once."
+    },
+    "modules": {
+      "summary": "Inspect module health, dependencies, warnings, and controlled auto-recovery policies.",
+      "prepare": "Requires modules.read; policy changes require corresponding write permission.",
+      "steps": "Open Modules and review healthy/degraded/disabled/blocked counts.\nInspect degraded modules and their dependencies.\nOpen module details for health and heartbeat context.\nReview auto-recovery policies, circuit breakers, and history.\nUse only supported low-risk recovery actions after impact review.\nRecheck status and logs after an action.",
+      "check": "Confirm dependencies are healthy and the module reaches ready/healthy; a heartbeat alone does not prove readiness.",
+      "fix": "For open circuit breakers, inspect error reasons and recovery time, including Mongo/cache/storage dependencies.",
+      "warning": "Never bypass safeguards or force high-risk recovery operations on production."
+    },
+    "cache": {
+      "summary": "Monitor in-process L1 and Redis L2 caches, hits/misses, and rebuild cached data when required.",
+      "prepare": "Requires cache.read to view and cache.write to rebuild. Understand namespace scope and post-eviction database load.",
+      "steps": "Open Cache and inspect driver, Redis, fallback, capacity, and hit rate.\nReview namespace entries, TTL, and hit/miss metrics.\nIf data or configuration is stale, select the appropriate rebuild action.\nRead the confirmation before rebuilding all core caches.\nReview the rebuild result and worker/cache status.",
+      "check": "Verify namespaces were refreshed, Redis is connected, and the service returns current data.",
+      "fix": "For memory fallback, inspect Redis, driver configuration, and networking; memory caches are not shared across VPS hosts.",
+      "warning": "Rebuilds can increase database load; avoid frequent global eviction under peak traffic."
+    },
+    "database": {
+      "summary": "Monitor MongoDB health, document/index volume, connections, TTL drift, and missing indexes.",
+      "prepare": "Requires database.read; index repair needs write authority and an impact assessment.",
+      "steps": "Open Database & Index Health.\nInspect connection, storage, document count, and index size.\nReview sampled trends and operation/connection metrics when available.\nCheck missing-index, TTL-drift, or conflict alerts.\nReview changes before running supported index repair.\nRefresh to confirm results.",
+      "check": "Verify connection and expected indexes; operations-per-second requires two samples.",
+      "fix": "If serverStatus is unavailable, check database permissions. For repair errors, inspect conflicts and tool output.",
+      "warning": "Do not drop unknown indexes or modify production structures without query-plan review and backup."
+    },
+    "repair": {
+      "summary": "Use controlled repair tools with scan/preview, candidate counts, risk assessment, and explicit execution.",
+      "prepare": "Requires repair.read to preview and repair.write to run; back up data before mutations.",
+      "steps": "Open Repair; initial loading scans previews and does not change data.\nUse Rescan to refresh the diagnosis.\nReview tool type, risk, candidate count, and preview details.\nSelect only the supported repair tool and read confirmation.\nExecute once; inspect the actual outcome and warnings.\nRescan or revisit the affected module to confirm the fix.",
+      "check": "Verify error counts fall and related modules stay healthy without side effects.",
+      "fix": "For degraded/unready tools, investigate preview errors and permissions; do not force execution.",
+      "warning": "A preview is not a repair. Keep a backup and recovery plan for any mutating operation."
+    },
+    "storage": {
+      "summary": "Manage storage drivers, test S3/R2/MinIO, copy local files, and run controlled file lifecycle operations.",
+      "prepare": "Requires relevant storage read/write rights; prepare endpoint, bucket, region, credentials, and file backups.",
+      "steps": "Open Storage to inspect driver, file counts, and used capacity.\nFor object storage, enter endpoint/bucket details and use read/write/delete connection testing.\nSave and confirm connectivity; empty masked secrets may preserve configured values.\nPreview local-file copy to inspect conflicts and checksums before copying.\nTrack copy jobs in Jobs & Events until complete.\nFor lifecycle actions, create and review a plan before confirmation.",
+      "check": "Verify file checksums, access, and final job status, not just queued acknowledgements.",
+      "fix": "For failures, inspect credentials, bucket permissions, region, endpoint, job errors, and conflicting files.",
+      "warning": "Changing drivers or deleting files can break site assets. Keep originals until integrity is verified."
+    },
+    "retention": {
+      "summary": "Manage per-data-group retention periods, cleanup candidates, and scheduler status.",
+      "prepare": "Requires retention.read to view and retention.write for supported policy/schedule changes. Understand audit obligations.",
+      "steps": "Open Data Retention to inspect data groups and configured periods.\nReview cutoff dates, candidate counts, reclaimable size, and scheduler jobs.\nInspect audit, analytics, email history, system logs, jobs, and other groups.\nChange policy or execute cleanup only through supported authorized controls.\nConfirm scope and monitor the job/log to completion.",
+      "check": "Verify records that must be retained remain available, and compare counts/storage after cleanup.",
+      "fix": "For zero candidates, check cutoff and schedules; for failed jobs, inspect the background queue.",
+      "warning": "Cleanup may be irreversible. Preserve required audit data and appropriate backups."
+    },
+    "migrations": {
+      "summary": "Review pending/failed migrations and checksum drift; apply or roll back supported migrations carefully.",
+      "prepare": "Requires migrations.read/write, a database backup, matching code revision, and worker coordination when required.",
+      "steps": "Open Migrations and inspect totals, pending, failed, and checksum drift.\nReview each migration's description, status, and checksum.\nVerify backup and application revision before Apply pending.\nRun only supported migrations after impact review.\nBefore rolling back the latest migration, evaluate warnings and partial side effects.\nRecheck migration status and health after completion.",
+      "check": "Confirm target migrations are applied, no new drift appears, and affected application flows work.",
+      "fix": "For checksum drift, stop and compare source migration code with history; never mask drift by editing checksums.",
+      "warning": "Rollback may not restore data modified after migration. Maintain an independent backup/restore plan."
+    },
+    "features": {
+      "summary": "Manage feature flags by enable state, rollout percentage, allowed roles, and explicit users.",
+      "prepare": "Requires features.read/write. Prepare a rollout plan and a rapid disable path.",
+      "steps": "Open Feature Flags and find the target feature.\nInspect its description, enabled status, rollout percentage, roles, and users.\nCreate or edit supported flag settings.\nStart with a small user cohort or low rollout percentage.\nSave and test with eligible and ineligible accounts.\nExpand gradually or disable the flag when issues appear.",
+      "check": "Verify the intended cohort sees the feature and excluded users are unaffected; monitor error logs.",
+      "fix": "If a feature is missing, review role/user allowlists, rollout percentage, and enabled status.",
+      "warning": "Flags only control code-supported features; they are not a substitute for migrations, deployments, or authorization."
+    },
+    "incidents": {
+      "summary": "Track incidents by severity, occurrence count, and open/resolved/ignored status.",
+      "prepare": "Requires incidents.read to view and incidents.write to change status. Assign an incident owner.",
+      "steps": "Open Incidents and filter by status or severity.\nInspect incident type, count, last occurrence, and sample details.\nTrace request IDs, sources, and relevant logs to find root cause.\nFix the cause using the appropriate module.\nMark Resolved only after verifying the issue no longer occurs.\nUse Ignore for evaluated noise and Reopen on recurrence.",
+      "check": "Check open-incident counts and continue monitoring logs/health; a status change is not a repair.",
+      "fix": "If the incident recurs, reopen and correlate with deploys, cache, and dependencies.",
+      "warning": "Never ignore critical alerts merely to clear the dashboard. Preserve investigation evidence."
+    }
   }
 }
