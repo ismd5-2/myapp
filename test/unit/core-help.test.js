@@ -12,26 +12,9 @@ const en = JSON.parse(read("locales/en.json")).core_help;
 const core = read("public/js/core-platform.js");
 const help = read("public/js/core-platform-guide.js");
 const security = read("public/js/admin/security.js");
-const tabIds = [
-  "assistant",
-  "permissions",
-  "credentials",
-  "loadbalancer",
-  "transfer",
-  "trash",
-  "api",
-  "webhooks",
-  "jobs",
-  "modules",
-  "cache",
-  "database",
-  "repair",
-  "storage",
-  "retention",
-  "migrations",
-  "features",
-  "incidents"
-];
+const registry = core.match(/const tabs = \[([\s\S]*?)\]\.filter\(\(\[, , grant\]\) => has\(grant\)\)/);
+assert.ok(registry, "core tab registry must be discoverable");
+const tabIds = [...registry[1].matchAll(/\[\s*"([A-Za-z0-9_-]+)"\s*,/g)].map(item => item[1]);
 const sections = [
   "summary",
   "prepare",
@@ -45,7 +28,8 @@ const sections = [
   "warning"
 ];
 
-test("all advanced-system tabs have complete Vietnamese and English A-Z help", () => {
+test("all registered advanced-system tabs have complete Vietnamese and English A-Z help", () => {
+  assert.ok(tabIds.length >= 18, "unexpectedly removed existing advanced system tabs");
   for (const [locale, dict] of Object.entries({ vi, en })) {
     for (const id of tabIds) {
       assert.match(core, new RegExp('\\["' + id + '",'), locale + ":" + id + " must be a real tab");

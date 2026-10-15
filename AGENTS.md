@@ -1,3 +1,9 @@
+## Quy tắc mới bắt buộc — Hướng dẫn Hệ Thống / Hệ Thống Nâng Cao (2026-10-15)
+
+Mọi chức năng mới hoặc nút/trạng thái/kiểu tác vụ mới trong **Admin → Hệ Thống** hoặc **Admin → Hệ Thống Nâng Cao** phải có hướng dẫn sử dụng thực tế, đầy đủ **tiếng Việt và tiếng Anh** cùng thay đổi mã. Hệ Thống dùng `system_guide.<id>` (8 phần); Hệ Thống Nâng Cao dùng `core_help.<id>` (10 phần). Nút **Hướng dẫn sử dụng** tự gắn theo tab và quyền hiện có. Không để placeholder; phải mô tả từng nút, điều kiện, quyền, các bước, trạng thái, lỗi, xác minh thành công và rủi ro/rollback. Nếu bổ sung chức năng con trong tab cũ, cập nhật hướng dẫn của tab đó.
+
+**Bắt buộc chạy** `node scripts/check-admin-guides.js`, các kiểm thử liên quan và Fast CI: checker được gọi trong `scripts/check-project.js` trên PR và main, tự lấy danh sách tab từ mã nguồn, FAIL khi thiếu bản dịch/hướng dẫn hoặc cơ chế nút help. Developer/reviewer phải đối chiếu tính chính xác với code; checker không thể thay thế hiểu biết nghiệp vụ. Quy trình và schema: `docs/ADMIN_GUIDE_POLICY.md`. **Không chạy Full CI** nếu không có yêu cầu rõ.
+
 ## Full CI navigation assertion — 2026-10-13
 
 Full CI xác nhận 38412786092 phát hiện assertion cũ yêu cầu ví/nạp tiền/affiliate ở menu chính sau thay đổi nhóm Người dùng. Cập nhật kiểm tra HTML render thật cho parent/child và đưa các bài Admin/core-platform vào Fast CI khi frontend đổi. Giữ hành vi menu đã yêu cầu; không đổi nghiệp vụ. VPS1 Fast CI 18/18 PASS. Full-unit local 642 PASS, bốn assertion deploy bị thiếu Bash trong container; sau bổ sung Bash, ba file liên quan 14/14 PASS. Không còn assertion chưa xử lý. CI/Full CI/runtime evidence theo PR phát hành; R8 PAUSED.
