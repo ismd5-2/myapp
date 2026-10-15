@@ -27,6 +27,7 @@
             "/js/webhooks.js"
           ]);
           await ctx.loadScript("/js/core-platform.js");
+          await ctx.loadScript("/js/core-platform-guide.js");
           if (disposed || !ctx.isActive("core")) return;
           own(await window.renderCorePlatform(ctx.panel, ctx.vi));
         }
