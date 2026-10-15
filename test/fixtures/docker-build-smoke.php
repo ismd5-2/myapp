@@ -27,7 +27,12 @@ elseif ($mode === 'seed') {
         'code' => 'accepted', 'releaseSha' => git(['rev-parse','HEAD']),
         'updatedEpoch' => time(), 'startedAt' => gmdate('c')];
     d4Write($id, $result);
-} elseif ($mode === 'worker') { d4Worker($id); $result = d4Status($id); }
+} elseif ($mode === 'start') {
+    $preview = d4Preview('d4-sandbox', 'worker', $argv[3] ?? 'build');
+    $result = d4Start($id, git(['rev-parse', 'HEAD']), 'd4-sandbox', 'worker', $preview['mode'],
+        $preview['sourceSha'], $preview['beforeImage'], $preview['beforeContainer']);
+}
+elseif ($mode === 'worker') { d4Worker($id); $result = d4Status($id); }
 elseif ($mode === 'status') $result = d4Status($id);
 else throw new RuntimeException('invalid_smoke_action');
 echo json_encode($result, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n";
