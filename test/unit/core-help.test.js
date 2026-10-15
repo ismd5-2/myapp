@@ -47,7 +47,22 @@ test("all advanced-system tabs have complete Vietnamese and English A-Z help", (
       }
       assert.ok(dict[id].steps.split("\n").length >= 3, locale + ":" + id + " needs concrete steps");
     }
-    for (const field of ["title", "open", "intro", "find", "index", "back", "prepare", "steps", "check", "fix", "warning", "empty", "related", "version"]) {
+    for (const field of [
+      "title",
+      "open",
+      "intro",
+      "find",
+      "index",
+      "back",
+      "prepare",
+      "steps",
+      "check",
+      "fix",
+      "warning",
+      "empty",
+      "related",
+      "version"
+    ]) {
       assert.ok(typeof dict[field] === "string" && dict[field].trim(), locale + ":" + field);
     }
   }
