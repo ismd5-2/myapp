@@ -598,6 +598,7 @@
           const toolbar = node("div", "", "d-flex justify-content-end align-items-center mb-5");
           const guideLink = node("a", App.t("system_guide.open"), "btn btn-sm btn-light-primary");
           guideLink.href = "/admin?tab=systemGuide&guide=" + encodeURIComponent(viewId);
+          guideLink.prepend(node("i", "", "ki-duotone ki-book-open fs-4 me-1"));
           guideLink.addEventListener("click", event => {
             event.preventDefault();
             App.navigate(guideLink.href);
