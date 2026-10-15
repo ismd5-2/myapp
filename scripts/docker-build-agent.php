@@ -166,10 +166,48 @@ function d4Start(string $jobId, string $release, string $project, string $servic
     } finally { flock($guard, LOCK_UN); fclose($guard); }
 }
 function d4Logged(array $args, array $entry, string $file, int $seconds): void {
+    $seconds = max(1, min(180, $seconds));
     $args[1] = (string) $seconds;
     $cmd = 'cd ' . escapeshellarg($entry['projectDir']) . ' && '
-        . implode(' ', array_map('escapeshellarg', $args)) . ' >>' . escapeshellarg($file) . ' 2>&1';
-    exec($cmd, $ignored, $exit);
+        . implode(' ', array_map('escapeshellarg', $args));
+    // Drain both streams continuously; keep only a bounded rolling 128 KiB host log.
+    $process = proc_open($cmd, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+    if (!is_resource($process)) throw new RuntimeException('docker_build_command_unavailable');
+    fclose($pipes[0]);
+    stream_set_blocking($pipes[1], false);
+    stream_set_blocking($pipes[2], false);
+    $text = is_file($file) ? (string) file_get_contents($file) : '';
+    $text = substr($text, -120000);
+    $deadline = microtime(true) + $seconds + 10;
+    $flush = 0.0;
+    try {
+        while (microtime(true) < $deadline) {
+            $read = [];
+            foreach ([1, 2] as $i) if (!feof($pipes[$i])) $read[] = $pipes[$i];
+            if (!$read) break;
+            $write = null; $except = null;
+            $ready = stream_select($read, $write, $except, 0, 250000);
+            if ($ready === false) break;
+            foreach ($read as $pipe) {
+                $chunk = fread($pipe, 8192);
+                if ($chunk === false || $chunk === '') continue;
+                $text .= $chunk;
+                if (strlen($text) > 131072)
+                    $text = "[D4 LOG TRUNCATED: newest output retained]\n" . substr($text, -120000);
+            }
+            if (microtime(true) - $flush > 1.0) {
+                file_put_contents($file, $text, LOCK_EX);
+                chmod($file, 0600);
+                $flush = microtime(true);
+            }
+        }
+        if (microtime(true) >= $deadline) proc_terminate($process);
+    } finally {
+        fclose($pipes[1]); fclose($pipes[2]);
+        file_put_contents($file, $text, LOCK_EX);
+        chmod($file, 0600);
+    }
+    $exit = proc_close($process);
     if ($exit !== 0) throw new RuntimeException('docker_build_command_failed');
 }
 function d4Worker(string $jobId): void {
