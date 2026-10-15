@@ -173,7 +173,7 @@ test(
         );
 
         // Open actual Bootstrap dropdown and cancel an actual SweetAlert modal.
-        await page.locator("tbody tr .dropdown-toggle").first().click();
+        await page.locator("tbody tr .dropdown-toggle").click();
         await page.evaluate(() => {
           const update = App.t("docker_build.update");
           const btn = [...document.querySelectorAll("tbody tr .dropdown-item")].find(el => el.textContent === update);
@@ -191,7 +191,7 @@ test(
         await page.evaluate(() => {
           App.ensureRecentAuth = async () => true;
         });
-        await page.locator("tbody tr .dropdown-toggle").first().click();
+        await page.locator("tbody tr .dropdown-toggle").click();
         await page.evaluate(() => {
           const update = App.t("docker_build.update");
           [...document.querySelectorAll("tbody tr .dropdown-item")].find(el => el.textContent === update).click();
