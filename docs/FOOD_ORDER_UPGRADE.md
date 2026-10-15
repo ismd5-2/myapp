@@ -1,0 +1,38 @@
+# Menu & Đặt món — nâng cấp toàn diện
+
+Yêu cầu chủ dự án ngày 2026-10-16: nâng cấp toàn diện, chia giai đoạn và triển khai lần lượt. Baseline source b28b2ea, addon mẫu 1.8.2. Không chạy Full CI nếu chưa được yêu cầu.
+
+## Rà soát baseline
+
+Đã có menu/danh mục, size/topping chung và theo đơn vị, mã giảm giá, QR bàn, ba hình thức nhận món, giá tính ở server, khóa chống trùng ở Mongo, trạng thái đơn, thông báo nhân viên, thống kê và góp ý. Tái sử dụng các chức năng này, không xây hệ thống trùng.
+
+Khoảng trống đã đối chiếu mã: khóa checkout frontend chỉ nằm trong biến bộ nhớ và bị xóa khi giỏ thay đổi; tải lại sau khi mất phản hồi có thể sinh khóa mới. Giao diện khách và nhiều thông báo server vẫn ghi cứng tiếng Việt. Trang khách standalone dùng CSS/dialog riêng; cần đánh giá chuyển các thành phần sang Metronic. Khách xem trạng thái bằng nút thủ công. Quản lý đã có Socket.IO; cần kiểm lại cleanup/quyền và luồng thao tác thực tế trước khi mở rộng.
+
+## Lộ trình
+
+| Phần | Phạm vi | Tiêu chí nghiệm thu |
+| --- | --- | --- |
+| F1 — Đặt món an toàn | Lưu yêu cầu đang gửi, khôi phục sau reload, khóa gửi đồng thời, giữ giỏ và receipt | Mất phản hồi sau khi server nhận đơn rồi reload/retry vẫn cùng token/nội dung; không gửi nếu không lưu được recovery; vi/en 390/1280 |
+| F2 — Giao diện khách | Chuẩn hóa Metronic, i18n toàn luồng, menu/tìm kiếm, chọn món/topping, giỏ, form nhận món, dark/mobile | Đặt món hoàn chỉnh ba hình thức; bàn phím; vi/en; không tràn ngang; giữ backend tính tiền |
+| F3 — Quản lý menu | Rà workflow danh mục/món/size/topping, ảnh, còn/hết món, coupon; cải thiện thao tác và kiểm lỗi | Không mất cấu hình cũ; sửa đồng thời không ghi đè; dữ liệu nhập sai được giải thích; quyền Admin/nhân viên |
+| F4 — Vận hành đơn/bàn | Màn hình đơn theo trạng thái, tìm/lọc, chi tiết, QR bàn; kiểm thông báo và đồng bộ | Chuyển trạng thái hợp lệ, chống cập nhật đồng thời; socket đúng người nhận; cleanup khi rời trang |
+| F5 — Thống kê/góp ý | Rà chỉ số, lọc thời gian, món bán chạy, đơn hủy, góp ý | Đối soát số liệu từ đơn thực; vi/en; thời gian nhất quán; không lộ khách hàng |
+| F6 — Nghiệm thu/phát hành | Test API/Mongo/browser, nâng package đã cài, migration/rollback nếu cần | Fast CI đúng SHA, addon runtime đúng phiên bản, smoke ba hình thức đặt món; Android thật ghi riêng |
+
+F1 đang triển khai. F2–F6 chưa triển khai; mỗi phần có kiểm thử và evidence riêng. Không coi kế hoạch là tính năng đã hoàn thành.
+
+## F1: vận hành và giới hạn
+
+Addon mẫu nâng 1.9.0. Yêu cầu được lưu trong sessionStorage **trước** POST; reload cùng tab khôi phục nguyên body/token. Đơn đã tạo được server trả lại theo keyHash trước kiểm revision menu. Nút kiểm tra yêu cầu người dùng thao tác, không tự gửi khi mở trang. Double submit dùng chung promise; đổi giỏ không làm đổi body đang gửi. Receipt phải lưu thành công trước khi xóa recovery; chỉ xóa giỏ nếu vẫn khớp giỏ đã gửi.
+
+Lần gửi đầu nhận JSON từ chối 400/409/422 cho phép sửa lại. Lỗi mạng/5xx hoặc mất phản hồi giữ recovery. Nếu một lần retry sau lỗi không xác định nhận từ chối, vẫn giữ recovery vì request trước có thể còn xử lý: liên hệ quán để đối chiếu. Không có nút tự bỏ khóa và sinh đơn khác trong tình huống này.
+
+Recovery chứa thông tin nhận món và token riêng tư; không đưa lên URL/log, không gửi qua socket công khai. sessionStorage chỉ đảm bảo reload trong cùng tab; đóng tab/xóa storage, đặt từ tab khác hoặc thiết bị khác chưa được bảo đảm bởi F1. Không tuyên bố chống trùng đơn toàn thiết bị. Không thêm thanh toán tự động hoặc liên kết ví.
+
+Core và package addon đã cài là hai bản riêng. Merge source không tự chứng nhận package đang chạy đã được nâng. Nâng package phải đi qua cơ chế quản lý addon hiện có, giữ dữ liệu; rollback code không xóa menu/đơn và phải xử lý đơn đang chờ trước khi quay về frontend cũ.
+
+## Kiểm thử
+
+- Unit: test/unit/food-order-recovery.test.js — loss/reload/replay, double submit, storage failure/corruption, rejection vs unknown, immutable request.
+- Browser: test/browser/food-order-recovery.browser.test.js — render template và JavaScript thật, HTTP fixture mô phỏng server nhận đơn nhưng gateway mất phản hồi, vi/en ở 390 và 1280px. Fixture không chứng nhận Mongo/runtime production.
+- Fast CI và trạng thái PR/runtime: ghi kết quả thực tế sau khi chạy.

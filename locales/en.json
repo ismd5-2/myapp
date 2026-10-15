@@ -3865,5 +3865,14 @@
       "errors": "No future run: inspect timezone, weekdays/month days, stop-after date, and enabled flag.\nHTTP 3xx/4xx/5xx: check target, method, authentication, redirect-success setting, and timeout.\nInvalid headers: use name: value format and remove duplicates.\nMissed runs: inspect scheduler/worker, Mongo/Redis, and queue backlog.\nDuplicate runs: compare overlapping schedules and manually triggered attempts.",
       "safety": "HTTP jobs must respect SSRF safeguards; never target metadata endpoints or private internal networks.\nStored responses may expose sensitive content, so enable retention sparingly.\nOverly frequent backup/DR/cleanup jobs can exhaust disk or delete valuable data.\nSaving a schedule does not prove the job actually ran successfully."
     }
+  },
+  "food_order": {
+    "recovery": {
+      "title": "Check your last order",
+      "explanation": "The browser has not confirmed your last submission. Checking reuses the exact original request and order key, even if the menu has changed. Do not place another order until the outcome is known. Contact the restaurant if the error persists.",
+      "retry": "Check / retry original order",
+      "invalid": "Order recovery data could not be read. Contact the restaurant before ordering again.",
+      "storage": "Order recovery data could not be saved. Allow browser storage and try again."
+    }
   }
 }

@@ -3865,5 +3865,14 @@
       "errors": "Lịch không xuất hiện: kiểm timezone, selected days, stop-after, enable và chu kỳ quá nhỏ.\nHTTP 3xx/4xx/5xx: kiểm endpoint, method, auth, redirect policy và timeout.\nHeader bị từ chối: dùng định dạng `name: value`, loại duplicate key hoặc giá trị sai.\nJob không chạy: kiểm worker scheduler, Mongo/Redis và backlog.\nJob chạy trùng: kiểm lịch khác, thao tác Run thủ công và event/task id.",
       "safety": "Cron HTTP cần tuân thủ chống SSRF: chỉ URL HTTP/HTTPS công khai được phép; không gọi metadata/private network.\nLưu response có thể chứa dữ liệu nhạy cảm; chỉ bật khi cần và có retention phù hợp.\nKhông đặt job backup/DR/cleanup dày gây disk full hoặc mất dữ liệu.\nKhông coi trạng thái 'lưu thành công' là 'job đã chạy thành công'."
     }
+  },
+  "food_order": {
+    "recovery": {
+      "title": "Kiểm tra đơn vừa gửi",
+      "explanation": "Lần gửi trước chưa được xác nhận trên trình duyệt. Kiểm tra lại sẽ dùng đúng nội dung và khóa đơn cũ, kể cả khi menu đã thay đổi. Không tạo đơn mới cho đến khi xác định kết quả. Nếu vẫn lỗi, hãy liên hệ quán.",
+      "retry": "Kiểm tra / gửi lại đơn cũ",
+      "invalid": "Không đọc được dữ liệu khôi phục đơn. Vui lòng liên hệ quán trước khi đặt lại.",
+      "storage": "Không lưu được thông tin khôi phục đơn. Hãy cho phép trình duyệt lưu dữ liệu và thử lại."
+    }
   }
 }

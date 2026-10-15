@@ -4,8 +4,7 @@
   if (!root) return;
   let menu = JSON.parse(document.querySelector("#food-menu-data").textContent),
     category = "all",
-    query = "",
-    pending = null;
+    query = "";
   const $ = selector => root.querySelector(selector);
   const money = value => new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(value);
   const labels = {
@@ -84,6 +83,7 @@
     if (!response.ok || !data?.status) {
       const error = new Error(data?.message || "Chưa thể xử lý. Vui lòng tải lại trang và thử lại.");
       error.status = response.status;
+      error.checkoutRejected = Boolean(data && data.status === false && [400, 409, 422].includes(response.status));
       throw error;
     }
     return data.data;
@@ -280,7 +280,6 @@
   const subtotal = () => cart.reduce((sum, item) => sum + (itemDetails(item)?.total || 0), 0);
   const count = () => cart.reduce((sum, item) => sum + item.quantity, 0);
   function saveCart() {
-    pending = null;
     store("food-order.cart", cart);
     renderCart($("[data-cart]"));
     const modalCart = $("[data-dialog-body] [data-dialog-cart]");
@@ -424,7 +423,65 @@
     const bytes = crypto.getRandomValues(new Uint8Array(32));
     return Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
   }
+  const checkoutState = window.FoodOrderCheckout(
+    {
+      getItem: key => sessionStorage.getItem(key),
+      setItem: (key, value) => sessionStorage.setItem(key, value),
+      removeItem: key => sessionStorage.removeItem(key)
+    },
+    body => request("/orders", { method: "POST", body: JSON.stringify(body) }),
+    token
+  );
+  function checkoutError(error) {
+    App.toast(error.message.startsWith("food_order.") ? App.t(error.message) : error.message, true);
+  }
+  async function sendCheckout(payload) {
+    const { order, body } = await checkoutState.run(payload);
+    const entry = { id: order.id, token: body.token, code: order.code };
+    history = [entry, ...history.filter(i => i.id !== entry.id)].slice(0, 10);
+    const saved = JSON.stringify(history);
+    // Keep recovery until the private receipt is durably saved.
+    try {
+      localStorage.setItem("food-order.receipts", saved);
+      if (localStorage.getItem("food-order.receipts") !== saved) throw new Error();
+    } catch {
+      throw new Error("food_order.recovery.storage");
+    }
+    checkoutState.complete(body);
+    if (JSON.stringify(cart) === JSON.stringify(body.items)) {
+      cart = [];
+      saveCart();
+    }
+    receipt(order, entry);
+  }
+  function recoverCheckout() {
+    try {
+      if (!checkoutState.pending()) return false;
+      const body = open(App.t("food_order.recovery.title"));
+      body.append(node("p", App.t("food_order.recovery.explanation"), "summary-note"));
+      const retry = button(
+        App.t("food_order.recovery.retry"),
+        async () => {
+          retry.disabled = true;
+          try {
+            await sendCheckout();
+          } catch (error) {
+            checkoutError(error);
+          } finally {
+            retry.disabled = false;
+          }
+        },
+        "primary full"
+      );
+      body.append(retry);
+      return true;
+    } catch (error) {
+      checkoutError(error);
+      return true;
+    }
+  }
   function checkout() {
+    if (recoverCheckout()) return;
     if (!cart.length || !menu.restaurant.acceptOrders) return;
     const body = open("Thông tin nhận món"),
       form = node("form"),
@@ -460,7 +517,8 @@
     couponInput.placeholder = "Nhập mã của quán";
     let couponQuote = null,
       quoteGeneration = 0,
-      quoting = false;
+      quoting = false,
+      submitting = false;
     const applyCoupon = button(
       "Áp dụng",
       async () => {
@@ -531,7 +589,7 @@
           money(couponQuote?.total ?? subtotal() + (mode.value === "delivery" ? menu.restaurant.deliveryFee : 0))
         )
       );
-      submit.disabled = quoting || Boolean(couponInput.value.trim() && !couponQuote);
+      submit.disabled = submitting || quoting || Boolean(couponInput.value.trim() && !couponQuote);
       applyCoupon.disabled = quoting;
       clearCoupon.hidden = !couponInput.value;
     };
@@ -551,6 +609,9 @@
     update();
     form.addEventListener("submit", async e => {
       e.preventDefault();
+      if (submitting || quoting) return;
+      if (recoverCheckout()) return;
+      submitting = true;
       submit.disabled = true;
       submit.textContent = "Đang gửi đơn…";
       const payload = {
@@ -566,24 +627,14 @@
         items: cart,
         ...(couponQuote ? { couponCode: couponQuote.coupon.code } : {})
       };
-      const fingerprint = JSON.stringify(payload);
-      if (!pending || pending.fingerprint !== fingerprint) pending = { fingerprint, token: token() };
       try {
-        const order = await request("/orders", {
-          method: "POST",
-          body: JSON.stringify({ ...payload, token: pending.token })
-        });
-        const entry = { id: order.id, token: pending.token, code: order.code };
-        history = [entry, ...history.filter(i => i.id !== entry.id)].slice(0, 10);
-        store("food-order.receipts", history);
-        cart = [];
-        saveCart();
-        receipt(order, entry);
+        await sendCheckout(payload);
       } catch (error) {
-        notice(body, error.message);
+        checkoutError(error);
         if (error.status === 409) body.append(button("Tải lại menu", () => location.reload(), "quiet"));
       } finally {
-        submit.disabled = false;
+        submitting = false;
+        update();
         submit.textContent = "Gửi đơn đặt món";
       }
     });
@@ -708,6 +759,7 @@
     reviewForm(body, order, entry);
   }
   $("[data-my-order]").addEventListener("click", () => {
+    if (recoverCheckout()) return;
     const body = open("Đơn của tôi");
     if (!history.length) body.append(node("p", "Bạn chưa có đơn trên trình duyệt này.", "summary-note"));
     for (const entry of history)
@@ -745,4 +797,5 @@
   categories();
   renderProducts();
   saveCart();
+  recoverCheckout();
 })();
