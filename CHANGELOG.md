@@ -1,3 +1,9 @@
+## Food order 1.9.0 — F1 checkout recovery · 2026-10-16
+
+- Persist exact checkout body/key before submission; same-tab reload can retry a lost response without generating a new order key. Double submit shares one request.
+- Keep recovery until private receipt storage succeeds; preserve a cart edited during submission. New recovery text uses managed Vietnamese/English translations.
+- Six-phase comprehensive upgrade roadmap; F2–F6 remain planned. Source package only until separately verified installed-addon rollout.
+
 ## Docker D4 Compose build jobs — 2026-10-15 (PR; not deployed)
 
 - Add strict `docker.deploy` permission and two-stage preview/confirm for build-only or Build & Update; no git pull, no direct production release bypass.
