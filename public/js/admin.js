@@ -427,9 +427,9 @@
         ? allowedGrants.includes("*")
         : id === "systemGuide"
           ? groups.system.tabs.some(([key]) => key !== "systemGuide" && canView(key))
-        : id === "core"
-          ? corePlatformGrants.some(hasGrant)
-          : hasGrant(viewGrant[id] || "system.read");
+          : id === "core"
+            ? corePlatformGrants.some(hasGrant)
+            : hasGrant(viewGrant[id] || "system.read");
     const parentTab = value => {
       if (groups.users.tabs.some(([id]) => id === value)) return "users";
       if (groups.site.tabs.some(([id]) => id === value)) return "site";
