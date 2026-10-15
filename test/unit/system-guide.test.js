@@ -10,7 +10,7 @@ const source = filename => fs.readFileSync(path.join(root, filename), "utf8");
 const vi = JSON.parse(source("locales/vi.json")).system_guide;
 const en = JSON.parse(source("locales/en.json")).system_guide;
 const admin = source("public/js/admin.js");
-const module = source("public/js/admin/system.js");
+const systemSource = source("public/js/admin/system.js");
 const guide = source("public/js/system-guide.js");
 const fields = ["purpose", "prerequisites", "controls", "steps", "scenario", "verification", "errors", "safety"];
 const expected = [
@@ -64,8 +64,8 @@ test("guide is attached to all permitted system views without widening grants", 
   assert.match(admin, /parentTab\(viewId\) === "system" && viewId !== "systemGuide"/);
   assert.match(admin, /App\.t\("system_guide\.open"\)/);
   assert.match(admin, /App\.navigate\(guideLink\.href\)/);
-  assert.match(module, /systemGuide: async \(\) =>/);
-  assert.match(module, /loadScript\("\/js\/system-guide\.js"\)/);
+  assert.match(systemSource, /systemGuide: async \(\) =>/);
+  assert.match(systemSource, /loadScript\("\/js\/system-guide\.js"\)/);
 });
 
 test("read-only guide uses scoped topics and safe AJAX navigation", () => {
