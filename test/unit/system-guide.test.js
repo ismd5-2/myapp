@@ -36,7 +36,10 @@ test("all 16 current system tabs have complete detailed vi/en guides", () => {
   const group = admin.match(/system:\s*\{\s*tabs:\s*\[([\s\S]*?)\]\s*\}/);
   assert.ok(group, "system tabs must be discoverable");
   const actual = [...group[1].matchAll(/\["([^"]+)",/g)].map(match => match[1]);
-  assert.deepEqual(actual.filter(name => name !== "systemGuide"), expected);
+  assert.deepEqual(
+    actual.filter(name => name !== "systemGuide"),
+    expected
+  );
   assert.equal(actual.filter(name => name === "systemGuide").length, 1);
   for (const [language, dictionary] of Object.entries({ vi, en })) {
     for (const id of actual.filter(name => name !== "systemGuide")) {
@@ -49,7 +52,19 @@ test("all 16 current system tabs have complete detailed vi/en guides", () => {
       assert.ok(dictionary[id].controls.split("\n").length >= 3, language + ":" + id + " needs control glossary");
       assert.ok(dictionary[id].errors.split("\n").length >= 3, language + ":" + id + " needs troubleshooting");
     }
-    for (const key of ["title", "open", "intro", "visibility_note", "go_to_feature", "topics", "search", "no_results", "no_permission", "status_note", ...fields]) {
+    for (const key of [
+      "title",
+      "open",
+      "intro",
+      "visibility_note",
+      "go_to_feature",
+      "topics",
+      "search",
+      "no_results",
+      "no_permission",
+      "status_note",
+      ...fields
+    ]) {
       assert.ok(typeof dictionary[key] === "string" && dictionary[key].trim(), language + ":" + key);
     }
   }
