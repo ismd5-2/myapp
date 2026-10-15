@@ -57,14 +57,19 @@ window.renderDockerDetail = (panel, id, options = {}) => {
   auto.checked = true;
   autoLabel.append(auto, el("span", t("autoscroll"), "form-check-label"));
   const download = el("a", t("download"), "btn btn-sm btn-light-primary");
+  const mode = el("button", App.t("log_format.view_raw"), "btn btn-sm btn-light-info");
+  mode.type = "button";
+  let rawMode = false;
   download.rel = "nofollow";
   const warning = el("div", "", "text-warning fs-7 mb-2");
-  const logBox = el("pre", "", "bg-light rounded p-4 fs-7 overflow-auto text-break");
+  const logBox = el("div", "", "bg-light rounded p-4 fs-7 overflow-auto text-break");
+  logBox.setAttribute("role", "log");
+  logBox.setAttribute("aria-label", t("logs"));
   logBox.style.maxHeight = "360px";
   logBox.style.whiteSpace = "pre-wrap";
   logBox.style.overflowWrap = "anywhere";
   logBox.dataset.dockerLog = "1";
-  toolbar.append(tail, search, pause, autoLabel, download);
+  toolbar.append(tail, search, pause, autoLabel, mode, download);
   if (!canLogs) {
     toolbar.classList.add("d-none");
     logBox.classList.add("d-none");
@@ -97,8 +102,18 @@ window.renderDockerDetail = (panel, id, options = {}) => {
   }
   function renderLogs() {
     const term = search.value.toLocaleLowerCase();
-    const visible = term ? lines.filter(line => line.toLocaleLowerCase().includes(term)) : lines;
-    logBox.textContent = visible.join("\n") || t("empty");
+    const visible = term
+      ? lines.filter(line =>
+          (line.raw + " " + line.message + " " + window.QuangLogFormatter.summary(line))
+            .toLocaleLowerCase()
+            .includes(term)
+        )
+      : lines;
+    const fragment = document.createDocumentFragment();
+    for (const line of visible)
+      fragment.append(window.QuangLogFormatter.row(line, key => App.t(`log_format.${key}`), { raw: rawMode }));
+    if (!visible.length) fragment.append(el("span", t("empty"), "text-muted"));
+    logBox.replaceChildren(fragment);
     if (auto.checked) logBox.scrollTop = logBox.scrollHeight;
   }
   function receive(snapshot) {
@@ -112,8 +127,10 @@ window.renderDockerDetail = (panel, id, options = {}) => {
     if (snapshot.truncated) warning.textContent = t("truncated");
     if (Array.isArray(snapshot.lines)) {
       for (const line of snapshot.lines) {
-        const row = (line.timestamp ? line.timestamp + " " : "") + String(line.text || "").slice(0, 2048);
-        lines.push(row);
+        const raw = String(line.text || "").slice(0, 2048);
+        const parsed = window.QuangLogFormatter.parse(raw, line.timestamp);
+        parsed.raw = (line.timestamp ? line.timestamp + " " : "") + raw;
+        lines.push(parsed);
       }
       if (lines.length > 500) {
         lines = lines.slice(-500);
@@ -169,6 +186,12 @@ window.renderDockerDetail = (panel, id, options = {}) => {
     void loadDetail();
     if (!paused) watch();
   }
+  function changeMode() {
+    rawMode = !rawMode;
+    mode.textContent = App.t(`log_format.${rawMode ? "view_formatted" : "view_raw"}`);
+    renderLogs();
+  }
+  mode.addEventListener("click", changeMode);
   pause.addEventListener("click", pauseToggle);
   refresh.addEventListener("click", refreshAll);
   tail.addEventListener("change", changeTail);
@@ -197,6 +220,7 @@ window.renderDockerDetail = (panel, id, options = {}) => {
     socket?.off("disconnect", disconnected);
     socket?.off("system:docker-log", receive);
     document.removeEventListener("visibilitychange", visibility);
+    mode.removeEventListener("click", changeMode);
     pause.removeEventListener("click", pauseToggle);
     refresh.removeEventListener("click", refreshAll);
     tail.removeEventListener("change", changeTail);

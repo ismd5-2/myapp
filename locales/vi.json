@@ -1,4 +1,14 @@
 {
+  "log_format": {
+    "cache_initialized": "Hệ thống Cache đã khởi tạo",
+    "cache_failed": "Hệ thống Cache khởi tạo thất bại",
+    "request_completed": "Yêu cầu đã xử lý thành công",
+    "request_failed": "Xử lý yêu cầu thất bại",
+    "request_rejected": "Yêu cầu đã bị từ chối",
+    "view_raw": "Xem log gốc",
+    "view_formatted": "Xem log dễ đọc",
+    "timestamp_utc": "Thời gian theo UTC (giữ nguyên giờ trong log gốc)"
+  },
   "docker_build": {
     "policy_not_configured": "Chưa cấu hình danh sách dịch vụ Docker được phép Build/Update trên máy chủ. Xem docs/DOCKER_ADMIN_D4.md; hiện chưa có lệnh nào được thực hiện.",
     "not_allowlisted": "Dịch vụ này chưa được cho phép Build/Update. Kiểm tra policy máy chủ hoặc sử dụng pipeline deploy QuangIT.",

@@ -95,8 +95,28 @@ test(
             logTail: "TOKEN=secret-browser-test\n<img src=x onerror=alert(1)>\nD4 browser proof"
           };
         }
-        if (command.startsWith("docker-detail ") || command.startsWith("docker-logs "))
-          throw new Error("details_not_in_qa_scope");
+        if (command.startsWith("docker-detail "))
+          return {
+            containerId,
+            imageId: oldImage,
+            restartCount: 0,
+            cpuPercent: 0.1,
+            memoryBytes: 1024,
+            memoryLimitBytes: 1048576,
+            collectedAt: new Date().toISOString()
+          };
+        if (command.startsWith("docker-logs "))
+          return {
+            containerId,
+            status: "online",
+            collectedAt: new Date().toISOString(),
+            truncated: false,
+            lines: [
+              '2026-10-15T04:29:37.167Z {"time":"2026-10-15T04:29:37.167Z","level":"info","message":"cache.initialized","driver":"redis","redis":"up","fallback":false}',
+              '2026-10-15T04:29:38.167Z {"time":"2026-10-15T04:29:38.167Z","level":"error","message":"cache.failed","redis":"unknown"}',
+              "2026-10-15T04:29:39.167Z <img src=x onerror=window.d4BrowserInjection++>"
+            ]
+          };
         throw new Error("unexpected_host_command:" + command);
       };
       server = createApp().listen(0, "127.0.0.1");
@@ -171,6 +191,43 @@ test(
           await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
           true,
           "Docker admin page must fit viewport without horizontal clipping"
+        );
+
+        // Real Docker log pane must show the shared Metronic formatter and preserve raw toggle.
+        await page.locator("tbody tr .dropdown-toggle").click();
+        await page.evaluate(() => {
+          [...document.querySelectorAll("tbody tr .dropdown-item")]
+            .find(el => el.textContent === App.t("docker_observe.logs"))
+            .click();
+        });
+        await page.waitForFunction(() =>
+          document.querySelector('[data-docker-log="1"]')?.textContent.includes(App.t("log_format.cache_initialized"))
+        );
+        const prettyLog = await page.$eval('[data-docker-log="1"]', el => el.textContent);
+        assert(prettyLog.includes("04:29:37 15/10/2026"));
+        assert(prettyLog.includes(lang === "vi" ? "Hệ thống Cache đã khởi tạo" : "Cache system initialized"));
+        assert.equal(await page.$('[data-docker-log="1"] img'), null);
+        assert.equal(
+          await page.$eval('[data-docker-log="1"]', el => el.querySelectorAll(".text-info").length > 0),
+          true
+        );
+        assert.equal(
+          await page.$eval('[data-docker-log="1"]', el => el.querySelectorAll(".text-danger").length > 0),
+          true
+        );
+        await page.evaluate(() => {
+          [...document.querySelectorAll("button")].find(el => el.textContent === App.t("log_format.view_raw")).click();
+        });
+        await page.waitForFunction(() =>
+          document.querySelector('[data-docker-log="1"]')?.textContent.includes("cache.initialized")
+        );
+        await page.evaluate(() => {
+          [...document.querySelectorAll("button")]
+            .find(el => el.textContent === App.t("log_format.view_formatted"))
+            .click();
+        });
+        await page.waitForFunction(() =>
+          document.querySelector('[data-docker-log="1"]')?.textContent.includes(App.t("log_format.cache_failed"))
         );
 
         const startsBefore = startCount;

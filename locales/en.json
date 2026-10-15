@@ -1,4 +1,14 @@
 {
+  "log_format": {
+    "cache_initialized": "Cache system initialized",
+    "cache_failed": "Cache system initialization failed",
+    "request_completed": "Request processed successfully",
+    "request_failed": "Request processing failed",
+    "request_rejected": "Request rejected",
+    "view_raw": "View raw logs",
+    "view_formatted": "View formatted logs",
+    "timestamp_utc": "UTC timestamp (original log clock)"
+  },
   "docker_build": {
     "policy_not_configured": "Docker Build/Update host policy is not configured. See docs/DOCKER_ADMIN_D4.md; no build was started.",
     "not_allowlisted": "This service is not approved for Build/Update. Review the host policy or use the QuangIT release pipeline.",
