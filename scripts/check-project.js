@@ -24,6 +24,12 @@ const viKeys = flatten(vi),
   enKeys = flatten(en);
 if (JSON.stringify(viKeys) !== JSON.stringify(enKeys)) fail("Locale keys differ between vi and en");
 else ok(`Locale parity (${viKeys.length} keys)`);
+try {
+  const coverage = require("./check-admin-guides").checkAdminGuides();
+  ok("Complete vi/en Admin guides for " + coverage.system + " System and " + coverage.advanced + " Advanced System tabs");
+} catch (error) {
+  fail(error.message);
+}
 
 const compose = fs.readFileSync(path.join(root, "docker-compose.yml"), "utf8");
 const jwtLine = compose.split(/\r?\n/).find(line => line.trim().startsWith("JWT_SECRET:")) || "";
