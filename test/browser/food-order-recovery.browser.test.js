@@ -69,7 +69,9 @@ test("guest checkout reload recovery on mobile/desktop vi/en with real DOM", { t
       "/api/addons/food-order/assets/assets/menu.css": addon + "assets/menu.css",
       "/js/i18n.js": "public/js/i18n.js",
       "/js/ui-feedback.js": "public/js/ui-feedback.js",
-      "/css/ui-feedback.css": "public/css/ui-feedback.css"
+      "/css/ui-feedback.css": "public/css/ui-feedback.css",
+      "/plugins/global/plugins.bundle.css": "public/plugins/global/plugins.bundle.css",
+      "/css/style.bundle.css": "public/css/style.bundle.css"
     };
     if (assets[route]) {
       res.setHeader("content-type", route.endsWith(".css") ? "text/css" : "application/javascript");
@@ -82,6 +84,7 @@ test("guest checkout reload recovery on mobile/desktop vi/en with real DOM", { t
       return;
     }
     const language = url.searchParams.get("lang") || "vi";
+    const messages = flatten(JSON.parse(fs.readFileSync("locales/" + language + ".json")));
     res.setHeader("content-type", "text/html; charset=utf-8");
     res.end(
       ejs.render(fs.readFileSync(addon + "views/menu.ejs", "utf8"), {
@@ -89,7 +92,8 @@ test("guest checkout reload recovery on mobile/desktop vi/en with real DOM", { t
         csrfToken: "test",
         presentation: {},
         user: null,
-        i18n: { language, messages: flatten(JSON.parse(fs.readFileSync("locales/" + language + ".json"))) }
+        t: (key, vars = {}) => String(messages[key] || key).replace(/{{(\\w+)}}/g, (_, name) => vars[name] ?? ""),
+        i18n: { language, messages }
       })
     );
   });

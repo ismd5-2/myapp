@@ -1,3 +1,9 @@
+## Menu & Đặt món F2 — source implementation / acceptance · 2026-10-16
+
+Addon mẫu 1.10.0: giao diện khách dùng CSS Metronic 8.2.1, component card/button/form/badge; layout responsive và dialog native có nhãn truy cập. Sáng/tối theo lựa chọn hệ thống/người dùng, giữ màu nhấn của quán. Việt/Anh toàn bộ chữ giao diện khách và lỗi checkout/quote/receipt/feedback; dữ liệu do quán nhập giữ nguyên. Đổi ngôn ngữ qua /change-language, giữ URL bàn.
+
+Sửa size/topping/ghi chú trong giỏ, xem lại từng món và phí giao hàng, mức đơn tối thiểu, tìm không dấu/chữ hoa Đ và xóa tìm kiếm. Giữ backend tính giá, CSRF, token riêng tư và recovery F1. Mongo/Chromium cô lập: 24 checkout vi/en × light/dark × 390/1280 × dine-in/takeaway/delivery, coupon/DB totals/edit/XSS/keyboard/language route PASS; lỗi coupon API đúng bản dịch. F1 browser fixture PASS. VPS Fast CI 47/47 PASS, static/format/hygiene PASS; browser final 2/2 PASS (24 real Mongo checkout cases + F1 fixture); PR/runtime evidence ghi tại PR phát hành; package production và trạng thái bật/tắt phải xác minh riêng. Không Full CI; F3–F6 chưa bắt đầu.
+
 ## F1 — phát hành đã xác minh · 2026-10-16
 
 PR #82 đã merge: 7f5cae8116c2b1a37e1e5e1d21a72f5e4e9683d3. PR CI 38787012809, main CI 38787144796 và Deploy Production 38787197192 đều completed/success. Kiểm tra ngày 16/10: runtime RELEASE_SHA trùng commit; /api/system/health và /api/system/ready trả HTTP 200.
