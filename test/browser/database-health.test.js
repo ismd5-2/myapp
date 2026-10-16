@@ -67,23 +67,30 @@ test(
             document.querySelector("[data-core-tab].active") &&
             document.querySelector("[data-admin-root]")?.dataset.adminView === "core"
         );
-        // Locator visibility ignores fixed-header occlusion. Centre the real tab before hit-testing/clicking.
-        await page.$eval('[data-core-tab="database"]', element =>
-          element.scrollIntoView({ block: "center", inline: "center" })
-        );
-        await page.waitForFunction(() => {
-          const target = document.querySelector('[data-core-tab="database"]');
-          if (!target) return false;
-          const box = target.getBoundingClientRect();
-          return (
-            document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)?.closest("[data-core-tab]") ===
-            target
+        // A delegated database reader starts on this tab already. Clicking it again
+        // starts a fragment navigation while selectors can still match the old view.
+        if (!(await page.$('[data-core-tab="database"].active'))) {
+          // Centre the tab so fixed headers cannot occlude the real user click.
+          await page.$eval('[data-core-tab="database"]', element =>
+            element.scrollIntoView({ block: "center", inline: "center" })
           );
-        });
-        await page.locator('[data-core-tab="database"]').click();
-        await page.waitForSelector("[data-database-health] table");
+          await page.waitForFunction(() => {
+            const target = document.querySelector('[data-core-tab="database"]');
+            if (!target) return false;
+            const box = target.getBoundingClientRect();
+            return (
+              document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)?.closest("[data-core-tab]") ===
+              target
+            );
+          });
+          await page.locator('[data-core-tab="database"]').click();
+          await page.waitForFunction(() => new URL(location.href).searchParams.get("coreTab") === "database");
+        }
         await page.waitForFunction(
           () =>
+            document.querySelector("[data-admin-root]")?.dataset.adminView === "core" &&
+            document.querySelector('[data-core-tab="database"].active') &&
+            document.querySelector("[data-database-health] table") &&
             App.socket?.connected &&
             document.querySelector("[data-database-refresh]")?.disabled === false &&
             !document.querySelector(".page-loader.show")
@@ -94,6 +101,7 @@ test(
           await page.locator("[data-database-repair]").click();
           await page.waitForSelector(".swal2-popup", { visible: true });
           await page.locator(".swal2-cancel").click();
+          await page.waitForSelector(".swal2-popup", { hidden: true });
           assert.equal(repairRequests, 0);
         } else {
           assert.equal(await page.$("[data-database-repair]"), null);

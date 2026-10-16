@@ -91,6 +91,9 @@ test(
         const clickTab = async id => {
           const selector = '[data-core-tab="' + id + '"]';
           await page.waitForSelector(selector);
+          // Reader grants can make this the initial tab; avoid starting a second
+          // fragment navigation while the old view still satisfies selectors.
+          if (await page.$(selector + ".active")) return;
           await page.$eval(selector, element => element.scrollIntoView({ block: "center", inline: "center" }));
           await page.waitForFunction(
             selector => {
@@ -105,8 +108,14 @@ test(
           await page.locator(selector).click();
         };
         await clickTab("loadbalancer");
-        await page.waitForSelector("[data-lb-inventory] table");
-        await page.waitForFunction(() => App.socket?.connected);
+        await page.waitForFunction(
+          () =>
+            document.querySelector('[data-core-tab="loadbalancer"].active') &&
+            document.querySelector("[data-admin-root]")?.dataset.adminView === "core" &&
+            document.querySelector("[data-lb-inventory] table") &&
+            App.socket?.connected &&
+            !document.querySelector(".page-loader.show")
+        );
         if (user === admin) {
           await page.locator('[data-lb-field="id"]').fill("server-a");
           await page.locator('[data-lb-field="name"]').fill("<img src=x onerror=alert(1)>");
