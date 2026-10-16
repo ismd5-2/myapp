@@ -68,6 +68,7 @@ module.exports = {
   socialLogin: require("./socialLogin"),
   loginMethodsSettings: require("./loginMethodsSettings"),
   loginCaptcha: require("./loginCaptcha"),
+  nativeCaptcha: require("./nativeCaptcha"),
   telegramLogin: require("./telegramLogin"),
   passkeys,
   loginSecurity: require("./loginSecurity"),

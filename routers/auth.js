@@ -117,7 +117,8 @@ router.post("/register", authLimiter, async (req, res, next) => {
       return res.apiError(400, "auth.password_mismatch");
     }
 
-    await services.loginCaptcha.verify(req.body?.captchaToken, req, "register");
+    if (req.body?.nativeCaptcha) await services.nativeCaptcha.consume(req, "register");
+    else await services.loginCaptcha.verify(req.body?.captchaToken, req, "register");
     const requireEmailVerification = services.siteSettings.get().requireEmailVerification === true;
     const user = await authService.register({
       name,
@@ -153,8 +154,10 @@ router.post("/login", authLimiter, accountLimiter, async (req, res, next) => {
       return res.apiError(400, "auth.login_fields_required");
     }
 
-    if (await services.loginCaptcha.required(identifier, req))
-      await services.loginCaptcha.verify(req.body?.captchaToken, req, "login");
+    if (await services.loginCaptcha.required(identifier, req)) {
+      if (req.body?.nativeCaptcha) await services.nativeCaptcha.consume(req, "login");
+      else await services.loginCaptcha.verify(req.body?.captchaToken, req, "login");
+    }
     const user = await authService.authenticate(identifier, password);
 
     if (!user) {
@@ -366,6 +369,7 @@ router.post("/logout", async (req, res, next) => {
 
 // GET /api/auth/me — thông tin người dùng đang đăng nhập (đã lọc field nhạy cảm).
 router.get("/me", middleware.auth, (req, res) => {
+  if (maintenancePolicy.enabled() && req.user.role !== "admin") return res.apiError(403, "maintenance.admin_only");
   return res.apiSuccess({ user: req.user });
 });
 

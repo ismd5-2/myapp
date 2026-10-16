@@ -1,3 +1,11 @@
+## Android A2 auth and development signing — 2026-10-16
+
+Deploy backend through the existing CI/deploy pipeline. A2 adds NativeCaptcha hash/state records with unique idHash and TTL expiresAt; no user-schema migration, new secret/env, port or production writable volume. Error responses add messageKey for known i18n keys while keeping the existing envelope. HTTPS assetlinks merges a separate native development certificate with existing TWA bindings; verify the public response after deploy. No host updater-script synchronization is needed.
+
+On the Android builder, preserve /opt/quangit-android/debug-home/debug.keystore (directory700/key600), separate from the existing release key. Native builds compare the resulting APK certificate with android/native/debug-certificate.json and fail on mismatch. Restore the preserved native-dev key when moving builders; do not generate over the release key or claim TWA update compatibility. App versionCode2/package pro.quangit.app.native.dev is development-only; release variant remains disabled.
+
+Rollback to the prior backend/source through the usual verified pipeline; retain DB/signing data. The old backend ignores NativeCaptcha records and a new client must fail closed if handoff endpoints are absent. Production reCAPTCHA v2 stays enabled; doubles are not live-provider evidence. Android Keystore, verified App Links and physical-phone acceptance are A4 gates. See docs/ANDROID_A2_AUTH.md and docs/ANDROID_NATIVE_BUILDER.md. No Full CI.
+
 ## Docker D4 build jobs — 2026-10-15 (NOT DEPLOYED)
 
 After explicit D4 PR approval/merge, sync `scripts/update-agent.php` and `scripts/docker-build-agent.php` to forced-command host `/www/server/app-update` in same release. Preserve existing D1–D3 scripts/SSH key fingerprint and `/tmp/quangit-deploy.lock`; no added ports/env/production volumes. Policy `/www/backup/app-updates/docker-build/policy.json` is **absent by default**, so no target may build/update. Review only supported git-clean Compose sources with exact image refs and healthchecks; application release deployments still require `deploy.sh` and CI gates. Host persists receipts/log independently of app restart; rollback image is not database rollback. See docs/DOCKER_ADMIN_D4.md for staged rollout, data limitations, emergency host log/status path. Full CI only by explicit owner request.

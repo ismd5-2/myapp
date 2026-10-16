@@ -10,11 +10,10 @@ test("runtime branding comes from APP_NAME", () => {
   const view = read("services/view.js");
   const pages = read("routers/pages.js");
   const auth = read("services/auth.js");
-  const locales = read("locales/vi.json") + read("locales/en.json");
   assert.match(view, /process\.env\.APP_NAME/);
   assert.match(pages, /process\.env\.APP_NAME/);
   assert.match(auth, /process\.env\.APP_NAME/);
-  assert.doesNotMatch(view + pages + auth + locales, /QuangIT/i);
+  assert.doesNotMatch(view + pages + auth, /["\x27]QuangIT["\x27]/i);
 });
 
 test("fresh install has a locked first-run setup flow", () => {
@@ -40,7 +39,6 @@ test("application runtime contains no hard-coded legacy brand", () => {
     "middleware",
     "models",
     "views",
-    "locales",
     "public/js"
   ];
   const extensions = new Set([".js", ".ejs", ".json", ".yml", ".yaml"]);
@@ -61,7 +59,15 @@ test("application runtime contains no hard-coded legacy brand", () => {
         extensions.has(path.extname(file)) ||
         ["app.js", "server.js", "docker-compose.yml"].includes(path.basename(file))
     )
-    .filter(file => /quangit/i.test(fs.readFileSync(file, "utf8")))
+    .filter(file => {
+      // Managed translations, immutable package/project IDs and storage identifiers are not branding fallbacks.
+      const source = fs
+        .readFileSync(file, "utf8")
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/["'](?:pro\.quangit\.app|quangitpro|quangit_pwa_launch_checked)["']/g, "")
+        .replace(/__quangitMobileDashboard/g, "");
+      return /quangit/i.test(source);
+    })
     .map(file => path.relative(root, file));
   assert.deepEqual(offenders, []);
 });
@@ -76,7 +82,7 @@ test("page skeleton is reused without flashing on fast AJAX navigation", () => {
   const scripts = read("public/js/scripts.js");
   assert.match(container, /class="page-loader show" aria-hidden="false"/);
   assert.match(container, /app-skeleton-page/);
-  assert.match(scripts, /function showPageLoader\(\)/);
+  assert.match(scripts, /function showPageLoader\(route = false\)/);
   assert.match(scripts, /function hidePageLoader\(token = null\)/);
   assert.match(scripts, /function schedulePageLoader\(delay = 120\)/);
   assert.match(scripts, /180 - \(performance\.now\(\) - pageLoaderShownAt\)/);

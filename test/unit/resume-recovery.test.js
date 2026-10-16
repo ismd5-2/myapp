@@ -11,7 +11,7 @@ test("core Metronic stylesheets are marked for lifecycle recovery", () => {
   const container = read("views/themes/default/container.ejs");
   assert.match(container, /plugins\.bundle\.css[^>]+data-app-core-style="plugins"/);
   assert.match(container, /style\.bundle\.css[^>]+data-app-core-style="theme"/);
-  assert.match(container, /css\/custom\.css[^>]+data-app-core-style="custom"/);
+  assert.match(container, /css\/custom\.css[^\r\n]+data-app-core-style="custom"/);
 });
 
 test("returning from background probes Bootstrap and reloads broken core styles", () => {

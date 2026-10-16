@@ -75,3 +75,9 @@ SDK/Gradle/downloads/cache có thể tái tạo. Thư mục source Git, log kế
 ## A1 native project
 
 The command native builds android/native (core:test, app:assembleDebug, app:lintDebug); native-probe explicitly runs the Kotlin anonymous read-only contract probe against quangit.pro. Output out/quangit-native-debug.apk uses development package pro.quangit.app.native.dev. Release disabled; no keystore access. See [ANDROID_A1_CONTRACT.md](ANDROID_A1_CONTRACT.md).
+
+## A2 — stable native-dev signing
+
+A2 native uses versionCode2/0.2.0-A2 and package pro.quangit.app.native.dev; release stays disabled. Builder mounts its dedicated debug-home to /root/.android, keeps directory700/key600 and compares the signed APK SHA-256 certificate against android/native/debug-certificate.json. Save/restore this key securely when moving to VPS2 or rebuilding the host; otherwise existing native-dev installs cannot update. Never replace the separate release keystore. The checked certificate is public; its private key is outside source and must not be committed.
+
+[Auth implementation, tests and Android acceptance limits](ANDROID_A2_AUTH.md). A normal native build runs core:test, assembleDebug and lintDebug, then verifies package/signature/certificate. A certificate mismatch fails the build rather than silently publishing an APK under a new key. The snapshot builder and its logs/APK remain under /opt/quangit-android; SOURCE_COMMIT and a sorted native-file SHA manifest associate them with reviewed source.

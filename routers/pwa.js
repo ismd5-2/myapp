@@ -10,6 +10,15 @@ const s3 = require("../services/storageS3");
 const { pipeline } = require("node:stream/promises");
 const router = express.Router();
 const mobileApp = require("../services/mobileApp");
+const nativeCertificate = require("../android/native/debug-certificate.json");
+const nativeLink = {
+  relation: ["delegate_permission/common.handle_all_urls"],
+  target: {
+    namespace: "android_app",
+    package_name: nativeCertificate.packageName,
+    sha256_cert_fingerprints: [nativeCertificate.sha256]
+  }
+};
 
 const PUBLIC = path.join(__dirname, "..", "public");
 
@@ -38,9 +47,12 @@ async function sendIcon(res, key, fallback) {
   res.type("image/png").sendFile(configuredIcon(key, fallback));
 }
 
-// Digital Asset Links stays empty until real app-signing fingerprints are configured.
+// Keep configured TWA bindings separate from the verified native development certificate.
 router.get("/.well-known/assetlinks.json", (req, res) => {
-  res.set("Cache-Control", "no-store").type("application/json").send(mobileApp.assetLinks());
+  res
+    .set("Cache-Control", "no-store")
+    .type("application/json")
+    .send([...mobileApp.assetLinks(), nativeLink]);
 });
 // Public diagnostics only. Navigations and assets are still network-first.
 router.get("/api/mobile/version", (req, res) => {

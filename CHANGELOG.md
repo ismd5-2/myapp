@@ -1,3 +1,11 @@
+## Android A2 native authentication — 2026-10-16
+
+- Add native Compose vi/en password sign-in, registration, email verification/recovery, 2FA/approval, forced-password and session controls; verify identity/grants on the server.
+- Add encrypted Android Keystore/AtomicFile remembered sessions, lifecycle Socket.IO invalidation and one-time proof-bound browser CAPTCHA handoff; keep web CSRF/provider/account checks.
+- Persist a separate native-dev signing key, validate the APK certificate and publish its distinct HTTPS App Links binding. Native release and replacement of TWA remain disabled.
+- Refresh stale unit assertions for current loader/versioned styles and editable branding; make standalone PHP CI fixtures use isolated temporary state. No Full CI; native physical-device/live-provider acceptance and A3 Dashboard remain separate.
+- Runbook and local acceptance: docs/ANDROID_A2_AUTH.md. Exact CI/merge/runtime evidence is recorded at the release PR.
+
 ## Android A1 native foundation — 2026-10-16
 
 - Audit existing auth/Admin API, session/CSRF/challenge/reset/permission contracts and remaining browser/Keystore/device gates.

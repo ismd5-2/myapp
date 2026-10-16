@@ -1,4 +1,14 @@
 <?php
+// Standalone invocation must never use the host production evidence/cache path.
+if (!getenv('SYSTEM_CI_STATE_FILE')) {
+    $fixtureDir = sys_get_temp_dir() . '/system-ci-fixture-' . bin2hex(random_bytes(8));
+    mkdir($fixtureDir, 0700, true);
+    putenv('SYSTEM_CI_STATE_FILE=' . $fixtureDir . '/ci.json');
+    register_shutdown_function(static function() use ($fixtureDir): void {
+        foreach (glob($fixtureDir . '/*') ?: [] as $file) unlink($file);
+        rmdir($fixtureDir);
+    });
+}
 require "scripts/system-ci.php";
 $sha = str_repeat("a", 40);
 $run = ["id"=>12, "head_sha"=>str_repeat("b",40), "head_branch"=>"main",

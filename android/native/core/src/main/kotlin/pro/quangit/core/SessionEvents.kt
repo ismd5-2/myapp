@@ -1,0 +1,50 @@
+package pro.quangit.core
+
+import io.socket.client.Ack
+import io.socket.client.IO
+import io.socket.client.Socket
+import org.json.JSONObject
+import java.net.URI
+
+enum class SessionEvent { CONNECTED, DISCONNECTED, REVOKED, PERMISSIONS_CHANGED, APPROVED, REJECTED, EXPIRED }
+
+// Owned by one foreground screen. Closing removes every listener and transport.
+internal fun sessionObserver(origin: String, client: okhttp3.OkHttpClient,
+    challenge: PendingChallenge?, callback: (SessionEvent) -> Unit): AutoCloseable {
+    val options = IO.Options().apply {
+        forceNew = true
+        multiplex = false
+        transports = arrayOf("websocket")
+        reconnection = true
+        reconnectionAttempts = 5
+        reconnectionDelay = 1000
+        reconnectionDelayMax = 10000
+        timeout = 15000
+        extraHeaders = mapOf("User-Agent" to listOf("QuangIT-Native/0.2 Android"))
+        callFactory = client
+        webSocketFactory = client
+    }
+    val socket = IO.socket(URI.create(origin), options)
+    fun approval(value: Any?) {
+        val state = (value as? JSONObject)?.optString("state")
+        when (state) {
+            "approved" -> callback(SessionEvent.APPROVED)
+            "rejected", "denied" -> callback(SessionEvent.REJECTED)
+            "expired", "invalid" -> callback(SessionEvent.EXPIRED)
+        }
+    }
+    socket.on(Socket.EVENT_CONNECT) {
+        callback(SessionEvent.CONNECTED)
+        if (challenge?.kind == ChallengeKind.APPROVAL) {
+            socket.emit("auth:approval-watch", JSONObject().put("challenge", challenge.value),
+                Ack { args -> approval(args.firstOrNull()) })
+        }
+    }
+    socket.on(Socket.EVENT_DISCONNECT) { callback(SessionEvent.DISCONNECTED) }
+    socket.on(Socket.EVENT_CONNECT_ERROR) { callback(SessionEvent.DISCONNECTED) }
+    socket.on("permissions:changed") { callback(SessionEvent.PERMISSIONS_CHANGED) }
+    socket.on("auth:session-replaced") { callback(SessionEvent.REVOKED) }
+    socket.on("auth:approval-state") { args -> approval(args.firstOrNull()) }
+    socket.connect()
+    return AutoCloseable { socket.off(); socket.disconnect(); socket.close() }
+}

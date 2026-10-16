@@ -1,3 +1,7 @@
+## Android A2 — xác thực native · 2026-10-16
+
+A2 triển khai Compose vi/en login/register/forgot/reset/verify, 2FA/phê duyệt, forced password, Keystore vault/remember, logout/thu hồi/reconnect và CAPTCHA browser ticket proof dùng một lần. Native-dev versionCode2, chữ ký debug ổn định riêng, App Links/DAL tách TWA; release variant vẫn tắt. [Phạm vi, runbook và giới hạn](ANDROID_A2_AUTH.md), Issue [#90](https://github.com/isbase64/myapp/issues/90). Exact-head CI/merge/deploy/runtime và APK evidence được ghi ở PR phát hành. Không Full CI. A3 Dashboard và A4 Android thật/live CAPTCHA/Keystore/App Links verification vẫn PENDING; không đánh dấu UI thiết bị PASS.
+
 ## Android A1 — API contract và nền native · 2026-10-16
 
 A1: audit 50 auth/276 admin/3 system registrations, contract cookie/CSRF/session/challenge/permissions và các gate CAPTCHA/browser handoff/reset. Nền Kotlin/JVM + Compose tại android/native, debug package riêng, release tắt. 17 Kotlin/TLS tests, build/lint/signature/package và probe read-only client Kotlin thực PASS; lint 0 lỗi/4 cảnh báo. Chưa có form auth/Admin Dashboard hoặc nghiệm thu thiết bị. [Contract và evidence](ANDROID_A1_CONTRACT.md); exact-head CI/merge/runtime tại PR. Không Full CI. A2–A4 vẫn PENDING.

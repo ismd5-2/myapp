@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="<%=lang%>">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="<%=csrfToken%>">
+  <script nonce="<%=cspNonce%>">
+    (() => {
+      let theme = localStorage.getItem("data-bs-theme") || <%-JSON.stringify(systemData.dynamicConfig.site_theme || "system")%>;
+      if (theme === "system") theme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      document.documentElement.setAttribute("data-bs-theme", theme);
+    })();
+  </script>
+  <meta name="robots" content="noindex,nofollow">
+  <title><%=t("native_auth.captcha_title")%> - <%=systemData.dynamicConfig.site_name%></title>
+  <link href="/plugins/global/plugins.bundle.css" rel="stylesheet">
+  <link href="/css/style.bundle.css" rel="stylesheet">
+  <link href="/css/ui-feedback.css" rel="stylesheet">
+</head>
+<body class="app-blank">
+  <main class="d-flex flex-column align-items-center p-8 gap-6">
+    <h1><%=systemData.dynamicConfig.site_name%></h1>
+    <h2><%=t("native_auth.captcha_title")%></h2>
+    <p class="text-center"><%=t("native_auth.captcha_help")%></p>
+    <div id="native-captcha-widget"></div>
+    <button type="button" id="native-captcha-submit" class="btn btn-primary" disabled><%=t("native_auth.verify")%></button>
+    <p id="native-captcha-state" role="status"></p>
+  </main>
+  <%-include('../footer/config')%>
+  <script src="/plugins/global/plugins.bundle.js"></script>
+  <script src="/js/scripts.bundle.js"></script>
+  <script src="/js/ui-feedback.js"></script>
+  <script src="/js/scripts.js"></script>
+  <script src="/js/native-captcha.js"></script>
+</body>
+</html>

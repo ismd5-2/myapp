@@ -17,7 +17,13 @@ module.exports = (req, res, next) => {
     res.status(code).json({ status: true, code, message: localize(message, vars), data });
 
   res.apiError = (code = 500, error = "errors.internal", vars = {}) =>
-    res.status(code).json({ status: false, code, message: localize(error, vars), data: null });
+    res.status(code).json({
+      status: false,
+      code,
+      message: localize(error, vars),
+      messageKey: i18n.has(req.lang, error) ? error : null,
+      data: null
+    });
 
   navigation.middleware(req, res, next);
 };

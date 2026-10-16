@@ -116,7 +116,9 @@ module.exports = (req, res, next) => {
 
   const policy = buildPolicy({
     appearance: !protectedPage,
-    captcha: /^\/auth\/(?:login|register)\/?$/.test(req.path) && globalThis.configs?.login_captcha_enabled === true,
+    captcha:
+      /^\/auth\/(?:login|register|native-captcha)\/?$/.test(req.path) &&
+      globalThis.configs?.login_captcha_enabled === true,
     nonce,
     strictScript
   });
