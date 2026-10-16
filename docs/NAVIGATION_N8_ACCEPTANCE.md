@@ -1,6 +1,8 @@
 # N8 — Navigation acceptance, canary and rollback
 
-Issue [#48](https://github.com/isbase64/myapp/issues/48), Epic [#40](https://github.com/isbase64/myapp/issues/40). Branch codex/navigation-n8. Baseline main and deployed core: 700a635f551759fedb82101c556a1eb02ed7055f (N7). N8 adds diagnostics, regression coverage, handover and a narrow Metronic refresh compatibility fix. It does not replace the router, security policy, financial workflows, vendor assets or installed addons. The candidate fix is not yet deployed; the production observations below describe the N7 baseline.
+> **Cập nhật 16/10/2026:** N8 đã merge/deploy qua PR #57 ngày 15/10. Nội dung dưới giữ snapshot baseline/candidate có ngày riêng; xem [Báo cáo nghiệm thu 16/10/2026](NAVIGATION_FINAL_ACCEPTANCE_20261016.md) cho nghiệm thu lại web và trạng thái triển khai mới. Android thật chưa được chứng nhận, theo dõi riêng theo định hướng ứng dụng native.
+
+Issue [#48](https://github.com/isbase64/myapp/issues/48), Epic [#40](https://github.com/isbase64/myapp/issues/40). Branch codex/navigation-n8. Baseline main and deployed core: 700a635f551759fedb82101c556a1eb02ed7055f (N7). N8 adds diagnostics, regression coverage, handover and a narrow Metronic refresh compatibility fix. It does not replace the router, security policy, financial workflows, vendor assets or installed addons. At the time of this historical snapshot the candidate fix was not yet deployed; PR #57 later shipped it at 2c7a2b8. The production observations in this snapshot describe the N7 baseline.
 
 ## Dependencies and environment
 
@@ -88,4 +90,6 @@ Physical Android/PWA/TWA is pending until a real device with permission is avail
 
 On the owner's Android: open/reopen the installed PWA/TWA; check home → account → wallet/cart → addons → Admin (if authorized), back/forward and deep link refresh; confirm footer 4/5 tabs, keyboard/safe-area, vi/en and light/dark; test slow-load Wait/Reload and offline/Retry; verify return from external/download/auth flows and correct runtime SHA. Record device/browser/APK version, time, route pairs and PASS/FAIL without sharing session cookies or private data.
 
-Issue #48 and Epic #40 must remain open while required device acceptance or any failed staging/canary gate remains unresolved. No Full CI was requested or run. Final command results, durations, SHA and CI/PR links are recorded in the N8 PR and machine-readable evidence in navigation-n8/.
+Historical closure gate: Issue #48 and Epic #40 were kept open while physical-device acceptance was pending. The 2026-10-16 web acceptance records the updated scope and tracks the unperformed Android device gate separately; it does not certify a physical PWA/TWA. No Full CI was requested or run. Final command results, durations, SHA and CI/PR links are recorded in the N8 PR and machine-readable evidence in navigation-n8/.
+
+Android native và gate thiết bị thật được theo dõi riêng tại [#81](https://github.com/isbase64/myapp/issues/81); chưa có chứng nhận Android/PWA/TWA thật.

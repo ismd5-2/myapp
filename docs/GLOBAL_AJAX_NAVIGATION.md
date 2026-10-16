@@ -77,7 +77,7 @@ JS đã minify của Metronic/vendor hay bản sao third-party; đổi routing t
 không hỗ trợ SSR fragment sẽ fallback sang native document theo
 Content-Type/CSP nhằm tránh giao diện bị lỗi.
 
-Native TWA/PWA sử dụng cùng router và tiếp tục áp dụng website updates khi
+Bản TWA/PWA hiện có sử dụng cùng router và tiếp tục áp dụng website updates khi
 mở lại, không đòi build APK Android.
 
 ## Giới hạn thực tế & trải nghiệm loading (2026-10-14)
@@ -95,3 +95,9 @@ Router gửi X-App-From-Layout/Scope và chỉ mount contract N2 version 1, frag
 ## N5 — Public/Profile và standalone
 
 Profile tabs dùng các URL SSR thường với router N3; các trang Public Metronic cùng appearance dùng AJAX khi contract v1 phù hợp. Personal Profile 1.0.4 khai báo standalone/native và có bootstrap nhẹ App.navigate/loadPage chỉ điều hướng native, theme/vi/en/page-loader; không fetch/mount Protected HTML. Site / do addon chọn vẫn native, cùng CSS/SEO/preview guards. Xem [NAVIGATION_N5_PUBLIC_PROFILE.md](NAVIGATION_N5_PUBLIC_PROFILE.md) cho ma trận, test và rollout/rollback. Không Full CI/deploy trong N5.
+
+## Nghiệm thu web và Android — 16/10/2026
+
+[Báo cáo nghiệm thu 16/10/2026](NAVIGATION_FINAL_ACCEPTANCE_20261016.md). N1–N8 chuẩn hóa điều hướng web; từ native trong các bảng route là tải document của browser. Ứng dụng Android native cần UI và lifecycle Android cùng API tương thích; không biến thành app native chỉ bằng router web hoặc Bubblewrap. Gate thiết bị thật còn chưa thực hiện và được theo dõi riêng.
+
+Android native và gate thiết bị thật được theo dõi riêng tại [#81](https://github.com/isbase64/myapp/issues/81); chưa có chứng nhận Android/PWA/TWA thật.

@@ -1,0 +1,178 @@
+TAP version 13
+# Subtest: all first-party internal link transitions use one delegated AJAX navigator
+ok 1 - all first-party internal link transitions use one delegated AJAX navigator
+  duration_ms: 3.228747
+  type: 'test'
+# Subtest: hard-navigation exclusions protect auth, API, file download, share redirects, localization and assets
+ok 2 - hard-navigation exclusions protect auth, API, file download, share redirects, localization and assets
+  duration_ms: 1.342279
+  type: 'test'
+# Subtest: history and async lifecycle only hydrate active route, preserve fragment and title
+ok 3 - history and async lifecycle only hydrate active route, preserve fragment and title
+  duration_ms: 1.28183
+  type: 'test'
+# Subtest: JS-rendered actions use App.navigate; security/identity transitions stay full-document
+ok 4 - JS-rendered actions use App.navigate; security/identity transitions stay full-document
+  duration_ms: 2.974429
+  type: 'test'
+# Subtest: Metronic refresh retains initial card delegate, initializes new elements and restores vendor API after failures
+ok 5 - Metronic refresh retains initial card delegate, initializes new elements and restores vendor API after failures
+  duration_ms: 4.118671
+  type: 'test'
+# Subtest: deploy rollback stops new workers and refuses old-source startup when schema gate fails
+ok 6 - deploy rollback stops new workers and refuses old-source startup when schema gate fails
+  duration_ms: 36.720072
+  type: 'test'
+# Subtest: compatible rollback checks before reset/build and pins the previous release SHA
+ok 7 - compatible rollback checks before reset/build and pins the previous release SHA
+  duration_ms: 17.763132
+  type: 'test'
+# Subtest: compatibility rejects failed, unknown and drifted history while returning pending migrations
+ok 8 - compatibility rejects failed, unknown and drifted history while returning pending migrations
+  duration_ms: 0.538586
+  type: 'test'
+# Subtest: N3 deduplicates pending GET navigation and sends layout/scope negotiation
+ok 9 - N3 deduplicates pending GET navigation and sends layout/scope negotiation
+  duration_ms: 18.244516
+  type: 'test'
+# Subtest: N3 refuses malformed contracts, documents, attachments and guarded statuses before DOM mount
+ok 10 - N3 refuses malformed contracts, documents, attachments and guarded statuses before DOM mount
+  duration_ms: 27.511032
+  type: 'test'
+# Subtest: N3 last confirmed request wins even if aborted fetch ignores cancellation
+ok 11 - N3 last confirmed request wins even if aborted fetch ignores cancellation
+  duration_ms: 3.503989
+  type: 'test'
+# Subtest: N3 ignores stale confirmation and cancelled navigation preserves the current page
+ok 12 - N3 ignores stale confirmation and cancelled navigation preserves the current page
+  duration_ms: 2.130686
+  type: 'test'
+# Subtest: N3 cleanup runs once before replacement and aborts old page listeners
+ok 13 - N3 cleanup runs once before replacement and aborts old page listeners
+  duration_ms: 4.017995
+  type: 'test'
+# Subtest: N3 native policy covers cookie redirects, API roots, setup and PWA assets
+ok 14 - N3 native policy covers cookie redirects, API roots, setup and PWA assets
+  duration_ms: 2.309429
+  type: 'test'
+# Subtest: N3 waits for active hydration before replacing DOM, then discards its stale completion
+ok 15 - N3 waits for active hydration before replacing DOM, then discards its stale completion
+  duration_ms: 5.624956
+  type: 'test'
+# Subtest: N7 rejects unsafe native destinations and never fetches resources/OAuth/external links
+ok 16 - N7 rejects unsafe native destinations and never fetches resources/OAuth/external links
+  duration_ms: 2.351259
+  type: 'test'
+# Subtest: N7 native commands respect cancellation and a newer confirmation wins
+ok 17 - N7 native commands respect cancellation and a newer confirmation wins
+  duration_ms: 1.894523
+  type: 'test'
+# Subtest: N7 DOM meta tampering cannot promote a different scope into the active document
+ok 18 - N7 DOM meta tampering cannot promote a different scope into the active document
+  duration_ms: 4.982401
+  type: 'test'
+# Subtest: N5 standalone adapter always performs native navigation and honors replace/query/hash
+ok 19 - N5 standalone adapter always performs native navigation and honors replace/query/hash
+  duration_ms: 12.070057
+  type: 'test'
+# Subtest: N5 refuses unsafe programmatic URLs and does not mask resources/downloads
+ok 20 - N5 refuses unsafe programmatic URLs and does not mask resources/downloads
+  duration_ms: 1.757826
+  type: 'test'
+# Subtest: N5 native anchors preserve cancellation, modifiers, new tabs and download behavior
+ok 21 - N5 native anchors preserve cancellation, modifiers, new tabs and download behavior
+  duration_ms: 1.696569
+  type: 'test'
+# Subtest: N5 theme honors stored preference, System changes and blocked storage
+ok 22 - N5 theme honors stored preference, System changes and blocked storage
+  duration_ms: 3.572979
+  type: 'test'
+# Subtest: N5 standalone bootstrap never replaces the Metronic router or registers twice
+ok 23 - N5 standalone bootstrap never replaces the Metronic router or registers twice
+  duration_ms: 1.678971
+  type: 'test'
+# Subtest: N6 mount is idempotent and releases only owned events/socket/timer/DOM
+ok 24 - N6 mount is idempotent and releases only owned events/socket/timer/DOM
+  duration_ms: 7.103884
+  type: 'test'
+# Subtest: N6 late reads abort and cannot update an unmounted addon; POST is not auto-aborted
+ok 25 - N6 late reads abort and cannot update an unmounted addon; POST is not auto-aborted
+  duration_ms: 4.01992
+  type: 'test'
+# Subtest: N6 async cleanup arriving after disposal runs once; failed mounts release resources
+ok 26 - N6 async cleanup arriving after disposal runs once; failed mounts release resources
+  duration_ms: 14.501336
+  type: 'test'
+# Subtest: N6 route metadata derives minimum permission; native prefixes never promise fragment compatibility
+ok 27 - N6 route metadata derives minimum permission; native prefixes never promise fragment compatibility
+  duration_ms: 2.164535
+  type: 'test'
+# Subtest: N8 guest smoke fails closed for wrong release, stale assets, long caches and redirect responses
+ok 28 - N8 guest smoke fails closed for wrong release, stale assets, long caches and redirect responses
+  duration_ms: 380.319103
+  type: 'test'
+# Subtest: website loading mode is a persisted validated global choice
+ok 29 - website loading mode is a persisted validated global choice
+  duration_ms: 467.436791
+  type: 'test'
+# Subtest: Admin website Basic tab stores selected loader; render model reads live config
+ok 30 - Admin website Basic tab stores selected loader; render model reads live config
+  duration_ms: 3.907113
+  type: 'test'
+# Subtest: loader template builds valid bilingual first-paint fallback for both modes
+ok 31 - loader template builds valid bilingual first-paint fallback for both modes
+  duration_ms: 12.086786
+  type: 'test'
+# Subtest: SPA/initial loader support reload and wait, choose effect and reduced motion
+ok 32 - SPA/initial loader support reload and wait, choose effect and reduced motion
+  duration_ms: 1.092032
+  type: 'test'
+# Subtest: page loader supports Metronic and skeleton effects with progressive hide
+ok 33 - page loader supports Metronic and skeleton effects with progressive hide
+  duration_ms: 2.792457
+  type: 'test'
+# Subtest: AJAX navigation delays the loader and waits for a paint after hydration
+ok 34 - AJAX navigation delays the loader and waits for a paint after hydration
+  duration_ms: 4.173196
+  type: 'test'
+# Subtest: encoded titles survive Unicode boundaries, lone surrogates and header injection
+ok 35 - encoded titles survive Unicode boundaries, lone surrogates and header injection
+  duration_ms: 2.30261
+  type: 'test'
+# Subtest: page requests exclude API/resource transports and non-GET methods
+ok 36 - page requests exclude API/resource transports and non-GET methods
+  duration_ms: 1.081459
+  type: 'test'
+# Subtest: real HTML renderer reports fragment/document metadata and keeps transport/error fallbacks native
+ok 37 - real HTML renderer reports fragment/document metadata and keeps transport/error fallbacks native
+  duration_ms: 1921.981043
+  type: 'test'
+# Subtest: N4 draft guard blocks canceled navigation, allows undo and shares one tracker
+ok 38 - N4 draft guard blocks canceled navigation, allows undo and shares one tracker
+  duration_ms: 4.511174
+  type: 'test'
+# Subtest: N4 a successful save acknowledges its checkpoint without erasing a newer edit
+ok 39 - N4 a successful save acknowledges its checkpoint without erasing a newer edit
+  duration_ms: 1.291328
+  type: 'test'
+# Subtest: N4 draft snapshots track checkbox, multiple select and file metadata
+ok 40 - N4 draft snapshots track checkbox, multiple select and file metadata
+  duration_ms: 2.233943
+  type: 'test'
+# Subtest: N4 page cleanup releases guards and listeners; repeated cleanup is harmless
+ok 41 - N4 page cleanup releases guards and listeners; repeated cleanup is harmless
+  duration_ms: 1.413178
+  type: 'test'
+# Subtest: N4 custom guards cancel navigation and unregister on page cleanup
+ok 42 - N4 custom guards cancel navigation and unregister on page cleanup
+  duration_ms: 1.105166
+  type: 'test'
+1..42
+# tests 42
+# suites 0
+# pass 42
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 4587.777395
