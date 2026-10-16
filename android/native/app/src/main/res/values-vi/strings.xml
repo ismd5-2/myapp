@@ -22,8 +22,8 @@
     <string name="password_reset">Đã cập nhật mật khẩu.</string>
     <string name="email_verified">Đã xác minh email. Bạn có thể đăng nhập.</string>
     <string name="captcha_returned">Sau khi hoàn thành CAPTCHA, hãy tự gửi biểu mẫu. Vé có hạn năm phút và chỉ dùng một lần.</string>
-    <string name="connection_help">Kiểm tra kết nối và trạng thái máy chủ. Lối quản trị dùng để đăng nhập khi bảo trì và vẫn yêu cầu tài khoản quản trị.</string>
-    <string name="admin_entry">Lối quản trị khi bảo trì</string>
+    <string name="connection_help">Kết nối tới máy chủ thất bại vui lòng kiểm tra kết nối internet của bạn.</string>
+    <string name="admin_entry">Đăng nhập Quản Trị</string>
     <string name="identifier">Email hoặc tên đăng nhập</string>
     <string name="password">Mật khẩu</string>
     <string name="remember_session">Giữ đăng nhập</string>
@@ -68,10 +68,35 @@
     <string name="session_intro">Tài khoản đã sẵn sàng trên thiết bị này.</string>
     <string name="captcha_intro">Hoàn thành kiểm tra bảo mật để tiếp tục.</string>
     <string name="account_space">Kết nối tài khoản của bạn</string>
-    <string name="account_footer">QuangIT · quangit.pro</string>
+    <string name="account_footer">QuangIT</string>
     <string name="show_password">Hiện</string>
     <string name="hide_password">Ẩn</string>
     <string name="new_here">Chưa có tài khoản?</string>
     <string name="more_options">Tùy chọn đăng nhập khác</string>
     <string name="less_options">Thu gọn tùy chọn</string>
+
+    <string name="loading">Đang tải...</string>
+    <string name="connection_failed">Kết nối thất bại</string>
+    <string name="maintenance_title">Máy chủ đang bảo trì</string>
+    <string name="maintenance_help">Máy chủ đang trong chế độ bảo trì. Quản trị viên có thể đăng nhập bằng quyền được cấp.</string>
+    <string name="password_strength">Độ mạnh mật khẩu: %1$d/4</string>
+    <string name="password_length">Tối thiểu 8 ký tự</string>
+    <string name="password_letters">Chữ hoa và thường</string>
+    <string name="password_number">Có chữ số</string>
+    <string name="password_special">Có ký tự đặc biệt</string>
+    <string name="admin_dashboard">Quản trị hệ thống</string>
+    <string name="admin_overview">Tổng quan</string>
+    <string name="admin_users">Người dùng</string>
+    <string name="admin_addons">Tiện ích</string>
+    <string name="admin_system">Hệ thống</string>
+    <string name="admin_audit">Nhật ký</string>
+    <string name="admin_load_failed">Không tải được dữ liệu. Vui lòng thử lại.</string>
+    <string name="admin_empty">Chưa có dữ liệu cho mục này.</string>
+    <string name="empty_subtitle"></string>
+    <string name="metric_users">Người dùng</string>
+    <string name="metric_admins">Quản trị viên</string>
+    <string name="metric_cron">Tác vụ định kỳ</string>
+    <string name="metric_backups">Bản sao lưu</string>
+    <string name="metric_total">Tổng cộng</string>
+    <string name="metric_system">Trạng thái</string>
 </resources>

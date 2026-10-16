@@ -104,6 +104,40 @@ class QuangitApi internal constructor(origin: String, baseClient: OkHttpClient, 
             LoginMethods(it.flag("google"), it.flag("facebook"), it.flag("telegram"), it.flag("captcha"), it.flag("captchaRequired"))
         }
 
+    data class NativeStatus(val maintenance: Boolean, val siteName: String)
+    @Synchronized fun nativeStatus(): NativeStatus {
+        val data = request("/api/system/native-status")
+        val title = data.text("siteName")
+        if (title.isBlank() || title.length > 120) throw ProtocolFailure()
+        return NativeStatus(data.flag("maintenance"), title)
+    }
+    @Synchronized fun adminContent(section: AdminSection): AdminContent {
+        // Reuse server-protected endpoints. Do not fabricate grants or expose raw JSON to UI.
+        val url = base.newBuilder().encodedPath(section.path).build()
+        client.newCall(Request.Builder().url(url).header("Accept", "application/json")
+            .header("Cache-Control", "no-store").build()).execute().use { response ->
+            if (response.code in 300..399) throw ProtocolFailure()
+            val body = response.body ?: throw ProtocolFailure()
+            val type = body.contentType()
+            if (type?.type != "application" || type.subtype != "json" || body.contentLength() > MAX_BYTES) throw ProtocolFailure()
+            val bytes = body.byteStream().use { input ->
+                val out = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    if (out.size() + count > MAX_BYTES) throw ProtocolFailure()
+                    out.write(buffer, 0, count)
+                }
+                out.toByteArray()
+            }
+            val text = try {
+                Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString()
+            } catch (_: Exception) { throw ProtocolFailure() }
+            return AdminContract.parse(section, envelopeAny(response.code, text))
+        }
+    }
     @Synchronized fun bootstrap(language: String): Bootstrap {
         cookies.language(language)
         if (!restored) {
