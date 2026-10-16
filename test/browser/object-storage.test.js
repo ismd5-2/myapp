@@ -239,6 +239,13 @@ test(
       page = await browser.newPage();
       await login(reader);
       await page.waitForSelector("[data-storage-save]");
+      // The read-only form mounts before asynchronous lifecycle controls/socket initialization.
+      await page.waitForFunction(
+        () =>
+          document.querySelector("[data-admin-root]")?.dataset.adminView === "core" &&
+          App.socket.listeners("core:storage").length === 1 &&
+          document.querySelector("[data-lifecycle-controls] .dropdown-menu button")
+      );
       assert.equal(await page.$eval("[data-storage-save]", el => el.disabled), true);
       assert.equal(await page.$eval("#storage-setting-secretKey", el => el.disabled), true);
       assert.equal(await page.$("[data-storage-save] + .dropdown"), null);
