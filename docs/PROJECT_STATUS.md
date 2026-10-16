@@ -1,6 +1,10 @@
-## Food order F1 — local tests PASS / release pending · 2026-10-16
+## F1 — phát hành đã xác minh · 2026-10-16
 
-Comprehensive upgrade requested; six phases in [FOOD_ORDER_UPGRADE.md](FOOD_ORDER_UPGRADE.md). F1 sample addon 1.9.0 adds exact-request recovery across same-tab reload, in-flight dedupe and durable receipt before clearing recovery. Unit 6/6 and Chromium fixture vi/en at 390/1280 PASS. Installed package/runtime not updated. F2–F6 PLANNED; VPS Fast CI 53/53 PASS, static/format/hygiene PASS; PR gates pending; no Full CI.
+PR #82 đã merge: 7f5cae8116c2b1a37e1e5e1d21a72f5e4e9683d3. PR CI 38787012809, main CI 38787144796 và Deploy Production 38787197192 đều completed/success. Kiểm tra ngày 16/10: runtime RELEASE_SHA trùng commit; /api/system/health và /api/system/ready trả HTTP 200.
+
+Package food-order 1.9.0 đã cài qua library lúc 03:01 ngày 16/10 (Asia/Ho_Chi_Minh). Hash của assets/checkout.js, assets/menu.js và views/menu.ejs trong package đã cài khớp source phát hành. Audit sau đó ghi enabled true → false lúc 03:09:36; health healthy, lastError rỗng. Giữ nguyên trạng thái tắt do thao tác quản trị. Trang /share/food-order trả 404 khi tắt; không coi đó là lỗi triển khai, cũng không chứng nhận nghiệm thu đặt món trên production.
+
+Unit 6/6; browser fixture vi/en 390/1280; VPS Fast CI 53/53 đều PASS. Không Full CI. F1 đã phát hành/cài package; nghiệm thu tương tác production và Android thật chưa thực hiện. F2–F6 vẫn PLANNED.
 
 ## Docker D4 — isolated sandbox tested; NOT DEPLOYED (2026-10-15)
 

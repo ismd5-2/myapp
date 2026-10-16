@@ -19,7 +19,7 @@ Khoảng trống đã đối chiếu mã: khóa checkout frontend chỉ nằm tr
 | F5 — Thống kê/góp ý | Rà chỉ số, lọc thời gian, món bán chạy, đơn hủy, góp ý | Đối soát số liệu từ đơn thực; vi/en; thời gian nhất quán; không lộ khách hàng |
 | F6 — Nghiệm thu/phát hành | Test API/Mongo/browser, nâng package đã cài, migration/rollback nếu cần | Fast CI đúng SHA, addon runtime đúng phiên bản, smoke ba hình thức đặt món; Android thật ghi riêng |
 
-F1 đang triển khai. F2–F6 chưa triển khai; mỗi phần có kiểm thử và evidence riêng. Không coi kế hoạch là tính năng đã hoàn thành.
+F1 đã phát hành/cài package; trạng thái hiện tại tắt bởi thao tác quản trị, nghiệm thu đặt món production còn chờ. F2–F6 chưa triển khai; mỗi phần có kiểm thử và evidence riêng. Không coi kế hoạch là tính năng đã hoàn thành.
 
 ## F1: vận hành và giới hạn
 
@@ -36,3 +36,12 @@ Core và package addon đã cài là hai bản riêng. Merge source không tự 
 - Unit: test/unit/food-order-recovery.test.js — loss/reload/replay, double submit, storage failure/corruption, rejection vs unknown, immutable request.
 - Browser: test/browser/food-order-recovery.browser.test.js — render template và JavaScript thật, HTTP fixture mô phỏng server nhận đơn nhưng gateway mất phản hồi, vi/en ở 390 và 1280px. Fixture không chứng nhận Mongo/runtime production.
 - VPS Fast CI: 53/53 PASS, 0 FAIL/0 SKIP; static/format/hygiene PASS. Browser fixture 4 combinations PASS. PR/runtime gates tracked separately.
+
+## F1 — phát hành đã xác minh · 2026-10-16
+
+PR #82 đã merge: 7f5cae8116c2b1a37e1e5e1d21a72f5e4e9683d3. PR CI 38787012809, main CI 38787144796 và Deploy Production 38787197192 đều completed/success. Kiểm tra ngày 16/10: runtime RELEASE_SHA trùng commit; /api/system/health và /api/system/ready trả HTTP 200.
+
+Package food-order 1.9.0 đã cài qua library lúc 03:01 ngày 16/10 (Asia/Ho_Chi_Minh). Hash của assets/checkout.js, assets/menu.js và views/menu.ejs trong package đã cài khớp source phát hành. Audit sau đó ghi enabled true → false lúc 03:09:36; health healthy, lastError rỗng. Giữ nguyên trạng thái tắt do thao tác quản trị. Trang /share/food-order trả 404 khi tắt; không coi đó là lỗi triển khai, cũng không chứng nhận nghiệm thu đặt món trên production.
+
+Unit 6/6; browser fixture vi/en 390/1280; VPS Fast CI 53/53 đều PASS. Không Full CI. F1 đã phát hành/cài package; nghiệm thu tương tác production và Android thật chưa thực hiện. F2–F6 vẫn PLANNED.
+
