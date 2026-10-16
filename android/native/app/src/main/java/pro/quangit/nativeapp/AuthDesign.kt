@@ -58,7 +58,7 @@ private val NightColors = darkColorScheme(
 }
 
 @Composable internal fun AuthFrame(
-    padding: PaddingValues, title: String, subtitle: String, busy: Boolean,
+    padding: PaddingValues, title: String, subtitle: String, busy: Boolean, siteName: String,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
@@ -78,7 +78,7 @@ private val NightColors = darkColorScheme(
                         modifier = Modifier.padding(4.dp).size(44.dp), tint = Color.Unspecified)
                 }
                 Column {
-                    Text("QuangIT", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(siteName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text(stringResource(R.string.account_space), style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant)
                 }
@@ -86,8 +86,10 @@ private val NightColors = darkColorScheme(
             Spacer(Modifier.height(32.dp))
             Text(title, style = MaterialTheme.typography.headlineLarge)
             Spacer(Modifier.height(8.dp))
-            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-            Spacer(Modifier.height(24.dp))
+            if (subtitle.isNotBlank()) {
+                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                Spacer(Modifier.height(24.dp))
+            }
             Surface(
                 shape = RoundedCornerShape(24.dp), color = colors.surface,
                 border = BorderStroke(1.dp, colors.outlineVariant), shadowElevation = 2.dp,
@@ -102,7 +104,7 @@ private val NightColors = darkColorScheme(
                 }
             }
             Spacer(Modifier.height(24.dp))
-            Text(stringResource(R.string.account_footer), Modifier.align(Alignment.CenterHorizontally),
+            Text(siteName, Modifier.align(Alignment.CenterHorizontally),
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             Spacer(Modifier.height(8.dp))
         }
@@ -161,5 +163,55 @@ private val NightColors = darkColorScheme(
                     else MaterialTheme.colorScheme.primary), content = text)
         else -> Button(onClick = click, enabled = enabled && !busy, modifier = modifier,
             shape = RoundedCornerShape(14.dp), content = text)
+    }
+}
+
+
+@Composable internal fun AppLoading(padding: PaddingValues, siteName: String) {
+    Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            Surface(shape = RoundedCornerShape(20.dp), color = Color(0xFF142D3C)) {
+                Icon(painterResource(R.drawable.ic_quangit), null,
+                    modifier = Modifier.padding(8.dp).size(60.dp), tint = Color.Unspecified)
+            }
+            Text(siteName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            CircularProgressIndicator(modifier = Modifier.size(26.dp), strokeWidth = 3.dp)
+            Text(stringResource(R.string.loading),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable internal fun PasswordValidation(password: String) {
+    val items = listOf(
+        (password.length >= 8) to R.string.password_length,
+        (password.any(Char::isUpperCase) && password.any(Char::isLowerCase)) to R.string.password_letters,
+        password.any(Char::isDigit) to R.string.password_number,
+        (password.any { !it.isLetterOrDigit() }) to R.string.password_special
+    )
+    val strength = items.count { it.first }
+    val color = when {
+        strength <= 1 -> MaterialTheme.colorScheme.error
+        strength <= 2 -> Color(0xFFC78D17)
+        else -> MaterialTheme.colorScheme.primary
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        LinearProgressIndicator(progress = { strength / 4f }, modifier = Modifier.fillMaxWidth().height(5.dp),
+            color = color, trackColor = MaterialTheme.colorScheme.outlineVariant)
+        Text(stringResource(R.string.password_strength, strength),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        for (pair in items.chunked(2)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                pair.forEach { (met, label) ->
+                    Text((if (met) "✓ " else "· ") + stringResource(label),
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (met) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
     }
 }

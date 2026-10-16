@@ -71,6 +71,14 @@ module.exports = app => {
 module.exports.public = app => {
   app.use(require("./seo"));
   app.use("/api/system/ci-progress", require("./ciProgress"));
+  // Public app bootstrap contract, registered ahead of maintenance/setup guards.
+  app.get("/api/system/native-status", require("../middleware/csrf"), (req, res) => {
+    res.set("Cache-Control", "no-store");
+    res.apiSuccess({
+      maintenance: require("../services/maintenancePolicy").enabled(),
+      siteName: require("../services/siteSettings").get().appName
+    });
+  });
   app.use(require("./pwa"));
   app.use("/api/security/csp-report", require("./securityReports"));
 };

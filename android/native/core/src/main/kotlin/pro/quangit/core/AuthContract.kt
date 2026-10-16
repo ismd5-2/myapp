@@ -13,7 +13,10 @@ internal fun JsonObject.text(key: String): String =
     (get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content ?: throw ProtocolFailure()
 internal fun JsonObject.obj(key: String): JsonObject = get(key) as? JsonObject ?: throw ProtocolFailure()
 
-internal fun envelope(code: Int, text: String): JsonObject {
+internal fun envelope(code: Int, text: String): JsonObject =
+    envelopeAny(code, text) as? JsonObject ?: throw ProtocolFailure()
+
+internal fun envelopeAny(code: Int, text: String): JsonElement {
     val root = try { Json.parseToJsonElement(text) as? JsonObject } catch (_: Exception) { null }
         ?: throw ProtocolFailure()
     val status = root.flag("status")
@@ -23,7 +26,7 @@ internal fun envelope(code: Int, text: String): JsonObject {
     if (!status) throw HttpFailure(code,
         (root["messageKey"] as? JsonPrimitive)?.contentOrNull?.takeIf { Regex("[a-zA-Z0-9_.-]{1,120}").matches(it) },
         message)
-    return if (root["data"] == JsonNull) JsonObject(emptyMap()) else root.obj("data")
+    return root["data"]?.takeUnless { it == JsonNull } ?: JsonObject(emptyMap())
 }
 
 enum class ChallengeKind { TWO_FACTOR, APPROVAL }
