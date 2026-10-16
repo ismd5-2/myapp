@@ -1,3 +1,7 @@
+## Menu & Đặt món — F1–F6 · 2026-10-16
+
+[Detailed roadmap and acceptance](FOOD_ORDER_UPGRADE.md). F1 order recovery locally tested; F2 guest UX/i18n, F3 menu management, F4 orders/tables, F5 analytics/feedback, F6 acceptance/package rollout PLANNED. Existing features must be reused. Release evidence and runtime are separate gates.
+
 ## Docker D4 — CODE_IMPLEMENTED / SANDBOX_TESTED / PR_REVIEW · 2026-10-15
 
 Issue [#62](https://github.com/isbase64/myapp/issues/62) on merged D1–D3. Separate Compose build-only vs Build & Update with default-deny host policy, source SHA/ID fences, async host worker durable receipt/log, SystemTask linkage, resource/deploy locks, healthcheck and image rollback. Live sandbox build/update/build-fail/health-fail rollback PASS; volume preserved, test cleaned. Host production agent/policy not installed; D5 PLANNED; Full CI not run. [Runbook](DOCKER_ADMIN_D4.md).

@@ -122,7 +122,11 @@ if (addonSlugs.size) {
     if (slug === "personal-profile") add("test/unit/personal-profile.test.js");
     if (slug === "banking") add("test/unit/banking.test.js");
     if (slug === "food-order") {
-      add("test/unit/food-order-auto.test.js", "test/unit/food-order-statistics.test.js");
+      add(
+        "test/unit/food-order-auto.test.js",
+        "test/unit/food-order-statistics.test.js",
+        "test/unit/food-order-recovery.test.js"
+      );
     }
   }
 }
