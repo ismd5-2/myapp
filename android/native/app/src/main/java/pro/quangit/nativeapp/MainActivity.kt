@@ -7,17 +7,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.Lifecycle
@@ -310,7 +307,7 @@ class MainActivity : ComponentActivity() {
             }
             LifecycleEventEffect(Lifecycle.Event.ON_START) { vm.foreground() }
             LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.background() }
-            MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
+            QuangitTheme {
                 AuthScreen(ui, vm, language) { url ->
                     try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
                     catch (_: Exception) { vm.captchaReturned() }
@@ -330,22 +327,30 @@ class MainActivity : ComponentActivity() {
         }
     }
     Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState())
-            .padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("QuangIT", style = MaterialTheme.typography.headlineLarge)
-            Text(stringResource(when (ui.screen) {
-                Screen.CONNECT -> R.string.connecting
-                Screen.LOGIN -> R.string.login
-                Screen.REGISTER -> R.string.register
-                Screen.FORGOT -> R.string.forgot
-                Screen.RESET -> R.string.reset
-                Screen.VERIFY -> R.string.verify
-                Screen.CHALLENGE -> if (ui.challengeKind == ChallengeKind.TWO_FACTOR) R.string.two_factor else R.string.approval
-                Screen.CHANGE -> R.string.change_required
-                Screen.SESSION -> R.string.session_verified
-                Screen.CAPTCHA -> R.string.captcha
-            }), style = MaterialTheme.typography.titleLarge)
-            if (ui.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        val title = stringResource(when (ui.screen) {
+            Screen.CONNECT -> R.string.connecting
+            Screen.LOGIN -> R.string.welcome_back
+            Screen.REGISTER -> R.string.register
+            Screen.FORGOT -> R.string.forgot
+            Screen.RESET -> R.string.reset
+            Screen.VERIFY -> R.string.verify
+            Screen.CHALLENGE -> if (ui.challengeKind == ChallengeKind.TWO_FACTOR) R.string.two_factor else R.string.approval
+            Screen.CHANGE -> R.string.change_required
+            Screen.SESSION -> R.string.signed_in
+            Screen.CAPTCHA -> R.string.captcha
+        })
+        val subtitle = stringResource(when (ui.screen) {
+            Screen.LOGIN -> R.string.login_intro
+            Screen.REGISTER -> R.string.register_intro
+            Screen.FORGOT -> R.string.forgot_help
+            Screen.RESET, Screen.VERIFY -> R.string.link_help
+            Screen.CONNECT -> R.string.connect_intro
+            Screen.CHALLENGE -> R.string.challenge_intro
+            Screen.CHANGE -> R.string.change_intro
+            Screen.SESSION -> R.string.session_intro
+            Screen.CAPTCHA -> R.string.captcha_intro
+        })
+        AuthFrame(padding, title, subtitle, ui.busy) {
             // Form state is RAM only: no rememberSaveable/SavedState for passwords, OTPs or email tokens.
             var identifier by remember { mutableStateOf("") }
             var name by remember { mutableStateOf("") }
@@ -356,14 +361,10 @@ class MainActivity : ComponentActivity() {
                 var link by remember { mutableStateOf("") }
                 var rememberSession by remember { mutableStateOf(false) }
                 @Composable fun field(label: Int, value: String, secret: Boolean = false, email: Boolean = false, change: (String) -> Unit) {
-                    OutlinedTextField(value, { if (it.length <= (if (secret) 128 else 2048)) change(it) },
-                        label = { Text(stringResource(label)) }, enabled = !ui.busy, singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        visualTransformation = if (secret) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
-                        keyboardOptions = KeyboardOptions(keyboardType = if (secret) KeyboardType.Password else if (email) KeyboardType.Email else KeyboardType.Text))
+                    AuthField(label, value, !ui.busy, secret, email, change)
                 }
                 @Composable fun action(label: Int, enabled: Boolean = true, click: () -> Unit) {
-                    Button(onClick = click, enabled = !ui.busy && enabled, modifier = Modifier.fillMaxWidth()) { Text(stringResource(label)) }
+                    AuthAction(label, enabled, ui.busy, click)
                 }
                 when (ui.screen) {
                     Screen.CONNECT -> {
@@ -373,49 +374,78 @@ class MainActivity : ComponentActivity() {
                         action(R.string.forget_device) { vm.forgetDevice() }
                     }
                     Screen.LOGIN -> {
+                        var moreOptions by remember { mutableStateOf(false) }
                         field(R.string.identifier, identifier, email = true) { identifier = it }
                         field(R.string.password, password, secret = true) { password = it }
-                        Row { Checkbox(rememberSession, { rememberSession = it }, enabled = !ui.busy)
-                            Text(stringResource(R.string.remember_session), Modifier.padding(top = 12.dp)) }
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                Modifier.weight(1f).toggleable(value = rememberSession, enabled = !ui.busy,
+                                    role = Role.Checkbox, onValueChange = { rememberSession = it }).heightIn(min = 48.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(rememberSession, null, enabled = !ui.busy)
+                                Text(stringResource(R.string.remember_session), style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.padding(start = 4.dp))
+                            }
+                            TextButton(onClick = { vm.navigate(Screen.FORGOT) }, enabled = !ui.busy) {
+                                Text(stringResource(R.string.forgot), style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
                         action(R.string.login, identifier.isNotBlank() && password.isNotEmpty()) {
                             vm.login(identifier, password, rememberSession); password = ""
                         }
-                        action(R.string.captcha, ui.captchaAvailable && identifier.isNotBlank()) { vm.captcha("login", identifier); password = "" }
-                        TextButton(onClick = { vm.navigate(Screen.REGISTER) }, enabled = !ui.busy) { Text(stringResource(R.string.register)) }
-                        TextButton(onClick = { vm.navigate(Screen.FORGOT) }, enabled = !ui.busy) { Text(stringResource(R.string.forgot)) }
-                        TextButton(onClick = { vm.navigate(Screen.VERIFY) }, enabled = !ui.busy) { Text(stringResource(R.string.verify)) }
-                        action(R.string.recheck) { vm.connect(language) }
-                        Text(stringResource(R.string.provider_note), style = MaterialTheme.typography.bodySmall)
+                        if (ui.captchaAvailable) action(R.string.captcha, identifier.isNotBlank()) {
+                            vm.captcha("login", identifier); password = ""
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(stringResource(R.string.new_here), style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f))
+                            TextButton(onClick = { vm.navigate(Screen.REGISTER) }, enabled = !ui.busy) {
+                                Text(stringResource(R.string.register))
+                            }
+                        }
+                        TextButton(onClick = { moreOptions = !moreOptions }, enabled = !ui.busy,
+                            modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(if (moreOptions) R.string.less_options else R.string.more_options))
+                        }
+                        if (moreOptions) {
+                            TextButton(onClick = { vm.navigate(Screen.VERIFY) }, enabled = !ui.busy,
+                                modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.verify)) }
+                            action(R.string.recheck) { vm.connect(language) }
+                            Text(stringResource(R.string.provider_note), style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                     Screen.REGISTER -> {
                         field(R.string.name, name) { name = it }
                         field(R.string.email, identifier, email = true) { identifier = it }
                         field(R.string.password, password, true) { password = it }
                         field(R.string.confirm_password, confirm, true) { confirm = it }
-                        Text(stringResource(R.string.password_rule))
+                        Text(stringResource(R.string.password_rule), style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                         action(R.string.register, name.isNotBlank() && identifier.length >= 3 && password.length in 8..128 && password == confirm) {
                             vm.register(name, identifier, password, confirm); password = ""; confirm = ""
                         }
-                        action(R.string.captcha, ui.captchaAvailable && identifier.isNotBlank()) { vm.captcha("register", identifier); password = ""; confirm = "" }
+                        if (ui.captchaAvailable) action(R.string.captcha, identifier.isNotBlank()) { vm.captcha("register", identifier); password = ""; confirm = "" }
                     }
                     Screen.FORGOT -> {
-                        Text(stringResource(R.string.forgot_help))
                         field(R.string.identifier, identifier, email = true) { identifier = it }
                         action(R.string.send, identifier.isNotBlank()) { vm.forgot(identifier) }
                         action(R.string.have_reset_link) { vm.navigate(Screen.RESET) }
                     }
                     Screen.RESET -> {
-                        Text(stringResource(R.string.link_help))
                         field(R.string.email_link, link) { link = it }
                         field(R.string.password, password, true) { password = it }
                         field(R.string.confirm_password, confirm, true) { confirm = it }
-                        Text(stringResource(R.string.password_rule))
+                        Text(stringResource(R.string.password_rule), style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                         action(R.string.reset, password.length in 8..128 && password == confirm) {
                             vm.reset(link, password, confirm); password = ""; confirm = ""; link = ""
                         }
                     }
                     Screen.VERIFY -> {
-                        Text(stringResource(R.string.link_help))
                         field(R.string.email_link, link) { link = it }
                         action(R.string.verify) { vm.verify(link); link = "" }
                         field(R.string.identifier, identifier, email = true) { identifier = it }
@@ -432,7 +462,8 @@ class MainActivity : ComponentActivity() {
                         field(R.string.current_password, code, true) { code = it }
                         field(R.string.password, password, true) { password = it }
                         field(R.string.confirm_password, confirm, true) { confirm = it }
-                        Text(stringResource(R.string.password_rule))
+                        Text(stringResource(R.string.password_rule), style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                         action(R.string.reset, code.isNotEmpty() && password.length in 8..128 && password == confirm) {
                             vm.change(code, password, confirm); code = ""; password = ""; confirm = ""
                         }
@@ -451,7 +482,8 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 if (ui.screen !in setOf(Screen.CONNECT, Screen.LOGIN, Screen.SESSION, Screen.CHANGE, Screen.CAPTCHA))
-                    TextButton(onClick = { vm.navigate(Screen.LOGIN) }, enabled = !ui.busy) { Text(stringResource(R.string.back_login)) }
+                    TextButton(onClick = { vm.navigate(Screen.LOGIN) }, enabled = !ui.busy,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.back_login)) }
             }
         }
     }

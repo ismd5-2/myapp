@@ -1,3 +1,11 @@
+## UI follow-up · 2026-10-17
+
+VPS3: 30 Kotlin/TLS tests PASS; final assembleDebug/lintDebug/signature/package/versionCode check PASS. Lint 0 errors/7 warnings (existing dependency/manifest/KTX advisories plus the retired session heading resource). Final build log /opt/quangit-android/logs/auth-design-final-20261017.log; isolated project native.MPc7cZ. APK QuangIT-0.2.1-A2-debug.apk, 11,669,721 bytes, SHA256 d69e5c53ba78e03c434043bee3fd36025ba48a09e0ffb662323b6c9325888aef. Native source file manifest aggregate dd7bc9073944b421dbc07f42c148ed80a7147ffe44c547cd8f1a9074a683cf6f matches VPS1 and VPS3. Signing certificate matches preserved D3:32:62:57:C5:A6:58:CA:A8:0C:44:43:75:AD:79:6B:1E:FD:EE:87:3C:FB:6D:1D:87:CA:35:87:A8:AD:78:99. VPS1 Fast CI 23/23 PASS, syntax/static/hygiene PASS (/tmp/quangit-auth-design-fast.log). No native-core or vault implementation changes. Exact-head GitHub/release evidence is recorded at the PR.
+
+Version 0.2.1-A2 / versionCode3 refines the existing Compose authentication screens. AuthDesign.kt centralizes the light/dark palette, typography, width-limited scrollable form surface, rounded inputs and primary/outlined/text actions. MainActivity keeps the same ViewModel/API flow; password visibility is RAM-only, all mutations remain busy-gated, and password/OTP/link state is never saved. Remember controls expose one checkbox semantics target; optional verification/session tools expand on demand. CAPTCHA is shown only when configured, and remains reachable without changing the proof-bound server flow.
+
+New APK uses the existing native-dev certificate and can update versionCode2. Release variant remains disabled. Kotlin/TLS tests, assemble/lint/signature/package and local Fast CI are gates; exact results are recorded at the PR. No Android emulator/physical visual acceptance is claimed. A3/A4 remain pending. No new dependencies or backend configuration.
+
 # A2 — Xác thực Android native
 
 Issue [#90](https://github.com/isbase64/myapp/issues/90), MVP [#81](https://github.com/isbase64/myapp/issues/81). Tiếp nối [A1](ANDROID_A1_CONTRACT.md). A2 triển khai luồng tài khoản bằng Kotlin + Jetpack Compose; A3 Dashboard và A4 nghiệm thu Android thật được theo dõi riêng. Exact-head CI, merge và runtime được ghi ở PR phát hành.

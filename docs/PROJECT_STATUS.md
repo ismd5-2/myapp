@@ -1,3 +1,9 @@
+## Android auth UI refinement — 2026-10-17
+
+Native 0.2.1-A2 (versionCode3) replaces default Material colors and stacked equal-weight buttons with a navy/teal light/dark palette, QuangIT wordmark, readable page headings, a bounded 480dp form card, rounded inputs and distinct primary/secondary actions. Password visibility toggles are localized, do not persist state and remain disabled during mutations. Remember-session has a single full-row checkbox semantics target; recovery is adjacent. Secondary verification/session tools are expandable. CAPTCHA remains available when enabled by the server; no provider/session/backend policy changes. Font scaling, keyboard/insets and long content use flexible dimensions and scrolling; physical Android visual/accessibility acceptance remains pending.
+
+Native build/lint/test/signature evidence is recorded at the release PR and docs/ANDROID_A2_AUTH.md. A3 Admin Dashboard and A4 physical-device/live-provider acceptance remain separate. No Full CI.
+
 ## Android A2 — xác thực native · 2026-10-16
 
 A2 triển khai Compose vi/en login/register/forgot/reset/verify, 2FA/phê duyệt, forced password, Keystore vault/remember, logout/thu hồi/reconnect và CAPTCHA browser ticket proof dùng một lần. Native-dev versionCode2, chữ ký debug ổn định riêng, App Links/DAL tách TWA; release variant vẫn tắt. [Phạm vi, runbook và giới hạn](ANDROID_A2_AUTH.md), Issue [#90](https://github.com/isbase64/myapp/issues/90). Exact-head CI/merge/deploy/runtime và APK evidence được ghi ở PR phát hành. Không Full CI. A3 Dashboard và A4 Android thật/live CAPTCHA/Keystore/App Links verification vẫn PENDING; không đánh dấu UI thiết bị PASS.
