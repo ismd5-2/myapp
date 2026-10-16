@@ -1,0 +1,165 @@
+package pro.quangit.nativeapp
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+private val DayColors = lightColorScheme(
+    primary = Color(0xFF006C64), onPrimary = Color.White,
+    primaryContainer = Color(0xFFD8F3EC), onPrimaryContainer = Color(0xFF074B44),
+    background = Color(0xFFF3F7F8), onBackground = Color(0xFF142635),
+    surface = Color.White, onSurface = Color(0xFF142635),
+    surfaceVariant = Color(0xFFECF2F3), onSurfaceVariant = Color(0xFF536773),
+    outline = Color(0xFF788B94), outlineVariant = Color(0xFFDCE5E8),
+    error = Color(0xFFBA1A1A)
+)
+private val NightColors = darkColorScheme(
+    primary = Color(0xFF7ADBCB), onPrimary = Color(0xFF003831),
+    primaryContainer = Color(0xFF123F3D), onPrimaryContainer = Color(0xFFB4F1E4),
+    background = Color(0xFF0B1420), onBackground = Color(0xFFECF2F8),
+    surface = Color(0xFF142130), onSurface = Color(0xFFECF2F8),
+    surfaceVariant = Color(0xFF1C2D3D), onSurfaceVariant = Color(0xFFB1C2CD),
+    outline = Color(0xFF8195A4), outlineVariant = Color(0xFF2D4152),
+    error = Color(0xFFFFB4AB)
+)
+
+@Composable internal fun QuangitTheme(content: @Composable () -> Unit) {
+    MaterialTheme(
+        colorScheme = if (isSystemInDarkTheme()) NightColors else DayColors,
+        typography = Typography(
+            headlineLarge = MaterialTheme.typography.headlineLarge.copy(
+                fontWeight = FontWeight.Bold, fontSize = 32.sp, lineHeight = 40.sp, letterSpacing = (-0.7).sp),
+            titleLarge = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+            labelLarge = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 15.sp),
+            bodyLarge = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 24.sp),
+            bodyMedium = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 22.sp)
+        ),
+        content = content
+    )
+}
+
+@Composable internal fun AuthFrame(
+    padding: PaddingValues, title: String, subtitle: String, busy: Boolean,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        Modifier.fillMaxSize().background(Brush.verticalGradient(
+            listOf(colors.primaryContainer.copy(alpha = 0.32f), colors.background, colors.background)
+        )).padding(padding).imePadding(),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        Column(
+            Modifier.widthIn(max = 480.dp).fillMaxWidth().verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 24.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Surface(shape = RoundedCornerShape(16.dp), color = Color(0xFF142D3C)) {
+                    Icon(painterResource(R.drawable.ic_quangit), null,
+                        modifier = Modifier.padding(4.dp).size(44.dp), tint = Color.Unspecified)
+                }
+                Column {
+                    Text("QuangIT", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.account_space), style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant)
+                }
+            }
+            Spacer(Modifier.height(32.dp))
+            Text(title, style = MaterialTheme.typography.headlineLarge)
+            Spacer(Modifier.height(8.dp))
+            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            Spacer(Modifier.height(24.dp))
+            Surface(
+                shape = RoundedCornerShape(24.dp), color = colors.surface,
+                border = BorderStroke(1.dp, colors.outlineVariant), shadowElevation = 2.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    // Keep a fixed progress slot so controls do not jump during requests.
+                    Box(Modifier.fillMaxWidth().height(4.dp)) {
+                        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    }
+                    content()
+                }
+            }
+            Spacer(Modifier.height(24.dp))
+            Text(stringResource(R.string.account_footer), Modifier.align(Alignment.CenterHorizontally),
+                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+}
+
+@Composable internal fun AuthField(
+    label: Int, value: String, enabled: Boolean, secret: Boolean = false,
+    email: Boolean = false, change: (String) -> Unit
+) {
+    var visible by remember { mutableStateOf(false) }
+    OutlinedTextField(
+        value = value,
+        onValueChange = { if (it.length <= (if (secret) 128 else 2048)) change(it) },
+        label = { Text(stringResource(label)) },
+        enabled = enabled, singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+            focusedContainerColor = MaterialTheme.colorScheme.surface
+        ),
+        visualTransformation = if (secret && !visible) PasswordVisualTransformation() else VisualTransformation.None,
+        keyboardOptions = KeyboardOptions(
+            keyboardType = if (secret) KeyboardType.Password else if (email) KeyboardType.Email else KeyboardType.Text,
+            autoCorrectEnabled = false
+        ),
+        trailingIcon = if (secret) {
+            {
+                TextButton(onClick = { visible = !visible }, enabled = enabled,
+                    modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(if (visible) R.string.hide_password else R.string.show_password),
+                        style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        } else null
+    )
+}
+
+@Composable internal fun AuthAction(label: Int, enabled: Boolean, busy: Boolean, click: () -> Unit) {
+    val modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)
+    val text: @Composable RowScope.() -> Unit = {
+        Text(stringResource(label), modifier = Modifier.padding(vertical = 4.dp))
+    }
+    when (label) {
+        R.string.captcha, R.string.captcha_done, R.string.have_reset_link, R.string.resend ->
+            OutlinedButton(onClick = click, enabled = enabled && !busy, modifier = modifier,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), content = text)
+        R.string.admin_entry, R.string.forget_device, R.string.logout, R.string.recheck ->
+            TextButton(onClick = click, enabled = enabled && !busy, modifier = modifier,
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.textButtonColors(contentColor =
+                    if (label == R.string.logout || label == R.string.forget_device) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.primary), content = text)
+        else -> Button(onClick = click, enabled = enabled && !busy, modifier = modifier,
+            shape = RoundedCornerShape(14.dp), content = text)
+    }
+}

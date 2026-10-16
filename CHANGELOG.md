@@ -1,3 +1,9 @@
+## Android native UI 0.2.1 — 2026-10-17
+
+- Redesign account screens with a shared navy/teal light/dark theme, brand header, clearer type hierarchy, bounded form cards and rounded controls.
+- Give sign-in one primary action, keep CAPTCHA secondary, group recovery/remember controls and collapse less-used tools. Add localized show/hide password controls and a single accessible remember-checkbox target.
+- Increment native-dev versionCode to 3 using the preserved debug certificate. Keep auth/backend behavior and release signing unchanged. Build/CI evidence at the PR; physical-device visual acceptance pending. No Full CI.
+
 ## Android A2 native authentication — 2026-10-16
 
 - Add native Compose vi/en password sign-in, registration, email verification/recovery, 2FA/approval, forced-password and session controls; verify identity/grants on the server.
