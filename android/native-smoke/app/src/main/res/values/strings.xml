@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">QuangIT Build Test</string>
+    <string name="build_ready">Native Compose build is ready. This is a build test app.</string>
+</resources>

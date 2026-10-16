@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">QuangIT Kiểm tra build</string>
+    <string name="build_ready">Build native Compose đã sẵn sàng. Đây là ứng dụng kiểm tra build.</string>
+</resources>

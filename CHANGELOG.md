@@ -1,3 +1,8 @@
+## Android native builder — 2026-10-16
+
+- Add a bounded VPS3 headless Kotlin/Compose builder with verified SDK/Gradle archives and an isolated debug smoke APK, including lint/signature/manifest checks.
+- Document swap/resources, preserved release keystore and transfer to VPS2. No auth/Admin implementation, backend change, TWA replacement or device certification.
+
 ## Menu & Đặt món 1.10.0 — F2 guest experience · 2026-10-16
 
 - Metronic guest menu, mobile cart, light/dark theme, managed vi/en UI and checkout errors. Keep restaurant accent and preserve table URL when changing language.

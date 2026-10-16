@@ -1082,3 +1082,7 @@ Ajax route loading uses app-route-loader CSS anchored to #kt_app_content, keepin
 ## Admin selectable page loaders
 
 `site_page_loader` is stored in the existing configs collection (`metronic` or `skeleton`), defaulting to skeleton when unset. EJS `body[data-page-loader-mode]` controls the same global `.page-loader`; AJAX routes use the same selection. No migration or new ports/env vars. See docs/PAGE_LOADER_MODES.md.
+
+## Android native builder tạm trên VPS3 — 2026-10-16
+
+Chuẩn bị builder headless Kotlin/Compose bằng Docker JDK 17, SDK API 36 và Gradle 8.13; script setup/smoke, giới hạn RAM/CPU, swap, khóa ký cần giữ và chuyển sang VPS2: [docs/ANDROID_NATIVE_BUILDER.md](docs/ANDROID_NATIVE_BUILDER.md). Không thêm port/backend env/migration, không thay pipeline TWA hoặc triển khai app native tự động.
