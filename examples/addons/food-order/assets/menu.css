@@ -590,3 +590,11 @@ body[data-food-menu] {
     animation: none !important;
   }
 }
+/* Keep merchant accent text legible on Metronic dark surfaces. */
+[data-bs-theme="dark"] [data-food-menu] .btn.btn-light-primary,
+[data-bs-theme="dark"] [data-food-menu] .badge-light-primary,
+[data-bs-theme="dark"] [data-food-menu] .price-row strong,
+[data-bs-theme="dark"] [data-food-menu] .cart-total strong,
+[data-bs-theme="dark"] [data-food-menu] .receipt-code {
+  color: color-mix(in srgb, var(--accent) 50%, white);
+}
