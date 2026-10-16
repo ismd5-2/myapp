@@ -1086,3 +1086,9 @@ Ajax route loading uses app-route-loader CSS anchored to #kt_app_content, keepin
 ## Android native builder tạm trên VPS3 — 2026-10-16
 
 Chuẩn bị builder headless Kotlin/Compose bằng Docker JDK 17, SDK API 36 và Gradle 8.13; script setup/smoke, giới hạn RAM/CPU, swap, khóa ký cần giữ và chuyển sang VPS2: [docs/ANDROID_NATIVE_BUILDER.md](docs/ANDROID_NATIVE_BUILDER.md). Không thêm port/backend env/migration, không thay pipeline TWA hoặc triển khai app native tự động.
+
+## Android A1 native development — 2026-10-16
+
+Project android/native uses the existing VPS3 builder: run bash scripts/android-native-builder.sh native for Kotlin tests/debug APK/lint; native-probe explicitly runs read-only public/me401 requests to quangit.pro. Debug applicationId pro.quangit.app.native.dev, release variant disabled. No backend/env/DB/port/migration change. Contract, API inventory, signing/package and browser handoff gates: [docs/ANDROID_A1_CONTRACT.md](docs/ANDROID_A1_CONTRACT.md).
+
+CI now runs Native contract tests (JDK17/Gradle8.13, core:test) before Fast checks; existing manual-main continuation and workflow_run deployment remain behind both checks. No Full CI or live-probe dispatch added.

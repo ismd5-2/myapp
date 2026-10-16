@@ -24,6 +24,7 @@ permissions:
 
 jobs:
   fast:
+    needs: native-contract
     name: Fast checks
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
@@ -70,3 +71,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run deploy.yml --repo "$GITHUB_REPOSITORY" --ref main -f sha="$GITHUB_SHA"
+
+  native-contract:
+    name: Native contract tests
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+      - name: Run native Kotlin contract and TLS tests
+        run: gradle -p android/native --no-daemon --max-workers=1 --console=plain :core:test

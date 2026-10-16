@@ -77,5 +77,25 @@ case "${1:-}" in
       sha256sum /builder/out/quangit-builder-smoke-debug.apk
       echo "SMOKE_PASS project=$1"' _ "$relative"
     ;;
-  *) echo "Usage: bash scripts/android-native-builder.sh setup|smoke" >&2; exit 2 ;;
+  native|native-probe)
+    test -x "$ROOT/sdk/build-tools/35.0.0/apksigner"
+    test -x "$ROOT/gradle-8.13/bin/gradle"
+    project="$(mktemp -d "$ROOT/native.XXXXXX")"
+    cp -R "$REPO/android/native/." "$project/"
+    relative="${project#"$ROOT"/}"
+    if test "$1" = native-probe; then
+      run_java /gradle/bin/gradle -p "/builder/$relative" --no-daemon --max-workers=1 --console=plain :core:contractProbe
+    else
+      run_java bash -c 'set -e
+        /gradle/bin/gradle -p "/builder/$1" --no-daemon --max-workers=1 --console=plain :core:test :app:assembleDebug :app:lintDebug
+        apk="/builder/$1/app/build/outputs/apk/debug/app-debug.apk"
+        /android-sdk/build-tools/35.0.0/apksigner verify --verbose "$apk"
+        id=$(/android-sdk/cmdline-tools/latest/bin/apkanalyzer manifest application-id "$apk")
+        test "$id" = pro.quangit.app.native.dev
+        cp "$apk" /builder/out/quangit-native-debug.apk
+        sha256sum /builder/out/quangit-native-debug.apk
+        echo "NATIVE_PASS project=$1 package=$id"' _ "$relative"
+    fi
+    ;;
+  *) echo "Usage: bash scripts/android-native-builder.sh setup|smoke|native|native-probe" >&2; exit 2 ;;
 esac

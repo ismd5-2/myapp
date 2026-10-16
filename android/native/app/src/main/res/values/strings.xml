@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">QuangIT Native Dev</string>
+    <string name="intro">The application is under development.</string>
+    <string name="connecting">Connecting to QuangIT…</string>
+    <string name="ready">Connected to QuangIT.</string>
+    <string name="unavailable">Unable to connect. Please try again.</string>
+    <string name="retry">Try again</string>
+</resources>
