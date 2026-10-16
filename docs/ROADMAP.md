@@ -1,3 +1,7 @@
+## Android native — hạ tầng build VPS3 · 2026-10-16
+
+Issue [#81](https://github.com/isbase64/myapp/issues/81): builder headless Kotlin/Compose tạm trên VPS3, sẽ chuyển VPS2 khi có. Toolchain + smoke APK Compose đã PASS trên VPS3 (build/lint/signature/manifest; lint 0 lỗi/4 cảnh báo); [runbook](ANDROID_NATIVE_BUILDER.md). A1 kiểm kê contract API/nền Android, A2 đăng nhập/đăng ký/quên mật khẩu, A3 Admin Dashboard và A4 nghiệm thu native vẫn PENDING. Không dùng nghiệm thu navigation web hay APK smoke để chứng nhận các chức năng này.
+
 ## Menu & Đặt món — F1–F6 · 2026-10-16
 
 [Detailed roadmap and acceptance](FOOD_ORDER_UPGRADE.md). F1 released in PR #82, installed addon 1.9.0 verified; addon subsequently disabled by an administrative action (live ordering acceptance pending); F2 RELEASED in PR #85, runtime 8b12bb7 and installed addon 1.10.0 verified; disabled state preserved (production/device interaction acceptance pending); F3 menu management, F4 orders/tables, F5 analytics/feedback, F6 acceptance/package rollout PLANNED. Existing features must be reused. Release evidence and runtime are separate gates.

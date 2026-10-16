@@ -1,3 +1,7 @@
+## Android native builder — VPS3 · 2026-10-16
+
+Theo yêu cầu dùng VPS3 tạm trước khi có VPS2, builder Kotlin/Compose headless trên VPS3 đã build thử PASS: APK Compose ~9,9 MiB, assembleDebug/lintDebug 48 tasks, chữ ký v2 và manifest PASS; lint 0 lỗi/4 cảnh báo. SDK36/BuildTools35/Gradle8.13/JDK17, swap2GiB; khóa ký cũ giữ nguyên. Issue #81. Chưa triển khai đăng nhập/đăng ký/quên mật khẩu/Admin Dashboard. Runbook: [ANDROID_NATIVE_BUILDER.md](ANDROID_NATIVE_BUILDER.md); bằng chứng build nằm trong runbook; exact-head GitHub CI/merge ghi tại PR. Không Full CI; Android thật vẫn chưa nghiệm thu.
+
 ## Menu & Đặt món F2 — RELEASED / addon 1.10.0 · 2026-10-16
 
 F2 PR #85 merged tại 8b12bb78e8e2aa062c37adf67983158513db98c4. PR CI 38897325738, main CI 38897414997 và Deploy Production 38897441135 đều completed/success. Runtime RELEASE_SHA trùng commit, /api/system/health và /api/system/ready HTTP 200.
