@@ -354,6 +354,8 @@ test("public restaurant reviews render safely and disappear when none are publis
   const ejs = require("ejs");
   const template = fs.readFileSync("examples/addons/food-order/views/menu.ejs", "utf8");
   const data = {
+    i18n: { language: "vi", messages: require("../../services/i18n").bundle("vi") },
+    t: require("../../services/i18n").translator("vi"),
     csrfToken: "test",
     user: null,
     presentation: {},

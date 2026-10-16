@@ -1,3 +1,9 @@
+## Menu & Đặt món 1.10.0 — F2 guest experience · 2026-10-16
+
+- Metronic guest menu, mobile cart, light/dark theme, managed vi/en UI and checkout errors. Keep restaurant accent and preserve table URL when changing language.
+- Edit item size/toppings/notes in cart; review items, delivery fee and minimum order before checkout. Keep server pricing, private receipts and F1 retry recovery.
+- Isolated installed-addon Mongo/Chromium acceptance covers all three order types, coupons, XSS and keyboard at 390/1280px; release/runtime evidence tracked in PR. No Full CI.
+
 ## Food order 1.9.0 — F1 checkout recovery · 2026-10-16
 
 - Persist exact checkout body/key before submission; same-tab reload can retry a lost response without generating a new order key. Double submit shares one request.

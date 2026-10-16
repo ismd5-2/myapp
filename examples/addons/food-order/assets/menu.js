@@ -6,22 +6,89 @@
     category = "all",
     query = "";
   const $ = selector => root.querySelector(selector);
-  const money = value => new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(value);
-  const labels = {
-    new: "Đã gửi · Chờ quán xác nhận",
-    confirmed: "Quán đã xác nhận",
-    preparing: "Đang chuẩn bị món",
-    ready: "Món đã sẵn sàng",
-    shipping: "Đang giao đến bạn",
-    delivered: "Đã giao hàng",
-    completed: "Đã hoàn tất",
-    cancelled: "Đã hủy"
+  const preferredTheme = () => {
+    try {
+      return localStorage.getItem("kt_theme_mode_value") || root.dataset.siteTheme || "system";
+    } catch {
+      return root.dataset.siteTheme || "system";
+    }
   };
-  const modes = { dine_in: "Ăn tại bàn", takeaway: "Mang về", delivery: "Giao hàng" };
+  const accent = /^#[a-f0-9]{6}$/i.test(menu.restaurant.accent) ? menu.restaurant.accent : "#a43f32";
+  const rgb = [1, 3, 5].map(offset => parseInt(accent.slice(offset, offset + 2), 16));
+  root.style.setProperty("--bs-primary-rgb", rgb.join(","));
+  root.style.setProperty(
+    "--bs-primary-inverse",
+    (rgb[0] * 299 + rgb[1] * 587 + rgb[2] * 114) / 1000 > 150 ? "#111" : "#fff"
+  );
+  const systemTheme = matchMedia("(prefers-color-scheme: dark)");
+  const setTheme = value =>
+    document.documentElement.setAttribute(
+      "data-bs-theme",
+      value === "system" ? (systemTheme.matches ? "dark" : "light") : value === "dark" ? "dark" : "light"
+    );
+  setTheme(preferredTheme());
+  systemTheme.addEventListener("change", () => {
+    if (preferredTheme() === "system") setTheme("system");
+  });
+  $("[data-theme-toggle]").addEventListener("click", () => {
+    const next = document.documentElement.getAttribute("data-bs-theme") === "dark" ? "light" : "dark";
+    try {
+      localStorage.setItem("kt_theme_mode_value", next);
+    } catch {}
+    setTheme(next);
+  });
+  $("[data-language]").addEventListener("change", event => {
+    const url = new URL("/change-language", location.origin);
+    url.searchParams.set("lang", event.target.value);
+    url.searchParams.set("redirect", location.pathname + location.search + location.hash);
+    location.assign(url.href);
+  });
+  $("[data-clear-search]").addEventListener("click", () => {
+    $("[data-search]").value = "";
+    query = "";
+    renderProducts();
+    $("[data-search]").focus();
+  });
+  const money = value =>
+    new Intl.NumberFormat(App.i18n.language === "en" ? "en-US" : "vi-VN", {
+      style: "currency",
+      currency: "VND"
+    }).format(value);
+  const itemCount = value =>
+    App.t(value === 1 ? "food_order.guest.count_one" : "food_order.guest.count_many", { count: value });
+  const labels = {
+    new: App.t("food_order.guest.status_new"),
+    confirmed: App.t("food_order.guest.status_confirmed"),
+    preparing: App.t("food_order.guest.status_preparing"),
+    ready: App.t("food_order.guest.status_ready"),
+    shipping: App.t("food_order.guest.status_shipping"),
+    delivered: App.t("food_order.guest.status_delivered"),
+    completed: App.t("food_order.guest.status_completed"),
+    cancelled: App.t("food_order.guest.status_cancelled")
+  };
+  const modes = {
+    dine_in: App.t("food_order.guest.dine_in"),
+    takeaway: App.t("food_order.guest.takeaway"),
+    delivery: App.t("food_order.guest.delivery")
+  };
   const node = (tag, text = "", cls = "") => {
     const e = document.createElement(tag);
     e.textContent = text;
-    e.className = cls;
+    const classes = {
+      primary: "btn btn-primary",
+      quiet: "btn btn-light",
+      full: "w-100",
+      "product-card": "product-card card",
+      "product-badge": "product-badge badge badge-light-primary",
+      "receipt-status": "receipt-status badge badge-light-success",
+      "order-history-btn": "order-history-btn btn btn-light"
+    };
+    e.className = cls
+      .split(" ")
+      .map(value => classes[value] || value)
+      .join(" ");
+    if (tag === "button" && !e.classList.contains("btn") && !e.classList.contains("product-open"))
+      e.classList.add("btn", "btn-sm", "btn-light");
     return e;
   };
   const button = (text, action, cls = "") => {
@@ -81,7 +148,7 @@
     const type = response.headers.get("content-type") || "";
     const data = type.includes("application/json") ? await response.json() : null;
     if (!response.ok || !data?.status) {
-      const error = new Error(data?.message || "Chưa thể xử lý. Vui lòng tải lại trang và thử lại.");
+      const error = new Error(data?.message || App.t("food_order.guest.request_error"));
       error.status = response.status;
       error.checkoutRejected = Boolean(data && data.status === false && [400, 409, 422].includes(response.status));
       throw error;
@@ -114,7 +181,7 @@
       : `${s.name} = ${money(s.price * (s.quantity ?? 1))}`;
   function selectionLines(parent, selections, quantity = 1) {
     if (quantity > 1 && selections.some(s => s.unit))
-      parent.append(node("p", "Topping cho mỗi phần món:", "summary-note"));
+      parent.append(node("p", App.t("food_order.guest.toppings_per_item"), "summary-note"));
     for (const s of selections) parent.append(node("p", selectionText(s), "selection-line"));
   }
   function itemDetails(item) {
@@ -128,7 +195,7 @@
       const quantity = s.quantity ?? 1;
       if (!o || !Number.isSafeInteger(quantity) || quantity < 1 || (!g.quantityEnabled && quantity !== 1)) return null;
       unitPrice += o.price * quantity;
-      selected.push({ ...o, quantity, unit: o.unit || (g.quantityEnabled ? "phần" : "") });
+      selected.push({ ...o, quantity, unit: o.unit || (g.quantityEnabled ? App.t("food_order.guest.serving") : "") });
     }
     for (const g of p.groups) {
       if (!g.quantityEnabled && item.selections.filter(s => s.groupId === g.id).length !== 1) return null;
@@ -141,7 +208,7 @@
   function categories() {
     for (const target of [$("[data-categories]"), $("[data-mobile-categories]")]) {
       target.replaceChildren();
-      for (const c of [{ id: "all", name: "Tất cả" }, ...menu.categories]) {
+      for (const c of [{ id: "all", name: App.t("food_order.guest.all") }, ...menu.categories]) {
         const b = button(
           c.name,
           () => {
@@ -149,7 +216,7 @@
             categories();
             renderProducts();
           },
-          "category-btn" + (category === c.id ? " active" : "")
+          "category-btn btn btn-sm " + (category === c.id ? "btn-primary active" : "btn-light")
         );
         b.setAttribute("aria-pressed", String(category === c.id));
         target.append(b);
@@ -159,6 +226,7 @@
   function renderProducts() {
     const normalize = text =>
       text
+        .toLowerCase()
         .normalize("NFD")
         .replace(/[\u0300-\u036f]/g, "")
         .replace(/đ/g, "d")
@@ -169,14 +237,16 @@
         normalize(p.name + " " + p.description).includes(normalize(query))
     );
     $("[data-category-title]").textContent =
-      category === "all" ? "Thực đơn" : menu.categories.find(c => c.id === category)?.name || "Thực đơn";
-    $("[data-result-count]").textContent = rows.length + " món";
+      category === "all"
+        ? App.t("food_order.guest.menu")
+        : menu.categories.find(c => c.id === category)?.name || App.t("food_order.guest.menu");
+    $("[data-result-count]").textContent = itemCount(rows.length);
     $("[data-empty]").hidden = rows.length > 0;
     $("[data-products]").replaceChildren(
       ...rows.map(p => {
         const card = node("article", "", "product-card"),
           b = button("", () => detail(p), "product-open");
-        b.setAttribute("aria-label", "Chọn " + p.name);
+        b.setAttribute("aria-label", App.t("food_order.guest.choose_prefix") + p.name);
         b.disabled = !p.available;
         const imageWrap = node("div", "", "product-image-wrap");
         if (p.image) {
@@ -185,12 +255,12 @@
           img.alt = p.name;
           img.loading = "lazy";
           imageWrap.append(img);
-        } else imageWrap.append(node("div", "T1618", "product-placeholder"));
+        } else imageWrap.append(node("div", menu.restaurant.name.slice(0, 1), "product-placeholder"));
         if (!p.available || p.featured)
           imageWrap.append(
             node(
               "span",
-              p.available ? "Món được yêu thích" : "Tạm hết",
+              p.available ? App.t("food_order.guest.featured") : App.t("food_order.guest.sold_out"),
               "product-badge" + (!p.available ? " sold-out" : "")
             )
           );
@@ -204,7 +274,7 @@
       })
     );
   }
-  function quantity(value, onChange, min = 0, max = 30, name = "món", editable = false) {
+  function quantity(value, onChange, min = 0, max = 30, name = App.t("food_order.guest.item"), editable = false) {
     const r = node("div", "", "quantity"),
       label = node(editable ? "input" : "span", editable ? "" : String(value));
     if (editable) {
@@ -212,12 +282,12 @@
       label.min = min;
       label.step = 1;
       label.required = true;
-      label.setAttribute("aria-label", "Số lượng " + name);
-      label.className = "topping-count";
+      label.setAttribute("aria-label", App.t("food_order.guest.quantity_prefix") + name);
+      label.className = "topping-count form-control";
       label.addEventListener("input", () => {
         const next = Number(label.value);
         if (!label.value || !Number.isSafeInteger(next) || next < min || next > max) {
-          label.setCustomValidity("Nhập số lượng nguyên không âm.");
+          label.setCustomValidity(App.t("food_order.guest.integer_required"));
           return;
         }
         label.setCustomValidity("");
@@ -228,8 +298,8 @@
     } else label.setAttribute("aria-live", "polite");
     const minus = button("−", () => change(-1)),
       plus = button("+", () => change(1));
-    minus.setAttribute("aria-label", "Giảm " + name);
-    plus.setAttribute("aria-label", "Tăng " + name);
+    minus.setAttribute("aria-label", App.t("food_order.guest.decrease_prefix") + name);
+    plus.setAttribute("aria-label", App.t("food_order.guest.increase_prefix") + name);
     function update(write = true) {
       minus.disabled = value <= min;
       plus.disabled = value >= max;
@@ -253,7 +323,7 @@
     target.replaceChildren();
     if (!cart.length) {
       const empty = node("div", "", "empty-cart");
-      empty.append(node("span", "♧"), node("p", "Chọn vài món ngon để bắt đầu nhé."));
+      empty.append(node("span", "♧"), node("p", App.t("food_order.guest.empty_cart")));
       target.append(empty);
     }
     cart.forEach((item, index) => {
@@ -264,7 +334,14 @@
       bottom.append(
         quantity(item.quantity, value => {
           if (value <= 0) cart.splice(index, 1);
-          else item.quantity = value;
+          else {
+            if (count() - item.quantity + value > 100) {
+              App.toast(App.t("food_order.guest.cart_limit"), true);
+              saveCart();
+              return;
+            }
+            item.quantity = value;
+          }
           saveCart();
         }),
         node("strong", money(d.total))
@@ -272,8 +349,11 @@
       line.append(node("h3", d.p.name));
       selectionLines(line, d.selected, item.quantity);
       if (item.note) line.append(node("p", item.note));
-      line.append(bottom);
-      if (!d.p.available) line.append(node("p", "Món đang tạm hết", "error-message"));
+      line.append(
+        bottom,
+        button(App.t("food_order.guest.edit"), () => detail(d.p, index), "btn btn-sm btn-light-primary mt-3")
+      );
+      if (!d.p.available) line.append(node("p", App.t("food_order.guest.unavailable"), "error-message"));
       target.append(line);
     });
   }
@@ -285,14 +365,14 @@
     const modalCart = $("[data-dialog-body] [data-dialog-cart]");
     if (modalCart) renderCart(modalCart);
     $("[data-subtotal]").textContent = money(subtotal());
-    $("[data-cart-count]").textContent = count() + " món";
+    $("[data-cart-count]").textContent = itemCount(count());
     $("[data-checkout]").disabled = !cart.length || !menu.restaurant.acceptOrders;
     $("[data-mobile-cart]").hidden = !cart.length;
-    $("[data-mobile-count]").textContent = count() + " món";
+    $("[data-mobile-count]").textContent = itemCount(count());
     $("[data-mobile-total]").textContent = money(subtotal());
     const modalNext = $("[data-dialog-body] [data-cart-next]");
     if (modalNext) {
-      modalNext.textContent = "Tiếp tục · " + money(subtotal());
+      modalNext.textContent = App.t("food_order.guest.continue_prefix") + money(subtotal());
       modalNext.disabled = !cart.length || !menu.restaurant.acceptOrders;
     }
   }
@@ -300,12 +380,14 @@
     const l = node("label", label, "field"),
       control = node(tag);
     control.setAttribute("aria-label", label);
+    control.className = tag === "select" ? "form-select" : "form-control";
     control.value = value;
     l.append(control);
     form.append(l);
     return control;
   }
-  function detail(p) {
+  function detail(p, editIndex = null) {
+    const original = editIndex === null ? null : cart[editIndex];
     const body = open(p.name),
       form = node("form");
     if (p.image) {
@@ -319,20 +401,28 @@
     for (const g of p.groups) {
       const group = node("fieldset", "", "option-group"),
         legend = node("legend", g.name);
-      legend.append(node("small", g.quantityEnabled ? "Tùy chọn · tính trên mỗi phần món" : "Chọn một size"));
+      legend.append(
+        node("small", g.quantityEnabled ? App.t("food_order.guest.topping_hint") : App.t("food_order.guest.size_hint"))
+      );
       group.append(legend);
       const inputs = [];
       for (const o of g.options) {
         if (g.quantityEnabled) {
           const row = node("div", "", "topping-row"),
             caption = node("div");
-          const selection = { value: o.id, quantity: 0 };
+          const selection = {
+            value: o.id,
+            quantity: original?.selections.find(s => s.groupId === g.id && s.optionId === o.id)?.quantity || 0
+          };
           inputs.push(selection);
-          caption.append(node("strong", o.name), node("small", money(o.price) + "/" + (o.unit || "phần")));
+          caption.append(
+            node("strong", o.name),
+            node("small", money(o.price) + "/" + (o.unit || App.t("food_order.guest.serving")))
+          );
           row.append(
             caption,
             quantity(
-              0,
+              selection.quantity,
               value => {
                 selection.quantity = value;
                 price();
@@ -349,9 +439,12 @@
         const l = node("label", "", "option-label"),
           i = node("input");
         i.type = "radio";
+        i.className = "form-check-input";
         i.name = g.id;
         i.value = o.id;
-        i.checked = inputs.length === 0;
+        i.checked = original
+          ? original.selections.some(s => s.groupId === g.id && s.optionId === o.id)
+          : inputs.length === 0;
         inputs.push(i);
         l.append(i, node("span", o.name), node("span", o.price ? "+ " + money(o.price) : ""));
         group.append(l);
@@ -359,9 +452,10 @@
       form.append(group);
       groupInputs.push({ g, inputs });
     }
-    const note = field(form, "Ghi chú cho món (tùy chọn)", "textarea");
+    const note = field(form, App.t("food_order.guest.item_note"), "textarea");
     note.maxLength = 300;
-    let qty = 1;
+    note.value = original?.note || "";
+    let qty = original?.quantity || 1;
     const selections = () =>
       groupInputs.flatMap(({ g, inputs }) =>
         inputs
@@ -379,14 +473,15 @@
           sum + p.groups.find(g => g.id === s.groupId).options.find(o => o.id === s.optionId).price * s.quantity,
         p.price
       );
-      add.textContent = "Thêm · " + money(sum * qty);
-      add.disabled = !menu.restaurant.acceptOrders || !d;
+      add.textContent =
+        App.t(original ? "food_order.guest.save_prefix" : "food_order.guest.add_prefix") + money(sum * qty);
+      add.disabled = !menu.restaurant.acceptOrders || !p.available || !d;
       requirements.hidden = Boolean(d);
     };
-    const requirements = node("p", "Vui lòng chọn size hoặc giảm số lượng nếu giá trị đơn quá lớn.", "summary-note");
+    const requirements = node("p", App.t("food_order.guest.price_invalid"), "summary-note");
     actions.append(
       quantity(
-        1,
+        qty,
         value => {
           qty = value;
           price();
@@ -401,23 +496,26 @@
     form.addEventListener("submit", e => {
       e.preventDefault();
       const item = { productId: p.id, selections: selections(), quantity: qty, note: note.value.trim() };
-      if (!itemDetails(item)) return notice(body, "Vui lòng chọn một size và kiểm tra số lượng.");
-      if (cart.length >= 40 || count() + qty > 100) return notice(body, "Mỗi đơn tối đa 40 dòng và 100 món.");
-      cart.push(item);
+      if (!itemDetails(item)) return notice(body, App.t("food_order.guest.size_required"));
+      if ((!original && cart.length >= 40) || count() - (original?.quantity || 0) + qty > 100)
+        return notice(body, App.t("food_order.guest.cart_limit"));
+      if (original) cart[editIndex] = item;
+      else cart.push(item);
       saveCart();
+      App.toast(App.t("food_order.guest.added"));
       $("[data-dialog]").close();
     });
     body.append(form);
   }
   function cartDialog() {
-    const body = open("Giỏ món của bạn"),
+    const body = open(App.t("food_order.guest.cart")),
       list = node("div");
     list.dataset.dialogCart = "";
     renderCart(list);
-    const next = button("Tiếp tục · " + money(subtotal()), checkout, "primary full");
+    const next = button(App.t("food_order.guest.continue_prefix") + money(subtotal()), checkout, "primary full");
     next.dataset.cartNext = "";
     next.disabled = !cart.length || !menu.restaurant.acceptOrders;
-    body.append(list, next, node("p", "Thanh toán khi nhận món", "cart-hint"));
+    body.append(list, next, node("p", App.t("food_order.guest.pay_on_receipt"), "cart-hint"));
   }
   function token() {
     const bytes = crypto.getRandomValues(new Uint8Array(32));
@@ -483,9 +581,9 @@
   function checkout() {
     if (recoverCheckout()) return;
     if (!cart.length || !menu.restaurant.acceptOrders) return;
-    const body = open("Thông tin nhận món"),
+    const body = open(App.t("food_order.guest.checkout")),
       form = node("form"),
-      mode = field(form, "Hình thức nhận món", "select");
+      mode = field(form, App.t("food_order.guest.mode"), "select");
     for (const value of menu.restaurant.modes) {
       const o = node("option", modes[value]);
       o.value = value;
@@ -493,11 +591,11 @@
     }
     const tableQuery = menu.initialTable || new URLSearchParams(location.search).get("table");
     mode.value = tableQuery && menu.restaurant.modes.includes("dine_in") ? "dine_in" : menu.restaurant.modes[0];
-    const name = field(form, "Tên của bạn (tùy chọn)"),
-      phone = field(form, "Số điện thoại", "input"),
-      table = field(form, "Số bàn (tùy chọn)", "input", tableQuery?.slice(0, 40) || ""),
-      address = field(form, "Địa chỉ giao hàng *"),
-      note = field(form, "Ghi chú cho đơn", "textarea");
+    const name = field(form, App.t("food_order.guest.name")),
+      phone = field(form, App.t("food_order.guest.phone"), "input"),
+      table = field(form, App.t("food_order.guest.table"), "input", tableQuery?.slice(0, 40) || ""),
+      address = field(form, App.t("food_order.guest.address")),
+      note = field(form, App.t("food_order.guest.order_note"), "textarea");
     name.required = false;
     name.maxLength = 80;
     name.autocomplete = "name";
@@ -509,18 +607,18 @@
     address.autocomplete = "street-address";
     note.maxLength = 500;
     const couponBox = node("section", "", "coupon-box"),
-      couponInput = field(couponBox, "Mã giảm giá"),
+      couponInput = field(couponBox, App.t("food_order.guest.coupon")),
       couponMessage = node("p", "", "summary-note"),
       discountLine = node("div", "", "receipt-line");
     couponInput.maxLength = 40;
     couponInput.autocomplete = "off";
-    couponInput.placeholder = "Nhập mã của quán";
+    couponInput.placeholder = App.t("food_order.guest.coupon_placeholder");
     let couponQuote = null,
       quoteGeneration = 0,
       quoting = false,
       submitting = false;
     const applyCoupon = button(
-      "Áp dụng",
+      App.t("food_order.guest.apply"),
       async () => {
         const current = ++quoteGeneration,
           code = couponInput.value.trim().toUpperCase(),
@@ -542,7 +640,7 @@
           if (current !== quoteGeneration) return;
           couponQuote = quoted;
           couponInput.value = quoted.coupon.code;
-          App.toast("Đã áp dụng " + quoted.coupon.code + ".");
+          App.toast(App.t("food_order.guest.applied_prefix") + quoted.coupon.code + ".");
         } catch (error) {
           if (current !== quoteGeneration) return;
           App.toast(error.message, true);
@@ -556,7 +654,7 @@
       "quiet"
     );
     const clearCoupon = button(
-      "Bỏ mã",
+      App.t("food_order.guest.remove_coupon"),
       () => {
         quoteGeneration++;
         couponInput.value = "";
@@ -569,10 +667,25 @@
     );
     couponBox.append(applyCoupon, clearCoupon, couponMessage);
     form.append(couponBox, discountLine);
+    const review = node("section");
+    review.append(node("h3", App.t("food_order.guest.review_order"), "fs-5"));
+    for (const item of cart) {
+      const d = itemDetails(item);
+      if (d) {
+        review.append(node("p", item.quantity + " × " + d.p.name + " · " + money(d.total)));
+        selectionLines(review, d.selected, item.quantity);
+        if (item.note) review.append(node("p", item.note, "dish-note"));
+      }
+    }
+    form.prepend(review);
+    const feeLine = node("div", "", "receipt-line");
+    form.append(feeLine);
+    const minimum = node("p", "", "summary-note");
+    form.append(minimum);
     const total = node("div", "", "cart-total"),
-      submit = node("button", "Gửi đơn đặt món", "primary full");
+      submit = node("button", App.t("food_order.guest.submit"), "primary full");
     submit.type = "submit";
-    form.append(total, submit, node("p", "Thanh toán khi nhận món. Đơn cần được quán xác nhận.", "summary-note"));
+    form.append(total, submit, node("p", App.t("food_order.guest.confirmation_hint"), "summary-note"));
     const update = () => {
       phone.required = mode.value === "delivery" || (mode.value === "dine_in" && !table.value.trim());
       phone.parentElement.hidden = mode.value === "takeaway";
@@ -581,15 +694,30 @@
       address.required = mode.value === "delivery";
       address.parentElement.hidden = mode.value !== "delivery";
       discountLine.hidden = !couponQuote;
-      discountLine.replaceChildren(node("span", "Giảm giá"), node("strong", "− " + money(couponQuote?.discount || 0)));
+      discountLine.replaceChildren(
+        node("span", App.t("food_order.guest.discount")),
+        node("strong", "− " + money(couponQuote?.discount || 0))
+      );
       total.replaceChildren(
-        node("span", "Tổng dự kiến"),
+        node("span", App.t("food_order.guest.estimated_total")),
         node(
           "strong",
           money(couponQuote?.total ?? subtotal() + (mode.value === "delivery" ? menu.restaurant.deliveryFee : 0))
         )
       );
-      submit.disabled = submitting || quoting || Boolean(couponInput.value.trim() && !couponQuote);
+      feeLine.replaceChildren(
+        node("span", App.t("food_order.guest.delivery_fee")),
+        node("strong", money(mode.value === "delivery" ? menu.restaurant.deliveryFee : 0))
+      );
+      feeLine.hidden = mode.value !== "delivery";
+      minimum.hidden = !(menu.restaurant.minimumOrder > 0);
+      minimum.textContent = App.t("food_order.guest.minimum", { amount: money(menu.restaurant.minimumOrder || 0) });
+      submit.disabled =
+        submitting ||
+        quoting ||
+        cart.some(item => !product(item)?.available) ||
+        subtotal() < (menu.restaurant.minimumOrder || 0) ||
+        Boolean(couponInput.value.trim() && !couponQuote);
       applyCoupon.disabled = quoting;
       clearCoupon.hidden = !couponInput.value;
     };
@@ -597,7 +725,7 @@
       quoteGeneration++;
       quoting = false;
       couponQuote = null;
-      couponMessage.textContent = couponInput.value.trim() ? "Bấm Áp dụng để kiểm tra mã." : "";
+      couponMessage.textContent = couponInput.value.trim() ? App.t("food_order.guest.apply_hint") : "";
       update();
     };
     couponInput.addEventListener("input", invalidateCoupon);
@@ -609,11 +737,11 @@
     update();
     form.addEventListener("submit", async e => {
       e.preventDefault();
-      if (submitting || quoting) return;
+      if (submitting || quoting || submit.disabled) return;
       if (recoverCheckout()) return;
       submitting = true;
       submit.disabled = true;
-      submit.textContent = "Đang gửi đơn…";
+      submit.textContent = App.t("food_order.guest.submitting");
       const payload = {
         menuRevision: menu.revision,
         customer: {
@@ -631,25 +759,20 @@
         await sendCheckout(payload);
       } catch (error) {
         checkoutError(error);
-        if (error.status === 409) body.append(button("Tải lại menu", () => location.reload(), "quiet"));
+        if (error.status === 409)
+          body.append(button(App.t("food_order.guest.reload"), () => location.reload(), "quiet"));
       } finally {
         submitting = false;
         update();
-        submit.textContent = "Gửi đơn đặt món";
+        submit.textContent = App.t("food_order.guest.submit");
       }
     });
     body.append(form);
   }
   function reviewForm(body, order, entry) {
-    body.append(node("h3", "Góp ý món ăn", "feedback-heading"));
+    body.append(node("h3", App.t("food_order.guest.feedback"), "feedback-heading"));
     if (!order.canFeedback) {
-      body.append(
-        node(
-          "p",
-          "Bạn có thể góp ý sau khi quán đã giao hoặc hoàn tất đơn. Bấm Cập nhật trạng thái để kiểm tra.",
-          "summary-note"
-        )
-      );
+      body.append(node("p", App.t("food_order.guest.feedback_hint"), "summary-note"));
       return;
     }
     const products = [...new Map(order.items.map(item => [item.productId, item])).values()];
@@ -661,30 +784,30 @@
         card.append(
           node("p", "★".repeat(old.rating) + " · " + old.rating + "/5", "feedback-rating"),
           node("p", old.comment),
-          node("small", "Đã gửi góp ý", "summary-note")
+          node("small", App.t("food_order.guest.feedback_sent"), "summary-note")
         );
         body.append(card);
         continue;
       }
       const form = node("form"),
-        rating = field(form, "Đánh giá " + product.name, "select");
+        rating = field(form, App.t("food_order.guest.rating_prefix") + product.name, "select");
       for (const [value, label] of [
-        [5, "5 — Rất ngon"],
-        [4, "4 — Ngon"],
-        [3, "3 — Bình thường"],
-        [2, "2 — Chưa hài lòng"],
-        [1, "1 — Không hài lòng"]
+        [5, App.t("food_order.guest.rating_5")],
+        [4, App.t("food_order.guest.rating_4")],
+        [3, App.t("food_order.guest.rating_3")],
+        [2, App.t("food_order.guest.rating_2")],
+        [1, App.t("food_order.guest.rating_1")]
       ]) {
         const o = node("option", label);
         o.value = value;
         rating.append(o);
       }
-      const comment = field(form, "Góp ý cho " + product.name, "textarea");
+      const comment = field(form, App.t("food_order.guest.feedback_prefix") + product.name, "textarea");
       comment.maxLength = 1000;
       comment.required = true;
       comment.rows = 3;
-      comment.placeholder = "Chia sẻ về hương vị, khẩu phần hoặc điều quán có thể cải thiện…";
-      const submit = node("button", "Gửi góp ý", "primary full");
+      comment.placeholder = App.t("food_order.guest.feedback_placeholder");
+      const submit = node("button", App.t("food_order.guest.feedback_submit"), "primary full");
       submit.type = "submit";
       form.append(submit);
       form.addEventListener("submit", async event => {
@@ -697,7 +820,7 @@
             body: JSON.stringify({ productId: product.productId, rating: Number(rating.value), comment: comment.value })
           });
           receipt(updated, entry);
-          App.toast("Đã gửi góp ý. Cảm ơn bạn!");
+          App.toast(App.t("food_order.guest.feedback_thanks"));
         } catch (error) {
           notice(card, error.message);
           submit.disabled = false;
@@ -708,15 +831,16 @@
     }
   }
   function receipt(order, entry) {
-    const body = open("Đơn của bạn"),
+    const body = open(App.t("food_order.guest.receipt")),
       code = node("p", order.code, "receipt-code");
     body.append(
-      node("p", "Cảm ơn bạn đã đặt món!", "summary-note"),
+      node("p", App.t("food_order.guest.thanks"), "summary-note"),
       code,
       node("span", labels[order.status] || order.status, "receipt-status"),
       node(
         "p",
-        modes[order.customer.mode] + (order.customer.table ? " · Bàn " + order.customer.table : ""),
+        modes[order.customer.mode] +
+          (order.customer.table ? App.t("food_order.guest.table_prefix") + order.customer.table : ""),
         "summary-note"
       )
     );
@@ -729,23 +853,23 @@
     }
     if (order.deliveryFee) {
       const fee = node("div", "", "receipt-line");
-      fee.append(node("span", "Phí giao hàng"), node("strong", money(order.deliveryFee)));
+      fee.append(node("span", App.t("food_order.guest.delivery_fee")), node("strong", money(order.deliveryFee)));
       body.append(fee);
     }
     if (order.coupon) {
       const discount = node("div", "", "receipt-line");
-      discount.append(node("span", "Giảm giá · " + order.coupon.code), node("strong", "− " + money(order.discount)));
+      discount.append(
+        node("span", App.t("food_order.guest.discount_prefix") + order.coupon.code),
+        node("strong", "− " + money(order.discount))
+      );
       body.append(discount);
     }
     const total = node("div", "", "cart-total");
-    total.append(node("span", "Tổng thanh toán"), node("strong", money(order.total)));
-    body.append(
-      total,
-      node("p", "Thanh toán khi nhận món. Vui lòng liên hệ quán nếu cần thay đổi đơn.", "summary-note")
-    );
+    total.append(node("span", App.t("food_order.guest.total")), node("strong", money(order.total)));
+    body.append(total, node("p", App.t("food_order.guest.receipt_hint"), "summary-note"));
     body.append(
       button(
-        "Cập nhật trạng thái",
+        App.t("food_order.guest.refresh"),
         async () => {
           try {
             receipt(await request("/orders/" + entry.id, { headers: { "x-order-token": entry.token } }), entry);
@@ -760,12 +884,12 @@
   }
   $("[data-my-order]").addEventListener("click", () => {
     if (recoverCheckout()) return;
-    const body = open("Đơn của tôi");
-    if (!history.length) body.append(node("p", "Bạn chưa có đơn trên trình duyệt này.", "summary-note"));
+    const body = open(App.t("food_order.guest.my_orders"));
+    if (!history.length) body.append(node("p", App.t("food_order.guest.no_orders"), "summary-note"));
     for (const entry of history)
       body.append(
         button(
-          entry.code || "Xem đơn",
+          entry.code || App.t("food_order.guest.view_order"),
           async () => {
             try {
               receipt(await request("/orders/" + entry.id, { headers: { "x-order-token": entry.token } }), entry);

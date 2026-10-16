@@ -45,3 +45,14 @@ Package food-order 1.9.0 đã cài qua library lúc 03:01 ngày 16/10 (Asia/Ho_C
 
 Unit 6/6; browser fixture vi/en 390/1280; VPS Fast CI 53/53 đều PASS. Không Full CI. F1 đã phát hành/cài package; nghiệm thu tương tác production và Android thật chưa thực hiện. F2–F6 vẫn PLANNED.
 
+
+## F2 — giao diện khách · 2026-10-16
+
+- Addon mẫu 1.10.0. Dùng CSS Metronic đã có trong core; CSS riêng chỉ giữ bố cục của trang và được scope dưới data-food-menu, tránh ảnh hưởng Admin.
+- Trang khách có card món, danh mục, tìm kiếm không dấu/chữ hoa Đ, xóa tìm kiếm, giỏ desktop và nút giỏ cố định trên mobile. Nút sửa món giữ size/topping/số lượng/ghi chú rồi thay đúng dòng cũ.
+- Dùng managed i18n core food_order.guest và food_order.errors cho SSR/JS và lỗi nghiệp vụ công khai. Các tên món/size/topping/giờ mở cửa/giới thiệu do quán nhập là dữ liệu, không tự dịch. Chuyển ngôn ngữ lưu cookie qua route chuẩn và giữ URL/QR bàn.
+- Dùng màu nhấn quán, theme sáng/tối theo site/system/kt_theme_mode_value; lựa chọn theme lưu cùng quy ước core. Dialog native giữ focus trong hộp thoại, có aria-labelledby và hỗ trợ Escape; không thêm Bootstrap JS hay listener điều hướng riêng.
+- Form hiển thị lại món/topping/ghi chú, phí giao hàng, giảm giá, tổng và mức đơn tối thiểu. Các trường bắt buộc tuân theo ba hình thức hiện có; backend vẫn kiểm dữ liệu/tính giá/chống trùng. Không thêm thanh toán hoặc đổi nghiệp vụ tiền.
+- Unit fixture render menu đã được cập nhật để truyền dictionary/t như runtime thật; tiếp tục kiểm escape review và ẩn section khi không có góp ý.
+- test/browser/food-order-guest.browser.test.js chỉ chạy với Mongo disposable app_food_f2_ci. Cài addon qua manager thực; 24 đơn vi/en × light/dark × 390/1280 × ba hình thức, kiểm database total/coupon/notes, sửa món, tìm kiếm, XSS, keyboard, ngôn ngữ và lỗi API. test/browser/food-order-recovery.browser.test.js giữ coverage mất phản hồi/reload F1.
+- Chỉ nâng package bằng manager hiện có sau CI/deploy; giữ trạng thái enabled hiện tại. Addon production đang tắt do thao tác quản trị, nên không tự bật để QA. Nghiệm thu Android thật và tương tác production phải ghi riêng.

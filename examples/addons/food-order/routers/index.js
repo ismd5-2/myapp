@@ -23,7 +23,7 @@ module.exports = ({ host, service }) => {
     try {
       return res.apiSuccess(await handler(req));
     } catch (error) {
-      if (error.statusCode && error.statusCode < 500) return res.apiError(error.statusCode, error.i18nKey);
+      if (error.statusCode && error.statusCode < 500) return res.apiError(error.statusCode, error.i18nKey, error.vars);
       next(error);
     }
   };
@@ -74,17 +74,25 @@ module.exports = ({ host, service }) => {
   );
   publicPages.get(
     "/",
-    host.view.document("views/menu.ejs", "Menu & Đặt món", async () => ({
-      menu: await service.menu(),
-      presentation: services.manager.display(await services.manager.get(host.id))
-    }))
+    host.view.document(
+      "views/menu.ejs",
+      req => req.t("food_order.guest.title"),
+      async () => ({
+        menu: await service.menu(),
+        presentation: services.manager.display(await services.manager.get(host.id))
+      })
+    )
   );
   tables.get(
     "/:table",
-    host.view.document("views/menu.ejs", "Menu & Đặt món", async req => ({
-      menu: { ...(await service.menu()), initialTable: service.tableName(req.params.table) },
-      presentation: services.manager.display(await services.manager.get(host.id))
-    }))
+    host.view.document(
+      "views/menu.ejs",
+      req => req.t("food_order.guest.title"),
+      async req => ({
+        menu: { ...(await service.menu()), initialTable: service.tableName(req.params.table) },
+        presentation: services.manager.display(await services.manager.get(host.id))
+      })
+    )
   );
   publicPages.post(
     "/quote",
@@ -100,7 +108,7 @@ module.exports = ({ host, service }) => {
     middleware.rateLimit({ windowMs: 300000, max: 12, scope: "food-order-checkout" }),
     (req, res, next) => {
       if (!req.body || Buffer.byteLength(JSON.stringify(req.body)) > 65536)
-        return res.apiError(413, "Đơn hàng quá lớn.");
+        return res.apiError(413, "food_order.errors.large_order");
       next();
     },
     json(req => service.checkout(req.body, req.foodGuestId))
@@ -121,7 +129,7 @@ module.exports = ({ host, service }) => {
       error.statusCode &&
       error.statusCode < 500
     )
-      return res.apiError(error.statusCode, error.i18nKey);
+      return res.apiError(error.statusCode, error.i18nKey, error.vars);
     next(error);
   });
   return { api, publicPages, tables };

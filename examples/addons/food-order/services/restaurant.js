@@ -31,17 +31,17 @@ module.exports = ({ host, Menu, Order }) => {
     const users = await host.models.User.find(eligible).select("name username").sort({ name: 1 }).lean();
     return users.map(user => ({ id: String(user._id), name: user.name, username: user.username || "" }));
   }
-  const fail = (message, status = 400) => {
-    throw new AppError(status, message);
+  const fail = (message, status = 400, vars = {}) => {
+    throw new AppError(status, message, vars);
   };
   const record = value => {
-    if (!value || typeof value !== "object" || Array.isArray(value)) fail("Dữ liệu không hợp lệ.");
+    if (!value || typeof value !== "object" || Array.isArray(value)) fail("food_order.errors.invalid");
     return value;
   };
   const text = (value, max, required = false) => {
-    if (typeof value !== "string" || value.length > max) fail("Vui lòng kiểm tra nội dung và độ dài thông tin.");
+    if (typeof value !== "string" || value.length > max) fail("food_order.errors.text_length");
     const result = value.trim();
-    if (required && !result) fail("Vui lòng điền đầy đủ thông tin.");
+    if (required && !result) fail("food_order.errors.required");
     return result;
   };
   const bool = value => {
@@ -49,19 +49,19 @@ module.exports = ({ host, Menu, Order }) => {
     return value;
   };
   const number = (value, max = 10000000) => {
-    if (!Number.isSafeInteger(value) || value < 0 || value > max) fail("Số lượng hoặc giá không hợp lệ.");
+    if (!Number.isSafeInteger(value) || value < 0 || value > max) fail("food_order.errors.invalid_number");
     return value;
   };
   const id = value => {
-    if (typeof value !== "string" || !/^[a-zA-Z0-9_-]{1,60}$/.test(value)) fail("Mã món hoặc lựa chọn không hợp lệ.");
+    if (typeof value !== "string" || !/^[a-zA-Z0-9_-]{1,60}$/.test(value)) fail("food_order.errors.invalid_id");
     return value;
   };
   const list = (value, max) => {
-    if (!Array.isArray(value) || value.length > max) fail("Danh sách vượt giới hạn.");
+    if (!Array.isArray(value) || value.length > max) fail("food_order.errors.list_limit");
     return value;
   };
   const unique = values => {
-    if (new Set(values).size !== values.length) fail("Mã bị trùng lặp.");
+    if (new Set(values).size !== values.length) fail("food_order.errors.duplicate_id");
   };
   const image = value => {
     value = text(value, 210000);
@@ -160,7 +160,7 @@ module.exports = ({ host, Menu, Order }) => {
   }
   const canFeedback = order => ["delivered", "completed"].includes(order.status);
   function checkedPrice(value) {
-    if (!Number.isSafeInteger(value) || value < 0) fail("Giá trị đơn quá lớn. Vui lòng giảm số lượng.");
+    if (!Number.isSafeInteger(value) || value < 0) fail("food_order.errors.price_overflow");
     return value;
   }
   const phoneKey = value => {
@@ -171,7 +171,7 @@ module.exports = ({ host, Menu, Order }) => {
   };
   const couponCode = value => {
     const code = text(value ?? "", 40).toUpperCase();
-    if (code && !/^[A-Z0-9_-]{1,40}$/.test(code)) fail("Mã giảm giá chỉ gồm chữ, số, dấu - hoặc _.");
+    if (code && !/^[A-Z0-9_-]{1,40}$/.test(code)) fail("food_order.errors.coupon_format");
     return code;
   };
   function cleanCoupons(value) {
@@ -271,7 +271,7 @@ module.exports = ({ host, Menu, Order }) => {
   }
   async function menu(privateView = false) {
     const doc = await Menu.findById("main").lean();
-    if (!doc) fail("Menu chưa sẵn sàng.", 503);
+    if (!doc) fail("food_order.errors.menu_unavailable", 503);
     const toppings = cleanToppings(doc.toppings);
     const toppingGroups = cleanToppingGroups(doc.toppingGroups, toppings);
     const products = doc.products.map(p => {
@@ -335,10 +335,10 @@ module.exports = ({ host, Menu, Order }) => {
   }
   function cleanOrder(input) {
     record(input);
-    if (typeof input.token !== "string" || !/^[a-f0-9]{64}$/.test(input.token)) fail("Khóa đặt đơn không hợp lệ.");
+    if (typeof input.token !== "string" || !/^[a-f0-9]{64}$/.test(input.token)) fail("food_order.errors.invalid_key");
     const c = record(input.customer),
       mode = c.mode;
-    if (!MODES.includes(mode)) fail("Hình thức nhận món không hợp lệ.");
+    if (!MODES.includes(mode)) fail("food_order.errors.invalid_mode");
     const customer = {
       name: text(c.name ?? "", 80),
       phone: text(c.phone ?? "", 25),
@@ -348,24 +348,20 @@ module.exports = ({ host, Menu, Order }) => {
       note: text(c.note || "", 500)
     };
     if ((mode === "delivery" || (mode === "dine_in" && !customer.table)) && !customer.phone)
-      fail(
-        mode === "delivery"
-          ? "Vui lòng điền số điện thoại để giao hàng."
-          : "Điền số bàn hoặc số điện thoại để quán tìm bạn."
-      );
+      fail(mode === "delivery" ? "food_order.errors.delivery_phone" : "food_order.errors.table_or_phone");
     if (customer.phone && (!/^[+\d(). -]{6,25}$/.test(customer.phone) || customer.phone.replace(/\D/g, "").length < 6))
-      fail("Số điện thoại không hợp lệ.");
+      fail("food_order.errors.invalid_phone");
     if (mode !== "dine_in") customer.table = "";
     if (mode !== "delivery") customer.address = "";
     const items = list(input.items, 40).map(item => {
       record(item);
       const quantity = number(item.quantity, 30);
-      if (!quantity) fail("Số lượng phải lớn hơn 0.");
+      if (!quantity) fail("food_order.errors.positive_quantity");
       const selections = list(item.selections || [], 60)
         .map(s => {
           record(s);
           const quantity = number(s.quantity === undefined ? 1 : s.quantity, Number.MAX_SAFE_INTEGER);
-          if (!quantity) fail("Số lượng topping phải lớn hơn 0.");
+          if (!quantity) fail("food_order.errors.positive_topping");
           // Omit one in the canonical request so v1.0 carts and order retries keep their hash.
           return { groupId: id(s.groupId), optionId: id(s.optionId), ...(quantity === 1 ? {} : { quantity }) };
         })
@@ -374,7 +370,7 @@ module.exports = ({ host, Menu, Order }) => {
       return { productId: id(item.productId), quantity, selections, note: text(item.note || "", 300) };
     });
     if (!items.length || items.reduce((sum, item) => sum + item.quantity, 0) > 100)
-      fail("Chọn từ 1 đến 100 món cho mỗi đơn.");
+      fail("food_order.errors.item_limit");
     const code = couponCode(input.couponCode);
     return {
       token: input.token,
@@ -412,19 +408,18 @@ module.exports = ({ host, Menu, Order }) => {
   }
   function priceOrder(current, cleaned) {
     const r = current.restaurant;
-    if (cleaned.menuRevision !== current.revision)
-      fail("Menu đã thay đổi. Vui lòng tải lại trang, kiểm tra giá mới rồi đặt lại.", 409);
-    if (!r.acceptOrders) fail("Quán đang tạm ngừng nhận đơn.", 409);
-    if (!r.modes.includes(cleaned.customer.mode)) fail("Quán chưa hỗ trợ hình thức nhận món này.");
+    if (cleaned.menuRevision !== current.revision) fail("food_order.errors.menu_changed", 409);
+    if (!r.acceptOrders) fail("food_order.errors.paused", 409);
+    if (!r.modes.includes(cleaned.customer.mode)) fail("food_order.errors.mode_unavailable");
     const items = cleaned.items.map(item => {
       const product = current.products.find(p => p.id === item.productId);
-      if (!product || !product.available) fail("Một món đã hết hoặc thay đổi. Vui lòng tải lại menu.", 409);
+      if (!product || !product.available) fail("food_order.errors.item_unavailable", 409);
       const selections = item.selections.map(s => {
         const group = product.groups.find(g => g.id === s.groupId),
           option = group?.options.find(o => o.id === s.optionId);
-        if (!option) fail("Size/topping không còn hợp lệ.");
+        if (!option) fail("food_order.errors.option_unavailable");
         const quantity = s.quantity ?? 1;
-        if (group.kind === "size" && quantity !== 1) fail("Size chỉ chọn một lựa chọn.");
+        if (group.kind === "size" && quantity !== 1) fail("food_order.errors.single_size");
         return {
           groupId: group.id,
           group: group.name,
@@ -437,7 +432,7 @@ module.exports = ({ host, Menu, Order }) => {
       });
       for (const group of product.groups) {
         if (group.kind === "size" && selections.filter(s => s.groupId === group.id).length !== 1)
-          fail("Vui lòng chọn một size cho món.");
+          fail("food_order.errors.choose_size");
       }
       const unitPrice = checkedPrice(
         product.price + selections.reduce((sum, s) => sum + checkedPrice(s.price * s.quantity), 0)
@@ -454,16 +449,15 @@ module.exports = ({ host, Menu, Order }) => {
       };
     });
     const subtotal = checkedPrice(items.reduce((sum, item) => sum + item.total, 0));
-    if (subtotal < r.minimumOrder) fail("Đơn chưa đạt giá trị tối thiểu của quán.");
+    if (subtotal < r.minimumOrder) fail("food_order.errors.minimum");
     const deliveryFee = cleaned.customer.mode === "delivery" ? r.deliveryFee : 0;
     const grossTotal = checkedPrice(subtotal + deliveryFee);
     let coupon = null,
       discount = 0;
     if (cleaned.couponCode) {
       const config = current.coupons.find(c => c.code === cleaned.couponCode && c.enabled);
-      if (!config) fail("Mã giảm giá không tồn tại hoặc đã tắt.");
-      if (grossTotal < config.minimum)
-        fail("Đơn cần đạt " + config.minimum.toLocaleString("vi-VN") + " ₫ để dùng mã này.");
+      if (!config) fail("food_order.errors.coupon_unavailable");
+      if (grossTotal < config.minimum) fail("food_order.errors.coupon_minimum", 400, { amount: config.minimum });
       discount =
         config.type === "percent"
           ? Number((BigInt(grossTotal) * BigInt(config.value) + 50n) / 100n)
@@ -500,7 +494,7 @@ module.exports = ({ host, Menu, Order }) => {
         })
       );
     const repeat = order => {
-      if (order.requestHash !== requestHash) fail("Khóa đơn đã dùng cho nội dung khác. Vui lòng thử lại.", 409);
+      if (order.requestHash !== requestHash) fail("food_order.errors.key_conflict", 409);
       return receipt(order);
     };
     const existing = await Order.findOne({ keyHash }).lean();
@@ -614,9 +608,9 @@ module.exports = ({ host, Menu, Order }) => {
       typeof token !== "string" ||
       !/^[a-f0-9]{64}$/.test(token)
     )
-      fail("Không tìm thấy đơn.", 404);
+      fail("food_order.errors.not_found", 404);
     const doc = await Order.findOne({ _id: orderId, keyHash: hash(token) }).lean();
-    if (!doc) fail("Không tìm thấy đơn.", 404);
+    if (!doc) fail("food_order.errors.not_found", 404);
     return doc;
   }
   async function getOrder(orderId, token) {
@@ -624,17 +618,17 @@ module.exports = ({ host, Menu, Order }) => {
   }
   async function feedback(orderId, token, input) {
     const order = await privateOrder(orderId, token);
-    if (!canFeedback(order)) fail("Bạn có thể góp ý sau khi quán đã giao hoặc hoàn tất đơn.", 409);
+    if (!canFeedback(order)) fail("food_order.errors.feedback_unavailable", 409);
     record(input);
     const productId = id(input.productId),
       product = order.items.find(item => item.productId === productId);
-    if (!product) fail("Chỉ góp ý món đã đặt trong đơn này.");
+    if (!product) fail("food_order.errors.feedback_item");
     const rating = number(input.rating, 5),
       comment = text(input.comment, 1000, true);
-    if (rating < 1) fail("Chọn mức đánh giá từ 1 đến 5.");
+    if (rating < 1) fail("food_order.errors.rating");
     const previous = (order.feedback || []).find(item => item.productId === productId);
     if (previous) {
-      if (previous.rating !== rating || previous.comment !== comment) fail("Bạn đã góp ý món này trong đơn.", 409);
+      if (previous.rating !== rating || previous.comment !== comment) fail("food_order.errors.feedback_exists", 409);
       return receipt(order);
     }
     const doc = await Order.findOneAndUpdate(
@@ -651,7 +645,7 @@ module.exports = ({ host, Menu, Order }) => {
       const current = await privateOrder(orderId, token),
         saved = (current.feedback || []).find(item => item.productId === productId);
       if (saved && saved.rating === rating && saved.comment === comment) return receipt(current);
-      fail("Góp ý hoặc trạng thái đơn đã thay đổi. Vui lòng tải lại.", 409);
+      fail("food_order.errors.feedback_changed", 409);
     }
     return receipt(doc);
   }
@@ -740,9 +734,9 @@ module.exports = ({ host, Menu, Order }) => {
   }
   async function status(orderId, input, user) {
     record(input);
-    if (typeof orderId !== "string" || !/^[a-f0-9-]{36}$/.test(orderId)) fail("Không tìm thấy đơn.", 404);
+    if (typeof orderId !== "string" || !/^[a-f0-9-]{36}$/.test(orderId)) fail("food_order.errors.not_found", 404);
     const previous = await Order.findById(orderId).lean();
-    if (!previous) fail("Không tìm thấy đơn.", 404);
+    if (!previous) fail("food_order.errors.not_found", 404);
     if (
       !Object.hasOwn(TRANSITIONS, input.from) ||
       !nextStatuses({ ...previous, status: input.from }).includes(input.status)
