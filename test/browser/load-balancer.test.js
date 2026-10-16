@@ -82,7 +82,29 @@ test(
           { name: "lang", value: lang, url: base }
         );
         await page.goto(base + "/admin?tab=core", { waitUntil: "domcontentloaded" });
-        await page.locator('[data-core-tab="loadbalancer"]').click();
+        await page.waitForFunction(
+          () =>
+            document.readyState === "complete" &&
+            document.querySelector("[data-admin-root]")?.dataset.adminView === "core" &&
+            !document.querySelector(".page-loader.show")
+        );
+        const clickTab = async id => {
+          const selector = '[data-core-tab="' + id + '"]';
+          await page.waitForSelector(selector);
+          await page.$eval(selector, element => element.scrollIntoView({ block: "center", inline: "center" }));
+          await page.waitForFunction(
+            selector => {
+              const element = document.querySelector(selector);
+              if (!element) return false;
+              const box = element.getBoundingClientRect();
+              return element.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+            },
+            {},
+            selector
+          );
+          await page.locator(selector).click();
+        };
+        await clickTab("loadbalancer");
         await page.waitForSelector("[data-lb-inventory] table");
         await page.waitForFunction(() => App.socket?.connected);
         if (user === admin) {
@@ -92,7 +114,7 @@ test(
           await page.locator("[data-lb-add]").click();
           await page.waitForFunction(() => document.querySelector("[data-lb-inventory]").textContent.includes("<img"));
           assert.equal(await page.$("[data-lb-inventory] img"), null);
-          await page.locator('[data-core-tab="permissions"]').click();
+          await clickTab("permissions");
           await page.waitForSelector(".swal2-cancel", { visible: true });
           await page.locator(".swal2-cancel").click();
           await page.waitForFunction(() => !Swal.isVisible());
@@ -104,9 +126,16 @@ test(
           await page.locator("[data-lb-toggle]").click();
           await page.waitForSelector(".swal2-popup", { visible: true });
           await page.locator(".swal2-cancel").click();
+          await page.waitForSelector(".swal2-popup", { hidden: true });
           assert.equal(actions, 0);
-          await page.locator('[data-core-tab="permissions"]').click();
-          await page.locator('[data-core-tab="loadbalancer"]').click();
+          await clickTab("permissions");
+          await page.waitForFunction(
+            () =>
+              document.querySelector('[data-core-tab="permissions"]')?.classList.contains("active") &&
+              document.querySelector("[data-admin-root]")?.dataset.adminView === "core" &&
+              !document.querySelector(".page-loader.show")
+          );
+          await clickTab("loadbalancer");
           await page.waitForFunction(() => document.querySelector("[data-lb-inventory]")?.textContent.includes("<img"));
           await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
         } else {

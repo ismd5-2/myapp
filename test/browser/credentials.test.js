@@ -206,19 +206,35 @@ test(
           release();
         };
         window.__credentialLoadStarted = false;
+        window.__credentialLoadSettled = false;
         App.request = async (...args) => {
-          if (String(args[0]).startsWith("/api/admin/core/credentials") && !window.__credentialLoadStarted) {
+          const blocked = String(args[0]).startsWith("/api/admin/core/credentials") && !window.__credentialLoadStarted;
+          if (blocked) {
             window.__credentialLoadStarted = true;
             await gate;
           }
-          return original(...args);
+          try {
+            return await original(...args);
+          } finally {
+            if (blocked) window.__credentialLoadSettled = true;
+          }
         };
       });
       await clickStable('[data-core-tab="credentials"]');
       await page.waitForFunction(() => window.__credentialLoadStarted);
       await clickStable('[data-core-tab="permissions"]');
+      // Socket cleanup can complete before AJAX creates the next tab's DOM.
+      await page.waitForFunction(
+        () =>
+          document.querySelector('[data-core-tab="permissions"]')?.classList.contains("active") &&
+          document.querySelector("[data-admin-root]")?.dataset.adminView === "core" &&
+          new URL(location.href).searchParams.get("coreTab") === "permissions" &&
+          !document.querySelector(".page-loader.show")
+      );
       await page.evaluate(() => window.__releaseCredentialLoad());
-      await page.waitForFunction(() => App.socket.listeners("admin:credentials").length === 0);
+      await page.waitForFunction(
+        () => window.__credentialLoadSettled && App.socket.listeners("admin:credentials").length === 0
+      );
       assert.equal(await page.$("[data-credentials]"), null, "late initial response does not revive a discarded tab");
       assert.equal(await page.$eval('[data-core-tab="permissions"]', el => el.classList.contains("active")), true);
       assert.deepEqual(errors, []);
