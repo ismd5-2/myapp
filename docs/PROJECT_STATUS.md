@@ -1,8 +1,10 @@
-## Menu & Đặt món F2 — source implementation / acceptance · 2026-10-16
+## Menu & Đặt món F2 — RELEASED / addon 1.10.0 · 2026-10-16
 
-Addon mẫu 1.10.0: giao diện khách dùng CSS Metronic 8.2.1, component card/button/form/badge; layout responsive và dialog native có nhãn truy cập. Sáng/tối theo lựa chọn hệ thống/người dùng, giữ màu nhấn của quán. Việt/Anh toàn bộ chữ giao diện khách và lỗi checkout/quote/receipt/feedback; dữ liệu do quán nhập giữ nguyên. Đổi ngôn ngữ qua /change-language, giữ URL bàn.
+F2 PR #85 merged tại 8b12bb78e8e2aa062c37adf67983158513db98c4. PR CI 38897325738, main CI 38897414997 và Deploy Production 38897441135 đều completed/success. Runtime RELEASE_SHA trùng commit, /api/system/health và /api/system/ready HTTP 200.
 
-Sửa size/topping/ghi chú trong giỏ, xem lại từng món và phí giao hàng, mức đơn tối thiểu, tìm không dấu/chữ hoa Đ và xóa tìm kiếm. Giữ backend tính giá, CSRF, token riêng tư và recovery F1. Mongo/Chromium cô lập: 24 checkout vi/en × light/dark × 390/1280 × dine-in/takeaway/delivery, coupon/DB totals/edit/XSS/keyboard/language route PASS; lỗi coupon API đúng bản dịch. F1 browser fixture PASS. VPS Fast CI 47/47 PASS, static/format/hygiene PASS; browser final 2/2 PASS (24 real Mongo checkout cases + F1 fixture); PR/runtime evidence ghi tại PR phát hành; package production và trạng thái bật/tắt phải xác minh riêng. Không Full CI; F3–F6 chưa bắt đầu.
+Package production đã nâng qua manager/official example với SystemTask và audit addon.update, có snapshot/ZIP 1.9.0 để rollback. Version 1.10.0, bốn file assets/menu.js, assets/menu.css, views/menu.ejs, services/restaurant.js khớp source phát hành. Hash menu và số lượng đơn trước/sau bằng nhau; enabled=false được giữ nguyên. /share/food-order trả 404 đúng trạng thái tắt do Admin đã chọn.
+
+Fast CI 47/47 PASS, static/format/hygiene PASS. Chromium với addon cài thật/Mongo riêng: 24 checkout vi/en × light/dark × 390/1280 × ba hình thức, coupon/DB totals/edit/XSS/keyboard/language/error translation PASS; F1 loss/reload fixture 4 combinations PASS. Không Full CI. Tương tác production và Android thật chưa nghiệm thu vì addon đang tắt; không tự bật. F3–F6 PLANNED. Chi tiết [FOOD_ORDER_UPGRADE.md](FOOD_ORDER_UPGRADE.md).
 
 ## F1 — phát hành đã xác minh · 2026-10-16
 

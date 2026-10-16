@@ -1,6 +1,6 @@
 ## Menu & Đặt món — F1–F6 · 2026-10-16
 
-[Detailed roadmap and acceptance](FOOD_ORDER_UPGRADE.md). F1 released in PR #82, installed addon 1.9.0 verified; addon subsequently disabled by an administrative action (live ordering acceptance pending); F2 guest UX/i18n source implemented and isolated acceptance PASS (release gates pending); F3 menu management, F4 orders/tables, F5 analytics/feedback, F6 acceptance/package rollout PLANNED. Existing features must be reused. Release evidence and runtime are separate gates.
+[Detailed roadmap and acceptance](FOOD_ORDER_UPGRADE.md). F1 released in PR #82, installed addon 1.9.0 verified; addon subsequently disabled by an administrative action (live ordering acceptance pending); F2 RELEASED in PR #85, runtime 8b12bb7 and installed addon 1.10.0 verified; disabled state preserved (production/device interaction acceptance pending); F3 menu management, F4 orders/tables, F5 analytics/feedback, F6 acceptance/package rollout PLANNED. Existing features must be reused. Release evidence and runtime are separate gates.
 
 ## Docker D4 — CODE_IMPLEMENTED / SANDBOX_TESTED / PR_REVIEW · 2026-10-15
 

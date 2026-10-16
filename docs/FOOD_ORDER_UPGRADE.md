@@ -58,3 +58,12 @@ Unit 6/6; browser fixture vi/en 390/1280; VPS Fast CI 53/53 đều PASS. Không 
 - Chỉ nâng package bằng manager hiện có sau CI/deploy; giữ trạng thái enabled hiện tại. Addon production đang tắt do thao tác quản trị, nên không tự bật để QA. Nghiệm thu Android thật và tương tác production phải ghi riêng.
 
 F2 VPS acceptance: Fast CI 47/47 PASS (0 FAIL/0 SKIP), static/format/hygiene PASS. Final browser 2/2 PASS: 24 real Mongo checkout cases across all modes/languages/themes/viewports and 4 F1 lost-response fixture combinations. Dark/light screenshots reviewed. Production package update, exact runtime and enabled state are separate release checks.
+
+## Menu & Đặt món F2 — RELEASED / addon 1.10.0 · 2026-10-16
+
+F2 PR #85 merged tại 8b12bb78e8e2aa062c37adf67983158513db98c4. PR CI 38897325738, main CI 38897414997 và Deploy Production 38897441135 đều completed/success. Runtime RELEASE_SHA trùng commit, /api/system/health và /api/system/ready HTTP 200.
+
+Package production đã nâng qua manager/official example với SystemTask và audit addon.update, có snapshot/ZIP 1.9.0 để rollback. Version 1.10.0, bốn file assets/menu.js, assets/menu.css, views/menu.ejs, services/restaurant.js khớp source phát hành. Hash menu và số lượng đơn trước/sau bằng nhau; enabled=false được giữ nguyên. /share/food-order trả 404 đúng trạng thái tắt do Admin đã chọn.
+
+Fast CI 47/47 PASS, static/format/hygiene PASS. Chromium với addon cài thật/Mongo riêng: 24 checkout vi/en × light/dark × 390/1280 × ba hình thức, coupon/DB totals/edit/XSS/keyboard/language/error translation PASS; F1 loss/reload fixture 4 combinations PASS. Không Full CI. Tương tác production và Android thật chưa nghiệm thu vì addon đang tắt; không tự bật. F3–F6 PLANNED. Chi tiết [FOOD_ORDER_UPGRADE.md](FOOD_ORDER_UPGRADE.md).
+
