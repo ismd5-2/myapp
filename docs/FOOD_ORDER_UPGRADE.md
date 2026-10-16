@@ -19,7 +19,7 @@ Khoảng trống đã đối chiếu mã: khóa checkout frontend chỉ nằm tr
 | F5 — Thống kê/góp ý | Rà chỉ số, lọc thời gian, món bán chạy, đơn hủy, góp ý | Đối soát số liệu từ đơn thực; vi/en; thời gian nhất quán; không lộ khách hàng |
 | F6 — Nghiệm thu/phát hành | Test API/Mongo/browser, nâng package đã cài, migration/rollback nếu cần | Fast CI đúng SHA, addon runtime đúng phiên bản, smoke ba hình thức đặt món; Android thật ghi riêng |
 
-F1 đã phát hành/cài package; trạng thái hiện tại tắt bởi thao tác quản trị, nghiệm thu đặt món production còn chờ. F2–F6 chưa triển khai; mỗi phần có kiểm thử và evidence riêng. Không coi kế hoạch là tính năng đã hoàn thành.
+F1 đã phát hành/cài package; trạng thái hiện tại tắt bởi thao tác quản trị, nghiệm thu đặt món production còn chờ. F2 đã triển khai mã và kiểm thử cô lập; F3–F6 chưa triển khai; mỗi phần có kiểm thử và evidence riêng. Không coi kế hoạch là tính năng đã hoàn thành.
 
 ## F1: vận hành và giới hạn
 
@@ -56,3 +56,5 @@ Unit 6/6; browser fixture vi/en 390/1280; VPS Fast CI 53/53 đều PASS. Không 
 - Unit fixture render menu đã được cập nhật để truyền dictionary/t như runtime thật; tiếp tục kiểm escape review và ẩn section khi không có góp ý.
 - test/browser/food-order-guest.browser.test.js chỉ chạy với Mongo disposable app_food_f2_ci. Cài addon qua manager thực; 24 đơn vi/en × light/dark × 390/1280 × ba hình thức, kiểm database total/coupon/notes, sửa món, tìm kiếm, XSS, keyboard, ngôn ngữ và lỗi API. test/browser/food-order-recovery.browser.test.js giữ coverage mất phản hồi/reload F1.
 - Chỉ nâng package bằng manager hiện có sau CI/deploy; giữ trạng thái enabled hiện tại. Addon production đang tắt do thao tác quản trị, nên không tự bật để QA. Nghiệm thu Android thật và tương tác production phải ghi riêng.
+
+F2 VPS acceptance: Fast CI 47/47 PASS (0 FAIL/0 SKIP), static/format/hygiene PASS. Final browser 2/2 PASS: 24 real Mongo checkout cases across all modes/languages/themes/viewports and 4 F1 lost-response fixture combinations. Dark/light screenshots reviewed. Production package update, exact runtime and enabled state are separate release checks.
