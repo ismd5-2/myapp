@@ -57,6 +57,12 @@ router.get(
   page("affiliate/content", req => req.t("affiliate.title"))
 );
 
+router.get("/auth/native-captcha", async (req, res) => {
+  const view = require("../services/view");
+  res.set({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
+  res.send(await view.renderPage("auth/native-captcha", view.commonData(req)));
+});
+
 const appName = () => process.env.APP_NAME || "Application";
 const title = (req, key) => `${req.t(key)} - ${appName()}`;
 

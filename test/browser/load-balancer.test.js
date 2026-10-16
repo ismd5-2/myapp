@@ -82,9 +82,40 @@ test(
           { name: "lang", value: lang, url: base }
         );
         await page.goto(base + "/admin?tab=core", { waitUntil: "domcontentloaded" });
-        await page.locator('[data-core-tab="loadbalancer"]').click();
-        await page.waitForSelector("[data-lb-inventory] table");
-        await page.waitForFunction(() => App.socket?.connected);
+        await page.waitForFunction(
+          () =>
+            document.readyState === "complete" &&
+            document.querySelector("[data-admin-root]")?.dataset.adminView === "core" &&
+            !document.querySelector(".page-loader.show")
+        );
+        const clickTab = async id => {
+          const selector = '[data-core-tab="' + id + '"]';
+          await page.waitForSelector(selector);
+          // Reader grants can make this the initial tab; avoid starting a second
+          // fragment navigation while the old view still satisfies selectors.
+          if (await page.$(selector + ".active")) return;
+          await page.$eval(selector, element => element.scrollIntoView({ block: "center", inline: "center" }));
+          await page.waitForFunction(
+            selector => {
+              const element = document.querySelector(selector);
+              if (!element) return false;
+              const box = element.getBoundingClientRect();
+              return element.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+            },
+            {},
+            selector
+          );
+          await page.locator(selector).click();
+        };
+        await clickTab("loadbalancer");
+        await page.waitForFunction(
+          () =>
+            document.querySelector('[data-core-tab="loadbalancer"].active') &&
+            document.querySelector("[data-admin-root]")?.dataset.adminView === "core" &&
+            document.querySelector("[data-lb-inventory] table") &&
+            App.socket?.connected &&
+            !document.querySelector(".page-loader.show")
+        );
         if (user === admin) {
           await page.locator('[data-lb-field="id"]').fill("server-a");
           await page.locator('[data-lb-field="name"]').fill("<img src=x onerror=alert(1)>");
@@ -92,7 +123,7 @@ test(
           await page.locator("[data-lb-add]").click();
           await page.waitForFunction(() => document.querySelector("[data-lb-inventory]").textContent.includes("<img"));
           assert.equal(await page.$("[data-lb-inventory] img"), null);
-          await page.locator('[data-core-tab="permissions"]').click();
+          await clickTab("permissions");
           await page.waitForSelector(".swal2-cancel", { visible: true });
           await page.locator(".swal2-cancel").click();
           await page.waitForFunction(() => !Swal.isVisible());
@@ -104,9 +135,16 @@ test(
           await page.locator("[data-lb-toggle]").click();
           await page.waitForSelector(".swal2-popup", { visible: true });
           await page.locator(".swal2-cancel").click();
+          await page.waitForSelector(".swal2-popup", { hidden: true });
           assert.equal(actions, 0);
-          await page.locator('[data-core-tab="permissions"]').click();
-          await page.locator('[data-core-tab="loadbalancer"]').click();
+          await clickTab("permissions");
+          await page.waitForFunction(
+            () =>
+              document.querySelector('[data-core-tab="permissions"]')?.classList.contains("active") &&
+              document.querySelector("[data-admin-root]")?.dataset.adminView === "core" &&
+              !document.querySelector(".page-loader.show")
+          );
+          await clickTab("loadbalancer");
           await page.waitForFunction(() => document.querySelector("[data-lb-inventory]")?.textContent.includes("<img"));
           await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
         } else {

@@ -2,12 +2,16 @@ package pro.quangit.core
 
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
+import java.security.MessageDigest
+import java.security.SecureRandom
+import okio.ByteString.Companion.toByteString
 import java.util.concurrent.TimeUnit
 import kotlinx.serialization.json.*
 import okhttp3.*
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 
-// One process-local jar, never the browser jar. A2 must add a reviewed encrypted session vault.
 internal class SessionCookies(private val origin: HttpUrl) : CookieJar {
     private val values = mutableMapOf<String, Cookie>()
     private var language = "vi"
@@ -18,11 +22,22 @@ internal class SessionCookies(private val origin: HttpUrl) : CookieJar {
     @Synchronized override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
         if (!sameOrigin(url)) return
         for (cookie in cookies) {
-            if (cookie.name !in setOf("auth_token", "csrf_token") || !cookie.secure ||
+            if (cookie.name !in setOf("auth_token", "csrf_token", "maintenance_admin") || !cookie.secure ||
                 !cookie.hostOnly || cookie.domain != origin.host || cookie.path != "/" || cookie.value.length > 4096) continue
             if (cookie.expiresAt <= System.currentTimeMillis()) values.remove(cookie.name)
             else values[cookie.name] = cookie
         }
+    }
+    @Synchronized fun persistent(): ByteArray? = values["auth_token"]?.takeIf {
+        it.persistent && it.expiresAt > System.currentTimeMillis()
+    }?.toString()?.toByteArray(Charsets.UTF_8)
+    @Synchronized fun restore(bytes: ByteArray) {
+        if (bytes.size > 8192) throw ProtocolFailure()
+        val cookie = Cookie.parse(origin, bytes.toString(Charsets.UTF_8)) ?: throw ProtocolFailure()
+        if (cookie.name != "auth_token" || !cookie.persistent || !cookie.httpOnly ||
+            cookie.expiresAt <= System.currentTimeMillis()) throw ProtocolFailure()
+        saveFromResponse(origin, listOf(cookie))
+        if (!values.containsKey("auth_token")) throw ProtocolFailure()
     }
     @Synchronized override fun loadForRequest(url: HttpUrl): List<Cookie> {
         if (!sameOrigin(url)) return emptyList()
@@ -32,27 +47,32 @@ internal class SessionCookies(private val origin: HttpUrl) : CookieJar {
     }
 }
 
-class QuangitApi internal constructor(origin: String, baseClient: OkHttpClient) {
-    constructor() : this("https://quangit.pro/", OkHttpClient())
-
+class QuangitApi internal constructor(origin: String, baseClient: OkHttpClient, private val vault: SessionVault? = null) {
+    constructor(vault: SessionVault? = null) : this("https://quangit.pro/", OkHttpClient(), vault)
     private val base = origin.toHttpUrl().also {
         require(it.scheme == "https" && it.username.isEmpty() && it.password.isEmpty() &&
             it.encodedPath == "/" && it.query == null && it.fragment == null)
     }
     private val cookies = SessionCookies(base)
+    private var restored = false
+    private var remember = false
     private val client = baseClient.newBuilder().cookieJar(cookies).cache(null)
         .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
         .connectTimeout(10, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS).callTimeout(20, TimeUnit.SECONDS).build()
 
-    private fun get(path: String): JsonObject {
-        val request = Request.Builder().url(base.newBuilder().encodedPath(path).build())
-            .header("Accept", "application/json").header("Cache-Control", "no-store").build()
-        client.newCall(request).execute().use { response ->
+    private fun request(path: String, data: JsonObject? = null, query: Pair<String, String>? = null): JsonObject {
+        val url = base.newBuilder().encodedPath(path).apply { query?.let { addQueryParameter(it.first, it.second) } }.build()
+        val builder = Request.Builder().url(url).header("Accept", "application/json").header("Cache-Control", "no-store")
+        if (data != null) {
+            val csrf = cookies.csrf() ?: throw ProtocolFailure()
+            builder.header("X-CSRF-Token", csrf).post(data.toString().toRequestBody("application/json".toMediaType()))
+        }
+        builder.header("User-Agent", "QuangIT-Native/0.2 Android")
+        client.newCall(builder.build()).execute().use { response ->
             if (response.code in 300..399) throw ProtocolFailure()
             val body = response.body ?: throw ProtocolFailure()
             val type = body.contentType()
-            if (type?.type != "application" || type.subtype != "json") throw ProtocolFailure()
-            if (body.contentLength() > MAX_BYTES) throw ProtocolFailure()
+            if (type?.type != "application" || type.subtype != "json" || body.contentLength() > MAX_BYTES) throw ProtocolFailure()
             val bytes = body.byteStream().use { input ->
                 val out = java.io.ByteArrayOutputStream()
                 val buffer = ByteArray(8192)
@@ -71,46 +91,136 @@ class QuangitApi internal constructor(origin: String, baseClient: OkHttpClient) 
             return envelope(response.code, text)
         }
     }
+    fun observe(challenge: PendingChallenge? = null, callback: (SessionEvent) -> Unit): AutoCloseable =
+        sessionObserver(base.toString(), client.newBuilder().callTimeout(0, TimeUnit.SECONDS)
+            .readTimeout(0, TimeUnit.SECONDS).build(), challenge, callback)
+    private fun fields(vararg values: Pair<String, String>) = buildJsonObject { values.forEach { put(it.first, it.second) } }
+    private fun refreshCsrf() {
+        val csrf = request("/api/system/csrf-token").text("csrfToken")
+        if (csrf.isBlank() || csrf != cookies.csrf()) throw ProtocolFailure()
+    }
+    @Synchronized fun methods(identifier: String = ""): LoginMethods =
+        request("/api/auth/login/methods", query = "identifier" to identifier.trim().take(320)).let {
+            LoginMethods(it.flag("google"), it.flag("facebook"), it.flag("telegram"), it.flag("captcha"), it.flag("captchaRequired"))
+        }
 
-    // Read-only foundation. No login, logout, registration, reset or automatic retry in A1.
     @Synchronized fun bootstrap(language: String): Bootstrap {
         cookies.language(language)
+        if (!restored) {
+            restored = true
+            try { vault?.read()?.let { bytes -> try { cookies.restore(bytes); remember = true } finally { bytes.fill(0) } } }
+            catch (_: Exception) { clearLocalSession() }
+        }
         try {
-            val csrf = get("/api/system/csrf-token").text("csrfToken")
-            if (csrf.isBlank() || csrf != cookies.csrf()) throw ProtocolFailure()
-            val methods = get("/api/auth/login/methods").let {
-                LoginMethods(it.flag("google"), it.flag("facebook"), it.flag("telegram"), it.flag("captcha"), it.flag("captchaRequired"))
-            }
-            val me = try { get("/api/auth/me") } catch (error: HttpFailure) {
-                if (error.code != 401) throw error
-                cookies.clearSession()
-                return Bootstrap(methods, SessionSnapshot.Guest)
-            }
-            val user = me.obj("user")
-            val userId = user.text("_id").takeIf { it.isNotBlank() } ?: throw ProtocolFailure()
-            if (!user.flag("active") || !user.obj("permissions").flag("login")) throw ProtocolFailure()
-            if (user.obj("accountControl").flag("forcePasswordChange"))
-                return Bootstrap(methods, SessionSnapshot.PasswordChangeRequired)
-            val admin = try {
-                val data = get("/api/admin/permissions")
-                val list = data["allowed"] as? JsonArray ?: throw ProtocolFailure()
-                val grants = list.map {
-                    val value = (it as? JsonPrimitive)?.takeIf { v -> v.isString }?.content ?: throw ProtocolFailure()
-                    if (value != "*" && !GRANT.matches(value)) throw ProtocolFailure()
-                    value
-                }.toSet()
-                AdminAccess(grants.isNotEmpty(), grants)
-            } catch (error: HttpFailure) {
-                if (error.code != 403) throw error
-                AdminAccess(false, emptySet())
-            }
-            return Bootstrap(methods, SessionSnapshot.Verified(userId, admin))
+            refreshCsrf()
+            val methods = methods()
+            return Bootstrap(methods, session())
         } catch (error: Exception) {
-            cookies.clearSession()
             throw error
         }
     }
-
+    @Synchronized fun session(): SessionSnapshot {
+        val me = try { request("/api/auth/me") } catch (error: HttpFailure) {
+            if (error.code != 401) { if (error.code in setOf(403, 423)) clearLocalSession(); throw error }
+            clearLocalSession()
+            return SessionSnapshot.Guest
+        }
+        val user = me.obj("user")
+        val userId = user.text("_id").takeIf { it.isNotBlank() } ?: throw ProtocolFailure()
+        if (!user.flag("active") || !user.obj("permissions").flag("login")) throw ProtocolFailure()
+        if (user.obj("accountControl").flag("forcePasswordChange")) {
+            persist()
+            return SessionSnapshot.PasswordChangeRequired
+        }
+        val admin = try {
+            val list = request("/api/admin/permissions")["allowed"] as? JsonArray ?: throw ProtocolFailure()
+            val grants = list.map {
+                val value = (it as? JsonPrimitive)?.takeIf { v -> v.isString }?.content ?: throw ProtocolFailure()
+                if (value != "*" && !GRANT.matches(value)) throw ProtocolFailure()
+                value
+            }.toSet()
+            AdminAccess(grants.isNotEmpty(), grants)
+        } catch (error: HttpFailure) {
+            if (error.code != 403) { if (error.code == 401) clearLocalSession(); throw error }
+            AdminAccess(false, emptySet())
+        }
+        persist()
+        return SessionSnapshot.Verified(userId, admin)
+    }
+    private fun persist() {
+        if (remember) cookies.persistent()?.let { bytes -> try { vault?.write(bytes) } finally { bytes.fill(0) } }
+    }
+    @Synchronized fun clearLocalSession() {
+        cookies.clearSession()
+        remember = false
+        vault?.clear()
+    }
+    private fun ticket(data: JsonObject, handoff: CaptchaHandoff?) = JsonObject(data + if (handoff == null) emptyMap() else
+        mapOf("nativeCaptcha" to fields("id" to handoff.id, "proof" to handoff.proof)))
+    @Synchronized fun login(identifier: String, password: String, remember: Boolean, captcha: CaptchaHandoff? = null): LoginStep {
+        require(identifier.trim().length in 1..320 && password.length in 1..128)
+        clearLocalSession()
+        this.remember = remember
+        refreshCsrf()
+        val data = buildJsonObject { put("identifier", identifier.trim()); put("password", password); put("remember", remember) }
+        return AuthContract.loginData(request("/api/auth/login", ticket(data, captcha)))
+    }
+    @Synchronized fun challenge(previous: PendingChallenge, code: String): LoginStep {
+        require(code.length <= 128)
+        val path = if (previous.kind == ChallengeKind.TWO_FACTOR) "/api/auth/login/2fa" else "/api/auth/login/approval"
+        return AuthContract.loginData(request(path, buildJsonObject {
+            put("challenge", previous.value); put("code", code.trim()); put("remember", remember)
+        }), previous)
+    }
+    @Synchronized fun register(name: String, email: String, password: String, confirm: String, captcha: CaptchaHandoff? = null): Boolean {
+        require(name.trim().length in 1..200 && email.trim().length in 3..320 && password.length in 8..128 && password == confirm)
+        return request("/api/auth/register", ticket(fields("name" to name.trim(), "email" to email.trim(),
+            "password" to password, "confirmPassword" to confirm), captcha)).flag("requiresEmailVerification")
+    }
+    @Synchronized fun forgot(identifier: String) {
+        require(identifier.trim().length in 1..320)
+        request("/api/auth/password/forgot", fields("identifier" to identifier.trim()))
+    }
+    @Synchronized fun reset(token: String, password: String, confirm: String) {
+        require(token.length in 1..200 && password.length in 8..128 && password == confirm)
+        request("/api/auth/password/reset", fields("token" to token, "password" to password, "confirmPassword" to confirm))
+        clearLocalSession()
+    }
+    @Synchronized fun resendVerification(identifier: String) {
+        require(identifier.trim().length in 3..320)
+        request("/api/auth/email/verification/send", fields("identifier" to identifier.trim()))
+    }
+    @Synchronized fun verifyEmail(token: String) {
+        require(token.length in 1..200)
+        request("/api/auth/email/verification/confirm", fields("token" to token))
+    }
+    @Synchronized fun changePassword(current: String, password: String, confirm: String) {
+        require(current.length in 1..128 && password.length in 8..128 && password == confirm)
+        request("/api/auth/password/change", fields("currentPassword" to current, "newPassword" to password, "confirmPassword" to confirm))
+    }
+    @Synchronized fun reauthenticate(password: String, code: String) {
+        require(password.length <= 128 && code.length <= 128)
+        request("/api/auth/reauthenticate", fields("currentPassword" to password, "code" to code))
+    }
+    @Synchronized fun logout() {
+        request("/api/auth/logout", fields())
+        clearLocalSession()
+    }
+    // Server opens the same explicit admin entry as the website; client never fabricates its cookie.
+    @Synchronized fun adminEntry() {
+        request("/api/auth/native/admin-entry", fields())
+    }
+    @Synchronized fun beginCaptcha(action: String, identifier: String): CaptchaHandoff {
+        require(action in setOf("login", "register"))
+        val bytes = ByteArray(32).also { SecureRandom().nextBytes(it) }
+        val proof = bytes.toByteString().base64Url().trimEnd('=')
+        bytes.fill(0)
+        val hash = MessageDigest.getInstance("SHA-256").digest(proof.toByteArray(Charsets.US_ASCII)).toByteString().base64Url().trimEnd('=')
+        val id = request("/api/auth/native/captcha/start", fields("action" to action, "identifier" to identifier.trim(),
+            "proofChallenge" to hash)).text("id")
+        if (!Regex("[a-f0-9]{64}").matches(id)) throw ProtocolFailure()
+        return CaptchaHandoff(id, proof, base.newBuilder().encodedPath("/auth/native-captcha").addQueryParameter("id", id).addQueryParameter("admin", "1").build().toString())
+    }
     companion object {
         private const val MAX_BYTES = 262144
         private val GRANT = Regex("[a-z][a-z0-9_.-]{1,80}")

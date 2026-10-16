@@ -9,7 +9,8 @@ TOOLS_SHA=4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583
 case "$ROOT" in /*) ;; *) echo "ANDROID_BUILDER_ROOT must be absolute" >&2; exit 2 ;; esac
 case "$ROOT" in *:*|*,*) echo "Unsupported builder path" >&2; exit 2 ;; esac
 for tool in docker curl unzip sha256sum flock timeout; do command -v "$tool" >/dev/null; done
-mkdir -p "$ROOT"/{sdk,downloads,gradle-cache,logs,out}
+mkdir -p "$ROOT"/{sdk,downloads,gradle-cache,logs,out,debug-home}
+chmod 700 "$ROOT/debug-home"
 exec 9>"$ROOT/builder.lock"
 flock -n 9 || { echo "Another Android build/setup is active" >&2; exit 1; }
 # Leave headroom for the remote agent and system services.
@@ -24,6 +25,7 @@ run_java() {
     -e ANDROID_HOME=/android-sdk -e ANDROID_SDK_ROOT=/android-sdk \
     -e GRADLE_USER_HOME=/gradle-cache \
     -v "$ROOT/sdk:/android-sdk:z" -v "$ROOT/gradle-8.13:/gradle:ro,z" \
+    -v "$ROOT/debug-home:/root/.android:z" \
     -v "$ROOT/gradle-cache:/gradle-cache:z" -v "$ROOT:/builder:z" \
     -w /builder "$IMAGE" "$@"
 }
@@ -90,6 +92,10 @@ case "${1:-}" in
         /gradle/bin/gradle -p "/builder/$1" --no-daemon --max-workers=1 --console=plain :core:test :app:assembleDebug :app:lintDebug
         apk="/builder/$1/app/build/outputs/apk/debug/app-debug.apk"
         /android-sdk/build-tools/35.0.0/apksigner verify --verbose "$apk"
+        chmod 600 /root/.android/debug.keystore
+        actual=$(/android-sdk/build-tools/35.0.0/apksigner verify --print-certs "$apk" | sed -n "s/Signer #1 certificate SHA-256 digest: //p")
+        expected=$(sed -n "s/.*\"sha256\"[[:space:]]*:[[:space:]]*\"\([A-Fa-f0-9:]*\)\".*/\1/p" "/builder/$1/debug-certificate.json" | tr -d ":" | tr "[:upper:]" "[:lower:]")
+        test -n "$expected" && test "$actual" = "$expected" || { echo "Native dev certificate mismatch: restore the preserved debug key" >&2; exit 1; }
         id=$(/android-sdk/cmdline-tools/latest/bin/apkanalyzer manifest application-id "$apk")
         test "$id" = pro.quangit.app.native.dev
         cp "$apk" /builder/out/quangit-native-debug.apk

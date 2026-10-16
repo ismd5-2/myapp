@@ -21,7 +21,7 @@ test("mobile TWA normalizer accepts real certificate format and locks the native
   assert.throws(() => app.normalize({ fingerprints: Array(6).fill(CERT) }));
 });
 
-test("public assetlinks omits unverified installs and serves only configured signing hashes", async () => {
+test("public assetlinks preserves TWA binding and adds the verified native development certificate", async () => {
   const old = globalThis.configs;
   const web = express();
   // Router imports the optional S3 driver; isolate this test from cloud SDK installation.
@@ -39,12 +39,23 @@ test("public assetlinks omits unverified installs and serves only configured sig
     const empty = await fetch(base + "/.well-known/assetlinks.json");
     assert.equal(empty.status, 200);
     assert.match(empty.headers.get("cache-control"), /no-store/);
-    assert.deepEqual(await empty.json(), []);
+    assert.deepEqual(await empty.json(), [
+      {
+        relation: ["delegate_permission/common.handle_all_urls"],
+        target: {
+          namespace: "android_app",
+          package_name: "pro.quangit.app.native.dev",
+          sha256_cert_fingerprints: [require("../../android/native/debug-certificate.json").sha256]
+        }
+      }
+    ]);
 
     globalThis.configs = { mobile_android_twa: { fingerprints: [CERT] } };
     const link = await fetch(base + "/.well-known/assetlinks.json");
     assert.equal(link.status, 200);
-    assert.deepEqual(await link.json(), [
+    const links = await link.json();
+    assert.equal(links.length, 2);
+    assert.deepEqual(links.slice(0, 1), [
       {
         relation: ["delegate_permission/common.handle_all_urls"],
         target: {

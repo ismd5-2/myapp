@@ -4025,5 +4025,12 @@
       "price_overflow": "Giá trị đơn quá lớn. Vui lòng giảm số lượng.",
       "coupon_format": "Mã giảm giá chỉ gồm chữ, số, dấu - hoặc _."
     }
+  },
+  "native_auth": {
+    "captcha_title": "Xác minh cho ứng dụng Android",
+    "captcha_help": "Hoàn thành CAPTCHA rồi quay lại ứng dụng và tự gửi biểu mẫu. Trang này không đăng nhập tài khoản và không yêu cầu mật khẩu.",
+    "verify": "Xác minh",
+    "failed": "Chưa xác nhận được CAPTCHA. Nếu đã gửi, hãy thử vé trong ứng dụng hoặc tạo vé mới khi hết hạn.",
+    "done": "Đã xác minh. Hãy quay lại ứng dụng; vé có hạn năm phút và chỉ dùng một lần."
   }
 }

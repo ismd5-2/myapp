@@ -36,6 +36,7 @@ module.exports = app => {
   app.use("/api/admin/deposits", deposits.admin);
   app.use("/api/wallet", require("./wallet").api);
   app.use("/api/admin/wallets", require("./wallet").admin);
+  app.use("/api/auth/native", require("./nativeAuth"));
   app.use("/api/auth", authRoutes);
   app.use("/api/core", require("./coreApi"));
 

@@ -4025,5 +4025,12 @@
       "price_overflow": "The order total is too large. Reduce the quantity.",
       "coupon_format": "Discount codes may contain letters, numbers, hyphens and underscores."
     }
+  },
+  "native_auth": {
+    "captcha_title": "Verification for the Android app",
+    "captcha_help": "Complete CAPTCHA, return to the app and submit the form yourself. This page does not sign in or ask for a password.",
+    "verify": "Verify",
+    "failed": "CAPTCHA result is unconfirmed. If submitted, try the ticket in the app or create a new one when expired.",
+    "done": "Verified. Return to the app; the ticket expires after five minutes and can be used once."
   }
 }

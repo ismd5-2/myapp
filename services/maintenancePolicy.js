@@ -33,7 +33,8 @@ function adminEntryRequested(req) {
       "/forgot-password",
       "/auth/forgot-password",
       "/reset-password",
-      "/auth/reset-password"
+      "/auth/reset-password",
+      "/auth/native-captcha"
     ].includes(path) &&
     String(req.query?.admin || "") === "1"
   );
@@ -55,6 +56,12 @@ function isAdminAuthPath(req) {
     "/change-language",
     "/api/system/csrf-token",
     "/api/auth/login",
+    "/api/auth/login/methods",
+    "/api/auth/me",
+    "/api/auth/native/captcha/start",
+    "/api/auth/native/captcha/info",
+    "/api/auth/native/captcha/complete",
+    "/auth/native-captcha",
     "/api/auth/login/passkey/options",
     "/api/auth/login/passkey/verify",
     "/api/auth/login/2fa",
@@ -67,6 +74,7 @@ function isAdminAuthPath(req) {
 
 function bypass(req) {
   if (req.user?.role === "admin") return true;
+  if (req.method === "POST" && requestPath(req) === "/api/auth/native/admin-entry") return true;
   const path = requestPath(req);
   if (path === "/api/system/health" || path === "/api/system/ready") return true;
   return hasAdminLane(req) && isAdminAuthPath(req);
