@@ -1,3 +1,9 @@
+## Android A1 native foundation — 2026-10-16
+
+- Audit existing auth/Admin API, session/CSRF/challenge/reset/permission contracts and remaining browser/Keystore/device gates.
+- Add Kotlin core + Compose development app with bounded HTTPS read-only bootstrap, process-local same-origin cookies, strict envelope/session handling and 17 TLS/contract tests. Separate debug package; no native release or auth/Dashboard forms yet.
+- Extend VPS builder with native and explicit read-only production probe modes; no backend behavior change or Full CI.
+
 ## Android native builder — 2026-10-16
 
 - Add a bounded VPS3 headless Kotlin/Compose builder with verified SDK/Gradle archives and an isolated debug smoke APK, including lint/signature/manifest checks.

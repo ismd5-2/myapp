@@ -1,3 +1,7 @@
+## Android A1 — API contract và nền native · 2026-10-16
+
+A1: audit 50 auth/276 admin/3 system registrations, contract cookie/CSRF/session/challenge/permissions và các gate CAPTCHA/browser handoff/reset. Nền Kotlin/JVM + Compose tại android/native, debug package riêng, release tắt. 17 Kotlin/TLS tests, build/lint/signature/package và probe read-only client Kotlin thực PASS; lint 0 lỗi/4 cảnh báo. Chưa có form auth/Admin Dashboard hoặc nghiệm thu thiết bị. [Contract và evidence](ANDROID_A1_CONTRACT.md); exact-head CI/merge/runtime tại PR. Không Full CI. A2–A4 vẫn PENDING.
+
 ## Android native builder — VPS3 · 2026-10-16
 
 Theo yêu cầu dùng VPS3 tạm trước khi có VPS2, builder Kotlin/Compose headless trên VPS3 đã build thử PASS: APK Compose ~9,9 MiB, assembleDebug/lintDebug 48 tasks, chữ ký v2 và manifest PASS; lint 0 lỗi/4 cảnh báo. SDK36/BuildTools35/Gradle8.13/JDK17, swap2GiB; khóa ký cũ giữ nguyên. Issue #81. Chưa triển khai đăng nhập/đăng ký/quên mật khẩu/Admin Dashboard. Runbook: [ANDROID_NATIVE_BUILDER.md](ANDROID_NATIVE_BUILDER.md); bằng chứng build nằm trong runbook; exact-head GitHub CI/merge ghi tại PR. Không Full CI; Android thật vẫn chưa nghiệm thu.

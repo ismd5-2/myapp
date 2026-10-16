@@ -71,3 +71,7 @@ SDK/Gradle/downloads/cache có thể tái tạo. Thư mục source Git, log kế
 - Keystore mode 600 / 3498 bytes / mtime 1791921047 giữ nguyên so với trước setup.
 - Bash syntax, Admin guide checker, Fast CI/static/hygiene local và 9/9 Android/TWA regression PASS. Exact-head GitHub CI/merge được ghi tại PR.
 - Chưa nghiệm thu thiết bị thật, chưa triển khai các tính năng A1–A4, không Full CI.
+
+## A1 native project
+
+The command native builds android/native (core:test, app:assembleDebug, app:lintDebug); native-probe explicitly runs the Kotlin anonymous read-only contract probe against quangit.pro. Output out/quangit-native-debug.apk uses development package pro.quangit.app.native.dev. Release disabled; no keystore access. See [ANDROID_A1_CONTRACT.md](ANDROID_A1_CONTRACT.md).

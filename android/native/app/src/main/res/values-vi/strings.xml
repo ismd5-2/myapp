@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">QuangIT Native Dev</string>
+    <string name="intro">Ứng dụng đang được phát triển.</string>
+    <string name="connecting">Đang kết nối QuangIT…</string>
+    <string name="ready">Đã kết nối QuangIT.</string>
+    <string name="unavailable">Chưa kết nối được. Vui lòng thử lại.</string>
+    <string name="retry">Thử lại</string>
+</resources>

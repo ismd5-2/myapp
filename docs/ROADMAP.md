@@ -1,6 +1,6 @@
 ## Android native — hạ tầng build VPS3 · 2026-10-16
 
-Issue [#81](https://github.com/isbase64/myapp/issues/81): builder headless Kotlin/Compose tạm trên VPS3, sẽ chuyển VPS2 khi có. Toolchain + smoke APK Compose đã PASS trên VPS3 (build/lint/signature/manifest; lint 0 lỗi/4 cảnh báo); [runbook](ANDROID_NATIVE_BUILDER.md). A1 kiểm kê contract API/nền Android, A2 đăng nhập/đăng ký/quên mật khẩu, A3 Admin Dashboard và A4 nghiệm thu native vẫn PENDING. Không dùng nghiệm thu navigation web hay APK smoke để chứng nhận các chức năng này.
+Issue [#81](https://github.com/isbase64/myapp/issues/81): builder headless Kotlin/Compose tạm trên VPS3, sẽ chuyển VPS2 khi có. Toolchain + smoke APK Compose đã PASS trên VPS3 (build/lint/signature/manifest; lint 0 lỗi/4 cảnh báo); [runbook](ANDROID_NATIVE_BUILDER.md). A1 [#88](https://github.com/isbase64/myapp/issues/88) contract API/nền Android đã triển khai và kiểm chứng trên VPS3; [phạm vi/evidence](ANDROID_A1_CONTRACT.md). A2 đăng nhập/đăng ký/quên mật khẩu, A3 Admin Dashboard và A4 nghiệm thu native vẫn PENDING. Không dùng nghiệm thu navigation web hay APK smoke để chứng nhận các chức năng này.
 
 ## Menu & Đặt món — F1–F6 · 2026-10-16
 
