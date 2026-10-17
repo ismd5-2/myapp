@@ -639,3 +639,7 @@ Nhánh phát triển nối tiếp PR #106: server Wallet giữ phân trang cũ 2
 Nhánh phát triển nối tiếp PR #107: thêm cursor server-side (10 dòng/lô) cho Website configs, thẻ Addon Manager, Webhook delivery history với `App.infiniteTable` 80%; API không tham số/legacy vẫn tương thích, không chạm tới mutation/permission logic, cấu hình nhạy cảm tiếp tục được mask. Webhook endpoint filter còn lấy toàn bộ endpoint metadata; phase 2 chưa đóng. Chưa có nghiệm thu runtime/browsers/CI GitHub, không deploy production.
 
 Part 4 Fast CI gate: 55/56 PASS, 1 known-baseline addon worker `ERR_WORKER_INVALID_EXEC_ARGV` reproduced on clean main; separate Issue #108. PR MUST NOT merge/deploy or claim green until resolved, even though part-4 targeted tests passed 10/10. No Full CI.
+
+## Table Pagination Phase 2 — Part 5 (2026-10-18)
+
+Nhánh nối tiếp PR #109: Webhook Endpoints API/UI chuyển cursor 10/lô ở 80%; thêm API events riêng và autocomplete lựa chọn endpoint giới hạn 20; giữ quyền, secret redaction và legacy contract. Test unit, integration fixture đã bổ sung; chưa xác nhận browser/real Mongo/production. Issue #104 còn OPEN; blocker addon worker #108 cũng chưa giải quyết.

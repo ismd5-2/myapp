@@ -945,3 +945,10 @@ Android native và gate thiết bị thật được theo dõi riêng tại [#81
 - [ ] Addons độc lập/Android Native/Virtual Scrolling có chọn lọc và nghiệm thu trước khi đóng Issue #104.
 
 - [ ] Part 4 Fast CI blocker: existing addon sandbox `ERR_WORKER_INVALID_EXEC_ARGV` on main, tracked [#108](https://github.com/isbase64/myapp/issues/108); fix securely before releasing #104 part4.
+
+## Table Pagination Phase 2 — Part 5 (2026-10-18)
+
+- [x] Source: Webhook endpoint table phân trang cursor 10 dòng/lô/Infinite Scroll 80%, lựa chọn bộ lọc tìm kiếm endpoint riêng, dữ liệu options giới hạn 20.
+- [x] Legacy Webhook API, quyền và mã hóa signing keys không thay đổi; HTTP/unit regression được bổ sung.
+- [ ] Browser/integration trên MongoDB test độc lập, vi/en dark/light 320/390 desktop, socket/retry và real index acceptance.
+- [ ] Addons UI bên thứ ba, Admin lists còn lại, Android Native, Virtual Scrolling và CI/merge/deploy; #104 giữ OPEN.

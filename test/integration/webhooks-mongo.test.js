@@ -90,6 +90,21 @@ test(
       const listed = await reader.request(path);
       assert.equal(listed.payload.data.items[0].secretEncrypted, undefined);
       assert.equal(JSON.stringify(listed).includes(secret), false);
+      const page = await reader.request(path + "?limit=10");
+      assert.equal(page.status, 200);
+      assert.equal(page.payload.data.items.length, 1);
+      assert.equal(page.payload.data.nextCursor, null);
+      assert.equal(page.payload.data.items[0].secretEncrypted, undefined);
+      const names = await reader.request(path + "/options?search=CI%20rec&limit=20");
+      assert.equal(names.status, 200);
+      assert.deepEqual(
+        names.payload.data.items.map(item => item.name),
+        ["CI receiver"]
+      );
+      assert.deepEqual(Object.keys(names.payload.data.items[0]).sort(), ["_id", "name"]);
+      assert.equal((await reader.request(path + "/events")).status, 200);
+      assert.equal((await reader.request(path + "?limit=10&cursor=invalid")).status, 400);
+      assert.equal((await outsider.request(path + "/options?search=CI")).status, 403);
       assert.equal((await reader.request(path + "/" + endpoint._id + "/rotate", "POST")).status, 403);
       await until(() => sockets[1].events.some(([name]) => name === "core:webhooks"));
       assert.equal(
