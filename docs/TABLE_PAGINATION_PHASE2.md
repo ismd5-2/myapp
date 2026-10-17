@@ -40,3 +40,11 @@ Mỗi PR ghi rõ **đã nâng cấp màn hình nào**, màn hình còn thiếu v
 - Admin → Hệ thống → Cron dùng `App.infiniteTable` 80%, chỉ tải 10 bản ghi; lịch sử của từng job cũng tải 10 bản ghi/lô, có retry và cleanup khi ẩn bảng lịch sử hoặc chuyển màn hình. Gác response bằng generation + mounted state.
 - Admin → Website → Cơ bản lấy ba task `backup_cleanup`, `audit_cleanup`, `analytics_cleanup` (mỗi task `limit=1`) thay vì toàn bộ danh sách Cron. Thêm Mongo index phục vụ truy vấn `CronJob(task,name,_id)` và `CronRun(job,createdAt,_id)`; kiểm tra index tại môi trường triển khai trước nghiệm thu.
 - Kiểm thử riêng `test/unit/cron-pagination.test.js`, cập nhật assertion lịch sử. Chưa nghiệm thu browser/mobile thật, chưa merge/deploy; API không phân trang cho client cũ vẫn cần audit khi các tích hợp đó mở rộng.
+
+## Đợt ba — Wallet (Admin directory và lịch sử giao dịch)
+
+- Rà soát xác nhận backend Wallet **đã** có server-side paging: danh sách Admin dùng `page` cố định 20, lịch sử giao dịch dùng `before` theo `sequence` cố định 20, không cần tạo endpoint mới hoặc sửa nghiệp vụ số dư.
+- Bổ sung query `limit=10` (giá trị hợp lệ 1–100) cho `wallet.list` và `wallet.history`; **không thay** kích thước mặc định 20 của API legacy. Truy vấn list vẫn `.skip/.limit` và sort `_id`, history vẫn cursor `sequence` và index `{ user: 1, sequence: -1 }` duy nhất; cả hai đọc thêm một bản ghi để xác nhận `hasMore`/`next`.
+- Admin → Người dùng → Ví: thay nút Trước/Sau bằng `App.infiniteTable` theo 80% từng bảng, page 10; giữ tìm kiếm, quyền và mở chi tiết, chống response cũ ghi đè sau search/đổi tab bằng generation. Socket vẫn refresh danh sách khi ví thay đổi. Page chỉ tăng sau request thành công, có spinner/retry và cleanup.
+- Cả ví cá nhân và chi tiết ví trong Admin: thay nút Xem thêm bằng `App.infiniteTable` 80%, 10 giao dịch/lô; giữ số dư/revision, quyền actor của admin và cơ chế idempotency của thao tác cộng/trừ tiền. Stale load-more bị loại theo `historyGeneration`/revision; trường hợp socket update trong lúc scroll được kiểm tra riêng.
+- Kiểm thử mới `test/unit/wallet-pagination.test.js` cho 27 tài khoản/giao dịch, không lặp/mất dòng, lọc/tìm kiếm, xác nhận default API cũ, validation, quyền actor admin. Browser/real-Mongo acceptance vẫn chưa thực hiện; xem Issue #104. Chỉ đánh giá virtual scrolling khi bảng có số lượng hàng đủ lớn và kết quả a11y phù hợp.
