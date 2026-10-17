@@ -1,6 +1,9 @@
 package com.ismd5.core
 
 import kotlinx.serialization.json.*
+import java.io.IOException
+
+class SiteSettingsConflict : IOException("Website settings changed on server")
 
 enum class AdminGroup { HOME, WEBSITE, BUSINESS, OPERATIONS }
 
@@ -39,7 +42,35 @@ enum class AdminSection(
 }
 
 data class AdminRow(val title: String, val detail: String)
-data class AdminContent(val metrics: List<AdminRow>, val rows: List<AdminRow>, val hasNext: Boolean = false)
+
+// Only safe, typed public-facing settings. Server owns all remaining settings.
+data class SitePreferences(
+    val appName: String, val description: String, val theme: String,
+    val pageLoader: String, val language: String
+) {
+    fun checked(): SitePreferences {
+        val name = appName.trim()
+        val summary = description.trim()
+        require(name.isNotEmpty() && name.length <= 120 && name.none(Char::isISOControl))
+        require(summary.length <= 500 && summary.none(Char::isISOControl))
+        require(theme in setOf("light", "dark", "system"))
+        require(pageLoader in setOf("metronic", "skeleton"))
+        require(language in setOf("vi", "en"))
+        return copy(appName = name, description = summary)
+    }
+    companion object {
+        fun from(data: JsonElement): SitePreferences {
+            val obj = data as? JsonObject ?: throw ProtocolFailure()
+            fun string(key: String): String =
+                (obj[key] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: throw ProtocolFailure()
+            val result = SitePreferences(string("appName"), string("description"), string("theme"),
+                string("pageLoader"), string("language"))
+            return try { result.checked() } catch (_: IllegalArgumentException) { throw ProtocolFailure() }
+        }
+    }
+}
+data class AdminContent(val metrics: List<AdminRow>, val rows: List<AdminRow>, val hasNext: Boolean = false,
+    val sitePreferences: SitePreferences? = null)
 
 object AdminContract {
     private fun JsonElement?.obj() = this as? JsonObject
@@ -63,6 +94,7 @@ object AdminContract {
     fun parse(section: AdminSection, data: JsonElement, page: Int = 1): AdminContent {
         require(page in 1..10000)
         val obj = data.obj()
+        val sitePreferences = if (section == AdminSection.SITE) SitePreferences.from(data) else null
         val metrics = when (section) {
             AdminSection.OVERVIEW -> metric(obj, "users", "admins", "cronJobs", "backups")
             AdminSection.SITE -> metric(obj, "appName", "theme", "language", "pageLoader", "maintenance")
@@ -124,6 +156,6 @@ object AdminContract {
             total != null -> page * 20 < total
             else -> source.size >= 20
         }
-        return AdminContent(metrics, rows, more)
+        return AdminContent(metrics, rows, more, sitePreferences)
     }
 }

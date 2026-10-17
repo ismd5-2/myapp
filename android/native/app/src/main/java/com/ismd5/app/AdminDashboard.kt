@@ -13,6 +13,7 @@ import com.ismd5.core.AdminAccess
 import com.ismd5.core.AdminContent
 import com.ismd5.core.AdminGroup
 import com.ismd5.core.AdminSection
+import com.ismd5.core.SitePreferences
 
 private fun sectionLabel(section: AdminSection) = when (section) {
     AdminSection.OVERVIEW -> R.string.admin_overview
@@ -69,15 +70,80 @@ private fun metricLabel(key: String) = when (key) {
     else -> R.string.metric_system
 }
 
+@Composable private fun SiteSettingsEditor(
+    current: SitePreferences, busy: Boolean, save: (SitePreferences) -> Unit
+) {
+    var description by remember(current) { mutableStateOf(current.description) }
+    var theme by remember(current) { mutableStateOf(current.theme) }
+    var loader by remember(current) { mutableStateOf(current.pageLoader) }
+    var language by remember(current) { mutableStateOf(current.language) }
+    var pending by remember { mutableStateOf<SitePreferences?>(null) }
+    val proposed = current.copy(description = description.trim(), theme = theme,
+        pageLoader = loader, language = language)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(stringResource(R.string.admin_site_preferences), style = MaterialTheme.typography.titleMedium)
+        OutlinedTextField(
+            value = description,
+            onValueChange = { if (it.length <= 500) description = it },
+            modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !busy,
+            label = { Text(stringResource(R.string.admin_site_description)) }
+        )
+        Text(stringResource(R.string.metric_theme), style = MaterialTheme.typography.labelLarge)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("system" to R.string.admin_theme_auto, "light" to R.string.admin_theme_light,
+                "dark" to R.string.admin_theme_dark).forEach { (key, text) ->
+                FilterChip(selected = theme == key, onClick = { theme = key }, enabled = !busy,
+                    label = { Text(stringResource(text)) })
+            }
+        }
+        Text(stringResource(R.string.metric_page_loader), style = MaterialTheme.typography.labelLarge)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("metronic" to R.string.admin_loader_default, "skeleton" to R.string.admin_loader_skeleton)
+                .forEach { (key, text) ->
+                    FilterChip(selected = loader == key, onClick = { loader = key }, enabled = !busy,
+                        label = { Text(stringResource(text)) })
+                }
+        }
+        Text(stringResource(R.string.metric_language), style = MaterialTheme.typography.labelLarge)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("vi" to R.string.admin_language_vi, "en" to R.string.admin_language_en)
+                .forEach { (key, text) ->
+                    FilterChip(selected = language == key, onClick = { language = key },
+                        enabled = !busy, label = { Text(stringResource(text)) })
+                }
+        }
+        OutlinedButton(onClick = { pending = proposed },
+            enabled = !busy && proposed != current && description.none(Char::isISOControl)) {
+            Text(stringResource(R.string.admin_save_preferences))
+        }
+    }
+    pending?.let { choice ->
+        AlertDialog(
+            onDismissRequest = { pending = null },
+            title = { Text(stringResource(R.string.admin_confirm_preferences)) },
+            text = { Text(stringResource(R.string.admin_confirm_preferences_help)) },
+            confirmButton = {
+                TextButton(onClick = { pending = null; save(choice) }, enabled = !busy) {
+                    Text(stringResource(R.string.admin_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pending = null }) { Text(stringResource(R.string.admin_cancel)) }
+            }
+        )
+    }
+}
+
 @Composable internal fun AdminDashboard(
     padding: PaddingValues, siteName: String, access: AdminAccess, section: AdminSection, page: Int,
     data: AdminContent?, busy: Boolean, failed: Boolean,
     select: (AdminSection) -> Unit, changePage: (Int) -> Unit,
     retry: () -> Unit, refreshSession: () -> Unit, logout: () -> Unit,
-    changeSiteName: (String) -> Unit
+    changeSiteName: (String) -> Unit, updateSitePreferences: (SitePreferences) -> Unit
 ) {
     var group by remember { mutableStateOf(section.group) }
     val allowed = remember(access) { AdminSection.entries.filter { it.permitted(access) } }
+    val sitePreferences = data?.sitePreferences
     var draftName by remember(siteName) { mutableStateOf(siteName) }
     var confirmName by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp, vertical = 12.dp),
@@ -101,19 +167,9 @@ private fun metricLabel(key: String) = when (key) {
                     label = { Text(stringResource(sectionLabel(item))) })
             }
         }
-        Text(stringResource(R.string.admin_readonly), style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (section == AdminSection.SITE && access.can("settings.write")) {
-            OutlinedTextField(value = draftName, onValueChange = {
-                if (it.length <= 120) draftName = it
-            }, enabled = !busy, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.metric_app_name)) })
-            OutlinedButton(onClick = { confirmName = true },
-                enabled = !busy && draftName.trim().isNotEmpty() &&
-                    draftName.trim() != siteName && draftName.none(Char::isISOControl)) {
-                Text(stringResource(R.string.admin_save_site_name))
-            }
-        }
+        Text(stringResource(if (section == AdminSection.SITE && access.can("settings.write"))
+            R.string.admin_edit_limited else R.string.admin_readonly),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (confirmName && section == AdminSection.SITE && access.can("settings.write")) {
             AlertDialog(
                 onDismissRequest = { confirmName = false },
@@ -135,6 +191,20 @@ private fun metricLabel(key: String) = when (key) {
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (section == AdminSection.SITE && access.can("settings.write") &&
+                sitePreferences != null && !failed) {
+                OutlinedTextField(value = draftName, onValueChange = {
+                    if (it.length <= 120) draftName = it
+                }, enabled = !busy, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(R.string.metric_app_name)) })
+                OutlinedButton(onClick = { confirmName = true },
+                    enabled = !busy && draftName.trim().isNotEmpty() &&
+                        draftName.trim() != siteName && draftName.none(Char::isISOControl)) {
+                    Text(stringResource(R.string.admin_save_site_name))
+                }
+                SiteSettingsEditor(sitePreferences, busy, updateSitePreferences)
+                HorizontalDivider()
+            }
             if (failed) {
                 Text(stringResource(R.string.admin_load_failed), color = MaterialTheme.colorScheme.error)
                 OutlinedButton(onClick = retry, enabled = !busy) { Text(stringResource(R.string.retry)) }

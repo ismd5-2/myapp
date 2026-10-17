@@ -146,4 +146,19 @@
     <string name="admin_confirm">Xác nhận</string>
     <string name="admin_cancel">Huỷ</string>
     <string name="admin_brand_saved">Đã cập nhật tên Website từ máy chủ.</string>
+    <string name="admin_edit_limited">Có thể sửa cấu hình Website được cấp quyền. Các mục khác chỉ để xem.</string>
+    <string name="admin_site_saved">Đã lưu cấu hình Website từ máy chủ.</string>
+    <string name="admin_site_preferences">Thiết lập giao diện Website</string>
+    <string name="admin_site_description">Mô tả Website</string>
+    <string name="admin_theme_auto">Theo hệ thống</string>
+    <string name="admin_theme_light">Sáng</string>
+    <string name="admin_theme_dark">Tối</string>
+    <string name="admin_loader_default">Hiệu ứng Metronic</string>
+    <string name="admin_loader_skeleton">Skeleton</string>
+    <string name="admin_language_vi">Tiếng Việt</string>
+    <string name="admin_language_en">English</string>
+    <string name="admin_save_preferences">Lưu thiết lập Website</string>
+    <string name="admin_confirm_preferences">Xác nhận cập nhật cấu hình?</string>
+    <string name="admin_confirm_preferences_help">Thay đổi này ảnh hưởng đến giao diện Website. Kiểm tra các lựa chọn trước khi lưu.</string>
+    <string name="admin_site_changed">Cấu hình Website vừa được thay đổi trên máy chủ. Đã tải giá trị mới, hãy kiểm tra trước khi lưu.</string>
 </resources>

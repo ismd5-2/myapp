@@ -41,9 +41,9 @@ class AdminExpansionTest {
     }
 
     @Test fun projectConfigAllowsOnlyKnownFields() {
-        val data = Json.parseToJsonElement("""{"appName":"Demo","theme":"dark","maintenance":true,"smtpPassword":"DO-NOT-RENDER"}""")
+        val data = Json.parseToJsonElement("""{"appName":"Demo","description":"Welcome","theme":"dark","pageLoader":"skeleton","language":"vi","maintenance":true,"smtpPassword":"DO-NOT-RENDER"}""")
         val result = AdminContract.parse(AdminSection.SITE, data)
-        assertEquals(setOf("appName", "theme", "maintenance"), result.metrics.map { it.title }.toSet())
+        assertEquals(setOf("appName", "theme", "language", "pageLoader", "maintenance"), result.metrics.map { it.title }.toSet())
         assertFalse(result.toString().contains("DO-NOT-RENDER"))
     }
 

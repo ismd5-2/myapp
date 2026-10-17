@@ -146,4 +146,19 @@
     <string name="admin_confirm">Confirm</string>
     <string name="admin_cancel">Cancel</string>
     <string name="admin_brand_saved">Server site name updated.</string>
+    <string name="admin_edit_limited">Editable settings require permission; other sections are read-only.</string>
+    <string name="admin_site_saved">Website settings updated from server.</string>
+    <string name="admin_site_preferences">Website appearance settings</string>
+    <string name="admin_site_description">Website description</string>
+    <string name="admin_theme_auto">System</string>
+    <string name="admin_theme_light">Light</string>
+    <string name="admin_theme_dark">Dark</string>
+    <string name="admin_loader_default">Metronic loader</string>
+    <string name="admin_loader_skeleton">Skeleton</string>
+    <string name="admin_language_vi">Tiếng Việt</string>
+    <string name="admin_language_en">English</string>
+    <string name="admin_save_preferences">Save website settings</string>
+    <string name="admin_confirm_preferences">Confirm settings change?</string>
+    <string name="admin_confirm_preferences_help">These settings affect the website. Review your choices before saving.</string>
+    <string name="admin_site_changed">Website settings changed on the server. Latest values have been reloaded; review before saving.</string>
 </resources>

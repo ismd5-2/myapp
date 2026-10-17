@@ -118,6 +118,27 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
         if (returned != value) throw ProtocolFailure()
         return returned
     }
+    @Synchronized fun updateSitePreferences(expected: SitePreferences, proposed: SitePreferences): SitePreferences {
+        val before = expected.checked()
+        val after = proposed.checked()
+        val changed = linkedMapOf<String, String>()
+        if (after.appName != before.appName) changed["appName"] = after.appName
+        if (after.description != before.description) changed["description"] = after.description
+        if (after.theme != before.theme) changed["theme"] = after.theme
+        if (after.pageLoader != before.pageLoader) changed["pageLoader"] = after.pageLoader
+        if (after.language != before.language) changed["language"] = after.language
+        require(changed.isNotEmpty())
+        // Preflight is not an atomic CAS; server is still authoritative.
+        val latest = SitePreferences.from(request("/api/admin/site-settings"))
+        if (latest != before) throw SiteSettingsConflict()
+        val response = request("/api/admin/site-settings", buildJsonObject {
+            for ((key, value) in changed) put(key, value)
+        }, method = "PUT")
+        val saved = SitePreferences.from(response)
+        if (saved != after) throw ProtocolFailure()
+        return saved
+    }
+
     data class NativeStatus(val maintenance: Boolean, val siteName: String)
     @Synchronized fun nativeStatus(): NativeStatus {
         val data = request("/api/system/native-status")
