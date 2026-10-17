@@ -29,6 +29,9 @@
     const TABLE_PAGE_SIZE = ctx.TABLE_PAGE_SIZE;
     let emailCursor = null;
     let emailInfinite = null;
+    let cronInfinite = null;
+    let cronGeneration = 0;
+    const cronHistoryInfinite = new Map();
     let logConnectHandler = null;
     let logSocketHandler = null;
     let logSession = 0;
@@ -48,6 +51,11 @@
       logSocketHandler = null;
     }
     async function cron() {
+      cronInfinite?.destroy();
+      cronInfinite = null;
+      for (const handle of cronHistoryInfinite.values()) handle.destroy();
+      cronHistoryInfinite.clear();
+      const generation = ++cronGeneration;
       const icon = (name, text) => {
         const el = node("span", "", "d-inline-flex align-items-center gap-2");
         const i = node("i", "", "ki-duotone ki-" + name + " fs-4");
@@ -500,6 +508,8 @@
         const existing =
           row.nextElementSibling?.dataset?.cronHistory === String(job._id) ? row.nextElementSibling : null;
         if (existing) {
+          cronHistoryInfinite.get(String(job._id))?.destroy();
+          cronHistoryInfinite.delete(String(job._id));
           existing.remove();
           return;
         }
@@ -514,25 +524,20 @@
         card.append(cardBody);
         historyCell.append(card);
         row.after(historyRow);
-        try {
-          const runs = await request("/api/admin/cron/" + encodeURIComponent(job._id) + "/runs?limit=25");
-          if (!runs.length) {
-            cardBody.append(node("div", words.empty, "text-muted"));
-            return;
-          }
-          const wrap = node("div", "", "table-responsive");
-          const historyTable = node("table", "", "table table-sm table-row-dashed align-middle mb-0");
-          const head = node("thead");
-          const headerRow = node("tr", "", "text-muted fs-7 text-uppercase");
-          [words.time, words.status, "HTTP", App.t("frontend.system.duration"), words.response].forEach(value =>
-            headerRow.append(node("th", value))
-          );
-          head.append(headerRow);
-          historyTable.append(head);
-          const historyBody = node("tbody");
-          historyTable.append(historyBody);
-          wrap.append(historyTable);
-          cardBody.append(wrap);
+        const wrap = node("div", "", "table-responsive");
+        const historyTable = node("table", "", "table table-sm table-row-dashed align-middle mb-0");
+        const head = node("thead");
+        const headerRow = node("tr", "", "text-muted fs-7 text-uppercase");
+        [words.time, words.status, "HTTP", App.t("frontend.system.duration"), words.response].forEach(value =>
+          headerRow.append(node("th", value))
+        );
+        head.append(headerRow);
+        historyTable.append(head);
+        const historyBody = node("tbody");
+        historyTable.append(historyBody);
+        wrap.append(historyTable);
+        cardBody.append(wrap);
+        const appendRuns = runs => {
           for (const run of runs) {
             const item = node("tr");
             cell(item, formatted(run.finishedAt || run.createdAt));
@@ -558,144 +563,186 @@
             cell(item, details);
             historyBody.append(item);
           }
-        } catch (error) {
-          App.toast(error.message || words.failed, true);
-        }
+        };
+        let cursor = null;
+        let hasMore = true;
+        const loadHistory = async () => {
+          if (!ctx.isActive("cron") || generation !== cronGeneration || !historyRow.isConnected || !hasMore) return;
+          const query = new URLSearchParams({ limit: "10", paged: "1" });
+          if (cursor) query.set("cursor", cursor);
+          const response = await request("/api/admin/cron/" + encodeURIComponent(job._id) + "/runs?" + query);
+          if (!ctx.isActive("cron") || generation !== cronGeneration || !historyRow.isConnected) return;
+          appendRuns(response.items);
+          cursor = response.nextCursor;
+          hasMore = Boolean(cursor);
+          if (!historyBody.children.length) cardBody.append(node("div", words.empty, "text-muted"));
+        };
+        const handle = App.infiniteTable({
+          target: historyBody,
+          threshold: 0.8,
+          hasMore: () => ctx.isActive("cron") && generation === cronGeneration && historyRow.isConnected && hasMore,
+          loadMore: loadHistory
+        });
+        cronHistoryInfinite.set(String(job._id), handle);
+        await handle.check(true);
       }
-      const items = await request("/api/admin/cron");
-      for (const job of items) {
-        const row = node("tr");
-        const info = node("div");
-        const taskLabel =
-          job.task === "http"
-            ? "HTTP(S) · " + (job.request?.method || "GET")
-            : job.task === "tmproxy"
-              ? App.t("frontend.system.tmproxy_refresh")
-              : job.task === "backup_cleanup"
-                ? App.t("frontend.system.backup_cleanup") + " · " + (job.cleanup?.retentionDays || 30) + "d"
-                : job.task === "audit_cleanup"
-                  ? App.t("frontend.system.audit_cleanup") + " · " + (job.cleanup?.retentionDays || 90) + "d"
-                  : job.task === "analytics_cleanup"
-                    ? App.t("frontend.system.analytics_cleanup") + " · " + (job.cleanup?.retentionDays || 90) + "d"
-                    : job.task === "email_cleanup"
-                      ? App.t("frontend.system.email_cleanup") + " · " + (job.cleanup?.retentionDays || 90) + "d"
-                      : job.task === "system_log_cleanup"
-                        ? App.t("frontend.system.system_log_cleanup") + " · " + (job.cleanup?.retentionDays || 90) + "d"
-                        : job.task === "retention_cleanup"
-                          ? App.t("frontend.system.core_retention_cleanup_2")
-                          : App.t("frontend.system.backup");
-        info.append(
-          node("div", job.name, "fw-bold text-gray-900"),
-          node("span", taskLabel, "badge badge-light-primary mt-1")
-        );
-        cell(row, info);
-        const scheduleName =
-          {
-            interval:
-              App.t("frontend.system.every") +
-              " " +
-              (job.schedule?.intervalSeconds ??
-                Math.max(5, Math.round(Number(job.schedule?.intervalMinutes || 1) * 60))) +
-              " " +
-              App.t("frontend.system.sec"),
-            daily: App.t("frontend.system.daily"),
-            weekly: App.t("frontend.system.weekly"),
-            monthly: App.t("frontend.system.monthly")
-          }[job.schedule?.type] || "";
-        const scheduleInfo = node("div");
-        scheduleInfo.append(
-          node("div", scheduleName, "fw-semibold"),
-          node(
-            "small",
-            job.schedule?.type === "interval"
-              ? ""
-              : (job.schedule?.time || "") + " · " + (job.schedule?.timezone || "UTC"),
-            "text-muted"
-          )
-        );
-        cell(row, scheduleInfo);
-        cell(row, job.enabled ? formatted(job.nextRunAt) : App.t("common.disabled"));
-        const status = node(
-          "span",
-          {
-            idle: App.t("frontend.system.idle"),
-            running: App.t("frontend.admin_updates.running"),
-            success: App.t("frontend.admin_updates.success"),
-            failed: App.t("frontend.admin_updates.failed")
-          }[job.lastStatus] || job.lastStatus,
-          "badge badge-light-" +
-            { success: "success", failed: "danger", running: "warning", idle: "secondary" }[job.lastStatus]
-        );
-        const statusBox = node("div");
-        statusBox.append(status);
-        if (job.lastRunAt)
-          statusBox.append(
+      const appendJobs = items => {
+        for (const job of items) {
+          const row = node("tr");
+          const info = node("div");
+          const taskLabel =
+            job.task === "http"
+              ? "HTTP(S) · " + (job.request?.method || "GET")
+              : job.task === "tmproxy"
+                ? App.t("frontend.system.tmproxy_refresh")
+                : job.task === "backup_cleanup"
+                  ? App.t("frontend.system.backup_cleanup") + " · " + (job.cleanup?.retentionDays || 30) + "d"
+                  : job.task === "audit_cleanup"
+                    ? App.t("frontend.system.audit_cleanup") + " · " + (job.cleanup?.retentionDays || 90) + "d"
+                    : job.task === "analytics_cleanup"
+                      ? App.t("frontend.system.analytics_cleanup") + " · " + (job.cleanup?.retentionDays || 90) + "d"
+                      : job.task === "email_cleanup"
+                        ? App.t("frontend.system.email_cleanup") + " · " + (job.cleanup?.retentionDays || 90) + "d"
+                        : job.task === "system_log_cleanup"
+                          ? App.t("frontend.system.system_log_cleanup") +
+                            " · " +
+                            (job.cleanup?.retentionDays || 90) +
+                            "d"
+                          : job.task === "retention_cleanup"
+                            ? App.t("frontend.system.core_retention_cleanup_2")
+                            : App.t("frontend.system.backup");
+          info.append(
+            node("div", job.name, "fw-bold text-gray-900"),
+            node("span", taskLabel, "badge badge-light-primary mt-1")
+          );
+          cell(row, info);
+          const scheduleName =
+            {
+              interval:
+                App.t("frontend.system.every") +
+                " " +
+                (job.schedule?.intervalSeconds ??
+                  Math.max(5, Math.round(Number(job.schedule?.intervalMinutes || 1) * 60))) +
+                " " +
+                App.t("frontend.system.sec"),
+              daily: App.t("frontend.system.daily"),
+              weekly: App.t("frontend.system.weekly"),
+              monthly: App.t("frontend.system.monthly")
+            }[job.schedule?.type] || "";
+          const scheduleInfo = node("div");
+          scheduleInfo.append(
+            node("div", scheduleName, "fw-semibold"),
             node(
-              "div",
-              formatted(job.lastRunAt) + (job.lastHttpStatus ? " · HTTP " + job.lastHttpStatus : ""),
-              "text-muted fs-8 mt-1"
+              "small",
+              job.schedule?.type === "interval"
+                ? ""
+                : (job.schedule?.time || "") + " · " + (job.schedule?.timezone || "UTC"),
+              "text-muted"
             )
           );
-        if (job.lastMessage && job.lastStatus === "failed")
-          statusBox.append(node("small", job.lastMessage, "text-danger d-block text-break"));
-        cell(row, statusBox);
-        let actions;
-        actions = App.actionMenu(
-          [
-            { label: words.edit, action: () => editJob(job) },
+          cell(row, scheduleInfo);
+          cell(row, job.enabled ? formatted(job.nextRunAt) : App.t("common.disabled"));
+          const status = node(
+            "span",
             {
-              label: job.enabled ? words.disable : words.enable,
-              action: () =>
-                perform(
-                  async () => {
-                    await request("/api/admin/cron/" + job._id, {
-                      method: "PATCH",
-                      body: { enabled: !job.enabled }
-                    });
-                    await cron();
-                  },
-                  words.saved,
-                  () => panel.querySelector("[data-cron-form-actions]")
-                )
-            },
-            {
-              label: words.run,
-              action: () =>
-                perform(
-                  async () => {
-                    const result = await request("/api/admin/cron/" + job._id + "/run", { method: "POST" });
-                    if (result.lastStatus === "failed") throw new Error(result.lastMessage || words.failed);
-                    await cron();
-                  },
-                  words.saved,
-                  () => panel.querySelector("[data-cron-form-actions]")
-                )
-            },
-            { label: words.history, action: () => showHistory(job, row) },
-            { divider: true },
-            {
-              label: words.remove,
-              danger: true,
-              action: async () => {
-                if (!(await App.confirm(words.confirm))) return;
-                perform(
-                  async () => {
-                    await request("/api/admin/cron/" + job._id, { method: "DELETE" });
-                    row.classList.add("opacity-50");
-                    setTimeout(() => row.remove(), 900);
-                  },
-                  words.removed,
-                  actions
-                );
+              idle: App.t("frontend.system.idle"),
+              running: App.t("frontend.admin_updates.running"),
+              success: App.t("frontend.admin_updates.success"),
+              failed: App.t("frontend.admin_updates.failed")
+            }[job.lastStatus] || job.lastStatus,
+            "badge badge-light-" +
+              { success: "success", failed: "danger", running: "warning", idle: "secondary" }[job.lastStatus]
+          );
+          const statusBox = node("div");
+          statusBox.append(status);
+          if (job.lastRunAt)
+            statusBox.append(
+              node(
+                "div",
+                formatted(job.lastRunAt) + (job.lastHttpStatus ? " · HTTP " + job.lastHttpStatus : ""),
+                "text-muted fs-8 mt-1"
+              )
+            );
+          if (job.lastMessage && job.lastStatus === "failed")
+            statusBox.append(node("small", job.lastMessage, "text-danger d-block text-break"));
+          cell(row, statusBox);
+          let actions;
+          actions = App.actionMenu(
+            [
+              { label: words.edit, action: () => editJob(job) },
+              {
+                label: job.enabled ? words.disable : words.enable,
+                action: () =>
+                  perform(
+                    async () => {
+                      await request("/api/admin/cron/" + job._id, {
+                        method: "PATCH",
+                        body: { enabled: !job.enabled }
+                      });
+                      await cron();
+                    },
+                    words.saved,
+                    () => panel.querySelector("[data-cron-form-actions]")
+                  )
+              },
+              {
+                label: words.run,
+                action: () =>
+                  perform(
+                    async () => {
+                      const result = await request("/api/admin/cron/" + job._id + "/run", { method: "POST" });
+                      if (result.lastStatus === "failed") throw new Error(result.lastMessage || words.failed);
+                      await cron();
+                    },
+                    words.saved,
+                    () => panel.querySelector("[data-cron-form-actions]")
+                  )
+              },
+              { label: words.history, action: () => showHistory(job, row) },
+              { divider: true },
+              {
+                label: words.remove,
+                danger: true,
+                action: async () => {
+                  if (!(await App.confirm(words.confirm))) return;
+                  perform(
+                    async () => {
+                      await request("/api/admin/cron/" + job._id, { method: "DELETE" });
+                      row.classList.add("opacity-50");
+                      setTimeout(() => row.remove(), 900);
+                    },
+                    words.removed,
+                    actions
+                  );
+                }
               }
-            }
-          ],
-          { label: words.actions }
-        );
-        cell(row, actions);
-        body.append(row);
-      }
-      empty(body);
+            ],
+            { label: words.actions }
+          );
+          cell(row, actions);
+          body.append(row);
+        }
+      };
+      let cursor = null;
+      let hasMore = true;
+      const loadNext = async () => {
+        if (!ctx.isActive("cron") || generation !== cronGeneration || !listCard.isConnected || !hasMore) return;
+        const query = new URLSearchParams({ limit: "10" });
+        if (cursor) query.set("cursor", cursor);
+        const result = await request("/api/admin/cron?" + query.toString());
+        if (generation !== cronGeneration || !ctx.isActive("cron") || !listCard.isConnected) return;
+        appendJobs(result.items);
+        cursor = result.nextCursor;
+        hasMore = Boolean(cursor);
+        if (!body.children.length) empty(body);
+      };
+      cronInfinite = App.infiniteTable({
+        target: body,
+        threshold: 0.8,
+        hasMore: () => ctx.isActive("cron") && generation === cronGeneration && hasMore,
+        loadMore: loadNext
+      });
+      await cronInfinite.check(true);
     }
     async function backups() {
       panel.replaceChildren();
@@ -1375,6 +1422,11 @@
         }
       },
       cleanup() {
+        cronGeneration += 1;
+        cronInfinite?.destroy();
+        cronInfinite = null;
+        for (const handle of cronHistoryInfinite.values()) handle.destroy();
+        cronHistoryInfinite.clear();
         stopSystemLogsLive();
         emailInfinite?.destroy();
         emailInfinite = null;

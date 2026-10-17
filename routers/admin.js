@@ -603,12 +603,89 @@ function auditCron(job) {
     cleanup: job.cleanup
   };
 }
-router.get("/cron", async (req, res) => res.apiSuccess(await CronJob.find({}).sort({ name: 1 }).lean()));
+router.get("/cron", async (req, res) => {
+  // Unpaged legacy contract is kept for older integrations; current UI uses cursor paging.
+  if (req.query.limit === undefined && req.query.cursor === undefined && req.query.task === undefined)
+    return res.apiSuccess(await CronJob.find({}).sort({ name: 1 }).lean());
+
+  const limit = validation.integer(req.query.limit, { min: 1, max: 100, fallback: 10 });
+  const task = req.query.task ? String(req.query.task) : null;
+  if (task && !CRON_TASKS.includes(task)) throw new AppError(400, "errors.validation");
+  let after = null;
+  if (req.query.cursor !== undefined) {
+    try {
+      const raw = String(req.query.cursor);
+      if (!/^[a-zA-Z0-9_-]{1,512}$/.test(raw)) throw new Error("Invalid cursor");
+      after = JSON.parse(Buffer.from(raw, "base64url").toString("utf8"));
+      if (
+        !after ||
+        typeof after.name !== "string" ||
+        !after.name ||
+        after.name.length > 120 ||
+        typeof after.id !== "string"
+      )
+        throw new Error("Invalid cursor");
+      validation.objectId(after.id);
+    } catch (_) {
+      throw new AppError(400, "errors.validation");
+    }
+  }
+  const filter = {};
+  if (task) filter.task = task;
+  if (after) filter.$or = [{ name: { $gt: after.name } }, { name: after.name, _id: { $gt: after.id } }];
+  const records = await CronJob.find(filter)
+    .sort({ name: 1, _id: 1 })
+    .limit(limit + 1)
+    .lean();
+  const items = records.slice(0, limit);
+  const last = items[items.length - 1];
+  return res.apiSuccess({
+    items,
+    nextCursor:
+      records.length > limit && last
+        ? Buffer.from(JSON.stringify({ name: last.name, id: String(last._id) })).toString("base64url")
+        : null
+  });
+});
 router.get("/cron/:id/runs", async (req, res) => {
   validation.objectId(req.params.id);
   const limit = validation.integer(req.query.limit, { min: 1, max: 100, fallback: 25 });
   if (!(await CronJob.exists({ _id: req.params.id }))) throw new AppError(404, "admin.cron_not_found");
-  return res.apiSuccess(await CronRun.find({ job: req.params.id }).sort({ createdAt: -1 }).limit(limit).lean());
+  // Preserve legacy history arrays while newer views request a paged cursor.
+  if (req.query.paged !== "1" && req.query.cursor === undefined)
+    return res.apiSuccess(await CronRun.find({ job: req.params.id }).sort({ createdAt: -1 }).limit(limit).lean());
+  let after = null;
+  if (req.query.cursor !== undefined) {
+    try {
+      const raw = String(req.query.cursor);
+      if (!/^[a-zA-Z0-9_-]{1,512}$/.test(raw)) throw new Error("Invalid cursor");
+      after = JSON.parse(Buffer.from(raw, "base64url").toString("utf8"));
+      if (!after || typeof after.at !== "string" || typeof after.id !== "string") throw new Error("Invalid cursor");
+      validation.objectId(after.id);
+      const date = new Date(after.at);
+      if (!Number.isFinite(date.valueOf()) || date.toISOString() !== after.at) throw new Error("Invalid cursor");
+      after.at = date;
+    } catch (_) {
+      throw new AppError(400, "errors.validation");
+    }
+  }
+  const filter = { job: req.params.id };
+  if (after) filter.$or = [{ createdAt: { $lt: after.at } }, { createdAt: after.at, _id: { $lt: after.id } }];
+  const records = await CronRun.find(filter)
+    .sort({ createdAt: -1, _id: -1 })
+    .limit(limit + 1)
+    .lean();
+  const items = records.slice(0, limit);
+  const last = items[items.length - 1];
+  return res.apiSuccess({
+    items,
+    nextCursor:
+      records.length > limit && last
+        ? Buffer.from(JSON.stringify({ at: new Date(last.createdAt).toISOString(), id: String(last._id) })).toString(
+            "base64url"
+          )
+        : null
+  });
 });
 router.post("/cron/preview", (req, res) => {
   return res.apiSuccess({ times: cronSchedule.preview(req.body.schedule) });

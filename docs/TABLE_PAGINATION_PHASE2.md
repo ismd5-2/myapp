@@ -10,7 +10,7 @@ Lệnh `node scripts/audit-table-pagination.js` (hoặc `--json`) tìm các khai
 | --- | --- | --- |
 | Admin users, analytics, email logs, audit, API Management, Core Platform, Trash, Credentials, Data Transfer, Docker | Đã có điểm gọi `App.infiniteTable` ở một số danh sách | Đối chiếu API từng danh sách: thực tải trang hay local reveal; thử nghiệm filter/sort/retry/mobile |
 | Admin System → Email Outbox | Trước đây GET `/api/admin/outbox` lấy tối đa 100 bản ghi, thay toàn bộ UI khi socket cập nhật | **Đợt đầu:** thêm `limit/cursor` và cuộn lô 10; API cũ không query giữ định dạng array |
-| Admin System/Website → Cron | GET `/api/admin/cron` còn trả mọi công việc, hai trang đang phụ thuộc dữ liệu đầy đủ | Thiết kế paging + hai consumer, không đổi API cũ đột ngột |
+| Admin System/Website → Cron | Legacy API vẫn có fetch-all khi không truyền tham số | **Đợt 2:** Cron job và lịch sử được phân trang tại API 10 dòng/lô; Website chỉ đọc 3 loại lịch cần thiết |
 | Admin website/SEO, Wallets, Updates, Addon Manager, Webhooks, Security, SLO | Có bảng tạo động; chưa xác nhận mỗi API có pagination | Kiểm kê số bản ghi/query/filter và giới hạn từng màn hình |
 | Examples/Addons (OSINT, banking, QR, food-order, Telegram bot) | Bảng trong addon sample và UI riêng | Kiểm tra pagination từng addon, phân biệt bảng nhỏ cố định với lịch sử tăng vô hạn |
 | Android Native | Chưa tìm thấy `LazyColumn`/`RecyclerView` theo heuristic này | Kiểm tra toàn bộ danh sách Compose khi A3/A4 hoàn thiện và device acceptance |
@@ -32,3 +32,11 @@ Lệnh `node scripts/audit-table-pagination.js` (hoặc `--json`) tìm các khai
 - [ ] Fast CI + exact-head GitHub CI + merge + deploy + runtime SHA/health theo quy trình; không tự chạy Full CI.
 
 Mỗi PR ghi rõ **đã nâng cấp màn hình nào**, màn hình còn thiếu và bằng chứng kiểm thử. Không đóng Issue #104 vì chỉ hoàn thành một đợt nhỏ.
+
+## Đợt hai — Cron jobs và lịch sử chạy
+
+- `GET /api/admin/cron?limit=10&cursor=...&task=...` trả `items`, `nextCursor`, sắp xếp theo `name` và `_id` tăng. Bộ lọc `task` được giới hạn theo enum hiện có. Khi thiếu các tham số phân trang, API cũ vẫn trả mảng để tương thích các client cũ.
+- `GET /api/admin/cron/:id/runs?paged=1&limit=10&cursor=...` trả `items`, `nextCursor`, sắp xếp theo `createdAt` rồi `_id` giảm. Request legacy không có `paged=1` tiếp tục trả mảng tối đa `limit` cũ.
+- Admin → Hệ thống → Cron dùng `App.infiniteTable` 80%, chỉ tải 10 bản ghi; lịch sử của từng job cũng tải 10 bản ghi/lô, có retry và cleanup khi ẩn bảng lịch sử hoặc chuyển màn hình. Gác response bằng generation + mounted state.
+- Admin → Website → Cơ bản lấy ba task `backup_cleanup`, `audit_cleanup`, `analytics_cleanup` (mỗi task `limit=1`) thay vì toàn bộ danh sách Cron. Thêm Mongo index phục vụ truy vấn `CronJob(task,name,_id)` và `CronRun(job,createdAt,_id)`; kiểm tra index tại môi trường triển khai trước nghiệm thu.
+- Kiểm thử riêng `test/unit/cron-pagination.test.js`, cập nhật assertion lịch sử. Chưa nghiệm thu browser/mobile thật, chưa merge/deploy; API không phân trang cho client cũ vẫn cần audit khi các tích hợp đó mở rộng.

@@ -625,3 +625,7 @@ Roadmap core cũ P0 → P9 đã hoàn tất. Giai đoạn production-grade hiệ
 P7 hoàn tất ở core 1.38.1: provider đang bật phải có live PASS evidence, production browser smoke + admin browser matrix chạy trên GitHub runner hậu deploy và chỉ được ghi PASS cho đúng deployed SHA. Google/Facebook có foundation nhưng không là release-blocking khi admin chủ động tắt vì chưa cấu hình credential thật.
 
 Android native và gate thiết bị thật được theo dõi riêng tại [#81](https://github.com/isbase64/myapp/issues/81); chưa có chứng nhận Android/PWA/TWA thật.
+
+## Table Pagination Phase 2 — Cron follow-up (2026-10-17)
+
+Nhánh nối tiếp PR #105: Cron list + nested run history phân trang cursor 10 dòng/lô; Website cleanup chỉ query ba task cần. Giữ API cũ cho client legacy, index hỗ trợ, App.infiniteTable 80%, cleanup/retry. Không triển khai production từ worktree; exact-head CI và browser acceptance là gates riêng. Theo dõi Issue #104.

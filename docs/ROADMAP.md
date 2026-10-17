@@ -920,3 +920,10 @@ Khi hoàn thành một mục:
 [Báo cáo nghiệm thu 16/10/2026](NAVIGATION_FINAL_ACCEPTANCE_20261016.md). N1–N7 đã merge/deploy; N8 PR #57 đã merge/deploy ngày 15/10. Trạng thái PR_REVIEW trong các snapshot triển khai cũ không còn là trạng thái hiện tại. Kiểm thử web mới, SHA, runtime và giới hạn được ghi ở báo cáo trên; không nâng nhãn bằng chứng baseline thành kết quả mới. Theo hướng ứng dụng Android thực thụ của chủ repository, nghiệm thu thiết bị được theo dõi riêng; Android/PWA/TWA thật chưa được chứng nhận.
 
 Android native và gate thiết bị thật được theo dõi riêng tại [#81](https://github.com/isbase64/myapp/issues/81); chưa có chứng nhận Android/PWA/TWA thật.
+
+## Table Pagination Phase 2 — Cron follow-up (2026-10-17)
+
+- [x] Source Cron job list và nested history: server cursor, 10 dòng/lô, 80%, retry/cleanup.
+- [x] Website cleanup chỉ truy vấn 3 task liên quan, API cũ còn giữ tương thích.
+- [ ] Browser/device acceptance, CI GitHub đúng head, merge/deploy cho đợt Cron.
+- [ ] Rà soát các bảng lớn còn lại và virtualization có chọn lọc trước khi đóng Issue #104.
