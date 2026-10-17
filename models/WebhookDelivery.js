@@ -26,6 +26,8 @@ const schema = new mongoose.Schema(
   },
   { timestamps: true, versionKey: false }
 );
-schema.index({ endpoint: 1, createdAt: -1 });
+schema.index({ endpoint: 1, createdAt: -1, _id: -1 });
+schema.index({ createdAt: -1, _id: -1 });
+schema.index({ status: 1, createdAt: -1, _id: -1 });
 schema.index({ status: 1, jobId: 1 });
 module.exports = mongoose.model("WebhookDelivery", schema);

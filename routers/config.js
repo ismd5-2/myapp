@@ -48,11 +48,27 @@ function assertPublicAllowed(key, isPublic) {
   }
 }
 
-// GET /api/admin/configs — danh sách toàn bộ cấu hình (bí mật đã được che).
+// GET /api/admin/configs — Cursor paging cho UI; legacy array nếu không có tham số.
 router.get("/", async (req, res, next) => {
   try {
-    const configs = await Config.find({}).sort({ key: 1 }).lean();
-    return res.apiSuccess(configs.map(configService.maskConfig));
+    if (req.query.limit === undefined && req.query.cursor === undefined) {
+      const configs = await Config.find({}).sort({ key: 1 }).lean();
+      return res.apiSuccess(configs.map(configService.maskConfig));
+    }
+    const limit = req.query.limit === undefined ? 10 : validation.integer(req.query.limit, { min: 1, max: 100 });
+    if (limit === null) throw new AppError(400, "errors.validation");
+    const cursor = req.query.cursor;
+    if (cursor !== undefined && (typeof cursor !== "string" || !cursor || cursor.length > 200))
+      throw new AppError(400, "errors.validation");
+    const items = await Config.find(cursor ? { key: { $gt: cursor } } : {})
+      .sort({ key: 1 })
+      .limit(limit + 1)
+      .lean();
+    const page = items.slice(0, limit);
+    return res.apiSuccess({
+      items: page.map(configService.maskConfig),
+      nextCursor: items.length > limit ? page[page.length - 1].key : null
+    });
   } catch (error) {
     next(error);
   }

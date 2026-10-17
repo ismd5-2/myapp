@@ -153,6 +153,9 @@
     );
     host.append(installer);
     let generation = 0;
+    let listGeneration = 0;
+    let listInfinite = null;
+    let destroyed = false;
     let pendingNotice = null;
     file.addEventListener("change", async () => {
       const current = ++generation;
@@ -312,362 +315,396 @@
     const list = node("div", "", "d-flex flex-column gap-5");
     host.append(list);
     async function refresh() {
-      const items = await request("");
-      if (!host.isConnected) return;
+      if (destroyed || !host.isConnected) return;
+      const version = ++listGeneration;
+      listInfinite?.destroy();
       list.replaceChildren();
-      if (!items.length)
-        list.append(
-          node(
-            "p",
-            App.t("frontend.addon_manager.no_utilities_installed_open_the_utility_library_to_install_one"),
-            "text-muted"
-          )
-        );
-      for (const item of items) {
-        const card = node("article", "", "card border border-gray-200 shadow-sm");
-        const body = node("div", "", "card-body p-5");
-        const heading = node("div", "", "d-flex align-items-center flex-wrap gap-2 mb-3");
-        const health = item.health?.status || "unknown";
-        const healthLabels = {
-          healthy: App.t("frontend.addon_manager.healthy"),
-          degraded: App.t("frontend.addon_manager.degraded"),
-          quarantined: App.t("frontend.addon_manager.quarantined"),
-          unknown: App.t("frontend.addon_manager.unknown")
-        };
-        const healthClasses = {
-          healthy: "badge-light-success",
-          degraded: "badge-light-warning",
-          quarantined: "badge-light-danger",
-          unknown: "badge-light"
-        };
-        const trustSource = item.trust?.source || "legacy";
-        const trustLabels = {
-          official: App.t("frontend.addon_examples.official"),
-          checksum: App.t("frontend.addon_manager.trusted_checksum_2"),
-          legacy: App.t("frontend.addon_manager.legacy")
-        };
-        heading.append(
-          node("h3", `${item.manifest.name} · ${item.manifest.version}`, "fs-5 mb-0 me-2"),
-          node(
-            "span",
-            item.enabled ? App.t("frontend.addon_examples.enabled") : App.t("frontend.addon_manager.disabled"),
-            "badge badge-light-primary"
-          ),
-          node("span", healthLabels[health] || health, "badge " + (healthClasses[health] || "badge-light")),
-          node(
-            "span",
-            trustLabels[trustSource] || trustSource,
-            "badge " + (["official", "checksum"].includes(trustSource) ? "badge-light-success" : "badge-light-warning")
-          )
-        );
-        heading.append(
-          node(
-            "span",
-            App.t(modeKeys[item.containment || (item.manifest.native ? "in_process" : "worker")]),
-            "badge badge-light-info"
-          )
-        );
-        const budget = item.budget || {};
-        body.append(
-          heading,
-          node("p", item.manifest.description),
-          node(
-            "div",
-            item._id + " · " + (item.manifest.permissions.join(", ") || App.t("frontend.r6.no_permissions")),
-            "text-muted fs-7 mb-2"
-          ),
-          node(
-            "div",
-            App.t("frontend.addon_manager.budget_upload_mib_body_kib_runtime_s_concurrent", {
-              value: Math.round((budget.uploadBytes || 0) / 1024 / 1024),
-              value2: Math.round((budget.bodyBytes || 0) / 1024),
-              value3: Math.round((budget.runtimeMs || 0) / 1000),
-              value4: budget.maxConcurrent || 0
-            }),
-            "text-muted fs-8 mb-3"
-          )
-        );
-        card.append(body);
-        if (health === "quarantined") {
-          const alert = node("div", "", "alert alert-danger d-flex flex-column gap-1 py-3 px-4");
-          alert.append(
-            node("div", App.t("frontend.addon_manager.utility_quarantined_from_core"), "fw-bold"),
+      let cursor = null;
+      let hasMore = true;
+      const loadNext = async () => {
+        if (destroyed || !host.isConnected || version !== listGeneration || !hasMore) return;
+        const query = new URLSearchParams({ limit: "10" });
+        if (cursor) query.set("cursor", cursor);
+        const result = await request("?" + query.toString());
+        if (destroyed || !host.isConnected || version !== listGeneration) return;
+        if (!result.items.length && !list.children.length)
+          list.append(
+            node(
+              "p",
+              App.t("frontend.addon_manager.no_utilities_installed_open_the_utility_library_to_install_one"),
+              "text-muted"
+            )
+          );
+        for (const item of result.items) {
+          const card = node("article", "", "card border border-gray-200 shadow-sm");
+          const body = node("div", "", "card-body p-5");
+          const heading = node("div", "", "d-flex align-items-center flex-wrap gap-2 mb-3");
+          const health = item.health?.status || "unknown";
+          const healthLabels = {
+            healthy: App.t("frontend.addon_manager.healthy"),
+            degraded: App.t("frontend.addon_manager.degraded"),
+            quarantined: App.t("frontend.addon_manager.quarantined"),
+            unknown: App.t("frontend.addon_manager.unknown")
+          };
+          const healthClasses = {
+            healthy: "badge-light-success",
+            degraded: "badge-light-warning",
+            quarantined: "badge-light-danger",
+            unknown: "badge-light"
+          };
+          const trustSource = item.trust?.source || "legacy";
+          const trustLabels = {
+            official: App.t("frontend.addon_examples.official"),
+            checksum: App.t("frontend.addon_manager.trusted_checksum_2"),
+            legacy: App.t("frontend.addon_manager.legacy")
+          };
+          heading.append(
+            node("h3", `${item.manifest.name} · ${item.manifest.version}`, "fs-5 mb-0 me-2"),
+            node(
+              "span",
+              item.enabled ? App.t("frontend.addon_examples.enabled") : App.t("frontend.addon_manager.disabled"),
+              "badge badge-light-primary"
+            ),
+            node("span", healthLabels[health] || health, "badge " + (healthClasses[health] || "badge-light")),
+            node(
+              "span",
+              trustLabels[trustSource] || trustSource,
+              "badge " +
+                (["official", "checksum"].includes(trustSource) ? "badge-light-success" : "badge-light-warning")
+            )
+          );
+          heading.append(
+            node(
+              "span",
+              App.t(modeKeys[item.containment || (item.manifest.native ? "in_process" : "worker")]),
+              "badge badge-light-info"
+            )
+          );
+          const budget = item.budget || {};
+          body.append(
+            heading,
+            node("p", item.manifest.description),
             node(
               "div",
-              item.health?.lastReason || App.t("frontend.addon_manager.safety_failure_threshold_exceeded"),
-              "fs-7 text-break"
-            )
-          );
-          body.append(alert);
-        } else if (item.lastError) {
-          body.append(
+              item._id + " · " + (item.manifest.permissions.join(", ") || App.t("frontend.r6.no_permissions")),
+              "text-muted fs-7 mb-2"
+            ),
             node(
-              "p",
-              App.t("frontend.addon_manager.an_execution_failed_check_system_logs_for_utility") + item._id,
-              "text-danger"
+              "div",
+              App.t("frontend.addon_manager.budget_upload_mib_body_kib_runtime_s_concurrent", {
+                value: Math.round((budget.uploadBytes || 0) / 1024 / 1024),
+                value2: Math.round((budget.bodyBytes || 0) / 1024),
+                value3: Math.round((budget.runtimeMs || 0) / 1000),
+                value4: budget.maxConcurrent || 0
+              }),
+              "text-muted fs-8 mb-3"
             )
           );
-        }
-        const accessRow = node("div", "", "d-flex flex-wrap align-items-center gap-3 mb-4");
-        const accessLabel = node("label", App.t("frontend.addon_manager.access"), "form-label mb-0");
-        const accessSelect = node("select", "", "form-select form-select-sm w-auto");
-        accessSelect.id = "addon-access-" + item._id;
-        accessLabel.htmlFor = accessSelect.id;
-        const rank = { user: 1, moderator: 2, admin: 3 };
-        for (const [value, label] of [
-          ["user", App.t("frontend.addon_manager.user_and_moderator")],
-          ["moderator", App.t("frontend.addon_manager.moderator_only")],
-          ["admin", App.t("frontend.addon_manager.admin_only")]
-        ]) {
-          const option = node("option", label);
-          option.value = value;
-          option.disabled = rank[value] < rank[item.manifest.access];
-          accessSelect.append(option);
-        }
-        accessSelect.value = rank[item.access] > rank[item.manifest.access] ? item.access : item.manifest.access;
-        const saveAccess = button(App.t("frontend.addon_manager.save_access"), async () => {
-          await request(`/${item._id}/access`, { access: accessSelect.value });
-          pendingNotice = {
-            id: item._id,
-            text: App.t("frontend.addon_manager.access_updated_admin_always_retains_access")
-          };
-          await refresh();
-        });
-        accessRow.append(accessLabel, accessSelect, saveAccess);
-        body.append(accessRow);
-        if (item.manifest.native?.homepage) {
-          const row = node("div", "", "border rounded p-3 mb-4");
-          row.append(
-            node("p", App.t("frontend.addon_manager.shared_homepage_for_everyone_including_guests_disabling_the_utili"))
-          );
-          const toggle = button(
-            item.homepage
-              ? App.t("frontend.addon_manager.restore_original_home")
-              : App.t("frontend.addon_manager.use_as_shared_homepage"),
-            async () => {
-              await request(`/${item._id}/homepage`, { homepage: !item.homepage });
-              await refresh();
-            }
-          );
-          toggle.disabled = !item.enabled && !item.homepage;
-          row.append(toggle);
-          body.append(row);
-        }
-        const actionItems = [];
-        if (health === "quarantined") {
-          actionItems.push({
-            label: App.t("frontend.addon_manager.validate_recover"),
-            action: async () => {
-              await request(`/${item._id}/recover`, {});
-              pendingNotice = {
-                id: item._id,
-                text: App.t("frontend.addon_manager.utility_passed_validation_and_left_quarantine")
-              };
-              await refresh();
-            }
-          });
-        } else {
-          actionItems.push({
-            label: item.enabled
-              ? App.t("frontend.addon_manager.disable_utility")
-              : App.t("frontend.addon_manager.enable_utility"),
-            action: async () => {
-              await request(`/${item._id}/enabled`, { enabled: !item.enabled });
-              pendingNotice = {
-                id: item._id,
-                text: item.enabled
-                  ? App.t("frontend.addon_examples.utility_disabled")
-                  : App.t("frontend.addon_examples.utility_enabled")
-              };
-              await refresh();
-            }
-          });
-        }
-        if (item.enabled && health !== "quarantined")
-          actionItems.push({
-            label: App.t("frontend.addon_catalog.open_utility"),
-            href: "/addons/" + item._id
-          });
-        if (item.history.length)
-          actionItems.push({
-            label: App.t("frontend.addon_manager.roll_back"),
-            action: async () => {
-              if (
-                !(await App.confirm(
-                  App.t("frontend.addon_manager.restore_the_previous_code_and_settings_current_data_will_be_kept")
-                ))
+          card.append(body);
+          if (health === "quarantined") {
+            const alert = node("div", "", "alert alert-danger d-flex flex-column gap-1 py-3 px-4");
+            alert.append(
+              node("div", App.t("frontend.addon_manager.utility_quarantined_from_core"), "fw-bold"),
+              node(
+                "div",
+                item.health?.lastReason || App.t("frontend.addon_manager.safety_failure_threshold_exceeded"),
+                "fs-7 text-break"
               )
-                return;
-              await request(`/${item._id}/rollback`, {});
-              pendingNotice = { id: item._id, text: App.t("frontend.addon_manager.rolled_back") };
-              await refresh();
-            }
-          });
-        if (item.lastBackup)
-          actionItems.push({
-            label: App.t("frontend.addon_manager.download_backup"),
-            href: "/api/admin/addons/backups/" + encodeURIComponent(item.lastBackup),
-            download: true
-          });
-        if (item.lastBackupArchive)
-          actionItems.push({
-            label: App.t("frontend.addon_manager.download_recovery_zip"),
-            href: "/api/admin/addons/backups/" + encodeURIComponent(item.lastBackupArchive),
-            download: true
-          });
-        const actions = App.actionMenu(actionItems, { label: App.t("login_security.actions") });
-        body.append(actions);
-        const appearance = node("details", "", "my-4");
-        appearance.append(node("summary", App.t("frontend.addon_manager.edit_presentation"), "cursor-pointer"));
-        const appearanceForm = node("form", "", "mt-4");
-        const appearanceInputs = {};
-        for (const [key, label, max] of [
-          ["name", App.t("frontend.addon_manager.display_name_empty_uses_package_name"), 100],
-          ["description", App.t("frontend.addon_manager.display_description"), 1000],
-          ["html", App.t("frontend.addon_manager.page_introduction_html"), 65536]
-        ]) {
-          const control = node(key === "name" ? "input" : "textarea", "", "form-control form-control-sm mb-3");
-          control.id = `addon-presentation-${item._id}-${key}`;
-          control.maxLength = max;
-          control.value = item.presentation?.[key] || "";
-          if (key !== "name") control.rows = key === "html" ? 6 : 3;
-          const caption = node("label", label, "form-label");
-          caption.htmlFor = control.id;
-          appearanceForm.append(caption, control);
-          appearanceInputs[key] = control;
-        }
-        const saveAppearance = node(
-          "button",
-          App.t("frontend.addon_manager.save_presentation"),
-          "btn btn-sm btn-primary"
-        );
-        saveAppearance.type = "submit";
-        appearanceForm.append(saveAppearance);
-        appearanceForm.append(
-          button(App.t("frontend.addon_manager.use_package_defaults"), async () => {
-            await request(`/${item._id}/presentation`, { presentation: { name: "", description: "", html: "" } });
-            for (const control of Object.values(appearanceInputs)) control.value = "";
-            show(App.t("frontend.addon_manager.package_presentation_restored"), false, saveAppearance);
-          })
-        );
-        appearanceForm.addEventListener("submit", async event => {
-          event.preventDefault();
-          saveAppearance.disabled = true;
-          try {
-            const presentation = Object.fromEntries(
-              Object.entries(appearanceInputs).map(([key, control]) => [key, control.value])
             );
-            await request(`/${item._id}/presentation`, { presentation });
-            show(App.t("frontend.addon_manager.presentation_saved"), false, saveAppearance);
-          } catch (error) {
-            show(error.message, true, saveAppearance);
-          } finally {
-            saveAppearance.disabled = false;
+            body.append(alert);
+          } else if (item.lastError) {
+            body.append(
+              node(
+                "p",
+                App.t("frontend.addon_manager.an_execution_failed_check_system_logs_for_utility") + item._id,
+                "text-danger"
+              )
+            );
           }
-        });
-        appearance.append(appearanceForm);
-        body.append(appearance);
-        if (pendingNotice?.id === item._id) {
-          show(pendingNotice.text, pendingNotice.error === true, actions);
-          pendingNotice = null;
-        }
-        const form = node("form", "", "mb-4");
-        const controls = new Map();
-        for (const field of item.manifest.settings) {
-          const wrapper = node("div", "", "mb-3"),
-            label = node("label", field.label, "form-label");
-          const control = node(
-            "input",
-            "",
-            field.type === "boolean" ? "form-check-input ms-3" : "form-control form-control-sm"
+          const accessRow = node("div", "", "d-flex flex-wrap align-items-center gap-3 mb-4");
+          const accessLabel = node("label", App.t("frontend.addon_manager.access"), "form-label mb-0");
+          const accessSelect = node("select", "", "form-select form-select-sm w-auto");
+          accessSelect.id = "addon-access-" + item._id;
+          accessLabel.htmlFor = accessSelect.id;
+          const rank = { user: 1, moderator: 2, admin: 3 };
+          for (const [value, label] of [
+            ["user", App.t("frontend.addon_manager.user_and_moderator")],
+            ["moderator", App.t("frontend.addon_manager.moderator_only")],
+            ["admin", App.t("frontend.addon_manager.admin_only")]
+          ]) {
+            const option = node("option", label);
+            option.value = value;
+            option.disabled = rank[value] < rank[item.manifest.access];
+            accessSelect.append(option);
+          }
+          accessSelect.value = rank[item.access] > rank[item.manifest.access] ? item.access : item.manifest.access;
+          const saveAccess = button(App.t("frontend.addon_manager.save_access"), async () => {
+            await request(`/${item._id}/access`, { access: accessSelect.value });
+            pendingNotice = {
+              id: item._id,
+              text: App.t("frontend.addon_manager.access_updated_admin_always_retains_access")
+            };
+            await refresh();
+          });
+          accessRow.append(accessLabel, accessSelect, saveAccess);
+          body.append(accessRow);
+          if (item.manifest.native?.homepage) {
+            const row = node("div", "", "border rounded p-3 mb-4");
+            row.append(
+              node(
+                "p",
+                App.t("frontend.addon_manager.shared_homepage_for_everyone_including_guests_disabling_the_utili")
+              )
+            );
+            const toggle = button(
+              item.homepage
+                ? App.t("frontend.addon_manager.restore_original_home")
+                : App.t("frontend.addon_manager.use_as_shared_homepage"),
+              async () => {
+                await request(`/${item._id}/homepage`, { homepage: !item.homepage });
+                await refresh();
+              }
+            );
+            toggle.disabled = !item.enabled && !item.homepage;
+            row.append(toggle);
+            body.append(row);
+          }
+          const actionItems = [];
+          if (health === "quarantined") {
+            actionItems.push({
+              label: App.t("frontend.addon_manager.validate_recover"),
+              action: async () => {
+                await request(`/${item._id}/recover`, {});
+                pendingNotice = {
+                  id: item._id,
+                  text: App.t("frontend.addon_manager.utility_passed_validation_and_left_quarantine")
+                };
+                await refresh();
+              }
+            });
+          } else {
+            actionItems.push({
+              label: item.enabled
+                ? App.t("frontend.addon_manager.disable_utility")
+                : App.t("frontend.addon_manager.enable_utility"),
+              action: async () => {
+                await request(`/${item._id}/enabled`, { enabled: !item.enabled });
+                pendingNotice = {
+                  id: item._id,
+                  text: item.enabled
+                    ? App.t("frontend.addon_examples.utility_disabled")
+                    : App.t("frontend.addon_examples.utility_enabled")
+                };
+                await refresh();
+              }
+            });
+          }
+          if (item.enabled && health !== "quarantined")
+            actionItems.push({
+              label: App.t("frontend.addon_catalog.open_utility"),
+              href: "/addons/" + item._id
+            });
+          if (item.history.length)
+            actionItems.push({
+              label: App.t("frontend.addon_manager.roll_back"),
+              action: async () => {
+                if (
+                  !(await App.confirm(
+                    App.t("frontend.addon_manager.restore_the_previous_code_and_settings_current_data_will_be_kept")
+                  ))
+                )
+                  return;
+                await request(`/${item._id}/rollback`, {});
+                pendingNotice = { id: item._id, text: App.t("frontend.addon_manager.rolled_back") };
+                await refresh();
+              }
+            });
+          if (item.lastBackup)
+            actionItems.push({
+              label: App.t("frontend.addon_manager.download_backup"),
+              href: "/api/admin/addons/backups/" + encodeURIComponent(item.lastBackup),
+              download: true
+            });
+          if (item.lastBackupArchive)
+            actionItems.push({
+              label: App.t("frontend.addon_manager.download_recovery_zip"),
+              href: "/api/admin/addons/backups/" + encodeURIComponent(item.lastBackupArchive),
+              download: true
+            });
+          const actions = App.actionMenu(actionItems, { label: App.t("login_security.actions") });
+          body.append(actions);
+          const appearance = node("details", "", "my-4");
+          appearance.append(node("summary", App.t("frontend.addon_manager.edit_presentation"), "cursor-pointer"));
+          const appearanceForm = node("form", "", "mt-4");
+          const appearanceInputs = {};
+          for (const [key, label, max] of [
+            ["name", App.t("frontend.addon_manager.display_name_empty_uses_package_name"), 100],
+            ["description", App.t("frontend.addon_manager.display_description"), 1000],
+            ["html", App.t("frontend.addon_manager.page_introduction_html"), 65536]
+          ]) {
+            const control = node(key === "name" ? "input" : "textarea", "", "form-control form-control-sm mb-3");
+            control.id = `addon-presentation-${item._id}-${key}`;
+            control.maxLength = max;
+            control.value = item.presentation?.[key] || "";
+            if (key !== "name") control.rows = key === "html" ? 6 : 3;
+            const caption = node("label", label, "form-label");
+            caption.htmlFor = control.id;
+            appearanceForm.append(caption, control);
+            appearanceInputs[key] = control;
+          }
+          const saveAppearance = node(
+            "button",
+            App.t("frontend.addon_manager.save_presentation"),
+            "btn btn-sm btn-primary"
           );
-          control.type = field.type === "boolean" ? "checkbox" : field.type === "number" ? "number" : "text";
-          control.id = `addon-${item._id}-${field.key}`;
-          label.htmlFor = control.id;
-          if (field.type === "boolean") control.checked = item.settings[field.key];
-          else control.value = item.settings[field.key] ?? field.default;
-          if (field.type === "string") control.maxLength = 2000;
-          if (field.type === "number") {
-            control.step = "any";
-            control.required = true;
-          }
-          controls.set(field.key, control);
-          wrapper.append(label, control);
-          form.append(wrapper);
-        }
-        if (controls.size) {
-          const save = node("button", App.t("frontend.addon_manager.save_settings"), "btn btn-sm btn-primary");
-          save.type = "submit";
-          form.append(save);
-          form.addEventListener("submit", async event => {
+          saveAppearance.type = "submit";
+          appearanceForm.append(saveAppearance);
+          appearanceForm.append(
+            button(App.t("frontend.addon_manager.use_package_defaults"), async () => {
+              await request(`/${item._id}/presentation`, { presentation: { name: "", description: "", html: "" } });
+              for (const control of Object.values(appearanceInputs)) control.value = "";
+              show(App.t("frontend.addon_manager.package_presentation_restored"), false, saveAppearance);
+            })
+          );
+          appearanceForm.addEventListener("submit", async event => {
             event.preventDefault();
-            save.disabled = true;
+            saveAppearance.disabled = true;
             try {
-              const settings = Object.fromEntries(
-                item.manifest.settings.map(field => {
-                  const input = controls.get(field.key);
-                  return [
-                    field.key,
-                    field.type === "boolean"
-                      ? input.checked
-                      : field.type === "number"
-                        ? Number(input.value)
-                        : input.value
-                  ];
-                })
+              const presentation = Object.fromEntries(
+                Object.entries(appearanceInputs).map(([key, control]) => [key, control.value])
               );
-              await request(`/${item._id}/settings`, { settings });
-              show(App.t("frontend.addon_manager.settings_saved"), false, save);
+              await request(`/${item._id}/presentation`, { presentation });
+              show(App.t("frontend.addon_manager.presentation_saved"), false, saveAppearance);
             } catch (error) {
-              show(error.message, true, save);
+              show(error.message, true, saveAppearance);
             } finally {
-              save.disabled = false;
+              saveAppearance.disabled = false;
             }
           });
-          body.append(form);
-        }
-        const remove = node("details");
-        remove.append(node("summary", App.t("frontend.addon_manager.uninstall_utility"), "text-danger cursor-pointer"));
-        const choice = node("label", "", "form-check my-4"),
-          deleteData = node("input", "", "form-check-input");
-        deleteData.type = "checkbox";
-        choice.append(
-          deleteData,
-          node("span", App.t("frontend.addon_manager.also_delete_data_kept_by_default"), "form-check-label")
-        );
-        remove.append(choice);
-        if (item._id === "file-manager")
+          appearance.append(appearanceForm);
+          body.append(appearance);
+          if (pendingNotice?.id === item._id) {
+            show(pendingNotice.text, pendingNotice.error === true, actions);
+            pendingNotice = null;
+          }
+          const form = node("form", "", "mb-4");
+          const controls = new Map();
+          for (const field of item.manifest.settings) {
+            const wrapper = node("div", "", "mb-3"),
+              label = node("label", field.label, "form-label");
+            const control = node(
+              "input",
+              "",
+              field.type === "boolean" ? "form-check-input ms-3" : "form-control form-control-sm"
+            );
+            control.type = field.type === "boolean" ? "checkbox" : field.type === "number" ? "number" : "text";
+            control.id = `addon-${item._id}-${field.key}`;
+            label.htmlFor = control.id;
+            if (field.type === "boolean") control.checked = item.settings[field.key];
+            else control.value = item.settings[field.key] ?? field.default;
+            if (field.type === "string") control.maxLength = 2000;
+            if (field.type === "number") {
+              control.step = "any";
+              control.required = true;
+            }
+            controls.set(field.key, control);
+            wrapper.append(label, control);
+            form.append(wrapper);
+          }
+          if (controls.size) {
+            const save = node("button", App.t("frontend.addon_manager.save_settings"), "btn btn-sm btn-primary");
+            save.type = "submit";
+            form.append(save);
+            form.addEventListener("submit", async event => {
+              event.preventDefault();
+              save.disabled = true;
+              try {
+                const settings = Object.fromEntries(
+                  item.manifest.settings.map(field => {
+                    const input = controls.get(field.key);
+                    return [
+                      field.key,
+                      field.type === "boolean"
+                        ? input.checked
+                        : field.type === "number"
+                          ? Number(input.value)
+                          : input.value
+                    ];
+                  })
+                );
+                await request(`/${item._id}/settings`, { settings });
+                show(App.t("frontend.addon_manager.settings_saved"), false, save);
+              } catch (error) {
+                show(error.message, true, save);
+              } finally {
+                save.disabled = false;
+              }
+            });
+            body.append(form);
+          }
+          const remove = node("details");
           remove.append(
-            node(
-              "p",
-              App.t("frontend.addon_manager.binary_files_are_not_included_in_utility_snapshots_create_a_mongo"),
-              "text-gray-700"
+            node("summary", App.t("frontend.addon_manager.uninstall_utility"), "text-danger cursor-pointer")
+          );
+          const choice = node("label", "", "form-check my-4"),
+            deleteData = node("input", "", "form-check-input");
+          deleteData.type = "checkbox";
+          choice.append(
+            deleteData,
+            node("span", App.t("frontend.addon_manager.also_delete_data_kept_by_default"), "form-check-label")
+          );
+          remove.append(choice);
+          if (item._id === "file-manager")
+            remove.append(
+              node(
+                "p",
+                App.t("frontend.addon_manager.binary_files_are_not_included_in_utility_snapshots_create_a_mongo"),
+                "text-gray-700"
+              )
+            );
+          remove.append(
+            button(
+              App.t("frontend.addon_manager.uninstall"),
+              async () => {
+                const confirmation = await App.prompt(
+                  App.t("frontend.addon_manager.disable_first_then_enter_the_utility_id_to_uninstall") + item._id
+                );
+                if (confirmation !== item._id) return;
+                const result = await request(`/${item._id}/uninstall`, {
+                  confirmation,
+                  deleteData: deleteData.checked
+                });
+                pendingNotice = {
+                  id: null,
+                  text: App.t("frontend.addon_manager.utility_uninstalled_backup") + result.backup
+                };
+                await refresh();
+                show(pendingNotice.text, false, list);
+                pendingNotice = null;
+              },
+              "light-danger"
             )
           );
-        remove.append(
-          button(
-            App.t("frontend.addon_manager.uninstall"),
-            async () => {
-              const confirmation = await App.prompt(
-                App.t("frontend.addon_manager.disable_first_then_enter_the_utility_id_to_uninstall") + item._id
-              );
-              if (confirmation !== item._id) return;
-              const result = await request(`/${item._id}/uninstall`, { confirmation, deleteData: deleteData.checked });
-              pendingNotice = {
-                id: null,
-                text: App.t("frontend.addon_manager.utility_uninstalled_backup") + result.backup
-              };
-              await refresh();
-              show(pendingNotice.text, false, list);
-              pendingNotice = null;
-            },
-            "light-danger"
-          )
-        );
-        body.append(remove);
-        list.append(card);
-      }
+          body.append(remove);
+          list.append(card);
+        }
+        cursor = result.nextCursor;
+        hasMore = Boolean(cursor);
+      };
+      listInfinite = App.infiniteTable({
+        target: list,
+        threshold: 0.8,
+        hasMore: () => !destroyed && version === listGeneration && hasMore,
+        loadMore: loadNext
+      });
+      await listInfinite.check(true);
     }
     await refresh();
+    return () => {
+      destroyed = true;
+      generation += 1;
+      listGeneration += 1;
+      listInfinite?.destroy();
+    };
   };
 })();

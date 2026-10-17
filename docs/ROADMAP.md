@@ -935,3 +935,13 @@ Android native và gate thiết bị thật được theo dõi riêng tại [#81
 - [x] Giữ API default 20 và cơ chế tài chính hiện tại; regression unit mới cho API pagination.
 - [ ] GitHub exact-head CI và browser acceptance vi/en dark/light mobile/desktop, Mongodb thật, socket refresh khi loadMore đang chạy; merge/deploy chỉ sau gates.
 - [ ] Website, Addon Manager, Webhooks và các bảng khác còn cần phân loại fetch-all so với bảng nhỏ; Virtual Scrolling riêng khi đủ điều kiện.
+
+## Table Pagination Phase 2 — Part 4 (2026-10-18)
+
+- [x] Source: Website configs, Addon Manager cards và Webhook deliveries dùng server-side cursor/lazy append 10 dòng/lô ở ngưỡng 80%, có cleanup/retry/generation.
+- [x] Giữ các API legacy và che giá trị nhạy cảm; Webhook deliveries ổn định theo `createdAt,_id` và indexes.
+- [ ] Xử lý Webhook endpoint table/filter fetch-all và các bảng động còn lại; đánh giá Addon compatibility khi nhiều máy.
+- [ ] Real browser acceptance vi/en, dark/light, 320/390/desktop, Socket.IO khi đang load, network failure/retry, real Mongo index, GitHub exact-head CI, merge/deploy.
+- [ ] Addons độc lập/Android Native/Virtual Scrolling có chọn lọc và nghiệm thu trước khi đóng Issue #104.
+
+- [ ] Part 4 Fast CI blocker: existing addon sandbox `ERR_WORKER_INVALID_EXEC_ARGV` on main, tracked [#108](https://github.com/isbase64/myapp/issues/108); fix securely before releasing #104 part4.
