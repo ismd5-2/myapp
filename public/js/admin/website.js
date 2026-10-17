@@ -194,68 +194,67 @@
       listCard.append(listBody);
       panel.append(listCard);
 
-      const appendConfigRows = items => {
-        for (const item of items) {
-          const row = node("tr");
-          cell(row, node("span", item.key, "fw-bold text-gray-900"));
-          // Cấu hình bí mật (mật khẩu/token/API key) được server che giá trị: chỉ báo "đã có giá trị".
-          const valueCell = item.masked
-            ? node("span", item.hasValue ? words.secretSet : words.secretEmpty, "badge badge-light-warning")
-            : node("code", valueText(item.value), "text-gray-700");
-          cell(row, valueCell);
-          cell(row, node("span", item.type, "badge badge-light-dark"));
-          cell(
-            row,
-            node(
-              "span",
-              item.public ? words.yes : words.no,
-              "badge badge-light-" + (item.public ? "success" : "secondary")
-            )
-          );
-          let rowActions;
-          rowActions = App.actionMenu(
-            [
-              {
-                label: words.edit,
-                action: () => {
-                  editingKey = item.key;
-                  key.value = item.key;
-                  key.disabled = true;
-                  type.value = item.type;
-                  value.value = item.masked ? "" : valueText(item.value);
-                  // Với cấu hình bí mật: để trống nghĩa là giữ nguyên giá trị cũ (server không ghi đè).
-                  value.placeholder = item.masked ? words.secretKeep : "";
-                  description.value = item.description || "";
-                  publicInput.checked = item.public === true;
-                  submit.textContent = words.save;
-                  editorCard.scrollIntoView({ behavior: "smooth", block: "start" });
-                  value.focus({ preventScroll: true });
-                }
-              },
-              { divider: true },
-              {
-                label: words.remove,
-                danger: true,
-                action: async () => {
-                  if (!(await App.confirm(words.confirm))) return;
-                  perform(
-                    async () => {
-                      await request("/api/admin/configs/" + encodeURIComponent(item.key), { method: "DELETE" });
-                      row.classList.add("opacity-50");
-                      setTimeout(() => row.remove(), 900);
-                    },
-                    words.removed,
-                    rowActions
-                  );
-                }
+      const renderConfigRow = item => {
+        const row = node("tr");
+        cell(row, node("span", item.key, "fw-bold text-gray-900"));
+        // Cấu hình bí mật (mật khẩu/token/API key) được server che giá trị: chỉ báo "đã có giá trị".
+        const valueCell = item.masked
+          ? node("span", item.hasValue ? words.secretSet : words.secretEmpty, "badge badge-light-warning")
+          : node("code", valueText(item.value), "text-gray-700");
+        cell(row, valueCell);
+        cell(row, node("span", item.type, "badge badge-light-dark"));
+        cell(
+          row,
+          node(
+            "span",
+            item.public ? words.yes : words.no,
+            "badge badge-light-" + (item.public ? "success" : "secondary")
+          )
+        );
+        let rowActions;
+        rowActions = App.actionMenu(
+          [
+            {
+              label: words.edit,
+              action: () => {
+                editingKey = item.key;
+                key.value = item.key;
+                key.disabled = true;
+                type.value = item.type;
+                value.value = item.masked ? "" : valueText(item.value);
+                // Với cấu hình bí mật: để trống nghĩa là giữ nguyên giá trị cũ (server không ghi đè).
+                value.placeholder = item.masked ? words.secretKeep : "";
+                description.value = item.description || "";
+                publicInput.checked = item.public === true;
+                submit.textContent = words.save;
+                editorCard.scrollIntoView({ behavior: "smooth", block: "start" });
+                value.focus({ preventScroll: true });
               }
-            ],
-            { label: words.actions }
-          );
-          cell(row, rowActions);
-          body.append(row);
-        }
+            },
+            { divider: true },
+            {
+              label: words.remove,
+              danger: true,
+              action: async () => {
+                if (!(await App.confirm(words.confirm))) return;
+                perform(
+                  async () => {
+                    await request("/api/admin/configs/" + encodeURIComponent(item.key), { method: "DELETE" });
+                    row.classList.add("opacity-50");
+                    setTimeout(() => row.remove(), 900);
+                  },
+                  words.removed,
+                  rowActions
+                );
+              }
+            }
+          ],
+          { label: words.actions }
+        );
+        cell(row, rowActions);
+        body.append(row);
       };
+      const appendConfigRows = items => items.forEach(renderConfigRow);
       let cursor = null;
       let hasMore = true;
       const loadNext = async () => {
