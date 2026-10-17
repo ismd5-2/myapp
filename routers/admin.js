@@ -981,8 +981,22 @@ router.get("/system/logs", async (req, res) => {
   return res.apiSuccess(items.map(({ details, ...item }) => ({ ...item, ...details })));
 });
 router.get("/outbox", async (req, res) => {
-  const items = await require("../models/EmailOutbox").find({}).sort({ _id: -1 }).limit(100).lean();
-  res.apiSuccess(items);
+  const EmailOutbox = require("../models/EmailOutbox");
+  // Preserve the legacy array response for callers without paging parameters.
+  if (req.query.limit === undefined && req.query.cursor === undefined) {
+    const items = await EmailOutbox.find({}).sort({ _id: -1 }).limit(100).lean();
+    return res.apiSuccess(items);
+  }
+  const limit = validation.integer(req.query.limit, { min: 1, max: 100, fallback: 10 });
+  const cursor = req.query.cursor ? validation.objectId(req.query.cursor) : null;
+  const items = await EmailOutbox.find(cursor ? { _id: { $lt: cursor } } : {})
+    .sort({ _id: -1 })
+    .limit(limit + 1)
+    .lean();
+  return res.apiSuccess({
+    items: items.slice(0, limit),
+    nextCursor: items.length > limit ? String(items[limit - 1]._id) : null
+  });
 });
 router.get("/outbox/:id", async (req, res) => {
   validation.objectId(req.params.id);

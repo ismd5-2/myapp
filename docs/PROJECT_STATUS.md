@@ -1,3 +1,7 @@
+## Table Pagination Phase 2 — started, NOT complete (2026-10-17)
+
+Issue #104: source-first inventory at [TABLE_PAGINATION_PHASE2.md](TABLE_PAGINATION_PHASE2.md), initial 31 candidate first-party files. Email Outbox is first server-side cursor pagination migration; helper 80% from merged PR #103. Other UI/backend lists and virtual scrolling require separate audit/acceptance. No Full CI, no production changes in this worktree.
+
 ## Android auth UI refinement — 2026-10-17
 
 Native 0.2.1-A2 (versionCode3) replaces default Material colors and stacked equal-weight buttons with a navy/teal light/dark palette, QuangIT wordmark, readable page headings, a bounded 480dp form card, rounded inputs and distinct primary/secondary actions. Password visibility toggles are localized, do not persist state and remain disabled during mutations. Remember-session has a single full-row checkbox semantics target; recovery is adjacent. Secondary verification/session tools are expandable. CAPTCHA remains available when enabled by the server; no provider/session/backend policy changes. Font scaling, keyboard/insets and long content use flexible dimensions and scrolling; physical Android visual/accessibility acceptance remains pending.

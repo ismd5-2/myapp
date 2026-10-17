@@ -330,19 +330,22 @@
     };
     let disposed = false,
       loading = false,
-      again = false;
-    const refresh = async () => {
-      if (disposed || !host.isConnected) return;
-      if (loading) {
-        again = true;
-        return;
-      }
+      again = false,
+      generation = 0,
+      cursor = null,
+      hasMore = true,
+      infinite = null;
+    const fetchPage = async (reset = false) => {
+      if (disposed || !host.isConnected || loading || (!reset && !hasMore)) return;
       loading = true;
+      const requestGeneration = generation;
       try {
-        const result = await App.request("/api/admin/outbox");
-        if (disposed) return;
-        list.replaceChildren();
-        for (const item of result.data) {
+        const query = new URLSearchParams({ limit: "10" });
+        if (!reset && cursor) query.set("cursor", cursor);
+        const result = await App.request("/api/admin/outbox?" + query.toString());
+        if (disposed || requestGeneration !== generation) return;
+        if (reset) list.replaceChildren();
+        for (const item of result.data.items) {
           const row = node(
               "div",
               "",
@@ -456,21 +459,44 @@
           row.append(App.actionMenu(actions, { label: App.t("login_security.actions") }));
           list.append(row);
         }
+        cursor = result.data.nextCursor || null;
+        hasMore = Boolean(cursor);
       } catch (error) {
-        App.toast(error.message, true);
+        if (reset) notify(error.message, true);
+        else throw error;
       } finally {
         loading = false;
-        if (again) {
+        if (again && !disposed) {
           again = false;
-          refresh();
+          void refresh();
         }
       }
     };
+    const refresh = async () => {
+      if (disposed || !host.isConnected) return;
+      if (loading) {
+        again = true;
+        return;
+      }
+      generation++;
+      cursor = null;
+      hasMore = true;
+      infinite?.reset();
+      await fetchPage(true);
+    };
+    infinite = App.infiniteTable({
+      target: list,
+      threshold: 0.8,
+      hasMore: () => !disposed && hasMore,
+      loadMore: () => fetchPage(false)
+    });
     App.socket?.on("email:outbox", refresh);
     App.socket?.on("connect", refresh);
     await refresh();
     return () => {
       disposed = true;
+      generation += 1;
+      infinite?.destroy();
       detailGeneration += 1;
       if (detailModal) {
         const modal = detailModal;
