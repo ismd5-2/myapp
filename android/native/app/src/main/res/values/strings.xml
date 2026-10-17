@@ -172,4 +172,16 @@
     <string name="admin_seo_saved">SEO draft saved to the server. Publishing is still required.</string>
     <string name="admin_seo_conflict">SEO draft changed on the server. Latest values were reloaded; review before saving.</string>
     <string name="metric_published_revision">Published revision</string>
+    <string name="admin_announcement_heading">Visitor announcement</string>
+    <string name="admin_announcement_on">Enabled</string>
+    <string name="admin_announcement_off">Disabled</string>
+    <string name="admin_announcement_title">Announcement title</string>
+    <string name="admin_announcement_content">Announcement content (plain text)</string>
+    <string name="admin_announcement_notice">This announcement appears on the website when enabled. Save only after checking the content.</string>
+    <string name="admin_announcement_save">Save announcement</string>
+    <string name="admin_announcement_confirm">Apply visitor announcement changes?</string>
+    <string name="admin_announcement_confirm_help">Enabling or editing this announcement may immediately change what visitors see.</string>
+    <string name="admin_announcement_template_readonly">The current announcement uses a template. Edit it in the Website Dashboard; native editing is disabled.</string>
+    <string name="admin_announcement_saved">Visitor announcement saved on the server.</string>
+    <string name="admin_announcement_conflict">Announcement settings changed on the server. Reload and review before saving.</string>
 </resources>

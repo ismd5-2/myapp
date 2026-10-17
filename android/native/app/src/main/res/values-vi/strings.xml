@@ -172,4 +172,16 @@
     <string name="admin_seo_saved">Đã lưu bản nháp SEO lên máy chủ. Cần xuất bản riêng để áp dụng.</string>
     <string name="admin_seo_conflict">Bản nháp SEO vừa thay đổi trên máy chủ. Đã tải lại, hãy kiểm tra trước khi lưu.</string>
     <string name="metric_published_revision">Bản đã xuất bản</string>
+    <string name="admin_announcement_heading">Thông báo chung</string>
+    <string name="admin_announcement_on">Bật</string>
+    <string name="admin_announcement_off">Tắt</string>
+    <string name="admin_announcement_title">Tiêu đề thông báo</string>
+    <string name="admin_announcement_content">Nội dung thông báo (văn bản)</string>
+    <string name="admin_announcement_notice">Thông báo sẽ xuất hiện trên Website khi bật. Hãy kiểm tra nội dung trước khi lưu.</string>
+    <string name="admin_announcement_save">Lưu thông báo</string>
+    <string name="admin_announcement_confirm">Áp dụng thay đổi thông báo?</string>
+    <string name="admin_announcement_confirm_help">Bật hoặc sửa thông báo có thể thay đổi ngay nội dung khách truy cập nhìn thấy.</string>
+    <string name="admin_announcement_template_readonly">Thông báo hiện tại dùng template. Hãy chỉnh sửa trên Dashboard Website; Android chỉ cho xem trạng thái.</string>
+    <string name="admin_announcement_saved">Đã lưu thông báo chung lên máy chủ.</string>
+    <string name="admin_announcement_conflict">Cấu hình thông báo vừa thay đổi trên máy chủ. Hãy tải lại và kiểm tra trước khi lưu.</string>
 </resources>

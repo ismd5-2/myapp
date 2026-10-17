@@ -335,6 +335,23 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+    fun updateAnnouncement(proposed: SiteAnnouncement) {
+        val current = mutable.value
+        val verified = current.session as? SessionSnapshot.Verified ?: return
+        val before = current.adminContent?.announcement ?: return
+        if (current.screen != Screen.DASHBOARD || current.adminSection != AdminSection.SITE ||
+            !verified.admin.can("settings.write") || current.busy || before.format != "text") return
+        operation {
+            try {
+                withContext(Dispatchers.IO) { api.updateAnnouncement(before, proposed) }
+                mutable.value = mutable.value.copy(adminContent = null, adminError = false,
+                    noticeId = R.string.admin_announcement_saved)
+            } catch (_: SiteSettingsConflict) {
+                mutable.value = mutable.value.copy(adminContent = null, adminError = false,
+                    noticeId = R.string.admin_announcement_conflict)
+            }
+        }
+    }
     fun selectAdmin(section: AdminSection) {
         val verified = mutable.value.session as? SessionSnapshot.Verified ?: return
         if (mutable.value.screen != Screen.DASHBOARD || !section.permitted(verified.admin)) return
@@ -486,7 +503,7 @@ class MainActivity : ComponentActivity() {
                 AdminDashboard(padding, ui.siteName, access, ui.adminSection, ui.adminPage, ui.adminContent,
                     ui.busy, ui.adminError, vm::selectAdmin, vm::changeAdminPage,
                     vm::refreshAdmin, vm::refresh, vm::logout, vm::changeSiteName, vm::updateSitePreferences,
-                    vm::saveSeoDraft)
+                    vm::saveSeoDraft, vm::updateAnnouncement)
             }
         } else AuthFrame(padding, title, subtitle, ui.busy, ui.siteName) {
             // Form state is RAM only: no rememberSaveable/SavedState for passwords, OTPs or email tokens.

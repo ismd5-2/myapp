@@ -91,8 +91,44 @@ data class SeoDraftSummary(
     }
 }
 
+data class SiteAnnouncement(
+    val enabled: Boolean, val title: String, val content: String,
+    val format: String, val version: Long
+) {
+    fun checked(): SiteAnnouncement {
+        require(format == "text")
+        val safeTitle = title.trim()
+        val safeContent = content.trim()
+        require(safeTitle.length <= 160 && safeTitle.none(Char::isISOControl))
+        require(safeContent.length <= 5000 && safeContent.none {
+            it.isISOControl() && it != '\n' && it != '\r' && it != '\t'
+        })
+        require(!enabled || safeContent.isNotBlank())
+        require(version > 0)
+        return copy(title = safeTitle, content = safeContent)
+    }
+    companion object {
+        fun from(data: JsonElement): SiteAnnouncement? {
+            val obj = (data as? JsonObject)?.get("announcement") as? JsonObject ?: return null
+            val enabled = (obj["enabled"] as? JsonPrimitive)?.booleanOrNull ?: throw ProtocolFailure()
+            val format = (obj["format"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                ?: throw ProtocolFailure()
+            val version = (obj["version"] as? JsonPrimitive)?.longOrNull ?: throw ProtocolFailure()
+            if (version <= 0 || format !in setOf("text", "template")) throw ProtocolFailure()
+            // Do not copy executable template content to Android UI state.
+            if (format == "template") return SiteAnnouncement(enabled, "", "", format, version)
+            fun field(key: String): String =
+                (obj[key] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: throw ProtocolFailure()
+            return try {
+                SiteAnnouncement(enabled, field("title"), field("content"), format, version).checked()
+            } catch (_: IllegalArgumentException) { throw ProtocolFailure() }
+        }
+    }
+}
+
 data class AdminContent(val metrics: List<AdminRow>, val rows: List<AdminRow>, val hasNext: Boolean = false,
-    val sitePreferences: SitePreferences? = null, val seoDraft: SeoDraftSummary? = null)
+    val sitePreferences: SitePreferences? = null, val seoDraft: SeoDraftSummary? = null,
+    val announcement: SiteAnnouncement? = null)
 
 object AdminContract {
     private fun JsonElement?.obj() = this as? JsonObject
@@ -118,6 +154,7 @@ object AdminContract {
         val obj = data.obj()
         val sitePreferences = if (section == AdminSection.SITE) SitePreferences.from(data) else null
         val seoDraft = if (section == AdminSection.SEO) SeoDraftSummary.from(data) else null
+        val announcement = if (section == AdminSection.SITE) SiteAnnouncement.from(data) else null
         val metrics = when (section) {
             AdminSection.OVERVIEW -> metric(obj, "users", "admins", "cronJobs", "backups")
             AdminSection.SITE -> metric(obj, "appName", "theme", "language", "pageLoader", "maintenance")
@@ -179,6 +216,6 @@ object AdminContract {
             total != null -> page * 20 < total
             else -> source.size >= 20
         }
-        return AdminContent(metrics, rows, more, sitePreferences, seoDraft)
+        return AdminContent(metrics, rows, more, sitePreferences, seoDraft, announcement)
     }
 }
