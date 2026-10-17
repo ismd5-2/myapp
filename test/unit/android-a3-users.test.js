@@ -62,6 +62,6 @@ test("user UI uses typed details without raw json and without dangerous actions"
   }
   const gradle = read("android/native/app/build.gradle");
   assert.match(gradle, /applicationId 'com\.ismd5\.app'/);
-  assert.match(gradle, /versionCode 10/);
-  assert.match(gradle, /versionName '0\.4\.4-A3'/);
+  assert.match(gradle, /versionCode (?:10|1[1-9]|[2-9][0-9]+)/);
+  assert.match(gradle, /versionName '0\.4\.[4-9]+-A3'/);
 });

@@ -4,6 +4,7 @@ import kotlinx.serialization.json.*
 import java.io.IOException
 
 class SiteSettingsConflict : IOException("Website settings changed on server")
+class AdminUserConflict : IOException("User changed on server")
 
 enum class AdminGroup { HOME, WEBSITE, BUSINESS, OPERATIONS }
 

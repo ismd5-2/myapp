@@ -66,7 +66,7 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
         val builder = Request.Builder().url(url).header("Accept", "application/json").header("Cache-Control", "no-store")
         if (data != null) {
             val csrf = cookies.csrf() ?: throw ProtocolFailure()
-            require(method == "POST" || method == "PUT")
+            require(method in setOf("POST", "PUT", "PATCH"))
             builder.header("X-CSRF-Token", csrf)
                 .method(method, data.toString().toRequestBody("application/json".toMediaType()))
         }
@@ -231,6 +231,33 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
             return AdminContract.parse(section, envelopeAny(response.code, text), page)
         }
     }
+    // One guarded edit of a regular user; admin/moderator roles and login permissions are not mutable here.
+    @Synchronized fun updateAdminUser(expected: AdminUser, nameRaw: String, status: String,
+                                      page: Int, search: String): AdminUser {
+        val name = nameRaw.trim()
+        require(Regex("^[a-fA-F0-9]{24}$").matches(expected.id))
+        require(expected.role == "user" && expected.active &&
+            expected.status in setOf("active", "disabled"))
+        require(name.isNotEmpty() && name.length <= 200 && name.none(Char::isISOControl))
+        require(status in setOf("active", "disabled"))
+        require(name != expected.name || status != expected.status)
+        require(page in 1..10000 && search.length <= 100 && search.none(Char::isISOControl))
+        // GET preflight is best effort; server ACL/audit remains authoritative.
+        val latest = adminContent(AdminSection.USERS, page, search).users
+            .firstOrNull { it.id == expected.id } ?: throw AdminUserConflict()
+        if (latest != expected) throw AdminUserConflict()
+        val changed = buildJsonObject {
+            if (name != expected.name) put("name", name)
+            if (status != expected.status) put("status", status)
+        }
+        val result = AdminUser.from(request("/api/admin/users/" + expected.id, changed, method = "PATCH"))
+            ?: throw ProtocolFailure()
+        if (result.id != expected.id || result.name != name || result.status != status ||
+            result.role != expected.role || result.active != expected.active ||
+            result.email != expected.email) throw ProtocolFailure()
+        return result
+    }
+
     @Synchronized fun adminUserActivity(id: String): AdminUserActivity {
         require(Regex("^[a-fA-F0-9]{24}$").matches(id))
         return AdminUserActivity.from(request("/api/admin/users/" + id + "/activity", method = "GET"))

@@ -354,6 +354,31 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+    fun updateAdminUser(name: String, status: String) {
+        val current = mutable.value
+        val verified = current.session as? SessionSnapshot.Verified ?: return
+        val before = current.userSelection ?: return
+        if (current.screen != Screen.DASHBOARD || current.adminSection != AdminSection.USERS ||
+            !verified.admin.can("users.write") || !verified.admin.can("users.read") ||
+            current.busy || before.id == verified.userId || before.role != "user" ||
+            !before.active || before.status !in setOf("active", "disabled") ||
+            current.adminContent?.users?.none { it == before } != false) return
+        operation {
+            try {
+                withContext(Dispatchers.IO) {
+                    api.updateAdminUser(before, name, status, current.adminPage, current.userQuery)
+                }
+                mutable.value = mutable.value.copy(adminContent = null, adminError = false,
+                    userSelection = null, userActivity = null, userActivityError = false,
+                    noticeId = R.string.admin_user_updated)
+            } catch (_: AdminUserConflict) {
+                mutable.value = mutable.value.copy(adminContent = null, adminError = false,
+                    userSelection = null, userActivity = null, userActivityError = false,
+                    noticeId = R.string.admin_user_conflict)
+            }
+        }
+    }
+
     fun searchAdminUsers(raw: String) {
         val current = mutable.value
         val verified = current.session as? SessionSnapshot.Verified ?: return
@@ -554,7 +579,9 @@ class MainActivity : ComponentActivity() {
                     vm::refreshAdmin, vm::refresh, vm::logout, vm::changeSiteName, vm::updateSitePreferences,
                     vm::saveSeoDraft, vm::updateAnnouncement, ui.userQuery,
                     ui.userSelection, ui.userActivity, ui.userActivityError,
-                    vm::searchAdminUsers, vm::selectAdminUser, vm::clearAdminUser, vm::loadAdminUserActivity)
+                    vm::searchAdminUsers, vm::selectAdminUser, vm::clearAdminUser, vm::loadAdminUserActivity,
+                    access.can("users.write"), (ui.session as SessionSnapshot.Verified).userId,
+                    vm::updateAdminUser)
             }
         } else AuthFrame(padding, title, subtitle, ui.busy, ui.siteName) {
             // Form state is RAM only: no rememberSaveable/SavedState for passwords, OTPs or email tokens.

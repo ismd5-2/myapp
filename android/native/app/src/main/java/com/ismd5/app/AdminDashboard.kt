@@ -242,7 +242,8 @@ private fun metricLabel(key: String) = when (key) {
     users: List<AdminUser>, query: String, selected: AdminUser?,
     activity: AdminUserActivity?, failed: Boolean, busy: Boolean,
     search: (String) -> Unit, select: (String) -> Unit,
-    back: () -> Unit, retry: () -> Unit
+    back: () -> Unit, retry: () -> Unit,
+    canEdit: Boolean, actorId: String, updateUser: (String, String) -> Unit
 ) {
     if (selected != null) {
         OutlinedButton(onClick = back, enabled = !busy) {
@@ -274,6 +275,58 @@ private fun metricLabel(key: String) = when (key) {
             OutlinedButton(onClick = retry, enabled = !busy) {
                 Text(stringResource(R.string.admin_refresh))
             }
+        }
+        if (canEdit && selected.role == "user" && selected.active &&
+            selected.status in setOf("active", "disabled") && selected.id != actorId) {
+            HorizontalDivider()
+            var editedName by remember(selected.id, selected.name) { mutableStateOf(selected.name) }
+            var editedStatus by remember(selected.id, selected.status) { mutableStateOf(selected.status) }
+            var confirmUser by remember(selected.id) { mutableStateOf(false) }
+            val validName = editedName.trim().isNotEmpty() && editedName.trim().length <= 200 &&
+                editedName.none(Char::isISOControl)
+            Text(stringResource(R.string.admin_user_edit_heading),
+                style = MaterialTheme.typography.titleMedium)
+            OutlinedTextField(
+                value = editedName,
+                onValueChange = { if (it.length <= 200) editedName = it },
+                enabled = !busy, modifier = Modifier.fillMaxWidth(),
+                label = { Text(stringResource(R.string.admin_user_edit_name)) },
+                singleLine = true
+            )
+            Text(stringResource(R.string.admin_user_edit_status),
+                style = MaterialTheme.typography.labelLarge)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = editedStatus == "active",
+                    onClick = { editedStatus = "active" }, enabled = !busy,
+                    label = { Text(stringResource(R.string.admin_user_status_active)) })
+                FilterChip(selected = editedStatus == "disabled",
+                    onClick = { editedStatus = "disabled" }, enabled = !busy,
+                    label = { Text(stringResource(R.string.admin_user_status_disabled)) })
+            }
+            Text(stringResource(R.string.admin_user_edit_notice),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedButton(
+                onClick = { confirmUser = true }, enabled = !busy && validName &&
+                    (editedName.trim() != selected.name || editedStatus != selected.status)
+            ) { Text(stringResource(R.string.admin_user_save)) }
+            if (confirmUser) AlertDialog(
+                onDismissRequest = { confirmUser = false },
+                title = { Text(stringResource(R.string.admin_user_confirm)) },
+                text = { Text(stringResource(R.string.admin_user_confirm_help,
+                    selected.name, editedName.trim(), editedStatus)) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        confirmUser = false
+                        updateUser(editedName.trim(), editedStatus)
+                    }, enabled = !busy && validName) { Text(stringResource(R.string.admin_confirm)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmUser = false }) {
+                        Text(stringResource(R.string.admin_cancel))
+                    }
+                }
+            )
         }
         return
     }
@@ -311,7 +364,8 @@ private fun metricLabel(key: String) = when (key) {
     updateAnnouncement: (SiteAnnouncement) -> Unit,
     userQuery: String, selectedUser: AdminUser?, userActivity: AdminUserActivity?, userActivityError: Boolean,
     searchUsers: (String) -> Unit, selectUser: (String) -> Unit,
-    backToUsers: () -> Unit, retryUserActivity: () -> Unit
+    backToUsers: () -> Unit, retryUserActivity: () -> Unit,
+    canWriteUsers: Boolean, currentUserId: String, updateUser: (String, String) -> Unit
 ) {
     var group by remember { mutableStateOf(section.group) }
     val allowed = remember(access) { AdminSection.entries.filter { it.permitted(access) } }
@@ -342,7 +396,8 @@ private fun metricLabel(key: String) = when (key) {
             }
         }
         Text(stringResource(if ((section == AdminSection.SITE && access.can("settings.write")) ||
-            (section == AdminSection.SEO && access.can("seo.write")))
+            (section == AdminSection.SEO && access.can("seo.write")) ||
+            (section == AdminSection.USERS && canWriteUsers))
             R.string.admin_edit_limited else R.string.admin_readonly),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (confirmName && section == AdminSection.SITE && access.can("settings.write")) {
@@ -404,7 +459,8 @@ private fun metricLabel(key: String) = when (key) {
                 }
                 if (section == AdminSection.USERS) {
                     UsersPanel(data.users, userQuery, selectedUser, userActivity, userActivityError,
-                        busy, searchUsers, selectUser, backToUsers, retryUserActivity)
+                        busy, searchUsers, selectUser, backToUsers, retryUserActivity,
+                        canWriteUsers, currentUserId, updateUser)
                 }
                 if (section != AdminSection.USERS) data.rows.forEach { row ->
                     OutlinedCard(Modifier.fillMaxWidth()) {
