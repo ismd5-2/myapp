@@ -99,7 +99,7 @@ test("browser webhook CRUD, dialog cancellation, delegated reader and mobile lay
     t.diagnostic("open endpoint actions");
     await clickText("Thao tác");
     await page.waitForSelector(".dropdown-menu.show", { visible: true });
-    const refreshed = page.waitForResponse(response => response.url().endsWith("/api/admin/core/webhooks"));
+    const refreshed = page.waitForResponse(response => response.url().includes("/api/admin/core/webhooks/?limit=10"));
     services.realtime.emitLocalPermission("webhooks.read", "core:webhooks", {});
     await refreshed;
     assert.equal(

@@ -66,12 +66,37 @@ function publicEndpoint(item) {
   delete output.secretEncrypted;
   return output;
 }
-async function list() {
-  const [items, events] = await Promise.all([
-    Endpoint.find().sort({ createdAt: -1 }).lean(),
-    CoreEvent.distinct("name")
-  ]);
-  return { items: items.map(publicEndpoint), events: [...new Set(["webhook.test", ...events])].sort() };
+async function eventNames() {
+  const events = await CoreEvent.distinct("name");
+  return { events: [...new Set(["webhook.test", ...events])].sort() };
+}
+async function list(query = {}) {
+  // Preserve the old combined response for integrations not using pagination.
+  if (query.limit === undefined && query.cursor === undefined) {
+    const [items, meta] = await Promise.all([Endpoint.find().sort({ createdAt: -1 }).lean(), eventNames()]);
+    return { items: items.map(publicEndpoint), events: meta.events };
+  }
+  const limit = query.limit === undefined ? 10 : validation.integer(query.limit, { min: 1, max: 100 });
+  if (limit === null) throw new AppError(400, "errors.validation");
+  const cursor = query.cursor === undefined ? null : validation.objectId(query.cursor);
+  const records = await Endpoint.find(cursor ? { _id: { $lt: cursor } } : {})
+    .sort({ _id: -1 })
+    .limit(limit + 1)
+    .lean();
+  const items = records.slice(0, limit);
+  return {
+    items: items.map(publicEndpoint),
+    nextCursor: records.length > limit ? String(items[items.length - 1]._id) : null
+  };
+}
+async function options(query = {}) {
+  const search = query.search === undefined ? "" : validation.text(query.search, { max: 100 });
+  const limit = query.limit === undefined ? 20 : validation.integer(query.limit, { min: 1, max: 30 });
+  if (search === null || limit === null) throw new AppError(400, "errors.validation");
+  // Return only labels and IDs for the searchable filter: no URLs, signing keys or configuration.
+  const filter = search ? { name: { $regex: "^" + validation.escapeRegex(search), $options: "i" } } : {};
+  const items = await Endpoint.find(filter).sort({ name: 1, _id: 1 }).limit(limit).select("_id name").lean();
+  return { items: items.map(item => ({ _id: String(item._id), name: item.name })) };
 }
 async function create(source, actor) {
   const data = normalize(source);
@@ -344,6 +369,8 @@ module.exports = {
   normalize,
   headers,
   list,
+  eventNames,
+  options,
   create,
   update,
   rotate,

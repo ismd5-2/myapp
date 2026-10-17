@@ -12,4 +12,5 @@ const schema = new mongoose.Schema(
   },
   { timestamps: true, versionKey: false }
 );
+schema.index({ name: 1, _id: 1 });
 module.exports = mongoose.model("WebhookEndpoint", schema);

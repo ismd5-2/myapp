@@ -14,10 +14,16 @@ window.renderWebhooks = async (host, vi, has, isActive = () => true) => {
     pending = false,
     hasMore = true,
     generation = 0,
+    endpointGeneration = 0,
+    endpointRefreshGeneration = 0,
+    optionGeneration = 0,
+    endpointCursor = null,
+    endpointHasMore = true,
+    endpointInfinite = null,
     deliveryInfinite = null,
     editing = null;
   let endpointSnapshot = null;
-  const state = await request();
+  const state = await request("/events");
   if (!host.isConnected || !isActive()) return () => {};
   host.append(
     node(
@@ -97,7 +103,7 @@ window.renderWebhooks = async (host, vi, has, isActive = () => true) => {
     try {
       const result = await request(path, options);
       App.toast(message);
-      await refresh();
+      await refresh(true);
       return result;
     } catch (error) {
       App.toast(error.message, true);
@@ -126,7 +132,7 @@ window.renderWebhooks = async (host, vi, has, isActive = () => true) => {
       App.toast(App.t("frontend.webhooks.endpoint_saved"));
       reset();
       if (result.secret) await secretNotice(result.secret);
-      await refresh();
+      await refresh(true);
     } catch (error) {
       App.toast(error.message, true);
     } finally {
@@ -167,9 +173,18 @@ window.renderWebhooks = async (host, vi, has, isActive = () => true) => {
     option.value = value;
     status.append(option);
   }
+  const endpointSearch = node("input", "", "form-control form-control-sm w-auto");
+  endpointSearch.type = "search";
+  endpointSearch.maxLength = 100;
+  endpointSearch.placeholder = App.t("frontend.webhooks.find_endpoint");
+  endpointSearch.setAttribute("aria-label", App.t("frontend.webhooks.find_endpoint"));
+  const searchButton = node("button", App.t("frontend.global_search.search"), "btn btn-sm btn-light-primary");
+  searchButton.type = "button";
   const endpointFilter = node("select", "", "form-select form-select-sm w-auto");
+  endpointFilter.setAttribute("aria-label", App.t("frontend.webhooks.endpoint"));
   const refreshButton = node("button", App.t("login_security.refresh"), "btn btn-sm btn-light-primary");
-  toolbar.append(endpointFilter, status, refreshButton);
+  refreshButton.type = "button";
+  toolbar.append(endpointSearch, searchButton, endpointFilter, status, refreshButton);
   host.append(node("h3", App.t("frontend.webhooks.delivery_history"), "fw-bold fs-4"), toolbar);
   const deliveryTable = shell([
     App.t("frontend.webhooks.event_endpoint"),
@@ -335,37 +350,74 @@ window.renderWebhooks = async (host, vi, has, isActive = () => true) => {
     row.append(actionCell);
     deliveryTable.body.append(row);
   }
+  async function loadEndpointOptions() {
+    const version = ++optionGeneration;
+    const query = new URLSearchParams({ search: endpointSearch.value.trim(), limit: "20" });
+    const data = await request("/options?" + query.toString());
+    if (destroyed || !host.isConnected || !isActive() || version !== optionGeneration) return;
+    const selected = endpointFilter.value;
+    const selectedLabel = endpointFilter.selectedOptions[0]?.textContent;
+    endpointFilter.replaceChildren();
+    const all = node("option", App.t("frontend.webhooks.all_endpoints"));
+    all.value = "";
+    endpointFilter.append(all);
+    data.items.forEach(item => {
+      const option = node("option", item.name);
+      option.value = item._id;
+      endpointFilter.append(option);
+    });
+    if (selected && !data.items.some(item => item._id === selected)) {
+      const option = node("option", selectedLabel || selected);
+      option.value = selected;
+      endpointFilter.append(option);
+    }
+    endpointFilter.value = selected;
+  }
+  async function refreshEndpoints(force = false) {
+    if (destroyed || !host.isConnected || !isActive()) return;
+    const refreshVersion = ++endpointRefreshGeneration;
+    const first = await request("/?limit=10");
+    if (destroyed || !host.isConnected || !isActive() || refreshVersion !== endpointRefreshGeneration) return;
+    const snapshot = JSON.stringify(first.items);
+    // Preserve open action menus and in-progress edits on an unchanged socket refresh.
+    if (!force && snapshot === endpointSnapshot) return;
+    endpointSnapshot = snapshot;
+    const version = ++endpointGeneration;
+    endpointInfinite?.destroy();
+    endpointCursor = first.nextCursor;
+    endpointHasMore = Boolean(endpointCursor);
+    endpointTable.body.replaceChildren();
+    first.items.forEach(endpointRow);
+    endpointInfinite = App.infiniteTable({
+      target: endpointTable.body,
+      threshold: 0.8,
+      hasMore: () => !destroyed && isActive() && version === endpointGeneration && endpointHasMore,
+      loadMore: async () => {
+        const query = new URLSearchParams({ limit: "10", cursor: endpointCursor });
+        const result = await request("/?" + query.toString());
+        if (destroyed || !host.isConnected || !isActive() || version !== endpointGeneration) return;
+        result.items.forEach(endpointRow);
+        endpointCursor = result.nextCursor;
+        endpointHasMore = Boolean(endpointCursor);
+      }
+    });
+    // The first batch is already rendered; let the per-table threshold request the next.
+    await endpointInfinite.check();
+  }
   async function fetchPage(reset = false) {
     if (destroyed || loading || !isActive() || !hasMore) return;
     loading = true;
     const version = generation;
     try {
-      const selectedEndpoint = endpointFilter.value;
-      const query = new URLSearchParams({ paged: "1", limit: "10", status: status.value, endpoint: selectedEndpoint });
+      const query = new URLSearchParams({
+        paged: "1",
+        limit: "10",
+        status: status.value,
+        endpoint: endpointFilter.value
+      });
       if (deliveryCursor) query.set("cursor", deliveryCursor);
-      const [endpoints, deliveries] = await Promise.all([
-        reset ? request() : Promise.resolve(null),
-        request("/deliveries?" + query.toString())
-      ]);
+      const deliveries = await request("/deliveries?" + query.toString());
       if (destroyed || !isActive() || version !== generation) return;
-      if (endpoints) {
-        const nextEndpoints = JSON.stringify(endpoints.items);
-        if (nextEndpoints !== endpointSnapshot) {
-          endpointSnapshot = nextEndpoints;
-          endpointTable.body.replaceChildren();
-          endpoints.items.forEach(endpointRow);
-          endpointFilter.replaceChildren();
-          const all = node("option", App.t("frontend.webhooks.all_endpoints"));
-          all.value = "";
-          endpointFilter.append(all);
-          endpoints.items.forEach(item => {
-            const option = node("option", item.name);
-            option.value = item._id;
-            endpointFilter.append(option);
-          });
-          endpointFilter.value = selectedEndpoint;
-        }
-      }
       if (reset) deliveryTable.body.replaceChildren();
       deliveries.items.forEach(deliveryRow);
       deliveryCursor = deliveries.nextCursor;
@@ -377,11 +429,11 @@ window.renderWebhooks = async (host, vi, has, isActive = () => true) => {
       loading = false;
       if (pending && !destroyed) {
         pending = false;
-        void refresh();
+        void refreshDeliveries();
       }
     }
   }
-  async function refresh() {
+  async function refreshDeliveries() {
     generation += 1;
     if (destroyed || !isActive()) return;
     if (loading) {
@@ -393,21 +445,35 @@ window.renderWebhooks = async (host, vi, has, isActive = () => true) => {
     deliveryInfinite?.reset();
     await fetchPage(true);
   }
+  async function refresh(forceEndpoints = false) {
+    if (destroyed || !isActive()) return;
+    await Promise.all([refreshEndpoints(forceEndpoints), refreshDeliveries(), loadEndpointOptions()]);
+  }
   deliveryInfinite = App.infiniteTable({
     target: deliveryTable.body,
     threshold: 0.8,
     hasMore: () => !destroyed && isActive() && hasMore,
     loadMore: () => fetchPage(false)
   });
-  status.addEventListener("change", () => void refresh());
-  endpointFilter.addEventListener("change", () => void refresh());
-  refreshButton.addEventListener("click", () => void refresh());
+  searchButton.addEventListener("click", () => loadEndpointOptions().catch(error => App.toast(error.message, true)));
+  endpointSearch.addEventListener("keydown", event => {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    void loadEndpointOptions().catch(error => App.toast(error.message, true));
+  });
+  status.addEventListener("change", () => void refreshDeliveries());
+  endpointFilter.addEventListener("change", () => void refreshDeliveries());
+  refreshButton.addEventListener("click", () => void refresh(true));
   const onChange = () => void refresh();
   App.socket?.on("core:webhooks", onChange);
   App.socket?.on("connect", onChange);
   const cleanup = () => {
     destroyed = true;
     generation += 1;
+    endpointGeneration += 1;
+    endpointRefreshGeneration += 1;
+    optionGeneration += 1;
+    endpointInfinite?.destroy();
     deliveryInfinite?.destroy();
     App.socket?.off("core:webhooks", onChange);
     App.socket?.off("connect", onChange);

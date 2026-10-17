@@ -2316,6 +2316,7 @@
       "ok": "OK"
     },
     "webhooks": {
+      "find_endpoint": "Find endpoint by name",
       "send_system_events_to_http_https_endpoints_with_hmac_signatures_a": "Send system events to HTTP/HTTPS endpoints with HMAC signatures and delivery history.",
       "endpoint_name": "Endpoint name",
       "events_comma_separated": "Events, comma separated",

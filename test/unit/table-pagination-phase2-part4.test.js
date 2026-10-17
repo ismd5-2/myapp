@@ -152,7 +152,7 @@ test("Website, addon cards and webhook deliveries use 80% helper and clean up", 
   assert.match(addon, /listInfinite\?\.destroy\(\)/);
   assert.match(addonModule, /addonCleanup\?\.\(\)/);
   assert.match(webhooks, /deliveryInfinite = App\.infiniteTable/);
-  assert.match(webhooks, /URLSearchParams\(\{ paged: "1", limit: "10"/);
+  assert.match(webhooks, /paged:\s*"1",\s*limit:\s*"10"/);
   assert.match(webhooks, /deliveryCursor = deliveries.nextCursor/);
   assert.match(webhooks, /generation \+= 1/);
   assert.match(webhooks, /deliveryInfinite\?\.destroy\(\)/);
