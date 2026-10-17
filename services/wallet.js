@@ -83,7 +83,8 @@ async function history(userId, query = {}, admin = false) {
   const before = query.before === undefined ? undefined : Number(query.before);
   if (before !== undefined && (!Number.isSafeInteger(before) || before < 1))
     throw new AppError(400, "errors.validation");
-  const limit = 20;
+  const limit = query.limit === undefined ? 20 : Number(query.limit);
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new AppError(400, "errors.validation");
   const filter = { user: userId, ...(before === undefined ? {} : { sequence: { $lt: before } }) };
   const rows = await Transaction.find(filter)
     .sort({ sequence: -1 })
@@ -94,7 +95,11 @@ async function history(userId, query = {}, admin = false) {
 }
 async function list(query = {}) {
   const page = Number(query.page || 1);
+  const limit = query.limit === undefined ? 20 : Number(query.limit);
   if (
+    !Number.isSafeInteger(limit) ||
+    limit < 1 ||
+    limit > 100 ||
     !Number.isSafeInteger(page) ||
     page < 1 ||
     page > 10000 ||
@@ -112,10 +117,10 @@ async function list(query = {}) {
   const rows = await User.find(filter)
     .select("name email username")
     .sort({ _id: 1 })
-    .skip((page - 1) * 20)
-    .limit(21)
+    .skip((page - 1) * limit)
+    .limit(limit + 1)
     .lean();
-  const users = rows.slice(0, 20);
+  const users = rows.slice(0, limit);
   const wallets = await Wallet.find({ user: { $in: users.map(user => user._id) } }).lean();
   const byUser = new Map(wallets.map(value => [String(value.user), value]));
   return {
@@ -127,7 +132,7 @@ async function list(query = {}) {
       wallet: snapshot(byUser.get(String(user._id)), user._id)
     })),
     page,
-    hasMore: rows.length > 20
+    hasMore: rows.length > limit
   };
 }
 function replay(entry, values) {

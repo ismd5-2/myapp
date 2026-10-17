@@ -629,3 +629,7 @@ Android native và gate thiết bị thật được theo dõi riêng tại [#81
 ## Table Pagination Phase 2 — Cron follow-up (2026-10-17)
 
 Nhánh nối tiếp PR #105: Cron list + nested run history phân trang cursor 10 dòng/lô; Website cleanup chỉ query ba task cần. Giữ API cũ cho client legacy, index hỗ trợ, App.infiniteTable 80%, cleanup/retry. Không triển khai production từ worktree; exact-head CI và browser acceptance là gates riêng. Theo dõi Issue #104.
+
+## Table Pagination Phase 2 — Wallet follow-up (2026-10-17)
+
+Nhánh phát triển nối tiếp PR #106: server Wallet giữ phân trang cũ 20 mặc định, bổ sung tùy chọn limit 10 và Infinite Scroll 80% cho danh sách ví Admin + lịch sử ví cá nhân/chi tiết ví Admin. Không đổi logic số dư, thanh toán, chống giao dịch trùng hoặc quyền; có generation fences và cleanup. Đây là source/dev work, không chứng nhận browser/device QA hay production rollout. Issue #104 vẫn mở; Full CI chưa được yêu cầu.

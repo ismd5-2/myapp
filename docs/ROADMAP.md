@@ -927,3 +927,11 @@ Android native và gate thiết bị thật được theo dõi riêng tại [#81
 - [x] Website cleanup chỉ truy vấn 3 task liên quan, API cũ còn giữ tương thích.
 - [ ] Browser/device acceptance, CI GitHub đúng head, merge/deploy cho đợt Cron.
 - [ ] Rà soát các bảng lớn còn lại và virtualization có chọn lọc trước khi đóng Issue #104.
+
+## Table Pagination Phase 2 — Wallet follow-up (2026-10-17)
+
+- [x] Source Wallet Admin directory: server page 10 + infinite scroll 80%, bộ lọc, cleanup, retry.
+- [x] Source Wallet user/Admin transaction history: cursor `sequence`, 10 dòng/lô + infinite scroll 80%.
+- [x] Giữ API default 20 và cơ chế tài chính hiện tại; regression unit mới cho API pagination.
+- [ ] GitHub exact-head CI và browser acceptance vi/en dark/light mobile/desktop, Mongodb thật, socket refresh khi loadMore đang chạy; merge/deploy chỉ sau gates.
+- [ ] Website, Addon Manager, Webhooks và các bảng khác còn cần phân loại fetch-all so với bảng nhỏ; Virtual Scrolling riêng khi đủ điều kiện.
