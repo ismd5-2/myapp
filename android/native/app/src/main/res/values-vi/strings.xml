@@ -163,7 +163,7 @@
     <string name="admin_site_changed">Cấu hình Website vừa được thay đổi trên máy chủ. Đã tải giá trị mới, hãy kiểm tra trước khi lưu.</string>
     <string name="admin_seo_draft_title">Bản nháp SEO toàn cục</string>
     <string name="admin_seo_draft_notice">Chỉ lưu bản nháp. SEO công khai chỉ thay đổi sau khi xem trước và xuất bản trên Website.</string>
-    <string name="admin_seo_revision">Bản nháp %1 · Đã xuất bản %2</string>
+    <string name="admin_seo_revision">Bản nháp %1$d · Đã xuất bản %2$d</string>
     <string name="admin_seo_global_title">Tiêu đề SEO toàn cục</string>
     <string name="admin_seo_global_description">Mô tả SEO toàn cục</string>
     <string name="admin_seo_save_draft">Lưu bản nháp SEO</string>

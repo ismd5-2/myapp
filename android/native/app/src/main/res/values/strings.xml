@@ -163,7 +163,7 @@
     <string name="admin_site_changed">Website settings changed on the server. Latest values have been reloaded; review before saving.</string>
     <string name="admin_seo_draft_title">Global SEO draft</string>
     <string name="admin_seo_draft_notice">Save as draft only. Public SEO changes only after preview and publishing on the website.</string>
-    <string name="admin_seo_revision">Draft revision %1 · Published revision %2</string>
+    <string name="admin_seo_revision">Draft revision %1$d · Published revision %2$d</string>
     <string name="admin_seo_global_title">Global SEO title</string>
     <string name="admin_seo_global_description">Global SEO description</string>
     <string name="admin_seo_save_draft">Save SEO draft</string>
