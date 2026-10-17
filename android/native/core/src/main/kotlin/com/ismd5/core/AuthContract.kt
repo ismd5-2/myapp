@@ -1,4 +1,4 @@
-package pro.quangit.core
+package com.ismd5.core
 
 import java.io.IOException
 import java.net.URI

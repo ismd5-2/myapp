@@ -2,8 +2,8 @@
 # A4 device preflight only. Does not install, send credentials or certify UI acceptance.
 set -euo pipefail
 ADB=/opt/quangit-android/sdk/platform-tools/adb
-APK=/opt/quangit-android/out/QuangIT-0.3.1-A3-debug.apk
-PACKAGE=pro.quangit.app.native.dev
+APK=/opt/quangit-android/out/NativeAndroid-0.4.0-A3-debug.apk
+PACKAGE=com.ismd5.app
 
 if ! test -x "$ADB" || ! test -f "$APK"; then
   echo "A4_BLOCKED: Android adb or verified APK unavailable"

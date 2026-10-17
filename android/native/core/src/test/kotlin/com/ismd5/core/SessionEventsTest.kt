@@ -1,4 +1,4 @@
-package pro.quangit.core
+package com.ismd5.core
 
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -43,7 +43,7 @@ class SessionEventsTest {
             val request = server.takeRequest(2, TimeUnit.SECONDS)!!
             assertTrue(request.path!!.startsWith("/socket.io/"))
             assertTrue(request.getHeader("Cookie")!!.contains("auth_token=fixture-private"))
-            assertEquals("QuangIT-Native/0.2 Android", request.getHeader("User-Agent"))
+            assertEquals("NativeAndroid/0.4", request.getHeader("User-Agent"))
             assertFalse(request.path!!.contains("fixture-private"))
         } finally {
             observer.close()

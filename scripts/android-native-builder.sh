@@ -97,9 +97,9 @@ case "${1:-}" in
         expected=$(sed -n "s/.*\"sha256\"[[:space:]]*:[[:space:]]*\"\([A-Fa-f0-9:]*\)\".*/\1/p" "/builder/$1/debug-certificate.json" | tr -d ":" | tr "[:upper:]" "[:lower:]")
         test -n "$expected" && test "$actual" = "$expected" || { echo "Native dev certificate mismatch: restore the preserved debug key" >&2; exit 1; }
         id=$(/android-sdk/cmdline-tools/latest/bin/apkanalyzer manifest application-id "$apk")
-        test "$id" = pro.quangit.app.native.dev
-        cp "$apk" /builder/out/quangit-native-debug.apk
-        sha256sum /builder/out/quangit-native-debug.apk
+        test "$id" = com.ismd5.app
+        cp "$apk" /builder/out/native-android-debug.apk
+        sha256sum /builder/out/native-android-debug.apk
         echo "NATIVE_PASS project=$1 package=$id"' _ "$relative"
     fi
     ;;

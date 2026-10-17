@@ -1,5 +1,5 @@
 "use strict";
-/** Shared, display-only QuangIT log formatter. Structured JSON storage/transport stays unchanged. */
+/** Shared, display-only application log formatter. Structured JSON storage/transport stays unchanged. */
 (() => {
   if (window.QuangLogFormatter) return;
 

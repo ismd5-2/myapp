@@ -1,4 +1,4 @@
-package pro.quangit.core
+package com.ismd5.core
 
 import okhttp3.*
 import okhttp3.mockwebserver.*
@@ -15,7 +15,7 @@ class AuthFlowTest {
     private val trust = HandshakeCertificates.Builder().addTrustedCertificate(cert.certificate).build()
     private val client = OkHttpClient.Builder().sslSocketFactory(trust.sslSocketFactory(), trust.trustManager).build()
     private val vault = MemoryVault()
-    private lateinit var api: QuangitApi
+    private lateinit var api: NativeApi
     private class MemoryVault : SessionVault {
         var data: ByteArray? = null
         override fun read() = data?.clone()
@@ -25,7 +25,7 @@ class AuthFlowTest {
     @Before fun start() {
         server.useHttps(HandshakeCertificates.Builder().heldCertificate(cert).build().sslSocketFactory(), false)
         server.start()
-        api = QuangitApi(server.url("/").toString(), client, vault)
+        api = NativeApi(server.url("/").toString(), client, vault)
     }
     @After fun stop() { server.shutdown() }
     private fun response(code: Int = 200, data: String = "null", key: String? = null) =
@@ -93,7 +93,7 @@ class AuthFlowTest {
         api.login("fixture", "password", true)
         me(); api.session()
         repeat(4) { server.takeRequest() }
-        val restored = QuangitApi(server.url("/").toString(), client, vault)
+        val restored = NativeApi(server.url("/").toString(), client, vault)
         csrf(); methods(); server.enqueue(response(401))
         assertEquals(SessionSnapshot.Guest, restored.bootstrap("en").session)
         assertTrue(server.takeRequest().getHeader("Cookie")!!.contains("auth_token=secret"))

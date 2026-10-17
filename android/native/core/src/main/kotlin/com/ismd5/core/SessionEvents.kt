@@ -1,4 +1,4 @@
-package pro.quangit.core
+package com.ismd5.core
 
 import io.socket.client.Ack
 import io.socket.client.IO
@@ -20,7 +20,7 @@ internal fun sessionObserver(origin: String, client: okhttp3.OkHttpClient,
         reconnectionDelay = 1000
         reconnectionDelayMax = 10000
         timeout = 15000
-        extraHeaders = mapOf("User-Agent" to listOf("QuangIT-Native/0.2 Android"))
+        extraHeaders = mapOf("User-Agent" to listOf("NativeAndroid/0.4"))
         callFactory = client
         webSocketFactory = client
     }

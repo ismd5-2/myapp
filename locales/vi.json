@@ -59,9 +59,9 @@
     "approved": "Đã cấp quyền. Có thể chọn Build và xác nhận thao tác.",
     "revoked": "Đã thu hồi quyền Build/Update.",
     "policy_not_configured": "Chưa có chính sách Build. Hãy chọn Cho phép Build trong menu container; dự án cần nguồn Git/Compose hợp lệ tại /opt/quangit-docker-builds/<project>.",
-    "not_allowlisted": "Dịch vụ chưa được cấp quyền Build/Update. Dùng menu container để cấp quyền; production QuangIT dùng pipeline triển khai.",
+    "not_allowlisted": "Dịch vụ chưa được cấp quyền Build/Update. Dùng menu container để cấp quyền; production {{appName}} dùng pipeline triển khai.",
     "history": "Build/Rebuild Docker",
-    "hint": "Build cho Compose service có nguồn Git tin cậy. Cấp/thu hồi quyền trong menu container; QuangIT production vẫn dùng pipeline triển khai.",
+    "hint": "Build cho Compose service có nguồn Git tin cậy. Cấp/thu hồi quyền trong menu container; {{appName}} production vẫn dùng pipeline triển khai.",
     "refresh": "Làm mới",
     "service": "Dịch vụ",
     "mode": "Chế độ",
@@ -3374,7 +3374,7 @@
     "unknown": "Chưa xác định"
   },
   "mobile": {
-    "navigation": "Điều hướng QuangIT Mobile",
+    "navigation": "Điều hướng {{appName}} Mobile",
     "home": "Trang chủ",
     "addons": "Tiện ích",
     "notifications": "Thông báo",
@@ -3382,8 +3382,8 @@
     "welcome": "Chào mừng trở lại",
     "guest": "Chào mừng bạn",
     "more": "Mở menu chức năng khác",
-    "home_title": "Trang chủ QuangIT",
-    "home_intro": "Chào mừng bạn đến với QuangIT Mobile. Các tiện ích và công cụ quen thuộc luôn ở đây.",
+    "home_title": "Trang chủ {{appName}}",
+    "home_intro": "Chào mừng bạn đến với {{appName}} Mobile. Các tiện ích và công cụ quen thuộc luôn ở đây.",
     "loading": "Đang tải dữ liệu…",
     "wallet_updated": "Số dư thực tế trong ví của bạn",
     "unavailable": "Chưa thể tải dữ liệu",
@@ -3492,7 +3492,7 @@
     "credentials": {
       "summary": "Quản lý các thông tin xác thực và bí mật dùng bởi những module được hỗ trợ, kiểm tra trạng thái cấu hình mà không cần đưa bí mật lên giao diện công khai.",
       "prepare": "Cần quyền secrets.read hoặc secrets.write; xác định dịch vụ và nơi tiêu thụ khóa trước khi sửa.",
-      "steps": "Vào Thông tin xác thực/Bí mật.\nKiểm tra trạng thái đã cấu hình và những mục cần bổ sung.\nChọn loại credential tương ứng và nhập giá trị mới trong biểu mẫu được bảo vệ.\nLưu cấu hình theo quyền cho phép; giá trị bị che sẽ không được suy đoán.\nKiểm tra kết nối dịch vụ sử dụng credential nếu có chức năng kiểm tra.\nThay khóa theo quy trình xoay khóa của nhà cung cấp khi hết hạn hoặc nghi ngờ lộ.\nPhân biệt credential quản lý bởi QuangIT và credential môi trường không thể sửa tại đây.\nVới mục bị đánh dấu Legacy Plaintext, xem hậu quả và yêu cầu khóa mã hóa trước khi bấm Encrypt Legacy.\nKhi thay khóa, ghi lại thời điểm thay và module bị ảnh hưởng để dễ tra Audit/Logs.\nNếu provider hỗ trợ xoay khóa chồng lấn, thử token mới trước khi thu hồi token cũ để giảm gián đoạn.",
+      "steps": "Vào Thông tin xác thực/Bí mật.\nKiểm tra trạng thái đã cấu hình và những mục cần bổ sung.\nChọn loại credential tương ứng và nhập giá trị mới trong biểu mẫu được bảo vệ.\nLưu cấu hình theo quyền cho phép; giá trị bị che sẽ không được suy đoán.\nKiểm tra kết nối dịch vụ sử dụng credential nếu có chức năng kiểm tra.\nThay khóa theo quy trình xoay khóa của nhà cung cấp khi hết hạn hoặc nghi ngờ lộ.\nPhân biệt credential quản lý bởi {{appName}} và credential môi trường không thể sửa tại đây.\nVới mục bị đánh dấu Legacy Plaintext, xem hậu quả và yêu cầu khóa mã hóa trước khi bấm Encrypt Legacy.\nKhi thay khóa, ghi lại thời điểm thay và module bị ảnh hưởng để dễ tra Audit/Logs.\nNếu provider hỗ trợ xoay khóa chồng lấn, thử token mới trước khi thu hồi token cũ để giảm gián đoạn.",
       "check": "Xác minh module liên quan hoạt động và không tạo lỗi xác thực mới trong nhật ký.",
       "fix": "Nếu kết nối thất bại, kiểm tra phạm vi, thời hạn, endpoint và quyền của khóa tại bên cung cấp.\nValidate báo Invalid: đối chiếu scope, hạn dùng, host của provider và đồng hồ máy chủ.\nMã hóa lỗi: kiểm cấu hình khóa AES-256-GCM và quyền service, không tái lưu plaintext để né lỗi.\nProvider đang lỗi mạng: phân biệt kết quả Unavailable với khóa bị thu hồi.",
       "warning": "Không sao chép bí mật vào log, URL, tin nhắn hoặc ảnh chụp màn hình; không dùng khóa production ở môi trường thử nghiệm.",
@@ -3522,7 +3522,7 @@
       "warning": "Không nhập trực tiếp dữ liệu lạ vào production khi chưa có backup hoặc quy trình khôi phục.",
       "controls": "Resource Selection: chọn từng nhóm có hỗ trợ như SEO/Analytics config, custom roles, feature flags hoặc layout blocks an toàn.\nExport/Download JSON: tạo gói JSON và tải xuống; chỉ xuất dữ liệu được phép.\nImport: chọn file JSON hoặc dán nội dung vào khung nhập.\nValidate/Preview: xem mục create/update/unchanged, lỗi schema và danh sách ứng viên; không ghi dữ liệu.\nApply Import: thực thi bản nhập đã kiểm, yêu cầu quyền ghi và xác nhận.\nImport History: lịch sử gói, tổng entry, trạng thái validated/importing/completed/stopped.",
       "states": "Validated: cấu trúc đã kiểm, chưa chắc được áp dụng.\nImporting: xử lý đang chạy, không khởi động gói nhập trùng.\nCompleted: tiến trình hoàn tất; kiểm số bản ghi đã thực sự tạo/cập nhật.\nStopped/Invalid: bị dừng hoặc không hợp lệ; đọc lỗi từng entry.\nCreate/Update/Unchanged: phân loại dự kiến của preview chứ không phải ghi xong.",
-      "scenario": "Ví dụ: chuyển danh sách feature flags từ môi trường thử sang QuangIT. Chỉ chọn Feature Flags để export; kiểm JSON, import vào đích, bấm Validate Preview. Nếu thấy cờ quyền nhạy cảm bị Update, kiểm lại scope trước khi Apply. Sau hoàn tất, xác minh từng cờ và người dùng thử, không bật rollout 100% ngay.",
+      "scenario": "Ví dụ: chuyển danh sách feature flags từ môi trường thử sang {{appName}}. Chỉ chọn Feature Flags để export; kiểm JSON, import vào đích, bấm Validate Preview. Nếu thấy cờ quyền nhạy cảm bị Update, kiểm lại scope trước khi Apply. Sau hoàn tất, xác minh từng cờ và người dùng thử, không bật rollout 100% ngay.",
       "checklist": "Gói JSON nhỏ hơn 2 MB và tối đa 500 entries theo giới hạn giao diện.\nĐã chọn đúng nguồn, loại resource, môi trường đích.\nĐã backup và xem preview create/update/unchanged/error.\nĐã kiểm trạng thái Completed và các bản ghi đích sau nhập."
     },
     "trash": {
@@ -3550,7 +3550,7 @@
       "checklist": "Đã xác định owner và các scope tối thiểu cho tích hợp.\nĐã chọn expiry/quota hợp lý và lưu khóa an toàn chỉ ở lần hiển thị đầu.\nĐã thử request được phép và bị cấm để kiểm scope.\nĐã theo dõi errors/quota và có phương án revoke/rotate."
     },
     "webhooks": {
-      "summary": "Cấu hình việc gửi hoặc tiếp nhận sự kiện qua Webhook mà QuangIT hỗ trợ.",
+      "summary": "Cấu hình việc gửi hoặc tiếp nhận sự kiện qua Webhook mà {{appName}} hỗ trợ.",
       "prepare": "Cần webhooks.read/webhooks.write; chuẩn bị HTTPS endpoint của đối tác và cơ chế xác minh chữ ký nếu được hỗ trợ.",
       "steps": "Vào Webhooks, xem danh sách endpoint và sự kiện đang đăng ký.\nTạo hoặc chỉnh endpoint, chọn loại sự kiện cần xử lý.\nCấu hình xác thực và bí mật ký theo hướng dẫn của dịch vụ nhận.\nLưu và dùng thao tác kiểm tra/gửi thử nếu giao diện có.\nQuan sát kết quả gửi, mã phản hồi và lịch sử thử lại.\nTắt endpoint không còn sử dụng.\nSo sánh event đã chọn với Available Events, tránh khai báo tên không tồn tại.\nKiểm consumer trả status thành công nhanh, chuyển xử lý dài sang hàng đợi nội bộ để tránh timeout.\nTạo Test và đối chiếu event ID, kết quả HTTP, thời điểm, attempts trong history.\nNếu muốn ngắt, Disable endpoint, theo dõi delivery cũ và khôi phục sau khi đã sửa lỗi.\nKhi quay vòng signing secret, đồng bộ thay đổi phía nhận trước khi phát sự kiện tiếp.",
       "check": "Đảm bảo phía nhận xác minh chữ ký, xử lý trùng sự kiện và trả phản hồi phù hợp.",

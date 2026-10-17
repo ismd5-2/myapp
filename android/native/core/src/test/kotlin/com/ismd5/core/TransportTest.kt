@@ -1,4 +1,4 @@
-package pro.quangit.core
+package com.ismd5.core
 
 import java.util.concurrent.TimeUnit
 import okhttp3.*
@@ -15,12 +15,12 @@ class TransportTest {
     private val cert = HeldCertificate.Builder().addSubjectAlternativeName("localhost").build()
     private val serverTls = HandshakeCertificates.Builder().heldCertificate(cert).build()
     private val clientTls = HandshakeCertificates.Builder().addTrustedCertificate(cert.certificate).build()
-    private lateinit var api: QuangitApi
+    private lateinit var api: NativeApi
     @Before fun start() {
         server.useHttps(serverTls.sslSocketFactory(), false)
         server.start()
         val client = OkHttpClient.Builder().sslSocketFactory(clientTls.sslSocketFactory(), clientTls.trustManager).build()
-        api = QuangitApi(server.url("/").toString(), client)
+        api = NativeApi(server.url("/").toString(), client)
     }
     @After fun stop() { server.shutdown() }
     private fun response(code: Int = 200, data: String = "{}", status: Boolean = code in 200..299) =
@@ -100,12 +100,12 @@ class TransportTest {
         fails<ProtocolFailure> { api.bootstrap("vi") }
     }
     @Test fun tlsTrustIsNotDisabled() {
-        val untrusted = QuangitApi(server.url("/").toString(), OkHttpClient())
+        val untrusted = NativeApi(server.url("/").toString(), OkHttpClient())
         fails<javax.net.ssl.SSLHandshakeException> { untrusted.bootstrap("vi") }
     }
     @Test fun invalidOriginAndLanguageAreRejectedBeforeNetwork() {
         for (url in listOf("http://localhost/", "https://user:pass@localhost/", "https://localhost/subpath", "https://localhost/?x=1"))
-            fails<IllegalArgumentException> { QuangitApi(url, OkHttpClient()) }
+            fails<IllegalArgumentException> { NativeApi(url, OkHttpClient()) }
         fails<IllegalArgumentException> { api.bootstrap("xx") }
         assertEquals(0, server.requestCount)
     }

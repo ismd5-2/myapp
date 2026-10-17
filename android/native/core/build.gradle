@@ -13,5 +13,5 @@ test { maxParallelForks = 1; maxHeapSize = '256m' }
 tasks.register('contractProbe', JavaExec) {
     dependsOn testClasses
     classpath = sourceSets.test.runtimeClasspath
-    mainClass = 'pro.quangit.core.LiveProbeKt'
+    mainClass = 'com.ismd5.core.LiveProbeKt'
 }
