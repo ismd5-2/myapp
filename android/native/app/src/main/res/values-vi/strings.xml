@@ -212,4 +212,16 @@
     <string name="admin_user_confirm_help">Tài khoản: %1$s Tên mới: %2$s Trạng thái: %3$s Vô hiệu hóa có thể thu hồi phiên đăng nhập ngay.</string>
     <string name="admin_user_updated">Đã cập nhật tài khoản. Hệ thống sẽ tải lại dữ liệu mới nhất.</string>
     <string name="admin_user_conflict">Tài khoản đã thay đổi trên máy chủ. Hãy tải lại và kiểm tra trước khi lưu.</string>
+    <string name="admin_audit_heading">Nhật ký thao tác quản trị</string>
+    <string name="admin_audit_action_filter">Hành động (khớp chính xác, không bắt buộc)</string>
+    <string name="admin_audit_resource_filter">Tài nguyên (khớp chính xác, không bắt buộc)</string>
+    <string name="admin_audit_apply">Áp dụng bộ lọc</string>
+    <string name="admin_audit_details">Chi tiết sự kiện</string>
+    <string name="admin_audit_back">Quay lại nhật ký</string>
+    <string name="admin_audit_detail_failed">Không tải được sự kiện. Hãy thử lại hoặc quay lại danh sách.</string>
+    <string name="admin_audit_resource">Tài nguyên</string>
+    <string name="admin_audit_target">Đối tượng</string>
+    <string name="admin_audit_time">Thời điểm ghi nhận</string>
+    <string name="admin_audit_actor">Người thao tác</string>
+    <string name="admin_audit_request">Mã yêu cầu</string>
 </resources>

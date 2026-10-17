@@ -43,7 +43,7 @@ test("user UI uses typed details without raw json and without dangerous actions"
   const contract = read("android/native/core/src/main/kotlin/com/ismd5/core/AdminContract.kt");
   assert.match(ui, /UsersPanel\(data\.users, userQuery, selectedUser, userActivity, userActivityError/);
   assert.match(ui, /OutlinedButton\(onClick = \{ select\(user\.id\) \}/);
-  assert.match(ui, /if \(section != AdminSection\.USERS\) data\.rows\.forEach/);
+  assert.match(ui, /if \(section !in setOf\(AdminSection\.USERS, AdminSection\.AUDIT\)\) data\.rows\.forEach/);
   assert.match(contract, /data class AdminUserActivity\(/);
   assert.match(contract, /twoFactorActive: Boolean, val twoFactorEnrolled: Boolean/);
   assert.doesNotMatch(ui, /apiKey|secret|sessionToken|passwordReset/);
