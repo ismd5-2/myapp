@@ -88,10 +88,10 @@ window.FoodOrderAdmin = async root => {
     currentUserId = "",
     tab = "orders",
     filter = new URLSearchParams(location.search).has("order") ? "all" : "new",
-    page = 1,
     generation = 0,
-    reportPeriod = "1",
-    reviewPage = 1;
+    ordersInfinite = null,
+    feedbackInfinite = null,
+    reportPeriod = "1";
   const voiceStorageKey = "food-order-voice";
   let voiceSettings = {};
   try {
@@ -379,13 +379,15 @@ window.FoodOrderAdmin = async root => {
     parent.append(wrap);
   }
   async function orders(background = false) {
-    const current = ++generation;
+    const current = background ? generation : ++generation;
     if (!background) content.textContent = "Đang tải đơn…";
-    const result = await request(`/orders?status=${filter}&page=${page}`);
+    const result = await request("/orders?status=" + encodeURIComponent(filter) + "&page=1&limit=10");
     if (!host.isConnected || tab !== "orders" || current !== generation) return;
     const signature = JSON.stringify(result);
     if (background && signature === orderSignature) return;
+    const version = background ? ++generation : current;
     orderSignature = signature;
+    ordersInfinite?.destroy();
     content.replaceChildren();
     orderControls(content);
     const tools = node("div", "", "d-flex flex-wrap align-items-center gap-3 mb-5"),
@@ -399,17 +401,18 @@ window.FoodOrderAdmin = async root => {
     select.setAttribute("aria-label", "Lọc trạng thái đơn");
     select.addEventListener("change", () => {
       filter = select.value;
-      page = 1;
       orders().catch(error => show(error.message, true));
     });
     tools.append(
       select,
-      button("Làm mới", orders),
-      node("span", result.total + " đơn · Trang " + result.page + "/" + result.pages, "text-muted")
+      button("Làm mới", () => orders()),
+      node("span", result.total + " đơn", "text-muted")
     );
     content.append(tools);
     if (!result.items.length) content.append(node("p", "Chưa có đơn trong nhóm này.", "text-muted"));
-    for (const order of result.items) {
+    const list = node("div");
+    content.append(list);
+    const renderOrder = order => {
       const card = node("article", "", "border rounded p-4 mb-4"),
         heading = node("div", "", "d-flex justify-content-between flex-wrap gap-3 mb-3");
       heading.append(
@@ -476,24 +479,25 @@ window.FoodOrderAdmin = async root => {
           )
         );
       card.append(actions);
-      content.append(card);
-    }
-    const pager = node("div", "", "d-flex gap-3");
-    if (page > 1)
-      pager.append(
-        button("← Trang trước", () => {
-          page--;
-          return orders();
-        })
-      );
-    if (page < result.pages)
-      pager.append(
-        button("Trang sau →", () => {
-          page++;
-          return orders();
-        })
-      );
-    content.append(pager);
+      list.append(card);
+    };
+    result.items.forEach(renderOrder);
+    let nextPage = 2,
+      hasMore = nextPage <= result.pages;
+    ordersInfinite = App.infiniteTable({
+      target: list,
+      threshold: 0.8,
+      hasMore: () => version === generation && host.isConnected && tab === "orders" && hasMore,
+      loadMore: async () => {
+        if (version !== generation || !list.isConnected || !hasMore) return;
+        const next = await request("/orders?status=" + encodeURIComponent(filter) + "&page=" + nextPage + "&limit=10");
+        if (version !== generation || tab !== "orders" || !host.isConnected || !list.isConnected) return;
+        next.items.forEach(renderOrder);
+        nextPage++;
+        hasMore = nextPage <= next.pages;
+      }
+    });
+    await ordersInfinite.check();
   }
   async function statistics() {
     const current = ++generation;
@@ -596,15 +600,20 @@ window.FoodOrderAdmin = async root => {
   }
   async function feedback(target = feedbackArea) {
     if (!target) return;
-    const current = ++feedbackGeneration;
+    const version = ++feedbackGeneration;
+    feedbackInfinite?.destroy();
+    feedbackInfinite = null;
     target.textContent = "Đang tải góp ý…";
-    const data = await request("/feedback?page=" + reviewPage);
-    if (!host.isConnected || tab !== "statistics" || !target.isConnected || current !== feedbackGeneration) return;
+    const data = await request("/feedback?page=1&limit=10");
+    if (!host.isConnected || tab !== "statistics" || !target.isConnected || version !== feedbackGeneration) return;
     target.replaceChildren(
-      button("Làm mới", feedback),
-      node("p", `${data.total} góp ý · Trang ${data.page}/${data.pages}`, "text-muted mt-3")
+      button("Làm mới", () => feedback()),
+      node("p", data.total + " góp ý", "text-muted mt-3")
     );
-    for (const item of data.items) {
+    if (!data.items.length) target.append(node("p", "Chưa có góp ý cho món ăn.", "text-muted"));
+    const list = node("div");
+    target.append(list);
+    const renderFeedback = item => {
       const card = node("article", "", "border rounded p-4 mb-3");
       card.append(
         node("strong", item.productName),
@@ -643,25 +652,25 @@ window.FoodOrderAdmin = async root => {
         );
         card.append(controls);
       }
-      target.append(card);
-    }
-    if (!data.items.length) target.append(node("p", "Chưa có góp ý cho món ăn.", "text-muted"));
-    const pager = node("div", "", "d-flex gap-3");
-    if (reviewPage > 1)
-      pager.append(
-        button("← Trang trước", async () => {
-          reviewPage--;
-          await feedback();
-        })
-      );
-    if (reviewPage < data.pages)
-      pager.append(
-        button("Trang sau →", async () => {
-          reviewPage++;
-          await feedback();
-        })
-      );
-    target.append(pager);
+      list.append(card);
+    };
+    data.items.forEach(renderFeedback);
+    let nextPage = 2,
+      hasMore = nextPage <= data.pages;
+    feedbackInfinite = App.infiniteTable({
+      target: list,
+      threshold: 0.8,
+      hasMore: () => host.isConnected && tab === "statistics" && version === feedbackGeneration && hasMore,
+      loadMore: async () => {
+        if (!target.isConnected || !hasMore || version !== feedbackGeneration) return;
+        const next = await request("/feedback?page=" + nextPage + "&limit=10");
+        if (!target.isConnected || !host.isConnected || tab !== "statistics" || version !== feedbackGeneration) return;
+        next.items.forEach(renderFeedback);
+        nextPage++;
+        hasMore = nextPage <= next.pages;
+      }
+    });
+    await feedbackInfinite.check();
   }
   function resolvedGroup(group) {
     if (!group.groupId) return group;
@@ -1473,6 +1482,10 @@ window.FoodOrderAdmin = async root => {
     b.addEventListener("click", async () => {
       try {
         autoSession++;
+        generation++;
+        feedbackGeneration++;
+        ordersInfinite?.destroy();
+        feedbackInfinite?.destroy();
         if (voiceEnabled) window.speechSynthesis?.cancel();
         tab = b.dataset.tab;
         for (const item of host.querySelectorAll("[data-tab]"))
@@ -1504,6 +1517,10 @@ window.FoodOrderAdmin = async root => {
   const observer = new MutationObserver(() => {
     if (!host.isConnected) {
       window.removeEventListener("notification:new", onNotification);
+      generation++;
+      feedbackGeneration++;
+      ordersInfinite?.destroy();
+      feedbackInfinite?.destroy();
       socket?.off("food-order:changed", onOrdersChanged);
       socket?.off("connect", onOrdersChanged);
       window.speechSynthesis?.removeEventListener("voiceschanged", updateVoiceControls);

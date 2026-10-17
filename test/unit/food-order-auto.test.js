@@ -52,7 +52,8 @@ async function setup(request, settings = {}) {
   host.querySelector = selector => (selector === "[data-admin-content]" ? content : notice);
   host.querySelectorAll = () => [orders, menu, statistics];
   const spoken = [],
-    events = {};
+    events = {},
+    infiniteHandles = [];
   const socketEvents = {};
   const utterances = [],
     voiceEvents = {},
@@ -117,6 +118,18 @@ async function setup(request, settings = {}) {
     App: {
       actionNotice() {},
       toast() {},
+      infiniteTable: options => {
+        const handle = {
+          ...options,
+          check: async () => {},
+          destroy() {
+            this.destroyed = true;
+          },
+          reset() {}
+        };
+        infiniteHandles.push(handle);
+        return handle;
+      },
       request: async (url, options) => ({
         data: url.endsWith("/context")
           ? { canEditMenu: settings.canEdit === true, recipients: [] }
@@ -139,6 +152,7 @@ async function setup(request, settings = {}) {
     storage,
     voiceEvents,
     cancellations: () => cancellations,
+    infiniteHandles,
     change: () => socketEvents["food-order:changed"](),
     reconnect: () => socketEvents.connect()
   };
@@ -330,8 +344,10 @@ test("feedback sits below statistics and its pagination leaves report cards inta
   assert.ok(report);
   await toggle(ui, "feedback", true);
   assert.equal(published, true);
-  const pager = find(ui.content, e => e.textContent === "Trang sau →");
-  await pager.listeners.click();
+  const scroller = ui.infiniteHandles.at(-1);
+  assert.equal(scroller.threshold, 0.8);
+  assert.ok(scroller.hasMore());
+  await scroller.loadMore();
   assert.equal(reviewPage, 2);
   assert.equal(
     find(ui.content, e => e.dataset.stat === "Đơn đặt"),
@@ -383,4 +399,38 @@ test("socket reconnect catches up orders received while disconnected", async () 
   queue = [order()];
   await ui.reconnect();
   assert.equal(ui.spoken.filter(message => message.startsWith("Có một đơn mới")).length, 1);
+});
+
+test("order cards append 10 per scroll and preserve earlier cards", async () => {
+  const requested = [];
+  const ui = await setup(async url => {
+    if (url.includes("/orders?")) {
+      requested.push(url);
+      if (!url.includes("limit=10")) return { items: [], total: 0, page: 1, pages: 1 };
+      const page = Number(new URL("http://test" + url).searchParams.get("page"));
+      const count = page === 3 ? 3 : 10;
+      return {
+        items: Array.from({ length: count }, (_, i) => ({
+          ...order(),
+          id: `order-${page}-${i}`,
+          code: `FO-${page}-${i}`,
+          createdAt: "2026-10-18T00:00:00.000Z"
+        })),
+        total: 23,
+        page,
+        pages: 3
+      };
+    }
+    return { items: [], total: 0, page: 1, pages: 1 };
+  });
+  const infinite = ui.infiniteHandles.at(-1);
+  assert.equal(infinite.threshold, 0.8);
+  assert.equal(infinite.target.children.length, 10);
+  assert.equal(infinite.hasMore(), true);
+  await infinite.loadMore();
+  assert.equal(infinite.target.children.length, 20);
+  await infinite.loadMore();
+  assert.equal(infinite.target.children.length, 23);
+  assert.equal(infinite.hasMore(), false);
+  assert.equal(requested.filter(url => url.includes("limit=10")).length, 3);
 });
