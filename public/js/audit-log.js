@@ -260,7 +260,7 @@ window.renderAuditLog = (panel, vi) => {
   });
   const infinite = window.App.infiniteTable({
     target: body,
-    threshold: 0.7,
+    threshold: 0.8,
     hasMore: () => active() && Boolean(cursor),
     loadMore: () => load("more")
   });

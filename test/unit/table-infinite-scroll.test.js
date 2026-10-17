@@ -6,11 +6,14 @@ const path = require("node:path");
 const root = path.resolve(__dirname, "../..");
 const read = file => fs.readFileSync(path.join(root, file), "utf8");
 
-test("shared table helper loads ten rows at about seventy percent scroll", () => {
+test("shared table helper loads ten rows at eighty percent of each table", () => {
   const scripts = read("public/js/scripts.js");
   assert.match(scripts, /function infiniteTable\(/);
-  assert.match(scripts, /pageScrollProgress\(\) < threshold/);
-  assert.match(scripts, /Number\(options\.threshold\) \|\| 0\.7/);
+  assert.match(scripts, /tableScrollProgress\(table, scrollRoot\) < threshold/);
+  assert.match(scripts, /const TABLE_SCROLL_THRESHOLD = 0\.8/);
+  assert.match(scripts, /IntersectionObserver/);
+  assert.match(scripts, /retry\.addEventListener/);
+  assert.match(scripts, /observer\?\.disconnect\(\)/);
   assert.match(scripts, /const LOCAL_TABLE_SIZE = 10/);
   assert.match(scripts, /spinner-border spinner-border-sm text-primary/);
   assert.match(scripts, /infiniteTable,/);
@@ -46,6 +49,17 @@ test("audit log uses cursor infinite loading instead of a load-more button", () 
 test("table infinite-scroll convention is documented", () => {
   const docs = read("docs/UI_CONVENTIONS.md");
   assert.match(docs, /10 dòng/);
-  assert.match(docs, /70%/);
+  assert.match(docs, /80%/);
   assert.match(docs, /App\.infiniteTable/);
+});
+
+test("existing remote tables use 80% threshold", () => {
+  for (const name of ["api-management", "audit-log", "core-platform", "trash"]) {
+    const source = read("public/js/" + name + ".js");
+    assert.doesNotMatch(source, /threshold: 0\.7/, name);
+  }
+});
+
+test("table contract is required for future code", () => {
+  assert.match(read("AGENTS.md"), /Table Infinite Scroll/);
 });

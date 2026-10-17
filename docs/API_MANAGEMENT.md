@@ -12,6 +12,6 @@ Inventory phân trang 10 dòng, filter owner ID/scope/status. Mỗi key hiển t
 
 Lifecycle phát account:api-keys cho chủ key và core:api-management cho người có api.read; usage gom invalidation tối đa một lần mỗi 5 giây trên process. Trình duyệt dùng App.socket và refresh/reconnect, không polling. Audit api_key.create/update/rotate/revoke dùng metadata an toàn.
 
-HTTP quản trị /api/admin/core/api-management: GET inventory, POST create, PATCH /:id config, POST /:id/rotate, DELETE /:id revoke, GET /:id/usage. Cookie session + CSRF như các API Admin khác. Bảng 10 dòng ban đầu, tải thêm 10 ở ngưỡng 70%; lịch sử dùng quy ước tương tự.
+HTTP quản trị /api/admin/core/api-management: GET inventory, POST create, PATCH /:id config, POST /:id/rotate, DELETE /:id revoke, GET /:id/usage. Cookie session + CSRF như các API Admin khác. Bảng 10 dòng ban đầu, tải thêm 10 ở ngưỡng 80%; lịch sử dùng quy ước tương tự.
 
 Kiểm thử: test/integration/api-management-mongo.test.js, test/browser/api-management.test.js; release:check, bộ integration và browser trên MongoDB riêng app_ci. Phiên bản này không triển khai Trash/Restore.

@@ -1220,24 +1220,43 @@
     return wrap;
   }
 
-  function pageScrollProgress() {
-    const scrolling = document.scrollingElement || document.documentElement;
-    const height = Math.max(scrolling.scrollHeight, document.body?.scrollHeight || 0);
-    const viewport = window.innerHeight || scrolling.clientHeight || 0;
-    if (height <= viewport) return 1;
-    return Math.min(1, (scrolling.scrollTop + viewport) / height);
+  const TABLE_SCROLL_THRESHOLD = 0.8;
+
+  function tableScrollRoot(table) {
+    for (let parent = table.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
+      if (/(auto|scroll)/.test(getComputedStyle(parent).overflowY) && parent.scrollHeight > parent.clientHeight + 2)
+        return parent;
+    }
+    return null;
+  }
+
+  function tableScrollProgress(table, root = null) {
+    if (!table.getClientRects().length) return 0;
+    const box = table.getBoundingClientRect();
+    const viewport = root
+      ? root.getBoundingClientRect()
+      : { top: 0, bottom: window.innerHeight || document.documentElement.clientHeight };
+    if (box.bottom <= viewport.top || box.top >= viewport.bottom) return 0;
+    return Math.min(1, Math.max(0, (viewport.bottom - box.top) / Math.max(box.height, 1)));
   }
 
   function infiniteTable(options = {}) {
     const target = typeof options.target === "string" ? document.querySelector(options.target) : options.target;
     if (!(target instanceof Element) || typeof options.loadMore !== "function") {
-      return { check() {}, destroy() {} };
+      return { check() {}, reset() {}, destroy() {} };
     }
 
-    const threshold = Math.min(0.95, Math.max(0.1, Number(options.threshold) || 0.7));
+    const threshold = Math.min(0.95, Math.max(0.1, Number(options.threshold) || TABLE_SCROLL_THRESHOLD));
     const hasMore = typeof options.hasMore === "function" ? options.hasMore : () => true;
-    const table = target.closest("table");
-    if (table) table.dataset.appInfiniteRemote = "1";
+    const table = target.closest("table") || target;
+    const scrollRoot = options.scrollRoot instanceof Element ? options.scrollRoot : tableScrollRoot(table);
+    if (table.tagName === "TABLE") {
+      table.dataset.appInfiniteRemote = "1";
+      if (localTableStates.has(table)) {
+        localTableStates.delete(table);
+        for (const row of table.tBodies?.[0]?.rows || []) row.hidden = false;
+      }
+    }
 
     const status = document.createElement("div");
     status.className = "d-none align-items-center justify-content-center gap-2 py-4";
@@ -1250,39 +1269,59 @@
     const label = document.createElement("span");
     label.className = "text-muted fs-7";
     label.textContent = options.loadingText || App.t("frontend.scripts.loading_more_data");
-    status.append(spinner, label);
-    const host = table?.closest(".table-responsive") || table || target;
-    host.insertAdjacentElement("afterend", status);
+    const retry = document.createElement("button");
+    retry.type = "button";
+    retry.className = "btn btn-sm btn-light-primary d-none";
+    retry.textContent = App.t("frontend.scripts.try_again");
+    status.append(spinner, label, retry);
+    const host = table.closest(".table-responsive") || table;
+    const sentinel = document.createElement("div");
+    sentinel.dataset.appInfiniteSentinel = "1";
+    sentinel.setAttribute("aria-hidden", "true");
+    sentinel.style.height = "1px";
+    host.insertAdjacentElement("afterend", sentinel);
+    sentinel.insertAdjacentElement("afterend", status);
 
     let loading = false;
+    let failed = false;
     let destroyed = false;
     let frame = 0;
-    let lastTop = (document.scrollingElement || document.documentElement).scrollTop;
+    let lastTop = scrollRoot?.scrollTop ?? (document.scrollingElement || document.documentElement).scrollTop;
 
     const setLoading = value => {
       loading = value;
-      status.classList.toggle("d-none", !value);
-      status.classList.toggle("d-flex", value);
+      status.classList.toggle("d-none", !(value || failed));
+      status.classList.toggle("d-flex", value || failed);
+      spinner.classList.toggle("d-none", !value);
     };
 
-    const check = async () => {
-      if (destroyed || loading) return;
+    const check = async (force = false) => {
+      if (destroyed || loading || (failed && !force)) return;
       if (!target.isConnected) {
         destroy();
         return;
       }
-      if (!hasMore() || pageScrollProgress() < threshold) return;
+      if (!hasMore() || (!force && tableScrollProgress(table, scrollRoot) < threshold)) return;
+      failed = false;
+      retry.classList.add("d-none");
+      label.textContent = options.loadingText || App.t("frontend.scripts.loading_more_data");
       setLoading(true);
       try {
         await options.loadMore();
+      } catch (error) {
+        if (!destroyed) {
+          failed = true;
+          label.textContent = App.t("frontend.scripts.unable_to_load_content");
+          retry.classList.remove("d-none");
+        }
+        if (typeof options.onError === "function") options.onError(error);
       } finally {
         if (!destroyed) setLoading(false);
       }
     };
 
     const onScroll = () => {
-      const scrolling = document.scrollingElement || document.documentElement;
-      const currentTop = scrolling.scrollTop;
+      const currentTop = scrollRoot?.scrollTop ?? (document.scrollingElement || document.documentElement).scrollTop;
       if (currentTop < lastTop) {
         lastTop = currentTop;
         return;
@@ -1295,17 +1334,41 @@
       });
     };
 
+    retry.addEventListener("click", () => void check(true));
+    const observer =
+      typeof IntersectionObserver === "function"
+        ? new IntersectionObserver(
+            entries => {
+              if (entries.some(entry => entry.isIntersecting)) void check();
+            },
+            { root: scrollRoot, rootMargin: "0px 0px 20% 0px" }
+          )
+        : null;
+    observer?.observe(sentinel);
+
     function destroy() {
       if (destroyed) return;
       destroyed = true;
-      window.removeEventListener("scroll", onScroll);
+      (scrollRoot || window).removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+      observer?.disconnect();
       if (frame) cancelAnimationFrame(frame);
+      sentinel.remove();
       status.remove();
-      if (table) delete table.dataset.appInfiniteRemote;
+      if (table.tagName === "TABLE") delete table.dataset.appInfiniteRemote;
     }
 
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return { check, destroy };
+    (scrollRoot || window).addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll, { passive: true });
+    return {
+      check,
+      reset: () => {
+        failed = false;
+        setLoading(false);
+        retry.classList.add("d-none");
+      },
+      destroy
+    };
   }
 
   const localTableStates = new WeakMap();
@@ -1334,9 +1397,9 @@
   }
 
   function revealLocalTables() {
-    if (pageScrollProgress() < 0.7) return;
     document.querySelectorAll("table").forEach(table => {
       if (table.dataset.appInfiniteRemote === "1" || table.dataset.infiniteTable === "off") return;
+      if (tableScrollProgress(table, tableScrollRoot(table)) < TABLE_SCROLL_THRESHOLD) return;
       const state = localTableStates.get(table);
       const body = table.tBodies?.[0];
       if (!state || !body || !table.isConnected) return;
@@ -1348,17 +1411,15 @@
   }
 
   let localTableFrame = 0;
-  window.addEventListener(
-    "scroll",
-    () => {
-      if (localTableFrame) return;
-      localTableFrame = requestAnimationFrame(() => {
-        localTableFrame = 0;
-        revealLocalTables();
-      });
-    },
-    { passive: true }
-  );
+  const onLocalTableScroll = () => {
+    if (localTableFrame) return;
+    localTableFrame = requestAnimationFrame(() => {
+      localTableFrame = 0;
+      revealLocalTables();
+    });
+  };
+  window.addEventListener("scroll", onLocalTableScroll, { passive: true });
+  document.addEventListener("scroll", onLocalTableScroll, { passive: true, capture: true });
 
   new MutationObserver(records => {
     for (const record of records) {
