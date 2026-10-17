@@ -167,6 +167,26 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
         return next
     }
 
+    @Synchronized fun updateAnnouncement(expected: SiteAnnouncement, proposed: SiteAnnouncement): SiteAnnouncement {
+        val before = expected.checked()
+        val after = proposed.checked()
+        require(before != after)
+        val latest = SiteAnnouncement.from(request("/api/admin/site-settings")) ?: throw ProtocolFailure()
+        if (latest != before) throw SiteSettingsConflict()
+        val response = request("/api/admin/site-settings", buildJsonObject {
+            if (before.enabled != after.enabled) put("announcementEnabled", after.enabled)
+            if (before.title != after.title) put("announcementTitle", after.title)
+            if (before.content != after.content) put("announcementContent", after.content)
+        }, method = "PUT")
+        val result = SiteAnnouncement.from(response) ?: throw ProtocolFailure()
+        if (result.enabled != after.enabled || result.title != after.title ||
+            result.content != after.content || result.format != "text" ||
+            result.version < before.version ||
+            (before.enabled != after.enabled && result.version <= before.version))
+            throw ProtocolFailure()
+        return result
+    }
+
     data class NativeStatus(val maintenance: Boolean, val siteName: String)
     @Synchronized fun nativeStatus(): NativeStatus {
         val data = request("/api/system/native-status")

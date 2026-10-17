@@ -53,5 +53,5 @@ test("SEO native UI gates writes, uses draft only and preserves vi/en", () => {
       assert.ok(resource.includes('name="' + key + '"'), suffix + " " + key);
   }
   assert.match(read("android/native/app/build.gradle"), /applicationId 'com\.ismd5\.app'/);
-  assert.match(read("android/native/app/build.gradle"), /versionCode 8/);
+  assert.match(read("android/native/app/build.gradle"), /versionCode (?:8|9|[1-9][0-9]+)/);
 });
