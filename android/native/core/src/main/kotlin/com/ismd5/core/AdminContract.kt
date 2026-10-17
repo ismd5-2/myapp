@@ -110,10 +110,10 @@ data class SiteAnnouncement(
     companion object {
         fun from(data: JsonElement): SiteAnnouncement? {
             val obj = (data as? JsonObject)?.get("announcement") as? JsonObject ?: return null
-            val enabled = (obj["enabled"] as? JsonPrimitive)?.booleanOrNull ?: throw ProtocolFailure()
+            val enabled = (obj["enabled"] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull ?: throw ProtocolFailure()
             val format = (obj["format"] as? JsonPrimitive)?.takeIf { it.isString }?.content
                 ?: throw ProtocolFailure()
-            val version = (obj["version"] as? JsonPrimitive)?.longOrNull ?: throw ProtocolFailure()
+            val version = (obj["version"] as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull ?: throw ProtocolFailure()
             if (version <= 0 || format !in setOf("text", "template")) throw ProtocolFailure()
             // Do not copy executable template content to Android UI state.
             if (format == "template") return SiteAnnouncement(enabled, "", "", format, version)
