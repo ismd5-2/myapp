@@ -1,3 +1,11 @@
+## Table Infinite Scroll — Phase 2 (Issue #104) · 2026-10-17
+
+- [x] Bắt đầu kiểm kê bằng script và tài liệu [TABLE_PAGINATION_PHASE2.md](TABLE_PAGINATION_PHASE2.md).
+- [x] Triển khai source cho Email Outbox: cursor API + Infinite Scroll 80% và unit tests (chờ GitHub CI/merge).
+- [ ] Kiểm kê/chuẩn hóa mọi bảng Admin/User/Addons/Android, chuyển fetch-all lớn sang server paging và nghiệm thu browser/mobile.
+- [ ] Virtual Scrolling khi cần dựa trên đo đạc và QA a11y.
+- [ ] Nghiệm thu, merge/deploy, xác minh runtime của từng đợt; Issue #104 chỉ đóng khi toàn bộ checklist PASS.
+
 ## Android auth UI refinement — 2026-10-17
 
 Native 0.2.1-A2 (versionCode3) replaces default Material colors and stacked equal-weight buttons with a navy/teal light/dark palette, QuangIT wordmark, readable page headings, a bounded 480dp form card, rounded inputs and distinct primary/secondary actions. Password visibility toggles are localized, do not persist state and remain disabled during mutations. Remember-session has a single full-row checkbox semantics target; recovery is adjacent. Secondary verification/session tools are expandable. CAPTCHA remains available when enabled by the server; no provider/session/backend policy changes. Font scaling, keyboard/insets and long content use flexible dimensions and scrolling; physical Android visual/accessibility acceptance remains pending.

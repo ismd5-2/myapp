@@ -1,0 +1,34 @@
+# Giai đoạn 2 — kiểm kê bảng và phân trang thật (Issue #104)
+
+Ngày bắt đầu: 17/10/2026. **Đang triển khai, chưa nghiệm thu toàn hệ thống.** Đích: mọi danh sách dữ liệu lớn được phân trang/cursor tại API, tải tiếp khi cuộn 80% theo từng bảng, không chỉ ẩn 10 dòng đã fetch; xem `docs/UI_CONVENTIONS.md`.
+
+## Kiểm kê sơ bộ, tái tạo được
+
+Lệnh `node scripts/audit-table-pagination.js` (hoặc `--json`) tìm các khai báo bảng/DataTable/infiniteTable/native list trong source first-party. Ở snapshot bắt đầu, tìm **31 file ứng viên**. Đây là **số file ứng viên, không phải số bảng đã nghiệm thu**: nhiều bảng tạo động, danh sách dạng card, APIs phân trang không liên kết table và addon cài từ bên ngoài vẫn cần kiểm kê thủ công. Thư viện Metronic, bundle vendor/build bị loại. Bảng trong template email tĩnh là ngoại lệ hợp lý.
+
+| Nhóm | Phát hiện ban đầu | Bước tiếp theo |
+| --- | --- | --- |
+| Admin users, analytics, email logs, audit, API Management, Core Platform, Trash, Credentials, Data Transfer, Docker | Đã có điểm gọi `App.infiniteTable` ở một số danh sách | Đối chiếu API từng danh sách: thực tải trang hay local reveal; thử nghiệm filter/sort/retry/mobile |
+| Admin System → Email Outbox | Trước đây GET `/api/admin/outbox` lấy tối đa 100 bản ghi, thay toàn bộ UI khi socket cập nhật | **Đợt đầu:** thêm `limit/cursor` và cuộn lô 10; API cũ không query giữ định dạng array |
+| Admin System/Website → Cron | GET `/api/admin/cron` còn trả mọi công việc, hai trang đang phụ thuộc dữ liệu đầy đủ | Thiết kế paging + hai consumer, không đổi API cũ đột ngột |
+| Admin website/SEO, Wallets, Updates, Addon Manager, Webhooks, Security, SLO | Có bảng tạo động; chưa xác nhận mỗi API có pagination | Kiểm kê số bản ghi/query/filter và giới hạn từng màn hình |
+| Examples/Addons (OSINT, banking, QR, food-order, Telegram bot) | Bảng trong addon sample và UI riêng | Kiểm tra pagination từng addon, phân biệt bảng nhỏ cố định với lịch sử tăng vô hạn |
+| Android Native | Chưa tìm thấy `LazyColumn`/`RecyclerView` theo heuristic này | Kiểm tra toàn bộ danh sách Compose khi A3/A4 hoàn thiện và device acceptance |
+
+## Thay đổi đợt đầu: Email Outbox
+
+- `GET /api/admin/outbox?limit=10` → `{items, nextCursor}` theo `_id` giảm dần, đọc `limit+1` để phát hiện trang tiếp, cursor phải là ObjectId hợp lệ. Trang sau chỉ lấy `_id < cursor` nên thêm email mới không làm lệch trang đang cuộn.
+- Không thay `GET /api/admin/outbox` không query để tránh phá các caller cũ. Không thay quyền truy cập, nội dung mail hoặc cơ chế gửi.
+- UI sử dụng helper Metronic sẵn có, 80% từng danh sách, spinner/retry, refresh theo `email:outbox`, cleanup observer/socket. Không tăng cursor khi API lỗi.
+- Kiểm thử riêng `test/unit/email-outbox-pagination.test.js`. Phải xác nhận Fast CI và nghiệm thu trình duyệt thực trước khi khẳng định production hoàn tất.
+
+## Chưa xong — điều kiện nghiệm thu toàn Giai đoạn 2
+
+- [ ] Liên kết từng UI danh sách với route/service thực tế, số dòng khởi tạo, server-side/page/cursor, tìm kiếm/sort/filter, cleanup, ngoại lệ và ước lượng dung lượng.
+- [ ] Xóa tất cả fetch-all trên bảng lớn (đặc biệt Cron và các module/addon nêu trên) theo từng PR nhỏ, bảo đảm quyền truy cập/index, tránh thay đổi hợp đồng API đột ngột.
+- [ ] Thêm generation/abort cho các danh sách có lọc/sắp xếp; thử mất mạng, retry, cập nhật realtime và đổi tab khi đang tải.
+- [ ] Chỉ bật virtual scrolling tại bảng có hàng nghìn dòng, chiều cao dòng ổn định và đã thử focus/keyboard/a11y.
+- [ ] Browser acceptance vi/en, light/dark, 320/390px và desktop cho các module; Android thiết bị thật khi danh sách native sẵn sàng.
+- [ ] Fast CI + exact-head GitHub CI + merge + deploy + runtime SHA/health theo quy trình; không tự chạy Full CI.
+
+Mỗi PR ghi rõ **đã nâng cấp màn hình nào**, màn hình còn thiếu và bằng chứng kiểm thử. Không đóng Issue #104 vì chỉ hoàn thành một đợt nhỏ.
