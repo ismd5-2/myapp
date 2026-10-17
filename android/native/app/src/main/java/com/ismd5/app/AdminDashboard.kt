@@ -14,6 +14,7 @@ import com.ismd5.core.AdminContent
 import com.ismd5.core.AdminGroup
 import com.ismd5.core.AdminSection
 import com.ismd5.core.SitePreferences
+import com.ismd5.core.SeoDraftSummary
 
 private fun sectionLabel(section: AdminSection) = when (section) {
     AdminSection.OVERVIEW -> R.string.admin_overview
@@ -58,6 +59,7 @@ private fun metricLabel(key: String) = when (key) {
     "pageLoader" -> R.string.metric_page_loader
     "maintenance" -> R.string.metric_maintenance
     "revision", "version" -> R.string.metric_revision
+    "publishedRevision" -> R.string.metric_published_revision
     "publishedAt" -> R.string.metric_published
     "visitors" -> R.string.metric_visitors
     "sessions" -> R.string.metric_sessions
@@ -134,16 +136,61 @@ private fun metricLabel(key: String) = when (key) {
     }
 }
 
+@Composable private fun SeoDraftEditor(
+    current: SeoDraftSummary, busy: Boolean, save: (String, String) -> Unit
+) {
+    var title by remember(current) { mutableStateOf(current.title) }
+    var description by remember(current) { mutableStateOf(current.description) }
+    var confirm by remember { mutableStateOf(false) }
+    val changed = title.trim() != current.title || description.trim() != current.description
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.admin_seo_draft_title), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.admin_seo_draft_notice),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(R.string.admin_seo_revision, current.revision, current.publishedRevision),
+            style = MaterialTheme.typography.labelMedium)
+        OutlinedTextField(value = title, onValueChange = { if (it.length <= 200) title = it },
+            modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !busy,
+            label = { Text(stringResource(R.string.admin_seo_global_title)) })
+        OutlinedTextField(value = description, onValueChange = { if (it.length <= 500) description = it },
+            modifier = Modifier.fillMaxWidth(), maxLines = 3, minLines = 2, enabled = !busy,
+            label = { Text(stringResource(R.string.admin_seo_global_description)) })
+        OutlinedButton(onClick = { confirm = true },
+            enabled = changed && !busy && title.none(Char::isISOControl) &&
+                description.none(Char::isISOControl)) {
+            Text(stringResource(R.string.admin_seo_save_draft))
+        }
+    }
+    if (confirm) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text(stringResource(R.string.admin_seo_confirm)) },
+            text = { Text(stringResource(R.string.admin_seo_confirm_help)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirm = false
+                    save(title.trim(), description.trim())
+                }, enabled = !busy) { Text(stringResource(R.string.admin_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.admin_cancel)) }
+            }
+        )
+    }
+}
+
 @Composable internal fun AdminDashboard(
     padding: PaddingValues, siteName: String, access: AdminAccess, section: AdminSection, page: Int,
     data: AdminContent?, busy: Boolean, failed: Boolean,
     select: (AdminSection) -> Unit, changePage: (Int) -> Unit,
     retry: () -> Unit, refreshSession: () -> Unit, logout: () -> Unit,
-    changeSiteName: (String) -> Unit, updateSitePreferences: (SitePreferences) -> Unit
+    changeSiteName: (String) -> Unit, updateSitePreferences: (SitePreferences) -> Unit,
+    saveSeoDraft: (String, String) -> Unit
 ) {
     var group by remember { mutableStateOf(section.group) }
     val allowed = remember(access) { AdminSection.entries.filter { it.permitted(access) } }
     val sitePreferences = data?.sitePreferences
+    val seoDraft = data?.seoDraft
     var draftName by remember(siteName) { mutableStateOf(siteName) }
     var confirmName by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp, vertical = 12.dp),
@@ -167,7 +214,8 @@ private fun metricLabel(key: String) = when (key) {
                     label = { Text(stringResource(sectionLabel(item))) })
             }
         }
-        Text(stringResource(if (section == AdminSection.SITE && access.can("settings.write"))
+        Text(stringResource(if ((section == AdminSection.SITE && access.can("settings.write")) ||
+            (section == AdminSection.SEO && access.can("seo.write")))
             R.string.admin_edit_limited else R.string.admin_readonly),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (confirmName && section == AdminSection.SITE && access.can("settings.write")) {
@@ -203,6 +251,11 @@ private fun metricLabel(key: String) = when (key) {
                     Text(stringResource(R.string.admin_save_site_name))
                 }
                 SiteSettingsEditor(sitePreferences, busy, updateSitePreferences)
+                HorizontalDivider()
+            }
+            if (section == AdminSection.SEO && access.can("seo.write") &&
+                seoDraft != null && !failed) {
+                SeoDraftEditor(seoDraft, busy, saveSeoDraft)
                 HorizontalDivider()
             }
             if (failed) {

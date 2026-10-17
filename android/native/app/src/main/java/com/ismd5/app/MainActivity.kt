@@ -313,6 +313,28 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+    fun saveSeoDraft(title: String, description: String) {
+        val state = mutable.value
+        val verified = state.session as? SessionSnapshot.Verified ?: return
+        val expected = state.adminContent?.seoDraft ?: return
+        if (state.screen != Screen.DASHBOARD || state.adminSection != AdminSection.SEO ||
+            !verified.admin.can("seo.write") || state.busy) return
+        operation {
+            try {
+                val saved = withContext(Dispatchers.IO) { api.saveSeoDraft(expected, title, description) }
+                mutable.value = mutable.value.copy(adminContent = null, adminError = false,
+                    noticeId = R.string.admin_seo_saved)
+            } catch (_: SiteSettingsConflict) {
+                mutable.value = mutable.value.copy(adminContent = null, adminError = false,
+                    noticeId = R.string.admin_seo_conflict)
+            } catch (error: HttpFailure) {
+                if (error.code == 409) {
+                    mutable.value = mutable.value.copy(adminContent = null, adminError = false,
+                        noticeId = R.string.admin_seo_conflict)
+                } else throw error
+            }
+        }
+    }
     fun selectAdmin(section: AdminSection) {
         val verified = mutable.value.session as? SessionSnapshot.Verified ?: return
         if (mutable.value.screen != Screen.DASHBOARD || !section.permitted(verified.admin)) return
@@ -463,7 +485,8 @@ class MainActivity : ComponentActivity() {
             if (access != null && access.available) {
                 AdminDashboard(padding, ui.siteName, access, ui.adminSection, ui.adminPage, ui.adminContent,
                     ui.busy, ui.adminError, vm::selectAdmin, vm::changeAdminPage,
-                    vm::refreshAdmin, vm::refresh, vm::logout, vm::changeSiteName, vm::updateSitePreferences)
+                    vm::refreshAdmin, vm::refresh, vm::logout, vm::changeSiteName, vm::updateSitePreferences,
+                    vm::saveSeoDraft)
             }
         } else AuthFrame(padding, title, subtitle, ui.busy, ui.siteName) {
             // Form state is RAM only: no rememberSaveable/SavedState for passwords, OTPs or email tokens.
