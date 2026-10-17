@@ -1,0 +1,62 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const root = path.resolve(__dirname, "../..");
+const read = file => fs.readFileSync(path.join(root, file), "utf8");
+const walk = dir =>
+  fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
+    const full = path.join(dir, entry.name);
+    return entry.isDirectory() ? walk(full) : [full];
+  });
+
+test("native package identifier is exactly com.ismd5.app without development suffix", () => {
+  const gradle = read("android/native/app/build.gradle");
+  const cert = JSON.parse(read("android/native/debug-certificate.json"));
+  const manifest = read("android/native/app/src/main/AndroidManifest.xml");
+  assert.match(gradle, /applicationId 'com\.ismd5\.app'/);
+  assert.match(gradle, /namespace 'com\.ismd5\.app'/);
+  assert.doesNotMatch(gradle, /applicationIdSuffix/);
+  assert.equal(cert.packageName, "com.ismd5.app");
+  assert.match(manifest, /@string\/app_name/);
+  assert.match(read("routers/pwa.js"), /package_name: nativeCertificate\.packageName/);
+});
+
+test("no legacy visual brand is baked into Android runtime sources or locale strings", () => {
+  const files = walk(path.join(root, "android/native/app/src/main"))
+    .concat(walk(path.join(root, "android/native/core/src/main")))
+    .filter(file => /\.(kt|xml)$/.test(file));
+  assert.ok(files.length >= 10);
+  for (const file of files) {
+    const relative = path.relative(root, file);
+    assert.doesNotMatch(fs.readFileSync(file, "utf8"), /QuangIT|Quangit|QUANGIT/, relative);
+  }
+  const vm = read("android/native/app/src/main/java/com/ismd5/app/MainActivity.kt");
+  assert.match(vm, /siteName: String = ""/);
+  assert.match(vm, /siteName = status\.siteName/);
+  assert.match(read("android/native/app/src/main/java/com/ismd5/app/AuthDesign.kt"), /Text\(siteName/);
+});
+
+test("the web locale uses the already-supported runtime appName placeholder", () => {
+  for (const lang of ["vi", "en"]) {
+    const locale = read("locales/" + lang + ".json");
+    assert.doesNotMatch(locale, /QuangIT|Quangit|QUANGIT/);
+    assert.match(locale, /{{appName}}/);
+  }
+  assert.match(read("services/i18n.js"), /appName: String\(globalThis\.configs\?\.app_name/);
+  assert.match(read("public/js/i18n.js"), /appName: \(typeof config/);
+});
+
+test("only authorized native admins can change the server managed site name", () => {
+  const api = read("android/native/core/src/main/kotlin/com/ismd5/core/NativeApi.kt");
+  const vm = read("android/native/app/src/main/java/com/ismd5/app/MainActivity.kt");
+  const ui = read("android/native/app/src/main/java/com/ismd5/app/AdminDashboard.kt");
+  assert.match(api, /request\("\/api\/admin\/site-settings", buildJsonObject/);
+  assert.match(api, /method = "PUT"/);
+  assert.match(vm, /session\.admin\.can\("settings\.write"\)/);
+  assert.match(ui, /access\.can\("settings\.write"\)/);
+  assert.match(ui, /AlertDialog\(/);
+  assert.doesNotMatch(api, /ignoreTls|hostnameVerifier\s*\{/i);
+});

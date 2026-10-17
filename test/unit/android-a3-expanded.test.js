@@ -7,7 +7,7 @@ const root = path.join(__dirname, "../..");
 const source = file => fs.readFileSync(path.join(root, file), "utf8");
 
 test("native A3 menu only includes server gated, fixed read-only API sections", () => {
-  const contract = source("android/native/core/src/main/kotlin/pro/quangit/core/AdminContract.kt");
+  const contract = source("android/native/core/src/main/kotlin/com/ismd5/core/AdminContract.kt");
   const sections = [
     ...contract.matchAll(/^\s{4}([A-Z_]+)\(AdminGroup\.\w+, (?:null|"[^"]+"), "(\/api\/admin[^"]*)"/gm)
   ];
@@ -20,7 +20,7 @@ test("native A3 menu only includes server gated, fixed read-only API sections", 
 });
 
 test("every A3 screen label and group appears in both locale resources", () => {
-  const menu = source("android/native/app/src/main/java/pro/quangit/nativeapp/AdminDashboard.kt");
+  const menu = source("android/native/app/src/main/java/com/ismd5/app/AdminDashboard.kt");
   const resources = ["values", "values-vi"].map(v => source("android/native/app/src/main/res/" + v + "/strings.xml"));
   const refs = [...new Set([...menu.matchAll(/R\.string\.(admin_[a-z_]+|metric_[a-z_]+)/g)].map(x => x[1]))];
   assert.ok(refs.length > 35);
@@ -33,8 +33,8 @@ test("every A3 screen label and group appears in both locale resources", () => {
 });
 
 test("read-only dashboard has section browsing, page guard, refresh and logout", () => {
-  const ui = source("android/native/app/src/main/java/pro/quangit/nativeapp/AdminDashboard.kt");
-  const state = source("android/native/app/src/main/java/pro/quangit/nativeapp/MainActivity.kt");
+  const ui = source("android/native/app/src/main/java/com/ismd5/app/AdminDashboard.kt");
+  const state = source("android/native/app/src/main/java/com/ismd5/app/MainActivity.kt");
   assert.match(ui, /allowed\.filter \{ it\.group == group \}/);
   assert.match(ui, /section\.pageable/);
   assert.match(ui, /changePage\(1\)/);
@@ -44,7 +44,7 @@ test("read-only dashboard has section browsing, page guard, refresh and logout",
 });
 
 test("A3 network pagination remains bounded and GET-only", () => {
-  const client = source("android/native/core/src/main/kotlin/pro/quangit/core/QuangitApi.kt");
+  const client = source("android/native/core/src/main/kotlin/com/ismd5/core/NativeApi.kt");
   const start = client.indexOf("fun adminContent(section: AdminSection, page: Int = 1)");
   const end = client.indexOf("fun bootstrap(language:", start);
   assert.ok(start >= 0 && end > start);
@@ -57,7 +57,7 @@ test("A3 network pagination remains bounded and GET-only", () => {
 
 test("every native section matches the backend grant registry", () => {
   const policy = require("../../services/permissionEngine");
-  const contract = source("android/native/core/src/main/kotlin/pro/quangit/core/AdminContract.kt");
+  const contract = source("android/native/core/src/main/kotlin/com/ismd5/core/AdminContract.kt");
   const sections = contract
     .split("\n")
     .filter(line => line.includes("AdminGroup."))

@@ -7,13 +7,13 @@ const root = path.join(__dirname, "../..");
 const source = file => fs.readFileSync(path.join(root, file), "utf8");
 
 test("native login defaults to server-backed remembered session without exposed toggles", () => {
-  const main = source("android/native/app/src/main/java/pro/quangit/nativeapp/MainActivity.kt");
+  const main = source("android/native/app/src/main/java/com/ismd5/app/MainActivity.kt");
   assert.match(main, /vm\.login\(identifier, password, true\)/);
   assert.doesNotMatch(main, /Checkbox\(rememberSession|moreOptions|action\(R\.string\.forget_device\)/);
 });
 
 test("native startup separates loading from failures and only offers maintenance admin entry", () => {
-  const main = source("android/native/app/src/main/java/pro/quangit/nativeapp/MainActivity.kt");
+  const main = source("android/native/app/src/main/java/com/ismd5/app/MainActivity.kt");
   assert.match(main, /if \(ui\.screen == Screen\.CONNECT\)[\s\S]*AppLoading\(padding, ui\.siteName\)/);
   assert.match(main, /Screen\.CONNECT, Screen\.CONNECT_ERROR -> \{/);
   assert.match(main, /if \(ui\.maintenance\) action\(R\.string\.admin_entry\)/);
@@ -23,8 +23,8 @@ test("native startup separates loading from failures and only offers maintenance
 });
 
 test("registration has a compact password meter and siteName footer has no URL", () => {
-  const main = source("android/native/app/src/main/java/pro/quangit/nativeapp/MainActivity.kt");
-  const design = source("android/native/app/src/main/java/pro/quangit/nativeapp/AuthDesign.kt");
+  const main = source("android/native/app/src/main/java/com/ismd5/app/MainActivity.kt");
+  const design = source("android/native/app/src/main/java/com/ismd5/app/AuthDesign.kt");
   assert.match(main, /Screen\.REGISTER -> \{[\s\S]*PasswordValidation\(password\)/);
   assert.match(design, /LinearProgressIndicator\(progress = \{ strength \/ 4f \}/);
   assert.match(design, /Text\(siteName, Modifier\.align\(Alignment\.CenterHorizontally\)/);
@@ -43,8 +43,8 @@ test("native maintenance status is public ahead of guards and uses real CSRF mid
 });
 
 test("A3 tabs use native API and gate visibility using server grants", () => {
-  const dashboard = source("android/native/app/src/main/java/pro/quangit/nativeapp/AdminDashboard.kt");
-  const contract = source("android/native/core/src/main/kotlin/pro/quangit/core/AdminContract.kt");
+  const dashboard = source("android/native/app/src/main/java/com/ismd5/app/AdminDashboard.kt");
+  const contract = source("android/native/core/src/main/kotlin/com/ismd5/core/AdminContract.kt");
   assert.match(dashboard, /AdminSection\.entries\.filter \{ it\.permitted\(access\) \}/);
   assert.match(contract, /access\.available && \(grant == null \|\| access\.can\(grant\)\)/);
   assert.doesNotMatch(dashboard, /WebView|loadUrl/);

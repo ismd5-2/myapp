@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">QuangIT</string>
+    <string name="app_name">Application</string>
     <string name="connecting">Connecting securely</string>
     <string name="retry">Try again</string>
     <string name="login">Sign in</string>
@@ -15,7 +15,7 @@
     <string name="request_failed">The request was rejected. Please check and try again.</string>
     <string name="invalid_fields">Check the fields and password confirmation.</string>
     <string name="unknown_result">No confirmed result. The request may have completed. Check your session or email before trying again.</string>
-    <string name="invalid_link">This is not a supported QuangIT email link.</string>
+    <string name="invalid_link">This email link is not supported.</string>
     <string name="verification_required">Account created. Verify your email before signing in.</string>
     <string name="registered">Account created. You can now sign in.</string>
     <string name="forgot_accepted">If this account is eligible, instructions will be sent to its email. Check spam too.</string>
@@ -59,19 +59,19 @@
     <string name="forget_device">Forget session on this device</string>
     <string name="forgot_device_notice">Session removed from this device. Revocation on the server has not been confirmed.</string>
     <string name="welcome_back">Welcome back</string>
-    <string name="login_intro">Sign in to continue to your QuangIT account.</string>
-    <string name="register_intro">A new account. One place to get started.</string>
-    <string name="connect_intro">Connecting to your QuangIT account.</string>
+    <string name="login_intro">Sign in to your account.</string>
+    <string name="register_intro">Create an account to get started.</string>
+    <string name="connect_intro">Connecting to the server.</string>
     <string name="challenge_intro">One more step to protect your account.</string>
     <string name="change_intro">Choose a new password before continuing.</string>
     <string name="signed_in">You are signed in</string>
     <string name="session_intro">Your account is ready on this device.</string>
     <string name="captcha_intro">Complete the security check to continue.</string>
     <string name="account_space">Your account, connected</string>
-    <string name="account_footer">QuangIT</string>
+    <string name="account_footer"></string>
     <string name="show_password">Show</string>
     <string name="hide_password">Hide</string>
-    <string name="new_here">New to QuangIT?</string>
+    <string name="new_here">New here?</string>
     <string name="more_options">More sign-in options</string>
     <string name="less_options">Fewer options</string>
 
@@ -141,4 +141,9 @@
     <string name="metric_quarantined">Quarantined</string>
     <string name="metric_files">Files</string>
     <string name="metric_storage">Storage</string>
+    <string name="admin_save_site_name">Save site name</string>
+    <string name="admin_confirm_site_name">Confirm site name change?</string>
+    <string name="admin_confirm">Confirm</string>
+    <string name="admin_cancel">Cancel</string>
+    <string name="admin_brand_saved">Server site name updated.</string>
 </resources>

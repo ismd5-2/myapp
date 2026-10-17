@@ -1,4 +1,4 @@
-package pro.quangit.nativeapp
+package com.ismd5.app
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -42,7 +42,7 @@ private val NightColors = darkColorScheme(
     error = Color(0xFFFFB4AB)
 )
 
-@Composable internal fun QuangitTheme(content: @Composable () -> Unit) {
+@Composable internal fun NativeTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = if (isSystemInDarkTheme()) NightColors else DayColors,
         typography = Typography(
@@ -74,7 +74,7 @@ private val NightColors = darkColorScheme(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Surface(shape = RoundedCornerShape(16.dp), color = Color(0xFF142D3C)) {
-                    Icon(painterResource(R.drawable.ic_quangit), null,
+                    Icon(painterResource(R.drawable.ic_app), null,
                         modifier = Modifier.padding(4.dp).size(44.dp), tint = Color.Unspecified)
                 }
                 Column {
@@ -172,7 +172,7 @@ private val NightColors = darkColorScheme(
         Column(horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(18.dp)) {
             Surface(shape = RoundedCornerShape(20.dp), color = Color(0xFF142D3C)) {
-                Icon(painterResource(R.drawable.ic_quangit), null,
+                Icon(painterResource(R.drawable.ic_app), null,
                     modifier = Modifier.padding(8.dp).size(60.dp), tint = Color.Unspecified)
             }
             Text(siteName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)

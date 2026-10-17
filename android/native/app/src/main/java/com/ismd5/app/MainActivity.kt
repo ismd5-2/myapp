@@ -1,4 +1,4 @@
-package pro.quangit.nativeapp
+package com.ismd5.app
 
 import android.app.Application
 import android.content.Intent
@@ -23,19 +23,19 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import pro.quangit.core.*
+import com.ismd5.core.*
 
 enum class Screen { CONNECT, CONNECT_ERROR, LOGIN, REGISTER, FORGOT, RESET, VERIFY, CHALLENGE, CHANGE, SESSION, DASHBOARD, CAPTCHA }
 data class AuthUi(val screen: Screen = Screen.CONNECT, val busy: Boolean = false, val connected: Boolean = false,
     val captchaAvailable: Boolean = false, val challengeKind: ChallengeKind? = null, val session: SessionSnapshot = SessionSnapshot.Guest,
     val notice: String? = null, val noticeId: Int? = null, val browserUrl: String? = null,
-    val maintenance: Boolean = false, val siteName: String = "QuangIT",
+    val maintenance: Boolean = false, val siteName: String = "",
     val adminSection: AdminSection = AdminSection.OVERVIEW, val adminPage: Int = 1,
     val adminContent: AdminContent? = null,
     val adminError: Boolean = false)
 
 class AuthViewModel(app: Application) : AndroidViewModel(app) {
-    private val api = QuangitApi(AndroidSessionVault(app))
+    private val api = NativeApi(AndroidSessionVault(app))
     private val mutable = MutableStateFlow(AuthUi())
     val state = mutable.asStateFlow()
     private var job: Job? = null
@@ -284,6 +284,17 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
         showSession(result.session)
     }
 
+    fun changeSiteName(value: String) {
+        val current = mutable.value
+        val session = current.session as? SessionSnapshot.Verified ?: return
+        if (current.screen != Screen.DASHBOARD || current.adminSection != AdminSection.SITE ||
+            !session.admin.can("settings.write") || current.busy) return
+        operation {
+            val updated = withContext(Dispatchers.IO) { api.changeSiteName(value) }
+            mutable.value = mutable.value.copy(siteName = updated, adminContent = null,
+                adminError = false, noticeId = R.string.admin_brand_saved)
+        }
+    }
     fun selectAdmin(section: AdminSection) {
         val verified = mutable.value.session as? SessionSnapshot.Verified ?: return
         if (mutable.value.screen != Screen.DASHBOARD || !section.permitted(verified.admin)) return
@@ -363,6 +374,13 @@ class MainActivity : ComponentActivity() {
             model = vm
             val ui by vm.state.collectAsStateWithLifecycle()
             val language = if (resources.configuration.locales[0].language == "vi") "vi" else "en"
+            LaunchedEffect(ui.siteName) {
+                if (ui.siteName.isNotBlank()) {
+                    this@MainActivity.title = ui.siteName
+                    @Suppress("DEPRECATION")
+                    setTaskDescription(android.app.ActivityManager.TaskDescription(ui.siteName))
+                }
+            }
             LaunchedEffect(vm) {
                 vm.receiveLink(intent.dataString)
                 intent.data = null
@@ -370,7 +388,7 @@ class MainActivity : ComponentActivity() {
             }
             LifecycleEventEffect(Lifecycle.Event.ON_START) { vm.foreground() }
             LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.background() }
-            QuangitTheme {
+            NativeTheme {
                 LaunchedEffect(ui.screen, ui.adminSection, ui.adminPage, ui.adminError, ui.busy) {
                     if (ui.screen == Screen.DASHBOARD && !ui.busy && ui.adminContent == null && !ui.adminError) vm.loadAdmin()
                 }
@@ -427,7 +445,7 @@ class MainActivity : ComponentActivity() {
             if (access != null && access.available) {
                 AdminDashboard(padding, ui.siteName, access, ui.adminSection, ui.adminPage, ui.adminContent,
                     ui.busy, ui.adminError, vm::selectAdmin, vm::changeAdminPage,
-                    vm::refreshAdmin, vm::refresh, vm::logout)
+                    vm::refreshAdmin, vm::refresh, vm::logout, vm::changeSiteName)
             }
         } else AuthFrame(padding, title, subtitle, ui.busy, ui.siteName) {
             // Form state is RAM only: no rememberSaveable/SavedState for passwords, OTPs or email tokens.

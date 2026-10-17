@@ -1,4 +1,4 @@
-package pro.quangit.core
+package com.ismd5.core
 
 import kotlinx.serialization.json.*
 

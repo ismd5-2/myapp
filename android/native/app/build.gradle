@@ -4,16 +4,16 @@ plugins {
     id 'org.jetbrains.kotlin.plugin.compose'
 }
 android {
-    namespace 'pro.quangit.nativeapp'
+    namespace 'com.ismd5.app'
     compileSdk 36
     defaultConfig {
-        applicationId 'pro.quangit.app'
+        applicationId 'com.ismd5.app'
         minSdk 24
         targetSdk 36
-        versionCode 5
-        versionName '0.3.1-A3'
+        versionCode 6
+        versionName '0.4.0-A3'
     }
-    buildTypes { debug { applicationIdSuffix '.native.dev' } }
+    buildTypes { debug {} }
     buildFeatures { compose true }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

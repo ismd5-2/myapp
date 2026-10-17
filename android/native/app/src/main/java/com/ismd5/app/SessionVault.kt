@@ -1,4 +1,4 @@
-package pro.quangit.nativeapp
+package com.ismd5.app
 
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
@@ -10,13 +10,13 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
-import pro.quangit.core.SessionVault
+import com.ismd5.core.SessionVault
 
 // No-backup directory and non-exportable Android Keystore key; no credentials in preferences.
 class AndroidSessionVault(context: Context) : SessionVault {
     private val file = AtomicFile(File(context.noBackupFilesDir, "native-session-v1"))
-    private val alias = "quangit.native.session.v1"
-    private val aad = "quangit-native-session-v1".toByteArray(Charsets.US_ASCII)
+    private val alias = "native.app.session.v1"
+    private val aad = "native-app-session-v1".toByteArray(Charsets.US_ASCII)
     private fun key(create: Boolean): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (store.getKey(alias, null) as? SecretKey)?.let { return it }

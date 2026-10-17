@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">QuangIT</string>
+    <string name="app_name">Ứng dụng</string>
     <string name="connecting">Đang kết nối an toàn</string>
     <string name="retry">Thử lại</string>
     <string name="login">Đăng nhập</string>
@@ -15,7 +15,7 @@
     <string name="request_failed">Yêu cầu bị từ chối. Hãy kiểm tra và thử lại.</string>
     <string name="invalid_fields">Kiểm tra thông tin và xác nhận mật khẩu.</string>
     <string name="unknown_result">Chưa xác nhận được kết quả. Thao tác có thể đã hoàn tất. Kiểm tra phiên hoặc email trước khi thử lại.</string>
-    <string name="invalid_link">Đây không phải liên kết email QuangIT được hỗ trợ.</string>
+    <string name="invalid_link">Đây không phải liên kết email được hỗ trợ.</string>
     <string name="verification_required">Đã tạo tài khoản. Hãy xác minh email trước khi đăng nhập.</string>
     <string name="registered">Đã tạo tài khoản. Bạn có thể đăng nhập.</string>
     <string name="forgot_accepted">Nếu tài khoản đủ điều kiện, hướng dẫn sẽ được gửi tới email. Hãy kiểm tra cả thư rác.</string>
@@ -59,16 +59,16 @@
     <string name="forget_device">Xóa phiên khỏi thiết bị này</string>
     <string name="forgot_device_notice">Đã xóa phiên trên thiết bị. Chưa xác nhận thu hồi phiên trên máy chủ.</string>
     <string name="welcome_back">Chào mừng trở lại</string>
-    <string name="login_intro">Đăng nhập để tiếp tục với tài khoản QuangIT của bạn.</string>
-    <string name="register_intro">Tạo tài khoản để bắt đầu cùng QuangIT.</string>
-    <string name="connect_intro">Đang kết nối tới tài khoản QuangIT của bạn.</string>
+    <string name="login_intro">Đăng nhập để tiếp tục với tài khoản của bạn.</string>
+    <string name="register_intro">Tạo tài khoản mới để bắt đầu.</string>
+    <string name="connect_intro">Đang kết nối với máy chủ.</string>
     <string name="challenge_intro">Thêm một bước để bảo vệ tài khoản của bạn.</string>
     <string name="change_intro">Chọn mật khẩu mới trước khi tiếp tục.</string>
     <string name="signed_in">Đăng nhập thành công</string>
     <string name="session_intro">Tài khoản đã sẵn sàng trên thiết bị này.</string>
     <string name="captcha_intro">Hoàn thành kiểm tra bảo mật để tiếp tục.</string>
     <string name="account_space">Kết nối tài khoản của bạn</string>
-    <string name="account_footer">QuangIT</string>
+    <string name="account_footer"></string>
     <string name="show_password">Hiện</string>
     <string name="hide_password">Ẩn</string>
     <string name="new_here">Chưa có tài khoản?</string>
@@ -141,4 +141,9 @@
     <string name="metric_quarantined">Cách ly</string>
     <string name="metric_files">Tệp</string>
     <string name="metric_storage">Dung lượng</string>
+    <string name="admin_save_site_name">Lưu tên Website</string>
+    <string name="admin_confirm_site_name">Xác nhận đổi tên Website?</string>
+    <string name="admin_confirm">Xác nhận</string>
+    <string name="admin_cancel">Huỷ</string>
+    <string name="admin_brand_saved">Đã cập nhật tên Website từ máy chủ.</string>
 </resources>

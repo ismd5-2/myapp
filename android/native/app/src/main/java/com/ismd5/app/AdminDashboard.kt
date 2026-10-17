@@ -1,4 +1,4 @@
-package pro.quangit.nativeapp
+package com.ismd5.app
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -9,10 +9,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import pro.quangit.core.AdminAccess
-import pro.quangit.core.AdminContent
-import pro.quangit.core.AdminGroup
-import pro.quangit.core.AdminSection
+import com.ismd5.core.AdminAccess
+import com.ismd5.core.AdminContent
+import com.ismd5.core.AdminGroup
+import com.ismd5.core.AdminSection
 
 private fun sectionLabel(section: AdminSection) = when (section) {
     AdminSection.OVERVIEW -> R.string.admin_overview
@@ -73,10 +73,13 @@ private fun metricLabel(key: String) = when (key) {
     padding: PaddingValues, siteName: String, access: AdminAccess, section: AdminSection, page: Int,
     data: AdminContent?, busy: Boolean, failed: Boolean,
     select: (AdminSection) -> Unit, changePage: (Int) -> Unit,
-    retry: () -> Unit, refreshSession: () -> Unit, logout: () -> Unit
+    retry: () -> Unit, refreshSession: () -> Unit, logout: () -> Unit,
+    changeSiteName: (String) -> Unit
 ) {
     var group by remember { mutableStateOf(section.group) }
     val allowed = remember(access) { AdminSection.entries.filter { it.permitted(access) } }
+    var draftName by remember(siteName) { mutableStateOf(siteName) }
+    var confirmName by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(siteName, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
@@ -100,6 +103,35 @@ private fun metricLabel(key: String) = when (key) {
         }
         Text(stringResource(R.string.admin_readonly), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (section == AdminSection.SITE && access.can("settings.write")) {
+            OutlinedTextField(value = draftName, onValueChange = {
+                if (it.length <= 120) draftName = it
+            }, enabled = !busy, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                label = { Text(stringResource(R.string.metric_app_name)) })
+            OutlinedButton(onClick = { confirmName = true },
+                enabled = !busy && draftName.trim().isNotEmpty() &&
+                    draftName.trim() != siteName && draftName.none(Char::isISOControl)) {
+                Text(stringResource(R.string.admin_save_site_name))
+            }
+        }
+        if (confirmName && section == AdminSection.SITE && access.can("settings.write")) {
+            AlertDialog(
+                onDismissRequest = { confirmName = false },
+                title = { Text(stringResource(R.string.admin_confirm_site_name)) },
+                text = { Text(draftName.trim()) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        confirmName = false
+                        changeSiteName(draftName.trim())
+                    }, enabled = !busy) { Text(stringResource(R.string.admin_confirm)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmName = false }) {
+                        Text(stringResource(R.string.admin_cancel))
+                    }
+                }
+            )
+        }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {

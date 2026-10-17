@@ -44,7 +44,7 @@ test("public assetlinks preserves TWA binding and adds the verified native devel
         relation: ["delegate_permission/common.handle_all_urls"],
         target: {
           namespace: "android_app",
-          package_name: "pro.quangit.app.native.dev",
+          package_name: "com.ismd5.app",
           sha256_cert_fingerprints: [require("../../android/native/debug-certificate.json").sha256]
         }
       }

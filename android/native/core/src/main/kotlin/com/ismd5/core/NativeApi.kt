@@ -1,4 +1,4 @@
-package pro.quangit.core
+package com.ismd5.core
 
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
@@ -47,7 +47,7 @@ internal class SessionCookies(private val origin: HttpUrl) : CookieJar {
     }
 }
 
-class QuangitApi internal constructor(origin: String, baseClient: OkHttpClient, private val vault: SessionVault? = null) {
+class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, private val vault: SessionVault? = null) {
     constructor(vault: SessionVault? = null) : this("https://quangit.pro/", OkHttpClient(), vault)
     private val base = origin.toHttpUrl().also {
         require(it.scheme == "https" && it.username.isEmpty() && it.password.isEmpty() &&
@@ -60,14 +60,17 @@ class QuangitApi internal constructor(origin: String, baseClient: OkHttpClient, 
         .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
         .connectTimeout(10, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS).callTimeout(20, TimeUnit.SECONDS).build()
 
-    private fun request(path: String, data: JsonObject? = null, query: Pair<String, String>? = null): JsonObject {
+    private fun request(path: String, data: JsonObject? = null, query: Pair<String, String>? = null,
+        method: String = "POST"): JsonObject {
         val url = base.newBuilder().encodedPath(path).apply { query?.let { addQueryParameter(it.first, it.second) } }.build()
         val builder = Request.Builder().url(url).header("Accept", "application/json").header("Cache-Control", "no-store")
         if (data != null) {
             val csrf = cookies.csrf() ?: throw ProtocolFailure()
-            builder.header("X-CSRF-Token", csrf).post(data.toString().toRequestBody("application/json".toMediaType()))
+            require(method == "POST" || method == "PUT")
+            builder.header("X-CSRF-Token", csrf)
+                .method(method, data.toString().toRequestBody("application/json".toMediaType()))
         }
-        builder.header("User-Agent", "QuangIT-Native/0.2 Android")
+        builder.header("User-Agent", "NativeAndroid/0.4")
         client.newCall(builder.build()).execute().use { response ->
             if (response.code in 300..399) throw ProtocolFailure()
             val body = response.body ?: throw ProtocolFailure()
@@ -104,6 +107,17 @@ class QuangitApi internal constructor(origin: String, baseClient: OkHttpClient, 
             LoginMethods(it.flag("google"), it.flag("facebook"), it.flag("telegram"), it.flag("captcha"), it.flag("captchaRequired"))
         }
 
+    // The website remains authoritative. Only this allowlisted field is editable here.
+    @Synchronized fun changeSiteName(raw: String): String {
+        val value = raw.trim()
+        require(value.isNotEmpty() && value.length <= 120 && value.none { it.isISOControl() })
+        val result = request("/api/admin/site-settings", buildJsonObject {
+            put("appName", value)
+        }, method = "PUT")
+        val returned = result.text("appName")
+        if (returned != value) throw ProtocolFailure()
+        return returned
+    }
     data class NativeStatus(val maintenance: Boolean, val siteName: String)
     @Synchronized fun nativeStatus(): NativeStatus {
         val data = request("/api/system/native-status")
