@@ -200,5 +200,5 @@
     <string name="admin_user_yes">Yes</string>
     <string name="admin_user_no">No</string>
     <string name="admin_user_unknown">No information</string>
-    <string name="admin_user_activity_error">Unable to load this user's activity. Try again.</string>
+    <string name="admin_user_activity_error">Unable to load account activity. Try again.</string>
 </resources>
