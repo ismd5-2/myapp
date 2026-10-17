@@ -46,7 +46,7 @@ test("read-only dashboard has section browsing, page guard, refresh and logout",
 test("A3 network pagination remains bounded and GET-only", () => {
   const client = source("android/native/core/src/main/kotlin/com/ismd5/core/NativeApi.kt");
   const start = client.indexOf('fun adminContent(section: AdminSection, page: Int = 1, search: String = "")');
-  const end = client.indexOf("fun adminUserActivity(id:", start);
+  const end = client.indexOf("fun updateAdminUser(expected:", start);
   assert.ok(start >= 0 && end > start);
   const flow = client.slice(start, end);
   assert.match(flow, /require\(page in 1\.\.10000\)/);
