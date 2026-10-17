@@ -139,6 +139,34 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
         return saved
     }
 
+    // SEO draft only: publishing requires separate preview + recent-auth and is not exposed here.
+    @Synchronized fun saveSeoDraft(expected: SeoDraftSummary, titleRaw: String, descriptionRaw: String): SeoDraftSummary {
+        val title = titleRaw.trim()
+        val description = descriptionRaw.trim()
+        require(title.length <= 200 && description.length <= 500 &&
+            title.none(Char::isISOControl) && description.none(Char::isISOControl))
+        require(title != expected.title || description != expected.description)
+        val current = request("/api/admin/seo")
+        if (SeoDraftSummary.from(current) != expected) throw SiteSettingsConflict()
+        val draft = current["draft"] as? JsonObject ?: throw ProtocolFailure()
+        val global = draft["global"] as? JsonObject ?: throw ProtocolFailure()
+        // Keep the full server draft, including pages, robots and verification, without displaying it.
+        val nextGlobal = JsonObject(global.toMutableMap().apply {
+            put("title", JsonPrimitive(title))
+            put("description", JsonPrimitive(description))
+        })
+        val nextDraft = JsonObject(draft.toMutableMap().apply { put("global", nextGlobal) })
+        val saved = request("/api/admin/seo/save", buildJsonObject {
+            put("revision", expected.revision)
+            put("requestId", java.util.UUID.randomUUID().toString())
+            put("draft", nextDraft)
+        })
+        val next = SeoDraftSummary.from(saved)
+        if (next.revision != expected.revision + 1 || next.title != title || next.description != description)
+            throw ProtocolFailure()
+        return next
+    }
+
     data class NativeStatus(val maintenance: Boolean, val siteName: String)
     @Synchronized fun nativeStatus(): NativeStatus {
         val data = request("/api/system/native-status")

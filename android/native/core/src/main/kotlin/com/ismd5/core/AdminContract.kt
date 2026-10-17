@@ -69,8 +69,30 @@ data class SitePreferences(
         }
     }
 }
+data class SeoDraftSummary(
+    val revision: Int, val publishedRevision: Int,
+    val title: String, val description: String
+) {
+    companion object {
+        fun from(data: JsonElement): SeoDraftSummary {
+            val obj = data as? JsonObject ?: throw ProtocolFailure()
+            val revision = (obj["revision"] as? JsonPrimitive)?.intOrNull ?: throw ProtocolFailure()
+            val published = (obj["publishedRevision"] as? JsonPrimitive)?.intOrNull ?: throw ProtocolFailure()
+            val global = ((obj["draft"] as? JsonObject)?.get("global")) as? JsonObject ?: throw ProtocolFailure()
+            fun field(key: String): String =
+                (global[key] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: throw ProtocolFailure()
+            val title = field("title")
+            val description = field("description")
+            if (revision < 0 || published < 0 || published > revision ||
+                title.length > 200 || description.length > 500 ||
+                title.any(Char::isISOControl) || description.any(Char::isISOControl)) throw ProtocolFailure()
+            return SeoDraftSummary(revision, published, title, description)
+        }
+    }
+}
+
 data class AdminContent(val metrics: List<AdminRow>, val rows: List<AdminRow>, val hasNext: Boolean = false,
-    val sitePreferences: SitePreferences? = null)
+    val sitePreferences: SitePreferences? = null, val seoDraft: SeoDraftSummary? = null)
 
 object AdminContract {
     private fun JsonElement?.obj() = this as? JsonObject
@@ -95,10 +117,11 @@ object AdminContract {
         require(page in 1..10000)
         val obj = data.obj()
         val sitePreferences = if (section == AdminSection.SITE) SitePreferences.from(data) else null
+        val seoDraft = if (section == AdminSection.SEO) SeoDraftSummary.from(data) else null
         val metrics = when (section) {
             AdminSection.OVERVIEW -> metric(obj, "users", "admins", "cronJobs", "backups")
             AdminSection.SITE -> metric(obj, "appName", "theme", "language", "pageLoader", "maintenance")
-            AdminSection.SEO -> metric(obj, "revision", "version", "publishedAt")
+            AdminSection.SEO -> metric(obj, "revision", "publishedRevision", "publishedAt")
             AdminSection.ANALYTICS -> metric(obj?.get("stats").obj(), "visitors", "sessions", "pageViews")
             AdminSection.SYSTEM -> metric(obj?.get("latest").obj(), "status", "checkedAt", "reason")
             AdminSection.STORAGE -> metric(obj, "total", "used", "files", "bytes")
@@ -156,6 +179,6 @@ object AdminContract {
             total != null -> page * 20 < total
             else -> source.size >= 20
         }
-        return AdminContent(metrics, rows, more, sitePreferences)
+        return AdminContent(metrics, rows, more, sitePreferences, seoDraft)
     }
 }

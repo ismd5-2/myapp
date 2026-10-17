@@ -161,4 +161,15 @@
     <string name="admin_confirm_preferences">Confirm settings change?</string>
     <string name="admin_confirm_preferences_help">These settings affect the website. Review your choices before saving.</string>
     <string name="admin_site_changed">Website settings changed on the server. Latest values have been reloaded; review before saving.</string>
+    <string name="admin_seo_draft_title">Global SEO draft</string>
+    <string name="admin_seo_draft_notice">Save as draft only. Public SEO changes only after preview and publishing on the website.</string>
+    <string name="admin_seo_revision">Draft revision %1 · Published revision %2</string>
+    <string name="admin_seo_global_title">Global SEO title</string>
+    <string name="admin_seo_global_description">Global SEO description</string>
+    <string name="admin_seo_save_draft">Save SEO draft</string>
+    <string name="admin_seo_confirm">Save draft changes?</string>
+    <string name="admin_seo_confirm_help">This saves a private draft without publishing it to visitors.</string>
+    <string name="admin_seo_saved">SEO draft saved to the server. Publishing is still required.</string>
+    <string name="admin_seo_conflict">SEO draft changed on the server. Latest values were reloaded; review before saving.</string>
+    <string name="metric_published_revision">Published revision</string>
 </resources>
