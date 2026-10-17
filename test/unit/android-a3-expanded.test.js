@@ -22,7 +22,7 @@ test("native A3 menu only includes server gated, fixed read-only API sections", 
 test("every A3 screen label and group appears in both locale resources", () => {
   const menu = source("android/native/app/src/main/java/com/ismd5/app/AdminDashboard.kt");
   const resources = ["values", "values-vi"].map(v => source("android/native/app/src/main/res/" + v + "/strings.xml"));
-  const refs = [...new Set([...menu.matchAll(/R\.string\.(admin_[a-z_]+|metric_[a-z_]+)/g)].map(x => x[1]))];
+  const refs = [...new Set([...menu.matchAll(/R\.string\.(admin_[a-z0-9_]+|metric_[a-z_]+)/g)].map(x => x[1]))];
   assert.ok(refs.length > 35);
   for (const key of refs) {
     assert.ok(
@@ -45,8 +45,8 @@ test("read-only dashboard has section browsing, page guard, refresh and logout",
 
 test("A3 network pagination remains bounded and GET-only", () => {
   const client = source("android/native/core/src/main/kotlin/com/ismd5/core/NativeApi.kt");
-  const start = client.indexOf("fun adminContent(section: AdminSection, page: Int = 1)");
-  const end = client.indexOf("fun bootstrap(language:", start);
+  const start = client.indexOf('fun adminContent(section: AdminSection, page: Int = 1, search: String = "")');
+  const end = client.indexOf("fun adminUserActivity(id:", start);
   assert.ok(start >= 0 && end > start);
   const flow = client.slice(start, end);
   assert.match(flow, /require\(page in 1\.\.10000\)/);

@@ -184,4 +184,21 @@
     <string name="admin_announcement_template_readonly">Thông báo hiện tại dùng template. Hãy chỉnh sửa trên Dashboard Website; Android chỉ cho xem trạng thái.</string>
     <string name="admin_announcement_saved">Đã lưu thông báo chung lên máy chủ.</string>
     <string name="admin_announcement_conflict">Cấu hình thông báo vừa thay đổi trên máy chủ. Hãy tải lại và kiểm tra trước khi lưu.</string>
+    <string name="admin_user_search">Tìm theo tên, tên đăng nhập hoặc email</string>
+    <string name="admin_user_search_action">Tìm kiếm</string>
+    <string name="admin_user_details">Xem hoạt động</string>
+    <string name="admin_user_back">Quay lại danh sách</string>
+    <string name="admin_user_role">Vai trò</string>
+    <string name="admin_user_status">Trạng thái</string>
+    <string name="admin_user_activity">Hoạt động đăng nhập và tài khoản</string>
+    <string name="admin_user_login_at">Đăng nhập lần cuối</string>
+    <string name="admin_user_last_seen">Hoạt động gần nhất</string>
+    <string name="admin_user_login_ip">IP đăng nhập cuối</string>
+    <string name="admin_user_last_path">Trang truy cập cuối</string>
+    <string name="admin_user_2fa">Đang bật xác thực hai bước</string>
+    <string name="admin_user_enrolled">Đã cài đặt xác thực hai bước</string>
+    <string name="admin_user_yes">Có</string>
+    <string name="admin_user_no">Không</string>
+    <string name="admin_user_unknown">Chưa có thông tin</string>
+    <string name="admin_user_activity_error">Không tải được hoạt động của người dùng. Hãy thử lại.</string>
 </resources>

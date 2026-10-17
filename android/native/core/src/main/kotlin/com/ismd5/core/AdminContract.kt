@@ -126,9 +126,53 @@ data class SiteAnnouncement(
     }
 }
 
+// Native users view keeps only the explicit, safe fields needed for this screen.
+data class AdminUser(val id: String, val name: String, val email: String, val role: String,
+    val status: String, val active: Boolean) {
+    companion object {
+        private val idPattern = Regex("^[a-fA-F0-9]{24}$")
+        fun from(data: JsonObject): AdminUser? {
+            val id = (data["_id"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
+            if (!idPattern.matches(id)) return null
+            fun safe(key: String): String = (data[key] as? JsonPrimitive)
+                ?.takeIf { it.isString }?.content?.take(200)?.filterNot(Char::isISOControl) ?: ""
+            val name = safe("name").ifEmpty { safe("username") }.ifEmpty { safe("email") }
+            val role = safe("role")
+            val status = safe("status")
+            if (role !in setOf("admin", "moderator", "user") ||
+                status !in setOf("", "active", "disabled", "banned")) return null
+            val active = (data["active"] as? JsonPrimitive)?.takeUnless { it.isString }
+                ?.booleanOrNull ?: return null
+            return AdminUser(id, name, safe("email"), role, status, active)
+        }
+    }
+}
+
+data class AdminUserActivity(val lastLoginAt: String, val lastSeenAt: String,
+    val lastLoginIp: String, val lastPath: String,
+    val twoFactorActive: Boolean, val twoFactorEnrolled: Boolean) {
+    companion object {
+        fun from(data: JsonElement): AdminUserActivity {
+            val obj = data as? JsonObject ?: throw ProtocolFailure()
+            fun safe(key: String): String {
+                val value = obj[key] ?: return ""
+                if (value == JsonNull) return ""
+                val raw = (value as? JsonPrimitive)?.takeIf { it.isString }?.content
+                    ?: throw ProtocolFailure()
+                return raw.take(160).filterNot(Char::isISOControl)
+            }
+            val two = obj["twoFactor"] as? JsonObject ?: throw ProtocolFailure()
+            fun flag(key: String) = (two[key] as? JsonPrimitive)
+                ?.takeUnless { it.isString }?.booleanOrNull ?: throw ProtocolFailure()
+            return AdminUserActivity(safe("lastLoginAt"), safe("lastSeenAt"),
+                safe("lastLoginIp"), safe("lastPath"), flag("active"), flag("enrolled"))
+        }
+    }
+}
+
 data class AdminContent(val metrics: List<AdminRow>, val rows: List<AdminRow>, val hasNext: Boolean = false,
     val sitePreferences: SitePreferences? = null, val seoDraft: SeoDraftSummary? = null,
-    val announcement: SiteAnnouncement? = null)
+    val announcement: SiteAnnouncement? = null, val users: List<AdminUser> = emptyList())
 
 object AdminContract {
     private fun JsonElement?.obj() = this as? JsonObject
@@ -173,6 +217,9 @@ object AdminContract {
             AdminSection.PERMISSIONS -> obj?.get("roles") as? JsonArray ?: throw ProtocolFailure()
             else -> data as? JsonArray ?: obj?.rows() ?: throw ProtocolFailure()
         }
+        val users = if (section == AdminSection.USERS) source.take(20).mapNotNull { element ->
+            AdminUser.from(element.obj() ?: throw ProtocolFailure())
+        } else emptyList()
         val rows = source.take(20).mapNotNull { entry ->
             val record = entry.obj() ?: throw ProtocolFailure()
             when (section) {
@@ -216,6 +263,6 @@ object AdminContract {
             total != null -> page * 20 < total
             else -> source.size >= 20
         }
-        return AdminContent(metrics, rows, more, sitePreferences, seoDraft, announcement)
+        return AdminContent(metrics, rows, more, sitePreferences, seoDraft, announcement, users)
     }
 }

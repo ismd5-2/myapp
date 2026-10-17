@@ -61,5 +61,5 @@ test("website editor locale keys exist in vi/en and preserve package", () => {
     for (const key of ids) assert.ok(xml.includes('name="' + key + '"'), lang + ":" + key);
   }
   assert.match(read("android/native/app/build.gradle"), /applicationId 'com\.ismd5\.app'/);
-  assert.match(read("android/native/app/build.gradle"), /versionCode [7-9][0-9]*/);
+  assert.match(read("android/native/app/build.gradle"), /versionCode (?:[7-9]|[1-9][0-9]+)/);
 });

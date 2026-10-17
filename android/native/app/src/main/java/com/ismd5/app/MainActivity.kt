@@ -32,7 +32,9 @@ data class AuthUi(val screen: Screen = Screen.CONNECT, val busy: Boolean = false
     val maintenance: Boolean = false, val siteName: String = "",
     val adminSection: AdminSection = AdminSection.OVERVIEW, val adminPage: Int = 1,
     val adminContent: AdminContent? = null,
-    val adminError: Boolean = false)
+    val adminError: Boolean = false,
+    val userQuery: String = "", val userSelection: AdminUser? = null,
+    val userActivity: AdminUserActivity? = null, val userActivityError: Boolean = false)
 
 class AuthViewModel(app: Application) : AndroidViewModel(app) {
     private val api = NativeApi(AndroidSessionVault(app))
@@ -352,12 +354,56 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+    fun searchAdminUsers(raw: String) {
+        val current = mutable.value
+        val verified = current.session as? SessionSnapshot.Verified ?: return
+        val query = raw.trim()
+        if (current.screen != Screen.DASHBOARD || current.adminSection != AdminSection.USERS ||
+            !verified.admin.can("users.read") || current.busy ||
+            query.length > 100 || query.any(Char::isISOControl)) return
+        mutable.value = current.copy(userQuery = query, adminPage = 1, adminContent = null,
+            adminError = false, userSelection = null, userActivity = null, userActivityError = false)
+        loadAdmin()
+    }
+    fun selectAdminUser(id: String) {
+        val current = mutable.value
+        val verified = current.session as? SessionSnapshot.Verified ?: return
+        if (current.screen != Screen.DASHBOARD || current.adminSection != AdminSection.USERS ||
+            !verified.admin.can("users.read") || current.busy) return
+        val selected = current.adminContent?.users?.firstOrNull { it.id == id } ?: return
+        mutable.value = current.copy(userSelection = selected, userActivity = null, userActivityError = false)
+        loadAdminUserActivity()
+    }
+    fun clearAdminUser() {
+        if (mutable.value.busy) return
+        mutable.value = mutable.value.copy(userSelection = null, userActivity = null, userActivityError = false)
+    }
+    fun loadAdminUserActivity() {
+        val current = mutable.value
+        val verified = current.session as? SessionSnapshot.Verified ?: return
+        val selected = current.userSelection ?: return
+        if (current.screen != Screen.DASHBOARD || current.adminSection != AdminSection.USERS ||
+            !verified.admin.can("users.read") || current.busy) return
+        operation {
+            try {
+                val activity = withContext(Dispatchers.IO) { api.adminUserActivity(selected.id) }
+                if (mutable.value.userSelection?.id == selected.id && mutable.value.adminSection == AdminSection.USERS)
+                    mutable.value = mutable.value.copy(userActivity = activity, userActivityError = false)
+            } catch (error: HttpFailure) {
+                if (error.code == 401 || error.code == 403) throw error
+                mutable.value = mutable.value.copy(userActivityError = true)
+            } catch (_: Exception) {
+                mutable.value = mutable.value.copy(userActivityError = true)
+            }
+        }
+    }
     fun selectAdmin(section: AdminSection) {
         val verified = mutable.value.session as? SessionSnapshot.Verified ?: return
         if (mutable.value.screen != Screen.DASHBOARD || !section.permitted(verified.admin)) return
         if (mutable.value.adminSection == section) return
         mutable.value = mutable.value.copy(adminSection = section, adminPage = 1,
-            adminContent = null, adminError = false)
+            adminContent = null, adminError = false, userQuery = "",
+            userSelection = null, userActivity = null, userActivityError = false)
     }
     fun changeAdminPage(delta: Int) {
         val state = mutable.value
@@ -365,11 +411,13 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
             delta !in setOf(-1, 1) || delta == 1 && state.adminContent?.hasNext != true) return
         val next = state.adminPage + delta
         if (next !in 1..10000) return
-        mutable.value = state.copy(adminPage = next, adminContent = null, adminError = false)
+        mutable.value = state.copy(adminPage = next, adminContent = null, adminError = false,
+            userSelection = null, userActivity = null, userActivityError = false)
     }
     fun refreshAdmin() {
         if (mutable.value.screen != Screen.DASHBOARD || mutable.value.busy) return
-        mutable.value = mutable.value.copy(adminContent = null, adminError = false)
+        mutable.value = mutable.value.copy(adminContent = null, adminError = false,
+            userSelection = null, userActivity = null, userActivityError = false)
         loadAdmin()
     }
     fun loadAdmin() {
@@ -381,9 +429,10 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val section = mutable.value.adminSection
                 val page = mutable.value.adminPage
-                val result = withContext(Dispatchers.IO) { api.adminContent(section, page) }
+                val query = if (section == AdminSection.USERS) mutable.value.userQuery else ""
+                val result = withContext(Dispatchers.IO) { api.adminContent(section, page, query) }
                 if (mutable.value.screen == Screen.DASHBOARD && mutable.value.adminSection == section &&
-                    mutable.value.adminPage == page)
+                    mutable.value.adminPage == page && mutable.value.userQuery == query)
                     mutable.value = mutable.value.copy(adminContent = result, adminError = false)
             } catch (error: HttpFailure) {
                 if (error.code == 401 || error.code == 403) {
@@ -503,7 +552,9 @@ class MainActivity : ComponentActivity() {
                 AdminDashboard(padding, ui.siteName, access, ui.adminSection, ui.adminPage, ui.adminContent,
                     ui.busy, ui.adminError, vm::selectAdmin, vm::changeAdminPage,
                     vm::refreshAdmin, vm::refresh, vm::logout, vm::changeSiteName, vm::updateSitePreferences,
-                    vm::saveSeoDraft, vm::updateAnnouncement)
+                    vm::saveSeoDraft, vm::updateAnnouncement, ui.userQuery,
+                    ui.userSelection, ui.userActivity, ui.userActivityError,
+                    vm::searchAdminUsers, vm::selectAdminUser, vm::clearAdminUser, vm::loadAdminUserActivity)
             }
         } else AuthFrame(padding, title, subtitle, ui.busy, ui.siteName) {
             // Form state is RAM only: no rememberSaveable/SavedState for passwords, OTPs or email tokens.

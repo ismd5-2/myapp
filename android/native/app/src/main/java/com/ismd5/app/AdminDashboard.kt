@@ -12,6 +12,8 @@ import androidx.compose.ui.unit.dp
 import com.ismd5.core.AdminAccess
 import com.ismd5.core.AdminContent
 import com.ismd5.core.AdminGroup
+import com.ismd5.core.AdminUser
+import com.ismd5.core.AdminUserActivity
 import com.ismd5.core.AdminSection
 import com.ismd5.core.SitePreferences
 import com.ismd5.core.SiteAnnouncement
@@ -236,6 +238,69 @@ private fun metricLabel(key: String) = when (key) {
     }
 }
 
+@Composable private fun UsersPanel(
+    users: List<AdminUser>, query: String, selected: AdminUser?,
+    activity: AdminUserActivity?, failed: Boolean, busy: Boolean,
+    search: (String) -> Unit, select: (String) -> Unit,
+    back: () -> Unit, retry: () -> Unit
+) {
+    if (selected != null) {
+        OutlinedButton(onClick = back, enabled = !busy) {
+            Text(stringResource(R.string.admin_user_back))
+        }
+        Text(selected.name, style = MaterialTheme.typography.titleLarge)
+        Text(selected.email, style = MaterialTheme.typography.bodyMedium)
+        Text(stringResource(R.string.admin_user_role) + ": " + selected.role)
+        Text(stringResource(R.string.admin_user_status) + ": " + selected.status)
+        if (failed) {
+            Text(stringResource(R.string.admin_user_activity_error), color = MaterialTheme.colorScheme.error)
+            OutlinedButton(onClick = retry, enabled = !busy) { Text(stringResource(R.string.retry)) }
+        } else if (activity != null) {
+            Text(stringResource(R.string.admin_user_activity), style = MaterialTheme.typography.titleMedium)
+            val fields = listOf(
+                R.string.admin_user_login_at to activity.lastLoginAt,
+                R.string.admin_user_last_seen to activity.lastSeenAt,
+                R.string.admin_user_login_ip to activity.lastLoginIp,
+                R.string.admin_user_last_path to activity.lastPath,
+                R.string.admin_user_2fa to stringResource(if (activity.twoFactorActive)
+                    R.string.admin_user_yes else R.string.admin_user_no),
+                R.string.admin_user_enrolled to stringResource(if (activity.twoFactorEnrolled)
+                    R.string.admin_user_yes else R.string.admin_user_no)
+            )
+            fields.forEach { (label, value) ->
+                Text(stringResource(label), style = MaterialTheme.typography.labelMedium)
+                Text(value.ifBlank { stringResource(R.string.admin_user_unknown) })
+            }
+            OutlinedButton(onClick = retry, enabled = !busy) {
+                Text(stringResource(R.string.admin_refresh))
+            }
+        }
+        return
+    }
+    var term by remember(query) { mutableStateOf(query) }
+    OutlinedTextField(value = term, onValueChange = { if (it.length <= 100) term = it },
+        modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !busy,
+        label = { Text(stringResource(R.string.admin_user_search)) })
+    OutlinedButton(onClick = { search(term.trim()) },
+        enabled = !busy && term.trim() != query && term.none(Char::isISOControl)) {
+        Text(stringResource(R.string.admin_user_search_action))
+    }
+    users.forEach { user ->
+        ElevatedCard(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(user.name, style = MaterialTheme.typography.titleSmall)
+                Text(user.email, style = MaterialTheme.typography.bodySmall)
+                Text(user.role + " · " + user.status,
+                    style = MaterialTheme.typography.labelSmall)
+                OutlinedButton(onClick = { select(user.id) }, enabled = !busy) {
+                    Text(stringResource(R.string.admin_user_details))
+                }
+            }
+        }
+    }
+    if (users.isEmpty()) Text(stringResource(R.string.admin_empty))
+}
+
 @Composable internal fun AdminDashboard(
     padding: PaddingValues, siteName: String, access: AdminAccess, section: AdminSection, page: Int,
     data: AdminContent?, busy: Boolean, failed: Boolean,
@@ -243,7 +308,10 @@ private fun metricLabel(key: String) = when (key) {
     retry: () -> Unit, refreshSession: () -> Unit, logout: () -> Unit,
     changeSiteName: (String) -> Unit, updateSitePreferences: (SitePreferences) -> Unit,
     saveSeoDraft: (String, String) -> Unit,
-    updateAnnouncement: (SiteAnnouncement) -> Unit
+    updateAnnouncement: (SiteAnnouncement) -> Unit,
+    userQuery: String, selectedUser: AdminUser?, userActivity: AdminUserActivity?, userActivityError: Boolean,
+    searchUsers: (String) -> Unit, selectUser: (String) -> Unit,
+    backToUsers: () -> Unit, retryUserActivity: () -> Unit
 ) {
     var group by remember { mutableStateOf(section.group) }
     val allowed = remember(access) { AdminSection.entries.filter { it.permitted(access) } }
@@ -334,7 +402,11 @@ private fun metricLabel(key: String) = when (key) {
                         }
                     }
                 }
-                data.rows.forEach { row ->
+                if (section == AdminSection.USERS) {
+                    UsersPanel(data.users, userQuery, selectedUser, userActivity, userActivityError,
+                        busy, searchUsers, selectUser, backToUsers, retryUserActivity)
+                }
+                if (section != AdminSection.USERS) data.rows.forEach { row ->
                     OutlinedCard(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(14.dp)) {
                             Text(row.title, style = MaterialTheme.typography.titleSmall)
@@ -344,9 +416,9 @@ private fun metricLabel(key: String) = when (key) {
                         }
                     }
                 }
-                if (data.metrics.isEmpty() && data.rows.isEmpty())
+                if (section != AdminSection.USERS && data.metrics.isEmpty() && data.rows.isEmpty())
                     Text(stringResource(R.string.admin_empty))
-                if (section.pageable) {
+                if (section.pageable && selectedUser == null) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         OutlinedButton(onClick = { changePage(-1) }, enabled = page > 1 && !busy) {
                             Text(stringResource(R.string.admin_previous))
