@@ -194,13 +194,17 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
         if (title.isBlank() || title.length > 120) throw ProtocolFailure()
         return NativeStatus(data.flag("maintenance"), title)
     }
-    @Synchronized fun adminContent(section: AdminSection, page: Int = 1): AdminContent {
+    @Synchronized fun adminContent(section: AdminSection, page: Int = 1, search: String = ""): AdminContent {
         require(page in 1..10000)
+        require(search.length <= 100 && search.none(Char::isISOControl))
+        require(section == AdminSection.USERS || search.isEmpty())
         // Reuse server-protected endpoints. Do not fabricate grants or expose raw JSON to UI.
         val url = base.newBuilder().encodedPath(section.path).apply {
             if (section.pageable) {
                 addQueryParameter("page", page.toString())
                 addQueryParameter("limit", "20")
+                if (section == AdminSection.USERS && search.isNotBlank())
+                    addQueryParameter("q", search.trim())
             }
         }.build()
         client.newCall(Request.Builder().url(url).header("Accept", "application/json")
@@ -227,6 +231,11 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
             return AdminContract.parse(section, envelopeAny(response.code, text), page)
         }
     }
+    @Synchronized fun adminUserActivity(id: String): AdminUserActivity {
+        require(Regex("^[a-fA-F0-9]{24}$").matches(id))
+        return AdminUserActivity.from(request("/api/admin/users/" + id + "/activity", method = "GET"))
+    }
+
     @Synchronized fun bootstrap(language: String): Bootstrap {
         cookies.language(language)
         if (!restored) {

@@ -184,4 +184,21 @@
     <string name="admin_announcement_template_readonly">The current announcement uses a template. Edit it in the Website Dashboard; native editing is disabled.</string>
     <string name="admin_announcement_saved">Visitor announcement saved on the server.</string>
     <string name="admin_announcement_conflict">Announcement settings changed on the server. Reload and review before saving.</string>
+    <string name="admin_user_search">Search users by name, username or email</string>
+    <string name="admin_user_search_action">Search</string>
+    <string name="admin_user_details">View activity</string>
+    <string name="admin_user_back">Back to users</string>
+    <string name="admin_user_role">Role</string>
+    <string name="admin_user_status">Status</string>
+    <string name="admin_user_activity">Login and account activity</string>
+    <string name="admin_user_login_at">Last login</string>
+    <string name="admin_user_last_seen">Last seen</string>
+    <string name="admin_user_login_ip">Last login IP</string>
+    <string name="admin_user_last_path">Last visited path</string>
+    <string name="admin_user_2fa">Two-factor authentication active</string>
+    <string name="admin_user_enrolled">Two-factor authentication enrolled</string>
+    <string name="admin_user_yes">Yes</string>
+    <string name="admin_user_no">No</string>
+    <string name="admin_user_unknown">No information</string>
+    <string name="admin_user_activity_error">Unable to load this user's activity. Try again.</string>
 </resources>
