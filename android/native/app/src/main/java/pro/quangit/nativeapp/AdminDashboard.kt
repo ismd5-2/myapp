@@ -1,61 +1,118 @@
 package pro.quangit.nativeapp
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import pro.quangit.core.AdminContent
-import pro.quangit.core.AdminSection
 import pro.quangit.core.AdminAccess
+import pro.quangit.core.AdminContent
+import pro.quangit.core.AdminGroup
+import pro.quangit.core.AdminSection
+
+private fun sectionLabel(section: AdminSection) = when (section) {
+    AdminSection.OVERVIEW -> R.string.admin_overview
+    AdminSection.USERS -> R.string.admin_users
+    AdminSection.ADDONS -> R.string.admin_addons
+    AdminSection.AUDIT -> R.string.admin_audit
+    AdminSection.PERMISSIONS -> R.string.admin_permissions
+    AdminSection.SITE -> R.string.admin_site
+    AdminSection.SEO -> R.string.admin_seo
+    AdminSection.ANALYTICS -> R.string.admin_analytics
+    AdminSection.FEATURES -> R.string.admin_features
+    AdminSection.WALLETS -> R.string.admin_wallets
+    AdminSection.DEPOSITS -> R.string.admin_deposits
+    AdminSection.PRODUCTS -> R.string.admin_products
+    AdminSection.ORDERS -> R.string.admin_orders
+    AdminSection.AFFILIATE -> R.string.admin_affiliate
+    AdminSection.SYSTEM -> R.string.admin_system
+    AdminSection.CRON -> R.string.admin_cron
+    AdminSection.BACKUPS -> R.string.admin_backups
+    AdminSection.EMAILS -> R.string.admin_emails
+    AdminSection.JOBS -> R.string.admin_jobs
+    AdminSection.INCIDENTS -> R.string.admin_incidents
+    AdminSection.STORAGE -> R.string.admin_storage
+    AdminSection.SECURITY -> R.string.admin_security
+    AdminSection.MIGRATIONS -> R.string.admin_migrations
+}
+private fun groupLabel(group: AdminGroup) = when (group) {
+    AdminGroup.HOME -> R.string.admin_group_home
+    AdminGroup.WEBSITE -> R.string.admin_group_website
+    AdminGroup.BUSINESS -> R.string.admin_group_business
+    AdminGroup.OPERATIONS -> R.string.admin_group_operations
+}
+private fun metricLabel(key: String) = when (key) {
+    "users" -> R.string.metric_users
+    "admins" -> R.string.metric_admins
+    "cronJobs" -> R.string.metric_cron
+    "backups" -> R.string.metric_backups
+    "total" -> R.string.metric_total
+    "appName" -> R.string.metric_app_name
+    "theme" -> R.string.metric_theme
+    "language" -> R.string.metric_language
+    "pageLoader" -> R.string.metric_page_loader
+    "maintenance" -> R.string.metric_maintenance
+    "revision", "version" -> R.string.metric_revision
+    "publishedAt" -> R.string.metric_published
+    "visitors" -> R.string.metric_visitors
+    "sessions" -> R.string.metric_sessions
+    "pageViews" -> R.string.metric_pageviews
+    "blocked" -> R.string.metric_blocked
+    "challenges" -> R.string.metric_challenges
+    "quarantined" -> R.string.metric_quarantined
+    "files" -> R.string.metric_files
+    "bytes", "used" -> R.string.metric_storage
+    else -> R.string.metric_system
+}
 
 @Composable internal fun AdminDashboard(
-    padding: PaddingValues, siteName: String, access: AdminAccess, section: AdminSection,
+    padding: PaddingValues, siteName: String, access: AdminAccess, section: AdminSection, page: Int,
     data: AdminContent?, busy: Boolean, failed: Boolean,
-    select: (AdminSection) -> Unit, retry: () -> Unit, refreshSession: () -> Unit, logout: () -> Unit
+    select: (AdminSection) -> Unit, changePage: (Int) -> Unit,
+    retry: () -> Unit, refreshSession: () -> Unit, logout: () -> Unit
 ) {
-    Column(Modifier.fillMaxSize().padding(padding).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(siteName, style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.primary)
+    var group by remember { mutableStateOf(section.group) }
+    val allowed = remember(access) { AdminSection.entries.filter { it.permitted(access) } }
+    Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(siteName, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
         Text(stringResource(R.string.admin_dashboard), style = MaterialTheme.typography.headlineSmall)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AdminSection.entries.filter { it.permitted(access) }.forEach { item ->
-                FilterChip(selected = section == item,
-                    onClick = { select(item) }, enabled = !busy,
-                    label = { Text(stringResource(when (item) {
-                        AdminSection.OVERVIEW -> R.string.admin_overview
-                        AdminSection.USERS -> R.string.admin_users
-                        AdminSection.ADDONS -> R.string.admin_addons
-                        AdminSection.SYSTEM -> R.string.admin_system
-                        AdminSection.AUDIT -> R.string.admin_audit
-                    })) })
+            AdminGroup.entries.filter { candidate -> allowed.any { it.group == candidate } }.forEach { item ->
+                FilterChip(selected = group == item, onClick = {
+                    group = item
+                    allowed.firstOrNull { it.group == item }?.let(select)
+                }, enabled = !busy,
+                    label = { Text(stringResource(groupLabel(item))) })
             }
         }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            allowed.filter { it.group == group }.forEach { item ->
+                FilterChip(selected = section == item, onClick = { select(item) }, enabled = !busy,
+                    label = { Text(stringResource(sectionLabel(item))) })
+            }
+        }
+        Text(stringResource(R.string.admin_readonly), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (failed) {
                 Text(stringResource(R.string.admin_load_failed), color = MaterialTheme.colorScheme.error)
-                OutlinedButton(onClick = retry) { Text(stringResource(R.string.retry)) }
+                OutlinedButton(onClick = retry, enabled = !busy) { Text(stringResource(R.string.retry)) }
             } else if (!busy && data != null) {
                 data.metrics.forEach { metric ->
                     ElevatedCard(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(14.dp)) {
-                            Text(stringResource(when (metric.title) {
-                                "users" -> R.string.metric_users
-                                "admins" -> R.string.metric_admins
-                                "cronJobs" -> R.string.metric_cron
-                                "backups" -> R.string.metric_backups
-                                "total" -> R.string.metric_total
-                                else -> R.string.metric_system
-                            }), style = MaterialTheme.typography.labelMedium)
-                            Text(metric.detail, style = MaterialTheme.typography.titleLarge)
+                            Text(stringResource(metricLabel(metric.title)),
+                                style = MaterialTheme.typography.labelMedium)
+                            Text(metric.detail, style = MaterialTheme.typography.titleMedium)
                         }
                     }
                 }
@@ -71,10 +128,25 @@ import pro.quangit.core.AdminAccess
                 }
                 if (data.metrics.isEmpty() && data.rows.isEmpty())
                     Text(stringResource(R.string.admin_empty))
+                if (section.pageable) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        OutlinedButton(onClick = { changePage(-1) }, enabled = page > 1 && !busy) {
+                            Text(stringResource(R.string.admin_previous))
+                        }
+                        Text(stringResource(R.string.admin_page, page))
+                        OutlinedButton(onClick = { changePage(1) }, enabled = data.hasNext && !busy) {
+                            Text(stringResource(R.string.admin_next))
+                        }
+                    }
+                }
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = refreshSession, enabled = !busy, modifier = Modifier.weight(1f)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedButton(onClick = retry, enabled = !busy) {
+                Text(stringResource(R.string.admin_refresh))
+            }
+            TextButton(onClick = refreshSession, enabled = !busy) {
                 Text(stringResource(R.string.recheck))
             }
             TextButton(onClick = logout, enabled = !busy) {

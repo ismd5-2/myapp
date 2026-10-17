@@ -2,69 +2,128 @@ package pro.quangit.core
 
 import kotlinx.serialization.json.*
 
-enum class AdminSection(val grant: String?, val path: String) {
-    OVERVIEW(null, "/api/admin"),
-    USERS("users.read", "/api/admin/users"),
-    ADDONS("addons.manage", "/api/admin/addons"),
-    SYSTEM("system.read", "/api/admin/system/monitor"),
-    AUDIT("audit.read", "/api/admin/audit");
+enum class AdminGroup { HOME, WEBSITE, BUSINESS, OPERATIONS }
 
-    fun permitted(access: AdminAccess): Boolean = access.available && (grant == null || access.can(grant))
+enum class AdminSection(
+    val group: AdminGroup, val grant: String?, val path: String, val pageable: Boolean = false
+) {
+    OVERVIEW(AdminGroup.HOME, null, "/api/admin"),
+    USERS(AdminGroup.HOME, "users.read", "/api/admin/users", true),
+    ADDONS(AdminGroup.HOME, "addons.manage", "/api/admin/addons"),
+    AUDIT(AdminGroup.HOME, "audit.read", "/api/admin/audit"),
+    PERMISSIONS(AdminGroup.HOME, "permissions.read", "/api/admin/core/permissions"),
+
+    SITE(AdminGroup.WEBSITE, "settings.read", "/api/admin/site-settings"),
+    SEO(AdminGroup.WEBSITE, "seo.read", "/api/admin/seo"),
+    ANALYTICS(AdminGroup.WEBSITE, "analytics.read", "/api/admin/analytics/dashboard"),
+    FEATURES(AdminGroup.WEBSITE, "features.read", "/api/admin/core/features"),
+
+    WALLETS(AdminGroup.BUSINESS, "wallets.read", "/api/admin/wallets", true),
+    DEPOSITS(AdminGroup.BUSINESS, "deposits.read", "/api/admin/deposits", true),
+    PRODUCTS(AdminGroup.BUSINESS, "commerce.read", "/api/admin/commerce/products"),
+    ORDERS(AdminGroup.BUSINESS, "commerce.read", "/api/admin/commerce/orders", true),
+    AFFILIATE(AdminGroup.BUSINESS, "affiliate.read", "/api/admin/affiliate/commissions", true),
+
+    SYSTEM(AdminGroup.OPERATIONS, "system.read", "/api/admin/system/monitor"),
+    CRON(AdminGroup.OPERATIONS, "cron.read", "/api/admin/cron"),
+    BACKUPS(AdminGroup.OPERATIONS, "backups.read", "/api/admin/backups"),
+    EMAILS(AdminGroup.OPERATIONS, "email.read", "/api/admin/emails"),
+    JOBS(AdminGroup.OPERATIONS, "jobs.read", "/api/admin/core/jobs", true),
+    INCIDENTS(AdminGroup.OPERATIONS, "incidents.read", "/api/admin/core/incidents", true),
+    STORAGE(AdminGroup.OPERATIONS, "storage.read", "/api/admin/core/storage"),
+    SECURITY(AdminGroup.OPERATIONS, "security.read", "/api/admin/security-defense"),
+    MIGRATIONS(AdminGroup.OPERATIONS, "migrations.read", "/api/admin/core/migrations");
+
+    fun permitted(access: AdminAccess): Boolean =
+        access.available && (grant == null || access.can(grant))
 }
 
 data class AdminRow(val title: String, val detail: String)
-data class AdminContent(val metrics: List<AdminRow>, val rows: List<AdminRow>)
+data class AdminContent(val metrics: List<AdminRow>, val rows: List<AdminRow>, val hasNext: Boolean = false)
 
 object AdminContract {
-    private fun JsonElement?.objOrNull() = this as? JsonObject
-    private fun JsonElement?.arrayOrEmpty() = this as? JsonArray ?: JsonArray(emptyList())
-    private fun JsonObject.value(key: String): String? =
-        (this[key] as? JsonPrimitive)?.takeUnless { it == JsonNull }?.content?.take(120)
-    private fun row(title: String?, detail: String?): AdminRow? =
-        title?.takeIf { it.isNotBlank() }?.let { AdminRow(it.take(120), (detail ?: "").take(240)) }
+    private fun JsonElement?.obj() = this as? JsonObject
+    private fun JsonObject.text(key: String): String? =
+        (get(key) as? JsonPrimitive)?.takeUnless { it == JsonNull }?.content?.take(120)
+    private fun JsonObject.first(vararg keys: String): String? =
+        keys.firstNotNullOfOrNull { text(it)?.takeIf(String::isNotBlank) }
+    private fun JsonObject.rows(): JsonArray {
+        for (key in listOf("items", "results", "records", "commissions", "orders", "products",
+            "wallets", "deposits", "features", "jobs", "incidents", "list", "entries")) {
+            (get(key) as? JsonArray)?.let { return it }
+        }
+        return JsonArray(emptyList())
+    }
+    private fun metric(obj: JsonObject?, vararg keys: String): List<AdminRow> =
+        keys.mapNotNull { key -> obj?.text(key)?.let { AdminRow(key, it) } }
+    private fun item(title: String?, detail: String?): AdminRow? =
+        title?.takeIf(String::isNotBlank)?.let { AdminRow(it.take(120), (detail ?: "").take(240)) }
 
-    fun parse(section: AdminSection, data: JsonElement): AdminContent {
-        val obj = data.objOrNull()
-        val metrics = mutableListOf<AdminRow>()
-        val rows = mutableListOf<AdminRow>()
-        when (section) {
-            AdminSection.OVERVIEW -> {
-                if (obj == null) throw ProtocolFailure()
-                for (key in listOf("users", "admins", "cronJobs", "backups"))
-                    obj.value(key)?.let { metrics.add(AdminRow(key, it)) }
-            }
-            AdminSection.USERS -> {
-                if (obj == null) throw ProtocolFailure()
-                obj.value("total")?.let { metrics.add(AdminRow("total", it)) }
-                for (user in obj["items"].arrayOrEmpty()) {
-                    val item = user.objOrNull() ?: throw ProtocolFailure()
-                    row(item.value("name") ?: item.value("username"), item.value("email") ?: item.value("role"))?.let(rows::add)
-                }
-            }
-            AdminSection.ADDONS -> {
-                val array = data as? JsonArray ?: throw ProtocolFailure()
-                for (addon in array) {
-                    val item = addon.objOrNull() ?: throw ProtocolFailure()
-                    val manifest = item["manifest"].objOrNull()
-                    row(manifest?.value("name") ?: item.value("name") ?: item.value("_id"),
-                        manifest?.value("version") ?: item.value("enabled"))?.let(rows::add)
-                }
-            }
-            AdminSection.SYSTEM -> {
-                if (obj == null) throw ProtocolFailure()
-                val latest = obj["latest"].objOrNull()
-                for (key in listOf("status", "checkedAt", "reason"))
-                    latest?.value(key)?.let { metrics.add(AdminRow(key, it)) }
-                if (latest != null && metrics.isEmpty()) metrics.add(AdminRow("monitor", "available"))
-            }
-            AdminSection.AUDIT -> {
-                if (obj == null) throw ProtocolFailure()
-                for (event in obj["items"].arrayOrEmpty()) {
-                    val item = event.objOrNull() ?: throw ProtocolFailure()
-                    row(item.value("action"), listOfNotNull(item.value("resource"), item.value("createdAt")).joinToString(" · "))?.let(rows::add)
-                }
+    // Explicit projections; never render raw administrative JSON, credentials, HTML or URLs.
+    fun parse(section: AdminSection, data: JsonElement, page: Int = 1): AdminContent {
+        require(page in 1..10000)
+        val obj = data.obj()
+        val metrics = when (section) {
+            AdminSection.OVERVIEW -> metric(obj, "users", "admins", "cronJobs", "backups")
+            AdminSection.SITE -> metric(obj, "appName", "theme", "language", "pageLoader", "maintenance")
+            AdminSection.SEO -> metric(obj, "revision", "version", "publishedAt")
+            AdminSection.ANALYTICS -> metric(obj?.get("stats").obj(), "visitors", "sessions", "pageViews")
+            AdminSection.SYSTEM -> metric(obj?.get("latest").obj(), "status", "checkedAt", "reason")
+            AdminSection.STORAGE -> metric(obj, "total", "used", "files", "bytes")
+            AdminSection.SECURITY -> metric(obj, "total", "blocked", "challenges", "quarantined")
+            else -> metric(obj, "total")
+        }.take(8)
+        if (section in setOf(AdminSection.OVERVIEW, AdminSection.SITE, AdminSection.SEO,
+                AdminSection.ANALYTICS, AdminSection.SYSTEM, AdminSection.STORAGE, AdminSection.SECURITY) &&
+            obj == null) throw ProtocolFailure()
+        if (section == AdminSection.ADDONS && data !is JsonArray) throw ProtocolFailure()
+        val source = when (section) {
+            AdminSection.PERMISSIONS -> obj?.get("roles") as? JsonArray ?: throw ProtocolFailure()
+            else -> data as? JsonArray ?: obj?.rows() ?: throw ProtocolFailure()
+        }
+        val rows = source.take(20).mapNotNull { entry ->
+            val record = entry.obj() ?: throw ProtocolFailure()
+            when (section) {
+                AdminSection.USERS -> item(record.first("name", "username", "email"),
+                    record.first("email", "role"))
+                AdminSection.ADDONS -> item(record["manifest"].obj()?.first("name")
+                    ?: record.first("_id", "name"), record["manifest"].obj()?.first("version")
+                    ?: record.first("enabled"))
+                AdminSection.AUDIT -> item(record.first("action"), listOfNotNull(
+                    record.first("resource"), record.first("createdAt")).joinToString(" · "))
+                AdminSection.PERMISSIONS -> item(record.first("name", "key"),
+                    record.first("description", "key"))
+                AdminSection.FEATURES -> item(record.first("name", "key"), record.first("enabled", "rollout"))
+                AdminSection.WALLETS -> item(record.first("name", "username", "userId", "user"),
+                    record.first("balance", "available", "currency"))
+                AdminSection.DEPOSITS -> item(record.first("reference", "code", "_id"),
+                    record.first("status", "amount"))
+                AdminSection.PRODUCTS -> item(record.first("name", "title", "sku", "_id"),
+                    record.first("price", "status"))
+                AdminSection.ORDERS -> item(record.first("orderCode", "code", "_id"),
+                    record.first("status", "total"))
+                AdminSection.AFFILIATE -> item(record.first("code", "reference", "_id"),
+                    record.first("status", "amount"))
+                AdminSection.CRON -> item(record.first("name", "key", "_id"),
+                    record.first("enabled", "schedule"))
+                AdminSection.BACKUPS -> item(record.first("name", "filename", "id"),
+                    record.first("createdAt", "size"))
+                AdminSection.EMAILS -> item(record.first("subject", "to", "_id"),
+                    record.first("status", "createdAt"))
+                AdminSection.JOBS -> item(record.first("name", "type", "_id"),
+                    record.first("status", "createdAt"))
+                AdminSection.INCIDENTS -> item(record.first("title", "name", "_id"),
+                    record.first("status", "severity"))
+                AdminSection.MIGRATIONS -> item(record.first("name", "id"),
+                    record.first("status", "appliedAt"))
+                else -> null
             }
         }
-        return AdminContent(metrics, rows.take(20))
+        val total = (obj?.get("total") as? JsonPrimitive)?.intOrNull
+        val more = section.pageable && when {
+            total != null -> page * 20 < total
+            else -> source.size >= 20
+        }
+        return AdminContent(metrics, rows, more)
     }
 }

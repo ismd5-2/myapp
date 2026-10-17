@@ -30,7 +30,8 @@ data class AuthUi(val screen: Screen = Screen.CONNECT, val busy: Boolean = false
     val captchaAvailable: Boolean = false, val challengeKind: ChallengeKind? = null, val session: SessionSnapshot = SessionSnapshot.Guest,
     val notice: String? = null, val noticeId: Int? = null, val browserUrl: String? = null,
     val maintenance: Boolean = false, val siteName: String = "QuangIT",
-    val adminSection: AdminSection = AdminSection.OVERVIEW, val adminContent: AdminContent? = null,
+    val adminSection: AdminSection = AdminSection.OVERVIEW, val adminPage: Int = 1,
+    val adminContent: AdminContent? = null,
     val adminError: Boolean = false)
 
 class AuthViewModel(app: Application) : AndroidViewModel(app) {
@@ -287,7 +288,21 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
         val verified = mutable.value.session as? SessionSnapshot.Verified ?: return
         if (mutable.value.screen != Screen.DASHBOARD || !section.permitted(verified.admin)) return
         if (mutable.value.adminSection == section) return
-        mutable.value = mutable.value.copy(adminSection = section, adminContent = null, adminError = false)
+        mutable.value = mutable.value.copy(adminSection = section, adminPage = 1,
+            adminContent = null, adminError = false)
+    }
+    fun changeAdminPage(delta: Int) {
+        val state = mutable.value
+        if (state.busy || state.screen != Screen.DASHBOARD || !state.adminSection.pageable ||
+            delta !in setOf(-1, 1) || delta == 1 && state.adminContent?.hasNext != true) return
+        val next = state.adminPage + delta
+        if (next !in 1..10000) return
+        mutable.value = state.copy(adminPage = next, adminContent = null, adminError = false)
+    }
+    fun refreshAdmin() {
+        if (mutable.value.screen != Screen.DASHBOARD || mutable.value.busy) return
+        mutable.value = mutable.value.copy(adminContent = null, adminError = false)
+        loadAdmin()
     }
     fun loadAdmin() {
         val current = mutable.value
@@ -297,8 +312,10 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
         operation {
             try {
                 val section = mutable.value.adminSection
-                val result = withContext(Dispatchers.IO) { api.adminContent(section) }
-                if (mutable.value.screen == Screen.DASHBOARD && mutable.value.adminSection == section)
+                val page = mutable.value.adminPage
+                val result = withContext(Dispatchers.IO) { api.adminContent(section, page) }
+                if (mutable.value.screen == Screen.DASHBOARD && mutable.value.adminSection == section &&
+                    mutable.value.adminPage == page)
                     mutable.value = mutable.value.copy(adminContent = result, adminError = false)
             } catch (error: HttpFailure) {
                 if (error.code == 401 || error.code == 403) {
@@ -354,7 +371,7 @@ class MainActivity : ComponentActivity() {
             LifecycleEventEffect(Lifecycle.Event.ON_START) { vm.foreground() }
             LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.background() }
             QuangitTheme {
-                LaunchedEffect(ui.screen, ui.adminSection, ui.adminError, ui.busy) {
+                LaunchedEffect(ui.screen, ui.adminSection, ui.adminPage, ui.adminError, ui.busy) {
                     if (ui.screen == Screen.DASHBOARD && !ui.busy && ui.adminContent == null && !ui.adminError) vm.loadAdmin()
                 }
                 AuthScreen(ui, vm, language) { url ->
@@ -408,8 +425,9 @@ class MainActivity : ComponentActivity() {
         } else if (ui.screen == Screen.DASHBOARD) {
             val access = (ui.session as? SessionSnapshot.Verified)?.admin
             if (access != null && access.available) {
-                AdminDashboard(padding, ui.siteName, access, ui.adminSection, ui.adminContent,
-                    ui.busy, ui.adminError, vm::selectAdmin, vm::loadAdmin, vm::refresh, vm::logout)
+                AdminDashboard(padding, ui.siteName, access, ui.adminSection, ui.adminPage, ui.adminContent,
+                    ui.busy, ui.adminError, vm::selectAdmin, vm::changeAdminPage,
+                    vm::refreshAdmin, vm::refresh, vm::logout)
             }
         } else AuthFrame(padding, title, subtitle, ui.busy, ui.siteName) {
             // Form state is RAM only: no rememberSaveable/SavedState for passwords, OTPs or email tokens.

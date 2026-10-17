@@ -111,9 +111,15 @@ class QuangitApi internal constructor(origin: String, baseClient: OkHttpClient, 
         if (title.isBlank() || title.length > 120) throw ProtocolFailure()
         return NativeStatus(data.flag("maintenance"), title)
     }
-    @Synchronized fun adminContent(section: AdminSection): AdminContent {
+    @Synchronized fun adminContent(section: AdminSection, page: Int = 1): AdminContent {
+        require(page in 1..10000)
         // Reuse server-protected endpoints. Do not fabricate grants or expose raw JSON to UI.
-        val url = base.newBuilder().encodedPath(section.path).build()
+        val url = base.newBuilder().encodedPath(section.path).apply {
+            if (section.pageable) {
+                addQueryParameter("page", page.toString())
+                addQueryParameter("limit", "20")
+            }
+        }.build()
         client.newCall(Request.Builder().url(url).header("Accept", "application/json")
             .header("Cache-Control", "no-store").build()).execute().use { response ->
             if (response.code in 300..399) throw ProtocolFailure()
@@ -135,7 +141,7 @@ class QuangitApi internal constructor(origin: String, baseClient: OkHttpClient, 
                 Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
                     .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString()
             } catch (_: Exception) { throw ProtocolFailure() }
-            return AdminContract.parse(section, envelopeAny(response.code, text))
+            return AdminContract.parse(section, envelopeAny(response.code, text), page)
         }
     }
     @Synchronized fun bootstrap(language: String): Bootstrap {
