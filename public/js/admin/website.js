@@ -260,7 +260,13 @@
         request("/api/admin/site-settings"),
         hasGrant("layout.read") ? request("/api/admin/site-code") : {},
         hasGrant("email.read") ? request("/api/admin/smtp") : {},
-        hasGrant("cron.read") ? request("/api/admin/cron") : [],
+        hasGrant("cron.read")
+          ? Promise.all(
+              ["backup_cleanup", "audit_cleanup", "analytics_cleanup"].map(task =>
+                request("/api/admin/cron?task=" + encodeURIComponent(task) + "&limit=1")
+              )
+            ).then(pages => pages.flatMap(page => page.items))
+          : [],
         hasGrant("email.read") ? request("/api/admin/email-templates") : {}
       ]);
 
