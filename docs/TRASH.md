@@ -6,7 +6,7 @@ Không sao chép rồi hard-delete nguồn. Field _trash trong document gốc c�
 
 TrashResource giữ collection/owner/grants của resource. Registry này bền vững khi addon tắt; restore chỉ cho provider đang nạp, purge vẫn được phép theo chủ sở hữu. Không có TTL trên nguồn: dọn qua retention trash (mặc định 30 ngày, 1–3650), cron retention_cleanup hiện có hoặc thao tác manual tại Lưu giữ dữ liệu. Mỗi resource tối đa 20 batch × 500 bản ghi/lượt; phần còn lại được xử lý ở lượt tiếp theo. Purge kiểm tra lại UUID/cutoff để không xóa bản vừa khôi phục. Audit trash.discard/restore/purge/retention_purge; realtime core:trash theo quyền resource và account:trash cho chủ dữ liệu addon. Không HTTP polling.
 
-Admin API /api/admin/core/trash: GET list; POST /:resource/:deletionId/restore; DELETE /:resource/:deletionId. Account addon API tương tự ở /api/auth/trash, chỉ resource có ownerField và chỉ tài khoản hiện tại; không truy cập core.features qua API tài khoản. Các API dùng cookie/session và CSRF như phần còn lại. Bảng tải 10 dòng, append 10 ở ngưỡng 70%; snapshot là preview giới hạn, không phải bản backup đầy đủ.
+Admin API /api/admin/core/trash: GET list; POST /:resource/:deletionId/restore; DELETE /:resource/:deletionId. Account addon API tương tự ở /api/auth/trash, chỉ resource có ownerField và chỉ tài khoản hiện tại; không truy cập core.features qua API tài khoản. Các API dùng cookie/session và CSRF như phần còn lại. Bảng tải 10 dòng, append 10 ở ngưỡng 80%; snapshot là preview giới hạn, không phải bản backup đầy đủ.
 
 ## Native addon API
 

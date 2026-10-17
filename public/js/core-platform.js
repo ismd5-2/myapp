@@ -1157,11 +1157,17 @@ window.renderCorePlatform = async (panel, vi) => {
     await loadJobs(true);
     jobInfinite = App.infiniteTable({
       target: jobTable.body,
-      threshold: 0.7,
+      threshold: 0.8,
       hasMore: () => jobRows < jobTotal,
       loadMore: async () => {
+        const previousPage = jobPage;
         jobPage += 1;
-        await loadJobs(false);
+        try {
+          await loadJobs(false);
+        } catch (error) {
+          jobPage = previousPage;
+          throw error;
+        }
       }
     });
 
@@ -1378,11 +1384,17 @@ window.renderCorePlatform = async (panel, vi) => {
     await loadEvents(true);
     const eventInfinite = App.infiniteTable({
       target: eventTable.body,
-      threshold: 0.7,
+      threshold: 0.8,
       hasMore: () => eventRows < eventTotal,
       loadMore: async () => {
+        const previousPage = eventPage;
         eventPage += 1;
-        await loadEvents(false);
+        try {
+          await loadEvents(false);
+        } catch (error) {
+          eventPage = previousPage;
+          throw error;
+        }
       }
     });
     activeCleanup = () => {
@@ -3060,11 +3072,17 @@ window.renderCorePlatform = async (panel, vi) => {
     await load(true);
     const infinite = App.infiniteTable({
       target: shell.body,
-      threshold: 0.7,
+      threshold: 0.8,
       hasMore: () => rows < total,
       loadMore: async () => {
+        const previousPage = page;
         page += 1;
-        await load(false);
+        try {
+          await load(false);
+        } catch (error) {
+          page = previousPage;
+          throw error;
+        }
       }
     });
     const reload = () => load(true).catch(error => App.toast(error.message, true));

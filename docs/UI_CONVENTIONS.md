@@ -44,13 +44,15 @@ try {
 }
 ```
 
-## Bảng dữ liệu và tải thêm
+## Bảng dữ liệu và tải thêm — chuẩn bắt buộc
 
-- Table dữ liệu hiển thị tối đa **10 dòng ở lần đầu**.
-- Không dùng nút **Xem thêm / Load more** cho table. Khi người dùng cuộn xuống khoảng **70% chiều dài trang**, tự nạp thêm 10 dòng và append vào `tbody`.
-- Table có API phân trang/cursor phải dùng `App.infiniteTable({ target, hasMore, loadMore })` để chỉ gọi API khi cần; mỗi request ưu tiên `limit=10`.
-- Table nhỏ chưa có API phân trang được helper toàn cục chia thành từng cụm 10 dòng ở phía client. Có thể đặt `data-infinite-table="off"` cho table đặc biệt không được áp dụng quy tắc này.
-- Loader dùng spinner Bootstrap/Metronic ở cuối table, không tạo thêm nút thao tác và không reload trang.
+- Mặc định Infinite Scroll + Lazy Loading + AJAX/server-side pagination: tải thêm khi cuộn tới 80% chiều dài của TỪNG BẢNG, không dùng 80% của toàn trang.
+- Dùng App.infiniteTable({ target: tbody, hasMore, loadMore }) cho API page/cursor, kích thước lô ưu tiên 10 dòng. Phải gọi destroy() trong cleanup khi chuyển màn hình.
+- Helper hỗ trợ IntersectionObserver và fallback scroll, cuộn window hoặc vùng cuộn nội bộ, chặn request đồng thời, spinner Metronic và lỗi mạng có nút Thử lại (vi/en), không tự retry vô hạn.
+- Bộ lọc, tìm kiếm, sắp xếp và refresh phải reset trang/cursor và body, loại response đã cũ theo generation/request-id. Chỉ tăng page/cursor KHI request thành công để không bị mất trang khi retry.
+- Table ít dòng chưa có API vẫn được helper chung chia đợt hiện 10 dòng trong DOM; đó KHÔNG PHẢI lazy fetch hay virtual scrolling. Khi dữ liệu lớn phải ưu tiên API server-side. Virtual scrolling chỉ áp dụng sau khi kiểm tra chiều cao dòng, focus, form/action và trợ năng.
+- Ngoại lệ bảng chuyên dụng có thể dùng data-infinite-table="off" khi có lý do rõ ràng.
+- Kiểm thử: mobile/desktop, vùng scroll độc lập, API lỗi rồi retry, cuộn liên tục, lọc/tìm kiếm, rời trang, i18n và quyền API. Không chạy Full CI khi chưa có yêu cầu.
 
 ## Ngoại lệ hợp lý
 

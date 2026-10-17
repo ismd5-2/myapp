@@ -24,10 +24,13 @@ test("Admin remote lists use one shared 80% infiniteTable pagination with proper
     assert.match(js, /\.destroy\(\)/);
   }
   const helper = read("public/js/scripts.js");
-  assert.match(helper, /const check = async \(\) => \{/);
-  assert.match(helper, /if \(destroyed \|\| loading\) return/);
-  assert.match(helper, /if \(!hasMore\(\) \|\| pageScrollProgress\(\) < threshold\) return/);
-  assert.match(helper, /window\.removeEventListener\("scroll", onScroll\)/);
+  assert.match(helper, /const check = async \(force = false\) => \{/);
+  assert.match(helper, /if \(destroyed \|\| loading \|\| \(failed && !force\)\) return/);
+  assert.match(
+    helper,
+    /if \(!hasMore\(\) \|\| \(!force && tableScrollProgress\(table, scrollRoot\) < threshold\)\) return/
+  );
+  assert.match(helper, /\(scrollRoot \|\| window\)\.removeEventListener\("scroll", onScroll\)/);
 });
 
 test("All KPI icons on Analytics and Users resolve to bundled Metronic Font Awesome", () => {

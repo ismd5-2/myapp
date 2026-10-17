@@ -265,7 +265,7 @@ window.renderApiManagement = async (host, vi, has, isActive = () => true) => {
             history.append(historyWrap);
             historyInfinite = App.infiniteTable({
               target: hb,
-              threshold: 0.7,
+              threshold: 0.8,
               hasMore: () => shown < hours.length,
               loadMore: async () => appendHours()
             });
@@ -405,12 +405,18 @@ window.renderApiManagement = async (host, vi, has, isActive = () => true) => {
   App.socket?.on("connect", reload);
   const infinite = App.infiniteTable({
     target: body,
-    threshold: 0.7,
+    threshold: 0.8,
     hasMore: () => rows < total,
     loadMore: async () => {
       if (loading) return;
-      page++;
-      await load(false);
+      const previousPage = page;
+      page += 1;
+      try {
+        await load(false);
+      } catch (error) {
+        page = previousPage;
+        throw error;
+      }
     }
   });
   await load(true, state);

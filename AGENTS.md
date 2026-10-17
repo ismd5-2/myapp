@@ -1,3 +1,7 @@
+## Table Infinite Scroll — quy tắc bắt buộc cho tính năng hiện có và tương lai (2026-10-17)
+
+Toàn bộ bảng dữ liệu phải dùng chuẩn docs/UI_CONVENTIONS.md: ưu tiên server-side pagination/cursor + App.infiniteTable, tự tải ở ngưỡng 80% của từng bảng, spinner/retry Metronic, i18n vi/en, không request trùng. Mỗi module phải cleanup destroy khi rời màn hình; chỉ cập nhật page/cursor sau request thành công; reset/loại response cũ khi filter/search/sort. Helper local reveal 10 dòng chỉ dành cho bảng nhỏ, KHÔNG được coi là API pagination hoặc virtualization. Bảng rất lớn phải đánh giá virtualization riêng; tuyệt đối không bật bừa cho bảng có input/action/chiều cao biến đổi. Không chạy Full CI nếu chưa được yêu cầu.
+
 ## Quy tắc mới bắt buộc — Hướng dẫn Hệ Thống / Hệ Thống Nâng Cao (2026-10-15)
 
 Mọi chức năng mới hoặc nút/trạng thái/kiểu tác vụ mới trong **Admin → Hệ Thống** hoặc **Admin → Hệ Thống Nâng Cao** phải có hướng dẫn sử dụng thực tế, đầy đủ **tiếng Việt và tiếng Anh** cùng thay đổi mã. Hệ Thống dùng `system_guide.<id>` (8 phần); Hệ Thống Nâng Cao dùng `core_help.<id>` (10 phần). Nút **Hướng dẫn sử dụng** tự gắn theo tab và quyền hiện có. Không để placeholder; phải mô tả từng nút, điều kiện, quyền, các bước, trạng thái, lỗi, xác minh thành công và rủi ro/rollback. Nếu bổ sung chức năng con trong tab cũ, cập nhật hướng dẫn của tab đó.

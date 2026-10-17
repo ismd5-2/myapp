@@ -13,6 +13,11 @@ Mô tả chức năng, màn hình, API và ảnh hưởng thực tế.
 
 Tài liệu quy chuẩn: `docs/ADMIN_GUIDE_POLICY.md`.
 
+## Checklist bảng dữ liệu — nếu PR thêm/sửa bảng
+
+- [ ] Dùng App.infiniteTable cho dữ liệu phân trang; ngưỡng 80% theo chính bảng, loader/retry Metronic, vi/en.
+- [ ] Phân trang server-side/cursor cho danh sách lớn, reset bộ lọc/tìm kiếm/sort và tránh response cũ, gọi destroy khi rời trang.
+- [ ] Bảng nhỏ dùng fallback 10 dòng hoặc ghi lý do ngoại lệ data-infinite-table=off; đánh giá virtualization nếu rất lớn.
 ## Kiểm thử / triển khai
 
 Ghi commit SHA, các test liên quan, kết quả Fast CI và bằng chứng runtime nếu đã deploy. **Không chủ động chạy Full CI** trừ khi chủ dự án yêu cầu.

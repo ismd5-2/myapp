@@ -171,12 +171,18 @@ window.renderTrash = async (host, vi, has, isActive = () => true) => {
   filter.addEventListener("change", reload);
   const infinite = App.infiniteTable({
     target: body,
-    threshold: 0.7,
+    threshold: 0.8,
     hasMore: () => rows < total,
     loadMore: async () => {
       if (loading) return;
-      page++;
-      await load(false);
+      const previousPage = page;
+      page += 1;
+      try {
+        await load(false);
+      } catch (error) {
+        page = previousPage;
+        throw error;
+      }
     }
   });
   try {
