@@ -209,7 +209,7 @@
     <string name="admin_user_save">Save account changes</string>
     <string name="admin_user_edit_notice">Only regular accounts can be edited here. Disabling an account will revoke its sessions. Role and permissions stay unchanged.</string>
     <string name="admin_user_confirm">Confirm account change?</string>
-    <string name="admin_user_confirm_help">Account: %1. New name: %2. Status: %3. Disabling may immediately revoke login sessions.</string>
+    <string name="admin_user_confirm_help">Account: %1$s New name: %2$s Status: %3$s Disabling may immediately revoke login sessions.</string>
     <string name="admin_user_updated">User account updated. Latest server data will be loaded.</string>
     <string name="admin_user_conflict">This user changed on the server. Reload and review before saving.</string>
 </resources>

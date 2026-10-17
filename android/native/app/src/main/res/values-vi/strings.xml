@@ -209,7 +209,7 @@
     <string name="admin_user_save">Lưu thay đổi tài khoản</string>
     <string name="admin_user_edit_notice">Chỉ chỉnh sửa tài khoản thường. Vô hiệu hóa sẽ thu hồi các phiên đăng nhập. Không thay đổi vai trò hoặc quyền.</string>
     <string name="admin_user_confirm">Xác nhận thay đổi tài khoản?</string>
-    <string name="admin_user_confirm_help">Tài khoản: %1. Tên mới: %2. Trạng thái: %3. Vô hiệu hóa có thể thu hồi phiên đăng nhập ngay.</string>
+    <string name="admin_user_confirm_help">Tài khoản: %1$s Tên mới: %2$s Trạng thái: %3$s Vô hiệu hóa có thể thu hồi phiên đăng nhập ngay.</string>
     <string name="admin_user_updated">Đã cập nhật tài khoản. Hệ thống sẽ tải lại dữ liệu mới nhất.</string>
     <string name="admin_user_conflict">Tài khoản đã thay đổi trên máy chủ. Hãy tải lại và kiểm tra trước khi lưu.</string>
 </resources>
