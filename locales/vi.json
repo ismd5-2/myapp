@@ -2316,6 +2316,7 @@
       "ok": "Đồng ý"
     },
     "webhooks": {
+      "find_endpoint": "Tìm endpoint theo tên",
       "send_system_events_to_http_https_endpoints_with_hmac_signatures_a": "Gửi sự kiện của hệ thống đến HTTP/HTTPS endpoint. Mỗi lần gửi được ký HMAC và có lịch sử riêng.",
       "endpoint_name": "Tên endpoint",
       "events_comma_separated": "Sự kiện, phân cách bằng dấu phẩy",

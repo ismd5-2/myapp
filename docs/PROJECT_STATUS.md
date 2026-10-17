@@ -625,3 +625,21 @@ Roadmap core cũ P0 → P9 đã hoàn tất. Giai đoạn production-grade hiệ
 P7 hoàn tất ở core 1.38.1: provider đang bật phải có live PASS evidence, production browser smoke + admin browser matrix chạy trên GitHub runner hậu deploy và chỉ được ghi PASS cho đúng deployed SHA. Google/Facebook có foundation nhưng không là release-blocking khi admin chủ động tắt vì chưa cấu hình credential thật.
 
 Android native và gate thiết bị thật được theo dõi riêng tại [#81](https://github.com/isbase64/myapp/issues/81); chưa có chứng nhận Android/PWA/TWA thật.
+
+## Table Pagination Phase 2 — Cron follow-up (2026-10-17)
+
+Nhánh nối tiếp PR #105: Cron list + nested run history phân trang cursor 10 dòng/lô; Website cleanup chỉ query ba task cần. Giữ API cũ cho client legacy, index hỗ trợ, App.infiniteTable 80%, cleanup/retry. Không triển khai production từ worktree; exact-head CI và browser acceptance là gates riêng. Theo dõi Issue #104.
+
+## Table Pagination Phase 2 — Wallet follow-up (2026-10-17)
+
+Nhánh phát triển nối tiếp PR #106: server Wallet giữ phân trang cũ 20 mặc định, bổ sung tùy chọn limit 10 và Infinite Scroll 80% cho danh sách ví Admin + lịch sử ví cá nhân/chi tiết ví Admin. Không đổi logic số dư, thanh toán, chống giao dịch trùng hoặc quyền; có generation fences và cleanup. Đây là source/dev work, không chứng nhận browser/device QA hay production rollout. Issue #104 vẫn mở; Full CI chưa được yêu cầu.
+
+## Table Pagination Phase 2 — Website/Addons/Webhooks part 4 (2026-10-18)
+
+Nhánh phát triển nối tiếp PR #107: thêm cursor server-side (10 dòng/lô) cho Website configs, thẻ Addon Manager, Webhook delivery history với `App.infiniteTable` 80%; API không tham số/legacy vẫn tương thích, không chạm tới mutation/permission logic, cấu hình nhạy cảm tiếp tục được mask. Webhook endpoint filter còn lấy toàn bộ endpoint metadata; phase 2 chưa đóng. Chưa có nghiệm thu runtime/browsers/CI GitHub, không deploy production.
+
+Part 4 Fast CI gate: 55/56 PASS, 1 known-baseline addon worker `ERR_WORKER_INVALID_EXEC_ARGV` reproduced on clean main; separate Issue #108. PR MUST NOT merge/deploy or claim green until resolved, even though part-4 targeted tests passed 10/10. No Full CI.
+
+## Table Pagination Phase 2 — Part 5 (2026-10-18)
+
+Nhánh nối tiếp PR #109: Webhook Endpoints API/UI chuyển cursor 10/lô ở 80%; thêm API events riêng và autocomplete lựa chọn endpoint giới hạn 20; giữ quyền, secret redaction và legacy contract. Test unit, integration fixture đã bổ sung; chưa xác nhận browser/real Mongo/production. Issue #104 còn OPEN; blocker addon worker #108 cũng chưa giải quyết.

@@ -153,6 +153,9 @@
     );
     host.append(installer);
     let generation = 0;
+    let listGeneration = 0;
+    let listInfinite = null;
+    let destroyed = false;
     let pendingNotice = null;
     file.addEventListener("change", async () => {
       const current = ++generation;
@@ -312,18 +315,13 @@
     const list = node("div", "", "d-flex flex-column gap-5");
     host.append(list);
     async function refresh() {
-      const items = await request("");
-      if (!host.isConnected) return;
+      if (destroyed || !host.isConnected) return;
+      const version = ++listGeneration;
+      listInfinite?.destroy();
       list.replaceChildren();
-      if (!items.length)
-        list.append(
-          node(
-            "p",
-            App.t("frontend.addon_manager.no_utilities_installed_open_the_utility_library_to_install_one"),
-            "text-muted"
-          )
-        );
-      for (const item of items) {
+      let cursor = null;
+      let hasMore = true;
+      const renderCard = item => {
         const card = node("article", "", "card border border-gray-200 shadow-sm");
         const body = node("div", "", "card-body p-5");
         const heading = node("div", "", "d-flex align-items-center flex-wrap gap-2 mb-3");
@@ -652,7 +650,10 @@
                 App.t("frontend.addon_manager.disable_first_then_enter_the_utility_id_to_uninstall") + item._id
               );
               if (confirmation !== item._id) return;
-              const result = await request(`/${item._id}/uninstall`, { confirmation, deleteData: deleteData.checked });
+              const result = await request(`/${item._id}/uninstall`, {
+                confirmation,
+                deleteData: deleteData.checked
+              });
               pendingNotice = {
                 id: null,
                 text: App.t("frontend.addon_manager.utility_uninstalled_backup") + result.backup
@@ -666,8 +667,39 @@
         );
         body.append(remove);
         list.append(card);
-      }
+      };
+      const loadNext = async () => {
+        if (destroyed || !host.isConnected || version !== listGeneration || !hasMore) return;
+        const query = new URLSearchParams({ limit: "10" });
+        if (cursor) query.set("cursor", cursor);
+        const result = await request("?" + query.toString());
+        if (destroyed || !host.isConnected || version !== listGeneration) return;
+        if (!result.items.length && !list.children.length)
+          list.append(
+            node(
+              "p",
+              App.t("frontend.addon_manager.no_utilities_installed_open_the_utility_library_to_install_one"),
+              "text-muted"
+            )
+          );
+        result.items.forEach(renderCard);
+        cursor = result.nextCursor;
+        hasMore = Boolean(cursor);
+      };
+      listInfinite = App.infiniteTable({
+        target: list,
+        threshold: 0.8,
+        hasMore: () => !destroyed && version === listGeneration && hasMore,
+        loadMore: loadNext
+      });
+      await listInfinite.check(true);
     }
     await refresh();
+    return () => {
+      destroyed = true;
+      generation += 1;
+      listGeneration += 1;
+      listInfinite?.destroy();
+    };
   };
 })();

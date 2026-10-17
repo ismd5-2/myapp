@@ -9,7 +9,9 @@ const id = req => validation.objectId(req.params.id);
 async function audit(req, action, target) {
   await services.audit.record(req, { action: "webhook." + action, resource: "webhook", target });
 }
-router.get("/", async (req, res) => res.apiSuccess(await services.webhooks.list()));
+router.get("/", async (req, res) => res.apiSuccess(await services.webhooks.list(req.query)));
+router.get("/events", async (req, res) => res.apiSuccess(await services.webhooks.eventNames()));
+router.get("/options", async (req, res) => res.apiSuccess(await services.webhooks.options(req.query)));
 router.get("/deliveries", async (req, res) => res.apiSuccess(await services.webhooks.logs(req.query)));
 router.get("/deliveries/:id", async (req, res) => res.apiSuccess(await services.webhooks.detail(id(req))));
 router.post("/deliveries/:id/retry", async (req, res) => {

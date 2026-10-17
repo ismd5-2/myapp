@@ -35,5 +35,5 @@ const cronRunSchema = new mongoose.Schema(
   { timestamps: true, versionKey: false }
 );
 
-cronRunSchema.index({ job: 1, createdAt: -1 });
+cronRunSchema.index({ job: 1, createdAt: -1, _id: -1 });
 module.exports = mongoose.model("CronRun", cronRunSchema);

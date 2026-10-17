@@ -65,4 +65,5 @@ const cronJobSchema = new mongoose.Schema(
 );
 
 cronJobSchema.index({ enabled: 1, nextRunAt: 1 });
+cronJobSchema.index({ task: 1, name: 1, _id: 1 });
 module.exports = mongoose.model("CronJob", cronJobSchema);

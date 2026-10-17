@@ -28,6 +28,8 @@
     const loadScripts = ctx.loadScripts;
     const TABLE_PAGE_SIZE = ctx.TABLE_PAGE_SIZE;
     let editingKey = null;
+    let configsInfinite = null;
+    let configsGeneration = 0;
     let layoutCleanup = null;
     let disposed = false;
     const formDrafts = [];
@@ -87,6 +89,9 @@
     }
 
     async function configs() {
+      const generation = ++configsGeneration;
+      configsInfinite?.destroy();
+      configsInfinite = null;
       editingKey = null;
       panel.replaceChildren();
 
@@ -189,8 +194,7 @@
       listCard.append(listBody);
       panel.append(listCard);
 
-      const items = await request("/api/admin/configs");
-      for (const item of items) {
+      const renderConfigRow = item => {
         const row = node("tr");
         cell(row, node("span", item.key, "fw-bold text-gray-900"));
         // Cấu hình bí mật (mật khẩu/token/API key) được server che giá trị: chỉ báo "đã có giá trị".
@@ -249,8 +253,28 @@
         );
         cell(row, rowActions);
         body.append(row);
-      }
-      empty(body);
+      };
+      const appendConfigRows = items => items.forEach(renderConfigRow);
+      let cursor = null;
+      let hasMore = true;
+      const loadNext = async () => {
+        if (!ctx.isActive("configs") || generation !== configsGeneration || !listCard.isConnected || !hasMore) return;
+        const query = new URLSearchParams({ limit: "10" });
+        if (cursor) query.set("cursor", cursor);
+        const result = await request("/api/admin/configs?" + query.toString());
+        if (generation !== configsGeneration || !ctx.isActive("configs") || !listCard.isConnected) return;
+        appendConfigRows(result.items);
+        cursor = result.nextCursor;
+        hasMore = Boolean(cursor);
+        if (!body.children.length) empty(body);
+      };
+      configsInfinite = App.infiniteTable({
+        target: body,
+        threshold: 0.8,
+        hasMore: () => ctx.isActive("configs") && generation === configsGeneration && hasMore,
+        loadMore: loadNext
+      });
+      await configsInfinite.check(true);
     }
 
     async function site() {
@@ -260,7 +284,13 @@
         request("/api/admin/site-settings"),
         hasGrant("layout.read") ? request("/api/admin/site-code") : {},
         hasGrant("email.read") ? request("/api/admin/smtp") : {},
-        hasGrant("cron.read") ? request("/api/admin/cron") : [],
+        hasGrant("cron.read")
+          ? Promise.all(
+              ["backup_cleanup", "audit_cleanup", "analytics_cleanup"].map(task =>
+                request("/api/admin/cron?task=" + encodeURIComponent(task) + "&limit=1")
+              )
+            ).then(pages => pages.flatMap(page => page.items))
+          : [],
         hasGrant("email.read") ? request("/api/admin/email-templates") : {}
       ]);
 
@@ -1563,6 +1593,9 @@
     return {
       views: { site: siteView, configs, notifications, languages, layout },
       cleanup() {
+        configsGeneration += 1;
+        configsInfinite?.destroy();
+        configsInfinite = null;
         disposed = true;
         formDrafts.forEach(draft => draft.destroy());
         window.__layoutEditorCleanup?.();

@@ -35,8 +35,29 @@ const administration = express.Router();
 administration.use(noStore);
 administration.use(auth, admin, rateLimit({ windowMs: 60000, max: 40, scope: "addon-admin" }));
 administration.get("/", async (req, res) => {
-  const items = await Addon.find().sort({ _id: 1 }).lean();
-  return res.apiSuccess(items.map(manager.adminView));
+  // Older integrations can still request the full installed-addon collection.
+  if (req.query.limit === undefined && req.query.cursor === undefined) {
+    const items = await Addon.find().sort({ _id: 1 }).lean();
+    return res.apiSuccess(items.map(manager.adminView));
+  }
+  const limit = Number(req.query.limit === undefined ? 10 : req.query.limit);
+  const cursor = req.query.cursor;
+  if (
+    !Number.isSafeInteger(limit) ||
+    limit < 1 ||
+    limit > 100 ||
+    (cursor !== undefined && (typeof cursor !== "string" || !cursor || cursor.length > 200))
+  )
+    throw new AppError(400, "errors.validation");
+  const records = await Addon.find(cursor ? { _id: { $gt: cursor } } : {})
+    .sort({ _id: 1 })
+    .limit(limit + 1)
+    .lean();
+  const items = records.slice(0, limit);
+  return res.apiSuccess({
+    items: items.map(manager.adminView),
+    nextCursor: records.length > limit ? String(items[items.length - 1]._id) : null
+  });
 });
 administration.get("/compatibility", async (req, res) =>
   res.apiSuccess(await require("../services/addons/replicas").report())

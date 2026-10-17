@@ -66,12 +66,37 @@ function publicEndpoint(item) {
   delete output.secretEncrypted;
   return output;
 }
-async function list() {
-  const [items, events] = await Promise.all([
-    Endpoint.find().sort({ createdAt: -1 }).lean(),
-    CoreEvent.distinct("name")
-  ]);
-  return { items: items.map(publicEndpoint), events: [...new Set(["webhook.test", ...events])].sort() };
+async function eventNames() {
+  const events = await CoreEvent.distinct("name");
+  return { events: [...new Set(["webhook.test", ...events])].sort() };
+}
+async function list(query = {}) {
+  // Preserve the old combined response for integrations not using pagination.
+  if (query.limit === undefined && query.cursor === undefined) {
+    const [items, meta] = await Promise.all([Endpoint.find().sort({ createdAt: -1 }).lean(), eventNames()]);
+    return { items: items.map(publicEndpoint), events: meta.events };
+  }
+  const limit = query.limit === undefined ? 10 : validation.integer(query.limit, { min: 1, max: 100 });
+  if (limit === null) throw new AppError(400, "errors.validation");
+  const cursor = query.cursor === undefined ? null : validation.objectId(query.cursor);
+  const records = await Endpoint.find(cursor ? { _id: { $lt: cursor } } : {})
+    .sort({ _id: -1 })
+    .limit(limit + 1)
+    .lean();
+  const items = records.slice(0, limit);
+  return {
+    items: items.map(publicEndpoint),
+    nextCursor: records.length > limit ? String(items[items.length - 1]._id) : null
+  };
+}
+async function options(query = {}) {
+  const search = query.search === undefined ? "" : validation.text(query.search, { max: 100 });
+  const limit = query.limit === undefined ? 20 : validation.integer(query.limit, { min: 1, max: 30 });
+  if (search === null || limit === null) throw new AppError(400, "errors.validation");
+  // Return only labels and IDs for the searchable filter: no URLs, signing keys or configuration.
+  const filter = search ? { name: { $regex: "^" + validation.escapeRegex(search), $options: "i" } } : {};
+  const items = await Endpoint.find(filter).sort({ name: 1, _id: 1 }).limit(limit).select("_id name").lean();
+  return { items: items.map(item => ({ _id: String(item._id), name: item.name })) };
 }
 async function create(source, actor) {
   const data = normalize(source);
@@ -239,8 +264,47 @@ async function logs(query = {}) {
       throw new AppError(400, "errors.validation");
     filter.status = query.status;
   }
-  const page = Math.max(1, Number(query.page) || 1);
-  const limit = 20;
+  const limit = query.limit === undefined ? 20 : Number(query.limit);
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new AppError(400, "errors.validation");
+  const paged = query.paged === "1" || query.cursor !== undefined;
+  if (paged) {
+    let after = null;
+    if (query.cursor !== undefined) {
+      try {
+        if (typeof query.cursor !== "string" || !/^[a-zA-Z0-9_-]{1,512}$/.test(query.cursor))
+          throw new Error("Invalid cursor");
+        after = JSON.parse(Buffer.from(query.cursor, "base64url").toString("utf8"));
+        if (!after || typeof after.at !== "string" || typeof after.id !== "string") throw new Error("Invalid cursor");
+        validation.objectId(after.id);
+        const date = new Date(after.at);
+        if (!Number.isFinite(date.valueOf()) || date.toISOString() !== after.at) throw new Error("Invalid cursor");
+        after.at = date;
+      } catch (_) {
+        throw new AppError(400, "errors.validation");
+      }
+    }
+    if (after) filter.$or = [{ createdAt: { $lt: after.at } }, { createdAt: after.at, _id: { $lt: after.id } }];
+    const rows = await Delivery.find(filter)
+      .sort({ createdAt: -1, _id: -1 })
+      .limit(limit + 1)
+      .select("-body -history -dedupeKey")
+      .lean();
+    const items = rows.slice(0, limit);
+    const last = items[items.length - 1];
+    return {
+      items,
+      limit,
+      nextCursor:
+        rows.length > limit && last
+          ? Buffer.from(JSON.stringify({ at: new Date(last.createdAt).toISOString(), id: String(last._id) })).toString(
+              "base64url"
+            )
+          : null
+    };
+  }
+  // Keep legacy offset paging unchanged for existing integrations.
+  const page = query.page === undefined ? 1 : Number(query.page);
+  if (!Number.isSafeInteger(page) || page < 1 || page > 100000) throw new AppError(400, "errors.validation");
   const [items, total] = await Promise.all([
     Delivery.find(filter)
       .sort({ createdAt: -1 })
@@ -305,6 +369,8 @@ module.exports = {
   normalize,
   headers,
   list,
+  eventNames,
+  options,
   create,
   update,
   rotate,

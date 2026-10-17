@@ -920,3 +920,35 @@ Khi hoàn thành một mục:
 [Báo cáo nghiệm thu 16/10/2026](NAVIGATION_FINAL_ACCEPTANCE_20261016.md). N1–N7 đã merge/deploy; N8 PR #57 đã merge/deploy ngày 15/10. Trạng thái PR_REVIEW trong các snapshot triển khai cũ không còn là trạng thái hiện tại. Kiểm thử web mới, SHA, runtime và giới hạn được ghi ở báo cáo trên; không nâng nhãn bằng chứng baseline thành kết quả mới. Theo hướng ứng dụng Android thực thụ của chủ repository, nghiệm thu thiết bị được theo dõi riêng; Android/PWA/TWA thật chưa được chứng nhận.
 
 Android native và gate thiết bị thật được theo dõi riêng tại [#81](https://github.com/isbase64/myapp/issues/81); chưa có chứng nhận Android/PWA/TWA thật.
+
+## Table Pagination Phase 2 — Cron follow-up (2026-10-17)
+
+- [x] Source Cron job list và nested history: server cursor, 10 dòng/lô, 80%, retry/cleanup.
+- [x] Website cleanup chỉ truy vấn 3 task liên quan, API cũ còn giữ tương thích.
+- [ ] Browser/device acceptance, CI GitHub đúng head, merge/deploy cho đợt Cron.
+- [ ] Rà soát các bảng lớn còn lại và virtualization có chọn lọc trước khi đóng Issue #104.
+
+## Table Pagination Phase 2 — Wallet follow-up (2026-10-17)
+
+- [x] Source Wallet Admin directory: server page 10 + infinite scroll 80%, bộ lọc, cleanup, retry.
+- [x] Source Wallet user/Admin transaction history: cursor `sequence`, 10 dòng/lô + infinite scroll 80%.
+- [x] Giữ API default 20 và cơ chế tài chính hiện tại; regression unit mới cho API pagination.
+- [ ] GitHub exact-head CI và browser acceptance vi/en dark/light mobile/desktop, Mongodb thật, socket refresh khi loadMore đang chạy; merge/deploy chỉ sau gates.
+- [ ] Website, Addon Manager, Webhooks và các bảng khác còn cần phân loại fetch-all so với bảng nhỏ; Virtual Scrolling riêng khi đủ điều kiện.
+
+## Table Pagination Phase 2 — Part 4 (2026-10-18)
+
+- [x] Source: Website configs, Addon Manager cards và Webhook deliveries dùng server-side cursor/lazy append 10 dòng/lô ở ngưỡng 80%, có cleanup/retry/generation.
+- [x] Giữ các API legacy và che giá trị nhạy cảm; Webhook deliveries ổn định theo `createdAt,_id` và indexes.
+- [ ] Xử lý Webhook endpoint table/filter fetch-all và các bảng động còn lại; đánh giá Addon compatibility khi nhiều máy.
+- [ ] Real browser acceptance vi/en, dark/light, 320/390/desktop, Socket.IO khi đang load, network failure/retry, real Mongo index, GitHub exact-head CI, merge/deploy.
+- [ ] Addons độc lập/Android Native/Virtual Scrolling có chọn lọc và nghiệm thu trước khi đóng Issue #104.
+
+- [ ] Part 4 Fast CI blocker: existing addon sandbox `ERR_WORKER_INVALID_EXEC_ARGV` on main, tracked [#108](https://github.com/isbase64/myapp/issues/108); fix securely before releasing #104 part4.
+
+## Table Pagination Phase 2 — Part 5 (2026-10-18)
+
+- [x] Source: Webhook endpoint table phân trang cursor 10 dòng/lô/Infinite Scroll 80%, lựa chọn bộ lọc tìm kiếm endpoint riêng, dữ liệu options giới hạn 20.
+- [x] Legacy Webhook API, quyền và mã hóa signing keys không thay đổi; HTTP/unit regression được bổ sung.
+- [ ] Browser/integration trên MongoDB test độc lập, vi/en dark/light 320/390 desktop, socket/retry và real index acceptance.
+- [ ] Addons UI bên thứ ba, Admin lists còn lại, Android Native, Virtual Scrolling và CI/merge/deploy; #104 giữ OPEN.

@@ -26,6 +26,8 @@
       refreshing = null,
       next = null,
       revision = -1,
+      historyGeneration = 0,
+      historyInfinite = null,
       loadingMore = false;
     const base = admin ? "/api/admin/wallets/" + userId : "/api/wallet";
     let formDraft = null;
@@ -56,9 +58,6 @@
     table.append(body);
     wrap.append(table);
     host.append(wrap);
-    const more = button(t("more"), loadMore);
-    more.hidden = true;
-    host.append(more);
     const fail = error => {
       if (!disposed) App.toast(error.message || t("failed"), true);
     };
@@ -94,13 +93,19 @@
       }
     }
     async function refresh() {
+      historyGeneration += 1;
       dirty = true;
       if (refreshing) return refreshing;
       refreshing = (async () => {
         do {
           dirty = false;
-          const [account, history] = await Promise.all([request(base), request(base + "/transactions")]);
+          const currentGeneration = historyGeneration;
+          const [account, history] = await Promise.all([request(base), request(base + "/transactions?limit=10")]);
           if (disposed) return;
+          if (currentGeneration !== historyGeneration) {
+            dirty = true;
+            continue;
+          }
           if (account.revision < revision) {
             dirty = true;
             continue;
@@ -109,7 +114,7 @@
           balance.textContent = money(account.balance);
           rows(history.items, true);
           next = history.next;
-          more.hidden = !next;
+          if (!loadingMore) historyInfinite?.reset();
         } while (dirty && !disposed);
       })();
       try {
@@ -119,25 +124,29 @@
       }
     }
     async function loadMore() {
-      if (!next || loadingMore || disposed) return;
+      if (loadingMore) return;
+      if (refreshing) await refreshing;
+      if (!next || disposed || !host.isConnected) return;
       loadingMore = true;
-      more.disabled = true;
       const cursor = next,
-        version = revision;
+        version = revision,
+        generation = historyGeneration;
       try {
-        if (refreshing) await refreshing;
-        const history = await request(base + "/transactions?before=" + cursor);
-        if (disposed || version !== revision) return;
+        const history = await request(base + "/transactions?limit=10&before=" + encodeURIComponent(cursor));
+        if (disposed || !host.isConnected || version !== revision || generation !== historyGeneration) return;
         rows(history.items, false);
         next = history.next;
-        more.hidden = !next;
-      } catch (error) {
-        fail(error);
       } finally {
         loadingMore = false;
-        more.disabled = false;
+        if (generation !== historyGeneration) historyInfinite?.reset();
       }
     }
+    historyInfinite = App.infiniteTable({
+      target: body,
+      threshold: 0.8,
+      hasMore: () => !disposed && Boolean(next),
+      loadMore
+    });
     if (admin && write) {
       const form = node("form", "", "card card-body bg-light mb-6");
       form.dataset.walletForm = "1";
@@ -257,6 +266,8 @@
       refresh,
       cleanup() {
         disposed = true;
+        historyGeneration += 1;
+        historyInfinite?.destroy();
         formDraft?.destroy();
         App.socket?.off(admin ? "admin:wallet-changed" : "wallet:changed", changed);
         App.socket?.off("connect", reconnected);
