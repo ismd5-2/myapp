@@ -643,3 +643,7 @@ Part 4 Fast CI gate: 55/56 PASS, 1 known-baseline addon worker `ERR_WORKER_INVAL
 ## Table Pagination Phase 2 — Part 5 (2026-10-18)
 
 Nhánh nối tiếp PR #109: Webhook Endpoints API/UI chuyển cursor 10/lô ở 80%; thêm API events riêng và autocomplete lựa chọn endpoint giới hạn 20; giữ quyền, secret redaction và legacy contract. Test unit, integration fixture đã bổ sung; chưa xác nhận browser/real Mongo/production. Issue #104 còn OPEN; blocker addon worker #108 cũng chưa giải quyết.
+
+## Table Pagination Phase 2 — Food-order sample follow-up (2026-10-18)
+
+Sau release production #111, tiếp tục trên nhánh dev addon mẫu Menu & Đặt món: giữ business logic, bổ sung lô server page 10 cho đơn và góp ý + Infinite Scroll 80% trong Admin, cleanup khi đổi tab/unmount. Không đồng nhất commit addon sample với cập nhật addon cài sẵn trên production. Test unit/Fast CI và browser staging là gates riêng; chưa tự deploy lại addon. Issue #104 vẫn OPEN.

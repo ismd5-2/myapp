@@ -952,3 +952,10 @@ Android native và gate thiết bị thật được theo dõi riêng tại [#81
 - [x] Legacy Webhook API, quyền và mã hóa signing keys không thay đổi; HTTP/unit regression được bổ sung.
 - [ ] Browser/integration trên MongoDB test độc lập, vi/en dark/light 320/390 desktop, socket/retry và real index acceptance.
 - [ ] Addons UI bên thứ ba, Admin lists còn lại, Android Native, Virtual Scrolling và CI/merge/deploy; #104 giữ OPEN.
+
+## Table Pagination Phase 2 — Addon Menu & Đặt món Part 6 (2026-10-18)
+
+- [x] Source addon sample: Admin order cards và feedback cards tải server page 10 theo 80%, cleanup và retry, giữ cơ chế socket tự nhận đơn.
+- [x] `limit` API có validation, mặc định 30 tương thích phiên bản addon cũ; unit/regression bổ sung.
+- [ ] Nghiệm thu/trình duyệt thật, offset insert race khi dữ liệu lớn, addon upgrade trên test môi trường tách biệt; **chưa phát hành gói Addon đã cài**.
+- [ ] Các addons độc lập còn lại, Android Native, selective Virtual Scrolling và đóng checklist Issue #104 sau khi có bằng chứng.

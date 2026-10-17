@@ -682,6 +682,8 @@ module.exports = ({ host, Menu, Order }) => {
   async function feedbackList(query) {
     const page = Number(query.page || 1);
     if (!Number.isInteger(page) || page < 1 || page > 1000) fail("Trang không hợp lệ.");
+    const limit = query.limit === undefined ? 30 : Number(query.limit);
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) fail("Số dòng không hợp lệ.");
     const pipeline = [{ $unwind: "$feedback" }];
     if (query.productId) pipeline.push({ $match: { "feedback.productId": id(query.productId) } });
     const [result] = await Order.aggregate([
@@ -690,8 +692,8 @@ module.exports = ({ host, Menu, Order }) => {
         $facet: {
           items: [
             { $sort: { "feedback.at": -1, _id: -1, "feedback.productId": 1 } },
-            { $skip: (page - 1) * 30 },
-            { $limit: 30 },
+            { $skip: (page - 1) * limit },
+            { $limit: limit },
             {
               $project: {
                 _id: 0,
@@ -712,11 +714,13 @@ module.exports = ({ host, Menu, Order }) => {
       }
     ]);
     const total = result.total[0]?.count || 0;
-    return { items: result.items, total, page, pages: Math.max(1, Math.ceil(total / 30)) };
+    return { items: result.items, total, page, pages: Math.max(1, Math.ceil(total / limit)) };
   }
   async function orders(query) {
     const page = Number(query.page || 1);
     if (!Number.isInteger(page) || page < 1 || page > 1000) fail("Trang không hợp lệ.");
+    const limit = query.limit === undefined ? 30 : Number(query.limit);
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) fail("Số dòng không hợp lệ.");
     const filter = {};
     if (query.status && query.status !== "all") {
       if (!Object.hasOwn(TRANSITIONS, query.status)) fail("Trạng thái không hợp lệ.");
@@ -725,12 +729,12 @@ module.exports = ({ host, Menu, Order }) => {
     const [rows, total] = await Promise.all([
       Order.find(filter)
         .sort({ createdAt: -1, _id: -1 })
-        .skip((page - 1) * 30)
-        .limit(30)
+        .skip((page - 1) * limit)
+        .limit(limit)
         .lean(),
       Order.countDocuments(filter)
     ]);
-    return { items: rows.map(receipt), total, page, pages: Math.max(1, Math.ceil(total / 30)) };
+    return { items: rows.map(receipt), total, page, pages: Math.max(1, Math.ceil(total / limit)) };
   }
   async function status(orderId, input, user) {
     record(input);
