@@ -141,6 +141,7 @@ for (const [lang, width] of [
         { targets: (await counts()).targets, chats: (await counts()).chats },
         { targets: 10, chats: 10 }
       );
+      await page.click("[data-bot-tab=compose]");
       await page.click("[data-bot-targets] input[type=checkbox]");
       assert.match((await counts()).selected, /1/);
       // Two simultaneous scroll observers must only request one server page.
