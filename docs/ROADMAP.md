@@ -959,3 +959,50 @@ Android native và gate thiết bị thật được theo dõi riêng tại [#81
 - [x] `limit` API có validation, mặc định 30 tương thích phiên bản addon cũ; unit/regression bổ sung.
 - [ ] Nghiệm thu/trình duyệt thật, offset insert race khi dữ liệu lớn, addon upgrade trên test môi trường tách biệt; **chưa phát hành gói Addon đã cài**.
 - [ ] Các addons độc lập còn lại, Android Native, selective Virtual Scrolling và đóng checklist Issue #104 sau khi có bằng chứng.
+
+
+## Table Pagination Phase 2 — OSINT Scan History Part 7 (2026-10-18)
+
+- [x] Source OSINT (5 tools/gói hợp nhất): server cursor owner-scoped 10/lô, metadata provider chỉ tải lần đầu, hasActive chính xác.
+- [x] UI lịch sử quét Infinite Scroll 80%, tương thích legacy GET /, chống race/socket refresh, cleanup/retry.
+- [ ] MongoDB/browser runtime, upgrade addon đang cài, vi/en dark/light mobile/desktop; GitHub CI/merge chỉ sau nghiệm thu.
+- [ ] Các tiện ích khác còn fetch-all, Android Native và Virtual Scrolling có chọn lọc.
+
+
+## Table Pagination Phase 2 — Banking history part 8 (2026-10-18)
+
+- [x] Banking: transaction cursor 10/lô và transfer list cursor 10/lô (không còn giới hạn 100 khi cuộn), Infinite Scroll 80%, owner scope.
+- [x] Backward compatibility: old transaction default 50, old transfer array max 100; giữ nguyên xử lý chuyển tiền/OTP/đối soát và semver bump mẫu 1.3.0.
+- [ ] GitHub exact-head CI, Mongo sandbox DB, vi/en/dark/light/mobile/desktop, retry/offline/socket, chuyển khoản/OTP trong staging; thực hiện upgrade addon đã cài riêng sau backup/trust/acceptance.
+- [ ] Các addon còn lại, Android Native, selective Virtual Scrolling và nghiệm thu cuối Issue #104.
+
+
+## Table Pagination Phase 2 — Telegram Delivery Log Part 9 (2026-10-18)
+
+- [x] Telegram Bot sample: delivery history cursor `_id` 10/lô; Infinite Scroll 80%, legacy array 100 giữ nguyên; quyền và generation scope vẫn áp dụng.
+- [x] Tests HTTP, template vi/en và phiên bản Addon mẫu `1.2.0`.
+- [ ] Telegram chats/received updates vẫn bị cap 100; nâng cấp phải giữ selection broadcast và Mixed update IDs.
+- [ ] Real Mongo/browser/device, upgrade addon đang cài với backup/rollback, GitHub exact-head CI; Android Native và selective Virtual Scrolling vẫn nằm trong Issue #104.
+
+
+## Table Pagination Phase 2 — Telegram received updates part 10 (2026-10-18)
+
+- [x] Telegram received update history opt-in server cursor 10/lô hỗ trợ cả `_id` Mixed kiểu số/chuỗi, giữ API legacy và permission.
+- [x] UI Metronic Infinite Scroll ngưỡng 80%, cleanup/generation, i18n template và unit HTTP regression.
+- [ ] MongoDB staging kiểm chứng `$expr`/compound indexes, browser vi/en/mobile/light/dark, real socket/retry, upgrade installed-addon có backup/rollback.
+- [ ] Telegram chats/broadcast selection cap 100, Addons còn lại, Android Native và Virtual Scrolling có chọn lọc; Issue #104 chưa đóng.
+
+
+## Table Pagination Phase 2 — Telegram Chats + Broadcast Selection Part 11 (2026-10-18)
+
+- [x] API Telegram chats opt-in cursor/limit/search với `lastSeenAt,_id` hỗ trợ Mixed IDs, giữ array legacy và generation scope.
+- [x] UI hai bảng dùng chung cursor/10 dòng/lô, Infinite Scroll 80%, checkbox selection tồn tại qua load/search/refresh, retry/cleanup và i18n vi/en.
+- [x] Sample manifest Telegram `1.4.0` và HTTP/unit regression cho >100 chat, concurrent insert, search và access control.
+- [ ] GitHub CI trên đúng commit, MongoDB staging thật, vi/en/dark/light/mobile/desktop và manual broadcast selection acceptance.
+- [ ] Triển khai addon đã cài phải có backup/rollback; các module khác, Android Native, Virtual Scrolling nếu thực sự cần và đóng Issue #104 sau nghiệm thu.
+
+## Table Pagination Phase 2 — QR Studio Part 12
+
+- [x] QR Studio management UI: remote pagination 10/lô, 80% Infinite Scroll, filter/reset/generation/retry/cleanup; stable `_id` tie and compound owner index.
+- [x] QR Studio sample semver 1.5.0; giữ API legacy, permissions, mutation workflows.
+- [ ] Browser/mobile acceptance với QR thực, test upgrade Addon đã cài/backup/rollback và high-volume offset race; chỉ triển khai gói sau nghiệm thu.

@@ -2,7 +2,7 @@
   "apiVersion": 1,
   "id": "qr-studio",
   "name": "Tạo QR",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "core": ">=1.12.0 <2.0.0",
   "description": "Tạo và quản lý QR động: Event/Calendar, tạo hàng loạt, 30+ loại nội dung, thiết kế, file hosting, thống kê và scanner.",
   "entry": "server.js",

@@ -647,3 +647,32 @@ Nhánh nối tiếp PR #109: Webhook Endpoints API/UI chuyển cursor 10/lô ở
 ## Table Pagination Phase 2 — Food-order sample follow-up (2026-10-18)
 
 Sau release production #111, tiếp tục trên nhánh dev addon mẫu Menu & Đặt món: giữ business logic, bổ sung lô server page 10 cho đơn và góp ý + Infinite Scroll 80% trong Admin, cleanup khi đổi tab/unmount. Không đồng nhất commit addon sample với cập nhật addon cài sẵn trên production. Test unit/Fast CI và browser staging là gates riêng; chưa tự deploy lại addon. Issue #104 vẫn OPEN.
+
+
+## Table Pagination Phase 2 — Shared OSINT part 7 (2026-10-18)
+
+Sau release production #111 và Draft PR #112, tiếp tục nâng cấp source của 5 công cụ OSINT dùng chung: cursor phân trang 10 lần quét/lô, Infinite Scroll 80% cho bảng lịch sử, owner-scoped, tùy chọn legacy và `hasActive` chính xác, không thay quyền hoặc thực thi job. Các addon đã cài trên production **không tự cập nhật** từ source này; test HTTP/browser, cập nhật bundle/rollback cần nghiệm thu riêng. Issue #104 vẫn mở.
+
+
+## Table Pagination Phase 2 — Banking addon history part 8 (2026-10-18)
+
+Tiếp tục sau PR #112 Food Order và #113 OSINT: sửa source gói Banking sample thành lịch sử transaction/transfers 10 dòng/lô, Infinite Scroll 80%, owner-scoped, retry/cleanup và phiên bản mẫu `1.3.0`. Không sửa nghiệp vụ tài chính hoặc cập nhật addon đã cài trên production. Phải nghiệm thu real Mongo/Browser/OTP flows và gate riêng trước khi release; Issue #104 vẫn OPEN.
+
+
+## Table Pagination Phase 2 — Telegram delivery history part 9 (2026-10-18)
+
+Sau khi giải phóng dung lượng VPS1 an toàn, bổ sung server-side cursor + Metronic Infinite Scroll 80% cho lịch sử gửi Telegram Bot trong source Addon mẫu, tương thích API cũ 100 dòng và generation isolation. Không chạm send/broadcast/OTP hoặc webhook, không upgrade addon đang cài; GitHub PR/CI và browser/Mongo acceptance theo gate riêng. Issue #104 vẫn OPEN.
+
+
+## Table Pagination Phase 2 — Telegram received updates part 10 (2026-10-18)
+
+Bắt đầu sau #115: thêm server cursor tương thích Mixed-ID lịch sử updates (số legacy/chuỗi generation mới), Metronic Infinite Scroll 80% với 10 lô, Index Mongo và giữ quyền/API cũ. Addon sample version `1.3.0`, không tự upgrade Addon cài production; chờ CI PR, browser/Mongo staging và Issue #104 vẫn mở. Không Full CI.
+
+
+## Table Pagination Phase 2 — Telegram Chats Part 11 (2026-10-18)
+
+Nhánh stacked trên #116 tiếp tục source Telegram sample: 2 bảng chat/broadcast selection qua shared server cursor 10/lô ở 80%, tìm kiếm từ cả hai tab, giữ tập lựa chọn tách biệt khỏi hàng được render; backend hỗ trợ Mixed `_id`, guard generation và API legacy. Version sample `1.4.0`, chưa nâng addon production; cần Mongo/Browser CI & acceptance. Issue #104 còn mở.
+
+## Table Pagination Phase 2 — QR Studio Part 12
+
+Gói QR Studio mẫu giờ tải 10 QR/lô qua Metronic Infinite Scroll 80%, giữ nghiệp vụ tạo/chỉnh sửa/xóa và phân trang API legacy 24; version mẫu 1.5.0, chưa nâng cấp addon đang cài. Đây là một phần của release Addon Phase 2; cần browser staging QA, exact-head CI và kiểm tra rollback. Issue #104 còn mở cho Android nghiệm thu thiết bị.
