@@ -952,3 +952,10 @@ Android native và gate thiết bị thật được theo dõi riêng tại [#81
 - [x] Legacy Webhook API, quyền và mã hóa signing keys không thay đổi; HTTP/unit regression được bổ sung.
 - [ ] Browser/integration trên MongoDB test độc lập, vi/en dark/light 320/390 desktop, socket/retry và real index acceptance.
 - [ ] Addons UI bên thứ ba, Admin lists còn lại, Android Native, Virtual Scrolling và CI/merge/deploy; #104 giữ OPEN.
+
+## Table Pagination Phase 2 — OSINT Scan History Part 7 (2026-10-18)
+
+- [x] Source OSINT (5 tools/gói hợp nhất): server cursor owner-scoped 10/lô, metadata provider chỉ tải lần đầu, hasActive chính xác.
+- [x] UI lịch sử quét Infinite Scroll 80%, tương thích legacy GET /, chống race/socket refresh, cleanup/retry.
+- [ ] MongoDB/browser runtime, upgrade addon đang cài, vi/en dark/light mobile/desktop; GitHub CI/merge chỉ sau nghiệm thu.
+- [ ] Các tiện ích khác còn fetch-all, Android Native và Virtual Scrolling có chọn lọc.

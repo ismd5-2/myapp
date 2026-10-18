@@ -643,3 +643,7 @@ Part 4 Fast CI gate: 55/56 PASS, 1 known-baseline addon worker `ERR_WORKER_INVAL
 ## Table Pagination Phase 2 — Part 5 (2026-10-18)
 
 Nhánh nối tiếp PR #109: Webhook Endpoints API/UI chuyển cursor 10/lô ở 80%; thêm API events riêng và autocomplete lựa chọn endpoint giới hạn 20; giữ quyền, secret redaction và legacy contract. Test unit, integration fixture đã bổ sung; chưa xác nhận browser/real Mongo/production. Issue #104 còn OPEN; blocker addon worker #108 cũng chưa giải quyết.
+
+## Table Pagination Phase 2 — Shared OSINT part 7 (2026-10-18)
+
+Sau release production #111 và Draft PR #112, tiếp tục nâng cấp source của 5 công cụ OSINT dùng chung: cursor phân trang 10 lần quét/lô, Infinite Scroll 80% cho bảng lịch sử, owner-scoped, tùy chọn legacy và `hasActive` chính xác, không thay quyền hoặc thực thi job. Các addon đã cài trên production **không tự cập nhật** từ source này; test HTTP/browser, cập nhật bundle/rollback cần nghiệm thu riêng. Issue #104 vẫn mở.

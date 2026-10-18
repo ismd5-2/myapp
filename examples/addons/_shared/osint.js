@@ -70,21 +70,21 @@ module.exports = (host, selectedTool) => {
       phoneField: { type: String, default: "phone" }
     })
   );
-  const Scan = host.model(
-    modelName("Scan"),
-    new schema({
-      owner: { type: String, required: true, index: true },
-      activeKey: { type: String },
-      target: String,
-      kind: String,
-      status: { type: String, default: "queued" },
-      jobId: String,
-      error: String,
-      result: { type: schema.Types.Mixed, select: false },
-      createdAt: { type: Date, default: Date.now, expires: 7 * 86400 },
-      finishedAt: Date
-    }).index({ activeKey: 1 }, { unique: true, sparse: true })
-  );
+  const scanSchema = new schema({
+    owner: { type: String, required: true, index: true },
+    activeKey: { type: String },
+    target: String,
+    kind: String,
+    status: { type: String, default: "queued" },
+    jobId: String,
+    error: String,
+    result: { type: schema.Types.Mixed, select: false },
+    createdAt: { type: Date, default: Date.now, expires: 7 * 86400 },
+    finishedAt: Date
+  });
+  scanSchema.index({ activeKey: 1 }, { unique: true, sparse: true });
+  scanSchema.index({ owner: 1, createdAt: -1, _id: -1 });
+  const Scan = host.model(modelName("Scan"), scanSchema);
   const api = host.express.Router();
   const running = new Map();
   let jobName,
@@ -193,6 +193,41 @@ module.exports = (host, selectedTool) => {
     if (!scan) throw fail(404, "notFound");
     return scan;
   };
+  async function scanPage(userId, query = {}) {
+    const limit = query.limit === undefined ? 10 : Number(query.limit);
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw fail(400, "invalidTarget");
+    const filter = { owner: userId };
+    if (query.cursor !== undefined) {
+      let cursor;
+      try {
+        if (typeof query.cursor !== "string" || !/^[A-Za-z0-9_-]{1,512}$/.test(query.cursor))
+          throw new Error("invalid cursor");
+        cursor = JSON.parse(Buffer.from(query.cursor, "base64url").toString("utf8"));
+        if (typeof cursor.at !== "string" || typeof cursor.id !== "string" || !/^[a-f0-9]{24}$/i.test(cursor.id))
+          throw new Error("invalid cursor");
+        const at = new Date(cursor.at);
+        if (!Number.isFinite(at.valueOf()) || at.toISOString() !== cursor.at) throw new Error("invalid cursor");
+        filter.$or = [{ createdAt: { $lt: at } }, { createdAt: at, _id: { $lt: cursor.id } }];
+      } catch {
+        throw fail(400, "invalidTarget");
+      }
+    }
+    const rows = await Scan.find(filter)
+      .sort({ createdAt: -1, _id: -1 })
+      .limit(limit + 1)
+      .lean();
+    const items = rows.slice(0, limit);
+    const last = items[items.length - 1];
+    return {
+      items,
+      nextCursor:
+        rows.length > limit && last
+          ? Buffer.from(JSON.stringify({ at: new Date(last.createdAt).toISOString(), id: String(last._id) })).toString(
+              "base64url"
+            )
+          : null
+    };
+  }
   api.get(
     "/",
     wrap(async (req, res) => {
@@ -210,12 +245,21 @@ module.exports = (host, selectedTool) => {
           provider = "unavailable";
         }
       }
+      if (req.query.limit !== undefined || req.query.cursor !== undefined) {
+        const page = await scanPage(owner(req), req.query);
+        const hasActive = Boolean(await Scan.exists({ owner: owner(req), status: { $in: ["queued", "running"] } }));
+        return res.apiSuccess({ ...page, tool, types: TYPES[tool], provider, version, hasActive });
+      }
       const items = await Scan.find({ owner: owner(req) })
         .sort({ createdAt: -1 })
         .limit(30)
         .lean();
-      res.apiSuccess({ items, tool, types: TYPES[tool], provider, version });
+      return res.apiSuccess({ items, tool, types: TYPES[tool], provider, version });
     })
+  );
+  api.get(
+    "/scans",
+    wrap(async (req, res) => res.apiSuccess(await scanPage(owner(req), req.query)))
   );
   api.get(
     "/settings",
