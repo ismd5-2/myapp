@@ -18,7 +18,11 @@
     let disposed = false,
       loading = false,
       again = false,
-      pending = false;
+      refreshForced = false,
+      pending = false,
+      historyGeneration = 0,
+      historySignature = null,
+      historyInfinite = null;
     const run = action => async event => {
       event?.preventDefault?.();
       if (pending || disposed) return;
@@ -76,7 +80,7 @@
         try {
           await request("/scans", { method: "POST", body: { target: target.value, kind: kind.value } });
           App.toast(tr("queuedNotice"));
-          await refresh();
+          await refresh(true);
         } finally {
           if (!disposed) submit.disabled = false;
         }
@@ -100,25 +104,24 @@
         results.append(a);
       }
     }
-    async function refresh() {
+    async function refresh(force = false) {
       if (disposed) return;
       if (loading) {
         again = true;
+        refreshForced = refreshForced || force;
         return;
       }
       loading = true;
       try {
         do {
           again = false;
-          const data = await request("/");
+          const data = await request("/?limit=10");
           if (disposed) return;
           state.replaceChildren(
             node("span", tr(data.provider), "badge badge-light-primary"),
             node("span", data.version, "text-muted fs-8")
           );
-          submit.disabled =
-            !["ready", "configured"].includes(data.provider) ||
-            data.items.some(item => ["queued", "running"].includes(item.status));
+          submit.disabled = !["ready", "configured"].includes(data.provider) || data.hasActive === true;
           const selected = kind.value;
           kind.replaceChildren(
             ...data.types.map(value => {
@@ -128,6 +131,14 @@
             })
           );
           if (data.types.includes(selected)) kind.value = selected;
+          const signature = JSON.stringify(data.items);
+          if (!force && !refreshForced && historyInfinite && signature === historySignature) continue;
+          force = false;
+          refreshForced = false;
+          historySignature = signature;
+          const version = ++historyGeneration;
+          historyInfinite?.destroy();
+          historyInfinite = null;
           history.replaceChildren();
           if (!data.items.length) {
             history.append(node("p", tr("empty"), "text-muted"));
@@ -141,7 +152,7 @@
           thead.append(head);
           table.append(thead);
           const body = node("tbody");
-          for (const item of data.items) {
+          const addScan = item => {
             const row = node("tr");
             for (const value of [
               item.target,
@@ -157,7 +168,7 @@
                 action: run(async () => {
                   await request("/scans/" + item._id + "/cancel", { method: "POST", body: {} });
                   App.toast(tr("cancelled"));
-                  await refresh();
+                  await refresh(true);
                 })
               });
             else
@@ -169,15 +180,30 @@
                   await request("/scans/" + item._id, { method: "DELETE" });
                   App.toast(tr("deleted"));
                   results.replaceChildren();
-                  await refresh();
+                  await refresh(true);
                 })
               });
             cell.append(App.actionMenu(actions));
             row.append(cell);
             body.append(row);
-          }
+          };
+          data.items.forEach(addScan);
           table.append(body);
           history.append(table);
+          let cursor = data.nextCursor;
+          historyInfinite = App.infiniteTable({
+            target: body,
+            threshold: 0.8,
+            hasMore: () => !disposed && version === historyGeneration && Boolean(cursor),
+            loadMore: async () => {
+              if (disposed || version !== historyGeneration || !history.isConnected || !cursor) return;
+              const page = await request("/scans?limit=10&cursor=" + encodeURIComponent(cursor));
+              if (disposed || version !== historyGeneration || !history.isConnected) return;
+              page.items.forEach(addScan);
+              cursor = page.nextCursor;
+            }
+          });
+          await historyInfinite.check();
         } while (again && !disposed);
       } finally {
         loading = false;
@@ -259,6 +285,8 @@
     const cleanup = () => {
       if (disposed) return;
       disposed = true;
+      historyGeneration++;
+      historyInfinite?.destroy();
       observer.disconnect();
       App.socket?.off("osint:changed", invalidate);
       App.socket?.off("connect", reconnect);

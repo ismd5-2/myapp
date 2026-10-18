@@ -173,6 +173,11 @@
       for (const [key, panel] of Object.entries(panels)) panel.classList.toggle("d-none", key !== name);
       for (const tab of host.querySelectorAll("[data-tab]")) tab.classList.toggle("active", tab.dataset.tab === name);
       if (name !== "scan") stopScanner();
+      if (name !== "manage") {
+        qrListGeneration++;
+        qrListInfinite?.destroy();
+        qrListInfinite = null;
+      }
       if (name === "manage") refreshList();
     }
     host.querySelector("[data-tabs]").addEventListener("click", event => {
@@ -867,6 +872,8 @@
       }
     }
 
+    let qrListGeneration = 0,
+      qrListInfinite = null;
     async function refreshList() {
       const panel = panels.manage;
       if (!panel.dataset.built) {
@@ -898,149 +905,161 @@
         panel.querySelector("[data-refresh]").addEventListener("click", refreshList);
       }
       const listHost = panel.querySelector("[data-list]");
-      listHost.replaceChildren(node("div", tr("Đang tải...", "Loading..."), "col-12 text-muted"));
-      try {
-        const params = new URLSearchParams();
-        const q = panel.querySelector("[data-search]").value.trim();
-        const type = panel.querySelector("[data-type-filter]").value;
-        const folder = panel.querySelector("[data-folder-filter]").value;
-        if (q) params.set("q", q);
-        if (type) params.set("type", type);
-        if (folder) params.set("folder", folder);
-        const result = await api("/items?" + params.toString());
-        const folderSelect = panel.querySelector("[data-folder-filter]");
-        const selectedFolder = folderSelect.value;
-        folderSelect.replaceChildren(new Option(tr("Tất cả thư mục", "All folders"), ""));
-        for (const value of result.folders || []) folderSelect.append(new Option(value, value));
-        folderSelect.value = selectedFolder;
-        listHost.replaceChildren();
+      const generation = ++qrListGeneration;
+      qrListInfinite?.destroy();
+      qrListInfinite = null;
+      listHost.replaceChildren();
+      const query = new URLSearchParams();
+      const q = panel.querySelector("[data-search]").value.trim();
+      const type = panel.querySelector("[data-type-filter]").value;
+      const folder = panel.querySelector("[data-folder-filter]").value;
+      if (q) query.set("q", q);
+      if (type) query.set("type", type);
+      if (folder) query.set("folder", folder);
+      let page = 1,
+        hasMore = true;
+      const appendItem = item => {
+        const col = node("div", "", "col-12 col-lg-6 col-xxl-4");
+        const card = node("article", "", "card border h-100");
+        const cardBody = node("div", "", "card-body d-flex flex-column");
+        const heading = node("div", "", "d-flex align-items-start justify-content-between gap-3 mb-3");
+        const titleWrap = node("div");
+        titleWrap.append(node("h3", item.title, "fs-5 mb-1"), node("div", typeLabel(item.type), "text-muted fs-7"));
+        const badgeInfo = statusBadge(item);
+        heading.append(titleWrap, node("span", badgeInfo[0], "badge " + badgeInfo[1]));
+        const stats = node("div", "", "d-flex gap-4 mb-4");
+        stats.append(
+          node("span", tr("Quét: ", "Scans: ") + (item.scanCount || 0), "fs-7 fw-semibold"),
+          node("span", tr("Unique: ", "Unique: ") + (item.uniqueScanCount || 0), "fs-7 fw-semibold")
+        );
+        if (item.folder) cardBody.append(node("span", item.folder, "badge badge-light mb-3 align-self-start"));
+        const url = location.origin + sharePrefix + (item.customSlug || item.publicId);
+        const urlNode = node("div", url, "text-primary fs-8 text-break mb-4");
+        const actions = node("div", "", "dropdown mt-auto");
+        actions.dataset.qrCardActions = item._id;
+        const actionToggle = node("button", tr("Thao tác", "Actions"), "btn btn-sm btn-light-primary dropdown-toggle");
+        actionToggle.type = "button";
+        actionToggle.setAttribute("data-bs-toggle", "dropdown");
+        actionToggle.setAttribute("aria-expanded", "false");
+        actionToggle.dataset.qrActions = "1";
 
-        if (!result.items.length) {
-          listHost.append(node("div", tr("Chưa có mã QR phù hợp.", "No matching QR codes."), "col-12 text-muted"));
-          return;
-        }
-        for (const item of result.items) {
-          const col = node("div", "", "col-12 col-lg-6 col-xxl-4");
-          const card = node("article", "", "card border h-100");
-          const cardBody = node("div", "", "card-body d-flex flex-column");
-          const heading = node("div", "", "d-flex align-items-start justify-content-between gap-3 mb-3");
-          const titleWrap = node("div");
-          titleWrap.append(node("h3", item.title, "fs-5 mb-1"), node("div", typeLabel(item.type), "text-muted fs-7"));
-          const badgeInfo = statusBadge(item);
-          heading.append(titleWrap, node("span", badgeInfo[0], "badge " + badgeInfo[1]));
-          const stats = node("div", "", "d-flex gap-4 mb-4");
-          stats.append(
-            node("span", tr("Quét: ", "Scans: ") + (item.scanCount || 0), "fs-7 fw-semibold"),
-            node("span", tr("Unique: ", "Unique: ") + (item.uniqueScanCount || 0), "fs-7 fw-semibold")
-          );
-          if (item.folder) cardBody.append(node("span", item.folder, "badge badge-light mb-3 align-self-start"));
-          const url = location.origin + sharePrefix + (item.customSlug || item.publicId);
-          const urlNode = node("div", url, "text-primary fs-8 text-break mb-4");
-          const actions = node("div", "", "dropdown mt-auto");
-          actions.dataset.qrCardActions = item._id;
-          const actionToggle = node(
-            "button",
-            tr("Thao tác", "Actions"),
-            "btn btn-sm btn-light-primary dropdown-toggle"
-          );
-          actionToggle.type = "button";
-          actionToggle.setAttribute("data-bs-toggle", "dropdown");
-          actionToggle.setAttribute("aria-expanded", "false");
-          actionToggle.dataset.qrActions = "1";
+        const menu = node("div", "", "dropdown-menu dropdown-menu-end shadow-sm");
+        const menuAction = (label, handler, classes = "") => {
+          const entry = button(label, "dropdown-item " + classes, handler);
+          entry.dataset.qrAction = "1";
+          return entry;
+        };
+        const divider = () => node("div", "", "dropdown-divider");
 
-          const menu = node("div", "", "dropdown-menu dropdown-menu-end shadow-sm");
-          const menuAction = (label, handler, classes = "") => {
-            const entry = button(label, "dropdown-item " + classes, handler);
-            entry.dataset.qrAction = "1";
-            return entry;
-          };
-          const divider = () => node("div", "", "dropdown-divider");
+        const openLink = node("a", tr("Mở liên kết QR", "Open QR link"), "dropdown-item");
+        openLink.href = url;
+        openLink.target = "_blank";
+        openLink.rel = "noopener";
 
-          const openLink = node("a", tr("Mở liên kết QR", "Open QR link"), "dropdown-item");
-          openLink.href = url;
-          openLink.target = "_blank";
-          openLink.rel = "noopener";
-
-          menu.append(
-            menuAction(tr("Sửa", "Edit"), () => editItem(item)),
-            menuAction(tr("Phân tích", "Analytics"), () => openStats(item)),
-            openLink,
-            divider(),
-            menuAction(tr("Tải mã QR (PNG)", "Download QR (PNG)"), () => downloadManagedQr(item, "png", actions)),
-            menuAction(tr("Tải mã QR (SVG)", "Download QR (SVG)"), () => downloadManagedQr(item, "svg", actions)),
-            menuAction(tr("Tải mã QR (PDF)", "Download QR (PDF)"), () => downloadManagedQr(item, "pdf", actions)),
-            divider(),
-            menuAction(item.active ? tr("Tắt QR", "Disable QR") : tr("Bật QR", "Enable QR"), async () => {
-              try {
-                await api("/items/" + encodeURIComponent(item._id) + "/toggle", {
-                  method: "POST",
-                  body: { active: !item.active }
-                });
-                await refreshList();
-                show(
-                  item.active ? tr("Đã tắt QR.", "QR disabled.") : tr("Đã bật QR.", "QR enabled."),
-                  false,
-                  panels.manage.querySelector("[data-list]")
-                );
-              } catch (error) {
-                show(error.message, true, actions);
-              }
-            }),
-            menuAction(tr("Nhân bản QR", "Duplicate QR"), async () => {
-              try {
-                await api("/items/" + encodeURIComponent(item._id) + "/clone", { method: "POST", body: {} });
-                await refreshList();
-                show(tr("Đã nhân bản QR.", "QR duplicated."), false, panels.manage.querySelector("[data-list]"));
-              } catch (error) {
-                show(error.message, true, actions);
-              }
-            }),
-            menuAction(tr("Chuyển QR", "Transfer QR"), async () => {
-              const target = await App.prompt(
-                tr("Nhập username hoặc email người nhận:", "Recipient username or email:")
+        menu.append(
+          menuAction(tr("Sửa", "Edit"), () => editItem(item)),
+          menuAction(tr("Phân tích", "Analytics"), () => openStats(item)),
+          openLink,
+          divider(),
+          menuAction(tr("Tải mã QR (PNG)", "Download QR (PNG)"), () => downloadManagedQr(item, "png", actions)),
+          menuAction(tr("Tải mã QR (SVG)", "Download QR (SVG)"), () => downloadManagedQr(item, "svg", actions)),
+          menuAction(tr("Tải mã QR (PDF)", "Download QR (PDF)"), () => downloadManagedQr(item, "pdf", actions)),
+          divider(),
+          menuAction(item.active ? tr("Tắt QR", "Disable QR") : tr("Bật QR", "Enable QR"), async () => {
+            try {
+              await api("/items/" + encodeURIComponent(item._id) + "/toggle", {
+                method: "POST",
+                body: { active: !item.active }
+              });
+              await refreshList();
+              show(
+                item.active ? tr("Đã tắt QR.", "QR disabled.") : tr("Đã bật QR.", "QR enabled."),
+                false,
+                panels.manage.querySelector("[data-list]")
               );
-              if (!target) return;
+            } catch (error) {
+              show(error.message, true, actions);
+            }
+          }),
+          menuAction(tr("Nhân bản QR", "Duplicate QR"), async () => {
+            try {
+              await api("/items/" + encodeURIComponent(item._id) + "/clone", { method: "POST", body: {} });
+              await refreshList();
+              show(tr("Đã nhân bản QR.", "QR duplicated."), false, panels.manage.querySelector("[data-list]"));
+            } catch (error) {
+              show(error.message, true, actions);
+            }
+          }),
+          menuAction(tr("Chuyển QR", "Transfer QR"), async () => {
+            const target = await App.prompt(tr("Nhập username hoặc email người nhận:", "Recipient username or email:"));
+            if (!target) return;
+            try {
+              await api("/items/" + encodeURIComponent(item._id) + "/transfer", {
+                method: "POST",
+                body: { target }
+              });
+              await refreshList();
+              show(tr("Đã chuyển mã QR.", "QR transferred."), false, panels.manage.querySelector("[data-list]"));
+            } catch (error) {
+              show(error.message, true, actions);
+            }
+          }),
+          divider(),
+          menuAction(
+            tr("Xóa QR", "Delete QR"),
+            async () => {
+              if (
+                !(await App.confirm(
+                  tr("Xóa mã QR và toàn bộ file/thống kê của nó?", "Delete this QR with its files and analytics?")
+                ))
+              )
+                return;
               try {
-                await api("/items/" + encodeURIComponent(item._id) + "/transfer", {
-                  method: "POST",
-                  body: { target }
-                });
+                await api("/items/" + encodeURIComponent(item._id), { method: "DELETE" });
                 await refreshList();
-                show(tr("Đã chuyển mã QR.", "QR transferred."), false, panels.manage.querySelector("[data-list]"));
+                show(tr("Đã xóa QR.", "QR deleted."), false, panels.manage.querySelector("[data-list]"));
               } catch (error) {
                 show(error.message, true, actions);
               }
-            }),
-            divider(),
-            menuAction(
-              tr("Xóa QR", "Delete QR"),
-              async () => {
-                if (
-                  !(await App.confirm(
-                    tr("Xóa mã QR và toàn bộ file/thống kê của nó?", "Delete this QR with its files and analytics?")
-                  ))
-                )
-                  return;
-                try {
-                  await api("/items/" + encodeURIComponent(item._id), { method: "DELETE" });
-                  await refreshList();
-                  show(tr("Đã xóa QR.", "QR deleted."), false, panels.manage.querySelector("[data-list]"));
-                } catch (error) {
-                  show(error.message, true, actions);
-                }
-              },
-              "text-danger"
-            )
-          );
-          actions.append(actionToggle, menu);
-          cardBody.append(heading, stats, urlNode, actions);
-          card.append(cardBody);
-          col.append(card);
-          listHost.append(col);
+            },
+            "text-danger"
+          )
+        );
+        actions.append(actionToggle, menu);
+        cardBody.append(heading, stats, urlNode, actions);
+        card.append(cardBody);
+        col.append(card);
+        listHost.append(col);
+      };
+      const loadMore = async () => {
+        if (!hasMore || generation !== qrListGeneration || !root.isConnected || !listHost.isConnected) return;
+        const current = new URLSearchParams(query);
+        current.set("page", String(page));
+        current.set("limit", "10");
+        const result = await api("/items?" + current.toString());
+        if (generation !== qrListGeneration || !root.isConnected || !listHost.isConnected || activeTab !== "manage")
+          return;
+        if (page === 1) {
+          const folderSelect = panel.querySelector("[data-folder-filter]");
+          const selectedFolder = folderSelect.value;
+          folderSelect.replaceChildren(new Option(tr("Tất cả thư mục", "All folders"), ""));
+          for (const value of result.folders || []) folderSelect.append(new Option(value, value));
+          folderSelect.value = selectedFolder;
+          if (!result.items.length)
+            listHost.append(node("div", tr("Chưa có mã QR phù hợp.", "No matching QR codes."), "col-12 text-muted"));
         }
-      } catch (error) {
-        App.toast(error.message || "Error", true);
-      }
+        result.items.forEach(appendItem);
+        hasMore = page * 10 < result.total;
+        page++;
+      };
+      qrListInfinite = App.infiniteTable({
+        target: listHost,
+        threshold: 0.8,
+        hasMore: () => generation === qrListGeneration && root.isConnected && activeTab === "manage" && hasMore,
+        loadMore,
+        onError: error => App.toast(error.message || "Error", true)
+      });
+      await qrListInfinite.check(true);
     }
 
     function bars(title, rows) {
@@ -1286,6 +1305,8 @@
       "pagehide",
       () => {
         stopScanner();
+        qrListGeneration++;
+        qrListInfinite?.destroy();
       },
       { once: true }
     );

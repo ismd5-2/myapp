@@ -71,3 +71,78 @@ Mỗi PR ghi rõ **đã nâng cấp màn hình nào**, màn hình còn thiếu v
 - Socket.IO reload nhận diện cùng dữ liệu trang đầu bằng snapshot để giữ menu hành động đang mở và form chưa hoàn thành. Khi tạo/sửa/xóa hoặc người quản trị ấn Refresh, bắt buộc refresh bảng. Có generation guard cho các request đang chạy và khi rời tab. Không phải mọi thay đổi ở trang sau đều được phản ánh realtime nếu trang đầu không đổi; cần real browser acceptance cho hành vi này.
 - Thêm index `{name:1,_id:1}` trên model WebhookEndpoint phục vụ chọn lọc; kiểm tra index thật ở staging trước deploy. Browser test cũ được cập nhật điều kiện đợi API `/?limit=10`; vẫn cần chạy với MongoDB test độc lập để xác thực dropdown/socket, form quyền vi/en, mobile/dark.
 - Kiểm thử thêm `test/unit/webhook-endpoints-pagination.test.js` (28 endpoints, cursor, object ID, chọn lọc tên, regex injection, che khóa ký, API legacy) và HTTP assertions vào `test/integration/webhooks-mongo.test.js` (chỉ chạy trên MongoDB `app_ci` tách biệt). Đang chờ GitHub exact-head CI, real-Mongo/browser và giải quyết blocker Addon Worker ở #108.
+
+## Đợt sáu — Addon Menu & Đặt món (source template, 18/10/2026)
+
+- Kiểm kê: server đã có phân trang `page` cho danh sách đơn hàng và góp ý, nhưng kích thước lô cố định 30; UI Admin cũ bắt người dùng chọn Trang trước/Sau. **Không tạo endpoint mới, không thay đổi cách xử lý đơn, tự nhận đơn, thống kê, quyền hoặc trạng thái thanh toán.**
+- Server hỗ trợ thêm `limit=10` (validate 1..100), mặc định vẫn 30 cho caller cũ và luồng tự nhận đơn từ socket (đang kiểm tra `items.length === 30`). Ở hai truy vấn, page skip/limit và phép tính `pages` dựa trên limit, không fetch-all.
+- Giao diện Admin addon: `App.infiniteTable` tại ngưỡng 80% cho thẻ đơn hàng và thẻ góp ý, tải thêm 10/lô, append chứ không dựng lại trang thống kê mỗi khi cuộn; cleanup trên đổi tab, thay thế danh sách và unmount; giữ filter, `food-order:changed`, nút Lưu/Làm mới, retry/thông báo lỗi từ helper Metronic.
+- Giữ `orderSignature` để socket refresh **không dựng lại danh sách nếu trang đầu không đổi**. Nếu trang đầu đổi, danh sách được tải lại để đồng bộ. Đây vẫn là **offset paging**, nên có khả năng trùng/lệch trang ở lưu lượng cao nếu đơn mới thêm khi đang cuộn; đánh giá chuyển sang cursor (`createdAt,_id`) ở đợt riêng khi cần. Không khẳng định đạt snapshot semantics.
+- Các thẻ đơn/góp ý chiều cao biến thiên, có action và trạng thái form → **không áp dụng Virtual Scrolling** trước khi có a11y/device QA.
+- Thay đổi trong `examples/addons/food-order` chỉ là **gói Addon mẫu trong repo**. Addon đã cài trên hệ thống không tự cập nhật nguồn khi deploy core; cần quy trình cập nhật gói Addon riêng, backup/kiểm thử và quyền chủ sở hữu trước khi nâng cấp bản đang sử dụng.
+- Test unit: 25 đơn/góp ý qua 3 lô, validation/mặc định 30, không trùng dòng, UI load-more, feedback visibility và thống kê giữ nguyên. Chưa nghiệm thu browser/mobile, addon staging thật hoặc đường cập nhật addon hiện hữu.
+
+
+## Đợt bảy — Lịch sử OSINT chung (18/10/2026)
+
+- Rà soát 5 bộ công cụ OSINT (Sherlock, SpiderFoot, theHarvester, Amass và Epieos; cả gói hợp nhất `osint`): chúng dùng chung `examples/addons/_shared/osint.js` và `osint-ui.js`, nhưng `GET /` chỉ trả 30 lần quét gần nhất, không có cách xem bản ghi cũ hơn.
+- Bổ sung `GET /api/addons/{id}/?limit=10` trả metadata công cụ, trạng thái provider, `{items,nextCursor,hasActive}`. Các lần tải sau gọi `GET /api/addons/{id}/scans?limit=10&cursor=...`, không kiểm tra lại worker health/token mỗi trang. API legacy `GET /` không tham số vẫn trả đúng danh sách tối đa 30 và metadata cũ.
+- Scan history dùng cursor `createdAt,_id` giảm, query `limit + 1`, index `{owner:1,createdAt:-1,_id:-1}`, có validation (limit 1–100, cursor base64url ISO time/ObjectId) và **filter owner bắt buộc**. `result` vẫn `select:false` trong list; xem/tải kết quả chỉ qua endpoint cũ có quyền sở hữu. `hasActive` truy vấn riêng để tránh cho phép khởi tạo scan thứ hai khi active scan nằm ngoài trang đầu.
+- Giao diện Metronic 8.2.1 tải 10 bản ghi/lô qua `App.infiniteTable` 80%, giữ nút refresh/hủy/xóa, không thay đổi job queue/network/permission. Khi thông báo Socket.IO nhưng page đầu không đổi, giữ danh sách đã tải/scroll hiện tại; khi mutation/force refresh, dựng lại trang một. Generation fence, destroy khi đổi trang/unmount, spinner/retry dùng helper chung.
+- Có unit regression cho 26 bản ghi, timestamps trùng, thêm bản ghi mới giữa trang, tách hai owner, active scan ngoài trang đầu, contract legacy, che `result`, invalid limit/cursor, UI helper và cleanup. Chưa chạy browser/real Mongo của addon đã cài. Thay đổi này nằm ở **source addon mẫu/đóng gói**, không tự nâng cấp addon đã cài trên production; cần kiểm thử gói, dữ liệu, khả năng rollback trước nâng cấp cài đặt thực.
+- Tránh Virtual Scrolling cho bảng OSINT nhỏ, có menu hành động và dữ liệu chỉ giữ 7 ngày qua TTL; chỉ áp dụng khi có bằng chứng dữ liệu lớn/khả năng truy cập phù hợp. Issue #104 vẫn OPEN.
+- Đã tăng version package `osint` hợp nhất và 5 manifest legacy từ `1.0.0` lên `1.1.0`, vì addon manager yêu cầu version lớn hơn khi cập nhật gói đã cài. Đây là thay đổi **catalog/source**, không tự nâng version/data trong MongoDB production. Bản nâng cấp vẫn yêu cầu tin cậy gói (`trust`), backup, staged validation và duyệt capability theo workflow đang có.
+
+
+## Đợt tám — Addon Banking: lịch sử giao dịch và lệnh chuyển khoản (18/10/2026)
+
+- Rà soát: Banking `transactions(owner,query)` đã có cursor `_id` giảm nhưng API giới hạn 50 và UI vẫn dùng nút Xem thêm; `transfers(owner)` chỉ trả 100 lệnh gần nhất, không thể xem lệnh cũ hơn.
+- Server: cho `transactions` nhận `limit` 1–100 (mặc định legacy 50), giữ bộ lọc account/from/to và `_id < before`. `transfers(owner,{limit:10,cursor:...})` trả `{items,nextCursor}`, query `owner` bắt buộc với `_id` giảm và đọc thêm một record để xác định trang tiếp theo. API `GET /transfers` không tham số vẫn trả **mảng 100 bản ghi theo `createdAt` giảm**. Không thay đổi giao dịch, số tiền, lệnh chuyển, OTP, ngân hàng, idempotency hoặc logic đối soát.
+- UI Banking: dùng `App.infiniteTable` ngưỡng 80% cho bảng transaction và danh sách transfer, 10 bản ghi mỗi lần; bộ lọc lịch sử giữ nguyên, chống response cũ ghi đè sau refresh (generation), dọn observer khi rời trang; retry/spinner dùng helper chung Metronic 8.2.1. Đọc thêm transfer chỉ append, không đóng/mất form đối soát đã mở; mutation vẫn gọi `load()` để tải lại trạng thái.
+- Mongo index `{owner:1,_id:-1}` cho cả Transaction/Transfer (truy vấn không làm mất filter ownership). Manifest Banking sample tăng version `1.2.0` → `1.3.0` cho khả năng nâng cấp an toàn qua addon manager. **Không tự cập nhật gói Banking đã cài ở production**.
+- Unit fixture kiểm thử >100 bản ghi, thêm lệnh mới khi cuộn, owner isolation, input limit/cursor xấu, old response 50/100, helper 80%, cleanup và chuẩn đóng gói. Dữ liệu ngân hàng là nhạy cảm, cần real Mongo test database tách biệt + browser QA + kiểm tra quy trình backup/trust/rollback trước khi nâng cấp addon thực.
+- Vẫn còn các addons/danh sách khác và Android Native. Không đánh dấu toàn Giai đoạn 2 hoàn tất.
+
+
+## Đợt chín — Addon Telegram Bot: lịch sử gửi (18/10/2026)
+
+- API `/api/addons/telegram-bot/deliveries` trước đây chỉ trả **100 bản ghi** theo `createdAt` giảm. Client không có tham số vẫn giữ **array tối đa 100** để tránh thay đổi hợp đồng cũ. Client mới `?limit=10&cursor=...` dùng cursor `_id` giảm, đọc `limit+1`, trả `{items,nextCursor}`; limit được kiểm tra trong khoảng 1–100, cursor chỉ chấp nhận ObjectId hex 24 ký tự. Giữ `recordsFor(settings)` để không xuất lịch sử thế hệ token/bot khác; middleware quyền admin không thay đổi. Không đọc token/secret vào danh sách, không thay luồng gửi tin hoặc webhook.
+- Giao diện nhật ký **lịch sử gửi** dùng `App.infiniteTable` 80% từ Metronic, 10 bản ghi/lô và trả loading/retry status; response cũ bị bỏ theo generation, observer được destroy khi refresh/unmount. Template vi/en nói rõ lịch sử gửi có thể cuộn tải tiếp, trong khi nhật ký cập nhật nhận vẫn giới hạn 100 và cần nâng cấp riêng.
+- Gói Addon mẫu tăng version từ `1.1.0` lên `1.2.0` cho nâng cấp được xác nhận qua addon manager. Không tự nâng cấp Addon đã cài production. Test HTTP fixture 123 bản ghi qua 13 trang, insert mới giữa trang, tách thế hệ bot, quyền admin và legacy response; regression Telegram hiện có được giữ.
+- Bảng chat + cập nhật nhận hiện vẫn có giới hạn 100, phụ thuộc cách chọn đối tượng broadcast và `_id` loại Mixed; cần thiết kế cursor/selection an toàn trước khi chuyển sang remote paging. Virtual Scrolling không dùng cho một bảng nhật ký chỉ 10 dòng/lô nếu chưa có nhu cầu và nghiệm thu a11y.
+
+
+## Đợt mười — Telegram Bot nhật ký cập nhật nhận (18/10/2026)
+
+- **Vấn đề:** API `GET /api/addons/telegram-bot/updates` chỉ trả 100 sự kiện, giao diện chỉ cuộn cục bộ trong 100 sự kiện này. Schema `_id` là Mixed: bản cũ lưu số nguyên Telegram `update_id`, bản mới lưu chuỗi `{sha256-giao-thế-hệ}:{update_id}`. Dùng ObjectId cursor hoặc `$lt` query thường sẽ làm mất sự kiện cũ khi cùng thời gian.
+- **API:** opt-in `?limit=10&cursor=...` (1–100 bản ghi) với cursor base64url `{at:<ISO UTC>,id:<number|string>}` được kiểm tra rõ kiểu, giới hạn độ dài. Sort `{createdAt:-1,_id:-1}`, query `$and` với `recordsFor(settings)` (thế hệ bot) và `$or` theo `createdAt` cũ hơn hoặc cùng thời điểm sử dụng Mongo `$expr $lt` để so sánh ID khác kiểu theo thứ tự BSON, thay vì `$lt` query có type bracketing. Index `{generation:1,createdAt:-1,_id:-1}`; chỉ fetch `limit+1`. API không có tham số vẫn trả mảng tối đa 100 như trước, không thay quyền admin, token/secret redaction, lưu webhook hoặc dedupe.
+- **UI:** dùng `App.infiniteTable` 80% trên bảng nhật ký cập nhật nhận, 10 dòng/lô, trạng thái loading/retry và generation guard/cleanup. Tiếp tục sử dụng helper tương tự lịch sử gửi của PR #115; template vi/en chỉnh thông báo. Version Addon mẫu Telegram `1.2.0 → 1.3.0` để nâng cấp **có kiểm soát**, không tự cập nhật gói đã cài.
+- **Kiểm thử:** fixture HTTP 127 sự kiện lẫn ID số/chuỗi và các timestamp trùng nhau, xác minh không lặp/mất, thêm sự kiện mới giữa các trang, bot-generation isolation, quyền admin, giới hạn API cũ, validation cursor, che token và UI lifecycle. Đây là kiểm thử giả lập MongoDB semantics; **MongoDB staging thật với index và `$expr` cùng browser/mobile acceptance vẫn phải làm** trước khi merge/deploy.
+- **Chưa trong đợt:** 100 chat gần đây phục vụ chọn đối tượng broadcast; cần bảo toàn checkbox đã chọn và kết quả tìm kiếm trước khi chuyển sang phân trang server. Không chạy Full CI.
+
+
+## Đợt mười một — Telegram Chats + chọn người nhận Broadcast (18/10/2026)
+
+- **Trước đây:** `GET /api/addons/telegram-bot/chats` trả mảng tối đa 100 chat theo `lastSeenAt`; giao diện vẫn nạp cả mảng và cuộn cục bộ, khiến không thể tìm hoặc chọn chat cũ hơn. Cả bảng chat quản trị và checkbox chọn chat phát tin cùng sử dụng mảng này.
+- **Backend:** opt-in `/chats?limit=10[&cursor=...][&search=...]` trả `{items,nextCursor}`. Giữ API cũ không tham số trả array tối đa 100. Truy vấn giới hạn `limit=1..100`, search tối đa 100 ký tự, prefix regex escape để chống regex injection, lọc theo chat ID/tên/username; chuẩn hóa index `{generation:1,lastSeenAt:-1,_id:-1}`. Cursor URL-safe `{at,id}` dùng `lastSeenAt,_id` và Mongo `$expr $lt` cho `_id` Mixed kiểu số legacy và chuỗi có generation. Mọi truy vấn vẫn bắt buộc `recordsFor(settings)` để giới hạn thế hệ bot; không trả token, không thay gửi tin/broadcast/permissions.
+- **Giao diện:** hai bảng danh sách chat và chọn người nhận cùng chia sẻ duy nhất một `chatCursor` và một `chatPending` request. Cuộn ở bảng nào cũng append 10 chat vào cả hai, không gửi hai request trùng; sử dụng `App.infiniteTable` Metronic 8.2.1, ngưỡng 80%, spinner/retry và generation cleanup. Hai ô tìm kiếm vi/en đồng bộ trên tab Broadcast và Chat. `selected` là `Set` độc lập với trang dữ liệu; checkbox/menu được đồng bộ sau tải thêm, tìm kiếm, làm mới; validation tối đa 20 người nhận và danh sách ID thủ công không thay đổi. Socket refresh so sánh snapshot 10 chat đầu: nếu không thay đổi, giữ các bảng đã cuộn và lựa chọn. Nếu thay đổi, tải lại trang đầu nhưng **không xóa `selected`**.
+- Manifest Addon Telegram sample tăng từ `1.3.0` lên `1.4.0` cho explicit upgrade. Không tự nâng Addon đã cài production và không thay số lượng phát tin tối đa 20.
+- **Unit/HTTP regression:** 127 chat có `_id` Mixed và timestamp trùng; insert mới khi paging, không bỏ sót/lặp; tìm chat nằm ngoài 100 bản ghi, tiền tố tên/chatId/username, regex injection, 403 không phải admin, cursor sai, khả năng chọn người nhận duy trì xuyên hai bảng. **Cần chạy Mongo staging thật để nghiệm thu `$expr` và index**; browser vi/en light/dark 320/390 desktop, socket thay đổi khi đang cuộn, tìm kiếm/broadcast confirm, addon sample upgrade/rollback còn chờ.
+- **Virtual Scrolling:** chưa áp dụng cho hai bảng có menu/checkbox cần giữ state; chỉ cân nhắc sau browser/a11y evidence và khi số dòng đủ lớn. Issue #104 giữ mở.
+
+
+### Telegram Browser Acceptance — isolated targeted workflow
+
+- Bài thử `test/browser/telegram-broadcast-selection.browser.test.js` render EJS Telegram thật (vi/en), chạy JS `ui.js` thật trên Chrome headless với API fake chỉ dành cho test (không cần Telegram token, không gọi endpoint production).
+- Kiểm tra 390px tiếng Việt / 320px tiếng Anh: 10 chat đầu, hai bảng share một request tải tiếp khi cuộn 80%, chọn chat trang 1 và trang 2, tìm chat trang xa vẫn giữ 2 lựa chọn, clear bộ lọc và đổi tab, refresh socket không đổi vẫn giữ 20 bản ghi đã tải, không phát tin thật, cleanup khi rời trang và không có pageerror.
+- Workflow `.github/workflows/telegram-phase2-browser.yml` chỉ target kiểm thử UI Telegram, **không phải Full CI**; PR test riêng xếp sau #117 để chạy không auto-merge vào main. Merge/gate của package Telegram vẫn cần xác minh bản Addon thực và đúng phiên bản đã cài.
+
+## Đợt mười hai — QR Studio quản lý mã QR
+
+- QR Studio backend đã có server-side `page/limit`, mặc định 24. Giao diện Admin quản lý trước đây chỉ đọc trang đầu. Đã chuẩn hóa giao diện qua `App.infiniteTable` 80%, 10 thẻ/lô, dựa trên `result.total`, giữ filter tìm kiếm/loại/thư mục; request lỗi có spinner và Retry, lọc hoặc rời tab huỷ observer và dùng `generation` loại response cũ.
+- Mọi action chỉnh sửa/tắt/bật/nhân bản/chuyển quyền/xóa vẫn ở thẻ QR hiện có và refresh danh sách sau mutation; không sửa nghiệp vụ tạo QR hoặc tracking. Sort server ổn định `updatedAt,_id` giảm, có index `{owner:1,updatedAt:-1,_id:-1}`. Vì dùng offset, có thể có dịch trang khi đồng thời cập nhật nhiều QR; cần đánh giá cursor riêng nếu tải cực lớn.
+- Giữ API legacy `page=1,limit=24` và phân quyền theo `owner`; version QR Studio mẫu `1.4.0` → `1.5.0`, không tự cập nhật Addon đã cài. Chưa Virtual Scrolling vì thẻ QR cao biến thiên và có menu thao tác. Browser/QA addon cài và backup/rollback trước phát hành.
+
+### Ghi chú phiên bản Food Order trong release Addon
+
+- Addon Food Order đang cài ở production có manifest `1.10.0` (đã kiểm tra chỉ-đọc, không đọc dữ liệu đơn). Gói nguồn phân trang trước đây cũng `1.10.0`, nên trong release tăng thành `1.11.0` để quản lý nâng cấp theo semver. **Chỉ gói mẫu/source**, không nâng gói đang cài khi deploy core. Việc nâng cấp thực phải dùng addon manager, tạo backup/trust/rollback và nghiệm thu trên staging, bảo toàn dữ liệu đơn hàng.

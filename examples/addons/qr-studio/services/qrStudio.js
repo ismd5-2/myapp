@@ -462,7 +462,7 @@ module.exports = host => {
     }
     const [items, total, folders] = await Promise.all([
       AddonQrCode.find(filter)
-        .sort({ updatedAt: -1 })
+        .sort({ updatedAt: -1, _id: -1 })
         .skip((page - 1) * limit)
         .limit(limit)
         .lean(),

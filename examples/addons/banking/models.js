@@ -46,6 +46,7 @@ module.exports = host => {
     { timestamps: true }
   );
   TransactionSchema.index({ account: 1, transactionId: 1 }, { unique: true });
+  TransactionSchema.index({ owner: 1, _id: -1 });
   const TransferSchema = new Schema(
     {
       owner,
@@ -74,6 +75,7 @@ module.exports = host => {
     },
     { timestamps: true }
   );
+  TransferSchema.index({ owner: 1, _id: -1 });
   const JobSchema = new Schema(
     {
       owner,

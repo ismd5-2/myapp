@@ -12,15 +12,35 @@ function memoryModel() {
   const records = new Map();
   let nextId = 0;
   const copy = value => (value === undefined ? value : structuredClone(value));
+  // BSON compares numeric mixed _id values before strings; this is distinct
+  // from JS's string/number coercion and from ordinary Mongo query type bracketing.
+  const compare = (left, right) => {
+    const a = left instanceof Date ? left.valueOf() : left;
+    const b = right instanceof Date ? right.valueOf() : right;
+    const typeA = typeof a === "number" ? 1 : typeof a === "string" ? 2 : 3;
+    const typeB = typeof b === "number" ? 1 : typeof b === "string" ? 2 : 3;
+    if (typeA !== typeB) return typeA < typeB ? -1 : 1;
+    return a < b ? -1 : a > b ? 1 : 0;
+  };
   const matches = (value, filter) =>
     Object.entries(filter).every(([key, expected]) => {
       if (key === "$or") return expected.some(item => matches(value, item));
+      if (key === "$and") return expected.every(item => matches(value, item));
+      if (key === "$expr") {
+        if (expected.$lt) return compare(value[expected.$lt[0].slice(1)], expected.$lt[1]) < 0;
+        return false;
+      }
       if (expected && typeof expected === "object" && !Array.isArray(expected)) {
         if ("$exists" in expected) return Object.hasOwn(value, key) === expected.$exists;
         if ("$in" in expected) return expected.$in.includes(value[key]);
         if ("$ne" in expected) return value[key] !== expected.$ne;
+        if ("$regex" in expected)
+          return (
+            typeof value[key] === "string" && new RegExp(expected.$regex, expected.$options || "").test(value[key])
+          );
+        if ("$lt" in expected) return compare(value[key], expected.$lt) < 0;
       }
-      return value[key] === expected;
+      return compare(value[key], expected) === 0;
     });
   const query = value => {
     let result = value;
@@ -28,8 +48,13 @@ function memoryModel() {
       select: () => chain,
       sort: order => {
         if (Array.isArray(result)) {
-          const [key, direction] = Object.entries(order)[0];
-          result = result.sort((a, b) => (a[key] > b[key] ? direction : a[key] < b[key] ? -direction : 0));
+          result = result.sort((a, b) => {
+            for (const [key, direction] of Object.entries(order)) {
+              const delta = compare(a[key], b[key]);
+              if (delta) return direction * delta;
+            }
+            return 0;
+          });
         }
         return chain;
       },
@@ -951,4 +976,331 @@ test("Telegram canonical destinations prevent duplicate broadcasts and reserve t
   assert.equal(f.calls.length, 0);
   assert.equal((await f.http("/api/send", "POST", { chatId: "001234", text: "Notice" })).status, 200);
   assert.equal(f.calls[0].body.chat_id, "1234");
+});
+
+test("Telegram delivery cursor reads beyond 100 rows without duplicates, keeping old API", async t => {
+  const f = await fixture(t);
+  await f.configure();
+  const records = f.models.Delivery.records;
+  const hex = value => value.toString(16).padStart(24, "0");
+  for (let i = 1; i <= 123; i++) {
+    const key = hex(i);
+    records.set(key, {
+      _id: key,
+      chatId: "1234",
+      type: "text",
+      status: "sent",
+      messageId: i,
+      createdAt: new Date(Date.UTC(2026, 9, 18, 2, 0, i))
+    });
+  }
+  const legacy = await (await f.http("/api/deliveries")).json();
+  assert.equal(legacy.data.length, 100);
+  const all = [];
+  let cursor;
+  do {
+    const suffix = cursor ? "&cursor=" + encodeURIComponent(cursor) : "";
+    const response = await f.http("/api/deliveries?limit=10" + suffix);
+    assert.equal(response.status, 200);
+    const page = (await response.json()).data;
+    assert.ok(page.items.length <= 10);
+    assert.ok(page.items.every(item => !Object.hasOwn(item, "token")));
+    all.push(...page.items.map(item => String(item._id)));
+    cursor = page.nextCursor;
+  } while (cursor);
+  assert.deepEqual(
+    all,
+    Array.from({ length: 123 }, (_, i) => hex(123 - i))
+  );
+  assert.equal(new Set(all).size, 123);
+});
+
+test("Telegram delivery cursor handles newer messages, generation isolation and malformed inputs", async t => {
+  const f = await fixture(t);
+  await f.configure();
+  const records = f.models.Delivery.records;
+  const hex = value => value.toString(16).padStart(24, "0");
+  for (let i = 1; i <= 24; i++)
+    records.set(hex(i), { _id: hex(i), chatId: "1234", status: "sent", createdAt: new Date() });
+  records.set(hex(300), { _id: hex(300), generation: "other-bot", chatId: "bad", status: "failed" });
+  const first = (await (await f.http("/api/deliveries?limit=10")).json()).data;
+  records.set(hex(25), { _id: hex(25), chatId: "1234", status: "sent", createdAt: new Date() });
+  const second = (await (await f.http("/api/deliveries?limit=10&cursor=" + first.nextCursor)).json()).data;
+  assert.deepEqual(
+    second.items.map(item => String(item._id)),
+    Array.from({ length: 10 }, (_, i) => hex(14 - i))
+  );
+  assert.equal(
+    second.items.some(item => item.chatId === "bad"),
+    false
+  );
+  for (const query of ["?limit=0", "?limit=101", "?limit=1.5", "?limit=abc", "?cursor=bad", "?limit=10&cursor=1234"])
+    assert.equal((await f.http("/api/deliveries" + query)).status, 400);
+  assert.equal((await f.http("/api/deliveries?limit=10", "GET", undefined, { "x-role": "user" })).status, 403);
+});
+
+test("Telegram delivery frontend uses server 80% Infinite Scroll with cleanup", () => {
+  const fs = require("node:fs");
+  const source = fs.readFileSync("examples/addons/telegram-bot/ui.js", "utf8");
+  assert.match(source, /\/deliveries\?" \+ query\.toString\(\)/);
+  assert.match(source, /const helper = App\.infiniteTable\(\{/);
+  assert.match(source, /threshold: 0\.8/);
+  assert.match(source, /deliveryGeneration \+= 1/);
+  assert.match(source, /tables\.get\("\[data-bot-deliveries\]"\)\?\.destroy\(\)/);
+  assert.match(source, /await helper\.check\(true\)/);
+});
+
+test("Telegram update cursor traverses mixed legacy numeric/new string IDs without losing tied timestamps", async t => {
+  const crypto = require("node:crypto");
+  const f = await fixture(t);
+  await f.configure();
+  const current = crypto
+    .createHash("sha256")
+    .update(f.settings.secret || f.settings.token)
+    .digest("hex");
+  const entries = [];
+  for (let i = 1; i <= 127; i++) {
+    const old = i % 3 === 0;
+    const id = old ? i : `${current}:${i}`;
+    const createdAt = new Date(Date.UTC(2026, 9, 18, 7, 0, -Math.floor(i / 3)));
+    f.models.Update.records.set(id, {
+      _id: id,
+      ...(old ? {} : { generation: current, updateId: i }),
+      createdAt,
+      chatId: "1234",
+      status: "processed",
+      text: i === 1 ? "token " + TOKEN : "received " + i
+    });
+    entries.push({ id, createdAt });
+  }
+  // Another bot generation must never be returned, even when it is newer.
+  f.models.Update.records.set("other:900", {
+    _id: "other:900",
+    generation: "other",
+    updateId: 900,
+    createdAt: new Date("2026-10-19T00:00:00.000Z"),
+    text: "foreign generation"
+  });
+  const legacy = await (await f.http("/api/updates")).json();
+  assert.ok(Array.isArray(legacy.data));
+  assert.equal(legacy.data.length, 100);
+  const seen = [];
+  let cursor;
+  let pages = 0;
+  do {
+    const query = cursor ? "&cursor=" + encodeURIComponent(cursor) : "";
+    const response = await f.http("/api/updates?limit=10" + query);
+    assert.equal(response.status, 200);
+    const page = (await response.json()).data;
+    assert.ok(page.items.length <= 10);
+    assert.equal(JSON.stringify(page).includes(TOKEN), false);
+    assert.ok(page.items.every(item => item._id !== 900));
+    seen.push(...page.items.map(item => item._id));
+    cursor = page.nextCursor;
+    pages++;
+    assert.ok(pages <= 14, "cursor must progress until exhausted");
+  } while (cursor);
+  assert.equal(seen.length, 127);
+  assert.equal(new Set(seen).size, 127);
+  assert.deepEqual(
+    seen,
+    entries
+      .sort(
+        (a, b) =>
+          b.createdAt - a.createdAt ||
+          (typeof a.id === "string" && typeof b.id === "number"
+            ? -1
+            : typeof a.id === "number" && typeof b.id === "string"
+              ? 1
+              : String(b.id).localeCompare(String(a.id)))
+      )
+      .map(x => (typeof x.id === "number" ? x.id : Number(x.id.split(":")[1])))
+  );
+});
+
+test("Telegram update cursor ignores concurrent newer entries and rejects tampering", async t => {
+  const f = await fixture(t);
+  await f.configure();
+  const records = f.models.Update.records;
+  for (let i = 1; i <= 24; i++)
+    records.set(i, {
+      _id: i,
+      status: "processed",
+      chatId: "1234",
+      createdAt: new Date(Date.UTC(2026, 9, 18, 7, 0, -i))
+    });
+  const first = (await (await f.http("/api/updates?limit=10")).json()).data;
+  records.set(25, { _id: 25, chatId: "1234", createdAt: new Date("2026-10-18T09:00:00.000Z") });
+  const second = (await (await f.http("/api/updates?limit=10&cursor=" + first.nextCursor)).json()).data;
+  assert.deepEqual(
+    second.items.map(x => x._id),
+    Array.from({ length: 10 }, (_, i) => 11 + i)
+  );
+  for (const q of [
+    "?limit=0",
+    "?limit=101",
+    "?limit=1.5",
+    "?limit=oops",
+    "?cursor=bad",
+    "?cursor=" + Buffer.from(JSON.stringify({ at: "2026-10-18T00:00:00.000Z", id: {} })).toString("base64url"),
+    "?cursor=" + Buffer.from(JSON.stringify({ at: "2026-10-18T00:00:00.000Z", id: "bad" })).toString("base64url")
+  ])
+    assert.equal((await f.http("/api/updates" + q)).status, 400);
+  assert.equal((await f.http("/api/updates?limit=10", "GET", undefined, { "x-role": "user" })).status, 403);
+});
+
+test("Telegram update UI uses 80% server pagination and cleans observers", () => {
+  const fs = require("node:fs");
+  const ui = fs.readFileSync("examples/addons/telegram-bot/ui.js", "utf8");
+  assert.match(ui, /request\("\/updates\?" \+ query\.toString\(\)\)/);
+  assert.match(ui, /tables\.get\("\[data-bot-updates\]"\)\?\.destroy\(\)/);
+  assert.match(ui, /let updatesGeneration = 0/);
+  assert.match(ui, /updatesGeneration \+= 1/);
+  assert.ok((ui.match(/threshold: 0\.8/g) || []).length >= 2);
+  assert.match(ui, /await helper\.check\(true\)/);
+  assert.equal(require("../../examples/addons/telegram-bot/addon.json").version, "1.4.0");
+});
+
+test("Telegram chat cursor traverses 127 mixed-ID records without duplicates at tied times", async t => {
+  const crypto = require("node:crypto");
+  const f = await fixture(t);
+  await f.configure();
+  const gen = crypto
+    .createHash("sha256")
+    .update(f.settings.secret || f.settings.token)
+    .digest("hex");
+  const rows = [];
+  for (let i = 1; i <= 127; i++) {
+    const legacy = i % 4 === 0;
+    const id = legacy ? i : gen + ":" + i;
+    const lastSeenAt = new Date(Date.UTC(2026, 9, 18, 7, 0, -Math.floor(i / 3)));
+    const record = {
+      _id: id,
+      ...(legacy ? {} : { generation: gen }),
+      chatId: String(i),
+      title: "Chat " + String(i).padStart(3, "0"),
+      username: "group_" + i,
+      type: "group",
+      lastSeenAt
+    };
+    f.models.Chat.records.set(id, record);
+    rows.push(record);
+  }
+  f.models.Chat.records.set("another:2", {
+    _id: "another:2",
+    generation: "another",
+    chatId: "foreign",
+    lastSeenAt: new Date("2026-10-19T00:00:00Z")
+  });
+  const legacy = (await (await f.http("/api/chats")).json()).data;
+  assert.ok(Array.isArray(legacy));
+  assert.equal(legacy.length, 100);
+  const seen = [];
+  let cursor;
+  let pages = 0;
+  do {
+    const response = await f.http("/api/chats?limit=10" + (cursor ? "&cursor=" + encodeURIComponent(cursor) : ""));
+    assert.equal(response.status, 200);
+    const page = (await response.json()).data;
+    assert.ok(page.items.length <= 10);
+    assert.equal(
+      page.items.some(item => item.chatId === "foreign"),
+      false
+    );
+    seen.push(...page.items.map(item => item.chatId));
+    cursor = page.nextCursor;
+    pages++;
+    assert.ok(pages <= 14);
+  } while (cursor);
+  const bsonCmp = (a, b) => {
+    if (typeof a !== typeof b) return typeof a === "string" ? 1 : -1;
+    return a < b ? -1 : a > b ? 1 : 0;
+  };
+  const expected = rows.sort((a, b) => b.lastSeenAt - a.lastSeenAt || -bsonCmp(a._id, b._id)).map(item => item.chatId);
+  assert.deepEqual(seen, expected);
+  assert.equal(seen.length, 127);
+  assert.equal(new Set(seen).size, 127);
+  assert.ok(
+    f.schemas.Chat.indexes().some(([spec]) => spec.generation === 1 && spec.lastSeenAt === -1 && spec._id === -1)
+  );
+});
+
+test("Telegram chat search finds older recipients and escapes regex, while preserving generation boundaries", async t => {
+  const f = await fixture(t);
+  await f.configure();
+  const chats = f.models.Chat.records;
+  for (let i = 1; i <= 125; i++)
+    chats.set(i, {
+      _id: i,
+      chatId: "-100" + i,
+      title: "Store " + i,
+      username: "shop_" + i,
+      lastSeenAt: new Date(Date.UTC(2026, 9, 18, 7, 0, -i))
+    });
+  chats.set(999, { _id: 999, generation: "other", chatId: "-100999", title: "Store 999", lastSeenAt: new Date() });
+  const first = (await (await f.http("/api/chats?limit=10&search=Store%2012")).json()).data;
+  assert.equal(first.items.length, 7);
+  assert.ok(first.items.every(item => item.title.startsWith("Store 12")));
+  const byId = (await (await f.http("/api/chats?limit=10&search=-100125")).json()).data;
+  assert.deepEqual(
+    byId.items.map(item => item.chatId),
+    ["-100125"]
+  );
+  const username = (await (await f.http("/api/chats?search=%40shop_123&limit=10")).json()).data;
+  assert.deepEqual(
+    username.items.map(item => item.chatId),
+    ["-100123"]
+  );
+  const injection = (await (await f.http("/api/chats?search=.*&limit=10")).json()).data;
+  assert.equal(injection.items.length, 0);
+});
+
+test("Telegram chat cursor ignores newer insertions and rejects invalid paging", async t => {
+  const f = await fixture(t);
+  await f.configure();
+  const records = f.models.Chat.records;
+  for (let i = 1; i <= 24; i++)
+    records.set(i, {
+      _id: i,
+      chatId: String(i),
+      type: "private",
+      lastSeenAt: new Date(Date.UTC(2026, 9, 18, 7, 0, -i))
+    });
+  const first = (await (await f.http("/api/chats?limit=10")).json()).data;
+  records.set(25, { _id: 25, chatId: "25", lastSeenAt: new Date("2026-10-19T01:00:00Z") });
+  const second = (await (await f.http("/api/chats?limit=10&cursor=" + first.nextCursor)).json()).data;
+  assert.deepEqual(
+    second.items.map(item => item.chatId),
+    Array.from({ length: 10 }, (_, i) => String(11 + i))
+  );
+  for (const value of [
+    "?limit=0",
+    "?limit=101",
+    "?limit=1.5",
+    "?limit=abc",
+    "?cursor=bad",
+    "?search=" + "x".repeat(101),
+    "?cursor=" + Buffer.from('{"at":"2026-10-18T00:00:00.000Z","id":{}}').toString("base64url")
+  ])
+    assert.equal((await f.http("/api/chats" + value)).status, 400, value.slice(0, 50));
+  assert.equal((await f.http("/api/chats?limit=10", "GET", undefined, { "x-role": "user" })).status, 403);
+});
+
+test("Telegram broadcast selection shares both 80% chat pagers and survives re-render", () => {
+  const fs = require("node:fs");
+  const ui = fs.readFileSync("examples/addons/telegram-bot/ui.js", "utf8");
+  const view = fs.readFileSync("examples/addons/telegram-bot/views/admin.ejs", "utf8");
+  assert.match(ui, /const selected = new Set\(\)/);
+  assert.match(ui, /\[\.\.\.selected, \.\.\.ids\(composer\.elements\.chatIds\.value\)\]/);
+  assert.match(ui, /chatTargets = \["\[data-bot-targets\]", "\[data-bot-chats\]"\]/);
+  assert.match(ui, /const loadMore = async \(\) => \{/);
+  assert.match(ui, /chatPending = pending/);
+  assert.match(ui, /chatHelpers\.set\(selector, helper\)/);
+  assert.match(ui, /threshold: 0\.8/);
+  assert.match(ui, /checkbox\.checked = selected\.has/);
+  assert.match(ui, /syncChatChecks\(\)/);
+  assert.match(ui, /if \(!force && signature === chatSignature && chatHelpers\.size\) return;/);
+  assert.match(ui, /for \(const helper of chatHelpers\.values\(\)\) helper\.destroy\(\)/);
+  assert.equal((view.match(/data-bot-chat-filter/g) || []).length, 2);
+  assert.equal(require("../../examples/addons/telegram-bot/addon.json").version, "1.4.0");
 });

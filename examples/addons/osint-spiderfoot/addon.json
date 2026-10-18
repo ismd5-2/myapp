@@ -2,7 +2,7 @@
   "apiVersion": 1,
   "id": "osint-spiderfoot",
   "name": "SpiderFoot",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "core": ">=1.50.0 <2.0.0",
   "description": "Tra domain bằng SpiderFoot với nguồn Certificate Transparency, chạy trong worker riêng.",
   "entry": "server.js",
