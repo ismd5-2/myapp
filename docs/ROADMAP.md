@@ -959,3 +959,10 @@ Android native và gate thiết bị thật được theo dõi riêng tại [#81
 - [x] Tests HTTP, template vi/en và phiên bản Addon mẫu `1.2.0`.
 - [ ] Telegram chats/received updates vẫn bị cap 100; nâng cấp phải giữ selection broadcast và Mixed update IDs.
 - [ ] Real Mongo/browser/device, upgrade addon đang cài với backup/rollback, GitHub exact-head CI; Android Native và selective Virtual Scrolling vẫn nằm trong Issue #104.
+
+## Table Pagination Phase 2 — Telegram received updates part 10 (2026-10-18)
+
+- [x] Telegram received update history opt-in server cursor 10/lô hỗ trợ cả `_id` Mixed kiểu số/chuỗi, giữ API legacy và permission.
+- [x] UI Metronic Infinite Scroll ngưỡng 80%, cleanup/generation, i18n template và unit HTTP regression.
+- [ ] MongoDB staging kiểm chứng `$expr`/compound indexes, browser vi/en/mobile/light/dark, real socket/retry, upgrade installed-addon có backup/rollback.
+- [ ] Telegram chats/broadcast selection cap 100, Addons còn lại, Android Native và Virtual Scrolling có chọn lọc; Issue #104 chưa đóng.

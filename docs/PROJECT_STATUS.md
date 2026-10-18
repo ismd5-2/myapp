@@ -647,3 +647,7 @@ Nhánh nối tiếp PR #109: Webhook Endpoints API/UI chuyển cursor 10/lô ở
 ## Table Pagination Phase 2 — Telegram delivery history part 9 (2026-10-18)
 
 Sau khi giải phóng dung lượng VPS1 an toàn, bổ sung server-side cursor + Metronic Infinite Scroll 80% cho lịch sử gửi Telegram Bot trong source Addon mẫu, tương thích API cũ 100 dòng và generation isolation. Không chạm send/broadcast/OTP hoặc webhook, không upgrade addon đang cài; GitHub PR/CI và browser/Mongo acceptance theo gate riêng. Issue #104 vẫn OPEN.
+
+## Table Pagination Phase 2 — Telegram received updates part 10 (2026-10-18)
+
+Bắt đầu sau #115: thêm server cursor tương thích Mixed-ID lịch sử updates (số legacy/chuỗi generation mới), Metronic Infinite Scroll 80% với 10 lô, Index Mongo và giữ quyền/API cũ. Addon sample version `1.3.0`, không tự upgrade Addon cài production; chờ CI PR, browser/Mongo staging và Issue #104 vẫn mở. Không Full CI.
