@@ -966,3 +966,11 @@ Android native và gate thiết bị thật được theo dõi riêng tại [#81
 - [x] UI Metronic Infinite Scroll ngưỡng 80%, cleanup/generation, i18n template và unit HTTP regression.
 - [ ] MongoDB staging kiểm chứng `$expr`/compound indexes, browser vi/en/mobile/light/dark, real socket/retry, upgrade installed-addon có backup/rollback.
 - [ ] Telegram chats/broadcast selection cap 100, Addons còn lại, Android Native và Virtual Scrolling có chọn lọc; Issue #104 chưa đóng.
+
+## Table Pagination Phase 2 — Telegram Chats + Broadcast Selection Part 11 (2026-10-18)
+
+- [x] API Telegram chats opt-in cursor/limit/search với `lastSeenAt,_id` hỗ trợ Mixed IDs, giữ array legacy và generation scope.
+- [x] UI hai bảng dùng chung cursor/10 dòng/lô, Infinite Scroll 80%, checkbox selection tồn tại qua load/search/refresh, retry/cleanup và i18n vi/en.
+- [x] Sample manifest Telegram `1.4.0` và HTTP/unit regression cho >100 chat, concurrent insert, search và access control.
+- [ ] GitHub CI trên đúng commit, MongoDB staging thật, vi/en/dark/light/mobile/desktop và manual broadcast selection acceptance.
+- [ ] Triển khai addon đã cài phải có backup/rollback; các module khác, Android Native, Virtual Scrolling nếu thực sự cần và đóng Issue #104 sau nghiệm thu.

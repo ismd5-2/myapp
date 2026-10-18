@@ -651,3 +651,7 @@ Sau khi giải phóng dung lượng VPS1 an toàn, bổ sung server-side cursor 
 ## Table Pagination Phase 2 — Telegram received updates part 10 (2026-10-18)
 
 Bắt đầu sau #115: thêm server cursor tương thích Mixed-ID lịch sử updates (số legacy/chuỗi generation mới), Metronic Infinite Scroll 80% với 10 lô, Index Mongo và giữ quyền/API cũ. Addon sample version `1.3.0`, không tự upgrade Addon cài production; chờ CI PR, browser/Mongo staging và Issue #104 vẫn mở. Không Full CI.
+
+## Table Pagination Phase 2 — Telegram Chats Part 11 (2026-10-18)
+
+Nhánh stacked trên #116 tiếp tục source Telegram sample: 2 bảng chat/broadcast selection qua shared server cursor 10/lô ở 80%, tìm kiếm từ cả hai tab, giữ tập lựa chọn tách biệt khỏi hàng được render; backend hỗ trợ Mixed `_id`, guard generation và API legacy. Version sample `1.4.0`, chưa nâng addon production; cần Mongo/Browser CI & acceptance. Issue #104 còn mở.

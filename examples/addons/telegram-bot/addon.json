@@ -2,7 +2,7 @@
   "apiVersion": 1,
   "id": "telegram-bot",
   "name": "Bot Telegram",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "core": ">=1.19.0 <2.0.0",
   "description": "Quản trị bot Telegram: tin nhắn và media, bình chọn, nút tương tác, gửi nhiều chat, lệnh riêng cho chủ bot, quyền nhóm/kênh và nhật ký realtime.",
   "entry": "server.js",
