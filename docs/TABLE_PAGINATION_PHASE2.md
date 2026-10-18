@@ -142,3 +142,7 @@ Mỗi PR ghi rõ **đã nâng cấp màn hình nào**, màn hình còn thiếu v
 - QR Studio backend đã có server-side `page/limit`, mặc định 24. Giao diện Admin quản lý trước đây chỉ đọc trang đầu. Đã chuẩn hóa giao diện qua `App.infiniteTable` 80%, 10 thẻ/lô, dựa trên `result.total`, giữ filter tìm kiếm/loại/thư mục; request lỗi có spinner và Retry, lọc hoặc rời tab huỷ observer và dùng `generation` loại response cũ.
 - Mọi action chỉnh sửa/tắt/bật/nhân bản/chuyển quyền/xóa vẫn ở thẻ QR hiện có và refresh danh sách sau mutation; không sửa nghiệp vụ tạo QR hoặc tracking. Sort server ổn định `updatedAt,_id` giảm, có index `{owner:1,updatedAt:-1,_id:-1}`. Vì dùng offset, có thể có dịch trang khi đồng thời cập nhật nhiều QR; cần đánh giá cursor riêng nếu tải cực lớn.
 - Giữ API legacy `page=1,limit=24` và phân quyền theo `owner`; version QR Studio mẫu `1.4.0` → `1.5.0`, không tự cập nhật Addon đã cài. Chưa Virtual Scrolling vì thẻ QR cao biến thiên và có menu thao tác. Browser/QA addon cài và backup/rollback trước phát hành.
+
+### Ghi chú phiên bản Food Order trong release Addon
+
+- Addon Food Order đang cài ở production có manifest `1.10.0` (đã kiểm tra chỉ-đọc, không đọc dữ liệu đơn). Gói nguồn phân trang trước đây cũng `1.10.0`, nên trong release tăng thành `1.11.0` để quản lý nâng cấp theo semver. **Chỉ gói mẫu/source**, không nâng gói đang cài khi deploy core. Việc nâng cấp thực phải dùng addon manager, tạo backup/trust/rollback và nghiệm thu trên staging, bảo toàn dữ liệu đơn hàng.
