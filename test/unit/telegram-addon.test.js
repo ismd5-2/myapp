@@ -12,16 +12,31 @@ function memoryModel() {
   const records = new Map();
   let nextId = 0;
   const copy = value => (value === undefined ? value : structuredClone(value));
+  // BSON compares numeric mixed _id values before strings; this is distinct
+  // from JS's string/number coercion and from ordinary Mongo query type bracketing.
+  const compare = (left, right) => {
+    const a = left instanceof Date ? left.valueOf() : left;
+    const b = right instanceof Date ? right.valueOf() : right;
+    const typeA = typeof a === "number" ? 1 : typeof a === "string" ? 2 : 3;
+    const typeB = typeof b === "number" ? 1 : typeof b === "string" ? 2 : 3;
+    if (typeA !== typeB) return typeA < typeB ? -1 : 1;
+    return a < b ? -1 : a > b ? 1 : 0;
+  };
   const matches = (value, filter) =>
     Object.entries(filter).every(([key, expected]) => {
       if (key === "$or") return expected.some(item => matches(value, item));
+      if (key === "$and") return expected.every(item => matches(value, item));
+      if (key === "$expr") {
+        if (expected.$lt) return compare(value[expected.$lt[0].slice(1)], expected.$lt[1]) < 0;
+        return false;
+      }
       if (expected && typeof expected === "object" && !Array.isArray(expected)) {
         if ("$exists" in expected) return Object.hasOwn(value, key) === expected.$exists;
         if ("$in" in expected) return expected.$in.includes(value[key]);
         if ("$ne" in expected) return value[key] !== expected.$ne;
-        if ("$lt" in expected) return value[key] < expected.$lt;
+        if ("$lt" in expected) return compare(value[key], expected.$lt) < 0;
       }
-      return value[key] === expected;
+      return compare(value[key], expected) === 0;
     });
   const query = value => {
     let result = value;
@@ -29,8 +44,13 @@ function memoryModel() {
       select: () => chain,
       sort: order => {
         if (Array.isArray(result)) {
-          const [key, direction] = Object.entries(order)[0];
-          result = result.sort((a, b) => (a[key] > b[key] ? direction : a[key] < b[key] ? -direction : 0));
+          result = result.sort((a, b) => {
+            for (const [key, direction] of Object.entries(order)) {
+              const delta = compare(a[key], b[key]);
+              if (delta) return direction * delta;
+            }
+            return 0;
+          });
         }
         return chain;
       },
@@ -1024,4 +1044,115 @@ test("Telegram delivery frontend uses server 80% Infinite Scroll with cleanup", 
   assert.match(source, /deliveryGeneration \+= 1/);
   assert.match(source, /tables\.get\("\[data-bot-deliveries\]"\)\?\.destroy\(\)/);
   assert.match(source, /await helper\.check\(true\)/);
+});
+
+test("Telegram update cursor traverses mixed legacy numeric/new string IDs without losing tied timestamps", async t => {
+  const crypto = require("node:crypto");
+  const f = await fixture(t);
+  await f.configure();
+  const current = crypto
+    .createHash("sha256")
+    .update(f.settings.secret || f.settings.token)
+    .digest("hex");
+  const entries = [];
+  for (let i = 1; i <= 127; i++) {
+    const old = i % 3 === 0;
+    const id = old ? i : `${current}:${i}`;
+    const createdAt = new Date(Date.UTC(2026, 9, 18, 7, 0, -Math.floor(i / 3)));
+    f.models.Update.records.set(id, {
+      _id: id,
+      ...(old ? {} : { generation: current, updateId: i }),
+      createdAt,
+      chatId: "1234",
+      status: "processed",
+      text: i === 1 ? "token " + TOKEN : "received " + i
+    });
+    entries.push({ id, createdAt });
+  }
+  // Another bot generation must never be returned, even when it is newer.
+  f.models.Update.records.set("other:900", {
+    _id: "other:900",
+    generation: "other",
+    updateId: 900,
+    createdAt: new Date("2026-10-19T00:00:00.000Z"),
+    text: "foreign generation"
+  });
+  const legacy = await (await f.http("/api/updates")).json();
+  assert.ok(Array.isArray(legacy.data));
+  assert.equal(legacy.data.length, 100);
+  const seen = [];
+  let cursor;
+  let pages = 0;
+  do {
+    const query = cursor ? "&cursor=" + encodeURIComponent(cursor) : "";
+    const response = await f.http("/api/updates?limit=10" + query);
+    assert.equal(response.status, 200);
+    const page = (await response.json()).data;
+    assert.ok(page.items.length <= 10);
+    assert.equal(JSON.stringify(page).includes(TOKEN), false);
+    assert.ok(page.items.every(item => item._id !== 900));
+    seen.push(...page.items.map(item => item._id));
+    cursor = page.nextCursor;
+    pages++;
+    assert.ok(pages <= 14, "cursor must progress until exhausted");
+  } while (cursor);
+  assert.equal(seen.length, 127);
+  assert.equal(new Set(seen).size, 127);
+  assert.deepEqual(
+    seen,
+    entries
+      .sort(
+        (a, b) =>
+          b.createdAt - a.createdAt ||
+          (typeof a.id === "string" && typeof b.id === "number"
+            ? -1
+            : typeof a.id === "number" && typeof b.id === "string"
+              ? 1
+              : String(b.id).localeCompare(String(a.id)))
+      )
+      .map(x => (typeof x.id === "number" ? x.id : Number(x.id.split(":")[1])))
+  );
+});
+
+test("Telegram update cursor ignores concurrent newer entries and rejects tampering", async t => {
+  const f = await fixture(t);
+  await f.configure();
+  const records = f.models.Update.records;
+  for (let i = 1; i <= 24; i++)
+    records.set(i, {
+      _id: i,
+      status: "processed",
+      chatId: "1234",
+      createdAt: new Date(Date.UTC(2026, 9, 18, 7, 0, -i))
+    });
+  const first = (await (await f.http("/api/updates?limit=10")).json()).data;
+  records.set(25, { _id: 25, chatId: "1234", createdAt: new Date("2026-10-18T09:00:00.000Z") });
+  const second = (await (await f.http("/api/updates?limit=10&cursor=" + first.nextCursor)).json()).data;
+  assert.deepEqual(
+    second.items.map(x => x._id),
+    Array.from({ length: 10 }, (_, i) => 11 + i)
+  );
+  for (const q of [
+    "?limit=0",
+    "?limit=101",
+    "?limit=1.5",
+    "?limit=oops",
+    "?cursor=bad",
+    "?cursor=" + Buffer.from(JSON.stringify({ at: "2026-10-18T00:00:00.000Z", id: {} })).toString("base64url"),
+    "?cursor=" + Buffer.from(JSON.stringify({ at: "2026-10-18T00:00:00.000Z", id: "bad" })).toString("base64url")
+  ])
+    assert.equal((await f.http("/api/updates" + q)).status, 400);
+  assert.equal((await f.http("/api/updates?limit=10", "GET", undefined, { "x-role": "user" })).status, 403);
+});
+
+test("Telegram update UI uses 80% server pagination and cleans observers", () => {
+  const fs = require("node:fs");
+  const ui = fs.readFileSync("examples/addons/telegram-bot/ui.js", "utf8");
+  assert.match(ui, /request\("\/updates\?" \+ query\.toString\(\)\)/);
+  assert.match(ui, /tables\.get\("\[data-bot-updates\]"\)\?\.destroy\(\)/);
+  assert.match(ui, /let updatesGeneration = 0/);
+  assert.match(ui, /updatesGeneration \+= 1/);
+  assert.ok((ui.match(/threshold: 0\.8/g) || []).length >= 2);
+  assert.match(ui, /await helper\.check\(true\)/);
+  assert.equal(require("../../examples/addons/telegram-bot/addon.json").version, "1.3.0");
 });

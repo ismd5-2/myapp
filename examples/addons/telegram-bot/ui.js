@@ -539,22 +539,52 @@
       );
       targetCount();
     };
-    const renderUpdates = values =>
-      renderTable(
-        "[data-bot-updates]",
-        values,
-        item => {
-          const content = node("div", item.text || "—", "text-break");
-          if (item.error) content.append(node("div", errorText(item.error), "text-danger fs-8"));
-          return tableRow([
-            when(item.createdAt),
-            item.chatId + (item.senderId ? " / " + item.senderId : ""),
-            (item.type || "message") + " · " + statusText(item.status),
-            content
-          ]);
-        },
-        4
-      );
+    let updatesGeneration = 0;
+    const updateRow = item => {
+      const content = node("div", item.text || "—", "text-break");
+      if (item.error) content.append(node("div", errorText(item.error), "text-danger fs-8"));
+      return tableRow([
+        when(item.createdAt),
+        item.chatId + (item.senderId ? " / " + item.senderId : ""),
+        (item.type || "message") + " · " + statusText(item.status),
+        content
+      ]);
+    };
+    const refreshUpdates = async () => {
+      const target = $("[data-bot-updates]");
+      const version = ++updatesGeneration;
+      tables.get("[data-bot-updates]")?.destroy();
+      target.replaceChildren();
+      let cursor = null,
+        hasMore = true,
+        first = true;
+      const loadMore = async () => {
+        if (disposed || !target.isConnected || version !== updatesGeneration || !hasMore) return;
+        const query = new URLSearchParams({ limit: "10" });
+        if (cursor) query.set("cursor", cursor);
+        const page = await request("/updates?" + query.toString());
+        if (disposed || !target.isConnected || version !== updatesGeneration) return;
+        page.items.forEach(item => target.append(updateRow(item)));
+        if (first && !page.items.length) {
+          const row = node("tr");
+          const cell = node("td", tr("Chưa có dữ liệu.", "No data yet."), "text-muted py-5");
+          cell.colSpan = 4;
+          row.append(cell);
+          target.append(row);
+        }
+        first = false;
+        cursor = page.nextCursor;
+        hasMore = Boolean(cursor);
+      };
+      const helper = App.infiniteTable({
+        target,
+        threshold: 0.8,
+        hasMore: () => !disposed && version === updatesGeneration && hasMore,
+        loadMore
+      });
+      tables.set("[data-bot-updates]", helper);
+      await helper.check(true);
+    };
     let deliveryGeneration = 0;
     const deliveryRow = item => {
       const content = node("div", item.text || (item.messageId ? "Message ID: " + item.messageId : "—"), "text-break");
@@ -609,15 +639,11 @@
       try {
         do {
           refreshAgain = false;
-          const tasks = [
-            ["/chats", renderChats],
-            ["/updates", renderUpdates]
-          ];
           const results = await Promise.allSettled([
-            ...tasks.map(async ([path, render]) => {
-              const value = await request(path);
-              if (!disposed) render(Array.isArray(value) ? value : []);
+            request("/chats").then(value => {
+              if (!disposed) renderChats(Array.isArray(value) ? value : []);
             }),
+            refreshUpdates(),
             refreshDeliveries()
           ]);
           if (!disposed)
@@ -1136,6 +1162,7 @@
     const cleanup = () => {
       if (disposed) return;
       disposed = true;
+      updatesGeneration += 1;
       deliveryGeneration += 1;
       settings.elements.token.value = "";
       tables.forEach(table => table.destroy());
