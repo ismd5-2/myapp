@@ -57,8 +57,7 @@ test(
         { name: "auth_token", value: session.token, url: base, httpOnly: true },
         { name: "lang", value: "vi", url: base }
       );
-      await page.goto(base + "/admin?tab=core", { waitUntil: "domcontentloaded" });
-      await page.locator('[data-core-tab="api"]').click();
+      await page.goto(base + "/admin?tab=core&coreTab=api", { waitUntil: "domcontentloaded" });
       await page.waitForSelector("[data-api-management]");
       await page.locator("#api-management-name").fill("Browser integration");
       await page.locator("#api-management-rateLimit").fill("9");
@@ -148,7 +147,7 @@ test(
         ip: "127.0.0.1"
       });
       await page.setCookie({ name: "auth_token", value: readSession.token, url: base, httpOnly: true });
-      await page.goto(base + "/admin?tab=core", { waitUntil: "domcontentloaded" });
+      await page.goto(base + "/admin?tab=core&coreTab=api", { waitUntil: "domcontentloaded" });
       await page.waitForSelector("[data-api-management] tbody tr");
       assert.equal(await page.$("[data-api-management-save]"), null);
       assert.equal(await page.$('[data-core-tab="permissions"]'), null);

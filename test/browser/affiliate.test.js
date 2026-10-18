@@ -97,6 +97,9 @@ test(
       };
       for (const lang of ["vi", "en"])
         for (const width of [390, 1280]) {
+          // Each viewport is an isolated browser journey. Do not carry an
+          // artificial 60-second IP quota between unrelated test fixtures.
+          require("../../middleware/rateLimit").reset();
           const context = await browser.createBrowserContext(),
             admin = await pageFor(context, 0, lang, width),
             owner = await pageFor(context, 1, lang, width),

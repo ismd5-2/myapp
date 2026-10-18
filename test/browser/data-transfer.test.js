@@ -56,8 +56,7 @@ test(
         { name: "auth_token", value: session.token, url: base, httpOnly: true },
         { name: "lang", value: "vi", url: base }
       );
-      await page.goto(base + "/admin?tab=core", { waitUntil: "domcontentloaded" });
-      await page.locator('[data-core-tab="transfer"]').click();
+      await page.goto(base + "/admin?tab=core&coreTab=transfer", { waitUntil: "domcontentloaded" });
       await page.waitForSelector("[data-transfer-source]");
       const bundle = {
         format: "core-data",

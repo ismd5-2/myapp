@@ -18,6 +18,9 @@ test(
       });
       for (const lang of ["vi", "en"])
         for (const width of [390, 1280]) {
+          // Each viewport is an isolated browser journey. Do not carry an
+          // artificial 60-second IP quota between unrelated test fixtures.
+          require("../../middleware/rateLimit").reset();
           const context = await browser.createBrowserContext(),
             page = await context.newPage();
           await page.setViewport({ width, height: 1000 });

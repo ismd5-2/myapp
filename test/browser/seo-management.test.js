@@ -87,6 +87,9 @@ test(
       }
       for (const lang of ["vi", "en"])
         for (const width of [390, 1280]) {
+          // Each viewport is an isolated browser journey. Do not carry an
+          // artificial 60-second IP quota between unrelated test fixtures.
+          require("../../middleware/rateLimit").reset();
           const { p, c } = await pageFor(0, lang, width);
           await p.locator('[data-seo-tab="overview"]').click();
           const enabled = await p.$eval('[data-seo-field="enabled"]', e => e.checked);
