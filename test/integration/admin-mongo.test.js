@@ -691,10 +691,13 @@ test(
       assert.match(profileHtml, /data-account-tab="security"/);
       assert.match(profileHtml, /data-initial-account-tab="security"/);
       assert.match(profileHtml, /id="two-factor-card"/);
-      assert.match(profileHtml, /src="\/js\/profile-content\.js"/);
-      const accountScript = await fetch(base + "/js/profile-content.js", { headers: authorized });
-      assert.equal(accountScript.status, 200);
-      assert.match(await accountScript.text(), /\/api\/fragments\/section\/settings\//);
+      // Account tabs now render their own scripts instead of the removed profile-content.js.
+      for (const filename of ["profile-settings.js", "profile-settings-2.js"]) {
+        assert.match(profileHtml, new RegExp('src="/js/' + filename.replace(/\./g, "\\.") + '"'));
+        const response = await fetch(base + "/js/" + filename, { headers: authorized });
+        assert.equal(response.status, 200, filename);
+        assert.match(await response.text(), /\/api\/auth\//, filename);
+      }
       const security = await fetch(base + "/api/fragments/section/settings/security", { headers: authorized });
       assert.equal(security.status, 200);
       assert.match((await security.json()).data.html, /id="two-factor-card"/);
