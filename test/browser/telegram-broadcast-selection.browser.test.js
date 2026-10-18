@@ -142,6 +142,11 @@ for (const [lang, width] of [
         { targets: 10, chats: 10 }
       );
       await page.click("[data-bot-tab=compose]");
+      await page.evaluate(() => {
+        const audience = document.querySelector("[data-bot-send] select[name=audience]");
+        audience.value = "broadcast";
+        audience.dispatchEvent(new Event("change", { bubbles: true }));
+      });
       await page.click("[data-bot-targets] input[type=checkbox]");
       assert.match((await counts()).selected, /1/);
       // Two simultaneous scroll observers must only request one server page.
