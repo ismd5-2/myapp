@@ -1,0 +1,44 @@
+name: Telegram Phase 2 Browser Acceptance
+
+on:
+  pull_request:
+    branches:
+      - feat/phase2-telegram-chats-20261018
+    paths:
+      - .github/workflows/telegram-phase2-browser.yml
+      - test/browser/telegram-broadcast-selection.browser.test.js
+      - examples/addons/telegram-bot/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  telegram-browser:
+    name: Telegram selection browser (vi/en, mobile)
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install existing application dependencies
+        run: npm ci --ignore-scripts --prefer-offline --no-audit
+      - name: Verify Chrome available
+        run: command -v google-chrome || command -v chromium
+      - name: Verify Telegram selection and pagination in Chromium
+        env:
+          NODE_ENV: test
+        run: |
+          set -o pipefail
+          PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" node --test test/browser/telegram-broadcast-selection.browser.test.js 2>&1 | tee telegram-browser.log
+      - name: Retain test diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: telegram-browser-${{ github.run_id }}
+          path: telegram-browser.log
+          if-no-files-found: ignore
+          retention-days: 7
