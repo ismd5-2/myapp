@@ -62,7 +62,32 @@ test(
       await page.locator("#api-management-name").fill("Browser integration");
       await page.locator("#api-management-rateLimit").fill("9");
       await page.locator("[data-api-management-save]").click();
-      await page.waitForFunction(() => document.querySelector("#api-management-secret")?.value.startsWith("qit_"));
+      await page
+        .waitForFunction(() => document.querySelector("#api-management-secret")?.value.startsWith("qit_"), {
+          timeout: 10000
+        })
+        .catch(async error => {
+          console.log(
+            "API_MANAGEMENT_FAILURE_DIAG",
+            await page.evaluate(() => {
+              const root = document.querySelector("[data-api-management]");
+              const form = document.querySelector("#api-management-name")?.form;
+              return {
+                href: location.href,
+                activeCore: document.querySelector("[data-core-tab].active")?.dataset.coreTab,
+                valid: form?.checkValidity(),
+                invalid: [...(form?.elements || [])]
+                  .filter(el => el.willValidate && !el.validity.valid)
+                  .map(el => ({ id: el.id, message: el.validationMessage })),
+                disabled: document.querySelector("[data-api-management-save]")?.disabled,
+                secretExists: !!document.querySelector("#api-management-secret"),
+                body: root?.innerText?.slice(0, 500),
+                toast: document.querySelector("[data-app-toast]")?.textContent
+              };
+            })
+          );
+          throw error;
+        });
       const first = await page.$eval("#api-management-secret", el => el.value);
       assert.ok(await services.auth.authenticateApiKey(first));
       await page.waitForFunction(() =>

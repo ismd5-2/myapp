@@ -41,6 +41,7 @@ jobs:
           --health-interval 5s --health-timeout 5s --health-retries 12
     env:
       NODE_ENV: test
+      TRANSFER_SCREENSHOT: /tmp/full-ci-transfer-failure.png
       MONGO_URI: mongodb://127.0.0.1:27017/app_ci
       WALLET_MONGO_URI: mongodb://127.0.0.1:27018/app_ci_wallet
       REDIS_URL: redis://127.0.0.1:6379

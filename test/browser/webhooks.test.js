@@ -67,7 +67,27 @@ test("browser webhook CRUD, dialog cancellation, delegated reader and mobile lay
     await page.type("#webhook-url", "https://receiver.example.com/hooks");
     await page.type("#webhook-events", "user.created");
     await page.locator('form:has(#webhook-name) button[type="submit"]').click();
-    await page.waitForSelector(".swal2-popup", { visible: true });
+    await page.waitForSelector(".swal2-popup", { visible: true, timeout: 9000 }).catch(async error => {
+      console.log(
+        "WEBHOOK_FORM_FAILURE_DIAG",
+        await page.evaluate(() => {
+          const form = document.querySelector("#webhook-name")?.form;
+          return {
+            href: location.href,
+            valid: form?.checkValidity(),
+            invalid: [...(form?.elements || [])]
+              .filter(el => el.willValidate && !el.validity.valid)
+              .map(el => ({ id: el.id, message: el.validationMessage })),
+            disabled: document.querySelector("#webhook-name")?.closest("form")?.querySelector("[type=submit]")
+              ?.disabled,
+            formPresent: !!form,
+            toast: document.querySelector("[data-app-toast]")?.textContent,
+            modal: document.querySelector(".swal2-popup")?.textContent
+          };
+        })
+      );
+      throw error;
+    });
     await page.locator(".swal2-confirm").click();
     await page.waitForFunction(() =>
       document.querySelector("[data-admin-panel]").textContent.includes("Browser receiver")
