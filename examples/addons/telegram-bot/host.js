@@ -92,7 +92,7 @@ module.exports = host => {
       username: String,
       botStatus: String,
       lastSeenAt: { type: Date, default: Date.now }
-    }).index({ generation: 1, lastSeenAt: -1 })
+    }).index({ generation: 1, lastSeenAt: -1, _id: -1 })
   );
   const Delivery = host.model(
     "Delivery",
@@ -428,17 +428,64 @@ module.exports = host => {
     "/chats",
     route(async (req, res) => {
       const settings = await read();
-      const chats = await Chat.find(recordsFor(settings)).sort({ lastSeenAt: -1 }).limit(100).lean();
-      res.apiSuccess(
-        chats.map(chat => ({
-          chatId: chat.chatId || String(chat._id),
-          type: chat.type || "",
-          title: cleanText(chat.title, settings, 256),
-          username: cleanText(chat.username, settings, 64),
-          lastSeenAt: chat.lastSeenAt,
-          botStatus: chat.botStatus || ""
-        }))
-      );
+      // Legacy callers keep the original 100-chat array.
+      const paging = req.query.limit !== undefined || req.query.cursor !== undefined || req.query.search !== undefined;
+      const limit = paging ? Number(req.query.limit === undefined ? 10 : req.query.limit) : 100;
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw fail("invalid");
+      const search = req.query.search === undefined ? "" : req.query.search;
+      if (typeof search !== "string" || search.length > 100) throw fail("invalid");
+      const filters = [recordsFor(settings)];
+      const term = search.trim();
+      if (term) {
+        const prefix = "^" + term.replace(/[^\p{L}\p{N} _@-]/gu, ch => "\\" + ch);
+        filters.push({
+          $or: [
+            { chatId: { $regex: prefix, $options: "i" } },
+            { title: { $regex: prefix, $options: "i" } },
+            { username: { $regex: prefix.replace(/^\^@/, "^"), $options: "i" } }
+          ]
+        });
+      }
+      if (req.query.cursor !== undefined) {
+        try {
+          const value = req.query.cursor;
+          if (typeof value !== "string" || !/^[A-Za-z0-9_-]{1,512}$/.test(value)) throw Error();
+          const after = JSON.parse(Buffer.from(value, "base64url").toString("utf8"));
+          const validId =
+            (typeof after.id === "number" && Number.isSafeInteger(after.id)) ||
+            (typeof after.id === "string" && after.id.length >= 1 && after.id.length <= 256);
+          if (!validId || typeof after.at !== "string") throw Error();
+          const at = new Date(after.at);
+          if (!Number.isFinite(at.valueOf()) || at.toISOString() !== after.at) throw Error();
+          filters.push({ $or: [{ lastSeenAt: { $lt: at } }, { lastSeenAt: at, $expr: { $lt: ["$_id", after.id] } }] });
+        } catch {
+          throw fail("invalid");
+        }
+      }
+      const filter = filters.length === 1 ? filters[0] : { $and: filters };
+      const chats = await Chat.find(filter)
+        .sort(paging ? { lastSeenAt: -1, _id: -1 } : { lastSeenAt: -1 })
+        .limit(paging ? limit + 1 : limit)
+        .lean();
+      const items = chats.slice(0, limit).map(chat => ({
+        chatId: chat.chatId || String(chat._id),
+        type: chat.type || "",
+        title: cleanText(chat.title, settings, 256),
+        username: cleanText(chat.username, settings, 64),
+        lastSeenAt: chat.lastSeenAt,
+        botStatus: chat.botStatus || ""
+      }));
+      if (!paging) return res.apiSuccess(items);
+      const last = chats[limit - 1];
+      return res.apiSuccess({
+        items,
+        nextCursor:
+          chats.length > limit && last
+            ? Buffer.from(JSON.stringify({ at: new Date(last.lastSeenAt).toISOString(), id: last._id })).toString(
+                "base64url"
+              )
+            : null
+      });
     })
   );
   api.post(

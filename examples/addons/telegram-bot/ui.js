@@ -466,79 +466,161 @@
       $("[data-bot-target-count]").textContent =
         tr("Đã chọn ", "Selected ") + count + tr(" chat / tối đa 20", " chats / maximum 20");
     };
-    const renderChats = values => {
-      renderTable(
-        "[data-bot-targets]",
-        values,
-        item => {
-          const label = node("label", "", "form-check");
-          const checkbox = document.createElement("input");
-          checkbox.type = "checkbox";
-          checkbox.className = "form-check-input";
-          checkbox.checked = selected.has(String(item.chatId));
-          checkbox.setAttribute("aria-label", tr("Chọn chat ", "Select chat ") + (item.title || item.chatId));
-          checkbox.addEventListener("change", () => {
-            if (checkbox.checked) selected.add(String(item.chatId));
-            else selected.delete(String(item.chatId));
-            targetCount();
-          });
-          label.append(checkbox);
-          return tableRow([label, item.title || (item.username ? "@" + item.username : item.type), item.chatId]);
-        },
-        3
-      );
-      renderTable(
-        "[data-bot-chats]",
-        values,
-        item => {
-          const title = node("div");
-          title.append(
-            node("div", item.title || (item.username ? "@" + item.username : item.chatId), "fw-semibold"),
-            node("div", item.type, "text-muted fs-8")
-          );
-          const menu = App.actionMenu(
-            [
-              {
-                label: tr("Kiểm tra quyền", "Inspect permissions"),
-                action: () => {
-                  inspect.elements.chatId.value = item.chatId;
-                  moderator.elements.chatId.value = item.chatId;
-                  inspect.requestSubmit();
-                }
-              },
-              {
-                label: tr("Soạn tin nhắn", "Compose message"),
-                action: () => {
-                  composer.elements.audience.value = "single";
-                  composer.elements.chatId.value = item.chatId;
-                  updateAudience();
-                  showTab("compose");
-                  composer.elements.type.focus();
-                }
-              },
-              {
-                label: selected.has(String(item.chatId))
-                  ? tr("Bỏ chọn phát tin", "Remove from broadcast")
-                  : tr("Chọn để phát tin", "Select for broadcast"),
-                action: () => {
-                  const id = String(item.chatId);
-                  if (selected.has(id)) selected.delete(id);
-                  else selected.add(id);
-                  renderChats(values);
-                  composer.elements.audience.value = "broadcast";
-                  updateAudience();
-                  showTab("compose");
-                }
-              }
-            ],
-            { label: tr("Thao tác", "Actions") }
-          );
-          return tableRow([title, item.chatId, statusText(item.botStatus), when(item.lastSeenAt), menu]);
-        },
-        5
-      );
+    const chatTargets = ["[data-bot-targets]", "[data-bot-chats]"];
+    const chatHelpers = new Map();
+    let chatGeneration = 0;
+    let chatRefreshVersion = 0;
+    let chatSignature = null;
+    let chatQuery = "";
+    let chatCursor = null;
+    let chatHasMore = false;
+    let chatPending = null;
+    const syncChatChecks = () => {
+      for (const checkbox of root.querySelectorAll("[data-bot-choice]"))
+        checkbox.checked = selected.has(checkbox.dataset.botChoice);
       targetCount();
     };
+    const targetRow = item => {
+      const label = node("label", "", "form-check");
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.className = "form-check-input";
+      checkbox.dataset.botChoice = String(item.chatId);
+      checkbox.checked = selected.has(String(item.chatId));
+      checkbox.setAttribute("aria-label", tr("Chọn chat ", "Select chat ") + (item.title || item.chatId));
+      checkbox.addEventListener("change", () => {
+        if (checkbox.checked) selected.add(String(item.chatId));
+        else selected.delete(String(item.chatId));
+        syncChatChecks();
+      });
+      label.append(checkbox);
+      return tableRow([label, item.title || (item.username ? "@" + item.username : item.type), item.chatId]);
+    };
+    const chatMenu = item => {
+      let menu;
+      menu = App.actionMenu(
+        [
+          {
+            label: tr("Kiểm tra quyền", "Inspect permissions"),
+            action: () => {
+              inspect.elements.chatId.value = item.chatId;
+              moderator.elements.chatId.value = item.chatId;
+              inspect.requestSubmit();
+            }
+          },
+          {
+            label: tr("Soạn tin nhắn", "Compose message"),
+            action: () => {
+              composer.elements.audience.value = "single";
+              composer.elements.chatId.value = item.chatId;
+              updateAudience();
+              showTab("compose");
+              composer.elements.type.focus();
+            }
+          },
+          {
+            label: selected.has(String(item.chatId))
+              ? tr("Bỏ chọn phát tin", "Remove from broadcast")
+              : tr("Chọn để phát tin", "Select for broadcast"),
+            action: () => {
+              const id = String(item.chatId);
+              if (selected.has(id)) selected.delete(id);
+              else selected.add(id);
+              syncChatChecks();
+              menu.replaceWith(chatMenu(item));
+              composer.elements.audience.value = "broadcast";
+              updateAudience();
+              showTab("compose");
+            }
+          }
+        ],
+        { label: tr("Thao tác", "Actions") }
+      );
+      return menu;
+    };
+    const chatRow = item => {
+      const title = node("div");
+      title.append(
+        node("div", item.title || (item.username ? "@" + item.username : item.chatId), "fw-semibold"),
+        node("div", item.type, "text-muted fs-8")
+      );
+      return tableRow([title, item.chatId, statusText(item.botStatus), when(item.lastSeenAt), chatMenu(item)]);
+    };
+    const appendChat = item => {
+      $(chatTargets[0]).append(targetRow(item));
+      $(chatTargets[1]).append(chatRow(item));
+    };
+    const refreshChats = async (force = false) => {
+      const refreshVersion = ++chatRefreshVersion;
+      const query = new URLSearchParams({ limit: "10", search: chatQuery });
+      const first = await request("/chats?" + query.toString());
+      if (disposed || !root.isConnected || refreshVersion !== chatRefreshVersion) return;
+      const signature = JSON.stringify(first.items);
+      if (!force && signature === chatSignature && chatHelpers.size) return;
+      const version = ++chatGeneration;
+      chatSignature = signature;
+      for (const helper of chatHelpers.values()) helper.destroy();
+      chatHelpers.clear();
+      chatPending = null;
+      chatCursor = first.nextCursor;
+      chatHasMore = Boolean(chatCursor);
+      for (const selector of chatTargets) $(selector).replaceChildren();
+      first.items.forEach(appendChat);
+      if (!first.items.length) {
+        for (const selector of chatTargets) {
+          const row = node("tr");
+          const empty = node("td", tr("Không tìm thấy chat.", "No chats found."), "text-muted py-5");
+          empty.colSpan = selector === chatTargets[0] ? 3 : 5;
+          row.append(empty);
+          $(selector).append(row);
+        }
+      }
+      syncChatChecks();
+      const loadMore = async () => {
+        if (chatPending) return chatPending;
+        if (disposed || !chatHasMore || version !== chatGeneration) return;
+        const cursor = chatCursor;
+        const pending = (async () => {
+          const nextQuery = new URLSearchParams({ limit: "10", search: chatQuery, cursor });
+          const page = await request("/chats?" + nextQuery.toString());
+          if (disposed || !root.isConnected || version !== chatGeneration) return;
+          page.items.forEach(appendChat);
+          chatCursor = page.nextCursor;
+          chatHasMore = Boolean(chatCursor);
+          syncChatChecks();
+        })();
+        chatPending = pending;
+        try {
+          return await pending;
+        } finally {
+          if (chatPending === pending) chatPending = null;
+        }
+      };
+      for (const selector of chatTargets) {
+        const helper = App.infiniteTable({
+          target: $(selector),
+          threshold: 0.8,
+          hasMore: () => !disposed && version === chatGeneration && chatHasMore,
+          loadMore
+        });
+        chatHelpers.set(selector, helper);
+      }
+      await Promise.all([...chatHelpers.values()].map(helper => helper.check()));
+    };
+    for (const box of root.querySelectorAll("[data-bot-chat-filter]")) {
+      const input = box.querySelector("input");
+      const submit = () => {
+        chatQuery = input.value.trim();
+        for (const other of root.querySelectorAll("[data-bot-chat-filter] input")) other.value = chatQuery;
+        void refreshChats(true).catch(error => App.toast(error.message, true));
+      };
+      box.querySelector("button").addEventListener("click", submit);
+      input.addEventListener("keydown", event => {
+        if (event.key !== "Enter") return;
+        event.preventDefault();
+        submit();
+      });
+    }
     let updatesGeneration = 0;
     const updateRow = item => {
       const content = node("div", item.text || "—", "text-break");
@@ -639,13 +721,7 @@
       try {
         do {
           refreshAgain = false;
-          const results = await Promise.allSettled([
-            request("/chats").then(value => {
-              if (!disposed) renderChats(Array.isArray(value) ? value : []);
-            }),
-            refreshUpdates(),
-            refreshDeliveries()
-          ]);
+          const results = await Promise.allSettled([refreshChats(), refreshUpdates(), refreshDeliveries()]);
           if (!disposed)
             for (const result of results) if (result.status === "rejected") App.toast(result.reason.message, true);
         } while (refreshAgain && !disposed);
@@ -1162,6 +1238,10 @@
     const cleanup = () => {
       if (disposed) return;
       disposed = true;
+      chatGeneration += 1;
+      chatRefreshVersion += 1;
+      for (const helper of chatHelpers.values()) helper.destroy();
+      chatHelpers.clear();
       updatesGeneration += 1;
       deliveryGeneration += 1;
       settings.elements.token.value = "";
