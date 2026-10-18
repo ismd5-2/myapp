@@ -1,3 +1,4 @@
+const traceBrowserPage = require("../helpers/browser-wait-trace");
 const test = require("node:test"),
   assert = require("node:assert/strict"),
   mongoose = require("mongoose"),
@@ -65,7 +66,7 @@ test(
       const errors = [];
       async function pageFor(index, lang, width) {
         const c = await browser.createBrowserContext(),
-          p = await c.newPage();
+          p = traceBrowserPage(await c.newPage(), "seo:" + index + ":" + lang + ":" + width);
         await p.setViewport({ width, height: 850 });
         await p.setCookie(
           { name: "auth_token", value: sessions[index].token, url: base, httpOnly: true },

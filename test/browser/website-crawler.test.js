@@ -1,3 +1,4 @@
+const traceBrowserPage = require("../helpers/browser-wait-trace");
 const test = require("node:test"),
   assert = require("node:assert/strict"),
   puppeteer = require("puppeteer-core");
@@ -22,7 +23,7 @@ test(
           // artificial 60-second IP quota between unrelated test fixtures.
           require("../../middleware/rateLimit").reset();
           const context = await browser.createBrowserContext(),
-            page = await context.newPage();
+            page = traceBrowserPage(await context.newPage(), "crawler:" + lang + ":" + width);
           await page.setViewport({ width, height: 1000 });
           await page.setCookie(
             { name: "auth_token", value: h.sessions[0].token, url: h.base, httpOnly: true },

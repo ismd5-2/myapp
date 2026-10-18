@@ -1,3 +1,4 @@
+const traceBrowserPage = require("../helpers/browser-wait-trace");
 const test = require("node:test"),
   assert = require("node:assert/strict"),
   mongoose = require("mongoose"),
@@ -87,7 +88,7 @@ test(
       fs.mkdirSync("/tmp/m4-shots", { recursive: true });
       const pageFor = async (context, index, lang, width) => {
         const isolated = await browser.createBrowserContext();
-        const p = await isolated.newPage();
+        const p = traceBrowserPage(await isolated.newPage(), "affiliate:" + index + ":" + lang + ":" + width);
         await p.setViewport({ width, height: 850 });
         await p.setCookie(
           { name: "auth_token", value: sessions[index].token, url: base, httpOnly: true },

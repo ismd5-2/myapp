@@ -1,3 +1,4 @@
+const traceBrowserPage = require("../helpers/browser-wait-trace");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const puppeteer = require("puppeteer-core");
@@ -45,7 +46,7 @@ test(
         headless: true,
         args: ["--no-sandbox", "--disable-dev-shm-usage"]
       });
-      let page = await browser.newPage();
+      let page = traceBrowserPage(await browser.newPage(), "api-owner");
       const errors = [];
       page.on("pageerror", error => errors.push(error.message));
       let rotateRequests = 0;
@@ -61,6 +62,14 @@ test(
       await page.waitForSelector("[data-api-management]");
       await page.locator("#api-management-name").fill("Browser integration");
       await page.locator("#api-management-rateLimit").fill("9");
+      await page.evaluate(() => {
+        const form = document.querySelector("#api-management-name")?.form;
+        window.__browserFormEvents = { clicks: 0, submits: 0 };
+        form?.addEventListener("submit", () => window.__browserFormEvents.submits++, true);
+        document
+          .querySelector("[data-api-management-save]")
+          ?.addEventListener("click", () => window.__browserFormEvents.clicks++, true);
+      });
       await page.locator("[data-api-management-save]").click();
       await page
         .waitForFunction(() => document.querySelector("#api-management-secret")?.value.startsWith("qit_"), {
@@ -80,6 +89,7 @@ test(
                   .filter(el => el.willValidate && !el.validity.valid)
                   .map(el => ({ id: el.id, message: el.validationMessage })),
                 disabled: document.querySelector("[data-api-management-save]")?.disabled,
+                events: window.__browserFormEvents,
                 secretExists: !!document.querySelector("#api-management-secret"),
                 body: root?.innerText?.slice(0, 500),
                 toast: document.querySelector("[data-app-toast]")?.textContent
@@ -165,7 +175,7 @@ test(
         }))
       );
       await page.close();
-      page = await browser.newPage();
+      page = traceBrowserPage(await browser.newPage(), "api-reader");
       page.on("pageerror", error => errors.push(error.message));
       const readSession = await services.auth.createSession(reader, {
         get: () => "API Browser reader",
