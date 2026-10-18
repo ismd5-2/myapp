@@ -676,3 +676,7 @@ Nhánh stacked trên #116 tiếp tục source Telegram sample: 2 bảng chat/bro
 ## Table Pagination Phase 2 — QR Studio Part 12
 
 Gói QR Studio mẫu giờ tải 10 QR/lô qua Metronic Infinite Scroll 80%, giữ nghiệp vụ tạo/chỉnh sửa/xóa và phân trang API legacy 24; version mẫu 1.5.0, chưa nâng cấp addon đang cài. Đây là một phần của release Addon Phase 2; cần browser staging QA, exact-head CI và kiểm tra rollback. Issue #104 còn mở cho Android nghiệm thu thiết bị.
+
+## Phase 2 addon source release — 2026-10-18
+
+PR #119 merged addon pagination code into main after isolated Fast CI 108/108 PASS, Native Contract and exact-PR-head GitHub CI success; real Chrome Telegram selection vi/en 390/320px PASS, MongoDB8 Telegram chat cursor and Banking integration PASS. Release source covers Food Order, OSINT, Banking, Telegram and QR Studio sample packages. **Installed production addons retain their old versions until independently upgraded through Manager backup/trust/rollback and feature-specific acceptance.** This documentation-only PR intentionally follows #119 so the normal main CI/Deploy Production pipeline runs on a new verified main SHA rather than bypassing `deploy.sh` exact-commit CI gate. Do not run Full CI. Issue #104 remains open for installed-addon rollout, native device QA and justified virtual scrolling.
