@@ -643,3 +643,7 @@ Part 4 Fast CI gate: 55/56 PASS, 1 known-baseline addon worker `ERR_WORKER_INVAL
 ## Table Pagination Phase 2 — Part 5 (2026-10-18)
 
 Nhánh nối tiếp PR #109: Webhook Endpoints API/UI chuyển cursor 10/lô ở 80%; thêm API events riêng và autocomplete lựa chọn endpoint giới hạn 20; giữ quyền, secret redaction và legacy contract. Test unit, integration fixture đã bổ sung; chưa xác nhận browser/real Mongo/production. Issue #104 còn OPEN; blocker addon worker #108 cũng chưa giải quyết.
+
+## Table Pagination Phase 2 — Telegram delivery history part 9 (2026-10-18)
+
+Sau khi giải phóng dung lượng VPS1 an toàn, bổ sung server-side cursor + Metronic Infinite Scroll 80% cho lịch sử gửi Telegram Bot trong source Addon mẫu, tương thích API cũ 100 dòng và generation isolation. Không chạm send/broadcast/OTP hoặc webhook, không upgrade addon đang cài; GitHub PR/CI và browser/Mongo acceptance theo gate riêng. Issue #104 vẫn OPEN.

@@ -952,3 +952,10 @@ Android native và gate thiết bị thật được theo dõi riêng tại [#81
 - [x] Legacy Webhook API, quyền và mã hóa signing keys không thay đổi; HTTP/unit regression được bổ sung.
 - [ ] Browser/integration trên MongoDB test độc lập, vi/en dark/light 320/390 desktop, socket/retry và real index acceptance.
 - [ ] Addons UI bên thứ ba, Admin lists còn lại, Android Native, Virtual Scrolling và CI/merge/deploy; #104 giữ OPEN.
+
+## Table Pagination Phase 2 — Telegram Delivery Log Part 9 (2026-10-18)
+
+- [x] Telegram Bot sample: delivery history cursor `_id` 10/lô; Infinite Scroll 80%, legacy array 100 giữ nguyên; quyền và generation scope vẫn áp dụng.
+- [x] Tests HTTP, template vi/en và phiên bản Addon mẫu `1.2.0`.
+- [ ] Telegram chats/received updates vẫn bị cap 100; nâng cấp phải giữ selection broadcast và Mixed update IDs.
+- [ ] Real Mongo/browser/device, upgrade addon đang cài với backup/rollback, GitHub exact-head CI; Android Native và selective Virtual Scrolling vẫn nằm trong Issue #104.
