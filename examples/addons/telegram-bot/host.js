@@ -715,18 +715,32 @@ module.exports = host => {
     "/deliveries",
     route(async (req, res) => {
       const settings = await read();
-      const deliveries = await Delivery.find(recordsFor(settings)).sort({ createdAt: -1 }).limit(100).lean();
-      res.apiSuccess(
-        deliveries.map(delivery => ({
-          _id: delivery._id,
-          chatId: delivery.chatId,
-          type: delivery.type,
-          messageId: delivery.messageId,
-          status: delivery.status,
-          error: delivery.error || null,
-          createdAt: delivery.createdAt
-        }))
-      );
+      const paging = req.query.limit !== undefined || req.query.cursor !== undefined;
+      const limit = paging ? Number(req.query.limit === undefined ? 10 : req.query.limit) : 100;
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw fail("invalid");
+      const filter = recordsFor(settings);
+      if (req.query.cursor !== undefined) {
+        if (typeof req.query.cursor !== "string" || !/^[0-9a-fA-F]{24}$/.test(req.query.cursor)) throw fail("invalid");
+        filter._id = { $lt: req.query.cursor };
+      }
+      const deliveries = await Delivery.find(filter)
+        .sort(paging ? { _id: -1 } : { createdAt: -1 })
+        .limit(paging ? limit + 1 : limit)
+        .lean();
+      const items = deliveries.slice(0, limit).map(delivery => ({
+        _id: delivery._id,
+        chatId: delivery.chatId,
+        type: delivery.type,
+        messageId: delivery.messageId,
+        status: delivery.status,
+        error: delivery.error || null,
+        createdAt: delivery.createdAt
+      }));
+      if (!paging) return res.apiSuccess(items);
+      return res.apiSuccess({
+        items,
+        nextCursor: deliveries.length > limit ? String(deliveries[limit - 1]._id) : null
+      });
     })
   );
   async function handleCommand(settings, chatId, senderId, command) {

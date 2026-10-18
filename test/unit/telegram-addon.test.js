@@ -19,6 +19,7 @@ function memoryModel() {
         if ("$exists" in expected) return Object.hasOwn(value, key) === expected.$exists;
         if ("$in" in expected) return expected.$in.includes(value[key]);
         if ("$ne" in expected) return value[key] !== expected.$ne;
+        if ("$lt" in expected) return value[key] < expected.$lt;
       }
       return value[key] === expected;
     });
@@ -951,4 +952,76 @@ test("Telegram canonical destinations prevent duplicate broadcasts and reserve t
   assert.equal(f.calls.length, 0);
   assert.equal((await f.http("/api/send", "POST", { chatId: "001234", text: "Notice" })).status, 200);
   assert.equal(f.calls[0].body.chat_id, "1234");
+});
+
+test("Telegram delivery cursor reads beyond 100 rows without duplicates, keeping old API", async t => {
+  const f = await fixture(t);
+  await f.configure();
+  const records = f.models.Delivery.records;
+  const hex = value => value.toString(16).padStart(24, "0");
+  for (let i = 1; i <= 123; i++) {
+    const key = hex(i);
+    records.set(key, {
+      _id: key,
+      chatId: "1234",
+      type: "text",
+      status: "sent",
+      messageId: i,
+      createdAt: new Date(Date.UTC(2026, 9, 18, 2, 0, i))
+    });
+  }
+  const legacy = await (await f.http("/api/deliveries")).json();
+  assert.equal(legacy.data.length, 100);
+  const all = [];
+  let cursor;
+  do {
+    const suffix = cursor ? "&cursor=" + encodeURIComponent(cursor) : "";
+    const response = await f.http("/api/deliveries?limit=10" + suffix);
+    assert.equal(response.status, 200);
+    const page = (await response.json()).data;
+    assert.ok(page.items.length <= 10);
+    assert.ok(page.items.every(item => !Object.hasOwn(item, "token")));
+    all.push(...page.items.map(item => String(item._id)));
+    cursor = page.nextCursor;
+  } while (cursor);
+  assert.deepEqual(
+    all,
+    Array.from({ length: 123 }, (_, i) => hex(123 - i))
+  );
+  assert.equal(new Set(all).size, 123);
+});
+
+test("Telegram delivery cursor handles newer messages, generation isolation and malformed inputs", async t => {
+  const f = await fixture(t);
+  await f.configure();
+  const records = f.models.Delivery.records;
+  const hex = value => value.toString(16).padStart(24, "0");
+  for (let i = 1; i <= 24; i++)
+    records.set(hex(i), { _id: hex(i), chatId: "1234", status: "sent", createdAt: new Date() });
+  records.set(hex(300), { _id: hex(300), generation: "other-bot", chatId: "bad", status: "failed" });
+  const first = (await (await f.http("/api/deliveries?limit=10")).json()).data;
+  records.set(hex(25), { _id: hex(25), chatId: "1234", status: "sent", createdAt: new Date() });
+  const second = (await (await f.http("/api/deliveries?limit=10&cursor=" + first.nextCursor)).json()).data;
+  assert.deepEqual(
+    second.items.map(item => String(item._id)),
+    Array.from({ length: 10 }, (_, i) => hex(14 - i))
+  );
+  assert.equal(
+    second.items.some(item => item.chatId === "bad"),
+    false
+  );
+  for (const query of ["?limit=0", "?limit=101", "?limit=1.5", "?limit=abc", "?cursor=bad", "?limit=10&cursor=1234"])
+    assert.equal((await f.http("/api/deliveries" + query)).status, 400);
+  assert.equal((await f.http("/api/deliveries?limit=10", "GET", undefined, { "x-role": "user" })).status, 403);
+});
+
+test("Telegram delivery frontend uses server 80% Infinite Scroll with cleanup", () => {
+  const fs = require("node:fs");
+  const source = fs.readFileSync("examples/addons/telegram-bot/ui.js", "utf8");
+  assert.match(source, /\/deliveries\?" \+ query\.toString\(\)/);
+  assert.match(source, /const helper = App\.infiniteTable\(\{/);
+  assert.match(source, /threshold: 0\.8/);
+  assert.match(source, /deliveryGeneration \+= 1/);
+  assert.match(source, /tables\.get\("\[data-bot-deliveries\]"\)\?\.destroy\(\)/);
+  assert.match(source, /await helper\.check\(true\)/);
 });

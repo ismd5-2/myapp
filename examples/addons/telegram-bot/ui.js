@@ -555,26 +555,52 @@
         },
         4
       );
-    const renderDeliveries = values =>
-      renderTable(
-        "[data-bot-deliveries]",
-        values,
-        item => {
-          const content = node(
-            "div",
-            item.text || (item.messageId ? "Message ID: " + item.messageId : "—"),
-            "text-break"
-          );
-          if (item.error) content.append(node("div", errorText(item.error), "text-danger fs-8"));
-          return tableRow([
-            when(item.createdAt),
-            item.chatId,
-            (item.type || "text") + " · " + statusText(item.status),
-            content
-          ]);
-        },
-        4
-      );
+    let deliveryGeneration = 0;
+    const deliveryRow = item => {
+      const content = node("div", item.text || (item.messageId ? "Message ID: " + item.messageId : "—"), "text-break");
+      if (item.error) content.append(node("div", errorText(item.error), "text-danger fs-8"));
+      return tableRow([
+        when(item.createdAt),
+        item.chatId,
+        (item.type || "text") + " · " + statusText(item.status),
+        content
+      ]);
+    };
+    const refreshDeliveries = async () => {
+      const target = $("[data-bot-deliveries]");
+      const version = ++deliveryGeneration;
+      tables.get("[data-bot-deliveries]")?.destroy();
+      target.replaceChildren();
+      let cursor = null,
+        hasMore = true,
+        first = true;
+      const loadMore = async () => {
+        if (disposed || !target.isConnected || version !== deliveryGeneration || !hasMore) return;
+        const query = new URLSearchParams({ limit: "10" });
+        if (cursor) query.set("cursor", cursor);
+        const page = await request("/deliveries?" + query.toString());
+        if (disposed || !target.isConnected || version !== deliveryGeneration) return;
+        page.items.forEach(item => target.append(deliveryRow(item)));
+        if (first && !page.items.length) {
+          const row = node("tr");
+          const cell = node("td", tr("Chưa có dữ liệu.", "No data yet."), "text-muted py-5");
+          cell.colSpan = 4;
+          row.append(cell);
+          target.append(row);
+        }
+        first = false;
+        cursor = page.nextCursor;
+        hasMore = Boolean(cursor);
+      };
+      const helper = App.infiniteTable({
+        target,
+        threshold: 0.8,
+        hasMore: () => !disposed && version === deliveryGeneration && hasMore,
+        loadMore
+      });
+      tables.set("[data-bot-deliveries]", helper);
+      await helper.check(true);
+    };
     const refresh = async () => {
       if (disposed) return;
       refreshAgain = true;
@@ -585,15 +611,15 @@
           refreshAgain = false;
           const tasks = [
             ["/chats", renderChats],
-            ["/updates", renderUpdates],
-            ["/deliveries", renderDeliveries]
+            ["/updates", renderUpdates]
           ];
-          const results = await Promise.allSettled(
-            tasks.map(async ([path, render]) => {
+          const results = await Promise.allSettled([
+            ...tasks.map(async ([path, render]) => {
               const value = await request(path);
               if (!disposed) render(Array.isArray(value) ? value : []);
-            })
-          );
+            }),
+            refreshDeliveries()
+          ]);
           if (!disposed)
             for (const result of results) if (result.status === "rejected") App.toast(result.reason.message, true);
         } while (refreshAgain && !disposed);
@@ -1110,6 +1136,7 @@
     const cleanup = () => {
       if (disposed) return;
       disposed = true;
+      deliveryGeneration += 1;
       settings.elements.token.value = "";
       tables.forEach(table => table.destroy());
       tables.clear();

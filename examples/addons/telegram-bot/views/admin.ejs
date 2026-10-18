@@ -113,7 +113,7 @@
   </section>
 
   <section id="tb-panel-activity" data-bot-panel="activity" role="tabpanel" aria-labelledby="tb-tab-activity" hidden>
-    <p class="text-muted fs-7"><%=tbTr('Hiển thị tối đa 100 sự kiện gần đây mỗi loại; thêm dòng khi cuộn trang. Nhật ký cập nhật qua kết nối thời gian thực.', 'Up to 100 recent events per type; more rows appear as you scroll. History updates through the shared realtime connection.')%></p>
+    <p class="text-muted fs-7"><%=tbTr('Nhật ký nhận hiển thị 100 sự kiện gần đây; lịch sử gửi tự tải thêm từng 10 bản ghi khi cuộn tới 80%.', 'Received updates show the latest 100 events; delivery history loads 10 more records when scrolling to 80%.')%></p>
     <div class="card border mb-6"><div class="card-body"><h3 class="fs-4"><%=t('telegramBot.updates')%></h3><div class="table-responsive"><table class="table table-row-dashed align-middle fs-7"><thead><tr><th><%=tbTr('Thời gian', 'Time')%></th><th>Chat ID / User ID</th><th><%=tbTr('Loại / trạng thái', 'Type / status')%></th><th><%=tbTr('Nội dung', 'Content')%></th></tr></thead><tbody data-bot-updates></tbody></table></div></div></div>
     <div class="card border mb-6"><div class="card-body"><h3 class="fs-4"><%=tbTr('Lịch sử gửi tin', 'Delivery history')%></h3><div class="table-responsive"><table class="table table-row-dashed align-middle fs-7"><thead><tr><th><%=tbTr('Thời gian', 'Time')%></th><th>Chat ID</th><th><%=tbTr('Loại / trạng thái', 'Type / status')%></th><th><%=tbTr('Nội dung / Message ID', 'Content / Message ID')%></th></tr></thead><tbody data-bot-deliveries></tbody></table></div></div></div>
   </section>
