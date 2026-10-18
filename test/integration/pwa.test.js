@@ -28,7 +28,7 @@ test("PWA metadata and icons are public, configured and available before auth/se
   assert.equal(manifest.name, "Example Portal");
   assert.equal(manifest.description, "Example description");
   assert.equal(manifest.id, "/");
-  assert.equal(manifest.start_url, "/");
+  assert.equal(manifest.start_url, "/app");
   assert.equal(manifest.scope, "/");
   assert.equal(manifest.display, "standalone");
   assert.doesNotMatch(JSON.stringify(manifest), /smtp|must-not-be-exposed/);

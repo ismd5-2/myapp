@@ -257,7 +257,7 @@ module.exports = async ({ base, authorized, actor }) => {
     assert.equal(await mongoose.connection.collection("addonqrcodes").countDocuments({ publicId: item.publicId }), 1);
     const legacySnapshot = JSON.parse(await manager.downloadBackup(migrated.lastBackup));
     assert.equal(legacySnapshot.addon._id, "qr-studio");
-    assert.equal((await pkg.inspect(await manager.downloadBackup(legacySnapshot.archive))).manifest.version, "1.4.0");
+    assert.equal((await pkg.inspect(await manager.downloadBackup(legacySnapshot.archive))).manifest.version, "1.5.0");
     assert.equal((await request("/api/addons/qr-studio/items")).status, 404);
     assert.equal((await request("/api/addons/media-studio/qr/items")).status, 200);
     await manager.enabled("media-studio", false);
