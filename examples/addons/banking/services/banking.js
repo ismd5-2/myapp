@@ -536,6 +536,8 @@ module.exports = (host, models, api) => {
       });
     },
     async transactions(owner, input = {}) {
+      const limit = input.limit === undefined ? 50 : Number(input.limit);
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new BankingError();
       const query = { owner };
       if (input.account) query.account = id(input.account);
       if (input.before) query._id = { $lt: id(input.before) };
@@ -543,9 +545,12 @@ module.exports = (host, models, api) => {
         const period = v.range(input);
         query.occurredAt = { $gte: new Date(period.from), $lt: new Date(new Date(period.to).getTime() + 86400000) };
       }
-      const rows = await Transaction.find(query).sort({ _id: -1 }).limit(51).lean();
+      const rows = await Transaction.find(query)
+        .sort({ _id: -1 })
+        .limit(limit + 1)
+        .lean();
       return {
-        items: rows.slice(0, 50).map(row => ({
+        items: rows.slice(0, limit).map(row => ({
           id: String(row._id),
           account: String(row.account),
           bank: row.bank,
@@ -556,7 +561,7 @@ module.exports = (host, models, api) => {
           currency: row.currency,
           occurredAt: row.occurredAt
         })),
-        nextCursor: rows.length > 50 ? String(rows[49]._id) : null
+        nextCursor: rows.length > limit ? String(rows[limit - 1]._id) : null
       };
     },
     async jobs(owner) {
@@ -581,8 +586,22 @@ module.exports = (host, models, api) => {
     prepare,
     reconcile,
     cancelTransfer,
-    async transfers(owner) {
-      return (await Transfer.find({ owner }).sort({ createdAt: -1 }).limit(100).lean()).map(transferView);
+    async transfers(owner, input = {}) {
+      // Legacy callers still receive the original array and ordering.
+      if (input.limit === undefined && input.cursor === undefined)
+        return (await Transfer.find({ owner }).sort({ createdAt: -1 }).limit(100).lean()).map(transferView);
+      const limit = input.limit === undefined ? 10 : Number(input.limit);
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new BankingError();
+      const filter = { owner };
+      if (input.cursor !== undefined) filter._id = { $lt: id(input.cursor) };
+      const rows = await Transfer.find(filter)
+        .sort({ _id: -1 })
+        .limit(limit + 1)
+        .lean();
+      return {
+        items: rows.slice(0, limit).map(transferView),
+        nextCursor: rows.length > limit ? String(rows[limit - 1]._id) : null
+      };
     },
     async cancelJob(owner, jobId) {
       const job = await Job.findOne({ _id: id(jobId), owner }).lean();

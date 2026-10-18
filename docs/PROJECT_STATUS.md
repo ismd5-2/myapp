@@ -643,3 +643,7 @@ Part 4 Fast CI gate: 55/56 PASS, 1 known-baseline addon worker `ERR_WORKER_INVAL
 ## Table Pagination Phase 2 — Part 5 (2026-10-18)
 
 Nhánh nối tiếp PR #109: Webhook Endpoints API/UI chuyển cursor 10/lô ở 80%; thêm API events riêng và autocomplete lựa chọn endpoint giới hạn 20; giữ quyền, secret redaction và legacy contract. Test unit, integration fixture đã bổ sung; chưa xác nhận browser/real Mongo/production. Issue #104 còn OPEN; blocker addon worker #108 cũng chưa giải quyết.
+
+## Table Pagination Phase 2 — Banking addon history part 8 (2026-10-18)
+
+Tiếp tục sau PR #112 Food Order và #113 OSINT: sửa source gói Banking sample thành lịch sử transaction/transfers 10 dòng/lô, Infinite Scroll 80%, owner-scoped, retry/cleanup và phiên bản mẫu `1.3.0`. Không sửa nghiệp vụ tài chính hoặc cập nhật addon đã cài trên production. Phải nghiệm thu real Mongo/Browser/OTP flows và gate riêng trước khi release; Issue #104 vẫn OPEN.

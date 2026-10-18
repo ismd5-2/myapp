@@ -952,3 +952,10 @@ Android native và gate thiết bị thật được theo dõi riêng tại [#81
 - [x] Legacy Webhook API, quyền và mã hóa signing keys không thay đổi; HTTP/unit regression được bổ sung.
 - [ ] Browser/integration trên MongoDB test độc lập, vi/en dark/light 320/390 desktop, socket/retry và real index acceptance.
 - [ ] Addons UI bên thứ ba, Admin lists còn lại, Android Native, Virtual Scrolling và CI/merge/deploy; #104 giữ OPEN.
+
+## Table Pagination Phase 2 — Banking history part 8 (2026-10-18)
+
+- [x] Banking: transaction cursor 10/lô và transfer list cursor 10/lô (không còn giới hạn 100 khi cuộn), Infinite Scroll 80%, owner scope.
+- [x] Backward compatibility: old transaction default 50, old transfer array max 100; giữ nguyên xử lý chuyển tiền/OTP/đối soát và semver bump mẫu 1.3.0.
+- [ ] GitHub exact-head CI, Mongo sandbox DB, vi/en/dark/light/mobile/desktop, retry/offline/socket, chuyển khoản/OTP trong staging; thực hiện upgrade addon đã cài riêng sau backup/trust/acceptance.
+- [ ] Các addon còn lại, Android Native, selective Virtual Scrolling và nghiệm thu cuối Issue #104.

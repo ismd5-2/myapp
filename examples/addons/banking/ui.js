@@ -106,7 +106,13 @@
       transfers = [],
       editing = null,
       dirty = false,
-      txCursor = null;
+      txCursor = null,
+      txGeneration = 0,
+      txInfinite = null,
+      transferGeneration = 0,
+      transferCursor = null,
+      transferInfinite = null,
+      disposed = false;
     const toolbar = root.querySelector("[data-bank-toolbar]");
     const accountSection = section(tr("Tài khoản của tôi", "My bank accounts"));
     const list = node("div", "", "d-flex flex-column gap-3");
@@ -209,63 +215,79 @@
     submit(txFilters, tr("Lọc giao dịch", "Filter transactions"));
     const txList = node("div", "", "table-responsive");
     txSection.append(txList);
-    const txMore = button(tr("Xem thêm", "Load more"), () => loadTransactions(true));
-    txMore.hidden = true;
-    txSection.append(txMore);
     txFilters.addEventListener("submit", event => {
       event.preventDefault();
       if (txFilters.reportValidity()) loadTransactions().catch(error => App.toast(error.message, true));
     });
-    async function loadTransactions(append = false) {
-      const query = new URLSearchParams(readForm(txFilters));
-      if (append && txCursor) query.set("before", txCursor);
-      const result = await request("/transactions?" + query);
-      let body;
-      if (!append) {
-        txList.replaceChildren();
-        const table = node("table", "", "table table-row-dashed align-middle fs-7");
-        const head = node("thead");
-        const row = node("tr");
-        for (const title of [
-          tr("Thời gian", "Time"),
-          tr("Tài khoản / Mã GD", "Account / Reference"),
-          tr("Số tiền", "Amount"),
-          tr("Nội dung", "Description")
-        ])
-          row.append(node("th", title, "text-muted fw-semibold"));
-        head.append(row);
-        body = node("tbody");
-        table.append(head, body);
-        txList.append(table);
-      } else body = txList.querySelector("tbody");
-      for (const item of result.items) {
-        const row = node("tr");
-        const account = accounts.find(a => a.id === item.account);
-        row.append(
-          node("td", new Date(item.occurredAt).toLocaleString(vi ? "vi-VN" : "en-US")),
-          node("td", (account?.name || banks[item.bank]) + " · " + item.transactionId, "text-break"),
-          node(
+    async function loadTransactions() {
+      const generation = ++txGeneration;
+      txInfinite?.destroy();
+      txInfinite = null;
+      txCursor = null;
+      txList.replaceChildren();
+      const table = node("table", "", "table table-row-dashed align-middle fs-7");
+      const head = node("thead");
+      const header = node("tr");
+      for (const title of [
+        tr("Thời gian", "Time"),
+        tr("Tài khoản / Mã GD", "Account / Reference"),
+        tr("Số tiền", "Amount"),
+        tr("Nội dung", "Description")
+      ])
+        header.append(node("th", title, "text-muted fw-semibold"));
+      head.append(header);
+      const body = node("tbody");
+      table.append(head, body);
+      txList.append(table);
+      const filter = new URLSearchParams(readForm(txFilters));
+      let hasMore = true,
+        first = true;
+      const loadNext = async () => {
+        if (disposed || !root.isConnected || generation !== txGeneration || !hasMore) return;
+        const query = new URLSearchParams(filter);
+        query.set("limit", "10");
+        if (txCursor) query.set("before", txCursor);
+        const result = await request("/transactions?" + query);
+        if (disposed || !root.isConnected || generation !== txGeneration) return;
+        for (const item of result.items) {
+          const row = node("tr");
+          const account = accounts.find(a => a.id === item.account);
+          row.append(
+            node("td", new Date(item.occurredAt).toLocaleString(vi ? "vi-VN" : "en-US")),
+            node("td", (account?.name || banks[item.bank]) + " · " + item.transactionId, "text-break"),
+            node(
+              "td",
+              (item.direction === "credit" ? "+" : "−") + money(Math.abs(Number(item.amount))),
+              item.direction === "credit"
+                ? "text-success fw-semibold text-nowrap"
+                : "text-danger fw-semibold text-nowrap"
+            ),
+            node("td", item.description, "text-break")
+          );
+          body.append(row);
+        }
+        if (first && !result.items.length) {
+          const row = node("tr");
+          const empty = node(
             "td",
-            (item.direction === "credit" ? "+" : "−") + money(Math.abs(Number(item.amount))),
-            item.direction === "credit" ? "text-success fw-semibold text-nowrap" : "text-danger fw-semibold text-nowrap"
-          ),
-          node("td", item.description, "text-break")
-        );
-        body.append(row);
-      }
-      if (!append && !result.items.length) {
-        const row = node("tr");
-        const empty = node(
-          "td",
-          tr("Chưa có giao dịch trong khoảng ngày này.", "No transactions in this date range."),
-          "text-muted py-5"
-        );
-        empty.colSpan = 4;
-        row.append(empty);
-        body.append(row);
-      }
-      txCursor = result.nextCursor;
-      txMore.hidden = !txCursor;
+            tr("Chưa có giao dịch trong khoảng ngày này.", "No transactions in this date range."),
+            "text-muted py-5"
+          );
+          empty.colSpan = 4;
+          row.append(empty);
+          body.append(row);
+        }
+        first = false;
+        txCursor = result.nextCursor;
+        hasMore = Boolean(txCursor);
+      };
+      txInfinite = App.infiniteTable({
+        target: body,
+        threshold: 0.8,
+        hasMore: () => !disposed && generation === txGeneration && hasMore,
+        loadMore: loadNext
+      });
+      await txInfinite.check(true);
     }
     const transferSection = section(tr("Chuyển khoản", "Transfer"));
     transferSection.append(
@@ -486,9 +508,9 @@
       });
       row.append(form);
     }
-    function drawTransfers() {
-      transferList.replaceChildren();
-      for (const item of transfers) {
+    function drawTransfers(items = transfers, reset = true) {
+      if (reset) transferList.replaceChildren();
+      for (const item of items) {
         const row = node(
           "div",
           "",
@@ -528,7 +550,7 @@
           );
         transferList.append(row);
       }
-      if (!transfers.length)
+      if (reset && !items.length)
         transferList.append(node("p", tr("Chưa có lệnh chuyển khoản.", "No transfers yet."), "text-muted mb-0"));
     }
     async function action(item, operation) {
@@ -639,12 +661,41 @@
           )
         );
     }
+    async function loadTransfers() {
+      const generation = ++transferGeneration;
+      transferInfinite?.destroy();
+      transferInfinite = null;
+      transferCursor = null;
+      let first = true,
+        hasMore = true;
+      transferList.replaceChildren();
+      const loadMore = async () => {
+        if (disposed || generation !== transferGeneration || !transferList.isConnected || !hasMore) return;
+        const query = new URLSearchParams({ limit: "10" });
+        if (transferCursor) query.set("cursor", transferCursor);
+        const result = await request("/transfers?" + query.toString());
+        if (disposed || generation !== transferGeneration || !transferList.isConnected) return;
+        if (first) {
+          transfers = result.items;
+          drawTransfers();
+          first = false;
+        } else drawTransfers(result.items, false);
+        transferCursor = result.nextCursor;
+        hasMore = Boolean(transferCursor);
+      };
+      transferInfinite = App.infiniteTable({
+        target: transferList,
+        threshold: 0.8,
+        hasMore: () => !disposed && generation === transferGeneration && hasMore,
+        loadMore
+      });
+      await transferInfinite.check(true);
+    }
     async function load() {
       accounts = await request("/accounts");
-      transfers = await request("/transfers");
+      if (disposed || !root.isConnected) return;
       drawAccounts();
-      drawTransfers();
-      await Promise.all([loadJobs(), loadTransactions()]);
+      await Promise.all([loadTransfers(), loadJobs(), loadTransactions()]);
     }
     async function providerForms() {
       if (root.dataset.admin !== "1") return;
@@ -709,6 +760,21 @@
       }
     }
 
+    const cleanup = () => {
+      if (disposed) return;
+      disposed = true;
+      txGeneration++;
+      transferGeneration++;
+      txInfinite?.destroy();
+      transferInfinite?.destroy();
+      observer.disconnect();
+      window.removeEventListener("pagehide", cleanup);
+    };
+    const observer = new MutationObserver(() => {
+      if (!root.isConnected) cleanup();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    window.addEventListener("pagehide", cleanup, { once: true });
     try {
       await providerForms();
       await load();
