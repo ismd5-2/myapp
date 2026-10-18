@@ -110,7 +110,7 @@ module.exports = host => {
   );
   api.get(
     "/transfers",
-    route(async (req, res) => res.apiSuccess(await service.transfers(req.user._id)))
+    route(async (req, res) => res.apiSuccess(await service.transfers(req.user._id, req.query)))
   );
   api.post(
     "/accounts/:id/transfers",
