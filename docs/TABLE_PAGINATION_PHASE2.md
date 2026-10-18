@@ -95,3 +95,9 @@ Mỗi PR ghi rõ **đã nâng cấp màn hình nào**, màn hình còn thiếu v
 - Manifest Addon Telegram sample tăng từ `1.3.0` lên `1.4.0` cho explicit upgrade. Không tự nâng Addon đã cài production và không thay số lượng phát tin tối đa 20.
 - **Unit/HTTP regression:** 127 chat có `_id` Mixed và timestamp trùng; insert mới khi paging, không bỏ sót/lặp; tìm chat nằm ngoài 100 bản ghi, tiền tố tên/chatId/username, regex injection, 403 không phải admin, cursor sai, khả năng chọn người nhận duy trì xuyên hai bảng. **Cần chạy Mongo staging thật để nghiệm thu `$expr` và index**; browser vi/en light/dark 320/390 desktop, socket thay đổi khi đang cuộn, tìm kiếm/broadcast confirm, addon sample upgrade/rollback còn chờ.
 - **Virtual Scrolling:** chưa áp dụng cho hai bảng có menu/checkbox cần giữ state; chỉ cân nhắc sau browser/a11y evidence và khi số dòng đủ lớn. Issue #104 giữ mở.
+
+### Telegram Browser Acceptance — isolated targeted workflow
+
+- Bài thử `test/browser/telegram-broadcast-selection.browser.test.js` render EJS Telegram thật (vi/en), chạy JS `ui.js` thật trên Chrome headless với API fake chỉ dành cho test (không cần Telegram token, không gọi endpoint production).
+- Kiểm tra 390px tiếng Việt / 320px tiếng Anh: 10 chat đầu, hai bảng share một request tải tiếp khi cuộn 80%, chọn chat trang 1 và trang 2, tìm chat trang xa vẫn giữ 2 lựa chọn, clear bộ lọc và đổi tab, refresh socket không đổi vẫn giữ 20 bản ghi đã tải, không phát tin thật, cleanup khi rời trang và không có pageerror.
+- Workflow `.github/workflows/telegram-phase2-browser.yml` chỉ target kiểm thử UI Telegram, **không phải Full CI**; PR test riêng xếp sau #117 để chạy không auto-merge vào main. Merge/gate của package Telegram vẫn cần xác minh bản Addon thực và đúng phiên bản đã cài.
