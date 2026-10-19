@@ -1,3 +1,12 @@
+## ROADMAP_AI — Hệ sinh thái AI local (kế hoạch, 2026-10-20)
+
+- **Trạng thái:** PLANNED, chưa triển khai hoặc thay đổi production.
+- **Tài liệu chi tiết:** [ROADMAP_AI.md](ROADMAP_AI.md).
+- **Phạm vi:** AI0–AI8, gồm kiểm kê/capacity, LLM local, AI Gateway/Admin, AI Developer Agent, giọng nói/dịch video, Documents/OCR/RAG, workflow/Android, GPU media (có điều kiện) và hardening.
+- **Nguyên tắc:** kế thừa Admin AI Assistant, AI Voice Studio/Kokoro và API Management; triển khai từng phase khi chủ repository yêu cầu rõ; targeted tests + Fast CI, **không tự chạy Full CI**.
+
+---
+
 ## Table Infinite Scroll — Phase 2 (Issue #104) · 2026-10-17
 
 - [x] Bắt đầu kiểm kê bằng script và tài liệu [TABLE_PAGINATION_PHASE2.md](TABLE_PAGINATION_PHASE2.md).
