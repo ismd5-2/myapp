@@ -28,53 +28,104 @@ const session = "507f1f77bcf86cd799439011";
 const device = "507f191e810c19729de860ea";
 const req = { user: { _id: actor }, authSessionId: session };
 const workflow = {
-  formatVersion: 1, id: "demo_automation", title: "Demo",
+  formatVersion: 1,
+  id: "demo_automation",
+  title: "Demo",
   scopes: ["ui.read"],
   steps: [{ type: "readText", selector: { text: "Ready" }, output: "secret" }]
 };
 
 function mockDb() {
   const targets = [
-    [Script, "findById"], [Script, "exists"],
-    [Run, "create"], [Run, "updateOne"], [Run, "updateMany"], [Run, "find"], [Run, "findOne"],
-    [Permissions, "can"], [Audit, "record"]
+    [Script, "findById"],
+    [Script, "exists"],
+    [Run, "create"],
+    [Run, "updateOne"],
+    [Run, "updateMany"],
+    [Run, "find"],
+    [Run, "findOne"],
+    [Permissions, "can"],
+    [Audit, "record"]
   ];
   const originals = targets.map(([obj, name]) => obj[name]);
   const calls = { writes: [], staleFilters: [], actorQuery: null, historyQuery: null, created: null, audits: [] };
   const row = {
-    _id: "demo_automation", revision: 1, title: "Demo", enabled: true,
-    scopes: ["ui.read"], versions: [{ number: 1, digest: "a".repeat(64), workflow }]
+    _id: "demo_automation",
+    revision: 1,
+    title: "Demo",
+    enabled: true,
+    scopes: ["ui.read"],
+    versions: [{ number: 1, digest: "a".repeat(64), workflow }]
   };
   Script.findById = () => ({ lean: async () => row });
   Script.exists = async () => ({ _id: row._id });
-  Run.create = async doc => { calls.created = doc; return doc; };
+  Run.create = async doc => {
+    calls.created = doc;
+    return doc;
+  };
   Run.updateOne = async (filter, update) => {
     calls.writes.push({ filter, update });
     return { modifiedCount: 1 };
   };
-  Run.updateMany = async filter => { calls.staleFilters.push(filter); return { modifiedCount: 0 }; };
+  Run.updateMany = async filter => {
+    calls.staleFilters.push(filter);
+    return { modifiedCount: 0 };
+  };
   Run.find = filter => {
     calls.historyQuery = filter;
-    return { sort: () => ({ limit: () => ({ select: () => ({ lean: async () => [{
-      _id: "25b87dd5-e5e3-408b-9ee0-42e58a6d934d", scriptId: "demo_automation",
-      revision: 1, device, state: "succeeded", lastType: "readText",
-      lastStep: "0", lastStatus: "completed", stepCount: 1,
-      outputs: { secret: "should-not-leak" }, token: "private"
-    }] }) }) }) };
+    return {
+      sort: () => ({
+        limit: () => ({
+          select: () => ({
+            lean: async () => [
+              {
+                _id: "25b87dd5-e5e3-408b-9ee0-42e58a6d934d",
+                scriptId: "demo_automation",
+                revision: 1,
+                device,
+                state: "succeeded",
+                lastType: "readText",
+                lastStep: "0",
+                lastStatus: "completed",
+                stepCount: 1,
+                outputs: { secret: "should-not-leak" },
+                token: "private"
+              }
+            ]
+          })
+        })
+      })
+    };
   };
   Run.findOne = filter => {
     calls.actorQuery = filter;
-    return { select: () => ({ lean: async () => ({
-      _id: "25b87dd5-e5e3-408b-9ee0-42e58a6d934d", scriptId: "demo_automation",
-      revision: 1, device, state: "succeeded", reason: "",
-      outputs: { secret: "should-not-leak" }
-    }) }) };
+    return {
+      select: () => ({
+        lean: async () => ({
+          _id: "25b87dd5-e5e3-408b-9ee0-42e58a6d934d",
+          scriptId: "demo_automation",
+          revision: 1,
+          device,
+          state: "succeeded",
+          reason: "",
+          outputs: { secret: "should-not-leak" }
+        })
+      })
+    };
   };
   Permissions.can = () => true;
-  Audit.record = async (_req, item) => { calls.audits.push(item); return true; };
-  return { calls, restore() {
-    targets.forEach(([obj, name], index) => { obj[name] = originals[index]; });
-  } };
+  Audit.record = async (_req, item) => {
+    calls.audits.push(item);
+    return true;
+  };
+  return {
+    calls,
+    restore() {
+      targets.forEach(([obj, name], index) => {
+        obj[name] = originals[index];
+      });
+    }
+  };
 }
 
 test("S2 creates run receipt but persists no screen text or arbitrary event payload", async () => {
@@ -96,7 +147,9 @@ test("S2 creates run receipt but persists no screen text or arbitrary event payl
       assert(!text.includes("sensitiveText"));
     }
     assert(!JSON.stringify(m.calls.audits).includes("must-not-log"));
-  } finally { m.restore(); }
+  } finally {
+    m.restore();
+  }
 });
 
 test("S2 classifies uncertain device outcomes without exposing arbitrary failure messages", async () => {
@@ -108,13 +161,18 @@ test("S2 classifies uncertain device outcomes without exposing arbitrary failure
       error.code = "ANDROID_AUTOMATION_OUTCOME_UNKNOWN";
       throw error;
     };
-    await assert.rejects(() => scripts.run(req, "demo_automation", { deviceId: device, revision: 1 }),
-      /sensitive device response/);
+    await assert.rejects(
+      () => scripts.run(req, "demo_automation", { deviceId: device, revision: 1 }),
+      /sensitive device response/
+    );
     assert.equal(m.calls.writes.length, 1);
     assert.equal(m.calls.writes[0].update.$set.state, "unknown");
     assert.equal(m.calls.writes[0].update.$set.reason, "ANDROID_AUTOMATION_OUTCOME_UNKNOWN");
     assert(!JSON.stringify(m.calls.writes).includes("sensitive device response"));
-  } finally { dispatchBehavior = prior; m.restore(); }
+  } finally {
+    dispatchBehavior = prior;
+    m.restore();
+  }
 });
 
 test("S2 run history is restricted to matching actor AND login session, redacted on output", async () => {
@@ -134,5 +192,7 @@ test("S2 run history is restricted to matching actor AND login session, redacted
     assert.equal(m.calls.actorQuery.session, session);
     assert(!("outputs" in info));
     await assert.rejects(() => scripts.runInfo(req, "bad-id"));
-  } finally { m.restore(); }
+  } finally {
+    m.restore();
+  }
 });

@@ -183,7 +183,9 @@ async function runInfo(req, runId) {
     _id: runId,
     actor: req.user._id,
     session: String(req.authSessionId)
-  }).select("-actor -session -expiresAt").lean();
+  })
+    .select("-actor -session -expiresAt")
+    .lean();
   if (!row) throw new AppError(404, "android_agent.invalid");
   return safeRun(row);
 }
@@ -219,17 +221,18 @@ async function run(req, id, payload, options = {}) {
     const result = await execute(req, payload.deviceId, details.workflow, {
       ...options,
       runId,
-      assertActive: async () =>
-        !!(await Script.exists({ _id: id, revision: payload.revision, enabled: true })),
+      assertActive: async () => !!(await Script.exists({ _id: id, revision: payload.revision, enabled: true })),
       onEvent: async event => {
         // Never persist UI strings, selectors, step arguments, screenshots or script outputs.
         await Run.updateOne(
           { _id: runId, state: "running" },
-          { $set: {
-            lastStep: String(event.index).slice(0, 120),
-            lastType: String(event.type).slice(0, 24),
-            lastStatus: event.status
-          } }
+          {
+            $set: {
+              lastStep: String(event.index).slice(0, 120),
+              lastType: String(event.type).slice(0, 24),
+              lastStatus: event.status
+            }
+          }
         );
         if (typeof options.onEvent === "function") await options.onEvent(event);
       }
@@ -246,11 +249,13 @@ async function run(req, id, payload, options = {}) {
     try {
       await Run.updateOne(
         { _id: runId, state: "running" },
-        { $set: {
-          state: unknown ? "unknown" : "failed",
-          reason: safeReason,
-          finishedAt: new Date()
-        } }
+        {
+          $set: {
+            state: unknown ? "unknown" : "failed",
+            reason: safeReason,
+            finishedAt: new Date()
+          }
+        }
       );
     } catch {
       // Preserve the original device outcome/error; do not retry an uncertain action.
