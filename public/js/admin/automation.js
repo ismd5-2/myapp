@@ -45,7 +45,10 @@
       control.rows = rows;
       control.spellcheck = false;
       control.value = value;
-      control.addEventListener("input", () => { dirty = true; refreshButtons(); });
+      control.addEventListener("input", () => {
+        dirty = true;
+        refreshButtons();
+      });
       return control;
     };
     const select = options => {
@@ -63,7 +66,7 @@
       if (runControl) runControl.disabled = !writer || busy || !enabled || dirty || !selectedId;
       const toggle = actions.querySelector("[data-script-toggle]");
       if (toggle) toggle.disabled = !writer || busy || !selectedId || dirty;
-      if (status) status.textContent = dirty ? t("unsaved") : (enabled ? t("enabled") : t("disabled"));
+      if (status) status.textContent = dirty ? t("unsaved") : enabled ? t("enabled") : t("disabled");
       if (revisionLabel) revisionLabel.textContent = revision ? t("revision") + " " + revision : t("new_script");
     }
     function setBusy(value) {
@@ -74,7 +77,11 @@
       const source = editor.value;
       if (format.value === "json") {
         let workflow;
-        try { workflow = JSON.parse(source); } catch { throw new Error(t("invalid_json")); }
+        try {
+          workflow = JSON.parse(source);
+        } catch {
+          throw new Error(t("invalid_json"));
+        }
         return { workflow };
       }
       return { format: format.value, source };
@@ -110,7 +117,9 @@
         refreshButtons();
         await refreshList();
         note(t("saved"));
-      } finally { setBusy(false); }
+      } finally {
+        setBusy(false);
+      }
     }
     async function toggle() {
       if (!selectedId || dirty || busy || !writer || !(await App.ensureRecentAuth())) return;
@@ -118,14 +127,17 @@
       setBusy(true);
       try {
         const result = await api("/" + encodeURIComponent(selectedId) + "/enabled", {
-          method: "POST", body: { expectedRevision: revision, enabled: !enabled }
+          method: "POST",
+          body: { expectedRevision: revision, enabled: !enabled }
         });
         if (!live()) return;
         enabled = result.enabled;
         refreshButtons();
         await refreshList();
         note(t("saved"));
-      } finally { setBusy(false); }
+      } finally {
+        setBusy(false);
+      }
     }
     async function openScript(id) {
       if (dirty && !(await App.confirm(t("discard_changes")))) return;
@@ -161,7 +173,9 @@
         link.href = url;
         link.download = artifact.filename;
         link.click();
-      } finally { URL.revokeObjectURL(url); }
+      } finally {
+        URL.revokeObjectURL(url);
+      }
     }
     async function refreshDevices() {
       const result = await request("/api/admin/android-devices");
@@ -175,14 +189,26 @@
       }
     }
     async function run() {
-      if (!selectedId || !enabled || dirty || busy || !writer ||
-          !(await App.ensureRecentAuth()) || !(await App.confirm(t("confirm_run")))) return;
-      if (!device.value) { note(t("select_device"), true); return; }
+      if (
+        !selectedId ||
+        !enabled ||
+        dirty ||
+        busy ||
+        !writer ||
+        !(await App.ensureRecentAuth()) ||
+        !(await App.confirm(t("confirm_run")))
+      )
+        return;
+      if (!device.value) {
+        note(t("select_device"), true);
+        return;
+      }
       setBusy(true);
       results.textContent = t("running");
       try {
         const data = await api("/" + encodeURIComponent(selectedId) + "/run", {
-          method: "POST", body: { deviceId: device.value, revision }
+          method: "POST",
+          body: { deviceId: device.value, revision }
         });
         if (!live()) return;
         // Outputs visible only to the authenticated operator, never added to history or local storage.
@@ -191,7 +217,9 @@
       } catch (error) {
         results.textContent = t("unknown_outcome");
         throw error; // No blind retry if command state is uncertain.
-      } finally { setBusy(false); }
+      } finally {
+        setBusy(false);
+      }
     }
     async function loadHistory() {
       const response = await api("/runs");
@@ -234,8 +262,10 @@
             scriptItems.set(item.id, item);
             const row = node("tr");
             const title = node("td", item.title);
-            const meta = node("td", (item.enabled ? t("enabled") : t("disabled")) +
-              " · " + t("revision") + " " + item.revision);
+            const meta = node(
+              "td",
+              (item.enabled ? t("enabled") : t("disabled")) + " · " + t("revision") + " " + item.revision
+            );
             const open = action(t("open"), () => openScript(item.id));
             const cell = node("td");
             cell.append(open);
@@ -256,10 +286,14 @@
       const toolbar = node("div", "", "d-flex flex-wrap gap-2 mb-3");
       toolbar.append(
         action(t("refresh"), refreshList),
-        action(t("new_script"), async () => {
-          if (dirty && !(await App.confirm(t("discard_changes")))) return;
-          loadEditor();
-        }, "btn btn-sm btn-primary")
+        action(
+          t("new_script"),
+          async () => {
+            if (dirty && !(await App.confirm(t("discard_changes")))) return;
+            loadEditor();
+          },
+          "btn btn-sm btn-primary"
+        )
       );
       const file = node("input", "", "form-control form-control-sm");
       file.type = "file";
@@ -267,17 +301,26 @@
       file.setAttribute("aria-label", t("import_file"));
       file.addEventListener("change", async () => {
         const selected = file.files?.[0];
-        if (!selected || selected.size > 131072) { note(t("file_too_large"), true); return; }
+        if (!selected || selected.size > 131072) {
+          note(t("file_too_large"), true);
+          return;
+        }
         try {
           if (dirty && !(await App.confirm(t("discard_changes")))) return;
           const ext = selected.name.toLowerCase().split(".").pop();
           format.value = ext === "yml" || ext === "yaml" ? "yaml" : ext === "js" ? "js" : "json";
           editor.value = await selected.text();
-          selectedId = null; revision = null; enabled = false; dirty = true;
+          selectedId = null;
+          revision = null;
+          enabled = false;
+          dirty = true;
           refreshButtons();
           note(t("ready_to_validate"));
-        } catch (e) { fail(e); }
-        finally { file.value = ""; }
+        } catch (e) {
+          fail(e);
+        } finally {
+          file.value = "";
+        }
       });
       toolbar.append(file);
       panel.append(toolbar);
@@ -303,8 +346,15 @@
       revisionLabel = node("span", "", "badge badge-light");
       heading.append(revisionLabel);
       editBody.append(heading);
-      format = select([["json", "JSON"], ["yaml", "YAML"], ["js", t("static_js")]]);
-      format.addEventListener("change", () => { dirty = true; refreshButtons(); });
+      format = select([
+        ["json", "JSON"],
+        ["yaml", "YAML"],
+        ["js", t("static_js")]
+      ]);
+      format.addEventListener("change", () => {
+        dirty = true;
+        refreshButtons();
+      });
       field(editBody, t("format"), format);
       editor = contentArea(JSON.stringify(starter, null, 2));
       field(editBody, t("source"), editor);
