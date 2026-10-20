@@ -14,6 +14,8 @@ Mounted under `/api/admin/android-automation`. No production deployment has been
 |---|---|---|
 | GET | `/capabilities` | Current supported Agent operations and supported import formats | 
 | POST | `/validate` | Validate JSON workflow without importing or running it | 
+| GET | `/runs` | Up to 20 redacted run receipts for the current operator's login session |
+| GET | `/runs/:runId` | Redacted single run receipt for the same operator/session |
 | GET | `/` | Paginated metadata-only script catalog, 20 per page; `cursor` |
 | GET | `/:id?revision=N` | Script at current or retained prior revision |
 | POST | `/import` | New JSON workflow, initially disabled |
@@ -67,6 +69,14 @@ Alongside `command`, `sleep`, `readText` and `tapElement`, the S2 JSON runner su
 ```
 
 Validation is recursive (max depth 4), finite (repeat 1–10), and checks worst-case expanded steps (60) and sleep budget (30 seconds). The `ifText` decision uses a fresh, authorized UI inspection. Scripts cannot contain arbitrary JavaScript, eval, shells, loops without a declared upper bound or unapproved HTTP destinations.
+
+## Run receipts and privacy
+
+S2 stores a minimal MongoDB `AndroidAutomationRun` record for each attempted execution. A run stores the workflow ID/revision, device reference, operator/session binding, state (`running`, `succeeded`, `failed`, `unknown`), the latest step path/type/status, safe failure category and timestamps. Records expire automatically after seven days. On success the API returns the original `runId` and any selected outputs **only to the authorized caller**; those outputs are **never stored in run receipts**.
+
+The `/runs` endpoints require `android.read` plus the **same actor and authentication session** that initiated the run. Explicit `android.write` and recent reauthentication are required to execute; no separate scope was silently granted.
+
+Run status can remain `running` if the server process exits unexpectedly before marking the result. That must be reconciled in a future recovery/reaper pass; never infer that a stale `running` means success. No automatic retry is allowed after an unknown device outcome.
 
 ## Live execution safety
 
