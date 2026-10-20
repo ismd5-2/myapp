@@ -152,8 +152,22 @@ function safeRun(row) {
     finishedAt: row.finishedAt
   };
 }
+async function reconcileStaleRuns(req) {
+  // More than the 120s hard runner deadline plus a conservative 60s grace.
+  // A crashed worker cannot leave stale runs looking indefinitely active.
+  await Run.updateMany(
+    {
+      actor: req.user._id,
+      session: String(req.authSessionId),
+      state: "running",
+      createdAt: { $lt: new Date(Date.now() - 180000) }
+    },
+    { $set: { state: "unknown", reason: "PROCESS_INTERRUPTED", finishedAt: new Date() } }
+  );
+}
 async function runHistory(req) {
   check(req, "android.read");
+  await reconcileStaleRuns(req);
   const rows = await Run.find({ actor: req.user._id, session: String(req.authSessionId) })
     .sort({ createdAt: -1 })
     .limit(20)
@@ -164,6 +178,7 @@ async function runHistory(req) {
 async function runInfo(req, runId) {
   check(req, "android.read");
   if (typeof runId !== "string" || !RUN_ID.test(runId)) fail();
+  await reconcileStaleRuns(req);
   const row = await Run.findOne({
     _id: runId,
     actor: req.user._id,
