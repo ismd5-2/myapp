@@ -1,0 +1,52 @@
+"use strict";
+
+const express = require("express");
+const auth = require("../middleware/auth");
+const admin = require("../middleware/admin");
+const recentAuth = require("../middleware/recentAuth");
+const rateLimit = require("../middleware/rateLimit");
+const scripts = require("../services/androidAutomationScripts");
+
+const router = express.Router();
+router.use(auth, admin, (_req, res, next) => {
+  res.set("Cache-Control", "no-store");
+  next();
+});
+router.get("/", async (req, res) => res.apiSuccess(await scripts.list(req)));
+router.get("/:id", async (req, res) => res.apiSuccess(await scripts.get(req, req.params.id, req.query.revision)));
+router.post(
+  "/import",
+  recentAuth,
+  rateLimit({ windowMs: 60000, max: 12, scope: "android-script-import", keyBy: req => String(req.user._id) }),
+  async (req, res) => res.apiSuccess(await scripts.save(req, req.body), 201)
+);
+router.put(
+  "/:id",
+  recentAuth,
+  rateLimit({ windowMs: 60000, max: 12, scope: "android-script-edit", keyBy: req => String(req.user._id) }),
+  async (req, res) => {
+    if (req.params.id !== req.body?.workflow?.id) throw new Error("ANDROID_AUTOMATION_ID_MISMATCH");
+    return res.apiSuccess(await scripts.save(req, req.body));
+  }
+);
+router.post(
+  "/:id/enabled",
+  recentAuth,
+  async (req, res) => res.apiSuccess(await scripts.setEnabled(req, req.params.id, req.body?.expectedRevision, req.body?.enabled))
+);
+router.post(
+  "/:id/run",
+  recentAuth,
+  rateLimit({ windowMs: 60000, max: 4, scope: "android-script-run", keyBy: req => String(req.user._id) }),
+  async (req, res) => {
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    res.once("close", abort);
+    try {
+      res.apiSuccess(await scripts.run(req, req.params.id, req.body, { signal: controller.signal }));
+    } finally {
+      res.removeListener("close", abort);
+    }
+  }
+);
+module.exports = router;
