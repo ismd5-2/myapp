@@ -4061,6 +4061,7 @@
     "elements": "Visible elements",
     "history": "Command history (7 days)",
     "screen": "Live Android screen",
+    "overlay_hint": "Numbers on the image match the element list. Hover or focus a Click button to highlight its bounds. Elements refresh 5 seconds after a click, waiting for a busy command to finish. Toasts report execution results from the phone.",
     "more_elements": "Show more elements",
     "input_hint": "Focus the input on the phone first. Enable and select the Agent keyboard for Unicode input.",
     "revoke": "Revoke device",

@@ -1,3 +1,7 @@
+## Android element feedback · 2026-10-20
+
+Dashboard draws numbered element bounds over the responsive screenshot, matching the element list and highlighting hovered/focused elements. Clicks request one element refresh after 5 seconds, deferred while a command is busy and canceled when leaving the view. Terminal device results produce deduplicated success/error toasts; UNKNOWN remains explicitly unknown. Agent APK 0.2.0 is unchanged. Chromium vi/en desktop/mobile and Fast CI evidence plus exact-head CI/deploy are recorded in the release PR. Physical-phone acceptance remains pending; no Full CI.
+
 ## Android Device Agent — source + APK, device acceptance pending · 2026-10-20
 
 Separate Shizuku application `com.ismd5.agent` 0.2.0 (versionCode2), UI hierarchy snapshot/tap/swipe/Back/Home/Recent, Unicode Agent IME and JPEG screen updates while watched. Admin Android tab uses shared Socket.IO, hashed per-device enrollment tokens, android.read/write grants, single-session lease, one command in flight, durable request replay fences, UNKNOWN outcomes and 7-day sanitized history. No arbitrary remote shell. Setup/limits/rollback: [ANDROID_DEVICE_AGENT.md](ANDROID_DEVICE_AGENT.md).

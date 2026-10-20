@@ -4061,6 +4061,7 @@
     "elements": "Element đang hiển thị",
     "history": "Lịch sử thao tác (7 ngày)",
     "screen": "Màn hình Android trực tiếp",
+    "overlay_hint": "Số trên ảnh trùng với danh sách element. Rê chuột hoặc chọn nút Click để tô sáng vị trí. Sau khi click, element tự tải lại sau 5 giây; nếu lệnh còn chạy sẽ chờ hoàn tất. Toast báo kết quả thực thi từ điện thoại.",
     "more_elements": "Hiện thêm element",
     "input_hint": "Chọn ô nhập trên điện thoại trước. Bật và chọn bàn phím Agent để nhập tiếng Việt.",
     "revoke": "Thu hồi thiết bị",
