@@ -39,6 +39,26 @@ test("Android Dashboard Chromium vi/en desktop/mobile: controls, Unicode, elemen
           window.handlers = {};
           window.emits = [];
           window.xss = false;
+          window.notes = [];
+          window.refreshCallbacks = new Map();
+          const nativeTimeout = window.setTimeout.bind(window);
+          const nativeClearTimeout = window.clearTimeout.bind(window);
+          window.setTimeout = (fn, delay, ...args) => {
+            if (delay !== 5000) return nativeTimeout(fn, delay, ...args);
+            const id = nativeTimeout(() => {}, 60000);
+            window.refreshCallbacks.set(id, fn);
+            return id;
+          };
+          window.clearTimeout = id => {
+            window.refreshCallbacks.delete(id);
+            nativeClearTimeout(id);
+          };
+          window.finishCommand = (call, state) =>
+            window.handlers["android:progress"]({
+              id: "a".repeat(24),
+              requestId: call.options.body.requestId,
+              state
+            });
           window.App = {
             t: key => key.split(".").reduce((obj, part) => obj?.[part], messages) || key,
             socket: {
@@ -84,8 +104,9 @@ test("Android Dashboard Chromium vi/en desktop/mobile: controls, Unicode, elemen
               else cell.textContent = value;
               row.append(cell);
             },
-            note: message => {
+            note: (message, isError) => {
               window.lastNote = message;
+              window.notes.push({ message, isError });
             },
             request: async (url, options) => {
               window.calls.push({ url, options });
@@ -143,6 +164,47 @@ test("Android Dashboard Chromium vi/en desktop/mobile: controls, Unicode, elemen
         let commands = await page.evaluate(() => window.calls.filter(c => c.options?.body?.name));
         assert.ok(Math.abs(commands[0].options.body.args.x - 540) <= 5);
         assert.ok(Math.abs(commands[0].options.body.args.y - 960) <= 5);
+        const overlay = await page.$eval("svg", el => {
+          const r = el.getBoundingClientRect();
+          return {
+            width: r.width,
+            height: r.height,
+            viewBox: el.getAttribute("viewBox"),
+            rects: el.querySelectorAll("rect").length,
+            label: el.querySelector("text").textContent
+          };
+        });
+        assert.equal(overlay.viewBox, "0 0 1080 1920");
+        assert.equal(overlay.rects, 1);
+        assert.equal(overlay.label, "1");
+        assert.ok(Math.abs(overlay.width - bounds.width) < 1);
+        assert.ok(Math.abs(overlay.height - bounds.height) < 1);
+        assert.equal(await page.evaluate(() => window.notes.length), 0, "running is not success");
+        // Advance the five-second timer while the phone is busy: defer inspection.
+        await page.evaluate(() => {
+          const callbacks = [...window.refreshCallbacks.values()];
+          window.refreshCallbacks.clear();
+          callbacks.forEach(fn => fn());
+        });
+        assert.equal(
+          await page.evaluate(() => window.calls.filter(c => c.options?.body?.name === "inspect").length),
+          0
+        );
+        await page.evaluate(() => {
+          const tap = window.calls.find(c => c.options?.body?.name === "tap");
+          window.finishCommand(tap, "succeeded");
+          window.finishCommand(tap, "succeeded");
+        });
+        await page.waitForFunction(() => window.calls.some(c => c.options?.body?.name === "inspect"));
+        assert.deepEqual(await page.evaluate(() => window.notes), [
+          { message: messages.android_agent.tap + ": " + messages.android_agent.succeeded, isError: false }
+        ]);
+        await page.evaluate(() =>
+          window.finishCommand(
+            window.calls.find(c => c.options?.body?.name === "inspect"),
+            "succeeded"
+          )
+        );
         await page.evaluate(() =>
           Array.from(document.querySelectorAll("button"))
             .find(b => b.textContent === window.messages.android_agent.text)
@@ -150,7 +212,40 @@ test("Android Dashboard Chromium vi/en desktop/mobile: controls, Unicode, elemen
         );
         await page.waitForFunction(() => window.calls.some(c => c.options?.body?.name === "text"));
         commands = await page.evaluate(() => window.calls.filter(c => c.options?.body?.name));
-        assert.equal(commands[1].options.body.args.text, "Tiếng Việt 👋");
+        assert.equal(commands.find(c => c.options.body.name === "text").options.body.args.text, "Tiếng Việt 👋");
+        await page.evaluate(() =>
+          window.finishCommand(
+            window.calls.find(c => c.options?.body?.name === "text"),
+            "failed"
+          )
+        );
+        assert.deepEqual(await page.evaluate(() => window.notes.at(-1)), {
+          message: messages.android_agent.text + ": " + messages.android_agent.failed,
+          isError: true
+        });
+        await page.evaluate(() =>
+          Array.from(document.querySelectorAll("button"))
+            .find(b => b.textContent === window.messages.android_agent.click)
+            .click()
+        );
+        await page.waitForFunction(() => window.calls.some(c => c.options?.body?.name === "tap_element"));
+        assert.equal(await page.evaluate(() => window.refreshCallbacks.size), 1);
+        await page.evaluate(() => {
+          const click = window.calls.find(c => c.options?.body?.name === "tap_element");
+          window.finishCommand(click, "unknown");
+          window.finishCommand(click, "running");
+        });
+        assert.deepEqual(await page.evaluate(() => window.notes.at(-1)), {
+          message: messages.android_agent.tap_element + ": " + messages.android_agent.unknown,
+          isError: true
+        });
+        await page.evaluate(() =>
+          window.finishCommand(
+            window.calls.find(c => c.options?.body?.name === "tap_element"),
+            "succeeded"
+          )
+        );
+        assert.equal(await page.evaluate(() => window.notes.at(-1).isError), false);
         await page.evaluate(() =>
           Array.from(document.querySelectorAll("button"))
             .find(b => b.textContent === window.messages.android_agent.revoke)
@@ -161,7 +256,22 @@ test("Android Dashboard Chromium vi/en desktop/mobile: controls, Unicode, elemen
         assert.equal(await page.$$eval("img", els => els.length), 1);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
         await page.screenshot({ path: `/tmp/android-agent-dashboard-${lang}-${width}.png`, fullPage: true });
+        await page.evaluate(() => {
+          const image = document.querySelector("img");
+          window.handlers["android:frame"]({
+            id: "a".repeat(24),
+            jpeg: image.src.split(",")[1],
+            screenWidth: 1920,
+            screenHeight: 1080
+          });
+        });
+        assert.equal(
+          await page.evaluate(() => document.querySelectorAll("svg rect").length),
+          0,
+          "rotation clears old bounds"
+        );
         await page.evaluate(() => window.feature.cleanup());
+        assert.equal(await page.evaluate(() => window.refreshCallbacks.size), 0, "leaving cancels refresh");
         assert.equal(await page.evaluate(() => Object.keys(window.handlers).length), 0);
         assert.ok(await page.evaluate(() => window.emits.some(e => e[0] === "android:watch" && e[1] === null)));
         await page.close();

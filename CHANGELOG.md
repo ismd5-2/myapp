@@ -1,3 +1,9 @@
+## Android Dashboard element feedback — 2026-10-20
+
+- Draw numbered element bounds on screenshots and highlight their positions from the list or image.
+- Refresh elements once 5 seconds after each click, waiting for active work and canceling on view exit/disconnect.
+- Report actual device execution results through success/failure/unknown toasts, without treating command acceptance as success.
+
 ## Android Device Agent 0.2.0 — 2026-10-20
 
 - Add Android device enrollment/revocation and live image/element/command views in Admin Dashboard, Metronic vi/en, scoped Socket.IO and cursor pagination.

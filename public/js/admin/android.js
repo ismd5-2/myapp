@@ -19,12 +19,44 @@
       pointer = null,
       sending = false,
       uncertain = null;
+    let overlay = null,
+      refreshTimer = null,
+      refreshDue = false,
+      inFlight = null;
+    const issued = new Map();
     const request = (path, options) => ctx.request(base + path, options);
     const post = (path, body = {}) => request(path, { method: "POST", body });
     const fail = error => ctx.note(error.message || t("unavailable"), true);
     const button = (label, fn, cls) => ctx.button(label, () => Promise.resolve().then(fn).catch(fail), cls);
     const active = () => !disposed && ctx.isActive("android");
+    function cancelRefresh() {
+      clearTimeout(refreshTimer);
+      refreshTimer = null;
+      refreshDue = false;
+    }
+    function flushRefresh() {
+      if (!refreshDue || sending || inFlight || uncertain || !active() || !selected) return;
+      refreshDue = false;
+      command("inspect");
+    }
+    function receiveResult(data) {
+      const entry = issued.get(data.requestId);
+      if (!entry || entry.state === data.state || ["succeeded", "failed"].includes(entry.state)) return;
+      if (entry.state === "unknown" && !["succeeded", "failed"].includes(data.state)) return;
+      entry.state = data.state;
+      progress.textContent = t(data.state);
+      if (["succeeded", "failed", "unknown"].includes(data.state)) {
+        if (inFlight === data.requestId) inFlight = null;
+        ctx.note(t(entry.name) + ": " + t(data.state), data.state !== "succeeded");
+        flushRefresh();
+      }
+    }
     function stopView() {
+      cancelRefresh();
+      issued.clear();
+      inFlight = null;
+      overlay = null;
+      pointer = null;
       clearInterval(heartbeat);
       heartbeat = null;
       App.socket?.emit("android:watch", null);
@@ -38,7 +70,11 @@
       historyInfinite = null;
     }
     async function command(name, args = {}) {
-      if (!selected || sending || uncertain) return;
+      if (!selected) return;
+      if (sending || uncertain || inFlight) {
+        ctx.note(t("locked"), true);
+        return;
+      }
       const id = selected,
         version = generation;
       sending = true;
@@ -46,12 +82,26 @@
         if (!(await App.ensureRecentAuth())) return;
         if (!active() || selected !== id || generation !== version) return;
         await post("/" + id + "/claim");
+        if (!active() || selected !== id || generation !== version) return;
         const body = { requestId: crypto.randomUUID(), name, args };
+        if (name === "inspect") cancelRefresh();
+        issued.set(body.requestId, { name, state: "prepared" });
+        if (issued.size > 256) issued.delete(issued.keys().next().value);
+        inFlight = body.requestId;
+        if (["tap", "tap_element"].includes(name)) {
+          cancelRefresh();
+          refreshTimer = setTimeout(() => {
+            refreshTimer = null;
+            if (!active() || selected !== id || generation !== version) return;
+            refreshDue = true;
+            flushRefresh();
+          }, 5000);
+        }
         // Preserve the exact request for an explicit retry if HTTP response is lost.
         uncertain = { id, body };
         const result = await post("/" + id + "/commands", body);
         uncertain = null;
-        if (active() && selected === id) progress.textContent = t(result.state);
+        if (active() && selected === id && generation === version) receiveResult(result);
       } catch (error) {
         fail(error);
         if (uncertain) {
@@ -60,7 +110,7 @@
             try {
               const result = await post("/" + uncertain.id + "/commands", uncertain.body);
               uncertain = null;
-              progress.textContent = t(result.state);
+              if (active() && selected === id && generation === version) receiveResult(result);
             } catch (e) {
               fail(e);
             }
@@ -68,26 +118,82 @@
         }
       } finally {
         sending = false;
+        flushRefresh();
       }
+    }
+    const visibleElements = () =>
+      (snapshot?.elements || []).filter(e => e.bounds[2] > e.bounds[0] && e.bounds[3] > e.bounds[1]);
+    function highlight(id) {
+      overlay?.querySelectorAll("rect").forEach(rect => {
+        const selected = rect.dataset.elementId === id;
+        rect.setAttribute("stroke", selected ? "#f1416c" : "#009ef7");
+        rect.setAttribute("stroke-width", selected ? "3" : "1");
+        rect.setAttribute("fill-opacity", selected ? "0.2" : "0.03");
+      });
+    }
+    function renderOverlay() {
+      if (!overlay) return;
+      overlay.replaceChildren();
+      if (!frame || !snapshot?.snapshotId) return;
+      overlay.setAttribute("viewBox", `0 0 ${frame.screenWidth} ${frame.screenHeight}`);
+      const svgNode = (tag, attrs) => {
+        const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+        for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+        return node;
+      };
+      const fontSize =
+        (13 * frame.screenWidth) / Math.max(1, image.clientWidth || image.naturalWidth || frame.width || 180);
+      visibleElements().forEach((e, index) => {
+        const [x, y, right, bottom] = e.bounds;
+        const rect = svgNode("rect", {
+          x,
+          y,
+          width: right - x,
+          height: bottom - y,
+          stroke: "#009ef7",
+          "stroke-width": 1,
+          "vector-effect": "non-scaling-stroke",
+          fill: "#009ef7",
+          "fill-opacity": 0.03
+        });
+        rect.dataset.elementId = e.id;
+        const label = svgNode("text", {
+          x: x + 3,
+          y: Math.min(frame.screenHeight, y + fontSize),
+          fill: "#ffffff",
+          stroke: "#181c32",
+          "stroke-width": 3,
+          "paint-order": "stroke",
+          "font-size": fontSize,
+          "font-weight": 700
+        });
+        label.textContent = String(index + 1);
+        overlay.append(rect, label);
+      });
     }
     function renderElements() {
       if (!elements) return;
       elements.replaceChildren();
       // Bounded UI snapshot rendered in pages; no fetch-all device or history table.
-      const rows = (snapshot?.elements || []).filter(e => e.bounds[2] > e.bounds[0] && e.bounds[3] > e.bounds[1]);
+      const rows = visibleElements();
+      const snapshotId = snapshot?.snapshotId;
+      renderOverlay();
       let shown = 0;
       const more = button(t("more_elements"), () => append());
       const append = () => {
         const fragment = document.createDocumentFragment();
-        for (const e of rows.slice(shown, shown + 50)) {
+        for (const [offset, e] of rows.slice(shown, shown + 50).entries()) {
           const row = ctx.node("div", "", "d-flex align-items-center gap-2 border-bottom py-2");
+          row.append(ctx.node("span", String(shown + offset + 1), "badge badge-light-primary"));
+          row.addEventListener("pointerenter", () => highlight(e.id));
+          row.addEventListener("pointerleave", () => highlight(null));
+          row.addEventListener("focusin", () => highlight(e.id));
+          row.addEventListener("focusout", () => highlight(null));
           row.append(
             ctx.node("span", e.text || e.contentDescription || e.resourceId || e.class, "text-break flex-grow-1")
           );
           if (ctx.hasGrant("android.write") && e.enabled)
-            row.append(
-              button(t("click"), () => command("tap_element", { snapshotId: snapshot.snapshotId, elementId: e.id }))
-            );
+            row.append(button(t("click"), () => command("tap_element", { snapshotId, elementId: e.id })));
           fragment.append(row);
         }
         shown += 50;
@@ -163,11 +269,40 @@
       const columns = ctx.node("div", "", "row g-5"),
         left = ctx.node("div", "", "col-12 col-lg-5"),
         right = ctx.node("div", "", "col-12 col-lg-7");
-      image = ctx.node("img", "", "img-fluid rounded border");
+      const screen = ctx.node("div", "", "position-relative d-inline-block rounded overflow-hidden");
+      screen.style.maxWidth = "100%";
+      image = ctx.node("img", "", "img-fluid d-block");
+      overlay = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      overlay.setAttribute("aria-hidden", "true");
+      overlay.setAttribute("preserveAspectRatio", "none");
+      Object.assign(overlay.style, {
+        position: "absolute",
+        inset: "0",
+        width: "100%",
+        height: "100%",
+        pointerEvents: "none"
+      });
       image.alt = t("screen");
       image.draggable = false;
+      image.addEventListener("load", renderOverlay);
       image.style.maxHeight = "70vh";
       image.style.touchAction = "none";
+      image.addEventListener("pointermove", event => {
+        if (!frame) return;
+        const r = image.getBoundingClientRect();
+        const x = ((event.clientX - r.left) / r.width) * frame.screenWidth;
+        const y = ((event.clientY - r.top) / r.height) * frame.screenHeight;
+        const hits = visibleElements().filter(
+          e => x >= e.bounds[0] && x <= e.bounds[2] && y >= e.bounds[1] && y <= e.bounds[3]
+        );
+        hits.sort(
+          (a, b) =>
+            (a.bounds[2] - a.bounds[0]) * (a.bounds[3] - a.bounds[1]) -
+            (b.bounds[2] - b.bounds[0]) * (b.bounds[3] - b.bounds[1])
+        );
+        highlight(hits[0]?.id);
+      });
+      image.addEventListener("pointerleave", () => highlight(null));
       image.addEventListener("pointerdown", event => {
         if (!frame || !ctx.hasGrant("android.write")) return;
         const r = image.getBoundingClientRect();
@@ -200,7 +335,8 @@
       image.addEventListener("pointercancel", () => {
         pointer = null;
       });
-      left.append(image);
+      screen.append(image, overlay);
+      left.append(screen, ctx.node("p", t("overlay_hint"), "text-muted fs-7 mt-2"));
       elements = ctx.node("div", "", "overflow-auto");
       elements.style.maxHeight = "70vh";
       right.append(ctx.node("h4", t("elements")), elements);
@@ -279,8 +415,14 @@
     }
     const onFrame = data => {
       if (active() && data.id === selected && image) {
+        if (frame && (frame.screenWidth !== data.screenWidth || frame.screenHeight !== data.screenHeight)) {
+          snapshot = null;
+          pointer = null;
+          renderElements();
+        }
         frame = data;
         image.src = "data:image/jpeg;base64," + data.jpeg;
+        renderOverlay();
       }
     };
     const onSnapshot = data => {
@@ -291,9 +433,13 @@
     };
     const onProgress = data => {
       if (active() && data.id === selected && progress) {
-        progress.textContent = t(data.state);
         if (uncertain?.body.requestId === data.requestId) uncertain = null;
+        if (!issued.has(data.requestId)) progress.textContent = t(data.state);
+        receiveResult(data);
         if (data.state === "offline") {
+          cancelRefresh();
+          inFlight = null;
+          progress.textContent = t("offline");
           frame = null;
           snapshot = null;
           image?.removeAttribute("src");

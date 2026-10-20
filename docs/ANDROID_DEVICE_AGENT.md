@@ -44,3 +44,9 @@ Rollback server source through the existing deployment pipeline; revoke enrolled
 Local VPS Fast CI: 882/882 unit tests PASS, 0 failed/0 skipped; static/format/release hygiene PASS. Final connection-specific result/disconnect fencing rechecked with protocol + real Mongo/Socket.IO 6/6 PASS. Chromium vi/en 390/1280 PASS. Exact-head GitHub checks and production identity remain separate gates.
 
 CI environment: transport uses Mongo7 with explicit healthcheck, matching existing browser workflows (Mongo8 on the hosted runner kernel refused startup with SERVER-121912). VPS isolated acceptance uses Mongo8. Android SDK setup explicitly requests platform-tools because the legacy tools package is no longer served. APK itself is unchanged by these CI configuration corrections.
+
+## Dashboard element feedback · 2026-10-20
+
+Ảnh có khung và số tương ứng danh sách element. Rê chuột trên ảnh hoặc rê chuột/focus nút Click trong danh sách để tô sáng vị trí. Click trên ảnh vẫn chạm theo tọa độ; nút Click trong danh sách dùng element đã kiểm tra. Sau click 5 giây, Dashboard đọc lại element một lần; nếu lệnh còn chạy thì chờ kết quả. Toast báo Thành công, Thất bại hoặc Chưa xác định từ kết quả thực thi, không coi HTTP tiếp nhận là thành công. Rời thiết bị hoặc mất kết nối hủy lịch đọc lại. Xoay màn hình xóa khung cũ; bấm Đọc element để lấy cây mới.
+
+Numbered screenshot bounds match the element list. Hover the image or hover/focus a list Click button to highlight a position. Image clicks retain coordinate taps; list Click uses validated elements. Five seconds after a click, one inspect is requested, deferred until active work settles. Toasts report device success, failure or unknown outcomes; HTTP acceptance is not success. Leaving or disconnecting cancels the refresh. Rotation clears old bounds; use Inspect elements for a fresh tree. No APK update is required for this Dashboard-only change.
