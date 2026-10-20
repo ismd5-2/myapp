@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 const schema = new mongoose.Schema(
   {
+    cleared: Boolean,
     device: { type: mongoose.Schema.Types.ObjectId, ref: "AndroidDevice", required: true },
     flowId: { type: String, required: true },
     sessionId: { type: String, required: true },

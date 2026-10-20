@@ -9,6 +9,8 @@ const schema = new mongoose.Schema(
     action: { type: String, required: true },
     digest: { type: String, required: true, select: false },
     state: { type: String, enum: ["prepared", "running", "succeeded", "failed", "unknown"], default: "prepared" },
+    historyCleared: Boolean,
+    errorCode: String,
     finishedAt: Date,
     expiresAt: { type: Date, required: true }
   },

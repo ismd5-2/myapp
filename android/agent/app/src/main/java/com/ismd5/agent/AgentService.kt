@@ -16,12 +16,13 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import rikka.shizuku.Shizuku
 
-/** User-visible session. Connection drafts are encrypted on device; sessions require explicit reconnect. */
+/** User-visible session. Connection drafts are encrypted on device; session intent is restored when the owner opens the app. */
 class AgentService : Service() {
     companion object {
         @Volatile var connectionEnabled = false; private set
         @Volatile var connected = false; private set
         const val ACTION_CONNECT = "com.ismd5.agent.CONNECT"
+        const val ACTION_CONTROL = "com.ismd5.agent.CONTROL"
         const val ACTION_INSPECT = "com.ismd5.agent.INSPECT"
         const val ACTION_STOP = "com.ismd5.agent.STOP"
         const val ACTION_STATUS = "com.ismd5.agent.STATUS"
@@ -31,6 +32,11 @@ class AgentService : Service() {
         const val EXTRA_PREVIEW = "preview"
     }
     private val worker = Executors.newSingleThreadExecutor()
+    private val frames=Executors.newSingleThreadExecutor()
+    private val commandPending=AtomicBoolean(false)
+    private val prefs by lazy {AgentControlPrefs(this)}
+    private var lastFrameAt=0L
+    private var lastFlushAt=0L
     private val scheduler = Executors.newSingleThreadScheduledExecutor()
     private val captureQueued = AtomicBoolean(false)
     private var socket: Socket? = null
@@ -38,7 +44,7 @@ class AgentService : Service() {
     @Volatile private var readySent = false
     @Volatile private var observing = false
     @Volatile private var stopped = false
-    private var isBound = false
+    @Volatile private var isBound = false
     private var snapshot: UiSnapshot? = null
     @Volatile private var sessionOrigin = ""
     @Volatile private var sessionToken = ""
@@ -49,11 +55,26 @@ class AgentService : Service() {
     private val completed = LinkedHashMap<String, JSONObject>()
     private val serviceArgs by lazy {
         Shizuku.UserServiceArgs(ComponentName(this, UiShellService::class.java))
-            .daemon(false).processNameSuffix("ui_shell").tag("ui_shell").version(2)
+            .daemon(false).processNameSuffix("ui_shell").tag("ui_shell").version(3)
     }
     private val binderDead = Shizuku.OnBinderDeadListener {
-        shell = null; isBound = false; observing = false
+        shell = null; isBound = false; EmbeddedAdb.attached=false
         report(getString(R.string.shizuku_stopped))
+    }
+    private val binderReceived=Shizuku.OnBinderReceivedListener {
+        if(prefs.control && prefs.mode!=ControlMode.ACCESSIBILITY && !stopped) bindShell()
+    }
+    private fun activeControl():IUiShell? {
+        if(!prefs.control) return null
+        return if(prefs.mode==ControlMode.ACCESSIBILITY) AgentAccessibilityService.active?.control else shell
+    }
+    private fun queueFrame() {
+        val now=SystemClock.elapsedRealtime()
+        if(!stopped && observing && !commandPending.get() && now-lastFrameAt>=prefs.frameIntervalMs &&
+            socket?.connected()==true && activeControl()!=null && captureQueued.compareAndSet(false,true)) {
+            lastFrameAt=now
+            frames.execute {try {if(!commandPending.get()) sendFrame(socket)} catch(_:Exception) {} finally {captureQueued.set(false)}}
+        }
     }
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
@@ -71,11 +92,15 @@ class AgentService : Service() {
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel("remote", getString(R.string.app_name), NotificationManager.IMPORTANCE_LOW))
         Shizuku.addBinderDeadListener(binderDead)
+        Shizuku.addBinderReceivedListenerSticky(binderReceived)
         scheduler.scheduleWithFixedDelay({
-            if (observing && socket?.connected() == true && shell != null && captureQueued.compareAndSet(false, true)) {
-                worker.execute { try { sendFrame(socket) } catch (e: Exception) { report("Capture unavailable: ${e.message}") } finally { captureQueued.set(false) } }
-            }
+            queueFrame()
+            if(prefs.control && prefs.mode!=ControlMode.ACCESSIBILITY && shell==null && !isBound && !stopped &&
+                runCatching {Shizuku.pingBinder() && Shizuku.checkSelfPermission()==PackageManager.PERMISSION_GRANTED}.getOrDefault(false))
+                Handler(Looper.getMainLooper()).post {if(!stopped) bindShell()}
             val current = socket
+            if(SystemClock.elapsedRealtime()-lastFlushAt<1000) return@scheduleWithFixedDelay
+            lastFlushAt=SystemClock.elapsedRealtime()
             if (current?.connected() == true && readySent && !stopped) {
                 NotificationRelay.batch(sessionOrigin, sessionToken)?.let { batch ->
                     current.emit("notifications", batch, io.socket.client.Ack { values ->
@@ -88,28 +113,38 @@ class AgentService : Service() {
                 }
             }
             if (current?.connected() == true && readySent && !stopped) NetworkCapture.batch()?.let { current.emit("network", it) }
-        }, 1, 2, TimeUnit.SECONDS)
+        }, 100, 100, TimeUnit.MILLISECONDS)
     }
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) { stopSelf(); return START_NOT_STICKY }
+        if (intent?.action == ACTION_STOP) { prefs.remote=false; stopSelf(); return START_NOT_STICKY }
         val launch = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val stop = PendingIntent.getService(this, 1, Intent(this, AgentService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         startForeground(7, Notification.Builder(this, "remote").setSmallIcon(android.R.drawable.ic_menu_view)
             .setContentTitle(getString(R.string.app_name)).setContentText(getString(R.string.notification))
             .setOngoing(true).setContentIntent(launch).addAction(android.R.drawable.ic_media_pause, "Stop", stop).build())
         if (intent?.action == ACTION_CONNECT) {
+            prefs.remote=true
             connectionEnabled = true
             report(getString(R.string.starting))
             pendingUrl = intent.getStringExtra(EXTRA_URL); pendingToken = intent.getStringExtra(EXTRA_TOKEN)
             connectIfReady()
+        } else if(intent?.action==ACTION_CONTROL) {
+            snapshot=null
+            if(prefs.control && prefs.mode!=ControlMode.ACCESSIBILITY) bindShell()
+            if(!prefs.control) {
+                if(isBound) runCatching {Shizuku.unbindUserService(serviceArgs,connection,true)}
+                isBound=false;shell=null
+                if(prefs.mode==ControlMode.EMBEDDED && EmbeddedAdb.attached) runCatching {Shizuku.exit()}
+                if(!connectionEnabled) stopSelf()
+            }
         } else if (intent?.action == ACTION_INSPECT) {
             pendingInspect = true
-            if (shell == null) bindShell() else inspectLocal()
+            if (activeControl()==null) bindShell() else inspectLocal()
         }
         return START_NOT_STICKY
     }
     private fun bindShell() {
-        if (isBound) return
+        if(isBound || !prefs.control || prefs.mode==ControlMode.ACCESSIBILITY || stopped || (prefs.mode==ControlMode.EMBEDDED && !EmbeddedAdb.attached)) return
         try {
             check(Shizuku.pingBinder() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) { "Grant Shizuku permission first" }
             isBound = true; Shizuku.bindUserService(serviceArgs, connection)
@@ -120,7 +155,7 @@ class AgentService : Service() {
         worker.execute { runCatching { inspect().json().toString(2).take(4000) }.onSuccess { report("UI inspected", it) }.onFailure { report("Inspect failed: ${it.message}") } }
     }
     private fun connectIfReady() {
-        if (shell == null && runCatching { Shizuku.pingBinder() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED }.getOrDefault(false)) bindShell()
+        if(prefs.control && prefs.mode!=ControlMode.ACCESSIBILITY && shell == null && runCatching { Shizuku.pingBinder() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED }.getOrDefault(false)) bindShell()
         val url = pendingUrl ?: return
         val token = pendingToken ?: return
         try {
@@ -143,22 +178,23 @@ class AgentService : Service() {
             }
             current.on(Socket.EVENT_DISCONNECT) { connected = false; readySent = false; observing = false; snapshot = null; report(getString(R.string.disconnected)) }
             current.on(Socket.EVENT_CONNECT_ERROR) { connected = false; report(getString(R.string.connect_failed)) }
+            current.on("revoked") {prefs.remote=false;stopSelf()}
             current.on("observe") { values -> observing = values.firstOrNull() == true }
             current.on("command") { values ->
                 val payload = values.firstOrNull() as? JSONObject
-                if (payload != null) worker.execute { if (socket === current && !stopped) processCommand(current, payload) }
+                if(payload!=null) {commandPending.set(true);worker.execute {try {if(socket===current && !stopped) processCommand(current,payload)} finally {commandPending.set(false)}}}
             }
             current.connect()
         } catch (e: Exception) { connectionEnabled = false; report("Connect failed: ${e.message}") }
     }
     private fun inspect(): UiSnapshot {
-        val active = shell ?: error("Shizuku offline")
-        check(active.shellUid() == 2000) { "ADB shell mode required" }
+        val active=activeControl() ?: error("CONTROL_OFFLINE")
+        check(prefs.mode==ControlMode.ACCESSIBILITY || active.shellUid()==2000) { "ADB shell mode required" }
         return UiParser.parse(active!!.dumpUi()).also { snapshot = it }
     }
     private fun sendFrame(current: Socket?) {
         if (current == null || !current.connected() || socket !== current || stopped) return
-        val data = JSONObject((shell ?: error("Shizuku offline")).capture())
+        val data = JSONObject((activeControl() ?: error("CONTROL_OFFLINE")).capture())
         if (socket === current && current.connected()) current.emit("frame", data)
     }
     private fun processCommand(current: Socket, payload: JSONObject) {
@@ -168,22 +204,24 @@ class AgentService : Service() {
         NetworkCapture.markAction(requestId)
         val response = JSONObject().put("requestId", requestId)
         try {
-            val active = shell
-            if (payload.getString("name") != "network_stop" && active == null) error("Shizuku offline")
+            val active=activeControl()
+            if(payload.getString("name") !in listOf("network_stop","text") && active==null) error("CONTROL_OFFLINE")
             val args = payload.optJSONObject("args") ?: JSONObject()
             val data = when (payload.getString("name")) {
                 "network_stop" -> { stopService(Intent(this, InspectorVpnService::class.java)); JSONObject() }
                 "inspect" -> inspect().json()
                 "capture" -> { sendFrame(current); JSONObject() }
                 "tap_element" -> {
-                    val old = snapshot ?: error("Inspect first")
-                    check(old.id == args.getString("snapshotId")) { "Snapshot changed" }
-                    val id = args.getString("elementId"); old.tapPosition(id)
+                    val old = snapshot ?: error("INSPECT_REQUIRED")
+                    check(old.id == args.getString("snapshotId")) { "SNAPSHOT_CHANGED" }
+                    val id = args.getString("elementId")
                     val previous = old.elements.first { it.id == id }
                     val latest = UiParser.parse(active!!.dumpUi())
-                    val found = latest.elements.filter { it.className == previous.className && it.resourceId == previous.resourceId && it.text == previous.text && it.description == previous.description && it.x1 == previous.x1 && it.y1 == previous.y1 && it.x2 == previous.x2 && it.y2 == previous.y2 }
-                    check(found.size == 1) { "UI changed; inspect again" }
-                    val (x, y) = latest.tapPosition(found.single().id); active!!.tap(x, y); snapshot = null; JSONObject()
+                    val uniqueId=previous.resourceId.isNotEmpty() &&
+                        old.elements.count {it.packageName==previous.packageName && it.resourceId==previous.resourceId}==1 &&
+                        latest.elements.count {it.packageName==previous.packageName && it.resourceId==previous.resourceId}==1
+                    val (x,y)=latest.revalidatedPosition(previous,uniqueId)
+                    active!!.tap(x,y);snapshot=null;JSONObject()
                 }
                 "tap" -> { active!!.tap(args.getInt("x"), args.getInt("y")); snapshot = null; JSONObject() }
                 "swipe" -> { active!!.swipe(args.getInt("x1"), args.getInt("y1"), args.getInt("x2"), args.getInt("y2"), args.optInt("durationMs", 350)); snapshot = null; JSONObject() }
@@ -192,12 +230,31 @@ class AgentService : Service() {
                 "recent" -> { active!!.keyEvent(187); snapshot = null; JSONObject() }
                 "text" -> {
                     val text = args.getString("text"); require(text.isNotEmpty() && text.length <= 4000 && !text.contains('\u0000'))
-                    AgentIme.commit(text); snapshot = null; JSONObject()
+                    check(prefs.control) {"CONTROL_DISABLED"}
+                    val inserted=if(prefs.mode==ControlMode.ACCESSIBILITY) (AgentAccessibilityService.active ?: error("CONTROL_OFFLINE")).insertText(text) else false
+                    if(!inserted) {
+                        val manager=getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+                        val component=ComponentName(this,AgentIme::class.java)
+                        check(manager.enabledInputMethodList.any {it.component==component}) {"IME_NOT_ENABLED"}
+                        val selected=android.provider.Settings.Secure.getString(contentResolver,android.provider.Settings.Secure.DEFAULT_INPUT_METHOD)
+                        if(selected!=component.flattenToShortString() && selected!=component.flattenToString()) {
+                            check(prefs.mode!=ControlMode.ACCESSIBILITY && active!=null) {"IME_NOT_SELECTED"}
+                            active!!.selectAgentIme()
+                        }
+                        AgentIme.commit(text)
+                    }
+                    snapshot = null; JSONObject()
                 }
                 else -> error("Unsupported command")
             }
             response.put("ok", true).put("data", data)
-        } catch (e: Exception) { response.put("ok", false); report("Action failed: ${e.message}") }
+        } catch(e:Exception) {
+            val codes=setOf("CONTROL_OFFLINE","CONTROL_DISABLED","INSPECT_REQUIRED","SNAPSHOT_CHANGED","SNAPSHOT_EXPIRED","UI_CHANGED","ELEMENT_MISSING","ELEMENT_UNAVAILABLE","ELEMENT_NOT_CLICKABLE","ELEMENT_INVISIBLE","IME_NOT_ENABLED","IME_NOT_SELECTED","INPUT_NOT_FOCUSED","INPUT_REJECTED","INPUT_RESULT_UNKNOWN","ACTION_RESULT_UNKNOWN","ACCESSIBILITY_TIMEOUT","ACCESSIBILITY_NO_WINDOW","ACTION_REJECTED")
+            val code=e.message?.takeIf {it in codes} ?: "ACTION_FAILED"
+            response.put("ok",false).put("errorCode",code)
+            if(code.endsWith("RESULT_UNKNOWN")) response.put("unknown",true)
+            report(code)
+        }
         completed[requestId] = response
         while (completed.size > 256) completed.remove(completed.keys.first())
         current.emit("result", response)
@@ -207,9 +264,10 @@ class AgentService : Service() {
     }
     override fun onDestroy() {
         connectionEnabled = false; connected = false; report(getString(R.string.ui_session_off))
-        stopped = true; observing = false; scheduler.shutdownNow()
+        stopped = true; observing = false; scheduler.shutdownNow();frames.shutdownNow()
         socket?.off(); socket?.disconnect(); socket = null
         Shizuku.removeBinderDeadListener(binderDead)
+        Shizuku.removeBinderReceivedListener(binderReceived)
         if (isBound) runCatching { Shizuku.unbindUserService(serviceArgs, connection, true) }
         worker.shutdownNow(); pendingToken = null; super.onDestroy()
     }

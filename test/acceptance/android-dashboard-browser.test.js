@@ -69,6 +69,18 @@ test("Android Dashboard Chromium vi/en desktop/mobile: controls, Unicode, elemen
                 ack?.({ ok: true });
               }
             },
+            actionMenu: items => {
+              const menu = document.createElement("div");
+              menu.style.display = "none";
+              for (const item of items) {
+                if (item.divider) continue;
+                const b = document.createElement("button");
+                b.textContent = item.label;
+                b.onclick = item.action;
+                menu.append(b);
+              }
+              return menu;
+            },
             ensureRecentAuth: async () => true,
             confirm: async () => false,
             prompt: async () => "Tiếng Việt 👋",
@@ -321,6 +333,27 @@ test("Android Dashboard Chromium vi/en desktop/mobile: controls, Unicode, elemen
           notificationLoads + 1,
           "reconnect refreshes missed notifications"
         );
+        await page.evaluate(async () => {
+          const before = window.calls.filter(c => c.options?.method === "DELETE").length;
+          for (const key of ["clear_commands", "clear_network", "clear_notifications", "clear_all", "delete_device"]) {
+            Array.from(document.querySelectorAll("button"))
+              .find(b => b.textContent === window.messages.android_agent[key])
+              .click();
+            await new Promise(resolve => setTimeout(resolve, 20));
+          }
+          if (window.calls.filter(c => c.options?.method === "DELETE").length !== before)
+            throw Error("Cancel must not delete");
+          window.App.confirm = async () => true;
+          Array.from(document.querySelectorAll("button"))
+            .find(b => b.textContent === window.messages.android_agent.clear_all)
+            .click();
+        });
+        await page.waitForFunction(() =>
+          window.calls.some(c => c.options?.method === "DELETE" && c.url.endsWith("/logs/all"))
+        );
+        assert.ok(
+          await page.evaluate(() => window.notes.some(n => n.message === window.messages.android_agent.clear_done))
+        );
         await page.screenshot({ path: `/tmp/android-agent-dashboard-${lang}-${width}.png`, fullPage: true });
         await page.evaluate(() => {
           const image = document.querySelector("img");
@@ -335,6 +368,19 @@ test("Android Dashboard Chromium vi/en desktop/mobile: controls, Unicode, elemen
           await page.evaluate(() => document.querySelectorAll("svg rect").length),
           0,
           "rotation clears old bounds"
+        );
+        assert.equal(
+          await page.evaluate(() => window.calls.filter(c => c.url.endsWith("/claim")).length),
+          1,
+          "one cached control lease for successive commands"
+        );
+        await page.evaluate(() =>
+          Array.from(document.querySelectorAll("button"))
+            .find(b => b.textContent === window.messages.android_agent.delete_device)
+            .click()
+        );
+        await page.waitForFunction(() =>
+          window.calls.some(c => c.options?.method === "DELETE" && c.url.endsWith("/permanent"))
         );
         await page.evaluate(() => window.feature.cleanup());
         assert.equal(await page.evaluate(() => window.refreshCallbacks.size), 0, "leaving cancels refresh");

@@ -7,5 +7,6 @@ interface IUiShell {
     String swipe(int x1, int y1, int x2, int y2, int durationMs) = 4;
     String keyEvent(int keyCode) = 5;
     int shellUid() = 6;
+    String selectAgentIme() = 7;
     void destroy() = 16777114;
 }

@@ -35,7 +35,7 @@ class NotificationRelayTest {
     @Test fun configurationV1V2AndAccentInsensitiveSearch() {
         val c=config().copy(networkPackages=listOf("com.one.app","com.two.app"))
         assertEquals(c,AgentConfig.parse(c.json().toString()))
-        val v1=c.json().put("version",1); listOf("networkPackages","notificationPackages","notificationsEnabled").forEach {v1.remove(it)}
+        val v1=c.json().put("version",1); listOf("networkPackages","notificationPackages","notificationsEnabled","frameIntervalMs","controlMode").forEach {v1.remove(it)}
         v1.put("targetPackage","com.old.app")
         assertEquals(listOf("com.old.app"),AgentConfig.parse(v1.toString()).effectiveNetworkPackages())
         assertFalse(AgentConfig.parse(v1.toString()).notificationsEnabled)

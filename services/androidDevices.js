@@ -2,6 +2,7 @@ const crypto = require("crypto");
 const Device = require("../models/AndroidDevice");
 const Command = require("../models/AndroidCommand");
 const NetworkFlow = require("../models/AndroidNetworkFlow");
+const Notification = require("../models/AndroidNotification");
 const notifications = require("./androidNotifications");
 const AppError = require("./appError");
 const protocol = require("./androidProtocol");
@@ -11,6 +12,41 @@ const agents = new Map();
 const watchers = new Map();
 const timers = new Map();
 const activations = new Map();
+const controlOperations = new Map(),
+  dataOperations = new Map();
+function serial(map, id, task) {
+  const run = (map.get(id) || Promise.resolve()).catch(() => {}).then(task);
+  map.set(id, run);
+  return run.finally(() => {
+    if (map.get(id) === run) map.delete(id);
+  });
+}
+const errorCodes = new Set([
+  "CONTROL_OFFLINE",
+  "CONTROL_DISABLED",
+  "INSPECT_REQUIRED",
+  "SNAPSHOT_CHANGED",
+  "SNAPSHOT_EXPIRED",
+  "UI_CHANGED",
+  "ELEMENT_MISSING",
+  "ELEMENT_UNAVAILABLE",
+  "ELEMENT_NOT_CLICKABLE",
+  "ELEMENT_INVISIBLE",
+  "IME_NOT_ENABLED",
+  "IME_NOT_SELECTED",
+  "INPUT_NOT_FOCUSED",
+  "INPUT_REJECTED",
+  "INPUT_RESULT_UNKNOWN",
+  "ACTION_RESULT_UNKNOWN",
+  "ACCESSIBILITY_TIMEOUT",
+  "ACCESSIBILITY_NO_WINDOW",
+  "ACTION_REJECTED",
+  "ACTION_FAILED"
+]);
+const receiptUpdate = {
+  $set: { historyCleared: true },
+  $unset: { actor: "", action: "", connectionId: "", createdAt: "", updatedAt: "", finishedAt: "", errorCode: "" }
+};
 let namespace = null;
 const canWatch = socket =>
   socket.data.userId &&
@@ -66,7 +102,7 @@ async function list(req) {
   assert(req, "android.read");
   const limit = 20,
     cursor = req.query.cursor ? protocol.deviceId(req.query.cursor) : null;
-  const rows = await Device.find({ revokedAt: null, ...(cursor ? { _id: { $lt: cursor } } : {}) })
+  const rows = await Device.find({ ...(cursor ? { _id: { $lt: cursor } } : {}) })
     .sort({ _id: -1 })
     .limit(limit + 1)
     .lean();
@@ -78,7 +114,8 @@ async function list(req) {
       androidSdk: d.androidSdk,
       lastSeen: d.lastSeen,
       online: agents.get(String(d._id))?.ready === true,
-      busy: d.busy
+      busy: d.busy,
+      revoked: !!d.revokedAt
     })),
     hasMore: rows.length > limit,
     cursor: rows.length > limit ? String(rows[limit - 1]._id) : null
@@ -96,7 +133,7 @@ async function enroll(req) {
   changed(row.id);
   return { id: row.id, token: row.id + "." + secret };
 }
-async function revoke(req, id) {
+async function revokeInternal(req, id) {
   assert(req, "android.write");
   protocol.deviceId(id);
   if (!(await audit.record(req, { action: "android.revoke", resource: "android-device", target: id })))
@@ -104,6 +141,7 @@ async function revoke(req, id) {
   await Device.updateOne({ _id: id }, { $set: { revokedAt: new Date(), controller: null, connectionId: null } });
   const agent = agents.get(id);
   agents.delete(id);
+  agent?.socket.emit("revoked");
   agent?.socket.disconnect(true);
   for (const [s, watched] of watchers)
     if (watched === id) {
@@ -140,10 +178,14 @@ async function history(req, id) {
   assert(req, "android.read");
   protocol.deviceId(id);
   const cursor = req.query.cursor ? protocol.deviceId(req.query.cursor) : null;
-  const rows = await Command.find({ device: id, ...(cursor ? { _id: { $lt: cursor } } : {}) })
+  const rows = await Command.find({
+    device: id,
+    historyCleared: { $ne: true },
+    ...(cursor ? { _id: { $lt: cursor } } : {})
+  })
     .sort({ _id: -1 })
     .limit(21)
-    .select("requestId action state createdAt finishedAt")
+    .select("requestId action state createdAt finishedAt errorCode")
     .lean();
   return {
     items: rows.slice(0, 20),
@@ -151,7 +193,7 @@ async function history(req, id) {
     cursor: rows.length > 20 ? String(rows[19]._id) : null
   };
 }
-async function dispatch(req, id) {
+async function dispatchInternal(req, id) {
   assert(req, "android.write");
   protocol.deviceId(id);
   const cmd = protocol.command(req.body),
@@ -161,7 +203,7 @@ async function dispatch(req, id) {
   if (prior) {
     if (String(prior.device) !== id || prior.session !== owner || prior.digest !== digest)
       throw new AppError(409, "android_agent.replay");
-    return { requestId: cmd.requestId, state: prior.state };
+    return { requestId: cmd.requestId, state: prior.state, ...(prior.errorCode ? { errorCode: prior.errorCode } : {}) };
   }
   const agent = agents.get(id);
   if (!agent?.ready || !agent.socket.connected) throw new AppError(409, "android_agent.offline");
@@ -308,7 +350,7 @@ function init(io) {
     socket.on(
       "frame",
       guarded(data => {
-        if (!agent.ready || Date.now() - agent.lastFrame < 800) return;
+        if (!agent.ready || Date.now() - agent.lastFrame < 450) return;
         agent.lastFrame = Date.now();
         agent.frame = protocol.frame(data);
         emit(id, "android:frame", agent.frame);
@@ -316,87 +358,103 @@ function init(io) {
     );
     socket.on(
       "network",
-      guarded(async data => {
-        if (!agent.ready || Date.now() - agent.lastNetwork < 500) return;
-        const batch = protocol.network(data);
-        if (agent.network?.sessionId === batch.sessionId && batch.seq <= agent.network.seq) return;
-        agent.lastNetwork = Date.now();
-        agent.network = { ...batch, flows: [] };
-        for (const flow of batch.flows) {
-          try {
-            await NetworkFlow.updateOne(
-              { device: id, flowId: flow.flowId, $or: [{ seq: { $lt: batch.seq } }, { seq: { $exists: false } }] },
-              {
-                $set: {
-                  ...flow,
+      guarded(data =>
+        serial(dataOperations, id, async () => {
+          if (agents.get(id) !== agent) return;
+          if (!agent.ready || Date.now() - agent.lastNetwork < 500) return;
+          const batch = protocol.network(data);
+          if (agent.network?.sessionId === batch.sessionId && batch.seq <= agent.network.seq) return;
+          agent.lastNetwork = Date.now();
+          agent.network = { ...batch, flows: [] };
+          const visibleFlows = [];
+          for (const flow of batch.flows) {
+            try {
+              const saved = await NetworkFlow.updateOne(
+                {
+                  cleared: { $ne: true },
                   device: id,
-                  sessionId: batch.sessionId,
-                  seq: batch.seq,
-                  receivedAt: new Date(),
-                  expiresAt: new Date(Date.now() + 7 * 86400000)
-                }
-              },
-              { upsert: true }
-            );
-          } catch (e) {
-            if (e.code !== 11000) throw e;
+                  flowId: flow.flowId,
+                  $or: [{ seq: { $lt: batch.seq } }, { seq: { $exists: false } }]
+                },
+                {
+                  $set: {
+                    ...flow,
+                    device: id,
+                    sessionId: batch.sessionId,
+                    seq: batch.seq,
+                    receivedAt: new Date(),
+                    expiresAt: new Date(Date.now() + 7 * 86400000)
+                  }
+                },
+                { upsert: true }
+              );
+              if (saved.matchedCount || saved.upsertedCount) visibleFlows.push(flow);
+            } catch (e) {
+              if (e.code !== 11000) throw e;
+            }
           }
-        }
-        if (batch.flows.length) {
-          const cutoff = await NetworkFlow.find({ device: id })
-            .sort({ _id: -1 })
-            .skip(4999)
-            .limit(1)
-            .select("_id")
-            .lean();
-          if (cutoff[0]) await NetworkFlow.deleteMany({ device: id, _id: { $lt: cutoff[0]._id } });
-        }
-        if (agents.get(id) === agent) emit(id, "android:network", batch);
-      })
+          if (batch.flows.length) {
+            const cutoff = await NetworkFlow.find({ device: id })
+              .sort({ _id: -1 })
+              .skip(4999)
+              .limit(1)
+              .select("_id")
+              .lean();
+            if (cutoff[0]) await NetworkFlow.deleteMany({ device: id, _id: { $lt: cutoff[0]._id } });
+          }
+          if (agents.get(id) === agent) emit(id, "android:network", { ...batch, flows: visibleFlows });
+        })
+      )
     );
     socket.on(
       "notifications",
-      guarded(async (data, ack) => {
-        if (!agent.ready || Date.now() - (agent.lastNotifications || 0) < 500) return;
-        agent.lastNotifications = Date.now();
-        const result = await notifications.ingest(id, data);
-        if (agents.get(id) !== agent) return;
-        if (result.items.length) emit(id, "android:notifications", { items: result.items });
-        if (typeof ack === "function") ack({ ok: true, accepted: result.accepted });
-      })
+      guarded((data, ack) =>
+        serial(dataOperations, id, async () => {
+          if (agents.get(id) !== agent) return;
+          if (!agent.ready || Date.now() - (agent.lastNotifications || 0) < 500) return;
+          agent.lastNotifications = Date.now();
+          const result = await notifications.ingest(id, data);
+          if (agents.get(id) !== agent) return;
+          if (result.items.length) emit(id, "android:notifications", { items: result.items });
+          if (typeof ack === "function") ack({ ok: true, accepted: result.accepted });
+        })
+      )
     );
     socket.on(
       "result",
-      guarded(async data => {
-        const record = await Command.findOne({
-          device: id,
-          connectionId: socket.id,
-          requestId: String(data?.requestId || ""),
-          state: { $in: ["running", "unknown"] }
-        }).lean();
-        if (!record) return;
-        const current = await Device.exists({
-          _id: id,
-          revokedAt: null,
-          connectionId: socket.id,
-          busy: record.requestId
-        });
-        if (!current || agents.get(id) !== agent) return;
-        const state = data.ok === true ? "succeeded" : "failed";
-        if (state === "succeeded" && record.action === "inspect") {
-          agent.snapshot = protocol.snapshot(data.data);
-          emit(id, "android:snapshot", agent.snapshot);
-        }
-        clearTimeout(timers.get(record.requestId));
-        timers.delete(record.requestId);
-        await Command.updateOne({ _id: record._id }, { $set: { state, finishedAt: new Date() } });
-        await Device.updateOne(
-          { _id: id, busy: record.requestId, connectionId: socket.id },
-          { $set: { busy: null, lastSeen: new Date() } }
-        );
-        emit(id, "android:progress", { requestId: record.requestId, state, action: record.action });
-        changed(id);
-      })
+      guarded(data =>
+        serial(controlOperations, id, async () => {
+          const record = await Command.findOne({
+            device: id,
+            connectionId: socket.id,
+            requestId: String(data?.requestId || ""),
+            state: { $in: ["running", "unknown"] }
+          }).lean();
+          if (!record) return;
+          const current = await Device.exists({
+            _id: id,
+            revokedAt: null,
+            connectionId: socket.id,
+            busy: record.requestId
+          });
+          if (!current || agents.get(id) !== agent) return;
+          const state = data.unknown === true ? "unknown" : data.ok === true ? "succeeded" : "failed";
+          const errorCode = data.ok === true ? null : errorCodes.has(data.errorCode) ? data.errorCode : "ACTION_FAILED";
+          if (state === "succeeded" && record.action === "inspect") {
+            agent.snapshot = protocol.snapshot(data.data);
+            emit(id, "android:snapshot", agent.snapshot);
+          }
+          clearTimeout(timers.get(record.requestId));
+          timers.delete(record.requestId);
+          await Command.updateOne({ _id: record._id }, { $set: { state, errorCode, finishedAt: new Date() } });
+          await Device.updateOne(
+            { _id: id, busy: record.requestId, connectionId: socket.id },
+            { $set: { busy: null, lastSeen: new Date() } }
+          );
+          emit(id, "android:progress", { requestId: record.requestId, state, action: record.action, errorCode });
+          changed(id);
+        })
+      )
     );
     socket.on("disconnect", () => {
       if (agents.get(id) !== agent) return;
@@ -425,7 +483,7 @@ function close() {
 function networkFilter(req, id) {
   assert(req, "android.read");
   protocol.deviceId(id);
-  const filter = { device: id, expiresAt: { $gt: new Date() } };
+  const filter = { device: id, cleared: { $ne: true }, expiresAt: { $gt: new Date() } };
   const q = String(req.query.q || "").trim();
   if (q.length > 253) throw new AppError(400, "android_agent.invalid");
   if (q) {
@@ -462,6 +520,97 @@ async function networkExport(req, id) {
     items: rows.slice(0, 1000)
   };
 }
+
+async function clearLogsInternal(req, id) {
+  assert(req, "android.write");
+  protocol.deviceId(id);
+  session(req);
+  const kind = req.params?.kind;
+  if (!["commands", "network", "notifications", "all"].includes(kind)) throw new AppError(400, "android_agent.invalid");
+  if (!(await Device.exists({ _id: id }))) throw new AppError(404, "android_agent.offline");
+  const commandLogs = kind === "commands" || kind === "all",
+    lock = "clear:" + crypto.randomUUID();
+  if (commandLogs && !(await Device.findOneAndUpdate({ _id: id, busy: null }, { $set: { busy: lock } })))
+    throw new AppError(409, "android_agent.locked");
+  try {
+    if (
+      !(await audit.record(req, {
+        action: "android.clear_logs",
+        resource: "android-device",
+        target: id,
+        metadata: { kind }
+      }))
+    )
+      throw new AppError(503, "android_agent.unavailable");
+    await serial(dataOperations, id, async () => {
+      if (commandLogs)
+        await Command.updateMany({ device: id, state: { $nin: ["prepared", "running"] } }, receiptUpdate, {
+          timestamps: false,
+          overwriteImmutable: true
+        });
+      if (kind === "network" || kind === "all") {
+        const fields = [
+          "sessionId",
+          "packageName",
+          "packageNames",
+          "ip",
+          "port",
+          "transport",
+          "hostname",
+          "hostnameSource",
+          "tlsOffered",
+          "tlsSelected",
+          "handshake",
+          "state",
+          "sentBytes",
+          "receivedBytes",
+          "startedAt",
+          "updatedAt",
+          "requestId",
+          "receivedAt"
+        ];
+        await NetworkFlow.updateMany(
+          { device: id },
+          { $set: { cleared: true }, $unset: Object.fromEntries(fields.map(k => [k, ""])) }
+        );
+        if (agents.get(id)?.network) agents.get(id).network.flows = [];
+      }
+      if (kind === "notifications" || kind === "all")
+        await Notification.updateMany(
+          { device: id },
+          {
+            $set: { cleared: true },
+            $unset: { ciphertext: "", packageName: "", appName: "", postedAt: "", receivedAt: "" }
+          }
+        );
+    });
+    emit(id, "android:logs-cleared", { kind });
+    return { cleared: true, kind };
+  } finally {
+    if (commandLogs) await Device.updateOne({ _id: id, busy: lock }, { $set: { busy: null } });
+  }
+}
+async function removeInternal(req, id) {
+  assert(req, "android.write");
+  protocol.deviceId(id);
+  session(req);
+  if (!(await Device.exists({ _id: id }))) return { deleted: true };
+  if (!(await audit.record(req, { action: "android.delete", resource: "android-device", target: id })))
+    throw new AppError(503, "android_agent.unavailable");
+  await revokeInternal(req, id);
+  await serial(dataOperations, id, async () => {
+    await Command.updateMany({ device: id }, receiptUpdate, { timestamps: false, overwriteImmutable: true });
+    await NetworkFlow.deleteMany({ device: id });
+    await Notification.deleteMany({ device: id });
+    await Device.deleteOne({ _id: id, revokedAt: { $ne: null } });
+  });
+  require("./realtime").emitLocalPermission("android.read", "android:changed", { id, deleted: true, online: false });
+  return { deleted: true };
+}
+const dispatch = (req, id) => serial(controlOperations, id, () => dispatchInternal(req, id));
+const revoke = (req, id) => serial(controlOperations, id, () => revokeInternal(req, id));
+const clearLogs = (req, id) => serial(controlOperations, id, () => clearLogsInternal(req, id));
+const remove = (req, id) => serial(controlOperations, id, () => removeInternal(req, id));
 module.exports = {
   init,
   close,
@@ -475,5 +624,7 @@ module.exports = {
   history,
   dispatch,
   networkHistory,
-  networkExport
+  networkExport,
+  clearLogs,
+  remove
 };

@@ -77,7 +77,7 @@ async function ingest(id, input) {
 async function history(req, id) {
   if (!permissions.can(req.user, "android.read")) throw new AppError(403, "errors.forbidden");
   protocol.deviceId(id);
-  const query = { device: id, expiresAt: { $gt: new Date() } };
+  const query = { device: id, cleared: { $ne: true }, expiresAt: { $gt: new Date() } };
   if (req.query.cursor) query._id = { $lt: protocol.deviceId(req.query.cursor) };
   const q = String(req.query.q || "").trim();
   if (q.length > 255) throw new AppError(400, "android_agent.invalid");
