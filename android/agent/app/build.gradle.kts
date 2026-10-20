@@ -13,17 +13,21 @@ android {
         applicationId = "com.ismd5.agent"
         minSdk = 30 // Android 11+: Shizuku can start by wireless debugging, no USB cable
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.6.0"
+        versionCode = 8
+        versionName = "0.6.1"
     }
 
     buildFeatures { aidl = true }
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
+            // OpenJDK Conscrypt 2.5.2 uses InetAddress internals for accepted TLS sockets on JDK17.
+            // This is test-JVM-only; the APK keeps Android Conscrypt and no hidden-API exemption.
+            it.jvmArgs("--add-opens=java.base/java.net=ALL-UNNAMED")
             it.testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
         }
     }
+    packaging { resources.excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF" }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -39,6 +43,7 @@ dependencies {
     testImplementation("org.robolectric:robolectric:4.14.1")
     implementation("com.github.MuntashirAkon:libadb-android:3.1.1")
     implementation("org.conscrypt:conscrypt-android:2.5.3")
+    implementation("org.bouncycastle:bcpkix-jdk15to18:1.81")
     implementation("dev.rikka.hidden:compat:4.3.3")
     compileOnly("dev.rikka.hidden:stub:4.3.3")
     implementation("androidx.core:core:1.13.1")
@@ -61,4 +66,8 @@ tasks.named("preBuild") { dependsOn(verifyInspectorTunnel) }
 // Robolectric runs on a Linux JVM; ship Android Conscrypt only in the APK.
 configurations.matching { it.name.endsWith("UnitTestRuntimeClasspath") }.configureEach {
     exclude(group = "org.conscrypt", module = "conscrypt-android")
+    // Robolectric brings a second BC artifact family; use the same BC 1.81 family as the APK.
+    exclude(group = "org.bouncycastle", module = "bcprov-jdk18on")
+    exclude(group = "org.bouncycastle", module = "bcpkix-jdk18on")
+    exclude(group = "org.bouncycastle", module = "bcutil-jdk18on")
 }

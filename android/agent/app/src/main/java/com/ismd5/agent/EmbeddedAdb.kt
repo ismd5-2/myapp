@@ -4,11 +4,7 @@ import android.content.Context
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
 import io.github.muntashirakon.adb.AbsAdbConnectionManager
-import java.security.KeyPairGenerator
-import java.security.KeyStore
 import java.security.PrivateKey
 import java.security.cert.Certificate
 import java.util.concurrent.Executors
@@ -16,7 +12,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import rikka.shizuku.Shizuku
 
-/** Pairing identity stays in Android Keystore and is never included in config export. */
+/** Pairing identity is encrypted with a Keystore wrapping key and excluded from config export. */
 object EmbeddedAdb {
     @Volatile private var bridge:android.os.IBinder?=null
     @Volatile var attached=false
@@ -28,19 +24,10 @@ object EmbeddedAdb {
     }
     private val busy=AtomicBoolean(false)
     private val worker=Executors.newSingleThreadExecutor()
-    private fun manager():AbsAdbConnectionManager {
-        val alias="agent-local-adb-v1"
-        val store=KeyStore.getInstance("AndroidKeyStore").apply {load(null)}
-        if(!store.containsAlias(alias)) {
-            KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_RSA,"AndroidKeyStore").apply {
-                initialize(KeyGenParameterSpec.Builder(alias,KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_DECRYPT)
-                    .setKeySize(2048).setDigests(KeyProperties.DIGEST_SHA256,KeyProperties.DIGEST_SHA384,KeyProperties.DIGEST_SHA512,KeyProperties.DIGEST_SHA1)
-                    .setSignaturePaddings(KeyProperties.SIGNATURE_PADDING_RSA_PKCS1,KeyProperties.SIGNATURE_PADDING_RSA_PSS)
-                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_RSA_PKCS1).build())
-            }.generateKeyPair()
-        }
-        val privateKey=store.getKey(alias,null) as PrivateKey
-        val certificate=store.getCertificate(alias)
+    private fun manager(context:Context):AbsAdbConnectionManager {
+        val identity=AdbIdentity.load(context)
+        val privateKey=identity.privateKey
+        val certificate=identity.certificate
         return object:AbsAdbConnectionManager() {
             override fun getPrivateKey():PrivateKey=privateKey
             override fun getCertificate():Certificate=certificate
@@ -48,9 +35,9 @@ object EmbeddedAdb {
             override fun close() {disconnect()}
         }.apply {setApi(Build.VERSION.SDK_INT);setHostAddress("127.0.0.1");setTimeout(10,TimeUnit.SECONDS)}
     }
-    fun pair(context:Context,port:Int,code:String,done:(Boolean)->Unit) {
+    fun pair(context:Context,port:Int,code:String,done:(PairFailure?)->Unit) {
         require(port in 1..65535 && Regex("[0-9]{6}").matches(code))
-        run(context,done) {m->check(m.pair("127.0.0.1",port,code))}
+        run(context,{ok->if(ok) done(null)},{error->done(PairFailure.from(error))}) {m->check(m.pair("127.0.0.1",port,code))}
     }
     fun start(context:Context,port:Int?,valid:()->Boolean={true},done:(Boolean)->Unit) {
         run(context,done) {m->
@@ -72,12 +59,15 @@ object EmbeddedAdb {
             check(valid() && attached && Shizuku.pingBinder())
         }
     }
-    private fun run(context:Context,done:(Boolean)->Unit,task:(AbsAdbConnectionManager)->Unit) {
-        if(!busy.compareAndSet(false,true)) {done(false);return}
+    private fun run(context:Context,done:(Boolean)->Unit,onFailure:((Throwable)->Unit)?=null,task:(AbsAdbConnectionManager)->Unit) {
+        if(!busy.compareAndSet(false,true)) {if(onFailure!=null) onFailure(IllegalStateException("ADB_BUSY")) else done(false);return}
         worker.execute {
-            val success=runCatching {manager().use {task(it)}}.isSuccess
+            val result=runCatching {manager(context).use {task(it)}}
             busy.set(false)
-            Handler(Looper.getMainLooper()).post {done(success)}
+            Handler(Looper.getMainLooper()).post {
+                val error=result.exceptionOrNull()
+                if(error!=null && onFailure!=null) onFailure(error) else done(result.isSuccess)
+            }
         }
     }
 }

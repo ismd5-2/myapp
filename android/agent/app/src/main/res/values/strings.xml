@@ -114,7 +114,7 @@
     <string name="control_pair_code">Pairing code (6 digits)</string>
     <string name="control_pair">Pair</string>
     <string name="control_pair_done">Paired</string>
-    <string name="control_pair_failed">Pairing failed. Try a new code.</string>
+    <string name="control_pair_failed">Pairing failed. Open the pairing window and retry.</string>
     <string name="control_start">Connect</string>
     <string name="control_start_failed">Cannot connect to ADB Wireless. Check Wireless debugging and retry.</string>
     <string name="control_image_interval">Screenshot refresh interval</string>
@@ -137,4 +137,11 @@
     <string name="input_access_setup">Allow text input with Accessibility</string>
     <string name="ui_remove_app">Deselect %1$s</string>
     <string name="input_keyboard_select">Choose keyboard</string>
+    <string name="pair_error_busy">ADB is busy. Wait, then send the code again.</string>
+    <string name="pair_error_key">ADB key unavailable. Reopen Agent and try again.</string>
+    <string name="pair_error_tls">ADB TLS handshake failed. Reopen Agent and retry.</string>
+    <string name="pair_error_port">Pairing port closed. Reopen the pairing window.</string>
+    <string name="pair_error_timeout">Pairing timed out. Keep the code window open and retry.</string>
+    <string name="pair_error_protocol">Pairing exchange failed. Check the current code and keep its window open.</string>
+    <string name="pair_notification_settings">Pairing notifications</string>
 </resources>

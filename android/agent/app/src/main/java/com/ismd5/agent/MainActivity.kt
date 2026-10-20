@@ -302,6 +302,12 @@ class MainActivity : Activity() {
     }
     private fun embeddedDialog() {
         val content=ui.column().apply {setPadding(ui.dp(20),ui.dp(8),ui.dp(20),ui.dp(8))}
+        ui.button(content,getString(R.string.pair_notification_settings)) {
+            AdbPairingService.ensureChannel(this)
+            startActivity(Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,packageName)
+                .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID,AdbPairingService.CHANNEL))
+        }
         ui.button(content,getString(R.string.pair_begin)) {beginNotificationPairing()}
         ui.button(content,getString(R.string.control_wireless_settings)) {beginNotificationPairing()}
         ui.button(content,getString(R.string.control_start)) {
