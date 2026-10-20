@@ -36,11 +36,11 @@ const workflow = {
 function mockDb() {
   const targets = [
     [Script, "findById"], [Script, "exists"],
-    [Run, "create"], [Run, "updateOne"], [Run, "find"], [Run, "findOne"],
+    [Run, "create"], [Run, "updateOne"], [Run, "updateMany"], [Run, "find"], [Run, "findOne"],
     [Permissions, "can"], [Audit, "record"]
   ];
   const originals = targets.map(([obj, name]) => obj[name]);
-  const calls = { writes: [], actorQuery: null, historyQuery: null, created: null, audits: [] };
+  const calls = { writes: [], staleFilters: [], actorQuery: null, historyQuery: null, created: null, audits: [] };
   const row = {
     _id: "demo_automation", revision: 1, title: "Demo", enabled: true,
     scopes: ["ui.read"], versions: [{ number: 1, digest: "a".repeat(64), workflow }]
@@ -52,6 +52,7 @@ function mockDb() {
     calls.writes.push({ filter, update });
     return { modifiedCount: 1 };
   };
+  Run.updateMany = async filter => { calls.staleFilters.push(filter); return { modifiedCount: 0 }; };
   Run.find = filter => {
     calls.historyQuery = filter;
     return { sort: () => ({ limit: () => ({ select: () => ({ lean: async () => [{
@@ -123,6 +124,9 @@ test("S2 run history is restricted to matching actor AND login session, redacted
     assert.equal(m.calls.historyQuery.actor, actor);
     assert.equal(m.calls.historyQuery.session, session);
     assert.equal(list.items.length, 1);
+    assert.equal(m.calls.staleFilters[0].actor, actor);
+    assert.equal(m.calls.staleFilters[0].session, session);
+    assert.equal(m.calls.staleFilters[0].state, "running");
     assert(!("outputs" in list.items[0]));
     assert(!("token" in list.items[0]));
     const info = await scripts.runInfo(req, "25b87dd5-e5e3-408b-9ee0-42e58a6d934d");
