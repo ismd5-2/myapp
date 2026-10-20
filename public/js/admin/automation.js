@@ -15,6 +15,7 @@
     };
     let disposed = false;
     let generation = 0;
+    let listGeneration = 0;
     let selectedId = null;
     let revision = null;
     let enabled = false;
@@ -29,6 +30,7 @@
     let revisionLabel = null;
     let results = null;
     let history = null;
+    let runControl = null;
     let scriptItems = new Map();
     let devices = [];
     let busy = false;
@@ -58,8 +60,7 @@
     function refreshButtons() {
       if (!actions) return;
       for (const control of actions.querySelectorAll("[data-script-write]")) control.disabled = !writer || busy;
-      const run = actions.querySelector("[data-script-run]");
-      if (run) run.disabled = !writer || busy || !enabled || dirty || !selectedId;
+      if (runControl) runControl.disabled = !writer || busy || !enabled || dirty || !selectedId;
       const toggle = actions.querySelector("[data-script-toggle]");
       if (toggle) toggle.disabled = !writer || busy || !selectedId || dirty;
       if (status) status.textContent = dirty ? t("unsaved") : (enabled ? t("enabled") : t("disabled"));
@@ -216,7 +217,7 @@
       history.append(table);
     }
     async function refreshList() {
-      const index = ++generation;
+      const index = ++listGeneration;
       listPager?.destroy();
       scriptTable.replaceChildren();
       scriptItems = new Map();
@@ -225,10 +226,10 @@
       listPager = App.infiniteTable({
         target: scriptTable,
         threshold: 0.8,
-        hasMore: () => live() && hasMore && index === generation,
+        hasMore: () => live() && hasMore && index === listGeneration,
         loadMore: async () => {
           const data = await api(cursor ? "/?cursor=" + encodeURIComponent(cursor) : "/");
-          if (!live() || index !== generation) return;
+          if (!live() || index !== listGeneration) return;
           for (const item of data.items || []) {
             scriptItems.set(item.id, item);
             const row = node("tr");
@@ -248,8 +249,8 @@
       await listPager.check(true);
     }
     function render() {
-      ctx.heading(t("title"));
       panel.replaceChildren();
+      ctx.heading(t("title"));
       const intro = node("p", t("description"), "text-muted mb-4");
       panel.append(intro);
       const toolbar = node("div", "", "d-flex flex-wrap gap-2 mb-3");
@@ -318,6 +319,7 @@
       const revisionBtn = action(t("versions"), showRevision);
       const exportBtn = action(t("export"), exportSource);
       const runBtn = action(t("run"), run, "btn btn-sm btn-success");
+      runControl = runBtn;
       for (const control of [saveBtn, toggleBtn, runBtn]) control.dataset.scriptWrite = "1";
       toggleBtn.dataset.scriptToggle = "1";
       runBtn.dataset.scriptRun = "1";
@@ -352,6 +354,7 @@
       cleanup() {
         disposed = true;
         generation++;
+        listGeneration++;
         listPager?.destroy();
       }
     };
