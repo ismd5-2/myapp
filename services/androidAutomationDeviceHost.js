@@ -134,7 +134,10 @@ async function execute(req, deviceId, workflow, options = {}) {
       },
       dispatch: async command => {
         if (controller.signal.aborted) throw fail("CANCELLED");
-        const result = await devices.dispatch({ ...req, body: command }, deviceId);
+        // Preserve Express request methods (notably req.get for audit context) without mutating req.body.
+        const commandRequest = Object.create(req);
+        commandRequest.body = command;
+        const result = await devices.dispatch(commandRequest, deviceId);
         if (!["running", "succeeded"].includes(result.state)) throw fail("OUTCOME_UNKNOWN");
         return await awaitReceipt(req, deviceId, command, controller.signal, connectionId);
       },
