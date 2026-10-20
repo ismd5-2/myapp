@@ -256,7 +256,12 @@ async function dispatchInternal(req, id) {
   }
   if (!["inspect", "capture", "network_stop"].includes(cmd.name)) {
     agent.snapshot = null;
+    agent.inspectRequestId = null;
     emit(id, "android:snapshot", { snapshotId: null, elements: [] });
+  }
+  if (cmd.name === "inspect") {
+    agent.snapshot = null;
+    agent.inspectRequestId = null;
   }
   agent.socket.emit("command", cmd);
   const timer = setTimeout(async () => {
@@ -442,6 +447,7 @@ function init(io) {
           const errorCode = data.ok === true ? null : errorCodes.has(data.errorCode) ? data.errorCode : "ACTION_FAILED";
           if (state === "succeeded" && record.action === "inspect") {
             agent.snapshot = protocol.snapshot(data.data);
+            agent.inspectRequestId = record.requestId;
             emit(id, "android:snapshot", agent.snapshot);
           }
           clearTimeout(timers.get(record.requestId));
@@ -607,6 +613,32 @@ async function removeInternal(req, id) {
   require("./realtime").emitLocalPermission("android.read", "android:changed", { id, deleted: true, online: false });
   return { deleted: true };
 }
+async function automationSnapshot(req, id, requestId) {
+  assert(req, "android.read");
+  protocol.deviceId(id);
+  const owner = session(req);
+  const record = await Command.findOne({
+    device: id,
+    requestId,
+    session: owner,
+    action: "inspect",
+    state: "succeeded"
+  }).select("connectionId").lean();
+  const agent = agents.get(id);
+  if (!record || !agent?.ready || !agent.snapshot || agent.inspectRequestId !== requestId ||
+      record.connectionId !== agent.socket.id || !agent.socket.connected) {
+    throw new AppError(409, "android_agent.invalid");
+  }
+  const control = await Device.exists({
+    _id: id,
+    revokedAt: null,
+    controller: owner,
+    controllerUntil: { $gt: new Date() },
+    connectionId: agent.socket.id
+  });
+  if (!control) throw new AppError(409, "android_agent.locked");
+  return protocol.snapshot(agent.snapshot);
+}
 const dispatch = (req, id) => serial(controlOperations, id, () => dispatchInternal(req, id));
 const revoke = (req, id) => serial(controlOperations, id, () => revokeInternal(req, id));
 const clearLogs = (req, id) => serial(controlOperations, id, () => clearLogsInternal(req, id));
@@ -623,6 +655,7 @@ module.exports = {
   release,
   history,
   dispatch,
+  automationSnapshot,
   networkHistory,
   networkExport,
   clearLogs,
