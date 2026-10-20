@@ -21,6 +21,9 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
+            // OpenJDK Conscrypt 2.5.2 uses InetAddress internals for accepted TLS sockets on JDK17.
+            // This is test-JVM-only; the APK keeps Android Conscrypt and no hidden-API exemption.
+            it.jvmArgs("--add-opens=java.base/java.net=ALL-UNNAMED")
             it.testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
         }
     }
