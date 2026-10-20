@@ -6,6 +6,7 @@ const Notification = require("../models/AndroidNotification");
 const notifications = require("./androidNotifications");
 const AppError = require("./appError");
 const protocol = require("./androidProtocol");
+const leaseGuard = require("./androidAutomationLeaseGuard");
 const permissions = require("./adminPermissions");
 const audit = require("./audit");
 const agents = new Map();
@@ -199,6 +200,7 @@ async function dispatchInternal(req, id) {
   const cmd = protocol.command(req.body),
     owner = session(req),
     digest = protocol.digest(cmd);
+  await leaseGuard.assertDispatchAllowed(req, id, owner);
   let prior = await Command.findOne({ requestId: cmd.requestId }).select("+digest").lean();
   if (prior) {
     if (String(prior.device) !== id || prior.session !== owner || prior.digest !== digest)
