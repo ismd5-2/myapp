@@ -76,7 +76,7 @@ S2 stores a minimal MongoDB `AndroidAutomationRun` record for each attempted exe
 
 The `/runs` endpoints require `android.read` plus the **same actor and authentication session** that initiated the run. Explicit `android.write` and recent reauthentication are required to execute; no separate scope was silently granted.
 
-Run status can remain `running` if the server process exits unexpectedly before marking the result. That must be reconciled in a future recovery/reaper pass; never infer that a stale `running` means success. No automatic retry is allowed after an unknown device outcome.
+After a server crash, unfinished receipts older than the 120-second runtime deadline plus 60-second grace are reconciled to `unknown` when that operator retrieves run history. This is scoped to the originating actor and login session; it does not retry the device action. Never infer that a stale `running` means success. No automatic retry is allowed after an unknown device outcome.
 
 ## Live execution safety
 
