@@ -18,6 +18,7 @@ class AdbPairingService : Service() {
         const val ID=107
         const val WINDOW_MS=180000L
         fun notificationsAllowed(context:android.content.Context):Boolean {
+            if(Build.VERSION.SDK_INT>=33 && context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED) return false
             val manager=context.getSystemService(NotificationManager::class.java)
             return manager.areNotificationsEnabled() && manager.getNotificationChannel(CHANNEL)?.importance!=NotificationManager.IMPORTANCE_NONE
         }
@@ -86,7 +87,7 @@ class AdbPairingService : Service() {
         val intent=Intent(this,AdbPairingService::class.java).setAction(action).putExtra(SESSION,session)
             .setData(android.net.Uri.parse("agent-pair://session/"+session+"/"+action))
         return PendingIntent.getService(this,0,intent,PendingIntent.FLAG_UPDATE_CURRENT or
-            if(mutable) PendingIntent.FLAG_MUTABLE else PendingIntent.FLAG_IMMUTABLE)
+            if(mutable) {if(Build.VERSION.SDK_INT>=31) PendingIntent.FLAG_MUTABLE else 0} else PendingIntent.FLAG_IMMUTABLE)
     }
     internal fun notification(message:Int,reply:Boolean):Notification {
         val manager=getSystemService(NotificationManager::class.java)
@@ -108,7 +109,9 @@ class AdbPairingService : Service() {
         return builder.build()
     }
     private fun update(message:Int,reply:Boolean) {
-        getSystemService(NotificationManager::class.java).notify(ID,notification(message,reply))
+        if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED) {finish(null);return}
+        runCatching {getSystemService(NotificationManager::class.java).notify(ID,notification(message,reply))}
+            .onFailure {finish(null)}
     }
     private fun finish(message:Int?) {
         session=null;busy=false;handler.removeCallbacks(expiry)
