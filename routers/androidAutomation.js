@@ -13,6 +13,12 @@ router.use(auth, admin, (_req, res, next) => {
   res.set("Cache-Control", "no-store");
   next();
 });
+router.get("/capabilities", (req, res) => res.apiSuccess(scripts.capabilities(req)));
+router.post(
+  "/validate",
+  rateLimit({ windowMs: 60000, max: 30, scope: "android-script-validate", keyBy: req => String(req.user._id) }),
+  (req, res) => res.apiSuccess(scripts.validate(req, req.body))
+);
 router.get("/", async (req, res) => res.apiSuccess(await scripts.list(req)));
 router.get("/:id", async (req, res) => res.apiSuccess(await scripts.get(req, req.params.id, req.query.revision)));
 router.post(
