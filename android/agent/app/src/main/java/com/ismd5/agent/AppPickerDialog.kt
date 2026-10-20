@@ -100,7 +100,7 @@ class AppPickerDialog(private val owner: Activity, initial: List<String>, privat
         val selectedAtOpen = selected.toList()
         loader.execute {
             val pm = owner.packageManager
-            val apps = pm.getInstalledApplications(0).filter { it.uid != owner.applicationInfo.uid }.map {
+            val apps = pm.getInstalledApplications(0).filter { it.uid != owner.applicationInfo.uid && AgentConfig.validPackage(it.packageName) }.map {
                 Entry(it.packageName, runCatching { it.loadLabel(pm).toString() }.getOrDefault(it.packageName),
                     runCatching { pm.getPackageInfo(it.packageName,0).versionName ?: "—" }.getOrDefault("—"), it.flags and ApplicationInfo.FLAG_SYSTEM != 0, it)
             }.toMutableList()
