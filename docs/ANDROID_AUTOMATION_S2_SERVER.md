@@ -12,6 +12,8 @@ Mounted under `/api/admin/android-automation`. No production deployment has been
 
 | Method | Route | Meaning |
 |---|---|---|
+| GET | `/capabilities` | Current supported Agent operations and supported import formats | 
+| POST | `/validate` | Validate JSON workflow without importing or running it | 
 | GET | `/` | Paginated metadata-only script catalog, 20 per page; `cursor` |
 | GET | `/:id?revision=N` | Script at current or retained prior revision |
 | POST | `/import` | New JSON workflow, initially disabled |
@@ -40,6 +42,31 @@ Example import body:
 ```
 
 Enable: `{"expectedRevision":1,"enabled":true}`. Run: `{"revision":1,"deviceId":"<existing Android device Mongo ObjectId>"}`.
+
+## Conditions and finite loops
+
+Alongside `command`, `sleep`, `readText` and `tapElement`, the S2 JSON runner supports:
+
+```json
+{
+  "type": "ifText",
+  "selector": {"resourceId":"abc.xyz:id/status"},
+  "operator": "equals",
+  "value": "Active",
+  "then": [{"type":"tapElement","selector":{"text":"Details"}}],
+  "else": [{"type":"sleep","ms":1000}]
+}
+```
+
+```json
+{
+  "type": "repeat",
+  "times": 3,
+  "steps": [{"type":"sleep","ms":500}]
+}
+```
+
+Validation is recursive (max depth 4), finite (repeat 1–10), and checks worst-case expanded steps (60) and sleep budget (30 seconds). The `ifText` decision uses a fresh, authorized UI inspection. Scripts cannot contain arbitrary JavaScript, eval, shells, loops without a declared upper bound or unapproved HTTP destinations.
 
 ## Live execution safety
 
