@@ -2,6 +2,7 @@
 
 const crypto = require("node:crypto");
 const Script = require("../models/AndroidAutomationScript");
+const Run = require("../models/AndroidAutomationRun");
 const permissions = require("./adminPermissions");
 const audit = require("./audit");
 const AppError = require("./appError");
@@ -133,6 +134,44 @@ async function setEnabled(req, id, expectedRevision, enabled) {
   if (!result) throw new AppError(409, "android_agent.invalid");
   return summary(result);
 }
+const RUN_ID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+
+function safeRun(row) {
+  return {
+    id: row._id,
+    scriptId: row.scriptId,
+    revision: row.revision,
+    deviceId: String(row.device),
+    state: row.state,
+    stepCount: row.stepCount,
+    lastStep: row.lastStep,
+    lastType: row.lastType,
+    lastStatus: row.lastStatus,
+    reason: row.reason,
+    createdAt: row.createdAt,
+    finishedAt: row.finishedAt
+  };
+}
+async function runHistory(req) {
+  check(req, "android.read");
+  const rows = await Run.find({ actor: req.user._id, session: String(req.authSessionId) })
+    .sort({ createdAt: -1 })
+    .limit(20)
+    .select("-actor -session -expiresAt")
+    .lean();
+  return { items: rows.map(safeRun) };
+}
+async function runInfo(req, runId) {
+  check(req, "android.read");
+  if (typeof runId !== "string" || !RUN_ID.test(runId)) fail();
+  const row = await Run.findOne({
+    _id: runId,
+    actor: req.user._id,
+    session: String(req.authSessionId)
+  }).select("-actor -session -expiresAt").lean();
+  if (!row) throw new AppError(404, "android_agent.invalid");
+  return safeRun(row);
+}
 async function run(req, id, payload, options = {}) {
   check(req, "android.write");
   safeId(id);
@@ -150,16 +189,61 @@ async function run(req, id, payload, options = {}) {
     revision: payload.revision,
     digest: details.digest
   });
-  return execute(req, payload.deviceId, details.workflow, {
-    ...options,
-    assertActive: async () =>
-      !!(await Script.exists({
-        _id: id,
-        revision: payload.revision,
-        enabled: true
-      }))
+  const runId = crypto.randomUUID();
+  await Run.create({
+    _id: runId,
+    scriptId: id,
+    revision: payload.revision,
+    device: payload.deviceId,
+    actor: req.user._id,
+    session: String(req.authSessionId),
+    state: "running",
+    expiresAt: new Date(Date.now() + 7 * 86400000)
   });
+  try {
+    const result = await execute(req, payload.deviceId, details.workflow, {
+      ...options,
+      runId,
+      assertActive: async () =>
+        !!(await Script.exists({ _id: id, revision: payload.revision, enabled: true })),
+      onEvent: async event => {
+        // Never persist UI strings, selectors, step arguments, screenshots or script outputs.
+        await Run.updateOne(
+          { _id: runId, state: "running" },
+          { $set: {
+            lastStep: String(event.index).slice(0, 120),
+            lastType: String(event.type).slice(0, 24),
+            lastStatus: event.status
+          } }
+        );
+        if (typeof options.onEvent === "function") await options.onEvent(event);
+      }
+    });
+    await Run.updateOne(
+      { _id: runId, state: "running" },
+      { $set: { state: "succeeded", stepCount: result.stepCount, finishedAt: new Date() } }
+    );
+    return result;
+  } catch (error) {
+    const code = String(error?.code || "");
+    const safeReason = /^ANDROID_(WORKFLOW|AUTOMATION)_[A-Z_]+$/.test(code) ? code : "EXECUTION_FAILED";
+    const unknown = /UNKNOWN|TIMEOUT|CANCELLED_OUTCOME/.test(safeReason);
+    try {
+      await Run.updateOne(
+        { _id: runId, state: "running" },
+        { $set: {
+          state: unknown ? "unknown" : "failed",
+          reason: safeReason,
+          finishedAt: new Date()
+        } }
+      );
+    } catch {
+      // Preserve the original device outcome/error; do not retry an uncertain action.
+    }
+    throw error;
+  }
 }
+
 function capabilities(req) {
   check(req, "android.read");
   return {
@@ -183,4 +267,4 @@ function validate(req, payload) {
     digest: digest(workflow)
   };
 }
-module.exports = { list, get, save, setEnabled, run, capabilities, validate };
+module.exports = { list, get, save, setEnabled, run, runHistory, runInfo, capabilities, validate };
