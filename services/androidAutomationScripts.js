@@ -117,6 +117,11 @@ async function run(req, id, payload, options = {}) {
   await auditWrite(req, "android.automation.execute", id, {
     deviceId: payload.deviceId, revision: payload.revision, digest: details.digest
   });
-  return execute(req, payload.deviceId, details.workflow, options);
+  return execute(req, payload.deviceId, details.workflow, {
+    ...options,
+    assertActive: async () => !!(await Script.exists({
+      _id: id, revision: payload.revision, enabled: true
+    }))
+  });
 }
 module.exports = { list, get, save, setEnabled, run };
