@@ -23,10 +23,18 @@ class Element {
     this.style = {};
     this.classList = { toggle() {}, add() {}, remove() {} };
   }
-  append(...items) { this.children.push(...items); }
-  replaceChildren(...items) { this.children = items; }
-  addEventListener(name, action) { this.listeners[name] = action; }
-  setAttribute(name, value) { this.attributes[name] = value; }
+  append(...items) {
+    this.children.push(...items);
+  }
+  replaceChildren(...items) {
+    this.children = items;
+  }
+  addEventListener(name, action) {
+    this.listeners[name] = action;
+  }
+  setAttribute(name, value) {
+    this.attributes[name] = value;
+  }
   querySelectorAll(query) {
     const found = [];
     function walk(element) {
@@ -39,7 +47,9 @@ class Element {
     walk(this);
     return found;
   }
-  querySelector() { return null; }
+  querySelector() {
+    return null;
+  }
 }
 
 function buildMock() {
@@ -75,17 +85,26 @@ function buildMock() {
         destroy() {}
       })
     },
-    request: async (uri) => {
+    request: async uri => {
       endpoints.push(uri);
-      if (uri.includes("/android-devices")) return {
-        items: [{ id: "507f191e810c19729de860ea", name: "Test device", online: true }]
-      };
+      if (uri.includes("/android-devices"))
+        return {
+          items: [{ id: "507f191e810c19729de860ea", name: "Test device", online: true }]
+        };
       if (uri.endsWith("/runs")) return { items: [] };
       if (uri.includes("/android-automation")) return { items: [], hasMore: false, cursor: null };
       throw new Error("Unexpected route " + uri);
     }
   };
-  vm.runInNewContext(source, { window: { AdminModuleRegistry: { define(name, fn) { factories[name] = fn; } } } });
+  vm.runInNewContext(source, {
+    window: {
+      AdminModuleRegistry: {
+        define(name, fn) {
+          factories[name] = fn;
+        }
+      }
+    }
+  });
   return { instance: factories.automation(ctx), panel, actions, endpoints };
 }
 
@@ -126,5 +145,5 @@ test("S3 remains server/dashboard only with no bundled APK behavior", () => {
   assert(!source.includes("adb shell"));
   assert(!source.includes("Runtime.exec"));
   assert(!source.includes("new Function("));
-  assert(source.includes('threshold: 0.8'));
+  assert(source.includes("threshold: 0.8"));
 });
