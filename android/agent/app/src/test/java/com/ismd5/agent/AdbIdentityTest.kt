@@ -84,12 +84,15 @@ class AdbIdentityTest {
             val constructor=keyType.getDeclaredConstructor(PrivateKey::class.java,java.security.cert.Certificate::class.java).apply {isAccessible=true}
             val method=cls.getDeclaredMethod("getSslContext",keyType).apply {isAccessible=true}
             val context=method.invoke(null,constructor.newInstance(identity.privateKey,identity.certificate)) as SSLContext
-            (context.socketFactory.createSocket("127.0.0.1",socket.localPort) as SSLSocket).use {
+            try { (context.socketFactory.createSocket("127.0.0.1",socket.localPort) as SSLSocket).use {
                 it.soTimeout=8000;it.startHandshake()
                 assertEquals("TLSv1.3",it.session.protocol)
                 val exported=org.conscrypt.Conscrypt.exportKeyingMaterial(it,"adb-label\u0000",null,64)
                 it.outputStream.write(42);assertEquals(43,it.inputStream.read())
                 assertArrayEquals(exported,remote.get(10,TimeUnit.SECONDS))
+            } } catch(error:Exception) {
+                try {remote.get(10,TimeUnit.SECONDS)} catch(peer:Exception) {error.addSuppressed(peer)}
+                throw error
             }
         } finally {socket.close();worker.shutdownNow()}
     }
