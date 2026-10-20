@@ -9,7 +9,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 object LocalAdbDiscovery {
-    fun find(context:Context,timeoutMs:Long):Int {
+    fun find(context:Context,timeoutMs:Long,pairing:Boolean=false):Int {
         val manager=context.getSystemService(NsdManager::class.java)
         val done=CountDownLatch(1);val port=AtomicInteger(0);val resolving=AtomicBoolean(false);val closed=AtomicBoolean(false)
         val discovery=object:NsdManager.DiscoveryListener {
@@ -31,7 +31,7 @@ object LocalAdbDiscovery {
                 })
             }
         }
-        try {manager.discoverServices("_adb-tls-connect._tcp.",NsdManager.PROTOCOL_DNS_SD,discovery);done.await(timeoutMs,TimeUnit.MILLISECONDS)}
+        try {manager.discoverServices(if(pairing) "_adb-tls-pairing._tcp." else "_adb-tls-connect._tcp.",NsdManager.PROTOCOL_DNS_SD,discovery);done.await(timeoutMs,TimeUnit.MILLISECONDS)}
         finally {closed.set(true);runCatching {manager.stopServiceDiscovery(discovery)}}
         return port.get().also {check(it>0) {"ADB_DISCOVERY_FAILED"}}
     }
