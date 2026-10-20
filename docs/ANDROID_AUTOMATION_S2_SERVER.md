@@ -4,7 +4,7 @@
 
 This is a server-side **draft** stacked on S2A PR #133 and S1 PR #132. All changes are under `services/`, `models/`, `routers/`, `test/` and `docs/`. **Nothing inside `android/agent/` is edited, rebuilt or deployed.** Another workstream owns the APK.
 
-S2 provides a strictly validated **declarative JSON** script path, persistence and safe device orchestration. It deliberately **does not execute arbitrary JavaScript**. A genuinely isolated JS sandbox, YAML importer and visual editing are deferred until reviewed; do not describe those formats as implemented.
+S2 provides strictly validated **declarative workflow** import: JSON, a safe YAML subset, and JavaScript files containing only a static `export default { ... }` **JSON object literal**. The JavaScript text is parsed as JSON and **never evaluated**. Arbitrary JavaScript statements, functions, expressions, loops, package imports or `eval` remain **disabled** until a separately hardened/isolated JS execution service exists. The executable domain-specific conditional and finite-loop forms are `ifText` and `repeat` in the workflow schema.
 
 ## Admin HTTP API (requires existing auth + admin policy)
 
@@ -18,8 +18,9 @@ Mounted under `/api/admin/android-automation`. No production deployment has been
 | GET | `/runs/:runId` | Redacted single run receipt for the same operator/session |
 | GET | `/` | Paginated metadata-only script catalog, 20 per page; `cursor` |
 | GET | `/:id?revision=N` | Script at current or retained prior revision |
-| POST | `/import` | New JSON workflow, initially disabled |
-| PUT | `/:id` | Compare-and-swap edit with `expectedRevision`; **disables** modified script pending approval |
+| GET | `/:id/export?format=json\|js` | Download source text for a retained revision; JS export is a static JSON module |
+| POST | `/import` | Import JSON workflow or safe `{format, source}` (JSON/YAML/static JS); initially disabled |
+| PUT | `/:id` | Compare-and-swap workflow/source edit with `expectedRevision`; **disables** modified script pending approval |
 | POST | `/:id/enabled` | Explicit enable/disable with `expectedRevision` |
 | POST | `/:id/run` | Run an **enabled**, matching revision on specified `deviceId` |
 
@@ -44,6 +45,17 @@ Example import body:
 ```
 
 Enable: `{"expectedRevision":1,"enabled":true}`. Run: `{"revision":1,"deviceId":"<existing Android device Mongo ObjectId>"}`.
+
+## Source import examples and limitations
+
+```json
+{
+  "format": "yaml",
+  "source": "formatVersion: 1\\nid: demo_import\\ntitle: Demo Import\\nscopes:\\n  - ui.read\\nsteps:\\n  - type: readText\\n    selector:\\n      text: Ready\\n    output: status"
+}
+```
+
+A `.js` source file may contain `export default {"formatVersion":1,"id":"...","title":"...","scopes":[...],"steps":[...]};` and nothing else. This format is intentionally **not a JavaScript sandbox**. It is suitable for editing a declarative workflow in a code editor and re-importing without modifying APK or Admin Dashboard source. It **cannot** execute general JavaScript code. YAML is limited to safe two-space indentation, maps, arrays and scalars; advanced YAML tags, aliases, anchors, comments after values and flow constructs are rejected. Unknown fields, executable commands and unsupported operations fail validation.
 
 ## Conditions and finite loops
 
