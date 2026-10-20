@@ -1,7 +1,6 @@
 package com.ismd5.agent
 
 import java.net.InetAddress
-import java.security.KeyStore
 import java.security.Principal
 import java.security.PrivateKey
 import java.security.cert.X509Certificate
@@ -43,10 +42,17 @@ class AdbIdentityTest {
         val key=KeyGenerator.getInstance("AES").apply {init(256)}.generateKey()
         val identity=AdbIdentity.decrypt(AdbIdentity.encrypt(AdbIdentity.generate(),key),key)
         val serverIdentity=AdbIdentity.generate()
-        val trusts=KeyStore.getInstance(KeyStore.getDefaultType()).apply {
-            load(null);setCertificateEntry("agent",identity.certificate)
+        // Pin the generated peer certificate directly: platform PKIX is not the ADB pairing server.
+        val trust=object:X509TrustManager {
+            private fun verify(chain:Array<out X509Certificate>) {
+                if(chain.size!=1 || !chain[0].encoded.contentEquals(identity.certificate.encoded))
+                    throw java.security.cert.CertificateException("Unexpected test client identity")
+                chain[0].checkValidity();chain[0].verify(identity.certificate.publicKey)
+            }
+            override fun checkClientTrusted(chain:Array<out X509Certificate>,auth:String) {verify(chain)}
+            override fun checkServerTrusted(chain:Array<out X509Certificate>,auth:String) {verify(chain)}
+            override fun getAcceptedIssuers()=arrayOf(identity.certificate)
         }
-        val trustFactory=TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).apply {init(trusts)}
         val manager=object:X509ExtendedKeyManager() {
             override fun getClientAliases(type:String?,issuers:Array<out Principal>?)=arrayOf("test")
             override fun chooseClientAlias(types:Array<out String>?,issuers:Array<out Principal>?,socket:java.net.Socket?)="test"
@@ -57,7 +63,7 @@ class AdbIdentityTest {
         }
         val provider=org.conscrypt.Conscrypt.newProvider()
         val serverContext=SSLContext.getInstance("TLSv1.3",provider).apply {
-            init(arrayOf(manager),trustFactory.trustManagers,null)
+            init(arrayOf(manager),arrayOf(trust),null)
         }
         val socket=serverContext.serverSocketFactory.createServerSocket(0,1,InetAddress.getByName("127.0.0.1")) as SSLServerSocket
         socket.soTimeout=8000;socket.needClientAuth=true;socket.enabledProtocols=arrayOf("TLSv1.3")
