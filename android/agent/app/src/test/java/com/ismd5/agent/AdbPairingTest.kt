@@ -17,6 +17,19 @@ import java.time.Duration
 @Config(sdk=[34])
 @LooperMode(LooperMode.Mode.PAUSED)
 class AdbPairingTest {
+    @org.junit.Before fun allowNotifications() {
+        shadowOf(RuntimeEnvironment.getApplication<Application>()).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+    }
+    @Test fun deniedNotificationsCannotStartAHiddenPairingSession() {
+        val context=RuntimeEnvironment.getApplication<Application>()
+        shadowOf(context).denyPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val controller=Robolectric.buildService(AdbPairingService::class.java).create()
+        val service=controller.get()
+        service.onStartCommand(Intent().setAction(AdbPairingService.BEGIN),0,1)
+        assertTrue(shadowOf(service).isStoppedBySelf)
+        assertNull(shadowOf(context.getSystemService(NotificationManager::class.java)).getNotification(AdbPairingService.ID))
+        controller.destroy()
+    }
     @Test fun acceptsCodeAndOptionalPortButRejectsMalformedOrOversizedInput() {
         assertEquals(null to "012345",AdbPairingService.parse(" 012345 "))
         assertEquals(37123 to "012345",AdbPairingService.parse("37123:012345"))
