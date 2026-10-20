@@ -26,7 +26,9 @@ class AdbIdentityTest {
         assertArrayEquals(identity.privateKey.encoded,restored.privateKey.encoded)
         assertArrayEquals(identity.certificate.encoded,restored.certificate.encoded)
         val challenge=ByteArray(20) {it.toByte()}
-        val signed=io.github.muntashirakon.adb.AndroidPubkey.adbAuthSign(restored.privateKey,challenge)
+        val signer=Class.forName("io.github.muntashirakon.adb.AndroidPubkey")
+            .getDeclaredMethod("adbAuthSign",PrivateKey::class.java,ByteArray::class.java).apply {isAccessible=true}
+        val signed=signer.invoke(null,restored.privateKey,challenge) as ByteArray
         assertEquals(256,signed.size)
         val raw=javax.crypto.Cipher.getInstance("RSA/ECB/NoPadding").apply {
             init(javax.crypto.Cipher.DECRYPT_MODE,restored.certificate.publicKey)
