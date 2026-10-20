@@ -25,8 +25,13 @@ jobs:
     timeout-minutes: 8
     services:
       mongo:
-        image: mongo:8
+        image: mongo:7
         ports: ['27137:27017']
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping:1})'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -51,6 +56,9 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
       - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
       - run: chmod +x gradlew && ./gradlew --no-daemon --max-workers=2 :app:assembleDebug :app:lintDebug
         working-directory: android/agent

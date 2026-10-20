@@ -42,3 +42,5 @@ Rollback server source through the existing deployment pipeline; revoke enrolled
 - Fast CI and exact-head GitHub/main/deploy evidence: see release PR; no Full CI.
 
 Local VPS Fast CI: 882/882 unit tests PASS, 0 failed/0 skipped; static/format/release hygiene PASS. Final connection-specific result/disconnect fencing rechecked with protocol + real Mongo/Socket.IO 6/6 PASS. Chromium vi/en 390/1280 PASS. Exact-head GitHub checks and production identity remain separate gates.
+
+CI environment: transport uses Mongo7 with explicit healthcheck, matching existing browser workflows (Mongo8 on the hosted runner kernel refused startup with SERVER-121912). VPS isolated acceptance uses Mongo8. Android SDK setup explicitly requests platform-tools because the legacy tools package is no longer served. APK itself is unchanged by these CI configuration corrections.
