@@ -19,6 +19,8 @@ router.post(
   rateLimit({ windowMs: 60000, max: 30, scope: "android-script-validate", keyBy: req => String(req.user._id) }),
   (req, res) => res.apiSuccess(scripts.validate(req, req.body))
 );
+router.get("/runs", async (req, res) => res.apiSuccess(await scripts.runHistory(req)));
+router.get("/runs/:runId", async (req, res) => res.apiSuccess(await scripts.runInfo(req, req.params.runId)));
 router.get("/", async (req, res) => res.apiSuccess(await scripts.list(req)));
 router.get("/:id", async (req, res) => res.apiSuccess(await scripts.get(req, req.params.id, req.query.revision)));
 router.post(
