@@ -152,3 +152,21 @@ test("S2 requires expected revision before enabling a script", async () => {
     mock.restore();
   }
 });
+
+
+test("S2 capability manifest advertises JSON only and validates without execution", () => {
+  const mock = mocks();
+  try {
+    const capabilities = scripts.capabilities(req);
+    assert.equal(capabilities.workflowFormat, 1);
+    assert.deepEqual(capabilities.importFormats, ["json"]);
+    assert.equal(capabilities.javascriptExecution, false);
+    assert(capabilities.available.some(item => item.operation === "ui.tapElement"));
+    const report = scripts.validate(req, { workflow: example() });
+    assert.equal(report.valid, true);
+    assert.equal(report.steps, 1);
+    assert.match(report.digest, /^[a-f0-9]{64}$/);
+    assert(!("workflow" in report));
+    assert.equal(mock.log.length, 0);
+  } finally { mock.restore(); }
+});
