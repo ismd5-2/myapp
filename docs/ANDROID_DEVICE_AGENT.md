@@ -1,0 +1,44 @@
+# Android Device Agent · 0.2.0
+
+## Scope
+
+Separate application `com.ismd5.agent`, Android 11+, Shizuku in ADB shell mode (UID 2000). Does not replace the account application `com.ismd5.app`. Uses `uiautomator dump` in a Shizuku UserService; this is a snapshot bridge, not a persistent UiAutomation session. Native, Canvas and WebView element coverage depends on the target app.
+
+Capabilities: inspect UI, guarded element tap, coordinate tap, swipe, Back/Home/Recent, Unicode text through explicitly selected Agent IME, live JPEG screen images about every 2 seconds while an authorized Dashboard viewer is present. Frames use shell `screencap`, not MediaProjection; no video/WebRTC in this version. FLAG_SECURE/DRM and device lock limitations remain. Cannot operate a separate hidden Android desktop.
+
+## Device setup / Thiết lập điện thoại
+
+1. Install Shizuku. Enable Developer options, USB debugging and Wireless debugging, pair and start Shizuku. Android 11+ can do this on-device. Restart Shizuku after reboot.
+2. Install the Agent APK, open it and grant Shizuku access. Allow notifications and background execution for both apps; battery/autostart settings vary by vendor.
+3. Admin → Android devices / Thiết bị Android → Add device / Thêm thiết bị. Enter a name, copy the HTTPS origin and one-time displayed device token into Agent. Connect.
+4. For Vietnamese/Unicode input, enable Android Agent Keyboard in system keyboard settings and explicitly select it. Tap the destination text field before Enter text / Nhập liệu. Switch back to your normal keyboard afterward.
+5. Open the device in Dashboard. Inspect reads the current hierarchy; click element validates a fresh hierarchy before touching. Coordinate taps/swipes operate on the current displayed screen. Avoid acting on an old frame during transitions.
+6. Stop using the foreground notification or Agent Stop button. Revoke device in Dashboard permanently invalidates the token; create a new enrollment to reconnect.
+
+## Backend and permissions
+
+Uses the existing HTTPS reverse proxy and Socket.IO path `/socket.io`, namespace `/android-agent`. No extra public port or remote ADB access. `android.read` views devices, frames, cached UI and history; `android.write` enrolls, controls and revokes. Mutations keep existing session, CSRF, recent authentication and admin guards. Device tokens are shown once and stored hashed; Agent retains credentials only in memory. Process death requires explicit reconnect. A foreground service improves continuity but does not guarantee survival of force-stop, vendor battery management, memory pressure or reboot.
+
+Only one admin session may own a device's 60-second control lease; viewing renews an owned lease every 20 seconds. One in-flight command per device. Device command request IDs are unique, bind action/arguments and the issuing session, and are not automatically replayed. A 30-second timeout or disconnect becomes UNKNOWN; late valid results can settle it. A reconnected Agent emits READY only after its serialized prior work drains. New READY fences old results and marks unfinished history unknown. On backend restart existing running commands become unknown at the next ready handshake.
+
+Mongo collections AndroidDevice and AndroidCommand; unique request ID index and 7-day command-history TTL. No input contents, raw UI, screenshots or device token stored in command history/audit. Frames and snapshots live in memory until disconnect/revoke/shutdown. Audit must persist before dispatch. Requires a single application process for this initial transport; multi-node agent ownership/relay is not implemented. Do not enable load balancing for this feature until a cross-node relay/fence is implemented.
+
+## Build
+
+JDK17, Android SDK35/BuildTools35, Gradle8.9. From `android/agent`: `./gradlew --no-daemon --max-workers=2 :app:assembleDebug :app:lintDebug`. Debug APK is for sideload evaluation; do not claim release signing or physical-device acceptance from a successful build.
+
+## Acceptance and rollback
+
+Protocol tests plus isolated Mongo/Socket.IO tests and Fast CI must pass before merge. Verify actual install, Shizuku authorization, secure-window behavior, shell screenshot support, element coverage, Unicode IME, coordinate mapping/rotation, lost connection, force-stop and reboot on a physical phone. Automated fake-agent tests do not certify these device behaviors.
+
+Rollback server source through the existing deployment pipeline; revoke enrolled tokens first if abandoning the feature. Device/command collections are additive; no existing user data migration. Stop/uninstall Agent and restore the normal input method on the phone. No production acceptance is implied by source completion.
+
+## Validation evidence · 2026-10-20
+
+- `assembleDebug` + `lintDebug`: PASS, 0 errors / 2 warnings (newer Core version suggestion and legacy backup declaration; backups remain disabled).
+- APK SHA256 `68adf7ffe9b6a382d8d30ad1c9a517a6a1a49ab3f2f3188baf7c233e399293dc`; v2 signing verified; debug certificate SHA256 `8dfad4f1c8a5bdced1c3f21fe2ba07871da60b1f4bd7c5137fb3a8cbb965ddb0`.
+- Protocol: 5/5 PASS. Isolated Mongo + real Socket.IO: enrollment, hash, deny bad/revoked token, two-session lease, duplicate/rebound request, late UNKNOWN result, audit failure, password redaction, revoked viewer grant and replaced-connection fence PASS.
+- Chromium fixture: vi/en × 390/1280, real Metronic CSS/module, Unicode input, screen-to-device coordinates, XSS text, cancellation and listener cleanup PASS. This fixture is not a physical-phone or production-session certification.
+- Fast CI and exact-head GitHub/main/deploy evidence: see release PR; no Full CI.
+
+Local VPS Fast CI: 882/882 unit tests PASS, 0 failed/0 skipped; static/format/release hygiene PASS. Final connection-specific result/disconnect fencing rechecked with protocol + real Mongo/Socket.IO 6/6 PASS. Chromium vi/en 390/1280 PASS. Exact-head GitHub checks and production identity remain separate gates.

@@ -7,6 +7,8 @@ const ROLE_CACHE = "permissions.roles";
 cache.configure(ROLE_CACHE, { ttlMs: 0, maxEntries: 500 });
 
 const CORE_GRANTS = [
+  "android.read",
+  "android.write",
   "users.read",
   "users.write",
   "affiliate.read",
@@ -248,6 +250,7 @@ function forRequest(req) {
     /\/layout\/preview$/.test(url) ||
     /^\/api\/admin\/seo\/(?:preview|validate)$/.test(url);
   const modules = [
+    [/^\/api\/admin\/android-devices(?:\/|$)/, "android"],
     [/^\/api\/admin\/seo(?:\/|$)/, "seo"],
     [/\/core\/load-balancer/, "loadbalancer"],
     [/\/core\/credentials/, "secrets"],

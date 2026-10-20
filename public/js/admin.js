@@ -273,6 +273,7 @@
 
     const loadScripts = sources => Promise.all(sources.map(loadScript));
     const moduleSources = {
+      android: "/js/admin/android.js",
       analytics: "/js/admin/analytics.js",
       users: "/js/admin/users.js",
       wallets: "/js/admin/wallets.js",
@@ -287,6 +288,7 @@
       security: "/js/admin/security.js"
     };
     const viewModules = {
+      android: "android",
       analytics: "analytics",
       users: "users",
       wallets: "wallets",
@@ -373,6 +375,7 @@
       allowedGrants.includes(grant) ||
       (grant.endsWith(".read") && allowedGrants.includes(grant.replace(/\.read$/, ".write")));
     const viewGrant = {
+      android: "android.read",
       analytics: "analytics.read",
       users: "users.read",
       wallets: "wallets.read",

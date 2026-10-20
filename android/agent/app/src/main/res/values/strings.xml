@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Android Agent</string>
+    <string name="intro">Control this device through Shizuku and your Admin Dashboard.</string>
+    <string name="permission_granted">Shizuku permission granted</string>
+    <string name="permission_denied">Shizuku permission denied</string>
+    <string name="not_checked">Shizuku not checked</string>
+    <string name="grant_permission">1. Grant Shizuku permission</string>
+    <string name="inspect_local">2. Inspect local UI</string>
+    <string name="url_hint">https://your-domain.example</string>
+    <string name="device_token">Device token from Admin Dashboard</string>
+    <string name="connect">3. Connect to Dashboard</string>
+    <string name="enter_config">Enter HTTPS origin and device token</string>
+    <string name="enable_keyboard">Enable Agent keyboard (Unicode input)</string>
+    <string name="select_keyboard">Select Agent keyboard</string>
+    <string name="battery_settings">Background / battery settings</string>
+    <string name="stop">Stop remote agent</string>
+    <string name="stopping">Stopping agent</string>
+    <string name="preview">Local UI preview will appear here</string>
+    <string name="already_granted">Shizuku permission already granted</string>
+    <string name="open_shizuku">Open Shizuku to grant permission</string>
+    <string name="starting">Starting agent…</string>
+    <string name="switch_keyboard">Android Agent • Switch keyboard</string>
+    <string name="notification">Remote control session enabled</string>
+    <string name="connected">Connected to Dashboard</string>
+    <string name="disconnected">Disconnected; waiting for connection</string>
+    <string name="connect_failed">Connection failed; check server and device token</string>
+    <string name="shizuku_connected">Shizuku connected</string>
+    <string name="shizuku_stopped">Shizuku stopped. Start Shizuku and reconnect.</string>
+</resources>

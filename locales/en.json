@@ -510,7 +510,8 @@
     "wallets": "User wallets",
     "deposits": "Deposit requests",
     "commerce": "Products and orders",
-    "affiliate": "Referrals and commissions"
+    "affiliate": "Referrals and commissions",
+    "android": "Android devices"
   },
   "email_messages": {
     "verify_subject": "Verify your {{appName}} email",
@@ -4033,5 +4034,43 @@
     "verify": "Verify",
     "failed": "CAPTCHA result is unconfirmed. If submitted, try the ticket in the app or create a new one when expired.",
     "done": "Verified. Return to the app; the ticket expires after five minutes and can be used once."
+  },
+  "android_agent": {
+    "title": "Android devices",
+    "invalid": "Invalid control request.",
+    "offline": "Device is not ready or disconnected.",
+    "unavailable": "Device service unavailable.",
+    "locked": "Device is busy or controlled by another admin session.",
+    "replay": "Request ID already used. Check history.",
+    "online": "Connected",
+    "prepared": "Accepted",
+    "running": "Running",
+    "succeeded": "Succeeded",
+    "failed": "Failed",
+    "unknown": "Outcome unknown — no automatic replay",
+    "inspect": "Inspect elements",
+    "capture": "Capture screen",
+    "back": "Back",
+    "home": "Home",
+    "recent": "Recent apps",
+    "tap": "Tap",
+    "tap_element": "Tap element",
+    "swipe": "Swipe",
+    "text": "Enter text",
+    "click": "Click",
+    "elements": "Visible elements",
+    "history": "Command history (7 days)",
+    "screen": "Live Android screen",
+    "more_elements": "Show more elements",
+    "input_hint": "Focus the input on the phone first. Enable and select the Agent keyboard for Unicode input.",
+    "revoke": "Revoke device",
+    "confirm_revoke": "Revoke this device? Its token will no longer work.",
+    "enroll": "Add device",
+    "device_name": "Device name",
+    "pair_instructions": "Open Android Agent and enter the server origin and token below. This token is shown once; keep it private.",
+    "open": "Open device",
+    "refresh_status": "Status changed; reopen the list to sync.",
+    "retry_same": "Response not confirmed. Check the same request ID again? An accepted action will not be dispatched twice.",
+    "guide": "Install Android Agent, start Shizuku with Wireless Debugging and grant Agent permission. Add a device here, enter the HTTPS server origin and token in Agent, then connect. Enable the Agent keyboard for Unicode input. Open a device to view screen images about every 2 seconds, inspect elements, click and swipe. One admin session holds a 60-second control lease, renewed while viewing. Use Stop in the phone notification to end the session. Restart Shizuku after rebooting the phone. Secure windows may not be captured; screen locks are not bypassed. Unknown outcomes require device inspection, never automatic action replay. History excludes entered text and images; screen images and UI trees are held only in memory while connected."
   }
 }

@@ -47,6 +47,7 @@ module.exports = app => {
   app.use("/api/admin/core/webhooks", require("./webhooks"));
   app.use("/api/admin/core", require("./coreAdmin"));
   app.use("/api/admin/security-defense", require("./securityDefense"));
+  app.use("/api/admin/android-devices", require("./androidDevices"));
   app.use("/api/admin", adminRoutes);
 
   app.use("/api/admin/analytics", analyticsRoutes);
