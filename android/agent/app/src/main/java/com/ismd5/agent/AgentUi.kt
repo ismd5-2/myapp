@@ -70,20 +70,21 @@ class AgentUi(val activity: Activity) {
         }
         host.addView(select, LinearLayout.LayoutParams(-1, -2)); return select
     }
-    fun radio(host: LinearLayout, changed: (Boolean) -> Unit): RadioGroup {
-        val group = RadioGroup(activity).apply { orientation = RadioGroup.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        for ((index, label) in listOf(activity.getString(R.string.ui_off), activity.getString(R.string.ui_on)).withIndex()) {
-            group.addView(RadioButton(activity).apply {
-                id = View.generateViewId(); tag = index == 1; text = label; textSize = 14f; minHeight = dp(50)
-                setTextColor(this@AgentUi.text); buttonTintList = ColorStateList.valueOf(accent)
-            }, RadioGroup.LayoutParams(0, -2, 1f))
+    fun toggle(host:LinearLayout,label:String?=null,changed:(Boolean)->Unit):Switch {
+        val toggle=Switch(activity).apply {
+            minHeight=dp(50);textSize=14f;setTextColor(this@AgentUi.text)
+            text=label ?: activity.getString(R.string.ui_off)
+            contentDescription=label ?: (host.getChildAt(0) as? TextView)?.text
+            setPadding(0,dp(6),0,dp(6))
+            setOnCheckedChangeListener {_,enabled->
+                if(label==null) text=activity.getString(if(enabled) R.string.ui_on else R.string.ui_off)
+                changed(enabled)
+            }
         }
-        group.check(group.getChildAt(0).id)
-        group.setOnCheckedChangeListener { _, id -> changed(group.findViewById<RadioButton>(id).tag == true) }
-        host.addView(group, LinearLayout.LayoutParams(-1, -2)); return group
+        host.addView(toggle,LinearLayout.LayoutParams(-1,-2))
+        return toggle
     }
-    fun setRadio(group: RadioGroup, enabled: Boolean) { group.check(group.getChildAt(if (enabled) 1 else 0).id) }
     fun section(host: LinearLayout, title: String, detail: String) {
-        host.addView(label(title, 26f, true)); space(host, 4); host.addView(label(detail, 14f, tint = muted)); space(host, 20)
+        host.addView(label(title, 26f, true)); space(host, 20)
     }
 }

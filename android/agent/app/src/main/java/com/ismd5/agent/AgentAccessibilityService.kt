@@ -32,21 +32,22 @@ class AgentAccessibilityService:AccessibilityService() {
     private val main=Handler(Looper.getMainLooper())
     override fun onServiceConnected() {
         active=this
+        if(android.os.Build.VERSION.SDK_INT>=33) serviceInfo=serviceInfo.apply {flags=flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_INPUT_METHOD_EDITOR}
         sendBroadcast(android.content.Intent(AgentService.ACTION_STATUS).setPackage(packageName))
     }
     override fun onAccessibilityEvent(event:AccessibilityEvent?) {}
     override fun onInterrupt() {}
     override fun onDestroy() {if(active===this) active=null;images.shutdown();super.onDestroy()}
-    private fun allowed() {check(selected(this)) {"CONTROL_DISABLED"}}
-    private fun <T> onMain(action:Boolean=false, task:()->T):T {
-        allowed();check(Looper.myLooper()!=Looper.getMainLooper())
+    private fun allowed(input:Boolean=false) {check(if(input) AgentControlPrefs(this).control else selected(this)) {"CONTROL_DISABLED"}}
+    private fun <T> onMain(action:Boolean=false,input:Boolean=false, task:()->T):T {
+        allowed(input);check(Looper.myLooper()!=Looper.getMainLooper())
         val started=AtomicBoolean(false);val closed=AtomicBoolean(false)
         val result=AtomicReference<T>();val failure=AtomicReference<Throwable?>()
         val done=CountDownLatch(1)
         val runnable=Runnable {
             if(!closed.compareAndSet(false,true)) return@Runnable
             started.set(true)
-            try {allowed();result.set(task())} catch(e:Throwable) {failure.set(e)} finally {done.countDown()}
+            try {allowed(input);result.set(task())} catch(e:Throwable) {failure.set(e)} finally {done.countDown()}
         }
         main.post(runnable)
         try {
@@ -127,7 +128,15 @@ class AgentAccessibilityService:AccessibilityService() {
         check(done.await(duration+2500L,TimeUnit.MILLISECONDS) && completed.get()) {"ACTION_RESULT_UNKNOWN"}
         return ""
     }
-    fun insertText(text:String):Boolean=onMain(true) {
+    fun insertText(text:String):Boolean=onMain(true,true) {
+        require(text.isNotEmpty() && text.length<=4000 && !text.contains('\u0000'))
+        if(android.os.Build.VERSION.SDK_INT>=33) {
+            val connection=inputMethod?.currentInputConnection
+            if(connection!=null) {
+                try {connection.commitText(text,1,null)} catch(_:Exception) {error("INPUT_RESULT_UNKNOWN")}
+                return@onMain true
+            }
+        }
         val root=rootInActiveWindow ?: error("INPUT_NOT_FOCUSED")
         val focus=try {root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)} finally {root.recycle()}
             ?: error("INPUT_NOT_FOCUSED")

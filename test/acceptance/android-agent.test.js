@@ -338,6 +338,13 @@ test("isolated Mongo + real Socket.IO: enrollment, ownership, execution, replay,
     agent.send("result", { requestId: failure.requestId, ok: false, errorCode: "INPUT_RESULT_UNKNOWN", unknown: true });
     await waitFor(async () => (await Command.findOne({ requestId: failure.requestId }).lean()).state === "unknown");
     assert.equal((await service.history(req(), paired.id)).items[0].errorCode, "INPUT_RESULT_UNKNOWN");
+    for (const errorCode of ["INPUT_ACCESS_REQUIRED", "INPUT_UNSUPPORTED"]) {
+      const rejected = { requestId: crypto.randomUUID(), name: "text", args: { text: "not logged" } };
+      await service.dispatch(req(undefined, undefined, rejected), paired.id);
+      agent.send("result", { requestId: rejected.requestId, ok: false, errorCode });
+      await waitFor(async () => (await Command.findOne({ requestId: rejected.requestId }).lean()).state === "failed");
+      assert.equal((await Command.findOne({ requestId: rejected.requestId }).lean()).errorCode, errorCode);
+    }
     // Grant revocation removes watchers before a frame is emitted.
     watcher.data.user.grants = [];
     agent.send("frame", { jpeg: "YWJj", width: 10, height: 20, screenWidth: 100, screenHeight: 200 });

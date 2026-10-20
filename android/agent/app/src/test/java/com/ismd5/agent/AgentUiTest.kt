@@ -34,6 +34,35 @@ class AgentUiTest {
         assertEquals("dien thoai",search.text.toString());picker.dismiss()
         controller.pause().stop().destroy()
     }
+    @Test fun connectionUsesSwitchesAndServerFieldsLiveOnlyInSettings() {
+        val controller=Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity=controller.get();val root=activity.findViewById<ViewGroup>(android.R.id.content)
+        assertTrue(descendants(root).filterIsInstance<RadioButton>().isEmpty())
+        assertEquals(2,descendants(root).filterIsInstance<Switch>().size)
+        assertFalse(descendants(root).filterIsInstance<TextView>().any {it.text==activity.getString(R.string.ui_server_config)})
+        descendants(root).first {it.isClickable && it.contentDescription==activity.getString(R.string.ui_tab_settings)}.performClick()
+        assertTrue(descendants(root).filterIsInstance<TextView>().any {it.text==activity.getString(R.string.ui_server_config)})
+        assertTrue(descendants(root).filterIsInstance<Button>().none {it.text==activity.getString(R.string.select_keyboard)})
+        controller.pause().stop().destroy()
+    }
+    @Test fun selectedAppsShowMetadataAndRemovalWithoutReopeningThePicker() {
+        val controller=Robolectric.buildActivity(MainActivity::class.java).setup();val activity=controller.get()
+        val pkg="com.example.selected"
+        org.robolectric.Shadows.shadowOf(activity.packageManager).installPackage(android.content.pm.PackageInfo().apply {
+            packageName=pkg;versionName="2.3.4"
+            applicationInfo=android.content.pm.ApplicationInfo().apply {packageName=pkg;nonLocalizedLabel="Selected app";uid=10060}
+        })
+        var removed=""
+        val selected=SelectedAppsView(activity) {removed=it};selected.setPackages(listOf(pkg))
+        val list=descendants(selected).filterIsInstance<ListView>().single()
+        repeat(150) {if(list.adapter.count==0) {Thread.sleep(10);org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()}}
+        assertEquals(1,list.adapter.count)
+        val row=list.adapter.getView(0,null,list)
+        assertTrue(descendants(row).filterIsInstance<ImageView>().any {it.drawable!=null})
+        assertTrue(descendants(row).filterIsInstance<TextView>().any {it.text.contains(pkg) && it.text.contains("2.3.4")})
+        descendants(row).filterIsInstance<Button>().single().performClick();assertEquals(pkg,removed)
+        selected.close();controller.pause().stop().destroy()
+    }
     @Test fun dayNavigationAndPicker() { exercise("day") }
     @Test @Config(qualifiers="w360dp-h780dp-night-xxhdpi") fun nightNavigationAndPicker() { exercise("night") }
     @Test fun pickerSelectsMultipleAppsAcrossSearches() {

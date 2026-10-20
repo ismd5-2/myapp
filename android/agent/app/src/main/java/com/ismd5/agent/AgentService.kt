@@ -231,25 +231,15 @@ class AgentService : Service() {
                 "text" -> {
                     val text = args.getString("text"); require(text.isNotEmpty() && text.length <= 4000 && !text.contains('\u0000'))
                     check(prefs.control) {"CONTROL_DISABLED"}
-                    val inserted=if(prefs.mode==ControlMode.ACCESSIBILITY) (AgentAccessibilityService.active ?: error("CONTROL_OFFLINE")).insertText(text) else false
-                    if(!inserted) {
-                        val manager=getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
-                        val component=ComponentName(this,AgentIme::class.java)
-                        check(manager.enabledInputMethodList.any {it.component==component}) {"IME_NOT_ENABLED"}
-                        val selected=android.provider.Settings.Secure.getString(contentResolver,android.provider.Settings.Secure.DEFAULT_INPUT_METHOD)
-                        if(selected!=component.flattenToShortString() && selected!=component.flattenToString()) {
-                            check(prefs.mode!=ControlMode.ACCESSIBILITY && active!=null) {"IME_NOT_SELECTED"}
-                            active!!.selectAgentIme()
-                        }
-                        AgentIme.commit(text)
-                    }
+                    val input=AgentAccessibilityService.active ?: error("INPUT_ACCESS_REQUIRED")
+                    check(input.insertText(text)) {"INPUT_UNSUPPORTED"}
                     snapshot = null; JSONObject()
                 }
                 else -> error("Unsupported command")
             }
             response.put("ok", true).put("data", data)
         } catch(e:Exception) {
-            val codes=setOf("CONTROL_OFFLINE","CONTROL_DISABLED","INSPECT_REQUIRED","SNAPSHOT_CHANGED","SNAPSHOT_EXPIRED","UI_CHANGED","ELEMENT_MISSING","ELEMENT_UNAVAILABLE","ELEMENT_NOT_CLICKABLE","ELEMENT_INVISIBLE","IME_NOT_ENABLED","IME_NOT_SELECTED","INPUT_NOT_FOCUSED","INPUT_REJECTED","INPUT_RESULT_UNKNOWN","ACTION_RESULT_UNKNOWN","ACCESSIBILITY_TIMEOUT","ACCESSIBILITY_NO_WINDOW","ACTION_REJECTED")
+            val codes=setOf("CONTROL_OFFLINE","CONTROL_DISABLED","INSPECT_REQUIRED","SNAPSHOT_CHANGED","SNAPSHOT_EXPIRED","UI_CHANGED","ELEMENT_MISSING","ELEMENT_UNAVAILABLE","ELEMENT_NOT_CLICKABLE","ELEMENT_INVISIBLE","IME_NOT_ENABLED","IME_NOT_SELECTED","INPUT_ACCESS_REQUIRED","INPUT_UNSUPPORTED","INPUT_NOT_FOCUSED","INPUT_REJECTED","INPUT_RESULT_UNKNOWN","ACTION_RESULT_UNKNOWN","ACCESSIBILITY_TIMEOUT","ACCESSIBILITY_NO_WINDOW","ACTION_REJECTED")
             val code=e.message?.takeIf {it in codes} ?: "ACTION_FAILED"
             response.put("ok",false).put("errorCode",code)
             if(code.endsWith("RESULT_UNKNOWN")) response.put("unknown",true)

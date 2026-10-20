@@ -12,10 +12,7 @@ import java.util.concurrent.TimeUnit
 class UiShellService : IUiShell.Stub() {
     override fun shellUid(): Int = Process.myUid()
 
-    override fun selectAgentIme():String {
-        checkShell()
-        return run(listOf("/system/bin/ime","set","com.ismd5.agent/.AgentIme"))
-    }
+    override fun selectAgentIme():String=error("IME_SWITCH_DISABLED")
 
     override fun dumpUi(): String {
         checkShell()

@@ -1,15 +1,21 @@
-## Android Agent 0.5.1 — notification pairing · 2026-10-21
+## Android Agent 0.6.0 — ADB Wireless and compact controls · 2026-10-21
 
-Wireless-debugging pairing now uses an explicit notification reply while Android Settings keeps the pairing-code window open. Agent opens Settings after starting a three-minute foreground pairing session; it discovers only the local _adb-tls-pairing._tcp port. Enter six digits, or port:code in the same notification when mDNS is unavailable. Reply/cancel intents target a non-exported service and carry a per-session nonce; expired/superseded replies are rejected and duplicate sends are ignored while busy. Codes are not saved, logged, exported or sent to Dashboard. Notification permission/channel is checked, replies require unlock on Android 12+, and the service is not restarted after process death. Success is reported in the notification; return to Agent to Start embedded service. Physical-phone/OEM pairing acceptance remains pending; native tests/build/lint, Fast CI, signed APK and exact-head/runtime evidence belong to the release PR. No Full CI.
+Pair/Open Wireless debugging now starts local pairing-service discovery before accepting a six-digit notification reply. No pairing/connection port fields; service loss removes the reply action. Successful pairing automatically discovers the connection port and starts the Agent-scoped bridge, confirming Ready only after backend startup; bounded retries, cancellation/expiry/generation guards and replay fences remain. Only local advertised ADB services are used. Codes never enter saved config, logs or Dashboard.
 
-## Agent 0.5.0
+UI uses Switch for boolean choices, ADB Wireless/Shizuku backend labels, View Elements, server URL/token in Settings and recycled selected-app rows with icons, package/version/type/details/removal. Long operational descriptions are removed from the app UI; docs retain setup/limits. Configuration format/keys and update signing identity remain compatible.
 
-Choose embedded Shizuku (Agent-scoped protocol, paired/start inside Agent), Accessibility Service, or legacy external Shizuku. Android permissions remain explicit; embedded ADB requires Android 11+ primary user and available Wireless debugging. Screenshot refresh Select: 0.5/1/2/3/5/10 seconds, saved with backend selection in encrypted configuration v3; imported settings never enable sessions. See [device setup and limitations](../../docs/ANDROID_DEVICE_AGENT.md). Physical-device/OEM acceptance remains pending.
+Text input keeps the selected system keyboard. Enable Agent Accessibility once for input alongside any control backend: Android13+ Accessibility input connection; Android11/12 standard editable-node insertion. Unsupported editors fail explicitly, uncertain results are not replayed, and no command selects Agent Keyboard. Existing legacy Agent Keyboard users may choose their normal keyboard once through Settings → Choose keyboard. The old IME component remains for update compatibility, but is no longer a remote-input fallback.
+
+Native tests cover discovery-gated replies, auto-start/readiness, bounded failure/cancel/expiry, keyboard preservation and compact UI/app details. VPS related/Fast CI plus exact-head Android build/unit/lint and runtime evidence are recorded in the release PR. Physical-phone pairing, OEM/secure/custom-editor and background acceptance remain pending. No Full CI.
 
 # Android Agent
 
-Package `com.ismd5.agent`, Android 11+, Shizuku ADB mode. See [setup, limits, permissions and acceptance](../../docs/ANDROID_DEVICE_AGENT.md).
+Package com.ismd5.agent, Android11+, version0.6.0.
 
-Build with JDK17 and SDK35: `./gradlew --no-daemon --max-workers=2 :app:assembleDebug :app:lintDebug`.
+Settings: enter the HTTPS server origin and device token from Dashboard. Connection: choose ADB Wireless, Accessibility or Shizuku. Pair/Open Wireless debugging starts discovery; keep Android Settings → Pair using code open and reply with six digits through the notification. The bridge starts automatically. After reboot, enable Wireless debugging if Android disabled it and use Connect to start an already paired bridge.
 
-Install the resulting debug APK, start Shizuku and grant Agent permission. Dashboard → Android devices → Add device gives the server HTTPS origin and token. Enter both in Agent and Connect. Enable/select Agent Keyboard for Unicode text input. Stop from the persistent notification. Restart Shizuku after phone reboot; reopen Agent and reconnect after process death.
+For remote Unicode input with your normal keyboard, enable Agent Accessibility in Android Settings. This input permission is independent of the selected control backend. Older Agent Keyboard users can select their usual keyboard once. Unsupported editors fail without changing keyboards.
+
+Build: JDK17/SDK35, ./gradlew --no-daemon --max-workers=2 :app:testDebugUnitTest :app:assembleDebug :app:lintDebug.
+
+See [setup, limits and acceptance](../../docs/ANDROID_DEVICE_AGENT.md).
