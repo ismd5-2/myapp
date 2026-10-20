@@ -312,6 +312,15 @@ test("Android Dashboard Chromium vi/en desktop/mobile: controls, Unicode, elemen
         );
         assert.equal(await page.evaluate(() => window.xss), false);
         assert.equal(await page.$$eval("img", els => els.length), 1);
+        const notificationLoads = await page.evaluate(
+          () => window.calls.filter(c => c.url.includes("/notifications")).length
+        );
+        await page.evaluate(() => window.handlers.connect());
+        assert.equal(
+          await page.evaluate(() => window.calls.filter(c => c.url.includes("/notifications")).length),
+          notificationLoads + 1,
+          "reconnect refreshes missed notifications"
+        );
         await page.screenshot({ path: `/tmp/android-agent-dashboard-${lang}-${width}.png`, fullPage: true });
         await page.evaluate(() => {
           const image = document.querySelector("img");

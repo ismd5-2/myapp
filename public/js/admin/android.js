@@ -35,6 +35,7 @@
       notificationBody = null,
       notificationGeneration = 0,
       notificationQuery = "";
+    let notificationReload = null;
     const notificationRows = new Set();
     const request = (path, options) => ctx.request(base + path, options);
     const post = (path, body = {}) => request(path, { method: "POST", body });
@@ -68,6 +69,7 @@
       notificationInfinite?.destroy();
       notificationInfinite = null;
       notificationBody = null;
+      notificationReload = null;
       notificationRows.clear();
       ++networkGeneration;
       networkInfinite?.destroy();
@@ -459,6 +461,7 @@
         });
         notificationInfinite.check(true).catch(fail);
       };
+      notificationReload = reload;
       filters.addEventListener("submit", event => {
         event.preventDefault();
         reload();
@@ -685,7 +688,10 @@
       }
     };
     const onConnect = () => {
-      if (active() && selected) App.socket?.emit("android:watch", selected);
+      if (active() && selected) {
+        App.socket?.emit("android:watch", selected);
+        notificationReload?.();
+      }
     };
     const onChanged = data => {
       if (!active()) return;
