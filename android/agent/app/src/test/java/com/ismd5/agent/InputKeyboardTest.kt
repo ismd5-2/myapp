@@ -46,7 +46,7 @@ class InputKeyboardTest {
     @Test fun unicodeIsCommittedOnceWithEveryBackendAndSystemKeyboardStaysSelected() {
         val controller=Robolectric.buildService(AgentAccessibilityService::class.java).create();val service=controller.get()
         val method=InputMethod(service)
-        val constructor=InputMethod.AccessibilityInputConnection::class.java.declaredConstructors.first().apply {isAccessible=true}
+        val constructor=InputMethod.AccessibilityInputConnection::class.java.declaredConstructors.first {it.parameterTypes.firstOrNull()==InputMethod::class.java}.apply {isAccessible=true}
         MethodShadow.connection=constructor.newInstance(*constructor.parameterTypes.map {if(it==InputMethod::class.java) method else null}.toTypedArray()) as InputMethod.AccessibilityInputConnection
         ReflectionHelpers.setField(service,"mInputMethod",method)
         val keyboard="com.example.keyboard/.Keyboard"

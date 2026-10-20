@@ -98,9 +98,9 @@ open class AdbPairingService : Service() {
             if(session!=active) return@startControl
             if(!valid(active) || !AgentControlPrefs(this).control) {finish(null);return@startControl}
             if(ok) {
-                startForegroundService(Intent(this,AgentService::class.java).setAction(AgentService.ACTION_CONTROL))
-                ownedStart=false
-                finish(R.string.control_ready)
+                runCatching {startForegroundService(Intent(this,AgentService::class.java).setAction(AgentService.ACTION_CONTROL))}
+                    .onSuccess {ownedStart=false;finish(R.string.control_ready)}
+                    .onFailure {finish(R.string.control_start_failed)}
             } else if(attempts<3) handler.postDelayed({if(session==active) startPaired(active)},1000)
             else finish(R.string.control_start_failed)
         }

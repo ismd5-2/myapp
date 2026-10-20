@@ -74,6 +74,7 @@ class AgentUi(val activity: Activity) {
         val toggle=Switch(activity).apply {
             minHeight=dp(50);textSize=14f;setTextColor(this@AgentUi.text)
             text=label ?: activity.getString(R.string.ui_off)
+            contentDescription=label ?: (host.getChildAt(0) as? TextView)?.text
             setPadding(0,dp(6),0,dp(6))
             setOnCheckedChangeListener {_,enabled->
                 if(label==null) text=activity.getString(if(enabled) R.string.ui_on else R.string.ui_off)
