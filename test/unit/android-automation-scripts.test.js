@@ -158,7 +158,8 @@ test("S2 capability manifest advertises JSON only and validates without executio
   try {
     const capabilities = scripts.capabilities(req);
     assert.equal(capabilities.workflowFormat, 1);
-    assert.deepEqual(capabilities.importFormats, ["json"]);
+    assert.deepEqual(capabilities.importFormats, ["json", "yaml", "js"]);
+    assert.equal(capabilities.javascriptImportMode, "static-json-module-only");
     assert.equal(capabilities.javascriptExecution, false);
     assert(capabilities.available.some(item => item.operation === "ui.tapElement"));
     const report = scripts.validate(req, { workflow: example() });
