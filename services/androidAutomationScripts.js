@@ -26,13 +26,20 @@ function safeId(value) {
   return value;
 }
 function parsePayload(payload, extra = []) {
-  if (!payload || typeof payload !== "object" || Array.isArray(payload) ||
-      Object.keys(payload).some(key => !["workflow", "format", "source", ...extra].includes(key)))
+  if (
+    !payload ||
+    typeof payload !== "object" ||
+    Array.isArray(payload) ||
+    Object.keys(payload).some(key => !["workflow", "format", "source", ...extra].includes(key))
+  )
     fail();
   const hasWorkflow = Object.hasOwn(payload, "workflow");
   const hasSource = Object.hasOwn(payload, "source") || Object.hasOwn(payload, "format");
-  if (hasWorkflow === hasSource || (hasSource && (typeof payload.source !== "string" ||
-      typeof payload.format !== "string"))) fail();
+  if (
+    hasWorkflow === hasSource ||
+    (hasSource && (typeof payload.source !== "string" || typeof payload.format !== "string"))
+  )
+    fail();
   return hasWorkflow ? validateWorkflow(payload.workflow) : importer.parseScriptSource(payload);
 }
 function digest(workflow) {
@@ -282,7 +289,7 @@ function capabilities(req) {
     importFormats: ["json", "yaml", "js"],
     javascriptExecution: false,
     javascriptImportMode: "static-json-module-only",
-    maximumSteps: 60,
+    maximumSteps: 60
   };
 }
 function validate(req, payload) {

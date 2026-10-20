@@ -12,14 +12,22 @@ function failure(reason) {
   return error;
 }
 function assertSource(source) {
-  if (typeof source !== "string" || !source.trim() ||
-      Buffer.byteLength(source, "utf8") > MAX_BYTES || source.includes("\u0000")) {
+  if (
+    typeof source !== "string" ||
+    !source.trim() ||
+    Buffer.byteLength(source, "utf8") > MAX_BYTES ||
+    source.includes("\u0000")
+  ) {
     throw failure("INVALID_SOURCE");
   }
 }
 function parseJSON(source) {
   let value;
-  try { value = JSON.parse(source); } catch { throw failure("INVALID_JSON"); }
+  try {
+    value = JSON.parse(source);
+  } catch {
+    throw failure("INVALID_JSON");
+  }
   return value;
 }
 function parseScalar(source) {
@@ -40,8 +48,8 @@ function parseScalar(source) {
   }
   // Reject YAML executable tags, anchors, aliases, block scalars, implicit dates,
   // and flow-map syntax. Only simple safe YAML 1.2 subset.
-  if (/[!&*{}\[\]<>\x00-\x1f]/.test(raw) || /^\d{4}-\d\d-\d\d$/.test(raw) ||
-      /^[-?]|:\s/.test(raw)) throw failure("UNSUPPORTED_YAML");
+  if (/[!&*{}\[\]<>\x00-\x1f]/.test(raw) || /^\d{4}-\d\d-\d\d$/.test(raw) || /^[-?]|:\s/.test(raw))
+    throw failure("UNSUPPORTED_YAML");
   return raw;
 }
 function parseYAML(source) {
@@ -59,22 +67,22 @@ function parseYAML(source) {
   let at = 0;
   function keyValue(text) {
     const match = /^([a-zA-Z][\w-]{0,63}):(?: (.*))?$/.exec(text);
-    if (!match || ["__proto__", "constructor", "prototype"].includes(match[1]))
-      throw failure("YAML_KEY");
+    if (!match || ["__proto__", "constructor", "prototype"].includes(match[1])) throw failure("YAML_KEY");
     return { key: match[1], value: match[2] };
   }
   function parseMap(indent, firstText) {
     const out = Object.create(null);
     let pending = firstText;
-    while (pending !== undefined || (at < lines.length && lines[at].indent === indent &&
-      !lines[at].text.startsWith("- "))) {
+    while (
+      pending !== undefined ||
+      (at < lines.length && lines[at].indent === indent && !lines[at].text.startsWith("- "))
+    ) {
       const text = pending === undefined ? lines[at++].text : pending;
       pending = undefined;
       const { key, value } = keyValue(text);
       if (Object.hasOwn(out, key)) throw failure("DUPLICATE_KEY");
       if (value !== undefined && value !== "") out[key] = parseScalar(value);
-      else if (at < lines.length && lines[at].indent === indent + 2)
-        out[key] = parseBlock(indent + 2);
+      else if (at < lines.length && lines[at].indent === indent + 2) out[key] = parseBlock(indent + 2);
       else out[key] = null;
     }
     return out;

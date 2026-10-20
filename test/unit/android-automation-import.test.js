@@ -47,8 +47,14 @@ test("YAML indentation subset imports a nested workflow with list and selector",
 
 test("YAML parser rejects duplicate keys, tags, aliases, malformed indentation and injection", () => {
   const sample = [
-    "formatVersion: 1", "id: demo_import", "title: Demo import", "scopes:",
-    "  - ui.read", "steps:", "  - type: sleep", "    ms: 100"
+    "formatVersion: 1",
+    "id: demo_import",
+    "title: Demo import",
+    "scopes:",
+    "  - ui.read",
+    "steps:",
+    "  - type: sleep",
+    "    ms: 100"
   ].join("\n");
   for (const source of [
     sample + "\nid: override",
@@ -57,25 +63,33 @@ test("YAML parser rejects duplicate keys, tags, aliases, malformed indentation a
     sample.replace("    ms: 100", "   ms: 100"),
     sample.replace("    ms: 100", "    ms: {test: true}"),
     sample.replace("    ms: 100", "    __proto__: ignored")
-  ]) assert.throws(() => parseScriptSource({ format: "yaml", source }));
+  ])
+    assert.throws(() => parseScriptSource({ format: "yaml", source }));
 });
 
 test("JS import never executes arbitrary source or expressions", () => {
   for (const source of [
     "process.exit(1)",
     'import fs from "node:fs"; export default {}',
-    'export default {...globalThis}',
+    "export default {...globalThis}",
     'export default JSON.parse("{}")',
     'export default (() => { throw Error("executed"); })()',
-    'export default {formatVersion: 1}'
-  ]) assert.throws(() => parseScriptSource({ format: "js", source }));
+    "export default {formatVersion: 1}"
+  ])
+    assert.throws(() => parseScriptSource({ format: "js", source }));
 });
 
 test("Import disallows oversized input, unknown properties, and dangerous operations", () => {
   assert.throws(() => parseScriptSource({ format: "json", source: " ".repeat(131073) }), /INVALID_SOURCE/);
   assert.throws(() => parseScriptSource({ format: "ruby", source: "{}" }), /UNSUPPORTED_FORMAT/);
-  assert.throws(() => parseScriptSource({ format: "json", source: JSON.stringify({
-    ...demo(), steps: [{ type: "command", operation: "shell", args: { cmd: "rm -rf /" } }]
-  }) }));
+  assert.throws(() =>
+    parseScriptSource({
+      format: "json",
+      source: JSON.stringify({
+        ...demo(),
+        steps: [{ type: "command", operation: "shell", args: { cmd: "rm -rf /" } }]
+      })
+    })
+  );
   assert.throws(() => exportScript(demo(), "yaml"), /UNSUPPORTED_EXPORT_FORMAT/);
 });
