@@ -1,3 +1,5 @@
+import java.security.MessageDigest
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -11,8 +13,8 @@ android {
         applicationId = "com.ismd5.agent"
         minSdk = 30 // Android 11+: Shizuku can start by wireless debugging, no USB cable
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
     }
 
     buildFeatures { aidl = true }
@@ -24,8 +26,22 @@ android {
 }
 
 dependencies {
+    implementation(files("libs/hev-socks5-tunnel-2.19.1.aar"))
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
     implementation("androidx.core:core:1.13.1")
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
     implementation("io.socket:socket.io-client:2.1.2") { exclude(group = "org.json", module = "json") }
 }
+
+
+val verifyInspectorTunnel by tasks.registering {
+    val archive = layout.projectDirectory.file("libs/hev-socks5-tunnel-2.19.1.aar")
+    inputs.file(archive)
+    doLast {
+        val digest = MessageDigest.getInstance("SHA-256").digest(archive.asFile.readBytes()).joinToString("") { "%02x".format(it) }
+        check(digest == "107958f7a07051386248ba8dba778b63d8dcefdfb2c3665b0ee9a8c93de5f6ca") { "Inspector native dependency checksum mismatch" }
+    }
+}
+tasks.named("preBuild") { dependsOn(verifyInspectorTunnel) }

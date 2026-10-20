@@ -1,3 +1,7 @@
+## Android Agent 0.3.0 — Network Inspector and saved configuration · 2026-10-20
+
+Per-app local VPN forwards TCP/UDP through pinned HevSocks5Tunnel 2.19.1 plus an authenticated loopback relay. Observes connection metadata, public DNS/SNI and ClientHello/ServerHello versions; HTTPS bodies remain encrypted, QUIC is UDP metadata and ECH may hide names. Dashboard has realtime metadata, server cursor pagination/filter/export and stop control. History is capped at 7 days/5,000 flows per device; capture tracks 500 flows/session. Raw PCAP is device-local, capped at 10 MiB and exported after stopping. UI action IDs are temporal correlations, not causal proof. Configuration drafts auto-save with Android Keystore AES-GCM; JSON import/export is versioned, bounded and validated, export includes the token, and import never auto-connects or starts VPN. Android foreground/VPN/package/Keystore and background acceptance on a physical phone remains PENDING. No Full CI. Test/CI/runtime/APK evidence: release PR and ANDROID_DEVICE_AGENT.md.
+
 ## Android Dashboard element feedback — 2026-10-20
 
 - Draw numbered element bounds on screenshots and highlight their positions from the list or image.

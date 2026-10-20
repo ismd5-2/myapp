@@ -16,7 +16,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import rikka.shizuku.Shizuku
 
-/** User-visible session. Credentials live only in memory; process death requires explicit reconnect. */
+/** User-visible session. Connection drafts are encrypted on device; sessions require explicit reconnect. */
 class AgentService : Service() {
     companion object {
         const val ACTION_CONNECT = "com.ismd5.agent.CONNECT"
@@ -33,6 +33,7 @@ class AgentService : Service() {
     private val captureQueued = AtomicBoolean(false)
     private var socket: Socket? = null
     @Volatile private var shell: IUiShell? = null
+    @Volatile private var readySent = false
     @Volatile private var observing = false
     @Volatile private var stopped = false
     private var isBound = false
@@ -70,6 +71,8 @@ class AgentService : Service() {
             if (observing && socket?.connected() == true && shell != null && captureQueued.compareAndSet(false, true)) {
                 worker.execute { try { sendFrame(socket) } catch (e: Exception) { report("Capture unavailable: ${e.message}") } finally { captureQueued.set(false) } }
             }
+            val current = socket
+            if (current?.connected() == true && readySent && !stopped) NetworkCapture.batch()?.let { current.emit("network", it) }
         }, 1, 2, TimeUnit.SECONDS)
     }
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -116,10 +119,10 @@ class AgentService : Service() {
                 observing = false
                 // Queue READY behind any old command still finishing after a transport loss.
                 worker.execute { if (socket === current && current.connected() && shell != null && !stopped) {
-                    current.emit("ready", JSONObject().put("model", Build.MODEL).put("androidSdk", Build.VERSION.SDK_INT)); report(getString(R.string.connected))
+                    current.emit("ready", JSONObject().put("model", Build.MODEL).put("androidSdk", Build.VERSION.SDK_INT)); NetworkCapture.resend(); readySent = true; report(getString(R.string.connected))
                 } }
             }
-            current.on(Socket.EVENT_DISCONNECT) { observing = false; snapshot = null; report(getString(R.string.disconnected)) }
+            current.on(Socket.EVENT_DISCONNECT) { readySent = false; observing = false; snapshot = null; report(getString(R.string.disconnected)) }
             current.on(Socket.EVENT_CONNECT_ERROR) { report(getString(R.string.connect_failed)) }
             current.on("observe") { values -> observing = values.firstOrNull() == true }
             current.on("command") { values ->
@@ -143,11 +146,13 @@ class AgentService : Service() {
         val requestId = payload.optString("requestId")
         if (!Regex("[a-fA-F0-9-]{36}").matches(requestId)) return
         completed[requestId]?.let { current.emit("result", it); return }
+        NetworkCapture.markAction(requestId)
         val response = JSONObject().put("requestId", requestId)
         try {
             val active = shell ?: error("Shizuku offline")
             val args = payload.optJSONObject("args") ?: JSONObject()
             val data = when (payload.getString("name")) {
+                "network_stop" -> { stopService(Intent(this, InspectorVpnService::class.java)); JSONObject() }
                 "inspect" -> inspect().json()
                 "capture" -> { sendFrame(current); JSONObject() }
                 "tap_element" -> {

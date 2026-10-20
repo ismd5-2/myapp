@@ -1,4 +1,5 @@
 const crypto = require("crypto");
+const net = require("node:net");
 const AppError = require("./appError");
 const idPattern = /^[a-f0-9]{24}$/;
 const uuidPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
@@ -18,7 +19,7 @@ function command(input = {}) {
     if (!Number.isInteger(a[key]) || a[key] < 0 || a[key] > 12000) invalid();
     return a[key];
   };
-  if (["inspect", "capture", "back", "home", "recent"].includes(name)) args = {};
+  if (["inspect", "capture", "back", "home", "recent", "network_stop"].includes(name)) args = {};
   else if (name === "tap") args = { x: coord("x"), y: coord("y") };
   else if (name === "tap_element") {
     if (!uuidPattern.test(a.snapshotId || "") || !/^e\d{1,5}$/.test(a.elementId || "")) invalid();
@@ -90,4 +91,73 @@ function snapshot(input) {
     })
   };
 }
-module.exports = { deviceId, command, hash, digest, frame, snapshot };
+function network(input) {
+  if (
+    !input ||
+    !uuidPattern.test(input.sessionId || "") ||
+    !Number.isSafeInteger(input.seq) ||
+    input.seq < 1 ||
+    !["running", "stopped", "failed"].includes(input.state) ||
+    !Array.isArray(input.flows) ||
+    input.flows.length > 40 ||
+    JSON.stringify(input).length > 50000
+  )
+    invalid();
+  const pkg = value =>
+    typeof value === "string" && value.length <= 255 && /^[a-zA-Z][\w]*(\.[a-zA-Z][\w]*)+$/.test(value);
+  if (!pkg(input.packageName)) invalid();
+  const flows = input.flows.map(f => {
+    if (
+      !f ||
+      !uuidPattern.test(f.flowId || "") ||
+      f.packageName !== input.packageName ||
+      typeof f.ip !== "string" ||
+      !net.isIP(f.ip) ||
+      !Number.isInteger(f.port) ||
+      f.port < 1 ||
+      f.port > 65535 ||
+      !["TCP", "UDP"].includes(f.transport) ||
+      !["connecting", "open", "closed", "connection_error"].includes(f.state) ||
+      !["not_observed", "client_hello", "server_hello"].includes(f.handshake) ||
+      !["", "sni", "dns"].includes(f.hostnameSource) ||
+      typeof f.hostname !== "string" ||
+      (f.hostname !== "" && !/^[a-zA-Z0-9_.-]{1,253}$/.test(f.hostname)) ||
+      !["", "TLS1.0", "TLS1.1", "TLS1.2", "TLS1.3"].includes(f.tlsOffered) ||
+      !["", "TLS1.0", "TLS1.1", "TLS1.2", "TLS1.3"].includes(f.tlsSelected) ||
+      (f.requestId !== "" && !uuidPattern.test(f.requestId || ""))
+    )
+      invalid();
+    for (const key of ["sentBytes", "receivedBytes", "startedAt", "updatedAt"])
+      if (!Number.isSafeInteger(f[key]) || f[key] < 0 || f[key] > 1e15) invalid();
+    return Object.fromEntries(
+      [
+        "flowId",
+        "packageName",
+        "ip",
+        "port",
+        "transport",
+        "state",
+        "handshake",
+        "hostname",
+        "hostnameSource",
+        "tlsOffered",
+        "tlsSelected",
+        "requestId",
+        "sentBytes",
+        "receivedBytes",
+        "startedAt",
+        "updatedAt"
+      ].map(k => [k, f[k]])
+    );
+  });
+  return {
+    sessionId: input.sessionId,
+    seq: input.seq,
+    state: input.state,
+    packageName: input.packageName,
+    pcapFull: input.pcapFull === true,
+    flowLimit: input.flowLimit === true,
+    flows
+  };
+}
+module.exports = { deviceId, command, hash, digest, frame, snapshot, network };

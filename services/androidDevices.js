@@ -1,6 +1,7 @@
 const crypto = require("crypto");
 const Device = require("../models/AndroidDevice");
 const Command = require("../models/AndroidCommand");
+const NetworkFlow = require("../models/AndroidNetworkFlow");
 const AppError = require("./appError");
 const protocol = require("./androidProtocol");
 const permissions = require("./adminPermissions");
@@ -53,6 +54,7 @@ async function watch(socket, id) {
   const agent = agents.get(id);
   if (agent?.frame) socket.emit("android:frame", { id, ...agent.frame });
   if (agent?.snapshot) socket.emit("android:snapshot", { id, ...agent.snapshot });
+  if (agent?.network) socket.emit("android:network", { id, ...agent.network, flows: [] });
 }
 function unwatch(socket) {
   const id = watchers.get(socket);
@@ -209,7 +211,7 @@ async function dispatch(req, id) {
     await Command.updateOne({ requestId: cmd.requestId }, { $set: { state: "unknown" } });
     return { requestId: cmd.requestId, state: "unknown" };
   }
-  if (!["inspect", "capture"].includes(cmd.name)) {
+  if (!["inspect", "capture", "network_stop"].includes(cmd.name)) {
     agent.snapshot = null;
     emit(id, "android:snapshot", { snapshotId: null, elements: [] });
   }
@@ -250,7 +252,7 @@ function init(io) {
   namespace.on("connection", socket => {
     const id = socket.data.deviceId;
     const prior = agents.get(id);
-    const agent = { socket, ready: false, frame: null, snapshot: null, lastFrame: 0 };
+    const agent = { socket, ready: false, frame: null, snapshot: null, lastFrame: 0, network: null, lastNetwork: 0 };
     agents.set(id, agent);
     prior?.socket.disconnect(true);
     const guarded =
@@ -312,6 +314,46 @@ function init(io) {
       })
     );
     socket.on(
+      "network",
+      guarded(async data => {
+        if (!agent.ready || Date.now() - agent.lastNetwork < 500) return;
+        const batch = protocol.network(data);
+        if (agent.network?.sessionId === batch.sessionId && batch.seq <= agent.network.seq) return;
+        agent.lastNetwork = Date.now();
+        agent.network = { ...batch, flows: [] };
+        for (const flow of batch.flows) {
+          try {
+            await NetworkFlow.updateOne(
+              { device: id, flowId: flow.flowId, $or: [{ seq: { $lt: batch.seq } }, { seq: { $exists: false } }] },
+              {
+                $set: {
+                  ...flow,
+                  device: id,
+                  sessionId: batch.sessionId,
+                  seq: batch.seq,
+                  receivedAt: new Date(),
+                  expiresAt: new Date(Date.now() + 7 * 86400000)
+                }
+              },
+              { upsert: true }
+            );
+          } catch (e) {
+            if (e.code !== 11000) throw e;
+          }
+        }
+        if (batch.flows.length) {
+          const cutoff = await NetworkFlow.find({ device: id })
+            .sort({ _id: -1 })
+            .skip(4999)
+            .limit(1)
+            .select("_id")
+            .lean();
+          if (cutoff[0]) await NetworkFlow.deleteMany({ device: id, _id: { $lt: cutoff[0]._id } });
+        }
+        if (agents.get(id) === agent) emit(id, "android:network", batch);
+      })
+    );
+    socket.on(
       "result",
       guarded(async data => {
         const record = await Command.findOne({
@@ -368,4 +410,58 @@ function close() {
   agents.clear();
   namespace = null;
 }
-module.exports = { init, close, watch, unwatch, list, enroll, revoke, claim, release, history, dispatch };
+function networkFilter(req, id) {
+  assert(req, "android.read");
+  protocol.deviceId(id);
+  const filter = { device: id, expiresAt: { $gt: new Date() } };
+  const q = String(req.query.q || "").trim();
+  if (q.length > 253) throw new AppError(400, "android_agent.invalid");
+  if (q) {
+    const regex = { $regex: q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" };
+    filter.$or = [{ hostname: regex }, { ip: regex }, { packageName: regex }];
+  }
+  if (req.query.transport) {
+    if (!["TCP", "UDP"].includes(req.query.transport)) throw new AppError(400, "android_agent.invalid");
+    filter.transport = req.query.transport;
+  }
+  return filter;
+}
+async function networkHistory(req, id) {
+  const filter = networkFilter(req, id);
+  if (req.query.cursor) filter._id = { $lt: protocol.deviceId(req.query.cursor) };
+  const rows = await NetworkFlow.find(filter).sort({ _id: -1 }).limit(21).select("-device -expiresAt").lean();
+  return {
+    items: rows.slice(0, 20),
+    hasMore: rows.length > 20,
+    cursor: rows.length > 20 ? String(rows[19]._id) : null
+  };
+}
+async function networkExport(req, id) {
+  const rows = await NetworkFlow.find(networkFilter(req, id))
+    .sort({ _id: -1 })
+    .limit(1001)
+    .select("-device -expiresAt")
+    .lean();
+  return {
+    format: "ismd5-network-metadata",
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    truncated: rows.length > 1000,
+    items: rows.slice(0, 1000)
+  };
+}
+module.exports = {
+  init,
+  close,
+  watch,
+  unwatch,
+  list,
+  enroll,
+  revoke,
+  claim,
+  release,
+  history,
+  dispatch,
+  networkHistory,
+  networkExport
+};
