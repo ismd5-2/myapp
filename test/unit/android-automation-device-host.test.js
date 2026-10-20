@@ -236,3 +236,22 @@ test("S2 withholds completed output if script becomes disabled before response",
     mocks.restore();
   }
 });
+
+
+test("S2 screenshot operation loses access immediately when android.read is revoked", async () => {
+  const mocks = mockModels();
+  try {
+    permissions.can = (_user, grant) => grant === "android.write";
+    const capture = {
+      formatVersion: 1,
+      id: "capture_demo",
+      title: "Take screenshot",
+      scopes: ["screen.read"],
+      steps: [{ type: "command", operation: "screen.capture", args: {} }]
+    };
+    await assert.rejects(() => bridge.execute(req, deviceId, capture), /NOT_AUTHORIZED/);
+    assert.equal(mocks.sent.length, 0);
+  } finally {
+    mocks.restore();
+  }
+});
