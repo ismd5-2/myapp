@@ -18,10 +18,10 @@ import java.time.Duration
 @LooperMode(LooperMode.Mode.PAUSED)
 class AdbPairingTest {
     @org.junit.Before fun allowNotifications() {
-        shadowOf(RuntimeEnvironment.getApplication<Application>()).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
     }
     @Test fun deniedNotificationsCannotStartAHiddenPairingSession() {
-        val context=RuntimeEnvironment.getApplication<Application>()
+        val context=RuntimeEnvironment.getApplication()
         shadowOf(context).denyPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
         val controller=Robolectric.buildService(AdbPairingService::class.java).create()
         val service=controller.get()
