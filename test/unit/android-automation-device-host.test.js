@@ -121,3 +121,18 @@ test("S2 rejects disconnection before claiming device", async () => {
     assert.equal(mocks.sent.length, 0);
   } finally { mocks.restore(); }
 });
+
+
+test("S2 stops dispatching when a script is disabled during execution", async () => {
+  const mocks = mockModels();
+  try {
+    let checked = 0;
+    await assert.rejects(
+      () => bridge.execute(req, deviceId, workflow, {
+        assertActive: async () => ++checked <= 1
+      }),
+      /NOT_AUTHORIZED/
+    );
+    assert.equal(mocks.sent.length, 1);
+  } finally { mocks.restore(); }
+});
