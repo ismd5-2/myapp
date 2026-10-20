@@ -1,3 +1,9 @@
+## Android Device Agent 0.2.0 — 2026-10-20
+
+- Add Android device enrollment/revocation and live image/element/command views in Admin Dashboard, Metronic vi/en, scoped Socket.IO and cursor pagination.
+- Add separate Shizuku Agent APK with shell UI bridge, navigation, Unicode keyboard and user-visible foreground session.
+- Keep command history sanitized and idempotent; unknown outcomes are not automatically replayed. Physical-device acceptance and multi-node relay remain pending.
+
 ## Android native UI 0.2.1 — 2026-10-17
 
 - Redesign account screens with a shared navy/teal light/dark theme, brand header, clearer type hierarchy, bounded form cards and rounded controls.

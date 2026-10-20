@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Android Agent</string>
+    <string name="intro">Điều khiển thiết bị qua Shizuku và Admin Dashboard.</string>
+    <string name="permission_granted">Đã cấp quyền Shizuku</string>
+    <string name="permission_denied">Chưa cấp quyền Shizuku</string>
+    <string name="not_checked">Chưa kiểm tra Shizuku</string>
+    <string name="grant_permission">1. Cấp quyền Shizuku</string>
+    <string name="inspect_local">2. Đọc element trên điện thoại</string>
+    <string name="url_hint">https://ten-mien-cua-ban.example</string>
+    <string name="device_token">Token thiết bị từ Admin Dashboard</string>
+    <string name="connect">3. Kết nối Dashboard</string>
+    <string name="enter_config">Nhập địa chỉ HTTPS và token thiết bị</string>
+    <string name="enable_keyboard">Bật bàn phím Agent (nhập tiếng Việt)</string>
+    <string name="select_keyboard">Chọn bàn phím Agent</string>
+    <string name="battery_settings">Cài đặt chạy nền / pin</string>
+    <string name="stop">Dừng điều khiển</string>
+    <string name="stopping">Đang dừng Agent</string>
+    <string name="preview">Element đọc được sẽ xuất hiện tại đây</string>
+    <string name="already_granted">Đã có quyền Shizuku</string>
+    <string name="open_shizuku">Mở Shizuku để cấp quyền</string>
+    <string name="starting">Đang khởi chạy Agent…</string>
+    <string name="switch_keyboard">Android Agent • Đổi bàn phím</string>
+    <string name="notification">Phiên điều khiển từ xa đang bật</string>
+    <string name="connected">Đã kết nối Dashboard</string>
+    <string name="disconnected">Mất kết nối; đang chờ kết nối lại</string>
+    <string name="connect_failed">Kết nối thất bại; kiểm tra máy chủ và token thiết bị</string>
+    <string name="shizuku_connected">Đã kết nối Shizuku</string>
+    <string name="shizuku_stopped">Shizuku đã dừng. Khởi chạy lại Shizuku rồi kết nối.</string>
+</resources>

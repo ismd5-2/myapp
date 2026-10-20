@@ -1,0 +1,332 @@
+"use strict";
+(() => {
+  window.AdminModuleRegistry.define("android", ctx => {
+    const t = key => App.t(`android_agent.${key}`);
+    const base = "/api/admin/android-devices";
+    let disposed = false,
+      generation = 0,
+      selected = null,
+      snapshot = null,
+      frame = null;
+    let infinite = null,
+      historyInfinite = null,
+      heartbeat = null,
+      image = null,
+      elements = null,
+      progress = null;
+    let listHost = null,
+      details = null,
+      pointer = null,
+      sending = false,
+      uncertain = null;
+    const request = (path, options) => ctx.request(base + path, options);
+    const post = (path, body = {}) => request(path, { method: "POST", body });
+    const fail = error => ctx.note(error.message || t("unavailable"), true);
+    const button = (label, fn, cls) => ctx.button(label, () => Promise.resolve().then(fn).catch(fail), cls);
+    const active = () => !disposed && ctx.isActive("android");
+    function stopView() {
+      clearInterval(heartbeat);
+      heartbeat = null;
+      App.socket?.emit("android:watch", null);
+      if (selected && ctx.hasGrant("android.write")) post("/" + selected + "/release").catch(() => {});
+      selected = null;
+      image = null;
+      elements = null;
+      snapshot = null;
+      frame = null;
+      historyInfinite?.destroy();
+      historyInfinite = null;
+    }
+    async function command(name, args = {}) {
+      if (!selected || sending || uncertain) return;
+      const id = selected,
+        version = generation;
+      sending = true;
+      try {
+        if (!(await App.ensureRecentAuth())) return;
+        if (!active() || selected !== id || generation !== version) return;
+        await post("/" + id + "/claim");
+        const body = { requestId: crypto.randomUUID(), name, args };
+        // Preserve the exact request for an explicit retry if HTTP response is lost.
+        uncertain = { id, body };
+        const result = await post("/" + id + "/commands", body);
+        uncertain = null;
+        if (active() && selected === id) progress.textContent = t(result.state);
+      } catch (error) {
+        fail(error);
+        if (uncertain) {
+          const retry = await App.confirm(t("retry_same"));
+          if (retry && active() && selected === uncertain.id) {
+            try {
+              const result = await post("/" + uncertain.id + "/commands", uncertain.body);
+              uncertain = null;
+              progress.textContent = t(result.state);
+            } catch (e) {
+              fail(e);
+            }
+          }
+        }
+      } finally {
+        sending = false;
+      }
+    }
+    function renderElements() {
+      if (!elements) return;
+      elements.replaceChildren();
+      // Bounded UI snapshot rendered in pages; no fetch-all device or history table.
+      const rows = (snapshot?.elements || []).filter(e => e.bounds[2] > e.bounds[0] && e.bounds[3] > e.bounds[1]);
+      let shown = 0;
+      const more = button(t("more_elements"), () => append());
+      const append = () => {
+        const fragment = document.createDocumentFragment();
+        for (const e of rows.slice(shown, shown + 50)) {
+          const row = ctx.node("div", "", "d-flex align-items-center gap-2 border-bottom py-2");
+          row.append(
+            ctx.node("span", e.text || e.contentDescription || e.resourceId || e.class, "text-break flex-grow-1")
+          );
+          if (ctx.hasGrant("android.write") && e.enabled)
+            row.append(
+              button(t("click"), () => command("tap_element", { snapshotId: snapshot.snapshotId, elementId: e.id }))
+            );
+          fragment.append(row);
+        }
+        shown += 50;
+        elements.insertBefore(fragment, more);
+        more.classList.toggle("d-none", shown >= rows.length);
+      };
+      elements.append(more);
+      append();
+    }
+    function loadHistory(host, id, version) {
+      historyInfinite?.destroy();
+      const body = ctx.node("tbody"),
+        table = ctx.node("table", "", "table table-row-dashed fs-7");
+      table.append(body);
+      const wrap = ctx.node("div", "", "table-responsive");
+      wrap.append(table);
+      host.replaceChildren(wrap);
+      let cursor = null,
+        hasMore = true;
+      historyInfinite = App.infiniteTable({
+        target: body,
+        threshold: 0.8,
+        hasMore: () => active() && selected === id && generation === version && hasMore,
+        loadMore: async () => {
+          const result = await request("/" + id + "/history" + (cursor ? "?cursor=" + cursor : ""));
+          if (!active() || selected !== id || generation !== version) return;
+          for (const item of result.items) {
+            const tr = ctx.node("tr");
+            ctx.cell(tr, new Date(item.createdAt).toLocaleString());
+            ctx.cell(tr, t(item.action));
+            ctx.cell(tr, t(item.state));
+            body.append(tr);
+          }
+          cursor = result.cursor;
+          hasMore = result.hasMore;
+        }
+      });
+      historyInfinite.check(true).catch(fail);
+    }
+    async function open(item) {
+      stopView();
+      uncertain = null;
+      selected = item.id;
+      const version = ++generation;
+      details.replaceChildren();
+      details.append(ctx.node("h3", item.name, "mt-5"));
+      progress = ctx.node("p", t(item.online ? "online" : "offline"), "text-muted");
+      details.append(progress);
+      const controls = ctx.node("div", "", "d-flex flex-wrap gap-2 mb-4");
+      for (const name of ["inspect", "capture", "back", "home", "recent"])
+        if (ctx.hasGrant("android.write")) controls.append(button(t(name), () => command(name)));
+      if (ctx.hasGrant("android.write")) {
+        controls.append(
+          button(t("text"), async () => {
+            const text = await App.prompt(t("input_hint"), "");
+            if (text) await command("text", { text });
+          })
+        );
+        controls.append(
+          button(
+            t("revoke"),
+            async () => {
+              if (!(await App.confirm(t("confirm_revoke")))) return;
+              if (!(await App.ensureRecentAuth())) return;
+              await request("/" + item.id, { method: "DELETE" });
+              await android();
+            },
+            "btn btn-sm btn-light-danger"
+          )
+        );
+      }
+      details.append(controls);
+      const columns = ctx.node("div", "", "row g-5"),
+        left = ctx.node("div", "", "col-12 col-lg-5"),
+        right = ctx.node("div", "", "col-12 col-lg-7");
+      image = ctx.node("img", "", "img-fluid rounded border");
+      image.alt = t("screen");
+      image.draggable = false;
+      image.style.maxHeight = "70vh";
+      image.style.touchAction = "none";
+      image.addEventListener("pointerdown", event => {
+        if (!frame || !ctx.hasGrant("android.write")) return;
+        const r = image.getBoundingClientRect();
+        pointer = {
+          x: Math.round(((event.clientX - r.left) / r.width) * frame.screenWidth),
+          y: Math.round(((event.clientY - r.top) / r.height) * frame.screenHeight),
+          at: Date.now()
+        };
+        image.setPointerCapture(event.pointerId);
+      });
+      image.addEventListener("pointerup", event => {
+        if (!pointer || !frame) return;
+        const start = pointer;
+        pointer = null;
+        const r = image.getBoundingClientRect();
+        const end = {
+          x: Math.round(((event.clientX - r.left) / r.width) * frame.screenWidth),
+          y: Math.round(((event.clientY - r.top) / r.height) * frame.screenHeight)
+        };
+        if (Math.hypot(start.x - end.x, start.y - end.y) < 15) command("tap", end);
+        else
+          command("swipe", {
+            x1: start.x,
+            y1: start.y,
+            x2: end.x,
+            y2: end.y,
+            durationMs: Math.min(3000, Math.max(100, Date.now() - start.at))
+          });
+      });
+      image.addEventListener("pointercancel", () => {
+        pointer = null;
+      });
+      left.append(image);
+      elements = ctx.node("div", "", "overflow-auto");
+      elements.style.maxHeight = "70vh";
+      right.append(ctx.node("h4", t("elements")), elements);
+      columns.append(left, right);
+      details.append(columns);
+      const history = ctx.node("div");
+      details.append(ctx.node("h4", t("history"), "mt-5"), history);
+      loadHistory(history, item.id, version);
+      App.socket?.emit("android:watch", item.id, result => {
+        if (result?.error && active()) ctx.note(t("unavailable"), true);
+      });
+      if (ctx.hasGrant("android.write")) {
+        heartbeat = setInterval(() => {
+          if (active() && selected === item.id && !document.hidden) post("/" + item.id + "/claim").catch(() => {});
+        }, 20000);
+      }
+    }
+    async function android() {
+      stopView();
+      ++generation;
+      const version = generation;
+      infinite?.destroy();
+      ctx.panel.replaceChildren();
+      ctx.heading(t("title"));
+      ctx.panel.append(ctx.node("p", t("guide"), "text-muted"));
+      if (ctx.hasGrant("android.write"))
+        ctx.panel.append(
+          button(
+            t("enroll"),
+            async () => {
+              const name = await App.prompt(t("device_name"), "");
+              if (!name) return;
+              if (!(await App.ensureRecentAuth())) return;
+              const result = await post("", { name });
+              await App.alert(t("pair_instructions") + "\n" + location.origin + "\n" + result.token);
+              await android();
+            },
+            "btn btn-sm btn-primary mb-4"
+          )
+        );
+      listHost = ctx.node("div");
+      details = ctx.node("div");
+      ctx.panel.append(listHost, details);
+      const table = ctx.node("table", "", "table table-row-dashed align-middle"),
+        body = ctx.node("tbody"),
+        wrap = ctx.node("div", "", "table-responsive");
+      table.append(body);
+      wrap.append(table);
+      listHost.append(wrap);
+      let cursor = null,
+        hasMore = true;
+      infinite = App.infiniteTable({
+        target: body,
+        threshold: 0.8,
+        hasMore: () => active() && generation === version && hasMore,
+        loadMore: async () => {
+          const result = await request(cursor ? "?cursor=" + cursor : "");
+          if (!active() || generation !== version) return;
+          for (const item of result.items) {
+            const row = ctx.node("tr");
+            ctx.cell(row, item.name);
+            const status = ctx.node("span", t(item.online ? "online" : "offline"), "badge badge-light");
+            status.dataset.deviceState = item.id;
+            ctx.cell(row, status);
+            ctx.cell(
+              row,
+              button(t("open"), () => open(item))
+            );
+            body.append(row);
+          }
+          cursor = result.cursor;
+          hasMore = result.hasMore;
+        }
+      });
+      await infinite.check(true);
+    }
+    const onFrame = data => {
+      if (active() && data.id === selected && image) {
+        frame = data;
+        image.src = "data:image/jpeg;base64," + data.jpeg;
+      }
+    };
+    const onSnapshot = data => {
+      if (active() && data.id === selected) {
+        snapshot = data;
+        renderElements();
+      }
+    };
+    const onProgress = data => {
+      if (active() && data.id === selected && progress) {
+        progress.textContent = t(data.state);
+        if (uncertain?.body.requestId === data.requestId) uncertain = null;
+        if (data.state === "offline") {
+          frame = null;
+          snapshot = null;
+          image?.removeAttribute("src");
+          renderElements();
+        }
+      }
+    };
+    const onConnect = () => {
+      if (active() && selected) App.socket?.emit("android:watch", selected);
+    };
+    const onChanged = data => {
+      if (!active()) return;
+      const badge = ctx.panel.querySelector('[data-device-state="' + data.id + '"]');
+      if (badge) badge.textContent = t(data.online ? "online" : "offline");
+    };
+    App.socket?.on("android:frame", onFrame);
+    App.socket?.on("android:snapshot", onSnapshot);
+    App.socket?.on("android:progress", onProgress);
+    App.socket?.on("android:changed", onChanged);
+    App.socket?.on("connect", onConnect);
+    return {
+      views: { android },
+      cleanup() {
+        disposed = true;
+        ++generation;
+        infinite?.destroy();
+        stopView();
+        App.socket?.off("android:frame", onFrame);
+        App.socket?.off("android:snapshot", onSnapshot);
+        App.socket?.off("android:progress", onProgress);
+        App.socket?.off("android:changed", onChanged);
+        App.socket?.off("connect", onConnect);
+      }
+    };
+  });
+})();

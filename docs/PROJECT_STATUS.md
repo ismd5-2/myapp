@@ -1,3 +1,9 @@
+## Android Device Agent — source + APK, device acceptance pending · 2026-10-20
+
+Separate Shizuku application `com.ismd5.agent` 0.2.0 (versionCode2), UI hierarchy snapshot/tap/swipe/Back/Home/Recent, Unicode Agent IME and JPEG screen updates while watched. Admin Android tab uses shared Socket.IO, hashed per-device enrollment tokens, android.read/write grants, single-session lease, one command in flight, durable request replay fences, UNKNOWN outcomes and 7-day sanitized history. No arbitrary remote shell. Setup/limits/rollback: [ANDROID_DEVICE_AGENT.md](ANDROID_DEVICE_AGENT.md).
+
+APK assembleDebug and lintDebug PASS (0 errors, 2 warnings), v2 signature verified, minSDK30/target35; SHA256 `68adf7ffe9b6a382d8d30ad1c9a517a6a1a49ab3f2f3188baf7c233e399293dc`. Five protocol tests and isolated Mongo + real Socket.IO acceptance PASS. Fast CI/browser/GitHub/release evidence is recorded in the release PR. Android physical-device install, Shizuku screenshot/element/IME/background/reboot acceptance still PENDING; image updates are not WebRTC video. Single app process only; no HA relay. No Full CI.
+
 ## Table Pagination Phase 2 — started, NOT complete (2026-10-17)
 
 Issue #104: source-first inventory at [TABLE_PAGINATION_PHASE2.md](TABLE_PAGINATION_PHASE2.md), initial 31 candidate first-party files. Email Outbox is first server-side cursor pagination migration; helper 80% from merged PR #103. Other UI/backend lists and virtual scrolling require separate audit/acceptance. No Full CI, no production changes in this worktree.

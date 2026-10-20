@@ -20,6 +20,7 @@ const dockerObserve = require("./dockerObserve");
 const dockerBuild = require("./dockerBuild");
 const loadBalancer = require("./loadBalancer");
 const sshTerminal = require("./sshTerminal");
+const androidDevices = require("./androidDevices");
 const realtimeCluster = require("./realtimeCluster");
 let io = null;
 const authenticating = new Set();
@@ -51,6 +52,7 @@ function notifyReplaced(socket) {
   dockerBuild.unwatch(socket);
   loadBalancer.unsubscribe(socket);
   sshTerminal.close(socket, { emit: false });
+  androidDevices.unwatch(socket);
   socket.leave(userChannel(socket.data.userId));
   socket.leave(adminChannel());
   socket.emit("auth:session-replaced");
@@ -133,6 +135,7 @@ async function resyncCluster() {
           loadBalancer.unsubscribe(socket);
         }
         sshTerminal.close(socket, { emit: false });
+        androidDevices.unwatch(socket);
       })
     );
   }
@@ -163,7 +166,8 @@ function init(server) {
     const app = server.listeners("request").find(listener => typeof listener.get === "function");
     const trustProxy = app?.get("trust proxy fn") || (() => false);
     const { Server } = require("socket.io");
-    io = new Server(server, { cors: { origin: false }, serveClient: true, maxHttpBufferSize: 100_000 });
+    io = new Server(server, { cors: { origin: false }, serveClient: true, maxHttpBufferSize: 1_000_000 });
+    androidDevices.init(io);
     realtimeCluster.setHandler(onClusterMessage);
     realtimeCluster.setReconnectHandler(resyncCluster);
 
@@ -340,6 +344,16 @@ function init(server) {
         }
       });
 
+      socket.on("android:watch", async (id, ack) => {
+        if (!canAdmin("android.read")) return typeof ack === "function" && ack({ error: "forbidden" });
+        try {
+          await androidDevices.watch(socket, id);
+          if (typeof ack === "function") ack({ ok: true });
+        } catch {
+          if (typeof ack === "function") ack({ error: "unavailable" });
+        }
+      });
+
       let lastDockerWatch = 0;
       socket.on("system:docker-inventory-watch", async (enabled, ack) => {
         if (enabled !== true) {
@@ -441,6 +455,7 @@ function init(server) {
           const data = await sshTerminal.connect(socket, payload || {});
           if (!canAdmin()) {
             sshTerminal.close(socket, { emit: false });
+            androidDevices.unwatch(socket);
             return ack({ error: "forbidden" });
           }
           ack(data);
@@ -586,6 +601,7 @@ function init(server) {
         dockerBuild.unwatch(socket);
         loadBalancer.unsubscribe(socket);
         sshTerminal.close(socket, { emit: false });
+        androidDevices.unwatch(socket);
         if (socket.data.userId) {
           await userPresence.disconnect(socket);
           clusterPublish("user-presence-disconnect", {
@@ -847,6 +863,7 @@ function close() {
   dockerObserve.close();
   dockerBuild.close();
   loadBalancer.close();
+  androidDevices.close();
   realtimeCluster.setHandler(null);
   realtimeCluster.setReconnectHandler(null);
   if (io) io.close();

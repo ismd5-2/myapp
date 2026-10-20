@@ -510,7 +510,8 @@
     "wallets": "Ví người dùng",
     "deposits": "Yêu cầu nạp tiền",
     "commerce": "Sản phẩm và đơn hàng",
-    "affiliate": "Giới thiệu và hoa hồng"
+    "affiliate": "Giới thiệu và hoa hồng",
+    "android": "Thiết bị Android"
   },
   "email_messages": {
     "verify_subject": "Xác minh email {{appName}}",
@@ -4033,5 +4034,43 @@
     "verify": "Xác minh",
     "failed": "Chưa xác nhận được CAPTCHA. Nếu đã gửi, hãy thử vé trong ứng dụng hoặc tạo vé mới khi hết hạn.",
     "done": "Đã xác minh. Hãy quay lại ứng dụng; vé có hạn năm phút và chỉ dùng một lần."
+  },
+  "android_agent": {
+    "title": "Thiết bị Android",
+    "invalid": "Dữ liệu điều khiển không hợp lệ.",
+    "offline": "Thiết bị chưa sẵn sàng hoặc đã mất kết nối.",
+    "unavailable": "Không thể kết nối dịch vụ thiết bị.",
+    "locked": "Thiết bị đang bận hoặc đang được phiên quản trị khác điều khiển.",
+    "replay": "Mã yêu cầu đã được sử dụng. Hãy kiểm tra lịch sử.",
+    "online": "Đang kết nối",
+    "prepared": "Đã tiếp nhận",
+    "running": "Đang thực hiện",
+    "succeeded": "Thành công",
+    "failed": "Thất bại",
+    "unknown": "Chưa xác định kết quả — không tự chạy lại",
+    "inspect": "Đọc element",
+    "capture": "Chụp màn hình",
+    "back": "Quay lại",
+    "home": "Màn hình chính",
+    "recent": "Ứng dụng gần đây",
+    "tap": "Chạm",
+    "tap_element": "Click element",
+    "swipe": "Vuốt",
+    "text": "Nhập liệu",
+    "click": "Click",
+    "elements": "Element đang hiển thị",
+    "history": "Lịch sử thao tác (7 ngày)",
+    "screen": "Màn hình Android trực tiếp",
+    "more_elements": "Hiện thêm element",
+    "input_hint": "Chọn ô nhập trên điện thoại trước. Bật và chọn bàn phím Agent để nhập tiếng Việt.",
+    "revoke": "Thu hồi thiết bị",
+    "confirm_revoke": "Thu hồi quyền kết nối của thiết bị này? Token sẽ không còn sử dụng được.",
+    "enroll": "Thêm thiết bị",
+    "device_name": "Tên thiết bị",
+    "pair_instructions": "Mở Android Agent, nhập địa chỉ máy chủ và token bên dưới. Token chỉ hiển thị một lần; giữ riêng token này.",
+    "open": "Mở thiết bị",
+    "refresh_status": "Trạng thái đã đổi; mở lại danh sách để đồng bộ.",
+    "retry_same": "Chưa xác nhận được phản hồi. Kiểm tra lại cùng mã yêu cầu? Thao tác đã nhận sẽ không được gửi lần hai.",
+    "guide": "Cài Android Agent, khởi chạy Shizuku bằng Wireless Debugging và cấp quyền cho Agent. Thêm thiết bị tại đây, nhập HTTPS máy chủ và token vào Agent rồi Kết nối. Bật bàn phím Agent nếu cần nhập tiếng Việt. Mở thiết bị để xem ảnh cập nhật khoảng mỗi 2 giây, đọc element và click/vuốt. Một phiên được giữ quyền điều khiển trong 60 giây và gia hạn khi đang xem. Bấm Dừng trong thông báo điện thoại để kết thúc. Khởi động lại điện thoại cần chạy lại Shizuku. Cửa sổ bảo vệ có thể không chụp được; không vượt khóa màn hình. Kết quả Chưa xác định cần kiểm tra thiết bị, không tự gửi lại thao tác. Lịch sử không lưu nội dung nhập hay ảnh; ảnh/cây UI chỉ giữ trong RAM khi kết nối."
   }
 }
