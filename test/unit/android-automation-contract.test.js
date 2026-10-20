@@ -8,10 +8,32 @@ const snapshotId = crypto.randomUUID();
 const snapshot = {
   snapshotId,
   elements: [
-    { id: "e1", bounds: [0, 0, 40, 40], text: "Details", resourceId: "abc.xyz:id/details", clickable: true, enabled: true },
+    {
+      id: "e1",
+      bounds: [0, 0, 40, 40],
+      text: "Details",
+      resourceId: "abc.xyz:id/details",
+      clickable: true,
+      enabled: true
+    },
     { id: "e2", bounds: [40, 0, 80, 40], text: "Active", resourceId: "abc.xyz:id/state", enabled: true },
-    { id: "e3", bounds: [0, 40, 40, 80], text: "supersecret", resourceId: "abc.xyz:id/password", password: true, clickable: true, enabled: true },
-    { id: "e4", bounds: [0, 80, 40, 100], text: "Details", resourceId: "abc.xyz:id/details_two", clickable: true, enabled: true }
+    {
+      id: "e3",
+      bounds: [0, 40, 40, 80],
+      text: "supersecret",
+      resourceId: "abc.xyz:id/password",
+      password: true,
+      clickable: true,
+      enabled: true
+    },
+    {
+      id: "e4",
+      bounds: [0, 80, 40, 100],
+      text: "Details",
+      resourceId: "abc.xyz:id/details_two",
+      clickable: true,
+      enabled: true
+    }
   ]
 };
 
@@ -65,6 +87,8 @@ test("S1 fails closed for disabled controls and invalid hierarchy", () => {
   };
   assert.throws(() => contract.tapFromSnapshot(disabled, { text: "Go" }), /ELEMENT_NOT_FOUND/);
   assert.throws(() => contract.tapFromSnapshot({ ...snapshot, snapshotId: "stale" }, { text: "Active" }));
-  assert.throws(() => contract.locateElement({ ...snapshot, elements: [{ id: "e1", bounds: [-1, 0, 1, 1] }] }, { text: "X" }));
+  assert.throws(() =>
+    contract.locateElement({ ...snapshot, elements: [{ id: "e1", bounds: [-1, 0, 1, 1] }] }, { text: "X" })
+  );
   assert.throws(() => contract.locateElement(snapshot, { text: "Details", occurrence: -1 }), /INVALID_SELECTOR/);
 });
