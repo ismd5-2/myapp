@@ -274,6 +274,7 @@
     const loadScripts = sources => Promise.all(sources.map(loadScript));
     const moduleSources = {
       android: "/js/admin/android.js",
+      automation: "/js/admin/automation.js",
       analytics: "/js/admin/analytics.js",
       users: "/js/admin/users.js",
       wallets: "/js/admin/wallets.js",
@@ -289,6 +290,7 @@
     };
     const viewModules = {
       android: "android",
+      automation: "automation",
       analytics: "analytics",
       users: "users",
       wallets: "wallets",
@@ -323,6 +325,12 @@
       osint: "addons"
     };
     const groups = {
+      android: {
+        tabs: [
+          ["android", App.t("android_agent.title")],
+          ["automation", App.t("android_automation.title")]
+        ]
+      },
       users: {
         tabs: [
           ["users", App.t("admin.users")],
@@ -376,6 +384,7 @@
       (grant.endsWith(".read") && allowedGrants.includes(grant.replace(/\.read$/, ".write")));
     const viewGrant = {
       android: "android.read",
+      automation: "android.read",
       analytics: "analytics.read",
       users: "users.read",
       wallets: "wallets.read",
@@ -434,6 +443,7 @@
             ? corePlatformGrants.some(hasGrant)
             : hasGrant(viewGrant[id] || "system.read");
     const parentTab = value => {
+      if (groups.android.tabs.some(([id]) => id === value)) return "android";
       if (groups.users.tabs.some(([id]) => id === value)) return "users";
       if (groups.site.tabs.some(([id]) => id === value)) return "site";
       if (groups.system.tabs.some(([id]) => id === value)) return "system";
