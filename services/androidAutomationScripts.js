@@ -7,6 +7,7 @@ const permissions = require("./adminPermissions");
 const audit = require("./audit");
 const AppError = require("./appError");
 const { validateWorkflow } = require("./androidAutomationWorkflow");
+const importer = require("./androidAutomationImport");
 const contract = require("./androidAutomationContract");
 const { execute } = require("./androidAutomationDeviceHost");
 
@@ -23,6 +24,16 @@ function check(req, grant) {
 function safeId(value) {
   if (typeof value !== "string" || !ID.test(value)) fail();
   return value;
+}
+function parsePayload(payload, extra = []) {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload) ||
+      Object.keys(payload).some(key => !["workflow", "format", "source", ...extra].includes(key)))
+    fail();
+  const hasWorkflow = Object.hasOwn(payload, "workflow");
+  const hasSource = Object.hasOwn(payload, "source") || Object.hasOwn(payload, "format");
+  if (hasWorkflow === hasSource || (hasSource && (typeof payload.source !== "string" ||
+      typeof payload.format !== "string"))) fail();
+  return hasWorkflow ? validateWorkflow(payload.workflow) : importer.parseScriptSource(payload);
 }
 function digest(workflow) {
   return crypto.createHash("sha256").update(JSON.stringify(workflow)).digest("hex");
@@ -79,8 +90,7 @@ async function get(req, id, requestedRevision) {
 }
 async function save(req, payload) {
   check(req, "android.write");
-  if (!payload || Object.keys(payload).some(key => !["workflow", "expectedRevision"].includes(key))) fail();
-  const workflow = validateWorkflow(payload.workflow);
+  const workflow = parsePayload(payload, ["expectedRevision"]);
   const id = safeId(workflow.id);
   const now = new Date();
   const hash = digest(workflow);
@@ -269,15 +279,15 @@ function capabilities(req) {
   return {
     ...contract.capabilities(),
     workflowFormat: 1,
-    importFormats: ["json"],
+    importFormats: ["json", "yaml", "js"],
+    javascriptExecution: false,
+    javascriptImportMode: "static-json-module-only",
     maximumSteps: 60,
-    javascriptExecution: false
   };
 }
 function validate(req, payload) {
   check(req, "android.write");
-  if (!payload || Object.keys(payload).some(key => key !== "workflow")) fail();
-  const workflow = validateWorkflow(payload.workflow);
+  const workflow = parsePayload(payload);
   return {
     valid: true,
     id: workflow.id,
@@ -287,4 +297,12 @@ function validate(req, payload) {
     digest: digest(workflow)
   };
 }
-module.exports = { list, get, save, setEnabled, run, runHistory, runInfo, capabilities, validate };
+async function exportSource(req, id, revision, format = "json") {
+  const item = await get(req, id, revision);
+  return {
+    filename: item.id + "." + (format === "js" ? "js" : "json"),
+    format,
+    source: importer.exportScript(item.workflow, format)
+  };
+}
+module.exports = { list, get, save, setEnabled, run, runHistory, runInfo, capabilities, validate, exportSource };
