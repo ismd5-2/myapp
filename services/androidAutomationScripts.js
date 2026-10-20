@@ -6,6 +6,7 @@ const permissions = require("./adminPermissions");
 const audit = require("./audit");
 const AppError = require("./appError");
 const { validateWorkflow } = require("./androidAutomationWorkflow");
+const contract = require("./androidAutomationContract");
 const { execute } = require("./androidAutomationDeviceHost");
 
 const ID = /^[a-z][a-z0-9_-]{2,63}$/;
@@ -159,4 +160,27 @@ async function run(req, id, payload, options = {}) {
       }))
   });
 }
-module.exports = { list, get, save, setEnabled, run };
+function capabilities(req) {
+  check(req, "android.read");
+  return {
+    ...contract.capabilities(),
+    workflowFormat: 1,
+    importFormats: ["json"],
+    maximumSteps: 60,
+    javascriptExecution: false
+  };
+}
+function validate(req, payload) {
+  check(req, "android.write");
+  if (!payload || Object.keys(payload).some(key => key !== "workflow")) fail();
+  const workflow = validateWorkflow(payload.workflow);
+  return {
+    valid: true,
+    id: workflow.id,
+    title: workflow.title,
+    scopes: workflow.scopes,
+    steps: workflow.steps.length,
+    digest: digest(workflow)
+  };
+}
+module.exports = { list, get, save, setEnabled, run, capabilities, validate };
