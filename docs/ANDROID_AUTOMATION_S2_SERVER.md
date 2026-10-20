@@ -72,6 +72,8 @@ Validation is recursive (max depth 4), finite (repeat 1–10), and checks worst-
 
 - Authorized session and existing device control lease must be present or claimable; it is never stolen from another session.
 - A **MongoDB-backed exclusive device script lease**, bounded to 135 seconds, prevents concurrent S2 workflows across server instances. Only the same lease token may release it.
+- During an active script lease, the normal manual Android command API is fenced, including commands from **the same login session**. A trusted internal non-serializable request proof is required for commands from the active script runner; client-supplied request bodies, headers or parameters cannot provide that proof.
+- Both `ui.read` and `screen.read` script operations require a live `android.read` grant in addition to `android.write`. The active AuthSession and the script's enabled/revision state are rechecked before returning extracted text.
 - The engine checks active AuthSession, admin grants, matching connection ID, script enable state and script revision before each dispatch. A script disabled/revised mid-run cannot send further commands.
 - All commands pass through existing `androidDevices.dispatch`, which preserves command auditing, authenticated device transport, controller lease, single in-flight command and replay checks.
 - Each command first returns `running`; S2 waits for the persisted `AndroidCommand` receipt to become `succeeded`. A `failed`, `unknown`, disconnect or timeout **stops the script**; never assume delivery equals success and never automatically retry a possibly performed click.
@@ -91,6 +93,13 @@ node --test test/unit/android-automation-contract.test.js \
   test/unit/android-automation-scripts.test.js \
   test/unit/android-protocol.test.js
 ```
+
+### Latest isolated VPS1 validation (2026-10-21)
+
+- Focused S1/S2 tests passed: **40/40** before the latest screenshot-grant regression test, which must be rechecked before approval.
+- Syntax, Prettier, project static checks and release hygiene passed in an isolated archive. No production working-tree files were modified.
+- The repository's `ci-fast.js` path was invoked in an isolated snapshot using local `npm`/`npx` compatibility shims because neither binary is installed on VPS1. It ran the broad unit suite due the changed `routers/index.js`. Result: **777 passed / 44 failed / 821 total**. Examples include missing `@aws-sdk/client-s3`, `@simplewebauthn/server`, `postcss-value-parser` and a Worker `--permission` incompatibility with the installed Node 22.12.0. These failures are not conclusively attributed to S2; they require a clean dependency-complete CI environment and comparison against the base branch. **Fast CI is not PASS.**
+- GitHub PR workflows are not triggered for this stacked Draft PR; a proper server CI acceptance run remains required.
 
 Remaining integration gates:
 1. Check complete Fast CI / GitHub PR checks.
