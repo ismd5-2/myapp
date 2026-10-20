@@ -107,6 +107,7 @@ async function execute(req, deviceId, workflow, options = {}) {
       timeoutMs: options.timeoutMs ?? 120000,
       authorize: async ({ scope }) => {
         if (controller.signal.aborted || !allowed(req, scope) || !(await verifySession(req))) return false;
+        if (typeof options.assertActive === "function" && !(await options.assertActive())) return false;
         const now = new Date();
         const lock = await Lease.exists({ _id: deviceId, token, session, expiresAt: { $gt: now } });
         if (!lock) return false;
