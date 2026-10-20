@@ -150,9 +150,11 @@ async function execute(req, deviceId, workflow, options = {}) {
     };
     const output = await runWorkflow(workflow, host);
     // A revoked login or disabled script must not receive previously collected text.
-    if (!(await verifySession(req)) ||
-        (Object.keys(output.outputs).length && !allowed(req, "ui.read")) ||
-        (typeof options.assertActive === "function" && !(await options.assertActive()))) {
+    if (
+      !(await verifySession(req)) ||
+      (Object.keys(output.outputs).length && !allowed(req, "ui.read")) ||
+      (typeof options.assertActive === "function" && !(await options.assertActive()))
+    ) {
       throw fail("SESSION_REVOKED");
     }
     return output;

@@ -8,8 +8,13 @@ const AppError = require("./appError");
 const dispatchProof = Symbol("androidAutomationDispatchProof");
 
 function attach(req, { deviceId, session, token }) {
-  if (!req || typeof req !== "object" || typeof deviceId !== "string" ||
-      typeof session !== "string" || typeof token !== "string") {
+  if (
+    !req ||
+    typeof req !== "object" ||
+    typeof deviceId !== "string" ||
+    typeof session !== "string" ||
+    typeof token !== "string"
+  ) {
     throw new AppError(403, "errors.forbidden");
   }
   Object.defineProperty(req, dispatchProof, {
@@ -25,11 +30,18 @@ async function assertDispatchAllowed(req, deviceId, session) {
   const lease = await Lease.findOne({
     _id: deviceId,
     expiresAt: { $gt: new Date() }
-  }).select("token session").lean();
+  })
+    .select("token session")
+    .lean();
   if (!lease) return;
   const proof = req?.[dispatchProof];
-  if (!proof || proof.deviceId !== deviceId || proof.session !== session ||
-      proof.token !== lease.token || proof.session !== lease.session) {
+  if (
+    !proof ||
+    proof.deviceId !== deviceId ||
+    proof.session !== session ||
+    proof.token !== lease.token ||
+    proof.session !== lease.session
+  ) {
     throw new AppError(409, "android_agent.locked");
   }
 }
