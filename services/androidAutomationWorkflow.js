@@ -151,7 +151,8 @@ function validateWorkflow(raw) {
       }
       reject("UNSUPPORTED_STEP");
     });
-    if (worstSteps > MAX_STEPS || sleepMs > MAX_TOTAL_SLEEP_MS) reject("WORKFLOW_BUDGET");
+    if (worstSteps > MAX_STEPS) reject("WORKFLOW_BUDGET");
+    if (sleepMs > MAX_TOTAL_SLEEP_MS) reject("SLEEP_BUDGET");
     return { steps, worstSteps, sleepMs };
   }
   const normalized = checkSteps(raw.steps, 0);
