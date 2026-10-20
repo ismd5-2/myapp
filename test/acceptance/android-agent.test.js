@@ -19,6 +19,23 @@ if (!uri || !/^mongodb:\/\/127\.0\.0\.1:27137\/android_agent_test$/.test(uri)) {
 const Device = require("../../models/AndroidDevice");
 const Command = require("../../models/AndroidCommand");
 const NetworkFlow = require("../../models/AndroidNetworkFlow");
+const Notification = require("../../models/AndroidNotification");
+const notificationFilename = path.resolve(__dirname, "../../services/androidNotifications.js");
+const notificationModule = { exports: {} };
+vm.runInNewContext(
+  fs.readFileSync(notificationFilename, "utf8"),
+  {
+    require: name =>
+      name === "./adminPermissions"
+        ? { can: (user, grant) => user?.grants?.includes(grant) }
+        : createRequire(notificationFilename)(name),
+    module: notificationModule,
+    exports: notificationModule.exports,
+    Date
+  },
+  { filename: notificationFilename }
+);
+const notifications = notificationModule.exports;
 const filename = path.resolve(__dirname, "../../services/androidDevices.js");
 const baseRequire = createRequire(filename);
 const moduleObject = { exports: {} };
@@ -27,13 +44,15 @@ vm.runInNewContext(
   fs.readFileSync(filename, "utf8"),
   {
     require: name =>
-      name === "./audit"
-        ? { record: async () => (auditOk ? { id: "audit" } : null) }
-        : name === "./adminPermissions"
-          ? { can: (user, grant) => user?.grants?.includes(grant) }
-          : name === "./realtime"
-            ? { emitLocalPermission() {} }
-            : baseRequire(name),
+      name === "./androidNotifications"
+        ? notifications
+        : name === "./audit"
+          ? { record: async () => (auditOk ? { id: "audit" } : null) }
+          : name === "./adminPermissions"
+            ? { can: (user, grant) => user?.grants?.includes(grant) }
+            : name === "./realtime"
+              ? { emitLocalPermission() {} }
+              : baseRequire(name),
     module: moduleObject,
     exports: moduleObject.exports,
     Buffer,
@@ -71,6 +90,8 @@ function waitFor(predicate, timeout = 5000) {
 async function connect(port, token) {
   const messages = [],
     ws = new WebSocket(`ws://127.0.0.1:${port}/socket.io/?EIO=4&transport=websocket`);
+  const acknowledgements = new Map();
+  let ackId = 0;
   let connected = false,
     denied = false;
   ws.addEventListener("message", event => {
@@ -79,17 +100,30 @@ async function connect(port, token) {
     else if (packet === "2") ws.send("3");
     else if (packet.startsWith("40/android-agent,")) connected = true;
     else if (packet.startsWith("44/android-agent,")) denied = true;
-    else if (packet.startsWith("42/android-agent,"))
+    else if (packet.startsWith("43/android-agent,")) {
+      const match = packet.match(/^43\/android-agent,(\d+)(.*)$/);
+      if (match) acknowledgements.set(Number(match[1]), JSON.parse(match[2])[0]);
+    } else if (packet.startsWith("42/android-agent,"))
       messages.push(JSON.parse(packet.slice("42/android-agent,".length)));
   });
   await waitFor(() => connected || denied);
-  return { ws, messages, denied, send: (name, data) => ws.send("42/android-agent," + JSON.stringify([name, data])) };
+  return {
+    ws,
+    messages,
+    denied,
+    sendAcknowledged: async (name, data) => {
+      const id = ++ackId;
+      ws.send("42/android-agent," + id + JSON.stringify([name, data]));
+      return waitFor(() => acknowledgements.get(id));
+    },
+    send: (name, data) => ws.send("42/android-agent," + JSON.stringify([name, data]))
+  };
 }
 
 test("isolated Mongo + real Socket.IO: enrollment, ownership, execution, replay, late/stale results, redaction and revoke", async () => {
   await mongoose.connect(uri);
   await mongoose.connection.dropDatabase();
-  await Promise.all([Device.init(), Command.init(), NetworkFlow.init()]);
+  await Promise.all([Device.init(), Command.init(), NetworkFlow.init(), Notification.init()]);
   const server = http.createServer(),
     io = new Server(server, { maxHttpBufferSize: 1000000 });
   service.init(io);
@@ -201,6 +235,60 @@ test("isolated Mongo + real Socket.IO: enrollment, ownership, execution, replay,
     searchReq.query = { q: "not-found" };
     assert.equal((await service.networkHistory(searchReq, paired.id)).items.length, 0);
     assert.equal((await service.networkExport(req(), paired.id)).items.length, 1);
+    const notificationBatch = {
+      packages: ["com.example.target"],
+      events: [
+        {
+          eventId: crypto.randomUUID(),
+          packageName: "com.example.target",
+          appName: "Ví dụ",
+          postedAt: Date.now(),
+          title: "Nội dung riêng tư",
+          text: "Tiếng Việt 👋"
+        }
+      ]
+    };
+    const notificationAck = await agent.sendAcknowledged("notifications", notificationBatch);
+    assert.equal(notificationAck.ok, true);
+    assert.deepEqual(notificationAck.accepted, [notificationBatch.events[0].eventId]);
+    await waitFor(() => events.some(e => e[0] === "android:notifications"));
+    const notificationHistory = await notifications.history(req(), paired.id);
+    assert.equal(notificationHistory.items[0].text, "Tiếng Việt 👋");
+    const storedNotification = await Notification.findOne({ device: paired.id }).select("+ciphertext").lean();
+    assert.equal(storedNotification.title, undefined);
+    assert.equal(storedNotification.text, undefined);
+    assert.equal(storedNotification.ciphertext.includes("Tiếng Việt"), false);
+    const replayed = await notifications.ingest(paired.id, notificationBatch);
+    assert.equal(replayed.items.length, 0);
+    assert.deepEqual(Array.from(replayed.accepted), [notificationBatch.events[0].eventId]);
+    assert.equal(await Notification.countDocuments({ device: paired.id }), 1);
+    await assert.rejects(notifications.history(req("denied", []), paired.id), /forbidden/);
+    assert.equal((await notifications.history(req(), new mongoose.Types.ObjectId().toString())).items.length, 0);
+    const notificationSearch = req();
+    notificationSearch.query = { q: "[.*" };
+    assert.equal((await notifications.history(notificationSearch, paired.id)).items.length, 0);
+    await Notification.insertMany(
+      Array.from({ length: 22 }, (_, i) => ({
+        device: paired.id,
+        eventId: crypto.randomUUID(),
+        packageName: "com.example.target",
+        appName: "Page",
+        postedAt: i,
+        ciphertext: storedNotification.ciphertext,
+        expiresAt: new Date(Date.now() + 60000)
+      }))
+    );
+    const firstPage = await notifications.history(req(), paired.id);
+    assert.equal(firstPage.items.length, 20);
+    assert.equal(firstPage.hasMore, true);
+    const nextPageReq = req();
+    nextPageReq.query = { cursor: firstPage.cursor };
+    const nextPage = await notifications.history(nextPageReq, paired.id);
+    assert.equal(nextPage.items.length, 3);
+    assert.equal(
+      firstPage.items.some(a => nextPage.items.some(b => String(a._id) === String(b._id))),
+      false
+    );
     // Grant revocation removes watchers before a frame is emitted.
     watcher.data.user.grants = [];
     agent.send("frame", { jpeg: "YWJj", width: 10, height: 20, screenWidth: 100, screenHeight: 200 });

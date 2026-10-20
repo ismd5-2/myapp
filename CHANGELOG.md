@@ -1,3 +1,11 @@
+## Android Agent 0.4.0 — grouped UI and selected-app notifications · 2026-10-20
+
+Native day/night UI with header, four footer tabs, grouped cards and Radio/Select controls. Installed-app picker searches accent-insensitive names/packages, shows logos/version/type/details and supports up to50 selections, retaining choices across filters. Inspector supports multiple apps as an explicitly identified package group; it does not infer per-flow app attribution. Version2 encrypted configuration imports version1 and saves app selections; import leaves forwarding disabled.
+
+Notifications require explicit selection, On and Android Notification access. Only newly posted selected-app title/text is forwarded through the authenticated connection. RAM queue200, batches20, ACK/retry/deduplication, credential binding and immediate pruning on deselection/disable. Dashboard live history has permission checks, encrypted text at rest, cursor20/filter/detail, TTL7days/cap5,000. Android-redacted OTP/private content is not bypassed. Physical-device notification/OEM/background acceptance remains PENDING; test/CI/runtime evidence is recorded in the release PR. No Full CI.
+
+IMPORTANT: the temporary signing key for Agent0.2/0.3 was not preserved. Export the old configuration BEFORE uninstalling, install0.4, import, then grant permissions again. A new durable private Agent development key is stored outside Git; see ANDROID_DEVICE_AGENT.md. This APK cannot update the old signature in place.
+
 ## Android Agent 0.3.0 — Network Inspector and saved configuration · 2026-10-20
 
 Per-app local VPN forwards TCP/UDP through pinned HevSocks5Tunnel 2.19.1 plus an authenticated loopback relay. Observes connection metadata, public DNS/SNI and ClientHello/ServerHello versions; HTTPS bodies remain encrypted, QUIC is UDP metadata and ECH may hide names. Dashboard has realtime metadata, server cursor pagination/filter/export and stop control. History is capped at 7 days/5,000 flows per device; capture tracks 500 flows/session. Raw PCAP is device-local, capped at 10 MiB and exported after stopping. UI action IDs are temporal correlations, not causal proof. Configuration drafts auto-save with Android Keystore AES-GCM; JSON import/export is versioned, bounded and validated, export includes the token, and import never auto-connects or starts VPN. Android foreground/VPN/package/Keystore and background acceptance on a physical phone remains PENDING. No Full CI. Test/CI/runtime/APK evidence: release PR and ANDROID_DEVICE_AGENT.md.
@@ -732,7 +740,7 @@ Avoid duplicate credential browser runners on Full CI PRs and auto-merge runners
 - Sửa trang Quản lý tiện ích ở dark theme bằng Metronic `bg-body`, `text-gray-*`, `border-gray-*`, bỏ `list-group-item` nền sáng cố định.
 - P7 Event Timeline nâng cao: search/filter, request/correlation ID, actor/resource linkage, deep-link Audit/Incident/SystemTask, retention visualization và index migration; tái sử dụng CoreEvent/Event Bus hiện có.
 - SystemTask phát event vòng đời có actor/resource; request context dùng AsyncLocalStorage để correlation tự động mà không truyền `req` xuyên nhiều service.
-- Rà soát auth/CSRF/rate limit, SSRF transports, addon ZIP/upload/storage và command execution; không phát hiện đường khai thác trực tiếp trong các khu vực đã kiểm tra. Dependency audit phát hiện GHSA-68fv-2mgg-jv7q ở `source-map-js` 1.2.1 và đã nâng lockfile bằng npm lên 1.2.2; audit sau vá trả 0 vulnerability. CSP `unsafe-inline`/`unsafe-eval` vẫn là hạng mục hardening riêng vì Metronic/legacy có thể phụ thuộc.
+- Rà soát auth/CSRF/rate limit, SSRF transports, addon ZIP/upload/storage và command execution; không phát hiện đường khai thác trực tiếp trong các khu vực đã kiểm tra. Dependency audit phát hiện GHSA-68fv-2mgg-jv7q ở `source-map-js` 1.2.1 v�� đã nâng lockfile bằng npm lên 1.2.2; audit sau vá trả 0 vulnerability. CSP `unsafe-inline`/`unsafe-eval` vẫn là hạng mục hardening riêng vì Metronic/legacy có thể phụ thuộc.
 
 ## 2026-10-05 — Object Storage Drivers (core 1.27.0)
 

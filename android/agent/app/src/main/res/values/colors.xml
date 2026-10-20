@@ -1,0 +1,9 @@
+<resources>
+    <color name="agent_background">#F3F6FB</color>
+    <color name="agent_surface">#FFFFFF</color>
+    <color name="agent_text">#18263D</color>
+    <color name="agent_muted">#687B93</color>
+    <color name="agent_stroke">#DFE7F1</color>
+    <color name="agent_accent">#087F75</color>
+    <color name="agent_soft">#E5F5F1</color>
+</resources>

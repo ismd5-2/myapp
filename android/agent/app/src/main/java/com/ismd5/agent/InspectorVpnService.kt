@@ -27,7 +27,7 @@ class InspectorVpnService : VpnService() {
     private var proxy: InspectorProxy? = null
     private var pcap: PacketCapture? = null
     private fun report(message: String) {
-        sendBroadcast(Intent(AgentService.ACTION_STATUS).setPackage(packageName).putExtra(AgentService.EXTRA_MESSAGE, message))
+        sendBroadcast(Intent(AgentService.ACTION_STATUS).setPackage(packageName).putExtra(AgentService.EXTRA_MESSAGE, message).putExtra("source","network"))
     }
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == STOP) { stopSelf(); return START_NOT_STICKY }
@@ -41,15 +41,15 @@ class InspectorVpnService : VpnService() {
         if (!alive.compareAndSet(false, true)) return START_NOT_STICKY
         worker.execute {
             lifecycle.lock()
-            try { capture(intent?.getStringExtra("package") ?: "") }
+            try { capture(intent?.getStringArrayListExtra("packages") ?: arrayListOf(intent?.getStringExtra("package") ?: "")) }
             catch (_: Exception) { NetworkCapture.stop(true); report(getString(R.string.network_failed)) }
             finally { cleanup(); lifecycle.unlock(); stopSelf() }
         }
         return START_NOT_STICKY
     }
-    private fun capture(pkg: String) {
-        require(Regex("[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)+").matches(pkg))
-        require(packageManager.getApplicationInfo(pkg, 0).uid != applicationInfo.uid)
+    private fun capture(packages: List<String>) {
+        require(packages.size in 1..50 && packages.all { AgentConfig.validPackage(it) })
+        packages.forEach { require(packageManager.getApplicationInfo(it, 0).uid != applicationInfo.uid) }
         check(prepare(this) == null)
         val connectivity = getSystemService(ConnectivityManager::class.java)
         val network = connectivity.activeNetwork ?: error("No underlying network")
@@ -57,9 +57,10 @@ class InspectorVpnService : VpnService() {
         require(dns.isNotEmpty())
         val password = ByteArray(24).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
         val relay = InspectorProxy(password, { protect(it) }, { protect(it) }).also { proxy = it; it.start() }
-        val builder = Builder().setSession(getString(R.string.network_title) + " • " + pkg).setMtu(1500)
+        val builder = Builder().setSession(getString(R.string.network_title) + " • " + packages.size).setMtu(1500)
             .addAddress("198.18.0.1", 32).addRoute("0.0.0.0", 0)
-            .addAddress("fd00:1:fd00:1::1", 128).addRoute("::", 0).addAllowedApplication(pkg).setBlocking(false)
+            .addAddress("fd00:1:fd00:1::1", 128).addRoute("::", 0).setBlocking(false)
+        packages.forEach { builder.addAllowedApplication(it) }
         dns.forEach { builder.addDnsServer(it) }
         builder.setUnderlyingNetworks(arrayOf(network))
         val fd = builder.establish() ?: error("VPN not authorized")
@@ -93,7 +94,7 @@ class InspectorVpnService : VpnService() {
         if (!TProxyService.TProxyStartService(config.path, nativeFd)) {
             ParcelFileDescriptor.adoptFd(nativeFd).close(); error("Tunnel unavailable")
         }
-        NetworkCapture.start(pkg)
+        NetworkCapture.start(packages)
         val writer = PacketCapture(File(filesDir, "network-last.pcap")).also { pcap = it }
         report(getString(R.string.network_active))
         val polls = arrayOf(StructPollfd().apply { this.fd = fd.fileDescriptor; events = OsConstants.POLLIN.toShort() },

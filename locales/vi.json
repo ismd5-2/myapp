@@ -3549,7 +3549,7 @@
       "controls": "New Key/Create Key: tạo API key tích hợp, nhập tên, owner account, expiry và quota requests/minute (1–10.000 theo form).\nScope: chọn phạm vi endpoint được phép; key không tự có toàn bộ quyền tài khoản.\nOwner filter / Status filter / Scope filter: lọc khóa theo chủ sở hữu, active/expired/revoked và quyền.\nEdit Settings: cập nhật cấu hình cho khóa được phép, không xuất lại plaintext cũ.\nRevoke: vô hiệu khóa bị lộ/không còn cần; không thể dùng lại sau thu hồi.\nUsage History: thống kê 24 giờ, biểu đồ theo giờ, request, error, avg latency.\nOpenAPI: tra tài liệu schema API được công bố trong /api/core/openapi.json.",
       "states": "Active: key chưa bị thu hồi và còn hạn nhưng request vẫn phải qua scope/grant.\nExpired: đã quá hạn, không nên chấp nhận xác thực.\nRevoked: bị thu hồi, không thể kích hoạt lại từ plaintext.\nUsage 0: chưa có request được ghi nhận trong khoảng báo cáo, không nhất thiết key lỗi.\nHTTP 401: thiếu/sai/hết key; 403: không đủ scope/permission; 429: chạm giới hạn.",
       "scenario": "Ví dụ: tích hợp bot báo cáo chỉ xem sức khỏe hệ thống. Tạo key với scope đọc cần thiết, quota 60 request/phút và hạn dùng cụ thể, gắn đúng owner. Sao chép khóa ngay khi tạo (chỉ hiện một lần), cấu hình header X-API-Key ở backend của bot. Gửi request được phép và request ngoài scope để xác nhận từ chối, sau đó kiểm Usage History.",
-      "checklist": "Đã xác định owner và các scope tối thiểu cho tích hợp.\nĐã chọn expiry/quota hợp lý và lưu khóa an toàn chỉ ở lần hiển thị đầu.\nĐã thử request được phép và bị cấm để kiểm scope.\nĐã theo dõi errors/quota và có phương án revoke/rotate."
+      "checklist": "Đã xác định owner và các scope tối thiểu cho tích hợp.\nĐã chọn expiry/quota hợp lý và lưu khóa an toàn chỉ ở lần hiển thị đầu.\nĐ�� thử request được phép và bị cấm để kiểm scope.\nĐã theo dõi errors/quota và có phương án revoke/rotate."
     },
     "webhooks": {
       "summary": "Cấu hình việc gửi hoặc tiếp nhận sự kiện qua Webhook mà {{appName}} hỗ trợ.",
@@ -4074,7 +4074,7 @@
     "retry_same": "Chưa xác nhận được phản hồi. Kiểm tra lại cùng mã yêu cầu? Thao tác đã nhận sẽ không được gửi lần hai.",
     "guide": "Cài Android Agent, khởi chạy Shizuku bằng Wireless Debugging và cấp quyền cho Agent. Thêm thiết bị tại đây, nhập HTTPS máy chủ và token vào Agent rồi Kết nối. Bật bàn phím Agent nếu cần nhập tiếng Việt. Mở thiết bị để xem ảnh cập nhật khoảng mỗi 2 giây, đọc element và click/vuốt. Một phiên được giữ quyền điều khiển trong 60 giây và gia hạn khi đang xem. Bấm Dừng trong thông báo điện thoại để kết thúc. Khởi động lại điện thoại cần chạy lại Shizuku. Cửa sổ bảo vệ có thể không chụp được; không vượt khóa màn hình. Kết quả Chưa xác định cần kiểm tra thiết bị, không tự gửi lại thao tác. Lịch sử không lưu nội dung nhập hay ảnh; ảnh/cây UI chỉ giữ trong RAM khi kết nối.",
     "network_title": "Network Inspector",
-    "network_guide": "Bật Inspector và cấp quyền VPN trên điện thoại, chọn một ứng dụng rồi kết nối Agent. Bảng ghi metadata TCP/UDP, DNS/SNI khi quan sát được và phiên bản TLS được đề xuất/chọn. ServerHello không chứng nhận TLS hoàn tất; lỗi kết nối không chứng minh lỗi chứng chỉ. HTTPS không được giải mã; QUIC/ECH có thể che hostname. Mã thao tác chỉ liên hệ theo thời gian (15 giây), không chứng minh quan hệ nhân quả. Lịch sử tối đa 7 ngày/5.000 kết nối mỗi thiết bị; mỗi phiên Agent theo dõi tối đa 500 kết nối. Xuất JSON tối đa 1.000 dòng theo bộ lọc. PCAP tối đa 10 MiB chỉ xuất từ điện thoại sau khi dừng. VPN khác sẽ bị thay thế; dừng/bật lại khi đổi mạng. Dừng Inspector chỉ dừng quan sát mạng, không dừng điều khiển UI.",
+    "network_guide": "Bật Inspector và cấp quyền VPN trên điện thoại, chọn một hoặc nhiều ứng dụng rồi kết nối Agent. Bảng ghi metadata TCP/UDP, DNS/SNI khi quan sát được và phiên bản TLS được đề xuất/chọn. ServerHello không chứng nhận TLS hoàn tất; lỗi kết nối không chứng minh lỗi chứng chỉ. HTTPS không được giải mã; QUIC/ECH có thể che hostname. Mã thao tác chỉ liên hệ theo thời gian (15 giây), không chứng minh quan hệ nhân quả. Lịch sử tối đa 7 ngày/5.000 kết nối mỗi thiết bị; mỗi phiên Agent theo dõi tối đa 500 kết nối. Xuất JSON tối đa 1.000 dòng theo bộ lọc. PCAP tối đa 10 MiB chỉ xuất từ điện thoại sau khi dừng. VPN khác sẽ bị thay thế; dừng/bật lại khi đổi mạng. Dừng Inspector chỉ dừng quan sát mạng, không dừng điều khiển UI. Khi chọn nhiều app, lưu nhóm package đã chọn, không suy đoán app của từng kết nối; chọn một app để xác định theo app.",
     "network_not_observed": "Chưa quan sát được",
     "network_search": "Lọc tên miền, IP, package",
     "network_transport": "Giao thức",
@@ -4102,6 +4102,13 @@
     "network_client_hello": "Thấy ClientHello",
     "network_server_hello": "Thấy ServerHello",
     "network_pcap_full": "PCAP đạt giới hạn 10 MiB",
-    "network_flow_limit": "Đạt giới hạn 500 kết nối; chuyển tiếp vẫn chạy"
+    "network_flow_limit": "Đạt giới hạn 500 kết nối; chuyển tiếp vẫn chạy",
+    "network_group": "Nhóm ứng dụng",
+    "notification_title": "Thông báo ứng dụng",
+    "notification_filter": "Lọc tên ứng dụng hoặc package",
+    "notification_subject": "Tiêu đề",
+    "notification_text": "Nội dung",
+    "notification_details": "Chi tiết",
+    "notification_guide": "Trên Agent → Thông báo, chọn nhiều ứng dụng bằng tìm kiếm tên/package, xem logo và Chi tiết, rồi chọn Bật và cấp quyền Truy cập thông báo của Android. Bật kết nối tới Hệ Thống ở mục Kết nối. Chỉ thông báo mới từ các app đã chọn được gửi; không lấy lịch sử cũ. Bảng cập nhật trực tiếp, Lọc / tải lại tìm tên app/package, Chi tiết xem toàn bộ văn bản. Cần quyền android.read. Nội dung được mã hóa khi lưu; tối đa 7 ngày/5.000 thông báo mỗi thiết bị. Agent đệm tối đa 200 thông báo trong RAM khi mất mạng, gửi lại với chống trùng; đóng tiến trình có thể mất phần chưa gửi. Chọn Tắt hoặc thu hồi quyền để dừng và xóa hàng đợi chưa gửi; lịch sử máy chủ hết hạn theo chính sách. Android có thể ẩn OTP/nội dung nhạy cảm; thông báo công việc và app không hỗ trợ có thể không đọc được. Không vượt khóa màn hình hoặc hạn chế Android."
   }
 }

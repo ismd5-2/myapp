@@ -1,240 +1,299 @@
 package com.ismd5.agent
 
 import android.Manifest
-import android.app.Activity
+import android.app.*
 import android.content.*
 import android.content.pm.PackageManager
-import android.os.Build
-import android.os.Bundle
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.*
 import android.text.InputType
-import android.view.ViewGroup
+import android.view.*
 import android.widget.*
+import androidx.core.view.*
 import rikka.shizuku.Shizuku
 
 class MainActivity : Activity() {
-    private lateinit var status: TextView
-    private lateinit var preview: TextView
+    private lateinit var ui: AgentUi
     private lateinit var url: EditText
     private lateinit var token: EditText
-
-    private val permissionListener = Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
-        if (requestCode == 321) setStatus(if (grantResult == PackageManager.PERMISSION_GRANTED)
-            getString(R.string.permission_granted) else getString(R.string.permission_denied))
+    private lateinit var store: AgentConfigStore
+    private lateinit var body: FrameLayout
+    private lateinit var footer: LinearLayout
+    private lateinit var badge: TextView
+    private lateinit var status: TextView
+    private lateinit var preview: TextView
+    private lateinit var remoteChoice: RadioGroup
+    private lateinit var networkChoice: RadioGroup
+    private lateinit var notificationChoice: RadioGroup
+    private lateinit var networkSummary: TextView
+    private lateinit var notificationSummary: TextView
+    private lateinit var remoteState: TextView
+    private lateinit var networkState: TextView
+    private lateinit var notificationState: TextView
+    private lateinit var tokenVisibility: Spinner
+    private lateinit var pages: List<LinearLayout>
+    private val tabs = mutableListOf<LinearLayout>()
+    private var current = AgentConfig()
+    private var tab = 0
+    private var syncing = false
+    private var networkStarting = false
+    private var notificationPermissionPending = false
+    private var dirty = false
+    private var receiverRegistered = false
+    private val handler = Handler(Looper.getMainLooper())
+    private val saveDraft = Runnable { persist() }
+    private val permissionListener = Shizuku.OnRequestPermissionResultListener { _, result ->
+        setStatus(getString(if (result == PackageManager.PERMISSION_GRANTED) R.string.permission_granted else R.string.permission_denied)); sync()
     }
-    private val receivedListener = Shizuku.OnBinderReceivedListener {
-        setStatus("Shizuku active: UID ${runCatching { Shizuku.getUid() }.getOrNull()}")
-    }
+    private val receivedListener = Shizuku.OnBinderReceivedListener { sync() }
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action != AgentService.ACTION_STATUS) return
-            setStatus(intent.getStringExtra(AgentService.EXTRA_MESSAGE) ?: "")
+            intent.getStringExtra(AgentService.EXTRA_MESSAGE)?.let { setStatus(it) }
             intent.getStringExtra(AgentService.EXTRA_PREVIEW)?.let { preview.text = it }
+            if (intent.getStringExtra("source") == "network") networkStarting = false
+            sync()
         }
-    }
-
-    private lateinit var targetPackage: EditText
-    private lateinit var configStore: AgentConfigStore
-    private val saveHandler = android.os.Handler(android.os.Looper.getMainLooper())
-    private var configDirty = false
-    private val saveDraft = Runnable { persistConfig() }
-    private fun config() = AgentConfig(url.text.toString().trim(), token.text.toString().trim(), targetPackage.text.toString().trim())
-    private fun toast(id: Int) = android.widget.Toast.makeText(this, getString(id), android.widget.Toast.LENGTH_LONG).show()
-    private fun persistConfig() {
-        saveHandler.removeCallbacks(saveDraft)
-        if (!configDirty) return
-        runCatching { configStore.save(config()) }.onSuccess { configDirty = false }.onFailure { toast(R.string.config_save_failed) }
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(24, 24, 24, 24)
+        ui = AgentUi(this); store = AgentConfigStore(this)
+        current = runCatching { store.load() }.getOrElse { toast(R.string.config_save_failed); AgentConfig() }
+        NotificationRelay.configure(current)
+        val root = ui.column().apply { setBackgroundColor(ui.color(R.color.agent_background)) }
+        val header = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL; setPadding(ui.dp(20),ui.dp(16),ui.dp(20),ui.dp(16))
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.rgb(15,30,51),Color.rgb(23,53,75)))
         }
-        val scroll = ScrollView(this).apply { addView(root) }
-        setContentView(scroll)
-        root.addView(TextView(this).apply { text = getString(R.string.app_name); textSize = 24f })
-        root.addView(TextView(this).apply {
-            text = getString(R.string.intro)
-            textSize = 14f
-        })
-        status = TextView(this).apply { text = getString(R.string.not_checked); textSize = 16f }
-        root.addView(status)
-        fun button(label: String, fn: () -> Unit) = Button(this).apply {
-            text = label; setOnClickListener { fn() }; root.addView(this)
-        }
-        button(getString(R.string.grant_permission)) { requestShizuku() }
-        button(getString(R.string.inspect_local)) { startAgent(AgentService.ACTION_INSPECT) }
-        url = EditText(this).apply {
-            hint = getString(R.string.url_hint)
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-            setSingleLine(true)
-        }
-        token = EditText(this).apply {
-            hint = getString(R.string.device_token)
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setSingleLine(true)
-        }
-        root.addView(url, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        root.addView(token, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        targetPackage = EditText(this).apply { hint = getString(R.string.network_package); setSingleLine(true) }
-        root.addView(targetPackage)
-        url.filters = arrayOf(android.text.InputFilter.LengthFilter(2048))
-        token.filters = arrayOf(android.text.InputFilter.LengthFilter(128))
-        targetPackage.filters = arrayOf(android.text.InputFilter.LengthFilter(255))
-        configStore = AgentConfigStore(this)
-        runCatching { configStore.load() }.onSuccess {
-            url.setText(it.origin); token.setText(it.token); targetPackage.setText(it.targetPackage)
-        }.onFailure { toast(R.string.config_save_failed) }
-        val watcher = object : android.text.TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                configDirty = true; saveHandler.removeCallbacks(saveDraft); saveHandler.postDelayed(saveDraft, 400)
+        header.addView(ImageView(this).apply { setImageResource(R.drawable.ic_agent) }, LinearLayout.LayoutParams(ui.dp(40),ui.dp(40)))
+        header.addView(ui.column().apply {
+            setPadding(ui.dp(12),0,ui.dp(8),0)
+            addView(ui.label(getString(R.string.app_name),18f,true,Color.WHITE))
+            addView(ui.label(getString(R.string.ui_header_subtitle),11f,tint=Color.rgb(173,196,216)))
+        }, LinearLayout.LayoutParams(0,-2,1f))
+        badge = ui.label("",11f,true,Color.rgb(137,232,211)).apply { setPadding(ui.dp(10),ui.dp(7),ui.dp(10),ui.dp(7)); background = ui.shape(Color.rgb(27,66,71),20) }
+        header.addView(badge); root.addView(header)
+        val scroll = ScrollView(this).apply { isFillViewport = true; clipToPadding=false; setPadding(ui.dp(16),ui.dp(20),ui.dp(16),ui.dp(20)) }
+        body = FrameLayout(this); scroll.addView(body); root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+        pages = listOf(connectionPage(), inspectorPage(), notificationsPage(), settingsPage())
+        val foot = ui.column().apply { setBackgroundColor(ui.color(R.color.agent_surface)); setPadding(ui.dp(12),ui.dp(8),ui.dp(12),ui.dp(4)) }
+        footer = LinearLayout(this)
+        val names = listOf(R.string.ui_tab_connection,R.string.network_title,R.string.ui_tab_notifications,R.string.ui_tab_settings)
+        val icons = listOf(R.drawable.ic_link,R.drawable.ic_radar,R.drawable.ic_notifications,R.drawable.ic_settings)
+        for (i in names.indices) {
+            val item = ui.column().apply {
+                gravity=Gravity.CENTER; isFocusable=true; isClickable=true; contentDescription=getString(names[i]); setPadding(ui.dp(2),ui.dp(7),ui.dp(2),ui.dp(7))
+                addView(ImageView(this@MainActivity).apply { setImageResource(icons[i]); importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO },LinearLayout.LayoutParams(ui.dp(22),ui.dp(22)))
+                addView(ui.label(getString(names[i]),11f,true).apply { gravity=Gravity.CENTER; maxLines=2 })
+                setOnClickListener { showTab(i) }
             }
-            override fun afterTextChanged(s: android.text.Editable?) {}
+            tabs.add(item); footer.addView(item,LinearLayout.LayoutParams(0,ui.dp(68),1f))
         }
-        listOf(url, token, targetPackage).forEach { it.addTextChangedListener(watcher) }
-        root.addView(TextView(this).apply { text = getString(R.string.config_hint) })
-        button(getString(R.string.config_export)) {
-            runCatching { config().validate() }.onSuccess {
-                persistConfig()
-                startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                    .setType("application/json").putExtra(Intent.EXTRA_TITLE, "android-agent-config.json"), 51)
-            }.onFailure { toast(R.string.enter_config) }
+        foot.addView(footer)
+        val version = runCatching { packageManager.getPackageInfo(packageName,0).versionName }.getOrDefault("")
+        foot.addView(ui.label(getString(R.string.ui_footer_version,version),10f,tint=ui.muted).apply { gravity=Gravity.CENTER; setPadding(0,ui.dp(4),0,ui.dp(4)) })
+        root.addView(foot); setContentView(root)
+        WindowCompat.setDecorFitsSystemWindows(window,false)
+        WindowCompat.getInsetsController(window,root).apply {
+            isAppearanceLightStatusBars=false
+            isAppearanceLightNavigationBars=resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK != android.content.res.Configuration.UI_MODE_NIGHT_YES
         }
-        button(getString(R.string.config_import)) {
-            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json"), 52)
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view,insets ->
+            val bars=insets.getInsets(WindowInsetsCompat.Type.systemBars()); val ime=insets.getInsets(WindowInsetsCompat.Type.ime())
+            view.setPadding(bars.left,bars.top,bars.right,maxOf(bars.bottom,ime.bottom)); foot.visibility=if(ime.bottom>0) View.GONE else View.VISIBLE; insets
         }
-        button(getString(R.string.network_choose)) {
-            val apps = packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
-                .map { it.activityInfo.applicationInfo }.filter { it.uid != applicationInfo.uid }.distinctBy { it.packageName }
-                .sortedBy { it.loadLabel(packageManager).toString() }
-            android.app.AlertDialog.Builder(this).setTitle(R.string.network_choose)
-                .setItems(apps.map { it.loadLabel(packageManager).toString() + " — " + it.packageName }.toTypedArray()) { _, index ->
-                    targetPackage.setText(apps[index].packageName)
-                }.show()
+        url.setText(current.origin); token.setText(current.token)
+        val watcher=object: android.text.TextWatcher {
+            override fun beforeTextChanged(s:CharSequence?,st:Int,c:Int,a:Int) {}
+            override fun onTextChanged(s:CharSequence?,st:Int,b:Int,c:Int) { dirty=true; handler.removeCallbacks(saveDraft); handler.postDelayed(saveDraft,400) }
+            override fun afterTextChanged(s:android.text.Editable?) {}
         }
-        root.addView(TextView(this).apply { text = getString(R.string.network_hint) })
-        button(getString(R.string.network_start)) {
-            if (NetworkCapture.running) toast(R.string.network_active)
-            else {
-                persistConfig()
-                runCatching {
-                    val pkg = targetPackage.text.toString().trim()
-                    require(Regex("[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)+").matches(pkg))
-                    require(packageManager.getApplicationInfo(pkg, 0).uid != applicationInfo.uid)
-                    val consent = android.net.VpnService.prepare(this)
-                    if (consent == null) startNetwork() else startActivityForResult(consent, 54)
-                }.onFailure { toast(R.string.network_failed) }
-            }
-        }
-        button(getString(R.string.network_stop)) { stopService(Intent(this, InspectorVpnService::class.java)) }
-        button(getString(R.string.network_pcap)) {
-            if (NetworkCapture.running) toast(R.string.network_stop_export)
-            else if (!java.io.File(filesDir, "network-last.pcap").exists()) toast(R.string.network_no_capture)
-            else startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                .setType("application/vnd.tcpdump.pcap").putExtra(Intent.EXTRA_TITLE, "android-agent-network.pcap"), 53)
-        }
-        button(getString(R.string.connect)) {
-            if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
-                != PackageManager.PERMISSION_GRANTED) {
-                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 44)
-            }
-            if (!url.text.toString().startsWith("https://") || token.text.length != 89) {
-                setStatus(getString(R.string.enter_config))
-            } else { persistConfig(); startAgent(AgentService.ACTION_CONNECT) }
-        }
-        button(getString(R.string.enable_keyboard)) { startActivity(Intent(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS)) }
-        button(getString(R.string.select_keyboard)) { (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).showInputMethodPicker() }
-        button(getString(R.string.battery_settings)) { startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName"))) }
-        button(getString(R.string.stop)) {
-            startService(Intent(this, AgentService::class.java).setAction(AgentService.ACTION_STOP))
-            setStatus(getString(R.string.stopping))
-        }
-        preview = TextView(this).apply { textSize = 12f; text = getString(R.string.preview) }
-        root.addView(preview)
-        Shizuku.addRequestPermissionResultListener(permissionListener)
-        Shizuku.addBinderReceivedListenerSticky(receivedListener)
+        url.addTextChangedListener(watcher); token.addTextChangedListener(watcher)
+        showTab(savedInstanceState?.getInt("tab") ?: 0)
+        Shizuku.addRequestPermissionResultListener(permissionListener); Shizuku.addBinderReceivedListenerSticky(receivedListener)
     }
-
-    private fun startNetwork() {
-        try {
-            val pkg = targetPackage.text.toString().trim()
-            require(pkg.isNotEmpty() && pkg != packageName)
-            startForegroundService(Intent(this, InspectorVpnService::class.java).putExtra("package", pkg))
-        } catch (_: Exception) { toast(R.string.network_failed) }
+    private fun page(title:Int,subtitle:Int): LinearLayout = ui.column().apply {
+        layoutParams=FrameLayout.LayoutParams(ui.dp((resources.configuration.screenWidthDp-32).coerceIn(200,600)),-2,Gravity.TOP or Gravity.CENTER_HORIZONTAL)
+        ui.section(this,getString(title),getString(subtitle))
     }
-    @Deprecated("Activity result API retained for this small framework Activity")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (resultCode != RESULT_OK) return
-        if (requestCode == 54) { startNetwork(); return }
-        val uri = data?.data ?: return
+    private fun connectionPage():LinearLayout = page(R.string.ui_tab_connection,R.string.ui_connection_intro).apply {
+        val form=ui.card(this,getString(R.string.ui_server_config),getString(R.string.ui_config_autosave))
+        url=ui.field(form,getString(R.string.ui_server_url),getString(R.string.url_hint),InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
+        token=ui.field(form,getString(R.string.device_token),getString(R.string.ui_token_hint),InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        url.filters=arrayOf(android.text.InputFilter.LengthFilter(2048)); token.filters=arrayOf(android.text.InputFilter.LengthFilter(128))
+        token.importantForAutofill=View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+        tokenVisibility=ui.select(form,listOf(getString(R.string.ui_token_hidden),getString(R.string.ui_token_visible))) { position ->
+            token.transformationMethod=if(position==0) android.text.method.PasswordTransformationMethod.getInstance() else null
+            token.setSelection(token.text.length)
+        }
+        val session=ui.card(this,getString(R.string.ui_remote_session),getString(R.string.ui_remote_hint))
+        remoteState=ui.label("",13f,true,ui.accent); session.addView(remoteState)
+        remoteChoice=ui.radio(session) { enabled -> if(!syncing) { if(enabled) connect() else stopService(Intent(this@MainActivity,AgentService::class.java)); sync() } }
+        status=ui.label(getString(R.string.not_checked),12f,tint=ui.muted); session.addView(status)
+        val permission=ui.card(this,getString(R.string.ui_ui_control),getString(R.string.ui_shizuku_hint))
+        ui.button(permission,getString(R.string.grant_permission)) { requestShizuku() }
+        ui.button(permission,getString(R.string.inspect_local)) { inspect() }
+    }
+    private fun inspectorPage():LinearLayout = page(R.string.network_title,R.string.ui_inspector_intro).apply {
+        val apps=ui.card(this,getString(R.string.ui_selected_apps))
+        networkSummary=ui.label("",13f,tint=ui.muted); apps.addView(networkSummary); ui.space(apps)
+        ui.button(apps,getString(R.string.ui_choose_apps)) {
+            AppPickerDialog(this@MainActivity,current.effectiveNetworkPackages()) { values ->
+                current=current.copy(targetPackage=values.firstOrNull().orEmpty(),networkPackages=values); changed(); sync()
+            }.show()
+        }
+        val session=ui.card(this,getString(R.string.ui_network_session),getString(R.string.ui_vpn_hint))
+        networkState=ui.label("",13f,true,ui.accent); session.addView(networkState)
+        networkChoice=ui.radio(session) { enabled -> if(!syncing) {
+            if(enabled) prepareNetwork() else stopService(Intent(this@MainActivity,InspectorVpnService::class.java)); sync()
+        } }
+        ui.button(session,getString(R.string.network_pcap)) { exportPcap() }
+    }
+    private fun notificationsPage():LinearLayout = page(R.string.ui_tab_notifications,R.string.ui_notifications_intro).apply {
+        val apps=ui.card(this,getString(R.string.ui_selected_apps))
+        notificationSummary=ui.label("",13f,tint=ui.muted); apps.addView(notificationSummary); ui.space(apps)
+        ui.button(apps,getString(R.string.ui_choose_apps)) {
+            AppPickerDialog(this@MainActivity,current.notificationPackages) { values -> current=current.copy(notificationPackages=values); changed(); sync() }.show()
+        }
+        val controls=ui.card(this,getString(R.string.ui_forward_notifications),getString(R.string.ui_notification_consent))
+        notificationState=ui.label("",13f,true,ui.accent); controls.addView(notificationState)
+        notificationChoice=ui.radio(controls) { enabled -> if(!syncing) {
+            if(!enabled) { current=current.copy(notificationsEnabled=false); changed() }
+            else if(current.notificationPackages.isEmpty()) toast(R.string.ui_select_first)
+            else if(!notificationAccess()) { notificationPermissionPending=true; startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+            else enableNotifications()
+            sync()
+        } }
+        ui.button(controls,getString(R.string.ui_notification_access)) { startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+        controls.addView(ui.label(getString(R.string.ui_notification_limits),12f,tint=ui.muted))
+    }
+    private fun settingsPage():LinearLayout = page(R.string.ui_tab_settings,R.string.ui_settings_intro).apply {
+        val config=ui.card(this,getString(R.string.ui_config_management),getString(R.string.config_hint))
+        ui.button(config,getString(R.string.config_export)) {
+            runCatching { values().validate() }.onSuccess { persist(); pickFile(Intent.ACTION_CREATE_DOCUMENT,"application/json",51,"android-agent-config.json") }.onFailure { toast(R.string.enter_config) }
+        }
+        ui.button(config,getString(R.string.config_import)) { pickFile(Intent.ACTION_OPEN_DOCUMENT,"application/json",52) }
+        val access=ui.card(this,getString(R.string.ui_keyboard_background))
+        ui.button(access,getString(R.string.enable_keyboard)) { startActivity(Intent(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS)) }
+        ui.button(access,getString(R.string.select_keyboard)) { (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).showInputMethodPicker() }
+        ui.button(access,getString(R.string.battery_settings)) { startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:$packageName"))) }
+        val tools=ui.card(this,getString(R.string.ui_tools))
+        ui.button(tools,getString(R.string.inspect_local)) { inspect() }
+        preview=ui.label(getString(R.string.preview),12f,tint=ui.muted).apply { typeface=Typeface.MONOSPACE; setTextIsSelectable(true) }
+        val detail=ui.label(getString(R.string.network_hint),12f,tint=ui.muted)
+        ui.select(tools,listOf(getString(R.string.ui_collapsed),getString(R.string.ui_expanded))) { position -> preview.visibility=if(position==1) View.VISIBLE else View.GONE; detail.visibility=preview.visibility }
+        tools.addView(preview); ui.space(tools); tools.addView(detail)
+    }
+    private fun showTab(index:Int) {
+        tab=index.coerceIn(0,pages.lastIndex); body.removeAllViews(); body.addView(pages[tab])
+        tabs.forEachIndexed { i,item ->
+            item.isSelected=i==tab; item.background=ui.shape(if(i==tab) ui.color(R.color.agent_soft) else Color.TRANSPARENT,14)
+            (item.getChildAt(0) as ImageView).imageTintList=android.content.res.ColorStateList.valueOf(if(i==tab) ui.accent else ui.muted)
+            (item.getChildAt(1) as TextView).setTextColor(if(i==tab) ui.accent else ui.muted)
+        }
+        if(tab!=0) tokenVisibility.setSelection(0)
+        sync()
+    }
+    private fun values()=current.copy(origin=url.text.toString().trim(),token=token.text.toString().trim())
+    private fun changed() { dirty=true; persist() }
+    private fun persist() {
+        handler.removeCallbacks(saveDraft)
+        if(!dirty) return
+        runCatching { values().also { store.save(it); current=it } }.onSuccess { dirty=false }.onFailure { toast(R.string.config_save_failed) }
+    }
+    private fun summary(values:List<String>):String = if(values.isEmpty()) getString(R.string.ui_no_selection) else
+        getString(R.string.ui_selected_count,values.size)+"\n"+values.take(3).joinToString("\n") { pkg -> runCatching { packageManager.getApplicationInfo(pkg,0).loadLabel(packageManager).toString() }.getOrDefault(pkg) }+(if(values.size>3) "\n…" else "")
+    private fun sync() {
+        if(!::remoteChoice.isInitialized || !::notificationChoice.isInitialized) return
+        syncing=true
+        ui.setRadio(remoteChoice,AgentService.connectionEnabled)
+        ui.setRadio(networkChoice,NetworkCapture.running)
+        ui.setRadio(notificationChoice,current.notificationsEnabled && notificationAccess())
+        for(i in 0 until networkChoice.childCount) networkChoice.getChildAt(i).isEnabled=!networkStarting
+        badge.text=getString(if(AgentService.connected) R.string.ui_connected else R.string.ui_offline)
+        remoteState.text=getString(if(AgentService.connected) R.string.ui_connected else if(AgentService.connectionEnabled) R.string.ui_connecting else R.string.ui_session_off)
+        networkState.text=getString(if(networkStarting) R.string.starting else if(NetworkCapture.running) R.string.network_active else R.string.network_stopped)
+        notificationState.text=getString(if(!notificationAccess()) R.string.ui_access_missing else if(current.notificationsEnabled && NotificationRelay.listenerConnected) R.string.ui_notifications_active else if(current.notificationsEnabled) R.string.ui_notifications_waiting else R.string.ui_session_off)
+        networkSummary.text=summary(current.effectiveNetworkPackages()); notificationSummary.text=summary(current.notificationPackages)
+        syncing=false
+    }
+    private fun connect() {
         runCatching {
-            when (requestCode) {
-                51 -> contentResolver.openOutputStream(uri, "wt")!!.use { it.write(config().validate().json().toString(2).toByteArray(Charsets.UTF_8)) }
+            values().copy(targetPackage="",networkPackages=emptyList(),notificationPackages=emptyList()).validate()
+            if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS),44)
+            dirty=true; persist()
+            startForegroundService(Intent(this,AgentService::class.java).setAction(AgentService.ACTION_CONNECT).putExtra(AgentService.EXTRA_URL,values().origin).putExtra(AgentService.EXTRA_TOKEN,values().token))
+        }.onFailure { toast(R.string.enter_config) }
+    }
+    private fun inspect() {
+        if(!shizukuReady()) { requestShizuku(); return }
+        startForegroundService(Intent(this,AgentService::class.java).setAction(AgentService.ACTION_INSPECT))
+    }
+    private fun shizukuReady()=runCatching { Shizuku.pingBinder() && Shizuku.checkSelfPermission()==PackageManager.PERMISSION_GRANTED }.getOrDefault(false)
+    private fun requestShizuku() {
+        runCatching {
+            if(!Shizuku.pingBinder()) { toast(R.string.open_shizuku); return }
+            if(shizukuReady()) toast(R.string.already_granted) else Shizuku.requestPermission(321)
+        }.onFailure { toast(R.string.open_shizuku) }
+    }
+    private fun prepareNetwork() {
+        if(current.effectiveNetworkPackages().isEmpty()) { toast(R.string.ui_select_first); return }
+        runCatching {
+            current.effectiveNetworkPackages().forEach { require(packageManager.getApplicationInfo(it,0).uid!=applicationInfo.uid) }
+            networkStarting=true
+            val consent=android.net.VpnService.prepare(this)
+            if(consent==null) startNetwork() else startActivityForResult(consent,54)
+        }.onFailure { networkStarting=false; toast(R.string.network_failed) }
+    }
+    private fun startNetwork() {
+        startForegroundService(Intent(this,InspectorVpnService::class.java).putStringArrayListExtra("packages",ArrayList(current.effectiveNetworkPackages())))
+    }
+    private fun notificationAccess()=getSystemService(NotificationManager::class.java).isNotificationListenerAccessGranted(ComponentName(this,AppNotificationService::class.java))
+    private fun enableNotifications() {
+        current=current.copy(notificationsEnabled=true); changed()
+        android.service.notification.NotificationListenerService.requestRebind(ComponentName(this,AppNotificationService::class.java))
+    }
+    private fun exportPcap() {
+        if(NetworkCapture.running || networkStarting) { toast(R.string.network_stop_export); return }
+        if(!java.io.File(filesDir,"network-last.pcap").exists()) { toast(R.string.network_no_capture); return }
+        pickFile(Intent.ACTION_CREATE_DOCUMENT,"application/vnd.tcpdump.pcap",53,"android-agent-network.pcap")
+    }
+    private fun pickFile(action:String,type:String,code:Int,name:String?=null) {
+        startActivityForResult(Intent(action).addCategory(Intent.CATEGORY_OPENABLE).setType(type).apply { name?.let { putExtra(Intent.EXTRA_TITLE,it) } },code)
+    }
+    @Deprecated("Framework Activity result callbacks")
+    override fun onActivityResult(code:Int,result:Int,data:Intent?) {
+        super.onActivityResult(code,result,data)
+        if(code==54) { if(result==RESULT_OK) startNetwork() else { networkStarting=false; sync() }; return }
+        if(result!=RESULT_OK) return
+        val uri=data?.data ?: return
+        runCatching {
+            when(code) {
+                51 -> contentResolver.openOutputStream(uri,"wt")!!.use { it.write(values().validate().json().toString(2).toByteArray()) }
                 52 -> {
-                    val bytes = contentResolver.openInputStream(uri)!!.use { input ->
-                        val output = java.io.ByteArrayOutputStream(); val buffer = ByteArray(1024)
-                        while (output.size() <= 16384) {
-                            val n = input.read(buffer); if (n < 0) break
-                            output.write(buffer, 0, n)
-                        }
-                        require(output.size() <= 16384); output.toByteArray()
+                    val bytes=contentResolver.openInputStream(uri)!!.use { input ->
+                        val out=java.io.ByteArrayOutputStream(); val buffer=ByteArray(1024)
+                        while(out.size()<=65536) { val n=input.read(buffer); if(n<0) break; out.write(buffer,0,n) }
+                        require(out.size()<=65536); out.toByteArray()
                     }
-                    val imported = AgentConfig.parse(String(bytes, Charsets.UTF_8))
-                    configStore.save(imported)
-                    url.setText(imported.origin); token.setText(imported.token); targetPackage.setText(imported.targetPackage)
+                    val imported=AgentConfig.parse(String(bytes,Charsets.UTF_8)).copy(notificationsEnabled=false)
+                    store.save(imported); current=imported; url.setText(imported.origin); token.setText(imported.token); dirty=false; sync()
                 }
-                53 -> {
-                    check(!NetworkCapture.running)
-                    contentResolver.openOutputStream(uri, "wt")!!.use { out -> java.io.File(filesDir, "network-last.pcap").inputStream().use { it.copyTo(out) } }
-                }
+                53 -> { check(!NetworkCapture.running); contentResolver.openOutputStream(uri,"wt")!!.use { out -> java.io.File(filesDir,"network-last.pcap").inputStream().use { it.copyTo(out) } } }
             }
         }.onSuccess { toast(R.string.config_done) }.onFailure { toast(R.string.config_invalid) }
     }
-    private fun setStatus(text: String) { runOnUiThread { status.text = text } }
-
-    private fun requestShizuku() {
-        try {
-            check(Shizuku.pingBinder()) { "Start Shizuku (wireless debugging) first" }
-            when {
-                Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED -> setStatus(getString(R.string.already_granted))
-                Shizuku.shouldShowRequestPermissionRationale() -> setStatus(getString(R.string.open_shizuku))
-                else -> Shizuku.requestPermission(321)
-            }
-        } catch (e: Exception) { setStatus(e.message ?: "Shizuku unavailable") }
+    private fun setStatus(value:String) { runOnUiThread { if(::status.isInitialized) status.text=value } }
+    private fun toast(id:Int) { Toast.makeText(this,getString(id),Toast.LENGTH_LONG).show() }
+    override fun onStart() { super.onStart(); androidx.core.content.ContextCompat.registerReceiver(this,receiver,IntentFilter(AgentService.ACTION_STATUS),androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED); receiverRegistered=true }
+    override fun onResume() {
+        super.onResume()
+        if(notificationPermissionPending) { notificationPermissionPending=false; if(notificationAccess()) enableNotifications() }
+        sync()
     }
-
-    private fun startAgent(action: String) {
-        try {
-            check(Shizuku.pingBinder()) { "Shizuku is not running" }
-            check(Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) { "Grant Shizuku permission first" }
-            val service = Intent(this, AgentService::class.java).setAction(action)
-            if (action == AgentService.ACTION_CONNECT) {
-                service.putExtra(AgentService.EXTRA_URL, url.text.toString().trim())
-                service.putExtra(AgentService.EXTRA_TOKEN, token.text.toString())
-            }
-            startForegroundService(service)
-            setStatus(getString(R.string.starting))
-        } catch (e: Exception) { setStatus(e.message ?: "Agent failed") }
-    }
-
-    override fun onStart() {
-        super.onStart()
-        val filter = IntentFilter(AgentService.ACTION_STATUS)
-        androidx.core.content.ContextCompat.registerReceiver(this, receiver, filter,
-            androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
-    }
-
-    override fun onStop() {
-        persistConfig()
-        unregisterReceiver(receiver)
-        super.onStop()
-    }
-
-    override fun onDestroy() {
-        Shizuku.removeRequestPermissionResultListener(permissionListener)
-        Shizuku.removeBinderReceivedListener(receivedListener)
-        super.onDestroy()
-    }
+    override fun onStop() { persist(); tokenVisibility.setSelection(0); if(receiverRegistered) { unregisterReceiver(receiver); receiverRegistered=false }; super.onStop() }
+    override fun onSaveInstanceState(out:Bundle) { out.putInt("tab",tab); super.onSaveInstanceState(out) }
+    override fun onDestroy() { handler.removeCallbacks(saveDraft); Shizuku.removeRequestPermissionResultListener(permissionListener); Shizuku.removeBinderReceivedListener(receivedListener); super.onDestroy() }
 }

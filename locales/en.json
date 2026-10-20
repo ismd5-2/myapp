@@ -4074,7 +4074,7 @@
     "retry_same": "Response not confirmed. Check the same request ID again? An accepted action will not be dispatched twice.",
     "guide": "Install Android Agent, start Shizuku with Wireless Debugging and grant Agent permission. Add a device here, enter the HTTPS server origin and token in Agent, then connect. Enable the Agent keyboard for Unicode input. Open a device to view screen images about every 2 seconds, inspect elements, click and swipe. One admin session holds a 60-second control lease, renewed while viewing. Use Stop in the phone notification to end the session. Restart Shizuku after rebooting the phone. Secure windows may not be captured; screen locks are not bypassed. Unknown outcomes require device inspection, never automatic action replay. History excludes entered text and images; screen images and UI trees are held only in memory while connected.",
     "network_title": "Network Inspector",
-    "network_guide": "Start Inspector, grant VPN permission and select one app on the phone, then connect Agent. This table records TCP/UDP metadata, observable DNS/SNI and offered/selected TLS versions. ServerHello does not certify TLS completion; a connection error does not prove a certificate error. HTTPS is not decrypted; QUIC/ECH may hide hostnames. Action IDs are temporal correlations (15 seconds), not proof of causation. History retains up to 7 days/5,000 connections per device; Agent tracks up to 500 per session. JSON export includes up to 1,000 matching rows. Up to 10 MiB of PCAP is exported only on the phone after stopping. Other VPNs are replaced; stop/restart after a network change. Stop Inspector ends network observation while UI control continues.",
+    "network_guide": "Start Inspector, grant VPN permission and select one or more apps on the phone, then connect Agent. This table records TCP/UDP metadata, observable DNS/SNI and offered/selected TLS versions. ServerHello does not certify TLS completion; a connection error does not prove a certificate error. HTTPS is not decrypted; QUIC/ECH may hide hostnames. Action IDs are temporal correlations (15 seconds), not proof of causation. History retains up to 7 days/5,000 connections per device; Agent tracks up to 500 per session. JSON export includes up to 1,000 matching rows. Up to 10 MiB of PCAP is exported only on the phone after stopping. Other VPNs are replaced; stop/restart after a network change. Stop Inspector ends network observation while UI control continues. With multiple apps, records identify the selected package group, not the exact app of each flow; select one app for app attribution.",
     "network_not_observed": "Not observed",
     "network_search": "Filter hostname, IP, package",
     "network_transport": "Transport",
@@ -4102,6 +4102,13 @@
     "network_client_hello": "ClientHello observed",
     "network_server_hello": "ServerHello observed",
     "network_pcap_full": "PCAP reached 10 MiB limit",
-    "network_flow_limit": "500-flow capture limit; forwarding continues"
+    "network_flow_limit": "500-flow capture limit; forwarding continues",
+    "network_group": "Application group",
+    "notification_title": "App notifications",
+    "notification_filter": "Filter app name or package",
+    "notification_subject": "Title",
+    "notification_text": "Content",
+    "notification_details": "Details",
+    "notification_guide": "In Agent → Notifications, search app names/packages, inspect logos and Details, select multiple apps, then choose On and grant Android Notification access. Enable the system connection under Connection. Only newly posted notifications from selected apps are forwarded; existing notification history is not imported. This table updates live; Filter / reload searches app/package, and Details shows the full text. Requires android.read. Content is encrypted at rest; retention is up to 7 days/5,000 notifications per device. Agent buffers up to 200 notifications in RAM offline and retries with deduplication; process death can lose unsent events. Choose Off or revoke notification access to stop and clear the unsent queue; server history expires by policy. Android may redact OTPs or sensitive content; work profiles and unsupported apps may be unavailable. Android and lock-screen restrictions are not bypassed."
   }
 }
