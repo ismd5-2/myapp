@@ -807,7 +807,7 @@
     };
     const onChanged = data => {
       if (!active()) return;
-      if (data.deleted && !managing) {
+      if ((data.deleted || data.revoked) && !managing) {
         android().catch(fail);
         return;
       }

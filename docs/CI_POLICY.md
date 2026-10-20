@@ -1,3 +1,7 @@
+## Android Agent merge gate · 2026-10-21
+
+Agent native/transport changes require the latest pull-request Android Agent workflow for the exact current head to complete successfully, including both Android Agent APK and Android Agent transport jobs. Fast CI success alone is insufficient. Auto Merge re-evaluates after Android Agent completion and continues to exclude CI/deploy infrastructure changes from automatic merge. Failed, missing or skipped native jobs do not authorize merge. This does not dispatch Full CI; Full CI remains owner-requested only.
+
 ## Full CI execution budget — 2026-10-13
 
 Job Full regression checks tối đa 25 phút; vẫn chỉ chạy theo yêu cầu chủ repository. Ngân sách đủ cho release checks, integration và toàn bộ ma trận Chromium khi các bài wallet/deposit/affiliate chạy đến cuối. Không bỏ qua assertion hoặc coi skipped là PASS.

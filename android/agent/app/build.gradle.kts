@@ -18,7 +18,12 @@ android {
     }
 
     buildFeatures { aidl = true }
-    testOptions { unitTests.isIncludeAndroidResources = true }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            it.testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -28,6 +33,7 @@ android {
 
 dependencies {
     implementation(files("libs/hev-socks5-tunnel-2.19.1.aar"))
+    testImplementation("org.conscrypt:conscrypt-openjdk-uber:2.5.2")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
     testImplementation("org.robolectric:robolectric:4.14.1")
@@ -51,3 +57,8 @@ val verifyInspectorTunnel by tasks.registering {
     }
 }
 tasks.named("preBuild") { dependsOn(verifyInspectorTunnel) }
+
+// Robolectric runs on a Linux JVM; ship Android Conscrypt only in the APK.
+configurations.matching { it.name.endsWith("UnitTestRuntimeClasspath") }.configureEach {
+    exclude(group = "org.conscrypt", module = "conscrypt-android")
+}

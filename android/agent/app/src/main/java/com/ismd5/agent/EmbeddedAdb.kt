@@ -18,7 +18,14 @@ import rikka.shizuku.Shizuku
 
 /** Pairing identity stays in Android Keystore and is never included in config export. */
 object EmbeddedAdb {
+    @Volatile private var bridge:android.os.IBinder?=null
     @Volatile var attached=false
+    fun received(binder:android.os.IBinder) {bridge=binder;attached=true}
+    fun stop() {
+        val current=bridge
+        bridge=null;attached=false
+        if(current!=null) runCatching {moe.shizuku.server.IShizukuService.Stub.asInterface(current).exit()}
+    }
     private val busy=AtomicBoolean(false)
     private val worker=Executors.newSingleThreadExecutor()
     private fun manager():AbsAdbConnectionManager {

@@ -81,3 +81,35 @@ test("CI efficiency preserves mandatory release gates", () => {
   }
   assert.ok(read("scripts/ci-fast.js").includes('add("test/unit/ci-auto-merge.test.js")'));
 });
+
+test("Android changes wait for exact-head native APK and transport success before auto merge", () => {
+  const merge = read(".github/workflows/auto-merge.yml");
+  assert.match(merge, /- Android Agent/);
+  assert.ok(merge.includes("android-agent.yml/runs?event=pull_request&head_sha=$HEAD_SHA"));
+  for (const name of ["Android Agent APK", "Android Agent transport"]) assert.ok(merge.includes(name));
+  assert.ok(merge.includes("length == 2"));
+  assert.ok(merge.indexOf("ANDROID_RUNS=") < merge.indexOf("gh pr merge"));
+  assert.ok(merge.includes('select(.status == "completed" and .conclusion == "success")'));
+});
+
+test("Android auto-merge path gate covers every Agent transport entrypoint", () => {
+  const merge = read(".github/workflows/auto-merge.yml");
+  const line = merge.split("\n").find(line => line.includes("grep -Eq '^(android/agent/"));
+  const expression = line.slice(line.indexOf("grep -Eq '") + 10, line.lastIndexOf("'"));
+  const pattern = new RegExp(expression);
+  for (const file of [
+    "android/agent/app/build.gradle.kts",
+    "services/androidDevices.js",
+    "services/androidNotifications.js",
+    "services/realtime.js",
+    "models/AndroidCommand.js",
+    "routers/androidDevices.js",
+    "public/js/admin/android.js",
+    "test/acceptance/android-agent.test.js",
+    "test/unit/android-protocol.test.js",
+    ".github/workflows/android-agent.yml"
+  ])
+    assert.ok(pattern.test(file), file);
+  for (const file of ["services/users.js", "models/User.js", "docs/README.md"])
+    assert.equal(pattern.test(file), false, file);
+});

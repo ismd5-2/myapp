@@ -166,7 +166,7 @@ class MainActivity : Activity() {
         ui.button(permission,getString(R.string.control_setup)) {setupControl()}
         ui.button(permission,getString(R.string.inspect_local)) {inspect()}
         val image=ui.card(this,getString(R.string.control_image_interval),getString(R.string.control_image_hint))
-        imageInterval=ui.select(image,listOf("0,5","1","2","3","5","10").map {getString(R.string.control_seconds,it)}) {index ->
+        imageInterval=ui.select(image,intervals.map {getString(R.string.control_seconds,java.text.NumberFormat.getNumberInstance(resources.configuration.locales[0]).format(it/1000.0))}) {index ->
             if(!syncing && current.frameIntervalMs!=intervals[index]) {
                 current=current.copy(frameIntervalMs=intervals[index]);changed()
             }
@@ -276,6 +276,7 @@ class MainActivity : Activity() {
         shizukuReady() && (controlPrefs.mode!=ControlMode.EMBEDDED || EmbeddedAdb.attached)
     private fun restoreControl() {
         if(!controlPrefs.control || restoringControl) return
+        if(controlPrefs.mode==ControlMode.EXTERNAL) LegacyShizukuProvider.activate(this)
         if(controlPrefs.mode==ControlMode.EMBEDDED && !controlReady()) {
             restoringControl=true
             EmbeddedAdb.start(this,null) {ok ->
@@ -291,7 +292,7 @@ class MainActivity : Activity() {
                 controlPrefs.control=true
                 startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
             }
-            ControlMode.EXTERNAL -> {controlPrefs.control=true;requestShizuku()}
+            ControlMode.EXTERNAL -> {controlPrefs.control=true;LegacyShizukuProvider.activate(this);requestShizuku()}
             ControlMode.EMBEDDED -> embeddedDialog()
         }
     }
@@ -380,6 +381,7 @@ class MainActivity : Activity() {
                         require(out.size()<=65536); out.toByteArray()
                     }
                     val imported=AgentConfig.parse(String(bytes,Charsets.UTF_8)).copy(notificationsEnabled=false)
+                    EmbeddedAdb.stop()
                     controlPrefs.remote=false;controlPrefs.control=false
                     stopService(Intent(this,AgentService::class.java))
                     store.save(imported); current=imported; url.setText(imported.origin); token.setText(imported.token); dirty=false; sync()
