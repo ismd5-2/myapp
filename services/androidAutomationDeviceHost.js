@@ -118,7 +118,7 @@ async function execute(req, deviceId, workflow, options = {}) {
     if (!baseline?.connectionId || baseline.controller !== session) throw fail("DEVICE_OFFLINE");
     const connectionId = baseline.connectionId;
     const host = {
-      runId: crypto.randomUUID(),
+      runId: options.runId || crypto.randomUUID(),
       signal: controller.signal,
       timeoutMs: options.timeoutMs ?? 120000,
       authorize: async ({ scope }) => {
