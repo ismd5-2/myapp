@@ -153,7 +153,6 @@ test("S2 requires expected revision before enabling a script", async () => {
   }
 });
 
-
 test("S2 capability manifest advertises JSON only and validates without execution", () => {
   const mock = mocks();
   try {
@@ -168,5 +167,7 @@ test("S2 capability manifest advertises JSON only and validates without executio
     assert.match(report.digest, /^[a-f0-9]{64}$/);
     assert(!("workflow" in report));
     assert.equal(mock.log.length, 0);
-  } finally { mock.restore(); }
+  } finally {
+    mock.restore();
+  }
 });

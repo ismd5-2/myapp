@@ -163,52 +163,74 @@ test("S2 needs trusted host callbacks and bounded execution time", async () => {
   await assert.rejects(() => runWorkflow(base(), h), /TIMEOUT_UNKNOWN/);
 });
 
-
 test("S2 conditions choose one branch from fresh UI text", async () => {
   const plan = base();
-  plan.steps = [{
-    type: "ifText",
-    selector: { resourceId: "abc.xyz:id/state" }, operator: "equals", value: "Active",
-    then: [{ type: "readText", selector: { resourceId: "abc.xyz:id/state" }, output: "active" }],
-    else: [{ type: "sleep", ms: 1 }]
-  }];
+  plan.steps = [
+    {
+      type: "ifText",
+      selector: { resourceId: "abc.xyz:id/state" },
+      operator: "equals",
+      value: "Active",
+      then: [{ type: "readText", selector: { resourceId: "abc.xyz:id/state" }, output: "active" }],
+      else: [{ type: "sleep", ms: 1 }]
+    }
+  ];
   const h = host();
   const result = await runWorkflow(plan, h);
   assert.deepEqual(result.outputs, { active: "Active" });
-  assert.deepEqual(h.calls.map(call => call.name), ["inspect", "inspect"]);
+  assert.deepEqual(
+    h.calls.map(call => call.name),
+    ["inspect", "inspect"]
+  );
   assert(h.events.every(event => !JSON.stringify(event).includes("Active")));
 });
 
 test("S2 repeat performs only a bounded number of authorized device operations", async () => {
   const plan = base();
-  plan.steps = [{
-    type: "repeat", times: 2,
-    steps: [{ type: "tapElement", selector: { resourceId: "abc.xyz:id/details" } }]
-  }];
+  plan.steps = [
+    {
+      type: "repeat",
+      times: 2,
+      steps: [{ type: "tapElement", selector: { resourceId: "abc.xyz:id/details" } }]
+    }
+  ];
   const h = host();
   const result = await runWorkflow(plan, h);
   assert.equal(result.status, "completed");
-  assert.deepEqual(h.calls.map(command => command.name),
-    ["inspect", "tap_element", "inspect", "tap_element"]);
+  assert.deepEqual(
+    h.calls.map(command => command.name),
+    ["inspect", "tap_element", "inspect", "tap_element"]
+  );
 });
 
 test("S2 rejects loops and conditionals that exceed worst-case budget", () => {
   const plan = base();
-  plan.steps = [{
-    type: "repeat", times: 10,
-    steps: [{ type: "sleep", ms: 5000 }]
-  }];
+  plan.steps = [
+    {
+      type: "repeat",
+      times: 10,
+      steps: [{ type: "sleep", ms: 5000 }]
+    }
+  ];
   assert.throws(() => validateWorkflow(plan), /SLEEP_BUDGET/);
   plan.steps = [{ type: "repeat", times: 11, steps: [{ type: "sleep", ms: 1 }] }];
   assert.throws(() => validateWorkflow(plan), /INVALID_STEP/);
-  plan.steps = [{
-    type: "ifText", selector: { text: "Active" }, operator: "equals", value: "Active",
-    then: [{ type: "command", operation: "shell", args: {} }]
-  }];
+  plan.steps = [
+    {
+      type: "ifText",
+      selector: { text: "Active" },
+      operator: "equals",
+      value: "Active",
+      then: [{ type: "command", operation: "shell", args: {} }]
+    }
+  ];
   assert.throws(() => validateWorkflow(plan), /INVALID_STEP/);
-  plan.steps = [{
-    type: "repeat", times: 10,
-    steps: [{ type: "repeat", times: 10, steps: [{ type: "sleep", ms: 1 }] }]
-  }];
+  plan.steps = [
+    {
+      type: "repeat",
+      times: 10,
+      steps: [{ type: "repeat", times: 10, steps: [{ type: "sleep", ms: 1 }] }]
+    }
+  ];
   assert.throws(() => validateWorkflow(plan), /WORKFLOW_BUDGET/);
 });
