@@ -117,7 +117,7 @@
     <string name="control_needs_setup">Đang bật — cần thiết lập hoặc cấp quyền</string>
     <string name="control_stop_before_switch">Hãy tắt phiên Dashboard và điều khiển trước khi đổi chế độ.</string>
     <string name="control_setup">Thiết lập quyền điều khiển</string>
-    <string name="control_pair_guide">Android 11+: bật Tùy chọn nhà phát triển → Gỡ lỗi không dây. Mở Ghép nối bằng mã, nhập cổng ghép nối và mã 6 số bên dưới. Sau đó dùng cổng kết nối ở màn hình Gỡ lỗi không dây (khác cổng ghép nối), hoặc để trống để tự tìm. Sau khi khởi động lại máy có thể cần bật lại Gỡ lỗi không dây. Khóa ghép đôi không nằm trong file xuất cấu hình.</string>
+    <string name="control_pair_guide">Android 11+: nhấn Ghép nối qua thông báo, sau đó giữ cửa sổ Gỡ lỗi không dây → Ghép nối thiết bị bằng mã đang mở. Kéo thanh thông báo và nhập 6 số ngay tại đó, không quay lại Agent. Cổng ghép nối được tìm tự động; nếu không tìm được, nhập cổng:mã trong cùng thông báo. Khi ghép nối thành công, quay lại đây để khởi động dịch vụ tích hợp. Cổng kết nối khác cổng ghép nối; để trống để tự tìm. Khóa ghép nối không có trong cấu hình xuất.</string>
     <string name="control_wireless_settings">Mở Gỡ lỗi không dây</string>
     <string name="control_pair_port">Cổng ghép nối</string>
     <string name="control_pair_code">Mã ghép nối (6 số)</string>
@@ -132,4 +132,15 @@
     <string name="control_image_hint">Lưu tự động và có trong file xuất cấu hình. Chu kỳ tối thiểu giữa các lần chụp; ảnh có thể chậm hơn khi mạng yếu hoặc đang thao tác. Chỉ chụp khi Admin đang xem.</string>
     <string name="control_seconds">%1$s giây</string>
     <string name="ui_close">Đóng</string>
+    <string name="pair_channel">Ghép nối gỡ lỗi Wi-Fi</string>
+    <string name="pair_title">Ghép nối Android Agent</string>
+    <string name="pair_reply">Nhập mã ghép nối</string>
+    <string name="pair_input_hint">Mã 6 số hoặc cổng:mã</string>
+    <string name="pair_waiting">Giữ cửa sổ Gỡ lỗi không dây → Ghép nối thiết bị bằng mã đang mở. Kéo thanh thông báo, nhấn Nhập mã ghép nối, nhập 6 số rồi gửi. Agent sẽ tự tìm cổng ghép nối.</string>
+    <string name="pair_working">Đang tìm cổng ghép nối trên điện thoại và ghép nối… Hãy giữ cửa sổ mã đang mở.</string>
+    <string name="pair_invalid">Nhập đúng 6 chữ số. Nếu không tự tìm được cổng, nhập cổng:mã (ví dụ 37123:012345).</string>
+    <string name="pair_discovery_failed">Không tìm được cổng ghép nối. Giữ cửa sổ mã đang mở và nhập cổng:mã tại đây, ví dụ 37123:012345.</string>
+    <string name="pair_expired">Phiên ghép nối đã hết hạn. Mở Android Agent và bắt đầu ghép nối qua thông báo lại.</string>
+    <string name="pair_permission">Cho phép thông báo của Android Agent và bật kênh Ghép nối gỡ lỗi Wi-Fi, sau đó thử lại.</string>
+    <string name="pair_begin">Ghép nối qua thông báo</string>
 </resources>

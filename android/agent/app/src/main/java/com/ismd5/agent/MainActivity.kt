@@ -153,7 +153,7 @@ class MainActivity : Activity() {
             if(!syncing && position!=controlPrefs.mode.ordinal) {
                 if(AgentService.connectionEnabled || controlPrefs.control) {
                     toast(R.string.control_stop_before_switch);sync()
-                } else {controlPrefs.mode=ControlMode.entries[position];current=current.copy(controlMode=controlPrefs.mode);changed();sync()}
+                } else {stopService(Intent(this@MainActivity,AdbPairingService::class.java));controlPrefs.mode=ControlMode.entries[position];current=current.copy(controlMode=controlPrefs.mode);changed();sync()}
             }
         }
         controlChoice=ui.radio(permission) {enabled ->if(!syncing) {
@@ -303,18 +303,7 @@ class MainActivity : Activity() {
             runCatching {startActivity(Intent("android.settings.WIRELESS_DEBUGGING_SETTINGS"))}
                 .onFailure {startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))}
         }
-        val pairPort=ui.field(content,getString(R.string.control_pair_port),"37000",InputType.TYPE_CLASS_NUMBER)
-        val code=ui.field(content,getString(R.string.control_pair_code),"",InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD)
-        pairPort.filters=arrayOf(android.text.InputFilter.LengthFilter(5));code.filters=arrayOf(android.text.InputFilter.LengthFilter(6))
-        code.importantForAutofill=View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
-        code.isSaveEnabled=false;pairPort.isSaveEnabled=false
-        ui.button(content,getString(R.string.control_pair)) {
-            val port=pairPort.text.toString().toIntOrNull()
-            val secret=code.text.toString()
-            code.text.clear()
-            if(port==null || port !in 1..65535 || !Regex("[0-9]{6}").matches(secret)) toast(R.string.control_invalid_pair)
-            else EmbeddedAdb.pair(this,port,secret) {ok ->toast(if(ok) R.string.control_pair_done else R.string.control_pair_failed)}
-        }
+        ui.button(content,getString(R.string.pair_begin)) { beginNotificationPairing() }
         val connectPort=ui.field(content,getString(R.string.control_connect_port),"",InputType.TYPE_CLASS_NUMBER)
         connectPort.filters=arrayOf(android.text.InputFilter.LengthFilter(5));connectPort.isSaveEnabled=false
         ui.button(content,getString(R.string.control_start)) {
@@ -332,6 +321,30 @@ class MainActivity : Activity() {
         }
         AlertDialog.Builder(this).setTitle(R.string.control_embedded).setView(ScrollView(this).apply {addView(content)})
             .setNegativeButton(R.string.ui_close,null).show()
+    }
+    private fun beginNotificationPairing() {
+        if(controlPrefs.mode!=ControlMode.EMBEDDED) return
+        if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS),45)
+            return
+        }
+        if(!AdbPairingService.notificationsAllowed(this)) {
+            toast(R.string.pair_permission)
+            startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,packageName))
+            return
+        }
+        runCatching {
+            startForegroundService(Intent(this,AdbPairingService::class.java).setAction(AdbPairingService.BEGIN))
+            runCatching {startActivity(Intent("android.settings.WIRELESS_DEBUGGING_SETTINGS"))}
+                .onFailure {startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))}
+        }.onFailure {toast(R.string.control_pair_failed)}
+    }
+    override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<out String>,grantResults:IntArray) {
+        super.onRequestPermissionsResult(requestCode,permissions,grantResults)
+        if(requestCode==45) {
+            if(grantResults.firstOrNull()==PackageManager.PERMISSION_GRANTED) beginNotificationPairing()
+            else toast(R.string.pair_permission)
+        }
     }
     private fun shizukuReady()=runCatching { Shizuku.pingBinder() && Shizuku.checkSelfPermission()==PackageManager.PERMISSION_GRANTED }.getOrDefault(false)
     private fun requestShizuku() {
@@ -381,6 +394,7 @@ class MainActivity : Activity() {
                         require(out.size()<=65536); out.toByteArray()
                     }
                     val imported=AgentConfig.parse(String(bytes,Charsets.UTF_8)).copy(notificationsEnabled=false)
+                    stopService(Intent(this,AdbPairingService::class.java))
                     EmbeddedAdb.stop()
                     controlPrefs.remote=false;controlPrefs.control=false
                     stopService(Intent(this,AgentService::class.java))

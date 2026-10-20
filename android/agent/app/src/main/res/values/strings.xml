@@ -117,7 +117,7 @@
     <string name="control_needs_setup">On — setup or permission required</string>
     <string name="control_stop_before_switch">Turn the Dashboard session and control Off before changing modes.</string>
     <string name="control_setup">Set up control</string>
-    <string name="control_pair_guide">Android 11+: enable Developer options → Wireless debugging. Open Pair using code and enter the pairing port and six-digit code below. Then use the connection port from the main Wireless debugging page (different from the pairing port), or leave it blank for discovery. After reboot you may need to enable Wireless debugging again. The pairing key is excluded from configuration exports.</string>
+    <string name="control_pair_guide">Android 11+: tap Pair through notification, then keep Wireless debugging → Pair device with pairing code open. Pull down notifications and enter the six-digit code there without returning to Agent. The pairing port is discovered automatically; enter port:code in the same notification if discovery fails. After successful pairing, return here to start the embedded service. The connection port is different; leave it blank for discovery. Pairing keys are excluded from configuration exports.</string>
     <string name="control_wireless_settings">Open Wireless debugging</string>
     <string name="control_pair_port">Pairing port</string>
     <string name="control_pair_code">Pairing code (6 digits)</string>
@@ -132,4 +132,15 @@
     <string name="control_image_hint">Saved automatically and included in configuration exports. Minimum interval between capture starts; images can arrive more slowly during commands or on slow networks. Captures run only while an Admin is watching.</string>
     <string name="control_seconds">%1$s seconds</string>
     <string name="ui_close">Close</string>
+    <string name="pair_channel">Wi-Fi debugging pairing</string>
+    <string name="pair_title">Pair Android Agent</string>
+    <string name="pair_reply">Enter pairing code</string>
+    <string name="pair_input_hint">6-digit code or port:code</string>
+    <string name="pair_waiting">Keep the Wireless debugging → Pair device with pairing code window open. Pull down notifications, tap Enter pairing code, enter the six digits and send. The pairing port is found automatically.</string>
+    <string name="pair_working">Finding the local pairing port and pairing… Keep the pairing window open.</string>
+    <string name="pair_invalid">Enter exactly six digits. If automatic discovery fails, enter port:code (for example 37123:012345).</string>
+    <string name="pair_discovery_failed">Local pairing port not found. Keep the pairing window open and enter its port:code here, for example 37123:012345.</string>
+    <string name="pair_expired">Pairing session expired. Open Android Agent and start notification pairing again.</string>
+    <string name="pair_permission">Allow Android Agent notifications and enable the Wi-Fi debugging pairing notification channel, then try again.</string>
+    <string name="pair_begin">Pair through notification</string>
 </resources>
