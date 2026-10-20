@@ -20,7 +20,7 @@ class EmbeddedShizukuProvider:ContentProvider() {
         if(method!="attach" || prefs.mode!=ControlMode.EMBEDDED || !prefs.control) return null
         val binder=extras?.getBinder("service") ?: return null
         Shizuku.onBinderReceived(binder,ctx.packageName)
-        EmbeddedAdb.attached=true
+        EmbeddedAdb.received(binder)
         return Bundle().apply {putBoolean("ok",true)}
     }
     override fun query(uri:Uri,p:Array<out String>?,s:String?,a:Array<out String>?,o:String?):Cursor?=null

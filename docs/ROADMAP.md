@@ -1,7 +1,8 @@
 ## Android Agent APK gate follow-up · 2026-10-20
 
 PR128 was automatically merged by the pre-existing Fast-CI-only bot before the Android job completed. Server/transport/browser checks passed and runtime e6b7677 is healthy, but its APK test job failed loading Android Conscrypt JNI in the Linux Robolectric JVM. Follow-up uses OpenJDK Conscrypt only for unit tests, retains Android Conscrypt in the APK, adds full failure reports and caches external binder handoff when changing modes. Auto Merge now waits for both named Android jobs on the exact latest head and re-evaluates after Android Agent completion; skipped/missing/failed APK jobs cannot authorize merging. Full CI remains explicit-only. Final native/CI/deploy evidence belongs to the follow-up PR.
-\n## Android Agent 0.5.0 — selectable control and reliability · 2026-10-20
+
+## Android Agent 0.5.0 — selectable control and reliability · 2026-10-20
 
 App-scoped embedded Shizuku 13 Binder protocol starts via an on-device paired ADB transport; only the Agent UID and fixed UiShellService are accepted. This is a restricted Agent backend, not a replacement manager for other Shizuku apps. Pairing and start are inside Agent, Android 11+ primary user; no separate Shizuku app is required. Accessibility Service is selectable with explicit Android consent, and external Shizuku remains a compatibility option. Switching requires Dashboard/control Off; no action retries across backends.
 

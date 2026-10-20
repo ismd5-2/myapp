@@ -381,6 +381,7 @@ class MainActivity : Activity() {
                         require(out.size()<=65536); out.toByteArray()
                     }
                     val imported=AgentConfig.parse(String(bytes,Charsets.UTF_8)).copy(notificationsEnabled=false)
+                    EmbeddedAdb.stop()
                     controlPrefs.remote=false;controlPrefs.control=false
                     stopService(Intent(this,AgentService::class.java))
                     store.save(imported); current=imported; url.setText(imported.origin); token.setText(imported.token); dirty=false; sync()

@@ -134,7 +134,7 @@ class AgentService : Service() {
             if(!prefs.control) {
                 if(isBound) runCatching {Shizuku.unbindUserService(serviceArgs,connection,true)}
                 isBound=false;shell=null
-                if(prefs.mode==ControlMode.EMBEDDED && EmbeddedAdb.attached) runCatching {Shizuku.exit()}
+                if(prefs.mode==ControlMode.EMBEDDED && EmbeddedAdb.attached) EmbeddedAdb.stop()
                 if(!connectionEnabled) stopSelf()
             }
         } else if (intent?.action == ACTION_INSPECT) {
@@ -195,7 +195,7 @@ class AgentService : Service() {
     private fun sendFrame(current: Socket?) {
         if (current == null || !current.connected() || socket !== current || stopped) return
         val data = JSONObject((activeControl() ?: error("CONTROL_OFFLINE")).capture())
-        if (socket === current && current.connected()) current.emit("frame", data)
+        if (prefs.control && !stopped && socket === current && current.connected()) current.emit("frame", data)
     }
     private fun processCommand(current: Socket, payload: JSONObject) {
         val requestId = payload.optString("requestId")
