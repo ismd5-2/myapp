@@ -52,22 +52,24 @@ object EmbeddedAdb {
         require(port in 1..65535 && Regex("[0-9]{6}").matches(code))
         run(context,done) {m->check(m.pair("127.0.0.1",port,code))}
     }
-    fun start(context:Context,port:Int?,done:(Boolean)->Unit) {
+    fun start(context:Context,port:Int?,valid:()->Boolean={true},done:(Boolean)->Unit) {
         run(context,done) {m->
+            check(valid()) {"PAIR_CANCELLED"}
             check(context.applicationInfo.uid/100000==0) {"PRIMARY_USER_REQUIRED"}
             val prefs=AgentControlPrefs(context)
             check(prefs.control && prefs.mode==ControlMode.EMBEDDED)
             if(attached && runCatching {Shizuku.pingBinder()}.getOrDefault(false)) return@run
             // mDNS supplies only the local service port; the transport always connects to loopback.
             val discovered=port ?: LocalAdbDiscovery.find(context,8000)
-            check(m.connect("127.0.0.1",discovered))
+            check(valid() && m.connect("127.0.0.1",discovered))
+            check(valid() && prefs.control && prefs.mode==ControlMode.EMBEDDED)
             val apk=context.applicationInfo.sourceDir
             require(!apk.contains("'") && !apk.contains("\n"))
             val command="CLASSPATH='$apk' /system/bin/app_process /system/bin com.ismd5.agent.EmbeddedShellMain >/dev/null 2>&1 </dev/null &"
             m.openStream("shell:$command").use {stream->stream.openInputStream().use {it.readBytes()}}
             val deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(6)
-            while(!attached && System.nanoTime()<deadline) Thread.sleep(60)
-            check(attached && Shizuku.pingBinder())
+            while(valid() && !attached && System.nanoTime()<deadline) Thread.sleep(60)
+            check(valid() && attached && Shizuku.pingBinder())
         }
     }
     private fun run(context:Context,done:(Boolean)->Unit,task:(AbsAdbConnectionManager)->Unit) {

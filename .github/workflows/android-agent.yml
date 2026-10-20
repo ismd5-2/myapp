@@ -80,6 +80,7 @@ jobs:
           path: |
             android/agent/app/build/test-results/testDebugUnitTest/*.xml
             android/agent/app/build/reports/lint-results-debug.xml
+            android/agent/app/build/reports/agent-ui/*.png
           retention-days: 7
       - uses: actions/upload-artifact@v4
         with:

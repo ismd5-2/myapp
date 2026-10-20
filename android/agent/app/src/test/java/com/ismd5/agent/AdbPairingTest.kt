@@ -2,6 +2,8 @@ package com.ismd5.agent
 
 import android.app.*
 import android.content.Intent
+import android.net.nsd.NsdServiceInfo
+import android.os.Bundle
 import android.os.Looper
 import org.junit.Assert.*
 import org.junit.Test
@@ -11,66 +13,105 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
+import java.io.Closeable
 import java.time.Duration
 
 @RunWith(org.robolectric.RobolectricTestRunner::class)
 @Config(sdk=[34])
 @LooperMode(LooperMode.Mode.PAUSED)
 class AdbPairingTest {
-    @org.junit.Before fun allowNotifications() {
-        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+    class FakeService:AdbPairingService() {
+        lateinit var found:(Int?)->Unit
+        var paired:((Boolean)->Unit)?=null
+        var started:((Boolean)->Unit)?=null
+        var guard:(()->Boolean)?=null
+        var pairs=0;var starts=0;var closed=0
+        override fun watchPairing(found:(Int?)->Unit):Closeable {this.found=found;return Closeable {closed++}}
+        override fun pair(port:Int,code:String,done:(Boolean)->Unit) {pairs++;assertEquals(37123,port);assertEquals("012345",code);paired=done}
+        override fun startControl(valid:()->Boolean,done:(Boolean)->Unit) {starts++;guard=valid;started=done}
     }
-    @Test fun deniedNotificationsCannotStartAHiddenPairingSession() {
-        val context=RuntimeEnvironment.getApplication()
+    private val context get()=RuntimeEnvironment.getApplication()
+    private val manager get()=shadowOf(context.getSystemService(NotificationManager::class.java))
+    @org.junit.Before fun setup() {
+        shadowOf(context).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        AgentControlPrefs(context).apply {mode=ControlMode.EMBEDDED;control=false;remote=false}
+    }
+    private fun begin(service:AdbPairingService) {service.onStartCommand(Intent().setAction(AdbPairingService.BEGIN),0,1)}
+    private fun notification()=manager.getNotification(AdbPairingService.ID)
+    private fun found(service:FakeService,port:Int?=37123) {service.found(port);shadowOf(Looper.getMainLooper()).idle()}
+    private fun reply(service:FakeService) {
+        val intent=Intent(shadowOf(notification().actions.first {it.remoteInputs!=null}.actionIntent).savedIntent)
+        RemoteInput.addResultsToIntent(arrayOf(RemoteInput.Builder(AdbPairingService.INPUT).build()),intent,Bundle().apply {putCharSequence(AdbPairingService.INPUT,"012345")})
+        service.onStartCommand(intent,0,2)
+    }
+    @Test fun acceptsOnlySixDigitsAndOnlyLocalAdvertisedPorts() {
+        assertEquals("012345",AdbPairingService.parse(" 012345 "))
+        for(value in listOf("","12345","1234567","37123:012345","host:123456","１２３４５６","1".repeat(1000))) assertNull(AdbPairingService.parse(value))
+        val local=NsdServiceInfo().apply {host=java.net.InetAddress.getByName("127.0.0.1");port=37123}
+        assertTrue(LocalAdbDiscovery.local(local))
+        local.host=java.net.InetAddress.getByName("198.51.100.12");assertFalse(LocalAdbDiscovery.local(local))
+        local.host=java.net.InetAddress.getByName("127.0.0.1");local.port=0;assertFalse(LocalAdbDiscovery.local(local))
+    }
+    @Test fun deniedNotificationsCannotStartHiddenPairing() {
         shadowOf(context).denyPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
-        val controller=Robolectric.buildService(AdbPairingService::class.java).create()
-        val service=controller.get()
-        service.onStartCommand(Intent().setAction(AdbPairingService.BEGIN),0,1)
-        assertTrue(shadowOf(service).isStoppedBySelf)
-        assertNull(shadowOf(context.getSystemService(NotificationManager::class.java)).getNotification(AdbPairingService.ID))
-        controller.destroy()
+        val controller=Robolectric.buildService(FakeService::class.java).create();val service=controller.get()
+        begin(service);assertTrue(shadowOf(service).isStoppedBySelf);assertNull(notification());controller.destroy()
     }
-    @Test fun acceptsCodeAndOptionalPortButRejectsMalformedOrOversizedInput() {
-        assertEquals(null to "012345",AdbPairingService.parse(" 012345 "))
-        assertEquals(37123 to "012345",AdbPairingService.parse("37123:012345"))
-        assertEquals(37123 to "012345",AdbPairingService.parse("37123 012345"))
-        for(value in listOf("", "12345","1234567","0:123456","65536:123456","host:123456","abc123456","１２３４５６","1".repeat(1000))) assertNull(value,AdbPairingService.parse(value))
-    }
-    @Test fun replyIsExplicitMutableAuthenticatedAndContainsNoPairingCode() {
-        val context=RuntimeEnvironment.getApplication()
-        AgentControlPrefs(context).mode=ControlMode.EMBEDDED
-        val controller=Robolectric.buildService(AdbPairingService::class.java).create()
-        val service=controller.get()
-        service.onStartCommand(Intent(context,AdbPairingService::class.java).setAction(AdbPairingService.BEGIN),0,1)
-        val n=shadowOf(context.getSystemService(NotificationManager::class.java)).getNotification(AdbPairingService.ID)
-        assertNotNull(n);assertEquals(2,n.actions.size)
-        val action=n.actions[0]
+    @Test fun replyAppearsOnlyAfterDiscoveryAndIsExplicitMutableAndAuthenticated() {
+        val controller=Robolectric.buildService(FakeService::class.java).create();val service=controller.get()
+        begin(service)
+        assertFalse(notification().actions.any {it.remoteInputs!=null})
+        found(service)
+        assertEquals(context.getString(R.string.pair_waiting),notification().extras.getCharSequence(Notification.EXTRA_TEXT))
+        val action=notification().actions[0];val pi=shadowOf(action.actionIntent)
         assertEquals(AdbPairingService.INPUT,action.remoteInputs[0].resultKey)
         assertTrue(action.isAuthenticationRequired)
-        val pi=shadowOf(action.actionIntent)
         assertEquals(AdbPairingService::class.java.name,pi.savedIntent.component!!.className)
-        assertEquals(AdbPairingService.REPLY,pi.savedIntent.action)
         assertTrue(pi.flags and PendingIntent.FLAG_MUTABLE!=0)
-        assertFalse(n.extras.toString().contains("012345"))
+        found(service,null);assertFalse(notification().actions.any {it.remoteInputs!=null})
         controller.destroy()
     }
-    @Test fun staleReplyAndCancelCannotAffectNewSessionAndExpiredSessionHasNoReply() {
-        val context=RuntimeEnvironment.getApplication()
-        AgentControlPrefs(context).mode=ControlMode.EMBEDDED
-        val controller=Robolectric.buildService(AdbPairingService::class.java).create()
-        val service=controller.get();val manager=shadowOf(context.getSystemService(NotificationManager::class.java))
-        fun begin()=service.onStartCommand(Intent().setAction(AdbPairingService.BEGIN),0,1)
-        begin()
-        val old=shadowOf(manager.getNotification(AdbPairingService.ID).actions[1].actionIntent).savedIntent
-        begin()
-        val fresh=shadowOf(manager.getNotification(AdbPairingService.ID).actions[1].actionIntent).savedIntent.getStringExtra(AdbPairingService.SESSION)
-        assertNotEquals(old.getStringExtra(AdbPairingService.SESSION),fresh)
-        service.onStartCommand(old,0,2)
-        assertEquals(fresh,shadowOf(manager.getNotification(AdbPairingService.ID).actions[1].actionIntent).savedIntent.getStringExtra(AdbPairingService.SESSION))
+    @Test fun successfulPairAutomaticallyStartsAndWaitsForBackendReady() {
+        val controller=Robolectric.buildService(FakeService::class.java).create();val service=controller.get()
+        begin(service);found(service);reply(service);assertEquals(1,service.pairs);assertEquals(0,service.starts)
+        assertFalse(notification().extras.toString().contains("012345"))
+        service.paired!!(true)
+        assertEquals(1,service.starts);assertTrue(service.guard!!());assertTrue(AgentControlPrefs(context).control)
+        assertEquals(context.getString(R.string.pair_starting),notification().extras.getCharSequence(Notification.EXTRA_TEXT))
+        service.started!!(true)
+        assertEquals(context.getString(R.string.control_ready),notification().extras.getCharSequence(Notification.EXTRA_TEXT))
+        assertTrue(notification().actions.isNullOrEmpty());assertTrue(AgentControlPrefs(context).control)
+        assertFalse(AdbPairingService.running);controller.destroy()
+    }
+    @Test fun duplicateSendsDoNotRepeatPairingAndCancelPreventsLateStartup() {
+        val controller=Robolectric.buildService(FakeService::class.java).create();val service=controller.get()
+        begin(service);found(service)
+        val cancel=Intent(shadowOf(notification().actions[1].actionIntent).savedIntent)
+        val duplicate=Intent(shadowOf(notification().actions[0].actionIntent).savedIntent)
+        RemoteInput.addResultsToIntent(arrayOf(notification().actions[0].remoteInputs[0]),duplicate,Bundle().apply {putCharSequence(AdbPairingService.INPUT,"012345")})
+        reply(service);service.onStartCommand(duplicate,0,3);assertEquals(1,service.pairs)
+        service.paired!!(true);val guard=service.guard!!
+        service.onStartCommand(cancel,0,4)
+        assertFalse(guard());assertFalse(AgentControlPrefs(context).control)
+        service.started!!(true);assertNull(notification());controller.destroy()
+    }
+    @Test fun oldCancelCannotStopNewSessionAndExpiryRemovesReply() {
+        val controller=Robolectric.buildService(FakeService::class.java).create();val service=controller.get()
+        begin(service);val old=Intent(shadowOf(notification().actions[0].actionIntent).savedIntent)
+        begin(service);found(service)
+        val fresh=shadowOf(notification().actions[0].actionIntent).savedIntent.getStringExtra(AdbPairingService.SESSION)
+        service.onStartCommand(old,0,3)
+        assertEquals(fresh,shadowOf(notification().actions[0].actionIntent).savedIntent.getStringExtra(AdbPairingService.SESSION))
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(AdbPairingService.WINDOW_MS))
-        assertTrue(manager.getNotification(AdbPairingService.ID).actions.isNullOrEmpty())
-        service.onStartCommand(old.setAction(AdbPairingService.REPLY),0,3)
-        assertTrue(shadowOf(service).isStoppedBySelf)
+        assertTrue(notification().actions.isNullOrEmpty());assertFalse(AdbPairingService.running)
+        controller.destroy()
+    }
+    @Test fun failedStartupHasBoundedRetriesAndDoesNotLeaveControlEnabled() {
+        val controller=Robolectric.buildService(FakeService::class.java).create();val service=controller.get()
+        begin(service);found(service);reply(service);service.paired!!(true)
+        repeat(3) {service.started!!(false);shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))}
+        assertEquals(3,service.starts);assertFalse(AgentControlPrefs(context).control)
+        assertEquals(context.getString(R.string.control_start_failed),notification().extras.getCharSequence(Notification.EXTRA_TEXT))
         controller.destroy()
     }
 }
