@@ -149,7 +149,7 @@ async function revokeInternal(req, id) {
       unwatch(s);
     }
   await Command.updateMany({ device: id, state: { $in: ["prepared", "running"] } }, { $set: { state: "unknown" } });
-  changed(id);
+  require("./realtime").emitLocalPermission("android.read", "android:changed", { id, revoked: true, online: false });
   return { revoked: true };
 }
 async function claim(req, id) {
