@@ -1,0 +1,75 @@
+# Android Automation S2 — Server Workflow Engine and Admin API
+
+## Status / isolation
+
+This is a server-side **draft** stacked on S2A PR #133 and S1 PR #132. All changes are under `services/`, `models/`, `routers/`, `test/` and `docs/`. **Nothing inside `android/agent/` is edited, rebuilt or deployed.** Another workstream owns the APK.
+
+S2 provides a strictly validated **declarative JSON** script path, persistence and safe device orchestration. It deliberately **does not execute arbitrary JavaScript**. A genuinely isolated JS sandbox, YAML importer and visual editing are deferred until reviewed; do not describe those formats as implemented.
+
+## Admin HTTP API (requires existing auth + admin policy)
+
+Mounted under `/api/admin/android-automation`. No production deployment has been performed.
+
+| Method | Route | Meaning |
+|---|---|---|
+| GET | `/` | Paginated metadata-only script catalog, 20 per page; `cursor` |
+| GET | `/:id?revision=N` | Script at current or retained prior revision |
+| POST | `/import` | New JSON workflow, initially disabled |
+| PUT | `/:id` | Compare-and-swap edit with `expectedRevision`; **disables** modified script pending approval |
+| POST | `/:id/enabled` | Explicit enable/disable with `expectedRevision` |
+| POST | `/:id/run` | Run an **enabled**, matching revision on specified `deviceId` |
+
+Mutations and execution require **recent reauthentication** and existing `android.write` admin permission. Read operations require `android.read`. Imports, edits, enable/disable and runs are audit-logged (script ID / digest only, not extracted screen text). API endpoints rate-limit import/edit/run. The execution response may contain selected screen text; keep it within the authorized session, never log or forward by default.
+
+Example import body:
+
+```json
+{
+  "workflow": {
+    "formatVersion": 1,
+    "id": "demo_inspection",
+    "title": "Example inspection",
+    "scopes": ["ui.read", "ui.control"],
+    "steps": [
+      {"type": "readText", "selector": {"resourceId": "abc.xyz:id/status"}, "output": "status"},
+      {"type": "tapElement", "selector": {"text": "Details"}},
+      {"type": "sleep", "ms": 750}
+    ]
+  }
+}
+```
+
+Enable: `{"expectedRevision":1,"enabled":true}`. Run: `{"revision":1,"deviceId":"<existing Android device Mongo ObjectId>"}`.
+
+## Live execution safety
+
+- Authorized session and existing device control lease must be present or claimable; it is never stolen from another session.
+- A **MongoDB-backed exclusive device script lease**, bounded to 135 seconds, prevents concurrent S2 workflows across server instances. Only the same lease token may release it.
+- The engine checks active AuthSession, admin grants, matching connection ID, script enable state and script revision before each dispatch. A script disabled/revised mid-run cannot send further commands.
+- All commands pass through existing `androidDevices.dispatch`, which preserves command auditing, authenticated device transport, controller lease, single in-flight command and replay checks.
+- Each command first returns `running`; S2 waits for the persisted `AndroidCommand` receipt to become `succeeded`. A `failed`, `unknown`, disconnect or timeout **stops the script**; never assume delivery equals success and never automatically retry a possibly performed click.
+- Each UI inspection uses a command-specific, session-bound `automationSnapshot` lookup. Snapshots are not persisted in script/run history and tapElement is bound to the snapshot identifier; the APK must still verify UI freshness.
+- Workflow limits: 60 steps, 128 KiB JSON, 30 seconds total sleep, 120 seconds runtime. Unknown properties and commands are denied. Password nodes are redacted by the existing S1 protocol.
+- Cancelling HTTP disconnect prevents scheduling **further** steps. It cannot undo an already dispatched device operation; its outcome may remain unknown.
+- JS execution, arbitrary shell, general HTTP/webhook endpoints, automation of OTP/money transfer and disabling of TLS protections are not enabled.
+
+## Tests and acceptance
+
+Targeted Node tests:
+
+```sh
+node --test test/unit/android-automation-contract.test.js \
+  test/unit/android-automation-workflow.test.js \
+  test/unit/android-automation-device-host.test.js \
+  test/unit/android-automation-scripts.test.js \
+  test/unit/android-protocol.test.js
+```
+
+Remaining integration gates:
+1. Check complete Fast CI / GitHub PR checks.
+2. Run a controlled Android Agent + server acceptance test **after** the other APK workstream is finalized and user explicitly authorizes integration.
+3. Validate multi-instance Mongo locking, actual ADB UI snapshot timestamps, stalled commands, stale session, disconnect and busy device at runtime.
+4. Add a production-ready isolated JavaScript interpreter/container and reject dynamic code until then.
+5. Build Script Manager GUI, packages, visual editor, scheduler/webhooks in subsequent phases; do not claim these exist merely because the API is mounted in source.
+
+**Do not merge/deploy as a production-ready unrestricted script automation system before those gates pass.** No Full CI has been requested.
