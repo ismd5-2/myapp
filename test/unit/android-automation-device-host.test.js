@@ -237,7 +237,6 @@ test("S2 withholds completed output if script becomes disabled before response",
   }
 });
 
-
 test("S2 screenshot operation loses access immediately when android.read is revoked", async () => {
   const mocks = mockModels();
   try {
