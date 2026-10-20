@@ -88,53 +88,75 @@ function validateWorkflow(raw) {
     reject("INVALID_SCHEMA");
 
   const outputNames = new Set();
-  let sleepMs = 0;
-  const steps = raw.steps.map(step => {
-    exactKeys(step, ["type", "operation", "args", "selector", "output", "ms"]);
-    if (step.type === "sleep") {
-      if (
-        Object.keys(step).some(key => !["type", "ms"].includes(key)) ||
-        !Number.isInteger(step.ms) ||
-        step.ms < 0 ||
-        step.ms > 10000
-      )
-        reject("INVALID_STEP");
-      sleepMs += step.ms;
-      return { type: "sleep", ms: step.ms };
-    }
-    if (step.type === "command") {
-      if (Object.keys(step).some(key => !["type", "operation", "args"].includes(key)) || !available.has(step.operation))
-        reject("INVALID_STEP");
-      const entry = available.get(step.operation);
-      if (!raw.scopes.includes(entry.scope)) reject("MISSING_SCOPE");
-      // S1 validates protocol argument values and drops no unknown fields.
-      const command = contract.commandFor(step.operation, step.args || {}, crypto.randomUUID());
-      return { type: "command", operation: step.operation, args: command.args };
-    }
-    if (step.type === "tapElement") {
-      if (
-        Object.keys(step).some(key => !["type", "selector"].includes(key)) ||
-        !raw.scopes.includes("ui.read") ||
-        !raw.scopes.includes("ui.control")
-      )
-        reject("MISSING_SCOPE_OR_SELECTOR");
-      return { type: "tapElement", selector: selectorCopy(step.selector) };
-    }
-    if (step.type === "readText") {
-      if (
-        Object.keys(step).some(key => !["type", "selector", "output"].includes(key)) ||
-        !raw.scopes.includes("ui.read") ||
-        !boundedString(step.output, 40, OUTPUT) ||
-        outputNames.has(step.output)
-      )
-        reject("INVALID_STEP");
-      outputNames.add(step.output);
-      return { type: "readText", selector: selectorCopy(step.selector), output: step.output };
-    }
-    reject("UNSUPPORTED_STEP");
-  });
-  if (sleepMs > MAX_TOTAL_SLEEP_MS) reject("SLEEP_BUDGET");
-  return { formatVersion: FORMAT_VERSION, id: raw.id, title: raw.title, scopes: [...raw.scopes], steps };
+  function checkSteps(items, depth) {
+    if (!Array.isArray(items) || !items.length || depth > 4 || items.length > MAX_STEPS)
+      reject("INVALID_SCHEMA");
+    let worstSteps = 0;
+    let sleepMs = 0;
+    const steps = items.map(step => {
+      exactKeys(step, ["type", "operation", "args", "selector", "output", "ms",
+        "operator", "value", "then", "else", "times", "steps"]);
+      if (step.type === "sleep") {
+        if (Object.keys(step).some(key => !["type", "ms"].includes(key)) ||
+            !Number.isInteger(step.ms) || step.ms < 0 || step.ms > 10000) reject("INVALID_STEP");
+        sleepMs += step.ms;
+        worstSteps++;
+        return { type: "sleep", ms: step.ms };
+      }
+      if (step.type === "command") {
+        if (Object.keys(step).some(key => !["type", "operation", "args"].includes(key)) ||
+            !available.has(step.operation)) reject("INVALID_STEP");
+        const entry = available.get(step.operation);
+        if (!raw.scopes.includes(entry.scope)) reject("MISSING_SCOPE");
+        const command = contract.commandFor(step.operation, step.args || {}, crypto.randomUUID());
+        worstSteps++;
+        return { type: "command", operation: step.operation, args: command.args };
+      }
+      if (step.type === "tapElement") {
+        if (Object.keys(step).some(key => !["type", "selector"].includes(key)) ||
+            !raw.scopes.includes("ui.read") || !raw.scopes.includes("ui.control"))
+          reject("MISSING_SCOPE_OR_SELECTOR");
+        worstSteps++;
+        return { type: "tapElement", selector: selectorCopy(step.selector) };
+      }
+      if (step.type === "readText") {
+        if (Object.keys(step).some(key => !["type", "selector", "output"].includes(key)) ||
+            !raw.scopes.includes("ui.read") || !boundedString(step.output, 40, OUTPUT) ||
+            outputNames.has(step.output)) reject("INVALID_STEP");
+        outputNames.add(step.output);
+        worstSteps++;
+        return { type: "readText", selector: selectorCopy(step.selector), output: step.output };
+      }
+      if (step.type === "ifText") {
+        if (Object.keys(step).some(key =>
+            !["type", "selector", "operator", "value", "then", "else"].includes(key)) ||
+            !raw.scopes.includes("ui.read") || !["equals", "contains", "notEquals"].includes(step.operator) ||
+            !boundedString(step.value, 1000)) reject("INVALID_STEP");
+        const thenBranch = checkSteps(step.then, depth + 1);
+        const elseBranch = step.else === undefined
+          ? { steps: [], worstSteps: 0, sleepMs: 0 }
+          : checkSteps(step.else, depth + 1);
+        worstSteps += 1 + Math.max(thenBranch.worstSteps, elseBranch.worstSteps);
+        sleepMs += Math.max(thenBranch.sleepMs, elseBranch.sleepMs);
+        return { type: "ifText", selector: selectorCopy(step.selector),
+          operator: step.operator, value: step.value, then: thenBranch.steps, else: elseBranch.steps };
+      }
+      if (step.type === "repeat") {
+        if (Object.keys(step).some(key => !["type", "times", "steps"].includes(key)) ||
+            !Number.isInteger(step.times) || step.times < 1 || step.times > 10) reject("INVALID_STEP");
+        const body = checkSteps(step.steps, depth + 1);
+        worstSteps += 1 + step.times * body.worstSteps;
+        sleepMs += step.times * body.sleepMs;
+        return { type: "repeat", times: step.times, steps: body.steps };
+      }
+      reject("UNSUPPORTED_STEP");
+    });
+    if (worstSteps > MAX_STEPS || sleepMs > MAX_TOTAL_SLEEP_MS) reject("WORKFLOW_BUDGET");
+    return { steps, worstSteps, sleepMs };
+  }
+  const normalized = checkSteps(raw.steps, 0);
+  return { formatVersion: FORMAT_VERSION, id: raw.id, title: raw.title,
+    scopes: [...raw.scopes], steps: normalized.steps };
 }
 
 async function runWorkflow(input, host) {
@@ -202,38 +224,46 @@ async function runWorkflow(input, host) {
     const result = await send("ui.inspect");
     return result.snapshot || result;
   }
-  for (let index = 0; index < workflow.steps.length; index++) {
-    const step = workflow.steps[index];
-    check();
-    if (host.onEvent)
-      await limited(() =>
-        host.onEvent({
-          runId: host.runId,
-          scriptId: workflow.id,
-          index,
-          type: step.type,
-          status: "started"
-        })
-      );
-    if (step.type === "sleep") await limited(() => sleep(step.ms, undefined, { signal: host.signal }));
-    else if (step.type === "command") await send(step.operation, step.args);
-    else if (step.type === "readText") outputs[step.output] = contract.readText(await inspect(), step.selector);
-    else if (step.type === "tapElement") {
-      const snapshot = await inspect();
-      const tap = contract.tapFromSnapshot(snapshot, step.selector);
-      await send("ui.tapElement", tap.args);
+  let performed = 0;
+  async function executeSteps(steps, prefix = "") {
+    for (let index = 0; index < steps.length; index++) {
+      const step = steps[index];
+      const stepPath = prefix ? prefix + "." + index : String(index);
+      check();
+      if (++performed > MAX_STEPS) reject("WORKFLOW_BUDGET");
+      if (host.onEvent)
+        await limited(() => host.onEvent({
+          runId: host.runId, scriptId: workflow.id, index: stepPath,
+          type: step.type, status: "started"
+        }));
+      if (step.type === "sleep") {
+        await limited(() => sleep(step.ms, undefined, { signal: host.signal }));
+      } else if (step.type === "command") {
+        await send(step.operation, step.args);
+      } else if (step.type === "readText") {
+        outputs[step.output] = contract.readText(await inspect(), step.selector);
+      } else if (step.type === "tapElement") {
+        const snapshot = await inspect();
+        const tap = contract.tapFromSnapshot(snapshot, step.selector);
+        await send("ui.tapElement", tap.args);
+      } else if (step.type === "ifText") {
+        const actual = contract.readText(await inspect(), step.selector);
+        const yes = step.operator === "contains" ? actual.includes(step.value) :
+          step.operator === "notEquals" ? actual !== step.value : actual === step.value;
+        if (yes) await executeSteps(step.then, stepPath + ".then");
+        else await executeSteps(step.else, stepPath + ".else");
+      } else if (step.type === "repeat") {
+        for (let iteration = 0; iteration < step.times; iteration++)
+          await executeSteps(step.steps, stepPath + ".repeat" + iteration);
+      }
+      if (host.onEvent)
+        await limited(() => host.onEvent({
+          runId: host.runId, scriptId: workflow.id, index: stepPath,
+          type: step.type, status: "completed"
+        }));
     }
-    if (host.onEvent)
-      await limited(() =>
-        host.onEvent({
-          runId: host.runId,
-          scriptId: workflow.id,
-          index,
-          type: step.type,
-          status: "completed"
-        })
-      );
   }
+  await executeSteps(workflow.steps);
   return {
     status: "completed",
     runId: host.runId,
