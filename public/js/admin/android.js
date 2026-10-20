@@ -35,7 +35,59 @@
       notificationBody = null,
       notificationGeneration = 0,
       notificationQuery = "";
-    let notificationReload = null;
+    let historyGeneration = 0;
+    let notificationReload = null,
+      networkReload = null,
+      historyHost = null,
+      leaseUntil = 0,
+      leasePromise = null,
+      lastRelease = null,
+      managing = false;
+    async function ensureLease(id) {
+      if (lastRelease?.id === id) await lastRelease.promise;
+      if (Date.now() < leaseUntil && selected === id) return;
+      if (!leasePromise)
+        leasePromise = post("/" + id + "/claim")
+          .then(() => {
+            if (selected === id) leaseUntil = Date.now() + 45000;
+          })
+          .finally(() => {
+            leasePromise = null;
+          });
+      await leasePromise;
+    }
+    function updateBusy() {
+      ctx.panel
+        .querySelectorAll("[data-agent-command]")
+        .forEach(b => (b.disabled = !!(sending || inFlight || uncertain)));
+    }
+    async function removeDevice(id) {
+      if (!(await App.confirm(t("confirm_delete"))) || !(await App.ensureRecentAuth())) return;
+      managing = true;
+      try {
+        await request("/" + id + "/permanent", { method: "DELETE" });
+        ctx.note(t("delete_done"));
+        await android();
+      } finally {
+        managing = false;
+      }
+    }
+    function clearView(kind) {
+      if ((kind === "commands" || kind === "all") && historyHost) loadHistory(historyHost, selected, generation);
+      if (kind === "network" || kind === "all") networkReload?.();
+      if (kind === "notifications" || kind === "all") notificationReload?.();
+    }
+    async function clearLogs(id, kind) {
+      if (!(await App.confirm(t("confirm_clear_" + kind))) || !(await App.ensureRecentAuth())) return;
+      managing = true;
+      try {
+        await request("/" + id + "/logs/" + kind, { method: "DELETE" });
+        if (selected === id) clearView(kind);
+        ctx.note(t("clear_done"));
+      } finally {
+        managing = false;
+      }
+    }
     const notificationRows = new Set();
     const request = (path, options) => ctx.request(base + path, options);
     const post = (path, body = {}) => request(path, { method: "POST", body });
@@ -60,11 +112,20 @@
       progress.textContent = t(data.state);
       if (["succeeded", "failed", "unknown"].includes(data.state)) {
         if (inFlight === data.requestId) inFlight = null;
-        ctx.note(t(entry.name) + ": " + t(data.state), data.state !== "succeeded");
+        ctx.note(
+          t(entry.name) + ": " + t(data.state) + (data.errorCode ? " — " + t("reason_" + data.errorCode) : ""),
+          data.state !== "succeeded"
+        );
+        updateBusy();
         flushRefresh();
       }
     }
     function stopView() {
+      ++historyGeneration;
+      leaseUntil = 0;
+      leasePromise = null;
+      historyHost = null;
+      networkReload = null;
       ++notificationGeneration;
       notificationInfinite?.destroy();
       notificationInfinite = null;
@@ -85,7 +146,8 @@
       clearInterval(heartbeat);
       heartbeat = null;
       App.socket?.emit("android:watch", null);
-      if (selected && ctx.hasGrant("android.write")) post("/" + selected + "/release").catch(() => {});
+      if (selected && ctx.hasGrant("android.write"))
+        lastRelease = { id: selected, promise: post("/" + selected + "/release").catch(() => {}) };
       selected = null;
       image = null;
       elements = null;
@@ -103,10 +165,11 @@
       const id = selected,
         version = generation;
       sending = true;
+      updateBusy();
       try {
         if (!(await App.ensureRecentAuth())) return;
         if (!active() || selected !== id || generation !== version) return;
-        await post("/" + id + "/claim");
+        await ensureLease(id);
         if (!active() || selected !== id || generation !== version) return;
         const body = { requestId: crypto.randomUUID(), name, args };
         if (name === "inspect") cancelRefresh();
@@ -128,6 +191,12 @@
         uncertain = null;
         if (active() && selected === id && generation === version) receiveResult(result);
       } catch (error) {
+        if (Number(error.status || error.statusCode) >= 400 && Number(error.status || error.statusCode) < 500) {
+          uncertain = null;
+          inFlight = null;
+          leaseUntil = 0;
+          cancelRefresh();
+        }
         fail(error);
         if (uncertain) {
           const retry = await App.confirm(t("retry_same"));
@@ -143,6 +212,7 @@
         }
       } finally {
         sending = false;
+        updateBusy();
         flushRefresh();
       }
     }
@@ -229,6 +299,7 @@
       append();
     }
     function loadHistory(host, id, version) {
+      const historyVersion = ++historyGeneration;
       historyInfinite?.destroy();
       const body = ctx.node("tbody"),
         table = ctx.node("table", "", "table table-row-dashed fs-7");
@@ -241,10 +312,11 @@
       historyInfinite = App.infiniteTable({
         target: body,
         threshold: 0.8,
-        hasMore: () => active() && selected === id && generation === version && hasMore,
+        hasMore: () =>
+          active() && selected === id && generation === version && historyVersion === historyGeneration && hasMore,
         loadMore: async () => {
           const result = await request("/" + id + "/history" + (cursor ? "?cursor=" + cursor : ""));
-          if (!active() || selected !== id || generation !== version) return;
+          if (!active() || selected !== id || generation !== version || historyVersion !== historyGeneration) return;
           for (const item of result.items) {
             const tr = ctx.node("tr");
             ctx.cell(tr, new Date(item.createdAt).toLocaleString());
@@ -362,6 +434,7 @@
         });
         networkInfinite.check(true).catch(fail);
       };
+      networkReload = reload;
       const apply = button(t("network_filter"), reload);
       form.addEventListener("submit", event => {
         event.preventDefault();
@@ -481,7 +554,11 @@
       details.append(progress);
       const controls = ctx.node("div", "", "d-flex flex-wrap gap-2 mb-4");
       for (const name of ["inspect", "capture", "back", "home", "recent"])
-        if (ctx.hasGrant("android.write")) controls.append(button(t(name), () => command(name)));
+        if (ctx.hasGrant("android.write")) {
+          const b = button(t(name), () => command(name));
+          b.dataset.agentCommand = "";
+          controls.append(b);
+        }
       if (ctx.hasGrant("android.write")) {
         controls.append(
           button(t("text"), async () => {
@@ -490,15 +567,32 @@
           })
         );
         controls.append(
-          button(
-            t("revoke"),
-            async () => {
-              if (!(await App.confirm(t("confirm_revoke")))) return;
-              if (!(await App.ensureRecentAuth())) return;
-              await request("/" + item.id, { method: "DELETE" });
-              await android();
-            },
-            "btn btn-sm btn-light-danger"
+          App.actionMenu(
+            [
+              ...["commands", "network", "notifications", "all"].map(kind => ({
+                label: t("clear_" + kind),
+                action: () => clearLogs(item.id, kind).catch(fail)
+              })),
+              { divider: true },
+              {
+                label: t("revoke"),
+                action: async () => {
+                  try {
+                    if (!(await App.confirm(t("confirm_revoke"))) || !(await App.ensureRecentAuth())) return;
+                    managing = true;
+                    await request("/" + item.id, { method: "DELETE" });
+                    ctx.note(t("revoke_done"));
+                    await android();
+                  } catch (error) {
+                    fail(error);
+                  } finally {
+                    managing = false;
+                  }
+                }
+              },
+              { label: t("delete_device"), danger: true, action: () => removeDevice(item.id).catch(fail) }
+            ],
+            { label: t("manage") }
           )
         );
       }
@@ -581,6 +675,7 @@
       details.append(columns);
       const history = ctx.node("div");
       details.append(ctx.node("h4", t("history"), "mt-5"), history);
+      historyHost = history;
       loadHistory(history, item.id, version);
       renderNetwork(details, item.id, version);
       renderNotifications(details, item.id, version);
@@ -589,7 +684,14 @@
       });
       if (ctx.hasGrant("android.write")) {
         heartbeat = setInterval(() => {
-          if (active() && selected === item.id && !document.hidden) post("/" + item.id + "/claim").catch(() => {});
+          if (active() && selected === item.id && !document.hidden)
+            post("/" + item.id + "/claim")
+              .then(() => {
+                if (selected === item.id) leaseUntil = Date.now() + 45000;
+              })
+              .catch(() => {
+                leaseUntil = 0;
+              });
         }, 20000);
       }
     }
@@ -600,7 +702,12 @@
       infinite?.destroy();
       ctx.panel.replaceChildren();
       ctx.heading(t("title"));
-      ctx.panel.append(ctx.node("p", t("guide"), "text-muted"));
+      const guide = ctx.node("details", "", "mb-4");
+      guide.append(
+        ctx.node("summary", t("guide_title"), "text-primary cursor-pointer"),
+        ctx.node("p", t("guide"), "text-muted mt-3")
+      );
+      ctx.panel.append(guide);
       if (ctx.hasGrant("android.write"))
         ctx.panel.append(
           button(
@@ -637,13 +744,18 @@
           for (const item of result.items) {
             const row = ctx.node("tr");
             ctx.cell(row, item.name);
-            const status = ctx.node("span", t(item.online ? "online" : "offline"), "badge badge-light");
+            const status = ctx.node(
+              "span",
+              t(item.revoked ? "revoked" : item.online ? "online" : "offline"),
+              "badge badge-light"
+            );
             status.dataset.deviceState = item.id;
             ctx.cell(row, status);
-            ctx.cell(
-              row,
-              button(t("open"), () => open(item))
-            );
+            const actions = ctx.node("div", "", "d-flex gap-2");
+            if (!item.revoked) actions.append(button(t("open"), () => open(item)));
+            if (ctx.hasGrant("android.write"))
+              actions.append(button(t("delete_device"), () => removeDevice(item.id), "btn btn-sm btn-light-danger"));
+            ctx.cell(row, actions);
             body.append(row);
           }
           cursor = result.cursor;
@@ -695,6 +807,10 @@
     };
     const onChanged = data => {
       if (!active()) return;
+      if (data.deleted && !managing) {
+        android().catch(fail);
+        return;
+      }
       const badge = ctx.panel.querySelector('[data-device-state="' + data.id + '"]');
       if (badge) badge.textContent = t(data.online ? "online" : "offline");
     };
@@ -708,6 +824,14 @@
         (data.flowLimit ? " • " + t("network_flow_limit") : "");
       for (const flow of data.flows || []) putNetwork({ ...flow, seq: data.seq }, true);
     };
+    const onRevoked = data => {
+      if (active() && data.id === selected && !managing) android().catch(fail);
+    };
+    const onLogsCleared = data => {
+      if (active() && data.id === selected && !managing) clearView(data.kind);
+    };
+    App.socket?.on("android:revoked", onRevoked);
+    App.socket?.on("android:logs-cleared", onLogsCleared);
     App.socket?.on("android:network", onNetwork);
     const onNotifications = data => {
       if (active() && data.id === selected) for (const item of data.items || []) putNotification(item, true);
@@ -725,6 +849,8 @@
         ++generation;
         infinite?.destroy();
         stopView();
+        App.socket?.off("android:revoked", onRevoked);
+        App.socket?.off("android:logs-cleared", onLogsCleared);
         App.socket?.off("android:network", onNetwork);
         App.socket?.off("android:notifications", onNotifications);
         App.socket?.off("android:frame", onFrame);

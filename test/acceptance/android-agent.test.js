@@ -289,6 +289,55 @@ test("isolated Mongo + real Socket.IO: enrollment, ownership, execution, replay,
       firstPage.items.some(a => nextPage.items.some(b => String(a._id) === String(b._id))),
       false
     );
+    const clearReq = kind => Object.assign(req(), { params: { kind } });
+    await assert.rejects(
+      service.clearLogs(Object.assign(req("reader", ["android.read"]), { params: { kind: "all" } }), paired.id),
+      /forbidden/
+    );
+    await assert.rejects(service.clearLogs(clearReq("invalid"), paired.id), /invalid/);
+    const historyBeforeClear = (await service.history(req(), paired.id)).items.length;
+    auditOk = false;
+    await assert.rejects(service.clearLogs(clearReq("all"), paired.id), /unavailable/);
+    assert.equal((await service.history(req(), paired.id)).items.length, historyBeforeClear);
+    assert.equal((await service.networkHistory(req(), paired.id)).items.length, 1);
+    assert.equal((await notifications.history(req(), paired.id)).items.length, 20);
+    assert.equal((await Device.findById(paired.id).lean()).busy, null);
+    auditOk = true;
+    const beforeDispatch = agent.messages.filter(m => m[0] === "command").length;
+    await service.clearLogs(clearReq("all"), paired.id);
+    assert.equal((await service.history(req(), paired.id)).items.length, 0);
+    assert.equal((await service.networkHistory(req(), paired.id)).items.length, 0);
+    assert.equal((await notifications.history(req(), paired.id)).items.length, 0);
+    const receipt = await Command.findOne({ requestId: command.requestId }).select("+digest").lean();
+    assert.equal(receipt.actor, undefined);
+    assert.equal(receipt.action, undefined);
+    assert.equal(receipt.createdAt, undefined);
+    assert.ok(receipt.digest);
+    assert.equal(receipt.historyCleared, true);
+    assert.equal((await service.dispatch(req(undefined, undefined, command), paired.id)).state, "succeeded");
+    assert.equal(agent.messages.filter(m => m[0] === "command").length, beforeDispatch);
+    const tombstone = await Notification.findOne({ eventId: notificationBatch.events[0].eventId })
+      .select("+ciphertext")
+      .lean();
+    assert.equal(tombstone.ciphertext, undefined);
+    assert.equal(tombstone.packageName, undefined);
+    await new Promise(resolve => setTimeout(resolve, 550));
+    const replayAck = await agent.sendAcknowledged("notifications", notificationBatch);
+    assert.equal(replayAck.ok, true);
+    assert.equal((await notifications.history(req(), paired.id)).items.length, 0);
+    const clearedFlow = await NetworkFlow.findOne({ device: paired.id }).lean();
+    assert.equal(clearedFlow.hostname, undefined);
+    assert.equal(clearedFlow.ip, undefined);
+    await new Promise(resolve => setTimeout(resolve, 550));
+    agent.send("network", { ...network, seq: 2 });
+    await waitFor(async () => (await NetworkFlow.findOne({ device: paired.id }).lean()).cleared === true);
+    await new Promise(resolve => setTimeout(resolve, 100));
+    assert.equal((await service.networkHistory(req(), paired.id)).items.length, 0);
+    const failure = { requestId: crypto.randomUUID(), name: "text", args: { text: "secret" } };
+    await service.dispatch(req(undefined, undefined, failure), paired.id);
+    agent.send("result", { requestId: failure.requestId, ok: false, errorCode: "INPUT_RESULT_UNKNOWN", unknown: true });
+    await waitFor(async () => (await Command.findOne({ requestId: failure.requestId }).lean()).state === "unknown");
+    assert.equal((await service.history(req(), paired.id)).items[0].errorCode, "INPUT_RESULT_UNKNOWN");
     // Grant revocation removes watchers before a frame is emitted.
     watcher.data.user.grants = [];
     agent.send("frame", { jpeg: "YWJj", width: 10, height: 20, screenWidth: 100, screenHeight: 200 });
@@ -299,6 +348,10 @@ test("isolated Mongo + real Socket.IO: enrollment, ownership, execution, replay,
     );
     const pending = { requestId: crypto.randomUUID(), name: "home" };
     await service.dispatch(req(undefined, undefined, pending), paired.id);
+    await assert.rejects(
+      service.clearLogs(Object.assign(req(), { params: { kind: "commands" } }), paired.id),
+      /locked/
+    );
     const replacement = await connect(port, paired.token);
     clients.push(replacement);
     replacement.send("ready", { model: "replacement", androidSdk: 35 });
@@ -312,7 +365,20 @@ test("isolated Mongo + real Socket.IO: enrollment, ownership, execution, replay,
     const revoked = await connect(port, paired.token);
     clients.push(revoked);
     assert.equal(revoked.denied, true);
+    assert.equal((await service.list(req())).items[0].revoked, true);
+    auditOk = false;
+    await assert.rejects(service.remove(req(), paired.id), /unavailable/);
+    assert.ok(await Device.exists({ _id: paired.id }));
+    auditOk = true;
+    await assert.rejects(service.remove(req("reader", ["android.read"]), paired.id), /forbidden/);
+    await service.remove(req(), paired.id);
     assert.equal((await service.list(req())).items.length, 0);
+    assert.equal(await NetworkFlow.countDocuments({ device: paired.id }), 0);
+    assert.equal(await Notification.countDocuments({ device: paired.id }), 0);
+    assert.equal((await service.remove(req(), paired.id)).deleted, true);
+    const deleted = await connect(port, paired.token);
+    clients.push(deleted);
+    assert.equal(deleted.denied, true);
   } finally {
     for (const client of clients) client.ws.close();
     service.close();

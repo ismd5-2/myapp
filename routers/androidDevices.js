@@ -25,4 +25,10 @@ router.post(
   async (req, res) => res.apiSuccess(await devices.dispatch(req, req.params.id), 202)
 );
 router.delete("/:id", recentAuth, async (req, res) => res.apiSuccess(await devices.revoke(req, req.params.id)));
+router.delete("/:id/logs/:kind", recentAuth, async (req, res) =>
+  res.apiSuccess(await devices.clearLogs(req, req.params.id))
+);
+router.delete("/:id/permanent", recentAuth, async (req, res) =>
+  res.apiSuccess(await devices.remove(req, req.params.id))
+);
 module.exports = router;

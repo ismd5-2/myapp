@@ -12,6 +12,11 @@ import java.util.concurrent.TimeUnit
 class UiShellService : IUiShell.Stub() {
     override fun shellUid(): Int = Process.myUid()
 
+    override fun selectAgentIme():String {
+        checkShell()
+        return run(listOf("/system/bin/ime","set","com.ismd5.agent/.AgentIme"))
+    }
+
     override fun dumpUi(): String {
         checkShell()
         val file = File("/data/local/tmp/uiagent-${Process.myPid()}.xml")
@@ -73,6 +78,9 @@ class UiShellService : IUiShell.Stub() {
     }
 
     private fun checkShell() {
+        val caller=android.os.Binder.getCallingUid()
+        val owner=EmbeddedShellMain.ownerUid
+        check(owner<0 || caller==owner || caller==Process.myUid()) {"Agent UID only"}
         check(Process.myUid() == 2000) { "Expected ADB shell (UID 2000). No root-mode execution." }
     }
 
@@ -94,5 +102,5 @@ class UiShellService : IUiShell.Stub() {
         }
     }
 
-    override fun destroy() { System.exit(0) }
+    override fun destroy() {checkShell();System.exit(0)}
 }

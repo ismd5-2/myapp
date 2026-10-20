@@ -1,0 +1,24 @@
+package com.ismd5.agent
+
+import android.graphics.Bitmap
+import android.util.Base64
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+
+object FrameEncoder {
+    fun encode(original:Bitmap):String {
+        val width=minOf(480,original.width)
+        val height=(original.height.toLong()*width/original.width).toInt()
+        val scaled=Bitmap.createScaledBitmap(original,width,height,true)
+        try {
+            val bytes=ByteArrayOutputStream()
+            for(quality in listOf(55,35,20,10)) {
+                bytes.reset();scaled.compress(Bitmap.CompressFormat.JPEG,quality,bytes)
+                if(bytes.size()<65000) break
+            }
+            check(bytes.size()<65000) {"FRAME_TOO_LARGE"}
+            return JSONObject().put("jpeg",Base64.encodeToString(bytes.toByteArray(),Base64.NO_WRAP))
+                .put("width",width).put("height",height).put("screenWidth",original.width).put("screenHeight",original.height).toString()
+        } finally {if(scaled !== original) scaled.recycle()}
+    }
+}

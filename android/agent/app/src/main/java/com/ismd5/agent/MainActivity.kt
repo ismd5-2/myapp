@@ -24,6 +24,13 @@ class MainActivity : Activity() {
     private lateinit var badge: TextView
     private lateinit var status: TextView
     private lateinit var preview: TextView
+    private lateinit var controlChoice:RadioGroup
+    private lateinit var controlMode:Spinner
+    private lateinit var imageInterval:Spinner
+    private lateinit var controlStatus:TextView
+    private val controlPrefs by lazy {AgentControlPrefs(this)}
+    private var restoringControl=false
+    private val intervals=listOf(500,1000,2000,3000,5000,10000)
     private lateinit var remoteChoice: RadioGroup
     private lateinit var networkChoice: RadioGroup
     private lateinit var notificationChoice: RadioGroup
@@ -61,6 +68,8 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         ui = AgentUi(this); store = AgentConfigStore(this)
         current = runCatching { store.load() }.getOrElse { toast(R.string.config_save_failed); AgentConfig() }
+        controlPrefs.frameIntervalMs=current.frameIntervalMs
+        controlPrefs.mode=current.controlMode
         NotificationRelay.configure(current)
         val root = ui.column().apply { setBackgroundColor(ui.color(R.color.agent_background)) }
         val header = LinearLayout(this).apply {
@@ -113,6 +122,9 @@ class MainActivity : Activity() {
         url.addTextChangedListener(watcher); token.addTextChangedListener(watcher)
         showTab(savedInstanceState?.getInt("tab") ?: 0)
         Shizuku.addRequestPermissionResultListener(permissionListener); Shizuku.addBinderReceivedListenerSticky(receivedListener)
+        sync()
+        if(controlPrefs.remote && !AgentService.connectionEnabled) connect()
+        restoreControl()
     }
     private fun page(title:Int,subtitle:Int): LinearLayout = ui.column().apply {
         layoutParams=FrameLayout.LayoutParams(ui.dp((resources.configuration.screenWidthDp-32).coerceIn(200,600)),-2,Gravity.TOP or Gravity.CENTER_HORIZONTAL)
@@ -130,12 +142,37 @@ class MainActivity : Activity() {
         }
         val session=ui.card(this,getString(R.string.ui_remote_session),getString(R.string.ui_remote_hint))
         remoteState=ui.label("",13f,true,ui.accent); session.addView(remoteState)
-        remoteChoice=ui.radio(session) { enabled -> if(!syncing) { if(enabled) connect() else stopService(Intent(this@MainActivity,AgentService::class.java)); sync() } }
+        remoteChoice=ui.radio(session) { enabled -> if(!syncing) { if(enabled) connect() else {
+            controlPrefs.remote=false
+            startService(Intent(this@MainActivity,AgentService::class.java).setAction(AgentService.ACTION_STOP))
+        }; sync() } }
         status=ui.label(getString(R.string.not_checked),12f,tint=ui.muted); session.addView(status)
-        val permission=ui.card(this,getString(R.string.ui_ui_control),getString(R.string.ui_shizuku_hint))
-        ui.button(permission,getString(R.string.grant_permission)) { requestShizuku() }
-        ui.button(permission,getString(R.string.inspect_local)) { inspect() }
+        val permission=ui.card(this,getString(R.string.ui_ui_control),getString(R.string.control_intro))
+        controlStatus=ui.label("",13f,true,ui.accent);permission.addView(controlStatus)
+        controlMode=ui.select(permission,listOf(getString(R.string.control_embedded),getString(R.string.control_accessibility),getString(R.string.control_external))) {position ->
+            if(!syncing && position!=controlPrefs.mode.ordinal) {
+                if(AgentService.connectionEnabled || controlPrefs.control) {
+                    toast(R.string.control_stop_before_switch);sync()
+                } else {controlPrefs.mode=ControlMode.entries[position];current=current.copy(controlMode=controlPrefs.mode);changed();sync()}
+            }
+        }
+        controlChoice=ui.radio(permission) {enabled ->if(!syncing) {
+            controlPrefs.control=enabled
+            if(enabled) setupControl() else {
+                startService(Intent(this@MainActivity,AgentService::class.java).setAction(AgentService.ACTION_CONTROL))
+            }
+            sync()
+        }}
+        ui.button(permission,getString(R.string.control_setup)) {setupControl()}
+        ui.button(permission,getString(R.string.inspect_local)) {inspect()}
+        val image=ui.card(this,getString(R.string.control_image_interval),getString(R.string.control_image_hint))
+        imageInterval=ui.select(image,listOf("0,5","1","2","3","5","10").map {getString(R.string.control_seconds,it)}) {index ->
+            if(!syncing && current.frameIntervalMs!=intervals[index]) {
+                current=current.copy(frameIntervalMs=intervals[index]);changed()
+            }
+        }
     }
+
     private fun inspectorPage():LinearLayout = page(R.string.network_title,R.string.ui_inspector_intro).apply {
         val apps=ui.card(this,getString(R.string.ui_selected_apps))
         networkSummary=ui.label("",13f,tint=ui.muted); apps.addView(networkSummary); ui.space(apps)
@@ -208,7 +245,11 @@ class MainActivity : Activity() {
     private fun sync() {
         if(!::remoteChoice.isInitialized || !::notificationChoice.isInitialized) return
         syncing=true
-        ui.setRadio(remoteChoice,AgentService.connectionEnabled)
+        controlMode.setSelection(controlPrefs.mode.ordinal)
+        imageInterval.setSelection(intervals.indexOf(current.frameIntervalMs).coerceAtLeast(0))
+        ui.setRadio(controlChoice,controlPrefs.control)
+        controlStatus.text=getString(if(!controlPrefs.control) R.string.ui_session_off else if(controlReady()) R.string.control_ready else R.string.control_needs_setup)
+        ui.setRadio(remoteChoice,AgentService.connectionEnabled || controlPrefs.remote)
         ui.setRadio(networkChoice,NetworkCapture.running)
         ui.setRadio(notificationChoice,current.notificationsEnabled && notificationAccess())
         for(i in 0 until networkChoice.childCount) networkChoice.getChildAt(i).isEnabled=!networkStarting
@@ -228,8 +269,68 @@ class MainActivity : Activity() {
         }.onFailure { toast(R.string.enter_config) }
     }
     private fun inspect() {
-        if(!shizukuReady()) { requestShizuku(); return }
+        if(!controlPrefs.control || !controlReady()) {setupControl();return}
         startForegroundService(Intent(this,AgentService::class.java).setAction(AgentService.ACTION_INSPECT))
+    }
+    private fun controlReady()=if(controlPrefs.mode==ControlMode.ACCESSIBILITY) AgentAccessibilityService.active!=null else
+        shizukuReady() && (controlPrefs.mode!=ControlMode.EMBEDDED || EmbeddedAdb.attached)
+    private fun restoreControl() {
+        if(!controlPrefs.control || restoringControl) return
+        if(controlPrefs.mode==ControlMode.EMBEDDED && !controlReady()) {
+            restoringControl=true
+            EmbeddedAdb.start(this,null) {ok ->
+                restoringControl=false
+                if(ok) startForegroundService(Intent(this,AgentService::class.java).setAction(AgentService.ACTION_CONTROL))
+                sync()
+            }
+        } else if(controlReady()) startForegroundService(Intent(this,AgentService::class.java).setAction(AgentService.ACTION_CONTROL))
+    }
+    private fun setupControl() {
+        when(controlPrefs.mode) {
+            ControlMode.ACCESSIBILITY -> {
+                controlPrefs.control=true
+                startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
+            ControlMode.EXTERNAL -> {controlPrefs.control=true;requestShizuku()}
+            ControlMode.EMBEDDED -> embeddedDialog()
+        }
+    }
+    private fun embeddedDialog() {
+        val content=ui.column().apply {setPadding(ui.dp(20),ui.dp(8),ui.dp(20),ui.dp(8))}
+        content.addView(ui.label(getString(R.string.control_pair_guide),12f,tint=ui.muted))
+        ui.button(content,getString(R.string.control_wireless_settings)) {
+            runCatching {startActivity(Intent("android.settings.WIRELESS_DEBUGGING_SETTINGS"))}
+                .onFailure {startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))}
+        }
+        val pairPort=ui.field(content,getString(R.string.control_pair_port),"37000",InputType.TYPE_CLASS_NUMBER)
+        val code=ui.field(content,getString(R.string.control_pair_code),"",InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD)
+        pairPort.filters=arrayOf(android.text.InputFilter.LengthFilter(5));code.filters=arrayOf(android.text.InputFilter.LengthFilter(6))
+        code.importantForAutofill=View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+        code.isSaveEnabled=false;pairPort.isSaveEnabled=false
+        ui.button(content,getString(R.string.control_pair)) {
+            val port=pairPort.text.toString().toIntOrNull()
+            val secret=code.text.toString()
+            code.text.clear()
+            if(port==null || port !in 1..65535 || !Regex("[0-9]{6}").matches(secret)) toast(R.string.control_invalid_pair)
+            else EmbeddedAdb.pair(this,port,secret) {ok ->toast(if(ok) R.string.control_pair_done else R.string.control_pair_failed)}
+        }
+        val connectPort=ui.field(content,getString(R.string.control_connect_port),"",InputType.TYPE_CLASS_NUMBER)
+        connectPort.filters=arrayOf(android.text.InputFilter.LengthFilter(5));connectPort.isSaveEnabled=false
+        ui.button(content,getString(R.string.control_start)) {
+            val value=connectPort.text.toString()
+            val port=value.toIntOrNull()
+            if(value.isNotBlank() && (port==null || port !in 1..65535)) toast(R.string.control_invalid_pair)
+            else {
+                controlPrefs.control=true;setStatus(getString(R.string.starting))
+                EmbeddedAdb.start(this,port) {ok ->
+                    toast(if(ok) R.string.control_ready else R.string.control_start_failed)
+                    if(ok) startForegroundService(Intent(this,AgentService::class.java).setAction(AgentService.ACTION_CONTROL))
+                    sync()
+                }
+            }
+        }
+        AlertDialog.Builder(this).setTitle(R.string.control_embedded).setView(ScrollView(this).apply {addView(content)})
+            .setNegativeButton(R.string.ui_close,null).show()
     }
     private fun shizukuReady()=runCatching { Shizuku.pingBinder() && Shizuku.checkSelfPermission()==PackageManager.PERMISSION_GRANTED }.getOrDefault(false)
     private fun requestShizuku() {
@@ -279,6 +380,8 @@ class MainActivity : Activity() {
                         require(out.size()<=65536); out.toByteArray()
                     }
                     val imported=AgentConfig.parse(String(bytes,Charsets.UTF_8)).copy(notificationsEnabled=false)
+                    controlPrefs.remote=false;controlPrefs.control=false
+                    stopService(Intent(this,AgentService::class.java))
                     store.save(imported); current=imported; url.setText(imported.origin); token.setText(imported.token); dirty=false; sync()
                 }
                 53 -> { check(!NetworkCapture.running); contentResolver.openOutputStream(uri,"wt")!!.use { out -> java.io.File(filesDir,"network-last.pcap").inputStream().use { it.copyTo(out) } } }
@@ -291,7 +394,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if(notificationPermissionPending) { notificationPermissionPending=false; if(notificationAccess()) enableNotifications() }
-        sync()
+        restoreControl();sync()
     }
     override fun onStop() { persist(); tokenVisibility.setSelection(0); if(receiverRegistered) { unregisterReceiver(receiver); receiverRegistered=false }; super.onStop() }
     override fun onSaveInstanceState(out:Bundle) { out.putInt("tab",tab); super.onSaveInstanceState(out) }

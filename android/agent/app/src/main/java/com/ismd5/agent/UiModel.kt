@@ -51,21 +51,31 @@ data class UiSnapshot(
         .put("count", elements.size)
         .put("elements", JSONArray().also { arr -> elements.forEach { arr.put(it.json()) } })
 
+    fun revalidatedPosition(previous:UiElement,allowLabelChange:Boolean):Pair<Int,Int> {
+        val found=elements.filter {
+            it.packageName==previous.packageName && it.className==previous.className && it.resourceId==previous.resourceId &&
+            (allowLabelChange || (it.text==previous.text && it.description==previous.description)) &&
+            it.x1==previous.x1 && it.y1==previous.y1 && it.x2==previous.x2 && it.y2==previous.y2
+        }
+        check(found.size==1) {"UI_CHANGED"}
+        return tapPosition(found.single().id)
+    }
+
     fun tapPosition(elementId: String): Pair<Int, Int> {
         check(SystemClock.elapsedRealtime() - capturedAtElapsedMs < 5_000L) {
-            "Snapshot expired. Inspect again before tapping."
+            "SNAPSHOT_EXPIRED"
         }
         val selected = elements.firstOrNull { it.id == elementId }
-            ?: error("Unknown elementId. Inspect again.")
-        check(selected.enabled) { "Element unavailable" }
+            ?: error("ELEMENT_MISSING")
+        check(selected.enabled) { "ELEMENT_UNAVAILABLE" }
         val byId = elements.associateBy { it.id }
         var candidate = selected
         while (!candidate.clickable) {
             val parent = candidate.parentId ?: break
             candidate = byId[parent] ?: break
         }
-        check(candidate.clickable && candidate.enabled) { "No clickable element or parent" }
-        check(candidate.x2 > candidate.x1 && candidate.y2 > candidate.y1) { "Invisible bounds" }
+        check(candidate.clickable && candidate.enabled) { "ELEMENT_NOT_CLICKABLE" }
+        check(candidate.x2 > candidate.x1 && candidate.y2 > candidate.y1) { "ELEMENT_INVISIBLE" }
         return ((candidate.x1 + candidate.x2) / 2) to ((candidate.y1 + candidate.y2) / 2)
     }
 }

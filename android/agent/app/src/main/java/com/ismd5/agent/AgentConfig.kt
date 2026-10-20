@@ -13,13 +13,14 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 data class AgentConfig(val origin: String = "", val token: String = "", val targetPackage: String = "",
-    val networkPackages: List<String> = emptyList(), val notificationPackages: List<String> = emptyList(), val notificationsEnabled: Boolean = false) {
+    val networkPackages: List<String> = emptyList(), val notificationPackages: List<String> = emptyList(), val notificationsEnabled: Boolean = false, val frameIntervalMs:Int = 1000, val controlMode:ControlMode = ControlMode.EMBEDDED) {
     fun effectiveNetworkPackages() = networkPackages.ifEmpty { listOfNotNull(targetPackage.takeIf { it.isNotBlank() }) }
-    fun json() = JSONObject().put("format", "ismd5-agent-config").put("version", 2)
+    fun json() = JSONObject().put("format", "ismd5-agent-config").put("version", 3)
         .put("origin", origin).put("token", token).put("targetPackage", targetPackage)
         .put("networkPackages", org.json.JSONArray(networkPackages)).put("notificationPackages", org.json.JSONArray(notificationPackages))
-        .put("notificationsEnabled", notificationsEnabled)
+        .put("notificationsEnabled", notificationsEnabled).put("frameIntervalMs",frameIntervalMs).put("controlMode",controlMode.name)
     fun validate(): AgentConfig {
+        require(frameIntervalMs in listOf(500,1000,2000,3000,5000,10000))
         val uri = URI(origin)
         require(uri.scheme == "https" && !uri.host.isNullOrEmpty() && uri.userInfo == null &&
             (uri.path.isNullOrEmpty() || uri.path == "/") && uri.query == null && uri.fragment == null)
@@ -34,18 +35,21 @@ data class AgentConfig(val origin: String = "", val token: String = "", val targ
         fun parse(text: String, strict: Boolean = true): AgentConfig {
             require(text.toByteArray().size <= 65536)
             val json = JSONObject(text); val version = json.optInt("version")
-            require(json.optString("format") == "ismd5-agent-config" && version in 1..2)
-            val fields = setOf("format", "version", "origin", "token", "targetPackage") + if (version == 2) setOf("networkPackages", "notificationPackages", "notificationsEnabled") else emptySet()
-            require(json.keys().asSequence().all { it in fields })
+            require(json.optString("format") == "ismd5-agent-config" && version in 1..3)
+            val fields = setOf("format", "version", "origin", "token", "targetPackage") + if (version >= 2) setOf("networkPackages", "notificationPackages", "notificationsEnabled") else emptySet()
+            val allowed=fields + if(version==3) setOf("frameIntervalMs","controlMode") else emptySet()
+            require(json.keys().asSequence().all { it in allowed })
             for (key in listOf("origin", "token", "targetPackage")) require(json.get(key) is String)
             fun packages(key: String): List<String> {
                 if (version == 1) return emptyList()
                 val values = json.getJSONArray(key); require(values.length() <= 50)
                 return (0 until values.length()).map { require(values.get(it) is String); values.getString(it).also { pkg -> require(validPackage(pkg)) } }.distinct()
             }
-            if (version == 2) require(json.get("notificationsEnabled") is Boolean)
+            if (version >= 2) require(json.get("notificationsEnabled") is Boolean)
             val config = AgentConfig(json.getString("origin"), json.getString("token"), json.getString("targetPackage"),
-                packages("networkPackages"), packages("notificationPackages"), version == 2 && json.getBoolean("notificationsEnabled"))
+                packages("networkPackages"), packages("notificationPackages"), version >= 2 && json.getBoolean("notificationsEnabled"),if(version==3) json.getInt("frameIntervalMs") else 1000,if(version==3) ControlMode.valueOf(json.getString("controlMode")) else ControlMode.EMBEDDED)
+            if(version==3) require(json.get("frameIntervalMs") is Int)
+            require(config.frameIntervalMs in listOf(500,1000,2000,3000,5000,10000))
             require(config.origin.length <= 2048 && config.token.length <= 128 && config.targetPackage.length <= 255)
             return if (strict) config.validate() else config
         }
@@ -53,7 +57,7 @@ data class AgentConfig(val origin: String = "", val token: String = "", val targ
 }
 
 /** Only ciphertext is written to app-private preferences; the key never leaves Android Keystore. */
-class AgentConfigStore(context: Context) {
+class AgentConfigStore(private val context: Context) {
     private val prefs = context.getSharedPreferences("connection_v1", Context.MODE_PRIVATE)
     private fun key(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -67,6 +71,8 @@ class AgentConfigStore(context: Context) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
         val encrypted = cipher.iv + cipher.doFinal(config.json().toString().toByteArray(Charsets.UTF_8))
         check(prefs.edit().putString("ciphertext", Base64.encodeToString(encrypted, Base64.NO_WRAP)).commit())
+        AgentControlPrefs(context).frameIntervalMs=config.frameIntervalMs
+        AgentControlPrefs(context).mode=config.controlMode
         NotificationRelay.configure(config)
     }
     fun load(): AgentConfig {
