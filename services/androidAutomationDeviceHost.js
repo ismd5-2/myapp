@@ -72,6 +72,9 @@ async function awaitReceipt(req, deviceId, command, signal, connectionId) {
     if (!row) throw fail("RECEIPT_MISSING");
     if (row.connectionId !== connectionId) throw fail("DEVICE_CONNECTION_CHANGED");
     if (row.state === "succeeded") {
+      // A delayed receipt cannot disclose a UI snapshot to a revoked session.
+      if (!(await verifySession(req)) || !allowed(req, command.name === "inspect" ? "ui.read" : undefined))
+        throw fail("SESSION_REVOKED");
       if (command.name === "inspect") {
         return { ok: true, snapshot: await devices.automationSnapshot(req, deviceId, command.requestId) };
       }
@@ -145,7 +148,14 @@ async function execute(req, deviceId, workflow, options = {}) {
       },
       onEvent: typeof options.onEvent === "function" ? options.onEvent : undefined
     };
-    return await runWorkflow(workflow, host);
+    const output = await runWorkflow(workflow, host);
+    // A revoked login or disabled script must not receive previously collected text.
+    if (!(await verifySession(req)) ||
+        (Object.keys(output.outputs).length && !allowed(req, "ui.read")) ||
+        (typeof options.assertActive === "function" && !(await options.assertActive()))) {
+      throw fail("SESSION_REVOKED");
+    }
+    return output;
   } finally {
     controller.abort();
     options.signal?.removeEventListener("abort", onAbort);
