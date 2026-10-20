@@ -10,6 +10,7 @@ const permissions = require("./adminPermissions");
 const devices = require("./androidDevices");
 const protocol = require("./androidProtocol");
 const { runWorkflow } = require("./androidAutomationWorkflow");
+const leaseGuard = require("./androidAutomationLeaseGuard");
 
 const MAX_LEASE_MS = 135000;
 const RECEIPT_WAIT_MS = 32000;
@@ -137,6 +138,7 @@ async function execute(req, deviceId, workflow, options = {}) {
         // Preserve Express request methods (notably req.get for audit context) without mutating req.body.
         const commandRequest = Object.create(req);
         commandRequest.body = command;
+        leaseGuard.attach(commandRequest, { deviceId, session, token });
         const result = await devices.dispatch(commandRequest, deviceId);
         if (!["running", "succeeded"].includes(result.state)) throw fail("OUTCOME_UNKNOWN");
         return await awaitReceipt(req, deviceId, command, controller.signal, connectionId);
@@ -145,6 +147,7 @@ async function execute(req, deviceId, workflow, options = {}) {
     };
     return await runWorkflow(workflow, host);
   } finally {
+    controller.abort();
     options.signal?.removeEventListener("abort", onAbort);
     await release(deviceId, token);
     // Do not release the user's existing Android control lease.
