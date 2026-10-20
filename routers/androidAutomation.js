@@ -6,6 +6,7 @@ const admin = require("../middleware/admin");
 const recentAuth = require("../middleware/recentAuth");
 const rateLimit = require("../middleware/rateLimit");
 const scripts = require("../services/androidAutomationScripts");
+const AppError = require("../services/appError");
 
 const router = express.Router();
 router.use(auth, admin, (_req, res, next) => {
@@ -25,7 +26,7 @@ router.put(
   recentAuth,
   rateLimit({ windowMs: 60000, max: 12, scope: "android-script-edit", keyBy: req => String(req.user._id) }),
   async (req, res) => {
-    if (req.params.id !== req.body?.workflow?.id) throw new Error("ANDROID_AUTOMATION_ID_MISMATCH");
+    if (req.params.id !== req.body?.workflow?.id) throw new AppError(400, "android_agent.invalid");
     return res.apiSuccess(await scripts.save(req, req.body));
   }
 );
