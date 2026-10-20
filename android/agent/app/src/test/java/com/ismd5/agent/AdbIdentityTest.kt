@@ -72,8 +72,10 @@ class AdbIdentityTest {
             }
             // Use the dependency's actual provider/key manager, not a substitute client.
             val cls=Class.forName("io.github.muntashirakon.adb.SslUtils")
-            val method=cls.getDeclaredMethod("getSslContext",io.github.muntashirakon.adb.KeyPair::class.java).apply {isAccessible=true}
-            val context=method.invoke(null,io.github.muntashirakon.adb.KeyPair(identity.privateKey,identity.certificate)) as SSLContext
+            val keyType=Class.forName("io.github.muntashirakon.adb.KeyPair")
+            val constructor=keyType.getDeclaredConstructor(PrivateKey::class.java,java.security.cert.Certificate::class.java).apply {isAccessible=true}
+            val method=cls.getDeclaredMethod("getSslContext",keyType).apply {isAccessible=true}
+            val context=method.invoke(null,constructor.newInstance(identity.privateKey,identity.certificate)) as SSLContext
             (context.socketFactory.createSocket("127.0.0.1",socket.localPort) as SSLSocket).use {
                 it.soTimeout=8000;it.startHandshake()
                 assertEquals("TLSv1.3",it.session.protocol)
