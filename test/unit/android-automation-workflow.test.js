@@ -198,7 +198,7 @@ test("S2 rejects loops and conditionals that exceed worst-case budget", () => {
     type: "repeat", times: 10,
     steps: [{ type: "sleep", ms: 5000 }]
   }];
-  assert.throws(() => validateWorkflow(plan), /WORKFLOW_BUDGET/);
+  assert.throws(() => validateWorkflow(plan), /SLEEP_BUDGET/);
   plan.steps = [{ type: "repeat", times: 11, steps: [{ type: "sleep", ms: 1 }] }];
   assert.throws(() => validateWorkflow(plan), /INVALID_STEP/);
   plan.steps = [{
