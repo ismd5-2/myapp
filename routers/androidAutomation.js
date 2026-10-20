@@ -22,6 +22,10 @@ router.post(
 router.get("/runs", async (req, res) => res.apiSuccess(await scripts.runHistory(req)));
 router.get("/runs/:runId", async (req, res) => res.apiSuccess(await scripts.runInfo(req, req.params.runId)));
 router.get("/", async (req, res) => res.apiSuccess(await scripts.list(req)));
+router.get("/:id/export", async (req, res) => {
+  const artifact = await scripts.exportSource(req, req.params.id, req.query.revision, req.query.format || "json");
+  return res.apiSuccess(artifact);
+});
 router.get("/:id", async (req, res) => res.apiSuccess(await scripts.get(req, req.params.id, req.query.revision)));
 router.post(
   "/import",
@@ -34,7 +38,10 @@ router.put(
   recentAuth,
   rateLimit({ windowMs: 60000, max: 12, scope: "android-script-edit", keyBy: req => String(req.user._id) }),
   async (req, res) => {
-    if (req.params.id !== req.body?.workflow?.id) throw new AppError(400, "android_agent.invalid");
+    const body = req.body || {};
+    const { expectedRevision, ...source } = body;
+    const preview = scripts.validate(req, source);
+    if (req.params.id !== preview.id) throw new AppError(400, "android_agent.invalid");
     return res.apiSuccess(await scripts.save(req, req.body));
   }
 );
