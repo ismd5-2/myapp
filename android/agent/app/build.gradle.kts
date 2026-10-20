@@ -13,11 +13,12 @@ android {
         applicationId = "com.ismd5.agent"
         minSdk = 30 // Android 11+: Shizuku can start by wireless debugging, no USB cable
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.4.0"
     }
 
     buildFeatures { aidl = true }
+    testOptions { unitTests.isIncludeAndroidResources = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -29,6 +30,7 @@ dependencies {
     implementation(files("libs/hev-socks5-tunnel-2.19.1.aar"))
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
+    testImplementation("org.robolectric:robolectric:4.14.1")
     implementation("androidx.core:core:1.13.1")
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")

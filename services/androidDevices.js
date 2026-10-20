@@ -2,6 +2,7 @@ const crypto = require("crypto");
 const Device = require("../models/AndroidDevice");
 const Command = require("../models/AndroidCommand");
 const NetworkFlow = require("../models/AndroidNetworkFlow");
+const notifications = require("./androidNotifications");
 const AppError = require("./appError");
 const protocol = require("./androidProtocol");
 const permissions = require("./adminPermissions");
@@ -354,6 +355,17 @@ function init(io) {
       })
     );
     socket.on(
+      "notifications",
+      guarded(async (data, ack) => {
+        if (!agent.ready || Date.now() - (agent.lastNotifications || 0) < 500) return;
+        agent.lastNotifications = Date.now();
+        const result = await notifications.ingest(id, data);
+        if (agents.get(id) !== agent) return;
+        if (result.items.length) emit(id, "android:notifications", { items: result.items });
+        if (typeof ack === "function") ack({ ok: true, accepted: result.accepted });
+      })
+    );
+    socket.on(
       "result",
       guarded(async data => {
         const record = await Command.findOne({
@@ -418,7 +430,7 @@ function networkFilter(req, id) {
   if (q.length > 253) throw new AppError(400, "android_agent.invalid");
   if (q) {
     const regex = { $regex: q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" };
-    filter.$or = [{ hostname: regex }, { ip: regex }, { packageName: regex }];
+    filter.$or = [{ hostname: regex }, { ip: regex }, { packageName: regex }, { packageNames: regex }];
   }
   if (req.query.transport) {
     if (!["TCP", "UDP"].includes(req.query.transport)) throw new AppError(400, "android_agent.invalid");

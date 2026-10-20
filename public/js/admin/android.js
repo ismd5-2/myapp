@@ -31,6 +31,12 @@
       networkTransport = "",
       networkGeneration = 0;
     const networkRows = new Map();
+    let notificationInfinite = null,
+      notificationBody = null,
+      notificationGeneration = 0,
+      notificationQuery = "";
+    let notificationReload = null;
+    const notificationRows = new Set();
     const request = (path, options) => ctx.request(base + path, options);
     const post = (path, body = {}) => request(path, { method: "POST", body });
     const fail = error => ctx.note(error.message || t("unavailable"), true);
@@ -59,6 +65,12 @@
       }
     }
     function stopView() {
+      ++notificationGeneration;
+      notificationInfinite?.destroy();
+      notificationInfinite = null;
+      notificationBody = null;
+      notificationReload = null;
+      notificationRows.clear();
       ++networkGeneration;
       networkInfinite?.destroy();
       networkInfinite = null;
@@ -250,7 +262,7 @@
       return (
         (!networkTransport || flow.transport === networkTransport) &&
         (!networkQuery ||
-          [flow.hostname, flow.ip, flow.packageName].some(s =>
+          [flow.hostname, flow.ip, flow.packageName, ...(flow.packageNames || [])].some(s =>
             String(s).toLowerCase().includes(networkQuery.toLowerCase())
           ))
       );
@@ -267,7 +279,7 @@
       const tr = old?.row || ctx.node("tr");
       tr.replaceChildren();
       ctx.cell(tr, new Date(flow.startedAt).toLocaleString());
-      ctx.cell(tr, flow.packageName);
+      ctx.cell(tr, flow.packageName || t("network_group") + " (" + (flow.packageNames || []).length + ")");
       ctx.cell(tr, flow.transport + " " + flow.ip + ":" + flow.port);
       ctx.cell(
         tr,
@@ -376,6 +388,86 @@
       );
       if (ctx.hasGrant("android.write")) form.append(button(t("network_stop"), () => command("network_stop")));
       host.append(form, wrap);
+      reload();
+    }
+    function putNotification(item, prepend = false) {
+      if (!notificationBody || notificationRows.has(item.eventId)) return;
+      if (
+        notificationQuery &&
+        ![item.appName, item.packageName].some(v => String(v).toLowerCase().includes(notificationQuery.toLowerCase()))
+      )
+        return;
+      const row = ctx.node("tr");
+      ctx.cell(row, new Date(item.postedAt).toLocaleString());
+      ctx.cell(row, item.appName + "\n" + item.packageName);
+      ctx.cell(row, item.title);
+      ctx.cell(row, String(item.text).slice(0, 160));
+      ctx.cell(
+        row,
+        button(t("notification_details"), () => App.alert(item.appName + "\n" + item.title + "\n\n" + item.text))
+      );
+      notificationRows.add(item.eventId);
+      if (prepend) notificationBody.prepend(row);
+      else notificationBody.append(row);
+    }
+    function renderNotifications(host, id, version) {
+      host.append(
+        ctx.node("h4", t("notification_title"), "mt-5"),
+        ctx.node("p", t("notification_guide"), "text-muted fs-7")
+      );
+      const filters = ctx.node("form", "", "d-flex gap-2 flex-wrap mb-3");
+      const input = ctx.node("input", "", "form-control form-control-sm w-auto");
+      input.placeholder = t("notification_filter");
+      input.maxLength = 255;
+      input.setAttribute("aria-label", t("notification_filter"));
+      const table = ctx.node("table", "", "table table-row-dashed fs-7"),
+        wrap = ctx.node("div", "", "table-responsive");
+      const head = ctx.node("thead"),
+        header = ctx.node("tr");
+      for (const key of [
+        "network_time",
+        "network_package",
+        "notification_subject",
+        "notification_text",
+        "notification_details"
+      ])
+        header.append(ctx.node("th", t(key)));
+      head.append(header);
+      notificationBody = ctx.node("tbody");
+      table.append(head, notificationBody);
+      wrap.append(table);
+      const reload = () => {
+        const current = ++notificationGeneration;
+        notificationInfinite?.destroy();
+        notificationRows.clear();
+        notificationBody.replaceChildren();
+        notificationQuery = input.value.trim();
+        let cursor = null,
+          more = true;
+        notificationInfinite = App.infiniteTable({
+          target: notificationBody,
+          threshold: 0.8,
+          hasMore: () =>
+            active() && selected === id && generation === version && current === notificationGeneration && more,
+          loadMore: async () => {
+            const params = new URLSearchParams({ q: notificationQuery });
+            if (cursor) params.set("cursor", cursor);
+            const result = await request("/" + id + "/notifications?" + params);
+            if (!active() || selected !== id || generation !== version || current !== notificationGeneration) return;
+            result.items.forEach(item => putNotification(item));
+            cursor = result.cursor;
+            more = result.hasMore;
+          }
+        });
+        notificationInfinite.check(true).catch(fail);
+      };
+      notificationReload = reload;
+      filters.addEventListener("submit", event => {
+        event.preventDefault();
+        reload();
+      });
+      filters.append(input, button(t("network_filter"), reload));
+      host.append(filters, wrap);
       reload();
     }
     async function open(item) {
@@ -491,6 +583,7 @@
       details.append(ctx.node("h4", t("history"), "mt-5"), history);
       loadHistory(history, item.id, version);
       renderNetwork(details, item.id, version);
+      renderNotifications(details, item.id, version);
       App.socket?.emit("android:watch", item.id, result => {
         if (result?.error && active()) ctx.note(t("unavailable"), true);
       });
@@ -595,7 +688,10 @@
       }
     };
     const onConnect = () => {
-      if (active() && selected) App.socket?.emit("android:watch", selected);
+      if (active() && selected) {
+        App.socket?.emit("android:watch", selected);
+        notificationReload?.();
+      }
     };
     const onChanged = data => {
       if (!active()) return;
@@ -607,12 +703,16 @@
       networkStatus.textContent =
         t("network_" + data.state) +
         " • " +
-        data.packageName +
+        (data.packageName || t("network_group") + " (" + (data.packageNames || []).length + ")") +
         (data.pcapFull ? " • " + t("network_pcap_full") : "") +
         (data.flowLimit ? " • " + t("network_flow_limit") : "");
       for (const flow of data.flows || []) putNetwork({ ...flow, seq: data.seq }, true);
     };
     App.socket?.on("android:network", onNetwork);
+    const onNotifications = data => {
+      if (active() && data.id === selected) for (const item of data.items || []) putNotification(item, true);
+    };
+    App.socket?.on("android:notifications", onNotifications);
     App.socket?.on("android:frame", onFrame);
     App.socket?.on("android:snapshot", onSnapshot);
     App.socket?.on("android:progress", onProgress);
@@ -626,6 +726,7 @@
         infinite?.destroy();
         stopView();
         App.socket?.off("android:network", onNetwork);
+        App.socket?.off("android:notifications", onNotifications);
         App.socket?.off("android:frame", onFrame);
         App.socket?.off("android:snapshot", onSnapshot);
         App.socket?.off("android:progress", onProgress);

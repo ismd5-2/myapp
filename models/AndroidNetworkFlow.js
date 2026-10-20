@@ -6,6 +6,7 @@ const schema = new mongoose.Schema(
     sessionId: { type: String, required: true },
     seq: { type: Number, required: true },
     packageName: String,
+    packageNames: [String],
     ip: String,
     port: Number,
     transport: String,

@@ -1,0 +1,73 @@
+package com.ismd5.agent
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
+import android.view.ViewGroup
+import android.widget.*
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+@RunWith(org.robolectric.RobolectricTestRunner::class)
+@Config(sdk=[34], qualifiers="w360dp-h780dp-xxhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class AgentUiTest {
+    private fun descendants(view:View):List<View> = listOf(view) + if(view is ViewGroup) (0 until view.childCount).flatMap { descendants(view.getChildAt(it)) } else emptyList()
+    private fun exercise(suffix:String) {
+        val controller=Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity=controller.get(); val root=activity.findViewById<ViewGroup>(android.R.id.content)
+        val tabs=listOf(R.string.ui_tab_connection,R.string.network_title,R.string.ui_tab_notifications,R.string.ui_tab_settings)
+        for((index,title) in tabs.withIndex()) {
+            descendants(root).first { it.isClickable && it.contentDescription==activity.getString(title) }.performClick()
+            root.measure(View.MeasureSpec.makeMeasureSpec(1080,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(2340,View.MeasureSpec.EXACTLY));root.layout(0,0,1080,2340)
+            assertTrue(descendants(root).filterIsInstance<TextView>().any { it.text==activity.getString(title) })
+            val bitmap=Bitmap.createBitmap(1080,2340,Bitmap.Config.ARGB_8888);root.draw(Canvas(bitmap))
+            val file=File("build/reports/agent-ui/$suffix-$index.png");file.parentFile!!.mkdirs();file.outputStream().use {bitmap.compress(Bitmap.CompressFormat.PNG,100,it)};bitmap.recycle()
+        }
+        val picker=AppPickerDialog(activity,listOf("com.example.saved")) { fail("Cancel must not save") };picker.show()
+        val search=descendants(picker.window!!.decorView).filterIsInstance<EditText>().first();search.setText("dien thoai")
+        assertEquals("dien thoai",search.text.toString());picker.dismiss()
+        controller.pause().stop().destroy()
+    }
+    @Test fun dayNavigationAndPicker() { exercise("day") }
+    @Test @Config(qualifiers="w360dp-h780dp-night-xxhdpi") fun nightNavigationAndPicker() { exercise("night") }
+    @Test fun pickerSelectsMultipleAppsAcrossSearches() {
+        val controller=Robolectric.buildActivity(MainActivity::class.java).setup(); val activity=controller.get()
+        for((index,pkg) in listOf("com.example.first","com.example.second").withIndex()) {
+            org.robolectric.Shadows.shadowOf(activity.packageManager).installPackage(android.content.pm.PackageInfo().apply {
+                packageName=pkg;versionName="1.2.3"
+                applicationInfo=android.content.pm.ApplicationInfo().apply {packageName=pkg;nonLocalizedLabel=if(index==0) "Điện thoại" else "Ứng dụng hai";uid=10050+index}
+            })
+        }
+        var saved=emptyList<String>()
+        val picker=AppPickerDialog(activity,emptyList()) { saved=it }; picker.show()
+        val views=descendants(picker.window!!.decorView);val list=views.filterIsInstance<ListView>().first();val search=views.filterIsInstance<EditText>().first()
+        repeat(100) { if(list.adapter.count<2) {Thread.sleep(10);org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()} }
+        search.setText("dien thoai");assertEquals(1,list.adapter.count)
+        list.adapter.getView(0,null,list).performClick()
+        assertTrue(descendants(list.adapter.getView(0,null,list)).filterIsInstance<CheckBox>().first().isChecked)
+        search.setText("com.example.second");assertEquals(1,list.adapter.count);list.adapter.getView(0,null,list).performClick()
+        search.setText("dien thoai");assertTrue(descendants(list.adapter.getView(0,null,list)).filterIsInstance<CheckBox>().first().isChecked)
+        views.filterIsInstance<Button>().first { it.text==activity.getString(R.string.ui_done) }.performClick()
+        assertEquals(listOf("com.example.first","com.example.second"),saved)
+        controller.pause().stop().destroy()
+    }
+    @Test fun notificationCallbacksSkipUnselectedAndSummariesAndClearOnDisconnect() {
+        val service=Robolectric.buildService(AppNotificationService::class.java).create().get()
+        NotificationRelay.configure(AgentConfig("https://example.com","token",notificationPackages=listOf("com.example.app"),notificationsEnabled=true))
+        NotificationRelay.listenerConnected=true
+        fun post(pkg:String,summary:Boolean=false) {
+            val n=android.app.Notification().apply {extras=android.os.Bundle().apply {putCharSequence(android.app.Notification.EXTRA_TITLE,"Title");putCharSequence(android.app.Notification.EXTRA_TEXT,"Text")};if(summary)flags=android.app.Notification.FLAG_GROUP_SUMMARY}
+            service.onNotificationPosted(android.service.notification.StatusBarNotification(pkg,pkg,1,"tag",10001,0,0,n,android.os.Process.myUserHandle(),1L))
+        }
+        post("com.other.app");post("com.example.app",true);assertEquals(0,NotificationRelay.queued())
+        post("com.example.app");assertEquals(1,NotificationRelay.queued())
+        assertEquals("Text",NotificationRelay.batch("https://example.com","token")!!.getJSONArray("events").getJSONObject(0).getString("text"))
+        service.onListenerDisconnected();assertEquals(0,NotificationRelay.queued());assertFalse(NotificationRelay.accepts("com.example.app"));service.onDestroy()
+    }
+}

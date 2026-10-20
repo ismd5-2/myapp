@@ -105,7 +105,15 @@ function network(input) {
     invalid();
   const pkg = value =>
     typeof value === "string" && value.length <= 255 && /^[a-zA-Z][\w]*(\.[a-zA-Z][\w]*)+$/.test(value);
-  if (!pkg(input.packageName)) invalid();
+  const packages = input.packageNames || [input.packageName];
+  if (
+    !Array.isArray(packages) ||
+    !packages.length ||
+    packages.length > 50 ||
+    packages.some(p => !pkg(p)) ||
+    input.packageName !== (packages.length === 1 ? packages[0] : "")
+  )
+    invalid();
   const flows = input.flows.map(f => {
     if (
       !f ||
@@ -129,32 +137,36 @@ function network(input) {
       invalid();
     for (const key of ["sentBytes", "receivedBytes", "startedAt", "updatedAt"])
       if (!Number.isSafeInteger(f[key]) || f[key] < 0 || f[key] > 1e15) invalid();
-    return Object.fromEntries(
-      [
-        "flowId",
-        "packageName",
-        "ip",
-        "port",
-        "transport",
-        "state",
-        "handshake",
-        "hostname",
-        "hostnameSource",
-        "tlsOffered",
-        "tlsSelected",
-        "requestId",
-        "sentBytes",
-        "receivedBytes",
-        "startedAt",
-        "updatedAt"
-      ].map(k => [k, f[k]])
-    );
+    return {
+      packageNames: packages,
+      ...Object.fromEntries(
+        [
+          "flowId",
+          "packageName",
+          "ip",
+          "port",
+          "transport",
+          "state",
+          "handshake",
+          "hostname",
+          "hostnameSource",
+          "tlsOffered",
+          "tlsSelected",
+          "requestId",
+          "sentBytes",
+          "receivedBytes",
+          "startedAt",
+          "updatedAt"
+        ].map(k => [k, f[k]])
+      )
+    };
   });
   return {
     sessionId: input.sessionId,
     seq: input.seq,
     state: input.state,
     packageName: input.packageName,
+    packageNames: packages,
     pcapFull: input.pcapFull === true,
     flowLimit: input.flowLimit === true,
     flows

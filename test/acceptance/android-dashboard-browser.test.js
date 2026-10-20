@@ -110,6 +110,7 @@ test("Android Dashboard Chromium vi/en desktop/mobile: controls, Unicode, elemen
             },
             request: async (url, options) => {
               window.calls.push({ url, options });
+              if (url.includes("/notifications")) return { items: [], hasMore: false };
               if (url.includes("/network")) return { items: [], hasMore: false };
               if (url.includes("/history")) return { items: [], hasMore: false };
               if (url.endsWith("/commands")) {
@@ -285,6 +286,41 @@ test("Android Dashboard Chromium vi/en desktop/mobile: controls, Unicode, elemen
         assert.equal(await page.evaluate(() => window.xss), false);
         assert.equal(await page.$$eval("img", els => els.length), 1);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+        await page.evaluate(() => {
+          const payload = {
+            id: "a".repeat(24),
+            items: [
+              {
+                eventId: "event-1",
+                postedAt: Date.now(),
+                appName: "Ví dụ",
+                packageName: "com.example.app",
+                title: '<img src=x onerror="window.xss=true">',
+                text: "Thông báo tiếng Việt 👋"
+              }
+            ]
+          };
+          window.handlers["android:notifications"](payload);
+          window.handlers["android:notifications"](payload);
+        });
+        assert.equal(
+          await page.evaluate(
+            () => document.querySelector("#panel").textContent.split("Thông báo tiếng Việt 👋").length - 1
+          ),
+          1,
+          "notification dedupe"
+        );
+        assert.equal(await page.evaluate(() => window.xss), false);
+        assert.equal(await page.$$eval("img", els => els.length), 1);
+        const notificationLoads = await page.evaluate(
+          () => window.calls.filter(c => c.url.includes("/notifications")).length
+        );
+        await page.evaluate(() => window.handlers.connect());
+        assert.equal(
+          await page.evaluate(() => window.calls.filter(c => c.url.includes("/notifications")).length),
+          notificationLoads + 1,
+          "reconnect refreshes missed notifications"
+        );
         await page.screenshot({ path: `/tmp/android-agent-dashboard-${lang}-${width}.png`, fullPage: true });
         await page.evaluate(() => {
           const image = document.querySelector("img");

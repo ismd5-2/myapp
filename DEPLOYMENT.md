@@ -1,3 +1,9 @@
+## Android Agent 0.4.0 notifications and signing — 2026-10-20
+
+Deploy backend through existing CI/pipeline. AndroidNotification is additive with unique device/eventId, device/_id cursor and7-day expiresAt TTL indexes; text uses existing TOTP_ENCRYPTION_KEY AES-GCM, so retain this key with database backups. No new environment variable, port or writable server volume. Multi-app network packageNames is additive. Roll back via normal pipeline after stopping phone forwarding/capture.
+
+Agent0.2/0.3 temporary debug signing key was lost; export old config before uninstalling and installing0.4, then import/regrant permissions. Preserve VPS1 `/opt/android-agent-signing/` privately (700directory/600files), outside Git, for all future Agent APKs and builder migrations. Certificate and verification procedure: docs/ANDROID_DEVICE_AGENT.md. This is separate from account-app signing. Physical-phone acceptance remains pending.
+
 ## Android A2 auth and development signing — 2026-10-16
 
 Deploy backend through the existing CI/deploy pipeline. A2 adds NativeCaptcha hash/state records with unique idHash and TTL expiresAt; no user-schema migration, new secret/env, port or production writable volume. Error responses add messageKey for known i18n keys while keeping the existing envelope. HTTPS assetlinks merges a separate native development certificate with existing TWA bindings; verify the public response after deploy. No host updater-script synchronization is needed.

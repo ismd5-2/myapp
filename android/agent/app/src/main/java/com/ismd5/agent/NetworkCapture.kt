@@ -10,14 +10,16 @@ object NetworkCapture {
     private val dirty = LinkedHashSet<String>()
     private var session = ""
     private var target = ""
+    private var packages = emptyList<String>()
     private var seq = 0L
     private var action = ""
     private var actionAt = 0L
     @Volatile var running = false; private set
     @Volatile var state = "stopped"; private set
     @Volatile var pcapFull = false
-    @Synchronized fun start(pkg: String) {
-        flows.clear(); dirty.clear(); target = pkg; session = UUID.randomUUID().toString()
+    fun start(pkg: String) = start(listOf(pkg))
+    @Synchronized fun start(selected: List<String>) {
+        flows.clear(); dirty.clear(); packages = selected.distinct(); target = packages.singleOrNull().orEmpty(); session = UUID.randomUUID().toString()
         seq = 0; action = ""; actionAt = 0; running = true; state = "running"; pcapFull = false
     }
     @Synchronized fun stop(failed: Boolean = false) { running = false; state = if (failed) "failed" else "stopped" }
@@ -25,7 +27,7 @@ object NetworkCapture {
     @Synchronized fun open(ip: String, port: Int, transport: String): String {
         if (flows.size >= 500) return ""
         val id = UUID.randomUUID().toString(); val now = System.currentTimeMillis()
-        flows[id] = JSONObject().put("flowId", id).put("packageName", target).put("ip", ip).put("port", port)
+        flows[id] = JSONObject().put("flowId", id).put("packageName", target).put("packageNames", JSONArray(packages)).put("ip", ip).put("port", port)
             .put("transport", transport).put("startedAt", now).put("updatedAt", now).put("sentBytes", 0L)
             .put("receivedBytes", 0L).put("state", "connecting").put("hostname", "").put("hostnameSource", "")
             .put("tlsOffered", "").put("tlsSelected", "").put("handshake", "not_observed")
@@ -51,7 +53,7 @@ object NetworkCapture {
         if (session.isEmpty()) return null
         val rows = JSONArray()
         for (id in dirty.take(40)) { rows.put(JSONObject(flows.getValue(id).toString())); dirty.remove(id) }
-        return JSONObject().put("sessionId", session).put("seq", ++seq).put("state", state).put("packageName", target)
+        return JSONObject().put("sessionId", session).put("seq", ++seq).put("state", state).put("packageName", target).put("packageNames", JSONArray(packages))
             .put("pcapFull", pcapFull).put("flowLimit", flows.size >= 500).put("flows", rows)
     }
 }

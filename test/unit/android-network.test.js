@@ -59,3 +59,15 @@ test("network metadata rejects malformed, oversized and mismatched observations"
     assert.throws(() => protocol.network(value), /invalid/);
   }
 });
+
+test("multi-app flow metadata identifies a group, never attributes to the first app", () => {
+  const b = batch();
+  b.packageNames = ["com.one.app", "com.two.app"];
+  b.packageName = "";
+  b.flows[0].packageName = "";
+  const result = protocol.network(b);
+  assert.equal(result.flows[0].packageName, "");
+  assert.deepEqual(result.flows[0].packageNames, b.packageNames);
+  b.packageName = "com.one.app";
+  assert.throws(() => protocol.network(b), /invalid/);
+});
