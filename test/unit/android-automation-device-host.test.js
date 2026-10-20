@@ -1,0 +1,123 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
+
+const bridge = require("../../services/androidAutomationDeviceHost");
+const devices = require("../../services/androidDevices");
+const Device = require("../../models/AndroidDevice");
+const Command = require("../../models/AndroidCommand");
+const Session = require("../../models/AuthSession");
+const Lease = require("../../models/AndroidAutomationLease");
+const permissions = require("../../services/adminPermissions");
+
+const deviceId = "507f191e810c19729de860ea";
+const snapshotId = crypto.randomUUID();
+const sessionId = "507f1f77bcf86cd799439011";
+const userId = "507f1f77bcf86cd799439012";
+const req = { user: { _id: userId }, authSessionId: sessionId };
+const workflow = {
+  formatVersion: 1, id: "test_workflow", title: "Inspect and tap",
+  scopes: ["ui.read", "ui.control"],
+  steps: [
+    { type: "readText", selector: { resourceId: "abc.xyz:id/name" }, output: "name" },
+    { type: "tapElement", selector: { resourceId: "abc.xyz:id/details" } }
+  ]
+};
+const snapshot = { snapshotId, elements: [
+  { id: "e1", resourceId: "abc.xyz:id/name", text: "Sample", bounds: [0, 0, 100, 100], enabled: true },
+  { id: "e2", resourceId: "abc.xyz:id/details", text: "Details", bounds: [0, 100, 100, 200],
+    enabled: true, clickable: true }
+] };
+function mockModels() {
+  const target = [
+    [Lease, "findOneAndUpdate"], [Lease, "updateOne"], [Lease, "exists"],
+    [Session, "exists"], [Device, "findOne"], [Device, "exists"],
+    [Command, "findOne"], [permissions, "can"],
+    [devices, "claim"], [devices, "dispatch"], [devices, "automationSnapshot"]
+  ];
+  const originals = target.map(([obj, key]) => obj[key]);
+  let sent = [];
+  Lease.findOneAndUpdate = async (_filter, update) => ({ token: update.$set.token });
+  Lease.updateOne = async () => ({ modifiedCount: 1 });
+  Lease.exists = async () => ({ _id: deviceId });
+  Session.exists = async () => ({ _id: sessionId });
+  Device.findOne = () => ({ select: () => ({ lean: async () => ({
+    connectionId: "conn-1", controller: sessionId, controllerUntil: new Date(Date.now() + 60000)
+  }) }) });
+  Device.exists = async () => ({ _id: deviceId });
+  Command.findOne = () => ({ select: () => ({ lean: async () => ({
+    state: "succeeded", connectionId: "conn-1"
+  }) }) });
+  permissions.can = () => true;
+  devices.claim = async () => ({ claimed: true });
+  devices.dispatch = async (_req, _id) => {
+    sent.push(_req.body);
+    return { requestId: _req.body.requestId, state: "running" };
+  };
+  devices.automationSnapshot = async () => snapshot;
+  return { sent, restore() { target.forEach(([obj, key], index) => { obj[key] = originals[index]; }); } };
+}
+
+test("S2 device host awaits receipts and ties element tap to fresh snapshot", async () => {
+  const mocks = mockModels();
+  try {
+    const result = await bridge.execute(req, deviceId, workflow);
+    assert.equal(result.status, "completed");
+    assert.deepEqual(result.outputs, { name: "Sample" });
+    assert.deepEqual(mocks.sent.map(c => c.name), ["inspect", "inspect", "tap_element"]);
+    assert.equal(mocks.sent[2].args.snapshotId, snapshotId);
+    assert.equal(mocks.sent[2].args.elementId, "e2");
+  } finally { mocks.restore(); }
+});
+
+test("S2 fails closed when session revoked before execution", async () => {
+  const mocks = mockModels();
+  try {
+    Session.exists = async () => null;
+    await assert.rejects(() => bridge.execute(req, deviceId, workflow), /SESSION_REVOKED/);
+    assert.equal(mocks.sent.length, 0);
+  } finally { mocks.restore(); }
+});
+
+test("S2 stops on unknown receipt without retrying a device operation", async () => {
+  const mocks = mockModels();
+  try {
+    Command.findOne = () => ({ select: () => ({ lean: async () => ({
+      state: "unknown", connectionId: "conn-1"
+    }) }) });
+    await assert.rejects(() => bridge.execute(req, deviceId, workflow), /OUTCOME_UNKNOWN/);
+    assert.equal(mocks.sent.length, 1);
+  } finally { mocks.restore(); }
+});
+
+test("S2 rejects concurrent leases and does not send commands", async () => {
+  const mocks = mockModels();
+  try {
+    Lease.findOneAndUpdate = async () => { const error = new Error("duplicate"); error.code = 11000; throw error; };
+    await assert.rejects(() => bridge.execute(req, deviceId, workflow), /DEVICE_LOCKED/);
+    assert.equal(mocks.sent.length, 0);
+  } finally { mocks.restore(); }
+});
+
+test("S2 checks auth session again before every step", async () => {
+  const mocks = mockModels();
+  try {
+    let calls = 0;
+    Session.exists = async () => ++calls <= 2 ? ({ _id: sessionId }) : null;
+    await assert.rejects(() => bridge.execute(req, deviceId, workflow), /NOT_AUTHORIZED/);
+    assert.equal(mocks.sent.length, 1);
+  } finally { mocks.restore(); }
+});
+
+test("S2 rejects disconnection before claiming device", async () => {
+  const mocks = mockModels();
+  try {
+    Device.findOne = () => ({ select: () => ({ lean: async () => ({
+      connectionId: null, controller: sessionId
+    }) }) });
+    await assert.rejects(() => bridge.execute(req, deviceId, workflow), /DEVICE_OFFLINE/);
+    assert.equal(mocks.sent.length, 0);
+  } finally { mocks.restore(); }
+});
