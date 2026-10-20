@@ -26,7 +26,7 @@ function allowed(req, scope) {
     !req?.user?._id ||
     !req.authSessionId ||
     !permissions.can(req.user, "android.write") ||
-    (scope === "ui.read" && !permissions.can(req.user, "android.read"))
+    (["ui.read", "screen.read"].includes(scope) && !permissions.can(req.user, "android.read"))
   )
     return false;
   return true;
