@@ -203,3 +203,32 @@ test("S2 stops dispatching when a script is disabled during execution", async ()
     mocks.restore();
   }
 });
+
+
+test("S2 never returns inspection text to a session revoked after dispatch", async () => {
+  const mocks = mockModels();
+  try {
+    let checks = 0;
+    Session.exists = async () => (++checks < 3 ? { _id: sessionId } : null);
+    await assert.rejects(() => bridge.execute(req, deviceId, workflow), /SESSION_REVOKED/);
+    assert.equal(mocks.sent.length, 1);
+    assert.equal(mocks.sent[0].name, "inspect");
+  } finally {
+    mocks.restore();
+  }
+});
+
+test("S2 withholds completed output if script becomes disabled before response", async () => {
+  const mocks = mockModels();
+  try {
+    let activeChecks = 0;
+    const result = bridge.execute(req, deviceId, {
+      ...workflow,
+      steps: [{ type: "readText", selector: { resourceId: "abc.xyz:id/name" }, output: "name" }]
+    }, { assertActive: async () => ++activeChecks === 1 });
+    await assert.rejects(result, /SESSION_REVOKED/);
+    assert.equal(mocks.sent.length, 1);
+  } finally {
+    mocks.restore();
+  }
+});
