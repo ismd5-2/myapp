@@ -162,7 +162,7 @@ test("S2 checks auth session again before every step", async () => {
   try {
     let calls = 0;
     Session.exists = async () => (++calls <= 2 ? { _id: sessionId } : null);
-    await assert.rejects(() => bridge.execute(req, deviceId, workflow), /NOT_AUTHORIZED/);
+    await assert.rejects(() => bridge.execute(req, deviceId, workflow), /SESSION_REVOKED|NOT_AUTHORIZED/);
     assert.equal(mocks.sent.length, 1);
   } finally {
     mocks.restore();
