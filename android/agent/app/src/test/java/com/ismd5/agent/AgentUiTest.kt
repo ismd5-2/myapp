@@ -63,7 +63,7 @@ class AgentUiTest {
         NotificationRelay.listenerConnected=true
         fun post(pkg:String,summary:Boolean=false) {
             val n=android.app.Notification().apply {extras=android.os.Bundle().apply {putCharSequence(android.app.Notification.EXTRA_TITLE,"Title");putCharSequence(android.app.Notification.EXTRA_TEXT,"Text")};if(summary)flags=android.app.Notification.FLAG_GROUP_SUMMARY}
-            service.onNotificationPosted(android.service.notification.StatusBarNotification(pkg,pkg,1,"tag",10001,0,n,android.os.UserHandle.of(0),1))
+            service.onNotificationPosted(android.service.notification.StatusBarNotification(pkg,pkg,1,"tag",10001,0,0,n,android.os.Process.myUserHandle(),1L))
         }
         post("com.other.app");post("com.example.app",true);assertEquals(0,NotificationRelay.queued())
         post("com.example.app");assertEquals(1,NotificationRelay.queued())
