@@ -21,9 +21,13 @@ function fail(reason) {
   return error;
 }
 function allowed(req, scope) {
-  if (!req?.user?._id || !req.authSessionId ||
-      !permissions.can(req.user, "android.write") ||
-      (scope === "ui.read" && !permissions.can(req.user, "android.read"))) return false;
+  if (
+    !req?.user?._id ||
+    !req.authSessionId ||
+    !permissions.can(req.user, "android.write") ||
+    (scope === "ui.read" && !permissions.can(req.user, "android.read"))
+  )
+    return false;
   return true;
 }
 function verifySession(req) {
@@ -61,7 +65,9 @@ async function awaitReceipt(req, deviceId, command, signal, connectionId) {
       device: deviceId,
       requestId: command.requestId,
       session: String(req.authSessionId)
-    }).select("state errorCode connectionId").lean();
+    })
+      .select("state errorCode connectionId")
+      .lean();
     if (!row) throw fail("RECEIPT_MISSING");
     if (row.connectionId !== connectionId) throw fail("DEVICE_CONNECTION_CHANGED");
     if (row.state === "succeeded") {
@@ -73,10 +79,15 @@ async function awaitReceipt(req, deviceId, command, signal, connectionId) {
     if (row.state === "failed") throw fail("DEVICE_COMMAND_FAILED");
     if (row.state === "unknown") throw fail("OUTCOME_UNKNOWN");
     const current = await Device.findOne({ _id: deviceId, revokedAt: null })
-      .select("connectionId controller controllerUntil").lean();
-    if (!current || current.connectionId !== connectionId ||
-        current.controller !== String(req.authSessionId) ||
-        !current.controllerUntil || new Date(current.controllerUntil).getTime() <= Date.now())
+      .select("connectionId controller controllerUntil")
+      .lean();
+    if (
+      !current ||
+      current.connectionId !== connectionId ||
+      current.controller !== String(req.authSessionId) ||
+      !current.controllerUntil ||
+      new Date(current.controllerUntil).getTime() <= Date.now()
+    )
       throw fail("DEVICE_SESSION_CHANGED");
     if (Date.now() >= until) throw fail("OUTCOME_UNKNOWN");
     await pause(Math.min(RECEIPT_POLL_MS, until - Date.now()), undefined, { signal });
@@ -98,7 +109,8 @@ async function execute(req, deviceId, workflow, options = {}) {
     // Refuse to steal another person's control lease.
     await devices.claim(req, deviceId);
     const baseline = await Device.findOne({ _id: deviceId, revokedAt: null })
-      .select("connectionId controller controllerUntil").lean();
+      .select("connectionId controller controllerUntil")
+      .lean();
     if (!baseline?.connectionId || baseline.controller !== session) throw fail("DEVICE_OFFLINE");
     const connectionId = baseline.connectionId;
     const host = {
@@ -113,7 +125,10 @@ async function execute(req, deviceId, workflow, options = {}) {
         if (!lock) return false;
         await devices.claim(req, deviceId);
         return !!(await Device.exists({
-          _id: deviceId, connectionId, revokedAt: null, controller: session,
+          _id: deviceId,
+          connectionId,
+          revokedAt: null,
+          controller: session,
           controllerUntil: { $gt: new Date() }
         }));
       },

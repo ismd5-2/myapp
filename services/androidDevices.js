@@ -623,10 +623,18 @@ async function automationSnapshot(req, id, requestId) {
     session: owner,
     action: "inspect",
     state: "succeeded"
-  }).select("connectionId").lean();
+  })
+    .select("connectionId")
+    .lean();
   const agent = agents.get(id);
-  if (!record || !agent?.ready || !agent.snapshot || agent.inspectRequestId !== requestId ||
-      record.connectionId !== agent.socket.id || !agent.socket.connected) {
+  if (
+    !record ||
+    !agent?.ready ||
+    !agent.snapshot ||
+    agent.inspectRequestId !== requestId ||
+    record.connectionId !== agent.socket.id ||
+    !agent.socket.connected
+  ) {
     throw new AppError(409, "android_agent.invalid");
   }
   const control = await Device.exists({

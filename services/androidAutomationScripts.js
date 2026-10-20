@@ -27,9 +27,13 @@ function digest(workflow) {
 }
 function summary(row) {
   return {
-    id: row._id, title: row.title, revision: row.revision,
-    scopes: row.scopes, enabled: row.enabled,
-    createdAt: row.createdAt, updatedAt: row.updatedAt
+    id: row._id,
+    title: row.title,
+    revision: row.revision,
+    scopes: row.scopes,
+    enabled: row.enabled,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt
   };
 }
 async function auditWrite(req, action, target, metadata = {}) {
@@ -41,10 +45,14 @@ async function list(req) {
   const limit = 20;
   const cursor = req.query?.cursor ? safeId(req.query.cursor) : null;
   const rows = await Script.find({ ...(cursor ? { _id: { $gt: cursor } } : {}) })
-    .sort({ _id: 1 }).limit(limit + 1).lean();
-  return { items: rows.slice(0, limit).map(summary),
+    .sort({ _id: 1 })
+    .limit(limit + 1)
+    .lean();
+  return {
+    items: rows.slice(0, limit).map(summary),
     hasMore: rows.length > limit,
-    cursor: rows.length > limit ? rows[limit - 1]._id : null };
+    cursor: rows.length > limit ? rows[limit - 1]._id : null
+  };
 }
 async function get(req, id, requestedRevision) {
   check(req, "android.read");
@@ -55,8 +63,17 @@ async function get(req, id, requestedRevision) {
   if (!Number.isSafeInteger(number) || number < 1) fail();
   const version = doc.versions.find(entry => entry.number === number);
   if (!version) throw new AppError(404, "android_agent.invalid");
-  return { ...summary(doc), selectedRevision: version.number, digest: version.digest, workflow: version.workflow,
-    recentRevisions: doc.versions.map(entry => ({ number: entry.number, digest: entry.digest, createdAt: entry.createdAt })) };
+  return {
+    ...summary(doc),
+    selectedRevision: version.number,
+    digest: version.digest,
+    workflow: version.workflow,
+    recentRevisions: doc.versions.map(entry => ({
+      number: entry.number,
+      digest: entry.digest,
+      createdAt: entry.createdAt
+    }))
+  };
 }
 async function save(req, payload) {
   check(req, "android.write");
@@ -70,8 +87,13 @@ async function save(req, payload) {
     await auditWrite(req, "android.automation.import", id, { digest: hash });
     try {
       const result = await Script.create({
-        _id: id, revision: 1, title: workflow.title, scopes: workflow.scopes,
-        enabled: false, createdBy: author, updatedBy: author,
+        _id: id,
+        revision: 1,
+        title: workflow.title,
+        scopes: workflow.scopes,
+        enabled: false,
+        createdBy: author,
+        updatedBy: author,
         versions: [{ number: 1, digest: hash, workflow, author, createdAt: now }]
       });
       return summary(result);
@@ -85,10 +107,13 @@ async function save(req, payload) {
   await auditWrite(req, "android.automation.revise", id, { from: expected, digest: hash });
   const updated = await Script.findOneAndUpdate(
     { _id: id, revision: expected },
-    { $set: { title: workflow.title, scopes: workflow.scopes, updatedBy: author, enabled: false },
+    {
+      $set: { title: workflow.title, scopes: workflow.scopes, updatedBy: author, enabled: false },
       $inc: { revision: 1 },
-      $push: { versions: { $each: [{ number: expected + 1, digest: hash, workflow, author, createdAt: now }],
-        $slice: -20 } } },
+      $push: {
+        versions: { $each: [{ number: expected + 1, digest: hash, workflow, author, createdAt: now }], $slice: -20 }
+      }
+    },
     { new: true }
   ).lean();
   if (!updated) throw new AppError(409, "android_agent.invalid");
@@ -110,18 +135,28 @@ async function setEnabled(req, id, expectedRevision, enabled) {
 async function run(req, id, payload, options = {}) {
   check(req, "android.write");
   safeId(id);
-  if (!payload || Object.keys(payload).some(key => !["deviceId", "revision"].includes(key)) ||
-      typeof payload.deviceId !== "string" || !Number.isSafeInteger(payload.revision)) fail();
+  if (
+    !payload ||
+    Object.keys(payload).some(key => !["deviceId", "revision"].includes(key)) ||
+    typeof payload.deviceId !== "string" ||
+    !Number.isSafeInteger(payload.revision)
+  )
+    fail();
   const details = await get(req, id, payload.revision);
   if (!details.enabled || details.revision !== payload.revision) throw new AppError(409, "android_agent.invalid");
   await auditWrite(req, "android.automation.execute", id, {
-    deviceId: payload.deviceId, revision: payload.revision, digest: details.digest
+    deviceId: payload.deviceId,
+    revision: payload.revision,
+    digest: details.digest
   });
   return execute(req, payload.deviceId, details.workflow, {
     ...options,
-    assertActive: async () => !!(await Script.exists({
-      _id: id, revision: payload.revision, enabled: true
-    }))
+    assertActive: async () =>
+      !!(await Script.exists({
+        _id: id,
+        revision: payload.revision,
+        enabled: true
+      }))
   });
 }
 module.exports = { list, get, save, setEnabled, run };

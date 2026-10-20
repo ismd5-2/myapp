@@ -30,10 +30,8 @@ router.put(
     return res.apiSuccess(await scripts.save(req, req.body));
   }
 );
-router.post(
-  "/:id/enabled",
-  recentAuth,
-  async (req, res) => res.apiSuccess(await scripts.setEnabled(req, req.params.id, req.body?.expectedRevision, req.body?.enabled))
+router.post("/:id/enabled", recentAuth, async (req, res) =>
+  res.apiSuccess(await scripts.setEnabled(req, req.params.id, req.body?.expectedRevision, req.body?.enabled))
 );
 router.post(
   "/:id/run",

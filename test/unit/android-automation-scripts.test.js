@@ -11,31 +11,60 @@ const audit = require("../../services/audit");
 const uid = "507f1f77bcf86cd799439012";
 const req = { user: { _id: uid }, authSessionId: "507f1f77bcf86cd799439011", query: {} };
 const example = () => ({
-  formatVersion: 1, id: "sample_script", title: "Sample script",
-  scopes: ["ui.read"], steps: [{ type: "readText", selector: { text: "Ready" }, output: "status" }]
+  formatVersion: 1,
+  id: "sample_script",
+  title: "Sample script",
+  scopes: ["ui.read"],
+  steps: [{ type: "readText", selector: { text: "Ready" }, output: "status" }]
 });
 function mocks() {
   const targets = [
-    [Script, "create"], [Script, "findOneAndUpdate"], [Script, "findById"],
-    [Script, "find"], [permissions, "can"], [audit, "record"]
+    [Script, "create"],
+    [Script, "findOneAndUpdate"],
+    [Script, "findById"],
+    [Script, "find"],
+    [permissions, "can"],
+    [audit, "record"]
   ];
   const originals = targets.map(([obj, key]) => obj[key]);
   let created;
   let log = [];
   permissions.can = () => true;
-  audit.record = async (_req, event) => { log.push(event); return true; };
-  Script.create = async document => { created = document; return document; };
-  Script.findOneAndUpdate = (_filter, update) => ({ lean: async () => ({
-    _id: example().id, title: example().title, revision: 2, enabled: false, scopes: ["ui.read"],
-    createdAt: new Date(), updatedAt: new Date(), versions: update.$push?.versions?.$each || []
-  }) });
+  audit.record = async (_req, event) => {
+    log.push(event);
+    return true;
+  };
+  Script.create = async document => {
+    created = document;
+    return document;
+  };
+  Script.findOneAndUpdate = (_filter, update) => ({
+    lean: async () => ({
+      _id: example().id,
+      title: example().title,
+      revision: 2,
+      enabled: false,
+      scopes: ["ui.read"],
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      versions: update.$push?.versions?.$each || []
+    })
+  });
   Script.findById = () => ({ lean: async () => created });
   Script.find = () => ({
-    sort: () => ({ limit: () => ({ lean: async () => created ? [created] : [] }) })
+    sort: () => ({ limit: () => ({ lean: async () => (created ? [created] : []) }) })
   });
-  return { get created() { return created; }, log, restore() {
-    targets.forEach(([obj, key], index) => { obj[key] = originals[index]; });
-  } };
+  return {
+    get created() {
+      return created;
+    },
+    log,
+    restore() {
+      targets.forEach(([obj, key], index) => {
+        obj[key] = originals[index];
+      });
+    }
+  };
 }
 
 test("S2 imports a checked JSON workflow disabled and versioned", async () => {
@@ -51,7 +80,9 @@ test("S2 imports a checked JSON workflow disabled and versioned", async () => {
     const latest = await scripts.get(req, "sample_script");
     assert.equal(latest.workflow.id, "sample_script");
     assert.equal(latest.recentRevisions.length, 1);
-  } finally { mock.restore(); }
+  } finally {
+    mock.restore();
+  }
 });
 
 test("S2 revision is compare-and-swap, auditable and disabled by default", async () => {
@@ -61,19 +92,25 @@ test("S2 revision is compare-and-swap, auditable and disabled by default", async
     assert.equal(result.revision, 2);
     assert.equal(result.enabled, false);
     assert.equal(mock.log[0].action, "android.automation.revise");
-  } finally { mock.restore(); }
+  } finally {
+    mock.restore();
+  }
 });
 
 test("S2 rejects unrecognized imports and executable script strings", async () => {
   const mock = mocks();
   try {
     await assert.rejects(() => scripts.save(req, { workflow: "process.exit(1)" }));
-    await assert.rejects(() => scripts.save(req, {
-      workflow: { ...example(), steps: [{ type: "javascript", source: "fetch('https://x')" }] }
-    }));
+    await assert.rejects(() =>
+      scripts.save(req, {
+        workflow: { ...example(), steps: [{ type: "javascript", source: "fetch('https://x')" }] }
+      })
+    );
     await assert.rejects(() => scripts.save(req, { workflow: example(), extra: true }));
     assert.equal(mock.log.length, 0);
-  } finally { mock.restore(); }
+  } finally {
+    mock.restore();
+  }
 });
 
 test("S2 permissions and audit failures block import", async () => {
@@ -85,7 +122,9 @@ test("S2 permissions and audit failures block import", async () => {
     permissions.can = () => true;
     audit.record = async () => false;
     await assert.rejects(() => scripts.save(req, { workflow: example() }));
-  } finally { mock.restore(); }
+  } finally {
+    mock.restore();
+  }
 });
 
 test("S2 list returns safe summary without workflow, outputs or secrets", async () => {
@@ -97,7 +136,9 @@ test("S2 list returns safe summary without workflow, outputs or secrets", async 
     assert.equal(result.items[0].id, "sample_script");
     assert(!("versions" in result.items[0]));
     assert(!("workflow" in result.items[0]));
-  } finally { mock.restore(); }
+  } finally {
+    mock.restore();
+  }
 });
 
 test("S2 requires expected revision before enabling a script", async () => {
@@ -107,5 +148,7 @@ test("S2 requires expected revision before enabling a script", async () => {
     const enabled = await scripts.setEnabled(req, "sample_script", 1, true);
     assert.equal(enabled.id, "sample_script");
     assert.equal(mock.log[0].action, "android.automation.toggle");
-  } finally { mock.restore(); }
+  } finally {
+    mock.restore();
+  }
 });
