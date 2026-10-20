@@ -1,3 +1,11 @@
+## Android Agent 0.6.1 — pairing heads-up and ADB identity repair · 2026-10-21
+
+Pairing uses a HIGH-importance heads-up channel and alerts again when a local pairing port becomes available; duplicate discovery/progress updates stay quiet. Legacy explicit importance/block choices and Android notification/DND/OEM settings are respected. A Pairing notifications shortcut opens the channel settings. No overlay/full-screen permission. The current six-digit code is entered through notification reply while the Android code dialog stays open.
+
+The former non-exportable AndroidKeyStore RSA identity is replaced with software RSA compatible with Conscrypt TLS and libadb raw RSA authentication, encrypted using an AndroidKeyStore AES-GCM wrapping key in app-private no-backup storage. It is never included in configuration export, backup, logs or Dashboard; config/signing identity remain compatible. After updating, use Pair once to register the new ADB identity; the old Android pairing entry may be forgotten manually. New service advertisements invalidate cached ports while resolving. Pairing failures distinguish busy, key, TLS, closed port, timeout and protocol exchange without claiming the code must be wrong; no secret exception messages are displayed.
+
+Native regression includes real loopback mutual TLS1.3 through the library key manager/Conscrypt with a reloaded encrypted identity, matching TLS exporter binding, raw ADB authentication, ciphertext tamper rejection, notification channel/alert transitions, safe diagnoses and cancel/startup fencing. This is not a physical adbd/SPAKE2/OEM acceptance claim; verify the signed APK on the reported phone. VPS Fast CI and exact-head Android/GitHub/release evidence belong to the PR. No Full CI.
+
 ## Android Agent 0.6.0 — ADB Wireless and compact controls · 2026-10-21
 
 Pair/Open Wireless debugging now starts local pairing-service discovery before accepting a six-digit notification reply. No pairing/connection port fields; service loss removes the reply action. Successful pairing automatically discovers the connection port and starts the Agent-scoped bridge, confirming Ready only after backend startup; bounded retries, cancellation/expiry/generation guards and replay fences remain. Only local advertised ADB services are used. Codes never enter saved config, logs or Dashboard.

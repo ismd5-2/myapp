@@ -72,6 +72,8 @@ object LocalAdbDiscovery {
             override fun onServiceFound(info:NsdServiceInfo) {main.post {
                 if(closed.get() || queue.size>=32 || seen.size>=64 && !seen.containsKey(info.serviceName)) return@post
                 val version=++generation;seen[info.serviceName]=version
+                // A re-advertised service may have a new port. Never offer a cached port while resolving.
+                ports.remove(info.serviceName);publish()
                 queue.addLast(info to version);next()
             }}
         }

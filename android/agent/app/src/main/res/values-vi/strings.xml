@@ -114,7 +114,7 @@
     <string name="control_pair_code">Mã ghép nối (6 số)</string>
     <string name="control_pair">Ghép nối</string>
     <string name="control_pair_done">Đã ghép nối</string>
-    <string name="control_pair_failed">Ghép nối thất bại. Hãy thử mã mới.</string>
+    <string name="control_pair_failed">Ghép nối thất bại. Mở cửa sổ ghép nối rồi thử lại.</string>
     <string name="control_start">Kết nối</string>
     <string name="control_start_failed">Không kết nối được ADB Wireless. Kiểm tra Gỡ lỗi không dây rồi thử lại.</string>
     <string name="control_image_interval">Chu kỳ làm mới hình ảnh</string>
@@ -137,4 +137,11 @@
     <string name="input_access_setup">Cho phép nhập liệu qua Trợ năng</string>
     <string name="ui_remove_app">Bỏ chọn %1$s</string>
     <string name="input_keyboard_select">Chọn bàn phím</string>
+    <string name="pair_error_busy">ADB đang bận. Chờ rồi gửi lại mã.</string>
+    <string name="pair_error_key">Không sử dụng được khóa ADB. Mở lại Agent rồi thử lại.</string>
+    <string name="pair_error_tls">Lỗi bắt tay TLS ADB. Mở lại Agent rồi thử lại.</string>
+    <string name="pair_error_port">Cổng ghép nối đã đóng. Mở lại cửa sổ mã.</string>
+    <string name="pair_error_timeout">Ghép nối quá thời gian. Giữ cửa sổ mã mở rồi thử lại.</string>
+    <string name="pair_error_protocol">Lỗi trao đổi ghép nối. Kiểm tra mã hiện tại và giữ cửa sổ mã mở.</string>
+    <string name="pair_notification_settings">Thông báo ghép nối</string>
 </resources>

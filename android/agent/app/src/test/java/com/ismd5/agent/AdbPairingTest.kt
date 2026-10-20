@@ -22,12 +22,12 @@ import java.time.Duration
 class AdbPairingTest {
     class FakeService:AdbPairingService() {
         lateinit var found:(Int?)->Unit
-        var paired:((Boolean)->Unit)?=null
+        var paired:((PairFailure?)->Unit)?=null
         var started:((Boolean)->Unit)?=null
         var guard:(()->Boolean)?=null
         var pairs=0;var starts=0;var closed=0
         override fun watchPairing(found:(Int?)->Unit):Closeable {this.found=found;return Closeable {closed++}}
-        override fun pair(port:Int,code:String,done:(Boolean)->Unit) {pairs++;assertEquals(37123,port);assertEquals("012345",code);paired=done}
+        override fun pair(port:Int,code:String,done:(PairFailure?)->Unit) {pairs++;assertEquals(37123,port);assertEquals("012345",code);paired=done}
         override fun startControl(valid:()->Boolean,done:(Boolean)->Unit) {starts++;guard=valid;started=done}
     }
     private val context get()=RuntimeEnvironment.getApplication()
@@ -62,6 +62,11 @@ class AdbPairingTest {
         begin(service)
         assertFalse(notification().actions.any {it.remoteInputs!=null})
         found(service)
+        val channel=context.getSystemService(NotificationManager::class.java).getNotificationChannel(AdbPairingService.CHANNEL)
+        assertEquals(NotificationManager.IMPORTANCE_HIGH,channel.importance)
+        assertEquals(0,notification().flags and Notification.FLAG_ONLY_ALERT_ONCE)
+        found(service)
+        assertTrue(notification().flags and Notification.FLAG_ONLY_ALERT_ONCE!=0)
         assertEquals(context.getString(R.string.pair_waiting),notification().extras.getCharSequence(Notification.EXTRA_TEXT))
         val action=notification().actions[0];val pi=shadowOf(action.actionIntent)
         assertEquals(AdbPairingService.INPUT,action.remoteInputs[0].resultKey)
@@ -75,7 +80,7 @@ class AdbPairingTest {
         val controller=Robolectric.buildService(FakeService::class.java).create();val service=controller.get()
         begin(service);found(service);reply(service);assertEquals(1,service.pairs);assertEquals(0,service.starts)
         assertFalse(notification().extras.toString().contains("012345"))
-        service.paired!!(true)
+        service.paired!!(null)
         assertEquals(1,service.starts);assertTrue(service.guard!!());assertTrue(AgentControlPrefs(context).control)
         assertEquals(context.getString(R.string.pair_starting),notification().extras.getCharSequence(Notification.EXTRA_TEXT))
         service.started!!(true)
@@ -90,7 +95,7 @@ class AdbPairingTest {
         val duplicate=Intent(shadowOf(notification().actions[0].actionIntent).savedIntent)
         RemoteInput.addResultsToIntent(arrayOf(notification().actions[0].remoteInputs[0]),duplicate,Bundle().apply {putCharSequence(AdbPairingService.INPUT,"012345")})
         reply(service);service.onStartCommand(duplicate,0,3);assertEquals(1,service.pairs)
-        service.paired!!(true);val guard=service.guard!!
+        service.paired!!(null);val guard=service.guard!!
         service.onStartCommand(cancel,0,4)
         assertFalse(guard());assertFalse(AgentControlPrefs(context).control)
         service.started!!(true);assertNull(notification());controller.destroy()
@@ -106,9 +111,22 @@ class AdbPairingTest {
         assertTrue(notification().actions.isNullOrEmpty());assertFalse(AdbPairingService.running)
         controller.destroy()
     }
+    @Test fun pairingFailureDisplaysTransportDiagnosisAndAllowsExplicitRetry() {
+        val controller=Robolectric.buildService(FakeService::class.java).create();val service=controller.get()
+        begin(service);found(service);reply(service);service.paired!!(PairFailure.TLS)
+        assertEquals(context.getString(R.string.pair_error_tls),notification().extras.getCharSequence(Notification.EXTRA_TEXT))
+        assertEquals(0,service.starts);assertFalse(AgentControlPrefs(context).control)
+        reply(service);assertEquals(2,service.pairs)
+        controller.destroy()
+    }
+    @Test fun blockedLegacyNotificationChannelIsNotBypassed() {
+        context.getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel("adb_pairing","legacy",NotificationManager.IMPORTANCE_NONE))
+        assertFalse(AdbPairingService.notificationsAllowed(context))
+    }
     @Test fun failedStartupHasBoundedRetriesAndDoesNotLeaveControlEnabled() {
         val controller=Robolectric.buildService(FakeService::class.java).create();val service=controller.get()
-        begin(service);found(service);reply(service);service.paired!!(true)
+        begin(service);found(service);reply(service);service.paired!!(null)
         repeat(3) {service.started!!(false);shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))}
         assertEquals(3,service.starts);assertFalse(AgentControlPrefs(context).control)
         assertEquals(context.getString(R.string.control_start_failed),notification().extras.getCharSequence(Notification.EXTRA_TEXT))

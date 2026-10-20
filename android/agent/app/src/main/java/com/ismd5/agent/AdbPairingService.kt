@@ -14,14 +14,21 @@ open class AdbPairingService : Service() {
         const val CANCEL="com.ismd5.agent.PAIR_CANCEL"
         const val SESSION="pair_session"
         const val INPUT="pair_input"
-        const val CHANNEL="adb_pairing"
+        const val CHANNEL="adb_pairing_heads_up_v2"
+        private const val LEGACY_CHANNEL="adb_pairing"
         const val ID=107
         const val WINDOW_MS=180000L
         @Volatile var running=false;private set
+        fun ensureChannel(context:android.content.Context) {
+            val manager=context.getSystemService(NotificationManager::class.java)
+            val legacy=manager.getNotificationChannel(LEGACY_CHANNEL)
+            val importance=if(legacy?.hasUserSetImportance()==true) legacy.importance else NotificationManager.IMPORTANCE_HIGH
+            manager.createNotificationChannel(NotificationChannel(CHANNEL,context.getString(R.string.pair_channel),importance))
+        }
         fun notificationsAllowed(context:android.content.Context):Boolean {
             if(Build.VERSION.SDK_INT>=33 && context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED) return false
             val manager=context.getSystemService(NotificationManager::class.java)
-            return manager.areNotificationsEnabled() && manager.getNotificationChannel(CHANNEL)?.importance!=NotificationManager.IMPORTANCE_NONE
+            return manager.areNotificationsEnabled() && manager.getNotificationChannel(LEGACY_CHANNEL)?.importance!=NotificationManager.IMPORTANCE_NONE && manager.getNotificationChannel(CHANNEL)?.importance!=NotificationManager.IMPORTANCE_NONE
         }
         internal fun parse(text:CharSequence?):String? =
             text?.toString()?.trim()?.takeIf {Regex("[0-9]{6}").matches(it)}
@@ -40,7 +47,7 @@ open class AdbPairingService : Service() {
 
     // Separate transport boundaries keep lifecycle/notification tests independent of native TLS.
     protected open fun watchPairing(found:(Int?)->Unit):Closeable=LocalAdbDiscovery.watch(this,true,found)
-    protected open fun pair(port:Int,code:String,done:(Boolean)->Unit) {EmbeddedAdb.pair(this,port,code,done)}
+    protected open fun pair(port:Int,code:String,done:(PairFailure?)->Unit) {EmbeddedAdb.pair(this,port,code,done)}
     protected open fun startControl(valid:()->Boolean,done:(Boolean)->Unit) {EmbeddedAdb.start(this,null,valid,done)}
     private fun valid(active:String)=session==active && SystemClock.elapsedRealtime()<deadline &&
         AgentControlPrefs(this).mode==ControlMode.EMBEDDED && notificationsAllowed(this)
@@ -59,8 +66,9 @@ open class AdbPairingService : Service() {
             startForeground(ID,notification(R.string.pair_searching,false))
             watcher=watchPairing {port->handler.post {
                 if(!valid(active) || paired) return@post
+                val changed=pairingPort!=port
                 pairingPort=port
-                if(!busy) update(if(port!=null) R.string.pair_waiting else R.string.pair_searching,port!=null)
+                if(!busy) update(if(port!=null) R.string.pair_waiting else R.string.pair_searching,port!=null,changed && port!=null)
             }}
             return START_NOT_STICKY
         }
@@ -77,16 +85,16 @@ open class AdbPairingService : Service() {
         if(port==null) {update(R.string.pair_searching,false);return START_NOT_STICKY}
         if(code==null) {update(R.string.pair_invalid,true);return START_NOT_STICKY}
         busy=true;update(R.string.pair_working,false)
-        pair(port,code) {ok->
+        pair(port,code) {failure->
             if(!valid(active)) return@pair
-            if(ok) {
+            if(failure==null) {
                 paired=true;watcher?.close();watcher=null
                 ownedStart=true;AgentControlPrefs(this).control=true
                 update(R.string.pair_starting,false)
                 startPaired(active)
             } else {
                 busy=false
-                update(if(pairingPort!=null) R.string.control_pair_failed else R.string.pair_searching,pairingPort!=null)
+                update(if(pairingPort!=null) failure.message else R.string.pair_searching,pairingPort!=null,true)
             }
         }
         return START_NOT_STICKY
@@ -111,13 +119,14 @@ open class AdbPairingService : Service() {
         return PendingIntent.getService(this,0,intent,PendingIntent.FLAG_UPDATE_CURRENT or
             if(mutable) {if(Build.VERSION.SDK_INT>=31) PendingIntent.FLAG_MUTABLE else 0} else PendingIntent.FLAG_IMMUTABLE)
     }
-    internal fun notification(message:Int,reply:Boolean):Notification {
-        val manager=getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(NotificationChannel(CHANNEL,getString(R.string.pair_channel),NotificationManager.IMPORTANCE_DEFAULT))
+    internal fun notification(message:Int,reply:Boolean,alert:Boolean=false):Notification {
+        ensureChannel(this)
         val builder=Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.ic_agent)
             .setContentTitle(getString(R.string.pair_title)).setContentText(getString(message))
-            .setVisibility(Notification.VISIBILITY_SECRET).setOnlyAlertOnce(true)
+            .setVisibility(Notification.VISIBILITY_SECRET).setOnlyAlertOnce(!alert)
+            .setCategory(Notification.CATEGORY_MESSAGE)
             .setOngoing(session!=null).setShowWhen(false)
+        if(Build.VERSION.SDK_INT>=31) builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
         if(reply) {
             val action=Notification.Action.Builder(null,getString(R.string.pair_reply),pending(REPLY,true))
                 .addRemoteInput(RemoteInput.Builder(INPUT).setLabel(getString(R.string.pair_input_hint)).build())
@@ -129,9 +138,9 @@ open class AdbPairingService : Service() {
         if(session==null) builder.setAutoCancel(true).setTimeoutAfter(60000)
         return builder.build()
     }
-    private fun update(message:Int,reply:Boolean) {
+    private fun update(message:Int,reply:Boolean,alert:Boolean=false) {
         if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED) {finish(null);return}
-        runCatching {getSystemService(NotificationManager::class.java).notify(ID,notification(message,reply))}
+        runCatching {getSystemService(NotificationManager::class.java).notify(ID,notification(message,reply,alert))}
             .onFailure {finish(null)}
     }
     private fun clear(rollback:Boolean) {
