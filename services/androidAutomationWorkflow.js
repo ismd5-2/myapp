@@ -26,15 +26,24 @@ function reject(code) {
   throw failure(code);
 }
 function object(value) {
-  return value !== null && typeof value === "object" && !Array.isArray(value) &&
-    (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null);
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    !Array.isArray(value) &&
+    (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null)
+  );
 }
 function exactKeys(value, allowed) {
   if (!object(value) || Object.keys(value).some(key => !allowed.includes(key))) reject("INVALID_SCHEMA");
 }
 function boundedString(value, maxLength, pattern) {
-  return typeof value === "string" && value.length > 0 && value.length <= maxLength &&
-    !value.includes("\u0000") && (!pattern || pattern.test(value));
+  return (
+    typeof value === "string" &&
+    value.length > 0 &&
+    value.length <= maxLength &&
+    !value.includes("\u0000") &&
+    (!pattern || pattern.test(value))
+  );
 }
 function selectorCopy(selector) {
   exactKeys(selector, SELECTOR_KEYS);
@@ -47,22 +56,35 @@ function selectorCopy(selector) {
   for (const field of ["enabled", "clickable"]) {
     if (selector[field] !== undefined && typeof selector[field] !== "boolean") reject("INVALID_SELECTOR");
   }
-  if (selector.occurrence !== undefined &&
-    (!Number.isInteger(selector.occurrence) || selector.occurrence < 0 || selector.occurrence > 2499))
+  if (
+    selector.occurrence !== undefined &&
+    (!Number.isInteger(selector.occurrence) || selector.occurrence < 0 || selector.occurrence > 2499)
+  )
     reject("INVALID_SELECTOR");
   return Object.fromEntries(Object.keys(selector).map(key => [key, selector[key]]));
 }
 function validateWorkflow(raw) {
   exactKeys(raw, ["formatVersion", "id", "title", "scopes", "steps"]);
   let size;
-  try { size = Buffer.byteLength(JSON.stringify(raw), "utf8"); } catch { reject("INVALID_SCHEMA"); }
+  try {
+    size = Buffer.byteLength(JSON.stringify(raw), "utf8");
+  } catch {
+    reject("INVALID_SCHEMA");
+  }
   if (size > 131072) reject("TOO_LARGE");
-  if (raw.formatVersion !== FORMAT_VERSION || !boundedString(raw.id, 64, ID) ||
-    !boundedString(raw.title, 120) || !Array.isArray(raw.scopes) ||
-    !raw.scopes.length || raw.scopes.length > validScopes.size ||
+  if (
+    raw.formatVersion !== FORMAT_VERSION ||
+    !boundedString(raw.id, 64, ID) ||
+    !boundedString(raw.title, 120) ||
+    !Array.isArray(raw.scopes) ||
+    !raw.scopes.length ||
+    raw.scopes.length > validScopes.size ||
     raw.scopes.some(scope => !validScopes.has(scope)) ||
     new Set(raw.scopes).size !== raw.scopes.length ||
-    !Array.isArray(raw.steps) || !raw.steps.length || raw.steps.length > MAX_STEPS)
+    !Array.isArray(raw.steps) ||
+    !raw.steps.length ||
+    raw.steps.length > MAX_STEPS
+  )
     reject("INVALID_SCHEMA");
 
   const outputNames = new Set();
@@ -70,14 +92,19 @@ function validateWorkflow(raw) {
   const steps = raw.steps.map(step => {
     exactKeys(step, ["type", "operation", "args", "selector", "output", "ms"]);
     if (step.type === "sleep") {
-      if (Object.keys(step).some(key => !["type", "ms"].includes(key)) ||
-        !Number.isInteger(step.ms) || step.ms < 0 || step.ms > 10000) reject("INVALID_STEP");
+      if (
+        Object.keys(step).some(key => !["type", "ms"].includes(key)) ||
+        !Number.isInteger(step.ms) ||
+        step.ms < 0 ||
+        step.ms > 10000
+      )
+        reject("INVALID_STEP");
       sleepMs += step.ms;
       return { type: "sleep", ms: step.ms };
     }
     if (step.type === "command") {
-      if (Object.keys(step).some(key => !["type", "operation", "args"].includes(key)) ||
-        !available.has(step.operation)) reject("INVALID_STEP");
+      if (Object.keys(step).some(key => !["type", "operation", "args"].includes(key)) || !available.has(step.operation))
+        reject("INVALID_STEP");
       const entry = available.get(step.operation);
       if (!raw.scopes.includes(entry.scope)) reject("MISSING_SCOPE");
       // S1 validates protocol argument values and drops no unknown fields.
@@ -85,14 +112,22 @@ function validateWorkflow(raw) {
       return { type: "command", operation: step.operation, args: command.args };
     }
     if (step.type === "tapElement") {
-      if (Object.keys(step).some(key => !["type", "selector"].includes(key)) || !raw.scopes.includes("ui.read") ||
-        !raw.scopes.includes("ui.control")) reject("MISSING_SCOPE_OR_SELECTOR");
+      if (
+        Object.keys(step).some(key => !["type", "selector"].includes(key)) ||
+        !raw.scopes.includes("ui.read") ||
+        !raw.scopes.includes("ui.control")
+      )
+        reject("MISSING_SCOPE_OR_SELECTOR");
       return { type: "tapElement", selector: selectorCopy(step.selector) };
     }
     if (step.type === "readText") {
-      if (Object.keys(step).some(key => !["type", "selector", "output"].includes(key)) ||
-        !raw.scopes.includes("ui.read") || !boundedString(step.output, 40, OUTPUT) ||
-        outputNames.has(step.output)) reject("INVALID_STEP");
+      if (
+        Object.keys(step).some(key => !["type", "selector", "output"].includes(key)) ||
+        !raw.scopes.includes("ui.read") ||
+        !boundedString(step.output, 40, OUTPUT) ||
+        outputNames.has(step.output)
+      )
+        reject("INVALID_STEP");
       outputNames.add(step.output);
       return { type: "readText", selector: selectorCopy(step.selector), output: step.output };
     }
@@ -104,8 +139,13 @@ function validateWorkflow(raw) {
 
 async function runWorkflow(input, host) {
   const workflow = validateWorkflow(input);
-  if (!object(host) || !UUID.test(host.runId || "") || typeof host.authorize !== "function" ||
-    typeof host.dispatch !== "function" || (host.onEvent !== undefined && typeof host.onEvent !== "function"))
+  if (
+    !object(host) ||
+    !UUID.test(host.runId || "") ||
+    typeof host.authorize !== "function" ||
+    typeof host.dispatch !== "function" ||
+    (host.onEvent !== undefined && typeof host.onEvent !== "function")
+  )
     reject("HOST_REQUIRED");
   const runtimeMs = host.timeoutMs ?? MAX_RUNTIME_MS;
   if (!Number.isInteger(runtimeMs) || runtimeMs < 1 || runtimeMs > MAX_RUNTIME_MS) reject("INVALID_TIMEOUT");
@@ -128,8 +168,9 @@ async function runWorkflow(input, host) {
         host.signal.addEventListener("abort", abortHandler, { once: true });
       }
     });
-    try { return await Promise.race([Promise.resolve().then(work), expiry, cancelled]); }
-    finally {
+    try {
+      return await Promise.race([Promise.resolve().then(work), expiry, cancelled]);
+    } finally {
       clearTimeout(timer);
       if (host.signal && abortHandler) host.signal.removeEventListener("abort", abortHandler);
     }
@@ -137,9 +178,14 @@ async function runWorkflow(input, host) {
   async function permitted(operation) {
     const entry = available.get(operation);
     if (!entry || !workflow.scopes.includes(entry.scope)) reject("MISSING_SCOPE");
-    const approved = await limited(() => host.authorize({
-      runId: host.runId, scriptId: workflow.id, operation, scope: entry.scope
-    }));
+    const approved = await limited(() =>
+      host.authorize({
+        runId: host.runId,
+        scriptId: workflow.id,
+        operation,
+        scope: entry.scope
+      })
+    );
     if (approved !== true) reject("NOT_AUTHORIZED");
   }
   async function send(operation, args = {}) {
@@ -159,9 +205,16 @@ async function runWorkflow(input, host) {
   for (let index = 0; index < workflow.steps.length; index++) {
     const step = workflow.steps[index];
     check();
-    if (host.onEvent) await limited(() => host.onEvent({
-      runId: host.runId, scriptId: workflow.id, index, type: step.type, status: "started"
-    }));
+    if (host.onEvent)
+      await limited(() =>
+        host.onEvent({
+          runId: host.runId,
+          scriptId: workflow.id,
+          index,
+          type: step.type,
+          status: "started"
+        })
+      );
     if (step.type === "sleep") await limited(() => sleep(step.ms, undefined, { signal: host.signal }));
     else if (step.type === "command") await send(step.operation, step.args);
     else if (step.type === "readText") outputs[step.output] = contract.readText(await inspect(), step.selector);
@@ -170,12 +223,24 @@ async function runWorkflow(input, host) {
       const tap = contract.tapFromSnapshot(snapshot, step.selector);
       await send("ui.tapElement", tap.args);
     }
-    if (host.onEvent) await limited(() => host.onEvent({
-      runId: host.runId, scriptId: workflow.id, index, type: step.type, status: "completed"
-    }));
+    if (host.onEvent)
+      await limited(() =>
+        host.onEvent({
+          runId: host.runId,
+          scriptId: workflow.id,
+          index,
+          type: step.type,
+          status: "completed"
+        })
+      );
   }
-  return { status: "completed", runId: host.runId, scriptId: workflow.id,
-    stepCount: workflow.steps.length, outputs: { ...outputs } };
+  return {
+    status: "completed",
+    runId: host.runId,
+    scriptId: workflow.id,
+    stepCount: workflow.steps.length,
+    outputs: { ...outputs }
+  };
 }
 
 module.exports = { FORMAT_VERSION, validateWorkflow, runWorkflow };

@@ -21,15 +21,33 @@ const base = () => ({
 function host(overrides = {}) {
   const calls = [];
   const events = [];
-  const sample = { snapshotId, elements: [
-    { id: "e1", bounds: [0, 0, 100, 100], resourceId: "abc.xyz:id/state", text: "Active", enabled: true },
-    { id: "e2", bounds: [0, 100, 100, 200], resourceId: "abc.xyz:id/details", text: "Details",
-      clickable: true, enabled: true },
-    { id: "e3", bounds: [0, 200, 100, 300], resourceId: "abc.xyz:id/secret", text: "secret",
-      password: true, clickable: true, enabled: true }
-  ] };
+  const sample = {
+    snapshotId,
+    elements: [
+      { id: "e1", bounds: [0, 0, 100, 100], resourceId: "abc.xyz:id/state", text: "Active", enabled: true },
+      {
+        id: "e2",
+        bounds: [0, 100, 100, 200],
+        resourceId: "abc.xyz:id/details",
+        text: "Details",
+        clickable: true,
+        enabled: true
+      },
+      {
+        id: "e3",
+        bounds: [0, 200, 100, 300],
+        resourceId: "abc.xyz:id/secret",
+        text: "secret",
+        password: true,
+        clickable: true,
+        enabled: true
+      }
+    ]
+  };
   return {
-    calls, events, runId,
+    calls,
+    events,
+    runId,
     authorize: async () => true,
     dispatch: async command => {
       calls.push(command);
@@ -54,7 +72,10 @@ test("S2 runs read, fresh-snapshot tap, and sleep with explicit authorization", 
   const result = await runWorkflow(base(), h);
   assert.equal(result.status, "completed");
   assert.deepEqual(result.outputs, { state: "Active" });
-  assert.deepEqual(h.calls.map(call => call.name), ["inspect", "inspect", "tap_element"]);
+  assert.deepEqual(
+    h.calls.map(call => call.name),
+    ["inspect", "inspect", "tap_element"]
+  );
   assert.equal(h.calls[2].args.snapshotId, snapshotId);
   assert.equal(h.calls[2].args.elementId, "e2");
   assert.equal(h.events.length, 6);
@@ -117,7 +138,12 @@ test("S2 cancellation blocks a new action and provides no automatic retries", as
   await assert.rejects(() => runWorkflow(base(), h), /CANCELLED/);
   assert.equal(h.calls.length, 0);
   let sent = 0;
-  const failed = host({ dispatch: async () => { sent++; return { ok: false }; } });
+  const failed = host({
+    dispatch: async () => {
+      sent++;
+      return { ok: false };
+    }
+  });
   await assert.rejects(() => runWorkflow(base(), failed), /DEVICE_COMMAND_FAILED/);
   assert.equal(sent, 1);
 });
