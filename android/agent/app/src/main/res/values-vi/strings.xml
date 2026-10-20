@@ -27,4 +27,22 @@
     <string name="connect_failed">Kết nối thất bại; kiểm tra máy chủ và token thiết bị</string>
     <string name="shizuku_connected">Đã kết nối Shizuku</string>
     <string name="shizuku_stopped">Shizuku đã dừng. Khởi chạy lại Shizuku rồi kết nối.</string>
+    <string name="config_hint">Cấu hình tự lưu, được mã hóa trên máy. File JSON xuất có chứa token thiết bị: hãy giữ riêng. Nhập cấu hình không tự kết nối hay bật VPN.</string>
+    <string name="config_export">Xuất cấu hình (có token)</string>
+    <string name="config_import">Nhập cấu hình</string>
+    <string name="config_save_failed">Không lưu hoặc khôi phục được cấu hình. Nhập lại nếu Android Keystore đã bị đặt lại.</string>
+    <string name="config_invalid">Cấu hình không hợp lệ hoặc thao tác file thất bại</string>
+    <string name="config_done">Thao tác file thành công</string>
+    <string name="network_title">Network Inspector</string>
+    <string name="network_package">Package ứng dụng cần theo dõi</string>
+    <string name="network_choose">Chọn ứng dụng đã cài</string>
+    <string name="network_hint">Theo dõi một ứng dụng qua VPN cục bộ. Android yêu cầu cấp quyền và thay VPN đang chạy. HTTPS vẫn mã hóa; hostname/TLS chỉ hiện khi handshake để lộ. QUIC chỉ có metadata UDP. Dừng trước khi xuất PCAP (lưu lượng gốc, tối đa 10 MiB; giao thức không mã hóa có thể chứa dữ liệu nhạy cảm). Bắt đầu phiên mới ghi đè PCAP cũ trên máy. Dừng và bật lại khi đổi mạng. Kết nối Agent để gửi metadata lên Dashboard; nội dung gói tin giữ trên điện thoại.</string>
+    <string name="network_start">Bật Network Inspector</string>
+    <string name="network_stop">Dừng Network Inspector</string>
+    <string name="network_active">Network Inspector đang chạy</string>
+    <string name="network_stopped">Network Inspector đã dừng</string>
+    <string name="network_failed">Network Inspector thất bại: kiểm tra package, mạng và quyền VPN</string>
+    <string name="network_pcap">Xuất PCAP gần nhất</string>
+    <string name="network_stop_export">Dừng Network Inspector trước khi xuất PCAP</string>
+    <string name="network_no_capture">Chưa có PCAP trên máy</string>
 </resources>

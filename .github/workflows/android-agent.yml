@@ -10,7 +10,7 @@ on:
       - 'routers/androidDevices.js'
       - 'public/js/admin/android.js'
       - 'test/acceptance/android*.test.js'
-      - 'test/unit/android-protocol.test.js'
+      - 'test/unit/android*.test.js'
       - '.github/workflows/android-agent.yml'
   workflow_dispatch:
 permissions:
@@ -39,7 +39,17 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci --ignore-scripts --no-audit
-      - run: node --test test/unit/android-protocol.test.js test/acceptance/android-agent.test.js
+      - name: Native tunnel datagram pump
+        run: |
+          curl -fsSL https://github.com/heiher/hev-socks5-tunnel/releases/download/2.19.1/hev-socks5-tunnel-2.19.1.tar.xz -o /tmp/agent-tunnel.tar.xz
+          echo '8bfdc02ce90b5007e30d7f538114c89cf5a9c00e776b624d5d7483d066879d47  /tmp/agent-tunnel.tar.xz' | sha256sum -c -
+          mkdir /tmp/agent-tunnel-source
+          tar xf /tmp/agent-tunnel.tar.xz -C /tmp/agent-tunnel-source
+          cd /tmp/agent-tunnel-source/hev-socks5-tunnel-2.19.1
+          make -j2 shared
+          export LD_LIBRARY_PATH="$PWD/third-part/yaml/bin:$PWD/third-part/lwip/bin:$PWD/third-part/hev-task-system/bin"
+          python3 "$GITHUB_WORKSPACE/android/agent/tools/test-tunnel-pump.py" "$PWD/bin/libhev-socks5-tunnel.so"
+      - run: node --test test/unit/android-protocol.test.js test/unit/android-network.test.js test/acceptance/android-agent.test.js
         env:
           ANDROID_AGENT_TEST_MONGO: mongodb://127.0.0.1:27137/android_agent_test
       - run: node --test test/acceptance/android-dashboard-browser.test.js
@@ -60,7 +70,7 @@ jobs:
           packages: platform-tools
           log-accepted-android-sdk-licenses: false
       - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
-      - run: chmod +x gradlew && ./gradlew --no-daemon --max-workers=2 :app:assembleDebug :app:lintDebug
+      - run: chmod +x gradlew && ./gradlew --no-daemon --max-workers=2 :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
         working-directory: android/agent
       - uses: actions/upload-artifact@v4
         with:

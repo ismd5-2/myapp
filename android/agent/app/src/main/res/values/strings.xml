@@ -27,4 +27,22 @@
     <string name="connect_failed">Connection failed; check server and device token</string>
     <string name="shizuku_connected">Shizuku connected</string>
     <string name="shizuku_stopped">Shizuku stopped. Start Shizuku and reconnect.</string>
+    <string name="config_hint">Connection settings save automatically, encrypted on this device. Exported JSON includes the device token: keep it private. Import never starts a connection or VPN automatically.</string>
+    <string name="config_export">Export configuration (includes token)</string>
+    <string name="config_import">Import configuration</string>
+    <string name="config_save_failed">Cannot save or restore configuration. Re-enter settings if Android Keystore was reset.</string>
+    <string name="config_invalid">Invalid configuration or file operation failed</string>
+    <string name="config_done">File operation completed</string>
+    <string name="network_title">Network Inspector</string>
+    <string name="network_package">Target Android package</string>
+    <string name="network_choose">Choose an installed application</string>
+    <string name="network_hint">Observes one app through a local VPN. Android will ask for VPN consent and replace an existing VPN. HTTPS stays encrypted; hostname/TLS are visible only when exposed by the handshake. QUIC is UDP metadata only. Stop before exporting PCAP (raw traffic, up to 10 MiB; cleartext protocols may contain sensitive data). Starting a new capture replaces the previous local PCAP. Stop and start again after changing networks. Connect Agent to send metadata to Dashboard; packet contents stay on this phone.</string>
+    <string name="network_start">Start Network Inspector</string>
+    <string name="network_stop">Stop Network Inspector</string>
+    <string name="network_active">Network Inspector is active</string>
+    <string name="network_stopped">Network Inspector stopped</string>
+    <string name="network_failed">Network Inspector failed: check app package, network and VPN permission</string>
+    <string name="network_pcap">Export last PCAP</string>
+    <string name="network_stop_export">Stop Network Inspector before exporting PCAP</string>
+    <string name="network_no_capture">No local PCAP available</string>
 </resources>

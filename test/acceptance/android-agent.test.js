@@ -18,6 +18,7 @@ if (!uri || !/^mongodb:\/\/127\.0\.0\.1:27137\/android_agent_test$/.test(uri)) {
 }
 const Device = require("../../models/AndroidDevice");
 const Command = require("../../models/AndroidCommand");
+const NetworkFlow = require("../../models/AndroidNetworkFlow");
 const filename = path.resolve(__dirname, "../../services/androidDevices.js");
 const baseRequire = createRequire(filename);
 const moduleObject = { exports: {} };
@@ -88,7 +89,7 @@ async function connect(port, token) {
 test("isolated Mongo + real Socket.IO: enrollment, ownership, execution, replay, late/stale results, redaction and revoke", async () => {
   await mongoose.connect(uri);
   await mongoose.connection.dropDatabase();
-  await Promise.all([Device.init(), Command.init()]);
+  await Promise.all([Device.init(), Command.init(), NetworkFlow.init()]);
   const server = http.createServer(),
     io = new Server(server, { maxHttpBufferSize: 1000000 });
   service.init(io);
@@ -157,6 +158,49 @@ test("isolated Mongo + real Socket.IO: enrollment, ownership, execution, replay,
     });
     await waitFor(() => events.some(e => e[0] === "android:snapshot" && e[1].count === 1));
     assert.equal(events.find(e => e[0] === "android:snapshot" && e[1].count === 1)[1].elements[0].text, "");
+    const network = {
+      sessionId: crypto.randomUUID(),
+      seq: 1,
+      state: "running",
+      packageName: "com.example.target",
+      flows: [
+        {
+          flowId: crypto.randomUUID(),
+          packageName: "com.example.target",
+          ip: "203.0.113.10",
+          port: 443,
+          transport: "TCP",
+          hostname: "api.example.com",
+          hostnameSource: "sni",
+          tlsOffered: "TLS1.3",
+          tlsSelected: "",
+          handshake: "client_hello",
+          state: "open",
+          sentBytes: 100,
+          receivedBytes: 200,
+          startedAt: Date.now(),
+          updatedAt: Date.now(),
+          requestId: inspect.requestId,
+          body: "must-not-store"
+        }
+      ]
+    };
+    agent.send("network", network);
+    await waitFor(() => events.some(e => e[0] === "android:network"));
+    const netHistory = await service.networkHistory(req(), paired.id);
+    assert.equal(netHistory.items.length, 1);
+    assert.equal(netHistory.items[0].hostname, "api.example.com");
+    assert.equal(JSON.stringify(netHistory).includes("must-not-store"), false);
+    assert.equal(
+      (await service.networkHistory(req("reader", ["android.read"]), new mongoose.Types.ObjectId().toString())).items
+        .length,
+      0
+    );
+    await assert.rejects(service.networkHistory(req("denied", []), paired.id), /forbidden/);
+    const searchReq = req();
+    searchReq.query = { q: "not-found" };
+    assert.equal((await service.networkHistory(searchReq, paired.id)).items.length, 0);
+    assert.equal((await service.networkExport(req(), paired.id)).items.length, 1);
     // Grant revocation removes watchers before a frame is emitted.
     watcher.data.user.grants = [];
     agent.send("frame", { jpeg: "YWJj", width: 10, height: 20, screenWidth: 100, screenHeight: 200 });

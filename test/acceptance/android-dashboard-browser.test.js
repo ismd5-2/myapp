@@ -110,6 +110,7 @@ test("Android Dashboard Chromium vi/en desktop/mobile: controls, Unicode, elemen
             },
             request: async (url, options) => {
               window.calls.push({ url, options });
+              if (url.includes("/network")) return { items: [], hasMore: false };
               if (url.includes("/history")) return { items: [], hasMore: false };
               if (url.endsWith("/commands")) {
                 if (typeof options.body !== "object") throw Error("body must be structured");
@@ -252,6 +253,35 @@ test("Android Dashboard Chromium vi/en desktop/mobile: controls, Unicode, elemen
             .click()
         );
         assert.equal(await page.evaluate(() => window.calls.some(c => c.options?.method === "DELETE")), false);
+        await page.evaluate(() => {
+          window.handlers["android:network"]({
+            id: "a".repeat(24),
+            seq: 10,
+            state: "running",
+            packageName: "com.example.app",
+            flows: [
+              {
+                flowId: "flow-1",
+                startedAt: Date.now(),
+                packageName: "com.example.app",
+                ip: "203.0.113.1",
+                port: 443,
+                transport: "TCP",
+                hostname: '<img src=x onerror="window.xss=true">',
+                hostnameSource: "sni",
+                tlsOffered: "TLS1.3",
+                tlsSelected: "",
+                handshake: "client_hello",
+                sentBytes: 123,
+                receivedBytes: 456,
+                state: "open",
+                requestId: ""
+              }
+            ]
+          });
+        });
+        assert.equal(await page.$$eval("img", els => els.length), 1);
+        assert.ok(await page.evaluate(() => document.querySelector("#panel").textContent.includes("203.0.113.1:443")));
         assert.equal(await page.evaluate(() => window.xss), false);
         assert.equal(await page.$$eval("img", els => els.length), 1);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));

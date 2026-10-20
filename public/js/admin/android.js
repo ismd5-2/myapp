@@ -24,6 +24,13 @@
       refreshDue = false,
       inFlight = null;
     const issued = new Map();
+    let networkInfinite = null,
+      networkBody = null,
+      networkStatus = null,
+      networkQuery = "",
+      networkTransport = "",
+      networkGeneration = 0;
+    const networkRows = new Map();
     const request = (path, options) => ctx.request(base + path, options);
     const post = (path, body = {}) => request(path, { method: "POST", body });
     const fail = error => ctx.note(error.message || t("unavailable"), true);
@@ -52,6 +59,12 @@
       }
     }
     function stopView() {
+      ++networkGeneration;
+      networkInfinite?.destroy();
+      networkInfinite = null;
+      networkBody = null;
+      networkStatus = null;
+      networkRows.clear();
       cancelRefresh();
       issued.clear();
       inFlight = null;
@@ -233,6 +246,138 @@
       });
       historyInfinite.check(true).catch(fail);
     }
+    function networkMatches(flow) {
+      return (
+        (!networkTransport || flow.transport === networkTransport) &&
+        (!networkQuery ||
+          [flow.hostname, flow.ip, flow.packageName].some(s =>
+            String(s).toLowerCase().includes(networkQuery.toLowerCase())
+          ))
+      );
+    }
+    function putNetwork(flow, prepend = false) {
+      if (!networkBody) return;
+      const old = networkRows.get(flow.flowId);
+      if (old && old.seq >= flow.seq) return;
+      if (!networkMatches(flow)) {
+        old?.row.remove();
+        networkRows.delete(flow.flowId);
+        return;
+      }
+      const tr = old?.row || ctx.node("tr");
+      tr.replaceChildren();
+      ctx.cell(tr, new Date(flow.startedAt).toLocaleString());
+      ctx.cell(tr, flow.packageName);
+      ctx.cell(tr, flow.transport + " " + flow.ip + ":" + flow.port);
+      ctx.cell(
+        tr,
+        (flow.hostname || t("network_not_observed")) +
+          (flow.hostnameSource ? " (" + flow.hostnameSource.toUpperCase() + ")" : "")
+      );
+      ctx.cell(
+        tr,
+        (flow.tlsSelected || flow.tlsOffered || t("network_not_observed")) + " • " + t("network_" + flow.handshake)
+      );
+      ctx.cell(tr, Number(flow.sentBytes).toLocaleString() + " / " + Number(flow.receivedBytes).toLocaleString());
+      ctx.cell(tr, t("network_" + flow.state));
+      ctx.cell(tr, flow.requestId || "—");
+      if (!old) {
+        if (prepend) networkBody.prepend(tr);
+        else networkBody.append(tr);
+      }
+      networkRows.set(flow.flowId, { row: tr, seq: flow.seq });
+    }
+    function renderNetwork(host, id, version) {
+      networkQuery = "";
+      networkTransport = "";
+      host.append(ctx.node("h4", t("network_title"), "mt-5"), ctx.node("p", t("network_guide"), "text-muted fs-7"));
+      networkStatus = ctx.node("p", t("network_not_observed"), "text-muted");
+      host.append(networkStatus);
+      const form = ctx.node("form", "", "d-flex gap-2 flex-wrap mb-3");
+      const query = ctx.node("input", "", "form-control form-control-sm w-auto");
+      query.placeholder = t("network_search");
+      query.maxLength = 253;
+      query.setAttribute("aria-label", t("network_search"));
+      const transport = ctx.node("select", "", "form-select form-select-sm w-auto");
+      transport.setAttribute("aria-label", t("network_transport"));
+      for (const value of ["", "TCP", "UDP"]) {
+        const option = ctx.node("option", value || t("network_all"));
+        option.value = value;
+        transport.append(option);
+      }
+      const wrap = ctx.node("div", "", "table-responsive");
+      const table = ctx.node("table", "", "table table-row-dashed fs-7");
+      const head = ctx.node("thead"),
+        row = ctx.node("tr");
+      for (const key of [
+        "network_time",
+        "network_package",
+        "network_endpoint",
+        "network_hostname",
+        "network_tls",
+        "network_bytes",
+        "network_state",
+        "network_action"
+      ])
+        row.append(ctx.node("th", t(key)));
+      head.append(row);
+      networkBody = ctx.node("tbody");
+      table.append(head, networkBody);
+      wrap.append(table);
+      const reload = () => {
+        const current = ++networkGeneration;
+        networkInfinite?.destroy();
+        networkRows.clear();
+        networkBody.replaceChildren();
+        networkQuery = query.value.trim();
+        networkTransport = transport.value;
+        let cursor = null,
+          more = true;
+        const params = new URLSearchParams({ q: networkQuery, transport: networkTransport });
+        networkInfinite = App.infiniteTable({
+          target: networkBody,
+          threshold: 0.8,
+          hasMore: () => active() && selected === id && generation === version && current === networkGeneration && more,
+          loadMore: async () => {
+            const url = new URLSearchParams(params);
+            if (cursor) url.set("cursor", cursor);
+            const data = await request("/" + id + "/network?" + url);
+            if (!active() || selected !== id || generation !== version || current !== networkGeneration) return;
+            data.items.forEach(flow => putNetwork(flow));
+            cursor = data.cursor;
+            more = data.hasMore;
+          }
+        });
+        networkInfinite.check(true).catch(fail);
+      };
+      const apply = button(t("network_filter"), reload);
+      form.addEventListener("submit", event => {
+        event.preventDefault();
+        reload();
+      });
+      form.append(
+        query,
+        transport,
+        apply,
+        button(t("network_export"), async () => {
+          const params = new URLSearchParams({ q: networkQuery, transport: networkTransport });
+          const data = await request("/" + id + "/network/export?" + params);
+          if (!active() || selected !== id || generation !== version) return;
+          const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+          const link = ctx.node("a");
+          link.href = url;
+          link.download = "android-network-metadata.json";
+          document.body.append(link);
+          link.click();
+          link.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          ctx.note(t(data.truncated ? "network_export_limit" : "network_export_done"));
+        })
+      );
+      if (ctx.hasGrant("android.write")) form.append(button(t("network_stop"), () => command("network_stop")));
+      host.append(form, wrap);
+      reload();
+    }
     async function open(item) {
       stopView();
       uncertain = null;
@@ -345,6 +490,7 @@
       const history = ctx.node("div");
       details.append(ctx.node("h4", t("history"), "mt-5"), history);
       loadHistory(history, item.id, version);
+      renderNetwork(details, item.id, version);
       App.socket?.emit("android:watch", item.id, result => {
         if (result?.error && active()) ctx.note(t("unavailable"), true);
       });
@@ -437,6 +583,7 @@
         if (!issued.has(data.requestId)) progress.textContent = t(data.state);
         receiveResult(data);
         if (data.state === "offline") {
+          if (networkStatus) networkStatus.textContent = t("offline");
           cancelRefresh();
           inFlight = null;
           progress.textContent = t("offline");
@@ -455,6 +602,17 @@
       const badge = ctx.panel.querySelector('[data-device-state="' + data.id + '"]');
       if (badge) badge.textContent = t(data.online ? "online" : "offline");
     };
+    const onNetwork = data => {
+      if (!active() || data.id !== selected || !networkStatus) return;
+      networkStatus.textContent =
+        t("network_" + data.state) +
+        " • " +
+        data.packageName +
+        (data.pcapFull ? " • " + t("network_pcap_full") : "") +
+        (data.flowLimit ? " • " + t("network_flow_limit") : "");
+      for (const flow of data.flows || []) putNetwork({ ...flow, seq: data.seq }, true);
+    };
+    App.socket?.on("android:network", onNetwork);
     App.socket?.on("android:frame", onFrame);
     App.socket?.on("android:snapshot", onSnapshot);
     App.socket?.on("android:progress", onProgress);
@@ -467,6 +625,7 @@
         ++generation;
         infinite?.destroy();
         stopView();
+        App.socket?.off("android:network", onNetwork);
         App.socket?.off("android:frame", onFrame);
         App.socket?.off("android:snapshot", onSnapshot);
         App.socket?.off("android:progress", onProgress);

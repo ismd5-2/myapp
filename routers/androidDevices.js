@@ -11,6 +11,8 @@ router.use(auth, admin, (_req, res, next) => {
 });
 router.get("/", async (req, res) => res.apiSuccess(await devices.list(req)));
 router.get("/:id/history", async (req, res) => res.apiSuccess(await devices.history(req, req.params.id)));
+router.get("/:id/network", async (req, res) => res.apiSuccess(await devices.networkHistory(req, req.params.id)));
+router.get("/:id/network/export", async (req, res) => res.apiSuccess(await devices.networkExport(req, req.params.id)));
 router.post("/", recentAuth, async (req, res) => res.apiSuccess(await devices.enroll(req), 201));
 router.post("/:id/claim", recentAuth, async (req, res) => res.apiSuccess(await devices.claim(req, req.params.id)));
 router.post("/:id/release", async (req, res) => res.apiSuccess(await devices.release(req, req.params.id)));
