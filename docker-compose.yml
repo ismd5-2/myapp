@@ -48,6 +48,7 @@ services:
     environment:
       NODE_ENV: production
       TRACING_ENABLED: ${TRACING_ENABLED:-false}
+      TEMPO_QUERY_URL: ${TEMPO_QUERY_URL:-http://tempo:3200}
       OTEL_SERVICE_NAME: ${OTEL_SERVICE_NAME:-myapp-api}
       OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:-http://otel-collector:4318/v1/traces}
       OTEL_TRACES_SAMPLER: parentbased_traceidratio

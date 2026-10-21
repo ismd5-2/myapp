@@ -432,7 +432,8 @@
       "jobs.read",
       "migrations.read",
       "features.read",
-      "incidents.read"
+      "incidents.read",
+      "system.read"
     ];
     const canView = id =>
       id === "ssh"

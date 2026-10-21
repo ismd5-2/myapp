@@ -11,6 +11,7 @@ router.use(auth, admin);
 router.use("/assistant", require("./adminAssistant"));
 router.use("/docker", require("./dockerInventory"));
 router.use("/load-balancer", require("./loadBalancer"));
+router.use("/tracing", require("./tracingAdmin"));
 
 router.get("/api-management", async (req, res) => res.apiSuccess(await services.apiManagement.list(req.query)));
 router.post("/api-management", async (req, res) =>

@@ -1,0 +1,221 @@
+/**
+ * Trace ID search + bounded local slow API alerts.
+ * Trace lookups only contact the fixed administrator-configured Tempo host;
+ * client supplied values never become URLs or raw Tempo payloads.
+ */
+const config = require("./config");
+const logger = require("./logger");
+const SystemLog = require("../models/SystemLog");
+const AppError = require("./appError");
+
+const TRACE_ID = /^[a-f0-9]{32}$/;
+const MAX_RECENT = 300;
+const recent = [];
+const warned = new Map();
+
+function policy() {
+  const settings = config.get("trace_monitor_policy", {}) || {};
+  const thresholdMs = Number(settings.thresholdMs);
+  const cooldownMinutes = Number(settings.cooldownMinutes);
+  return {
+    enabled: settings.enabled !== false,
+    thresholdMs: Number.isInteger(thresholdMs) && thresholdMs >= 200 && thresholdMs <= 60000 ? thresholdMs : 1500,
+    cooldownMinutes:
+      Number.isInteger(cooldownMinutes) && cooldownMinutes >= 1 && cooldownMinutes <= 1440 ? cooldownMinutes : 5
+  };
+}
+
+async function updatePolicy(input) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) throw new AppError(400, "errors.validation");
+  const current = policy();
+  const value = { ...current };
+  if (Object.hasOwn(input, "enabled")) {
+    if (typeof input.enabled !== "boolean") throw new AppError(400, "errors.validation");
+    value.enabled = input.enabled;
+  }
+  for (const [field, low, high] of [
+    ["thresholdMs", 200, 60000],
+    ["cooldownMinutes", 1, 1440]
+  ]) {
+    if (!Object.hasOwn(input, field)) continue;
+    if (!Number.isInteger(input[field]) || input[field] < low || input[field] > high)
+      throw new AppError(400, "errors.validation");
+    value[field] = input[field];
+  }
+  await config.set("trace_monitor_policy", value, "object", "Trace API latency alerts", false);
+  return policy();
+}
+
+function safePath(req) {
+  // Prefer Express route templates over actual URL segments (which can contain private data).
+  const route = req.route?.path;
+  const base = String(req.baseUrl || "");
+  let result =
+    typeof route === "string"
+      ? base + route
+      : String(req.path || "")
+          .split("/")
+          .slice(0, 4)
+          .join("/") + "/:path";
+  result = result.replace(/\b[0-9a-f]{24,}\b/gi, ":id").replace(/\/\d+(?=\/|$)/g, "/:id");
+  return result.slice(0, 160).replace(/[?#]/g, "");
+}
+
+function recordRequest(req, statusCode, durationMs) {
+  if (!req.path?.startsWith("/api/") || req.path.startsWith("/api/admin/core/tracing")) return;
+  const rule = policy();
+  if (durationMs < rule.thresholdMs || !Number.isFinite(durationMs)) return;
+  const event = {
+    time: new Date().toISOString(),
+    method: String(req.method || "GET").slice(0, 8),
+    path: safePath(req),
+    durationMs: Math.round(durationMs),
+    statusCode: Number(statusCode) || 0,
+    requestId: String(req.id || ""),
+    traceId: req.traceId || null,
+    node: String(process.env.CLUSTER_NODE_LABEL || process.env.HOSTNAME || "app").slice(0, 64)
+  };
+  recent.unshift(event);
+  if (recent.length > MAX_RECENT) recent.length = MAX_RECENT;
+  if (!rule.enabled) return;
+  const key = event.method + " " + event.path;
+  const now = Date.now();
+  // A bounded cooldown avoids flooding MongoDB, socket notifications and emails.
+  for (const [name, time] of warned) if (now - time > 86400000) warned.delete(name);
+  if (now - (warned.get(key) || 0) < rule.cooldownMinutes * 60000) return;
+  warned.set(key, now);
+  const info = { ...event, thresholdMs: rule.thresholdMs };
+  // Logger persists warn/error events in SystemLog and emits realtime admin notifications.
+  if (event.durationMs >= 3 * rule.thresholdMs) logger.error("tracing.slow_api", { ...info, alert: true });
+  else logger.warn("tracing.slow_api", info);
+}
+
+function overview() {
+  const windowEvents = recent.filter(entry => Date.now() - new Date(entry.time).getTime() <= 15 * 60000);
+  const ordered = windowEvents.map(item => item.durationMs).sort((a, b) => a - b);
+  return {
+    policy: policy(),
+    tracingEnabled: /^(true|1|on)$/i.test(process.env.TRACING_ENABLED || ""),
+    tempoConfigured: Boolean(process.env.TEMPO_QUERY_URL || /^(true|1|on)$/i.test(process.env.TRACING_ENABLED || "")),
+    samples: windowEvents.length,
+    p95Ms: ordered.length ? ordered[Math.ceil(ordered.length * 0.95) - 1] : null,
+    critical: windowEvents.filter(item => item.durationMs >= 3 * policy().thresholdMs).length,
+    recent: recent.slice(0, 15)
+  };
+}
+
+async function alerts({ cursor, limit = 20 } = {}) {
+  const max = Math.min(Math.max(Number(limit) || 20, 1), 50);
+  const query = { message: "tracing.slow_api" };
+  if (cursor && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(cursor)) query.time = { $lt: new Date(cursor) };
+  const entries = await SystemLog.find(query)
+    .sort({ time: -1, _id: -1 })
+    .limit(max + 1)
+    .lean();
+  const list = entries.slice(0, max).map(row => ({
+    id: String(row._id),
+    time: row.time,
+    level: row.level,
+    method: row.method || row.details?.method || "",
+    path: row.path || row.details?.path || "",
+    durationMs: row.details?.durationMs || 0,
+    traceId: TRACE_ID.test(row.details?.traceId || "") ? row.details.traceId : null,
+    statusCode: row.statusCode || row.details?.statusCode || 0,
+    node: row.details?.node || ""
+  }));
+  return { items: list, cursor: entries.length > max ? new Date(list[list.length - 1].time).toISOString() : null };
+}
+
+function attribute(span, name) {
+  const item = (span || []).find(entry => entry.key === name);
+  return item?.value?.stringValue || item?.value?.intValue || "";
+}
+
+function waterfall(raw, traceId) {
+  const spans = [];
+  for (const batch of (raw?.batches || []).slice(0, 80)) {
+    const service = String(attribute(batch.resource?.attributes, "service.name") || "service").slice(0, 80);
+    for (const scope of batch.scopeSpans || batch.instrumentationLibrarySpans || []) {
+      for (const span of scope.spans || []) {
+        if (spans.length >= 300) break;
+        if (!/^[a-f0-9]{16}$/.test(span.spanId || "")) continue;
+        let start, end;
+        try {
+          start = BigInt(span.startTimeUnixNano || "0");
+          end = BigInt(span.endTimeUnixNano || "0");
+        } catch {
+          continue;
+        }
+        if (start <= 0n || end < start) continue;
+        spans.push({
+          id: span.spanId,
+          parentId: /^[a-f0-9]{16}$/.test(span.parentSpanId || "") ? span.parentSpanId : null,
+          name: String(span.name || "span")
+            .split("?")[0]
+            .replace(/\/[A-Za-z0-9_-]{20,}(?=\/|$)/g, "/:id")
+            .slice(0, 110),
+          service,
+          durationMs: Number((end - start) / 100000n) / 10,
+          start,
+          status: Number(attribute(span.attributes, "http.response.status_code")) || null,
+          error: span.status?.code === 2
+        });
+      }
+    }
+  }
+  spans.sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0));
+  if (!spans.length) return { traceId, durationMs: 0, spans: [] };
+  const first = spans[0].start;
+  const last = spans.reduce((max, span) => {
+    const end = span.start + BigInt(Math.round(span.durationMs * 1000000));
+    return end > max ? end : max;
+  }, first);
+  return {
+    traceId,
+    durationMs: Number((last - first) / 100000n) / 10,
+    spans: spans.map(({ start, ...span }) => ({
+      ...span,
+      offsetMs: Number((start - first) / 100000n) / 10
+    }))
+  };
+}
+
+async function lookupTrace(id) {
+  const traceId = String(id || "").toLowerCase();
+  if (!TRACE_ID.test(traceId)) throw new AppError(400, "errors.validation");
+  const base = new URL(process.env.TEMPO_QUERY_URL || "http://tempo:3200");
+  if (base.protocol !== "http:" && base.protocol !== "https:") throw new AppError(503, "errors.service_unavailable");
+  // Fixed server-side endpoint; no user supplied hostname, path, or query parameters.
+  const url = new URL("/api/traces/" + traceId, base);
+  let response;
+  try {
+    response = await fetch(url, { signal: AbortSignal.timeout(5000), redirect: "error" });
+  } catch (_) {
+    return { traceId, unavailable: true, reason: "tempo_unavailable" };
+  }
+  if (response.status === 404) return { traceId, notFound: true };
+  if (!response.ok) return { traceId, unavailable: true, reason: "tempo_unavailable" };
+  try {
+    if (Number(response.headers?.get?.("content-length") || 0) > 2_000_000)
+      return { traceId, unavailable: true, reason: "trace_too_large" };
+    const reader = response.body?.getReader?.();
+    if (!reader) return waterfall(await response.json(), traceId);
+    const chunks = [];
+    let total = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > 2_000_000) {
+        await reader.cancel();
+        return { traceId, unavailable: true, reason: "trace_too_large" };
+      }
+      chunks.push(Buffer.from(value));
+    }
+    return waterfall(JSON.parse(Buffer.concat(chunks).toString("utf8")), traceId);
+  } catch (_) {
+    return { traceId, unavailable: true, reason: "invalid_trace" };
+  }
+}
+
+module.exports = { overview, updatePolicy, recordRequest, alerts, lookupTrace, waterfall, safePath };
