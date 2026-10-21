@@ -57,8 +57,9 @@ function mockModels() {
   ];
   const originals = target.map(([obj, key]) => obj[key]);
   let sent = [];
+  let releases = 0;
   Lease.findOneAndUpdate = async (_filter, update) => ({ token: update.$set.token });
-  Lease.updateOne = async () => ({ modifiedCount: 1 });
+  Lease.updateOne = async () => { releases++; return { modifiedCount: 1 }; };
   Lease.exists = async () => ({ _id: deviceId });
   Session.exists = async () => ({ _id: sessionId });
   Device.findOne = () => ({
@@ -88,6 +89,7 @@ function mockModels() {
   devices.automationSnapshot = async () => snapshot;
   return {
     sent,
+    get releases() { return releases; },
     restore() {
       target.forEach(([obj, key], index) => {
         obj[key] = originals[index];
@@ -101,6 +103,7 @@ test("S2 device host awaits receipts and ties element tap to fresh snapshot", as
   try {
     const result = await bridge.execute(req, deviceId, workflow);
     assert.equal(result.status, "completed");
+    assert.equal(mocks.releases, 1, "confirmed workflow releases lease");
     assert.deepEqual(result.outputs, { name: "Sample" });
     assert.deepEqual(
       mocks.sent.map(c => c.name),
@@ -137,6 +140,7 @@ test("S2 stops on unknown receipt without retrying a device operation", async ()
     });
     await assert.rejects(() => bridge.execute(req, deviceId, workflow), /OUTCOME_UNKNOWN/);
     assert.equal(mocks.sent.length, 1);
+    assert.equal(mocks.releases, 0, "unknown outcome must retain Mongo lease until TTL");
   } finally {
     mocks.restore();
   }
