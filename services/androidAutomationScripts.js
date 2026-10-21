@@ -1,0 +1,317 @@
+"use strict";
+
+const crypto = require("node:crypto");
+const Script = require("../models/AndroidAutomationScript");
+const Run = require("../models/AndroidAutomationRun");
+const permissions = require("./adminPermissions");
+const audit = require("./audit");
+const AppError = require("./appError");
+const { validateWorkflow } = require("./androidAutomationWorkflow");
+const importer = require("./androidAutomationImport");
+const contract = require("./androidAutomationContract");
+const { execute } = require("./androidAutomationDeviceHost");
+
+const ID = /^[a-z][a-z0-9_-]{2,63}$/;
+
+function fail(status = 400) {
+  throw new AppError(status, "android_agent.invalid");
+}
+function check(req, grant) {
+  if (!req?.user?._id || !req.authSessionId || !permissions.can(req.user, grant)) {
+    throw new AppError(403, "errors.forbidden");
+  }
+}
+function safeId(value) {
+  if (typeof value !== "string" || !ID.test(value)) fail();
+  return value;
+}
+function parsePayload(payload, extra = []) {
+  if (
+    !payload ||
+    typeof payload !== "object" ||
+    Array.isArray(payload) ||
+    Object.keys(payload).some(key => !["workflow", "format", "source", ...extra].includes(key))
+  )
+    fail();
+  const hasWorkflow = Object.hasOwn(payload, "workflow");
+  const hasSource = Object.hasOwn(payload, "source") || Object.hasOwn(payload, "format");
+  if (
+    hasWorkflow === hasSource ||
+    (hasSource && (typeof payload.source !== "string" || typeof payload.format !== "string"))
+  )
+    fail();
+  return hasWorkflow ? validateWorkflow(payload.workflow) : importer.parseScriptSource(payload);
+}
+function digest(workflow) {
+  return crypto.createHash("sha256").update(JSON.stringify(workflow)).digest("hex");
+}
+function summary(row) {
+  return {
+    id: row._id,
+    title: row.title,
+    revision: row.revision,
+    scopes: row.scopes,
+    enabled: row.enabled,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt
+  };
+}
+async function auditWrite(req, action, target, metadata = {}) {
+  if (!(await audit.record(req, { action, resource: "android-automation", target, metadata })))
+    throw new AppError(503, "android_agent.unavailable");
+}
+async function list(req) {
+  check(req, "android.read");
+  const limit = 20;
+  const cursor = req.query?.cursor ? safeId(req.query.cursor) : null;
+  const rows = await Script.find({ ...(cursor ? { _id: { $gt: cursor } } : {}) })
+    .sort({ _id: 1 })
+    .limit(limit + 1)
+    .lean();
+  return {
+    items: rows.slice(0, limit).map(summary),
+    hasMore: rows.length > limit,
+    cursor: rows.length > limit ? rows[limit - 1]._id : null
+  };
+}
+async function get(req, id, requestedRevision) {
+  check(req, "android.read");
+  safeId(id);
+  const doc = await Script.findById(id).lean();
+  if (!doc) throw new AppError(404, "android_agent.invalid");
+  const number = requestedRevision === undefined ? doc.revision : Number(requestedRevision);
+  if (!Number.isSafeInteger(number) || number < 1) fail();
+  const version = doc.versions.find(entry => entry.number === number);
+  if (!version) throw new AppError(404, "android_agent.invalid");
+  return {
+    ...summary(doc),
+    selectedRevision: version.number,
+    digest: version.digest,
+    workflow: version.workflow,
+    recentRevisions: doc.versions.map(entry => ({
+      number: entry.number,
+      digest: entry.digest,
+      createdAt: entry.createdAt
+    }))
+  };
+}
+async function save(req, payload) {
+  check(req, "android.write");
+  const workflow = parsePayload(payload, ["expectedRevision"]);
+  const id = safeId(workflow.id);
+  const now = new Date();
+  const hash = digest(workflow);
+  const author = req.user._id;
+  if (payload.expectedRevision === undefined) {
+    await auditWrite(req, "android.automation.import", id, { digest: hash });
+    try {
+      const result = await Script.create({
+        _id: id,
+        revision: 1,
+        title: workflow.title,
+        scopes: workflow.scopes,
+        enabled: false,
+        createdBy: author,
+        updatedBy: author,
+        versions: [{ number: 1, digest: hash, workflow, author, createdAt: now }]
+      });
+      return summary(result);
+    } catch (error) {
+      if (error.code === 11000) throw new AppError(409, "android_agent.invalid");
+      throw error;
+    }
+  }
+  const expected = payload.expectedRevision;
+  if (!Number.isSafeInteger(expected) || expected < 1 || expected > 100000) fail();
+  await auditWrite(req, "android.automation.revise", id, { from: expected, digest: hash });
+  const updated = await Script.findOneAndUpdate(
+    { _id: id, revision: expected },
+    {
+      $set: { title: workflow.title, scopes: workflow.scopes, updatedBy: author, enabled: false },
+      $inc: { revision: 1 },
+      $push: {
+        versions: { $each: [{ number: expected + 1, digest: hash, workflow, author, createdAt: now }], $slice: -20 }
+      }
+    },
+    { new: true }
+  ).lean();
+  if (!updated) throw new AppError(409, "android_agent.invalid");
+  return summary(updated);
+}
+async function setEnabled(req, id, expectedRevision, enabled) {
+  check(req, "android.write");
+  safeId(id);
+  if (!Number.isSafeInteger(expectedRevision) || typeof enabled !== "boolean") fail();
+  await auditWrite(req, "android.automation.toggle", id, { enabled });
+  const result = await Script.findOneAndUpdate(
+    { _id: id, revision: expectedRevision },
+    { $set: { enabled, updatedBy: req.user._id } },
+    { new: true }
+  ).lean();
+  if (!result) throw new AppError(409, "android_agent.invalid");
+  return summary(result);
+}
+const RUN_ID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+
+function safeRun(row) {
+  return {
+    id: row._id,
+    scriptId: row.scriptId,
+    revision: row.revision,
+    deviceId: String(row.device),
+    state: row.state,
+    stepCount: row.stepCount,
+    lastStep: row.lastStep,
+    lastType: row.lastType,
+    lastStatus: row.lastStatus,
+    reason: row.reason,
+    createdAt: row.createdAt,
+    finishedAt: row.finishedAt
+  };
+}
+async function reconcileStaleRuns(req) {
+  // More than the 120s hard runner deadline plus a conservative 60s grace.
+  // A crashed worker cannot leave stale runs looking indefinitely active.
+  await Run.updateMany(
+    {
+      actor: req.user._id,
+      session: String(req.authSessionId),
+      state: "running",
+      createdAt: { $lt: new Date(Date.now() - 180000) }
+    },
+    { $set: { state: "unknown", reason: "PROCESS_INTERRUPTED", finishedAt: new Date() } }
+  );
+}
+async function runHistory(req) {
+  check(req, "android.read");
+  await reconcileStaleRuns(req);
+  const rows = await Run.find({ actor: req.user._id, session: String(req.authSessionId) })
+    .sort({ createdAt: -1 })
+    .limit(20)
+    .select("-actor -session -expiresAt")
+    .lean();
+  return { items: rows.map(safeRun) };
+}
+async function runInfo(req, runId) {
+  check(req, "android.read");
+  if (typeof runId !== "string" || !RUN_ID.test(runId)) fail();
+  await reconcileStaleRuns(req);
+  const row = await Run.findOne({
+    _id: runId,
+    actor: req.user._id,
+    session: String(req.authSessionId)
+  })
+    .select("-actor -session -expiresAt")
+    .lean();
+  if (!row) throw new AppError(404, "android_agent.invalid");
+  return safeRun(row);
+}
+async function run(req, id, payload, options = {}) {
+  check(req, "android.write");
+  safeId(id);
+  if (
+    !payload ||
+    Object.keys(payload).some(key => !["deviceId", "revision"].includes(key)) ||
+    typeof payload.deviceId !== "string" ||
+    !Number.isSafeInteger(payload.revision)
+  )
+    fail();
+  const details = await get(req, id, payload.revision);
+  if (!details.enabled || details.revision !== payload.revision) throw new AppError(409, "android_agent.invalid");
+  await auditWrite(req, "android.automation.execute", id, {
+    deviceId: payload.deviceId,
+    revision: payload.revision,
+    digest: details.digest
+  });
+  const runId = crypto.randomUUID();
+  await Run.create({
+    _id: runId,
+    scriptId: id,
+    revision: payload.revision,
+    device: payload.deviceId,
+    actor: req.user._id,
+    session: String(req.authSessionId),
+    state: "running",
+    expiresAt: new Date(Date.now() + 7 * 86400000)
+  });
+  try {
+    const result = await execute(req, payload.deviceId, details.workflow, {
+      ...options,
+      runId,
+      assertActive: async () => !!(await Script.exists({ _id: id, revision: payload.revision, enabled: true })),
+      onEvent: async event => {
+        // Never persist UI strings, selectors, step arguments, screenshots or script outputs.
+        await Run.updateOne(
+          { _id: runId, state: "running" },
+          {
+            $set: {
+              lastStep: String(event.index).slice(0, 120),
+              lastType: String(event.type).slice(0, 24),
+              lastStatus: event.status
+            }
+          }
+        );
+        if (typeof options.onEvent === "function") await options.onEvent(event);
+      }
+    });
+    await Run.updateOne(
+      { _id: runId, state: "running" },
+      { $set: { state: "succeeded", stepCount: result.stepCount, finishedAt: new Date() } }
+    );
+    return result;
+  } catch (error) {
+    const code = String(error?.code || "");
+    const safeReason = /^ANDROID_(WORKFLOW|AUTOMATION)_[A-Z_]+$/.test(code) ? code : "EXECUTION_FAILED";
+    const unknown = error.outcomeUnknown === true || /UNKNOWN|TIMEOUT|CANCELLED_OUTCOME/.test(safeReason);
+    try {
+      await Run.updateOne(
+        { _id: runId, state: "running" },
+        {
+          $set: {
+            state: unknown ? "unknown" : "failed",
+            reason: safeReason,
+            finishedAt: new Date()
+          }
+        }
+      );
+    } catch {
+      // Preserve the original device outcome/error; do not retry an uncertain action.
+    }
+    throw error;
+  }
+}
+
+function capabilities(req) {
+  check(req, "android.read");
+  return {
+    ...contract.capabilities(),
+    workflowFormat: 1,
+    importFormats: ["json", "yaml", "js"],
+    javascriptExecution: true,
+    javascriptRuntime: "quickjs-wasm",
+    javascriptImportMode: "metadata-header-or-static-json-module",
+    maximumSteps: 60
+  };
+}
+function validate(req, payload) {
+  check(req, "android.write");
+  const workflow = parsePayload(payload);
+  return {
+    valid: true,
+    id: workflow.id,
+    title: workflow.title,
+    scopes: workflow.scopes,
+    steps: workflow.steps?.length ?? null,
+    runtime: workflow.javascript === undefined ? "json" : "quickjs-wasm",
+    digest: digest(workflow)
+  };
+}
+async function exportSource(req, id, revision, format = "json") {
+  const item = await get(req, id, revision);
+  return {
+    filename: item.id + "." + (format === "js" ? "js" : "json"),
+    format,
+    source: importer.exportScript(item.workflow, format)
+  };
+}
+module.exports = { list, get, save, setEnabled, run, runHistory, runInfo, capabilities, validate, exportSource };

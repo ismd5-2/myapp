@@ -1066,3 +1066,8 @@ Android native và gate thiết bị thật được theo dõi riêng tại [#81
 - [ ] Browser/mobile acceptance với QR thực, test upgrade Addon đã cài/backup/rollback và high-volume offset race; chỉ triển khai gói sau nghiệm thu.
 
 Agent0.5 local checkpoint: targeted protocol/notification/isolated Mongo+Socket.IO 11/11 PASS; Chromium vi/en ×390/1280 PASS; Fast CI 54/54 PASS plus static/format/hygiene. Android SDK/JDK builder is unavailable locally; native compile/lint/Robolectric is a required GitHub APK gate. Physical-device acceptance remains pending. No Full CI.
+
+
+## Android Automation S2 consolidation — 2026-10-21
+
+S1/S2 stacked sources and uncertain-receipt lease guard consolidated on main Agent 0.6.1/code8. Executable JS now uses a dedicated QuickJS WASM interpreter with hard memory/CPU limits and validated JSON RPC; JSON/YAML/static-JS imports remain compatible. Real Mongo two-process lease and HTTP/auth/CSRF/revision/Socket.IO receipt/unknown/privacy tests passed 2/2 in isolated containers. S3 UI stays separate (#137). Exact-head Fast CI, release and physical-device acceptance are tracked in the consolidation PR; do not infer completion from local tests. No Full CI. Runbook: docs/ANDROID_AUTOMATION_S2_SERVER.md.
