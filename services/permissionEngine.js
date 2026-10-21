@@ -267,7 +267,7 @@ function forRequest(req) {
     [/\/core\/storage/, "storage"],
     [/\/core\/retention/, "retention"],
     [/\/core\/modules/, "modules"],
-    [/\/core\/database-health/, "database"],
+    [/\/core\/database-(?:health|explorer)/, "database"],
     [/\/core\/repair/, "repair"],
     [/\/core\/cache/, "cache"],
     [/\/layout(?:\/|$)|\/site-assets/, "layout"],

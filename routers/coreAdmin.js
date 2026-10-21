@@ -196,6 +196,15 @@ router.post("/cache/rebuild", async (req, res) => {
   });
 });
 
+router.get("/database-explorer/databases", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  return res.apiSuccess(await services.databaseExplorer.databases(req.query));
+});
+router.get("/database-explorer/collections", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  return res.apiSuccess(await services.databaseExplorer.collections(req.query));
+});
+
 router.get("/database-health", async (req, res) => {
   return res.apiSuccess(await services.databaseHealth.inspect({ force: req.query.force === "1" }));
 });
