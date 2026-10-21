@@ -290,7 +290,9 @@ async function run(req, id, payload, options = {}) {
     const result = await execute(req, payload.deviceId, details.workflow, {
       ...options,
       runId,
-      assertActive: async () => !!(await Script.exists({ _id: id, revision: payload.revision, enabled: true })),
+      assertActive: async () =>
+        !!(await Script.exists({ _id: id, revision: payload.revision, enabled: true })) &&
+        (typeof options.assertActive !== "function" || !!(await options.assertActive())),
       onEvent: async event => {
         // Never persist UI strings, selectors, step arguments, screenshots or script outputs.
         await Run.updateOne(

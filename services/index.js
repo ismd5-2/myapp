@@ -81,6 +81,7 @@ module.exports = {
   backupOffsite,
   backupVerification,
   cron,
+  androidAutomationTriggers: require("./androidAutomationTriggerManager"),
   realtimeCluster,
   realtime,
   notification,

@@ -25,6 +25,7 @@
       listGeneration = 0,
       historyGeneration = 0,
       deviceGeneration = 0;
+    let triggerPanel = null;
     const controls = new Map();
     const live = () => !disposed && ctx.isActive("automation");
     const api = (url, options = {}) => request(base + url, options);
@@ -39,8 +40,9 @@
     };
     function refreshButtons() {
       if (!editor) return;
-      editor.disabled = busy || !writer;
-      format.disabled = busy || !writer;
+      const pendingProperties = visualList?.querySelector('[data-unapplied="1"]');
+      editor.disabled = busy || !writer || !!pendingProperties;
+      format.disabled = busy || !writer || !!pendingProperties;
       device.disabled = busy || !writer;
       for (const [key, control] of controls) {
         control.disabled =
@@ -51,9 +53,20 @@
       controls.get("versions").disabled = busy || dirty || !selectedId;
       controls.get("export").disabled = busy || dirty || !selectedId;
       if (visualList)
-        visualList.querySelectorAll("button").forEach(control => {
-          control.disabled = busy || !writer || format.value !== "json";
+        visualList.querySelectorAll("button, textarea, select, input").forEach(control => {
+          control.disabled = busy || !writer || format.value !== "json" || control.dataset.visualBoundary === "1";
         });
+      if (visualList)
+        visualList.querySelectorAll("[data-visual-step]").forEach(item => {
+          item.draggable = writer && !busy;
+        });
+      if (pendingProperties) {
+        for (const key of ["save", "validate", "run", "enable_disable", "versions", "export", "new_script"])
+          controls.get(key).disabled = true;
+        visualList.querySelectorAll("textarea").forEach(control => {
+          control.disabled = busy || !writer || control !== pendingProperties;
+        });
+      }
       const upload = panel.querySelector('input[type="file"]');
       if (upload) upload.disabled = busy || !writer;
       status.textContent = dirty ? t("unsaved") : t(enabled ? "enabled" : "disabled");
@@ -93,14 +106,42 @@
     function visualWorkflow() {
       if (format.value !== "json") throw new Error(t("invalid_json"));
       const value = JSON.parse(editor.value);
-      if (!Array.isArray(value.steps) || value.javascript !== undefined) throw new Error(t("visual_json_only"));
+      if (
+        !value ||
+        typeof value !== "object" ||
+        !Array.isArray(value.steps) ||
+        !Array.isArray(value.scopes) ||
+        typeof value.id !== "string" ||
+        typeof value.title !== "string" ||
+        value.javascript !== undefined
+      )
+        throw new Error(t("visual_json_only"));
+      let count = 0;
+      const inspect = (steps, depth) => {
+        if (!Array.isArray(steps) || depth > 4) throw new Error(t("visual_json_only"));
+        for (const step of steps) {
+          if (!step || typeof step !== "object" || ++count > 60 || !Object.hasOwn(defaultStep(step.type) || {}, "type"))
+            throw new Error(t("visual_json_only"));
+          if (step.type === "ifText") {
+            inspect(step.then, depth + 1);
+            inspect(step.else || [], depth + 1);
+          }
+          if (step.type === "repeat") inspect(step.steps, depth + 1);
+        }
+      };
+      inspect(value.steps, 0);
       return value;
     }
-    function mutateVisual(callback) {
+    function mutateVisual(callback, propertyOwner = null) {
       if (!writer || busy || format.value !== "json") return;
+      const pending = visualList?.querySelector('[data-unapplied="1"]');
+      if (pending && pending !== propertyOwner) {
+        fail(new Error(t("visual_apply_pending")));
+        return;
+      }
       try {
         const value = visualWorkflow();
-        callback(value.steps);
+        callback(value.steps, value);
         editor.value = JSON.stringify(value, null, 2);
         dirty = true;
         renderVisual();
@@ -133,16 +174,39 @@
       try {
         workflow = visualWorkflow();
       } catch {
+        visualList.append(node("p", t("visual_json_only"), "text-muted"));
         return;
+      }
+      for (const key of ["id", "title", "scopes"]) {
+        const control = node("input", "", "form-control form-control-sm mb-2");
+        control.value = key === "scopes" ? workflow.scopes.join(", ") : workflow[key];
+        control.setAttribute("aria-label", t("visual_meta_" + key));
+        control.addEventListener("change", () =>
+          mutateVisual((_steps, value) => {
+            value[key] =
+              key === "scopes"
+                ? control.value
+                    .split(",")
+                    .map(x => x.trim())
+                    .filter(Boolean)
+                : control.value;
+          })
+        );
+        control.disabled = !writer || busy;
+        field(visualList, t("visual_meta_" + key), control);
       }
       const findList = (root, route) => {
         let current = root;
-        for (const entry of route) current = current[entry.index][entry.branch];
+        for (const entry of route) {
+          if (entry.branch === "else" && current[entry.index].else === undefined) current[entry.index].else = [];
+          current = current[entry.index][entry.branch];
+        }
         return current;
       };
       const addToolbar = (route, container, depth) => {
         if (depth > 4) return;
         const toolbar = node("div", "", "d-flex flex-wrap align-items-center gap-2 mb-2");
+        toolbar.dataset.visualBranch = route.at(-1)?.branch || "root";
         const select = node("select", "", "form-select form-select-sm w-auto");
         select.setAttribute("aria-label", t("visual_add"));
         for (const type of ["sleep", "command", "readText", "tapElement", "ifText", "repeat"]) {
@@ -154,10 +218,24 @@
           t("visual_add"),
           () =>
             mutateVisual(root => {
-              findList(root, route).push(JSON.parse(JSON.stringify(defaultStep(select.value))));
+              const added = JSON.parse(JSON.stringify(defaultStep(select.value)));
+              if (added.type === "readText") {
+                const outputs = new Set();
+                const walk = steps => {
+                  for (const entry of steps) {
+                    if (entry.output) outputs.add(entry.output);
+                    for (const key of ["then", "else", "steps"]) if (Array.isArray(entry[key])) walk(entry[key]);
+                  }
+                };
+                walk(root);
+                let n = 1;
+                while (outputs.has(added.output)) added.output = "result_" + ++n;
+              }
+              findList(root, route).push(added);
             }),
           "btn btn-sm btn-light-primary"
         );
+        add.dataset.visualAdd = "1";
         add.disabled = !writer || busy;
         toolbar.append(select, add);
         container.append(toolbar);
@@ -182,7 +260,10 @@
             drag = null;
           });
           item.addEventListener("dragover", event => {
-            if (writer && !busy && event.dataTransfer.types.includes("text/plain")) event.preventDefault();
+            if (writer && !busy && drag?.route === JSON.stringify(route)) {
+              event.preventDefault();
+              event.stopPropagation();
+            }
           });
           item.addEventListener("drop", event => {
             if (!writer || busy) return;
@@ -191,6 +272,7 @@
             drag = null;
             if (!Number.isInteger(origin) || origin < 0 || origin >= steps.length || origin === index) return;
             event.preventDefault();
+            event.stopPropagation();
             mutateVisual(root => {
               const list = findList(root, route);
               const [moved] = list.splice(origin, 1);
@@ -205,7 +287,16 @@
               () => mutateVisual(root => callback(findList(root, route))),
               "btn btn-sm btn-light"
             );
-            control.disabled = !writer || busy;
+            const minimum = route.at(-1)?.branch === "else" ? 0 : 1;
+            control.dataset.visualBoundary = String(
+              (key === "visual_up" && index === 0) ||
+                (key === "visual_down" && index === steps.length - 1) ||
+                (key === "visual_remove" && steps.length <= minimum)
+                ? 1
+                : 0
+            );
+            control.dataset.visualAction = key;
+            control.disabled = !writer || busy || control.dataset.visualBoundary === "1";
             controls.append(control);
           };
           change("visual_up", list => {
@@ -215,7 +306,7 @@
             if (index < list.length - 1) [list[index], list[index + 1]] = [list[index + 1], list[index]];
           });
           change("visual_remove", list => {
-            if (list.length > 1) list.splice(index, 1);
+            if (list.length > (route.at(-1)?.branch === "else" ? 0 : 1)) list.splice(index, 1);
           });
           item.append(controls);
           const properties = node("textarea", "", "form-control form-control-sm font-monospace");
@@ -226,6 +317,11 @@
             2
           );
           properties.setAttribute("aria-label", t("visual_properties"));
+          properties.addEventListener("input", () => {
+            properties.dataset.unapplied = "1";
+            dirty = true;
+            refreshButtons();
+          });
           properties.disabled = !writer || busy;
           const apply = button(
             t("visual_apply"),
@@ -252,12 +348,29 @@
                     .map(key => [key, list[index][key]])
                 );
                 list[index] = { ...parsed, ...nested };
-              });
+              }, properties);
             },
             "btn btn-sm btn-light-primary mt-1"
           );
+          apply.dataset.visualApply = "1";
           apply.disabled = !writer || busy;
-          item.append(properties, apply);
+          const reset = button(
+            t("visual_reset_properties"),
+            () => {
+              properties.value = JSON.stringify(
+                Object.fromEntries(Object.entries(step).filter(([key]) => !["then", "else", "steps"].includes(key))),
+                null,
+                2
+              );
+              delete properties.dataset.unapplied;
+              renderVisual();
+              refreshButtons();
+            },
+            "btn btn-sm btn-light mt-1"
+          );
+          reset.dataset.visualReset = "1";
+          reset.disabled = !writer || busy;
+          item.append(properties, apply, reset);
           if (step.type === "ifText") {
             for (const branch of ["then", "else"]) {
               const group = node("div", "", "ms-2 mt-3");
@@ -649,12 +762,23 @@
       views: {
         automation: async () => {
           render();
+          await ctx.loadScript("/js/admin/automation-triggers.js");
+          if (!live()) return;
+          triggerPanel = window.AndroidAutomationTriggerPanel(ctx, () => ({
+            scriptId: selectedId,
+            deviceId: device.value,
+            dirty,
+            revision,
+            enabled
+          }));
+          await triggerPanel.refresh();
           for (const [event, callback] of listeners) App.socket?.on(event, callback);
           await Promise.all([refreshList(), refreshDevices(), loadHistory()]);
         }
       },
       cleanup() {
         disposed = true;
+        triggerPanel?.cleanup();
         listGeneration++;
         historyGeneration++;
         deviceGeneration++;

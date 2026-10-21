@@ -4,7 +4,7 @@ on:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
-      - "public/js/admin/automation.js"
+      - "public/js/admin/automation*.js"
       - "public/js/admin.js"
       - "locales/*.json"
       - "services/androidAutomation*.js"
@@ -55,7 +55,7 @@ jobs:
           APP_URL: http://localhost:3000
           PASSKEY_BROWSER_BIN: /usr/bin/google-chrome
       - name: Mongo multiprocess leases and real HTTP/auth/socket acceptance
-        run: node --test --test-concurrency=1 test/integration/android-automation-mongo.test.js
+        run: node --test --test-concurrency=1 test/integration/android-automation*.test.js
         env:
           NODE_ENV: test
           MONGO_URI: mongodb://127.0.0.1:27017/app_ci

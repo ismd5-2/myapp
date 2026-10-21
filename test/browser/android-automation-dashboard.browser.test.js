@@ -184,6 +184,75 @@ test(
             assert.equal(await page.$("img[src=x]"), null, "script title must be text");
             await page.close();
           }
+      // S4 exercises actual visual forms, including an omitted else branch and pending edits.
+      {
+        const visualPage = await open("vi", 390);
+        const workflow = {
+          formatVersion: 1,
+          id: "visual_browser",
+          title: "Visual browser",
+          scopes: ["ui.read", "ui.control"],
+          steps: [
+            {
+              type: "ifText",
+              selector: { text: "Ready" },
+              operator: "equals",
+              value: "Ready",
+              then: [{ type: "sleep", ms: 1 }]
+            }
+          ]
+        };
+        const setSource = value =>
+          visualPage.$eval(
+            "[data-automation-source]",
+            (el, text) => {
+              el.value = text;
+              el.dispatchEvent(new Event("input", { bubbles: true }));
+            },
+            value
+          );
+        const readSource = () => visualPage.$eval("[data-automation-source]", el => JSON.parse(el.value));
+        await setSource(JSON.stringify(workflow));
+        await visualPage.locator('[data-visual-branch="else"] [data-visual-add]').click();
+        assert.equal((await readSource()).steps[0].else.length, 1);
+        await visualPage.$eval('[data-visual-step="ifText"]', el => {
+          const nested = [...el.querySelectorAll('[data-visual-step="sleep"]')].at(-1);
+          nested.querySelector('[data-visual-action="visual_remove"]').click();
+        });
+        assert.equal((await readSource()).steps[0].else.length, 0);
+        await visualPage.select('[data-visual-branch="root"] select', "readText");
+        await visualPage.locator('[data-visual-branch="root"] [data-visual-add]').click();
+        await visualPage.select('[data-visual-branch="root"] select', "readText");
+        await visualPage.locator('[data-visual-branch="root"] [data-visual-add]').click();
+        const outputs = (await readSource()).steps.filter(step => step.type === "readText").map(step => step.output);
+        assert.equal(new Set(outputs).size, 2);
+        await visualPage.$eval('[data-visual-step="readText"] textarea', el => {
+          el.value = "{ broken";
+          el.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        assert.equal(await visualPage.$eval("[data-automation-source]", el => el.disabled), true);
+        assert.equal(await visualPage.$eval('[data-automation-action="save"]', el => el.disabled), true);
+        await (await visualPage.$('[data-visual-step="readText"] [data-visual-reset]')).click();
+        assert.equal(await visualPage.$eval("[data-automation-source]", el => el.disabled), false);
+        let delayed;
+        const intercepted = new Promise(resolve => {
+          delayed = resolve;
+        });
+        await visualPage.setRequestInterception(true);
+        visualPage.on("request", req => {
+          if (req.url().includes("/android-automation/validate")) delayed(req);
+          else req.continue().catch(() => {});
+        });
+        await visualPage.locator('[data-automation-action="validate"]').click();
+        const pending = await intercepted;
+        assert.equal(await visualPage.$eval('[data-visual-step="readText"] textarea', el => el.disabled), true);
+        assert.equal(await visualPage.$eval('[data-visual-step="readText"]', el => el.draggable), false);
+        await pending.continue();
+        await visualPage.waitForFunction(() => !document.querySelector('[data-automation-action="validate"]').disabled);
+        await setSource('{"steps":[null]}');
+        assert.equal((await visualPage.$$("[data-visual-step]")).length, 0);
+        await visualPage.close();
+      }
       const page = await open("vi", 1280);
       const click = key => page.locator('[data-automation-action="' + key + '"]').click();
       const dialog = async accept => {
@@ -303,6 +372,39 @@ test(
       }
       assert((await page.$$("[data-automation-list] tr")).length >= 24);
       assert((await page.$$("[data-automation-history] tr")).length >= 25);
+      // S5 management uses the real authenticated Admin UI and starts disabled.
+      await page.select("[data-trigger-type]", "interval");
+      await page.locator("[data-trigger-create]").click();
+      await page.waitForSelector(".swal2-confirm");
+      await dialog(true);
+      await page.waitForFunction(() => document.querySelector("[data-trigger-rows] tr"));
+      const Trigger = require("../../models/AndroidAutomationTrigger");
+      const trigger = await Trigger.findOne({ createdBy: owner._id }).lean();
+      assert.equal(trigger.enabled, false);
+      assert.equal(trigger.scriptRevision, 3);
+      const triggerRow = '[data-trigger-id="' + trigger._id + '"]';
+      await page.locator(triggerRow + " .dropdown-toggle").click();
+      await page.$eval(
+        triggerRow,
+        (el, label) => [...el.querySelectorAll(".dropdown-item")].find(button => button.textContent === label).click(),
+        locales.vi.trigger_edit_interval
+      );
+      await page.waitForSelector(".swal2-input");
+      await page.$eval(".swal2-input", el => {
+        el.value = "2";
+      });
+      await dialog(true);
+      await until(async () => !!(await Trigger.exists({ _id: trigger._id, intervalMs: 7200000, enabled: false })));
+      await page.locator(triggerRow + " .dropdown-toggle").click();
+      await page.locator(triggerRow + " .dropdown-item.text-danger").click();
+      await page.waitForSelector(".swal2-cancel");
+      await dialog(false);
+      assert(await Trigger.exists({ _id: trigger._id }));
+      await page.locator(triggerRow + " .dropdown-toggle").click();
+      await page.locator(triggerRow + " .dropdown-item.text-danger").click();
+      await page.waitForSelector(".swal2-confirm");
+      await dialog(true);
+      await until(async () => !(await Trigger.exists({ _id: trigger._id })));
       // Unknown results are shown without blindly retrying the command.
       await click("enable_disable");
       await page.waitForSelector(".swal2-confirm");
@@ -342,6 +444,7 @@ test(
       for (const key of ["save", "enable_disable", "run", "validate"])
         assert.equal(await readPage.$eval('[data-automation-action="' + key + '"]', el => el.disabled), true);
       assert.equal((await readPage.$$("[data-automation-history] tr")).length, 0);
+      assert.equal(await readPage.$eval("[data-trigger-create]", el => el.disabled), true);
       await readPage.close();
       assert.deepEqual(errors, []);
     } finally {

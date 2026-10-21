@@ -24,3 +24,8 @@ S4 extends Admin → Android Agent → Automation Scripts, building on released 
 ## Known boundaries
 
 Native drag/drop is limited to reordering within one list or conditional branch. Up/Down is the touch and keyboard alternative. There is no arbitrary JavaScript graphical decompilation. Physical Android taps/input and first-attempt ADB startup remain separate APK-owner acceptance tasks.
+
+
+## Review follow-up — 2026-10-21
+
+Optional else branches now initialize safely; removing their last child is allowed. Read-text palette additions choose unique output names across the full nested workflow. ID/title/scopes have editable visual fields; all visual controls and dragging lock during authentication/execution. Pending property drafts disable source/save/run until applied or reset, and cannot be silently discarded by another visual action. First/last move and required-child deletion controls are disabled. Malformed/deep/null JSON trees leave source intact and show the supported-format message instead of crashing the page. Backend adapter rejects nested-step properties hidden in node props and bounds visual depth. Browser regressions exercise actual forms, empty else, duplicate outputs, pending drafts and delayed-validation locking. Release evidence belongs to the S4/S5 review PR.

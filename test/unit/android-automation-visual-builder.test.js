@@ -56,3 +56,23 @@ test("S4 rejects visual workflow exceeding S2 sleep budget", () => {
   }));
   assert.throws(() => toWorkflow(visual), /ANDROID_WORKFLOW_SLEEP_BUDGET/);
 });
+
+test("S4 optional else round-trips and nested props cannot hide executable steps", () => {
+  const raw = {
+    ...base,
+    steps: [
+      {
+        type: "ifText",
+        selector: { text: "Ready" },
+        operator: "equals",
+        value: "Ready",
+        then: [{ type: "sleep", ms: 1 }]
+      }
+    ]
+  };
+  const visual = toVisual(raw);
+  assert.deepEqual(visual.nodes[0].else, []);
+  assert.equal(toWorkflow(visual).steps[0].then[0].ms, 1);
+  visual.nodes[0].props.then = [{ type: "sleep", ms: 30000 }];
+  assert.throws(() => toWorkflow(visual), /ANDROID_VISUAL_BUILDER_INVALID/);
+});

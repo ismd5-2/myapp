@@ -33,7 +33,7 @@ function toVisual(raw) {
       const node = { id, type: step.type, props: clone(props) };
       if (step.type === "ifText") {
         node.then = nodes(yes, id + ".then");
-        node.else = nodes(no, id + ".else");
+        node.else = nodes(no || [], id + ".else");
       } else if (step.type === "repeat") {
         node.children = nodes(nested, id + ".repeat");
       }
@@ -57,8 +57,8 @@ function toWorkflow(visual) {
   )
     invalid();
   let count = 0;
-  function steps(nodes) {
-    if (!Array.isArray(nodes) || nodes.length > MAX_NODES) invalid();
+  function steps(nodes, depth = 0) {
+    if (depth > 4 || !Array.isArray(nodes) || nodes.length > MAX_NODES) invalid();
     return nodes.map(node => {
       if (!plain(node) || !TYPES.has(node.type) || !plain(node.props) || ++count > MAX_NODES) invalid();
       const keys =
@@ -68,11 +68,12 @@ function toWorkflow(visual) {
             ? ["id", "type", "props", "children"]
             : ["id", "type", "props"];
       if (Object.keys(node).some(key => !keys.includes(key)) || node.props.type !== node.type) invalid();
+      if (["then", "else", "steps"].some(key => Object.hasOwn(node.props, key))) invalid();
       const step = clone(node.props);
       if (node.type === "ifText") {
-        step.then = steps(node.then);
-        step.else = steps(node.else);
-      } else if (node.type === "repeat") step.steps = steps(node.children);
+        step.then = steps(node.then, depth + 1);
+        step.else = steps(node.else, depth + 1);
+      } else if (node.type === "repeat") step.steps = steps(node.children, depth + 1);
       return step;
     });
   }

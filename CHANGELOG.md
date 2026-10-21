@@ -1,3 +1,7 @@
+## Android Automation S4/S5 review — 2026-10-21
+
+Fixes visual optional-else branches, duplicate output names, pending-property loss, malformed-tree crashes and controls during execution; adds visual metadata fields. Scheduler/webhook management now uses owner-scoped API/UI, explicit arming of a pinned script revision and live login session, encrypted one-time secrets, durable nonce consumption, cross-process occurrence claims, interval edits and no blind replay after uncertainty. Existing S2 controller/lease/receipt checks remain authoritative. No APK changes; ADB first-connection repair is deferred. See docs/ANDROID_AUTOMATION_S5.md.
+
 ## Android Automation S3 — Script Manager · 2026-10-21
 
 Admin Android Agent gains a localized script editor, JSON/YAML/QuickJS JavaScript import, validation, revision save/preview/restore/export, enable/run confirmation and session-private redacted history. Both tables use 10-row server cursor pagination at 80%; shared Socket.IO resyncs metadata without polling or broadcasting outputs. Editor actions stay locked during confirmation/execution; unknown results are never retried automatically. No APK changes; first-attempt ADB startup issue deferred at owner request. Runbook: docs/ANDROID_AUTOMATION_S3_DASHBOARD.md.

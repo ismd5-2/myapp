@@ -6,6 +6,7 @@ const admin = require("../middleware/admin");
 const recentAuth = require("../middleware/recentAuth");
 const rateLimit = require("../middleware/rateLimit");
 const scripts = require("../services/androidAutomationScripts");
+const triggers = require("../services/androidAutomationTriggerManager");
 const AppError = require("../services/appError");
 
 const router = express.Router();
@@ -13,6 +14,19 @@ router.use(auth, admin, (_req, res, next) => {
   res.set("Cache-Control", "no-store");
   next();
 });
+router.get("/triggers", async (req, res) => res.apiSuccess(await triggers.list(req)));
+router.post(
+  "/triggers",
+  recentAuth,
+  rateLimit({ windowMs: 60000, max: 12, scope: "android-trigger-create", keyBy: req => String(req.user._id) }),
+  async (req, res) => res.apiSuccess(await triggers.create(req, req.body), 201)
+);
+router.patch("/triggers/:id", recentAuth, async (req, res) =>
+  res.apiSuccess(await triggers.update(req, req.params.id, req.body))
+);
+router.delete("/triggers/:id", recentAuth, async (req, res) =>
+  res.apiSuccess(await triggers.remove(req, req.params.id, req.body?.expectedRevision))
+);
 router.get("/capabilities", (req, res) => res.apiSuccess(scripts.capabilities(req)));
 router.post(
   "/validate",
