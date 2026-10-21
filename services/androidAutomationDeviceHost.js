@@ -107,6 +107,7 @@ async function execute(req, deviceId, workflow, options = {}) {
   const token = await reserve(deviceId, session);
   // Once a command may have reached Android, retain the lease until its TTL on uncertain outcomes.
   let commandInFlight = false;
+
   const controller = new AbortController();
   const onAbort = () => controller.abort();
   options.signal?.addEventListener("abort", onAbort, { once: true });
