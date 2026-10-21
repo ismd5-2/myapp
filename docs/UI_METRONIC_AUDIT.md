@@ -78,10 +78,13 @@ Các số dòng là dòng baseline; cần đối chiếu lại khi source thay �
 - [x] Kiểm tra static nguồn gốc helper, tài nguyên plugin đóng gói và tài liệu navigation/table.
 - [x] Định nghĩa mapping component, thứ tự UI0–UI9 và quy tắc ngoại lệ.
 - [x] Kiểm tra các plugin globals và bundle Metronic trên Admin có đăng nhập trong fixture VPS2; **version production chưa đối chiếu** (xem [UI0_BROWSER_ACCEPTANCE.md](UI0_BROWSER_ACCEPTANCE.md)).
-- [ ] Xác minh phiên bản plugin và tải assets trên production.
-- [ ] Duyệt screen-by-screen và addon cài đặt ở production (không nằm trong source).
-- [ ] Ghi screenshot/QA vi/en, light/dark, 320/390/desktop của các nhóm ưu tiên.
-- [ ] Kết nối route cụ thể ↔ view/module ↔ API data table, xác nhận trạng thái pagination (phối hợp Issue #104).
+- [x] Kiểm tra plugin runtime trên public production: jQuery 3.7.1, Bootstrap 5.3.2, Dropzone 5.9.3; còn thiếu exact Metronic/Select2/Autosize/Flatpickr version và auth Admin. Xem [UI0_PRODUCTION_REVIEW.md](UI0_PRODUCTION_REVIEW.md).
+- [x] Kiểm kê **18 installed addons production**: version, enabled, health, active digest/ui.js (chỉ đọc).
+- [ ] Browser review các **màn hình riêng tư và 18 Addons đã cài** (cần phiên Admin hợp lệ).
+- [x] Chụp 9 screenshot public production (/, đăng nhập, đăng ký × 320/390/1280).
+- [ ] Private production vi/en, light/dark, keyboard, 320/390/desktop cần thêm bằng chứng.
+- [x] Lập [ma trận source→API ứng viên 37 file](UI0_TABLE_API_MATRIX.md) và đối chiếu sâu các API core đã có contract trong mã.
+- [ ] Xác nhận runtime phân trang production với >10 dòng cho từng bảng, nhất là Addons installed revisions (Issue #104).
 - [ ] Xác nhận Chrome runtime: tab keyboard, focus, scroll vùng độc lập, frontend script cleanup, accessibility.
 - [ ] Phân công và kiểm tra ngoại lệ cho mỗi table không chuyển DataTables, select native, upload native.
 
