@@ -3,7 +3,7 @@
 (() => {
   window.AdminModuleRegistry.define("automation", ctx => {
     const { App, panel, node, button, field, note, request, hasGrant } = ctx;
-    const t = (key, vars) => App.t("android_automation." + key, vars);
+    const t = (key, vars) => App.t(`android_automation.${key}`, vars);
     const base = "/api/admin/android-automation";
     const writer = hasGrant("android.write");
     const starter = {
