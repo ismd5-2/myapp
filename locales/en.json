@@ -4204,6 +4204,23 @@
     "state_running": "Running",
     "state_succeeded": "Succeeded",
     "state_failed": "Failed",
-    "state_unknown": "Unknown"
+    "state_unknown": "Unknown",
+    "visual_title": "Visual workflow builder",
+    "visual_add": "Add step",
+    "visual_up": "Up",
+    "visual_down": "Down",
+    "visual_remove": "Remove",
+    "visual_properties": "Step properties (JSON)",
+    "visual_apply": "Apply properties",
+    "visual_invalid_properties": "Invalid step properties",
+    "visual_json_only": "Only declarative JSON workflows are supported",
+    "visual_then": "If true",
+    "visual_else": "If false",
+    "visual_type_sleep": "Wait",
+    "visual_type_command": "Device command",
+    "visual_type_readText": "Read text",
+    "visual_type_tapElement": "Tap element",
+    "visual_type_ifText": "Text condition",
+    "visual_type_repeat": "Repeat"
   }
 }
