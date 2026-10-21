@@ -27,6 +27,15 @@ router.patch("/triggers/:id", recentAuth, async (req, res) =>
 router.delete("/triggers/:id", recentAuth, async (req, res) =>
   res.apiSuccess(await triggers.remove(req, req.params.id, req.body?.expectedRevision))
 );
+router.get("/:id/package", async (req, res) =>
+  res.apiSuccess(await scripts.exportPackage(req, req.params.id, req.query.revision))
+);
+router.post(
+  "/packages/import",
+  recentAuth,
+  rateLimit({ windowMs: 60000, max: 12, scope: "android-package-import", keyBy: req => String(req.user._id) }),
+  async (req, res) => res.apiSuccess(await scripts.importPackage(req, req.body?.package, req.body?.expectedRevision), 201)
+);
 router.get("/capabilities", (req, res) => res.apiSuccess(scripts.capabilities(req)));
 router.post(
   "/validate",
