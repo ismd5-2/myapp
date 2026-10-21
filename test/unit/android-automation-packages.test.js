@@ -2,7 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createPackage, importPackage } = require("../../services/androidAutomationPackages");
-const workflow = { formatVersion: 1, id: "demo_package", title: "Demo", scopes: [], steps: [{ type: "sleep", ms: 100 }] };
+const workflow = { formatVersion: 1, id: "demo_package", title: "Demo", scopes: ["ui.read"], steps: [{ type: "sleep", ms: 100 }] };
 test("S6 packages round-trip through the authoritative S2 validator", () => {
   const pack = createPackage(workflow, { tags: ["example"] });
   assert.deepEqual(importPackage(JSON.stringify(pack)), pack);
