@@ -4151,7 +4151,7 @@
   },
   "android_automation": {
     "title": "Automation Scripts",
-    "description": "Manage Android Agent workflows on the server. JSON, safe YAML and static JSON-module JavaScript are currently supported. No APK changes occur here.",
+    "description": "Import, edit and run Android workflows on connected devices. Saving creates a new revision and disables the script until you enable it again.",
     "refresh": "Refresh",
     "new_script": "New script",
     "import_file": "Import script file",
@@ -4162,8 +4162,6 @@
     "revision": "Revision",
     "format": "Format",
     "source": "Script source",
-    "static_js": "Static JavaScript",
-    "javascript_disabled": "Arbitrary JavaScript is not enabled. JS files may only contain export default with a valid JSON object.",
     "validate": "Validate",
     "save": "Save script",
     "enable_disable": "Enable / Disable",
@@ -4194,6 +4192,18 @@
     "running": "Executing workflow...",
     "unknown_outcome": "The outcome is not confirmed. Review history and the device before retrying.",
     "enter_revision": "Enter a revision number to view",
-    "revision_loaded": "Script revision loaded"
+    "revision_loaded": "Revision opened. Save to restore it as a new revision; enable again before running.",
+    "javascript": "JavaScript",
+    "javascript_help": "JavaScript runs on the server in QuickJS, never in the browser. A .js file needs a metadata line // @automation {\"formatVersion\":1,\"id\":\"demo_automation\",\"title\":\"Demo\",\"scopes\":[\"ui.read\"]}, followed by api.command(\"ui.inspect\");. JSON/YAML use workflow format 1. Limits: 60 steps, 30 seconds of sleep, 120 seconds total.",
+    "example_title": "Example workflow",
+    "status": "Status",
+    "actions": "Actions",
+    "last_type": "Last step",
+    "reason": "Error code",
+    "run_completed": "Workflow completed",
+    "state_running": "Running",
+    "state_succeeded": "Succeeded",
+    "state_failed": "Failed",
+    "state_unknown": "Unknown"
   }
 }

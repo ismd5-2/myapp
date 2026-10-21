@@ -9,6 +9,16 @@ const AppError = require("./appError");
 const { validateWorkflow } = require("./androidAutomationWorkflow");
 const importer = require("./androidAutomationImport");
 const contract = require("./androidAutomationContract");
+const realtime = require("./realtime");
+
+const catalogChanged = () => realtime.emitLocalPermission("android.read", "android:automation-catalog", {});
+const historyChanged = req => realtime.emitLocalUser(String(req.user._id), "android:automation-history", {});
+function pageLimit(req) {
+  const value = req.query?.limit;
+  if (value === undefined) return 20;
+  if (typeof value !== "string" || !/^(10|20)$/.test(value)) fail();
+  return Number(value);
+}
 const { execute } = require("./androidAutomationDeviceHost");
 
 const ID = /^[a-z][a-z0-9_-]{2,63}$/;
@@ -62,7 +72,7 @@ async function auditWrite(req, action, target, metadata = {}) {
 }
 async function list(req) {
   check(req, "android.read");
-  const limit = 20;
+  const limit = pageLimit(req);
   const cursor = req.query?.cursor ? safeId(req.query.cursor) : null;
   const rows = await Script.find({ ...(cursor ? { _id: { $gt: cursor } } : {}) })
     .sort({ _id: 1 })
@@ -115,6 +125,7 @@ async function save(req, payload) {
         updatedBy: author,
         versions: [{ number: 1, digest: hash, workflow, author, createdAt: now }]
       });
+      catalogChanged();
       return summary(result);
     } catch (error) {
       if (error.code === 11000) throw new AppError(409, "android_agent.invalid");
@@ -136,6 +147,7 @@ async function save(req, payload) {
     { new: true }
   ).lean();
   if (!updated) throw new AppError(409, "android_agent.invalid");
+  catalogChanged();
   return summary(updated);
 }
 async function setEnabled(req, id, expectedRevision, enabled) {
@@ -149,6 +161,7 @@ async function setEnabled(req, id, expectedRevision, enabled) {
     { new: true }
   ).lean();
   if (!result) throw new AppError(409, "android_agent.invalid");
+  catalogChanged();
   return summary(result);
 }
 const RUN_ID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
@@ -185,12 +198,50 @@ async function reconcileStaleRuns(req) {
 async function runHistory(req) {
   check(req, "android.read");
   await reconcileStaleRuns(req);
-  const rows = await Run.find({ actor: req.user._id, session: String(req.authSessionId) })
-    .sort({ createdAt: -1 })
-    .limit(20)
+  const limit = pageLimit(req);
+  let cursor = null;
+  if (req.query?.cursor !== undefined) {
+    try {
+      const raw = req.query.cursor;
+      if (typeof raw !== "string" || raw.length > 200 || !/^[A-Za-z0-9_-]+$/.test(raw)) fail();
+      cursor = JSON.parse(Buffer.from(raw, "base64url").toString("utf8"));
+      if (
+        !cursor ||
+        Object.keys(cursor).sort().join(",") !== "id,time" ||
+        !RUN_ID.test(cursor.id) ||
+        typeof cursor.time !== "string" ||
+        !Number.isFinite(Date.parse(cursor.time))
+      )
+        fail();
+    } catch {
+      fail();
+    }
+  }
+  const rows = await Run.find({
+    actor: req.user._id,
+    session: String(req.authSessionId),
+    ...(cursor
+      ? {
+          $or: [
+            { createdAt: { $lt: new Date(cursor.time) } },
+            { createdAt: new Date(cursor.time), _id: { $lt: cursor.id } }
+          ]
+        }
+      : {})
+  })
+    .sort({ createdAt: -1, _id: -1 })
+    .limit(limit + 1)
     .select("-actor -session -expiresAt")
     .lean();
-  return { items: rows.map(safeRun) };
+  const last = rows[limit - 1];
+  return {
+    items: rows.slice(0, limit).map(safeRun),
+    hasMore: rows.length > limit,
+    cursor:
+      rows.length > limit
+        ? Buffer.from(JSON.stringify({ time: last.createdAt.toISOString(), id: last._id })).toString("base64url")
+        : null
+  };
 }
 async function runInfo(req, runId) {
   check(req, "android.read");
@@ -234,6 +285,7 @@ async function run(req, id, payload, options = {}) {
     state: "running",
     expiresAt: new Date(Date.now() + 7 * 86400000)
   });
+  historyChanged(req);
   try {
     const result = await execute(req, payload.deviceId, details.workflow, {
       ...options,
@@ -258,6 +310,7 @@ async function run(req, id, payload, options = {}) {
       { _id: runId, state: "running" },
       { $set: { state: "succeeded", stepCount: result.stepCount, finishedAt: new Date() } }
     );
+    historyChanged(req);
     return result;
   } catch (error) {
     const code = String(error?.code || "");
@@ -277,6 +330,7 @@ async function run(req, id, payload, options = {}) {
     } catch {
       // Preserve the original device outcome/error; do not retry an uncertain action.
     }
+    historyChanged(req);
     throw error;
   }
 }

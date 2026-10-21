@@ -4151,7 +4151,7 @@
   },
   "android_automation": {
     "title": "Kịch bản tự động hóa",
-    "description": "Quản lý kịch bản Android Agent trên máy chủ. Chỉ JSON, YAML an toàn và JavaScript dạng JSON tĩnh được hỗ trợ. Các thao tác trên APK chưa được triển khai tại đây.",
+    "description": "Import, chỉnh sửa và chạy kịch bản Android trên thiết bị đã kết nối. Mỗi lần lưu tạo phiên bản mới và tắt kịch bản cho đến khi bạn bật lại.",
     "refresh": "Làm mới",
     "new_script": "Tạo kịch bản mới",
     "import_file": "Import tệp kịch bản",
@@ -4162,8 +4162,6 @@
     "revision": "Phiên bản",
     "format": "Định dạng",
     "source": "Nội dung kịch bản",
-    "static_js": "JavaScript tĩnh",
-    "javascript_disabled": "JavaScript tùy ý chưa được bật. Tệp JS chỉ được chứa export default với một đối tượng JSON hợp lệ.",
     "validate": "Kiểm tra",
     "save": "Lưu kịch bản",
     "enable_disable": "Bật / Tắt",
@@ -4194,6 +4192,18 @@
     "running": "Đang thực thi kịch bản...",
     "unknown_outcome": "Chưa thể xác nhận kết quả chạy. Hãy xem lịch sử và kiểm tra thiết bị trước khi chạy lại.",
     "enter_revision": "Nhập số phiên bản muốn xem",
-    "revision_loaded": "Đã mở phiên bản kịch bản"
+    "revision_loaded": "Đã mở phiên bản. Lưu để phục hồi thành phiên bản mới; cần bật lại trước khi chạy.",
+    "javascript": "JavaScript",
+    "javascript_help": "JavaScript chạy trên máy chủ bằng QuickJS, không chạy trong trình duyệt. Tệp .js cần dòng metadata // @automation {\"formatVersion\":1,\"id\":\"demo_automation\",\"title\":\"Demo\",\"scopes\":[\"ui.read\"]}, sau đó là mã api.command(\"ui.inspect\");. JSON/YAML dùng workflow phiên bản 1. Giới hạn: 60 bước, chờ 30 giây, tổng thời gian 120 giây.",
+    "example_title": "Kịch bản mẫu",
+    "status": "Trạng thái",
+    "actions": "Thao tác",
+    "last_type": "Bước cuối",
+    "reason": "Mã lỗi",
+    "run_completed": "Kịch bản đã hoàn tất",
+    "state_running": "Đang chạy",
+    "state_succeeded": "Thành công",
+    "state_failed": "Thất bại",
+    "state_unknown": "Chưa xác định"
   }
 }

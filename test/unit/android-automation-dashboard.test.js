@@ -23,6 +23,9 @@ class Element {
     this.style = {};
     this.classList = { toggle() {}, add() {}, remove() {} };
   }
+  get options() {
+    return this.children;
+  }
   append(...items) {
     this.children.push(...items);
   }
@@ -91,12 +94,13 @@ function buildMock() {
         return {
           items: [{ id: "507f191e810c19729de860ea", name: "Test device", online: true }]
         };
-      if (uri.endsWith("/runs")) return { items: [] };
+      if (uri.includes("/runs")) return { items: [] };
       if (uri.includes("/android-automation")) return { items: [], hasMore: false, cursor: null };
       throw new Error("Unexpected route " + uri);
     }
   };
   vm.runInNewContext(source, {
+    URLSearchParams,
     window: {
       AdminModuleRegistry: {
         define(name, fn) {
@@ -112,8 +116,8 @@ test("S3 admin automation module registers and loads scripts, devices and run re
   const mock = buildMock();
   assert.equal(typeof mock.instance.views.automation, "function");
   await mock.instance.views.automation();
-  assert(mock.endpoints.some(url => url.endsWith("/api/admin/android-automation/")));
-  assert(mock.endpoints.some(url => url.endsWith("/api/admin/android-automation/runs")));
+  assert(mock.endpoints.some(url => url.includes("/api/admin/android-automation/?")));
+  assert(mock.endpoints.some(url => url.includes("/api/admin/android-automation/runs?")));
   assert(mock.endpoints.some(url => url.endsWith("/api/admin/android-devices")));
   assert(mock.actions.some(control => control.textContent === "android_automation.save"));
   assert(mock.actions.some(control => control.textContent === "android_automation.run"));
