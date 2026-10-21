@@ -114,7 +114,8 @@ window.renderCorePlatform = async (panel, vi) => {
     ["retention", App.t("frontend.core_platform.data_retention"), "retention.read"],
     ["migrations", App.t("frontend.core_platform.migrations"), "migrations.read"],
     ["features", App.t("frontend.core_platform.feature_flags"), "features.read"],
-    ["incidents", App.t("frontend.core_platform.incidents"), "incidents.read"]
+    ["incidents", App.t("frontend.core_platform.incidents"), "incidents.read"],
+    ["tracing", App.t("trace_monitor.title"), "system.read"]
   ].filter(([, , grant]) => has(grant));
   if (tabs.length) tabs.push(["guide", App.t("core_help.title"), null]);
 
@@ -3130,6 +3131,7 @@ window.renderCorePlatform = async (panel, vi) => {
       else if (id === "migrations") await renderMigrations();
       else if (id === "features") await renderFeatures();
       else if (id === "incidents") await renderIncidents();
+      else if (id === "tracing") activeCleanup = await window.renderTraceMonitor(host, vi, has("system.write"));
     } catch (error) {
       if (!destroyed) {
         App.toast(error.message, true);

@@ -1,0 +1,124 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const monitor = require("../../services/traceObservability");
+const config = require("../../services/config");
+const logger = require("../../services/logger");
+const SystemLog = require("../../models/SystemLog");
+
+const root = path.resolve(__dirname, "../..");
+const read = pathname => fs.readFileSync(path.join(root, pathname), "utf8");
+
+test("advanced admin tab uses Metronic, permissions and vi/en keys", () => {
+  const en = require("../../locales/en.json").trace_monitor;
+  const vi = require("../../locales/vi.json").trace_monitor;
+  assert.deepEqual(Object.keys(en).sort(), Object.keys(vi).sort());
+  assert.match(read("public/js/core-platform.js"), /"tracing".*"trace_monitor.title".*"system.read"/);
+  assert.match(read("public/js/admin-tracing.js"), /threshold: 0.8/);
+  assert.match(read("public/js/admin-tracing.js"), /renderTraceMonitor/);
+  assert.match(read("routers/coreAdmin.js"), /require\("\.\/tracingAdmin"\)/);
+  assert.match(read("middleware/requestContext.js"), /traceObservability.*recordRequest/);
+});
+
+test("waterfall converts nanosecond spans without leaking arbitrary attributes", () => {
+  const start = 1000000000000n;
+  const raw = {
+    batches: [
+      {
+        resource: { attributes: [{ key: "service.name", value: { stringValue: "my-api" } }] },
+        scopeSpans: [
+          {
+            spans: [
+              {
+                spanId: "1111111111111111",
+                name: "GET /api/list",
+                startTimeUnixNano: String(start),
+                endTimeUnixNano: String(start + 500000000n),
+                attributes: [{ key: "http.url", value: { stringValue: "https://site/?token=SECRET" } }]
+              },
+              {
+                spanId: "2222222222222222",
+                parentSpanId: "1111111111111111",
+                name: "MongoDB",
+                startTimeUnixNano: String(start + 100000000n),
+                endTimeUnixNano: String(start + 250000000n)
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  };
+  const result = monitor.waterfall(raw, "a".repeat(32));
+  assert.equal(result.spans.length, 2);
+  assert.equal(result.durationMs, 500);
+  assert.equal(result.spans[1].offsetMs, 100);
+  assert.equal(result.spans[1].durationMs, 150);
+  assert.equal(result.spans[1].parentId, "1111111111111111");
+  assert.doesNotMatch(JSON.stringify(result), /token|SECRET|http\.url/);
+});
+
+test("validation rejects Trace ID injection and fixed Tempo endpoint is queried", async t => {
+  await assert.rejects(monitor.lookupTrace("not-an-id"), error => error.statusCode === 400);
+  const old = process.env.TEMPO_QUERY_URL;
+  process.env.TEMPO_QUERY_URL = "http://127.0.0.1:3200";
+  t.after(() => {
+    if (old === undefined) delete process.env.TEMPO_QUERY_URL;
+    else process.env.TEMPO_QUERY_URL = old;
+  });
+  const calls = [];
+  t.mock.method(global, "fetch", async (url, options) => {
+    calls.push(String(url));
+    assert.equal(options.redirect, "error");
+    return { ok: false, status: 404 };
+  });
+  const id = "ab".repeat(16);
+  assert.deepEqual(await monitor.lookupTrace(id), { traceId: id, notFound: true });
+  assert.deepEqual(calls, ["http://127.0.0.1:3200/api/traces/" + id]);
+});
+
+test("slow API rate-limiting normalizes routes and does not record query strings", t => {
+  const events = [];
+  t.mock.method(logger, "warn", (name, details) => events.push({ name, details }));
+  t.mock.method(logger, "error", (name, details) => events.push({ name, details }));
+  t.mock.method(config, "get", (key, def) =>
+    key === "trace_monitor_policy" ? { enabled: true, thresholdMs: 200, cooldownMinutes: 5 } : def
+  );
+  const req = {
+    method: "GET",
+    path: "/api/user/507f1f77bcf86cd799439011",
+    baseUrl: "/api/user",
+    route: { path: "/:id" },
+    id: "request-123",
+    traceId: "ab".repeat(16)
+  };
+  monitor.recordRequest(req, 200, 700);
+  monitor.recordRequest(req, 200, 900);
+  assert.equal(events.length, 1);
+  assert.equal(events[0].name, "tracing.slow_api");
+  assert.equal(events[0].details.path, "/api/user/:id");
+  assert.equal(events[0].details.traceId, req.traceId);
+  assert.doesNotMatch(JSON.stringify(events), /507f1f77bcf86cd799439011/);
+});
+
+test("slow API alert pagination limits query size and protects cursor format", async t => {
+  let seen;
+  t.mock.method(SystemLog, "find", query => {
+    seen = query;
+    return {
+      sort() {
+        return {
+          limit(n) {
+            assert.equal(n, 3);
+            return { lean: async () => [] };
+          }
+        };
+      }
+    };
+  });
+  const result = await monitor.alerts({ limit: 2, cursor: "unexpected" });
+  assert.deepEqual(result, { items: [], cursor: null });
+  assert.equal(seen.message, "tracing.slow_api");
+  assert.equal(seen.time, undefined);
+});

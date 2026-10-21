@@ -30,6 +30,7 @@ module.exports = (req, res, next) => {
   res.once("finish", () => {
     const durationMs = Number(process.hrtime.bigint() - started) / 1e6;
     req.log.debug("request.completed", { statusCode: res.statusCode, durationMs: Math.round(durationMs * 10) / 10 });
+    require("../services/traceObservability").recordRequest(req, res.statusCode, durationMs);
   });
   requestScope.run(req, next);
 };

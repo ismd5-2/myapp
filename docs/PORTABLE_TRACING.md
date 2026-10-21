@@ -56,3 +56,16 @@ VPS1 observed on 2026-10-22 had ~1.8 GiB RAM and only ~2.5 GiB available disk. D
 ## Smoke-tested compatibility
 
 Tempo 3.x does not support the old `ingester` and `compactor` top-level blocks. The 3.x monolithic deployment uses `live_store` and `backend_scheduler.provider.compaction`. The collector sends OTLP/HTTP to Tempo. A full smoke test must verify both direct Tempo API and Grafana datasource proxy lookups, including that URL queries are redacted.
+
+## Admin Dashboard: Advanced System → Tracing & Performance
+
+Route: `/admin?tab=core&coreTab=tracing`. Available to administrators with `system.read`; only `system.write` may change slow API alert thresholds. All writes are audited.
+
+- Search using an exact 32-character hexadecimal Trace ID. The backend validates the ID and queries Tempo at the fixed `TEMPO_QUERY_URL` (default `http://tempo:3200`) with a timeout; browser clients never contact private Tempo directly. Nonessential span attributes are stripped. Queries are limited to 2 MB and 300 spans. This is intentionally not a general-purpose Tempo HTTP proxy.
+- Waterfall bars compare span offsets and durations in milliseconds, grouped visually by service and parent relationship. Failed spans are highlighted.
+- Slow API alerts monitor completed `/api/` requests via the central request-context middleware. Defaults: 1500 ms threshold, five-minute cooldown per method/route, enabled. Critical events beyond 3× the threshold use existing error/alert channels; other slow events are warnings. All emitted events use the existing SystemLog and admin realtime notification infrastructure.
+- Alerts display paginated MongoDB history with the project's shared 80% infinite-scroll component. Summary metrics are bounded per-process in-memory samples from the last 15 minutes and **are not fleet-wide totals**. Logger cooldowns are also per process. For multi-VPS SLOs, use centralized tracing/metrics.
+- Route templates are preferred over request URLs in alert logs. Full URL query strings and arbitrary Tempo span attributes are not returned to the Admin UI.
+- If tracing is disabled, slow API alerts can still be logged. The waterfall view requires Tempo to contain a sampled trace.
+- Admin-side refresh and navigation dispose scroll listeners and ignore responses after tab teardown.
+- Avoid attaching secrets in span names or user-defined instrumentation. Only connect Tempo over an authorized private network (such as the Compose network); do not expose port 3200 to the internet.

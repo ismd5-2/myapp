@@ -24,7 +24,8 @@
             "/js/data-transfer.js",
             "/js/trash.js",
             "/js/api-management.js",
-            "/js/webhooks.js"
+            "/js/webhooks.js",
+            "/js/admin-tracing.js"
           ]);
           await ctx.loadScript("/js/core-platform.js");
           await ctx.loadScript("/js/core-platform-guide.js");
