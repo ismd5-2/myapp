@@ -105,6 +105,8 @@ async function execute(req, deviceId, workflow, options = {}) {
   if (!(await verifySession(req))) throw fail("SESSION_REVOKED");
   const session = String(req.authSessionId);
   const token = await reserve(deviceId, session);
+  // Once a command may have reached Android, retain the lease until its TTL on uncertain outcomes.
+  let commandInFlight = false;
   const controller = new AbortController();
   const onAbort = () => controller.abort();
   options.signal?.addEventListener("abort", onAbort, { once: true });
@@ -142,9 +144,12 @@ async function execute(req, deviceId, workflow, options = {}) {
         const commandRequest = Object.create(req);
         commandRequest.body = command;
         leaseGuard.attach(commandRequest, { deviceId, session, token });
+        commandInFlight = true;
         const result = await devices.dispatch(commandRequest, deviceId);
         if (!["running", "succeeded"].includes(result.state)) throw fail("OUTCOME_UNKNOWN");
-        return await awaitReceipt(req, deviceId, command, controller.signal, connectionId);
+        const receipt = await awaitReceipt(req, deviceId, command, controller.signal, connectionId);
+        commandInFlight = false;
+        return receipt;
       },
       onEvent: typeof options.onEvent === "function" ? options.onEvent : undefined
     };
@@ -161,7 +166,7 @@ async function execute(req, deviceId, workflow, options = {}) {
   } finally {
     controller.abort();
     options.signal?.removeEventListener("abort", onAbort);
-    await release(deviceId, token);
+    if (!commandInFlight) await release(deviceId, token);
     // Do not release the user's existing Android control lease.
   }
 }
