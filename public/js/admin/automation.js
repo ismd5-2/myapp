@@ -1,0 +1,469 @@
+"use strict";
+
+(() => {
+  window.AdminModuleRegistry.define("automation", ctx => {
+    const { App, panel, node, button, field, note, request, hasGrant } = ctx;
+    const t = (key, vars) => App.t(`android_automation.${key}`, vars);
+    const base = "/api/admin/android-automation";
+    const writer = hasGrant("android.write");
+    const starter = {
+      formatVersion: 1,
+      id: "demo_automation",
+      title: t("example_title"),
+      scopes: ["ui.read"],
+      steps: [{ type: "readText", selector: { text: "Ready" }, output: "status" }]
+    };
+    let disposed = false,
+      busy = false,
+      dirty = false,
+      selectedId = null,
+      revision = null,
+      enabled = false;
+    let editor, format, device, status, revisionLabel, scriptTable, historyTable, results;
+    let listPager,
+      historyPager,
+      listGeneration = 0,
+      historyGeneration = 0,
+      deviceGeneration = 0;
+    const controls = new Map();
+    const live = () => !disposed && ctx.isActive("automation");
+    const api = (url, options = {}) => request(base + url, options);
+    const fail = error => {
+      if (live() && error?.name !== "AbortError") note(error?.message || t("failed"), true);
+    };
+    const action = (key, callback, className = "btn btn-sm btn-light-primary") => {
+      const control = button(t(key), () => Promise.resolve().then(callback).catch(fail), className);
+      control.dataset.automationAction = key;
+      controls.set(key, control);
+      return control;
+    };
+    function refreshButtons() {
+      if (!editor) return;
+      editor.disabled = busy || !writer;
+      format.disabled = busy || !writer;
+      device.disabled = busy || !writer;
+      for (const [key, control] of controls) {
+        control.disabled =
+          busy || (!writer && ["save", "validate", "enable_disable", "run", "new_script"].includes(key));
+      }
+      controls.get("run").disabled = !writer || busy || dirty || !enabled || !selectedId || !device.value;
+      controls.get("enable_disable").disabled = !writer || busy || dirty || !selectedId;
+      controls.get("versions").disabled = busy || dirty || !selectedId;
+      controls.get("export").disabled = busy || dirty || !selectedId;
+      const upload = panel.querySelector('input[type="file"]');
+      if (upload) upload.disabled = busy || !writer;
+      status.textContent = dirty ? t("unsaved") : t(enabled ? "enabled" : "disabled");
+      revisionLabel.textContent = revision ? t("revision") + " " + revision : t("new_script");
+    }
+    async function operation(task) {
+      if (busy || !live()) return;
+      busy = true;
+      refreshButtons();
+      try {
+        await task();
+      } finally {
+        busy = false;
+        if (live()) refreshButtons();
+      }
+    }
+    function readPayload() {
+      if (format.value !== "json") return { format: format.value, source: editor.value };
+      try {
+        return { workflow: JSON.parse(editor.value) };
+      } catch {
+        throw new Error(t("invalid_json"));
+      }
+    }
+    function loadEditor(item = null) {
+      selectedId = item?.id || null;
+      revision = item?.revision || null;
+      enabled = item?.enabled || false;
+      editor.value = JSON.stringify(item?.workflow || starter, null, 2);
+      format.value = "json";
+      dirty = false;
+      results.textContent = t("no_results");
+      refreshButtons();
+    }
+    async function discard() {
+      return !dirty || (await App.confirm(t("discard_changes")));
+    }
+    async function validate() {
+      if (!writer) return;
+      await operation(async () => {
+        const value = await api("/validate", { method: "POST", body: readPayload() });
+        if (live())
+          note(t("valid") + " · " + (value.steps === null ? t("javascript") : value.steps + " " + t("steps")));
+      });
+    }
+    async function save() {
+      if (!writer) return;
+      await operation(async () => {
+        const input = readPayload();
+        const id = selectedId,
+          expectedRevision = revision;
+        if (!(await App.ensureRecentAuth()) || !live()) return;
+        const result = await api(id ? "/" + encodeURIComponent(id) : "/import", {
+          method: id ? "PUT" : "POST",
+          body: id ? { ...input, expectedRevision } : input
+        });
+        if (!live()) return;
+        selectedId = result.id;
+        revision = result.revision;
+        enabled = false;
+        dirty = false;
+        await refreshList();
+        if (live()) note(t("saved"));
+      });
+    }
+    async function toggle() {
+      if (!writer || !selectedId || dirty) return;
+      await operation(async () => {
+        const id = selectedId,
+          expectedRevision = revision,
+          next = !enabled;
+        if (
+          !(await App.ensureRecentAuth()) ||
+          !live() ||
+          !(await App.confirm(t(next ? "confirm_enable" : "confirm_disable"))) ||
+          !live()
+        )
+          return;
+        const result = await api("/" + encodeURIComponent(id) + "/enabled", {
+          method: "POST",
+          body: { expectedRevision, enabled: next }
+        });
+        if (!live()) return;
+        enabled = result.enabled;
+        await refreshList();
+        if (live()) note(t("saved"));
+      });
+    }
+    async function openScript(id) {
+      await operation(async () => {
+        if (!(await discard()) || !live()) return;
+        const data = await api("/" + encodeURIComponent(id));
+        if (live()) loadEditor(data);
+      });
+    }
+    async function showRevision() {
+      if (!selectedId || dirty) return;
+      await operation(async () => {
+        const value = await App.prompt(t("enter_revision"), String(revision));
+        if (!live() || value === null || !/^\d{1,6}$/.test(String(value))) return;
+        const data = await api("/" + encodeURIComponent(selectedId) + "?revision=" + encodeURIComponent(value));
+        if (!live()) return;
+        editor.value = JSON.stringify(data.workflow, null, 2);
+        format.value = "json";
+        dirty = data.selectedRevision !== data.revision;
+        revision = data.revision;
+        enabled = data.enabled;
+        results.textContent = t("no_results");
+        note(t("revision_loaded"));
+      });
+    }
+    async function exportSource() {
+      if (!selectedId || dirty) return;
+      await operation(async () => {
+        const params = new URLSearchParams({
+          format: format.value === "js" ? "js" : "json",
+          revision: String(revision)
+        });
+        const artifact = await api("/" + encodeURIComponent(selectedId) + "/export?" + params);
+        if (!live()) return;
+        const url = URL.createObjectURL(new Blob([artifact.source], { type: "text/plain;charset=utf-8" }));
+        try {
+          const link = node("a");
+          link.href = url;
+          link.download = artifact.filename;
+          link.click();
+        } finally {
+          URL.revokeObjectURL(url);
+        }
+      });
+    }
+    async function refreshDevices() {
+      const index = ++deviceGeneration,
+        selected = device.value;
+      const response = await request("/api/admin/android-devices");
+      if (!live() || index !== deviceGeneration) return;
+      device.replaceChildren();
+      const placeholder = node("option", t("select_device"));
+      placeholder.value = "";
+      device.append(placeholder);
+      for (const row of response.items || []) {
+        if (row.revoked) continue;
+        const option = node("option", row.name + " · " + t(row.online ? "online" : "offline"));
+        option.value = row.id;
+        option.disabled = !row.online;
+        device.append(option);
+      }
+      if ([...device.options].some(option => option.value === selected && !option.disabled)) device.value = selected;
+      refreshButtons();
+    }
+    async function run() {
+      if (!writer || !selectedId || dirty || !enabled) return;
+      await operation(async () => {
+        const id = selectedId,
+          payload = { deviceId: device.value, revision };
+        if (!payload.deviceId) {
+          note(t("select_device"), true);
+          return;
+        }
+        if (!(await App.ensureRecentAuth()) || !live() || !(await App.confirm(t("confirm_run"))) || !live()) return;
+        results.textContent = t("running");
+        try {
+          const data = await api("/" + encodeURIComponent(id) + "/run", { method: "POST", body: payload });
+          if (!live()) return;
+          results.textContent = JSON.stringify(data, null, 2);
+          note(t("run_completed"));
+        } catch (error) {
+          if (live()) results.textContent = t("unknown_outcome");
+          throw error;
+        } finally {
+          if (live()) await loadHistory().catch(fail);
+        }
+      });
+    }
+    function tableHead(table, keys) {
+      const head = node("thead"),
+        row = node("tr");
+      for (const key of keys) {
+        const th = node("th", t(key));
+        th.scope = "col";
+        row.append(th);
+      }
+      head.append(row);
+      table.append(head);
+    }
+    function pager(target, kind) {
+      const isList = kind === "list";
+      const index = isList ? ++listGeneration : ++historyGeneration;
+      (isList ? listPager : historyPager)?.destroy();
+      target.replaceChildren();
+      let cursor = null,
+        hasMore = true;
+      const ids = new Set();
+      const current = () => live() && index === (isList ? listGeneration : historyGeneration);
+      const control = App.infiniteTable({
+        target,
+        threshold: 0.8,
+        hasMore: () => current() && hasMore,
+        loadMore: async () => {
+          const params = new URLSearchParams({ limit: "10" });
+          if (cursor) params.set("cursor", cursor);
+          const data = await api((isList ? "/" : "/runs") + "?" + params);
+          if (!current()) return;
+          for (const item of data.items || []) {
+            if (ids.has(item.id)) continue;
+            ids.add(item.id);
+            const row = node("tr");
+            if (isList) {
+              row.append(
+                node("td", item.title),
+                node("td", t(item.enabled ? "enabled" : "disabled") + " · " + t("revision") + " " + item.revision)
+              );
+              const cell = node("td");
+              const open = button(t("open"), () => openScript(item.id).catch(fail), "btn btn-sm btn-light-primary");
+              cell.append(open);
+              row.append(cell);
+            } else {
+              for (const text of [
+                item.scriptId,
+                item.revision,
+                t("state_" + item.state),
+                item.stepCount,
+                item.lastType || "",
+                item.reason || ""
+              ])
+                row.append(node("td", String(text)));
+            }
+            target.append(row);
+          }
+          cursor = data.cursor;
+          hasMore = data.hasMore === true;
+        }
+      });
+      if (isList) listPager = control;
+      else historyPager = control;
+      return control.check(true);
+    }
+    const refreshList = () => pager(scriptTable, "list");
+    const loadHistory = () => pager(historyTable, "history");
+    function render() {
+      panel.replaceChildren();
+      ctx.heading(t("title"));
+      panel.dataset.automationManager = "1";
+      panel.append(node("p", t("description"), "text-muted mb-4"));
+      const toolbar = node("div", "", "d-flex flex-wrap gap-2 mb-3");
+      toolbar.append(
+        action("refresh", refreshList),
+        action(
+          "new_script",
+          () =>
+            operation(async () => {
+              if ((await discard()) && live()) loadEditor();
+            }),
+          "btn btn-sm btn-primary"
+        )
+      );
+      const file = node("input", "", "form-control form-control-sm");
+      file.type = "file";
+      file.accept = ".json,.yaml,.yml,.js";
+      file.setAttribute("aria-label", t("import_file"));
+      file.addEventListener("change", () => {
+        const selected = file.files?.[0];
+        if (!selected || !writer) return;
+        operation(async () => {
+          try {
+            if (selected.size > 131072) throw new Error(t("file_too_large"));
+            if (!(await discard()) || !live()) return;
+            const source = await selected.text();
+            if (!live()) return;
+            const ext = selected.name.toLowerCase().split(".").pop();
+            format.value = ["yaml", "yml"].includes(ext) ? "yaml" : ext === "js" ? "js" : "json";
+            editor.value = source;
+            selectedId = null;
+            revision = null;
+            enabled = false;
+            dirty = true;
+            results.textContent = t("no_results");
+            note(t("ready_to_validate"));
+          } finally {
+            file.value = "";
+          }
+        }).catch(fail);
+      });
+      toolbar.append(file);
+      panel.append(toolbar);
+      const layout = node("div", "", "row g-4");
+      const listCol = node("div", "", "col-12 col-xl-4"),
+        editorCol = node("div", "", "col-12 col-xl-8");
+      const listCard = node("div", "", "card card-flush"),
+        listBody = node("div", "", "card-body");
+      const listTable = node("table", "", "table table-row-dashed align-middle");
+      tableHead(listTable, ["scripts", "status", "actions"]);
+      scriptTable = node("tbody");
+      scriptTable.dataset.automationList = "1";
+      listTable.append(scriptTable);
+      const wrap = node("div", "", "table-responsive");
+      wrap.append(listTable);
+      listBody.append(wrap);
+      listCard.append(listBody);
+      listCol.append(listCard);
+      const editCard = node("div", "", "card card-flush"),
+        editBody = node("div", "", "card-body");
+      const heading = node("div", "", "d-flex flex-wrap justify-content-between gap-2 mb-3");
+      revisionLabel = node("span", "", "badge badge-light");
+      heading.append(node("h3", t("editor"), "fs-5"), revisionLabel);
+      editBody.append(heading);
+      format = node("select", "", "form-select form-select-sm");
+      format.dataset.automationFormat = "1";
+      for (const [value, label] of [
+        ["json", "JSON"],
+        ["yaml", "YAML"],
+        ["js", t("javascript")]
+      ]) {
+        const option = node("option", label);
+        option.value = value;
+        format.append(option);
+      }
+      field(editBody, t("format"), format);
+      editor = node("textarea", "", "form-control font-monospace");
+      editor.rows = 18;
+      editor.spellcheck = false;
+      editor.dataset.automationSource = "1";
+      for (const control of [editor, format])
+        control.addEventListener("input", () => {
+          dirty = true;
+          refreshButtons();
+        });
+      format.addEventListener("change", () => {
+        dirty = true;
+        refreshButtons();
+      });
+      field(editBody, t("source"), editor);
+      editBody.append(node("p", t("javascript_help"), "text-muted fs-8 mt-2"));
+      status = node("div", "", "text-muted mb-3");
+      status.dataset.automationStatus = "1";
+      editBody.append(status);
+      const actions = node("div", "", "d-flex flex-wrap gap-2 mb-4");
+      actions.append(
+        action("validate", validate),
+        action("save", save, "btn btn-sm btn-primary"),
+        action("enable_disable", toggle),
+        action("versions", showRevision),
+        action("export", exportSource)
+      );
+      editBody.append(actions);
+      device = node("select", "", "form-select form-select-sm");
+      device.dataset.automationDevice = "1";
+      device.addEventListener("change", refreshButtons);
+      field(editBody, t("device"), device);
+      const deviceRow = node("div", "", "d-flex flex-wrap gap-2 mb-3");
+      deviceRow.append(action("refresh_devices", refreshDevices), action("run", run, "btn btn-sm btn-success"));
+      editBody.append(deviceRow);
+      results = node("pre", "", "bg-light p-3 rounded overflow-auto text-wrap");
+      results.dataset.automationResults = "1";
+      editBody.append(node("h4", t("results"), "fs-6"), results);
+      const historyToolbar = node("div", "", "d-flex flex-wrap justify-content-between gap-2 mt-4");
+      historyToolbar.append(
+        node("h4", t("history"), "fs-6"),
+        button(t("refresh"), () => loadHistory().catch(fail), "btn btn-sm btn-light-primary")
+      );
+      const historyWrap = node("div", "", "table-responsive"),
+        table = node("table", "", "table table-row-dashed align-middle");
+      tableHead(table, ["scripts", "revision", "status", "steps", "last_type", "reason"]);
+      historyTable = node("tbody");
+      historyTable.dataset.automationHistory = "1";
+      table.append(historyTable);
+      historyWrap.append(table);
+      editBody.append(historyToolbar, historyWrap);
+      editCard.append(editBody);
+      editorCol.append(editCard);
+      layout.append(listCol, editorCol);
+      panel.append(layout);
+      loadEditor();
+    }
+    const catalogChanged = () => {
+      if (live()) refreshList().catch(fail);
+    };
+    const historyChanged = () => {
+      if (live()) loadHistory().catch(fail);
+    };
+    const devicesChanged = () => {
+      if (live() && !busy) refreshDevices().catch(fail);
+    };
+    const reconnect = () => {
+      catalogChanged();
+      historyChanged();
+      devicesChanged();
+    };
+    const listeners = [
+      ["android:automation-catalog", catalogChanged],
+      ["android:automation-history", historyChanged],
+      ["android:changed", devicesChanged],
+      ["connect", reconnect]
+    ];
+    return {
+      views: {
+        automation: async () => {
+          render();
+          for (const [event, callback] of listeners) App.socket?.on(event, callback);
+          await Promise.all([refreshList(), refreshDevices(), loadHistory()]);
+        }
+      },
+      cleanup() {
+        disposed = true;
+        listGeneration++;
+        historyGeneration++;
+        deviceGeneration++;
+        listPager?.destroy();
+        historyPager?.destroy();
+        for (const [event, callback] of listeners) App.socket?.off(event, callback);
+        if (results) results.textContent = "";
+        if (editor) editor.value = "";
+        delete panel.dataset.automationManager;
+      }
+    };
+  });
+})();

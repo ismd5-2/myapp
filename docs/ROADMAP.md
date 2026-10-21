@@ -1071,3 +1071,8 @@ Agent0.5 local checkpoint: targeted protocol/notification/isolated Mongo+Socket.
 ## Android Automation S2 consolidation — 2026-10-21
 
 S1/S2 stacked sources and uncertain-receipt lease guard consolidated on main Agent 0.6.1/code8. Executable JS now uses a dedicated QuickJS WASM interpreter with hard memory/CPU limits and validated JSON RPC; JSON/YAML/static-JS imports remain compatible. Real Mongo two-process lease and HTTP/auth/CSRF/revision/Socket.IO receipt/unknown/privacy tests passed 2/2 in isolated containers. S3 UI stays separate (#137). Exact-head Fast CI, release and physical-device acceptance are tracked in the consolidation PR; do not infer completion from local tests. No Full CI. Runbook: docs/ANDROID_AUTOMATION_S2_SERVER.md.
+
+
+## Android Automation S3 — release candidate, 2026-10-21
+
+S2 server #139 and signed Agent 0.6.2 #140 are merged/deployed; physical read-only QuickJS run completed with succeeded receipt and three steps (e9405326-2320-49f5-ad94-8be075f1351f). S3 brings Script Manager to Admin → Android Agent: JSON/YAML/executable JS import/editor/validation, CAS revisions/restore/export, enable/run confirmation, transient results, session-private redacted history, 10-row/80% cursor pagination and shared Socket.IO invalidation/cleanup. Exact-head related/Fast CI, browser/Mongo acceptance and main deploy/runtime evidence must pass before release completion; final evidence belongs to the S3 PR. No Full CI or APK edits. First-attempt ADB connection failure is explicitly deferred by owner to the next APK stage. S4–S7 remain separate. Runbook: docs/ANDROID_AUTOMATION_S3_DASHBOARD.md.

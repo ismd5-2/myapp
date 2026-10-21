@@ -308,3 +308,57 @@ test(
     }
   }
 );
+
+test(
+  "S3 history cursor preserves actor/session privacy and equal-time ordering across pages",
+  { skip: !isolated && "requires disposable app_ci MongoDB", timeout: 20000 },
+  async () => {
+    await mongoose.connect(uri.replace(/app_ci$/, "app_ci_s3_pagination"));
+    try {
+      await mongoose.connection.dropDatabase();
+      await Run.init();
+      const actor = new mongoose.Types.ObjectId(),
+        device = new mongoose.Types.ObjectId();
+      const req = { user: { _id: actor, role: "admin" }, authSessionId: "s3-session", query: { limit: "10" } };
+      const scripts = require("../../services/androidAutomationScripts");
+      const createdAt = new Date("2026-01-01T00:00:00Z");
+      const rows = Array.from({ length: 27 }, () => ({
+        _id: crypto.randomUUID(),
+        scriptId: "s3_pagination",
+        revision: 1,
+        device,
+        actor,
+        session: "s3-session",
+        state: "succeeded",
+        createdAt,
+        expiresAt: new Date(Date.now() + 86400000)
+      }));
+      await Run.insertMany([...rows, { ...rows[0], _id: crypto.randomUUID(), session: "other-session" }]);
+      const first = await scripts.runHistory(req);
+      assert.equal(first.items.length, 10);
+      assert.equal(first.hasMore, true);
+      await Run.create({ ...rows[0], _id: crypto.randomUUID(), createdAt: new Date() });
+      const seen = first.items.map(x => x.id);
+      let cursor = first.cursor;
+      while (cursor) {
+        const page = await scripts.runHistory({ ...req, query: { limit: "10", cursor } });
+        seen.push(...page.items.map(x => x.id));
+        cursor = page.cursor;
+      }
+      assert.deepEqual(
+        seen,
+        rows
+          .map(x => x._id)
+          .sort()
+          .reverse()
+      );
+      assert.equal(new Set(seen).size, 27);
+      assert.equal((await scripts.runHistory({ ...req, authSessionId: "unrelated" })).items.length, 0);
+      await assert.rejects(() => scripts.runHistory({ ...req, query: { cursor: "bad" } }));
+      await assert.rejects(() => scripts.runHistory({ ...req, query: { limit: "100" } }));
+    } finally {
+      await mongoose.connection.dropDatabase();
+      await mongoose.disconnect();
+    }
+  }
+);

@@ -746,3 +746,8 @@ S1/S2 stacked sources and uncertain-receipt lease guard consolidated on main Age
 ## S2 physical acceptance follow-up — Agent 0.6.2
 
 SM-A576B still returned CONTROL_OFFLINE after the owner confirmed ADB Wireless Ready and restarted Dashboard. A dedicated fix branches from main 9094f8f (Agent 0.6.1): hand the fixed verified embedded UI binder through the existing shell-only provider and use its liveness for actual readiness. Native regression, exact-head CI, signed update and physical recheck remain release gates. This does not close S2 physical acceptance or start S3.
+
+
+## Android Automation S3 — release candidate, 2026-10-21
+
+S2 server #139 and signed Agent 0.6.2 #140 are merged/deployed; physical read-only QuickJS run completed with succeeded receipt and three steps (e9405326-2320-49f5-ad94-8be075f1351f). S3 brings Script Manager to Admin → Android Agent: JSON/YAML/executable JS import/editor/validation, CAS revisions/restore/export, enable/run confirmation, transient results, session-private redacted history, 10-row/80% cursor pagination and shared Socket.IO invalidation/cleanup. Exact-head related/Fast CI, browser/Mongo acceptance and main deploy/runtime evidence must pass before release completion; final evidence belongs to the S3 PR. No Full CI or APK edits. First-attempt ADB connection failure is explicitly deferred by owner to the next APK stage. S4–S7 remain separate. Runbook: docs/ANDROID_AUTOMATION_S3_DASHBOARD.md.

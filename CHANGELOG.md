@@ -1,3 +1,7 @@
+## Android Automation S3 — Script Manager · 2026-10-21
+
+Admin Android Agent gains a localized script editor, JSON/YAML/QuickJS JavaScript import, validation, revision save/preview/restore/export, enable/run confirmation and session-private redacted history. Both tables use 10-row server cursor pagination at 80%; shared Socket.IO resyncs metadata without polling or broadcasting outputs. Editor actions stay locked during confirmation/execution; unknown results are never retried automatically. No APK changes; first-attempt ADB startup issue deferred at owner request. Runbook: docs/ANDROID_AUTOMATION_S3_DASHBOARD.md.
+
 ## Android Agent 0.6.2 — embedded UI control handoff · 2026-10-21
 
 Physical S2 inspection on SM-A576B received CONTROL_OFFLINE even while ADB Wireless reported Ready; restarting the Dashboard session did not resolve it. Embedded startup now hands the fixed IUiShell binder directly through the existing shell-only provider alongside the app-scoped Shizuku binder. AgentService uses that verified channel for embedded mode; external Shizuku keeps its SDK UserService connection. Readiness requires a live UI binder with shell UID 2000, and binder death/stop clears it. Explicit control Off still rejects access. Pairing identity, configuration and signing identity are retained. Version 0.6.2/code9 is based on 0.6.1.
