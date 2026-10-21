@@ -6,6 +6,8 @@ const admin = require("../middleware/admin");
 const recentAuth = require("../middleware/recentAuth");
 const rateLimit = require("../middleware/rateLimit");
 const scripts = require("../services/androidAutomationScripts");
+const orchestration = require("../services/androidAutomationOrchestration");
+const permissions = require("../services/adminPermissions");
 const triggers = require("../services/androidAutomationTriggerManager");
 const AppError = require("../services/appError");
 
@@ -14,6 +16,27 @@ router.use(auth, admin, (_req, res, next) => {
   res.set("Cache-Control", "no-store");
   next();
 });
+router.post(
+  "/batches/preview",
+  recentAuth,
+  rateLimit({ windowMs: 60000, max: 12, scope: "android-batch-preview", keyBy: req => String(req.user._id) }),
+  async (req, res) => {
+    if (!req.user?._id || !req.authSessionId || !permissions.can(req.user, "android.write"))
+      throw new AppError(403, "errors.forbidden");
+    const plan = orchestration.planBatch(req.body);
+    const script = await scripts.get(req, plan.scriptId, plan.revision);
+    if (!script.enabled || script.revision !== plan.revision)
+      throw new AppError(409, "android_agent.invalid");
+    return res.apiSuccess({
+      scriptId: plan.scriptId,
+      revision: plan.revision,
+      maxParallel: plan.maxParallel,
+      devices: plan.devices,
+      executable: false,
+      reason: "REQUIRES_DEVICE_AUTHORIZATION_AND_LEASE"
+    });
+  }
+);
 router.get("/triggers", async (req, res) => res.apiSuccess(await triggers.list(req)));
 router.post(
   "/triggers",
