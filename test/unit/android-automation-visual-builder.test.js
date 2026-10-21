@@ -5,13 +5,20 @@ const { toVisual, toWorkflow } = require("../../services/androidAutomationVisual
 const { validateWorkflow } = require("../../services/androidAutomationWorkflow");
 
 const base = {
-  formatVersion: 1, id: "visual_demo", title: "Visual demo",
+  formatVersion: 1,
+  id: "visual_demo",
+  title: "Visual demo",
   scopes: ["ui.read", "ui.control"],
   steps: [
     { type: "readText", selector: { resourceId: "example:id/title" }, output: "title" },
-    { type: "ifText", selector: { text: "Ready" }, operator: "contains", value: "Ready",
+    {
+      type: "ifText",
+      selector: { text: "Ready" },
+      operator: "contains",
+      value: "Ready",
       then: [{ type: "tapElement", selector: { text: "Continue" } }],
-      else: [{ type: "sleep", ms: 100 }] },
+      else: [{ type: "sleep", ms: 100 }]
+    },
     { type: "repeat", times: 2, steps: [{ type: "sleep", ms: 50 }] }
   ]
 };
@@ -23,8 +30,17 @@ test("S4 visual adapter round-trips nested workflow without changing executable 
   assert.deepEqual(toWorkflow(visual), normalized);
 });
 test("S4 refuses executable JavaScript visual conversion", () => {
-  assert.throws(() => toVisual({ formatVersion: 1, id: "script_js", title: "Script", scopes: ["ui.read"],
-    javascript: 'api.command("ui.inspect");' }), /ANDROID_VISUAL_BUILDER_INVALID/);
+  assert.throws(
+    () =>
+      toVisual({
+        formatVersion: 1,
+        id: "script_js",
+        title: "Script",
+        scopes: ["ui.read"],
+        javascript: 'api.command("ui.inspect");'
+      }),
+    /ANDROID_VISUAL_BUILDER_INVALID/
+  );
 });
 test("S4 rejects visual nodes with unknown or injected properties", () => {
   const visual = toVisual(base);
@@ -33,6 +49,10 @@ test("S4 rejects visual nodes with unknown or injected properties", () => {
 });
 test("S4 rejects visual workflow exceeding S2 sleep budget", () => {
   const visual = toVisual(base);
-  visual.nodes = Array.from({ length: 5 }, (_, i) => ({ id: String(i), type: "sleep", props: { type: "sleep", ms: 10000 } }));
+  visual.nodes = Array.from({ length: 5 }, (_, i) => ({
+    id: String(i),
+    type: "sleep",
+    props: { type: "sleep", ms: 10000 }
+  }));
   assert.throws(() => toWorkflow(visual), /ANDROID_WORKFLOW_SLEEP_BUDGET/);
 });

@@ -11,8 +11,12 @@ function invalid() {
   throw error;
 }
 function plain(value) {
-  return value !== null && typeof value === "object" && !Array.isArray(value) &&
-    (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null);
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    !Array.isArray(value) &&
+    (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null)
+  );
 }
 function clone(value) {
   return JSON.parse(JSON.stringify(value));
@@ -45,15 +49,24 @@ function toVisual(raw) {
   };
 }
 function toWorkflow(visual) {
-  if (!plain(visual) || Object.keys(visual).some(key => !["formatVersion", "id", "title", "scopes", "nodes"].includes(key)) ||
-      visual.formatVersion !== 1 || !Array.isArray(visual.nodes)) invalid();
+  if (
+    !plain(visual) ||
+    Object.keys(visual).some(key => !["formatVersion", "id", "title", "scopes", "nodes"].includes(key)) ||
+    visual.formatVersion !== 1 ||
+    !Array.isArray(visual.nodes)
+  )
+    invalid();
   let count = 0;
   function steps(nodes) {
     if (!Array.isArray(nodes) || nodes.length > MAX_NODES) invalid();
     return nodes.map(node => {
       if (!plain(node) || !TYPES.has(node.type) || !plain(node.props) || ++count > MAX_NODES) invalid();
-      const keys = node.type === "ifText" ? ["id", "type", "props", "then", "else"] :
-        node.type === "repeat" ? ["id", "type", "props", "children"] : ["id", "type", "props"];
+      const keys =
+        node.type === "ifText"
+          ? ["id", "type", "props", "then", "else"]
+          : node.type === "repeat"
+            ? ["id", "type", "props", "children"]
+            : ["id", "type", "props"];
       if (Object.keys(node).some(key => !keys.includes(key)) || node.props.type !== node.type) invalid();
       const step = clone(node.props);
       if (node.type === "ifText") {
