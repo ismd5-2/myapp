@@ -10,6 +10,15 @@ const leaseGuard = require("./androidAutomationLeaseGuard");
 const permissions = require("./adminPermissions");
 const audit = require("./audit");
 const agents = new Map();
+let automationListener = null;
+function setAutomationListener(listener) {
+  automationListener = typeof listener === "function" ? listener : null;
+}
+function automationOnline(id) {
+  const agent = agents.get(String(id));
+  return agent?.ready === true && agent.socket.connected;
+}
+
 const watchers = new Map();
 const timers = new Map();
 const activations = new Map();
@@ -345,6 +354,7 @@ function init(io) {
               { $set: { state: "unknown" } }
             );
             agent.ready = true;
+            automationListener?.(id);
             observation(id);
             changed(id);
           });
@@ -656,6 +666,8 @@ const revoke = (req, id) => serial(controlOperations, id, () => revokeInternal(r
 const clearLogs = (req, id) => serial(controlOperations, id, () => clearLogsInternal(req, id));
 const remove = (req, id) => serial(controlOperations, id, () => removeInternal(req, id));
 module.exports = {
+  setAutomationListener,
+  automationOnline,
   init,
   close,
   watch,

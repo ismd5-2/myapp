@@ -12,7 +12,7 @@ async function main() {
   runtime.setMemoryLimit(8 * 1024 * 1024);
   runtime.setMaxStackSize(256 * 1024);
   let cpuDeadline = Date.now() + 2000;
-  runtime.setInterruptHandler(() => Date.now() >= cpuDeadline);
+  runtime.setInterruptHandler(() => !workerData.unbounded && Date.now() >= cpuDeadline);
   let sequence = 0;
   const bridge = context.newAsyncifiedFunction("__step", async handle => {
     const json = context.getString(handle);

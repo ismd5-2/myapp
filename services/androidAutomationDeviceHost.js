@@ -119,7 +119,9 @@ async function execute(req, deviceId, workflow, options = {}) {
   const session = String(req.authSessionId);
   const token = await reserve(deviceId, session);
   // Once a command may have reached Android, retain the lease until its TTL on uncertain outcomes.
-  let commandInFlight = false;
+  let commandInFlight = false,
+    leaseTimer = null,
+    renewing = false;
 
   const controller = new AbortController();
   const onAbort = () => controller.abort();
@@ -133,10 +135,35 @@ async function execute(req, deviceId, workflow, options = {}) {
       .lean();
     if (!baseline?.connectionId || baseline.controller !== session) throw fail("DEVICE_OFFLINE");
     const connectionId = baseline.connectionId;
+    if (options.unbounded) {
+      leaseTimer = setInterval(async () => {
+        if (renewing) return;
+        renewing = true;
+        try {
+          if (
+            !(await verifySession(req)) ||
+            (typeof options.assertActive === "function" && !(await options.assertActive()))
+          )
+            throw fail("SESSION_REVOKED");
+          const lock = await Lease.updateOne(
+            { _id: deviceId, token, session, expiresAt: { $gt: new Date() } },
+            { $set: { expiresAt: new Date(Date.now() + MAX_LEASE_MS) } }
+          );
+          if (!lock.matchedCount) throw fail("DEVICE_LOCKED");
+          await devices.claim(req, deviceId);
+        } catch {
+          controller.abort();
+        } finally {
+          renewing = false;
+        }
+      }, 10000);
+      leaseTimer.unref();
+    }
     const host = {
       runId: options.runId || crypto.randomUUID(),
       signal: controller.signal,
       timeoutMs: options.timeoutMs ?? 120000,
+      unbounded: options.unbounded === true,
       authorize: async ({ scope }) => {
         if (controller.signal.aborted || !allowed(req, scope) || !(await verifySession(req, scope))) return false;
         if (typeof options.assertActive === "function" && !(await options.assertActive())) return false;
@@ -181,6 +208,7 @@ async function execute(req, deviceId, workflow, options = {}) {
     if (commandInFlight) error.outcomeUnknown = true;
     throw error;
   } finally {
+    clearInterval(leaseTimer);
     controller.abort();
     options.signal?.removeEventListener("abort", onAbort);
     if (!commandInFlight) await release(deviceId, token);

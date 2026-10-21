@@ -13,6 +13,7 @@ const User = require("../../models/User");
 const Script = require("../../models/AndroidAutomationScript");
 const Device = require("../../models/AndroidDevice");
 const Package = require("../../models/AndroidAutomationPackage");
+const Batch = require("../../models/AndroidAutomationBatch");
 const Run = require("../../models/AndroidAutomationRun");
 const Lease = require("../../models/AndroidAutomationLease");
 const { until } = require("../helpers/core-client");
@@ -71,7 +72,7 @@ async function agentClient(base, token) {
 
 test(
   "S3 real Admin browser: import, validation, CAS revisions, enable/run, cancel, privacy and responsive grants",
-  { timeout: 180000 },
+  { timeout: 300000 },
   async () => {
     if (process.env.MONGO_URI !== "mongodb://127.0.0.1:27017/app_ci")
       throw new Error("requires disposable app_ci MongoDB");
@@ -82,7 +83,7 @@ test(
     try {
       server = createApp().listen(0, "127.0.0.1");
       await new Promise(resolve => server.once("listening", resolve));
-      const base = "http://localhost:" + server.address().port;
+      const base = "http://127.0.0.1:" + server.address().port;
       await Config.create([
         { key: "setup_completed", value: true, type: "boolean" },
         { key: "analytics_enabled", value: false, type: "boolean" },
@@ -165,6 +166,10 @@ test(
         for (const width of [390, 1280])
           for (const theme of ["light", "dark"]) {
             const page = await open(lang, width, session.token, theme);
+            await page.waitForSelector("[data-automation-batches]");
+            assert(
+              !(await page.$eval("[data-automation-batches]", el => el.textContent.includes("android_automation.")))
+            );
             assert.equal(await page.$eval("html", el => el.getAttribute("data-bs-theme")), theme);
             if (process.env.S3_SCREENSHOT_DIR) {
               fs.mkdirSync(process.env.S3_SCREENSHOT_DIR, { recursive: true });
@@ -353,6 +358,36 @@ test(
       assert.equal(agent.calls.length, 2);
       assert.equal((await Run.findOne({ scriptId: "browser_demo" }).lean()).state, "succeeded");
       assert(!(await page.$eval("[data-automation-history]", el => el.textContent)).includes("S3 private text"));
+      // S7 real batch controls preserve selection and require confirmation before create/Stop.
+      await page.waitForSelector("[data-batch-devices] input");
+      await page.select("[data-mode]", "once");
+      await page.click("[data-batch-devices] input");
+      await page.locator("[data-batch-start]").click();
+      await page.waitForSelector(".swal2-cancel");
+      await dialog(false);
+      assert.equal(await Batch.countDocuments(), 0);
+      await page.locator("[data-batch-start]").click();
+      await page.waitForSelector(".swal2-confirm");
+      await dialog(true);
+      await until(async () => (await Batch.countDocuments()) === 1);
+      const batch = await Batch.findOne().lean(),
+        batchRow = '[data-batch-id="' + batch._id + '"]';
+      await page.waitForSelector(batchRow);
+      assert.equal(batch.continuous, false);
+      assert.equal(String(batch.jobs[0].deviceId), String(device._id));
+      await page.locator(batchRow + " .dropdown-toggle").click();
+      await page.locator(batchRow + " .dropdown-item:not(.text-danger)").click();
+      await page.waitForSelector("[data-batch-details] tr");
+      await page.locator(batchRow + " .dropdown-toggle").click();
+      await page.locator(batchRow + " .dropdown-item.text-danger").click();
+      await page.waitForSelector(".swal2-cancel");
+      await dialog(false);
+      assert.equal((await Batch.findById(batch._id).lean()).cancelled, false);
+      await page.locator(batchRow + " .dropdown-toggle").click();
+      await page.locator(batchRow + " .dropdown-item.text-danger").click();
+      await page.waitForSelector(".swal2-confirm");
+      await dialog(true);
+      await until(async () => (await Batch.findById(batch._id).lean()).cancelled);
       // Updating creates a disabled revision; historical preview restores through a new revision.
       const current = await Script.findById("browser_demo").lean();
       await page.select("[data-automation-format]", "json");
@@ -464,6 +499,7 @@ test(
         assert.equal(await readPage.$eval('[data-automation-action="' + key + '"]', el => el.disabled), true);
       assert.equal((await readPage.$$("[data-automation-history] tr")).length, 0);
       assert.equal(await readPage.$eval("[data-trigger-create]", el => el.disabled), true);
+      assert.equal(await readPage.$eval("[data-batch-start]", el => el.disabled), true);
       await readPage.close();
       assert.deepEqual(errors, []);
     } finally {

@@ -13,7 +13,7 @@ function failure(reason) {
 // The worker runs a separate QuickJS WebAssembly interpreter. No Node object,
 // module loader, network, filesystem, credentials or arbitrary host function
 // is injected into that interpreter. Only JSON steps cross this boundary.
-function runJavascript(source, executeStep, { signal, timeoutMs }) {
+function runJavascript(source, executeStep, { signal, timeoutMs, unbounded = false }) {
   if (signal?.aborted) return Promise.reject(failure("CANCELLED"));
   if (active >= 2) return Promise.reject(failure("JS_BUSY"));
   active++;
@@ -36,7 +36,7 @@ function runJavascript(source, executeStep, { signal, timeoutMs }) {
     }
     try {
       worker = new Worker(path.join(__dirname, "androidAutomationJavascriptWorker.js"), {
-        workerData: { source },
+        workerData: { source, unbounded },
         env: {},
         execArgv: [],
         stdout: true,
@@ -46,7 +46,7 @@ function runJavascript(source, executeStep, { signal, timeoutMs }) {
       // Drain library diagnostics without logging user-provided program text.
       worker.stdout.resume();
       worker.stderr.resume();
-      timer = setTimeout(() => finish(failure("TIMEOUT_UNKNOWN")), timeoutMs);
+      if (!unbounded) timer = setTimeout(() => finish(failure("TIMEOUT_UNKNOWN")), timeoutMs);
       signal?.addEventListener("abort", abort, { once: true });
       worker.on("error", () => finish(failure("JS_RUNTIME_FAILED")));
       worker.on("exit", () => {

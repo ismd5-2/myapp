@@ -103,6 +103,7 @@ function buildMock() {
   vm.runInNewContext(source, {
     URLSearchParams,
     window: {
+      AndroidAutomationBatchPanel: () => ({ refresh: async () => {}, cleanup() {} }),
       AndroidAutomationPackagePanel: () => ({ refresh: async () => {}, cleanup() {} }),
       AndroidAutomationTriggerPanel: () => ({ refresh: async () => {}, cleanup() {} }),
       AdminModuleRegistry: {

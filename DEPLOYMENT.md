@@ -1,3 +1,9 @@
+## Android Automation S7 / VPS2 development — 2026-10-21
+
+Test/build host: quangit02 (VPS2), source /opt/ismd5/src/myapp, isolated worktrees /opt/ismd5/worktrees. Production stays on VPS1. Use disposable Mongo bound to loopback and test-only keys; never restore production data into acceptance fixtures. Java17, Android SDK35/Build Tools35.0.0 and Gradle8.9 are available on VPS2. Keep Agent signing identity outside Git.
+
+S7 initializes AndroidAutomationBatch indexes with application startup. Active batches have no TTL; terminal batches retain metadata for seven days. Live session/grants/script revision and renewable leases fence each execution. Graceful shutdown cancels supervised workers; an expired in-flight job lease becomes UNKNOWN and is never replayed. Continuous operation requires an available server/device, valid authorization and Android control. Restart from a new explicit batch after resolving unknown outcomes. Rollback stops S7 scheduling; retained batch receipts must not be deleted to force a retry. See docs/ANDROID_AUTOMATION_S7.md. No new env variables or public ports.
+
 ## Android Agent 0.4.0 notifications and signing — 2026-10-20
 
 Deploy backend through existing CI/pipeline. AndroidNotification is additive with unique device/eventId, device/_id cursor and7-day expiresAt TTL indexes; text uses existing TOTP_ENCRYPTION_KEY AES-GCM, so retain this key with database backups. No new environment variable, port or writable server volume. Multi-app network packageNames is additive. Roll back via normal pipeline after stopping phone forwarding/capture.

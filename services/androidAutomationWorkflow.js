@@ -65,7 +65,9 @@ function selectorCopy(selector) {
   return Object.fromEntries(Object.keys(selector).map(key => [key, selector[key]]));
 }
 function validateWorkflow(raw) {
-  exactKeys(raw, ["formatVersion", "id", "title", "scopes", "steps", "javascript"]);
+  exactKeys(raw, ["formatVersion", "id", "title", "scopes", "steps", "javascript", "executionMode"]);
+  const unbounded = raw.executionMode === "continuous";
+  if (raw.executionMode !== undefined && !["once", "continuous"].includes(raw.executionMode)) reject("INVALID_SCHEMA");
   let size;
   try {
     size = Buffer.byteLength(JSON.stringify(raw), "utf8");
@@ -82,7 +84,8 @@ function validateWorkflow(raw) {
     raw.scopes.length > validScopes.size ||
     raw.scopes.some(scope => !validScopes.has(scope)) ||
     new Set(raw.scopes).size !== raw.scopes.length ||
-    (raw.javascript === undefined && (!Array.isArray(raw.steps) || !raw.steps.length || raw.steps.length > MAX_STEPS))
+    (raw.javascript === undefined &&
+      (!Array.isArray(raw.steps) || !raw.steps.length || (!unbounded && raw.steps.length > MAX_STEPS)))
   )
     reject("INVALID_SCHEMA");
 
@@ -93,12 +96,14 @@ function validateWorkflow(raw) {
       id: raw.id,
       title: raw.title,
       scopes: [...raw.scopes],
+      ...(unbounded ? { executionMode: "continuous" } : {}),
       javascript: raw.javascript
     };
   }
   const outputNames = new Set();
   function checkSteps(items, depth) {
-    if (!Array.isArray(items) || !items.length || depth > 4 || items.length > MAX_STEPS) reject("INVALID_SCHEMA");
+    if (!Array.isArray(items) || !items.length || depth > 4 || (!unbounded && items.length > MAX_STEPS))
+      reject("INVALID_SCHEMA");
     let worstSteps = 0;
     let sleepMs = 0;
     const steps = items.map(step => {
@@ -119,9 +124,9 @@ function validateWorkflow(raw) {
       if (step.type === "sleep") {
         if (
           Object.keys(step).some(key => !["type", "ms"].includes(key)) ||
-          !Number.isInteger(step.ms) ||
+          !Number.isSafeInteger(step.ms) ||
           step.ms < 0 ||
-          step.ms > 10000
+          (!unbounded && step.ms > 10000)
         )
           reject("INVALID_STEP");
         sleepMs += step.ms;
@@ -189,9 +194,8 @@ function validateWorkflow(raw) {
       if (step.type === "repeat") {
         if (
           Object.keys(step).some(key => !["type", "times", "steps"].includes(key)) ||
-          !Number.isInteger(step.times) ||
-          step.times < 1 ||
-          step.times > 10
+          (!(unbounded && step.times === "forever") &&
+            (!Number.isSafeInteger(step.times) || step.times < 1 || (!unbounded && step.times > 10)))
         )
           reject("INVALID_STEP");
         const body = checkSteps(step.steps, depth + 1);
@@ -201,8 +205,8 @@ function validateWorkflow(raw) {
       }
       reject("UNSUPPORTED_STEP");
     });
-    if (worstSteps > MAX_STEPS) reject("WORKFLOW_BUDGET");
-    if (sleepMs > MAX_TOTAL_SLEEP_MS) reject("SLEEP_BUDGET");
+    if (!unbounded && worstSteps > MAX_STEPS) reject("WORKFLOW_BUDGET");
+    if (!unbounded && sleepMs > MAX_TOTAL_SLEEP_MS) reject("SLEEP_BUDGET");
     return { steps, worstSteps, sleepMs };
   }
   const normalized = checkSteps(raw.steps, 0);
@@ -211,12 +215,16 @@ function validateWorkflow(raw) {
     id: raw.id,
     title: raw.title,
     scopes: [...raw.scopes],
+    ...(unbounded ? { executionMode: "continuous" } : {}),
     steps: normalized.steps
   };
 }
 
 async function runWorkflow(input, host) {
-  const workflow = validateWorkflow(input);
+  const unbounded = host?.unbounded === true;
+  const workflow = validateWorkflow(unbounded ? { ...input, executionMode: "continuous" } : input);
+  if (workflow.executionMode === "continuous" && !unbounded) reject("CONTINUOUS_REQUIRES_BATCH");
+  if (unbounded && !host.signal) reject("HOST_REQUIRED");
   if (
     !object(host) ||
     !UUID.test(host.runId || "") ||
@@ -225,8 +233,9 @@ async function runWorkflow(input, host) {
     (host.onEvent !== undefined && typeof host.onEvent !== "function")
   )
     reject("HOST_REQUIRED");
-  const runtimeMs = host.timeoutMs ?? MAX_RUNTIME_MS;
-  if (!Number.isInteger(runtimeMs) || runtimeMs < 1 || runtimeMs > MAX_RUNTIME_MS) reject("INVALID_TIMEOUT");
+  const runtimeMs = unbounded ? Infinity : (host.timeoutMs ?? MAX_RUNTIME_MS);
+  if (!unbounded && (!Number.isInteger(runtimeMs) || runtimeMs < 1 || runtimeMs > MAX_RUNTIME_MS))
+    reject("INVALID_TIMEOUT");
   const expiresAt = Date.now() + runtimeMs;
   const outputs = Object.create(null);
   const check = () => {
@@ -238,7 +247,8 @@ async function runWorkflow(input, host) {
     check();
     let timer, abortHandler;
     const expiry = new Promise((_, rejectPromise) => {
-      timer = setTimeout(() => rejectPromise(failure("TIMEOUT_UNKNOWN")), Math.max(1, expiresAt - Date.now()));
+      if (!unbounded)
+        timer = setTimeout(() => rejectPromise(failure("TIMEOUT_UNKNOWN")), Math.max(1, expiresAt - Date.now()));
     });
     const cancelled = new Promise((_, rejectPromise) => {
       if (host.signal) {
@@ -287,7 +297,7 @@ async function runWorkflow(input, host) {
       const step = steps[index];
       const stepPath = prefix ? prefix + "." + index : String(index);
       check();
-      if (++performed > MAX_STEPS) reject("WORKFLOW_BUDGET");
+      if (++performed > MAX_STEPS && !unbounded) reject("WORKFLOW_BUDGET");
       if (host.onEvent)
         await limited(() =>
           host.onEvent({
@@ -300,8 +310,13 @@ async function runWorkflow(input, host) {
         );
       if (step.type === "sleep") {
         totalSleep += step.ms;
-        if (totalSleep > MAX_TOTAL_SLEEP_MS) reject("SLEEP_BUDGET");
-        await limited(() => sleep(step.ms, undefined, { signal: host.signal }));
+        if (totalSleep > MAX_TOTAL_SLEEP_MS && !unbounded) reject("SLEEP_BUDGET");
+        let remaining = step.ms;
+        do {
+          const duration = Math.min(remaining, 2147483647);
+          await limited(() => sleep(duration, undefined, { signal: host.signal }));
+          remaining -= duration;
+        } while (remaining > 0);
       } else if (step.type === "command") {
         await send(step.operation, step.args);
       } else if (step.type === "readText") {
@@ -321,7 +336,7 @@ async function runWorkflow(input, host) {
         if (yes) await executeSteps(step.then, stepPath + ".then");
         else await executeSteps(step.else, stepPath + ".else");
       } else if (step.type === "repeat") {
-        for (let iteration = 0; iteration < step.times; iteration++)
+        for (let iteration = 0; step.times === "forever" || iteration < step.times; iteration++)
           await executeSteps(step.steps, stepPath + ".repeat" + iteration);
       }
       if (host.onEvent)
@@ -347,12 +362,13 @@ async function runWorkflow(input, host) {
             id: workflow.id,
             title: workflow.title,
             scopes: workflow.scopes,
+            ...(unbounded ? { executionMode: "continuous" } : {}),
             steps: [step]
           });
           await executeSteps(checked.steps, "js" + performed);
           return step.type === "readText" ? { [step.output]: outputs[step.output] } : {};
         },
-        { signal: host.signal, timeoutMs: Math.max(1, expiresAt - Date.now()) }
+        { signal: host.signal, timeoutMs: unbounded ? undefined : Math.max(1, expiresAt - Date.now()), unbounded }
       )
     );
   } else {

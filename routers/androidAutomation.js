@@ -8,6 +8,7 @@ const rateLimit = require("../middleware/rateLimit");
 const scripts = require("../services/androidAutomationScripts");
 const triggers = require("../services/androidAutomationTriggerManager");
 const library = require("../services/androidAutomationPackageLibrary");
+const batches = require("../services/androidAutomationBatchManager");
 const AppError = require("../services/appError");
 
 const router = express.Router();
@@ -15,6 +16,13 @@ router.use(auth, admin, (_req, res, next) => {
   res.set("Cache-Control", "no-store");
   next();
 });
+router.get("/batches", async (req, res) => res.apiSuccess(await batches.list(req)));
+router.post("/batches/preview", recentAuth, async (req, res) => res.apiSuccess(await batches.preview(req, req.body)));
+router.post("/batches", recentAuth, async (req, res) => res.apiSuccess(await batches.create(req, req.body), 201));
+router.get("/batches/:batchId", async (req, res) => res.apiSuccess(await batches.get(req, req.params.batchId)));
+router.post("/batches/:batchId/cancel", recentAuth, async (req, res) =>
+  res.apiSuccess(await batches.cancel(req, req.params.batchId, req.body?.expectedRevision))
+);
 router.get("/triggers", async (req, res) => res.apiSuccess(await triggers.list(req)));
 router.post(
   "/triggers",

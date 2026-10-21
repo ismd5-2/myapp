@@ -27,7 +27,7 @@ function toVisual(raw) {
   let count = 0;
   function nodes(steps, path) {
     return steps.map((step, index) => {
-      if (++count > MAX_NODES || !TYPES.has(step.type)) invalid();
+      if ((++count > MAX_NODES && workflow.executionMode !== "continuous") || !TYPES.has(step.type)) invalid();
       const id = path ? path + "." + index : String(index);
       const { then: yes, else: no, steps: nested, ...props } = step;
       const node = { id, type: step.type, props: clone(props) };
@@ -45,22 +45,33 @@ function toVisual(raw) {
     id: workflow.id,
     title: workflow.title,
     scopes: clone(workflow.scopes),
+    ...(workflow.executionMode === "continuous" ? { executionMode: "continuous" } : {}),
     nodes: nodes(workflow.steps, "")
   };
 }
 function toWorkflow(visual) {
   if (
     !plain(visual) ||
-    Object.keys(visual).some(key => !["formatVersion", "id", "title", "scopes", "nodes"].includes(key)) ||
+    Object.keys(visual).some(
+      key => !["formatVersion", "id", "title", "scopes", "nodes", "executionMode"].includes(key)
+    ) ||
+    (visual.executionMode !== undefined && !["once", "continuous"].includes(visual.executionMode)) ||
     visual.formatVersion !== 1 ||
     !Array.isArray(visual.nodes)
   )
     invalid();
   let count = 0;
   function steps(nodes, depth = 0) {
-    if (depth > 4 || !Array.isArray(nodes) || nodes.length > MAX_NODES) invalid();
+    if (depth > 4 || !Array.isArray(nodes) || (nodes.length > MAX_NODES && visual.executionMode !== "continuous"))
+      invalid();
     return nodes.map(node => {
-      if (!plain(node) || !TYPES.has(node.type) || !plain(node.props) || ++count > MAX_NODES) invalid();
+      if (
+        !plain(node) ||
+        !TYPES.has(node.type) ||
+        !plain(node.props) ||
+        (++count > MAX_NODES && visual.executionMode !== "continuous")
+      )
+        invalid();
       const keys =
         node.type === "ifText"
           ? ["id", "type", "props", "then", "else"]
@@ -82,6 +93,7 @@ function toWorkflow(visual) {
     id: visual.id,
     title: visual.title,
     scopes: visual.scopes,
+    ...(visual.executionMode === "continuous" ? { executionMode: "continuous" } : {}),
     steps: steps(visual.nodes)
   });
 }

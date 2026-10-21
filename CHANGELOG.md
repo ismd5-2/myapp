@@ -1,3 +1,10 @@
+## Unreleased — Android Automation S7
+
+- Add selected-device batches, per-device progress, offline policies, next-connection starts and explicit Stop through the existing S2 command/receipt transport.
+- Add continuous execution without total duration, step, cycle or sleep quotas; JSON forever loops and JavaScript remain supervised and cancellable. Existing direct Run keeps its bounded behavior.
+- Persist idempotency, atomic parallelism claims and interruption/unknown outcomes; renew live authorization and device leases without replaying uncertain commands.
+- Add vi/en Metronic controls, cursor/80% lazy lists and owner-only Socket.IO metadata updates. Development/test and APK builds move to VPS2 quangit02.
+
 ## Android Automation S6 — package library · 2026-10-21
 
 Completes the #145 foundation with .aapkg import/export, disabled new-ID copies, owner/recipient package library, retained immutable revisions, sharing/revocation, recent-auth/CSRF/CAS, vi/en UI and cursor10/80% Socket.IO updates. Source catalog permissions remain S3 administrator-wide; package access is separate. Runbook: docs/ANDROID_AUTOMATION_S6.md. Unit/Mongo/browser/Fast CI and exact-head release/runtime evidence belong to the completion PR. No APK or Full CI; S7 and reported Agent startup/popup repair remain next in this request.

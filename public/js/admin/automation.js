@@ -26,7 +26,8 @@
       historyGeneration = 0,
       deviceGeneration = 0;
     let triggerPanel = null,
-      packagePanel = null;
+      packagePanel = null,
+      batchPanel = null;
     const controls = new Map();
     const live = () => !disposed && ctx.isActive("automation");
     const api = (url, options = {}) => request(base + url, options);
@@ -131,7 +132,12 @@
       const inspect = (steps, depth) => {
         if (!Array.isArray(steps) || depth > 4) throw new Error(t("visual_json_only"));
         for (const step of steps) {
-          if (!step || typeof step !== "object" || ++count > 60 || !Object.hasOwn(defaultStep(step.type) || {}, "type"))
+          if (
+            !step ||
+            typeof step !== "object" ||
+            (++count > 60 && value.executionMode !== "continuous") ||
+            !Object.hasOwn(defaultStep(step.type) || {}, "type")
+          )
             throw new Error(t("visual_json_only"));
           if (step.type === "ifText") {
             inspect(step.then, depth + 1);
@@ -206,6 +212,21 @@
         control.disabled = !writer || busy;
         field(visualList, t("visual_meta_" + key), control);
       }
+      const mode = node("select", "", "form-select form-select-sm mb-2");
+      for (const value of ["once", "continuous"]) {
+        const option = node("option", t("execution_mode_" + value));
+        option.value = value;
+        mode.append(option);
+      }
+      mode.value = workflow.executionMode || "once";
+      mode.dataset.executionMode = "1";
+      mode.addEventListener("change", () =>
+        mutateVisual((_steps, value) => {
+          if (mode.value === "continuous") value.executionMode = "continuous";
+          else delete value.executionMode;
+        })
+      );
+      field(visualList, t("execution_mode"), mode);
       const findList = (root, route) => {
         let current = root;
         for (const entry of route) {
@@ -806,6 +827,7 @@
     const listeners = [
       ["android:automation-catalog", catalogChanged],
       ["android:automation-history", historyChanged],
+      ["android:automation-batches", historyChanged],
       ["android:changed", devicesChanged],
       ["connect", reconnect]
     ];
@@ -838,6 +860,16 @@
             }
           );
           await packagePanel.refresh();
+          await ctx.loadScript("/js/admin/automation-batches.js");
+          if (!live()) return;
+          batchPanel = window.AndroidAutomationBatchPanel(ctx, () => ({
+            scriptId: selectedId,
+            revision,
+            dirty,
+            enabled
+          }));
+          await batchPanel.refresh();
+
           for (const [event, callback] of listeners) App.socket?.on(event, callback);
           await Promise.all([refreshList(), refreshDevices(), loadHistory()]);
         }
@@ -846,6 +878,7 @@
         disposed = true;
         triggerPanel?.cleanup();
         packagePanel?.cleanup();
+        batchPanel?.cleanup();
         listGeneration++;
         historyGeneration++;
         deviceGeneration++;
