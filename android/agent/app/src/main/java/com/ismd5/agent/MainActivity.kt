@@ -321,6 +321,9 @@ class MainActivity : Activity() {
             setStatus(getString(R.string.starting))
             return
         }
+        // Keep startup alive if Android Settings covers the Activity during discovery/TLS.
+        try {startForegroundService(Intent(this,AgentService::class.java).setAction(AgentService.ACTION_CONTROL))}
+        catch(_:Exception) {if(showResult) toast(R.string.control_start_failed);return}
         restoringControl=true
         setStatus(getString(R.string.starting))
         EmbeddedAdb.start(this,null,{controlPrefs.control && controlPrefs.mode==ControlMode.EMBEDDED}) {ok ->
