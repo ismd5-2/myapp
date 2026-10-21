@@ -1,0 +1,4151 @@
+{
+  "schemaVersion": 1,
+  "disclaimer": "Static regex inventory only; each hit is a review candidate, never an automatically verified defect. Vendor/bundle/native Android UI excluded.",
+  "roots": ["public/js", "public/custom", "public/css", "views", "examples/addons", "routers/pages.ejs"],
+  "excludedPrefixes": [
+    "public/default/",
+    "public/plugins/",
+    "public/js/custom/",
+    "public/js/vendor/",
+    "public/js/scripts.bundle.js",
+    "public/js/widgets.bundle.js",
+    "public/css/style.bundle.css"
+  ],
+  "scannedFiles": 185,
+  "areas": {
+    "addon": 43,
+    "custom-css": 6,
+    "app-js": 59,
+    "admin": 19,
+    "view": 58
+  },
+  "totals": {
+    "textarea": {
+      "occurrences": 63,
+      "files": 29
+    },
+    "fileInput": {
+      "occurrences": 21,
+      "files": 14
+    },
+    "clipboard": {
+      "occurrences": 18,
+      "files": 14
+    },
+    "domEvent": {
+      "occurrences": 557,
+      "files": 96
+    },
+    "tabCandidate": {
+      "occurrences": 204,
+      "files": 85
+    },
+    "select": {
+      "occurrences": 85,
+      "files": 36
+    },
+    "toastApi": {
+      "occurrences": 394,
+      "files": 68
+    },
+    "maxLength": {
+      "occurrences": 124,
+      "files": 39
+    },
+    "htmlMutation": {
+      "occurrences": 17,
+      "files": 8
+    },
+    "tableMarkup": {
+      "occurrences": 57,
+      "files": 35
+    },
+    "swal": {
+      "occurrences": 153,
+      "files": 49
+    },
+    "infiniteTable": {
+      "occurrences": 38,
+      "files": 24
+    },
+    "importantCss": {
+      "occurrences": 59,
+      "files": 6
+    },
+    "customCounterCandidate": {
+      "occurrences": 6,
+      "files": 1
+    },
+    "ktComponent": {
+      "occurrences": 90,
+      "files": 13
+    }
+  },
+  "assets": [
+    {
+      "path": "public/plugins/global/plugins.bundle.js",
+      "packaged": true
+    },
+    {
+      "path": "public/plugins/global/plugins.bundle.css",
+      "packaged": true
+    },
+    {
+      "path": "public/plugins/custom/datatables/datatables.bundle.js",
+      "packaged": true
+    },
+    {
+      "path": "public/plugins/custom/datatables/datatables.bundle.css",
+      "packaged": true
+    },
+    {
+      "path": "public/plugins/custom/fullcalendar/fullcalendar.bundle.js",
+      "packaged": true
+    },
+    {
+      "path": "public/plugins/custom/ckeditor",
+      "packaged": true
+    },
+    {
+      "path": "public/plugins/custom/tinymce",
+      "packaged": true
+    },
+    {
+      "path": "public/plugins/custom/jkanban",
+      "packaged": true
+    },
+    {
+      "path": "public/plugins/custom/vis-timeline",
+      "packaged": true
+    }
+  ],
+  "files": [
+    {
+      "path": "examples/addons/_shared/assets/client-internet-tools.js",
+      "area": "addon",
+      "bytes": 12073,
+      "lineCount": 305,
+      "features": {
+        "textarea": {
+          "count": 4,
+          "lines": [27, 71, 148, 219],
+          "priority": "P1"
+        },
+        "fileInput": {
+          "count": 1,
+          "lines": [225],
+          "priority": "P1"
+        },
+        "clipboard": {
+          "count": 1,
+          "lines": [44],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 4,
+          "lines": [109, 173, 245, 261],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/_shared/assets/composite-ui.js",
+      "area": "addon",
+      "bytes": 4302,
+      "lineCount": 114,
+      "features": {
+        "tabCandidate": {
+          "count": 2,
+          "lines": [65, 102],
+          "priority": "P0"
+        },
+        "domEvent": {
+          "count": 3,
+          "lines": [17, 25, 104],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/_shared/assets/content-media-tools.js",
+      "area": "addon",
+      "bytes": 33317,
+      "lineCount": 840,
+      "features": {
+        "textarea": {
+          "count": 3,
+          "lines": [179, 231, 248],
+          "priority": "P1"
+        },
+        "select": {
+          "count": 2,
+          "lines": [412, 420],
+          "priority": "P1"
+        },
+        "fileInput": {
+          "count": 2,
+          "lines": [386, 704],
+          "priority": "P1"
+        },
+        "clipboard": {
+          "count": 1,
+          "lines": [42],
+          "priority": "P1"
+        },
+        "toastApi": {
+          "count": 18,
+          "lines": [20, 43, 193, 274, 306, 331, 484, 486],
+          "priority": "P0"
+        },
+        "domEvent": {
+          "count": 6,
+          "lines": [191, 311, 462, 538, 735, 791],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/_shared/assets/developer-tools.js",
+      "area": "addon",
+      "bytes": 17355,
+      "lineCount": 454,
+      "features": {
+        "tabCandidate": {
+          "count": 1,
+          "lines": [130],
+          "priority": "P0"
+        },
+        "textarea": {
+          "count": 3,
+          "lines": [23, 319, 408],
+          "priority": "P1"
+        },
+        "select": {
+          "count": 2,
+          "lines": [62, 396],
+          "priority": "P1"
+        },
+        "maxLength": {
+          "count": 1,
+          "lines": [315],
+          "priority": "P1"
+        },
+        "clipboard": {
+          "count": 1,
+          "lines": [40],
+          "priority": "P1"
+        },
+        "toastApi": {
+          "count": 1,
+          "lines": [32],
+          "priority": "P0"
+        },
+        "domEvent": {
+          "count": 5,
+          "lines": [132, 138, 274, 371, 433],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/_shared/assets/internet-toolbox.js",
+      "area": "addon",
+      "bytes": 6706,
+      "lineCount": 197,
+      "features": {
+        "toastApi": {
+          "count": 1,
+          "lines": [192],
+          "priority": "P0"
+        },
+        "domEvent": {
+          "count": 3,
+          "lines": [103, 117, 185],
+          "priority": "P0"
+        },
+        "htmlMutation": {
+          "count": 1,
+          "lines": [56],
+          "priority": "P1"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/_shared/assets/internet-tools.js",
+      "area": "addon",
+      "bytes": 20378,
+      "lineCount": 509,
+      "features": {
+        "tableMarkup": {
+          "count": 2,
+          "lines": [364, 422],
+          "priority": "P0"
+        },
+        "domEvent": {
+          "count": 1,
+          "lines": [491],
+          "priority": "P0"
+        },
+        "htmlMutation": {
+          "count": 2,
+          "lines": [366, 424],
+          "priority": "P1"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/_shared/assets/network-developer-tools.js",
+      "area": "addon",
+      "bytes": 23130,
+      "lineCount": 547,
+      "features": {
+        "tabCandidate": {
+          "count": 1,
+          "lines": [328],
+          "priority": "P0"
+        },
+        "textarea": {
+          "count": 2,
+          "lines": [25, 40],
+          "priority": "P1"
+        },
+        "select": {
+          "count": 2,
+          "lines": [89, 287],
+          "priority": "P1"
+        },
+        "maxLength": {
+          "count": 2,
+          "lines": [201, 285],
+          "priority": "P1"
+        },
+        "clipboard": {
+          "count": 2,
+          "lines": [47],
+          "priority": "P1"
+        },
+        "swal": {
+          "count": 2,
+          "lines": [447, 459],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 5,
+          "lines": [163, 218, 330, 477, 528],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/_shared/assets/part9-tools.js",
+      "area": "addon",
+      "bytes": 12800,
+      "lineCount": 302,
+      "features": {
+        "textarea": {
+          "count": 1,
+          "lines": [254],
+          "priority": "P1"
+        },
+        "maxLength": {
+          "count": 2,
+          "lines": [143, 222],
+          "priority": "P1"
+        },
+        "clipboard": {
+          "count": 1,
+          "lines": [266],
+          "priority": "P1"
+        },
+        "toastApi": {
+          "count": 7,
+          "lines": [124, 126, 201, 203, 267, 290, 292],
+          "priority": "P0"
+        },
+        "domEvent": {
+          "count": 3,
+          "lines": [99, 165, 233],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/_shared/assets/security-client-tools.js",
+      "area": "addon",
+      "bytes": 17142,
+      "lineCount": 434,
+      "features": {
+        "textarea": {
+          "count": 3,
+          "lines": [25, 135, 375],
+          "priority": "P1"
+        },
+        "select": {
+          "count": 2,
+          "lines": [147, 213],
+          "priority": "P1"
+        },
+        "fileInput": {
+          "count": 1,
+          "lines": [140],
+          "priority": "P1"
+        },
+        "clipboard": {
+          "count": 1,
+          "lines": [42],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 4,
+          "lines": [179, 260, 345, 417],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/_shared/assets/share-items-public.js",
+      "area": "addon",
+      "bytes": 6244,
+      "lineCount": 160,
+      "features": {
+        "toastApi": {
+          "count": 4,
+          "lines": [115, 144, 146, 153],
+          "priority": "P0"
+        },
+        "domEvent": {
+          "count": 3,
+          "lines": [107, 121, 157],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/_shared/assets/share-items.js",
+      "area": "addon",
+      "bytes": 17686,
+      "lineCount": 437,
+      "features": {
+        "textarea": {
+          "count": 2,
+          "lines": [85, 313],
+          "priority": "P1"
+        },
+        "select": {
+          "count": 2,
+          "lines": [92, 126],
+          "priority": "P1"
+        },
+        "fileInput": {
+          "count": 1,
+          "lines": [90],
+          "priority": "P1"
+        },
+        "maxLength": {
+          "count": 5,
+          "lines": [73, 80, 88, 114, 159],
+          "priority": "P1"
+        },
+        "clipboard": {
+          "count": 2,
+          "lines": [312],
+          "priority": "P1"
+        },
+        "toastApi": {
+          "count": 7,
+          "lines": [296, 301, 344, 391, 409, 412, 432],
+          "priority": "P0"
+        },
+        "swal": {
+          "count": 1,
+          "lines": [406],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 3,
+          "lines": [216, 234, 268],
+          "priority": "P0"
+        },
+        "htmlMutation": {
+          "count": 1,
+          "lines": [94],
+          "priority": "P1"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/_shared/assets/web-inspector-tools.js",
+      "area": "addon",
+      "bytes": 18829,
+      "lineCount": 459,
+      "features": {
+        "textarea": {
+          "count": 1,
+          "lines": [315],
+          "priority": "P1"
+        },
+        "maxLength": {
+          "count": 2,
+          "lines": [97, 318],
+          "priority": "P1"
+        },
+        "clipboard": {
+          "count": 1,
+          "lines": [68],
+          "priority": "P1"
+        },
+        "toastApi": {
+          "count": 6,
+          "lines": [69, 71, 129, 131, 424, 449],
+          "priority": "P0"
+        },
+        "domEvent": {
+          "count": 2,
+          "lines": [117, 452],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/_shared/osint.ejs",
+      "area": "addon",
+      "bytes": 56,
+      "lineCount": 2,
+      "features": {}
+    },
+    {
+      "path": "examples/addons/_shared/views/public-share.ejs",
+      "area": "addon",
+      "bytes": 2178,
+      "lineCount": 47,
+      "features": {
+        "maxLength": {
+          "count": 1,
+          "lines": [15],
+          "priority": "P1"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/ai-voice-studio/assets/voice-studio.js",
+      "area": "addon",
+      "bytes": 7466,
+      "lineCount": 192,
+      "features": {
+        "tabCandidate": {
+          "count": 1,
+          "lines": [65],
+          "priority": "P0"
+        },
+        "toastApi": {
+          "count": 5,
+          "lines": [82, 118, 168, 180, 182],
+          "priority": "P0"
+        },
+        "swal": {
+          "count": 1,
+          "lines": [75],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 4,
+          "lines": [74, 139, 140, 164],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/ai-voice-studio/views/voice-studio.ejs",
+      "area": "addon",
+      "bytes": 2660,
+      "lineCount": 54,
+      "features": {
+        "tabCandidate": {
+          "count": 1,
+          "lines": [50],
+          "priority": "P0"
+        },
+        "textarea": {
+          "count": 1,
+          "lines": [13],
+          "priority": "P1"
+        },
+        "select": {
+          "count": 3,
+          "lines": [19, 23, 32],
+          "priority": "P1"
+        },
+        "maxLength": {
+          "count": 1,
+          "lines": [13],
+          "priority": "P1"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/banking/views/manage.ejs",
+      "area": "addon",
+      "bytes": 394,
+      "lineCount": 8,
+      "features": {}
+    },
+    {
+      "path": "examples/addons/dns-ssl-monitor/assets/dns-ssl-monitor.js",
+      "area": "addon",
+      "bytes": 10372,
+      "lineCount": 253,
+      "features": {
+        "maxLength": {
+          "count": 2,
+          "lines": [45, 48],
+          "priority": "P1"
+        },
+        "toastApi": {
+          "count": 5,
+          "lines": [160, 162, 238, 242, 248],
+          "priority": "P0"
+        },
+        "swal": {
+          "count": 1,
+          "lines": [193],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 2,
+          "lines": [81, 227],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/file-manager/assets/file-manager.js",
+      "area": "addon",
+      "bytes": 21091,
+      "lineCount": 480,
+      "features": {
+        "tabCandidate": {
+          "count": 2,
+          "lines": [103, 320],
+          "priority": "P0"
+        },
+        "textarea": {
+          "count": 1,
+          "lines": [63],
+          "priority": "P1"
+        },
+        "fileInput": {
+          "count": 1,
+          "lines": [262],
+          "priority": "P1"
+        },
+        "maxLength": {
+          "count": 2,
+          "lines": [84, 96],
+          "priority": "P1"
+        },
+        "clipboard": {
+          "count": 2,
+          "lines": [62],
+          "priority": "P1"
+        },
+        "toastApi": {
+          "count": 5,
+          "lines": [19, 178, 180, 200, 202],
+          "priority": "P0"
+        },
+        "swal": {
+          "count": 5,
+          "lines": [188, 307, 407, 420, 438],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 5,
+          "lines": [136, 138, 147, 186, 208],
+          "priority": "P0"
+        },
+        "htmlMutation": {
+          "count": 1,
+          "lines": [76],
+          "priority": "P1"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/file-manager/assets/public-files-share.js",
+      "area": "addon",
+      "bytes": 6154,
+      "lineCount": 165,
+      "features": {
+        "tabCandidate": {
+          "count": 1,
+          "lines": [130],
+          "priority": "P0"
+        },
+        "toastApi": {
+          "count": 1,
+          "lines": [25],
+          "priority": "P0"
+        },
+        "domEvent": {
+          "count": 3,
+          "lines": [132, 143, 162],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/file-manager/views/public-files.ejs",
+      "area": "addon",
+      "bytes": 1706,
+      "lineCount": 38,
+      "features": {
+        "maxLength": {
+          "count": 1,
+          "lines": [18],
+          "priority": "P1"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/food-order/assets/admin.js",
+      "area": "addon",
+      "bytes": 61106,
+      "lineCount": 1543,
+      "features": {
+        "tableMarkup": {
+          "count": 1,
+          "lines": [560],
+          "priority": "P0"
+        },
+        "infiniteTable": {
+          "count": 2,
+          "lines": [487, 660],
+          "priority": "P0"
+        },
+        "tabCandidate": {
+          "count": 4,
+          "lines": [1287, 1481, 1490, 1491],
+          "priority": "P0"
+        },
+        "select": {
+          "count": 9,
+          "lines": [228, 394, 728, 836, 918, 980, 994, 1132],
+          "priority": "P1"
+        },
+        "fileInput": {
+          "count": 1,
+          "lines": [355],
+          "priority": "P1"
+        },
+        "maxLength": {
+          "count": 5,
+          "lines": [790, 1040, 1045, 1205, 1267],
+          "priority": "P1"
+        },
+        "toastApi": {
+          "count": 1,
+          "lines": [50],
+          "priority": "P0"
+        },
+        "domEvent": {
+          "count": 19,
+          "lines": [56, 77, 190, 230, 243, 302, 319, 358],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/food-order/assets/checkout.js",
+      "area": "addon",
+      "bytes": 2065,
+      "lineCount": 56,
+      "features": {}
+    },
+    {
+      "path": "examples/addons/food-order/assets/menu.css",
+      "area": "addon",
+      "bytes": 13067,
+      "lineCount": 601,
+      "features": {
+        "importantCss": {
+          "count": 3,
+          "lines": [17, 589, 590],
+          "priority": "P2"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/food-order/assets/menu.js",
+      "area": "addon",
+      "bytes": 36072,
+      "lineCount": 926,
+      "features": {
+        "tabCandidate": {
+          "count": 1,
+          "lines": [354],
+          "priority": "P0"
+        },
+        "maxLength": {
+          "count": 8,
+          "lines": [456, 600, 603, 605, 606, 608, 613, 806],
+          "priority": "P1"
+        },
+        "toastApi": {
+          "count": 7,
+          "lines": [166, 339, 505, 534, 643, 646, 823],
+          "priority": "P0"
+        },
+        "domEvent": {
+          "count": 20,
+          "lines": [30, 33, 40, 46, 97, 168, 169, 287],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/food-order/views/admin.ejs",
+      "area": "addon",
+      "bytes": 852,
+      "lineCount": 6,
+      "features": {
+        "tabCandidate": {
+          "count": 6,
+          "lines": [2, 3],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/food-order/views/menu.ejs",
+      "area": "addon",
+      "bytes": 6671,
+      "lineCount": 59,
+      "features": {
+        "tabCandidate": {
+          "count": 2,
+          "lines": [27, 33],
+          "priority": "P0"
+        },
+        "select": {
+          "count": 1,
+          "lines": [26],
+          "priority": "P1"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/osint/views/osint.ejs",
+      "area": "addon",
+      "bytes": 940,
+      "lineCount": 16,
+      "features": {}
+    },
+    {
+      "path": "examples/addons/personal-notes/assets/public-note-share.js",
+      "area": "addon",
+      "bytes": 16483,
+      "lineCount": 443,
+      "features": {
+        "toastApi": {
+          "count": 1,
+          "lines": [53],
+          "priority": "P0"
+        },
+        "domEvent": {
+          "count": 8,
+          "lines": [103, 170, 180, 190, 192, 210, 418, 440],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/personal-notes/views/public-note.ejs",
+      "area": "addon",
+      "bytes": 3253,
+      "lineCount": 59,
+      "features": {
+        "tabCandidate": {
+          "count": 1,
+          "lines": [27],
+          "priority": "P0"
+        },
+        "textarea": {
+          "count": 1,
+          "lines": [40],
+          "priority": "P1"
+        },
+        "fileInput": {
+          "count": 1,
+          "lines": [44],
+          "priority": "P1"
+        },
+        "maxLength": {
+          "count": 3,
+          "lines": [17, 36, 40],
+          "priority": "P1"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/personal-profile/assets/profile.css",
+      "area": "addon",
+      "bytes": 3420,
+      "lineCount": 152,
+      "features": {
+        "importantCss": {
+          "count": 5,
+          "lines": [48, 61, 116, 138, 141],
+          "priority": "P2"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/personal-profile/views/manage.ejs",
+      "area": "addon",
+      "bytes": 509,
+      "lineCount": 9,
+      "features": {}
+    },
+    {
+      "path": "examples/addons/personal-profile/views/public.ejs",
+      "area": "addon",
+      "bytes": 14289,
+      "lineCount": 263,
+      "features": {
+        "tabCandidate": {
+          "count": 5,
+          "lines": [45, 46, 55, 122, 205],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/qr-studio/assets/public-qr.js",
+      "area": "addon",
+      "bytes": 15900,
+      "lineCount": 379,
+      "features": {
+        "tabCandidate": {
+          "count": 1,
+          "lines": [56],
+          "priority": "P0"
+        },
+        "textarea": {
+          "count": 1,
+          "lines": [48],
+          "priority": "P1"
+        },
+        "clipboard": {
+          "count": 2,
+          "lines": [47],
+          "priority": "P1"
+        },
+        "toastApi": {
+          "count": 1,
+          "lines": [372],
+          "priority": "P0"
+        },
+        "domEvent": {
+          "count": 4,
+          "lines": [58, 271, 312, 376],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/qr-studio/assets/qr-studio-render.js",
+      "area": "addon",
+      "bytes": 11620,
+      "lineCount": 388,
+      "features": {
+        "htmlMutation": {
+          "count": 1,
+          "lines": [376],
+          "priority": "P1"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/qr-studio/assets/qr-studio.js",
+      "area": "addon",
+      "bytes": 61799,
+      "lineCount": 1317,
+      "features": {
+        "tableMarkup": {
+          "count": 2,
+          "lines": [1121, 1157],
+          "priority": "P0"
+        },
+        "infiniteTable": {
+          "count": 1,
+          "lines": [1055],
+          "priority": "P0"
+        },
+        "tabCandidate": {
+          "count": 15,
+          "lines": [131, 132, 134, 136, 138, 140, 174, 184],
+          "priority": "P0"
+        },
+        "textarea": {
+          "count": 2,
+          "lines": [307, 794],
+          "priority": "P1"
+        },
+        "select": {
+          "count": 8,
+          "lines": [644, 653, 662, 676, 710, 780, 886, 888],
+          "priority": "P1"
+        },
+        "fileInput": {
+          "count": 4,
+          "lines": [323, 338, 685, 1203],
+          "priority": "P1"
+        },
+        "maxLength": {
+          "count": 8,
+          "lines": [354, 619, 622, 625, 675, 786, 789, 791],
+          "priority": "P1"
+        },
+        "clipboard": {
+          "count": 1,
+          "lines": [1217],
+          "priority": "P1"
+        },
+        "toastApi": {
+          "count": 3,
+          "lines": [165, 1060, 1188],
+          "priority": "P0"
+        },
+        "swal": {
+          "count": 2,
+          "lines": [994, 1012],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 20,
+          "lines": [69, 70, 120, 183, 246, 327, 343, 717],
+          "priority": "P0"
+        },
+        "htmlMutation": {
+          "count": 7,
+          "lines": [124, 610, 772, 881, 1123, 1159, 1194],
+          "priority": "P1"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/qr-studio/views/public-qr.ejs",
+      "area": "addon",
+      "bytes": 1107,
+      "lineCount": 22,
+      "features": {}
+    },
+    {
+      "path": "examples/addons/telegram-bot/views/admin.ejs",
+      "area": "addon",
+      "bytes": 24467,
+      "lineCount": 121,
+      "features": {
+        "tableMarkup": {
+          "count": 5,
+          "lines": [51, 74, 79, 117, 118],
+          "priority": "P0"
+        },
+        "tabCandidate": {
+          "count": 6,
+          "lines": [14, 33, 51, 79, 82, 111],
+          "priority": "P0"
+        },
+        "textarea": {
+          "count": 8,
+          "lines": [25, 29, 48, 59, 63, 95, 109, 110],
+          "priority": "P1"
+        },
+        "select": {
+          "count": 6,
+          "lines": [26, 44, 54, 57, 66, 88],
+          "priority": "P1"
+        },
+        "maxLength": {
+          "count": 18,
+          "lines": [24, 29, 45, 51, 59, 60, 62, 68],
+          "priority": "P1"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/uptime-monitor/assets/uptime-monitor.js",
+      "area": "addon",
+      "bytes": 10311,
+      "lineCount": 260,
+      "features": {
+        "maxLength": {
+          "count": 2,
+          "lines": [47, 51],
+          "priority": "P1"
+        },
+        "swal": {
+          "count": 1,
+          "lines": [184],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 2,
+          "lines": [88, 225],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/url-shortener/assets/public-url-share.js",
+      "area": "addon",
+      "bytes": 3240,
+      "lineCount": 91,
+      "features": {
+        "toastApi": {
+          "count": 1,
+          "lines": [83],
+          "priority": "P0"
+        },
+        "domEvent": {
+          "count": 3,
+          "lines": [63, 68, 88],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/url-shortener/views/public-url.ejs",
+      "area": "addon",
+      "bytes": 1530,
+      "lineCount": 29,
+      "features": {
+        "maxLength": {
+          "count": 1,
+          "lines": [14],
+          "priority": "P1"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/website-crawler/assets/crawler.js",
+      "area": "addon",
+      "bytes": 8593,
+      "lineCount": 241,
+      "features": {
+        "toastApi": {
+          "count": 4,
+          "lines": [137, 163, 214, 216],
+          "priority": "P0"
+        },
+        "swal": {
+          "count": 1,
+          "lines": [154],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 2,
+          "lines": [168, 221],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/website-crawler/views/crawler.ejs",
+      "area": "addon",
+      "bytes": 6275,
+      "lineCount": 29,
+      "features": {
+        "tabCandidate": {
+          "count": 1,
+          "lines": [27],
+          "priority": "P0"
+        },
+        "textarea": {
+          "count": 6,
+          "lines": [6, 7, 8, 15, 16, 21],
+          "priority": "P1"
+        },
+        "select": {
+          "count": 3,
+          "lines": [5, 9, 14],
+          "priority": "P1"
+        },
+        "maxLength": {
+          "count": 1,
+          "lines": [4],
+          "priority": "P1"
+        }
+      }
+    },
+    {
+      "path": "public/css/custom.css",
+      "area": "custom-css",
+      "bytes": 13183,
+      "lineCount": 478,
+      "features": {
+        "importantCss": {
+          "count": 13,
+          "lines": [46, 72, 73, 74, 75, 80, 86, 94],
+          "priority": "P2"
+        }
+      }
+    },
+    {
+      "path": "public/css/home.css",
+      "area": "custom-css",
+      "bytes": 4118,
+      "lineCount": 219,
+      "features": {
+        "importantCss": {
+          "count": 2,
+          "lines": [17, 207],
+          "priority": "P2"
+        }
+      }
+    },
+    {
+      "path": "public/css/mobile-shell.css",
+      "area": "custom-css",
+      "bytes": 12693,
+      "lineCount": 451,
+      "features": {
+        "importantCss": {
+          "count": 34,
+          "lines": [59, 65, 205, 211, 215, 216, 236, 238],
+          "priority": "P2"
+        }
+      }
+    },
+    {
+      "path": "public/css/notifications.css",
+      "area": "custom-css",
+      "bytes": 1589,
+      "lineCount": 45,
+      "features": {
+        "importantCss": {
+          "count": 2,
+          "lines": [30, 41],
+          "priority": "P2"
+        }
+      }
+    },
+    {
+      "path": "public/css/ui-feedback.css",
+      "area": "custom-css",
+      "bytes": 1236,
+      "lineCount": 59,
+      "features": {}
+    },
+    {
+      "path": "public/custom/custom.css",
+      "area": "custom-css",
+      "bytes": 48,
+      "lineCount": 2,
+      "features": {}
+    },
+    {
+      "path": "public/custom/custom.js",
+      "area": "app-js",
+      "bytes": 69,
+      "lineCount": 3,
+      "features": {}
+    },
+    {
+      "path": "public/js/addon-catalog.js",
+      "area": "app-js",
+      "bytes": 4501,
+      "lineCount": 111,
+      "features": {
+        "toastApi": {
+          "count": 3,
+          "lines": [24, 34, 104],
+          "priority": "P0"
+        },
+        "domEvent": {
+          "count": 2,
+          "lines": [90, 108],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/addon-examples.js",
+      "area": "app-js",
+      "bytes": 11912,
+      "lineCount": 294,
+      "features": {
+        "toastApi": {
+          "count": 4,
+          "lines": [102, 111, 128, 134],
+          "priority": "P0"
+        },
+        "swal": {
+          "count": 1,
+          "lines": [86],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 4,
+          "lines": [209, 219, 287, 291],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/addon-manage.js",
+      "area": "app-js",
+      "bytes": 12142,
+      "lineCount": 259,
+      "features": {
+        "tabCandidate": {
+          "count": 2,
+          "lines": [118, 163],
+          "priority": "P0"
+        },
+        "toastApi": {
+          "count": 2,
+          "lines": [79, 252],
+          "priority": "P0"
+        },
+        "domEvent": {
+          "count": 7,
+          "lines": [115, 127, 166, 170, 175, 225, 256],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/addon-manager.js",
+      "area": "app-js",
+      "bytes": 29807,
+      "lineCount": 706,
+      "features": {
+        "tableMarkup": {
+          "count": 1,
+          "lines": [89],
+          "priority": "P0"
+        },
+        "infiniteTable": {
+          "count": 1,
+          "lines": [689],
+          "priority": "P0"
+        },
+        "tabCandidate": {
+          "count": 2,
+          "lines": [64, 66],
+          "priority": "P0"
+        },
+        "select": {
+          "count": 1,
+          "lines": [411],
+          "priority": "P1"
+        },
+        "fileInput": {
+          "count": 1,
+          "lines": [141],
+          "priority": "P1"
+        },
+        "maxLength": {
+          "count": 2,
+          "lines": [529, 587],
+          "priority": "P1"
+        },
+        "toastApi": {
+          "count": 1,
+          "lines": [38],
+          "priority": "P0"
+        },
+        "swal": {
+          "count": 3,
+          "lines": [294, 494, 649],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 4,
+          "lines": [43, 160, 551, 600],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/addon-menu.js",
+      "area": "app-js",
+      "bytes": 1571,
+      "lineCount": 51,
+      "features": {
+        "domEvent": {
+          "count": 3,
+          "lines": [42, 43, 46],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/admin-assistant.js",
+      "area": "app-js",
+      "bytes": 30435,
+      "lineCount": 781,
+      "features": {
+        "tabCandidate": {
+          "count": 1,
+          "lines": [10],
+          "priority": "P0"
+        },
+        "textarea": {
+          "count": 2,
+          "lines": [86, 248],
+          "priority": "P1"
+        },
+        "select": {
+          "count": 4,
+          "lines": [70, 101, 149, 258],
+          "priority": "P1"
+        },
+        "maxLength": {
+          "count": 6,
+          "lines": [47, 51, 88, 135, 187, 251],
+          "priority": "P1"
+        },
+        "toastApi": {
+          "count": 8,
+          "lines": [223, 350, 371, 507, 599, 618, 694, 734],
+          "priority": "P0"
+        },
+        "swal": {
+          "count": 2,
+          "lines": [362, 585],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 18,
+          "lines": [201, 204, 384, 387, 388, 389, 493, 519],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/admin-docker-build.js",
+      "area": "app-js",
+      "bytes": 9419,
+      "lineCount": 263,
+      "features": {
+        "tableMarkup": {
+          "count": 1,
+          "lines": [28],
+          "priority": "P0"
+        },
+        "tabCandidate": {
+          "count": 1,
+          "lines": [94],
+          "priority": "P0"
+        },
+        "toastApi": {
+          "count": 5,
+          "lines": [69, 194, 206, 229, 237],
+          "priority": "P0"
+        },
+        "swal": {
+          "count": 2,
+          "lines": [185, 218],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 3,
+          "lines": [96, 255, 259],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/admin-docker-detail.js",
+      "area": "app-js",
+      "bytes": 9098,
+      "lineCount": 232,
+      "features": {
+        "tabCandidate": {
+          "count": 2,
+          "lines": [24, 59],
+          "priority": "P0"
+        },
+        "select": {
+          "count": 1,
+          "lines": [41],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 7,
+          "lines": [194, 195, 196, 197, 198, 199, 203],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/admin-docker-operations.js",
+      "area": "app-js",
+      "bytes": 6625,
+      "lineCount": 186,
+      "features": {
+        "tableMarkup": {
+          "count": 1,
+          "lines": [20],
+          "priority": "P0"
+        },
+        "tabCandidate": {
+          "count": 1,
+          "lines": [64],
+          "priority": "P0"
+        },
+        "toastApi": {
+          "count": 6,
+          "lines": [70, 73, 127, 139, 161, 165],
+          "priority": "P0"
+        },
+        "swal": {
+          "count": 2,
+          "lines": [118, 152],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 2,
+          "lines": [66, 170],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/admin-docker.js",
+      "area": "app-js",
+      "bytes": 12861,
+      "lineCount": 325,
+      "features": {
+        "tableMarkup": {
+          "count": 1,
+          "lines": [67],
+          "priority": "P0"
+        },
+        "infiniteTable": {
+          "count": 1,
+          "lines": [239],
+          "priority": "P0"
+        },
+        "tabCandidate": {
+          "count": 1,
+          "lines": [31],
+          "priority": "P0"
+        },
+        "select": {
+          "count": 2,
+          "lines": [60, 61],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 5,
+          "lines": [293, 294, 295, 296, 300],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/admin-operations.js",
+      "area": "app-js",
+      "bytes": 26105,
+      "lineCount": 636,
+      "features": {
+        "infiniteTable": {
+          "count": 1,
+          "lines": [487],
+          "priority": "P0"
+        },
+        "toastApi": {
+          "count": 21,
+          "lines": [31, 95, 97, 110, 112, 140, 144, 156],
+          "priority": "P0"
+        },
+        "swal": {
+          "count": 5,
+          "lines": [13, 132, 172, 430, 448],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 1,
+          "lines": [510],
+          "priority": "P0"
+        },
+        "htmlMutation": {
+          "count": 1,
+          "lines": [261],
+          "priority": "P1"
+        }
+      }
+    },
+    {
+      "path": "public/js/admin-ssh.js",
+      "area": "app-js",
+      "bytes": 11125,
+      "lineCount": 278,
+      "features": {
+        "textarea": {
+          "count": 1,
+          "lines": [25],
+          "priority": "P1"
+        },
+        "select": {
+          "count": 1,
+          "lines": [70],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 4,
+          "lines": [89, 207, 253, 260],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/admin-tracing.js",
+      "area": "app-js",
+      "bytes": 13816,
+      "lineCount": 356,
+      "features": {
+        "tableMarkup": {
+          "count": 1,
+          "lines": [105],
+          "priority": "P0"
+        },
+        "infiniteTable": {
+          "count": 1,
+          "lines": [243],
+          "priority": "P0"
+        },
+        "tabCandidate": {
+          "count": 2,
+          "lines": [29, 44],
+          "priority": "P0"
+        },
+        "maxLength": {
+          "count": 1,
+          "lines": [91],
+          "priority": "P1"
+        },
+        "toastApi": {
+          "count": 6,
+          "lines": [300, 306, 309, 318, 331, 345],
+          "priority": "P0"
+        },
+        "domEvent": {
+          "count": 4,
+          "lines": [231, 282, 286, 314],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/admin-updates.js",
+      "area": "app-js",
+      "bytes": 29083,
+      "lineCount": 685,
+      "features": {
+        "tableMarkup": {
+          "count": 1,
+          "lines": [373],
+          "priority": "P0"
+        },
+        "tabCandidate": {
+          "count": 2,
+          "lines": [30, 41],
+          "priority": "P0"
+        },
+        "toastApi": {
+          "count": 9,
+          "lines": [267, 273, 285, 454, 456, 626, 628, 640],
+          "priority": "P0"
+        },
+        "swal": {
+          "count": 2,
+          "lines": [444, 635],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 5,
+          "lines": [258, 279, 482, 621, 634],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/admin.js",
+      "area": "admin",
+      "bytes": 25345,
+      "lineCount": 676,
+      "features": {
+        "tableMarkup": {
+          "count": 1,
+          "lines": [147],
+          "priority": "P0"
+        },
+        "tabCandidate": {
+          "count": 12,
+          "lines": [466, 472, 475, 588, 589, 590, 591, 613],
+          "priority": "P0"
+        },
+        "select": {
+          "count": 1,
+          "lines": [128],
+          "priority": "P1"
+        },
+        "toastApi": {
+          "count": 1,
+          "lines": [169],
+          "priority": "P0"
+        },
+        "domEvent": {
+          "count": 9,
+          "lines": [106, 116, 258, 259, 476, 616, 657, 658],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/admin/addons.js",
+      "area": "admin",
+      "bytes": 592,
+      "lineCount": 24,
+      "features": {}
+    },
+    {
+      "path": "public/js/admin/affiliate.js",
+      "area": "admin",
+      "bytes": 642,
+      "lineCount": 25,
+      "features": {}
+    },
+    {
+      "path": "public/js/admin/analytics.js",
+      "area": "admin",
+      "bytes": 33619,
+      "lineCount": 773,
+      "features": {
+        "tableMarkup": {
+          "count": 4,
+          "lines": [229, 328, 410, 535],
+          "priority": "P0"
+        },
+        "infiniteTable": {
+          "count": 1,
+          "lines": [684],
+          "priority": "P0"
+        },
+        "tabCandidate": {
+          "count": 1,
+          "lines": [665],
+          "priority": "P0"
+        },
+        "domEvent": {
+          "count": 3,
+          "lines": [132, 394, 677],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/admin/android.js",
+      "area": "admin",
+      "bytes": 34142,
+      "lineCount": 865,
+      "features": {
+        "tableMarkup": {
+          "count": 4,
+          "lines": [305, 393, 496, 729],
+          "priority": "P0"
+        },
+        "infiniteTable": {
+          "count": 4,
+          "lines": [312, 421, 520, 737],
+          "priority": "P0"
+        },
+        "select": {
+          "count": 1,
+          "lines": [385],
+          "priority": "P1"
+        },
+        "maxLength": {
+          "count": 2,
+          "lines": [383, 494],
+          "priority": "P1"
+        },
+        "swal": {
+          "count": 8,
+          "lines": [65, 81, 202, 480, 565, 581, 716, 720],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 12,
+          "lines": [283, 284, 285, 286, 439, 538, 618, 621],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/admin/automation-batches.js",
+      "area": "admin",
+      "bytes": 11445,
+      "lineCount": 335,
+      "features": {
+        "tableMarkup": {
+          "count": 2,
+          "lines": [49, 106],
+          "priority": "P0"
+        },
+        "infiniteTable": {
+          "count": 3,
+          "lines": [161, 207, 259],
+          "priority": "P0"
+        },
+        "tabCandidate": {
+          "count": 1,
+          "lines": [101],
+          "priority": "P0"
+        },
+        "select": {
+          "count": 1,
+          "lines": [29],
+          "priority": "P1"
+        },
+        "swal": {
+          "count": 2,
+          "lines": [85, 237],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 1,
+          "lines": [182],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/admin/automation-packages.js",
+      "area": "admin",
+      "bytes": 7797,
+      "lineCount": 228,
+      "features": {
+        "tableMarkup": {
+          "count": 1,
+          "lines": [42],
+          "priority": "P0"
+        },
+        "infiniteTable": {
+          "count": 1,
+          "lines": [164],
+          "priority": "P0"
+        },
+        "tabCandidate": {
+          "count": 1,
+          "lines": [38],
+          "priority": "P0"
+        },
+        "swal": {
+          "count": 4,
+          "lines": [65, 85, 112, 138],
+          "priority": "P1"
+        }
+      }
+    },
+    {
+      "path": "public/js/admin/automation-triggers.js",
+      "area": "admin",
+      "bytes": 8465,
+      "lineCount": 236,
+      "features": {
+        "tableMarkup": {
+          "count": 1,
+          "lines": [81],
+          "priority": "P0"
+        },
+        "infiniteTable": {
+          "count": 1,
+          "lines": [167],
+          "priority": "P0"
+        },
+        "tabCandidate": {
+          "count": 1,
+          "lines": [77],
+          "priority": "P0"
+        },
+        "select": {
+          "count": 1,
+          "lines": [20],
+          "priority": "P1"
+        },
+        "swal": {
+          "count": 5,
+          "lines": [64, 70, 119, 128, 156],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 1,
+          "lines": [39],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/admin/automation.js",
+      "area": "admin",
+      "bytes": 35170,
+      "lineCount": 895,
+      "features": {
+        "tableMarkup": {
+          "count": 2,
+          "lines": [720, 800],
+          "priority": "P0"
+        },
+        "infiniteTable": {
+          "count": 1,
+          "lines": [606],
+          "priority": "P0"
+        },
+        "tabCandidate": {
+          "count": 5,
+          "lines": [37, 268, 385, 625, 797],
+          "priority": "P0"
+        },
+        "textarea": {
+          "count": 2,
+          "lines": [344, 748],
+          "priority": "P1"
+        },
+        "select": {
+          "count": 4,
+          "lines": [215, 242, 736, 784],
+          "priority": "P1"
+        },
+        "fileInput": {
+          "count": 2,
+          "lines": [82, 669],
+          "priority": "P1"
+        },
+        "swal": {
+          "count": 5,
+          "lines": [424, 463, 487, 571, 685],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 11,
+          "lines": [201, 223, 282, 291, 294, 300, 352, 672],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/admin/commerce.js",
+      "area": "admin",
+      "bytes": 636,
+      "lineCount": 25,
+      "features": {}
+    },
+    {
+      "path": "public/js/admin/deposits.js",
+      "area": "admin",
+      "bytes": 638,
+      "lineCount": 25,
+      "features": {}
+    },
+    {
+      "path": "public/js/admin/mobile-app.js",
+      "area": "admin",
+      "bytes": 6276,
+      "lineCount": 163,
+      "features": {
+        "tabCandidate": {
+          "count": 1,
+          "lines": [131],
+          "priority": "P0"
+        },
+        "textarea": {
+          "count": 1,
+          "lines": [65],
+          "priority": "P1"
+        },
+        "toastApi": {
+          "count": 3,
+          "lines": [89, 117, 119],
+          "priority": "P0"
+        },
+        "swal": {
+          "count": 1,
+          "lines": [93],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 1,
+          "lines": [81],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/admin/osint.js",
+      "area": "admin",
+      "bytes": 9018,
+      "lineCount": 228,
+      "features": {
+        "tabCandidate": {
+          "count": 4,
+          "lines": [24, 109, 185, 221],
+          "priority": "P0"
+        },
+        "select": {
+          "count": 1,
+          "lines": [143],
+          "priority": "P1"
+        },
+        "toastApi": {
+          "count": 6,
+          "lines": [58, 60, 96, 181, 204, 207],
+          "priority": "P0"
+        },
+        "swal": {
+          "count": 2,
+          "lines": [45, 169],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 3,
+          "lines": [42, 89, 187],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/admin/security.js",
+      "area": "admin",
+      "bytes": 1370,
+      "lineCount": 45,
+      "features": {}
+    },
+    {
+      "path": "public/js/admin/seo.js",
+      "area": "admin",
+      "bytes": 26616,
+      "lineCount": 760,
+      "features": {
+        "tableMarkup": {
+          "count": 1,
+          "lines": [361],
+          "priority": "P0"
+        },
+        "tabCandidate": {
+          "count": 10,
+          "lines": [208, 218, 236, 240, 241, 253, 572, 613],
+          "priority": "P0"
+        },
+        "textarea": {
+          "count": 1,
+          "lines": [33],
+          "priority": "P1"
+        },
+        "swal": {
+          "count": 6,
+          "lines": [29, 88, 91, 228, 465, 554],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 3,
+          "lines": [43, 500, 698],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/admin/system.js",
+      "area": "admin",
+      "bytes": 62051,
+      "lineCount": 1454,
+      "features": {
+        "tableMarkup": {
+          "count": 3,
+          "lines": [495, 528, 1077],
+          "priority": "P0"
+        },
+        "infiniteTable": {
+          "count": 3,
+          "lines": [580, 739, 1098],
+          "priority": "P0"
+        },
+        "tabCandidate": {
+          "count": 2,
+          "lines": [1046, 1157],
+          "priority": "P0"
+        },
+        "textarea": {
+          "count": 2,
+          "lines": [183, 188],
+          "priority": "P1"
+        },
+        "select": {
+          "count": 1,
+          "lines": [231],
+          "priority": "P1"
+        },
+        "maxLength": {
+          "count": 3,
+          "lines": [99, 144, 191],
+          "priority": "P1"
+        },
+        "toastApi": {
+          "count": 10,
+          "lines": [364, 801, 806, 999, 1001, 1013, 1015, 1223],
+          "priority": "P0"
+        },
+        "swal": {
+          "count": 4,
+          "lines": [707, 964, 968, 1029],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 6,
+          "lines": [437, 438, 442, 444, 446, 1215],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/admin/users.js",
+      "area": "admin",
+      "bytes": 30851,
+      "lineCount": 699,
+      "features": {
+        "tableMarkup": {
+          "count": 1,
+          "lines": [76],
+          "priority": "P0"
+        },
+        "infiniteTable": {
+          "count": 1,
+          "lines": [116],
+          "priority": "P0"
+        },
+        "tabCandidate": {
+          "count": 2,
+          "lines": [364, 658],
+          "priority": "P0"
+        },
+        "maxLength": {
+          "count": 3,
+          "lines": [205, 298, 421],
+          "priority": "P1"
+        },
+        "toastApi": {
+          "count": 1,
+          "lines": [495],
+          "priority": "P0"
+        },
+        "swal": {
+          "count": 4,
+          "lines": [309, 344, 455, 474],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 5,
+          "lines": [99, 103, 255, 307, 489],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/admin/wallets.js",
+      "area": "admin",
+      "bytes": 4339,
+      "lineCount": 113,
+      "features": {
+        "tableMarkup": {
+          "count": 1,
+          "lines": [32],
+          "priority": "P0"
+        },
+        "infiniteTable": {
+          "count": 1,
+          "lines": [79],
+          "priority": "P0"
+        },
+        "tabCandidate": {
+          "count": 1,
+          "lines": [26],
+          "priority": "P0"
+        },
+        "domEvent": {
+          "count": 1,
+          "lines": [85],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/admin/website.js",
+      "area": "admin",
+      "bytes": 69541,
+      "lineCount": 1608,
+      "features": {
+        "tableMarkup": {
+          "count": 1,
+          "lines": [184],
+          "priority": "P0"
+        },
+        "infiniteTable": {
+          "count": 1,
+          "lines": [271],
+          "priority": "P0"
+        },
+        "tabCandidate": {
+          "count": 8,
+          "lines": [318, 334, 551, 578, 905, 1103, 1206, 1457],
+          "priority": "P0"
+        },
+        "textarea": {
+          "count": 5,
+          "lines": [117, 400, 798, 1172, 1425],
+          "priority": "P1"
+        },
+        "select": {
+          "count": 3,
+          "lines": [772, 823, 1405],
+          "priority": "P1"
+        },
+        "fileInput": {
+          "count": 2,
+          "lines": [545, 572],
+          "priority": "P1"
+        },
+        "maxLength": {
+          "count": 13,
+          "lines": [386, 403, 793, 801, 841, 982, 1007, 1019],
+          "priority": "P1"
+        },
+        "customCounterCandidate": {
+          "count": 6,
+          "lines": [69, 71, 803, 804, 1432, 1433],
+          "priority": "P1"
+        },
+        "toastApi": {
+          "count": 1,
+          "lines": [307],
+          "priority": "P0"
+        },
+        "swal": {
+          "count": 3,
+          "lines": [239, 878, 1551],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 20,
+          "lines": [78, 158, 451, 591, 596, 606, 656, 666],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/affiliate.js",
+      "area": "app-js",
+      "bytes": 14031,
+      "lineCount": 373,
+      "features": {
+        "tabCandidate": {
+          "count": 1,
+          "lines": [35],
+          "priority": "P0"
+        },
+        "select": {
+          "count": 1,
+          "lines": [111],
+          "priority": "P1"
+        },
+        "clipboard": {
+          "count": 1,
+          "lines": [200],
+          "priority": "P1"
+        },
+        "toastApi": {
+          "count": 5,
+          "lines": [32, 65, 141, 201, 365],
+          "priority": "P0"
+        },
+        "swal": {
+          "count": 5,
+          "lines": [94, 145, 258, 261, 277],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 6,
+          "lines": [37, 90, 128, 364, 367, 371],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/api-keys.js",
+      "area": "app-js",
+      "bytes": 6184,
+      "lineCount": 175,
+      "features": {
+        "toastApi": {
+          "count": 8,
+          "lines": [75, 77, 90, 92, 103, 130, 147, 149],
+          "priority": "P0"
+        },
+        "swal": {
+          "count": 2,
+          "lines": [70, 86],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 3,
+          "lines": [169, 170, 173],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/api-management.js",
+      "area": "app-js",
+      "bytes": 15633,
+      "lineCount": 432,
+      "features": {
+        "tableMarkup": {
+          "count": 2,
+          "lines": [154, 235],
+          "priority": "P0"
+        },
+        "infiniteTable": {
+          "count": 2,
+          "lines": [266, 406],
+          "priority": "P0"
+        },
+        "tabCandidate": {
+          "count": 2,
+          "lines": [27, 147],
+          "priority": "P0"
+        },
+        "select": {
+          "count": 2,
+          "lines": [124, 140],
+          "priority": "P1"
+        },
+        "maxLength": {
+          "count": 3,
+          "lines": [79, 81, 138],
+          "priority": "P1"
+        },
+        "toastApi": {
+          "count": 6,
+          "lines": [53, 178, 273, 309, 323, 392],
+          "priority": "P0"
+        },
+        "swal": {
+          "count": 2,
+          "lines": [302, 319],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 7,
+          "lines": [50, 122, 375, 400, 401, 402, 403],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/audit-log.js",
+      "area": "app-js",
+      "bytes": 11274,
+      "lineCount": 291,
+      "features": {
+        "tableMarkup": {
+          "count": 2,
+          "lines": [65, 135],
+          "priority": "P0"
+        },
+        "infiniteTable": {
+          "count": 1,
+          "lines": [261],
+          "priority": "P0"
+        },
+        "toastApi": {
+          "count": 1,
+          "lines": [226],
+          "priority": "P0"
+        },
+        "domEvent": {
+          "count": 3,
+          "lines": [253, 257, 279],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/core-platform-guide.js",
+      "area": "app-js",
+      "bytes": 5275,
+      "lineCount": 138,
+      "features": {
+        "tabCandidate": {
+          "count": 2,
+          "lines": [46, 63],
+          "priority": "P0"
+        },
+        "domEvent": {
+          "count": 3,
+          "lines": [65, 122, 126],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/core-platform.js",
+      "area": "app-js",
+      "bytes": 126174,
+      "lineCount": 3163,
+      "features": {
+        "tableMarkup": {
+          "count": 1,
+          "lines": [39],
+          "priority": "P0"
+        },
+        "infiniteTable": {
+          "count": 4,
+          "lines": [563, 1159, 1386, 3074],
+          "priority": "P0"
+        },
+        "tabCandidate": {
+          "count": 14,
+          "lines": [84, 126, 142, 143, 164, 212, 508, 1068],
+          "priority": "P0"
+        },
+        "textarea": {
+          "count": 3,
+          "lines": [852, 2757, 2773],
+          "priority": "P1"
+        },
+        "select": {
+          "count": 6,
+          "lines": [168, 196, 1002, 1016, 2926, 2938],
+          "priority": "P1"
+        },
+        "maxLength": {
+          "count": 1,
+          "lines": [208],
+          "priority": "P1"
+        },
+        "toastApi": {
+          "count": 69,
+          "lines": [414, 417, 433, 444, 455, 458, 470, 524],
+          "priority": "P0"
+        },
+        "swal": {
+          "count": 16,
+          "lines": [241, 275, 398, 516, 969, 1715, 1963, 2090],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 37,
+          "lines": [88, 127, 423, 426, 429, 441, 442, 463],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/credentials.js",
+      "area": "app-js",
+      "bytes": 10631,
+      "lineCount": 272,
+      "features": {
+        "tableMarkup": {
+          "count": 1,
+          "lines": [66],
+          "priority": "P0"
+        },
+        "infiniteTable": {
+          "count": 1,
+          "lines": [256],
+          "priority": "P0"
+        },
+        "tabCandidate": {
+          "count": 1,
+          "lines": [38],
+          "priority": "P0"
+        },
+        "select": {
+          "count": 1,
+          "lines": [35],
+          "priority": "P1"
+        },
+        "maxLength": {
+          "count": 1,
+          "lines": [54],
+          "priority": "P1"
+        },
+        "toastApi": {
+          "count": 6,
+          "lines": [126, 127, 130, 213, 240, 243],
+          "priority": "P0"
+        },
+        "swal": {
+          "count": 2,
+          "lines": [119, 230],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 6,
+          "lines": [105, 223, 250, 251, 252, 259],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/data-transfer.js",
+      "area": "app-js",
+      "bytes": 14394,
+      "lineCount": 393,
+      "features": {
+        "tableMarkup": {
+          "count": 2,
+          "lines": [112, 244],
+          "priority": "P0"
+        },
+        "infiniteTable": {
+          "count": 2,
+          "lines": [291, 375],
+          "priority": "P0"
+        },
+        "tabCandidate": {
+          "count": 1,
+          "lines": [51],
+          "priority": "P0"
+        },
+        "textarea": {
+          "count": 1,
+          "lines": [66],
+          "priority": "P1"
+        },
+        "fileInput": {
+          "count": 1,
+          "lines": [63],
+          "priority": "P1"
+        },
+        "toastApi": {
+          "count": 6,
+          "lines": [156, 188, 221, 297, 315, 365],
+          "priority": "P0"
+        },
+        "swal": {
+          "count": 1,
+          "lines": [307],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 6,
+          "lines": [139, 165, 174, 191, 301, 380],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/deposits.js",
+      "area": "app-js",
+      "bytes": 12996,
+      "lineCount": 342,
+      "features": {
+        "tabCandidate": {
+          "count": 1,
+          "lines": [18],
+          "priority": "P0"
+        },
+        "select": {
+          "count": 1,
+          "lines": [55],
+          "priority": "P1"
+        },
+        "maxLength": {
+          "count": 2,
+          "lines": [155, 168],
+          "priority": "P1"
+        },
+        "toastApi": {
+          "count": 4,
+          "lines": [67, 87, 241, 333],
+          "priority": "P0"
+        },
+        "swal": {
+          "count": 2,
+          "lines": [73, 78],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 6,
+          "lines": [20, 64, 197, 331, 336, 340],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/global-search.js",
+      "area": "app-js",
+      "bytes": 7611,
+      "lineCount": 226,
+      "features": {
+        "domEvent": {
+          "count": 7,
+          "lines": [129, 130, 183, 184, 201, 210, 212],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/home.js",
+      "area": "app-js",
+      "bytes": 1125,
+      "lineCount": 43,
+      "features": {
+        "domEvent": {
+          "count": 1,
+          "lines": [12],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/i18n.js",
+      "area": "app-js",
+      "bytes": 2520,
+      "lineCount": 74,
+      "features": {
+        "domEvent": {
+          "count": 1,
+          "lines": [25],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/language-editor.js",
+      "area": "app-js",
+      "bytes": 23748,
+      "lineCount": 630,
+      "features": {
+        "tabCandidate": {
+          "count": 2,
+          "lines": [80, 403],
+          "priority": "P0"
+        },
+        "textarea": {
+          "count": 2,
+          "lines": [168, 393],
+          "priority": "P1"
+        },
+        "select": {
+          "count": 4,
+          "lines": [61, 88, 97, 525],
+          "priority": "P1"
+        },
+        "maxLength": {
+          "count": 5,
+          "lines": [52, 57, 170, 344, 395],
+          "priority": "P1"
+        },
+        "toastApi": {
+          "count": 12,
+          "lines": [291, 294, 314, 316, 441, 443, 480, 509],
+          "priority": "P0"
+        },
+        "swal": {
+          "count": 3,
+          "lines": [73, 142, 306],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 9,
+          "lines": [30, 184, 406, 409, 452, 456, 460, 464],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/layout-editor.js",
+      "area": "app-js",
+      "bytes": 34690,
+      "lineCount": 877,
+      "features": {
+        "tabCandidate": {
+          "count": 1,
+          "lines": [53],
+          "priority": "P0"
+        },
+        "textarea": {
+          "count": 1,
+          "lines": [54],
+          "priority": "P1"
+        },
+        "fileInput": {
+          "count": 2,
+          "lines": [298, 764],
+          "priority": "P1"
+        },
+        "clipboard": {
+          "count": 1,
+          "lines": [796],
+          "priority": "P1"
+        },
+        "toastApi": {
+          "count": 6,
+          "lines": [81, 161, 192, 258, 797, 821],
+          "priority": "P0"
+        },
+        "swal": {
+          "count": 15,
+          "lines": [155, 248, 249, 307, 322, 337, 499, 501],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 2,
+          "lines": [867, 868],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/log-formatter.js",
+      "area": "app-js",
+      "bytes": 7323,
+      "lineCount": 172,
+      "features": {}
+    },
+    {
+      "path": "public/js/login-methods-admin.js",
+      "area": "app-js",
+      "bytes": 9761,
+      "lineCount": 248,
+      "features": {
+        "tabCandidate": {
+          "count": 1,
+          "lines": [115],
+          "priority": "P0"
+        },
+        "select": {
+          "count": 1,
+          "lines": [61],
+          "priority": "P1"
+        },
+        "toastApi": {
+          "count": 4,
+          "lines": [130, 132, 236, 238],
+          "priority": "P0"
+        },
+        "swal": {
+          "count": 1,
+          "lines": [122],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 4,
+          "lines": [43, 120, 207, 219],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/login-methods.js",
+      "area": "app-js",
+      "bytes": 10272,
+      "lineCount": 292,
+      "features": {
+        "toastApi": {
+          "count": 7,
+          "lines": [164, 202, 216, 239, 242, 276, 289],
+          "priority": "P0"
+        },
+        "domEvent": {
+          "count": 6,
+          "lines": [60, 73, 200, 206, 224, 248],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/mobile-dashboard.js",
+      "area": "app-js",
+      "bytes": 7347,
+      "lineCount": 164,
+      "features": {
+        "domEvent": {
+          "count": 9,
+          "lines": [139, 145, 151, 152, 153, 154, 155, 158],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/mobile-shell.js",
+      "area": "app-js",
+      "bytes": 5134,
+      "lineCount": 127,
+      "features": {
+        "tabCandidate": {
+          "count": 5,
+          "lines": [8, 28, 29, 49, 89],
+          "priority": "P0"
+        },
+        "domEvent": {
+          "count": 6,
+          "lines": [81, 88, 96, 116, 120, 121],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/native-captcha.js",
+      "area": "app-js",
+      "bytes": 3427,
+      "lineCount": 79,
+      "features": {
+        "toastApi": {
+          "count": 2,
+          "lines": [9, 63],
+          "priority": "P0"
+        },
+        "domEvent": {
+          "count": 3,
+          "lines": [28, 29, 48],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/notifications.js",
+      "area": "app-js",
+      "bytes": 16073,
+      "lineCount": 396,
+      "features": {
+        "tabCandidate": {
+          "count": 1,
+          "lines": [223],
+          "priority": "P0"
+        },
+        "toastApi": {
+          "count": 9,
+          "lines": [171, 202, 205, 259, 286, 312, 325, 372],
+          "priority": "P0"
+        },
+        "swal": {
+          "count": 1,
+          "lines": [196],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 12,
+          "lines": [122, 154, 192, 225, 267, 275, 276, 315],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/passkeys.js",
+      "area": "app-js",
+      "bytes": 8535,
+      "lineCount": 233,
+      "features": {
+        "tabCandidate": {
+          "count": 1,
+          "lines": [96],
+          "priority": "P0"
+        },
+        "toastApi": {
+          "count": 5,
+          "lines": [8, 103, 115, 140, 164],
+          "priority": "P0"
+        },
+        "swal": {
+          "count": 5,
+          "lines": [41, 45, 100, 111, 152],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 8,
+          "lines": [98, 109, 150, 173, 198, 228, 229, 230],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/profile-activity.js",
+      "area": "app-js",
+      "bytes": 9454,
+      "lineCount": 230,
+      "features": {
+        "toastApi": {
+          "count": 2,
+          "lines": [195, 209],
+          "priority": "P0"
+        },
+        "domEvent": {
+          "count": 3,
+          "lines": [189, 204, 227],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/profile-info.js",
+      "area": "app-js",
+      "bytes": 2896,
+      "lineCount": 66,
+      "features": {
+        "domEvent": {
+          "count": 5,
+          "lines": [10, 31, 32, 41, 63],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/profile-login-methods.js",
+      "area": "app-js",
+      "bytes": 5491,
+      "lineCount": 129,
+      "features": {
+        "tabCandidate": {
+          "count": 1,
+          "lines": [51],
+          "priority": "P0"
+        },
+        "toastApi": {
+          "count": 5,
+          "lines": [73, 88, 97, 118, 119],
+          "priority": "P0"
+        },
+        "swal": {
+          "count": 1,
+          "lines": [58],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 4,
+          "lines": [56, 106, 122, 126],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/profile-login-security.js",
+      "area": "app-js",
+      "bytes": 10313,
+      "lineCount": 234,
+      "features": {
+        "toastApi": {
+          "count": 7,
+          "lines": [117, 120, 183, 186, 196, 217, 220],
+          "priority": "P0"
+        },
+        "swal": {
+          "count": 3,
+          "lines": [108, 176, 207],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 6,
+          "lines": [107, 175, 202, 225, 227, 231],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/profile-notifications.js",
+      "area": "app-js",
+      "bytes": 3067,
+      "lineCount": 82,
+      "features": {
+        "ktComponent": {
+          "count": 2,
+          "lines": [59, 71],
+          "priority": "P0"
+        },
+        "domEvent": {
+          "count": 2,
+          "lines": [50, 79],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/profile-settings-2.js",
+      "area": "app-js",
+      "bytes": 6563,
+      "lineCount": 149,
+      "features": {
+        "clipboard": {
+          "count": 1,
+          "lines": [68],
+          "priority": "P1"
+        },
+        "toastApi": {
+          "count": 2,
+          "lines": [18, 69],
+          "priority": "P0"
+        },
+        "domEvent": {
+          "count": 7,
+          "lines": [28, 44, 65, 112, 127, 133, 146],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/profile-settings.js",
+      "area": "app-js",
+      "bytes": 1828,
+      "lineCount": 48,
+      "features": {
+        "toastApi": {
+          "count": 1,
+          "lines": [16],
+          "priority": "P0"
+        },
+        "domEvent": {
+          "count": 2,
+          "lines": [19, 45],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/pwa.js",
+      "area": "app-js",
+      "bytes": 1653,
+      "lineCount": 51,
+      "features": {
+        "domEvent": {
+          "count": 4,
+          "lines": [29, 35, 36, 39],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/recent-auth.js",
+      "area": "app-js",
+      "bytes": 1736,
+      "lineCount": 52,
+      "features": {
+        "toastApi": {
+          "count": 1,
+          "lines": [37],
+          "priority": "P0"
+        },
+        "swal": {
+          "count": 1,
+          "lines": [21],
+          "priority": "P1"
+        }
+      }
+    },
+    {
+      "path": "public/js/release-smoke.js",
+      "area": "app-js",
+      "bytes": 7723,
+      "lineCount": 210,
+      "features": {
+        "tabCandidate": {
+          "count": 2,
+          "lines": [36, 138],
+          "priority": "P0"
+        },
+        "toastApi": {
+          "count": 1,
+          "lines": [47],
+          "priority": "P0"
+        },
+        "domEvent": {
+          "count": 3,
+          "lines": [140, 170, 181],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/scripts.js",
+      "area": "app-js",
+      "bytes": 84448,
+      "lineCount": 2183,
+      "features": {
+        "tabCandidate": {
+          "count": 3,
+          "lines": [479, 1186, 1274],
+          "priority": "P0"
+        },
+        "toastApi": {
+          "count": 8,
+          "lines": [1689, 1692, 1813, 1869, 1882, 1898, 2144, 2158],
+          "priority": "P0"
+        },
+        "swal": {
+          "count": 3,
+          "lines": [663, 890, 1686],
+          "priority": "P1"
+        },
+        "ktComponent": {
+          "count": 10,
+          "lines": [296, 301, 304, 307, 322, 1152, 2090, 2102],
+          "priority": "P0"
+        },
+        "domEvent": {
+          "count": 47,
+          "lines": [121, 277, 278, 378, 379, 421, 424, 433],
+          "priority": "P0"
+        },
+        "htmlMutation": {
+          "count": 3,
+          "lines": [95, 1076, 1499],
+          "priority": "P1"
+        }
+      }
+    },
+    {
+      "path": "public/js/security-defense.js",
+      "area": "app-js",
+      "bytes": 24694,
+      "lineCount": 625,
+      "features": {
+        "tableMarkup": {
+          "count": 1,
+          "lines": [63],
+          "priority": "P0"
+        },
+        "tabCandidate": {
+          "count": 2,
+          "lines": [88, 225],
+          "priority": "P0"
+        },
+        "textarea": {
+          "count": 1,
+          "lines": [173],
+          "priority": "P1"
+        },
+        "select": {
+          "count": 2,
+          "lines": [203, 244],
+          "priority": "P1"
+        },
+        "toastApi": {
+          "count": 15,
+          "lines": [419, 422, 496, 499, 509, 512, 533, 536],
+          "priority": "P0"
+        },
+        "swal": {
+          "count": 1,
+          "lines": [559],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 7,
+          "lines": [476, 505, 516, 542, 554, 583, 613],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/shop.js",
+      "area": "app-js",
+      "bytes": 20490,
+      "lineCount": 544,
+      "features": {
+        "tabCandidate": {
+          "count": 6,
+          "lines": [18, 76, 83, 84, 86, 437],
+          "priority": "P0"
+        },
+        "maxLength": {
+          "count": 4,
+          "lines": [217, 218, 219, 220],
+          "priority": "P1"
+        },
+        "toastApi": {
+          "count": 7,
+          "lines": [92, 99, 131, 164, 273, 382, 536],
+          "priority": "P0"
+        },
+        "swal": {
+          "count": 5,
+          "lines": [115, 151, 155, 321, 378],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 6,
+          "lines": [20, 229, 236, 535, 538, 542],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/slo-capacity.js",
+      "area": "app-js",
+      "bytes": 18664,
+      "lineCount": 442,
+      "features": {
+        "tableMarkup": {
+          "count": 2,
+          "lines": [77, 219],
+          "priority": "P0"
+        },
+        "tabCandidate": {
+          "count": 1,
+          "lines": [48],
+          "priority": "P0"
+        },
+        "toastApi": {
+          "count": 3,
+          "lines": [378, 394, 397],
+          "priority": "P0"
+        },
+        "domEvent": {
+          "count": 3,
+          "lines": [385, 402, 430],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/standalone-navigation.js",
+      "area": "app-js",
+      "bytes": 4641,
+      "lineCount": 123,
+      "features": {
+        "tabCandidate": {
+          "count": 1,
+          "lines": [69],
+          "priority": "P0"
+        },
+        "domEvent": {
+          "count": 5,
+          "lines": [19, 71, 100, 120, 121],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/system-guide.js",
+      "area": "app-js",
+      "bytes": 5183,
+      "lineCount": 132,
+      "features": {
+        "tabCandidate": {
+          "count": 3,
+          "lines": [42, 55, 124],
+          "priority": "P0"
+        },
+        "domEvent": {
+          "count": 2,
+          "lines": [29, 68],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/system-health.js",
+      "area": "app-js",
+      "bytes": 15313,
+      "lineCount": 351,
+      "features": {
+        "toastApi": {
+          "count": 4,
+          "lines": [225, 261, 269, 271],
+          "priority": "P0"
+        },
+        "domEvent": {
+          "count": 1,
+          "lines": [337],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/system-tasks.js",
+      "area": "app-js",
+      "bytes": 8194,
+      "lineCount": 197,
+      "features": {
+        "domEvent": {
+          "count": 1,
+          "lines": [181],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/trash.js",
+      "area": "app-js",
+      "bytes": 6904,
+      "lineCount": 206,
+      "features": {
+        "tableMarkup": {
+          "count": 1,
+          "lines": [33],
+          "priority": "P0"
+        },
+        "infiniteTable": {
+          "count": 1,
+          "lines": [172],
+          "priority": "P0"
+        },
+        "tabCandidate": {
+          "count": 1,
+          "lines": [26],
+          "priority": "P0"
+        },
+        "select": {
+          "count": 1,
+          "lines": [24],
+          "priority": "P1"
+        },
+        "toastApi": {
+          "count": 3,
+          "lines": [54, 98, 113],
+          "priority": "P0"
+        },
+        "swal": {
+          "count": 2,
+          "lines": [93, 111],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 2,
+          "lines": [170, 171],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/ui-feedback.js",
+      "area": "app-js",
+      "bytes": 6390,
+      "lineCount": 172,
+      "features": {
+        "toastApi": {
+          "count": 4,
+          "lines": [22, 113, 117, 160],
+          "priority": "P0"
+        },
+        "swal": {
+          "count": 1,
+          "lines": [121],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 5,
+          "lines": [71, 72, 73, 74, 75],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/wallet.js",
+      "area": "app-js",
+      "bytes": 11324,
+      "lineCount": 305,
+      "features": {
+        "tableMarkup": {
+          "count": 1,
+          "lines": [48],
+          "priority": "P0"
+        },
+        "infiniteTable": {
+          "count": 1,
+          "lines": [144],
+          "priority": "P0"
+        },
+        "tabCandidate": {
+          "count": 1,
+          "lines": [18],
+          "priority": "P0"
+        },
+        "textarea": {
+          "count": 1,
+          "lines": [168],
+          "priority": "P1"
+        },
+        "select": {
+          "count": 1,
+          "lines": [154],
+          "priority": "P1"
+        },
+        "maxLength": {
+          "count": 1,
+          "lines": [170],
+          "priority": "P1"
+        },
+        "toastApi": {
+          "count": 3,
+          "lines": [62, 247, 297],
+          "priority": "P0"
+        },
+        "swal": {
+          "count": 1,
+          "lines": [225],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 5,
+          "lines": [20, 214, 296, 299, 303],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "public/js/webhooks.js",
+      "area": "app-js",
+      "bytes": 18865,
+      "lineCount": 490,
+      "features": {
+        "tableMarkup": {
+          "count": 1,
+          "lines": [144],
+          "priority": "P0"
+        },
+        "infiniteTable": {
+          "count": 2,
+          "lines": [391, 452],
+          "priority": "P0"
+        },
+        "tabCandidate": {
+          "count": 3,
+          "lines": [181, 185, 336],
+          "priority": "P0"
+        },
+        "select": {
+          "count": 2,
+          "lines": [162, 183],
+          "priority": "P1"
+        },
+        "maxLength": {
+          "count": 2,
+          "lines": [52, 178],
+          "priority": "P1"
+        },
+        "toastApi": {
+          "count": 8,
+          "lines": [105, 109, 132, 137, 327, 426, 458, 462],
+          "priority": "P0"
+        },
+        "swal": {
+          "count": 4,
+          "lines": [114, 246, 264, 338],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 9,
+          "lines": [101, 116, 300, 337, 458, 459, 464, 465],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "routers/pages.ejs",
+      "area": "view",
+      "bytes": 1719,
+      "lineCount": 122,
+      "features": {}
+    },
+    {
+      "path": "views/themes/default/account/activity.ejs",
+      "area": "view",
+      "bytes": 1073,
+      "lineCount": 22,
+      "features": {
+        "tabCandidate": {
+          "count": 1,
+          "lines": [16],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "views/themes/default/account/api-keys.ejs",
+      "area": "view",
+      "bytes": 1634,
+      "lineCount": 19,
+      "features": {
+        "tabCandidate": {
+          "count": 1,
+          "lines": [5],
+          "priority": "P0"
+        },
+        "maxLength": {
+          "count": 1,
+          "lines": [8],
+          "priority": "P1"
+        }
+      }
+    },
+    {
+      "path": "views/themes/default/account/content.ejs",
+      "area": "view",
+      "bytes": 3392,
+      "lineCount": 35,
+      "features": {
+        "tabCandidate": {
+          "count": 5,
+          "lines": [6, 23, 24, 25, 26],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "views/themes/default/account/info.ejs",
+      "area": "view",
+      "bytes": 3266,
+      "lineCount": 65,
+      "features": {
+        "tabCandidate": {
+          "count": 1,
+          "lines": [28],
+          "priority": "P0"
+        },
+        "fileInput": {
+          "count": 1,
+          "lines": [27],
+          "priority": "P1"
+        },
+        "maxLength": {
+          "count": 1,
+          "lines": [39],
+          "priority": "P1"
+        }
+      }
+    },
+    {
+      "path": "views/themes/default/account/login-approval.ejs",
+      "area": "view",
+      "bytes": 3276,
+      "lineCount": 55,
+      "features": {
+        "toastApi": {
+          "count": 2,
+          "lines": [48, 50],
+          "priority": "P0"
+        },
+        "swal": {
+          "count": 1,
+          "lines": [40],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 1,
+          "lines": [36],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "views/themes/default/account/login-methods.ejs",
+      "area": "view",
+      "bytes": 515,
+      "lineCount": 11,
+      "features": {}
+    },
+    {
+      "path": "views/themes/default/account/login-security.ejs",
+      "area": "view",
+      "bytes": 2349,
+      "lineCount": 40,
+      "features": {
+        "tableMarkup": {
+          "count": 1,
+          "lines": [32],
+          "priority": "P0"
+        },
+        "tabCandidate": {
+          "count": 1,
+          "lines": [4],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "views/themes/default/account/notifications.ejs",
+      "area": "view",
+      "bytes": 2892,
+      "lineCount": 59,
+      "features": {
+        "tableMarkup": {
+          "count": 1,
+          "lines": [11],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "views/themes/default/account/passkeys.ejs",
+      "area": "view",
+      "bytes": 1534,
+      "lineCount": 23,
+      "features": {
+        "tabCandidate": {
+          "count": 1,
+          "lines": [7],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "views/themes/default/account/settings.ejs",
+      "area": "view",
+      "bytes": 5937,
+      "lineCount": 120,
+      "features": {
+        "tabCandidate": {
+          "count": 1,
+          "lines": [100],
+          "priority": "P0"
+        },
+        "maxLength": {
+          "count": 2,
+          "lines": [40, 44],
+          "priority": "P1"
+        }
+      }
+    },
+    {
+      "path": "views/themes/default/addons/catalog.ejs",
+      "area": "view",
+      "bytes": 394,
+      "lineCount": 9,
+      "features": {
+        "tabCandidate": {
+          "count": 1,
+          "lines": [4],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "views/themes/default/addons/examples.ejs",
+      "area": "view",
+      "bytes": 1199,
+      "lineCount": 31,
+      "features": {
+        "tabCandidate": {
+          "count": 1,
+          "lines": [7],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "views/themes/default/addons/manage.ejs",
+      "area": "view",
+      "bytes": 3600,
+      "lineCount": 61,
+      "features": {
+        "tabCandidate": {
+          "count": 2,
+          "lines": [25, 51],
+          "priority": "P0"
+        },
+        "select": {
+          "count": 1,
+          "lines": [16],
+          "priority": "P1"
+        }
+      }
+    },
+    {
+      "path": "views/themes/default/addons/page.ejs",
+      "area": "view",
+      "bytes": 814,
+      "lineCount": 9,
+      "features": {}
+    },
+    {
+      "path": "views/themes/default/affiliate/content.ejs",
+      "area": "view",
+      "bytes": 305,
+      "lineCount": 6,
+      "features": {
+        "tabCandidate": {
+          "count": 1,
+          "lines": [2],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "views/themes/default/auth/login.ejs",
+      "area": "view",
+      "bytes": 11613,
+      "lineCount": 209,
+      "features": {
+        "tabCandidate": {
+          "count": 2,
+          "lines": [97, 161],
+          "priority": "P0"
+        },
+        "maxLength": {
+          "count": 2,
+          "lines": [101, 138],
+          "priority": "P1"
+        },
+        "ktComponent": {
+          "count": 1,
+          "lines": [78],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "views/themes/default/auth/native-captcha.ejs",
+      "area": "view",
+      "bytes": 1680,
+      "lineCount": 37,
+      "features": {}
+    },
+    {
+      "path": "views/themes/default/auth/password-reset.ejs",
+      "area": "view",
+      "bytes": 9814,
+      "lineCount": 182,
+      "features": {
+        "ktComponent": {
+          "count": 3,
+          "lines": [106, 118, 123],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "views/themes/default/auth/regsiter.ejs",
+      "area": "view",
+      "bytes": 9718,
+      "lineCount": 207,
+      "features": {
+        "ktComponent": {
+          "count": 4,
+          "lines": [78, 119, 125, 132],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "views/themes/default/container.ejs",
+      "area": "view",
+      "bytes": 15321,
+      "lineCount": 227,
+      "features": {
+        "tabCandidate": {
+          "count": 1,
+          "lines": [130],
+          "priority": "P0"
+        },
+        "ktComponent": {
+          "count": 11,
+          "lines": [56],
+          "priority": "P0"
+        },
+        "domEvent": {
+          "count": 2,
+          "lines": [127, 132],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "views/themes/default/emails/layout.ejs",
+      "area": "view",
+      "bytes": 2505,
+      "lineCount": 51,
+      "features": {
+        "tableMarkup": {
+          "count": 3,
+          "lines": [9, 12, 29],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "views/themes/default/emails/verify.ejs",
+      "area": "view",
+      "bytes": 2675,
+      "lineCount": 49,
+      "features": {
+        "toastApi": {
+          "count": 2,
+          "lines": [43, 44],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "views/themes/default/error/401.ejs",
+      "area": "view",
+      "bytes": 2726,
+      "lineCount": 58,
+      "features": {}
+    },
+    {
+      "path": "views/themes/default/error/403.ejs",
+      "area": "view",
+      "bytes": 2717,
+      "lineCount": 58,
+      "features": {}
+    },
+    {
+      "path": "views/themes/default/error/404.ejs",
+      "area": "view",
+      "bytes": 4362,
+      "lineCount": 82,
+      "features": {}
+    },
+    {
+      "path": "views/themes/default/error/500.ejs",
+      "area": "view",
+      "bytes": 4934,
+      "lineCount": 100,
+      "features": {}
+    },
+    {
+      "path": "views/themes/default/error/maintenance.ejs",
+      "area": "view",
+      "bytes": 2356,
+      "lineCount": 41,
+      "features": {}
+    },
+    {
+      "path": "views/themes/default/error/smoothing/404.ejs",
+      "area": "view",
+      "bytes": 755,
+      "lineCount": 22,
+      "features": {}
+    },
+    {
+      "path": "views/themes/default/error/smoothing/500.ejs",
+      "area": "view",
+      "bytes": 2253,
+      "lineCount": 47,
+      "features": {}
+    },
+    {
+      "path": "views/themes/default/footer/config.ejs",
+      "area": "view",
+      "bytes": 1819,
+      "lineCount": 35,
+      "features": {}
+    },
+    {
+      "path": "views/themes/default/footer/content.ejs",
+      "area": "view",
+      "bytes": 499,
+      "lineCount": 10,
+      "features": {}
+    },
+    {
+      "path": "views/themes/default/footer/language.ejs",
+      "area": "view",
+      "bytes": 711,
+      "lineCount": 9,
+      "features": {}
+    },
+    {
+      "path": "views/themes/default/footer/scrolltop.ejs",
+      "area": "view",
+      "bytes": 890,
+      "lineCount": 12,
+      "features": {
+        "ktComponent": {
+          "count": 1,
+          "lines": [2],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "views/themes/default/header/aside/content.ejs",
+      "area": "view",
+      "bytes": 639,
+      "lineCount": 9,
+      "features": {}
+    },
+    {
+      "path": "views/themes/default/header/content.ejs",
+      "area": "view",
+      "bytes": 2232,
+      "lineCount": 36,
+      "features": {
+        "tabCandidate": {
+          "count": 1,
+          "lines": [19],
+          "priority": "P0"
+        },
+        "ktComponent": {
+          "count": 16,
+          "lines": [2, 9, 11],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "views/themes/default/header/guest-toolbar.ejs",
+      "area": "view",
+      "bytes": 365,
+      "lineCount": 9,
+      "features": {}
+    },
+    {
+      "path": "views/themes/default/header/language.ejs",
+      "area": "view",
+      "bytes": 37,
+      "lineCount": 2,
+      "features": {}
+    },
+    {
+      "path": "views/themes/default/header/menu.ejs",
+      "area": "view",
+      "bytes": 862,
+      "lineCount": 11,
+      "features": {}
+    },
+    {
+      "path": "views/themes/default/header/mobile.ejs",
+      "area": "view",
+      "bytes": 958,
+      "lineCount": 12,
+      "features": {}
+    },
+    {
+      "path": "views/themes/default/header/navbar.ejs",
+      "area": "view",
+      "bytes": 1113,
+      "lineCount": 13,
+      "features": {
+        "ktComponent": {
+          "count": 1,
+          "lines": [1],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "views/themes/default/header/notifications.ejs",
+      "area": "view",
+      "bytes": 2476,
+      "lineCount": 24,
+      "features": {
+        "tabCandidate": {
+          "count": 2,
+          "lines": [10, 11],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "views/themes/default/header/search.ejs",
+      "area": "view",
+      "bytes": 2796,
+      "lineCount": 75,
+      "features": {
+        "maxLength": {
+          "count": 1,
+          "lines": [36],
+          "priority": "P1"
+        },
+        "ktComponent": {
+          "count": 7,
+          "lines": [7, 8, 27, 38, 43, 51, 70],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "views/themes/default/header/sidebar.ejs",
+      "area": "view",
+      "bytes": 3037,
+      "lineCount": 28,
+      "features": {
+        "ktComponent": {
+          "count": 12,
+          "lines": [1, 4, 11],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "views/themes/default/header/theme-mode.ejs",
+      "area": "view",
+      "bytes": 3705,
+      "lineCount": 77,
+      "features": {
+        "ktComponent": {
+          "count": 14,
+          "lines": [4, 24, 27, 28, 48, 49, 61, 62],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "views/themes/default/header/user-toolbar.ejs",
+      "area": "view",
+      "bytes": 3492,
+      "lineCount": 53,
+      "features": {
+        "ktComponent": {
+          "count": 8,
+          "lines": [8, 15, 27, 36],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "views/themes/default/home/content.ejs",
+      "area": "view",
+      "bytes": 3839,
+      "lineCount": 93,
+      "features": {
+        "tabCandidate": {
+          "count": 1,
+          "lines": [62],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "views/themes/default/mobile/home.ejs",
+      "area": "view",
+      "bytes": 5196,
+      "lineCount": 103,
+      "features": {
+        "tabCandidate": {
+          "count": 3,
+          "lines": [7, 89, 98],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "views/themes/default/mobile/nav.ejs",
+      "area": "view",
+      "bytes": 1628,
+      "lineCount": 31,
+      "features": {
+        "tabCandidate": {
+          "count": 2,
+          "lines": [16, 22],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "views/themes/default/modals/default.ejs",
+      "area": "view",
+      "bytes": 985,
+      "lineCount": 21,
+      "features": {}
+    },
+    {
+      "path": "views/themes/default/modals/site-announcement.ejs",
+      "area": "view",
+      "bytes": 2045,
+      "lineCount": 34,
+      "features": {
+        "tabCandidate": {
+          "count": 1,
+          "lines": [26],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "views/themes/default/modals/test.ejs",
+      "area": "view",
+      "bytes": 987,
+      "lineCount": 21,
+      "features": {}
+    },
+    {
+      "path": "views/themes/default/pwa/head.ejs",
+      "area": "view",
+      "bytes": 297,
+      "lineCount": 5,
+      "features": {}
+    },
+    {
+      "path": "views/themes/default/setup/content.ejs",
+      "area": "view",
+      "bytes": 2764,
+      "lineCount": 51,
+      "features": {
+        "textarea": {
+          "count": 1,
+          "lines": [22],
+          "priority": "P1"
+        },
+        "maxLength": {
+          "count": 3,
+          "lines": [16, 17, 18],
+          "priority": "P1"
+        },
+        "toastApi": {
+          "count": 1,
+          "lines": [45],
+          "priority": "P0"
+        },
+        "domEvent": {
+          "count": 1,
+          "lines": [34],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "views/themes/default/shop/content.ejs",
+      "area": "view",
+      "bytes": 324,
+      "lineCount": 6,
+      "features": {
+        "tabCandidate": {
+          "count": 1,
+          "lines": [2],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "views/themes/default/users/content.ejs",
+      "area": "view",
+      "bytes": 1367,
+      "lineCount": 17,
+      "features": {
+        "tabCandidate": {
+          "count": 2,
+          "lines": [4, 10],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "views/themes/default/wallet/content.ejs",
+      "area": "view",
+      "bytes": 415,
+      "lineCount": 6,
+      "features": {}
+    },
+    {
+      "path": "views/themes/default/wallet/deposits.ejs",
+      "area": "view",
+      "bytes": 357,
+      "lineCount": 6,
+      "features": {
+        "tabCandidate": {
+          "count": 1,
+          "lines": [2],
+          "priority": "P0"
+        }
+      }
+    }
+  ]
+}

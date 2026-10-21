@@ -1,3 +1,7 @@
+## UI0–UI9 — Chuẩn hóa UI/JavaScript theo Metronic v8.2.1 · 2026-10-22
+
+Bắt đầu UI0: kiểm kê tĩnh first-party UI và lập danh sách cần xác minh bằng browser. Đối chiếu [UI_METRONIC_AUDIT.md](UI_METRONIC_AUDIT.md), [UI0_METRONIC_INVENTORY.json](UI0_METRONIC_INVENTORY.json), [UI_COMPONENT_MAPPING.md](UI_COMPONENT_MAPPING.md) và [UI_STANDARDIZATION_ROADMAP.md](UI_STANDARDIZATION_ROADMAP.md). UI0 mới hoàn thành baseline tĩnh; chưa nghiệm thu UI runtime hay production. Không sửa UI runtime và không chạy Full CI trong UI0 audit.
+
 ## Android Agent 0.6.5 — shell launch lifetime and select fields · 2026-10-21
 
 Fixes a launch-stage failure possible after successful ADB authentication: libadb3.1.1 can throw on normal remote shell closure, including InputStream.available() called by Kotlin readBytes(). The starter now opens the persistent interactive shell service first, writes the one validated fixed background command, and keeps that stream alive while waiting for the verified shell-UID IUiShell Binder. It never waits for shell EOF. Cleanup runs after success/cancellation/timeout and cannot mask a verified handoff. Open/write rejection still fails; dispatch is never blindly replayed, and an absent Binder never reports Ready. The encrypted pairing identity and signing certificate are retained.

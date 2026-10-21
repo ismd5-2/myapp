@@ -1,5 +1,11 @@
 # Quy ước thao tác giao diện
 
+## Quy chuẩn Metronic 8.2.1 (2026-10-22)
+
+Tất cả UI first-party phải ưu tiên element/plugin được **Metronic v8.2.1** tích hợp hoặc tùy biến thay vì dựng component Bootstrap đơn điệu. Không sử dụng `btn-primary/btn-light-primary` như giao diện chuyển tab; ưu tiên Metronic Nav Tabs/Pills (`nav-link`), KTMenu, KTDrawer. Data table dùng DataTables custom Metronic và bảo toàn infinite scroll 80% theo từng bảng (một nguồn phân trang). Textarea: Autosize; giới hạn ký tự: Bootstrap Maxlength; toast: Metronic-styled Toasts qua `App.toast`; key/token copy: Clipboard; date/time: Flatpickr/Tempus Dominus; upload: DropzoneJS khi phù hợp. Xem [mapping](UI_COMPONENT_MAPPING.md), [audit](UI_METRONIC_AUDIT.md) và [roadmap UI0–UI9](UI_STANDARDIZATION_ROADMAP.md).
+
+Giữ nguyên quy định về bảo mật, i18n vi/en, AJAX navigation, lifecycle/cleanup và các ngoại lệ có lý do (ví dụ bảng layout cố định, select ít mục). Kiểm tra asset/version runtime trước khi tích hợp; Full CI chỉ theo yêu cầu.
+
 Áp dụng cho toàn bộ giao diện runtime dùng Metronic/Bootstrap và cho các màn hình viết mới.
 
 ## Nhóm thao tác
