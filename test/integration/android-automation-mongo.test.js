@@ -39,11 +39,12 @@ async function agentClient(base, token) {
   const ws = new WebSocket(base.replace(/^http/, "ws") + "/socket.io/?EIO=4&transport=websocket");
   const calls = [];
   let unknown = false;
+  let beforeResult;
   const send = (event, data) => ws.send("42/android-agent," + JSON.stringify([event, data]));
   await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("agent handshake timeout")), 5000);
     ws.addEventListener("error", reject, { once: true });
-    ws.addEventListener("message", event => {
+    ws.addEventListener("message", async event => {
       const packet = String(event.data);
       if (packet.startsWith("0")) ws.send("40/android-agent," + JSON.stringify({ token }));
       else if (packet.startsWith("40/android-agent,")) {
@@ -55,6 +56,7 @@ async function agentClient(base, token) {
         const [name, command] = JSON.parse(packet.slice("42/android-agent,".length));
         if (name !== "command") return;
         calls.push(command);
+        if (beforeResult) await beforeResult();
         send("result", {
           requestId: command.requestId,
           ok: !unknown,
@@ -77,6 +79,9 @@ async function agentClient(base, token) {
   return {
     ws,
     calls,
+    setBeforeResult(callback) {
+      beforeResult = callback;
+    },
     setUnknown(value) {
       unknown = value;
     }
@@ -230,10 +235,19 @@ test(
       assert(!JSON.stringify(receipt).includes("S2 private sample"));
       assert.equal((await request("/runs/" + run.data.runId, "GET", undefined, secondToken)).status, 404);
       assert.equal((await request("/runs", "GET", undefined, secondToken)).data.items.length, 0);
+      agent.setBeforeResult(async () => {
+        await User.updateOne({ _id: admin._id }, { $set: { role: "user" } });
+      });
+      const revoked = await request("/s2_api_demo/run", "POST", { deviceId: String(device._id), revision: 2 });
+      assert.equal(revoked.status, 500);
+      assert.equal(agent.calls.length, 4, "revoked grants must prevent tap after inspection");
+      await User.updateOne({ _id: admin._id }, { $set: { role: "admin" } });
+      await Lease.updateOne({ _id: String(device._id) }, { $set: { expiresAt: new Date(0) } });
+      agent.setBeforeResult(null);
       agent.setUnknown(true);
       const uncertain = await request("/s2_api_demo/run", "POST", { deviceId: String(device._id), revision: 2 });
       assert.equal(uncertain.status, 500);
-      assert.equal(agent.calls.length, 4);
+      assert.equal(agent.calls.length, 5);
       assert((await Lease.findById(String(device._id)).lean()).expiresAt > new Date());
       const history = await request("/runs");
       assert(history.data.items.some(x => x.state === "unknown"));
@@ -256,7 +270,7 @@ test(
           String(device._id)
         )
       );
-      assert.equal(agent.calls.length, 4);
+      assert.equal(agent.calls.length, 5);
       await Session.updateOne({ _id: verified.sessionId }, { $set: { revokedAt: new Date() } });
       assert.equal((await request("/capabilities")).status, 401);
     } finally {

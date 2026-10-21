@@ -5,6 +5,8 @@ const { setTimeout: pause } = require("node:timers/promises");
 const Device = require("../models/AndroidDevice");
 const Command = require("../models/AndroidCommand");
 const AuthSession = require("../models/AuthSession");
+const User = require("../models/User");
+const accountControl = require("./accountControl");
 const Lease = require("../models/AndroidAutomationLease");
 const permissions = require("./adminPermissions");
 const devices = require("./androidDevices");
@@ -31,13 +33,21 @@ function allowed(req, scope) {
     return false;
   return true;
 }
-function verifySession(req) {
-  return AuthSession.exists({
+async function verifySession(req, scope) {
+  const session = await AuthSession.exists({
     _id: req.authSessionId,
     user: req.user._id,
     revokedAt: null,
     expiresAt: { $gt: new Date() }
   });
+  if (!session) return false;
+  const current = await User.findById(req.user._id).select("active status role permissions accountControl").lean();
+  try {
+    accountControl.assertAccess(current);
+  } catch {
+    return false;
+  }
+  return allowed({ user: current, authSessionId: req.authSessionId }, scope);
 }
 async function reserve(deviceId, session) {
   const token = crypto.randomUUID();
@@ -73,7 +83,10 @@ async function awaitReceipt(req, deviceId, command, signal, connectionId) {
     if (row.connectionId !== connectionId) throw fail("DEVICE_CONNECTION_CHANGED");
     if (row.state === "succeeded") {
       // A delayed receipt cannot disclose a UI snapshot to a revoked session.
-      if (!(await verifySession(req)) || !allowed(req, command.name === "inspect" ? "ui.read" : undefined))
+      if (
+        !(await verifySession(req, command.name === "inspect" ? "ui.read" : undefined)) ||
+        !allowed(req, command.name === "inspect" ? "ui.read" : undefined)
+      )
         throw fail("SESSION_REVOKED");
       if (command.name === "inspect") {
         return { ok: true, snapshot: await devices.automationSnapshot(req, deviceId, command.requestId) };
@@ -125,7 +138,7 @@ async function execute(req, deviceId, workflow, options = {}) {
       signal: controller.signal,
       timeoutMs: options.timeoutMs ?? 120000,
       authorize: async ({ scope }) => {
-        if (controller.signal.aborted || !allowed(req, scope) || !(await verifySession(req))) return false;
+        if (controller.signal.aborted || !allowed(req, scope) || !(await verifySession(req, scope))) return false;
         if (typeof options.assertActive === "function" && !(await options.assertActive())) return false;
         const now = new Date();
         const lock = await Lease.exists({ _id: deviceId, token, session, expiresAt: { $gt: now } });
@@ -157,7 +170,7 @@ async function execute(req, deviceId, workflow, options = {}) {
     const output = await runWorkflow(workflow, host);
     // A revoked login or disabled script must not receive previously collected text.
     if (
-      !(await verifySession(req)) ||
+      !(await verifySession(req, Object.keys(output.outputs).length ? "ui.read" : undefined)) ||
       (Object.keys(output.outputs).length && !allowed(req, "ui.read")) ||
       (typeof options.assertActive === "function" && !(await options.assertActive()))
     ) {

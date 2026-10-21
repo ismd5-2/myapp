@@ -9,6 +9,7 @@ const devices = require("../../services/androidDevices");
 const Device = require("../../models/AndroidDevice");
 const Command = require("../../models/AndroidCommand");
 const Session = require("../../models/AuthSession");
+const User = require("../../models/User");
 const Lease = require("../../models/AndroidAutomationLease");
 const permissions = require("../../services/adminPermissions");
 
@@ -47,6 +48,7 @@ function mockModels() {
     [Lease, "updateOne"],
     [Lease, "exists"],
     [Session, "exists"],
+    [User, "findById"],
     [Device, "findOne"],
     [Device, "exists"],
     [Command, "findOne"],
@@ -65,6 +67,7 @@ function mockModels() {
   };
   Lease.exists = async () => ({ _id: deviceId });
   Session.exists = async () => ({ _id: sessionId });
+  User.findById = () => ({ select: () => ({ lean: async () => ({ _id: userId, active: true, role: "admin" }) }) });
   Device.findOne = () => ({
     select: () => ({
       lean: async () => ({
@@ -259,6 +262,22 @@ test("S2 screenshot operation loses access immediately when android.read is revo
     };
     await assert.rejects(() => bridge.execute(req, deviceId, capture), /NOT_AUTHORIZED/);
     assert.equal(mocks.sent.length, 0);
+  } finally {
+    mocks.restore();
+  }
+});
+
+test("S2 re-reads current user grants and disabled state instead of cached request permissions", async () => {
+  const mocks = mockModels();
+  try {
+    let reads = 0;
+    User.findById = () => ({
+      select: () => ({ lean: async () => ({ _id: userId, active: true, role: ++reads >= 3 ? "user" : "admin" }) })
+    });
+    permissions.can = user => user.role === "admin" || user === req.user;
+    await assert.rejects(() => bridge.execute(req, deviceId, workflow), /SESSION_REVOKED|NOT_AUTHORIZED/);
+    assert.equal(mocks.sent.length, 1);
+    assert.equal(mocks.releases, 0);
   } finally {
     mocks.restore();
   }
