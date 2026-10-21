@@ -113,7 +113,7 @@
       if (format.value !== "json") return;
       let workflow;
       try { workflow = visualSteps(); } catch { return; }
-      const controlsFor = (steps, target, depth = 0) => {
+      const controlsFor = (steps, target, depth = 0, container = visualList) => {
         if (depth > 4) return;
         steps.forEach((step, index) => {
           const item = node("div", "", "border rounded p-2 mb-2");
@@ -145,7 +145,7 @@
             controlsFor(step.steps || [], [...target, { index, kind: "steps" }], depth + 1, group);
             item.append(group);
           }
-          (arguments[3] || visualList).append(item);
+          container.append(item);
         });
       };
       controlsFor(workflow.steps, []);
