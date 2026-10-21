@@ -77,7 +77,8 @@ Các số dòng là dòng baseline; cần đối chiếu lại khi source thay �
 - [x] Kiểm kê tất cả UI first-party trong phạm vi định nghĩa; xuất manifest có số dòng và bộ test.
 - [x] Kiểm tra static nguồn gốc helper, tài nguyên plugin đóng gói và tài liệu navigation/table.
 - [x] Định nghĩa mapping component, thứ tự UI0–UI9 và quy tắc ngoại lệ.
-- [ ] Đối chiếu runtime plugin globals và version thật trên browser authenticated Admin.
+- [x] Kiểm tra các plugin globals và bundle Metronic trên Admin có đăng nhập trong fixture VPS2; **version production chưa đối chiếu** (xem [UI0_BROWSER_ACCEPTANCE.md](UI0_BROWSER_ACCEPTANCE.md)).
+- [ ] Xác minh phiên bản plugin và tải assets trên production.
 - [ ] Duyệt screen-by-screen và addon cài đặt ở production (không nằm trong source).
 - [ ] Ghi screenshot/QA vi/en, light/dark, 320/390/desktop của các nhóm ưu tiên.
 - [ ] Kết nối route cụ thể ↔ view/module ↔ API data table, xác nhận trạng thái pagination (phối hợp Issue #104).

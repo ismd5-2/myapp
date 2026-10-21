@@ -1,6 +1,6 @@
 ## UI0–UI9 — Chuẩn hóa UI/JavaScript theo Metronic v8.2.1 · 2026-10-22
 
-Bắt đầu UI0: kiểm kê tĩnh first-party UI và lập danh sách cần xác minh bằng browser. Đối chiếu [UI_METRONIC_AUDIT.md](UI_METRONIC_AUDIT.md), [UI0_METRONIC_INVENTORY.json](UI0_METRONIC_INVENTORY.json), [UI_COMPONENT_MAPPING.md](UI_COMPONENT_MAPPING.md) và [UI_STANDARDIZATION_ROADMAP.md](UI_STANDARDIZATION_ROADMAP.md). UI0 mới hoàn thành baseline tĩnh; chưa nghiệm thu UI runtime hay production. Không sửa UI runtime và không chạy Full CI trong UI0 audit.
+Bắt đầu UI0: kiểm kê tĩnh first-party UI và lập danh sách cần xác minh bằng browser. Đối chiếu [UI_METRONIC_AUDIT.md](UI_METRONIC_AUDIT.md), [UI0_METRONIC_INVENTORY.json](UI0_METRONIC_INVENTORY.json), [UI_COMPONENT_MAPPING.md](UI_COMPONENT_MAPPING.md) và [UI_STANDARDIZATION_ROADMAP.md](UI_STANDARDIZATION_ROADMAP.md). UI0 đã có baseline tĩnh và smoke Chromium fixture 5/5 PASS (xem [UI0_BROWSER_ACCEPTANCE.md](UI0_BROWSER_ACCEPTANCE.md)); nghiệm thu production/visual/accessibility và addon thực tế vẫn còn mở. Không sửa UI runtime và không chạy Full CI trong UI0 audit.
 
 ## Android Agent 0.6.5 — shell launch lifetime and select fields · 2026-10-21
 

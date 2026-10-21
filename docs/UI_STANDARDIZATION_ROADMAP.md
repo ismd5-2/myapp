@@ -4,7 +4,7 @@
 
 | Phase | Nội dung | Nghiệm thu tối thiểu | Trạng thái |
 | --- | --- | --- | --- |
-| UI0 | Quét toàn bộ first-party UI, lập manifest, mapping Metronic, xác minh các ứng viên, lập ma trận trình duyệt | `scripts/audit-ui-metronic.js`, JSON/MD, kiểm thử bộ quét; runtime audit + visual QA chờ | **Đang triển khai** |
+| UI0 | Quét toàn bộ first-party UI, lập manifest, mapping Metronic, xác minh các ứng viên, lập ma trận trình duyệt | `scripts/audit-ui-metronic.js`, JSON/MD, kiểm thử bộ quét; runtime fixture (5 cases) PASS; production/visual QA chờ | **Đang triển khai** |
 | UI1 | Component registry/lifecycle, lazy assets, init/destroy, i18n, AJAX guard | Re-enter page 20 lần không listener/DOM leak, 401/403/nav fallback giữ nguyên | Chưa bắt đầu |
 | UI2 | Metronic Nav/KTMenu/Drawer cho tab, toolbar, sidebar và navigation | Keyboard & ARIA, back/forward, deep-link, admin grants | Chưa bắt đầu |
 | UI3 | DataTables, server-side query + infinite 80% | Scroll độc lập, sort/filter/cursor/retry, no duplicates; gắn Issue #104 | Chưa bắt đầu |
