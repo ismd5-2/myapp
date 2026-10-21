@@ -18,7 +18,7 @@ GRAFANA_ADMIN_PASSWORD=replace-with-strong-random-password
 
 Start production using its **existing** Docker Compose deployment workflow. The profile automatically pulls/starts the private OpenTelemetry Collector, Grafana Tempo and Grafana. No additional installation command for these components is necessary.
 
-The UI listens only at `127.0.0.1:3300` on the VPS (unless GRAFANA_PORT is changed). Access through a secured, authenticated proxy or SSH tunnel; **do not** expose Grafana or OTLP receivers directly to the internet. Configure GRAFANA_ADMIN_PASSWORD before enabling the profile.
+The UI listens only at `127.0.0.1:3300` on the VPS (unless GRAFANA_PORT is changed). Access through a secured, authenticated proxy or SSH tunnel; **do not** expose Grafana or OTLP receivers directly to the internet. Set GRAFANA_ADMIN_PASSWORD to a strong non-empty value before enabling the profile; otherwise Grafana refuses to start. A password change in .env after Grafana has initialised its volume does not automatically reset the existing Grafana admin account.
 
 The app automatically preloads `instrumentation.js` using NODE_OPTIONS (only inside the app container), and exports spans over the private Compose network to `http://otel-collector:4318/v1/traces`. The collector forwards to Tempo. Trace ID and Span ID are joined to JSON logs whenever a request has an active span. X-Request-ID remains compatible; X-Trace-ID is returned for traced requests.
 
@@ -52,3 +52,7 @@ On a machine with resources for observability:
 
 ## VPS1 safety
 VPS1 observed on 2026-10-22 had ~1.8 GiB RAM and only ~2.5 GiB available disk. Do **not** enable the full local observability profile there until resource headroom is improved. Prefer VPS2 for the backend, once private connectivity is configured and verified.
+
+## Smoke-tested compatibility
+
+Tempo 3.x does not support the old `ingester` and `compactor` top-level blocks. The 3.x monolithic deployment uses `live_store` and `backend_scheduler.provider.compaction`. The collector sends OTLP/HTTP to Tempo. A full smoke test must verify both direct Tempo API and Grafana datasource proxy lookups, including that URL queries are redacted.

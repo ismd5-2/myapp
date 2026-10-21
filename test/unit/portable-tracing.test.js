@@ -13,6 +13,7 @@ test("trace collector and UI ship with docker compose in an opt-in profile", () 
   assert.match(compose, /grafana:/);
   assert.match(compose, /profiles: \["observability"\]/);
   assert.match(compose, /127\.0\.0\.1:\$\{GRAFANA_PORT:-3300\}:3000/);
+  assert.match(compose, /GRAFANA_ADMIN_PASSWORD must be configured/);
 });
 
 test("instrumentation is opt-in and configured for private OTLP", () => {
@@ -20,6 +21,7 @@ test("instrumentation is opt-in and configured for private OTLP", () => {
   assert.match(bootstrap, /TRACING_ENABLED/);
   assert.match(bootstrap, /getNodeAutoInstrumentations/);
   assert.match(bootstrap, /enhancedDatabaseReporting: false/);
+  assert.match(bootstrap, /class SafeBatchSpanProcessor extends BatchSpanProcessor/);
 });
 
 test("URL scrubber removes query secrets from exported spans", () => {

@@ -3,25 +3,39 @@
  * Disabled installations do not initialise SDK or connect to the collector.
  */
 
-// Scrub sensitive query strings before spans leave the application process.
+// Scrub sensitive query strings after instrumentation finishes populating spans.
 function scrubUrls(span) {
   for (const key of ["url.full", "http.url", "http.target", "url.query"]) {
     const value = span.attributes?.[key];
     if (typeof value !== "string") continue;
-    span.setAttribute(key, key === "url.query" ? "[redacted]" : value.split("?")[0]);
+    span.attributes[key] = key === "url.query" ? "[redacted]" : value.split("?")[0];
   }
 }
 
 let sdk;
 if (/^(true|1|on)$/i.test(process.env.TRACING_ENABLED || "")) {
   const { NodeSDK } = require("@opentelemetry/sdk-node");
+  const { BatchSpanProcessor } = require("@opentelemetry/sdk-trace");
   const { getNodeAutoInstrumentations } = require("@opentelemetry/auto-instrumentations-node");
   const { OTLPTraceExporter } = require("@opentelemetry/exporter-trace-otlp-http");
 
+  // The request/response hooks alone run too early for some attributes. Scrub
+  // again immediately before spans enter the exporter batch.
+  class SafeBatchSpanProcessor extends BatchSpanProcessor {
+    onEnd(span) {
+      scrubUrls(span);
+      super.onEnd(span);
+    }
+  }
+
   sdk = new NodeSDK({
-    traceExporter: new OTLPTraceExporter({
-      url: process.env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT || "http://otel-collector:4318/v1/traces"
-    }),
+    spanProcessors: [
+      new SafeBatchSpanProcessor({
+        exporter: new OTLPTraceExporter({
+          url: process.env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT || "http://otel-collector:4318/v1/traces"
+        })
+      })
+    ],
     instrumentations: [
       getNodeAutoInstrumentations({
         "@opentelemetry/instrumentation-fs": { enabled: false },
