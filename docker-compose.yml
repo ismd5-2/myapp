@@ -36,6 +36,8 @@ services:
     logging: *default-logging
     restart: unless-stopped
     init: true
+    # Run Node directly so the SDK is not initialised inside an npm wrapper process.
+    command: ["node", "--require=/app/instrumentation.js", "server.js"]
     stop_grace_period: 20s
     security_opt:
       - no-new-privileges:true
@@ -45,6 +47,11 @@ services:
       - "host.docker.internal:host-gateway"
     environment:
       NODE_ENV: production
+      TRACING_ENABLED: ${TRACING_ENABLED:-false}
+      OTEL_SERVICE_NAME: ${OTEL_SERVICE_NAME:-myapp-api}
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:-http://otel-collector:4318/v1/traces}
+      OTEL_TRACES_SAMPLER: parentbased_traceidratio
+      OTEL_TRACES_SAMPLER_ARG: ${OTEL_TRACES_SAMPLE_RATIO:-0.10}
       PORT: 3000
       TRUST_PROXY: ${TRUST_PROXY:-1}
       ADDON_ROOT: /app/addon-data
@@ -159,6 +166,57 @@ services:
       - mongodb_data:/data/db
       - ./deploy/mongo-init.js:/opt/app/mongo-init.js:ro
 
+  # Enable this stack declaratively with COMPOSE_PROFILES=observability in .env.
+  # No separate package installation on a new Docker-ready VPS.
+  tempo:
+    profiles: ["observability"]
+    image: grafana/tempo:3.0.5
+    command: ["-target=all", "-config.file=/etc/tempo.yaml"]
+    logging: *default-logging
+    restart: unless-stopped
+    user: "0:0"
+    mem_limit: 512m
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ./deploy/observability/tempo.yaml:/etc/tempo.yaml:ro
+      - tempo_data:/var/tempo
+
+  otel-collector:
+    profiles: ["observability"]
+    image: otel/opentelemetry-collector:0.163.2
+    command: ["--config=/etc/otelcol/config.yaml"]
+    logging: *default-logging
+    restart: unless-stopped
+    mem_limit: 160m
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      - tempo
+    volumes:
+      - ./deploy/observability/otel-collector.yaml:/etc/otelcol/config.yaml:ro
+
+  grafana:
+    profiles: ["observability"]
+    image: grafana/grafana:13.2.4
+    logging: *default-logging
+    restart: unless-stopped
+    mem_limit: 384m
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      - tempo
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3300}:3000"
+    environment:
+      GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:-http://localhost:3300}
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-local-only-change-before-enabling}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./deploy/observability/grafana-datasources.yaml:/etc/grafana/provisioning/datasources/tempo.yaml:ro
+
 volumes:
   mongodb_data:
   redis_data:
@@ -167,3 +225,5 @@ volumes:
   site_uploads_data:
   custom_code_data:
   addons_data:
+  tempo_data:
+  grafana_data:

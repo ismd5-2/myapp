@@ -67,5 +67,8 @@ test("compose rotates Docker json logs for every project service", () => {
   assert.match(compose, /x-default-logging:/);
   assert.match(compose, /max-size: "10m"/);
   assert.match(compose, /max-file: "3"/);
-  assert.equal((compose.match(/logging: \*default-logging/g) || []).length, 4);
+  const services = compose.slice(compose.indexOf("\nservices:"), compose.lastIndexOf("\nvolumes:"));
+  const serviceCount = (services.match(/^  [a-z][a-z0-9-]*:$/gm) || []).length;
+  const loggingCount = (services.match(/^    logging: \*default-logging$/gm) || []).length;
+  assert.equal(loggingCount, serviceCount);
 });
