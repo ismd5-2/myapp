@@ -214,6 +214,10 @@ router.get("/database-explorer/document", async (req, res) => {
   res.set("Cache-Control", "no-store");
   return res.apiSuccess(await services.databaseDocuments.one(req.query));
 });
+router.get("/database-explorer/recoverable", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  return res.apiSuccess(await services.databaseDocuments.recoverable(req.query));
+});
 router.get("/database-explorer/history", async (req, res) => {
   res.set("Cache-Control", "no-store");
   return res.apiSuccess(await services.databaseDocuments.history(req.query));

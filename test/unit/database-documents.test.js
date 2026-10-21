@@ -11,6 +11,7 @@ test("DB2 separates permissions for metadata, document read, modification and de
   assert.equal(grant("GET", "collections"), "database.read");
   assert.equal(grant("GET", "documents"), "database.documents.read");
   assert.equal(grant("GET", "history"), "database.documents.read");
+  assert.equal(grant("GET", "recoverable"), "database.documents.read");
   assert.equal(grant("POST", "document/create"), "database.write");
   assert.equal(grant("POST", "document/update"), "database.write");
   assert.equal(grant("POST", "document/restore"), "database.write");

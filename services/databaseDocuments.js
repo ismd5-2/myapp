@@ -295,4 +295,21 @@ async function history(query, connection = mongoose.connection) {
     .lean();
   return { items };
 }
-module.exports = { list, one, mutate, history, safeCollection, decodeId, patchBody, version };
+async function recoverable(query, connection = mongoose.connection) {
+  const { name, collection } = await target(query, connection);
+  const { limit, offset } = explorer.page({ limit: query.limit || "10", cursor: query.cursor });
+  if (limit > MAX_LIMIT) fail();
+  const items = await Revision.find({
+    database: name,
+    collectionName: collection,
+    operation: "delete",
+    before: { $ne: null }
+  })
+    .sort({ createdAt: -1, _id: -1 })
+    .skip(offset)
+    .limit(limit + 1)
+    .select("_id documentId createdAt")
+    .lean();
+  return { items: items.slice(0, limit), nextCursor: items.length > limit ? String(offset + limit) : null };
+}
+module.exports = { list, one, mutate, history, recoverable, safeCollection, decodeId, patchBody, version };

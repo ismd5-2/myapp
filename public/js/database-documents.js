@@ -30,9 +30,11 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
   const controls = el("div", "", "d-flex align-items-center gap-2");
   const scopeTag = el("span", has("database.write") ? t("write_mode") : t("read_only"), "badge badge-light-primary");
   const refresh = el("button", t("refresh"), "btn btn-sm btn-light-primary");
+  const deletedHistory = el("button", t("recently_deleted"), "btn btn-sm btn-light-warning");
+  deletedHistory.hidden = !has("database.write");
   const add = el("button", t("create_document"), "btn btn-sm btn-primary");
   add.hidden = !has("database.write");
-  controls.append(scopeTag, refresh, add);
+  controls.append(scopeTag, refresh, deletedHistory, add);
   head.append(title, controls);
   const body = el("div", "", "card-body pt-0");
   const notice = el("p", t("document_warning"), "text-muted fs-8 mb-4");
@@ -246,6 +248,46 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
       }
     }
   };
+  deletedHistory.addEventListener("click", async () => {
+    clearDetail();
+    detailTitle.textContent = t("recently_deleted");
+    preview.textContent = t("deleted_help");
+    detail.classList.remove("d-none");
+    const list = el("div", "", "d-flex flex-column gap-2");
+    const more = el("button", t("load_more"), "btn btn-sm btn-light-primary mt-3");
+    let offset = "0",
+      loading = false;
+    const loadDeleted = async () => {
+      if (!live() || loading || offset === null) return;
+      loading = true;
+      more.disabled = true;
+      try {
+        const response = await get("recoverable", { ...scope(), cursor: offset, limit: "10" });
+        if (!live()) return;
+        for (const item of response.items) {
+          const line = el("div", "", "d-flex gap-2 flex-wrap justify-content-between border-bottom py-2");
+          line.append(el("code", item.documentId, "text-break"));
+          const restore = el("button", t("restore"), "btn btn-sm btn-light-warning");
+          restore.addEventListener("click", () =>
+            guarded("restore", { id: item.documentId, revision: null, backupId: item._id }, t("confirm_restore"))
+          );
+          line.append(restore);
+          list.append(line);
+        }
+        offset = response.nextCursor;
+        if (!list.children.length) list.append(el("p", t("no_history"), "text-muted"));
+        more.hidden = offset === null;
+      } catch (error) {
+        if (live()) App.toast(error.message, true);
+      } finally {
+        loading = false;
+        more.disabled = false;
+      }
+    };
+    more.addEventListener("click", () => void loadDeleted());
+    form.append(list, more);
+    await loadDeleted();
+  });
   add.addEventListener("click", () => {
     clearDetail();
     mode = "create";

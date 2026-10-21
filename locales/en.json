@@ -3470,6 +3470,9 @@
     "restricted_scope": "MongoDB credentials only allow listing the application database.",
     "authorized_scope": "Only databases authorized by MongoDB are shown.",
     "hint": "DB2: select a collection to browse documents, patch fields, create, delete or restore a saved version. Backend enforces grants, recent auth, audit and 30-day snapshots; this is not a full database backup.",
+    "recently_deleted": "Recently deleted",
+    "deleted_help": "View pre-delete snapshots. Restore is available only while this ID has not been recreated.",
+    "load_more": "Load more",
     "document_title": "Documents",
     "write_mode": "Browse & edit · DB2",
     "document_warning": "Working with live data. Sensitive values are masked and writes retain a 30-day snapshot. Avoid editing active business transactions.",
@@ -3506,7 +3509,7 @@
     "explorer": {
       "summary": "DB2 adds protected document browsing and field updates, document creation/deletion, and restoration from 30-day pre-change snapshots.",
       "prepare": "Sign in as Admin. Metadata requires database.read, contents require database.documents.read, create/update/restore require database.write, and delete requires database.delete. Writes need authentication within five minutes. Confirm environment, database and an independent backup.",
-      "controls": "Database sidebar: choose a permitted database and filter by name.\nCollection search: filter collection names.\nCollection name: open its documents table.\nDocument ID: show masked JSON preview.\nCreate document: enter a valid JSON object and confirm.\nSave changes: enter JSON field patch and optional comma-separated removed fields.\nDelete document: type exact JSON ID and confirm twice.\nSnapshot history and Restore: recover a prior version.\nRefresh: reload table; scrolling to 80% automatically fetches another page.",
+      "controls": "Database sidebar: choose a permitted database and filter by name.\nCollection search: filter collection names.\nCollection name: open its documents table.\nDocument ID: show masked JSON preview.\nCreate document: enter a valid JSON object and confirm.\nSave changes: enter JSON field patch and optional comma-separated removed fields.\nDelete document: type exact JSON ID and confirm twice.\nSnapshot history and Restore: recover a prior version.\nRefresh: reload table; scrolling to 80% automatically fetches another page.\nRecently deleted: lists pre-delete snapshots so records absent from the main table can be restored.",
       "states": "Read-only: the user lacks database.write.\nBrowse & edit: user has database.write.\nMasked: passwords, tokens and cookies are not exposed.\nToo large: editing a document above 64 KiB is blocked.\nConflict 409: data changed; reload and compare.\nSnapshot expiry: history is retained for 30 days.",
       "steps": "Open Admin → Advanced System → Database Explorer.\nSelect the correct authorized database.\nSearch and select a collection.\nClick a document ID to view masked content.\nTo update, enter a JSON object containing changed fields only.\nOptionally list dot-separated fields to remove.\nComplete recent auth and confirm the patch.\nTo create, open Create, enter JSON and confirm.\nTo delete, open the document and type its exact JSON ID.\nTo restore, select a prior snapshot and confirm.\nCheck the result and audit entry after writing.",
       "scenario": "Example: correct a display label by selecting its exact _id, inspect masked JSON, then patch {\"displayName\":\"Correct name\"}. Verify other fields remain and restore the prior snapshot if the correction was wrong.",

@@ -1,7 +1,7 @@
 # DB2 — MongoDB Document Editor (2026-10-22)
 
 ## Scope and UI
-Admin Dashboard → Advanced System → Database Explorer retains DB1 metadata. Clicking a collection opens a Metronic document table with the shared App.infiniteTable 80% loader, masked JSON detail, create, field patch, single-document delete and snapshot history/restore. Desktop/mobile and vi/en are supported; no tab-switch buttons or exposed MongoDB port. Arbitrary server-side queries, multi-update, collection drops, bulk deletes and administrative Mongo commands are **not** supported.
+Admin Dashboard → Advanced System → Database Explorer retains DB1 metadata. Clicking a collection opens a Metronic document table with the shared App.infiniteTable 80% loader, masked JSON detail, create, field patch, single-document delete and snapshot history/restore, including recently deleted document IDs no longer visible in the table. Desktop/mobile and vi/en are supported; no tab-switch buttons or exposed MongoDB port. Arbitrary server-side queries, multi-update, collection drops, bulk deletes and administrative Mongo commands are **not** supported.
 
 ## Security & permissions
 - `database.read`: DB1 database and collection metadata only. `database.documents.read`: document previews and snapshots history metadata. `database.write`: create, patch and restore. `database.delete`: delete one document with an explicit _id. These backend grants do not inherit automatically from `database.read`.
@@ -15,6 +15,7 @@ Admin Dashboard → Advanced System → Database Explorer retains DB1 metadata. 
 ## API
 - GET `/api/admin/core/database-explorer/documents?database=&collection=&cursor=0&limit=10` — paged masked documents.
 - GET `/api/admin/core/database-explorer/document?database=&collection=&id=<EJSON>` — one masked document.
+- GET `/api/admin/core/database-explorer/recoverable?database=&collection=&cursor=0&limit=10` — paged recent deletion snapshots (ID and timestamp, without raw content).
 - GET `/api/admin/core/database-explorer/history?database=&collection=&id=<EJSON>` — last 20 snapshot metadata.
 - POST `/api/admin/core/database-explorer/document/create` — `{database, collection, document: {...}}`.
 - POST `/api/admin/core/database-explorer/document/update` — `{database, collection, id: <EJSON>, revision, set: {...}, unset: ["path"]}`.

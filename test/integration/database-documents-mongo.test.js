@@ -121,6 +121,8 @@ test(
         connection
       );
       assert.equal(await find(created.id), null);
+      const deletedRows = await documents.recoverable(scope, connection);
+      assert.ok(deletedRows.items.some(item => item.documentId === created.id));
       const recovered = await documents.mutate(
         ctx({
           ...scope,
