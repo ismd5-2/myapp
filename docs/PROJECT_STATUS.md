@@ -1,6 +1,6 @@
 ## DB1 — MongoDB Database Explorer (2026-10-22)
 
-DB1 read-only explorer added to Admin → Advanced System, separate from Database Health: MongoDB authorized database listing, scoped collection metadata, 20-row server pages and 80% infinite scroll, Metronic line tabs, vi/en guides and database.read API gate. Source branch feat/db1-database-explorer-20261022, 6 targeted unit tests, static/i18n/guide check and disposable MongoDB 8 metadata acceptance passed; Fast CI and browser sign-off tracked in the PR. No production deployment or Full CI requested. DB2 editing is out of scope.
+DB1 read-only explorer added to Admin → Advanced System, separate from Database Health: MongoDB authorized database listing, scoped collection metadata, 20-row server pages and 80% infinite scroll, Metronic line tabs, vi/en guides and database.read API gate. Source branch feat/db1-database-explorer-20261022, 6 targeted unit tests, static/i18n/guide check and disposable MongoDB 8 metadata acceptance passed; VPS2 Fast CI 985/985 unit PASS, disposable Chromium vi desktop 1280/en mobile 390 browsing and filtered collection search PASS; GitHub head CI/deploy status tracked in PR #156. No production deployment or Full CI requested. DB2 editing is out of scope.
 
 ## Android Agent 0.6.5 — shell launch lifetime and select fields · 2026-10-21
 

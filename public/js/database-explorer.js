@@ -37,6 +37,7 @@ window.renderDatabaseExplorer = async (host, alive) => {
   let selected = requested || "";
 
   const container = el("div", "", "row g-5");
+  container.dataset.dbExplorer = "1";
   const sidebar = el("aside", "", "col-12 col-lg-4 col-xl-3");
   const main = el("section", "", "col-12 col-lg-8 col-xl-9");
 
