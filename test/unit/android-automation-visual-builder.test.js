@@ -29,7 +29,7 @@ test("S4 refuses executable JavaScript visual conversion", () => {
 test("S4 rejects visual nodes with unknown or injected properties", () => {
   const visual = toVisual(base);
   visual.nodes[0].props.untrusted = true;
-  assert.throws(() => toWorkflow(visual), /ANDROID_WORKFLOW_INVALID_STEP/);
+  assert.throws(() => toWorkflow(visual), /ANDROID_WORKFLOW_INVALID_SCHEMA/);
 });
 test("S4 rejects visual workflow exceeding S2 sleep budget", () => {
   const visual = toVisual(base);
