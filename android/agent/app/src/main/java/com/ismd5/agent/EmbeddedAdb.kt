@@ -57,8 +57,11 @@ object EmbeddedAdb {
         require(port in 1..65535 && Regex("[0-9]{6}").matches(code))
         run(context,{ok->if(ok) done(null)},{error->done(PairFailure.from(error))}) {m->check(m.pair("127.0.0.1",port,code))}
     }
+    @Volatile var lastStartFailure=AdbStartFailure.UNKNOWN;private set
     fun start(context:Context,port:Int?,valid:()->Boolean={true},done:(Boolean)->Unit) {
-        run(context,done) {m->
+        var stage=AdbStartFailure.Stage.DISCOVERY
+        run(context,{ok->if(ok) lastStartFailure=AdbStartFailure.UNKNOWN;done(ok)},
+            {error->lastStartFailure=AdbStartFailure.from(error,stage);done(false)}) {m->
             check(valid()) {"PAIR_CANCELLED"}
             check(context.applicationInfo.uid/100000==0) {"PRIMARY_USER_REQUIRED"}
             val prefs=AgentControlPrefs(context)
@@ -79,11 +82,11 @@ object EmbeddedAdb {
                         check(active()) {"ADB_START_CANCELLED"}
                         val apk=context.applicationInfo.sourceDir
                         require(!apk.contains("'") && !apk.contains("\n"))
-                        val command="CLASSPATH='$apk' /system/bin/app_process /system/bin com.ismd5.agent.EmbeddedShellMain $token >/dev/null 2>&1 </dev/null &"
+                        val command=AdbLaunch.command(apk,token)
                         m.openStream("shell:$command").use {stream->stream.openInputStream().use {it.readBytes()}}
                     },
                     ready={control()!=null},
-                    valid=active)
+                    valid=active,stage={stage=it})
             } finally {
                 if(startup==token) startup=null
             }

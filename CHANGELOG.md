@@ -1,3 +1,10 @@
+## Unreleased — Android Agent 0.6.4
+
+- Remove the permanent pairing-notifications button; conditionally warn/open settings for notification blocking, low importance or observable DND suppression.
+- Detach the fixed Agent server from the ADB shell, allow slow first attachment and keep launch/cancel replay fences.
+- Distinguish successful saved pairing from subsequent server-start failure and show fixed startup-stage diagnoses. Reuse the existing encrypted ADB identity and the existing APK signing certificate.
+- Test/build APKs on VPS2 quangit02. Physical-device acceptance is recorded separately after installation.
+
 ## Unreleased — Android Automation S7
 
 - Add selected-device batches, per-device progress, offline policies, next-connection starts and explicit Stop through the existing S2 command/receipt transport.
