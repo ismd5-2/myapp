@@ -47,15 +47,24 @@ function createApp() {
   app.use(middleware.response);
   // Reject common secret/source probes before body parsing, static files, analytics and application routes.
   app.use(middleware.sensitivePaths);
+  const hookJson = express.json({
+    limit: "64kb",
+    verify: (req, _res, buffer) => {
+      req.rawBody = Buffer.from(buffer);
+    }
+  });
   const json = express.json({ limit: process.env.JSON_BODY_LIMIT || "4mb" });
   const studioJson = express.json({ limit: process.env.STUDIO_BODY_LIMIT || "16mb" });
   const menuJson = express.json({ limit: process.env.FOOD_MENU_BODY_LIMIT || "16mb" });
   app.use((req, res, next) => {
-    const parser = /^\/api\/admin\/(layout|site-assets)(?:\/|$)/.test(req.path)
-      ? studioJson
-      : req.method === "PUT" && req.path === "/api/addons/food-order/menu"
-        ? menuJson
-        : json;
+    const parser =
+      req.method === "POST" && /^\/api\/android-automation\/hooks\/[a-f0-9]{24}\/?$/i.test(req.path)
+        ? hookJson
+        : /^\/api\/admin\/(layout|site-assets)(?:\/|$)/.test(req.path)
+          ? studioJson
+          : req.method === "PUT" && req.path === "/api/addons/food-order/menu"
+            ? menuJson
+            : json;
     parser(req, res, next);
   });
   app.use(express.urlencoded({ extended: false, limit: process.env.FORM_BODY_LIMIT || "256kb" }));

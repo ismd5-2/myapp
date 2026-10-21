@@ -62,6 +62,7 @@ function buildMock() {
   const panel = new Element("section");
   const ctx = {
     panel,
+    loadScript: async () => {},
     node: (tag, text) => new Element(tag, text),
     button: (label, fn) => {
       const b = new Element("button", label);
@@ -102,6 +103,7 @@ function buildMock() {
   vm.runInNewContext(source, {
     URLSearchParams,
     window: {
+      AndroidAutomationTriggerPanel: () => ({ refresh: async () => {}, cleanup() {} }),
       AdminModuleRegistry: {
         define(name, fn) {
           factories[name] = fn;
