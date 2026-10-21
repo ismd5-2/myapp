@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
 import android.view.Gravity
@@ -55,15 +56,34 @@ class AgentUi(val activity: Activity) {
     fun select(host: LinearLayout, options: List<String>, changed: (Int) -> Unit): Spinner {
         val select = Spinner(activity, Spinner.MODE_DROPDOWN)
         select.adapter = object : ArrayAdapter<String>(activity, android.R.layout.simple_spinner_item, options) {
-            override fun getView(position: Int, view: View?, parent: ViewGroup): View = item(position, view)
-            override fun getDropDownView(position: Int, view: View?, parent: ViewGroup): View = item(position, view)
-            private fun item(position: Int, reuse: View?): View = (reuse as? TextView ?: TextView(activity)).apply {
-                text = getItem(position); textSize = 14f; setTextColor(this@AgentUi.text); minHeight = dp(48)
-                setPadding(dp(14), dp(10), dp(14), dp(10)); gravity = Gravity.CENTER_VERTICAL
-                setBackgroundColor(color(R.color.agent_surface))
+            override fun getView(position: Int, view: View?, parent: ViewGroup): View = item(position, view, false)
+            override fun getDropDownView(position: Int, view: View?, parent: ViewGroup): View = item(position, view, true)
+            private fun item(position: Int, reuse: View?, dropdown: Boolean): View = (reuse as? TextView ?: TextView(activity)).apply {
+                text = getItem(position); textSize = 14f; setTextColor(this@AgentUi.text); minHeight = dp(52)
+                isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END
+                setPaddingRelative(dp(14), dp(10), dp(if(dropdown) 14 else 48), dp(10)); gravity = Gravity.CENTER_VERTICAL
+                // The selected child must not cover the Spinner's rounded field background.
+                setBackgroundColor(if(dropdown) color(R.color.agent_surface) else Color.TRANSPARENT)
             }
         }
-        select.background = shape(color(R.color.agent_background), 12, color(R.color.agent_stroke))
+        fun field(stroke:Int):LayerDrawable {
+            val arrow=activity.getDrawable(R.drawable.ic_expand_more)!!.mutate().apply {setTint(muted)}
+            return LayerDrawable(arrayOf(shape(color(R.color.agent_background), 12, stroke),arrow)).apply {
+                setLayerSize(1,dp(24),dp(24))
+                setLayerGravity(1,Gravity.END or Gravity.CENTER_VERTICAL)
+                setLayerInsetRelative(1,0,0,dp(12),0)
+            }
+        }
+        select.backgroundTintList=null
+        select.background=StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_focused),field(accent))
+            addState(intArrayOf(android.R.attr.state_pressed),field(accent))
+            addState(intArrayOf(),field(color(R.color.agent_stroke)))
+        }
+        select.setPadding(0,0,0,0)
+        select.minimumHeight=dp(52)
+        select.setPopupBackgroundDrawable(shape(color(R.color.agent_surface),12,color(R.color.agent_stroke)))
+        select.dropDownWidth=ViewGroup.LayoutParams.MATCH_PARENT
         select.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: AdapterView<*>?) {}
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) { changed(position) }

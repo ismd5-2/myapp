@@ -1,6 +1,14 @@
+## Android Agent0.6.5 / protected Build Center — 2026-10-21
+
+Build/test in /opt/ismd5/worktrees/agent-adb-stream-eof on VPS2 quangit02 with Java17, SDK35/Build Tools35.0.0 and Gradle8.9. Preserve the existing private signing certificate, compare it against0.6.3/0.6.4, verify package com.ismd5.agent/version0.6.5/code12 and SHA-256. The interactive shell remains open only through the bounded Binder attachment wait and closes in finally; the detached bridge uses the same fixed command and no extra permission.
+
+After exact-head CI gates, place the signed APK directly under /opt/ismd5/artifacts/ and run ismd5-publish-apks.service. Verify /srv/ismd5-build-center/public/builds.json and downloads file checksums; anonymous HTTPS APK download must remain401. New APKs belong to https://test.quangit.pro, not production /custom/. Keep Build Center credentials and signing files outside Git/output.
+
+Install the same-certificate update over0.6.4 without clearing data. Enable Wireless debugging and press Start server. Pair only if Android revoked the stored identity. Record physical initial start, stop/start, both select popups and UI control separately; automated protocol/UI fixtures do not certify phone behavior. No Full CI.
+
 ## Android Agent0.6.4 / VPS2 — 2026-10-21
 
-Build and native tests run on quangit02 in /opt/ismd5/worktrees/agent-pair-start using Java17, SDK35/Build Tools35.0.0 and Gradle8.9. Private Agent signing files stay under /opt/ismd5/signing/android-agent with directory0700/files0600, outside Git. Preserve this certificate for APK updates; compare it against0.6.3 before publishing. Public artifacts keep the existing /custom/ delivery flow; verify the downloaded HTTPS checksum before linking.
+Build and native tests run on quangit02 in /opt/ismd5/worktrees/agent-pair-start using Java17, SDK35/Build Tools35.0.0 and Gradle8.9. Private Agent signing files stay under /opt/ismd5/signing/android-agent with directory0700/files0600, outside Git. Preserve this certificate for APK updates; compare it against0.6.3 before publishing. APK delivery has moved to the authenticated https://test.quangit.pro Build Center; the old /custom/ flow is historical.
 
 The Android11+ system starter uses nohup/setsid before the fixed app_process entrypoint. No new Android permissions or external Shizuku installation is required. Install0.6.4 over0.6.3, retaining data and Android paired-device entry. Re-enable Wireless debugging if Android turned it off, then Start server. Pair again only for revoked/lost identity. Notification warning/settings use the existing channel and respect user/OEM settings; OEM-only popup switches are not fully observable.
 

@@ -70,6 +70,7 @@ object EmbeddedAdb {
             val token=java.util.UUID.randomUUID().toString()
             startup=token
             val active={valid() && startup==token && prefs.control && prefs.mode==ControlMode.EMBEDDED}
+            var launchStream:io.github.muntashirakon.adb.AdbStream?=null
             try {
                 // Reuse the saved identity and discover CONNECT; pairing is an explicit separate action.
                 AdbStartup.start(
@@ -82,13 +83,14 @@ object EmbeddedAdb {
                         check(active()) {"ADB_START_CANCELLED"}
                         val apk=context.applicationInfo.sourceDir
                         require(!apk.contains("'") && !apk.contains("\n"))
-                        val command=AdbLaunch.command(apk,token)
-                        m.openStream("shell:$command").use {stream->stream.openInputStream().use {it.readBytes()}}
+                        launchStream=AdbLaunch.open({destination->m.openStream(destination)},apk,token)
                     },
                     ready={control()!=null},
                     valid=active,stage={stage=it})
             } finally {
                 if(startup==token) startup=null
+                // Cleanup cannot turn a verified successful handoff into a launch failure.
+                runCatching {launchStream?.close()}
             }
         }
     }

@@ -1,3 +1,11 @@
+## Android Agent 0.6.5 — shell launch lifetime and select fields · 2026-10-21
+
+Fixes a launch-stage failure possible after successful ADB authentication: libadb3.1.1 can throw on normal remote shell closure, including InputStream.available() called by Kotlin readBytes(). The starter now opens the persistent interactive shell service first, writes the one validated fixed background command, and keeps that stream alive while waiting for the verified shell-UID IUiShell Binder. It never waits for shell EOF. Cleanup runs after success/cancellation/timeout and cannot mask a verified handoff. Open/write rejection still fails; dispatch is never blindly replayed, and an absent Binder never reports Ready. The encrypted pairing identity and signing certificate are retained.
+
+Select controls now render one rounded full-width field with a transparent selected child, an explicit chevron, reserved text space and themed dropdown. This fixes the opaque selected row covering all but the right edge of the field, affecting both control mode and image interval. Day/night native rendering checks cover the field fill and visible arrow.
+
+VPS2 acceptance uses the actual libadb connection/stream classes against a loopback ADB protocol peer: normal-close reproduction, interactive command dispatch/lifetime, rejected service and missing Binder acknowledgement. This fixture is not physical adbd/SPAKE2 acceptance. Native build/unit/lint, Fast CI and exact-head GitHub gates are recorded in the release PR. Publish the signed update in the protected https://test.quangit.pro Build Center. Install over0.6.4 without clearing app data; physical-phone startup and stop/start acceptance remain pending. No Full CI.
+
 ## Android Agent 0.6.4 — conditional pairing settings and detached startup · 2026-10-21
 
 Removes the always-visible Pairing notifications button. The ADB dialog checks notification permission/app/channel/group blocking, HIGH importance and observable Do Not Disturb state. A warning and Notification settings button appear only when that state can prevent a heads-up. Returning from Settings rechecks the dialog. App blocking opens app notification settings; otherwise the existing pairing channel is opened. No new channel bypasses user choices. Android does not expose every OEM-specific popup switch, so HIGH cannot certify that Samsung will display a banner.
