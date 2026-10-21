@@ -4261,6 +4261,24 @@
     "visual_apply_pending": "Áp dụng hoặc hủy phần thuộc tính đang sửa trước khi thay đổi bước khác.",
     "visual_reset_properties": "Hủy sửa thuộc tính",
     "trigger_edit_interval": "Đổi khoảng thời gian",
-    "trigger_confirm_interval": "Đổi khoảng thời gian và tắt trigger? Cần bật lại để áp dụng."
+    "trigger_confirm_interval": "Đổi khoảng thời gian và tắt trigger? Cần bật lại để áp dụng.",
+    "package_export": "Xuất gói .aapkg",
+    "package_imported": "Đã nhập gói thành kịch bản đang tắt",
+    "package_title": "Thư viện gói kịch bản",
+    "package_help": "Đăng gói từ kịch bản đã lưu; chỉ chủ gói được sửa và chia sẻ. Bản sao nhập luôn tắt và không mang theo thiết bị, lịch hoặc quyền.",
+    "package_publish": "Đăng gói từ kịch bản đang chọn",
+    "package_revise": "Thêm phiên bản từ kịch bản đang chọn",
+    "package_download": "Tải phiên bản",
+    "package_use": "Nhập thành kịch bản mới",
+    "package_share": "Chia sẻ / thu hồi",
+    "package_recipients": "ID tài khoản được chia sẻ, phân cách bằng dấu phẩy; để trống để thu hồi tất cả",
+    "package_target": "ID kịch bản mới (không ghi đè kịch bản có sẵn)",
+    "package_revision": "Số phiên bản gói cần lấy",
+    "package_confirm": "Xác nhận thay đổi gói kịch bản?",
+    "package_owned": "Của bạn",
+    "package_shared": "Được chia sẻ",
+    "package_access": "Quyền gói",
+    "package_delete": "Xóa gói",
+    "package_invalid": "Gói không hợp lệ, không còn quyền hoặc phiên bản đã thay đổi"
   }
 }

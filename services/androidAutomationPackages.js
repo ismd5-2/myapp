@@ -10,8 +10,13 @@ function invalid() {
   throw error;
 }
 function exact(value, fields) {
-  if (!value || typeof value !== "object" || Array.isArray(value) ||
-    Object.keys(value).some(key => !fields.includes(key))) invalid();
+  if (
+    !value ||
+    typeof value !== "object" ||
+    Array.isArray(value) ||
+    Object.keys(value).some(key => !fields.includes(key))
+  )
+    invalid();
 }
 function digest(workflow) {
   return crypto.createHash("sha256").update(JSON.stringify(workflow)).digest("hex");
@@ -19,11 +24,18 @@ function digest(workflow) {
 function createPackage(workflow, metadata = {}) {
   exact(metadata, ["description", "tags"]);
   const normalized = validateWorkflow(workflow);
-  if (metadata.description !== undefined &&
-    (typeof metadata.description !== "string" || metadata.description.length > 500)) invalid();
-  if (metadata.tags !== undefined && (!Array.isArray(metadata.tags) ||
-    metadata.tags.length > 10 || metadata.tags.some(tag => typeof tag !== "string" ||
-    !/^[a-z0-9_-]{1,32}$/.test(tag)))) invalid();
+  if (
+    metadata.description !== undefined &&
+    (typeof metadata.description !== "string" || metadata.description.length > 500)
+  )
+    invalid();
+  if (
+    metadata.tags !== undefined &&
+    (!Array.isArray(metadata.tags) ||
+      metadata.tags.length > 10 ||
+      metadata.tags.some(tag => typeof tag !== "string" || !/^[a-z0-9_-]{1,32}$/.test(tag)))
+  )
+    invalid();
   return {
     kind: FORMAT,
     version: VERSION,
@@ -40,7 +52,16 @@ function createPackage(workflow, metadata = {}) {
 function importPackage(value) {
   if (typeof value === "string") {
     if (Buffer.byteLength(value, "utf8") > 256 * 1024) invalid();
-    try { value = JSON.parse(value); } catch { invalid(); }
+    try {
+      value = JSON.parse(value);
+    } catch {
+      invalid();
+    }
+  }
+  try {
+    if (Buffer.byteLength(JSON.stringify(value)) > 256 * 1024) invalid();
+  } catch {
+    invalid();
   }
   exact(value, ["kind", "version", "manifest", "workflow"]);
   if (value.kind !== FORMAT || value.version !== VERSION) invalid();
@@ -50,9 +71,12 @@ function importPackage(value) {
     description: value.manifest.description,
     tags: value.manifest.tags
   });
-  if (result.manifest.id !== value.manifest.id ||
+  if (
+    result.manifest.id !== value.manifest.id ||
     result.manifest.title !== value.manifest.title ||
-    result.manifest.digest !== value.manifest.digest) invalid();
+    result.manifest.digest !== value.manifest.digest
+  )
+    invalid();
   return result;
 }
 module.exports = { createPackage, importPackage };

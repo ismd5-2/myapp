@@ -1,3 +1,7 @@
+## Android Automation S6 — package library · 2026-10-21
+
+Completes the #145 foundation with .aapkg import/export, disabled new-ID copies, owner/recipient package library, retained immutable revisions, sharing/revocation, recent-auth/CSRF/CAS, vi/en UI and cursor10/80% Socket.IO updates. Source catalog permissions remain S3 administrator-wide; package access is separate. Runbook: docs/ANDROID_AUTOMATION_S6.md. Unit/Mongo/browser/Fast CI and exact-head release/runtime evidence belong to the completion PR. No APK or Full CI; S7 and reported Agent startup/popup repair remain next in this request.
+
 ## Android Agent 0.6.3 — reuse ADB pairing and fence startup · 2026-10-21
 
 Open Wireless debugging now opens Android Settings without beginning another pairing session. Pair remains explicit; Start server and app-open restoration reuse the encrypted 0.6.1/0.6.2 RSA identity and discover the current local CONNECT port. No pairing-key rotation, configuration reset or new authorization is performed by Start. Android forgetting/revoking the paired device, clearing app data or invalidating the Keystore still requires pairing again.

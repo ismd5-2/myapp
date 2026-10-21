@@ -1127,3 +1127,8 @@ Schedules are bound to the owner login session and pinned script revision; logou
 ## Android Agent 0.6.3 (2026-10-21)
 
 Install the signed APK over 0.6.2 with the existing Agent signing certificate; preserve app data, encrypted adb_identity_v2 and the Android paired-device entry. No server key/environment/port/migration change. Open Wireless debugging opens Settings only; Start server reuses pairing and discovers the current port. Pair again only after actual revocation/data loss. Stop invalidates any pending startup nonce. Verify initial pairing/start and stop/restart without another code, then record actual S4 visual workflow and S5 signed-webhook results. Keep unknown receipts/leases; never replay uncertain device actions. Rollback uses the existing signed APK/server release pipeline; do not clear app storage to roll back.
+
+
+## Android Automation S6 (2026-10-21)
+
+Additive AndroidAutomationPackage collection with owner/recipient cursor indexes stores versioned source bundles and explicit share IDs. No new service, port, environment or key. Existing Mongo backups/access control apply; packages include source and revocation cannot erase downloaded copies. Rollback via existing server pipeline; old code ignores the collection. Use docs/ANDROID_AUTOMATION_S6.md; new imports stay disabled and copy no triggers/credentials.
