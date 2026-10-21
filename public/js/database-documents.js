@@ -1,7 +1,7 @@
 "use strict";
 
 window.renderDatabaseDocuments = async (host, database, collection, isAlive, has) => {
-  const t = key => App.t("database_explorer." + key);
+  const t = key => App.t(["database_explorer", key].join("."));
   const el = (tag, value = "", cls = "") => {
     const node = document.createElement(tag);
     node.textContent = value;
