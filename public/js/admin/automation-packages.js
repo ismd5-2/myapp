@@ -1,7 +1,7 @@
 "use strict";
 window.AndroidAutomationPackagePanel = (ctx, selection, opened) => {
   const { App, node, button, request, hasGrant, panel, note } = ctx;
-  const t = key => App.t("android_automation." + key),
+  const t = key => App.t(`android_automation.${key}`),
     base = "/api/admin/android-automation/packages/library";
   const writer = hasGrant("android.write");
   let disposed = false,
