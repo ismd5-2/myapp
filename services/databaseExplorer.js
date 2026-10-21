@@ -161,4 +161,4 @@ async function collections(query = {}, connection = mongoose.connection) {
   };
 }
 
-module.exports = { databases, collections, validateDatabase, page };
+module.exports = { databases, collections, validateDatabase, page, available };

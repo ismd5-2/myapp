@@ -26,7 +26,8 @@
             "/js/api-management.js",
             "/js/webhooks.js",
             "/js/admin-tracing.js",
-            "/js/database-explorer.js"
+            "/js/database-explorer.js",
+            "/js/database-documents.js"
           ]);
           await ctx.loadScript("/js/core-platform.js");
           await ctx.loadScript("/js/core-platform-guide.js");

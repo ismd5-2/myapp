@@ -1,3 +1,10 @@
+## Unreleased — Database Explorer DB2 (2026-10-22)
+
+- Admin → Advanced System → Database Explorer: Metronic collection drill-down and paged documents (10 per batch, automatic loading at 80% scroll), masked JSON, exact-ID document create/patch/delete and snapshot restore; vi/en guides.
+- Separate database.documents.read / database.write / database.delete grants, CSRF and recent authentication, safe patch paths, optimistic revision conflict prevention.
+- Writes save 30-day TTL preimage snapshots and database audit records in one MongoDB replica-set transaction; any audit/snapshot failure aborts data changes. No bulk operations, arbitrary query execution or Full CI.
+- Runbook: docs/DATABASE_EXPLORER_DB2.md. Real disposable MongoDB, Chromium and Fast CI acceptance are tracked in the DB2 PR.
+
 ## Unreleased — Android Agent 0.6.5
 
 - Fix libadb OPEN lost wakeups with acknowledgement state, synchronized send/wait and a10s timeout; retain upstream pairing/TLS and ship license notices.

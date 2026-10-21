@@ -131,5 +131,6 @@ module.exports = {
   moduleAutoRecovery,
   databaseHealth: require("./databaseHealth"),
   databaseExplorer: require("./databaseExplorer"),
+  databaseDocuments: require("./databaseDocuments"),
   addons
 };

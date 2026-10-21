@@ -1,3 +1,7 @@
+## DB2 — MongoDB Document Editor (2026-10-22)
+
+DB2 adds document browsing and targeted CRUD/restore to DB1, with independent document.read/write/delete grants, pre-write snapshots expiring after 30 days, audit and CAS in transactions, recent auth, CSRF, Metronic/i18n and server paging/infinite scroll. Isolated Mongo transactions and Chromium vi/en were tested on VPS2. Fast CI and exact-head GitHub checks are required before merge; production has not received DB2. See docs/DATABASE_EXPLORER_DB2.md. No Full CI requested.
+
 ## DB1 — MongoDB Database Explorer (2026-10-22)
 
 DB1 read-only explorer added to Admin → Advanced System, separate from Database Health: MongoDB authorized database listing, scoped collection metadata, 20-row server pages and 80% infinite scroll, Metronic line tabs, vi/en guides and database.read API gate. Source branch feat/db1-database-explorer-20261022, 6 targeted unit tests, static/i18n/guide check and disposable MongoDB 8 metadata acceptance passed; VPS2 Fast CI 985/985 unit PASS, disposable Chromium vi desktop 1280/en mobile 390 browsing and filtered collection search PASS; GitHub head CI/deploy status tracked in PR #156. No production deployment or Full CI requested. DB2 editing is out of scope.
