@@ -140,6 +140,7 @@
         toolbar.append(select, add);
         container.append(toolbar);
       };
+      let drag = null;
       const renderList = (steps, route, depth, container) => {
         addToolbar(route, container, depth);
         steps.forEach((step, index) => {
@@ -148,15 +149,19 @@
           item.draggable = writer && !busy;
           item.addEventListener("dragstart", event => {
             if (!writer || busy) { event.preventDefault(); return; }
+            drag = { route: JSON.stringify(route), index };
             event.dataTransfer.effectAllowed = "move";
             event.dataTransfer.setData("text/plain", String(index));
           });
+          item.addEventListener("dragend", () => { drag = null; });
           item.addEventListener("dragover", event => {
             if (writer && !busy && event.dataTransfer.types.includes("text/plain")) event.preventDefault();
           });
           item.addEventListener("drop", event => {
             if (!writer || busy) return;
-            const origin = Number(event.dataTransfer.getData("text/plain"));
+            if (!drag || drag.route !== JSON.stringify(route)) return;
+            const origin = drag.index;
+            drag = null;
             if (!Number.isInteger(origin) || origin < 0 || origin >= steps.length || origin === index) return;
             event.preventDefault();
             mutateVisual(root => {
