@@ -59,6 +59,43 @@ test("waterfall converts nanosecond spans without leaking arbitrary attributes",
   assert.doesNotMatch(JSON.stringify(result), /token|SECRET|http\.url/);
 });
 
+test("Tempo 3 protobuf JSON base64 span IDs render waterfall with valid parent links", () => {
+  const raw = {
+    batches: [
+      {
+        resource: { attributes: [{ key: "service.name", value: { stringValue: "production-api" } }] },
+        scopeSpans: [
+          {
+            spans: [
+              {
+                spanId: "KJpCvBfeOxM=",
+                name: "GET /api/system/ready",
+                startTimeUnixNano: "1792609557000000000",
+                endTimeUnixNano: "1792609557500000000"
+              },
+              {
+                spanId: "Y3tguNGcD0o=",
+                parentSpanId: "KJpCvBfeOxM=",
+                name: "middleware - <anonymous>",
+                startTimeUnixNano: "1792609557100000000",
+                endTimeUnixNano: "1792609557300000000"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  };
+  const result = monitor.waterfall(raw, "a".repeat(32));
+  assert.equal(result.spans.length, 2);
+  assert.equal(result.spans[0].id, Buffer.from("KJpCvBfeOxM=", "base64").toString("hex"));
+  assert.equal(result.spans[1].parentId, result.spans[0].id);
+  assert.equal(result.spans[1].offsetMs, 100);
+  assert.equal(result.spans[1].durationMs, 200);
+  assert.equal(result.durationMs, 500);
+  assert.equal(result.spans[1].service, "production-api");
+});
+
 test("validation rejects Trace ID injection and fixed Tempo endpoint is queried", async t => {
   await assert.rejects(monitor.lookupTrace("not-an-id"), error => error.statusCode === 400);
   const old = process.env.TEMPO_QUERY_URL;

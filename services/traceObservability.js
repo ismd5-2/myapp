@@ -131,6 +131,16 @@ function attribute(span, name) {
   return item?.value?.stringValue || item?.value?.intValue || "";
 }
 
+function decodeTempoSpanId(value) {
+  if (typeof value !== "string") return null;
+  // OTLP protobuf JSON represents 8-byte IDs as base64, while some
+  // trace producers/tests provide W3C hexadecimal IDs.
+  if (/^[a-f0-9]{16}$/.test(value)) return value;
+  if (!/^[A-Za-z0-9+/]{11}=$/.test(value)) return null;
+  const bytes = Buffer.from(value, "base64");
+  return bytes.length === 8 && bytes.toString("base64") === value ? bytes.toString("hex") : null;
+}
+
 function waterfall(raw, traceId) {
   const spans = [];
   for (const batch of (raw?.batches || []).slice(0, 80)) {
@@ -138,7 +148,8 @@ function waterfall(raw, traceId) {
     for (const scope of batch.scopeSpans || batch.instrumentationLibrarySpans || []) {
       for (const span of scope.spans || []) {
         if (spans.length >= 300) break;
-        if (!/^[a-f0-9]{16}$/.test(span.spanId || "")) continue;
+        const id = decodeTempoSpanId(span.spanId);
+        if (!id) continue;
         let start, end;
         try {
           start = BigInt(span.startTimeUnixNano || "0");
@@ -148,8 +159,8 @@ function waterfall(raw, traceId) {
         }
         if (start <= 0n || end < start) continue;
         spans.push({
-          id: span.spanId,
-          parentId: /^[a-f0-9]{16}$/.test(span.parentSpanId || "") ? span.parentSpanId : null,
+          id,
+          parentId: decodeTempoSpanId(span.parentSpanId),
           name: String(span.name || "span")
             .split("?")[0]
             .replace(/\/[A-Za-z0-9_-]{20,}(?=\/|$)/g, "/:id")
