@@ -1,3 +1,11 @@
+## Android Agent 0.6.3 — reuse ADB pairing and fence startup · 2026-10-21
+
+Open Wireless debugging now opens Android Settings without beginning another pairing session. Pair remains explicit; Start server and app-open restoration reuse the encrypted 0.6.1/0.6.2 RSA identity and discover the current local CONNECT port. No pairing-key rotation, configuration reset or new authorization is performed by Start. Android forgetting/revoking the paired device, clearing app data or invalidating the Keystore still requires pairing again.
+
+Startup retries transient discovery/connection failures at most three times before dispatch; it never automatically repeats a shell launch after an uncertain outcome. Each launch carries an in-memory nonce checked by the shell-only provider; Stop/cancellation/expiry rejects late attachment. Embedded Ready uses the actual verified IUiShell binder, independent of external Shizuku SDK state. AgentService processes pending inspection/connection when control first becomes ready.
+
+Native regressions cover first-connection discovery/port races, saved-identity startup paths, bounded failure, no launch replay, cancellation, Settings without pairing, existing binder isolation and control dispatch. Related/Fast CI and exact-head Android build/unit/lint are release gates. Physical S4/S5 acceptance and stop/restart without a new code must be recorded separately after installing the signed 0.6.3 APK. No Full CI; no S6/S7 changes.
+
 ## Android Automation S4/S5 review — 2026-10-21
 
 Fixes visual optional-else branches, duplicate output names, pending-property loss, malformed-tree crashes and controls during execution; adds visual metadata fields. Scheduler/webhook management now uses owner-scoped API/UI, explicit arming of a pinned script revision and live login session, encrypted one-time secrets, durable nonce consumption, cross-process occurrence claims, interval edits and no blind replay after uncertainty. Existing S2 controller/lease/receipt checks remain authoritative. No APK changes; ADB first-connection repair is deferred. See docs/ANDROID_AUTOMATION_S5.md.

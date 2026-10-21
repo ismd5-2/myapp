@@ -10,14 +10,14 @@ import java.security.cert.Certificate
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
-import rikka.shizuku.Shizuku
 
 /** Pairing identity is encrypted with a Keystore wrapping key and excluded from config export. */
 object EmbeddedAdb {
     @Volatile private var bridge:android.os.IBinder?=null
     @Volatile var attached=false; private set
     @Volatile private var uiControl:IUiShell?=null
-    fun received(binder:android.os.IBinder, controlBinder:android.os.IBinder) {
+    @Synchronized fun received(binder:android.os.IBinder, controlBinder:android.os.IBinder, token:String?=null) {
+        check(token==null || acceptsStart(token)) {"ADB_START_CANCELLED"}
         val control=IUiShell.Stub.asInterface(controlBinder)
         check(binder.isBinderAlive && controlBinder.isBinderAlive && control.shellUid()==2000) {"ADB_SHELL_REQUIRED"}
         val died=android.os.IBinder.DeathRecipient {
@@ -31,12 +31,16 @@ object EmbeddedAdb {
         val current=uiControl
         return if(attached && bridge?.pingBinder()==true && current?.asBinder()?.pingBinder()==true) current else null
     }
-    fun stop() {
+    @Volatile private var startup:String?=null
+    internal fun acceptsStart(token:String?)=token!=null && token==startup
+    @Synchronized fun stop() {
+        startup=null
         val current=bridge
         bridge=null;uiControl=null;attached=false
         if(current!=null) runCatching {moe.shizuku.server.IShizukuService.Stub.asInterface(current).exit()}
     }
     private val busy=AtomicBoolean(false)
+    fun isBusy()=busy.get()
     private val worker=Executors.newSingleThreadExecutor()
     private fun manager(context:Context):AbsAdbConnectionManager {
         val identity=AdbIdentity.load(context)
@@ -59,18 +63,30 @@ object EmbeddedAdb {
             check(context.applicationInfo.uid/100000==0) {"PRIMARY_USER_REQUIRED"}
             val prefs=AgentControlPrefs(context)
             check(prefs.control && prefs.mode==ControlMode.EMBEDDED)
-            if(control()!=null && runCatching {Shizuku.pingBinder()}.getOrDefault(false)) return@run
-            // mDNS supplies only the local service port; the transport always connects to loopback.
-            val discovered=port ?: LocalAdbDiscovery.find(context,8000)
-            check(valid() && m.connect("127.0.0.1",discovered))
-            check(valid() && prefs.control && prefs.mode==ControlMode.EMBEDDED)
-            val apk=context.applicationInfo.sourceDir
-            require(!apk.contains("'") && !apk.contains("\n"))
-            val command="CLASSPATH='$apk' /system/bin/app_process /system/bin com.ismd5.agent.EmbeddedShellMain >/dev/null 2>&1 </dev/null &"
-            m.openStream("shell:$command").use {stream->stream.openInputStream().use {it.readBytes()}}
-            val deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(6)
-            while(valid() && control()==null && System.nanoTime()<deadline) Thread.sleep(60)
-            check(valid() && control()!=null && Shizuku.pingBinder())
+            if(control()!=null) return@run
+            val token=java.util.UUID.randomUUID().toString()
+            startup=token
+            val active={valid() && startup==token && prefs.control && prefs.mode==ControlMode.EMBEDDED}
+            try {
+                // Reuse the saved identity and discover CONNECT; pairing is an explicit separate action.
+                AdbStartup.start(
+                    discover={port ?: LocalAdbDiscovery.find(context,8000)},
+                    connect={discovered->
+                        m.disconnect()
+                        check(m.connect("127.0.0.1",discovered)) {"ADB_CONNECT_FAILED"}
+                    },
+                    launch={
+                        check(active()) {"ADB_START_CANCELLED"}
+                        val apk=context.applicationInfo.sourceDir
+                        require(!apk.contains("'") && !apk.contains("\n"))
+                        val command="CLASSPATH='$apk' /system/bin/app_process /system/bin com.ismd5.agent.EmbeddedShellMain $token >/dev/null 2>&1 </dev/null &"
+                        m.openStream("shell:$command").use {stream->stream.openInputStream().use {it.readBytes()}}
+                    },
+                    ready={control()!=null},
+                    valid=active)
+            } finally {
+                if(startup==token) startup=null
+            }
         }
     }
     private fun run(context:Context,done:(Boolean)->Unit,onFailure:((Throwable)->Unit)?=null,task:(AbsAdbConnectionManager)->Unit) {

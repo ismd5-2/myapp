@@ -40,7 +40,6 @@ open class AdbPairingService : Service() {
     private var paired=false
     private var pairingPort:Int?=null
     private var watcher:Closeable?=null
-    private var attempts=0
     private var ownedStart=false
     private var originalControl=false
     private val expiry=Runnable {finish(R.string.pair_expired)}
@@ -101,7 +100,6 @@ open class AdbPairingService : Service() {
     }
     private fun startPaired(active:String) {
         if(!valid(active) || !AgentControlPrefs(this).control) {finish(null);return}
-        attempts++
         startControl({valid(active) && AgentControlPrefs(this).control}) {ok->
             if(session!=active) return@startControl
             if(!valid(active) || !AgentControlPrefs(this).control) {finish(null);return@startControl}
@@ -109,8 +107,7 @@ open class AdbPairingService : Service() {
                 runCatching {startForegroundService(Intent(this,AgentService::class.java).setAction(AgentService.ACTION_CONTROL))}
                     .onSuccess {ownedStart=false;finish(R.string.control_ready)}
                     .onFailure {finish(R.string.control_start_failed)}
-            } else if(attempts<3) handler.postDelayed({if(session==active) startPaired(active)},1000)
-            else finish(R.string.control_start_failed)
+            } else finish(R.string.control_start_failed)
         }
     }
     private fun pending(action:String,mutable:Boolean):PendingIntent {
@@ -149,7 +146,7 @@ open class AdbPairingService : Service() {
         if(rollback && ownedStart && !originalControl) {
             AgentControlPrefs(this).control=false;EmbeddedAdb.stop()
         }
-        ownedStart=false;busy=false;paired=false;pairingPort=null;attempts=0
+        ownedStart=false;busy=false;paired=false;pairingPort=null
     }
     private fun finish(message:Int?) {
         clear(true)

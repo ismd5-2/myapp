@@ -115,7 +115,7 @@
     <string name="control_pair">Pair</string>
     <string name="control_pair_done">Paired</string>
     <string name="control_pair_failed">Pairing failed. Open the pairing window and retry.</string>
-    <string name="control_start">Connect</string>
+    <string name="control_start">Start server</string>
     <string name="control_start_failed">Cannot connect to ADB Wireless. Check Wireless debugging and retry.</string>
     <string name="control_image_interval">Screenshot refresh interval</string>
     <string name="control_seconds">%1$s seconds</string>
@@ -144,4 +144,5 @@
     <string name="pair_error_timeout">Pairing timed out. Keep the code window open and retry.</string>
     <string name="pair_error_protocol">Pairing exchange failed. Check the current code and keep its window open.</string>
     <string name="pair_notification_settings">Pairing notifications</string>
+    <string name="control_reconnect_hint">Pair once. Next time enable Wireless debugging and tap Start server. Pair again only if Android forgot this device.</string>
 </resources>
