@@ -5,6 +5,7 @@
  * cho admin; lỗi kèm `alert: true` sẽ kích hoạt kênh cảnh báo.
  */
 const mongoose = require("mongoose");
+const { context, trace } = require("@opentelemetry/api");
 const SystemLog = require("../models/SystemLog");
 const LEVELS = { debug: 10, info: 20, warn: 30, error: 40 };
 const configured = String(
@@ -54,7 +55,12 @@ function publish(payload) {
 function write(level, message, meta = {}) {
   if (LEVELS[level] < threshold) return;
   const safeMeta = clean(meta);
-  const payload = { time: new Date().toISOString(), level, message: clean(message), ...safeMeta };
+  const spanContext = trace.getSpan(context.active())?.spanContext();
+  const traceMeta =
+    spanContext && /^[a-f0-9]{32}$/.test(spanContext.traceId)
+      ? { traceId: spanContext.traceId, spanId: spanContext.spanId }
+      : {};
+  const payload = { time: new Date().toISOString(), level, message: clean(message), ...traceMeta, ...safeMeta };
   delete payload.alert;
   (level === "error" ? console.error : level === "warn" ? console.warn : console.log)(JSON.stringify(payload));
   if (level === "error" || level === "warn") {

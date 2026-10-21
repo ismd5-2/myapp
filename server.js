@@ -113,6 +113,7 @@ async function shutdown(signal) {
     services.apiManagement.stop();
     await services.cache.stop();
     await mongoose.disconnect();
+    await require("./instrumentation").shutdown();
     logger.info("server.shutdown_complete");
     clearTimeout(forceTimer);
     process.exit(0);
