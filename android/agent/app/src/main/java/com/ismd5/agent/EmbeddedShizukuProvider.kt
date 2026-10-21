@@ -17,10 +17,10 @@ class EmbeddedShizukuProvider:ContentProvider() {
         check(Binder.getCallingUid()==2000) {"Shell only"}
         val ctx=context ?: return null
         val prefs=AgentControlPrefs(ctx)
-        if(method!="attach" || prefs.mode!=ControlMode.EMBEDDED || !prefs.control) return null
+        if(method!="attach" || !EmbeddedAdb.acceptsStart(arg) || prefs.mode!=ControlMode.EMBEDDED || !prefs.control) return null
         val binder=extras?.getBinder("service") ?: return null
         val control=extras.getBinder("control") ?: return null
-        EmbeddedAdb.received(binder,control)
+        EmbeddedAdb.received(binder,control,arg)
         Shizuku.onBinderReceived(binder,ctx.packageName)
         return Bundle().apply {putBoolean("ok",true)}
     }

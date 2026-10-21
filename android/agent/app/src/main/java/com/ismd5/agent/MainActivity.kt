@@ -276,18 +276,16 @@ class MainActivity : Activity() {
         if(!controlPrefs.control || !controlReady()) {setupControl();return}
         startForegroundService(Intent(this,AgentService::class.java).setAction(AgentService.ACTION_INSPECT))
     }
-    private fun controlReady()=if(controlPrefs.mode==ControlMode.ACCESSIBILITY) AgentAccessibilityService.active!=null else
-        shizukuReady() && (controlPrefs.mode!=ControlMode.EMBEDDED || EmbeddedAdb.control()!=null)
+    private fun controlReady()=when(controlPrefs.mode) {
+        ControlMode.ACCESSIBILITY -> AgentAccessibilityService.active!=null
+        ControlMode.EMBEDDED -> EmbeddedAdb.control()!=null
+        ControlMode.EXTERNAL -> shizukuReady()
+    }
     private fun restoreControl() {
         if(!controlPrefs.control || restoringControl || AdbPairingService.running) return
         if(controlPrefs.mode==ControlMode.EXTERNAL) LegacyShizukuProvider.activate(this)
         if(controlPrefs.mode==ControlMode.EMBEDDED && !controlReady()) {
-            restoringControl=true
-            EmbeddedAdb.start(this,null) {ok ->
-                restoringControl=false
-                if(ok) startForegroundService(Intent(this,AgentService::class.java).setAction(AgentService.ACTION_CONTROL))
-                sync()
-            }
+            startEmbedded(false)
         } else if(controlReady()) startForegroundService(Intent(this,AgentService::class.java).setAction(AgentService.ACTION_CONTROL))
     }
     private fun setupControl() {
@@ -308,18 +306,35 @@ class MainActivity : Activity() {
                 .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,packageName)
                 .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID,AdbPairingService.CHANNEL))
         }
+        content.addView(ui.label(getString(R.string.control_reconnect_hint)))
         ui.button(content,getString(R.string.pair_begin)) {beginNotificationPairing()}
-        ui.button(content,getString(R.string.control_wireless_settings)) {beginNotificationPairing()}
+        ui.button(content,getString(R.string.control_wireless_settings)) {openWirelessSettings()}
         ui.button(content,getString(R.string.control_start)) {
-            controlPrefs.control=true;setStatus(getString(R.string.starting))
-            EmbeddedAdb.start(this,null) {ok ->
-                toast(if(ok) R.string.control_ready else R.string.control_start_failed)
-                if(ok) startForegroundService(Intent(this,AgentService::class.java).setAction(AgentService.ACTION_CONTROL))
-                sync()
-            }
+            controlPrefs.control=true
+            startEmbedded(true)
         }
         AlertDialog.Builder(this).setTitle(R.string.control_embedded).setView(content)
             .setNegativeButton(R.string.ui_close,null).show()
+    }
+    private fun startEmbedded(showResult:Boolean) {
+        if(restoringControl || EmbeddedAdb.isBusy() || AdbPairingService.running) {
+            setStatus(getString(R.string.starting))
+            return
+        }
+        restoringControl=true
+        setStatus(getString(R.string.starting))
+        EmbeddedAdb.start(this,null,{controlPrefs.control && controlPrefs.mode==ControlMode.EMBEDDED}) {ok ->
+            restoringControl=false
+            if(controlPrefs.control && controlPrefs.mode==ControlMode.EMBEDDED) {
+                if(showResult) toast(if(ok) R.string.control_ready else R.string.control_start_failed)
+                if(ok) startForegroundService(Intent(this,AgentService::class.java).setAction(AgentService.ACTION_CONTROL))
+            }
+            sync()
+        }
+    }
+    private fun openWirelessSettings() {
+        runCatching {startActivity(Intent("android.settings.WIRELESS_DEBUGGING_SETTINGS"))}
+            .onFailure {startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))}
     }
     private fun beginNotificationPairing() {
         if(controlPrefs.mode!=ControlMode.EMBEDDED) return
@@ -334,8 +349,7 @@ class MainActivity : Activity() {
         }
         runCatching {
             startForegroundService(Intent(this,AdbPairingService::class.java).setAction(AdbPairingService.BEGIN))
-            runCatching {startActivity(Intent("android.settings.WIRELESS_DEBUGGING_SETTINGS"))}
-                .onFailure {startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))}
+            openWirelessSettings()
         }.onFailure {toast(R.string.control_pair_failed)}
     }
     override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<out String>,grantResults:IntArray) {

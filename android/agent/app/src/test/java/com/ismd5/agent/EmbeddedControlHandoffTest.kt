@@ -36,6 +36,14 @@ class EmbeddedControlHandoffTest {
             assertNull(shell.get(service))
             val active=AgentService::class.java.getDeclaredMethod("activeControl").apply {isAccessible=true}
             assertSame(remote,active.invoke(service))
+            val activityController=Robolectric.buildActivity(MainActivity::class.java).setup()
+            try {
+                val ready=MainActivity::class.java.getDeclaredMethod("controlReady").apply {isAccessible=true}
+                assertEquals(true,ready.invoke(activityController.get()))
+            } finally {activityController.pause().stop().destroy()}
+            assertThrows(IllegalStateException::class.java) {
+                EmbeddedAdb.received(Binder(),remote.asBinder(),"stale-start")
+            }
             assertEquals("<hierarchy/>",(active.invoke(service) as IUiShell).dumpUi())
             prefs.control=false
             assertNull(active.invoke(service))

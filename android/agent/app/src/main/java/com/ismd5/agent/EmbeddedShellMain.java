@@ -11,6 +11,7 @@ import rikka.hidden.compat.PackageManagerApis;
 public final class EmbeddedShellMain {
     public static volatile int ownerUid=-1;
     public static void main(String[] args) throws Exception {
+        if(args.length!=1 || !args[0].matches("[a-f0-9-]{36}")) throw new SecurityException("Start token required");
         if(android.os.Process.myUid()!=2000) throw new SecurityException("ADB shell only");
         ApplicationInfo info=PackageManagerApis.getApplicationInfoNoThrow("com.ismd5.agent",0,0);
         if(info==null) throw new SecurityException("Agent not installed");
@@ -25,8 +26,8 @@ public final class EmbeddedShellMain {
             Bundle data=new Bundle();data.putBinder("service",server);data.putBinder("control",server.controlBinder());
             Bundle result;
             if(Build.VERSION.SDK_INT>=31)
-                result=provider.call(new AttributionSource.Builder(2000).setPackageName("com.android.shell").build(),authority,"attach",null,data);
-            else result=provider.call("com.android.shell",null,authority,"attach",null,data);
+                result=provider.call(new AttributionSource.Builder(2000).setPackageName("com.android.shell").build(),authority,"attach",args[0],data);
+            else result=provider.call("com.android.shell",null,authority,"attach",args[0],data);
             if(result==null || !result.getBoolean("ok")) throw new SecurityException("Agent control disabled");
         } finally {
             if(provider!=null) ActivityManagerApis.removeContentProviderExternal(authority,null);

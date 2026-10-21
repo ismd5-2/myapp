@@ -124,11 +124,11 @@ class AdbPairingTest {
             NotificationChannel("adb_pairing","legacy",NotificationManager.IMPORTANCE_NONE))
         assertFalse(AdbPairingService.notificationsAllowed(context))
     }
-    @Test fun failedStartupHasBoundedRetriesAndDoesNotLeaveControlEnabled() {
+    @Test fun failedStartupIsNotReplayedAndDoesNotLeaveControlEnabled() {
         val controller=Robolectric.buildService(FakeService::class.java).create();val service=controller.get()
         begin(service);found(service);reply(service);service.paired!!(null)
-        repeat(3) {service.started!!(false);shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))}
-        assertEquals(3,service.starts);assertFalse(AgentControlPrefs(context).control)
+        service.started!!(false);shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(10))
+        assertEquals(1,service.starts);assertFalse(AgentControlPrefs(context).control)
         assertEquals(context.getString(R.string.control_start_failed),notification().extras.getCharSequence(Notification.EXTRA_TEXT))
         controller.destroy()
     }

@@ -34,6 +34,28 @@ class AgentUiTest {
         assertEquals("dien thoai",search.text.toString());picker.dismiss()
         controller.pause().stop().destroy()
     }
+    @Test fun wirelessSettingsDoesNotCreateAnotherPairingSession() {
+        val controller=Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity=controller.get()
+        MainActivity::class.java.getDeclaredMethod("embeddedDialog").apply {isAccessible=true}.invoke(activity)
+        val dialog=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+        descendants(dialog.window!!.decorView).filterIsInstance<Button>()
+            .single {it.text==activity.getString(R.string.control_wireless_settings)}.performClick()
+        assertEquals("android.settings.WIRELESS_DEBUGGING_SETTINGS",org.robolectric.Shadows.shadowOf(activity).nextStartedActivity.action)
+        assertNull(org.robolectric.Shadows.shadowOf(activity).nextStartedService)
+        dialog.dismiss()
+        controller.pause().stop().destroy()
+    }
+    @Test fun embeddedReadinessDoesNotDependOnExternalShizukuSdkState() {
+        val controller=Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity=controller.get()
+        AgentControlPrefs(activity).mode=ControlMode.EMBEDDED
+        // Existing handoff regressions verify shell UID and dispatch; this verifies Activity uses it.
+        val source=MainActivity::class.java.getDeclaredMethod("controlReady").apply {isAccessible=true}
+        EmbeddedAdb.stop()
+        assertEquals(false,source.invoke(activity))
+        controller.pause().stop().destroy()
+    }
     @Test fun connectionUsesSwitchesAndServerFieldsLiveOnlyInSettings() {
         val controller=Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity=controller.get();val root=activity.findViewById<ViewGroup>(android.R.id.content)

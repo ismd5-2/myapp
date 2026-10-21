@@ -134,6 +134,11 @@ class AgentService : Service() {
             connectIfReady()
         } else if(intent?.action==ACTION_CONTROL) {
             snapshot=null
+            if(activeControl()!=null) {
+                report(getString(R.string.control_ready))
+                if(pendingInspect) inspectLocal()
+                connectIfReady()
+            }
             if(prefs.control && prefs.mode==ControlMode.EXTERNAL) bindShell()
             if(!prefs.control) {
                 if(isBound) runCatching {Shizuku.unbindUserService(serviceArgs,connection,true)}
