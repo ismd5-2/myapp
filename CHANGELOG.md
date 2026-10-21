@@ -1,3 +1,9 @@
+## Android Agent 0.6.2 — embedded UI control handoff · 2026-10-21
+
+Physical S2 inspection on SM-A576B received CONTROL_OFFLINE even while ADB Wireless reported Ready; restarting the Dashboard session did not resolve it. Embedded startup now hands the fixed IUiShell binder directly through the existing shell-only provider alongside the app-scoped Shizuku binder. AgentService uses that verified channel for embedded mode; external Shizuku keeps its SDK UserService connection. Readiness requires a live UI binder with shell UID 2000, and binder death/stop clears it. Explicit control Off still rejects access. Pairing identity, configuration and signing identity are retained. Version 0.6.2/code9 is based on 0.6.1.
+
+Native regressions cover embedded dispatch without an SDK UserService callback, explicit Off/mode isolation, stop cleanup and rejection of non-shell control handoff. Native compile/unit/lint and exact-head Fast CI are required before release. Physical S2 acceptance remains pending installation of the updated APK; no Full CI.
+
 ## Android Agent 0.6.1 — pairing heads-up and ADB identity repair · 2026-10-21
 
 Pairing uses a HIGH-importance heads-up channel and alerts again when a local pairing port becomes available; duplicate discovery/progress updates stay quiet. Legacy explicit importance/block choices and Android notification/DND/OEM settings are respected. A Pairing notifications shortcut opens the channel settings. No overlay/full-screen permission. The current six-digit code is entered through notification reply while the Android code dialog stays open.

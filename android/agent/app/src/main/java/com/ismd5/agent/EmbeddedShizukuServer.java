@@ -15,6 +15,8 @@ public final class EmbeddedShizukuServer extends IShizukuService.Stub {
     private final UiShellService ui = new UiShellService();
     private IShizukuApplication application;
     public EmbeddedShizukuServer(int owner) {this.owner=owner;}
+    // Only EmbeddedShellMain calls this locally; no additional Binder operation is exported.
+    public IBinder controlBinder() {return ui;}
     private void enforce() {
         if(Binder.getCallingUid()!=owner) throw new SecurityException("Agent UID only");
     }

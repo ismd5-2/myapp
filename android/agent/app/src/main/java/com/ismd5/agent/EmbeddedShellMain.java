@@ -22,7 +22,7 @@ public final class EmbeddedShellMain {
         try {
             provider=ActivityManagerApis.getContentProviderExternal(authority,0,null,authority);
             if(provider==null) throw new IllegalStateException("Agent provider unavailable");
-            Bundle data=new Bundle();data.putBinder("service",server);
+            Bundle data=new Bundle();data.putBinder("service",server);data.putBinder("control",server.controlBinder());
             Bundle result;
             if(Build.VERSION.SDK_INT>=31)
                 result=provider.call(new AttributionSource.Builder(2000).setPackageName("com.android.shell").build(),authority,"attach",null,data);

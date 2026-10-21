@@ -277,7 +277,7 @@ class MainActivity : Activity() {
         startForegroundService(Intent(this,AgentService::class.java).setAction(AgentService.ACTION_INSPECT))
     }
     private fun controlReady()=if(controlPrefs.mode==ControlMode.ACCESSIBILITY) AgentAccessibilityService.active!=null else
-        shizukuReady() && (controlPrefs.mode!=ControlMode.EMBEDDED || EmbeddedAdb.attached)
+        shizukuReady() && (controlPrefs.mode!=ControlMode.EMBEDDED || EmbeddedAdb.control()!=null)
     private fun restoreControl() {
         if(!controlPrefs.control || restoringControl || AdbPairingService.running) return
         if(controlPrefs.mode==ControlMode.EXTERNAL) LegacyShizukuProvider.activate(this)

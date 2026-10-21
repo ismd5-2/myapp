@@ -62,11 +62,15 @@ class AgentService : Service() {
         report(getString(R.string.shizuku_stopped))
     }
     private val binderReceived=Shizuku.OnBinderReceivedListener {
-        if(prefs.control && prefs.mode!=ControlMode.ACCESSIBILITY && !stopped) bindShell()
+        if(prefs.control && prefs.mode==ControlMode.EXTERNAL && !stopped) bindShell()
     }
     private fun activeControl():IUiShell? {
         if(!prefs.control) return null
-        return if(prefs.mode==ControlMode.ACCESSIBILITY) AgentAccessibilityService.active?.control else shell
+        return when(prefs.mode) {
+            ControlMode.ACCESSIBILITY -> AgentAccessibilityService.active?.control
+            ControlMode.EMBEDDED -> EmbeddedAdb.control()
+            ControlMode.EXTERNAL -> shell
+        }
     }
     private fun queueFrame() {
         val now=SystemClock.elapsedRealtime()
@@ -95,7 +99,7 @@ class AgentService : Service() {
         Shizuku.addBinderReceivedListenerSticky(binderReceived)
         scheduler.scheduleWithFixedDelay({
             queueFrame()
-            if(prefs.control && prefs.mode!=ControlMode.ACCESSIBILITY && shell==null && !isBound && !stopped &&
+            if(prefs.control && prefs.mode==ControlMode.EXTERNAL && shell==null && !isBound && !stopped &&
                 runCatching {Shizuku.pingBinder() && Shizuku.checkSelfPermission()==PackageManager.PERMISSION_GRANTED}.getOrDefault(false))
                 Handler(Looper.getMainLooper()).post {if(!stopped) bindShell()}
             val current = socket
@@ -130,7 +134,7 @@ class AgentService : Service() {
             connectIfReady()
         } else if(intent?.action==ACTION_CONTROL) {
             snapshot=null
-            if(prefs.control && prefs.mode!=ControlMode.ACCESSIBILITY) bindShell()
+            if(prefs.control && prefs.mode==ControlMode.EXTERNAL) bindShell()
             if(!prefs.control) {
                 if(isBound) runCatching {Shizuku.unbindUserService(serviceArgs,connection,true)}
                 isBound=false;shell=null
@@ -144,7 +148,7 @@ class AgentService : Service() {
         return START_NOT_STICKY
     }
     private fun bindShell() {
-        if(isBound || !prefs.control || prefs.mode==ControlMode.ACCESSIBILITY || stopped || (prefs.mode==ControlMode.EMBEDDED && !EmbeddedAdb.attached)) return
+        if(isBound || !prefs.control || prefs.mode!=ControlMode.EXTERNAL || stopped) return
         try {
             check(Shizuku.pingBinder() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) { "Grant Shizuku permission first" }
             isBound = true; Shizuku.bindUserService(serviceArgs, connection)
@@ -155,7 +159,7 @@ class AgentService : Service() {
         worker.execute { runCatching { inspect().json().toString(2).take(4000) }.onSuccess { report("UI inspected", it) }.onFailure { report("Inspect failed: ${it.message}") } }
     }
     private fun connectIfReady() {
-        if(prefs.control && prefs.mode!=ControlMode.ACCESSIBILITY && shell == null && runCatching { Shizuku.pingBinder() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED }.getOrDefault(false)) bindShell()
+        if(prefs.control && prefs.mode==ControlMode.EXTERNAL && shell == null && runCatching { Shizuku.pingBinder() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED }.getOrDefault(false)) bindShell()
         val url = pendingUrl ?: return
         val token = pendingToken ?: return
         try {
