@@ -145,6 +145,26 @@
         steps.forEach((step, index) => {
           const item = node("div", "", "border rounded p-2 mb-2");
           item.dataset.visualStep = step.type;
+          item.draggable = writer && !busy;
+          item.addEventListener("dragstart", event => {
+            if (!writer || busy) { event.preventDefault(); return; }
+            event.dataTransfer.effectAllowed = "move";
+            event.dataTransfer.setData("text/plain", String(index));
+          });
+          item.addEventListener("dragover", event => {
+            if (writer && !busy && event.dataTransfer.types.includes("text/plain")) event.preventDefault();
+          });
+          item.addEventListener("drop", event => {
+            if (!writer || busy) return;
+            const origin = Number(event.dataTransfer.getData("text/plain"));
+            if (!Number.isInteger(origin) || origin < 0 || origin >= steps.length || origin === index) return;
+            event.preventDefault();
+            mutateVisual(root => {
+              const list = findList(root, route);
+              const [moved] = list.splice(origin, 1);
+              list.splice(index, 0, moved);
+            });
+          });
           item.append(node("div", (index + 1) + ". " + t("visual_type_" + step.type), "fw-semibold mb-2"));
           const controls = node("div", "", "d-flex flex-wrap gap-1 mb-2");
           const change = (key, callback) => {
