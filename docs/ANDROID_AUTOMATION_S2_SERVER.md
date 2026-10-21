@@ -67,7 +67,7 @@ No HTTP/webhook destination access, shell, scheduler, OCR or offline APK engine 
 
 Local VPS1 in isolated Docker environments, separate from production data:
 
-- QuickJS interpreter regressions: 9/9 pass, including live read/branch/click, no Node escape, infinite loop, hard-memory exhaustion/recovery, scope/protocol limits, 60-step budget, uncertain outcome, cancellation and unsupported async jobs.
+- QuickJS interpreter regressions: 10/10 pass, including live read/branch/click, no Node escape, infinite loop, hard-memory exhaustion/recovery, scope/protocol limits, 60-step budget, uncertain outcome, cancellation unsupported async jobs and redacted malformed bridge errors.
 - Mongo/API acceptance: 2/2 pass, no skip. Includes two real child processes racing for a Mongo lease, stale-token fencing, actual HTTP authentication/CSRF/recent-auth, revision race, real Socket.IO agent protocol fixture, persisted grant revocation mid-run, receipt completion, unknown result, manual fencing and session-private history.
 - Full related unit suite / Fast CI and exact-head GitHub checks are recorded in the release PR.
 - The Socket.IO agent fixture is not a physical Android device. Physical 0.6.1 acceptance must be reported separately from these test results.

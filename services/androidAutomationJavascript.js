@@ -65,9 +65,15 @@ function runJavascript(source, executeStep, { signal, timeoutMs }) {
         ) {
           return finish(failure("JS_PROTOCOL"));
         }
+        let step;
+        try {
+          step = JSON.parse(message.json);
+        } catch {
+          return finish(failure("JS_PROTOCOL"));
+        }
         pending = true;
         try {
-          const result = await executeStep(JSON.parse(message.json));
+          const result = await executeStep(step);
           if (!finished) worker.postMessage({ id: message.id, json: JSON.stringify(result) });
           pending = false;
         } catch (error) {

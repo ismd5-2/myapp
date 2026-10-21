@@ -133,3 +133,11 @@ test("JavaScript and declarative steps cannot be mixed and async jobs are unsupp
   );
   await assert.rejects(() => runWorkflow(program("return Promise.resolve(1);"), host()), /JS_RUNTIME_FAILED/);
 });
+
+test("Malformed JavaScript bridge data cannot put guest/UI text into server errors", async () => {
+  const marker = "private-ui-text-that-must-not-be-logged";
+  await assert.rejects(
+    () => runWorkflow(program("__step(" + JSON.stringify(marker) + ");"), host()),
+    error => error.code === "ANDROID_WORKFLOW_JS_PROTOCOL" && !String(error).includes(marker)
+  );
+});
