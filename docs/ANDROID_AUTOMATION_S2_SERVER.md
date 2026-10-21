@@ -68,7 +68,7 @@ No HTTP/webhook destination access, shell, scheduler, OCR or offline APK engine 
 Local VPS1 in isolated Docker environments, separate from production data:
 
 - QuickJS interpreter regressions: 9/9 pass, including live read/branch/click, no Node escape, infinite loop, hard-memory exhaustion/recovery, scope/protocol limits, 60-step budget, uncertain outcome, cancellation and unsupported async jobs.
-- Mongo/API acceptance: 2/2 pass, no skip. Includes two real child processes racing for a Mongo lease, stale-token fencing, actual HTTP authentication/CSRF/recent-auth, revision race, real Socket.IO agent protocol fixture, receipt completion, unknown result, manual fencing and session-private history.
+- Mongo/API acceptance: 2/2 pass, no skip. Includes two real child processes racing for a Mongo lease, stale-token fencing, actual HTTP authentication/CSRF/recent-auth, revision race, real Socket.IO agent protocol fixture, persisted grant revocation mid-run, receipt completion, unknown result, manual fencing and session-private history.
 - Full related unit suite / Fast CI and exact-head GitHub checks are recorded in the release PR.
 - The Socket.IO agent fixture is not a physical Android device. Physical 0.6.1 acceptance must be reported separately from these test results.
 - No Full CI was requested or run.
@@ -80,4 +80,4 @@ node --test test/unit/android-automation-*.test.js test/unit/android-protocol.te
 MONGO_URI=mongodb://127.0.0.1:27017/app_ci node --test --test-concurrency=1 test/integration/android-automation-mongo.test.js
 ```
 
-The integration tests only accept the exact disposable app_ci URI and use app_ci_s2_* databases. The dedicated Android Automation GitHub workflow runs them with a disposable Mongo service. They must never be pointed at production.
+The integration tests only accept the exact disposable app_ci URI and use app_ci_s2_* databases. The dedicated Android Automation GitHub workflow runs them with a disposable Mongo 7 service (Mongo 8 currently refuses the runner kernel 6.19, upstream SERVER-121912); local acceptance uses Mongo 8. They must never be pointed at production.

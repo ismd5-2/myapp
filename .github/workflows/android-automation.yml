@@ -25,7 +25,9 @@ jobs:
     timeout-minutes: 5
     services:
       mongodb:
-        image: mongo:8
+        # Mongo 8 cannot start on runner kernel 6.19 (SERVER-121912).
+        # VPS acceptance also exercises Mongo 8 on its supported host kernel.
+        image: mongo:7
         ports: ["27017:27017"]
         options: >-
           --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping:1}).ok'"
