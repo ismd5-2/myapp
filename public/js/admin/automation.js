@@ -19,7 +19,7 @@
       selectedId = null,
       revision = null,
       enabled = false;
-    let editor, format, device, status, revisionLabel, scriptTable, historyTable, results;
+    let editor, format, device, status, revisionLabel, scriptTable, historyTable, results, visualList;
     let listPager,
       historyPager,
       listGeneration = 0,
@@ -50,6 +50,7 @@
       controls.get("enable_disable").disabled = !writer || busy || dirty || !selectedId;
       controls.get("versions").disabled = busy || dirty || !selectedId;
       controls.get("export").disabled = busy || dirty || !selectedId;
+      if (visualList) visualList.querySelectorAll("button").forEach(control => { control.disabled = busy || !writer || format.value !== "json"; });
       const upload = panel.querySelector('input[type="file"]');
       if (upload) upload.disabled = busy || !writer;
       status.textContent = dirty ? t("unsaved") : t(enabled ? "enabled" : "disabled");
@@ -82,7 +83,72 @@
       format.value = "json";
       dirty = false;
       results.textContent = t("no_results");
+      renderVisual();
       refreshButtons();
+    }
+    // S4 progressive visual editor: edits only the existing JSON workflow source.
+    // Saving and running continue through the S3 API and its server-side S2 validator.
+    function visualSteps() {
+      if (format.value !== "json") throw new Error(t("invalid_json"));
+      const workflow = JSON.parse(editor.value);
+      if (!Array.isArray(workflow.steps) || workflow.javascript !== undefined) throw new Error(t("invalid_json"));
+      return workflow;
+    }
+    function visualMutate(transform) {
+      if (!writer || busy || format.value !== "json") return;
+      try {
+        const workflow = visualSteps();
+        transform(workflow.steps);
+        editor.value = JSON.stringify(workflow, null, 2);
+        dirty = true;
+        renderVisual();
+        refreshButtons();
+      } catch (error) {
+        fail(error);
+      }
+    }
+    function renderVisual() {
+      if (!visualList) return;
+      visualList.replaceChildren();
+      if (format.value !== "json") return;
+      let workflow;
+      try { workflow = visualSteps(); } catch { return; }
+      const controlsFor = (steps, target, depth = 0) => {
+        if (depth > 4) return;
+        steps.forEach((step, index) => {
+          const item = node("div", "", "border rounded p-2 mb-2");
+          const title = node("div", (index + 1) + ". " + step.type, "fw-semibold mb-2");
+          item.append(title);
+          const buttons = node("div", "", "d-flex flex-wrap gap-1");
+          const change = (key, fn) => {
+            const control = button(t(key), () => visualMutate(root => {
+              let current = root;
+              for (const part of target) current = part.kind === "then" || part.kind === "else" ? current[part.index][part.kind] : current[part.index].steps;
+              fn(current);
+            }), "btn btn-sm btn-light");
+            control.disabled = busy || !writer;
+            buttons.append(control);
+          };
+          change("move_up", list => { if (index > 0) [list[index - 1], list[index]] = [list[index], list[index - 1]]; });
+          change("move_down", list => { if (index < list.length - 1) [list[index], list[index + 1]] = [list[index + 1], list[index]]; });
+          change("remove_step", list => { if (list.length > 1) list.splice(index, 1); });
+          item.append(buttons);
+          if (step.type === "ifText") {
+            for (const branch of ["then", "else"]) {
+              const group = node("div", "", "ms-3 mt-2");
+              group.append(node("div", branch, "text-muted"));
+              controlsFor(step[branch] || [], [...target, { index, kind: branch }], depth + 1, group);
+              item.append(group);
+            }
+          } else if (step.type === "repeat") {
+            const group = node("div", "", "ms-3 mt-2");
+            controlsFor(step.steps || [], [...target, { index, kind: "steps" }], depth + 1, group);
+            item.append(group);
+          }
+          (arguments[3] || visualList).append(item);
+        });
+      };
+      controlsFor(workflow.steps, []);
     }
     async function discard() {
       return !dirty || (await App.confirm(t("discard_changes")));
@@ -375,13 +441,23 @@
       for (const control of [editor, format])
         control.addEventListener("input", () => {
           dirty = true;
+          renderVisual();
           refreshButtons();
         });
       format.addEventListener("change", () => {
         dirty = true;
+        renderVisual();
         refreshButtons();
       });
       field(editBody, t("source"), editor);
+      const visualCard = node("div", "", "border rounded p-3 mb-3");
+      visualCard.append(node("h4", "Visual Workflow", "fs-6"));
+      const addSleep = button("+ Sleep", () => visualMutate(steps => steps.push({ type: "sleep", ms: 1000 })), "btn btn-sm btn-light-primary mb-2");
+      visualCard.append(addSleep);
+      visualList = node("div");
+      visualList.dataset.automationVisual = "1";
+      visualCard.append(visualList);
+      editBody.append(visualCard);
       editBody.append(node("p", t("javascript_help"), "text-muted fs-8 mt-2"));
       status = node("div", "", "text-muted mb-3");
       status.dataset.automationStatus = "1";
