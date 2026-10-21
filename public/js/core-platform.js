@@ -109,6 +109,7 @@ window.renderCorePlatform = async (panel, vi) => {
     ["modules", App.t("frontend.core_platform.modules"), "modules.read"],
     ["cache", App.t("frontend.core_platform.cache"), "cache.read"],
     ["database", App.t("frontend.core_platform.database_index_health"), "database.read"],
+    ["explorer", App.t("database_explorer.title"), "database.read"],
     ["repair", App.t("frontend.core_platform.repair"), "repair.read"],
     ["storage", App.t("frontend.core_platform.storage"), "storage.read"],
     ["retention", App.t("frontend.core_platform.data_retention"), "retention.read"],
@@ -121,17 +122,20 @@ window.renderCorePlatform = async (panel, vi) => {
 
   const nav = node("div", "", "nav nav-tabs nav-line-tabs nav-line-tabs-2x fs-6 fw-semibold mb-6");
   for (const [id, label] of tabs) {
-    const button = node("button", label, "nav-link");
-    button.type = "button";
-    button.dataset.coreTab = id;
-    button.addEventListener("click", () => {
-      const url = new URL(location.href);
-      url.searchParams.set("tab", "core");
-      url.searchParams.set("coreTab", id);
-      if (id !== "guide") url.searchParams.delete("guide");
-      App.navigate(url.href);
+    const link = node("a", label, "nav-link");
+    const url = new URL(location.href);
+    url.searchParams.set("tab", "core");
+    url.searchParams.set("coreTab", id);
+    if (id !== "guide") url.searchParams.delete("guide");
+    if (id !== "explorer") url.searchParams.delete("db");
+    link.href = url.href;
+    link.dataset.coreTab = id;
+    link.addEventListener("click", event => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) return;
+      event.preventDefault();
+      App.navigate(link.href);
     });
-    nav.append(button);
+    nav.append(link);
   }
   panel.append(nav, host);
 
@@ -3124,7 +3128,11 @@ window.renderCorePlatform = async (panel, vi) => {
       else if (id === "modules") await renderModules();
       else if (id === "cache") await renderCache();
       else if (id === "database") await renderDatabase();
-      else if (id === "loadbalancer") await renderLoadBalancer();
+      else if (id === "explorer") {
+        const dispose = await window.renderDatabaseExplorer(host, () => !destroyed && current === "explorer");
+        if (destroyed || current !== id || !host.isConnected) dispose?.();
+        else activeCleanup = dispose;
+      } else if (id === "loadbalancer") await renderLoadBalancer();
       else if (id === "repair") await renderRepair();
       else if (id === "storage") await renderStorage();
       else if (id === "retention") await renderRetention();
