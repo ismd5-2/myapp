@@ -86,69 +86,113 @@
       renderVisual();
       refreshButtons();
     }
-    // S4 progressive visual editor: edits only the existing JSON workflow source.
-    // Saving and running continue through the S3 API and its server-side S2 validator.
-    function visualSteps() {
+    // S4 editor modifies only declarative JSON. The existing S3 API validates all changes.
+    function visualWorkflow() {
       if (format.value !== "json") throw new Error(t("invalid_json"));
-      const workflow = JSON.parse(editor.value);
-      if (!Array.isArray(workflow.steps) || workflow.javascript !== undefined) throw new Error(t("invalid_json"));
-      return workflow;
+      const value = JSON.parse(editor.value);
+      if (!Array.isArray(value.steps) || value.javascript !== undefined) throw new Error(t("visual_json_only"));
+      return value;
     }
-    function visualMutate(transform) {
+    function mutateVisual(callback) {
       if (!writer || busy || format.value !== "json") return;
       try {
-        const workflow = visualSteps();
-        transform(workflow.steps);
-        editor.value = JSON.stringify(workflow, null, 2);
+        const value = visualWorkflow();
+        callback(value.steps);
+        editor.value = JSON.stringify(value, null, 2);
         dirty = true;
         renderVisual();
         refreshButtons();
-      } catch (error) {
-        fail(error);
-      }
+      } catch (error) { fail(error); }
     }
+    const defaultStep = type => ({
+      sleep: { type: "sleep", ms: 1000 },
+      command: { type: "command", operation: "ui.inspect", args: {} },
+      readText: { type: "readText", selector: { text: "Ready" }, output: "result" },
+      tapElement: { type: "tapElement", selector: { text: "Continue" } },
+      ifText: { type: "ifText", selector: { text: "Ready" }, operator: "contains", value: "Ready", then: [{ type: "sleep", ms: 100 }], else: [] },
+      repeat: { type: "repeat", times: 2, steps: [{ type: "sleep", ms: 100 }] }
+    })[type];
     function renderVisual() {
       if (!visualList) return;
       visualList.replaceChildren();
       if (format.value !== "json") return;
       let workflow;
-      try { workflow = visualSteps(); } catch { return; }
-      const controlsFor = (steps, target, depth = 0, container = visualList) => {
+      try { workflow = visualWorkflow(); } catch { return; }
+      const findList = (root, route) => {
+        let current = root;
+        for (const entry of route) current = current[entry.index][entry.branch];
+        return current;
+      };
+      const addToolbar = (route, container, depth) => {
         if (depth > 4) return;
+        const toolbar = node("div", "", "d-flex flex-wrap align-items-center gap-2 mb-2");
+        const select = node("select", "", "form-select form-select-sm w-auto");
+        select.setAttribute("aria-label", t("visual_add"));
+        for (const type of ["sleep", "command", "readText", "tapElement", "ifText", "repeat"]) {
+          const option = node("option", t("visual_type_" + type));
+          option.value = type;
+          select.append(option);
+        }
+        const add = button(t("visual_add"), () => mutateVisual(root => {
+          findList(root, route).push(JSON.parse(JSON.stringify(defaultStep(select.value))));
+        }), "btn btn-sm btn-light-primary");
+        add.disabled = !writer || busy;
+        toolbar.append(select, add);
+        container.append(toolbar);
+      };
+      const renderList = (steps, route, depth, container) => {
+        addToolbar(route, container, depth);
         steps.forEach((step, index) => {
           const item = node("div", "", "border rounded p-2 mb-2");
-          const title = node("div", (index + 1) + ". " + step.type, "fw-semibold mb-2");
-          item.append(title);
-          const buttons = node("div", "", "d-flex flex-wrap gap-1");
-          const change = (key, fn) => {
-            const control = button(t(key), () => visualMutate(root => {
-              let current = root;
-              for (const part of target) current = part.kind === "then" || part.kind === "else" ? current[part.index][part.kind] : current[part.index].steps;
-              fn(current);
-            }), "btn btn-sm btn-light");
-            control.disabled = busy || !writer;
-            buttons.append(control);
+          item.dataset.visualStep = step.type;
+          item.append(node("div", (index + 1) + ". " + t("visual_type_" + step.type), "fw-semibold mb-2"));
+          const controls = node("div", "", "d-flex flex-wrap gap-1 mb-2");
+          const change = (key, callback) => {
+            const control = button(t(key), () => mutateVisual(root => callback(findList(root, route))), "btn btn-sm btn-light");
+            control.disabled = !writer || busy;
+            controls.append(control);
           };
-          change("move_up", list => { if (index > 0) [list[index - 1], list[index]] = [list[index], list[index - 1]]; });
-          change("move_down", list => { if (index < list.length - 1) [list[index], list[index + 1]] = [list[index + 1], list[index]]; });
-          change("remove_step", list => { if (list.length > 1) list.splice(index, 1); });
-          item.append(buttons);
+          change("visual_up", list => { if (index) [list[index - 1], list[index]] = [list[index], list[index - 1]]; });
+          change("visual_down", list => { if (index < list.length - 1) [list[index], list[index + 1]] = [list[index + 1], list[index]]; });
+          change("visual_remove", list => { if (list.length > 1) list.splice(index, 1); });
+          item.append(controls);
+          const properties = node("textarea", "", "form-control form-control-sm font-monospace");
+          properties.rows = 3;
+          properties.value = JSON.stringify(Object.fromEntries(Object.entries(step).filter(([key]) =>
+            !["then", "else", "steps"].includes(key))), null, 2);
+          properties.setAttribute("aria-label", t("visual_properties"));
+          properties.disabled = !writer || busy;
+          const apply = button(t("visual_apply"), () => {
+            let parsed;
+            try {
+              parsed = JSON.parse(properties.value);
+              if (!parsed || Array.isArray(parsed) || parsed.type !== step.type ||
+                  ["then", "else", "steps"].some(key => Object.hasOwn(parsed, key))) throw new Error(t("visual_invalid_properties"));
+            } catch { fail(new Error(t("visual_invalid_properties"))); return; }
+            mutateVisual(root => {
+              const list = findList(root, route);
+              const nested = Object.fromEntries(["then", "else", "steps"].filter(key => Object.hasOwn(list[index], key)).map(key => [key, list[index][key]]));
+              list[index] = { ...parsed, ...nested };
+            });
+          }, "btn btn-sm btn-light-primary mt-1");
+          apply.disabled = !writer || busy;
+          item.append(properties, apply);
           if (step.type === "ifText") {
             for (const branch of ["then", "else"]) {
-              const group = node("div", "", "ms-3 mt-2");
-              group.append(node("div", branch, "text-muted"));
-              controlsFor(step[branch] || [], [...target, { index, kind: branch }], depth + 1, group);
+              const group = node("div", "", "ms-2 mt-3");
+              group.append(node("div", t("visual_" + branch), "fw-semibold"));
+              renderList(step[branch] || [], [...route, { index, branch }], depth + 1, group);
               item.append(group);
             }
           } else if (step.type === "repeat") {
-            const group = node("div", "", "ms-3 mt-2");
-            controlsFor(step.steps || [], [...target, { index, kind: "steps" }], depth + 1, group);
+            const group = node("div", "", "ms-2 mt-3");
+            renderList(step.steps || [], [...route, { index, branch: "steps" }], depth + 1, group);
             item.append(group);
           }
           container.append(item);
         });
       };
-      controlsFor(workflow.steps, []);
+      renderList(workflow.steps, [], 0, visualList);
     }
     async function discard() {
       return !dirty || (await App.confirm(t("discard_changes")));
@@ -220,6 +264,7 @@
         if (!live()) return;
         editor.value = JSON.stringify(data.workflow, null, 2);
         format.value = "json";
+        renderVisual();
         dirty = data.selectedRevision !== data.revision;
         revision = data.revision;
         enabled = data.enabled;
@@ -393,6 +438,7 @@
             enabled = false;
             dirty = true;
             results.textContent = t("no_results");
+            renderVisual();
             note(t("ready_to_validate"));
           } finally {
             file.value = "";
@@ -451,9 +497,7 @@
       });
       field(editBody, t("source"), editor);
       const visualCard = node("div", "", "border rounded p-3 mb-3");
-      visualCard.append(node("h4", "Visual Workflow", "fs-6"));
-      const addSleep = button("+ Sleep", () => visualMutate(steps => steps.push({ type: "sleep", ms: 1000 })), "btn btn-sm btn-light-primary mb-2");
-      visualCard.append(addSleep);
+      visualCard.append(node("h4", t("visual_title"), "fs-6"));
       visualList = node("div");
       visualList.dataset.automationVisual = "1";
       visualCard.append(visualList);
