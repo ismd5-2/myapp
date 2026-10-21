@@ -159,10 +159,20 @@ test(
         role: "user",
         settings: { loginAlerts: false }
       });
+      const scoped = await User.create({
+        name: "S2 operator",
+        username: "s2operator",
+        email: "s2operator@example.invalid",
+        passwordHash: "unused",
+        role: "moderator",
+        permissions: { admin: ["android.read", "android.write"] },
+        settings: { loginAlerts: false }
+      });
       const sessionRequest = { ip: "127.0.0.1", get: () => "s2-test" };
       const token = (await auth.createSession(admin, sessionRequest)).token;
       const secondToken = (await auth.createSession(admin, sessionRequest)).token;
       const userToken = (await auth.createSession(ordinary, sessionRequest)).token;
+      const scopedToken = (await auth.createSession(scoped, sessionRequest)).token;
       const verified = await auth.verifySession(token);
       server = require("node:http").createServer(createApp());
       io = new (require("socket.io").Server)(server);
@@ -183,6 +193,22 @@ test(
       assert.equal((await request("/capabilities", "GET", undefined, null)).status, 401);
       assert.equal((await request("/capabilities", "GET", undefined, userToken)).status, 403);
       assert.equal((await request("/capabilities")).data.javascriptRuntime, "quickjs-wasm");
+      assert.equal((await request("/capabilities", "GET", undefined, scopedToken)).status, 200);
+      const scopedImport = await request(
+        "/import",
+        "POST",
+        {
+          workflow: {
+            formatVersion: 1,
+            id: "scoped_demo",
+            title: "Scoped test",
+            scopes: ["ui.read"],
+            steps: [{ type: "sleep", ms: 0 }]
+          }
+        },
+        scopedToken
+      );
+      assert.equal(scopedImport.status, 201, "Android grants must not require unrelated system grants");
       const cookies = await httpClient(base, token);
       const csrf = await fetch(base + "/api/admin/android-automation/import", {
         method: "POST",

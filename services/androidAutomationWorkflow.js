@@ -172,7 +172,9 @@ function validateWorkflow(raw) {
           reject("INVALID_STEP");
         const thenBranch = checkSteps(step.then, depth + 1);
         const elseBranch =
-          step.else === undefined ? { steps: [], worstSteps: 0, sleepMs: 0 } : checkSteps(step.else, depth + 1);
+          step.else === undefined || (Array.isArray(step.else) && step.else.length === 0)
+            ? { steps: [], worstSteps: 0, sleepMs: 0 }
+            : checkSteps(step.else, depth + 1);
         worstSteps += 1 + Math.max(thenBranch.worstSteps, elseBranch.worstSteps);
         sleepMs += Math.max(thenBranch.sleepMs, elseBranch.sleepMs);
         return {

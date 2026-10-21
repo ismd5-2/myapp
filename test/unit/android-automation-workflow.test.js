@@ -234,3 +234,25 @@ test("S2 rejects loops and conditionals that exceed worst-case budget", () => {
   ];
   assert.throws(() => validateWorkflow(plan), /WORKFLOW_BUDGET/);
 });
+
+test("S2 saved/imported ifText without else remains executable after validation round-trip", async () => {
+  const source = {
+    ...base(),
+    steps: [
+      {
+        type: "ifText",
+        selector: { resourceId: "abc.xyz:id/state" },
+        operator: "equals",
+        value: "Other",
+        then: [{ type: "sleep", ms: 0 }]
+      }
+    ]
+  };
+  const stored = validateWorkflow(source);
+  assert.deepEqual(validateWorkflow(stored), stored);
+  const h = host();
+  const result = await runWorkflow(stored, h);
+  assert.equal(result.status, "completed");
+  assert.equal(result.stepCount, 1);
+  assert.equal(h.calls.length, 1);
+});
