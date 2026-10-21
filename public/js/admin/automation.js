@@ -25,7 +25,8 @@
       listGeneration = 0,
       historyGeneration = 0,
       deviceGeneration = 0;
-    let triggerPanel = null;
+    let triggerPanel = null,
+      packagePanel = null;
     const controls = new Map();
     const live = () => !disposed && ctx.isActive("automation");
     const api = (url, options = {}) => request(base + url, options);
@@ -52,6 +53,7 @@
       controls.get("enable_disable").disabled = !writer || busy || dirty || !selectedId;
       controls.get("versions").disabled = busy || dirty || !selectedId;
       controls.get("export").disabled = busy || dirty || !selectedId;
+      controls.get("package_export").disabled = busy || dirty || !selectedId;
       if (visualList)
         visualList.querySelectorAll("button, textarea, select, input").forEach(control => {
           control.disabled = busy || !writer || format.value !== "json" || control.dataset.visualBoundary === "1";
@@ -61,7 +63,16 @@
           item.draggable = writer && !busy;
         });
       if (pendingProperties) {
-        for (const key of ["save", "validate", "run", "enable_disable", "versions", "export", "new_script"])
+        for (const key of [
+          "save",
+          "validate",
+          "run",
+          "enable_disable",
+          "versions",
+          "export",
+          "package_export",
+          "new_script"
+        ])
           controls.get(key).disabled = true;
         visualList.querySelectorAll("textarea").forEach(control => {
           control.disabled = busy || !writer || control !== pendingProperties;
@@ -486,6 +497,28 @@
         }
       });
     }
+    async function exportPackage() {
+      if (!selectedId || dirty) return;
+      await operation(async () => {
+        const artifact = await api(
+          "/" + encodeURIComponent(selectedId) + "/package?revision=" + encodeURIComponent(String(revision))
+        );
+        if (!live()) return;
+        const url = URL.createObjectURL(
+          new Blob([JSON.stringify(artifact, null, 2)], {
+            type: "application/json;charset=utf-8"
+          })
+        );
+        try {
+          const link = node("a");
+          link.href = url;
+          link.download = selectedId + "-r" + revision + ".aapkg";
+          link.click();
+        } finally {
+          URL.revokeObjectURL(url);
+        }
+      });
+    }
     async function refreshDevices() {
       const index = ++deviceGeneration,
         selected = device.value;
@@ -613,18 +646,35 @@
       );
       const file = node("input", "", "form-control form-control-sm");
       file.type = "file";
-      file.accept = ".json,.yaml,.yml,.js";
+      file.accept = ".json,.yaml,.yml,.js,.aapkg";
       file.setAttribute("aria-label", t("import_file"));
       file.addEventListener("change", () => {
         const selected = file.files?.[0];
         if (!selected || !writer) return;
         operation(async () => {
           try {
-            if (selected.size > 131072) throw new Error(t("file_too_large"));
+            const ext = selected.name.toLowerCase().split(".").pop();
+            if (selected.size > (ext === "aapkg" ? 262144 : 131072)) throw new Error(t("file_too_large"));
             if (!(await discard()) || !live()) return;
             const source = await selected.text();
             if (!live()) return;
-            const ext = selected.name.toLowerCase().split(".").pop();
+            if (ext === "aapkg") {
+              if (!(await App.ensureRecentAuth()) || !live()) return;
+              const pack = JSON.parse(source);
+              const targetId = await App.prompt(t("package_target"), pack.manifest?.id || "");
+              if (targetId === null || !live()) return;
+              const result = await api("/packages/import", {
+                method: "POST",
+                body: { package: pack, targetId }
+              });
+              if (!live()) return;
+              const details = await api("/" + encodeURIComponent(result.id));
+              if (!live()) return;
+              loadEditor(details);
+              await refreshList();
+              if (live()) note(t("package_imported"));
+              return;
+            }
             format.value = ["yaml", "yml"].includes(ext) ? "yaml" : ext === "js" ? "js" : "json";
             editor.value = source;
             selectedId = null;
@@ -706,7 +756,8 @@
         action("save", save, "btn btn-sm btn-primary"),
         action("enable_disable", toggle),
         action("versions", showRevision),
-        action("export", exportSource)
+        action("export", exportSource),
+        action("package_export", exportPackage)
       );
       editBody.append(actions);
       device = node("select", "", "form-select form-select-sm");
@@ -772,6 +823,21 @@
             enabled
           }));
           await triggerPanel.refresh();
+          await ctx.loadScript("/js/admin/automation-packages.js");
+          if (!live()) return;
+          packagePanel = window.AndroidAutomationPackagePanel(
+            ctx,
+            () => ({ scriptId: selectedId, revision, dirty }),
+            async id => {
+              if (!(await discard()) || !live()) return;
+              const details = await api("/" + encodeURIComponent(id));
+              if (live()) {
+                loadEditor(details);
+                await refreshList();
+              }
+            }
+          );
+          await packagePanel.refresh();
           for (const [event, callback] of listeners) App.socket?.on(event, callback);
           await Promise.all([refreshList(), refreshDevices(), loadHistory()]);
         }
@@ -779,6 +845,7 @@
       cleanup() {
         disposed = true;
         triggerPanel?.cleanup();
+        packagePanel?.cleanup();
         listGeneration++;
         historyGeneration++;
         deviceGeneration++;

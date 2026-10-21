@@ -8,6 +8,7 @@ const audit = require("./audit");
 const AppError = require("./appError");
 const { validateWorkflow } = require("./androidAutomationWorkflow");
 const importer = require("./androidAutomationImport");
+const packages = require("./androidAutomationPackages");
 const contract = require("./androidAutomationContract");
 const realtime = require("./realtime");
 
@@ -370,4 +371,32 @@ async function exportSource(req, id, revision, format = "json") {
     source: importer.exportScript(item.workflow, format)
   };
 }
-module.exports = { list, get, save, setEnabled, run, runHistory, runInfo, capabilities, validate, exportSource };
+async function exportPackage(req, id, revision) {
+  const item = await get(req, id, revision);
+  return packages.createPackage(item.workflow);
+}
+async function importPackage(req, raw, expectedRevision, targetId) {
+  check(req, "android.write");
+  let artifact;
+  try {
+    artifact = packages.importPackage(raw);
+  } catch {
+    fail();
+  }
+  if (targetId !== undefined) artifact.workflow.id = safeId(targetId);
+  return save(req, { workflow: artifact.workflow, ...(expectedRevision === undefined ? {} : { expectedRevision }) });
+}
+module.exports = {
+  list,
+  get,
+  save,
+  setEnabled,
+  run,
+  runHistory,
+  runInfo,
+  capabilities,
+  validate,
+  exportSource,
+  exportPackage,
+  importPackage
+};

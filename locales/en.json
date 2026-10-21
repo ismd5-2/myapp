@@ -4261,6 +4261,24 @@
     "visual_apply_pending": "Apply or reset the pending properties before changing another step.",
     "visual_reset_properties": "Reset properties",
     "trigger_edit_interval": "Edit interval",
-    "trigger_confirm_interval": "Change the interval and disable the trigger? Enable it again to apply."
+    "trigger_confirm_interval": "Change the interval and disable the trigger? Enable it again to apply.",
+    "package_export": "Export .aapkg package",
+    "package_imported": "Package imported as a disabled script",
+    "package_title": "Script package library",
+    "package_help": "Publish a saved script; only its owner can revise or share a package. Imported copies are disabled and include no devices, triggers or grants.",
+    "package_publish": "Publish selected saved script",
+    "package_revise": "Revise from selected saved script",
+    "package_download": "Download revision",
+    "package_use": "Import as new script",
+    "package_share": "Share / revoke",
+    "package_recipients": "Recipient account IDs, comma-separated; leave empty to revoke all",
+    "package_target": "New script ID (existing scripts are never overwritten)",
+    "package_revision": "Package revision number",
+    "package_confirm": "Confirm this script package change?",
+    "package_owned": "Owned",
+    "package_shared": "Shared with you",
+    "package_access": "Package access",
+    "package_delete": "Delete package",
+    "package_invalid": "Invalid package, access removed or revision changed"
   }
 }

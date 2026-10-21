@@ -7,6 +7,7 @@ const recentAuth = require("../middleware/recentAuth");
 const rateLimit = require("../middleware/rateLimit");
 const scripts = require("../services/androidAutomationScripts");
 const triggers = require("../services/androidAutomationTriggerManager");
+const library = require("../services/androidAutomationPackageLibrary");
 const AppError = require("../services/appError");
 
 const router = express.Router();
@@ -26,6 +27,38 @@ router.patch("/triggers/:id", recentAuth, async (req, res) =>
 );
 router.delete("/triggers/:id", recentAuth, async (req, res) =>
   res.apiSuccess(await triggers.remove(req, req.params.id, req.body?.expectedRevision))
+);
+router.get("/packages/library", async (req, res) => res.apiSuccess(await library.list(req)));
+router.post("/packages/library", recentAuth, async (req, res) =>
+  res.apiSuccess(await library.publish(req, req.body), 201)
+);
+router.get("/packages/library/:packageId", async (req, res) =>
+  res.apiSuccess(await library.get(req, req.params.packageId, req.query.revision))
+);
+router.put("/packages/library/:packageId", recentAuth, async (req, res) =>
+  res.apiSuccess(await library.publish(req, req.body, req.params.packageId))
+);
+router.patch("/packages/library/:packageId/shares", recentAuth, async (req, res) =>
+  res.apiSuccess(await library.share(req, req.params.packageId, req.body))
+);
+router.post("/packages/library/:packageId/use", recentAuth, async (req, res) =>
+  res.apiSuccess(await library.use(req, req.params.packageId, req.body), 201)
+);
+router.delete("/packages/library/:packageId", recentAuth, async (req, res) =>
+  res.apiSuccess(await library.remove(req, req.params.packageId, req.body?.expectedAccessRevision))
+);
+router.get("/:id/package", async (req, res) =>
+  res.apiSuccess(await scripts.exportPackage(req, req.params.id, req.query.revision))
+);
+router.post(
+  "/packages/import",
+  recentAuth,
+  rateLimit({ windowMs: 60000, max: 12, scope: "android-package-import", keyBy: req => String(req.user._id) }),
+  async (req, res) =>
+    res.apiSuccess(
+      await scripts.importPackage(req, req.body?.package, req.body?.expectedRevision, req.body?.targetId),
+      201
+    )
 );
 router.get("/capabilities", (req, res) => res.apiSuccess(scripts.capabilities(req)));
 router.post(

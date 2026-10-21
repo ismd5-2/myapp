@@ -12,6 +12,7 @@ const Config = require("../../models/Config");
 const User = require("../../models/User");
 const Script = require("../../models/AndroidAutomationScript");
 const Device = require("../../models/AndroidDevice");
+const Package = require("../../models/AndroidAutomationPackage");
 const Run = require("../../models/AndroidAutomationRun");
 const Lease = require("../../models/AndroidAutomationLease");
 const { until } = require("../helpers/core-client");
@@ -184,6 +185,27 @@ test(
             assert.equal(await page.$("img[src=x]"), null, "script title must be text");
             await page.close();
           }
+      // S6 actual package library controls, publish confirmation/cancel and disabled clone.
+      {
+        const page = await open("vi", 390);
+        await page.waitForSelector("[data-automation-packages]");
+        await page.click("[data-automation-list] tr:first-child button");
+        await page.waitForFunction(() => !document.querySelector('[data-automation-action="export"]').disabled);
+        await page.locator("[data-package-publish]").click();
+        await page.waitForSelector(".swal2-confirm");
+        await page.click(".swal2-cancel");
+        await page.waitForSelector(".swal2-container", { hidden: true });
+        assert.equal(await Package.countDocuments(), 0);
+        await page.locator("[data-package-publish]").click();
+        await page.waitForSelector(".swal2-confirm");
+        await page.click(".swal2-confirm");
+        await page.waitForFunction(() => document.querySelector("[data-package-rows] tr"));
+        assert.equal(await Package.countDocuments(), 1);
+        const row = await Package.findOne().lean();
+        assert.equal(row.versions[0].number, 1);
+        assert(!(await page.$eval("[data-automation-packages]", el => el.textContent.includes("android_automation."))));
+        await page.close();
+      }
       // S4 exercises actual visual forms, including an omitted else branch and pending edits.
       {
         const visualPage = await open("vi", 390);
@@ -354,21 +376,18 @@ test(
       await until(async () => !!(await Script.exists({ _id: "browser_demo", revision: 3 })));
       await waitIdle();
       assert.equal((await Script.findById("browser_demo").lean()).versions.at(-1).workflow.title, "Browser Demo");
-      // Infinite scrolling loads beyond the first server page for both tables.
+      // Bring each real table into view: package/trigger sections extend the document below it.
       for (let i = 0; i < 12; i++) {
-        await page.$eval(
-          "[data-automation-list]",
-          el => (el.parentElement.parentElement.scrollTop = el.parentElement.parentElement.scrollHeight)
-        );
-        await page.$eval(
-          "[data-automation-history]",
-          el => (el.parentElement.parentElement.scrollTop = el.parentElement.parentElement.scrollHeight)
-        );
-        await page.evaluate(() => {
-          window.scrollTo(0, document.body.scrollHeight);
-          window.dispatchEvent(new Event("scroll"));
-        });
-        await new Promise(resolve => setTimeout(resolve, 100));
+        for (const selector of ["[data-automation-list]", "[data-automation-history]"]) {
+          await page.$eval(selector, el => {
+            el.scrollIntoView({ block: "end" });
+            const scroller = el.parentElement.parentElement;
+            scroller.scrollTop = scroller.scrollHeight;
+            scroller.dispatchEvent(new Event("scroll"));
+            window.dispatchEvent(new Event("scroll"));
+          });
+          await new Promise(resolve => setTimeout(resolve, 150));
+        }
       }
       assert((await page.$$("[data-automation-list] tr")).length >= 24);
       assert((await page.$$("[data-automation-history] tr")).length >= 25);
