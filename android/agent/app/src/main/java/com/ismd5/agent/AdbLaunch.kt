@@ -4,13 +4,15 @@ import io.github.muntashirakon.adb.AdbStream
 
 /** Keep an interactive shell open until the verified Binder handoff, then detach the bridge. */
 internal object AdbLaunch {
-    fun open(openStream:(String)->AdbStream,apk:String,token:String):AdbStream {
+    fun open(openStream:(String)->AdbStream,apk:String,token:String,valid:()->Boolean={true}):AdbStream {
         val command=command(apk,token)
         // libadb can throw "Stream closed" in open()/available()/read() when a short-lived
         // shell closes normally. Open the persistent shell first and send one fixed command.
         // Do not readBytes(), wait for EOF, or close the shell before Binder acknowledgement.
+        check(valid()) {"ADB_START_CANCELLED"}
         val stream=openStream("shell:")
         try {
+            check(valid()) {"ADB_START_CANCELLED"}
             val output=stream.openOutputStream()
             output.write((command+"\n").toByteArray(Charsets.UTF_8))
             output.flush()

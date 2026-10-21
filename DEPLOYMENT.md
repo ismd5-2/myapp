@@ -1,5 +1,7 @@
 ## Android Agent0.6.5 / protected Build Center — 2026-10-21
 
+The build verifies upstream libadb3.1.1 AAR SHA-256 e6fcb495a20a507ca4a125afc9c554e838a84b3a15fbcc29f7deafd0f88bbb58, removes exactly its AdbConnection and nested Builder classes and compiles the patched source. Do not restore the upstream class alongside it. OPEN waits use acknowledgement state and a10s deadline; license notices remain in APK assets.
+
 Build/test in /opt/ismd5/worktrees/agent-adb-stream-eof on VPS2 quangit02 with Java17, SDK35/Build Tools35.0.0 and Gradle8.9. Preserve the existing private signing certificate, compare it against0.6.3/0.6.4, verify package com.ismd5.agent/version0.6.5/code12 and SHA-256. The interactive shell remains open only through the bounded Binder attachment wait and closes in finally; the detached bridge uses the same fixed command and no extra permission.
 
 After exact-head CI gates, place the signed APK directly under /opt/ismd5/artifacts/ and run ismd5-publish-apks.service. Verify /srv/ismd5-build-center/public/builds.json and downloads file checksums; anonymous HTTPS APK download must remain401. New APKs belong to https://test.quangit.pro, not production /custom/. Keep Build Center credentials and signing files outside Git/output.

@@ -83,7 +83,7 @@ object EmbeddedAdb {
                         check(active()) {"ADB_START_CANCELLED"}
                         val apk=context.applicationInfo.sourceDir
                         require(!apk.contains("'") && !apk.contains("\n"))
-                        launchStream=AdbLaunch.open({destination->m.openStream(destination)},apk,token)
+                        launchStream=AdbLaunch.open({destination->m.openStream(destination)},apk,token,valid=active)
                     },
                     ready={control()!=null},
                     valid=active,stage={stage=it})

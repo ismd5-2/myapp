@@ -87,6 +87,71 @@ class AdbLaunchTransportTest {
         }}
     }
 
+    @Test fun fastAcknowledgementsDoNotLoseOpenWakeups() {
+        Peer().use {peer->peer.connection().use {connection->
+            repeat(25) {index->
+                peer.closed=false
+                AdbLaunch.open({connection.open(it)},apk,token).use {
+                    await {peer.commands.size==index+1}
+                }
+                await {peer.closed}
+            }
+            assertEquals(25,peer.destinations.size)
+            assertEquals(25,peer.commands.size)
+        }}
+    }
+
+    @Test fun spuriousWakeupCannotCompleteOpenBeforeAcknowledgement() {
+        Peer(acknowledgeOpen=false).use {peer->peer.connection().use {connection->
+            val worker=Executors.newSingleThreadExecutor()
+            try {
+                val result=worker.submit<AdbStream> {connection.open("shell:")}
+                await {peer.destinations.isNotEmpty()}
+                val field=AdbConnection::class.java.getDeclaredField("mOpenedStreams").apply {isAccessible=true}
+                val streams=field.get(connection) as Map<*,*>
+                val pending=streams.values.single() as AdbStream
+                synchronized(pending) {(pending as java.lang.Object).notifyAll()}
+                Thread.sleep(100)
+                assertFalse("A wakeup without OKAY is not a successful OPEN",result.isDone)
+                peer.acknowledge()
+                result.get(5,TimeUnit.SECONDS).close()
+            } finally {worker.shutdownNow()}
+        }}
+    }
+
+    @Test fun unacknowledgedOpenTimesOutWithoutDispatchingCommand() {
+        Peer(acknowledgeOpen=false).use {peer->peer.connection().use {connection->
+            val started=System.nanoTime()
+            assertThrows(java.net.SocketTimeoutException::class.java) {
+                AdbLaunch.open({connection.open(it)},apk,token)
+            }
+            assertTrue(TimeUnit.NANOSECONDS.toSeconds(System.nanoTime()-started)<15)
+            assertEquals(1,peer.destinations.size)
+            assertTrue(peer.commands.isEmpty())
+        }}
+    }
+
+    @Test fun cancellationWhileOpeningCannotDispatchAfterLateAcknowledgement() {
+        Peer(acknowledgeOpen=false).use {peer->peer.connection().use {connection->
+            val worker=Executors.newSingleThreadExecutor()
+            val active=java.util.concurrent.atomic.AtomicBoolean(true)
+            try {
+                val result=worker.submit<AdbStream> {
+                    AdbLaunch.open({connection.open(it)},apk,token,valid={active.get()})
+                }
+                await {peer.destinations.isNotEmpty()}
+                active.set(false)
+                peer.acknowledge()
+                val error=assertThrows(java.util.concurrent.ExecutionException::class.java) {
+                    result.get(5,TimeUnit.SECONDS)
+                }
+                assertEquals("ADB_START_CANCELLED",error.cause!!.message)
+                assertTrue(peer.commands.isEmpty())
+                await {peer.closed}
+            } finally {worker.shutdownNow()}
+        }}
+    }
+
     private fun await(condition:()->Boolean) {
         val deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(5)
         while(!condition()) {
@@ -95,7 +160,7 @@ class AdbLaunchTransportTest {
         }
     }
 
-    private class Peer(private val reject:Boolean=false):Closeable {
+    private class Peer(private val reject:Boolean=false, private val acknowledgeOpen:Boolean=true):Closeable {
         private val listener=ServerSocket(0,1,InetAddress.getByName("127.0.0.1"))
         private val worker=Executors.newSingleThreadExecutor()
         @Volatile private var socket:Socket?=null
@@ -105,7 +170,7 @@ class AdbLaunchTransportTest {
         val commands=CopyOnWriteArrayList<String>()
         private val task=worker.submit {
             listener.accept().use {s->
-                socket=s;s.soTimeout=8000
+                socket=s;s.soTimeout=15000
                 val input=DataInputStream(s.getInputStream())
                 try {
                     while(true) {
@@ -120,7 +185,7 @@ class AdbLaunchTransportTest {
                                 local=arg0
                                 destinations.add(String(payload,Charsets.UTF_8).trimEnd('\u0000'))
                                 if(reject) send("CLSE",0,local)
-                                else {
+                                else if(acknowledgeOpen) {
                                     send("OKAY",1,local)
                                     if(destinations.last()=="shell:") send("WRTE",1,local,"phone:/ $ ".toByteArray())
                                 }
@@ -135,7 +200,8 @@ class AdbLaunchTransportTest {
                 } catch(error:java.io.EOFException) {
                     // The tested connection owns and closes its socket.
                 } catch(error:java.net.SocketException) {
-                    if(!s.isClosed) throw error
+                    // Closing a tested connection may reset the peer while it sends CLSE.
+                    // Tests independently require the expected OPEN/command/acknowledgement.
                 }
             }
         }
@@ -145,6 +211,7 @@ class AdbLaunchTransportTest {
             return AdbConnection.create("127.0.0.1",listener.localPort,identity.privateKey,identity.certificate,34)
                 .also {check(it.connect(5,TimeUnit.SECONDS,false))}
         }
+        fun acknowledge()=send("OKAY",1,local)
         fun endShell()=send("CLSE",1,local)
         @Synchronized private fun send(command:String,arg0:Int,arg1:Int,payload:ByteArray=byteArrayOf()) {
             val number=code(command)

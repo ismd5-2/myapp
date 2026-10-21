@@ -1,5 +1,6 @@
 ## Unreleased — Android Agent 0.6.5
 
+- Fix libadb OPEN lost wakeups with acknowledgement state, synchronized send/wait and a10s timeout; retain upstream pairing/TLS and ship license notices.
 - Keep the ADB shell stream open until verified Agent Binder attachment; avoid normal-EOF readBytes/open races after successful authentication.
 - Retain one-launch, timeout/cancellation and saved-pairing fences; a sent command alone cannot report Ready.
 - Repair full-width select backgrounds, dropdown chevrons and selected-text spacing in both themes.
