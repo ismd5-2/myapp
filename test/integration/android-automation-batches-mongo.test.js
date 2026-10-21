@@ -258,6 +258,73 @@ test(
       await manager.tick();
       assert.equal(a.calls.length, afterUnknown);
       assert(new Date((await Lease.findById(String(rows[0]._id)).lean()).expiresAt) > new Date());
+
+      const busyPreview = await request("/batches/preview", "POST", plan());
+      assert.equal(busyPreview.data.devices[0].state, "busy");
+      const forever = {
+        formatVersion: 1,
+        id: "batch_forever",
+        title: "Forever",
+        executionMode: "continuous",
+        scopes: ["ui.read"],
+        steps: [{ type: "repeat", times: "forever", steps: [{ type: "sleep", ms: 5 }] }]
+      };
+      assert.equal((await request("/import", "POST", { workflow: forever })).status, 201);
+      assert.equal(
+        (await request("/batch_forever/enabled", "POST", { expectedRevision: 1, enabled: true })).status,
+        200
+      );
+      const long = await create({ ...plan([rows[1]._id]), scriptId: "batch_forever" });
+      await until(async () => !!(await Batch.findById(long.id).lean()).jobs[0].runId);
+      const runId = (await Batch.findById(long.id).lean()).jobs[0].runId;
+      await Run.updateOne({ _id: runId }, { $set: { createdAt: new Date(Date.now() - 200000) } });
+      await request("/runs");
+      const liveRun = await Run.findById(runId).lean();
+      assert.equal(liveRun.state, "running");
+      assert.equal(liveRun.expiresAt, null);
+      assert.equal((await request("/batches/" + long.id + "/cancel", "POST", { expectedRevision: 1 })).status, 200);
+      await settle(long.id, "cancelled");
+      const stale = await create(plan([rows[1]._id], { startWhen: "next_online" }));
+      await settle(stale.id, "waiting");
+      await Script.updateOne({ _id: "batch_demo" }, { $set: { enabled: false } });
+      await Batch.updateOne({ _id: stale.id }, { $set: { "jobs.0.nextAt": new Date(0) } });
+      await manager.tick();
+      assert.equal((await Batch.findById(stale.id).lean()).jobs[0].reason, "SCRIPT_REVISION_CHANGED");
+      await Script.updateOne({ _id: "batch_demo" }, { $set: { enabled: true } });
+      // Multiple real cursor pages, including the per-device detail list.
+      const manyJobs = Array.from({ length: 25 }, () => ({
+        deviceId: new mongoose.Types.ObjectId(),
+        state: "cancelled"
+      }));
+      const many = await Batch.create({
+        _id: crypto.randomUUID(),
+        scriptId: "batch_demo",
+        scriptRevision: 1,
+        maxParallel: 1,
+        session: String(verified.sessionId),
+        digest: "fixture",
+        createdBy: owner._id,
+        cancelled: true,
+        jobs: manyJobs
+      });
+      let cursor = null,
+        all = [];
+      do {
+        const page = await request("/batches/" + many._id + (cursor ? "?cursor=" + cursor : ""));
+        assert.equal(page.status, 200);
+        all.push(...page.data.items.map(j => j.deviceId));
+        cursor = page.data.cursor;
+      } while (cursor);
+      assert.equal(new Set(all).size, 25);
+      cursor = null;
+      all = [];
+      do {
+        const page = await request("/batches" + (cursor ? "?cursor=" + cursor : ""));
+        assert.equal(page.status, 200);
+        all.push(...page.data.items.map(j => j.id));
+        cursor = page.data.cursor;
+      } while (cursor);
+      assert.equal(new Set(all).size, await Batch.countDocuments({ createdBy: owner._id }));
       const revoked = await create(plan([rows[2]._id], { startWhen: "next_online" }));
       await settle(revoked.id, "waiting");
       await Session.updateOne({ _id: verified.sessionId }, { $set: { revokedAt: new Date() } });

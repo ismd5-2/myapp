@@ -196,7 +196,15 @@ async function reconcileStaleRuns(req) {
         { leaseUntil: null, createdAt: { $lt: new Date(Date.now() - 180000) } }
       ]
     },
-    { $set: { state: "unknown", reason: "PROCESS_INTERRUPTED", finishedAt: new Date() } }
+    {
+      $set: {
+        state: "unknown",
+        reason: "PROCESS_INTERRUPTED",
+        finishedAt: new Date(),
+        leaseUntil: null,
+        expiresAt: new Date(Date.now() + 7 * 86400000)
+      }
+    }
   );
 }
 async function runHistory(req) {
