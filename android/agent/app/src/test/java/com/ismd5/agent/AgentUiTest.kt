@@ -26,6 +26,22 @@ class AgentUiTest {
             descendants(root).first { it.isClickable && it.contentDescription==activity.getString(title) }.performClick()
             root.measure(View.MeasureSpec.makeMeasureSpec(1080,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(2340,View.MeasureSpec.EXACTLY));root.layout(0,0,1080,2340)
             assertTrue(descendants(root).filterIsInstance<TextView>().any { it.text==activity.getString(title) })
+            for(select in descendants(root).filterIsInstance<Spinner>()) {
+                val field=Bitmap.createBitmap(select.width,select.height,Bitmap.Config.ARGB_8888)
+                select.draw(Canvas(field))
+                // The selected row must preserve the field fill across its full width.
+                assertEquals(activity.getColor(R.color.agent_background),field.getPixel(select.width/2,select.height-12))
+                assertTrue(select.height>=AgentUi(activity).dp(52))
+                val arrowStart=select.width-AgentUi(activity).dp(36)
+                val arrowEnd=select.width-AgentUi(activity).dp(12)
+                val center=select.height/2
+                assertTrue((arrowStart until arrowEnd).any {x->
+                    (center-AgentUi(activity).dp(8) until center+AgentUi(activity).dp(8)).any {y->
+                        field.getPixel(x,y)!=activity.getColor(R.color.agent_background)
+                    }
+                })
+                field.recycle()
+            }
             val bitmap=Bitmap.createBitmap(1080,2340,Bitmap.Config.ARGB_8888);root.draw(Canvas(bitmap))
             val file=File("build/reports/agent-ui/$suffix-$index.png");file.parentFile!!.mkdirs();file.outputStream().use {bitmap.compress(Bitmap.CompressFormat.PNG,100,it)};bitmap.recycle()
         }

@@ -1,0 +1,13 @@
+libadb-android 3.1.1
+https://github.com/MuntashirAkon/libadb-android/tree/3.1.1
+AdbConnection.java: Copyright 2013 Cameron Gutman.
+SPDX: BSD-3-Clause AND (GPL-3.0-or-later OR Apache-2.0).
+This distribution uses BSD-3-Clause AND Apache-2.0.
+Local Android Agent 0.6.5 modifications: synchronize OPEN before sending;
+retain acknowledgement state across wakeups; bound OPEN to10 seconds;
+clean failed pending opens. Other library classes remain unchanged.
+
+Upstream source: libadb/src/main/java/io/github/muntashirakon/adb/AdbConnection.java
+Source SHA-256 before modification:
+fca1c2a93a044153c9c9ffd0047f8d9d83c8b656f7b88555b5b1758278e64bb1
+The original SPDX header and copyright are retained in the patched source.
