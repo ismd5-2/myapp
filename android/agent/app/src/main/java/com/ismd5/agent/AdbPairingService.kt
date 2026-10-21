@@ -30,6 +30,21 @@ open class AdbPairingService : Service() {
             val manager=context.getSystemService(NotificationManager::class.java)
             return manager.areNotificationsEnabled() && manager.getNotificationChannel(LEGACY_CHANNEL)?.importance!=NotificationManager.IMPORTANCE_NONE && manager.getNotificationChannel(CHANNEL)?.importance!=NotificationManager.IMPORTANCE_NONE
         }
+        // Public Android state can detect app/channel/group blocking and low importance.
+        // OEM-specific popup switches are not exposed; HIGH is not a guarantee of a visible heads-up.
+        fun headsUpWarning(context:android.content.Context):Int? {
+            ensureChannel(context)
+            if(!notificationsAllowed(context)) return R.string.pair_popup_required
+            val manager=context.getSystemService(NotificationManager::class.java)
+            val channel=manager.getNotificationChannel(CHANNEL)
+            if(channel==null || channel.importance<NotificationManager.IMPORTANCE_HIGH ||
+                channel.group?.let {manager.getNotificationChannelGroup(it)?.isBlocked}==true)
+                return R.string.pair_popup_required
+            if(manager.currentInterruptionFilter in intArrayOf(NotificationManager.INTERRUPTION_FILTER_NONE,
+                NotificationManager.INTERRUPTION_FILTER_ALARMS,NotificationManager.INTERRUPTION_FILTER_PRIORITY) && !channel.canBypassDnd())
+                return R.string.pair_popup_dnd
+            return null
+        }
         internal fun parse(text:CharSequence?):String? =
             text?.toString()?.trim()?.takeIf {Regex("[0-9]{6}").matches(it)}
     }
@@ -106,8 +121,8 @@ open class AdbPairingService : Service() {
             if(ok) {
                 runCatching {startForegroundService(Intent(this,AgentService::class.java).setAction(AgentService.ACTION_CONTROL))}
                     .onSuccess {ownedStart=false;finish(R.string.control_ready)}
-                    .onFailure {finish(R.string.control_start_failed)}
-            } else finish(R.string.control_start_failed)
+                    .onFailure {finish(R.string.pair_start_service_failed)}
+            } else finish(R.string.pair_start_saved)
         }
     }
     private fun pending(action:String,mutable:Boolean):PendingIntent {
@@ -119,7 +134,10 @@ open class AdbPairingService : Service() {
     internal fun notification(message:Int,reply:Boolean,alert:Boolean=false):Notification {
         ensureChannel(this)
         val builder=Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.ic_agent)
-            .setContentTitle(getString(R.string.pair_title)).setContentText(getString(message))
+            .setContentTitle(getString(R.string.pair_title)).setContentText(if(message==R.string.pair_start_saved)
+                getString(message)+"\n"+getString(EmbeddedAdb.lastStartFailure.message) else getString(message))
+            .setStyle(Notification.BigTextStyle().bigText(if(message==R.string.pair_start_saved)
+                getString(message)+"\n"+getString(EmbeddedAdb.lastStartFailure.message) else getString(message)))
             .setVisibility(Notification.VISIBILITY_SECRET).setOnlyAlertOnce(!alert)
             .setCategory(Notification.CATEGORY_MESSAGE)
             .setOngoing(session!=null).setShowWhen(false)

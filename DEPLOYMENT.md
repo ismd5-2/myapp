@@ -1,3 +1,9 @@
+## Android Agent0.6.4 / VPS2 — 2026-10-21
+
+Build and native tests run on quangit02 in /opt/ismd5/worktrees/agent-pair-start using Java17, SDK35/Build Tools35.0.0 and Gradle8.9. Private Agent signing files stay under /opt/ismd5/signing/android-agent with directory0700/files0600, outside Git. Preserve this certificate for APK updates; compare it against0.6.3 before publishing. Public artifacts keep the existing /custom/ delivery flow; verify the downloaded HTTPS checksum before linking.
+
+The Android11+ system starter uses nohup/setsid before the fixed app_process entrypoint. No new Android permissions or external Shizuku installation is required. Install0.6.4 over0.6.3, retaining data and Android paired-device entry. Re-enable Wireless debugging if Android turned it off, then Start server. Pair again only for revoked/lost identity. Notification warning/settings use the existing channel and respect user/OEM settings; OEM-only popup switches are not fully observable.
+
 ## Android Automation S7 / VPS2 development — 2026-10-21
 
 Test/build host: quangit02 (VPS2), source /opt/ismd5/src/myapp, isolated worktrees /opt/ismd5/worktrees. Production stays on VPS1. Use disposable Mongo bound to loopback and test-only keys; never restore production data into acceptance fixtures. Java17, Android SDK35/Build Tools35.0.0 and Gradle8.9 are available on VPS2. Keep Agent signing identity outside Git.

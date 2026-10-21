@@ -143,6 +143,17 @@
     <string name="pair_error_port">Cổng ghép nối đã đóng. Mở lại cửa sổ mã.</string>
     <string name="pair_error_timeout">Ghép nối quá thời gian. Giữ cửa sổ mã mở rồi thử lại.</string>
     <string name="pair_error_protocol">Lỗi trao đổi ghép nối. Kiểm tra mã hiện tại và giữ cửa sổ mã mở.</string>
-    <string name="pair_notification_settings">Thông báo ghép nối</string>
     <string name="control_reconnect_hint">Ghép nối một lần. Lần sau bật Gỡ lỗi không dây rồi nhấn Khởi động máy chủ. Chỉ ghép lại khi Android đã quên thiết bị.</string>
+    <string name="pair_open_notification_settings">Cài đặt thông báo</string>
+    <string name="pair_popup_required">Hãy bật thông báo ghép nối và Hiển thị dạng cửa sổ bật lên (heads-up) trong cài đặt thông báo, rồi ghép nối lại.</string>
+    <string name="pair_popup_dnd">Chế độ Không làm phiền có thể ẩn thông báo bật lên. Hãy cho phép kênh này làm gián đoạn hoặc tắt Không làm phiền, rồi thử lại.</string>
+    <string name="pair_start_saved">Đã ghép nối ADB và lưu khóa. Máy chủ chưa khởi động được. Trở lại Agent và chọn Khởi động máy chủ; không cần mã mới trừ khi Android thu hồi khóa.</string>
+    <string name="start_error_discovery">Không tìm thấy cổng kết nối Gỡ lỗi không dây trên máy này. Giữ Gỡ lỗi không dây bật rồi thử Khởi động máy chủ.</string>
+    <string name="start_error_connect">Không kết nối được cổng Gỡ lỗi không dây. Giữ Gỡ lỗi không dây bật rồi thử Khởi động máy chủ.</string>
+    <string name="start_error_pair_required">Android từ chối khóa ADB đã lưu. Hãy ghép nối lại Agent.</string>
+    <string name="start_error_launch">Đã kết nối ADB nhưng chưa mở được máy chủ Agent. Hãy thử Khởi động máy chủ.</string>
+    <string name="start_error_attach">Đã kết nối ADB nhưng máy chủ Agent chưa sẵn sàng. Hãy thử Khởi động máy chủ.</string>
+    <string name="start_error_cancelled">Đã hủy khởi động máy chủ.</string>
+    <string name="pair_start_service_failed">Đã lưu ghép nối ADB nhưng Android chưa cho khởi chạy dịch vụ Agent. Trở lại ứng dụng và chọn Khởi động máy chủ.</string>
+    <string name="start_error_service">Android chưa cho khởi chạy dịch vụ Agent. Trở lại ứng dụng rồi thử Khởi động máy chủ.</string>
 </resources>

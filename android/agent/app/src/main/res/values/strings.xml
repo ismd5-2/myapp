@@ -143,6 +143,17 @@
     <string name="pair_error_port">Pairing port closed. Reopen the pairing window.</string>
     <string name="pair_error_timeout">Pairing timed out. Keep the code window open and retry.</string>
     <string name="pair_error_protocol">Pairing exchange failed. Check the current code and keep its window open.</string>
-    <string name="pair_notification_settings">Pairing notifications</string>
     <string name="control_reconnect_hint">Pair once. Next time enable Wireless debugging and tap Start server. Pair again only if Android forgot this device.</string>
+    <string name="pair_open_notification_settings">Notification settings</string>
+    <string name="pair_popup_required">Enable pairing notifications and Pop on screen (heads-up) in notification settings, then retry pairing.</string>
+    <string name="pair_popup_dnd">Do Not Disturb may hide the pairing popup. Allow this channel to interrupt or turn off Do Not Disturb, then retry.</string>
+    <string name="pair_start_saved">ADB pairing succeeded and the key was saved. Server startup failed. Return to Agent and choose Start server; a new pairing code is not needed unless Android revokes the key.</string>
+    <string name="start_error_discovery">Cannot find this device’s wireless-debugging connection port. Keep Wireless debugging enabled and retry Start server.</string>
+    <string name="start_error_connect">Cannot connect to the wireless-debugging port. Keep Wireless debugging enabled and retry Start server.</string>
+    <string name="start_error_pair_required">Android rejected the saved ADB authorization. Pair this Agent again.</string>
+    <string name="start_error_launch">ADB connected, but the Agent server could not be launched. Retry Start server.</string>
+    <string name="start_error_attach">ADB connected, but the Agent server did not become ready. Retry Start server.</string>
+    <string name="start_error_cancelled">Server startup was cancelled.</string>
+    <string name="pair_start_service_failed">ADB pairing is saved, but Android could not start the Agent foreground service. Return to Agent and choose Start server.</string>
+    <string name="start_error_service">Android could not start the Agent foreground service. Return to Agent and retry Start server.</string>
 </resources>

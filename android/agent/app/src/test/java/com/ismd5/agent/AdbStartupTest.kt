@@ -43,6 +43,41 @@ class AdbStartupTest {
         }
         assertEquals(1,launches)
     }
+    @Test fun slowFirstAttachmentWaitsLongerWithoutAnotherLaunch() {
+        var elapsed=0L;var launches=0
+        val stages=mutableListOf<AdbStartFailure.Stage>()
+        AdbStartup.start({37123},{},{launches++},{elapsed>=9000},{true},{elapsed+=it},{stages.add(it)})
+        assertEquals(1,launches);assertTrue(elapsed>=9000)
+        assertEquals(listOf(AdbStartFailure.Stage.DISCOVERY,AdbStartFailure.Stage.CONNECT,
+            AdbStartFailure.Stage.LAUNCH,AdbStartFailure.Stage.ATTACH),stages)
+    }
+    @Test fun detachedLaunchHasFixedArgumentsAndRejectsInjectedPathsAndTokens() {
+        val token="12345678-1234-1234-1234-123456789abc"
+        val command=AdbLaunch.command("/data/app/base.apk",token)
+        assertTrue(command.contains("/system/bin/nohup /system/bin/setsid /system/bin/app_process"))
+        assertTrue(command.endsWith(">/dev/null 2>&1 </dev/null &"))
+        assertThrows(IllegalArgumentException::class.java) {AdbLaunch.command("/data/app/bad'path.apk",token)}
+        assertThrows(IllegalArgumentException::class.java) {AdbLaunch.command("/data/app/base.apk","bad; command")}
+        assertEquals(AdbStartFailure.ATTACH,AdbStartFailure.from(IllegalStateException("private raw message"),AdbStartFailure.Stage.ATTACH))
+        assertEquals(AdbStartFailure.CANCELLED,AdbStartFailure.from(IllegalStateException("ADB_START_CANCELLED"),AdbStartFailure.Stage.CONNECT))
+        assertEquals(AdbStartFailure.TLS,AdbStartFailure.from(javax.net.ssl.SSLException("private"),AdbStartFailure.Stage.CONNECT))
+    }
+    private class AdbAuthenticationFailedException:java.io.IOException()
+    @Test fun initialAuthenticationRaceRetriesSavedIdentityBeforeOneLaunch() {
+        var attempts=0;var launches=0;var ready=false
+        AdbStartup.start({37123},{if(++attempts<3)throw AdbAuthenticationFailedException()},
+            {launches++;ready=true},{ready},{true},{})
+        assertEquals(3,attempts);assertEquals(1,launches)
+    }
+    @Test fun revokedAuthorizationRemainsBoundedAndNeverLaunches() {
+        var attempts=0;var launches=0
+        val failure=assertThrows(AdbAuthenticationFailedException::class.java) {
+            AdbStartup.start({37123},{attempts++;throw AdbAuthenticationFailedException()},
+                {launches++},{false},{true},{})
+        }
+        assertEquals(3,attempts);assertEquals(0,launches)
+        assertEquals(AdbStartFailure.PAIR_REQUIRED,AdbStartFailure.from(failure,AdbStartFailure.Stage.CONNECT))
+    }
     @Test fun permanentlyUnavailableConnectionIsBounded() {
         var attempts=0
         assertThrows(java.net.ConnectException::class.java) {

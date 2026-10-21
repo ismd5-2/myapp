@@ -129,7 +129,7 @@ class AdbPairingTest {
         begin(service);found(service);reply(service);service.paired!!(null)
         service.started!!(false);shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(10))
         assertEquals(1,service.starts);assertFalse(AgentControlPrefs(context).control)
-        assertEquals(context.getString(R.string.control_start_failed),notification().extras.getCharSequence(Notification.EXTRA_TEXT))
+        assertTrue(notification().extras.getCharSequence(Notification.EXTRA_TEXT).toString().startsWith(context.getString(R.string.pair_start_saved)))
         controller.destroy()
     }
 }

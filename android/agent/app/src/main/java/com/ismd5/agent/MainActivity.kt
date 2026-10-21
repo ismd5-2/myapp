@@ -30,6 +30,7 @@ class MainActivity : Activity() {
     private lateinit var controlStatus:TextView
     private val controlPrefs by lazy {AgentControlPrefs(this)}
     private var restoringControl=false
+    private var pairingWarningRefresh:(()->Unit)?=null
     private val intervals=listOf(500,1000,2000,3000,5000,10000)
     private lateinit var remoteChoice: Switch
     private lateinit var networkChoice: Switch
@@ -300,12 +301,16 @@ class MainActivity : Activity() {
     }
     private fun embeddedDialog() {
         val content=ui.column().apply {setPadding(ui.dp(20),ui.dp(8),ui.dp(20),ui.dp(8))}
-        ui.button(content,getString(R.string.pair_notification_settings)) {
-            AdbPairingService.ensureChannel(this)
-            startActivity(Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
-                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,packageName)
-                .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID,AdbPairingService.CHANNEL))
+        val warning=ui.column()
+        content.addView(warning)
+        val refresh:()->Unit={
+            warning.removeAllViews()
+            AdbPairingService.headsUpWarning(this)?.let {message->
+                warning.addView(ui.label(getString(message)))
+                ui.button(warning,getString(R.string.pair_open_notification_settings)) {openPairNotificationSettings()}
+            }
         }
+        refresh()
         content.addView(ui.label(getString(R.string.control_reconnect_hint)))
         ui.button(content,getString(R.string.pair_begin)) {beginNotificationPairing()}
         ui.button(content,getString(R.string.control_wireless_settings)) {openWirelessSettings()}
@@ -314,7 +319,20 @@ class MainActivity : Activity() {
             startEmbedded(true)
         }
         AlertDialog.Builder(this).setTitle(R.string.control_embedded).setView(content)
-            .setNegativeButton(R.string.ui_close,null).show()
+            .setNegativeButton(R.string.ui_close,null).create().also {dialog->
+                pairingWarningRefresh=refresh
+                dialog.setOnDismissListener {pairingWarningRefresh=null}
+                dialog.show()
+            }
+    }
+    private fun openPairNotificationSettings() {
+        AdbPairingService.ensureChannel(this)
+        val manager=getSystemService(NotificationManager::class.java)
+        val appBlocked=!manager.areNotificationsEnabled() || (Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)
+        val intent=Intent(if(appBlocked) android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS else android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,packageName)
+        if(!appBlocked) intent.putExtra(android.provider.Settings.EXTRA_CHANNEL_ID,AdbPairingService.CHANNEL)
+        startActivity(intent)
     }
     private fun startEmbedded(showResult:Boolean) {
         if(restoringControl || EmbeddedAdb.isBusy() || AdbPairingService.running) {
@@ -323,13 +341,14 @@ class MainActivity : Activity() {
         }
         // Keep startup alive if Android Settings covers the Activity during discovery/TLS.
         try {startForegroundService(Intent(this,AgentService::class.java).setAction(AgentService.ACTION_CONTROL))}
-        catch(_:Exception) {if(showResult) toast(R.string.control_start_failed);return}
+        catch(_:Exception) {if(showResult) toast(R.string.start_error_service);return}
         restoringControl=true
         setStatus(getString(R.string.starting))
         EmbeddedAdb.start(this,null,{controlPrefs.control && controlPrefs.mode==ControlMode.EMBEDDED}) {ok ->
             restoringControl=false
             if(controlPrefs.control && controlPrefs.mode==ControlMode.EMBEDDED) {
-                if(showResult) toast(if(ok) R.string.control_ready else R.string.control_start_failed)
+                if(showResult) toast(if(ok) R.string.control_ready else EmbeddedAdb.lastStartFailure.message)
+                if(!ok) setStatus(getString(EmbeddedAdb.lastStartFailure.message))
                 if(ok) startForegroundService(Intent(this,AgentService::class.java).setAction(AgentService.ACTION_CONTROL))
             }
             sync()
@@ -346,10 +365,18 @@ class MainActivity : Activity() {
             return
         }
         if(!AdbPairingService.notificationsAllowed(this)) {
-            toast(R.string.pair_permission)
-            startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,packageName))
+            showPairNotificationWarning(R.string.pair_popup_required)
             return
         }
+        AdbPairingService.headsUpWarning(this)?.let {showPairNotificationWarning(it);return}
+        startNotificationPairing()
+    }
+    private fun showPairNotificationWarning(message:Int) {
+        AlertDialog.Builder(this).setTitle(R.string.pair_title).setMessage(message)
+            .setPositiveButton(R.string.pair_open_notification_settings) {_,_->openPairNotificationSettings()}
+            .setNegativeButton(R.string.ui_cancel,null).show()
+    }
+    private fun startNotificationPairing() {
         runCatching {
             startForegroundService(Intent(this,AdbPairingService::class.java).setAction(AdbPairingService.BEGIN))
             openWirelessSettings()
@@ -359,7 +386,7 @@ class MainActivity : Activity() {
         super.onRequestPermissionsResult(requestCode,permissions,grantResults)
         if(requestCode==45) {
             if(grantResults.firstOrNull()==PackageManager.PERMISSION_GRANTED) beginNotificationPairing()
-            else toast(R.string.pair_permission)
+            else showPairNotificationWarning(R.string.pair_popup_required)
         }
     }
     private fun shizukuReady()=runCatching { Shizuku.pingBinder() && Shizuku.checkSelfPermission()==PackageManager.PERMISSION_GRANTED }.getOrDefault(false)
@@ -425,6 +452,7 @@ class MainActivity : Activity() {
     override fun onStart() { super.onStart(); androidx.core.content.ContextCompat.registerReceiver(this,receiver,IntentFilter(AgentService.ACTION_STATUS),androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED); receiverRegistered=true }
     override fun onResume() {
         super.onResume()
+        pairingWarningRefresh?.invoke()
         if(notificationPermissionPending) { notificationPermissionPending=false; if(notificationAccess()) enableNotifications() }
         restoreControl();sync()
     }
