@@ -15,7 +15,7 @@ import rikka.shizuku.Shizuku
 /** Pairing identity is encrypted with a Keystore wrapping key and excluded from config export. */
 object EmbeddedAdb {
     @Volatile private var bridge:android.os.IBinder?=null
-    @Volatile var attached=false
+    @Volatile var attached=false; private set
     @Volatile private var uiControl:IUiShell?=null
     fun received(binder:android.os.IBinder, controlBinder:android.os.IBinder) {
         val control=IUiShell.Stub.asInterface(controlBinder)

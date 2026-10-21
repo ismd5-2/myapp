@@ -58,7 +58,7 @@ class AgentService : Service() {
             .daemon(false).processNameSuffix("ui_shell").tag("ui_shell").version(3)
     }
     private val binderDead = Shizuku.OnBinderDeadListener {
-        shell = null; isBound = false; EmbeddedAdb.attached=false
+        shell = null; isBound = false
         report(getString(R.string.shizuku_stopped))
     }
     private val binderReceived=Shizuku.OnBinderReceivedListener {
