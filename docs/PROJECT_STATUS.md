@@ -741,3 +741,8 @@ Agent0.5 local checkpoint: targeted protocol/notification/isolated Mongo+Socket.
 ## Android Automation S2 consolidation — 2026-10-21
 
 S1/S2 stacked sources and uncertain-receipt lease guard consolidated on main Agent 0.6.1/code8. Executable JS now uses a dedicated QuickJS WASM interpreter with hard memory/CPU limits and validated JSON RPC; JSON/YAML/static-JS imports remain compatible. Real Mongo two-process lease and HTTP/auth/CSRF/revision/Socket.IO receipt/unknown/privacy tests passed 2/2 in isolated containers. S3 UI stays separate (#137). Exact-head Fast CI, release and physical-device acceptance are tracked in the consolidation PR; do not infer completion from local tests. No Full CI. Runbook: docs/ANDROID_AUTOMATION_S2_SERVER.md.
+
+
+## S2 physical acceptance follow-up — Agent 0.6.2
+
+SM-A576B still returned CONTROL_OFFLINE after the owner confirmed ADB Wireless Ready and restarted Dashboard. A dedicated fix branches from main 9094f8f (Agent 0.6.1): hand the fixed verified embedded UI binder through the existing shell-only provider and use its liveness for actual readiness. Native regression, exact-head CI, signed update and physical recheck remain release gates. This does not close S2 physical acceptance or start S3.
