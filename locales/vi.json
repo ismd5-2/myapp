@@ -4204,6 +4204,23 @@
     "state_running": "Đang chạy",
     "state_succeeded": "Thành công",
     "state_failed": "Thất bại",
-    "state_unknown": "Chưa xác định"
+    "state_unknown": "Chưa xác định",
+    "visual_title": "Trình xây dựng kịch bản trực quan",
+    "visual_add": "Thêm bước",
+    "visual_up": "Lên",
+    "visual_down": "Xuống",
+    "visual_remove": "Xóa",
+    "visual_properties": "Thuộc tính bước (JSON)",
+    "visual_apply": "Áp dụng thuộc tính",
+    "visual_invalid_properties": "Thuộc tính bước không hợp lệ",
+    "visual_json_only": "Chỉ hỗ trợ workflow JSON dạng bước",
+    "visual_then": "Nếu đúng",
+    "visual_else": "Nếu sai",
+    "visual_type_sleep": "Chờ",
+    "visual_type_command": "Lệnh thiết bị",
+    "visual_type_readText": "Đọc văn bản",
+    "visual_type_tapElement": "Chạm phần tử",
+    "visual_type_ifText": "Điều kiện văn bản",
+    "visual_type_repeat": "Lặp lại"
   }
 }
