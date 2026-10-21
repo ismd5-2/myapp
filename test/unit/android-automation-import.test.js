@@ -93,3 +93,18 @@ test("Import disallows oversized input, unknown properties, and dangerous operat
   );
   assert.throws(() => exportScript(demo(), "yaml"), /UNSUPPORTED_EXPORT_FORMAT/);
 });
+
+test("Executable JS file imports metadata without executing and exports a lossless program", () => {
+  const importer = require("../../services/androidAutomationImport");
+  const metadata = { formatVersion: 1, id: "js_import", title: "JS import", scopes: ["ui.read"] };
+  const code = 'api.readText({text:"Ready"});';
+  const source = "// @automation " + JSON.stringify(metadata) + "\n" + code;
+  const workflow = importer.parseScriptSource({ format: "js", source });
+  assert.equal(workflow.javascript, code);
+  assert.deepEqual(
+    importer.parseScriptSource({ format: "js", source: importer.exportScript(workflow, "js") }),
+    workflow
+  );
+  const forbidden = "// @automation " + JSON.stringify({ ...metadata, extra: "invalid" }) + "\n" + code;
+  assert.throws(() => importer.parseScriptSource({ format: "js", source: forbidden }), /INVALID_SCHEMA/);
+});

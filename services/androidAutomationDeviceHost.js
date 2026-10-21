@@ -164,6 +164,9 @@ async function execute(req, deviceId, workflow, options = {}) {
       throw fail("SESSION_REVOKED");
     }
     return output;
+  } catch (error) {
+    if (commandInFlight) error.outcomeUnknown = true;
+    throw error;
   } finally {
     controller.abort();
     options.signal?.removeEventListener("abort", onAbort);

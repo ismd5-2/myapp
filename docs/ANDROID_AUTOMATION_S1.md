@@ -1,5 +1,7 @@
 # Android Agent Automation — S1 API Contract
 
+> Historical foundation document. Current S2 behavior and acceptance: [ANDROID_AUTOMATION_S2_SERVER.md](ANDROID_AUTOMATION_S2_SERVER.md).
+
 Status: S1 foundational code on a separate branch. Script execution and imports are **not** enabled by this change. It does not require an APK update or production deployment.
 
 ## Existing capabilities

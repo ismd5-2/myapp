@@ -1,0 +1,50 @@
+name: Android Automation
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - "services/androidAutomation*.js"
+      - "services/androidDevices.js"
+      - "models/AndroidAutomation*.js"
+      - "routers/androidAutomation.js"
+      - "test/**/android-automation*"
+      - "package*.json"
+      - ".github/workflows/android-automation.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android-automation-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  mongo-api:
+    name: S2 Mongo and API
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      mongodb:
+        image: mongo:8
+        ports: ["27017:27017"]
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping:1}).ok'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --ignore-scripts --prefer-offline --no-audit
+      - name: Mongo multiprocess leases and real HTTP/auth/socket acceptance
+        run: node --test --test-concurrency=1 test/integration/android-automation-mongo.test.js
+        env:
+          NODE_ENV: test
+          MONGO_URI: mongodb://127.0.0.1:27017/app_ci
+          JWT_SECRET: ci-only-long-random-secret-value-not-for-production
+          TOTP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+          APP_NAME: Test Application
+          APP_URL: http://localhost:3000

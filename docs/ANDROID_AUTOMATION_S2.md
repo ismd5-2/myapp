@@ -1,5 +1,7 @@
 # Android Agent Automation — S2A: bounded workflow foundation
 
+> Historical foundation document. Current S2 behavior and acceptance: [ANDROID_AUTOMATION_S2_SERVER.md](ANDROID_AUTOMATION_S2_SERVER.md).
+
 **Status:** implementation and tests on a stacked branch based on S1 (PR #132). **Not connected to production routes, not running on any device, and not an arbitrary JavaScript interpreter.**
 
 This increment implements the first part of S2 safely: a strict, declarative **JSON workflow validator and sequential runner**. No APK or Dashboard changes are required for the source addition; actual scheduling/import UI and server wiring are separate work.

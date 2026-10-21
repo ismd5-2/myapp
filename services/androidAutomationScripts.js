@@ -262,7 +262,7 @@ async function run(req, id, payload, options = {}) {
   } catch (error) {
     const code = String(error?.code || "");
     const safeReason = /^ANDROID_(WORKFLOW|AUTOMATION)_[A-Z_]+$/.test(code) ? code : "EXECUTION_FAILED";
-    const unknown = /UNKNOWN|TIMEOUT|CANCELLED_OUTCOME/.test(safeReason);
+    const unknown = error.outcomeUnknown === true || /UNKNOWN|TIMEOUT|CANCELLED_OUTCOME/.test(safeReason);
     try {
       await Run.updateOne(
         { _id: runId, state: "running" },
@@ -287,8 +287,9 @@ function capabilities(req) {
     ...contract.capabilities(),
     workflowFormat: 1,
     importFormats: ["json", "yaml", "js"],
-    javascriptExecution: false,
-    javascriptImportMode: "static-json-module-only",
+    javascriptExecution: true,
+    javascriptRuntime: "quickjs-wasm",
+    javascriptImportMode: "metadata-header-or-static-json-module",
     maximumSteps: 60
   };
 }
@@ -300,7 +301,8 @@ function validate(req, payload) {
     id: workflow.id,
     title: workflow.title,
     scopes: workflow.scopes,
-    steps: workflow.steps.length,
+    steps: workflow.steps?.length ?? null,
+    runtime: workflow.javascript === undefined ? "json" : "quickjs-wasm",
     digest: digest(workflow)
   };
 }

@@ -1,7 +1,6 @@
 "use strict";
 
-// Import format parser deliberately performs *no* JavaScript evaluation.
-// Dynamic JavaScript is disabled until an independently isolated worker is accepted.
+// Parsing never runs JavaScript. Programs are only executed by the isolated QuickJS runner.
 const { validateWorkflow } = require("./androidAutomationWorkflow");
 
 const MAX_BYTES = 131072;
@@ -112,7 +111,9 @@ function parseScriptSource({ format, source }) {
   if (!["json", "yaml", "js"].includes(format)) throw failure("UNSUPPORTED_FORMAT");
   if (format === "json") return validateWorkflow(parseJSON(source));
   if (format === "yaml") return validateWorkflow(parseYAML(source));
-  // JS file must be a single static JSON module literal; no expressions,
+  const program = /^\s*\/\/ @automation ([^\n]+)\n([\s\S]+)$/.exec(source);
+  if (program) return validateWorkflow({ ...parseJSON(program[1]), javascript: program[2] });
+  // Legacy JS files may contain a single static JSON module literal; no expressions,
   // imports, closures, statements, template strings, or executable code.
   const match = /^\s*export\s+default\s+([\s\S]*?)\s*;?\s*$/.exec(source);
   if (!match) throw failure("EXECUTABLE_JS_DISABLED");
@@ -122,7 +123,13 @@ function exportScript(workflow, format) {
   const value = validateWorkflow(workflow);
   const json = JSON.stringify(value, null, 2);
   if (format === "json") return json + "\n";
-  if (format === "js") return "export default " + json + ";\n";
+  if (format === "js") {
+    if (value.javascript !== undefined) {
+      const { javascript, ...metadata } = value;
+      return "// @automation " + JSON.stringify(metadata) + "\n" + javascript;
+    }
+    return "export default " + json + ";\n";
+  }
   throw failure("UNSUPPORTED_EXPORT_FORMAT");
 }
 module.exports = { parseScriptSource, exportScript };

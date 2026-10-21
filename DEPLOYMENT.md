@@ -1110,3 +1110,8 @@ CI now runs Native contract tests (JDK17/Gradle8.13, core:test) before Fast chec
 ## Android Agent device control (2026-10-20)
 
 Optional separate APK `com.ismd5.agent`, Android11+, Shizuku ADB mode. Existing HTTPS/Socket.IO reverse proxy must allow `/socket.io` websocket upgrades. No extra public port or inbound ADB required. AndroidDevice and AndroidCommand are additive Mongo collections with normal automatic indexes; existing Mongo backups include them. `android.read`/`android.write` control Dashboard access. Per-device enrollment tokens are displayed once, stored hashed and individually revocable. See docs/ANDROID_DEVICE_AGENT.md for phone setup, keyboard selection, foreground-service/reboot limits, command UNKNOWN handling and rollback. This first transport requires one application process; do not enable multi-node routing until agent relay/fencing exists. Frames/UI snapshots are memory-only.
+
+
+## Android Automation S2 runtime — 2026-10-21
+
+The npm lockfile now includes quickjs-emscripten 0.32.0 and its packaged WASM modules; the normal Docker npm ci build installs them. No extra service, port, secret, Docker socket or environment variable is required. Each interpreter has a fixed 16 MiB WASM memory ceiling, 32 MiB worker V8 heap limit and at most two concurrent workers per app process. Script catalog/run/lease Mongo collections are additive and use existing application database access; run receipts have seven-day TTL. APK baseline remains Agent 0.6.1/code8 without rebuilding it. Rollback restores the prior app image/source; retain additive collections for later recovery. Never replay an unknown device operation after restart. See docs/ANDROID_AUTOMATION_S2_SERVER.md for API and failure semantics.

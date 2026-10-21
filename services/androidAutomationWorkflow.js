@@ -3,8 +3,9 @@
 const crypto = require("node:crypto");
 const { setTimeout: sleep } = require("node:timers/promises");
 const contract = require("./androidAutomationContract");
+const { runJavascript } = require("./androidAutomationJavascript");
 
-// S2A: declarative JSON only. Do not execute user-supplied JavaScript with node:vm.
+// JSON steps and isolated QuickJS programs share authorization and budgets.
 const FORMAT_VERSION = 1;
 const MAX_STEPS = 60;
 const MAX_TOTAL_SLEEP_MS = 30000;
@@ -64,7 +65,7 @@ function selectorCopy(selector) {
   return Object.fromEntries(Object.keys(selector).map(key => [key, selector[key]]));
 }
 function validateWorkflow(raw) {
-  exactKeys(raw, ["formatVersion", "id", "title", "scopes", "steps"]);
+  exactKeys(raw, ["formatVersion", "id", "title", "scopes", "steps", "javascript"]);
   let size;
   try {
     size = Buffer.byteLength(JSON.stringify(raw), "utf8");
@@ -81,12 +82,20 @@ function validateWorkflow(raw) {
     raw.scopes.length > validScopes.size ||
     raw.scopes.some(scope => !validScopes.has(scope)) ||
     new Set(raw.scopes).size !== raw.scopes.length ||
-    !Array.isArray(raw.steps) ||
-    !raw.steps.length ||
-    raw.steps.length > MAX_STEPS
+    (raw.javascript === undefined && (!Array.isArray(raw.steps) || !raw.steps.length || raw.steps.length > MAX_STEPS))
   )
     reject("INVALID_SCHEMA");
 
+  if (raw.javascript !== undefined) {
+    if (raw.steps !== undefined || !boundedString(raw.javascript, 100000)) reject("INVALID_SCHEMA");
+    return {
+      formatVersion: FORMAT_VERSION,
+      id: raw.id,
+      title: raw.title,
+      scopes: [...raw.scopes],
+      javascript: raw.javascript
+    };
+  }
   const outputNames = new Set();
   function checkSteps(items, depth) {
     if (!Array.isArray(items) || !items.length || depth > 4 || items.length > MAX_STEPS) reject("INVALID_SCHEMA");
@@ -270,6 +279,7 @@ async function runWorkflow(input, host) {
     return result.snapshot || result;
   }
   let performed = 0;
+  let totalSleep = 0;
   async function executeSteps(steps, prefix = "") {
     for (let index = 0; index < steps.length; index++) {
       const step = steps[index];
@@ -287,6 +297,8 @@ async function runWorkflow(input, host) {
           })
         );
       if (step.type === "sleep") {
+        totalSleep += step.ms;
+        if (totalSleep > MAX_TOTAL_SLEEP_MS) reject("SLEEP_BUDGET");
         await limited(() => sleep(step.ms, undefined, { signal: host.signal }));
       } else if (step.type === "command") {
         await send(step.operation, step.args);
@@ -322,12 +334,33 @@ async function runWorkflow(input, host) {
         );
     }
   }
-  await executeSteps(workflow.steps);
+  if (workflow.javascript !== undefined) {
+    await limited(() =>
+      runJavascript(
+        workflow.javascript,
+        async step => {
+          check();
+          const checked = validateWorkflow({
+            formatVersion: FORMAT_VERSION,
+            id: workflow.id,
+            title: workflow.title,
+            scopes: workflow.scopes,
+            steps: [step]
+          });
+          await executeSteps(checked.steps, "js" + performed);
+          return step.type === "readText" ? { [step.output]: outputs[step.output] } : {};
+        },
+        { signal: host.signal, timeoutMs: Math.max(1, expiresAt - Date.now()) }
+      )
+    );
+  } else {
+    await executeSteps(workflow.steps);
+  }
   return {
     status: "completed",
     runId: host.runId,
     scriptId: workflow.id,
-    stepCount: workflow.steps.length,
+    stepCount: performed,
     outputs: { ...outputs }
   };
 }

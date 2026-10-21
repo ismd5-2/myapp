@@ -59,7 +59,10 @@ function mockModels() {
   let sent = [];
   let releases = 0;
   Lease.findOneAndUpdate = async (_filter, update) => ({ token: update.$set.token });
-  Lease.updateOne = async () => { releases++; return { modifiedCount: 1 }; };
+  Lease.updateOne = async () => {
+    releases++;
+    return { modifiedCount: 1 };
+  };
   Lease.exists = async () => ({ _id: deviceId });
   Session.exists = async () => ({ _id: sessionId });
   Device.findOne = () => ({
@@ -89,7 +92,9 @@ function mockModels() {
   devices.automationSnapshot = async () => snapshot;
   return {
     sent,
-    get releases() { return releases; },
+    get releases() {
+      return releases;
+    },
     restore() {
       target.forEach(([obj, key], index) => {
         obj[key] = originals[index];

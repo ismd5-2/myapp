@@ -736,3 +736,8 @@ Nhánh stacked trên #116 tiếp tục source Telegram sample: 2 bảng chat/bro
 Gói QR Studio mẫu giờ tải 10 QR/lô qua Metronic Infinite Scroll 80%, giữ nghiệp vụ tạo/chỉnh sửa/xóa và phân trang API legacy 24; version mẫu 1.5.0, chưa nâng cấp addon đang cài. Đây là một phần của release Addon Phase 2; cần browser staging QA, exact-head CI và kiểm tra rollback. Issue #104 còn mở cho Android nghiệm thu thiết bị.
 
 Agent0.5 local checkpoint: targeted protocol/notification/isolated Mongo+Socket.IO 11/11 PASS; Chromium vi/en ×390/1280 PASS; Fast CI 54/54 PASS plus static/format/hygiene. Android SDK/JDK builder is unavailable locally; native compile/lint/Robolectric is a required GitHub APK gate. Physical-device acceptance remains pending. No Full CI.
+
+
+## Android Automation S2 consolidation — 2026-10-21
+
+S1/S2 stacked sources and uncertain-receipt lease guard consolidated on main Agent 0.6.1/code8. Executable JS now uses a dedicated QuickJS WASM interpreter with hard memory/CPU limits and validated JSON RPC; JSON/YAML/static-JS imports remain compatible. Real Mongo two-process lease and HTTP/auth/CSRF/revision/Socket.IO receipt/unknown/privacy tests passed 2/2 in isolated containers. S3 UI stays separate (#137). Exact-head Fast CI, release and physical-device acceptance are tracked in the consolidation PR; do not infer completion from local tests. No Full CI. Runbook: docs/ANDROID_AUTOMATION_S2_SERVER.md.

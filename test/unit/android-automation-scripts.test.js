@@ -153,14 +153,15 @@ test("S2 requires expected revision before enabling a script", async () => {
   }
 });
 
-test("S2 capability manifest advertises JSON only and validates without execution", () => {
+test("S2 capability manifest advertises isolated JavaScript and validates without execution", () => {
   const mock = mocks();
   try {
     const capabilities = scripts.capabilities(req);
     assert.equal(capabilities.workflowFormat, 1);
     assert.deepEqual(capabilities.importFormats, ["json", "yaml", "js"]);
-    assert.equal(capabilities.javascriptImportMode, "static-json-module-only");
-    assert.equal(capabilities.javascriptExecution, false);
+    assert.equal(capabilities.javascriptImportMode, "metadata-header-or-static-json-module");
+    assert.equal(capabilities.javascriptExecution, true);
+    assert.equal(capabilities.javascriptRuntime, "quickjs-wasm");
     assert(capabilities.available.some(item => item.operation === "ui.tapElement"));
     const report = scripts.validate(req, { workflow: example() });
     assert.equal(report.valid, true);

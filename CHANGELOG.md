@@ -1265,3 +1265,8 @@ All notable changes to QuangIT are recorded here. Releases use Semantic Versioni
 
 ## [0.11.0] - 2026-09-27
 - Phase 11 checkpoint.
+
+
+## Android Automation S2 — 2026-10-21
+
+- Versioned server script engine and API, JSON/YAML and executable JavaScript in a resource-bounded QuickJS WASM worker. Live authorization, receipt-gated device commands, Mongo cross-process leases and session-private redacted run history. Unknown operations keep their lease until expiry. Existing Agent 0.6.1 protocol is retained.
