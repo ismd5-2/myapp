@@ -167,6 +167,30 @@ services:
       - mongodb_data:/data/db
       - ./deploy/mongo-init.js:/opt/app/mongo-init.js:ro
 
+
+  # Portable, encrypted access to VPS2. No host ports and no host-level VPN install.
+  # COMPOSE_PROFILES=remote-observability starts this automatically during deployment.
+  telemetry-tunnel:
+    profiles: ["remote-observability"]
+    build:
+      context: ./deploy/observability/ssh-tunnel
+    logging: *default-logging
+    restart: unless-stopped
+    read_only: true
+    mem_limit: 64m
+    pids_limit: 32
+    cap_drop: ["ALL"]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /run/telemetry:rw,noexec,nosuid,uid=10001,gid=10001,mode=0700,size=1m
+    environment:
+      TELEMETRY_SSH_HOST: ${TELEMETRY_SSH_HOST:-}
+      TELEMETRY_SSH_PORT: ${TELEMETRY_SSH_PORT:-22}
+      TELEMETRY_SSH_USER: ${TELEMETRY_SSH_USER:-telemetry_tunnel}
+      TELEMETRY_SSH_KEY_B64: ${TELEMETRY_SSH_KEY_B64:-}
+      TELEMETRY_SSH_KNOWN_HOSTS_B64: ${TELEMETRY_SSH_KNOWN_HOSTS_B64:-}
+
   # Enable this stack declaratively with COMPOSE_PROFILES=observability in .env.
   # No separate package installation on a new Docker-ready VPS.
   tempo:

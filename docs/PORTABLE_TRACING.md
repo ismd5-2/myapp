@@ -69,3 +69,11 @@ Route: `/admin?tab=core&coreTab=tracing`. Available to administrators with `syst
 - If tracing is disabled, slow API alerts can still be logged. The waterfall view requires Tempo to contain a sampled trace.
 - Admin-side refresh and navigation dispose scroll listeners and ignore responses after tab teardown.
 - Avoid attaching secrets in span names or user-defined instrumentation. Only connect Tempo over an authorized private network (such as the Compose network); do not expose port 3200 to the internet.
+
+## Centralized monitoring on VPS2; portable production VPS
+
+See [CENTRAL_TELEMETRY_MIGRATION.md](CENTRAL_TELEMETRY_MIGRATION.md) for the recommended
+setup: central Collector/Tempo/Grafana stay on VPS2, and production Docker Compose
+runs the optional `telemetry-tunnel` profile for encrypted, key-pinned access.
+Moving production to a new Docker-ready VPS then means restoring the same deployment
+configuration and secrets, not manually reinstalling observability services.

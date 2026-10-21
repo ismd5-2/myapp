@@ -1,0 +1,70 @@
+# Dedicated VPS2 stack: separate project from the production MongoDB/Redis/app.
+# All HTTP endpoints listen on loopback only; external access requires restricted SSH tunnel.
+name: ismd5-monitoring
+x-default-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+services:
+  tempo:
+    image: grafana/tempo:3.0.5
+    command: ["-target=all", "-config.file=/etc/tempo.yaml"]
+    logging: *default-logging
+    restart: unless-stopped
+    user: "0:0"
+    mem_limit: 512m
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "127.0.0.1:3200:3200"
+    volumes:
+      - ./tempo.yaml:/etc/tempo.yaml:ro
+      - tempo_data:/var/tempo
+
+  otel-collector:
+    image: otel/opentelemetry-collector:0.163.2
+    command: ["--config=/etc/otelcol/config.yaml"]
+    logging: *default-logging
+    restart: unless-stopped
+    mem_limit: 160m
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      - tempo
+    ports:
+      - "127.0.0.1:4318:4318"
+    volumes:
+      - ./otel-collector.yaml:/etc/otelcol/config.yaml:ro
+
+  grafana:
+    image: grafana/grafana:13.2.4
+    logging: *default-logging
+    restart: unless-stopped
+    mem_limit: 384m
+    security_opt:
+      - no-new-privileges:true
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        if [ -z "$$GF_SECURITY_ADMIN_PASSWORD" ]; then
+          echo "GRAFANA_ADMIN_PASSWORD must be configured" >&2
+          exit 1
+        fi
+        exec /run.sh
+    depends_on:
+      - tempo
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3300}:3000"
+    environment:
+      GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:-http://localhost:3300}
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana-datasources.yaml:/etc/grafana/provisioning/datasources/tempo.yaml:ro
+volumes:
+  tempo_data:
+  grafana_data:
