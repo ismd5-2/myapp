@@ -4,7 +4,7 @@
  * No raw Tempo payload is rendered, and AJAX lifecycle is owned by the active tab.
  */
 window.renderTraceMonitor = async (host, vi, canWrite) => {
-  const t = key => App.t("trace_monitor." + key);
+  const t = key => App.t(["trace_monitor", key].join("."));
   const api = async (path, options) => (await App.request("/api/admin/core/tracing" + path, options)).data;
   const el = (tag, text = "", classes = "") => {
     const item = document.createElement(tag);
@@ -319,6 +319,21 @@ window.renderTraceMonitor = async (host, vi, canWrite) => {
     }
   });
 
+  // Reuse the existing permission-scoped system log socket for realtime slow API alerts.
+  let refreshTimer = null;
+  const socket = window.App?.socket;
+  const onSystemLog = entry => {
+    if (disposed || entry?.message !== "tracing.slow_api") return;
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(() => {
+      if (disposed) return;
+      Promise.all([loadOverview(), loadAlerts(true)]).catch(error => {
+        if (!disposed) App.toast(error.message, true);
+      });
+    }, 500);
+  };
+  socket?.on?.("system:log", onSystemLog);
+
   try {
     await Promise.all([loadOverview(), loadAlerts(true)]);
     const fromUrl = new URLSearchParams(location.search).get("traceId");
@@ -332,6 +347,8 @@ window.renderTraceMonitor = async (host, vi, canWrite) => {
   return () => {
     disposed = true;
     generation++;
+    clearTimeout(refreshTimer);
+    socket?.off?.("system:log", onSystemLog);
     infinite?.destroy();
     infinite = null;
   };
