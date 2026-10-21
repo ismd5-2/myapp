@@ -19,9 +19,8 @@ internal object AdbStartup {
             } catch(error:Exception) {
                 failure=error
                 check(valid()) {"ADB_START_CANCELLED"}
-                // Lost/removed authorization needs explicit pairing, never repeated code entry here.
-                if(error.javaClass.simpleName in setOf("AdbPairingRequiredException","AdbAuthenticationFailedException"))
-                    throw error
+                // Pair completion and adbd authorization can race. Reconnect with the SAME saved key
+                // before dispatch; only a persistent rejection asks the user to pair again.
                 if(attempt<2) pause(500)
             }
         }

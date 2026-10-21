@@ -62,6 +62,22 @@ class AdbStartupTest {
         assertEquals(AdbStartFailure.CANCELLED,AdbStartFailure.from(IllegalStateException("ADB_START_CANCELLED"),AdbStartFailure.Stage.CONNECT))
         assertEquals(AdbStartFailure.TLS,AdbStartFailure.from(javax.net.ssl.SSLException("private"),AdbStartFailure.Stage.CONNECT))
     }
+    private class AdbAuthenticationFailedException:java.io.IOException()
+    @Test fun initialAuthenticationRaceRetriesSavedIdentityBeforeOneLaunch() {
+        var attempts=0;var launches=0;var ready=false
+        AdbStartup.start({37123},{if(++attempts<3)throw AdbAuthenticationFailedException()},
+            {launches++;ready=true},{ready},{true},{})
+        assertEquals(3,attempts);assertEquals(1,launches)
+    }
+    @Test fun revokedAuthorizationRemainsBoundedAndNeverLaunches() {
+        var attempts=0;var launches=0
+        val failure=assertThrows(AdbAuthenticationFailedException::class.java) {
+            AdbStartup.start({37123},{attempts++;throw AdbAuthenticationFailedException()},
+                {launches++},{false},{true},{})
+        }
+        assertEquals(3,attempts);assertEquals(0,launches)
+        assertEquals(AdbStartFailure.PAIR_REQUIRED,AdbStartFailure.from(failure,AdbStartFailure.Stage.CONNECT))
+    }
     @Test fun permanentlyUnavailableConnectionIsBounded() {
         var attempts=0
         assertThrows(java.net.ConnectException::class.java) {
