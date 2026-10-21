@@ -45,6 +45,7 @@ async function bootstrap() {
   await services.jobQueue.init();
   await services.cron.init();
   await services.androidAutomationTriggers.init();
+  await services.androidAutomationBatches.init();
   await services.addons.init();
 
   const app = createApp();
@@ -64,6 +65,7 @@ function beginDrain() {
   require("./services/nodeLifecycle").beginDrain();
   services.jobQueue.stop();
   services.cron.pause();
+  services.androidAutomationBatches.stop().catch(() => logger.warn("android.batch_stop_failed"));
   services.androidAutomationTriggers.stop().catch(() => logger.warn("android.automation.trigger_stop_failed"));
   services.webhooks.stop();
   services.moduleAutoRecovery.stop();
@@ -94,6 +96,7 @@ async function shutdown(signal) {
     services.securityDefense.stop();
     await require("./services/emailOutbox").stop();
     await services.cron.stop?.();
+    await services.androidAutomationBatches.stop();
     await services.androidAutomationTriggers.stop();
     services.databaseHealth.stop();
     services.sloCapacity.stop();

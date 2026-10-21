@@ -191,9 +191,20 @@ async function reconcileStaleRuns(req) {
       actor: req.user._id,
       session: String(req.authSessionId),
       state: "running",
-      createdAt: { $lt: new Date(Date.now() - 180000) }
+      $or: [
+        { leaseUntil: { $lte: new Date() } },
+        { leaseUntil: null, createdAt: { $lt: new Date(Date.now() - 180000) } }
+      ]
     },
-    { $set: { state: "unknown", reason: "PROCESS_INTERRUPTED", finishedAt: new Date() } }
+    {
+      $set: {
+        state: "unknown",
+        reason: "PROCESS_INTERRUPTED",
+        finishedAt: new Date(),
+        leaseUntil: null,
+        expiresAt: new Date(Date.now() + 7 * 86400000)
+      }
+    }
   );
 }
 async function runHistory(req) {
@@ -270,6 +281,8 @@ async function run(req, id, payload, options = {}) {
     fail();
   const details = await get(req, id, payload.revision);
   if (!details.enabled || details.revision !== payload.revision) throw new AppError(409, "android_agent.invalid");
+  if (details.workflow.executionMode === "continuous" && !options.unbounded)
+    throw new AppError(409, "android_automation.continuous_batch_required");
   await auditWrite(req, "android.automation.execute", id, {
     deviceId: payload.deviceId,
     revision: payload.revision,
@@ -284,10 +297,13 @@ async function run(req, id, payload, options = {}) {
     actor: req.user._id,
     session: String(req.authSessionId),
     state: "running",
-    expiresAt: new Date(Date.now() + 7 * 86400000)
+    leaseUntil: options.unbounded ? new Date(Date.now() + 45000) : null,
+    expiresAt: options.unbounded ? null : new Date(Date.now() + 7 * 86400000)
   });
-  historyChanged(req);
+  if (!options.quietHistory) historyChanged(req);
+  let lastProgress = 0;
   try {
+    if (typeof options.onStarted === "function") await options.onStarted(runId);
     const result = await execute(req, payload.deviceId, details.workflow, {
       ...options,
       runId,
@@ -295,6 +311,8 @@ async function run(req, id, payload, options = {}) {
         !!(await Script.exists({ _id: id, revision: payload.revision, enabled: true })) &&
         (typeof options.assertActive !== "function" || !!(await options.assertActive())),
       onEvent: async event => {
+        if (options.unbounded && Date.now() - lastProgress < 1000) return;
+        lastProgress = Date.now();
         // Never persist UI strings, selectors, step arguments, screenshots or script outputs.
         await Run.updateOne(
           { _id: runId, state: "running" },
@@ -311,9 +329,17 @@ async function run(req, id, payload, options = {}) {
     });
     await Run.updateOne(
       { _id: runId, state: "running" },
-      { $set: { state: "succeeded", stepCount: result.stepCount, finishedAt: new Date() } }
+      {
+        $set: {
+          state: "succeeded",
+          stepCount: result.stepCount,
+          finishedAt: new Date(),
+          leaseUntil: null,
+          expiresAt: new Date(Date.now() + 7 * 86400000)
+        }
+      }
     );
-    historyChanged(req);
+    if (!options.quietHistory) historyChanged(req);
     return result;
   } catch (error) {
     const code = String(error?.code || "");
@@ -326,6 +352,8 @@ async function run(req, id, payload, options = {}) {
           $set: {
             state: unknown ? "unknown" : "failed",
             reason: safeReason,
+            leaseUntil: null,
+            expiresAt: new Date(Date.now() + 7 * 86400000),
             finishedAt: new Date()
           }
         }
@@ -333,7 +361,7 @@ async function run(req, id, payload, options = {}) {
     } catch {
       // Preserve the original device outcome/error; do not retry an uncertain action.
     }
-    historyChanged(req);
+    if (!options.quietHistory) historyChanged(req);
     throw error;
   }
 }

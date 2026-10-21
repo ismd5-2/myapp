@@ -1,3 +1,9 @@
+## Android Automation S7 — continuous batches · 2026-10-21
+
+Adds owner/session-bound batches for selected registered devices, pinned enabled script revisions, parallelism 1–3, offline wait/skip, next-connection starts, per-device metadata and explicit Stop. The supervised continuous runner removes total runtime, step, repeat and sleep quotas, including QuickJS CPU duration. It renews leases and remains cancellable; expired/revoked sessions, changed/disabled scripts and unknown device outcomes terminate affected work without replay. Legacy direct Run remains bounded; choose the batch runner for continuous execution. Server/process restarts mark interrupted in-flight jobs UNKNOWN. Queued jobs may continue only while the original authorization is valid.
+
+Development/test and APK builds now use VPS2 quangit02, isolated worktree and disposable loopback Mongo. S6 merged at 767027a; S7 local/CI/runtime release evidence belongs to the S7 PR. Agent 0.6.3 pairing/startup and conditional heads-up settings repair remain the next authorized task. No Full CI. Runbook: docs/ANDROID_AUTOMATION_S7.md.
+
 ## Android Automation S6 — package library · 2026-10-21
 
 Completes the #145 foundation with .aapkg import/export, disabled new-ID copies, owner/recipient package library, retained immutable revisions, sharing/revocation, recent-auth/CSRF/CAS, vi/en UI and cursor10/80% Socket.IO updates. Source catalog permissions remain S3 administrator-wide; package access is separate. Runbook: docs/ANDROID_AUTOMATION_S6.md. Unit/Mongo/browser/Fast CI and exact-head release/runtime evidence belong to the completion PR. No APK or Full CI; S7 and reported Agent startup/popup repair remain next in this request.

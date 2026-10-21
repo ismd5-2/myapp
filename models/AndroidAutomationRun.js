@@ -11,13 +11,14 @@ const schema = new mongoose.Schema(
     actor: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
     session: { type: String, required: true },
     state: { type: String, enum: ["running", "succeeded", "failed", "unknown"], required: true, default: "running" },
-    stepCount: { type: Number, default: 0, min: 0, max: 60 },
+    stepCount: { type: Number, default: 0, min: 0 },
     lastStep: { type: String, default: "", maxlength: 120 },
     lastType: { type: String, default: "", maxlength: 24 },
     lastStatus: { type: String, enum: ["", "started", "completed"], default: "" },
     reason: { type: String, default: "", maxlength: 64 },
     finishedAt: { type: Date, default: null },
-    expiresAt: { type: Date, required: true }
+    leaseUntil: { type: Date, default: null },
+    expiresAt: { type: Date, default: null }
   },
   { timestamps: true, versionKey: false }
 );
