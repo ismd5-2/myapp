@@ -1,0 +1,66 @@
+"use strict";
+
+const express = require("express");
+const auth = require("../middleware/auth");
+const admin = require("../middleware/admin");
+const recentAuth = require("../middleware/recentAuth");
+const rateLimit = require("../middleware/rateLimit");
+const scripts = require("../services/androidAutomationScripts");
+const AppError = require("../services/appError");
+
+const router = express.Router();
+router.use(auth, admin, (_req, res, next) => {
+  res.set("Cache-Control", "no-store");
+  next();
+});
+router.get("/capabilities", (req, res) => res.apiSuccess(scripts.capabilities(req)));
+router.post(
+  "/validate",
+  rateLimit({ windowMs: 60000, max: 30, scope: "android-script-validate", keyBy: req => String(req.user._id) }),
+  (req, res) => res.apiSuccess(scripts.validate(req, req.body))
+);
+router.get("/runs", async (req, res) => res.apiSuccess(await scripts.runHistory(req)));
+router.get("/runs/:runId", async (req, res) => res.apiSuccess(await scripts.runInfo(req, req.params.runId)));
+router.get("/", async (req, res) => res.apiSuccess(await scripts.list(req)));
+router.get("/:id/export", async (req, res) => {
+  const artifact = await scripts.exportSource(req, req.params.id, req.query.revision, req.query.format || "json");
+  return res.apiSuccess(artifact);
+});
+router.get("/:id", async (req, res) => res.apiSuccess(await scripts.get(req, req.params.id, req.query.revision)));
+router.post(
+  "/import",
+  recentAuth,
+  rateLimit({ windowMs: 60000, max: 12, scope: "android-script-import", keyBy: req => String(req.user._id) }),
+  async (req, res) => res.apiSuccess(await scripts.save(req, req.body), 201)
+);
+router.put(
+  "/:id",
+  recentAuth,
+  rateLimit({ windowMs: 60000, max: 12, scope: "android-script-edit", keyBy: req => String(req.user._id) }),
+  async (req, res) => {
+    const body = req.body || {};
+    const { expectedRevision, ...source } = body;
+    const preview = scripts.validate(req, source);
+    if (req.params.id !== preview.id) throw new AppError(400, "android_agent.invalid");
+    return res.apiSuccess(await scripts.save(req, req.body));
+  }
+);
+router.post("/:id/enabled", recentAuth, async (req, res) =>
+  res.apiSuccess(await scripts.setEnabled(req, req.params.id, req.body?.expectedRevision, req.body?.enabled))
+);
+router.post(
+  "/:id/run",
+  recentAuth,
+  rateLimit({ windowMs: 60000, max: 4, scope: "android-script-run", keyBy: req => String(req.user._id) }),
+  async (req, res) => {
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    res.once("close", abort);
+    try {
+      res.apiSuccess(await scripts.run(req, req.params.id, req.body, { signal: controller.signal }));
+    } finally {
+      res.removeListener("close", abort);
+    }
+  }
+);
+module.exports = router;
