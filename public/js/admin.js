@@ -168,13 +168,15 @@
       if (target) return App.actionNotice(target, value, error);
       return App.toast(value, error);
     };
+    const isStaleRequest = error => disposed || error?.name === "AbortError" || App.ui?.isAbort(error);
     async function perform(task, success, anchor = null) {
       try {
         await task();
+        if (disposed) return;
         note(success || words.saved, false, anchor);
         await summary();
       } catch (error) {
-        note(error.message || words.failed, true, anchor);
+        if (!isStaleRequest(error)) note(error.message || words.failed, true, anchor);
       }
     }
     const heading = title => panel.append(node("h2", title, "fs-3 mb-5"));
@@ -207,6 +209,7 @@
     };
     async function summary() {
       const result = await request("/api/admin");
+      if (disposed || !root.isConnected) return;
       root.dataset.adminUserId = result.user?._id || "";
       const box = root.querySelector("[data-admin-summary]");
       box.replaceChildren();
@@ -627,7 +630,7 @@
         try {
           instance?.cleanup?.();
         } catch (_) {}
-        if (generation === viewGeneration) {
+        if (generation === viewGeneration && !isStaleRequest(error)) {
           panel.replaceChildren();
           note(error.message || words.failed, true);
         }
@@ -657,10 +660,14 @@
       .forEach(item => item.addEventListener("click", () => show(item.dataset.adminTab)));
     root.querySelector("[data-admin-refresh]")?.addEventListener("click", async () => {
       if (!(await App.confirmPageNavigation(location.href)) || disposed) return;
-      summary().catch(error => note(error.message, true));
+      summary().catch(error => {
+        if (!isStaleRequest(error)) note(error.message || words.failed, true);
+      });
       show(tab, false);
     });
-    summary().catch(error => note(error.message, true));
+    summary().catch(error => {
+      if (!isStaleRequest(error)) note(error.message || words.failed, true);
+    });
     const requestedTab = new URLSearchParams(location.search).get("tab");
     const initial =
       requestedTab && (groups[requestedTab] || (Object.hasOwn(viewModules, requestedTab) && canView(requestedTab)))
