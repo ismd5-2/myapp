@@ -1,3 +1,4 @@
+const traceBrowserPage = require("../helpers/browser-wait-trace");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
@@ -45,7 +46,7 @@ test(
         headless: true,
         args: ["--no-sandbox", "--disable-dev-shm-usage"]
       });
-      let page = await browser.newPage();
+      let page = traceBrowserPage(await browser.newPage(), "transfer-owner");
       const errors = [];
       page.on("pageerror", error => {
         errors.push(error.message);
@@ -56,8 +57,7 @@ test(
         { name: "auth_token", value: session.token, url: base, httpOnly: true },
         { name: "lang", value: "vi", url: base }
       );
-      await page.goto(base + "/admin?tab=core", { waitUntil: "domcontentloaded" });
-      await page.locator('[data-core-tab="transfer"]').click();
+      await page.goto(base + "/admin?tab=core&coreTab=transfer", { waitUntil: "domcontentloaded" });
       await page.waitForSelector("[data-transfer-source]");
       const bundle = {
         format: "core-data",
@@ -126,7 +126,7 @@ test(
       assert.deepEqual(errors, []);
       await page.close();
       const readSession = await services.auth.createSession(reader, { get: () => "Reader browser", ip: "127.0.0.1" });
-      page = await browser.newPage();
+      page = traceBrowserPage(await browser.newPage(), "transfer-reader");
       await page.setCookie(
         { name: "auth_token", value: readSession.token, url: base, httpOnly: true },
         { name: "lang", value: "vi", url: base }

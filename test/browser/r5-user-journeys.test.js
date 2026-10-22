@@ -281,6 +281,9 @@ test(
           await clickTab("profile");
           assert.equal(await page.evaluate(() => App.socket.listeners("account:activity").length), 0);
           await clickTab("activity");
+          // The tab becomes selected before its async fragment executes the
+          // account-activity script. Wait for real listener hydration.
+          await page.waitForFunction(() => App.socket?.listeners("account:activity").length === 1);
         }
         let refreshes = 0;
         const count = request => {

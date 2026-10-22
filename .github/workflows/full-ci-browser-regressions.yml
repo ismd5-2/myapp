@@ -1,0 +1,82 @@
+name: Full CI Browser Regression Fix
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - test/browser/**
+      - .github/workflows/full-ci-browser-regressions.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    name: Browser regressions (${{ matrix.group }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 19
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: core
+            tests: test/browser/api-management.test.js test/browser/data-transfer.test.js test/browser/webhooks.test.js
+          - group: commerce
+            tests: test/browser/affiliate.test.js test/browser/commerce.test.js test/browser/seo-management.test.js test/browser/website-crawler.test.js
+          - group: account
+            tests: test/browser/r5-user-journeys.test.js
+    services:
+      mongodb:
+        image: mongo:7
+        ports: ['27017:27017']
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping:1})'"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+      redis:
+        image: redis:8-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      NODE_ENV: test
+      CI_BROWSER_DIAG: "1"
+      TRANSFER_SCREENSHOT: /tmp/full-ci-transfer-failure.png
+      MONGO_URI: mongodb://127.0.0.1:27017/app_ci
+      WALLET_MONGO_URI: mongodb://127.0.0.1:27018/app_ci_wallet
+      REDIS_URL: redis://127.0.0.1:6379
+      JWT_SECRET: ci-only-long-random-secret-value-not-for-production
+      TOTP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      APP_NAME: Test Application
+      APP_URL: http://localhost:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install dependencies
+        run: npm ci --ignore-scripts --prefer-offline --no-audit
+      - name: Start disposable Mongo wallet replica
+        if: matrix.group == 'commerce'
+        run: bash scripts/wallet-test-replica.sh
+      - name: Select Chrome
+        run: |
+          echo "PASSKEY_BROWSER_BIN=$(command -v google-chrome || command -v chromium || command -v chromium-browser)" >> "$GITHUB_ENV"
+          echo "BANKING_CHROMIUM_PATH=$(command -v google-chrome || command -v chromium || command -v chromium-browser)" >> "$GITHUB_ENV"
+      - name: Run failing browser journeys (isolated test Mongo/Redis)
+        shell: bash
+        env:
+          BROWSER_CASES: ${{ matrix.tests }}
+        run: |
+          set -o pipefail
+          node --test --test-concurrency=1 $BROWSER_CASES 2>&1 | tee "browser-${{ matrix.group }}.log"
+      - name: Save regression diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-regression-${{ matrix.group }}-${{ github.run_id }}
+          path: browser-${{ matrix.group }}.log
+          if-no-files-found: ignore
+          retention-days: 7

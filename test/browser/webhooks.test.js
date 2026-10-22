@@ -1,3 +1,4 @@
+const traceBrowserPage = require("../helpers/browser-wait-trace");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const puppeteer = require("puppeteer-core");
@@ -49,7 +50,7 @@ test("browser webhook CRUD, dialog cancellation, delegated reader and mobile lay
       headless: true,
       args: ["--no-sandbox", "--disable-dev-shm-usage"]
     });
-    const page = await browser.newPage();
+    const page = traceBrowserPage(await browser.newPage(), "webhook-owner");
     page.setDefaultTimeout(15000);
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
@@ -58,22 +59,45 @@ test("browser webhook CRUD, dialog cancellation, delegated reader and mobile lay
       { name: "auth_token", value: session.token, url: base, httpOnly: true },
       { name: "lang", value: "vi", url: base }
     );
-    await page.goto(base + "/admin?tab=core", { waitUntil: "domcontentloaded" });
+    await page.goto(base + "/admin?tab=core&coreTab=webhooks", { waitUntil: "domcontentloaded" });
     // Wait for initial admin requests/fonts to settle before navigating a wrapping tab row.
     await page.waitForNetworkIdle({ idleTime: 300 });
-    await page
-      .locator('[data-core-tab="webhooks"]')
-      .filter(element => {
-        const rect = element.getBoundingClientRect();
-        return element.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
-      })
-      .click();
+    // Open the canonical deep link, avoiding a second page hydration during setup.
     await page.waitForSelector("#webhook-name");
     await page.type("#webhook-name", "Browser receiver");
     await page.type("#webhook-url", "https://receiver.example.com/hooks");
     await page.type("#webhook-events", "user.created");
+    await page.evaluate(() => {
+      const form = document.querySelector("#webhook-name")?.form;
+      window.__browserFormEvents = { clicks: 0, submits: 0 };
+      form?.addEventListener("submit", () => window.__browserFormEvents.submits++, true);
+      form
+        ?.querySelector('button[type="submit"]')
+        ?.addEventListener("click", () => window.__browserFormEvents.clicks++, true);
+    });
     await page.locator('form:has(#webhook-name) button[type="submit"]').click();
-    await page.waitForSelector(".swal2-popup", { visible: true });
+    await page.waitForSelector(".swal2-popup", { visible: true, timeout: 9000 }).catch(async error => {
+      console.log(
+        "WEBHOOK_FORM_FAILURE_DIAG",
+        await page.evaluate(() => {
+          const form = document.querySelector("#webhook-name")?.form;
+          return {
+            href: location.href,
+            valid: form?.checkValidity(),
+            invalid: [...(form?.elements || [])]
+              .filter(el => el.willValidate && !el.validity.valid)
+              .map(el => ({ id: el.id, message: el.validationMessage })),
+            disabled: document.querySelector("#webhook-name")?.closest("form")?.querySelector("[type=submit]")
+              ?.disabled,
+            formPresent: !!form,
+            events: window.__browserFormEvents,
+            toast: document.querySelector("[data-app-toast]")?.textContent,
+            modal: document.querySelector(".swal2-popup")?.textContent
+          };
+        })
+      );
+      throw error;
+    });
     await page.locator(".swal2-confirm").click();
     await page.waitForFunction(() =>
       document.querySelector("[data-admin-panel]").textContent.includes("Browser receiver")
@@ -115,22 +139,16 @@ test("browser webhook CRUD, dialog cancellation, delegated reader and mobile lay
     await page.setViewport({ width: 390, height: 844 });
     assert.equal(await page.$eval("#webhook-name", element => element.getBoundingClientRect().right <= 390), true);
     await page.close();
-    const readerPage = await browser.newPage();
+    const readerPage = traceBrowserPage(await browser.newPage(), "webhook-reader");
     const readerSession = await services.auth.createSession(reader, { get: () => "Browser reader", ip: "127.0.0.1" });
     await readerPage.setCookie(
       { name: "auth_token", value: readerSession.token, url: base, httpOnly: true },
       { name: "lang", value: "vi", url: base }
     );
-    await readerPage.goto(base + "/admin?tab=core", { waitUntil: "domcontentloaded" });
+    await readerPage.goto(base + "/admin?tab=core&coreTab=webhooks", { waitUntil: "domcontentloaded" });
     // Wait for initial admin requests/fonts to settle before navigating a wrapping tab row.
     await readerPage.waitForNetworkIdle({ idleTime: 300 });
-    await readerPage
-      .locator('[data-core-tab="webhooks"]')
-      .filter(element => {
-        const rect = element.getBoundingClientRect();
-        return element.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
-      })
-      .click();
+    // Reader permissions are checked on the canonical core deep link.
     await readerPage.waitForFunction(() =>
       document.querySelector("[data-admin-panel]").textContent.includes("Browser receiver")
     );

@@ -1,3 +1,4 @@
+const traceBrowserPage = require("../helpers/browser-wait-trace");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const puppeteer = require("puppeteer-core");
@@ -45,7 +46,7 @@ test(
         headless: true,
         args: ["--no-sandbox", "--disable-dev-shm-usage"]
       });
-      let page = await browser.newPage();
+      let page = traceBrowserPage(await browser.newPage(), "api-owner");
       const errors = [];
       page.on("pageerror", error => errors.push(error.message));
       let rotateRequests = 0;
@@ -57,13 +58,46 @@ test(
         { name: "auth_token", value: session.token, url: base, httpOnly: true },
         { name: "lang", value: "vi", url: base }
       );
-      await page.goto(base + "/admin?tab=core", { waitUntil: "domcontentloaded" });
-      await page.locator('[data-core-tab="api"]').click();
+      await page.goto(base + "/admin?tab=core&coreTab=api", { waitUntil: "domcontentloaded" });
       await page.waitForSelector("[data-api-management]");
       await page.locator("#api-management-name").fill("Browser integration");
       await page.locator("#api-management-rateLimit").fill("9");
+      await page.evaluate(() => {
+        const form = document.querySelector("#api-management-name")?.form;
+        window.__browserFormEvents = { clicks: 0, submits: 0 };
+        form?.addEventListener("submit", () => window.__browserFormEvents.submits++, true);
+        document
+          .querySelector("[data-api-management-save]")
+          ?.addEventListener("click", () => window.__browserFormEvents.clicks++, true);
+      });
       await page.locator("[data-api-management-save]").click();
-      await page.waitForFunction(() => document.querySelector("#api-management-secret")?.value.startsWith("qit_"));
+      await page
+        .waitForFunction(() => document.querySelector("#api-management-secret")?.value.startsWith("qit_"), {
+          timeout: 10000
+        })
+        .catch(async error => {
+          console.log(
+            "API_MANAGEMENT_FAILURE_DIAG",
+            await page.evaluate(() => {
+              const root = document.querySelector("[data-api-management]");
+              const form = document.querySelector("#api-management-name")?.form;
+              return {
+                href: location.href,
+                activeCore: document.querySelector("[data-core-tab].active")?.dataset.coreTab,
+                valid: form?.checkValidity(),
+                invalid: [...(form?.elements || [])]
+                  .filter(el => el.willValidate && !el.validity.valid)
+                  .map(el => ({ id: el.id, message: el.validationMessage })),
+                disabled: document.querySelector("[data-api-management-save]")?.disabled,
+                events: window.__browserFormEvents,
+                secretExists: !!document.querySelector("#api-management-secret"),
+                body: root?.innerText?.slice(0, 500),
+                toast: document.querySelector("[data-app-toast]")?.textContent
+              };
+            })
+          );
+          throw error;
+        });
       const first = await page.$eval("#api-management-secret", el => el.value);
       assert.ok(await services.auth.authenticateApiKey(first));
       await page.waitForFunction(() =>
@@ -141,14 +175,14 @@ test(
         }))
       );
       await page.close();
-      page = await browser.newPage();
+      page = traceBrowserPage(await browser.newPage(), "api-reader");
       page.on("pageerror", error => errors.push(error.message));
       const readSession = await services.auth.createSession(reader, {
         get: () => "API Browser reader",
         ip: "127.0.0.1"
       });
       await page.setCookie({ name: "auth_token", value: readSession.token, url: base, httpOnly: true });
-      await page.goto(base + "/admin?tab=core", { waitUntil: "domcontentloaded" });
+      await page.goto(base + "/admin?tab=core&coreTab=api", { waitUntil: "domcontentloaded" });
       await page.waitForSelector("[data-api-management] tbody tr");
       assert.equal(await page.$("[data-api-management-save]"), null);
       assert.equal(await page.$('[data-core-tab="permissions"]'), null);

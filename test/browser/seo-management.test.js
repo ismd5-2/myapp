@@ -1,3 +1,4 @@
+const traceBrowserPage = require("../helpers/browser-wait-trace");
 const test = require("node:test"),
   assert = require("node:assert/strict"),
   mongoose = require("mongoose"),
@@ -65,7 +66,7 @@ test(
       const errors = [];
       async function pageFor(index, lang, width) {
         const c = await browser.createBrowserContext(),
-          p = await c.newPage();
+          p = traceBrowserPage(await c.newPage(), "seo:" + index + ":" + lang + ":" + width);
         await p.setViewport({ width, height: 850 });
         await p.setCookie(
           { name: "auth_token", value: sessions[index].token, url: base, httpOnly: true },
@@ -87,6 +88,9 @@ test(
       }
       for (const lang of ["vi", "en"])
         for (const width of [390, 1280]) {
+          // Each viewport is an isolated browser journey. Do not carry an
+          // artificial 60-second IP quota between unrelated test fixtures.
+          require("../../middleware/rateLimit").reset();
           const { p, c } = await pageFor(0, lang, width);
           await p.locator('[data-seo-tab="overview"]').click();
           const enabled = await p.$eval('[data-seo-field="enabled"]', e => e.checked);
