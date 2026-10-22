@@ -8,6 +8,7 @@
 - **Admin subtabs:** `public/js/admin.js` dùng `nav-link active` (không dựng thêm Bootstrap modal hay điều hướng mới), chỉ hiển thị tab được quyền `canView`, đồng bộ panel label với subtab hiện tại, giữ mã/URL `?tab=...` và lịch sử browser.
 - **Keyboard:** ArrowLeft / ArrowRight / Home / End trên tablist có roving focus. Chỉ can thiệp khi focus đang ở tab, tránh bắt phím nhập liệu và phần tử khác; giữ focus sau AJAX/URL navigation khi được kích hoạt từ bàn phím.
 - **SEO nested tabs:** `public/js/admin/seo.js` dùng Nav Pills tương tự, mỗi tab có tabpanel/aria ID riêng; có keyboard và active indicator, không thay sửa/publish/import nghiệp vụ.
+- **Toast interaction safety:** `public/css/ui-feedback.css` cho phép phần toast body nhận click-through, giữ nút đóng tương tác bình thường. Trước sửa, toast lưu thành công che nút Preview khiến click không gọi API; sau sửa chuỗi Save → Preview → Publish qua Chromium SEO full workflow.
 - **Mobile fixed footer:** bổ sung `scroll-padding-bottom` và `scroll-margin-bottom` cho Admin tab và SEO controls. Chromium 390px trước sửa đã chạm nhầm tab Thông báo khi nhấn checkbox SEO (mở notification fullscreen); sau sửa vùng click trúng đúng checkbox/tab.
 - **KTMenu/KTDrawer:** Shell đã dùng `data-kt-drawer` + `data-kt-swapper` trong `views/themes/default/header/{content,sidebar}.ejs` và được khởi tạo thông qua UI1 lifecycle. **Chưa viết lại** các plugin này, để tránh listener trùng và thay đổi responsive đang hoạt động. Kiểm chứng menu theme và mobile drawer chi tiết vẫn nằm trong acceptance của UI2.
 - Giữ `App.infiniteTable`, bộ phân quyền Admin và ngôn ngữ qua `App.t` hiện có; không chạy Full CI.
@@ -23,8 +24,8 @@
 ## Kiểm thử
 
 - `node --test test/unit/ui2-metronic-nav.test.js` — static contract về lớp Metronic, ARIA và roving keyboard.
-- `test/browser/admin-modularization.test.js` — đăng nhập fixture VPS2, grants, lazy Admin module, deep links, viewport 390, keyboard subtab→SEO→pane.
-- `test/browser/seo-management.test.js` — workflow SEO vi/en 390/1280, quyền reader và thao tác bản nháp; MongoDB fixture tách riêng.
+- `test/browser/admin-modularization.test.js` — **PASS** grants, lazy Admin, deep links, viewport 320/390/1280, tab keyboard, KTDrawer open/close, KTMenu global, light/dark tokens và toast click-through/close.
+- `test/browser/seo-management.test.js` — **PASS** full SEO vi/en × 390/1280, Save/Preview/Publish, quyền reader, import/dirty realtime; MongoDB replica-set fixture tạm trên VPS2.
 - Fast CI; Full CI chỉ khi chủ dự án yêu cầu.
 
 ## Điều kiện bàn giao

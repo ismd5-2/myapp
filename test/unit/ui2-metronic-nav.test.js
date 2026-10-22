@@ -43,3 +43,9 @@ test("UI2 mobile scrolling leaves controls clear of fixed navigation footer", ()
   assert.match(css, /\[data-admin-root\] input/);
   assert.match(css, /scroll-margin-bottom: calc\(96px/);
 });
+
+test("UI2 toast body passes through clicks; dismiss button remains actionable", () => {
+  const css = source("public/css/ui-feedback.css");
+  assert.match(css, /\.app-toast \{[\s\S]*?pointer-events: none;/);
+  assert.match(css, /\.app-toast-close \{[\s\S]*?pointer-events: auto;/);
+});
