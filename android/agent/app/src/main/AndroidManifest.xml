@@ -61,6 +61,11 @@
             <intent-filter><action android:name="android.view.InputMethod" /></intent-filter>
             <meta-data android:name="android.view.im" android:resource="@xml/input_method" />
         </service>
+        <receiver android:name=".UpdateCleanupReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <service android:name=".HotUpdateJobService" android:exported="true"
             android:permission="android.permission.BIND_JOB_SERVICE" />
         <service android:name=".UpdateDownloadService" android:exported="false"

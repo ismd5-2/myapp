@@ -87,5 +87,7 @@ class UpdateExperienceTest {
             android.content.ComponentName(context,UpdateDownloadService::class.java),0))
         assertNotNull(context.packageManager.getServiceInfo(
             android.content.ComponentName(context,HotUpdateJobService::class.java),0))
+        assertNotNull(context.packageManager.getReceiverInfo(
+            android.content.ComponentName(context,UpdateCleanupReceiver::class.java),0))
     }
 }
