@@ -1,3 +1,7 @@
+## DB4 — Backup posture, two-person restoration approvals and audit (2026-10-22)
+
+DB4 adds a Metronic v8.2.1 database governance panel: read-only existing backup inventory/verification, 90-day approval evidence, collection-scoped sanitized audit and 24-hour single-use document restore requests with independent reviewer, recent authentication, CSRF, fail-closed transactional audit and DB2 revision-protected transactional restore. See docs/DATABASE_EXPLORER_DB4.md. DB2 direct legacy restore remains unchanged; mandatory global approvals require a separate policy migration. Isolated VPS2 test and Fast CI only; Work production browser acceptance deferred.
+
 ## Unreleased — Database Explorer DB3 (2026-10-22)
 
 - Add Metronic DB3 Query Builder with typed, safe, paginated read-only filters (80% auto loading), server-compiled Aggregation count/sum/avg/min/max, and index inspection.

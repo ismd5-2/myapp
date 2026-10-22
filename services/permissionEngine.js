@@ -74,6 +74,10 @@ const CORE_GRANTS = [
   "database.query.read",
   "database.index.read",
   "database.index.write",
+  "database.governance.read",
+  "database.governance.request",
+  "database.governance.approve",
+  "database.governance.execute",
   "secrets.read",
   "secrets.write",
   "transfer.read",
@@ -251,6 +255,11 @@ function forRequest(req) {
   if (url === "/admin" || url === "/api/admin" || url === "/api/admin/" || url === "/api/admin/permissions")
     return null;
   if (url === "/api/admin/core/data-transfer/export") return "transfer.read";
+  if (/\/core\/database-explorer\/governance\/(?:overview|approvals|audit)$/.test(url))
+    return "database.governance.read";
+  if (/\/core\/database-explorer\/governance\/request$/.test(url)) return "database.governance.request";
+  if (/\/core\/database-explorer\/governance\/(?:approve|reject)$/.test(url)) return "database.governance.approve";
+  if (/\/core\/database-explorer\/governance\/execute$/.test(url)) return "database.governance.execute";
   if (/\/core\/database-explorer\/workbench\/(?:query|aggregate)$/.test(url)) return "database.query.read";
   if (
     /\/core\/database-explorer\/workbench\/indexes$/.test(url) ||
