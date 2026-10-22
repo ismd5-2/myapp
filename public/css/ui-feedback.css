@@ -25,7 +25,8 @@
   background: var(--bs-body-bg, #fff);
   color: var(--bs-body-color, #202534);
   box-shadow: 0 4px 20px #0002;
-  pointer-events: auto;
+  /* A toast must not intercept nearby form buttons during its 5s visibility. */
+  pointer-events: none;
   font:
     14px/1.5 system-ui,
     sans-serif;
@@ -40,6 +41,8 @@
   overflow-wrap: anywhere;
 }
 .app-toast-close {
+  /* Dismiss stays interactive while the message body allows click-through. */
+  pointer-events: auto;
   border: 0;
   background: transparent;
   color: inherit;

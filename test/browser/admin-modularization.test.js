@@ -107,6 +107,72 @@ test(
       assert.equal(mobileTabs.flexWrap, "nowrap");
       assert.ok(["auto", "scroll"].includes(mobileTabs.overflowX));
       assert.ok(mobileTabs.bodyWidth <= mobileTabs.viewport + 1);
+      // A success toast must never consume a subsequent click on an adjacent control.
+      const toastPoint = await page.evaluate(() => {
+        const target = document.createElement("button");
+        target.textContent = "UI2 test control";
+        target.dataset.ui2ToastTarget = "1";
+        Object.assign(target.style, {
+          position: "fixed",
+          top: "16px",
+          right: "16px",
+          width: "calc(100vw - 32px)",
+          height: "80px",
+          zIndex: "19999"
+        });
+        window.ui2ToastClicks = 0;
+        target.addEventListener("click", () => window.ui2ToastClicks++);
+        document.body.append(target);
+        const box = App.toast("UI2 smoke toast");
+        const rect = box.querySelector(".toast-body").getBoundingClientRect();
+        return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+      });
+      await page.mouse.click(toastPoint.x, toastPoint.y);
+      assert.equal(await page.evaluate(() => window.ui2ToastClicks), 1, "toast message is click-through");
+      await page.locator(".app-toast-close").click();
+      await page.evaluate(() => document.querySelector("[data-ui2-toast-target]")?.remove());
+      for (const width of [320, 390, 1280]) {
+        await page.setViewport({ width, height: 850 });
+        const size = await page.evaluate(() => ({
+          scrollWidth: document.documentElement.scrollWidth,
+          width: innerWidth
+        }));
+        assert.ok(size.scrollWidth <= size.width + 1, "Admin tabs should not overflow viewport " + width);
+      }
+      await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 1 });
+      const themeColors = await page.evaluate(() => {
+        const read = () => getComputedStyle(document.documentElement).getPropertyValue("--bs-body-bg").trim();
+        document.documentElement.setAttribute("data-bs-theme", "light");
+        const light = read();
+        document.documentElement.setAttribute("data-bs-theme", "dark");
+        const dark = read();
+        document.documentElement.setAttribute("data-bs-theme", "light");
+        return { light, dark, ktDrawer: typeof window.KTDrawer, ktMenu: typeof window.KTMenu };
+      });
+      assert.notEqual(themeColors.light.toLowerCase(), themeColors.dark.toLowerCase(), "Metronic dark/light tokens");
+      assert.equal(themeColors.ktDrawer, "function");
+      assert.equal(themeColors.ktMenu, "function");
+      await page.locator("#kt_app_sidebar_mobile_toggle").click();
+      await page.waitForFunction(() => document.querySelector("#kt_app_sidebar")?.classList.contains("drawer-on"));
+      await page.evaluate(() => KTDrawer.getInstance(document.querySelector("#kt_app_sidebar"))?.hide());
+      await page.waitForFunction(() => !document.querySelector("#kt_app_sidebar")?.classList.contains("drawer-on"));
+      const tabState = await page.$eval('[data-admin-tab="site"]', element => ({
+        role: element.getAttribute("role"),
+        selected: element.getAttribute("aria-selected"),
+        active: element.classList.contains("active"),
+        oldButtonStyle: element.classList.contains("btn-primary")
+      }));
+      assert.deepEqual(tabState, { role: "tab", selected: "true", active: true, oldButtonStyle: false });
+      await page.focus('[data-admin-subtab="site"]');
+      await page.keyboard.press("ArrowRight");
+      await page.waitForFunction(() => new URL(location.href).searchParams.get("tab") === "seo");
+      await page.waitForSelector('[data-seo-tab="overview"]');
+      assert.equal(await page.$eval('[data-admin-subtab="seo"]', el => el.getAttribute("aria-selected")), "true");
+      assert.equal(await page.$eval('[data-seo-tab="overview"]', el => el.getAttribute("role")), "tab");
+      await page.focus('[data-seo-tab="overview"]');
+      await page.keyboard.press("ArrowRight");
+      assert.equal(await page.$eval('[data-seo-tab="global"]', el => el.getAttribute("aria-selected")), "true");
+      assert.equal(await page.$eval('[data-seo-pane="global"]', el => el.classList.contains("d-none")), false);
       assert.deepEqual(ownerView.errors, []);
       await page.close();
 

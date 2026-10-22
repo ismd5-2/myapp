@@ -468,14 +468,17 @@
       const scroll = node("div", "", "overflow-auto pb-1");
       const nav = node("div", "", "nav nav-pills flex-nowrap gap-2");
       nav.dataset.adminSubtabs = parent;
+      nav.setAttribute("role", "tablist");
+      nav.setAttribute("aria-label", root.querySelector('[data-admin-tab="' + parent + '"]')?.textContent || "");
       for (const [id, label] of group.tabs.filter(([id]) => canView(id))) {
-        const item = node(
-          "button",
-          label,
-          "btn btn-sm text-nowrap flex-shrink-0 " + (id === current ? "btn-primary" : "btn-light-primary")
-        );
+        const item = node("button", label, "nav-link text-nowrap flex-shrink-0" + (id === current ? " active" : ""));
         item.type = "button";
         item.dataset.adminSubtab = id;
+        item.id = "admin-subtab-" + id;
+        item.setAttribute("role", "tab");
+        item.setAttribute("aria-controls", "admin-main-panel");
+        item.setAttribute("aria-selected", String(id === current));
+        item.tabIndex = id === current ? 0 : -1;
         item.addEventListener("click", () => show(id));
         nav.append(item);
       }
@@ -589,11 +592,16 @@
       message.classList.add("d-none");
       const activeParent = parentTab(viewId);
       for (const item of root.querySelectorAll("[data-admin-tab]")) {
-        item.setAttribute("aria-selected", String(item.dataset.adminTab === activeParent));
-        item.classList.toggle("btn-primary", item.dataset.adminTab === activeParent);
-        item.classList.toggle("btn-light", item.dataset.adminTab !== activeParent);
+        const selected = item.dataset.adminTab === activeParent;
+        item.setAttribute("aria-selected", String(selected));
+        item.tabIndex = selected ? 0 : -1;
+        item.classList.toggle("active", selected);
       }
       decorateGroup(viewId);
+      panel.setAttribute(
+        "aria-labelledby",
+        groups[activeParent] ? "admin-subtab-" + viewId : "admin-tab-" + activeParent
+      );
       if (syncUrl) syncTabUrl(viewId);
       renderLoading();
 
@@ -658,6 +666,38 @@
     root
       .querySelectorAll("[data-admin-tab]")
       .forEach(item => item.addEventListener("click", () => show(item.dataset.adminTab)));
+    // Roving tabindex for Metronic tabs: left/right/Home/End select and preserve focus after AJAX.
+    root.addEventListener("keydown", event => {
+      const target = event.target instanceof Element ? event.target.closest('[role="tab"]') : null;
+      if (!target || !root.contains(target)) return;
+      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+      const list = target.closest('[role="tablist"]');
+      if (!list) return;
+      const visible = Array.from(list.querySelectorAll('[role="tab"]')).filter(item => !item.hidden);
+      const current = visible.indexOf(target);
+      if (current < 0 || !visible.length) return;
+      const nextIndex =
+        event.key === "Home"
+          ? 0
+          : event.key === "End"
+            ? visible.length - 1
+            : (current + (event.key === "ArrowRight" ? 1 : -1) + visible.length) % visible.length;
+      const item = visible[nextIndex];
+      const id = item.dataset.adminSubtab || item.dataset.adminTab;
+      if (!id) return;
+      event.preventDefault();
+      item.focus({ preventScroll: true });
+      Promise.resolve(show(id))
+        .then(() => {
+          const selector = item.dataset.adminSubtab
+            ? '[data-admin-subtab="' + id + '"]'
+            : '[data-admin-tab="' + id + '"]';
+          document.querySelector("[data-admin-root] " + selector)?.focus({ preventScroll: true });
+        })
+        .catch(error => {
+          if (!isStaleRequest(error)) console.error("Admin tab navigation failed", error);
+        });
+    });
     root.querySelector("[data-admin-refresh]")?.addEventListener("click", async () => {
       if (!(await App.confirmPageNavigation(location.href)) || disposed) return;
       summary().catch(error => {

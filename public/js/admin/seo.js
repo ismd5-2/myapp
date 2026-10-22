@@ -234,14 +234,24 @@
       stale.append(node("p", t("remote_changed"), "mb-0"));
       panel.append(stale);
       const nav = node("div", "", "nav nav-pills flex-nowrap overflow-auto gap-2 mb-5");
+      nav.setAttribute("role", "tablist");
+      nav.setAttribute("aria-label", t("title"));
       const panes = node("div"),
         tabs = {};
       function tab(id) {
-        const b = button(t(id), () => activate(id), "btn btn-sm btn-light-primary text-nowrap");
+        const b = button(t(id), () => activate(id), "nav-link text-nowrap");
         b.dataset.seoTab = id;
+        b.id = "seo-tab-" + id;
+        b.setAttribute("role", "tab");
+        b.setAttribute("aria-controls", "seo-pane-" + id);
+        b.setAttribute("aria-selected", "false");
+        b.tabIndex = -1;
         nav.append(b);
         const host = node("section", "", "card border border-gray-200 p-5 p-lg-7 d-none");
         host.dataset.seoPane = id;
+        host.id = "seo-pane-" + id;
+        host.setAttribute("role", "tabpanel");
+        host.setAttribute("aria-labelledby", b.id);
         panes.append(host);
         tabs[id] = { button: b, pane: host };
         return host;
@@ -249,11 +259,30 @@
       function activate(id) {
         active = id;
         Object.entries(tabs).forEach(([k, v]) => {
-          v.button.classList.toggle("btn-primary", k === id);
-          v.button.classList.toggle("btn-light-primary", k !== id);
-          v.pane.classList.toggle("d-none", k !== id);
+          const selected = k === id;
+          v.button.classList.toggle("active", selected);
+          v.button.setAttribute("aria-selected", String(selected));
+          v.button.tabIndex = selected ? 0 : -1;
+          v.pane.classList.toggle("d-none", !selected);
         });
       }
+      nav.addEventListener("keydown", event => {
+        if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+        const button = event.target instanceof Element ? event.target.closest('[role="tab"]') : null;
+        if (!button || !nav.contains(button)) return;
+        const items = Array.from(nav.querySelectorAll('[role="tab"]'));
+        const index = items.indexOf(button);
+        if (index < 0) return;
+        const next =
+          event.key === "Home"
+            ? 0
+            : event.key === "End"
+              ? items.length - 1
+              : (index + (event.key === "ArrowRight" ? 1 : -1) + items.length) % items.length;
+        event.preventDefault();
+        items[next].focus({ preventScroll: true });
+        activate(items[next].dataset.seoTab);
+      });
       panel.append(nav, panes);
       const overview = tab("overview");
       overview.append(
