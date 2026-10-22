@@ -8,5 +8,7 @@ interface IUiShell {
     String keyEvent(int keyCode) = 5;
     int shellUid() = 6;
     String selectAgentIme() = 7;
+    String diagnoseApp(String packageName) = 8;
+    String launchApp(String packageName) = 9;
     void destroy() = 16777114;
 }

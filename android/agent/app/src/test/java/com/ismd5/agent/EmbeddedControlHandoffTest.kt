@@ -19,6 +19,8 @@ class EmbeddedControlHandoffTest {
         override fun tap(x:Int,y:Int)=""
         override fun swipe(x1:Int,y1:Int,x2:Int,y2:Int,durationMs:Int)=""
         override fun keyEvent(keyCode:Int)=""
+        override fun diagnoseApp(packageName:String)="{}"
+        override fun launchApp(packageName:String)="{}"
         override fun shellUid()=uid
         override fun selectAgentIme()=error("IME_SWITCH_DISABLED")
         override fun destroy() {}

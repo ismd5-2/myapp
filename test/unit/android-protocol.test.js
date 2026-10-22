@@ -49,3 +49,24 @@ test("frames are bounded and image metadata cannot contain executable URLs", () 
   assert.throws(() => p.frame({ ...data, jpeg: "a".repeat(90001) }));
   assert.throws(() => p.frame({ ...data, screenWidth: Infinity }));
 });
+
+test("app diagnostics commands accept only bounded installed package identities", () => {
+  for (const name of ["app_launch", "app_diagnose"]) {
+    const cmd = p.command({ requestId, name, args: { packageName: "com.ismd5.notifyvn", ignored: true } });
+    assert.deepEqual(cmd.args, { packageName: "com.ismd5.notifyvn" });
+    for (const value of ["x", "com.app;id", "com.app --user 0", "", 15, "com." + "x".repeat(200)])
+      assert.throws(() => p.command({ requestId, name, args: { packageName: value } }));
+  }
+  assert.throws(() => p.command({ requestId, name: "shell", args: { command: "id" } }));
+});
+test("app diagnostic payload strips extraneous data and bounds log size", () => {
+  const safe = p.diagnostics({
+    packageName: "com.ismd5.notifyvn",
+    running: false,
+    log: "FATAL EXCEPTION",
+    secret: "ignored"
+  });
+  assert.deepEqual(safe, { packageName: "com.ismd5.notifyvn", running: false, log: "FATAL EXCEPTION" });
+  assert.throws(() => p.diagnostics({ packageName: "com.ismd5.notifyvn", running: true, log: "x".repeat(8501) }));
+  assert.throws(() => p.diagnostics({ packageName: "bad;id", running: true, log: "" }));
+});

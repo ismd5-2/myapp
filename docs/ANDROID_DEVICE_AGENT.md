@@ -1,3 +1,13 @@
+## Android Agent 0.6.6 — real-device application diagnostics (2026-10-23)
+
+- Based on v0.6.5; package, signing certificate, ADB pairing identity and encrypted configuration are preserved for in-place updates.
+- Admin → Android devices → Open device → App diagnostics: enter an installed package (default com.ismd5.notifyvn), launch its launcher-only activity or read bounded crash-log excerpts after explicit administrator confirmation.
+- Only ADB Wireless or external Shizuku with verified Android shell UID 2000 may access the crash log buffer; pure Accessibility mode rejects such commands. No arbitrary shell execution, command arguments or exported privileged activity added.
+- Package identifiers are strictly validated, logcat reads at most 600 recent crash entries, and only Process lines matching that package and their local exception stack are returned (at most 8,000 characters). Android and OEM restrictions may omit or expire crashes, so an empty result does not prove that the application never crashed.
+- Results are ephemeral: authenticated websocket viewers with android.write may see only the target package, running state and bounded crash log. Raw stack traces are not stored in Mongo, audit, HTTP responses, device command records or server logs; the UI has Copy action. Logs can contain sensitive data, so the UI requests user approval.
+- Existing recent-auth, android.write, 60-second exclusive control lease, rate limiting, request-ID deduplication and 30-second unknown-result fencing still apply.
+- APK must be updated on the user's phone for testing. JVM and browser tests cannot certify physical-device ADB pairing, OEM restrictions or crash-log visibility. No Full CI by default.
+
 ## Android Agent 0.6.5 — shell launch lifetime and select fields · 2026-10-21
 
 Fixes a launch-stage failure possible after successful ADB authentication: libadb3.1.1 can throw on normal remote shell closure, including InputStream.available() called by Kotlin readBytes(). The starter now opens the persistent interactive shell service first, writes the one validated fixed background command, and keeps that stream alive while waiting for the verified shell-UID IUiShell Binder. It never waits for shell EOF. Cleanup runs after success/cancellation/timeout and cannot mask a verified handoff. Open/write rejection still fails; dispatch is never blindly replayed, and an absent Binder never reports Ready. The encrypted pairing identity and signing certificate are retained.

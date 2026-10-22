@@ -14,6 +14,8 @@
       image = null,
       elements = null,
       progress = null;
+    let diagnosticsOutput = null,
+      diagnosticsStatus = null;
     let listHost = null,
       details = null,
       pointer = null,
@@ -125,6 +127,8 @@
       leaseUntil = 0;
       leasePromise = null;
       historyHost = null;
+      diagnosticsOutput = null;
+      diagnosticsStatus = null;
       networkReload = null;
       ++notificationGeneration;
       notificationInfinite?.destroy();
@@ -597,6 +601,42 @@
         );
       }
       details.append(controls);
+      if (ctx.hasGrant("android.write")) {
+        const diagCard = ctx.node("div", "", "card card-flush border mb-5");
+        const diagBody = ctx.node("div", "", "card-body py-5");
+        diagBody.append(ctx.node("h4", t("diagnostics_title"), "mb-2"));
+        diagBody.append(ctx.node("p", t("diagnostics_hint"), "text-muted fs-7"));
+        const packageInput = ctx.node("input", "", "form-control form-control-solid");
+        packageInput.type = "text";
+        packageInput.value = "com.ismd5.notifyvn";
+        packageInput.maxLength = 180;
+        packageInput.autocomplete = "off";
+        packageInput.setAttribute("aria-label", t("diagnostics_package"));
+        diagBody.append(ctx.node("label", t("diagnostics_package"), "form-label"), packageInput);
+        const actions = ctx.node("div", "", "d-flex flex-wrap gap-2 mt-3");
+        const launch = button(t("app_launch"), () => command("app_launch", { packageName: packageInput.value.trim() }));
+        const diagnose = button(t("app_diagnose"), async () => {
+          const allowed = await App.confirm(t("diagnostics_consent"));
+          if (!allowed) return;
+          diagnosticsOutput.textContent = "";
+          diagnosticsStatus.textContent = t("running");
+          await command("app_diagnose", { packageName: packageInput.value.trim() });
+        });
+        launch.dataset.agentCommand = "";
+        diagnose.dataset.agentCommand = "";
+        const copy = button(t("diagnostics_copy"), async () => {
+          if (diagnosticsOutput.textContent) await navigator.clipboard.writeText(diagnosticsOutput.textContent);
+        });
+        actions.append(launch, diagnose, copy);
+        diagnosticsStatus = ctx.node("p", "", "text-muted fs-7 mt-3");
+        diagnosticsOutput = ctx.node("pre", "", "bg-light rounded p-4 fs-7 mt-2 overflow-auto");
+        diagnosticsOutput.style.whiteSpace = "pre-wrap";
+        diagnosticsOutput.style.wordBreak = "break-word";
+        diagnosticsOutput.style.maxHeight = "320px";
+        diagBody.append(actions, diagnosticsStatus, diagnosticsOutput);
+        diagCard.append(diagBody);
+        details.append(diagCard);
+      }
       const columns = ctx.node("div", "", "row g-5"),
         left = ctx.node("div", "", "col-12 col-lg-5"),
         right = ctx.node("div", "", "col-12 col-lg-7");
@@ -824,6 +864,13 @@
         (data.flowLimit ? " • " + t("network_flow_limit") : "");
       for (const flow of data.flows || []) putNetwork({ ...flow, seq: data.seq }, true);
     };
+    const onDiagnostics = data => {
+      if (!active() || !diagnosticsOutput || data.id !== selected) return;
+      if (!issued.has(data.requestId) || issued.get(data.requestId)?.name !== "app_diagnose") return;
+      diagnosticsStatus.textContent =
+        data.packageName + " • " + t(data.running ? "diagnostics_running" : "diagnostics_stopped");
+      diagnosticsOutput.textContent = data.log || t("diagnostics_empty");
+    };
     const onRevoked = data => {
       if (active() && data.id === selected && !managing) android().catch(fail);
     };
@@ -832,6 +879,7 @@
     };
     App.socket?.on("android:revoked", onRevoked);
     App.socket?.on("android:logs-cleared", onLogsCleared);
+    App.socket?.on("android:diagnostics", onDiagnostics);
     App.socket?.on("android:network", onNetwork);
     const onNotifications = data => {
       if (active() && data.id === selected) for (const item of data.items || []) putNotification(item, true);
@@ -851,6 +899,7 @@
         stopView();
         App.socket?.off("android:revoked", onRevoked);
         App.socket?.off("android:logs-cleared", onLogsCleared);
+        App.socket?.off("android:diagnostics", onDiagnostics);
         App.socket?.off("android:network", onNetwork);
         App.socket?.off("android:notifications", onNotifications);
         App.socket?.off("android:frame", onFrame);
