@@ -1,5 +1,7 @@
 # UI0 — Đối chiếu bảng UI với API (từ mã nguồn)
 
+> **Cập nhật phạm vi/chốt UI0:** xem [UI0_CLOSEOUT.md](UI0_CLOSEOUT.md). UI0 audit đã hoàn tất; phần kiểm thử điện thoại còn lại bỏ qua theo yêu cầu người dùng. Nội dung dưới đây giữ kết quả và giới hạn tại thời điểm kiểm tra, không phải trạng thái mở/đóng UI0 hiện hành.
+
 > Tái tạo từ `node scripts/audit-table-pagination.js --json`. Đây là **source-to-route candidate mapping**, không phải xác nhận production pagination. `endpoints` là URL literal trong cùng file, **chưa chắc** là endpoint bảng.
 
 Kết quả: **37 tệp ứng viên**, tổng **54 dấu hiệu dựng bảng**, **27 file gọi Infinite Table**, **0 lời gọi DataTables trực tiếp**. Một file có thể tạo nhiều bảng; dynamic templates khó nhận diện bằng regex.

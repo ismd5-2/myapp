@@ -1,5 +1,7 @@
 # UI0 — kết quả kiểm tra và bàn giao
 
+> **Cập nhật phạm vi/chốt UI0:** xem [UI0_CLOSEOUT.md](UI0_CLOSEOUT.md). UI0 audit đã hoàn tất; phần kiểm thử điện thoại còn lại bỏ qua theo yêu cầu người dùng. Nội dung dưới đây giữ kết quả và giới hạn tại thời điểm kiểm tra, không phải trạng thái mở/đóng UI0 hiện hành.
+
 Ngày: 23/10/2026 (+07). Repository isbase64/myapp, PR #157.
 
 **Kết luận nghiệm thu production: CHƯA ĐẠT / còn mục bị chặn.** Báo cáo và kiểm kê đã được bổ sung đầy đủ hơn trong lượt này; không gọi các phép thử chưa thực hiện là PASS. UI1 chưa bắt đầu, PR giữ Draft, không merge/deploy. Phạm vi vẫn chỉ đọc production, Fast CI; không Full CI.

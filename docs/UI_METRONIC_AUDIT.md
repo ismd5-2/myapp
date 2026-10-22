@@ -1,6 +1,6 @@
 # UI0 — Kiểm kê UI/JavaScript theo Metronic 8.2.1
 
-> **Trạng thái:** Đã chạy quét tĩnh (22/10/2026, baseline `main@22dc85c9`); chưa nghiệm thu trình duyệt/production. Không thay đổi UI runtime.
+> **Trạng thái hiện hành:** UI0 audit/kiểm kê hoàn tất theo phạm vi điều chỉnh; kiểm thử điện thoại còn lại được bỏ qua theo yêu cầu người dùng. Xem [UI0_CLOSEOUT.md](UI0_CLOSEOUT.md). Findings runtime vẫn mở tại phase xử lý, không chứng nhận full production PASS. Không thay đổi UI runtime.
 
 ## 1. Phạm vi và cách chạy
 
@@ -72,28 +72,23 @@ Các số dòng là dòng baseline; cần đối chiếu lại khi source thay �
 | Addons (mẫu) | `examples/addons/*/views`, `examples/addons/*/assets` | Standalone styles, upload, permissions, dynamic scripts |
 | Android Native / Agent | `android/*` | **Ngoài phạm vi Metronic HTML**; audit Compose/XML riêng |
 
-## 5. Hạng mục phải kiểm tra thực tế trước khi kết thúc UI0
+## 5. Kết quả audit và bàn giao khi chốt UI0
 
-- [x] Kiểm kê tất cả UI first-party trong phạm vi định nghĩa; xuất manifest có số dòng và bộ test.
-- [x] Kiểm tra static nguồn gốc helper, tài nguyên plugin đóng gói và tài liệu navigation/table.
-- [x] Định nghĩa mapping component, thứ tự UI0–UI9 và quy tắc ngoại lệ.
-- [x] Kiểm tra các plugin globals và bundle Metronic trên Admin có đăng nhập trong fixture VPS2; **version production chưa đối chiếu** (xem [UI0_BROWSER_ACCEPTANCE.md](UI0_BROWSER_ACCEPTANCE.md)).
-- [x] Kiểm tra plugin runtime trên public production: jQuery 3.7.1, Bootstrap 5.3.2, Dropzone 5.9.3; còn thiếu exact Metronic/Select2/Autosize/Flatpickr version và auth Admin. Xem [UI0_PRODUCTION_REVIEW.md](UI0_PRODUCTION_REVIEW.md).
-- [x] Kiểm kê **18 installed addons production**: version, enabled, health, active digest/ui.js (chỉ đọc).
-- [x] Đã review màn hình chính riêng tư và 18 installed addons ở vi/en/light; chưa phải full cross-product hoặc mọi tab con. Xem UI0_ACCEPTANCE_RESULT.md.
-- [x] Chụp 9 screenshot public production (/, đăng nhập, đăng ký × 320/390/1280).
-- [ ] Private production vi/en, light/dark, keyboard, 320/390/desktop cần thêm bằng chứng.
-- [x] Lập [ma trận source→API ứng viên 37 file](UI0_TABLE_API_MATRIX.md) và đối chiếu sâu các API core đã có contract trong mã.
-- [ ] Xác nhận runtime phân trang production với >10 dòng cho từng bảng, nhất là Addons installed revisions (Issue #104).
-- [ ] Xác nhận Chrome runtime: tab keyboard, focus, scroll vùng độc lập, frontend script cleanup, accessibility.
-- [ ] Phân công và kiểm tra ngoại lệ cho mỗi table không chuyển DataTables, select native, upload native.
+- [x] Manifest 243 file first-party UI, gồm mọi entry UI từ addon.json/bundle.json, không cắt dòng evidence.
+- [x] Mapping component và 234 vị trí đã phân loại cùng ngoại lệ cụ thể.
+- [x] Đối chiếu bundle với first_app.zip, ghi version có chứng cứ và phần provenance chưa xác minh.
+- [x] Kiểm kê 18 installed addon và review màn hình chính vi/en/light; phạm vi bằng chứng ghi trong báo cáo.
+- [x] Ma trận source/API và các phép đo API, Infinite Scroll mẫu đã lưu.
+- [x] Lưu fixture/public evidence riêng, không dùng thay private production.
+- [x] Bàn giao lỗi và các phép đo chưa đủ bằng chứng sang UI1–UI9 trong UI0_CLOSEOUT.md.
+- [x] Dừng/bỏ phần điện thoại thật còn lại theo yêu cầu người dùng; không ghi thành PASS.
 
-> UI0 tại PR này là **baseline audit tĩnh + kế hoạch**; nghiệm thu runtime còn mở. Không gọi hoàn tất toàn UI0 trước khi giải quyết các mục còn lại. Không chạy Full CI khi chưa yêu cầu.
+Full private matrix, paging từng bảng, accessibility/cleanup và provenance chưa chứng minh được tiếp tục là acceptance của phase xử lý. UI0 hoàn tất công tác kiểm kê và bàn giao; không đồng nghĩa giao diện hiện tại đã đạt toàn bộ chuẩn hóa.
 
 ## 6. Tiếp tục nghiệm thu production
 
-Xem [UI0_PRODUCTION_CONTINUATION.md](UI0_PRODUCTION_CONTINUATION.md) để đối chiếu phạm vi private/18 addons đã kiểm tra, API và Infinite Scroll 80%, kết quả bàn phím, version bundle và các mục còn thiếu. UI0 vẫn chưa hoàn tất; chưa bắt đầu UI1.
+Xem [UI0_PRODUCTION_CONTINUATION.md](UI0_PRODUCTION_CONTINUATION.md) để đối chiếu phạm vi private/18 addons đã kiểm tra, API và Infinite Scroll 80%, kết quả bàn phím, version bundle và các mục còn thiếu. Trạng thái chốt hiện hành xem UI0_CLOSEOUT.md; các báo cáo cũ là bằng chứng lịch sử.
 
 ## 7. Kết quả cuối lượt kiểm tra
 
-Xem [UI0_ACCEPTANCE_RESULT.md](UI0_ACCEPTANCE_RESULT.md) và [UI0_COMPONENT_DISPOSITIONS.md](UI0_COMPONENT_DISPOSITIONS.md). Bộ quét bao gồm entry UI khai báo trong addon.json/bundle.json, lưu mọi dòng evidence; 243 file và 234 vị trí component đã phân loại. Full production sign-off vẫn CHƯA ĐẠT với defect/BLOCKED cụ thể, không mở UI1.
+Xem [UI0_ACCEPTANCE_RESULT.md](UI0_ACCEPTANCE_RESULT.md) và [UI0_COMPONENT_DISPOSITIONS.md](UI0_COMPONENT_DISPOSITIONS.md). Bộ quét bao gồm entry UI khai báo trong addon.json/bundle.json, lưu mọi dòng evidence; 243 file và 234 vị trí component đã phân loại. UI0 audit đã hoàn tất theo UI0_CLOSEOUT.md; full production sign-off và các defect/BLOCKED vẫn theo phase bàn giao.

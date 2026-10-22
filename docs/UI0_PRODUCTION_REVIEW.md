@@ -1,5 +1,7 @@
 # UI0 — Nghiệm thu production và Addons thực tế (22/10/2026)
 
+> **Cập nhật phạm vi/chốt UI0:** xem [UI0_CLOSEOUT.md](UI0_CLOSEOUT.md). UI0 audit đã hoàn tất; phần kiểm thử điện thoại còn lại bỏ qua theo yêu cầu người dùng. Nội dung dưới đây giữ kết quả và giới hạn tại thời điểm kiểm tra, không phải trạng thái mở/đóng UI0 hiện hành.
+
 > **Phạm vi và quyền:** kiểm tra chỉ đọc production VPS1 (`interdata.1701093923`, source SHA `a0070cc`) và Chromium từ VPS2 truy cập website công khai. Không tạo phiên đăng nhập production, không thay DB, không sửa addon, không deploy. Các màn hình private **chưa có bằng chứng trực quan production**.
 
 ## 1. Giao diện production — Chromium truy cập website công khai

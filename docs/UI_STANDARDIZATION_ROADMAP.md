@@ -4,7 +4,7 @@
 
 | Phase | Nội dung | Nghiệm thu tối thiểu | Trạng thái |
 | --- | --- | --- | --- |
-| UI0 | Quét toàn bộ first-party UI, lập manifest, mapping Metronic, xác minh các ứng viên, lập ma trận trình duyệt | 243 file; 234 vị trí component đã phân loại; addon manifest/bundle coverage và 5 audit tests; 18 addon main screens vi/en/light; API 10+8 / 25+10 và 80% representative; kết quả, defect và gate còn thiếu: [UI0_ACCEPTANCE_RESULT.md](UI0_ACCEPTANCE_RESULT.md) | **Chưa đạt full production sign-off** |
+| UI0 | Quét toàn bộ first-party UI, lập manifest, mapping Metronic, xác minh các ứng viên, lập ma trận trình duyệt | 243 file; 234 vị trí component đã phân loại; addon manifest/bundle coverage và 5 audit tests; 18 addon main screens vi/en/light; API 10+8 / 25+10 và 80% representative; kết quả và findings bàn giao: [UI0_ACCEPTANCE_RESULT.md](UI0_ACCEPTANCE_RESULT.md) | **Hoàn tất audit; xem [UI0_CLOSEOUT.md](UI0_CLOSEOUT.md)** |
 | UI1 | Component registry/lifecycle, lazy assets, init/destroy, i18n, AJAX guard | Re-enter page 20 lần không listener/DOM leak, 401/403/nav fallback giữ nguyên | Chưa bắt đầu |
 | UI2 | Metronic Nav/KTMenu/Drawer cho tab, toolbar, sidebar và navigation | Keyboard & ARIA, back/forward, deep-link, admin grants | Chưa bắt đầu |
 | UI3 | DataTables, server-side query + infinite 80% | Scroll độc lập, sort/filter/cursor/retry, no duplicates; gắn Issue #104 | Chưa bắt đầu |
@@ -22,3 +22,7 @@
 - Ưu tiên UI1 → UI2 → UI3 → UI4 → UI5 trước khi nâng cấp tất cả Admin; không bắt buộc thay toàn bộ trong một lượt.
 - Ghi `status` theo bằng chứng: STATIC SCANNED ≠ BROWSER ACCEPTED ≠ MERGED ≠ DEPLOYED.
 - Giữ công việc đang diễn ra (BD1, Android Agent, observability) trên worktree/PR riêng; không sửa chồng hoặc chạy Full CI tự động.
+
+## Chốt UI0 theo phạm vi điều chỉnh
+
+UI0 audit/kiểm kê đã hoàn tất theo [UI0_CLOSEOUT.md](UI0_CLOSEOUT.md). Dừng và bỏ phần kiểm thử điện thoại còn lại theo yêu cầu người dùng. Findings runtime và ma trận private chưa đủ bằng chứng tiếp tục theo phase tương ứng; không coi là PASS và không yêu cầu sửa hết UI1–UI9 trong giai đoạn kiểm kê. Không có merge/deploy hoặc Full CI.

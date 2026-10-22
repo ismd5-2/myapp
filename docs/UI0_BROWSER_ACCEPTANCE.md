@@ -1,5 +1,7 @@
 # UI0 — Browser acceptance (fixture isolated on VPS2)
 
+> **Cập nhật phạm vi/chốt UI0:** xem [UI0_CLOSEOUT.md](UI0_CLOSEOUT.md). UI0 audit đã hoàn tất; phần kiểm thử điện thoại còn lại bỏ qua theo yêu cầu người dùng. Nội dung dưới đây giữ kết quả và giới hạn tại thời điểm kiểm tra, không phải trạng thái mở/đóng UI0 hiện hành.
+
 **Test date:** 22/10/2026 (Asia/Bangkok). **Source:** branch `docs/ui0-metronic-audit-20261022` based on `main@22dc85c9`. Test infrastructure: VPS2 `quangit02`, Chromium, disposable localhost-bound MongoDB, dummy JWT and temporary Admin user. **Không phải production evidence.**
 
 ## Test command

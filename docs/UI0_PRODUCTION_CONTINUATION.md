@@ -1,5 +1,7 @@
 # UI0 — tiếp tục nghiệm thu production
 
+> **Cập nhật phạm vi/chốt UI0:** xem [UI0_CLOSEOUT.md](UI0_CLOSEOUT.md). UI0 audit đã hoàn tất; phần kiểm thử điện thoại còn lại bỏ qua theo yêu cầu người dùng. Nội dung dưới đây giữ kết quả và giới hạn tại thời điểm kiểm tra, không phải trạng thái mở/đóng UI0 hiện hành.
+
 Ngày ghi nhận: 2026-10-23 (Asia/Ho_Chi_Minh). PR #157, nhánh `docs/ui0-metronic-audit-20261022`.
 **Trạng thái: UI0 chưa hoàn tất; chưa bắt đầu UI1.**
 
