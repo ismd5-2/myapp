@@ -14,7 +14,7 @@ const MAX_LIMIT = 20;
 const TIMEOUT_MS = 2500;
 const SENSITIVE =
   /(pass(word)?|token|secret|(?:api|access)[_-]?key|authorization|cookie|session|otp|credential|private[_-]?key)/i;
-const PROTECTED = new Set(["databasedocumentrevisions", "auditlogs"]);
+const PROTECTED = new Set(["databasedocumentrevisions", "auditlogs", "databaserestoreapprovals"]);
 let indexesReady = null;
 function ensureSnapshotIndexes() {
   if (!indexesReady) {

@@ -31,7 +31,7 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
   const scopeTag = el("span", has("database.write") ? t("write_mode") : t("read_only"), "badge badge-light-primary");
   const refresh = el("button", t("refresh"), "btn btn-sm btn-light-primary");
   const deletedHistory = el("button", t("recently_deleted"), "btn btn-sm btn-light-warning");
-  deletedHistory.hidden = !has("database.write");
+  deletedHistory.hidden = !has("database.write") && !has("database.governance.request");
   const add = el("button", t("create_document"), "btn btn-sm btn-primary");
   add.hidden = !has("database.write");
   controls.append(scopeTag, refresh, deletedHistory, add);
@@ -111,6 +111,17 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
           "d-flex align-items-center flex-wrap justify-content-between gap-2 py-2 border-bottom"
         );
         line.append(el("span", item.operation + " · " + new Date(item.createdAt).toLocaleString(), "fs-8 text-muted"));
+        if (has("database.governance.request") && item.operation !== "create") {
+          const requestApproval = el("button", App.t("database_governance.request"), "btn btn-sm btn-light-primary");
+          requestApproval.addEventListener("click", () => {
+            window.dispatchEvent(
+              new CustomEvent("database:restore-request", {
+                detail: { ...scope(), id: chosen.id, backupId: item._id, revision: chosen.revision }
+              })
+            );
+          });
+          line.append(requestApproval);
+        }
         if (has("database.write") && item.operation !== "create") {
           const restore = el("button", t("restore"), "btn btn-sm btn-light-warning");
           restore.addEventListener("click", () =>
@@ -267,11 +278,24 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
         for (const item of response.items) {
           const line = el("div", "", "d-flex gap-2 flex-wrap justify-content-between border-bottom py-2");
           line.append(el("code", item.documentId, "text-break"));
-          const restore = el("button", t("restore"), "btn btn-sm btn-light-warning");
-          restore.addEventListener("click", () =>
-            guarded("restore", { id: item.documentId, revision: null, backupId: item._id }, t("confirm_restore"))
-          );
-          line.append(restore);
+          if (has("database.governance.request")) {
+            const requestApproval = el("button", App.t("database_governance.request"), "btn btn-sm btn-light-primary");
+            requestApproval.addEventListener("click", () => {
+              window.dispatchEvent(
+                new CustomEvent("database:restore-request", {
+                  detail: { ...scope(), id: item.documentId, backupId: item._id, revision: null }
+                })
+              );
+            });
+            line.append(requestApproval);
+          }
+          if (has("database.write")) {
+            const restore = el("button", t("restore"), "btn btn-sm btn-light-warning");
+            restore.addEventListener("click", () =>
+              guarded("restore", { id: item.documentId, revision: null, backupId: item._id }, t("confirm_restore"))
+            );
+            line.append(restore);
+          }
           list.append(line);
         }
         offset = response.nextCursor;

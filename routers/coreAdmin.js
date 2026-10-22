@@ -253,6 +253,32 @@ for (const action of ["create", "drop"]) {
   });
 }
 
+// DB4 guarded workflow: a request, a different approver, then single-use execution.
+for (const [path, action] of [
+  ["overview", "overview"],
+  ["approvals", "list"],
+  ["audit", "auditTrail"]
+]) {
+  router.get("/database-explorer/governance/" + path, async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    return res.apiSuccess(await services.databaseGovernance[action](req.query, undefined, req.user));
+  });
+}
+router.post("/database-explorer/governance/request", recentAuth, async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  return res.apiSuccess(await services.databaseGovernance.requestRestore(req), 201);
+});
+for (const action of ["approve", "reject"]) {
+  router.post("/database-explorer/governance/" + action, recentAuth, async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    return res.apiSuccess(await services.databaseGovernance.decide(req, action));
+  });
+}
+router.post("/database-explorer/governance/execute", recentAuth, async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  return res.apiSuccess(await services.databaseGovernance.execute(req));
+});
+
 router.get("/database-health", async (req, res) => {
   return res.apiSuccess(await services.databaseHealth.inspect({ force: req.query.force === "1" }));
 });

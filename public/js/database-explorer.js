@@ -114,7 +114,8 @@ window.renderDatabaseExplorer = async (host, alive, has = () => false) => {
     documentCleanup = null;
     documentsHost.replaceChildren();
     const hasWorkbench = has("database.query.read") || has("database.index.read");
-    if (!has("database.documents.read") && !hasWorkbench) {
+    const hasGovernance = has("database.governance.read");
+    if (!has("database.documents.read") && !hasWorkbench && !hasGovernance) {
       documentsHost.append(el("p", t("requires_document_grant"), "text-warning mt-4"));
       return;
     }
@@ -150,6 +151,24 @@ window.renderDatabaseExplorer = async (host, alive, has = () => false) => {
           documentCleanup = () => {
             workbenchCleanup?.();
             done?.();
+          };
+      }
+      if (hasGovernance && !disposed && alive() && selected === databaseAtStart && epoch === documentEpoch) {
+        const previousCleanup = documentCleanup;
+        const governanceCleanup = await window.renderDatabaseGovernance(
+          documentsHost,
+          selected,
+          name,
+          () => !disposed && alive() && selected === databaseAtStart && epoch === documentEpoch,
+          has
+        );
+        if (disposed || !alive() || selected !== databaseAtStart || epoch !== documentEpoch) {
+          governanceCleanup?.();
+          previousCleanup?.();
+        } else
+          documentCleanup = () => {
+            governanceCleanup?.();
+            previousCleanup?.();
           };
       }
     } catch (error) {
