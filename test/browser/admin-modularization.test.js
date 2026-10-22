@@ -107,6 +107,23 @@ test(
       assert.equal(mobileTabs.flexWrap, "nowrap");
       assert.ok(["auto", "scroll"].includes(mobileTabs.overflowX));
       assert.ok(mobileTabs.bodyWidth <= mobileTabs.viewport + 1);
+      const tabState = await page.$eval('[data-admin-tab="site"]', element => ({
+        role: element.getAttribute("role"),
+        selected: element.getAttribute("aria-selected"),
+        active: element.classList.contains("active"),
+        oldButtonStyle: element.classList.contains("btn-primary")
+      }));
+      assert.deepEqual(tabState, { role: "tab", selected: "true", active: true, oldButtonStyle: false });
+      await page.focus('[data-admin-subtab="site"]');
+      await page.keyboard.press("ArrowRight");
+      await page.waitForFunction(() => new URL(location.href).searchParams.get("tab") === "seo");
+      await page.waitForSelector('[data-seo-tab="overview"]');
+      assert.equal(await page.$eval('[data-admin-subtab="seo"]', el => el.getAttribute("aria-selected")), "true");
+      assert.equal(await page.$eval('[data-seo-tab="overview"]', el => el.getAttribute("role")), "tab");
+      await page.focus('[data-seo-tab="overview"]');
+      await page.keyboard.press("ArrowRight");
+      assert.equal(await page.$eval('[data-seo-tab="global"]', el => el.getAttribute("aria-selected")), "true");
+      assert.equal(await page.$eval('[data-seo-pane="global"]', el => el.classList.contains("d-none")), false);
       assert.deepEqual(ownerView.errors, []);
       await page.close();
 
