@@ -7,7 +7,10 @@ import android.app.job.JobService
 class AgentUpdateJobService : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         Thread {
-            try { AgentUpdateManager.check(applicationContext,auto=true) }
+            try {
+                AgentUpdateManager.check(applicationContext,auto=true)
+                HotUpdate.check(applicationContext)
+            }
             finally { jobFinished(params,false) }
         }.start()
         return true
