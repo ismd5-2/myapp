@@ -1,6 +1,6 @@
 "use strict";
 window.renderDatabaseGovernance = async (host, database, collection, isAlive, has) => {
-  const tr = key => App.t("database_governance." + key);
+  const tr = key => App.t(["database_governance", key].join("."));
   const el = (tag, value = "", className = "") => {
     const node = document.createElement(tag);
     node.className = className;
