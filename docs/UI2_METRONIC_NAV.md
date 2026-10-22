@@ -1,6 +1,6 @@
 # UI2 — Metronic Navigation, Tabs và Drawer
 
-**Baseline:** `main@d12a40e`, đã gồm UI1 `App.ui` lifecycle. UI0 audit tiếp tục là reference ở PR #157 (`UI0_CLOSEOUT.md`), không coi việc khảo sát tương đương mọi UI đã chuẩn hóa.
+**Baseline:** `main@14073fe`, đã gồm UI1 `App.ui` lifecycle. UI0 audit tiếp tục là reference ở PR #157 (`UI0_CLOSEOUT.md`), không coi việc khảo sát tương đương mọi UI đã chuẩn hóa.
 
 ## Công việc trong PR
 
@@ -10,7 +10,7 @@
 - **SEO nested tabs:** `public/js/admin/seo.js` dùng Nav Pills tương tự, mỗi tab có tabpanel/aria ID riêng; có keyboard và active indicator, không thay sửa/publish/import nghiệp vụ.
 - **Toast interaction safety:** `public/css/ui-feedback.css` cho phép phần toast body nhận click-through, giữ nút đóng tương tác bình thường. Trước sửa, toast lưu thành công che nút Preview khiến click không gọi API; sau sửa chuỗi Save → Preview → Publish qua Chromium SEO full workflow.
 - **Mobile fixed footer:** bổ sung `scroll-padding-bottom` và `scroll-margin-bottom` cho Admin tab và SEO controls. Chromium 390px trước sửa đã chạm nhầm tab Thông báo khi nhấn checkbox SEO (mở notification fullscreen); sau sửa vùng click trúng đúng checkbox/tab.
-- **KTMenu/KTDrawer:** Shell đã dùng `data-kt-drawer` + `data-kt-swapper` trong `views/themes/default/header/{content,sidebar}.ejs` và được khởi tạo thông qua UI1 lifecycle. **Chưa viết lại** các plugin này, để tránh listener trùng và thay đổi responsive đang hoạt động. Kiểm chứng menu theme và mobile drawer chi tiết vẫn nằm trong acceptance của UI2.
+- **KTMenu/KTDrawer:** Shell đã dùng `data-kt-drawer` + `data-kt-swapper` trong `views/themes/default/header/{content,sidebar}.ejs` và được khởi tạo thông qua UI1 lifecycle. **Chưa viết lại** các plugin này, để tránh listener trùng và thay đổi responsive đang hoạt động. Đã kiểm thử KTDrawer mở/đóng ở mobile và KTMenu runtime trên Chromium fixture. Nghiệm thu private production vẫn là bước sau deploy.
 - Giữ `App.infiniteTable`, bộ phân quyền Admin và ngôn ngữ qua `App.t` hiện có; không chạy Full CI.
 
 ## Tiêu chí QA
