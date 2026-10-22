@@ -157,6 +157,17 @@ object HotUpdate {
             return message
         }
     }
+    private const val JOB_ID=190800
+    fun schedule(context:Context) {
+        runCatching {
+            val manager=context.getSystemService(Context.JOB_SCHEDULER_SERVICE) as android.app.job.JobScheduler
+            val job=android.app.job.JobInfo.Builder(JOB_ID,
+                android.content.ComponentName(context,HotUpdateJobService::class.java))
+                .setRequiredNetworkType(android.app.job.JobInfo.NETWORK_TYPE_ANY)
+                .setPersisted(true).setPeriodic(PERIOD).build()
+            check(manager.schedule(job)==android.app.job.JobScheduler.RESULT_SUCCESS)
+        }.onFailure {android.util.Log.w("HotUpdate","Could not schedule signed hot config",it)}
+    }
     fun checkOnOpen(context:Context,onDone:(String)->Unit={}) {
         val app=context.applicationContext
         val elapsed=System.currentTimeMillis()-prefs(app).getLong("lastCheck",0L)

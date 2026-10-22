@@ -198,4 +198,19 @@
     <string name="start_error_cancelled">Server startup was cancelled.</string>
     <string name="pair_start_service_failed">ADB pairing is saved, but Android could not start the Agent foreground service. Return to Agent and choose Start server.</string>
     <string name="start_error_service">Android could not start the Agent foreground service. Return to Agent and retry Start server.</string>
+    <string name="update_banner_ready">Version %1$s downloaded and verified. Install now?</string>
+    <string name="update_banner_downloading">Downloading version %1$s: %2$d%%</string>
+    <string name="update_banner_available">Version %1$s is available. Update now?</string>
+    <string name="update_action_update">Update</string>
+    <string name="update_action_defer">Later</string>
+    <string name="update_action_install">Install</string>
+    <string name="update_download_start_failed">Could not start background update download</string>
+    <string name="update_download_progress_channel">App update download</string>
+    <string name="update_download_notification">Downloading update %1$d%%</string>
+    <string name="update_download_explanation">You can continue using the app during download</string>
+    <string name="update_download_ready_title">Update ready — tap to install</string>
+    <string name="update_download_ready_explanation">APK verified; Android requires installation confirmation</string>
+    <string name="update_download_error_title">Update download failed</string>
+    <string name="update_download_error_explanation">Open the app, check your connection and try again</string>
+    <string name="update_checking_new">Checking for updates...</string>
 </resources>

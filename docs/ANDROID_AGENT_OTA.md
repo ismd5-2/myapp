@@ -29,3 +29,11 @@ Behavior:
 - Manifest contains signed base64 JSON bytes; app verifies ECDSA P-256 SHA-256 with pinned public key and hard allowlist.
 - New release revisions must increase monotonically; to revoke an unwanted release, sign a new revision with previous safe values. Clients also expose a one-level local rollback.
 - APK 0.1.10 (NotifyVN) and 0.6.8 (Agent) are prerequisite base clients.
+
+## v0.6.9 — Update prompt, defer and background download
+- Signed Hot Update is silent and uses an independent scheduled connectivity-constrained job, even if APK auto-check is disabled.
+- APK release metadata is automatically checked; auto-download is configurable. An in-app Snackbar-style view offers Update/Later, percentage while downloading, and Install/Later after verification.
+- Later snoozes the selected release for up to 24 hours, reset on next app opening. Repeated metadata for the same APK does not reset snooze.
+- A user-started foreground Android dataSync service downloads in the background and reports progress via Android notification and in-app percentage; hash, package, version and signer are validated before installation.
+- The system installer requires explicit user approval. APK and partial download are removed at next app start after actual installed version upgrade, retaining connection and ADB pairing data.
+- OEM background/battery constraints and physical-device installation remain acceptance criteria.
