@@ -113,21 +113,45 @@ window.renderDatabaseExplorer = async (host, alive, has = () => false) => {
     documentCleanup?.();
     documentCleanup = null;
     documentsHost.replaceChildren();
-    if (!has("database.documents.read")) {
+    const hasWorkbench = has("database.query.read") || has("database.index.read");
+    if (!has("database.documents.read") && !hasWorkbench) {
       documentsHost.append(el("p", t("requires_document_grant"), "text-warning mt-4"));
       return;
     }
     const databaseAtStart = selected;
     try {
-      const done = await window.renderDatabaseDocuments(
-        documentsHost,
-        selected,
-        name,
-        () => !disposed && alive() && selected === databaseAtStart && epoch === documentEpoch,
-        has
-      );
-      if (disposed || !alive() || selected !== databaseAtStart || epoch !== documentEpoch) done?.();
-      else documentCleanup = done;
+      let done = () => {};
+      if (has("database.documents.read")) {
+        done = await window.renderDatabaseDocuments(
+          documentsHost,
+          selected,
+          name,
+          () => !disposed && alive() && selected === databaseAtStart && epoch === documentEpoch,
+          has
+        );
+      }
+      if (disposed || !alive() || selected !== databaseAtStart || epoch !== documentEpoch) {
+        done?.();
+        return;
+      }
+      documentCleanup = done;
+      if (hasWorkbench) {
+        const workbenchCleanup = await window.renderDatabaseWorkbench(
+          documentsHost,
+          selected,
+          name,
+          () => !disposed && alive() && selected === databaseAtStart && epoch === documentEpoch,
+          has
+        );
+        if (disposed || !alive() || selected !== databaseAtStart || epoch !== documentEpoch) {
+          workbenchCleanup?.();
+          done?.();
+        } else
+          documentCleanup = () => {
+            workbenchCleanup?.();
+            done?.();
+          };
+      }
     } catch (error) {
       if (!disposed) App.toast(error.message, true);
     }

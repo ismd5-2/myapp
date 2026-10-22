@@ -1,3 +1,7 @@
+## DB3 — Query / Aggregation / Index Workbench (2026-10-22)
+
+DB3 extends DB1/DB2 with read-only typed query builder and generated bounded aggregation, plus constrained index listing/create/drop with separate grants, recent auth, CSRF, pre-audit and user confirmation. vi/en Metronic nav tabs and contextual guide. Work on isolated VPS2 branch/PR; browser and MongoDB acceptance and Fast CI are release gates, not production acceptance. Runbook: docs/DATABASE_EXPLORER_DB3.md. Do not run Full CI without request.
+
 ## DB2 — MongoDB Document Editor (2026-10-22)
 
 DB2 adds document browsing and targeted CRUD/restore to DB1, with independent document.read/write/delete grants, pre-write snapshots expiring after 30 days, audit and CAS in transactions, recent auth, CSRF, Metronic/i18n and server paging/infinite scroll. Isolated Mongo transactions and Chromium vi/en were tested on VPS2. Fast CI and exact-head GitHub checks are required before merge; production has not received DB2. See docs/DATABASE_EXPLORER_DB2.md. No Full CI requested.

@@ -71,6 +71,9 @@ const CORE_GRANTS = [
   "database.documents.read",
   "database.write",
   "database.delete",
+  "database.query.read",
+  "database.index.read",
+  "database.index.write",
   "secrets.read",
   "secrets.write",
   "transfer.read",
@@ -248,6 +251,13 @@ function forRequest(req) {
   if (url === "/admin" || url === "/api/admin" || url === "/api/admin/" || url === "/api/admin/permissions")
     return null;
   if (url === "/api/admin/core/data-transfer/export") return "transfer.read";
+  if (/\/core\/database-explorer\/workbench\/(?:query|aggregate)$/.test(url)) return "database.query.read";
+  if (
+    /\/core\/database-explorer\/workbench\/indexes$/.test(url) ||
+    /\/core\/database-explorer\/workbench\/index\/preview$/.test(url)
+  )
+    return "database.index.read";
+  if (/\/core\/database-explorer\/workbench\/index\/(?:create|drop)$/.test(url)) return "database.index.write";
   if (/\/core\/database-explorer\/(?:documents|history|recoverable|document)(?:\/|$)/.test(url)) {
     if (req.method === "DELETE") return "database.delete";
     if (["GET", "HEAD"].includes(req.method)) return "database.documents.read";
