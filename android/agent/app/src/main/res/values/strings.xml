@@ -78,6 +78,13 @@
     <string name="ui_notifications_waiting">Waiting for Android notification service</string>
     <string name="ui_select_first">Choose at least one application first</string>
     <string name="ui_settings_intro">Configuration, input and background access.</string>
+    <string name="hot_title">Hot Update · No APK install</string>
+    <string name="hot_description">Apply signed configuration rules without replacing the Android app or your saved settings.</string>
+    <string name="hot_status">Configuration #%1$d\n%2$s\n%3$s</string>
+    <string name="hot_check_now">Check Hot Update</string>
+    <string name="hot_checking">Checking signed configuration…</string>
+    <string name="hot_rollback">Restore previous configuration</string>
+    <string name="hot_rollback_failed">Unable to restore the previous configuration.</string>
     <string name="update_title">App updates</string>
     <string name="update_subtitle">Check for updates without resetting the server, ADB pairing or saved settings. Android confirms installation.</string>
     <string name="update_auto_check">Check for updates automatically</string>

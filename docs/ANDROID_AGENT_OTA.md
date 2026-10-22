@@ -16,3 +16,16 @@ Behavior:
 - The exported UpdateJobService is protected by android.permission.BIND_JOB_SERVICE; update ContentProvider is not exported and only serves the verified APK.
 - Background failures must not crash MainActivity or prevent Agent connecting. Users can check manually if JobScheduler is unavailable.
 - The user should test in-place install, existing ADB reconnect, settings persistence, foreground service health and update notification on a real Android phone. JVM tests don't replace real-device verification.
+
+
+## v0.6.8: Signed Hot Update
+- Endpoint https://test.quangit.pro/api/hot-updates/android-agent/latest.json, SHA256withECDSA P-256 verification.
+- Allowlist: reconnectMaxDelayMs 5000–30000 (applies to next socket connection), notice max 120 characters.
+- Revision checks, per-app compatibility, previous-config rollback; no code injection, DEX, shell or user preference overrides.
+
+## Build Center Hot Update publisher
+- Root-only signing key on VPS2 at /root/.ismd5-hot-update/signing-private.pem (never commit).
+- Versioned publisher source: scripts/hot-publish-android.js. The release endpoint exposes only /api/hot-updates/{notifyvn|android-agent}/latest.json.
+- Manifest contains signed base64 JSON bytes; app verifies ECDSA P-256 SHA-256 with pinned public key and hard allowlist.
+- New release revisions must increase monotonically; to revoke an unwanted release, sign a new revision with previous safe values. Clients also expose a one-level local rollback.
+- APK 0.1.10 (NotifyVN) and 0.6.8 (Agent) are prerequisite base clients.

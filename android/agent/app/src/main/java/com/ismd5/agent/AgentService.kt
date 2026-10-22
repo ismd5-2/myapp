@@ -175,7 +175,8 @@ class AgentService : Service() {
             sessionOrigin = url; sessionToken = token
             socket?.off(); socket?.disconnect()
             val opts = IO.Options.builder().setAuth(mapOf("token" to token)).setTransports(arrayOf("websocket"))
-                .setReconnection(true).setReconnectionDelay(1000).setReconnectionDelayMax(15000).setTimeout(20000).build()
+                .setReconnection(true).setReconnectionDelay(1000)
+                .setReconnectionDelayMax(HotUpdate.parameter(this,15000).toLong()).setTimeout(20000).build()
             val current = IO.socket(URI(url.trimEnd('/') + "/android-agent"), opts)
             socket = current; pendingToken = null
             current.on(Socket.EVENT_CONNECT) {
