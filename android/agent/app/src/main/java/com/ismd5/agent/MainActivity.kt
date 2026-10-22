@@ -7,6 +7,8 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.provider.Settings
 import android.os.*
 import android.text.InputType
 import android.view.*
@@ -24,6 +26,8 @@ class MainActivity : Activity() {
     private lateinit var badge: TextView
     private lateinit var status: TextView
     private lateinit var preview: TextView
+    private lateinit var updateStatus: TextView
+    private lateinit var updateInstall: Button
     private lateinit var controlChoice:Switch
     private lateinit var controlMode:Spinner
     private lateinit var imageInterval:Spinner
@@ -72,6 +76,8 @@ class MainActivity : Activity() {
         controlPrefs.frameIntervalMs=current.frameIntervalMs
         controlPrefs.mode=current.controlMode
         NotificationRelay.configure(current)
+        // OTA failure cannot prevent Agent from starting or restoring its paired ADB identity.
+        AgentUpdateManager.schedule(applicationContext)
         val root = ui.column().apply { setBackgroundColor(ui.color(R.color.agent_background)) }
         val header = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL; setPadding(ui.dp(20),ui.dp(16),ui.dp(20),ui.dp(16))
@@ -121,11 +127,93 @@ class MainActivity : Activity() {
             override fun afterTextChanged(s:android.text.Editable?) {}
         }
         url.addTextChangedListener(watcher); token.addTextChangedListener(watcher)
-        showTab(savedInstanceState?.getInt("tab") ?: 0)
+        showTab(if(intent?.getBooleanExtra("open_update",false)==true) 3
+            else savedInstanceState?.getInt("tab") ?: 0)
+        AgentUpdateManager.checkOnOpen(applicationContext) {
+            runOnUiThread { if(!isFinishing && !isDestroyed) refreshUpdateStatus() }
+        }
         Shizuku.addRequestPermissionResultListener(permissionListener); Shizuku.addBinderReceivedListenerSticky(receivedListener)
         sync()
         if(controlPrefs.remote && !AgentService.connectionEnabled) connect()
         restoreControl()
+    }
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra("open_update",false)) showTab(3)
+    }
+    private fun refreshUpdateStatus() {
+        if (!::updateStatus.isInitialized) return
+        updateStatus.text = AgentUpdateManager.status(this)
+        if (::updateInstall.isInitialized) updateInstall.isEnabled = AgentUpdateManager.ready(this)
+    }
+    private fun checkAgentUpdate(download: Boolean) {
+        updateStatus.text = getString(if(download) R.string.update_downloading else R.string.update_checking)
+        Thread({
+            val result=AgentUpdateManager.check(applicationContext,download=download)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                refreshUpdateStatus()
+                if (download && result.ready) {
+                    AlertDialog.Builder(this)
+                        .setTitle(R.string.update_install_title)
+                        .setMessage(R.string.update_install_question)
+                        .setPositiveButton(R.string.update_install) { _,_ -> installAgentUpdate() }
+                        .setNegativeButton(R.string.update_install_later,null).show()
+                }
+            }
+        },"agent-ota-manual").start()
+    }
+    private fun editAgentUpdateSource() {
+        val input=EditText(this).apply {
+            setSingleLine(true)
+            setText(AgentUpdateManager.source(this@MainActivity))
+            setSelection(length())
+            inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            setPadding(ui.dp(18),ui.dp(12),ui.dp(18),ui.dp(12))
+        }
+        val dialog=AlertDialog.Builder(this)
+            .setTitle(R.string.update_source)
+            .setMessage(R.string.update_source_hint)
+            .setView(input)
+            .setPositiveButton(R.string.update_saved,null)
+            .setNeutralButton(R.string.update_source_default,null)
+            .setNegativeButton(R.string.ui_cancel,null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                if (AgentUpdateManager.setSource(this,input.text.toString())) {
+                    dialog.dismiss();refreshUpdateStatus()
+                } else input.error=getString(R.string.update_invalid_hint)
+            }
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                AgentUpdateManager.setSource(this,AgentUpdateManager.DEFAULT_FEED)
+                dialog.dismiss();refreshUpdateStatus()
+            }
+        }
+        dialog.show()
+    }
+    private fun installAgentUpdate() {
+        if (!AgentUpdateManager.ready(this)) {
+            Toast.makeText(this,R.string.update_no_apk,Toast.LENGTH_LONG).show()
+            refreshUpdateStatus()
+            return
+        }
+        if (Build.VERSION.SDK_INT>=26 && !packageManager.canRequestPackageInstalls()) {
+            Toast.makeText(this,R.string.update_install_permission,Toast.LENGTH_LONG).show()
+            startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:"+packageName)))
+            return
+        }
+        val uri=Uri.parse("content://"+packageName+".updates/update.apk")
+        val intent=Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri,"application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            clipData=ClipData.newUri(contentResolver,"Agent APK update",uri)
+        }
+        runCatching { startActivity(intent) }.onFailure {
+            Toast.makeText(this,R.string.update_install_failed,Toast.LENGTH_LONG).show()
+        }
     }
     private fun page(title:Int,subtitle:Int): LinearLayout = ui.column().apply {
         layoutParams=FrameLayout.LayoutParams(ui.dp((resources.configuration.screenWidthDp-32).coerceIn(200,600)),-2,Gravity.TOP or Gravity.CENTER_HORIZONTAL)
@@ -219,6 +307,30 @@ class MainActivity : Activity() {
             runCatching { values().validate() }.onSuccess { persist(); pickFile(Intent.ACTION_CREATE_DOCUMENT,"application/json",51,"android-agent-config.json") }.onFailure { toast(R.string.enter_config) }
         }
         ui.button(config,getString(R.string.config_import)) { pickFile(Intent.ACTION_OPEN_DOCUMENT,"application/json",52) }
+
+        val updates=ui.card(this,getString(R.string.update_title),getString(R.string.update_subtitle))
+        updateStatus=ui.label(AgentUpdateManager.status(this@MainActivity),13f,tint=ui.muted)
+        updates.addView(updateStatus)
+        ui.space(updates,8)
+        val autoCheck=ui.toggle(updates,getString(R.string.update_auto_check)) { selected ->
+            if(selected!=AgentUpdateManager.enabled(this@MainActivity,AgentUpdateManager.AUTO_CHECK)) {
+                AgentUpdateManager.setEnabled(this@MainActivity,AgentUpdateManager.AUTO_CHECK,selected)
+                refreshUpdateStatus()
+            }
+        }
+        autoCheck.isChecked=AgentUpdateManager.enabled(this@MainActivity,AgentUpdateManager.AUTO_CHECK)
+        val autoDownload=ui.toggle(updates,getString(R.string.update_auto_download)) { selected ->
+            if(selected!=AgentUpdateManager.enabled(this@MainActivity,AgentUpdateManager.AUTO_DOWNLOAD))
+                AgentUpdateManager.setEnabled(this@MainActivity,AgentUpdateManager.AUTO_DOWNLOAD,selected)
+        }
+        autoDownload.isChecked=AgentUpdateManager.enabled(this@MainActivity,AgentUpdateManager.AUTO_DOWNLOAD)
+        ui.space(updates,7)
+        ui.button(updates,getString(R.string.update_check)) { checkAgentUpdate(false) }
+        ui.button(updates,getString(R.string.update_download)) { checkAgentUpdate(true) }
+        updateInstall=ui.button(updates,getString(R.string.update_install)) { installAgentUpdate() }
+        updateInstall.isEnabled=false
+        ui.button(updates,getString(R.string.update_source_edit)) { editAgentUpdateSource() }
+        updates.addView(ui.label(getString(R.string.update_manual_confirm),12f,tint=ui.muted))
         val access=ui.card(this,getString(R.string.ui_keyboard_background))
         ui.button(access,getString(R.string.input_access_setup)) {startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))}
         ui.button(access,getString(R.string.input_keyboard_select)) {(getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).showInputMethodPicker()}
@@ -455,6 +567,7 @@ class MainActivity : Activity() {
         pairingWarningRefresh?.invoke()
         if(notificationPermissionPending) { notificationPermissionPending=false; if(notificationAccess()) enableNotifications() }
         restoreControl();sync()
+        if (::updateStatus.isInitialized) refreshUpdateStatus()
     }
     override fun onStop() { persist(); tokenVisibility.isChecked=false; if(receiverRegistered) { unregisterReceiver(receiver); receiverRegistered=false }; super.onStop() }
     override fun onSaveInstanceState(out:Bundle) { out.putInt("tab",tab); super.onSaveInstanceState(out) }
