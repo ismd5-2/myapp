@@ -132,5 +132,6 @@ module.exports = {
   databaseHealth: require("./databaseHealth"),
   databaseExplorer: require("./databaseExplorer"),
   databaseDocuments: require("./databaseDocuments"),
+  databaseWorkbench: require("./databaseWorkbench"),
   addons
 };

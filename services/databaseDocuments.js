@@ -312,4 +312,17 @@ async function recoverable(query, connection = mongoose.connection) {
     .lean();
   return { items: items.slice(0, limit), nextCursor: items.length > limit ? String(offset + limit) : null };
 }
-module.exports = { list, one, mutate, history, recoverable, safeCollection, decodeId, patchBody, version };
+module.exports = {
+  list,
+  one,
+  mutate,
+  history,
+  recoverable,
+  safeCollection,
+  decodeId,
+  patchBody,
+  version,
+  target,
+  row,
+  mask: view
+};

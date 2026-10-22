@@ -1,3 +1,9 @@
+## Unreleased — Database Explorer DB3 (2026-10-22)
+
+- Add Metronic DB3 Query Builder with typed, safe, paginated read-only filters (80% auto loading), server-compiled Aggregation count/sum/avg/min/max, and index inspection.
+- Restrict index management to small collections and nonunique/nonsparse/non-TTL DB3-named indexes, with recent auth, CSRF, exact-name confirmation and pre-mutation audit; forbid arbitrary operators, pipelines, destructive stages and system index drops.
+- Add independent database.query.read, database.index.read and database.index.write grants; vi/en labels and contextual Admin guide. Runbook: docs/DATABASE_EXPLORER_DB3.md. No Full CI.
+
 ## Unreleased — Database Explorer DB2 (2026-10-22)
 
 - Admin → Advanced System → Database Explorer: Metronic collection drill-down and paged documents (10 per batch, automatic loading at 80% scroll), masked JSON, exact-ID document create/patch/delete and snapshot restore; vi/en guides.

@@ -229,6 +229,30 @@ for (const action of ["create", "update", "delete", "restore"]) {
   });
 }
 
+// DB3 only accepts a restricted query/aggregation DSL; never raw MongoDB commands.
+for (const kind of ["query", "aggregate"]) {
+  router.post("/database-explorer/workbench/" + kind, async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    return res.apiSuccess(await services.databaseWorkbench[kind](req.body));
+  });
+}
+router.get("/database-explorer/workbench/indexes", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  return res.apiSuccess(await services.databaseWorkbench.indexes(req.query));
+});
+router.post("/database-explorer/workbench/index/preview", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  return res.apiSuccess({
+    name: services.databaseWorkbench.generatedName(services.databaseWorkbench.keys(req.body?.keys))
+  });
+});
+for (const action of ["create", "drop"]) {
+  router.post("/database-explorer/workbench/index/" + action, recentAuth, async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    return res.apiSuccess(await services.databaseWorkbench.modify(req, action));
+  });
+}
+
 router.get("/database-health", async (req, res) => {
   return res.apiSuccess(await services.databaseHealth.inspect({ force: req.query.force === "1" }));
 });
