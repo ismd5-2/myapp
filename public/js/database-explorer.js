@@ -1,6 +1,6 @@
 "use strict";
 
-window.renderDatabaseExplorer = async (host, alive) => {
+window.renderDatabaseExplorer = async (host, alive, has = () => false) => {
   const t = key => App.t(["database_explorer", key].join("."));
   const el = (tag, content = "", classes = "") => {
     const element = document.createElement(tag);
@@ -33,6 +33,8 @@ window.renderDatabaseExplorer = async (host, alive) => {
   let collectionPending = false;
   let databasePending = false;
   let debounce = null;
+  let documentCleanup = null;
+  let documentEpoch = 0;
   const requested = new URLSearchParams(location.search).get("db");
   let selected = requested || "";
 
@@ -47,7 +49,7 @@ window.renderDatabaseExplorer = async (host, alive) => {
   headingTitle.prepend(icon("data"));
   heading.append(headingTitle, el("div", t("subtitle"), "text-muted fs-7"));
   const actions = el("div", "", "d-flex align-items-center gap-3");
-  const readOnly = el("span", t("read_only"), "badge badge-light-success");
+  const readOnly = el("span", has("database.write") ? t("write_mode") : t("read_only"), "badge badge-light-success");
   const reload = el("button", t("refresh"), "btn btn-sm btn-light-primary");
   reload.type = "button";
   reload.prepend(icon("arrows-circle"));
@@ -104,7 +106,32 @@ window.renderDatabaseExplorer = async (host, alive) => {
   const notice = el("div", "", "text-muted fs-8 mt-3");
   body.append(tableWrap, empty, notice);
   tableCard.append(tableHead, body);
-  main.append(stats, tableCard, el("p", t("hint"), "text-muted fs-8 mt-4"));
+  const documentsHost = el("div");
+  main.append(stats, tableCard, documentsHost, el("p", t("hint"), "text-muted fs-8 mt-4"));
+  const showDocuments = async name => {
+    const epoch = ++documentEpoch;
+    documentCleanup?.();
+    documentCleanup = null;
+    documentsHost.replaceChildren();
+    if (!has("database.documents.read")) {
+      documentsHost.append(el("p", t("requires_document_grant"), "text-warning mt-4"));
+      return;
+    }
+    const databaseAtStart = selected;
+    try {
+      const done = await window.renderDatabaseDocuments(
+        documentsHost,
+        selected,
+        name,
+        () => !disposed && alive() && selected === databaseAtStart && epoch === documentEpoch,
+        has
+      );
+      if (disposed || !alive() || selected !== databaseAtStart || epoch !== documentEpoch) done?.();
+      else documentCleanup = done;
+    } catch (error) {
+      if (!disposed) App.toast(error.message, true);
+    }
+  };
   container.append(sidebar, main);
 
   const urlFor = name => {
@@ -132,6 +159,14 @@ window.renderDatabaseExplorer = async (host, alive) => {
         row.append(cell);
       }
     );
+    const nameCell = row.firstElementChild;
+    const link = el("a", item.name, "text-primary");
+    link.href = "#";
+    link.addEventListener("click", event => {
+      event.preventDefault();
+      void showDocuments(item.name);
+    });
+    nameCell.replaceChildren(link);
     rows.append(row);
   };
 
@@ -270,6 +305,8 @@ window.renderDatabaseExplorer = async (host, alive) => {
 
   return () => {
     disposed = true;
+    documentEpoch++;
+    documentCleanup?.();
     generation++;
     dbGeneration++;
     clearTimeout(debounce);

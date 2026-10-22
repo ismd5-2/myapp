@@ -87,7 +87,7 @@ test(
           return {
             tabTag: document.querySelector('[data-core-tab="explorer"]').tagName,
             collections: [...explorer.querySelectorAll("tbody tr")].map(row => row.cells[0]?.textContent),
-            readOnly: document.body.textContent.includes("DB1"),
+            db2Available: document.body.textContent.includes("DB2"),
             privateDataExposed: document.body.textContent.includes("DB1_PRIVATE_TEST_DOCUMENT"),
             overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
             dbNavigationTag: explorer.querySelector('nav a[href*="db="]')?.tagName
@@ -96,7 +96,7 @@ test(
         assert.equal(state.tabTag, "A", "Metronic top-level tabs use links, not buttons");
         assert.equal(state.dbNavigationTag, "A");
         assert.ok(state.collections.includes("orders"));
-        assert.equal(state.readOnly, true);
+        assert.equal(state.db2Available, true);
         assert.equal(state.privateDataExposed, false);
         assert.equal(state.overflow, false, "responsive viewport does not overflow horizontally");
         await inputs[1].click({ clickCount: 3 });

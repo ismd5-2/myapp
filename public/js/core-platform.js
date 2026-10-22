@@ -3129,7 +3129,7 @@ window.renderCorePlatform = async (panel, vi) => {
       else if (id === "cache") await renderCache();
       else if (id === "database") await renderDatabase();
       else if (id === "explorer") {
-        const dispose = await window.renderDatabaseExplorer(host, () => !destroyed && current === "explorer");
+        const dispose = await window.renderDatabaseExplorer(host, () => !destroyed && current === "explorer", has);
         if (destroyed || current !== id || !host.isConnected) dispose?.();
         else activeCleanup = dispose;
       } else if (id === "loadbalancer") await renderLoadBalancer();

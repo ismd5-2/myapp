@@ -205,6 +205,30 @@ router.get("/database-explorer/collections", async (req, res) => {
   return res.apiSuccess(await services.databaseExplorer.collections(req.query));
 });
 
+const recentAuth = require("../middleware/recentAuth");
+router.get("/database-explorer/documents", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  return res.apiSuccess(await services.databaseDocuments.list(req.query));
+});
+router.get("/database-explorer/document", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  return res.apiSuccess(await services.databaseDocuments.one(req.query));
+});
+router.get("/database-explorer/recoverable", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  return res.apiSuccess(await services.databaseDocuments.recoverable(req.query));
+});
+router.get("/database-explorer/history", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  return res.apiSuccess(await services.databaseDocuments.history(req.query));
+});
+for (const action of ["create", "update", "delete", "restore"]) {
+  router.post("/database-explorer/document/" + action, recentAuth, async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    return res.apiSuccess(await services.databaseDocuments.mutate(req, action), action === "create" ? 201 : 200);
+  });
+}
+
 router.get("/database-health", async (req, res) => {
   return res.apiSuccess(await services.databaseHealth.inspect({ force: req.query.force === "1" }));
 });
