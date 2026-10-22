@@ -31,8 +31,30 @@ function command(input = {}) {
   } else if (name === "text") {
     if (typeof a.text !== "string" || !a.text.length || a.text.length > 4000 || a.text.includes("\0")) invalid();
     args = { text: a.text };
+  } else if (["app_diagnose", "app_launch"].includes(name)) {
+    args = { packageName: packageName(a.packageName) };
   } else invalid();
   return { requestId: input.requestId, name, args };
+}
+function packageName(value) {
+  if (
+    typeof value !== "string" ||
+    value.length > 180 ||
+    !/^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/.test(value)
+  )
+    invalid();
+  return value;
+}
+function diagnostics(input) {
+  if (
+    !input ||
+    typeof input !== "object" ||
+    typeof input.running !== "boolean" ||
+    typeof input.log !== "string" ||
+    input.log.length > 8500
+  )
+    invalid();
+  return { packageName: packageName(input.packageName), running: input.running, log: input.log };
 }
 function hash(value) {
   return crypto.createHash("sha256").update(value).digest("hex");
@@ -172,4 +194,4 @@ function network(input) {
     flows
   };
 }
-module.exports = { deviceId, command, hash, digest, frame, snapshot, network };
+module.exports = { deviceId, command, hash, digest, frame, snapshot, network, diagnostics };

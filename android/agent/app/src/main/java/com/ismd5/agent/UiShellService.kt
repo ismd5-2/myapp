@@ -14,6 +14,55 @@ class UiShellService : IUiShell.Stub() {
 
     override fun selectAgentIme():String=error("IME_SWITCH_DISABLED")
 
+    override fun diagnoseApp(packageName: String): String {
+        checkShell()
+        AppCrashDiagnostics.validatePackage(packageName)
+        val installed = tryRun(listOf("/system/bin/pm", "path", packageName)).startsWith("package:")
+        check(installed) { "APP_NOT_INSTALLED" }
+        val processIds = tryRun(listOf("/system/bin/pidof", packageName))
+        // Shell UID can read Android's crash log buffer; no persistent log collection.
+        val raw = runFileBacked(listOf("/system/bin/logcat", "-d", "-b", "crash",
+            "-t", "600", "-v", "threadtime"), 8)
+        return org.json.JSONObject()
+            .put("packageName",packageName)
+            .put("running",processIds.isNotBlank())
+            .put("log",AppCrashDiagnostics.extract(packageName,raw))
+            .toString()
+    }
+
+    override fun launchApp(packageName: String): String {
+        checkShell()
+        AppCrashDiagnostics.validatePackage(packageName)
+        val installed = tryRun(listOf("/system/bin/pm", "path", packageName)).startsWith("package:")
+        check(installed) { "APP_NOT_INSTALLED" }
+        // Only launch the installed launcher app; no arbitrary shell command or intent extras.
+        val output = runFileBacked(listOf("/system/bin/monkey", "-p", packageName,
+            "-c", "android.intent.category.LAUNCHER", "1"), 12)
+        check(!output.contains("No activities found") && !output.contains("Events injected: 0")) {
+            "APP_LAUNCH_FAILED"
+        }
+        return org.json.JSONObject().put("packageName",packageName).put("launched",true).toString()
+    }
+
+    private fun tryRun(argv: List<String>): String =
+        runCatching { run(argv, 4) }.getOrDefault("")
+
+    private fun runFileBacked(argv: List<String>, timeoutSeconds: Long): String {
+        val file=File.createTempFile("agent-app-diagnostics-", ".log", File("/data/local/tmp"))
+        try {
+            val process=ProcessBuilder(argv).redirectErrorStream(true)
+                .redirectOutput(file).start()
+            try {
+                if (!process.waitFor(timeoutSeconds, TimeUnit.SECONDS)) {
+                    process.destroyForcibly()
+                    throw IOException("APP_DIAGNOSTICS_TIMEOUT")
+                }
+                check(process.exitValue()==0) { "APP_DIAGNOSTICS_FAILED" }
+                return file.readText(Charsets.UTF_8).takeLast(160_000)
+            } finally { process.destroy() }
+        } finally { file.delete() }
+    }
+
     override fun dumpUi(): String {
         checkShell()
         val file = File("/data/local/tmp/uiagent-${Process.myPid()}.xml")

@@ -53,7 +53,13 @@ const errorCodes = new Set([
   "ACCESSIBILITY_TIMEOUT",
   "ACCESSIBILITY_NO_WINDOW",
   "ACTION_REJECTED",
-  "ACTION_FAILED"
+  "ACTION_FAILED",
+  "ADB_SHELL_REQUIRED",
+  "APP_NOT_INSTALLED",
+  "APP_LAUNCH_FAILED",
+  "APP_PACKAGE_INVALID",
+  "APP_DIAGNOSTICS_FAILED",
+  "APP_DIAGNOSTICS_TIMEOUT"
 ]);
 const receiptUpdate = {
   $set: { historyCleared: true },
@@ -267,7 +273,7 @@ async function dispatchInternal(req, id) {
     await Command.updateOne({ requestId: cmd.requestId }, { $set: { state: "unknown" } });
     return { requestId: cmd.requestId, state: "unknown" };
   }
-  if (!["inspect", "capture", "network_stop"].includes(cmd.name)) {
+  if (!["inspect", "capture", "network_stop", "app_diagnose"].includes(cmd.name)) {
     agent.snapshot = null;
     agent.inspectRequestId = null;
     emit(id, "android:snapshot", { snapshotId: null, elements: [] });
@@ -463,6 +469,15 @@ function init(io) {
             agent.snapshot = protocol.snapshot(data.data);
             agent.inspectRequestId = record.requestId;
             emit(id, "android:snapshot", agent.snapshot);
+          }
+          if (state === "succeeded" && record.action === "app_diagnose") {
+            const diagnosis = protocol.diagnostics(data.data);
+            // Ephemeral only: do not put logs in Mongo, command receipts, audit, or console.
+            // Forward only to authenticated Admin viewers with write permission.
+            for (const [viewer, watched] of watchers) {
+              if (watched === id && canWatch(viewer) && permissions.can(viewer.data.user, "android.write"))
+                viewer.emit("android:diagnostics", { id, requestId: record.requestId, ...diagnosis });
+            }
           }
           clearTimeout(timers.get(record.requestId));
           timers.delete(record.requestId);

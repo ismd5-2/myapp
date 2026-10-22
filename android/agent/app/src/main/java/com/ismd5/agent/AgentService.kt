@@ -218,6 +218,14 @@ class AgentService : Service() {
             val args = payload.optJSONObject("args") ?: JSONObject()
             val data = when (payload.getString("name")) {
                 "network_stop" -> { stopService(Intent(this, InspectorVpnService::class.java)); JSONObject() }
+                "app_launch" -> {
+                    val pkg=AppCrashDiagnostics.validatePackage(args.getString("packageName"))
+                    JSONObject(active!!.launchApp(pkg))
+                }
+                "app_diagnose" -> {
+                    val pkg=AppCrashDiagnostics.validatePackage(args.getString("packageName"))
+                    JSONObject(active!!.diagnoseApp(pkg))
+                }
                 "inspect" -> inspect().json()
                 "capture" -> { sendFrame(current); JSONObject() }
                 "tap_element" -> {
@@ -248,7 +256,7 @@ class AgentService : Service() {
             }
             response.put("ok", true).put("data", data)
         } catch(e:Exception) {
-            val codes=setOf("CONTROL_OFFLINE","CONTROL_DISABLED","INSPECT_REQUIRED","SNAPSHOT_CHANGED","SNAPSHOT_EXPIRED","UI_CHANGED","ELEMENT_MISSING","ELEMENT_UNAVAILABLE","ELEMENT_NOT_CLICKABLE","ELEMENT_INVISIBLE","IME_NOT_ENABLED","IME_NOT_SELECTED","INPUT_ACCESS_REQUIRED","INPUT_UNSUPPORTED","INPUT_NOT_FOCUSED","INPUT_REJECTED","INPUT_RESULT_UNKNOWN","ACTION_RESULT_UNKNOWN","ACCESSIBILITY_TIMEOUT","ACCESSIBILITY_NO_WINDOW","ACTION_REJECTED")
+            val codes=setOf("CONTROL_OFFLINE","CONTROL_DISABLED","INSPECT_REQUIRED","SNAPSHOT_CHANGED","SNAPSHOT_EXPIRED","UI_CHANGED","ELEMENT_MISSING","ELEMENT_UNAVAILABLE","ELEMENT_NOT_CLICKABLE","ELEMENT_INVISIBLE","IME_NOT_ENABLED","IME_NOT_SELECTED","INPUT_ACCESS_REQUIRED","INPUT_UNSUPPORTED","INPUT_NOT_FOCUSED","INPUT_REJECTED","INPUT_RESULT_UNKNOWN","ACTION_RESULT_UNKNOWN","ACCESSIBILITY_TIMEOUT","ACCESSIBILITY_NO_WINDOW","ACTION_REJECTED","ADB_SHELL_REQUIRED","APP_NOT_INSTALLED","APP_LAUNCH_FAILED","APP_PACKAGE_INVALID","APP_DIAGNOSTICS_FAILED","APP_DIAGNOSTICS_TIMEOUT")
             val code=e.message?.takeIf {it in codes} ?: "ACTION_FAILED"
             response.put("ok",false).put("errorCode",code)
             if(code.endsWith("RESULT_UNKNOWN")) response.put("unknown",true)

@@ -61,6 +61,9 @@ class AgentAccessibilityService:AccessibilityService() {
         return result.get()
     }
     val control=object:IUiShell.Stub() {
+        // Crash diagnostics are available only with an authenticated shell UID 2000 binder.
+        override fun diagnoseApp(packageName:String):String=error("ADB_SHELL_REQUIRED")
+        override fun launchApp(packageName:String):String=error("ADB_SHELL_REQUIRED")
         override fun shellUid()=Process.myUid()
         override fun dumpUi():String=onMain {
             val root=rootInActiveWindow ?: error("ACCESSIBILITY_NO_WINDOW")
