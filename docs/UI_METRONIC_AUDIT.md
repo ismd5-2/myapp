@@ -10,32 +10,32 @@
 - `node scripts/audit-ui-metronic.js`: thống kê dễ đọc; `--json`: xuất inventory; `--write`: tạo `docs/UI0_METRONIC_INVENTORY.json`.
 - Dòng đánh dấu là **gợi ý truy vết**, quét theo regex từng dòng; không hiểu đầy đủ AST/EJS, code tạo động, plugin khởi tạo gián tiếp, CSS runtime hay addon cài đặt ngoài repository. Số dòng và số lần khớp **không phải** số lỗi và có thể có false positive.
 
-## 2. Baseline đã đo
+## 2. Baseline đã đo (cập nhật phạm vi addon UI)
 
 | Nhóm file | Số file |
 | --- | ---: |
 | App JS (`public/js/*.js`, ngoại trừ vendor/demo) | 59 |
 | Admin JS (bao gồm `public/js/admin.js`) | 19 |
 | Views EJS/HTML | 58 |
-| UI ví dụ addon | 43 |
+| UI ví dụ addon | 101 |
 | CSS first-party | 6 |
-| **Tổng** | **185** |
+| **Tổng** | **243** |
 
 | Dấu hiệu tìm kiếm | File có khớp | Số vị trí khớp | Phân loại |
 | --- | ---: | ---: | --- |
-| Bảng HTML hoặc bảng dựng DOM | 35 | 57 | Kiểm tra DataTables |
-| `App.infiniteTable` | 24 | 38 | Giữ cơ chế 80% |
-| Tab/nav nghi vấn đang dựng tay | 85 | 204 | **Ứng viên**, rất nhiều `btn-light-primary` là action hợp lệ |
-| Textarea | 29 | 63 | Autosize |
-| Select | 36 | 85 | Select2 khi có ích |
-| Trường upload file | 14 | 21 | DropzoneJS khi phù hợp |
-| Maxlength HTML/JS | 39 | 124 | Bootstrap Maxlength |
+| Bảng HTML hoặc bảng dựng DOM | 37 | 59 | Kiểm tra DataTables |
+| App.infiniteTable | 27 | 45 | Giữ cơ chế 80% |
+| Tab/nav nghi vấn đang dựng tay | 90 | 218 | Ứng viên, cần kiểm tra thủ công |
+| Textarea | 31 | 66 | Autosize / editor ngoại lệ |
+| Select | 37 | 87 | Select2 khi có ích |
+| Trường upload file | 15 | 22 | Dropzone / ngoại lệ cụ thể |
+| Maxlength HTML/JS | 45 | 152 | Bootstrap Maxlength |
 | Bộ đếm ký tự tùy biến | 1 | 6 | Khả năng hợp nhất |
-| Clipboard | 14 | 18 | Dùng adapter Metronic nếu tương thích |
-| Toast API | 68 | 394 | Thống nhất kiểu hiển thị |
-| DOM listeners | 96 | 557 | Kiểm tra cleanup sau AJAX |
-| HTML mutation | 8 | 17 | Rà XSS/sanitization, không tự coi là lỗi |
-| CSS `!important` | 6 | 59 | Rà quy tắc cascade/responsive |
+| Clipboard | 16 | 22 | Adapter / fallback |
+| Toast API | 75 | 447 | Thống nhất hiển thị |
+| DOM listeners | 152 | 686 | Cleanup AJAX |
+| HTML mutation | 12 | 24 | Rà sanitization, không tự coi lỗi |
+| CSS !important | 6 | 59 | Rà cascade/responsive |
 
 Không phát hiện lời gọi trực tiếp `DataTable()`, `autosize()`, `select2()`, `flatpickr()`, `Dropzone()` trong phạm vi mã tự viết theo các mẫu đã quét. **Không suy ra plugin chưa được sử dụng ở runtime**: có thể có plugin khai báo bằng data attribute, bộ tải chung, mã minify, hoặc mã đặt ở nơi khác.
 
@@ -80,7 +80,7 @@ Các số dòng là dòng baseline; cần đối chiếu lại khi source thay �
 - [x] Kiểm tra các plugin globals và bundle Metronic trên Admin có đăng nhập trong fixture VPS2; **version production chưa đối chiếu** (xem [UI0_BROWSER_ACCEPTANCE.md](UI0_BROWSER_ACCEPTANCE.md)).
 - [x] Kiểm tra plugin runtime trên public production: jQuery 3.7.1, Bootstrap 5.3.2, Dropzone 5.9.3; còn thiếu exact Metronic/Select2/Autosize/Flatpickr version và auth Admin. Xem [UI0_PRODUCTION_REVIEW.md](UI0_PRODUCTION_REVIEW.md).
 - [x] Kiểm kê **18 installed addons production**: version, enabled, health, active digest/ui.js (chỉ đọc).
-- [ ] Browser review các **màn hình riêng tư và 18 Addons đã cài** (cần phiên Admin hợp lệ).
+- [x] Đã review màn hình chính riêng tư và 18 installed addons ở vi/en/light; chưa phải full cross-product hoặc mọi tab con. Xem UI0_ACCEPTANCE_RESULT.md.
 - [x] Chụp 9 screenshot public production (/, đăng nhập, đăng ký × 320/390/1280).
 - [ ] Private production vi/en, light/dark, keyboard, 320/390/desktop cần thêm bằng chứng.
 - [x] Lập [ma trận source→API ứng viên 37 file](UI0_TABLE_API_MATRIX.md) và đối chiếu sâu các API core đã có contract trong mã.
@@ -93,3 +93,7 @@ Các số dòng là dòng baseline; cần đối chiếu lại khi source thay �
 ## 6. Tiếp tục nghiệm thu production
 
 Xem [UI0_PRODUCTION_CONTINUATION.md](UI0_PRODUCTION_CONTINUATION.md) để đối chiếu phạm vi private/18 addons đã kiểm tra, API và Infinite Scroll 80%, kết quả bàn phím, version bundle và các mục còn thiếu. UI0 vẫn chưa hoàn tất; chưa bắt đầu UI1.
+
+## 7. Kết quả cuối lượt kiểm tra
+
+Xem [UI0_ACCEPTANCE_RESULT.md](UI0_ACCEPTANCE_RESULT.md) và [UI0_COMPONENT_DISPOSITIONS.md](UI0_COMPONENT_DISPOSITIONS.md). Bộ quét bao gồm entry UI khai báo trong addon.json/bundle.json, lưu mọi dòng evidence; 243 file và 234 vị trí component đã phân loại. Full production sign-off vẫn CHƯA ĐẠT với defect/BLOCKED cụ thể, không mở UI1.

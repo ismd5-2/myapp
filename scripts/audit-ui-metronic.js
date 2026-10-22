@@ -86,7 +86,11 @@ function isFirstParty(file) {
   if (file.startsWith("examples/addons/")) {
     // Count addon UI, not API/service/database implementation.
     if (/\.(ejs|html|css)$/.test(file)) return true;
-    return /\/(?:assets|views)\//.test(file);
+    return (
+      /\/(?:assets|views)\//.test(file) ||
+      /^examples\/addons\/[^/]+\/ui\.js$/.test(file) ||
+      file === "examples/addons/_shared/osint-ui.js"
+    );
   }
   return true;
 }
@@ -114,7 +118,7 @@ function walk(candidate, results) {
       const matches = [...lines[index].matchAll(pattern)];
       if (!matches.length) continue;
       count += matches.length;
-      if (evidence.length < 8) evidence.push(index + 1);
+      evidence.push(index + 1);
     }
     if (count) features[name] = { count, lines: evidence, priority: priority[name] };
   }

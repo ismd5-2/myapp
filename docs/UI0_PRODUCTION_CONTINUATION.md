@@ -60,3 +60,7 @@ Trên đúng worktree PR trước lượt cập nhật tài liệu:
 
 UI1 chỉ bắt đầu sau khi UI0 đủ điều kiện theo yêu cầu của người dùng. Không đổi Draft để kích hoạt CI, không dispatch workflow có deployment, không chạy Full CI. Fast CI trước lượt này tại commit 45cd907: 33/33 PASS, 0 fail/skip. Fast CI cho commit tài liệu mới sẽ được ghi trong PR sau khi chạy; GitHub CI skipped do Draft không tính là PASS.
 
+
+## Cập nhật sau lượt này
+
+[UI0_ACCEPTANCE_RESULT.md](UI0_ACCEPTANCE_RESULT.md) thay thế các nhận định chưa rõ: Backups hiện render bảng 4 bản; Outbox API trả 0 và thiếu empty-state; OSINT có App undefined. Kiểm kê mới 243 file và quyết định component theo từng vị trí nằm trong UI0_COMPONENT_DISPOSITIONS.md.

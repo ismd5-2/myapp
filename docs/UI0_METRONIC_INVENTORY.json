@@ -1,7 +1,14 @@
 {
   "schemaVersion": 1,
   "disclaimer": "Static regex inventory only; each hit is a review candidate, never an automatically verified defect. Vendor/bundle/native Android UI excluded.",
-  "roots": ["public/js", "public/custom", "public/css", "views", "examples/addons", "routers/pages.ejs"],
+  "roots": [
+    "public/js",
+    "public/custom",
+    "public/css",
+    "views",
+    "examples/addons",
+    "routers/pages.ejs"
+  ],
   "excludedPrefixes": [
     "public/default/",
     "public/plugins/",
@@ -11,9 +18,9 @@
     "public/js/widgets.bundle.js",
     "public/css/style.bundle.css"
   ],
-  "scannedFiles": 185,
+  "scannedFiles": 243,
   "areas": {
-    "addon": 43,
+    "addon": 101,
     "custom-css": 6,
     "app-js": 59,
     "admin": 19,
@@ -21,52 +28,52 @@
   },
   "totals": {
     "textarea": {
-      "occurrences": 63,
-      "files": 29
+      "occurrences": 66,
+      "files": 31
     },
     "fileInput": {
-      "occurrences": 21,
-      "files": 14
+      "occurrences": 22,
+      "files": 15
     },
     "clipboard": {
-      "occurrences": 18,
-      "files": 14
+      "occurrences": 22,
+      "files": 16
     },
     "domEvent": {
-      "occurrences": 557,
-      "files": 96
+      "occurrences": 686,
+      "files": 152
     },
     "tabCandidate": {
-      "occurrences": 204,
-      "files": 85
+      "occurrences": 218,
+      "files": 90
     },
     "select": {
-      "occurrences": 85,
-      "files": 36
+      "occurrences": 87,
+      "files": 37
     },
     "toastApi": {
-      "occurrences": 394,
-      "files": 68
+      "occurrences": 447,
+      "files": 75
     },
     "maxLength": {
-      "occurrences": 124,
-      "files": 39
+      "occurrences": 152,
+      "files": 45
     },
     "htmlMutation": {
-      "occurrences": 17,
-      "files": 8
+      "occurrences": 24,
+      "files": 12
     },
     "tableMarkup": {
-      "occurrences": 57,
-      "files": 35
+      "occurrences": 59,
+      "files": 37
     },
     "swal": {
-      "occurrences": 153,
-      "files": 49
+      "occurrences": 177,
+      "files": 55
     },
     "infiniteTable": {
-      "occurrences": 38,
-      "files": 24
+      "occurrences": 45,
+      "files": 27
     },
     "importantCss": {
       "occurrences": 59,
@@ -128,22 +135,36 @@
       "features": {
         "textarea": {
           "count": 4,
-          "lines": [27, 71, 148, 219],
+          "lines": [
+            27,
+            71,
+            148,
+            219
+          ],
           "priority": "P1"
         },
         "fileInput": {
           "count": 1,
-          "lines": [225],
+          "lines": [
+            225
+          ],
           "priority": "P1"
         },
         "clipboard": {
           "count": 1,
-          "lines": [44],
+          "lines": [
+            44
+          ],
           "priority": "P1"
         },
         "domEvent": {
           "count": 4,
-          "lines": [109, 173, 245, 261],
+          "lines": [
+            109,
+            173,
+            245,
+            261
+          ],
           "priority": "P0"
         }
       }
@@ -156,12 +177,19 @@
       "features": {
         "tabCandidate": {
           "count": 2,
-          "lines": [65, 102],
+          "lines": [
+            65,
+            102
+          ],
           "priority": "P0"
         },
         "domEvent": {
           "count": 3,
-          "lines": [17, 25, 104],
+          "lines": [
+            17,
+            25,
+            104
+          ],
           "priority": "P0"
         }
       }
@@ -174,32 +202,70 @@
       "features": {
         "textarea": {
           "count": 3,
-          "lines": [179, 231, 248],
+          "lines": [
+            179,
+            231,
+            248
+          ],
           "priority": "P1"
         },
         "select": {
           "count": 2,
-          "lines": [412, 420],
+          "lines": [
+            412,
+            420
+          ],
           "priority": "P1"
         },
         "fileInput": {
           "count": 2,
-          "lines": [386, 704],
+          "lines": [
+            386,
+            704
+          ],
           "priority": "P1"
         },
         "clipboard": {
           "count": 1,
-          "lines": [42],
+          "lines": [
+            42
+          ],
           "priority": "P1"
         },
         "toastApi": {
           "count": 18,
-          "lines": [20, 43, 193, 274, 306, 331, 484, 486],
+          "lines": [
+            20,
+            43,
+            193,
+            274,
+            306,
+            331,
+            484,
+            486,
+            492,
+            530,
+            532,
+            548,
+            718,
+            740,
+            742,
+            801,
+            812,
+            821
+          ],
           "priority": "P0"
         },
         "domEvent": {
           "count": 6,
-          "lines": [191, 311, 462, 538, 735, 791],
+          "lines": [
+            191,
+            311,
+            462,
+            538,
+            735,
+            791
+          ],
           "priority": "P0"
         }
       }
@@ -212,37 +278,58 @@
       "features": {
         "tabCandidate": {
           "count": 1,
-          "lines": [130],
+          "lines": [
+            130
+          ],
           "priority": "P0"
         },
         "textarea": {
           "count": 3,
-          "lines": [23, 319, 408],
+          "lines": [
+            23,
+            319,
+            408
+          ],
           "priority": "P1"
         },
         "select": {
           "count": 2,
-          "lines": [62, 396],
+          "lines": [
+            62,
+            396
+          ],
           "priority": "P1"
         },
         "maxLength": {
           "count": 1,
-          "lines": [315],
+          "lines": [
+            315
+          ],
           "priority": "P1"
         },
         "clipboard": {
           "count": 1,
-          "lines": [40],
+          "lines": [
+            40
+          ],
           "priority": "P1"
         },
         "toastApi": {
           "count": 1,
-          "lines": [32],
+          "lines": [
+            32
+          ],
           "priority": "P0"
         },
         "domEvent": {
           "count": 5,
-          "lines": [132, 138, 274, 371, 433],
+          "lines": [
+            132,
+            138,
+            274,
+            371,
+            433
+          ],
           "priority": "P0"
         }
       }
@@ -255,17 +342,25 @@
       "features": {
         "toastApi": {
           "count": 1,
-          "lines": [192],
+          "lines": [
+            192
+          ],
           "priority": "P0"
         },
         "domEvent": {
           "count": 3,
-          "lines": [103, 117, 185],
+          "lines": [
+            103,
+            117,
+            185
+          ],
           "priority": "P0"
         },
         "htmlMutation": {
           "count": 1,
-          "lines": [56],
+          "lines": [
+            56
+          ],
           "priority": "P1"
         }
       }
@@ -278,17 +373,25 @@
       "features": {
         "tableMarkup": {
           "count": 2,
-          "lines": [364, 422],
+          "lines": [
+            364,
+            422
+          ],
           "priority": "P0"
         },
         "domEvent": {
           "count": 1,
-          "lines": [491],
+          "lines": [
+            491
+          ],
           "priority": "P0"
         },
         "htmlMutation": {
           "count": 2,
-          "lines": [366, 424],
+          "lines": [
+            366,
+            424
+          ],
           "priority": "P1"
         }
       }
@@ -301,37 +404,59 @@
       "features": {
         "tabCandidate": {
           "count": 1,
-          "lines": [328],
+          "lines": [
+            328
+          ],
           "priority": "P0"
         },
         "textarea": {
           "count": 2,
-          "lines": [25, 40],
+          "lines": [
+            25,
+            40
+          ],
           "priority": "P1"
         },
         "select": {
           "count": 2,
-          "lines": [89, 287],
+          "lines": [
+            89,
+            287
+          ],
           "priority": "P1"
         },
         "maxLength": {
           "count": 2,
-          "lines": [201, 285],
+          "lines": [
+            201,
+            285
+          ],
           "priority": "P1"
         },
         "clipboard": {
           "count": 2,
-          "lines": [47],
+          "lines": [
+            47
+          ],
           "priority": "P1"
         },
         "swal": {
           "count": 2,
-          "lines": [447, 459],
+          "lines": [
+            447,
+            459
+          ],
           "priority": "P1"
         },
         "domEvent": {
           "count": 5,
-          "lines": [163, 218, 330, 477, 528],
+          "lines": [
+            163,
+            218,
+            330,
+            477,
+            528
+          ],
           "priority": "P0"
         }
       }
@@ -344,27 +469,46 @@
       "features": {
         "textarea": {
           "count": 1,
-          "lines": [254],
+          "lines": [
+            254
+          ],
           "priority": "P1"
         },
         "maxLength": {
           "count": 2,
-          "lines": [143, 222],
+          "lines": [
+            143,
+            222
+          ],
           "priority": "P1"
         },
         "clipboard": {
           "count": 1,
-          "lines": [266],
+          "lines": [
+            266
+          ],
           "priority": "P1"
         },
         "toastApi": {
           "count": 7,
-          "lines": [124, 126, 201, 203, 267, 290, 292],
+          "lines": [
+            124,
+            126,
+            201,
+            203,
+            267,
+            290,
+            292
+          ],
           "priority": "P0"
         },
         "domEvent": {
           "count": 3,
-          "lines": [99, 165, 233],
+          "lines": [
+            99,
+            165,
+            233
+          ],
           "priority": "P0"
         }
       }
@@ -377,27 +521,43 @@
       "features": {
         "textarea": {
           "count": 3,
-          "lines": [25, 135, 375],
+          "lines": [
+            25,
+            135,
+            375
+          ],
           "priority": "P1"
         },
         "select": {
           "count": 2,
-          "lines": [147, 213],
+          "lines": [
+            147,
+            213
+          ],
           "priority": "P1"
         },
         "fileInput": {
           "count": 1,
-          "lines": [140],
+          "lines": [
+            140
+          ],
           "priority": "P1"
         },
         "clipboard": {
           "count": 1,
-          "lines": [42],
+          "lines": [
+            42
+          ],
           "priority": "P1"
         },
         "domEvent": {
           "count": 4,
-          "lines": [179, 260, 345, 417],
+          "lines": [
+            179,
+            260,
+            345,
+            417
+          ],
           "priority": "P0"
         }
       }
@@ -410,12 +570,21 @@
       "features": {
         "toastApi": {
           "count": 4,
-          "lines": [115, 144, 146, 153],
+          "lines": [
+            115,
+            144,
+            146,
+            153
+          ],
           "priority": "P0"
         },
         "domEvent": {
           "count": 3,
-          "lines": [107, 121, 157],
+          "lines": [
+            107,
+            121,
+            157
+          ],
           "priority": "P0"
         }
       }
@@ -428,47 +597,79 @@
       "features": {
         "textarea": {
           "count": 2,
-          "lines": [85, 313],
+          "lines": [
+            85,
+            313
+          ],
           "priority": "P1"
         },
         "select": {
           "count": 2,
-          "lines": [92, 126],
+          "lines": [
+            92,
+            126
+          ],
           "priority": "P1"
         },
         "fileInput": {
           "count": 1,
-          "lines": [90],
+          "lines": [
+            90
+          ],
           "priority": "P1"
         },
         "maxLength": {
           "count": 5,
-          "lines": [73, 80, 88, 114, 159],
+          "lines": [
+            73,
+            80,
+            88,
+            114,
+            159
+          ],
           "priority": "P1"
         },
         "clipboard": {
           "count": 2,
-          "lines": [312],
+          "lines": [
+            312
+          ],
           "priority": "P1"
         },
         "toastApi": {
           "count": 7,
-          "lines": [296, 301, 344, 391, 409, 412, 432],
+          "lines": [
+            296,
+            301,
+            344,
+            391,
+            409,
+            412,
+            432
+          ],
           "priority": "P0"
         },
         "swal": {
           "count": 1,
-          "lines": [406],
+          "lines": [
+            406
+          ],
           "priority": "P1"
         },
         "domEvent": {
           "count": 3,
-          "lines": [216, 234, 268],
+          "lines": [
+            216,
+            234,
+            268
+          ],
           "priority": "P0"
         },
         "htmlMutation": {
           "count": 1,
-          "lines": [94],
+          "lines": [
+            94
+          ],
           "priority": "P1"
         }
       }
@@ -481,27 +682,121 @@
       "features": {
         "textarea": {
           "count": 1,
-          "lines": [315],
+          "lines": [
+            315
+          ],
           "priority": "P1"
         },
         "maxLength": {
           "count": 2,
-          "lines": [97, 318],
+          "lines": [
+            97,
+            318
+          ],
           "priority": "P1"
         },
         "clipboard": {
           "count": 1,
-          "lines": [68],
+          "lines": [
+            68
+          ],
           "priority": "P1"
         },
         "toastApi": {
           "count": 6,
-          "lines": [69, 71, 129, 131, 424, 449],
+          "lines": [
+            69,
+            71,
+            129,
+            131,
+            424,
+            449
+          ],
           "priority": "P0"
         },
         "domEvent": {
           "count": 2,
-          "lines": [117, 452],
+          "lines": [
+            117,
+            452
+          ],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/_shared/osint-ui.js",
+      "area": "addon",
+      "bytes": 11924,
+      "lineCount": 307,
+      "features": {
+        "tableMarkup": {
+          "count": 1,
+          "lines": [
+            147
+          ],
+          "priority": "P0"
+        },
+        "infiniteTable": {
+          "count": 1,
+          "lines": [
+            194
+          ],
+          "priority": "P0"
+        },
+        "tabCandidate": {
+          "count": 2,
+          "lines": [
+            38,
+            101
+          ],
+          "priority": "P0"
+        },
+        "select": {
+          "count": 2,
+          "lines": [
+            62,
+            222
+          ],
+          "priority": "P1"
+        },
+        "maxLength": {
+          "count": 1,
+          "lines": [
+            67
+          ],
+          "priority": "P1"
+        },
+        "toastApi": {
+          "count": 8,
+          "lines": [
+            33,
+            82,
+            170,
+            181,
+            251,
+            266,
+            279,
+            303
+          ],
+          "priority": "P0"
+        },
+        "swal": {
+          "count": 2,
+          "lines": [
+            179,
+            249
+          ],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 4,
+          "lines": [
+            41,
+            76,
+            257,
+            301
+          ],
           "priority": "P0"
         }
       }
@@ -521,7 +816,9 @@
       "features": {
         "maxLength": {
           "count": 1,
-          "lines": [15],
+          "lines": [
+            15
+          ],
           "priority": "P1"
         }
       }
@@ -534,22 +831,52 @@
       "features": {
         "tabCandidate": {
           "count": 1,
-          "lines": [65],
+          "lines": [
+            65
+          ],
           "priority": "P0"
         },
         "toastApi": {
           "count": 5,
-          "lines": [82, 118, 168, 180, 182],
+          "lines": [
+            82,
+            118,
+            168,
+            180,
+            182
+          ],
           "priority": "P0"
         },
         "swal": {
           "count": 1,
-          "lines": [75],
+          "lines": [
+            75
+          ],
           "priority": "P1"
         },
         "domEvent": {
           "count": 4,
-          "lines": [74, 139, 140, 164],
+          "lines": [
+            74,
+            139,
+            140,
+            164
+          ],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/ai-voice-studio/ui.js",
+      "area": "addon",
+      "bytes": 579,
+      "lineCount": 13,
+      "features": {
+        "domEvent": {
+          "count": 1,
+          "lines": [
+            10
+          ],
           "priority": "P0"
         }
       }
@@ -562,23 +889,145 @@
       "features": {
         "tabCandidate": {
           "count": 1,
-          "lines": [50],
+          "lines": [
+            50
+          ],
           "priority": "P0"
         },
         "textarea": {
           "count": 1,
-          "lines": [13],
+          "lines": [
+            13
+          ],
           "priority": "P1"
         },
         "select": {
           "count": 3,
-          "lines": [19, 23, 32],
+          "lines": [
+            19,
+            23,
+            32
+          ],
           "priority": "P1"
         },
         "maxLength": {
           "count": 1,
-          "lines": [13],
+          "lines": [
+            13
+          ],
           "priority": "P1"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/api-tools/ui.js",
+      "area": "addon",
+      "bytes": 1554,
+      "lineCount": 44,
+      "features": {
+        "domEvent": {
+          "count": 1,
+          "lines": [
+            41
+          ],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/banking/ui.js",
+      "area": "addon",
+      "bytes": 33661,
+      "lineCount": 788,
+      "features": {
+        "tableMarkup": {
+          "count": 1,
+          "lines": [
+            228
+          ],
+          "priority": "P0"
+        },
+        "infiniteTable": {
+          "count": 2,
+          "lines": [
+            284,
+            686
+          ],
+          "priority": "P0"
+        },
+        "tabCandidate": {
+          "count": 1,
+          "lines": [
+            31
+          ],
+          "priority": "P0"
+        },
+        "maxLength": {
+          "count": 13,
+          "lines": [
+            130,
+            131,
+            133,
+            143,
+            307,
+            309,
+            311,
+            315,
+            316,
+            395,
+            483,
+            487,
+            726
+          ],
+          "priority": "P1"
+        },
+        "toastApi": {
+          "count": 13,
+          "lines": [
+            34,
+            99,
+            202,
+            220,
+            326,
+            443,
+            505,
+            545,
+            559,
+            640,
+            745,
+            756,
+            782
+          ],
+          "priority": "P0"
+        },
+        "swal": {
+          "count": 6,
+          "lines": [
+            157,
+            411,
+            424,
+            494,
+            541,
+            632
+          ],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 11,
+          "lines": [
+            34,
+            170,
+            194,
+            218,
+            318,
+            419,
+            484,
+            490,
+            750,
+            777,
+            785
+          ],
+          "priority": "P0"
         }
       }
     },
@@ -590,6 +1039,66 @@
       "features": {}
     },
     {
+      "path": "examples/addons/base64-tools/ui.js",
+      "area": "addon",
+      "bytes": 802,
+      "lineCount": 18,
+      "features": {
+        "domEvent": {
+          "count": 1,
+          "lines": [
+            15
+          ],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/code-formatter/ui.js",
+      "area": "addon",
+      "bytes": 804,
+      "lineCount": 18,
+      "features": {
+        "domEvent": {
+          "count": 1,
+          "lines": [
+            15
+          ],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/cron-expression/ui.js",
+      "area": "addon",
+      "bytes": 810,
+      "lineCount": 18,
+      "features": {
+        "domEvent": {
+          "count": 1,
+          "lines": [
+            15
+          ],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/developer-toolbox/ui.js",
+      "area": "addon",
+      "bytes": 4208,
+      "lineCount": 118,
+      "features": {
+        "domEvent": {
+          "count": 1,
+          "lines": [
+            115
+          ],
+          "priority": "P0"
+        }
+      }
+    },
+    {
       "path": "examples/addons/dns-ssl-monitor/assets/dns-ssl-monitor.js",
       "area": "addon",
       "bytes": 10372,
@@ -597,22 +1106,126 @@
       "features": {
         "maxLength": {
           "count": 2,
-          "lines": [45, 48],
+          "lines": [
+            45,
+            48
+          ],
           "priority": "P1"
         },
         "toastApi": {
           "count": 5,
-          "lines": [160, 162, 238, 242, 248],
+          "lines": [
+            160,
+            162,
+            238,
+            242,
+            248
+          ],
           "priority": "P0"
         },
         "swal": {
           "count": 1,
-          "lines": [193],
+          "lines": [
+            193
+          ],
           "priority": "P1"
         },
         "domEvent": {
           "count": 2,
-          "lines": [81, 227],
+          "lines": [
+            81,
+            227
+          ],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/dns-ssl-monitor/ui.js",
+      "area": "addon",
+      "bytes": 782,
+      "lineCount": 18,
+      "features": {
+        "domEvent": {
+          "count": 1,
+          "lines": [
+            15
+          ],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/domain-dns/ui.js",
+      "area": "addon",
+      "bytes": 773,
+      "lineCount": 18,
+      "features": {
+        "domEvent": {
+          "count": 1,
+          "lines": [
+            15
+          ],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/domain-network/ui.js",
+      "area": "addon",
+      "bytes": 5132,
+      "lineCount": 129,
+      "features": {
+        "toastApi": {
+          "count": 1,
+          "lines": [
+            56
+          ],
+          "priority": "P0"
+        },
+        "domEvent": {
+          "count": 2,
+          "lines": [
+            47,
+            126
+          ],
+          "priority": "P0"
+        },
+        "htmlMutation": {
+          "count": 1,
+          "lines": [
+            14
+          ],
+          "priority": "P1"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/email-tools/ui.js",
+      "area": "addon",
+      "bytes": 807,
+      "lineCount": 18,
+      "features": {
+        "domEvent": {
+          "count": 1,
+          "lines": [
+            15
+          ],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/favicon-generator/ui.js",
+      "area": "addon",
+      "bytes": 836,
+      "lineCount": 18,
+      "features": {
+        "domEvent": {
+          "count": 1,
+          "lines": [
+            15
+          ],
           "priority": "P0"
         }
       }
@@ -625,47 +1238,79 @@
       "features": {
         "tabCandidate": {
           "count": 2,
-          "lines": [103, 320],
+          "lines": [
+            103,
+            320
+          ],
           "priority": "P0"
         },
         "textarea": {
           "count": 1,
-          "lines": [63],
+          "lines": [
+            63
+          ],
           "priority": "P1"
         },
         "fileInput": {
           "count": 1,
-          "lines": [262],
+          "lines": [
+            262
+          ],
           "priority": "P1"
         },
         "maxLength": {
           "count": 2,
-          "lines": [84, 96],
+          "lines": [
+            84,
+            96
+          ],
           "priority": "P1"
         },
         "clipboard": {
           "count": 2,
-          "lines": [62],
+          "lines": [
+            62
+          ],
           "priority": "P1"
         },
         "toastApi": {
           "count": 5,
-          "lines": [19, 178, 180, 200, 202],
+          "lines": [
+            19,
+            178,
+            180,
+            200,
+            202
+          ],
           "priority": "P0"
         },
         "swal": {
           "count": 5,
-          "lines": [188, 307, 407, 420, 438],
+          "lines": [
+            188,
+            307,
+            407,
+            420,
+            438
+          ],
           "priority": "P1"
         },
         "domEvent": {
           "count": 5,
-          "lines": [136, 138, 147, 186, 208],
+          "lines": [
+            136,
+            138,
+            147,
+            186,
+            208
+          ],
           "priority": "P0"
         },
         "htmlMutation": {
           "count": 1,
-          "lines": [76],
+          "lines": [
+            76
+          ],
           "priority": "P1"
         }
       }
@@ -678,20 +1323,35 @@
       "features": {
         "tabCandidate": {
           "count": 1,
-          "lines": [130],
+          "lines": [
+            130
+          ],
           "priority": "P0"
         },
         "toastApi": {
           "count": 1,
-          "lines": [25],
+          "lines": [
+            25
+          ],
           "priority": "P0"
         },
         "domEvent": {
           "count": 3,
-          "lines": [132, 143, 162],
+          "lines": [
+            132,
+            143,
+            162
+          ],
           "priority": "P0"
         }
       }
+    },
+    {
+      "path": "examples/addons/file-manager/ui.js",
+      "area": "addon",
+      "bytes": 629,
+      "lineCount": 16,
+      "features": {}
     },
     {
       "path": "examples/addons/file-manager/views/public-files.ejs",
@@ -701,7 +1361,9 @@
       "features": {
         "maxLength": {
           "count": 1,
-          "lines": [18],
+          "lines": [
+            18
+          ],
           "priority": "P1"
         }
       }
@@ -714,42 +1376,92 @@
       "features": {
         "tableMarkup": {
           "count": 1,
-          "lines": [560],
+          "lines": [
+            560
+          ],
           "priority": "P0"
         },
         "infiniteTable": {
           "count": 2,
-          "lines": [487, 660],
+          "lines": [
+            487,
+            660
+          ],
           "priority": "P0"
         },
         "tabCandidate": {
           "count": 4,
-          "lines": [1287, 1481, 1490, 1491],
+          "lines": [
+            1287,
+            1481,
+            1490,
+            1491
+          ],
           "priority": "P0"
         },
         "select": {
           "count": 9,
-          "lines": [228, 394, 728, 836, 918, 980, 994, 1132],
+          "lines": [
+            228,
+            394,
+            728,
+            836,
+            918,
+            980,
+            994,
+            1132,
+            1206
+          ],
           "priority": "P1"
         },
         "fileInput": {
           "count": 1,
-          "lines": [355],
+          "lines": [
+            355
+          ],
           "priority": "P1"
         },
         "maxLength": {
           "count": 5,
-          "lines": [790, 1040, 1045, 1205, 1267],
+          "lines": [
+            790,
+            1040,
+            1045,
+            1205,
+            1267
+          ],
           "priority": "P1"
         },
         "toastApi": {
           "count": 1,
-          "lines": [50],
+          "lines": [
+            50
+          ],
           "priority": "P0"
         },
         "domEvent": {
           "count": 19,
-          "lines": [56, 77, 190, 230, 243, 302, 319, 358],
+          "lines": [
+            56,
+            77,
+            190,
+            230,
+            243,
+            302,
+            319,
+            358,
+            402,
+            739,
+            988,
+            1009,
+            1015,
+            1177,
+            1217,
+            1273,
+            1318,
+            1482,
+            1516
+          ],
           "priority": "P0"
         }
       }
@@ -769,7 +1481,11 @@
       "features": {
         "importantCss": {
           "count": 3,
-          "lines": [17, 589, 590],
+          "lines": [
+            17,
+            589,
+            590
+          ],
           "priority": "P2"
         }
       }
@@ -782,22 +1498,77 @@
       "features": {
         "tabCandidate": {
           "count": 1,
-          "lines": [354],
+          "lines": [
+            354
+          ],
           "priority": "P0"
         },
         "maxLength": {
           "count": 8,
-          "lines": [456, 600, 603, 605, 606, 608, 613, 806],
+          "lines": [
+            456,
+            600,
+            603,
+            605,
+            606,
+            608,
+            613,
+            806
+          ],
           "priority": "P1"
         },
         "toastApi": {
           "count": 7,
-          "lines": [166, 339, 505, 534, 643, 646, 823],
+          "lines": [
+            166,
+            339,
+            505,
+            534,
+            643,
+            646,
+            823
+          ],
           "priority": "P0"
         },
         "domEvent": {
           "count": 20,
-          "lines": [30, 33, 40, 46, 97, 168, 169, 287],
+          "lines": [
+            30,
+            33,
+            40,
+            46,
+            97,
+            168,
+            169,
+            287,
+            493,
+            496,
+            731,
+            732,
+            733,
+            738,
+            813,
+            885,
+            904,
+            915,
+            919,
+            920
+          ],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/food-order/ui.js",
+      "area": "addon",
+      "bytes": 799,
+      "lineCount": 20,
+      "features": {
+        "domEvent": {
+          "count": 1,
+          "lines": [
+            17
+          ],
           "priority": "P0"
         }
       }
@@ -810,7 +1581,10 @@
       "features": {
         "tabCandidate": {
           "count": 6,
-          "lines": [2, 3],
+          "lines": [
+            2,
+            3
+          ],
           "priority": "P0"
         }
       }
@@ -823,13 +1597,183 @@
       "features": {
         "tabCandidate": {
           "count": 2,
-          "lines": [27, 33],
+          "lines": [
+            27,
+            33
+          ],
           "priority": "P0"
         },
         "select": {
           "count": 1,
-          "lines": [26],
+          "lines": [
+            26
+          ],
           "priority": "P1"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/hash-generator/ui.js",
+      "area": "addon",
+      "bytes": 819,
+      "lineCount": 18,
+      "features": {
+        "domEvent": {
+          "count": 1,
+          "lines": [
+            15
+          ],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/http-headers/ui.js",
+      "area": "addon",
+      "bytes": 785,
+      "lineCount": 18,
+      "features": {
+        "domEvent": {
+          "count": 1,
+          "lines": [
+            15
+          ],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/http-status/ui.js",
+      "area": "addon",
+      "bytes": 779,
+      "lineCount": 18,
+      "features": {
+        "domEvent": {
+          "count": 1,
+          "lines": [
+            15
+          ],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/image-tools/ui.js",
+      "area": "addon",
+      "bytes": 800,
+      "lineCount": 18,
+      "features": {
+        "domEvent": {
+          "count": 1,
+          "lines": [
+            15
+          ],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/internet-toolbox/ui.js",
+      "area": "addon",
+      "bytes": 775,
+      "lineCount": 18,
+      "features": {
+        "domEvent": {
+          "count": 1,
+          "lines": [
+            15
+          ],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/ip-lookup/ui.js",
+      "area": "addon",
+      "bytes": 767,
+      "lineCount": 18,
+      "features": {
+        "domEvent": {
+          "count": 1,
+          "lines": [
+            15
+          ],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/json-tools/ui.js",
+      "area": "addon",
+      "bytes": 790,
+      "lineCount": 18,
+      "features": {
+        "domEvent": {
+          "count": 1,
+          "lines": [
+            15
+          ],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/jwt-decoder/ui.js",
+      "area": "addon",
+      "bytes": 801,
+      "lineCount": 18,
+      "features": {
+        "domEvent": {
+          "count": 1,
+          "lines": [
+            15
+          ],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/markdown-editor/ui.js",
+      "area": "addon",
+      "bytes": 824,
+      "lineCount": 18,
+      "features": {
+        "domEvent": {
+          "count": 1,
+          "lines": [
+            15
+          ],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/media-studio/ui.js",
+      "area": "addon",
+      "bytes": 1392,
+      "lineCount": 42,
+      "features": {
+        "domEvent": {
+          "count": 1,
+          "lines": [
+            39
+          ],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/meta-checker/ui.js",
+      "area": "addon",
+      "bytes": 801,
+      "lineCount": 18,
+      "features": {
+        "domEvent": {
+          "count": 1,
+          "lines": [
+            15
+          ],
+          "priority": "P0"
         }
       }
     },
@@ -841,6 +1785,36 @@
       "features": {}
     },
     {
+      "path": "examples/addons/password-generator/ui.js",
+      "area": "addon",
+      "bytes": 843,
+      "lineCount": 18,
+      "features": {
+        "domEvent": {
+          "count": 1,
+          "lines": [
+            15
+          ],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/pastebin/ui.js",
+      "area": "addon",
+      "bytes": 751,
+      "lineCount": 18,
+      "features": {
+        "domEvent": {
+          "count": 1,
+          "lines": [
+            15
+          ],
+          "priority": "P0"
+        }
+      }
+    },
+    {
       "path": "examples/addons/personal-notes/assets/public-note-share.js",
       "area": "addon",
       "bytes": 16483,
@@ -848,13 +1822,120 @@
       "features": {
         "toastApi": {
           "count": 1,
-          "lines": [53],
+          "lines": [
+            53
+          ],
           "priority": "P0"
         },
         "domEvent": {
           "count": 8,
-          "lines": [103, 170, 180, 190, 192, 210, 418, 440],
+          "lines": [
+            103,
+            170,
+            180,
+            190,
+            192,
+            210,
+            418,
+            440
+          ],
           "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/personal-notes/ui.js",
+      "area": "addon",
+      "bytes": 33950,
+      "lineCount": 780,
+      "features": {
+        "tabCandidate": {
+          "count": 3,
+          "lines": [
+            239,
+            616,
+            746
+          ],
+          "priority": "P0"
+        },
+        "textarea": {
+          "count": 2,
+          "lines": [
+            114,
+            490
+          ],
+          "priority": "P1"
+        },
+        "fileInput": {
+          "count": 1,
+          "lines": [
+            503
+          ],
+          "priority": "P1"
+        },
+        "maxLength": {
+          "count": 6,
+          "lines": [
+            151,
+            213,
+            219,
+            480,
+            493,
+            576
+          ],
+          "priority": "P1"
+        },
+        "clipboard": {
+          "count": 2,
+          "lines": [
+            113
+          ],
+          "priority": "P1"
+        },
+        "toastApi": {
+          "count": 2,
+          "lines": [
+            74,
+            308
+          ],
+          "priority": "P0"
+        },
+        "swal": {
+          "count": 1,
+          "lines": [
+            440
+          ],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 15,
+          "lines": [
+            87,
+            169,
+            177,
+            186,
+            312,
+            313,
+            318,
+            356,
+            374,
+            382,
+            541,
+            597,
+            630,
+            773,
+            777
+          ],
+          "priority": "P0"
+        },
+        "htmlMutation": {
+          "count": 3,
+          "lines": [
+            61,
+            139,
+            197
+          ],
+          "priority": "P1"
         }
       }
     },
@@ -866,22 +1947,32 @@
       "features": {
         "tabCandidate": {
           "count": 1,
-          "lines": [27],
+          "lines": [
+            27
+          ],
           "priority": "P0"
         },
         "textarea": {
           "count": 1,
-          "lines": [40],
+          "lines": [
+            40
+          ],
           "priority": "P1"
         },
         "fileInput": {
           "count": 1,
-          "lines": [44],
+          "lines": [
+            44
+          ],
           "priority": "P1"
         },
         "maxLength": {
           "count": 3,
-          "lines": [17, 36, 40],
+          "lines": [
+            17,
+            36,
+            40
+          ],
           "priority": "P1"
         }
       }
@@ -894,8 +1985,74 @@
       "features": {
         "importantCss": {
           "count": 5,
-          "lines": [48, 61, 116, 138, 141],
+          "lines": [
+            48,
+            61,
+            116,
+            138,
+            141
+          ],
           "priority": "P2"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/personal-profile/ui.js",
+      "area": "addon",
+      "bytes": 15726,
+      "lineCount": 422,
+      "features": {
+        "tabCandidate": {
+          "count": 1,
+          "lines": [
+            33
+          ],
+          "priority": "P0"
+        },
+        "maxLength": {
+          "count": 2,
+          "lines": [
+            306,
+            366
+          ],
+          "priority": "P1"
+        },
+        "toastApi": {
+          "count": 7,
+          "lines": [
+            28,
+            155,
+            169,
+            195,
+            213,
+            228,
+            408
+          ],
+          "priority": "P0"
+        },
+        "swal": {
+          "count": 6,
+          "lines": [
+            166,
+            175,
+            186,
+            206,
+            223,
+            352
+          ],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 6,
+          "lines": [
+            36,
+            253,
+            400,
+            404,
+            411,
+            419
+          ],
+          "priority": "P0"
         }
       }
     },
@@ -914,10 +2071,53 @@
       "features": {
         "tabCandidate": {
           "count": 5,
-          "lines": [45, 46, 55, 122, 205],
+          "lines": [
+            45,
+            46,
+            55,
+            122,
+            205
+          ],
           "priority": "P0"
         }
       }
+    },
+    {
+      "path": "examples/addons/ping-tcp/ui.js",
+      "area": "addon",
+      "bytes": 761,
+      "lineCount": 18,
+      "features": {
+        "domEvent": {
+          "count": 1,
+          "lines": [
+            15
+          ],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/port-checker/ui.js",
+      "area": "addon",
+      "bytes": 785,
+      "lineCount": 18,
+      "features": {
+        "domEvent": {
+          "count": 1,
+          "lines": [
+            15
+          ],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/process-probe/ui.js",
+      "area": "addon",
+      "bytes": 52,
+      "lineCount": 2,
+      "features": {}
     },
     {
       "path": "examples/addons/qr-studio/assets/public-qr.js",
@@ -927,27 +2127,40 @@
       "features": {
         "tabCandidate": {
           "count": 1,
-          "lines": [56],
+          "lines": [
+            56
+          ],
           "priority": "P0"
         },
         "textarea": {
           "count": 1,
-          "lines": [48],
+          "lines": [
+            48
+          ],
           "priority": "P1"
         },
         "clipboard": {
           "count": 2,
-          "lines": [47],
+          "lines": [
+            47
+          ],
           "priority": "P1"
         },
         "toastApi": {
           "count": 1,
-          "lines": [372],
+          "lines": [
+            372
+          ],
           "priority": "P0"
         },
         "domEvent": {
           "count": 4,
-          "lines": [58, 271, 312, 376],
+          "lines": [
+            58,
+            271,
+            312,
+            376
+          ],
           "priority": "P0"
         }
       }
@@ -960,7 +2173,9 @@
       "features": {
         "htmlMutation": {
           "count": 1,
-          "lines": [376],
+          "lines": [
+            376
+          ],
           "priority": "P1"
         }
       }
@@ -973,63 +2188,162 @@
       "features": {
         "tableMarkup": {
           "count": 2,
-          "lines": [1121, 1157],
+          "lines": [
+            1121,
+            1157
+          ],
           "priority": "P0"
         },
         "infiniteTable": {
           "count": 1,
-          "lines": [1055],
+          "lines": [
+            1055
+          ],
           "priority": "P0"
         },
         "tabCandidate": {
           "count": 15,
-          "lines": [131, 132, 134, 136, 138, 140, 174, 184],
+          "lines": [
+            131,
+            132,
+            134,
+            136,
+            138,
+            140,
+            174,
+            184,
+            185,
+            240,
+            890,
+            940,
+            1095,
+            1216
+          ],
           "priority": "P0"
         },
         "textarea": {
           "count": 2,
-          "lines": [307, 794],
+          "lines": [
+            307,
+            794
+          ],
           "priority": "P1"
         },
         "select": {
           "count": 8,
-          "lines": [644, 653, 662, 676, 710, 780, 886, 888],
+          "lines": [
+            644,
+            653,
+            662,
+            676,
+            710,
+            780,
+            886,
+            888
+          ],
           "priority": "P1"
         },
         "fileInput": {
           "count": 4,
-          "lines": [323, 338, 685, 1203],
+          "lines": [
+            323,
+            338,
+            685,
+            1203
+          ],
           "priority": "P1"
         },
         "maxLength": {
           "count": 8,
-          "lines": [354, 619, 622, 625, 675, 786, 789, 791],
+          "lines": [
+            354,
+            619,
+            622,
+            625,
+            675,
+            786,
+            789,
+            791
+          ],
           "priority": "P1"
         },
         "clipboard": {
           "count": 1,
-          "lines": [1217],
+          "lines": [
+            1217
+          ],
           "priority": "P1"
         },
         "toastApi": {
           "count": 3,
-          "lines": [165, 1060, 1188],
+          "lines": [
+            165,
+            1060,
+            1188
+          ],
           "priority": "P0"
         },
         "swal": {
           "count": 2,
-          "lines": [994, 1012],
+          "lines": [
+            994,
+            1012
+          ],
           "priority": "P1"
         },
         "domEvent": {
           "count": 20,
-          "lines": [69, 70, 120, 183, 246, 327, 343, 717],
+          "lines": [
+            69,
+            70,
+            120,
+            183,
+            246,
+            327,
+            343,
+            717,
+            718,
+            722,
+            725,
+            804,
+            899,
+            903,
+            904,
+            905,
+            1204,
+            1205,
+            1206,
+            1304
+          ],
           "priority": "P0"
         },
         "htmlMutation": {
           "count": 7,
-          "lines": [124, 610, 772, 881, 1123, 1159, 1194],
+          "lines": [
+            124,
+            610,
+            772,
+            881,
+            1123,
+            1159,
+            1194
+          ],
           "priority": "P1"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/qr-studio/ui.js",
+      "area": "addon",
+      "bytes": 774,
+      "lineCount": 18,
+      "features": {
+        "domEvent": {
+          "count": 1,
+          "lines": [
+            15
+          ],
+          "priority": "P0"
         }
       }
     },
@@ -1041,6 +2355,277 @@
       "features": {}
     },
     {
+      "path": "examples/addons/quick-share/ui.js",
+      "area": "addon",
+      "bytes": 1579,
+      "lineCount": 46,
+      "features": {
+        "domEvent": {
+          "count": 1,
+          "lines": [
+            43
+          ],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/redirect-tester/ui.js",
+      "area": "addon",
+      "bytes": 803,
+      "lineCount": 18,
+      "features": {
+        "domEvent": {
+          "count": 1,
+          "lines": [
+            15
+          ],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/regex-tester/ui.js",
+      "area": "addon",
+      "bytes": 792,
+      "lineCount": 18,
+      "features": {
+        "domEvent": {
+          "count": 1,
+          "lines": [
+            15
+          ],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/request-builder/ui.js",
+      "area": "addon",
+      "bytes": 831,
+      "lineCount": 18,
+      "features": {
+        "domEvent": {
+          "count": 1,
+          "lines": [
+            15
+          ],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/robots-sitemap/ui.js",
+      "area": "addon",
+      "bytes": 813,
+      "lineCount": 18,
+      "features": {
+        "domEvent": {
+          "count": 1,
+          "lines": [
+            15
+          ],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/share-clipboard/ui.js",
+      "area": "addon",
+      "bytes": 799,
+      "lineCount": 18,
+      "features": {
+        "domEvent": {
+          "count": 1,
+          "lines": [
+            15
+          ],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/source-viewer/ui.js",
+      "area": "addon",
+      "bytes": 785,
+      "lineCount": 18,
+      "features": {
+        "domEvent": {
+          "count": 1,
+          "lines": [
+            15
+          ],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/ssl-checker/ui.js",
+      "area": "addon",
+      "bytes": 779,
+      "lineCount": 18,
+      "features": {
+        "domEvent": {
+          "count": 1,
+          "lines": [
+            15
+          ],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/subnet-calculator/ui.js",
+      "area": "addon",
+      "bytes": 806,
+      "lineCount": 18,
+      "features": {
+        "domEvent": {
+          "count": 1,
+          "lines": [
+            15
+          ],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/technology-detector/ui.js",
+      "area": "addon",
+      "bytes": 843,
+      "lineCount": 18,
+      "features": {
+        "domEvent": {
+          "count": 1,
+          "lines": [
+            15
+          ],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/telegram-bot/ui.js",
+      "area": "addon",
+      "bytes": 56225,
+      "lineCount": 1282,
+      "features": {
+        "infiniteTable": {
+          "count": 4,
+          "lines": [
+            444,
+            600,
+            661,
+            707
+          ],
+          "priority": "P0"
+        },
+        "tabCandidate": {
+          "count": 7,
+          "lines": [
+            120,
+            121,
+            129,
+            130,
+            134,
+            142,
+            171
+          ],
+          "priority": "P0"
+        },
+        "maxLength": {
+          "count": 2,
+          "lines": [
+            232,
+            767
+          ],
+          "priority": "P1"
+        },
+        "toastApi": {
+          "count": 21,
+          "lines": [
+            111,
+            417,
+            615,
+            726,
+            876,
+            881,
+            942,
+            989,
+            1029,
+            1044,
+            1052,
+            1092,
+            1110,
+            1128,
+            1136,
+            1159,
+            1184,
+            1195,
+            1205,
+            1227,
+            1276
+          ],
+          "priority": "P0"
+        },
+        "swal": {
+          "count": 8,
+          "lines": [
+            343,
+            850,
+            970,
+            1005,
+            1120,
+            1144,
+            1172,
+            1215
+          ],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 35,
+          "lines": [
+            22,
+            23,
+            130,
+            131,
+            235,
+            236,
+            250,
+            262,
+            310,
+            342,
+            355,
+            376,
+            424,
+            425,
+            491,
+            617,
+            618,
+            770,
+            771,
+            775,
+            776,
+            777,
+            780,
+            919,
+            945,
+            950,
+            951,
+            953,
+            1038,
+            1039,
+            1040,
+            1263,
+            1264,
+            1265,
+            1279
+          ],
+          "priority": "P0"
+        }
+      }
+    },
+    {
       "path": "examples/addons/telegram-bot/views/admin.ejs",
       "area": "addon",
       "bytes": 24467,
@@ -1048,28 +2633,119 @@
       "features": {
         "tableMarkup": {
           "count": 5,
-          "lines": [51, 74, 79, 117, 118],
+          "lines": [
+            51,
+            74,
+            79,
+            117,
+            118
+          ],
           "priority": "P0"
         },
         "tabCandidate": {
           "count": 6,
-          "lines": [14, 33, 51, 79, 82, 111],
+          "lines": [
+            14,
+            33,
+            51,
+            79,
+            82,
+            111
+          ],
           "priority": "P0"
         },
         "textarea": {
           "count": 8,
-          "lines": [25, 29, 48, 59, 63, 95, 109, 110],
+          "lines": [
+            25,
+            29,
+            48,
+            59,
+            63,
+            95,
+            109,
+            110
+          ],
           "priority": "P1"
         },
         "select": {
           "count": 6,
-          "lines": [26, 44, 54, 57, 66, 88],
+          "lines": [
+            26,
+            44,
+            54,
+            57,
+            66,
+            88
+          ],
           "priority": "P1"
         },
         "maxLength": {
           "count": 18,
-          "lines": [24, 29, 45, 51, 59, 60, 62, 68],
+          "lines": [
+            24,
+            29,
+            45,
+            51,
+            59,
+            60,
+            62,
+            68,
+            79,
+            82,
+            88,
+            94,
+            95,
+            108,
+            109,
+            110
+          ],
           "priority": "P1"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/temporary-file-share/ui.js",
+      "area": "addon",
+      "bytes": 829,
+      "lineCount": 18,
+      "features": {
+        "domEvent": {
+          "count": 1,
+          "lines": [
+            15
+          ],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/text-tools/ui.js",
+      "area": "addon",
+      "bytes": 794,
+      "lineCount": 18,
+      "features": {
+        "domEvent": {
+          "count": 1,
+          "lines": [
+            15
+          ],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/timestamp-converter/ui.js",
+      "area": "addon",
+      "bytes": 834,
+      "lineCount": 18,
+      "features": {
+        "domEvent": {
+          "count": 1,
+          "lines": [
+            15
+          ],
+          "priority": "P0"
         }
       }
     },
@@ -1081,17 +2757,55 @@
       "features": {
         "maxLength": {
           "count": 2,
-          "lines": [47, 51],
+          "lines": [
+            47,
+            51
+          ],
           "priority": "P1"
         },
         "swal": {
           "count": 1,
-          "lines": [184],
+          "lines": [
+            184
+          ],
           "priority": "P1"
         },
         "domEvent": {
           "count": 2,
-          "lines": [88, 225],
+          "lines": [
+            88,
+            225
+          ],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/uptime-monitor/ui.js",
+      "area": "addon",
+      "bytes": 764,
+      "lineCount": 18,
+      "features": {
+        "domEvent": {
+          "count": 1,
+          "lines": [
+            15
+          ],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/url-codec/ui.js",
+      "area": "addon",
+      "bytes": 784,
+      "lineCount": 18,
+      "features": {
+        "domEvent": {
+          "count": 1,
+          "lines": [
+            15
+          ],
           "priority": "P0"
         }
       }
@@ -1104,13 +2818,84 @@
       "features": {
         "toastApi": {
           "count": 1,
-          "lines": [83],
+          "lines": [
+            83
+          ],
           "priority": "P0"
         },
         "domEvent": {
           "count": 3,
-          "lines": [63, 68, 88],
+          "lines": [
+            63,
+            68,
+            88
+          ],
           "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/url-shortener/ui.js",
+      "area": "addon",
+      "bytes": 10568,
+      "lineCount": 241,
+      "features": {
+        "textarea": {
+          "count": 1,
+          "lines": [
+            54
+          ],
+          "priority": "P1"
+        },
+        "maxLength": {
+          "count": 4,
+          "lines": [
+            71,
+            75,
+            81,
+            86
+          ],
+          "priority": "P1"
+        },
+        "clipboard": {
+          "count": 2,
+          "lines": [
+            53
+          ],
+          "priority": "P1"
+        },
+        "toastApi": {
+          "count": 1,
+          "lines": [
+            49
+          ],
+          "priority": "P0"
+        },
+        "swal": {
+          "count": 1,
+          "lines": [
+            155
+          ],
+          "priority": "P1"
+        },
+        "domEvent": {
+          "count": 5,
+          "lines": [
+            120,
+            124,
+            125,
+            221,
+            238
+          ],
+          "priority": "P0"
+        },
+        "htmlMutation": {
+          "count": 2,
+          "lines": [
+            67,
+            173
+          ],
+          "priority": "P1"
         }
       }
     },
@@ -1122,8 +2907,55 @@
       "features": {
         "maxLength": {
           "count": 1,
-          "lines": [14],
+          "lines": [
+            14
+          ],
           "priority": "P1"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/user-agent-parser/ui.js",
+      "area": "addon",
+      "bytes": 831,
+      "lineCount": 18,
+      "features": {
+        "domEvent": {
+          "count": 1,
+          "lines": [
+            15
+          ],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/uuid-generator/ui.js",
+      "area": "addon",
+      "bytes": 819,
+      "lineCount": 18,
+      "features": {
+        "domEvent": {
+          "count": 1,
+          "lines": [
+            15
+          ],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/webhook-tester/ui.js",
+      "area": "addon",
+      "bytes": 825,
+      "lineCount": 18,
+      "features": {
+        "domEvent": {
+          "count": 1,
+          "lines": [
+            15
+          ],
+          "priority": "P0"
         }
       }
     },
@@ -1135,17 +2967,43 @@
       "features": {
         "toastApi": {
           "count": 4,
-          "lines": [137, 163, 214, 216],
+          "lines": [
+            137,
+            163,
+            214,
+            216
+          ],
           "priority": "P0"
         },
         "swal": {
           "count": 1,
-          "lines": [154],
+          "lines": [
+            154
+          ],
           "priority": "P1"
         },
         "domEvent": {
           "count": 2,
-          "lines": [168, 221],
+          "lines": [
+            168,
+            221
+          ],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/website-crawler/ui.js",
+      "area": "addon",
+      "bytes": 697,
+      "lineCount": 15,
+      "features": {
+        "domEvent": {
+          "count": 2,
+          "lines": [
+            9,
+            12
+          ],
           "priority": "P0"
         }
       }
@@ -1158,23 +3016,91 @@
       "features": {
         "tabCandidate": {
           "count": 1,
-          "lines": [27],
+          "lines": [
+            27
+          ],
           "priority": "P0"
         },
         "textarea": {
           "count": 6,
-          "lines": [6, 7, 8, 15, 16, 21],
+          "lines": [
+            6,
+            7,
+            8,
+            15,
+            16,
+            21
+          ],
           "priority": "P1"
         },
         "select": {
           "count": 3,
-          "lines": [5, 9, 14],
+          "lines": [
+            5,
+            9,
+            14
+          ],
           "priority": "P1"
         },
         "maxLength": {
           "count": 1,
-          "lines": [4],
+          "lines": [
+            4
+          ],
           "priority": "P1"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/website-inspector/ui.js",
+      "area": "addon",
+      "bytes": 5110,
+      "lineCount": 128,
+      "features": {
+        "domEvent": {
+          "count": 2,
+          "lines": [
+            45,
+            125
+          ],
+          "priority": "P0"
+        },
+        "htmlMutation": {
+          "count": 1,
+          "lines": [
+            14
+          ],
+          "priority": "P1"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/website-monitor/ui.js",
+      "area": "addon",
+      "bytes": 1180,
+      "lineCount": 33,
+      "features": {
+        "domEvent": {
+          "count": 1,
+          "lines": [
+            30
+          ],
+          "priority": "P0"
+        }
+      }
+    },
+    {
+      "path": "examples/addons/website-screenshot/ui.js",
+      "area": "addon",
+      "bytes": 807,
+      "lineCount": 18,
+      "features": {
+        "domEvent": {
+          "count": 1,
+          "lines": [
+            15
+          ],
+          "priority": "P0"
         }
       }
     },
@@ -1186,7 +3112,21 @@
       "features": {
         "importantCss": {
           "count": 13,
-          "lines": [46, 72, 73, 74, 75, 80, 86, 94],
+          "lines": [
+            46,
+            72,
+            73,
+            74,
+            75,
+            80,
+            86,
+            94,
+            95,
+            211,
+            340,
+            391,
+            395
+          ],
           "priority": "P2"
         }
       }
@@ -1199,7 +3139,10 @@
       "features": {
         "importantCss": {
           "count": 2,
-          "lines": [17, 207],
+          "lines": [
+            17,
+            207
+          ],
           "priority": "P2"
         }
       }
@@ -1212,7 +3155,42 @@
       "features": {
         "importantCss": {
           "count": 34,
-          "lines": [59, 65, 205, 211, 215, 216, 236, 238],
+          "lines": [
+            59,
+            65,
+            205,
+            211,
+            215,
+            216,
+            236,
+            238,
+            239,
+            240,
+            242,
+            243,
+            244,
+            247,
+            251,
+            258,
+            259,
+            267,
+            282,
+            287,
+            305,
+            306,
+            307,
+            308,
+            309,
+            312,
+            315,
+            316,
+            321,
+            322,
+            323,
+            389,
+            433,
+            445
+          ],
           "priority": "P2"
         }
       }
@@ -1225,7 +3203,10 @@
       "features": {
         "importantCss": {
           "count": 2,
-          "lines": [30, 41],
+          "lines": [
+            30,
+            41
+          ],
           "priority": "P2"
         }
       }
@@ -1259,12 +3240,19 @@
       "features": {
         "toastApi": {
           "count": 3,
-          "lines": [24, 34, 104],
+          "lines": [
+            24,
+            34,
+            104
+          ],
           "priority": "P0"
         },
         "domEvent": {
           "count": 2,
-          "lines": [90, 108],
+          "lines": [
+            90,
+            108
+          ],
           "priority": "P0"
         }
       }
@@ -1277,17 +3265,29 @@
       "features": {
         "toastApi": {
           "count": 4,
-          "lines": [102, 111, 128, 134],
+          "lines": [
+            102,
+            111,
+            128,
+            134
+          ],
           "priority": "P0"
         },
         "swal": {
           "count": 1,
-          "lines": [86],
+          "lines": [
+            86
+          ],
           "priority": "P1"
         },
         "domEvent": {
           "count": 4,
-          "lines": [209, 219, 287, 291],
+          "lines": [
+            209,
+            219,
+            287,
+            291
+          ],
           "priority": "P0"
         }
       }
@@ -1300,17 +3300,31 @@
       "features": {
         "tabCandidate": {
           "count": 2,
-          "lines": [118, 163],
+          "lines": [
+            118,
+            163
+          ],
           "priority": "P0"
         },
         "toastApi": {
           "count": 2,
-          "lines": [79, 252],
+          "lines": [
+            79,
+            252
+          ],
           "priority": "P0"
         },
         "domEvent": {
           "count": 7,
-          "lines": [115, 127, 166, 170, 175, 225, 256],
+          "lines": [
+            115,
+            127,
+            166,
+            170,
+            175,
+            225,
+            256
+          ],
           "priority": "P0"
         }
       }
@@ -1323,47 +3337,72 @@
       "features": {
         "tableMarkup": {
           "count": 1,
-          "lines": [89],
+          "lines": [
+            89
+          ],
           "priority": "P0"
         },
         "infiniteTable": {
           "count": 1,
-          "lines": [689],
+          "lines": [
+            689
+          ],
           "priority": "P0"
         },
         "tabCandidate": {
           "count": 2,
-          "lines": [64, 66],
+          "lines": [
+            64,
+            66
+          ],
           "priority": "P0"
         },
         "select": {
           "count": 1,
-          "lines": [411],
+          "lines": [
+            411
+          ],
           "priority": "P1"
         },
         "fileInput": {
           "count": 1,
-          "lines": [141],
+          "lines": [
+            141
+          ],
           "priority": "P1"
         },
         "maxLength": {
           "count": 2,
-          "lines": [529, 587],
+          "lines": [
+            529,
+            587
+          ],
           "priority": "P1"
         },
         "toastApi": {
           "count": 1,
-          "lines": [38],
+          "lines": [
+            38
+          ],
           "priority": "P0"
         },
         "swal": {
           "count": 3,
-          "lines": [294, 494, 649],
+          "lines": [
+            294,
+            494,
+            649
+          ],
           "priority": "P1"
         },
         "domEvent": {
           "count": 4,
-          "lines": [43, 160, 551, 600],
+          "lines": [
+            43,
+            160,
+            551,
+            600
+          ],
           "priority": "P0"
         }
       }
@@ -1376,7 +3415,11 @@
       "features": {
         "domEvent": {
           "count": 3,
-          "lines": [42, 43, 46],
+          "lines": [
+            42,
+            43,
+            46
+          ],
           "priority": "P0"
         }
       }
@@ -1389,37 +3432,85 @@
       "features": {
         "tabCandidate": {
           "count": 1,
-          "lines": [10],
+          "lines": [
+            10
+          ],
           "priority": "P0"
         },
         "textarea": {
           "count": 2,
-          "lines": [86, 248],
+          "lines": [
+            86,
+            248
+          ],
           "priority": "P1"
         },
         "select": {
           "count": 4,
-          "lines": [70, 101, 149, 258],
+          "lines": [
+            70,
+            101,
+            149,
+            258
+          ],
           "priority": "P1"
         },
         "maxLength": {
           "count": 6,
-          "lines": [47, 51, 88, 135, 187, 251],
+          "lines": [
+            47,
+            51,
+            88,
+            135,
+            187,
+            251
+          ],
           "priority": "P1"
         },
         "toastApi": {
           "count": 8,
-          "lines": [223, 350, 371, 507, 599, 618, 694, 734],
+          "lines": [
+            223,
+            350,
+            371,
+            507,
+            599,
+            618,
+            694,
+            734
+          ],
           "priority": "P0"
         },
         "swal": {
           "count": 2,
-          "lines": [362, 585],
+          "lines": [
+            362,
+            585
+          ],
           "priority": "P1"
         },
         "domEvent": {
           "count": 18,
-          "lines": [201, 204, 384, 387, 388, 389, 493, 519],
+          "lines": [
+            201,
+            204,
+            384,
+            387,
+            388,
+            389,
+            493,
+            519,
+            541,
+            580,
+            632,
+            633,
+            654,
+            696,
+            697,
+            705,
+            719,
+            741
+          ],
           "priority": "P0"
         }
       }
@@ -1432,27 +3523,44 @@
       "features": {
         "tableMarkup": {
           "count": 1,
-          "lines": [28],
+          "lines": [
+            28
+          ],
           "priority": "P0"
         },
         "tabCandidate": {
           "count": 1,
-          "lines": [94],
+          "lines": [
+            94
+          ],
           "priority": "P0"
         },
         "toastApi": {
           "count": 5,
-          "lines": [69, 194, 206, 229, 237],
+          "lines": [
+            69,
+            194,
+            206,
+            229,
+            237
+          ],
           "priority": "P0"
         },
         "swal": {
           "count": 2,
-          "lines": [185, 218],
+          "lines": [
+            185,
+            218
+          ],
           "priority": "P1"
         },
         "domEvent": {
           "count": 3,
-          "lines": [96, 255, 259],
+          "lines": [
+            96,
+            255,
+            259
+          ],
           "priority": "P0"
         }
       }
@@ -1465,17 +3573,30 @@
       "features": {
         "tabCandidate": {
           "count": 2,
-          "lines": [24, 59],
+          "lines": [
+            24,
+            59
+          ],
           "priority": "P0"
         },
         "select": {
           "count": 1,
-          "lines": [41],
+          "lines": [
+            41
+          ],
           "priority": "P1"
         },
         "domEvent": {
           "count": 7,
-          "lines": [194, 195, 196, 197, 198, 199, 203],
+          "lines": [
+            194,
+            195,
+            196,
+            197,
+            198,
+            199,
+            203
+          ],
           "priority": "P0"
         }
       }
@@ -1488,27 +3609,44 @@
       "features": {
         "tableMarkup": {
           "count": 1,
-          "lines": [20],
+          "lines": [
+            20
+          ],
           "priority": "P0"
         },
         "tabCandidate": {
           "count": 1,
-          "lines": [64],
+          "lines": [
+            64
+          ],
           "priority": "P0"
         },
         "toastApi": {
           "count": 6,
-          "lines": [70, 73, 127, 139, 161, 165],
+          "lines": [
+            70,
+            73,
+            127,
+            139,
+            161,
+            165
+          ],
           "priority": "P0"
         },
         "swal": {
           "count": 2,
-          "lines": [118, 152],
+          "lines": [
+            118,
+            152
+          ],
           "priority": "P1"
         },
         "domEvent": {
           "count": 2,
-          "lines": [66, 170],
+          "lines": [
+            66,
+            170
+          ],
           "priority": "P0"
         }
       }
@@ -1521,27 +3659,42 @@
       "features": {
         "tableMarkup": {
           "count": 1,
-          "lines": [67],
+          "lines": [
+            67
+          ],
           "priority": "P0"
         },
         "infiniteTable": {
           "count": 1,
-          "lines": [239],
+          "lines": [
+            239
+          ],
           "priority": "P0"
         },
         "tabCandidate": {
           "count": 1,
-          "lines": [31],
+          "lines": [
+            31
+          ],
           "priority": "P0"
         },
         "select": {
           "count": 2,
-          "lines": [60, 61],
+          "lines": [
+            60,
+            61
+          ],
           "priority": "P1"
         },
         "domEvent": {
           "count": 5,
-          "lines": [293, 294, 295, 296, 300],
+          "lines": [
+            293,
+            294,
+            295,
+            296,
+            300
+          ],
           "priority": "P0"
         }
       }
@@ -1554,27 +3707,61 @@
       "features": {
         "infiniteTable": {
           "count": 1,
-          "lines": [487],
+          "lines": [
+            487
+          ],
           "priority": "P0"
         },
         "toastApi": {
           "count": 21,
-          "lines": [31, 95, 97, 110, 112, 140, 144, 156],
+          "lines": [
+            31,
+            95,
+            97,
+            110,
+            112,
+            140,
+            144,
+            156,
+            162,
+            182,
+            184,
+            195,
+            208,
+            212,
+            238,
+            563,
+            565,
+            601,
+            603,
+            615,
+            617
+          ],
           "priority": "P0"
         },
         "swal": {
           "count": 5,
-          "lines": [13, 132, 172, 430, 448],
+          "lines": [
+            13,
+            132,
+            172,
+            430,
+            448
+          ],
           "priority": "P1"
         },
         "domEvent": {
           "count": 1,
-          "lines": [510],
+          "lines": [
+            510
+          ],
           "priority": "P0"
         },
         "htmlMutation": {
           "count": 1,
-          "lines": [261],
+          "lines": [
+            261
+          ],
           "priority": "P1"
         }
       }
@@ -1587,17 +3774,26 @@
       "features": {
         "textarea": {
           "count": 1,
-          "lines": [25],
+          "lines": [
+            25
+          ],
           "priority": "P1"
         },
         "select": {
           "count": 1,
-          "lines": [70],
+          "lines": [
+            70
+          ],
           "priority": "P1"
         },
         "domEvent": {
           "count": 4,
-          "lines": [89, 207, 253, 260],
+          "lines": [
+            89,
+            207,
+            253,
+            260
+          ],
           "priority": "P0"
         }
       }
@@ -1610,32 +3806,53 @@
       "features": {
         "tableMarkup": {
           "count": 1,
-          "lines": [105],
+          "lines": [
+            105
+          ],
           "priority": "P0"
         },
         "infiniteTable": {
           "count": 1,
-          "lines": [243],
+          "lines": [
+            243
+          ],
           "priority": "P0"
         },
         "tabCandidate": {
           "count": 2,
-          "lines": [29, 44],
+          "lines": [
+            29,
+            44
+          ],
           "priority": "P0"
         },
         "maxLength": {
           "count": 1,
-          "lines": [91],
+          "lines": [
+            91
+          ],
           "priority": "P1"
         },
         "toastApi": {
           "count": 6,
-          "lines": [300, 306, 309, 318, 331, 345],
+          "lines": [
+            300,
+            306,
+            309,
+            318,
+            331,
+            345
+          ],
           "priority": "P0"
         },
         "domEvent": {
           "count": 4,
-          "lines": [231, 282, 286, 314],
+          "lines": [
+            231,
+            282,
+            286,
+            314
+          ],
           "priority": "P0"
         }
       }
@@ -1648,27 +3865,51 @@
       "features": {
         "tableMarkup": {
           "count": 1,
-          "lines": [373],
+          "lines": [
+            373
+          ],
           "priority": "P0"
         },
         "tabCandidate": {
           "count": 2,
-          "lines": [30, 41],
+          "lines": [
+            30,
+            41
+          ],
           "priority": "P0"
         },
         "toastApi": {
           "count": 9,
-          "lines": [267, 273, 285, 454, 456, 626, 628, 640],
+          "lines": [
+            267,
+            273,
+            285,
+            454,
+            456,
+            626,
+            628,
+            640,
+            642
+          ],
           "priority": "P0"
         },
         "swal": {
           "count": 2,
-          "lines": [444, 635],
+          "lines": [
+            444,
+            635
+          ],
           "priority": "P1"
         },
         "domEvent": {
           "count": 5,
-          "lines": [258, 279, 482, 621, 634],
+          "lines": [
+            258,
+            279,
+            482,
+            621,
+            634
+          ],
           "priority": "P0"
         }
       }
@@ -1681,27 +3922,56 @@
       "features": {
         "tableMarkup": {
           "count": 1,
-          "lines": [147],
+          "lines": [
+            147
+          ],
           "priority": "P0"
         },
         "tabCandidate": {
           "count": 12,
-          "lines": [466, 472, 475, 588, 589, 590, 591, 613],
+          "lines": [
+            466,
+            472,
+            475,
+            588,
+            589,
+            590,
+            591,
+            613,
+            651,
+            652,
+            656,
+            657
+          ],
           "priority": "P0"
         },
         "select": {
           "count": 1,
-          "lines": [128],
+          "lines": [
+            128
+          ],
           "priority": "P1"
         },
         "toastApi": {
           "count": 1,
-          "lines": [169],
+          "lines": [
+            169
+          ],
           "priority": "P0"
         },
         "domEvent": {
           "count": 9,
-          "lines": [106, 116, 258, 259, 476, 616, 657, 658],
+          "lines": [
+            106,
+            116,
+            258,
+            259,
+            476,
+            616,
+            657,
+            658,
+            673
+          ],
           "priority": "P0"
         }
       }
@@ -1728,22 +3998,35 @@
       "features": {
         "tableMarkup": {
           "count": 4,
-          "lines": [229, 328, 410, 535],
+          "lines": [
+            229,
+            328,
+            410,
+            535
+          ],
           "priority": "P0"
         },
         "infiniteTable": {
           "count": 1,
-          "lines": [684],
+          "lines": [
+            684
+          ],
           "priority": "P0"
         },
         "tabCandidate": {
           "count": 1,
-          "lines": [665],
+          "lines": [
+            665
+          ],
           "priority": "P0"
         },
         "domEvent": {
           "count": 3,
-          "lines": [132, 394, 677],
+          "lines": [
+            132,
+            394,
+            677
+          ],
           "priority": "P0"
         }
       }
@@ -1756,32 +4039,69 @@
       "features": {
         "tableMarkup": {
           "count": 4,
-          "lines": [305, 393, 496, 729],
+          "lines": [
+            305,
+            393,
+            496,
+            729
+          ],
           "priority": "P0"
         },
         "infiniteTable": {
           "count": 4,
-          "lines": [312, 421, 520, 737],
+          "lines": [
+            312,
+            421,
+            520,
+            737
+          ],
           "priority": "P0"
         },
         "select": {
           "count": 1,
-          "lines": [385],
+          "lines": [
+            385
+          ],
           "priority": "P1"
         },
         "maxLength": {
           "count": 2,
-          "lines": [383, 494],
+          "lines": [
+            383,
+            494
+          ],
           "priority": "P1"
         },
         "swal": {
           "count": 8,
-          "lines": [65, 81, 202, 480, 565, 581, 716, 720],
+          "lines": [
+            65,
+            81,
+            202,
+            480,
+            565,
+            581,
+            716,
+            720
+          ],
           "priority": "P1"
         },
         "domEvent": {
           "count": 12,
-          "lines": [283, 284, 285, 286, 439, 538, 618, 621],
+          "lines": [
+            283,
+            284,
+            285,
+            286,
+            439,
+            538,
+            618,
+            621,
+            636,
+            637,
+            647,
+            666
+          ],
           "priority": "P0"
         }
       }
@@ -1794,32 +4114,48 @@
       "features": {
         "tableMarkup": {
           "count": 2,
-          "lines": [49, 106],
+          "lines": [
+            49,
+            106
+          ],
           "priority": "P0"
         },
         "infiniteTable": {
           "count": 3,
-          "lines": [161, 207, 259],
+          "lines": [
+            161,
+            207,
+            259
+          ],
           "priority": "P0"
         },
         "tabCandidate": {
           "count": 1,
-          "lines": [101],
+          "lines": [
+            101
+          ],
           "priority": "P0"
         },
         "select": {
           "count": 1,
-          "lines": [29],
+          "lines": [
+            29
+          ],
           "priority": "P1"
         },
         "swal": {
           "count": 2,
-          "lines": [85, 237],
+          "lines": [
+            85,
+            237
+          ],
           "priority": "P1"
         },
         "domEvent": {
           "count": 1,
-          "lines": [182],
+          "lines": [
+            182
+          ],
           "priority": "P0"
         }
       }
@@ -1832,22 +4168,33 @@
       "features": {
         "tableMarkup": {
           "count": 1,
-          "lines": [42],
+          "lines": [
+            42
+          ],
           "priority": "P0"
         },
         "infiniteTable": {
           "count": 1,
-          "lines": [164],
+          "lines": [
+            164
+          ],
           "priority": "P0"
         },
         "tabCandidate": {
           "count": 1,
-          "lines": [38],
+          "lines": [
+            38
+          ],
           "priority": "P0"
         },
         "swal": {
           "count": 4,
-          "lines": [65, 85, 112, 138],
+          "lines": [
+            65,
+            85,
+            112,
+            138
+          ],
           "priority": "P1"
         }
       }
@@ -1860,32 +4207,48 @@
       "features": {
         "tableMarkup": {
           "count": 1,
-          "lines": [81],
+          "lines": [
+            81
+          ],
           "priority": "P0"
         },
         "infiniteTable": {
           "count": 1,
-          "lines": [167],
+          "lines": [
+            167
+          ],
           "priority": "P0"
         },
         "tabCandidate": {
           "count": 1,
-          "lines": [77],
+          "lines": [
+            77
+          ],
           "priority": "P0"
         },
         "select": {
           "count": 1,
-          "lines": [20],
+          "lines": [
+            20
+          ],
           "priority": "P1"
         },
         "swal": {
           "count": 5,
-          "lines": [64, 70, 119, 128, 156],
+          "lines": [
+            64,
+            70,
+            119,
+            128,
+            156
+          ],
           "priority": "P1"
         },
         "domEvent": {
           "count": 1,
-          "lines": [39],
+          "lines": [
+            39
+          ],
           "priority": "P0"
         }
       }
@@ -1898,42 +4261,82 @@
       "features": {
         "tableMarkup": {
           "count": 2,
-          "lines": [720, 800],
+          "lines": [
+            720,
+            800
+          ],
           "priority": "P0"
         },
         "infiniteTable": {
           "count": 1,
-          "lines": [606],
+          "lines": [
+            606
+          ],
           "priority": "P0"
         },
         "tabCandidate": {
           "count": 5,
-          "lines": [37, 268, 385, 625, 797],
+          "lines": [
+            37,
+            268,
+            385,
+            625,
+            797
+          ],
           "priority": "P0"
         },
         "textarea": {
           "count": 2,
-          "lines": [344, 748],
+          "lines": [
+            344,
+            748
+          ],
           "priority": "P1"
         },
         "select": {
           "count": 4,
-          "lines": [215, 242, 736, 784],
+          "lines": [
+            215,
+            242,
+            736,
+            784
+          ],
           "priority": "P1"
         },
         "fileInput": {
           "count": 2,
-          "lines": [82, 669],
+          "lines": [
+            82,
+            669
+          ],
           "priority": "P1"
         },
         "swal": {
           "count": 5,
-          "lines": [424, 463, 487, 571, 685],
+          "lines": [
+            424,
+            463,
+            487,
+            571,
+            685
+          ],
           "priority": "P1"
         },
         "domEvent": {
           "count": 11,
-          "lines": [201, 223, 282, 291, 294, 300, 352, 672],
+          "lines": [
+            201,
+            223,
+            282,
+            291,
+            294,
+            300,
+            352,
+            672,
+            753,
+            758,
+            786
+          ],
           "priority": "P0"
         }
       }
@@ -1960,27 +4363,39 @@
       "features": {
         "tabCandidate": {
           "count": 1,
-          "lines": [131],
+          "lines": [
+            131
+          ],
           "priority": "P0"
         },
         "textarea": {
           "count": 1,
-          "lines": [65],
+          "lines": [
+            65
+          ],
           "priority": "P1"
         },
         "toastApi": {
           "count": 3,
-          "lines": [89, 117, 119],
+          "lines": [
+            89,
+            117,
+            119
+          ],
           "priority": "P0"
         },
         "swal": {
           "count": 1,
-          "lines": [93],
+          "lines": [
+            93
+          ],
           "priority": "P1"
         },
         "domEvent": {
           "count": 1,
-          "lines": [81],
+          "lines": [
+            81
+          ],
           "priority": "P0"
         }
       }
@@ -1993,27 +4408,48 @@
       "features": {
         "tabCandidate": {
           "count": 4,
-          "lines": [24, 109, 185, 221],
+          "lines": [
+            24,
+            109,
+            185,
+            221
+          ],
           "priority": "P0"
         },
         "select": {
           "count": 1,
-          "lines": [143],
+          "lines": [
+            143
+          ],
           "priority": "P1"
         },
         "toastApi": {
           "count": 6,
-          "lines": [58, 60, 96, 181, 204, 207],
+          "lines": [
+            58,
+            60,
+            96,
+            181,
+            204,
+            207
+          ],
           "priority": "P0"
         },
         "swal": {
           "count": 2,
-          "lines": [45, 169],
+          "lines": [
+            45,
+            169
+          ],
           "priority": "P1"
         },
         "domEvent": {
           "count": 3,
-          "lines": [42, 89, 187],
+          "lines": [
+            42,
+            89,
+            187
+          ],
           "priority": "P0"
         }
       }
@@ -2033,27 +4469,53 @@
       "features": {
         "tableMarkup": {
           "count": 1,
-          "lines": [361],
+          "lines": [
+            361
+          ],
           "priority": "P0"
         },
         "tabCandidate": {
           "count": 10,
-          "lines": [208, 218, 236, 240, 241, 253, 572, 613],
+          "lines": [
+            208,
+            218,
+            236,
+            240,
+            241,
+            253,
+            572,
+            613,
+            686,
+            687
+          ],
           "priority": "P0"
         },
         "textarea": {
           "count": 1,
-          "lines": [33],
+          "lines": [
+            33
+          ],
           "priority": "P1"
         },
         "swal": {
           "count": 6,
-          "lines": [29, 88, 91, 228, 465, 554],
+          "lines": [
+            29,
+            88,
+            91,
+            228,
+            465,
+            554
+          ],
           "priority": "P1"
         },
         "domEvent": {
           "count": 3,
-          "lines": [43, 500, 698],
+          "lines": [
+            43,
+            500,
+            698
+          ],
           "priority": "P0"
         }
       }
@@ -2066,47 +4528,90 @@
       "features": {
         "tableMarkup": {
           "count": 3,
-          "lines": [495, 528, 1077],
+          "lines": [
+            495,
+            528,
+            1077
+          ],
           "priority": "P0"
         },
         "infiniteTable": {
           "count": 3,
-          "lines": [580, 739, 1098],
+          "lines": [
+            580,
+            739,
+            1098
+          ],
           "priority": "P0"
         },
         "tabCandidate": {
           "count": 2,
-          "lines": [1046, 1157],
+          "lines": [
+            1046,
+            1157
+          ],
           "priority": "P0"
         },
         "textarea": {
           "count": 2,
-          "lines": [183, 188],
+          "lines": [
+            183,
+            188
+          ],
           "priority": "P1"
         },
         "select": {
           "count": 1,
-          "lines": [231],
+          "lines": [
+            231
+          ],
           "priority": "P1"
         },
         "maxLength": {
           "count": 3,
-          "lines": [99, 144, 191],
+          "lines": [
+            99,
+            144,
+            191
+          ],
           "priority": "P1"
         },
         "toastApi": {
           "count": 10,
-          "lines": [364, 801, 806, 999, 1001, 1013, 1015, 1223],
+          "lines": [
+            364,
+            801,
+            806,
+            999,
+            1001,
+            1013,
+            1015,
+            1223,
+            1225,
+            1330
+          ],
           "priority": "P0"
         },
         "swal": {
           "count": 4,
-          "lines": [707, 964, 968, 1029],
+          "lines": [
+            707,
+            964,
+            968,
+            1029
+          ],
           "priority": "P1"
         },
         "domEvent": {
           "count": 6,
-          "lines": [437, 438, 442, 444, 446, 1215],
+          "lines": [
+            437,
+            438,
+            442,
+            444,
+            446,
+            1215
+          ],
           "priority": "P0"
         }
       }
@@ -2119,37 +4624,61 @@
       "features": {
         "tableMarkup": {
           "count": 1,
-          "lines": [76],
+          "lines": [
+            76
+          ],
           "priority": "P0"
         },
         "infiniteTable": {
           "count": 1,
-          "lines": [116],
+          "lines": [
+            116
+          ],
           "priority": "P0"
         },
         "tabCandidate": {
           "count": 2,
-          "lines": [364, 658],
+          "lines": [
+            364,
+            658
+          ],
           "priority": "P0"
         },
         "maxLength": {
           "count": 3,
-          "lines": [205, 298, 421],
+          "lines": [
+            205,
+            298,
+            421
+          ],
           "priority": "P1"
         },
         "toastApi": {
           "count": 1,
-          "lines": [495],
+          "lines": [
+            495
+          ],
           "priority": "P0"
         },
         "swal": {
           "count": 4,
-          "lines": [309, 344, 455, 474],
+          "lines": [
+            309,
+            344,
+            455,
+            474
+          ],
           "priority": "P1"
         },
         "domEvent": {
           "count": 5,
-          "lines": [99, 103, 255, 307, 489],
+          "lines": [
+            99,
+            103,
+            255,
+            307,
+            489
+          ],
           "priority": "P0"
         }
       }
@@ -2162,22 +4691,30 @@
       "features": {
         "tableMarkup": {
           "count": 1,
-          "lines": [32],
+          "lines": [
+            32
+          ],
           "priority": "P0"
         },
         "infiniteTable": {
           "count": 1,
-          "lines": [79],
+          "lines": [
+            79
+          ],
           "priority": "P0"
         },
         "tabCandidate": {
           "count": 1,
-          "lines": [26],
+          "lines": [
+            26
+          ],
           "priority": "P0"
         },
         "domEvent": {
           "count": 1,
-          "lines": [85],
+          "lines": [
+            85
+          ],
           "priority": "P0"
         }
       }
@@ -2190,57 +4727,131 @@
       "features": {
         "tableMarkup": {
           "count": 1,
-          "lines": [184],
+          "lines": [
+            184
+          ],
           "priority": "P0"
         },
         "infiniteTable": {
           "count": 1,
-          "lines": [271],
+          "lines": [
+            271
+          ],
           "priority": "P0"
         },
         "tabCandidate": {
           "count": 8,
-          "lines": [318, 334, 551, 578, 905, 1103, 1206, 1457],
+          "lines": [
+            318,
+            334,
+            551,
+            578,
+            905,
+            1103,
+            1206,
+            1457
+          ],
           "priority": "P0"
         },
         "textarea": {
           "count": 5,
-          "lines": [117, 400, 798, 1172, 1425],
+          "lines": [
+            117,
+            400,
+            798,
+            1172,
+            1425
+          ],
           "priority": "P1"
         },
         "select": {
           "count": 3,
-          "lines": [772, 823, 1405],
+          "lines": [
+            772,
+            823,
+            1405
+          ],
           "priority": "P1"
         },
         "fileInput": {
           "count": 2,
-          "lines": [545, 572],
+          "lines": [
+            545,
+            572
+          ],
           "priority": "P1"
         },
         "maxLength": {
           "count": 13,
-          "lines": [386, 403, 793, 801, 841, 982, 1007, 1019],
+          "lines": [
+            386,
+            403,
+            793,
+            801,
+            841,
+            982,
+            1007,
+            1019,
+            1168,
+            1175,
+            1423,
+            1427,
+            1430
+          ],
           "priority": "P1"
         },
         "customCounterCandidate": {
           "count": 6,
-          "lines": [69, 71, 803, 804, 1432, 1433],
+          "lines": [
+            69,
+            71,
+            803,
+            804,
+            1432,
+            1433
+          ],
           "priority": "P1"
         },
         "toastApi": {
           "count": 1,
-          "lines": [307],
+          "lines": [
+            307
+          ],
           "priority": "P0"
         },
         "swal": {
           "count": 3,
-          "lines": [239, 878, 1551],
+          "lines": [
+            239,
+            878,
+            1551
+          ],
           "priority": "P1"
         },
         "domEvent": {
           "count": 20,
-          "lines": [78, 158, 451, 591, 596, 606, 656, 666],
+          "lines": [
+            78,
+            158,
+            451,
+            591,
+            596,
+            606,
+            656,
+            666,
+            712,
+            862,
+            881,
+            912,
+            1040,
+            1041,
+            1111,
+            1213,
+            1331,
+            1455,
+            1525,
+            1531
+          ],
           "priority": "P0"
         }
       }
@@ -2253,32 +4864,57 @@
       "features": {
         "tabCandidate": {
           "count": 1,
-          "lines": [35],
+          "lines": [
+            35
+          ],
           "priority": "P0"
         },
         "select": {
           "count": 1,
-          "lines": [111],
+          "lines": [
+            111
+          ],
           "priority": "P1"
         },
         "clipboard": {
           "count": 1,
-          "lines": [200],
+          "lines": [
+            200
+          ],
           "priority": "P1"
         },
         "toastApi": {
           "count": 5,
-          "lines": [32, 65, 141, 201, 365],
+          "lines": [
+            32,
+            65,
+            141,
+            201,
+            365
+          ],
           "priority": "P0"
         },
         "swal": {
           "count": 5,
-          "lines": [94, 145, 258, 261, 277],
+          "lines": [
+            94,
+            145,
+            258,
+            261,
+            277
+          ],
           "priority": "P1"
         },
         "domEvent": {
           "count": 6,
-          "lines": [37, 90, 128, 364, 367, 371],
+          "lines": [
+            37,
+            90,
+            128,
+            364,
+            367,
+            371
+          ],
           "priority": "P0"
         }
       }
@@ -2291,17 +4927,33 @@
       "features": {
         "toastApi": {
           "count": 8,
-          "lines": [75, 77, 90, 92, 103, 130, 147, 149],
+          "lines": [
+            75,
+            77,
+            90,
+            92,
+            103,
+            130,
+            147,
+            149
+          ],
           "priority": "P0"
         },
         "swal": {
           "count": 2,
-          "lines": [70, 86],
+          "lines": [
+            70,
+            86
+          ],
           "priority": "P1"
         },
         "domEvent": {
           "count": 3,
-          "lines": [169, 170, 173],
+          "lines": [
+            169,
+            170,
+            173
+          ],
           "priority": "P0"
         }
       }
@@ -2314,42 +4966,76 @@
       "features": {
         "tableMarkup": {
           "count": 2,
-          "lines": [154, 235],
+          "lines": [
+            154,
+            235
+          ],
           "priority": "P0"
         },
         "infiniteTable": {
           "count": 2,
-          "lines": [266, 406],
+          "lines": [
+            266,
+            406
+          ],
           "priority": "P0"
         },
         "tabCandidate": {
           "count": 2,
-          "lines": [27, 147],
+          "lines": [
+            27,
+            147
+          ],
           "priority": "P0"
         },
         "select": {
           "count": 2,
-          "lines": [124, 140],
+          "lines": [
+            124,
+            140
+          ],
           "priority": "P1"
         },
         "maxLength": {
           "count": 3,
-          "lines": [79, 81, 138],
+          "lines": [
+            79,
+            81,
+            138
+          ],
           "priority": "P1"
         },
         "toastApi": {
           "count": 6,
-          "lines": [53, 178, 273, 309, 323, 392],
+          "lines": [
+            53,
+            178,
+            273,
+            309,
+            323,
+            392
+          ],
           "priority": "P0"
         },
         "swal": {
           "count": 2,
-          "lines": [302, 319],
+          "lines": [
+            302,
+            319
+          ],
           "priority": "P1"
         },
         "domEvent": {
           "count": 7,
-          "lines": [50, 122, 375, 400, 401, 402, 403],
+          "lines": [
+            50,
+            122,
+            375,
+            400,
+            401,
+            402,
+            403
+          ],
           "priority": "P0"
         }
       }
@@ -2362,22 +5048,33 @@
       "features": {
         "tableMarkup": {
           "count": 2,
-          "lines": [65, 135],
+          "lines": [
+            65,
+            135
+          ],
           "priority": "P0"
         },
         "infiniteTable": {
           "count": 1,
-          "lines": [261],
+          "lines": [
+            261
+          ],
           "priority": "P0"
         },
         "toastApi": {
           "count": 1,
-          "lines": [226],
+          "lines": [
+            226
+          ],
           "priority": "P0"
         },
         "domEvent": {
           "count": 3,
-          "lines": [253, 257, 279],
+          "lines": [
+            253,
+            257,
+            279
+          ],
           "priority": "P0"
         }
       }
@@ -2390,12 +5087,19 @@
       "features": {
         "tabCandidate": {
           "count": 2,
-          "lines": [46, 63],
+          "lines": [
+            46,
+            63
+          ],
           "priority": "P0"
         },
         "domEvent": {
           "count": 3,
-          "lines": [65, 122, 126],
+          "lines": [
+            65,
+            122,
+            126
+          ],
           "priority": "P0"
         }
       }
@@ -2408,47 +5112,207 @@
       "features": {
         "tableMarkup": {
           "count": 1,
-          "lines": [39],
+          "lines": [
+            39
+          ],
           "priority": "P0"
         },
         "infiniteTable": {
           "count": 4,
-          "lines": [563, 1159, 1386, 3074],
+          "lines": [
+            563,
+            1159,
+            1386,
+            3074
+          ],
           "priority": "P0"
         },
         "tabCandidate": {
           "count": 14,
-          "lines": [84, 126, 142, 143, 164, 212, 508, 1068],
+          "lines": [
+            84,
+            126,
+            142,
+            143,
+            164,
+            212,
+            508,
+            1068,
+            1200,
+            1512,
+            1838,
+            2430,
+            2703,
+            2950
+          ],
           "priority": "P0"
         },
         "textarea": {
           "count": 3,
-          "lines": [852, 2757, 2773],
+          "lines": [
+            852,
+            2757,
+            2773
+          ],
           "priority": "P1"
         },
         "select": {
           "count": 6,
-          "lines": [168, 196, 1002, 1016, 2926, 2938],
+          "lines": [
+            168,
+            196,
+            1002,
+            1016,
+            2926,
+            2938
+          ],
           "priority": "P1"
         },
         "maxLength": {
           "count": 1,
-          "lines": [208],
+          "lines": [
+            208
+          ],
           "priority": "P1"
         },
         "toastApi": {
           "count": 69,
-          "lines": [414, 417, 433, 444, 455, 458, 470, 524],
+          "lines": [
+            414,
+            417,
+            433,
+            444,
+            455,
+            458,
+            470,
+            524,
+            527,
+            805,
+            814,
+            925,
+            928,
+            974,
+            977,
+            1048,
+            1051,
+            1118,
+            1121,
+            1133,
+            1136,
+            1175,
+            1182,
+            1185,
+            1378,
+            1382,
+            1384,
+            1520,
+            1719,
+            1726,
+            1805,
+            1812,
+            1845,
+            1973,
+            1976,
+            1996,
+            2078,
+            2080,
+            2101,
+            2105,
+            2125,
+            2152,
+            2155,
+            2225,
+            2243,
+            2246,
+            2297,
+            2304,
+            2308,
+            2432,
+            2548,
+            2556,
+            2559,
+            2583,
+            2586,
+            2630,
+            2633,
+            2655,
+            2658,
+            2715,
+            2718,
+            2852,
+            2855,
+            2906,
+            2909,
+            3066,
+            3069,
+            3089,
+            3137
+          ],
           "priority": "P0"
         },
         "swal": {
           "count": 16,
-          "lines": [241, 275, 398, 516, 969, 1715, 1963, 2090],
+          "lines": [
+            241,
+            275,
+            398,
+            516,
+            969,
+            1715,
+            1963,
+            2090,
+            2140,
+            2231,
+            2294,
+            2568,
+            2637,
+            2649,
+            2709,
+            2903
+          ],
           "priority": "P1"
         },
         "domEvent": {
           "count": 37,
-          "lines": [88, 127, 423, 426, 429, 441, 442, 463],
+          "lines": [
+            88,
+            127,
+            423,
+            426,
+            429,
+            441,
+            442,
+            463,
+            492,
+            514,
+            717,
+            744,
+            814,
+            908,
+            909,
+            1036,
+            1040,
+            1175,
+            1176,
+            1376,
+            1380,
+            1384,
+            1514,
+            1714,
+            1840,
+            2117,
+            2120,
+            2135,
+            2432,
+            2627,
+            2636,
+            2704,
+            2829,
+            2830,
+            3090,
+            3091,
+            3092
+          ],
           "priority": "P0"
         }
       }
@@ -2461,42 +5325,69 @@
       "features": {
         "tableMarkup": {
           "count": 1,
-          "lines": [66],
+          "lines": [
+            66
+          ],
           "priority": "P0"
         },
         "infiniteTable": {
           "count": 1,
-          "lines": [256],
+          "lines": [
+            256
+          ],
           "priority": "P0"
         },
         "tabCandidate": {
           "count": 1,
-          "lines": [38],
+          "lines": [
+            38
+          ],
           "priority": "P0"
         },
         "select": {
           "count": 1,
-          "lines": [35],
+          "lines": [
+            35
+          ],
           "priority": "P1"
         },
         "maxLength": {
           "count": 1,
-          "lines": [54],
+          "lines": [
+            54
+          ],
           "priority": "P1"
         },
         "toastApi": {
           "count": 6,
-          "lines": [126, 127, 130, 213, 240, 243],
+          "lines": [
+            126,
+            127,
+            130,
+            213,
+            240,
+            243
+          ],
           "priority": "P0"
         },
         "swal": {
           "count": 2,
-          "lines": [119, 230],
+          "lines": [
+            119,
+            230
+          ],
           "priority": "P1"
         },
         "domEvent": {
           "count": 6,
-          "lines": [105, 223, 250, 251, 252, 259],
+          "lines": [
+            105,
+            223,
+            250,
+            251,
+            252,
+            259
+          ],
           "priority": "P0"
         }
       }
@@ -2509,42 +5400,70 @@
       "features": {
         "tableMarkup": {
           "count": 2,
-          "lines": [112, 244],
+          "lines": [
+            112,
+            244
+          ],
           "priority": "P0"
         },
         "infiniteTable": {
           "count": 2,
-          "lines": [291, 375],
+          "lines": [
+            291,
+            375
+          ],
           "priority": "P0"
         },
         "tabCandidate": {
           "count": 1,
-          "lines": [51],
+          "lines": [
+            51
+          ],
           "priority": "P0"
         },
         "textarea": {
           "count": 1,
-          "lines": [66],
+          "lines": [
+            66
+          ],
           "priority": "P1"
         },
         "fileInput": {
           "count": 1,
-          "lines": [63],
+          "lines": [
+            63
+          ],
           "priority": "P1"
         },
         "toastApi": {
           "count": 6,
-          "lines": [156, 188, 221, 297, 315, 365],
+          "lines": [
+            156,
+            188,
+            221,
+            297,
+            315,
+            365
+          ],
           "priority": "P0"
         },
         "swal": {
           "count": 1,
-          "lines": [307],
+          "lines": [
+            307
+          ],
           "priority": "P1"
         },
         "domEvent": {
           "count": 6,
-          "lines": [139, 165, 174, 191, 301, 380],
+          "lines": [
+            139,
+            165,
+            174,
+            191,
+            301,
+            380
+          ],
           "priority": "P0"
         }
       }
@@ -2557,32 +5476,54 @@
       "features": {
         "tabCandidate": {
           "count": 1,
-          "lines": [18],
+          "lines": [
+            18
+          ],
           "priority": "P0"
         },
         "select": {
           "count": 1,
-          "lines": [55],
+          "lines": [
+            55
+          ],
           "priority": "P1"
         },
         "maxLength": {
           "count": 2,
-          "lines": [155, 168],
+          "lines": [
+            155,
+            168
+          ],
           "priority": "P1"
         },
         "toastApi": {
           "count": 4,
-          "lines": [67, 87, 241, 333],
+          "lines": [
+            67,
+            87,
+            241,
+            333
+          ],
           "priority": "P0"
         },
         "swal": {
           "count": 2,
-          "lines": [73, 78],
+          "lines": [
+            73,
+            78
+          ],
           "priority": "P1"
         },
         "domEvent": {
           "count": 6,
-          "lines": [20, 64, 197, 331, 336, 340],
+          "lines": [
+            20,
+            64,
+            197,
+            331,
+            336,
+            340
+          ],
           "priority": "P0"
         }
       }
@@ -2595,7 +5536,15 @@
       "features": {
         "domEvent": {
           "count": 7,
-          "lines": [129, 130, 183, 184, 201, 210, 212],
+          "lines": [
+            129,
+            130,
+            183,
+            184,
+            201,
+            210,
+            212
+          ],
           "priority": "P0"
         }
       }
@@ -2608,7 +5557,9 @@
       "features": {
         "domEvent": {
           "count": 1,
-          "lines": [12],
+          "lines": [
+            12
+          ],
           "priority": "P0"
         }
       }
@@ -2621,7 +5572,9 @@
       "features": {
         "domEvent": {
           "count": 1,
-          "lines": [25],
+          "lines": [
+            25
+          ],
           "priority": "P0"
         }
       }
@@ -2634,37 +5587,81 @@
       "features": {
         "tabCandidate": {
           "count": 2,
-          "lines": [80, 403],
+          "lines": [
+            80,
+            403
+          ],
           "priority": "P0"
         },
         "textarea": {
           "count": 2,
-          "lines": [168, 393],
+          "lines": [
+            168,
+            393
+          ],
           "priority": "P1"
         },
         "select": {
           "count": 4,
-          "lines": [61, 88, 97, 525],
+          "lines": [
+            61,
+            88,
+            97,
+            525
+          ],
           "priority": "P1"
         },
         "maxLength": {
           "count": 5,
-          "lines": [52, 57, 170, 344, 395],
+          "lines": [
+            52,
+            57,
+            170,
+            344,
+            395
+          ],
           "priority": "P1"
         },
         "toastApi": {
           "count": 12,
-          "lines": [291, 294, 314, 316, 441, 443, 480, 509],
+          "lines": [
+            291,
+            294,
+            314,
+            316,
+            441,
+            443,
+            480,
+            509,
+            511,
+            568,
+            570,
+            605
+          ],
           "priority": "P0"
         },
         "swal": {
           "count": 3,
-          "lines": [73, 142, 306],
+          "lines": [
+            73,
+            142,
+            306
+          ],
           "priority": "P1"
         },
         "domEvent": {
           "count": 9,
-          "lines": [30, 184, 406, 409, 452, 456, 460, 464],
+          "lines": [
+            30,
+            184,
+            406,
+            409,
+            452,
+            456,
+            460,
+            464,
+            553
+          ],
           "priority": "P0"
         }
       }
@@ -2677,37 +5674,72 @@
       "features": {
         "tabCandidate": {
           "count": 1,
-          "lines": [53],
+          "lines": [
+            53
+          ],
           "priority": "P0"
         },
         "textarea": {
           "count": 1,
-          "lines": [54],
+          "lines": [
+            54
+          ],
           "priority": "P1"
         },
         "fileInput": {
           "count": 2,
-          "lines": [298, 764],
+          "lines": [
+            298,
+            764
+          ],
           "priority": "P1"
         },
         "clipboard": {
           "count": 1,
-          "lines": [796],
+          "lines": [
+            796
+          ],
           "priority": "P1"
         },
         "toastApi": {
           "count": 6,
-          "lines": [81, 161, 192, 258, 797, 821],
+          "lines": [
+            81,
+            161,
+            192,
+            258,
+            797,
+            821
+          ],
           "priority": "P0"
         },
         "swal": {
           "count": 15,
-          "lines": [155, 248, 249, 307, 322, 337, 499, 501],
+          "lines": [
+            155,
+            248,
+            249,
+            307,
+            322,
+            337,
+            499,
+            501,
+            591,
+            596,
+            631,
+            671,
+            686,
+            779,
+            807
+          ],
           "priority": "P1"
         },
         "domEvent": {
           "count": 2,
-          "lines": [867, 868],
+          "lines": [
+            867,
+            868
+          ],
           "priority": "P0"
         }
       }
@@ -2727,27 +5759,43 @@
       "features": {
         "tabCandidate": {
           "count": 1,
-          "lines": [115],
+          "lines": [
+            115
+          ],
           "priority": "P0"
         },
         "select": {
           "count": 1,
-          "lines": [61],
+          "lines": [
+            61
+          ],
           "priority": "P1"
         },
         "toastApi": {
           "count": 4,
-          "lines": [130, 132, 236, 238],
+          "lines": [
+            130,
+            132,
+            236,
+            238
+          ],
           "priority": "P0"
         },
         "swal": {
           "count": 1,
-          "lines": [122],
+          "lines": [
+            122
+          ],
           "priority": "P1"
         },
         "domEvent": {
           "count": 4,
-          "lines": [43, 120, 207, 219],
+          "lines": [
+            43,
+            120,
+            207,
+            219
+          ],
           "priority": "P0"
         }
       }
@@ -2760,12 +5808,27 @@
       "features": {
         "toastApi": {
           "count": 7,
-          "lines": [164, 202, 216, 239, 242, 276, 289],
+          "lines": [
+            164,
+            202,
+            216,
+            239,
+            242,
+            276,
+            289
+          ],
           "priority": "P0"
         },
         "domEvent": {
           "count": 6,
-          "lines": [60, 73, 200, 206, 224, 248],
+          "lines": [
+            60,
+            73,
+            200,
+            206,
+            224,
+            248
+          ],
           "priority": "P0"
         }
       }
@@ -2778,7 +5841,17 @@
       "features": {
         "domEvent": {
           "count": 9,
-          "lines": [139, 145, 151, 152, 153, 154, 155, 158],
+          "lines": [
+            139,
+            145,
+            151,
+            152,
+            153,
+            154,
+            155,
+            158,
+            161
+          ],
           "priority": "P0"
         }
       }
@@ -2791,12 +5864,25 @@
       "features": {
         "tabCandidate": {
           "count": 5,
-          "lines": [8, 28, 29, 49, 89],
+          "lines": [
+            8,
+            28,
+            29,
+            49,
+            89
+          ],
           "priority": "P0"
         },
         "domEvent": {
           "count": 6,
-          "lines": [81, 88, 96, 116, 120, 121],
+          "lines": [
+            81,
+            88,
+            96,
+            116,
+            120,
+            121
+          ],
           "priority": "P0"
         }
       }
@@ -2809,12 +5895,19 @@
       "features": {
         "toastApi": {
           "count": 2,
-          "lines": [9, 63],
+          "lines": [
+            9,
+            63
+          ],
           "priority": "P0"
         },
         "domEvent": {
           "count": 3,
-          "lines": [28, 29, 48],
+          "lines": [
+            28,
+            29,
+            48
+          ],
           "priority": "P0"
         }
       }
@@ -2827,22 +5920,49 @@
       "features": {
         "tabCandidate": {
           "count": 1,
-          "lines": [223],
+          "lines": [
+            223
+          ],
           "priority": "P0"
         },
         "toastApi": {
           "count": 9,
-          "lines": [171, 202, 205, 259, 286, 312, 325, 372],
+          "lines": [
+            171,
+            202,
+            205,
+            259,
+            286,
+            312,
+            325,
+            372,
+            375
+          ],
           "priority": "P0"
         },
         "swal": {
           "count": 1,
-          "lines": [196],
+          "lines": [
+            196
+          ],
           "priority": "P1"
         },
         "domEvent": {
           "count": 12,
-          "lines": [122, 154, 192, 225, 267, 275, 276, 315],
+          "lines": [
+            122,
+            154,
+            192,
+            225,
+            267,
+            275,
+            276,
+            315,
+            350,
+            380,
+            381,
+            382
+          ],
           "priority": "P0"
         }
       }
@@ -2855,22 +5975,45 @@
       "features": {
         "tabCandidate": {
           "count": 1,
-          "lines": [96],
+          "lines": [
+            96
+          ],
           "priority": "P0"
         },
         "toastApi": {
           "count": 5,
-          "lines": [8, 103, 115, 140, 164],
+          "lines": [
+            8,
+            103,
+            115,
+            140,
+            164
+          ],
           "priority": "P0"
         },
         "swal": {
           "count": 5,
-          "lines": [41, 45, 100, 111, 152],
+          "lines": [
+            41,
+            45,
+            100,
+            111,
+            152
+          ],
           "priority": "P1"
         },
         "domEvent": {
           "count": 8,
-          "lines": [98, 109, 150, 173, 198, 228, 229, 230],
+          "lines": [
+            98,
+            109,
+            150,
+            173,
+            198,
+            228,
+            229,
+            230
+          ],
           "priority": "P0"
         }
       }
@@ -2883,12 +6026,19 @@
       "features": {
         "toastApi": {
           "count": 2,
-          "lines": [195, 209],
+          "lines": [
+            195,
+            209
+          ],
           "priority": "P0"
         },
         "domEvent": {
           "count": 3,
-          "lines": [189, 204, 227],
+          "lines": [
+            189,
+            204,
+            227
+          ],
           "priority": "P0"
         }
       }
@@ -2901,7 +6051,13 @@
       "features": {
         "domEvent": {
           "count": 5,
-          "lines": [10, 31, 32, 41, 63],
+          "lines": [
+            10,
+            31,
+            32,
+            41,
+            63
+          ],
           "priority": "P0"
         }
       }
@@ -2914,22 +6070,37 @@
       "features": {
         "tabCandidate": {
           "count": 1,
-          "lines": [51],
+          "lines": [
+            51
+          ],
           "priority": "P0"
         },
         "toastApi": {
           "count": 5,
-          "lines": [73, 88, 97, 118, 119],
+          "lines": [
+            73,
+            88,
+            97,
+            118,
+            119
+          ],
           "priority": "P0"
         },
         "swal": {
           "count": 1,
-          "lines": [58],
+          "lines": [
+            58
+          ],
           "priority": "P1"
         },
         "domEvent": {
           "count": 4,
-          "lines": [56, 106, 122, 126],
+          "lines": [
+            56,
+            106,
+            122,
+            126
+          ],
           "priority": "P0"
         }
       }
@@ -2942,17 +6113,36 @@
       "features": {
         "toastApi": {
           "count": 7,
-          "lines": [117, 120, 183, 186, 196, 217, 220],
+          "lines": [
+            117,
+            120,
+            183,
+            186,
+            196,
+            217,
+            220
+          ],
           "priority": "P0"
         },
         "swal": {
           "count": 3,
-          "lines": [108, 176, 207],
+          "lines": [
+            108,
+            176,
+            207
+          ],
           "priority": "P1"
         },
         "domEvent": {
           "count": 6,
-          "lines": [107, 175, 202, 225, 227, 231],
+          "lines": [
+            107,
+            175,
+            202,
+            225,
+            227,
+            231
+          ],
           "priority": "P0"
         }
       }
@@ -2965,12 +6155,18 @@
       "features": {
         "ktComponent": {
           "count": 2,
-          "lines": [59, 71],
+          "lines": [
+            59,
+            71
+          ],
           "priority": "P0"
         },
         "domEvent": {
           "count": 2,
-          "lines": [50, 79],
+          "lines": [
+            50,
+            79
+          ],
           "priority": "P0"
         }
       }
@@ -2983,17 +6179,30 @@
       "features": {
         "clipboard": {
           "count": 1,
-          "lines": [68],
+          "lines": [
+            68
+          ],
           "priority": "P1"
         },
         "toastApi": {
           "count": 2,
-          "lines": [18, 69],
+          "lines": [
+            18,
+            69
+          ],
           "priority": "P0"
         },
         "domEvent": {
           "count": 7,
-          "lines": [28, 44, 65, 112, 127, 133, 146],
+          "lines": [
+            28,
+            44,
+            65,
+            112,
+            127,
+            133,
+            146
+          ],
           "priority": "P0"
         }
       }
@@ -3006,12 +6215,17 @@
       "features": {
         "toastApi": {
           "count": 1,
-          "lines": [16],
+          "lines": [
+            16
+          ],
           "priority": "P0"
         },
         "domEvent": {
           "count": 2,
-          "lines": [19, 45],
+          "lines": [
+            19,
+            45
+          ],
           "priority": "P0"
         }
       }
@@ -3024,7 +6238,12 @@
       "features": {
         "domEvent": {
           "count": 4,
-          "lines": [29, 35, 36, 39],
+          "lines": [
+            29,
+            35,
+            36,
+            39
+          ],
           "priority": "P0"
         }
       }
@@ -3037,12 +6256,16 @@
       "features": {
         "toastApi": {
           "count": 1,
-          "lines": [37],
+          "lines": [
+            37
+          ],
           "priority": "P0"
         },
         "swal": {
           "count": 1,
-          "lines": [21],
+          "lines": [
+            21
+          ],
           "priority": "P1"
         }
       }
@@ -3055,17 +6278,26 @@
       "features": {
         "tabCandidate": {
           "count": 2,
-          "lines": [36, 138],
+          "lines": [
+            36,
+            138
+          ],
           "priority": "P0"
         },
         "toastApi": {
           "count": 1,
-          "lines": [47],
+          "lines": [
+            47
+          ],
           "priority": "P0"
         },
         "domEvent": {
           "count": 3,
-          "lines": [140, 170, 181],
+          "lines": [
+            140,
+            170,
+            181
+          ],
           "priority": "P0"
         }
       }
@@ -3078,32 +6310,110 @@
       "features": {
         "tabCandidate": {
           "count": 3,
-          "lines": [479, 1186, 1274],
+          "lines": [
+            479,
+            1186,
+            1274
+          ],
           "priority": "P0"
         },
         "toastApi": {
           "count": 8,
-          "lines": [1689, 1692, 1813, 1869, 1882, 1898, 2144, 2158],
+          "lines": [
+            1689,
+            1692,
+            1813,
+            1869,
+            1882,
+            1898,
+            2144,
+            2158
+          ],
           "priority": "P0"
         },
         "swal": {
           "count": 3,
-          "lines": [663, 890, 1686],
+          "lines": [
+            663,
+            890,
+            1686
+          ],
           "priority": "P1"
         },
         "ktComponent": {
           "count": 10,
-          "lines": [296, 301, 304, 307, 322, 1152, 2090, 2102],
+          "lines": [
+            296,
+            301,
+            304,
+            307,
+            322,
+            1152,
+            2090,
+            2102
+          ],
           "priority": "P0"
         },
         "domEvent": {
           "count": 47,
-          "lines": [121, 277, 278, 378, 379, 421, 424, 433],
+          "lines": [
+            121,
+            277,
+            278,
+            378,
+            379,
+            421,
+            424,
+            433,
+            476,
+            481,
+            657,
+            690,
+            712,
+            758,
+            888,
+            889,
+            958,
+            1128,
+            1129,
+            1137,
+            1176,
+            1213,
+            1337,
+            1361,
+            1362,
+            1421,
+            1422,
+            1553,
+            1554,
+            1555,
+            1571,
+            1613,
+            1635,
+            1639,
+            1656,
+            1679,
+            1702,
+            1784,
+            2052,
+            2056,
+            2061,
+            2100,
+            2101,
+            2113,
+            2170,
+            2173,
+            2176
+          ],
           "priority": "P0"
         },
         "htmlMutation": {
           "count": 3,
-          "lines": [95, 1076, 1499],
+          "lines": [
+            95,
+            1076,
+            1499
+          ],
           "priority": "P1"
         }
       }
@@ -3116,37 +6426,73 @@
       "features": {
         "tableMarkup": {
           "count": 1,
-          "lines": [63],
+          "lines": [
+            63
+          ],
           "priority": "P0"
         },
         "tabCandidate": {
           "count": 2,
-          "lines": [88, 225],
+          "lines": [
+            88,
+            225
+          ],
           "priority": "P0"
         },
         "textarea": {
           "count": 1,
-          "lines": [173],
+          "lines": [
+            173
+          ],
           "priority": "P1"
         },
         "select": {
           "count": 2,
-          "lines": [203, 244],
+          "lines": [
+            203,
+            244
+          ],
           "priority": "P1"
         },
         "toastApi": {
           "count": 15,
-          "lines": [419, 422, 496, 499, 509, 512, 533, 536],
+          "lines": [
+            419,
+            422,
+            496,
+            499,
+            509,
+            512,
+            533,
+            536,
+            546,
+            548,
+            570,
+            577,
+            599,
+            602,
+            613
+          ],
           "priority": "P0"
         },
         "swal": {
           "count": 1,
-          "lines": [559],
+          "lines": [
+            559
+          ],
           "priority": "P1"
         },
         "domEvent": {
           "count": 7,
-          "lines": [476, 505, 516, 542, 554, 583, 613],
+          "lines": [
+            476,
+            505,
+            516,
+            542,
+            554,
+            583,
+            613
+          ],
           "priority": "P0"
         }
       }
@@ -3159,27 +6505,60 @@
       "features": {
         "tabCandidate": {
           "count": 6,
-          "lines": [18, 76, 83, 84, 86, 437],
+          "lines": [
+            18,
+            76,
+            83,
+            84,
+            86,
+            437
+          ],
           "priority": "P0"
         },
         "maxLength": {
           "count": 4,
-          "lines": [217, 218, 219, 220],
+          "lines": [
+            217,
+            218,
+            219,
+            220
+          ],
           "priority": "P1"
         },
         "toastApi": {
           "count": 7,
-          "lines": [92, 99, 131, 164, 273, 382, 536],
+          "lines": [
+            92,
+            99,
+            131,
+            164,
+            273,
+            382,
+            536
+          ],
           "priority": "P0"
         },
         "swal": {
           "count": 5,
-          "lines": [115, 151, 155, 321, 378],
+          "lines": [
+            115,
+            151,
+            155,
+            321,
+            378
+          ],
           "priority": "P1"
         },
         "domEvent": {
           "count": 6,
-          "lines": [20, 229, 236, 535, 538, 542],
+          "lines": [
+            20,
+            229,
+            236,
+            535,
+            538,
+            542
+          ],
           "priority": "P0"
         }
       }
@@ -3192,22 +6571,35 @@
       "features": {
         "tableMarkup": {
           "count": 2,
-          "lines": [77, 219],
+          "lines": [
+            77,
+            219
+          ],
           "priority": "P0"
         },
         "tabCandidate": {
           "count": 1,
-          "lines": [48],
+          "lines": [
+            48
+          ],
           "priority": "P0"
         },
         "toastApi": {
           "count": 3,
-          "lines": [378, 394, 397],
+          "lines": [
+            378,
+            394,
+            397
+          ],
           "priority": "P0"
         },
         "domEvent": {
           "count": 3,
-          "lines": [385, 402, 430],
+          "lines": [
+            385,
+            402,
+            430
+          ],
           "priority": "P0"
         }
       }
@@ -3220,12 +6612,20 @@
       "features": {
         "tabCandidate": {
           "count": 1,
-          "lines": [69],
+          "lines": [
+            69
+          ],
           "priority": "P0"
         },
         "domEvent": {
           "count": 5,
-          "lines": [19, 71, 100, 120, 121],
+          "lines": [
+            19,
+            71,
+            100,
+            120,
+            121
+          ],
           "priority": "P0"
         }
       }
@@ -3238,12 +6638,19 @@
       "features": {
         "tabCandidate": {
           "count": 3,
-          "lines": [42, 55, 124],
+          "lines": [
+            42,
+            55,
+            124
+          ],
           "priority": "P0"
         },
         "domEvent": {
           "count": 2,
-          "lines": [29, 68],
+          "lines": [
+            29,
+            68
+          ],
           "priority": "P0"
         }
       }
@@ -3256,12 +6663,19 @@
       "features": {
         "toastApi": {
           "count": 4,
-          "lines": [225, 261, 269, 271],
+          "lines": [
+            225,
+            261,
+            269,
+            271
+          ],
           "priority": "P0"
         },
         "domEvent": {
           "count": 1,
-          "lines": [337],
+          "lines": [
+            337
+          ],
           "priority": "P0"
         }
       }
@@ -3274,7 +6688,9 @@
       "features": {
         "domEvent": {
           "count": 1,
-          "lines": [181],
+          "lines": [
+            181
+          ],
           "priority": "P0"
         }
       }
@@ -3287,37 +6703,55 @@
       "features": {
         "tableMarkup": {
           "count": 1,
-          "lines": [33],
+          "lines": [
+            33
+          ],
           "priority": "P0"
         },
         "infiniteTable": {
           "count": 1,
-          "lines": [172],
+          "lines": [
+            172
+          ],
           "priority": "P0"
         },
         "tabCandidate": {
           "count": 1,
-          "lines": [26],
+          "lines": [
+            26
+          ],
           "priority": "P0"
         },
         "select": {
           "count": 1,
-          "lines": [24],
+          "lines": [
+            24
+          ],
           "priority": "P1"
         },
         "toastApi": {
           "count": 3,
-          "lines": [54, 98, 113],
+          "lines": [
+            54,
+            98,
+            113
+          ],
           "priority": "P0"
         },
         "swal": {
           "count": 2,
-          "lines": [93, 111],
+          "lines": [
+            93,
+            111
+          ],
           "priority": "P1"
         },
         "domEvent": {
           "count": 2,
-          "lines": [170, 171],
+          "lines": [
+            170,
+            171
+          ],
           "priority": "P0"
         }
       }
@@ -3330,17 +6764,30 @@
       "features": {
         "toastApi": {
           "count": 4,
-          "lines": [22, 113, 117, 160],
+          "lines": [
+            22,
+            113,
+            117,
+            160
+          ],
           "priority": "P0"
         },
         "swal": {
           "count": 1,
-          "lines": [121],
+          "lines": [
+            121
+          ],
           "priority": "P1"
         },
         "domEvent": {
           "count": 5,
-          "lines": [71, 72, 73, 74, 75],
+          "lines": [
+            71,
+            72,
+            73,
+            74,
+            75
+          ],
           "priority": "P0"
         }
       }
@@ -3353,47 +6800,71 @@
       "features": {
         "tableMarkup": {
           "count": 1,
-          "lines": [48],
+          "lines": [
+            48
+          ],
           "priority": "P0"
         },
         "infiniteTable": {
           "count": 1,
-          "lines": [144],
+          "lines": [
+            144
+          ],
           "priority": "P0"
         },
         "tabCandidate": {
           "count": 1,
-          "lines": [18],
+          "lines": [
+            18
+          ],
           "priority": "P0"
         },
         "textarea": {
           "count": 1,
-          "lines": [168],
+          "lines": [
+            168
+          ],
           "priority": "P1"
         },
         "select": {
           "count": 1,
-          "lines": [154],
+          "lines": [
+            154
+          ],
           "priority": "P1"
         },
         "maxLength": {
           "count": 1,
-          "lines": [170],
+          "lines": [
+            170
+          ],
           "priority": "P1"
         },
         "toastApi": {
           "count": 3,
-          "lines": [62, 247, 297],
+          "lines": [
+            62,
+            247,
+            297
+          ],
           "priority": "P0"
         },
         "swal": {
           "count": 1,
-          "lines": [225],
+          "lines": [
+            225
+          ],
           "priority": "P1"
         },
         "domEvent": {
           "count": 5,
-          "lines": [20, 214, 296, 299, 303],
+          "lines": [
+            20,
+            214,
+            296,
+            299,
+            303
+          ],
           "priority": "P0"
         }
       }
@@ -3406,42 +6877,81 @@
       "features": {
         "tableMarkup": {
           "count": 1,
-          "lines": [144],
+          "lines": [
+            144
+          ],
           "priority": "P0"
         },
         "infiniteTable": {
           "count": 2,
-          "lines": [391, 452],
+          "lines": [
+            391,
+            452
+          ],
           "priority": "P0"
         },
         "tabCandidate": {
           "count": 3,
-          "lines": [181, 185, 336],
+          "lines": [
+            181,
+            185,
+            336
+          ],
           "priority": "P0"
         },
         "select": {
           "count": 2,
-          "lines": [162, 183],
+          "lines": [
+            162,
+            183
+          ],
           "priority": "P1"
         },
         "maxLength": {
           "count": 2,
-          "lines": [52, 178],
+          "lines": [
+            52,
+            178
+          ],
           "priority": "P1"
         },
         "toastApi": {
           "count": 8,
-          "lines": [105, 109, 132, 137, 327, 426, 458, 462],
+          "lines": [
+            105,
+            109,
+            132,
+            137,
+            327,
+            426,
+            458,
+            462
+          ],
           "priority": "P0"
         },
         "swal": {
           "count": 4,
-          "lines": [114, 246, 264, 338],
+          "lines": [
+            114,
+            246,
+            264,
+            338
+          ],
           "priority": "P1"
         },
         "domEvent": {
           "count": 9,
-          "lines": [101, 116, 300, 337, 458, 459, 464, 465],
+          "lines": [
+            101,
+            116,
+            300,
+            337,
+            458,
+            459,
+            464,
+            465,
+            466
+          ],
           "priority": "P0"
         }
       }
@@ -3461,7 +6971,9 @@
       "features": {
         "tabCandidate": {
           "count": 1,
-          "lines": [16],
+          "lines": [
+            16
+          ],
           "priority": "P0"
         }
       }
@@ -3474,12 +6986,16 @@
       "features": {
         "tabCandidate": {
           "count": 1,
-          "lines": [5],
+          "lines": [
+            5
+          ],
           "priority": "P0"
         },
         "maxLength": {
           "count": 1,
-          "lines": [8],
+          "lines": [
+            8
+          ],
           "priority": "P1"
         }
       }
@@ -3492,7 +7008,13 @@
       "features": {
         "tabCandidate": {
           "count": 5,
-          "lines": [6, 23, 24, 25, 26],
+          "lines": [
+            6,
+            23,
+            24,
+            25,
+            26
+          ],
           "priority": "P0"
         }
       }
@@ -3505,17 +7027,23 @@
       "features": {
         "tabCandidate": {
           "count": 1,
-          "lines": [28],
+          "lines": [
+            28
+          ],
           "priority": "P0"
         },
         "fileInput": {
           "count": 1,
-          "lines": [27],
+          "lines": [
+            27
+          ],
           "priority": "P1"
         },
         "maxLength": {
           "count": 1,
-          "lines": [39],
+          "lines": [
+            39
+          ],
           "priority": "P1"
         }
       }
@@ -3528,17 +7056,24 @@
       "features": {
         "toastApi": {
           "count": 2,
-          "lines": [48, 50],
+          "lines": [
+            48,
+            50
+          ],
           "priority": "P0"
         },
         "swal": {
           "count": 1,
-          "lines": [40],
+          "lines": [
+            40
+          ],
           "priority": "P1"
         },
         "domEvent": {
           "count": 1,
-          "lines": [36],
+          "lines": [
+            36
+          ],
           "priority": "P0"
         }
       }
@@ -3558,12 +7093,16 @@
       "features": {
         "tableMarkup": {
           "count": 1,
-          "lines": [32],
+          "lines": [
+            32
+          ],
           "priority": "P0"
         },
         "tabCandidate": {
           "count": 1,
-          "lines": [4],
+          "lines": [
+            4
+          ],
           "priority": "P0"
         }
       }
@@ -3576,7 +7115,9 @@
       "features": {
         "tableMarkup": {
           "count": 1,
-          "lines": [11],
+          "lines": [
+            11
+          ],
           "priority": "P0"
         }
       }
@@ -3589,7 +7130,9 @@
       "features": {
         "tabCandidate": {
           "count": 1,
-          "lines": [7],
+          "lines": [
+            7
+          ],
           "priority": "P0"
         }
       }
@@ -3602,12 +7145,17 @@
       "features": {
         "tabCandidate": {
           "count": 1,
-          "lines": [100],
+          "lines": [
+            100
+          ],
           "priority": "P0"
         },
         "maxLength": {
           "count": 2,
-          "lines": [40, 44],
+          "lines": [
+            40,
+            44
+          ],
           "priority": "P1"
         }
       }
@@ -3620,7 +7168,9 @@
       "features": {
         "tabCandidate": {
           "count": 1,
-          "lines": [4],
+          "lines": [
+            4
+          ],
           "priority": "P0"
         }
       }
@@ -3633,7 +7183,9 @@
       "features": {
         "tabCandidate": {
           "count": 1,
-          "lines": [7],
+          "lines": [
+            7
+          ],
           "priority": "P0"
         }
       }
@@ -3646,12 +7198,17 @@
       "features": {
         "tabCandidate": {
           "count": 2,
-          "lines": [25, 51],
+          "lines": [
+            25,
+            51
+          ],
           "priority": "P0"
         },
         "select": {
           "count": 1,
-          "lines": [16],
+          "lines": [
+            16
+          ],
           "priority": "P1"
         }
       }
@@ -3671,7 +7228,9 @@
       "features": {
         "tabCandidate": {
           "count": 1,
-          "lines": [2],
+          "lines": [
+            2
+          ],
           "priority": "P0"
         }
       }
@@ -3684,17 +7243,25 @@
       "features": {
         "tabCandidate": {
           "count": 2,
-          "lines": [97, 161],
+          "lines": [
+            97,
+            161
+          ],
           "priority": "P0"
         },
         "maxLength": {
           "count": 2,
-          "lines": [101, 138],
+          "lines": [
+            101,
+            138
+          ],
           "priority": "P1"
         },
         "ktComponent": {
           "count": 1,
-          "lines": [78],
+          "lines": [
+            78
+          ],
           "priority": "P0"
         }
       }
@@ -3714,7 +7281,11 @@
       "features": {
         "ktComponent": {
           "count": 3,
-          "lines": [106, 118, 123],
+          "lines": [
+            106,
+            118,
+            123
+          ],
           "priority": "P0"
         }
       }
@@ -3727,7 +7298,12 @@
       "features": {
         "ktComponent": {
           "count": 4,
-          "lines": [78, 119, 125, 132],
+          "lines": [
+            78,
+            119,
+            125,
+            132
+          ],
           "priority": "P0"
         }
       }
@@ -3740,17 +7316,24 @@
       "features": {
         "tabCandidate": {
           "count": 1,
-          "lines": [130],
+          "lines": [
+            130
+          ],
           "priority": "P0"
         },
         "ktComponent": {
           "count": 11,
-          "lines": [56],
+          "lines": [
+            56
+          ],
           "priority": "P0"
         },
         "domEvent": {
           "count": 2,
-          "lines": [127, 132],
+          "lines": [
+            127,
+            132
+          ],
           "priority": "P0"
         }
       }
@@ -3763,7 +7346,11 @@
       "features": {
         "tableMarkup": {
           "count": 3,
-          "lines": [9, 12, 29],
+          "lines": [
+            9,
+            12,
+            29
+          ],
           "priority": "P0"
         }
       }
@@ -3776,7 +7363,10 @@
       "features": {
         "toastApi": {
           "count": 2,
-          "lines": [43, 44],
+          "lines": [
+            43,
+            44
+          ],
           "priority": "P0"
         }
       }
@@ -3859,7 +7449,9 @@
       "features": {
         "ktComponent": {
           "count": 1,
-          "lines": [2],
+          "lines": [
+            2
+          ],
           "priority": "P0"
         }
       }
@@ -3879,12 +7471,18 @@
       "features": {
         "tabCandidate": {
           "count": 1,
-          "lines": [19],
+          "lines": [
+            19
+          ],
           "priority": "P0"
         },
         "ktComponent": {
           "count": 16,
-          "lines": [2, 9, 11],
+          "lines": [
+            2,
+            9,
+            11
+          ],
           "priority": "P0"
         }
       }
@@ -3925,7 +7523,9 @@
       "features": {
         "ktComponent": {
           "count": 1,
-          "lines": [1],
+          "lines": [
+            1
+          ],
           "priority": "P0"
         }
       }
@@ -3938,7 +7538,10 @@
       "features": {
         "tabCandidate": {
           "count": 2,
-          "lines": [10, 11],
+          "lines": [
+            10,
+            11
+          ],
           "priority": "P0"
         }
       }
@@ -3951,12 +7554,22 @@
       "features": {
         "maxLength": {
           "count": 1,
-          "lines": [36],
+          "lines": [
+            36
+          ],
           "priority": "P1"
         },
         "ktComponent": {
           "count": 7,
-          "lines": [7, 8, 27, 38, 43, 51, 70],
+          "lines": [
+            7,
+            8,
+            27,
+            38,
+            43,
+            51,
+            70
+          ],
           "priority": "P0"
         }
       }
@@ -3969,7 +7582,11 @@
       "features": {
         "ktComponent": {
           "count": 12,
-          "lines": [1, 4, 11],
+          "lines": [
+            1,
+            4,
+            11
+          ],
           "priority": "P0"
         }
       }
@@ -3982,7 +7599,16 @@
       "features": {
         "ktComponent": {
           "count": 14,
-          "lines": [4, 24, 27, 28, 48, 49, 61, 62],
+          "lines": [
+            4,
+            24,
+            27,
+            28,
+            48,
+            49,
+            61,
+            62
+          ],
           "priority": "P0"
         }
       }
@@ -3995,7 +7621,12 @@
       "features": {
         "ktComponent": {
           "count": 8,
-          "lines": [8, 15, 27, 36],
+          "lines": [
+            8,
+            15,
+            27,
+            36
+          ],
           "priority": "P0"
         }
       }
@@ -4008,7 +7639,9 @@
       "features": {
         "tabCandidate": {
           "count": 1,
-          "lines": [62],
+          "lines": [
+            62
+          ],
           "priority": "P0"
         }
       }
@@ -4021,7 +7654,11 @@
       "features": {
         "tabCandidate": {
           "count": 3,
-          "lines": [7, 89, 98],
+          "lines": [
+            7,
+            89,
+            98
+          ],
           "priority": "P0"
         }
       }
@@ -4034,7 +7671,10 @@
       "features": {
         "tabCandidate": {
           "count": 2,
-          "lines": [16, 22],
+          "lines": [
+            16,
+            22
+          ],
           "priority": "P0"
         }
       }
@@ -4054,7 +7694,9 @@
       "features": {
         "tabCandidate": {
           "count": 1,
-          "lines": [26],
+          "lines": [
+            26
+          ],
           "priority": "P0"
         }
       }
@@ -4081,22 +7723,32 @@
       "features": {
         "textarea": {
           "count": 1,
-          "lines": [22],
+          "lines": [
+            22
+          ],
           "priority": "P1"
         },
         "maxLength": {
           "count": 3,
-          "lines": [16, 17, 18],
+          "lines": [
+            16,
+            17,
+            18
+          ],
           "priority": "P1"
         },
         "toastApi": {
           "count": 1,
-          "lines": [45],
+          "lines": [
+            45
+          ],
           "priority": "P0"
         },
         "domEvent": {
           "count": 1,
-          "lines": [34],
+          "lines": [
+            34
+          ],
           "priority": "P0"
         }
       }
@@ -4109,7 +7761,9 @@
       "features": {
         "tabCandidate": {
           "count": 1,
-          "lines": [2],
+          "lines": [
+            2
+          ],
           "priority": "P0"
         }
       }
@@ -4122,7 +7776,10 @@
       "features": {
         "tabCandidate": {
           "count": 2,
-          "lines": [4, 10],
+          "lines": [
+            4,
+            10
+          ],
           "priority": "P0"
         }
       }
@@ -4142,7 +7799,9 @@
       "features": {
         "tabCandidate": {
           "count": 1,
-          "lines": [2],
+          "lines": [
+            2
+          ],
           "priority": "P0"
         }
       }
