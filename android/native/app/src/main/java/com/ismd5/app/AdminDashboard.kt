@@ -14,6 +14,8 @@ import com.ismd5.core.AdminContent
 import com.ismd5.core.AdminGroup
 import com.ismd5.core.AdminUser
 import com.ismd5.core.AdminUserActivity
+import com.ismd5.core.AdminAuditEvent
+import com.ismd5.core.AdminAuditPage
 import com.ismd5.core.AdminSection
 import com.ismd5.core.SitePreferences
 import com.ismd5.core.SiteAnnouncement
@@ -354,6 +356,82 @@ private fun metricLabel(key: String) = when (key) {
     if (users.isEmpty()) Text(stringResource(R.string.admin_empty))
 }
 
+@Composable private fun AuditPanel(
+    page: AdminAuditPage, action: String, resource: String, index: Int,
+    selectedId: String?, detail: AdminAuditEvent?, detailError: Boolean, busy: Boolean,
+    filter: (String, String) -> Unit, changePage: (Int) -> Unit,
+    select: (String) -> Unit, back: () -> Unit, retryDetail: () -> Unit
+) {
+    if (selectedId != null) {
+        OutlinedButton(onClick = back, enabled = !busy) {
+            Text(stringResource(R.string.admin_audit_back))
+        }
+        if (detailError) {
+            Text(stringResource(R.string.admin_audit_detail_failed),
+                color = MaterialTheme.colorScheme.error)
+            OutlinedButton(onClick = retryDetail, enabled = !busy) {
+                Text(stringResource(R.string.retry))
+            }
+        } else if (detail != null) {
+            Text(detail.action, style = MaterialTheme.typography.titleMedium)
+            listOf(
+                R.string.admin_audit_resource to detail.resource,
+                R.string.admin_audit_target to detail.target,
+                R.string.admin_audit_time to detail.timestamp,
+                R.string.admin_audit_actor to detail.actor,
+                R.string.admin_audit_request to detail.requestId
+            ).forEach { (label, value) ->
+                Text(stringResource(label), style = MaterialTheme.typography.labelMedium)
+                Text(value.ifBlank { stringResource(R.string.admin_user_unknown) })
+            }
+        }
+        return
+    }
+    var actionTerm by remember(action) { mutableStateOf(action) }
+    var resourceTerm by remember(resource) { mutableStateOf(resource) }
+    Text(stringResource(R.string.admin_audit_heading),
+        style = MaterialTheme.typography.titleMedium)
+    OutlinedTextField(value = actionTerm,
+        onValueChange = { if (it.length <= 120) actionTerm = it },
+        modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !busy,
+        label = { Text(stringResource(R.string.admin_audit_action_filter)) })
+    OutlinedTextField(value = resourceTerm,
+        onValueChange = { if (it.length <= 80) resourceTerm = it },
+        modifier = Modifier.fillMaxWidth(), singleLine = true, enabled = !busy,
+        label = { Text(stringResource(R.string.admin_audit_resource_filter)) })
+    OutlinedButton(onClick = { filter(actionTerm.trim(), resourceTerm.trim()) },
+        enabled = !busy && actionTerm.none(Char::isISOControl) &&
+            resourceTerm.none(Char::isISOControl) &&
+            (actionTerm.trim() != action || resourceTerm.trim() != resource)) {
+        Text(stringResource(R.string.admin_audit_apply))
+    }
+    page.entries.forEach { entry ->
+        OutlinedCard(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(entry.action, style = MaterialTheme.typography.titleSmall)
+                Text(entry.resource + " · " + entry.timestamp,
+                    style = MaterialTheme.typography.bodySmall)
+                if (entry.target.isNotBlank()) Text(entry.target,
+                    style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(onClick = { select(entry.id) }, enabled = !busy) {
+                    Text(stringResource(R.string.admin_audit_details))
+                }
+            }
+        }
+    }
+    if (page.entries.isEmpty()) Text(stringResource(R.string.admin_empty))
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        OutlinedButton(onClick = { changePage(-1) }, enabled = index > 0 && !busy) {
+            Text(stringResource(R.string.admin_previous))
+        }
+        Text(stringResource(R.string.admin_page, index + 1))
+        OutlinedButton(onClick = { changePage(1) },
+            enabled = page.nextCursor != null && !busy) {
+            Text(stringResource(R.string.admin_next))
+        }
+    }
+}
+
 @Composable internal fun AdminDashboard(
     padding: PaddingValues, siteName: String, access: AdminAccess, section: AdminSection, page: Int,
     data: AdminContent?, busy: Boolean, failed: Boolean,
@@ -365,7 +443,11 @@ private fun metricLabel(key: String) = when (key) {
     userQuery: String, selectedUser: AdminUser?, userActivity: AdminUserActivity?, userActivityError: Boolean,
     searchUsers: (String) -> Unit, selectUser: (String) -> Unit,
     backToUsers: () -> Unit, retryUserActivity: () -> Unit,
-    canWriteUsers: Boolean, currentUserId: String, updateUser: (String, String) -> Unit
+    canWriteUsers: Boolean, currentUserId: String, updateUser: (String, String) -> Unit,
+    auditAction: String, auditResource: String, auditIndex: Int,
+    auditSelectedId: String?, auditDetail: AdminAuditEvent?, auditDetailError: Boolean,
+    filterAudit: (String, String) -> Unit, changeAuditPage: (Int) -> Unit,
+    selectAudit: (String) -> Unit, backAudit: () -> Unit, retryAuditDetail: () -> Unit
 ) {
     var group by remember { mutableStateOf(section.group) }
     val allowed = remember(access) { AdminSection.entries.filter { it.permitted(access) } }
@@ -462,7 +544,12 @@ private fun metricLabel(key: String) = when (key) {
                         busy, searchUsers, selectUser, backToUsers, retryUserActivity,
                         canWriteUsers, currentUserId, updateUser)
                 }
-                if (section != AdminSection.USERS) data.rows.forEach { row ->
+                if (section == AdminSection.AUDIT && data.audit != null) {
+                    AuditPanel(data.audit, auditAction, auditResource, auditIndex, auditSelectedId,
+                        auditDetail, auditDetailError, busy, filterAudit, changeAuditPage,
+                        selectAudit, backAudit, retryAuditDetail)
+                }
+                if (section !in setOf(AdminSection.USERS, AdminSection.AUDIT)) data.rows.forEach { row ->
                     OutlinedCard(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(14.dp)) {
                             Text(row.title, style = MaterialTheme.typography.titleSmall)
@@ -472,7 +559,8 @@ private fun metricLabel(key: String) = when (key) {
                         }
                     }
                 }
-                if (section != AdminSection.USERS && data.metrics.isEmpty() && data.rows.isEmpty())
+                if (section !in setOf(AdminSection.USERS, AdminSection.AUDIT) &&
+                    data.metrics.isEmpty() && data.rows.isEmpty())
                     Text(stringResource(R.string.admin_empty))
                 if (section.pageable && selectedUser == null) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

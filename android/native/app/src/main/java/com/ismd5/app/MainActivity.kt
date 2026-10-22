@@ -34,7 +34,11 @@ data class AuthUi(val screen: Screen = Screen.CONNECT, val busy: Boolean = false
     val adminContent: AdminContent? = null,
     val adminError: Boolean = false,
     val userQuery: String = "", val userSelection: AdminUser? = null,
-    val userActivity: AdminUserActivity? = null, val userActivityError: Boolean = false)
+    val userActivity: AdminUserActivity? = null, val userActivityError: Boolean = false,
+    val auditAction: String = "", val auditResource: String = "",
+    val auditCursors: List<String> = listOf(""), val auditCursorIndex: Int = 0,
+    val auditSelectedId: String? = null, val auditDetail: AdminAuditEvent? = null,
+    val auditDetailError: Boolean = false)
 
 class AuthViewModel(app: Application) : AndroidViewModel(app) {
     private val api = NativeApi(AndroidSessionVault(app))
@@ -379,6 +383,79 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun filterAdminAudit(actionRaw: String, resourceRaw: String) {
+        val current = mutable.value
+        val verified = current.session as? SessionSnapshot.Verified ?: return
+        val action = actionRaw.trim()
+        val resource = resourceRaw.trim()
+        if (current.screen != Screen.DASHBOARD || current.adminSection != AdminSection.AUDIT ||
+            current.busy || !verified.admin.can("audit.read") ||
+            action.length > 120 || resource.length > 80 ||
+            action.any(Char::isISOControl) || resource.any(Char::isISOControl)) return
+        mutable.value = current.copy(auditAction = action, auditResource = resource,
+            auditCursors = listOf(""), auditCursorIndex = 0, adminContent = null,
+            adminError = false, auditSelectedId = null, auditDetail = null, auditDetailError = false)
+        loadAdmin()
+    }
+    fun changeAdminAuditPage(direction: Int) {
+        val current = mutable.value
+        val verified = current.session as? SessionSnapshot.Verified ?: return
+        if (current.screen != Screen.DASHBOARD || current.adminSection != AdminSection.AUDIT ||
+            current.busy || !verified.admin.can("audit.read") || direction !in setOf(-1, 1)) return
+        val next = current.auditCursorIndex + direction
+        if (next < 0 || next > 10000) return
+        val cursors = if (direction == 1) {
+            val cursor = current.adminContent?.audit?.nextCursor ?: return
+            if (cursor in current.auditCursors) return
+            current.auditCursors.take(next) + cursor
+        } else current.auditCursors
+        if (next !in cursors.indices) return
+        mutable.value = current.copy(auditCursors = cursors, auditCursorIndex = next,
+            auditSelectedId = null, auditDetail = null, auditDetailError = false,
+            adminContent = null, adminError = false)
+        loadAdmin()
+    }
+    fun selectAdminAudit(id: String) {
+        val current = mutable.value
+        val verified = current.session as? SessionSnapshot.Verified ?: return
+        val expected = current.adminContent?.audit?.entries?.firstOrNull { it.id == id } ?: return
+        if (current.screen != Screen.DASHBOARD || current.adminSection != AdminSection.AUDIT ||
+            current.busy || !verified.admin.can("audit.read")) return
+        mutable.value = current.copy(auditSelectedId = expected.id, auditDetail = null,
+            auditDetailError = false)
+        loadAdminAuditDetail()
+    }
+    fun clearAdminAudit() {
+        if (mutable.value.busy) return
+        mutable.value = mutable.value.copy(auditSelectedId = null, auditDetail = null,
+            auditDetailError = false)
+    }
+    fun loadAdminAuditDetail() {
+        val current = mutable.value
+        val verified = current.session as? SessionSnapshot.Verified ?: return
+        val expected = current.adminContent?.audit?.entries?.firstOrNull {
+            it.id == current.auditSelectedId
+        } ?: return
+        if (current.screen != Screen.DASHBOARD || current.adminSection != AdminSection.AUDIT ||
+            current.busy || !verified.admin.can("audit.read")) return
+        operation {
+            try {
+                val result = withContext(Dispatchers.IO) { api.adminAuditDetail(expected.id) }
+                if (result.id != expected.id || result.action != expected.action ||
+                    result.resource != expected.resource || result.timestamp != expected.timestamp ||
+                    result.target != expected.target) throw ProtocolFailure()
+                if (mutable.value.auditSelectedId == expected.id &&
+                    mutable.value.adminSection == AdminSection.AUDIT)
+                    mutable.value = mutable.value.copy(auditDetail = result, auditDetailError = false)
+            } catch (e: HttpFailure) {
+                if (e.code == 401 || e.code == 403) throw e
+                mutable.value = mutable.value.copy(auditDetailError = true)
+            } catch (_: Exception) {
+                mutable.value = mutable.value.copy(auditDetailError = true)
+            }
+        }
+    }
+
     fun searchAdminUsers(raw: String) {
         val current = mutable.value
         val verified = current.session as? SessionSnapshot.Verified ?: return
@@ -428,7 +505,10 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
         if (mutable.value.adminSection == section) return
         mutable.value = mutable.value.copy(adminSection = section, adminPage = 1,
             adminContent = null, adminError = false, userQuery = "",
-            userSelection = null, userActivity = null, userActivityError = false)
+            userSelection = null, userActivity = null, userActivityError = false,
+            auditAction = "", auditResource = "", auditCursors = listOf(""),
+            auditCursorIndex = 0, auditSelectedId = null, auditDetail = null,
+            auditDetailError = false)
     }
     fun changeAdminPage(delta: Int) {
         val state = mutable.value
@@ -442,7 +522,9 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
     fun refreshAdmin() {
         if (mutable.value.screen != Screen.DASHBOARD || mutable.value.busy) return
         mutable.value = mutable.value.copy(adminContent = null, adminError = false,
-            userSelection = null, userActivity = null, userActivityError = false)
+            userSelection = null, userActivity = null, userActivityError = false,
+            auditSelectedId = null, auditDetail = null, auditDetailError = false,
+            auditCursors = listOf(""), auditCursorIndex = 0)
         loadAdmin()
     }
     fun loadAdmin() {
@@ -455,9 +537,19 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
                 val section = mutable.value.adminSection
                 val page = mutable.value.adminPage
                 val query = if (section == AdminSection.USERS) mutable.value.userQuery else ""
-                val result = withContext(Dispatchers.IO) { api.adminContent(section, page, query) }
+                val auditAction = mutable.value.auditAction
+                val auditResource = mutable.value.auditResource
+                val auditCursorIndex = mutable.value.auditCursorIndex
+                val auditCursor = mutable.value.auditCursors.getOrNull(auditCursorIndex).orEmpty()
+                val result = withContext(Dispatchers.IO) {
+                    if (section == AdminSection.AUDIT) AdminContent(emptyList(), emptyList(),
+                        audit = api.adminAudit(auditCursor, auditAction, auditResource))
+                    else api.adminContent(section, page, query)
+                }
                 if (mutable.value.screen == Screen.DASHBOARD && mutable.value.adminSection == section &&
-                    mutable.value.adminPage == page && mutable.value.userQuery == query)
+                    mutable.value.adminPage == page && mutable.value.userQuery == query &&
+                    mutable.value.auditCursorIndex == auditCursorIndex &&
+                    mutable.value.auditAction == auditAction && mutable.value.auditResource == auditResource)
                     mutable.value = mutable.value.copy(adminContent = result, adminError = false)
             } catch (error: HttpFailure) {
                 if (error.code == 401 || error.code == 403) {
@@ -581,7 +673,10 @@ class MainActivity : ComponentActivity() {
                     ui.userSelection, ui.userActivity, ui.userActivityError,
                     vm::searchAdminUsers, vm::selectAdminUser, vm::clearAdminUser, vm::loadAdminUserActivity,
                     access.can("users.write"), (ui.session as SessionSnapshot.Verified).userId,
-                    vm::updateAdminUser)
+                    vm::updateAdminUser, ui.auditAction, ui.auditResource,
+                    ui.auditCursorIndex, ui.auditSelectedId, ui.auditDetail, ui.auditDetailError,
+                    vm::filterAdminAudit, vm::changeAdminAuditPage,
+                    vm::selectAdminAudit, vm::clearAdminAudit, vm::loadAdminAuditDetail)
             }
         } else AuthFrame(padding, title, subtitle, ui.busy, ui.siteName) {
             // Form state is RAM only: no rememberSaveable/SavedState for passwords, OTPs or email tokens.

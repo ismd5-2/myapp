@@ -61,8 +61,9 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
         .connectTimeout(10, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS).callTimeout(20, TimeUnit.SECONDS).build()
 
     private fun request(path: String, data: JsonObject? = null, query: Pair<String, String>? = null,
-        method: String = "POST"): JsonObject {
-        val url = base.newBuilder().encodedPath(path).apply { query?.let { addQueryParameter(it.first, it.second) } }.build()
+        method: String = "POST", extraQuery: List<Pair<String, String>> = emptyList()): JsonObject {
+        val url = base.newBuilder().encodedPath(path).apply { query?.let { addQueryParameter(it.first, it.second) }
+            extraQuery.forEach { (key, value) -> addQueryParameter(key, value) } }.build()
         val builder = Request.Builder().url(url).header("Accept", "application/json").header("Cache-Control", "no-store")
         if (data != null) {
             val csrf = cookies.csrf() ?: throw ProtocolFailure()
@@ -261,6 +262,25 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
     @Synchronized fun adminUserActivity(id: String): AdminUserActivity {
         require(Regex("^[a-fA-F0-9]{24}$").matches(id))
         return AdminUserActivity.from(request("/api/admin/users/" + id + "/activity", method = "GET"))
+    }
+
+    @Synchronized fun adminAudit(cursor: String = "", action: String = "", resource: String = ""): AdminAuditPage {
+        require(cursor.isEmpty() || Regex("^[a-fA-F0-9]{24}$").matches(cursor))
+        require(action.length <= 120 && action.none(Char::isISOControl))
+        require(resource.length <= 80 && resource.none(Char::isISOControl))
+        val params = mutableListOf("limit" to "20")
+        if (cursor.isNotEmpty()) params.add("cursor" to cursor)
+        if (action.isNotBlank()) params.add("action" to action.trim())
+        if (resource.isNotBlank()) params.add("resource" to resource.trim())
+        val page = AdminAuditPage.from(request("/api/admin/audit", method = "GET", extraQuery = params))
+        if (page.nextCursor == cursor && cursor.isNotEmpty()) throw ProtocolFailure()
+        return page
+    }
+    @Synchronized fun adminAuditDetail(id: String): AdminAuditEvent {
+        require(Regex("^[a-fA-F0-9]{24}$").matches(id))
+        val result = AdminAuditEvent.from(request("/api/admin/audit/" + id, method = "GET"))
+        if (result.id != id) throw ProtocolFailure()
+        return result
     }
 
     @Synchronized fun bootstrap(language: String): Bootstrap {

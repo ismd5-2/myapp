@@ -171,9 +171,62 @@ data class AdminUserActivity(val lastLoginAt: String, val lastSeenAt: String,
     }
 }
 
+// Only non-sensitive audit context is projected to native. Never render before/after or metadata.
+data class AdminAuditEvent(
+    val id: String, val action: String, val resource: String, val target: String,
+    val timestamp: String, val actor: String, val requestId: String
+) {
+    companion object {
+        private val objectId = Regex("^[a-fA-F0-9]{24}$")
+        fun from(value: JsonElement): AdminAuditEvent {
+            val data = value as? JsonObject ?: throw ProtocolFailure()
+            val id = (data["_id"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                ?.takeIf { objectId.matches(it) } ?: throw ProtocolFailure()
+            fun field(key: String, max: Int, required: Boolean = false): String {
+                val value = data[key]
+                if (value == null || value == JsonNull) {
+                    if (required) throw ProtocolFailure()
+                    return ""
+                }
+                val text = (value as? JsonPrimitive)?.takeIf { it.isString }?.content
+                    ?: throw ProtocolFailure()
+                if (text.length > max || text.any(Char::isISOControl) || (required && text.isBlank()))
+                    throw ProtocolFailure()
+                return text
+            }
+            val actor = (data["actor"] as? JsonObject)?.let {
+                val name = (it["name"] as? JsonPrimitive)?.takeIf { v -> v.isString }?.content.orEmpty()
+                name.take(120).filterNot(Char::isISOControl)
+            } ?: ""
+            return AdminAuditEvent(id, field("action", 120, true), field("resource", 80, true),
+                field("target", 240), field("createdAt", 64, true), actor,
+                field("requestId", 160))
+        }
+    }
+}
+data class AdminAuditPage(val entries: List<AdminAuditEvent>, val nextCursor: String?) {
+    companion object {
+        fun from(data: JsonElement): AdminAuditPage {
+            val obj = data as? JsonObject ?: throw ProtocolFailure()
+            val entries = obj["items"] as? JsonArray ?: throw ProtocolFailure()
+            if (entries.size > 20) throw ProtocolFailure()
+            val cursor = obj["nextCursor"]
+            val next = when (cursor) {
+                null, JsonNull -> null
+                is JsonPrimitive -> cursor.takeIf { it.isString }?.content
+                    ?.takeIf { Regex("^[a-fA-F0-9]{24}$").matches(it) } ?: throw ProtocolFailure()
+                else -> throw ProtocolFailure()
+            }
+            if (next != null && entries.isEmpty()) throw ProtocolFailure()
+            return AdminAuditPage(entries.map { AdminAuditEvent.from(it) }, next)
+        }
+    }
+}
+
 data class AdminContent(val metrics: List<AdminRow>, val rows: List<AdminRow>, val hasNext: Boolean = false,
     val sitePreferences: SitePreferences? = null, val seoDraft: SeoDraftSummary? = null,
-    val announcement: SiteAnnouncement? = null, val users: List<AdminUser> = emptyList())
+    val announcement: SiteAnnouncement? = null, val users: List<AdminUser> = emptyList(),
+    val audit: AdminAuditPage? = null)
 
 object AdminContract {
     private fun JsonElement?.obj() = this as? JsonObject

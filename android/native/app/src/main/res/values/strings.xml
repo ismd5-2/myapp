@@ -212,4 +212,16 @@
     <string name="admin_user_confirm_help">Account: %1$s New name: %2$s Status: %3$s Disabling may immediately revoke login sessions.</string>
     <string name="admin_user_updated">User account updated. Latest server data will be loaded.</string>
     <string name="admin_user_conflict">This user changed on the server. Reload and review before saving.</string>
+    <string name="admin_audit_heading">Administrative activity log</string>
+    <string name="admin_audit_action_filter">Action (exact match, optional)</string>
+    <string name="admin_audit_resource_filter">Resource (exact match, optional)</string>
+    <string name="admin_audit_apply">Apply filters</string>
+    <string name="admin_audit_details">Event details</string>
+    <string name="admin_audit_back">Back to events</string>
+    <string name="admin_audit_detail_failed">Unable to load this event. Retry or return to the list.</string>
+    <string name="admin_audit_resource">Resource</string>
+    <string name="admin_audit_target">Target</string>
+    <string name="admin_audit_time">Recorded at</string>
+    <string name="admin_audit_actor">Actor</string>
+    <string name="admin_audit_request">Request ID</string>
 </resources>
