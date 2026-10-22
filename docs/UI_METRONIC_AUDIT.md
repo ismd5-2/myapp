@@ -89,3 +89,7 @@ Các số dòng là dòng baseline; cần đối chiếu lại khi source thay �
 - [ ] Phân công và kiểm tra ngoại lệ cho mỗi table không chuyển DataTables, select native, upload native.
 
 > UI0 tại PR này là **baseline audit tĩnh + kế hoạch**; nghiệm thu runtime còn mở. Không gọi hoàn tất toàn UI0 trước khi giải quyết các mục còn lại. Không chạy Full CI khi chưa yêu cầu.
+
+## 6. Tiếp tục nghiệm thu production
+
+Xem [UI0_PRODUCTION_CONTINUATION.md](UI0_PRODUCTION_CONTINUATION.md) để đối chiếu phạm vi private/18 addons đã kiểm tra, API và Infinite Scroll 80%, kết quả bàn phím, version bundle và các mục còn thiếu. UI0 vẫn chưa hoàn tất; chưa bắt đầu UI1.
