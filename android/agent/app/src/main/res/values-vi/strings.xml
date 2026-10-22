@@ -78,6 +78,13 @@
     <string name="ui_notifications_waiting">Đang chờ dịch vụ thông báo Android</string>
     <string name="ui_select_first">Hãy chọn ít nhất một ứng dụng trước</string>
     <string name="ui_settings_intro">Quản lý cấu hình, bàn phím và quyền chạy nền.</string>
+    <string name="hot_title">Hot Update · Không cần cài APK</string>
+    <string name="hot_description">Áp dụng quy tắc cấu hình được ký số mà không cần cài APK và không làm mất thiết lập cá nhân.</string>
+    <string name="hot_status">Cấu hình #%1$d\n%2$s\n%3$s</string>
+    <string name="hot_check_now">Kiểm tra Hot Update</string>
+    <string name="hot_checking">Đang kiểm tra cấu hình có chữ ký…</string>
+    <string name="hot_rollback">Khôi phục cấu hình trước</string>
+    <string name="hot_rollback_failed">Không khôi phục được cấu hình trước.</string>
     <string name="update_title">Cập nhật ứng dụng</string>
     <string name="update_subtitle">Cập nhật mà không mất cấu hình máy chủ, ghép nối ADB và cài đặt. Android luôn yêu cầu xác nhận khi cài.</string>
     <string name="update_auto_check">Tự động kiểm tra cập nhật</string>

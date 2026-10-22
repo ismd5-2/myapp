@@ -28,6 +28,8 @@ class MainActivity : Activity() {
     private lateinit var preview: TextView
     private lateinit var updateStatus: TextView
     private lateinit var updateInstall: Button
+    private lateinit var hotStatus: TextView
+    private lateinit var hotRollback: Button
     private lateinit var controlChoice:Switch
     private lateinit var controlMode:Spinner
     private lateinit var imageInterval:Spinner
@@ -132,6 +134,9 @@ class MainActivity : Activity() {
         AgentUpdateManager.checkOnOpen(applicationContext) {
             runOnUiThread { if(!isFinishing && !isDestroyed) refreshUpdateStatus() }
         }
+        HotUpdate.checkOnOpen(applicationContext) {
+            runOnUiThread { if (!isFinishing && !isDestroyed) refreshHotStatus() }
+        }
         Shizuku.addRequestPermissionResultListener(permissionListener); Shizuku.addBinderReceivedListenerSticky(receivedListener)
         sync()
         if(controlPrefs.remote && !AgentService.connectionEnabled) connect()
@@ -141,6 +146,27 @@ class MainActivity : Activity() {
         super.onNewIntent(intent)
         setIntent(intent)
         if (intent.getBooleanExtra("open_update",false)) showTab(3)
+    }
+    private fun refreshHotStatus() {
+        if (!::hotStatus.isInitialized) return
+        hotStatus.text = getString(R.string.hot_status,
+            HotUpdate.revision(this),HotUpdate.status(this),HotUpdate.notice(this))
+        if (::hotRollback.isInitialized) hotRollback.isEnabled=HotUpdate.canRollback(this)
+    }
+    private fun checkHotUpdate() {
+        hotStatus.text = getString(R.string.hot_checking)
+        Thread({
+            HotUpdate.check(applicationContext)
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) showTab(3)
+            }
+        },"agent-hot-check").start()
+    }
+    private fun rollbackHotUpdate() {
+        runCatching { HotUpdate.rollback(this) }.onFailure {
+            Toast.makeText(this,getString(R.string.hot_rollback_failed),Toast.LENGTH_LONG).show()
+        }
+        showTab(3)
     }
     private fun refreshUpdateStatus() {
         if (!::updateStatus.isInitialized) return
@@ -308,6 +334,15 @@ class MainActivity : Activity() {
         }
         ui.button(config,getString(R.string.config_import)) { pickFile(Intent.ACTION_OPEN_DOCUMENT,"application/json",52) }
 
+        val hot=ui.card(this,getString(R.string.hot_title),getString(R.string.hot_description))
+        hotStatus=ui.label(getString(R.string.hot_status,
+            HotUpdate.revision(this@MainActivity),
+            HotUpdate.status(this@MainActivity), HotUpdate.notice(this@MainActivity)),13f,tint=ui.muted)
+        hot.addView(hotStatus)
+        ui.space(hot,7)
+        ui.button(hot,getString(R.string.hot_check_now)) { checkHotUpdate() }
+        hotRollback=ui.button(hot,getString(R.string.hot_rollback)) { rollbackHotUpdate() }
+        hotRollback.isEnabled=HotUpdate.canRollback(this@MainActivity)
         val updates=ui.card(this,getString(R.string.update_title),getString(R.string.update_subtitle))
         updateStatus=ui.label(AgentUpdateManager.status(this@MainActivity),13f,tint=ui.muted)
         updates.addView(updateStatus)
@@ -568,6 +603,7 @@ class MainActivity : Activity() {
         if(notificationPermissionPending) { notificationPermissionPending=false; if(notificationAccess()) enableNotifications() }
         restoreControl();sync()
         if (::updateStatus.isInitialized) refreshUpdateStatus()
+        if (::hotStatus.isInitialized) refreshHotStatus()
     }
     override fun onStop() { persist(); tokenVisibility.isChecked=false; if(receiverRegistered) { unregisterReceiver(receiver); receiverRegistered=false }; super.onStop() }
     override fun onSaveInstanceState(out:Bundle) { out.putInt("tab",tab); super.onSaveInstanceState(out) }
