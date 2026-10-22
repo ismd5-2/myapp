@@ -198,4 +198,19 @@
     <string name="start_error_cancelled">Đã hủy khởi động máy chủ.</string>
     <string name="pair_start_service_failed">Đã lưu ghép nối ADB nhưng Android chưa cho khởi chạy dịch vụ Agent. Trở lại ứng dụng và chọn Khởi động máy chủ.</string>
     <string name="start_error_service">Android chưa cho khởi chạy dịch vụ Agent. Trở lại ứng dụng rồi thử Khởi động máy chủ.</string>
+    <string name="update_banner_ready">Bản %1$s đã tải và xác minh. Cài đặt ngay?</string>
+    <string name="update_banner_downloading">Đang tải cập nhật %1$s: %2$d%%</string>
+    <string name="update_banner_available">Đã có phiên bản %1$s. Bạn muốn cập nhật?</string>
+    <string name="update_action_update">Cập nhật</string>
+    <string name="update_action_defer">Hoãn</string>
+    <string name="update_action_install">Cài đặt</string>
+    <string name="update_download_start_failed">Không khởi động được quá trình tải cập nhật</string>
+    <string name="update_download_progress_channel">Tải cập nhật</string>
+    <string name="update_download_notification">Đang tải cập nhật %1$d%%</string>
+    <string name="update_download_explanation">Bạn vẫn có thể dùng ứng dụng khi đang tải</string>
+    <string name="update_download_ready_title">Đã tải cập nhật — chạm để cài</string>
+    <string name="update_download_ready_explanation">APK đã xác minh; Android sẽ yêu cầu xác nhận cài</string>
+    <string name="update_download_error_title">Không thể tải bản cập nhật</string>
+    <string name="update_download_error_explanation">Mở ứng dụng kiểm tra kết nối và thử lại</string>
+    <string name="update_checking_new">Đang kiểm tra phiên bản mới...</string>
 </resources>

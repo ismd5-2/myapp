@@ -28,6 +28,8 @@ class MainActivity : Activity() {
     private lateinit var preview: TextView
     private lateinit var updateStatus: TextView
     private lateinit var updateInstall: Button
+    private lateinit var updatePrompt: UpdatePrompt
+    private var activityStopped=true
     private lateinit var hotStatus: TextView
     private lateinit var hotRollback: Button
     private lateinit var controlChoice:Switch
@@ -113,6 +115,7 @@ class MainActivity : Activity() {
         val version = runCatching { packageManager.getPackageInfo(packageName,0).versionName }.getOrDefault("")
         foot.addView(ui.label(getString(R.string.ui_footer_version,version),10f,tint=ui.muted).apply { gravity=Gravity.CENTER; setPadding(0,ui.dp(4),0,ui.dp(4)) })
         root.addView(foot); setContentView(root)
+        updatePrompt=UpdatePrompt(this) { installAgentUpdate() }
         WindowCompat.setDecorFitsSystemWindows(window,false)
         WindowCompat.getInsetsController(window,root).apply {
             isAppearanceLightStatusBars=false
@@ -134,6 +137,7 @@ class MainActivity : Activity() {
         AgentUpdateManager.checkOnOpen(applicationContext) {
             runOnUiThread { if(!isFinishing && !isDestroyed) refreshUpdateStatus() }
         }
+        HotUpdate.schedule(applicationContext)
         HotUpdate.checkOnOpen(applicationContext) {
             runOnUiThread { if (!isFinishing && !isDestroyed) refreshHotStatus() }
         }
@@ -174,21 +178,17 @@ class MainActivity : Activity() {
         if (::updateInstall.isInitialized) updateInstall.isEnabled = AgentUpdateManager.ready(this)
     }
     private fun checkAgentUpdate(download: Boolean) {
-        updateStatus.text = getString(if(download) R.string.update_downloading else R.string.update_checking)
-        Thread({
-            val result=AgentUpdateManager.check(applicationContext,download=download)
-            runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
-                refreshUpdateStatus()
-                if (download && result.ready) {
-                    AlertDialog.Builder(this)
-                        .setTitle(R.string.update_install_title)
-                        .setMessage(R.string.update_install_question)
-                        .setPositiveButton(R.string.update_install) { _,_ -> installAgentUpdate() }
-                        .setNegativeButton(R.string.update_install_later,null).show()
-                }
+        if(download) {
+            runCatching { UpdateDownloadService.start(this) }.onFailure {
+                Toast.makeText(this,R.string.update_download_start_failed,Toast.LENGTH_LONG).show()
             }
-        },"agent-ota-manual").start()
+        } else {
+            updateStatus.text=getString(R.string.update_checking)
+            Thread({
+                AgentUpdateManager.check(applicationContext)
+                runOnUiThread { if(!isFinishing && !isDestroyed) refreshUpdateStatus() }
+            },"agent-update-manual").start()
+        }
     }
     private fun editAgentUpdateSource() {
         val input=EditText(this).apply {
@@ -599,13 +599,18 @@ class MainActivity : Activity() {
     override fun onStart() { super.onStart(); androidx.core.content.ContextCompat.registerReceiver(this,receiver,IntentFilter(AgentService.ACTION_STATUS),androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED); receiverRegistered=true }
     override fun onResume() {
         super.onResume()
+        if(::updatePrompt.isInitialized) updatePrompt.start(opened=activityStopped)
+        activityStopped=false
         pairingWarningRefresh?.invoke()
         if(notificationPermissionPending) { notificationPermissionPending=false; if(notificationAccess()) enableNotifications() }
         restoreControl();sync()
         if (::updateStatus.isInitialized) refreshUpdateStatus()
         if (::hotStatus.isInitialized) refreshHotStatus()
     }
-    override fun onStop() { persist(); tokenVisibility.isChecked=false; if(receiverRegistered) { unregisterReceiver(receiver); receiverRegistered=false }; super.onStop() }
+    override fun onStop() {
+        if(::updatePrompt.isInitialized) updatePrompt.stop()
+        activityStopped=true
+        persist(); tokenVisibility.isChecked=false; if(receiverRegistered) { unregisterReceiver(receiver); receiverRegistered=false }; super.onStop() }
     override fun onSaveInstanceState(out:Bundle) { out.putInt("tab",tab); super.onSaveInstanceState(out) }
     override fun onDestroy() { networkSummary.close();notificationSummary.close();handler.removeCallbacks(saveDraft); Shizuku.removeRequestPermissionResultListener(permissionListener); Shizuku.removeBinderReceivedListener(receivedListener); super.onDestroy() }
 }

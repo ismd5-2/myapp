@@ -25,9 +25,66 @@ object AgentUpdateManager {
     private const val STORE = "agent_update_preferences"
     private const val CHANNEL = "agent_app_updates"
     private const val CHECK_INTERVAL = 6L * 60 * 60 * 1000
+    @Volatile private var activeTransfer=false
     private fun pref(context: Context) = context.getSharedPreferences(STORE, Context.MODE_PRIVATE)
+
+    private fun releaseCode(context: Context): Long = runCatching {
+        JSONObject(pref(context).getString("release","") ?: "").getLong("versionCode")
+    }.getOrDefault(0L)
+    fun availableVersion(context: Context): String = runCatching {
+        JSONObject(pref(context).getString("release","") ?: "").getString("versionName").take(60)
+    }.getOrDefault("")
+    fun isDeferred(context: Context): Boolean {
+        val prefs=pref(context)
+        return releaseCode(context)>0L &&
+            releaseCode(context)==prefs.getLong("deferredCode",-1L) &&
+            System.currentTimeMillis()<prefs.getLong("deferredUntil",0L)
+    }
+    fun defer(context: Context) {
+        pref(context).edit().putLong("deferredCode",releaseCode(context))
+            .putLong("deferredUntil",System.currentTimeMillis()+24L*60*60*1000).apply()
+    }
+    /** Called when the application comes to foreground on a new opening. */
+    fun onAppOpened(context: Context) {
+        pref(context).edit().remove("deferredCode").remove("deferredUntil").apply()
+        cleanupAfterUpgrade(context)
+    }
+    fun cleanupAfterUpgrade(context: Context) {
+        val current=pmVersion(context)
+        val code=releaseCode(context)
+        val settings=pref(context)
+        if(code in 1..current) {
+            apkFile(context).delete()
+            File(apkFile(context).parentFile,"downloading.apk").delete()
+            settings.edit().remove("release").remove("verifiedCode")
+                .putInt("downloadPercent",-1).putBoolean("downloading",false)
+                .putString("status","Đã cài bản cập nhật thành công; APK tạm đã được dọn.").apply()
+        } else if (settings.getBoolean("downloading",false) && !activeTransfer) {
+            // Only stale downloads are cleaned; reopening during an active download is safe.
+            File(apkFile(context).parentFile,"downloading.apk").delete()
+            settings.edit().putInt("downloadPercent",-1).putBoolean("downloading",false).apply()
+        }
+    }
+    fun downloadPercent(context: Context): Int=pref(context).getInt("downloadPercent",-1)
+    fun isDownloading(context: Context): Boolean=pref(context).getBoolean("downloading",false)
+    fun stage(context: Context): String {
+        if (isDeferred(context) || releaseCode(context)<=pmVersion(context)) return ""
+        val p=pref(context)
+        if (p.getBoolean("downloading",false)) return "downloading"
+        if (p.getLong("verifiedCode",-1L)==releaseCode(context) && apkFile(context).isFile) return "ready"
+        return "available"
+    }
+    private fun recordProgress(context: Context,percent: Int,callback: ((Int)->Unit)?) {
+        val clamped=percent.coerceIn(0,100)
+        val p=pref(context)
+        if (p.getInt("downloadPercent",-1)!=clamped) {
+            p.edit().putInt("downloadPercent",clamped)
+                .putString("status","Đang tải cập nhật: "+clamped+"%").apply()
+            callback?.invoke(clamped)
+        }
+    }
     fun enabled(context: Context, key: String): Boolean =
-        pref(context).getBoolean(key, key==AUTO_CHECK)
+        pref(context).getBoolean(key, true)
     fun setEnabled(context: Context, key: String, on: Boolean) {
         require(key==AUTO_CHECK || key==AUTO_DOWNLOAD)
         pref(context).edit().putBoolean(key,on).apply()
@@ -165,8 +222,11 @@ object AgentUpdateManager {
 
     @Suppress("DEPRECATION")
     @Synchronized
-    fun check(context: Context, auto: Boolean=false, download: Boolean=false): AgentUpdateResult {
+    fun check(context: Context, auto: Boolean=false, download: Boolean=false,
+              onProgress: ((Int)->Unit)?=null): AgentUpdateResult {
         val app=context.applicationContext
+        if(download && !auto) pref(app).edit()
+            .remove("deferredCode").remove("deferredUntil").apply()
         if(auto && !enabled(app,AUTO_CHECK)) return AgentUpdateResult(app.getString(R.string.update_auto_disabled))
         try {
             val feed=source(app)
@@ -205,17 +265,35 @@ object AgentUpdateManager {
                 return AgentUpdateResult(status(app))
             }
             val previous=prefs.getString("release","") ?: ""
+            val changedArtifact=runCatching {
+                val old=JSONObject(previous)
+                old.getLong("versionCode")!=code ||
+                    !old.getString("sha256").equals(hash,true)
+            }.getOrDefault(true)
             prefs.edit().putString("release",meta.toString()).apply()
-            if(previous!=meta.toString()) apkFile(app).delete()
+            if(changedArtifact) {
+                apkFile(app).delete()
+                prefs.edit().remove("verifiedCode").remove("deferredCode")
+                    .remove("deferredUntil").apply()
+            }
             if(ready(app)) {
+                prefs.edit().putLong("verifiedCode",code).apply()
                 prefs.edit().putString("status",app.getString(R.string.update_downloaded,version)).apply()
                 return AgentUpdateResult(status(app),true)
+            }
+            if(auto && isDeferred(app)) {
+                prefs.edit().putString("status","Đã hoãn bản cập nhật "+version).apply()
+                return AgentUpdateResult(status(app))
             }
             if(!download && !enabled(app,AUTO_DOWNLOAD)) {
                 prefs.edit().putString("status",app.getString(R.string.update_available,version)).apply()
                 return AgentUpdateResult(status(app))
             }
             val output=apkFile(app)
+            activeTransfer=true
+            prefs.edit().putBoolean("downloading",true).putInt("downloadPercent",0)
+                .putLong("downloadStartedAt",System.currentTimeMillis()).apply()
+            onProgress?.invoke(0)
             val temp=File(output.parentFile,"downloading.apk")
             temp.delete()
             val conn=request(apkUrl)
@@ -230,6 +308,7 @@ object AgentUpdateManager {
                             val n=input.read(block)
                             if(n<0) break
                             count+=n
+                            recordProgress(app,((count*100L)/length).toInt(),onProgress)
                             require(count<=length && count<=MAX_BYTES) { "APK download exceeded size limit" }
                             out.write(block,0,n)
                         }
@@ -240,11 +319,17 @@ object AgentUpdateManager {
                 }
                 require(temp.renameTo(output)) { "APK save failed" }
             } finally { conn.disconnect();temp.delete() }
+            prefs.edit().putBoolean("downloading",false).putInt("downloadPercent",100)
+                .putLong("verifiedCode",code).apply()
+            activeTransfer=false
             prefs.edit().putString("status",app.getString(R.string.update_downloaded,version)).apply()
             if(auto) runCatching { notifyReady(app,version) }
                 .onFailure { android.util.Log.w("AgentUpdate","Update notification unavailable",it) }
             return AgentUpdateResult(status(app),true)
         } catch(ex: Exception) {
+            activeTransfer=false
+            pref(app).edit().putBoolean("downloading",false)
+                .putInt("downloadPercent",-1).apply()
             val msg=app.getString(R.string.update_error,ex.message ?: ex.javaClass.simpleName)
             pref(app).edit().putLong("lastCheck",
                 System.currentTimeMillis()-CHECK_INTERVAL+30L*60*1000)

@@ -32,7 +32,8 @@ class AgentOtaTest {
         val control=AgentControlPrefs(context)
         val old=control.mode
         assertTrue(AgentUpdateManager.enabled(context,AgentUpdateManager.AUTO_CHECK))
-        assertFalse(AgentUpdateManager.enabled(context,AgentUpdateManager.AUTO_DOWNLOAD))
+        // Automatic downloads now default ON; persisted user override is still honored.
+        assertTrue(AgentUpdateManager.enabled(context,AgentUpdateManager.AUTO_DOWNLOAD))
         AgentUpdateManager.setEnabled(context,AgentUpdateManager.AUTO_CHECK,false)
         AgentUpdateManager.setEnabled(context,AgentUpdateManager.AUTO_DOWNLOAD,true)
         assertTrue(AgentUpdateManager.setSource(context,"https://updates.example.com/latest.json"))
