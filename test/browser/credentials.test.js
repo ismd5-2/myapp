@@ -80,7 +80,15 @@ test(
       };
       await login(owner);
       assert.equal(await page.$eval('[data-admin-tab="core"]', el => el.textContent), "Hệ thống nâng cao");
-      assert.equal(await page.$eval('[data-admin-tab="core"]', el => el.classList.contains("btn-primary")), true);
+      assert.deepEqual(
+        await page.$eval('[data-admin-tab="core"]', el => ({
+          selected: el.getAttribute("aria-selected"),
+          role: el.getAttribute("role"),
+          active: el.classList.contains("active"),
+          navLink: el.classList.contains("nav-link")
+        })),
+        { selected: "true", role: "tab", active: true, navLink: true }
+      );
       assert.equal(await page.$eval("[data-admin-subtabs-container]", el => el.classList.contains("d-none")), true);
       await clickStable('[data-admin-tab="system"]');
       await page.waitForSelector('[data-admin-subtabs="system"]');
