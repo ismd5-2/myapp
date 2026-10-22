@@ -1,0 +1,241 @@
+"use strict";
+/**
+ * UI1: component owner/asset registry for Metronic 8.2.1.
+ * Global shell modules stay alive; only page-owned components are torn down.
+ */
+(() => {
+  const App = (window.App ||= {});
+  if (App.ui) return;
+
+  // Paths are fixed to first-party, packaged assets. Never accept URLs from page markup.
+  const assetCatalog = Object.freeze({
+    datatables: Object.freeze({
+      css: "/plugins/custom/datatables/datatables.bundle.css",
+      js: "/plugins/custom/datatables/datatables.bundle.js"
+    }),
+    fullcalendar: Object.freeze({
+      css: "/plugins/custom/fullcalendar/fullcalendar.bundle.css",
+      js: "/plugins/custom/fullcalendar/fullcalendar.bundle.js"
+    })
+  });
+  const assets = new Map();
+  const components = new Map();
+  const instances = new Map();
+
+  function ensureFile(url, kind) {
+    const existing = Array.from(
+      document.querySelectorAll(kind === "js" ? "script[src]" : 'link[rel="stylesheet"]')
+    ).find(node => {
+      try {
+        return new URL(kind === "js" ? node.src : node.href, location.href).pathname === url;
+      } catch (_) {
+        return false;
+      }
+    });
+    if (existing && existing.dataset.appUiLoading !== "1") return Promise.resolve();
+    if (existing?.dataset.appUiLoading === "1")
+      return new Promise((resolve, reject) => {
+        existing.addEventListener("load", () => resolve(), { once: true });
+        existing.addEventListener("error", () => reject(new Error("UI asset unavailable: " + url)), { once: true });
+      });
+
+    const node = document.createElement(kind === "js" ? "script" : "link");
+    if (kind === "css") {
+      node.rel = "stylesheet";
+      node.href = url;
+    } else {
+      node.src = url;
+      node.async = true;
+      const nonce = document.querySelector("script[nonce]")?.nonce;
+      if (nonce) node.nonce = nonce;
+    }
+    node.dataset.appUiLoading = "1";
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const timer = window.setTimeout(() => finish(new Error("UI asset timeout: " + url)), 12000);
+      function finish(error) {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timer);
+        node.dataset.appUiLoading = error ? "error" : "0";
+        if (error) {
+          node.remove();
+          reject(error);
+        } else resolve();
+      }
+      node.addEventListener("load", () => finish(), { once: true });
+      node.addEventListener("error", () => finish(new Error("UI asset unavailable: " + url)), { once: true });
+      document.head.append(node);
+    });
+  }
+
+  async function ensureAssets(name) {
+    const definition = assetCatalog[name];
+    if (!Object.hasOwn(assetCatalog, name)) throw new TypeError("Unknown UI asset: " + name);
+    if (assets.has(name)) return assets.get(name);
+    const promise = (async () => {
+      if (definition.css) await ensureFile(definition.css, "css");
+      if (definition.js) await ensureFile(definition.js, "js");
+      return true;
+    })().catch(error => {
+      assets.delete(name); // explicit retry remains possible
+      throw error;
+    });
+    assets.set(name, promise);
+    return promise;
+  }
+
+  function abortError() {
+    return new DOMException("Component no longer mounted", "AbortError");
+  }
+
+  function createInstance(name, element, definition) {
+    const controller = new AbortController();
+    const cleanups = new Set();
+    const record = { element, controller, cleanups, disposed: false };
+    const alive = () => !record.disposed && element.isConnected && !controller.signal.aborted;
+    const own = cleanup => {
+      if (typeof cleanup !== "function") throw new TypeError("Invalid UI cleanup");
+      if (record.disposed) cleanup();
+      else cleanups.add(cleanup);
+      return () => cleanups.delete(cleanup);
+    };
+    const dispose = () => {
+      if (record.disposed) return;
+      record.disposed = true;
+      controller.abort();
+      for (const cleanup of cleanups) {
+        try {
+          cleanup();
+        } catch (error) {
+          console.error("UI component cleanup failed", name, error);
+        }
+      }
+      cleanups.clear();
+    };
+    record.dispose = dispose;
+    const ctx = {
+      element,
+      signal: controller.signal,
+      isActive: alive,
+      onCleanup: own,
+      t: (key, vars) => App.t?.(key, vars) || key,
+      ensureAssets,
+      listen(target, event, handler, options) {
+        if (!alive()) return () => {};
+        if (!target?.addEventListener || typeof handler !== "function") throw new TypeError("Invalid UI listener");
+        const guarded = (...args) => {
+          if (alive()) return handler(...args);
+        };
+        target.addEventListener(event, guarded, options);
+        const off = () => target.removeEventListener(event, guarded, options);
+        own(off);
+        return off;
+      },
+      onSocket(event, handler) {
+        const socket = App.socket;
+        if (!alive() || !socket || typeof handler !== "function") return () => {};
+        const guarded = (...args) => {
+          if (alive()) return handler(...args);
+        };
+        socket.on(event, guarded);
+        const off = () => socket.off(event, guarded);
+        own(off);
+        return off;
+      },
+      async request(url, options = {}) {
+        if (!alive()) throw abortError();
+        const read = ["GET", "HEAD"].includes(String(options.method || "GET").toUpperCase());
+        const signal = read
+          ? options.signal
+            ? AbortSignal.any([controller.signal, options.signal])
+            : controller.signal
+          : options.signal;
+        const result = await App.request(url, { ...options, signal });
+        if (!alive()) throw abortError();
+        return result;
+      }
+    };
+    const run = async () => {
+      if (definition.assets) {
+        for (const asset of definition.assets) {
+          await ensureAssets(asset);
+          if (!alive()) return;
+        }
+      }
+      if (!alive()) return;
+      const cleanup = await definition.mount(element, ctx);
+      if (typeof cleanup === "function") own(cleanup);
+    };
+    // Awaiting a deferred script cannot be cancelled. Never mount stale DOM after it resolves.
+    record.ready = run().catch(error => {
+      if (record.disposed || error?.name === "AbortError") return;
+      dispose();
+      console.error("UI component initialization failed", name, error);
+    });
+    return record;
+  }
+
+  function mount(container = document) {
+    if (!container?.querySelectorAll) return;
+    for (const [name, definition] of components) {
+      const current = instances.get(name);
+      const nodes = [];
+      if (container instanceof Element && container.matches(definition.selector)) nodes.push(container);
+      nodes.push(...container.querySelectorAll(definition.selector));
+      for (const node of nodes) {
+        if (!node.isConnected || current.has(node)) continue;
+        current.set(node, createInstance(name, node, definition));
+      }
+    }
+  }
+
+  function unmount(container = document) {
+    for (const current of instances.values()) {
+      for (const [node, record] of current) {
+        if (container === document || container === node || container.contains?.(node)) {
+          record.dispose();
+          current.delete(node);
+        }
+      }
+    }
+  }
+
+  function register(name, definition) {
+    if (!/^[a-z][a-z0-9-]*$/.test(name) || components.has(name))
+      throw new TypeError("Duplicate or invalid UI component");
+    if (!definition || typeof definition.selector !== "string" || typeof definition.mount !== "function")
+      throw new TypeError("Invalid UI component");
+    if (
+      definition.assets &&
+      (!Array.isArray(definition.assets) || definition.assets.some(key => !Object.hasOwn(assetCatalog, key)))
+    )
+      throw new TypeError("Unknown UI assets for " + name);
+    document.querySelector(definition.selector); // fail invalid selectors at registration
+    components.set(name, definition);
+    instances.set(name, new Map());
+    mount();
+    return () => {
+      const current = instances.get(name);
+      for (const record of current.values()) record.dispose();
+      current.clear();
+      instances.delete(name);
+      components.delete(name);
+    };
+  }
+
+  App.ui = Object.freeze({
+    register,
+    mount,
+    unmount,
+    ensureAssets,
+    isAbort: error => error?.name === "AbortError" || error?.name === "CanceledError"
+  });
+
+  // Events already emitted by the existing AJAX navigator; no second routing system.
+  window.addEventListener("app:page-unloading", event => unmount(event.detail?.container || document));
+  window.addEventListener("app:page-loaded", event => mount(event.detail?.container || document));
+  window.addEventListener("app:resume", () => mount());
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => mount(), { once: true });
+  else mount();
+})();

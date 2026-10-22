@@ -201,6 +201,7 @@
     <script src="/js/ui-feedback.js"></script>
     <script src="/js/vendor/simplewebauthn.js" defer></script>
     <script src="<%=systemData.dynamicConfig.site_url%>/js/scripts.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>" defer></script>
+    <script src="/js/ui-components.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>" defer></script>
     <script src="/js/mobile-shell.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>" defer></script>
     <% if (systemData.loggedin && systemData.dataUser.accountControl?.forcePasswordChange !== true) { %>
     <script src="/js/mobile-dashboard.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>" defer></script>

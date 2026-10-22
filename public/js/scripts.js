@@ -235,6 +235,7 @@
     "/js/notifications.js",
     "/js/global-search.js",
     "/js/ui-feedback.js",
+    "/js/ui-components.js",
     "/js/mobile-shell.js",
     "/js/mobile-dashboard.js",
     "/js/addon-menu.js"
@@ -1483,6 +1484,7 @@
     hydrateFragment: async target => {
       await executePageScripts(target);
       reinitializePageComponents();
+      window.App.ui?.mount(target);
     },
     loadModal: async (type, action, data = {}) => {
       if (!type || !action) throw new Error(App.t("frontend.scripts.modal_type_and_action_are_required"));
