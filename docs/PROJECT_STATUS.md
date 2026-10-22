@@ -1,3 +1,7 @@
+## DB5 — Database Query Advisor and Index Usage (2026-10-22)
+
+DB5 extends the database Workbench with an independent `database.performance.read` permission. Restricted DB3 typed conditions are analyzed with bounded MongoDB queryPlanner-only Explain (never raw explain or result documents). The new Metronic tab reports COLLSCAN/IXSCAN stages, selected index names, heuristic review-only candidate fields, and paginated per-node `$indexStats` counters (unavailable is not zero). No automatic index changes, profiling, raw query commands or production database mutations. See `docs/DATABASE_EXPLORER_DB5.md`. Development on VPS2, Fast CI only; DB4 authenticated production browser acceptance is deferred to Work.
+
 ## DB4 — Backup posture, two-person restoration approvals and audit (2026-10-22)
 
 DB4 adds a Metronic v8.2.1 database governance panel: read-only existing backup inventory/verification, 90-day approval evidence, collection-scoped sanitized audit and 24-hour single-use document restore requests with independent reviewer, recent authentication, CSRF, fail-closed transactional audit and DB2 revision-protected transactional restore. See docs/DATABASE_EXPLORER_DB4.md. DB2 direct legacy restore remains unchanged; mandatory global approvals require a separate policy migration. Isolated VPS2 test and Fast CI only; Work production browser acceptance deferred.

@@ -134,5 +134,6 @@ module.exports = {
   databaseDocuments: require("./databaseDocuments"),
   databaseWorkbench: require("./databaseWorkbench"),
   databaseGovernance: require("./databaseGovernance"),
+  databaseAdvisor: require("./databaseAdvisor"),
   addons
 };

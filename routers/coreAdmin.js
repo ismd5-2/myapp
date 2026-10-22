@@ -253,6 +253,16 @@ for (const action of ["create", "drop"]) {
   });
 }
 
+// DB5 is strictly read-only: queryPlanner explain and MongoDB index-usage telemetry.
+router.post("/database-explorer/advisor/explain", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  return res.apiSuccess(await services.databaseAdvisor.explain(req.body));
+});
+router.get("/database-explorer/advisor/usage", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  return res.apiSuccess(await services.databaseAdvisor.usage(req.query));
+});
+
 // DB4 guarded workflow: a request, a different approver, then single-use execution.
 for (const [path, action] of [
   ["overview", "overview"],
