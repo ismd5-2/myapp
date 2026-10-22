@@ -78,6 +78,7 @@ const CORE_GRANTS = [
   "database.governance.request",
   "database.governance.approve",
   "database.governance.execute",
+  "database.performance.read",
   "secrets.read",
   "secrets.write",
   "transfer.read",
@@ -260,6 +261,7 @@ function forRequest(req) {
   if (/\/core\/database-explorer\/governance\/request$/.test(url)) return "database.governance.request";
   if (/\/core\/database-explorer\/governance\/(?:approve|reject)$/.test(url)) return "database.governance.approve";
   if (/\/core\/database-explorer\/governance\/execute$/.test(url)) return "database.governance.execute";
+  if (/\/core\/database-explorer\/advisor\/(?:explain|usage)$/.test(url)) return "database.performance.read";
   if (/\/core\/database-explorer\/workbench\/(?:query|aggregate)$/.test(url)) return "database.query.read";
   if (
     /\/core\/database-explorer\/workbench\/indexes$/.test(url) ||

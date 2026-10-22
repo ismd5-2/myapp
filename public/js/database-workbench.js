@@ -30,7 +30,8 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
   const modes = [
     ["query", "database.query.read"],
     ["aggregate", "database.query.read"],
-    ["indexes", "database.index.read"]
+    ["indexes", "database.index.read"],
+    ["advisor", "database.performance.read"]
   ].filter(([, grant]) => has(grant));
   const clear = () => {
     generation++;
@@ -335,6 +336,136 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
     area.append(parent);
     void refresh();
   }
+  function advisorView() {
+    const tr = key => App.t(["database_advisor", key].join("."));
+    const baseAdvisor = "/api/admin/core/database-explorer/advisor/";
+    const box = el("div", "", "row g-5");
+    const planner = el("div", "", "col-12");
+    const intro = el("p", tr("explain_note"), "text-muted fs-8");
+    planner.append(intro);
+    const read = filters(planner);
+    const run = btn(tr("analyze"), "btn-primary mt-4");
+    const details = el("div", "", "mt-5");
+    run.addEventListener("click", async () => {
+      let conditions;
+      try {
+        conditions = read();
+        if (!conditions.length) throw Error(tr("conditions_required"));
+      } catch (error) {
+        notify(error);
+        return;
+      }
+      const epoch = generation;
+      run.disabled = true;
+      try {
+        const response = await App.request(baseAdvisor + "explain", {
+          method: "POST",
+          body: { database, collection, conditions }
+        });
+        const report = response.data;
+        if (!active() || epoch !== generation) return;
+        details.replaceChildren();
+        const plan = report.plan;
+        const status = el("div", "", "d-flex flex-wrap gap-2 mb-4");
+        status.append(
+          el(
+            "span",
+            plan.collectionScan ? tr("collection_scan") : tr("no_collection_scan"),
+            plan.collectionScan ? "badge badge-light-warning" : "badge badge-light-success"
+          )
+        );
+        if (plan.indexScan) status.append(el("span", tr("index_scan"), "badge badge-light-primary"));
+        details.append(status);
+        const row = el("div", "", "row g-3");
+        for (const [caption, value] of [
+          [tr("stages"), plan.stages.join(" → ") || tr("unknown")],
+          [tr("used_indexes"), plan.indexes.join(", ") || tr("unknown")],
+          [tr("suggested_fields"), report.advice.candidate?.map(x => x.field + " ↑").join(", ") || tr("none")]
+        ]) {
+          const column = el("div", "", "col-12 col-lg-4");
+          const card = el("div", "", "border rounded p-4 h-100");
+          card.append(el("div", caption, "fs-8 text-muted mb-2"), el("div", value, "fw-semibold text-break"));
+          column.append(card);
+          row.append(column);
+        }
+        details.append(row);
+        const notes = el("ul", "", "mt-4 fs-8");
+        for (const code of report.advice.codes) notes.append(el("li", tr("advice_" + code)));
+        details.append(notes, el("p", tr("heuristic_warning"), "text-muted fs-8"));
+      } catch (error) {
+        notify(error);
+      } finally {
+        run.disabled = false;
+      }
+    });
+    planner.append(run, details);
+    box.append(planner);
+
+    const usageSection = el("div", "", "col-12");
+    usageSection.append(el("h5", tr("usage_title"), "fw-bold fs-5"));
+    usageSection.append(el("p", tr("usage_note"), "text-muted fs-8"));
+    const scroll = el("div", "", "table-responsive");
+    const table = el("table", "", "table table-row-dashed align-middle gy-3 mb-0");
+    const heading = el("tr", "", "fw-semibold text-muted fs-8");
+    [tr("index"), tr("fields"), tr("accesses")].forEach(x => heading.append(el("th", x)));
+    const thead = el("thead");
+    const tbody = el("tbody");
+    thead.append(heading);
+    table.append(thead, tbody);
+    scroll.append(table);
+    const loading = el("p", "", "text-muted fs-8 mt-3");
+    const refresh = btn(tr("refresh"));
+    usageSection.append(refresh, scroll, loading);
+    box.append(usageSection);
+    area.append(box);
+    let cursor = "0",
+      next = "0",
+      pending = false,
+      usageEpoch = generation;
+    const load = async () => {
+      if (!active() || pending || next === null || usageEpoch !== generation) return;
+      pending = true;
+      try {
+        const data = (
+          await App.request(baseAdvisor + "usage?" + new URLSearchParams({ database, collection, limit: "10", cursor }))
+        ).data;
+        if (!active() || usageEpoch !== generation) return;
+        for (const index of data.items) {
+          const row = el("tr");
+          row.append(
+            el("td", index.name, "text-break fs-8"),
+            el("td", index.fields.map(x => x.field + ":" + x.direction).join(", "), "text-break fs-8"),
+            el("td", index.accesses === null ? tr("unavailable") : String(index.accesses), "fs-8")
+          );
+          tbody.append(row);
+        }
+        next = data.nextCursor;
+        if (next !== null) cursor = next;
+        loading.textContent = data.usageStatus === "available" ? tr("usage_scope") : tr("usage_unavailable");
+        if (data.truncated) loading.textContent += " · " + tr("truncated");
+      } catch (error) {
+        notify(error);
+      } finally {
+        pending = false;
+      }
+    };
+    const reset = () => {
+      infinite?.destroy();
+      infinite = null;
+      tbody.replaceChildren();
+      cursor = "0";
+      next = "0";
+      usageEpoch = generation;
+      infinite = App.infiniteTable({
+        target: tbody,
+        hasMore: () => next !== null && active() && usageEpoch === generation,
+        loadMore: load
+      });
+      void load();
+    };
+    refresh.addEventListener("click", reset);
+    reset();
+  }
   function activate(id) {
     if (!active() || id === current) return;
     current = id;
@@ -345,6 +476,7 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
     }
     if (id === "query") queryView();
     else if (id === "aggregate") aggregateView();
+    else if (id === "advisor") advisorView();
     else indexView();
   }
   for (const [id] of modes) {

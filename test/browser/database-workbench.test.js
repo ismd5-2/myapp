@@ -87,8 +87,8 @@ test(
             overflow: document.documentElement.scrollWidth > window.innerWidth + 1
           };
         });
-        assert.deepEqual(state.navTags, ["A", "A", "A"]);
-        assert.equal(state.count, 3);
+        assert.deepEqual(state.navTags, ["A", "A", "A", "A"]);
+        assert.equal(state.count, 4);
         assert.equal(state.overflow, false);
         await page.evaluate(() => {
           const wb = document.querySelector("[data-db-workbench]");

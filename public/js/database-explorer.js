@@ -113,7 +113,7 @@ window.renderDatabaseExplorer = async (host, alive, has = () => false) => {
     documentCleanup?.();
     documentCleanup = null;
     documentsHost.replaceChildren();
-    const hasWorkbench = has("database.query.read") || has("database.index.read");
+    const hasWorkbench = has("database.query.read") || has("database.index.read") || has("database.performance.read");
     const hasGovernance = has("database.governance.read");
     if (!has("database.documents.read") && !hasWorkbench && !hasGovernance) {
       documentsHost.append(el("p", t("requires_document_grant"), "text-warning mt-4"));
