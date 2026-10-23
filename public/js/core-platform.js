@@ -1083,14 +1083,14 @@ window.renderCorePlatform = async (panel, vi) => {
       App.t("frontend.core_platform.last_error"),
       App.t("login_security.actions")
     ]);
+    jobTable.table.dataset.ui3CoreJobs = "1";
     cardBody.append(jobTable.wrap);
     card.append(cardHead, cardBody);
     host.append(card);
 
-    let jobPage = 1;
-    let jobTotal = 0;
-    let jobRows = 0;
-    let jobInfinite;
+    let jobInfinite = null;
+    let eventInfinite = null;
+    const reloadJobs = () => jobInfinite.reload();
 
     const statusColor = status =>
       ({
@@ -1120,7 +1120,7 @@ window.renderCorePlatform = async (panel, vi) => {
             try {
               await request("/api/admin/core/jobs/" + job._id + "/retry", { method: "POST" });
               App.toast(App.t("frontend.core_platform.job_queued"));
-              await loadJobs(true);
+              await reloadJobs();
             } catch (error) {
               App.toast(error.message, true);
             }
@@ -1135,7 +1135,7 @@ window.renderCorePlatform = async (panel, vi) => {
             try {
               await request("/api/admin/core/jobs/" + job._id + "/cancel", { method: "POST" });
               App.toast(App.t("frontend.core_platform.job_cancelled"));
-              await loadJobs(true);
+              await reloadJobs();
             } catch (error) {
               App.toast(error.message, true);
             }
@@ -1145,38 +1145,28 @@ window.renderCorePlatform = async (panel, vi) => {
       actions.append(items.length ? App.actionMenu(items, { label: App.t("login_security.actions") }) : "—");
       tr.append(actions);
       jobTable.body.append(tr);
-      jobRows += 1;
     };
 
-    const loadJobs = async reset => {
-      if (reset) {
-        jobPage = 1;
-        jobRows = 0;
-        jobTable.body.replaceChildren();
-      }
-      const result = await request("/api/admin/core/jobs?page=" + jobPage + "&limit=10");
-      if (destroyed || current !== "jobs") return;
-      jobTotal = result.total;
-      result.items.forEach(addJob);
-    };
-    await loadJobs(true);
-    jobInfinite = App.infiniteTable({
+    jobInfinite = App.ui.remoteTable({
       target: jobTable.body,
-      threshold: 0.8,
-      hasMore: () => jobRows < jobTotal,
-      loadMore: async () => {
-        const previousPage = jobPage;
-        jobPage += 1;
-        try {
-          await loadJobs(false);
-        } catch (error) {
-          jobPage = previousPage;
-          throw error;
-        }
+      mode: "page",
+      limit: 10,
+      isActive: () => !destroyed && current === "jobs",
+      fetchPage: ({ page, limit, signal }) =>
+        request("/api/admin/core/jobs?page=" + page + "&limit=" + limit, { signal }),
+      append: items => items.forEach(addJob),
+      onError: error => {
+        if (!destroyed && current === "jobs" && error?.name !== "AbortError") App.toast(error.message, true);
       }
     });
+    activeCleanup = () => {
+      jobInfinite?.destroy();
+      eventInfinite?.destroy();
+    };
+    await jobInfinite.ready;
+    if (destroyed || current !== "jobs") return;
 
-    refresh.addEventListener("click", () => loadJobs(true).catch(error => App.toast(error.message, true)));
+    refresh.addEventListener("click", () => reloadJobs().catch(error => App.toast(error.message, true)));
     testJob.addEventListener("click", async () => {
       try {
         await request("/api/admin/core/jobs/test", {
@@ -1184,7 +1174,7 @@ window.renderCorePlatform = async (panel, vi) => {
           body: { message: App.t("frontend.core_platform.queue_test") + new Date().toISOString() }
         });
         App.toast(App.t("frontend.core_platform.test_job_created"));
-        await loadJobs(true);
+        await reloadJobs();
       } catch (error) {
         App.toast(error.message, true);
       }
@@ -1256,15 +1246,13 @@ window.renderCorePlatform = async (panel, vi) => {
       App.t("login_security.time"),
       App.t("frontend.core_platform.links")
     ]);
+    eventTable.table.dataset.ui3CoreEvents = "1";
     eventBody.append(eventForm, eventRetention, eventTable.wrap);
     eventCard.append(eventHead, eventBody);
     host.append(eventCard);
 
-    let eventPage = 1;
-    let eventRows = 0;
-    let eventTotal = 0;
-    const eventQuery = () => {
-      const query = new URLSearchParams({ page: String(eventPage), limit: "10" });
+    const eventQuery = page => {
+      const query = new URLSearchParams({ page: String(page), limit: "10" });
       for (const [key, control] of Object.entries(eventFilters)) {
         if (!control.value.trim()) continue;
         const value = control.type === "datetime-local" ? new Date(control.value).toISOString() : control.value.trim();
@@ -1276,15 +1264,7 @@ window.renderCorePlatform = async (panel, vi) => {
       label,
       action: () => App.navigate(url).catch(() => location.assign(url))
     });
-    const loadEvents = async reset => {
-      if (reset) {
-        eventPage = 1;
-        eventRows = 0;
-        eventTable.body.replaceChildren();
-      }
-      const result = await request("/api/admin/core/events?" + eventQuery());
-      if (destroyed || current !== "jobs") return;
-      eventTotal = result.total;
+    const renderEventSummary = result => {
       const retention = result.retention || {};
       eventRetention.replaceChildren(
         summary([
@@ -1302,7 +1282,9 @@ window.renderCorePlatform = async (panel, vi) => {
           ]
         ])
       );
-      for (const item of result.items) {
+    };
+    const appendEvents = items => {
+      for (const item of items) {
         const tr = node("tr");
         const identity = node("td");
         identity.append(
@@ -1374,38 +1356,33 @@ window.renderCorePlatform = async (panel, vi) => {
         actions.append(links.length ? App.actionMenu(links, { label: App.t("frontend.core_platform.open") }) : "—");
         tr.append(identity, relation, correlation, payload, node("td", fmt(item.createdAt), "text-nowrap"), actions);
         eventTable.body.append(tr);
-        eventRows += 1;
       }
     };
+    eventInfinite = App.ui.remoteTable({
+      target: eventTable.body,
+      mode: "page",
+      limit: 10,
+      isActive: () => !destroyed && current === "jobs",
+      fetchPage: ({ page, signal }) => request("/api/admin/core/events?" + eventQuery(page), { signal }),
+      append: (items, { result }) => {
+        renderEventSummary(result);
+        appendEvents(items);
+      },
+      onError: error => {
+        if (!destroyed && current === "jobs" && error?.name !== "AbortError") App.toast(error.message, true);
+      }
+    });
+    const reloadEvents = () => eventInfinite.reload();
     eventForm.addEventListener("submit", event => {
       event.preventDefault();
-      loadEvents(true).catch(error => App.toast(error.message, true));
+      reloadEvents().catch(error => App.toast(error.message, true));
     });
     eventReset.addEventListener("click", () => {
       eventForm.reset();
-      loadEvents(true).catch(error => App.toast(error.message, true));
+      reloadEvents().catch(error => App.toast(error.message, true));
     });
-    eventRefresh.addEventListener("click", () => loadEvents(true).catch(error => App.toast(error.message, true)));
-    await loadEvents(true);
-    const eventInfinite = App.infiniteTable({
-      target: eventTable.body,
-      threshold: 0.8,
-      hasMore: () => eventRows < eventTotal,
-      loadMore: async () => {
-        const previousPage = eventPage;
-        eventPage += 1;
-        try {
-          await loadEvents(false);
-        } catch (error) {
-          eventPage = previousPage;
-          throw error;
-        }
-      }
-    });
-    activeCleanup = () => {
-      jobInfinite.destroy();
-      eventInfinite.destroy();
-    };
+    eventRefresh.addEventListener("click", () => reloadEvents().catch(error => App.toast(error.message, true)));
+    await eventInfinite.ready;
   }
 
   async function renderModules(force = false) {
@@ -2967,11 +2944,8 @@ window.renderCorePlatform = async (panel, vi) => {
       App.t("login_security.details"),
       App.t("login_security.actions")
     ]);
+    shell.table.dataset.ui3CoreIncidents = "1";
     host.append(shell.wrap);
-
-    let page = 1;
-    let rows = 0;
-    let total = 0;
 
     const color = value => ({ critical: "danger", error: "warning", warning: "info" })[value] || "secondary";
 
@@ -3034,67 +3008,53 @@ window.renderCorePlatform = async (panel, vi) => {
       } else actions.append("—");
       tr.append(actions);
       shell.body.append(tr);
-      rows += 1;
     };
 
-    async function load(reset) {
-      if (reset) {
-        page = 1;
-        rows = 0;
-        shell.body.replaceChildren();
+    const pager = App.ui.remoteTable({
+      target: shell.body,
+      mode: "page",
+      limit: 10,
+      isActive: () => !destroyed && current === "incidents",
+      fetchPage: ({ page, limit, query, signal }) => {
+        const params = new URLSearchParams({
+          page: String(page),
+          limit: String(limit),
+          status: query.status || "",
+          severity: query.severity || ""
+        });
+        return request("/api/admin/core/incidents?" + params, { signal });
+      },
+      append: (items, { page, result }) => {
+        summaryHost.replaceChildren(
+          summary([
+            [App.t("frontend.core_platform.open_2"), result.summary.open, result.summary.open ? "danger" : "success"],
+            ["Critical", result.summary.critical, result.summary.critical ? "danger" : "success"],
+            [App.t("frontend.core_platform.filtered"), result.total, "primary"],
+            [App.t("frontend.core_platform.loaded"), Math.min(page * 10, result.total), "info"]
+          ])
+        );
+        items.forEach(add);
+      },
+      onError: error => {
+        if (!destroyed && current === "incidents" && error?.name !== "AbortError") App.toast(error.message, true);
       }
-      const result = await request(
-        "/api/admin/core/incidents?page=" +
-          page +
-          "&limit=10&status=" +
-          encodeURIComponent(status.value) +
-          "&severity=" +
-          encodeURIComponent(severity.value)
-      );
-      if (destroyed || current !== "incidents") return;
-      total = result.total;
-      summaryHost.replaceChildren(
-        summary([
-          [App.t("frontend.core_platform.open_2"), result.summary.open, result.summary.open ? "danger" : "success"],
-          ["Critical", result.summary.critical, result.summary.critical ? "danger" : "success"],
-          [App.t("frontend.core_platform.filtered"), result.total, "primary"],
-          [App.t("frontend.core_platform.loaded"), Math.min(rows + result.items.length, result.total), "info"]
-        ])
-      );
-      result.items.forEach(add);
-    }
+    });
+    const reload = () => pager.reload({ status: status.value, severity: severity.value });
 
     async function changeIncident(id, next) {
       try {
         await request("/api/admin/core/incidents/" + id, { method: "PATCH", body: { status: next } });
         App.toast(App.t("frontend.core_platform.incident_updated"));
-        await load(true);
+        await reload();
       } catch (error) {
         App.toast(error.message, true);
       }
     }
-
-    await load(true);
-    const infinite = App.infiniteTable({
-      target: shell.body,
-      threshold: 0.8,
-      hasMore: () => rows < total,
-      loadMore: async () => {
-        const previousPage = page;
-        page += 1;
-        try {
-          await load(false);
-        } catch (error) {
-          page = previousPage;
-          throw error;
-        }
-      }
-    });
-    const reload = () => load(true).catch(error => App.toast(error.message, true));
+    activeCleanup = () => pager.destroy();
+    await pager.ready;
     status.addEventListener("change", reload);
     severity.addEventListener("change", reload);
     refresh.addEventListener("click", reload);
-    activeCleanup = () => infinite.destroy();
   }
 
   async function show(id) {

@@ -160,6 +160,12 @@ const pager = App.ui.remoteTable({
 - Giữ \`GET /api/admin/core/tracing/alerts?limit=20&cursor=...\` và khóa cấu hình cảnh báo, rate-limit, policy permissions, tra Trace ID và Waterfall không đổi. Socket \`system:log\` (chỉ sự kiện \`tracing.slow_api\`) làm mới pager ở trang đầu, coalesce 500ms và cleanup khi thoát tab.
 - Nghiệm thu: Unit trace observability và UI3 contract, Chromium với 45 slow API records, 390px, page 2, realtime, permission và cleanup, Fast CI. Không thêm log production.
 
+### Đợt 21 — Admin Core Jobs / Event Timeline / Incidents (VPS2)
+
+- Admin Core → Jobs và Event Timeline sử dụng **hai pager \`App.ui.remoteTable\` độc lập**, mode page, 10 dòng/lượt, server-side, Infinite Scroll 80%; loại bỏ \`jobPage/jobRows/jobTotal\` và \`eventPage/eventRows/eventTotal\` với \`App.infiniteTable\` thủ công. Giữ bộ lọc Event, liên kết audit/incident/task, payload hiển thị an toàn, xem trạng thái job, Retry/Cancel/Test Job và mọi quyền.
+- Admin Core → Incidents dùng một pager server page (10/lượt, 80%), bộ lọc trạng thái/mức độ gọi \`reload(query)\` có hủy yêu cầu cũ. Giữ summary (open, critical, filtered, loaded), view sample và hành động Resolve/Ignore/Reopen cùng ACL.
+- Nghiệm thu: unit contract, Fast CI và Chromium 27 jobs / 29 events / 27 incidents, chuyển tab cleanup, filter, 390px, không lộ payload nghiệp vụ ngoài UI quy định. Không thay backend hay dữ liệu production.
+
 ## 4. Chưa hoàn tất — các đợt UI3 tiếp theo
 
 1. **Core Admin & User còn lại:** di chuyển những bảng lớn đang fetch-all, đối chiếu route/data contract, cập nhật index & cursor nếu chưa có; chống race khi search/sort/filter, socket update, permission, retry.

@@ -1,0 +1,190 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const mongoose = require("mongoose");
+const puppeteer = require("puppeteer-core");
+const createApp = require("../../app");
+const User = require("../../models/User");
+const Config = require("../../models/Config");
+const CoreJob = require("../../models/CoreJob");
+const CoreEvent = require("../../models/CoreEvent");
+const Incident = require("../../models/Incident");
+const services = require("../../services");
+const cache = require("../../services/cache");
+const cluster = require("../../services/realtimeCluster");
+
+test(
+  "UI3 Admin Core Jobs, Events and Incidents use isolated server page owners at 390px",
+  { timeout: 150000 },
+  async () => {
+    assert.match(process.env.MONGO_URI || "", /^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/);
+    await mongoose.connect(process.env.MONGO_URI, { dbName: "app_ci_ui3_core21" });
+    await mongoose.connection.dropDatabase();
+    const server = createApp().listen(0, "127.0.0.1");
+    const oldUrl = process.env.APP_URL;
+    let browser;
+    try {
+      await new Promise(resolve => server.once("listening", resolve));
+      const base = "http://localhost:" + server.address().port;
+      process.env.APP_URL = base;
+      await Config.init();
+      await Config.create([
+        { key: "setup_completed", type: "boolean", value: true },
+        { key: "analytics_enabled", type: "boolean", value: false },
+        { key: "single_login_session", type: "boolean", value: false },
+        { key: "site_url", value: base },
+        { key: "site_language", value: "vi" }
+      ]);
+      await services.config.load();
+      services.realtime.init(server);
+      const owner = await User.create({
+        name: "UI3 Core21 Admin",
+        username: "ui3_core21_admin",
+        email: "ui3-core21-admin@example.invalid",
+        passwordHash: "unused",
+        role: "admin",
+        settings: { loginAlerts: false }
+      });
+      await CoreJob.insertMany(
+        Array.from({ length: 27 }, (_, i) => ({
+          name: "ui3.core21.job",
+          status: "completed",
+          attempts: 1,
+          maxAttempts: 3,
+          runAt: new Date(Date.now() - 60000 * i),
+          createdBy: owner._id
+        }))
+      );
+      await CoreEvent.insertMany(
+        Array.from({ length: 29 }, (_, i) => ({
+          name: i < 14 ? "ui3.core21.match" : "ui3.core21.other",
+          source: "ui3-core21",
+          requestId: "core21-request-" + i,
+          actor: owner._id,
+          resource: { type: "incident", id: "core21-resource-" + i },
+          payload: { index: i }
+        }))
+      );
+      await Incident.insertMany(
+        Array.from({ length: 27 }, (_, i) => ({
+          fingerprint: "ui3-core21-incident-" + i,
+          title: "UI3 Core21 Incident " + i,
+          severity: i % 2 === 0 ? "critical" : "warning",
+          status: i % 3 === 0 ? "resolved" : "open",
+          count: i + 1,
+          lastSeenAt: new Date(Date.now() - (27 - i) * 60000),
+          sample: { diagnostic: "fixture", index: i }
+        }))
+      );
+      browser = await puppeteer.launch({
+        executablePath: process.env.PASSKEY_BROWSER_BIN || "/usr/bin/chromium-browser",
+        headless: true,
+        args: ["--no-sandbox", "--disable-dev-shm-usage"]
+      });
+      const page = await browser.newPage();
+      const requests = [],
+        errors = [];
+      page.on("pageerror", err => errors.push(err.message));
+      page.on("request", req => {
+        if (/\/api\/admin\/core\/(jobs|events|incidents)\?/.test(req.url())) requests.push(req.url());
+      });
+      await page.setViewport({ width: 390, height: 800 });
+      const session = await services.auth.createSession(owner, { get: () => "UI3 core21", ip: "127.0.0.1" });
+      await page.setCookie({ name: "auth_token", value: session.token, url: base, httpOnly: true });
+      await page.goto(base + "/admin?tab=core&coreTab=jobs", { waitUntil: "domcontentloaded" });
+      const jobRows = "[data-ui3-core-jobs] tbody tr";
+      const eventRows = "[data-ui3-core-events] tbody tr";
+      const incidentRows = "[data-ui3-core-incidents] tbody tr";
+      await page.waitForFunction(
+        (j, e) => document.querySelectorAll(j).length === 10 && document.querySelectorAll(e).length === 10,
+        { timeout: 30000 },
+        jobRows,
+        eventRows
+      );
+      assert.equal(await page.evaluate(() => document.querySelectorAll("[data-app-infinite-sentinel]").length), 2);
+      assert.equal(requests.filter(url => url.includes("/jobs?")).length, 1);
+      assert.equal(requests.filter(url => url.includes("/events?")).length, 1);
+      await page.evaluate(
+        sel => document.querySelector(sel).lastElementChild.scrollIntoView({ block: "end" }),
+        jobRows.replace(" tr", "")
+      );
+      for (let i = 0; i < 3; i++) await page.mouse.wheel({ deltaY: 1200 });
+      await page.waitForFunction(sel => document.querySelectorAll(sel).length > 10, { timeout: 16000 }, jobRows);
+      assert.ok(requests.some(url => /\/jobs\?page=2&limit=10/.test(url)));
+      await page.evaluate(
+        sel => document.querySelector(sel).lastElementChild.scrollIntoView({ block: "end" }),
+        eventRows.replace(" tr", "")
+      );
+      for (let i = 0; i < 3; i++) await page.mouse.wheel({ deltaY: 1200 });
+      await page.waitForFunction(sel => document.querySelectorAll(sel).length > 10, { timeout: 16000 }, eventRows);
+      assert.ok(requests.some(url => /\/events\?page=2&limit=10/.test(url)));
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
+      // Server filtering resets only the event table, while the Jobs pager retains its own state.
+      await page.$eval("[data-ui3-core-events] tbody", element => element.scrollIntoView({ block: "start" }));
+      await page.evaluate(() => {
+        const form = document.querySelector("[data-ui3-core-events]")?.closest(".card")?.querySelector("form");
+        const name = [...form.querySelectorAll("input")].find(input => input.placeholder === "incident.status.updated");
+        name.value = "ui3.core21.match";
+        form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      });
+      await page
+        .waitForResponse(
+          response => response.url().includes("/events?") && response.url().includes("name=ui3.core21.match"),
+          { timeout: 15000 }
+        )
+        .catch(() => {});
+      await page.waitForFunction(
+        sel =>
+          document.querySelectorAll(sel).length === 10 &&
+          [...document.querySelectorAll(sel)].every(row => row.textContent.includes("ui3.core21.match")),
+        { timeout: 16000 },
+        eventRows
+      );
+      await page.goto(base + "/admin?tab=core&coreTab=incidents", { waitUntil: "domcontentloaded" });
+      await page.waitForFunction(sel => document.querySelectorAll(sel).length === 10, { timeout: 26000 }, incidentRows);
+      assert.equal(await page.evaluate(() => document.querySelectorAll("[data-app-infinite-sentinel]").length), 1);
+      assert.ok(requests.some(url => url.includes("/incidents?page=1")));
+      await page.evaluate(
+        sel => document.querySelector(sel).lastElementChild.scrollIntoView({ block: "end" }),
+        incidentRows.replace(" tr", "")
+      );
+      for (let i = 0; i < 3; i++) await page.mouse.wheel({ deltaY: 1200 });
+      await page.waitForFunction(sel => document.querySelectorAll(sel).length > 10, { timeout: 16000 }, incidentRows);
+      assert.ok(requests.some(url => url.includes("/incidents?page=2")));
+      // Filter to critical and open; it should reset page and display only matching rows.
+      await page.evaluate(() => {
+        const main = document.querySelector("[data-ui3-core-incidents]").closest("[data-admin-panel]") || document;
+        const controls = [...main.querySelectorAll("select")].filter(el =>
+          [...el.options].some(o => o.value === "critical")
+        );
+        const level = controls[0];
+        level.value = "critical";
+        level.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      await page.waitForFunction(
+        sel => {
+          const rows = [...document.querySelectorAll(sel)];
+          return rows.length === 10 && rows.every(row => row.textContent.includes("critical"));
+        },
+        { timeout: 16000 },
+        incidentRows
+      );
+      await page.evaluate(() => App.navigate("/profile?tab=profile"));
+      await page.waitForFunction(() => !document.querySelector("[data-ui3-core-incidents]"), { timeout: 15000 });
+      assert.equal(await page.evaluate(() => document.querySelectorAll("[data-app-infinite-sentinel]").length), 0);
+      assert.deepEqual(errors, []);
+      await page.close();
+    } finally {
+      await browser?.close();
+      services.realtime.close();
+      services.jobQueue.stop();
+      await cluster.stop();
+      await cache.stop();
+      if (server.listening) await new Promise(resolve => server.close(resolve));
+      await mongoose.connection.dropDatabase().catch(() => {});
+      await mongoose.disconnect();
+      if (oldUrl === undefined) delete process.env.APP_URL;
+      else process.env.APP_URL = oldUrl;
+    }
+  }
+);
