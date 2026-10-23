@@ -139,7 +139,7 @@ const pager = App.ui.remoteTable({
 - \`public/js/deposits.js\` dùng chung ở \`/wallet/deposits\` và Admin Deposits. Chuyển history list từ cursor + nút tải thêm thủ công sang **một \`App.ui.remoteTable\`**, 20 bản ghi/lần, tải tự động khi cuộn 80%, abort/cleanup, lọc trạng thái giữ cursor qua \`before=ObjectId\`.
 - Socket.IO \`deposit:changed\` và \`admin:deposit-changed\` gom lượt cập nhật để tránh refresh đua nhau; nút Refresh dùng lại cùng pager. Giữ nguyên thao tác tạo/duyệt/hủy, \`ensureRecentAuth\`, idempotencyKey, giao diện settings và chính sách quyền.
 - **Nghiệm thu mới:** \`test/browser/ui3-deposits.browser.test.js\`, Mongo replica set fixture 43 yêu cầu, vi/390, user/Admin 20 dòng/trang, tải trang 2, sự kiện realtime mới, cleanup và không overflow, PASS 1/1.
-- **Giới hạn hồi quy hiện hữu:** \`test/browser/wallet-deposits.test.js\` trên phiên bản thay đổi và cả **baseline main@47556d7** đều fail ở assertion \`.swal2-cancel\` của modal duyệt. Không có bằng chứng đây là lỗi do UI3; không đánh dấu đã nghiệm thu nghiệp vụ duyệt tiền. Cần tách sửa ổn định test/modal sau, trước khi merge/deploy phần tài chính.
+- **Hồi quy tài chính đầy đủ PASS:** test/browser/wallet-deposits.test.js kiểm tra vi/en 390/1280, tạo và duyệt có recent-auth, không cộng tiền khi hủy, chống cộng trùng, realtime, retry khi mất phản hồi và ACL read-only. Bài test cuộn nút duyệt vào hit area nhìn thấy thực sự để tránh fixed mobile bottom nav che điểm click.
 
 ## 4. Chưa hoàn tất — các đợt UI3 tiếp theo
 
