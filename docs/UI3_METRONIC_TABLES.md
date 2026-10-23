@@ -189,6 +189,13 @@ const pager = App.ui.remoteTable({
 - Hai bảng còn lại của Admin Android Devices: Network Inspector và Notification History dùng \`App.ui.remoteTable\` cursor server-side (20/lượt, cuộn 80%), filter theo hostname/transport hoặc ứng dụng, tự abort yêu cầu cũ khi đổi filter, hủy pager khi đổi thiết bị.
 - Giữ dedupe realtime Socket.IO (\`networkRows\` theo flowId/seq, \`notificationRows\` theo eventId), hiển thị an toàn title/text, quyền android.read/write và cơ chế mã hóa nội dung thông báo trên server. Export network metadata giới hạn 1000 vẫn giữ endpoint cũ. Không thay đổi backend hoặc Android Agent.
 
+### Đợt 11 — User Wallet và Admin Wallet chi tiết (VPS2, PR tách riêng)
+
+- **Lịch sử ví chung:** \`public/js/wallet.js\` dùng cho cả \`/wallet\` và nút mở chi tiết trong \`Admin → Wallets\`. Chuyển sang một \`App.ui.remoteTable\` với cursor \`sequence\`, 10 dòng/lần, Infinite Scroll 80%, \`AbortController\`, cleanup. Dùng API hiện có \`/api/wallet/transactions?limit=10&before=...\` hoặc \`/api/admin/wallets/:userId/transactions\`; giữ \`next\` số của service và ánh xạ thành \`nextCursor\` trong frontend.
+- **Revision & realtime:** chỉ hiển thị số dư khi revision từ server không cũ hơn revision đã xác nhận; sự kiện \`wallet:changed\`/\`admin:wallet-changed\` reload trang đầu và cập nhật số dư, không còn bộ đếm \`next/historyGeneration/loadingMore\` cạnh tranh. Các thao tác ghi/approve recent auth/idempotencyKey \`wallet-adjustment\` hoàn toàn giữ nguyên.
+- **Nghiệm thu:** \`test/browser/ui3-wallet-history.browser.test.js\`: fixture 27 giao dịch, cursor page2, viewport 390, cập nhật giao dịch 28 và revision mới qua Socket.IO, reset về 10 dòng, clean listeners sau AJAX navigation. \`test/unit/wallet-pagination.test.js\` và \`test/unit/ui3-table-contract.test.js\` cập nhật hợp đồng remote. Không sửa dữ liệu ví production.
+- **Chưa hoàn tất:** giao dịch nạp tiền, Affiliate, giỏ hàng, và các bảng trong 18 Addons installed runtime cần rà soát riêng.
+
 ## 4. Chưa hoàn tất — các đợt UI3 tiếp theo
 
 1. **Core Admin & User còn lại:** di chuyển những bảng lớn đang fetch-all, đối chiếu route/data contract, cập nhật index & cursor nếu chưa có; chống race khi search/sort/filter, socket update, permission, retry.

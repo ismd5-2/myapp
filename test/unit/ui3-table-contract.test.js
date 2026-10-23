@@ -382,3 +382,18 @@ test("UI3 Android Network/Notifications retain socket dedup and server-side curs
   assert.match(src, /notificationInfinite\?\.destroy\(\)/);
   assert.doesNotMatch(src, /App\.infiniteTable\(/);
 });
+
+test("UI3 personal and Admin wallet detail history share remote cursor pagination", () => {
+  const wallet = source("public/js/wallet.js");
+  assert.match(wallet, /historyInfinite = App\.ui\.remoteTable\(/);
+  assert.match(wallet, /mode: "cursor"/);
+  assert.match(wallet, /limit: 10/);
+  assert.match(wallet, /fetchPage: async \(\{ cursor, limit, signal \}\)/);
+  assert.match(wallet, /query\.set\("before", cursor\)/);
+  assert.match(wallet, /nextCursor: history\.next == null \? null : String\(history\.next\)/);
+  assert.match(wallet, /historyInfinite\.reload\(\)/);
+  assert.match(wallet, /historyInfinite\?\.destroy\(\)/);
+  assert.match(wallet, /account\.revision < revision/);
+  assert.match(wallet, /sessionStorage\.setItem\(storageKey, JSON\.stringify\(pending\)\)/);
+  assert.doesNotMatch(wallet, /App\.infiniteTable\(/);
+});

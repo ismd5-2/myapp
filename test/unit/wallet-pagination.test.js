@@ -172,9 +172,11 @@ test("wallet lists use shared infinite-scroll, search resets and destroy handles
   assert.match(admin, /version !== generation/);
   assert.match(admin, /infinite\?\.destroy\(\)/);
   assert.doesNotMatch(admin, /t\("previous"\)|t\("next"\)/);
-  assert.match(user, /App\.infiniteTable\(\{/);
-  assert.match(user, /\/transactions\?limit=10/);
-  assert.match(user, /historyGeneration/);
+  assert.match(user, /historyInfinite = App\.ui\.remoteTable\(\{/);
+  assert.match(user, /mode: "cursor"/);
+  assert.match(user, /limit: 10/);
+  assert.match(user, /historyInfinite\.reload\(\)/);
   assert.match(user, /historyInfinite\?\.destroy\(\)/);
+  assert.doesNotMatch(user, /App\.infiniteTable\(\{/);
   assert.doesNotMatch(user, /const more = button\(t\("more"\)/);
 });
