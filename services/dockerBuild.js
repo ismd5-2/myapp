@@ -48,7 +48,7 @@ async function owned(req, id) {
 }
 async function history(req) {
   grant(req);
-  return Job.find({ owner: req.user._id }).sort({ createdAt: -1 }).limit(30).lean();
+  return require("./dockerHistoryPaging")(Job, req);
 }
 async function approval(req, body = {}) {
   grant(req);

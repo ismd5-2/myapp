@@ -13,7 +13,8 @@ window.renderDockerBuild = (host, changed) => {
     pending = false,
     watching = null,
     selected = null,
-    seq = 0;
+    seq = 0,
+    pager = null;
   const live = () => !disposed && host.isConnected;
   const card = el("section", "", "card border mt-6");
   const body = el("div", "", "card-body p-4 p-lg-6");
@@ -26,6 +27,7 @@ window.renderDockerBuild = (host, changed) => {
   hint.dataset.dockerBuildHint = "1";
   const scroll = el("div", "", "table-responsive");
   const table = el("table", "", "table table-row-dashed align-middle gy-3");
+  table.dataset.ui3DockerHistory = "build";
   const head = el("thead");
   const th = el("tr");
   for (const key of ["service", "mode", "status", "source", "actions"]) th.append(el("th", t(key)));
@@ -69,17 +71,9 @@ window.renderDockerBuild = (host, changed) => {
       if (live()) App.toast(t("unavailable"), true);
     }
   }
-  function show(items) {
+  function appendItems(items) {
     if (!live()) return;
-    rows.replaceChildren();
-    if (!items.length) {
-      const row = el("tr");
-      const cell = el("td", t("empty"), "text-muted");
-      cell.colSpan = 5;
-      row.append(cell);
-      rows.append(row);
-    }
-    for (const job of items.slice(0, 10)) {
+    for (const job of items) {
       const row = el("tr");
       const p = job.preview || {};
       for (const val of [
@@ -102,14 +96,8 @@ window.renderDockerBuild = (host, changed) => {
       rows.append(row);
     }
   }
-  async function history() {
-    if (!live()) return;
-    try {
-      const jobs = (await App.request("/api/admin/core/docker/build/jobs")).data;
-      if (live()) show(jobs || []);
-    } catch {
-      if (live()) hint.textContent = t("unavailable");
-    }
+  function history() {
+    return live() ? pager?.reload() : Promise.resolve();
   }
   function stopWatch() {
     watching = null;
@@ -242,6 +230,7 @@ window.renderDockerBuild = (host, changed) => {
   }
   function cleanup() {
     disposed = true;
+    pager?.destroy();
     seq++;
     selected = null;
     stopWatch();
@@ -252,11 +241,32 @@ window.renderDockerBuild = (host, changed) => {
     document.removeEventListener("visibilitychange", onVisibility);
     host.replaceChildren();
   }
+  pager = App.ui.remoteTable({
+    target: rows,
+    mode: "cursor",
+    limit: 10,
+    isActive: live,
+    fetchPage: ({ cursor, limit, signal }) => {
+      const query = new URLSearchParams({ limit: String(limit) });
+      if (cursor) query.set("cursor", cursor);
+      return App.request("/api/admin/core/docker/build/jobs?" + query, { signal }).then(response => response.data);
+    },
+    append: appendItems,
+    onEmpty: () => {
+      const row = el("tr");
+      const cell = el("td", t("empty"), "text-muted");
+      cell.colSpan = 5;
+      row.append(cell);
+      rows.append(row);
+    },
+    onError: () => {
+      if (live()) hint.textContent = t("unavailable");
+    }
+  });
   refresh.addEventListener("click", history);
   socket?.on("system:docker-build", onProgress);
   socket?.on("system:docker-build-changed", onChanged);
   socket?.on("connect", onConnect);
   document.addEventListener("visibilitychange", onVisibility);
-  void history();
   return { run, approval, cleanup };
 };

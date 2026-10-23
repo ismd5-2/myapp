@@ -65,3 +65,24 @@ test("UI3 Admin Users and Analytics retain server paging and lifecycle cleanup",
   assert.match(analytics, /visitorInfinite\?\.destroy\(\)/);
   assert.doesNotMatch(analytics, /visitorHasMore/);
 });
+
+test("UI3 System Cron, Email and Docker history use server cursor with lifecycle cleanup", () => {
+  const system = source("public/js/admin/system.js");
+  const operation = source("public/js/admin-docker-operations.js");
+  const build = source("public/js/admin-docker-build.js");
+  const dockerOps = source("services/dockerOperations.js");
+  const dockerBuild = source("services/dockerBuild.js");
+  const paging = source("services/dockerHistoryPaging.js");
+  assert.match(system, /cronInfinite = App\.ui\.remoteTable\(/);
+  assert.match(system, /const handle = App\.ui\.remoteTable\(/);
+  assert.match(system, /emailInfinite = App\.ui\.remoteTable\(/);
+  assert.doesNotMatch(system, /emailInfinite = App\.infiniteTable\(/);
+  assert.match(operation, /pager = App\.ui\.remoteTable\(/);
+  assert.match(operation, /pager\?\.destroy\(\)/);
+  assert.match(build, /pager = App\.ui\.remoteTable\(/);
+  assert.match(build, /pager\?\.destroy\(\)/);
+  assert.match(dockerOps, /dockerHistoryPaging/);
+  assert.match(dockerBuild, /dockerHistoryPaging/);
+  assert.match(paging, /owner: req\.user\._id/);
+  assert.match(paging, /nextCursor:/);
+});

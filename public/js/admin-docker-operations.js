@@ -18,6 +18,7 @@ window.renderDockerOperations = (host, changed) => {
   const status = el("p", t("auto_hint") + " " + t("history_hint"), "text-muted fs-7");
   const wrapper = el("div", "", "table-responsive");
   const table = el("table", "", "table table-row-dashed align-middle");
+  table.dataset.ui3DockerHistory = "operations";
   const head = el("thead");
   const tr = el("tr");
   for (const key of ["action", "target", "host", "status", "time", "actions"]) {
@@ -33,22 +34,15 @@ window.renderDockerOperations = (host, changed) => {
 
   let disposed = false;
   let pending = false;
+  let pager = null;
   const socket = window.App?.socket;
   const onUpdate = () => {
     void loadHistory();
   };
   const active = () => !disposed && host.isConnected;
-  function show(items) {
+  function appendItems(items) {
     if (!active()) return;
-    rows.replaceChildren();
-    if (!items.length) {
-      const row = el("tr");
-      const cell = el("td", t("empty"), "text-muted");
-      cell.colSpan = 6;
-      row.append(cell);
-      rows.append(row);
-    }
-    for (const item of items.slice(0, 10)) {
+    for (const item of items) {
       const row = el("tr");
       const target = item.preview || {};
       for (const value of [
@@ -81,14 +75,8 @@ window.renderDockerOperations = (host, changed) => {
       rows.append(row);
     }
   }
-  async function loadHistory() {
-    if (!active()) return;
-    try {
-      const items = (await App.request("/api/admin/core/docker/operations")).data;
-      if (active()) show(items || []);
-    } catch {
-      if (active()) status.textContent = t("history_unavailable");
-    }
+  function loadHistory() {
+    return active() ? pager?.reload() : Promise.resolve();
   }
   async function run(item, action) {
     if (!active() || pending) return;
@@ -167,15 +155,37 @@ window.renderDockerOperations = (host, changed) => {
       pending = false;
     }
   }
+  pager = App.ui.remoteTable({
+    target: rows,
+    mode: "cursor",
+    limit: 10,
+    isActive: active,
+    fetchPage: ({ cursor, limit, signal }) => {
+      const query = new URLSearchParams({ limit: String(limit) });
+      if (cursor) query.set("cursor", cursor);
+      return App.request("/api/admin/core/docker/operations?" + query, { signal }).then(response => response.data);
+    },
+    append: appendItems,
+    onEmpty: () => {
+      const row = el("tr");
+      const cell = el("td", t("empty"), "text-muted");
+      cell.colSpan = 6;
+      row.append(cell);
+      rows.append(row);
+    },
+    onError: () => {
+      if (active()) status.textContent = t("history_unavailable");
+    }
+  });
   refresh.addEventListener("click", loadHistory);
   socket?.on("connect", onUpdate);
   socket?.on("system:docker-operation", onUpdate);
-  void loadHistory();
   return {
     run,
     approval,
     cleanup() {
       disposed = true;
+      pager?.destroy();
       refresh.removeEventListener("click", loadHistory);
       socket?.off("connect", onUpdate);
       socket?.off("system:docker-operation", onUpdate);

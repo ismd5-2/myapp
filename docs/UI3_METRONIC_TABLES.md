@@ -71,6 +71,15 @@ const pager = App.ui.remoteTable({
 - **Chromium authenticated** `test/browser/ui3-users.browser.test.js`: 28 tài khoản, trang đầu 10 dòng, scroll trang 2, tìm kiếm bản ghi ở trang xa và đổi từ khóa, summary vẫn hiển thị, 390px không tràn ngang. Sau đó chuyển Analytics, xác nhận remote pager và request API `limit=25`, reload bộ lọc. Không ghi dữ liệu production.
 - Unit contracts cập nhật cho `test/unit/table-infinite-scroll.test.js`, `test/unit/admin-mobile-load-more.test.js` và `test/unit/ui3-table-contract.test.js` để kiểm tra helper mới mà vẫn giữ legacy system/email tables.
 
+
+### Đợt 4 — Admin System và Docker history (VPS2, PR Draft)
+
+- **System → Cron Jobs:** giữ GET /api/admin/cron?limit=10&cursor=; danh sách chính chuyển sang App.ui.remoteTable. Lịch sử Cron Runs giữ paged=1 và cursor riêng theo từng job. Đóng history hoặc rời tab phải abort/destroy, không chia sẻ pagination owner giữa các bảng.
+- **System → Emails:** giữ GET /api/admin/emails?limit=10&before=, chuyển từ emailCursor + App.infiniteTable tự quản sang remote pager; nút xem chi tiết, nội dung email và permission hiện có không đổi.
+- **Docker → Operations & Build:** API GET không tham số vẫn trả mảng 30 bản ghi cho client cũ. GET có limit=10 và cursor (ObjectId) trả {items,nextCursor}, lọc theo req.user._id và tìm theo _id giảm dần để không lấy trùng giữa các trang. Hai panel lịch sử cùng dùng App.ui.remoteTable, socket invalidation reload + abort/generation, cleanup rời panel; giữ nguyên preview/confirm/recent-auth/execute/watch.
+- **Ngoại lệ:** Docker Inventory hiện dùng paging nội bộ từ host agent để tạo snapshot container, rồi lọc/hiển thị client-side. Chưa được chứng nhận là server-side pagination dữ liệu lớn trong UI3; không đổi luồng điều khiển Docker cho tới khi thiết kế API riêng.
+- **Browser verification:** test/browser/ui3-system.browser.test.js tạo 26 Cron jobs, 26 Cron runs, 26 Email logs, 26 Operations và 26 Build jobs trên Mongo fixture VPS2; xác nhận API cursor và scroll. Lưu log /tmp/ui3-system-docker-browser-final.log; không kiểm thử dữ liệu production.
+
 ## 4. Chưa hoàn tất — các đợt UI3 tiếp theo
 
 1. **Core Admin & User còn lại:** di chuyển những bảng lớn đang fetch-all, đối chiếu route/data contract, cập nhật index & cursor nếu chưa có; chống race khi search/sort/filter, socket update, permission, retry.
