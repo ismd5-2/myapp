@@ -18,9 +18,11 @@ test("Admin remote lists use one shared 80% infiniteTable pagination with proper
   assert.doesNotMatch(source, /button\(\s*words\.more,/);
   assert.match(read("public/js/admin/users.js"), /App\.ui\.remoteTable\(/);
   const system = read("public/js/admin/system.js");
-  assert.match(system, /App\.infiniteTable\(/);
-  assert.match(system, /threshold: 0\.8,/);
-  assert.match(system, /\.destroy\(\)/);
+  assert.match(system, /cronInfinite = App\.ui\.remoteTable\(/);
+  assert.match(system, /emailInfinite = App\.ui\.remoteTable\(/);
+  assert.match(system, /cronInfinite\?\.destroy\(\)/);
+  assert.match(system, /emailInfinite\?\.destroy\(\)/);
+  assert.match(read("public/js/ui-components.js"), /threshold: 0\.8,/);
   const helper = read("public/js/scripts.js");
   assert.match(helper, /const check = async \(force = false\) => \{/);
   assert.match(helper, /if \(destroyed \|\| loading \|\| \(failed && !force\)\) return/);
