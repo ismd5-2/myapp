@@ -1,0 +1,21 @@
+[Unit]
+Description=ismd5 Android Agent tested and signed APK release
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+WorkingDirectory=/opt/ismd5/worktrees/agent-release-main
+Environment=ANDROID_AGENT_RELEASE_WORKTREE=/opt/ismd5/worktrees/agent-release-main
+Environment=ANDROID_HOME=/opt/android-sdk
+Environment=ANDROID_SDK_ROOT=/opt/android-sdk
+ExecStartPre=/usr/bin/git -C /opt/ismd5/worktrees/agent-release-main fetch --quiet origin main
+ExecStartPre=/usr/bin/git -C /opt/ismd5/worktrees/agent-release-main reset --hard origin/main
+ExecStart=/usr/bin/node /opt/ismd5/worktrees/agent-release-main/scripts/android-agent-release.cjs publish
+TimeoutStartSec=40min
+Nice=10
+NoNewPrivileges=true
+StandardOutput=journal
+StandardError=journal
