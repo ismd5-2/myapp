@@ -154,6 +154,12 @@ const pager = App.ui.remoteTable({
 - **Không đổi secret backend:** giữ mask, version optimistic concurrency, recent auth/confirm, protect/encrypt, validate, update, ACL \`secrets.read/secrets.write\`, không đưa raw credentials vào browser list, không đổi API; các provider options vẫn lấy từ metadata server.
 - **Nghiệm thu:** Chromium \`test/browser/credentials.test.js\` trên Mongo fixture, vi/390, nhiều trang, bảo vệ và thay khóa, cancel, stale request tab teardown, read-only 403; unit contract và Fast CI.
 
+### Đợt 20 — Admin Core Tracing / Slow API Alerts (VPS2, PR riêng)
+
+- Ưu tiên Admin Dashboard: **Tracing → Slow API Alerts** chuyển từ cursor/loading tự quản và \`App.infiniteTable\` sang một \`App.ui.remoteTable({mode:"cursor",limit:20})\`, tự tải khi cuộn 80%, signal/abort/retry/cleanup.
+- Giữ \`GET /api/admin/core/tracing/alerts?limit=20&cursor=...\` và khóa cấu hình cảnh báo, rate-limit, policy permissions, tra Trace ID và Waterfall không đổi. Socket \`system:log\` (chỉ sự kiện \`tracing.slow_api\`) làm mới pager ở trang đầu, coalesce 500ms và cleanup khi thoát tab.
+- Nghiệm thu: Unit trace observability và UI3 contract, Chromium với 45 slow API records, 390px, page 2, realtime, permission và cleanup, Fast CI. Không thêm log production.
+
 ## 4. Chưa hoàn tất — các đợt UI3 tiếp theo
 
 1. **Core Admin & User còn lại:** di chuyển những bảng lớn đang fetch-all, đối chiếu route/data contract, cập nhật index & cursor nếu chưa có; chống race khi search/sort/filter, socket update, permission, retry.

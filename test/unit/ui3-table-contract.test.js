@@ -267,3 +267,17 @@ test("UI3 Admin Credentials uses one page pager with masked secret operations an
   assert.doesNotMatch(src, /App\.infiniteTable\(/);
   assert.doesNotMatch(src, /page = 0/);
 });
+
+test("UI3 Admin Tracing uses a cursor owner with signal, realtime reload and teardown", () => {
+  const src = source("public/js/admin-tracing.js");
+  assert.match(src, /alertPager = App\.ui\.remoteTable\(/);
+  assert.match(src, /mode: "cursor"/);
+  assert.match(src, /limit: 20/);
+  assert.match(src, /fetchPage: async \(\{ cursor, limit, signal \}\)/);
+  assert.match(src, /nextCursor: result\.cursor/);
+  assert.match(src, /alertPager\.reload\(\)/);
+  assert.match(src, /alertPager\?\.destroy\(\)/);
+  assert.match(src, /socket\?\.off\?\.\("system:log", onSystemLog\)/);
+  assert.doesNotMatch(src, /App\.infiniteTable\(/);
+  assert.match(src, /api\("\/policy", \{ method: "PUT"/);
+});
