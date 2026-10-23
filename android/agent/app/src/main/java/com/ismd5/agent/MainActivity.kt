@@ -39,6 +39,9 @@ class MainActivity : Activity() {
     private val controlPrefs by lazy {AgentControlPrefs(this)}
     private var restoringControl=false
     private var pairingWarningRefresh:(()->Unit)?=null
+    private var embeddedSetupDialog:AlertDialog?=null
+    private var promptOnEmbeddedFailure=false
+    private var pendingEmbeddedFailure:Int?=null
     private val intervals=listOf(500,1000,2000,3000,5000,10000)
     private lateinit var remoteChoice: Switch
     private lateinit var networkChoice: Switch
@@ -73,6 +76,9 @@ class MainActivity : Activity() {
             sync()
         }
     }
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(AgentAppearance.wrap(base))
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ui = AgentUi(this); store = AgentConfigStore(this)
@@ -82,24 +88,28 @@ class MainActivity : Activity() {
         NotificationRelay.configure(current)
         // OTA failure cannot prevent Agent from starting or restoring its paired ADB identity.
         AgentUpdateManager.schedule(applicationContext)
-        val root = ui.column().apply { setBackgroundColor(ui.color(R.color.agent_background)) }
+        val root = ui.column().apply { background=MorpheStyle.backdrop(ui.color(R.color.agent_background),ui.accent) }
         val header = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL; setPadding(ui.dp(20),ui.dp(16),ui.dp(20),ui.dp(16))
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.rgb(15,30,51),Color.rgb(23,53,75)))
+            setBackgroundColor(Color.TRANSPARENT)
         }
-        header.addView(ImageView(this).apply { setImageResource(R.drawable.ic_agent) }, LinearLayout.LayoutParams(ui.dp(40),ui.dp(40)))
+        header.addView(ImageView(this).apply { setImageResource(R.drawable.ic_agent_header); imageTintList=android.content.res.ColorStateList.valueOf(ui.accent) }, LinearLayout.LayoutParams(ui.dp(40),ui.dp(40)))
         header.addView(ui.column().apply {
             setPadding(ui.dp(12),0,ui.dp(8),0)
-            addView(ui.label(getString(R.string.app_name),18f,true,Color.WHITE))
-            addView(ui.label(getString(R.string.ui_header_subtitle),11f,tint=Color.rgb(173,196,216)))
+            addView(ui.label(getString(R.string.app_name),23f,true,ui.text))
+            addView(ui.label(getString(R.string.ui_header_subtitle),12f,tint=ui.muted))
         }, LinearLayout.LayoutParams(0,-2,1f))
-        badge = ui.label("",11f,true,Color.rgb(137,232,211)).apply { setPadding(ui.dp(10),ui.dp(7),ui.dp(10),ui.dp(7)); background = ui.shape(Color.rgb(27,66,71),20) }
+        badge = ui.label("",11f,true,ui.accent).apply { setPadding(ui.dp(10),ui.dp(7),ui.dp(10),ui.dp(7)); background = ui.shape(ui.color(R.color.agent_soft),28) }
         header.addView(badge); root.addView(header)
         val scroll = ScrollView(this).apply { isFillViewport = true; clipToPadding=false; setPadding(ui.dp(16),ui.dp(20),ui.dp(16),ui.dp(20)) }
         body = FrameLayout(this); scroll.addView(body); root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
         pages = listOf(connectionPage(), inspectorPage(), notificationsPage(), settingsPage())
-        val foot = ui.column().apply { setBackgroundColor(ui.color(R.color.agent_surface)); setPadding(ui.dp(12),ui.dp(8),ui.dp(12),ui.dp(4)) }
-        footer = LinearLayout(this)
+        val foot = ui.column().apply { setPadding(ui.dp(18),ui.dp(8),ui.dp(18),ui.dp(8)) }
+        footer = LinearLayout(this).apply {
+            background=ui.shape(ui.color(R.color.agent_surface),40,ui.color(R.color.agent_stroke))
+            setPadding(ui.dp(5),ui.dp(5),ui.dp(5),ui.dp(5))
+            elevation=ui.dp(3).toFloat()
+        }
         val names = listOf(R.string.ui_tab_connection,R.string.network_title,R.string.ui_tab_notifications,R.string.ui_tab_settings)
         val icons = listOf(R.drawable.ic_link,R.drawable.ic_radar,R.drawable.ic_notifications,R.drawable.ic_settings)
         for (i in names.indices) {
@@ -118,7 +128,7 @@ class MainActivity : Activity() {
         updatePrompt=UpdatePrompt(this) { installAgentUpdate() }
         WindowCompat.setDecorFitsSystemWindows(window,false)
         WindowCompat.getInsetsController(window,root).apply {
-            isAppearanceLightStatusBars=false
+            isAppearanceLightStatusBars=!AgentAppearance.isDark(this@MainActivity)
             isAppearanceLightNavigationBars=resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK != android.content.res.Configuration.UI_MODE_NIGHT_YES
         }
         ViewCompat.setOnApplyWindowInsetsListener(root) { view,insets ->
@@ -265,6 +275,9 @@ class MainActivity : Activity() {
         controlChoice=ui.toggle(permission) {enabled ->if(!syncing) {
             controlPrefs.control=enabled
             if(enabled) setupControl() else {
+                promptOnEmbeddedFailure=false
+                pendingEmbeddedFailure=null
+                embeddedSetupDialog?.dismiss()
                 stopService(Intent(this@MainActivity,AdbPairingService::class.java))
                 startService(Intent(this@MainActivity,AgentService::class.java).setAction(AgentService.ACTION_CONTROL))
             }
@@ -318,6 +331,9 @@ class MainActivity : Activity() {
         ui.button(controls,getString(R.string.ui_notification_access)) { startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
     }
     private fun settingsPage():LinearLayout = page(R.string.ui_tab_settings,R.string.ui_settings_intro).apply {
+        val appearance=ui.card(this,getString(R.string.appearance_title))
+        ui.button(appearance,getString(R.string.appearance_theme)) { appearanceThemeDialog() }
+        ui.button(appearance,getString(R.string.appearance_accent)) { appearanceAccentDialog() }
         val form=ui.card(this,getString(R.string.ui_server_config))
         url=ui.field(form,getString(R.string.ui_server_url),getString(R.string.url_hint),InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
         token=ui.field(form,getString(R.string.device_token),getString(R.string.ui_token_hint),InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
@@ -334,7 +350,7 @@ class MainActivity : Activity() {
         }
         ui.button(config,getString(R.string.config_import)) { pickFile(Intent.ACTION_OPEN_DOCUMENT,"application/json",52) }
 
-        val hot=ui.card(this,getString(R.string.hot_title),getString(R.string.hot_description))
+        val hot=ui.card(this,getString(R.string.hot_title))
         hotStatus=ui.label(getString(R.string.hot_status,
             HotUpdate.revision(this@MainActivity),
             HotUpdate.status(this@MainActivity), HotUpdate.notice(this@MainActivity)),13f,tint=ui.muted)
@@ -343,7 +359,7 @@ class MainActivity : Activity() {
         ui.button(hot,getString(R.string.hot_check_now)) { checkHotUpdate() }
         hotRollback=ui.button(hot,getString(R.string.hot_rollback)) { rollbackHotUpdate() }
         hotRollback.isEnabled=HotUpdate.canRollback(this@MainActivity)
-        val updates=ui.card(this,getString(R.string.update_title),getString(R.string.update_subtitle))
+        val updates=ui.card(this,getString(R.string.update_title))
         updateStatus=ui.label(AgentUpdateManager.status(this@MainActivity),13f,tint=ui.muted)
         updates.addView(updateStatus)
         ui.space(updates,8)
@@ -365,7 +381,6 @@ class MainActivity : Activity() {
         updateInstall=ui.button(updates,getString(R.string.update_install)) { installAgentUpdate() }
         updateInstall.isEnabled=false
         ui.button(updates,getString(R.string.update_source_edit)) { editAgentUpdateSource() }
-        updates.addView(ui.label(getString(R.string.update_manual_confirm),12f,tint=ui.muted))
         val access=ui.card(this,getString(R.string.ui_keyboard_background))
         ui.button(access,getString(R.string.input_access_setup)) {startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))}
         ui.button(access,getString(R.string.input_keyboard_select)) {(getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).showInputMethodPicker()}
@@ -377,10 +392,35 @@ class MainActivity : Activity() {
         preview.visibility=View.GONE;tools.addView(preview)
 
     }
+    private fun appearanceThemeDialog() {
+        val modes=listOf("system","light","dark")
+        AlertDialog.Builder(this).setTitle(R.string.appearance_theme)
+            .setSingleChoiceItems(arrayOf(getString(R.string.appearance_system),getString(R.string.appearance_light),getString(R.string.appearance_dark)),
+                modes.indexOf(AgentAppearance.mode(this))) { dialog,index ->
+                AgentAppearance.setMode(this,modes[index]);dialog.dismiss();recreate()
+            }.setNegativeButton(R.string.ui_cancel,null).show()
+    }
+    private fun appearanceAccentDialog() {
+        val field=EditText(this).apply {
+            setSingleLine(true);setText(AgentAppearance.hex(this@MainActivity))
+            hint="#5B7FE8";inputType=InputType.TYPE_CLASS_TEXT
+            setPadding(ui.dp(20),ui.dp(14),ui.dp(20),ui.dp(14))
+        }
+        val dialog=AlertDialog.Builder(this).setTitle(R.string.appearance_accent).setView(field)
+            .setPositiveButton(R.string.appearance_save,null).setNegativeButton(R.string.ui_cancel,null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                if(AgentAppearance.setAccent(this,field.text.toString().trim())) {
+                    dialog.dismiss();recreate()
+                } else field.error=getString(R.string.appearance_invalid_color)
+            }
+        }
+        dialog.show()
+    }
     private fun showTab(index:Int) {
         tab=index.coerceIn(0,pages.lastIndex); body.removeAllViews(); body.addView(pages[tab])
         tabs.forEachIndexed { i,item ->
-            item.isSelected=i==tab; item.background=ui.shape(if(i==tab) ui.color(R.color.agent_soft) else Color.TRANSPARENT,14)
+            item.isSelected=i==tab; item.background=ui.shape(if(i==tab) ui.color(R.color.agent_soft) else Color.TRANSPARENT,34)
             (item.getChildAt(0) as ImageView).imageTintList=android.content.res.ColorStateList.valueOf(if(i==tab) ui.accent else ui.muted)
             (item.getChildAt(1) as TextView).setTextColor(if(i==tab) ui.accent else ui.muted)
         }
@@ -400,7 +440,7 @@ class MainActivity : Activity() {
         controlMode.setSelection(controlPrefs.mode.ordinal)
         imageInterval.setSelection(intervals.indexOf(current.frameIntervalMs).coerceAtLeast(0))
         controlChoice.isChecked=controlPrefs.control
-        controlStatus.text=getString(if(!controlPrefs.control) R.string.ui_session_off else if(controlReady()) R.string.control_ready else R.string.control_needs_setup)
+        controlStatus.text=getString(if(!controlPrefs.control) R.string.ui_session_off else if(controlReady()) R.string.control_ready else if(restoringControl || AdbPairingService.running) R.string.starting else R.string.control_needs_setup)
         remoteChoice.isChecked=AgentService.connectionEnabled || controlPrefs.remote
         networkChoice.isChecked=NetworkCapture.running
         notificationChoice.isChecked=current.notificationsEnabled && notificationAccess()
@@ -443,11 +483,18 @@ class MainActivity : Activity() {
                 startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
             }
             ControlMode.EXTERNAL -> {controlPrefs.control=true;LegacyShizukuProvider.activate(this);requestShizuku()}
-            ControlMode.EMBEDDED -> embeddedDialog()
+            ControlMode.EMBEDDED -> {
+                controlPrefs.control=true
+                if(controlReady()) startForegroundService(Intent(this,AgentService::class.java).setAction(AgentService.ACTION_CONTROL))
+                else startEmbedded(false,true)
+            }
         }
     }
-    private fun embeddedDialog() {
+    private fun embeddedDialog()=embeddedDialog(null)
+    private fun embeddedDialog(error:Int?) {
+        if(embeddedSetupDialog?.isShowing==true) return
         val content=ui.column().apply {setPadding(ui.dp(20),ui.dp(8),ui.dp(20),ui.dp(8))}
+        error?.let { content.addView(ui.label(getString(it),13f,tint=ui.muted)) }
         val warning=ui.column()
         content.addView(warning)
         val refresh:()->Unit={
@@ -458,17 +505,18 @@ class MainActivity : Activity() {
             }
         }
         refresh()
-        content.addView(ui.label(getString(R.string.control_reconnect_hint)))
         ui.button(content,getString(R.string.pair_begin)) {beginNotificationPairing()}
         ui.button(content,getString(R.string.control_wireless_settings)) {openWirelessSettings()}
         ui.button(content,getString(R.string.control_start)) {
+            embeddedSetupDialog?.dismiss()
             controlPrefs.control=true
-            startEmbedded(true)
+            startEmbedded(false,true)
         }
         AlertDialog.Builder(this).setTitle(R.string.control_embedded).setView(content)
             .setNegativeButton(R.string.ui_close,null).create().also {dialog->
                 pairingWarningRefresh=refresh
-                dialog.setOnDismissListener {pairingWarningRefresh=null}
+                dialog.setOnDismissListener {pairingWarningRefresh=null;embeddedSetupDialog=null}
+                embeddedSetupDialog=dialog
                 dialog.show()
             }
     }
@@ -481,22 +529,52 @@ class MainActivity : Activity() {
         if(!appBlocked) intent.putExtra(android.provider.Settings.EXTRA_CHANNEL_ID,AdbPairingService.CHANNEL)
         startActivity(intent)
     }
-    private fun startEmbedded(showResult:Boolean) {
-        if(restoringControl || EmbeddedAdb.isBusy() || AdbPairingService.running) {
+    private fun showEmbeddedFailure(error:Int) {
+        if(!controlPrefs.control || controlPrefs.mode!=ControlMode.EMBEDDED) return
+        if(activityStopped) pendingEmbeddedFailure=error else embeddedDialog(error)
+    }
+    private fun startEmbedded(showResult:Boolean, promptOnFailure:Boolean=false) {
+        if(promptOnFailure) promptOnEmbeddedFailure=true
+        if(restoringControl) {
             setStatus(getString(R.string.starting))
+            return
+        }
+        if(EmbeddedAdb.isBusy() || AdbPairingService.running) {
+            setStatus(getString(R.string.starting))
+            if(promptOnEmbeddedFailure) {
+                promptOnEmbeddedFailure=false
+                showEmbeddedFailure(R.string.pair_error_busy)
+            }
             return
         }
         // Keep startup alive if Android Settings covers the Activity during discovery/TLS.
         try {startForegroundService(Intent(this,AgentService::class.java).setAction(AgentService.ACTION_CONTROL))}
-        catch(_:Exception) {if(showResult) toast(R.string.start_error_service);return}
+        catch(_:Exception) {
+            if(showResult) toast(R.string.start_error_service)
+            if(promptOnEmbeddedFailure) {
+                promptOnEmbeddedFailure=false
+                showEmbeddedFailure(R.string.start_error_service)
+            }
+            return
+        }
         restoringControl=true
         setStatus(getString(R.string.starting))
         EmbeddedAdb.start(this,null,{controlPrefs.control && controlPrefs.mode==ControlMode.EMBEDDED}) {ok ->
             restoringControl=false
+            val shouldPrompt=promptOnEmbeddedFailure
+            promptOnEmbeddedFailure=false
             if(controlPrefs.control && controlPrefs.mode==ControlMode.EMBEDDED) {
                 if(showResult) toast(if(ok) R.string.control_ready else EmbeddedAdb.lastStartFailure.message)
-                if(!ok) setStatus(getString(EmbeddedAdb.lastStartFailure.message))
-                if(ok) startForegroundService(Intent(this,AgentService::class.java).setAction(AgentService.ACTION_CONTROL))
+                if(!ok) {
+                    val failure=EmbeddedAdb.lastStartFailure
+                    setStatus(getString(failure.message))
+                    if(shouldPrompt && failure!=AdbStartFailure.CANCELLED) showEmbeddedFailure(failure.message)
+                }
+                if(ok) {
+                    pendingEmbeddedFailure=null
+                    embeddedSetupDialog?.dismiss()
+                    startForegroundService(Intent(this,AgentService::class.java).setAction(AgentService.ACTION_CONTROL))
+                }
             }
             sync()
         }
@@ -602,6 +680,11 @@ class MainActivity : Activity() {
         if(::updatePrompt.isInitialized) updatePrompt.start(opened=activityStopped)
         activityStopped=false
         pairingWarningRefresh?.invoke()
+        if(controlReady()) { pendingEmbeddedFailure=null;embeddedSetupDialog?.dismiss() }
+        else pendingEmbeddedFailure?.let { failure ->
+            pendingEmbeddedFailure=null
+            showEmbeddedFailure(failure)
+        }
         if(notificationPermissionPending) { notificationPermissionPending=false; if(notificationAccess()) enableNotifications() }
         restoreControl();sync()
         if (::updateStatus.isInitialized) refreshUpdateStatus()

@@ -15,7 +15,11 @@ import android.widget.*
 /** Small native view helpers; colors follow the system day/night resources. */
 class AgentUi(val activity: Activity) {
     fun dp(value: Int) = (value * activity.resources.displayMetrics.density).toInt()
-    fun color(id: Int) = activity.getColor(id)
+    fun color(id: Int): Int = when(id) {
+        R.color.agent_accent -> AgentAppearance.accent(activity)
+        R.color.agent_soft -> MorpheStyle.blend(activity.getColor(R.color.agent_surface),AgentAppearance.accent(activity),0.18f)
+        else -> activity.getColor(id)
+    }
     val text get() = color(R.color.agent_text)
     val muted get() = color(R.color.agent_muted)
     val accent get() = color(R.color.agent_accent)
@@ -29,7 +33,7 @@ class AgentUi(val activity: Activity) {
     }
     fun space(host: LinearLayout, height: Int = 12) { host.addView(View(activity), LinearLayout.LayoutParams(1, dp(height))) }
     fun card(host: LinearLayout, title: String, description: String? = null): LinearLayout {
-        val card = column().apply { setPadding(dp(18), dp(18), dp(18), dp(18)); background = shape(color(R.color.agent_surface), 20) }
+        val card = column().apply { setPadding(dp(18), dp(18), dp(18), dp(18)); background = MorpheStyle.card(color(R.color.agent_surface),accent,dp(26).toFloat(),AgentAppearance.isDark(activity)) }
         host.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16) })
         card.addView(label(title, 18f, true))
         description?.let { space(card, 6); card.addView(label(it, 13f, tint = muted)) }
@@ -37,8 +41,8 @@ class AgentUi(val activity: Activity) {
     }
     fun button(host: LinearLayout, label: String, primary: Boolean = false, action: () -> Unit) = Button(activity).apply {
         text = label; textSize = 14f; isAllCaps = false; gravity = Gravity.CENTER; minHeight = dp(50)
-        setPadding(dp(14), dp(10), dp(14), dp(10)); setTextColor(if (primary) Color.WHITE else accent)
-        background = shape(if (primary) Color.rgb(8, 127, 117) else color(R.color.agent_soft), 12)
+        setPadding(dp(14), dp(10), dp(14), dp(10)); setTextColor(if (primary) (if(Color.luminance(accent)>0.45) Color.BLACK else Color.WHITE) else accent)
+        background = android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(color(R.color.agent_stroke)),shape(if (primary) accent else color(R.color.agent_soft), 28),null)
         setOnClickListener { action() }; host.addView(this, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
     }
     fun field(host: LinearLayout, title: String, hintText: String, type: Int): EditText {
@@ -93,6 +97,8 @@ class AgentUi(val activity: Activity) {
     fun toggle(host:LinearLayout,label:String?=null,changed:(Boolean)->Unit):Switch {
         val toggle=Switch(activity).apply {
             minHeight=dp(50);textSize=14f;setTextColor(this@AgentUi.text)
+            thumbTintList=ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked),intArrayOf()),intArrayOf(accent,muted))
+            trackTintList=ColorStateList.valueOf(color(R.color.agent_soft))
             text=label ?: activity.getString(R.string.ui_off)
             contentDescription=label ?: (host.getChildAt(0) as? TextView)?.text
             setPadding(0,dp(6),0,dp(6))

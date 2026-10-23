@@ -213,4 +213,12 @@
     <string name="update_download_error_title">Update download failed</string>
     <string name="update_download_error_explanation">Open the app, check your connection and try again</string>
     <string name="update_checking_new">Checking for updates...</string>
+    <string name="appearance_title">Appearance</string>
+    <string name="appearance_theme">Display mode</string>
+    <string name="appearance_system">System default</string>
+    <string name="appearance_light">Light</string>
+    <string name="appearance_dark">Dark</string>
+    <string name="appearance_accent">Accent color</string>
+    <string name="appearance_save">Save</string>
+    <string name="appearance_invalid_color">Enter a color in #RRGGBB format</string>
 </resources>
