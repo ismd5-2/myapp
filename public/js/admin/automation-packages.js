@@ -7,7 +7,6 @@ window.AndroidAutomationPackagePanel = (ctx, selection, opened) => {
   let disposed = false,
     busy = false,
     pager = null,
-    generation = 0,
     refreshAgain = false;
   const live = () => !disposed && ctx.isActive("automation");
   const fail = e => {
@@ -156,19 +155,18 @@ window.AndroidAutomationPackagePanel = (ctx, selection, opened) => {
     }, kind !== "download");
   }
   async function refresh() {
-    const index = ++generation;
-    pager?.destroy();
-    body.replaceChildren();
-    let cursor = null,
-      more = true;
-    pager = App.infiniteTable({
+    if (pager) return pager.reload();
+    pager = App.ui.remoteTable({
       target: body,
-      threshold: 0.8,
-      hasMore: () => live() && more && index === generation,
-      loadMore: async () => {
-        const page = await request(base + (cursor ? "?cursor=" + encodeURIComponent(cursor) : ""));
-        if (!live() || index !== generation) return;
-        for (const row of page.items || []) {
+      mode: "cursor",
+      limit: 10,
+      isActive: live,
+      fetchPage: async ({ cursor, signal }) => {
+        const result = await request(base + (cursor ? "?cursor=" + encodeURIComponent(cursor) : ""), { signal });
+        return { items: result.items || [], nextCursor: result.cursor };
+      },
+      append: items => {
+        for (const row of items) {
           const tr = node("tr");
           tr.dataset.packageId = row.id;
           tr.append(
@@ -195,12 +193,11 @@ window.AndroidAutomationPackagePanel = (ctx, selection, opened) => {
           tr.append(cell);
           body.append(tr);
         }
-        cursor = page.cursor;
-        more = page.hasMore === true;
         lock();
-      }
+      },
+      onError: fail
     });
-    await pager.check(true);
+    return pager.ready;
   }
   const changed = () => {
     if (!live()) return;
@@ -217,7 +214,6 @@ window.AndroidAutomationPackagePanel = (ctx, selection, opened) => {
     refresh,
     cleanup() {
       disposed = true;
-      generation++;
       pager?.destroy();
       App.socket?.off("android:automation-packages", changed);
       App.socket?.off("connect", changed);

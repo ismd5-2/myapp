@@ -172,6 +172,12 @@ const pager = App.ui.remoteTable({
 - Giữ lựa chọn thiết bị qua reload, loại revoked device, ACL \`android.read/write\`, recent-auth và xác nhận trước Start/Cancel, CAS revision, requestId idempotency, continuous, parallel và offline policy. Không thay đổi backend thực thi Agent.
 - Nghiệm thu: Unit contract 25/25, Chromium phân trang 43 thiết bị / 24 batch / 25 jobs chi tiết mobile 390 PASS, Chromium hồi quy S3 nghiệp vụ Android Automation PASS, Fast CI 57/57. Pager vùng cuộn 220px dùng scrollRoot chỉ định (chia sẻ qua ui-components) để không nhận nhầm window khi khởi tạo bảng rỗng. Không đụng dữ liệu production.
 
+### Đợt 23 — Admin Android Automation Script, Run History, Triggers và Package Library (VPS2)
+
+- Admin Dashboard → Android Automation: **Script Catalog**, **Run History**, **Triggers**, **Package Library** chuyển sang \`App.ui.remoteTable({mode:"cursor",limit:10})\`; script/history sở hữu hai state độc lập, triggers/package có pager riêng; Infinite Scroll 80%, \`AbortController\`, reload khi Socket.IO/reconnect và cleanup khi rời tab.
+- Bảng script/history giữ chống trùng ID khi dữ liệu thay đổi giữa các trang và reset ID set khi reload; các nút xem, sửa, validate, publish/import/export/share/rotate/delete, confirm + recent auth, CAS revision, ACL \`android.read/write\` và mã hóa webhook secret không thay đổi.
+- **VPS2 PASS**: Chromium mới 1/1 (28 Scripts, 27 Runs, 26 Triggers, 26 Packages, 390px, 4 trang 2 và cleanup), Chromium hồi quy S3 1/1 (vi/en, 390/1280, light/dark, nghiệp vụ, ACL), Fast CI 63/63 sau rebase lên main Android Agent #192; test riêng cổng MongoDB 27018 (không chạm fixture 27017), dọn khi xong.\n- API đã có sẵn cursor \`/api/admin/android-automation?limit=10\`, \`/runs?limit=10\`, \`/triggers?cursor=...\`, \`/packages/library?cursor=...\`; không thay backend Agent, không truy cập dữ liệu production khi nghiệm thu.
+
 ## 4. Chưa hoàn tất — các đợt UI3 tiếp theo
 
 1. **Core Admin & User còn lại:** di chuyển những bảng lớn đang fetch-all, đối chiếu route/data contract, cập nhật index & cursor nếu chưa có; chống race khi search/sort/filter, socket update, permission, retry.

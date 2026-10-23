@@ -22,8 +22,6 @@
     let editor, format, device, status, revisionLabel, scriptTable, historyTable, results, visualList;
     let listPager,
       historyPager,
-      listGeneration = 0,
-      historyGeneration = 0,
       deviceGeneration = 0;
     let triggerPanel = null,
       packagePanel = null,
@@ -596,23 +594,26 @@
     }
     function pager(target, kind) {
       const isList = kind === "list";
-      const index = isList ? ++listGeneration : ++historyGeneration;
-      (isList ? listPager : historyPager)?.destroy();
-      target.replaceChildren();
-      let cursor = null,
-        hasMore = true;
+      const existing = isList ? listPager : historyPager;
+      if (existing) return existing.reload();
       const ids = new Set();
-      const current = () => live() && index === (isList ? listGeneration : historyGeneration);
-      const control = App.infiniteTable({
+      const control = App.ui.remoteTable({
         target,
-        threshold: 0.8,
-        hasMore: () => current() && hasMore,
-        loadMore: async () => {
-          const params = new URLSearchParams({ limit: "10" });
+        mode: "cursor",
+        limit: 10,
+        isActive: live,
+        reset: () => {
+          ids.clear();
+          target.replaceChildren();
+        },
+        fetchPage: async ({ cursor, limit, signal }) => {
+          const params = new URLSearchParams({ limit: String(limit) });
           if (cursor) params.set("cursor", cursor);
-          const data = await api((isList ? "/" : "/runs") + "?" + params);
-          if (!current()) return;
-          for (const item of data.items || []) {
+          const result = await api((isList ? "/" : "/runs") + "?" + params, { signal });
+          return { items: result.items || [], nextCursor: result.cursor };
+        },
+        append: items => {
+          for (const item of items) {
             if (ids.has(item.id)) continue;
             ids.add(item.id);
             const row = node("tr");
@@ -638,13 +639,12 @@
             }
             target.append(row);
           }
-          cursor = data.cursor;
-          hasMore = data.hasMore === true;
-        }
+        },
+        onError: fail
       });
       if (isList) listPager = control;
       else historyPager = control;
-      return control.check(true);
+      return control.ready;
     }
     const refreshList = () => pager(scriptTable, "list");
     const loadHistory = () => pager(historyTable, "history");
@@ -879,8 +879,6 @@
         triggerPanel?.cleanup();
         packagePanel?.cleanup();
         batchPanel?.cleanup();
-        listGeneration++;
-        historyGeneration++;
         deviceGeneration++;
         listPager?.destroy();
         historyPager?.destroy();
