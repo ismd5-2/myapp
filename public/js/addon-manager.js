@@ -313,14 +313,13 @@
       }
     });
     const list = node("div", "", "d-flex flex-column gap-5");
+    list.dataset.ui3AddonList = "1";
     host.append(list);
     async function refresh() {
       if (destroyed || !host.isConnected) return;
       const version = ++listGeneration;
       listInfinite?.destroy();
       list.replaceChildren();
-      let cursor = null;
-      let hasMore = true;
       const renderCard = item => {
         const card = node("article", "", "card border border-gray-200 shadow-sm");
         const body = node("div", "", "card-body p-5");
@@ -668,31 +667,28 @@
         body.append(remove);
         list.append(card);
       };
-      const loadNext = async () => {
-        if (destroyed || !host.isConnected || version !== listGeneration || !hasMore) return;
-        const query = new URLSearchParams({ limit: "10" });
-        if (cursor) query.set("cursor", cursor);
-        const result = await request("?" + query.toString());
-        if (destroyed || !host.isConnected || version !== listGeneration) return;
-        if (!result.items.length && !list.children.length)
+      listInfinite = App.ui.remoteTable({
+        target: list,
+        mode: "cursor",
+        limit: 10,
+        isActive: () => !destroyed && host.isConnected && version === listGeneration,
+        fetchPage: ({ cursor, limit, signal }) => {
+          const query = new URLSearchParams({ limit: String(limit) });
+          if (cursor) query.set("cursor", cursor);
+          return App.request("/api/admin/addons?" + query, { signal }).then(response => response.data);
+        },
+        append: items => items.forEach(renderCard),
+        onEmpty: () =>
           list.append(
             node(
               "p",
               App.t("frontend.addon_manager.no_utilities_installed_open_the_utility_library_to_install_one"),
               "text-muted"
             )
-          );
-        result.items.forEach(renderCard);
-        cursor = result.nextCursor;
-        hasMore = Boolean(cursor);
-      };
-      listInfinite = App.infiniteTable({
-        target: list,
-        threshold: 0.8,
-        hasMore: () => !destroyed && version === listGeneration && hasMore,
-        loadMore: loadNext
+          ),
+        onError: error => show(error.message, true)
       });
-      await listInfinite.check(true);
+      await listInfinite.ready;
     }
     await refresh();
     return () => {

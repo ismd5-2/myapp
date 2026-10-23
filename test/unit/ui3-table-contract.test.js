@@ -236,3 +236,18 @@ test("UI3 user and Admin deposit histories delegate cursor paging to one remote 
   assert.match(src, /sessionStorage\.setItem\(storageKey, JSON\.stringify\(pending\)\)/);
   assert.match(src, /App\.ensureRecentAuth\(\)/);
 });
+
+test("UI3 Addon Manager uses a single server cursor pager with lifecycle cleanup", () => {
+  const ui = source("public/js/addon-manager.js");
+  const api = source("routers/addons.js");
+  assert.match(ui, /listInfinite = App\.ui\.remoteTable\(/);
+  assert.match(ui, /mode: "cursor"/);
+  assert.match(ui, /limit: 10/);
+  assert.match(ui, /fetchPage: \(\{ cursor, limit, signal \}\)/);
+  assert.match(ui, /"\/api\/admin\/addons\?" \+ query, \{ signal \}/);
+  assert.match(ui, /await listInfinite\.ready/);
+  assert.match(ui, /listInfinite\?\.destroy\(\)/);
+  assert.doesNotMatch(ui, /App\.infiniteTable\(/);
+  assert.match(api, /administration\.get\("\/", async \(req, res\)/);
+  assert.match(api, /nextCursor: records\.length > limit/);
+});

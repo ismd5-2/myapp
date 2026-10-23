@@ -147,8 +147,11 @@ test("Website, addon cards and webhook deliveries use 80% helper and clean up", 
   assert.match(website, /\/api\/admin\/configs\?" \+ query\.toString\(\)/);
   assert.match(website, /configsInfinite = App\.ui\.remoteTable/);
   assert.match(website, /configsInfinite\?\.destroy\(\)/);
-  assert.match(addon, /request\("\?" \+ query\.toString\(\)\)/);
-  assert.match(addon, /listInfinite = App\.infiniteTable/);
+  assert.match(addon, /App\.request\("\/api\/admin\/addons\?" \+ query, \{ signal \}\)/);
+  assert.match(addon, /listInfinite = App\.ui\.remoteTable/);
+  assert.match(addon, /mode: "cursor"/);
+  assert.match(addon, /limit: 10/);
+  assert.doesNotMatch(addon, /listInfinite = App\.infiniteTable/);
   assert.match(addon, /listInfinite\?\.destroy\(\)/);
   assert.match(addonModule, /addonCleanup\?\.\(\)/);
   assert.match(webhooks, /deliveryInfinite = App\.ui\.remoteTable/);
