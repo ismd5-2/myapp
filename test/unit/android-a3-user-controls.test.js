@@ -64,6 +64,6 @@ test("edit controls and notices are localized in English and Vietnamese; package
   }
   const app = read("android/native/app/build.gradle");
   assert.match(app, /applicationId 'com\.ismd5\.app'/);
-  assert.match(app, /versionCode 11/);
-  assert.match(app, /versionName '0\.4\.5-A3'/);
+  assert.match(app, /versionCode 13/);
+  assert.match(app, /versionName '0\.5\.1-Morphe'/);
 });

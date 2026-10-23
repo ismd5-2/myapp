@@ -1,3 +1,13 @@
+## Native Android 0.5.1-Morphe — 2026-10-23
+
+Closing the update download screen now clears automatic installer handoff without cancelling the foreground transfer. Reopening a completed download requires an explicit Install tap. Added a regression for closing during download, completion and reopening. Version code 13; retains the existing VPS2 review signer. Original A3 key recovery and required GitHub CI remain release blockers; no old-A3 uninstall/data reset, assetlinks rotation or Full CI.
+
+## Native Android 0.5.0-Morphe — 2026-10-23
+
+Applied the approved Morphe appearance to the Compose native app: light/dark/system modes, saved accent, gradient cards, rounded fields/buttons and permission-filtered floating group navigation. Server siteName and existing A3 auth/Admin actions are retained. Added bounded HTTPS update checks, foreground download with percent/MB, SHA-256/package/version/current-signer verification and Android's normal installation confirmation. No silent installation. See docs/ANDROID_NATIVE_MORPHE.md.
+
+The old A3 signing key from VPS3 has not been recovered. The VPS2 review APK uses its existing debug signer and cannot update the old A3 in place; the pinned original certificate and website assetlinks are unchanged. Device install-over-A3/passkey acceptance remains blocked on that key. New-build updates require the same new signer. Build/unit/lint, rendered UI and Fast CI evidence are recorded in the PR; no Full CI requested.
+
 ## Android Agent 0.6.5 — shell launch lifetime and select fields · 2026-10-21
 
 Fixes a launch-stage failure possible after successful ADB authentication: libadb3.1.1 can throw on normal remote shell closure, including InputStream.available() called by Kotlin readBytes(). The starter now opens the persistent interactive shell service first, writes the one validated fixed background command, and keeps that stream alive while waiting for the verified shell-UID IUiShell Binder. It never waits for shell EOF. Cleanup runs after success/cancellation/timeout and cannot mask a verified handoff. Open/write rejection still fails; dispatch is never blindly replayed, and an absent Binder never reports Ready. The encrypted pairing identity and signing certificate are retained.

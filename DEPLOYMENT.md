@@ -1,3 +1,7 @@
+## Native APK update feed — 2026-10-23
+
+The VPS2 Build Center service can serve native APK updates using the versioned source in `ops/build-center/server.js`. See [ANDROID_NATIVE_MORPHE.md](docs/ANDROID_NATIVE_MORPHE.md) for the exact allowlist, verification and rollback. Keep the existing auth database, uploads, APK artifacts and signing-key backup when moving hosts. The original native A3 key is currently unavailable; do not change `android/native/debug-certificate.json` or assetlinks to conceal that mismatch.
+
 ## Android Agent0.6.5 / protected Build Center — 2026-10-21
 
 The build verifies upstream libadb3.1.1 AAR SHA-256 e6fcb495a20a507ca4a125afc9c554e838a84b3a15fbcc29f7deafd0f88bbb58, removes exactly its AdbConnection and nested Builder classes and compiles the patched source. Do not restore the upstream class alongside it. OPEN waits use acknowledgement state and a10s deadline; license notices remain in APK assets.

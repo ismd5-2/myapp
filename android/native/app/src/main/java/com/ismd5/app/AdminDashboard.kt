@@ -7,6 +7,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ismd5.core.AdminAccess
@@ -19,7 +23,7 @@ import com.ismd5.core.SitePreferences
 import com.ismd5.core.SiteAnnouncement
 import com.ismd5.core.SeoDraftSummary
 
-private fun sectionLabel(section: AdminSection) = when (section) {
+internal fun sectionLabel(section: AdminSection) = when (section) {
     AdminSection.OVERVIEW -> R.string.admin_overview
     AdminSection.USERS -> R.string.admin_users
     AdminSection.ADDONS -> R.string.admin_addons
@@ -44,7 +48,7 @@ private fun sectionLabel(section: AdminSection) = when (section) {
     AdminSection.SECURITY -> R.string.admin_security
     AdminSection.MIGRATIONS -> R.string.admin_migrations
 }
-private fun groupLabel(group: AdminGroup) = when (group) {
+internal fun groupLabel(group: AdminGroup) = when (group) {
     AdminGroup.HOME -> R.string.admin_group_home
     AdminGroup.WEBSITE -> R.string.admin_group_website
     AdminGroup.BUSINESS -> R.string.admin_group_business
@@ -339,7 +343,7 @@ private fun metricLabel(key: String) = when (key) {
         Text(stringResource(R.string.admin_user_search_action))
     }
     users.forEach { user ->
-        ElevatedCard(Modifier.fillMaxWidth()) {
+        MorpheCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(user.name, style = MaterialTheme.typography.titleSmall)
                 Text(user.email, style = MaterialTheme.typography.bodySmall)
@@ -367,32 +371,31 @@ private fun metricLabel(key: String) = when (key) {
     backToUsers: () -> Unit, retryUserActivity: () -> Unit,
     canWriteUsers: Boolean, currentUserId: String, updateUser: (String, String) -> Unit
 ) {
-    var group by remember { mutableStateOf(section.group) }
+    val group=section.group
     val allowed = remember(access) { AdminSection.entries.filter { it.permitted(access) } }
     val sitePreferences = data?.sitePreferences
     val seoDraft = data?.seoDraft
     val announcement = data?.announcement
     var draftName by remember(siteName) { mutableStateOf(siteName) }
     var confirmName by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp, vertical = 12.dp),
+    Column(Modifier.fillMaxSize().morpheBackdrop().padding(padding).padding(horizontal = 18.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(siteName, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-        Text(stringResource(R.string.admin_dashboard), style = MaterialTheme.typography.headlineSmall)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AdminGroup.entries.filter { candidate -> allowed.any { it.group == candidate } }.forEach { item ->
-                FilterChip(selected = group == item, onClick = {
-                    group = item
-                    allowed.firstOrNull { it.group == item }?.let(select)
-                }, enabled = !busy,
-                    label = { Text(stringResource(groupLabel(item))) })
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(siteName,style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.primary)
+                Text(stringResource(R.string.admin_dashboard),style=MaterialTheme.typography.headlineSmall)
             }
+            NativeSettingsButton(siteName)
         }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            allowed.filter { it.group == group }.forEach { item ->
-                FilterChip(selected = section == item, onClick = { select(item) }, enabled = !busy,
-                    label = { Text(stringResource(sectionLabel(item))) })
+        val sections=allowed.filter { it.group==group }
+        if(sections.isNotEmpty()) {
+            ScrollableTabRow(selectedTabIndex=sections.indexOf(section).coerceAtLeast(0),
+                edgePadding=0.dp,containerColor=androidx.compose.ui.graphics.Color.Transparent,
+                divider={}) {
+                sections.forEach { item ->
+                    Tab(selected=section==item,onClick={select(item)},enabled=!busy,
+                        text={Text(stringResource(sectionLabel(item)))})
+                }
             }
         }
         Text(stringResource(if ((section == AdminSection.SITE && access.can("settings.write")) ||
@@ -449,7 +452,7 @@ private fun metricLabel(key: String) = when (key) {
                 OutlinedButton(onClick = retry, enabled = !busy) { Text(stringResource(R.string.retry)) }
             } else if (!busy && data != null) {
                 data.metrics.forEach { metric ->
-                    ElevatedCard(Modifier.fillMaxWidth()) {
+                    MorpheCard(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(14.dp)) {
                             Text(stringResource(metricLabel(metric.title)),
                                 style = MaterialTheme.typography.labelMedium)
@@ -463,7 +466,7 @@ private fun metricLabel(key: String) = when (key) {
                         canWriteUsers, currentUserId, updateUser)
                 }
                 if (section != AdminSection.USERS) data.rows.forEach { row ->
-                    OutlinedCard(Modifier.fillMaxWidth()) {
+                    MorpheCard(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(14.dp)) {
                             Text(row.title, style = MaterialTheme.typography.titleSmall)
                             if (row.detail.isNotBlank())
@@ -499,5 +502,8 @@ private fun metricLabel(key: String) = when (key) {
                 Text(stringResource(R.string.logout))
             }
         }
+        NativeGroupNavigation(group,AdminGroup.entries.filter { candidate ->
+            allowed.any { it.group==candidate }
+        },busy) { item -> allowed.firstOrNull { it.group==item }?.let(select) }
     }
 }

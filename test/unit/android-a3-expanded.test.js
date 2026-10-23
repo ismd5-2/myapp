@@ -35,7 +35,7 @@ test("every A3 screen label and group appears in both locale resources", () => {
 test("read-only dashboard has section browsing, page guard, refresh and logout", () => {
   const ui = source("android/native/app/src/main/java/com/ismd5/app/AdminDashboard.kt");
   const state = source("android/native/app/src/main/java/com/ismd5/app/MainActivity.kt");
-  assert.match(ui, /allowed\.filter \{ it\.group == group \}/);
+  assert.match(ui, /allowed\.filter \{ it\.group\s*==\s*group \}/);
   assert.match(ui, /section\.pageable/);
   assert.match(ui, /changePage\(1\)/);
   assert.match(state, /!state\.adminSection\.pageable/);
