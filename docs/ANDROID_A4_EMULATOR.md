@@ -1,5 +1,7 @@
 # A4 Android emulator evidence — 24/10/2026
 
+Historical assisted runs. The new unattended 12/12 PASS, current runner behavior and reproducible stable AVD profile are recorded in [ANDROID_A4_STABLE_EMULATOR.md](ANDROID_A4_STABLE_EMULATOR.md).
+
 ## Environment / Môi trường
 
 VPS2 quangit2, isolated branch test/native-a4-20261024. Android Emulator37.2.12.0 (build16428233), official AOSP API35 x86_64 image revision2, KVM acceleration. AVD native-a4-api35 at /opt/ismd5/native-a4/avd/api35; display320×640 at160dpi. One requested virtual CPU; emulator raised guest RAM to2560MiB despite the1024MiB request. Stop the disposable emulator after acceptance to release host memory.

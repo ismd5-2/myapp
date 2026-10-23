@@ -1,0 +1,5 @@
+  com.ismd5.app:
+    ID: ccd96962-2b9e-4777-b902-ecf151c59fed
+    Signatures: [8D:85:DB:A6:96:24:48:7C:8E:F8:6B:84:9B:4C:58:F5:1F:72:38:83:31:08:06:2E:EB:89:C5:96:0D:6C:38:60]
+    Domain verification state:
+      quangit.pro: verified

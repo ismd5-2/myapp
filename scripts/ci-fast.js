@@ -88,6 +88,14 @@ if (changed.some(file => file.startsWith(".github/workflows/") || file === "scri
   add("test/unit/ci-auto-merge.test.js");
 }
 
+if (
+  changed.some(
+    file => file.startsWith("scripts/android-native-a4-") || file.endsWith("android-native-a4-smoke.test.py")
+  )
+) {
+  add("test/unit/android-native-a4-gate.test.js", "test/unit/android-native-a4-smoke.test.js");
+}
+
 for (const file of changed) {
   if (file.startsWith("test/unit/") && file.endsWith(".test.js")) add(file);
 }
