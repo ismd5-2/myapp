@@ -33,9 +33,9 @@ object AgentOcr {
         val screenHeight = capture.getInt("screenHeight")
         require(width in 1..4096 && height in 1..4096 && screenWidth in 1..12000 && screenHeight in 1..12000) { "OCR_INVALID_IMAGE" }
         val base64 = capture.getString("jpeg")
-        require(base64.length <= 900000) { "OCR_INVALID_IMAGE" }
+        require(base64.length <= 340000) { "OCR_INVALID_IMAGE" }
         val bytes = Base64.decode(base64, Base64.NO_WRAP)
-        require(bytes.size in 1..675000) { "OCR_INVALID_IMAGE" }
+        require(bytes.size in 1..FrameEncoder.OCR_LIMIT_BYTES) { "OCR_INVALID_IMAGE" }
         val bitmap = BitmapFactory.decodeByteArray(bytes,0,bytes.size) ?: error("OCR_INVALID_IMAGE")
         try {
             check(bitmap.width==width && bitmap.height==height) { "OCR_INVALID_IMAGE" }
