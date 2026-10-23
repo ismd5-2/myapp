@@ -80,6 +80,10 @@ case "${1:-}" in
       echo "SMOKE_PASS project=$1"' _ "$relative"
     ;;
   native|native-probe)
+    if test "$1" = native && ! test -f "$ROOT/debug-home/debug.keystore"; then
+      echo "Native signing key missing: restore debug-home/debug.keystore; no replacement is generated" >&2
+      exit 1
+    fi
     test -x "$ROOT/sdk/build-tools/35.0.0/apksigner"
     test -x "$ROOT/gradle-8.13/bin/gradle"
     project="$(mktemp -d "$ROOT/native.XXXXXX")"

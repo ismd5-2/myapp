@@ -13,6 +13,17 @@ android {
         versionCode 13
         versionName '0.5.1-Morphe'
     }
+    // Optional preserved key selected by the VPS2 build helper; never create a replacement key.
+    if (System.getenv('NATIVE_KEYSTORE_FILE')) {
+        signingConfigs {
+            debug {
+                storeFile file(System.getenv('NATIVE_KEYSTORE_FILE'))
+                storePassword System.getenv('NATIVE_KEYSTORE_PASSWORD') ?: 'android'
+                keyAlias System.getenv('NATIVE_KEY_ALIAS') ?: 'androiddebugkey'
+                keyPassword System.getenv('NATIVE_KEY_PASSWORD') ?: 'android'
+            }
+        }
+    }
     buildTypes { debug {} }
     buildFeatures { compose true }
     testOptions {

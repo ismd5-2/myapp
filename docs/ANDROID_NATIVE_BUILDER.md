@@ -1,3 +1,7 @@
+## Native A3 builder restored on VPS2 — 2026-10-23
+
+The current native project is com.ismd5.app; the active repository is isrsa/myapp. Use the existing VPS2 Java17/Gradle8.13/SDK36 toolchain through scripts/android-native-vps2.sh doctor/build with the explicit review profile while the original A3 private key is unavailable. The default a3 profile fails closed. Preserve /opt/ismd5/signing/native-review and its local backup outside Git; a same-host copy is not offsite recovery. Original A3/TWA/Agent keys are distinct. Current procedures, source/signing receipts, restoration and limits: [ANDROID_A3_RECOVERY.md](ANDROID_A3_RECOVERY.md).
+
 # Android native builder tạm trên VPS3
 
 Phạm vi: chuẩn bị và kiểm chứng máy build headless cho Kotlin + Jetpack Compose; Issue [#81](https://github.com/isbase64/myapp/issues/81). Không phải ứng dụng xác thực/Admin Dashboard hoàn chỉnh. Không thay pipeline TWA hiện có và không dùng WebView trong ứng dụng smoke.

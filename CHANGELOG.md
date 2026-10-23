@@ -1,3 +1,7 @@
+## A3 native recovery on VPS2 — 2026-10-24
+
+Source and toolchain verified on isrsa/myapp after repository transfer. Added host doctor/isolated build with explicit original-A3 vs preserved-review signer profiles, fail-closed missing/mismatched key checks, environment-only signing passwords and APK/source receipts. Preserved the existing review key with a local byte-verified backup; original A3 private key is still unavailable, so no old-A3 in-place upgrade or binding rotation is claimed. See docs/ANDROID_A3_RECOVERY.md. Related/native/Fast CI evidence is recorded in the recovery PR; no Full CI.
+
 ## Native Android 0.5.1-Morphe — 2026-10-23
 
 Closing the update download screen now clears automatic installer handoff without cancelling the foreground transfer. Reopening a completed download requires an explicit Install tap. Added a regression for closing during download, completion and reopening. Version code 13; retains the existing VPS2 review signer. Original A3 key recovery and required GitHub CI remain release blockers; no old-A3 uninstall/data reset, assetlinks rotation or Full CI.

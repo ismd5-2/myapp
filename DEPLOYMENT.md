@@ -1,3 +1,7 @@
+## Native A3 builder restored on VPS2 — 2026-10-23
+
+The current native project is com.ismd5.app; the active repository is isrsa/myapp. Use the existing VPS2 Java17/Gradle8.13/SDK36 toolchain through scripts/android-native-vps2.sh doctor/build with the explicit review profile while the original A3 private key is unavailable. The default a3 profile fails closed. Preserve /opt/ismd5/signing/native-review and its local backup outside Git; a same-host copy is not offsite recovery. Original A3/TWA/Agent keys are distinct. Current procedures, source/signing receipts, restoration and limits: [ANDROID_A3_RECOVERY.md](docs/ANDROID_A3_RECOVERY.md).
+
 ## Native APK update feed — 2026-10-23
 
 The VPS2 Build Center service can serve native APK updates using the versioned source in `ops/build-center/server.js`. See [ANDROID_NATIVE_MORPHE.md](docs/ANDROID_NATIVE_MORPHE.md) for the exact allowlist, verification and rollback. Keep the existing auth database, uploads, APK artifacts and signing-key backup when moving hosts. The original native A3 key is currently unavailable; do not change `android/native/debug-certificate.json` or assetlinks to conceal that mismatch.
