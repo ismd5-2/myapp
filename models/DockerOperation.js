@@ -15,4 +15,5 @@ const schema = new mongoose.Schema(
   { timestamps: true, versionKey: false }
 );
 schema.index({ owner: 1, createdAt: -1 });
+schema.index({ owner: 1, _id: -1 });
 module.exports = mongoose.model("DockerOperation", schema);

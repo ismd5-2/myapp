@@ -9,20 +9,20 @@ const read = file => fs.readFileSync(path.join(root, file), "utf8");
 
 test("Admin remote lists use one shared 80% infiniteTable pagination with proper cleanup", () => {
   const source = read("public/js/admin/analytics.js");
-  assert.match(source, /visitorInfinite = App\.infiniteTable\(/);
-  assert.match(source, /target: visitorBody,\s*threshold: 0\.8,/);
-  assert.match(source, /hasMore: \(\) => ctx\.isActive\("analytics"\) && visitorHasMore/);
-  assert.match(source, /loadMore: \(\) => loadVisitors\(visitorPage \+ 1\)/);
+  assert.match(source, /visitorInfinite = App\.ui\.remoteTable\(/);
+  assert.match(source, /target: visitorBody,\s*mode: "page",\s*limit: 25/);
+  assert.match(source, /fetchPage: \(\{ page, limit, query, signal \}\)/);
+  assert.match(source, /visitorInfinite\?\.reload\(\{ search:/);
   assert.match(source, /visitorInfinite\?\.destroy\(\)/);
-  assert.match(source, /visitorHasMore = page \* result\.limit < result\.total/);
   assert.doesNotMatch(source, /const moreHost =/);
   assert.doesNotMatch(source, /button\(\s*words\.more,/);
-  for (const name of ["users", "system"]) {
-    const js = read("public/js/admin/" + name + ".js");
-    assert.match(js, /App\.infiniteTable\(/);
-    assert.match(js, /threshold: 0\.8,/);
-    assert.match(js, /\.destroy\(\)/);
-  }
+  assert.match(read("public/js/admin/users.js"), /App\.ui\.remoteTable\(/);
+  const system = read("public/js/admin/system.js");
+  assert.match(system, /cronInfinite = App\.ui\.remoteTable\(/);
+  assert.match(system, /emailInfinite = App\.ui\.remoteTable\(/);
+  assert.match(system, /cronInfinite\?\.destroy\(\)/);
+  assert.match(system, /emailInfinite\?\.destroy\(\)/);
+  assert.match(read("public/js/ui-components.js"), /threshold: 0\.8,/);
   const helper = read("public/js/scripts.js");
   assert.match(helper, /const check = async \(force = false\) => \{/);
   assert.match(helper, /if \(destroyed \|\| loading \|\| \(failed && !force\)\) return/);

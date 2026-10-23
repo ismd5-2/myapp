@@ -1,19 +1,21 @@
 # Giai đoạn 2 — kiểm kê bảng và phân trang thật (Issue #104)
 
+**Tiếp nối UI3 (23/10/2026):** đã khởi tạo shared `App.ui.remoteTable` cho API cursor/page và adapter `App.ui.staticDataTable` lazy-load bundle Metronic, áp dụng pilot Admin → Website → Cấu hình; Chrome fixture >27 bản ghi, 10 dòng/lô, cuộn 80%, cleanup PASS. Xem [UI3_METRONIC_TABLES.md](UI3_METRONIC_TABLES.md) và [UI3_TABLE_INVENTORY.md](UI3_TABLE_INVENTORY.md) (42 file ứng viên, chưa phải toàn bộ bảng runtime). UI3 đợt 2 chuyển **Admin → Ví người dùng** sang `remoteTable` ở chế độ page/limit/search, kiểm thử Chromium >20 tài khoản, page=2, reset tìm kiếm và không thay nghiệp vụ điều chỉnh số dư. UI3 đợt 3 đưa **Admin Users** và **Analytics Visitors** sang `App.ui.remoteTable` với `page/limit/q` và `days/page/limit/q`; giữ quyền, summary, realtime, API hiện có; Chromium 28 tài khoản và search + Analytics 25/lô PASS. Issue #104 **vẫn OPEN**, không tự nâng 18 installed Addons trên production.
+
 Ngày bắt đầu: 17/10/2026. **Đang triển khai, chưa nghiệm thu toàn hệ thống.** Đích: mọi danh sách dữ liệu lớn được phân trang/cursor tại API, tải tiếp khi cuộn 80% theo từng bảng, không chỉ ẩn 10 dòng đã fetch; xem `docs/UI_CONVENTIONS.md`.
 
 ## Kiểm kê sơ bộ, tái tạo được
 
 Lệnh `node scripts/audit-table-pagination.js` (hoặc `--json`) tìm các khai báo bảng/DataTable/infiniteTable/native list trong source first-party. Ở snapshot bắt đầu, tìm **31 file ứng viên**. Đây là **số file ứng viên, không phải số bảng đã nghiệm thu**: nhiều bảng tạo động, danh sách dạng card, APIs phân trang không liên kết table và addon cài từ bên ngoài vẫn cần kiểm kê thủ công. Thư viện Metronic, bundle vendor/build bị loại. Bảng trong template email tĩnh là ngoại lệ hợp lý.
 
-| Nhóm | Phát hiện ban đầu | Bước tiếp theo |
-| --- | --- | --- |
-| Admin users, analytics, email logs, audit, API Management, Core Platform, Trash, Credentials, Data Transfer, Docker | Đã có điểm gọi `App.infiniteTable` ở một số danh sách | Đối chiếu API từng danh sách: thực tải trang hay local reveal; thử nghiệm filter/sort/retry/mobile |
-| Admin System → Email Outbox | Trước đây GET `/api/admin/outbox` lấy tối đa 100 bản ghi, thay toàn bộ UI khi socket cập nhật | **Đợt đầu:** thêm `limit/cursor` và cuộn lô 10; API cũ không query giữ định dạng array |
-| Admin System/Website → Cron | Legacy API vẫn có fetch-all khi không truyền tham số | **Đợt 2:** Cron job và lịch sử được phân trang tại API 10 dòng/lô; Website chỉ đọc 3 loại lịch cần thiết |
-| Admin website/SEO, Wallets, Updates, Addon Manager, Webhooks, Security, SLO | Có bảng tạo động; chưa xác nhận mỗi API có pagination | Kiểm kê số bản ghi/query/filter và giới hạn từng màn hình |
-| Examples/Addons (OSINT, banking, QR, food-order, Telegram bot) | Bảng trong addon sample và UI riêng | Kiểm tra pagination từng addon, phân biệt bảng nhỏ cố định với lịch sử tăng vô hạn |
-| Android Native | Chưa tìm thấy `LazyColumn`/`RecyclerView` theo heuristic này | Kiểm tra toàn bộ danh sách Compose khi A3/A4 hoàn thiện và device acceptance |
+| Nhóm                                                                                                                | Phát hiện ban đầu                                                                             | Bước tiếp theo                                                                                           |
+| ------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Admin users, analytics, email logs, audit, API Management, Core Platform, Trash, Credentials, Data Transfer, Docker | Đã có điểm gọi `App.infiniteTable` ở một số danh sách                                         | Đối chiếu API từng danh sách: thực tải trang hay local reveal; thử nghiệm filter/sort/retry/mobile       |
+| Admin System → Email Outbox                                                                                         | Trước đây GET `/api/admin/outbox` lấy tối đa 100 bản ghi, thay toàn bộ UI khi socket cập nhật | **Đợt đầu:** thêm `limit/cursor` và cuộn lô 10; API cũ không query giữ định dạng array                   |
+| Admin System/Website → Cron                                                                                         | Legacy API vẫn có fetch-all khi không truyền tham số                                          | **Đợt 2:** Cron job và lịch sử được phân trang tại API 10 dòng/lô; Website chỉ đọc 3 loại lịch cần thiết |
+| Admin website/SEO, Wallets, Updates, Addon Manager, Webhooks, Security, SLO                                         | Có bảng tạo động; chưa xác nhận mỗi API có pagination                                         | Kiểm kê số bản ghi/query/filter và giới hạn từng màn hình                                                |
+| Examples/Addons (OSINT, banking, QR, food-order, Telegram bot)                                                      | Bảng trong addon sample và UI riêng                                                           | Kiểm tra pagination từng addon, phân biệt bảng nhỏ cố định với lịch sử tăng vô hạn                       |
+| Android Native                                                                                                      | Chưa tìm thấy `LazyColumn`/`RecyclerView` theo heuristic này                                  | Kiểm tra toàn bộ danh sách Compose khi A3/A4 hoàn thiện và device acceptance                             |
 
 ## Thay đổi đợt đầu: Email Outbox
 
@@ -54,7 +56,7 @@ Mỗi PR ghi rõ **đã nâng cấp màn hình nào**, màn hình còn thiếu v
 - **Website → Cấu hình động:** `GET /api/admin/configs?limit=10[&cursor=...]` đọc `limit + 1` theo `key` tăng, trả `{items,nextCursor}`. Mọi bản ghi đều dùng `configService.maskConfig` như API cũ — không tiết lộ token/password. UI Metronic tải tự động ở 80% từng bảng, spinner/retry, generation + cleanup. API không truyền paging tiếp tục trả mảng để tránh phá các client cũ.
 - **Addon Manager:** `GET /api/admin/addons?limit=10[&cursor=...]` trả danh sách đã qua `manager.adminView`, sort `_id` tăng. UI tải 10 thẻ cấu hình/lô, không xóa/re-render thẻ cũ khi cuộn; chỉ reset sau thao tác quản trị. `App.infiniteTable` có cleanup khi rời tab; API không tham số vẫn giữ mảng cho caller legacy. Bảng báo cáo compatibility/replica mang tính tổng hợp, cần rà soát nếu hệ thống nhiều node/tiện ích hơn quy mô hiện tại.
 - **Webhook → Lịch sử gửi:** `GET /api/admin/core/webhooks/deliveries?paged=1&limit=10[&cursor=...][&status=...][&endpoint=...]` dùng `createdAt,_id` giảm, đọc `limit + 1`, bỏ trường nhạy cảm (`body`, `history`, `dedupeKey`) khỏi list. Giao diện tải khi cuộn 80%, reset sau đổi bộ lọc hoặc tín hiệu Socket.IO, chống phản hồi lỗi thời, cleanup observer/socket. API cũ (`page`, `total`, `limit`) còn hoạt động. Thêm index Mongo cho thứ tự/endpoint/status; kiểm tra khi deploy.
-- **Chưa trong đợt:** Bảng *Webhook endpoints* hiện còn fetch-all để điền đầy đủ danh sách lựa chọn trong bộ lọc; cần tách endpoint selection khỏi list và nâng cấp sau. Addon compatibility report và các trang SEO/SLO/Wallet/Android/addon UI khác còn cần nghiệm thu. Không áp dụng Virtual Scrolling cho thẻ addon có chiều cao biến thiên/form/action khi chưa bảo đảm a11y.
+- **Chưa trong đợt:** Bảng _Webhook endpoints_ hiện còn fetch-all để điền đầy đủ danh sách lựa chọn trong bộ lọc; cần tách endpoint selection khỏi list và nâng cấp sau. Addon compatibility report và các trang SEO/SLO/Wallet/Android/addon UI khác còn cần nghiệm thu. Không áp dụng Virtual Scrolling cho thẻ addon có chiều cao biến thiên/form/action khi chưa bảo đảm a11y.
 - **Kiểm thử:** `test/unit/table-pagination-phase2-part4.test.js` bao phủ 27 configs, 24 addons, 25 deliveries, phân trang hết, bản ghi mới chen vào, cursor lỗi, quyền ẩn dữ liệu nhạy cảm/legacy và source contract. Chưa coi unit fixture là nghiệm thu real Mongo/Browser/Android. Không chạy Full CI.
 
 ### Gate Fast CI đợt 4 — lỗi nền xác nhận
@@ -66,7 +68,7 @@ Mỗi PR ghi rõ **đã nâng cấp màn hình nào**, màn hình còn thiếu v
 ## Đợt năm — Webhook Endpoints + bộ lọc tìm kiếm (18/10/2026)
 
 - `GET /api/admin/core/webhooks?limit=10[&cursor=...]` trả `{items,nextCursor}`, sắp xếp `_id` giảm, chỉ đọc `limit+1`. Không trả `secretEncrypted`; API không có tham số vẫn trả `{items,events}` như cũ cho client legacy.
-- `GET /api/admin/core/webhooks/events` trả danh sách sự kiện phục vụ form (không tải endpoint); `GET /api/admin/core/webhooks/options?search=...&limit=20` chỉ trả `{_id,name}` theo tiền tố tên (escape regex, tối đa 20 tùy chọn trên giao diện, tối đa 30 ở API). Người quản trị có thể tìm và lọc lịch sử theo endpoint *chưa xuất hiện* trong lô đầu của bảng. Quyền hiện hành áp dụng cho cả 3 endpoint, không thay đổi write permissions.
+- `GET /api/admin/core/webhooks/events` trả danh sách sự kiện phục vụ form (không tải endpoint); `GET /api/admin/core/webhooks/options?search=...&limit=20` chỉ trả `{_id,name}` theo tiền tố tên (escape regex, tối đa 20 tùy chọn trên giao diện, tối đa 30 ở API). Người quản trị có thể tìm và lọc lịch sử theo endpoint _chưa xuất hiện_ trong lô đầu của bảng. Quyền hiện hành áp dụng cho cả 3 endpoint, không thay đổi write permissions.
 - Bảng endpoint tải 10 dòng mỗi lượt qua `App.infiniteTable` ở 80%, spinner/retry và dọn observer; lịch sử gửi vẫn có phân trang cursor riêng, thay đổi bộ lọc chỉ refresh lịch sử. `GET /options` giới hạn dữ liệu để không phát tán URL hoặc signing keys.
 - Socket.IO reload nhận diện cùng dữ liệu trang đầu bằng snapshot để giữ menu hành động đang mở và form chưa hoàn thành. Khi tạo/sửa/xóa hoặc người quản trị ấn Refresh, bắt buộc refresh bảng. Có generation guard cho các request đang chạy và khi rời tab. Không phải mọi thay đổi ở trang sau đều được phản ánh realtime nếu trang đầu không đổi; cần real browser acceptance cho hành vi này.
 - Thêm index `{name:1,_id:1}` trên model WebhookEndpoint phục vụ chọn lọc; kiểm tra index thật ở staging trước deploy. Browser test cũ được cập nhật điều kiện đợi API `/?limit=10`; vẫn cần chạy với MongoDB test độc lập để xác thực dropdown/socket, form quyền vi/en, mobile/dark.
@@ -82,7 +84,6 @@ Mỗi PR ghi rõ **đã nâng cấp màn hình nào**, màn hình còn thiếu v
 - Thay đổi trong `examples/addons/food-order` chỉ là **gói Addon mẫu trong repo**. Addon đã cài trên hệ thống không tự cập nhật nguồn khi deploy core; cần quy trình cập nhật gói Addon riêng, backup/kiểm thử và quyền chủ sở hữu trước khi nâng cấp bản đang sử dụng.
 - Test unit: 25 đơn/góp ý qua 3 lô, validation/mặc định 30, không trùng dòng, UI load-more, feedback visibility và thống kê giữ nguyên. Chưa nghiệm thu browser/mobile, addon staging thật hoặc đường cập nhật addon hiện hữu.
 
-
 ## Đợt bảy — Lịch sử OSINT chung (18/10/2026)
 
 - Rà soát 5 bộ công cụ OSINT (Sherlock, SpiderFoot, theHarvester, Amass và Epieos; cả gói hợp nhất `osint`): chúng dùng chung `examples/addons/_shared/osint.js` và `osint-ui.js`, nhưng `GET /` chỉ trả 30 lần quét gần nhất, không có cách xem bản ghi cũ hơn.
@@ -93,7 +94,6 @@ Mỗi PR ghi rõ **đã nâng cấp màn hình nào**, màn hình còn thiếu v
 - Tránh Virtual Scrolling cho bảng OSINT nhỏ, có menu hành động và dữ liệu chỉ giữ 7 ngày qua TTL; chỉ áp dụng khi có bằng chứng dữ liệu lớn/khả năng truy cập phù hợp. Issue #104 vẫn OPEN.
 - Đã tăng version package `osint` hợp nhất và 5 manifest legacy từ `1.0.0` lên `1.1.0`, vì addon manager yêu cầu version lớn hơn khi cập nhật gói đã cài. Đây là thay đổi **catalog/source**, không tự nâng version/data trong MongoDB production. Bản nâng cấp vẫn yêu cầu tin cậy gói (`trust`), backup, staged validation và duyệt capability theo workflow đang có.
 
-
 ## Đợt tám — Addon Banking: lịch sử giao dịch và lệnh chuyển khoản (18/10/2026)
 
 - Rà soát: Banking `transactions(owner,query)` đã có cursor `_id` giảm nhưng API giới hạn 50 và UI vẫn dùng nút Xem thêm; `transfers(owner)` chỉ trả 100 lệnh gần nhất, không thể xem lệnh cũ hơn.
@@ -103,14 +103,12 @@ Mỗi PR ghi rõ **đã nâng cấp màn hình nào**, màn hình còn thiếu v
 - Unit fixture kiểm thử >100 bản ghi, thêm lệnh mới khi cuộn, owner isolation, input limit/cursor xấu, old response 50/100, helper 80%, cleanup và chuẩn đóng gói. Dữ liệu ngân hàng là nhạy cảm, cần real Mongo test database tách biệt + browser QA + kiểm tra quy trình backup/trust/rollback trước khi nâng cấp addon thực.
 - Vẫn còn các addons/danh sách khác và Android Native. Không đánh dấu toàn Giai đoạn 2 hoàn tất.
 
-
 ## Đợt chín — Addon Telegram Bot: lịch sử gửi (18/10/2026)
 
 - API `/api/addons/telegram-bot/deliveries` trước đây chỉ trả **100 bản ghi** theo `createdAt` giảm. Client không có tham số vẫn giữ **array tối đa 100** để tránh thay đổi hợp đồng cũ. Client mới `?limit=10&cursor=...` dùng cursor `_id` giảm, đọc `limit+1`, trả `{items,nextCursor}`; limit được kiểm tra trong khoảng 1–100, cursor chỉ chấp nhận ObjectId hex 24 ký tự. Giữ `recordsFor(settings)` để không xuất lịch sử thế hệ token/bot khác; middleware quyền admin không thay đổi. Không đọc token/secret vào danh sách, không thay luồng gửi tin hoặc webhook.
 - Giao diện nhật ký **lịch sử gửi** dùng `App.infiniteTable` 80% từ Metronic, 10 bản ghi/lô và trả loading/retry status; response cũ bị bỏ theo generation, observer được destroy khi refresh/unmount. Template vi/en nói rõ lịch sử gửi có thể cuộn tải tiếp, trong khi nhật ký cập nhật nhận vẫn giới hạn 100 và cần nâng cấp riêng.
 - Gói Addon mẫu tăng version từ `1.1.0` lên `1.2.0` cho nâng cấp được xác nhận qua addon manager. Không tự nâng cấp Addon đã cài production. Test HTTP fixture 123 bản ghi qua 13 trang, insert mới giữa trang, tách thế hệ bot, quyền admin và legacy response; regression Telegram hiện có được giữ.
 - Bảng chat + cập nhật nhận hiện vẫn có giới hạn 100, phụ thuộc cách chọn đối tượng broadcast và `_id` loại Mixed; cần thiết kế cursor/selection an toàn trước khi chuyển sang remote paging. Virtual Scrolling không dùng cho một bảng nhật ký chỉ 10 dòng/lô nếu chưa có nhu cầu và nghiệm thu a11y.
-
 
 ## Đợt mười — Telegram Bot nhật ký cập nhật nhận (18/10/2026)
 
@@ -120,7 +118,6 @@ Mỗi PR ghi rõ **đã nâng cấp màn hình nào**, màn hình còn thiếu v
 - **Kiểm thử:** fixture HTTP 127 sự kiện lẫn ID số/chuỗi và các timestamp trùng nhau, xác minh không lặp/mất, thêm sự kiện mới giữa các trang, bot-generation isolation, quyền admin, giới hạn API cũ, validation cursor, che token và UI lifecycle. Đây là kiểm thử giả lập MongoDB semantics; **MongoDB staging thật với index và `$expr` cùng browser/mobile acceptance vẫn phải làm** trước khi merge/deploy.
 - **Chưa trong đợt:** 100 chat gần đây phục vụ chọn đối tượng broadcast; cần bảo toàn checkbox đã chọn và kết quả tìm kiếm trước khi chuyển sang phân trang server. Không chạy Full CI.
 
-
 ## Đợt mười một — Telegram Chats + chọn người nhận Broadcast (18/10/2026)
 
 - **Trước đây:** `GET /api/addons/telegram-bot/chats` trả mảng tối đa 100 chat theo `lastSeenAt`; giao diện vẫn nạp cả mảng và cuộn cục bộ, khiến không thể tìm hoặc chọn chat cũ hơn. Cả bảng chat quản trị và checkbox chọn chat phát tin cùng sử dụng mảng này.
@@ -129,7 +126,6 @@ Mỗi PR ghi rõ **đã nâng cấp màn hình nào**, màn hình còn thiếu v
 - Manifest Addon Telegram sample tăng từ `1.3.0` lên `1.4.0` cho explicit upgrade. Không tự nâng Addon đã cài production và không thay số lượng phát tin tối đa 20.
 - **Unit/HTTP regression:** 127 chat có `_id` Mixed và timestamp trùng; insert mới khi paging, không bỏ sót/lặp; tìm chat nằm ngoài 100 bản ghi, tiền tố tên/chatId/username, regex injection, 403 không phải admin, cursor sai, khả năng chọn người nhận duy trì xuyên hai bảng. **Cần chạy Mongo staging thật để nghiệm thu `$expr` và index**; browser vi/en light/dark 320/390 desktop, socket thay đổi khi đang cuộn, tìm kiếm/broadcast confirm, addon sample upgrade/rollback còn chờ.
 - **Virtual Scrolling:** chưa áp dụng cho hai bảng có menu/checkbox cần giữ state; chỉ cân nhắc sau browser/a11y evidence và khi số dòng đủ lớn. Issue #104 giữ mở.
-
 
 ### Telegram Browser Acceptance — isolated targeted workflow
 

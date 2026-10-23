@@ -356,7 +356,7 @@ function init(server) {
 
       let lastDockerWatch = 0;
       socket.on("system:docker-inventory-watch", async (enabled, ack) => {
-        if (enabled !== true) {
+        if (enabled !== true && enabled !== "summary") {
           dockerInventory.unsubscribe(socket);
           lastDockerWatch = 0;
           return;
@@ -366,7 +366,7 @@ function init(server) {
         if (Date.now() - lastDockerWatch < 1000) return ack({ error: "busy" });
         lastDockerWatch = Date.now();
         try {
-          const data = await dockerInventory.subscribe(socket);
+          const data = await dockerInventory.subscribe(socket, enabled === "summary");
           if (!canAdmin("docker.read")) {
             dockerInventory.unsubscribe(socket);
             return ack({ error: "forbidden" });

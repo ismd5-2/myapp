@@ -1,0 +1,187 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const root = path.resolve(__dirname, "../..");
+const source = file => fs.readFileSync(path.join(root, file), "utf8");
+
+test("UI3 one paging owner and no eager global DataTables initialization", () => {
+  const registry = source("public/js/ui-components.js");
+  assert.match(registry, /remoteOwners = new WeakMap/);
+  assert.match(registry, /remoteOwners\.has\(target\)/);
+  assert.match(registry, /remoteOwners\.delete\(target\)/);
+  assert.match(registry, /options\.owner\?\.onCleanup\?\.\(destroy\)/);
+  assert.match(registry, /await ensureAssets\("datatables"\)/);
+  assert.match(registry, /if \(options\.ajax \|\| options\.serverSide \|\| options\.paging\)/);
+  assert.doesNotMatch(registry, /DOMContentLoaded[^\n]*DataTable\(/);
+});
+
+test("UI3 Website Configs uses remote cursor API, not dual scroll state", () => {
+  const website = source("public/js/admin/website.js");
+  assert.match(website, /configsInfinite = App\.ui\.remoteTable\(/);
+  assert.match(website, /fetchPage: \(\{ cursor, limit, signal \}\)/);
+  assert.match(website, /request\("\/api\/admin\/configs\?" \+ query\.toString\(\), \{ signal \}\)/);
+  assert.match(website, /configsInfinite\?\.destroy\(\)/);
+  assert.doesNotMatch(website, /configsInfinite = App\.infiniteTable\(/);
+});
+
+test("UI3 inventory is reproducible and documents the remaining production scope", () => {
+  const report = source("docs/UI3_TABLE_INVENTORY.md");
+  const policy = source("docs/UI_CONVENTIONS.md");
+  assert.match(report, /file ứng viên/);
+  assert.match(report, /Addon source \(not installed\)/);
+  assert.match(report, /Android Native/);
+  assert.match(policy, /App\.ui\.remoteTable/);
+  assert.match(policy, /App\.ui\.staticDataTable/);
+});
+
+test("UI3 Admin Wallets adopts shared page pager without altering account operations", () => {
+  const src = source("public/js/admin/wallets.js");
+  assert.match(src, /infinite = App\.ui\.remoteTable\(/);
+  assert.match(src, /mode: "page"/);
+  assert.match(src, /limit: 10/);
+  assert.match(src, /fetchPage: \(\{ page, limit, signal \}\)/);
+  assert.match(src, /\/api\/admin\/wallets\?page=/);
+  assert.match(src, /await infinite\.ready/);
+  assert.match(src, /infinite\?\.destroy\(\)/);
+  assert.doesNotMatch(src, /infinite = App\.infiniteTable\(/);
+});
+
+test("UI3 Admin Users and Analytics retain server paging and lifecycle cleanup", () => {
+  const users = source("public/js/admin/users.js");
+  const analytics = source("public/js/admin/analytics.js");
+  assert.match(users, /userInfinite = App\.ui\.remoteTable\(/);
+  assert.match(users, /mode: "page"/);
+  assert.match(users, /limit: TABLE_PAGE_SIZE/);
+  assert.match(users, /fetchPage: \(\{ page: nextPage, limit, query: filters, signal \}\)/);
+  assert.match(users, /await userInfinite\.reload\(\{ search: query \}\)/);
+  assert.match(users, /userInfinite\?\.destroy\(\)/);
+  assert.doesNotMatch(users, /userPage =/);
+  assert.match(analytics, /visitorInfinite = App\.ui\.remoteTable\(/);
+  assert.match(analytics, /limit: 25/);
+  assert.match(analytics, /fetchPage: \(\{ page, limit, query, signal \}\)/);
+  assert.match(analytics, /visitorInfinite\?\.reload\(\{ search:/);
+  assert.match(analytics, /visitorInfinite\?\.destroy\(\)/);
+  assert.doesNotMatch(analytics, /visitorHasMore/);
+});
+
+test("UI3 System Cron, Email and Docker history use server cursor with lifecycle cleanup", () => {
+  const system = source("public/js/admin/system.js");
+  const operation = source("public/js/admin-docker-operations.js");
+  const build = source("public/js/admin-docker-build.js");
+  const dockerOps = source("services/dockerOperations.js");
+  const dockerBuild = source("services/dockerBuild.js");
+  const paging = source("services/dockerHistoryPaging.js");
+  assert.match(system, /cronInfinite = App\.ui\.remoteTable\(/);
+  assert.match(system, /const handle = App\.ui\.remoteTable\(/);
+  assert.match(system, /emailInfinite = App\.ui\.remoteTable\(/);
+  assert.doesNotMatch(system, /emailInfinite = App\.infiniteTable\(/);
+  assert.match(operation, /pager = App\.ui\.remoteTable\(/);
+  assert.match(operation, /pager\?\.destroy\(\)/);
+  assert.match(build, /pager = App\.ui\.remoteTable\(/);
+  assert.match(build, /pager\?\.destroy\(\)/);
+  assert.match(dockerOps, /dockerHistoryPaging/);
+  assert.match(dockerBuild, /dockerHistoryPaging/);
+  assert.match(paging, /owner: req\.user\._id/);
+  assert.match(paging, /nextCursor:/);
+});
+
+test("UI3 Database Workbench delegates Query and Advisor cursor pages to shared remote table", () => {
+  const src = source("public/js/database-workbench.js");
+  const chunk = src.slice(src.indexOf("  function queryView()"), src.indexOf("  function aggregateView()"));
+  const advisor = src.slice(src.indexOf("  function advisorView()"), src.indexOf("  function activate("));
+  assert.match(chunk, /App\.ui\.remoteTable\(/);
+  assert.match(chunk, /request\("query", \{ conditions, cursor: cursor \|\| "0", limit \}, \{ signal \}\)/);
+  assert.match(chunk, /infinite\?\.destroy\(\)/);
+  assert.doesNotMatch(chunk, /App\.infiniteTable\(/);
+  assert.match(advisor, /App\.ui\.remoteTable\(/);
+  assert.match(advisor, /baseAdvisor\s*\+\s*"usage\?"/);
+  assert.match(advisor, /\{ signal \}/);
+  assert.doesNotMatch(advisor, /App\.infiniteTable\(/);
+  assert.match(src, /const clear = \(\) => \{/);
+  assert.match(src, /infinite\?\.destroy\(\)/);
+});
+
+test("UI3 Outbox and Audit use one remote cursor owner and socket-safe reload", () => {
+  const outbox = source("public/js/admin-operations.js")
+    .split("window.renderEmailOutbox")[1]
+    .split("window.renderOperations")[0];
+  const audit = source("public/js/audit-log.js");
+  for (const [name, src] of [
+    ["outbox", outbox],
+    ["audit", audit]
+  ]) {
+    assert.match(src, /App\.ui\.remoteTable\(/, name);
+    assert.match(src, /mode: "cursor"/, name);
+    assert.match(src, /limit: 10/, name);
+    assert.match(src, /\{ signal \}/, name);
+    assert.match(src, /infinite\?\.reload\(/, name);
+    assert.match(src, /infinite\?\.destroy\(/, name);
+    assert.doesNotMatch(src, /App\.infiniteTable\(/, name);
+  }
+  assert.match(audit, /new URLSearchParams\(query\)/);
+  assert.match(audit, /socket\?\.off\("admin:audit", sync\)/);
+  assert.match(outbox, /App\.socket\?\.off\("email:outbox", refresh\)/);
+});
+
+test("UI3 System Tasks separates realtime snapshot from server cursor history", () => {
+  const system = source("public/js/system-tasks.js");
+  const service = source("services/systemTasks.js");
+  const router = source("routers/admin.js");
+  assert.match(system, /App\.ui\.remoteTable\(/);
+  assert.match(system, /\/api\/admin\/system\/tasks\/history\?/);
+  assert.match(system, /fetchPage: \(\{ cursor, limit, signal \}\)/);
+  assert.match(system, /pager\.reload\(\)/);
+  assert.match(system, /pager\.destroy\(\)/);
+  assert.match(system, /socket\?\.off\("system:tasks", render\)/);
+  assert.doesNotMatch(system, /App\.infiniteTable\(/);
+  assert.match(service, /async function history\(\{ cursor = null, limit = 10 \} = \{\}\)/);
+  assert.match(service, /nextCursor: docs\.length > safeLimit/);
+  assert.match(router, /router\.get\("\/system\/tasks\/history"/);
+  assert.match(router, /validation\.objectId\(req\.query\.cursor\)/);
+});
+
+test("UI3 Database Explorer uses shared cursor paging for database and collection lists", () => {
+  const src = source("public/js/database-explorer.js");
+  assert.match(src, /collectionInfinite = App\.ui\.remoteTable\(/);
+  assert.match(src, /databaseInfinite = App\.ui\.remoteTable\(/);
+  assert.match(src, /limit: 20/);
+  assert.match(src, /limit: 30/);
+  assert.match(src, /fetchPage: \(\{ cursor, limit, query, signal \}\)/);
+  assert.match(src, /collectionInfinite\.reload\(\{ database: selected, search:/);
+  assert.match(src, /databaseInfinite\.reload\(\{ search:/);
+  assert.match(src, /collectionInfinite\?\.destroy\(\)/);
+  assert.match(src, /databaseInfinite\?\.destroy\(\)/);
+  assert.doesNotMatch(src, /App\.infiniteTable\(/);
+});
+
+test("UI3 Docker Inventory uses server cursor and metadata-only realtime without modifying Docker controls", () => {
+  const ui = source("public/js/admin-docker.js");
+  const svc = source("services/dockerInventory.js");
+  const realtime = source("services/realtime.js");
+  assert.match(ui, /infinite = App\.ui\.remoteTable\(/);
+  assert.match(ui, /limit: 10/);
+  assert.match(ui, /fetchPage: async \(\{ cursor, limit, query, signal \}\)/);
+  assert.match(ui, /"\/api\/admin\/core\/docker\/inventory\?" \+ params/);
+  assert.match(ui, /infinite\.reload\(/);
+  assert.match(ui, /infinite\?\.destroy\(/);
+  assert.match(ui, /"system:docker-inventory-watch", "summary"/);
+  assert.doesNotMatch(ui, /App\.infiniteTable\(/);
+  assert.match(svc, /const summaryWatchers = new WeakSet\(\)/);
+  assert.match(svc, /const cursor = filterText\(query\.cursor, 128\)/);
+  assert.match(realtime, /dockerInventory\.subscribe\(socket, enabled === "summary"\)/);
+});
+
+test("UI3 User Profile Activity uses remote cursor paging and retains socket incremental updates", () => {
+  const src = source("public/js/profile-activity.js");
+  const view = source("views/themes/default/account/activity.ejs");
+  assert.match(src, /pager = App\.ui\.remoteTable\(/);
+  assert.match(src, /mode: "cursor"/);
+  assert.match(src, /limit: 25/);
+  assert.match(src, /fetchPage: \(\{ cursor, limit, signal \}\)/);
+  assert.match(src, /pager\.reload\(\)/);
+  assert.match(src, /pager\?\.destroy\(\)/);
+  assert.match(src, /socket\?\.on\("account:activity", onActivity\)/);
+  assert.doesNotMatch(view, /data-activity-more/);
+});

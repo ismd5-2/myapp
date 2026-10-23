@@ -10,10 +10,8 @@ window.renderDockerInventory = (panel, options = {}) => {
     return element;
   };
   let disposed = false;
-  let requestSeq = 0;
   let inventory = null;
-  let filtered = [];
-  let shown = 0;
+  let searchTimer = null;
   let infinite = null;
   const active = () => !disposed && panel.isConnected;
   let detailCleanup = null;
@@ -66,6 +64,7 @@ window.renderDockerInventory = (panel, options = {}) => {
   const scroll = el("div", "", "table-responsive");
   const table = el("table", "", "table table-row-dashed align-middle gy-4");
   table.dataset.infiniteTable = "off";
+  table.dataset.ui3DockerInventory = "1";
   const head = el("thead");
   const headers = el("tr", "", "fw-bold text-muted");
   for (const key of ["name", "image", "state", "health", "uptime", "ports", "project", "group"]) {
@@ -102,9 +101,9 @@ window.renderDockerInventory = (panel, options = {}) => {
     if (options.some(([value]) => value === old)) control.value = old;
   }
 
-  function appendPage() {
+  function appendPage(items) {
     if (!active()) return;
-    for (const item of filtered.slice(shown, shown + 10)) {
+    for (const item of items) {
       const tr = el("tr");
       const stateBadge = el(
         "span",
@@ -209,39 +208,20 @@ window.renderDockerInventory = (panel, options = {}) => {
       });
       rows.append(tr);
     }
-    shown = Math.min(shown + 10, filtered.length);
   }
 
   function filter() {
-    infinite?.destroy();
-    const term = search.value.trim().toLocaleLowerCase();
-    filtered = (inventory?.containers || []).filter(item => {
-      if (state.value !== "all" && item.state !== state.value) return false;
-      if (project.value !== "all" && item.project !== project.value) return false;
-      return [item.name, item.image, item.project, item.service, item.containerId].some(value =>
-        String(value || "")
-          .toLocaleLowerCase()
-          .includes(term)
-      );
+    if (!active() || !infinite) return Promise.resolve();
+    return infinite.reload({
+      search: search.value.trim(),
+      state: state.value || "all",
+      project: project.value || "all"
     });
-    shown = 0;
-    rows.replaceChildren();
-    count.textContent = t("showing") + " " + filtered.length + " / " + (inventory?.total ?? 0);
-    if (inventory?.status !== "online") count.textContent = t("offline_detail");
-    else if (!filtered.length) {
-      const tr = el("tr");
-      const td = el("td", t("empty"), "text-muted");
-      td.colSpan = 8;
-      tr.append(td);
-      rows.append(tr);
-    }
-    if (filtered.length) appendPage();
-    infinite = App.infiniteTable({ target: rows, hasMore: () => shown < filtered.length, loadMore: appendPage });
   }
 
-  function render(data) {
+  function updateMetadata(data) {
     if (!active()) return;
-    inventory = data?.status === "online" ? data : { status: "offline", containers: [] };
+    inventory = data?.status === "online" ? data : { status: "offline", total: 0, projects: [] };
     live.textContent = t(inventory.status);
     live.className = "badge badge-light-" + (inventory.status === "online" ? "success" : "danger");
     summary.textContent = inventory.status === "online" ? t("total") + ": " + inventory.total : t("offline_detail");
@@ -254,27 +234,60 @@ window.renderDockerInventory = (panel, options = {}) => {
       ["running", t("running")],
       ["exited", t("exited")]
     ]);
-    const projects = [...new Set((inventory.containers || []).map(item => item.project).filter(Boolean))].sort();
-    fillSelect(project, [["all", t("all")], ...projects.map(value => [value, value])]);
-    filter();
+    fillSelect(project, [["all", t("all")], ...(inventory.projects || []).map(value => [value, value])]);
+  }
+
+  function render(data) {
+    updateMetadata(data);
+    void filter().catch(() => {});
   }
 
   async function reload() {
-    const seq = ++requestSeq;
+    if (!active()) return;
     refresh.disabled = true;
     try {
-      const response = (await App.request("/api/admin/core/docker/inventory")).data;
-      if (active() && seq === requestSeq) render(response);
-    } catch {
-      if (active() && seq === requestSeq) render(null);
+      await filter();
     } finally {
-      if (active() && seq === requestSeq) refresh.disabled = false;
+      if (active()) refresh.disabled = false;
     }
   }
 
+  infinite = App.ui.remoteTable({
+    target: rows,
+    mode: "cursor",
+    limit: 10,
+    isActive: active,
+    fetchPage: async ({ cursor, limit, query, signal }) => {
+      const params = new URLSearchParams({
+        limit: String(limit),
+        q: query.search || "",
+        state: query.state || "all",
+        project: query.project || "all"
+      });
+      if (cursor) params.set("cursor", cursor);
+      return (await App.request("/api/admin/core/docker/inventory?" + params, { signal })).data;
+    },
+    append: (items, { result }) => {
+      updateMetadata(result);
+      appendPage(items);
+      count.textContent =
+        result.status === "online"
+          ? t("showing") + " " + result.filteredTotal + " / " + result.total
+          : t("offline_detail");
+    },
+    onEmpty: () => {
+      const tr = el("tr");
+      const td = el("td", t("empty"), "text-muted");
+      td.colSpan = 8;
+      tr.append(td);
+      rows.append(tr);
+    },
+    onError: error => App.toast(error.message, true)
+  });
+  void infinite.ready.catch(() => {});
   function watch() {
     if (!active() || !socket?.connected || document.hidden) return;
-    socket.emit("system:docker-inventory-watch", true, response => {
+    socket.emit("system:docker-inventory-watch", "summary", response => {
       if (!active()) return;
       if (response?.error) render(null);
       else render(response);
@@ -291,7 +304,11 @@ window.renderDockerInventory = (panel, options = {}) => {
     }
   }
   refresh.addEventListener("click", reload);
-  search.addEventListener("input", filter);
+  const searchChanged = () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => void filter().catch(() => {}), 250);
+  };
+  search.addEventListener("input", searchChanged);
   state.addEventListener("change", filter);
   project.addEventListener("change", filter);
   socket?.on("connect", watch);
@@ -309,15 +326,15 @@ window.renderDockerInventory = (panel, options = {}) => {
     operationUI = null;
     buildUI?.cleanup();
     buildUI = null;
-    requestSeq++;
     infinite?.destroy();
+    clearTimeout(searchTimer);
     socket?.emit("system:docker-inventory-watch", false);
     socket?.off("connect", watch);
     socket?.off("disconnect", disconnect);
     socket?.off("system:docker-inventory", render);
     document.removeEventListener("visibilitychange", visibility);
     refresh.removeEventListener("click", reload);
-    search.removeEventListener("input", filter);
+    search.removeEventListener("input", searchChanged);
     state.removeEventListener("change", filter);
     project.removeEventListener("change", filter);
   };

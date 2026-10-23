@@ -21,6 +21,7 @@
   const assets = new Map();
   const components = new Map();
   const instances = new Map();
+  const remoteOwners = new WeakMap();
 
   function ensureFile(url, kind) {
     const existing = Array.from(
@@ -224,11 +225,177 @@
     };
   }
 
+  /**
+   * UI3 remote pager: App.infiniteTable remains the only scroll/observer owner.
+   * The data source owns cursor/page, query generation, abort, rendering and teardown.
+   * A DataTable plugin must never be initialized on the same remote infinite table.
+   */
+  function remoteTable(options) {
+    if (
+      !(options?.target instanceof Element) ||
+      typeof options.fetchPage !== "function" ||
+      typeof options.append !== "function" ||
+      !["cursor", "page"].includes(options.mode || "cursor")
+    ) {
+      throw new TypeError("Invalid remote table");
+    }
+    if (typeof App.infiniteTable !== "function") throw new TypeError("App.infiniteTable is required");
+    const target = options.target;
+    const table = target.closest("table");
+    if (
+      remoteOwners.has(target) ||
+      table?.dataset.appInfiniteRemote === "1" ||
+      (table && window.jQuery?.fn?.DataTable?.isDataTable?.(table))
+    )
+      throw new TypeError("Table already has a pagination owner");
+    const mode = options.mode || "cursor";
+    const limit = Math.floor(Math.min(100, Math.max(1, Number(options.limit) || 10)));
+    let generation = 0;
+    let cursor = null;
+    let page = 0;
+    let hasMore = true;
+    let disposed = false;
+    let pending = null;
+    let pager = null;
+    let query = {};
+    const isCurrent = gen =>
+      !disposed &&
+      generation === gen &&
+      target.isConnected &&
+      (typeof options.isActive !== "function" || options.isActive());
+
+    async function load(gen) {
+      if (!isCurrent(gen) || !hasMore) return;
+      const requestedPage = page + 1;
+      const oldCursor = cursor;
+      const controller = new AbortController();
+      pending = controller;
+      try {
+        const result = await options.fetchPage({
+          page: requestedPage,
+          cursor: oldCursor,
+          limit,
+          query: { ...query },
+          signal: controller.signal
+        });
+        if (!isCurrent(gen) || controller.signal.aborted) return;
+        if (!result || !Array.isArray(result.items)) throw new TypeError("Invalid remote page response");
+        const nextCursor = result.nextCursor || null;
+        if (mode === "cursor" && nextCursor && nextCursor === oldCursor)
+          throw new TypeError("Remote cursor did not advance");
+        // Append only for the current generation. No page advance on fetch/render failure.
+        await options.append(result.items, { page: requestedPage, query: { ...query }, result });
+        if (!isCurrent(gen) || controller.signal.aborted) return;
+        page = requestedPage;
+        cursor = nextCursor;
+        hasMore =
+          mode === "cursor"
+            ? Boolean(nextCursor)
+            : typeof result.hasMore === "boolean"
+              ? result.hasMore
+              : Number.isFinite(result.total)
+                ? page * limit < result.total
+                : result.items.length === limit;
+        if (page === 1 && result.items.length === 0) options.onEmpty?.();
+      } finally {
+        if (pending === controller) pending = null;
+      }
+    }
+
+    function reload(nextQuery = {}) {
+      if (disposed) return Promise.resolve();
+      generation += 1;
+      pending?.abort();
+      pager?.destroy();
+      pending = null;
+      cursor = null;
+      page = 0;
+      hasMore = true;
+      query = { ...nextQuery };
+      options.reset?.();
+      if (!options.reset) target.replaceChildren();
+      const gen = generation;
+      pager = App.infiniteTable({
+        target,
+        threshold: 0.8,
+        hasMore: () => isCurrent(gen) && hasMore,
+        loadMore: () => load(gen),
+        onError: error => {
+          if (isCurrent(gen) && error?.name !== "AbortError") options.onError?.(error);
+        }
+      });
+      return pager.check(true);
+    }
+
+    function destroy() {
+      if (disposed) return;
+      disposed = true;
+      generation += 1;
+      pending?.abort();
+      pager?.destroy();
+      pager = null;
+      remoteOwners.delete(target);
+    }
+
+    const result = {
+      reload,
+      destroy,
+      check: (force = false) => pager?.check(force),
+      get state() {
+        return { page, cursor, hasMore, generation, disposed };
+      }
+    };
+    remoteOwners.set(target, result);
+    options.owner?.onCleanup?.(destroy);
+    result.ready = reload(options.query || {});
+    return result;
+  }
+
+  /**
+   * Metronic DataTables are opt-in for bounded, static tables. Remote infinite
+   * tables keep App.infiniteTable as the single paging/sort/filter state owner.
+   */
+  async function staticDataTable(table, options = {}) {
+    if (!(table instanceof HTMLTableElement) || table.dataset.appInfiniteRemote === "1")
+      throw new TypeError("DataTables cannot own a remote infinite table");
+    if (options.ajax || options.serverSide || options.paging)
+      throw new TypeError("Do not attach another pagination owner");
+    await ensureAssets("datatables");
+    if (!table.isConnected) throw new DOMException("Table detached", "AbortError");
+    if (table.dataset.appInfiniteRemote === "1") throw new TypeError("Remote table owns paging");
+    const jquery = window.jQuery;
+    if (typeof jquery?.fn?.DataTable !== "function") throw new TypeError("Metronic DataTables unavailable");
+    if (jquery.fn.DataTable.isDataTable(table)) throw new TypeError("DataTables instance already active");
+    const previousInfiniteMode = table.dataset.infiniteTable;
+    table.dataset.infiniteTable = "off";
+    for (const row of table.tBodies[0]?.rows || []) row.hidden = false;
+    const { owner, ...datatableOptions } = options;
+    const instance = jquery(table).DataTable({
+      paging: false,
+      info: false,
+      lengthChange: false,
+      autoWidth: false,
+      ...datatableOptions
+    });
+    let disposed = false;
+    const destroy = () => {
+      if (disposed) return;
+      disposed = true;
+      instance.destroy();
+      if (previousInfiniteMode === undefined) delete table.dataset.infiniteTable;
+      else table.dataset.infiniteTable = previousInfiniteMode;
+    };
+    options.owner?.onCleanup?.(destroy);
+    return { instance, destroy };
+  }
+
   App.ui = Object.freeze({
     register,
     mount,
     unmount,
     ensureAssets,
+    remoteTable,
+    staticDataTable,
     isAbort: error => error?.name === "AbortError" || error?.name === "CanceledError"
   });
 

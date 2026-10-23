@@ -27,7 +27,6 @@
     const loadScript = ctx.loadScript;
     const loadScripts = ctx.loadScripts;
     const TABLE_PAGE_SIZE = ctx.TABLE_PAGE_SIZE;
-    let emailCursor = null;
     let emailInfinite = null;
     let cronInfinite = null;
     let cronGeneration = 0;
@@ -564,27 +563,21 @@
             historyBody.append(item);
           }
         };
-        let cursor = null;
-        let hasMore = true;
-        const loadHistory = async () => {
-          if (!ctx.isActive("cron") || generation !== cronGeneration || !historyRow.isConnected || !hasMore) return;
-          const query = new URLSearchParams({ limit: "10", paged: "1" });
-          if (cursor) query.set("cursor", cursor);
-          const response = await request("/api/admin/cron/" + encodeURIComponent(job._id) + "/runs?" + query);
-          if (!ctx.isActive("cron") || generation !== cronGeneration || !historyRow.isConnected) return;
-          appendRuns(response.items);
-          cursor = response.nextCursor;
-          hasMore = Boolean(cursor);
-          if (!historyBody.children.length) cardBody.append(node("div", words.empty, "text-muted"));
-        };
-        const handle = App.infiniteTable({
+        const handle = App.ui.remoteTable({
           target: historyBody,
-          threshold: 0.8,
-          hasMore: () => ctx.isActive("cron") && generation === cronGeneration && historyRow.isConnected && hasMore,
-          loadMore: loadHistory
+          mode: "cursor",
+          limit: 10,
+          isActive: () => ctx.isActive("cron") && generation === cronGeneration && historyRow.isConnected,
+          fetchPage: ({ cursor, limit, signal }) => {
+            const query = new URLSearchParams({ limit: String(limit), paged: "1" });
+            if (cursor) query.set("cursor", cursor);
+            return request("/api/admin/cron/" + encodeURIComponent(job._id) + "/runs?" + query, { signal });
+          },
+          append: appendRuns,
+          onEmpty: () => cardBody.append(node("div", words.empty, "text-muted"))
         });
         cronHistoryInfinite.set(String(job._id), handle);
-        await handle.check(true);
+        await handle.ready;
       }
       const appendJobs = items => {
         for (const job of items) {
@@ -723,26 +716,20 @@
           body.append(row);
         }
       };
-      let cursor = null;
-      let hasMore = true;
-      const loadNext = async () => {
-        if (!ctx.isActive("cron") || generation !== cronGeneration || !listCard.isConnected || !hasMore) return;
-        const query = new URLSearchParams({ limit: "10" });
-        if (cursor) query.set("cursor", cursor);
-        const result = await request("/api/admin/cron?" + query.toString());
-        if (generation !== cronGeneration || !ctx.isActive("cron") || !listCard.isConnected) return;
-        appendJobs(result.items);
-        cursor = result.nextCursor;
-        hasMore = Boolean(cursor);
-        if (!body.children.length) empty(body);
-      };
-      cronInfinite = App.infiniteTable({
+      cronInfinite = App.ui.remoteTable({
         target: body,
-        threshold: 0.8,
-        hasMore: () => ctx.isActive("cron") && generation === cronGeneration && hasMore,
-        loadMore: loadNext
+        mode: "cursor",
+        limit: 10,
+        isActive: () => ctx.isActive("cron") && generation === cronGeneration && listCard.isConnected,
+        fetchPage: ({ cursor, limit, signal }) => {
+          const query = new URLSearchParams({ limit: String(limit) });
+          if (cursor) query.set("cursor", cursor);
+          return request("/api/admin/cron?" + query, { signal });
+        },
+        append: appendJobs,
+        onEmpty: () => empty(body)
       });
-      await cronInfinite.check(true);
+      await cronInfinite.ready;
     }
     async function backups() {
       panel.replaceChildren();
@@ -1057,109 +1044,110 @@
       auditCleanup = window.renderAuditLog(panel, vi);
     }
 
-    async function emails(cursor = null) {
-      if (!cursor) {
-        emailCursor = null;
-        panel.replaceChildren();
-        panel.append(
-          node("h2", words.emails, "fs-2 fw-bold mb-2"),
-          node(
-            "p",
-            App.t("frontend.system.sent_and_failed_messages_new_messages_retain_full_text_html_conte"),
-            "text-muted mb-6"
-          )
-        );
-        const details = node("div", "", "mb-6");
-        details.dataset.emailDetails = "1";
-        panel.append(details);
-        const wrap = node("div", "", "card border border-gray-200 shadow-sm");
-        const responsive = node("div", "", "table-responsive");
-        const table = node("table", "", "table table-row-dashed align-middle gy-4 mb-0");
-        const head = node("tr", "", "fw-semibold text-muted text-uppercase fs-7");
-        [
-          words.time,
-          words.status,
-          App.t("frontend.core_platform.to"),
-          App.t("frontend.system.subject"),
-          words.actions
-        ].forEach(label => head.append(node("th", label)));
-        const thead = node("thead");
-        thead.append(head);
-        table.append(thead);
-        const body = node("tbody");
-        body.dataset.emailRows = "1";
-        table.append(body);
-        responsive.append(table);
-        wrap.append(responsive);
-        panel.append(wrap);
-      }
-      const body = panel.querySelector("[data-email-rows]");
-      if (!emailInfinite) {
-        emailInfinite = App.infiniteTable({
-          target: body,
-          threshold: 0.8,
-          hasMore: () => ctx.isActive("emails") && Boolean(emailCursor),
-          loadMore: () => emails(emailCursor)
-        });
-      }
-      const result = await request(
-        "/api/admin/emails?limit=" + TABLE_PAGE_SIZE + (cursor ? "&before=" + encodeURIComponent(cursor) : "")
+    async function emails() {
+      emailInfinite?.destroy();
+      emailInfinite = null;
+      panel.replaceChildren();
+      panel.append(
+        node("h2", words.emails, "fs-2 fw-bold mb-2"),
+        node(
+          "p",
+          App.t("frontend.system.sent_and_failed_messages_new_messages_retain_full_text_html_conte"),
+          "text-muted mb-6"
+        )
       );
-      emailCursor = result.nextCursor;
-      for (const item of result.items) {
-        const row = node("tr");
-        cell(row, formatted(item.createdAt));
-        cell(
-          row,
-          node(
-            "span",
-            item.status === "sent" ? App.t("frontend.admin_operations.sent") : App.t("frontend.admin_updates.failed"),
-            "badge badge-light-" + (item.status === "sent" ? "success" : "danger")
-          )
-        );
-        cell(row, (item.to || []).join(", "));
-        cell(row, item.subject);
-        cell(
-          row,
-          button(
-            words.inspect,
-            async () => {
-              try {
-                const detail = await request("/api/admin/emails/" + encodeURIComponent(item._id));
-                const host = panel.querySelector("[data-email-details]");
-                host.replaceChildren();
-                const card = node("div", "", "card border border-primary border-dashed");
-                const content = node("div", "", "card-body");
-                content.append(node("h3", detail.subject || words.inspect, "fw-bold mb-4"));
-                for (const [caption, value] of [
-                  ["ID", detail.messageId],
-                  [App.t("login_security.state"), detail.status],
-                  ["From", detail.from],
-                  ["To", (detail.to || []).join(", ")],
-                  [App.t("frontend.admin_operations.accepted"), (detail.accepted || []).join(", ")],
-                  [App.t("frontend.admin_operations.rejected"), (detail.rejected || []).join(", ")],
-                  [App.t("frontend.system.smtp_response"), detail.response]
-                ])
-                  content.append(node("div", caption + ": " + (value || "—"), "text-break mb-2"));
-                if (detail.error)
-                  content.append(
-                    node("pre", JSON.stringify(detail.error, null, 2), "bg-light rounded p-4 overflow-auto")
-                  );
-                if (detail.text) content.append(node("pre", detail.text, "bg-light rounded p-4 overflow-auto"));
-                if (detail.html) content.append(node("pre", detail.html, "bg-light rounded p-4 overflow-auto"));
-                card.append(content);
-                host.append(card);
-                card.scrollIntoView({ behavior: "smooth", block: "nearest" });
-              } catch (error) {
-                note(error.message, true);
-              }
-            },
-            "btn btn-sm btn-light-primary"
-          )
-        );
-        body.append(row);
-      }
-      empty(body);
+      const details = node("div", "", "mb-6");
+      details.dataset.emailDetails = "1";
+      panel.append(details);
+      const wrap = node("div", "", "card border border-gray-200 shadow-sm");
+      const responsive = node("div", "", "table-responsive");
+      const table = node("table", "", "table table-row-dashed align-middle gy-4 mb-0");
+      const head = node("tr", "", "fw-semibold text-muted text-uppercase fs-7");
+      [
+        words.time,
+        words.status,
+        App.t("frontend.core_platform.to"),
+        App.t("frontend.system.subject"),
+        words.actions
+      ].forEach(label => head.append(node("th", label)));
+      const thead = node("thead");
+      thead.append(head);
+      table.append(thead);
+      const body = node("tbody");
+      body.dataset.emailRows = "1";
+      table.append(body);
+      responsive.append(table);
+      wrap.append(responsive);
+      panel.append(wrap);
+      const appendEmails = items => {
+        for (const item of items) {
+          const row = node("tr");
+          cell(row, formatted(item.createdAt));
+          cell(
+            row,
+            node(
+              "span",
+              item.status === "sent" ? App.t("frontend.admin_operations.sent") : App.t("frontend.admin_updates.failed"),
+              "badge badge-light-" + (item.status === "sent" ? "success" : "danger")
+            )
+          );
+          cell(row, (item.to || []).join(", "));
+          cell(row, item.subject);
+          cell(
+            row,
+            button(
+              words.inspect,
+              async () => {
+                try {
+                  const detail = await request("/api/admin/emails/" + encodeURIComponent(item._id));
+                  const host = panel.querySelector("[data-email-details]");
+                  host.replaceChildren();
+                  const card = node("div", "", "card border border-primary border-dashed");
+                  const content = node("div", "", "card-body");
+                  content.append(node("h3", detail.subject || words.inspect, "fw-bold mb-4"));
+                  for (const [caption, value] of [
+                    ["ID", detail.messageId],
+                    [App.t("login_security.state"), detail.status],
+                    ["From", detail.from],
+                    ["To", (detail.to || []).join(", ")],
+                    [App.t("frontend.admin_operations.accepted"), (detail.accepted || []).join(", ")],
+                    [App.t("frontend.admin_operations.rejected"), (detail.rejected || []).join(", ")],
+                    [App.t("frontend.system.smtp_response"), detail.response]
+                  ])
+                    content.append(node("div", caption + ": " + (value || "—"), "text-break mb-2"));
+                  if (detail.error)
+                    content.append(
+                      node("pre", JSON.stringify(detail.error, null, 2), "bg-light rounded p-4 overflow-auto")
+                    );
+                  if (detail.text) content.append(node("pre", detail.text, "bg-light rounded p-4 overflow-auto"));
+                  if (detail.html) content.append(node("pre", detail.html, "bg-light rounded p-4 overflow-auto"));
+                  card.append(content);
+                  host.append(card);
+                  card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+                } catch (error) {
+                  note(error.message, true);
+                }
+              },
+              "btn btn-sm btn-light-primary"
+            )
+          );
+          body.append(row);
+        }
+      };
+      emailInfinite = App.ui.remoteTable({
+        target: body,
+        mode: "cursor",
+        limit: TABLE_PAGE_SIZE,
+        isActive: () => ctx.isActive("emails") && body.isConnected,
+        fetchPage: ({ cursor, limit, signal }) => {
+          const query = new URLSearchParams({ limit: String(limit) });
+          if (cursor) query.set("before", cursor);
+          return request("/api/admin/emails?" + query, { signal });
+        },
+        append: appendEmails,
+        onEmpty: () => empty(body)
+      });
+      await emailInfinite.ready;
     }
     async function systemLogs() {
       const session = ++logSession;

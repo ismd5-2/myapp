@@ -233,6 +233,7 @@
       )
     );
     const list = node("div");
+    list.dataset.ui3Outbox = "1";
     host.append(list);
     const notify = (message, danger = false) => {
       if (!disposed && host.isConnected) App.toast(message, danger);
@@ -329,126 +330,95 @@
       bootstrap.Modal.getOrCreateInstance(modal).show();
     };
     let disposed = false,
-      loading = false,
-      again = false,
-      generation = 0,
-      cursor = null,
-      hasMore = true,
       infinite = null;
-    const fetchPage = async (reset = false) => {
-      if (disposed || !host.isConnected || loading || (!reset && !hasMore)) return;
-      loading = true;
-      const requestGeneration = generation;
-      try {
-        const query = new URLSearchParams({ limit: "10" });
-        if (!reset && cursor) query.set("cursor", cursor);
-        const result = await App.request("/api/admin/outbox?" + query.toString());
-        if (disposed || requestGeneration !== generation) return;
-        if (reset) list.replaceChildren();
-        for (const item of result.data.items) {
-          const row = node(
-              "div",
-              "",
-              "d-flex flex-column flex-md-row justify-content-between gap-4 py-4 border-bottom"
-            ),
-            text = node("div", "", "min-w-0 flex-grow-1"),
-            meta = node("div", "", "d-flex flex-wrap align-items-center gap-2 mt-1");
-          text.append(node("div", item.to + " · " + item.subject, "fw-semibold text-break"));
-          meta.append(
-            node(
-              "span",
-              statusText(item.status),
-              "badge badge-light-" +
-                (item.status === "sent"
-                  ? "success"
-                  : item.status === "failed"
-                    ? "danger"
-                    : item.status === "running"
-                      ? "info"
-                      : item.status === "pending"
-                        ? "warning"
-                        : "secondary")
-            ),
-            node("span", App.t("frontend.admin_operations.attempts_2") + ": " + item.attempts + "/5", "text-muted fs-7")
-          );
-          text.append(meta);
-          if (item.lastError) text.append(node("div", item.lastError, "text-danger fs-7 mt-2 text-break"));
-          row.append(text);
-          const actions = [
+    const active = () => !disposed && host.isConnected;
+    const refresh = () => {
+      if (!active()) return Promise.resolve();
+      return infinite?.reload() || Promise.resolve();
+    };
+    const appendItems = items => {
+      for (const item of items) {
+        const row = node("div", "", "d-flex flex-column flex-md-row justify-content-between gap-4 py-4 border-bottom"),
+          text = node("div", "", "min-w-0 flex-grow-1"),
+          meta = node("div", "", "d-flex flex-wrap align-items-center gap-2 mt-1");
+        text.append(node("div", item.to + " · " + item.subject, "fw-semibold text-break"));
+        meta.append(
+          node(
+            "span",
+            statusText(item.status),
+            "badge badge-light-" +
+              (item.status === "sent"
+                ? "success"
+                : item.status === "failed"
+                  ? "danger"
+                  : item.status === "running"
+                    ? "info"
+                    : item.status === "pending"
+                      ? "warning"
+                      : "secondary")
+          ),
+          node("span", App.t("frontend.admin_operations.attempts_2") + ": " + item.attempts + "/5", "text-muted fs-7")
+        );
+        text.append(meta);
+        if (item.lastError) text.append(node("div", item.lastError, "text-danger fs-7 mt-2 text-break"));
+        row.append(text);
+        const actions = [
+          {
+            label: App.t("frontend.admin_operations.view_email_details"),
+            action: async () => {
+              try {
+                await showDetail(item._id);
+              } catch (error) {
+                notify(error.message, true);
+              }
+            }
+          }
+        ];
+        if (["pending", "failed"].includes(item.status)) {
+          actions.push(
             {
-              label: App.t("frontend.admin_operations.view_email_details"),
+              label: App.t("frontend.admin_operations.send_now"),
               action: async () => {
                 try {
+                  const result = (
+                    await App.request("/api/admin/outbox/" + item._id + "/send-now", {
+                      method: "POST",
+                      body: {}
+                    })
+                  ).data;
+                  const smtp = result.delivery?.response ? " · " + result.delivery.response : "";
+                  notify(App.t("frontend.admin_operations.email_sent_successfully") + smtp);
+                  await refresh();
                   await showDetail(item._id);
+                } catch (error) {
+                  notify(error.message, true);
+                  await refresh();
+                  try {
+                    await showDetail(item._id);
+                  } catch (_) {}
+                }
+              }
+            },
+            {
+              label: App.t("frontend.admin_operations.queue_for_retry"),
+              action: async () => {
+                try {
+                  await App.request("/api/admin/outbox/" + item._id + "/retry", { method: "POST", body: {} });
+                  notify(App.t("frontend.admin_operations.queued_for_delivery"));
+                  refresh();
                 } catch (error) {
                   notify(error.message, true);
                 }
               }
-            }
-          ];
-          if (["pending", "failed"].includes(item.status)) {
-            actions.push(
-              {
-                label: App.t("frontend.admin_operations.send_now"),
-                action: async () => {
-                  try {
-                    const result = (
-                      await App.request("/api/admin/outbox/" + item._id + "/send-now", {
-                        method: "POST",
-                        body: {}
-                      })
-                    ).data;
-                    const smtp = result.delivery?.response ? " · " + result.delivery.response : "";
-                    notify(App.t("frontend.admin_operations.email_sent_successfully") + smtp);
-                    await refresh();
-                    await showDetail(item._id);
-                  } catch (error) {
-                    notify(error.message, true);
-                    await refresh();
-                    try {
-                      await showDetail(item._id);
-                    } catch (_) {}
-                  }
-                }
-              },
-              {
-                label: App.t("frontend.admin_operations.queue_for_retry"),
-                action: async () => {
-                  try {
-                    await App.request("/api/admin/outbox/" + item._id + "/retry", { method: "POST", body: {} });
-                    notify(App.t("frontend.admin_operations.queued_for_delivery"));
-                    refresh();
-                  } catch (error) {
-                    notify(error.message, true);
-                  }
-                }
-              },
-              {
-                label: App.t("frontend.admin_operations.cancel_delivery"),
-                danger: true,
-                action: async () => {
-                  if (!(await App.confirm(App.t("frontend.admin_operations.cancel_this_message")))) return;
-                  try {
-                    await App.request("/api/admin/outbox/" + item._id + "/cancel", { method: "POST", body: {} });
-                    notify(App.t("frontend.admin_operations.email_delivery_cancelled"));
-                    refresh();
-                  } catch (error) {
-                    notify(error.message, true);
-                  }
-                }
-              }
-            );
-          }
-          actions.push(
-            { divider: true },
+            },
             {
-              label: App.t("frontend.admin_operations.delete_from_outbox"),
+              label: App.t("frontend.admin_operations.cancel_delivery"),
               danger: true,
               action: async () => {
-                if (!(await App.confirm(App.t("frontend.admin_operations.delete_this_email_from_the_outbox")))) return;
+                if (!(await App.confirm(App.t("frontend.admin_operations.cancel_this_message")))) return;
                 try {
-                  await App.request("/api/admin/outbox/" + item._id, { method: "DELETE" });
-                  notify(App.t("frontend.admin_operations.removed_from_the_outbox"));
+                  await App.request("/api/admin/outbox/" + item._id + "/cancel", { method: "POST", body: {} });
+                  notify(App.t("frontend.admin_operations.email_delivery_cancelled"));
                   refresh();
                 } catch (error) {
                   notify(error.message, true);
@@ -456,46 +426,46 @@
               }
             }
           );
-          row.append(App.actionMenu(actions, { label: App.t("login_security.actions") }));
-          list.append(row);
         }
-        cursor = result.data.nextCursor || null;
-        hasMore = Boolean(cursor);
-      } catch (error) {
-        if (reset) notify(error.message, true);
-        else throw error;
-      } finally {
-        loading = false;
-        if (again && !disposed) {
-          again = false;
-          void refresh();
-        }
+        actions.push(
+          { divider: true },
+          {
+            label: App.t("frontend.admin_operations.delete_from_outbox"),
+            danger: true,
+            action: async () => {
+              if (!(await App.confirm(App.t("frontend.admin_operations.delete_this_email_from_the_outbox")))) return;
+              try {
+                await App.request("/api/admin/outbox/" + item._id, { method: "DELETE" });
+                notify(App.t("frontend.admin_operations.removed_from_the_outbox"));
+                refresh();
+              } catch (error) {
+                notify(error.message, true);
+              }
+            }
+          }
+        );
+        row.append(App.actionMenu(actions, { label: App.t("login_security.actions") }));
+        list.append(row);
       }
     };
-    const refresh = async () => {
-      if (disposed || !host.isConnected) return;
-      if (loading) {
-        again = true;
-        return;
-      }
-      generation++;
-      cursor = null;
-      hasMore = true;
-      infinite?.reset();
-      await fetchPage(true);
-    };
-    infinite = App.infiniteTable({
+    infinite = App.ui.remoteTable({
       target: list,
-      threshold: 0.8,
-      hasMore: () => !disposed && hasMore,
-      loadMore: () => fetchPage(false)
+      mode: "cursor",
+      limit: 10,
+      isActive: active,
+      fetchPage: ({ cursor, limit, signal }) => {
+        const query = new URLSearchParams({ limit: String(limit) });
+        if (cursor) query.set("cursor", cursor);
+        return App.request("/api/admin/outbox?" + query, { signal }).then(result => result.data);
+      },
+      append: appendItems,
+      onError: error => notify(error.message, true)
     });
     App.socket?.on("email:outbox", refresh);
     App.socket?.on("connect", refresh);
-    await refresh();
+    await infinite.ready.catch(() => {});
     return () => {
       disposed = true;
-      generation += 1;
       infinite?.destroy();
       detailGeneration += 1;
       if (detailModal) {

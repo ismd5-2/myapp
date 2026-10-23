@@ -25,6 +25,15 @@ test(
       await conn.db
         .collection("db3_records")
         .insertOne({ name: "Visible DB3", status: "ready", price: 10, token: "DB3_SECRET_VALUE" });
+      await conn.db.collection("db3_records").insertMany(
+        Array.from({ length: 26 }, (_, i) => ({
+          name: "DB3 page record " + String(i + 1).padStart(2, "0"),
+          status: "ready",
+          price: i + 1,
+          token: "DB3_SECRET_VALUE"
+        }))
+      );
+      for (let i = 0; i < 26; i++) await conn.db.createCollection("db3_extra_collection_" + String(i).padStart(2, "0"));
       const admin = await User.create({
         name: "DB3 Browser Admin",
         username: "db3_browser_admin",
@@ -65,6 +74,19 @@ test(
         );
         await page.goto(base + "/admin?tab=core&coreTab=explorer", { waitUntil: "domcontentloaded" });
         await page.waitForSelector("[data-db-explorer] tbody tr", { timeout: 60000 });
+        await page.waitForFunction(() => document.querySelectorAll("[data-db-explorer] tbody tr").length === 20, {
+          timeout: 30000
+        });
+        assert.equal(
+          await page.$eval("[data-db-explorer] tbody", tbody => tbody.closest("table").dataset.appInfiniteRemote),
+          "1"
+        );
+        await page.$eval("[data-db-explorer] tbody tr:last-child", row => row.scrollIntoView({ block: "end" }));
+        for (let i = 0; i < 3; i++) await page.mouse.wheel({ deltaY: 1100 });
+        await page.waitForFunction(() => document.querySelectorAll("[data-db-explorer] tbody tr").length > 20, {
+          timeout: 18000
+        });
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
         const search = (await page.$$('[data-db-explorer] input[type="search"]'))[1];
         await search.type("db3_records");
         await page.waitForFunction(
@@ -107,6 +129,20 @@ test(
         const masked = await page.$eval("[data-db-workbench]", x => x.textContent);
         assert.match(masked, /Visible DB3/);
         assert.doesNotMatch(masked, /DB3_SECRET_VALUE/);
+        assert.equal(
+          await page.$eval("[data-db-workbench] table", table => table.dataset.appInfiniteRemote),
+          "1",
+          "DB Query must have one remote paging owner"
+        );
+        await page.$eval("[data-db-workbench] tbody tr:last-child", el => el.scrollIntoView({ block: "end" }));
+        await page.mouse.wheel({ deltaY: 1800 });
+        await page.waitForFunction(() => document.querySelectorAll("[data-db-workbench] tbody tr").length > 10, {
+          timeout: 18000
+        });
+        assert.equal(
+          await page.$eval("[data-db-workbench] tbody tr", row => row.textContent.includes("DB3_SECRET_VALUE")),
+          false
+        );
         const links = await page.$$(" [data-db-workbench] .nav-tabs a");
         if (width < 500) await page.$eval('[data-db-workbench] .nav-tabs a[data-mode="aggregate"]', x => x.click());
         else await links[1].click();

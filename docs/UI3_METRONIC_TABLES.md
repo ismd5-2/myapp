@@ -1,0 +1,127 @@
+# UI3 — Khởi tạo DataTables + Remote Pagination + Infinite Scroll 80%
+
+**Repository:** isbase64/myapp. **Base:** `main@ecba122`. **Liên kết:** [Issue #104](https://github.com/isbase64/myapp/issues/104). **Trạng thái:** giai đoạn đầu, chưa hoàn tất UI3 trên toàn hệ thống và chưa triển khai production.
+
+## 1. Phân quyền sở hữu state (không có hai paginator)
+
+| Loại bảng                             | Điều khiển cuộn/phân trang                                          | Tải tài nguyên                                      | Nên dùng                            |
+| ------------------------------------- | ------------------------------------------------------------------- | --------------------------------------------------- | ----------------------------------- |
+| Dữ liệu nhiều, API hỗ trợ cursor/page | `App.ui.remoteTable`, bên trong chỉ tạo **một** `App.infiniteTable` | Metronic shell đang có, không tự thêm DataTables    | Mặc định cho bảng/danh sách mới     |
+| Tĩnh, nhỏ, đã giới hạn tại nguồn      | `App.ui.staticDataTable`                                            | Lazy-load `datatables.bundle.css/js` Metronic 8.2.1 | Khi cần tìm kiếm/sắp xếp tại client |
+| Bảng từ addon cũ đã ổn định           | `App.infiniteTable` hiện tại                                        | Không thay đổi tự động                              | Chuyển dần theo Issue #104          |
+| Nhiều nghìn hàng, cao đều             | Thiết kế riêng sau performance/a11y measurement                     | Chưa bật virtual scroll                             | Chưa nằm trong đợt khởi tạo         |
+
+**Không kết hợp** DataTables nội bộ với `App.infiniteTable` trên cùng bảng. Không tải tất cả records vào DOM để ẩn/hiện 10 dòng rồi tự gọi là server-side pagination.
+
+## 2. API component dùng chung
+
+`App.ui.remoteTable({target,mode,limit,fetchPage,append,query?,reset?,onEmpty?,onError?,isActive?,owner?})`:
+
+- Mặc định **10 bản ghi/lô**, kiểm soát khoảng 1–100; theo dõi scroll qua `App.infiniteTable` ngưỡng **80%** của bảng.
+- Chế độ `cursor`: hợp đồng `{items,nextCursor}`; cursor không tiến hoặc sai hợp đồng gây lỗi và Retry (không tăng trang). Chế độ `page`: `{items,total}` hoặc `{items,hasMore}`.
+- `reload(query)`: abort request cũ, tăng generation, xóa DOM/bộ đếm/cursor, tạo một observer mới; callback cũ dù không chịu abort cũng không được render dữ liệu cũ.
+- Request thành công nhưng `append` lỗi thì không được tăng cursor/page. Khi thất bại, dùng spinner + nút Retry Metronic của `App.infiniteTable`; không retry vô hạn.
+- `destroy()`: abort request đang tải, hủy observer/listeners; `owner.onCleanup` có thể nhận `destroy` để tự dọn khi chuyển route.
+- `fetchPage` nhận `{cursor,page,limit,query,signal}` và phải truyền `signal` vào API GET. Không tự gắn URL/API từ DOM, không đổi grant/owner validation ở backend.
+
+`App.ui.staticDataTable(table, options)`:
+
+- Chỉ cho bảng DOM static; lazy-load bundle DataTables gói sẵn, dùng tìm kiếm/sắp xếp client. Mặc định tắt client paging vì danh sách đã giới hạn.
+- Từ chối `ajax`, `serverSide` hoặc `paging` ở adapter này, từ chối bảng có `data-app-infinite-remote` và instance plugin trùng.
+- `destroy()` hủy instance; owner lifecycle có thể đăng ký cleanup. **Đây không phải cách thay thế phân trang API cho bảng lớn.**
+
+Ví dụ:
+
+```js
+const pager = App.ui.remoteTable({
+  target: tbody,
+  mode: "cursor",
+  limit: 10,
+  fetchPage: ({ cursor, limit, signal }) => {
+    const query = new URLSearchParams({ limit: String(limit) });
+    if (cursor) query.set("cursor", cursor);
+    return App.request("/api/admin/configs?" + query, { signal }).then(r => r.data);
+  },
+  append: items => items.forEach(renderRow),
+  onEmpty: () => showEmptyState()
+});
+// Sau bộ lọc thay đổi: await pager.reload({ search: search.value });
+// Khi rời trang: pager.destroy();
+```
+
+## 3. Pilot hoàn thành trong đợt khởi tạo
+
+- **Admin → Website → Cấu hình** (`public/js/admin/website.js`): thay logic cursor/thêm trang riêng bằng `App.ui.remoteTable`. Không đổi API `GET /api/admin/configs?limit=10&cursor=...`, không thay phân quyền/hiển thị secret, không thay form mutate hoặc action menu.
+- Chromium authenticated fixture VPS2 đã kiểm tra >27 records trong MongoDB, **trang đầu đúng 10**, cuộn viewport 390px nạp trang kế bằng cursor và chuyển sang tab Website dọn sentinel/observer.
+- Test `test/browser/ui3-remote-table.browser.test.js`: cursor 26 bản ghi, lỗi mạng rồi retry, trang cuối, đổi query khi pending, abort, phân trang offset/page, không request trùng.
+- Test `test/browser/ui3-datatables.browser.test.js`: tải **bundle Metronic DataTables thật**, tìm kiếm 3 dòng tĩnh, 1 lần JS/CSS, không song song paging, cleanup plugin.
+- Ma trận kiểm kê tái tạo bằng `node scripts/audit-ui3-tables.js --write`: [UI3_TABLE_INVENTORY.md](UI3_TABLE_INVENTORY.md).
+
+### Đợt 2 — Admin Wallets
+
+- **Admin → Ví người dùng** (`public/js/admin/wallets.js`): thay bộ đếm page và `App.infiniteTable` trực tiếp bằng `App.ui.remoteTable({ mode: "page", limit: 10 })`. Giữ nguyên endpoint `GET /api/admin/wallets?page=&limit=&search=`, quyền `wallets.read/write`, search, realtime, xem chi tiết, form điều chỉnh, recent-auth, idempotency key và sự kiện ví.
+- `test/browser/ui3-wallets.browser.test.js`: MongoDB fixture có 27 tài khoản + Admin, xác nhận remote paging 10 dòng, cuộn trang kế, search lọc bản ghi ở trang xa và reset trang 1, không overflow ở viewport 390px.
+- `test/browser/wallet.test.js` là bài hồi quy nghiệp vụ riêng. Trong VPS2 hiện bài này **timeout tại dòng 82 sau thao tác điều chỉnh số dư**, và đối chứng cùng Mongo replica-set trên **main@ecba122 chưa có UI3** cũng timeout giống hệt. Không coi bài này PASS; không sửa nghiệp vụ tài chính trong UI3 khi chưa xác định nguyên nhân. Test pagination riêng ở trên PASS.
+- Cả hai pilot Configs và Wallets giờ dùng cùng một state owner; khi rời màn hình/dừng module đều hủy pager/observer và bỏ request cũ qua AbortController/generation.
+
+### Đợt 3 — Admin Users và Analytics Visitors
+
+- **Admin → Users** (`public/js/admin/users.js`): dùng `App.ui.remoteTable({mode:"page",limit:TABLE_PAGE_SIZE})` thay bộ đếm trang và observer riêng; giữ nguyên summary, presence, editor, permission, account-control actions và `/api/admin/users?page=&limit=10&q=`. Khi search/mutation gọi `reload`, helper abort request cũ và chỉ append dữ liệu đúng bộ lọc.
+- **Admin → Analytics Visitors** (`public/js/admin/analytics.js`): dùng cùng một remote pager với `limit:25`, endpoint `/api/admin/analytics/visitors?days=&page=&limit=25&q=`. Tìm kiếm 300ms debounce, realtime refresh qua `reload`, cleanup khi đổi phạm vi ngày/tab. Không thay KPI/charts/top pages vì đây là các aggregate hữu hạn, không áp dụng DataTables.
+- **Chromium authenticated** `test/browser/ui3-users.browser.test.js`: 28 tài khoản, trang đầu 10 dòng, scroll trang 2, tìm kiếm bản ghi ở trang xa và đổi từ khóa, summary vẫn hiển thị, 390px không tràn ngang. Sau đó chuyển Analytics, xác nhận remote pager và request API `limit=25`, reload bộ lọc. Không ghi dữ liệu production.
+- Unit contracts cập nhật cho `test/unit/table-infinite-scroll.test.js`, `test/unit/admin-mobile-load-more.test.js` và `test/unit/ui3-table-contract.test.js` để kiểm tra helper mới mà vẫn giữ legacy system/email tables.
+
+
+### Đợt 4 — Admin System và Docker history (VPS2, PR Draft)
+
+- **System → Cron Jobs:** giữ GET /api/admin/cron?limit=10&cursor=; danh sách chính chuyển sang App.ui.remoteTable. Lịch sử Cron Runs giữ paged=1 và cursor riêng theo từng job. Đóng history hoặc rời tab phải abort/destroy, không chia sẻ pagination owner giữa các bảng.
+- **System → Emails:** giữ GET /api/admin/emails?limit=10&before=, chuyển từ emailCursor + App.infiniteTable tự quản sang remote pager; nút xem chi tiết, nội dung email và permission hiện có không đổi.
+- **Docker → Operations & Build:** API GET không tham số vẫn trả mảng 30 bản ghi cho client cũ. GET có limit=10 và cursor (ObjectId) trả {items,nextCursor}, lọc theo req.user._id và tìm theo _id giảm dần để không lấy trùng giữa các trang. Hai panel lịch sử cùng dùng App.ui.remoteTable, socket invalidation reload + abort/generation, cleanup rời panel; giữ nguyên preview/confirm/recent-auth/execute/watch.
+- **Ngoại lệ:** Docker Inventory hiện dùng paging nội bộ từ host agent để tạo snapshot container, rồi lọc/hiển thị client-side. Chưa được chứng nhận là server-side pagination dữ liệu lớn trong UI3; không đổi luồng điều khiển Docker cho tới khi thiết kế API riêng.
+- **Browser verification:** test/browser/ui3-system.browser.test.js tạo 26 Cron jobs, 26 Cron runs, 26 Email logs, 26 Operations và 26 Build jobs trên Mongo fixture VPS2; xác nhận API cursor và scroll. Lưu log /tmp/ui3-system-docker-browser-final.log; không kiểm thử dữ liệu production.
+
+### Đợt 5 — Cache ngôn ngữ AJAX và Database Workbench (VPS2)
+
+- **Ngôn ngữ:** hydratePage() không gọi App.refreshTranslations khi chuyển trang AJAX. Dictionary global có sẵn từ dữ liệu SSR được giữ trong RAM; public/js/i18n.js lưu riêng mã ngôn ngữ vào localStorage (app:i18n:v1:<lang>), hỗ trợ fallback khi thiếu embedded, không tự gọi API mỗi lần mở tab.
+- **Tính mới của bản dịch:** một lượt full navigation luôn ưu tiên bundle SSR và ghi đè cache; sửa nội dung ở Admin → Language Editor vẫn gọi App.refreshTranslations() có chủ đích sau mutation để ghi đè cache, không làm stale vi/en. Trình duyệt chặn/quá dung lượng localStorage vẫn hoạt động nhờ RAM/SSR.
+- **Database Workbench:** Query (POST read-only với cursor/limit=10) và Advisor → Index Usage (GET cursor/limit=10) chuyển về App.ui.remoteTable, vẫn duy trì API server-side, filter/signal, 80% scroll, abort/generation, retry và cleanup. Aggregate limit=20 và index list limit=100 là truy vấn bounded; không áp dụng thêm paginator. Database Explorer/Documents vẫn cần rà soát sâu riêng, không tuyên bố UI3 Database đã nghiệm thu toàn bộ.
+- **Nghiệm thu:** unit i18n (test/unit/frontend-i18n.test.js), contract UI3, browser AJAX Users và DB3 Workbench trên dữ liệu fixture. Không cập nhật sản xuất, không Full CI.
+
+### Đợt 6 — Outbox & Audit Log (VPS2)
+
+- **Admin → System → Email Outbox:** duy trì API cursor \`GET /api/admin/outbox?limit=10&cursor=...\`, chuyển state/observer/abort/retry vào \`App.ui.remoteTable\` duy nhất. \`email:outbox\` và reconnect dùng \`reload()\`; giữ nguyên đọc chi tiết, modal Metronic, lệnh gửi lại, gửi ngay, hủy, xóa và tất cả guard xác nhận. Legacy API không có tham số vẫn trả array.
+- **Admin → System → Audit:** duy trì bộ lọc \`resource/action/actor/requestId/target/from/to\` qua \`remoteTable.reload(query)\`, cursor server và dòng chi tiết/mobile; sự kiện \`admin:audit\` và reconnect đồng bộ lại danh sách từ trang đầu, không còn bộ đếm cursor/busy/generation DOM riêng. Khi rời tab, hủy pager và tháo socket listeners.
+- **Nghiệm thu:** API cursor Outbox, audit sanitizer, hợp đồng remoteTable, Chromium với 27 outbox + 27 audit documents trên fixture MongoDB tách biệt. Đảm bảo trang đầu 10 dòng, cuộn 80% nạp tiếp, bộ lọc reset, tháo listeners khi chuyển tab. Không gọi các API mutate email trong nghiệm thu.
+- **Ngoại lệ đang theo dõi:** System Tasks hiện là realtime snapshot tối đa 50 job, đồng bộ Socket.IO; chưa chuyển thành lịch sử phân trang. Cần tách API lịch sử khỏi snapshot summary để tránh xung đột giữa cập nhật tiến độ realtime và lịch sử cũ. Không tuyên bố toàn bộ System hoàn thành.
+
+### Đợt 7 — System Tasks và Database Explorer (VPS2)
+
+- **System Tasks:** Giữ \`GET /api/admin/system/tasks\` và Socket.IO \`system:tasks-watch\` snapshot realtime cho summary/progress. Bổ sung \`GET /api/admin/system/tasks/history?limit=10&cursor=\` read-only, ObjectId giảm dần, \`{items,nextCursor}\`; dùng \`App.ui.remoteTable\` 10 tác vụ/lượt, 80% cuộn. Tiến độ trên các hàng đang hiển thị được cập nhật từ snapshot realtime mà không reset phân trang; khi có tác vụ mới thì reload trang đầu. Các API task execution/lease không thay đổi. \`signal\`, cleanup socket và pager khi rời tab.
+- **Database Explorer:** Hai danh sách databases và collections đã có GET server-side cursor, nay chuyển về \`App.ui.remoteTable\` lần lượt 30/20 hàng mỗi lần. Tìm kiếm dùng debounce và \`reload(query)\`, abort/generation guard; không gọi API ghi, không dùng client-side paging. Giữ nguyên privilege scope và luồng mở Workbench/Governance.
+- **Nghiệm thu:** unit hợp đồng UI3 + system tasks; Chromium System Tasks 27 bản ghi, cuộn trang kế, tiến độ realtime 57% không mất trang đã tải, tác vụ mới xuất hiện và dọn socket listener; Chromium Database Explorer 27+ collections vi/1280 và en/390, page 2, lọc/mở Workbench và masking. MongoDB fixture biệt lập trên VPS2.
+- **Còn lại:** Docker Inventory host-agent snapshot (cần bảo toàn giám sát realtime/compat legacy trước khi chuyển API), User Dashboard, 18 installed Addons runtime và Android Native cùng matrix visual/production; UI3 vẫn Draft.
+
+### Đợt 8 — Docker Inventory server cursor + metadata watch (VPS2)
+
+- **API tương thích:** \`GET /api/admin/core/docker/inventory\` không có tham số vẫn trả snapshot host-agent đầy đủ (tối đa 20 × 100 host page), giữ \`docker.read\` và phân quyền cũ.
+- **API remote mới:** \`GET /api/admin/core/docker/inventory?limit=10&cursor=...&q=...&state=...&project=...\` chỉ trả \`{items,nextCursor,filteredTotal,status,total,host,collectedAt,hasMore,projects}\`. Lọc trên snapshot đã được agent thu thập ở server, sắp xếp theo containerId cố định để phân trang không bị trùng trong tình huống host update. Đây không phải MongoDB query; cần lưu ý snapshot của host có thể đổi giữa các lần tải và agent có giới hạn 2000 container.
+- **Socket.IO backward-compatible:** watch \`true\` giữ payload full cho client cũ; watch \`"summary"\` chỉ gửi metadata và danh sách project để giao diện mới reload qua API trang đầu mỗi kỳ cập nhật; dừng theo \`false\`. Giữ authorization \`docker.read\` và reconnect.
+- **Frontend:** chuyển khỏi bộ đếm \`shown/filtered\`, chỉ một \`App.ui.remoteTable\` (10 dòng, cuộn 80%, abort/retry, cleanup). Giữ thao tác approval/run/build, Docker logs/details và menu hành động, không thay đổi cơ chế quản lý Docker.
+- **Nghiệm thu:** unit service cursor/filter/legacy/summary watch và Chromium UI 27 container, page 2, filter state, metadata Socket.IO, viewport 390px, cleanup. Không gọi Docker mutable operations.
+
+### Đợt 9 — Tài khoản người dùng / Activity (VPS2)
+
+- **Profile → Hoạt động:** giữ API cá nhân \`GET /api/auth/activity?limit=25&before=...\`, chỉ lấy dữ liệu của \`req.user._id\`. Frontend \`public/js/profile-activity.js\` sử dụng \`App.ui.remoteTable\` cursor 25/lượt, auto-load tại 80%, abort/generation và cleanup; bỏ nút \`Xem thêm\`.
+- **Realtime:** \`account:activity\` chỉ prepend sự kiện mới (dedupe theo id), không làm mất các trang cũ. Socket reconnect \`reload()\` từ trang đầu và hủy listeners khi rời tab. Không thay đổi recording, retention, masking hay quyền truy cập.
+- **Nghiệm thu:** unit \`test/unit/user-activity.test.js\`; Chromium \`test/browser/ui3-profile-activity.browser.test.js\` với 53 events, 390px, cursor page2, event mới qua Socket.IO, cleanup. Không đụng dữ liệu user production.
+- **UI3 chưa hoàn tất:** các luồng còn lại (User Wallet/affiliate/cart, 18 Addons installed runtime, Android Native, matrix visual/production), cần kiểm tra theo module trước khi tuyên bố xong.
+
+## 4. Chưa hoàn tất — các đợt UI3 tiếp theo
+
+1. **Core Admin & User còn lại:** di chuyển những bảng lớn đang fetch-all, đối chiếu route/data contract, cập nhật index & cursor nếu chưa có; chống race khi search/sort/filter, socket update, permission, retry.
+2. **Installed Addons:** kiểm tra đúng gói `ui.js` và version đang cài, không nhận source trong `examples/addons` là đã chạy; nâng cấp từng addon bằng backup/trust/rollback riêng.
+3. **Lớp DataTables phức tạp:** nếu dùng server-side DataTables, thiết kế **một state owner** riêng (sorting/search API + infinite-scrolling integration) và test trước, không bật dual paging.
+4. **Virtual scrolling:** chỉ sau khi đo bảng hàng nghìn dòng, hàng cố định, overscan và hỗ trợ bàn phím/focus, tooltip/KTMenu.
+5. **Đầy đủ nghiệm thu:** vi/en light/dark 320/390/1280, scroll window và container, API offline/online, sort/filter, dữ liệu thay đổi giữa trang, quyền 403, mobile, a11y. Android Native cần danh sách riêng (LazyColumn/RecyclerView).
+
+**Quy tắc release:** Fast CI và kiểm thử liên quan; Full CI chỉ theo yêu cầu. PR đầu tiên là bước nền tảng **không phải UI3 complete**. Không merge hoặc deploy production chỉ vì các bài fixture đã PASS.

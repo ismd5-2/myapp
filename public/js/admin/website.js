@@ -255,26 +255,20 @@
         body.append(row);
       };
       const appendConfigRows = items => items.forEach(renderConfigRow);
-      let cursor = null;
-      let hasMore = true;
-      const loadNext = async () => {
-        if (!ctx.isActive("configs") || generation !== configsGeneration || !listCard.isConnected || !hasMore) return;
-        const query = new URLSearchParams({ limit: "10" });
-        if (cursor) query.set("cursor", cursor);
-        const result = await request("/api/admin/configs?" + query.toString());
-        if (generation !== configsGeneration || !ctx.isActive("configs") || !listCard.isConnected) return;
-        appendConfigRows(result.items);
-        cursor = result.nextCursor;
-        hasMore = Boolean(cursor);
-        if (!body.children.length) empty(body);
-      };
-      configsInfinite = App.infiniteTable({
+      configsInfinite = App.ui.remoteTable({
         target: body,
-        threshold: 0.8,
-        hasMore: () => ctx.isActive("configs") && generation === configsGeneration && hasMore,
-        loadMore: loadNext
+        mode: "cursor",
+        limit: 10,
+        isActive: () => ctx.isActive("configs") && generation === configsGeneration && listCard.isConnected,
+        fetchPage: ({ cursor, limit, signal }) => {
+          const query = new URLSearchParams({ limit: String(limit) });
+          if (cursor) query.set("cursor", cursor);
+          return request("/api/admin/configs?" + query.toString(), { signal });
+        },
+        append: appendConfigRows,
+        onEmpty: () => empty(body)
       });
-      await configsInfinite.check(true);
+      await configsInfinite.ready;
     }
 
     async function site() {

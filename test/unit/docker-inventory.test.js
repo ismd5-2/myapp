@@ -87,11 +87,72 @@ test("UI uses text-only rendering, shared socket and lifecycle cleanup; D1 has n
   const frontend = fs.readFileSync(path.join(__dirname, "../../public/js/admin-docker.js"), "utf8");
   assert.match(frontend, /textContent\s*=/);
   assert.doesNotMatch(frontend, /\.innerHTML\s*=/);
-  assert.match(frontend, /App\.infiniteTable/);
+  assert.match(frontend, /App\.ui\.remoteTable/);
+  assert.doesNotMatch(frontend, /App\.infiniteTable/);
+  assert.match(frontend, /"summary"/);
   assert.match(frontend, /system:docker-inventory-watch/);
   assert.match(frontend, /socket\?\.off\("system:docker-inventory"/);
   assert.doesNotMatch(frontend, /docker\s+(?:start|stop|restart|build|rm)|method:\s*"(?:POST|PATCH|DELETE)"/);
   const router = fs.readFileSync(path.join(__dirname, "../../routers/dockerInventory.js"), "utf8");
   assert.match(router, /router\.use\(auth, admin\)/);
   assert.match(router, /router\.get\("\/inventory"/);
+});
+
+test("UI3 Docker inventory cursor pagination and summary-only socket keep legacy snapshots", async t => {
+  t.mock.method(updater, "available", async () => true);
+  t.mock.method(updater, "run", async command => {
+    assert.equal(command, "docker-inventory 0");
+    return {
+      status: "online",
+      host: "fixture",
+      collectedAt: "2026-10-23T00:00:00Z",
+      offset: 0,
+      total: 27,
+      nextOffset: null,
+      containers: Array.from({ length: 27 }, (_, i) => ({
+        containerId: String(i + 1).padStart(24, "0"),
+        name: "ui3-container-" + i,
+        project: i < 20 ? "project-a" : "project-b",
+        service: "worker",
+        image: "test",
+        state: i % 2 ? "exited" : "running"
+      }))
+    };
+  });
+  const user = { role: "admin" };
+  const legacy = await service.list({ user });
+  assert.equal(legacy.containers.length, 27);
+  assert.equal(legacy.items, undefined);
+  const ids = [];
+  let cursor;
+  do {
+    const page = await service.list({ user, query: { limit: "10", ...(cursor ? { cursor } : {}) } });
+    assert.ok(page.items.length <= 10);
+    assert.equal(page.containers, undefined);
+    assert.equal(page.filteredTotal, 27);
+    assert.deepEqual(page.projects, ["project-a", "project-b"]);
+    ids.push(...page.items.map(item => item.containerId));
+    cursor = page.nextCursor;
+  } while (cursor);
+  assert.equal(ids.length, 27);
+  assert.equal(new Set(ids).size, 27);
+  const filtered = await service.list({ user, query: { limit: "10", state: "running", project: "project-b" } });
+  assert.equal(filtered.filteredTotal, 4);
+  assert.ok(filtered.items.every(item => item.state === "running" && item.project === "project-b"));
+  await assert.rejects(
+    () => service.list({ user, query: { limit: "101" } }),
+    error => error.statusCode === 400
+  );
+  const sent = [];
+  const socket = {
+    connected: true,
+    data: { role: "admin", userId: "ui3", expiresAt: Date.now() + 60000, user },
+    emit: (name, data) => sent.push({ name, data })
+  };
+  const summary = await service.subscribe(socket, true);
+  assert.equal(summary.containers, undefined);
+  assert.equal(summary.total, 27);
+  assert.deepEqual(summary.projects, ["project-a", "project-b"]);
+  service.unsubscribe(socket);
+  service.close();
 });

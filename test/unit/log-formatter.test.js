@@ -142,6 +142,6 @@ test("mobile Audit UI uses compact single-column table and localized actions, pr
   assert.match(audit, /overflowWrap\s*=\s*"anywhere"/);
   assert.match(audit, /QuangLogFormatter\?\.auditAction/);
   assert.match(audit, /details\.cloneNode\(true\)/);
-  assert.match(audit, /window\.App\.infiniteTable/);
+  assert.match(audit, /window\.App\.ui\.remoteTable/);
   assert.match(system, /loadScripts\(\["\/js\/log-formatter\.js", "\/js\/audit-log\.js"\]\)/);
 });

@@ -3,7 +3,6 @@
   window.AdminModuleRegistry.define("wallets", ctx => {
     let disposed = false,
       detail = null,
-      page = 1,
       query = "",
       generation = 0,
       infinite = null,
@@ -40,54 +39,51 @@
       wrap.append(table);
       listHost.append(wrap);
       ctx.panel.append(listHost);
-      page = 1;
-      let hasMore = true;
-      const loadNext = async () => {
-        if (disposed || version !== generation || !listHost.isConnected || !ctx.isActive("wallets") || !hasMore) return;
-        const currentPage = page;
-        const result = await ctx.request(
-          "/api/admin/wallets?page=" + currentPage + "&limit=10&search=" + encodeURIComponent(query)
-        );
-        if (disposed || version !== generation || !listHost.isConnected || !ctx.isActive("wallets")) return;
-        for (const item of result.items) {
-          const row = ctx.node("tr");
-          row.dataset.walletUser = item.id;
-          ctx.cell(row, (item.name || item.username) + " · " + (item.email || ""));
-          ctx.cell(row, WalletView.money(item.wallet.balance));
-          const open = ctx.button(t("open"), async () => {
-            infinite?.destroy();
-            infinite = null;
-            generation++;
-            detail?.cleanup();
-            const host = ctx.node("div");
-            const back = ctx.button(t("back"), () => {
-              detail?.cleanup();
-              detail = null;
-              wallets().catch(error => ctx.note(error.message, true));
-            });
-            ctx.panel.replaceChildren(back, ctx.node("h2", item.name || item.username, "fs-3 my-5"), host);
-            detail = WalletView.create(host, { userId: item.id, admin: true, write: ctx.hasGrant("wallets.write") });
-            await detail.refresh().catch(error => ctx.note(error.message, true));
-          });
-          ctx.cell(row, open);
-          body.append(row);
-        }
-        if (currentPage === 1 && !body.children.length) ctx.empty(body);
-        hasMore = Boolean(result.hasMore);
-        page = currentPage + 1;
-      };
-      infinite = App.infiniteTable({
+      infinite = App.ui.remoteTable({
         target: body,
-        threshold: 0.8,
-        hasMore: () => !disposed && version === generation && hasMore && ctx.isActive("wallets"),
-        loadMore: loadNext
+        mode: "page",
+        limit: 10,
+        isActive: () => !disposed && version === generation && listHost.isConnected && ctx.isActive("wallets"),
+        fetchPage: ({ page, limit, signal }) =>
+          ctx.request("/api/admin/wallets?page=" + page + "&limit=" + limit + "&search=" + encodeURIComponent(query), {
+            signal
+          }),
+        append: (items, { page: loadedPage }) => {
+          for (const item of items) {
+            const row = ctx.node("tr");
+            row.dataset.walletUser = item.id;
+            ctx.cell(row, (item.name || item.username) + " · " + (item.email || ""));
+            ctx.cell(row, WalletView.money(item.wallet.balance));
+            const open = ctx.button(t("open"), async () => {
+              infinite?.destroy();
+              infinite = null;
+              generation++;
+              detail?.cleanup();
+              const host = ctx.node("div");
+              const back = ctx.button(t("back"), () => {
+                detail?.cleanup();
+                detail = null;
+                wallets().catch(error => ctx.note(error.message, true));
+              });
+              ctx.panel.replaceChildren(back, ctx.node("h2", item.name || item.username, "fs-3 my-5"), host);
+              detail = WalletView.create(host, { userId: item.id, admin: true, write: ctx.hasGrant("wallets.write") });
+              await detail.refresh().catch(error => ctx.note(error.message, true));
+            });
+            ctx.cell(row, open);
+            body.append(row);
+          }
+          if (loadedPage === 1 && !body.children.length) ctx.empty(body);
+        },
+        onError: error => {
+          if (!disposed && version === generation && ctx.isActive("wallets")) ctx.note(error.message, true);
+        }
       });
       filter.addEventListener("submit", event => {
         event.preventDefault();
         query = search.value.trim();
         wallets().catch(error => ctx.note(error.message, true));
       });
-      await infinite.check(true);
+      await infinite.ready;
     }
 
     const changed = () => {

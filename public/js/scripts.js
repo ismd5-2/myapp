@@ -329,7 +329,7 @@
 
   async function hydratePage(target, url, isCurrent = () => true) {
     markAddonHydrating(target);
-    await App.refreshTranslations();
+    // Global i18n remains mounted across AJAX navigation; only explicit edits refresh it.
     if (!isCurrent()) return;
     await executePageScripts(target, isCurrent);
     if (!isCurrent()) return;

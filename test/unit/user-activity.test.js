@@ -69,7 +69,12 @@ test("activity tab uses initial HTTP load plus Socket.IO updates without periodi
   const fragments = read("services/fragments.js");
   assert.match(content, /data-account-tab="activity"/);
   assert.match(fragments, /registerSection\("settings", "activity"/);
-  assert.match(fragment, /\/api\/auth\/activity\?limit=25/);
+  assert.match(fragment, /\/api\/auth\/activity\?limit=/);
+  assert.match(fragment, /App\.ui\.remoteTable\(/);
+  assert.match(fragment, /mode: "cursor"/);
+  assert.match(fragment, /limit: 25/);
+  assert.match(fragment, /pager\?\.destroy\(\)/);
+  assert.doesNotMatch(fragment, /data-activity-more-wrap/);
   assert.match(fragment, /socket\?\.on\("account:activity"/);
   assert.match(fragment, /socket\?\.on\("connect"/);
   assert.doesNotMatch(fragment, /setInterval|setTimeout\([^)]*load/);
