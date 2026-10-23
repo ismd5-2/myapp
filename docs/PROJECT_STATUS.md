@@ -1,3 +1,7 @@
+## Android Morphe appearance preview — 2026-10-23
+
+Opt-in native appearance preview for NotifyVN 0.1.14 and Agent 0.6.10: gradient rounded cards, pill navigation, light/dark and custom accent. Based on latest Agent 0.6.9 and VPS2 NotifyVN 0.1.13; isolated branch, preserving existing app configuration and signing identity. Preview APKs are distributed through test.quangit.pro, not the stable update feed. Native tests/render/build/lint and Fast CI evidence: docs/ANDROID_MORPHE_PREVIEW.md. Physical-device acceptance remains pending; no Full CI or website production deployment.
+
 ## DB5 — Database Query Advisor and Index Usage (2026-10-22)
 
 DB5 extends the database Workbench with an independent `database.performance.read` permission. Restricted DB3 typed conditions are analyzed with bounded MongoDB queryPlanner-only Explain (never raw explain or result documents). The new Metronic tab reports COLLSCAN/IXSCAN stages, selected index names, heuristic review-only candidate fields, and paginated per-node `$indexStats` counters (unavailable is not zero). No automatic index changes, profiling, raw query commands or production database mutations. See `docs/DATABASE_EXPLORER_DB5.md`. Development on VPS2, Fast CI only; DB4 authenticated production browser acceptance is deferred to Work.

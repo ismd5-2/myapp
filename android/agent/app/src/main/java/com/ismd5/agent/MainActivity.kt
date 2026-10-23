@@ -73,6 +73,9 @@ class MainActivity : Activity() {
             sync()
         }
     }
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(AgentAppearance.wrap(base))
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ui = AgentUi(this); store = AgentConfigStore(this)
@@ -82,24 +85,28 @@ class MainActivity : Activity() {
         NotificationRelay.configure(current)
         // OTA failure cannot prevent Agent from starting or restoring its paired ADB identity.
         AgentUpdateManager.schedule(applicationContext)
-        val root = ui.column().apply { setBackgroundColor(ui.color(R.color.agent_background)) }
+        val root = ui.column().apply { background=MorpheStyle.backdrop(ui.color(R.color.agent_background),ui.accent) }
         val header = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL; setPadding(ui.dp(20),ui.dp(16),ui.dp(20),ui.dp(16))
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.rgb(15,30,51),Color.rgb(23,53,75)))
+            setBackgroundColor(Color.TRANSPARENT)
         }
-        header.addView(ImageView(this).apply { setImageResource(R.drawable.ic_agent) }, LinearLayout.LayoutParams(ui.dp(40),ui.dp(40)))
+        header.addView(ImageView(this).apply { setImageResource(R.drawable.ic_agent_header); imageTintList=android.content.res.ColorStateList.valueOf(ui.accent) }, LinearLayout.LayoutParams(ui.dp(40),ui.dp(40)))
         header.addView(ui.column().apply {
             setPadding(ui.dp(12),0,ui.dp(8),0)
-            addView(ui.label(getString(R.string.app_name),18f,true,Color.WHITE))
-            addView(ui.label(getString(R.string.ui_header_subtitle),11f,tint=Color.rgb(173,196,216)))
+            addView(ui.label(getString(R.string.app_name),23f,true,ui.text))
+            addView(ui.label(getString(R.string.ui_header_subtitle),12f,tint=ui.muted))
         }, LinearLayout.LayoutParams(0,-2,1f))
-        badge = ui.label("",11f,true,Color.rgb(137,232,211)).apply { setPadding(ui.dp(10),ui.dp(7),ui.dp(10),ui.dp(7)); background = ui.shape(Color.rgb(27,66,71),20) }
+        badge = ui.label("",11f,true,ui.accent).apply { setPadding(ui.dp(10),ui.dp(7),ui.dp(10),ui.dp(7)); background = ui.shape(ui.color(R.color.agent_soft),28) }
         header.addView(badge); root.addView(header)
         val scroll = ScrollView(this).apply { isFillViewport = true; clipToPadding=false; setPadding(ui.dp(16),ui.dp(20),ui.dp(16),ui.dp(20)) }
         body = FrameLayout(this); scroll.addView(body); root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
         pages = listOf(connectionPage(), inspectorPage(), notificationsPage(), settingsPage())
-        val foot = ui.column().apply { setBackgroundColor(ui.color(R.color.agent_surface)); setPadding(ui.dp(12),ui.dp(8),ui.dp(12),ui.dp(4)) }
-        footer = LinearLayout(this)
+        val foot = ui.column().apply { setPadding(ui.dp(18),ui.dp(8),ui.dp(18),ui.dp(8)) }
+        footer = LinearLayout(this).apply {
+            background=ui.shape(ui.color(R.color.agent_surface),40,ui.color(R.color.agent_stroke))
+            setPadding(ui.dp(5),ui.dp(5),ui.dp(5),ui.dp(5))
+            elevation=ui.dp(3).toFloat()
+        }
         val names = listOf(R.string.ui_tab_connection,R.string.network_title,R.string.ui_tab_notifications,R.string.ui_tab_settings)
         val icons = listOf(R.drawable.ic_link,R.drawable.ic_radar,R.drawable.ic_notifications,R.drawable.ic_settings)
         for (i in names.indices) {
@@ -118,7 +125,7 @@ class MainActivity : Activity() {
         updatePrompt=UpdatePrompt(this) { installAgentUpdate() }
         WindowCompat.setDecorFitsSystemWindows(window,false)
         WindowCompat.getInsetsController(window,root).apply {
-            isAppearanceLightStatusBars=false
+            isAppearanceLightStatusBars=!AgentAppearance.isDark(this@MainActivity)
             isAppearanceLightNavigationBars=resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK != android.content.res.Configuration.UI_MODE_NIGHT_YES
         }
         ViewCompat.setOnApplyWindowInsetsListener(root) { view,insets ->
@@ -318,6 +325,9 @@ class MainActivity : Activity() {
         ui.button(controls,getString(R.string.ui_notification_access)) { startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
     }
     private fun settingsPage():LinearLayout = page(R.string.ui_tab_settings,R.string.ui_settings_intro).apply {
+        val appearance=ui.card(this,getString(R.string.appearance_title))
+        ui.button(appearance,getString(R.string.appearance_theme)) { appearanceThemeDialog() }
+        ui.button(appearance,getString(R.string.appearance_accent)) { appearanceAccentDialog() }
         val form=ui.card(this,getString(R.string.ui_server_config))
         url=ui.field(form,getString(R.string.ui_server_url),getString(R.string.url_hint),InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
         token=ui.field(form,getString(R.string.device_token),getString(R.string.ui_token_hint),InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
@@ -377,10 +387,35 @@ class MainActivity : Activity() {
         preview.visibility=View.GONE;tools.addView(preview)
 
     }
+    private fun appearanceThemeDialog() {
+        val modes=listOf("system","light","dark")
+        AlertDialog.Builder(this).setTitle(R.string.appearance_theme)
+            .setSingleChoiceItems(arrayOf(getString(R.string.appearance_system),getString(R.string.appearance_light),getString(R.string.appearance_dark)),
+                modes.indexOf(AgentAppearance.mode(this))) { dialog,index ->
+                AgentAppearance.setMode(this,modes[index]);dialog.dismiss();recreate()
+            }.setNegativeButton(R.string.ui_cancel,null).show()
+    }
+    private fun appearanceAccentDialog() {
+        val field=EditText(this).apply {
+            setSingleLine(true);setText(AgentAppearance.hex(this@MainActivity))
+            hint="#5B7FE8";inputType=InputType.TYPE_CLASS_TEXT
+            setPadding(ui.dp(20),ui.dp(14),ui.dp(20),ui.dp(14))
+        }
+        val dialog=AlertDialog.Builder(this).setTitle(R.string.appearance_accent).setView(field)
+            .setPositiveButton(R.string.appearance_save,null).setNegativeButton(R.string.ui_cancel,null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                if(AgentAppearance.setAccent(this,field.text.toString().trim())) {
+                    dialog.dismiss();recreate()
+                } else field.error=getString(R.string.appearance_invalid_color)
+            }
+        }
+        dialog.show()
+    }
     private fun showTab(index:Int) {
         tab=index.coerceIn(0,pages.lastIndex); body.removeAllViews(); body.addView(pages[tab])
         tabs.forEachIndexed { i,item ->
-            item.isSelected=i==tab; item.background=ui.shape(if(i==tab) ui.color(R.color.agent_soft) else Color.TRANSPARENT,14)
+            item.isSelected=i==tab; item.background=ui.shape(if(i==tab) ui.color(R.color.agent_soft) else Color.TRANSPARENT,34)
             (item.getChildAt(0) as ImageView).imageTintList=android.content.res.ColorStateList.valueOf(if(i==tab) ui.accent else ui.muted)
             (item.getChildAt(1) as TextView).setTextColor(if(i==tab) ui.accent else ui.muted)
         }
