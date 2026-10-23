@@ -155,6 +155,18 @@ function validateWorkflow(raw) {
         worstSteps++;
         return { type: "tapElement", selector: selectorCopy(step.selector) };
       }
+      if (step.type === "readOcr") {
+        if (
+          Object.keys(step).some(key => !["type", "output"].includes(key)) ||
+          !raw.scopes.includes("screen.read") ||
+          !boundedString(step.output, 40, OUTPUT) ||
+          outputNames.has(step.output)
+        )
+          reject("INVALID_STEP");
+        outputNames.add(step.output);
+        worstSteps++;
+        return { type: "readOcr", output: step.output };
+      }
       if (step.type === "readText") {
         if (
           Object.keys(step).some(key => !["type", "selector", "output"].includes(key)) ||
@@ -319,6 +331,9 @@ async function runWorkflow(input, host) {
         } while (remaining > 0);
       } else if (step.type === "command") {
         await send(step.operation, step.args);
+      } else if (step.type === "readOcr") {
+        const response = await send("screen.ocr");
+        outputs[step.output] = response.ocr?.text ?? "";
       } else if (step.type === "readText") {
         outputs[step.output] = contract.readText(await inspect(), step.selector);
       } else if (step.type === "tapElement") {
@@ -366,7 +381,7 @@ async function runWorkflow(input, host) {
             steps: [step]
           });
           await executeSteps(checked.steps, "js" + performed);
-          return step.type === "readText" ? { [step.output]: outputs[step.output] } : {};
+          return ["readText", "readOcr"].includes(step.type) ? { [step.output]: outputs[step.output] } : {};
         },
         { signal: host.signal, timeoutMs: unbounded ? undefined : Math.max(1, expiresAt - Date.now()), unbounded }
       )

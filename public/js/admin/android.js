@@ -15,7 +15,9 @@
       elements = null,
       progress = null;
     let diagnosticsOutput = null,
-      diagnosticsStatus = null;
+      diagnosticsStatus = null,
+      ocrOutput = null,
+      ocrStatus = null;
     let listHost = null,
       details = null,
       pointer = null,
@@ -155,6 +157,8 @@
       selected = null;
       image = null;
       elements = null;
+      ocrOutput = null;
+      ocrStatus = null;
       snapshot = null;
       frame = null;
       historyInfinite?.destroy();
@@ -557,7 +561,7 @@
       progress = ctx.node("p", t(item.online ? "online" : "offline"), "text-muted");
       details.append(progress);
       const controls = ctx.node("div", "", "d-flex flex-wrap gap-2 mb-4");
-      for (const name of ["inspect", "capture", "back", "home", "recent"])
+      for (const name of ["inspect", "capture", "ocr", "back", "home", "recent"])
         if (ctx.hasGrant("android.write")) {
           const b = button(t(name), () => command(name));
           b.dataset.agentCommand = "";
@@ -601,6 +605,26 @@
         );
       }
       details.append(controls);
+      if (ctx.hasGrant("android.write")) {
+        const card = ctx.node("div", "", "card card-flush border mb-5");
+        const area = ctx.node("div", "", "card-body py-5");
+        area.append(ctx.node("h4", t("ocr_title"), "mb-2"), ctx.node("p", t("ocr_hint"), "text-muted fs-7"));
+        const copy = button(t("ocr_copy"), async () => {
+          if (ocrOutput.textContent) await navigator.clipboard.writeText(ocrOutput.textContent);
+        });
+        copy.dataset.ocrCopy = "";
+        ocrStatus = ctx.node("p", "", "text-muted fs-7 mt-2");
+        ocrOutput = ctx.node("pre", "", "bg-light rounded p-4 fs-7 mt-2 overflow-auto");
+        ocrOutput.style.whiteSpace = "pre-wrap";
+        ocrOutput.style.wordBreak = "break-word";
+        ocrOutput.style.maxHeight = "320px";
+        area.append(copy, ocrStatus, ocrOutput);
+        card.append(area);
+        details.append(card);
+      } else {
+        ocrOutput = null;
+        ocrStatus = null;
+      }
       if (ctx.hasGrant("android.write")) {
         const diagCard = ctx.node("div", "", "card card-flush border mb-5");
         const diagBody = ctx.node("div", "", "card-body py-5");
@@ -864,6 +888,13 @@
         (data.flowLimit ? " • " + t("network_flow_limit") : "");
       for (const flow of data.flows || []) putNetwork({ ...flow, seq: data.seq }, true);
     };
+    const onOcr = data => {
+      if (!active() || !ocrOutput || !ocrStatus || data.id !== selected) return;
+      if (!issued.has(data.requestId) || issued.get(data.requestId)?.name !== "ocr") return;
+      ocrOutput.textContent = data.text || t("ocr_empty");
+      ocrStatus.textContent =
+        t("ocr_result") + " · " + (data.lines || []).length + (data.truncated ? " · " + t("ocr_truncated") : "");
+    };
     const onDiagnostics = data => {
       if (!active() || !diagnosticsOutput || data.id !== selected) return;
       if (!issued.has(data.requestId) || issued.get(data.requestId)?.name !== "app_diagnose") return;
@@ -880,6 +911,7 @@
     App.socket?.on("android:revoked", onRevoked);
     App.socket?.on("android:logs-cleared", onLogsCleared);
     App.socket?.on("android:diagnostics", onDiagnostics);
+    App.socket?.on("android:ocr", onOcr);
     App.socket?.on("android:network", onNetwork);
     const onNotifications = data => {
       if (active() && data.id === selected) for (const item of data.items || []) putNotification(item, true);
@@ -900,6 +932,7 @@
         App.socket?.off("android:revoked", onRevoked);
         App.socket?.off("android:logs-cleared", onLogsCleared);
         App.socket?.off("android:diagnostics", onDiagnostics);
+        App.socket?.off("android:ocr", onOcr);
         App.socket?.off("android:network", onNetwork);
         App.socket?.off("android:notifications", onNotifications);
         App.socket?.off("android:frame", onFrame);

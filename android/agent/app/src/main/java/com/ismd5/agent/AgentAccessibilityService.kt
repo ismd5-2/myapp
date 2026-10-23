@@ -87,7 +87,9 @@ class AgentAccessibilityService:AccessibilityService() {
             xml.endTag("","hierarchy");xml.endDocument()
             out.toString().also {check(it.toByteArray(Charsets.UTF_8).size<700000) {"UI_TOO_LARGE"}}
         }
-        override fun capture():String {
+        override fun capture():String = captureFrame(false)
+        override fun captureForOcr():String = captureFrame(true)
+        private fun captureFrame(ocr:Boolean):String {
             allowed()
             val done=CountDownLatch(1);val result=AtomicReference<String?>();val failure=AtomicReference<String?>()
             takeScreenshot(Display.DEFAULT_DISPLAY,images,object:TakeScreenshotCallback {
@@ -97,7 +99,8 @@ class AgentAccessibilityService:AccessibilityService() {
                         val bitmap=Bitmap.wrapHardwareBuffer(buffer,screenshot.colorSpace) ?: error("CAPTURE_UNAVAILABLE")
                         try {
                             val software=bitmap.copy(Bitmap.Config.ARGB_8888,false) ?: error("CAPTURE_UNAVAILABLE")
-                            try {result.set(FrameEncoder.encode(software))} finally {software.recycle()}
+                            try {result.set(if(ocr) FrameEncoder.encodeForOcr(software) else FrameEncoder.encode(software))}
+                            finally {software.recycle()}
                         } finally {bitmap.recycle()}
                     } catch(_:Exception) {failure.set("CAPTURE_UNAVAILABLE")} finally {buffer.close();done.countDown()}
                 }

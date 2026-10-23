@@ -18,8 +18,8 @@ android {
         applicationId = "com.ismd5.agent"
         minSdk = 30 // Android 11+: Shizuku can start by wireless debugging, no USB cable
         targetSdk = 35
-        versionCode = 18
-        versionName = "0.6.11"
+        versionCode = 19
+        versionName = "0.6.12"
     }
 
     buildFeatures { aidl = true }
@@ -89,6 +89,8 @@ dependencies {
     implementation("dev.rikka.hidden:compat:4.3.3")
     compileOnly("dev.rikka.hidden:stub:4.3.3")
     implementation("androidx.core:core:1.13.1")
+    // Bundled Latin recognizer supports Vietnamese; works without network/model downloads.
+    implementation("com.google.mlkit:text-recognition:16.0.1")
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
     implementation("io.socket:socket.io-client:2.1.2") { exclude(group = "org.json", module = "json") }

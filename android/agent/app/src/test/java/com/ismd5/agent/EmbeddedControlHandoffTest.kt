@@ -16,6 +16,7 @@ class EmbeddedControlHandoffTest {
     private fun ui(uid:Int=2000)=object:IUiShell.Stub() {
         override fun dumpUi()="<hierarchy/>"
         override fun capture()="{}"
+        override fun captureForOcr()="{}"
         override fun tap(x:Int,y:Int)=""
         override fun swipe(x1:Int,y1:Int,x2:Int,y2:Int,durationMs:Int)=""
         override fun keyEvent(keyCode:Int)=""

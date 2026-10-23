@@ -104,6 +104,18 @@ class UiShellService : IUiShell.Stub() {
         } finally { file.delete() }
     }
 
+    override fun captureForOcr(): String {
+        checkShell()
+        val file = File("/data/local/tmp/uiagent-ocr-${Process.myPid()}.png")
+        try {
+            run(listOf("/system/bin/screencap", "-p", file.absolutePath), 8)
+            check(file.length() in 1..32_000_000) { "CAPTURE_UNAVAILABLE" }
+            val bitmap = android.graphics.BitmapFactory.decodeFile(file.absolutePath) ?: error("CAPTURE_UNAVAILABLE")
+            try { return FrameEncoder.encodeForOcr(bitmap) }
+            finally { bitmap.recycle() }
+        } finally { file.delete() }
+    }
+
     override fun tap(x: Int, y: Int): String {
         checkShell()
         require(x in 0..12000 && y in 0..12000) { "Invalid tap coordinates" }

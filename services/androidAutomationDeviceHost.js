@@ -84,13 +84,17 @@ async function awaitReceipt(req, deviceId, command, signal, connectionId) {
     if (row.state === "succeeded") {
       // A delayed receipt cannot disclose a UI snapshot to a revoked session.
       if (
-        !(await verifySession(req, command.name === "inspect" ? "ui.read" : undefined)) ||
-        !allowed(req, command.name === "inspect" ? "ui.read" : undefined)
+        !(await verifySession(
+          req,
+          command.name === "inspect" ? "ui.read" : command.name === "ocr" ? "screen.read" : undefined
+        )) ||
+        !allowed(req, command.name === "inspect" ? "ui.read" : command.name === "ocr" ? "screen.read" : undefined)
       )
         throw fail("SESSION_REVOKED");
-      if (command.name === "inspect") {
+      if (command.name === "inspect")
         return { ok: true, snapshot: await devices.automationSnapshot(req, deviceId, command.requestId) };
-      }
+      if (command.name === "ocr")
+        return { ok: true, ocr: await devices.automationOcr(req, deviceId, command.requestId) };
       return { ok: true };
     }
     if (row.state === "failed") throw fail("DEVICE_COMMAND_FAILED");

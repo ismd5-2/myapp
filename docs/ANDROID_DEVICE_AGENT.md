@@ -1,3 +1,7 @@
+## Android Agent 0.6.12 — OCR tiếng Việt/Anh offline (2026-10-24)
+
+Thêm **Đọc chữ trên màn hình (OCR)** trong Admin Dashboard và lệnh `screen.ocr`, bước kịch bản `readOcr`, API QuickJS `api.readOcr()`. Chạy ML Kit Latin bundled offline trên điện thoại từ screenshot được phép bởi ADB Wireless/Shizuku hoặc Accessibility, trả text và bounding box tọa độ màn hình; không có root, không lưu nội dung OCR trong lịch sử lệnh/audit. Yêu cầu quyền `screen.read` và phiên điều khiển đã xác thực. Hướng dẫn, giới hạn và ví dụ JSON tại [ANDROID_AGENT_OCR.md](ANDROID_AGENT_OCR.md). Đã có kiểm thử Node liên quan; kiểm thử thiết bị thật là bước nghiệm thu riêng. Ký/phát hành theo quy trình VPS2 trong `AGENTS.md`, không chạy Full CI trừ khi có yêu cầu.
+
 ## Android Agent 0.6.6 — real-device application diagnostics (2026-10-23)
 
 - Based on v0.6.5; package, signing certificate, ADB pairing identity and encrypted configuration are preserved for in-place updates.
