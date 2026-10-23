@@ -1,0 +1,11 @@
+[Unit]
+Description=Check for approved Android Agent releases on VPS2
+
+[Timer]
+OnBootSec=10min
+OnUnitInactiveSec=2h
+Persistent=true
+Unit=ismd5-android-agent-release.service
+
+[Install]
+WantedBy=timers.target

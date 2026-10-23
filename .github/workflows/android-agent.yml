@@ -12,6 +12,8 @@ on:
       - "test/acceptance/android*.test.js"
       - "test/unit/android*.test.js"
       - ".github/workflows/android-agent.yml"
+      - "scripts/android-agent-release.cjs"
+      - "ops/android-agent-release/**"
   workflow_dispatch:
 permissions:
   contents: read
@@ -62,6 +64,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - name: Validate VPS2 release pipeline syntax
+        run: node --check scripts/android-agent-release.cjs
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
