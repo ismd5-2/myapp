@@ -1,3 +1,9 @@
+## Native Android 0.5.0-Morphe — 2026-10-23
+
+Applied the approved Morphe appearance to the Compose native app: light/dark/system modes, saved accent, gradient cards, rounded fields/buttons and permission-filtered floating group navigation. Server siteName and existing A3 auth/Admin actions are retained. Added bounded HTTPS update checks, foreground download with percent/MB, SHA-256/package/version/current-signer verification and Android's normal installation confirmation. No silent installation. See docs/ANDROID_NATIVE_MORPHE.md.
+
+The old A3 signing key from VPS3 has not been recovered. The VPS2 review APK uses its existing debug signer and cannot update the old A3 in place; the pinned original certificate and website assetlinks are unchanged. Device install-over-A3/passkey acceptance remains blocked on that key. New-build updates require the same new signer. Build/unit/lint, rendered UI and Fast CI evidence are recorded in the PR; no Full CI requested.
+
 ## DB5 — Database Query Advisor and Index Usage (2026-10-22)
 
 DB5 extends the database Workbench with an independent `database.performance.read` permission. Restricted DB3 typed conditions are analyzed with bounded MongoDB queryPlanner-only Explain (never raw explain or result documents). The new Metronic tab reports COLLSCAN/IXSCAN stages, selected index names, heuristic review-only candidate fields, and paginated per-node `$indexStats` counters (unavailable is not zero). No automatic index changes, profiling, raw query commands or production database mutations. See `docs/DATABASE_EXPLORER_DB5.md`. Development on VPS2, Fast CI only; DB4 authenticated production browser acceptance is deferred to Work.

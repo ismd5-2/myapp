@@ -69,5 +69,5 @@ test("announcement labels exist in both locales; native package remains stable",
   const gradle = read("android/native/app/build.gradle");
   assert.match(gradle, /applicationId 'com\.ismd5\.app'/);
   assert.match(gradle, /versionCode (?:9|[1-9][0-9]+)/);
-  assert.match(gradle, /versionName '0\.4\.[3-9]+-A3'/);
+  assert.match(gradle, /versionName '0\.5\.0-Morphe'/);
 });

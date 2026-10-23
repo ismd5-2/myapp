@@ -488,18 +488,21 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
 
 class MainActivity : ComponentActivity() {
     private var model: AuthViewModel? = null
+    private var openUpdates by mutableStateOf(false)
     override fun onSaveInstanceState(outState: Bundle) {
         intent.data = null
         super.onSaveInstanceState(outState)
     }
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if(intent.getBooleanExtra("open_update",false)) openUpdates=true
         model?.receiveLink(intent.dataString)
         intent.data = null
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        openUpdates=intent?.getBooleanExtra("open_update",false)==true
         setContent {
             val vm: AuthViewModel = viewModel()
             model = vm
@@ -523,9 +526,11 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(ui.screen, ui.adminSection, ui.adminPage, ui.adminError, ui.busy) {
                     if (ui.screen == Screen.DASHBOARD && !ui.busy && ui.adminContent == null && !ui.adminError) vm.loadAdmin()
                 }
-                AuthScreen(ui, vm, language) { url ->
-                    try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
-                    catch (_: Exception) { vm.captchaReturned() }
+                NativeUpdatesHost(ui.siteName,openUpdates,{openUpdates=false}) {
+                    AuthScreen(ui, vm, language) { url ->
+                        try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
+                        catch (_: Exception) { vm.captchaReturned() }
+                    }
                 }
             }
         }

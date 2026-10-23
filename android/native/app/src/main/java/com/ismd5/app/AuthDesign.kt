@@ -24,37 +24,58 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 private val DayColors = lightColorScheme(
-    primary = Color(0xFF006C64), onPrimary = Color.White,
-    primaryContainer = Color(0xFFD8F3EC), onPrimaryContainer = Color(0xFF074B44),
-    background = Color(0xFFF3F7F8), onBackground = Color(0xFF142635),
-    surface = Color.White, onSurface = Color(0xFF142635),
-    surfaceVariant = Color(0xFFECF2F3), onSurfaceVariant = Color(0xFF536773),
-    outline = Color(0xFF788B94), outlineVariant = Color(0xFFDCE5E8),
+    primary = Color(0xFF5877D4), onPrimary = Color.White,
+    primaryContainer = Color(0xFFE8EBF8), onPrimaryContainer = Color(0xFF293754),
+    background = Color(0xFFF8F7FC), onBackground = Color(0xFF20212B),
+    surface = Color.White, onSurface = Color(0xFF20212B),
+    surfaceVariant = Color(0xFFF0EEF7), onSurfaceVariant = Color(0xFF686B7C),
+    outline = Color(0xFF788B94), outlineVariant = Color(0xFFE0DFEA),
     error = Color(0xFFBA1A1A)
 )
 private val NightColors = darkColorScheme(
-    primary = Color(0xFF7ADBCB), onPrimary = Color(0xFF003831),
-    primaryContainer = Color(0xFF123F3D), onPrimaryContainer = Color(0xFFB4F1E4),
-    background = Color(0xFF0B1420), onBackground = Color(0xFFECF2F8),
-    surface = Color(0xFF142130), onSurface = Color(0xFFECF2F8),
-    surfaceVariant = Color(0xFF1C2D3D), onSurfaceVariant = Color(0xFFB1C2CD),
-    outline = Color(0xFF8195A4), outlineVariant = Color(0xFF2D4152),
+    primary = Color(0xFFA7BAFF), onPrimary = Color(0xFF142448),
+    primaryContainer = Color(0xFF293754), onPrimaryContainer = Color(0xFFD7E0FF),
+    background = Color(0xFF111217), onBackground = Color(0xFFEDEDF5),
+    surface = Color(0xFF1F2028), onSurface = Color(0xFFEDEDF5),
+    surfaceVariant = Color(0xFF292B36), onSurfaceVariant = Color(0xFFA9ABBD),
+    outline = Color(0xFF8195A4), outlineVariant = Color(0xFF3B3D4C),
     error = Color(0xFFFFB4AB)
 )
 
 @Composable internal fun NativeTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = if (isSystemInDarkTheme()) NightColors else DayColors,
-        typography = Typography(
-            headlineLarge = MaterialTheme.typography.headlineLarge.copy(
-                fontWeight = FontWeight.Bold, fontSize = 32.sp, lineHeight = 40.sp, letterSpacing = (-0.7).sp),
-            titleLarge = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-            labelLarge = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 15.sp),
-            bodyLarge = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 24.sp),
-            bodyMedium = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 22.sp)
-        ),
-        content = content
-    )
+    val context=androidx.compose.ui.platform.LocalContext.current
+    val preferences=remember { NativeAppearance(context) }
+    val dark=when(preferences.mode) {
+        "dark" -> true
+        "light" -> false
+        else -> isSystemInDarkTheme()
+    }
+    val base=if(dark) NightColors else DayColors
+    val raw=Color(android.graphics.Color.parseColor(preferences.accent))
+    val accent=if(dark) androidx.compose.ui.graphics.lerp(raw,Color.White,0.45f)
+        else if(android.graphics.Color.luminance(android.graphics.Color.parseColor(preferences.accent))>0.6)
+            androidx.compose.ui.graphics.lerp(raw,Color.Black,0.60f) else raw
+    val colors=base.copy(primary=accent,
+        onPrimary=if(dark) Color(0xFF111217) else Color.White,
+        primaryContainer=androidx.compose.ui.graphics.lerp(base.surface,accent,0.18f),
+        onPrimaryContainer=base.onSurface)
+    CompositionLocalProvider(LocalNativeAppearance provides preferences,
+        LocalContentColor provides colors.onBackground) {
+        MaterialTheme(
+            colorScheme=colors,
+            shapes=Shapes(
+                extraSmall=RoundedCornerShape(12.dp),small=RoundedCornerShape(18.dp),
+                medium=RoundedCornerShape(24.dp),large=RoundedCornerShape(28.dp),
+                extraLarge=RoundedCornerShape(36.dp)),
+            typography=Typography(
+                headlineLarge=MaterialTheme.typography.headlineLarge.copy(
+                    fontWeight=FontWeight.Bold,fontSize=30.sp,lineHeight=38.sp),
+                titleLarge=MaterialTheme.typography.titleLarge.copy(fontWeight=FontWeight.SemiBold),
+                labelLarge=MaterialTheme.typography.labelLarge.copy(fontWeight=FontWeight.SemiBold,fontSize=15.sp),
+                bodyLarge=MaterialTheme.typography.bodyLarge.copy(fontSize=16.sp,lineHeight=24.sp),
+                bodyMedium=MaterialTheme.typography.bodyMedium.copy(fontSize=14.sp,lineHeight=22.sp)
+            ),content=content)
+    }
 }
 
 @Composable internal fun AuthFrame(
@@ -63,9 +84,7 @@ private val NightColors = darkColorScheme(
 ) {
     val colors = MaterialTheme.colorScheme
     Box(
-        Modifier.fillMaxSize().background(Brush.verticalGradient(
-            listOf(colors.primaryContainer.copy(alpha = 0.32f), colors.background, colors.background)
-        )).padding(padding).imePadding(),
+        Modifier.fillMaxSize().morpheBackdrop().padding(padding).imePadding(),
         contentAlignment = Alignment.TopCenter
     ) {
         Column(
@@ -77,24 +96,21 @@ private val NightColors = darkColorScheme(
                     Icon(painterResource(R.drawable.ic_app), null,
                         modifier = Modifier.padding(4.dp).size(44.dp), tint = Color.Unspecified)
                 }
-                Column {
+                Column(Modifier.weight(1f)) {
                     Text(siteName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text(stringResource(R.string.account_space), style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant)
                 }
+                NativeSettingsButton(siteName)
             }
-            Spacer(Modifier.height(32.dp))
+            Spacer(Modifier.height(28.dp))
             Text(title, style = MaterialTheme.typography.headlineLarge)
             Spacer(Modifier.height(8.dp))
             if (subtitle.isNotBlank()) {
                 Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                 Spacer(Modifier.height(24.dp))
             }
-            Surface(
-                shape = RoundedCornerShape(24.dp), color = colors.surface,
-                border = BorderStroke(1.dp, colors.outlineVariant), shadowElevation = 2.dp,
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            MorpheCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     // Keep a fixed progress slot so controls do not jump during requests.
                     Box(Modifier.fillMaxWidth().height(4.dp)) {
@@ -122,7 +138,7 @@ private val NightColors = darkColorScheme(
         label = { Text(stringResource(label)) },
         enabled = enabled, singleLine = true,
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(28.dp),
         colors = OutlinedTextFieldDefaults.colors(
             unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
             unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
@@ -153,22 +169,22 @@ private val NightColors = darkColorScheme(
     when (label) {
         R.string.captcha, R.string.captcha_done, R.string.have_reset_link, R.string.resend ->
             OutlinedButton(onClick = click, enabled = enabled && !busy, modifier = modifier,
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(28.dp),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), content = text)
         R.string.admin_entry, R.string.forget_device, R.string.logout, R.string.recheck ->
             TextButton(onClick = click, enabled = enabled && !busy, modifier = modifier,
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(28.dp),
                 colors = ButtonDefaults.textButtonColors(contentColor =
                     if (label == R.string.logout || label == R.string.forget_device) MaterialTheme.colorScheme.error
                     else MaterialTheme.colorScheme.primary), content = text)
         else -> Button(onClick = click, enabled = enabled && !busy, modifier = modifier,
-            shape = RoundedCornerShape(14.dp), content = text)
+            shape = RoundedCornerShape(28.dp), content = text)
     }
 }
 
 
 @Composable internal fun AppLoading(padding: PaddingValues, siteName: String) {
-    Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().morpheBackdrop().padding(padding), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(18.dp)) {
             Surface(shape = RoundedCornerShape(20.dp), color = Color(0xFF142D3C)) {
