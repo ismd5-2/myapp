@@ -134,6 +134,13 @@ const pager = App.ui.remoteTable({
 - Một pager quản lý state trang, phản hồi cũ, abort/retry và cleanup. Socket \`account:data-transfer\`, nút refresh và reconnect gọi \`reload()\`. Bảng preview tối đa 500 bản ghi là dữ liệu bounded, vẫn giữ local infinite, không cần thêm API mới.
 - Nghiệm thu mới: \`test/browser/ui3-data-transfer-history.browser.test.js\` với 27 plans + 1 realtime mới trên Mongo fixture, trang 2, mobile 390, cleanup. Contract UI3, Fast CI trên VPS2. **Hồi quy đầy đủ PASS:** test/browser/data-transfer.test.js với preview, xác nhận, Apply 12 Feature Flags, export, reader ACL và mobile. Bài test cuộn nút Export ra khỏi vùng che của mobile bottom navigation trước khi click.
 
+### Đợt 12 — Deposit History người dùng và Admin (VPS2, PR Draft)
+
+- \`public/js/deposits.js\` dùng chung ở \`/wallet/deposits\` và Admin Deposits. Chuyển history list từ cursor + nút tải thêm thủ công sang **một \`App.ui.remoteTable\`**, 20 bản ghi/lần, tải tự động khi cuộn 80%, abort/cleanup, lọc trạng thái giữ cursor qua \`before=ObjectId\`.
+- Socket.IO \`deposit:changed\` và \`admin:deposit-changed\` gom lượt cập nhật để tránh refresh đua nhau; nút Refresh dùng lại cùng pager. Giữ nguyên thao tác tạo/duyệt/hủy, \`ensureRecentAuth\`, idempotencyKey, giao diện settings và chính sách quyền.
+- **Nghiệm thu mới:** \`test/browser/ui3-deposits.browser.test.js\`, Mongo replica set fixture 43 yêu cầu, vi/390, user/Admin 20 dòng/trang, tải trang 2, sự kiện realtime mới, cleanup và không overflow, PASS 1/1.
+- **Hồi quy tài chính đầy đủ PASS:** test/browser/wallet-deposits.test.js kiểm tra vi/en 390/1280, tạo và duyệt có recent-auth, không cộng tiền khi hủy, chống cộng trùng, realtime, retry khi mất phản hồi và ACL read-only. Bài test cuộn nút duyệt vào hit area nhìn thấy thực sự để tránh fixed mobile bottom nav che điểm click.
+
 ## 4. Chưa hoàn tất — các đợt UI3 tiếp theo
 
 1. **Core Admin & User còn lại:** di chuyển những bảng lớn đang fetch-all, đối chiếu route/data contract, cập nhật index & cursor nếu chưa có; chống race khi search/sort/filter, socket update, permission, retry.

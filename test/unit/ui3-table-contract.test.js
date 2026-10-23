@@ -221,3 +221,18 @@ test("UI3 Data Transfer history uses single remote page pager while preview stay
   assert.match(src, /previewInfinite = App\.infiniteTable\(/);
   assert.match(src, /App\.confirm\(/);
 });
+
+test("UI3 user and Admin deposit histories delegate cursor paging to one remote owner", () => {
+  const src = source("public/js/deposits.js");
+  assert.match(src, /listInfinite = App\.ui\.remoteTable\(/);
+  assert.match(src, /mode: "cursor"/);
+  assert.match(src, /limit: 20/);
+  assert.match(src, /fetchPage: async \(\{ cursor, query, signal \}\)/);
+  assert.match(src, /params\.set\("before", cursor\)/);
+  assert.match(src, /listInfinite\.reload\(\{ status: filter\?\.value \|\| "all" \}\)/);
+  assert.match(src, /listInfinite\?\.destroy\(\)/);
+  assert.doesNotMatch(src, /App\.infiniteTable\(/);
+  assert.doesNotMatch(src, /const more = button\(t\("more"\)/);
+  assert.match(src, /sessionStorage\.setItem\(storageKey, JSON\.stringify\(pending\)\)/);
+  assert.match(src, /App\.ensureRecentAuth\(\)/);
+});

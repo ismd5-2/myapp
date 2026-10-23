@@ -8,6 +8,21 @@ const createApp = require("../../app"),
   Deposit = require("../../models/WalletDeposit"),
   Transaction = require("../../models/WalletTransaction"),
   services = require("../../services");
+async function approveButton(page, selector) {
+  await page.$eval(selector, button => button.scrollIntoView({ block: "center" }));
+  await page.waitForFunction(
+    sel => {
+      const button = document.querySelector(sel);
+      if (!button) return false;
+      const rect = button.getBoundingClientRect();
+      const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+      return hit === button || button.contains(hit);
+    },
+    { timeout: 10000 },
+    selector
+  );
+  await page.locator(selector).click();
+}
 test(
   "deposit Metronic vi/en 390/1280: create, safe instructions, cancel/approve, realtime, lost response retry, read-only",
   { timeout: 240000 },
@@ -143,12 +158,12 @@ test(
             assert.equal((await services.walletDeposits.settings()).instructions, "Verified bank payment instructions");
           }
 
-          await admin.locator(selector).click();
-          await admin.waitForSelector(".swal2-cancel");
+          await approveButton(admin, selector);
+          await admin.waitForSelector(".swal2-cancel", { timeout: 8000 });
           await admin.locator(".swal2-cancel").click();
           await admin.waitForFunction(() => !Swal.isVisible());
           assert.equal(await Transaction.countDocuments({ sourceId: d._id }), 0);
-          await admin.locator(selector).click();
+          await approveButton(admin, selector);
           await admin.waitForSelector(".swal2-input", { visible: true });
           await admin.locator(".swal2-input").fill("Verified actual payment");
           await admin.locator(".swal2-confirm").click();

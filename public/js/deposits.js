@@ -36,10 +36,10 @@
   function create(host, { admin = false, write = false, userId = "" } = {}) {
     let disposed = false,
       busy = false,
-      refreshing = null,
       dirty = false,
-      cursor = null,
-      generation = 0;
+      refreshing = null,
+      listStarted = false,
+      listInfinite = null;
     const base = admin ? "/api/admin/deposits" : "/api/wallet/deposits";
     let formDraft = null;
     host.replaceChildren();
@@ -47,9 +47,6 @@
       listHost = node("div");
     const refreshButton = button(t("refresh"), () => refresh().catch(fail));
     host.append(refreshButton, settingsHost, node("h2", t("history"), "fs-3 my-5"), listHost);
-    const more = button(t("more"), () => loadMore().catch(fail));
-    more.hidden = true;
-    host.append(more);
     let filter = null;
     if (admin) {
       filter = node("select", "", "form-select form-select-sm my-4");
@@ -256,40 +253,36 @@
       });
       settingsHost.append(form);
     }
+    listInfinite = App.ui.remoteTable({
+      target: listHost,
+      mode: "cursor",
+      limit: 20,
+      isActive: () => listStarted && !disposed && host.isConnected,
+      fetchPage: async ({ cursor, query, signal }) => {
+        const params = new URLSearchParams({ status: query.status || "all" });
+        if (cursor) params.set("before", cursor);
+        const data = await request(base + "?" + params, { signal });
+        return { items: data.items, nextCursor: data.next };
+      },
+      append: items => rows(items, false),
+      onEmpty: () => rows([], true),
+      onError: fail
+    });
     async function refresh() {
       dirty = true;
       if (refreshing) return refreshing;
       refreshing = (async () => {
         do {
           dirty = false;
-          const version = ++generation;
-          const data = await request(base + "?status=" + (filter?.value || "all"));
-          if (disposed || version !== generation) return;
-          rows(data.items, true);
-          cursor = data.next;
-          more.hidden = !cursor;
+          if (disposed) return;
+          listStarted = true;
+          await listInfinite.reload({ status: filter?.value || "all" });
         } while (dirty && !disposed);
       })();
       try {
         return await refreshing;
       } finally {
         refreshing = null;
-      }
-    }
-    async function loadMore() {
-      if (!cursor || disposed || more.disabled) return;
-      more.disabled = true;
-      const version = generation;
-      try {
-        const data = await request(
-          base + "?before=" + encodeURIComponent(cursor) + "&status=" + (filter?.value || "all")
-        );
-        if (disposed || version !== generation) return;
-        rows(data.items, false);
-        cursor = data.next;
-        more.hidden = !cursor;
-      } finally {
-        more.disabled = false;
       }
     }
     const changed = () => refresh().catch(fail);
@@ -303,7 +296,7 @@
       cleanup() {
         disposed = true;
         formDraft?.destroy();
-        generation++;
+        listInfinite?.destroy();
         App.socket?.off(admin ? "admin:deposit-changed" : "deposit:changed", changed);
         App.socket?.off("connect", changed);
       }
