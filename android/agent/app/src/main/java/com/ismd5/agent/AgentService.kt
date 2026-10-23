@@ -142,6 +142,7 @@ class AgentService : Service() {
             localCancelled.set(true)
             localTask?.cancel(true)
             report(getString(R.string.local_script_stopping))
+            if(AutomationGate.current()!="local" && !connectionEnabled && !prefs.remote) stopSelf()
         } else if(intent?.action == ACTION_LOCAL_RUN) {
             val name=intent.getStringExtra(EXTRA_LOCAL_NAME)?.take(80).orEmpty()
             if(!prefs.control) report(getString(R.string.local_control_required))
