@@ -32,7 +32,8 @@ test("cron execution, admin API and Metronic UI wire run history", () => {
   assert.match(router, /\/cron\/:id\/runs/);
   assert.match(router, /CronRun\.deleteMany/);
   assert.match(frontend, /saveResponse/);
-  assert.match(frontend, /URLSearchParams\(\{ limit: "10", paged: "1" \}\)/);
+  assert.match(frontend, /URLSearchParams\(\{ limit: String\(limit\), paged: "1" \}\)/);
+  assert.match(frontend, /App\.ui\.remoteTable\(\{/);
   assert.match(frontend, /data\.cronHistory|cronHistory/);
 });
 

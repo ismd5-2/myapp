@@ -165,9 +165,10 @@ test("wallet history retains old limit, admin-only actor and input validation", 
 test("wallet lists use shared infinite-scroll, search resets and destroy handles", () => {
   const admin = read("public/js/admin/wallets.js");
   const user = read("public/js/wallet.js");
-  assert.match(admin, /App\.infiniteTable\(\{/);
-  assert.match(admin, /limit=10&search=/);
-  assert.match(admin, /target: body,\s*threshold: 0\.8/);
+  assert.match(admin, /infinite = App\.ui\.remoteTable\(\{/);
+  assert.match(admin, /target: body,\s*mode: "page",\s*limit: 10/);
+  assert.match(admin, /fetchPage: \(\{ page, limit, signal \}\) =>/);
+  assert.match(admin, /"\&limit=" \+ limit \+ "\&search="/);
   assert.match(admin, /version !== generation/);
   assert.match(admin, /infinite\?\.destroy\(\)/);
   assert.doesNotMatch(admin, /t\("previous"\)|t\("next"\)/);
