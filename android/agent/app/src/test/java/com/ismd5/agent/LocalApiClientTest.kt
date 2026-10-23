@@ -21,7 +21,7 @@ class LocalApiClientTest {
         server.start()
         try {
             val req=JSONObject().put("method","POST")
-                .put("url",server.url("/v1/{{item}}").toString())
+                .put("url",server.url("/v1/").toString() + "{{item}}")
                 .put("headers",JSONObject().put("X-Demo","Viet Nam"))
                 .put("body","""{"product":"{{item}}"}""")
                 .put("auth","bearer").put("credential","{{token}}")
