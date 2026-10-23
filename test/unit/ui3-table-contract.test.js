@@ -185,3 +185,21 @@ test("UI3 User Profile Activity uses remote cursor paging and retains socket inc
   assert.match(src, /socket\?\.on\("account:activity", onActivity\)/);
   assert.doesNotMatch(view, /data-activity-more/);
 });
+
+test("UI3 Product Catalog pages are opt-in while legacy array and product editor remain compatible", () => {
+  const ui = source("public/js/shop.js");
+  const service = source("services/commerce.js");
+  assert.match(ui, /productsPager = App\.ui\.remoteTable\(/);
+  assert.match(ui, /mode: "cursor"/);
+  assert.match(ui, /limit: 20/);
+  assert.match(ui, /fetchPage: async \(\{ cursor, limit, signal \}\)/);
+  assert.match(ui, /query\.set\("before", cursor\)/);
+  assert.match(ui, /await productsPager\.reload\(\)/);
+  assert.match(ui, /productsPager\?\.destroy\(\)/);
+  assert.doesNotMatch(ui, /products\.push\(\.\.\.\(await request\(/);
+  assert.match(ui, /App\.watchFormDraft\?\.\(form\)/);
+  assert.match(service, /const remote = req\.query\?\.limit !== undefined/);
+  assert.match(service, /return remote\s*\?/);
+  assert.match(service, /nextCursor: rows\.length > pageLimit/);
+  assert.match(service, /return remote\s*\?[\s\S]*: items;/);
+});

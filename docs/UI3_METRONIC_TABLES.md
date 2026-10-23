@@ -116,6 +116,13 @@ const pager = App.ui.remoteTable({
 - **Nghiệm thu:** unit \`test/unit/user-activity.test.js\`; Chromium \`test/browser/ui3-profile-activity.browser.test.js\` với 53 events, 390px, cursor page2, event mới qua Socket.IO, cleanup. Không đụng dữ liệu user production.
 - **UI3 chưa hoàn tất:** các luồng còn lại (User Wallet/affiliate/cart, 18 Addons installed runtime, Android Native, matrix visual/production), cần kiểm tra theo module trước khi tuyên bố xong.
 
+### Đợt 15 — Product Catalog & Admin Products (VPS2, PR tách riêng)
+
+- **API tương thích ngược:** \`GET /api/shop/products\` và \`GET /api/admin/commerce/products\` không có \`limit\` vẫn trả mảng sản phẩm tối đa 200 như cũ, giữ kiểm tra ACL Addon, active status và trường \`delivery\` chỉ dành cho Admin. Với \`?limit=20&before=...\`, trả \`{items,nextCursor}\` dùng lookahead, giới hạn \`limit\` từ 1 đến 100, 400 nếu sai; lấy trang tiếp theo bằng ObjectId giảm dần.
+- **Frontend:** \`public/js/shop.js\` danh sách Catalog/Admin Products dùng một \`App.ui.remoteTable\`, 20 sản phẩm/lượt, tải khi cuộn 80%, abort/retry/cleanup/realtime; bỏ logic \`products.length % 200\` và nút \`Xem thêm\` tự quản. Card sản phẩm tách khỏi product editor để cuộn trang không phá form có dirty state. Giữ API checkout/cart/refund, quote/revision/idempotency và bảo mật dữ liệu giao hàng.
+- **Kiểm thử:** Chromium \`test/browser/ui3-shop-products.browser.test.js\` 55 sản phẩm fixture (53 active, 2 inactive), User/Admin, 390px, page2, ACL, legacy response, 400 invalid limit, editor tồn tại qua scroll, Socket.IO sản phẩm mới, cleanup. Hồi quy \`test/browser/commerce.test.js\` vi/en 390/1280 với checkout/refund, recent auth/lost response. Unit contracts + Fast CI.
+- **Ranh giới:** giỏ hàng có giới hạn nghiệp vụ nên không áp pagination máy móc. Shop Orders ở PR #175 tách riêng; cần nghiệm thu tích hợp hai PR trước khi merge.
+
 ## 4. Chưa hoàn tất — các đợt UI3 tiếp theo
 
 1. **Core Admin & User còn lại:** di chuyển những bảng lớn đang fetch-all, đối chiếu route/data contract, cập nhật index & cursor nếu chưa có; chống race khi search/sort/filter, socket update, permission, retry.

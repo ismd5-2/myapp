@@ -50,7 +50,8 @@
       busy = false,
       view = new URLSearchParams(location.search).get(admin ? "shopTab" : "tab") || (admin ? "products" : "catalog"),
       cart = null,
-      products = [],
+      productsPager = null,
+      productsActive = false,
       orders = [],
       next = null,
       addons = [],
@@ -66,7 +67,9 @@
     } catch (_) {}
     host.replaceChildren();
     const tabs = node("div", "", "d-flex flex-wrap gap-2 mb-5"),
-      body = node("div");
+      body = node("div"),
+      productsList = node("div", "", "d-flex flex-column gap-3");
+    productsList.dataset.ui3ShopProducts = "1";
     for (const key of admin ? ["products", "orders"] : ["catalog", "cart", "orders"]) {
       const b = button(t(key), () => {
         const url = new URL(location.href);
@@ -283,6 +286,61 @@
       body.append(form);
       productDraft = App.watchFormDraft?.(form);
     }
+    function renderProduct(p) {
+      const card = node("article", "", "card card-body mb-4");
+      card.dataset.shopProduct = p.id;
+      card.append(
+        node("h2", p.name, "fs-4 text-break"),
+        node("p", p.description, "text-break"),
+        node("strong", money(p.price), "fs-3 text-primary"),
+        node("p", t(p.kind) + (p.days ? " · " + App.t("shop.duration", { days: p.days }) : ""), "text-muted fs-7")
+      );
+      if (admin) {
+        card.append(node("span", t(p.active ? "active" : "inactive"), "badge badge-light align-self-start"));
+        if (write)
+          card.append(
+            button(t("edit"), async () => {
+              if (busy || disposed) return;
+              if (productDraft?.isDirty() && !(await App.confirm(App.t("profile.discard_changes")))) return;
+              if (disposed) return;
+              productDraft?.destroy();
+              productDraft = null;
+              editing = p;
+              render();
+              body.querySelector("input")?.focus();
+            })
+          );
+      } else {
+        const add = button(t("add_cart"), () =>
+          mutateCart(
+            cart.items.some(i => i.productId === p.id)
+              ? cart.items.map(i => ({ productId: i.productId, quantity: i.quantity }))
+              : [
+                  ...cart.items.map(i => ({ productId: i.productId, quantity: i.quantity })),
+                  { productId: p.id, quantity: 1 }
+                ]
+          )
+        );
+        add.dataset.shopAdd = "1";
+        add.disabled = busy || !!pending;
+        card.append(add);
+      }
+      productsList.append(card);
+    }
+    productsPager = App.ui.remoteTable({
+      target: productsList,
+      mode: "cursor",
+      limit: 20,
+      isActive: () => productsActive && !disposed && host.isConnected && (view === "catalog" || view === "products"),
+      fetchPage: async ({ cursor, limit, signal }) => {
+        const query = new URLSearchParams({ limit: String(limit) });
+        if (cursor) query.set("before", cursor);
+        return request(base + "/products?" + query, { signal });
+      },
+      append: items => items.forEach(renderProduct),
+      onEmpty: () => productsList.append(node("p", t("empty_products"), "text-muted")),
+      onError: fail
+    });
     function render() {
       if (disposed) return;
       syncTabs();
@@ -302,63 +360,7 @@
         body.append(node("p", App.t("shop.pending_hint", { amount: money(pending.displayTotal) }), "text-muted mb-5"));
       if (view === "catalog" || view === "products") {
         if (admin && write) productForm();
-        if (!products.length) body.append(node("p", t("empty_products"), "text-muted"));
-        for (const p of products) {
-          const card = node("article", "", "card card-body mb-4");
-          card.dataset.shopProduct = p.id;
-          card.append(
-            node("h2", p.name, "fs-4 text-break"),
-            node("p", p.description, "text-break"),
-            node("strong", money(p.price), "fs-3 text-primary"),
-            node("p", t(p.kind) + (p.days ? " · " + App.t("shop.duration", { days: p.days }) : ""), "text-muted fs-7")
-          );
-          if (admin) {
-            card.append(node("span", t(p.active ? "active" : "inactive"), "badge badge-light align-self-start"));
-            if (write)
-              card.append(
-                button(t("edit"), async () => {
-                  if (busy || disposed) return;
-                  if (productDraft?.isDirty() && !(await App.confirm(App.t("profile.discard_changes")))) return;
-                  if (disposed) return;
-                  productDraft?.destroy();
-                  productDraft = null;
-                  editing = p;
-                  render();
-                  body.querySelector("input")?.focus();
-                })
-              );
-          } else {
-            const add = button(t("add_cart"), () =>
-              mutateCart(
-                cart.items.some(i => i.productId === p.id)
-                  ? cart.items.map(i => ({ productId: i.productId, quantity: i.quantity }))
-                  : [
-                      ...cart.items.map(i => ({ productId: i.productId, quantity: i.quantity })),
-                      { productId: p.id, quantity: 1 }
-                    ]
-              )
-            );
-            add.dataset.shopAdd = "1";
-            add.disabled = busy || !!pending;
-            card.append(add);
-          }
-          body.append(card);
-        }
-        if (products.length && products.length % 200 === 0)
-          body.append(
-            button(t("more"), async () => {
-              if (busy) return;
-              busy = true;
-              try {
-                products.push(...(await request(base + "/products?before=" + products.at(-1).id)));
-              } catch (e) {
-                fail(e);
-              } finally {
-                busy = false;
-                render();
-              }
-            })
-          );
+        body.append(productsList);
       } else if (view === "cart") {
         if (cart?.limitsExceeded) body.append(node("p", t("total_limit"), "text-danger"));
         if (!cart?.items.length) body.append(node("p", t("empty_cart"), "text-muted"));
@@ -475,23 +477,25 @@
         do {
           dirty = false;
           const results = await Promise.all([
-            request(base + "/products"),
-            request(base + "/orders"),
+            view === "orders" ? request(base + "/orders") : Promise.resolve({ items: [], next: null }),
             admin ? request(base + "/addons") : request(base + "/cart")
           ]);
           if (disposed) return;
-          products = results[0];
-          orders = results[1].items;
-          next = results[1].next;
-          if (admin) addons = results[2];
+          orders = results[0].items;
+          next = results[0].next;
+          if (admin) addons = results[1];
           else {
-            cart = results[2];
+            cart = results[1];
             if (cart.userId !== userId) {
               location.reload();
               return;
             }
           }
           render();
+          if (view === "catalog" || view === "products") {
+            productsActive = true;
+            await productsPager.reload();
+          }
         } while (dirty && !disposed);
       })();
       try {
@@ -507,6 +511,7 @@
       refresh,
       cleanup() {
         disposed = true;
+        productsPager?.destroy();
         productDraft?.destroy();
         App.socket?.off(admin ? "admin:commerce-changed" : "shop:changed", changed);
         App.socket?.off("connect", changed);
