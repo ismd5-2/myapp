@@ -176,7 +176,7 @@ const pager = App.ui.remoteTable({
 
 - Admin Dashboard → Android Automation: **Script Catalog**, **Run History**, **Triggers**, **Package Library** chuyển sang \`App.ui.remoteTable({mode:"cursor",limit:10})\`; script/history sở hữu hai state độc lập, triggers/package có pager riêng; Infinite Scroll 80%, \`AbortController\`, reload khi Socket.IO/reconnect và cleanup khi rời tab.
 - Bảng script/history giữ chống trùng ID khi dữ liệu thay đổi giữa các trang và reset ID set khi reload; các nút xem, sửa, validate, publish/import/export/share/rotate/delete, confirm + recent auth, CAS revision, ACL \`android.read/write\` và mã hóa webhook secret không thay đổi.
-- API đã có sẵn cursor \`/api/admin/android-automation?limit=10\`, \`/runs?limit=10\`, \`/triggers?cursor=...\`, \`/packages/library?cursor=...\`; không thay backend Agent, không truy cập dữ liệu production khi nghiệm thu.
+- **VPS2 PASS**: Chromium mới 1/1 (28 Scripts, 27 Runs, 26 Triggers, 26 Packages, 390px, 4 trang 2 và cleanup), Chromium hồi quy S3 1/1 (vi/en, 390/1280, light/dark, nghiệp vụ, ACL), Fast CI 63/63 sau rebase lên main Android Agent #192; test riêng cổng MongoDB 27018 (không chạm fixture 27017), dọn khi xong.\n- API đã có sẵn cursor \`/api/admin/android-automation?limit=10\`, \`/runs?limit=10\`, \`/triggers?cursor=...\`, \`/packages/library?cursor=...\`; không thay backend Agent, không truy cập dữ liệu production khi nghiệm thu.
 
 ## 4. Chưa hoàn tất — các đợt UI3 tiếp theo
 
