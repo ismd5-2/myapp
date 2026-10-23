@@ -1,3 +1,7 @@
+## Current recovery status — 2026-10-24
+
+Repository is now isrsa/myapp. PR #178 merged as928769540af85f6c97a7a0ffae6e5fa3b8dee197 after native/Fast/Agent CI PASS; merged-main CI also PASS. The native public update feed is active: latest.json and APK return200 with code13/0.5.1 and the verified SHA-256 below. Source/toolchain restoration and fail-closed signer profiles are documented in [ANDROID_A3_RECOVERY.md](ANDROID_A3_RECOVERY.md). The original A3 private key remains unavailable: no old-A3 in-place upgrade or phone/passkey acceptance is claimed. Earlier CI/quota/401 notes below record the pre-restoration state.
+
 # Native Android — Morphe appearance and updates
 
 Version: 0.5.1-Morphe / code 13 · 2026-10-23 · package com.ismd5.app.
