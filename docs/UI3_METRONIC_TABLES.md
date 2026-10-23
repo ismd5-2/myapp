@@ -1,0 +1,68 @@
+# UI3 — Khởi tạo DataTables + Remote Pagination + Infinite Scroll 80%
+
+**Repository:** isbase64/myapp. **Base:** `main@ecba122`. **Liên kết:** [Issue #104](https://github.com/isbase64/myapp/issues/104). **Trạng thái:** giai đoạn đầu, chưa hoàn tất UI3 trên toàn hệ thống và chưa triển khai production.
+
+## 1. Phân quyền sở hữu state (không có hai paginator)
+
+| Loại bảng | Điều khiển cuộn/phân trang | Tải tài nguyên | Nên dùng |
+| --- | --- | --- | --- |
+| Dữ liệu nhiều, API hỗ trợ cursor/page | `App.ui.remoteTable`, bên trong chỉ tạo **một** `App.infiniteTable` | Metronic shell đang có, không tự thêm DataTables | Mặc định cho bảng/danh sách mới |
+| Tĩnh, nhỏ, đã giới hạn tại nguồn | `App.ui.staticDataTable` | Lazy-load `datatables.bundle.css/js` Metronic 8.2.1 | Khi cần tìm kiếm/sắp xếp tại client |
+| Bảng từ addon cũ đã ổn định | `App.infiniteTable` hiện tại | Không thay đổi tự động | Chuyển dần theo Issue #104 |
+| Nhiều nghìn hàng, cao đều | Thiết kế riêng sau performance/a11y measurement | Chưa bật virtual scroll | Chưa nằm trong đợt khởi tạo |
+
+**Không kết hợp** DataTables nội bộ với `App.infiniteTable` trên cùng bảng. Không tải tất cả records vào DOM để ẩn/hiện 10 dòng rồi tự gọi là server-side pagination.
+
+## 2. API component dùng chung
+
+`App.ui.remoteTable({target,mode,limit,fetchPage,append,query?,reset?,onEmpty?,onError?,isActive?,owner?})`:
+
+- Mặc định **10 bản ghi/lô**, kiểm soát khoảng 1–100; theo dõi scroll qua `App.infiniteTable` ngưỡng **80%** của bảng.
+- Chế độ `cursor`: hợp đồng `{items,nextCursor}`; cursor không tiến hoặc sai hợp đồng gây lỗi và Retry (không tăng trang). Chế độ `page`: `{items,total}` hoặc `{items,hasMore}`.
+- `reload(query)`: abort request cũ, tăng generation, xóa DOM/bộ đếm/cursor, tạo một observer mới; callback cũ dù không chịu abort cũng không được render dữ liệu cũ.
+- Request thành công nhưng `append` lỗi thì không được tăng cursor/page. Khi thất bại, dùng spinner + nút Retry Metronic của `App.infiniteTable`; không retry vô hạn.
+- `destroy()`: abort request đang tải, hủy observer/listeners; `owner.onCleanup` có thể nhận `destroy` để tự dọn khi chuyển route.
+- `fetchPage` nhận `{cursor,page,limit,query,signal}` và phải truyền `signal` vào API GET. Không tự gắn URL/API từ DOM, không đổi grant/owner validation ở backend.
+
+`App.ui.staticDataTable(table, options)`:
+
+- Chỉ cho bảng DOM static; lazy-load bundle DataTables gói sẵn, dùng tìm kiếm/sắp xếp client. Mặc định tắt client paging vì danh sách đã giới hạn.
+- Từ chối `ajax`, `serverSide` hoặc `paging` ở adapter này, từ chối bảng có `data-app-infinite-remote` và instance plugin trùng.
+- `destroy()` hủy instance; owner lifecycle có thể đăng ký cleanup. **Đây không phải cách thay thế phân trang API cho bảng lớn.**
+
+Ví dụ:
+
+```js
+const pager = App.ui.remoteTable({
+  target: tbody,
+  mode: "cursor",
+  limit: 10,
+  fetchPage: ({ cursor, limit, signal }) => {
+    const query = new URLSearchParams({ limit: String(limit) });
+    if (cursor) query.set("cursor", cursor);
+    return App.request("/api/admin/configs?" + query, { signal }).then(r => r.data);
+  },
+  append: items => items.forEach(renderRow),
+  onEmpty: () => showEmptyState()
+});
+// Sau bộ lọc thay đổi: await pager.reload({ search: search.value });
+// Khi rời trang: pager.destroy();
+```
+
+## 3. Pilot hoàn thành trong đợt khởi tạo
+
+- **Admin → Website → Cấu hình** (`public/js/admin/website.js`): thay logic cursor/thêm trang riêng bằng `App.ui.remoteTable`. Không đổi API `GET /api/admin/configs?limit=10&cursor=...`, không thay phân quyền/hiển thị secret, không thay form mutate hoặc action menu.
+- Chromium authenticated fixture VPS2 đã kiểm tra >27 records trong MongoDB, **trang đầu đúng 10**, cuộn viewport 390px nạp trang kế bằng cursor và chuyển sang tab Website dọn sentinel/observer.
+- Test `test/browser/ui3-remote-table.browser.test.js`: cursor 26 bản ghi, lỗi mạng rồi retry, trang cuối, đổi query khi pending, abort, phân trang offset/page, không request trùng.
+- Test `test/browser/ui3-datatables.browser.test.js`: tải **bundle Metronic DataTables thật**, tìm kiếm 3 dòng tĩnh, 1 lần JS/CSS, không song song paging, cleanup plugin.
+- Ma trận kiểm kê tái tạo bằng `node scripts/audit-ui3-tables.js --write`: [UI3_TABLE_INVENTORY.md](UI3_TABLE_INVENTORY.md).
+
+## 4. Chưa hoàn tất — các đợt UI3 tiếp theo
+
+1. **Core Admin & User:** di chuyển những bảng lớn đang fetch-all, đối chiếu route/data contract, cập nhật index & cursor nếu chưa có; chống race khi search/sort/filter, socket update, permission, retry.
+2. **Installed Addons:** kiểm tra đúng gói `ui.js` và version đang cài, không nhận source trong `examples/addons` là đã chạy; nâng cấp từng addon bằng backup/trust/rollback riêng.
+3. **Lớp DataTables phức tạp:** nếu dùng server-side DataTables, thiết kế **một state owner** riêng (sorting/search API + infinite-scrolling integration) và test trước, không bật dual paging.
+4. **Virtual scrolling:** chỉ sau khi đo bảng hàng nghìn dòng, hàng cố định, overscan và hỗ trợ bàn phím/focus, tooltip/KTMenu.
+5. **Đầy đủ nghiệm thu:** vi/en light/dark 320/390/1280, scroll window và container, API offline/online, sort/filter, dữ liệu thay đổi giữa trang, quyền 403, mobile, a11y. Android Native cần danh sách riêng (LazyColumn/RecyclerView).
+
+**Quy tắc release:** Fast CI và kiểm thử liên quan; Full CI chỉ theo yêu cầu. PR đầu tiên là bước nền tảng **không phải UI3 complete**. Không merge hoặc deploy production chỉ vì các bài fixture đã PASS.

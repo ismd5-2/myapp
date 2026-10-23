@@ -1,0 +1,37 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const root = path.resolve(__dirname, "../..");
+const source = file => fs.readFileSync(path.join(root, file), "utf8");
+
+test("UI3 one paging owner and no eager global DataTables initialization", () => {
+  const registry = source("public/js/ui-components.js");
+  assert.match(registry, /remoteOwners = new WeakMap/);
+  assert.match(registry, /remoteOwners\.has\(target\)/);
+  assert.match(registry, /remoteOwners\.delete\(target\)/);
+  assert.match(registry, /options\.owner\?\.onCleanup\?\.\(destroy\)/);
+  assert.match(registry, /await ensureAssets\("datatables"\)/);
+  assert.match(registry, /if \(options\.ajax \|\| options\.serverSide \|\| options\.paging\)/);
+  assert.doesNotMatch(registry, /DOMContentLoaded[^\n]*DataTable\(/);
+});
+
+test("UI3 Website Configs uses remote cursor API, not dual scroll state", () => {
+  const website = source("public/js/admin/website.js");
+  assert.match(website, /configsInfinite = App\.ui\.remoteTable\(/);
+  assert.match(website, /fetchPage: \(\{ cursor, limit, signal \}\)/);
+  assert.match(website, /request\("\/api\/admin\/configs\?" \+ query\.toString\(\), \{ signal \}\)/);
+  assert.match(website, /configsInfinite\?\.destroy\(\)/);
+  assert.doesNotMatch(website, /configsInfinite = App\.infiniteTable\(/);
+});
+
+test("UI3 inventory is reproducible and documents the remaining production scope", () => {
+  const report = source("docs/UI3_TABLE_INVENTORY.md");
+  const policy = source("docs/UI_CONVENTIONS.md");
+  assert.match(report, /file ứng viên/);
+  assert.match(report, /Addon source \(not installed\)/);
+  assert.match(report, /Android Native/);
+  assert.match(policy, /App\.ui\.remoteTable/);
+  assert.match(policy, /App\.ui\.staticDataTable/);
+});

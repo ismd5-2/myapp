@@ -1,5 +1,7 @@
 # Giai đoạn 2 — kiểm kê bảng và phân trang thật (Issue #104)
 
+**Tiếp nối UI3 (23/10/2026):** đã khởi tạo shared `App.ui.remoteTable` cho API cursor/page và adapter `App.ui.staticDataTable` lazy-load bundle Metronic, áp dụng pilot Admin → Website → Cấu hình; Chrome fixture >27 bản ghi, 10 dòng/lô, cuộn 80%, cleanup PASS. Xem [UI3_METRONIC_TABLES.md](UI3_METRONIC_TABLES.md) và [UI3_TABLE_INVENTORY.md](UI3_TABLE_INVENTORY.md) (42 file ứng viên, chưa phải toàn bộ bảng runtime). Issue #104 **vẫn OPEN**, không tự nâng 18 installed Addons trên production.
+
 Ngày bắt đầu: 17/10/2026. **Đang triển khai, chưa nghiệm thu toàn hệ thống.** Đích: mọi danh sách dữ liệu lớn được phân trang/cursor tại API, tải tiếp khi cuộn 80% theo từng bảng, không chỉ ẩn 10 dòng đã fetch; xem `docs/UI_CONVENTIONS.md`.
 
 ## Kiểm kê sơ bộ, tái tạo được
