@@ -141,6 +141,13 @@ const pager = App.ui.remoteTable({
 - **Nghiệm thu mới:** \`test/browser/ui3-deposits.browser.test.js\`, Mongo replica set fixture 43 yêu cầu, vi/390, user/Admin 20 dòng/trang, tải trang 2, sự kiện realtime mới, cleanup và không overflow, PASS 1/1.
 - **Hồi quy tài chính đầy đủ PASS:** test/browser/wallet-deposits.test.js kiểm tra vi/en 390/1280, tạo và duyệt có recent-auth, không cộng tiền khi hủy, chống cộng trùng, realtime, retry khi mất phản hồi và ACL read-only. Bài test cuộn nút duyệt vào hit area nhìn thấy thực sự để tránh fixed mobile bottom nav che điểm click.
 
+### Đợt 10 — Admin Addons installed runtime (VPS2, PR tách riêng)
+
+- **Kiểm kê thực tế:** ngày 23/10/2026 kiểm tra read-only collection \`Addon\` trên MongoDB production VPS1: **18 Addons cài đặt, 18 đang bật**. Đây là installed runtime, không suy từ \`examples/addons\`. Không đọc/ghi cài đặt bí mật, không thay dữ liệu addon production.
+- **UI:** \`public/js/addon-manager.js\` chuyển danh sách cài đặt sang **một \`App.ui.remoteTable\`** (\`mode:"cursor"\`, 10 addon/lượt, tự tải khi scroll 80%, abort signal, retry, destroy). API \`GET /api/admin/addons?limit=10&cursor=...\` đã có sẵn; không sửa endpoint và không thay nghiệp vụ install/uninstall/enable/disable/trust/setting/presentation/backup.
+- **Chromium fixture:** \`test/browser/ui3-addon-runtime.browser.test.js\` kiểm tra 27 Addons phân trang theo cursor, viewport 390, không trùng card và cleanup sau khi chuyển tab. \`test/browser/addon-governance-admin.test.js\` hồi quy hiển thị trust/budget/quarantine với vi/en trên mobile.
+- **Ranh giới:** UI3 vẫn còn 18 Addons *riêng* cần đánh giá các bảng nội bộ khi đang được cài đặt; việc chuẩn hóa danh sách cài đặt trong Admin không chứng minh các bảng của từng Addon đã đạt.
+
 ## 4. Chưa hoàn tất — các đợt UI3 tiếp theo
 
 1. **Core Admin & User còn lại:** di chuyển những bảng lớn đang fetch-all, đối chiếu route/data contract, cập nhật index & cursor nếu chưa có; chống race khi search/sort/filter, socket update, permission, retry.
