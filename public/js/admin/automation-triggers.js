@@ -6,8 +6,7 @@ window.AndroidAutomationTriggerPanel = (ctx, selection) => {
   const writer = hasGrant("android.write");
   let disposed = false,
     busy = false,
-    pager = null,
-    generation = 0;
+    pager = null;
   const live = () => !disposed && ctx.isActive("automation");
   const fail = e => {
     if (live() && e?.name !== "AbortError") note(e?.message || t("failed"), true);
@@ -159,19 +158,18 @@ window.AndroidAutomationTriggerPanel = (ctx, selection) => {
     });
   }
   async function refresh() {
-    const index = ++generation;
-    pager?.destroy();
-    body.replaceChildren();
-    let cursor = null,
-      hasMore = true;
-    pager = App.infiniteTable({
+    if (pager) return pager.reload();
+    pager = App.ui.remoteTable({
       target: body,
-      threshold: 0.8,
-      hasMore: () => live() && hasMore && index === generation,
-      loadMore: async () => {
-        const data = await request(base + (cursor ? "?cursor=" + encodeURIComponent(cursor) : ""));
-        if (!live() || index !== generation) return;
-        for (const row of data.items || []) {
+      mode: "cursor",
+      limit: 10,
+      isActive: live,
+      fetchPage: async ({ cursor, signal }) => {
+        const result = await request(base + (cursor ? "?cursor=" + encodeURIComponent(cursor) : ""), { signal });
+        return { items: result.items || [], nextCursor: result.cursor };
+      },
+      append: items => {
+        for (const row of items) {
           const tr = node("tr");
           tr.dataset.triggerId = row.id;
           const last = t("trigger_result_" + row.lastResult) + (row.reason ? " · " + row.reason : "");
@@ -208,12 +206,11 @@ window.AndroidAutomationTriggerPanel = (ctx, selection) => {
           tr.append(cell);
           body.append(tr);
         }
-        cursor = data.cursor;
-        hasMore = data.hasMore === true;
         lock();
-      }
+      },
+      onError: fail
     });
-    await pager.check(true);
+    return pager.ready;
   }
   const changed = () => {
     if (live()) refresh().catch(fail);
@@ -225,7 +222,6 @@ window.AndroidAutomationTriggerPanel = (ctx, selection) => {
     refresh,
     cleanup() {
       disposed = true;
-      generation++;
       pager?.destroy();
       App.socket?.off("android:automation-triggers", changed);
       App.socket?.off("connect", changed);

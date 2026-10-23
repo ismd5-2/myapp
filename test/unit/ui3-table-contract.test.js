@@ -320,3 +320,31 @@ test("UI3 Android Automation Batches use separate cursor owners and cleanup", ()
   assert.match(src, /requestId: crypto\.randomUUID\(\)/);
   assert.doesNotMatch(src, /App\.infiniteTable\(/);
 });
+
+test("UI3 Android Automation scripts and runs use two separate cursor owners", () => {
+  const src = source("public/js/admin/automation.js");
+  assert.match(src, /const control = App\.ui\.remoteTable\(/);
+  assert.match(src, /mode: "cursor"/);
+  assert.match(src, /limit: 10/);
+  assert.match(src, /fetchPage: async \(\{ cursor, limit, signal \}\)/);
+  assert.match(src, /reset: \(\) => \{/);
+  assert.match(src, /ids\.clear\(\)/);
+  assert.match(src, /listPager\?\.destroy\(\)/);
+  assert.match(src, /historyPager\?\.destroy\(\)/);
+  assert.match(src, /return existing\.reload\(\)/);
+});
+
+test("UI3 Android Automation Triggers and Package Library use cursor owners and preserve controls", () => {
+  for (const path of ["public/js/admin/automation-triggers.js", "public/js/admin/automation-packages.js"]) {
+    const src = source(path);
+    assert.match(src, /pager = App\.ui\.remoteTable\(/);
+    assert.match(src, /mode: "cursor"/);
+    assert.match(src, /limit: 10/);
+    assert.match(src, /fetchPage: async \(\{ cursor, signal \}\)/);
+    assert.match(src, /return pager\.reload\(\)/);
+    assert.match(src, /return pager\.ready/);
+    assert.match(src, /pager\?\.destroy\(\)/);
+    assert.match(src, /App\.ensureRecentAuth\(\)/);
+    assert.doesNotMatch(src, /App\.infiniteTable\(/);
+  }
+});

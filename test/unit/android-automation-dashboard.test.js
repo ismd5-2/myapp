@@ -84,10 +84,16 @@ function buildMock() {
       ensureRecentAuth: async () => true,
       confirm: async () => true,
       prompt: async () => "1",
-      infiniteTable: options => ({
-        check: async () => options.loadMore(),
-        destroy() {}
-      })
+      ui: {
+        remoteTable: options => {
+          const reload = async () => {
+            options.reset?.();
+            const result = await options.fetchPage({ cursor: null, limit: options.limit });
+            await options.append(result.items, { page: 1, result });
+          };
+          return { ready: reload(), reload, destroy() {} };
+        }
+      }
     },
     request: async uri => {
       endpoints.push(uri);
@@ -153,5 +159,6 @@ test("S3 remains server/dashboard only with no bundled APK behavior", () => {
   assert(!source.includes("adb shell"));
   assert(!source.includes("Runtime.exec"));
   assert(!source.includes("new Function("));
-  assert(source.includes("threshold: 0.8"));
+  assert(source.includes('mode: "cursor"'));
+  assert(source.includes("App.ui.remoteTable"));
 });
