@@ -101,6 +101,14 @@ const pager = App.ui.remoteTable({
 - **Nghiệm thu:** unit hợp đồng UI3 + system tasks; Chromium System Tasks 27 bản ghi, cuộn trang kế, tiến độ realtime 57% không mất trang đã tải, tác vụ mới xuất hiện và dọn socket listener; Chromium Database Explorer 27+ collections vi/1280 và en/390, page 2, lọc/mở Workbench và masking. MongoDB fixture biệt lập trên VPS2.
 - **Còn lại:** Docker Inventory host-agent snapshot (cần bảo toàn giám sát realtime/compat legacy trước khi chuyển API), User Dashboard, 18 installed Addons runtime và Android Native cùng matrix visual/production; UI3 vẫn Draft.
 
+### Đợt 8 — Docker Inventory server cursor + metadata watch (VPS2)
+
+- **API tương thích:** \`GET /api/admin/core/docker/inventory\` không có tham số vẫn trả snapshot host-agent đầy đủ (tối đa 20 × 100 host page), giữ \`docker.read\` và phân quyền cũ.
+- **API remote mới:** \`GET /api/admin/core/docker/inventory?limit=10&cursor=...&q=...&state=...&project=...\` chỉ trả \`{items,nextCursor,filteredTotal,status,total,host,collectedAt,hasMore,projects}\`. Lọc trên snapshot đã được agent thu thập ở server, sắp xếp theo containerId cố định để phân trang không bị trùng trong tình huống host update. Đây không phải MongoDB query; cần lưu ý snapshot của host có thể đổi giữa các lần tải và agent có giới hạn 2000 container.
+- **Socket.IO backward-compatible:** watch \`true\` giữ payload full cho client cũ; watch \`"summary"\` chỉ gửi metadata và danh sách project để giao diện mới reload qua API trang đầu mỗi kỳ cập nhật; dừng theo \`false\`. Giữ authorization \`docker.read\` và reconnect.
+- **Frontend:** chuyển khỏi bộ đếm \`shown/filtered\`, chỉ một \`App.ui.remoteTable\` (10 dòng, cuộn 80%, abort/retry, cleanup). Giữ thao tác approval/run/build, Docker logs/details và menu hành động, không thay đổi cơ chế quản lý Docker.
+- **Nghiệm thu:** unit service cursor/filter/legacy/summary watch và Chromium UI 27 container, page 2, filter state, metadata Socket.IO, viewport 390px, cleanup. Không gọi Docker mutable operations.
+
 ## 4. Chưa hoàn tất — các đợt UI3 tiếp theo
 
 1. **Core Admin & User còn lại:** di chuyển những bảng lớn đang fetch-all, đối chiếu route/data contract, cập nhật index & cursor nếu chưa có; chống race khi search/sort/filter, socket update, permission, retry.

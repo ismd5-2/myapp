@@ -155,3 +155,20 @@ test("UI3 Database Explorer uses shared cursor paging for database and collectio
   assert.match(src, /databaseInfinite\?\.destroy\(\)/);
   assert.doesNotMatch(src, /App\.infiniteTable\(/);
 });
+
+test("UI3 Docker Inventory uses server cursor and metadata-only realtime without modifying Docker controls", () => {
+  const ui = source("public/js/admin-docker.js");
+  const svc = source("services/dockerInventory.js");
+  const realtime = source("services/realtime.js");
+  assert.match(ui, /infinite = App\.ui\.remoteTable\(/);
+  assert.match(ui, /limit: 10/);
+  assert.match(ui, /fetchPage: async \(\{ cursor, limit, query, signal \}\)/);
+  assert.match(ui, /"\/api\/admin\/core\/docker\/inventory\?" \+ params/);
+  assert.match(ui, /infinite\.reload\(/);
+  assert.match(ui, /infinite\?\.destroy\(/);
+  assert.match(ui, /"system:docker-inventory-watch", "summary"/);
+  assert.doesNotMatch(ui, /App\.infiniteTable\(/);
+  assert.match(svc, /const summaryWatchers = new WeakSet\(\)/);
+  assert.match(svc, /const cursor = filterText\(query\.cursor, 128\)/);
+  assert.match(realtime, /dockerInventory\.subscribe\(socket, enabled === "summary"\)/);
+});

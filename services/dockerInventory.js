@@ -4,6 +4,7 @@ const permissions = require("./permissionEngine");
 const AppError = require("./appError");
 
 const watchers = new Set();
+const summaryWatchers = new WeakSet();
 const PAGE_SIZE = 100;
 const MAX_PAGES = 20;
 let timer = null;
@@ -77,8 +78,58 @@ async function snapshot(fresh = false) {
   return pending;
 }
 
+function summarize(data) {
+  return {
+    status: data.status,
+    host: data.host,
+    collectedAt: data.collectedAt,
+    total: data.total,
+    hasMore: data.hasMore,
+    projects: [...new Set((data.containers || []).map(item => item.project).filter(Boolean))].sort()
+  };
+}
+function filterText(value, max = 100) {
+  const text = String(value || "").trim();
+  if (text.length > max) throw new AppError(400, "errors.validation");
+  return text;
+}
+async function page(query = {}) {
+  const limit = query.limit === undefined ? 10 : Number(query.limit);
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new AppError(400, "errors.validation");
+  const state = filterText(query.state);
+  if (state && !["all", "running", "exited"].includes(state)) throw new AppError(400, "errors.validation");
+  const project = filterText(query.project);
+  const q = filterText(query.q).toLocaleLowerCase();
+  const cursor = filterText(query.cursor, 128);
+  if (cursor && !/^[a-zA-Z0-9_.:-]+$/.test(cursor)) throw new AppError(400, "errors.validation");
+  const data = await snapshot();
+  const sorted =
+    data.status === "online"
+      ? data.containers
+          .filter(item => {
+            if (state && state !== "all" && item.state !== state) return false;
+            if (project && project !== "all" && item.project !== project) return false;
+            return [item.name, item.image, item.project, item.service, item.containerId].some(value =>
+              String(value || "")
+                .toLocaleLowerCase()
+                .includes(q)
+            );
+          })
+          .sort((a, b) => String(a.containerId).localeCompare(String(b.containerId)))
+      : [];
+  const remaining = cursor ? sorted.filter(item => String(item.containerId).localeCompare(cursor) > 0) : sorted;
+  const items = remaining.slice(0, limit);
+  return {
+    ...summarize(data),
+    items,
+    filteredTotal: sorted.length,
+    nextCursor: remaining.length > limit && items.length ? String(items.at(-1).containerId) : null
+  };
+}
 async function list(req) {
   if (!permissions.can(req.user, "docker.read")) throw new AppError(403, "errors.forbidden");
+  const query = req.query || {};
+  if (["limit", "cursor", "q", "state", "project"].some(key => query[key] !== undefined)) return page(query);
   return snapshot(true);
 }
 
@@ -86,23 +137,27 @@ async function publish() {
   if (!watchers.size) return;
   const data = await snapshot(true);
   for (const socket of watchers) {
-    if (permitted(socket)) socket.emit("system:docker-inventory", data);
+    if (permitted(socket)) socket.emit("system:docker-inventory", summaryWatchers.has(socket) ? summarize(data) : data);
     else unsubscribe(socket);
   }
 }
 
-async function subscribe(socket) {
+async function subscribe(socket, summaryOnly = false) {
   if (!permitted(socket)) throw new AppError(403, "errors.forbidden");
   watchers.add(socket);
+  if (summaryOnly) summaryWatchers.add(socket);
+  else summaryWatchers.delete(socket);
   if (!timer) {
     timer = setInterval(() => publish().catch(() => {}), 15000);
     timer.unref?.();
   }
-  return snapshot();
+  const data = await snapshot();
+  return summaryOnly ? summarize(data) : data;
 }
 
 function unsubscribe(socket) {
   watchers.delete(socket);
+  summaryWatchers.delete(socket);
   if (!watchers.size && timer) {
     clearInterval(timer);
     timer = null;
@@ -115,4 +170,4 @@ function close() {
   timer = null;
 }
 
-module.exports = { list, snapshot, subscribe, unsubscribe, close, offline };
+module.exports = { list, page, summarize, snapshot, subscribe, unsubscribe, close, offline };
