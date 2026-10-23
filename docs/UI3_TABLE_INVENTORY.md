@@ -2,7 +2,7 @@
 
 > Tạo tự động với `node scripts/audit-ui3-tables.js --write`. Đây là **danh sách file ứng viên**, không phải báo cáo nghiệm thu mọi bảng/API. Các API tìm thấy bằng regex là URL cùng file, có thể không trực tiếp phục vụ bảng. Android Native, runtime installed Addons, template động cần kiểm tra riêng.
 
-**Snapshot:** 42 file ứng viên; 54 dấu hiệu tạo bảng; 31 file có `App.infiniteTable`; 1 lời gọi DataTables trực tiếp. Không đếm các bảng embedded trong vendor Metronic.
+**Snapshot:** 42 file ứng viên; 54 dấu hiệu tạo bảng; 30 file có `App.infiniteTable`; 1 lời gọi DataTables trực tiếp. Không đếm các bảng embedded trong vendor Metronic.
 
 | Source file | Nhóm | Bảng / Infinite / DataTables | API candidate trong cùng file | Trạng thái UI3 |
 | --- | --- | ---: | --- | --- |
@@ -28,8 +28,8 @@
 | `public/js/admin/seo.js` | Core Admin/User | 1 / 0 / 0 | `/api/admin/seo`, `/api/admin/seo/`, `/api/admin/seo/preview`, `/api/admin/seo/export` | Chưa chứng minh remote paging; xét ngoại lệ static |
 | `public/js/admin/system.js` | Core Admin/User | 3 / 3 / 0 | `/api/admin/cron/preview`, `/api/admin/cron`, `/api/admin/cron/`, `/api/admin/backups` | Có helper 80%; chưa chứng minh API/lifecycle trong runtime |
 | `public/js/admin/users.js` | Core Admin/User | 1 / 1 / 0 | `/api/admin/users/`, `/api/admin/permissions`, `/api/admin/users` | Có helper 80%; chưa chứng minh API/lifecycle trong runtime |
-| `public/js/admin/wallets.js` | Core Admin/User | 1 / 1 / 0 | `/api/admin/wallets` | Có helper 80%; chưa chứng minh API/lifecycle trong runtime |
-| `public/js/admin/website.js` | Core Admin/User | 1 / 0 / 0 | `/api/admin/configs/`, `/api/admin/configs`, `/api/admin/site-settings`, `/api/admin/site-code` | Pilot: Configs dùng remote pager cursor, browser verified |
+| `public/js/admin/wallets.js` | Core Admin/User | 1 / 0 / 0 | `/api/admin/wallets` | UI3 pilot: server-side remote pager, Chromium fixture verified |
+| `public/js/admin/website.js` | Core Admin/User | 1 / 0 / 0 | `/api/admin/configs/`, `/api/admin/configs`, `/api/admin/site-settings`, `/api/admin/site-code` | UI3 pilot: server-side remote pager, Chromium fixture verified |
 | `public/js/api-management.js` | Core Admin/User | 2 / 2 / 0 | `/api/admin/core/api-management`, `/api/core/openapi` | Có helper 80%; chưa chứng minh API/lifecycle trong runtime |
 | `public/js/audit-log.js` | Core Admin/User | 2 / 1 / 0 | `/api/admin/audit` | Có helper 80%; chưa chứng minh API/lifecycle trong runtime |
 | `public/js/core-platform.js` | Core Admin/User | 1 / 4 / 0 | `/api/admin/core/load-balancer/actions`, `/api/admin/core/load-balancer/configuration`, `/api/admin/core/load-balancer`, `/api/admin/core/repair/missing_indexes/run` | Có helper 80%; chưa chứng minh API/lifecycle trong runtime |

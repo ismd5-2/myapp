@@ -4,12 +4,12 @@
 
 ## 1. Phân quyền sở hữu state (không có hai paginator)
 
-| Loại bảng | Điều khiển cuộn/phân trang | Tải tài nguyên | Nên dùng |
-| --- | --- | --- | --- |
-| Dữ liệu nhiều, API hỗ trợ cursor/page | `App.ui.remoteTable`, bên trong chỉ tạo **một** `App.infiniteTable` | Metronic shell đang có, không tự thêm DataTables | Mặc định cho bảng/danh sách mới |
-| Tĩnh, nhỏ, đã giới hạn tại nguồn | `App.ui.staticDataTable` | Lazy-load `datatables.bundle.css/js` Metronic 8.2.1 | Khi cần tìm kiếm/sắp xếp tại client |
-| Bảng từ addon cũ đã ổn định | `App.infiniteTable` hiện tại | Không thay đổi tự động | Chuyển dần theo Issue #104 |
-| Nhiều nghìn hàng, cao đều | Thiết kế riêng sau performance/a11y measurement | Chưa bật virtual scroll | Chưa nằm trong đợt khởi tạo |
+| Loại bảng                             | Điều khiển cuộn/phân trang                                          | Tải tài nguyên                                      | Nên dùng                            |
+| ------------------------------------- | ------------------------------------------------------------------- | --------------------------------------------------- | ----------------------------------- |
+| Dữ liệu nhiều, API hỗ trợ cursor/page | `App.ui.remoteTable`, bên trong chỉ tạo **một** `App.infiniteTable` | Metronic shell đang có, không tự thêm DataTables    | Mặc định cho bảng/danh sách mới     |
+| Tĩnh, nhỏ, đã giới hạn tại nguồn      | `App.ui.staticDataTable`                                            | Lazy-load `datatables.bundle.css/js` Metronic 8.2.1 | Khi cần tìm kiếm/sắp xếp tại client |
+| Bảng từ addon cũ đã ổn định           | `App.infiniteTable` hiện tại                                        | Không thay đổi tự động                              | Chuyển dần theo Issue #104          |
+| Nhiều nghìn hàng, cao đều             | Thiết kế riêng sau performance/a11y measurement                     | Chưa bật virtual scroll                             | Chưa nằm trong đợt khởi tạo         |
 
 **Không kết hợp** DataTables nội bộ với `App.infiniteTable` trên cùng bảng. Không tải tất cả records vào DOM để ẩn/hiện 10 dòng rồi tự gọi là server-side pagination.
 
@@ -56,6 +56,13 @@ const pager = App.ui.remoteTable({
 - Test `test/browser/ui3-remote-table.browser.test.js`: cursor 26 bản ghi, lỗi mạng rồi retry, trang cuối, đổi query khi pending, abort, phân trang offset/page, không request trùng.
 - Test `test/browser/ui3-datatables.browser.test.js`: tải **bundle Metronic DataTables thật**, tìm kiếm 3 dòng tĩnh, 1 lần JS/CSS, không song song paging, cleanup plugin.
 - Ma trận kiểm kê tái tạo bằng `node scripts/audit-ui3-tables.js --write`: [UI3_TABLE_INVENTORY.md](UI3_TABLE_INVENTORY.md).
+
+### Đợt 2 — Admin Wallets
+
+- **Admin → Ví người dùng** (`public/js/admin/wallets.js`): thay bộ đếm page và `App.infiniteTable` trực tiếp bằng `App.ui.remoteTable({ mode: "page", limit: 10 })`. Giữ nguyên endpoint `GET /api/admin/wallets?page=&limit=&search=`, quyền `wallets.read/write`, search, realtime, xem chi tiết, form điều chỉnh, recent-auth, idempotency key và sự kiện ví.
+- `test/browser/ui3-wallets.browser.test.js`: MongoDB fixture có 27 tài khoản + Admin, xác nhận remote paging 10 dòng, cuộn trang kế, search lọc bản ghi ở trang xa và reset trang 1, không overflow ở viewport 390px.
+- `test/browser/wallet.test.js` là bài hồi quy nghiệp vụ riêng. Trong VPS2 hiện bài này **timeout tại dòng 82 sau thao tác điều chỉnh số dư**, và đối chứng cùng Mongo replica-set trên **main@ecba122 chưa có UI3** cũng timeout giống hệt. Không coi bài này PASS; không sửa nghiệp vụ tài chính trong UI3 khi chưa xác định nguyên nhân. Test pagination riêng ở trên PASS.
+- Cả hai pilot Configs và Wallets giờ dùng cùng một state owner; khi rời màn hình/dừng module đều hủy pager/observer và bỏ request cũ qua AbortController/generation.
 
 ## 4. Chưa hoàn tất — các đợt UI3 tiếp theo
 

@@ -35,3 +35,15 @@ test("UI3 inventory is reproducible and documents the remaining production scope
   assert.match(policy, /App\.ui\.remoteTable/);
   assert.match(policy, /App\.ui\.staticDataTable/);
 });
+
+test("UI3 Admin Wallets adopts shared page pager without altering account operations", () => {
+  const src = source("public/js/admin/wallets.js");
+  assert.match(src, /infinite = App\.ui\.remoteTable\(/);
+  assert.match(src, /mode: "page"/);
+  assert.match(src, /limit: 10/);
+  assert.match(src, /fetchPage: \(\{ page, limit, signal \}\)/);
+  assert.match(src, /\/api\/admin\/wallets\?page=/);
+  assert.match(src, /await infinite\.ready/);
+  assert.match(src, /infinite\?\.destroy\(\)/);
+  assert.doesNotMatch(src, /infinite = App\.infiniteTable\(/);
+});

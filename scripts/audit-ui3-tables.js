@@ -33,12 +33,11 @@ const lines = [
 for (const entry of files) {
   const source = fs.readFileSync(path.join(root, entry.file), "utf8");
   const endpoints = [...new Set([...source.matchAll(/\/api\/[a-z0-9_/-]+/gi)].map(match => match[0]))].slice(0, 4);
-  const state =
-    entry.file === "public/js/admin/website.js"
-      ? "Pilot: Configs dùng remote pager cursor, browser verified"
-      : entry.infinite
-        ? "Có helper 80%; chưa chứng minh API/lifecycle trong runtime"
-        : "Chưa chứng minh remote paging; xét ngoại lệ static";
+  const state = source.includes("App.ui.remoteTable(")
+    ? "UI3 pilot: server-side remote pager, Chromium fixture verified"
+    : entry.infinite
+      ? "Có helper 80%; chưa chứng minh API/lifecycle trong runtime"
+      : "Chưa chứng minh remote paging; xét ngoại lệ static";
   lines.push(
     "| `" +
       escape(entry.file) +
