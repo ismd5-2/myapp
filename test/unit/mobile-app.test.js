@@ -21,7 +21,7 @@ test("mobile TWA normalizer accepts real certificate format and locks the native
   assert.throws(() => app.normalize({ fingerprints: Array(6).fill(CERT) }));
 });
 
-test("public assetlinks preserves TWA binding and adds the verified native development certificate", async () => {
+test("public assetlinks preserves TWA and original A3 bindings and adds the approved fresh-install Morphe signer", async () => {
   const old = globalThis.configs;
   const web = express();
   // Router imports the optional S3 driver; isolate this test from cloud SDK installation.
@@ -45,7 +45,10 @@ test("public assetlinks preserves TWA binding and adds the verified native devel
         target: {
           namespace: "android_app",
           package_name: "com.ismd5.app",
-          sha256_cert_fingerprints: [require("../../android/native/debug-certificate.json").sha256]
+          sha256_cert_fingerprints: [
+            require("../../android/native/debug-certificate.json").sha256,
+            require("../../android/native/review-certificate.json").sha256
+          ]
         }
       }
     ]);
@@ -55,6 +58,11 @@ test("public assetlinks preserves TWA binding and adds the verified native devel
     assert.equal(link.status, 200);
     const links = await link.json();
     assert.equal(links.length, 2);
+    assert.equal(links[1].target.package_name, "com.ismd5.app");
+    assert.deepEqual(links[1].target.sha256_cert_fingerprints, [
+      require("../../android/native/debug-certificate.json").sha256,
+      require("../../android/native/review-certificate.json").sha256
+    ]);
     assert.deepEqual(links.slice(0, 1), [
       {
         relation: ["delegate_permission/common.handle_all_urls"],

@@ -1,0 +1,78 @@
+{
+  "scope": "Observed guest UI checks across assisted runs; not an unattended full-suite certificate",
+  "checks": [
+    {
+      "check": "en-light-cold-start",
+      "result": "PASS",
+      "expectedText": "Forgot password",
+      "sourceRun": "smoke-03 (assisted; final reconnect check failed)"
+    },
+    {
+      "check": "keyboard",
+      "result": "PASS",
+      "expectedText": "Email or username",
+      "sourceRun": "smoke-03 (assisted; final reconnect check failed)"
+    },
+    {
+      "check": "keyboard-back",
+      "result": "PASS",
+      "expectedText": "Forgot password",
+      "sourceRun": "smoke-03 (assisted; final reconnect check failed)"
+    },
+    {
+      "check": "forgot",
+      "result": "PASS",
+      "expectedText": "Send instructions",
+      "sourceRun": "smoke-03 (assisted; final reconnect check failed)"
+    },
+    {
+      "check": "back-to-login",
+      "result": "PASS",
+      "expectedText": "Forgot password",
+      "sourceRun": "smoke-03 (assisted; final reconnect check failed)"
+    },
+    {
+      "check": "en-dark",
+      "result": "PASS",
+      "expectedText": "Forgot password",
+      "sourceRun": "smoke-03 (assisted; final reconnect check failed)"
+    },
+    {
+      "check": "vi-dark",
+      "result": "PASS",
+      "expectedText": "Qu\u00ean m\u1eadt kh\u1ea9u",
+      "sourceRun": "smoke-03 (assisted; final reconnect check failed)"
+    },
+    {
+      "check": "vi-landscape-top",
+      "result": "PASS",
+      "expectedText": "Ch\u00e0o m\u1eebng tr\u1edf l\u1ea1i",
+      "sourceRun": "smoke-03 (assisted; final reconnect check failed)"
+    },
+    {
+      "check": "vi-landscape-scroll",
+      "result": "PASS",
+      "expectedText": "Qu\u00ean m\u1eadt kh\u1ea9u",
+      "sourceRun": "smoke-03 (assisted; final reconnect check failed)"
+    },
+    {
+      "check": "guest-process-restart",
+      "result": "PASS",
+      "expectedText": "Qu\u00ean m\u1eadt kh\u1ea9u",
+      "sourceRun": "smoke-03 (assisted; final reconnect check failed)"
+    },
+    {
+      "check": "offline",
+      "result": "PASS",
+      "expectedText": "Th\u1eed l\u1ea1i",
+      "sourceRun": "smoke-03 (assisted; final reconnect check failed)"
+    },
+    {
+      "check": "retry-reconnected",
+      "result": "PASS",
+      "expectedText": "Qu\u00ean m\u1eadt kh\u1ea9u",
+      "sourceRun": "smoke-02 (completed; landscape assisted)"
+    }
+  ],
+  "repeatRunFailure": "smoke-03 timed out awaiting login after network was reenabled; smoke-02 retry/reconnect passed. Network-readiness wait added; unattended rerun remains pending."
+}

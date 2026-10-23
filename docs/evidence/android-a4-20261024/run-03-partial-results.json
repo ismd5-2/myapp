@@ -1,0 +1,57 @@
+[
+  {
+    "check": "en-light-cold-start",
+    "result": "PASS",
+    "expectedText": "Forgot password"
+  },
+  {
+    "check": "keyboard",
+    "result": "PASS",
+    "expectedText": "Email or username"
+  },
+  {
+    "check": "keyboard-back",
+    "result": "PASS",
+    "expectedText": "Forgot password"
+  },
+  {
+    "check": "forgot",
+    "result": "PASS",
+    "expectedText": "Send instructions"
+  },
+  {
+    "check": "back-to-login",
+    "result": "PASS",
+    "expectedText": "Forgot password"
+  },
+  {
+    "check": "en-dark",
+    "result": "PASS",
+    "expectedText": "Forgot password"
+  },
+  {
+    "check": "vi-dark",
+    "result": "PASS",
+    "expectedText": "Qu\u00ean m\u1eadt kh\u1ea9u"
+  },
+  {
+    "check": "vi-landscape-top",
+    "result": "PASS",
+    "expectedText": "Ch\u00e0o m\u1eebng tr\u1edf l\u1ea1i"
+  },
+  {
+    "check": "vi-landscape-scroll",
+    "result": "PASS",
+    "expectedText": "Qu\u00ean m\u1eadt kh\u1ea9u"
+  },
+  {
+    "check": "guest-process-restart",
+    "result": "PASS",
+    "expectedText": "Qu\u00ean m\u1eadt kh\u1ea9u"
+  },
+  {
+    "check": "offline",
+    "result": "PASS",
+    "expectedText": "Th\u1eed l\u1ea1i"
+  }
+]
