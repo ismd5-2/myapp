@@ -60,7 +60,11 @@ test("UI3 Admin Users shared paging, API search reset, responsive and lifecycle"
     const errors = [];
     page.on("pageerror", e => errors.push(e.message));
     page.on("request", req => {
-      if (req.url().includes("/api/admin/users?") || req.url().includes("/api/admin/analytics/visitors?"))
+      if (
+        req.url().includes("/api/admin/users?") ||
+        req.url().includes("/api/admin/analytics/visitors?") ||
+        req.url().includes("/api/system/translations")
+      )
         requests.push(req.url());
     });
     await page.setViewport({ width: 390, height: 844 });
@@ -131,6 +135,7 @@ test("UI3 Admin Users shared paging, API search reset, responsive and lifecycle"
       { timeout: 14000 }
     );
     assert.equal(await page.evaluate(() => document.querySelectorAll("[data-app-infinite-sentinel]").length), 1);
+    assert.ok(!requests.some(url => url.includes("/api/system/translations")));
     assert.deepEqual(errors, []);
     await page.close();
   } finally {

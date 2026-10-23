@@ -86,3 +86,19 @@ test("UI3 System Cron, Email and Docker history use server cursor with lifecycle
   assert.match(paging, /owner: req\.user\._id/);
   assert.match(paging, /nextCursor:/);
 });
+
+test("UI3 Database Workbench delegates Query and Advisor cursor pages to shared remote table", () => {
+  const src = source("public/js/database-workbench.js");
+  const chunk = src.slice(src.indexOf("  function queryView()"), src.indexOf("  function aggregateView()"));
+  const advisor = src.slice(src.indexOf("  function advisorView()"), src.indexOf("  function activate("));
+  assert.match(chunk, /App\.ui\.remoteTable\(/);
+  assert.match(chunk, /request\("query", \{ conditions, cursor: cursor \|\| "0", limit \}, \{ signal \}\)/);
+  assert.match(chunk, /infinite\?\.destroy\(\)/);
+  assert.doesNotMatch(chunk, /App\.infiniteTable\(/);
+  assert.match(advisor, /App\.ui\.remoteTable\(/);
+  assert.match(advisor, /baseAdvisor\s*\+\s*"usage\?"/);
+  assert.match(advisor, /\{ signal \}/);
+  assert.doesNotMatch(advisor, /App\.infiniteTable\(/);
+  assert.match(src, /const clear = \(\) => \{/);
+  assert.match(src, /infinite\?\.destroy\(\)/);
+});

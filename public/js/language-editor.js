@@ -9,7 +9,6 @@ window.renderLanguageEditor = async (panel, vi) => {
   };
   const request = async (path = "", options = {}) => (await App.request("/api/admin/languages" + path, options)).data;
   let schema = await request("/schema");
-  await App.refreshTranslations();
   const root = node("section");
   root.dataset.languageEditor = "1";
   panel.replaceChildren(root);

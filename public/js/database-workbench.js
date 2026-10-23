@@ -8,8 +8,8 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
     return result;
   };
   const base = "/api/admin/core/database-explorer/workbench/";
-  const request = async (path, body) =>
-    (await App.request(base + path, { method: "POST", body: { database, collection, ...body } })).data;
+  const request = async (path, body, options = {}) =>
+    (await App.request(base + path, { method: "POST", body: { database, collection, ...body }, ...options })).data;
   const listIndexes = async () =>
     (await App.request(base + "indexes?" + new URLSearchParams({ database, collection }))).data;
   const active = () => !disposed && isAlive() && host.isConnected;
@@ -141,39 +141,11 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
     const read = filters(parent);
     const run = btn(t("execute"), "btn-primary");
     const table = resultsTable(t("ready"));
-    const counters = { cursor: "0", next: null, rows: 0 };
-    let running = false,
-      signature = [],
-      epoch = generation;
-    const load = async () => {
-      if (!active() || running || counters.next === null) return;
-      running = true;
-      try {
-        const data = await request("query", { conditions: signature, cursor: counters.cursor, limit: 10 });
-        if (!active() || epoch !== generation) return;
-        for (const item of data.items) {
-          const tr = el("tr");
-          const text = JSON.stringify(item.document);
-          tr.append(
-            el("td", item.id, "fs-8 text-break"),
-            el("td", text.length > 500 ? text.slice(0, 500) + "…" : text, "fs-8 text-break")
-          );
-          table.tbody.append(tr);
-          counters.rows++;
-        }
-        counters.next = data.nextCursor;
-        if (data.nextCursor !== null) counters.cursor = data.nextCursor;
-        table.count.textContent = t("showing") + ": " + counters.rows;
-      } catch (error) {
-        notify(error);
-        throw error;
-      } finally {
-        running = false;
-      }
-    };
+    let epoch = generation;
     run.addEventListener("click", async () => {
+      let conditions;
       try {
-        signature = read();
+        conditions = read();
       } catch (error) {
         notify(error);
         return;
@@ -182,16 +154,31 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
       epoch = generation;
       infinite?.destroy();
       infinite = null;
-      counters.cursor = "0";
-      counters.next = "0";
-      counters.rows = 0;
       table.tbody.replaceChildren();
-      infinite = App.infiniteTable({
+      let rows = 0;
+      infinite = App.ui.remoteTable({
         target: table.tbody,
-        hasMore: () => counters.next !== null && active(),
-        loadMore: load
+        mode: "cursor",
+        limit: 10,
+        isActive: () => active() && epoch === generation,
+        fetchPage: ({ cursor, limit, signal }) =>
+          request("query", { conditions, cursor: cursor || "0", limit }, { signal }),
+        append: items => {
+          for (const item of items) {
+            const tr = el("tr");
+            const text = JSON.stringify(item.document);
+            tr.append(
+              el("td", item.id, "fs-8 text-break"),
+              el("td", text.length > 500 ? text.slice(0, 500) + "…" : text, "fs-8 text-break")
+            );
+            table.tbody.append(tr);
+            rows++;
+          }
+          table.count.textContent = t("showing") + ": " + rows;
+        },
+        onError: notify
       });
-      await load().catch(() => {});
+      await infinite.ready.catch(() => {});
     });
     parent.append(el("p", t("query_note"), "text-muted fs-8 mt-3"), run, table.card);
     area.append(parent);
@@ -418,50 +405,37 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
     usageSection.append(refresh, scroll, loading);
     box.append(usageSection);
     area.append(box);
-    let cursor = "0",
-      next = "0",
-      pending = false,
-      usageEpoch = generation;
-    const load = async () => {
-      if (!active() || pending || next === null || usageEpoch !== generation) return;
-      pending = true;
-      try {
-        const data = (
-          await App.request(baseAdvisor + "usage?" + new URLSearchParams({ database, collection, limit: "10", cursor }))
-        ).data;
-        if (!active() || usageEpoch !== generation) return;
-        for (const index of data.items) {
-          const row = el("tr");
-          row.append(
-            el("td", index.name, "text-break fs-8"),
-            el("td", index.fields.map(x => x.field + ":" + x.direction).join(", "), "text-break fs-8"),
-            el("td", index.accesses === null ? tr("unavailable") : String(index.accesses), "fs-8")
-          );
-          tbody.append(row);
-        }
-        next = data.nextCursor;
-        if (next !== null) cursor = next;
-        loading.textContent = data.usageStatus === "available" ? tr("usage_scope") : tr("usage_unavailable");
-        if (data.truncated) loading.textContent += " · " + tr("truncated");
-      } catch (error) {
-        notify(error);
-      } finally {
-        pending = false;
+    const appendUsage = (items, { result }) => {
+      for (const index of items) {
+        const row = el("tr");
+        row.append(
+          el("td", index.name, "text-break fs-8"),
+          el("td", index.fields.map(x => x.field + ":" + x.direction).join(", "), "text-break fs-8"),
+          el("td", index.accesses === null ? tr("unavailable") : String(index.accesses), "fs-8")
+        );
+        tbody.append(row);
       }
+      loading.textContent = result.usageStatus === "available" ? tr("usage_scope") : tr("usage_unavailable");
+      if (result.truncated) loading.textContent += " · " + tr("truncated");
     };
     const reset = () => {
       infinite?.destroy();
-      infinite = null;
-      tbody.replaceChildren();
-      cursor = "0";
-      next = "0";
-      usageEpoch = generation;
-      infinite = App.infiniteTable({
+      infinite = App.ui.remoteTable({
         target: tbody,
-        hasMore: () => next !== null && active() && usageEpoch === generation,
-        loadMore: load
+        mode: "cursor",
+        limit: 10,
+        isActive: active,
+        fetchPage: ({ cursor, limit, signal }) =>
+          App.request(
+            baseAdvisor +
+              "usage?" +
+              new URLSearchParams({ database, collection, limit: String(limit), cursor: cursor || "0" }),
+            { signal }
+          ).then(response => response.data),
+        append: appendUsage,
+        onError: notify
       });
-      void load();
+      void infinite.ready.catch(() => {});
     };
     refresh.addEventListener("click", reset);
     reset();

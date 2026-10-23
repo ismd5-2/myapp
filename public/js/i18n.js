@@ -4,11 +4,39 @@
   let messages = Object.create(null);
   let language = document.documentElement.lang || "vi";
   let refreshing = null;
+  const cachePrefix = "app:i18n:v1:";
+  const supportedCode = code => typeof code === "string" && /^[a-z]{2}$/.test(code);
+  function remember(bundle) {
+    if (!supportedCode(bundle.lang)) return;
+    try {
+      window.localStorage?.setItem(cachePrefix + bundle.lang, JSON.stringify(bundle));
+    } catch (_) {
+      // Storage can be blocked or full; in-memory translations still work.
+    }
+  }
   function replace(bundle) {
-    if (!bundle || !bundle.messages || typeof bundle.messages !== "object") return;
+    if (
+      !bundle ||
+      !supportedCode(bundle.lang) ||
+      !bundle.messages ||
+      Array.isArray(bundle.messages) ||
+      typeof bundle.messages !== "object"
+    )
+      return false;
     messages = Object.assign(Object.create(null), bundle.messages);
-    language = bundle.lang || language;
+    language = bundle.lang;
+    remember({ lang: language, messages: bundle.messages });
     publishPushTranslations();
+    return true;
+  }
+  function readCache(lang) {
+    if (!supportedCode(lang)) return false;
+    try {
+      const value = window.localStorage?.getItem(cachePrefix + lang);
+      return value ? replace(JSON.parse(value)) : false;
+    } catch (_) {
+      return false;
+    }
   }
   function publishPushTranslations() {
     const worker = window.navigator?.serviceWorker;
@@ -27,8 +55,7 @@
     const data = root.querySelector("[data-core-i18n]");
     if (!data) return false;
     try {
-      replace(JSON.parse(data.textContent));
-      return true;
+      return replace(JSON.parse(data.textContent));
     } catch {
       return false;
     }
@@ -58,7 +85,8 @@
     });
     return refreshing;
   }
-  readEmbedded();
+  // SSR embedded dictionary is authoritative after a full navigation or language change.
+  if (!readEmbedded()) readCache(language);
   window.App = Object.assign(window.App || {}, {
     t,
     escapeHtml,

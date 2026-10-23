@@ -18,12 +18,12 @@ const files = fs
       .map(file => "public/js/admin/" + file)
   );
 
-function setup(bundle, fetch) {
-  const window = {};
+function setup(bundle, fetch, storage) {
+  const window = { localStorage: storage };
   const document = {
     title: "QuangIT",
-    documentElement: { lang: bundle.lang },
-    querySelector: () => ({ textContent: JSON.stringify(bundle) })
+    documentElement: { lang: bundle?.lang || "vi" },
+    querySelector: () => (bundle ? { textContent: JSON.stringify(bundle) } : null)
   };
   vm.runInNewContext(source, { window, document, fetch });
   return window.App;
@@ -84,6 +84,43 @@ test("one translation refresh is shared; failure keeps the previous dictionary a
   release({ ok: true, json: async () => ({ data: { lang: "vi", messages: { label: "Updated" } } }) });
   await retry;
   assert.equal(app.t("label"), "Updated");
+});
+test("embedded translations persist by language, override stale cache and refresh explicitly", async () => {
+  const data = new Map();
+  const storage = {
+    getItem: key => data.get(key) ?? null,
+    setItem: (key, value) => data.set(key, value)
+  };
+  let requests = 0;
+  const load = async () => {
+    requests++;
+    return { ok: true, json: async () => ({ data: { lang: "vi", messages: { heading: "Updated" } } }) };
+  };
+  const initial = setup({ lang: "vi", messages: { heading: "Xin chào" } }, load, storage);
+  assert.equal(initial.t("heading"), "Xin chào");
+  assert.equal(data.has("app:i18n:v1:vi"), true);
+  const reuse = setup(null, load, storage);
+  assert.equal(reuse.t("heading"), "Xin chào");
+  assert.equal(requests, 0, "reading cached dictionary must not refetch");
+  const english = setup({ lang: "en", messages: { heading: "Hello" } }, load, storage);
+  assert.equal(english.t("heading"), "Hello");
+  assert.equal(reuse.t("heading"), "Xin chào");
+  const changed = setup({ lang: "vi", messages: { heading: "Mới từ server" } }, load, storage);
+  assert.equal(changed.t("heading"), "Mới từ server", "SSR must invalidate stale browser cache");
+  await changed.refreshTranslations();
+  assert.equal(changed.t("heading"), "Updated");
+  assert.equal(JSON.parse(data.get("app:i18n:v1:vi")).messages.heading, "Updated");
+  assert.equal(requests, 1);
+  assert.equal(JSON.parse(data.get("app:i18n:v1:en")).messages.heading, "Hello");
+});
+
+test("AJAX hydration uses the global dictionary without refreshing translations", () => {
+  const scripts = fs.readFileSync(path.join(root, "public/js/scripts.js"), "utf8");
+  const start = scripts.indexOf("  async function hydratePage(");
+  const end = scripts.indexOf("  let styleRecoveryPromise", start);
+  assert.ok(start >= 0 && end > start);
+  assert.doesNotMatch(scripts.slice(start, end), /App\.refreshTranslations\(/);
+  assert.match(scripts.slice(start, end), /executePageScripts/);
 });
 test("admin language save reaches frontend bundle and safely embeds script-like overrides", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "frontend-i18n-"));

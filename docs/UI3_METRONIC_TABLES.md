@@ -80,6 +80,13 @@ const pager = App.ui.remoteTable({
 - **Ngoại lệ:** Docker Inventory hiện dùng paging nội bộ từ host agent để tạo snapshot container, rồi lọc/hiển thị client-side. Chưa được chứng nhận là server-side pagination dữ liệu lớn trong UI3; không đổi luồng điều khiển Docker cho tới khi thiết kế API riêng.
 - **Browser verification:** test/browser/ui3-system.browser.test.js tạo 26 Cron jobs, 26 Cron runs, 26 Email logs, 26 Operations và 26 Build jobs trên Mongo fixture VPS2; xác nhận API cursor và scroll. Lưu log /tmp/ui3-system-docker-browser-final.log; không kiểm thử dữ liệu production.
 
+### Đợt 5 — Cache ngôn ngữ AJAX và Database Workbench (VPS2)
+
+- **Ngôn ngữ:** hydratePage() không gọi App.refreshTranslations khi chuyển trang AJAX. Dictionary global có sẵn từ dữ liệu SSR được giữ trong RAM; public/js/i18n.js lưu riêng mã ngôn ngữ vào localStorage (app:i18n:v1:<lang>), hỗ trợ fallback khi thiếu embedded, không tự gọi API mỗi lần mở tab.
+- **Tính mới của bản dịch:** một lượt full navigation luôn ưu tiên bundle SSR và ghi đè cache; sửa nội dung ở Admin → Language Editor vẫn gọi App.refreshTranslations() có chủ đích sau mutation để ghi đè cache, không làm stale vi/en. Trình duyệt chặn/quá dung lượng localStorage vẫn hoạt động nhờ RAM/SSR.
+- **Database Workbench:** Query (POST read-only với cursor/limit=10) và Advisor → Index Usage (GET cursor/limit=10) chuyển về App.ui.remoteTable, vẫn duy trì API server-side, filter/signal, 80% scroll, abort/generation, retry và cleanup. Aggregate limit=20 và index list limit=100 là truy vấn bounded; không áp dụng thêm paginator. Database Explorer/Documents vẫn cần rà soát sâu riêng, không tuyên bố UI3 Database đã nghiệm thu toàn bộ.
+- **Nghiệm thu:** unit i18n (test/unit/frontend-i18n.test.js), contract UI3, browser AJAX Users và DB3 Workbench trên dữ liệu fixture. Không cập nhật sản xuất, không Full CI.
+
 ## 4. Chưa hoàn tất — các đợt UI3 tiếp theo
 
 1. **Core Admin & User còn lại:** di chuyển những bảng lớn đang fetch-all, đối chiếu route/data contract, cập nhật index & cursor nếu chưa có; chống race khi search/sort/filter, socket update, permission, retry.
