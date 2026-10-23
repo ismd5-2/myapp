@@ -148,6 +148,12 @@ const pager = App.ui.remoteTable({
 - **Chromium fixture:** \`test/browser/ui3-addon-runtime.browser.test.js\` kiểm tra 27 Addons phân trang theo cursor, viewport 390, không trùng card và cleanup sau khi chuyển tab. \`test/browser/addon-governance-admin.test.js\` hồi quy hiển thị trust/budget/quarantine với vi/en trên mobile.
 - **Ranh giới:** UI3 vẫn còn 18 Addons *riêng* cần đánh giá các bảng nội bộ khi đang được cài đặt; việc chuẩn hóa danh sách cài đặt trong Admin không chứng minh các bảng của từng Addon đã đạt.
 
+### Đợt 19 — Admin Credentials (VPS2, PR độc lập)
+
+- **Ưu tiên Admin trước hệ thống khác và cuối cùng Addons nội bộ.** Core → Credentials là bảng có sẵn server pagination 10 mục/trang, filter provider + search. Chuyển từ state tự quản \`page/loading/pending/total\` và \`App.infiniteTable\` sang một \`App.ui.remoteTable({mode:"page",limit:10})\` để ổn định phân trang 80%, abort, retry, cleanup và không tạo owner thứ hai.
+- **Không đổi secret backend:** giữ mask, version optimistic concurrency, recent auth/confirm, protect/encrypt, validate, update, ACL \`secrets.read/secrets.write\`, không đưa raw credentials vào browser list, không đổi API; các provider options vẫn lấy từ metadata server.
+- **Nghiệm thu:** Chromium \`test/browser/credentials.test.js\` trên Mongo fixture, vi/390, nhiều trang, bảo vệ và thay khóa, cancel, stale request tab teardown, read-only 403; unit contract và Fast CI.
+
 ## 4. Chưa hoàn tất — các đợt UI3 tiếp theo
 
 1. **Core Admin & User còn lại:** di chuyển những bảng lớn đang fetch-all, đối chiếu route/data contract, cập nhật index & cursor nếu chưa có; chống race khi search/sort/filter, socket update, permission, retry.

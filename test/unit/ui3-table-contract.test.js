@@ -251,3 +251,19 @@ test("UI3 Addon Manager uses a single server cursor pager with lifecycle cleanup
   assert.match(api, /administration\.get\("\/", async \(req, res\)/);
   assert.match(api, /nextCursor: records\.length > limit/);
 });
+
+test("UI3 Admin Credentials uses one page pager with masked secret operations and cleanup", () => {
+  const src = source("public/js/credentials.js");
+  assert.match(src, /pager = App\.ui\.remoteTable\(/);
+  assert.match(src, /mode: "page"/);
+  assert.match(src, /limit: 10/);
+  assert.match(src, /fetchPage: async \(\{ page, query, signal \}\)/);
+  assert.match(src, /return request\("\?" \+ params, \{ signal \}\)/);
+  assert.match(src, /pager\.reload\(\{ search: search\.value\.trim\(\), provider: provider\.value \}\)/);
+  assert.match(src, /await pager\.ready/);
+  assert.match(src, /pager\?\.destroy\(\)/);
+  assert.match(src, /App\.actionMenu\(/);
+  assert.match(src, /App\.confirm\(/);
+  assert.doesNotMatch(src, /App\.infiniteTable\(/);
+  assert.doesNotMatch(src, /page = 0/);
+});

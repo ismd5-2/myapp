@@ -9,12 +9,8 @@ window.renderCredentials = async (host, vi, has, alive) => {
   };
   const request = async (path = "", options) => (await App.request("/api/admin/core/credentials" + path, options)).data;
   let destroyed = false,
-    loading = false,
-    pending = false,
-    page = 0,
-    displayed = 0,
-    total = 0;
-  let selected = null;
+    pager = null,
+    selected = null;
   const live = () => !destroyed && host.isConnected && alive();
   const section = node("section");
   section.dataset.credentials = "1";
@@ -125,7 +121,7 @@ window.renderCredentials = async (host, vi, has, alive) => {
       if (!live()) return;
       if (action === "protect") App.toast(App.t("frontend.credentials.credential_encrypted"));
       else App.toast(statusText(result.status), result.status === "invalid");
-      await load();
+      await pager.reload({ search: search.value.trim(), provider: provider.value });
     } catch (error) {
       if (live()) App.toast(error.message, true);
     }
@@ -175,27 +171,21 @@ window.renderCredentials = async (host, vi, has, alive) => {
       row.append(group, credential, storage, node("td", fmt(item.updatedAt), "fs-7"), validation, actions);
       body.append(row);
     }
-    displayed += items.length;
   };
-  async function load(more = false) {
-    if (!live()) return;
-    if (loading) {
-      pending = true;
-      return;
-    }
-    loading = true;
-    refresh.disabled = true;
-    try {
-      const nextPage = more ? page + 1 : 1;
-      const query = new URLSearchParams({ page: nextPage, search: search.value.trim(), provider: provider.value });
-      const result = await request("?" + query);
-      if (!live()) return;
-      if (!more) {
-        body.replaceChildren();
-        displayed = 0;
-      }
-      page = nextPage;
-      total = result.total;
+  pager = App.ui.remoteTable({
+    target: body,
+    mode: "page",
+    limit: 10,
+    isActive: live,
+    fetchPage: async ({ page, query, signal }) => {
+      const params = new URLSearchParams({
+        page: String(page),
+        search: query.search || "",
+        provider: query.provider || ""
+      });
+      return request("?" + params, { signal });
+    },
+    append: (items, { result }) => {
       const prior = provider.value;
       provider.replaceChildren(node("option", App.t("frontend.credentials.all_providers")));
       provider.firstChild.value = "";
@@ -208,18 +198,13 @@ window.renderCredentials = async (host, vi, has, alive) => {
       keyStatus.textContent = result.encryptionReady
         ? App.t("frontend.credentials.aes_256_gcm_encryption_ready_environment_key_update_times_are_not")
         : App.t("frontend.credentials.a_valid_encryption_key_is_required_to_update_credentials_check_se");
-      append(result.items);
-    } catch (error) {
-      if (live()) App.toast(error.message, true);
-    } finally {
-      loading = false;
-      refresh.disabled = false;
-      if (pending && live()) {
-        pending = false;
-        load();
-      }
+      append(items);
+    },
+    onError: error => {
+      if (live() && error?.name !== "AbortError") App.toast(error.message, true);
     }
-  }
+  });
+  const load = () => pager.reload({ search: search.value.trim(), provider: provider.value });
   form.addEventListener("submit", async event => {
     event.preventDefault();
     if (!selected || !form.reportValidity() || save.disabled) return;
@@ -238,7 +223,7 @@ window.renderCredentials = async (host, vi, has, alive) => {
       if (!live()) return;
       closeForm();
       App.toast(App.t("frontend.credentials.credential_updated"));
-      await load();
+      await pager.reload({ search: search.value.trim(), provider: provider.value });
     } catch (error) {
       if (live()) App.toast(error.message, true);
     } finally {
@@ -253,19 +238,18 @@ window.renderCredentials = async (host, vi, has, alive) => {
   const visibility = () => {
     if (!document.hidden) changed();
   };
-  const infinite = App.infiniteTable({ target: table, hasMore: () => displayed < total, loadMore: () => load(true) });
   App.socket?.on("admin:credentials", changed);
   App.socket?.on("connect", changed);
   document.addEventListener("visibilitychange", visibility);
   const dispose = () => {
     destroyed = true;
     closeForm();
-    infinite.destroy();
+    pager?.destroy();
     App.socket?.off("admin:credentials", changed);
     App.socket?.off("connect", changed);
     document.removeEventListener("visibilitychange", visibility);
   };
-  await load();
+  await pager.ready;
   if (!live()) dispose();
   return dispose;
 };
