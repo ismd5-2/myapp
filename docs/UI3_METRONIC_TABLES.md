@@ -178,6 +178,12 @@ const pager = App.ui.remoteTable({
 - Bảng script/history giữ chống trùng ID khi dữ liệu thay đổi giữa các trang và reset ID set khi reload; các nút xem, sửa, validate, publish/import/export/share/rotate/delete, confirm + recent auth, CAS revision, ACL \`android.read/write\` và mã hóa webhook secret không thay đổi.
 - **VPS2 PASS**: Chromium mới 1/1 (28 Scripts, 27 Runs, 26 Triggers, 26 Packages, 390px, 4 trang 2 và cleanup), Chromium hồi quy S3 1/1 (vi/en, 390/1280, light/dark, nghiệp vụ, ACL), Fast CI 63/63 sau rebase lên main Android Agent #192; test riêng cổng MongoDB 27018 (không chạm fixture 27017), dọn khi xong.\n- API đã có sẵn cursor \`/api/admin/android-automation?limit=10\`, \`/runs?limit=10\`, \`/triggers?cursor=...\`, \`/packages/library?cursor=...\`; không thay backend Agent, không truy cập dữ liệu production khi nghiệm thu.
 
+### Đợt 24 — Admin Android Devices / Command History (VPS2)
+
+- **Admin Android Devices** dùng \`App.ui.remoteTable\` cursor, 20 thiết bị/lượt, cuộn 80%, hủy stale request và cleanup khi đổi tab.
+- **Command History của từng thiết bị** dùng pager cursor riêng (20/lượt); khi mở thiết bị khác hoặc xóa log, hủy pager cũ và lấy trang đầu; giữ mask, recent auth, quyền android.read/write, claim/release và giao thức ADB/Agent.
+- Giữ nguyên Network Inspector và Notifications trong đợt này để tách kiểm thử nghiệp vụ; xử lý hai lịch sử lớn ở UI3-25. Không thay API backend, Android APK hay dữ liệu production.
+
 ## 4. Chưa hoàn tất — các đợt UI3 tiếp theo
 
 1. **Core Admin & User còn lại:** di chuyển những bảng lớn đang fetch-all, đối chiếu route/data contract, cập nhật index & cursor nếu chưa có; chống race khi search/sort/filter, socket update, permission, retry.

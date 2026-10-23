@@ -348,3 +348,18 @@ test("UI3 Android Automation Triggers and Package Library use cursor owners and 
     assert.doesNotMatch(src, /App\.infiniteTable\(/);
   }
 });
+
+test("UI3 Admin Android Devices and command history use independent remote cursors", () => {
+  const src = source("public/js/admin/android.js");
+  assert.equal((src.match(/App\.ui\.remoteTable\(/g) || []).length, 2);
+  assert.match(src, /target: body,[\s\S]*?mode: "cursor"/);
+  assert.match(src, /limit: 20/);
+  assert.match(src, /nextCursor: result\.cursor/);
+  assert.match(src, /historyInfinite\.ready\.catch\(fail\)/);
+  assert.match(src, /await infinite\.ready/);
+  assert.match(src, /historyInfinite\?\.destroy\(\)/);
+  assert.match(src, /infinite\?\.destroy\(\)/);
+  assert.match(src, /App\.ensureRecentAuth\(\)/);
+  assert.match(src, /confirm_delete/);
+  assert.match(src, /android:changed/);
+});

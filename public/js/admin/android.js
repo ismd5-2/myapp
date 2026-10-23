@@ -39,7 +39,6 @@
       notificationBody = null,
       notificationGeneration = 0,
       notificationQuery = "";
-    let historyGeneration = 0;
     let notificationReload = null,
       networkReload = null,
       historyHost = null,
@@ -125,7 +124,6 @@
       }
     }
     function stopView() {
-      ++historyGeneration;
       leaseUntil = 0;
       leasePromise = null;
       historyHost = null;
@@ -307,36 +305,38 @@
       append();
     }
     function loadHistory(host, id, version) {
-      const historyVersion = ++historyGeneration;
       historyInfinite?.destroy();
       const body = ctx.node("tbody"),
         table = ctx.node("table", "", "table table-row-dashed fs-7");
+      body.dataset.ui3AndroidHistory = "1";
       table.append(body);
       const wrap = ctx.node("div", "", "table-responsive");
       wrap.append(table);
       host.replaceChildren(wrap);
-      let cursor = null,
-        hasMore = true;
-      historyInfinite = App.infiniteTable({
+      historyInfinite = App.ui.remoteTable({
         target: body,
-        threshold: 0.8,
-        hasMore: () =>
-          active() && selected === id && generation === version && historyVersion === historyGeneration && hasMore,
-        loadMore: async () => {
-          const result = await request("/" + id + "/history" + (cursor ? "?cursor=" + cursor : ""));
-          if (!active() || selected !== id || generation !== version || historyVersion !== historyGeneration) return;
-          for (const item of result.items) {
+        mode: "cursor",
+        limit: 20,
+        isActive: () => active() && selected === id && generation === version,
+        fetchPage: async ({ cursor, signal }) => {
+          const result = await request(
+            "/" + id + "/history" + (cursor ? "?cursor=" + encodeURIComponent(cursor) : ""),
+            { signal }
+          );
+          return { items: result.items || [], nextCursor: result.cursor };
+        },
+        append: items => {
+          for (const item of items) {
             const tr = ctx.node("tr");
             ctx.cell(tr, new Date(item.createdAt).toLocaleString());
             ctx.cell(tr, t(item.action));
             ctx.cell(tr, t(item.state));
             body.append(tr);
           }
-          cursor = result.cursor;
-          hasMore = result.hasMore;
-        }
+        },
+        onError: fail
       });
-      historyInfinite.check(true).catch(fail);
+      historyInfinite.ready.catch(fail);
     }
     function networkMatches(flow) {
       return (
@@ -798,16 +798,18 @@
       table.append(body);
       wrap.append(table);
       listHost.append(wrap);
-      let cursor = null,
-        hasMore = true;
-      infinite = App.infiniteTable({
+      body.dataset.ui3AndroidDevices = "1";
+      infinite = App.ui.remoteTable({
         target: body,
-        threshold: 0.8,
-        hasMore: () => active() && generation === version && hasMore,
-        loadMore: async () => {
-          const result = await request(cursor ? "?cursor=" + cursor : "");
-          if (!active() || generation !== version) return;
-          for (const item of result.items) {
+        mode: "cursor",
+        limit: 20,
+        isActive: () => active() && generation === version,
+        fetchPage: async ({ cursor, signal }) => {
+          const result = await request(cursor ? "?cursor=" + encodeURIComponent(cursor) : "", { signal });
+          return { items: result.items || [], nextCursor: result.cursor };
+        },
+        append: items => {
+          for (const item of items) {
             const row = ctx.node("tr");
             ctx.cell(row, item.name);
             const status = ctx.node(
@@ -824,11 +826,10 @@
             ctx.cell(row, actions);
             body.append(row);
           }
-          cursor = result.cursor;
-          hasMore = result.hasMore;
-        }
+        },
+        onError: fail
       });
-      await infinite.check(true);
+      await infinite.ready;
     }
     const onFrame = data => {
       if (active() && data.id === selected && image) {
