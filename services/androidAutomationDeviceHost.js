@@ -191,11 +191,21 @@ async function execute(req, deviceId, workflow, options = {}) {
         const commandRequest = Object.create(req);
         commandRequest.body = command;
         leaseGuard.attach(commandRequest, { deviceId, session, token });
+        // Even a lock request with UNKNOWN outcome keeps its Mongo fencing
+        // lease; an unknown acquire may have reached the device. For a known
+        // lock receipt, await through cancellation to release in finally.
+        const lockCommand = ["automation_begin", "automation_end", "automation_renew"].includes(command.name);
         commandInFlight = true;
         const result = await devices.dispatch(commandRequest, deviceId);
         if (!["running", "succeeded"].includes(result.state)) throw fail("OUTCOME_UNKNOWN");
         try {
-          const receipt = await awaitReceipt(req, deviceId, command, controller.signal, connectionId);
+          const receipt = await awaitReceipt(
+            req,
+            deviceId,
+            command,
+            lockCommand ? undefined : controller.signal,
+            connectionId
+          );
           commandInFlight = false;
           return receipt;
         } catch (error) {

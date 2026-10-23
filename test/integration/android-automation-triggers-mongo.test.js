@@ -207,7 +207,11 @@ test(
       const stopped = await deliver(row.secret);
       assert.equal(stopped.status, 200);
       assert.notEqual(stopped.data.state, "ok");
-      assert.equal(agent.calls.length, count + 1);
+      assert.deepEqual(
+        agent.calls.slice(count).map(call => call.name),
+        ["automation_begin", "automation_end"],
+        "disabled workflow must release its device lock without executing UI actions"
+      );
       agent.setBeforeResult(null);
       await Lease.updateOne({ _id: String(device._id) }, { $set: { expiresAt: new Date(0) } });
       // Interval claims advance before execution and skip a missed backlog.
