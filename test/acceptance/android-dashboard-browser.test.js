@@ -85,7 +85,32 @@ test("Android Dashboard Chromium vi/en desktop/mobile: controls, Unicode, elemen
             confirm: async () => false,
             prompt: async () => "Tiếng Việt 👋",
             alert: async () => {},
-            infiniteTable: options => ({ check: () => options.loadMore(), destroy() {} })
+            infiniteTable: options => ({ check: () => options.loadMore(), destroy() {} }),
+            ui: {
+              remoteTable: options => {
+                let disposed = false;
+                const reload = async (query = {}) => {
+                  if (disposed) return;
+                  options.reset?.();
+                  if (!options.reset) options.target.replaceChildren();
+                  const result = await options.fetchPage({
+                    cursor: null,
+                    page: 1,
+                    limit: options.limit,
+                    query,
+                    signal: new AbortController().signal
+                  });
+                  if (!disposed) await options.append(result.items || [], { page: 1, query, result });
+                };
+                return {
+                  ready: reload(),
+                  reload,
+                  destroy: () => {
+                    disposed = true;
+                  }
+                };
+              }
+            }
           };
           window.ctx = {
             panel: document.querySelector("#panel"),
