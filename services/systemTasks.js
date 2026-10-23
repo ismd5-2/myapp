@@ -74,6 +74,20 @@ async function snapshot(limit = DEFAULT_LIMIT) {
   };
 }
 
+/** Read-only cursor history; live summary remains a separate bounded Socket.IO snapshot. */
+async function history({ cursor = null, limit = 10 } = {}) {
+  const safeLimit = Math.min(MAX_LIMIT, Math.max(1, Number(limit) || 10));
+  const docs = await SystemTask.find(cursor ? { _id: { $lt: cursor } } : {})
+    .sort({ _id: -1 })
+    .limit(safeLimit + 1)
+    .populate("actor", "name email")
+    .lean();
+  return {
+    items: docs.slice(0, safeLimit).map(serialize),
+    nextCursor: docs.length > safeLimit ? String(docs[safeLimit - 1]._id) : null
+  };
+}
+
 async function publish({ distributed = true } = {}) {
   if (distributed)
     require("./realtimeCluster")
@@ -296,6 +310,7 @@ module.exports = {
   stop,
   recoverExpired,
   snapshot,
+  history,
   start,
   run,
   subscribe,

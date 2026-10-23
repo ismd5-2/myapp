@@ -124,3 +124,34 @@ test("UI3 Outbox and Audit use one remote cursor owner and socket-safe reload", 
   assert.match(audit, /socket\?\.off\("admin:audit", sync\)/);
   assert.match(outbox, /App\.socket\?\.off\("email:outbox", refresh\)/);
 });
+
+test("UI3 System Tasks separates realtime snapshot from server cursor history", () => {
+  const system = source("public/js/system-tasks.js");
+  const service = source("services/systemTasks.js");
+  const router = source("routers/admin.js");
+  assert.match(system, /App\.ui\.remoteTable\(/);
+  assert.match(system, /\/api\/admin\/system\/tasks\/history\?/);
+  assert.match(system, /fetchPage: \(\{ cursor, limit, signal \}\)/);
+  assert.match(system, /pager\.reload\(\)/);
+  assert.match(system, /pager\.destroy\(\)/);
+  assert.match(system, /socket\?\.off\("system:tasks", render\)/);
+  assert.doesNotMatch(system, /App\.infiniteTable\(/);
+  assert.match(service, /async function history\(\{ cursor = null, limit = 10 \} = \{\}\)/);
+  assert.match(service, /nextCursor: docs\.length > safeLimit/);
+  assert.match(router, /router\.get\("\/system\/tasks\/history"/);
+  assert.match(router, /validation\.objectId\(req\.query\.cursor\)/);
+});
+
+test("UI3 Database Explorer uses shared cursor paging for database and collection lists", () => {
+  const src = source("public/js/database-explorer.js");
+  assert.match(src, /collectionInfinite = App\.ui\.remoteTable\(/);
+  assert.match(src, /databaseInfinite = App\.ui\.remoteTable\(/);
+  assert.match(src, /limit: 20/);
+  assert.match(src, /limit: 30/);
+  assert.match(src, /fetchPage: \(\{ cursor, limit, query, signal \}\)/);
+  assert.match(src, /collectionInfinite\.reload\(\{ database: selected, search:/);
+  assert.match(src, /databaseInfinite\.reload\(\{ search:/);
+  assert.match(src, /collectionInfinite\?\.destroy\(\)/);
+  assert.match(src, /databaseInfinite\?\.destroy\(\)/);
+  assert.doesNotMatch(src, /App\.infiniteTable\(/);
+});

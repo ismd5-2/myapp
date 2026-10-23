@@ -94,6 +94,13 @@ const pager = App.ui.remoteTable({
 - **Nghiệm thu:** API cursor Outbox, audit sanitizer, hợp đồng remoteTable, Chromium với 27 outbox + 27 audit documents trên fixture MongoDB tách biệt. Đảm bảo trang đầu 10 dòng, cuộn 80% nạp tiếp, bộ lọc reset, tháo listeners khi chuyển tab. Không gọi các API mutate email trong nghiệm thu.
 - **Ngoại lệ đang theo dõi:** System Tasks hiện là realtime snapshot tối đa 50 job, đồng bộ Socket.IO; chưa chuyển thành lịch sử phân trang. Cần tách API lịch sử khỏi snapshot summary để tránh xung đột giữa cập nhật tiến độ realtime và lịch sử cũ. Không tuyên bố toàn bộ System hoàn thành.
 
+### Đợt 7 — System Tasks và Database Explorer (VPS2)
+
+- **System Tasks:** Giữ \`GET /api/admin/system/tasks\` và Socket.IO \`system:tasks-watch\` snapshot realtime cho summary/progress. Bổ sung \`GET /api/admin/system/tasks/history?limit=10&cursor=\` read-only, ObjectId giảm dần, \`{items,nextCursor}\`; dùng \`App.ui.remoteTable\` 10 tác vụ/lượt, 80% cuộn. Tiến độ trên các hàng đang hiển thị được cập nhật từ snapshot realtime mà không reset phân trang; khi có tác vụ mới thì reload trang đầu. Các API task execution/lease không thay đổi. \`signal\`, cleanup socket và pager khi rời tab.
+- **Database Explorer:** Hai danh sách databases và collections đã có GET server-side cursor, nay chuyển về \`App.ui.remoteTable\` lần lượt 30/20 hàng mỗi lần. Tìm kiếm dùng debounce và \`reload(query)\`, abort/generation guard; không gọi API ghi, không dùng client-side paging. Giữ nguyên privilege scope và luồng mở Workbench/Governance.
+- **Nghiệm thu:** unit hợp đồng UI3 + system tasks; Chromium System Tasks 27 bản ghi, cuộn trang kế, tiến độ realtime 57% không mất trang đã tải, tác vụ mới xuất hiện và dọn socket listener; Chromium Database Explorer 27+ collections vi/1280 và en/390, page 2, lọc/mở Workbench và masking. MongoDB fixture biệt lập trên VPS2.
+- **Còn lại:** Docker Inventory host-agent snapshot (cần bảo toàn giám sát realtime/compat legacy trước khi chuyển API), User Dashboard, 18 installed Addons runtime và Android Native cùng matrix visual/production; UI3 vẫn Draft.
+
 ## 4. Chưa hoàn tất — các đợt UI3 tiếp theo
 
 1. **Core Admin & User còn lại:** di chuyển những bảng lớn đang fetch-all, đối chiếu route/data contract, cập nhật index & cursor nếu chưa có; chống race khi search/sort/filter, socket update, permission, retry.

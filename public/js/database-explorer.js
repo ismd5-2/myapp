@@ -9,8 +9,8 @@ window.renderDatabaseExplorer = async (host, alive, has = () => false) => {
     return element;
   };
   const icon = name => el("i", "", "ki-duotone ki-" + name + " fs-3 me-2");
-  const api = async (path, params = {}) =>
-    (await App.request("/api/admin/core/database-explorer/" + path + "?" + new URLSearchParams(params))).data;
+  const api = async (path, params = {}, options = {}) =>
+    (await App.request("/api/admin/core/database-explorer/" + path + "?" + new URLSearchParams(params), options)).data;
   const fmt = number =>
     number == null ? "—" : Number(number).toLocaleString(App.language === "en" ? "en-US" : "vi-VN");
   const bytes = value => {
@@ -22,17 +22,10 @@ window.renderDatabaseExplorer = async (host, alive, has = () => false) => {
   };
 
   let disposed = false;
-  let generation = 0;
-  let cursor = "0";
-  let nextCursor = null;
-  let fetching = false;
-  let databaseCursor = "0";
-  let databaseNext = null;
-  let dbLoading = false;
-  let dbGeneration = 0;
-  let collectionPending = false;
-  let databasePending = false;
-  let debounce = null;
+  let debounceCollections = null;
+  let debounceDatabases = null;
+  let collectionInfinite = null;
+  let databaseInfinite = null;
   let documentCleanup = null;
   let documentEpoch = 0;
   const requested = new URLSearchParams(location.search).get("db");
@@ -213,72 +206,47 @@ window.renderDatabaseExplorer = async (host, alive, has = () => false) => {
     rows.append(row);
   };
 
-  const loadMoreCollections = async (reset = false) => {
-    if (disposed || !alive()) return;
-    if (reset) {
-      generation += 1;
-      cursor = "0";
-      nextCursor = "0";
+  const active = () => !disposed && alive() && host.isConnected;
+  collectionInfinite = App.ui.remoteTable({
+    target: rows,
+    mode: "cursor",
+    limit: 20,
+    isActive: () => active() && Boolean(selected),
+    fetchPage: ({ cursor, limit, query, signal }) =>
+      api(
+        "collections",
+        {
+          database: query.database,
+          cursor: cursor || "0",
+          limit: String(limit),
+          q: query.search || ""
+        },
+        { signal }
+      ),
+    append: (items, { page, result }) => {
+      items.forEach(drawRow);
+      if (page === 1) drawStats(result);
+      empty.classList.toggle("d-none", result.total !== 0);
+      notice.textContent = t("showing") + " " + fmt(rows.children.length) + " / " + fmt(result.total);
+    },
+    reset: () => {
       rows.replaceChildren();
       empty.classList.add("d-none");
       notice.textContent = "";
-    }
-    if (fetching) {
-      if (reset) collectionPending = true;
-      return;
-    }
-    if (!reset && nextCursor === null) return;
-    const epoch = generation;
-    const currentCursor = cursor;
-    fetching = true;
-    try {
-      const result = await api("collections", {
-        database: selected,
-        cursor: currentCursor,
-        limit: "20",
-        q: collectionSearch.value.trim()
-      });
-      if (disposed || !alive() || epoch !== generation) return;
-      result.items.forEach(drawRow);
-      drawStats(result);
-      nextCursor = result.nextCursor;
-      if (nextCursor !== null) cursor = nextCursor;
-      empty.classList.toggle("d-none", result.total !== 0);
-      notice.textContent = t("showing") + " " + fmt(rows.children.length) + " / " + fmt(result.total);
-    } catch (error) {
-      if (epoch === generation && !disposed) App.toast(error.message, true);
-      throw error;
-    } finally {
-      fetching = false;
-      if (collectionPending && !disposed) {
-        collectionPending = false;
-        void loadMoreCollections(true).catch(() => {});
-      }
-    }
-  };
-
-  const loadMoreDatabases = async (reset = false) => {
-    if (disposed || !alive()) return;
-    if (reset) {
-      dbGeneration++;
-      databaseCursor = "0";
-      databaseNext = "0";
-      databaseList.replaceChildren();
-      dbCaption.textContent = "";
-    }
-    if (dbLoading) {
-      if (reset) databasePending = true;
-      return;
-    }
-    if (!reset && databaseNext === null) return;
-    const epoch = dbGeneration;
-    const currentCursor = databaseCursor;
-    dbLoading = true;
-    try {
-      const result = await api("databases", { cursor: currentCursor, limit: "30", q: dbSearch.value.trim() });
-      if (disposed || !alive() || dbGeneration !== epoch) return;
+    },
+    onEmpty: () => empty.classList.remove("d-none"),
+    onError: error => App.toast(error.message, true)
+  });
+  databaseInfinite = App.ui.remoteTable({
+    target: databaseList,
+    mode: "cursor",
+    limit: 30,
+    isActive: active,
+    fetchPage: ({ cursor, limit, query, signal }) =>
+      api("databases", { cursor: cursor || "0", limit: String(limit), q: query.search || "" }, { signal }),
+    append: (items, { result }) => {
       if (!selected) selected = result.current;
-      for (const item of result.items) {
+      for (const item of items) {
         const link = el("a", "", "nav-link d-flex align-items-center gap-2 text-break py-3");
         link.href = urlFor(item.name);
         link.classList.toggle("active", item.name === selected);
@@ -290,70 +258,52 @@ window.renderDatabaseExplorer = async (host, alive, has = () => false) => {
         });
         databaseList.append(link);
       }
-      databaseNext = result.nextCursor;
-      if (databaseNext !== null) databaseCursor = databaseNext;
       dbCaption.textContent = result.scope === "current" ? t("restricted_scope") : t("authorized_scope");
       if (!result.total) dbCaption.textContent = t("empty");
-    } catch (error) {
-      if (!disposed) App.toast(error.message, true);
-      throw error;
-    } finally {
-      dbLoading = false;
-      if (databasePending && !disposed) {
-        databasePending = false;
-        void loadMoreDatabases(true).catch(() => {});
-      }
-    }
-  };
-
-  const collectionInfinite = App.infiniteTable({
-    target: rows,
-    threshold: 0.8,
-    hasMore: () => !!selected && nextCursor !== null,
-    loadMore: () => loadMoreCollections()
+    },
+    reset: () => {
+      databaseList.replaceChildren();
+      dbCaption.textContent = "";
+    },
+    onError: error => App.toast(error.message, true)
   });
-  const databaseInfinite = App.infiniteTable({
-    target: databaseList,
-    threshold: 0.8,
-    hasMore: () => databaseNext !== null,
-    loadMore: () => loadMoreDatabases()
-  });
-
   dbSearch.addEventListener("input", () => {
-    clearTimeout(debounce);
-    debounce = setTimeout(() => void loadMoreDatabases(true).catch(() => {}), 250);
+    clearTimeout(debounceDatabases);
+    debounceDatabases = setTimeout(() => void databaseInfinite.reload({ search: dbSearch.value.trim() }), 250);
   });
   collectionSearch.addEventListener("input", () => {
-    clearTimeout(debounce);
-    debounce = setTimeout(() => void loadMoreCollections(true).catch(() => {}), 250);
+    clearTimeout(debounceCollections);
+    debounceCollections = setTimeout(
+      () => void collectionInfinite.reload({ database: selected, search: collectionSearch.value.trim() }),
+      250
+    );
   });
   reload.addEventListener("click", async () => {
     reload.disabled = true;
     try {
-      await loadMoreDatabases(true);
-      await loadMoreCollections(true);
-    } catch (_error) {
-      // The API handler displays the failure.
+      await databaseInfinite.reload({ search: dbSearch.value.trim() });
+      if (selected) await collectionInfinite.reload({ database: selected, search: collectionSearch.value.trim() });
+    } catch (_) {
+      // The remote pager displays an error and retry action.
     } finally {
       reload.disabled = false;
     }
   });
 
   try {
-    await loadMoreDatabases(true);
-    if (selected) await loadMoreCollections(true);
-  } catch (_error) {
-    // Error toast above; keep the retry action.
+    await databaseInfinite.ready;
+    if (selected) await collectionInfinite.reload({ database: selected, search: collectionSearch.value.trim() });
+  } catch (_) {
+    // Error toast above; the remote pager keeps retry available.
   }
 
   return () => {
     disposed = true;
     documentEpoch++;
     documentCleanup?.();
-    generation++;
-    dbGeneration++;
-    clearTimeout(debounce);
-    collectionInfinite.destroy();
-    databaseInfinite.destroy();
+    clearTimeout(debounceCollections);
+    clearTimeout(debounceDatabases);
+    collectionInfinite?.destroy();
+    databaseInfinite?.destroy();
   };
 };

@@ -859,6 +859,12 @@ router.get("/system/tasks", async (req, res) => {
   return res.apiSuccess(await services.systemTasks.snapshot(limit));
 });
 
+router.get("/system/tasks/history", async (req, res) => {
+  const limit = validation.integer(req.query.limit, { min: 1, max: 100, fallback: 10 });
+  const cursor = req.query.cursor ? validation.objectId(req.query.cursor) : null;
+  return res.apiSuccess(await services.systemTasks.history({ limit, cursor }));
+});
+
 router.get("/system/updates", async (req, res) => {
   return res.apiSuccess(await services.systemUpdates.status());
 });

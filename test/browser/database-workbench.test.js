@@ -33,6 +33,7 @@ test(
           token: "DB3_SECRET_VALUE"
         }))
       );
+      for (let i = 0; i < 26; i++) await conn.db.createCollection("db3_extra_collection_" + String(i).padStart(2, "0"));
       const admin = await User.create({
         name: "DB3 Browser Admin",
         username: "db3_browser_admin",
@@ -73,6 +74,19 @@ test(
         );
         await page.goto(base + "/admin?tab=core&coreTab=explorer", { waitUntil: "domcontentloaded" });
         await page.waitForSelector("[data-db-explorer] tbody tr", { timeout: 60000 });
+        await page.waitForFunction(() => document.querySelectorAll("[data-db-explorer] tbody tr").length === 20, {
+          timeout: 30000
+        });
+        assert.equal(
+          await page.$eval("[data-db-explorer] tbody", tbody => tbody.closest("table").dataset.appInfiniteRemote),
+          "1"
+        );
+        await page.$eval("[data-db-explorer] tbody tr:last-child", row => row.scrollIntoView({ block: "end" }));
+        for (let i = 0; i < 3; i++) await page.mouse.wheel({ deltaY: 1100 });
+        await page.waitForFunction(() => document.querySelectorAll("[data-db-explorer] tbody tr").length > 20, {
+          timeout: 18000
+        });
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
         const search = (await page.$$('[data-db-explorer] input[type="search"]'))[1];
         await search.type("db3_records");
         await page.waitForFunction(
