@@ -52,8 +52,8 @@
       cart = null,
       productsPager = null,
       productsActive = false,
-      orders = [],
-      next = null,
+      ordersPager = null,
+      ordersActive = false,
       addons = [],
       editing = null;
     if (!(admin ? ["products", "orders"] : ["catalog", "cart", "orders"]).includes(view))
@@ -68,8 +68,10 @@
     host.replaceChildren();
     const tabs = node("div", "", "d-flex flex-wrap gap-2 mb-5"),
       body = node("div"),
-      productsList = node("div", "", "d-flex flex-column gap-3");
+      productsList = node("div", "", "d-flex flex-column gap-3"),
+      ordersList = node("div", "", "d-flex flex-column gap-3");
     productsList.dataset.ui3ShopProducts = "1";
+    ordersList.dataset.ui3ShopOrders = "1";
     for (const key of admin ? ["products", "orders"] : ["catalog", "cart", "orders"]) {
       const b = button(t(key), () => {
         const url = new URL(location.href);
@@ -134,7 +136,6 @@
         App.toast(t("paid"));
         view = "orders";
         await refresh();
-        if (!orders.some(o => o.id === result.order.id)) orders.unshift(result.order);
       } catch (e) {
         if (pending && [400, 404, 409, 422].includes(e.status)) {
           sessionStorage.removeItem(storageKey);
@@ -341,6 +342,57 @@
       onEmpty: () => productsList.append(node("p", t("empty_products"), "text-muted")),
       onError: fail
     });
+    function renderOrder(order) {
+      const card = node("article", "", "card card-body mb-4");
+      card.dataset.shopOrder = order.id;
+      card.append(
+        node("h2", order.reference, "fs-5 text-break"),
+        node("p", App.formatDateTime(order.createdAt), "text-muted fs-7"),
+        node("strong", money(order.total), "fs-3 text-primary"),
+        node("span", t(order.status), "badge badge-light-primary align-self-start my-3")
+      );
+      if (admin) card.append(node("p", t("buyer") + ": " + order.userId, "text-break fs-7"));
+      for (const item of order.items) {
+        card.append(node("h3", item.name + " × " + item.quantity, "fs-5 text-break"));
+        if (item.expiresAt)
+          card.append(node("p", t("expires") + " " + App.formatDateTime(item.expiresAt), "text-muted fs-7"));
+        if (item.delivery) {
+          const delivery = node("p", item.delivery, "text-break");
+          delivery.style.whiteSpace = "pre-wrap";
+          delivery.dataset.shopDelivery = "1";
+          card.append(delivery);
+        }
+        if (item.kind === "addon" && order.status === "fulfilled") {
+          const link = node("a", t("open_addon"), "btn btn-sm btn-light-primary align-self-start");
+          link.href = "/addons/" + encodeURIComponent(item.addon);
+          card.append(link);
+        }
+      }
+      if (order.refundReason) card.append(node("p", order.refundReason, "text-break"));
+      if (admin && write && order.status === "fulfilled") {
+        const b = button(t("refund"), () => refund(order));
+        b.className = "btn btn-sm btn-light-danger align-self-start";
+        b.dataset.shopRefund = "1";
+        b.disabled = busy;
+        card.append(b);
+      }
+      ordersList.append(card);
+    }
+    ordersPager = App.ui.remoteTable({
+      target: ordersList,
+      mode: "cursor",
+      limit: 20,
+      isActive: () => ordersActive && !disposed && host.isConnected && view === "orders",
+      fetchPage: async ({ cursor, signal }) => {
+        const query = new URLSearchParams();
+        if (cursor) query.set("before", cursor);
+        const result = await request(base + "/orders" + (query.size ? "?" + query : ""), { signal });
+        return { items: result.items, nextCursor: result.next };
+      },
+      append: items => items.forEach(renderOrder),
+      onEmpty: () => ordersList.append(node("p", t("empty_orders"), "text-muted")),
+      onError: fail
+    });
     function render() {
       if (disposed) return;
       syncTabs();
@@ -355,8 +407,8 @@
         return;
       productDraft?.destroy();
       productDraft = null;
-      body.replaceChildren();
-      if (pending && !admin)
+      if (view !== "orders") body.replaceChildren();
+      if (pending && !admin && view !== "orders")
         body.append(node("p", App.t("shop.pending_hint", { amount: money(pending.displayTotal) }), "text-muted mb-5"));
       if (view === "catalog" || view === "products") {
         if (admin && write) productForm();
@@ -413,61 +465,8 @@
         checkout.dataset.shopCheckout = "1";
         checkout.disabled = busy || (!pending && !cart?.available);
         body.append(checkout);
-      } else {
-        if (!orders.length) body.append(node("p", t("empty_orders"), "text-muted"));
-        for (const order of orders) {
-          const card = node("article", "", "card card-body mb-4");
-          card.dataset.shopOrder = order.id;
-          card.append(
-            node("h2", order.reference, "fs-5 text-break"),
-            node("p", App.formatDateTime(order.createdAt), "text-muted fs-7"),
-            node("strong", money(order.total), "fs-3 text-primary"),
-            node("span", t(order.status), "badge badge-light-primary align-self-start my-3")
-          );
-          if (admin) card.append(node("p", t("buyer") + ": " + order.userId, "text-break fs-7"));
-          for (const item of order.items) {
-            card.append(node("h3", item.name + " × " + item.quantity, "fs-5 text-break"));
-            if (item.expiresAt)
-              card.append(node("p", t("expires") + " " + App.formatDateTime(item.expiresAt), "text-muted fs-7"));
-            if (item.delivery) {
-              const delivery = node("p", item.delivery, "text-break");
-              delivery.style.whiteSpace = "pre-wrap";
-              delivery.dataset.shopDelivery = "1";
-              card.append(delivery);
-            }
-            if (item.kind === "addon" && order.status === "fulfilled") {
-              const link = node("a", t("open_addon"), "btn btn-sm btn-light-primary align-self-start");
-              link.href = "/addons/" + encodeURIComponent(item.addon);
-              card.append(link);
-            }
-          }
-          if (order.refundReason) card.append(node("p", order.refundReason, "text-break"));
-          if (admin && write && order.status === "fulfilled") {
-            const b = button(t("refund"), () => refund(order));
-            b.className = "btn btn-sm btn-light-danger align-self-start";
-            b.dataset.shopRefund = "1";
-            b.disabled = busy;
-            card.append(b);
-          }
-          body.append(card);
-        }
-        if (next)
-          body.append(
-            button(t("more"), async () => {
-              if (busy) return;
-              busy = true;
-              try {
-                const data = await request(base + "/orders?before=" + next);
-                orders.push(...data.items);
-                next = data.next;
-              } catch (e) {
-                fail(e);
-              } finally {
-                busy = false;
-                render();
-              }
-            })
-          );
+      } else if (!body.contains(ordersList)) {
+        body.replaceChildren(ordersList);
       }
     }
     async function refresh() {
@@ -477,24 +476,28 @@
         do {
           dirty = false;
           const results = await Promise.all([
-            view === "orders" ? request(base + "/orders") : Promise.resolve({ items: [], next: null }),
-            admin ? request(base + "/addons") : request(base + "/cart")
+            admin && view !== "orders" ? request(base + "/addons") : Promise.resolve(null),
+            !admin && view !== "orders" ? request(base + "/cart") : Promise.resolve(null)
           ]);
           if (disposed) return;
-          orders = results[0].items;
-          next = results[0].next;
-          if (admin) addons = results[1];
-          else {
-            cart = results[1];
-            if (cart.userId !== userId) {
-              location.reload();
-              return;
+          if (view !== "orders") {
+            if (admin) addons = results[0];
+            else {
+              cart = results[1];
+              if (cart.userId !== userId) {
+                location.reload();
+                return;
+              }
             }
           }
           render();
           if (view === "catalog" || view === "products") {
             productsActive = true;
             await productsPager.reload();
+          }
+          if (view === "orders") {
+            ordersActive = true;
+            await ordersPager.reload();
           }
         } while (dirty && !disposed);
       })();
@@ -512,6 +515,7 @@
       cleanup() {
         disposed = true;
         productsPager?.destroy();
+        ordersPager?.destroy();
         productDraft?.destroy();
         App.socket?.off(admin ? "admin:commerce-changed" : "shop:changed", changed);
         App.socket?.off("connect", changed);

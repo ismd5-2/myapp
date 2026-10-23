@@ -116,12 +116,19 @@ const pager = App.ui.remoteTable({
 - **Nghiệm thu:** unit \`test/unit/user-activity.test.js\`; Chromium \`test/browser/ui3-profile-activity.browser.test.js\` với 53 events, 390px, cursor page2, event mới qua Socket.IO, cleanup. Không đụng dữ liệu user production.
 - **UI3 chưa hoàn tất:** các luồng còn lại (User Wallet/affiliate/cart, 18 Addons installed runtime, Android Native, matrix visual/production), cần kiểm tra theo module trước khi tuyên bố xong.
 
+### Đợt 14 — Shop Orders User/Admin (VPS2, PR tách riêng)
+
+- **Đơn hàng:** \`public/js/shop.js\` dùng chung ở \`/shop?tab=orders\` và \`Admin → Commerce → Orders\`. Chuyển nút “Xem thêm” và biến \`orders/next\` tự quản thành \`App.ui.remoteTable\` (\`mode:"cursor"\`, 20 đơn/lượt, cuộn 80%, signal/abort và cleanup), giữ API \`GET /api/shop/orders?before=...\` / \`GET /api/admin/commerce/orders?before=...\` sẵn có.
+- **Tách lifecycle:** giữ vùng \`ordersList\` ổn định, không thay DOM của đơn đã tải mỗi khi user thực hiện thao tác; sau sự kiện Socket.IO \`shop:changed\` / \`admin:commerce-changed\` hoặc checkout/refund thành công, \`reload()\` từ trang đầu. Không fetch \`/products\` và \`/cart\` vô ích khi đang ở tab Orders; ở Catalog/Cart giữ hành vi cũ. Không sửa payment/refund/cart API, idempotency, recent-auth, masking delivery, phân quyền hay giao diện product editor.
+- **Nghiệm thu mới:** \`test/browser/ui3-shop-orders.browser.test.js\`: 47 order records, User/Admin, cursor page 2, viewport 390, realtime order mới, cleanup và không overflow. **Hồi quy:** \`test/browser/commerce.test.js\` vi/en, 390/1280, checkout/refund/reauth/idempotency. Unit contracts và Fast CI.
+- **Ranh giới:** Product Catalog/Admin Products tiếp tục ở đợt 15; Cart có giới hạn nghiệp vụ, không tự thêm Infinite Scroll không cần thiết.
+
 ### Đợt 15 — Product Catalog & Admin Products (VPS2, PR tách riêng)
 
 - **API tương thích ngược:** \`GET /api/shop/products\` và \`GET /api/admin/commerce/products\` không có \`limit\` vẫn trả mảng sản phẩm tối đa 200 như cũ, giữ kiểm tra ACL Addon, active status và trường \`delivery\` chỉ dành cho Admin. Với \`?limit=20&before=...\`, trả \`{items,nextCursor}\` dùng lookahead, giới hạn \`limit\` từ 1 đến 100, 400 nếu sai; lấy trang tiếp theo bằng ObjectId giảm dần.
 - **Frontend:** \`public/js/shop.js\` danh sách Catalog/Admin Products dùng một \`App.ui.remoteTable\`, 20 sản phẩm/lượt, tải khi cuộn 80%, abort/retry/cleanup/realtime; bỏ logic \`products.length % 200\` và nút \`Xem thêm\` tự quản. Card sản phẩm tách khỏi product editor để cuộn trang không phá form có dirty state. Giữ API checkout/cart/refund, quote/revision/idempotency và bảo mật dữ liệu giao hàng.
 - **Kiểm thử:** Chromium \`test/browser/ui3-shop-products.browser.test.js\` 55 sản phẩm fixture (53 active, 2 inactive), User/Admin, 390px, page2, ACL, legacy response, 400 invalid limit, editor tồn tại qua scroll, Socket.IO sản phẩm mới, cleanup. Hồi quy \`test/browser/commerce.test.js\` vi/en 390/1280 với checkout/refund, recent auth/lost response. Unit contracts + Fast CI.
-- **Ranh giới:** giỏ hàng có giới hạn nghiệp vụ nên không áp pagination máy móc. Shop Orders ở PR #175 tách riêng; cần nghiệm thu tích hợp hai PR trước khi merge.
+- **Ranh giới:** giỏ hàng có giới hạn nghiệp vụ nên không áp pagination máy móc. Nhánh đợt 15 được tích hợp với Shop Orders PR #175 để tránh xung đột khi merge.
 
 ## 4. Chưa hoàn tất — các đợt UI3 tiếp theo
 
