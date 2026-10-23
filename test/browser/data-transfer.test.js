@@ -56,9 +56,8 @@ test(
         { name: "auth_token", value: session.token, url: base, httpOnly: true },
         { name: "lang", value: "vi", url: base }
       );
-      await page.goto(base + "/admin?tab=core", { waitUntil: "domcontentloaded" });
-      await page.locator('[data-core-tab="transfer"]').click();
-      await page.waitForSelector("[data-transfer-source]");
+      await page.goto(base + "/admin?tab=core&coreTab=transfer", { waitUntil: "domcontentloaded" });
+      await page.waitForSelector('[data-transfer-ready="1"] [data-transfer-source]');
       const bundle = {
         format: "core-data",
         version: 1,
@@ -131,11 +130,18 @@ test(
         { name: "auth_token", value: readSession.token, url: base, httpOnly: true },
         { name: "lang", value: "vi", url: base }
       );
-      await page.goto(base + "/admin?tab=core", { waitUntil: "domcontentloaded" });
-      await page.locator('[data-core-tab="transfer"]').click();
-      await page.waitForSelector("[data-transfer-export]");
+      await page.goto(base + "/admin?tab=core&coreTab=transfer", { waitUntil: "domcontentloaded" });
+      await page.waitForSelector('[data-transfer-ready="1"] [data-transfer-export]');
       assert.equal(await page.$("[data-transfer-source]"), null);
       assert.equal(await page.$$eval("[data-data-transfer] input[type=checkbox]", elements => elements.length), 1);
+      // The mobile bottom navigation can cover the button at its old scroll offset.
+      // Place the actual hit area above the fixed footer before clicking.
+      await page.$eval("[data-transfer-export]", button => button.scrollIntoView({ block: "center" }));
+      await page.waitForFunction(() => {
+        const button = document.querySelector("[data-transfer-export]");
+        const rect = button.getBoundingClientRect();
+        return document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2) === button;
+      });
       const readerExport = page.waitForResponse(response => response.url().endsWith("/data-transfer/export"));
       await page.locator("[data-transfer-export]").click();
       assert.equal((await readerExport).status(), 200);

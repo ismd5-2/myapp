@@ -353,6 +353,7 @@ window.renderDataTransfer = async (host, vi, has, active) => {
   App.socket?.on("account:data-transfer", changed);
   App.socket?.on("connect", changed);
   await historyInfinite.ready;
+  root.dataset.transferReady = "1";
   return () => {
     destroyed = true;
     previewInfinite?.destroy();

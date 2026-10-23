@@ -132,7 +132,7 @@ const pager = App.ui.remoteTable({
 
 - Chuyển lịch sử import/preview của Admin Core sang \`App.ui.remoteTable\`, \`mode:"page"\`, 10 dòng/lượt và ngưỡng cuộn 80%. API cũ \`GET /api/admin/core/data-transfer/history?page=&limit=\` trả \`{items,total,page,limit}\` được giữ nguyên.
 - Một pager quản lý state trang, phản hồi cũ, abort/retry và cleanup. Socket \`account:data-transfer\`, nút refresh và reconnect gọi \`reload()\`. Bảng preview tối đa 500 bản ghi là dữ liệu bounded, vẫn giữ local infinite, không cần thêm API mới.
-- Nghiệm thu mới: \`test/browser/ui3-data-transfer-history.browser.test.js\` với 27 plans + 1 realtime mới trên Mongo fixture, trang 2, mobile 390, cleanup. Contract UI3, Fast CI trên VPS2. **Lưu ý:** bài hồi quy \`test/browser/data-transfer.test.js\` còn timeout sau xác nhận Apply lần hai; chưa coi thao tác import/apply được nghiệm thu bởi đợt này, chưa merge/deploy đợt 18.
+- Nghiệm thu mới: \`test/browser/ui3-data-transfer-history.browser.test.js\` với 27 plans + 1 realtime mới trên Mongo fixture, trang 2, mobile 390, cleanup. Contract UI3, Fast CI trên VPS2. **Hồi quy đầy đủ PASS:** test/browser/data-transfer.test.js với preview, xác nhận, Apply 12 Feature Flags, export, reader ACL và mobile. Bài test cuộn nút Export ra khỏi vùng che của mobile bottom navigation trước khi click.
 
 ## 4. Chưa hoàn tất — các đợt UI3 tiếp theo
 
