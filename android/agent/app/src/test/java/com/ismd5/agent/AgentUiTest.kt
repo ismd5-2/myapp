@@ -14,7 +14,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 @RunWith(org.robolectric.RobolectricTestRunner::class)
-@Config(sdk=[34], qualifiers="w360dp-h780dp-xxhdpi")
+@Config(sdk=[34], qualifiers="vi-w360dp-h780dp-xxhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class AgentUiTest {
     private fun descendants(view:View):List<View> = listOf(view) + if(view is ViewGroup) (0 until view.childCount).flatMap { descendants(view.getChildAt(it)) } else emptyList()
@@ -136,8 +136,9 @@ class AgentUiTest {
         descendants(row).filterIsInstance<Button>().single().performClick();assertEquals(pkg,removed)
         selected.close();controller.pause().stop().destroy()
     }
+    @Test @Config(qualifiers="vi-w320dp-h700dp-xxhdpi") fun narrowVietnameseNavigation() { exercise("vi-narrow") }
     @Test fun dayNavigationAndPicker() { exercise("day") }
-    @Test @Config(qualifiers="w360dp-h780dp-night-xxhdpi") fun nightNavigationAndPicker() { exercise("night") }
+    @Test @Config(qualifiers="vi-w360dp-h780dp-night-xxhdpi") fun nightNavigationAndPicker() { exercise("night") }
     @Test fun pickerSelectsMultipleAppsAcrossSearches() {
         val controller=Robolectric.buildActivity(MainActivity::class.java).setup(); val activity=controller.get()
         for((index,pkg) in listOf("com.example.first","com.example.second").withIndex()) {

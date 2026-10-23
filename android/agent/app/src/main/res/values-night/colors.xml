@@ -1,9 +1,9 @@
 <resources>
-    <color name="agent_background">#0B1422</color>
-    <color name="agent_surface">#142237</color>
-    <color name="agent_text">#EDF3FB</color>
-    <color name="agent_muted">#A3B4CA</color>
-    <color name="agent_stroke">#304058</color>
-    <color name="agent_accent">#4FD1BB</color>
-    <color name="agent_soft">#173E3F</color>
+    <color name="agent_background">#111217</color>
+    <color name="agent_surface">#1F2028</color>
+    <color name="agent_text">#EDEDF5</color>
+    <color name="agent_muted">#A9ABBD</color>
+    <color name="agent_stroke">#3B3D4C</color>
+    <color name="agent_accent">#A7BAFF</color>
+    <color name="agent_soft">#293754</color>
 </resources>

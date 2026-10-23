@@ -1,3 +1,7 @@
+## Android Morphe appearance preview — 2026-10-23
+
+Opt-in native appearance preview for NotifyVN 0.1.14 and Agent 0.6.10: gradient rounded cards, pill navigation, light/dark and custom accent. Based on latest Agent 0.6.9 and VPS2 NotifyVN 0.1.13; isolated branch, preserving existing app configuration and signing identity. Preview APKs are distributed through test.quangit.pro, not the stable update feed. Native tests/render/build/lint and Fast CI evidence: docs/ANDROID_MORPHE_PREVIEW.md. Physical-device acceptance remains pending; no Full CI or website production deployment.
+
 ## Android Agent 0.6.5 — shell launch lifetime and select fields · 2026-10-21
 
 Fixes a launch-stage failure possible after successful ADB authentication: libadb3.1.1 can throw on normal remote shell closure, including InputStream.available() called by Kotlin readBytes(). The starter now opens the persistent interactive shell service first, writes the one validated fixed background command, and keeps that stream alive while waiting for the verified shell-UID IUiShell Binder. It never waits for shell EOF. Cleanup runs after success/cancellation/timeout and cannot mask a verified handoff. Open/write rejection still fails; dispatch is never blindly replayed, and an absent Binder never reports Ready. The encrypted pairing identity and signing certificate are retained.

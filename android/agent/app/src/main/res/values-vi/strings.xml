@@ -213,4 +213,12 @@
     <string name="update_download_error_title">Không thể tải bản cập nhật</string>
     <string name="update_download_error_explanation">Mở ứng dụng kiểm tra kết nối và thử lại</string>
     <string name="update_checking_new">Đang kiểm tra phiên bản mới...</string>
+<string name="appearance_title">Giao diện</string>
+<string name="appearance_theme">Chế độ hiển thị</string>
+<string name="appearance_system">Theo hệ thống</string>
+<string name="appearance_light">Sáng</string>
+<string name="appearance_dark">Tối</string>
+<string name="appearance_accent">Màu chủ đạo</string>
+<string name="appearance_save">Lưu</string>
+<string name="appearance_invalid_color">Nhập mã màu dạng #RRGGBB</string>
 </resources>
