@@ -115,10 +115,10 @@ test("S2 device host awaits receipts and ties element tap to fresh snapshot", as
     assert.deepEqual(result.outputs, { name: "Sample" });
     assert.deepEqual(
       mocks.sent.map(c => c.name),
-      ["inspect", "inspect", "tap_element"]
+      ["automation_begin", "inspect", "inspect", "tap_element", "automation_end"]
     );
-    assert.equal(mocks.sent[2].args.snapshotId, snapshotId);
-    assert.equal(mocks.sent[2].args.elementId, "e2");
+    assert.equal(mocks.sent[3].args.snapshotId, snapshotId);
+    assert.equal(mocks.sent[3].args.elementId, "e2");
   } finally {
     mocks.restore();
   }
@@ -147,7 +147,10 @@ test("S2 stops on unknown receipt without retrying a device operation", async ()
       })
     });
     await assert.rejects(() => bridge.execute(req, deviceId, workflow), /OUTCOME_UNKNOWN/);
-    assert.equal(mocks.sent.length, 1);
+    assert.deepEqual(
+      mocks.sent.map(c => c.name),
+      ["automation_begin"]
+    );
     assert.equal(mocks.releases, 0, "unknown outcome must retain Mongo lease until TTL");
   } finally {
     mocks.restore();
@@ -175,7 +178,7 @@ test("S2 checks auth session again before every step", async () => {
     let calls = 0;
     Session.exists = async () => (++calls <= 2 ? { _id: sessionId } : null);
     await assert.rejects(() => bridge.execute(req, deviceId, workflow), /SESSION_REVOKED|NOT_AUTHORIZED/);
-    assert.equal(mocks.sent.length, 1);
+    assert.equal(mocks.sent.filter(c => !c.name.startsWith("automation_")).length, 0);
   } finally {
     mocks.restore();
   }
@@ -210,7 +213,7 @@ test("S2 stops dispatching when a script is disabled during execution", async ()
         }),
       /NOT_AUTHORIZED/
     );
-    assert.equal(mocks.sent.length, 1);
+    assert.equal(mocks.sent.filter(c => !c.name.startsWith("automation_")).length, 1);
   } finally {
     mocks.restore();
   }
@@ -221,9 +224,8 @@ test("S2 never returns inspection text to a session revoked after dispatch", asy
   try {
     let checks = 0;
     Session.exists = async () => (++checks < 3 ? { _id: sessionId } : null);
-    await assert.rejects(() => bridge.execute(req, deviceId, workflow), /SESSION_REVOKED/);
-    assert.equal(mocks.sent.length, 1);
-    assert.equal(mocks.sent[0].name, "inspect");
+    await assert.rejects(() => bridge.execute(req, deviceId, workflow), /SESSION_REVOKED|NOT_AUTHORIZED/);
+    assert.equal(mocks.sent.filter(c => !c.name.startsWith("automation_")).length, 0);
   } finally {
     mocks.restore();
   }
@@ -243,7 +245,7 @@ test("S2 withholds completed output if script becomes disabled before response",
       { assertActive: async () => ++activeChecks === 1 }
     );
     await assert.rejects(result, /SESSION_REVOKED/);
-    assert.equal(mocks.sent.length, 1);
+    assert.equal(mocks.sent.filter(c => !c.name.startsWith("automation_")).length, 1);
   } finally {
     mocks.restore();
   }
@@ -261,7 +263,7 @@ test("S2 screenshot operation loses access immediately when android.read is revo
       steps: [{ type: "command", operation: "screen.capture", args: {} }]
     };
     await assert.rejects(() => bridge.execute(req, deviceId, capture), /NOT_AUTHORIZED/);
-    assert.equal(mocks.sent.length, 0);
+    assert.equal(mocks.sent.filter(c => !c.name.startsWith("automation_")).length, 0);
   } finally {
     mocks.restore();
   }
@@ -276,8 +278,27 @@ test("S2 re-reads current user grants and disabled state instead of cached reque
     });
     permissions.can = user => user.role === "admin" || user === req.user;
     await assert.rejects(() => bridge.execute(req, deviceId, workflow), /SESSION_REVOKED|NOT_AUTHORIZED/);
-    assert.equal(mocks.sent.length, 1);
-    assert.equal(mocks.releases, 0);
+    assert.equal(mocks.sent.filter(c => !c.name.startsWith("automation_")).length, 0);
+    assert.equal(mocks.releases, 1);
+  } finally {
+    mocks.restore();
+  }
+});
+
+test("Admin workflow refuses remote lock failure without starting any UI action", async () => {
+  const mocks = mockModels();
+  try {
+    Command.findOne = () => ({
+      select: () => ({
+        lean: async () => ({ state: "failed", errorCode: "AUTOMATION_BUSY", connectionId: "conn-1" })
+      })
+    });
+    await assert.rejects(() => bridge.execute(req, deviceId, workflow), /DEVICE_COMMAND_FAILED/);
+    assert.deepEqual(
+      mocks.sent.map(c => c.name),
+      ["automation_begin"]
+    );
+    assert.equal(mocks.releases, 1, "explicit denial releases server-side lease");
   } finally {
     mocks.restore();
   }

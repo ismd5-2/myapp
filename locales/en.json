@@ -4356,6 +4356,7 @@
     "reason_OCR_UNAVAILABLE": "OCR unavailable; retry or check the device.",
     "reason_OCR_TIMEOUT": "OCR recognition timed out.",
     "reason_CAPTURE_UNAVAILABLE": "Screen capture unavailable.",
+    "reason_AUTOMATION_BUSY": "An Admin or on-device script is controlling the device; stop it before trying again.",
     "reason_ACTION_FAILED": "Action failed; check permissions and the target app.",
     "guide_title": "User guide",
     "reason_INPUT_ACCESS_REQUIRED": "Enable Android Agent Accessibility for text input; your current keyboard stays selected.",

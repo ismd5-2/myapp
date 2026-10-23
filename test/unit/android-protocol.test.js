@@ -3,6 +3,12 @@ const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 const p = require("../../services/androidProtocol");
 const requestId = crypto.randomUUID();
+test("Admin script lock lifecycle commands are recognized but cannot accept args", () => {
+  for (const name of ["automation_begin", "automation_renew", "automation_end"]) {
+    const result = p.command({ requestId, name, args: { extra: "ignored" } });
+    assert.deepEqual(result, { requestId, name, args: {} });
+  }
+});
 test("Android commands reject shell execution, malformed identities and unsafe coordinates", () => {
   for (const name of ["shell", "exec", "launch", "", null]) assert.throws(() => p.command({ requestId, name }));
   for (const x of [-1, 12001, 0.5, "12", NaN])

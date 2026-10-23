@@ -64,7 +64,8 @@ const errorCodes = new Set([
   "OCR_IMAGE_TOO_LARGE",
   "OCR_UNAVAILABLE",
   "OCR_TIMEOUT",
-  "CAPTURE_UNAVAILABLE"
+  "CAPTURE_UNAVAILABLE",
+  "AUTOMATION_BUSY"
 ]);
 const receiptUpdate = {
   $set: { historyCleared: true },

@@ -25,6 +25,9 @@ class AgentService : Service() {
         const val ACTION_CONTROL = "com.ismd5.agent.CONTROL"
         const val ACTION_INSPECT = "com.ismd5.agent.INSPECT"
         const val ACTION_STOP = "com.ismd5.agent.STOP"
+        const val ACTION_LOCAL_RUN = "com.ismd5.agent.LOCAL_RUN"
+        const val ACTION_LOCAL_STOP = "com.ismd5.agent.LOCAL_STOP"
+        const val EXTRA_LOCAL_NAME = "local_name"
         const val ACTION_STATUS = "com.ismd5.agent.STATUS"
         const val EXTRA_URL = "url"
         const val EXTRA_TOKEN = "token"
@@ -32,6 +35,9 @@ class AgentService : Service() {
         const val EXTRA_PREVIEW = "preview"
     }
     private val worker = Executors.newSingleThreadExecutor()
+    private val localWorker = Executors.newSingleThreadExecutor()
+    private val localCancelled = AtomicBoolean(false)
+    @Volatile private var localTask: java.util.concurrent.Future<*>? = null
     private val frames=Executors.newSingleThreadExecutor()
     private val commandPending=AtomicBoolean(false)
     private val prefs by lazy {AgentControlPrefs(this)}
@@ -120,13 +126,54 @@ class AgentService : Service() {
         }, 100, 100, TimeUnit.MILLISECONDS)
     }
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) { prefs.remote=false; stopSelf(); return START_NOT_STICKY }
+        if (intent?.action == ACTION_STOP) {
+            prefs.remote=false
+            socket?.disconnect()
+            connectionEnabled=false
+            if(AutomationGate.current()!="local") stopSelf()
+            return START_NOT_STICKY
+        }
         val launch = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val stop = PendingIntent.getService(this, 1, Intent(this, AgentService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         startForeground(7, Notification.Builder(this, "remote").setSmallIcon(android.R.drawable.ic_menu_view)
             .setContentTitle(getString(R.string.app_name)).setContentText(getString(R.string.notification))
             .setOngoing(true).setContentIntent(launch).addAction(android.R.drawable.ic_media_pause, "Stop", stop).build())
-        if (intent?.action == ACTION_CONNECT) {
+        if(intent?.action == ACTION_LOCAL_STOP) {
+            localCancelled.set(true)
+            localTask?.cancel(true)
+            report(getString(R.string.local_script_stopping))
+        } else if(intent?.action == ACTION_LOCAL_RUN) {
+            val name=intent.getStringExtra(EXTRA_LOCAL_NAME)?.take(80).orEmpty()
+            if(!prefs.control) report(getString(R.string.local_control_required))
+            else if(!AutomationGate.localAcquire()) report(getString(R.string.local_automation_busy))
+            else {
+                localCancelled.set(false)
+                localTask=localWorker.submit {
+                    try {
+                        val script=LocalToolStore(applicationContext,"scripts").get(name)
+                            ?: error("Script not found")
+                        val control=activeControl() ?: error("Control is not ready")
+                        val count=LocalAutomation.run(script,control,{localCancelled.get()}, {progress->
+                            report(getString(R.string.local_script_running),progress)
+                        }) {requestName->
+                            val req=LocalToolStore(applicationContext,"api").get(requestName)
+                                ?: error("API request not found")
+                            val vars=LocalToolStore(applicationContext,"environment").get("default")
+                                ?.optJSONObject("variables") ?: JSONObject()
+                            LocalApiClient.execute(req,vars).getInt("status")
+                        }
+                        report(getString(R.string.local_script_completed,count))
+                    } catch(e:Exception) {
+                        if(localCancelled.get() || e is java.util.concurrent.CancellationException ||
+                            e is InterruptedException) report(getString(R.string.local_script_stopped))
+                        else report(getString(R.string.local_script_failed,e.message?.take(100).orEmpty()))
+                    } finally {
+                        AutomationGate.localRelease()
+                        if(!connectionEnabled && !prefs.remote) stopSelf()
+                    }
+                }
+            }
+        } else if (intent?.action == ACTION_CONNECT) {
             prefs.remote=true
             connectionEnabled = true
             report(getString(R.string.starting))
@@ -186,7 +233,11 @@ class AgentService : Service() {
                     current.emit("ready", JSONObject().put("model", Build.MODEL).put("androidSdk", Build.VERSION.SDK_INT)); NetworkCapture.resend(); readySent = true; report(getString(R.string.connected))
                 } }
             }
-            current.on(Socket.EVENT_DISCONNECT) { connected = false; readySent = false; observing = false; snapshot = null; report(getString(R.string.disconnected)) }
+            current.on(Socket.EVENT_DISCONNECT) {
+                connected=false;readySent=false;observing=false;snapshot=null
+                AutomationGate.adminEnd()
+                report(getString(R.string.disconnected))
+            }
             current.on(Socket.EVENT_CONNECT_ERROR) { connected = false; report(getString(R.string.connect_failed)) }
             current.on("revoked") {prefs.remote=false;stopSelf()}
             current.on("observe") { values -> observing = values.firstOrNull() == true }
@@ -213,11 +264,25 @@ class AgentService : Service() {
         completed[requestId]?.let { current.emit("result", it); return }
         NetworkCapture.markAction(requestId)
         val response = JSONObject().put("requestId", requestId)
+        var remoteEntered=false
         try {
+            val name=payload.getString("name")
+            if(name=="automation_begin") {
+                check(AutomationGate.adminBegin()) {"AUTOMATION_BUSY"}
+            } else if(name=="automation_end") {
+                AutomationGate.adminEnd()
+            } else if(name=="automation_renew") {
+                check(AutomationGate.adminRenew()) {"AUTOMATION_BUSY"}
+            } else {
+                check(AutomationGate.remoteEnter()) {"AUTOMATION_BUSY"}
+                remoteEntered=true
+            }
             val active=activeControl()
-            if(payload.getString("name") !in listOf("network_stop","text") && active==null) error("CONTROL_OFFLINE")
+            if(name !in listOf("network_stop","text","automation_begin","automation_end","automation_renew") && active==null)
+                error("CONTROL_OFFLINE")
             val args = payload.optJSONObject("args") ?: JSONObject()
-            val data = when (payload.getString("name")) {
+            val data = when (name) {
+                "automation_begin", "automation_end", "automation_renew" -> JSONObject()
                 "network_stop" -> { stopService(Intent(this, InspectorVpnService::class.java)); JSONObject() }
                 "app_launch" -> {
                     val pkg=AppCrashDiagnostics.validatePackage(args.getString("packageName"))
@@ -258,11 +323,13 @@ class AgentService : Service() {
             }
             response.put("ok", true).put("data", data)
         } catch(e:Exception) {
-            val codes=setOf("CONTROL_OFFLINE","CONTROL_DISABLED","INSPECT_REQUIRED","SNAPSHOT_CHANGED","SNAPSHOT_EXPIRED","UI_CHANGED","ELEMENT_MISSING","ELEMENT_UNAVAILABLE","ELEMENT_NOT_CLICKABLE","ELEMENT_INVISIBLE","IME_NOT_ENABLED","IME_NOT_SELECTED","INPUT_ACCESS_REQUIRED","INPUT_UNSUPPORTED","INPUT_NOT_FOCUSED","INPUT_REJECTED","INPUT_RESULT_UNKNOWN","ACTION_RESULT_UNKNOWN","ACCESSIBILITY_TIMEOUT","ACCESSIBILITY_NO_WINDOW","ACTION_REJECTED","ADB_SHELL_REQUIRED","APP_NOT_INSTALLED","APP_LAUNCH_FAILED","APP_PACKAGE_INVALID","APP_DIAGNOSTICS_FAILED","APP_DIAGNOSTICS_TIMEOUT","OCR_INVALID_IMAGE","OCR_IMAGE_TOO_LARGE","OCR_UNAVAILABLE","OCR_TIMEOUT","CAPTURE_UNAVAILABLE")
+            val codes=setOf("CONTROL_OFFLINE","CONTROL_DISABLED","INSPECT_REQUIRED","SNAPSHOT_CHANGED","SNAPSHOT_EXPIRED","UI_CHANGED","ELEMENT_MISSING","ELEMENT_UNAVAILABLE","ELEMENT_NOT_CLICKABLE","ELEMENT_INVISIBLE","IME_NOT_ENABLED","IME_NOT_SELECTED","INPUT_ACCESS_REQUIRED","INPUT_UNSUPPORTED","INPUT_NOT_FOCUSED","INPUT_REJECTED","INPUT_RESULT_UNKNOWN","ACTION_RESULT_UNKNOWN","ACCESSIBILITY_TIMEOUT","ACCESSIBILITY_NO_WINDOW","ACTION_REJECTED","ADB_SHELL_REQUIRED","APP_NOT_INSTALLED","APP_LAUNCH_FAILED","APP_PACKAGE_INVALID","APP_DIAGNOSTICS_FAILED","APP_DIAGNOSTICS_TIMEOUT","OCR_INVALID_IMAGE","OCR_IMAGE_TOO_LARGE","OCR_UNAVAILABLE","OCR_TIMEOUT","CAPTURE_UNAVAILABLE","AUTOMATION_BUSY")
             val code=e.message?.takeIf {it in codes} ?: "ACTION_FAILED"
             response.put("ok",false).put("errorCode",code)
             if(code.endsWith("RESULT_UNKNOWN")) response.put("unknown",true)
             report(code)
+        } finally {
+            if(remoteEntered) AutomationGate.remoteExit()
         }
         completed[requestId] = response
         while (completed.size > 256) completed.remove(completed.keys.first())
@@ -278,6 +345,10 @@ class AgentService : Service() {
         Shizuku.removeBinderDeadListener(binderDead)
         Shizuku.removeBinderReceivedListener(binderReceived)
         if (isBound) runCatching { Shizuku.unbindUserService(serviceArgs, connection, true) }
+        localCancelled.set(true)
+        localTask?.cancel(true)
+        localWorker.shutdownNow()
+        AutomationGate.reset()
         worker.shutdownNow(); pendingToken = null; super.onDestroy()
     }
     override fun onBind(intent: Intent?): IBinder? = null

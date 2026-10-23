@@ -19,7 +19,21 @@ function command(input = {}) {
     if (!Number.isInteger(a[key]) || a[key] < 0 || a[key] > 12000) invalid();
     return a[key];
   };
-  if (["inspect", "capture", "ocr", "back", "home", "recent", "network_stop"].includes(name)) args = {};
+  if (
+    [
+      "inspect",
+      "capture",
+      "ocr",
+      "back",
+      "home",
+      "recent",
+      "network_stop",
+      "automation_begin",
+      "automation_end",
+      "automation_renew"
+    ].includes(name)
+  )
+    args = {};
   else if (name === "tap") args = { x: coord("x"), y: coord("y") };
   else if (name === "tap_element") {
     if (!uuidPattern.test(a.snapshotId || "") || !/^e\d{1,5}$/.test(a.elementId || "")) invalid();
