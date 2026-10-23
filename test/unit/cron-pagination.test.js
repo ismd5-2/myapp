@@ -133,10 +133,12 @@ test("Invalid Cron task/cursor is rejected, legacy route preserves array", async
 test("Cron admin and website use paged routes and destroy infinite scroll", () => {
   const system = read("public/js/admin/system.js");
   const website = read("public/js/admin/website.js");
-  assert.match(system, /App\.infiniteTable\(\{/);
-  assert.match(system, /target: body,\s*threshold: 0\.8/);
-  assert.match(system, /cursor = result\.nextCursor/);
-  assert.match(system, /generation !== cronGeneration/);
+  // UI3 owns pagination through remoteTable (which handles the 80% scroll
+  // trigger); the previous App.infiniteTable inline cursor was removed.
+  assert.match(system, /cronInfinite = App\.ui\.remoteTable\(\{/);
+  assert.match(system, /target: body,\s*mode: "cursor",\s*limit: 10/);
+  assert.match(system, /fetchPage: \(\{ cursor, limit, signal \}\) =>/);
+  assert.match(system, /generation === cronGeneration/);
   assert.match(system, /cronInfinite\?\.destroy\(\)/);
   assert.doesNotMatch(system, /request\("\/api\/admin\/cron"\)/);
   assert.match(website, /\["backup_cleanup", "audit_cleanup", "analytics_cleanup"\]\.map\(task/);
