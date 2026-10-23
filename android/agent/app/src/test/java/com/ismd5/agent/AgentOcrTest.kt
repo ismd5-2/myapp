@@ -22,7 +22,7 @@ class AgentOcrTest {
             assertEquals(780,encoded.getInt("screenHeight"))
             val bytes=Base64.decode(encoded.getString("jpeg"),Base64.NO_WRAP)
             assertTrue(bytes.isNotEmpty())
-            assertTrue(bytes.size<=675000)
+            assertTrue(bytes.size<=FrameEncoder.OCR_LIMIT_BYTES)
         } finally {image.recycle()}
     }
 
