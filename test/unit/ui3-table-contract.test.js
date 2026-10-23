@@ -208,3 +208,16 @@ test("API Management uses shared page pager", () => {
   assert.match(src, /await keyPager\.ready/);
   assert.match(src, /keyPager\?\.destroy\(/);
 });
+
+test("UI3 Data Transfer history uses single remote page pager while preview stays bounded", () => {
+  const src = source("public/js/data-transfer.js");
+  assert.match(src, /historyInfinite = App\.ui\.remoteTable\(/);
+  assert.match(src, /mode: "page"/);
+  assert.match(src, /limit: 10/);
+  assert.match(src, /fetchPage: \(\{ page, limit, signal \}\)/);
+  assert.match(src, /historyInfinite\.reload\(\)/);
+  assert.match(src, /historyInfinite\.destroy\(\)/);
+  assert.doesNotMatch(src, /historyPage \+= 1/);
+  assert.match(src, /previewInfinite = App\.infiniteTable\(/);
+  assert.match(src, /App\.confirm\(/);
+});

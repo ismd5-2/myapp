@@ -128,6 +128,12 @@ const pager = App.ui.remoteTable({
 - **Delivery History:** giữ API \`GET /api/admin/core/webhooks/deliveries?paged=1&limit=10&status=&endpoint=&cursor=...\` (server cursor theo timestamp và ID), dùng \`App.ui.remoteTable\` cursor riêng; \`reload(query)\` đặt lại từ trang đầu khi đổi bộ lọc. Không sửa payload, replay, signature HMAC, endpoint secret một lần, phân quyền hay các hành động write.
 - **Nghiệm thu:** \`test/browser/ui3-webhooks-paging.browser.test.js\` fixture 28 endpoints + 33 deliveries, cả hai pager, cursor page 2, filter trạng thái, 390px và AJAX cleanup. Chromium hồi quy \`test/browser/webhooks.test.js\` kiểm tra create, cancel delete, menu còn mở sau Socket.IO, reader permissions và 390px; test dùng URL \`coreTab=webhooks\` tránh race của tab click. Kiểm thử trên Mongo fixture biệt lập VPS2, không tạo endpoint production.
 
+### Đợt 18 — Core Data Transfer History (VPS2)
+
+- Chuyển lịch sử import/preview của Admin Core sang \`App.ui.remoteTable\`, \`mode:"page"\`, 10 dòng/lượt và ngưỡng cuộn 80%. API cũ \`GET /api/admin/core/data-transfer/history?page=&limit=\` trả \`{items,total,page,limit}\` được giữ nguyên.
+- Một pager quản lý state trang, phản hồi cũ, abort/retry và cleanup. Socket \`account:data-transfer\`, nút refresh và reconnect gọi \`reload()\`. Bảng preview tối đa 500 bản ghi là dữ liệu bounded, vẫn giữ local infinite, không cần thêm API mới.
+- Nghiệm thu mới: \`test/browser/ui3-data-transfer-history.browser.test.js\` với 27 plans + 1 realtime mới trên Mongo fixture, trang 2, mobile 390, cleanup. Contract UI3, Fast CI trên VPS2. **Lưu ý:** bài hồi quy \`test/browser/data-transfer.test.js\` còn timeout sau xác nhận Apply lần hai; chưa coi thao tác import/apply được nghiệm thu bởi đợt này, chưa merge/deploy đợt 18.
+
 ## 4. Chưa hoàn tất — các đợt UI3 tiếp theo
 
 1. **Core Admin & User còn lại:** di chuyển những bảng lớn đang fetch-all, đối chiếu route/data contract, cập nhật index & cursor nếu chưa có; chống race khi search/sort/filter, socket update, permission, retry.
