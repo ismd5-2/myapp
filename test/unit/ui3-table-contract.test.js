@@ -281,3 +281,23 @@ test("UI3 Admin Tracing uses a cursor owner with signal, realtime reload and tea
   assert.doesNotMatch(src, /App\.infiniteTable\(/);
   assert.match(src, /api\("\/policy", \{ method: "PUT"/);
 });
+
+test("UI3 Core Jobs, Events and Incidents use isolated remote page owners", () => {
+  const src = source("public/js/core-platform.js");
+  const jobs = src.split("async function renderJobs()")[1].split("async function renderModules")[0];
+  const incidents = src.split("async function renderIncidents()")[1].split("async function show(id)")[0];
+  assert.match(jobs, /jobInfinite = App\.ui\.remoteTable\(/);
+  assert.match(jobs, /eventInfinite = App\.ui\.remoteTable\(/);
+  assert.match(jobs, /mode: "page"/);
+  assert.match(jobs, /limit: 10/);
+  assert.match(jobs, /\{ page, limit, signal \}/);
+  assert.match(jobs, /\{ page, signal \}/);
+  assert.match(jobs, /jobInfinite\?\.destroy\(\)/);
+  assert.match(jobs, /eventInfinite\?\.destroy\(\)/);
+  assert.doesNotMatch(jobs, /App\.infiniteTable\(/);
+  assert.match(incidents, /pager = App\.ui\.remoteTable\(/);
+  assert.match(incidents, /query, signal/);
+  assert.match(incidents, /pager\.reload\(\{ status: status\.value, severity: severity\.value \}\)/);
+  assert.match(incidents, /activeCleanup = \(\) => pager\.destroy\(\)/);
+  assert.doesNotMatch(incidents, /App\.infiniteTable\(/);
+});
