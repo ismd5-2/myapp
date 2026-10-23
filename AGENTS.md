@@ -1,3 +1,7 @@
+## Native A4 fresh-install path — 2026-10-24
+
+Owner accepts fresh installation without retaining old native app data. Continue with the preserved Morphe review signer and package com.ismd5.app; original A3 signer recovery is no longer a blocker for this path. First A3 Dashboard increment is implemented; broader Admin API migration remains incremental. A4 starts with verified APK/device tooling and real Android emulator evidence, not a claim of physical-phone or authenticated/provider acceptance. See docs/ANDROID_A4_ACCEPTANCE.md and docs/ANDROID_A4_EMULATOR.md. No Full CI.
+
 ## Native A3 — môi trường khôi phục trên VPS2 (2026-10-24)
 
 Áp dụng riêng `com.ismd5.app`, khác Android Agent/TWA. Repo `isrsa/myapp`; phát triển trong worktree riêng trên VPS2. Toolchain hiện có: JDK17, Gradle8.13, SDK36, Build Tools35.0.0 và adb. Quy trình: `bash scripts/android-native-vps2.sh doctor review` rồi `bash scripts/android-native-vps2.sh build review`. Helper tạo source snapshot/log/receipt ở `/opt/ismd5/native-work`, chạy core/app tests + assemble/lint và kiểm package/chữ ký; không tự publish. Tham khảo [docs/ANDROID_A3_RECOVERY.md](docs/ANDROID_A3_RECOVERY.md).

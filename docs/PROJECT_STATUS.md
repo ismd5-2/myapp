@@ -1,3 +1,7 @@
+## Native A4 fresh-install path — 2026-10-24
+
+Owner accepts fresh installation without retaining old native app data. Continue with the preserved Morphe review signer and package com.ismd5.app; original A3 signer recovery is no longer a blocker for this path. First A3 Dashboard increment is implemented; broader Admin API migration remains incremental. A4 starts with verified APK/device tooling and real Android emulator evidence, not a claim of physical-phone or authenticated/provider acceptance. See docs/ANDROID_A4_ACCEPTANCE.md and docs/ANDROID_A4_EMULATOR.md. No Full CI.
+
 ## A3 native recovery on VPS2 — 2026-10-24
 
 Source and toolchain verified on isrsa/myapp after repository transfer. Added host doctor/isolated build with explicit original-A3 vs preserved-review signer profiles, fail-closed missing/mismatched key checks, environment-only signing passwords and APK/source receipts. Preserved the existing review key with a local byte-verified backup; original A3 private key is still unavailable, so no old-A3 in-place upgrade or binding rotation is claimed. See docs/ANDROID_A3_RECOVERY.md. Related/native/Fast CI evidence is recorded in the recovery PR; no Full CI.

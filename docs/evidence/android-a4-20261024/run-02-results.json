@@ -1,0 +1,47 @@
+[
+  {
+    "check": "en-light-cold-start",
+    "result": "PASS",
+    "expectedText": "Forgot password"
+  },
+  {
+    "check": "forgot",
+    "result": "PASS",
+    "expectedText": "Send instructions"
+  },
+  {
+    "check": "back-to-login",
+    "result": "PASS",
+    "expectedText": "Forgot password"
+  },
+  {
+    "check": "en-dark",
+    "result": "PASS",
+    "expectedText": "Forgot password"
+  },
+  {
+    "check": "vi-dark",
+    "result": "PASS",
+    "expectedText": "Qu\u00ean m\u1eadt kh\u1ea9u"
+  },
+  {
+    "check": "vi-landscape",
+    "result": "PASS",
+    "expectedText": "Qu\u00ean m\u1eadt kh\u1ea9u"
+  },
+  {
+    "check": "guest-process-restart",
+    "result": "PASS",
+    "expectedText": "Qu\u00ean m\u1eadt kh\u1ea9u"
+  },
+  {
+    "check": "offline",
+    "result": "PASS",
+    "expectedText": "Th\u1eed l\u1ea1i"
+  },
+  {
+    "check": "retry-reconnected",
+    "result": "PASS",
+    "expectedText": "Qu\u00ean m\u1eadt kh\u1ea9u"
+  }
+]

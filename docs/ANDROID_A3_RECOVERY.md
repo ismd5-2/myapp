@@ -1,3 +1,5 @@
+> Update 24/10/2026: owner explicitly accepts fresh native installation without preserving old local data. Use the preserved review signer; missing old A3 key no longer blocks this fresh-install path. Historical restrictions below describe the recovery-only task. A4 status: ANDROID_A4_ACCEPTANCE.md.
+
 # A3 native Android recovery — VPS2
 
 Checked 24/10/2026. Repository: https://github.com/isrsa/myapp. Native package: com.ismd5.app. Current review: 0.5.1-Morphe / code 13. This is the Kotlin/Compose A3 project, separate from Android Agent and TWA.

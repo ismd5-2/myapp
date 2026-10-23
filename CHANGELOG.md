@@ -1,3 +1,7 @@
+## Native A4 fresh-install acceptance — 2026-10-24
+
+Start A4 for the implemented A3 Dashboard increment using the preserved Morphe signer. Owner accepts fresh native installation without retaining old app data. Replace stale VPS3 preflight with APK/signature/device checks and explicit install modes, regression tests and actual emulator evidence. Physical-phone/auth/provider/release acceptance remains pending; no Full CI. See docs/ANDROID_A4_ACCEPTANCE.md.
+
 ## A3 native recovery on VPS2 — 2026-10-24
 
 Source and toolchain verified on isrsa/myapp after repository transfer. Added host doctor/isolated build with explicit original-A3 vs preserved-review signer profiles, fail-closed missing/mismatched key checks, environment-only signing passwords and APK/source receipts. Preserved the existing review key with a local byte-verified backup; original A3 private key is still unavailable, so no old-A3 in-place upgrade or binding rotation is claimed. See docs/ANDROID_A3_RECOVERY.md. Related/native/Fast CI evidence is recorded in the recovery PR; no Full CI.

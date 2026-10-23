@@ -1,3 +1,7 @@
+## Native A4 fresh-install identity — 2026-10-24
+
+The owner accepts a clean native installation. Deploy the additive Morphe DAL fingerprint through the normal verified-main pipeline; preserve original A3 and TWA bindings. After deployment compare the public /.well-known/assetlinks.json with android/native/review-certificate.json, then run pm verify-app-links --re-verify com.ismd5.app on the test device and read pm get-app-links. Do not force user selections to manufacture verification. Old-A3 in-place upgrade remains unsupported; fresh install deletes only local native app data. Keep the Morphe signer stable for subsequent updates. See docs/ANDROID_A4_ACCEPTANCE.md. No APK runtime/version change in this tooling/DAL patch.
+
 ## Native A3 builder restored on VPS2 — 2026-10-23
 
 The current native project is com.ismd5.app; the active repository is isrsa/myapp. Use the existing VPS2 Java17/Gradle8.13/SDK36 toolchain through scripts/android-native-vps2.sh doctor/build with the explicit review profile while the original A3 private key is unavailable. The default a3 profile fails closed. Preserve /opt/ismd5/signing/native-review and its local backup outside Git; a same-host copy is not offsite recovery. Original A3/TWA/Agent keys are distinct. Current procedures, source/signing receipts, restoration and limits: [ANDROID_A3_RECOVERY.md](docs/ANDROID_A3_RECOVERY.md).

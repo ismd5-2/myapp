@@ -1,37 +1,53 @@
-# Android Native — A3 mở rộng và A4 nghiệm thu
+# Android Native — A3 scope and A4 acceptance
 
-## A3 bản 0.3.1
+## Current scope / Phạm vi hiện tại
 
-Dashboard Compose hiện có 23 nhóm API đọc, chia theo Chính / Website / Kinh doanh / Vận hành. Mọi nhóm dựa trên grants do server trả, chỉ lấy các trường thuộc whitelist. Danh sách hiển thị tối đa 20 bản ghi, có phân trang cho endpoint hỗ trợ page/limit.
+As of 24/10/2026, the first A3 Dashboard increment is implemented: 23 permission-filtered read groups, users search/activity and guarded ordinary-user name/status editing, Website basic preferences, SEO drafts and announcements. See ANDROID_A3_USERS.md, ANDROID_A3_USER_CONTROLS.md, ANDROID_A3_SITE_PREFERENCES.md, ANDROID_A3_SEO_DRAFT.md and ANDROID_A3_ANNOUNCEMENT.md. The current APK adds the approved Morphe appearance and verified APK updates.
 
-| Nhóm | API |
-| --- | --- |
-| Chính | /api/admin; /api/admin/users; /api/admin/addons; /api/admin/audit; /api/admin/core/permissions |
-| Website | /api/admin/site-settings; /api/admin/seo; /api/admin/analytics/dashboard; /api/admin/core/features |
-| Kinh doanh | /api/admin/wallets; /api/admin/deposits; /api/admin/commerce/products; /api/admin/commerce/orders; /api/admin/affiliate/commissions |
-| Vận hành | /api/admin/system/monitor; /api/admin/cron; /api/admin/backups; /api/admin/emails; /api/admin/core/jobs; /api/admin/core/incidents; /api/admin/core/storage; /api/admin/security-defense; /api/admin/core/migrations |
+Phạm vi A3 đầu tiên đã có mã và kiểm thử; bắt đầu A4 cho bản này. Không đồng nghĩa toàn bộ API quản trị đã chuyển sang Android. Role/permission administration, financial writes, backup/restore, Docker and HTML-only addon UI remain later work. Native passkey and push are not implemented.
 
-Các màn chỉ đọc, không tương đương toàn bộ 276 API quản trị. Chức năng ghi, hoàn tiền, cấp quyền, cấu hình tài chính, sao lưu/khôi phục, Docker, cân bằng tải, thông báo push, chi tiết record và addon HTML-only chưa có UI native. JSON khác schema có thể hiện trạng thái trống, không hiển thị raw JSON có secret.
+## Fresh installation decision / Quyết định cài mới
 
-## A4 — ma trận nghiệm thu
+The owner explicitly accepted a fresh native installation without preserving old app data on 24/10/2026. Use the preserved Morphe signer (review profile, 8D:85:DB:A6:…:38:60), package com.ismd5.app, versionCode13 / 0.5.1-Morphe. Missing original A3 private key no longer blocks fresh-install development. The old pin remains historical and is not claimed compatible with this APK.
 
-| Tiêu chí | Chứng cứ cần có | Trạng thái |
+Nếu điện thoại còn A3 ký khóa cũ, gỡ riêng ứng dụng native đó rồi cài bản Morphe; dữ liệu cục bộ/phiên đăng nhập của ứng dụng sẽ bị xóa và cần đăng nhập lại. Không gỡ Android Agent, NotifyVN hoặc TWA. Bản Morphe0.5.0/0.5.1 cùng chữ ký nên có thể cập nhật bằng install -r. Không cần tạo thêm khóa. This remains a debug testing chain, not a production release-key acceptance.
+
+## Device gate / Kiểm tra thiết bị
+
+The gate uses VPS2 SDK paths and a supplied APK, validates signature/package/version before touching a device, rejects absent/ambiguous authorization, and writes a new evidence directory. Default is read-only. Example:
+
+```bash
+bash scripts/android-native-a4-device-gate.sh \
+  --apk /opt/ismd5/artifacts/ismd5-native-0.5.1-morphe-debug.apk \
+  --profile review --serial emulator-5560 \
+  --out /opt/ismd5/native-a4/evidence/preflight-01
+```
+
+Add --install for a normal compatible installation, or --fresh-install only when deletion of this native app's data has been authorized. Each invocation needs a new --out directory. A failed/colliding preflight must never trigger uninstall. APK identity evidence, installation result and Android App Links state are separate files. An app-links.txt file is a diagnostic, not proof of verification.
+
+For a real phone, connect an authorized ADB device and use its actual serial. Never use Chrome viewport or Robolectric output as real-phone acceptance. Do not record credentials, OTP, reset tokens, cookies or private account screenshots in Git.
+
+## A4 matrix / Ma trận nghiệm thu
+
+| Check | Evidence | Status |
 | --- | --- | --- |
-| Kotlin core, quyền và projections | Gradle core:test, JUnit | Kiểm tra tại VPS3 |
-| Build, lint, signing, package/versionCode | Gradle, apksigner, apkanalyzer | Kiểm tra tại VPS3 |
-| Emulator và một Android thật | adb devices -l, API/ABI | CHỜ THIẾT BỊ |
-| Cold start, offline, maintenance, chỉ nút Thử lại | Ảnh/video thực tế | CHỜ THIẾT BỊ |
-| vi/en, light/dark, màn hẹp, xoay màn, keyboard/back | Ma trận ảnh và thao tác | CHỜ THIẾT BỊ |
-| Login/register/reset/2FA/approval | Tài khoản test, kiểm tra server | CHỜ THIẾT BỊ VÀ TÀI KHOẢN |
-| Verified Android App Links với SHA đúng APK | adb pm get-app-links, public DAL | CHỜ THIẾT BỊ VÀ DAL |
-| CAPTCHA browser handoff, replay/expiry | Provider live và log đã làm sạch | CHỜ THIẾT BỊ VÀ PROVIDER |
-| Session revoke/logout/foreground/process death | Android logcat loại token + server session | CHỜ THIẾT BỊ |
-| Admin bị giới hạn quyền | Kiểm UI 401/403, menu grants | CHỜ TÀI KHOẢN TEST |
-| Update bản debug cũ, rollback | Signer/cert, versionCode, data | CHỜ THIẾT BỊ |
-| Push/passkey native | Platform integration | CHƯA TRIỂN KHAI |
+| Kotlin core and Compose unit tests | 73 core +9 app tests, VPS2 recovery build | PASS, automated |
+| APK build/lint/package/signature | VPS2 verified0.5.1 APK; recovery receipt | PASS, local build |
+| Gate identity/authorization/no unintended deletion | 7 gate +3 mobile/DAL invocation/HTTP tests | PASS, local |
+| Android emulator | API35 x86_64, KVM, installed real APK | PASS for recorded guest checks; assisted run |
+| Physical Android phone | ADB model/API and actual interactions | PENDING DEVICE |
+| Guest cold start/offline/retry; vi/en, light/dark, narrow screen | Android screenshots and UI hierarchy | See emulator report; initial boot issues retained |
+| Back/keyboard/rotation/guest process restart | Android interactions | See emulator report; authenticated state not tested |
+| Login/register/reset/2FA/approval; permission expiry/logout/revoke | Dedicated test accounts and server evidence | PENDING TEST ACCOUNTS |
+| Verified App Links for Morphe signer | Public DAL matching APK, pm get-app-links and actual navigation | PENDING DAL + DEVICE VERIFICATION |
+| CAPTCHA handoff/replay/expiry | Live provider and sanitized account evidence | PENDING PROVIDER/ACCOUNT |
+| Compatible Morphe update | Same signer, higher versionCode, Android confirmation | PENDING DEVICE UPDATE |
+| Original-A3 in-place update | Lost original signer | NOT REQUIRED for accepted fresh-install path |
+| Native push/passkey | Platform integration | NOT IMPLEMENTED |
+| Production release signing | Dedicated release-key/distribution process | PENDING |
 
-Không đổi trạng thái CHỜ THIẾT BỊ thành PASS bằng test Kotlin, Fast CI, hay Chrome viewport. Khi kết nối ADB thực tế, dùng scripts/android-native-a4-device-gate.sh rồi đính kèm log/ảnh Issue #81.
+The website DAL response now includes the Morphe fingerprint alongside the original A3 fingerprint, preserving the separate TWA binding. Original certificate pins and private keys are unchanged. Public deployment and Android verification must still be checked for the merged SHA. A fresh installation does not make a mismatched DAL binding valid. Explicit deep-link launch by package is routing-only and must not be reported as verified App Links.
 
-## Phát hành
+## Evidence
 
-VersionCode 5, versionName 0.3.1-A3, package pro.quangit.app.native.dev, debug signer được giữ nguyên; không thay release key/TWA. Chỉ Fast CI theo yêu cầu. Không chạy Full CI và không coi APK debug là bản phân phối chính thức.
+See docs/ANDROID_A4_EMULATOR.md for this run's environment, exact APK, results and limitations. CI/Fast checks certify their own scope only; A4 remains open while physical-phone and authenticated/live-provider rows are pending. No Full CI requested.

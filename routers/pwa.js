@@ -11,12 +11,13 @@ const { pipeline } = require("node:stream/promises");
 const router = express.Router();
 const mobileApp = require("../services/mobileApp");
 const nativeCertificate = require("../android/native/debug-certificate.json");
+const nativeMorpheCertificate = require("../android/native/review-certificate.json");
 const nativeLink = {
   relation: ["delegate_permission/common.handle_all_urls"],
   target: {
     namespace: "android_app",
     package_name: nativeCertificate.packageName,
-    sha256_cert_fingerprints: [nativeCertificate.sha256]
+    sha256_cert_fingerprints: [nativeCertificate.sha256, nativeMorpheCertificate.sha256]
   }
 };
 
@@ -47,7 +48,7 @@ async function sendIcon(res, key, fallback) {
   res.type("image/png").sendFile(configuredIcon(key, fallback));
 }
 
-// Keep configured TWA bindings separate from the verified native development certificate.
+// Preserve TWA/old A3 bindings; include the owner-approved fresh-install Morphe identity.
 router.get("/.well-known/assetlinks.json", (req, res) => {
   res
     .set("Cache-Control", "no-store")
