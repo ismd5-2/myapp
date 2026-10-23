@@ -22,7 +22,7 @@ class LocalApiClientTest {
         try {
             val req=JSONObject().put("method","POST")
                 .put("url",server.url("/v1/{{item}}").toString())
-                .put("headers",JSONObject().put("X-Demo","Việt Nam"))
+                .put("headers",JSONObject().put("X-Demo","Viet Nam"))
                 .put("body","""{"product":"{{item}}"}""")
                 .put("auth","bearer").put("credential","{{token}}")
             val vars=JSONObject().put("item","nuoc_mia").put("token","example-token")

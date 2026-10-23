@@ -41,7 +41,7 @@ object LocalApiClient {
         for(key in headers.keys()) {
             require(key.length in 1..100 && key.matches(Regex("[!#\\$%&'*+.^_`|~0-9A-Za-z-]+"))) {"Invalid header"}
             val v=headers.getString(key)
-            require(v.length<=8192 && '\r' !in v && '\n' !in v) {"Invalid header value"}
+            require(v.length<=8192 && v.all { it.code in 32..126 || it=='\t' }) {"Invalid header value"}
         }
         val auth=request.optString("auth","none")
         require(auth in setOf("none","bearer","basic")) {"Unsupported authentication"}
