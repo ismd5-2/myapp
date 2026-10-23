@@ -351,7 +351,7 @@ test("UI3 Android Automation Triggers and Package Library use cursor owners and 
 
 test("UI3 Admin Android Devices and command history use independent remote cursors", () => {
   const src = source("public/js/admin/android.js");
-  assert.equal((src.match(/App\.ui\.remoteTable\(/g) || []).length, 2);
+  assert.ok((src.match(/App\.ui\.remoteTable\(/g) || []).length >= 2);
   assert.match(src, /target: body,[\s\S]*?mode: "cursor"/);
   assert.match(src, /limit: 20/);
   assert.match(src, /nextCursor: result\.cursor/);
@@ -362,4 +362,23 @@ test("UI3 Admin Android Devices and command history use independent remote curso
   assert.match(src, /App\.ensureRecentAuth\(\)/);
   assert.match(src, /confirm_delete/);
   assert.match(src, /android:changed/);
+});
+
+test("UI3 Android Network/Notifications retain socket dedup and server-side cursor filters", () => {
+  const src = source("public/js/admin/android.js");
+  assert.equal((src.match(/App\.ui\.remoteTable\(/g) || []).length, 4);
+  assert.match(src, /target: networkBody,[\s\S]*?mode: "cursor"/);
+  assert.match(src, /target: notificationBody,[\s\S]*?mode: "cursor"/);
+  assert.match(src, /networkInfinite\.reload\(\{ q: networkQuery, transport: networkTransport \}\)/);
+  assert.match(src, /notificationInfinite\.reload\(\{ q: notificationQuery \}\)/);
+  assert.match(src, /return networkInfinite\.ready/);
+  assert.match(src, /return notificationInfinite\.ready/);
+  assert.match(src, /networkRows\.clear\(\)/);
+  assert.match(src, /notificationRows\.clear\(\)/);
+  assert.match(src, /fetchPage: async \(\{ cursor, query: filters, signal \}\)/);
+  assert.match(src, /onNetwork = data =>/);
+  assert.match(src, /onNotifications = data =>/);
+  assert.match(src, /networkInfinite\?\.destroy\(\)/);
+  assert.match(src, /notificationInfinite\?\.destroy\(\)/);
+  assert.doesNotMatch(src, /App\.infiniteTable\(/);
 });
