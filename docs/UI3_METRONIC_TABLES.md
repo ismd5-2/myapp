@@ -116,6 +116,12 @@ const pager = App.ui.remoteTable({
 - **Nghiệm thu:** unit \`test/unit/user-activity.test.js\`; Chromium \`test/browser/ui3-profile-activity.browser.test.js\` với 53 events, 390px, cursor page2, event mới qua Socket.IO, cleanup. Không đụng dữ liệu user production.
 - **UI3 chưa hoàn tất:** các luồng còn lại (User Wallet/affiliate/cart, 18 Addons installed runtime, Android Native, matrix visual/production), cần kiểm tra theo module trước khi tuyên bố xong.
 
+### Đợt 16 — Core API Management (VPS2)
+
+- Bảng API Management sử dụng `App.ui.remoteTable` mode `page`, 10 dòng mỗi lượt, tự tải 80% và API `page/limit/status/user/scope` đã có. Trạng thái trang, filter, abort, retry và cleanup do một pager sở hữu.
+- Giữ nguyên tạo, sửa, rotate, revoke, kiểm tra quyền và chỉ hiển thị secret khi tạo/xoay. Lịch sử usage đã bounded theo giờ vẫn dùng local infinite list; không tự đổi sang server pager.
+- Cập nhật test browser vào đúng route `/admin?tab=core&coreTab=api` để loại bỏ click race của navigation. Nghiệm thu tạo/sửa/xoay/revoke, xem danh sách 17 khóa và mobile 390px trên Mongo fixture VPS2.
+
 ### Đợt 17 — Webhooks Endpoint & Delivery History (VPS2, PR riêng)
 
 - **Endpoint:** giữ API \`GET /api/admin/core/webhooks/?limit=10&cursor=...\` read-only và \`GET /api/admin/core/webhooks/options?search=...\` để tìm endpoint. Danh sách Endpoint chuyển về \`App.ui.remoteTable\` cursor, 10 dòng/lượt và Infinite Scroll 80%; một pager sở hữu abort/generation/cleanup. Kiểm tra snapshot trang đầu trên socket event để không đóng menu thao tác đang mở nếu dữ liệu không đổi; cache response snapshot để không tải lại trang đầu hai lần.
