@@ -27,12 +27,12 @@
     const loadScript = ctx.loadScript;
     const loadScripts = ctx.loadScripts;
     const TABLE_PAGE_SIZE = ctx.TABLE_PAGE_SIZE;
-    let userPage = 1;
-    let userHasMore = false;
     let userInfinite = null;
     let adminPresenceHandler = null;
-    async function users(page = 1, query = "") {
+    async function users(page = 1, query = "", pageResult = null) {
       if (page === 1 && !panel.querySelector("[data-admin-users-body]")) {
+        userInfinite?.destroy();
+        userInfinite = null;
         panel.replaceChildren();
         const toolbar = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-6");
         toolbar.dataset.userToolbar = "1";
@@ -90,8 +90,6 @@
         panel.append(card);
 
         const reload = () => {
-          userPage = 1;
-          userHasMore = false;
           panel.querySelector("[data-user-editor-host]")?.replaceChildren();
           users(1, search.value.trim()).catch(error => note(error.message, true));
         };
@@ -108,21 +106,35 @@
       const editorHost = panel.querySelector("[data-user-editor-host]");
       const body = panel.querySelector("[data-admin-users-body]");
       if (!search || !summaryHost || !editorHost || !body) return;
-      if (page === 1) {
-        userPage = 1;
-        body.replaceChildren();
-      }
-      if (!userInfinite) {
-        userInfinite = App.infiniteTable({
+      const initialMount = !userInfinite;
+      if (initialMount) {
+        userInfinite = App.ui.remoteTable({
           target: body,
-          threshold: 0.8,
-          hasMore: () => ctx.isActive("users") && userHasMore,
-          loadMore: async () => {
-            const nextPage = userPage + 1;
-            await users(nextPage, search.value.trim());
-            userPage = nextPage;
+          mode: "page",
+          limit: TABLE_PAGE_SIZE,
+          isActive: () => ctx.isActive("users") && panel.contains(body),
+          fetchPage: ({ page: nextPage, limit, query: filters, signal }) =>
+            request(
+              "/api/admin/users?page=" +
+                nextPage +
+                "&limit=" +
+                limit +
+                "&q=" +
+                encodeURIComponent(filters.search || ""),
+              { signal }
+            ),
+          append: (items, { page: nextPage, query: filters, result }) =>
+            users(nextPage, filters.search || "", { ...result, items }),
+          onEmpty: () => empty(body),
+          onError: error => {
+            if (ctx.isActive("users") && error?.name !== "AbortError") note(error.message, true);
           }
         });
+      }
+      if (!pageResult) {
+        if (initialMount && !query) await userInfinite.ready;
+        else await userInfinite.reload({ search: query });
+        return;
       }
 
       async function showEditor(user) {
@@ -526,11 +538,8 @@
         card.scrollIntoView({ behavior: "smooth", block: "nearest" });
       }
 
-      const result = await request(
-        "/api/admin/users?page=" + page + "&limit=" + TABLE_PAGE_SIZE + "&q=" + encodeURIComponent(query)
-      );
-      if (!ctx.isActive("users")) return;
-      userHasMore = page * TABLE_PAGE_SIZE < result.total;
+      const result = pageResult;
+      if (!ctx.isActive("users") || !body.isConnected) return;
       if (page === 1) {
         summaryHost.replaceChildren();
         const summaryCards = [

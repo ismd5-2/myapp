@@ -64,9 +64,16 @@ const pager = App.ui.remoteTable({
 - `test/browser/wallet.test.js` là bài hồi quy nghiệp vụ riêng. Trong VPS2 hiện bài này **timeout tại dòng 82 sau thao tác điều chỉnh số dư**, và đối chứng cùng Mongo replica-set trên **main@ecba122 chưa có UI3** cũng timeout giống hệt. Không coi bài này PASS; không sửa nghiệp vụ tài chính trong UI3 khi chưa xác định nguyên nhân. Test pagination riêng ở trên PASS.
 - Cả hai pilot Configs và Wallets giờ dùng cùng một state owner; khi rời màn hình/dừng module đều hủy pager/observer và bỏ request cũ qua AbortController/generation.
 
+### Đợt 3 — Admin Users và Analytics Visitors
+
+- **Admin → Users** (`public/js/admin/users.js`): dùng `App.ui.remoteTable({mode:"page",limit:TABLE_PAGE_SIZE})` thay bộ đếm trang và observer riêng; giữ nguyên summary, presence, editor, permission, account-control actions và `/api/admin/users?page=&limit=10&q=`. Khi search/mutation gọi `reload`, helper abort request cũ và chỉ append dữ liệu đúng bộ lọc.
+- **Admin → Analytics Visitors** (`public/js/admin/analytics.js`): dùng cùng một remote pager với `limit:25`, endpoint `/api/admin/analytics/visitors?days=&page=&limit=25&q=`. Tìm kiếm 300ms debounce, realtime refresh qua `reload`, cleanup khi đổi phạm vi ngày/tab. Không thay KPI/charts/top pages vì đây là các aggregate hữu hạn, không áp dụng DataTables.
+- **Chromium authenticated** `test/browser/ui3-users.browser.test.js`: 28 tài khoản, trang đầu 10 dòng, scroll trang 2, tìm kiếm bản ghi ở trang xa và đổi từ khóa, summary vẫn hiển thị, 390px không tràn ngang. Sau đó chuyển Analytics, xác nhận remote pager và request API `limit=25`, reload bộ lọc. Không ghi dữ liệu production.
+- Unit contracts cập nhật cho `test/unit/table-infinite-scroll.test.js`, `test/unit/admin-mobile-load-more.test.js` và `test/unit/ui3-table-contract.test.js` để kiểm tra helper mới mà vẫn giữ legacy system/email tables.
+
 ## 4. Chưa hoàn tất — các đợt UI3 tiếp theo
 
-1. **Core Admin & User:** di chuyển những bảng lớn đang fetch-all, đối chiếu route/data contract, cập nhật index & cursor nếu chưa có; chống race khi search/sort/filter, socket update, permission, retry.
+1. **Core Admin & User còn lại:** di chuyển những bảng lớn đang fetch-all, đối chiếu route/data contract, cập nhật index & cursor nếu chưa có; chống race khi search/sort/filter, socket update, permission, retry.
 2. **Installed Addons:** kiểm tra đúng gói `ui.js` và version đang cài, không nhận source trong `examples/addons` là đã chạy; nâng cấp từng addon bằng backup/trust/rollback riêng.
 3. **Lớp DataTables phức tạp:** nếu dùng server-side DataTables, thiết kế **một state owner** riêng (sorting/search API + infinite-scrolling integration) và test trước, không bật dual paging.
 4. **Virtual scrolling:** chỉ sau khi đo bảng hàng nghìn dòng, hàng cố định, overscan và hỗ trợ bàn phím/focus, tooltip/KTMenu.

@@ -284,7 +284,7 @@
         if (mode === "cursor" && nextCursor && nextCursor === oldCursor)
           throw new TypeError("Remote cursor did not advance");
         // Append only for the current generation. No page advance on fetch/render failure.
-        options.append(result.items, { page: requestedPage, query: { ...query } });
+        await options.append(result.items, { page: requestedPage, query: { ...query }, result });
         if (!isCurrent(gen) || controller.signal.aborted) return;
         page = requestedPage;
         cursor = nextCursor;

@@ -402,6 +402,7 @@
       const visitorSearchWrap = node("div", "", "card-toolbar w-100 w-md-300px");
       const visitorSearch = input("", "search");
       visitorSearch.className = "form-control form-control-sm form-control-solid";
+      visitorSearch.dataset.analyticsSearch = "1";
       visitorSearch.placeholder = App.t("frontend.analytics.search_ip_visitor_id_browser");
       visitorSearchWrap.append(visitorSearch);
       visitorHead.append(visitorTitle, visitorSearchWrap);
@@ -422,6 +423,7 @@
       vh.append(vhr);
       visitorTable.append(vh);
       const visitorBody = node("tbody");
+      visitorBody.dataset.analyticsVisitors = "1";
       visitorTable.append(visitorBody);
       visitorTableWrap.append(visitorTable);
       visitorBodyWrap.append(visitorTableWrap);
@@ -431,10 +433,7 @@
       const detailHost = node("div", "", "mb-6");
       panel.append(detailHost);
 
-      let visitorPage = 1,
-        visitorRead = 0,
-        visitorHasMore = false,
-        visitorInfinite = null;
+      let visitorInfinite = null;
       async function showVisitorDetail(visitor) {
         detailHost.replaceChildren();
 
@@ -622,16 +621,8 @@
         detail.scrollIntoView({ behavior: "smooth", block: "start" });
       }
 
-      async function loadVisitors(page = 1) {
-        const turn = ++visitorRead;
-        const q = visitorSearch.value.trim();
-        const result = await request(
-          "/api/admin/analytics/visitors?days=" + days + "&page=" + page + "&limit=25&q=" + encodeURIComponent(q)
-        );
-        if (turn !== visitorRead || !ctx.isActive("analytics")) return;
-        if (page === 1) visitorBody.replaceChildren();
-
-        for (const visitor of result.items || []) {
+      function renderVisitors(items) {
+        for (const visitor of items || []) {
           const tr = node("tr");
           const identity = node("div", "", "d-flex flex-column gap-1");
           identity.append(node("div", visitor.ip || "—", "fw-bold text-gray-900 font-monospace text-nowrap"));
@@ -669,24 +660,41 @@
         }
 
         empty(visitorBody);
-        visitorPage = page;
-        visitorHasMore = page * result.limit < result.total;
       }
 
+      visitorInfinite = App.ui.remoteTable({
+        target: visitorBody,
+        mode: "page",
+        limit: 25,
+        isActive: () => ctx.isActive("analytics") && visitorCard.isConnected,
+        fetchPage: ({ page, limit, query, signal }) =>
+          request(
+            "/api/admin/analytics/visitors?days=" +
+              days +
+              "&page=" +
+              page +
+              "&limit=" +
+              limit +
+              "&q=" +
+              encodeURIComponent(query.search || ""),
+            { signal }
+          ),
+        append: renderVisitors,
+        onEmpty: () => empty(visitorBody),
+        onError: error => {
+          if (ctx.isActive("analytics") && error?.name !== "AbortError") note(error.message, true);
+        }
+      });
       let searchTimer = null;
       visitorSearch.addEventListener("input", () => {
         clearTimeout(searchTimer);
-        searchTimer = setTimeout(() => loadVisitors(1).catch(error => note(error.message, true)), 300);
+        searchTimer = setTimeout(
+          () =>
+            visitorInfinite?.reload({ search: visitorSearch.value.trim() }).catch(error => note(error.message, true)),
+          300
+        );
       });
-      await loadVisitors(1);
-      // The same cursor/offset pagination helper used by Users and Email logs.
-      // At 80% scroll the next 25 visitors append; no manual "Xem thêm" button.
-      visitorInfinite = App.infiniteTable({
-        target: visitorBody,
-        threshold: 0.8,
-        hasMore: () => ctx.isActive("analytics") && visitorHasMore,
-        loadMore: () => loadVisitors(visitorPage + 1)
-      });
+      await visitorInfinite.ready;
       let liveTimer = null,
         loading = false,
         dirty = false,
@@ -699,7 +707,7 @@
         try {
           do {
             dirty = false;
-            await loadVisitors(1);
+            await visitorInfinite?.reload({ search: visitorSearch.value.trim() });
             await refreshSources();
             const fresh = await request("/api/admin/analytics/dashboard?days=" + days);
             if (disposed || !ctx.isActive("analytics")) return;
@@ -743,7 +751,6 @@
         visitorInfinite = null;
         clearTimeout(liveTimer);
         clearTimeout(searchTimer);
-        visitorRead++;
         window.App?.socket?.off("analytics:changed", changed);
         window.App?.socket?.off("connect", changed);
       };

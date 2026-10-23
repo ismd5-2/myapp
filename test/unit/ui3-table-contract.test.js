@@ -47,3 +47,21 @@ test("UI3 Admin Wallets adopts shared page pager without altering account operat
   assert.match(src, /infinite\?\.destroy\(\)/);
   assert.doesNotMatch(src, /infinite = App\.infiniteTable\(/);
 });
+
+test("UI3 Admin Users and Analytics retain server paging and lifecycle cleanup", () => {
+  const users = source("public/js/admin/users.js");
+  const analytics = source("public/js/admin/analytics.js");
+  assert.match(users, /userInfinite = App\.ui\.remoteTable\(/);
+  assert.match(users, /mode: "page"/);
+  assert.match(users, /limit: TABLE_PAGE_SIZE/);
+  assert.match(users, /fetchPage: \(\{ page: nextPage, limit, query: filters, signal \}\)/);
+  assert.match(users, /await userInfinite\.reload\(\{ search: query \}\)/);
+  assert.match(users, /userInfinite\?\.destroy\(\)/);
+  assert.doesNotMatch(users, /userPage =/);
+  assert.match(analytics, /visitorInfinite = App\.ui\.remoteTable\(/);
+  assert.match(analytics, /limit: 25/);
+  assert.match(analytics, /fetchPage: \(\{ page, limit, query, signal \}\)/);
+  assert.match(analytics, /visitorInfinite\?\.reload\(\{ search:/);
+  assert.match(analytics, /visitorInfinite\?\.destroy\(\)/);
+  assert.doesNotMatch(analytics, /visitorHasMore/);
+});

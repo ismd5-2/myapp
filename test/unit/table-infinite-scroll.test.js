@@ -29,9 +29,9 @@ test("admin users and email logs use remote infinite pagination with ten rows", 
     read("public/js/admin/addons.js") +
     read("public/js/admin/security.js");
   assert.match(admin, /const TABLE_PAGE_SIZE = 10/);
-  assert.match(admin, /userInfinite = App\.infiniteTable/);
+  assert.match(admin, /userInfinite = App\.ui\.remoteTable/);
   assert.match(admin, /emailInfinite = App\.infiniteTable/);
-  assert.match(admin, /page \* TABLE_PAGE_SIZE < result\.total/);
+  assert.match(admin, /mode: "page"/);
   assert.match(admin, /\/api\/admin\/emails\?limit=" \+/);
   assert.doesNotMatch(admin, /data-admin-more/);
   assert.doesNotMatch(admin, /data-email-more/);
