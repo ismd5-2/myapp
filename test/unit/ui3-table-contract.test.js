@@ -380,6 +380,21 @@ test("UI3 Android Network/Notifications retain socket dedup and server-side curs
   assert.match(src, /onNotifications = data =>/);
   assert.match(src, /networkInfinite\?\.destroy\(\)/);
   assert.match(src, /notificationInfinite\?\.destroy\(\)/);
+});
+
+test("UI3 Affiliate commissions use single remote cursor pager and keep policy forms and payment authorization", () => {
+  const src = source("public/js/affiliate.js");
+  assert.match(src, /commissionInfinite = App\.ui\.remoteTable\(/);
+  assert.match(src, /mode: "cursor"/);
+  assert.match(src, /limit: 20/);
+  assert.match(src, /fetchPage: async \(\{ cursor, signal \}\)/);
+  assert.match(src, /query\.set\("before", cursor\)/);
+  assert.match(src, /nextCursor: result\.next/);
+  assert.match(src, /commissionInfinite\.reload\(\)/);
+  assert.match(src, /commissionInfinite\?\.destroy\(\)/);
+  assert.match(src, /App\.ensureRecentAuth\(\)/);
+  assert.match(src, /App\.watchFormDraft\?\.\(form\)/);
+  assert.doesNotMatch(src, /rows\.push\(\.\.\.page\.items\)/);
   assert.doesNotMatch(src, /App\.infiniteTable\(/);
 });
 
