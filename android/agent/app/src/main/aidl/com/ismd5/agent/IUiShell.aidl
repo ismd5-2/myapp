@@ -10,5 +10,6 @@ interface IUiShell {
     String selectAgentIme() = 7;
     String diagnoseApp(String packageName) = 8;
     String launchApp(String packageName) = 9;
+    String captureForOcr() = 10;
     void destroy() = 16777114;
 }

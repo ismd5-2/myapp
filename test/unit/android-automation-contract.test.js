@@ -92,3 +92,11 @@ test("S1 fails closed for disabled controls and invalid hierarchy", () => {
   );
   assert.throws(() => contract.locateElement(snapshot, { text: "Details", occurrence: -1 }), /INVALID_SELECTOR/);
 });
+
+test("OCR capability is ready with screen.read and no arbitrary arguments", () => {
+  const registry = contract.capabilities();
+  assert(registry.available.some(item => item.operation === "screen.ocr" && item.scope === "screen.read"));
+  assert(!registry.planned.includes("screen.ocr"));
+  assert.equal(contract.commandFor("screen.ocr", {}, requestId).name, "ocr");
+  assert.throws(() => contract.commandFor("screen.ocr", { url: "https://other.test" }, requestId), /INVALID_ARGS/);
+});

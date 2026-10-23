@@ -9,6 +9,7 @@ const VERSION = 1;
 const ENTRIES = Object.freeze({
   "ui.inspect": { command: "inspect", scope: "ui.read", args: [] },
   "screen.capture": { command: "capture", scope: "screen.read", args: [] },
+  "screen.ocr": { command: "ocr", scope: "screen.read", args: [] },
   "ui.tap": { command: "tap", scope: "ui.control", args: ["x", "y"] },
   "ui.tapElement": { command: "tap_element", scope: "ui.control", args: ["snapshotId", "elementId"] },
   "ui.swipe": { command: "swipe", scope: "ui.control", args: ["x1", "y1", "x2", "y2", "durationMs"] },
@@ -24,7 +25,6 @@ const PLANNED = Object.freeze([
   "app.ensureForeground",
   "ui.waitFor",
   "ui.scrollIntoView",
-  "screen.ocr",
   "network.getFlows",
   "http.send",
   "script.sleep"

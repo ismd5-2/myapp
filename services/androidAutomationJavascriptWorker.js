@@ -40,6 +40,7 @@ async function main() {
         step: step => JSON.parse(__step(JSON.stringify(step))),
         click: selector => api.step({type:"tapElement", selector}),
         readText: selector => api.step({type:"readText", selector, output:"value"}).value,
+        readOcr: () => api.step({type:"readOcr", output:"value"}).value,
         sleep: ms => api.step({type:"sleep", ms}),
         command: (operation, args = {}) => api.step({type:"command", operation, args})
       });

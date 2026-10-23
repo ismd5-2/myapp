@@ -19,7 +19,7 @@ function command(input = {}) {
     if (!Number.isInteger(a[key]) || a[key] < 0 || a[key] > 12000) invalid();
     return a[key];
   };
-  if (["inspect", "capture", "back", "home", "recent", "network_stop"].includes(name)) args = {};
+  if (["inspect", "capture", "ocr", "back", "home", "recent", "network_stop"].includes(name)) args = {};
   else if (name === "tap") args = { x: coord("x"), y: coord("y") };
   else if (name === "tap_element") {
     if (!uuidPattern.test(a.snapshotId || "") || !/^e\d{1,5}$/.test(a.elementId || "")) invalid();
@@ -113,6 +113,47 @@ function snapshot(input) {
     })
   };
 }
+function ocr(input) {
+  if (
+    !input ||
+    typeof input.text !== "string" ||
+    input.text.length > 12000 ||
+    !Number.isInteger(input.screenWidth) ||
+    !Number.isInteger(input.screenHeight) ||
+    input.screenWidth < 1 ||
+    input.screenWidth > 12000 ||
+    input.screenHeight < 1 ||
+    input.screenHeight > 12000 ||
+    !Array.isArray(input.lines) ||
+    input.lines.length > 160 ||
+    typeof input.truncated !== "boolean" ||
+    JSON.stringify(input).length > 90000
+  )
+    invalid();
+  const lines = input.lines.map(item => {
+    if (
+      !item ||
+      typeof item.text !== "string" ||
+      item.text.length > 500 ||
+      !Array.isArray(item.bounds) ||
+      item.bounds.length !== 4 ||
+      item.bounds.some(n => !Number.isInteger(n) || n < 0 || n > 12000) ||
+      item.bounds[0] > item.bounds[2] ||
+      item.bounds[1] > item.bounds[3] ||
+      item.bounds[2] > input.screenWidth ||
+      item.bounds[3] > input.screenHeight
+    )
+      invalid();
+    return { text: item.text, bounds: [...item.bounds] };
+  });
+  return {
+    text: input.text,
+    lines,
+    screenWidth: input.screenWidth,
+    screenHeight: input.screenHeight,
+    truncated: input.truncated
+  };
+}
 function network(input) {
   if (
     !input ||
@@ -194,4 +235,4 @@ function network(input) {
     flows
   };
 }
-module.exports = { deviceId, command, hash, digest, frame, snapshot, network, diagnostics };
+module.exports = { deviceId, command, hash, digest, frame, snapshot, ocr, network, diagnostics };

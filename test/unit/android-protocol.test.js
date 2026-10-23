@@ -70,3 +70,32 @@ test("app diagnostic payload strips extraneous data and bounds log size", () => 
   assert.throws(() => p.diagnostics({ packageName: "com.ismd5.notifyvn", running: true, log: "x".repeat(8501) }));
   assert.throws(() => p.diagnostics({ packageName: "bad;id", running: true, log: "" }));
 });
+
+test("offline OCR command strips parameters and sanitizes text plus coordinates", () => {
+  const cmd = p.command({ requestId, name: "ocr", args: { shell: "forbidden" } });
+  assert.deepEqual(cmd.args, {});
+  const result = p.ocr({
+    text: "Xin chào Việt Nam",
+    lines: [{ text: "Xin chào Việt Nam", bounds: [24, 35, 370, 90], extra: "ignored" }],
+    screenWidth: 1080,
+    screenHeight: 2400,
+    truncated: false,
+    unknown: "discard"
+  });
+  assert.deepEqual(result, {
+    text: "Xin chào Việt Nam",
+    lines: [{ text: "Xin chào Việt Nam", bounds: [24, 35, 370, 90] }],
+    screenWidth: 1080,
+    screenHeight: 2400,
+    truncated: false
+  });
+  for (const item of [
+    { ...result, text: "a".repeat(12001) },
+    { ...result, lines: [{ text: "X", bounds: [-1, 0, 10, 10] }] },
+    { ...result, lines: [{ text: "X", bounds: [10, 0, 5, 10] }] },
+    { ...result, lines: [{ text: "X", bounds: [10, 0, 10000, 10] }] },
+    { ...result, screenHeight: Infinity },
+    { ...result, lines: [{ text: "x".repeat(501), bounds: [0, 0, 10, 10] }] }
+  ])
+    assert.throws(() => p.ocr(item));
+});

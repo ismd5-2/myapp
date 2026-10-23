@@ -141,3 +141,29 @@ test("Malformed JavaScript bridge data cannot put guest/UI text into server erro
     error => error.code === "ANDROID_WORKFLOW_JS_PROTOCOL" && !String(error).includes(marker)
   );
 });
+
+test("QuickJS can read offline OCR text only with screen.read scope", async () => {
+  const workflow = {
+    formatVersion: 1,
+    id: "ocr_script",
+    title: "QuickJS OCR",
+    scopes: ["screen.read"],
+    javascript: 'if(api.readOcr() !== "Xin chào") throw Error("wrong OCR");'
+  };
+  const sent = [];
+  const h = host({
+    authorize: async ({ scope }) => scope === "screen.read",
+    dispatch: async cmd => {
+      sent.push(cmd.name);
+      return {
+        ok: true,
+        ocr: { text: "Xin chào", lines: [], screenWidth: 1080, screenHeight: 2400, truncated: false }
+      };
+    }
+  });
+  const result = await runWorkflow(workflow, h);
+  assert.equal(result.status, "completed");
+  assert.deepEqual(sent, ["ocr"]);
+  assert.deepEqual(result.outputs, { value: "Xin chào" });
+  await assert.rejects(runWorkflow({ ...workflow, scopes: ["ui.read"] }, h), /INVALID_STEP/);
+});

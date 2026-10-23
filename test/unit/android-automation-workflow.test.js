@@ -256,3 +256,29 @@ test("S2 saved/imported ifText without else remains executable after validation 
   assert.equal(result.stepCount, 1);
   assert.equal(h.calls.length, 1);
 });
+
+test("OCR runs offline as a screen.read-only workflow and returns Vietnamese text", async () => {
+  const flow = {
+    formatVersion: 1,
+    id: "offline_ocr",
+    title: "OCR",
+    scopes: ["screen.read"],
+    steps: [{ type: "readOcr", output: "visible" }]
+  };
+  const calls = [];
+  const h = host({
+    authorize: async ({ scope }) => scope === "screen.read",
+    dispatch: async cmd => {
+      calls.push(cmd.name);
+      return {
+        ok: true,
+        ocr: { text: "Đã đặt hàng", lines: [], screenWidth: 1080, screenHeight: 2400, truncated: false }
+      };
+    }
+  });
+  const result = await runWorkflow(flow, h);
+  assert.deepEqual(calls, ["ocr"]);
+  assert.deepEqual(result.outputs, { visible: "Đã đặt hàng" });
+  assert.throws(() => validateWorkflow({ ...flow, scopes: ["ui.read"] }), /INVALID_STEP/);
+  assert.throws(() => validateWorkflow({ ...flow, steps: [flow.steps[0], flow.steps[0]] }), /INVALID_STEP/);
+});

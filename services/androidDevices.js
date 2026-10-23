@@ -59,7 +59,12 @@ const errorCodes = new Set([
   "APP_LAUNCH_FAILED",
   "APP_PACKAGE_INVALID",
   "APP_DIAGNOSTICS_FAILED",
-  "APP_DIAGNOSTICS_TIMEOUT"
+  "APP_DIAGNOSTICS_TIMEOUT",
+  "OCR_INVALID_IMAGE",
+  "OCR_IMAGE_TOO_LARGE",
+  "OCR_UNAVAILABLE",
+  "OCR_TIMEOUT",
+  "CAPTURE_UNAVAILABLE"
 ]);
 const receiptUpdate = {
   $set: { historyCleared: true },
@@ -273,7 +278,7 @@ async function dispatchInternal(req, id) {
     await Command.updateOne({ requestId: cmd.requestId }, { $set: { state: "unknown" } });
     return { requestId: cmd.requestId, state: "unknown" };
   }
-  if (!["inspect", "capture", "network_stop", "app_diagnose"].includes(cmd.name)) {
+  if (!["inspect", "capture", "ocr", "network_stop", "app_diagnose"].includes(cmd.name)) {
     agent.snapshot = null;
     agent.inspectRequestId = null;
     emit(id, "android:snapshot", { snapshotId: null, elements: [] });
@@ -319,7 +324,17 @@ function init(io) {
   namespace.on("connection", socket => {
     const id = socket.data.deviceId;
     const prior = agents.get(id);
-    const agent = { socket, ready: false, frame: null, snapshot: null, lastFrame: 0, network: null, lastNetwork: 0 };
+    const agent = {
+      socket,
+      ready: false,
+      frame: null,
+      snapshot: null,
+      ocr: null,
+      ocrRequestId: null,
+      lastFrame: 0,
+      network: null,
+      lastNetwork: 0
+    };
     agents.set(id, agent);
     prior?.socket.disconnect(true);
     const guarded =
@@ -469,6 +484,20 @@ function init(io) {
             agent.snapshot = protocol.snapshot(data.data);
             agent.inspectRequestId = record.requestId;
             emit(id, "android:snapshot", agent.snapshot);
+          }
+          if (state === "succeeded" && record.action === "ocr") {
+            // Ephemeral only, never save recognized screen text to MongoDB or audit logs.
+            agent.ocr = protocol.ocr(data.data);
+            agent.ocrRequestId = record.requestId;
+            for (const [viewer, watched] of watchers) {
+              if (
+                watched === id &&
+                canWatch(viewer) &&
+                permissions.can(viewer.data.user, "android.write") &&
+                permissions.can(viewer.data.user, "android.read")
+              )
+                viewer.emit("android:ocr", { id, requestId: record.requestId, ...agent.ocr });
+            }
           }
           if (state === "succeeded" && record.action === "app_diagnose") {
             const diagnosis = protocol.diagnostics(data.data);
@@ -642,6 +671,39 @@ async function removeInternal(req, id) {
   require("./realtime").emitLocalPermission("android.read", "android:changed", { id, deleted: true, online: false });
   return { deleted: true };
 }
+async function automationOcr(req, id, requestId) {
+  assert(req, "android.read");
+  protocol.deviceId(id);
+  const owner = session(req);
+  const record = await Command.findOne({
+    device: id,
+    requestId,
+    session: owner,
+    action: "ocr",
+    state: "succeeded"
+  })
+    .select("connectionId")
+    .lean();
+  const agent = agents.get(id);
+  if (
+    !record ||
+    !agent?.ready ||
+    !agent.ocr ||
+    agent.ocrRequestId !== requestId ||
+    record.connectionId !== agent.socket.id ||
+    !agent.socket.connected
+  )
+    throw new AppError(409, "android_agent.invalid");
+  const valid = await Device.exists({
+    _id: id,
+    revokedAt: null,
+    controller: owner,
+    controllerUntil: { $gt: new Date() },
+    connectionId: agent.socket.id
+  });
+  if (!valid) throw new AppError(409, "android_agent.locked");
+  return protocol.ocr(agent.ocr);
+}
 async function automationSnapshot(req, id, requestId) {
   assert(req, "android.read");
   protocol.deviceId(id);
@@ -695,6 +757,7 @@ module.exports = {
   history,
   dispatch,
   automationSnapshot,
+  automationOcr,
   networkHistory,
   networkExport,
   clearLogs,
