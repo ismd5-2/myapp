@@ -1,3 +1,7 @@
+## Native A4 unattended emulator acceptance — 2026-10-24
+
+Resolved the emulator acceptance blockage with a fresh software-rendered API35 AVD and a fail-closed guest smoke runner. The unchanged0.5.1-Morphe APK completed12/12 checks unattended, exit0, no cleanup errors or observed ANR. Verified public DAL, Android domain verification and implicit App Link delivery. Added ten runner regressions and Fast CI selection; preserved earlier failures. Physical-phone/authenticated/provider/update-installer acceptance remains pending. See docs/ANDROID_A4_STABLE_EMULATOR.md. No Full CI.
+
 ## Native A4 fresh-install path — 2026-10-24
 
 Owner accepts fresh installation without retaining old native app data. Continue with the preserved Morphe review signer and package com.ismd5.app; original A3 signer recovery is no longer a blocker for this path. First A3 Dashboard increment is implemented; broader Admin API migration remains incremental. A4 starts with verified APK/device tooling and real Android emulator evidence, not a claim of physical-phone or authenticated/provider acceptance. See docs/ANDROID_A4_ACCEPTANCE.md and docs/ANDROID_A4_EMULATOR.md. No Full CI.

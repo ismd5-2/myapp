@@ -1,3 +1,7 @@
+## Native A4 unattended emulator acceptance — 2026-10-24
+
+Resolved the emulator acceptance blockage with a fresh software-rendered API35 AVD and a fail-closed guest smoke runner. The unchanged0.5.1-Morphe APK completed12/12 checks unattended, exit0, no cleanup errors or observed ANR. Verified public DAL, Android domain verification and implicit App Link delivery. Added ten runner regressions and Fast CI selection; preserved earlier failures. Physical-phone/authenticated/provider/update-installer acceptance remains pending. See docs/ANDROID_A4_STABLE_EMULATOR.md. No Full CI.
+
 ## Native A4 fresh-install acceptance — 2026-10-24
 
 Start A4 for the implemented A3 Dashboard increment using the preserved Morphe signer. Owner accepts fresh native installation without retaining old app data. Replace stale VPS3 preflight with APK/signature/device checks and explicit install modes, regression tests and actual emulator evidence. Physical-phone/auth/provider/release acceptance remains pending; no Full CI. See docs/ANDROID_A4_ACCEPTANCE.md.

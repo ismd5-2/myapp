@@ -34,20 +34,20 @@ For a real phone, connect an authorized ADB device and use its actual serial. Ne
 | Kotlin core and Compose unit tests | 73 core +9 app tests, VPS2 recovery build | PASS, automated |
 | APK build/lint/package/signature | VPS2 verified0.5.1 APK; recovery receipt | PASS, local build |
 | Gate identity/authorization/no unintended deletion | 7 gate +3 mobile/DAL invocation/HTTP tests | PASS, local |
-| Android emulator | API35 x86_64, KVM, installed real APK | PASS for recorded guest checks; assisted run |
+| Android emulator | API35 x86_64, KVM, installed real APK | PASS, unattended12/12 on stable API35 AVD |
 | Physical Android phone | ADB model/API and actual interactions | PENDING DEVICE |
-| Guest cold start/offline/retry; vi/en, light/dark, narrow screen | Android screenshots and UI hierarchy | See emulator report; initial boot issues retained |
-| Back/keyboard/rotation/guest process restart | Android interactions | See emulator report; authenticated state not tested |
+| Guest cold start/offline/retry; vi/en, light/dark, narrow screen | Android screenshots and UI hierarchy | PASS, stable unattended run; historical boot issues retained |
+| Back/keyboard/rotation/guest process restart | Android interactions | PASS for guest state; authenticated state not tested |
 | Login/register/reset/2FA/approval; permission expiry/logout/revoke | Dedicated test accounts and server evidence | PENDING TEST ACCOUNTS |
-| Verified App Links for Morphe signer | Public DAL matching APK, pm get-app-links and actual navigation | PENDING DAL + DEVICE VERIFICATION |
+| Verified App Links for Morphe signer | Public DAL matching APK, pm get-app-links and actual navigation | PASS, emulator verified + implicit link delivery |
 | CAPTCHA handoff/replay/expiry | Live provider and sanitized account evidence | PENDING PROVIDER/ACCOUNT |
 | Compatible Morphe update | Same signer, higher versionCode, Android confirmation | PENDING DEVICE UPDATE |
 | Original-A3 in-place update | Lost original signer | NOT REQUIRED for accepted fresh-install path |
 | Native push/passkey | Platform integration | NOT IMPLEMENTED |
 | Production release signing | Dedicated release-key/distribution process | PENDING |
 
-The website DAL response now includes the Morphe fingerprint alongside the original A3 fingerprint, preserving the separate TWA binding. Original certificate pins and private keys are unchanged. Public deployment and Android verification must still be checked for the merged SHA. A fresh installation does not make a mismatched DAL binding valid. Explicit deep-link launch by package is routing-only and must not be reported as verified App Links.
+The website DAL response now includes the Morphe fingerprint alongside the original A3 fingerprint, preserving the separate TWA binding. Original certificate pins and private keys are unchanged. Public deployment and Android verification passed on the stable API35 emulator; see ANDROID_A4_STABLE_EMULATOR.md for DAL, Android verification and implicit-link evidence. A fresh installation does not make a mismatched DAL binding valid. Explicit deep-link launch by package is routing-only and must not be reported as verified App Links.
 
 ## Evidence
 
-See docs/ANDROID_A4_EMULATOR.md for this run's environment, exact APK, results and limitations. CI/Fast checks certify their own scope only; A4 remains open while physical-phone and authenticated/live-provider rows are pending. No Full CI requested.
+See docs/ANDROID_A4_STABLE_EMULATOR.md for the unattended12/12 run, exact APK, environment, App Links proof and limitations; ANDROID_A4_EMULATOR.md preserves earlier assisted attempts. CI/Fast checks certify their own scope only; A4 remains open while physical-phone and authenticated/live-provider rows are pending. No Full CI requested.

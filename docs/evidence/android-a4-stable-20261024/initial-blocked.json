@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 2,
+  "status": "BLOCKED",
+  "packageName": "com.ismd5.app",
+  "scope": "guest emulator only",
+  "checks": [],
+  "cleanupErrors": [],
+  "runnerSha256": "80b36d7bf0869845956178e027f9cc02ed0fa53b89fc0fc88d9226ee7dc5a111",
+  "reason": "Unsupported emulator settings; no settings changed"
+}

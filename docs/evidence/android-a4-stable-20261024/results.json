@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 2,
+  "status": "PASS",
+  "packageName": "com.ismd5.app",
+  "scope": "guest emulator only",
+  "checks": [
+    {
+      "check": "en-light-cold-start",
+      "result": "PASS",
+      "expectedText": "Forgot password"
+    },
+    {
+      "check": "keyboard",
+      "result": "PASS",
+      "expectedText": "Email or username"
+    },
+    {
+      "check": "keyboard-back",
+      "result": "PASS",
+      "expectedText": "Forgot password"
+    },
+    {
+      "check": "forgot",
+      "result": "PASS",
+      "expectedText": "Send instructions"
+    },
+    {
+      "check": "back-to-login",
+      "result": "PASS",
+      "expectedText": "Forgot password"
+    },
+    {
+      "check": "en-dark",
+      "result": "PASS",
+      "expectedText": "Forgot password"
+    },
+    {
+      "check": "vi-dark",
+      "result": "PASS",
+      "expectedText": "Qu\u00ean m\u1eadt kh\u1ea9u"
+    },
+    {
+      "check": "vi-landscape-top",
+      "result": "PASS",
+      "expectedText": "Ch\u00e0o m\u1eebng tr\u1edf l\u1ea1i"
+    },
+    {
+      "check": "vi-landscape-scroll",
+      "result": "PASS",
+      "expectedText": "Qu\u00ean m\u1eadt kh\u1ea9u"
+    },
+    {
+      "check": "guest-process-restart",
+      "result": "PASS",
+      "expectedText": "Qu\u00ean m\u1eadt kh\u1ea9u"
+    },
+    {
+      "check": "offline",
+      "result": "PASS",
+      "expectedText": "Th\u1eed l\u1ea1i"
+    },
+    {
+      "check": "retry-reconnected",
+      "result": "PASS",
+      "expectedText": "Qu\u00ean m\u1eadt kh\u1ea9u"
+    }
+  ],
+  "cleanupErrors": [],
+  "runnerSha256": "0a29b9a9013d96e3de36d04d2016c26882fbf77f13ef2414648f0c6866484194",
+  "api": 35,
+  "installedVersionCode": 13
+}
