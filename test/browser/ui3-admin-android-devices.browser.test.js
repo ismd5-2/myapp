@@ -10,6 +10,9 @@ const Config = require("../../models/Config");
 const User = require("../../models/User");
 const Device = require("../../models/AndroidDevice");
 const Command = require("../../models/AndroidCommand");
+const NetworkFlow = require("../../models/AndroidNetworkFlow");
+const Notification = require("../../models/AndroidNotification");
+const secrets = require("../../services/secretCrypto");
 const cache = require("../../services/cache");
 const cluster = require("../../services/realtimeCluster");
 
@@ -65,6 +68,46 @@ test(
           createdAt: new Date(Date.now() - i * 60000)
         }))
       );
+      await NetworkFlow.insertMany(
+        Array.from({ length: 29 }, (_, i) => ({
+          device: newest._id,
+          flowId: "ui3-25-flow-" + i,
+          sessionId: "ui3-25-session",
+          seq: i + 1,
+          packageName: "com.example.agent",
+          transport: i % 2 ? "UDP" : "TCP",
+          ip: "203.0.113." + (i + 1),
+          port: 443,
+          hostname: "ui3-" + i + ".example.invalid",
+          handshake: "none",
+          state: "closed",
+          startedAt: Date.now() - i * 60000,
+          updatedAt: Date.now(),
+          sentBytes: i * 100,
+          receivedBytes: i * 50,
+          expiresAt: new Date(Date.now() + 86400000)
+        }))
+      );
+      await Notification.insertMany(
+        Array.from({ length: 25 }, (_, i) => ({
+          device: newest._id,
+          eventId: crypto.randomUUID(),
+          packageName: i < 12 ? "com.zing.zalo" : "com.facebook.orca",
+          appName: i < 12 ? "Zalo" : "Messenger",
+          postedAt: Date.now() - i * 60000,
+          ciphertext: secrets.encrypt(
+            JSON.stringify({
+              title: i === 0 ? '<img src=x onerror="window.xss=true">' : "Private notification " + i,
+              text: "UI3 Private " + i
+            })
+          ),
+          expiresAt: new Date(Date.now() + 86400000)
+        }))
+      );
+      assert.equal(
+        (await Notification.findOne().select("+ciphertext").lean()).ciphertext.includes("UI3 Private"),
+        false
+      );
       browser = await puppeteer.launch({
         executablePath: process.env.PASSKEY_BROWSER_BIN || "/usr/bin/chromium-browser",
         headless: true,
@@ -86,6 +129,8 @@ test(
       await page.goto(base + "/admin?tab=android", { waitUntil: "domcontentloaded" });
       const deviceRows = "[data-ui3-android-devices] tr";
       const historyRows = "[data-ui3-android-history] tr";
+      const networkRows = "[data-ui3-android-network] tr";
+      const notificationRows = "[data-ui3-android-notifications] tr";
       await page.waitForFunction(
         selector => document.querySelectorAll(selector).length === 20,
         { timeout: 26000 },
@@ -115,6 +160,50 @@ test(
         historyRows
       );
       assert.ok(requests.some(url => /\/android-devices\/[a-f0-9]{24}\/history\?cursor=/.test(url)));
+      await page.waitForFunction(
+        (a, b) => document.querySelectorAll(a).length >= 20 && document.querySelectorAll(b).length >= 20,
+        { timeout: 18000 },
+        networkRows,
+        notificationRows
+      );
+      await page.$eval(networkRows + ":last-child", row => row.scrollIntoView({ block: "end" }));
+      for (let i = 0; i < 4; i++) await page.mouse.wheel({ deltaY: 1000 });
+      await page.waitForFunction(
+        selector => document.querySelectorAll(selector).length > 20,
+        { timeout: 16000 },
+        networkRows
+      );
+      assert.ok(requests.some(url => /\/network\?q=&transport=&cursor=/.test(url)));
+      await page.$eval(notificationRows + ":last-child", row => row.scrollIntoView({ block: "end" }));
+      for (let i = 0; i < 4; i++) await page.mouse.wheel({ deltaY: 1000 });
+      await page.waitForFunction(
+        selector => document.querySelectorAll(selector).length > 20,
+        { timeout: 16000 },
+        notificationRows
+      );
+      assert.ok(requests.some(url => /\/notifications\?q=&cursor=/.test(url)));
+      await page.evaluate(() => {
+        const form = document.querySelector("[data-ui3-android-network-filter]");
+        const transport = form.querySelector("select");
+        transport.value = "UDP";
+        form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      });
+      await page.waitForFunction(
+        selector => document.querySelectorAll(selector).length === 14,
+        { timeout: 16000 },
+        networkRows
+      );
+      await page.evaluate(() => {
+        const form = document.querySelector("[data-ui3-android-notification-filter]");
+        form.querySelector("input").value = "Zalo";
+        form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      });
+      await page.waitForFunction(
+        selector => document.querySelectorAll(selector).length === 12,
+        { timeout: 16000 },
+        notificationRows
+      );
+      assert.equal(await page.evaluate(() => window.xss === true), false);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
       await page.evaluate(() => App.navigate("/profile?tab=profile"));
       await page.waitForFunction(() => !document.querySelector("[data-ui3-android-devices]"), { timeout: 15000 });

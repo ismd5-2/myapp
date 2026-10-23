@@ -184,6 +184,11 @@ const pager = App.ui.remoteTable({
 - **Command History của từng thiết bị** dùng pager cursor riêng (20/lượt); khi mở thiết bị khác hoặc xóa log, hủy pager cũ và lấy trang đầu; giữ mask, recent auth, quyền android.read/write, claim/release và giao thức ADB/Agent.
 - Giữ nguyên Network Inspector và Notifications trong đợt này để tách kiểm thử nghiệp vụ; xử lý hai lịch sử lớn ở UI3-25. Không thay API backend, Android APK hay dữ liệu production.
 
+### Đợt 25 — Admin Android Network Inspector / Notifications (VPS2)
+
+- Hai bảng còn lại của Admin Android Devices: Network Inspector và Notification History dùng \`App.ui.remoteTable\` cursor server-side (20/lượt, cuộn 80%), filter theo hostname/transport hoặc ứng dụng, tự abort yêu cầu cũ khi đổi filter, hủy pager khi đổi thiết bị.
+- Giữ dedupe realtime Socket.IO (\`networkRows\` theo flowId/seq, \`notificationRows\` theo eventId), hiển thị an toàn title/text, quyền android.read/write và cơ chế mã hóa nội dung thông báo trên server. Export network metadata giới hạn 1000 vẫn giữ endpoint cũ. Không thay đổi backend hoặc Android Agent.
+
 ## 4. Chưa hoàn tất — các đợt UI3 tiếp theo
 
 1. **Core Admin & User còn lại:** di chuyển những bảng lớn đang fetch-all, đối chiếu route/data contract, cập nhật index & cursor nếu chưa có; chống race khi search/sort/filter, socket update, permission, retry.

@@ -32,12 +32,10 @@
       networkBody = null,
       networkStatus = null,
       networkQuery = "",
-      networkTransport = "",
-      networkGeneration = 0;
+      networkTransport = "";
     const networkRows = new Map();
     let notificationInfinite = null,
       notificationBody = null,
-      notificationGeneration = 0,
       notificationQuery = "";
     let notificationReload = null,
       networkReload = null,
@@ -130,13 +128,11 @@
       diagnosticsOutput = null;
       diagnosticsStatus = null;
       networkReload = null;
-      ++notificationGeneration;
       notificationInfinite?.destroy();
       notificationInfinite = null;
       notificationBody = null;
       notificationReload = null;
       notificationRows.clear();
-      ++networkGeneration;
       networkInfinite?.destroy();
       networkInfinite = null;
       networkBody = null;
@@ -386,6 +382,7 @@
       networkStatus = ctx.node("p", t("network_not_observed"), "text-muted");
       host.append(networkStatus);
       const form = ctx.node("form", "", "d-flex gap-2 flex-wrap mb-3");
+      form.dataset.ui3AndroidNetworkFilter = "1";
       const query = ctx.node("input", "", "form-control form-control-sm w-auto");
       query.placeholder = t("network_search");
       query.maxLength = 253;
@@ -416,31 +413,30 @@
       networkBody = ctx.node("tbody");
       table.append(head, networkBody);
       wrap.append(table);
+      networkBody.dataset.ui3AndroidNetwork = "1";
       const reload = () => {
-        const current = ++networkGeneration;
-        networkInfinite?.destroy();
-        networkRows.clear();
-        networkBody.replaceChildren();
         networkQuery = query.value.trim();
         networkTransport = transport.value;
-        let cursor = null,
-          more = true;
-        const params = new URLSearchParams({ q: networkQuery, transport: networkTransport });
-        networkInfinite = App.infiniteTable({
+        if (networkInfinite) return networkInfinite.reload({ q: networkQuery, transport: networkTransport });
+        networkInfinite = App.ui.remoteTable({
           target: networkBody,
-          threshold: 0.8,
-          hasMore: () => active() && selected === id && generation === version && current === networkGeneration && more,
-          loadMore: async () => {
-            const url = new URLSearchParams(params);
-            if (cursor) url.set("cursor", cursor);
-            const data = await request("/" + id + "/network?" + url);
-            if (!active() || selected !== id || generation !== version || current !== networkGeneration) return;
-            data.items.forEach(flow => putNetwork(flow));
-            cursor = data.cursor;
-            more = data.hasMore;
-          }
+          mode: "cursor",
+          limit: 20,
+          isActive: () => active() && selected === id && generation === version,
+          reset: () => {
+            networkRows.clear();
+            networkBody.replaceChildren();
+          },
+          fetchPage: async ({ cursor, query: filters, signal }) => {
+            const params = new URLSearchParams({ q: filters.q || "", transport: filters.transport || "" });
+            if (cursor) params.set("cursor", cursor);
+            const result = await request("/" + id + "/network?" + params, { signal });
+            return { items: result.items || [], nextCursor: result.cursor };
+          },
+          append: items => items.forEach(flow => putNetwork(flow)),
+          onError: fail
         });
-        networkInfinite.check(true).catch(fail);
+        return networkInfinite.ready;
       };
       networkReload = reload;
       const apply = button(t("network_filter"), reload);
@@ -497,6 +493,7 @@
         ctx.node("p", t("notification_guide"), "text-muted fs-7")
       );
       const filters = ctx.node("form", "", "d-flex gap-2 flex-wrap mb-3");
+      filters.dataset.ui3AndroidNotificationFilter = "1";
       const input = ctx.node("input", "", "form-control form-control-sm w-auto");
       input.placeholder = t("notification_filter");
       input.maxLength = 255;
@@ -517,30 +514,29 @@
       notificationBody = ctx.node("tbody");
       table.append(head, notificationBody);
       wrap.append(table);
+      notificationBody.dataset.ui3AndroidNotifications = "1";
       const reload = () => {
-        const current = ++notificationGeneration;
-        notificationInfinite?.destroy();
-        notificationRows.clear();
-        notificationBody.replaceChildren();
         notificationQuery = input.value.trim();
-        let cursor = null,
-          more = true;
-        notificationInfinite = App.infiniteTable({
+        if (notificationInfinite) return notificationInfinite.reload({ q: notificationQuery });
+        notificationInfinite = App.ui.remoteTable({
           target: notificationBody,
-          threshold: 0.8,
-          hasMore: () =>
-            active() && selected === id && generation === version && current === notificationGeneration && more,
-          loadMore: async () => {
-            const params = new URLSearchParams({ q: notificationQuery });
+          mode: "cursor",
+          limit: 20,
+          isActive: () => active() && selected === id && generation === version,
+          reset: () => {
+            notificationRows.clear();
+            notificationBody.replaceChildren();
+          },
+          fetchPage: async ({ cursor, query: filters, signal }) => {
+            const params = new URLSearchParams({ q: filters.q || "" });
             if (cursor) params.set("cursor", cursor);
-            const result = await request("/" + id + "/notifications?" + params);
-            if (!active() || selected !== id || generation !== version || current !== notificationGeneration) return;
-            result.items.forEach(item => putNotification(item));
-            cursor = result.cursor;
-            more = result.hasMore;
-          }
+            const result = await request("/" + id + "/notifications?" + params, { signal });
+            return { items: result.items || [], nextCursor: result.cursor };
+          },
+          append: items => items.forEach(item => putNotification(item)),
+          onError: fail
         });
-        notificationInfinite.check(true).catch(fail);
+        return notificationInfinite.ready;
       };
       notificationReload = reload;
       filters.addEventListener("submit", event => {
