@@ -109,13 +109,16 @@ test("Legacy outbox API remains an array and cursor input is validated", async (
   );
 });
 
-test("Outbox UI shares the scroll helper and releases it on cleanup", () => {
+test("Outbox UI uses shared remote cursor paging with abort and socket reload", () => {
   const ui = fs.readFileSync(path.join(__dirname, "../../public/js/admin-operations.js"), "utf8");
   const outbox = ui.slice(ui.indexOf("window.renderEmailOutbox"), ui.indexOf("window.renderOperations"));
-  assert.match(outbox, /URLSearchParams\(\{ limit: "10" \}\)/);
-  assert.match(outbox, /cursor = result\.data\.nextCursor \|\| null/);
-  assert.match(outbox, /App\.infiniteTable\(\{/);
-  assert.match(outbox, /threshold: 0\.8/);
+  assert.match(outbox, /App\.ui\.remoteTable\(\{/);
+  assert.match(outbox, /mode: "cursor"/);
+  assert.match(outbox, /limit: 10/);
+  assert.match(outbox, /fetchPage: \(\{ cursor, limit, signal \}\)/);
+  assert.match(outbox, /App\.request\("\/api\/admin\/outbox\?" \+ query, \{ signal \}\)/);
+  assert.match(outbox, /infinite\?\.reload\(\)/);
   assert.match(outbox, /infinite\?\.destroy\(\)/);
+  assert.doesNotMatch(outbox, /App\.infiniteTable\(/);
   assert.match(outbox, /App\.socket\?\.off\("email:outbox", refresh\)/);
 });

@@ -8,11 +8,7 @@ window.renderAuditLog = (panel, vi) => {
   };
   const socket = window.App?.socket;
   let ended = false,
-    generation = 0,
-    busy = false,
-    queued = false,
-    newest = null,
-    cursor = null;
+    infinite = null;
   let filters = new URLSearchParams(),
     seen = new Set();
   const form = node("form", "", "row g-3 mb-5"),
@@ -66,6 +62,7 @@ window.renderAuditLog = (panel, vi) => {
   table.style.minWidth = "0";
   table.style.tableLayout = "auto";
   table.classList.add("w-100");
+  table.dataset.ui3Audit = "1";
   const head = node("thead"),
     tr = node("tr", "", "text-muted fw-bold fs-7");
   for (const [index, title] of [
@@ -86,10 +83,9 @@ window.renderAuditLog = (panel, vi) => {
   const active = () => !ended && panel.isConnected;
   const value = data =>
     data === null || data === undefined ? "—" : typeof data === "string" ? data : JSON.stringify(data, null, 2);
-  function add(item, prepend = false) {
+  function add(item) {
     if (seen.has(item._id)) return;
     seen.add(item._id);
-    if (!newest || item._id > newest) newest = item._id;
     const row = node("tr");
     row.dataset.auditId = item._id;
     const timestamp = App.formatDateTime(item.createdAt, vi ? "vi-VN" : "en-US");
@@ -182,57 +178,12 @@ window.renderAuditLog = (panel, vi) => {
     target.append(details.cloneNode(true));
     target.lastElementChild.classList.add("d-md-none", "mt-2");
     row.append(cell);
-    if (prepend) body.prepend(row);
-    else body.append(row);
+    body.append(row);
   }
-  async function fetchPage(extra = {}) {
-    const query = new URLSearchParams(filters);
-    query.set("limit", "10");
-    for (const [key, val] of Object.entries(extra)) if (val) query.set(key, val);
-    return (await window.App.request("/api/admin/audit?" + query)).data;
-  }
-  async function load(mode = "reset") {
-    if (!active()) return;
-    if (busy) {
-      if (mode === "sync") queued = true;
-      return;
-    }
-    const run = generation;
-    busy = true;
-    try {
-      if (mode === "sync" && newest) {
-        let after = newest;
-        do {
-          const result = await fetchPage({ after });
-          if (!active() || run !== generation) return;
-          for (const item of result.items) add(item, true);
-          after = result.nextCursor;
-        } while (after);
-      } else {
-        const result = await fetchPage(mode === "more" ? { cursor } : {});
-        if (!active() || run !== generation) return;
-        if (mode !== "more") {
-          body.replaceChildren();
-          seen.clear();
-          newest = null;
-        }
-        result.items.forEach(item => add(item));
-        cursor = result.nextCursor;
-      }
-      statusDot.className = "bullet bullet-dot h-10px w-10px " + (socket?.connected ? "bg-success" : "bg-danger");
-      statusDot.setAttribute("aria-label", socket?.connected ? App.t("activity.realtime") : App.t("activity.offline"));
-      statusCount.textContent = seen.size + App.t("frontend.audit_log.entries_2");
-    } catch (error) {
-      if (active() && run === generation) window.App.toast(error.message, true);
-    } finally {
-      busy = false;
-      if (active() && (run !== generation || queued)) {
-        const next = run !== generation ? "reset" : "sync";
-        queued = false;
-        load(next);
-      }
-    }
-  }
+  const refresh = () => {
+    if (!active()) return Promise.resolve();
+    return infinite?.reload(Object.fromEntries(filters)) || Promise.resolve();
+  };
   function filter() {
     const next = new URLSearchParams();
     for (const [key, input] of Object.entries(inputs))
@@ -244,11 +195,7 @@ window.renderAuditLog = (panel, vi) => {
         } else next.set(key, input.value.trim());
       }
     filters = next;
-    generation++;
-    cursor = null;
-    newest = null;
-    queued = false;
-    load();
+    void refresh();
   }
   form.addEventListener("submit", event => {
     event.preventDefault();
@@ -258,13 +205,34 @@ window.renderAuditLog = (panel, vi) => {
     form.reset();
     filter();
   });
-  const infinite = window.App.infiniteTable({
+  infinite = window.App.ui.remoteTable({
     target: body,
-    threshold: 0.8,
-    hasMore: () => active() && Boolean(cursor),
-    loadMore: () => load("more")
+    mode: "cursor",
+    limit: 10,
+    query: Object.fromEntries(filters),
+    isActive: active,
+    fetchPage: ({ cursor, limit, query, signal }) => {
+      const params = new URLSearchParams(query);
+      params.set("limit", String(limit));
+      if (cursor) params.set("cursor", cursor);
+      return window.App.request("/api/admin/audit?" + params, { signal }).then(response => response.data);
+    },
+    reset: () => {
+      body.replaceChildren();
+      seen.clear();
+      statusCount.textContent = "0 " + App.t("frontend.audit_log.entries");
+    },
+    append: items => {
+      items.forEach(add);
+      statusDot.className = "bullet bullet-dot h-10px w-10px " + (socket?.connected ? "bg-success" : "bg-danger");
+      statusDot.setAttribute("aria-label", socket?.connected ? App.t("activity.realtime") : App.t("activity.offline"));
+      statusCount.textContent = seen.size + App.t("frontend.audit_log.entries_2");
+    },
+    onError: error => window.App.toast(error.message, true)
   });
-  const sync = () => load("sync");
+  const sync = () => {
+    void refresh();
+  };
   const disconnect = () => {
     if (!active()) return;
     statusDot.className = "bullet bullet-dot bg-danger h-10px w-10px";
@@ -277,11 +245,9 @@ window.renderAuditLog = (panel, vi) => {
   socket?.on("connect", sync);
   socket?.on("disconnect", disconnect);
   document.addEventListener("visibilitychange", visible);
-  load();
   return () => {
     ended = true;
-    generation++;
-    infinite.destroy();
+    infinite?.destroy();
     socket?.off("admin:audit", sync);
     socket?.off("connect", sync);
     socket?.off("disconnect", disconnect);

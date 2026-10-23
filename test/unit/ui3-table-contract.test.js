@@ -102,3 +102,25 @@ test("UI3 Database Workbench delegates Query and Advisor cursor pages to shared 
   assert.match(src, /const clear = \(\) => \{/);
   assert.match(src, /infinite\?\.destroy\(\)/);
 });
+
+test("UI3 Outbox and Audit use one remote cursor owner and socket-safe reload", () => {
+  const outbox = source("public/js/admin-operations.js")
+    .split("window.renderEmailOutbox")[1]
+    .split("window.renderOperations")[0];
+  const audit = source("public/js/audit-log.js");
+  for (const [name, src] of [
+    ["outbox", outbox],
+    ["audit", audit]
+  ]) {
+    assert.match(src, /App\.ui\.remoteTable\(/, name);
+    assert.match(src, /mode: "cursor"/, name);
+    assert.match(src, /limit: 10/, name);
+    assert.match(src, /\{ signal \}/, name);
+    assert.match(src, /infinite\?\.reload\(/, name);
+    assert.match(src, /infinite\?\.destroy\(/, name);
+    assert.doesNotMatch(src, /App\.infiniteTable\(/, name);
+  }
+  assert.match(audit, /new URLSearchParams\(query\)/);
+  assert.match(audit, /socket\?\.off\("admin:audit", sync\)/);
+  assert.match(outbox, /App\.socket\?\.off\("email:outbox", refresh\)/);
+});

@@ -87,6 +87,13 @@ const pager = App.ui.remoteTable({
 - **Database Workbench:** Query (POST read-only với cursor/limit=10) và Advisor → Index Usage (GET cursor/limit=10) chuyển về App.ui.remoteTable, vẫn duy trì API server-side, filter/signal, 80% scroll, abort/generation, retry và cleanup. Aggregate limit=20 và index list limit=100 là truy vấn bounded; không áp dụng thêm paginator. Database Explorer/Documents vẫn cần rà soát sâu riêng, không tuyên bố UI3 Database đã nghiệm thu toàn bộ.
 - **Nghiệm thu:** unit i18n (test/unit/frontend-i18n.test.js), contract UI3, browser AJAX Users và DB3 Workbench trên dữ liệu fixture. Không cập nhật sản xuất, không Full CI.
 
+### Đợt 6 — Outbox & Audit Log (VPS2)
+
+- **Admin → System → Email Outbox:** duy trì API cursor \`GET /api/admin/outbox?limit=10&cursor=...\`, chuyển state/observer/abort/retry vào \`App.ui.remoteTable\` duy nhất. \`email:outbox\` và reconnect dùng \`reload()\`; giữ nguyên đọc chi tiết, modal Metronic, lệnh gửi lại, gửi ngay, hủy, xóa và tất cả guard xác nhận. Legacy API không có tham số vẫn trả array.
+- **Admin → System → Audit:** duy trì bộ lọc \`resource/action/actor/requestId/target/from/to\` qua \`remoteTable.reload(query)\`, cursor server và dòng chi tiết/mobile; sự kiện \`admin:audit\` và reconnect đồng bộ lại danh sách từ trang đầu, không còn bộ đếm cursor/busy/generation DOM riêng. Khi rời tab, hủy pager và tháo socket listeners.
+- **Nghiệm thu:** API cursor Outbox, audit sanitizer, hợp đồng remoteTable, Chromium với 27 outbox + 27 audit documents trên fixture MongoDB tách biệt. Đảm bảo trang đầu 10 dòng, cuộn 80% nạp tiếp, bộ lọc reset, tháo listeners khi chuyển tab. Không gọi các API mutate email trong nghiệm thu.
+- **Ngoại lệ đang theo dõi:** System Tasks hiện là realtime snapshot tối đa 50 job, đồng bộ Socket.IO; chưa chuyển thành lịch sử phân trang. Cần tách API lịch sử khỏi snapshot summary để tránh xung đột giữa cập nhật tiến độ realtime và lịch sử cũ. Không tuyên bố toàn bộ System hoàn thành.
+
 ## 4. Chưa hoàn tất — các đợt UI3 tiếp theo
 
 1. **Core Admin & User còn lại:** di chuyển những bảng lớn đang fetch-all, đối chiếu route/data contract, cập nhật index & cursor nếu chưa có; chống race khi search/sort/filter, socket update, permission, retry.
