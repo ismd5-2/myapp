@@ -33,9 +33,7 @@ window.renderTraceMonitor = async (host, vi, canWrite) => {
   };
   let disposed = false;
   let generation = 0;
-  let cursor = null;
-  let loading = false;
-  let infinite = null;
+  let alertPager = null;
 
   host.replaceChildren();
   const toolbar = el("div", "", "d-flex flex-wrap justify-content-between align-items-center gap-3 mb-6");
@@ -103,6 +101,7 @@ window.renderTraceMonitor = async (host, vi, canWrite) => {
   const alertBody = card(t("history"));
   const tableWrap = el("div", "", "table-responsive");
   const table = el("table", "", "table table-row-dashed align-middle gy-3 mb-0");
+  table.dataset.ui3TracingAlerts = "1";
   const head = el("thead");
   const tr = el("tr", "", "fw-semibold fs-7 text-muted");
   for (const label of ["time", "endpoint", "duration", "trace_id", "status"]) tr.append(el("th", t(label)));
@@ -205,53 +204,47 @@ window.renderTraceMonitor = async (host, vi, canWrite) => {
     if (!disposed && version === generation) renderSummary(data);
   }
 
-  async function loadAlerts(reset = false) {
-    if (disposed || loading) return;
-    if (reset) {
-      cursor = null;
-      body.replaceChildren();
-      infinite?.destroy();
-      infinite = null;
-    }
-    loading = true;
-    try {
-      const params = new URLSearchParams({ limit: "20" });
-      if (cursor) params.set("cursor", cursor);
-      const result = await api("/alerts?" + params.toString());
-      if (disposed) return;
-      for (const entry of result.items || []) {
-        const row = el("tr");
-        row.append(el("td", date(entry.time), "text-nowrap fs-8"));
-        row.append(el("td", (entry.method || "") + " " + (entry.path || ""), "fs-8 text-break"));
-        row.append(el("td", ms(entry.durationMs), "fw-bold text-warning text-nowrap fs-8"));
-        const traceCell = el("td");
-        if (entry.traceId) {
-          const link = button(entry.traceId.slice(0, 12) + "…", "btn btn-sm btn-link p-0 font-monospace");
-          link.title = entry.traceId;
-          link.addEventListener("click", () => {
-            traceInput.value = entry.traceId;
-            searchTrace(entry.traceId);
-          });
-          traceCell.append(link);
-        } else traceCell.textContent = "—";
-        row.append(traceCell, el("td", entry.statusCode || "—", "fs-8"));
-        body.append(row);
-      }
-      cursor = result.cursor;
-      historyStatus.textContent = body.children.length ? (cursor ? t("auto_load") : t("end")) : t("empty");
-      if (!infinite && window.App?.infiniteTable) {
-        infinite = App.infiniteTable({
-          target: body,
-          threshold: 0.8,
-          hasMore: () => Boolean(cursor),
-          loadMore: () => loadAlerts()
-        });
-      }
-    } finally {
-      loading = false;
-    }
+  function appendAlert(entry) {
+    const row = el("tr");
+    row.append(el("td", date(entry.time), "text-nowrap fs-8"));
+    row.append(el("td", (entry.method || "") + " " + (entry.path || ""), "fs-8 text-break"));
+    row.append(el("td", ms(entry.durationMs), "fw-bold text-warning text-nowrap fs-8"));
+    const traceCell = el("td");
+    if (entry.traceId) {
+      const link = button(entry.traceId.slice(0, 12) + "…", "btn btn-sm btn-link p-0 font-monospace");
+      link.title = entry.traceId;
+      link.addEventListener("click", () => {
+        traceInput.value = entry.traceId;
+        searchTrace(entry.traceId);
+      });
+      traceCell.append(link);
+    } else traceCell.textContent = "—";
+    row.append(traceCell, el("td", entry.statusCode || "—", "fs-8"));
+    body.append(row);
   }
-
+  alertPager = App.ui.remoteTable({
+    target: body,
+    mode: "cursor",
+    limit: 20,
+    isActive: () => !disposed && host.isConnected,
+    fetchPage: async ({ cursor, limit, signal }) => {
+      const params = new URLSearchParams({ limit: String(limit) });
+      if (cursor) params.set("cursor", cursor);
+      const result = await api("/alerts?" + params.toString(), { signal });
+      return { items: result.items, nextCursor: result.cursor };
+    },
+    append: (items, { result }) => {
+      items.forEach(appendAlert);
+      historyStatus.textContent = result.nextCursor ? t("auto_load") : t("end");
+    },
+    onEmpty: () => {
+      historyStatus.textContent = t("empty");
+    },
+    onError: error => {
+      if (!disposed && error?.name !== "AbortError") App.toast(error.message, true);
+    }
+  });
+  const loadAlerts = () => alertPager.reload();
   async function searchTrace(id) {
     if (!/^[0-9a-f]{32}$/i.test(id)) {
       lookupStatus.className = "alert alert-light-warning";
@@ -313,7 +306,7 @@ window.renderTraceMonitor = async (host, vi, canWrite) => {
   });
   refresh.addEventListener("click", async () => {
     try {
-      await Promise.all([loadOverview(), loadAlerts(true)]);
+      await Promise.all([loadOverview(), loadAlerts()]);
     } catch (error) {
       App.toast(error.message, true);
     }
@@ -327,7 +320,7 @@ window.renderTraceMonitor = async (host, vi, canWrite) => {
     clearTimeout(refreshTimer);
     refreshTimer = setTimeout(() => {
       if (disposed) return;
-      Promise.all([loadOverview(), loadAlerts(true)]).catch(error => {
+      Promise.all([loadOverview(), loadAlerts()]).catch(error => {
         if (!disposed) App.toast(error.message, true);
       });
     }, 500);
@@ -335,7 +328,7 @@ window.renderTraceMonitor = async (host, vi, canWrite) => {
   socket?.on?.("system:log", onSystemLog);
 
   try {
-    await Promise.all([loadOverview(), loadAlerts(true)]);
+    await Promise.all([loadOverview(), alertPager.ready]);
     const fromUrl = new URLSearchParams(location.search).get("traceId");
     if (fromUrl) {
       traceInput.value = fromUrl;
@@ -349,7 +342,7 @@ window.renderTraceMonitor = async (host, vi, canWrite) => {
     generation++;
     clearTimeout(refreshTimer);
     socket?.off?.("system:log", onSystemLog);
-    infinite?.destroy();
-    infinite = null;
+    alertPager?.destroy();
+    alertPager = null;
   };
 };

@@ -1,0 +1,108 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const mongoose = require("mongoose");
+const puppeteer = require("puppeteer-core");
+const createApp = require("../../app");
+const User = require("../../models/User");
+const Config = require("../../models/Config");
+const SystemLog = require("../../models/SystemLog");
+const services = require("../../services");
+const cache = require("../../services/cache");
+const cluster = require("../../services/realtimeCluster");
+
+test(
+  "UI3 Admin Tracing: 45 slow API alerts page by cursor, realtime reload and cleanup",
+  { timeout: 120000 },
+  async () => {
+    assert.match(process.env.MONGO_URI || "", /^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/);
+    await mongoose.connect(process.env.MONGO_URI, { dbName: "app_ci_ui3_tracing" });
+    await mongoose.connection.dropDatabase();
+    const server = createApp().listen(0, "127.0.0.1");
+    const originalUrl = process.env.APP_URL;
+    let browser;
+    try {
+      await new Promise(resolve => server.once("listening", resolve));
+      const base = "http://localhost:" + server.address().port;
+      process.env.APP_URL = base;
+      await Config.init();
+      await Config.create([
+        { key: "setup_completed", type: "boolean", value: true },
+        { key: "analytics_enabled", type: "boolean", value: false },
+        { key: "single_login_session", type: "boolean", value: false },
+        { key: "site_url", value: base },
+        { key: "site_language", value: "vi" }
+      ]);
+      await services.config.load();
+      services.realtime.init(server);
+      const admin = await User.create({
+        name: "UI3 Tracing Admin",
+        username: "ui3_tracing_admin",
+        email: "ui3-tracing-admin@example.invalid",
+        passwordHash: "unused",
+        role: "admin"
+      });
+      const fixture = i => ({
+        level: "warn",
+        time: new Date(Date.now() - (50 - i) * 60000),
+        message: "tracing.slow_api",
+        method: "GET",
+        path: "/api/ui3/slow/" + i,
+        statusCode: 200,
+        details: { durationMs: 300 + i, traceId: "a".repeat(32) }
+      });
+      await SystemLog.insertMany(Array.from({ length: 45 }, (_, i) => fixture(i)));
+      browser = await puppeteer.launch({
+        executablePath: process.env.PASSKEY_BROWSER_BIN || "/usr/bin/chromium-browser",
+        headless: true,
+        args: ["--no-sandbox", "--disable-dev-shm-usage"]
+      });
+      const page = await browser.newPage();
+      const requests = [],
+        errors = [];
+      page.on("pageerror", error => errors.push(error.message));
+      page.on("request", request => {
+        if (request.url().includes("/tracing/alerts?")) requests.push(request.url());
+      });
+      await page.setViewport({ width: 390, height: 770 });
+      const session = await services.auth.createSession(admin, { get: () => "UI3 tracing fixture", ip: "127.0.0.1" });
+      await page.setCookie({ name: "auth_token", value: session.token, url: base, httpOnly: true });
+      await page.goto(base + "/admin?tab=core&coreTab=tracing", { waitUntil: "domcontentloaded" });
+      const rows = "[data-ui3-tracing-alerts] tbody tr";
+      await page.waitForFunction(sel => document.querySelectorAll(sel).length === 20, { timeout: 25000 }, rows);
+      assert.equal(await page.evaluate(() => document.querySelectorAll("[data-app-infinite-sentinel]").length), 1);
+      assert.ok(requests.some(url => /\/tracing\/alerts\?limit=20$/.test(url)));
+      await page.$eval(rows + ":last-child", el => el.scrollIntoView({ block: "end" }));
+      for (let i = 0; i < 4; i++) await page.mouse.wheel({ deltaY: 1300 });
+      await page.waitForFunction(sel => document.querySelectorAll(sel).length > 20, { timeout: 15000 }, rows);
+      assert.ok(requests.some(url => /\/tracing\/alerts\?limit=20&cursor=/.test(url)));
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
+      await page.waitForFunction(() => App.socket?.connected, { timeout: 15000 });
+      await SystemLog.create({ ...fixture(46), time: new Date(), path: "/api/ui3/slow/new" });
+      services.realtime.emitLocalPermission("system.read", "system:log", { message: "tracing.slow_api" });
+      await page.waitForFunction(
+        sel => {
+          const list = [...document.querySelectorAll(sel)];
+          return list.length === 20 && list[0]?.textContent.includes("/api/ui3/slow/new");
+        },
+        { timeout: 18000 },
+        rows
+      );
+      await page.evaluate(() => App.navigate("/profile?tab=profile"));
+      await page.waitForFunction(() => !document.querySelector("[data-ui3-tracing-alerts]"), { timeout: 15000 });
+      assert.equal(await page.evaluate(() => App.socket?.listeners("system:log").length || 0), 0);
+      assert.deepEqual(errors, []);
+      await page.close();
+    } finally {
+      await browser?.close();
+      services.realtime.close();
+      await cluster.stop();
+      await cache.stop();
+      if (server.listening) await new Promise(resolve => server.close(resolve));
+      await mongoose.connection.dropDatabase().catch(() => {});
+      await mongoose.disconnect();
+      if (originalUrl === undefined) delete process.env.APP_URL;
+      else process.env.APP_URL = originalUrl;
+    }
+  }
+);
