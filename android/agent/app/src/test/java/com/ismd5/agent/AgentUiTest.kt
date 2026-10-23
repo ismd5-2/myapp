@@ -50,6 +50,44 @@ class AgentUiTest {
         assertEquals("dien thoai",search.text.toString());picker.dismiss()
         controller.pause().stop().destroy()
     }
+    @Test fun enablingWirelessControlQueuesAutoStartWithoutOpeningPairingDialog() {
+        val controller=Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity=controller.get()
+        val prefs=AgentControlPrefs(activity)
+        prefs.mode=ControlMode.EMBEDDED
+        prefs.control=false
+        // Simulate an existing in-flight restore: enabling waits for its result, not a popup.
+        org.robolectric.util.ReflectionHelpers.setField(activity,"restoringControl",true)
+        val control=descendants(activity.findViewById(android.R.id.content))
+            .filterIsInstance<Switch>().last()
+        control.isChecked=true
+        assertTrue(prefs.control)
+        assertTrue(org.robolectric.util.ReflectionHelpers.getField<Boolean>(activity,"promptOnEmbeddedFailure"))
+        assertNull(org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog())
+        org.robolectric.util.ReflectionHelpers.setField(activity,"restoringControl",false)
+        prefs.control=false
+        controller.pause().stop().destroy()
+    }
+    @Test fun failedWirelessStartOpensShortRecoveryDialogOnlyWhileControlIsEnabled() {
+        val controller=Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity=controller.get()
+        val prefs=AgentControlPrefs(activity)
+        prefs.mode=ControlMode.EMBEDDED
+        prefs.control=true
+        val failure=MainActivity::class.java.getDeclaredMethod("showEmbeddedFailure",Int::class.javaPrimitiveType).apply {isAccessible=true}
+        failure.invoke(activity,R.string.start_error_discovery)
+        val dialog=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+        assertTrue(dialog.isShowing)
+        val visible=descendants(dialog.window!!.decorView).filterIsInstance<TextView>().map {it.text.toString()}
+        assertTrue(visible.contains(activity.getString(R.string.start_error_discovery)))
+        assertFalse(visible.contains(activity.getString(R.string.control_reconnect_hint)))
+        dialog.dismiss()
+        prefs.control=false
+        failure.invoke(activity,R.string.start_error_connect)
+        assertFalse(dialog.isShowing)
+        assertSame(dialog,org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog())
+        controller.pause().stop().destroy()
+    }
     @Test fun wirelessSettingsDoesNotCreateAnotherPairingSession() {
         val controller=Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity=controller.get()
