@@ -156,12 +156,19 @@ test(
         assert.equal(r.status, 201, JSON.stringify(r));
         return r.data;
       };
-      const info = async id => (await request("/batches/" + id)).data;
+      // Device-side acquire/release makes each iteration a little longer; the
+      // integration probe must not flood its own rate limiter with 10ms polling.
+      const info = async id => {
+        await new Promise(resolve => setTimeout(resolve, 180));
+        const response = await request("/batches/" + id);
+        assert.equal(response.status, 200, "batch detail must remain readable");
+        return response.data;
+      };
       const settle = async (id, state) =>
         until(async () => {
           const r = await info(id);
           return r.items.every(j => j.state === state) && r;
-        }, 10000);
+        }, 20000);
       const payload = plan();
       assert.equal((await request("/batches", "POST", payload, readerToken)).status, 403);
       const noCsrf = await fetch(base + "/api/admin/android-automation/batches", {
