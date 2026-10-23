@@ -301,3 +301,22 @@ test("UI3 Core Jobs, Events and Incidents use isolated remote page owners", () =
   assert.match(incidents, /activeCleanup = \(\) => pager\.destroy\(\)/);
   assert.doesNotMatch(incidents, /App\.infiniteTable\(/);
 });
+
+test("UI3 Android Automation Batches use separate cursor owners and cleanup", () => {
+  const src = source("public/js/admin/automation-batches.js");
+  assert.equal((src.match(/App\.ui\.remoteTable\(/g) || []).length, 3);
+  assert.match(src, /target: deviceBody,[\s\S]*?mode: "cursor"/);
+  assert.match(src, /scrollRoot: deviceWrap/);
+  assert.match(source("public/js/ui-components.js"), /scrollRoot: options\.scrollRoot/);
+  assert.match(src, /target: details,[\s\S]*?mode: "cursor"/);
+  assert.match(src, /target: body,[\s\S]*?mode: "cursor"/);
+  assert.match(src, /nextCursor: result\.cursor/);
+  assert.match(src, /devicePager\.reload\(\)/);
+  assert.match(src, /listPager\.reload\(\)/);
+  assert.match(src, /devicePager\?\.destroy\(\)/);
+  assert.match(src, /detailPager\?\.destroy\(\)/);
+  assert.match(src, /listPager\?\.destroy\(\)/);
+  assert.match(src, /App\.ensureRecentAuth\(\)/);
+  assert.match(src, /requestId: crypto\.randomUUID\(\)/);
+  assert.doesNotMatch(src, /App\.infiniteTable\(/);
+});
