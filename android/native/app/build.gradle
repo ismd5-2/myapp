@@ -10,8 +10,8 @@ android {
         applicationId 'com.ismd5.app'
         minSdk 24
         targetSdk 36
-        versionCode 12
-        versionName '0.5.0-Morphe'
+        versionCode 13
+        versionName '0.5.1-Morphe'
     }
     buildTypes { debug {} }
     buildFeatures { compose true }

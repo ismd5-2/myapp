@@ -49,15 +49,15 @@ class MorpheComposeTest {
     private fun capture(mode: String) {
         NativeAppearance(activity).save(mode,"#5877D4")
         var screen by mutableStateOf("login")
-        val release=UpdateManifest(13,"0.5.1","https://test.quangit.pro/update.apk","a".repeat(64),45298483)
+        val release=UpdateManifest(14,"0.5.2","https://test.quangit.pro/update.apk","a".repeat(64),45298483)
         activity.setContent {
             NativeTheme {
                 Assert.assertEquals(MaterialTheme.colorScheme.onBackground,LocalContentColor.current)
                 when(screen) {
                     "dashboard" -> dashboard()
-                    "download" -> NativeUpdateScreen("ismd5","0.5.0-Morphe",
+                    "download" -> NativeUpdateScreen("ismd5","0.5.1-Morphe",
                         NativeUpdateState("downloading",release,43939528),{},{},{},{})
-                    "installing" -> NativeUpdateScreen("ismd5","0.5.0-Morphe",
+                    "installing" -> NativeUpdateScreen("ismd5","0.5.1-Morphe",
                         NativeUpdateState("installing",release,45298483),{},{},{},{})
                     else -> AuthFrame(PaddingValues(),
                         stringResource(if(screen=="login") R.string.welcome_back else R.string.register),

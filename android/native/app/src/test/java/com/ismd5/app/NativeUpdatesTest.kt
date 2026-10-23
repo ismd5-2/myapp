@@ -95,6 +95,28 @@ class NativeUpdatesTest {
         assertFalse(partial.exists())
         assertEquals(13L,NativeUpdateManager.state(c).release!!.versionCode)
     }
+    @Test fun closingDownloadKeepsTransferAndRequiresExplicitInstallOnReopen() {
+        NativeUpdateManager.check(c) {Connection(manifest().toByteArray())}
+        val controller=NativeUpdateController(c)
+        NativeUpdateManager.prefs(c).edit().putString("phase","downloading")
+            .putLong("received",bytes.size/2L).commit()
+        controller.refresh()
+        controller.installAfterDownload=true
+        controller.open()
+        controller.close()
+        assertFalse(controller.visible)
+        assertFalse(controller.installAfterDownload)
+        assertEquals("downloading",NativeUpdateManager.state(c).phase)
+        assertEquals(bytes.size/2L,NativeUpdateManager.state(c).received)
+        archive()
+        NativeUpdateManager.download(c,{Connection(bytes)}) {}
+        controller.refresh()
+        controller.open()
+        assertTrue(controller.visible)
+        assertEquals("ready",controller.state.phase)
+        assertFalse(controller.installAfterDownload)
+        assertTrue(NativeUpdateManager.verified(c))
+    }
     @Test fun providerRejectsWritesAndArbitraryPaths() {
         val provider=Robolectric.buildContentProvider(NativeUpdateFileProvider::class.java).create().get()
         assertThrows(java.io.FileNotFoundException::class.java) {

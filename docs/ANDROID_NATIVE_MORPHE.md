@@ -1,6 +1,6 @@
 # Native Android — Morphe appearance and updates
 
-Version: 0.5.0-Morphe / code 12 · 2026-10-23 · package com.ismd5.app.
+Version: 0.5.1-Morphe / code 13 · 2026-10-23 · package com.ismd5.app.
 
 ## Sử dụng
 
@@ -32,4 +32,16 @@ Before activating server changes, compare the live base SHA, back up /opt/ismd5/
 
 Core tests cover hostile manifest fields/origins/bounds. Robolectric tests cover same/wrong signer, byte/hash mismatch, tampering, interrupted cache recovery, deferral, provider isolation and appearance persistence. Compose fixtures render shared production login/register/Admin/download/installing components in both modes and check permission-filtered navigation; fixture data is not a live authenticated session or physical-phone installation proof. Related A3/branding/feed Node tests, native build/lint and Fast CI are release gates. Full CI was not requested. Physical Android install confirmation, upgrade/relaunch, OEM notification behavior and old-A3 passkeys require device acceptance and the original signing key.
 
-VPS2 final local evidence: 73 core tests and 8 app/Compose tests PASS (0 failures/skips), assembleDebug and lintDebug PASS, 10 vi light/dark fixture renders reviewed. A3/branding/feed Node regressions 34 PASS; Fast CI 41 PASS including static/guide/format/release hygiene. APK size 11,690,048 bytes; SHA-256 8688e68a50b00546fb9dfc5e96d8240ea160cf21a0e875865539977df63cba3d. The four-screen render board is docs/images/android-native-morphe.png. GitHub CI and activation evidence are tracked in the release PR and do not certify a physical A3 upgrade.
+VPS2 0.5.0 local evidence: 73 core tests and 8 app/Compose tests PASS (0 failures/skips), assembleDebug and lintDebug PASS, 10 vi light/dark fixture renders reviewed. A3/branding/feed Node regressions 34 PASS; Fast CI 41 PASS including static/guide/format/release hygiene. APK size 11,690,048 bytes; SHA-256 8688e68a50b00546fb9dfc5e96d8240ea160cf21a0e875865539977df63cba3d. The four-screen render board is docs/images/android-native-morphe.png. GitHub CI and activation evidence are tracked in the release PR and do not certify a physical A3 upgrade.
+
+
+## 0.5.1 follow-up
+
+Closing the update view explicitly disables automatic installer handoff; foreground downloading and cached verified APKs are retained. Opening the view later does not restore that handoff. The user taps Install. The regression drives downloading → Close → download complete → reopen and verifies retained progress/verified APK and an unset handoff flag. Original A3 signing-key searches have not found a usable copy on available VPS hosts or Windows Downloads/Documents/Desktop/project folders; first_app.zip contains no .jks/.keystore entries. No signing identity/binding was rotated.
+
+PR #178 remains unmerged because mandatory GitHub jobs failed before test steps started (CI and Android Agent runs, retry attempt 2). No replacement repository has been verified through the connector; do not assume isrsa/myapp is active. The native public feed has not been activated: the old Build Center route returns 401. The existing public NotifyVN/Agent feeds remain separate. A new review artifact and local checks do not replace that required merge/deploy gate.
+
+
+The previously supplied GitHub Actions usage screenshot confirms that the isbase64 account had exhausted its included Actions minutes. Current jobs stop before test steps, consistent with that quota block; rerunning code cannot restore account quota. Restore Actions capacity or complete/verify an authorized repository migration before rerunning the mandatory checks. Do not change account billing, move the repository or bypass checks implicitly as part of an APK bug fix.
+
+VPS2 0.5.1 evidence: 73 core + 9 app/Compose tests PASS, assembleDebug/lintDebug PASS, related A3/brand/feed Node regressions 34 PASS, Fast CI 41 PASS (0 failures/skips). APK SHA-256 d3b187d6abc12bc67c52e40b08738a32ee81e3eb00c9ff476cfdd2a557ed0f16; size 11,441,455 bytes. apksigner confirms the same current signer as the 0.5.0 review APK; package remains com.ismd5.app and code increases 12 → 13. This establishes signing/version compatibility for the two review APKs, not physical-device upgrade acceptance or old-A3 compatibility. Filename: ismd5-native-0.5.1-morphe-debug.apk. The native public feed remains inactive pending the required GitHub checks.

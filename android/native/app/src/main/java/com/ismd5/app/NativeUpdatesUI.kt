@@ -39,6 +39,7 @@ internal class NativeUpdateController(val context: Context) {
     }
     fun open() {visible=true}
     fun close() {
+        installAfterDownload=false
         if(state.phase=="available") NativeUpdateManager.defer(context)
         visible=false
     }
