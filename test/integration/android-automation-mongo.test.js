@@ -254,7 +254,7 @@ test(
       assert.equal(run.data.outputs.value, "S2 private sample");
       assert.deepEqual(
         agent.calls.map(x => x.name),
-        ["inspect", "inspect", "tap_element"]
+        ["automation_begin", "inspect", "inspect", "tap_element", "automation_end"]
       );
       const receipt = await request("/runs/" + run.data.runId);
       assert.equal(receipt.data.state, "succeeded");
@@ -266,14 +266,14 @@ test(
       });
       const revoked = await request("/s2_api_demo/run", "POST", { deviceId: String(device._id), revision: 2 });
       assert.equal(revoked.status, 500);
-      assert.equal(agent.calls.length, 4, "revoked grants must prevent tap after inspection");
+      assert.equal(agent.calls.length, 6, "revoked grants must prevent tap after initial lock acquisition");
       await User.updateOne({ _id: admin._id }, { $set: { role: "admin" } });
       await Lease.updateOne({ _id: String(device._id) }, { $set: { expiresAt: new Date(0) } });
       agent.setBeforeResult(null);
       agent.setUnknown(true);
       const uncertain = await request("/s2_api_demo/run", "POST", { deviceId: String(device._id), revision: 2 });
       assert.equal(uncertain.status, 500);
-      assert.equal(agent.calls.length, 5);
+      assert.equal(agent.calls.length, 7);
       assert((await Lease.findById(String(device._id)).lean()).expiresAt > new Date());
       const history = await request("/runs");
       assert(history.data.items.some(x => x.state === "unknown"));
@@ -296,7 +296,7 @@ test(
           String(device._id)
         )
       );
-      assert.equal(agent.calls.length, 5);
+      assert.equal(agent.calls.length, 7);
       await Session.updateOne({ _id: verified.sessionId }, { $set: { revokedAt: new Date() } });
       assert.equal((await request("/capabilities")).status, 401);
     } finally {

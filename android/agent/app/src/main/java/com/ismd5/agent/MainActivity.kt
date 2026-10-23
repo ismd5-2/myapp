@@ -331,6 +331,10 @@ class MainActivity : Activity() {
         ui.button(controls,getString(R.string.ui_notification_access)) { startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
     }
     private fun settingsPage():LinearLayout = page(R.string.ui_tab_settings,R.string.ui_settings_intro).apply {
+        val localTools=ui.card(this,getString(R.string.local_tools_title))
+        ui.button(localTools,getString(R.string.local_tools_open),true) {
+            startActivity(Intent(this@MainActivity,LocalToolsActivity::class.java))
+        }
         val appearance=ui.card(this,getString(R.string.appearance_title))
         ui.button(appearance,getString(R.string.appearance_theme)) { appearanceThemeDialog() }
         ui.button(appearance,getString(R.string.appearance_accent)) { appearanceAccentDialog() }

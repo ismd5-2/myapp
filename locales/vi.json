@@ -4356,6 +4356,7 @@
     "reason_OCR_UNAVAILABLE": "OCR chưa sẵn sàng; thử lại hoặc kiểm tra thiết bị.",
     "reason_OCR_TIMEOUT": "Nhận dạng chữ mất quá nhiều thời gian.",
     "reason_CAPTURE_UNAVAILABLE": "Không thể chụp màn hình hiện tại.",
+    "reason_AUTOMATION_BUSY": "Đang có kịch bản Admin hoặc cục bộ điều khiển thiết bị; hãy dừng kịch bản đó trước.",
     "reason_ACTION_FAILED": "Thao tác thất bại; kiểm tra quyền và ứng dụng đích.",
     "guide_title": "Hướng dẫn sử dụng",
     "reason_INPUT_ACCESS_REQUIRED": "Bật Trợ năng của Android Agent để nhập liệu; bàn phím hiện tại được giữ nguyên.",

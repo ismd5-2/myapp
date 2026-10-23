@@ -182,7 +182,10 @@ test(
       const body = { timestamp: Date.now(), nonce: crypto.randomUUID() };
       const results = await Promise.all([deliver(row.secret, body), deliver(row.secret, body)]);
       assert.deepEqual(results.map(x => x.status).sort(), [200, 409]);
-      assert.equal(agent.calls.length, 2);
+      assert.deepEqual(
+        agent.calls.map(call => call.name),
+        ["automation_begin", "inspect", "inspect", "automation_end"]
+      );
       assert.equal(results.find(x => x.status === 200).data.state, "ok");
       assert(!JSON.stringify(results).includes("private-trigger-output"));
       const rotated = await request("/triggers/" + row.id, "PATCH", {
@@ -268,12 +271,12 @@ test(
       await Lease.updateOne({ _id: String(device._id) }, { $set: { expiresAt: new Date(0) } });
       const before = agent.calls.length;
       await Promise.all([manager.tick(), manager.tick()]);
-      assert.equal(agent.calls.length, before + 2);
+      assert.equal(agent.calls.length, before + 4);
       const scheduled = await Trigger.findById(interval.data.id).lean();
       assert(scheduled.nextRunAt > new Date());
       assert.equal(scheduled.lastResult, "ok");
       await manager.tick();
-      assert.equal(agent.calls.length, before + 2);
+      assert.equal(agent.calls.length, before + 4);
       const currentWebhook = (await request("/triggers")).data.items.find(item => item.id === row.id);
       const enabledWebhook = await request("/triggers/" + row.id, "PATCH", {
         expectedRevision: currentWebhook.revision,

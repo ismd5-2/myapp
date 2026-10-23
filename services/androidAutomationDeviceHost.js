@@ -125,7 +125,9 @@ async function execute(req, deviceId, workflow, options = {}) {
   // Once a command may have reached Android, retain the lease until its TTL on uncertain outcomes.
   let commandInFlight = false,
     leaseTimer = null,
-    renewing = false;
+    renewing = false,
+    lockTimer = null,
+    renewingLock = false;
 
   const controller = new AbortController();
   const onAbort = () => controller.abort();
@@ -192,13 +194,61 @@ async function execute(req, deviceId, workflow, options = {}) {
         commandInFlight = true;
         const result = await devices.dispatch(commandRequest, deviceId);
         if (!["running", "succeeded"].includes(result.state)) throw fail("OUTCOME_UNKNOWN");
-        const receipt = await awaitReceipt(req, deviceId, command, controller.signal, connectionId);
-        commandInFlight = false;
-        return receipt;
+        try {
+          const receipt = await awaitReceipt(req, deviceId, command, controller.signal, connectionId);
+          commandInFlight = false;
+          return receipt;
+        } catch (error) {
+          // A recorded explicit failure is safe to release, unlike an unknown outcome.
+          if (error.code === "ANDROID_AUTOMATION_DEVICE_COMMAND_FAILED") commandInFlight = false;
+          throw error;
+        }
       },
       onEvent: typeof options.onEvent === "function" ? options.onEvent : undefined
     };
-    const output = await runWorkflow(workflow, host);
+    // Device-side lock is separate from Mongo lease: local scripts use the same IUiShell.
+    // Always ask Android to acquire it before any Admin workflow step.
+    await host.dispatch(protocol.command({ requestId: crypto.randomUUID(), name: "automation_begin" }));
+    if (options.unbounded) {
+      // Keep the device-side lock alive while a continuous script is sleeping.
+      // Mongo lease renewal alone cannot prevent an offline local script taking over.
+      lockTimer = setInterval(async () => {
+        if (controller.signal.aborted || commandInFlight || renewingLock) return;
+        renewingLock = true;
+        try {
+          const command = protocol.command({ requestId: crypto.randomUUID(), name: "automation_renew" });
+          const request = Object.create(req);
+          request.body = command;
+          leaseGuard.attach(request, { deviceId, session, token });
+          const receipt = await devices.dispatch(request, deviceId);
+          if (!["running", "succeeded"].includes(receipt.state)) throw fail("DEVICE_LOCKED");
+          await awaitReceipt(req, deviceId, command, controller.signal, connectionId);
+        } catch {
+          controller.abort();
+        } finally {
+          renewingLock = false;
+        }
+      }, 120000);
+      lockTimer.unref();
+    }
+    let output;
+    try {
+      output = await runWorkflow(workflow, host);
+    } finally {
+      clearInterval(lockTimer);
+      // Release even if a workflow throws/cancels. Never retry a UI action.
+      const unlock = protocol.command({ requestId: crypto.randomUUID(), name: "automation_end" });
+      try {
+        const request = Object.create(req);
+        request.body = unlock;
+        leaseGuard.attach(request, { deviceId, session, token });
+        const receipt = await devices.dispatch(request, deviceId);
+        if (receipt.state === "running" || receipt.state === "succeeded")
+          await awaitReceipt(req, deviceId, unlock, undefined, connectionId);
+      } catch {
+        // Device lock has a bounded TTL and is also cleared on socket disconnect.
+      }
+    }
     // A revoked login or disabled script must not receive previously collected text.
     if (
       !(await verifySession(req, Object.keys(output.outputs).length ? "ui.read" : undefined)) ||
@@ -213,6 +263,7 @@ async function execute(req, deviceId, workflow, options = {}) {
     throw error;
   } finally {
     clearInterval(leaseTimer);
+    clearInterval(lockTimer);
     controller.abort();
     options.signal?.removeEventListener("abort", onAbort);
     if (!commandInFlight) await release(deviceId, token);

@@ -355,7 +355,11 @@ test(
         document.querySelector("[data-automation-results]").textContent.includes('"completed"')
       );
       await waitIdle();
-      assert.equal(agent.calls.length, 2);
+      assert.deepEqual(
+        agent.calls.map(call => call.name),
+        ["automation_begin", "inspect", "inspect", "automation_end"],
+        "Admin workflow must acquire and release the on-device lock around its UI steps"
+      );
       assert.equal((await Run.findOne({ scriptId: "browser_demo" }).lean()).state, "succeeded");
       assert(!(await page.$eval("[data-automation-history]", el => el.textContent)).includes("S3 private text"));
       // S7 real batch controls preserve selection and require confirmation before create/Stop.

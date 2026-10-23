@@ -20,7 +20,7 @@
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:theme="@style/AgentTheme"
         android:allowBackup="false"
-        android:usesCleartextTraffic="false">
+        android:usesCleartextTraffic="true">
         <meta-data android:name="moe.shizuku.client.V3_SUPPORT" android:value="true" />
         <provider
             android:name=".LegacyShizukuProvider"
@@ -75,6 +75,7 @@
         <provider android:name=".AgentUpdateFileProvider"
             android:authorities="com.ismd5.agent.updates"
             android:exported="false" android:grantUriPermissions="true" />
+        <activity android:name=".LocalToolsActivity" android:exported="false" />
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
