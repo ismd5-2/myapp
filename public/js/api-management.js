@@ -10,13 +10,9 @@ window.renderApiManagement = async (host, vi, has, isActive = () => true) => {
     (await App.request("/api/admin/core/api-management" + path, options)).data;
   const writable = has("api.write");
   let disposed = false,
-    loading = false,
-    pending = false,
-    page = 1,
     rows = 0,
-    total = 0,
-    editing = null;
-  let snapshot = "",
+    editing = null,
+    keyPager = null,
     historyInfinite = null;
   const live = () => !disposed && host.isConnected && isActive();
   const state = await request();
@@ -330,48 +326,43 @@ window.renderApiManagement = async (host, vi, has, isActive = () => true) => {
     body.append(tr);
     rows++;
   };
-  async function load(clear, initial) {
-    if (!live()) return;
-    if (loading) {
-      pending = true;
-      return;
+  let firstPage = state;
+  keyPager = App.ui.remoteTable({
+    target: body,
+    mode: "page",
+    limit: 10,
+    isActive: live,
+    fetchPage: ({ page, limit, query, signal }) => {
+      const queryString = new URLSearchParams({
+        page: String(page),
+        limit: String(limit),
+        status: query.status || "",
+        user: query.user || "",
+        scope: query.scope || ""
+      });
+      const seed = firstPage;
+      firstPage = null;
+      if (page === 1 && seed && !query.status && !query.user && !query.scope) return Promise.resolve(seed);
+      return request("?" + queryString, { signal });
+    },
+    append: (items, { result }) => {
+      items.forEach(add);
+      summary.textContent = App.t("frontend.api_management.loaded") + rows + " / " + result.total;
+    },
+    reset: () => {
+      rows = 0;
+      body.replaceChildren();
+    },
+    onError: error => {
+      if (live() && error?.name !== "AbortError") App.toast(error.message, true);
     }
-    loading = true;
-    refresh.disabled = true;
-    if (clear) page = 1;
-    try {
-      const result =
-        initial ||
-        (await request(
-          "?page=" +
-            page +
-            "&limit=10&status=" +
-            status.value +
-            "&user=" +
-            encodeURIComponent(owner.value.trim()) +
-            "&scope=" +
-            encodeURIComponent(scopeFilter.value)
-        ));
-      if (!live()) return;
-      const nextSnapshot = JSON.stringify(result);
-      if (clear && snapshot === nextSnapshot && rows === result.items.length) return;
-      if (clear) {
-        rows = 0;
-        body.replaceChildren();
-        snapshot = nextSnapshot;
-      }
-      total = result.total;
-      result.items.forEach(add);
-      summary.textContent = App.t("frontend.api_management.loaded") + rows + " / " + total;
-    } finally {
-      loading = false;
-      refresh.disabled = false;
-      if (pending && live()) {
-        pending = false;
-        queueMicrotask(() => act(() => load(true)));
-      }
-    }
-  }
+  });
+  const load = () =>
+    keyPager.reload({
+      status: status.value,
+      user: owner.value.trim(),
+      scope: scopeFilter.value
+    });
   form.addEventListener("submit", event => {
     event.preventDefault();
     if (save.disabled) return;
@@ -396,34 +387,18 @@ window.renderApiManagement = async (host, vi, has, isActive = () => true) => {
       }
     });
   });
-  const reload = () => act(() => load(true));
+  const reload = () => act(load);
   refresh.addEventListener("click", reload);
   status.addEventListener("change", reload);
   scopeFilter.addEventListener("change", reload);
   owner.addEventListener("change", reload);
   App.socket?.on("core:api-management", reload);
   App.socket?.on("connect", reload);
-  const infinite = App.infiniteTable({
-    target: body,
-    threshold: 0.8,
-    hasMore: () => rows < total,
-    loadMore: async () => {
-      if (loading) return;
-      const previousPage = page;
-      page += 1;
-      try {
-        await load(false);
-      } catch (error) {
-        page = previousPage;
-        throw error;
-      }
-    }
-  });
-  await load(true, state);
+  await keyPager.ready;
   return () => {
     disposed = true;
     secret.value = "";
-    infinite.destroy();
+    keyPager?.destroy();
     historyInfinite?.destroy();
     App.socket?.off("core:api-management", reload);
     App.socket?.off("connect", reload);

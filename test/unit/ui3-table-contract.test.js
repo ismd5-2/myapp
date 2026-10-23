@@ -200,3 +200,11 @@ test("UI3 Webhooks use isolated remote cursor owners without changing endpoint c
   assert.match(src, /deliveryInfinite\?\.destroy\(\)/);
   assert.match(src, /App\.actionMenu\(/);
 });
+
+test("API Management uses shared page pager", () => {
+  const src = source("public/js/api-management.js");
+  assert.match(src, /keyPager = App\.ui\.remoteTable\(/);
+  assert.match(src, /mode: "page"/);
+  assert.match(src, /await keyPager\.ready/);
+  assert.match(src, /keyPager\?\.destroy\(/);
+});
