@@ -11,6 +11,27 @@
 
 **Nguồn chi tiết**: [docs/ANDROID_AGENT_RELEASE_VPS2.md](docs/ANDROID_AGENT_RELEASE_VPS2.md), [docs/ANDROID_AGENT_OTA.md](docs/ANDROID_AGENT_OTA.md), `scripts/android-agent-release.cjs`. Mốc phát hành đã xác minh: **Android Agent v0.6.11**, versionCode 18, APK SHA-256 `399ec2976793b03fe35e724cc4f5aa7fb65239df6c1d2507696555ec7546771b`, PR #179 (tự khởi động ADB) và PR #180 (pipeline phát hành).
 
+## Quy tắc UI mới — Web Metronic 8.2.1 & Android Morphe (2026-10-24)
+
+**Áp dụng mặc định** cho các giao diện mới và khi chỉnh sửa giao diện hiện có: Website/Admin dùng **Metronic v8.2.1**; ứng dụng Android native (**Android Agent**, **Trợ lý thông báo/NotifyVN**, **ismd5/QuangIT Native**) dùng **Morphe-inspired UI** đã duyệt. Hai hệ thống giao diện riêng: không dùng HTML/Bootstrap Metronic cho Android native, không thay hàng loạt component Metronic website bằng Morphe. Giữ nguyên backend, phân quyền, chức năng, dữ liệu và luồng điều hướng.
+
+### Web/Admin — ưu tiên component và plugin Metronic chính thức
+
+- Tra cứu https://preview.keenthemes.com/html/metronic/docs/ và các asset/plugin đã tích hợp trước khi viết UI riêng. Điều hướng dùng **Nav Tabs, Menu, Drawer, KTStepper**, không dùng nhóm button giả tab; nhiều thao tác trên một tài nguyên dùng **KTMenu/App.actionMenu**.
+- Bảng: chuẩn UI3 trong docs/UI_CONVENTIONS.md; ưu tiên **server-side AJAX pagination + App.ui.remoteTable + một App.infiniteTable**, tải tiếp khi cuộn **80% vùng cuộn từng bảng**, loading/retry/cleanup; **Metronic DataTables** qua App.ui.staticDataTable chỉ cho bảng tĩnh nhỏ, không chồng hai cơ chế phân trang.
+- Form: **Autosize** cho textarea; **Select2** cho ô chọn; **Tagify** cho tags; **Bootstrap Maxlength** cho ô giới hạn; **Clipboard** cho API key/token; **Flatpickr/Tempus Dominus** cho ngày giờ; **DropzoneJS** (multiple upload khi cần); **FormValidation, Password Meter, Inputmask, KTImageInput** đúng ngữ cảnh. Dùng **KeenIcons, ApexCharts, BlockUI/Overlay**, **Metronic Toasts** (qua App.toast) và **SweetAlert2** (qua App.confirm/App.alert/App.prompt) thay vì tự tạo alert đơn điệu.
+- Bảo đảm i18n **vi/en**, light/dark, responsive **320/390/1280px** đối với màn hình liên quan; tên/nhãn quá dài phải wrap/truncate hợp lý. AJAX navigation **nạp từ điển ngôn ngữ một lần và cache in-memory/trình duyệt**, tái dùng qua các lượt chuyển trang; vô hiệu hóa cache khi ngôn ngữ/bản dịch thay đổi, không load lại mỗi lần. Lazy-load bundle/plugin, hủy listener/observer/DataTable khi rời trang; tránh request trùng và mất trạng thái tìm kiếm/bộ lọc.
+- Dùng đúng thành phần Metronic khi đã có sẵn, hạn chế tự dựng button/tab/select đơn điệu hoặc tái khởi tạo plugin gây lỗi giao diện. Kiểm tra loading, empty, error/retry, vi/en, dark/light, mobile/desktop và quyền API.
+
+### Android native — phong cách Morphe đã duyệt
+
+- Thiết kế **native/Compose**, lấy cảm hứng Morphe: nền dịu/gradient tinh tế, card chuyển sắc nhẹ bo tròn, nút bo tròn, icon trực quan, bottom navigation gọn, chữ/tương phản rõ và khoảng trắng hợp lý. Không thay UI bằng WebView giả lập.
+- Hỗ trợ chọn **Theo hệ thống / Sáng / Tối** và **màu chủ đạo tùy chỉnh** (màu dựng sẵn hoặc mã #RRGGBB); lưu cục bộ và áp dụng đồng bộ. Tất cả tùy chọn chức năng đã có phải tiếp tục chỉnh được, không khóa cứng theo giao diện mặc định.
+- **Giảm ghi chú, hướng dẫn dài và thông số kỹ thuật rối mắt**; chỉ hiển thị thông tin cần hành động, đưa hướng dẫn sâu vào phần trợ giúp khi cần. Ưu tiên tự động hóa thao tác đủ điều kiện rồi chỉ bật popup khắc phục khi lỗi (ví dụ Android Agent bật điều khiển ADB Wireless -> thử khởi động trước -> popup khi thất bại).
+- Giao diện phải tôn trọng safe area, status bar, gesture navigation, bàn phím mềm, dark mode, tên dài, màn hình nhỏ và trợ năng. Giữ nguyên logic login, ADB/Shizuku/Accessibility, TTS, quyền thông báo, lưu tùy chọn, cập nhật APK. Khi cập nhật: tăng versionCode, cùng package/chữ ký cũ để cài đè; Android vẫn yêu cầu người dùng xác nhận cài.
+- Tham khảo mã hiện hành android/agent/app/src/main/java/com/ismd5/agent/AgentAppearance.kt, MorpheStyle.kt, AgentUi.kt và docs/ANDROID_NATIVE_MORPHE.md. Đây là **quy tắc UI cho cả ba APK** chứ không có nghĩa mọi UI đã hoàn thành hoặc NotifyVN/Native đã có pipeline; **chỉ Android Agent** đang dùng pipeline VPS2 nêu ở phần trước. Mỗi ứng dụng khác cần signer và quy trình phát hành riêng đã xác minh.
+- Nghiệm thu light/dark, màu tùy chọn, responsive trên điện thoại, luồng quyền/cập nhật và kiểm thử giao diện. Nếu chưa thử trên điện thoại thật, báo rõ chưa nghiệm thu thật; Robolectric/fixture không thay thế thiết bị.
+
 ## Table Infinite Scroll — quy tắc bắt buộc cho tính năng hiện có và tương lai (2026-10-17)
 
 Toàn bộ bảng dữ liệu phải dùng chuẩn docs/UI_CONVENTIONS.md: ưu tiên server-side pagination/cursor, `App.ui.remoteTable` cho module mới (được bọc bởi một `App.infiniteTable` duy nhất), tự tải ở ngưỡng 80% từng bảng, spinner/retry Metronic, i18n vi/en, không request trùng. Bảng nhỏ tĩnh có thể dùng `App.ui.staticDataTable` (lazy-load bundle), tuyệt đối không khởi tạo DataTables trên bảng đang dùng remote Infinite Scroll. Mỗi module phải cleanup destroy khi rời màn hình; chỉ cập nhật page/cursor sau request thành công; reset/loại response cũ khi filter/search/sort. Helper local reveal 10 dòng chỉ dành cho bảng nhỏ, KHÔNG được coi là API pagination hoặc virtualization. Bảng rất lớn phải đánh giá virtualization riêng; tuyệt đối không bật bừa cho bảng có input/action/chiều cao biến đổi. Không chạy Full CI nếu chưa được yêu cầu.
@@ -171,8 +192,8 @@ GitHub là nơi lưu mã nguồn/lịch sử và kiểm tra cuối; VPS là nơi
 - Text hiển thị trong JavaScript frontend lõi dùng App.t(key, vars), định nghĩa tại locales/vi.json và locales/en.json để sửa được qua Quản lý ngôn ngữ. Không thêm helper vi ? chữ Việt : chữ Anh hoặc từ điển riêng trong JS.
 - Giữ mã API, CSS selector, locale/date format và dữ liệu người dùng ngoài bản dịch. Chèn bản dịch vào HTML phải escape; dùng textContent cho text thông thường. Hướng dẫn và phạm vi kiểm tra: docs/FRONTEND_I18N.md.
 
-- Dùng template Bootstrap Metronic **V8.2.1**.
-- Tận dụng tối đa element và component có sẵn trong Metronic trước khi viết giao diện riêng.
+- **Website/Admin** dùng template Bootstrap **Metronic v8.2.1**, theo mục **Quy tắc UI mới — Web Metronic 8.2.1 & Android Morphe** ở đầu tài liệu; ưu tiên tối đa component/plugin có sẵn thay vì tự dựng nút/tab/select đơn điệu.
+- Giao diện Android native theo chuẩn **Morphe-inspired**, không áp dụng Metronic HTML cho APK.
 - Tuân theo quy ước thao tác trong `docs/UI_CONVENTIONS.md`.
 - Từ ba thao tác trên cùng một tài nguyên, ưu tiên menu thả xuống và dùng `App.actionMenu`.
 - Dùng SweetAlert2 cho hộp thoại thay `alert`, `confirm`, `prompt` mặc định: `await App.alert(message)`, `await App.confirm(message)`, `await App.prompt(message, initialValue)`. Luôn chờ kết quả xác nhận/nhập liệu trước khi gọi API; Hủy/Escape không thực hiện thao tác. Không ghi đè API đồng bộ mặc định bằng hàm trả Promise.
@@ -188,7 +209,7 @@ GitHub là nơi lưu mã nguồn/lịch sử và kiểm tra cuối; VPS là nơi
 
 ## Chuyển đổi giao diện
 
-- Giữ phong cách Metronic cũ và backend hiện tại; tham khảo `docs/MIGRATION_V1_1.md`.
+- Website/Admin giữ thiết kế dựa trên Metronic 8.2.1 và backend hiện tại; Android native áp dụng chuẩn Morphe theo mục UI mới ở đầu tài liệu. Không thay đổi nghiệp vụ khi chỉ làm lại giao diện; tham khảo `docs/MIGRATION_V1_1.md`.
 - Banking được phép dưới dạng tiện ích riêng trong `examples/addons/banking` theo yêu cầu mới của chủ repository ngày 2026-10-03: Techcombank và Vietcombank gọi API trực tiếp theo app cũ; MB chờ hoàn thiện. Không dùng connector. Không nạp banking vào core; chỉ nạp khi tiện ích được cài/bật.
 - Tiếp tục loại trừ cơ chế RSA/AES truyền tải giữa trình duyệt và core. Giao thức mã hóa API Vietcombank được phép riêng trong addon; tạo khóa client mới, không nhập khóa riêng cũ. Tiếp tục loại trừ JWT lưu trong `localStorage`.
 
