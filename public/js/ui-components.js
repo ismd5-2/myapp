@@ -317,6 +317,7 @@
       const gen = generation;
       pager = App.infiniteTable({
         target,
+        scrollRoot: options.scrollRoot,
         threshold: 0.8,
         hasMore: () => isCurrent(gen) && hasMore,
         loadMore: () => load(gen),

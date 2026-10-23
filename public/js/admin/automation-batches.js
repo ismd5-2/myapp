@@ -9,9 +9,7 @@ window.AndroidAutomationBatchPanel = (ctx, selection) => {
     listPager,
     devicePager,
     detailPager,
-    generation = 0,
-    deviceGeneration = 0,
-    detailGeneration = 0;
+    generation = 0;
   let detailId = null,
     pending = null,
     again = false;
@@ -153,21 +151,22 @@ window.AndroidAutomationBatchPanel = (ctx, selection) => {
     }
   }
   async function devices() {
-    const index = ++deviceGeneration;
-    devicePager?.destroy();
-    deviceBody.replaceChildren();
-    let cursor = null,
-      more = true;
-    devicePager = App.infiniteTable({
+    if (devicePager) return devicePager.reload();
+    devicePager = App.ui.remoteTable({
       target: deviceBody,
-      threshold: 0.8,
-      hasMore: () => live() && more && index === deviceGeneration,
-      loadMore: async () => {
-        const page = await request(
-          "/api/admin/android-devices" + (cursor ? "?cursor=" + encodeURIComponent(cursor) : "")
+      scrollRoot: deviceWrap,
+      mode: "cursor",
+      limit: 20,
+      isActive: live,
+      fetchPage: async ({ cursor, signal }) => {
+        const result = await request(
+          "/api/admin/android-devices" + (cursor ? "?cursor=" + encodeURIComponent(cursor) : ""),
+          { signal }
         );
-        if (!live() || index !== deviceGeneration) return;
-        for (const row of page.items || []) {
+        return { items: result.items || [], nextCursor: result.cursor };
+      },
+      append: items => {
+        for (const row of items) {
           if (row.revoked) {
             selected.delete(row.id);
             continue;
@@ -188,30 +187,31 @@ window.AndroidAutomationBatchPanel = (ctx, selection) => {
           tr.append(cell, node("td", row.name), node("td", t(row.online ? "online" : "offline")));
           deviceBody.append(tr);
         }
-        cursor = page.cursor;
-        more = page.hasMore === true;
         lock();
-      }
+      },
+      onError: fail
     });
-    await devicePager.check(true);
+    return devicePager.ready;
   }
   async function showDetails(id) {
     detailId = id;
-    const index = ++detailGeneration;
     detailPager?.destroy();
-    details.replaceChildren();
+    detailPager = null;
     detailTitle.hidden = false;
     details.parentElement.parentElement.hidden = false;
-    let cursor = null,
-      more = true;
-    detailPager = App.infiniteTable({
+    detailPager = App.ui.remoteTable({
       target: details,
-      threshold: 0.8,
-      hasMore: () => live() && more && index === detailGeneration,
-      loadMore: async () => {
-        const page = await request(base + "/" + id + (cursor ? "?cursor=" + encodeURIComponent(cursor) : ""));
-        if (!live() || index !== detailGeneration) return;
-        for (const job of page.items || []) {
+      mode: "cursor",
+      limit: 10,
+      isActive: () => live() && detailId === id,
+      fetchPage: async ({ cursor, signal }) => {
+        const result = await request(base + "/" + id + (cursor ? "?cursor=" + encodeURIComponent(cursor) : ""), {
+          signal
+        });
+        return { items: result.items || [], nextCursor: result.cursor };
+      },
+      append: items => {
+        for (const job of items) {
           const tr = node("tr");
           for (const value of [
             job.deviceId,
@@ -226,11 +226,10 @@ window.AndroidAutomationBatchPanel = (ctx, selection) => {
           }
           details.append(tr);
         }
-        cursor = page.cursor;
-        more = page.hasMore === true;
-      }
+      },
+      onError: fail
     });
-    await detailPager.check(true);
+    return detailPager.ready;
   }
   async function stop(row) {
     return perform(async () => {
@@ -246,51 +245,53 @@ window.AndroidAutomationBatchPanel = (ctx, selection) => {
   async function refresh() {
     if (!live()) return;
     const index = ++generation;
-    listPager?.destroy();
-    body.replaceChildren();
     if (pending) {
       try {
         await request(base + "/" + pending.requestId);
-        if (live()) pending = null;
+        if (live() && index === generation) pending = null;
       } catch {}
     }
-    let cursor = null,
-      more = true;
-    listPager = App.infiniteTable({
-      target: body,
-      threshold: 0.8,
-      hasMore: () => live() && more && index === generation,
-      loadMore: async () => {
-        const page = await request(base + (cursor ? "?cursor=" + encodeURIComponent(cursor) : ""));
-        if (!live() || index !== generation) return;
-        for (const row of page.items || []) {
-          const tr = node("tr");
-          tr.dataset.batchId = row.id;
-          const title = node("td", row.scriptId + " · " + row.scriptRevision);
-          title.append(node("small", row.id, "d-block text-break text-muted"));
-          const progress = Object.entries(row.counts)
-            .map(([state, count]) => t("batch_state_" + state) + ": " + count)
-            .join(" · ");
-          tr.append(title, node("td", t("batch_state_" + row.status)), node("td", progress));
-          const cell = node("td");
-          cell.append(
-            App.actionMenu([
-              { label: t("batch_details"), action: () => showDetails(row.id).catch(fail) },
-              writer && !row.cancelled && ["queued", "running"].includes(row.status)
-                ? { label: t("batch_stop"), danger: true, action: () => stop(row).catch(fail) }
-                : null
-            ])
-          );
-          tr.append(cell);
-          body.append(tr);
-        }
-        cursor = page.cursor;
-        more = page.hasMore === true;
-        lock();
-      }
-    });
-    await listPager.check(true);
-    if (detailId && live()) await showDetails(detailId);
+    if (!live() || index !== generation) return;
+    if (!listPager) {
+      listPager = App.ui.remoteTable({
+        target: body,
+        mode: "cursor",
+        limit: 10,
+        isActive: live,
+        fetchPage: async ({ cursor, signal }) => {
+          const result = await request(base + (cursor ? "?cursor=" + encodeURIComponent(cursor) : ""), { signal });
+          return { items: result.items || [], nextCursor: result.cursor };
+        },
+        append: items => {
+          for (const row of items) {
+            const tr = node("tr");
+            tr.dataset.batchId = row.id;
+            const title = node("td", row.scriptId + " · " + row.scriptRevision);
+            title.append(node("small", row.id, "d-block text-break text-muted"));
+            const progress = Object.entries(row.counts)
+              .map(([state, count]) => t("batch_state_" + state) + ": " + count)
+              .join(" · ");
+            tr.append(title, node("td", t("batch_state_" + row.status)), node("td", progress));
+            const cell = node("td");
+            cell.append(
+              App.actionMenu([
+                { label: t("batch_details"), action: () => showDetails(row.id).catch(fail) },
+                writer && !row.cancelled && ["queued", "running"].includes(row.status)
+                  ? { label: t("batch_stop"), danger: true, action: () => stop(row).catch(fail) }
+                  : null
+              ])
+            );
+            tr.append(cell);
+            body.append(tr);
+          }
+          lock();
+        },
+        onError: fail
+      });
+      await listPager.ready;
+    } else await listPager.reload();
+    if (!live() || index !== generation) return;
+    if (detailId) await showDetails(detailId);
     lock();
   }
   const changed = () => {
@@ -320,8 +321,6 @@ window.AndroidAutomationBatchPanel = (ctx, selection) => {
     cleanup() {
       disposed = true;
       generation++;
-      deviceGeneration++;
-      detailGeneration++;
       listPager?.destroy();
       devicePager?.destroy();
       detailPager?.destroy();

@@ -166,6 +166,12 @@ const pager = App.ui.remoteTable({
 - Admin Core → Incidents dùng một pager server page (10/lượt, 80%), bộ lọc trạng thái/mức độ gọi \`reload(query)\` có hủy yêu cầu cũ. Giữ summary (open, critical, filtered, loaded), view sample và hành động Resolve/Ignore/Reopen cùng ACL.
 - Nghiệm thu: unit contract, Fast CI và Chromium 27 jobs / 29 events / 27 incidents, chuyển tab cleanup, filter, 390px, không lộ payload nghiệp vụ ngoài UI quy định. Không thay backend hay dữ liệu production.
 
+### Đợt 22 — Admin Android Automation Batches (VPS2)
+
+- Admin Dashboard → Android Automation Batches: **thiết bị**, **danh sách batch** và **chi tiết batch** dùng ba \`App.ui.remoteTable\` cursor độc lập, ngưỡng cuộn 80%, signal/abort/retry/cleanup và API hiện có \`items/cursor/hasMore\`.
+- Giữ lựa chọn thiết bị qua reload, loại revoked device, ACL \`android.read/write\`, recent-auth và xác nhận trước Start/Cancel, CAS revision, requestId idempotency, continuous, parallel và offline policy. Không thay đổi backend thực thi Agent.
+- Nghiệm thu: Unit contract 25/25, Chromium phân trang 43 thiết bị / 24 batch / 25 jobs chi tiết mobile 390 PASS, Chromium hồi quy S3 nghiệp vụ Android Automation PASS, Fast CI 57/57. Pager vùng cuộn 220px dùng scrollRoot chỉ định (chia sẻ qua ui-components) để không nhận nhầm window khi khởi tạo bảng rỗng. Không đụng dữ liệu production.
+
 ## 4. Chưa hoàn tất — các đợt UI3 tiếp theo
 
 1. **Core Admin & User còn lại:** di chuyển những bảng lớn đang fetch-all, đối chiếu route/data contract, cập nhật index & cursor nếu chưa có; chống race khi search/sort/filter, socket update, permission, retry.
