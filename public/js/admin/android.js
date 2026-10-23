@@ -605,6 +605,7 @@
         );
       }
       details.append(controls);
+      let ocrCard = null;
       if (ctx.hasGrant("android.write")) {
         const card = ctx.node("div", "", "card card-flush border mb-5");
         const area = ctx.node("div", "", "card-body py-5");
@@ -620,7 +621,7 @@
         ocrOutput.style.maxHeight = "320px";
         area.append(copy, ocrStatus, ocrOutput);
         card.append(area);
-        details.append(card);
+        ocrCard = card;
       } else {
         ocrOutput = null;
         ocrStatus = null;
@@ -734,6 +735,7 @@
       left.append(screen, ctx.node("p", t("overlay_hint"), "text-muted fs-7 mt-2"));
       elements = ctx.node("div", "", "overflow-auto");
       elements.style.maxHeight = "70vh";
+      if (ocrCard) right.append(ocrCard);
       right.append(ctx.node("h4", t("elements")), elements);
       columns.append(left, right);
       details.append(columns);

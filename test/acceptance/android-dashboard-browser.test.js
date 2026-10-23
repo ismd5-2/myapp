@@ -169,6 +169,9 @@ test("Android Dashboard Chromium vi/en desktop/mobile: controls, Unicode, elemen
         await page.waitForFunction(
           () => document.querySelector("img").complete && document.querySelector("img").naturalWidth > 0
         );
+        // The device viewer may be below the fold on 390px mobile layouts.
+        // Real users scroll to the viewer before tapping, so do the same in Chromium.
+        await page.$eval("img", el => el.scrollIntoView({ block: "center", inline: "nearest" }));
         const bounds = await page.$eval("img", el => {
           const r = el.getBoundingClientRect();
           return { x: r.x, y: r.y, width: r.width, height: r.height };
@@ -237,6 +240,28 @@ test("Android Dashboard Chromium vi/en desktop/mobile: controls, Unicode, elemen
           message: messages.android_agent.text + ": " + messages.android_agent.failed,
           isError: true
         });
+        await page.evaluate(() =>
+          Array.from(document.querySelectorAll("button"))
+            .find(b => b.textContent === window.messages.android_agent.ocr)
+            .click()
+        );
+        await page.waitForFunction(() => window.calls.some(c => c.options?.body?.name === "ocr"));
+        await page.evaluate(() => {
+          const request = window.calls.find(c => c.options?.body?.name === "ocr");
+          window.handlers["android:ocr"]({
+            id: "a".repeat(24),
+            requestId: request.options.body.requestId,
+            text: 'Xin chào <img src=x onerror="window.xss=true">',
+            lines: [{ text: "Xin chào", bounds: [50, 60, 300, 95] }],
+            truncated: false
+          });
+          window.finishCommand(request, "succeeded");
+        });
+        assert.equal(
+          await page.$eval("button[data-ocr-copy]", el => el.closest(".card").querySelector("pre").textContent),
+          'Xin chào <img src=x onerror="window.xss=true">'
+        );
+        assert.equal(await page.evaluate(() => window.xss), false);
         await page.evaluate(() =>
           Array.from(document.querySelectorAll("button"))
             .find(b => b.textContent === window.messages.android_agent.click)
