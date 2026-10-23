@@ -70,8 +70,11 @@ async function release(deviceId, token) {
 }
 async function awaitReceipt(req, deviceId, command, signal, connectionId) {
   const until = Date.now() + RECEIPT_WAIT_MS;
+  let cancelledAt = 0;
   for (;;) {
-    if (signal?.aborted) throw fail("CANCELLED_OUTCOME_UNKNOWN");
+    // Cancellation must not discard a successful receipt already arriving
+    // from Android. Briefly reconcile its state without retrying the UI action.
+    if (signal?.aborted && !cancelledAt) cancelledAt = Date.now();
     const row = await Command.findOne({
       device: deviceId,
       requestId: command.requestId,
@@ -110,8 +113,11 @@ async function awaitReceipt(req, deviceId, command, signal, connectionId) {
       new Date(current.controllerUntil).getTime() <= Date.now()
     )
       throw fail("DEVICE_SESSION_CHANGED");
+    if (cancelledAt && Date.now() - cancelledAt >= 1500) throw fail("CANCELLED_OUTCOME_UNKNOWN");
     if (Date.now() >= until) throw fail("OUTCOME_UNKNOWN");
-    await pause(Math.min(RECEIPT_POLL_MS, until - Date.now()), undefined, { signal });
+    // Do not abort the short poll: wait for a definitive receipt or the grace
+    // deadline. If still pending, keep the unknown-outcome lease fenced.
+    await pause(Math.min(RECEIPT_POLL_MS, until - Date.now()));
   }
 }
 // Only call from an authenticated route protected by admin + recentAuth.
