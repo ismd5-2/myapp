@@ -12,9 +12,7 @@ window.renderDataTransfer = async (host, vi, has, active) => {
   if (!active()) return () => {};
   let destroyed = false,
     busy = false,
-    plan = null,
-    historyLoading = false,
-    historyPending = false;
+    plan = null;
   const live = () => !destroyed && active();
   const root = node("div");
   root.dataset.dataTransfer = "";
@@ -324,9 +322,6 @@ window.renderDataTransfer = async (host, vi, has, active) => {
       await loadHistory();
     })
   );
-  let historyPage = 1,
-    total = 0,
-    displayed = 0;
   const appendHistory = items => {
     for (const item of items) {
       const tr = node("tr");
@@ -340,48 +335,25 @@ window.renderDataTransfer = async (host, vi, has, active) => {
       tr.append(task);
       tbody.append(tr);
     }
-    displayed += items.length;
   };
-  const loadHistory = async (append = false) => {
-    if (!live()) return;
-    if (historyLoading) {
-      historyPending = true;
-      return;
+  const historyInfinite = App.ui.remoteTable({
+    target: tbody,
+    mode: "page",
+    limit: 10,
+    isActive: live,
+    fetchPage: ({ page, limit, signal }) => request("/history?page=" + page + "&limit=" + limit, { signal }),
+    append: items => appendHistory(items),
+    onError: error => {
+      if (live() && error?.name !== "AbortError") App.toast(error.message, true);
     }
-    historyLoading = true;
-    refreshButton.disabled = true;
-    try {
-      const nextPage = append ? historyPage + 1 : 1;
-      const result = await request("/history?page=" + nextPage + "&limit=10");
-      if (!live()) return;
-      if (!append) {
-        tbody.replaceChildren();
-        displayed = 0;
-      }
-      historyPage = nextPage;
-      total = result.total;
-      appendHistory(result.items);
-    } catch (error) {
-      if (live()) App.toast(error.message, true);
-    } finally {
-      historyLoading = false;
-      refreshButton.disabled = false;
-      if (historyPending && live()) {
-        historyPending = false;
-        loadHistory();
-      }
-    }
-  };
-  const historyInfinite = App.infiniteTable({
-    target: table,
-    hasMore: () => displayed < total,
-    loadMore: () => loadHistory(true)
   });
-  refreshButton.addEventListener("click", () => loadHistory());
-  const changed = () => loadHistory();
+  const loadHistory = () => historyInfinite.reload();
+  refreshButton.addEventListener("click", () => void loadHistory());
+  const changed = () => void loadHistory();
   App.socket?.on("account:data-transfer", changed);
   App.socket?.on("connect", changed);
-  await loadHistory();
+  await historyInfinite.ready;
+  root.dataset.transferReady = "1";
   return () => {
     destroyed = true;
     previewInfinite?.destroy();
