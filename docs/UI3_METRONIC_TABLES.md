@@ -109,6 +109,13 @@ const pager = App.ui.remoteTable({
 - **Frontend:** chuyển khỏi bộ đếm \`shown/filtered\`, chỉ một \`App.ui.remoteTable\` (10 dòng, cuộn 80%, abort/retry, cleanup). Giữ thao tác approval/run/build, Docker logs/details và menu hành động, không thay đổi cơ chế quản lý Docker.
 - **Nghiệm thu:** unit service cursor/filter/legacy/summary watch và Chromium UI 27 container, page 2, filter state, metadata Socket.IO, viewport 390px, cleanup. Không gọi Docker mutable operations.
 
+### Đợt 9 — Tài khoản người dùng / Activity (VPS2)
+
+- **Profile → Hoạt động:** giữ API cá nhân \`GET /api/auth/activity?limit=25&before=...\`, chỉ lấy dữ liệu của \`req.user._id\`. Frontend \`public/js/profile-activity.js\` sử dụng \`App.ui.remoteTable\` cursor 25/lượt, auto-load tại 80%, abort/generation và cleanup; bỏ nút \`Xem thêm\`.
+- **Realtime:** \`account:activity\` chỉ prepend sự kiện mới (dedupe theo id), không làm mất các trang cũ. Socket reconnect \`reload()\` từ trang đầu và hủy listeners khi rời tab. Không thay đổi recording, retention, masking hay quyền truy cập.
+- **Nghiệm thu:** unit \`test/unit/user-activity.test.js\`; Chromium \`test/browser/ui3-profile-activity.browser.test.js\` với 53 events, 390px, cursor page2, event mới qua Socket.IO, cleanup. Không đụng dữ liệu user production.
+- **UI3 chưa hoàn tất:** các luồng còn lại (User Wallet/affiliate/cart, 18 Addons installed runtime, Android Native, matrix visual/production), cần kiểm tra theo module trước khi tuyên bố xong.
+
 ## 4. Chưa hoàn tất — các đợt UI3 tiếp theo
 
 1. **Core Admin & User còn lại:** di chuyển những bảng lớn đang fetch-all, đối chiếu route/data contract, cập nhật index & cursor nếu chưa có; chống race khi search/sort/filter, socket update, permission, retry.

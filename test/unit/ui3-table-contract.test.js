@@ -172,3 +172,16 @@ test("UI3 Docker Inventory uses server cursor and metadata-only realtime without
   assert.match(svc, /const cursor = filterText\(query\.cursor, 128\)/);
   assert.match(realtime, /dockerInventory\.subscribe\(socket, enabled === "summary"\)/);
 });
+
+test("UI3 User Profile Activity uses remote cursor paging and retains socket incremental updates", () => {
+  const src = source("public/js/profile-activity.js");
+  const view = source("views/themes/default/account/activity.ejs");
+  assert.match(src, /pager = App\.ui\.remoteTable\(/);
+  assert.match(src, /mode: "cursor"/);
+  assert.match(src, /limit: 25/);
+  assert.match(src, /fetchPage: \(\{ cursor, limit, signal \}\)/);
+  assert.match(src, /pager\.reload\(\)/);
+  assert.match(src, /pager\?\.destroy\(\)/);
+  assert.match(src, /socket\?\.on\("account:activity", onActivity\)/);
+  assert.doesNotMatch(view, /data-activity-more/);
+});

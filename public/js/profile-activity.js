@@ -7,14 +7,11 @@
       if (!root) return;
 
       const socket = window.App?.socket;
-      const controller = new AbortController();
       let unregisterCleanup = () => {};
       const list = root.querySelector("[data-activity-list]");
       const empty = root.querySelector("[data-activity-empty]");
-      const moreWrap = root.querySelector("[data-activity-more-wrap]");
-      const more = root.querySelector("[data-activity-more]");
       const connection = root.querySelector("[data-activity-connection]");
-      let nextCursor = null;
+      let pager = null;
       let disposed = false;
       let loaded = false;
       let reconnects = 0;
@@ -135,34 +132,39 @@
         const hasItems = list.querySelector("[data-activity-id]");
         empty.classList.toggle("d-none", Boolean(hasItems));
       };
-      const renderPage = (data, append = false) => {
-        if (disposed || !data) return;
-        if (!append) {
-          list.replaceChildren();
-          seen.clear();
-        }
-        for (const item of data.items || []) {
-          if (!item?.id || seen.has(item.id)) continue;
-          seen.add(item.id);
-          list.append(createItem(item));
-        }
-        nextCursor = data.nextCursor || null;
-        moreWrap.classList.toggle("d-none", !nextCursor);
-        syncEmpty();
-      };
       const prepend = item => {
         if (disposed || !item?.id || seen.has(item.id)) return;
         seen.add(item.id);
         list.prepend(createItem(item));
         syncEmpty();
       };
-      const load = async (append = false) => {
-        const cursor = append && nextCursor ? "&before=" + encodeURIComponent(nextCursor) : "";
-        const response = await App.request("/api/auth/activity?limit=25" + cursor, { signal: controller.signal });
-        renderPage(response?.data || response, append);
-        loaded = true;
-        root.dataset.activityLoaded = "1";
-      };
+      pager = App.ui.remoteTable({
+        target: list,
+        mode: "cursor",
+        limit: 25,
+        isActive: () => !disposed && root.isConnected,
+        fetchPage: ({ cursor, limit, signal }) => {
+          const url = "/api/auth/activity?limit=" + limit + (cursor ? "&before=" + encodeURIComponent(cursor) : "");
+          return App.request(url, { signal }).then(res => res.data);
+        },
+        reset: () => {
+          list.replaceChildren();
+          seen.clear();
+          empty.classList.add("d-none");
+        },
+        append: items => {
+          for (const item of items) {
+            if (!item?.id || seen.has(item.id)) continue;
+            seen.add(item.id);
+            list.append(createItem(item));
+          }
+          loaded = true;
+          root.dataset.activityLoaded = "1";
+          syncEmpty();
+        },
+        onEmpty: syncEmpty,
+        onError: error => App.toast(error.message || words.requestFailed, true)
+      });
       const onConnect = async () => {
         if (disposed) return;
         reconnects += 1;
@@ -171,7 +173,7 @@
         connection.title = words.realtime;
         if (loaded && reconnects > 1) {
           try {
-            await load(false);
+            await pager.reload();
           } catch (_) {}
         }
       };
@@ -186,18 +188,6 @@
         if (!root.isConnected) window.__accountActivityCleanup?.();
       };
 
-      more?.addEventListener("click", async () => {
-        if (!nextCursor) return;
-        more.disabled = true;
-        try {
-          await load(true);
-        } catch (error) {
-          if (!disposed) App.toast(error.message || words.requestFailed, true);
-        } finally {
-          if (!disposed) more.disabled = false;
-        }
-      });
-
       socket?.on("connect", onConnect);
       socket?.on("disconnect", onDisconnect);
       socket?.on("account:activity", onActivity);
@@ -205,15 +195,13 @@
       if (socket?.connected) onConnect();
       else onDisconnect();
 
-      load(false).catch(error => {
-        if (!disposed) App.toast(error.message || words.requestFailed, true);
-      });
+      void pager.ready.catch(() => {});
 
       const cleanup = () => {
         unregisterCleanup();
         if (disposed) return;
         disposed = true;
-        controller.abort();
+        pager?.destroy();
         socket?.off("connect", onConnect);
         socket?.off("disconnect", onDisconnect);
         socket?.off("account:activity", onActivity);
