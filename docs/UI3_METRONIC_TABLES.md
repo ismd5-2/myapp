@@ -116,6 +116,12 @@ const pager = App.ui.remoteTable({
 - **Nghiệm thu:** unit \`test/unit/user-activity.test.js\`; Chromium \`test/browser/ui3-profile-activity.browser.test.js\` với 53 events, 390px, cursor page2, event mới qua Socket.IO, cleanup. Không đụng dữ liệu user production.
 - **UI3 chưa hoàn tất:** các luồng còn lại (User Wallet/affiliate/cart, 18 Addons installed runtime, Android Native, matrix visual/production), cần kiểm tra theo module trước khi tuyên bố xong.
 
+### Đợt 17 — Webhooks Endpoint & Delivery History (VPS2, PR riêng)
+
+- **Endpoint:** giữ API \`GET /api/admin/core/webhooks/?limit=10&cursor=...\` read-only và \`GET /api/admin/core/webhooks/options?search=...\` để tìm endpoint. Danh sách Endpoint chuyển về \`App.ui.remoteTable\` cursor, 10 dòng/lượt và Infinite Scroll 80%; một pager sở hữu abort/generation/cleanup. Kiểm tra snapshot trang đầu trên socket event để không đóng menu thao tác đang mở nếu dữ liệu không đổi; cache response snapshot để không tải lại trang đầu hai lần.
+- **Delivery History:** giữ API \`GET /api/admin/core/webhooks/deliveries?paged=1&limit=10&status=&endpoint=&cursor=...\` (server cursor theo timestamp và ID), dùng \`App.ui.remoteTable\` cursor riêng; \`reload(query)\` đặt lại từ trang đầu khi đổi bộ lọc. Không sửa payload, replay, signature HMAC, endpoint secret một lần, phân quyền hay các hành động write.
+- **Nghiệm thu:** \`test/browser/ui3-webhooks-paging.browser.test.js\` fixture 28 endpoints + 33 deliveries, cả hai pager, cursor page 2, filter trạng thái, 390px và AJAX cleanup. Chromium hồi quy \`test/browser/webhooks.test.js\` kiểm tra create, cancel delete, menu còn mở sau Socket.IO, reader permissions và 390px; test dùng URL \`coreTab=webhooks\` tránh race của tab click. Kiểm thử trên Mongo fixture biệt lập VPS2, không tạo endpoint production.
+
 ## 4. Chưa hoàn tất — các đợt UI3 tiếp theo
 
 1. **Core Admin & User còn lại:** di chuyển những bảng lớn đang fetch-all, đối chiếu route/data contract, cập nhật index & cursor nếu chưa có; chống race khi search/sort/filter, socket update, permission, retry.
