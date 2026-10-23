@@ -116,6 +116,13 @@ const pager = App.ui.remoteTable({
 - **Nghiệm thu:** unit \`test/unit/user-activity.test.js\`; Chromium \`test/browser/ui3-profile-activity.browser.test.js\` với 53 events, 390px, cursor page2, event mới qua Socket.IO, cleanup. Không đụng dữ liệu user production.
 - **UI3 chưa hoàn tất:** các luồng còn lại (User Wallet/affiliate/cart, 18 Addons installed runtime, Android Native, matrix visual/production), cần kiểm tra theo module trước khi tuyên bố xong.
 
+### Đợt 14 — Shop Orders User/Admin (VPS2, PR tách riêng)
+
+- **Đơn hàng:** \`public/js/shop.js\` dùng chung ở \`/shop?tab=orders\` và \`Admin → Commerce → Orders\`. Chuyển nút “Xem thêm” và biến \`orders/next\` tự quản thành \`App.ui.remoteTable\` (\`mode:"cursor"\`, 20 đơn/lượt, cuộn 80%, signal/abort và cleanup), giữ API \`GET /api/shop/orders?before=...\` / \`GET /api/admin/commerce/orders?before=...\` sẵn có.
+- **Tách lifecycle:** giữ vùng \`ordersList\` ổn định, không thay DOM của đơn đã tải mỗi khi user thực hiện thao tác; sau sự kiện Socket.IO \`shop:changed\` / \`admin:commerce-changed\` hoặc checkout/refund thành công, \`reload()\` từ trang đầu. Không fetch \`/products\` và \`/cart\` vô ích khi đang ở tab Orders; ở Catalog/Cart giữ hành vi cũ. Không sửa payment/refund/cart API, idempotency, recent-auth, masking delivery, phân quyền hay giao diện product editor.
+- **Nghiệm thu mới:** \`test/browser/ui3-shop-orders.browser.test.js\`: 47 order records, User/Admin, cursor page 2, viewport 390, realtime order mới, cleanup và không overflow. **Hồi quy:** \`test/browser/commerce.test.js\` vi/en, 390/1280, checkout/refund/reauth/idempotency. Unit contracts và Fast CI.
+- **Ranh giới:** Product Catalog/Admin Products API dùng legacy array tối đa 200 và cần cursor metadata/backward compatibility trong đợt sau; Cart có giới hạn nghiệp vụ, không tự thêm Infinite Scroll không cần thiết.
+
 ## 4. Chưa hoàn tất — các đợt UI3 tiếp theo
 
 1. **Core Admin & User còn lại:** di chuyển những bảng lớn đang fetch-all, đối chiếu route/data contract, cập nhật index & cursor nếu chưa có; chống race khi search/sort/filter, socket update, permission, retry.
