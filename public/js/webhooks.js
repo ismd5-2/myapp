@@ -9,20 +9,15 @@ window.renderWebhooks = async (host, vi, has, isActive = () => true) => {
   const request = async (path = "", options) => (await App.request("/api/admin/core/webhooks" + path, options)).data;
   const writable = has("webhooks.write");
   let destroyed = false,
-    deliveryCursor = null,
-    loading = false,
-    pending = false,
-    hasMore = true,
-    generation = 0,
-    endpointGeneration = 0,
     endpointRefreshGeneration = 0,
     optionGeneration = 0,
-    endpointCursor = null,
-    endpointHasMore = true,
     endpointInfinite = null,
     deliveryInfinite = null,
+    endpointStarted = false,
+    deliveryStarted = false,
     editing = null;
   let endpointSnapshot = null;
+  let endpointSeed = null;
   const state = await request("/events");
   if (!host.isConnected || !isActive()) return () => {};
   host.append(
@@ -373,88 +368,68 @@ window.renderWebhooks = async (host, vi, has, isActive = () => true) => {
     }
     endpointFilter.value = selected;
   }
+  endpointInfinite = App.ui.remoteTable({
+    target: endpointTable.body,
+    mode: "cursor",
+    limit: 10,
+    isActive: () => endpointStarted && !destroyed && host.isConnected && isActive(),
+    fetchPage: ({ cursor, limit, signal }) => {
+      const query = new URLSearchParams({ limit: String(limit) });
+      if (cursor) query.set("cursor", cursor);
+      const seeded = cursor === null && endpointSeed;
+      if (seeded) {
+        endpointSeed = null;
+        return Promise.resolve(seeded);
+      }
+      return request("/?" + query.toString(), { signal });
+    },
+    append: items => items.forEach(endpointRow),
+    onError: error => {
+      if (!destroyed && error?.name !== "AbortError") App.toast(error.message, true);
+    }
+  });
+  deliveryInfinite = App.ui.remoteTable({
+    target: deliveryTable.body,
+    mode: "cursor",
+    limit: 10,
+    isActive: () => deliveryStarted && !destroyed && host.isConnected && isActive(),
+    fetchPage: ({ cursor, limit, query, signal }) => {
+      const params = new URLSearchParams({
+        paged: "1",
+        limit: String(limit),
+        status: query.status || "",
+        endpoint: query.endpoint || ""
+      });
+      if (cursor) params.set("cursor", cursor);
+      return request("/deliveries?" + params.toString(), { signal });
+    },
+    append: items => items.forEach(deliveryRow),
+    onError: error => {
+      if (!destroyed && error?.name !== "AbortError") App.toast(error.message, true);
+    }
+  });
   async function refreshEndpoints(force = false) {
     if (destroyed || !host.isConnected || !isActive()) return;
-    const refreshVersion = ++endpointRefreshGeneration;
+    const version = ++endpointRefreshGeneration;
     const first = await request("/?limit=10");
-    if (destroyed || !host.isConnected || !isActive() || refreshVersion !== endpointRefreshGeneration) return;
+    if (destroyed || !host.isConnected || !isActive() || version !== endpointRefreshGeneration) return;
     const snapshot = JSON.stringify(first.items);
-    // Preserve open action menus and in-progress edits on an unchanged socket refresh.
+    // Preserve open action menus on unchanged realtime notifications.
     if (!force && snapshot === endpointSnapshot) return;
     endpointSnapshot = snapshot;
-    const version = ++endpointGeneration;
-    endpointInfinite?.destroy();
-    endpointCursor = first.nextCursor;
-    endpointHasMore = Boolean(endpointCursor);
-    endpointTable.body.replaceChildren();
-    first.items.forEach(endpointRow);
-    endpointInfinite = App.infiniteTable({
-      target: endpointTable.body,
-      threshold: 0.8,
-      hasMore: () => !destroyed && isActive() && version === endpointGeneration && endpointHasMore,
-      loadMore: async () => {
-        const query = new URLSearchParams({ limit: "10", cursor: endpointCursor });
-        const result = await request("/?" + query.toString());
-        if (destroyed || !host.isConnected || !isActive() || version !== endpointGeneration) return;
-        result.items.forEach(endpointRow);
-        endpointCursor = result.nextCursor;
-        endpointHasMore = Boolean(endpointCursor);
-      }
-    });
-    // The first batch is already rendered; let the per-table threshold request the next.
-    await endpointInfinite.check();
+    endpointSeed = first;
+    endpointStarted = true;
+    await endpointInfinite.reload();
   }
-  async function fetchPage(reset = false) {
-    if (destroyed || loading || !isActive() || !hasMore) return;
-    loading = true;
-    const version = generation;
-    try {
-      const query = new URLSearchParams({
-        paged: "1",
-        limit: "10",
-        status: status.value,
-        endpoint: endpointFilter.value
-      });
-      if (deliveryCursor) query.set("cursor", deliveryCursor);
-      const deliveries = await request("/deliveries?" + query.toString());
-      if (destroyed || !isActive() || version !== generation) return;
-      if (reset) deliveryTable.body.replaceChildren();
-      deliveries.items.forEach(deliveryRow);
-      deliveryCursor = deliveries.nextCursor;
-      hasMore = Boolean(deliveryCursor);
-    } catch (error) {
-      if (reset && !destroyed) App.toast(error.message, true);
-      else throw error;
-    } finally {
-      loading = false;
-      if (pending && !destroyed) {
-        pending = false;
-        void refreshDeliveries();
-      }
-    }
-  }
-  async function refreshDeliveries() {
-    generation += 1;
-    if (destroyed || !isActive()) return;
-    if (loading) {
-      pending = true;
-      return;
-    }
-    deliveryCursor = null;
-    hasMore = true;
-    deliveryInfinite?.reset();
-    await fetchPage(true);
+  function refreshDeliveries() {
+    if (destroyed || !isActive()) return Promise.resolve();
+    deliveryStarted = true;
+    return deliveryInfinite.reload({ status: status.value, endpoint: endpointFilter.value });
   }
   async function refresh(forceEndpoints = false) {
     if (destroyed || !isActive()) return;
     await Promise.all([refreshEndpoints(forceEndpoints), refreshDeliveries(), loadEndpointOptions()]);
   }
-  deliveryInfinite = App.infiniteTable({
-    target: deliveryTable.body,
-    threshold: 0.8,
-    hasMore: () => !destroyed && isActive() && hasMore,
-    loadMore: () => fetchPage(false)
-  });
   searchButton.addEventListener("click", () => loadEndpointOptions().catch(error => App.toast(error.message, true)));
   endpointSearch.addEventListener("keydown", event => {
     if (event.key !== "Enter") return;
@@ -469,8 +444,6 @@ window.renderWebhooks = async (host, vi, has, isActive = () => true) => {
   App.socket?.on("connect", onChange);
   const cleanup = () => {
     destroyed = true;
-    generation += 1;
-    endpointGeneration += 1;
     endpointRefreshGeneration += 1;
     optionGeneration += 1;
     endpointInfinite?.destroy();

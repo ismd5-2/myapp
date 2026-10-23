@@ -185,3 +185,18 @@ test("UI3 User Profile Activity uses remote cursor paging and retains socket inc
   assert.match(src, /socket\?\.on\("account:activity", onActivity\)/);
   assert.doesNotMatch(view, /data-activity-more/);
 });
+
+test("UI3 Webhooks use isolated remote cursor owners without changing endpoint controls", () => {
+  const src = source("public/js/webhooks.js");
+  assert.match(src, /endpointInfinite = App\.ui\.remoteTable\(/);
+  assert.match(src, /deliveryInfinite = App\.ui\.remoteTable\(/);
+  assert.match(src, /fetchPage: \(\{ cursor, limit, query, signal \}\)/);
+  assert.match(src, /query\.set\("cursor", cursor\)/);
+  assert.match(src, /params\.set\("cursor", cursor\)/);
+  assert.match(src, /if \(!force && snapshot === endpointSnapshot\) return/);
+  assert.match(src, /endpointInfinite\.reload\(\)/);
+  assert.match(src, /deliveryInfinite\.reload\(\{ status: status\.value, endpoint: endpointFilter\.value \}\)/);
+  assert.match(src, /endpointInfinite\?\.destroy\(\)/);
+  assert.match(src, /deliveryInfinite\?\.destroy\(\)/);
+  assert.match(src, /App\.actionMenu\(/);
+});

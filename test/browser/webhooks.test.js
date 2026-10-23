@@ -58,16 +58,7 @@ test("browser webhook CRUD, dialog cancellation, delegated reader and mobile lay
       { name: "auth_token", value: session.token, url: base, httpOnly: true },
       { name: "lang", value: "vi", url: base }
     );
-    await page.goto(base + "/admin?tab=core", { waitUntil: "domcontentloaded" });
-    // Wait for initial admin requests/fonts to settle before navigating a wrapping tab row.
-    await page.waitForNetworkIdle({ idleTime: 300 });
-    await page
-      .locator('[data-core-tab="webhooks"]')
-      .filter(element => {
-        const rect = element.getBoundingClientRect();
-        return element.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
-      })
-      .click();
+    await page.goto(base + "/admin?tab=core&coreTab=webhooks", { waitUntil: "domcontentloaded" });
     await page.waitForSelector("#webhook-name");
     await page.type("#webhook-name", "Browser receiver");
     await page.type("#webhook-url", "https://receiver.example.com/hooks");
@@ -121,16 +112,7 @@ test("browser webhook CRUD, dialog cancellation, delegated reader and mobile lay
       { name: "auth_token", value: readerSession.token, url: base, httpOnly: true },
       { name: "lang", value: "vi", url: base }
     );
-    await readerPage.goto(base + "/admin?tab=core", { waitUntil: "domcontentloaded" });
-    // Wait for initial admin requests/fonts to settle before navigating a wrapping tab row.
-    await readerPage.waitForNetworkIdle({ idleTime: 300 });
-    await readerPage
-      .locator('[data-core-tab="webhooks"]')
-      .filter(element => {
-        const rect = element.getBoundingClientRect();
-        return element.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
-      })
-      .click();
+    await readerPage.goto(base + "/admin?tab=core&coreTab=webhooks", { waitUntil: "domcontentloaded" });
     await readerPage.waitForFunction(() =>
       document.querySelector("[data-admin-panel]").textContent.includes("Browser receiver")
     );
