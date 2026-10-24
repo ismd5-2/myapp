@@ -70,7 +70,10 @@ self.addEventListener("message", event => {
 });
 async function pushTranslations() {
   try {
-    const response = await fetch("/api/system/translations", { credentials: "same-origin", cache: "no-store" });
+    const response = await fetch("/api/system/translations?scope=push", {
+      credentials: "same-origin",
+      cache: "no-store"
+    });
     if (response.ok) {
       const payload = await response.json();
       const messages = (payload.data || payload).messages;

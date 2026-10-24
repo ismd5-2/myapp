@@ -142,6 +142,14 @@ test("HTTP transport scopes HTML and the public translation endpoint cannot enum
     const bundle = decode(html);
     assert.ok(Object.keys(bundle.messages).length < 100);
     assert.doesNotMatch(html, /log_format\.cache_initialized|database_governance\./);
+    const push = await fetch(origin + "/api/system/translations?scope=push&keys=log_format.cache_initialized");
+    assert.equal(push.status, 200);
+    assert.deepEqual(Object.keys((await push.json()).data.messages).sort(), [
+      "frontend.notifications.new_notification",
+      "frontend.notifications.open_app_to_read"
+    ]);
+    const worker = fs.readFileSync("public/sw.js", "utf8");
+    assert.match(worker, /translations\?scope=push/);
     const blocked = await fetch(origin + "/api/system/translations");
     assert.equal(blocked.status, 403);
     const refreshed = await fetch(origin + "/api/system/translations?scope=" + encodeURIComponent(bundle.scope));
