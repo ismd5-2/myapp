@@ -6,6 +6,21 @@ const createApp = require("../../app");
 const User = require("../../models/User");
 const Transaction = require("../../models/WalletTransaction");
 const services = require("../../services");
+async function clickWalletSubmit(page) {
+  // Metronic mobile bottom bar can cover the button at its old scroll offset.
+  await page.$eval("[data-wallet-submit]", button => button.scrollIntoView({ block: "center" }));
+  await page.waitForFunction(
+    () => {
+      const button = document.querySelector("[data-wallet-submit]");
+      if (!button) return false;
+      const rect = button.getBoundingClientRect();
+      const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+      return hit === button || button.contains(hit);
+    },
+    { timeout: 10000 }
+  );
+  await page.locator("[data-wallet-submit]").click();
+}
 test(
   "wallet Metronic vi/en mobile/desktop: adjustments, owner realtime, safe text, read-only and unknown retry",
   { timeout: 180000 },
@@ -76,7 +91,7 @@ test(
           const reason = "<img src=x onerror=window.walletXss=true>";
           await page.locator('[name="amount"]').fill("125");
           await page.locator('[name="reason"]').fill(reason);
-          await page.locator("[data-wallet-submit]").click();
+          await clickWalletSubmit(page);
           await page.waitForSelector(".swal2-confirm");
           await page.locator(".swal2-confirm").click();
           await page.waitForFunction(
@@ -99,7 +114,7 @@ test(
           await page.select('[name="type"]', "debit");
           await page.locator('[name="amount"]').fill("25");
           await page.locator('[name="reason"]').fill("Browser debit");
-          await page.locator("[data-wallet-submit]").click();
+          await clickWalletSubmit(page);
           await page.locator(".swal2-confirm").click();
           await page.waitForFunction(
             () =>
@@ -124,7 +139,7 @@ test(
             await page.select('[name="type"]', "credit");
             await page.locator('[name="amount"]').fill("7");
             await page.locator('[name="reason"]').fill("Unknown response");
-            await page.locator("[data-wallet-submit]").click();
+            await clickWalletSubmit(page);
             await page.locator(".swal2-confirm").click();
             await page.waitForFunction(
               () =>
@@ -148,7 +163,7 @@ test(
                 return original();
               };
             });
-            await page.locator("[data-wallet-submit]").click();
+            await clickWalletSubmit(page);
             await page.waitForFunction(
               () =>
                 !document.querySelector("[data-wallet-submit]").disabled &&
@@ -165,7 +180,7 @@ test(
               )
             );
 
-            await page.locator("[data-wallet-submit]").click();
+            await clickWalletSubmit(page);
             await page.waitForFunction(
               () =>
                 document.querySelector('[name="amount"]')?.value === "" &&
