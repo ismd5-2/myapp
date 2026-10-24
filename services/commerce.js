@@ -140,6 +140,10 @@ function changed(userId, topic = "shop:changed") {
 }
 async function catalog(req, admin = false) {
   const filter = admin ? {} : { active: true };
+  const remote = req.query?.limit !== undefined;
+  const pageLimit = remote ? Number(req.query.limit) : 200;
+  if (!Number.isInteger(pageLimit) || pageLimit < 1 || pageLimit > (remote ? 100 : 200))
+    throw new AppError(400, "errors.validation");
   if (!admin) {
     const installed = await Addon.find({ enabled: true }).lean();
     const visible = installed.filter(doc => require("./addons/manager").allowed(doc, req.user)).map(doc => doc._id);
@@ -150,16 +154,23 @@ async function catalog(req, admin = false) {
   const rows = await Product.find(filter)
     .select(admin ? "+delivery" : "")
     .sort({ _id: -1 })
-    .limit(200)
+    .limit(remote ? pageLimit + 1 : 200)
     .lean();
-  if (admin) return rows.map(p => productView(p, true));
-  const addons = await Addon.find({ _id: { $in: rows.filter(p => p.kind === "addon").map(p => p.addon) } }).lean(),
-    map = new Map(addons.map(a => [a._id, a]));
-  return rows
-    .filter(
+  let visible = rows;
+  if (!admin) {
+    const addons = await Addon.find({ _id: { $in: rows.filter(p => p.kind === "addon").map(p => p.addon) } }).lean(),
+      map = new Map(addons.map(a => [a._id, a]));
+    visible = rows.filter(
       p => p.kind !== "addon" || require("./addons/manager").allowed(map.get(p.addon) || { manifest: {} }, req.user)
-    )
-    .map(p => productView(p));
+    );
+  }
+  const items = visible.slice(0, remote ? pageLimit : 200).map(p => productView(p, admin));
+  return remote
+    ? {
+        items,
+        nextCursor: rows.length > pageLimit ? String(rows[pageLimit - 1]._id) : null
+      }
+    : items;
 }
 async function saveProduct(req, productId, input) {
   if (!permissions.can(req.user, "commerce.write")) throw new AppError(403, "errors.forbidden");

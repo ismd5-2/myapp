@@ -428,3 +428,22 @@ test("UI3 Shop Orders use remote cursor pager while preserving checkout and refu
   assert.doesNotMatch(src, /orders\.push\(\.\.\.data\.items\)/);
   assert.doesNotMatch(src, /App\.infiniteTable\(/);
 });
+
+test("UI3 Product Catalog cursor coexists with Shop Orders and legacy APIs", () => {
+  const ui = source("public/js/shop.js");
+  const service = source("services/commerce.js");
+  assert.match(ui, /productsPager = App\.ui\.remoteTable\(/);
+  assert.match(ui, /ordersPager = App\.ui\.remoteTable\(/);
+  assert.equal((ui.match(/App\.ui\.remoteTable\(/g) || []).length, 2);
+  assert.match(ui, /fetchPage: async \(\{ cursor, limit, signal \}\)/);
+  assert.match(ui, /await productsPager\.reload\(\)/);
+  assert.match(ui, /await ordersPager\.reload\(\)/);
+  assert.match(ui, /productsPager\?\.destroy\(\)/);
+  assert.match(ui, /ordersPager\?\.destroy\(\)/);
+  assert.doesNotMatch(ui, /products\.push\(/);
+  assert.doesNotMatch(ui, /orders\.push\(/);
+  assert.match(ui, /App\.watchFormDraft\?\.\(form\)/);
+  assert.match(service, /const remote = req\.query\?\.limit !== undefined/);
+  assert.match(service, /nextCursor: rows\.length > pageLimit/);
+  assert.match(service, /return remote\s*\?[\s\S]*: items;/);
+});

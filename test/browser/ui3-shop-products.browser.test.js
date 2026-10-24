@@ -1,0 +1,145 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const mongoose = require("mongoose");
+const puppeteer = require("puppeteer-core");
+const createApp = require("../../app");
+const User = require("../../models/User");
+const Product = require("../../models/CommerceProduct");
+const Config = require("../../models/Config");
+const services = require("../../services");
+const cache = require("../../services/cache");
+const cluster = require("../../services/realtimeCluster");
+
+test(
+  "UI3 catalog/admin products paginate 55 records with legacy API, access control, editor and realtime",
+  { timeout: 120000 },
+  async () => {
+    assert.match(process.env.MONGO_URI || "", /^mongodb:\/\/127\.0\.0\.1:2701[78]\/app_ci$/);
+    await mongoose.connect(process.env.MONGO_URI, { dbName: "app_ci_ui3_shop_products" });
+    await mongoose.connection.dropDatabase();
+    const server = createApp().listen(0, "127.0.0.1");
+    const previous = process.env.APP_URL;
+    let browser;
+    try {
+      await new Promise(resolve => server.once("listening", resolve));
+      const base = "http://localhost:" + server.address().port;
+      process.env.APP_URL = base;
+      await Config.init();
+      await Config.create([
+        { key: "setup_completed", value: true, type: "boolean" },
+        { key: "analytics_enabled", value: false, type: "boolean" },
+        { key: "single_login_session", value: false, type: "boolean" },
+        { key: "site_url", value: base, type: "string" },
+        { key: "site_language", value: "vi", type: "string" }
+      ]);
+      await services.config.load();
+      services.realtime.init(server);
+      const [owner, admin] = await User.create([
+        {
+          name: "UI3 Catalog User",
+          username: "ui3_catalog_user",
+          email: "catalog-user@example.invalid",
+          passwordHash: "unused",
+          role: "user"
+        },
+        {
+          name: "UI3 Products Admin",
+          username: "ui3_products_admin",
+          email: "products-admin@example.invalid",
+          passwordHash: "unused",
+          role: "admin"
+        }
+      ]);
+      const makeProduct = i => ({
+        sku: "ui3_product_" + i,
+        name: "UI3 Product " + i,
+        description: "Public text",
+        kind: "digital",
+        price: 100,
+        active: i <= 53,
+        delivery: "PRIVATE SECRET " + i
+      });
+      await Product.insertMany(Array.from({ length: 55 }, (_, i) => makeProduct(i + 1)));
+      browser = await puppeteer.launch({
+        executablePath: process.env.PASSKEY_BROWSER_BIN || "/usr/bin/chromium-browser",
+        headless: true,
+        args: ["--no-sandbox", "--disable-dev-shm-usage"]
+      });
+      const errors = [];
+      for (const [member, path, expected] of [
+        [owner, "/shop?tab=catalog", 53],
+        [admin, "/admin?tab=commerce&shopTab=products", 56]
+      ]) {
+        const page = await browser.newPage();
+        const requests = [];
+        page.on("pageerror", e => errors.push(e.message));
+        page.on("request", req => {
+          if (req.url().includes("/products")) requests.push(req.url());
+        });
+        await page.setViewport({ width: 390, height: 780 });
+        const session = await services.auth.createSession(member, { get: () => "UI3 test", ip: "127.0.0.1" });
+        await page.setCookie({ name: "auth_token", value: session.token, url: base, httpOnly: true });
+        await page.goto(base + path, { waitUntil: "domcontentloaded" });
+        const rows = "[data-ui3-shop-products] [data-shop-product]";
+        await page.waitForFunction(sel => document.querySelectorAll(sel).length === 20, { timeout: 26000 }, rows);
+        assert.equal(await page.evaluate(() => document.querySelectorAll("[data-app-infinite-sentinel]").length), 1);
+        assert.ok(requests.some(url => /\/products\?limit=20/.test(url)));
+        const oldFormat = await page.evaluate(
+          url => App.request(url).then(x => x.data),
+          member === owner ? "/api/shop/products" : "/api/admin/commerce/products"
+        );
+        assert.equal(Array.isArray(oldFormat), true);
+        assert.equal(oldFormat.length, expected);
+        if (member === owner) {
+          assert.equal(
+            oldFormat.some(p => p.active === false || "delivery" in p),
+            false
+          );
+          const bad = await page.evaluate(() =>
+            fetch("/api/shop/products?limit=500", { credentials: "include" }).then(r => r.status)
+          );
+          assert.equal(bad, 400);
+        } else assert.ok(oldFormat.some(p => p.delivery.startsWith("PRIVATE SECRET")));
+        await page.$eval(rows + ":last-child", el => el.scrollIntoView({ block: "end" }));
+        for (let i = 0; i < 4; i++) await page.mouse.wheel({ deltaY: 1550 });
+        await page.waitForFunction(sel => document.querySelectorAll(sel).length > 20, { timeout: 16000 }, rows);
+        assert.ok(requests.some(url => /\/products\?limit=20&before=[a-f0-9]{24}/.test(url)));
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
+        if (member === admin) {
+          const before = await page.evaluate(sel => document.querySelectorAll(sel).length, rows);
+          await page.locator(rows + " button").click();
+          await page.waitForSelector("[data-shop-product-form] input[name=sku]");
+          assert.equal(await page.evaluate(sel => document.querySelectorAll(sel).length, rows), before);
+        } else {
+          await page.waitForFunction(() => App.socket?.connected, { timeout: 12000 });
+          await Product.create({ ...makeProduct(56), active: true });
+          services.realtime.emitLocalUser(String(owner._id), "shop:changed", {});
+          await page.waitForFunction(
+            sel => {
+              const list = [...document.querySelectorAll(sel)];
+              return list.length === 20 && list[0]?.textContent.includes("UI3 Product 56");
+            },
+            { timeout: 16000 },
+            rows
+          );
+        }
+        await page.evaluate(() => App.navigate("/profile?tab=profile"));
+        await page.waitForFunction(() => !document.querySelector("[data-ui3-shop-products]"), { timeout: 15000 });
+        assert.equal(await page.evaluate(() => App.socket?.listeners("shop:changed").length || 0), 0);
+        await page.close();
+      }
+      assert.deepEqual(errors, []);
+    } finally {
+      await browser?.close();
+      services.realtime.close();
+      await cluster.stop();
+      await cache.stop();
+      if (server.listening) await new Promise(resolve => server.close(resolve));
+      if (previous === undefined) delete process.env.APP_URL;
+      else process.env.APP_URL = previous;
+      await mongoose.connection.dropDatabase().catch(() => {});
+      await mongoose.disconnect();
+    }
+  }
+);
