@@ -24,6 +24,22 @@ test("EJS renders i18n, HTML, CSS and JS; plain text is kept outside template mo
   assert.throws(() => template.validate("x".repeat(64001)), { statusCode: 400 });
 });
 
+test("announcement iframe exports only its referenced client translations", async () => {
+  const html = await template.render(
+    '<p><%=t("site_announcement.close")%></p><script>window.label=App.t("site_announcement.hide_1_day")</script>',
+    "en"
+  );
+  assert.match(html, /Hide for 1 day/);
+  assert.doesNotMatch(html, /log_format\.cache_initialized|database_explorer\.title|frontend\.admin_updates\./);
+  assert.doesNotMatch(html, /"site_announcement.close":/);
+  const dynamic = await template.render(
+    '<script>window.label=App.t(["site_announcement", "close"].join("."))</script>',
+    "en"
+  );
+  assert.match(dynamic, /"site_announcement.close":"Close"/);
+  assert.doesNotMatch(dynamic, /log_format\.cache_initialized/);
+});
+
 test("new keys enqueue every missing installed language; new languages enqueue all existing missing keys", async () => {
   let state = {
     version: 1,
