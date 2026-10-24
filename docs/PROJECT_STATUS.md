@@ -2,6 +2,10 @@
 
 Postman → More actions → WebSocket adds explicit ws/wss connect, templated headers/URL using the active encrypted environment, text and Base64 binary send/receive, handshake status, bounded in-memory events with confirmed clipboard export, and separately encrypted saved connection profiles. Leaving the screen cancels the socket; stale callbacks cannot change a newer session. No auto-connect/reconnect/replay, TLS override, Socket.IO application protocol, script or gRPC support. Fast/Android Agent CI, native tests/lint/build and signed VPS2 publish are release gates; physical-phone/live-provider acceptance is separate. No Full CI.
 
+## UI3-26 — Admin Database Governance · 2026-10-25
+
+Live baseline main/VPS2/production b64e53a verified before work. Admin inventory: [UI3_ADMIN_ACCEPTANCE.md](UI3_ADMIN_ACCEPTANCE.md). Approvals and sanitized audit lists move to one App.ui.remoteTable cursor owner per active table (10 rows, 80%, signal, retry and teardown); existing scoped API, two-person restoration and transaction rules stay intact. Isolated Mongo/Chromium matrix and DB4 regression, local Fast CI and exact-head GitHub checks are release gates. Other Admin tables, then User/Wallet/Shop/Affiliate integration, then installed Addons remain open. No Full CI.
+
 ## Android Agent 0.6.16 — Postman workspace · 2026-10-24
 
 Fix Android regex template substitution by escaping both closing braces. Footer order is Connection, Network Inspector, Notifications, Postman, Automation, Settings; existing settings/update deep links keep their meaning. API editor uses native Params/Headers/Body/Authorization/Tests/Settings tabs and response Body/Headers/Tests tabs with status, duration, decoded byte count, JSON formatting and explicit clipboard confirmation. Save/select named encrypted environments, keep the API draft while switching to local automation, accept JSON array bodies, and group secondary actions in a menu. OAuth2 code/PKCE, WebSocket/gRPC and JavaScript scripting remain unimplemented. Targeted JVM/native rendering, lint/build, Fast CI and exact-head Android Agent CI are release gates; physical-device acceptance is separate. No Full CI.
