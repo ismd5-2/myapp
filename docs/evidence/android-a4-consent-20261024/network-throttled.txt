@@ -1,0 +1,6 @@
+Current network status:
+  download speed:    1024000 bits/s (125.0 KB/s)
+  upload speed:      1024000 bits/s (125.0 KB/s)
+  minimum latency:  0 ms
+  maximum latency:  0 ms
+OK

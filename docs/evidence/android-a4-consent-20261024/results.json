@@ -1,0 +1,67 @@
+{
+  "status": "PASS",
+  "scope": "operator-driven API35 emulator consent/recovery checks; sender0.5.0/code12 to candidate0.5.1/code13; not whole A4 or current13 close-during-transfer certification",
+  "observedAtUtc": "2026-10-24T05:56:51.808302+00:00",
+  "checks": [
+    {
+      "check": "notification-denied-download-verified",
+      "result": "PASS"
+    },
+    {
+      "check": "install-source-withheld-stays-on-old-version",
+      "result": "PASS"
+    },
+    {
+      "check": "tampered-cache-rejected-before-installer",
+      "result": "PASS"
+    },
+    {
+      "check": "manual-check-and-redownload-recovery",
+      "result": "PASS"
+    },
+    {
+      "check": "actual-percent-and-MB-rendering",
+      "result": "PASS"
+    },
+    {
+      "check": "installer-cancel-retains-version-and-candidate",
+      "result": "PASS"
+    },
+    {
+      "check": "installer-retry-consent",
+      "result": "PASS"
+    },
+    {
+      "check": "retry-install-preserves-test-file",
+      "result": "PASS"
+    },
+    {
+      "check": "reopened-native-guest",
+      "result": "PASS"
+    }
+  ],
+  "installedVerification": "installed-verification.json",
+  "sameFirstInstallTime": "2026-10-24 05:43:28",
+  "restoredNetworkSettings": {
+    "wifi_on": "1",
+    "mobile_data": "1"
+  },
+  "progressEvidence": {
+    "xml": "15-normal-network-retry.xml",
+    "xmlPercent": 32,
+    "xmlBytesLabel": "3.5 / 10.9 MB",
+    "screenshot": "15-normal-network-retry.png",
+    "screenshotPercent": 100,
+    "note": "XML and PNG are sequential captures, not the same frame; screenshot visually inspected."
+  },
+  "faultInjection": "One byte appended only to disposable app cached update.apk; public artifacts, feed, signer and product source unchanged.",
+  "limitations": [
+    "Initial cold launch am start returned timeout, then native UI reached update offer; startup performance not certified.",
+    "Two download errors retained (04 and14); root cause unresolved. Retrying completed on normal network with notifications still denied; this is recovery evidence, not a clean-network reliability certification.",
+    "Console1024:1024 was a configured profile, not a measured throughput guarantee. Cellular default network was recorded for the second failed transfer; network restored afterward.",
+    "Transient null UI hierarchies retried without stale XML; Activity transition caused one tap to refuse an absent target.",
+    "System label Application, actual physical phone, authenticated session/provider flows, production signing, signer/package/version mismatch and current13 close-during-download device tests remain pending."
+  ],
+  "a4Complete": false,
+  "a5Started": false
+}

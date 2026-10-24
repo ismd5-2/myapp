@@ -51,6 +51,8 @@ Confirm the public feed still advertises a higher compatible version; do not edi
 
 ## Limits and remaining work
 
+Later consent/cancel/retry/cache-integrity and actual progress rendering evidence is recorded in [ANDROID_A4_UPDATE_CONSENT.md](ANDROID_A4_UPDATE_CONSENT.md), scoped to the legacy12→13 chain. The original run limitations below remain historical; current13 close-during-download and physical/auth/provider acceptance are still open.
+
 - UIAutomator returned a null root during the initial cold transition, immediately after Update and immediately after Open. These snapshots failed rather than reusing stale XML; later stable captures supplied the evidence. This run is not claimed unattended.
 - The transfer completed before a progress-ring/MB screenshot was captured. Actual animation/progress layout during transfer, notification progress and download performance are not certified here.
 - This run validates the positive foreground12→13 route. It does not device-test0.5.1's close-during-download fix, permission denial, installer cancellation/retry or corrupt/mismatched APK rejection. Existing unit coverage remains separate evidence.
