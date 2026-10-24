@@ -14,7 +14,7 @@ import javax.crypto.spec.GCMParameterSpec
 
 /** App-private Android Keystore AES-GCM store: request headers/tokens never leave the device. */
 class LocalToolStore(private val context: Context, private val name: String) {
-    init { require(name in setOf("api", "scripts", "environment")) }
+    init { require(name in setOf("api", "scripts", "environment", "history")) }
     private val alias = "ismd5-agent-local-$name-v1"
     private val prefs = context.getSharedPreferences(alias, Context.MODE_PRIVATE)
     private fun key(): SecretKey {

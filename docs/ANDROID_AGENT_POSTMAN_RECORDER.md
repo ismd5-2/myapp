@@ -1,0 +1,30 @@
+# Android Agent v0.6.14 — Postman, kịch bản và Recorder
+
+## Navigation (Morphe)
+Footer có 6 mục: Kết nối, Network Inspector, Thông báo, Cài đặt, **Postman**, **Tự động hóa**. Hai mục sau thay thế đường dẫn Công cụ trong Cài đặt, có thể chuyển qua lại ngay trên footer và giữ giao diện sáng/tối/màu chủ đạo.
+
+## Postman trên điện thoại
+- HTTP: GET/HEAD/OPTIONS/POST/PUT/PATCH/DELETE, URL và Query Params JSON (có thể lặp query đã có sẵn trong URL), headers, body raw, JSON, form-urlencoded, multipart text/file, GraphQL (query và variables).
+- Android Storage Access Framework chọn file, quyền đọc URI được lưu theo hệ thống. Tệp tối đa 10 MiB để tránh thiếu RAM. Không hỗ trợ upload tệp nếu app không còn quyền truy cập URI.
+- Auth: Basic, Bearer Token, **OAuth2 access token nhập thủ công**, API Key dạng header/query; không tự thực hiện OAuth2 login/token refresh.
+- Variables trong môi trường `{{base_url}}`; tùy chọn redirect, cookie phiên được OkHttp giữ trong bộ nhớ. Không bỏ kiểm tra TLS hoặc certificate Android. App có thể gửi HTTP plain text — chỉ dùng với API đáng tin.
+- Response status, thời gian, headers và body giới hạn 512 KiB; assertions status / substring / JSONPath đơn giản; trích một giá trị JSONPath vào biến môi trường, mã hóa trong Android Keystore.
+- Lưu tối đa 50 request, lịch sử status/thời gian (không lưu response body hoặc mật khẩu); chạy toàn Collection **chỉ sau khi xác nhận** vì POST/PATCH/DELETE có thể thay đổi dữ liệu.
+- Import/export định dạng riêng của Agent và định dạng **Postman Collection v2.1** (subset: HTTP request, raw JSON, form fields, GraphQL, header và Basic/Bearer/API Key). Postman collection v2.1 phức tạp có script/pre-request hoặc auth inherited chưa hỗ trợ đầy đủ; kiểm tra lại request sau import.
+- Clipboard có thể làm lộ token khi xuất Collection; có hộp xác nhận.
+
+**Không tuyên bố tương đương hoàn toàn Postman PC**: chưa có OAuth2 authorization-code/PKCE đầy đủ, WebSocket/gRPC, test JavaScript sandbox, Mock Server, Monitor, OpenAPI Sync hay proxy intercept/certificate override. Đây là phiên bản mở rộng có giới hạn rõ ràng.
+
+## Tự động hóa trực quan và ghi mẫu
+- Kịch bản cục bộ dùng JSON như v0.6.13 nhưng có **form thêm bước**: tap, swipe, wait, tapText, waitText, nhập văn bản, OCR, Back/Home/Recent, launchApp và gọi API đã lưu; nút hoàn tác.
+- **Ghi thao tác mẫu:** bật Android Accessibility của Agent. Chọn Tự động hóa → **Bắt đầu ghi** → thao tác trên app khác → quay lại từ notification → **Dừng ghi**. Agent thu click/scroll có bounds và khoảng chờ, tạo kịch bản JSON để người dùng xem/sửa/lưu. Không tự chạy ngay sau ghi.
+- Sự kiện `TYPE_VIEW_CLICKED`, `TYPE_VIEW_SCROLLED` là **semantic accessibility events**, không phải raw touch stream: vuốt tự do, chạm trên Canvas/game, nhập bàn phím và một số ứng dụng có thể không ghi đầy đủ. Kết quả tọa độ phụ thuộc layout/kích thước màn hình và cần thử trước khi chạy lặp.
+- Recorder không lấy text, screenshot, mật khẩu, cây UI, token; bỏ qua event của chính Android Agent, không tự đồng bộ lên Admin. Giới hạn 200 bước để tránh lưu thiếu kiểm soát. Khi bắt đầu recorder, yêu cầu khóa local; workflow Admin hoặc local đang chạy sẽ từ chối ghi. Khi dừng/hủy hoặc dịch vụ Accessibility bị tắt thì nhả khóa.
+- Hiển thị notification ongoing khi đang ghi. Người dùng chủ động dừng hoặc bỏ bản ghi. Không có hidden/background recording.
+- Hai workflow Admin/local tiếp tục dùng **AutomationGate**, chỉ một loại thao tác tại thời điểm bất kỳ. Không dùng record để bỏ qua cơ chế cấp quyền Android.
+
+## Kiểm thử và phát hành
+- Unit tests: import/export Postman, JSONPath/response, HTTP variables/API Key/form, recorder lock, regression các chức năng hiện có.
+- Gradle: `./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug` trên VPS2. CI: Fast + Android Agent, không Full CI khi chưa yêu cầu.
+- Nghiệm thu trên điện thoại thật: responsive 320/390, sáu mục footer, record click/scroll/stop, không ghi input nhạy cảm, chạy script từ bản ghi, API file upload và Collection Runner; chưa thử thật thì phải báo rõ.
+- Phiên bản: v0.6.14, versionCode 21, signer Android Agent cũ và pipeline phát hành trên VPS2 khi CI đạt.

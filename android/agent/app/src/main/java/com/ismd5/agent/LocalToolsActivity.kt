@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.net.Uri
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Bundle
@@ -28,11 +29,24 @@ import java.util.concurrent.Executors
 class LocalToolsActivity : Activity() {
     private lateinit var ui: AgentUi
     private lateinit var content: LinearLayout
-    private lateinit var apiTab:TextView
-    private lateinit var scriptsTab:TextView
+    private val footerTabs=mutableListOf<LinearLayout>()
     private val background=Executors.newSingleThreadExecutor()
     private var receiverActive=false
     private var runStatus: TextView?=null
+    private var selectedFile:Uri?=null
+    private var fileLabel:TextView?=null
+    override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {
+        super.onActivityResult(requestCode,resultCode,data)
+        if(requestCode==711 && resultCode==RESULT_OK) {
+            val file=data?.data ?: return
+            if(file.scheme!="content") return
+            runCatching {
+                contentResolver.takePersistableUriPermission(file,Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            selectedFile=file
+            fileLabel?.text=file.lastPathSegment?.takeLast(70) ?: getString(R.string.local_file_selected)
+        }
+    }
     private val receiver=object: BroadcastReceiver() {
         override fun onReceive(context:Context?,intent:Intent?) {
             if(intent?.action!=AgentService.ACTION_STATUS) return
@@ -51,28 +65,45 @@ class LocalToolsActivity : Activity() {
         }
         root.addView(ui.label(getString(R.string.local_tools_title),24f,true))
         ui.space(root,8)
-        val navigation=LinearLayout(this)
-        val api=TextView(this).apply {
-            text=getString(R.string.local_api_title);gravity=Gravity.CENTER
-            textSize=14f;setTextColor(ui.accent);setPadding(ui.dp(8),ui.dp(15),ui.dp(8),ui.dp(15))
-            setOnClickListener {showApi()}
-        }
-        val scripts=TextView(this).apply {
-            text=getString(R.string.local_script_title);gravity=Gravity.CENTER
-            textSize=14f;setTextColor(ui.accent);setPadding(ui.dp(8),ui.dp(15),ui.dp(8),ui.dp(15))
-            setOnClickListener {showScripts()}
-        }
-        apiTab=api
-        scriptsTab=scripts
-        navigation.addView(api,LinearLayout.LayoutParams(0,-2,1f))
-        navigation.addView(scripts,LinearLayout.LayoutParams(0,-2,1f))
-        navigation.background=ui.shape(ui.color(R.color.agent_surface),26,ui.color(R.color.agent_stroke))
-        root.addView(navigation)
-        ui.space(root,14)
         val scroll=ScrollView(this).apply {isFillViewport=true;clipToPadding=false}
         content=ui.column()
         scroll.addView(content)
         root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+        val footer=LinearLayout(this).apply {
+            background=ui.shape(ui.color(R.color.agent_surface),34,ui.color(R.color.agent_stroke))
+            setPadding(ui.dp(4),ui.dp(4),ui.dp(4),ui.dp(4))
+        }
+        val names=listOf(R.string.ui_tab_connection,R.string.network_title,R.string.ui_tab_notifications,
+            R.string.ui_tab_settings,R.string.local_footer_postman,R.string.local_footer_automation)
+        val icons=listOf(R.drawable.ic_link,R.drawable.ic_radar,R.drawable.ic_notifications,
+            R.drawable.ic_settings,R.drawable.ic_api_tools,R.drawable.ic_automation)
+        for(i in names.indices) {
+            val cell=ui.column().apply {
+                gravity=Gravity.CENTER
+                isClickable=true;isFocusable=true
+                contentDescription=getString(names[i])
+                addView(android.widget.ImageView(this@LocalToolsActivity).apply {
+                    setImageResource(icons[i])
+                    imageTintList=android.content.res.ColorStateList.valueOf(ui.muted)
+                },LinearLayout.LayoutParams(ui.dp(20),ui.dp(20)))
+                addView(ui.label(getString(names[i]),10f,true,ui.muted).apply {
+                    gravity=Gravity.CENTER;maxLines=2
+                })
+                setOnClickListener {
+                    if(i==4) showApi()
+                    else if(i==5) showScripts()
+                    else {
+                        startActivity(Intent(this@LocalToolsActivity,MainActivity::class.java)
+                            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                            .putExtra("open_tab",i))
+                        finish()
+                    }
+                }
+            }
+            footerTabs.add(cell)
+            footer.addView(cell,LinearLayout.LayoutParams(0,ui.dp(68),1f))
+        }
+        root.addView(footer)
         setContentView(root)
         WindowCompat.setDecorFitsSystemWindows(window,false)
         WindowCompat.getInsetsController(window,root).isAppearanceLightStatusBars=!AgentAppearance.isDark(this)
@@ -83,7 +114,7 @@ class LocalToolsActivity : Activity() {
                 ui.dp(16)+bars.right,ui.dp(10)+maxOf(bars.bottom,ime.bottom))
             insets
         }
-        showApi()
+        if(intent?.getStringExtra("page")=="scripts") showScripts() else showApi()
     }
     override fun onStart() {
         super.onStart()
@@ -113,9 +144,13 @@ class LocalToolsActivity : Activity() {
                 ?: error("Clipboard is empty")
             require(text.length<=160000) {"Import too large"}
             val data=JSONObject(text)
-            require(data.getString("format")=="ismd5-local-tools" &&
-                data.getInt("version")==1 && data.getString("kind")==kind) {"Invalid import"}
-            val items=data.getJSONArray("items")
+            val items=if(kind=="api" && data.has("info")) {
+                PostmanCollectionCompat.import(data)
+            } else {
+                require(data.getString("format")=="ismd5-local-tools" &&
+                    data.getInt("version")==1 && data.getString("kind")==kind) {"Invalid import"}
+                data.getJSONArray("items")
+            }
             require(items.length()<=50)
             val current=store.read()
             val indexed=linkedMapOf<String,JSONObject>()
@@ -144,8 +179,14 @@ class LocalToolsActivity : Activity() {
             .apply {isSingleLine=false;minLines=lines;maxLines=12;setHorizontallyScrolling(false);gravity=Gravity.TOP}
     }
     private fun highlight(api:Boolean) {
-        apiTab.background=ui.shape(if(api) ui.color(R.color.agent_soft) else android.graphics.Color.TRANSPARENT,24)
-        scriptsTab.background=ui.shape(if(!api) ui.color(R.color.agent_soft) else android.graphics.Color.TRANSPARENT,24)
+        footerTabs.forEachIndexed {i,cell->
+            val selected=i==if(api) 4 else 5
+            cell.background=ui.shape(if(selected) ui.color(R.color.agent_soft)
+                else android.graphics.Color.TRANSPARENT,26)
+            (cell.getChildAt(0) as android.widget.ImageView).imageTintList=
+                android.content.res.ColorStateList.valueOf(if(selected) ui.accent else ui.muted)
+            (cell.getChildAt(1) as TextView).setTextColor(if(selected) ui.accent else ui.muted)
+        }
     }
     private fun showApi() {
         highlight(true)
@@ -160,16 +201,42 @@ class LocalToolsActivity : Activity() {
         val methodSelect=ui.select(card,methodNames) {index->method=methodNames[index]}
         val url=ui.field(card,getString(R.string.local_url),"https://api.example.com/v1",InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
         val headers=multiline(card,R.string.local_headers,3).apply {setText("{}")}
+        val query=multiline(card,R.string.local_query,2).apply {setText("{}")}
+        val bodyModes=listOf("raw","json","form","multipart","graphql")
+        var bodyMode="raw"
+        val modeSelect=ui.select(card,bodyModes){bodyMode=bodyModes[it]}
         val body=multiline(card,R.string.local_body,5)
-        val authModes=listOf("none","bearer","basic")
+        val form=multiline(card,R.string.local_form_fields,3).apply {setText("{}")}
+        val graphql=multiline(card,R.string.local_graphql_vars,3).apply {setText("{}")}
+        fileLabel=ui.label(getString(R.string.local_file_none),13f,tint=ui.muted)
+        card.addView(fileLabel)
+        ui.button(card,getString(R.string.local_choose_file)) {
+            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE);type="*/*"
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+            },711)
+        }
+        val authModes=listOf("none","bearer","basic","oauth2","apikey")
         var auth="none"
-        val authSelect=ui.select(card,listOf(getString(R.string.local_auth_none),"Bearer Token","Basic Auth")){auth=authModes[it]}
+        val authSelect=ui.select(card,listOf(getString(R.string.local_auth_none),"Bearer Token","Basic Auth",
+            "OAuth2 access token","API Key")){auth=authModes[it]}
         val credential=ui.field(card,getString(R.string.local_credential),"",InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        val apiKeyName=ui.field(card,getString(R.string.local_api_key_name),"X-API-Key",InputType.TYPE_CLASS_TEXT)
+        var apiKeyLocation="header"
+        ui.select(card,listOf("API Key: Header","API Key: Query")) {
+            apiKeyLocation=if(it==0) "header" else "query"
+        }
+        var followRedirects=false
+        ui.toggle(card,getString(R.string.local_redirects)) {followRedirects=it}
         val vars=multiline(card,R.string.local_environment,3).apply {
             setText(environment.get("default")?.optJSONObject("variables")?.toString(2) ?: "{}")
         }
         val expected=ui.field(card,getString(R.string.local_expect_status),"200",InputType.TYPE_CLASS_NUMBER)
         val contains=ui.field(card,getString(R.string.local_expect_contains),"",InputType.TYPE_CLASS_TEXT)
+        val assertPath=ui.field(card,getString(R.string.local_assert_path),"$.data.ok",InputType.TYPE_CLASS_TEXT)
+        val assertEquals=ui.field(card,getString(R.string.local_assert_equals),"",InputType.TYPE_CLASS_TEXT)
+        val extractPath=ui.field(card,getString(R.string.local_extract_path),"$.data.token",InputType.TYPE_CLASS_TEXT)
+        val extractVar=ui.field(card,getString(R.string.local_extract_var),"auth_token",InputType.TYPE_CLASS_TEXT)
         val result=ui.card(content,getString(R.string.local_api_response))
         val output=ui.label("",12f,tint=ui.muted)
         output.setTextIsSelectable(true);result.addView(output)
@@ -184,8 +251,25 @@ class LocalToolsActivity : Activity() {
             .put("method",method)
             .put("url",url.text.toString().trim())
             .put("headers",JSONObject(headers.text.toString()))
+            .put("query",JSONObject(query.text.toString()))
             .put("body",body.text.toString())
+            .put("bodyMode",bodyMode)
+            .put("formFields",JSONObject(form.text.toString()))
+            .put("multipartFields",JSONObject(form.text.toString()))
+            .put("graphqlVariables",JSONObject(graphql.text.toString()))
+            .put("fileUri",selectedFile?.toString() ?: "")
+            .put("fileName",selectedFile?.lastPathSegment?.takeLast(100) ?: "file")
+            .put("fileMime",selectedFile?.let {contentResolver.getType(it)} ?: "application/octet-stream")
             .put("auth",auth)
+            .put("apiKeyName",apiKeyName.text.toString().ifBlank {"X-API-Key"})
+            .put("apiKeyLocation",apiKeyLocation)
+            .put("followRedirects",followRedirects)
+            .put("expectedStatus",expected.text.toString().toIntOrNull() ?: JSONObject.NULL)
+            .put("expectedContains",contains.text.toString())
+            .put("assertPath",assertPath.text.toString())
+            .put("assertEquals",assertEquals.text.toString())
+            .put("extractPath",extractPath.text.toString())
+            .put("extractVar",extractVar.text.toString())
             .put("credential",credential.text.toString())
         fun readEnvironment():JSONObject {
             val parsed=JSONObject(vars.text.toString())
@@ -202,13 +286,23 @@ class LocalToolsActivity : Activity() {
                 output.text=getString(R.string.local_running)
                 background.execute {
                     try {
-                        val response=LocalApiClient.execute(request,variables)
+                        val response=LocalApiClient.execute(request,variables,this@LocalToolsActivity)
                         val status=response.getInt("status")
-                        val expectedCode=expected.text.toString().toIntOrNull()
-                        val expectedText=contains.text.toString()
-                        val pass=(expectedCode==null || expectedCode==status) &&
-                            (expectedText.isEmpty() || response.getString("body").contains(expectedText))
+                        val checks=LocalApiAssertions.evaluate(request,response,variables)
+                        environment.put(JSONObject().put("name","default").put("variables",variables))
+                        val history=LocalToolStore(applicationContext,"history")
+                        if(history.read().length()>=50) {
+                            val current=history.read()
+                            val recent=JSONArray()
+                            for(j in 1 until current.length()) recent.put(current.getJSONObject(j))
+                            history.save(recent)
+                        }
+                        history.put(JSONObject().put("name","Request "+System.currentTimeMillis())
+                            .put("request",request.optString("name")).put("status",status)
+                            .put("durationMs",response.getLong("durationMs")))
+                        val pass=checks.getBoolean("passed")
                         val display="HTTP $status · ${response.getLong("durationMs")}ms · ${if(pass) "PASS" else "FAIL"}\n" +
+                            checks.getJSONArray("checks").toString()+"\n" +
                             response.getJSONObject("headers").toString(2).take(12000)+"\n\n"+
                             response.getString("body")+
                             if(response.getBoolean("truncated")) "\n[TRUNCATED]" else ""
@@ -231,14 +325,78 @@ class LocalToolsActivity : Activity() {
                 val item=presets.get(selected) ?: return@button
                 name.setText(item.getString("name"))
                 url.setText(item.getString("url"))
-                headers.setText(item.getJSONObject("headers").toString(2))
+                headers.setText(item.optJSONObject("headers")?.toString(2) ?: "{}")
+                query.setText(item.optJSONObject("query")?.toString(2) ?: "{}")
                 body.setText(item.optString("body"))
+                form.setText((item.optJSONObject("formFields") ?: item.optJSONObject("multipartFields"))?.toString(2) ?: "{}")
+                graphql.setText(item.optJSONObject("graphqlVariables")?.toString(2) ?: "{}")
                 credential.setText(item.optString("credential"))
+                expected.setText(if(item.isNull("expectedStatus")) "" else item.optString("expectedStatus"))
+                contains.setText(item.optString("expectedContains"))
+                assertPath.setText(item.optString("assertPath"))
+                assertEquals.setText(item.optString("assertEquals"))
+                extractPath.setText(item.optString("extractPath"))
+                extractVar.setText(item.optString("extractVar"))
+                apiKeyName.setText(item.optString("apiKeyName","X-API-Key"))
+                selectedFile=item.optString("fileUri").takeIf {it.isNotBlank()}?.let {Uri.parse(it)}
+                fileLabel?.text=selectedFile?.lastPathSegment ?: getString(R.string.local_file_none)
+                modeSelect.setSelection(bodyModes.indexOf(item.optString("bodyMode","raw")).coerceAtLeast(0))
                 methodSelect.setSelection(methodNames.indexOf(item.optString("method","GET")).coerceAtLeast(0))
                 authSelect.setSelection(authModes.indexOf(item.optString("auth","none")).coerceAtLeast(0))
             } catch(e:Exception) {error(e)}
         }
+        ui.button(card,getString(R.string.local_run_collection)) {
+            val all=presets.read()
+            android.app.AlertDialog.Builder(this)
+                .setMessage(getString(R.string.local_run_collection_confirm,all.length()))
+                .setNegativeButton(android.R.string.cancel,null)
+                .setPositiveButton(R.string.local_run_collection){_,_->
+                    val variables=try {readEnvironment()} catch(e:Exception) {
+                        error(e);return@setPositiveButton
+                    }
+                    output.text=getString(R.string.local_running)
+                    background.execute {
+                        val results=StringBuilder()
+                        var passed=0
+                        for(i in 0 until all.length()) {
+                            val request=all.getJSONObject(i)
+                            try {
+                                val response=LocalApiClient.execute(request,variables,this@LocalToolsActivity)
+                                val checks=LocalApiAssertions.evaluate(request,response,variables)
+                                if(checks.getBoolean("passed")) passed++
+                                results.append(request.optString("name")).append(": HTTP ")
+                                    .append(response.getInt("status")).append(" ")
+                                    .append(if(checks.getBoolean("passed")) "PASS" else "FAIL")
+                                    .append('\n')
+                            } catch(e:Exception) {
+                                results.append(request.optString("name")).append(": ERROR ")
+                                    .append(e.javaClass.simpleName).append('\n')
+                            }
+                        }
+                        environment.put(JSONObject().put("name","default").put("variables",variables))
+                        val text="Collection: $passed/${all.length()} PASS\n"+results.toString()
+                        runOnUiThread {if(!isDestroyed) output.text=text}
+                    }
+                }.show()
+        }
+        ui.button(card,getString(R.string.local_history)) {
+            val history=LocalToolStore(this,"history").read()
+            val text=(0 until history.length()).reversed().take(30).joinToString("\n") {
+                val item=history.getJSONObject(it)
+                "${item.optString("request")}: HTTP ${item.optInt("status")} · ${item.optInt("durationMs")}ms"
+            }
+            output.text=text.ifBlank {getString(R.string.local_history_empty)}
+        }
         ui.button(card,getString(R.string.local_export)) {exportItems("api",presets)}
+        ui.button(card,getString(R.string.local_export_postman)) {
+            android.app.AlertDialog.Builder(this).setMessage(R.string.local_clipboard_warning)
+                .setNegativeButton(android.R.string.cancel,null)
+                .setPositiveButton(R.string.local_export_postman){_,_->
+                    val value=PostmanCollectionCompat.export(presets.read()).toString(2)
+                    clipboard().setPrimaryClip(ClipData.newPlainText("postman",value))
+                    notice(getString(R.string.local_copied))
+                }.show()
+        }
         ui.button(card,getString(R.string.local_import)) {importItems("api",presets) {showApi()}}
         ui.button(card,getString(R.string.local_delete)) {
             if(selected.isNotEmpty()) {
@@ -265,6 +423,90 @@ class LocalToolsActivity : Activity() {
     {"type": "home"}
   ]
 }""")
+        }
+        // Visual step builder: every action is editable as JSON before execution.
+        val visual=ui.card(content,getString(R.string.local_builder_title))
+        val operations=listOf("tap","swipe","wait","tapText","waitText","text",
+            "back","home","recent","ocrContains","launchApp","apiRequest")
+        var operation=operations.first()
+        ui.select(visual,operations) {operation=operations[it]}
+        val first=ui.field(visual,getString(R.string.local_builder_value),"100,200 or text",
+            InputType.TYPE_CLASS_TEXT)
+        val second=ui.field(visual,getString(R.string.local_builder_extra),"",InputType.TYPE_CLASS_TEXT)
+        ui.button(visual,getString(R.string.local_builder_add),true) {
+            try {
+                val step=when(operation) {
+                    "tap" -> {
+                        val coords=first.text.toString().split(",").map {it.trim().toInt()}
+                        require(coords.size==2)
+                        JSONObject().put("type","tap").put("x",coords[0]).put("y",coords[1])
+                    }
+                    "swipe" -> {
+                        val values=first.text.toString().split(",").map {it.trim().toInt()}
+                        require(values.size==4)
+                        JSONObject().put("type","swipe").put("x1",values[0]).put("y1",values[1])
+                            .put("x2",values[2]).put("y2",values[3])
+                            .put("durationMs",second.text.toString().toIntOrNull() ?: 350)
+                    }
+                    "wait" -> JSONObject().put("type","wait")
+                        .put("ms",first.text.toString().toInt())
+                    "tapText","waitText" -> JSONObject().put("type",operation)
+                        .put("value",first.text.toString()).put("match","contains")
+                        .apply {if(operation=="waitText")
+                            put("timeoutMs",second.text.toString().toIntOrNull() ?: 10000)}
+                    "text","ocrContains" -> JSONObject().put("type",operation)
+                        .put("value",first.text.toString())
+                    "launchApp" -> JSONObject().put("type",operation)
+                        .put("packageName",first.text.toString())
+                    "apiRequest" -> JSONObject().put("type",operation)
+                        .put("requestName",first.text.toString())
+                        .apply {second.text.toString().toIntOrNull()?.let {put("expectedStatus",it)}}
+                    else -> JSONObject().put("type",operation)
+                }
+                val script=JSONObject(editor.text.toString())
+                script.getJSONArray("steps").put(step)
+                LocalAutomation.validate(script)
+                editor.setText(script.toString(2))
+            } catch(e:Exception) {error(e)}
+        }
+        ui.button(visual,getString(R.string.local_builder_undo)) {
+            try {
+                val script=JSONObject(editor.text.toString())
+                val steps=script.getJSONArray("steps")
+                if(steps.length()>1) {steps.remove(steps.length()-1);editor.setText(script.toString(2))}
+            } catch(e:Exception) {error(e)}
+        }
+        val recorder=ui.card(content,getString(R.string.local_record_title),
+            getString(R.string.local_record_privacy))
+        val recording=ui.label(getString(if(LocalActionRecorder.isRecording())
+            R.string.local_record_running else R.string.local_idle),13f,true,ui.accent)
+        recorder.addView(recording)
+        ui.button(recorder,getString(R.string.local_record_start),true) {
+            when {
+                AgentAccessibilityService.active==null -> error(
+                    IllegalStateException(getString(R.string.local_record_permission)))
+                !getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled() ->
+                    error(IllegalStateException(getString(R.string.local_record_notifications)))
+                !LocalActionRecorder.start(this) -> error(
+                    IllegalStateException(getString(R.string.local_automation_busy)))
+                else -> recording.text=getString(R.string.local_record_running)
+            }
+        }
+        ui.button(recorder,getString(R.string.local_record_stop)) {
+            try {
+                val script=LocalActionRecorder.stop(getString(R.string.local_record_name))
+                require(script.getJSONArray("steps").length()>0) {
+                    getString(R.string.local_record_empty)
+                }
+                LocalAutomation.validate(script)
+                editor.setText(script.toString(2))
+                recording.text=getString(R.string.local_record_ready,script.getJSONArray("steps").length())
+                notice(getString(R.string.local_record_review))
+            } catch(e:Exception) {error(e)}
+        }
+        ui.button(recorder,getString(R.string.local_record_cancel)) {
+            LocalActionRecorder.cancel()
+            recording.text=getString(R.string.local_idle)
         }
         val names=scripts.names()
         var selected=""

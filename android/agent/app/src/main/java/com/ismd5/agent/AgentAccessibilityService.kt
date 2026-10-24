@@ -35,9 +35,15 @@ class AgentAccessibilityService:AccessibilityService() {
         if(android.os.Build.VERSION.SDK_INT>=33) serviceInfo=serviceInfo.apply {flags=flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_INPUT_METHOD_EDITOR}
         sendBroadcast(android.content.Intent(AgentService.ACTION_STATUS).setPackage(packageName))
     }
-    override fun onAccessibilityEvent(event:AccessibilityEvent?) {}
+    override fun onAccessibilityEvent(event:AccessibilityEvent?) {
+        if(LocalActionRecorder.isRecording()) LocalActionRecorder.accept(event)
+    }
     override fun onInterrupt() {}
-    override fun onDestroy() {if(active===this) active=null;images.shutdown();super.onDestroy()}
+    override fun onDestroy() {
+        LocalActionRecorder.cancel()
+        if(active===this) active=null
+        images.shutdown();super.onDestroy()
+    }
     private fun allowed(input:Boolean=false) {check(if(input) AgentControlPrefs(this).control else selected(this)) {"CONTROL_DISABLED"}}
     private fun <T> onMain(action:Boolean=false,input:Boolean=false, task:()->T):T {
         allowed(input);check(Looper.myLooper()!=Looper.getMainLooper())

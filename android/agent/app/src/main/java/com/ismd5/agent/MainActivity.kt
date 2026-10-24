@@ -110,14 +110,21 @@ class MainActivity : Activity() {
             setPadding(ui.dp(5),ui.dp(5),ui.dp(5),ui.dp(5))
             elevation=ui.dp(3).toFloat()
         }
-        val names = listOf(R.string.ui_tab_connection,R.string.network_title,R.string.ui_tab_notifications,R.string.ui_tab_settings)
-        val icons = listOf(R.drawable.ic_link,R.drawable.ic_radar,R.drawable.ic_notifications,R.drawable.ic_settings)
+        val names = listOf(R.string.ui_tab_connection,R.string.network_title,
+            R.string.ui_tab_notifications,R.string.ui_tab_settings,
+            R.string.local_footer_postman,R.string.local_footer_automation)
+        val icons = listOf(R.drawable.ic_link,R.drawable.ic_radar,R.drawable.ic_notifications,
+            R.drawable.ic_settings,R.drawable.ic_api_tools,R.drawable.ic_automation)
         for (i in names.indices) {
             val item = ui.column().apply {
                 gravity=Gravity.CENTER; isFocusable=true; isClickable=true; contentDescription=getString(names[i]); setPadding(ui.dp(2),ui.dp(7),ui.dp(2),ui.dp(7))
                 addView(ImageView(this@MainActivity).apply { setImageResource(icons[i]); importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO },LinearLayout.LayoutParams(ui.dp(22),ui.dp(22)))
-                addView(ui.label(getString(names[i]),11f,true).apply { gravity=Gravity.CENTER; maxLines=2 })
-                setOnClickListener { showTab(i) }
+                addView(ui.label(getString(names[i]),10f,true).apply { gravity=Gravity.CENTER; maxLines=2 })
+                setOnClickListener {
+                    if(i<4) showTab(i)
+                    else startActivity(Intent(this@MainActivity,LocalToolsActivity::class.java)
+                        .putExtra("page",if(i==4) "api" else "scripts"))
+                }
             }
             tabs.add(item); footer.addView(item,LinearLayout.LayoutParams(0,ui.dp(68),1f))
         }
@@ -143,7 +150,8 @@ class MainActivity : Activity() {
         }
         url.addTextChangedListener(watcher); token.addTextChangedListener(watcher)
         showTab(if(intent?.getBooleanExtra("open_update",false)==true) 3
-            else savedInstanceState?.getInt("tab") ?: 0)
+            else intent?.getIntExtra("open_tab",-1)?.takeIf {it in 0..3}
+                ?: savedInstanceState?.getInt("tab") ?: 0)
         AgentUpdateManager.checkOnOpen(applicationContext) {
             runOnUiThread { if(!isFinishing && !isDestroyed) refreshUpdateStatus() }
         }
@@ -331,10 +339,6 @@ class MainActivity : Activity() {
         ui.button(controls,getString(R.string.ui_notification_access)) { startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
     }
     private fun settingsPage():LinearLayout = page(R.string.ui_tab_settings,R.string.ui_settings_intro).apply {
-        val localTools=ui.card(this,getString(R.string.local_tools_title))
-        ui.button(localTools,getString(R.string.local_tools_open),true) {
-            startActivity(Intent(this@MainActivity,LocalToolsActivity::class.java))
-        }
         val appearance=ui.card(this,getString(R.string.appearance_title))
         ui.button(appearance,getString(R.string.appearance_theme)) { appearanceThemeDialog() }
         ui.button(appearance,getString(R.string.appearance_accent)) { appearanceAccentDialog() }
