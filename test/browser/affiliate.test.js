@@ -163,7 +163,9 @@ test(
           assert.ok(await owner.$('[data-affiliate-commission="' + c._id + '"]'));
           assert.equal(await owner.$("[data-affiliate-transfer]"), null);
           if (lang === "vi" && width === 390) {
-            const client = await require("../helpers/core-client").httpClient(base);
+            const client = await require("../helpers/core-client").httpClient(
+              base.replace("://localhost:", "://127.0.0.1:")
+            );
             const ownSummary = await affiliate.summary({ user: users[1] });
             await client.request(ownSummary.path);
             const signup = await client.request("/api/auth/register", "POST", {
@@ -243,9 +245,12 @@ test(
             await owner.waitForSelector("[data-affiliate-link]");
             assert.equal(await owner.$("[data-affiliate-transfer]"), null);
           }
-          assert.ok(
-            (await owner.$eval("[data-affiliate-host]", e => e.textContent)).includes("Review <img onerror=attack()>")
+          await owner.waitForFunction(
+            () =>
+              document.querySelector("[data-affiliate-host]")?.textContent.includes("Review <img onerror=attack()>"),
+            { timeout: 15000 }
           );
+
           await owner.screenshot({ path: "/tmp/m4-shots/user-" + lang + "-" + width + ".png", fullPage: true });
           await admin.screenshot({ path: "/tmp/m4-shots/admin-" + lang + "-" + width + ".png", fullPage: true });
           await commerce.refund(req, order.id, { reason: "Full refund" });

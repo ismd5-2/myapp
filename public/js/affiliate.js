@@ -21,12 +21,15 @@
       busy = false,
       summary = null,
       data = null,
-      rows = [],
-      next = null;
+      pagerActive = false,
+      commissionInfinite = null;
     const formDrafts = [];
     const base = admin ? "/api/admin/affiliate" : "/api/affiliate";
     const header = node("div", "", "mb-5"),
       body = node("div");
+    const commissionList = node("div", "", "d-flex flex-column gap-3");
+    commissionList.dataset.ui3AffiliateCommissions = "1";
+    body.append(node("h2", t("commissions"), "fs-4 my-5"), commissionList);
     host.replaceChildren(header, body);
     const fail = e => {
       if (!disposed) App.toast(e.message || t("failed"), true);
@@ -182,7 +185,6 @@
         return;
       formDrafts.splice(0).forEach(draft => draft.destroy());
       header.replaceChildren();
-      body.replaceChildren();
       if (admin && data) {
         header.append(node("p", t(data.settings.enabled ? "enabled_hint" : "disabled_hint"), "text-muted"));
         policyForms();
@@ -212,97 +214,93 @@
         header.append(node("p", t("debt") + ": " + money(summary.debt), "text-danger"));
       }
       header.append(button(t("refresh"), () => refresh().catch(fail)));
-      body.append(node("h2", t("commissions"), "fs-4 my-5"));
-      if (!rows.length) body.append(node("p", t("empty"), "text-muted"));
-      for (const c of rows) {
-        const card = node("article", "", "card card-body mb-4");
-        card.dataset.affiliateCommission = c.id;
+    }
+    function renderCommission(c) {
+      const card = node("article", "", "card card-body mb-4");
+      card.dataset.affiliateCommission = c.id;
+      card.append(
+        node("h3", c.reference, "fs-5 text-break"),
+        node("strong", money(c.amount), "fs-3 text-primary"),
+        node("span", t(c.status), "badge badge-light-primary align-self-start my-3")
+      );
+      for (const p of c.policy)
         card.append(
-          node("h3", c.reference, "fs-5 text-break"),
-          node("strong", money(c.amount), "fs-3 text-primary"),
-          node("span", t(c.status), "badge badge-light-primary align-self-start my-3")
+          node(
+            "p",
+            p.sku +
+              " · " +
+              t(p.mode) +
+              " " +
+              (p.mode === "percent" ? p.value / 100 + "%" : money(p.value)) +
+              " · " +
+              money(p.amount),
+            "text-muted fs-7"
+          )
         );
-        for (const p of c.policy)
-          card.append(
-            node(
-              "p",
-              p.sku +
-                " · " +
-                t(p.mode) +
-                " " +
-                (p.mode === "percent" ? p.value / 100 + "%" : money(p.value)) +
-                " · " +
-                money(p.amount),
-              "text-muted fs-7"
-            )
-          );
-        if (c.reason) card.append(node("p", c.reason, "text-break"));
-        if (c.status === "paid" || c.recovered || c.debtAdded)
-          card.append(
-            node(
-              "p",
-              t("settlement", {
-                paid: money(c.paidAmount),
-                offset: money(c.offset),
-                recovered: money(c.recovered),
-                debt: money(c.debtAdded)
-              }),
-              "fs-7"
-            )
-          );
-        if (admin) card.append(node("p", t("actors", { buyer: c.buyerId, referrer: c.referrerId }), "fs-7 text-break"));
-        if (admin && write && c.status === "pending")
-          for (const decision of ["approve", "cancel"]) {
-            const b = button(t(decision), async () => {
-              if (busy) return;
-              const reason = await App.prompt(t("reason"), "");
-              if (typeof reason !== "string" || !reason.trim()) return;
-              const target = c.id;
-              if (!(await App.confirm(t("confirm_decision")))) return;
-              await action(async () => {
-                if (!(await App.ensureRecentAuth())) return false;
-                await request(base + "/commissions/" + target + "/decision", {
-                  method: "POST",
-                  body: { decision, reason: reason.trim() }
-                });
-              });
-            });
-            b.dataset.affiliateDecision = decision;
-            card.append(b);
-          }
-        if (!admin && c.status === "available") {
-          const b = button(t("transfer"), async () => {
+      if (c.reason) card.append(node("p", c.reason, "text-break"));
+      if (c.status === "paid" || c.recovered || c.debtAdded)
+        card.append(
+          node(
+            "p",
+            t("settlement", {
+              paid: money(c.paidAmount),
+              offset: money(c.offset),
+              recovered: money(c.recovered),
+              debt: money(c.debtAdded)
+            }),
+            "fs-7"
+          )
+        );
+      if (admin) card.append(node("p", t("actors", { buyer: c.buyerId, referrer: c.referrerId }), "fs-7 text-break"));
+      if (admin && write && c.status === "pending")
+        for (const decision of ["approve", "cancel"]) {
+          const b = button(t(decision), async () => {
             if (busy) return;
+            const reason = await App.prompt(t("reason"), "");
+            if (typeof reason !== "string" || !reason.trim()) return;
             const target = c.id;
-            if (!(await App.confirm(t("confirm_transfer", { amount: money(c.amount) })))) return;
+            if (!(await App.confirm(t("confirm_decision")))) return;
             await action(async () => {
               if (!(await App.ensureRecentAuth())) return false;
-              await request(base + "/commissions/" + target + "/transfer", { method: "POST", body: {} });
+              await request(base + "/commissions/" + target + "/decision", {
+                method: "POST",
+                body: { decision, reason: reason.trim() }
+              });
             });
           });
-          b.dataset.affiliateTransfer = "1";
+          b.dataset.affiliateDecision = decision;
           card.append(b);
         }
-        body.append(card);
+      if (!admin && c.status === "available") {
+        const b = button(t("transfer"), async () => {
+          if (busy) return;
+          const target = c.id;
+          if (!(await App.confirm(t("confirm_transfer", { amount: money(c.amount) })))) return;
+          await action(async () => {
+            if (!(await App.ensureRecentAuth())) return false;
+            await request(base + "/commissions/" + target + "/transfer", { method: "POST", body: {} });
+          });
+        });
+        b.dataset.affiliateTransfer = "1";
+        card.append(b);
       }
-      if (next)
-        body.append(
-          button(t("more"), async () => {
-            if (busy) return;
-            busy = true;
-            try {
-              const page = await request(base + "/commissions?before=" + next);
-              rows.push(...page.items);
-              next = page.next;
-            } catch (e) {
-              fail(e);
-            } finally {
-              busy = false;
-              render();
-            }
-          })
-        );
+      commissionList.append(card);
     }
+    commissionInfinite = App.ui.remoteTable({
+      target: commissionList,
+      mode: "cursor",
+      limit: 20,
+      isActive: () => pagerActive && !disposed && host.isConnected,
+      fetchPage: async ({ cursor, signal }) => {
+        const query = new URLSearchParams();
+        if (cursor) query.set("before", cursor);
+        const result = await request(base + "/commissions" + (query.size ? "?" + query : ""), { signal });
+        return { items: result.items, nextCursor: result.next };
+      },
+      append: items => items.forEach(renderCommission),
+      onEmpty: () => commissionList.append(node("p", t("empty"), "text-muted")),
+      onError: fail
+    });
     async function refresh() {
       if (disposed) return;
       if (loading) {
@@ -312,16 +310,13 @@
       loading = (async () => {
         do {
           dirty = false;
-          const results = await Promise.all([
-            request(admin ? base + "/policies" : base),
-            request(base + "/commissions")
-          ]);
+          const result = await request(admin ? base + "/policies" : base);
           if (disposed) return;
-          if (admin) data = results[0];
-          else summary = results[0];
-          rows = results[1].items;
-          next = results[1].next;
+          if (admin) data = result;
+          else summary = result;
           render();
+          pagerActive = true;
+          await commissionInfinite.reload();
         } while (dirty && !disposed);
       })().finally(() => {
         loading = null;
@@ -336,6 +331,7 @@
       refresh,
       cleanup() {
         disposed = true;
+        commissionInfinite?.destroy();
         formDrafts.splice(0).forEach(draft => draft.destroy());
         App.socket?.off(topic, event);
         App.socket?.off("connect", event);

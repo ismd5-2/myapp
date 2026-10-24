@@ -198,6 +198,14 @@ const pager = App.ui.remoteTable({
 
 
 - **Nghiệm thu tích hợp cuối:** Fast CI và unit contract sau rebase; Chromium wallet transaction cursor page2/realtime/cleanup và Chromium ví đầy đủ vi/en 390/1280 (cộng/trừ, reader ACL, XSS safe text, lost-response retry) PASS trên MongoDB fixture riêng. Bài test cuộn nút Xác nhận vào vùng click thực sự thay vì thanh điều hướng mobile cố định che nút. Không thay backend giao dịch.
+
+### Đợt 13 — Affiliate Commissions User/Admin (VPS2, PR tách riêng)
+
+- \`public/js/affiliate.js\` giữ phần tổng quan, form chỉnh policy, nút chuyển tiền/duyệt hoa hồng và real-time. Danh sách hoa hồng dùng một \`App.ui.remoteTable\` \`mode:"cursor"\` 20 bản ghi/lượt, tự tải khi cuộn 80%, \`AbortController\`, cleanup/reconnect. API vẫn là \`GET /api/affiliate/commissions?before=...\` hoặc \`GET /api/admin/affiliate/commissions?before=...\` trả \`{items,next}\`; frontend chỉ ánh xạ \`next\` sang \`nextCursor\`.
+- Tách host card hoa hồng khỏi header chứa forms để các lượt tải mới không thay thế form/dirty state; policy sản phẩm dùng API cursor riêng theo nghiệp vụ, chưa thay đổi trong đợt này. Giữ permission/recent auth, settlement, transfer idempotency và logic ghi nguyên vẹn.
+- **Nghiệm thu:** Chromium 43+ commissions trên trang user và Admin, cursor page 2, Socket.IO reload, viewport 390, cleanup; unit contract + Fast CI. Kiểm thử affiliate nghiệp vụ vi/en/390/1280 hồi quy, chú ý \`localhost\` resolve \`::1\` trên VPS2 trong khi fixture bind \`127.0.0.1\`; chỉ sửa test HTTP helper sang loopback IPv4.
+- **Ranh giới:** Cart hiện có giới hạn nghiệp vụ, không áp Infinite Scroll cho giỏ hàng chưa tới giới hạn lớn; UI3 vẫn cần đánh giá Shop Orders, sản phẩm, các bảng nội bộ Addons, visual production và mobile native.
+- **Hồi quy Affiliate đầy đủ PASS:** Chromium vi/en × 390/1280 kiểm tra policy, phê duyệt, settlement, hủy, recent auth, read-only và lost committed response; Chromium riêng UI3 kiểm tra 43 commissions, cursor page2, realtime, AJAX cleanup và mobile 390. Fast CI cùng unit contract sau rebase đều PASS. Không sửa backend thanh toán hoa hồng.
 ## 4. Chưa hoàn tất — các đợt UI3 tiếp theo
 
 1. **Core Admin & User còn lại:** di chuyển những bảng lớn đang fetch-all, đối chiếu route/data contract, cập nhật index & cursor nếu chưa có; chống race khi search/sort/filter, socket update, permission, retry.
