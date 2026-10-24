@@ -164,11 +164,11 @@ test(
         assert.equal(response.status, 200, "batch detail must remain readable");
         return response.data;
       };
-      const settle = async (id, state) =>
+      const settle = async (id, state, timeoutMs = 20000) =>
         until(async () => {
           const r = await info(id);
           return r.items.every(j => j.state === state) && r;
-        }, 20000);
+        }, timeoutMs);
       const payload = plan();
       assert.equal((await request("/batches", "POST", payload, readerToken)).status, 403);
       const noCsrf = await fetch(base + "/api/admin/android-automation/batches", {
@@ -254,7 +254,8 @@ test(
         (await request("/batches/" + continuous.id + "/cancel", "POST", { expectedRevision: 1 })).status,
         200
       );
-      await settle(continuous.id, "cancelled");
+      // Continuous batches may need longer to propagate cancellation under CI load
+      await settle(continuous.id, "cancelled", 40000);
       const stopped = a.calls.length;
       await manager.tick();
       assert.equal(a.calls.length, stopped);

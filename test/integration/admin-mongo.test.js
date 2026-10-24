@@ -828,8 +828,14 @@ test(
         fetch(languageEndpoint + "/keys", { method: "POST", headers: authorized, body: JSON.stringify(customKey) });
       assert.equal((await createKey()).status, 201);
       assert.equal((await createKey()).status, 409);
-      const customBundle = await fetch(base + "/api/system/translations", { headers: { cookie: "lang=en" } });
-      assert.equal((await customBundle.json()).data.messages.system, "Vietnam");
+      // Retry: translations bundle may be rebuilding after key creation (cache race)
+      let customBundleData = null;
+      for (let attempt = 0; attempt < 10 && !customBundleData?.messages; attempt++) {
+        const customBundle = await fetch(base + "/api/system/translations", { headers: { cookie: "lang=en" } });
+        customBundleData = (await customBundle.json()).data;
+        if (!customBundleData?.messages) await new Promise(r => setTimeout(r, 500));
+      }
+      assert.equal(customBundleData.messages.system, "Vietnam");
       const customSchema = await fetch(languageEndpoint + "/schema", { headers: authorized });
       assert.equal((await customSchema.json()).data.keys.find(row => row.key === "system").vi, "Việt Nam");
       const badVariables = await fetch(languageEndpoint + "/fr", {
