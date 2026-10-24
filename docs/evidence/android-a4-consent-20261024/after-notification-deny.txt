@@ -1,0 +1,2 @@
+    versionCode=12 minSdk=24 targetSdk=36
+        android.permission.POST_NOTIFICATIONS: granted=false, flags=[ USER_SET|USER_SENSITIVE_WHEN_GRANTED|USER_SENSITIVE_WHEN_DENIED]

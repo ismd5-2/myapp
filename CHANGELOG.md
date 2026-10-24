@@ -1,3 +1,7 @@
+## Native A4 consent and recovery checks — 2026-10-24
+
+Nine operator-driven API35 checks passed on the legacy0.5.0/code12→0.5.1/code13 chain: notification denial, install-source withholding, corrupt cached APK rejection, normal-UI redownload, real percent/MB rendering, installer Cancel and explicit retry, installed-byte/signer checks, benign marker retention and guest reopen. Two download errors and startup/capture limitations are retained; root cause unresolved. A4 remains OPEN for physical/account/provider/current13-close/signing gates; A5 not started. No runtime/APK/feed change or Full CI. See docs/ANDROID_A4_UPDATE_CONSENT.md.
+
 ## Native A4 foreground updater acceptance — 2026-10-24
 
 Actual API35 emulator upgrade0.5.0/code12→0.5.1/code13 through the public HTTPS feed, app download, normal install-source permission and Android Update confirmation PASS. Installed bytes/signer independently verified; first-install time and a benign local marker retained; reopen and manual check report current and remove the downloaded cache. Operator-driven positive-path evidence, not physical-phone/authenticated-session or negative-matrix certification. System label Application and progress/close/cancel/deny device checks remain follow-up items. See docs/ANDROID_A4_UPDATER_ACCEPTANCE.md. No APK/source runtime change or Full CI.
