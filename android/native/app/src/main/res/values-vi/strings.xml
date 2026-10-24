@@ -244,4 +244,12 @@
     <string name="update_restart_notice">Ứng dụng sẽ đóng để hoàn tất cập nhật</string>
     <string name="update_install_permission">Cho phép ứng dụng cài APK, sau đó nhấn Cài cập nhật lại.</string>
     <string name="update_install_failed">Không mở được trình cài đặt Android.</string>
+    <string name="update_release_to">Hiện tại %1$s → Bản mới %2$s</string>
+    <string name="update_size">Dung lượng tải: %1$.1f MB</string>
+    <string name="update_changes_heading">Nội dung cập nhật</string>
+    <string name="update_changes_features">Mới</string>
+    <string name="update_changes_fixes">Sửa lỗi</string>
+    <string name="update_changes_improvements">Tối ưu hóa</string>
+    <string name="update_no_notes">Phiên bản mới đã sẵn sàng.</string>
+    <string name="update_history">Lịch sử phát hành</string>
 </resources>

@@ -10,8 +10,8 @@ android {
         applicationId 'com.ismd5.app'
         minSdk 24
         targetSdk 36
-        versionCode 13
-        versionName '0.5.1-Morphe'
+        versionCode 14
+        versionName '0.5.2-Morphe'
     }
     // Optional preserved key selected by the VPS2 build helper; never create a replacement key.
     if (System.getenv('NATIVE_KEYSTORE_FILE')) {

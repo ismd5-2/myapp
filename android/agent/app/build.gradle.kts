@@ -18,8 +18,8 @@ android {
         applicationId = "com.ismd5.agent"
         minSdk = 30 // Android 11+: Shizuku can start by wireless debugging, no USB cable
         targetSdk = 35
-        versionCode = 21
-        versionName = "0.6.14"
+        versionCode = 22
+        versionName = "0.6.15"
     }
 
     buildFeatures { aidl = true }

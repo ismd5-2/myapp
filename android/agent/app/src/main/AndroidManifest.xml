@@ -68,6 +68,7 @@
         </receiver>
         <service android:name=".HotUpdateJobService" android:exported="true"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+        <activity android:name=".MorpheUpdateActivity" android:exported="false" />
         <service android:name=".UpdateDownloadService" android:exported="false"
             android:foregroundServiceType="dataSync" />
         <service android:name=".AgentUpdateJobService" android:exported="true"

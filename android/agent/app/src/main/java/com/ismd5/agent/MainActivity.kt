@@ -385,7 +385,9 @@ class MainActivity : Activity() {
         autoDownload.isChecked=AgentUpdateManager.enabled(this@MainActivity,AgentUpdateManager.AUTO_DOWNLOAD)
         ui.space(updates,7)
         ui.button(updates,getString(R.string.update_check)) { checkAgentUpdate(false) }
-        ui.button(updates,getString(R.string.update_download)) { checkAgentUpdate(true) }
+        ui.button(updates,getString(R.string.update_download)) {
+            startActivity(Intent(this@MainActivity,MorpheUpdateActivity::class.java))
+        }
         updateInstall=ui.button(updates,getString(R.string.update_install)) { installAgentUpdate() }
         updateInstall.isEnabled=false
         ui.button(updates,getString(R.string.update_source_edit)) { editAgentUpdateSource() }
