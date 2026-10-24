@@ -1,6 +1,6 @@
 ## Push fallback i18n scope — 2026-10-25
 
-The background Service Worker requests a fixed public push scope containing only the two generic notification fallback strings. No page token or complete dictionary is needed; arbitrary key query parameters cannot expand this scope. Completes the caller audit for page-scoped frontend i18n. No Full CI.
+The background Service Worker requests a fixed public push scope containing only the two generic notification fallback strings. No page token or complete dictionary is needed; arbitrary key query parameters cannot expand this scope. Announcement template iframes also keep the full catalog inside the server VM and export only keys referenced by the rendered document. Completes the caller audit for page-scoped frontend i18n. No Full CI.
 
 ## Page-scoped frontend i18n — 2026-10-25
 

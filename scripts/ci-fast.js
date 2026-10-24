@@ -131,6 +131,8 @@ if (
 )
   add("test/unit/page-i18n.test.js", "test/unit/frontend-i18n.test.js", "test/unit/i18n.test.js");
 
+if (changed.includes("services/announcementTemplateWorker.js")) add("test/unit/announcement-i18n.test.js");
+
 const addonSlugs = new Set();
 for (const file of changed) {
   const match = file.match(/^examples\/addons\/([^/]+)\//);

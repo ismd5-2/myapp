@@ -42,9 +42,22 @@ process.once("message", ({ source, lang, messages, site }) => {
     );
     if (Buffer.byteLength(html) > 256000) throw new Error("Output too large");
     const json = value => JSON.stringify(value).replace(/</g, "\\u003c");
+    // Keep the full catalog inside the server VM; export only references used by this document.
+    const prefixes = [
+      ...[...html.matchAll(/App\.t\(\x60([a-zA-Z0-9_.]+)\$\{/g)].map(match => match[1]),
+      ...[...html.matchAll(/App\.t\(\[["']([a-zA-Z0-9_]+)["']\s*,/g)].map(match => match[1] + ".")
+    ];
+    const clientMessages = Object.fromEntries(
+      Object.entries(messages).filter(
+        ([key]) =>
+          html.includes(JSON.stringify(key)) ||
+          html.includes("'" + key + "'") ||
+          prefixes.some(prefix => key.startsWith(prefix))
+      )
+    );
     const client =
       "(()=>{const messages=" +
-      json(messages) +
+      json(clientMessages) +
       ";const site=" +
       json(site) +
       ";window.App={t:" +
