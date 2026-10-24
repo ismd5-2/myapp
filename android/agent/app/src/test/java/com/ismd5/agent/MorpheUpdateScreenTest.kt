@@ -24,8 +24,9 @@ class MorpheUpdateScreenTest {
         val screen=Robolectric.buildActivity(MorpheUpdateActivity::class.java).setup().get()
         val texts=descendants(screen.findViewById(android.R.id.content))
             .filterIsInstance<TextView>().map {it.text.toString()}
-        assertTrue(texts.any {it.contains("Cập nhật") || it.contains("cập nhật")})
-        assertTrue(texts.any {it=="Đóng"})
+        assertTrue(texts.any {it==activity.getString(R.string.morphe_update_title) ||
+            it==activity.getString(R.string.morphe_update_available)})
+        assertTrue(texts.any {it==activity.getString(R.string.morphe_update_close)})
         screen.finish()
     }
 }

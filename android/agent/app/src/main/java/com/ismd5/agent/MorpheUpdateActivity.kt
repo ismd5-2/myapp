@@ -29,6 +29,7 @@ class MorpheUpdateActivity:Activity() {
     private lateinit var heading:TextView
     private lateinit var subtitle:TextView
     private var stage="not-initialized"
+    private var installAfterDownload=false
     private var ring:Ring?=null
     private var progressText:TextView?=null
     private var bytesText:TextView?=null
@@ -36,7 +37,14 @@ class MorpheUpdateActivity:Activity() {
         override fun run() {
             if(isFinishing || isDestroyed) return
             val next=manager.stage(this@MorpheUpdateActivity)
-            if(stage!=next) {stage=next;render()}
+            if(stage!=next) {
+                stage=next
+                render()
+                if(next=="ready" && installAfterDownload) {
+                    installAfterDownload=false
+                    install()
+                }
+            }
             if(stage=="downloading") {
                 val percent=manager.downloadPercent(this@MorpheUpdateActivity).coerceIn(0,100)
                 ring?.percent=percent
@@ -152,13 +160,16 @@ class MorpheUpdateActivity:Activity() {
                 when(stage) {
                     "ready"->install()
                     ""->Thread({manager.check(this@MorpheUpdateActivity)},"ota-check").start()
-                    else->runCatching {UpdateDownloadService.start(this)}.onFailure {
+                    else->runCatching {
+                        UpdateDownloadService.start(this)
+                        installAfterDownload=true
+                    }.onFailure {
                         Toast.makeText(this,getString(R.string.morphe_update_download_failed),Toast.LENGTH_LONG).show()
                     }
                 }
             },LinearLayout.LayoutParams(-1,dp(54)).apply {bottomMargin=dp(10)})
         }
-        actions.addView(button(getString(R.string.morphe_update_close)){finish()},LinearLayout.LayoutParams(-1,dp(54)))
+        actions.addView(button(getString(R.string.morphe_update_close)){installAfterDownload=false;finish()},LinearLayout.LayoutParams(-1,dp(54)))
     }
     private fun install() {
         if(!manager.ready(this)) {

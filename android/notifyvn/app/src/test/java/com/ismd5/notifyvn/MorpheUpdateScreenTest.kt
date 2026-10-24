@@ -18,13 +18,13 @@ class MorpheUpdateScreenTest {
     private fun views(v:View):List<View> = listOf(v) +
         (if(v is ViewGroup) (0 until v.childCount).flatMap {views(v.getChildAt(it))} else emptyList())
     @Test fun newUpdaterIsPrivateAndPresentsUpdateControls() {
-        val c=RuntimeEnvironment.getApplication<android.app.Application>()
+        val c=RuntimeEnvironment.getApplication() as android.app.Application
         assertFalse(c.packageManager.getActivityInfo(
             ComponentName(c,MorpheUpdateActivity::class.java),0).exported)
         val a=Robolectric.buildActivity(MorpheUpdateActivity::class.java).setup().get()
         val labels=views(a.findViewById(android.R.id.content))
             .filterIsInstance<TextView>().map {it.text.toString()}
-        assertTrue(labels.contains("Đóng"))
+        assertTrue(labels.contains(a.getString(R.string.morphe_update_close)))
         a.finish()
     }
 }
