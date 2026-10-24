@@ -6,10 +6,10 @@ This inventory records source findings, not blanket acceptance. Admin remains fi
 
 | Admin area | Source evidence | Remaining acceptance |
 | --- | --- | --- |
-| Database Explorer metadata | database-explorer.js: independent database/collection remote cursor pagers | Full permission/filter/error matrix |
-| Database Workbench / Advisor | database-workbench.js: query and index stats remote pagers | Query/index actions, performance grants, full matrix |
+| Database Explorer metadata | UI3-28: metadata-before-collections, explicit URL scope, retry and immediate teardown | Fixture matrix recorded below; production visual sign-off separate |
+| Database Workbench / Advisor | UI3-28: query/index-usage paging matrix plus existing DB3/DB5 regression | Fixture acceptance; production visual sign-off separate |
 | Database Documents | UI3-27: documents/recoverable use remote cursor pagers, history abort + selection epoch | Isolated matrix and CRUD regression in UI3-27; production visual sign-off remains separate |
-| Database Governance approvals/audit | UI3-26: one remote cursor owner for the active table, 10 rows, 80%, signal/abort/retry/destroy | Current increment; evidence below |
+| Database Governance approvals/audit | UI3-26: one remote cursor owner for the active table, 10 rows, 80%, signal/abort/retry/destroy | Released via #210; fixture evidence below, production visual separate |
 | Governance backup posture | Existing bounded summary of latest 15 backup entries; total supplied separately | Not complete backup history; keep existing scope explicit |
 | Docker Inventory | admin-docker inventory remote pager; existing ui3-docker-inventory browser test | Re-run complete visual/ACL/error matrix |
 | Docker operations/build history | Independent remote pagers and existing cursor services | Permissions, realtime and operation regression |
@@ -42,3 +42,13 @@ Baseline GitHub/main and production 9fc58f5 confirmed before work. Both lists us
 UI3-27 local evidence: Chromium 12/12 vi/en × light/dark × 320/390/1280 combinations PASS, 27 document and 27 deleted-snapshot fixtures, page 2, retry, stale detail/deleted response rejection, cancellation on Admin tab teardown and read-only access (1 test, 0 skip). Existing DB2 browser and Mongo permission/CRUD/CAS/restore/audit rollback checks PASS (3 tests, 0 skip). Targeted units 37/37 and Fast CI 45/45 PASS. Logs /tmp/ui3-documents27-matrix-final.log, /tmp/ui3-documents27-final-browser-mongo.log (the earlier cross-page harness was corrected to use the real Admin tab teardown), /tmp/ui3-documents27-unit.log and /tmp/ui3-documents27-fastci.log.
 
 Existing owner-run Full CI 40126915754 on baseline 9fc58f5 failed in Affiliate browser, Docker D4 browser and two Android UI3 browser fixture-URI assertions (27017 vs 27018). These files and business modules are unchanged here; this increment does not certify overall Full CI or release evidence, and does not dispatch it. Failures remain tracked separately from the Documents fixture acceptance.
+
+## UI3-28 — Explorer initialization and Workbench acceptance
+
+Baseline GitHub/main and production 3464b2b confirmed. Explicit database URLs previously allowed a collection request with an uninitialized query scope, followed by a duplicate reload. Collections now initialize once after the first valid metadata response, including Retry after a failed metadata page. Explorer returns teardown immediately so an in-flight initial metadata request can be aborted; late metadata cannot trigger a collection request after departure. Existing endpoints, limits (collections 20, query/index usage 10), permissions, masking and mutation logic remain unchanged. The desktop Workbench regression activates its real query handler directly to avoid pointer hit-testing races when Documents above it auto-appends during scroll. No physical-device click certification.
+
+Acceptance uses dedicated Mongo port 37039 for Explorer/DB3 and 37059 for DB5, separate from the other session fixture on 27017. Chromium matrix covers vi/en, light/dark, 320/390/1280, 27 collections and records, 14 index entries, explicit URL scope, metadata error/retry, query/usage next pages, metadata-reader isolation and initial-request teardown. Existing DB3 query/aggregation/index CRUD/audit and DB5 planner/index-usage regression are separate gates. Lists retain explicit refresh behavior; no new realtime event. Next Admin priority: Docker Inventory/operations acceptance. No Full CI.
+
+The baseline four browser failures mentioned under UI3-27 were addressed separately in merged PR #219 at 3464b2b. This is a source repair fact, not a claim that Full CI has passed on every newer commit.
+
+UI3-28 local evidence: the final Explorer/Workbench Chromium matrix and existing DB3 browser + isolated transaction/index regression PASS 3/3, no skip (/tmp/ui3-explorer28-final-browser-mongo.log). Matrix covers all 12 language/theme/viewport combinations, valid initialized scopes, server pages, Retry and initial-request abort/late-response rejection. Related Explorer/Workbench/Advisor/UI3 units PASS 39/39 (/tmp/ui3-explorer28-unit.log). DB5 Chromium + real-Mongo planner/index-usage regression PASS 2/2, no skip (/tmp/ui3-explorer28-advisor-regression.log); local Fast CI PASS 45/45 (/tmp/ui3-explorer28-fastci.log). Final GitHub/runtime evidence is recorded in the release PR.

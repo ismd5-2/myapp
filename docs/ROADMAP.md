@@ -1,3 +1,7 @@
+## UI3-28 — Explorer initialization / Workbench acceptance · 2026-10-25
+
+Explorer collections wait for valid metadata and use the correct database scope for explicit URLs and Retry; initial request teardown is available immediately. Query/index usage paging and DB3/DB5 guardrails are verified on isolated fixtures before release. Existing APIs/permissions/mutations unchanged. Final Fast CI/GitHub/main/runtime evidence belongs to the release PR. Next Admin priority: Docker Inventory and operations; no Full CI.
+
 ## UI3-27 — Database Documents paging/lifecycle · 2026-10-25
 
 Documents and deleted snapshots use shared remote cursor pagers (10 rows, 80%, abort/retry/cleanup). Closing details or switching records aborts old history and rejects late responses. No backend/ACL/masking/CAS/transaction change. Isolated Chromium matrix, DB2 CRUD/rollback regression and Fast CI are release gates; exact-head GitHub/main/deploy evidence recorded in the release PR. Remaining Admin inventory: docs/UI3_ADMIN_ACCEPTANCE.md. No Full CI.

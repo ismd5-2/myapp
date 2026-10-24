@@ -30,3 +30,7 @@ Static/i18n guides, Fast CI on final head. Full CI only by explicit owner reques
 
 ## Next
 DB4 covers wider backup, approvals, audit and disaster recovery. DB3 never provides free-form aggregation pipelines or unrestricted index management.
+
+## UI3-28 metadata initialization
+
+Explorer initializes collections only after valid database metadata, preserving explicit URL selection. Metadata Retry also initializes collections once. Cleanup is returned immediately and aborts pending metadata/collection loads on tab departure. Query/index-usage remote pagers and bounded index metadata retain their existing APIs and grants. See UI3_ADMIN_ACCEPTANCE.md for the fixture matrix, regression evidence and remaining production visual sign-off.
