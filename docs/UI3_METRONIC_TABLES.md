@@ -196,6 +196,8 @@ const pager = App.ui.remoteTable({
 - **Nghiệm thu:** \`test/browser/ui3-wallet-history.browser.test.js\`: fixture 27 giao dịch, cursor page2, viewport 390, cập nhật giao dịch 28 và revision mới qua Socket.IO, reset về 10 dòng, clean listeners sau AJAX navigation. \`test/unit/wallet-pagination.test.js\` và \`test/unit/ui3-table-contract.test.js\` cập nhật hợp đồng remote. Không sửa dữ liệu ví production.
 - **Chưa hoàn tất:** giao dịch nạp tiền, Affiliate, giỏ hàng, và các bảng trong 18 Addons installed runtime cần rà soát riêng.
 
+
+- **Nghiệm thu tích hợp cuối:** Fast CI và unit contract sau rebase; Chromium wallet transaction cursor page2/realtime/cleanup và Chromium ví đầy đủ vi/en 390/1280 (cộng/trừ, reader ACL, XSS safe text, lost-response retry) PASS trên MongoDB fixture riêng. Bài test cuộn nút Xác nhận vào vùng click thực sự thay vì thanh điều hướng mobile cố định che nút. Không thay backend giao dịch.
 ## 4. Chưa hoàn tất — các đợt UI3 tiếp theo
 
 1. **Core Admin & User còn lại:** di chuyển những bảng lớn đang fetch-all, đối chiếu route/data contract, cập nhật index & cursor nếu chưa có; chống race khi search/sort/filter, socket update, permission, retry.
