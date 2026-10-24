@@ -6,6 +6,7 @@ const express = require("express");
 const configService = require("../services/config");
 const i18n = require("../services/i18n");
 const health = require("../services/health");
+const frontendI18n = require("../services/frontendI18n");
 
 const router = express.Router();
 
@@ -29,7 +30,7 @@ router.get("/config", async (req, res) => {
 router.get("/languages", (req, res) => res.apiSuccess(i18n.languages().map(({ code, name }) => ({ code, name }))));
 router.get("/translations", (req, res) => {
   res.set("Cache-Control", "no-store");
-  return res.apiSuccess({ lang: req.lang, messages: i18n.bundle(req.lang) });
+  return res.apiSuccess(frontendI18n.refresh(req));
 });
 
 router.post("/language", (req, res) => {

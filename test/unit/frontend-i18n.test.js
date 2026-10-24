@@ -85,7 +85,7 @@ test("one translation refresh is shared; failure keeps the previous dictionary a
   await retry;
   assert.equal(app.t("label"), "Updated");
 });
-test("embedded translations persist by language, override stale cache and refresh explicitly", async () => {
+test("embedded page translations persist by language, ignore unscoped cache and refresh explicitly", async () => {
   const data = new Map();
   const storage = {
     getItem: key => data.get(key) ?? null,
@@ -98,29 +98,32 @@ test("embedded translations persist by language, override stale cache and refres
   };
   const initial = setup({ lang: "vi", messages: { heading: "Xin chào" } }, load, storage);
   assert.equal(initial.t("heading"), "Xin chào");
-  assert.equal(data.has("app:i18n:v1:vi"), true);
+  assert.equal(data.has("app:i18n:v2:vi"), true);
   const reuse = setup(null, load, storage);
-  assert.equal(reuse.t("heading"), "Xin chào");
+  assert.equal(reuse.t("heading"), "heading");
   assert.equal(requests, 0, "reading cached dictionary must not refetch");
   const english = setup({ lang: "en", messages: { heading: "Hello" } }, load, storage);
   assert.equal(english.t("heading"), "Hello");
-  assert.equal(reuse.t("heading"), "Xin chào");
+  assert.equal(reuse.t("heading"), "heading");
   const changed = setup({ lang: "vi", messages: { heading: "Mới từ server" } }, load, storage);
   assert.equal(changed.t("heading"), "Mới từ server", "SSR must invalidate stale browser cache");
   await changed.refreshTranslations();
   assert.equal(changed.t("heading"), "Updated");
-  assert.equal(JSON.parse(data.get("app:i18n:v1:vi")).messages.heading, "Updated");
+  assert.equal(JSON.parse(data.get("app:i18n:v2:vi")).messages.heading, "Updated");
   assert.equal(requests, 1);
-  assert.equal(JSON.parse(data.get("app:i18n:v1:en")).messages.heading, "Hello");
+  assert.equal(JSON.parse(data.get("app:i18n:v2:en")).messages.heading, "Hello");
 });
 
-test("AJAX hydration uses the global dictionary without refreshing translations", () => {
+test("AJAX hydration applies embedded page scope without refetching translations", () => {
   const scripts = fs.readFileSync(path.join(root, "public/js/scripts.js"), "utf8");
   const start = scripts.indexOf("  async function hydratePage(");
   const end = scripts.indexOf("  let styleRecoveryPromise", start);
   assert.ok(start >= 0 && end > start);
   assert.doesNotMatch(scripts.slice(start, end), /App\.refreshTranslations\(/);
   assert.match(scripts.slice(start, end), /executePageScripts/);
+  assert.ok(
+    scripts.indexOf("App.i18n?.readEmbedded(target)", start) < scripts.indexOf("await executePageScripts", start)
+  );
 });
 test("admin language save reaches frontend bundle and safely embeds script-like overrides", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "frontend-i18n-"));
@@ -142,7 +145,12 @@ test("admin language save reaches frontend bundle and safely embeds script-like 
     const view = require("../../services/view");
     const ejs = require("ejs");
     const data = view.commonData({ lang: "vi", t: key => i18n.translate("vi", key), cookies: {}, get: () => "" });
-    const html = ejs.render(fs.readFileSync(path.join(root, "views/themes/default/footer/config.ejs"), "utf8"), data);
+    const raw = ejs.render(fs.readFileSync(path.join(root, "views/themes/default/footer/config.ejs"), "utf8"), data);
+    const html = require("../../services/frontendI18n").finalize(raw + '<script src="/js/admin-updates.js"></script>', {
+      lang: "vi",
+      originalUrl: "/admin",
+      user: { _id: "admin", role: "admin" }
+    });
     assert.doesNotMatch(html, /<\/script><img onerror=attack/);
     const json = html.match(/data-core-i18n>([\s\S]*?)<\/script>/)[1];
     assert.equal(JSON.parse(json).messages[key], malicious);

@@ -116,6 +116,21 @@ if (
   );
 }
 
+if (
+  changed.some(file =>
+    [
+      "services/frontendI18n.js",
+      "services/i18n.js",
+      "services/view.js",
+      "middleware/response.js",
+      "routers/system.js",
+      "public/js/i18n.js",
+      "public/js/scripts.js"
+    ].includes(file)
+  )
+)
+  add("test/unit/page-i18n.test.js", "test/unit/frontend-i18n.test.js", "test/unit/i18n.test.js");
+
 const addonSlugs = new Set();
 for (const file of changed) {
   const match = file.match(/^examples\/addons\/([^/]+)\//);

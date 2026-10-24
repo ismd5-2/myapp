@@ -329,7 +329,8 @@
 
   async function hydratePage(target, url, isCurrent = () => true) {
     markAddonHydrating(target);
-    // Global i18n remains mounted across AJAX navigation; only explicit edits refresh it.
+    // Apply the new page scope before any page script executes.
+    App.i18n?.readEmbedded(target);
     if (!isCurrent()) return;
     await executePageScripts(target, isCurrent);
     if (!isCurrent()) return;

@@ -6,8 +6,17 @@
  */
 const i18n = require("../services/i18n");
 const navigation = require("../services/pageNavigation");
+const frontendI18n = require("../services/frontendI18n");
 
 module.exports = (req, res, next) => {
+  const send = res.send;
+  if (typeof send === "function")
+    res.send = function (body) {
+      const type = res.get("Content-Type") || "";
+      if (typeof body === "string" && !/json|javascript/i.test(type))
+        body = frontendI18n.finalize(body, req, { partial: res.get("X-App-Page-Mode") === "fragment" });
+      return send.call(this, body);
+    };
   const localize = (message, vars = {}) => {
     if (!message) return "";
     return i18n.has(req.lang, message) ? req.t(message, vars) : String(message);
