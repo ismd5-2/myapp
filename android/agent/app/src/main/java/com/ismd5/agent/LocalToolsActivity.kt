@@ -482,14 +482,15 @@ class LocalToolsActivity : Activity() {
             R.string.local_record_running else R.string.local_idle),13f,true,ui.accent)
         recorder.addView(recording)
         ui.button(recorder,getString(R.string.local_record_start),true) {
-            when {
-                AgentAccessibilityService.active==null -> error(
-                    IllegalStateException(getString(R.string.local_record_permission)))
-                !getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled() ->
-                    error(IllegalStateException(getString(R.string.local_record_notifications)))
-                !LocalActionRecorder.start(this) -> error(
-                    IllegalStateException(getString(R.string.local_automation_busy)))
-                else -> recording.text=getString(R.string.local_record_running)
+            if(AgentAccessibilityService.active==null) {
+                notice(getString(R.string.local_record_permission))
+            } else if(!getSystemService(android.app.NotificationManager::class.java)
+                    .areNotificationsEnabled()) {
+                notice(getString(R.string.local_record_notifications))
+            } else if(!LocalActionRecorder.start(this)) {
+                notice(getString(R.string.local_automation_busy))
+            } else {
+                recording.text=getString(R.string.local_record_running)
             }
         }
         ui.button(recorder,getString(R.string.local_record_stop)) {
