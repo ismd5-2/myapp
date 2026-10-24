@@ -1,0 +1,72 @@
+{
+  "status": "PASS",
+  "scope": "operator-driven Android API35 emulator foreground update 0.5.0 to 0.5.1; not unattended or physical-phone acceptance",
+  "observedAtUtc": "2026-10-24T04:05:33.922437+00:00",
+  "checks": [
+    {
+      "check": "update-discovery",
+      "result": "PASS",
+      "evidence": "01-update-offer.xml"
+    },
+    {
+      "check": "notification-consent",
+      "result": "PASS",
+      "evidence": "02-download-permission.xml"
+    },
+    {
+      "check": "install-source-settings",
+      "result": "PASS",
+      "evidence": "03-after-notification-permission.xml"
+    },
+    {
+      "check": "verified-ready",
+      "result": "PASS",
+      "evidence": "04-ready-to-install.xml"
+    },
+    {
+      "check": "android-update-consent",
+      "result": "PASS",
+      "evidence": "06-android-update-consent.xml"
+    },
+    {
+      "check": "android-install-success",
+      "result": "PASS",
+      "evidence": "08-installed.xml"
+    },
+    {
+      "check": "reopened-guest",
+      "result": "PASS",
+      "evidence": "09-reopened.xml"
+    },
+    {
+      "check": "current-after-upgrade",
+      "result": "PASS",
+      "evidence": "11-update-status-after-upgrade.xml"
+    },
+    {
+      "check": "manual-current-check",
+      "result": "PASS",
+      "evidence": "12-manual-current-check.xml"
+    }
+  ],
+  "beforeVersionCode": 12,
+  "afterVersionCode": 13,
+  "installerPackageName": "com.android.packageinstaller",
+  "sameFirstInstallTime": "2026-10-24 03:58:52",
+  "retainedDataMarker": "a4-updater-retained-data",
+  "postUpgradePhase": "current",
+  "downloadedApkRemovedAfterUpgrade": true,
+  "installedApkVerification": "installed-apk-verification.json",
+  "captureLimitations": [
+    "UIAutomator returned null root once during cold launch, once immediately after Update and once immediately after Open; later stable hierarchies used, no stale XML reused.",
+    "The transfer completed before progress-ring/MB screenshot capture; actual animated progress and transfer performance not certified."
+  ],
+  "remaining": [
+    "physical phone",
+    "authenticated session retention",
+    "cancel/deny/retry installer matrix",
+    "corrupt/mismatched APK runtime rejection (unit coverage is separate)",
+    "0.5.1 close-during-download regression remains unit-tested only",
+    "system app label is still Application; branding polish pending"
+  ]
+}

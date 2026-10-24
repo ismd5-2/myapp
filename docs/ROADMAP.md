@@ -1,3 +1,7 @@
+## Native A4 foreground updater acceptance — 2026-10-24
+
+Actual API35 emulator upgrade0.5.0/code12→0.5.1/code13 through the public HTTPS feed, app download, normal install-source permission and Android Update confirmation PASS. Installed bytes/signer independently verified; first-install time and a benign local marker retained; reopen and manual check report current and remove the downloaded cache. Operator-driven positive-path evidence, not physical-phone/authenticated-session or negative-matrix certification. System label Application and progress/close/cancel/deny device checks remain follow-up items. See docs/ANDROID_A4_UPDATER_ACCEPTANCE.md. No APK/source runtime change or Full CI.
+
 ## Native A4 unattended emulator acceptance — 2026-10-24
 
 Resolved the emulator acceptance blockage with a fresh software-rendered API35 AVD and a fail-closed guest smoke runner. The unchanged0.5.1-Morphe APK completed12/12 checks unattended, exit0, no cleanup errors or observed ANR. Verified public DAL, Android domain verification and implicit App Link delivery. Added ten runner regressions and Fast CI selection; preserved earlier failures. Physical-phone/authenticated/provider/update-installer acceptance remains pending. See docs/ANDROID_A4_STABLE_EMULATOR.md. No Full CI.

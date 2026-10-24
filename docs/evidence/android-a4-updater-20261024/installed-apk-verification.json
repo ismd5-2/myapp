@@ -1,0 +1,7 @@
+{
+  "source": "adb pm path installed base.apk, then adb pull; no adb install used for upgrade",
+  "sha256": "d3b187d6abc12bc67c52e40b08738a32ee81e3eb00c9ff476cfdd2a557ed0f16",
+  "sizeBytes": 11441455,
+  "certificateSha256": "8d85dba69624487c8ef86b849b4c58f51f7238833108062eeb89c5960d6c3860",
+  "result": "PASS"
+}
