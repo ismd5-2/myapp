@@ -20,7 +20,7 @@ test(
   "UI3 Admin Android Devices and Command History: cursor page2, 390px and AJAX cleanup",
   { timeout: 140000 },
   async () => {
-    assert.equal(process.env.MONGO_URI, "mongodb://127.0.0.1:27018/app_ci");
+    assert.equal(process.env.MONGO_URI, "mongodb://127.0.0.1:27017/app_ci");
     await mongoose.connect(process.env.MONGO_URI, { dbName: "app_ci_ui3_android24" });
     await mongoose.connection.dropDatabase();
     const server = createApp().listen(0, "127.0.0.1");
