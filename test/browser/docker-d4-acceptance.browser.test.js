@@ -339,6 +339,9 @@ test(
         await page.evaluate(() => App.socket.disconnect());
         await page.evaluate(() => App.socket.connect());
         await page.waitForFunction(() => App.socket.connected);
+        await page.waitForFunction(() =>
+          [...document.querySelectorAll("button")].some(el => el.textContent === App.t("docker_build.view"))
+        );
         await page.evaluate(() => {
           [...document.querySelectorAll("button")].find(el => el.textContent === App.t("docker_build.view")).click();
         });

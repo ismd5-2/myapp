@@ -160,6 +160,7 @@ test(
           assert.equal(c.amount, 10);
           await owner.goto(base + "/affiliate", { waitUntil: "domcontentloaded" });
           await owner.waitForSelector("[data-affiliate-link]");
+          await owner.waitForSelector('[data-affiliate-commission="' + c._id + '"]');
           assert.ok(await owner.$('[data-affiliate-commission="' + c._id + '"]'));
           assert.equal(await owner.$("[data-affiliate-transfer]"), null);
           if (lang === "vi" && width === 390) {

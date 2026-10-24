@@ -21,7 +21,7 @@ test(
   "UI3 Admin Automation: Script/History/Trigger/Package cursors, 390px and teardown",
   { timeout: 150000 },
   async () => {
-    assert.equal(process.env.MONGO_URI, "mongodb://127.0.0.1:27018/app_ci");
+    assert.equal(process.env.MONGO_URI, "mongodb://127.0.0.1:27017/app_ci");
     await mongoose.connect(process.env.MONGO_URI, { dbName: "app_ci_ui3_automation23" });
     await mongoose.connection.dropDatabase();
     const server = createApp().listen(0, "127.0.0.1");
