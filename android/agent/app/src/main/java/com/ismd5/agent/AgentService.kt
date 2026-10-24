@@ -161,7 +161,7 @@ class AgentService : Service() {
                                 ?: error("API request not found")
                             val vars=LocalToolStore(applicationContext,"environment").get("default")
                                 ?.optJSONObject("variables") ?: JSONObject()
-                            LocalApiClient.execute(req,vars).getInt("status")
+                            LocalApiClient.execute(req,vars,applicationContext).getInt("status")
                         }
                         report(getString(R.string.local_script_completed,count))
                     } catch(e:Exception) {
