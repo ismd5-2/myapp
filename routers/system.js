@@ -30,6 +30,14 @@ router.get("/config", async (req, res) => {
 router.get("/languages", (req, res) => res.apiSuccess(i18n.languages().map(({ code, name }) => ({ code, name }))));
 router.get("/translations", (req, res) => {
   res.set("Cache-Control", "no-store");
+  if (req.query.scope === "push")
+    return res.apiSuccess({
+      lang: req.lang,
+      messages: i18n.bundle(req.lang, [
+        "frontend.notifications.new_notification",
+        "frontend.notifications.open_app_to_read"
+      ])
+    });
   return res.apiSuccess(frontendI18n.refresh(req));
 });
 

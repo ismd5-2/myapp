@@ -1,3 +1,7 @@
+## Push fallback i18n scope — 2026-10-25
+
+The background Service Worker requests a fixed public push scope containing only the two generic notification fallback strings. No page token or complete dictionary is needed; arbitrary key query parameters cannot expand this scope. Completes the caller audit for page-scoped frontend i18n. No Full CI.
+
 ## Page-scoped frontend i18n — 2026-10-25
 
 HTML responses now embed the translations referenced by their core page scripts and dependencies instead of the complete server catalog. AJAX page fragments include the retained shell and apply their scope before scripts execute, without a translations request per navigation. The refresh API requires a signed, account-bound page scope (24 hours); missing/tampered/cross-account scopes and revoked Admin access fail closed. Old full-catalog browser caches are cleared, current page dictionaries replace previous scopes, and delayed refresh responses cannot overwrite a newer page. Core JSON remains inert and script-safe; language management and backend translations retain the full catalog server-side. No Full CI.
