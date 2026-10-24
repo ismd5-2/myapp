@@ -1,3 +1,7 @@
+## Android Agent 0.6.19 — OAuth2 token grants · 2026-10-25
+
+Postman adds explicit HTTPS client_credentials and refresh_token requests, client_secret_basic/client_secret_post/public-refresh authentication, encrypted named profiles/token receipts, expiry/scope metadata and confirmed application to one selected environment variable. Returned token config binding is checked before reuse; refresh rotation is retained, while failures never silently overwrite an applied environment token. No redirects/TLS override/automatic retry or automatic refresh. Browser authorization-code/PKCE, gRPC and scripting remain future work. Preserve 0.6.18 navigation/updater changes. Native tests/build/lint, Fast/Android Agent CI and VPS2 signing/publish are release gates; physical/provider acceptance remains separate. No Full CI.
+
 ## UI3-27 — Database Documents paging/lifecycle · 2026-10-25
 
 Documents and deleted snapshots use shared remote cursor pagers (10 rows, 80%, abort/retry/cleanup). Closing details or switching records aborts old history and rejects late responses. No backend/ACL/masking/CAS/transaction change. Isolated Chromium matrix, DB2 CRUD/rollback regression and Fast CI are release gates; exact-head GitHub/main/deploy evidence recorded in the release PR. Remaining Admin inventory: docs/UI3_ADMIN_ACCEPTANCE.md. No Full CI.

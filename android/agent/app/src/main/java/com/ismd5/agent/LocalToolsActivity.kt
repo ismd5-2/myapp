@@ -37,9 +37,16 @@ class LocalToolsActivity : Activity() {
     private var selectedFile:Uri?=null
     private var fileLabel:TextView?=null
     private var apiDraft:JSONObject?=null
+    private var applyOAuthToken:((String,String)->Unit)?=null
     private var captureDraft:(()->Unit)?=null
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {
         super.onActivityResult(requestCode,resultCode,data)
+        if(requestCode==712 && resultCode==RESULT_OK) {
+            val env=data?.getStringExtra("environment_name") ?: return
+            val key=data.getStringExtra("token_variable") ?: return
+            if(key.matches(Regex("[A-Za-z_][A-Za-z0-9_]{0,49}")))
+                runCatching {applyOAuthToken?.invoke(env,key)}.onFailure {error(it)}
+        }
         if(requestCode==711 && resultCode==RESULT_OK) {
             val file=data?.data ?: return
             if(file.scheme!="content") return
@@ -302,6 +309,14 @@ class LocalToolsActivity : Activity() {
         ui.button(settingsPanel,getString(R.string.local_save_environment)) {
             try {saveEnvironment();notice(getString(R.string.local_saved))} catch(e:Exception) {error(e)}
         }
+        applyOAuthToken={env,key->
+            if(env==environmentName) {
+                vars.setText(environment.get(env)?.optJSONObject("variables")?.toString(2) ?: "{}")
+                auth="oauth2"
+                authSelect.setSelection(authModes.indexOf("oauth2"))
+                credential.setText("{{"+key+"}}")
+            }
+        }
         val expected=ui.field(testsPanel,getString(R.string.local_expect_status),"200",InputType.TYPE_CLASS_NUMBER)
         val contains=ui.field(testsPanel,getString(R.string.local_expect_contains),"",InputType.TYPE_CLASS_TEXT)
         val assertPath=ui.field(testsPanel,getString(R.string.local_assert_path),"$.data.ok",InputType.TYPE_CLASS_TEXT)
@@ -457,6 +472,13 @@ class LocalToolsActivity : Activity() {
             actions[title]=action
         }
         menu.setOnMenuItemClickListener {item->actions[item.itemId]?.invoke();true}
+        apiAction(R.string.oauth_title) {
+            try {
+                saveEnvironment()
+                startActivityForResult(Intent(this,LocalOAuthActivity::class.java)
+                    .putExtra("environment_name",environmentName),712)
+            } catch(e:Exception) {error(e)}
+        }
         apiAction(R.string.ws_title) {
             try {
                 saveEnvironment()

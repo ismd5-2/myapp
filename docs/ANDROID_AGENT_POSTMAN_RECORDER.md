@@ -1,3 +1,17 @@
+## v0.6.19 — OAuth2 token grants
+
+Postman → Thao tác khác → Token OAuth2. Môi trường đang chọn được lưu trước khi mở. Ba tab Yêu cầu / Token / Hồ sơ. Cấu hình HTTPS Token URL, grant Client Credentials hoặc Refresh Token, Client ID/Secret, kiểu xác thực client (Basic / body / public client không secret chỉ dành refresh) và Scope. Các trường có thể dùng {{variable}} từ môi trường đang chọn. Đây là công cụ API thử nghiệm với credentials do người dùng cấu hình; không nhúng client secret vào APK hoặc tự nhận ứng dụng native là confidential client.
+
+**Lấy token** là thao tác chủ động, lưu hồ sơ mã hóa trước khi gửi rồi giữ token nhận được trong hồ sơ mã hóa Android Keystore. Mặc định tên hồ sơ OAuth2; đổi tên trong Hồ sơ để tạo hồ sơ khác. Thao tác khác có Lưu/Tải/Xóa; không export credentials/token ra clipboard. Không tự gửi khi mở/tải hồ sơ. Chỉ nhận phản hồi JSON HTTP200 có token_type Bearer, access token hợp lệ, expires_in không âm nếu có; hiển thị hạn dùng và Scope, không in raw access/refresh token hoặc lỗi error_description trên màn hình OAuth2. Access token vẫn có thể được người dùng xem/sửa trong JSON biến môi trường Postman sau khi áp dụng.
+
+Nếu server trả refresh token mới, thay refresh token cũ trong hồ sơ khi lưu kết quả; nếu không trả token mới thì giữ refresh token đã dùng. Sau lỗi mạng/hủy/Android hủy Activity, server có thể đã xử lý yêu cầu hoặc xoay refresh token; không tự retry. Provider có thể yêu cầu cấp quyền lại khi kết quả không xác định. Yêu cầu giới hạn 45 giây; tác vụ ngắn có thể hoàn tất khi Activity xuống nền, không có vòng refresh nền; hủy khi Activity bị destroy. Hủy yêu cầu ngăn kết quả muộn áp dụng vào UI/kho.
+
+**Dùng token** xác nhận ghi access token vào biến của môi trường đã chọn (mặc định access_token); chỉ cập nhật một khóa trên bản môi trường mới đọc, giữ các khóa khác, không đưa refresh token vào môi trường. Khi trở về Postman, tự chọn OAuth2/Bearer và credential {{access_token}} (hoặc tên biến đã chọn), cập nhật phần biến trong editor, giữ phần request đang soạn. Token hết hạn không được áp dụng; không có expires_in thì hiển thị hạn dùng chưa biết. Sửa endpoint/client/scope/auth/grant làm mất lựa chọn token cũ, token receipt phải khớp cấu hình đã lấy trước khi dùng lại.
+
+Chỉ HTTPS, xác minh TLS mặc định, không follow redirect hoặc retry request tự động. Basic xác thực client URL-encode riêng Client ID/Secret trước khi Base64 theo RFC6749. Profile/token lưu riêng, tối đa 50 hồ sơ và dùng giới hạn kho mã hóa hiện có. Token không đồng bộ Admin. Chưa có browser authorization-code/PKCE, device flow, auto refresh, revocation, discovery, mTLS/private_key_jwt, DPoP/MAC token hoặc phục hồi request đang chạy sau process death. Không tuyên bố đầy đủ OAuth2/Postman PC.
+
+Tham chiếu giao thức: [RFC6749 §2.3.1, §4.4, §5–6](https://www.rfc-editor.org/rfc/rfc6749), [RFC9700](https://www.rfc-editor.org/rfc/rfc9700). Nghiệm thu provider OAuth thật/điện thoại là bước riêng, không thay bằng fixture.
+
 ## v0.6.17 — WebSocket
 
 Postman → Thao tác khác → WebSocket. Môi trường đang chọn trong Postman được lưu trước khi mở, URL/headers có thể dùng {{variable}}. Ba tab Kết nối / Tin nhắn / Sự kiện; kết nối thành công tự mở tab Tin nhắn. Nhập ws:// hoặc wss://, bấm Kết nối, chọn Văn bản hoặc Nhị phân (Base64), nhập tin nhắn và Gửi. Hiển thị handshake HTTP, trạng thái, thời gian và sự kiện gửi/nhận. Không tự kết nối hoặc gửi lại tin khi mở màn hình.
@@ -26,7 +40,7 @@ Footer có 6 mục: Kết nối, Network Inspector, Thông báo, **Postman**, **
 ## Postman trên điện thoại
 - HTTP: GET/HEAD/OPTIONS/POST/PUT/PATCH/DELETE, URL và Query Params JSON (có thể lặp query đã có sẵn trong URL), headers, body raw, JSON, form-urlencoded, multipart text/file, GraphQL (query và variables).
 - Android Storage Access Framework chọn file, quyền đọc URI được lưu theo hệ thống. Tệp tối đa 10 MiB để tránh thiếu RAM. Không hỗ trợ upload tệp nếu app không còn quyền truy cập URI.
-- Auth: Basic, Bearer Token, **OAuth2 access token nhập thủ công**, API Key dạng header/query; không tự thực hiện OAuth2 login/token refresh.
+- Auth: Basic, Bearer Token, **OAuth2 access token nhập thủ công hoặc lấy bằng trợ giúp token từ v0.6.19**, API Key dạng header/query; chưa có đăng nhập trình duyệt/PKCE hay refresh tự động.
 - Variables trong môi trường `{{base_url}}`; tùy chọn redirect, cookie phiên được OkHttp giữ trong bộ nhớ. Không bỏ kiểm tra TLS hoặc certificate Android. App có thể gửi HTTP plain text — chỉ dùng với API đáng tin.
 - Response status, thời gian, headers và body giới hạn 512 KiB; assertions status / substring / JSONPath đơn giản; trích một giá trị JSONPath vào biến môi trường, mã hóa trong Android Keystore.
 - Lưu tối đa 50 request, lịch sử status/thời gian (không lưu response body hoặc mật khẩu); chạy toàn Collection **chỉ sau khi xác nhận** vì POST/PATCH/DELETE có thể thay đổi dữ liệu.

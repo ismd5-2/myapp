@@ -18,8 +18,8 @@ android {
         applicationId = "com.ismd5.agent"
         minSdk = 30 // Android 11+: Shizuku can start by wireless debugging, no USB cable
         targetSdk = 35
-        versionCode = 25
-        versionName = "0.6.18"
+        versionCode = 26
+        versionName = "0.6.19"
     }
 
     buildFeatures { aidl = true }
@@ -80,6 +80,7 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+    testImplementation("com.squareup.okhttp3:okhttp-tls:4.12.0")
     testImplementation("org.robolectric:robolectric:4.14.1")
     adbUpstream("com.github.MuntashirAkon:libadb-android:3.1.1@aar")
     implementation(files(patchAdbConnection))

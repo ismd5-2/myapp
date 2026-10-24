@@ -76,6 +76,7 @@
         <provider android:name=".AgentUpdateFileProvider"
             android:authorities="com.ismd5.agent.updates"
             android:exported="false" android:grantUriPermissions="true" />
+        <activity android:name=".LocalOAuthActivity" android:exported="false" />
         <activity android:name=".LocalWebSocketActivity" android:exported="false" />
         <activity android:name=".LocalToolsActivity" android:exported="false" />
         <activity android:name=".MainActivity" android:exported="true">
