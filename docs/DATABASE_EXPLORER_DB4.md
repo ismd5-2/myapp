@@ -30,3 +30,7 @@ Statuses: pending → approved/rejected → executing → executed/failed. A req
 
 ## Acceptance criteria
 Unit: grants and input validation. Isolated MongoDB replica set: safe snapshot request, audit-failure rollback, separate author/reviewer, approved single-use execution, stale revision blocking, preserved secrets never disclosed in metadata. Chromium: vi desktop 1280px/en mobile 390px, Metronic tabs/backup/approval/audit and DB2 snapshot form prefill; no horizontal overflow/uncaught JS errors. Static/i18n/Admin guides, Fast CI, no Full CI. Authenticated production Work browser sign-off deferred. Never mutate production MongoDB during deployment smoke.
+
+## UI3-26 list lifecycle
+
+Approval and audit tables use App.ui.remoteTable cursor paging, 10 rows per request and 80% scroll. A failed page offers Retry without advancing the cursor; tab changes abort and discard stale responses. Refresh reloads approvals. These lists retain explicit refresh/reopen behavior, not realtime subscriptions. Backup posture remains a bounded latest-15 summary. See UI3_ADMIN_ACCEPTANCE.md for evidence and remaining work.

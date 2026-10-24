@@ -9,8 +9,8 @@ window.renderDatabaseGovernance = async (host, database, collection, isAlive, ha
   };
   const base = "/api/admin/core/database-explorer/governance/";
   const scope = { database, collection };
-  const get = async (name, data = {}) =>
-    (await App.request(base + name + "?" + new URLSearchParams({ ...scope, ...data }))).data;
+  const get = async (name, data = {}, signal) =>
+    (await App.request(base + name + "?" + new URLSearchParams({ ...scope, ...data }), { signal })).data;
   const post = async (name, data) =>
     (await App.request(base + name, { method: "POST", body: { ...scope, ...data } })).data;
   let disposed = false,
@@ -78,35 +78,28 @@ window.renderDatabaseGovernance = async (host, database, collection, isAlive, ha
     tableWrap.append(table);
     const status = el("p", "", "text-muted fs-8 mt-3");
     container.append(tableWrap, status);
-    let cursor = "0",
-      next = "0",
-      busy = false,
-      epoch = generation;
-    const load = async () => {
-      if (!active() || busy || next === null || generation !== epoch) return;
-      busy = true;
-      try {
-        const data = await get(endpoint, { cursor, limit: 10 });
-        if (!active() || generation !== epoch) return;
-        for (const entry of data.items) body.append(draw(entry));
-        next = data.nextCursor;
-        if (next !== null) cursor = next;
-        status.textContent = data.items.length === 0 && body.childElementCount === 0 ? tr("empty") : "";
-      } catch (error) {
-        warning(error);
-        throw error;
-      } finally {
-        busy = false;
-      }
-    };
-    infinite = App.infiniteTable({
+    const epoch = generation;
+    table.dataset.dbGovernanceTable = endpoint;
+    infinite = App.ui.remoteTable({
       target: body,
-      hasMore: () => next !== null && active() && generation === epoch,
-      loadMore: load
+      mode: "cursor",
+      limit: 10,
+      isActive: () => active() && generation === epoch,
+      fetchPage: ({ cursor, limit, signal }) => get(endpoint, { cursor: cursor || "0", limit }, signal),
+      reset: () => {
+        body.replaceChildren();
+        status.textContent = "";
+      },
+      append: items => {
+        for (const entry of items) body.append(draw(entry));
+      },
+      onEmpty: () => {
+        status.textContent = tr("empty");
+      },
+      onError: warning
     });
-    void load().catch(() => {});
-    return load;
   }
+
   function backupView() {
     const host = el("div");
     host.append(el("p", tr("backup_note"), "text-muted fs-8 mb-4"));

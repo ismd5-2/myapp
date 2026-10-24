@@ -34,7 +34,7 @@ for (const entry of files) {
   const source = fs.readFileSync(path.join(root, entry.file), "utf8");
   const endpoints = [...new Set([...source.matchAll(/\/api\/[a-z0-9_/-]+/gi)].map(match => match[0]))].slice(0, 4);
   const state = source.includes("App.ui.remoteTable(")
-    ? "UI3 pilot: server-side remote pager, Chromium fixture verified"
+    ? "Có remoteTable; nghiệm thu riêng từng module, không suy từ helper"
     : entry.infinite
       ? "Có helper 80%; chưa chứng minh API/lifecycle trong runtime"
       : "Chưa chứng minh remote paging; xét ngoại lệ static";
@@ -57,7 +57,7 @@ lines.push(
   "## Các nhóm cần nghiệm thu tiếp",
   "",
   "- **Core**: rà soát Admin Users (page/limit), Website Configs (cursor), Analytics Visitors, Cron/Outbox, Core API/credential/audit, Docker, Wallet và database workbench; xác minh từng request khi cuộn, filter, retry/abort.",
-  "- **Addons cài thực**: danh sách này chỉ đếm `examples/addons` trong Git; production đang có 18 installed Addons với phiên bản độc lập; phải đọc active package và test browser từng Addon trước khi tuyên bố đạt.",
+  "- **Addons cài thực**: danh sách này chỉ đếm `examples/addons` trong Git; mốc 23/10 có 18 installed Addons với phiên bản độc lập; cần kiểm kê lại runtime tại đợt nghiệm thu; phải đọc active package và test browser từng Addon trước khi tuyên bố đạt.",
   "- **Android**: quét riêng RecyclerView/LazyColumn, không dùng giả định DOM Table và JavaScript cho APK.",
   "- **Ngoại lệ**: email template/summary/static settings, bảng menu phức tạp hoặc chiều cao dòng thay đổi; không tự bật virtualization hoặc DataTables paging khi đã dùng Infinite Scroll.",
   "- **Release gate**: Fast CI, browser API có >10 dòng và lỗi/retry, vi/en 320/390/1280, permissions, accessibility, exact commit/deploy. Không Full CI nếu chưa yêu cầu.",

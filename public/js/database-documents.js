@@ -25,9 +25,9 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
   const live = () => !disposed && isAlive() && host.isConnected;
   const root = el("div", "", "card card-flush border border-gray-200 mt-5");
   root.dataset.dbDocuments = "1";
-  const head = el("div", "", "card-header align-items-center gap-3");
+  const head = el("div", "", "card-header align-items-center flex-wrap gap-3");
   const title = el("h4", t("document_title") + " · " + collection, "card-title fw-bold fs-4 text-break");
-  const controls = el("div", "", "d-flex align-items-center gap-2");
+  const controls = el("div", "", "d-flex flex-wrap align-items-center gap-2");
   const scopeTag = el("span", has("database.write") ? t("write_mode") : t("read_only"), "badge badge-light-primary");
   const refresh = el("button", t("refresh"), "btn btn-sm btn-light-primary");
   const deletedHistory = el("button", t("recently_deleted"), "btn btn-sm btn-light-warning");
