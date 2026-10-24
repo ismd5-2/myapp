@@ -11,7 +11,10 @@ const services = require("../../services");
 
 test(
   "UI3 DB governance: real Mongo paging, retry, abort, ACL and vi/en theme/viewport matrix",
-  { timeout: 240000 },
+  {
+    skip: !process.env.DB4_TEST_MONGO_URI && "requires disposable DB4_TEST_MONGO_URI",
+    timeout: 240000
+  },
   async () => {
     const uri = process.env.DB4_TEST_MONGO_URI || "";
     assert.match(uri, /^mongodb:\/\/127\.0\.0\.1:37049\/db4_ci\?/);
