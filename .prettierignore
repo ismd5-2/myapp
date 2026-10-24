@@ -10,3 +10,6 @@ public/css/style.bundle.rtl.css
 public/js/scripts.bundle.js
 public/js/widgets.bundle.js
 public/custom
+
+# Preserve upstream Archify distribution formatting
+.agents/skills/archify/

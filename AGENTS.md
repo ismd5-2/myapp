@@ -1,3 +1,7 @@
+## Archify — 2026-10-24
+
+Skill tạo sơ đồ tương tác đã cài tại `.agents/skills/archify/SKILL.md` (upstream/version/hash: `upstream.json` cùng thư mục). Khi được yêu cầu vẽ kiến trúc, luồng API, workflow hoặc ERD, đọc skill này; chạy CLI bằng `node .agents/skills/archify/bin/archify.mjs`. Node.js >=18. Giữ bằng chứng source cho sơ đồ repository và các gate validate/check/browser-check theo skill; không gọi sơ đồ đạt kiểm tra khi gate thất bại. Đây là công cụ phát triển, không thay thế UI Metronic/Morphe và không nạp vào runtime.
+
 ## Native A4 fresh-install path — 2026-10-24
 
 Owner accepts fresh installation without retaining old native app data. Continue with the preserved Morphe review signer and package com.ismd5.app; original A3 signer recovery is no longer a blocker for this path. First A3 Dashboard increment is implemented; broader Admin API migration remains incremental. A4 starts with verified APK/device tooling and real Android emulator evidence, not a claim of physical-phone or authenticated/provider acceptance. See docs/ANDROID_A4_ACCEPTANCE.md and docs/ANDROID_A4_EMULATOR.md. No Full CI.
