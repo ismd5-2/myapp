@@ -1,3 +1,13 @@
+## v0.6.17 — WebSocket
+
+Postman → Thao tác khác → WebSocket. Môi trường đang chọn trong Postman được lưu trước khi mở, URL/headers có thể dùng {{variable}}. Ba tab Kết nối / Tin nhắn / Sự kiện; kết nối thành công tự mở tab Tin nhắn. Nhập ws:// hoặc wss://, bấm Kết nối, chọn Văn bản hoặc Nhị phân (Base64), nhập tin nhắn và Gửi. Hiển thị handshake HTTP, trạng thái, thời gian và sự kiện gửi/nhận. Không tự kết nối hoặc gửi lại tin khi mở màn hình.
+
+Thao tác khác trong tab Kết nối có Lưu/Tải/Xóa profile kết nối trong kho Android Keystore riêng (tối đa 50 profile), không trộn vào HTTP Collection Runner. Chỉ lưu tên, URL và headers, không lưu tin nhắn hoặc lịch sử vào ổ đĩa. Sao chép sự kiện có xác nhận; mỗi bản ghi hiển thị tối đa 12.000 ký tự, tối đa 100 sự kiện/65.536 ký tự. Tin nhắn gửi/nhận hỗ trợ đến 64 KiB; dữ liệu nhận lớn hơn bị ngắt sau khi thư viện giải mã, không phải một giới hạn buffer mạng cứng trước khi nhận frame. Hàng đợi gửi riêng được kiểm tra ở 256 KiB, không có tự động replay. Sự kiện gửi nghĩa là thư viện đã nhận vào hàng đợi, không xác nhận server đã nhận.
+
+Ngắt kết nối hủy socket ngay; Back hoặc đưa màn hình xuống nền cũng hủy, không chạy WebSocket nền và không bảo đảm graceful close handshake khi người dùng ngắt. Server đóng bình thường được phản hồi close frame. TLS dùng xác minh mặc định của Android/OkHttp, không tùy chọn bỏ qua chứng chỉ; redirect handshake bị từ chối để tránh chuyển headers sang host khác. Sec-WebSocket-Protocol được phép khai báo, các header handshake do thư viện quản lý bị chặn. Không tự chia sẻ cookie phiên HTTP.
+
+Đây là WebSocket chuẩn RFC6455, chưa phải client giao thức Socket.IO, GraphQL subscriptions, gRPC hoặc OAuth2 code/PKCE. Chưa import/export WebSocket profile hoặc lưu/khôi phục bản nháp qua Android process death. Nghiệm thu điện thoại thật/provider vẫn là bước riêng.
+
 ## v0.6.16 — không gian làm việc API
 
 - Footer: Postman → Tự động hóa → Cài đặt ở ba vị trí cuối; đường dẫn cập nhật vẫn mở đúng Cài đặt.
@@ -23,7 +33,7 @@ Footer có 6 mục: Kết nối, Network Inspector, Thông báo, **Postman**, **
 - Import/export định dạng riêng của Agent và định dạng **Postman Collection v2.1** (subset: HTTP request, raw JSON, form fields, GraphQL, header và Basic/Bearer/API Key). Postman collection v2.1 phức tạp có script/pre-request hoặc auth inherited chưa hỗ trợ đầy đủ; kiểm tra lại request sau import.
 - Clipboard có thể làm lộ token khi xuất Collection; có hộp xác nhận.
 
-**Không tuyên bố tương đương hoàn toàn Postman PC**: chưa có OAuth2 authorization-code/PKCE đầy đủ, WebSocket/gRPC, test JavaScript sandbox, Mock Server, Monitor, OpenAPI Sync hay proxy intercept/certificate override. Đây là phiên bản mở rộng có giới hạn rõ ràng.
+**Không tuyên bố tương đương hoàn toàn Postman PC**: chưa có OAuth2 authorization-code/PKCE đầy đủ, gRPC, test JavaScript sandbox, Mock Server, Monitor, OpenAPI Sync hay proxy intercept/certificate override. Đây là phiên bản mở rộng có giới hạn rõ ràng.
 
 ## Tự động hóa trực quan và ghi mẫu
 - Kịch bản cục bộ dùng JSON như v0.6.13 nhưng có **form thêm bước**: tap, swipe, wait, tapText, waitText, nhập văn bản, OCR, Back/Home/Recent, launchApp và gọi API đã lưu; nút hoàn tác.
