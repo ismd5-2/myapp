@@ -28,7 +28,7 @@ function validate(body) {
   // References are supplied by the administrator, not fetched or verified.
   if (
     result.issueUrl &&
-    !/^https:\/\/github\.com\/(?:isbase64|ismd5)\/myapp\/issues\/[1-9][0-9]{0,9}$/.test(result.issueUrl)
+    !/^https:\/\/github\.com\/(?:isrsa|isbase64|ismd5)\/myapp\/issues\/[1-9][0-9]{0,9}$/.test(result.issueUrl)
   )
     throw new AppError(400, "admin_ai.invalid_brief");
   result.kind = body.kind;
