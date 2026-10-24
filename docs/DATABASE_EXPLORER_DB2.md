@@ -1,7 +1,7 @@
 # DB2 — MongoDB Document Editor (2026-10-22)
 
 ## Scope and UI
-Admin Dashboard → Advanced System → Database Explorer retains DB1 metadata. Clicking a collection opens a Metronic document table with the shared App.infiniteTable 80% loader, masked JSON detail, create, field patch, single-document delete and snapshot history/restore, including recently deleted document IDs no longer visible in the table. Desktop/mobile and vi/en are supported; no tab-switch buttons or exposed MongoDB port. Arbitrary server-side queries, multi-update, collection drops, bulk deletes and administrative Mongo commands are **not** supported.
+Admin Dashboard → Advanced System → Database Explorer retains DB1 metadata. Clicking a collection opens a Metronic document table with App.ui.remoteTable and its single shared App.infiniteTable 80% loader, masked JSON detail, create, field patch, single-document delete and snapshot history/restore, including recently deleted document IDs no longer visible in the table. Desktop/mobile and vi/en are supported; no tab-switch buttons or exposed MongoDB port. Arbitrary server-side queries, multi-update, collection drops, bulk deletes and administrative Mongo commands are **not** supported.
 
 ## Security & permissions
 - `database.read`: DB1 database and collection metadata only. `database.documents.read`: document previews and snapshots history metadata. `database.write`: create, patch and restore. `database.delete`: delete one document with an explicit _id. These backend grants do not inherit automatically from `database.read`.
@@ -37,3 +37,7 @@ Admin Dashboard → Advanced System → Database Explorer retains DB1 metadata. 
 
 ## Deferred
 DB3: safe query builder/aggregation with strict guardrails and index maintenance. DB4: extended backup/approval/audit administration and long-term retention.
+
+## UI3-27 — request lifecycle
+
+Documents and recently deleted snapshots use independent remote cursor pagers, 10 items per request, 80% scroll, retry without cursor advance and AbortSignal. Closing details, selecting another record or creating a document destroys the deleted pager and aborts the old history request; generation checks reject responses even if a request ignores abort. Leaving the collection returns cleanup immediately, including while the first page is pending. Refresh and successful mutations reload page one. Per-record history remains a bounded latest-20 summary, and existing manual-refresh behavior is retained; no new realtime subscription. APIs, grants, masking, CAS, confirmations and transactions are unchanged.

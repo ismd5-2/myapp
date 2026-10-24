@@ -2,7 +2,7 @@
 
 > Tạo tự động với `node scripts/audit-ui3-tables.js --write`. Đây là **danh sách file ứng viên**, không phải báo cáo nghiệm thu mọi bảng/API. Các API tìm thấy bằng regex là URL cùng file, có thể không trực tiếp phục vụ bảng. Android Native, runtime installed Addons, template động cần kiểm tra riêng.
 
-**Snapshot:** 36 file ứng viên; 54 dấu hiệu tạo bảng; 11 file có `App.infiniteTable`; 1 lời gọi DataTables trực tiếp. Không đếm các bảng embedded trong vendor Metronic.
+**Snapshot:** 35 file ứng viên; 54 dấu hiệu tạo bảng; 10 file có `App.infiniteTable`; 1 lời gọi DataTables trực tiếp. Không đếm các bảng embedded trong vendor Metronic.
 
 | Source file | Nhóm | Bảng / Infinite / DataTables | API candidate trong cùng file | Trạng thái UI3 |
 | --- | --- | ---: | --- | --- |
@@ -32,7 +32,6 @@
 | `public/js/core-platform.js` | Core Admin/User | 1 / 1 / 0 | `/api/admin/core/load-balancer/actions`, `/api/admin/core/load-balancer/configuration`, `/api/admin/core/load-balancer`, `/api/admin/core/repair/missing_indexes/run` | Có remoteTable; nghiệm thu riêng từng module, không suy từ helper |
 | `public/js/credentials.js` | Core Admin/User | 1 / 0 / 0 | `/api/admin/core/credentials` | Có remoteTable; nghiệm thu riêng từng module, không suy từ helper |
 | `public/js/data-transfer.js` | Core Admin/User | 2 / 1 / 0 | `/api/admin/core/data-transfer` | Có remoteTable; nghiệm thu riêng từng module, không suy từ helper |
-| `public/js/database-documents.js` | Core Admin/User | 0 / 1 / 0 | `/api/admin/core/database-explorer/` | Có helper 80%; chưa chứng minh API/lifecycle trong runtime |
 | `public/js/security-defense.js` | Core Admin/User | 1 / 0 / 0 | `/api/admin/security-defense/quarantine/release`, `/api/admin/security-defense`, `/api/admin/security-defense/settings`, `/api/admin/security-defense/baseline/reset` | Chưa chứng minh remote paging; xét ngoại lệ static |
 | `public/js/slo-capacity.js` | Core Admin/User | 2 / 0 / 0 | `/api/admin/system/capacity`, `/api/admin/system/capacity/settings` | Chưa chứng minh remote paging; xét ngoại lệ static |
 | `public/js/trash.js` | Core Admin/User | 0 / 1 / 0 | `/api/admin/core/trash` | Có helper 80%; chưa chứng minh API/lifecycle trong runtime |

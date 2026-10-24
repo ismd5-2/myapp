@@ -1,3 +1,7 @@
+## UI3-27 — Database Documents paging/lifecycle · 2026-10-25
+
+Documents and deleted snapshots use shared remote cursor pagers (10 rows, 80%, abort/retry/cleanup). Closing details or switching records aborts old history and rejects late responses. No backend/ACL/masking/CAS/transaction change. Isolated Chromium matrix, DB2 CRUD/rollback regression and Fast CI are release gates; exact-head GitHub/main/deploy evidence recorded in the release PR. Remaining Admin inventory: docs/UI3_ADMIN_ACCEPTANCE.md. No Full CI.
+
 ## Push fallback i18n scope — 2026-10-25
 
 The background Service Worker requests a fixed public push scope containing only the two generic notification fallback strings. No page token or complete dictionary is needed; arbitrary key query parameters cannot expand this scope. Announcement template iframes also keep the full catalog inside the server VM and export only keys referenced by the rendered document. Completes the caller audit for page-scoped frontend i18n. No Full CI.
