@@ -22,6 +22,7 @@ class MainActivity : Activity() {
     private lateinit var token: EditText
     private lateinit var store: AgentConfigStore
     private lateinit var body: FrameLayout
+    private lateinit var pageScroll: ScrollView
     private lateinit var footer: LinearLayout
     private lateinit var badge: TextView
     private lateinit var status: TextView
@@ -101,8 +102,8 @@ class MainActivity : Activity() {
         }, LinearLayout.LayoutParams(0,-2,1f))
         badge = ui.label("",11f,true,ui.accent).apply { setPadding(ui.dp(10),ui.dp(7),ui.dp(10),ui.dp(7)); background = ui.shape(ui.color(R.color.agent_soft),28) }
         header.addView(badge); root.addView(header)
-        val scroll = ScrollView(this).apply { isFillViewport = true; clipToPadding=false; setPadding(ui.dp(16),ui.dp(20),ui.dp(16),ui.dp(20)) }
-        body = FrameLayout(this); scroll.addView(body); root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+        pageScroll = ScrollView(this).apply { isFillViewport = true; clipToPadding=false; setPadding(ui.dp(16),ui.dp(20),ui.dp(16),ui.dp(20)) }
+        body = FrameLayout(this); pageScroll.addView(body); root.addView(pageScroll,LinearLayout.LayoutParams(-1,0,1f))
         pages = listOf(connectionPage(), inspectorPage(), notificationsPage(), settingsPage())
         val foot = ui.column().apply { setPadding(ui.dp(18),ui.dp(8),ui.dp(18),ui.dp(8)) }
         footer = LinearLayout(this).apply {
@@ -122,8 +123,12 @@ class MainActivity : Activity() {
                 addView(ui.label(getString(names[i]),10f,true).apply { gravity=Gravity.CENTER; maxLines=2 })
                 setOnClickListener {
                     if(i<3 || i==5) showTab(if(i==5) 3 else i)
-                    else startActivity(Intent(this@MainActivity,LocalToolsActivity::class.java)
-                        .putExtra("page",if(i==3) "api" else "scripts"))
+                    else {
+                        startActivity(Intent(this@MainActivity,LocalToolsActivity::class.java)
+                            .putExtra("page",if(i==3) "api" else "scripts"))
+                        @Suppress("DEPRECATION")
+                        overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
+                    }
                 }
             }
             tabs.add(item); footer.addView(item,LinearLayout.LayoutParams(0,ui.dp(68),1f))
@@ -152,6 +157,8 @@ class MainActivity : Activity() {
         showTab(if(intent?.getBooleanExtra("open_update",false)==true) 3
             else intent?.getIntExtra("open_tab",-1)?.takeIf {it in 0..3}
                 ?: savedInstanceState?.getInt("tab") ?: 0)
+        if(intent?.getBooleanExtra("open_update",false)==true)
+            startActivity(Intent(this,MorpheUpdateActivity::class.java))
         AgentUpdateManager.checkOnOpen(applicationContext) {
             runOnUiThread { if(!isFinishing && !isDestroyed) refreshUpdateStatus() }
         }
@@ -167,7 +174,10 @@ class MainActivity : Activity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.getBooleanExtra("open_update",false)) showTab(3)
+        if (intent.getBooleanExtra("open_update",false)) {
+            showTab(3)
+            startActivity(Intent(this,MorpheUpdateActivity::class.java))
+        } else intent.getIntExtra("open_tab",-1).takeIf { it in 0..3 }?.let { showTab(it) }
     }
     private fun refreshHotStatus() {
         if (!::hotStatus.isInitialized) return
@@ -428,7 +438,29 @@ class MainActivity : Activity() {
         dialog.show()
     }
     private fun showTab(index:Int) {
-        tab=index.coerceIn(0,pages.lastIndex); body.removeAllViews(); body.addView(pages[tab])
+        val selected = index.coerceIn(0, pages.lastIndex)
+        if (selected == tab && body.childCount > 0) {
+            if (selected == 3) { refreshHotStatus(); refreshUpdateStatus() }
+            sync()
+            return
+        }
+        val hasPrevious = body.childCount > 0
+        body.animate().cancel()
+        tab = selected
+        body.removeAllViews()
+        body.addView(pages[tab])
+        // Reset the old tab's scroll offset before the next measurement, rather
+        // than sliding the previous page through the destination's new content.
+        pageScroll.scrollTo(0, 0)
+        if (hasPrevious) {
+            body.alpha = 0f
+            body.translationY = ui.dp(10).toFloat()
+            body.animate().alpha(1f).translationY(0f).setDuration(190L)
+                .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+        } else {
+            body.alpha = 1f
+            body.translationY = 0f
+        }
         val selectedFooter=if(tab==3) 5 else tab
         tabs.forEachIndexed { i,item ->
             item.isSelected=i==selectedFooter; item.background=ui.shape(if(i==selectedFooter) ui.color(R.color.agent_soft) else Color.TRANSPARENT,34)

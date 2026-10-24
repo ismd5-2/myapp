@@ -57,15 +57,16 @@ object AgentUpdateManager {
             apkFile(context).delete()
             File(apkFile(context).parentFile,"downloading.apk").delete()
             settings.edit().remove("release").remove("verifiedCode")
-                .putInt("downloadPercent",-1).putBoolean("downloading",false)
+                .putInt("downloadPercent",-1).putLong("downloadBytes",0L).putBoolean("downloading",false)
                 .putString("status","Đã cài bản cập nhật thành công; APK tạm đã được dọn.").apply()
         } else if (settings.getBoolean("downloading",false) && !activeTransfer) {
             // Only stale downloads are cleaned; reopening during an active download is safe.
             File(apkFile(context).parentFile,"downloading.apk").delete()
-            settings.edit().putInt("downloadPercent",-1).putBoolean("downloading",false).apply()
+            settings.edit().putInt("downloadPercent",-1).putLong("downloadBytes",0L).putBoolean("downloading",false).apply()
         }
     }
     fun downloadPercent(context: Context): Int=pref(context).getInt("downloadPercent",-1)
+    fun downloadedBytes(context: Context): Long = pref(context).getLong("downloadBytes", 0L)
     fun isDownloading(context: Context): Boolean=pref(context).getBoolean("downloading",false)
     fun stage(context: Context): String {
         if (isDeferred(context) || releaseCode(context)<=pmVersion(context)) return ""
@@ -74,11 +75,11 @@ object AgentUpdateManager {
         if (p.getLong("verifiedCode",-1L)==releaseCode(context) && apkFile(context).isFile) return "ready"
         return "available"
     }
-    private fun recordProgress(context: Context,percent: Int,callback: ((Int)->Unit)?) {
+    private fun recordProgress(context: Context,percent: Int,bytes: Long,callback: ((Int)->Unit)?) {
         val clamped=percent.coerceIn(0,100)
         val p=pref(context)
         if (p.getInt("downloadPercent",-1)!=clamped) {
-            p.edit().putInt("downloadPercent",clamped)
+            p.edit().putInt("downloadPercent",clamped).putLong("downloadBytes",bytes)
                 .putString("status","Đang tải cập nhật: "+clamped+"%").apply()
             callback?.invoke(clamped)
         }
@@ -291,7 +292,7 @@ object AgentUpdateManager {
             }
             val output=apkFile(app)
             activeTransfer=true
-            prefs.edit().putBoolean("downloading",true).putInt("downloadPercent",0)
+            prefs.edit().putBoolean("downloading",true).putInt("downloadPercent",0).putLong("downloadBytes",0L)
                 .putLong("downloadStartedAt",System.currentTimeMillis()).apply()
             onProgress?.invoke(0)
             val temp=File(output.parentFile,"downloading.apk")
@@ -308,9 +309,9 @@ object AgentUpdateManager {
                             val n=input.read(block)
                             if(n<0) break
                             count+=n
-                            recordProgress(app,((count*100L)/length).toInt(),onProgress)
                             require(count<=length && count<=MAX_BYTES) { "APK download exceeded size limit" }
                             out.write(block,0,n)
+                            recordProgress(app,((count*100L)/length).toInt(),count,onProgress)
                         }
                     }
                 }
@@ -319,7 +320,7 @@ object AgentUpdateManager {
                 }
                 require(temp.renameTo(output)) { "APK save failed" }
             } finally { conn.disconnect();temp.delete() }
-            prefs.edit().putBoolean("downloading",false).putInt("downloadPercent",100)
+            prefs.edit().putBoolean("downloading",false).putInt("downloadPercent",100).putLong("downloadBytes",length)
                 .putLong("verifiedCode",code).apply()
             activeTransfer=false
             prefs.edit().putString("status",app.getString(R.string.update_downloaded,version)).apply()
@@ -329,7 +330,7 @@ object AgentUpdateManager {
         } catch(ex: Exception) {
             activeTransfer=false
             pref(app).edit().putBoolean("downloading",false)
-                .putInt("downloadPercent",-1).apply()
+                .putInt("downloadPercent",-1).putLong("downloadBytes",0L).apply()
             val msg=app.getString(R.string.update_error,ex.message ?: ex.javaClass.simpleName)
             pref(app).edit().putLong("lastCheck",
                 System.currentTimeMillis()-CHECK_INTERVAL+30L*60*1000)
@@ -351,7 +352,7 @@ object AgentUpdateManager {
         val manager=context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.createNotificationChannel(NotificationChannel(CHANNEL,context.getString(R.string.update_channel),
             NotificationManager.IMPORTANCE_DEFAULT))
-        val action=Intent(context,MainActivity::class.java).putExtra("open_update",true)
+        val action=Intent(context,MorpheUpdateActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         val pending=PendingIntent.getActivity(context,281,action,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)

@@ -29,6 +29,7 @@ import java.util.concurrent.Executors
 class LocalToolsActivity : Activity() {
     private lateinit var ui: AgentUi
     private lateinit var content: LinearLayout
+    private var selectedPage = ""
     private val footerTabs=mutableListOf<LinearLayout>()
     private val background=Executors.newSingleThreadExecutor()
     private var receiverActive=false
@@ -92,12 +93,14 @@ class LocalToolsActivity : Activity() {
                     gravity=Gravity.CENTER;maxLines=2
                 })
                 setOnClickListener {
-                    if(i==3) showApi()
-                    else if(i==4) showScripts()
+                    if(i==3) { if(selectedPage!="api") showApi() }
+                    else if(i==4) { if(selectedPage!="scripts") showScripts() }
                     else {
                         startActivity(Intent(this@LocalToolsActivity,MainActivity::class.java)
                             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
                             .putExtra("open_tab",if(i==5) 3 else i))
+                        @Suppress("DEPRECATION")
+                        overridePendingTransition(android.R.anim.fade_in,android.R.anim.fade_out)
                         finish()
                     }
                 }
@@ -190,13 +193,25 @@ class LocalToolsActivity : Activity() {
             (cell.getChildAt(1) as TextView).setTextColor(if(selected) ui.accent else ui.muted)
         }
     }
+    private fun animateDestination() {
+        content.animate().cancel()
+        content.removeAllViews()
+        content.alpha = 0f
+        content.translationY = ui.dp(10).toFloat()
+        content.post {
+            if (!isFinishing && !isDestroyed)
+                content.animate().alpha(1f).translationY(0f).setDuration(180L)
+                    .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+        }
+    }
     private fun showApi() {
+        selectedPage = "api"
         captureDraft?.invoke()
         captureDraft=null
         selectedFile=null
         highlight(true)
         runStatus=null
-        content.removeAllViews()
+        animateDestination()
         val presets=LocalToolStore(this,"api")
         val environment=LocalToolStore(this,"environment")
         val card=ui.card(content,getString(R.string.local_api_title))
@@ -518,10 +533,11 @@ class LocalToolsActivity : Activity() {
         }
     }
     private fun showScripts() {
+        selectedPage = "scripts"
         captureDraft?.invoke()
         captureDraft=null
         highlight(false)
-        content.removeAllViews()
+        animateDestination()
         val scripts=LocalToolStore(this,"scripts")
         val card=ui.card(content,getString(R.string.local_script_title))
         val editor=multiline(card,R.string.local_script_json,10).apply {
