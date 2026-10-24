@@ -14,6 +14,7 @@ import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
+import org.json.JSONTokener
 import java.net.URI
 import java.util.concurrent.TimeUnit
 
@@ -35,11 +36,18 @@ object LocalApiClient {
         .connectTimeout(10,TimeUnit.SECONDS).readTimeout(30,TimeUnit.SECONDS)
         .callTimeout(45,TimeUnit.SECONDS).followRedirects(false).build()
     fun substitute(value:String,variables:JSONObject):String {
-        val pattern=Regex("\\{\\{([A-Za-z_][A-Za-z0-9_]{0,49})}}")
+        val pattern=Regex("\\{\\{([A-Za-z_][A-Za-z0-9_]{0,49})\\}\\}")
         return pattern.replace(value) {match->
             val key=match.groupValues[1]
             if(!variables.has(key)) throw IllegalArgumentException("Missing environment variable: $key")
             variables.getString(key)
+        }
+    }
+    fun validateJson(text:String) {
+        val parser=JSONTokener(text)
+        val parsed=parser.nextValue()
+        require((parsed is JSONObject || parsed is org.json.JSONArray) && parser.nextClean()=='\u0000') {
+            "Expected a JSON object or array"
         }
     }
     private fun fields(raw:JSONObject,key:String,max:Int=60):JSONObject =
@@ -138,7 +146,7 @@ object LocalApiClient {
                     .put("variables",raw.optJSONObject("graphqlVariables") ?: JSONObject())
                     .toString().toRequestBody("application/json; charset=utf-8".toMediaType())
                 "json" -> {
-                    JSONObject(text) // validate JSON before network action
+                    validateJson(text)
                     text.toRequestBody("application/json; charset=utf-8".toMediaType())
                 }
                 else -> text.toRequestBody(
@@ -163,6 +171,7 @@ object LocalApiClient {
                         headersResult.put(key,values.joinToString("; ").take(2000))
                 return JSONObject().put("status",response.code)
                     .put("durationMs",(System.nanoTime()-start)/1_000_000)
+                    .put("sizeBytes",minOf(bytes.size.toLong(),RESPONSE_LIMIT))
                     .put("headers",headersResult)
                     .put("body",String(bytes.take(RESPONSE_LIMIT.toInt()).toByteArray(),charset))
                     .put("truncated",truncated)

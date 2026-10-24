@@ -319,4 +319,14 @@
     <string name="morphe_update_download_failed">Không bắt đầu được tải cập nhật</string>
     <string name="morphe_update_invalid">APK cập nhật chưa được xác minh</string>
     <string name="morphe_update_install_failed">Không mở được trình cài đặt Android</string>
+    <string name="local_tab_params">Tham số</string>
+    <string name="local_tab_headers">Headers</string>
+    <string name="local_tab_body">Nội dung</string>
+    <string name="local_tab_auth">Xác thực</string>
+    <string name="local_tab_tests">Kiểm thử</string>
+    <string name="local_tab_settings">Cài đặt</string>
+    <string name="local_environment_name">Tên môi trường</string>
+    <string name="local_save_environment">Lưu môi trường</string>
+    <string name="local_copy_response">Sao chép nội dung phản hồi</string>
+    <string name="local_more_actions">Thao tác khác</string>
 </resources>
