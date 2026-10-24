@@ -8,6 +8,8 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -163,7 +165,42 @@ internal val LocalNativeUpdates=staticCompositionLocalOf<NativeUpdateController?
                     style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center) {
+        if(release!=null && state.phase in listOf("available","ready")) {
+            Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
+                .padding(top=22.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(R.string.update_release_to, currentVersion,release.versionName),
+                    style=MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.update_size,release.sizeBytes/1048576.0),
+                    color=MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.update_changes_heading),style=MaterialTheme.typography.titleMedium)
+                var any=false
+                for((key,title) in listOf(
+                    "features" to R.string.update_changes_features,
+                    "fixes" to R.string.update_changes_fixes,
+                    "improvements" to R.string.update_changes_improvements)) {
+                    val items=release.changes[key].orEmpty()
+                    if(items.isNotEmpty()) {
+                        any=true
+                        Text(stringResource(title)+" · "+items.size,
+                            color=MaterialTheme.colorScheme.primary,
+                            style=MaterialTheme.typography.labelLarge)
+                        items.forEach {entry->Text("• "+entry,style=MaterialTheme.typography.bodyMedium)}
+                    }
+                }
+                if(!any) Text(release.notes.ifBlank {stringResource(R.string.update_no_notes)},
+                    style=MaterialTheme.typography.bodyMedium)
+                if(release.history.isNotEmpty()) {
+                    Text(stringResource(R.string.update_history),style=MaterialTheme.typography.titleMedium)
+                    release.history.forEach {(v,date)->
+                        Text("● v"+v+" · "+date,
+                            style=MaterialTheme.typography.bodySmall,
+                            color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+        Box(Modifier.weight(if(release!=null && state.phase in listOf("available","ready")) 0.4f else 1f)
+            .fillMaxWidth(),contentAlignment=Alignment.Center) {
             Column(horizontalAlignment=Alignment.CenterHorizontally,
                 verticalArrangement=Arrangement.spacedBy(28.dp)) {
                 if(state.phase=="downloading") {

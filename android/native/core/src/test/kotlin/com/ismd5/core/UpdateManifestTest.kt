@@ -30,6 +30,23 @@ class UpdateManifestTest {
             UpdateManifest.parse(valid,"com.ismd5.app","http://test.quangit.pro/latest.json")
         }
     }
+    @Test fun parsesOptionalMorpheReleaseNotesAndHistorySafely() {
+        val metadata=valid.dropLast(1) + """,
+            "notes":"Đã bổ sung giao diện cập nhật",
+            "changes":{"features":["Vòng tiến trình tải"],"fixes":["Giữ xác minh APK"],
+                "improvements":["Hiển thị dung lượng"]},
+            "history":[{"versionName":"0.5.1-Morphe","date":"23/10/2026"}]
+        }"""
+        val release=UpdateManifest.parse(metadata,"com.ismd5.app",feed)
+        assertEquals("Đã bổ sung giao diện cập nhật",release.notes)
+        assertEquals(listOf("Vòng tiến trình tải"),release.changes["features"])
+        assertEquals(1,release.history.size)
+        assertEquals("0.5.1-Morphe",release.history[0].first)
+        assertThrows(IllegalArgumentException::class.java) {
+            UpdateManifest.parse(metadata.replace("Vòng tiến trình tải","X".repeat(241)),
+                "com.ismd5.app",feed)
+        }
+    }
     @Test fun boundsUntrustedMetadataBeforeParsing() {
         assertThrows(IllegalArgumentException::class.java) {
             UpdateManifest.parse(" ".repeat(32769),"com.ismd5.app",feed)

@@ -298,4 +298,25 @@
     <string name="local_history">Recent request history</string>
     <string name="local_history_empty">No requests sent yet</string>
     <string name="local_record_notifications">Enable Android Agent notifications to show recording status.</string>
+    <string name="morphe_update_available">New update available</string>
+    <string name="morphe_update_downloading">Downloading update…</string>
+    <string name="morphe_update_ready">Update ready to install</string>
+    <string name="morphe_update_title">App updates</string>
+    <string name="morphe_update_app_version">Android Agent · v%1$s</string>
+    <string name="morphe_update_bytes">%1$.1f / %2$.1f MB</string>
+    <string name="morphe_update_from_to">Current version → v%1$s</string>
+    <string name="morphe_update_size">Download size: %1$.1f MB</string>
+    <string name="morphe_update_changes">What’s new</string>
+    <string name="morphe_update_features">New</string>
+    <string name="morphe_update_fixes">Fixes</string>
+    <string name="morphe_update_improvements">Improvements</string>
+    <string name="morphe_update_no_notes">A new version is available for download and installation.</string>
+    <string name="morphe_update_history">Release history</string>
+    <string name="morphe_update_install">Install update</string>
+    <string name="morphe_update_check">Check for updates</string>
+    <string name="morphe_update_download">Download</string>
+    <string name="morphe_update_close">Close</string>
+    <string name="morphe_update_download_failed">Unable to begin update download</string>
+    <string name="morphe_update_invalid">Update APK is not verified</string>
+    <string name="morphe_update_install_failed">Unable to open Android installer</string>
 </resources>

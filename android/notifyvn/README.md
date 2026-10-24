@@ -1,0 +1,144 @@
+# NotifyVN — Android Notification Reader
+
+Ứng dụng Android Native độc lập. Gói: `com.ismd5.notifyvn`. Phiên bản 0.1.0.
+
+## Cấu hình mặc định
+- Bật đọc tự động.
+- Cho phép `com.zing.zalo`, `com.facebook.katana`, `com.facebook.orca`.
+- Ưu tiên giọng nữ tiếng Việt, tốc độ 1.0x.
+- Chỉ đọc khi Android báo có âm thanh ngoài (tai nghe dây, USB, Bluetooth).
+- Giao diện thay đổi các lựa chọn và lưu trong SharedPreferences.
+
+## Cách hoạt động
+`NotificationListenerService` → lọc package → lấy title và text → bỏ nhóm / OTP / nội dung ẩn → chống trùng trong 30 giây → tạo câu tiếng Việt → đọc bằng Android TextToSpeech.
+
+Không có quyền INTERNET; nội dung thông báo không được tải lên hoặc lưu vào cơ sở dữ liệu.
+
+## Cài và sử dụng
+1. Cài APK.
+2. Mở NotifyVN, bấm **Mở cài đặt cấp quyền** và cho phép đọc thông báo.
+3. Cài dữ liệu giọng đọc tiếng Việt trong TTS của máy nếu cần.
+4. Kết nối tai nghe rồi chọn **Nghe thử giọng đọc**.
+5. Cho người quen nhắn Zalo / Messenger hoặc tương tác Facebook để kiểm thử.
+
+## Build trên VPS2
+```sh
+cd /opt/ismd5/src/notifyvn-reader
+ANDROID_HOME=/opt/android-sdk gradle --no-daemon :app:assembleDebug
+```
+
+## Giới hạn của v0.1
+- Chỉ đọc văn bản Android cung cấp trong notification, không truy cập tin nhắn đã bị ẩn và không đọc ngược lịch sử.
+- TTS Android không có API chung đảm bảo giới tính của giọng; chương trình ưu tiên giọng được đặt tên nữ, nếu không có sẽ dùng giọng tiếng Việt mặc định.
+- Android không phân biệt chắc chắn loa Bluetooth và tai nghe A2DP; Bluetooth có thể là loa hoặc hệ thống âm thanh ô tô. Muốn bảo vệ tối đa, chỉ dùng tai nghe dây/USB.
+- Android quyết định định tuyến TTS, có thể chuyển loa nếu rớt kết nối giữa lúc đọc; ứng dụng dừng phát khi nhận sự kiện ngắt thiết bị.
+- Dịch Anh-Việt mới có các mẫu sự kiện Facebook thông dụng; dịch câu tự do chưa có.
+- Chưa kiểm thử trực tiếp trên điện thoại Zalo/Facebook thực tế, cần nghiệm thu bằng thiết bị.
+
+
+## Phiên bản 0.1.1
+- Có thể chọn thêm/bỏ các ứng dụng có biểu tượng khởi chạy trên điện thoại, ngoài Zalo/Facebook/Messenger.
+- Tùy chọn đọc tên người gửi, đọc nội dung, cao độ, âm lượng, khoảng thời gian yên lặng.
+- Giữ mặc định bật đọc, 3 app, giọng nữ ưu tiên, tốc độ 1x và chỉ đọc khi tai nghe kết nối.
+- Chỉ Việt hóa các mẫu thông báo thường gặp; thông báo tiếng nước ngoài bất kỳ chưa được dịch tự động.
+- Debug APK: ký bằng khóa debug để thử nghiệm, chưa phải bản release cho Play Store.
+
+
+## v0.1.2 — Giọng đọc, mẫu theo ứng dụng và cài đặt pin
+- Chọn giọng tiếng Việt từ danh sách Android TTS, tùy nguồn giọng đã cài trong máy. Danh sách báo giọng ngoại tuyến/cần mạng. "Ưu tiên nữ" là lựa chọn dự phòng khi chưa chọn giọng cụ thể.
+- Chọn ứng dụng hiển thị icon gốc, tên, package và công tắc; mục mỗi app có nút "Tùy chỉnh nội dung đọc".
+- Mẫu đọc mỗi app với biến {{seeder}} / {{sender}}, {{name_application}}, {{title_notification}}, {{nội dung}} / {{content}}; hỗ trợ xem trước, chèn biến, lưu và khôi phục mặc định. Zalo và ChatGPT có mẫu mặc định riêng. Khi tắt đọc nội dung, trình xử lý không đưa nội dung tin nhắn vào mẫu.
+- Chạy nền và tối ưu pin: hiển thị trạng thái miễn tối ưu hóa pin (Android), nút mở danh sách tối ưu pin và nút mở App Info để cấu hình pin không hạn chế. Người dùng phải tự cấp phép; miễn tối ưu pin không đảm bảo ngăn mọi cơ chế tắt ứng dụng từ hãng sản xuất.
+- Cài đặt được lưu trong SharedPreferences trên điện thoại, không gửi nội dung lên server.
+- Test: MessageFormatterTest + NotificationTemplatesTest. Chưa có thiết bị ADB kết nối VPS2 nên chưa có nghiệm thu phần cứng.
+
+## v0.1.3 — Giao diện 2 tab
+- Header trạng thái và footer Trang chủ / Cài đặt.
+- Bộ chọn phạm vi Đọc toàn bộ ứng dụng / Đọc các ứng dụng được chọn.
+- Chế độ toàn bộ vẫn loại trừ chính ứng dụng đọc; không bỏ qua lớp lọc nội dung nhạy cảm.
+- Danh sách app chỉ hiển thị trong chế độ Đọc các ứng dụng được chọn.
+- Nút bánh răng nhỏ mở mẫu đọc của từng ứng dụng.
+
+## v0.1.4 — Xem thử giọng & hướng dẫn tải dữ liệu offline
+- Mỗi giọng tiếng Việt có nút phát thử độc lập, không thay đổi lựa chọn đã lưu.
+- Phân biệt Ngoại tuyến, Cần Internet, Cần cài dữ liệu theo các thuộc tính của Android TTS.
+- Mở trình cài dữ liệu giọng từ TTS engine (có phương án dự phòng mở Android TTS Settings).
+- Sau khi người dùng quay lại, khởi tạo lại engine TTS và kiểm đếm giọng tiếng Việt offline.
+- Không giả định một giọng chỉ có máy chủ sẽ tải về offline được. Khả năng này phụ thuộc nhà cung cấp.
+- Nghe thử vẫn tuân theo điều kiện tai nghe trong thiết lập âm thanh.
+
+## v0.1.5 — Kênh tự cập nhật (không cần gỡ ứng dụng)
+- Cài đặt > Cập nhật ứng dụng: tùy chọn tự kiểm tra, tự tải, URL HTTPS nguồn JSON; chọn Kiểm tra ngay, Tải APK, Cài bản đã tải.
+- Khi mở ứng dụng, kiểm tra nếu đã qua khoảng 6 giờ từ lần kiểm tra trước. JobScheduler kiểm tra định kỳ 6 giờ/lần khi có mạng, thời gian thực tế do Android quyết định.
+- Tải APK có giới hạn kích thước; yêu cầu HTTPS, cùng host với metadata, không theo chuyển hướng. Kiểm tra SHA-256, package name, versionCode tăng và chứng chỉ ký APK trùng bản đang cài.
+- Không gọi cài đặt từ nền. Khi có APK mới tải xong sẽ thông báo và mở ứng dụng để người dùng xác nhận cài qua hệ thống Android. Tùy thiết bị phải cấp quyền "Cài ứng dụng không rõ nguồn gốc" cho NotifyVN.
+- Các cài đặt SharedPreferences vẫn được giữ khi nâng cấp in-place với cùng package và signer.
+- Nguồn chuẩn: https://test.quangit.pro/api/updates/notifyvn/latest.json
+  Schema JSON: schemaVersion, packageName, versionCode, versionName, apkUrl, sha256, sizeBytes, notes.
+  Dữ liệu phiên bản/URL APK của riêng NotifyVN là endpoint công khai để điện thoại tải mà không phải đăng nhập Build Center.
+  Danh sách file khác và trang quản lý vẫn cần tài khoản Build Center.
+- Lưu ý: debug signing key của VPS2 phải giữ nguyên để các bản sau có thể cập nhật đè.
+- Tự tải không phải tự cài không cần sự đồng ý; lịch nền có thể bị Android trì hoãn.
+- Trên VPS2 không có điện thoại gắn ADB nên bước xác nhận cài trên điện thoại thật cần nghiệm thu.
+
+## v0.1.6 — Danh sách loại trừ, lọc thông báo, lịch sử, ưu tiên âm thanh
+- Chế độ đọc toàn bộ: có danh sách ứng dụng loại trừ, bật/tắt blacklist theo từng package, giữ chế độ whitelist trước đó khi đổi qua lại.
+- Mọi chế độ: lọc cụm từ trong title/text/bigText/subText/textLines trước khi định dạng, ghi lịch sử và đọc. So khớp không phân biệt chữ hoa/chữ thường, dấu tiếng Việt. Mặc định loại trừ cụm "đang hiện trên các ứng dụng khác" và "đang hiển thị trên các ứng dụng khác". Có thể chỉnh/xóa các từ khóa trong Trang chủ.
+- Footer Lịch sử: công tắc bật/tắt (mặc định tắt), lưu tối đa 100 bản văn đã qua xử lý trên máy, không gửi server, có nút nghe lại tuân theo thiết bị phát, xóa toàn bộ có xác nhận. Tắt ghi không xóa lịch sử cũ.
+- Cài đặt > Thiết bị phát: công tắc bật/tắt xin quyền ưu tiên âm thanh AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK (mặc định bật), trả quyền khi hoàn tất hoặc dừng TTS. Android và ứng dụng phát ngoài quyết định có giảm âm hay không; không ghi cứng thay đổi âm lượng hệ thống.
+- Không thêm mới quyền Android, package com.ismd5.notifyvn và chứng chỉ APK giữ nguyên để nâng cấp đè.
+- Kiểm thử tĩnh/đơn vị: NotificationFiltersTest, NotificationScopeTest, MessageFormatterTest, NotificationTemplatesTest, Android Lint, assembleDebug. Kiểm thử âm thanh đa ứng dụng trên điện thoại thật vẫn đang chờ nghiệm thu.
+
+
+## v0.1.8 — Fix crash lúc khởi động Android
+- Từ crash log thực tế (com.ismd5.notifyvn, 23/10/2026): SecurityException android.permission.ACCESS_NETWORK_STATE required for jobs with a connectivity constraint, tại UpdateManager.schedule gọi từ MainActivity.onCreate.
+- Khai báo quyền ACCESS_NETWORK_STATE cho JobScheduler có network constraint; đây là quyền normal, không hiện hộp thoại xin quyền.
+- Chặn ngoại lệ khi Android từ chối việc lên lịch từ cả khởi động và màn Cài đặt; ghi chẩn đoán cục bộ, cho phép cập nhật thủ công.
+- Bổ sung unit test kiểm tra manifest có quyền quan trọng, cùng bài kiểm tra khởi động Activity (Robolectric).
+- Phiên bản 0.1.8 (code 9), cùng package com.ismd5.notifyvn và cùng signer để cài đè không mất dữ liệu.
+
+
+## v0.1.9 — Thanh Lưu / Hủy cố định cho danh sách loại trừ
+- Màn chọn ứng dụng loại trừ dùng footer Lưu và Hủy đặt ngoài vùng cuộn, hiển thị khi có nhiều app trên màn hình nhỏ.
+- Có ô tìm kiếm app, số ứng dụng đang chọn, ứng dụng đã loại trừ được đưa lên đầu.
+- Thay đổi công tắc được giữ tạm trong bộ nhớ. Hủy/Back/đóng ngoài hộp thoại không ghi dữ liệu; Lưu một lần toàn bộ danh sách exclusions vào SharedPreferences.
+- Khi Lưu, Trang chủ hiển thị ngay danh sách và số lượng mới; giữ nguyên package, signer và toàn bộ cài đặt từ bản trước.
+
+
+## v0.1.10 — Signed Hot Update không cần cài APK
+- Gói JSON ECDSA P-256/SHA-256 từ VPS2, xác thực theo khóa công khai trong APK.
+- Chỉ cho phép cập nhật dedupeSeconds (15–60 giây) và notice (120 ký tự). Không tải mã hoặc thay đổi quyền Android.
+- Kiểm tra theo JobScheduler (~6 giờ), khi mở app, thủ công và khôi phục cấu hình trước.
+- Không ghi đè cài đặt cá nhân hoặc lịch sử.
+
+## v0.1.11 — Tải APK trong nền, thông báo trong ứng dụng
+- Snackbar có Cập nhật / Hoãn khi có bản mới, Cài đặt / Hoãn sau khi APK tải và xác minh.
+- Hoãn tối đa 24 giờ; hỏi lại khi mở app lần kế tiếp hoặc hết thời hạn hoãn.
+- Foreground dataSync service tải APK có tiến trình %, có thông báo Android khi ứng dụng chuyển nền.
+- Khi phiên bản mới khởi động sau nâng cấp, xóa APK cache và tệp tải dở; giữ thiết lập/lịch sử.
+- Hot Update có JobScheduler riêng, không phụ thuộc nút tắt tự kiểm tra APK.
+
+## v0.1.13 — UI lời đọc theo app và giao diện tùy chỉnh
+- Chế độ Đọc toàn bộ hiển thị danh sách mẫu lời đọc theo package (Zalo, Facebook, Messenger, app đã có mẫu), kèm trình tìm ứng dụng khác. Mẫu đọc áp dụng y hệt trong hai chế độ; không thay đổi filter hoặc quyền NotificationListenerService.
+- Cài đặt > Giao diện: sáng, tối, theo hệ thống, 6 màu có sẵn và mã HEX #RRGGBB tùy chỉnh. Lưu riêng lựa chọn giao diện, giữ nguyên sau khởi động lại.
+- Nền, header, card, footer, chữ, icon và thông báo cập nhật trong ứng dụng thích ứng với dark theme và màu nhấn; header thấp xuống nhẹ và icon Cài đặt hiện đại.
+- Ẩn toàn bộ phần Hot Update khỏi giao diện, các lịch chạy nền và xử lý gói cấu hình ký số vẫn hoạt động.
+- Rút gọn ghi chú trùng lặp, không thay đổi các thiết lập âm thanh, quyền riêng tư và cập nhật APK.
+
+## v0.1.14 — Tìm kiếm ứng dụng và mở quyền trực tiếp
+- Chung bộ tìm kiếm tên gói/tên hiển thị (hỗ trợ không dấu) cho chọn ứng dụng, loại trừ, và chỉnh mẫu đọc. Kết quả được dựng lại, không để lại dòng phân cách rỗng; chiều cao hộp thoại co theo số kết quả và có thông báo khi không tìm thấy.
+- Mở chi tiết cấp quyền NotificationListener cho riêng NotifyVN trên Android 11+, fallback danh sách cấp quyền khi ROM không hỗ trợ.
+- Mở yêu cầu loại trừ tối ưu hóa pin theo đúng package NotifyVN, không cần cuộn danh sách; fallback trang thông tin ứng dụng trên OEM không hỗ trợ. Người dùng vẫn xác nhận cấp quyền.
+- Bỏ nút mở thông tin ứng dụng dư thừa trong màn hình Cài đặt, giữ nguyên dữ liệu/thông báo/cấu hình.
+
+## v0.1.15 — Morphe stable UI
+- Port giao diện Morphe từ nhánh thử nghiệm feat/android-morphe-preview-20261023 lên nguồn NotifyVN v0.1.14; giữ nguyên quản lý quyền, tải APK, NotificationListener/TTS và cơ chế lọc.
+- Nền gradient, thẻ bo tròn, trạng thái pill, navigation 3 mục dạng viên thuốc và icon vector; dark/light/system với màu nhấn tùy chỉnh.
+- Giữ sửa lỗi v0.1.14: tìm kiếm tiếng Việt không dấu, lọc gọn ba hộp thoại chọn ứng dụng, trang cấp quyền NotificationListener và tối ưu hóa pin trực tiếp.
+- Phân phối code16 để có thể cài đè cả v0.1.14 ổn định và v0.1.14 Morphe preview, không xóa dữ liệu.
+
+## v0.1.16 — Quản lý từng từ khóa không đọc
+- Trang chủ → Lọc thông báo nhiễu hiển thị từng từ khóa thành một hàng dạng bảng, Sửa/Xóa riêng cho mỗi hàng, có xác nhận trước khi xóa.
+- Có nút Thêm từ khóa với ô nhập một dòng. Chặn từ khóa rỗng, quá 180 ký tự, trùng nhau (không phân biệt dấu/chữ hoa) hoặc chứa dấu phân cách; giới hạn 100 từ khóa.
+- Giữ danh sách đã lưu từ các bản trước; thao tác lưu cập nhật ngay bộ lọc và hàng đợi TTS. Không thay đổi cơ chế kiểm tra cập nhật.
+- Giao diện giữ thẻ Morphe và dark theme, các nút thao tác có mô tả trợ năng.

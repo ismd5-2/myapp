@@ -8,6 +8,10 @@ Owner accepts fresh installation without retaining old native app data. Continue
 
 Profile mặc định `a3` chỉ dùng khóa gốc khớp `android/native/debug-certificate.json`; hiện private key A3 cũ chưa khôi phục. Thiếu/sai khóa phải dừng, không tự sinh khóa hoặc sửa pin/assetlinks để làm test qua. Profile `review` phải chọn rõ, dùng khóa Morphe đã bảo tồn tại `/opt/ismd5/signing/native-review/debug.keystore`, fingerprint công khai riêng trong `review-certificate.json`; bản sao cùng máy ở `/opt/ismd5/backups/signing/native-review` chưa là offsite backup. Không commit/in khóa hoặc mật khẩu, không dùng khóa Agent/TWA thay native. Giữ quy trình GitHub CI trước merge; không chạy Full CI khi chưa được yêu cầu. Không tự áp dụng timer/pipeline Agent cho Native. Chưa có khóa A3 thì vẫn phát triển/test được bằng review, nhưng không chứng nhận cài đè A3 cũ hoặc nghiệm thu điện thoại thật.
 
+## Chuẩn OTA Morphe cho ba APK (2026-10-24)
+
+Android Agent, NotifyVN và Native Android đều dùng chuẩn docs/MORPHE_OTA_STANDARD.md: màn hình phiên bản, release notes nhóm mới/sửa lỗi/tối ưu hóa, lịch sử phát hành, tải tiến trình vòng tròn %/MB và cài đặt có xác nhận từ Android. Giữ SHA-256, signer, package/version, HTTPS và i18n vi/en. Đóng UI không hủy tải nền. Không thay signing key và không cài APK âm thầm.
+
 ## Android Agent — Postman mở rộng, Recorder, footer Morphe (2026-10-24)
 
 Từ v0.6.14, Android Agent có **6 mục footer** với **Postman** và **Tự động hóa** tách thành hai mục chính, điều hướng qua lại được ngay cả khi nhập request/kịch bản. Không quay lại UI tab bằng button hoặc nhét hai mục trong Cài đặt. Phong cách Android Morphe, vi/en, theme tùy chỉnh, safe-area, responsive 320/390.

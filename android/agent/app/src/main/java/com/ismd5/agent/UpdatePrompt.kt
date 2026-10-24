@@ -101,13 +101,7 @@ class UpdatePrompt(private val activity:Activity, private val install:()->Unit) 
                 setOnClickListener {
                     hide()
                     shown=""
-                    if(stage=="ready") install()
-                    else {
-                        runCatching { UpdateDownloadService.start(activity) }.onFailure {
-                            android.widget.Toast.makeText(activity,
-                                activity.getString(R.string.update_download_start_failed),android.widget.Toast.LENGTH_LONG).show()
-                        }
-                    }
+                    activity.startActivity(android.content.Intent(activity,MorpheUpdateActivity::class.java))
                 }
             },LinearLayout.LayoutParams(0,dp(46),1f))
             card.addView(actions,LinearLayout.LayoutParams(-1,-2).apply {topMargin=dp(7)})

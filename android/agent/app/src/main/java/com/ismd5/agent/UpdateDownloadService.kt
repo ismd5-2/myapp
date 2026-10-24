@@ -26,7 +26,7 @@ class UpdateDownloadService: Service() {
         val manager=getSystemService(NotificationManager::class.java)
         if(Build.VERSION.SDK_INT>=26) manager.createNotificationChannel(NotificationChannel(
             CHANNEL,getString(R.string.update_download_progress_channel),NotificationManager.IMPORTANCE_LOW))
-        val intent=Intent(this,MainActivity::class.java).putExtra("open_update",true)
+        val intent=Intent(this,MorpheUpdateActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         val open=PendingIntent.getActivity(this,715,intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)

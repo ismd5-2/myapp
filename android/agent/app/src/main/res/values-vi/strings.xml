@@ -298,4 +298,25 @@
     <string name="local_history">Lịch sử request</string>
     <string name="local_history_empty">Chưa có request nào</string>
     <string name="local_record_notifications">Hãy bật thông báo của Android Agent để hiện trạng thái đang ghi.</string>
+    <string name="morphe_update_available">Đã có bản cập nhật mới</string>
+    <string name="morphe_update_downloading">Đang tải bản cập nhật...</string>
+    <string name="morphe_update_ready">Đã có thể cài cập nhật</string>
+    <string name="morphe_update_title">Cập nhật ứng dụng</string>
+    <string name="morphe_update_app_version">Android Agent · v%1$s</string>
+    <string name="morphe_update_bytes">%1$.1f / %2$.1f MB</string>
+    <string name="morphe_update_from_to">Phiên bản hiện tại → v%1$s</string>
+    <string name="morphe_update_size">Dung lượng tải: %1$.1f MB</string>
+    <string name="morphe_update_changes">Nội dung cập nhật</string>
+    <string name="morphe_update_features">Mới</string>
+    <string name="morphe_update_fixes">Sửa lỗi</string>
+    <string name="morphe_update_improvements">Tối ưu hóa</string>
+    <string name="morphe_update_no_notes">Đã có phiên bản mới. Bạn có thể tải về và cài đặt.</string>
+    <string name="morphe_update_history">Lịch sử phát hành</string>
+    <string name="morphe_update_install">Cài đặt</string>
+    <string name="morphe_update_check">Kiểm tra cập nhật</string>
+    <string name="morphe_update_download">Tải về</string>
+    <string name="morphe_update_close">Đóng</string>
+    <string name="morphe_update_download_failed">Không bắt đầu được tải cập nhật</string>
+    <string name="morphe_update_invalid">APK cập nhật chưa được xác minh</string>
+    <string name="morphe_update_install_failed">Không mở được trình cài đặt Android</string>
 </resources>

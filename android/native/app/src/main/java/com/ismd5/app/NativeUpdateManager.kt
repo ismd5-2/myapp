@@ -97,7 +97,7 @@ internal object NativeUpdateManager {
                 p.edit().remove("manifest").putString("phase","current").remove("error").apply()
             } else {
                 val old=state(c).release
-                val same=old==release
+                val same=old?.versionCode==release.versionCode && old.sha256==release.sha256
                 if(!same) {
                     apk(c).delete();partial(c).delete()
                     p.edit().remove("deferredCode").remove("deferredUntil").putLong("received",0).apply()
