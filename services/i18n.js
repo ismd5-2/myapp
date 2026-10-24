@@ -79,12 +79,14 @@ function customKeys() {
   return Array.isArray(rows) ? rows : [];
 }
 
-function bundle(lang) {
+function bundle(lang, selectedKeys) {
   // Resolve the managed state once for the whole page, rather than stat/read it per key.
   const normalized = normalize(lang);
   const language = languages().find(item => item.code === normalized);
   const custom = new Map(customKeys().map(item => [item.key, item]));
-  const keys = new Set([...flattenKeys(dictionaries[DEFAULT]), ...custom.keys()]);
+  const keys = selectedKeys
+    ? new Set(selectedKeys)
+    : new Set([...flattenKeys(dictionaries[DEFAULT]), ...custom.keys()]);
   return Object.fromEntries(
     [...keys].map(key => {
       const definition = custom.get(key);

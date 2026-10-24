@@ -4,7 +4,17 @@
   let messages = Object.create(null);
   let language = document.documentElement.lang || "vi";
   let refreshing = null;
-  const cachePrefix = "app:i18n:v1:";
+  let scope = "";
+  let generation = 0;
+  const cachePrefix = "app:i18n:v2:";
+  // Old unscoped dictionaries must never hydrate a public page.
+  try {
+    const storage = window.localStorage;
+    for (let index = (storage?.length || 0) - 1; index >= 0; index--) {
+      const key = storage.key(index);
+      if (key?.startsWith("app:i18n:v1:") || key?.startsWith(cachePrefix)) storage.removeItem(key);
+    }
+  } catch (_) {}
   const supportedCode = code => typeof code === "string" && /^[a-z]{2}$/.test(code);
   function remember(bundle) {
     if (!supportedCode(bundle.lang)) return;
@@ -25,18 +35,11 @@
       return false;
     messages = Object.assign(Object.create(null), bundle.messages);
     language = bundle.lang;
-    remember({ lang: language, messages: bundle.messages });
+    scope = typeof bundle.scope === "string" ? bundle.scope : "";
+    generation++;
+    remember({ lang: language, scope, messages: bundle.messages });
     publishPushTranslations();
     return true;
-  }
-  function readCache(lang) {
-    if (!supportedCode(lang)) return false;
-    try {
-      const value = window.localStorage?.getItem(cachePrefix + lang);
-      return value ? replace(JSON.parse(value)) : false;
-    } catch (_) {
-      return false;
-    }
   }
   function publishPushTranslations() {
     const worker = window.navigator?.serviceWorker;
@@ -74,19 +77,25 @@
     );
   }
   async function refreshTranslations() {
-    if (refreshing) return refreshing;
-    refreshing = (async () => {
-      const response = await fetch("/api/system/translations", { credentials: "same-origin", cache: "no-store" });
+    if (refreshing?.generation === generation) return refreshing.promise;
+    const started = generation;
+    const currentScope = scope;
+    const promise = (async () => {
+      const response = await fetch("/api/system/translations?scope=" + encodeURIComponent(currentScope), {
+        credentials: "same-origin",
+        cache: "no-store"
+      });
       if (!response.ok) throw new Error("HTTP " + response.status);
       const payload = await response.json();
-      replace(payload.data || payload);
+      if (started === generation) replace(payload.data || payload);
     })().finally(() => {
-      refreshing = null;
+      if (refreshing?.promise === promise) refreshing = null;
     });
-    return refreshing;
+    refreshing = { generation: started, promise };
+    return promise;
   }
   // SSR embedded dictionary is authoritative after a full navigation or language change.
-  if (!readEmbedded()) readCache(language);
+  readEmbedded();
   window.App = Object.assign(window.App || {}, {
     t,
     escapeHtml,

@@ -1,3 +1,12 @@
+## Phạm vi bản dịch theo trang — 2026-10-25
+
+- Server chỉ nhúng các khóa frontend được tham chiếu trong script của trang và các module phụ thuộc. Các khóa server/log không thuộc trang không được gửi kèm. Nhóm khóa động như wallet.${key} được lấy theo namespace của module đang dùng; Admin bao gồm các module lazy có thể mở trong chính trang Admin.
+- Giao diện chung đang được giữ lại khi chuyển AJAX cũng được tính vào phạm vi fragment. Client thay dictionary trước khi chạy script trang, không gọi API bản dịch mỗi lần điều hướng. Backend vẫn dịch SSR/API bằng catalog đầy đủ; Quản lý ngôn ngữ giữ phân quyền hiện có.
+- GET /api/system/translations cần query scope có chữ ký do server cấp cùng HTML. Scope chỉ cấp quyền đọc những khóa thuộc trang đó, gắn với tài khoản, kiểm lại quyền vào Admin và hết hạn sau 24 giờ. Không nhận danh sách key/file tùy ý; request thiếu/sửa scope trả 403. Reload trang để lấy scope mới sau khi hết hạn.
+- Cache app:i18n:v1 được xóa; không hydrate từ cache toàn cục cũ. Cache v2 chỉ lưu dictionary hiện tại, bị thay khi chuyển trang; response refresh cũ không được ghi đè trang/ngôn ngữ mới. Cache trình duyệt không phải ranh giới phân quyền: khóa dịch không được chứa bí mật và API nghiệp vụ vẫn cần kiểm quyền độc lập.
+- JSON nhúng phải escape <, U+2028 và U+2029; không chạy bản dịch như JavaScript. Khi thêm một cách ghép khóa động mới ngoài template prefix và [namespace,key].join, phải mở rộng bộ chọn trong services/frontendI18n.js và kiểm thử thiếu khóa.
+- Test: test/unit/page-i18n.test.js, frontend-i18n.test.js và test/browser/page-i18n.browser.test.js (Mongo riêng tại PAGE_I18N_MONGO_URI). Fast CI kiểm syntax/format/static và regression liên quan. Không tự chạy Full CI.
+
 # i18n cho JavaScript frontend
 
 Đối chiếu 2026-10-08, core 1.43.0.
@@ -7,7 +16,7 @@
 1. Vào **Quản trị → Website → Quản lý ngôn ngữ**.
 2. Mở ngôn ngữ cần sửa, tìm theo nội dung hoặc khóa. Nội dung mới thường có tiền tố **frontend.**; chữ dùng chung tái sử dụng khóa có sẵn như common.*, admin.*, notifications.*.
 3. Sửa nội dung và bấm **Lưu ngôn ngữ**. Giữ nguyên các biến được ghi dưới ô nhập, ví dụ {{name}}, {{count}}.
-4. Mở lại trang hoặc tải lại trang để dựng lại các thành phần đang hiển thị. Dictionary được refresh sau lưu và trước scripts của trang điều hướng AJAX; không cần rebuild/deploy cho mỗi lần sửa chữ.
+4. Mở lại trang hoặc tải lại trang để dựng lại các thành phần đang hiển thị. Dictionary được refresh theo phạm vi trang sau lưu; fragment AJAX nhúng bản dịch cần thiết trước khi chạy script, không cần rebuild/deploy cho mỗi lần sửa chữ.
 
 Ví dụ thẻ CI: frontend.admin_updates.full_system_tests. Các khóa khác có thể tìm bằng nội dung như Chạy Full CI, Xem log lỗi. Từ điển nền có 2.186 khóa; bản dịch chỉnh trong admin lưu riêng tại locales/runtime và được giữ qua deploy.
 

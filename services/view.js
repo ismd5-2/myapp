@@ -78,7 +78,7 @@ function legacyData(req, data = {}, renderContent = "home/content") {
     cspNonce: req?.cspNonce || "",
     cspScope: req?.res?.get?.("X-App-CSP-Scope") || null,
     adminGrants: require("./permissionEngine").effective(user).grants,
-    i18n: { language: req?.lang || "vi", t, messages: require("./i18n").bundle(req?.lang || "vi") },
+    i18n: { language: req?.lang || "vi", t, messages: {} },
     systemData: {
       dynamicConfig: { ...siteConfig(), ...(data.pageDescription ? { site_description: data.pageDescription } : {}) },
       systemConfig: {

@@ -1,0 +1,128 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const mongoose = require("mongoose");
+const puppeteer = require("puppeteer-core");
+const createApp = require("../../app");
+const User = require("../../models/User");
+const services = require("../../services");
+const i18n = require("../../services/i18n");
+const cluster = require("../../services/realtimeCluster");
+const cache = require("../../services/cache");
+
+test(
+  "page-scoped i18n: vi/en login, real authenticated AJAX navigation, Admin scope isolation",
+  {
+    skip: !process.env.PAGE_I18N_MONGO_URI && "requires disposable PAGE_I18N_MONGO_URI",
+    timeout: 120000
+  },
+  async () => {
+    const uri = process.env.PAGE_I18N_MONGO_URI;
+    assert.match(uri, /^mongodb:\/\/127\.0\.0\.1:37067\/page_i18n_ci$/);
+    await mongoose.connect(uri, { dbName: "page_i18n_ci" });
+    const prior = globalThis.configs;
+    let browser, server;
+    try {
+      await mongoose.connection.dropDatabase();
+      globalThis.configs = {
+        setup_completed: true,
+        analytics_enabled: false,
+        single_login_session: false,
+        app_name: "Test App",
+        site_language: "vi"
+      };
+      const users = await User.create(
+        ["admin", "user"].map(role => ({
+          name: role,
+          username: "i18n_" + role,
+          email: role + "@example.invalid",
+          role,
+          passwordHash: "unused",
+          settings: { loginAlerts: false }
+        }))
+      );
+      const sessions = [];
+      for (const user of users)
+        sessions.push(
+          await services.auth.createSession(user, { cookies: {}, get: () => "i18n test", ip: "127.0.0.1" })
+        );
+      server = createApp().listen(0, "127.0.0.1");
+      await new Promise(resolve => server.once("listening", resolve));
+      services.realtime.init(server);
+      const origin = "http://127.0.0.1:" + server.address().port;
+      globalThis.configs.site_url = origin;
+      browser = await puppeteer.launch({
+        executablePath: "/usr/bin/chromium-browser",
+        headless: true,
+        args: ["--no-sandbox", "--disable-dev-shm-usage"]
+      });
+      const page = await browser.newPage();
+      const errors = [],
+        refreshes = [];
+      page.on("pageerror", error => errors.push(error.message));
+      page.on("request", request => {
+        if (request.url().includes("/api/system/translations")) refreshes.push(request.url());
+      });
+      for (const lang of ["vi", "en"]) {
+        for (const width of [390, 1280]) {
+          await page.setViewport({ width, height: 844 });
+          await page.setCookie({ name: "lang", value: lang, url: origin });
+          await page.goto(origin + "/auth/login", { waitUntil: "networkidle0" });
+          const state = await page.evaluate(() => {
+            const bundle = JSON.parse(document.querySelector("[data-core-i18n]").textContent);
+            return {
+              keys: Object.keys(bundle.messages),
+              lang: App.i18n.language,
+              text: App.t("frontend.scripts.try_again")
+            };
+          });
+          assert.equal(state.lang, lang);
+          assert.ok(state.keys.length < 100);
+          assert.ok(!state.keys.some(key => /^(log_format|database_explorer|admin_ai)\./.test(key)));
+          assert.notEqual(state.text, "frontend.scripts.try_again");
+          const status = await page.evaluate(() => fetch("/api/system/translations").then(response => response.status));
+          assert.equal(status, 403);
+        }
+      }
+      await page.setCookie({ name: "auth_token", value: sessions[1].token, url: origin, httpOnly: true });
+      for (const lang of ["vi", "en"]) {
+        await page.setCookie({ name: "lang", value: lang, url: origin });
+        await page.goto(origin + "/wallet", { waitUntil: "networkidle0" });
+        await page.waitForFunction(() => typeof App.navigate === "function");
+        const before = refreshes.length;
+        await page.evaluate(() => {
+          window.__i18nDocument = "retained";
+          return App.navigate("/shop");
+        });
+        await page.waitForFunction(() => location.pathname === "/shop" && !!document.querySelector("[data-shop-page]"));
+        assert.equal(await page.evaluate(() => window.__i18nDocument), "retained");
+        assert.equal(await page.evaluate(() => App.t("shop.title")), i18n.translate(lang, "shop.title"));
+        assert.equal(await page.evaluate(() => App.t("log_format.cache_initialized")), "log_format.cache_initialized");
+        await page.evaluate(() => App.navigate("/wallet"));
+        await page.waitForFunction(
+          () => location.pathname === "/wallet" && !!document.querySelector("[data-wallet-page]")
+        );
+        assert.equal(await page.evaluate(() => App.t("wallet.my_wallet")), i18n.translate(lang, "wallet.my_wallet"));
+        assert.equal(refreshes.length, before, "AJAX must use its embedded scope without dictionary fetches");
+      }
+      await page.setCookie({ name: "auth_token", value: sessions[0].token, url: origin, httpOnly: true });
+      await page.goto(origin + "/admin?tab=users", { waitUntil: "networkidle0" });
+      await page.waitForFunction(() => !!App.ui?.remoteTable);
+      const scope = await page.evaluate(() => JSON.parse(document.querySelector("[data-core-i18n]").textContent).scope);
+      assert.notEqual(await page.evaluate(() => App.t("database_explorer.title")), "database_explorer.title");
+      const blocked = await fetch(origin + "/api/system/translations?scope=" + encodeURIComponent(scope));
+      assert.equal(blocked.status, 403);
+      assert.deepEqual(errors, []);
+      console.log("PASS: vi/en × 390/1280, real wallet/shop AJAX without refetch, Admin/guest scope isolation");
+    } finally {
+      await browser?.close();
+      services.realtime.close();
+      await cluster.stop();
+      await cache.stop();
+      if (server?.listening) await new Promise(resolve => server.close(resolve));
+      await mongoose.connection.dropDatabase().catch(() => {});
+      await mongoose.disconnect();
+      globalThis.configs = prior;
+    }
+  }
+);
