@@ -214,6 +214,12 @@ const pager = App.ui.remoteTable({
 - **Nghiệm thu mới:** \`test/browser/ui3-shop-orders.browser.test.js\`: 47 order records, User/Admin, cursor page 2, viewport 390, realtime order mới, cleanup và không overflow. **Hồi quy:** \`test/browser/commerce.test.js\` vi/en, 390/1280, checkout/refund/reauth/idempotency. Unit contracts và Fast CI.
 - **Ranh giới:** Product Catalog/Admin Products API dùng legacy array tối đa 200 và cần cursor metadata/backward compatibility trong đợt sau; Cart có giới hạn nghiệp vụ, không tự thêm Infinite Scroll không cần thiết.
 
+### Đợt 15 — Product Catalog & Admin Products (tích hợp UI3-14 Shop Orders)
+
+- \`GET /api/shop/products\` và \`/api/admin/commerce/products\` không có \`limit\` vẫn trả mảng legacy tối đa 200; với \`?limit=20&before=...\` trả \`{items,nextCursor}\` có lookahead và giới hạn 1..100. Bảo toàn ACL Addons, trạng thái active và ẩn delivery với User.
+- \`public/js/shop.js\` dùng **hai remote cursor pager độc lập** cho **Catalog/Admin Products** và **Shop Orders** đã merge. Cả hai 20 bản ghi/lượt, ngưỡng cuộn 80%, abort/retry/cleanup/realtime; không phục hồi biến \`orders/next\` hoặc nút “Xem thêm” cũ. Product editor và form dirty state được giữ ngoài danh sách product paging.
+- Kiểm thử: Chromium 55 sản phẩm (53 active + 2 inactive) trên User/Admin, legacy compatibility, cursor trang 2, editor, realtime và 390px; đồng thời kiểm thử 47 orders cursor và commerce nghiệp vụ vi/en × 390/1280. Không sửa logic checkout, refund hoặc dữ liệu production.
+
 ## 4. Chưa hoàn tất — các đợt UI3 tiếp theo
 
 1. **Core Admin & User còn lại:** di chuyển những bảng lớn đang fetch-all, đối chiếu route/data contract, cập nhật index & cursor nếu chưa có; chống race khi search/sort/filter, socket update, permission, retry.
