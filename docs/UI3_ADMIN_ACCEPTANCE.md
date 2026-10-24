@@ -8,7 +8,7 @@ This inventory records source findings, not blanket acceptance. Admin remains fi
 | --- | --- | --- |
 | Database Explorer metadata | database-explorer.js: independent database/collection remote cursor pagers | Full permission/filter/error matrix |
 | Database Workbench / Advisor | database-workbench.js: query and index stats remote pagers | Query/index actions, performance grants, full matrix |
-| Database Documents | database-documents.js: manual cursor + infiniteTable; deleted snapshots use explicit More | Next priority: consolidate paging, abort, selection and CRUD regression |
+| Database Documents | UI3-27: documents/recoverable use remote cursor pagers, history abort + selection epoch | Isolated matrix and CRUD regression in UI3-27; production visual sign-off remains separate |
 | Database Governance approvals/audit | UI3-26: one remote cursor owner for the active table, 10 rows, 80%, signal/abort/retry/destroy | Current increment; evidence below |
 | Governance backup posture | Existing bounded summary of latest 15 backup entries; total supplied separately | Not complete backup history; keep existing scope explicit |
 | Docker Inventory | admin-docker inventory remote pager; existing ui3-docker-inventory browser test | Re-run complete visual/ACL/error matrix |
@@ -34,3 +34,11 @@ No UI3 completion claim for the whole Admin, non-Admin integration or internal A
 Local evidence: new Chromium matrix 12/12 combinations PASS (1 test, no skip), targeted governance/documents/UI3 unit tests 33/33 PASS. Logs on VPS2: /tmp/ui3-gov27-browser.log and /tmp/ui3-gov27-unit.log. DB4 regression and Fast CI results are recorded in the release PR.
 
 DB4 Chromium plus isolated transaction regression: 2/2 PASS (/tmp/ui3-gov27-regression.log). Fast CI: 51/51 PASS, repeated after integrating concurrent Android PR #209 (main a0d2c62), /tmp/ui3-gov27-rebased-fastci.log. No web/runtime behavior from that concurrent change overlaps this increment. Final GitHub and deployment evidence belongs to the release PR.
+
+## UI3-27 — Database Documents and deleted snapshots
+
+Baseline GitHub/main and production 9fc58f5 confirmed before work. Both lists use App.ui.remoteTable cursor paging (10 items, 80%, signal, retry, destroy). Detail selection has an independent epoch/AbortController; stale history cannot append to a different record or a closed panel. Cleanup is returned immediately rather than waiting for the first page, so collection/page changes can abort pending loads. Existing backend, secret masking, read/write/delete grants, recent auth, EJSON IDs, CAS and transactional mutations are retained. Per-record history stays latest-20 bounded; explicit refresh remains, not realtime. Disposable loopback Mongo port 37029 only; no production fixture writes. Next Admin priority is Explorer/Workbench acceptance, including initial metadata requests with an explicit database in the URL. No Full CI.
+
+UI3-27 local evidence: Chromium 12/12 vi/en × light/dark × 320/390/1280 combinations PASS, 27 document and 27 deleted-snapshot fixtures, page 2, retry, stale detail/deleted response rejection, cancellation on Admin tab teardown and read-only access (1 test, 0 skip). Existing DB2 browser and Mongo permission/CRUD/CAS/restore/audit rollback checks PASS (3 tests, 0 skip). Targeted units 37/37 and Fast CI 45/45 PASS. Logs /tmp/ui3-documents27-matrix-final.log, /tmp/ui3-documents27-final-browser-mongo.log (the earlier cross-page harness was corrected to use the real Admin tab teardown), /tmp/ui3-documents27-unit.log and /tmp/ui3-documents27-fastci.log.
+
+Existing owner-run Full CI 40126915754 on baseline 9fc58f5 failed in Affiliate browser, Docker D4 browser and two Android UI3 browser fixture-URI assertions (27017 vs 27018). These files and business modules are unchanged here; this increment does not certify overall Full CI or release evidence, and does not dispatch it. Failures remain tracked separately from the Documents fixture acceptance.

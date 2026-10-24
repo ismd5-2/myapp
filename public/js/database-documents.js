@@ -9,19 +9,16 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
     return node;
   };
   const endpoint = "/api/admin/core/database-explorer/";
-  const get = async (path, data) => (await App.request(endpoint + path + "?" + new URLSearchParams(data))).data;
+  const get = async (path, data, signal) =>
+    (await App.request(endpoint + path + "?" + new URLSearchParams(data), { signal })).data;
   const post = async (action, data) =>
     (await App.request(endpoint + "document/" + action, { method: "POST", body: data })).data;
   const scope = () => ({ database, collection });
   let disposed = false,
-    generation = 0,
-    cursor = "0",
-    next = "0",
-    busy = false,
-    pending = false;
-  let chosen = null,
-    mode = "read",
-    history = [];
+    detailEpoch = 0,
+    detailController = null,
+    deletedPager = null,
+    chosen = null;
   const live = () => !disposed && isAlive() && host.isConnected;
   const root = el("div", "", "card card-flush border border-gray-200 mt-5");
   root.dataset.dbDocuments = "1";
@@ -63,8 +60,12 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
   host.replaceChildren(root);
 
   const clearDetail = () => {
+    detailEpoch++;
+    detailController?.abort();
+    detailController = null;
+    deletedPager?.destroy();
+    deletedPager = null;
     chosen = null;
-    mode = "read";
     form.replaceChildren();
     preview.textContent = "";
     detail.classList.add("d-none");
@@ -90,17 +91,20 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
       if (!live()) return;
       App.toast(t("saved"));
       clearDetail();
-      await load(true);
+      await pager.reload();
     } catch (error) {
       if (live()) App.toast(error.message, true);
     }
   };
   const showHistory = async () => {
     if (!chosen || !live()) return;
+    const current = chosen,
+      epoch = detailEpoch;
+    const controller = (detailController ||= new AbortController());
     try {
-      const response = await get("history", { ...scope(), id: chosen.id });
-      if (!live()) return;
-      history = response.items;
+      const response = await get("history", { ...scope(), id: current.id }, controller.signal);
+      if (!live() || detailEpoch !== epoch || controller.signal.aborted) return;
+      const history = response.items;
       const section = el("div", "", "mt-5");
       section.append(el("h6", t("history"), "fw-semibold"));
       if (!history.length) section.append(el("div", t("no_history"), "text-muted fs-8"));
@@ -116,7 +120,7 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
           requestApproval.addEventListener("click", () => {
             window.dispatchEvent(
               new CustomEvent("database:restore-request", {
-                detail: { ...scope(), id: chosen.id, backupId: item._id, revision: chosen.revision }
+                detail: { ...scope(), id: current.id, backupId: item._id, revision: current.revision }
               })
             );
           });
@@ -125,7 +129,7 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
         if (has("database.write") && item.operation !== "create") {
           const restore = el("button", t("restore"), "btn btn-sm btn-light-warning");
           restore.addEventListener("click", () =>
-            guarded("restore", { id: chosen.id, revision: chosen.revision, backupId: item._id }, t("confirm_restore"))
+            guarded("restore", { id: current.id, revision: current.revision, backupId: item._id }, t("confirm_restore"))
           );
           line.append(restore);
         }
@@ -133,12 +137,12 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
       }
       form.append(section);
     } catch (error) {
-      if (live()) App.toast(error.message, true);
+      if (live() && detailEpoch === epoch && error.name !== "AbortError") App.toast(error.message, true);
     }
   };
   const openDetail = async item => {
+    clearDetail();
     chosen = item;
-    mode = "read";
     detail.classList.remove("d-none");
     detailTitle.textContent = t("document_detail") + " · " + item.id;
     preview.textContent = JSON.stringify(item.document, null, 2);
@@ -192,27 +196,19 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
     }
     await showHistory();
   };
-  const load = async (reset = false) => {
-    if (!live()) return;
-    if (reset) {
-      generation++;
-      next = "0";
-      cursor = "0";
+  table.dataset.dbDocumentsTable = "1";
+  const pager = App.ui.remoteTable({
+    target: rows,
+    mode: "cursor",
+    limit: 10,
+    isActive: live,
+    fetchPage: ({ cursor, limit, signal }) => get("documents", { ...scope(), cursor: cursor || "0", limit }, signal),
+    reset: () => {
       rows.replaceChildren();
       count.textContent = "";
-    }
-    if (busy) {
-      if (reset) pending = true;
-      return;
-    }
-    if (!reset && next === null) return;
-    busy = true;
-    const epoch = generation,
-      position = cursor;
-    try {
-      const result = await get("documents", { ...scope(), cursor: position, limit: "10" });
-      if (!live() || epoch !== generation) return;
-      for (const item of result.items) {
+    },
+    append: (items, { result }) => {
+      for (const item of items) {
         const tr = el("tr");
         const id = el("td", "", "fw-semibold text-break");
         const open = el("a", item.id, "text-primary");
@@ -244,38 +240,33 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
         tr.append(actions);
         rows.append(tr);
       }
-      next = result.nextCursor;
-      if (next !== null) cursor = next;
-      count.textContent = t("showing") + " " + rows.children.length + (next === null ? "" : " +");
-      if (!rows.children.length) count.textContent = t("empty");
-    } catch (error) {
-      if (live() && epoch === generation) App.toast(error.message, true);
-      throw error;
-    } finally {
-      busy = false;
-      if (pending && live()) {
-        pending = false;
-        void load(true).catch(() => {});
-      }
+      count.textContent = t("showing") + " " + rows.children.length + (result.nextCursor === null ? "" : " +");
+    },
+    onEmpty: () => {
+      count.textContent = t("empty");
+    },
+    onError: error => {
+      if (live()) App.toast(error.message, true);
     }
-  };
+  });
   deletedHistory.addEventListener("click", async () => {
     clearDetail();
     detailTitle.textContent = t("recently_deleted");
     preview.textContent = t("deleted_help");
     detail.classList.remove("d-none");
     const list = el("div", "", "d-flex flex-column gap-2");
-    const more = el("button", t("load_more"), "btn btn-sm btn-light-primary mt-3");
-    let offset = "0",
-      loading = false;
-    const loadDeleted = async () => {
-      if (!live() || loading || offset === null) return;
-      loading = true;
-      more.disabled = true;
-      try {
-        const response = await get("recoverable", { ...scope(), cursor: offset, limit: "10" });
-        if (!live()) return;
-        for (const item of response.items) {
+    list.dataset.dbRecoverable = "1";
+    form.append(list);
+    const epoch = detailEpoch;
+    deletedPager = App.ui.remoteTable({
+      target: list,
+      mode: "cursor",
+      limit: 10,
+      isActive: () => live() && detailEpoch === epoch,
+      fetchPage: ({ cursor, limit, signal }) =>
+        get("recoverable", { ...scope(), cursor: cursor || "0", limit }, signal),
+      append: items => {
+        for (const item of items) {
           const line = el("div", "", "d-flex gap-2 flex-wrap justify-content-between border-bottom py-2");
           line.append(el("code", item.documentId, "text-break"));
           if (has("database.governance.request")) {
@@ -298,23 +289,15 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
           }
           list.append(line);
         }
-        offset = response.nextCursor;
-        if (!list.children.length) list.append(el("p", t("no_history"), "text-muted"));
-        more.hidden = offset === null;
-      } catch (error) {
-        if (live()) App.toast(error.message, true);
-      } finally {
-        loading = false;
-        more.disabled = false;
+      },
+      onEmpty: () => list.append(el("p", t("no_history"), "text-muted")),
+      onError: error => {
+        if (live() && detailEpoch === epoch) App.toast(error.message, true);
       }
-    };
-    more.addEventListener("click", () => void loadDeleted());
-    form.append(list, more);
-    await loadDeleted();
+    });
   });
   add.addEventListener("click", () => {
     clearDetail();
-    mode = "create";
     detail.classList.remove("d-none");
     detailTitle.textContent = t("create_document");
     preview.textContent = t("create_help");
@@ -336,22 +319,11 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
   close.addEventListener("click", clearDetail);
   refresh.addEventListener("click", () => {
     clearDetail();
-    void load(true).catch(() => {});
+    void pager.reload();
   });
-  const infinite = App.infiniteTable({
-    target: rows,
-    threshold: 0.8,
-    hasMore: () => next !== null && live(),
-    loadMore: () => load()
-  });
-  try {
-    await load(true);
-  } catch {
-    /* Toast + explicit Refresh. */
-  }
   return () => {
     disposed = true;
-    generation++;
-    infinite.destroy();
+    clearDetail();
+    pager.destroy();
   };
 };
