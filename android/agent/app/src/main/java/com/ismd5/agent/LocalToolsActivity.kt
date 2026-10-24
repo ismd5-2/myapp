@@ -442,6 +442,13 @@ class LocalToolsActivity : Activity() {
             actions[title]=action
         }
         menu.setOnMenuItemClickListener {item->actions[item.itemId]?.invoke();true}
+        apiAction(R.string.ws_title) {
+            try {
+                saveEnvironment()
+                startActivity(Intent(this,LocalWebSocketActivity::class.java)
+                    .putExtra("environment_name",environmentName))
+            } catch(e:Exception) {error(e)}
+        }
         apiAction(R.string.local_load) {
             try {presets.get(selected)?.let {loadRequest(it)}} catch(e:Exception) {error(e)}
         }
