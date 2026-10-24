@@ -412,3 +412,19 @@ test("UI3 personal and Admin wallet detail history share remote cursor paginatio
   assert.match(wallet, /sessionStorage\.setItem\(storageKey, JSON\.stringify\(pending\)\)/);
   assert.doesNotMatch(wallet, /App\.infiniteTable\(/);
 });
+
+test("UI3 Shop Orders use remote cursor pager while preserving checkout and refund flow", () => {
+  const src = source("public/js/shop.js");
+  assert.match(src, /ordersPager = App\.ui\.remoteTable\(/);
+  assert.match(src, /mode: "cursor"/);
+  assert.match(src, /limit: 20/);
+  assert.match(src, /fetchPage: async \(\{ cursor, signal \}\)/);
+  assert.match(src, /query\.set\("before", cursor\)/);
+  assert.match(src, /nextCursor: result\.next/);
+  assert.match(src, /await ordersPager\.reload\(\)/);
+  assert.match(src, /ordersPager\?\.destroy\(\)/);
+  assert.match(src, /sessionStorage\.setItem\(storageKey, JSON\.stringify\(pending\)\)/);
+  assert.match(src, /App\.ensureRecentAuth\(\)/);
+  assert.doesNotMatch(src, /orders\.push\(\.\.\.data\.items\)/);
+  assert.doesNotMatch(src, /App\.infiniteTable\(/);
+});
