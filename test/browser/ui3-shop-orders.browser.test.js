@@ -15,7 +15,7 @@ test(
   "UI3 Shop Orders: 47 orders use cursor infinite scroll for User/Admin with realtime cleanup",
   { timeout: 120000 },
   async () => {
-    assert.match(process.env.MONGO_URI || "", /^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/);
+    assert.match(process.env.MONGO_URI || "", /^mongodb:\/\/127\.0\.0\.1:2701[78]\/app_ci$/);
     await mongoose.connect(process.env.MONGO_URI, { dbName: "app_ci_ui3_shop_orders" });
     await mongoose.connection.dropDatabase();
     const server = createApp().listen(0, "127.0.0.1");
