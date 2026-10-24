@@ -223,11 +223,11 @@ class LocalToolsActivity : Activity() {
         val credential=ui.field(card,getString(R.string.local_credential),"",InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
         val apiKeyName=ui.field(card,getString(R.string.local_api_key_name),"X-API-Key",InputType.TYPE_CLASS_TEXT)
         var apiKeyLocation="header"
-        ui.select(card,listOf("API Key: Header","API Key: Query")) {
+        val locationSelect=ui.select(card,listOf("API Key: Header","API Key: Query")) {
             apiKeyLocation=if(it==0) "header" else "query"
         }
         var followRedirects=false
-        ui.toggle(card,getString(R.string.local_redirects)) {followRedirects=it}
+        val redirectSwitch=ui.toggle(card,getString(R.string.local_redirects)) {followRedirects=it}
         val vars=multiline(card,R.string.local_environment,3).apply {
             setText(environment.get("default")?.optJSONObject("variables")?.toString(2) ?: "{}")
         }
@@ -338,6 +338,8 @@ class LocalToolsActivity : Activity() {
                 extractPath.setText(item.optString("extractPath"))
                 extractVar.setText(item.optString("extractVar"))
                 apiKeyName.setText(item.optString("apiKeyName","X-API-Key"))
+                locationSelect.setSelection(if(item.optString("apiKeyLocation","header")=="query") 1 else 0)
+                redirectSwitch.isChecked=item.optBoolean("followRedirects",false)
                 selectedFile=item.optString("fileUri").takeIf {it.isNotBlank()}?.let {Uri.parse(it)}
                 fileLabel?.text=selectedFile?.lastPathSegment ?: getString(R.string.local_file_none)
                 modeSelect.setSelection(bodyModes.indexOf(item.optString("bodyMode","raw")).coerceAtLeast(0))
