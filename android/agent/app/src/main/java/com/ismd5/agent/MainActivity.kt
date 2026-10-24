@@ -111,19 +111,19 @@ class MainActivity : Activity() {
             elevation=ui.dp(3).toFloat()
         }
         val names = listOf(R.string.ui_tab_connection,R.string.network_title,
-            R.string.ui_tab_notifications,R.string.ui_tab_settings,
-            R.string.local_footer_postman,R.string.local_footer_automation)
+            R.string.ui_tab_notifications,R.string.local_footer_postman,
+            R.string.local_footer_automation,R.string.ui_tab_settings)
         val icons = listOf(R.drawable.ic_link,R.drawable.ic_radar,R.drawable.ic_notifications,
-            R.drawable.ic_settings,R.drawable.ic_api_tools,R.drawable.ic_automation)
+            R.drawable.ic_api_tools,R.drawable.ic_automation,R.drawable.ic_settings)
         for (i in names.indices) {
             val item = ui.column().apply {
                 gravity=Gravity.CENTER; isFocusable=true; isClickable=true; contentDescription=getString(names[i]); setPadding(ui.dp(2),ui.dp(7),ui.dp(2),ui.dp(7))
                 addView(ImageView(this@MainActivity).apply { setImageResource(icons[i]); importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO },LinearLayout.LayoutParams(ui.dp(22),ui.dp(22)))
                 addView(ui.label(getString(names[i]),10f,true).apply { gravity=Gravity.CENTER; maxLines=2 })
                 setOnClickListener {
-                    if(i<4) showTab(i)
+                    if(i<3 || i==5) showTab(if(i==5) 3 else i)
                     else startActivity(Intent(this@MainActivity,LocalToolsActivity::class.java)
-                        .putExtra("page",if(i==4) "api" else "scripts"))
+                        .putExtra("page",if(i==3) "api" else "scripts"))
                 }
             }
             tabs.add(item); footer.addView(item,LinearLayout.LayoutParams(0,ui.dp(68),1f))
@@ -429,10 +429,11 @@ class MainActivity : Activity() {
     }
     private fun showTab(index:Int) {
         tab=index.coerceIn(0,pages.lastIndex); body.removeAllViews(); body.addView(pages[tab])
+        val selectedFooter=if(tab==3) 5 else tab
         tabs.forEachIndexed { i,item ->
-            item.isSelected=i==tab; item.background=ui.shape(if(i==tab) ui.color(R.color.agent_soft) else Color.TRANSPARENT,34)
-            (item.getChildAt(0) as ImageView).imageTintList=android.content.res.ColorStateList.valueOf(if(i==tab) ui.accent else ui.muted)
-            (item.getChildAt(1) as TextView).setTextColor(if(i==tab) ui.accent else ui.muted)
+            item.isSelected=i==selectedFooter; item.background=ui.shape(if(i==selectedFooter) ui.color(R.color.agent_soft) else Color.TRANSPARENT,34)
+            (item.getChildAt(0) as ImageView).imageTintList=android.content.res.ColorStateList.valueOf(if(i==selectedFooter) ui.accent else ui.muted)
+            (item.getChildAt(1) as TextView).setTextColor(if(i==selectedFooter) ui.accent else ui.muted)
         }
         if(tab!=3) tokenVisibility.isChecked=false
         sync()

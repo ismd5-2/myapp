@@ -1,7 +1,17 @@
+## v0.6.16 — không gian làm việc API
+
+- Footer: Postman → Tự động hóa → Cài đặt ở ba vị trí cuối; đường dẫn cập nhật vẫn mở đúng Cài đặt.
+- Nhập tên và URL/method, dùng tab Tham số / Headers / Nội dung / Xác thực / Kiểm thử / Cài đặt. Nội dung JSON chấp nhận object hoặc array. Các trường Params/Headers vẫn nhập bằng JSON; chưa có trình sửa key/value từng hàng.
+- Trong tab Cài đặt, đặt Tên môi trường và JSON biến, bấm Lưu môi trường để tạo/lưu; chọn tên trong danh sách để đổi môi trường. Dữ liệu mã hóa bằng Android Keystore, không đồng bộ server. Biến thiếu báo lỗi trước khi gửi.
+- Gửi và Lưu ở ngoài; Thao tác khác chứa tải request đã chọn, chạy collection, lịch sử, nhập/xuất và xóa. Lưu request mới cập nhật ngay danh sách. Bản nháp hợp lệ giữ trong bộ nhớ khi chuyển Postman ↔ Tự động hóa; chưa phục hồi sau khi Android hủy Activity/process.
+- Phản hồi chia Nội dung / Headers / Kiểm thử; thanh kết quả hiển thị HTTP, ms và byte nội dung đã giải mã (không phải tổng dung lượng truyền trên mạng). JSON tự định dạng, Sao chép nội dung phản hồi cần xác nhận clipboard.
+- Sửa lỗi ICU/Android regex: escape cả dấu mở và dấu đóng của mẫu {{variable}}.
+- Chưa tương đương toàn bộ Postman PC; các giới hạn giao thức/OAuth2/script bên dưới tiếp tục áp dụng. Kiểm thử render JVM không thay nghiệm thu điện thoại thật.
+
 # Android Agent v0.6.14 — Postman, kịch bản và Recorder
 
 ## Navigation (Morphe)
-Footer có 6 mục: Kết nối, Network Inspector, Thông báo, Cài đặt, **Postman**, **Tự động hóa**. Hai mục sau thay thế đường dẫn Công cụ trong Cài đặt, có thể chuyển qua lại ngay trên footer và giữ giao diện sáng/tối/màu chủ đạo.
+Footer có 6 mục: Kết nối, Network Inspector, Thông báo, **Postman**, **Tự động hóa**, **Cài đặt**. Hai mục sau thay thế đường dẫn Công cụ trong Cài đặt, có thể chuyển qua lại ngay trên footer và giữ giao diện sáng/tối/màu chủ đạo.
 
 ## Postman trên điện thoại
 - HTTP: GET/HEAD/OPTIONS/POST/PUT/PATCH/DELETE, URL và Query Params JSON (có thể lặp query đã có sẵn trong URL), headers, body raw, JSON, form-urlencoded, multipart text/file, GraphQL (query và variables).
