@@ -414,7 +414,7 @@ async function runJob(row, job) {
             },
             {
               $set: {
-                "jobs.$.state": outcome === "unknown" ? "unknown" : "cancelled",
+                "jobs.$.state": "cancelled",
                 "jobs.$.reason": reason,
                 "jobs.$.runId": runId,
                 "jobs.$.runToken": null,
