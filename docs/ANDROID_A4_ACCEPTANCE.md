@@ -41,7 +41,7 @@ For a real phone, connect an authorized ADB device and use its actual serial. Ne
 | Login/register/reset/2FA/approval; permission expiry/logout/revoke | Dedicated test accounts and server evidence | PENDING TEST ACCOUNTS |
 | Verified App Links for Morphe signer | Public DAL matching APK, pm get-app-links and actual navigation | PASS, emulator verified + implicit link delivery |
 | CAPTCHA handoff/replay/expiry | Live provider and sanitized account evidence | PENDING PROVIDER/ACCOUNT |
-| Compatible Morphe update | Same signer, higher versionCode, Android confirmation | PENDING DEVICE UPDATE |
+| Compatible Morphe update | Actual same-signer12→13 foreground upgrade through Android confirmation; installed bytes checked | PASS on API35 emulator; physical phone/negative matrix pending |
 | Original-A3 in-place update | Lost original signer | NOT REQUIRED for accepted fresh-install path |
 | Native push/passkey | Platform integration | NOT IMPLEMENTED |
 | Production release signing | Dedicated release-key/distribution process | PENDING |
@@ -50,4 +50,4 @@ The website DAL response now includes the Morphe fingerprint alongside the origi
 
 ## Evidence
 
-See docs/ANDROID_A4_STABLE_EMULATOR.md for the unattended12/12 run, exact APK, environment, App Links proof and limitations; ANDROID_A4_EMULATOR.md preserves earlier assisted attempts. CI/Fast checks certify their own scope only; A4 remains open while physical-phone and authenticated/live-provider rows are pending. No Full CI requested.
+See docs/ANDROID_A4_UPDATER_ACCEPTANCE.md for the operator-driven12→13 upgrade and its limits. See docs/ANDROID_A4_STABLE_EMULATOR.md for the unattended12/12 run, exact APK, environment, App Links proof and limitations; ANDROID_A4_EMULATOR.md preserves earlier assisted attempts. CI/Fast checks certify their own scope only; A4 remains open while physical-phone and authenticated/live-provider rows are pending. No Full CI requested.

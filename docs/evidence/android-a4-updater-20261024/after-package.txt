@@ -1,0 +1,5 @@
+    versionCode=13 minSdk=24 targetSdk=36
+    versionName=0.5.1-Morphe
+    lastUpdateTime=2026-10-24 04:02:12
+    installerPackageName=com.android.packageinstaller
+      firstInstallTime=2026-10-24 03:58:52

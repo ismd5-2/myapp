@@ -1,0 +1,4 @@
+    versionCode=12 minSdk=24 targetSdk=36
+    versionName=0.5.0-Morphe
+    lastUpdateTime=2026-10-24 03:58:52
+      firstInstallTime=2026-10-24 03:58:52

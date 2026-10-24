@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "packageName": "com.ismd5.app",
+  "versionCode": 13,
+  "versionName": "0.5.1-Morphe",
+  "apkUrl": "https://test.quangit.pro/api/updates/native/ismd5-native-0.5.1-morphe-debug.apk",
+  "sha256": "d3b187d6abc12bc67c52e40b08738a32ee81e3eb00c9ff476cfdd2a557ed0f16",
+  "sizeBytes": 11441455,
+  "notes": "B\u1ea3n th\u1eed nghi\u1ec7m APK t\u1eeb VPS2"
+}

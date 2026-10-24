@@ -48,4 +48,6 @@ The test suite covers stale/wrong-package hierarchies, system/app ANRs, incomple
 
 ## Remaining A4 scope
 
+Update after this guest run: the positive foreground12→13 installer route passed separately; see [ANDROID_A4_UPDATER_ACCEPTANCE.md](ANDROID_A4_UPDATER_ACCEPTANCE.md). The following paragraph records the scope still pending at the time of this guest smoke, not a claim that the later installer test is missing.
+
 Physical-phone acceptance, authenticated login/permissions/session revocation, live CAPTCHA/2FA/approval and a higher-version update through Android's installer remain pending. Native push/passkey are not implemented; production release signing remains separate. No credentials or administrative writes were submitted. A guest emulator PASS does not complete those rows. No Full CI was requested.

@@ -1,0 +1,16 @@
+{
+  "packageName": "com.ismd5.app",
+  "versionCode": 12,
+  "versionName": "0.5.0-Morphe",
+  "profile": "review",
+  "certificateSha256": "8d85dba69624487c8ef86b849b4c58f51f7238833108062eeb89c5960d6c3860",
+  "apkSha256": "8688e68a50b00546fb9dfc5e96d8240ea160cf21a0e875865539977df63cba3d",
+  "device": {
+    "model": "Android SDK built for x86_64",
+    "api": 35,
+    "abi": "x86_64",
+    "emulator": true
+  },
+  "mode": "fresh-install",
+  "scope": "APK/device preflight; UI, authentication and verified links require separate evidence"
+}
