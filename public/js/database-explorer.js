@@ -22,6 +22,7 @@ window.renderDatabaseExplorer = async (host, alive, has = () => false) => {
   };
 
   let disposed = false;
+  let metadataReady = false;
   let debounceCollections = null;
   let debounceDatabases = null;
   let collectionInfinite = null;
@@ -211,7 +212,7 @@ window.renderDatabaseExplorer = async (host, alive, has = () => false) => {
     target: rows,
     mode: "cursor",
     limit: 20,
-    isActive: () => active() && Boolean(selected),
+    isActive: () => active() && metadataReady && Boolean(selected),
     fetchPage: ({ cursor, limit, query, signal }) =>
       api(
         "collections",
@@ -246,6 +247,10 @@ window.renderDatabaseExplorer = async (host, alive, has = () => false) => {
       api("databases", { cursor: cursor || "0", limit: String(limit), q: query.search || "" }, { signal }),
     append: (items, { result }) => {
       if (!selected) selected = result.current;
+      if (!metadataReady) {
+        metadataReady = true;
+        if (selected) void collectionInfinite.reload({ database: selected, search: collectionSearch.value.trim() });
+      }
       for (const item of items) {
         const link = el("a", "", "nav-link d-flex align-items-center gap-2 text-break py-3");
         link.href = urlFor(item.name);
@@ -280,22 +285,17 @@ window.renderDatabaseExplorer = async (host, alive, has = () => false) => {
   });
   reload.addEventListener("click", async () => {
     reload.disabled = true;
+    const wasReady = metadataReady;
     try {
       await databaseInfinite.reload({ search: dbSearch.value.trim() });
-      if (selected) await collectionInfinite.reload({ database: selected, search: collectionSearch.value.trim() });
+      if (wasReady && selected)
+        await collectionInfinite.reload({ database: selected, search: collectionSearch.value.trim() });
     } catch (_) {
       // The remote pager displays an error and retry action.
     } finally {
       reload.disabled = false;
     }
   });
-
-  try {
-    await databaseInfinite.ready;
-    if (selected) await collectionInfinite.reload({ database: selected, search: collectionSearch.value.trim() });
-  } catch (_) {
-    // Error toast above; the remote pager keeps retry available.
-  }
 
   return () => {
     disposed = true;

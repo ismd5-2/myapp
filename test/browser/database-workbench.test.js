@@ -121,10 +121,9 @@ test(
         await page.evaluate(() =>
           document.querySelector("[data-db-workbench] .btn-primary").scrollIntoView({ block: "center" })
         );
-        // Chromium mobile mouse/tap emulation did not dispatch clicks; activate directly here.
-        // Physical-device touch acceptance remains unverified.
-        if (width < 500) await page.$eval("[data-db-workbench] .btn-primary", x => x.click());
-        else await page.click("[data-db-workbench] .btn-primary");
+        // Scrolling can append Documents above this panel and move the button between pointer events.
+        // Exercise the real handler directly; physical-device touch acceptance remains separate.
+        await page.$eval("[data-db-workbench] .btn-primary", x => x.click());
         await page.waitForFunction(() => document.querySelector("[data-db-workbench] tbody tr"), { timeout: 30000 });
         const masked = await page.$eval("[data-db-workbench]", x => x.textContent);
         assert.match(masked, /Visible DB3/);
