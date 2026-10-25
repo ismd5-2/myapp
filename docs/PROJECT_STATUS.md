@@ -1,3 +1,7 @@
+## UI3-30 — Outbox paging/detail lifecycle · 2026-10-25
+
+Baseline GitHub/main, VPS2 and production7c6b66b verified; no active UI3 PR/deploy. Outbox returns cleanup before the initial page resolves and cancels old detail requests on selection, modal close and teardown. Reader actions reflect email.write without changing server ACL. Existing remoteTable cursor10/80%, permission-scoped email:outbox/reconnect refresh, encrypted payload handling and backend delivery/lease/audit rules stay intact. Acceptance uses dedicated Mongo37079 and local SMTP transport fixture only; no production messages/data. Next Admin: Operations diagnostics/monitor acceptance, then Cron/Backups. No FullCI; authenticated production visual acceptance remains separate.
+
 ## UI3-29 — Docker inventory and history lifecycle · 2026-10-25
 
 Baseline main/VPS2/production 1b159d3 verified. Remove duplicate initial inventory reload; unchanged watch acknowledgements update summary without resetting the pager, and transient watch busy no longer marks a healthy host offline. Operation history heading wraps on narrow screens. All three existing cursor owners, APIs, owner-scoped history, grants and mutation safeguards remain intact. Dedicated Mongo fixture port 37069 and Chromium vi/en × light/dark × 320/390/1280, related Docker regressions and Fast CI are release gates; final evidence recorded in release PR. Next Admin priority: Admin Operations / Outbox. Production authenticated visual acceptance remains separate. No Full CI.

@@ -1401,7 +1401,7 @@
         },
         outbox: async () => {
           await loadScript("/js/admin-operations.js");
-          operationsCleanup = await window.renderEmailOutbox(panel, vi);
+          operationsCleanup = await window.renderEmailOutbox(panel, vi, { canWrite: hasGrant("email.write") });
           window.__adminOperationsCleanup = operationsCleanup;
         },
         ssh: async () => {

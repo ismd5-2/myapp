@@ -220,9 +220,8 @@
     details.append(form, list);
     panel.append(details);
   };
-  window.renderEmailOutbox = async (panel, vi) => {
-    const t = (a, b) => (vi ? a : b),
-      host = node("div");
+  window.renderEmailOutbox = (panel, vi, options = {}) => {
+    const host = node("div");
     panel.replaceChildren(host);
     host.append(
       node("h2", App.t("frontend.admin_operations.email_outbox"), "fs-2"),
@@ -249,9 +248,20 @@
       })[status] || status;
     let detailModal = null;
     let detailGeneration = 0;
+    let detailController = null;
     const showDetail = async id => {
+      if (!active()) return;
       const generation = ++detailGeneration;
-      const detail = (await App.request("/api/admin/outbox/" + encodeURIComponent(id))).data;
+      detailController?.abort();
+      const controller = new AbortController();
+      detailController = controller;
+      let detail;
+      try {
+        detail = (await App.request("/api/admin/outbox/" + encodeURIComponent(id), { signal: controller.signal })).data;
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        throw error;
+      }
       if (disposed || !host.isConnected || generation !== detailGeneration) return;
       let modal = detailModal;
       if (!modal) {
@@ -261,8 +271,15 @@
         modal.tabIndex = -1;
         modal.innerHTML =
           '<div class="modal-dialog modal-dialog-scrollable modal-xl"><div class="modal-content">' +
-          '<div class="modal-header"><h2 class="modal-title"></h2><button type="button" class="btn btn-sm btn-icon btn-active-color-primary" data-bs-dismiss="modal" aria-label="Close"><i class="ki-duotone ki-cross fs-1"><span class="path1"></span><span class="path2"></span></i></button></div>' +
+          '<div class="modal-header"><h2 class="modal-title"></h2><button type="button" class="btn btn-sm btn-icon btn-active-color-primary" data-bs-dismiss="modal" aria-label=""><i class="ki-duotone ki-cross fs-1"><span class="path1"></span><span class="path2"></span></i></button></div>' +
           '<div class="modal-body"></div></div></div>';
+        modal
+          .querySelector("[data-bs-dismiss]")
+          .setAttribute("aria-label", App.t("frontend.admin_operations.close_details"));
+        modal.addEventListener("hide.bs.modal", () => {
+          detailGeneration += 1;
+          detailController?.abort();
+        });
         document.body.append(modal);
       }
       const title = modal.querySelector(".modal-title"),
@@ -327,7 +344,16 @@
             node("pre", JSON.stringify(delivery.error, null, 2), "bg-light-danger rounded p-4 overflow-auto")
           );
       }
-      bootstrap.Modal.getOrCreateInstance(modal).show();
+      const instance = bootstrap.Modal.getOrCreateInstance(modal);
+      if (modal.style.display === "block" && !modal.classList.contains("show")) {
+        modal.addEventListener(
+          "hidden.bs.modal",
+          () => {
+            if (active() && generation === detailGeneration) instance.show();
+          },
+          { once: true }
+        );
+      } else instance.show();
     };
     let disposed = false,
       infinite = null;
@@ -374,7 +400,7 @@
             }
           }
         ];
-        if (["pending", "failed"].includes(item.status)) {
+        if (options.canWrite && ["pending", "failed"].includes(item.status)) {
           actions.push(
             {
               label: App.t("frontend.admin_operations.send_now"),
@@ -415,7 +441,7 @@
               label: App.t("frontend.admin_operations.cancel_delivery"),
               danger: true,
               action: async () => {
-                if (!(await App.confirm(App.t("frontend.admin_operations.cancel_this_message")))) return;
+                if (!(await App.confirm(App.t("frontend.admin_operations.cancel_this_message"))) || !active()) return;
                 try {
                   await App.request("/api/admin/outbox/" + item._id + "/cancel", { method: "POST", body: {} });
                   notify(App.t("frontend.admin_operations.email_delivery_cancelled"));
@@ -427,23 +453,28 @@
             }
           );
         }
-        actions.push(
-          { divider: true },
-          {
-            label: App.t("frontend.admin_operations.delete_from_outbox"),
-            danger: true,
-            action: async () => {
-              if (!(await App.confirm(App.t("frontend.admin_operations.delete_this_email_from_the_outbox")))) return;
-              try {
-                await App.request("/api/admin/outbox/" + item._id, { method: "DELETE" });
-                notify(App.t("frontend.admin_operations.removed_from_the_outbox"));
-                refresh();
-              } catch (error) {
-                notify(error.message, true);
+        if (options.canWrite)
+          actions.push(
+            { divider: true },
+            {
+              label: App.t("frontend.admin_operations.delete_from_outbox"),
+              danger: true,
+              action: async () => {
+                if (
+                  !(await App.confirm(App.t("frontend.admin_operations.delete_this_email_from_the_outbox"))) ||
+                  !active()
+                )
+                  return;
+                try {
+                  await App.request("/api/admin/outbox/" + item._id, { method: "DELETE" });
+                  notify(App.t("frontend.admin_operations.removed_from_the_outbox"));
+                  refresh();
+                } catch (error) {
+                  notify(error.message, true);
+                }
               }
             }
-          }
-        );
+          );
         row.append(App.actionMenu(actions, { label: App.t("login_security.actions") }));
         list.append(row);
       }
@@ -459,15 +490,17 @@
         return App.request("/api/admin/outbox?" + query, { signal }).then(result => result.data);
       },
       append: appendItems,
+      onEmpty: () => list.append(node("p", App.t("frontend.admin_operations.outbox_empty"), "text-muted py-4")),
       onError: error => notify(error.message, true)
     });
     App.socket?.on("email:outbox", refresh);
     App.socket?.on("connect", refresh);
-    await infinite.ready.catch(() => {});
+    void infinite.ready.catch(() => {});
     return () => {
       disposed = true;
       infinite?.destroy();
       detailGeneration += 1;
+      detailController?.abort();
       if (detailModal) {
         const modal = detailModal;
         detailModal = null;
@@ -476,8 +509,9 @@
           instance?.dispose();
           modal.remove();
         };
-        if (modal.classList.contains("show")) {
+        if (modal.style.display === "block") {
           modal.addEventListener("hidden.bs.modal", remove, { once: true });
+          modal.addEventListener("shown.bs.modal", () => instance?.hide(), { once: true });
           instance?.hide();
         } else remove();
       }
