@@ -30,6 +30,7 @@
     let emailInfinite = null;
     let cronInfinite = null;
     let cronGeneration = 0;
+    let cronPreviewController = null;
     const cronHistoryInfinite = new Map();
     let logConnectHandler = null;
     let logSocketHandler = null;
@@ -50,11 +51,15 @@
       logSocketHandler = null;
     }
     async function cron() {
+      cronPreviewController?.abort();
+      cronPreviewController = null;
       cronInfinite?.destroy();
       cronInfinite = null;
       for (const handle of cronHistoryInfinite.values()) handle.destroy();
       cronHistoryInfinite.clear();
       const generation = ++cronGeneration;
+      const canWrite = hasGrant("cron.write");
+      const isCurrent = () => generation === cronGeneration && ctx.isActive("cron");
       const icon = (name, text) => {
         const el = node("span", "", "d-inline-flex align-items-center gap-2");
         const i = node("i", "", "ki-duotone ki-" + name + " fs-4");
@@ -76,7 +81,9 @@
       formCard.append(form);
       panel.append(formCard);
       const formTitle = node("h3", App.t("frontend.system.create_job"), "fw-bold mb-6");
-      const top = node("div", "", "d-flex align-items-center justify-content-between gap-3 mb-5");
+      formCard.dataset.cronForm = "1";
+      formCard.classList.toggle("d-none", !canWrite);
+      const top = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-5");
       top.append(formTitle);
       form.append(top);
       const grid = node("div", "", "row g-5");
@@ -298,7 +305,7 @@
       const previewBox = node("div", "", "card bg-light-info border-0 mt-6");
       const previewBody = node("div", "", "card-body p-5");
       previewBox.append(previewBody);
-      const previewHeading = node("div", "", "d-flex align-items-center justify-content-between gap-3 mb-3");
+      const previewHeading = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3");
       previewHeading.append(icon("time", App.t("frontend.system.next_5_runs")));
       const previewButton = button(
         App.t("frontend.system.preview"),
@@ -306,7 +313,10 @@
         "btn btn-sm btn-light-info"
       );
       previewHeading.append(previewButton);
+      previewButton.dataset.cronPreview = "1";
       const previewItems = node("div", App.t("frontend.system.select_a_schedule_to_preview"), "text-muted small");
+      previewItems.dataset.cronPreviewItems = "1";
+      previewItems.setAttribute("role", "status");
       previewBody.append(previewHeading, previewItems);
       form.append(previewBox);
       const actions = node("div", "", "d-flex flex-wrap gap-3 mt-7");
@@ -342,11 +352,17 @@
         };
       }
       async function refreshPreview() {
+        if (!canWrite || !isCurrent()) return;
+        cronPreviewController?.abort();
+        const controller = new AbortController();
+        cronPreviewController = controller;
         try {
           const data = await request("/api/admin/cron/preview", {
             method: "POST",
-            body: { schedule: scheduleValue() }
+            body: { schedule: scheduleValue() },
+            signal: controller.signal
           });
+          if (!isCurrent() || controller.signal.aborted) return;
           previewItems.replaceChildren();
           if (!data.times.length) previewItems.append(node("span", App.t("frontend.system.no_runs_before_expiration")));
           for (const time of data.times)
@@ -360,10 +376,14 @@
               )
             );
         } catch (error) {
-          App.toast(error.message || words.failed, true);
+          if (isCurrent() && !controller.signal.aborted) App.toast(error.message || words.failed, true);
+        } finally {
+          if (cronPreviewController === controller) cronPreviewController = null;
         }
       }
       function resetForm() {
+        cronPreviewController?.abort();
+        cronPreviewController = null;
         editingId = null;
         form.reset();
         name.value = "";
@@ -444,6 +464,7 @@
       resetForm();
       form.addEventListener("submit", event => {
         event.preventDefault();
+        if (!canWrite || !isCurrent()) return;
         perform(
           async () => {
             const headerValues = {};
@@ -477,7 +498,7 @@
               method: editingId ? "PATCH" : "POST",
               body: payload
             });
-            await cron();
+            if (isCurrent()) await cron();
           },
           editingId ? words.saved : words.created,
           () => panel.querySelector("[data-cron-form-actions]")
@@ -486,12 +507,30 @@
       const listCard = node("div", "", "card border border-gray-200 shadow-sm");
       const listHead = node("div", "", "card-header border-0 pt-6");
       listHead.append(node("h3", App.t("frontend.system.scheduled_jobs"), "card-title fw-bold"));
+      const refresh = button(
+        App.t("frontend.system.cron_refresh"),
+        async () => {
+          if (!isCurrent() || refresh.disabled) return;
+          refresh.disabled = true;
+          for (const handle of cronHistoryInfinite.values()) handle.destroy();
+          cronHistoryInfinite.clear();
+          try {
+            await cronInfinite?.reload();
+          } finally {
+            refresh.disabled = false;
+          }
+        },
+        "btn btn-sm btn-light-primary"
+      );
+      refresh.dataset.cronRefresh = "1";
+      listHead.append(refresh);
       listCard.append(listHead);
       const listBody = node("div", "", "card-body pt-0");
       listCard.append(listBody);
       panel.append(listCard);
       const wrap = node("div", "", "table-responsive");
       const t = node("table", "", "table table-row-dashed align-middle gy-5");
+      t.style.minWidth = "740px";
       const thead = node("thead");
       const tr = node("tr", "", "fw-semibold text-muted text-uppercase fs-7");
       [words.name, App.t("frontend.system.schedule_2"), words.next, words.status, words.actions].forEach(text =>
@@ -500,6 +539,7 @@
       thead.append(tr);
       t.append(thead);
       const body = node("tbody");
+      body.dataset.cronJobs = "1";
       t.append(body);
       wrap.append(t);
       listBody.append(wrap);
@@ -519,12 +559,13 @@
         historyRow.append(historyCell);
         const card = node("div", "", "card bg-light border-0 my-2");
         const cardBody = node("div", "", "card-body p-4");
-        cardBody.append(node("h4", words.history + " · " + job.name, "fw-bold mb-3"));
+        cardBody.append(node("h4", words.history + " · " + job.name, "fw-bold mb-3 text-break"));
         card.append(cardBody);
         historyCell.append(card);
         row.after(historyRow);
         const wrap = node("div", "", "table-responsive");
         const historyTable = node("table", "", "table table-sm table-row-dashed align-middle mb-0");
+        historyTable.style.minWidth = "700px";
         const head = node("thead");
         const headerRow = node("tr", "", "text-muted fs-7 text-uppercase");
         [words.time, words.status, "HTTP", App.t("frontend.system.duration"), words.response].forEach(value =>
@@ -533,12 +574,14 @@
         head.append(headerRow);
         historyTable.append(head);
         const historyBody = node("tbody");
+        historyBody.dataset.cronRuns = String(job._id);
         historyTable.append(historyBody);
         wrap.append(historyTable);
         cardBody.append(wrap);
         const appendRuns = runs => {
           for (const run of runs) {
             const item = node("tr");
+            item.dataset.cronRun = String(run._id);
             cell(item, formatted(run.finishedAt || run.createdAt));
             const state = node(
               "span",
@@ -582,6 +625,7 @@
       const appendJobs = items => {
         for (const job of items) {
           const row = node("tr");
+          row.dataset.cronJob = String(job._id);
           const info = node("div");
           const taskLabel =
             job.task === "http"
@@ -605,7 +649,7 @@
                             ? App.t("frontend.system.core_retention_cleanup_2")
                             : App.t("frontend.system.backup");
           info.append(
-            node("div", job.name, "fw-bold text-gray-900"),
+            node("div", job.name, "fw-bold text-gray-900 text-break"),
             node("span", taskLabel, "badge badge-light-primary mt-1")
           );
           cell(row, info);
@@ -672,7 +716,7 @@
                         method: "PATCH",
                         body: { enabled: !job.enabled }
                       });
-                      await cron();
+                      if (isCurrent()) await cron();
                     },
                     words.saved,
                     () => panel.querySelector("[data-cron-form-actions]")
@@ -685,7 +729,7 @@
                     async () => {
                       const result = await request("/api/admin/cron/" + job._id + "/run", { method: "POST" });
                       if (result.lastStatus === "failed") throw new Error(result.lastMessage || words.failed);
-                      await cron();
+                      if (isCurrent()) await cron();
                     },
                     words.saved,
                     () => panel.querySelector("[data-cron-form-actions]")
@@ -701,15 +745,20 @@
                   perform(
                     async () => {
                       await request("/api/admin/cron/" + job._id, { method: "DELETE" });
-                      row.classList.add("opacity-50");
-                      setTimeout(() => row.remove(), 900);
+                      if (!isCurrent()) return;
+                      cronHistoryInfinite.get(String(job._id))?.destroy();
+                      cronHistoryInfinite.delete(String(job._id));
+                      if (row.nextElementSibling?.dataset.cronHistory === String(job._id))
+                        row.nextElementSibling.remove();
+                      row.remove();
+                      empty(body);
                     },
                     words.removed,
                     actions
                   );
                 }
               }
-            ],
+            ].filter(item => canWrite || item.label === words.history),
             { label: words.actions }
           );
           cell(row, actions);
@@ -1411,6 +1460,8 @@
       },
       cleanup() {
         cronGeneration += 1;
+        cronPreviewController?.abort();
+        cronPreviewController = null;
         cronInfinite?.destroy();
         cronInfinite = null;
         for (const handle of cronHistoryInfinite.values()) handle.destroy();
