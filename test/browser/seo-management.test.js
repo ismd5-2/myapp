@@ -13,9 +13,14 @@ test(
   "SEO dashboard vi/en 390/1280: real draft/preview/publish/cancel, imports, XSS, reader rights and dirty realtime conflict",
   { timeout: 240000 },
   async () => {
-    const uri = process.env.WALLET_MONGO_URI || "";
-    assert.match(uri, /^mongodb:\/\/127\.0\.0\.1:2701[78]\/app_ci(?:_wallet)?$/);
-    await mongoose.connect(uri, { dbName: "app_ci_seo_browser" });
+    const uri = process.env.UI3_SEO_MONGO_URI || process.env.WALLET_MONGO_URI || "";
+    assert.ok(
+      /^mongodb:\/\/127\.0\.0\.1:2701[78]\/app_ci(?:_wallet)?$/.test(uri) || uri === "mongodb://127.0.0.1:37149/app_ci"
+    );
+    await mongoose.connect(uri, {
+      dbName: "app_ci_seo_browser",
+      directConnection: uri === "mongodb://127.0.0.1:37149/app_ci"
+    });
     await mongoose.connection.dropDatabase();
     const server = createApp().listen(0, "127.0.0.1");
     let browser;

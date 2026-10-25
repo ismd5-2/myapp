@@ -1,3 +1,7 @@
+## UI3-37 · 2026-10-25
+
+- SEO: Retry state loads, cancel obsolete loads and read-only previews/import validation, clean up initial-load sockets and prevent restore submission after leaving its confirmation. Keep draft/CAS/publication/ACL rules; clarify retained history scope in vi/en help. No Full CI.
+
 ## UI3-36 · 2026-10-25
 
 - SLO/Capacity: fix rejected threshold saves (supported object config type) and save/reload, snapshot Retry, superseded read cancellation and socket/ACK ordering; preserve drafts and clean up on departure. Explicit64-node snapshot limit/overflow and vi/en guide. Existing metric/alert/ACL rules retained. No Full CI.

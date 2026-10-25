@@ -3264,7 +3264,7 @@
     "published_revision": "Phiên bản công khai",
     "managed_pages": "Trang quản lý",
     "enabled": "Áp dụng cấu hình SEO đã xuất bản",
-    "workflow": "Lưu nháp → xem trước → xuất bản. Nội dung nháp chưa thay đổi website; xuất bản cần xác thực gần đây.",
+    "workflow": "Lưu nháp → xem trước → xuất bản. Nội dung nháp chưa thay đổi website; xuất bản cần xác thực gần đây. Nếu tải lỗi, chọn Thử lại. Rời SEO sẽ hủy thao tác khôi phục chưa xác nhận; thao tác đã gửi vẫn có thể hoàn tất.",
     "scope_hint": "SEO áp dụng cho trang chủ và các URL công khai được quản lý. Trang tài khoản, quản trị và API luôn giữ noindex.",
     "provider_hint": "Cấu hình SEO không chứng nhận trạng thái Google hay thứ hạng. Dùng Search Console để gửi sitemap và xem trạng thái thực tế.",
     "siteName": "Tên website",
@@ -3362,7 +3362,8 @@
     "too_large": "Dữ liệu SEO vượt giới hạn 128 KiB",
     "history_missing": "Không tìm thấy phiên bản khôi phục",
     "page_not_public": "URL chưa trả HTML HTTP 200 công khai. Kiểm tra trang và chuyển hướng trước khi xuất bản.",
-    "check_failed": "Không thể kiểm tra URL công khai lúc này."
+    "check_failed": "Không thể kiểm tra URL công khai lúc này.",
+    "retry": "Thử lại"
   },
   "mobile_app": {
     "title": "Ứng dụng Android",
