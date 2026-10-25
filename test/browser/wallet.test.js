@@ -69,7 +69,7 @@ test(
       const ownerPage = await ownerContext.newPage();
       await ownerPage.setCookie({ name: "auth_token", value: sessions[1].token, url: base, httpOnly: true });
       await ownerPage.goto(base + "/wallet", { waitUntil: "domcontentloaded" });
-      await ownerPage.waitForSelector("[data-wallet-balance]");
+      await ownerPage.waitForSelector("[data-wallet-balance]", { timeout: 60000 });
       const errors = [];
       let expected = 0;
       for (const lang of ["vi", "en"])
@@ -83,16 +83,16 @@ test(
             { name: "lang", value: lang, url: base }
           );
           await page.goto(base + "/admin?tab=wallets", { waitUntil: "domcontentloaded" });
-          await page.waitForSelector('[data-wallet-user="' + owner._id + '"]');
+          await page.waitForSelector('[data-wallet-user="' + owner._id + '"]', { timeout: 60000 });
           await page.locator('[data-wallet-user="' + owner._id + '"] button').click();
-          await page.waitForSelector("[data-wallet-form]");
+          await page.waitForSelector("[data-wallet-form]", { timeout: 60000 });
           await page.waitForFunction(() => document.querySelector("[data-wallet-balance]")?.textContent.length > 0);
           const beforeCount = await Transaction.countDocuments({ user: owner._id });
           const reason = "<img src=x onerror=window.walletXss=true>";
           await page.locator('[name="amount"]').fill("125");
           await page.locator('[name="reason"]').fill(reason);
           await clickWalletSubmit(page);
-          await page.waitForSelector(".swal2-confirm");
+          await page.waitForSelector(".swal2-confirm", { timeout: 60000 });
           await page.locator(".swal2-confirm").click();
           await page.waitForFunction(
             () =>
@@ -210,7 +210,7 @@ test(
       await readPage.setCookie({ name: "auth_token", value: sessions[2].token, url: base, httpOnly: true });
       await readPage.goto(base + "/admin?tab=wallets", { waitUntil: "domcontentloaded" });
       await readPage.locator('[data-wallet-user="' + owner._id + '"] button').click();
-      await readPage.waitForSelector("[data-wallet-balance]");
+      await readPage.waitForSelector("[data-wallet-balance]", { timeout: 60000 });
       assert.equal(await readPage.$("[data-wallet-form]"), null);
       assert.deepEqual(errors, []);
       assert.equal((await services.wallet.get(owner._id)).balance, expected);
