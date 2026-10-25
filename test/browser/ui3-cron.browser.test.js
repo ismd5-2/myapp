@@ -1,0 +1,380 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const mongoose = require("mongoose");
+const puppeteer = require("puppeteer-core");
+const createApp = require("../../app");
+const User = require("../../models/User");
+const Config = require("../../models/Config");
+const CronJob = require("../../models/CronJob");
+const CronRun = require("../../models/CronRun");
+const services = require("../../services");
+const cronHttp = require("../../services/cronHttp");
+const cache = require("../../services/cache");
+const cluster = require("../../services/realtimeCluster");
+const { httpClient } = require("../helpers/core-client");
+
+test(
+  "UI3 Cron server pages, nested history, preview lifecycle and ACL matrix",
+  {
+    skip: !process.env.UI3_CRON_MONGO_URI && "requires disposable UI3_CRON_MONGO_URI",
+    timeout: 240000
+  },
+  async t => {
+    assert.match(process.env.UI3_CRON_MONGO_URI, /^mongodb:\/\/127\.0\.0\.1:37099\/app_ci$/);
+    await mongoose.connect(process.env.UI3_CRON_MONGO_URI, { dbName: "app_ci_ui3_cron32" });
+    let server, browser;
+    t.mock.method(cronHttp, "runHttp", async () => ({ statusCode: 200, response: "<b>FIXTURE_RESPONSE</b>" }));
+    try {
+      await mongoose.connection.dropDatabase();
+      const makeUser = (name, role, grants = []) =>
+        User.create({
+          name,
+          username: name,
+          email: name + "@example.invalid",
+          passwordHash: "unused",
+          role,
+          permissions: { admin: grants },
+          settings: { loginAlerts: false }
+        });
+      const admin = await makeUser("ui3_cron_admin", "admin");
+      const reader = await makeUser("ui3_cron_reader", "user", ["cron.read"]);
+      const outsider = await makeUser("ui3_cron_none", "user");
+      const jobs = await CronJob.create(
+        Array.from({ length: 27 }, (_, i) => ({
+          name: "Job " + String(i).padStart(2, "0") + (i === 0 ? " <img src=x onerror=alert(1)>" : ""),
+          task: "http",
+          enabled: false,
+          schedule: { type: "interval", intervalSeconds: 60 },
+          request: { url: "https://example.com/fixture", method: "GET", saveResponse: true }
+        }))
+      );
+      await CronRun.create(
+        jobs.slice(0, 2).flatMap(job =>
+          Array.from({ length: 27 }, (_, i) => ({
+            job: job._id,
+            jobName: job.name,
+            task: "http",
+            status: "success",
+            httpStatus: 200,
+            message: "Run " + i,
+            response: "<img src=x onerror=alert(2)>",
+            startedAt: new Date(Date.now() - i * 1000),
+            finishedAt: new Date(Date.now() - i * 1000),
+            createdAt: new Date(Date.now() - i * 1000)
+          }))
+        )
+      );
+      await Config.create([
+        { key: "setup_completed", value: true, type: "boolean" },
+        { key: "analytics_enabled", value: false, type: "boolean" },
+        { key: "single_login_session", value: false, type: "boolean" }
+      ]);
+      await services.config.load();
+      server = createApp().listen(0, "127.0.0.1");
+      await new Promise(resolve => server.once("listening", resolve));
+      const base = "http://127.0.0.1:" + server.address().port;
+      services.realtime.init(server);
+      const session = await services.auth.createSession(admin, { get: () => "UI3 Cron", ip: "127.0.0.1" });
+      browser = await puppeteer.launch({
+        executablePath: process.env.PASSKEY_BROWSER_BIN || "/usr/bin/chromium-browser",
+        headless: true,
+        args: ["--no-sandbox", "--disable-dev-shm-usage"]
+      });
+      const errors = [];
+      const rows = "[data-cron-job]";
+      const runs = "[data-cron-run]";
+      const action = async (page, id, key) =>
+        page.evaluate(
+          (id, key) => {
+            const row = document.querySelector('[data-cron-job="' + id + '"]');
+            const entry = [...row.querySelectorAll(".dropdown-item")].find(el => el.textContent === App.t(key));
+            if (!entry) throw new Error("Missing action " + key);
+            entry.click();
+          },
+          String(id),
+          key
+        );
+      const leave = async page => {
+        await page.evaluate(() => document.querySelector('[data-admin-tab="users"]').click());
+        await page.waitForSelector("[data-admin-users-body]");
+      };
+      const scrollPage = async (page, selector) => {
+        await page.$eval(selector + ":last-child", el => el.scrollIntoView({ block: "end" }));
+        for (let i = 0; i < 4; i++) await page.mouse.wheel({ deltaY: 1400 });
+        await page.waitForFunction(sel => document.querySelectorAll(sel).length > 10, {}, selector);
+      };
+      for (const lang of ["vi", "en"])
+        for (const theme of ["light", "dark"])
+          for (const width of [320, 390, 1280]) {
+            require("../../middleware/rateLimit").reset();
+            const context = await browser.createBrowserContext(),
+              page = await context.newPage();
+            page.on("pageerror", error => errors.push(error.message));
+            await page.setViewport({ width, height: 844 });
+            await page.evaluateOnNewDocument(theme => localStorage.setItem("data-bs-theme", theme), theme);
+            await page.setCookie(
+              { name: "auth_token", value: session.token, url: base, httpOnly: true },
+              { name: "lang", value: lang, url: base }
+            );
+            const urls = [];
+            page.on("request", req => {
+              if (req.url().includes("/api/admin/cron")) urls.push(req.url());
+            });
+            const retry = lang === "en" && theme === "dark" && width === 320;
+            if (retry) {
+              const failed = new Set();
+              await page.setRequestInterception(true);
+              page.on("request", req => {
+                const url = new URL(req.url());
+                if (
+                  /\/api\/admin\/cron(?:\/[^/]+\/runs)?$/.test(url.pathname) &&
+                  req.method() === "GET" &&
+                  !failed.has(url.pathname)
+                ) {
+                  failed.add(url.pathname);
+                  void req.respond({
+                    status: 503,
+                    contentType: "application/json",
+                    body: JSON.stringify({ success: false, message: "Fixture retry" })
+                  });
+                } else void req.continue();
+              });
+            }
+            await page.goto(base + "/admin?tab=cron", { waitUntil: "networkidle0" });
+            if (retry)
+              await page.$eval("[data-cron-jobs]", el =>
+                el.closest(".card-body").querySelector("[data-app-infinite-status] button").click()
+              );
+            await page.waitForSelector(rows);
+            await page.waitForFunction(() => document.querySelectorAll("[data-cron-job]").length === 10);
+            assert.equal(
+              await page.$eval("[data-cron-jobs]", el => el.closest("table").dataset.appInfiniteRemote),
+              "1"
+            );
+            assert.equal(await page.$eval(rows, el => el.querySelectorAll("img").length), 0, "job name is text");
+            await scrollPage(page, rows);
+            await action(page, jobs[0]._id, "frontend.admin.history");
+            const history = '[data-cron-runs="' + jobs[0]._id + '"]';
+            if (retry) {
+              await page.waitForFunction(
+                sel =>
+                  document
+                    .querySelector(sel)
+                    ?.closest(".card-body")
+                    .querySelector("[data-app-infinite-status] button:not(.d-none)"),
+                {},
+                history
+              );
+              await page.$eval(history, el =>
+                el.closest(".card-body").querySelector("[data-app-infinite-status] button").click()
+              );
+            }
+            await page.waitForFunction(
+              sel => document.querySelector(sel)?.querySelectorAll("[data-cron-run]").length === 10,
+              {},
+              history
+            );
+            await scrollPage(page, history + " " + runs);
+            assert.equal(await page.$eval(history, el => el.querySelectorAll("img").length), 0, "response is text");
+            assert.ok(urls.some(url => /\/cron\?/.test(url) && url.includes("cursor=")));
+            assert.ok(urls.some(url => url.includes("/runs?") && url.includes("cursor=")));
+            assert.equal(
+              await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1),
+              false,
+              lang + theme + width
+            );
+            await page.$eval("[data-cron-preview]", el => el.click());
+            await page.waitForFunction(() => document.querySelector("[data-cron-preview-items] .badge"));
+            // Refresh preserves an edited form while destroying nested paging owners.
+            await page.$eval("[data-cron-form] input", el => {
+              el.value = "unsaved draft";
+            });
+            await page.$eval("[data-cron-refresh]", el => el.click());
+            await page.waitForFunction(
+              () => !document.querySelector("[data-cron-history]") && document.querySelector("[data-cron-job]")
+            );
+            assert.equal(await page.$eval("[data-cron-form] input", el => el.value), "unsaved draft");
+            assert.equal(await page.$$eval("[data-app-infinite-sentinel]", els => els.length), 1);
+            await page.screenshot({
+              path: "/tmp/ui3-cron32-" + lang + "-" + theme + "-" + width + ".png",
+              fullPage: true
+            });
+            if (retry) {
+              // Close pending nested history: its signal aborts and a late page cannot append.
+              await page.evaluate(() => {
+                window.cronOriginal = App.request;
+                App.request = (url, options) =>
+                  url.includes("/runs?")
+                    ? new Promise(resolve => {
+                        window.cronHistoryRead = { resolve, signal: options.signal };
+                      })
+                    : cronOriginal(url, options);
+              });
+              await action(page, jobs[0]._id, "frontend.admin.history");
+              await page.waitForFunction(() => window.cronHistoryRead);
+              assert.equal(
+                await page.$$eval("[data-cron-history] [data-app-infinite-status]:not(.d-none)", els => els.length),
+                1
+              );
+              await action(page, jobs[0]._id, "frontend.admin.history");
+              assert.equal(await page.evaluate(() => cronHistoryRead.signal.aborted), true);
+              await page.evaluate(() => {
+                cronHistoryRead.resolve({ data: { items: [], nextCursor: null } });
+                App.request = cronOriginal;
+              });
+              assert.equal(await page.$$eval("[data-cron-history]", els => els.length), 0);
+              await page.evaluate(() => {
+                window.cronOriginal = App.request;
+                window.cronToasts = [];
+                window.cronToast = App.toast;
+                App.toast = (message, error) => cronToasts.push({ message, error });
+                App.request = (url, options) =>
+                  url.endsWith("/cron/preview")
+                    ? Promise.reject(new Error("Fixture preview retry"))
+                    : cronOriginal(url, options);
+                document.querySelector("[data-cron-preview]").click();
+              });
+              await page.waitForFunction(() =>
+                cronToasts.some(item => item.error && item.message === "Fixture preview retry")
+              );
+              await page.evaluate(() => {
+                App.request = cronOriginal;
+                App.toast = cronToast;
+              });
+              // Delay preview responses even after abort to prove the generation/signal guard.
+              await page.evaluate(() => {
+                window.cronOriginal = App.request;
+                window.cronPending = [];
+                App.request = (url, options) =>
+                  url.endsWith("/cron/preview")
+                    ? new Promise(resolve => cronPending.push({ resolve, signal: options.signal }))
+                    : cronOriginal(url, options);
+                document.querySelector("[data-cron-preview]").click();
+                document.querySelector("[data-cron-preview]").click();
+              });
+              assert.equal(await page.evaluate(() => cronPending[0].signal.aborted), true);
+              await page.evaluate(() => cronPending[1].resolve({ data: { times: ["2031-01-01T00:00:00Z"] } }));
+              await page.waitForFunction(() =>
+                document.querySelector("[data-cron-preview-items]").textContent.includes("2031")
+              );
+              await page.evaluate(() => cronPending[0].resolve({ data: { times: ["2030-01-01T00:00:00Z"] } }));
+              assert.equal(await page.$eval("[data-cron-preview-items]", el => el.textContent.includes("2030")), false);
+              await page.evaluate(() => document.querySelector("[data-cron-preview]").click());
+              await leave(page);
+              assert.equal(await page.evaluate(() => cronPending[2].signal.aborted), true);
+              await page.evaluate(() => {
+                cronPending[2].resolve({ data: { times: ["2032-01-01T00:00:00Z"] } });
+                App.request = cronOriginal;
+              });
+              assert.equal(await page.$$eval("[data-cron-jobs]", els => els.length), 0);
+              // Reenter with the initial jobs request held, then leave.
+              await page.evaluate(() => {
+                App.request = (url, options = {}) =>
+                  url.startsWith("/api/admin/cron?")
+                    ? new Promise(resolve => {
+                        window.cronRead = { resolve, signal: options.signal };
+                      })
+                    : cronOriginal(url, options);
+                document.querySelector('[data-admin-tab="system"]').click();
+              });
+              await page.waitForSelector('[data-admin-subtab="cron"]');
+              await page.evaluate(() => document.querySelector('[data-admin-subtab="cron"]').click());
+              await page.waitForFunction(() => window.cronRead);
+              await leave(page);
+              assert.equal(await page.evaluate(() => cronRead.signal.aborted), true);
+              await page.evaluate(() => {
+                cronRead.resolve({ data: { items: [], nextCursor: null } });
+                App.request = cronOriginal;
+              });
+            }
+            await context.close();
+            t.diagnostic(lang + "/" + theme + "/" + width + " PASS");
+          }
+      // Real mutations use existing handlers; no scheduler or external HTTP network.
+      require("../../middleware/rateLimit").reset();
+      const page = await browser.newPage();
+      await page.setCookie({ name: "auth_token", value: session.token, url: base, httpOnly: true });
+      await page.goto(base + "/admin?tab=cron", { waitUntil: "networkidle0" });
+      await action(page, jobs[0]._id, "admin.run");
+      await page.waitForFunction(() => document.querySelector("[data-cron-job]")?.textContent.includes("200"));
+      assert.equal((await CronJob.findById(jobs[0]._id)).lastStatus, "success");
+      await action(page, jobs[0]._id, "admin.edit");
+      await page.$eval("[data-cron-form] input", el => {
+        el.value = "Job 00 edited";
+      });
+      await page.$eval("[data-cron-form] form", el => el.requestSubmit());
+      await page.waitForFunction(() =>
+        document.querySelector("[data-cron-job]")?.textContent.includes("Job 00 edited")
+      );
+      assert.equal((await CronJob.findById(jobs[0]._id)).name, "Job 00 edited");
+      await action(page, jobs[0]._id, "frontend.admin.history");
+      await page.waitForSelector('[data-cron-runs="' + jobs[0]._id + '"]');
+      await page.evaluate(() => {
+        App.confirm = async () => false;
+      });
+      await action(page, jobs[0]._id, "admin.delete");
+      assert.ok(await CronJob.exists({ _id: jobs[0]._id }));
+      await page.evaluate(() => {
+        App.confirm = async () => true;
+      });
+      await action(page, jobs[0]._id, "admin.delete");
+      await page.waitForFunction(
+        id => !document.querySelector('[data-cron-job="' + id + '"]'),
+        {},
+        String(jobs[0]._id)
+      );
+      assert.equal(await CronRun.countDocuments({ job: jobs[0]._id }), 0);
+      assert.equal(await page.$$eval("[data-cron-history]", els => els.length), 0);
+      await page.close();
+      for (const user of [reader, outsider]) {
+        require("../../middleware/rateLimit").reset();
+        const auth = await services.auth.createSession(user, { get: () => "UI3 Cron ACL", ip: "127.0.0.1" });
+        const client = await httpClient(base, auth.token);
+        const paths = [
+          ["/api/admin/cron?limit=10", "GET"],
+          ["/api/admin/cron/" + jobs[1]._id + "/runs?paged=1&limit=10", "GET"],
+          ["/api/admin/cron/preview", "POST"],
+          ["/api/admin/cron", "POST"],
+          ["/api/admin/cron/" + jobs[1]._id, "PATCH"],
+          ["/api/admin/cron/" + jobs[1]._id + "/run", "POST"],
+          ["/api/admin/cron/" + jobs[1]._id, "DELETE"]
+        ];
+        const statuses = [];
+        for (const [url, method] of paths)
+          statuses.push((await client.request(url, method, method === "GET" ? undefined : {})).status);
+        assert.deepEqual(
+          statuses,
+          user === reader ? [200, 200, 403, 403, 403, 403, 403] : [403, 403, 403, 403, 403, 403, 403]
+        );
+        if (user === reader) {
+          const page = await browser.newPage();
+          await page.setViewport({ width: 320, height: 844 });
+          await page.setCookie({ name: "auth_token", value: auth.token, url: base, httpOnly: true });
+          await page.goto(base + "/admin?tab=cron", { waitUntil: "networkidle0" });
+          await page.waitForSelector("[data-cron-job]");
+          assert.equal(await page.$eval("[data-cron-form]", el => getComputedStyle(el).display), "none");
+          assert.equal(
+            await page.$$eval("[data-cron-job] .dropdown-item", els =>
+              els.every(el => el.textContent === App.t("frontend.admin.history"))
+            ),
+            true
+          );
+          await action(page, jobs[1]._id, "frontend.admin.history");
+          await page.waitForSelector("[data-cron-run]");
+          await page.close();
+        }
+      }
+      assert.deepEqual(errors, []);
+    } finally {
+      await browser?.close();
+      await services.cron.stop({ timeoutMs: 1000 });
+      services.realtime.close();
+      await cluster.stop();
+      await cache.stop();
+      if (server?.listening) await new Promise(resolve => server.close(resolve));
+      await mongoose.connection.dropDatabase().catch(() => {});
+      await mongoose.disconnect();
+    }
+  }
+);

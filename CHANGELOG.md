@@ -1,5 +1,9 @@
 ## Android Agent 0.6.19 — OAuth2 token grants · 2026-10-25
 
+## UI3-32 · 2026-10-25
+
+- Cron: cancel obsolete schedule previews, preserve draft on list Refresh, reflect read/write grants and dispose nested history when deleting a job. Existing server pagination and scheduler rules retained; vi/en help updated. No Full CI.
+
 ## UI3-31 — Operations monitor/diagnostics lifecycle · 2026-10-25
 
 Baseline main/VPS2/production7548013 verified, no overlapping UI3 PR/deploy. Operations returns teardown immediately; snapshot Retry/reconnect, read cancellation, socket-before-HTTP ordering and grant-aware controls retain existing APIs/settings/audit. Monitor is one latest snapshot; Preflight is a fixed set of environment/storage/Mongo/setup/updater/SMTP checks, not growing history, so no fake cursor/infinite pager is introduced. Isolated Mongo37089 and controlled health/backup probes only. Production authenticated visual acceptance remains separate. Next Admin: Cron/Backups. No FullCI. Production storage963MB at baseline requires the existing deploy storage gate; no global manual prune/volume deletion.

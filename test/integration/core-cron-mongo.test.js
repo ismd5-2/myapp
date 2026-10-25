@@ -6,12 +6,12 @@ const CronRun = require("../../models/CronRun");
 const cron = require("../../services/cron");
 const http = require("../../services/cronHttp");
 const { until } = require("../helpers/core-client");
-const uri = process.env.MONGO_URI || "";
+const uri = process.env.UI3_CRON_MONGO_URI || process.env.MONGO_URI || "";
 
 test(
   "cron recovers interrupted leases without overlapping live runs or accepting stale completion",
   {
-    skip: !/^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/.test(uri) && "requires disposable app_ci MongoDB"
+    skip: !/^mongodb:\/\/127\.0\.0\.1:(?:27017|37099)\/app_ci$/.test(uri) && "requires disposable app_ci MongoDB"
   },
   async () => {
     await mongoose.connect(uri.replace(/app_ci$/, "app_ci_core_cron"));
