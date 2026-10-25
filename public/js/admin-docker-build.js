@@ -30,7 +30,7 @@ window.renderDockerBuild = (host, changed) => {
   table.dataset.ui3DockerHistory = "build";
   const head = el("thead");
   const th = el("tr");
-  for (const key of ["service", "mode", "status", "source", "actions"]) th.append(el("th", t(key)));
+  for (const key of ["service", "mode", "status", "source", "actions"]) th.append(el("th", t(key), "min-w-100px"));
   head.append(th);
   const rows = el("tbody");
   table.append(head, rows);

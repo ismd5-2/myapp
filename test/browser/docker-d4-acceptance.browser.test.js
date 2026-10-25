@@ -33,7 +33,8 @@ test(
   "real Chromium: Docker D4 Metronic UI, permission, vi/en, cancel/confirm, log XSS, socket reconnect",
   { timeout: 180000 },
   async () => {
-    assert.match(process.env.MONGO_URI || "", /^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/);
+    const mongoUri = process.env.UI3_DOCKER_MONGO_URI || process.env.MONGO_URI || "";
+    assert.match(mongoUri, /^mongodb:\/\/127\.0\.0\.1:(?:27017|37069)\/app_ci$/);
     const originalEnv = { APP_URL: process.env.APP_URL, RELEASE_SHA: process.env.RELEASE_SHA };
     const original = { available: updater.available, run: updater.run };
     process.env.RELEASE_SHA = releaseSha;
@@ -45,7 +46,7 @@ test(
       hostStatus = "queued";
     const failures = [];
     try {
-      await mongoose.connect(process.env.MONGO_URI, { dbName: "app_ci_docker_d4_browser_acceptance" });
+      await mongoose.connect(mongoUri, { dbName: "app_ci_docker_d4_browser_acceptance" });
       await mongoose.connection.dropDatabase();
       updater.available = async () => true;
       updater.run = async command => {

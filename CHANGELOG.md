@@ -1,5 +1,10 @@
 ## Android Agent 0.6.19 — OAuth2 token grants · 2026-10-25
 
+## UI3-29 — Docker inventory and history lifecycle · 2026-10-25
+
+Baseline main/VPS2/production 1b159d3 verified. Remove duplicate initial inventory reload; unchanged watch acknowledgements update summary without resetting the pager, and transient watch busy no longer marks a healthy host offline. Operation history heading wraps on narrow screens. All three existing cursor owners, APIs, owner-scoped history, grants and mutation safeguards remain intact. Dedicated Mongo fixture port 37069 and Chromium vi/en × light/dark × 320/390/1280, related Docker regressions and Fast CI are release gates; final evidence recorded in release PR. Next Admin priority: Admin Operations / Outbox. Production authenticated visual acceptance remains separate. No Full CI.
+
+
 Postman adds explicit HTTPS client_credentials and refresh_token requests, client_secret_basic/client_secret_post/public-refresh authentication, encrypted named profiles/token receipts, expiry/scope metadata and confirmed application to one selected environment variable. Returned token config binding is checked before reuse; refresh rotation is retained, while failures never silently overwrite an applied environment token. No redirects/TLS override/automatic retry or automatic refresh. Browser authorization-code/PKCE, gRPC and scripting remain future work. Preserve 0.6.18 navigation/updater changes. Native tests/build/lint, Fast/Android Agent CI and VPS2 signing/publish are release gates; physical/provider acceptance remains separate. No Full CI.
 
 ## UI3-28 — Explorer initialization / Workbench acceptance · 2026-10-25
