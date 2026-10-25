@@ -289,8 +289,11 @@ window.renderDockerInventory = (panel, options = {}) => {
     if (!active() || !socket?.connected || document.hidden) return;
     socket.emit("system:docker-inventory-watch", "summary", response => {
       if (!active()) return;
-      if (response?.error) render(null);
-      else render(response);
+      if (response?.error === "busy") return;
+      if (!response || response.error) render(null);
+      else if (inventory && (inventory.status !== response.status || inventory.collectedAt !== response.collectedAt))
+        render(response);
+      else updateMetadata(response);
     });
   }
   function disconnect() {
@@ -315,7 +318,6 @@ window.renderDockerInventory = (panel, options = {}) => {
   socket?.on("disconnect", disconnect);
   socket?.on("system:docker-inventory", render);
   document.addEventListener("visibilitychange", visibility);
-  void reload();
   if (socket?.connected) watch();
 
   return () => {

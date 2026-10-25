@@ -10,7 +10,7 @@ window.renderDockerOperations = (host, changed) => {
   };
   const card = el("section", "", "card border mt-6");
   const body = el("div", "", "card-body p-4 p-lg-6");
-  const title = el("div", "", "d-flex align-items-center justify-content-between gap-3 mb-4");
+  const title = el("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4");
   title.append(el("h3", t("history"), "fw-bold fs-4"));
   const refresh = el("button", t("refresh"), "btn btn-sm btn-light");
   refresh.type = "button";
@@ -22,7 +22,7 @@ window.renderDockerOperations = (host, changed) => {
   const head = el("thead");
   const tr = el("tr");
   for (const key of ["action", "target", "host", "status", "time", "actions"]) {
-    tr.append(el("th", t(key), "text-muted fw-semibold"));
+    tr.append(el("th", t(key), "text-muted fw-semibold min-w-100px"));
   }
   head.append(tr);
   const rows = el("tbody");
