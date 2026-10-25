@@ -174,6 +174,59 @@ async function list() {
   }
 }
 
+// Inventory uses provider pages; legacy list/retention keeps newest-first scans.
+async function page({ limit = 10, cursor, signal } = {}) {
+  const current = settings();
+  const scope = crypto
+    .createHash("sha256")
+    .update(JSON.stringify([current.endpoint, current.region, current.bucket, current.prefix]))
+    .digest("hex");
+  let token;
+  if (cursor !== undefined) {
+    try {
+      const parsed = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
+      if (parsed.scope !== scope || typeof parsed.token !== "string" || !parsed.token || parsed.token.length > 4096)
+        throw new Error("Invalid cursor");
+      token = parsed.token;
+    } catch {
+      throw new AppError(400, "errors.validation");
+    }
+  }
+  const s3 = client();
+  const readSignal = signal ? AbortSignal.any([signal, AbortSignal.timeout(30000)]) : AbortSignal.timeout(30000);
+  try {
+    const items = [];
+    const seen = new Set([token]);
+    let next;
+    do {
+      const result = await s3.send(
+        new ListObjectsV2Command({
+          Bucket: current.bucket,
+          Prefix: current.prefix,
+          MaxKeys: limit,
+          ContinuationToken: token
+        }),
+        { abortSignal: readSignal }
+      );
+      for (const item of result.Contents || []) {
+        if (!item.Key?.startsWith(current.prefix) || !item.Key.endsWith(".qit.enc")) continue;
+        const id = item.Key.slice(current.prefix.length, -8);
+        if (safeBackupId(id)) items.push({ id, bytes: item.Size, at: item.LastModified });
+      }
+      next = result.NextContinuationToken;
+      if (next && (seen.has(next) || next.length > 4096)) throw new Error("Invalid remote continuation token");
+      seen.add(next);
+      token = next;
+    } while (!items.length && next);
+    return {
+      items,
+      nextCursor: next ? Buffer.from(JSON.stringify({ scope, token: next })).toString("base64url") : null
+    };
+  } finally {
+    s3.destroy();
+  }
+}
+
 async function removeUnlocked(id, s3 = null) {
   if (!safeBackupId(id)) throw new AppError(400, "errors.validation");
   const own = !s3;
@@ -332,6 +385,7 @@ module.exports = {
   upload,
   uploadUnlocked,
   list,
+  page,
   importBackup,
   verify,
   prune,

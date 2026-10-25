@@ -450,7 +450,22 @@ router.put("/backups/offsite/settings", async (req, res) => {
   res.apiSuccess(result);
 });
 router.post("/backups/offsite/test", async (req, res) => res.apiSuccess(await services.backupOffsite.test()));
-router.get("/backups/offsite/list", async (req, res) => res.apiSuccess(await services.backupOffsite.list()));
+router.get("/backups/offsite/list", async (req, res) => {
+  if (req.query.limit === undefined && req.query.cursor === undefined)
+    return res.apiSuccess(await services.backupOffsite.list());
+  const limit = validation.integer(req.query.limit, { min: 1, max: 100, fallback: 10 });
+  const cursor = req.query.cursor;
+  if (cursor !== undefined && (typeof cursor !== "string" || !cursor || cursor.length > 8192))
+    throw new AppError(400, "errors.validation");
+  const controller = new AbortController();
+  const onClose = () => controller.abort();
+  res.once("close", onClose);
+  try {
+    return res.apiSuccess(await services.backupOffsite.page({ limit, cursor, signal: controller.signal }));
+  } finally {
+    res.off("close", onClose);
+  }
+});
 router.post("/backups/offsite/prune", async (req, res) => {
   const keep = validation.integer(req.body.keep, { min: 1, max: 365, fallback: null });
   if (!keep) throw new AppError(400, "errors.validation");

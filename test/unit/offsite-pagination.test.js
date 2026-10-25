@@ -1,0 +1,139 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const path = require("node:path");
+const os = require("node:os");
+const { S3Client } = require("@aws-sdk/client-s3");
+const offsite = require("../../services/backupOffsite");
+test("Offsite native pages bind provider token to destination and destroy clients on error/abort", async t => {
+  const previous = globalThis.configs;
+  globalThis.configs = {
+    backup_s3_bucket: "fixture",
+    backup_s3_prefix: "ui3/",
+    backup_s3_access_key: "fixture",
+    backup_s3_secret_key: "fixture"
+  };
+  t.after(() => {
+    globalThis.configs = previous;
+  });
+  const calls = [];
+  let destroyed = 0,
+    fail = false;
+  t.mock.method(S3Client.prototype, "destroy", () => {
+    destroyed++;
+  });
+  t.mock.method(S3Client.prototype, "send", async (command, options) => {
+    calls.push(command.input);
+    if (fail || options.abortSignal.aborted) throw new Error("fixture aborted");
+    return {
+      Contents: [
+        { Key: "ui3/2026-10-25T00-00-00-000Z.qit.enc", Size: 17, LastModified: new Date() },
+        { Key: "ui3/2026-10-25T00-00-00-001Z" },
+        { Key: "other/2026-10-25T00-00-00-002Z.qit.enc" },
+        { Key: "ui3/../../secret.qit.enc" }
+      ],
+      NextContinuationToken: command.input.ContinuationToken ? undefined : "opaque+/token="
+    };
+  });
+  const first = await offsite.page({ limit: 10 });
+  assert.equal(first.items.length, 1);
+  assert.equal(calls[0].MaxKeys, 10);
+  assert.equal(calls[0].Bucket, "fixture");
+  const second = await offsite.page({ limit: 10, cursor: first.nextCursor });
+  assert.equal(calls[1].ContinuationToken, "opaque+/token=");
+  assert.equal(second.nextCursor, null);
+  assert.equal(destroyed, 2);
+  for (const cursor of ["!!", Buffer.from(JSON.stringify({ scope: "wrong", token: "x" })).toString("base64url")])
+    await assert.rejects(() => offsite.page({ cursor }), { statusCode: 400 });
+  globalThis.configs.backup_s3_prefix = "changed/";
+  await assert.rejects(() => offsite.page({ cursor: first.nextCursor }), { statusCode: 400 });
+  const signal = AbortSignal.abort();
+  await assert.rejects(() => offsite.page({ signal }), /fixture aborted/);
+  assert.equal(destroyed, 3);
+  fail = true;
+  await assert.rejects(() => offsite.page(), /fixture aborted/);
+  assert.equal(destroyed, 4);
+});
+test("Legacy offsite list and retention still use all provider pages and newest-first ordering", async t => {
+  const previous = globalThis.configs;
+  globalThis.configs = {
+    backup_s3_bucket: "fixture",
+    backup_s3_prefix: "ui3/",
+    backup_s3_access_key: "fixture",
+    backup_s3_secret_key: "fixture"
+  };
+  t.after(() => {
+    globalThis.configs = previous;
+  });
+  const removed = [];
+  t.mock.method(S3Client.prototype, "send", async command => {
+    if (command.constructor.name === "DeleteObjectCommand") {
+      removed.push(command.input.Key);
+      return {};
+    }
+    const number = command.input.ContinuationToken ? 2 : 1;
+    return {
+      Contents: [
+        { Key: "ui3/2026-10-2" + number + "T00-00-00-000Z.qit.enc", LastModified: new Date("2026-10-2" + number) }
+      ],
+      NextContinuationToken: number === 1 ? "next" : undefined
+    };
+  });
+  assert.deepEqual(
+    (await offsite.list()).map(item => item.id),
+    ["2026-10-22T00-00-00-000Z", "2026-10-21T00-00-00-000Z"]
+  );
+  assert.deepEqual((await offsite.pruneUnlocked(1)).removed, ["2026-10-21T00-00-00-000Z"]);
+  assert.deepEqual(removed, ["ui3/2026-10-21T00-00-00-000Z.qit.enc"]);
+});
+test("Offsite encrypted archive roundtrip authenticates bytes and rejects tampering", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "ui3-offsite34-"));
+  const oldKey = process.env.BACKUP_ENCRYPTION_KEY;
+  process.env.BACKUP_ENCRYPTION_KEY = "1".repeat(64);
+  try {
+    const input = path.join(dir, "input"),
+      encrypted = path.join(dir, "encrypted"),
+      output = path.join(dir, "output");
+    await fs.writeFile(input, "UI3 offsite fixture");
+    await offsite.encrypt(input, encrypted);
+    await offsite.decrypt(encrypted, output);
+    assert.equal(await fs.readFile(output, "utf8"), "UI3 offsite fixture");
+    const bytes = await fs.readFile(encrypted);
+    bytes[bytes.length - 1] ^= 1;
+    await fs.writeFile(encrypted, bytes);
+    await assert.rejects(() => offsite.decrypt(encrypted, output));
+  } finally {
+    if (oldKey === undefined) delete process.env.BACKUP_ENCRYPTION_KEY;
+    else process.env.BACKUP_ENCRYPTION_KEY = oldKey;
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("Filtered-empty provider pages advance within one read budget and repeated tokens fail", async t => {
+  const previous = globalThis.configs;
+  globalThis.configs = {
+    backup_s3_bucket: "fixture",
+    backup_s3_prefix: "ui3/",
+    backup_s3_access_key: "fixture",
+    backup_s3_secret_key: "fixture"
+  };
+  t.after(() => {
+    globalThis.configs = previous;
+  });
+  const signals = [],
+    tokens = [];
+  let repeat = false;
+  t.mock.method(S3Client.prototype, "send", async (command, options) => {
+    signals.push(options.abortSignal);
+    tokens.push(command.input.ContinuationToken);
+    if (!command.input.ContinuationToken || repeat)
+      return { Contents: [{ Key: "ui3/not-a-backup" }], NextContinuationToken: "next" };
+    return { Contents: [{ Key: "ui3/2026-10-25T00-00-00-000Z.qit.enc" }] };
+  });
+  assert.equal((await offsite.page()).items.length, 1);
+  assert.deepEqual(tokens, [undefined, "next"]);
+  assert.equal(signals[0], signals[1], "one 30s budget covers skipped pages");
+  repeat = true;
+  await assert.rejects(() => offsite.page(), /Invalid remote continuation token/);
+});

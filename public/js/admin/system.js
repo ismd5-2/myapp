@@ -44,6 +44,7 @@
     let sshCleanup = null;
     let operationsCleanup = null;
     let backupInfinite = null;
+    let backupOffsiteCleanup = null;
     let backupController = null;
     let backupGeneration = 0;
     function stopSystemLogsLive() {
@@ -785,6 +786,8 @@
     }
     async function backups() {
       backupController?.abort();
+      backupOffsiteCleanup?.();
+      backupOffsiteCleanup = null;
       backupInfinite?.destroy();
       backupInfinite = null;
       const controller = new AbortController();
@@ -1004,6 +1007,9 @@
         .renderOffsiteSettings(offsiteHost, vi, {
           canWrite,
           isActive: active,
+          onCleanup: cleanup => {
+            backupOffsiteCleanup = cleanup;
+          },
           request: async (url, options = {}) => ({
             data: await (["GET", "HEAD"].includes(String(options.method || "GET").toUpperCase())
               ? read(url, options)
@@ -1526,6 +1532,8 @@
         }
       },
       cleanup() {
+        backupOffsiteCleanup?.();
+        backupOffsiteCleanup = null;
         backupGeneration += 1;
         backupController?.abort();
         backupController = null;
