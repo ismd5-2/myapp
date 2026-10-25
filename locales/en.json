@@ -2307,7 +2307,8 @@
       "recent_tasks": "Recent tasks",
       "no_background_tasks_have_been_recorded_yet": "No background tasks have been recorded yet.",
       "duration": "Duration: ",
-      "processing": "Processing…"
+      "processing": "Processing…",
+      "retry_summary": "Retry summary"
     },
     "trash": {
       "restore_records_or_delete_permanently_default_retention_is_30_day": "Restore records or delete permanently. Default retention is 30 days, configured in Data Retention. Addon resources show only your own records.",
@@ -3921,7 +3922,7 @@
     "tasks": {
       "purpose": "Background Task Center monitors backup, restore, addon installation, data export, scheduled jobs, and analytics work. It reports task progress rather than providing unrestricted task execution.",
       "prerequisites": "Requires system.read; viewing tasks does not authorize running or retrying them.\nCollect the task ID, start time, and originating operation for accurate investigation.\nFor mutating tasks, verify data backup and worker health before responding to a failure.",
-      "controls": "Running / Success / Failed: distinguish active processing, successful completion, and errors.\nRecent Tasks: type, start timestamp, duration, and current result.\nCron Running, Analytics Queue, Failed in 24h: consolidated background-work metrics.\nRealtime indicator: confirms the status stream is connected, not that each worker is healthy.",
+      "controls": "Running / Success / Failed: distinguish active processing, successful completion, and errors.\nRecent Tasks: type, start timestamp, duration, and current result.\nCron Running, Analytics Queue, Failed in 24h: consolidated background-work metrics.\nRealtime indicator: confirms the status stream is connected, not that each worker is healthy. Refresh reloads summary/history and retries realtime subscription; use Retry summary after load errors. History loads10 rows at80% scroll. Realtime updates up to50 recent tasks; older loaded rows require Refresh. Leaving cancels reads and unsubscribes realtime.",
       "steps": "Open System → Tasks and inspect overall metrics.\nLocate the correct backup/restore/addon/export/cron job using type and timestamp.\nRead the state, run duration, attempts if available, and latest error.\nIf running, observe changes through realtime updates; silence alone is not proof that work is stuck.\nFor failed tasks, navigate to the originating feature to inspect domain-specific errors.\nDo not repeat the original operation until the old task is confirmed complete or safely abandoned.\nVerify final data or service state in the relevant feature rather than relying on the green badge alone.",
       "scenario": "Example: after initiating a backup, locate the matching task. Wait for success, then open Backups to verify that the snapshot exists and has been checked; task success does not prove restore readiness.",
       "verification": "The task has a matching timestamp and its state progresses to a final result.\nValidate the resulting backup, import, export, or addon operation in its original module.\nCompare failure metrics and alerts over the following period.",

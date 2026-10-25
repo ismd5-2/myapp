@@ -131,10 +131,10 @@ test("UI3 System Tasks separates realtime snapshot from server cursor history", 
   const router = source("routers/admin.js");
   assert.match(system, /App\.ui\.remoteTable\(/);
   assert.match(system, /\/api\/admin\/system\/tasks\/history\?/);
-  assert.match(system, /fetchPage: \(\{ cursor, limit, signal \}\)/);
+  assert.match(system, /fetchPage: (?:async )?\(\{ cursor, limit, signal \}\)/);
   assert.match(system, /pager\.reload\(\)/);
   assert.match(system, /pager\.destroy\(\)/);
-  assert.match(system, /socket\?\.off\("system:tasks", render\)/);
+  assert.match(system, /socket\?\.off\("system:tasks", onTasks\)/);
   assert.doesNotMatch(system, /App\.infiniteTable\(/);
   assert.match(service, /async function history\(\{ cursor = null, limit = 10 \} = \{\}\)/);
   assert.match(service, /nextCursor: docs\.length > safeLimit/);

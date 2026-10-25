@@ -2307,7 +2307,8 @@
       "recent_tasks": "Tác vụ gần đây",
       "no_background_tasks_have_been_recorded_yet": "Chưa có tác vụ nền nào được ghi nhận.",
       "duration": "Thời lượng: ",
-      "processing": "Đang xử lý…"
+      "processing": "Đang xử lý…",
+      "retry_summary": "Thử lại tổng quan"
     },
     "trash": {
       "restore_records_or_delete_permanently_default_retention_is_30_day": "Khôi phục dữ liệu hoặc xóa vĩnh viễn. Mặc định tự dọn sau 30 ngày; thời gian giữ được quản lý tại Lưu giữ dữ liệu. Resource addon chỉ hiển thị dữ liệu của chính bạn.",
@@ -3921,7 +3922,7 @@
     "tasks": {
       "purpose": "Trung tâm tác vụ nền hiển thị tiến trình sao lưu, khôi phục, cài addon, xuất dữ liệu và cron/analytics queue. Đây là bảng quan sát tiến độ; không phải nút tạo thêm task hoặc chạy lại tùy ý.",
       "prerequisites": "Cần quyền system.read; truy cập màn hình tác vụ không tự cấp quyền chạy tác vụ.\nBiết mã task, thời điểm khởi chạy và thao tác nguồn để tra cứu chính xác.\nNếu tác vụ thay đổi dữ liệu, xác minh bản sao lưu và trạng thái của dịch vụ trước khi xử lý lỗi.",
-      "controls": "Running / Success / Failed: phân biệt đang chạy, kết thúc thành công và đã thất bại.\nRecent Tasks: hiển thị loại tác vụ, thời gian bắt đầu, thời lượng và trạng thái.\nCron Running, Analytics Queue và Failed in 24h: tổng hợp tình trạng hàng đợi.\nRealtime connection: chỉ báo khả năng nhận cập nhật trực tiếp, không chứng minh worker đang chạy.",
+      "controls": "Running / Success / Failed: phân biệt đang chạy, kết thúc thành công và đã thất bại.\nRecent Tasks: hiển thị loại tác vụ, thời gian bắt đầu, thời lượng và trạng thái.\nCron Running, Analytics Queue và Failed in 24h: tổng hợp tình trạng hàng đợi.\nRealtime connection: chỉ báo khả năng nhận cập nhật trực tiếp, không chứng minh worker đang chạy. Làm mới tải lại tổng quan, lịch sử và đăng ký realtime; Thử lại tổng quan khi tải lỗi. Lịch sử tải 10 dòng mỗi lần ở ngưỡng cuộn 80%. Realtime cập nhật tối đa 50 tác vụ gần nhất; các dòng cũ hơn cần Làm mới. Rời tab hủy request đọc và bỏ đăng ký realtime.",
       "steps": "Mở Hệ Thống → Tác vụ và kiểm tra KPI tổng quan.\nXác định task cần tra bằng loại (backup/restore/addon/export/cron) hoặc thời điểm bắt đầu.\nĐọc trạng thái, thời gian và thông tin lỗi cuối nếu có.\nNếu task đang chạy, theo dõi realtime; chưa thấy kết quả không đồng nghĩa bị treo.\nNếu task thất bại, chuyển đến màn hình tạo tác vụ tương ứng để xem log và nguyên nhân.\nChỉ gửi lại thao tác ở màn hình nguồn sau khi chắc chắn task cũ không còn xử lý.\nSo sánh task success với trạng thái dữ liệu/dịch vụ thực tế.",
       "scenario": "Ví dụ: sau khi bấm Sao lưu, tìm task backup tương ứng trong Recent Tasks. Đợi task success, sau đó mở Sao lưu để xem bản snapshot và trạng thái verify; một task success không mặc nhiên chứng minh bản sao lưu khôi phục được.",
       "verification": "Task được ghi nhận với timestamp chính xác; tiến độ cập nhật khi socket hoạt động.\nĐối chiếu kết quả tại màn hình nghiệp vụ (backup/import/addon), không chỉ dựa vào badge success.\nKiểm tra lỗi 24 giờ và sự kiện cảnh báo nếu tỷ lệ thất bại tăng.",
