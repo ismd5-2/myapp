@@ -16,8 +16,9 @@ test(
   "UI3 Outbox and Audit remote cursor 80%, filter, socket lifecycle at mobile viewport",
   { timeout: 120000 },
   async () => {
-    assert.match(process.env.MONGO_URI || "", /^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/);
-    await mongoose.connect(process.env.MONGO_URI, { dbName: "app_ci_ui3_outbox_audit" });
+    const mongoUri = process.env.UI3_OUTBOX_MONGO_URI || process.env.MONGO_URI || "";
+    assert.match(mongoUri, /^mongodb:\/\/127\.0\.0\.1:(?:27017|37079)\/app_ci$/);
+    await mongoose.connect(mongoUri, { dbName: "app_ci_ui3_outbox_audit" });
     await mongoose.connection.dropDatabase();
     const server = createApp().listen(0, "127.0.0.1");
     const previous = process.env.APP_URL;
@@ -41,7 +42,8 @@ test(
         username: "ui3_outbox_audit_admin",
         email: "ui3-outbox-audit-admin@example.invalid",
         passwordHash: "unused",
-        role: "admin"
+        role: "admin",
+        settings: { loginAlerts: false }
       });
       const expire = new Date(Date.now() + 5 * 86400000);
       await EmailOutbox.insertMany(

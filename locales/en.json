@@ -1191,7 +1191,9 @@
       "download_diagnostics": "Download diagnostics",
       "operations_tools": "Operations tools",
       "access_key": "Access key",
-      "secret_key": "Secret key"
+      "secret_key": "Secret key",
+      "close_details": "Close details",
+      "outbox_empty": "The outbox is empty."
     },
     "admin_ssh": {
       "disconnected": "Disconnected",
@@ -4014,11 +4016,11 @@
     "outbox": {
       "purpose": "Email Outbox manages queued, retried, failed, and cancelled mail. A background worker delivers messages with retry limits and protections for sensitive content.",
       "prerequisites": "email.read to view; appropriate write permission to retry/cancel. Identify the exact message and potential duplicate-delivery consequences.\nConfirm the SMTP transport and background worker status if failures are widespread.\nDo not resend security emails whose validation tokens have already expired.",
-      "controls": "Status list: queued/pending/sent/failed/cancelled and retry attempts.\nRetry: resubmit an eligible failed message after fixing the underlying problem.\nCancel: prevent dispatch of a pending message; it cannot recall mail already accepted by SMTP.\nRealtime updates: watch worker-driven changes.\nMetadata: attempts, next run time, and final result.",
+      "controls": "Status list: queued/pending/sent/failed/cancelled and retry attempts.\nRetry: resubmit an eligible failed message after fixing the underlying problem.\nCancel: prevent dispatch of a pending message; it cannot recall mail already accepted by SMTP.\nRealtime updates: watch worker-driven changes.\nMetadata: attempts, next run time, and final result.\nThe list loads10 messages per server cursor page at80%, with Retry on failure. Details display text and never execute email HTML. email.read is view-only; email.write exposes Send now, Queue for retry, Cancel delivery and Delete. Closing details, switching messages or leaving the tab cancels old requests; email:outbox and reconnect reset the cursor.",
       "steps": "Open System → Email Outbox and inspect pending/failed counts and update status.\nChoose the exact message, checking age, recipient, failure, and attempt count.\nInvestigate SMTP credentials, provider rate limits, sender identity, and connectivity.\nAfter fixing the error, Retry only eligible messages using authorized controls.\nFor obsolete or duplicate messages, consider Cancel before the worker sends them.\nWatch until sent/failed/cancelled and read the corresponding event history.\nUse Email History and a test recipient to confirm delivery behavior.",
       "scenario": "Example: the provider password changed and multiple emails failed. Restore credentials, verify one test message, then retry only still-valid queued messages. Do not bulk resend expired password-reset links.",
       "verification": "Attempt counts and final statuses match the requested action.\nSMTP checks and Email History no longer show the original failure.\nCancelled pending messages are no longer dispatched by the worker.",
-      "errors": "Retry still fails: inspect auth, SMTP port/TLS, provider limits, and recipient address.\nPending never completes: inspect worker, Mongo/Redis, and background queue.\nDuplicate mail: check request/job idempotency and current status before another retry.\nOld message body unavailable: expected after content retention cleanup, not necessarily a bug.",
+      "errors": "Retry still fails: inspect auth, SMTP port/TLS, provider limits, and recipient address.\nPending never completes: inspect worker, Mongo/Redis, and background queue.\nDuplicate mail: check request/job idempotency and current status before another retry.\nOld message body unavailable: expected after content retention cleanup, not necessarily a bug.\nUse Retry after a list failure. Leaving the tab aborts pending loads; late responses cannot reopen details. Check SMTP/state before retrying an uncertain Send now result.",
       "safety": "Authentication emails contain sensitive links and tokens; do not expose their body in public logs.\nUse audited permission-checked retry/cancel actions. Never manually falsify sent statuses.\nCancel cannot retract a message that has already reached the provider."
     },
     "ssh": {

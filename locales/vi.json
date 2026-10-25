@@ -1191,7 +1191,9 @@
       "download_diagnostics": "Tải báo cáo chẩn đoán",
       "operations_tools": "Công cụ vận hành",
       "access_key": "Access key",
-      "secret_key": "Secret key"
+      "secret_key": "Secret key",
+      "close_details": "Đóng chi tiết",
+      "outbox_empty": "Hộp thư đi trống."
     },
     "admin_ssh": {
       "disconnected": "Chưa kết nối",
@@ -4014,11 +4016,11 @@
     "outbox": {
       "purpose": "Email Outbox quản lý thư đang chờ worker gửi, retry, lỗi và hủy. Worker xử lý nền, có giới hạn số lần thử và lưu trữ nội dung nhạy cảm dưới cơ chế bảo vệ riêng.",
       "prerequisites": "Cần email.read để xem và quyền ghi phù hợp khi retry/hủy. Biết loại thư và idempotency trước khi tác động.\nKiểm tra SMTP và trạng thái worker/queue nếu có nhiều thư pending.\nKhông gửi lại những email nhạy cảm nếu token trong thư đã hết hạn.",
-      "controls": "Danh sách trạng thái queued/pending/sent/failed/cancelled và lịch sử retry.\nRetry: yêu cầu gửi lại một email không thành công sau khi xử lý lỗi gốc.\nCancel: hủy thư chưa cần gửi; không thu hồi thư đã gửi tới server SMTP.\nRealtime status: giúp theo dõi chuyển trạng thái theo worker.\nMetadata: số lần thử, thời điểm tiếp theo, kết quả gửi/hủy.",
+      "controls": "Danh sách trạng thái queued/pending/sent/failed/cancelled và lịch sử retry.\nRetry: yêu cầu gửi lại một email không thành công sau khi xử lý lỗi gốc.\nCancel: hủy thư chưa cần gửi; không thu hồi thư đã gửi tới server SMTP.\nRealtime status: giúp theo dõi chuyển trạng thái theo worker.\nMetadata: số lần thử, thời điểm tiếp theo, kết quả gửi/hủy.\nDanh sách tải 10 thư/lần, tự tải ở 80% và có Thử lại khi lỗi. Chi tiết chỉ hiển thị nội dung dạng văn bản, không chạy HTML email. Quyền email.read chỉ xem; email.write mới hiện Gửi ngay, Xếp hàng thử lại, Hủy gửi, Xóa. Đóng chi tiết/đổi thư/rời tab hủy request cũ; socket email:outbox hoặc kết nối lại tải lại cursor từ đầu.",
       "steps": "Mở Hệ Thống → Outbox; xem số thư pending/failed và kết nối cập nhật.\nChọn thư bị lỗi, đọc nguyên nhân và số lần thử, tránh nhầm thư giống nhau.\nKiểm lại Health SMTP, credential, provider limit và cấu hình sender.\nNếu lỗi đã được sửa và thư còn giá trị, chọn Retry theo quyền và xác nhận.\nNếu thư đã hết hiệu lực hoặc gửi trùng gây rủi ro, cân nhắc Cancel trước khi worker xử lý.\nTheo dõi trạng thái mới đến khi sent/failed/cancelled, không chỉ nhận thông báo queued.\nĐối chiếu Emails và người nhận thử khi đánh giá gửi thành công.",
       "scenario": "Ví dụ: SMTP bị từ chối do mật khẩu đổi, outbox có nhiều email failed. Sửa credential trước, thử một thư; sau khi test pass mới retry nhóm thư còn hợp lệ. Tránh retry đồng loạt reset-password token đã hết hạn.",
       "verification": "Số lần thử và trạng thái thư khớp thao tác; worker tiếp tục xử lý bình thường.\nNhật ký gửi ở Emails và SMTP không còn báo lỗi cũ.\nThư đã cancel không tiếp tục bị worker gửi.",
-      "errors": "Retry vẫn fail: xem SMTP auth/port/TLS, rate limit nhà cung cấp hoặc địa chỉ nhận.\nThư không rời pending: kiểm worker, Mongo/Redis và sự kiện nền.\nGửi trùng: kiểm request/job idempotency và trạng thái thực trước khi thử lại.\nKhông thấy nội dung thư cũ: hệ thống có thể đã rút nội dung theo retention, đây là giới hạn chủ đích.",
+      "errors": "Retry vẫn fail: xem SMTP auth/port/TLS, rate limit nhà cung cấp hoặc địa chỉ nhận.\nThư không rời pending: kiểm worker, Mongo/Redis và sự kiện nền.\nGửi trùng: kiểm request/job idempotency và trạng thái thực trước khi thử lại.\nKhông thấy nội dung thư cũ: hệ thống có thể đã rút nội dung theo retention, đây là giới hạn chủ đích.\nNếu tải danh sách lỗi, dùng Thử lại. Rời tab sẽ hủy tải đang chờ; phản hồi muộn không được mở lại chi tiết. Gửi ngay cần xem kết quả SMTP; phản hồi không rõ phải kiểm tra trạng thái trước khi thử lại.",
       "safety": "Email xác thực chứa liên kết nhạy cảm và token; không xuất nội dung vào log công khai.\nRetry/hủy phải theo quyền và có audit; đừng đánh dấu sent bằng tay để che lỗi.\nNút Cancel không thể thu hồi thư đã được provider chấp nhận."
     },
     "ssh": {
