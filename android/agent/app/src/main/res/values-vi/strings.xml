@@ -382,4 +382,11 @@
     <string name="oauth_failed">Không lấy được token: %1$s · HTTP %2$s</string>
     <string name="oauth_storage_failed">Không lưu được dữ liệu mã hóa. Giữ màn hình mở và lưu lại.</string>
     <string name="oauth_apply_confirm">Ghi access token vào {{%1$s}} của môi trường %2$s? Giá trị hiện có sẽ được thay thế.</string>
+    <string name="oauth_authorization_code">Authorization Code + PKCE (S256)</string>
+    <string name="oauth_authorization_endpoint">URL đăng nhập (HTTPS)</string>
+    <string name="oauth_browser_help">Để đăng nhập trình duyệt, chọn Authorization Code + PKCE và public client (không secret). Đăng ký chính xác redirect URI với nhà cung cấp: %1$s. Phiên có hiệu lực 10 phút. Hủy hoặc đóng/tạo lại màn hình sẽ xóa phiên; bắt đầu lại nếu ứng dụng/tiến trình khởi động lại. Không dùng WebView hoặc tự thử lại.</string>
+    <string name="oauth_browser_waiting">Hoàn tất đăng nhập trong trình duyệt, hoặc hủy tại đây.</string>
+    <string name="oauth_browser_expired">Phiên trình duyệt hết hạn. Nhấn Lấy token để bắt đầu lại.</string>
+    <string name="oauth_browser_unavailable">Không mở được trình duyệt. Kiểm tra URL đăng nhập và trình duyệt đã cài.</string>
+    <string name="oauth_callback_rejected">Không có phiên OAuth đang chờ phù hợp. Quay lại Postman và bắt đầu lại.</string>
 </resources>

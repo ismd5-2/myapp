@@ -17,7 +17,7 @@ import androidx.core.view.WindowInsetsCompat
 import org.json.JSONObject
 import java.util.concurrent.Executors
 
-/** Token grants only; browser authorization-code/PKCE is a separate flow. */
+/** Explicit token grants and a foreground external-browser PKCE flow. */
 class LocalOAuthActivity:Activity() {
     private val worker=Executors.newSingleThreadExecutor()
     private var pending:LocalOAuthTokenClient?=null
@@ -26,13 +26,15 @@ class LocalOAuthActivity:Activity() {
     private lateinit var details:TextView
     private lateinit var status:TextView
     private var changing=false
+    private var browserPending=false
+    private val handler=android.os.Handler(android.os.Looper.getMainLooper())
     override fun attachBaseContext(base:Context) {super.attachBaseContext(AgentAppearance.wrap(base))}
     private fun invalidate() {
         if(changing) return
         token=null
         if(::use.isInitialized) use.isEnabled=false
         if(::details.isInitialized) details.text=""
-        if(::status.isInitialized && pending==null) status.setText(R.string.oauth_idle)
+        if(::status.isInitialized && pending==null && !browserPending) status.setText(R.string.oauth_idle)
     }
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
@@ -63,23 +65,36 @@ class LocalOAuthActivity:Activity() {
             .apply {setText("OAuth2")}
         val endpoint=ui.field(configPanel,getString(R.string.oauth_endpoint),"https://example.com/oauth/token",
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
-        val grants=listOf("client_credentials","refresh_token")
+        val grants=listOf("client_credentials","refresh_token","authorization_code")
         var grant=grants[0]
-        val grantSelect=ui.select(configPanel,listOf(getString(R.string.oauth_client_credentials),getString(R.string.oauth_refresh_token))){
-            if(grant!=grants[it]) {grant=grants[it];invalidate()}
+        var updateFields:()->Unit={}
+        val grantSelect=ui.select(configPanel,listOf(getString(R.string.oauth_client_credentials),getString(R.string.oauth_refresh_token),getString(R.string.oauth_authorization_code))){
+            if(grant!=grants[it]) {grant=grants[it];invalidate();updateFields()}
         }
         val auths=listOf("basic","post","none")
         var auth=auths[0]
         val authSelect=ui.select(configPanel,listOf(getString(R.string.oauth_basic),
             getString(R.string.oauth_post),getString(R.string.oauth_public))) {
-            if(auth!=auths[it]) {auth=auths[it];invalidate()}
+            if(auth!=auths[it]) {auth=auths[it];invalidate();updateFields()}
         }
         val id=ui.field(configPanel,getString(R.string.oauth_client_id),"",InputType.TYPE_CLASS_TEXT)
-        val secret=ui.field(configPanel,getString(R.string.oauth_client_secret),"",
+        val secretPanel=ui.column().also {configPanel.addView(it)}
+        val secret=ui.field(secretPanel,getString(R.string.oauth_client_secret),"",
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
-        val refresh=ui.field(configPanel,getString(R.string.oauth_refresh_token),"",
+        val refreshPanel=ui.column().also {configPanel.addView(it)}
+        val refresh=ui.field(refreshPanel,getString(R.string.oauth_refresh_token),"",
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
         val scope=ui.field(configPanel,getString(R.string.oauth_scope),"",InputType.TYPE_CLASS_TEXT)
+        val authorizationPanel=ui.column().also {configPanel.addView(it)}
+        val authorization=ui.field(authorizationPanel,getString(R.string.oauth_authorization_endpoint),
+            "https://example.com/oauth/authorize",InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
+        authorizationPanel.addView(ui.label(getString(R.string.oauth_browser_help,LocalOAuthBrowser.REDIRECT),13f,tint=ui.muted))
+        updateFields={
+            authorizationPanel.visibility=if(grant=="authorization_code") View.VISIBLE else View.GONE
+            refreshPanel.visibility=if(grant=="refresh_token") View.VISIBLE else View.GONE
+            secretPanel.visibility=if(auth!="none") View.VISIBLE else View.GONE
+        }
+        updateFields()
         val variable=ui.field(tokenPanel,getString(R.string.oauth_variable),"",InputType.TYPE_CLASS_TEXT)
             .apply {setText("access_token")}
         details=ui.label("",13f,tint=ui.muted)
@@ -92,6 +107,7 @@ class LocalOAuthActivity:Activity() {
                 .put("grant",grant).put("clientAuth",auth).put("clientId",id.text.toString())
                 .put("clientSecret",secret.text.toString()).put("refreshToken",refresh.text.toString())
                 .put("scope",scope.text.toString()).put("variable",variable.text.toString().trim())
+                .put("authorizationEndpoint",authorization.text.toString().trim())
         }
         fun notice(resource:Int)=Toast.makeText(this,resource,Toast.LENGTH_LONG).show()
         fun showToken(value:LocalOAuthTokenClient.Token?) {
@@ -158,15 +174,15 @@ class LocalOAuthActivity:Activity() {
         }
         val more=ui.button(profilePanel,getString(R.string.local_more_actions)) {}
         val menu=android.widget.PopupMenu(this,more)
-        more.setOnClickListener {if(pending==null) menu.show()}
+        more.setOnClickListener {if(pending==null && !browserPending) menu.show()}
         for(title in listOf(R.string.local_save,R.string.local_load,R.string.local_delete))
             menu.menu.add(0,title,menu.menu.size(),title)
         menu.setOnMenuItemClickListener {item->
             try {
-                if(pending==null) when(item.itemId) {
+                if(pending==null && !browserPending) when(item.itemId) {
                     R.string.local_save -> {
                         val entry=read()
-                        LocalOAuthTokenClient.request(entry,variables())
+                        LocalOAuthTokenClient.binding(entry,variables())
                         token?.takeIf {it.binding==LocalOAuthTokenClient.binding(entry,variables())}
                             ?.let {entry.put("token",it.json())}
                         save(entry);notice(R.string.local_saved)
@@ -176,12 +192,13 @@ class LocalOAuthActivity:Activity() {
                         try {
                             name.setText(entry.getString("name"));endpoint.setText(entry.getString("endpoint"))
                             id.setText(entry.optString("clientId"));secret.setText(entry.optString("clientSecret"))
+                            authorization.setText(entry.optString("authorizationEndpoint"))
                             refresh.setText(entry.optString("refreshToken"));scope.setText(entry.optString("scope"))
                             variable.setText(entry.optString("variable","access_token"))
                             grant=entry.optString("grant","client_credentials")
                             auth=entry.optString("clientAuth","basic")
                             grantSelect.setSelection(grants.indexOf(grant).coerceAtLeast(0))
-                            authSelect.setSelection(auths.indexOf(auth).coerceAtLeast(0))
+                            authSelect.setSelection(auths.indexOf(auth).coerceAtLeast(0));updateFields()
                         } finally {changing=false}
                         showToken(validToken(entry))
                     }
@@ -205,46 +222,73 @@ class LocalOAuthActivity:Activity() {
         }
         val get=ui.button(root,getString(R.string.oauth_get),true) {}
         val cancel=ui.button(root,getString(R.string.oauth_cancel)) {}.apply {visibility=View.GONE}
-        val inputs=listOf(name,endpoint,id,secret,refresh,scope,variable,grantSelect,authSelect,selectedProfile,more)
+        val inputs=listOf(name,endpoint,authorization,id,secret,refresh,scope,variable,grantSelect,authSelect,selectedProfile,more)
         fun busy(active:Boolean) {
             get.isEnabled=!active;cancel.visibility=if(active) View.VISIBLE else View.GONE
             inputs.forEach {it.isEnabled=!active}
         }
+        fun failed(error:Throwable) {
+            val failure=error as? LocalOAuthTokenClient.Failure
+            status.text=if(failure==null) getString(R.string.oauth_invalid)
+                else getString(R.string.oauth_failed,failure.reason,failure.status?.toString() ?: "—")
+        }
+        fun exchange(entry:JSONObject,vars:JSONObject,proof:LocalOAuthBrowser.Exchange?=null) {
+            val client=LocalOAuthTokenClient()
+            pending=client;busy(true);status.setText(R.string.oauth_running)
+            worker.execute {
+                val result=runCatching {client.fetch(entry,vars,proof)}
+                runOnUiThread {
+                    if(isDestroyed || pending!==client) return@runOnUiThread
+                    pending=null;busy(false)
+                    result.onSuccess {value->
+                        changing=true
+                        try {value.refreshToken?.let {refresh.setText(it);entry.put("refreshToken",it)}}
+                        finally {changing=false}
+                        showToken(value);tabs.tabs.currentTab=1
+                        try {save(entry.put("token",value.json()))}
+                        catch(e:Exception) {status.setText(R.string.oauth_storage_failed)}
+                    }.onFailure {failed(it)}
+                }
+            }
+        }
         get.setOnClickListener {
-            if(pending==null) try {
+            if(pending==null && !browserPending) try {
                 val entry=read()
                 val vars=variables()
-                LocalOAuthTokenClient.request(entry,vars)
+                LocalOAuthTokenClient.binding(entry,vars)
                 validToken(profiles.get(entry.getString("name")) ?: JSONObject())?.let {
                     if(it.binding==LocalOAuthTokenClient.binding(entry,vars)) entry.put("token",it.json())
                 }
                 save(entry)
                 showToken(null)
-                val client=LocalOAuthTokenClient()
-                pending=client;busy(true);status.setText(R.string.oauth_running)
-                worker.execute {
-                    val result=runCatching {client.fetch(entry,vars)}
-                    runOnUiThread {
-                        if(isDestroyed || pending!==client) return@runOnUiThread
-                        pending=null;busy(false)
-                        result.onSuccess {value->
-                            changing=true
-                            try {value.refreshToken?.let {refresh.setText(it);entry.put("refreshToken",it)}}
-                            finally {changing=false}
-                            showToken(value);tabs.tabs.currentTab=1
-                            try {save(entry.put("token",value.json()))}
-                            catch(e:Exception) {status.setText(R.string.oauth_storage_failed)}
-                        }.onFailure {error->
-                            val failure=error as? LocalOAuthTokenClient.Failure
-                            status.text=if(failure==null) getString(R.string.oauth_invalid)
-                                else getString(R.string.oauth_failed,failure.reason,
-                                    failure.status?.toString() ?: "—")
+                if(grant=="authorization_code") {
+                    val session=LocalOAuthBrowser.create(entry,vars)
+                    LocalOAuthBrowser.begin(this,session) {result->
+                        browserPending=false;handler.removeCallbacksAndMessages(null)
+                        if(!isDestroyed) {
+                            busy(false)
+                            result.onSuccess {exchange(entry,vars,it)}.onFailure {failed(it)}
                         }
                     }
-                }
+                    browserPending=true;busy(true);status.setText(R.string.oauth_browser_waiting)
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW,android.net.Uri.parse(session.url.toString()))
+                            .addCategory(Intent.CATEGORY_BROWSABLE))
+                        handler.postDelayed({
+                            if(browserPending) {
+                                LocalOAuthBrowser.cancel(this);browserPending=false;busy(false)
+                                status.setText(R.string.oauth_browser_expired)
+                            }
+                        },10*60*1000L)
+                    } catch(e:Exception) {
+                        LocalOAuthBrowser.cancel(this);browserPending=false;busy(false)
+                        status.setText(R.string.oauth_browser_unavailable)
+                    }
+                } else exchange(entry,vars)
             } catch(e:Exception) {busy(false);notice(R.string.oauth_invalid)}
         }
         cancel.setOnClickListener {
+            LocalOAuthBrowser.cancel(this);browserPending=false;handler.removeCallbacksAndMessages(null)
             pending?.cancel();pending=null;busy(false);status.setText(R.string.oauth_cancelled)
         }
         val watcher=object:android.text.TextWatcher {
@@ -252,7 +296,7 @@ class LocalOAuthActivity:Activity() {
             override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int) {invalidate()}
             override fun afterTextChanged(s:android.text.Editable?) {}
         }
-        listOf(endpoint,id,secret,refresh,scope).forEach {it.addTextChangedListener(watcher)}
+        listOf(endpoint,authorization,id,secret,refresh,scope).forEach {it.addTextChangedListener(watcher)}
         setContentView(root)
         WindowCompat.setDecorFitsSystemWindows(window,false)
         WindowCompat.getInsetsController(window,root).isAppearanceLightStatusBars=!AgentAppearance.isDark(this)
@@ -264,6 +308,7 @@ class LocalOAuthActivity:Activity() {
         }
     }
     override fun onDestroy() {
+        LocalOAuthBrowser.cancel(this);browserPending=false;handler.removeCallbacksAndMessages(null)
         pending?.cancel();pending=null;worker.shutdownNow()
         super.onDestroy()
     }

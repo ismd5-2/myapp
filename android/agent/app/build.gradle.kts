@@ -18,14 +18,16 @@ android {
         applicationId = "com.ismd5.agent"
         minSdk = 30 // Android 11+: Shizuku can start by wireless debugging, no USB cable
         targetSdk = 35
-        versionCode = 26
-        versionName = "0.6.19"
+        versionCode = 27
+        versionName = "0.6.20"
     }
 
     buildFeatures { aidl = true }
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
+            // Release each class's Robolectric native-library temp files before the next class.
+            it.forkEvery = 1L
             // OpenJDK Conscrypt 2.5.2 uses InetAddress internals for accepted TLS sockets on JDK17.
             // This is test-JVM-only; the APK keeps Android Conscrypt and no hidden-API exemption.
             it.jvmArgs("--add-opens=java.base/java.net=ALL-UNNAMED")
