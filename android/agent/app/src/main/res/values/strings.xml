@@ -382,4 +382,11 @@
     <string name="oauth_failed">Token request failed: %1$s · HTTP %2$s</string>
     <string name="oauth_storage_failed">Could not save encrypted data. Keep this screen open and save again.</string>
     <string name="oauth_apply_confirm">Write access token to {{%1$s}} in environment %2$s? Any current value will be replaced.</string>
+    <string name="oauth_authorization_code">Authorization Code + PKCE (S256)</string>
+    <string name="oauth_authorization_endpoint">Authorization URL (HTTPS)</string>
+    <string name="oauth_browser_help">For browser login, select Authorization Code + PKCE and public client (no secret). Register this exact redirect URI with your provider: %1$s. The session lasts 10 minutes. Cancel or closing/recreating this screen discards it; start again after app/process restart. No WebView or automatic retry.</string>
+    <string name="oauth_browser_waiting">Complete login in your browser, or cancel here.</string>
+    <string name="oauth_browser_expired">Browser session expired. Tap Get token to start again.</string>
+    <string name="oauth_browser_unavailable">Could not open browser. Check the configured authorization URL and installed browser.</string>
+    <string name="oauth_callback_rejected">No matching live OAuth session. Return to Postman and start again.</string>
 </resources>

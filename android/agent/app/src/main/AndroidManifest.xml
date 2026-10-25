@@ -77,6 +77,15 @@
             android:authorities="com.ismd5.agent.updates"
             android:exported="false" android:grantUriPermissions="true" />
         <activity android:name=".LocalOAuthActivity" android:exported="false" />
+        <activity android:name=".LocalOAuthRedirectActivity" android:exported="true"
+            android:excludeFromRecents="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="com.ismd5.agent" />
+            </intent-filter>
+        </activity>
         <activity android:name=".LocalWebSocketActivity" android:exported="false" />
         <activity android:name=".LocalToolsActivity" android:exported="false" />
         <activity android:name=".MainActivity" android:exported="true">

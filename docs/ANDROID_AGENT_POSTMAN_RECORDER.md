@@ -1,3 +1,19 @@
+## v0.6.20 — đăng nhập OAuth2 qua trình duyệt / external-browser authorization
+
+**Tiếng Việt.** Postman → Thao tác khác → Token OAuth2 → Yêu cầu. Chọn **Authorization Code + PKCE (S256)** và **Public client (không secret)** cho ứng dụng native đã đăng ký. Nhập Token URL HTTPS, URL đăng nhập HTTPS, Client ID và Scope do provider cung cấp. Đăng ký chính xác redirect URI **com.ismd5.agent:/oauth2/callback** trong cấu hình OAuth của provider; không dùng callback của Postman PC. Provider phải cho phép private-use URI scheme này. Các trường dùng được {{variable}} của môi trường đang chọn. Basic/body authentication vẫn có cho client thử nghiệm do người dùng cấu hình; không có secret nhúng trong APK.
+
+Nhấn **Lấy token** để lưu hồ sơ mã hóa rồi mở trình duyệt hệ thống. Đăng nhập/chấp thuận ở provider; callback hợp lệ đưa về màn hình Token và đổi authorization code qua HTTPS một lần. Không hiện hoặc lưu code/verifier vào hồ sơ, clipboard, Bundle hoặc Intent nội bộ. State/verifier ngẫu nhiên 256-bit, S256 bắt buộc; callback phải đúng URI và state, không fragment/tham số lặp. Tham số OAuth chuẩn trong URL đăng nhập không được ghi đè; query tùy chọn như audience/prompt do người dùng nhập vẫn được giữ. Token receipt ràng buộc cả URL đăng nhập; sửa cấu hình làm mất lựa chọn token cũ.
+
+Phiên trình duyệt tối đa 10 phút; quay về màn hình chỉ để chờ hoặc nhấn **Hủy yêu cầu**. Đóng/tạo lại Activity, xoay màn hình, đổi cấu hình hoặc ứng dụng bị Android kết thúc sẽ hủy phiên, cần bắt đầu lại. Không tự thử lại sau callback lặp, lỗi mạng, từ chối quyền hoặc mất tiến trình; callback không có phiên phù hợp bị từ chối, không gửi token request. Lỗi provider chỉ hiển thị mã đã lọc, không hiển thị error_description. Trình duyệt có thể còn mở sau Hủy; callback đến muộn bị bỏ qua.
+
+Tab **Token → Dùng token** tiếp tục xác nhận cập nhật một biến môi trường và chọn OAuth2/Bearer trong request đang soạn. Token/refresh token nhận được giữ trong hồ sơ mã hóa. Muốn refresh, đổi grant sang Refresh Token, giữ/nhập refresh token và nhấn Lấy token; không có refresh tự động. Profile PKCE cũ đã lưu có thể tải lại token còn hạn mà không mở trình duyệt.
+
+**English.** Choose Authorization Code + PKCE (S256), public client, HTTPS token/authorization endpoints, client ID and scope. Register the exact native redirect URI **com.ismd5.agent:/oauth2/callback** with your provider. Get token saves the encrypted profile and opens the system browser; successful login returns to a single HTTPS exchange and the existing Token/Use token confirmation. State and verifier are random per attempt, S256 only, memory-only and never exported. Existing provider URL query options are retained, but reserved OAuth parameters cannot be supplied twice. Cancel, 10-minute expiry, Activity recreation or process death discard the attempt. Restart explicitly; no background recovery or automatic replay/refresh. The encrypted receipt binds both endpoints and the current client configuration.
+
+Limitations: provider must support this custom redirect; there is no claimed HTTPS App Link for arbitrary providers, discovery, OIDC identity/id_token verification, device flow, automatic refresh or browser-session logout. This is an OAuth access-token helper, not an OpenID Connect sign-in identity assertion. The custom scheme can be registered by other apps; PKCE protects redemption of an intercepted code, but cannot guarantee callback delivery. Real provider/phone acceptance remains separate from HTTPS fixtures and native rendering. Do not claim full Postman parity.
+
+Standards: [RFC8252](https://www.rfc-editor.org/rfc/rfc8252), [RFC7636](https://www.rfc-editor.org/rfc/rfc7636).
+
 ## v0.6.19 — OAuth2 token grants
 
 Postman → Thao tác khác → Token OAuth2. Môi trường đang chọn được lưu trước khi mở. Ba tab Yêu cầu / Token / Hồ sơ. Cấu hình HTTPS Token URL, grant Client Credentials hoặc Refresh Token, Client ID/Secret, kiểu xác thực client (Basic / body / public client không secret chỉ dành refresh) và Scope. Các trường có thể dùng {{variable}} từ môi trường đang chọn. Đây là công cụ API thử nghiệm với credentials do người dùng cấu hình; không nhúng client secret vào APK hoặc tự nhận ứng dụng native là confidential client.
@@ -40,14 +56,14 @@ Footer có 6 mục: Kết nối, Network Inspector, Thông báo, **Postman**, **
 ## Postman trên điện thoại
 - HTTP: GET/HEAD/OPTIONS/POST/PUT/PATCH/DELETE, URL và Query Params JSON (có thể lặp query đã có sẵn trong URL), headers, body raw, JSON, form-urlencoded, multipart text/file, GraphQL (query và variables).
 - Android Storage Access Framework chọn file, quyền đọc URI được lưu theo hệ thống. Tệp tối đa 10 MiB để tránh thiếu RAM. Không hỗ trợ upload tệp nếu app không còn quyền truy cập URI.
-- Auth: Basic, Bearer Token, **OAuth2 access token nhập thủ công hoặc lấy bằng trợ giúp token từ v0.6.19**, API Key dạng header/query; chưa có đăng nhập trình duyệt/PKCE hay refresh tự động.
+- Auth: Basic, Bearer Token, **OAuth2 access token nhập thủ công hoặc lấy bằng trợ giúp token từ v0.6.19**, API Key dạng header/query; đăng nhập trình duyệt PKCE S256 từ v0.6.20; chưa có refresh tự động.
 - Variables trong môi trường `{{base_url}}`; tùy chọn redirect, cookie phiên được OkHttp giữ trong bộ nhớ. Không bỏ kiểm tra TLS hoặc certificate Android. App có thể gửi HTTP plain text — chỉ dùng với API đáng tin.
 - Response status, thời gian, headers và body giới hạn 512 KiB; assertions status / substring / JSONPath đơn giản; trích một giá trị JSONPath vào biến môi trường, mã hóa trong Android Keystore.
 - Lưu tối đa 50 request, lịch sử status/thời gian (không lưu response body hoặc mật khẩu); chạy toàn Collection **chỉ sau khi xác nhận** vì POST/PATCH/DELETE có thể thay đổi dữ liệu.
 - Import/export định dạng riêng của Agent và định dạng **Postman Collection v2.1** (subset: HTTP request, raw JSON, form fields, GraphQL, header và Basic/Bearer/API Key). Postman collection v2.1 phức tạp có script/pre-request hoặc auth inherited chưa hỗ trợ đầy đủ; kiểm tra lại request sau import.
 - Clipboard có thể làm lộ token khi xuất Collection; có hộp xác nhận.
 
-**Không tuyên bố tương đương hoàn toàn Postman PC**: chưa có OAuth2 authorization-code/PKCE đầy đủ, gRPC, test JavaScript sandbox, Mock Server, Monitor, OpenAPI Sync hay proxy intercept/certificate override. Đây là phiên bản mở rộng có giới hạn rõ ràng.
+**Không tuyên bố tương đương hoàn toàn Postman PC**: chưa có OAuth2 discovery/OIDC/device flow, gRPC, test JavaScript sandbox, Mock Server, Monitor, OpenAPI Sync hay proxy intercept/certificate override. Đây là phiên bản mở rộng có giới hạn rõ ràng.
 
 ## Tự động hóa trực quan và ghi mẫu
 - Kịch bản cục bộ dùng JSON như v0.6.13 nhưng có **form thêm bước**: tap, swipe, wait, tapText, waitText, nhập văn bản, OCR, Back/Home/Recent, launchApp và gọi API đã lưu; nút hoàn tác.

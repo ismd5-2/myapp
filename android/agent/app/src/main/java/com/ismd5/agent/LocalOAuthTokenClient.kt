@@ -41,7 +41,7 @@ class LocalOAuthTokenClient internal constructor(private val engine:OkHttpClient
                 url.fragment==null && java.net.URI(endpoint).rawUserInfo==null) {"OAUTH_HTTPS"}
             val grant=config.optString("grant","client_credentials")
             val auth=config.optString("clientAuth","basic")
-            require(grant in setOf("client_credentials","refresh_token") &&
+            require(grant in setOf("client_credentials","refresh_token","authorization_code") &&
                 auth in setOf("basic","post","none")) {"OAUTH_CONFIG"}
             require(grant!="client_credentials" || auth!="none") {"OAUTH_CONFIG"}
             val id=field("clientId",4096,true)
@@ -49,16 +49,29 @@ class LocalOAuthTokenClient internal constructor(private val engine:OkHttpClient
             val refresh=if(grant=="refresh_token") field("refreshToken",8192,true) else ""
             return listOf(url.toString(),grant,auth,id,secret,field("scope",2048),refresh)
         }
-        private fun binding(values:List<String>):String {
+        private fun binding(values:List<String>,authorization:String=""):String {
             // Refresh rotation must not invalidate the receipt belonging to the same client.
-            val bytes=JSONArray(values.take(6)).toString().toByteArray(Charsets.UTF_8)
+            val bound=values.take(6)+if(authorization.isEmpty()) emptyList()
+                else listOf(authorization,LocalOAuthBrowser.REDIRECT)
+            val bytes=JSONArray(bound).toString().toByteArray(Charsets.UTF_8)
             return MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") {"%02x".format(it)}
         }
-        fun binding(config:JSONObject,variables:JSONObject)=binding(resolved(config,variables))
-        fun request(config:JSONObject,variables:JSONObject):Request {
+        fun binding(config:JSONObject,variables:JSONObject)=binding(resolved(config,variables),
+            if(config.optString("grant")=="authorization_code")
+                LocalOAuthBrowser.endpoint(config,variables).toString() else "")
+        internal fun request(config:JSONObject,variables:JSONObject,
+            exchange:LocalOAuthBrowser.Exchange?=null):Request {
             val v=resolved(config,variables)
+            if(v[1]=="authorization_code") binding(config,variables)
             val body=FormBody.Builder().add("grant_type",v[1])
-            if(v[5].isNotBlank()) body.add("scope",v[5])
+            if(v[1]!="authorization_code" && v[5].isNotBlank()) body.add("scope",v[5])
+            if(v[1]=="authorization_code") {
+                requireNotNull(exchange) {"OAUTH_EXCHANGE"}
+                require(exchange.code.length in 1..8192 &&
+                    exchange.verifier.matches(Regex("[A-Za-z0-9._~-]{43,128}"))) {"OAUTH_EXCHANGE"}
+                body.add("code",exchange.code).add("code_verifier",exchange.verifier)
+                    .add("redirect_uri",LocalOAuthBrowser.REDIRECT)
+            }
             if(v[1]=="refresh_token") body.add("refresh_token",v[6])
             val request=Request.Builder().url(v[0]).header("Accept","application/json")
             when(v[2]) {
@@ -113,9 +126,10 @@ class LocalOAuthTokenClient internal constructor(private val engine:OkHttpClient
     private val cancelled=AtomicBoolean(false)
     @Volatile private var active:Call?=null
     fun cancel() {cancelled.set(true);active?.cancel()}
-    fun fetch(config:JSONObject,variables:JSONObject):Token {
+    internal fun fetch(config:JSONObject,variables:JSONObject,
+        exchange:LocalOAuthBrowser.Exchange?=null):Token {
         check(started.compareAndSet(false,true)) {"OAUTH_ONE_SHOT"}
-        val call=engine.newCall(request(config,variables))
+        val call=engine.newCall(request(config,variables,exchange))
         active=call
         try {
             if(cancelled.get()) throw Failure("cancelled")

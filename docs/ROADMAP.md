@@ -1,3 +1,7 @@
+## Android Agent 0.6.20 — browser OAuth2 PKCE · 2026-10-25
+
+Postman OAuth2 adds explicit Authorization Code + PKCE S256 through the system browser, fixed private redirect URI com.ismd5.agent:/oauth2/callback, random per-session state/verifier, strict callback matching and one-shot HTTPS token exchange. Public clients omit secrets; existing Basic/body credentials remain explicit test-client options. Authorization URL and token URL are bound to the encrypted token receipt; code/verifier remain memory-only. Cancel, expiry and Activity destruction discard the browser session; process-death recovery, browser provider acceptance, discovery/OIDC and automatic refresh remain separate. Existing request draft, encrypted environments, navigation and signing identity retained. Native tests/build/lint, Fast CI, exact-head Android Agent CI and signed VPS2 publication are release gates. No Full CI.
+
 ## UI3-34 — Offsite inventory/actions · 2026-10-25
 
 Fresh main/VPS2/production152d22a1dd2111b7c574f5a63b3351d9d45b696d confirmed; no overlapping UI3 PR/deploy. Offsite inventory adds native S3 pages (MaxKeys10, opaque continuation scoped to endpoint/region/bucket/prefix) through one App.ui.remoteTable/80% owner. The visible list follows provider page order, explicitly not newest-first. Existing no-query legacy array, newest-first retention, encryption/import/verification/operation-lock/audit/ACL remain unchanged. Filtered-empty provider pages advance within one30s read budget; repeated tokens fail. HTTP close cancels the provider read and destroys its client.
