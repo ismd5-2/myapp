@@ -1,5 +1,9 @@
 ## Android Agent 0.6.19 — OAuth2 token grants · 2026-10-25
 
+## UI3-33 · 2026-10-25
+
+- Backup local: server cursor pages/80% loading, Retry, cancel stale DR/list/inspect/offsite reads and grant-aware controls. Legacy inventory and recovery safeguards preserved; vi/en guide updated. Offsite inventory acceptance remains next. No Full CI.
+
 ## UI3-32 · 2026-10-25
 
 - Cron: cancel obsolete schedule previews, preserve draft on list Refresh, reflect read/write grants and dispose nested history when deleting a job. Existing server pagination and scheduler rules retained; vi/en help updated. No Full CI.

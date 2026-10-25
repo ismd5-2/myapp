@@ -35,8 +35,15 @@
     });
     return result.isConfirmed;
   };
-  window.renderOffsiteSettings = async (panel, vi) => {
-    const state = (await App.request("/api/admin/backups/offsite/settings")).data;
+  window.renderOffsiteSettings = async (panel, vi, options = {}) => {
+    const request = options.request || App.request;
+    const active = options.isActive || (() => panel.isConnected);
+    const canWrite = options.canWrite !== false;
+    const notify = (...args) => {
+      if (active()) App.toast(...args);
+    };
+    const state = (await request("/api/admin/backups/offsite/settings")).data;
+    if (!active()) return;
     const details = node("details", "", "border rounded p-4 mb-5");
     details.append(node("summary", App.t("frontend.admin_operations.offsite_backup_s3_r2_minio"), "fw-bold"));
     const form = node("form", "", "mt-4"),
@@ -54,6 +61,7 @@
       const wrap = node("div", "", "mb-3"),
         input = node("input", "", type === "checkbox" ? "form-check-input" : "form-control");
       input.type = type;
+      input.disabled = !canWrite;
       input.id = "offsite-" + key;
       input.autocomplete = type === "password" ? "new-password" : "off";
       if (type === "number") {
@@ -81,9 +89,10 @@
     submit.type = "submit";
     form.onsubmit = async event => {
       event.preventDefault();
+      if (!canWrite || !active()) return;
       submit.disabled = true;
       try {
-        await App.request("/api/admin/backups/offsite/settings", {
+        await request("/api/admin/backups/offsite/settings", {
           method: "PUT",
           body: Object.fromEntries(
             Object.entries(controls).map(([key, input]) => [
@@ -92,9 +101,9 @@
             ])
           )
         });
-        App.toast(App.t("frontend.admin_operations.backup_destination_saved"));
+        notify(App.t("frontend.admin_operations.backup_destination_saved"));
       } catch (error) {
-        App.toast(error.message, true);
+        notify(error.message, true);
       } finally {
         submit.disabled = false;
       }
@@ -106,93 +115,98 @@
             label: App.t("frontend.admin_operations.test_connection"),
             action: async () => {
               try {
-                await App.request("/api/admin/backups/offsite/test", { method: "POST", body: {} });
-                App.toast(App.t("frontend.admin_operations.connection_successful"));
+                await request("/api/admin/backups/offsite/test", { method: "POST", body: {} });
+                notify(App.t("frontend.admin_operations.connection_successful"));
               } catch (error) {
-                App.toast(error.message, true);
+                notify(error.message, true);
               }
             }
           },
           {
+            readOnly: true,
             label: App.t("frontend.admin_operations.list_remote_backups"),
             action: async () => {
               try {
-                const result = await App.request("/api/admin/backups/offsite/list");
+                const result = await request("/api/admin/backups/offsite/list");
+                if (!active()) return;
                 list.replaceChildren();
                 for (const item of result.data) {
                   const row = node("div", "", "d-flex justify-content-between py-3 border-bottom gap-3");
                   row.append(node("span", item.id + " · " + new Date(item.at).toLocaleString()));
-                  row.append(
-                    App.actionMenu(
-                      [
-                        {
-                          label: App.t("frontend.admin_operations.import_into_local_backups"),
-                          action: async () => {
-                            if (
-                              !(await App.confirm(App.t("frontend.admin_operations.download_this_snapshot_to_the_vps")))
-                            )
-                              return;
-                            try {
-                              await App.request(
-                                "/api/admin/backups/offsite/" + encodeURIComponent(item.id) + "/import",
-                                { method: "POST", body: {} }
-                              );
-                              App.toast(
-                                App.t("frontend.admin_operations.imported_reload_backups_to_inspect_and_restore")
-                              );
-                            } catch (error) {
-                              App.toast(error.message, true);
+                  if (canWrite)
+                    row.append(
+                      App.actionMenu(
+                        [
+                          {
+                            label: App.t("frontend.admin_operations.import_into_local_backups"),
+                            action: async () => {
+                              if (
+                                !(await App.confirm(
+                                  App.t("frontend.admin_operations.download_this_snapshot_to_the_vps")
+                                ))
+                              )
+                                return;
+                              try {
+                                await request("/api/admin/backups/offsite/" + encodeURIComponent(item.id) + "/import", {
+                                  method: "POST",
+                                  body: {}
+                                });
+                                notify(
+                                  App.t("frontend.admin_operations.imported_reload_backups_to_inspect_and_restore")
+                                );
+                              } catch (error) {
+                                notify(error.message, true);
+                              }
+                            }
+                          },
+                          {
+                            label: App.t("frontend.admin_operations.verify_remote_restore"),
+                            action: async () => {
+                              try {
+                                await request("/api/admin/backups/offsite/" + encodeURIComponent(item.id) + "/verify", {
+                                  method: "POST",
+                                  body: {}
+                                });
+                                notify(
+                                  App.t(
+                                    "frontend.admin_operations.the_offsite_backup_decrypted_and_restored_successfully_in_isolati"
+                                  )
+                                );
+                              } catch (error) {
+                                notify(error.message, true);
+                              }
+                            }
+                          },
+                          { divider: true },
+                          {
+                            label: App.t("frontend.admin_operations.delete_remote_backup"),
+                            danger: true,
+                            action: async () => {
+                              if (
+                                !(await App.confirm(
+                                  App.t("frontend.admin_operations.delete_this_remote_backup_permanently")
+                                ))
+                              )
+                                return;
+                              try {
+                                await request("/api/admin/backups/offsite/" + encodeURIComponent(item.id), {
+                                  method: "DELETE"
+                                });
+                                row.remove();
+                                notify(App.t("frontend.admin_operations.remote_backup_deleted"));
+                              } catch (error) {
+                                notify(error.message, true);
+                              }
                             }
                           }
-                        },
-                        {
-                          label: App.t("frontend.admin_operations.verify_remote_restore"),
-                          action: async () => {
-                            try {
-                              await App.request(
-                                "/api/admin/backups/offsite/" + encodeURIComponent(item.id) + "/verify",
-                                { method: "POST", body: {} }
-                              );
-                              App.toast(
-                                App.t(
-                                  "frontend.admin_operations.the_offsite_backup_decrypted_and_restored_successfully_in_isolati"
-                                )
-                              );
-                            } catch (error) {
-                              App.toast(error.message, true);
-                            }
-                          }
-                        },
-                        { divider: true },
-                        {
-                          label: App.t("frontend.admin_operations.delete_remote_backup"),
-                          danger: true,
-                          action: async () => {
-                            if (
-                              !(await App.confirm(
-                                App.t("frontend.admin_operations.delete_this_remote_backup_permanently")
-                              ))
-                            )
-                              return;
-                            try {
-                              await App.request("/api/admin/backups/offsite/" + encodeURIComponent(item.id), {
-                                method: "DELETE"
-                              });
-                              row.remove();
-                              App.toast(App.t("frontend.admin_operations.remote_backup_deleted"));
-                            } catch (error) {
-                              App.toast(error.message, true);
-                            }
-                          }
-                        }
-                      ],
-                      { label: App.t("login_security.actions") }
-                    )
-                  );
+                        ],
+                        { label: App.t("login_security.actions") }
+                      )
+                    );
                   list.append(row);
                 }
               } catch (error) {
-                App.toast(error.message, true);
+                notify(error.message, true);
               }
             }
           },
@@ -201,22 +215,23 @@
             action: async () => {
               try {
                 const keep = Math.max(1, Math.min(365, Number(controls.retentionCount.value) || 30));
-                const result = await App.request("/api/admin/backups/offsite/prune", {
+                const result = await request("/api/admin/backups/offsite/prune", {
                   method: "POST",
                   body: { keep }
                 });
-                App.toast(
+                notify(
                   App.t("frontend.admin_operations.remote_retention_pruned") + String(result.data?.removed?.length || 0)
                 );
               } catch (error) {
-                App.toast(error.message, true);
+                notify(error.message, true);
               }
             }
           }
-        ],
+        ].filter(item => canWrite || item.readOnly),
         { label: App.t("frontend.admin_operations.backup_destination_actions") }
       );
-    form.append(submit, actions);
+    if (canWrite) form.append(submit);
+    form.append(actions);
     details.append(form, list);
     panel.append(details);
   };

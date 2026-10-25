@@ -6,12 +6,12 @@ const mongoose = require("mongoose");
 const { ObjectId, Long, Decimal128, Binary } = require("bson");
 const backup = require("../../services/backup");
 const { confirmationFor } = require("../../services/backupFormat");
-const uri = process.env.MONGO_URI || "";
+const uri = process.env.UI3_BACKUP_MONGO_URI || process.env.MONGO_URI || "";
 
 test(
   "verified backup roundtrip preserves BSON types and invalid data cannot replace live documents",
   {
-    skip: !/^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/.test(uri) && "requires disposable app_ci MongoDB"
+    skip: !/^mongodb:\/\/127\.0\.0\.1:(?:27017|37109)\/app_ci$/.test(uri) && "requires disposable app_ci MongoDB"
   },
   async () => {
     await mongoose.connect(uri.replace(/app_ci$/, "app_ci_core_backup"));

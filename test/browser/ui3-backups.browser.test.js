@@ -1,0 +1,297 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const path = require("node:path");
+const mongoose = require("mongoose");
+const puppeteer = require("puppeteer-core");
+const createApp = require("../../app");
+const User = require("../../models/User");
+const Config = require("../../models/Config");
+const services = require("../../services");
+const backup = require("../../services/backup");
+const cache = require("../../services/cache");
+const cluster = require("../../services/realtimeCluster");
+const { httpClient } = require("../helpers/core-client");
+test(
+  "UI3 local backup inventory/DR matrix, server cursors, readers and cancellation",
+  {
+    skip: !process.env.UI3_BACKUP_MONGO_URI && "requires disposable UI3_BACKUP_MONGO_URI",
+    timeout: 240000
+  },
+  async t => {
+    assert.match(process.env.UI3_BACKUP_MONGO_URI, /^mongodb:\/\/127\.0\.0\.1:37109\/app_ci$/);
+    await mongoose.connect(process.env.UI3_BACKUP_MONGO_URI, { dbName: "app_ci_ui3_backup33" });
+    let browser,
+      server,
+      drills = 0;
+    const ids = Array.from(
+      { length: 27 },
+      (_, i) => "2033-01-" + String(i + 1).padStart(2, "0") + "T00-00-00-000Z"
+    ).reverse();
+    t.mock.method(services.disasterRecovery, "status", async () => ({
+      targets: { rpoHours: 24, rtoMinutes: 120 },
+      local: {},
+      offsite: { configured: false },
+      operations: { blockers: ["full_service_rto_not_measured"] }
+    }));
+    t.mock.method(services.disasterRecovery, "drill", async () => {
+      drills++;
+      return { durationMs: 1000 };
+    });
+    t.mock.method(backup, "inspect", async id => ({
+      exists: true,
+      restorable: true,
+      collections: [],
+      confirmation: "RESTORE " + id
+    }));
+    t.mock.method(backup, "archive", async id => ({
+      id,
+      path: path.join(backup.BACKUP_ROOT, id, "payload.txt"),
+      filename: id + ".txt"
+    }));
+    try {
+      await mongoose.connection.dropDatabase();
+      for (const [i, id] of ids.entries()) {
+        const dir = path.join(backup.BACKUP_ROOT, id);
+        await fs.mkdir(dir, { recursive: true });
+        await fs.writeFile(
+          path.join(dir, "backup.json"),
+          JSON.stringify({
+            id,
+            createdAt: new Date(Date.UTC(2033, 0, 27 - i)),
+            reason: i === 0 ? "<img src=x onerror=alert(1)>" : "fixture"
+          })
+        );
+        await fs.writeFile(path.join(dir, "payload.txt"), "UI3_BACKUP_FIXTURE");
+      }
+      const makeUser = (name, role, grants = []) =>
+        User.create({
+          name,
+          username: name,
+          email: name + "@example.invalid",
+          passwordHash: "unused",
+          role,
+          permissions: { admin: grants },
+          settings: { loginAlerts: false }
+        });
+      const admin = await makeUser("ui3_backup_admin", "admin");
+      const reader = await makeUser("ui3_backup_reader", "user", ["backups.read"]);
+      const outsider = await makeUser("ui3_backup_none", "user");
+      await Config.create([
+        { key: "setup_completed", value: true, type: "boolean" },
+        { key: "analytics_enabled", value: false, type: "boolean" },
+        { key: "single_login_session", value: false, type: "boolean" }
+      ]);
+      await services.config.load();
+      server = createApp().listen(0, "127.0.0.1");
+      await new Promise(resolve => server.once("listening", resolve));
+      const base = "http://127.0.0.1:" + server.address().port;
+      services.realtime.init(server);
+      const session = await services.auth.createSession(admin, { get: () => "UI3 backup", ip: "127.0.0.1" });
+      const client = await httpClient(base, session.token);
+      const legacy = await client.request("/api/admin/backups");
+      assert.equal(legacy.payload.data.length, 27);
+      const all = [];
+      let cursor;
+      do {
+        const result = await client.request("/api/admin/backups?limit=10" + (cursor ? "&cursor=" + cursor : ""));
+        all.push(...result.payload.data.items.map(item => item.id));
+        cursor = result.payload.data.nextCursor;
+      } while (cursor);
+      assert.deepEqual(all, ids);
+      const invalid = await client.request("/api/admin/backups?limit=10&cursor=..%2Fsecret");
+      assert.equal(invalid.status, 400);
+      browser = await puppeteer.launch({
+        executablePath: process.env.PASSKEY_BROWSER_BIN || "/usr/bin/chromium-browser",
+        headless: true,
+        args: ["--no-sandbox", "--disable-dev-shm-usage"]
+      });
+      const errors = [];
+      const rows = "[data-backup-item]";
+      const click = async (page, selector, key) =>
+        page.evaluate(
+          (selector, key) => {
+            const entry = [...document.querySelectorAll(selector)].find(el => el.textContent === App.t(key));
+            if (!entry) throw new Error("Missing action " + key);
+            entry.click();
+          },
+          selector,
+          key
+        );
+      const leave = async page => {
+        await page.evaluate(() => document.querySelector('[data-admin-tab="users"]').click());
+        await page.waitForSelector("[data-admin-users-body]");
+      };
+      for (const lang of ["vi", "en"])
+        for (const theme of ["light", "dark"])
+          for (const width of [320, 390, 1280]) {
+            require("../../middleware/rateLimit").reset();
+            const context = await browser.createBrowserContext(),
+              page = await context.newPage();
+            page.on("pageerror", error => errors.push(error.message));
+            await page.setViewport({ width, height: 844 });
+            await page.evaluateOnNewDocument(theme => localStorage.setItem("data-bs-theme", theme), theme);
+            await page.setCookie(
+              { name: "auth_token", value: session.token, url: base, httpOnly: true },
+              { name: "lang", value: lang, url: base }
+            );
+            const urls = [];
+            page.on("request", req => {
+              if (req.url().includes("/api/admin/backups?")) urls.push(req.url());
+            });
+            const retry = lang === "en" && theme === "dark" && width === 320;
+            if (retry) {
+              let failed = false;
+              await page.setRequestInterception(true);
+              page.on("request", req => {
+                if (!failed && req.url().includes("/api/admin/backups?")) {
+                  failed = true;
+                  void req.respond({
+                    status: 503,
+                    contentType: "application/json",
+                    body: JSON.stringify({ success: false, message: "Fixture backup retry" })
+                  });
+                } else void req.continue();
+              });
+            }
+            await page.goto(base + "/admin?tab=backups", { waitUntil: "networkidle0" });
+            if (retry)
+              await page.$eval("[data-backup-items]", el =>
+                el.closest(".table-responsive").parentElement.querySelector("[data-app-infinite-status] button").click()
+              );
+            await page.waitForSelector(rows);
+            assert.equal(
+              await page.$eval("[data-backup-items]", el => el.closest("table").dataset.appInfiniteRemote),
+              "1"
+            );
+            assert.equal(await page.$eval("[data-backup-items]", el => el.querySelectorAll("img").length), 0);
+            await page.$eval(rows + ":last-child", el => el.scrollIntoView({ block: "end" }));
+            for (let i = 0; i < 4; i++) await page.mouse.wheel({ deltaY: 1400 });
+            await page.waitForFunction(() => document.querySelectorAll("[data-backup-item]").length > 10);
+            assert.ok(urls.some(url => url.includes("cursor=")));
+            assert.equal(
+              await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1),
+              false,
+              lang + theme + width
+            );
+            await page.waitForSelector("#offsite-enabled");
+            await page.screenshot({
+              path: "/tmp/ui3-backup33-" + lang + "-" + theme + "-" + width + ".png",
+              fullPage: true
+            });
+            if (retry) {
+              // All three owned read families must cancel together on tab departure.
+              await page.evaluate(() => {
+                window.backupOriginal = App.request;
+                window.backupPending = [];
+                App.request = (url, options = {}) =>
+                  url.startsWith("/api/admin/backups")
+                    ? new Promise(resolve => backupPending.push({ url, signal: options.signal, resolve }))
+                    : backupOriginal(url, options);
+                document.querySelector("[data-backup-refresh]").click();
+              });
+              await page.waitForFunction(() => backupPending.length === 1);
+              assert.ok(await page.evaluate(() => backupPending[0].url.endsWith("/disaster-recovery/status")));
+              await leave(page);
+              assert.equal(await page.evaluate(() => backupPending.every(item => item.signal.aborted)), true);
+              await page.evaluate(() => {
+                backupPending[0].resolve({ data: {} });
+                App.request = backupOriginal;
+              });
+              assert.equal(await page.$$eval("[data-backup-items]", els => els.length), 0);
+              await page.evaluate(() => document.querySelector('[data-admin-tab="system"]').click());
+              await page.waitForSelector('[data-admin-subtab="backups"]');
+              await page.evaluate(() => {
+                backupPending = [];
+                App.request = (url, options = {}) =>
+                  url.endsWith("/offsite/settings") || url.startsWith("/api/admin/backups?")
+                    ? new Promise(resolve => backupPending.push({ url, signal: options.signal, resolve }))
+                    : backupOriginal(url, options);
+                document.querySelector('[data-admin-subtab="backups"]').click();
+              });
+              await page.waitForFunction(() => backupPending.length === 2);
+              await leave(page);
+              assert.equal(await page.evaluate(() => backupPending.every(item => item.signal.aborted)), true);
+              await page.evaluate(() => {
+                for (const item of backupPending)
+                  item.resolve({ data: item.url.endsWith("/settings") ? {} : { items: [], nextCursor: null } });
+                App.request = backupOriginal;
+              });
+              assert.equal(await page.$$eval("[data-backup-items], #offsite-enabled", els => els.length), 0);
+            }
+            await context.close();
+            t.diagnostic(lang + "/" + theme + "/" + width + " PASS");
+          }
+      require("../../middleware/rateLimit").reset();
+      const page = await browser.newPage();
+      await page.setCookie({ name: "auth_token", value: session.token, url: base, httpOnly: true });
+      await page.goto(base + "/admin?tab=backups", { waitUntil: "networkidle0" });
+      await click(page, "[data-backup-dr] .dropdown-item", "frontend.system.run_local_restore_drill");
+      await page.waitForFunction(() => !!document.querySelector("[data-backup-refresh]"));
+      assert.equal(drills, 1);
+      const first = '[data-backup-item="' + ids[0] + '"] .dropdown-item';
+      await page.waitForSelector('[data-backup-item="' + ids[0] + '"]');
+      await page.evaluate(() => {
+        App.prompt = async () => null;
+        App.confirm = async () => false;
+      });
+      await click(page, first, "admin.inspect");
+      await click(page, first, "admin.delete");
+      assert.ok(await fs.stat(path.join(backup.BACKUP_ROOT, ids[0])));
+      await page.evaluate(() => {
+        App.confirm = async () => true;
+      });
+      await click(page, first, "admin.delete");
+      await page.waitForFunction(id => !document.querySelector('[data-backup-item="' + id + '"]'), {}, ids[0]);
+      await assert.rejects(() => fs.stat(path.join(backup.BACKUP_ROOT, ids[0])), { code: "ENOENT" });
+      await page.close();
+      for (const user of [reader, outsider]) {
+        require("../../middleware/rateLimit").reset();
+        const auth = await services.auth.createSession(user, { get: () => "UI3 backup ACL", ip: "127.0.0.1" });
+        const client = await httpClient(base, auth.token);
+        const paths = [
+          ["/api/admin/backups?limit=10", "GET"],
+          ["/api/admin/backups/" + ids[1] + "/download", "GET"],
+          ["/api/admin/backups", "POST"],
+          ["/api/admin/backups/" + ids[1], "DELETE"],
+          ["/api/admin/backups/" + ids[1] + "/restore", "POST"],
+          ["/api/admin/backups/disaster-recovery/drill", "POST"],
+          ["/api/admin/backups/offsite/settings", "PUT"]
+        ];
+        const statuses = [];
+        for (const [url, method] of paths)
+          statuses.push((await client.request(url, method, method === "GET" ? undefined : {})).status);
+        assert.deepEqual(
+          statuses,
+          user === reader ? [200, 200, 403, 403, 403, 403, 403] : [403, 403, 403, 403, 403, 403, 403]
+        );
+        if (user === reader) {
+          const page = await browser.newPage();
+          await page.setViewport({ width: 320, height: 844 });
+          await page.setCookie({ name: "auth_token", value: auth.token, url: base, httpOnly: true });
+          await page.goto(base + "/admin?tab=backups", { waitUntil: "networkidle0" });
+          await page.waitForSelector("#offsite-enabled");
+          assert.equal(await page.$$eval("[data-backup-toolbar] button", els => els.length), 1);
+          assert.equal(await page.$$eval("[data-backup-dr] .dropdown", els => els.length), 0);
+          assert.equal(
+            await page.$$eval("[data-backup-item] .dropdown-item", els => els.every(el => el.hasAttribute("download"))),
+            true
+          );
+          assert.equal(await page.$$eval('input[id^="offsite-"]', els => els.every(el => el.disabled)), true);
+          await page.close();
+        }
+      }
+      assert.deepEqual(errors, []);
+    } finally {
+      await browser?.close();
+      services.realtime.close();
+      await cluster.stop();
+      await cache.stop();
+      if (server?.listening) await new Promise(resolve => server.close(resolve));
+      for (const id of ids) await fs.rm(path.join(backup.BACKUP_ROOT, id), { recursive: true, force: true });
+      await mongoose.connection.dropDatabase().catch(() => {});
+      await mongoose.disconnect();
+    }
+  }
+);

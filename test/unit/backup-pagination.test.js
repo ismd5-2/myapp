@@ -1,0 +1,92 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const validation = require("../../services/validation");
+const AppError = require("../../services/appError");
+const source = fs.readFileSync(require("node:path").join(__dirname, "../../routers/admin.js"), "utf8");
+const start = source.indexOf('router.get("/backups",');
+const end = source.indexOf('router.get("/backups/:id/download",', start);
+assert.ok(start > 0 && end > start);
+test("Backup inventory preserves legacy arrays, bounds pages and rejects malformed cursors", async () => {
+  let handler;
+  const calls = [];
+  new Function("router", "services", "validation", "AppError", source.slice(start, end))(
+    {
+      get(_path, fn) {
+        handler = fn;
+      }
+    },
+    {
+      backup: {
+        list: async () => ["legacy"],
+        page: async query => {
+          calls.push(query);
+          return { items: [], nextCursor: null };
+        }
+      }
+    },
+    validation,
+    AppError
+  );
+  const request = async query => {
+    let data;
+    await handler(
+      { query },
+      {
+        apiSuccess(value) {
+          data = value;
+        }
+      }
+    );
+    return data;
+  };
+  assert.deepEqual(await request({}), ["legacy"]);
+  assert.deepEqual(await request({ limit: "10" }), { items: [], nextCursor: null });
+  assert.deepEqual(calls.at(-1), { limit: 10, cursor: undefined });
+  await request({ limit: "100000" });
+  assert.equal(calls.at(-1).limit, 10);
+  await request({ limit: "1", cursor: "2026-10-25T00-00-00-000Z" });
+  assert.equal(calls.at(-1).limit, 1);
+  for (const cursor of ["../../etc/passwd", "broken", { $lt: "" }, ["2026-10-25"]])
+    await assert.rejects(() => request({ cursor }), { statusCode: 400 });
+});
+
+test("Filesystem cursor stays stable after a newer backup and handles missing metadata/empty pages", async () => {
+  const io = require("node:fs/promises");
+  const path = require("node:path");
+  const backup = require("../../services/backup");
+  const ids = Array.from(
+    { length: 23 },
+    (_, i) => "2043-01-" + String(i + 1).padStart(2, "0") + "T00-00-00-000Z"
+  ).reverse();
+  const newer = "2043-02-01T00-00-00-000Z";
+  try {
+    for (const id of ids) {
+      await io.mkdir(path.join(backup.BACKUP_ROOT, id), { recursive: true });
+      if (id !== ids[0])
+        await io.writeFile(path.join(backup.BACKUP_ROOT, id, "backup.json"), JSON.stringify({ id, reason: "fixture" }));
+    }
+    const first = await backup.page({ limit: 10 });
+    assert.deepEqual(
+      first.items.map(item => item.id),
+      ids.slice(0, 10)
+    );
+    assert.equal(first.items[0].id, ids[0], "directory ID survives missing metadata");
+    await io.mkdir(path.join(backup.BACKUP_ROOT, newer), { recursive: true });
+    const second = await backup.page({ limit: 10, cursor: first.nextCursor });
+    assert.deepEqual(
+      second.items.map(item => item.id),
+      ids.slice(10, 20)
+    );
+    const third = await backup.page({ limit: 10, cursor: second.nextCursor });
+    assert.deepEqual(
+      third.items.filter(item => item.id.startsWith("2043-")).map(item => item.id),
+      ids.slice(20)
+    );
+    const empty = await backup.page({ limit: 10, cursor: "0000-00-00T00-00-00-000Z" });
+    assert.deepEqual(empty, { items: [], nextCursor: null });
+  } finally {
+    for (const id of [...ids, newer]) await io.rm(path.join(backup.BACKUP_ROOT, id), { recursive: true, force: true });
+  }
+});

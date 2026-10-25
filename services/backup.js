@@ -137,6 +137,30 @@ async function list() {
   return result.sort((a, b) => String(b.id).localeCompare(String(a.id)));
 }
 
+// The legacy list remains for recovery/retention consumers. Inventory only
+// measures the selected page, rather than recursively sizing every archive.
+async function page({ limit = 10, cursor = null } = {}) {
+  await ensureDir(BACKUP_ROOT);
+  const entries = await fs.readdir(BACKUP_ROOT, { withFileTypes: true });
+  const ids = entries
+    .filter(entry => entry.isDirectory() && safeBackupId(entry.name))
+    .map(entry => entry.name)
+    .sort((a, b) => b.localeCompare(a))
+    .filter(id => !cursor || id.localeCompare(cursor) < 0);
+  const items = [];
+  for (const id of ids.slice(0, limit)) {
+    const dir = path.join(BACKUP_ROOT, id);
+    let item;
+    try {
+      item = JSON.parse(await fs.readFile(path.join(dir, "backup.json"), "utf8"));
+    } catch {
+      item = {};
+    }
+    items.push({ ...item, id, sizeBytes: await directoryBytes(dir).catch(() => 0) });
+  }
+  return { items, nextCursor: ids.length > limit ? items.at(-1).id : null };
+}
+
 async function pruneUnlocked(keep = Number(process.env.BACKUP_RETENTION_COUNT || DEFAULT_RETENTION)) {
   const items = await list();
   const safeKeep = Number.isInteger(keep) && keep >= 1 ? keep : DEFAULT_RETENTION;
@@ -719,6 +743,7 @@ const archive = id => operationLock.run("archive", () => archiveUnlocked(id));
 module.exports = {
   create,
   list,
+  page,
   prune,
   remove,
   removeOlderThan,
