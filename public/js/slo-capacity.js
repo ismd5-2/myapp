@@ -3,7 +3,11 @@ window.renderSloCapacity = (panel, vi, options = {}) => {
   const canWrite = options.canWrite === true;
   const socket = window.App?.socket;
   let ended = false;
-  let busy = false;
+  let saving = false;
+  let readController = null;
+  let readGeneration = 0;
+  let liveVersion = 0;
+  let watchGeneration = 0;
   let settingsRendered = false;
 
   const node = (tag, text = "", cls = "") => {
@@ -50,6 +54,9 @@ window.renderSloCapacity = (panel, vi, options = {}) => {
   actions.append(connection, refresh);
   header.append(heading, actions);
 
+  const loadStatus = node("div", "", "text-muted mb-4");
+  loadStatus.dataset.capacityStatus = "1";
+  loadStatus.setAttribute("role", "status");
   const alertHost = node("div", "", "mb-5");
   const kpis = node("div", "", "row g-4 mb-6");
   const kpiRefs = {};
@@ -163,7 +170,7 @@ window.renderSloCapacity = (panel, vi, options = {}) => {
     input.step = step;
     input.className = "form-control form-control-sm";
     input.dataset.setting = key;
-    input.disabled = !canWrite;
+    input.disabled = true;
     const group = node("div", "", suffix ? "input-group input-group-sm" : "");
     if (suffix) {
       group.append(input, node("span", suffix, "input-group-text"));
@@ -204,6 +211,7 @@ window.renderSloCapacity = (panel, vi, options = {}) => {
   if (canWrite) {
     const save = node("button", App.t("frontend.admin_operations.save_thresholds"), "btn btn-sm btn-primary");
     save.type = "submit";
+    save.disabled = true;
     settingsResult.append(save);
   } else
     settingsResult.append(node("div", App.t("frontend.slo_capacity.you_have_read_only_access"), "text-muted fs-7"));
@@ -232,13 +240,25 @@ window.renderSloCapacity = (panel, vi, options = {}) => {
   ])
     clusterHeadRow.append(node("th", label));
   clusterHead.append(clusterHeadRow);
+  clusterTable.style.minWidth = "900px";
+  table.style.minWidth = "760px";
   const clusterRows = node("tbody");
   clusterRows.dataset.clusterNodes = "1";
   clusterTable.append(clusterHead, clusterRows);
   clusterWrap.append(clusterTable);
   clusterBody.append(clusterWrap);
   clusterCard.append(clusterBody);
-  panel.replaceChildren(header, alertHost, kpis, clusterCard, sloCard, capacityGrid, baseline, settingsCard);
+  panel.replaceChildren(
+    header,
+    loadStatus,
+    alertHost,
+    kpis,
+    clusterCard,
+    sloCard,
+    capacityGrid,
+    baseline,
+    settingsCard
+  );
 
   const getPath = (obj, path) => path.split(".").reduce((value, part) => value?.[part], obj);
   const setPath = (obj, path, value) => {
@@ -253,7 +273,10 @@ window.renderSloCapacity = (panel, vi, options = {}) => {
     for (const [key, input] of fields) {
       const current = getPath(value, key);
       input.value = current ?? "";
+      input.disabled = !canWrite;
     }
+    const save = settingsForm.querySelector("button");
+    if (save) save.disabled = false;
   };
 
   const groupLabels = {
@@ -265,6 +288,7 @@ window.renderSloCapacity = (panel, vi, options = {}) => {
   };
   function render(value) {
     if (!active() || !value?.capacity) return;
+    loadStatus.replaceChildren();
     clusterRows.replaceChildren();
     if (value.cluster) {
       clusterStatus.textContent =
@@ -275,6 +299,9 @@ window.renderSloCapacity = (panel, vi, options = {}) => {
         }) +
         " · " +
         App.t("frontend.slo_capacity.histogram_note");
+      clusterStatus.append(node("div", App.t("frontend.slo_capacity.node_limit", { limit: 64 }), "mt-2"));
+      if (value.cluster.limited)
+        clusterStatus.append(node("div", App.t("frontend.slo_capacity.node_limit_reached"), "text-warning"));
       for (const item of value.cluster.nodes || []) {
         const row = node("tr");
         for (const text of [
@@ -297,6 +324,13 @@ window.renderSloCapacity = (panel, vi, options = {}) => {
           row.append(node("td", text, "text-break"));
         clusterRows.append(row);
       }
+    }
+    if (!clusterRows.children.length) {
+      const row = node("tr"),
+        cell = node("td", App.t("frontend.slo_capacity.no_nodes"), "text-muted text-center py-5");
+      cell.colSpan = 9;
+      row.append(cell);
+      clusterRows.append(row);
     }
     alertHost.replaceChildren();
     if (value.status !== "healthy") {
@@ -369,58 +403,82 @@ window.renderSloCapacity = (panel, vi, options = {}) => {
   }
 
   async function load() {
-    if (!active() || busy) return;
-    busy = true;
+    if (!active()) return;
+    readController?.abort();
+    const controller = new AbortController();
+    readController = controller;
+    const generation = ++readGeneration,
+      version = liveVersion;
     refresh.disabled = true;
+    if (!settingsRendered) loadStatus.textContent = App.t("frontend.slo_capacity.loading_snapshot");
     try {
-      render((await App.request("/api/admin/system/capacity?hours=24")).data);
+      const value = (await App.request("/api/admin/system/capacity?hours=24", { signal: controller.signal })).data;
+      if (active() && generation === readGeneration && version === liveVersion) render(value);
     } catch (error) {
-      if (active()) App.toast(error.message, true);
+      if (!active() || controller.signal.aborted || generation !== readGeneration || version !== liveVersion) return;
+      const retry = node("button", App.t("frontend.slo_capacity.retry_snapshot"), "btn btn-sm btn-light-primary");
+      retry.type = "button";
+      retry.dataset.capacityRetry = "1";
+      retry.addEventListener("click", () => void load());
+      loadStatus.replaceChildren(node("span", error.message, "me-3"), retry);
     } finally {
-      busy = false;
-      refresh.disabled = false;
+      if (active() && generation === readGeneration) refresh.disabled = false;
     }
   }
 
   settingsForm.addEventListener("submit", async event => {
     event.preventDefault();
-    if (!canWrite || busy) return;
+    if (!canWrite || saving || !active() || !settingsRendered) return;
     const payload = {};
     for (const [key, input] of fields) setPath(payload, key, Number(input.value));
-    busy = true;
+    saving = true;
+    const save = settingsForm.querySelector("button");
+    save.disabled = true;
     try {
-      await App.request("/api/admin/system/capacity/settings", { method: "PUT", body: payload });
+      const result = (await App.request("/api/admin/system/capacity/settings", { method: "PUT", body: payload })).data;
+      if (!active()) return;
       settingsRendered = false;
+      renderSettings(result);
       App.toast(App.t("frontend.slo_capacity.slo_capacity_thresholds_saved"));
       await load();
     } catch (error) {
-      App.toast(error.message, true);
+      if (active()) App.toast(error.message, true);
     } finally {
-      busy = false;
+      saving = false;
+      if (active()) save.disabled = false;
     }
   });
   refresh.addEventListener("click", load);
 
-  const onCapacity = value => render(value);
+  const onCapacity = value => {
+    if (!active() || !value?.capacity) return;
+    liveVersion += 1;
+    render(value);
+  };
   const onConnect = () => watch();
   const onDisconnect = () => {
+    watchGeneration += 1;
     connection.className = "bullet bullet-dot bg-danger h-10px w-10px";
   };
   const onVisibility = () => {
-    if (document.hidden) socket?.emit("system:capacity-watch", false);
-    else watch();
+    if (document.hidden) {
+      watchGeneration += 1;
+      socket?.emit("system:capacity-watch", false);
+    } else watch();
   };
   function watch() {
     if (!active() || !socket?.connected || document.hidden) return;
-    connection.className = "bullet bullet-dot bg-warning h-10px w-10px";
+    const generation = ++watchGeneration,
+      version = liveVersion;
     socket.emit("system:capacity-watch", true, result => {
-      if (!active()) return;
+      if (!active() || generation !== watchGeneration || document.hidden) return;
+      if (result?.error === "busy") return;
       if (result?.error) {
         connection.className = "bullet bullet-dot bg-danger h-10px w-10px";
         return;
       }
       connection.className = "bullet bullet-dot bg-success h-10px w-10px";
-      render(result);
+      if (version === liveVersion) onCapacity(result);
     });
   }
 
@@ -432,6 +490,9 @@ window.renderSloCapacity = (panel, vi, options = {}) => {
 
   return () => {
     ended = true;
+    readGeneration += 1;
+    watchGeneration += 1;
+    readController?.abort();
     socket?.emit("system:capacity-watch", false);
     socket?.off("system:capacity", onCapacity);
     socket?.off("connect", onConnect);

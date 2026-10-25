@@ -2244,7 +2244,12 @@
       "node_stale": "Mất heartbeat",
       "redis_up": "Đã kết nối",
       "redis_fallback": "Fallback cục bộ",
-      "cpu_budget": "Ngưỡng CPU mỗi node"
+      "cpu_budget": "Ngưỡng CPU mỗi node",
+      "loading_snapshot": "Đang tải số liệu…",
+      "retry_snapshot": "Thử lại",
+      "node_limit": "Snapshot tối đa {limit} node; đây không phải lịch sử đầy đủ.",
+      "node_limit_reached": "Số node vượt giới hạn snapshot; số liệu cụm có thể chưa đầy đủ.",
+      "no_nodes": "Chưa có node trong snapshot."
     },
     "system_health": {
       "operational": "Hoạt động",
@@ -3965,7 +3970,7 @@
     "capacity": {
       "purpose": "SLO & công suất theo dõi tỷ lệ lỗi, latency theo nhóm dịch vụ, request/s, queue backlog, Socket connections, event-loop p95 và baseline lịch sử để đặt ngưỡng cảnh báo.",
       "prerequisites": "system.read để xem; system.write mới sửa ngưỡng. Có mẫu lưu trữ đủ ít nhất 24 giờ trước khi đánh giá xu hướng.\nHiểu SLO là mục tiêu chất lượng, không phải chốt chặn lưu lượng hay giới hạn cứng của VPS.\nChuẩn bị baseline thực tế và xác định mùa cao điểm nếu dự định đổi ngưỡng.",
-      "controls": "SLO groups: Auth, Admin API, Public pages, Webhooks, Job Queue; xem availability, p95 và error rate.\nCapacity signals: request/sec, job backlog/oldest age, socket count, event loop, RSS/heap, latency Mongo/Redis.\n24-hour baseline: RPS trung bình/đỉnh, backlog đỉnh, socket đỉnh.\nSLO Capacity Thresholds: min samples, consecutive breaches, các ngưỡng alert; thay đổi sau khi xác minh.",
+      "controls": "SLO groups: Auth, Admin API, Public pages, Webhooks, Job Queue; xem availability, p95 và error rate.\nCapacity signals: request/sec, job backlog/oldest age, socket count, event loop, RSS/heap, latency Mongo/Redis.\n24-hour baseline: RPS trung bình/đỉnh, backlog đỉnh, socket đỉnh.\nSLO Capacity Thresholds: min samples, consecutive breaches, các ngưỡng alert; thay đổi sau khi xác minh. Làm mới/Thử lại tải snapshot hiện tại; socket cập nhật số liệu nhưng giữ bản nháp. Lưu ngưỡng cần system.write và xác thực gần đây, lưu thành công sẽ tải lại số liệu. Bảng SLO có 5 nhóm cố định; snapshot node tối đa 64, báo khi vượt giới hạn. Rời tab hủy request đọc và bỏ đăng ký socket; tác vụ lưu đã gửi vẫn có thể hoàn tất.",
       "steps": "Mở Hệ Thống → SLO & công suất; xem thẻ tóm tắt 15 phút gần nhất.\nĐọc từng nhóm SLO, phân biệt lỗi 5xx/429 với 4xx xác thực/đầu vào thông thường.\nKiểm số lượng mẫu; chưa đủ mẫu thì trạng thái Building Baseline không phải lỗi.\nĐối chiếu biểu đồ baseline 24 giờ và các thời điểm có deploy hoặc spike.\nXem backlog, oldest item age, socket count, event-loop latency để biết nghẽn ở đâu.\nNếu cần điều chỉnh threshold, ghi lại giá trị cũ rồi sửa từng tham số phù hợp thực tế.\nTheo dõi incident và event timeline sau khi hệ thống đánh giá ngưỡng liên tiếp.\nĐể test tải, chỉ dùng profile staging/local; không thực hiện load test production khi chưa duyệt cửa sổ bảo trì.",
       "scenario": "Ví dụ: error rate ổn nhưng event-loop p95 tăng và job backlog cao. Kiểm các job dài, CPU, Redis queue và số socket; tăng ngưỡng cảnh báo để 'hết đỏ' không làm ứng dụng nhanh hơn.",
       "verification": "Tỷ lệ SLO, p95 và baseline có đủ mẫu, xu hướng hợp lý sau thay đổi.\nCảnh báo/Incident tương ứng xảy ra khi vượt ngưỡng liên tiếp; khi phục hồi phải có sự kiện recovered.\nGiá trị threshold lưu lại đúng, không thay đổi giới hạn thực của hạ tầng.",
