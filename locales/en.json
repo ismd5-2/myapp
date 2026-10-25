@@ -2244,7 +2244,12 @@
       "node_stale": "Stale heartbeat",
       "redis_up": "Connected",
       "redis_fallback": "Local fallback",
-      "cpu_budget": "Per-node CPU threshold"
+      "cpu_budget": "Per-node CPU threshold",
+      "loading_snapshot": "Loading snapshot…",
+      "retry_snapshot": "Retry",
+      "node_limit": "Snapshot of up to {{limit}} nodes; this is not a complete history.",
+      "node_limit_reached": "Node count exceeds the snapshot limit; cluster metrics may be incomplete.",
+      "no_nodes": "No nodes in this snapshot."
     },
     "system_health": {
       "operational": "Operational",
@@ -3965,7 +3970,7 @@
     "capacity": {
       "purpose": "SLO & Capacity tracks request success rate, p95 latency, throughput, job backlog, socket load, event-loop delays, and historical baselines to support evidence-based alert thresholds.",
       "prerequisites": "system.read for viewing, system.write for threshold changes. Gather a representative baseline (ideally 24 hours).\nSLO thresholds are alert conditions, not traffic caps or server limits.\nIdentify peak windows and expected request volume before tuning alerts.",
-      "controls": "SLO groups: Auth, Admin API, Public Pages, Webhooks, and Job Queue availability, latency, and error rates.\nCapacity metrics: request/sec, backlog/oldest age, Socket.IO count, event-loop percentiles, process memory, Mongo/Redis latency.\n24-hour baseline: average/peak request rate, backlog, and connections.\nThreshold settings: minimum samples, consecutive breaches, and alert conditions.",
+      "controls": "SLO groups: Auth, Admin API, Public Pages, Webhooks, and Job Queue availability, latency, and error rates.\nCapacity metrics: request/sec, backlog/oldest age, Socket.IO count, event-loop percentiles, process memory, Mongo/Redis latency.\n24-hour baseline: average/peak request rate, backlog, and connections.\nThreshold settings: minimum samples, consecutive breaches, and alert conditions. Refresh/Retry loads the current snapshot; socket updates metrics while preserving drafts. Saving thresholds requires system.write and recent authentication, then reloads metrics. SLO has five fixed groups; the node snapshot is capped at64 with an overflow warning. Leaving aborts reads and unsubscribes sockets; submitted saves may still complete.",
       "steps": "Open System → SLO & Capacity and inspect the latest 15-minute summary.\nReview group-specific SLO and distinguish 5xx/429 availability failures from ordinary client 4xx.\nConfirm sample count; Building Baseline means insufficient evidence rather than a healthy/failed result.\nCompare the 24-hour baseline with deployment times and traffic spikes.\nInspect backlog, oldest work item, socket count, and event-loop latency for bottlenecks.\nIf threshold changes are needed, record original values and adjust only supported fields with justification.\nObserve incident/event recovery after consecutive threshold evaluation.\nRun load profiles only in local/staging, unless a production maintenance test was expressly authorized.",
       "scenario": "Example: error rate is low but event-loop p95 and background backlog are high. Inspect slow tasks, CPU saturation, Redis queues, and socket pressure. Raising alert thresholds does not speed up the application.",
       "verification": "Each SLO has sufficient samples and reasonable latency/error metrics.\nIncidents appear after configured consecutive breaches and recover appropriately.\nThreshold values persist without affecting physical server capacity.",

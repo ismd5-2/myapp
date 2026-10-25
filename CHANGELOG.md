@@ -1,3 +1,7 @@
+## UI3-36 · 2026-10-25
+
+- SLO/Capacity: fix rejected threshold saves (supported object config type) and save/reload, snapshot Retry, superseded read cancellation and socket/ACK ordering; preserve drafts and clean up on departure. Explicit64-node snapshot limit/overflow and vi/en guide. Existing metric/alert/ACL rules retained. No Full CI.
+
 ## UI3-35 · 2026-10-25
 
 - Security Defense: server cursor pages/80% loading for quarantines/events, summary Retry, scoped realtime without browser polling or draft/pager resets, stale-read cancellation and teardown. Existing defense/Cloudflare/audit/ACL preserved; vi/en guide updated. No Full CI.
