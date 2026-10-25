@@ -9,6 +9,13 @@ window.renderSystemTasks = (panel, vi) => {
   const socket = window.App?.socket;
   let ended = false;
   let focusShown = false;
+  let summaryController = null;
+  let summaryGeneration = 0;
+  let liveVersion = 0;
+  let watchGeneration = 0;
+  let historyLoaded = false;
+  let latestHead = null;
+  let latestItems = new Map();
   const focusTask = new URLSearchParams(location.search).get("task") || "";
   const active = () => !ended && panel.isConnected;
   const date = value => (value ? App.formatDateTime(value, vi ? "vi-VN" : "en-US") : "—");
@@ -40,7 +47,13 @@ window.renderSystemTasks = (panel, vi) => {
   const heading = node("div");
   heading.append(node("h2", App.t("frontend.system_tasks.background_task_center"), "fs-2 fw-bold mb-0"));
   const connection = node("span", "", "bullet bullet-dot bg-warning h-10px w-10px");
-  header.append(heading, connection);
+  const refreshButton = node("button", App.t("login_security.refresh"), "btn btn-sm btn-light-primary");
+  refreshButton.type = "button";
+  refreshButton.dataset.tasksRefresh = "1";
+  header.append(heading, refreshButton, connection);
+  const loadStatus = node("div", "", "text-muted mb-4");
+  loadStatus.dataset.tasksStatus = "1";
+  loadStatus.setAttribute("role", "status");
 
   const summary = node("div", "", "row g-4 mb-5");
   const summaryCards = {};
@@ -54,6 +67,7 @@ window.renderSystemTasks = (panel, vi) => {
     const card = node("div", "", "card border h-100");
     const body = node("div", "", "card-body p-4");
     const value = node("div", "0", "fs-2hx fw-bold text-gray-900");
+    value.dataset.tasksMetric = key;
     body.append(value, node("div", label, "text-muted fw-semibold fs-7 mt-1"));
     card.append(body);
     col.append(card);
@@ -71,10 +85,11 @@ window.renderSystemTasks = (panel, vi) => {
   list.dataset.ui3SystemTasks = "1";
   body.append(list);
   card.append(cardHead, body);
-  panel.replaceChildren(header, summary, card);
+  panel.replaceChildren(header, loadStatus, summary, card);
 
   const updateSummary = data => {
     if (!active() || !data?.summary) return;
+    loadStatus.replaceChildren();
     summaryCards.running.textContent = String(data.summary.running || 0);
     summaryCards.cron.textContent =
       String(data.summary.cronRunning || 0) + " / " + String(data.summary.cronEnabled || 0);
@@ -95,13 +110,14 @@ window.renderSystemTasks = (panel, vi) => {
       }
     }
     const top = node("div", "", "d-flex flex-wrap justify-content-between align-items-start gap-3");
-    const info = node("div", "", "flex-grow-1");
+    const info = node("div", "", "flex-grow-1 mw-100");
+    info.style.minWidth = "0";
     const nameRow = node("div", "", "d-flex flex-wrap align-items-center gap-2 mb-1");
     nameRow.append(
-      node("span", item.title || kindLabel(item.kind), "fw-bold text-gray-900"),
+      node("span", item.title || kindLabel(item.kind), "fw-bold text-gray-900 text-break"),
       node("span", kindLabel(item.kind), "badge badge-light-secondary")
     );
-    const meta = node("div", "", "text-muted fs-7");
+    const meta = node("div", "", "text-muted fs-7 text-break");
     meta.append(
       document.createTextNode(App.t("frontend.admin_updates.started") + date(item.startedAt)),
       document.createTextNode(" · " + App.t("frontend.system_tasks.duration") + duration(item))
@@ -124,7 +140,7 @@ window.renderSystemTasks = (panel, vi) => {
     progress.append(bar);
     row.append(progress);
 
-    const bottom = node("div", "", "d-flex justify-content-between gap-3 mt-2 fs-7");
+    const bottom = node("div", "", "d-flex flex-wrap justify-content-between gap-3 mt-2 fs-7");
     bottom.append(
       node("span", item.message || App.t("frontend.system_tasks.processing"), "text-muted text-break"),
       node("span", percent + "%", "fw-semibold text-gray-700")
@@ -138,31 +154,46 @@ window.renderSystemTasks = (panel, vi) => {
     mode: "cursor",
     limit: 10,
     isActive: active,
-    fetchPage: ({ cursor, limit, signal }) => {
+    fetchPage: async ({ cursor, limit, signal }) => {
       const params = new URLSearchParams({ limit: String(limit) });
       if (cursor) params.set("cursor", cursor);
-      return App.request("/api/admin/system/tasks/history?" + params, { signal }).then(res => res.data);
+      const version = liveVersion;
+      const read = async () => (await App.request("/api/admin/system/tasks/history?" + params, { signal })).data;
+      let data = await read();
+      if (!cursor && version !== liveVersion && latestHead && data.items[0]?.id !== latestHead) data = await read();
+      return data;
     },
     append: items => {
-      for (const item of items) list.append(taskRow(item));
+      historyLoaded = true;
+      for (const item of items) list.append(taskRow(latestItems.get(item.id) || item));
     },
-    onEmpty: () =>
+    onEmpty: () => {
+      historyLoaded = true;
       list.append(
         node(
           "div",
           App.t("frontend.system_tasks.no_background_tasks_have_been_recorded_yet"),
           "text-muted py-8 text-center"
         )
-      ),
-    onError: error => App.toast(error.message, true)
+      );
+    },
+    onError: error => {
+      if (active()) App.toast(error.message, true);
+    }
   });
 
+  const reloadHistory = () => {
+    historyLoaded = false;
+    return pager.reload();
+  };
   const render = data => {
     if (!active() || !data?.summary || !Array.isArray(data.items)) return;
     updateSummary(data);
+    latestItems = new Map(data.items.map(item => [item.id, item]));
+    latestHead = data.items[0]?.id || null;
     const firstId = list.firstElementChild?.dataset?.systemTaskId;
-    if (data.items[0] && firstId !== undefined && data.items[0].id !== firstId) {
-      void pager.reload().catch(() => {});
+    if (historyLoaded && latestHead !== (firstId || null)) {
+      void reloadHistory().catch(() => {});
       return;
     }
     const visible = new Map(data.items.map(item => [item.id, item]));
@@ -172,54 +203,86 @@ window.renderSystemTasks = (panel, vi) => {
     }
   };
 
+  const onTasks = data => {
+    if (!active() || !data?.summary || !Array.isArray(data.items)) return;
+    liveVersion += 1;
+    render(data);
+  };
   const subscribe = () => {
     if (!active() || !socket?.connected || document.hidden) return;
     connection.className = "bullet bullet-dot bg-warning h-10px w-10px";
     connection.setAttribute("aria-label", App.t("frontend.audit_log.connecting"));
+    const generation = ++watchGeneration,
+      version = liveVersion;
     socket.emit("system:tasks-watch", true, result => {
-      if (!active()) return;
+      if (!active() || generation !== watchGeneration || document.hidden) return;
       if (result?.error) {
         connection.className = "bullet bullet-dot bg-danger h-10px w-10px";
         connection.setAttribute("aria-label", App.t("activity.offline"));
         return;
       }
-      render(result);
+      if (version === liveVersion) onTasks(result);
       connection.className = "bullet bullet-dot bg-success h-10px w-10px";
       connection.setAttribute("aria-label", App.t("activity.realtime"));
     });
   };
   const disconnected = () => {
+    watchGeneration += 1;
     if (!active()) return;
     connection.className = "bullet bullet-dot bg-danger h-10px w-10px";
     connection.setAttribute("aria-label", App.t("activity.offline"));
   };
   const visible = () => {
-    if (document.hidden) socket?.emit("system:tasks-watch", false);
-    else subscribe();
+    if (document.hidden) {
+      watchGeneration += 1;
+      socket?.emit("system:tasks-watch", false);
+    } else subscribe();
   };
   const refresh = async () => {
+    if (!active()) return;
+    summaryController?.abort();
+    const controller = new AbortController();
+    summaryController = controller;
+    const generation = ++summaryGeneration,
+      version = liveVersion;
     try {
-      updateSummary((await App.request("/api/admin/system/tasks?limit=1")).data);
-    } catch {}
+      const data = (await App.request("/api/admin/system/tasks?limit=1", { signal: controller.signal })).data;
+      if (active() && generation === summaryGeneration && version === liveVersion) updateSummary(data);
+    } catch (error) {
+      if (!active() || controller.signal.aborted || generation !== summaryGeneration || version !== liveVersion) return;
+      const retry = node("button", App.t("frontend.system_tasks.retry_summary"), "btn btn-sm btn-light-primary");
+      retry.type = "button";
+      retry.dataset.tasksRetry = "1";
+      retry.addEventListener("click", () => void refresh());
+      loadStatus.replaceChildren(node("span", error.message, "text-break"), retry);
+    }
   };
+  refreshButton.addEventListener("click", () => {
+    void refresh();
+    void reloadHistory();
+    subscribe();
+  });
 
   socket?.on("connect", subscribe);
   socket?.on("disconnect", disconnected);
-  socket?.on("system:tasks", render);
+  socket?.on("system:tasks", onTasks);
   document.addEventListener("visibilitychange", visible);
   if (socket?.connected) subscribe();
   else {
     disconnected();
-    void refresh();
   }
+  void refresh();
 
   return () => {
     ended = true;
+    summaryGeneration += 1;
+    watchGeneration += 1;
+    summaryController?.abort();
     pager.destroy();
     socket?.emit("system:tasks-watch", false);
     socket?.off("connect", subscribe);
     socket?.off("disconnect", disconnected);
-    socket?.off("system:tasks", render);
+    socket?.off("system:tasks", onTasks);
     document.removeEventListener("visibilitychange", visible);
   };
 };

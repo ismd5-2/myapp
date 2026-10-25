@@ -1,3 +1,7 @@
+## UI3-38 · 2026-10-25
+
+- System Tasks: summary Retry/Refresh, cancel stale reads/watch acknowledgements, show the first realtime task after an empty list and preserve paged history during progress updates. Long-row wrapping and vi/en guidance; worker/ACL semantics unchanged. No Full CI.
+
 ## UI3-37 · 2026-10-25
 
 - SEO: Retry state loads, cancel obsolete loads and read-only previews/import validation, clean up initial-load sockets and prevent restore submission after leaving its confirmation. Keep draft/CAS/publication/ACL rules; clarify retained history scope in vi/en help. No Full CI.
