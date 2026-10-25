@@ -2184,7 +2184,9 @@
       "cloudflare_managed_challenge": "Thử thách Cloudflare",
       "cloudflare_block": "Chặn bằng Cloudflare",
       "zone_id": "Zone ID",
-      "api_token": "API Token"
+      "api_token": "API Token",
+      "loading_snapshot": "Đang tải trạng thái phòng thủ…",
+      "retry_snapshot": "Thử lại trạng thái"
     },
     "slo_capacity": {
       "healthy": "Đạt",
@@ -3903,7 +3905,7 @@
     "defense": {
       "purpose": "Trung tâm phòng vệ phát hiện bất thường trong lưu lượng, áp dụng chính sách giới hạn/chặn tạm, theo dõi IP bị cách ly, tích hợp Cloudflare và ghi dòng sự kiện phòng vệ. Đây là lớp phát hiện/ứng phó, không thay thế cấu hình bảo mật Nginx, WAF và kiểm soát truy cập.",
       "prerequisites": "Đăng nhập tài khoản có security.read để quan sát; security.write cho thay đổi chính sách, giải phóng cách ly hoặc điều khiển Cloudflare.\nXác định IP công khai thực qua reverse proxy; cấu hình trusted proxy phải chính xác.\nVới Cloudflare, cấu hình kết nối và quyền tương ứng trước khi thử bật chế độ Under Attack.\nGhi lại baseline và chính sách trước khi chỉnh ngưỡng.",
-      "controls": "Automatic Policy: xem/bật/tắt các ngưỡng phát hiện, hành vi giới hạn và thời gian cách ly nếu biểu mẫu hiện hỗ trợ.\nCloudflare Edge Defense: xem kết nối, chạy kiểm tra và bật/tắt Under Attack có xác nhận.\nQuarantined IPs: danh sách IP đang cách ly, lý do, thời điểm hết hạn và thao tác release.\nDefense Timeline: lịch sử bất thường, mức độ, số điểm, nguồn và thời điểm.\nReset Baseline: tạo lại baseline sau khi xác nhận biến động lưu lượng hợp lệ.",
+      "controls": "Automatic Policy: xem/bật/tắt các ngưỡng phát hiện, hành vi giới hạn và thời gian cách ly nếu biểu mẫu hiện hỗ trợ.\nCloudflare Edge Defense: xem kết nối, chạy kiểm tra và bật/tắt Under Attack có xác nhận.\nQuarantined IPs: danh sách IP đang cách ly, lý do, thời điểm hết hạn và thao tác release.\nDefense Timeline: lịch sử bất thường, mức độ, số điểm, nguồn và thời điểm.\nReset Baseline: tạo lại baseline sau khi xác nhận biến động lưu lượng hợp lệ.\nQuarantine và timeline dùng cursor 10 dòng, tự tải ở 80% vùng cuộn, có Thử lại khi tải trang lỗi. Metrics là snapshot giới hạn, nhận socket security.read sau mỗi chu kỳ đánh giá của máy chủ; không polling trình duyệt. Sự kiện phòng thủ/kết nối lại hoặc Làm mới đồng bộ hai bảng; metrics định kỳ không đặt lại phân trang. Bản nháp biểu mẫu giữ nguyên khi có cập nhật từ phiên khác. Lỗi tải snapshot có Thử lại trạng thái; rời trang hủy đọc và socket listeners, không hoàn tác ghi đã gửi.",
       "steps": "Mở Hệ Thống → Phòng vệ bảo mật; xem tổng quan các cảnh báo và IP đang bị cách ly.\nMở dòng sự kiện mới nhất, đối chiếu đường dẫn, nhịp request và mức nghiêm trọng; phân biệt bot hợp pháp với tấn công.\nKiểm tra chính sách tự động hiện tại và phạm vi ảnh hưởng trước khi thay đổi.\nNếu chỉnh cấu hình, lưu và theo dõi log/audit; không đồng thời tăng nhiều ngưỡng khiến khó tìm nguyên nhân.\nNếu IP hợp lệ bị cách ly nhầm, kiểm tra nguồn trước khi dùng Release; xác nhận truy cập phục hồi.\nChỉ bật Cloudflare Under Attack trong tình huống phù hợp và kiểm tra trạng thái thực sau yêu cầu.\nKhi sự cố kết thúc, đưa các cấu hình tạm về mức thông thường và ghi lại timeline.",
       "scenario": "Ví dụ: nhiều 429/403 liên tiếp từ một IP. Trước tiên đối chiếu thời gian, request path và sự kiện phòng vệ. Nếu đúng IP nhân viên đang thao tác hợp lệ, giải phóng cách ly sau xác minh; nếu là quét tự động, giữ chính sách và theo dõi. Không xem IP hay điểm số là kết luận duy nhất.",
       "verification": "Số lượng sự cố/cách ly phản ánh thay đổi mới; thông báo thành công chỉ là bước đầu.\nKiểm tra truy cập thử từ nguồn hợp lệ và việc chặn nguồn bất thường còn hiệu lực.\nĐối chiếu Audit Log cùng Defense Timeline; với Cloudflare xem trạng thái edge được xác minh.",

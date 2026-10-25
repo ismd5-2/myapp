@@ -2184,7 +2184,9 @@
       "cloudflare_managed_challenge": "Cloudflare Managed Challenge",
       "cloudflare_block": "Cloudflare Block",
       "zone_id": "Zone ID",
-      "api_token": "API Token"
+      "api_token": "API Token",
+      "loading_snapshot": "Loading defense status…",
+      "retry_snapshot": "Retry status"
     },
     "slo_capacity": {
       "healthy": "Healthy",
@@ -3903,7 +3905,7 @@
     "defense": {
       "purpose": "The Security Defense Center detects abnormal traffic, applies configured throttling/quarantine rules, tracks quarantined IP addresses, connects to Cloudflare edge controls, and provides a defense event timeline. It complements, but does not replace, firewall, trusted proxy, WAF, and authentication security.",
       "prerequisites": "security.read permission for viewing; security.write for modifying policies, releasing quarantine, or changing Cloudflare settings.\nConfirm that trusted-proxy settings correctly identify real client IPs.\nConfigure authorized Cloudflare credentials and zone selection before testing Under Attack mode.\nRecord current detection thresholds and a known-good traffic baseline before changing settings.",
-      "controls": "Automatic Policy: configurable detection thresholds and quarantine behavior where supported.\nCloudflare Edge Defense: connection test and controlled Under Attack toggle.\nQuarantined IPs: IP, reason, score, expiration, and authorized release.\nDefense Timeline: event time, severity, request anomalies, and operator actions.\nReset Baseline: rebuild learned traffic references only after confirming a legitimate pattern change.",
+      "controls": "Automatic Policy: configurable detection thresholds and quarantine behavior where supported.\nCloudflare Edge Defense: connection test and controlled Under Attack toggle.\nQuarantined IPs: IP, reason, score, expiration, and authorized release.\nDefense Timeline: event time, severity, request anomalies, and operator actions.\nReset Baseline: rebuild learned traffic references only after confirming a legitimate pattern change.\nQuarantines and timeline use 10-row cursor pages, 80% loading and Retry after page errors. Metrics are a bounded snapshot delivered through security.read sockets after each server evaluation; no browser polling. Defense events/reconnect/Refresh resync both tables; periodic metrics do not reset paging. Form drafts survive updates from other sessions. Failed snapshots offer Retry status; departure aborts reads and removes socket listeners without rolling back submitted writes.",
       "steps": "Open System → Security Defense and review summary alerts and quarantined IPs.\nInspect recent security events, affected paths, event severity, and request frequency; distinguish legitimate crawlers from abuse.\nReview the effective automatic policy and its potential impact before modifying any threshold.\nChange one setting at a time, save, and track the corresponding audit and event entries.\nIf a legitimate IP was quarantined accidentally, verify its identity before selecting Release, then retest access.\nUse Cloudflare Under Attack only for an appropriate threat and verify the remote edge state after requesting it.\nWhen the incident ends, restore temporary settings to normal and preserve investigation evidence.",
       "scenario": "Example: a user receives repeated 403/429 responses. Correlate IP, route, and defense timeline. If the source is trusted and blocked accidentally, release it after validation; if it is hostile scanning, keep the protective rule. IP address and risk score alone are not conclusive.",
       "verification": "New defense events and quarantine counts reflect the actual change.\nTest legitimate access while confirming that abusive traffic remains appropriately limited.\nCorrelate Audit Log with Defense Timeline; confirm Cloudflare's real state rather than relying only on the button press.",
