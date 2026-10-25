@@ -1,3 +1,7 @@
+## UI3-35 · 2026-10-25
+
+- Security Defense: server cursor pages/80% loading for quarantines/events, summary Retry, scoped realtime without browser polling or draft/pager resets, stale-read cancellation and teardown. Existing defense/Cloudflare/audit/ACL preserved; vi/en guide updated. No Full CI.
+
 ## Android Agent 0.6.19 — OAuth2 token grants · 2026-10-25
 
 ## UI3-34 · 2026-10-25

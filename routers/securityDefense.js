@@ -3,14 +3,27 @@ const net = require("node:net");
 const auth = require("../middleware/auth");
 const admin = require("../middleware/admin");
 const services = require("../services");
+const validation = require("../services/validation");
 const AppError = require("../services/appError");
 
 const router = express.Router();
 router.use(auth, admin);
 
 router.get("/", async (req, res) => {
-  return res.apiSuccess(await services.securityDefense.dashboard({ limit: req.query.limit }));
+  return res.apiSuccess(
+    await services.securityDefense.dashboard({ limit: req.query.limit, summary: req.query.summary === "1" })
+  );
 });
+
+for (const kind of ["quarantines", "events"]) {
+  router.get("/" + kind, async (req, res) => {
+    const limit = validation.integer(req.query.limit, { min: 1, max: 100, fallback: 10 });
+    const cursor = req.query.cursor;
+    if (cursor !== undefined && (typeof cursor !== "string" || !/^[a-f0-9]{24}$/i.test(cursor)))
+      throw new AppError(400, "errors.validation");
+    return res.apiSuccess(await services.securityDefense.page(kind, { limit, cursor }));
+  });
+}
 
 router.put("/settings", async (req, res) => {
   const before = services.securityDefense.settings();

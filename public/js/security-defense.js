@@ -1,13 +1,32 @@
 "use strict";
 
-window.renderSecurityDefense = async (panel, vi) => {
+window.renderSecurityDefense = (panel, vi) => {
   const node = (tag, text = "", cls = "") => {
     const el = document.createElement(tag);
     el.textContent = text;
     el.className = cls;
     return el;
   };
-  const request = async (url, options) => (await App.request(url, options)).data;
+  const readController = new AbortController();
+  const request = async (url, options = {}) => {
+    const read = ["GET", "HEAD"].includes(String(options.method || "GET").toUpperCase());
+    const data = (
+      await App.request(
+        url,
+        read
+          ? {
+              ...options,
+              signal: options.signal ? AbortSignal.any([options.signal, readController.signal]) : readController.signal
+            }
+          : options
+      )
+    ).data;
+    if (read && destroyed) throw new DOMException("View disposed", "AbortError");
+    return data;
+  };
+  const notify = (...args) => {
+    if (!destroyed) App.toast(...args);
+  };
   const root = document.querySelector("[data-admin-root]");
   const grants = JSON.parse(root?.dataset.adminGrants || "[]");
   const canWrite = grants.includes("*") || grants.includes("security.write");
@@ -73,7 +92,12 @@ window.renderSecurityDefense = async (panel, vi) => {
 
   let destroyed = false;
   let current = null;
-  let timer = null;
+  let summaryController = null;
+  let summaryGeneration = 0;
+  let metricsVersion = 0;
+  let formsReady = false;
+  let quarantinePager = null;
+  let eventPager = null;
 
   const header = node("div", "", "d-flex flex-wrap align-items-start justify-content-between gap-4 mb-6");
   const title = node("div");
@@ -88,10 +112,16 @@ window.renderSecurityDefense = async (panel, vi) => {
   const refresh = node("button", App.t("login_security.refresh"), "btn btn-sm btn-light-primary");
   refresh.type = "button";
   header.append(title, refresh);
+  header.dataset.defenseToolbar = "1";
   panel.replaceChildren(header);
 
   const stateHost = node("div");
+  stateHost.dataset.defenseSummary = "1";
   panel.append(stateHost);
+  const loadStatus = node("div", "", "text-muted mb-4");
+  loadStatus.dataset.defenseStatus = "1";
+  loadStatus.setAttribute("role", "status");
+  panel.append(loadStatus);
 
   const alertHost = node("div", "", "mb-6");
   panel.append(alertHost);
@@ -144,6 +174,8 @@ window.renderSecurityDefense = async (panel, vi) => {
     App.t("login_security.expires"),
     App.t("login_security.actions")
   ]);
+  quarantineTable.body.dataset.defenseQuarantines = "1";
+  quarantineTable.wrap.querySelector("table").style.minWidth = "820px";
   quarantineBody.append(quarantineTable.wrap);
 
   const eventTable = tableShell([
@@ -154,6 +186,8 @@ window.renderSecurityDefense = async (panel, vi) => {
     App.t("frontend.security_defense.message"),
     App.t("login_security.time")
   ]);
+  eventTable.body.dataset.defenseEvents = "1";
+  eventTable.wrap.querySelector("table").style.minWidth = "820px";
   eventBody.append(eventTable.wrap);
 
   function switchControl(labelText) {
@@ -190,7 +224,8 @@ window.renderSecurityDefense = async (panel, vi) => {
   saveLocal.type = "submit";
   const resetBaseline = node("button", App.t("frontend.security_defense.reset_baseline"), "btn btn-sm btn-light");
   resetBaseline.type = "button";
-  settingsForm.append(localGrid, node("div", "", "d-flex justify-content-end gap-2 mt-5"));
+  settingsForm.dataset.defenseSettings = "1";
+  settingsForm.append(localGrid, node("div", "", "d-flex flex-wrap justify-content-end gap-2 mt-5"));
   settingsForm.lastElementChild.append(resetBaseline, saveLocal);
 
   const cfEnabled = switchControl(App.t("frontend.security_defense.enable_cloudflare_integration"));
@@ -211,6 +246,7 @@ window.renderSecurityDefense = async (panel, vi) => {
     edgeMode.append(option);
   }
 
+  cfForm.dataset.defenseCloudflare = "1";
   const cfGrid = node("div", "", "row g-4");
   const cfSwitches = node("div", "", "col-12 d-flex flex-column gap-3");
   cfSwitches.append(cfEnabled.wrap, cfAuto.wrap, cfEdge.wrap);
@@ -265,6 +301,7 @@ window.renderSecurityDefense = async (panel, vi) => {
   const actionCol = node("div", "", "col-lg-1");
   actionCol.append(submitQ);
   manualGrid.append(actionCol);
+  manualForm.dataset.defenseManual = "1";
   manualForm.append(manualGrid);
   manualWrap.append(manualForm);
   if (canWrite) quarantineBody.prepend(manualWrap);
@@ -387,11 +424,11 @@ window.renderSecurityDefense = async (panel, vi) => {
   }
 
   function renderQuarantines(items) {
-    quarantineTable.body.replaceChildren();
     for (const item of items) {
       const tr = node("tr");
+      tr.dataset.defenseQuarantine = String(item._id);
       tr.append(node("td", item.ip, "fw-bold font-monospace"));
-      tr.append(node("td", reasonText(item.reason) || "—", "text-muted"));
+      tr.append(node("td", reasonText(item.reason) || "—", "text-muted text-break mw-300px"));
       const score = node("td");
       score.append(badge(String(item.score || 0), item.score >= 90 ? "danger" : "warning"));
       tr.append(score);
@@ -416,10 +453,10 @@ window.renderSecurityDefense = async (panel, vi) => {
                       method: "POST",
                       body: { ip: item.ip }
                     });
-                    App.toast(App.t("frontend.security_defense.ip_released"));
-                    await load(false);
+                    notify(App.t("frontend.security_defense.ip_released"));
+                    await refreshAll(false);
                   } catch (error) {
-                    App.toast(error.message, true);
+                    notify(error.message, true);
                   }
                 }
               }
@@ -441,15 +478,15 @@ window.renderSecurityDefense = async (panel, vi) => {
   }
 
   function renderEvents(items) {
-    eventTable.body.replaceChildren();
     for (const item of items) {
       const tr = node("tr");
+      tr.dataset.defenseEvent = String(item._id);
       tr.append(node("td", eventName(item.type), "fw-bold"));
       const levelCell = node("td");
       levelCell.append(badge(item.level, eventColor(item.level)));
       tr.append(levelCell, node("td", item.ip || "—", "font-monospace fs-7"), node("td", String(item.score || 0)));
       tr.append(
-        node("td", messageText(item.message) || "—", "text-muted"),
+        node("td", messageText(item.message) || "—", "text-muted text-break mw-300px"),
         node("td", fmt(item.createdAt), "text-nowrap")
       );
       eventTable.body.append(tr);
@@ -463,19 +500,50 @@ window.renderSecurityDefense = async (panel, vi) => {
     }
   }
 
-  async function load(first = false) {
-    const data = await request("/api/admin/security-defense?limit=30");
-    if (destroyed) return;
+  function acceptSummary(data, fill = false) {
+    if (destroyed || !data?.state || !data.metrics) return;
     current = data;
     renderSummary(data);
-    renderQuarantines(data.quarantines || []);
-    renderEvents(data.events || []);
-    if (first) fillForms(data);
+    if (!formsReady || fill) {
+      fillForms(data);
+      formsReady = true;
+      if (canWrite)
+        for (const el of panel.querySelectorAll("form input,form textarea,form select,form button"))
+          el.disabled = false;
+    }
+    loadStatus.replaceChildren();
+  }
+
+  async function load(first = false) {
+    if (destroyed) return;
+    summaryController?.abort();
+    const controller = new AbortController();
+    summaryController = controller;
+    const generation = ++summaryGeneration,
+      version = metricsVersion;
+    if (!formsReady) loadStatus.textContent = App.t("frontend.security_defense.loading_snapshot");
+    try {
+      const data = await request("/api/admin/security-defense?summary=1", { signal: controller.signal });
+      if (!destroyed && generation === summaryGeneration && version === metricsVersion) acceptSummary(data, first);
+    } catch (error) {
+      if (destroyed || controller.signal.aborted || generation !== summaryGeneration || version !== metricsVersion)
+        return;
+      const retry = node("button", App.t("frontend.security_defense.retry_snapshot"), "btn btn-sm btn-light-primary");
+      retry.type = "button";
+      retry.dataset.defenseRetry = "1";
+      retry.addEventListener("click", () => void load(!formsReady));
+      loadStatus.replaceChildren(node("span", error.message, "me-3"), retry);
+    }
+  }
+
+  async function refreshAll(fill = false) {
+    if (destroyed) return;
+    await Promise.all([load(fill), quarantinePager?.reload(), eventPager?.reload()]);
   }
 
   settingsForm.addEventListener("submit", async event => {
     event.preventDefault();
-    if (!canWrite) return;
+    if (!canWrite || destroyed) return;
     saveLocal.disabled = true;
     try {
       await request("/api/admin/security-defense/settings", {
@@ -493,29 +561,29 @@ window.renderSecurityDefense = async (panel, vi) => {
             .filter(Boolean)
         }
       });
-      App.toast(App.t("frontend.security_defense.defense_policy_saved"));
-      await load(true);
+      notify(App.t("frontend.security_defense.defense_policy_saved"));
+      await refreshAll(true);
     } catch (error) {
-      App.toast(error.message, true);
+      notify(error.message, true);
     } finally {
       saveLocal.disabled = false;
     }
   });
 
   resetBaseline.addEventListener("click", async () => {
-    if (!canWrite) return;
+    if (!canWrite || destroyed) return;
     try {
       await request("/api/admin/security-defense/baseline/reset", { method: "POST", body: {} });
-      App.toast(App.t("frontend.security_defense.traffic_baseline_reset"));
-      await load(false);
+      notify(App.t("frontend.security_defense.traffic_baseline_reset"));
+      await refreshAll(false);
     } catch (error) {
-      App.toast(error.message, true);
+      notify(error.message, true);
     }
   });
 
   cfForm.addEventListener("submit", async event => {
     event.preventDefault();
-    if (!canWrite) return;
+    if (!canWrite || destroyed) return;
     saveCf.disabled = true;
     try {
       await request("/api/admin/security-defense/cloudflare", {
@@ -530,10 +598,10 @@ window.renderSecurityDefense = async (panel, vi) => {
         }
       });
       apiToken.value = "";
-      App.toast(App.t("frontend.security_defense.cloudflare_settings_saved"));
-      await load(true);
+      notify(App.t("frontend.security_defense.cloudflare_settings_saved"));
+      await refreshAll(true);
     } catch (error) {
-      App.toast(error.message, true);
+      notify(error.message, true);
     } finally {
       saveCf.disabled = false;
     }
@@ -543,16 +611,16 @@ window.renderSecurityDefense = async (panel, vi) => {
     testCf.disabled = true;
     try {
       const result = await request("/api/admin/security-defense/cloudflare/test", { method: "POST", body: {} });
-      App.toast(App.t("frontend.security_defense.cloudflare_connected_security_level") + result.securityLevel);
+      notify(App.t("frontend.security_defense.cloudflare_connected_security_level") + result.securityLevel);
     } catch (error) {
-      App.toast(error.message, true);
+      notify(error.message, true);
     } finally {
       testCf.disabled = false;
     }
   });
 
   underAttack.addEventListener("click", async () => {
-    if (!canWrite || !current) return;
+    if (!canWrite || !current || destroyed) return;
     const enabled = current.cloudflare?.managedUnderAttack !== true;
     if (
       enabled &&
@@ -561,20 +629,21 @@ window.renderSecurityDefense = async (panel, vi) => {
       ))
     )
       return;
+    if (destroyed) return;
     underAttack.disabled = true;
     try {
       await request("/api/admin/security-defense/cloudflare/under-attack", {
         method: "POST",
         body: { enabled }
       });
-      App.toast(
+      notify(
         enabled
           ? App.t("frontend.security_defense.under_attack_enabled")
           : App.t("frontend.security_defense.under_attack_disabled")
       );
-      await load(true);
+      await refreshAll(true);
     } catch (error) {
-      App.toast(error.message, true);
+      notify(error.message, true);
     } finally {
       underAttack.disabled = false;
     }
@@ -582,7 +651,7 @@ window.renderSecurityDefense = async (panel, vi) => {
 
   manualForm.addEventListener("submit", async event => {
     event.preventDefault();
-    if (!canWrite) return;
+    if (!canWrite || destroyed) return;
     submitQ.disabled = true;
     try {
       await request("/api/admin/security-defense/quarantine", {
@@ -596,10 +665,10 @@ window.renderSecurityDefense = async (panel, vi) => {
       });
       manualIp.value = "";
       manualReason.value = "";
-      App.toast(App.t("frontend.security_defense.ip_quarantined"));
-      await load(false);
+      notify(App.t("frontend.security_defense.ip_quarantined"));
+      await refreshAll(false);
     } catch (error) {
-      App.toast(error.message, true);
+      notify(error.message, true);
     } finally {
       submitQ.disabled = false;
     }
@@ -610,15 +679,58 @@ window.renderSecurityDefense = async (panel, vi) => {
     for (const control of cfForm.querySelectorAll("input,textarea,select,button")) control.disabled = true;
   }
 
-  refresh.addEventListener("click", () => load(false).catch(error => App.toast(error.message, true)));
-
-  await load(true);
-  timer = setInterval(() => {
-    if (!destroyed && !document.hidden) load(false).catch(() => {});
-  }, 5000);
+  // Disable writes until a valid snapshot, preserving read-only grants.
+  for (const el of panel.querySelectorAll("form input,form textarea,form select,form button")) el.disabled = true;
+  quarantinePager = App.ui.remoteTable({
+    target: quarantineTable.body,
+    mode: "cursor",
+    limit: 10,
+    isActive: () => !destroyed && quarantineCard.isConnected,
+    fetchPage: ({ cursor, limit, signal }) => {
+      const query = new URLSearchParams({ limit: String(limit) });
+      if (cursor) query.set("cursor", cursor);
+      return request("/api/admin/security-defense/quarantines?" + query, { signal });
+    },
+    append: renderQuarantines,
+    onEmpty: () => renderQuarantines([])
+  });
+  eventPager = App.ui.remoteTable({
+    target: eventTable.body,
+    mode: "cursor",
+    limit: 10,
+    isActive: () => !destroyed && eventCard.isConnected,
+    fetchPage: ({ cursor, limit, signal }) => {
+      const query = new URLSearchParams({ limit: String(limit) });
+      if (cursor) query.set("cursor", cursor);
+      return request("/api/admin/security-defense/events?" + query, { signal });
+    },
+    append: renderEvents,
+    onEmpty: () => renderEvents([])
+  });
+  const socket = App.socket;
+  const onMetrics = data => {
+    if (destroyed || !data?.state || !data.metrics) return;
+    metricsVersion += 1;
+    acceptSummary(data);
+  };
+  const onChanged = () => {
+    void refreshAll(false);
+  };
+  socket?.on("security:defense:metrics", onMetrics);
+  socket?.on("security:defense", onChanged);
+  socket?.on("connect", onChanged);
+  refresh.addEventListener("click", onChanged);
+  void load(true);
 
   return () => {
     destroyed = true;
-    if (timer) clearInterval(timer);
+    summaryGeneration += 1;
+    readController.abort();
+    summaryController?.abort();
+    quarantinePager?.destroy();
+    eventPager?.destroy();
+    socket?.off("security:defense:metrics", onMetrics);
+    socket?.off("security:defense", onChanged);
+    socket?.off("connect", onChanged);
   };
 };

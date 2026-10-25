@@ -572,7 +572,11 @@ async function init() {
   await loadQuarantines();
   if (timer) clearInterval(timer);
   timer = setInterval(() => {
-    evaluateGlobal().catch(error => logger.warn("security.evaluate_failed", { error }));
+    evaluateGlobal()
+      .then(() => {
+        require("./realtime").emitLocalPermission?.("security.read", "security:defense:metrics", snapshot());
+      })
+      .catch(error => logger.warn("security.evaluate_failed", { error }));
     cleanupExpired().catch(error => logger.warn("security.cleanup_failed", { error }));
   }, 5000);
   timer.unref?.();
@@ -583,19 +587,9 @@ function stop() {
   timer = null;
 }
 
-async function dashboard({ limit = 20 } = {}) {
+function snapshot() {
   const policy = settings();
   const metrics = globalScore(policy);
-  const [quarantines, events] = await Promise.all([
-    Quarantine.find({ expiresAt: { $gt: new Date() } })
-      .sort({ createdAt: -1 })
-      .limit(100)
-      .lean(),
-    DefenseEvent.find({})
-      .sort({ _id: -1 })
-      .limit(Math.max(1, Math.min(100, Number(limit) || 20)))
-      .lean()
-  ]);
 
   return {
     state: {
@@ -616,10 +610,36 @@ async function dashboard({ limit = 20 } = {}) {
     },
     settings: policy,
     cloudflare: require("./cloudflareDefense").settings(),
-    quarantines,
-    events,
     history: history.slice(-60)
   };
+}
+
+async function dashboard({ limit = 20, summary = false } = {}) {
+  if (summary) return snapshot();
+  const [quarantines, events] = await Promise.all([
+    Quarantine.find({ expiresAt: { $gt: new Date() } })
+      .sort({ createdAt: -1 })
+      .limit(100)
+      .lean(),
+    DefenseEvent.find({})
+      .sort({ _id: -1 })
+      .limit(Math.max(1, Math.min(100, Number(limit) || 20)))
+      .lean()
+  ]);
+  return { ...snapshot(), quarantines, events };
+}
+
+async function page(kind, { limit = 10, cursor } = {}) {
+  const model = kind === "quarantines" ? Quarantine : DefenseEvent;
+  const filter = kind === "quarantines" ? { expiresAt: { $gt: new Date() } } : {};
+  if (cursor) filter._id = { $lt: cursor };
+  const rows = await model
+    .find(filter)
+    .sort({ _id: -1 })
+    .limit(limit + 1)
+    .lean();
+  const items = rows.slice(0, limit);
+  return { items, nextCursor: rows.length > limit ? String(items.at(-1)._id) : null };
 }
 
 async function resetBaseline() {
@@ -638,6 +658,8 @@ module.exports = {
   settings,
   updateSettings,
   dashboard,
+  snapshot,
+  page,
   quarantine,
   release,
   resetBaseline,
