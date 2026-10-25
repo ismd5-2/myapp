@@ -519,43 +519,114 @@
       App.socket?.off("connect", refresh);
     };
   };
-  window.renderOperations = async (panel, vi) => {
-    const t = (a, b) => (vi ? a : b),
-      host = node("div");
+  window.renderOperations = (panel, vi, options = {}) => {
+    const t = key => App.t(`frontend.admin_operations.${key}`);
+    const host = node("div");
+    host.dataset.ui3Operations = "1";
     panel.replaceChildren(host);
-    host.append(node("h2", App.t("frontend.admin_operations.diagnostics_and_operations_alerts"), "fs-2"));
+    host.append(node("h2", t("diagnostics_and_operations_alerts"), "fs-2"));
+    let disposed = false,
+      initialized = false,
+      generation = 0,
+      eventVersion = 0;
+    let loadController = null,
+      checking = false,
+      preflighting = false;
+    const controllers = new Set();
+    const active = () => !disposed && host.isConnected;
+    const notify = (text, error = false) => {
+      if (active()) App.toast(text, error);
+    };
+    const request = async (url, options = {}, controller = new AbortController()) => {
+      controllers.add(controller);
+      try {
+        return (await App.request(url, { ...options, signal: controller.signal })).data;
+      } finally {
+        controllers.delete(controller);
+      }
+    };
+    const status = node("p", t("monitor_loading"), "text-muted");
+    status.setAttribute("role", "status");
+    const retry = node("button", t("monitor_retry"), "btn btn-sm btn-light-primary mb-4 d-none");
+    retry.type = "button";
     const form = node("form", "", "border rounded p-5 mb-5"),
-      state = (await App.request("/api/admin/system/monitor")).data,
       controls = {};
     for (const [key, label] of [
-      ["enabled", App.t("frontend.admin_operations.enable_scheduled_monitoring")],
-      ["backupHours", App.t("frontend.admin_operations.backup_age_threshold_hours")],
-      ["certificateDays", App.t("frontend.admin_operations.certificate_threshold_days")],
-      ["diskPercent", App.t("frontend.admin_operations.disk_usage_threshold")],
-      ["memoryPercent", App.t("frontend.admin_operations.memory_usage_threshold")]
+      ["enabled", "enable_scheduled_monitoring"],
+      ["backupHours", "backup_age_threshold_hours"],
+      ["certificateDays", "certificate_threshold_days"],
+      ["diskPercent", "disk_usage_threshold"],
+      ["memoryPercent", "memory_usage_threshold"]
     ]) {
-      const labelNode = node("label", label, "form-label d-block"),
-        input = node("input", "", key === "enabled" ? "form-check-input mb-4" : "form-control mb-4");
+      const labelNode = node("label", t(label), "form-label d-block");
+      const input = node("input", "", key === "enabled" ? "form-check-input mb-4" : "form-control mb-4");
       input.id = "operations-" + key;
       labelNode.htmlFor = input.id;
       input.type = key === "enabled" ? "checkbox" : "number";
-      if (key === "enabled") input.checked = state.settings[key];
-      else {
-        input.value = state.settings[key];
-        input.min = "1";
-      }
+      input.disabled = true;
+      if (key !== "enabled") input.min = "1";
+      if (key.endsWith("Percent")) input.max = "100";
       controls[key] = input;
       form.append(labelNode, input);
     }
-    const submit = node("button", App.t("frontend.admin_operations.save_thresholds"), "btn btn-sm btn-primary");
+    const submit = node("button", t("save_thresholds"), "btn btn-sm btn-primary");
     submit.type = "submit";
-    form.append(submit);
-    host.append(form);
+    submit.disabled = true;
+    if (options.canWrite) form.append(submit);
+    const result = node("div", "", "text-break");
+    result.dataset.operationsResult = "1";
+    const checks = node("div", "", "text-break");
+    checks.dataset.operationsChecks = "1";
+    const show = data => {
+      if (!active()) return;
+      result.replaceChildren(
+        node(
+          "p",
+          data
+            ? App.formatDateTime(data.checkedAt) + " · " + (data.issues.join(", ") || t("no_alerts"))
+            : t("monitor_no_snapshot"),
+          "fw-semibold"
+        )
+      );
+    };
+    const onUpdate = data => {
+      eventVersion += 1;
+      show(data);
+    };
+    const refresh = async () => {
+      if (!active()) return;
+      const current = ++generation,
+        version = eventVersion;
+      loadController?.abort();
+      loadController = new AbortController();
+      status.textContent = t("monitor_loading");
+      retry.classList.add("d-none");
+      try {
+        const data = await request("/api/admin/system/monitor", {}, loadController);
+        if (!active() || current !== generation) return;
+        if (!initialized) {
+          for (const [key, input] of Object.entries(controls)) {
+            if (key === "enabled") input.checked = data.settings[key];
+            else input.value = data.settings[key];
+            input.disabled = !options.canWrite;
+          }
+          submit.disabled = !options.canWrite;
+          initialized = true;
+        }
+        if (version === eventVersion) show(data.latest);
+        status.textContent = "";
+      } catch (error) {
+        if (!active() || current !== generation || loadController.signal.aborted) return;
+        status.textContent = error.message;
+        retry.classList.remove("d-none");
+      }
+    };
     form.onsubmit = async event => {
       event.preventDefault();
+      if (!active() || !initialized || !options.canWrite || submit.disabled) return;
       submit.disabled = true;
       try {
-        await App.request("/api/admin/system/monitor", {
+        await request("/api/admin/system/monitor", {
           method: "PUT",
           body: Object.fromEntries(
             Object.entries(controls).map(([key, input]) => [
@@ -564,76 +635,82 @@
             ])
           )
         });
-        App.toast(App.t("frontend.admin_operations.monitoring_saved"));
+        notify(t("monitoring_saved"));
       } catch (error) {
-        App.toast(error.message, true);
+        notify(error.message, true);
       } finally {
-        submit.disabled = false;
+        if (active()) submit.disabled = false;
       }
     };
-    host.append(
-      node(
-        "p",
-        App.t("frontend.admin_operations.set_the_alert_recipient_in_system_logs_monitoring_runs_every_5_mi"),
-        "text-muted"
-      )
-    );
-    const result = node("div"),
-      checks = node("div");
-    const show = data => {
-      result.replaceChildren();
-      if (data)
-        result.append(
-          node(
-            "p",
-            new Date(data.checkedAt).toLocaleString() +
-              " · " +
-              (data.issues.join(", ") || App.t("frontend.admin_operations.no_alerts")),
-            "fw-semibold"
-          )
-        );
-    };
-    show(state.latest);
-    host.append(
-      App.actionMenu(
-        [
-          {
-            label: App.t("frontend.admin_operations.check_operations_now"),
-            action: async () => {
-              try {
-                show((await App.request("/api/admin/system/monitor/check", { method: "POST", body: {} })).data);
-                App.toast(App.t("frontend.admin_operations.check_completed"));
-              } catch (error) {
-                App.toast(error.message, true);
-              }
-            }
-          },
-          {
-            label: App.t("frontend.admin_operations.run_installation_preflight"),
-            action: async () => {
-              try {
-                const report = (await App.request("/api/admin/system/preflight")).data;
-                checks.replaceChildren();
-                for (const item of report.checks)
-                  checks.append(node("p", item.status.toUpperCase() + " · " + item.name + " · " + item.detail));
-                App.toast(App.t("frontend.admin_operations.configuration_checked"));
-              } catch (error) {
-                App.toast(error.message, true);
-              }
-            }
-          },
-          {
-            label: App.t("frontend.admin_operations.download_diagnostics"),
-            href: "/api/admin/system/diagnostics",
-            download: true
+    const actions = [];
+    if (options.canWrite)
+      actions.push({
+        label: t("check_operations_now"),
+        action: async () => {
+          if (!active() || checking) return;
+          checking = true;
+          const version = eventVersion;
+          try {
+            const data = await request("/api/admin/system/monitor/check", { method: "POST", body: {} });
+            if (version === eventVersion) show(data);
+            notify(t("check_completed"));
+          } catch (error) {
+            notify(error.message, true);
+          } finally {
+            checking = false;
           }
-        ],
-        { label: App.t("frontend.admin_operations.operations_tools") }
-      ),
+        }
+      });
+    actions.push(
+      {
+        label: t("run_installation_preflight"),
+        action: async () => {
+          if (!active() || preflighting) return;
+          preflighting = true;
+          try {
+            const report = await request("/api/admin/system/preflight");
+            if (!active()) return;
+            checks.replaceChildren();
+            for (const item of report.checks)
+              checks.append(
+                node("p", item.status.toUpperCase() + " · " + item.name + " · " + item.detail, "text-break")
+              );
+            notify(t("configuration_checked"));
+          } catch (error) {
+            notify(error.message, true);
+          } finally {
+            preflighting = false;
+          }
+        }
+      },
+      {
+        label: t("download_diagnostics"),
+        href: "/api/admin/system/diagnostics",
+        download: true
+      }
+    );
+    host.append(
+      status,
+      retry,
+      form,
+      node("p", t("set_the_alert_recipient_in_system_logs_monitoring_runs_every_5_mi"), "text-muted"),
+      App.actionMenu(actions, { label: t("operations_tools") }),
       result,
       checks
     );
-    App.socket?.on("operations:changed", show);
-    return () => App.socket?.off("operations:changed", show);
+    retry.addEventListener("click", refresh);
+    App.socket?.on("operations:changed", onUpdate);
+    App.socket?.on("connect", refresh);
+    void refresh();
+    return () => {
+      disposed = true;
+      generation += 1;
+      for (const controller of controllers) controller.abort();
+      controllers.clear();
+      retry.removeEventListener("click", refresh);
+      form.onsubmit = null;
+      App.socket?.off("operations:changed", onUpdate);
+      App.socket?.off("connect", refresh);
+    };
   };
 })();

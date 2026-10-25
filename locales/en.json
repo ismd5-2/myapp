@@ -1193,7 +1193,10 @@
       "access_key": "Access key",
       "secret_key": "Secret key",
       "close_details": "Close details",
-      "outbox_empty": "The outbox is empty."
+      "outbox_empty": "The outbox is empty.",
+      "monitor_loading": "Loading monitoring…",
+      "monitor_retry": "Retry",
+      "monitor_no_snapshot": "No monitoring result yet."
     },
     "admin_ssh": {
       "disconnected": "Disconnected",
@@ -3976,7 +3979,7 @@
     "operations": {
       "purpose": "System Operations consolidates diagnostic reports, scheduled monitoring, preflight validation, and alerts for resources, backups, offsite availability, TLS/SSL, and email. It informs release and incident decisions; it does not itself deploy or restore a service.",
       "prerequisites": "system.read for observation; applicable write permissions for configuration or controlled checks.\nKnow the failure time, host, release SHA, and dependent services.\nSet up a reliable alert channel before relying on unattended checks.\nUnderstand that a preflight pass only describes the configuration at the time measured.",
-      "controls": "Monitor: inspect configured health/resource/backup/SSL/email checks and alert status.\nCheck Now: request a fresh supported check, not a service restart.\nPreflight: assess release/environment prerequisites.\nDiagnostics: gather sanitized dependency and runtime information for troubleshooting.\nAlerts: show severity, timestamps, and related subsystem information.",
+      "controls": "Monitor: inspect configured health/resource/backup/SSL/email checks and alert status.\nCheck Now: request a fresh supported check, not a service restart.\nPreflight: assess release/environment prerequisites.\nDiagnostics: gather sanitized dependency and runtime information for troubleshooting.\nAlerts: show severity, timestamps, and related subsystem information.\nThreshold changes and Check now require system.write; system.read can view, run Preflight and download diagnostics. Retry a failed initial load. Reconnect refreshes the snapshot without overwriting edited thresholds. New socket results take precedence over old HTTP snapshots. Leaving the tab aborts requests; abort does not undo a server check/save already executed. Preflight is a fixed check set, not paginated history.",
       "steps": "Open System → Operations and inspect monitoring status and last-check time.\nCategorize each alert by resource pressure, TLS, email, backup, or release readiness.\nUse Refresh/Check Now when supported and permitted to obtain a current reading.\nReview Preflight before a significant release and retain its per-gate outcomes.\nRead Diagnostics for repeated problems, noting request ID, service, and timestamps.\nCorrelate Health, SLO, and Logs before choosing a remediation action.\nAfter applying a specific fix, rerun the relevant check and verify real-world behavior.\nConfigure operational responsibility for persistent warnings.",
       "scenario": "Example: an alert reports an overdue backup. Review the last snapshot, cron status, available disk, and offsite connection. Create and verify a fresh backup instead of silencing the warning.",
       "verification": "Fresh checks are timestamped after remediation and indicate the actual state.\nThe original Health/Logs problem is resolved, not merely hidden by a threshold change.\nIndependently confirm remote backup, certificate, or SMTP health for related alerts.",
