@@ -1,3 +1,7 @@
+## UI3-39 · 2026-10-25
+
+- System Health: Retry snapshots, abort stale reads and reject old HTTP/watch responses after live updates. SMTP action/help follows write grants; cleanup suppresses late results. Existing bounded diagnostics/provider/ACL semantics retained; vi/en guide updated. No Full CI.
+
 ## UI3-38 · 2026-10-25
 
 - System Tasks: summary Retry/Refresh, cancel stale reads/watch acknowledgements, show the first realtime task after an empty list and preserve paged history during progress updates. Long-row wrapping and vi/en guidance; worker/ACL semantics unchanged. No Full CI.
