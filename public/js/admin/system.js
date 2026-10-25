@@ -1506,7 +1506,9 @@
         },
         health: async () => {
           await loadScript("/js/system-health.js");
-          healthCleanup = window.renderSystemHealth(panel, vi, () => show("logs"));
+          healthCleanup = window.renderSystemHealth(panel, vi, () => show("logs"), {
+            canWrite: hasGrant("system.write")
+          });
         },
         capacity: async () => {
           await loadScript("/js/slo-capacity.js");

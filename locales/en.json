@@ -2294,7 +2294,9 @@
       "smtp_connection_was_not_confirmed_see_its_status_for_details": "SMTP connection was not confirmed. See its status for details.",
       "status_updated": "Status updated.",
       "check_smtp": "Check SMTP",
-      "open_system_logs": "Open system logs"
+      "open_system_logs": "Open system logs",
+      "retry_snapshot": "Retry",
+      "smtp_writer_required": "An administrator with system write access can check the SMTP connection."
     },
     "system_tasks": {
       "backup": "Backup",
@@ -3962,7 +3964,7 @@
     "health": {
       "purpose": "System Health checks host resources, service dependencies (MongoDB, Redis, SMTP where configured), and recent application warnings to distinguish operational, degraded, and unavailable states.",
       "prerequisites": "Requires system.read; SMTP testing and follow-up mutations may have separate permissions.\nKnow expected VPS RAM/disk limits and the latest deployment time.\nDistinguish process liveness, app readiness, and dependency health.",
-      "controls": "Refresh/Check: collect a new sample and show its measured timestamp.\nRAM/CPU/Disk: memory used/available, logical CPU count, load averages, and storage usage.\nMongoDB: ping latency, connection state, and check duration.\nSMTP Check: on-demand verification of SMTP connectivity/authentication with cached result.\nRecent Errors: warnings/errors within 24 hours, with a path to System Logs.",
+      "controls": "Refresh/Check: collect a new sample and show its measured timestamp.\nRAM/CPU/Disk: memory used/available, logical CPU count, load averages, and storage usage.\nMongoDB: ping latency, connection state, and check duration.\nSMTP Check: on-demand verification of SMTP connectivity/authentication with cached result.\nRecent Errors: warnings/errors within 24 hours, with a path to System Logs. Retry failed snapshot loads; Refresh gets the current snapshot. Check SMTP is available only with system.write and verifies the connection without sending email. The list shows up to8 recent error groups within24 hours, not complete history; open Logs for more. Leaving cancels reads; an already-submitted SMTP check may complete.",
       "steps": "Open System → Health and identify components needing attention.\nReview RAM, disk capacity, and 1/5/15-minute load averages relative to normal values.\nCheck MongoDB/Redis reachability and latency; distinguish timeouts from slow responses.\nUse SMTP Check only when validating outgoing mail service, then inspect the result.\nFollow recent errors into Logs using request IDs and other context.\nCompare samples around deployments, configuration changes, and service restarts.\nInvestigate root dependencies before considering a restart.",
       "scenario": "Example: startup is slow and MongoDB ping latency rises. Check host load, Mongo connections, query/index health, and queue pressure before merely increasing a timeout.",
       "verification": "A new sample has a current timestamp and dependencies meet expected performance.\nCheck /health and /ready independently; a green dashboard card is not comprehensive readiness proof.\nThe original error stops recurring in current logs.",

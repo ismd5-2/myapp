@@ -1,5 +1,10 @@
 /** Metronic admin health view; one initial fetch, subsequent snapshots arrive through App.socket. */
-window.renderSystemHealth = (panel, vi, openLogs) => {
+window.renderSystemHealth = (panel, vi, openLogs, options = {}) => {
+  const canWrite = options.canWrite === true;
+  let readController = null,
+    readGeneration = 0,
+    liveVersion = 0,
+    watchGeneration = 0;
   const node = (tag, text = "", cls = "") => {
     const item = document.createElement(tag);
     item.textContent = text;
@@ -58,6 +63,7 @@ window.renderSystemHealth = (panel, vi, openLogs) => {
   connection.setAttribute("aria-label", App.t("frontend.audit_log.connecting"));
   title.append(summary, updated);
   const actions = node("div", "", "d-flex align-items-center gap-3");
+  actions.dataset.healthActions = "1";
   actions.append(connection);
   header.append(title, actions);
   const grid = node("div", "", "row g-4 mb-5");
@@ -91,7 +97,11 @@ window.renderSystemHealth = (panel, vi, openLogs) => {
   errors.append(node("h3", App.t("frontend.system_health.errors_and_warnings_in_the_last_24_hours"), "fs-5"));
   const errorList = node("div", "", "d-flex flex-column gap-3");
   errors.append(errorList);
-  panel.replaceChildren(header, diskAlert, grid, runtime, errors);
+  const loadStatus = node("div", "", "text-muted mb-4");
+  loadStatus.dataset.healthStatus = "1";
+  loadStatus.setAttribute("role", "status");
+  errorList.dataset.healthErrors = "1";
+  panel.replaceChildren(header, loadStatus, diskAlert, grid, runtime, errors);
 
   function renderErrors(value) {
     errorList.replaceChildren();
@@ -99,6 +109,7 @@ window.renderSystemHealth = (panel, vi, openLogs) => {
       errorList.append(node("p", App.t("frontend.system_health.no_recent_errors_or_warnings"), "text-muted mb-0"));
     for (const entry of value.items) {
       const row = node("div", "", "border rounded p-3 text-break");
+      row.dataset.healthError = "1";
       const top = node("div", "", "d-flex flex-wrap align-items-center gap-2");
       top.append(
         node("span", entry.level, "badge badge-light-" + (entry.level === "error" ? "danger" : "warning")),
@@ -127,6 +138,7 @@ window.renderSystemHealth = (panel, vi, openLogs) => {
   }
   function render(value) {
     if (!active() || !value?.runtime) return;
+    loadStatus.replaceChildren();
     data = value;
     summary.textContent = labels[value.status] || labels.unknown;
     summary.className = "badge badge-light-" + color(value.status);
@@ -148,7 +160,13 @@ window.renderSystemHealth = (panel, vi, openLogs) => {
         if (part.checkedAt) line(App.t("frontend.system_health.last_check") + date(part.checkedAt));
         if (part.latencyMs !== null) line(App.t("frontend.system_health.check_duration") + part.latencyMs + " ms");
         if (part.status === "unchecked")
-          line(App.t("frontend.system_health.choose_check_smtp_in_actions_results_remain_current_for_10_minute"));
+          line(
+            App.t(
+              canWrite
+                ? "frontend.system_health.choose_check_smtp_in_actions_results_remain_current_for_10_minute"
+                : "frontend.system_health.smtp_writer_required"
+            )
+          );
         if (part.reason && part.status === "down")
           line(
             part.reason === "authentication_failed"
@@ -250,13 +268,20 @@ window.renderSystemHealth = (panel, vi, openLogs) => {
     );
     renderErrors(value.errors);
   }
-  async function load(path, options) {
+  async function load(path, options = {}) {
     if (!active() || requestBusy) return;
-    requestBusy = true;
+    const write = options.method === "POST";
+    if (write && !canWrite) return;
+    readController?.abort();
+    if (write) requestBusy = true;
+    const controller = write ? null : new AbortController();
+    if (controller) readController = controller;
+    const generation = ++readGeneration,
+      version = liveVersion;
     try {
-      const result = (await App.request(path, options)).data;
-      render(result);
-      if (active() && options?.method === "POST") {
+      const result = (await App.request(path, write ? options : { ...options, signal: controller.signal })).data;
+      if (active() && generation === readGeneration && version === liveVersion) render(result);
+      if (active() && write) {
         const ok = result.smtp.status === "up";
         App.toast(
           ok
@@ -268,47 +293,70 @@ window.renderSystemHealth = (panel, vi, openLogs) => {
         );
       } else if (active() && path.includes("refresh=1")) App.toast(App.t("frontend.system_health.status_updated"));
     } catch (error) {
-      if (active()) App.toast(error.message, true);
+      if (!active() || controller?.signal.aborted) return;
+      if (write) App.toast(error.message, true);
+      else {
+        if (generation !== readGeneration || version !== liveVersion) return;
+        const retry = node("button", App.t("frontend.system_health.retry_snapshot"), "btn btn-sm btn-light-primary");
+        retry.type = "button";
+        retry.dataset.healthRetry = "1";
+        retry.addEventListener("click", () => void load(path));
+        loadStatus.replaceChildren(node("span", error.message, "text-break me-3"), retry);
+      }
     } finally {
-      requestBusy = false;
+      if (write) requestBusy = false;
     }
   }
   actions.append(
     App.actionMenu(
       [
         { label: App.t("login_security.refresh"), action: () => load("/api/admin/system/health?refresh=1") },
-        {
-          label: App.t("frontend.system_health.check_smtp"),
-          action: () => load("/api/admin/system/health/smtp", { method: "POST", body: {} })
-        },
+        ...(canWrite
+          ? [
+              {
+                label: App.t("frontend.system_health.check_smtp"),
+                action: () => load("/api/admin/system/health/smtp", { method: "POST", body: {} })
+              }
+            ]
+          : []),
         { label: App.t("frontend.system_health.open_system_logs"), action: openLogs }
       ],
       { label: App.t("login_security.actions") }
     )
   );
+  const onHealth = value => {
+    if (!active() || !value?.mongodb) return;
+    liveVersion += 1;
+    render(value);
+  };
   function watch() {
     if (!active() || !socket?.connected || document.hidden) return;
     connection.className = "bullet bullet-dot bg-warning h-10px w-10px";
     connection.setAttribute("aria-label", App.t("frontend.audit_log.connecting"));
+    const generation = ++watchGeneration,
+      version = liveVersion;
     socket.emit("system:health-watch", true, result => {
-      if (!active()) return;
+      if (!active() || generation !== watchGeneration || document.hidden) return;
+      if (result?.error === "busy") return;
       if (result?.error) {
         connection.className = "bullet bullet-dot bg-danger h-10px w-10px";
         connection.setAttribute("aria-label", App.t("activity.offline"));
         return;
       }
-      render(result);
+      if (version === liveVersion) onHealth(result);
       connection.className = "bullet bullet-dot bg-success h-10px w-10px";
       connection.setAttribute("aria-label", App.t("activity.realtime"));
     });
   }
   const disconnected = () => {
+    watchGeneration += 1;
     if (!active()) return;
     connection.className = "bullet bullet-dot bg-danger h-10px w-10px";
     connection.setAttribute("aria-label", App.t("activity.offline"));
   };
   const onLog = entry => {
     if (!active() || !data || new Date(entry.time).getTime() < Date.now() - 86400000) return;
+    liveVersion += 1;
     const detail =
       entry.detail ||
       entry.details?.error?.message ||
@@ -327,12 +375,14 @@ window.renderSystemHealth = (panel, vi, openLogs) => {
     renderErrors(data.errors);
   };
   const visible = () => {
-    if (document.hidden) socket?.emit("system:health-watch", false);
-    else watch();
+    if (document.hidden) {
+      watchGeneration += 1;
+      socket?.emit("system:health-watch", false);
+    } else watch();
   };
   socket?.on("connect", watch);
   socket?.on("disconnect", disconnected);
-  socket?.on("system:health", render);
+  socket?.on("system:health", onHealth);
   socket?.on("system:log", onLog);
   document.addEventListener("visibilitychange", visible);
   if (socket?.connected) watch();
@@ -340,10 +390,13 @@ window.renderSystemHealth = (panel, vi, openLogs) => {
   void load("/api/admin/system/health");
   return () => {
     ended = true;
+    readGeneration += 1;
+    watchGeneration += 1;
+    readController?.abort();
     socket?.emit("system:health-watch", false);
     socket?.off("connect", watch);
     socket?.off("disconnect", disconnected);
-    socket?.off("system:health", render);
+    socket?.off("system:health", onHealth);
     socket?.off("system:log", onLog);
     document.removeEventListener("visibilitychange", visible);
   };

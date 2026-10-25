@@ -2294,7 +2294,9 @@
       "smtp_connection_was_not_confirmed_see_its_status_for_details": "Không xác nhận được kết nối SMTP. Xem trạng thái để biết chi tiết.",
       "status_updated": "Đã cập nhật trạng thái.",
       "check_smtp": "Kiểm tra SMTP",
-      "open_system_logs": "Xem nhật ký hệ thống"
+      "open_system_logs": "Xem nhật ký hệ thống",
+      "retry_snapshot": "Thử lại",
+      "smtp_writer_required": "Quản trị viên có quyền ghi hệ thống có thể kiểm tra kết nối SMTP."
     },
     "system_tasks": {
       "backup": "Sao lưu",
@@ -3962,7 +3964,7 @@
     "health": {
       "purpose": "Trung tâm Health hiển thị tài nguyên máy chủ, ping MongoDB/Redis/SMTP và các lỗi gần đây, giúp phân biệt dịch vụ operational, attention needed và unavailable.",
       "prerequisites": "Cần system.read. Có quyền xem log nếu cần đi sâu; test SMTP có thể cần quyền riêng.\nBiết ngưỡng RAM/disk bình thường của VPS và thời điểm triển khai gần nhất.\nPhân biệt liveness, readiness và health của dịch vụ phụ trợ.",
-      "controls": "Refresh/Recheck: cập nhật mẫu đo và thời gian kiểm tra.\nCPU/RAM/Disk: dung lượng sử dụng, khả dụng và load average.\nMongoDB: ping latency, trạng thái kết nối và thời gian kiểm tra.\nSMTP Check: kiểm tra kết nối/xác thực khi yêu cầu; kết quả kiểm tra được lưu trong khoảng thời gian hiển thị.\nRecent errors: danh sách lỗi/cảnh báo 24 giờ, có thể chuyển sang Logs.",
+      "controls": "Refresh/Recheck: cập nhật mẫu đo và thời gian kiểm tra.\nCPU/RAM/Disk: dung lượng sử dụng, khả dụng và load average.\nMongoDB: ping latency, trạng thái kết nối và thời gian kiểm tra.\nSMTP Check: kiểm tra kết nối/xác thực khi yêu cầu; kết quả kiểm tra được lưu trong khoảng thời gian hiển thị.\nRecent errors: danh sách lỗi/cảnh báo 24 giờ, có thể chuyển sang Logs. Thử lại khi tải tổng quan lỗi; Làm mới lấy snapshot hiện tại. Kiểm tra SMTP chỉ hiện với quyền system.write, kiểm tra kết nối chứ không gửi email. Danh sách chỉ gồm tối đa 8 nhóm lỗi gần nhất trong cửa sổ 24 giờ, không phải lịch sử đầy đủ; mở Nhật ký để xem thêm. Rời tab hủy request đọc; kiểm tra SMTP đã gửi có thể hoàn tất.",
       "steps": "Mở Hệ Thống → Health và xem tóm tắt các dịch vụ đang bị cảnh báo.\nKiểm RAM, dung lượng ổ đĩa, CPU/load trung bình 1/5/15 phút và mức tiêu thụ bất thường.\nXem MongoDB/Redis: phân biệt unreachable, timeout và latency tăng cao.\nKhi cần xác minh email, dùng chức năng kiểm tra SMTP và đọc kết quả xác thực/kết nối.\nĐọc các lỗi và cảnh báo 24 giờ; mở Logs để xem request ID và stack liên quan.\nSo sánh mẫu đo trước/sau restart, deploy hoặc thay đổi cấu hình.\nNếu health xấu, xác định phụ thuộc gốc thay vì restart tất cả container.",
       "scenario": "Ví dụ: app bắt đầu chậm và health báo MongoDB ping cao. Kiểm CPU/RAM/disk, số kết nối Mongo, index/query tại Database & Index Health và backlog thay vì chỉ tăng timeout.",
       "verification": "Mẫu đo mới có thời điểm cập nhật; latency và cảnh báo quay về phạm vi chấp nhận được.\nKiểm /health và /ready riêng từ runtime, không coi dashboard hiển thị xanh là toàn bộ ứng dụng đã ready.\nLỗi mới trong log giảm sau khi xử lý nguyên nhân.",
