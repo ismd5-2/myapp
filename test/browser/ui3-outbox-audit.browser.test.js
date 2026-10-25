@@ -92,6 +92,7 @@ test(
       assert.ok(requests.some(url => /\/api\/admin\/outbox\?.*cursor=/.test(url)));
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1), false);
 
+      await page.waitForSelector('[data-admin-tab="system"]', { timeout: 12000 });
       await page.evaluate(() => document.querySelector('[data-admin-tab="system"]').click());
       await page.waitForSelector('[data-admin-subtab="audit"]', { timeout: 12000 });
       await page.evaluate(() => document.querySelector('[data-admin-subtab="audit"]').click());
@@ -118,6 +119,7 @@ test(
       );
       assert.ok(requests.some(url => /\/api\/admin\/audit\?.*resource=config/.test(url)));
       assert.equal(await page.evaluate(() => document.querySelectorAll("[data-app-infinite-sentinel]").length), 1);
+      await page.waitForSelector('[data-admin-tab="users"]', { timeout: 12000 });
       await page.evaluate(() => document.querySelector('[data-admin-tab="users"]').click());
       await page.waitForSelector("[data-admin-users-body]", { timeout: 14000 });
       assert.equal(await page.evaluate(() => App.socket.listeners("admin:audit").length), 0);
