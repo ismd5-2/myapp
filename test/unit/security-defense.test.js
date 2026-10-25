@@ -114,8 +114,10 @@ test("Metronic admin exposes the defense center and automatic cleanup", () => {
   assert.match(ui, /Điểm đe dọa/);
   assert.match(ui, /Cloudflare Edge Defense/);
   assert.match(ui, /Managed Challenge/);
-  assert.match(ui, /setInterval/);
-  assert.match(ui, /clearInterval/);
+  assert.doesNotMatch(ui, /setInterval/);
+  assert.match(ui, /socket\?\.on\("security:defense:metrics"/);
+  assert.match(ui, /socket\?\.off\("security:defense:metrics"/);
+  assert.match(ui, /readController\.abort\(\)/);
   assert.doesNotMatch(view, /\/js\/security-defense\.js/);
   assert.match(admin, /loadScript\("\/js\/security-defense\.js"\)/);
 });

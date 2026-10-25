@@ -2184,7 +2184,9 @@
       "cloudflare_managed_challenge": "Cloudflare Managed Challenge",
       "cloudflare_block": "Cloudflare Block",
       "zone_id": "Zone ID",
-      "api_token": "API Token"
+      "api_token": "API Token",
+      "loading_snapshot": "Loading defense status…",
+      "retry_snapshot": "Retry status"
     },
     "slo_capacity": {
       "healthy": "Healthy",
@@ -2242,7 +2244,12 @@
       "node_stale": "Stale heartbeat",
       "redis_up": "Connected",
       "redis_fallback": "Local fallback",
-      "cpu_budget": "Per-node CPU threshold"
+      "cpu_budget": "Per-node CPU threshold",
+      "loading_snapshot": "Loading snapshot…",
+      "retry_snapshot": "Retry",
+      "node_limit": "Snapshot of up to {{limit}} nodes; this is not a complete history.",
+      "node_limit_reached": "Node count exceeds the snapshot limit; cluster metrics may be incomplete.",
+      "no_nodes": "No nodes in this snapshot."
     },
     "system_health": {
       "operational": "Operational",
@@ -3257,7 +3264,7 @@
     "published_revision": "Published revision",
     "managed_pages": "Managed pages",
     "enabled": "Apply published SEO settings",
-    "workflow": "Save draft → preview → publish. Draft changes do not affect the website; publishing requires recent authentication.",
+    "workflow": "Save draft → preview → publish. Draft changes do not affect the website; publishing requires recent authentication. Use Retry if loading fails. Leaving SEO cancels an unconfirmed restore; submitted actions may still complete.",
     "scope_hint": "SEO applies to the homepage and managed public URLs. Account, administration and API routes always stay noindex.",
     "provider_hint": "SEO settings do not certify Google indexing or rankings. Use Search Console to submit sitemaps and inspect actual status.",
     "siteName": "Website name",
@@ -3355,7 +3362,8 @@
     "too_large": "SEO data exceeds 128 KiB",
     "history_missing": "Restore revision not found",
     "page_not_public": "URL does not return public HTML HTTP 200. Check pages and redirects before publishing.",
-    "check_failed": "Cannot check the public URL right now."
+    "check_failed": "Cannot check the public URL right now.",
+    "retry": "Retry"
   },
   "mobile_app": {
     "title": "Android app",
@@ -3903,7 +3911,7 @@
     "defense": {
       "purpose": "The Security Defense Center detects abnormal traffic, applies configured throttling/quarantine rules, tracks quarantined IP addresses, connects to Cloudflare edge controls, and provides a defense event timeline. It complements, but does not replace, firewall, trusted proxy, WAF, and authentication security.",
       "prerequisites": "security.read permission for viewing; security.write for modifying policies, releasing quarantine, or changing Cloudflare settings.\nConfirm that trusted-proxy settings correctly identify real client IPs.\nConfigure authorized Cloudflare credentials and zone selection before testing Under Attack mode.\nRecord current detection thresholds and a known-good traffic baseline before changing settings.",
-      "controls": "Automatic Policy: configurable detection thresholds and quarantine behavior where supported.\nCloudflare Edge Defense: connection test and controlled Under Attack toggle.\nQuarantined IPs: IP, reason, score, expiration, and authorized release.\nDefense Timeline: event time, severity, request anomalies, and operator actions.\nReset Baseline: rebuild learned traffic references only after confirming a legitimate pattern change.",
+      "controls": "Automatic Policy: configurable detection thresholds and quarantine behavior where supported.\nCloudflare Edge Defense: connection test and controlled Under Attack toggle.\nQuarantined IPs: IP, reason, score, expiration, and authorized release.\nDefense Timeline: event time, severity, request anomalies, and operator actions.\nReset Baseline: rebuild learned traffic references only after confirming a legitimate pattern change.\nQuarantines and timeline use 10-row cursor pages, 80% loading and Retry after page errors. Metrics are a bounded snapshot delivered through security.read sockets after each server evaluation; no browser polling. Defense events/reconnect/Refresh resync both tables; periodic metrics do not reset paging. Form drafts survive updates from other sessions. Failed snapshots offer Retry status; departure aborts reads and removes socket listeners without rolling back submitted writes.",
       "steps": "Open System → Security Defense and review summary alerts and quarantined IPs.\nInspect recent security events, affected paths, event severity, and request frequency; distinguish legitimate crawlers from abuse.\nReview the effective automatic policy and its potential impact before modifying any threshold.\nChange one setting at a time, save, and track the corresponding audit and event entries.\nIf a legitimate IP was quarantined accidentally, verify its identity before selecting Release, then retest access.\nUse Cloudflare Under Attack only for an appropriate threat and verify the remote edge state after requesting it.\nWhen the incident ends, restore temporary settings to normal and preserve investigation evidence.",
       "scenario": "Example: a user receives repeated 403/429 responses. Correlate IP, route, and defense timeline. If the source is trusted and blocked accidentally, release it after validation; if it is hostile scanning, keep the protective rule. IP address and risk score alone are not conclusive.",
       "verification": "New defense events and quarantine counts reflect the actual change.\nTest legitimate access while confirming that abusive traffic remains appropriately limited.\nCorrelate Audit Log with Defense Timeline; confirm Cloudflare's real state rather than relying only on the button press.",
@@ -3963,7 +3971,7 @@
     "capacity": {
       "purpose": "SLO & Capacity tracks request success rate, p95 latency, throughput, job backlog, socket load, event-loop delays, and historical baselines to support evidence-based alert thresholds.",
       "prerequisites": "system.read for viewing, system.write for threshold changes. Gather a representative baseline (ideally 24 hours).\nSLO thresholds are alert conditions, not traffic caps or server limits.\nIdentify peak windows and expected request volume before tuning alerts.",
-      "controls": "SLO groups: Auth, Admin API, Public Pages, Webhooks, and Job Queue availability, latency, and error rates.\nCapacity metrics: request/sec, backlog/oldest age, Socket.IO count, event-loop percentiles, process memory, Mongo/Redis latency.\n24-hour baseline: average/peak request rate, backlog, and connections.\nThreshold settings: minimum samples, consecutive breaches, and alert conditions.",
+      "controls": "SLO groups: Auth, Admin API, Public Pages, Webhooks, and Job Queue availability, latency, and error rates.\nCapacity metrics: request/sec, backlog/oldest age, Socket.IO count, event-loop percentiles, process memory, Mongo/Redis latency.\n24-hour baseline: average/peak request rate, backlog, and connections.\nThreshold settings: minimum samples, consecutive breaches, and alert conditions. Refresh/Retry loads the current snapshot; socket updates metrics while preserving drafts. Saving thresholds requires system.write and recent authentication, then reloads metrics. SLO has five fixed groups; the node snapshot is capped at64 with an overflow warning. Leaving aborts reads and unsubscribes sockets; submitted saves may still complete.",
       "steps": "Open System → SLO & Capacity and inspect the latest 15-minute summary.\nReview group-specific SLO and distinguish 5xx/429 availability failures from ordinary client 4xx.\nConfirm sample count; Building Baseline means insufficient evidence rather than a healthy/failed result.\nCompare the 24-hour baseline with deployment times and traffic spikes.\nInspect backlog, oldest work item, socket count, and event-loop latency for bottlenecks.\nIf threshold changes are needed, record original values and adjust only supported fields with justification.\nObserve incident/event recovery after consecutive threshold evaluation.\nRun load profiles only in local/staging, unless a production maintenance test was expressly authorized.",
       "scenario": "Example: error rate is low but event-loop p95 and background backlog are high. Inspect slow tasks, CPU saturation, Redis queues, and socket pressure. Raising alert thresholds does not speed up the application.",
       "verification": "Each SLO has sufficient samples and reasonable latency/error metrics.\nIncidents appear after configured consecutive breaches and recover appropriately.\nThreshold values persist without affecting physical server capacity.",

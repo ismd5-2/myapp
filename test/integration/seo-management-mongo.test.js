@@ -16,9 +16,14 @@ test(
   "SEO Mongo/HTTP: draft publication, owner proofs, CAS/replay, audit rollback, public output, private guards and restore",
   { timeout: 90000 },
   async () => {
-    const uri = process.env.WALLET_MONGO_URI || "";
-    assert.match(uri, /^mongodb:\/\/127\.0\.0\.1:2701[78]\/app_ci(?:_wallet)?$/);
-    await mongoose.connect(uri, { dbName: "app_ci_seo_manager" });
+    const uri = process.env.UI3_SEO_MONGO_URI || process.env.WALLET_MONGO_URI || "";
+    assert.ok(
+      /^mongodb:\/\/127\.0\.0\.1:2701[78]\/app_ci(?:_wallet)?$/.test(uri) || uri === "mongodb://127.0.0.1:37149/app_ci"
+    );
+    await mongoose.connect(uri, {
+      dbName: "app_ci_seo_manager",
+      directConnection: uri === "mongodb://127.0.0.1:37149/app_ci"
+    });
     await mongoose.connection.dropDatabase();
     const server = createApp().listen(0, "127.0.0.1"),
       oldFetch = inspector.fetchPublic,

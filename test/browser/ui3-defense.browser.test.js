@@ -1,0 +1,410 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const mongoose = require("mongoose");
+const puppeteer = require("puppeteer-core");
+const createApp = require("../../app");
+const User = require("../../models/User");
+const Config = require("../../models/Config");
+const Quarantine = require("../../models/SecurityQuarantine");
+const DefenseEvent = require("../../models/SecurityDefenseEvent");
+const services = require("../../services");
+const defense = require("../../services/securityDefense");
+const cf = require("../../services/cloudflareDefense");
+const cache = require("../../services/cache");
+const cluster = require("../../services/realtimeCluster");
+const { httpClient, socketClient, until } = require("../helpers/core-client");
+test(
+  "UI3 Security Defense paging, real scoped sockets, lifecycle and ACL matrix",
+  {
+    skip: !process.env.UI3_DEFENSE_MONGO_URI && "requires disposable UI3_DEFENSE_MONGO_URI",
+    timeout: 240000
+  },
+  async t => {
+    assert.match(process.env.UI3_DEFENSE_MONGO_URI, /^mongodb:\/\/127\.0\.0\.1:37129\/app_ci$/);
+    await mongoose.connect(process.env.UI3_DEFENSE_MONGO_URI, { dbName: "app_ci_ui3_defense35" });
+    const sockets = [];
+    let browser,
+      server,
+      cfChecks = 0,
+      underAttacks = 0;
+    t.mock.method(cf, "test", async () => {
+      cfChecks++;
+      return { securityLevel: "medium" };
+    });
+    t.mock.method(cf, "setUnderAttack", async enabled => {
+      underAttacks++;
+      await services.config.set("security_cloudflare_managed_under_attack", enabled, "boolean");
+      return { enabled };
+    });
+    try {
+      await mongoose.connection.dropDatabase();
+      const makeUser = (name, role, grants = []) =>
+        User.create({
+          name,
+          username: name,
+          email: name + "@example.invalid",
+          passwordHash: "unused",
+          role,
+          permissions: { admin: grants },
+          settings: { loginAlerts: false }
+        });
+      const admin = await makeUser("ui3_defense_admin", "admin");
+      const reader = await makeUser("ui3_defense_reader", "user", ["security.read"]);
+      const outsider = await makeUser("ui3_defense_none", "user");
+      await Config.create(
+        Object.entries({
+          setup_completed: true,
+          analytics_enabled: false,
+          single_login_session: false,
+          security_defense_enabled: false
+        }).map(([key, value]) => ({ key, value, type: "boolean" }))
+      );
+      await services.config.load();
+      await Quarantine.create(
+        Array.from({ length: 107 }, (_, i) => ({
+          ip: "203.0.113." + (i + 1),
+          reason: "<img src=x onerror=alert(1)>",
+          source: "manual",
+          expiresAt: new Date(Date.now() + 3600000)
+        }))
+      );
+      await DefenseEvent.create(
+        Array.from({ length: 107 }, (_, i) => ({
+          type: "fixture.event",
+          message: "<img src=x onerror=alert(2)>",
+          ip: "203.0.113." + (i + 1)
+        }))
+      );
+      const expired = await Quarantine.create({ ip: "203.0.113.254", expiresAt: new Date(Date.now() - 1000) });
+      server = createApp().listen(0, "127.0.0.1");
+      await new Promise(resolve => server.once("listening", resolve));
+      const base = "http://127.0.0.1:" + server.address().port;
+      services.realtime.init(server);
+      const auth = await services.auth.createSession(admin, { get: () => "UI3 Defense", ip: "127.0.0.1" });
+      const client = await httpClient(base, auth.token);
+      for (const kind of ["quarantines", "events"]) {
+        const ids = [];
+        let cursor;
+        do {
+          const result = await client.request(
+            "/api/admin/security-defense/" + kind + "?limit=10" + (cursor ? "&cursor=" + cursor : "")
+          );
+          assert.equal(result.status, 200);
+          ids.push(...result.payload.data.items.map(item => item._id));
+          cursor = result.payload.data.nextCursor;
+        } while (cursor);
+        assert.equal(ids.length, 107);
+        assert.equal(new Set(ids).size, 107);
+        assert.equal((await client.request("/api/admin/security-defense/" + kind + "?cursor=!!")).status, 400);
+      }
+      await Quarantine.deleteOne({ _id: expired._id });
+      const legacy = (await client.request("/api/admin/security-defense?limit=30")).payload.data;
+      assert.equal(legacy.quarantines.length, 100);
+      assert.equal(legacy.events.length, 30);
+      const snapshot = (await client.request("/api/admin/security-defense?summary=1")).payload.data;
+      assert.equal(snapshot.quarantines, undefined);
+      assert.equal(snapshot.events, undefined);
+      await defense.init();
+      browser = await puppeteer.launch({
+        executablePath: process.env.PASSKEY_BROWSER_BIN || "/usr/bin/chromium-browser",
+        headless: true,
+        args: ["--no-sandbox", "--disable-dev-shm-usage"]
+      });
+      const errors = [];
+      const leave = async page => {
+        await page.evaluate(() => document.querySelector('[data-admin-tab="users"]').click());
+        await page.waitForSelector("[data-admin-users-body]");
+      };
+      const press = async (page, selector, key) =>
+        page.evaluate(
+          (selector, key) => {
+            const entry = [...document.querySelectorAll(selector)].find(el => el.textContent === App.t(key));
+            if (!entry) throw new Error("Missing " + key);
+            entry.click();
+          },
+          selector,
+          key
+        );
+      for (const lang of ["vi", "en"])
+        for (const theme of ["light", "dark"])
+          for (const width of [320, 390, 1280]) {
+            require("../../middleware/rateLimit").reset();
+            const context = await browser.createBrowserContext(),
+              page = await context.newPage();
+            page.on("pageerror", error => errors.push(error.message));
+            await page.setViewport({ width, height: 844 });
+            await page.evaluateOnNewDocument(theme => localStorage.setItem("data-bs-theme", theme), theme);
+            await page.setCookie(
+              { name: "auth_token", value: auth.token, url: base, httpOnly: true },
+              { name: "lang", value: lang, url: base }
+            );
+            const urls = [];
+            page.on("request", req => {
+              if (req.url().includes("/api/admin/security-defense")) urls.push(req.url());
+            });
+            const retry = lang === "en" && theme === "dark" && width === 320;
+            if (retry) {
+              const failed = new Set();
+              await page.setRequestInterception(true);
+              page.on("request", req => {
+                const url = new URL(req.url());
+                if (/\/(quarantines|events)$/.test(url.pathname) && !failed.has(url.pathname)) {
+                  failed.add(url.pathname);
+                  void req.respond({
+                    status: 503,
+                    contentType: "application/json",
+                    body: JSON.stringify({ success: false, message: "Fixture defense retry" })
+                  });
+                } else void req.continue();
+              });
+            }
+            await page.goto(base + "/admin?tab=defense", { waitUntil: "networkidle0" });
+            if (retry)
+              for (const sel of ["[data-defense-quarantines]", "[data-defense-events]"]) {
+                await page.$eval(sel, el =>
+                  el.closest(".card-body").querySelector("[data-app-infinite-status] button").click()
+                );
+              }
+            await page.waitForFunction(() => !!document.querySelector("[data-defense-settings] input:not(:disabled)"));
+            assert.equal(await page.$eval("[data-defense-quarantines]", el => el.querySelectorAll("img").length), 0);
+            for (const selector of ["[data-defense-quarantine]", "[data-defense-event]"]) {
+              await page.waitForSelector(selector);
+              await page.$eval(selector + ":last-child", el => el.scrollIntoView({ block: "end" }));
+              for (let i = 0; i < 4; i++) await page.mouse.wheel({ deltaY: 1400 });
+              await page.waitForFunction(sel => document.querySelectorAll(sel).length > 10, {}, selector);
+            }
+            assert.equal(await page.$eval("[data-defense-events]", el => el.querySelectorAll("img").length), 0);
+            for (const kind of ["quarantines", "events"])
+              assert.ok(urls.some(url => url.includes("/" + kind + "?") && url.includes("cursor=")));
+            assert.equal(
+              await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1),
+              false,
+              lang + theme + width
+            );
+            await page.$eval("[data-defense-settings] input[type=number]", el => {
+              el.value = "17";
+            });
+            if (lang === "vi" && theme === "light" && width === 1280) {
+              await page.waitForNetworkIdle({ idleTime: 200 });
+              const before = urls.length;
+              await page.evaluate(() => {
+                window.defenseTicks = 0;
+                App.socket.on("security:defense:metrics", () => defenseTicks++);
+              });
+              await page.waitForFunction(() => defenseTicks > 0, { timeout: 8000 });
+              assert.equal(urls.length, before, "server metrics tick does not poll HTTP or reset cursors");
+              assert.equal(await page.$eval("[data-defense-settings] input[type=number]", el => el.value), "17");
+            }
+            await page.screenshot({
+              path: "/tmp/ui3-defense35-" + lang + "-" + theme + "-" + width + ".png",
+              fullPage: true
+            });
+            if (width === 320) {
+              await page.$eval("[data-defense-quarantines]", el => el.scrollIntoView({ block: "start" }));
+              await page.screenshot({ path: "/tmp/ui3-defense35-" + lang + "-" + theme + "-table-viewport.png" });
+            }
+            if (retry) {
+              // Snapshot failure/retry while temporarily disconnected from server snapshots.
+              await page.evaluate(() => {
+                App.socket.disconnect();
+                window.defenseOriginal = App.request;
+                App.request = (url, options) =>
+                  url.includes("?summary=1")
+                    ? Promise.reject(new Error("Fixture snapshot retry"))
+                    : defenseOriginal(url, options);
+                document.querySelector("[data-defense-toolbar] button").click();
+              });
+              await page.waitForSelector("[data-defense-retry]");
+              await page.evaluate(() => {
+                App.request = defenseOriginal;
+                document.querySelector("[data-defense-retry]").click();
+              });
+              await page.waitForFunction(() => !document.querySelector("[data-defense-retry]"));
+              await page.evaluate(() => App.socket.connect());
+              await page.waitForFunction(() => App.socket.connected);
+              await page.waitForNetworkIdle({ idleTime: 300 });
+              // Hold all three initial reads on Refresh; real socket snapshot supersedes old HTTP.
+              await page.evaluate(() => {
+                window.defensePending = [];
+                App.request = (url, options = {}) =>
+                  url.startsWith("/api/admin/security-defense")
+                    ? new Promise(resolve => defensePending.push({ url, resolve, signal: options.signal }))
+                    : defenseOriginal(url, options);
+                document.querySelector("[data-defense-toolbar] button").click();
+              });
+              await page.waitForFunction(() => defensePending.length === 3);
+              const live = defense.snapshot();
+              live.metrics.rps = 777;
+              services.realtime.emitLocalPermission("security.read", "security:defense:metrics", live);
+              await page.waitForFunction(() =>
+                document.querySelector("[data-defense-summary]").textContent.includes("777")
+              );
+              await page.evaluate(
+                old => defensePending.find(item => item.url.includes("?summary=1")).resolve({ data: old }),
+                snapshot
+              );
+              assert.equal(await page.$eval("[data-defense-summary]", el => el.textContent.includes("777")), true);
+              await leave(page);
+              assert.equal(await page.evaluate(() => defensePending.every(item => item.signal.aborted)), true);
+              await page.evaluate(() => {
+                for (const item of defensePending.filter(item => !item.url.includes("?summary=1")))
+                  item.resolve({ data: { items: [], nextCursor: null } });
+                App.request = defenseOriginal;
+              });
+              assert.equal(await page.$$eval("[data-defense-summary]", els => els.length), 0);
+              assert.equal(await page.evaluate(() => App.socket.listeners("security:defense:metrics").length), 0);
+            }
+            await context.close();
+            t.diagnostic(lang + "/" + theme + "/" + width + " PASS");
+          }
+      require("../../middleware/rateLimit").reset();
+      const page = await browser.newPage();
+      await page.setCookie({ name: "auth_token", value: auth.token, url: base, httpOnly: true });
+      await page.goto(base + "/admin?tab=defense", { waitUntil: "networkidle0" });
+      await page.waitForFunction(() => !!document.querySelector("[data-defense-settings] input:not(:disabled)"));
+      await page.$eval("[data-defense-settings] input[type=number]", el => {
+        el.value = "18";
+        el.closest("form").requestSubmit();
+      });
+      await until(() => defense.settings().perIpRps === 18);
+      await page.waitForNetworkIdle({ idleTime: 200 });
+      await page.$eval("[data-defense-manual]", form => {
+        form.querySelector("input").value = "203.0.113.210";
+        const inputs = form.querySelectorAll("input");
+        inputs[inputs.length - 1].value = "<img src=x onerror=alert(3)>";
+        form.requestSubmit();
+      });
+      await until(async () => !!(await Quarantine.exists({ ip: "203.0.113.210" })));
+      await page.waitForFunction(() =>
+        document.querySelector("[data-defense-quarantine]")?.textContent.includes("203.0.113.210")
+      );
+      await press(page, "[data-defense-quarantine] .dropdown-item", "frontend.security_defense.release");
+      await until(async () => !(await Quarantine.exists({ ip: "203.0.113.210" })));
+      await page.waitForNetworkIdle({ idleTime: 200 });
+      await press(page, "[data-defense-settings] button", "frontend.security_defense.reset_baseline");
+      await page.waitForNetworkIdle({ idleTime: 200 });
+      assert.ok(await require("../../models/AuditLog").exists({ action: "security.baseline_reset" }));
+      await page.$eval("[data-defense-cloudflare]", form => {
+        const inputs = form.querySelectorAll('input:not([type="checkbox"])');
+        inputs[0].value = "a".repeat(32);
+        inputs[1].value = "ui3-cloudflare-fixture-token";
+        form.requestSubmit();
+      });
+      await until(() => cf.settings().hasToken);
+      await page.waitForNetworkIdle({ idleTime: 200 });
+      assert.equal(await page.$eval('[data-defense-cloudflare] input[type="password"]', el => el.value), "");
+      assert.equal(JSON.stringify(defense.snapshot()).includes("ui3-cloudflare-fixture-token"), false);
+      await press(page, "[data-defense-cloudflare] button", "frontend.admin_operations.test_connection");
+      await until(() => cfChecks === 1);
+      await page.evaluate(() => {
+        App.confirm = async () => false;
+      });
+      await press(page, "[data-defense-cloudflare] button", "frontend.security_defense.enable_under_attack");
+      assert.equal(underAttacks, 0);
+      await page.evaluate(() => {
+        App.confirm = async () => true;
+      });
+      await press(page, "[data-defense-cloudflare] button", "frontend.security_defense.enable_under_attack");
+      await until(() => underAttacks === 1);
+      await page.close();
+      for (const user of [reader, outsider]) {
+        require("../../middleware/rateLimit").reset();
+        const session = await services.auth.createSession(user, { get: () => "UI3 Defense ACL", ip: "127.0.0.1" });
+        const api = await httpClient(base, session.token),
+          statuses = [];
+        for (const [url, method] of [
+          ["?summary=1", "GET"],
+          ["/quarantines?limit=10", "GET"],
+          ["/events?limit=10", "GET"],
+          ["/settings", "PUT"],
+          ["/quarantine", "POST"],
+          ["/quarantine/release", "POST"],
+          ["/cloudflare/test", "POST"],
+          ["/cloudflare/under-attack", "POST"]
+        ])
+          statuses.push(
+            (await api.request("/api/admin/security-defense" + url, method, method === "GET" ? undefined : {})).status
+          );
+        assert.deepEqual(
+          statuses,
+          user === reader ? [200, 200, 200, 403, 403, 403, 403, 403] : [403, 403, 403, 403, 403, 403, 403, 403]
+        );
+        if (user === reader) {
+          const page = await browser.newPage();
+          await page.setViewport({ width: 320, height: 844 });
+          await page.setCookie({ name: "auth_token", value: session.token, url: base, httpOnly: true });
+          await page.goto(base + "/admin?tab=defense", { waitUntil: "networkidle0" });
+          await page.waitForSelector("[data-defense-quarantine]");
+          assert.equal(
+            await page.$$eval("[data-defense-settings] input,[data-defense-cloudflare] input", els =>
+              els.every(el => el.disabled)
+            ),
+            true
+          );
+          assert.equal(
+            await page.$$eval("[data-defense-manual], [data-defense-quarantine] .dropdown", els => els.length),
+            0
+          );
+          await page.waitForFunction(() => App.socket?.connected);
+          const before = await page.$eval("[data-defense-summary]", el => el.textContent);
+          services.realtime.emitLocalPermission("security.read", "security:defense:metrics", defense.snapshot());
+          assert.ok(before);
+          await page.close();
+        }
+      }
+      const readerSession = await services.auth.createSession(reader, {
+        get: () => "UI3 scoped socket",
+        ip: "127.0.0.1"
+      });
+      const outsiderSession = await services.auth.createSession(outsider, {
+        get: () => "UI3 denied socket",
+        ip: "127.0.0.1"
+      });
+      const allowedSocket = await socketClient(base, readerSession.token, services.realtime);
+      sockets.push(allowedSocket);
+      const deniedSocket = await socketClient(base, outsiderSession.token, services.realtime);
+      sockets.push(deniedSocket);
+      const scoped = defense.snapshot();
+      scoped.metrics.rps = 999;
+      services.realtime.emitLocalPermission("security.read", "security:defense:metrics", scoped);
+      await until(() =>
+        allowedSocket.events.some(([name, data]) => name === "security:defense:metrics" && data.metrics.rps === 999)
+      );
+      assert.equal(
+        deniedSocket.events.some(([name]) => name === "security:defense:metrics"),
+        false
+      );
+      assert.equal(JSON.stringify(allowedSocket.events).includes("ui3-cloudflare-fixture-token"), false);
+      for (const client of sockets) client.ws.close();
+      await Quarantine.deleteMany({});
+      await DefenseEvent.deleteMany({});
+      await defense.init();
+      const emptyPage = await browser.newPage();
+      await emptyPage.setCookie({ name: "auth_token", value: auth.token, url: base, httpOnly: true });
+      await emptyPage.goto(base + "/admin?tab=defense", { waitUntil: "networkidle0" });
+      await emptyPage.waitForFunction(() =>
+        document
+          .querySelector("[data-defense-quarantines]")
+          ?.textContent.includes(App.t("frontend.security_defense.no_quarantined_ips"))
+      );
+      await emptyPage.waitForFunction(() =>
+        document
+          .querySelector("[data-defense-events]")
+          ?.textContent.includes(App.t("frontend.security_defense.no_defense_events_yet"))
+      );
+      await emptyPage.close();
+      assert.deepEqual(errors, []);
+    } finally {
+      for (const client of sockets) client.ws.close();
+      await browser?.close();
+      defense.stop();
+      services.realtime.close();
+      await cluster.stop();
+      await cache.stop();
+      if (server?.listening) await new Promise(resolve => server.close(resolve));
+      await mongoose.connection.dropDatabase().catch(() => {});
+      await mongoose.disconnect();
+    }
+  }
+);

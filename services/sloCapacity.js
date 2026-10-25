@@ -111,7 +111,7 @@ async function updateSettings(input = {}) {
   for (const key of Object.keys(current.capacity))
     if (input.capacity?.[key] !== undefined && Number(input.capacity[key]) !== normalized.capacity[key])
       throw new AppError(400, "errors.validation");
-  await config.set(CONFIG_KEY, normalized, "json", "SLO and capacity thresholds", false);
+  await config.set(CONFIG_KEY, normalized, "object", "SLO and capacity thresholds", false);
   cached = null;
   return normalized;
 }

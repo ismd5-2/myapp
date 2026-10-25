@@ -2184,7 +2184,9 @@
       "cloudflare_managed_challenge": "Thử thách Cloudflare",
       "cloudflare_block": "Chặn bằng Cloudflare",
       "zone_id": "Zone ID",
-      "api_token": "API Token"
+      "api_token": "API Token",
+      "loading_snapshot": "Đang tải trạng thái phòng thủ…",
+      "retry_snapshot": "Thử lại trạng thái"
     },
     "slo_capacity": {
       "healthy": "Đạt",
@@ -2242,7 +2244,12 @@
       "node_stale": "Mất heartbeat",
       "redis_up": "Đã kết nối",
       "redis_fallback": "Fallback cục bộ",
-      "cpu_budget": "Ngưỡng CPU mỗi node"
+      "cpu_budget": "Ngưỡng CPU mỗi node",
+      "loading_snapshot": "Đang tải số liệu…",
+      "retry_snapshot": "Thử lại",
+      "node_limit": "Snapshot tối đa {{limit}} node; đây không phải lịch sử đầy đủ.",
+      "node_limit_reached": "Số node vượt giới hạn snapshot; số liệu cụm có thể chưa đầy đủ.",
+      "no_nodes": "Chưa có node trong snapshot."
     },
     "system_health": {
       "operational": "Hoạt động",
@@ -3257,7 +3264,7 @@
     "published_revision": "Phiên bản công khai",
     "managed_pages": "Trang quản lý",
     "enabled": "Áp dụng cấu hình SEO đã xuất bản",
-    "workflow": "Lưu nháp → xem trước → xuất bản. Nội dung nháp chưa thay đổi website; xuất bản cần xác thực gần đây.",
+    "workflow": "Lưu nháp → xem trước → xuất bản. Nội dung nháp chưa thay đổi website; xuất bản cần xác thực gần đây. Nếu tải lỗi, chọn Thử lại. Rời SEO sẽ hủy thao tác khôi phục chưa xác nhận; thao tác đã gửi vẫn có thể hoàn tất.",
     "scope_hint": "SEO áp dụng cho trang chủ và các URL công khai được quản lý. Trang tài khoản, quản trị và API luôn giữ noindex.",
     "provider_hint": "Cấu hình SEO không chứng nhận trạng thái Google hay thứ hạng. Dùng Search Console để gửi sitemap và xem trạng thái thực tế.",
     "siteName": "Tên website",
@@ -3355,7 +3362,8 @@
     "too_large": "Dữ liệu SEO vượt giới hạn 128 KiB",
     "history_missing": "Không tìm thấy phiên bản khôi phục",
     "page_not_public": "URL chưa trả HTML HTTP 200 công khai. Kiểm tra trang và chuyển hướng trước khi xuất bản.",
-    "check_failed": "Không thể kiểm tra URL công khai lúc này."
+    "check_failed": "Không thể kiểm tra URL công khai lúc này.",
+    "retry": "Thử lại"
   },
   "mobile_app": {
     "title": "Ứng dụng Android",
@@ -3903,7 +3911,7 @@
     "defense": {
       "purpose": "Trung tâm phòng vệ phát hiện bất thường trong lưu lượng, áp dụng chính sách giới hạn/chặn tạm, theo dõi IP bị cách ly, tích hợp Cloudflare và ghi dòng sự kiện phòng vệ. Đây là lớp phát hiện/ứng phó, không thay thế cấu hình bảo mật Nginx, WAF và kiểm soát truy cập.",
       "prerequisites": "Đăng nhập tài khoản có security.read để quan sát; security.write cho thay đổi chính sách, giải phóng cách ly hoặc điều khiển Cloudflare.\nXác định IP công khai thực qua reverse proxy; cấu hình trusted proxy phải chính xác.\nVới Cloudflare, cấu hình kết nối và quyền tương ứng trước khi thử bật chế độ Under Attack.\nGhi lại baseline và chính sách trước khi chỉnh ngưỡng.",
-      "controls": "Automatic Policy: xem/bật/tắt các ngưỡng phát hiện, hành vi giới hạn và thời gian cách ly nếu biểu mẫu hiện hỗ trợ.\nCloudflare Edge Defense: xem kết nối, chạy kiểm tra và bật/tắt Under Attack có xác nhận.\nQuarantined IPs: danh sách IP đang cách ly, lý do, thời điểm hết hạn và thao tác release.\nDefense Timeline: lịch sử bất thường, mức độ, số điểm, nguồn và thời điểm.\nReset Baseline: tạo lại baseline sau khi xác nhận biến động lưu lượng hợp lệ.",
+      "controls": "Automatic Policy: xem/bật/tắt các ngưỡng phát hiện, hành vi giới hạn và thời gian cách ly nếu biểu mẫu hiện hỗ trợ.\nCloudflare Edge Defense: xem kết nối, chạy kiểm tra và bật/tắt Under Attack có xác nhận.\nQuarantined IPs: danh sách IP đang cách ly, lý do, thời điểm hết hạn và thao tác release.\nDefense Timeline: lịch sử bất thường, mức độ, số điểm, nguồn và thời điểm.\nReset Baseline: tạo lại baseline sau khi xác nhận biến động lưu lượng hợp lệ.\nQuarantine và timeline dùng cursor 10 dòng, tự tải ở 80% vùng cuộn, có Thử lại khi tải trang lỗi. Metrics là snapshot giới hạn, nhận socket security.read sau mỗi chu kỳ đánh giá của máy chủ; không polling trình duyệt. Sự kiện phòng thủ/kết nối lại hoặc Làm mới đồng bộ hai bảng; metrics định kỳ không đặt lại phân trang. Bản nháp biểu mẫu giữ nguyên khi có cập nhật từ phiên khác. Lỗi tải snapshot có Thử lại trạng thái; rời trang hủy đọc và socket listeners, không hoàn tác ghi đã gửi.",
       "steps": "Mở Hệ Thống → Phòng vệ bảo mật; xem tổng quan các cảnh báo và IP đang bị cách ly.\nMở dòng sự kiện mới nhất, đối chiếu đường dẫn, nhịp request và mức nghiêm trọng; phân biệt bot hợp pháp với tấn công.\nKiểm tra chính sách tự động hiện tại và phạm vi ảnh hưởng trước khi thay đổi.\nNếu chỉnh cấu hình, lưu và theo dõi log/audit; không đồng thời tăng nhiều ngưỡng khiến khó tìm nguyên nhân.\nNếu IP hợp lệ bị cách ly nhầm, kiểm tra nguồn trước khi dùng Release; xác nhận truy cập phục hồi.\nChỉ bật Cloudflare Under Attack trong tình huống phù hợp và kiểm tra trạng thái thực sau yêu cầu.\nKhi sự cố kết thúc, đưa các cấu hình tạm về mức thông thường và ghi lại timeline.",
       "scenario": "Ví dụ: nhiều 429/403 liên tiếp từ một IP. Trước tiên đối chiếu thời gian, request path và sự kiện phòng vệ. Nếu đúng IP nhân viên đang thao tác hợp lệ, giải phóng cách ly sau xác minh; nếu là quét tự động, giữ chính sách và theo dõi. Không xem IP hay điểm số là kết luận duy nhất.",
       "verification": "Số lượng sự cố/cách ly phản ánh thay đổi mới; thông báo thành công chỉ là bước đầu.\nKiểm tra truy cập thử từ nguồn hợp lệ và việc chặn nguồn bất thường còn hiệu lực.\nĐối chiếu Audit Log cùng Defense Timeline; với Cloudflare xem trạng thái edge được xác minh.",
@@ -3963,7 +3971,7 @@
     "capacity": {
       "purpose": "SLO & công suất theo dõi tỷ lệ lỗi, latency theo nhóm dịch vụ, request/s, queue backlog, Socket connections, event-loop p95 và baseline lịch sử để đặt ngưỡng cảnh báo.",
       "prerequisites": "system.read để xem; system.write mới sửa ngưỡng. Có mẫu lưu trữ đủ ít nhất 24 giờ trước khi đánh giá xu hướng.\nHiểu SLO là mục tiêu chất lượng, không phải chốt chặn lưu lượng hay giới hạn cứng của VPS.\nChuẩn bị baseline thực tế và xác định mùa cao điểm nếu dự định đổi ngưỡng.",
-      "controls": "SLO groups: Auth, Admin API, Public pages, Webhooks, Job Queue; xem availability, p95 và error rate.\nCapacity signals: request/sec, job backlog/oldest age, socket count, event loop, RSS/heap, latency Mongo/Redis.\n24-hour baseline: RPS trung bình/đỉnh, backlog đỉnh, socket đỉnh.\nSLO Capacity Thresholds: min samples, consecutive breaches, các ngưỡng alert; thay đổi sau khi xác minh.",
+      "controls": "SLO groups: Auth, Admin API, Public pages, Webhooks, Job Queue; xem availability, p95 và error rate.\nCapacity signals: request/sec, job backlog/oldest age, socket count, event loop, RSS/heap, latency Mongo/Redis.\n24-hour baseline: RPS trung bình/đỉnh, backlog đỉnh, socket đỉnh.\nSLO Capacity Thresholds: min samples, consecutive breaches, các ngưỡng alert; thay đổi sau khi xác minh. Làm mới/Thử lại tải snapshot hiện tại; socket cập nhật số liệu nhưng giữ bản nháp. Lưu ngưỡng cần system.write và xác thực gần đây, lưu thành công sẽ tải lại số liệu. Bảng SLO có 5 nhóm cố định; snapshot node tối đa 64, báo khi vượt giới hạn. Rời tab hủy request đọc và bỏ đăng ký socket; tác vụ lưu đã gửi vẫn có thể hoàn tất.",
       "steps": "Mở Hệ Thống → SLO & công suất; xem thẻ tóm tắt 15 phút gần nhất.\nĐọc từng nhóm SLO, phân biệt lỗi 5xx/429 với 4xx xác thực/đầu vào thông thường.\nKiểm số lượng mẫu; chưa đủ mẫu thì trạng thái Building Baseline không phải lỗi.\nĐối chiếu biểu đồ baseline 24 giờ và các thời điểm có deploy hoặc spike.\nXem backlog, oldest item age, socket count, event-loop latency để biết nghẽn ở đâu.\nNếu cần điều chỉnh threshold, ghi lại giá trị cũ rồi sửa từng tham số phù hợp thực tế.\nTheo dõi incident và event timeline sau khi hệ thống đánh giá ngưỡng liên tiếp.\nĐể test tải, chỉ dùng profile staging/local; không thực hiện load test production khi chưa duyệt cửa sổ bảo trì.",
       "scenario": "Ví dụ: error rate ổn nhưng event-loop p95 tăng và job backlog cao. Kiểm các job dài, CPU, Redis queue và số socket; tăng ngưỡng cảnh báo để 'hết đỏ' không làm ứng dụng nhanh hơn.",
       "verification": "Tỷ lệ SLO, p95 và baseline có đủ mẫu, xu hướng hợp lý sau thay đổi.\nCảnh báo/Incident tương ứng xảy ra khi vượt ngưỡng liên tiếp; khi phục hồi phải có sự kiện recovered.\nGiá trị threshold lưu lại đúng, không thay đổi giới hạn thực của hạ tầng.",

@@ -1,3 +1,15 @@
+## UI3-37 · 2026-10-25
+
+- SEO: Retry state loads, cancel obsolete loads and read-only previews/import validation, clean up initial-load sockets and prevent restore submission after leaving its confirmation. Keep draft/CAS/publication/ACL rules; clarify retained history scope in vi/en help. No Full CI.
+
+## UI3-36 · 2026-10-25
+
+- SLO/Capacity: fix rejected threshold saves (supported object config type) and save/reload, snapshot Retry, superseded read cancellation and socket/ACK ordering; preserve drafts and clean up on departure. Explicit64-node snapshot limit/overflow and vi/en guide. Existing metric/alert/ACL rules retained. No Full CI.
+
+## UI3-35 · 2026-10-25
+
+- Security Defense: server cursor pages/80% loading for quarantines/events, summary Retry, scoped realtime without browser polling or draft/pager resets, stale-read cancellation and teardown. Existing defense/Cloudflare/audit/ACL preserved; vi/en guide updated. No Full CI.
+
 ## Android Agent 0.6.20 — browser OAuth2 PKCE · 2026-10-25
 
 Postman OAuth2 adds explicit Authorization Code + PKCE S256 through the system browser, fixed private redirect URI com.ismd5.agent:/oauth2/callback, random per-session state/verifier, strict callback matching and one-shot HTTPS token exchange. Public clients omit secrets; existing Basic/body credentials remain explicit test-client options. Authorization URL and token URL are bound to the encrypted token receipt; code/verifier remain memory-only. Cancel, expiry and Activity destruction discard the browser session; process-death recovery, browser provider acceptance, discovery/OIDC and automatic refresh remain separate. Existing request draft, encrypted environments, navigation and signing identity retained. Native tests/build/lint, Fast CI, exact-head Android Agent CI and signed VPS2 publication are release gates. No Full CI.

@@ -1,7 +1,24 @@
 "use strict";
 (() => {
   window.AdminModuleRegistry.define("seo", ctx => {
-    const { App, panel, node, button, input, select, field, request, hasGrant, note } = ctx;
+    const { App, panel, node, button, input, select, field, request: send, hasGrant, note } = ctx;
+    const readController = new AbortController();
+    let loadController = null;
+    const request = async (url, options = {}) => {
+      const read =
+        ["GET", "HEAD"].includes(String(options.method || "GET").toUpperCase()) || /\/(preview|validate)$/.test(url);
+      const result = await send(
+        url,
+        read
+          ? {
+              ...options,
+              signal: options.signal ? AbortSignal.any([options.signal, readController.signal]) : readController.signal
+            }
+          : options
+      );
+      if (read && disposed) throw new DOMException("View disposed", "AbortError");
+      return result;
+    };
     const t = (key, vars) => App.t(["seo_manager", key].join("."), vars);
     const clone = x => JSON.parse(JSON.stringify(x));
     const writer = hasGrant("seo.write");
@@ -59,24 +76,41 @@
         updateStatus();
         return;
       }
-      const epoch = draftEpoch;
-      const id = ++loadId,
-        data = await request("/api/admin/seo");
-      if (disposed || id !== loadId || !ctx.isActive("seo")) return;
-      if (epoch !== draftEpoch) {
-        remoteRevision = Math.max(remoteRevision, data.revision);
-        updateStatus();
-        return;
+      loadController?.abort();
+      const controller = new AbortController();
+      loadController = controller;
+      const epoch = draftEpoch,
+        id = ++loadId;
+      try {
+        const data = await request("/api/admin/seo", { signal: controller.signal });
+        if (disposed || id !== loadId || !ctx.isActive("seo")) return;
+        if (epoch !== draftEpoch) {
+          remoteRevision = Math.max(remoteRevision, data.revision);
+          updateStatus();
+          return;
+        }
+        state = data;
+        draft = clone(data.draft);
+        dirty = false;
+        token = "";
+        pendingKey = null;
+        render();
+      } catch (error) {
+        if (disposed || controller.signal.aborted || id !== loadId) return;
+        let status = panel.querySelector("[data-seo-load-status]");
+        if (!status) {
+          status = node("div", "", "alert alert-warning d-flex flex-wrap align-items-center gap-3");
+          status.dataset.seoLoadStatus = "1";
+          status.setAttribute("role", "status");
+          panel.prepend(status);
+        }
+        const retry = button(t("retry"), () => load(force), "btn btn-sm btn-light-primary");
+        retry.dataset.seoRetry = "1";
+        status.replaceChildren(node("span", error.message, "text-break"), retry);
       }
-      state = data;
-      draft = clone(data.draft);
-      dirty = false;
-      token = "";
-      pendingKey = null;
-      render();
     }
     async function action(kind, extra = {}) {
-      if (!writer || busy) return;
+      if (!writer || busy || disposed) return;
       busy = true;
       updateStatus();
       const buttons = [...panel.querySelectorAll("button,input,textarea,select")];
@@ -89,6 +123,7 @@
           if (disposed) return;
         }
         if (kind === "restore" && !(await App.confirm(t("confirm_restore")))) return;
+        if (disposed) return;
         const signature = kind + ":" + JSON.stringify(extra);
         if (pendingKind !== signature) {
           pendingKey = null;
@@ -126,7 +161,7 @@
       }
     }
     async function preview(path = selected) {
-      if (busy) return;
+      if (busy || disposed) return;
       busy = true;
       updateStatus();
       const controls = [...panel.querySelectorAll("input,textarea,select,button")].map(c => [c, c.disabled]);
@@ -646,6 +681,7 @@
       previewHost.dataset.seoPreview = "1";
       previewPane.append(previewHost);
       const history = tab("history");
+      history.dataset.seoHistory = "1";
       history.append(node("p", t("history_hint"), "form-text"));
       for (const version of state.history) {
         const row = node(
@@ -653,6 +689,7 @@
           "",
           "d-flex flex-wrap align-items-center justify-content-between border-bottom py-3 gap-3"
         );
+        row.dataset.seoVersion = String(version.revision);
         row.append(
           node(
             "div",
@@ -734,6 +771,7 @@
             if (f.size > 128 * 1024) throw Error(t("too_large"));
             const data = JSON.parse(await f.text());
             if (data.format !== "website-seo-v1" || !data.draft) throw Error(t("invalid"));
+            if (disposed) return;
             const normalized = await request("/api/admin/seo/validate", {
               method: "POST",
               body: { draft: data.draft }
@@ -771,13 +809,15 @@
     return {
       views: {
         seo: async () => {
-          await load(true);
           App.socket?.on("seo:changed", changed);
           App.socket?.on("connect", changed);
+          await load(true);
         }
       },
       cleanup() {
         disposed = true;
+        readController.abort();
+        loadController?.abort();
         unregisterGuard?.();
         loadId++;
         App.socket?.off("seo:changed", changed);
