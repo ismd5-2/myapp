@@ -1193,7 +1193,10 @@
       "access_key": "Access key",
       "secret_key": "Secret key",
       "close_details": "Đóng chi tiết",
-      "outbox_empty": "Hộp thư đi trống."
+      "outbox_empty": "Hộp thư đi trống.",
+      "monitor_loading": "Đang tải giám sát…",
+      "monitor_retry": "Thử lại",
+      "monitor_no_snapshot": "Chưa có kết quả giám sát."
     },
     "admin_ssh": {
       "disconnected": "Chưa kết nối",
@@ -3976,7 +3979,7 @@
     "operations": {
       "purpose": "Chẩn đoán và cảnh báo vận hành tổng hợp: trạng thái monitor, các phép kiểm tra định kỳ, preflight và báo cáo diagnostics. Mục này giúp đánh giá mức sẵn sàng trước khi deploy hoặc khi nhận cảnh báo hệ thống.",
       "prerequisites": "Cần system.read để đọc tình trạng; system.write khi cấu hình monitor hoặc chạy thao tác yêu cầu quyền ghi.\nBiết thời gian lỗi, release SHA, hostname và dịch vụ liên quan.\nChuẩn bị phương thức nhận cảnh báo đáng tin cậy trước khi bật giám sát tự động.\nĐọc giới hạn của từng bài test: preflight không phải khôi phục hoặc deploy.",
-      "controls": "Monitor: trạng thái giám sát CPU/RAM/disk, backup/offsite, SSL, mail và cảnh báo theo cấu hình.\nCheck Now: chạy kiểm tra theo phạm vi được phép, không phải restart dịch vụ.\nPreflight: đánh giá các điều kiện phát hành/cấu hình trước triển khai.\nDiagnostics: thu thập thông tin hệ thống đã lọc bí mật, lỗi và các phụ thuộc.\nAlerts: trạng thái và thời gian cảnh báo để kết nối với Health, Logs, Audit.",
+      "controls": "Monitor: trạng thái giám sát CPU/RAM/disk, backup/offsite, SSL, mail và cảnh báo theo cấu hình.\nCheck Now: chạy kiểm tra theo phạm vi được phép, không phải restart dịch vụ.\nPreflight: đánh giá các điều kiện phát hành/cấu hình trước triển khai.\nDiagnostics: thu thập thông tin hệ thống đã lọc bí mật, lỗi và các phụ thuộc.\nAlerts: trạng thái và thời gian cảnh báo để kết nối với Health, Logs, Audit.\nNgưỡng và Kiểm tra ngay cần system.write; system.read chỉ xem, chạy Preflight và tải báo cáo. Tải đầu lỗi có Thử lại; kết nối lại đồng bộ kết quả, không ghi đè ngưỡng đang chỉnh. Kết quả giám sát mới từ socket được ưu tiên trước HTTP cũ. Rời tab hủy request; hủy HTTP không hoàn tác kiểm tra/lưu đã chạy trên server. Preflight là tập kiểm tra cố định, không phải lịch sử phân trang.",
       "steps": "Mở Hệ Thống → Chẩn đoán & cảnh báo, xác nhận kết nối monitor và thời gian kiểm tra cuối.\nĐọc từng cảnh báo theo mức độ; phân loại lỗi tài nguyên, phiên bản, SSL, sao lưu và email.\nBấm Refresh hoặc Check Now nếu quyền và chức năng cho phép để thu mẫu mới.\nMở Preflight trước deploy lớn; ghi lại kết quả từng gate để so sánh với bản sau deploy.\nMở Diagnostics khi sự cố tái diễn; so request ID, thời điểm và module phụ thuộc.\nChuyển qua Health/SLO/Logs để đối chiếu tín hiệu liên quan trước khi quyết định sửa.\nSau khắc phục, chạy lại check và xác nhận trạng thái thực đã bình thường.\nĐối với cảnh báo kéo dài, thiết lập quy trình nhận thông báo và người chịu trách nhiệm.",
       "scenario": "Ví dụ: cảnh báo bản backup gần nhất quá cũ. Xác định lần backup cuối và tình trạng cron, dung lượng đĩa, destination offsite; tạo lại backup và kiểm chứng restore drill nếu cần, thay vì chỉ tắt thông báo.",
       "verification": "Các check mới có timestamp sau thay đổi và trạng thái phù hợp.\nKhông còn lỗi gốc trên Health/Logs; preflight chỉ là bằng chứng ở thời điểm chạy.\nĐối chiếu backup/offsite/SSL thực tế khi monitor báo tương ứng.",

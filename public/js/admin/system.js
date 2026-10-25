@@ -1396,7 +1396,7 @@
         },
         operations: async () => {
           await loadScript("/js/admin-operations.js");
-          operationsCleanup = await window.renderOperations(panel, vi);
+          operationsCleanup = await window.renderOperations(panel, vi, { canWrite: hasGrant("system.write") });
           window.__adminOperationsCleanup = operationsCleanup;
         },
         outbox: async () => {
